@@ -58,10 +58,6 @@ class GenProvider:
                               budget=self.budget)
         ps = plan_kernels(req, g, self.m, None, variant_store=self.vstore, prices=self.prices, arch_name=self.arch,
                           tilings=k.tilings, quick=self.quick, cache=self.cache, stats=False, warp=self.general)
-        if self.general:
-            # grouped (expert) plans are legal in the grouped skeleton's tile set only (its WGMMA shapes)
-            ps.entries = [x for x in ps.entries if not (x.provider == "gen" and getattr(getattr(x, "plan", None), "kg", None) is not None
-                                                         and getattr(x.plan.kg, "grouped", None) and grouped_codegen(x.plan) is None)]
         if self.executable is None and not self.general:
             e = ps.best("gen")
         else:
@@ -86,19 +82,19 @@ class GenProvider:
         for x in ps.entries:
             if x.provider != "gen":
                 continue
-            for kind, spec in codegen_specs(g, k, x, general=self.general, only_general=self.only_general):
-                skey = spec_key(kind, spec)
-                if skey in seen:
-                    continue
-                seen.add(skey)
-                if kind == "general":
-                    x = copy.copy(x)
-                    x.price = x.price * self.GENERAL_SLOWDOWN
-                    x.analytic = getattr(x, "analytic", x.price) * self.GENERAL_SLOWDOWN
-                    x.family_key = "general:" + x.family_key
-                cands.append((x, kind, spec, skey))
-                if self.prices is not None:
-                    self.prices.note_pred(skey, getattr(x, "analytic", x.price))
+            variants = grouped_variants(x.plan) if getattr(x.plan.kg, "grouped", None) else retiled(x.plan) if self.general else (x.plan,)
+            for plan in variants:
+                entry = copy.copy(x)
+                entry.plan = plan
+                for kind, spec in codegen_specs(g, k, entry, general=self.general, only_general=self.only_general):
+                    skey = spec_key(kind, spec)
+                    if skey in seen:
+                        continue
+                    seen.add(skey)
+                    entry = self._price_variant(x, plan, kind, spec)
+                    cands.append((entry, kind, spec, skey))
+                    if self.prices is not None:
+                        self.prices.note_pred(skey, entry.analytic)
         for x, kind, spec, skey in cands:
             if self.prices is not None and self.prices.failed(skey):
                 continue
@@ -132,6 +128,29 @@ class GenProvider:
         e.measured = measured
         alts = sorted((o for o in opts[1:] if not o[7] and o[1] < price), key=lambda o: o[1])[:self.ALTS]
         e.alts = [(o[4], o[5], o[6], o[3].analytic, o[3].family_key) for o in alts]
+        return e
+
+    def _price_variant(self, entry, plan, kind, spec):
+        """Price the exact emitted tiling. Smaller tiles and grouped CTA choices are independent candidates."""
+        import copy
+        from autokernel.kernel.api import _elems, _h, family_key
+        from autokernel.kernel.cost import kernel_time
+        from autokernel.kernel.feasible import check
+        from autokernel.price.steps import hook_time
+        e = copy.copy(entry)
+        e.plan = plan
+        if plan is not entry.plan:
+            feas = check(plan, self.arch, smem_sm=self.m.gpu.smem_sm)
+            e.analytic, e.detail = kernel_time(plan, self.m, self.arch, feas)
+            e.smem_bytes, e.ws_bytes = feas.smem, plan.ws_bytes
+            e.cache_key = _h(dict(parent=entry.cache_key, plan=plan.key()))
+            e.family_key = family_key(plan, plan.hooks, e.detail["regime"], _elems(plan.kg))
+        if kind == "general":
+            e.analytic *= self.GENERAL_SLOWDOWN
+            e.smem_bytes, e.ws_bytes = spec["smem"], 4 * spec["ws_floats"]
+            e.family_key = "general:" + e.family_key
+        kinds, W, chunks, args = e.hook_ctx
+        e.price, e.link_load = hook_time(kinds, e.analytic, self.m, W=W, chunks=chunks, **args)
         return e
 
     @property
@@ -281,14 +300,12 @@ def grouped_variants(plan):
 
 
 def grouped_codegen(p):
-    """(plan variant, grouped spec) the grouped skeleton emits, or None"""
+    """The exact plan and its grouped spec, or None. CTA alternatives are enumerated before pricing."""
     from autokernel.codegen.skeletons.grouped import GroupedError, grouped_spec
-    for q in grouped_variants(p):
-        try:
-            return q, grouped_spec(q)
-        except (GroupedError, KeyError, ValueError):
-            continue
-    return None
+    try:
+        return p, grouped_spec(p)
+    except (GroupedError, KeyError, ValueError):
+        return None
 
 
 def grouped_skeleton_executable(g, k, e):
@@ -358,21 +375,10 @@ def general_codegen_spec(g, k, e):
     from autokernel.mesh.ir import Illegal
     outs = list(p.kg.outputs) + list(p.kg.stats)
     storage = {n: tuple(a for a in _leaf_axes(g, n)) for n in outs if n in g.tensors}     # (optimizer pseudo tensors: graph order)
-    for q in retiled(p):
-        try:
-            sp = general_spec(q, storage, src_modes=src_modes, dst_modes=dst_modes)
-            if q is not p:
-                sp["retiled_from"] = p.gpu.describe()
-            return "general", sp
-        except EngineError:
-            continue                                   # does not fit the engine's shared memory: smaller tiles
-        except Illegal:
-            if q is p:
-                return None                            # the plan itself has no tile program
-            continue                                   # this re-tiled variant is not a legal program: the next one
-        except (ValueError, KeyError, NotImplementedError):
-            return None
-    return None
+    try:
+        return "general", general_spec(p, storage, src_modes=src_modes, dst_modes=dst_modes)
+    except (EngineError, Illegal, ValueError, KeyError, NotImplementedError):
+        return None
 
 
 def retiled(plan, floor=16, tries=16, grid_floor=1):
