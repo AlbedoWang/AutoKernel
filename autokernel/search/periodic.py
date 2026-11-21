@@ -242,12 +242,16 @@ def _link_frags(g, parts, plan, interior):
     at = dict(pos)
     for k in plan["kernels"]:
         at.update({op: k["seg"] for op in k["ops"]})
-    linked, ops = {}, []
+    linked, ops, retained = {}, [], {}
 
     def place(f, producer, first, last):
         real = Realization(*f.key[4])
+        placement = xfer_place(producer, first, last, real, phases)
+        end = retained.get((f.key[0], f.key[1], f.outs[0].layout, f.outs[0].mode))
+        if end is not None:
+            placement = replace(placement, live=tuple(dict.fromkeys((*placement.live, *range(first, end + 1)))))
         return replace(f, key=(*f.key[:5], producer, first, last),
-                       place=xfer_place(producer, first, last, real, phases))
+                       place=placement)
 
     for ren, data, names in parts:
         if not data.get("frags"):
@@ -267,6 +271,10 @@ def _link_frags(g, parts, plan, interior):
                                                  for b in f.buffers)))
                 continue
             t, ph = f.key[:2]
+            kept = any(k.split("|")[-2:] == [old.outs[0].tensor, str(old.outs[0].layout)] for k in data.get("keep", ()))
+            if kept:
+                key = (t, ph, f.outs[0].layout, f.outs[0].mode)
+                retained[key] = max(retained.get(key, -1), *(bind(i) for i in old.place.live))
             prod = g.producer(f.ins[0].tensor)
             producer = bind(old.key[-3]) if old.key[-3] >= 0 else (at[prod.name] if prod else -1)
             first, last = bind(old.key[-2]), bind(old.key[-1])
@@ -277,7 +285,6 @@ def _link_frags(g, parts, plan, interior):
                 and layout_from_json(old.outs[0].tensor, exit_layout) == old.outs[0].layout
             if is_exit and interior(t):
                 end = max(bind(i) for i, s in enumerate(local) if s["phase"] == ph)
-                kept = any(k.split("|")[-2:] == [old.outs[0].tensor, str(old.outs[0].layout)] for k in data.get("keep", ()))
                 first, last = min(first, end), last if kept else min(last, end)
             elif is_exit:
                 last = len(seq) - 1

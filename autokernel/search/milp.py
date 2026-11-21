@@ -29,11 +29,13 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
     # keep: only where the forward transfer actually moves data (an identity "transfer" has nothing to keep;
     # the tensor itself is kept through ext)
     moving = {(xf.tensor, xf.phase, str(xf.dst)) for xf in p.xfers if xf.real.kind != "ident"}
+    aliases = getattr(g, "recompute_aliases", {})
     keep = {}
     for (t, ph, d) in p.needs:
         if "|" in d:
             continue
-        if ph == "bwd" and (t, "fwd", d) in p.needs and (t, "fwd", d) in moving:
+        source = aliases.get(t, t)
+        if ph == "bwd" and (source, "fwd", d) in p.needs and (source, "fwd", d) in moving:
             keep[(t, d)] = m.addVar(vtype=GRB.BINARY, name=f"keep[{t},{d}]")
     ts = [m.addVar(lb=0.0, name=f"t[{s}]") for s in range(S_)]
     comp = [gp.LinExpr() for _ in range(S_)]
@@ -146,20 +148,30 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
                     m.addConstr(cover >= x[ci], name=f"land[{k},{s},{ci}]")
     for (t, d), kv in keep.items():
         # keeping is only meaningful when the forward transfer actually moved data
-        m.addConstr(kv <= gp.quicksum(y[i] for i in by_need.get((t, "fwd", d), []) if p.xfers[i].real.kind != "ident"))
+        forward = [i for i in by_need.get((aliases.get(t, t), "fwd", d), []) if p.xfers[i].real.kind != "ident"]
+        m.addConstr(kv <= gp.quicksum(y[i] for i in forward))
+        nd = p.needs[(t, "bwd", d)]
+        consumers = [(x[i], p.cands[i].seg) for i in nd["consumers"]]
+        if nd.get("forced"):
+            consumers.append((1, min(nd["segs"])))
+        for selected, seg in consumers:
+            m.addConstr(kv + selected <= 1 + gp.quicksum(y[i] for i in forward if p.xfers[i].c_first <= seg))
     # --- transfer source availability (channelling) and costs
     for i, xf in enumerate(p.xfers):
-        t = xf.src.tensor
-        if xf.via_need:
-            m.addConstr(y[i] <= need[(t, xf.phase, str(xf.src))])
-        elif t in g.params:
-            j = next(jj for jj, lay in enumerate(p.resident[t]) if str(lay) == str(xf.src))
-            m.addConstr(y[i] <= z[t, j])
-        elif g.producer(t) is not None:
-            prod = g.producer(t).name
-            m.addConstr(y[i] <= gp.quicksum(x[ci] for ci in p.by_op[prod]
-                                          if t in p.cands[ci].outs and str(p.cands[ci].outs[t]) == str(xf.src)
-                                          and p.cands[ci].seg == xf.p_seg))
+        for j, source in enumerate(xf.sources):
+            t = source.tensor
+            if xf.via_need and j == 0:
+                m.addConstr(y[i] <= need[(t, xf.phase, str(source))])
+            elif t in g.params:
+                ri = next(jj for jj, lay in enumerate(p.resident[t]) if str(lay) == str(source))
+                m.addConstr(y[i] <= z[t, ri])
+            elif g.producer(t) is not None:
+                prod = g.producer(t).name
+                m.addConstr(y[i] <= gp.quicksum(x[ci] for ci in p.by_op[prod]
+                                              if t in p.cands[ci].outs and p.cands[ci].outs[t] == source
+                                              and p.cands[ci].seg == xf.p_seg))
+            elif p.fixed_inputs.get(t) != source:
+                m.addConstr(y[i] == 0)
         if xf.real.kind == "ident":
             continue
         if xf.real.kind.startswith("fused"):
@@ -193,13 +205,14 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
     # output tensors, candidates and fixed segments; they use exactly the same availability and lifetime rows.
     last_fwd, last_bwd, backward_reads = {}, {}, {}
     for i, xf in enumerate(p.xfers):
-        t = xf.src.tensor
-        if g.producer(t) is None:
-            continue
-        target = last_fwd if xf.phase == "fwd" else last_bwd
-        target[t] = max(target.get(t, -1), xf.c_last)
-        if xf.phase != "fwd":
-            backward_reads.setdefault(t, []).append(i)
+        for source in xf.sources:
+            t = source.tensor
+            if g.producer(t) is None:
+                continue
+            target = last_fwd if xf.phase == "fwd" else last_bwd
+            target[t] = max(target.get(t, -1), xf.c_last)
+            if xf.phase != "fwd":
+                backward_reads.setdefault(t, []).append(i)
     checked = checked_tensors(g)
     last_fwd.update({t: S_ - 1 for t in checked})
     for ci, c in enumerate(p.cands):
@@ -238,8 +251,9 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
                 persist += b * wv
     # kept forward transfer results: bytes from the last forward consumer to the last backward consumer
     for (t, d), kv in keep.items():
-        b = bytes_local(g, p.needs[(t, "fwd", d)]["dst"]) * GB
-        s0 = max(p.needs[(t, "fwd", d)]["segs"]) + 1
+        source = aliases.get(t, t)
+        b = alloc_bytes(g, p.needs[(source, "fwd", d)]["dst"]) * GB
+        s0 = max(p.needs[(source, "fwd", d)]["segs"]) + 1
         s1 = max(p.needs[(t, "bwd", d)]["segs"])
         for s in range(s0, s1 + 1):
             mem[s] += b * kv

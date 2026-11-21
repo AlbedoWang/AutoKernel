@@ -46,6 +46,7 @@ class Lowering:
         self.bufs: dict[str, Buffer] = {}
         self.tasks: list[Task] = []
         self.holders: dict = {}       # (tensor, Layout, mode) -> (buffer, producing task, available segment, phase)
+        self.bound_transfers: dict = {}  # fragment digest -> the selected materialization's holder
         self.streamed: dict = {}      # port -> fused stream descriptor (own, stg, flags, chunks, ...)
         self.rread: dict = {}         # port -> fused remote-read descriptor (own partial buffer)
         self.mcast: dict = {}         # port -> multicast reduce-load descriptor (partial buffer, flags)
@@ -640,10 +641,13 @@ class Lowering:
         key = (t, lay, mode)
         frozen = [tr for tr in self.tr_by_dst.get(key, ()) if tr.frag is not None
                   and (tr.phase == phase or tr.keep)]
-        if frozen and not frozen[0].identity and not min(frozen[0].c_segs) <= seg <= max(frozen[0].c_segs):
+        if frozen and not frozen[0].identity and seg not in frozen[0].frag.place.live:
             raise RuntimeError(f"selected transfer {t}@{lay} does not cover segment {seg} ({phase})")
-        view_selected = frozen and frozen[0].identity and frozen[0].src != lay
-        if not view_selected and key in self.holders and self.holders[key][2] <= seg and self._valid(self.holders[key], phase):
+        if frozen and frozen[0].frag.digest in self.bound_transfers:
+            bid, tid, _, _ = self.bound_transfers[frozen[0].frag.digest]
+            return bid, tid, {}
+        source_selected = frozen and (frozen[0].src.tensor != t or (frozen[0].identity and frozen[0].src != lay))
+        if not source_selected and key in self.holders and self.holders[key][2] <= seg and self._valid(self.holders[key], phase):
             bid, tid, _, _ = self.holders[key]
             return bid, tid, {}
         if frozen:
@@ -1139,15 +1143,19 @@ class Lowering:
         self.producer_edges()
 
     def transfer(self, tr):
+        if tr.frag is not None and tr.frag.digest in self.bound_transfers:
+            return self.bound_transfers[tr.frag.digest]
         # a window member producing a transfer source is not a folded-add cluster member: see the source normally
+        cur = self.asg.folded
         if tr.producer in self.kern and tr.producer in self.asg.folded:
-            cur = self.asg.folded
             self.asg.folded = cur - set(self.kern)
-            try:
-                return self._transfer_base(tr)
-            finally:
-                self.asg.folded = cur
-        return self._transfer_base(tr)
+        try:
+            result = self._transfer_base(tr)
+        finally:
+            self.asg.folded = cur
+        if tr.frag is not None:
+            self.bound_transfers[tr.frag.digest] = result
+        return result
 
     def _walk_tiling(self, g, a, op):
         """effective_tiling of the op the walk visits next (once per non-folded op, in segment order); first emits

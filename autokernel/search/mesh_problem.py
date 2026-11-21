@@ -89,6 +89,10 @@ class Xfer:
         return self.transfer.dst
 
     @property
+    def sources(self):
+        return tuple(p.layout for p in self.frag.ins) if self.frag is not None else (self.src,)
+
+    @property
     def c_first(self):
         return self.place.seg
 
@@ -477,8 +481,17 @@ def _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail):
     for key in active:
         t, ph, dsts = key
         if (t, dsts) in keep and ph == "bwd":
-            if (t, "fwd", dsts) not in active:
+            source = getattr(g, "recompute_aliases", {}).get(t, t)
+            if (source, "fwd", dsts) not in active:
                 fail(f"keep {key} without an active forward need")
+            fi = real.get((source, "fwd", dsts))
+            if fi is None or p.xfers[fi].real.kind == "ident":
+                fail(f"keep {key} without a moving forward transfer")
+            segs = [p.cands[i].seg for i in active[key]]
+            if p.needs[key].get("forced"):
+                segs += p.needs[key]["segs"]
+            if min(segs) < p.xfers[fi].c_first:
+                fail(f"keep {key} reads its forward transfer before it lands")
             continue
         xi = real.get(key)
         if xi is None:
@@ -486,17 +499,20 @@ def _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail):
         x = p.xfers[xi]
         if x.need_key() != key:
             fail(f"transfer {x.name} does not serve need {key}")
-        t = x.src.tensor
-        if x.via_need:
-            if (t, ph, str(x.src)) not in active:
-                fail(f"{x.name}: source layout not materialized")
-        elif t in g.params:
-            if str(p.resident[t][res[t]]) != str(x.src):
-                fail(f"{x.name}: resident layout is {p.resident[t][res[t]]}")
-        elif g.producer(t) is not None:
-            pc = chosen.get(g.producer(t).name)
-            if pc is None or t not in pc.outs or str(pc.outs[t]) != str(x.src) or pc.seg != x.p_seg:
-                fail(f"{x.name}: producer candidate does not provide {x.src} at segment {x.p_seg}")
+        for j, source in enumerate(x.sources):
+            t = source.tensor
+            if x.via_need and j == 0:
+                if (t, ph, str(source)) not in active:
+                    fail(f"{x.name}: source layout not materialized")
+            elif t in g.params:
+                if p.resident[t][res[t]] != source:
+                    fail(f"{x.name}: resident layout is {p.resident[t][res[t]]}")
+            elif g.producer(t) is not None:
+                pc = chosen.get(g.producer(t).name)
+                if pc is None or t not in pc.outs or pc.outs[t] != source or pc.seg != x.p_seg:
+                    fail(f"{x.name}: producer candidate does not provide {t}@{source} at segment {x.p_seg}")
+            elif p.fixed_inputs.get(t) != source:
+                fail(f"{x.name}: input {t} is not available as {source}")
         if any(p.cands[ci].seg < x.c_first for ci in active[key]):
             fail(f"{x.name}: transfer lands after its consumer")
         if x.real.kind == "ident":
@@ -526,18 +542,20 @@ def _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail):
             for t in p.cands[ci].outs}
     for key, cons in active.items():
         t, ph, _ = key
-        xi = real.get(key)
-        if xi is not None:
-            t = p.xfers[xi].src.tensor
-        if g.producer(t) is None:
+        if ph == "bwd" and (t, key[2]) in keep:
             continue
-        if p.needs[key].get("forced"):
-            last[t] = max(last.get(t, -1), max(p.needs[key]["segs"]))
-        for ci in cons:
-            s = p.cands[ci].seg
-            if s >= p.nfwd and ph != "fwd" and t in recompute:
+        xi = real.get(key)
+        sources = [l.tensor for l in p.xfers[xi].sources] if xi is not None else [t]
+        for source in sources:
+            if g.producer(source) is None:
                 continue
-            last[t] = max(last.get(t, -1), s)
+            if p.needs[key].get("forced"):
+                last[source] = max(last.get(source, -1), max(p.needs[key]["segs"]))
+            for ci in cons:
+                s = p.cands[ci].seg
+                if s >= p.nfwd and ph != "fwd" and source in recompute:
+                    continue
+                last[source] = max(last.get(source, -1), s)
     last.update({t: S_ - 1 for t in checked_tensors(g)})
     for t, s1 in last.items():
         prod = g.producer(t)
@@ -556,12 +574,12 @@ def _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail):
         if bwd_segs:
             comp[min(bwd_segs)] += c.time
     for (t, dsts) in keep:
-        need_f = active.get((t, "fwd", dsts))
-        need_b = active.get((t, "bwd", dsts))
-        if need_f and need_b:
-            b = bytes_local(g, p.needs[(t, "fwd", dsts)]["dst"])
-            s0 = max(p.cands[ci].seg for ci in need_f)
-            s1 = max(p.cands[ci].seg for ci in need_b)
+        source = getattr(g, "recompute_aliases", {}).get(t, t)
+        fk, bk = (source, "fwd", dsts), (t, "bwd", dsts)
+        if fk in active and bk in active:
+            b = alloc_bytes(g, p.needs[(source, "fwd", dsts)]["dst"])
+            s0 = max(p.needs[fk]["segs"] if p.needs[fk].get("forced") else [p.cands[ci].seg for ci in active[fk]])
+            s1 = max(p.needs[bk]["segs"] if p.needs[bk].get("forced") else [p.cands[ci].seg for ci in active[bk]])
             for s in range(s0 + 1, s1 + 1):
                 mem[s] += b
     if any(x > p.mem_cap * (1 + 1e-9) for x in mem):

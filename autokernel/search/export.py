@@ -160,6 +160,7 @@ def assignment_from_solution(p, sol) -> Assignment:
                         lay = layout_of(g, yo, c.tiling, "in")
                         real[(co, yo, str(lay))] = Realization("fused_consumer:remote_read")
     for (t, dsts) in sol.get("keep", ()):
+        t = getattr(g, "recompute_aliases", {}).get(t, t)
         prod = g.producer(t)
         pk = prod.name if prod else (f"param:{t}" if t in g.params else "input")
         keep.add((pk, t, dsts))
@@ -172,11 +173,23 @@ def assignment_from_solution(p, sol) -> Assignment:
             continue
         frag = p.xfers[xi].frag
         t, ph, dst = key
-        if ph == "fwd" and (t, dst) in sol.get("keep", ()):
-            last = max(p.needs[(t, "bwd", dst)]["segs"])
+        retained = [a for a, d in sol.get("keep", ()) if d == dst
+                    and getattr(g, "recompute_aliases", {}).get(a, a) == t]
+        if ph == "fwd" and retained:
+            last = max(s for a in retained for s in p.needs[(a, "bwd", dst)]["segs"])
             live = tuple(dict.fromkeys((*frag.place.live, *range(frag.place.seg, last + 1))))
-            frag = replace(frag, key=(*frag.key[:-1], last), place=replace(frag.place, live=live))
+            frag = replace(frag, place=replace(frag.place, live=live))
         frags.append(frag)
+    for t, dst in sol.get("keep", ()):
+        source = getattr(g, "recompute_aliases", {}).get(t, t)
+        if source == t:
+            continue
+        from autokernel.mesh.frag import xfer_frag
+        xf = p.xfers[sol["real"][(source, "fwd", dst)]]
+        frag = xfer_frag(g, t, xf.dst, p.needs[(t, "bwd", dst)]["dst"], Realization("ident"),
+                         xf.c_first, p.needs[(t, "bwd", dst)]["segs"], p.phase_of_seg, phase="bwd")
+        # This identity reads an existing materialization, not the tensor's producer-layout allocation.
+        frags.append(replace(frag, body=replace(frag.body, args=(*frag.body.args, ("via_need", True)))))
     chosen = set(sol["pick"].values())
     for ci in sorted(chosen):
         c = p.cands[ci]
