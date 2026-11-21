@@ -131,7 +131,7 @@ class Interpreter:
                         or env["sms"] != torch.cuda.get_device_properties(device).multi_processor_count:
                     raise ValueError(f"{f.key}: generated execution environment differs from its constructed fragment")
                 continue
-            if f.body.impl == "tgemm":
+            if f.body.impl in ("tgemm", "tgemm_push"):
                 if env["mesh"] != g.mesh.dims or env["sms"] != torch.cuda.get_device_properties(device).multi_processor_count:
                     raise ValueError(f"{f.key}: template execution environment differs from its constructed fragment")
                 continue
@@ -446,7 +446,7 @@ class Interpreter:
                 slot = self.rank - (1 if self.rank > j else 0)
                 write_value(self.peer_flags[a["flags"]][j], slot, 1)
         elif t.kind == "tgemm_push":
-            self.run_tgemm_push(t)
+            self.run_tgemm(t)
         elif t.kind == "push_block":
             peer = self.sched_peer(a["peer_slot"])
             br = a["block_rows"]
@@ -703,13 +703,14 @@ class Interpreter:
             out.index_copy_(0, perm, back.index_select(0, slot))
 
     def run_tgemm(self, t):
-        """template GEMM reading a gathered buffer whose foreign blocks arrive chunk by chunk"""
+        """The constructed template consumes staged rows or publishes completed output row blocks."""
         from autokernel.runtime.triton.gemm_tma import GemmTMA
         a = t.args
         desc = dict(self.op_frags[t.id].body.args)
         op = self.g.op_by_name(a["op"])
-        tg = a["tgemm"]
-        G, flags = self.buf[tg["G"]], self.buf[tg["flags"]]
+        push = t.kind == "tgemm_push"
+        tg = a[t.kind]
+        G = self._input(a["ins"][op.inputs[0]], a.get("views", {}).get(op.inputs[0], {})) if push else self.buf[tg["G"]]
         b_t = op.inputs[1]
         B = self._input(a["ins"][b_t], a.get("views", {}).get(b_t, {}))
         C = self.buf[a["outs"][op.outputs[0]]]
@@ -722,47 +723,20 @@ class Interpreter:
         B = B.reshape(N, K).t() if desc["b_transpose"] else B.reshape(K, N)
         C2 = C.reshape(M, N)
         cfg = desc["cfg"]
-        key = (M, N, K, desc["nsm"]) + cfg
+        key = (M, N, K, desc["nsm"], push) + cfg
         gm = self.gemms.get(key)
         if gm is None:
             bm, bn, bk, warps, stages = cfg
-            gm = GemmTMA(M, N, K, bm, bn, bk, warps, stages, 8, False, a_mode=2, nsm=desc["nsm"])
+            gm = GemmTMA(M, N, K, bm, bn, bk, warps, stages, 8, False, a_mode=0 if push else 2, nsm=desc["nsm"])
             self.gemms[key] = gm
         block_rows = tg["block_rows"]
         t_per_block, ch_t = desc["t_per_block"], desc["ch_t"]
-        gm(A2, B, C2, flags=flags, epoch=self.symm.one, err=self.symm.err, block_rows=block_rows,
-           t_per_block=t_per_block, ch_t=ch_t, rot=self.rank * t_per_block, rank=self.rank)
-
-    def run_tgemm_push(self, t):
-        """template GEMM whose output rows are reduce-scattered: peers' row-blocks first, a progress counter
-        per block releases the CE push of that block"""
-        from autokernel.runtime.triton.gemm_tma import GemmTMA
-        a = t.args
-        op = self.g.op_by_name(a["op"])
-        tp = a["tgemm_push"]
-        ins = {tn: self._input(bid, a.get("views", {}).get(tn, {})) for tn, bid in a["ins"].items()}
-        A, B = ins[op.inputs[0]], ins[op.inputs[1]]
-        C = self.buf[a["outs"][op.outputs[0]]]
-        M = A.shape[0]
-        A2 = A.reshape(M, -1)
-        K = A2.shape[1]
-        if B.dim() != 2:
-            B = B.reshape(B.shape[0], -1) if B.shape[0] == K else B.reshape(-1, B.shape[-1])
-        if B.shape[0] != K:
-            B = B.t()
-        N = B.shape[1]
-        C2 = C.reshape(M, N)
-        key = (M, N, K, "push")
-        gm = self.gemms.get(key)
-        if gm is None:
-            gm = GemmTMA(M, N, K, 128, 256, 64, 8, 3, 8, False, a_mode=0)
-            self.gemms[key] = gm
-        br = tp["block_rows"]
-        t_per_block = br // gm.bm
-        assert gm.bm == 128 and gm.bn == 256, "lowering assumed bm128 x bn256 tiles for the progress counters"
-        # peers' blocks first: rotate so that the block after mine comes first
-        rot = ((self.rank + 1) % self.world) * t_per_block
-        gm(A2, B, C2, t_per_block=t_per_block, rot=rot, rank=self.rank, prog=self.buf[tp["prog"]])
+        if push:
+            rot = ((self.rank + 1) % self.world) * t_per_block
+            gm(A2, B, C2, t_per_block=t_per_block, rot=rot, rank=self.rank, prog=self.buf[tg["prog"]])
+        else:
+            gm(A2, B, C2, flags=self.buf[tg["flags"]], epoch=self.symm.one, err=self.symm.err, block_rows=block_rows,
+               t_per_block=t_per_block, ch_t=ch_t, rot=self.rank * t_per_block, rank=self.rank)
 
     def step(self, trace=None, on_task=None, timing=None):
         """issue the whole step on the two streams with events for cross-stream dependencies.

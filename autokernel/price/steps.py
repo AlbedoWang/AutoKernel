@@ -236,7 +236,7 @@ def edge_time(g, cap, op, tiling, t, other, lay, chunks, m, tab, t_lib, static_s
                 comp[r] = [gemm_rows_time(g, op, tiling, m, tab, max(1, st.rows)) + launch +
                            (2 * got / (hbm * EW_EFF) / max(1, len(own)) if not st.deliver else 0.0) for st in steps]
             return program_time(P, m, comp, "ce", B=10 ** 9, n=W)
-        return kernel_program_time(P, m, template_gemm_time(g, op, tiling, m, t_lib), "ce",
+        return kernel_program_time(P, m, template_gemm_time(g, op, tiling, m, t_lib, kernel), "ce",
                                    fixed=sync_latency(m, "memop", 14e-6) + launch)
     if cap.pattern == "all_reduce":
         tr = derive_transfer(g, t, other, lay)

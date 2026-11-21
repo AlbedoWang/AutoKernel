@@ -598,14 +598,18 @@ def _add_edge_cands(g, op, t, c, pos, cands, by_op, fixed_inputs, realizations, 
         for ch in (STREAM_CHUNKS if cap.chunked else (1,)):
             contract = KernelContract(cap.impl, g.tensors[o].axes, "rows" if cap.impl == "lib" else "progress",
                                       1 if cap.impl == "lib" else 128, 1 if cap.impl == "lib" else 256)
+            kernel = None
             try:
+                if cap.impl == "tmpl":
+                    kernel = op_frag(g, (n,), {n: t}, {o: cap.mode_str(ch)}, _template_gemm(g, op, t, m, push=True))
+                    contract = KernelContract(**dict(kernel.body.contract))
                 edge = edge_program(g, o, c.outs[o], lay2, Realization(cap.realization, chunks=ch), ch, contract)
             except Illegal:
                 continue
-            tp_, link = edge_time(g, cap, op, t, o, lay2, c.outs[o], ch, m, tab, tm, frag=edge)
+            tp_, link = edge_time(g, cap, op, t, o, lay2, c.outs[o], ch, m, tab, tm, frag=edge, kernel=kernel)
             local = sum(b.bytes for b in edge.buffers if b.space == "local")
             add(Cand(n, t, pos[n], tp_ * cal(CAL_KEY[cap.mode]), dict(c.ins), {o: lay2}, {o: local},
-                     {o: cap.mode_str(ch)}, link, edges=(edge,)))
+                     {o: cap.mode_str(ch)}, link, frag=kernel, edges=(edge,)))
     ag = sorted((k for k in rows if k.pattern == "all_gather"), key=lambda k: k.impl != "tmpl")
     t0 = op.inputs[0]
     usable = [k for k in ag if edge_layout(g, k, t0, c.ins[t0]) is not None and not limit_op(g, k, op, t0)]

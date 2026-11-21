@@ -381,12 +381,18 @@ def test_push_construction_preserves_delivery_and_allocations(provider, chunks, 
     without_real = copy(saved)
     without_real.real = {}
     assert plan.to_json() == lower(g, without_real).to_json()
-    if provider == "gen":
+    if provider in ("gen", "template"):
         without_real.kernels, without_real.tilings, without_real.modes = [], {}, {}
         assert plan.to_json() == lower(g, without_real).to_json()
     task, = [t for t in plan.tasks if "edge" in t.args]
     assert frag_from_json(task.args["edge"]) == edge
     assert (task.kind == "steps") == (steps and provider == "lib")
+    if provider == "template":
+        selected, = [f for f in saved.frags if f.kind == "op"]
+        assert frag_from_json(task.args["frag"]) == selected
+        with monkeypatch.context() as changed:
+            changed.setenv("AK_MACHINE", "h200x2")
+            assert plan.to_json() == lower(g, without_real).to_json()
     buffers = [b for b in plan.buffers if b.tensor == "out"]
     _, arena, _ = allocate(buffers, len(plan.segments))
     assert sum(arena.values()) == sum(b.bytes for b in edge.buffers)
@@ -397,7 +403,7 @@ def test_push_construction_preserves_delivery_and_allocations(provider, chunks, 
     assert milp.solve(p) is None
 
 
-def push_layers():
+def push_layers(provider="lib"):
     """The same Llama correctness dimensions; WO delivers batch shards to the residual add in each layer."""
     from autokernel.mesh import candidates
     from autokernel.mesh.ir import BLOCK, Layout, S
@@ -407,18 +413,22 @@ def push_layers():
     from autokernel.workloads.registry import workload
     wd = dict(kind="llama", L=1, sizes=dict(B=8, S=64, e=256, h=8, d=32, f=512),
               fwd_only=True, world=8, mesh=[8])
+    if provider == "template":
+        # Existing chunk-legality batch size: four physical rows per owner, 256 flattened GEMM rows.
+        wd["sizes"]["B"] = 32
     g, _ = workload(wd)
     chosen = {}
     for op in g.ops:
         axis = "h" if op.name in ("q_0", "k_0", "v_0", "attn_0", "wo_0") else "b"
         chosen[op.name] = next(t for t in candidates.tilings(g, op) if t.map == (("u", axis, BLOCK),))
     def choose(g, cands, by_op, pos, fixed):
-        cands[:] = [c for c in cands if c.modes == ({"Y_0": "plib:1"} if c.op == "wo_0" else {})]
+        mode = "push" if provider == "template" else "plib:1"
+        cands[:] = [c for c in cands if c.modes == ({"Y_0": mode} if c.op == "wo_0" else {})]
         for n in by_op:
             by_op[n] = [i for i, c in enumerate(cands) if c.op == n]
     m, tab = PM.load("h100x8")
     layout = lambda t: Layout(t, "mesh", (("u", S("b")),))
-    p = mesh_problem.build(g, m, tab, realizations=("lib", "push_lib"), extra_candidates=choose,
+    p = mesh_problem.build(g, m, tab, realizations=("lib", "push_lib", "fused_push"), extra_candidates=choose,
                           input_layouts={t: layout(t) for t in g.inputs}, output_layouts={t: layout(t) for t in g.outputs},
                           resident_filter=lambda w, l: all(st.kind == "R" for _, st in l.per_unit),
                           tiling_filter=lambda op, tl: tl == chosen[op.name])
@@ -434,9 +444,10 @@ def push_layers():
 
 
 @pytest.mark.parametrize("steps", [False, True])
-def test_library_push_rows_and_model_linking(steps, monkeypatch):
+@pytest.mark.parametrize("provider", ["lib", "template"])
+def test_push_rows_and_model_linking(steps, provider, monkeypatch):
     monkeypatch.setenv("AK_STEP_EXEC", "1" if steps else "0")
-    g, data = push_layers()
+    g, data = push_layers(provider)
     asg = export.plan_from_json(json.loads(json.dumps(data, sort_keys=True)))
     edges = [f for f in asg.frags if f.body.impl == "edge"]
     assert len(edges) == 2 and {f.outs[0].tensor for f in edges} == {"Y_0", "Y_1"}

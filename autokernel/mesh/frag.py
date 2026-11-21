@@ -38,7 +38,7 @@ class KernelContract:
     row_tile: int = 1
     col_tile: int = 1
     tiles: tuple = ()
-    shape: tuple = ()
+    shape: tuple = ()               # generated leaf extents; counting template's flattened (M, N)
 
 
 @dataclass(frozen=True)
@@ -113,14 +113,15 @@ def xfer_frag(g, tensor, src, dst, real, p_seg, cons_segs, phases, periodic=Fals
                 (("mesh", g.mesh.dims), ("dtype", g.tensors[tensor].dtype)))
 
 
-def _template_gemm(g, op, tiling, m):
+def _template_gemm(g, op, tiling, m, push=False):
     """Select the template configuration from the same machine table used to price it."""
     from autokernel.paths import host
     from autokernel.price.leaf import leaf_key, measured
     table = measured(host(m.name))
     key = "tgemm|" + leaf_key(g, op, tiling)
-    return LibCall("tgemm", (("cfg", tuple(table.cfg(key) or (128, 256, 64, 8, 3))),
-                             ("nsm", m.gpu.sms), ("measured_s", table.t.get(key))))
+    cfg = (128, 256, 64, 8, 3) if push else tuple(table.cfg(key) or (128, 256, 64, 8, 3))
+    measured_s = table.t.get(key) if not push or tuple(table.cfg(key) or ()) == cfg else None
+    return LibCall("tgemm_push" if push else "tgemm", (("cfg", cfg), ("nsm", m.gpu.sms), ("measured_s", measured_s)))
 
 
 def op_frag(g, ops, tilings, edges, impl=None):
@@ -191,7 +192,7 @@ def op_frag(g, ops, tilings, edges, impl=None):
         return Frag("op", tuple(ops), Place(seg, (seg,), (seg,)), ins, outs,
                     LibCall("gen", tuple(args.items()), tuple(contracts.items())), None, buffers, waits,
                     (("mesh", g.mesh.dims), ("sms", args["sms"]), ("wait_reserve", args["wait_reserve"])))
-    template = isinstance(impl, LibCall) and impl.impl == "tgemm"
+    template = isinstance(impl, LibCall) and impl.impl in ("tgemm", "tgemm_push")
     if len(ops) != 1 or (edges and not template):
         raise Illegal("ordinary library fragment requires one op without absorbed edges")
     op = g.op_by_name(ops[0])
@@ -200,7 +201,7 @@ def op_frag(g, ops, tilings, edges, impl=None):
         raise Illegal(f"{op.name}: serial work requires its step program")
     seg = order(g).index(op.name)
     ins = tuple(Port(t, layout_of(g, t, tiling, "in"), edges.get(t, "mat")) for t in op.inputs)
-    outs = tuple(Port(t, layout_of(g, t, tiling, "out")) for t in op.outputs)
+    outs = tuple(Port(t, layout_of(g, t, tiling, "out"), edges.get(t, "mat")) for t in op.outputs)
     outputs = tuple((p.tensor, tile_shape(g, p.layout), g.tensors[p.tensor].dtype) for p in outs)
     buffers = tuple(BufferSpec(p.tensor, alloc_bytes(g, p.layout), "local", ("seg", seg, seg)) for p in outs
                     if op.phase != "opt")
@@ -208,11 +209,13 @@ def op_frag(g, ops, tilings, edges, impl=None):
         import math
         from autokernel.kernel.lower_ops import _leaf_axes, local_sizes
         from autokernel.search.caps import gemm_natural
-        if not gemm_natural(g, op) or len(outs) != 1 or set(edges) != {op.inputs[0]}:
-            raise Illegal(f"{op.name}: staged template requires a natural GEMM and one gathered row operand")
-        mode = edges[op.inputs[0]]
-        if not mode.startswith("stream:") or not mode[7:].isdigit() or int(mode[7:]) < 1:
-            raise Illegal(f"{op.name}: invalid staged template mode {mode}")
+        push = impl.impl == "tgemm_push"
+        boundary = op.outputs[0] if push else op.inputs[0]
+        if not gemm_natural(g, op) or len(outs) != 1 or set(edges) != {boundary}:
+            raise Illegal(f"{op.name}: template requires a natural GEMM and one row boundary")
+        mode = edges[boundary]
+        if (mode != "push" if push else not mode.startswith("stream:") or not mode[7:].isdigit() or int(mode[7:]) < 1):
+            raise Illegal(f"{op.name}: invalid template boundary mode {mode}")
         if any(g.tensors[p.tensor].dtype != "bf16" for p in (*ins, *outs)):
             raise Illegal(f"{op.name}: TMA template requires bf16 operands and output")
         aa, ba, oa = (_leaf_axes(g, t, op) for t in (*op.inputs, op.outputs[0]))
@@ -226,20 +229,23 @@ def op_frag(g, ops, tilings, edges, impl=None):
         cfg = args["cfg"]
         if len(cfg) != 5 or any(v <= 0 for v in cfg):
             raise Illegal(f"{op.name}: invalid template configuration {cfg}")
+        if push and cfg != (128, 256, 64, 8, 3):
+            raise Illegal(f"{op.name}: counting template requires its 128 x 256 configuration")
         bm = cfg[0]
-        chunks = int(mode[7:])
+        chunks = 1 if push else int(mode[7:])
         source = tile_shape(g, ins[0].layout)
         if M % g.mesh.world or (M // g.mesh.world) % (bm * chunks):
-            raise Illegal(f"{op.name}: gathered row chunks must contain whole {bm}-row template tiles")
+            raise Illegal(f"{op.name}: row chunks must contain whole {bm}-row template tiles")
         shapes = tuple((p.tensor, tile_shape(g, p.layout)) for p in ins)
         if math.prod(shapes[0][1]) != M * K or math.prod(shapes[1][1]) != K * N or math.prod(outputs[0][1]) != M * N:
             raise Illegal(f"{op.name}: template matrix geometry differs from its ports")
-        contract = KernelContract("tmpl", g.tensors[op.inputs[0]].axes, "staged", bm // math.gcd(bm, M // source[0]))
+        contract = (KernelContract("tmpl", g.tensors[boundary].axes, "progress", bm, cfg[1], shape=(M, N)) if push else
+                    KernelContract("tmpl", g.tensors[boundary].axes, "staged", bm // math.gcd(bm, M // source[0])))
         args.update(op=op.name, tiling=tiling, outputs=outputs, inputs=shapes, M=M, N=N, K=K, b_transpose=ba == na + ka,
                     t_per_block=M // g.mesh.world // bm, ch_t=M // g.mesh.world // bm // chunks)
         return Frag("op", (op.name,), Place(seg, (seg,), (seg,)), ins, outs,
-                    LibCall("tgemm", tuple(args.items()), tuple(asdict(contract).items())), None, buffers,
-                    frozenset((op.inputs[0],)), (("mesh", g.mesh.dims), ("sms", args["nsm"])))
+                    LibCall(impl.impl, tuple(args.items()), tuple(asdict(contract).items())), None, buffers,
+                    frozenset() if push else frozenset((op.inputs[0],)), (("mesh", g.mesh.dims), ("sms", args["nsm"])))
     return Frag("op", (op.name,), Place(seg, (seg,), (seg,)), ins, outs,
                 LibCall(impl or leaf_dispatch(g, op, tiling), (("op", op.name), ("tiling", tiling), ("outputs", outputs))),
                 None, buffers, frozenset(), (("mesh", g.mesh.dims), ("lib_only", os.environ.get("AK_LIB_ONLY") == "1")))
@@ -284,8 +290,17 @@ def edge_program(g, tensor, src, dst, real, chunks, contract):
     rows = block[0]
     if rows % chunks:
         raise Illegal(f"{tensor}: {rows} rows not divisible into {chunks} chunks")
-    if not generated and (contract.row_tile < 1 or rows % (contract.row_tile * (chunks if gather else 1))):
+    matrix = push and contract.impl == "tmpl" and bool(contract.shape)
+    if not generated and not matrix and (contract.row_tile < 1 or rows % (contract.row_tile * (chunks if gather else 1))):
         raise Illegal(f"{tensor}: {rows} rows are not whole {contract.row_tile}-row tiles")
+    if matrix:
+        # Counting templates flatten all leading output axes into M; CE copies still use physical storage rows.
+        if len(contract.shape) != 2 or min(contract.shape) < 1:
+            raise Illegal(f"{tensor}: counting template requires its matrix output shape")
+        M, N = contract.shape
+        if M * N != math.prod(full) or M % full[0] or M % (g.mesh.world * contract.row_tile):
+            raise Illegal(f"{tensor}: template matrix tiles do not match the row-block layout")
+        count = M // g.mesh.world // contract.row_tile * -(-N // contract.col_tile)
     if generated:
         if (push and chunks != 1) or len(contract.shape) != len(storage) or any(n <= 0 for n in contract.shape):
             raise Illegal(f"{tensor}: invalid generated hook shape or chunk count")
@@ -321,6 +336,8 @@ def edge_program(g, tensor, src, dst, real, chunks, contract):
                     tiles_per_block=(rows // contract.row_tile) * -(-cols // contract.col_tile) if not library else 0)
         if generated:
             args.update(tiles_per_block=count, progress_rows=progress_rows)
+        elif matrix:
+            args["tiles_per_block"] = count
     key = (tensor, "fwd", str(src), str(dst),
            (real.kind, real.depth, real.chunks, real.deferred, real.sync), -1, 0, 0)
     if gather and not library:

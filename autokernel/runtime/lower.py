@@ -388,12 +388,25 @@ class Lowering:
         src = self.bufs[sb]
         pseg = ptask.seg
         from dataclasses import replace
-        from autokernel.mesh.frag import KernelContract, edge_program, frag_to_json
+        from autokernel.mesh.frag import KernelContract, _template_gemm, edge_program, frag_to_json, op_frag
+        kernel = None
+        if not gen_prod and not lib:
+            kernel = self.op_frags.get(op.name)
+            if kernel is None:
+                from autokernel.price.machine import load
+                machine, _ = load()
+                til = effective_tiling(g, self.asg, op)
+                kernel = op_frag(g, (op.name,), {op.name: til}, {tr.tensor: "push"},
+                                 _template_gemm(g, op, til, machine, push=True))
+            if kernel.body.impl != "tgemm_push" or kernel.outs[0].layout != tr.src:
+                raise ValueError(f"{op.name}: counting template differs from the selected producer edge")
         edge = tr.frag
         if edge is None:
             if gen_prod:
                 from autokernel.codegen.general import progress_contract
                 contract = progress_contract(ptask.args["spec"], tr.tensor)
+            elif kernel is not None:
+                contract = KernelContract(**dict(kernel.body.contract))
             else:
                 contract = KernelContract("lib" if lib else "tmpl", g.tensors[tr.tensor].axes,
                                           "rows" if lib else "progress", 1 if lib else 128, 1 if lib else 256)
@@ -516,7 +529,11 @@ class Lowering:
             ptask.calib_key = f"plib:{base}"
         else:
             # the producer becomes a counting template GEMM, peers' row-blocks first
+            call = dict(kernel.body.args)
+            if desc["tiles_per_block"] != call["t_per_block"] * -(-call["N"] // call["cfg"][1]):
+                raise ValueError(f"{op.name}: edge progress counter differs from the constructed template")
             ptask.kind = "tgemm_push"
+            ptask.args["frag"] = frag_to_json(kernel)
             ptask.args["tgemm_push"] = dict(prog=prog, block_rows=block_rows, out=sb)
             ptask.calib_key = f"tgemm_push:{ptask.calib_key.split(':', 1)[1]}"
             tiles_per_block = desc["tiles_per_block"]
@@ -659,7 +676,7 @@ class Lowering:
             if frag is not None:
                 modes = {p.tensor: p.mode for p in frag.ins if p.mode != "mat"}
             pushed = any(tr.producer == n for tr in self.pending_pushes)
-            if frag is not None and pushed:
+            if frag is not None and pushed and frag.body.impl != "tgemm_push":
                 raise ValueError(f"{n}: an ordinary library fragment cannot also own a pushed edge")
             if frag is None and not til.mesh_serial and not modes and not pushed:
                 from autokernel.mesh.frag import op_frag
