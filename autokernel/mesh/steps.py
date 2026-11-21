@@ -230,10 +230,39 @@ class StepProgram:
                        tuple(sorted((p.nbytes, p.merge) for p in st.deliver))) for st in self.steps[r0]))
 
 
-def derive_program(g: Graph, op: Op, tl: Tiling, real: StepReal, sp: StepPlan = None) -> StepProgram:
+def derive_program(g: Graph, op, tl: Tiling = None, real=None, sp: StepPlan = None) -> StepProgram:
     """the step program of a serial tiling under its step realization: per rank and step the visiting blocks fetched
     (from the owner or the previous holder) and the rule-3 partials delivered (to the block owner or the next unit)"""
-    from autokernel.mesh.transfer import derive_transfer
+    from autokernel.mesh.transfer import Transfer, derive_transfer
+    if isinstance(op, Transfer):
+        from autokernel.mesh.regions import intersect, nbytes
+        if tl is not None or sp is not None or real is None or real.kind not in ("ident", "lib", "async"):
+            raise Illegal("ordinary transfer program requires its selected transfer realization")
+        tr = op
+        steps = {}
+        mover = "nccl" if tr.group else "ce"
+        stat = None
+        if tr.merge_dims and tr.merge == "lse":
+            from autokernel.mesh.partial import coupled_stat
+            try:
+                stat = coupled_stat(g, tr.src.tensor)
+            except NotImplementedError as error:
+                raise Illegal(str(error)) from error
+        for rank in range(g.mesh.world):
+            own = intersect(owned(g, tr.src, rank), owned(g, tr.dst, rank))
+            fetch = []
+            if own is not None:
+                fetch.append(Piece(tr.tensor, (rank,), rank, nbytes(g, tr.tensor, own), tr.merge, own, mover))
+            fetch.extend(Piece(tr.tensor, (mv.src,), rank, nbytes(g, tr.tensor, mv.region), tr.merge, mv.region, mover)
+                         for mv in tr.moves if mv.dst == rank)
+            if stat is not None:
+                stats = []
+                for piece in fetch:
+                    region = tuple((a, ranges) for a, ranges in piece.region if a in g.tensors[stat].axes)
+                    stats.append(Piece(stat, piece.src, rank, nbytes(g, stat, region), "lse", region, mover))
+                fetch.extend(stats)
+            steps[rank] = (Step(0, tuple(fetch)),)
+        return StepProgram("exchange", 1, steps, tensor=tr.tensor, group=tuple(tr.group))
     sp = sp or derive_steps(g, op, tl)
     route, site = real.route, real.merge_site or "collective"
     if route not in ("owner", "neighbor") or (route == "neighbor" and (sp.chunks != 1 or not sp.arrive)):

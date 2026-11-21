@@ -278,13 +278,17 @@ def check_coverage(g: Graph, tr: Transfer):
     del names
 
 
-def execution_spec(g: Graph, tr: Transfer, rank: int):
+def execution_spec(g: Graph, tr: Transfer, rank: int, program=None):
     """Freeze one rank's library path, region copies and scratch shapes before runtime binding."""
     import math
     from autokernel.mesh.partial import coupled_stat, stat_dims
     from autokernel.mesh.regions import region_copy
     from autokernel.mesh.shapes import tile_shape
     src, dst = owned(g, tr.src, rank), owned(g, tr.dst, rank)
+    moves = tr.moves
+    if program is not None:
+        moves = tuple(Move(p.src[0], p.dst, p.region) for row in program.steps.values() for st in row for p in st.fetch
+                      if p.tensor == tr.tensor and p.src != (p.dst,))
     grp = g.mesh.group(rank, tr.group) if tr.group else (rank,)
     own = intersect(dst, src)
     lse = bool(tr.merge_dims) and tr.merge == "lse"
@@ -315,8 +319,8 @@ def execution_spec(g: Graph, tr: Transfer, rank: int):
         spec["parts"] = tuple(region_copy(src, owned(g, tr.dst, q)) for q in grp)
         alloc("exchange", (len(grp), *tile_shape(g, tr.dst)))
     elif not lib:
-        spec["send"] = tuple(tuple(region_copy(src, m.region) for m in tr.moves if m.src == rank and m.dst == q) for q in grp)
-        spec["recv"] = tuple(tuple(region_copy(dst, m.region) for m in tr.moves if m.dst == rank and m.src == q) for q in grp)
+        spec["send"] = tuple(tuple(region_copy(src, m.region) for m in moves if m.src == rank and m.dst == q) for q in grp)
+        spec["recv"] = tuple(tuple(region_copy(dst, m.region) for m in moves if m.dst == rank and m.src == q) for q in grp)
         spec["send_n"], spec["recv_n"] = counts(spec["send"]), counts(spec["recv"])
         alloc("send", (sum(spec["send_n"]),))
         alloc("recv", (sum(spec["recv_n"]),))
@@ -329,8 +333,8 @@ def execution_spec(g: Graph, tr: Transfer, rank: int):
         spec["pos"] = tuple(stat_dims(g, tr.tensor, couple))
         spec["broadcast_stat"] = any(st.kind == "S" and st.axis not in leaves for _, st in tr.src.per_unit)
         stats = lambda reg: tuple((ax, ranges) for ax, ranges in reg if ax in keep)
-        spec["lsend"] = tuple(tuple(region_copy(stats(src), stats(m.region)) for m in tr.moves if m.src == rank and m.dst == q) for q in grp)
-        spec["lrecv"] = tuple(tuple(region_copy(stats(dst), stats(m.region)) for m in tr.moves if m.dst == rank and m.src == q) for q in grp)
+        spec["lsend"] = tuple(tuple(region_copy(stats(src), stats(m.region)) for m in moves if m.src == rank and m.dst == q) for q in grp)
+        spec["lrecv"] = tuple(tuple(region_copy(stats(dst), stats(m.region)) for m in moves if m.dst == rank and m.src == q) for q in grp)
         spec["lsend_n"], spec["lrecv_n"] = counts(spec["lsend"]), counts(spec["lrecv"])
         spec["lown"] = region_copy(stats(src), stats(own)) if own is not None else None
         ltype = g.tensors[couple].dtype

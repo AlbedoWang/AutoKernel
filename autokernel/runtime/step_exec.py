@@ -1,4 +1,4 @@
-"""Execute constructed row programs on inbound, compute and outbound streams."""
+"""Execute constructed transfer and work programs on inbound, compute and outbound streams."""
 from __future__ import annotations
 
 import torch
@@ -19,6 +19,10 @@ class StepExec:
     def __init__(self, it, task):
         self.it, self.t = it, task
         a = task.args
+        self.exchange = "edge" not in a
+        if self.exchange:
+            self._bind_exchange(frag_from_json(a["frag"]))
+            return
         edge = frag_from_json(a["edge"])
         selected = it.op_frags[task.id]
         program = selected.steps
@@ -56,6 +60,48 @@ class StepExec:
                 if sorted(p.slot for p in incoming) != list(range(it.world - 1)):
                     raise ValueError("row sum state is missing a peer contribution")
                 self.merges[st.s] = tuple(sorted(incoming, key=lambda p: p.slot))
+
+    def _bind_exchange(self, frag):
+        from autokernel.runtime.xfer import RegionCopy, XferExec
+        it, a = self.it, self.t.args
+        program = frag.steps
+        if frag.kind != "xfer" or frag.body.impl != "xfer" or program is None or program.source != "exchange":
+            raise ValueError("ordinary transfer requires a constructed exchange program")
+        row = program.steps[it.rank]
+        if len(row) != 1 or row[0].work is not None or row[0].deliver or row[0].skip:
+            raise ValueError("collective mover requires one step without computation")
+        env = dict(frag.env)
+        if env["mesh"] != it.g.mesh.dims or env["dtype"] != it.g.tensors[a["tensor"]].dtype:
+            raise ValueError("transfer execution differs from its constructed mesh or dtype")
+        call = dict(frag.body.args)
+        expected = "nccl" if call["transfer"].group else "ce"
+        if any(p.mover != expected for p in row[0].fetch):
+            raise ValueError("collective batch contains a different mover")
+        self.view, self.mover = None, None
+        if "views" in call:
+            view = call["views"][it.rank]
+            self.view = (RegionCopy(spec=view["region"]) if view["region"] else None, view["zero"])
+        elif "execution" in call:
+            workspace = {name: it.buf[bid] for name, bid in a["workspace"].items()}
+            self.mover = XferExec(it.g, call["transfer"], it.rank, spec=call["execution"][it.rank], workspace=workspace)
+        elif not call["transfer"].identity:
+            raise ValueError("transfer has no constructed mover binding")
+
+    def _exchange(self):
+        it, a = self.it, self.t.args
+        src, dst = it._input(a["src"], a.get("src_view", {})), it.buf[a["dst"]]
+        if self.mover is not None:
+            self.mover.run(src, dst, it.buf[a["lse_src"]] if a.get("lse_src") else None)
+        elif self.view is None:
+            dst.copy_(src)
+        else:
+            region, zero = self.view
+            if zero:
+                dst.zero_()
+            elif region is None:
+                dst.copy_(src)
+            else:
+                region.take(src, out=dst)
 
     def _ins(self, r0, r1):
         it, a, op = self.it, self.t.args, self.op
@@ -104,6 +150,8 @@ class StepExec:
                 dst.copy_(result[name])
 
     def run(self):
+        if self.exchange:
+            return self._exchange()
         main = torch.cuda.current_stream()
         self.inbound.wait_stream(main)
         self.outbound.wait_stream(main)

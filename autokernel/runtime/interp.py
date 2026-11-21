@@ -74,7 +74,8 @@ def _issue_order(tasks):
     for t in tasks:
         by_seg.setdefault(t.issue_seg, []).append(t)
     seg_of = {t.id: t.issue_seg for t in tasks}
-    prio = lambda t: (0 if t.stream == "comm" else (1 if t.kind in ("coll", "xfer") else 2), t.id)      # noqa: E731
+    prio = lambda t: (0 if t.stream == "comm" else (1 if t.kind in ("coll", "xfer") or
+                    (t.kind == "steps" and t.args.get("frag", {}).get("kind") == "xfer") else 2), t.id)  # noqa: E731
     out = []
     for seg in sorted(by_seg):
         ts = by_seg[seg]
@@ -116,7 +117,8 @@ class Interpreter:
         g = for_assignment(g, asg)
         self.g, self.plan, self.rank, self.world, self.asg = g, plan, rank, world, asg
         from autokernel.mesh.frag import frag_from_json
-        self.op_frags = {t.id: frag_from_json(t.args["frag"]) for t in plan.tasks if "frag" in t.args and t.kind not in ("xfer", "lam_ag")}
+        self.op_frags = {t.id: frag_from_json(t.args["frag"]) for t in plan.tasks
+                         if "frag" in t.args and t.args["frag"]["kind"] == "op"}
         self.op_frags.update({f"{t.id}#{i}": frag_from_json(a["frag"]) for t in plan.tasks
                              for i, a in enumerate(t.args.get("program", ())) if isinstance(a, dict) and "frag" in a})
         for task in plan.tasks:

@@ -196,7 +196,8 @@ class Lowering:
             if lt:
                 deps.append(lt)
         tid = f"T:{bid}"
-        self.tasks.append(Task(tid, frag.body.impl, c0, issue, stream, sorted(set(deps)), args,
+        kind = "steps" if frag.body.impl == "xfer" and frag.steps is not None else frag.body.impl
+        self.tasks.append(Task(tid, kind, c0, issue, stream, sorted(set(deps)), args,
                                calib_key=f"xfer:{T.describe()}:{tr.tensor}:{tr.real.kind}{tr.real.depth}"))
         kept = (tr.producer, tr.tensor, str(tr.dst)) in self.asg.keep
         self.holders[tr.port] = (bid, tid, issue, "all" if kept else tr.phase)

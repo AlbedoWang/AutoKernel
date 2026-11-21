@@ -129,6 +129,8 @@ def xfer_frag(g, tensor, src, dst, real, p_seg, cons_segs, phases, periodic=Fals
                (real.kind, real.depth, real.chunks, real.deferred, real.sync), p_seg, first, last)
         return Frag("xfer", key, place, (Port(src.tensor, src),), (Port(tensor, dst),), body, steps, buffers,
                     frozenset(), (("mesh", g.mesh.dims), ("dtype", g.tensors[tensor].dtype)))
+    from autokernel.mesh.steps import derive_program
+    steps = derive_program(g, tr, real=real)
     ins = [Port(src.tensor, src)]
     args = [("transfer", tr), ("stream", "comm" if real.kind == "async" else "sm")]
     if tr.merge == "lse" and tr.merge_dims:
@@ -166,7 +168,7 @@ def xfer_frag(g, tensor, src, dst, real, p_seg, cons_segs, phases, periodic=Fals
         from autokernel.mesh.ir import DTYPE_BYTES
         from autokernel.mesh.transfer import execution_spec
         from autokernel.runtime.alloc import _ceil
-        execution = tuple(execution_spec(g, tr, rank) for rank in range(g.mesh.world))
+        execution = tuple(execution_spec(g, tr, rank, program=steps) for rank in range(g.mesh.world))
         sizes = {}
         for spec in execution:
             for name, shape, dtype in spec["allocations"]:
@@ -180,7 +182,7 @@ def xfer_frag(g, tensor, src, dst, real, p_seg, cons_segs, phases, periodic=Fals
     key = (tensor, phase or phases[first], str(src), str(dst),
            (real.kind, real.depth, real.chunks, real.deferred, real.sync), p_seg, first, last)
     return Frag("xfer", key, place, tuple(ins), (Port(tensor, dst),),
-                LibCall("xfer", tuple(args), (tr.merge, tr.merge_axis)), None, buffers, frozenset(),
+                LibCall("xfer", tuple(args), (tr.merge, tr.merge_axis)), steps, buffers, frozenset(),
                 (("mesh", g.mesh.dims), ("dtype", g.tensors[tensor].dtype)))
 
 
