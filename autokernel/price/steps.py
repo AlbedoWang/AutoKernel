@@ -244,7 +244,7 @@ def edge_time(g, cap, op, tiling, t, other, lay, chunks, m, tab, t_lib, static_s
 
 
 def hook_time(kinds, t_body, m, W=2, gathered_bytes=0, partial_bytes=0, out_full_bytes=0, chunks=1, barrier=True,
-              mc_bytes=0, mcst_bytes=0):
+              mc_bytes=0, mcst_bytes=0, edge=None):
     """(seconds, link seconds) of a generated kernel with body time t_body under its boundary hooks (kernel/api.py:
     the hooks know the boundary tensors' sizes, not their layouts): each hook is the byte-level step program of its
     capability row (search/caps.py), the kernel engine prices them in turn"""
@@ -277,7 +277,7 @@ def hook_time(kinds, t_body, m, W=2, gathered_bytes=0, partial_bytes=0, out_full
         t = max(t, st) + PULL_OVERLAP * min(t, st) + _barrier(m)
         link += st
     if "push_owner" in kinds or "count_progress" in kinds:
-        P = byte_program("scatter", W, out_full_bytes // W)
+        P = edge.steps if edge is not None else byte_program("scatter", W, out_full_bytes // W)
         t, l3 = kernel_program_time(P, m, t, "ce", fixed=sync_latency(m, "memop", 14e-6) + m.launch("graph"))
         link += l3
     return t, link

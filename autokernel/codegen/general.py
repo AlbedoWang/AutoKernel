@@ -813,7 +813,7 @@ def general_spec(plan, storage=None, src_modes=None, dst_modes=None):
     src0, em = engine_source(P, "ak_g", storage, src_modes, dst_modes)
     fn = "akg_" + hashlib.sha1(src0.encode()).hexdigest()[:12]
     src, em = engine_source(P, fn, storage, src_modes, dst_modes)
-    return dict(kind="general", fn=fn, src=src, inputs=list(em.inputs), outputs=list(em.outputs), smem=em.smem,
+    spec = dict(kind="general", fn=fn, src=src, inputs=list(em.inputs), outputs=list(em.outputs), smem=em.smem,
                 grid=em.grid_units, ws_floats=em.ws_floats, cnt=em.n_tiles if P.split else 0, nbase=max(2, 2 * em.nmask),
                 src_modes=dict(src_modes or {}), dst_modes=dict(dst_modes or {}), tiles=[list(t) for t in P.grid],
                 storage={o: list(em.storage.get(o, ())) for o in em.outputs},
@@ -821,6 +821,26 @@ def general_spec(plan, storage=None, src_modes=None, dst_modes=None):
                           ext=dict(P.ext), in_axes={t: list(bt.axes) for t, bt in P.kg.inputs.items()},
                           out_axes={st.attr["tensor"]: list(st.attr["axes"]) for st in P.all_stmts() if st.op == "STORE"},
                           n_tiles=em.n_tiles, units=em.grid_units))
+    from dataclasses import asdict
+    contracts = {n: asdict(progress_contract(spec, n)) for n, mode in spec["dst_modes"].items() if mode == "progress"}
+    if contracts:
+        spec["contracts"] = contracts
+    return spec
+
+
+def progress_contract(spec, out):
+    """The emitted output hook's storage and tile geometry; old saved specs acquire the same contract once."""
+    from autokernel.mesh.frag import KernelContract
+    from autokernel.mesh.ir import Illegal
+    if spec.get("kind") != "general" or spec.get("dst_modes", {}).get(out) != "progress":
+        raise Illegal(f"{out}: generated producer has no progress hook")
+    if out in spec.get("contracts", {}):
+        c = spec["contracts"][out]
+        return KernelContract(c["impl"], tuple(c["storage"]), c["hook"], c["row_tile"], c["col_tile"],
+                              tuple(tuple(t) for t in c["tiles"]), tuple(c["shape"]))
+    storage = tuple(spec["storage"][out])
+    return KernelContract("gen", storage, "progress", tiles=tuple(tuple(t) for t in spec["tiles"]),
+                          shape=tuple(spec["geom"]["sizes"][a] for a in storage))
 
 
 def tiles_per_block(spec, out, block_rows, sizes):

@@ -91,7 +91,22 @@ class GenProvider:
                     if skey in seen:
                         continue
                     seen.add(skey)
-                    entry = self._price_variant(x, plan, kind, spec)
+                    from autokernel.mesh.frag import edge_program
+                    from autokernel.mesh.ir import Illegal, layout_of
+                    from autokernel.mesh.schedule import Realization
+                    from autokernel.codegen.general import progress_contract
+                    edge = None
+                    try:
+                        for out, mode in k.modes.items():
+                            if mode != "push":
+                                continue
+                            inv = {v: n for n, v in (getattr(x, "rename", None) or {}).items()}
+                            src = layout_of(g, out, k.tilings[g.producer(out).name], "out")
+                            edge = edge_program(g, out, src, k.outs[out], Realization("fused_producer:push"), 1,
+                                                progress_contract(spec, inv.get(out, out)))
+                    except Illegal:
+                        continue
+                    entry = self._price_variant(x, plan, kind, spec, edge)
                     cands.append((entry, kind, spec, skey))
                     if self.prices is not None:
                         self.prices.note_pred(skey, entry.analytic)
@@ -130,7 +145,7 @@ class GenProvider:
         e.alts = [(o[4], o[5], o[6], o[3].analytic, o[3].family_key) for o in alts]
         return e
 
-    def _price_variant(self, entry, plan, kind, spec):
+    def _price_variant(self, entry, plan, kind, spec, edge=None):
         """Price the exact emitted tiling. Smaller tiles and grouped CTA choices are independent candidates."""
         import copy
         from autokernel.kernel.api import _elems, _h, family_key
@@ -150,6 +165,10 @@ class GenProvider:
             e.smem_bytes, e.ws_bytes = spec["smem"], 4 * spec["ws_floats"]
             e.family_key = "general:" + e.family_key
         kinds, W, chunks, args = e.hook_ctx
+        if edge is not None:
+            args = dict(args, edge=edge)
+            e.hook_ctx = (kinds, W, chunks, args)
+        e.edge = edge
         e.price, e.link_load = hook_time(kinds, e.analytic, self.m, W=W, chunks=chunks, **args)
         return e
 

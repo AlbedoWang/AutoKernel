@@ -1,6 +1,6 @@
 """Constructed execution fragments shared by search and task assembly.
 
-Ordinary/serial library ops, library row gathers and block transfers retain their selected bodies and ports.
+Ordinary/serial library ops, row gathers, producer pushes and block transfers retain their selected bodies and ports.
 Other absorbed edges, generated windows, routed collectives and Lamport kernels still need their constructors.
 """
 from __future__ import annotations
@@ -37,6 +37,8 @@ class KernelContract:
     hook: str
     row_tile: int = 1
     col_tile: int = 1
+    tiles: tuple = ()
+    shape: tuple = ()
 
 
 @dataclass(frozen=True)
@@ -143,7 +145,7 @@ def edge_program(g, tensor, src, dst, real, chunks, contract):
     """Construct row gathers and producer pushes. Placement is bound when their consumers are selected.
 
     Gather staging owns the source's rank-block alias. Push results either own a local output or alias the receive
-    slots. Generated hooks join when their specs expose their contracts; they must not be treated as library hooks.
+    slots. Generated progress counts come from the emitted storage shape and grid tiles.
     """
     import math
     import os
@@ -155,12 +157,15 @@ def edge_program(g, tensor, src, dst, real, chunks, contract):
     gather = real.kind == "fused_consumer:stream_lib"
     push = real.kind in ("fused_producer:push_lib", "fused_producer:push")
     library = real.kind.endswith("_lib")
-    if not (gather or push) or contract.impl != ("lib" if library else "tmpl") \
+    generated = contract.impl == "gen" and push and not library
+    if not (gather or push) or (not generated and contract.impl != ("lib" if library else "tmpl")) \
             or contract.hook != ("rows" if library else "progress"):
         raise Illegal(f"{tensor}: unsupported edge contract {contract} for {real.kind}")
-    if contract.storage != g.tensors[tensor].axes or (library and (contract.row_tile, contract.col_tile) != (1, 1)):
+    from autokernel.kernel.lower_ops import _leaf_axes
+    storage = _leaf_axes(g, tensor) if generated else g.tensors[tensor].axes
+    if contract.storage != storage or (library and (contract.row_tile, contract.col_tile) != (1, 1)):
         raise Illegal(f"{tensor}: row hook requires the tensor's storage order")
-    if not library and ((contract.row_tile, contract.col_tile) != (128, 256) or chunks != 1):
+    if not library and not generated and ((contract.row_tile, contract.col_tile) != (128, 256) or chunks != 1):
         raise Illegal(f"{tensor}: counting GEMM template requires its 128 x 256 tile and one chunk")
     if chunks < 1 or chunks != real.chunks:
         raise Illegal(f"{tensor}: invalid row chunk count {chunks}")
@@ -175,8 +180,18 @@ def edge_program(g, tensor, src, dst, real, chunks, contract):
     rows = block[0]
     if rows % chunks:
         raise Illegal(f"{tensor}: {rows} rows not divisible into {chunks} chunks")
-    if rows % contract.row_tile:
+    if not generated and rows % contract.row_tile:
         raise Illegal(f"{tensor}: {rows} rows are not whole {contract.row_tile}-row tiles")
+    if generated:
+        if chunks != 1 or len(contract.shape) != len(storage) or any(n <= 0 for n in contract.shape):
+            raise Illegal(f"{tensor}: invalid generated progress shape or chunk count")
+        sizes = dict(zip(storage, contract.shape))
+        physical = tuple(math.prod(sizes[a] for a in (g.axes[ax].parts or (ax,))) for ax in g.tensors[tensor].axes)
+        if physical != source or contract.shape[0] % g.mesh.world:
+            raise Illegal(f"{tensor}: generated storage differs from its source layout or row ownership")
+        from autokernel.codegen.general import tiles_per_block
+        progress_rows = contract.shape[0] // g.mesh.world
+        count = tiles_per_block(dict(tiles=contract.tiles, storage={tensor: storage}), tensor, progress_rows, sizes)
     dtype = g.tensors[tensor].dtype
     step_exec = library and os.environ.get("AK_STEP_EXEC") == "1"
     alias = push and library and (step_exec or chunks > 1)
@@ -199,6 +214,8 @@ def edge_program(g, tensor, src, dst, real, chunks, contract):
         cols = math.prod(dest[1:])
         args.update(rows_per_chunk=rows // chunks, output_alias=("recv", "rows0", rows) if alias else (),
                     tiles_per_block=(rows // contract.row_tile) * -(-cols // contract.col_tile) if not library else 0)
+        if generated:
+            args.update(tiles_per_block=count, progress_rows=progress_rows)
     key = (tensor, "fwd", str(src), str(dst),
            (real.kind, real.depth, real.chunks, real.deferred, real.sync), -1, 0, 0)
     return Frag("xfer", key, Place(0, (0,), (0,)), (Port(tensor, src),),

@@ -262,16 +262,28 @@ def push_search_plan(provider="lib", chunks=1):
         cands[:] = [c for c in cands if c.modes == {"out": mode}]
         by_op["gemm"] = list(range(len(cands)))
     m, tab = PM.load("h100x8")
+    if provider == "gen":
+        from autokernel.kernel.api import SearchBudget
+        from autokernel.search import problem
+        from autokernel.search.providers import GenProvider, any_skeleton_executable
+        gen = GenProvider(m, budget=SearchBudget(depth=0, max_variants=1), executable=any_skeleton_executable,
+                          only_general=True)
+        p = problem.build(g, m, tab, gen=gen, sizes=(1,), mem_cap=m.gpu.hbm_bytes,
+                          input_layouts=old.input_layouts, output_layouts=old.output_layouts,
+                          tiling_filter=lambda op, tl: tl == old.tilings[op.name])
+        p.by_op["gemm"] = [i for i in p.by_op["gemm"]
+                           if p.cands[i].provider == "gen" and p.cands[i].modes == {"out": "push"}]
+        return data, g, p, milp.solve(p)
     p = mesh_problem.build(g, m, tab, realizations=("lib", "push_lib", "fused_push"), extra_candidates=choose,
                           input_layouts=old.input_layouts, output_layouts=old.output_layouts,
                           tiling_filter=lambda op, tl: tl == old.tilings[op.name])
     return data, g, p, milp.solve(p)
 
 
-@pytest.mark.parametrize("provider,chunks", [("lib", 1), ("lib", 2), ("lib", 4), ("template", 1)])
+@pytest.mark.parametrize("provider,chunks", [("lib", 1), ("lib", 2), ("lib", 4), ("template", 1), ("gen", 1)])
 @pytest.mark.parametrize("steps", [False, True])
 def test_push_construction_preserves_delivery_and_allocations(provider, chunks, steps, monkeypatch):
-    from dataclasses import replace
+    from copy import copy
     from autokernel.mesh.schedule import memory_profile
     from autokernel.runtime.alloc import allocate
     from autokernel.search import mesh_problem, milp
@@ -284,7 +296,9 @@ def test_push_construction_preserves_delivery_and_allocations(provider, chunks, 
     edge, = [f for f in saved.frags if f.body.impl == "edge"]
     assert edge.body == p.cands[sol["pick"]["gemm"]].edge.body
     plan = lower(g, saved)
-    assert plan.to_json() == lower(g, replace(saved, real={})).to_json()
+    without_real = copy(saved)
+    without_real.real = {}
+    assert plan.to_json() == lower(g, without_real).to_json()
     task, = [t for t in plan.tasks if "edge" in t.args]
     assert frag_from_json(task.args["edge"]) == edge
     assert (task.kind == "steps") == (steps and provider == "lib")

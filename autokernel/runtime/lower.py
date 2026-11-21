@@ -408,49 +408,41 @@ class Lowering:
                 raise RuntimeError(f"{op.name}: push realization needs a GEMM producer in natural [M, K] x [K, N] form")
         src = self.bufs[sb]
         pseg = ptask.seg
-        edge = desc = None
-        if not gen_prod:
-            from dataclasses import replace
-            from autokernel.mesh.frag import KernelContract, edge_program, frag_to_json
-            contract = KernelContract("lib" if lib else "tmpl", g.tensors[tr.tensor].axes,
-                                      "rows" if lib else "progress", 1 if lib else 128, 1 if lib else 256)
-            edge = tr.frag or edge_program(g, tr.tensor, tr.src, tr.dst, tr.real, tr.real.chunks, contract)
-            if tr.frag is None:
-                edge = replace(edge, key=(tr.tensor, tr.phase, *edge.key[2:5], pseg, c0, c1),
-                               place=xfer_place(pseg, c0, c1, tr.real, [g.op_by_name(n).phase for n in self.seq]))
-            desc = dict(edge.body.args)
-            if tuple(src.shape) != desc["source_shape"] or src.dtype != dict(edge.env)["dtype"] or src.alias:
-                raise ValueError(f"{tr.tensor}: push source differs from its constructed port")
-        block_rows = desc["block_rows"] if desc is not None else src.shape[0] // W
+        from dataclasses import replace
+        from autokernel.mesh.frag import KernelContract, edge_program, frag_to_json
+        edge = tr.frag
+        if edge is None:
+            if gen_prod:
+                from autokernel.codegen.general import progress_contract
+                contract = progress_contract(ptask.args["spec"], tr.tensor)
+            else:
+                contract = KernelContract("lib" if lib else "tmpl", g.tensors[tr.tensor].axes,
+                                          "rows" if lib else "progress", 1 if lib else 128, 1 if lib else 256)
+            edge = edge_program(g, tr.tensor, tr.src, tr.dst, tr.real, tr.real.chunks, contract)
+            edge = replace(edge, key=(tr.tensor, tr.phase, *edge.key[2:5], pseg, c0, c1),
+                           place=xfer_place(pseg, c0, c1, tr.real, [g.op_by_name(n).phase for n in self.seq]))
+        desc = dict(edge.body.args)
+        if tuple(src.shape) != desc["source_shape"] or src.dtype != dict(edge.env)["dtype"] or src.alias:
+            raise ValueError(f"{tr.tensor}: push source differs from its constructed port")
+        block_rows = desc["block_rows"]
         prog = f"P:{tr.tensor}@{tr.dst}#{c0}:prog"
         fl = f"F:{tr.tensor}@{tr.dst}#{c0}"
         recv = f"R:{tr.tensor}@{tr.dst}#{c0}"
-        if edge is not None:
-            self.edge_buffer(edge, "recv", recv, (pseg, c1), "staging")
-            if not lib:
-                self.edge_buffer(edge, "progress", prog, (pseg, c1), "flags")
-            self.edge_buffer(edge, "flags", fl, (pseg, c1), "flags")
-        else:
-            self.bufs[recv] = Buffer(recv, ((W - 1) * block_rows,) + tuple(src.shape[1:]), src.dtype, (pseg, c1), "staging", "symm",
-                                     "", str(tr.dst), tr.tensor)
+        self.edge_buffer(edge, "recv", recv, (pseg, c1), "staging")
+        if not lib:
+            self.edge_buffer(edge, "progress", prog, (pseg, c1), "flags")
+        self.edge_buffer(edge, "flags", fl, (pseg, c1), "flags")
         self.touch(sb, c1)
         last = None
         if gen_prod:
             # a general-engine kernel (codegen/general.py, output mode "progress") counts its tiles per row block;
             # the same CE pushes / owner add as the counting template GEMM
-            from autokernel.codegen.general import tiles_per_block as _tpb
-            self.bufs[prog] = Buffer(prog, (W,), "int32", (pseg, c1), "flags", "flags", "zeros", "", tr.tensor)
-            self.bufs[fl] = Buffer(fl, ((W - 1),), "int32", (pseg, c1), "flags", "flags", "zeros", "", tr.tensor)
-            sizes = {a: g.axes[a].size for a in g.axes}
-            loc = dict(zip(ptask.args["spec"]["storage"][tr.tensor], src.shape))
-            sizes.update(loc)
-            tpb = _tpb(ptask.args["spec"], tr.tensor, block_rows, sizes)
-            ptask.args = dict(ptask.args, progress={tr.tensor: prog}, progress_blk=block_rows)
+            ptask.args = dict(ptask.args, progress={tr.tensor: prog}, progress_blk=desc["progress_rows"])
             for slot in range(W - 1):
                 tid = f"T:{recv}:push{slot}"
                 self.tasks.append(Task(tid, "push_block", pseg, pseg, "comm", [last] if last else [], after=[stask],
                                        args=dict(src=sb, prog=prog, peer_slot=slot, block_rows=block_rows, recv=recv, flags=fl,
-                                                 tiles_per_block=tpb),
+                                                 tiles_per_block=desc["tiles_per_block"]),
                                        calib_key=f"push:ce:{tr.tensor}"))
                 last = tid
         elif lib and desc["step_exec"]:
@@ -557,11 +549,8 @@ class Lowering:
                                        calib_key=f"push:ce:{tr.tensor}"))
                 last = tid
         out = f"X:{tr.tensor}@{tr.dst}#{c0}"
-        if edge is not None:
-            self.edge_buffer(edge, "output", out, (c0, c1), "staging")
-            ptask.args["edge"] = frag_to_json(edge)
-        else:
-            self.bufs[out] = Buffer(out, (block_rows,) + tuple(src.shape[1:]), src.dtype, (c0, c1), "staging", "local", "", str(tr.dst), tr.tensor)
+        self.edge_buffer(edge, "output", out, (c0, c1), "staging")
+        ptask.args["edge"] = frag_to_json(edge)
         wid = f"T:{out}:wait"
         self.tasks.append(Task(wid, "wait_flags", c0, c0, "sm", [stask], dict(flags=fl, n=W - 1), calib_key="wait_flags"))
         aid = f"T:{out}:add"
