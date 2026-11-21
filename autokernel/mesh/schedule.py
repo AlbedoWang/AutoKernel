@@ -113,6 +113,7 @@ class Assignment:
     modes: dict | None = None          # selected input/output modes per op; None for legacy plan records
     frags: tuple[Frag, ...] = ()       # selected constructed executions, including free-view transfers
     segments: tuple = ()             # same idx/op/phase records as runtime.Plan; names bind fragment positions
+    graph: dict | None = None        # constructed extraction graph; legacy plans reconstruct their original workload
 
 
 def order(g: Graph):
@@ -167,7 +168,8 @@ def derive_transfers(g: Graph, asg: Assignment):
     from autokernel.mesh.recompute import for_assignment
     g = for_assignment(g, asg)
     seq = order(g)
-    inactive = set(getattr(g, "optional", {}).values()) & asg.folded
+    from autokernel.mesh.egraph import optional_ops
+    inactive = optional_ops(g) & asg.folded
     pos = {n: i for i, n in enumerate(seq)}
     selected = {}
     pushed = {}
@@ -407,7 +409,11 @@ def memory_profile(g: Graph, asg: Assignment, trs=None, mem_model=MEM_MODEL):
     S_ = len(seq)
     nfwd = sum(1 for o in g.ops if o.phase == "fwd")
     base = sum(alloc_bytes(g, asg.input_layouts.get(t, replicated(g, t))) for t in g.inputs)
+    from autokernel.mesh.egraph import optional_residents
+    optional = optional_residents(g)
     for w in g.params:
+        if w in optional and w not in asg.resident:
+            continue
         lay = asg.resident.get(w, replicated(g, w))
         n = bytes_local(g, lay) // g.tensors[w].esize
         base += n * resident_bytes_per_elt(g, w, mem_model)

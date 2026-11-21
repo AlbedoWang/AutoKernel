@@ -39,6 +39,7 @@ def expand(g, optional=None):
     out.tensors = dict(g.tensors)
     out.tensors.update({t: replace(g.tensors[v], name=t) for t, v in aliases.items()})
     out.inputs, out.outputs = list(g.inputs), list(g.outputs)
+    out.extraction, out.definitions = g.extraction, dict(g.definitions)
     out.saved = {n: tuple(ren.get(t, t) for t in ts) for n, ts in g.saved.items()}
     out.optional = clones
     out.recompute_aliases = aliases
@@ -59,6 +60,9 @@ def expand(g, optional=None):
 
 def for_assignment(g, asg):
     """Reconstruct the fixed graph from the exported segment map, independently of selected candidates."""
+    if getattr(asg, "graph", None) is not None:
+        from autokernel.mesh.serialize import graph_from_json
+        g = graph_from_json(g, asg.graph)
     if asg.segments and any(s["op"].endswith("#rc") for s in asg.segments):
         from autokernel.mesh.schedule import order
         if tuple(s["op"] for s in asg.segments) == tuple(order(g)):

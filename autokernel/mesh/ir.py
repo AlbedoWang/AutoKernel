@@ -390,6 +390,8 @@ class Graph:
         self.inputs: list[str] = []
         self.outputs: list[str] = []
         self.saved: dict[str, tuple] = {}         # bwd op -> tensors it reads from the forward pass
+        self.extraction = None
+        self.definitions = {}                   # derived resident tensor -> global expression
         self._prod = {}
 
     # ---- construction

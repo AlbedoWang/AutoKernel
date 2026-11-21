@@ -202,7 +202,8 @@ class Interpreter:
         self.gemms = {}
         self.ptabs = {}
         self.zero_cache = {}
-        self.values = values
+        from autokernel.runtime.expression import DefinedValues
+        self.values = DefinedValues(g, values, self.device) if g.definitions else values
         self.nd = len(g.mesh.dims) > 1
         from autokernel.runtime.xfer import groups
         self.pgs = groups(g.mesh, rank)

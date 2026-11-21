@@ -5,6 +5,7 @@ import gurobipy as gp
 from gurobipy import GRB
 
 from autokernel.mesh.ir import alloc_bytes, bytes_local
+from autokernel.mesh.egraph import optional_ops, optional_residents
 from autokernel.mesh.ledger import live_segments, optimizer_reserve, serial_scratch, workspace_groups
 from autokernel.mesh.schedule import BLOCKING_KINDS, MEM_MODEL, checked_tensors, resident_bytes_per_elt
 from autokernel.price.frag import _cost, _priced
@@ -48,10 +49,29 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
     input_bytes = sum(alloc_bytes(g, lay) for lay in p.fixed_inputs.values())
     mem = [gp.LinExpr(input_bytes * GB) for _ in range(S_)]
     # --- clusters
-    optional = set(getattr(g, "optional", {}).values())
+    optional = optional_ops(g)
     use = {op: m.addVar(vtype=GRB.BINARY, name=f"use[{op}]") for op in optional}
     for op, idx in p.by_op.items():
         m.addConstr(gp.quicksum(x[i] for i in idx) == (use[op] if op in use else 1), name=f"cover[{op}]")
+    extraction = getattr(g, "extraction", None)
+    mat = {w: m.addVar(vtype=GRB.BINARY, name=f"mat[{w}]") for w in optional_residents(g)}
+    if extraction is not None:
+        classes = set(extraction.leaves) | set(extraction.required) | set(extraction.residents)
+        classes.update(c for cs in extraction.outputs.values() for c in cs)
+        classes.update(c for cs in extraction.inputs.values() for c in cs)
+        available = {}
+        for c in sorted(classes):
+            available[c] = gp.quicksum(use[op] for op, outputs in extraction.outputs.items() if c in outputs)
+            if c in extraction.leaves:
+                available[c] += 1
+            if c in extraction.residents:
+                available[c] += mat[extraction.residents[c]]
+            m.addConstr(available[c] <= 1, name=f"avail[{c}]")
+            if c in extraction.required:
+                m.addConstr(available[c] == 1, name=f"required[{c}]")
+        for op, inputs in extraction.inputs.items():
+            for c in inputs:
+                m.addConstr(use[op] <= available[c], name=f"input[{op},{c}]")
     for i, c in enumerate(p.cands):
         compute, link = _cost(c)
         comp[c.seg] += compute * US * x[i]
@@ -106,7 +126,7 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
             persist += b * x[i]
     # --- residents
     for w, lays in p.resident.items():
-        m.addConstr(gp.quicksum(z[w, j] for j in range(len(lays))) == 1)
+        m.addConstr(gp.quicksum(z[w, j] for j in range(len(lays))) == mat.get(w, 1))
         for j, lay in enumerate(lays):
             n = bytes_local(g, lay) // g.tensors[w].esize
             b = n * resident_bytes_per_elt(g, w, mem_model) * GB
@@ -345,7 +365,8 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
                    nvars=m.NumVars, ncons=m.NumConstrs)
         sol["pick"] = {op: next(i for i in idx if x[i].Xn > 0.5) for op, idx in p.by_op.items()
                        if op not in use or use[op].Xn > 0.5}
-        sol["res"] = {w: next(j for j in range(len(lays)) if z[w, j].Xn > 0.5) for w, lays in p.resident.items()}
+        sol["res"] = {w: next(j for j in range(len(lays)) if z[w, j].Xn > 0.5) for w, lays in p.resident.items()
+                      if w not in mat or mat[w].Xn > 0.5}
         sol["real"] = {k: next((i for i in by_need.get(k, []) if y[i].Xn > 0.5), None) for k in p.needs if need[k].Xn > 0.5}
         sol["keep"] = {k for k, v in keep.items() if v.Xn > 0.5}
         sol["ext"] = {t for t, v in ext.items() if v.Xn > 0.5}

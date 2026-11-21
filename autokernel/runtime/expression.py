@@ -1,0 +1,136 @@
+"""Evaluate declared global resident definitions with torch on the execution device."""
+from collections.abc import Mapping
+import math
+
+import torch
+
+from autokernel.kernel.expr import Binary, Concat, Const, Mask, Reduce, Restrict, Tensor, Unary, mul_factors
+
+
+def evaluate(g, root, values, output_axes, device="cuda"):
+    """Named-axis torch evaluation for initialization; contractions use einsum without product-sized temporaries."""
+    cache, tensors = {}, {}
+
+    def align(value, axes, order):
+        present = [a for a in order if a in axes]
+        value = value.permute([axes.index(a) for a in present])
+        shape = dict(zip(present, value.shape))
+        return value.reshape([shape.get(a, 1) for a in order])
+
+    def rec(node):
+        if node.id in cache:
+            return cache[node.id]
+        if isinstance(node, Tensor):
+            if node.name not in tensors:
+                value = values[node.name].to(device)
+                if value.is_floating_point():
+                    value = value.float()
+                storage = tuple(p for a in g.tensors[node.name].axes for p in g.leaf_axes(a))
+                tensors[node.name] = value.reshape(tuple(g.axes[a].size for a in storage))
+            value, axes = tensors[node.name], node.axes
+        elif isinstance(node, Const):
+            value, axes = torch.tensor(node.value, dtype=torch.float32, device=device), ()
+        elif isinstance(node, Reduce):
+            if node.op == "sum":
+                bound, operand = [], node
+                while isinstance(operand, Reduce) and operand.op == "sum":
+                    bound.append(operand.axis)
+                    operand = operand.x
+                factors = [rec(f) for f in mul_factors(operand)]
+                labels = list(dict.fromkeys(a for _, ax in factors for a in ax))
+                axes = tuple(a for a in labels if a not in bound)
+                arguments = []
+                for value, ax in factors:
+                    arguments.extend((value, [labels.index(a) for a in ax]))
+                value = torch.einsum(*arguments, [labels.index(a) for a in axes])
+                missing = math.prod(g.axes[a].size for a in bound if a not in labels)
+                if missing != 1:
+                    value = value * missing
+            else:
+                value, axes = rec(node.x)
+                if node.axis in axes:
+                    value = value.amax(dim=axes.index(node.axis))
+                    axes = tuple(a for a in axes if a != node.axis)
+        elif isinstance(node, Binary):
+            a, aa = rec(node.a)
+            b, ba = rec(node.b)
+            axes = tuple(dict.fromkeys((*aa, *ba)))
+            a, b = align(a, aa, axes), align(b, ba, axes)
+            value = {"add": torch.add, "sub": torch.sub, "mul": torch.mul, "div": torch.div, "eq": torch.eq}[node.op](a, b)
+            if node.op == "eq":
+                value = value.float()
+        elif isinstance(node, Unary):
+            value, axes = rec(node.x)
+            fn = {"inv": torch.reciprocal, "neg": torch.neg, "silu": torch.nn.functional.silu}.get(node.fn)
+            value = (fn or getattr(torch, node.fn))(value)
+        elif isinstance(node, Concat):
+            pieces = []
+            axes = None
+            for part, child in node.parts:
+                value, ax = rec(child)
+                ax = tuple(node.axis if a == part else a for a in ax)
+                axes = axes or ax
+                pieces.append(align(value, ax, axes))
+            value = torch.cat(pieces, dim=axes.index(node.axis))
+        elif isinstance(node, Restrict):
+            value, axes = rec(node.x)
+            value = value.narrow(axes.index(node.axis), node.offset, g.axes[node.part].size)
+            axes = tuple(node.part if a == node.axis else a for a in axes)
+        elif isinstance(node, Mask):
+            value, ax = rec(node.x)
+            axes = tuple(dict.fromkeys((*ax, node.row_axis, node.col_axis)))
+            value = align(value, ax, axes)
+
+            def positions(axis, mapping):
+                index = torch.arange(g.axes[axis].size, device=device)
+                if mapping[0] == "block":
+                    index = index + mapping[1]
+                else:
+                    chunk, world, rank = mapping[1:]
+                    index = torch.where(index < chunk, rank * chunk + index,
+                                        (2 * world - 1 - rank) * chunk + index - chunk)
+                shape = [1] * len(axes)
+                shape[axes.index(axis)] = index.numel()
+                return index.reshape(shape)
+
+            row, col = positions(node.row_axis, node.row_map), positions(node.col_axis, node.col_map)
+            valid = row >= col
+            if node.window is not None:
+                valid &= row - col < node.window
+            value = torch.where(valid, value, -torch.inf)
+        else:
+            raise TypeError(node)
+        cache[node.id] = value, tuple(axes)
+        return cache[node.id]
+
+    value, axes = rec(root)
+    if set(axes) != set(output_axes):
+        raise ValueError(f"resident expression axes {axes} differ from its storage axes {output_axes}")
+    return align(value, axes, output_axes)
+
+
+class DefinedValues(Mapping):
+    """Resolve derived residents from the same primary values used by the reference, without retaining GPU scratch."""
+
+    def __init__(self, g, values, device):
+        self.g, self.values, self.device = g, values, device
+        self.active = set()
+
+    def __getitem__(self, name):
+        if name not in self.g.definitions:
+            return self.values[name]
+        if name in self.active:
+            raise ValueError(f"cyclic resident definition for {name}")
+        self.active.add(name)
+        try:
+            axes = tuple(p for a in self.g.tensors[name].axes for p in self.g.leaf_axes(a))
+            value = evaluate(self.g, self.g.definitions[name], self, axes, self.device)
+            return value.reshape(tuple(self.g.axes[a].size for a in self.g.tensors[name].axes))
+        finally:
+            self.active.remove(name)
+
+    def __iter__(self):
+        return iter(dict.fromkeys((*self.values.keys(), *self.g.definitions)))
+
+    def __len__(self):
+        return len(set(self.values.keys()) | self.g.definitions.keys())

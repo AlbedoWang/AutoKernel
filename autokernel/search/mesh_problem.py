@@ -23,6 +23,7 @@ from dataclasses import dataclass, field, replace
 
 from autokernel.mesh import candidates as C
 from autokernel.mesh.ir import Graph, Illegal, Layout, S, Tiling, alloc_bytes, bytes_local, layout_of, replicated
+from autokernel.mesh.egraph import optional_ops, optional_residents, value_sources
 from autokernel.price.leaf import contention, op_time
 from autokernel.price.transfer import local_view_time, transfer_time
 from autokernel.price.frag import _cost
@@ -167,7 +168,7 @@ def build(g: Graph, m, tab, mem_cap=float("inf"), d_max=3, realizations=("lib", 
     # latency-regime family ratios ("<fam>-lat") apply
     pre = 0.0
     for op0 in g.ops:
-        if op0.phase == "opt" or op0.name in getattr(g, "optional", {}).values():
+        if op0.phase == "opt" or op0.name in optional_ops(g):
             continue
         try:
             pre += min(op_time(g, op0, t0_, m, tab) for t0_ in C.tilings(g, op0)[:3])
@@ -258,15 +259,16 @@ def _refresh_transfers(p):
         d["segs"].append(len(seq) - 1)
     # transfers: for every need, every possible source layout x realization
     def sources(t):
-        prod = g.producer(t)
-        if t in g.params:
-            return [(lay, -1) for lay in resident[t]]
-        if prod is None:
-            return [(fixed_inputs[t], -1)]
-        tensors = (t, getattr(g, "recompute_aliases", {}).get(t))
-        return list({(name, str(c.outs[name]), c.seg): (c.outs[name], c.seg)
-                     for name in tensors if name is not None for ci in by_op[g.producer(name).name]
-                     for c in [cands[ci]] if name in c.outs}.values())
+        choices = []
+        for name in value_sources(g, t):
+            prod = g.producer(name)
+            if name in resident:
+                choices.extend((lay, -1) for lay in resident[name])
+            elif prod is None:
+                choices.append((fixed_inputs[name], -1))
+            else:
+                choices.extend((cands[ci].outs[name], cands[ci].seg) for ci in by_op[prod.name] if name in cands[ci].outs)
+        return list(dict.fromkeys(choices))
 
     # Free views may read a materialization before or after its ordinary consumers. Enumerate those landing
     # points too; the selected dependency, rather than every possible view, determines the retained lifetime.
@@ -590,7 +592,14 @@ def _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail):
         for s in range(S_):
             mem[s] += b
     chosen = {n: p.cands[ci] for n, ci in pick.items()}
-    optional = set(getattr(g, "optional", {}).values())
+    optional = optional_ops(g)
+    if set(p.resident) - optional_residents(g) - res.keys():
+        fail("a required resident tensor has no selected layout")
+    if getattr(g, "extraction", None) is not None:
+        try:
+            g.extraction.check(pick, res)
+        except ValueError as error:
+            fail(str(error))
     if set(p.by_op) - optional - pick.keys():
         fail("a required operation has no selected candidate")
     for n, ci in pick.items():
@@ -651,6 +660,8 @@ def _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail):
                 if (t, ph, str(source)) not in active:
                     fail(f"{x.name}: source layout not materialized")
             elif t in g.params:
+                if t not in res:
+                    fail(f"{x.name}: resident source {t} was not selected")
                 if p.resident[t][res[t]] != source:
                     fail(f"{x.name}: resident layout is {p.resident[t][res[t]]}")
             elif g.producer(t) is not None:

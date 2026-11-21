@@ -756,8 +756,7 @@ class Lowering:
         """the per-op walk in segment order: op tasks, transfers, buffers, checks"""
         g, asg = self.g, self.asg
         updated = {o.inputs[0] for o in g.ops if o.phase == "opt"}
-        for w in g.params:
-            lay = asg.resident[w]
+        for w, lay in asg.resident.items():
             self.buf(f"P:{w}", w, lay, 0, self.S - 1, "param", f"param:{w}")
             self.holders[(w, lay, "")] = (f"P:{w}", None, 0, "all")
             if w not in updated:

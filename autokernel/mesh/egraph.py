@@ -175,6 +175,49 @@ class EClass:
     nodes: list = field(default_factory=list)
 
 
+@dataclass
+class Extraction:
+    """Coupled op cuts of the e-graph, bound to graph tensors and fixed operation segments."""
+    outputs: dict                     # optional op -> output classes (a coupled contract can have several)
+    inputs: dict                      # optional op -> required classes
+    sources: dict                     # logical class tensor -> equivalent physical producer/resident tensors
+    residents: dict                   # static class -> its optional resident tensor
+    leaves: frozenset = frozenset()
+    required: frozenset = frozenset()
+
+    def check(self, chosen, resident):
+        available = {c: 1 for c in self.leaves}
+        for op in chosen:
+            for c in self.outputs.get(op, ()):
+                available[c] = available.get(c, 0) + 1
+        for c, tensor in self.residents.items():
+            available[c] = available.get(c, 0) + (tensor in resident)
+        if any(n > 1 for n in available.values()):
+            raise ValueError("extraction selects multiple definitions of one value")
+        need = set(self.required)
+        need.update(c for op in chosen for c in self.inputs.get(op, ()))
+        if any(available.get(c, 0) != 1 for c in need):
+            raise ValueError("extraction uses a value without a selected producer or resident")
+
+
+def value_sources(g, tensor):
+    extraction = getattr(g, "extraction", None)
+    if extraction is not None and tensor in extraction.sources:
+        return extraction.sources[tensor]
+    original = getattr(g, "recompute_aliases", {}).get(tensor)
+    return (tensor, original) if original is not None else (tensor,)
+
+
+def optional_ops(g):
+    extraction = getattr(g, "extraction", None)
+    return set(getattr(g, "optional", {}).values()) | (set(extraction.outputs) if extraction is not None else set())
+
+
+def optional_residents(g):
+    extraction = getattr(g, "extraction", None)
+    return set(extraction.residents.values()) if extraction is not None else set()
+
+
 class EGraph:
     """Each class has one semantic value; nodes are local expressions of already available classes.
 

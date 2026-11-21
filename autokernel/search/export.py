@@ -86,6 +86,7 @@ def assignment_to_json(asg: Assignment):
         **({"modes": asg.modes} if asg.modes is not None else {}),
         **({"frags": [frag_to_json(f) for f in asg.frags]} if asg.frags else {}),
         **({"segments": list(asg.segments)} if asg.segments else {}),
+        **({"graph": asg.graph} if asg.graph is not None else {}),
         **({"step_real": {op: dict(route=r.route, merge_site=r.merge_site, mover=getattr(r, "mover", "ce"),
                                    **({"prog_key": r.prog_key, "pred_us": r.pred_us} if getattr(r, "prog_key", "") else {}))
                           for op, r in asg.step_real.items()}} if getattr(asg, "step_real", None) else {}),
@@ -104,6 +105,7 @@ def assignment_from_json(d):
         modes=d.get("modes"),
         frags=tuple(frag_from_json(f) for f in d.get("frags", ())),
         segments=tuple(d.get("segments", ())),
+        graph=d.get("graph"),
     )
     asg.output_layouts = {t: layout_from_json(t, l) for t, l in d.get("output_layouts", {}).items()}
     asg.folded = set(d.get("folded", []))
@@ -165,6 +167,9 @@ def assignment_from_solution(p, sol) -> Assignment:
         pk = prod.name if prod else (f"param:{t}" if t in g.params else "input")
         keep.add((pk, t, dsts))
     asg = Assignment(tilings, resident, dict(p.fixed_inputs), real, keep, set(sol.get("recompute", ())))
+    if g.extraction is not None:
+        from autokernel.mesh.serialize import graph_to_json
+        asg.graph = graph_to_json(g)
     asg.modes = {op: dict(p.cands[ci].modes) for op, ci in sol["pick"].items()}
     from dataclasses import replace
     from autokernel.search.mesh_problem import _selected_lifetimes
