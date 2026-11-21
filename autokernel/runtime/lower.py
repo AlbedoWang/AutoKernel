@@ -435,6 +435,8 @@ class Lowering:
                 t_own.args["row_chunk"] = dict(who="own", slot=0, ci=ci, rows=rows_c, block_rows=block_rows)
                 t_own.args["acc"] = dict(recv=recv, block_rows=block_rows)
                 t_own.deps = sorted(set(list(t_own.deps) + [wid]))
+                if ci == c - 1:
+                    t_own.deps.append(last)
                 t_own.after = list(t_own.after) + foreign
                 t_own.calib_key = f"plib:{base}"
                 own_last = t_own.id
@@ -490,7 +492,9 @@ class Lowering:
         wid = f"T:{out}:wait"
         self.tasks.append(Task(wid, "wait_flags", c0, c0, "sm", [stask], dict(flags=fl, n=W - 1), calib_key="wait_flags"))
         aid = f"T:{out}:add"
-        self.tasks.append(Task(aid, "rs_add", c0, c0, "sm", [wid], dict(src=sb, recv=recv, out=out, block_rows=block_rows),
+        # The delivered shard completes the producer edge, including its outgoing sends. A following peer-wait
+        # kernel can occupy every SM and otherwise starve the sends needed for peers to reach that kernel.
+        self.tasks.append(Task(aid, "rs_add", c0, c0, "sm", [wid, last], dict(src=sb, recv=recv, out=out, block_rows=block_rows),
                                calib_key=f"rs_add:{tr.tensor}"))
         # the outgoing pushes (comm stream) read the source block, whose memory the allocator may hand to a later
         # buffer after its last segment c1: the sm stream passes c1 only once the last push has completed
