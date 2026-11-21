@@ -700,7 +700,8 @@ def test_general_workspaces_survive_export_and_program_binding(fixture):
                 buffers.append(b)
     assert buffers
     _, arena, _ = allocate(buffers, len(plan.segments))
-    declared = sum(b.bytes for f in saved.frags for b in f.buffers if b.live == ("run",))
+    declared = sum(b.bytes for f in saved.frags if dict(f.body.args)["spec"]["kind"] == "general"
+                   for b in f.buffers if b.live == ("run",))
     assert sum(arena.values()) == declared
     covered = {n for f in saved.frags for n in f.key}
     saved.kernels, saved.modes = [], {}
@@ -708,23 +709,74 @@ def test_general_workspaces_survive_export_and_program_binding(fixture):
     assert lower(g, saved).to_json() == plan.to_json()
 
 
-def general_lamport_plan():
-    """The C3 mechanism's exact graph and dimensions, with the general add consuming the partial input."""
+@pytest.mark.parametrize("fixture", ["rfold", "var_softcap_decode", "var_sigmoid_decode", "var_diff_decode", "lamport"])
+def test_skeleton_workspaces_survive_export_and_binding(fixture):
+    """Existing split/unsplit attention, skinny projection and EW Lamport mechanism plans, at their saved dimensions."""
+    import math
+    from pathlib import Path
+    from autokernel.codegen.skeletons.decode import ws_floats as decode_ws
+    from autokernel.codegen.skeletons.skinny import ws_floats as skinny_ws
+    from autokernel.runtime.alloc import allocate
+    from autokernel.workloads.registry import workload
+    data = json.loads((Path(__file__).parents[1] / "fixtures/plans/mech" / f"{fixture}.json").read_text())
+    g, _ = workload(data["workload"])
+    asg = export.plan_from_json(data)
+    construct_fixture_kernels(g, asg)
+    saved = export.plan_from_json(json.loads(json.dumps(export.plan_to_json(asg), sort_keys=True)))
+    assert saved.frags == asg.frags
+    plan = lower(g, saved)
+    checked = 0
+    for t in plan.tasks:
+        sp = t.args.get("spec", {})
+        kind = sp.get("kind")
+        expected = {}
+        if kind in ("skinny", "decode"):
+            n = (skinny_ws if kind == "skinny" else decode_ws)(sp)
+            if n:
+                expected["workspace:ws"] = ((n,), "fp32", "local")
+        elif kind == "ew" and sp.get("lamport"):
+            n = math.prod(sp["shapes"][sp["lamport"][0]])
+            expected = {"lamport:slots": ((3 * g.mesh.world * n,), "bf16", "symm"),
+                        "lamport:peers": ((g.mesh.world,), "int64", "local"),
+                        "lamport:meta": ((4 + 132 * 8,), "int32", "local")}
+        else:
+            continue
+        checked += 1
+        assert set(t.args.get("workspace", {})) == set(expected)
+        buffers = []
+        for name, geometry in expected.items():
+            b = plan.buffer(t.args["workspace"][name])
+            assert (b.shape, b.dtype, b.space) == geometry
+            assert b.live == (0, len(plan.segments) - 1) and b.init == "zeros"
+            buffers.append(b)
+        frag = frag_from_json(t.args["frag"])
+        _, arena, _ = allocate(buffers, len(plan.segments))
+        assert sum(arena.values()) == sum(b.bytes for b in frag.buffers if b.live == ("run",))
+    assert checked
+    covered = {n for f in saved.frags for n in f.key}
+    saved.kernels, saved.modes = [], {}
+    saved.tilings = {n: tl for n, tl in saved.tilings.items() if n not in covered}
+    assert lower(g, saved).to_json() == plan.to_json()
+
+
+def lamport_search_plan(general=True):
+    """The C3 mechanism's exact graph/dimensions, with its general add or EW add+norm consuming the partial input."""
     from pathlib import Path
     from autokernel.kernel.api import SearchBudget
     from autokernel.price import machine as PM
     from autokernel.search import milp, problem
-    from autokernel.search.providers import GenProvider
+    from autokernel.search.providers import GenProvider, any_skeleton_executable
     from autokernel.workloads.registry import workload
     data = json.loads((Path(__file__).parents[1] / "fixtures/plans/mech/lamport.json").read_text())
     g, _ = workload(data["workload"])
     old = export.plan_from_json(data)
     m, tab = PM.load("h100x8")
-    gen = GenProvider(m, budget=SearchBudget(depth=0, max_variants=1), only_general=True)
-    p = problem.build(g, m, tab, gen=gen, sizes=(1,), mem_cap=m.gpu.hbm_bytes, input_layouts=old.input_layouts,
+    gen = GenProvider(m, budget=SearchBudget(depth=0, max_variants=1), only_general=general,
+                      executable=None if general else any_skeleton_executable)
+    p = problem.build(g, m, tab, gen=gen, sizes=(1,) if general else (2,), mem_cap=m.gpu.hbm_bytes, input_layouts=old.input_layouts,
                       output_layouts=old.output_layouts, tiling_filter=lambda op, tl: tl == old.tilings[op.name])
     for n in p.by_op:
-        provider, modes = ("gen", {"P": "lamport"}) if n == "add" else ("lib", {})
+        provider, modes = ("gen", {"P": "lamport"}) if not general or n == "add" else ("lib", {})
         p.by_op[n] = [i for i in p.by_op[n] if p.cands[i].provider == provider and p.cands[i].modes == modes]
         assert p.by_op[n]
     sol = milp.solve(p)
@@ -732,24 +784,25 @@ def general_lamport_plan():
     return data, g, p, sol
 
 
-def test_general_lamport_search_export_and_memory():
+@pytest.mark.parametrize("general", [False, True])
+def test_generated_lamport_search_export_and_memory(general):
     from autokernel.mesh.schedule import memory_profile
     from autokernel.mesh.shapes import tile_shape
     from autokernel.runtime.alloc import allocate
     from autokernel.search.mesh_problem import evaluate
     import math
-    _, g, p, sol = general_lamport_plan()
+    _, g, p, sol = lamport_search_plan(general)
     asg = export.plan_from_json(json.loads(json.dumps(export.plan_to_json(export.from_solution(p, sol)))))
     plan = lower(g, asg)
     task, = [t for t in plan.tasks if t.kind == "kernel"]
     frag = frag_from_json(task.args["frag"])
     sp = task.args["spec"]
-    i = sp["inputs"].index("P")
+    prefix = f"lamport:{sp['inputs'].index('P')}:" if general else "lamport:"
     n = math.prod(tile_shape(g, next(port.layout for port in frag.ins if port.tensor == "P")))
     for key, size, dtype, space in (("slots", 3 * g.mesh.world * n, "bf16", "symm"),
                                     ("peers", g.mesh.world, "int64", "local"),
-                                    ("meta", 4 + sp["grid"], "int32", "local")):
-        b = plan.buffer(task.args["workspace"][f"lamport:{i}:{key}"])
+                                    ("meta", 4 + (sp["grid"] if general else 132 * 8), "int32", "local")):
+        b = plan.buffer(task.args["workspace"][prefix + key])
         assert (b.shape, b.dtype, b.space, b.live) == ((size,), dtype, space, (0, len(plan.segments) - 1))
     buffers = [plan.buffer(bid) for bid in task.args["workspace"].values()]
     _, arena, _ = allocate(buffers, len(plan.segments))

@@ -412,17 +412,18 @@ class DecodeKernel:
             raise RuntimeError(f"decode set_device returned {rc}")
         return rc
 
-    def __call__(self, q, k, v, o, lse=None, stream=0, ws_key=None):
+    def __call__(self, q, k, v, o, lse=None, stream=0, ws_key=None, ws=None):
         import torch
-        ws = 0
+        wsp = 0
         n = ws_floats(self.sp)
         if n:
-            key = (o.device, ws_key)
-            w = self.ws.get(key)
-            if w is None:
-                w = self.ws[key] = torch.zeros(n, dtype=torch.float32, device=o.device)
-            ws = w.data_ptr()
-        rc = self.fl(q.data_ptr(), k.data_ptr(), v.data_ptr(), o.data_ptr(), lse.data_ptr() if lse is not None else 0, ws, stream)
+            if ws is None:
+                key = (o.device, ws_key)
+                ws = self.ws.get(key)
+                if ws is None:
+                    ws = self.ws[key] = torch.zeros(n, dtype=torch.float32, device=o.device)
+            wsp = ws.data_ptr()
+        rc = self.fl(q.data_ptr(), k.data_ptr(), v.data_ptr(), o.data_ptr(), lse.data_ptr() if lse is not None else 0, wsp, stream)
         if rc != 0:
             raise RuntimeError(f"decode launch returned {rc}")
 

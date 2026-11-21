@@ -1,7 +1,7 @@
 """Constructed execution fragments shared by search and task assembly.
 
 Library ops, generated windows, row gathers, producer pushes and block transfers retain selected bodies and ports.
-Peer reductions, Lamport gathers and general kernels declare their workspaces. Routed collectives, skeleton
+Peer reductions, Lamport exchanges and per-task generated workspaces are declared. Routed collectives, shared kernel
 workspaces and remaining library allocations still need their constructors.
 """
 from __future__ import annotations
@@ -173,8 +173,8 @@ def _template_gemm(g, op, tiling, m, push=False):
 def op_frag(g, ops, tilings, edges, impl=None):
     """Construct a library leaf, staged GEMM template or emitted kernel window; serial work has its own constructor.
 
-    Outputs and general-engine workspaces own their allocation footprint. Consumer bindings extend output lifetimes;
-    skeleton/library workspaces and optimizer state still need to join the common ledger.
+    Outputs and per-task kernel workspaces own their allocation footprint. Consumer bindings extend output lifetimes;
+    shared kernel/library workspaces and optimizer state still need to join the common ledger.
     """
     import os
     from autokernel.mesh.ir import layout_of
@@ -199,9 +199,8 @@ def op_frag(g, ops, tilings, edges, impl=None):
         buffers = tuple(BufferSpec(p.tensor, alloc_bytes(g, p.layout), "symm" if p.mode == "mcst" else "local",
                                    ("seg", seg, seg)) for p in outs if g.op_by_name(anchor).phase != "opt")
         spec = args["spec"] = json.loads(json.dumps(args["spec"]))
+        allocations = []
         if spec.get("kind") == "general":
-            from autokernel.mesh.ir import DTYPE_BYTES
-            from autokernel.runtime.alloc import _ceil
             allocations = [("workspace:ws", (max(1, spec["ws_floats"]),), "fp32", "local"),
                            ("workspace:cnt", (max(1, spec["cnt"]),), "int32", "local")]
             for i, name in enumerate(spec["inputs"]):
@@ -213,6 +212,22 @@ def op_frag(g, ops, tilings, edges, impl=None):
                                    (("slots", (3 * g.mesh.world * n,), "bf16", "symm"),
                                     ("peers", (g.mesh.world,), "int64", "local"),
                                     ("meta", (4 + spec["grid"],), "int32", "local")))
+        elif spec.get("kind") in ("skinny", "decode"):
+            if spec["kind"] == "skinny":
+                from autokernel.codegen.skeletons.skinny import ws_floats
+            else:
+                from autokernel.codegen.skeletons.decode import ws_floats
+            n = ws_floats(spec)
+            if n:
+                allocations = [("workspace:ws", (n,), "fp32", "local")]
+        elif spec.get("kind") == "ew" and spec.get("lamport"):
+            n = math.prod(spec["shapes"][spec["lamport"][0]])
+            allocations = [("lamport:slots", (3 * g.mesh.world * n,), "bf16", "symm"),
+                           ("lamport:peers", (g.mesh.world,), "int64", "local"),
+                           ("lamport:meta", (4 + 132 * 8,), "int32", "local")]
+        if allocations:
+            from autokernel.mesh.ir import DTYPE_BYTES
+            from autokernel.runtime.alloc import _ceil
             args["allocations"] = tuple(allocations)
             buffers += tuple(BufferSpec(name, _ceil(math.prod(shape) * DTYPE_BYTES[dtype]), space, ("run",))
                              for name, shape, dtype, space in allocations)

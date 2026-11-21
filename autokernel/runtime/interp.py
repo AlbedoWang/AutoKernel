@@ -1076,8 +1076,8 @@ class Interpreter:
 
     def _lamport_slots(self, t, sp):
         """per kernel task: the 3-slot symmetric Lamport buffer [slot][source rank][elements] armed with the -0.0
-        sentinel, the table of every rank's buffer, and [rank, world, -, -, call counter per CTA].  Allocated on the
-        first (eager) call; every rank arms its buffer before any rank can push into it (barrier)."""
+        sentinel, the table of every rank's buffer, and [rank, world, -, -, call counter per CTA]. Initialized on the
+        first eager call; every rank arms its buffer before any rank can push into it (barrier)."""
         import math
 
         import torch.distributed as dist
@@ -1086,11 +1086,21 @@ class Interpreter:
             from autokernel.runtime.sync import Symm
             self.symm = self.symm or Symm()
             n = math.prod(sp["shapes"][sp["lamport"][0]])
-            lb, peers = self.symm.tensor((3 * self.world * n,), torch.bfloat16)
+            workspace = t.args.get("workspace")
+            if workspace is not None:
+                bid = workspace["lamport:slots"]
+                lb, peers = self.buf[bid], self.peer_buf[bid]
+                plb, meta = (self.buf[workspace[f"lamport:{name}"]] for name in ("peers", "meta"))
+                if lb.numel() != 3 * self.world * n or meta.numel() != 4 + 132 * 8:
+                    raise ValueError(f"{t.id}: Lamport input differs from its declared workspace")
+                plb.copy_(torch.tensor([lb.data_ptr() if j == self.rank else peers[j].data_ptr() for j in range(self.world)],
+                                       dtype=torch.int64))
+            else:                                   # saved plans without constructed workspaces
+                lb, peers = self.symm.tensor((3 * self.world * n,), torch.bfloat16)
+                plb = torch.tensor([lb.data_ptr() if j == self.rank else peers[j].data_ptr() for j in range(self.world)],
+                                   dtype=torch.int64, device=self.device)
+                meta = torch.zeros(4 + 132 * 8, dtype=torch.int32, device=self.device)
             lb.view(torch.int16).fill_(-32768)
-            plb = torch.tensor([lb.data_ptr() if j == self.rank else peers[j].data_ptr() for j in range(self.world)],
-                               dtype=torch.int64, device=self.device)
-            meta = torch.zeros(4 + 132 * 8, dtype=torch.int32, device=self.device)     # [rank, W, -, -, call per CTA]
             meta[0], meta[1] = self.rank, self.world
             torch.cuda.synchronize()
             dist.barrier()
@@ -1379,7 +1389,8 @@ class Interpreter:
                 return self._input(a["ins"][n], a.get("views", {}).get(n, {}))
             k(inp(sp["A"]), [inp(n) for n in sp["Bs"]], [self._kin(t, n) for n in sp["kfields"]], [inp(n) for n in sp.get("afields", [])],
               [self._kin(t, f[0]) for f in sp["fields"]], [self.buf[a["outs"][o["name"]]] for o in sp["outs"]],
-              stream=torch.cuda.current_stream().cuda_stream, ws_key=t.id)
+              stream=torch.cuda.current_stream().cuda_stream, ws_key=t.id,
+              ws=self.buf[a["workspace"]["workspace:ws"]] if "workspace" in a else None)
             return
         if sp.get("kind") == "decode":
             from autokernel.codegen.skeletons.decode import DecodeKernel
@@ -1392,7 +1403,8 @@ class Interpreter:
             b = {n: self._kin(t, n) for n in a["ins"]}
             b.update({n: self.buf[bid] for n, bid in a["outs"].items()})
             k(b[sp["Q"]], b[sp["K"]], b[sp["V"]], b[sp["O"]], b[sp["L"]] if sp.get("L") else None,
-              stream=torch.cuda.current_stream().cuda_stream, ws_key=t.id)
+              stream=torch.cuda.current_stream().cuda_stream, ws_key=t.id,
+              ws=self.buf[a["workspace"]["workspace:ws"]] if "workspace" in a else None)
             return
         if sp.get("kind") == "attn":
             from autokernel.codegen.skeletons.attn import AttnKernel

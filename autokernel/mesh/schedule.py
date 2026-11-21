@@ -388,6 +388,7 @@ def memory_profile(g: Graph, asg: Assignment, trs=None, mem_model=MEM_MODEL):
     from autokernel.mesh.ledger import serial_scratch
     from autokernel.mesh.steps import StepReal
     selected = {f.key[0]: f for f in asg.frags if f.kind == "op"}
+    producer_segments = {port.tensor: f.place.seg for f in selected.values() for port in f.outs}
     scratch = []
     for op in g.ops:
         if op.name in asg.folded:
@@ -414,7 +415,7 @@ def memory_profile(g: Graph, asg: Assignment, trs=None, mem_model=MEM_MODEL):
                 last[tr.tensor] = max(last.get(tr.tensor, -1), c)
     for t, c in last.items():
         prod = g.producer(t)
-        p = seq.index(prod.name)
+        p = producer_segments.get(t, seq.index(prod.name))
         edge = next((tr.frag for tr in trs if tr.tensor == t and tr.real.kind.startswith("fused_producer:push")
                      and tr.frag is not None), None)
         b = sum(b.bytes for b in edge.buffers if b.space == "local") if edge else alloc_bytes(g, produced_layout(g, asg, prod, t))

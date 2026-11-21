@@ -614,18 +614,19 @@ class SkinnyKernel:
             raise RuntimeError(f"skinny set_device returned {rc}")
         return rc
 
-    def __call__(self, A, Bs, kfs, afs, fields, outs, stream=0, ws_key=None):
+    def __call__(self, A, Bs, kfs, afs, fields, outs, stream=0, ws_key=None, ws=None):
         """tensors in spec order (contiguous in their kernel-graph axis order); ws_key: one workspace (partials +
-        arrival counters) per call site"""
+        arrival counters) per call site, unless the caller binds a zero-initialized workspace through ws."""
         import torch
-        ws = 0
+        wsp = 0
         n = ws_floats(self.sp)
         if n:
-            key = (A.device, ws_key)
-            w = self.ws.get(key)
-            if w is None:
-                w = self.ws[key] = torch.zeros(n, dtype=torch.float32, device=A.device)
-            ws = w.data_ptr()
+            if ws is None:
+                key = (A.device, ws_key)
+                ws = self.ws.get(key)
+                if ws is None:
+                    ws = self.ws[key] = torch.zeros(n, dtype=torch.float32, device=A.device)
+            wsp = ws.data_ptr()
         sp = self.sp
         A, ldA = _rows2d(A, len(sp["ma"]), sp["K"])
         Bv = [_rows2d(b, 1, sp["N"]) if lay == "kn" else _rows2d(b, len(sp["na"]), sp["K"]) for b, lay in zip(Bs, sp["blay"])]
@@ -637,7 +638,7 @@ class SkinnyKernel:
         lds = tuple([ldA] + ldB + ldAF)
         ptrs = tuple([A.data_ptr()] + [b.data_ptr() for b in Bs] + [k.data_ptr() for k in kfs] + [a.data_ptr() for a in afs] +
                      [f.data_ptr() for f in fields] +
-                     [o.data_ptr() for o in outs] + [ws])
+                     [o.data_ptr() for o in outs] + [wsp])
         arr = self.arrs.get((ptrs, lds))
         if arr is None:
             arr = self.arrs[(ptrs, lds)] = ((self.ct.c_ulonglong * len(ptrs))(*ptrs), (self.ct.c_longlong * len(lds))(*lds))
