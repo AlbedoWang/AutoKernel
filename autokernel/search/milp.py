@@ -136,8 +136,8 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
             continue
         b = xf.bytes_dst * GB
         if xf.real.kind in BLOCKING_KINDS:
-            comp[xf.c_first] += xf.time * US * y[i]
-            for s in range(xf.c_first, xf.c_last + 1):
+            comp[xf.place.seg] += xf.time * US * y[i]
+            for s in xf.place.live:
                 mem[s] += b * y[i]
         else:
             issue, live = async_segments(p, xf)           # (periodic layer problems wrap weight prefetches)

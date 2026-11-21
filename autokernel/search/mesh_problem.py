@@ -28,7 +28,8 @@ from autokernel.price.transfer import transfer_time
 
 from autokernel.search.caps import STREAM_CHUNKS, caps, chunks_fit, edge_layout, staged_rows_fit, legal, limit_op, mode_cap, source_matches
 from autokernel.price.steps import edge_time
-from autokernel.mesh.transfer import derive_transfer
+from autokernel.mesh.transfer import Transfer as BlockTransfer, derive_transfer
+from autokernel.mesh.placement import Place, xfer_place
 from autokernel.mesh.schedule import BLOCKING_KINDS, MEM_MODEL, Realization, opt_tiling, order, resident_bytes_per_elt
 
 PHASES = ("fwd", "bwd", "opt")
@@ -56,21 +57,35 @@ class Cand:
         return f"{self.op}|{self.tiling.describe()}" + (f"|{md}" if md else "")
 
 
-@dataclass
+@dataclass(frozen=True)
 class Xfer:
-    tensor: str
     phase: str
-    src: Layout
-    dst: Layout
     real: Realization
     time: float
     bytes_dst: int
-    c_first: int                      # earliest consumer segment in this phase that may need dst
     c_last: int
     p_seg: int                        # producer segment (-1 for params / inputs)
+    place: Place                     # constructed once; time, memory and slot rows read this placement
+    transfer: BlockTransfer          # the exact block moves for this source and destination
     rs_desc: str
     via_need: bool = False            # source is another materialized layout of the same tensor (free view hop)
     nk: str = ""                      # need key suffix (layout string, plus "|stream:c" for fused streams)
+
+    @property
+    def tensor(self):
+        return self.transfer.tensor
+
+    @property
+    def src(self):
+        return self.transfer.src
+
+    @property
+    def dst(self):
+        return self.transfer.dst
+
+    @property
+    def c_first(self):
+        return self.place.seg
 
     def need_key(self):
         return (self.tensor, self.phase, self.nk or str(self.dst))
@@ -234,14 +249,17 @@ def build(g: Graph, m, tab, mem_cap=float("inf"), d_max=3, realizations=("lib", 
                 if not source_matches(g, cap, t, src):
                     continue
                 if cap.pattern == "all_reduce":
-                    desc = (derive_transfer(g, t, src, dst).describe() if str(src) != str(dst) else "P") + "|" + d["mode"]
+                    rs = derive_transfer(g, t, src, dst)
+                    desc = (rs.describe() if str(src) != str(dst) else "P") + "|" + d["mode"]
                     real = Realization(cap.realization)
                 else:
-                    desc = derive_transfer(g, t, src, dst).describe() + f"|{kind}{ch}"
+                    rs = derive_transfer(g, t, src, dst)
+                    desc = rs.describe() + f"|{kind}{ch}"
                     real = Realization(cap.realization, chunks=int(ch or 1))
                 for land in lands:
                     if p_seg <= land:
-                        xfers.append(Xfer(t, ph, src, dst, real, 0.0, 0, land, c_last, p_seg, desc, False, nk))
+                        xfers.append(Xfer(ph, real, 0.0, 0, c_last, p_seg,
+                                          xfer_place(p_seg, land, c_last, real, phase_of_seg, periodic), rs, desc, False, nk))
             continue
         prod = g.producer(t)
         if prod is not None and prod.phase == "fwd" and ph != "fwd":
@@ -259,7 +277,9 @@ def build(g: Graph, m, tab, mem_cap=float("inf"), d_max=3, realizations=("lib", 
                 if p_seg > land:
                     continue
                 if rs.identity:
-                    xfers.append(Xfer(t, ph, src, dst, Realization("ident"), 0.0, 0, land, c_last, p_seg, "id"))
+                    real = Realization("ident")
+                    xfers.append(Xfer(ph, real, 0.0, 0, c_last, p_seg,
+                                      xfer_place(p_seg, land, c_last, real, phase_of_seg, periodic), rs, "id"))
                     continue
                 _plain_xfers(xfers, g, t, ph, src, dst, rs, tm, land, c_last, p_seg, realizations, d_max, phase_of_seg,
                              periodic, nfwd, seq, extra_xfer, m)
@@ -276,7 +296,9 @@ def build(g: Graph, m, tab, mem_cap=float("inf"), d_max=3, realizations=("lib", 
             except Illegal:
                 continue
             if rs.pattern in ("slice", "embed"):
-                xfers.append(Xfer(t, ph, d2["dst"], dst, Realization("ident"), 0.0, 0, c_first, c_last, p_seg, rs.describe(), True))
+                real = Realization("ident")
+                xfers.append(Xfer(ph, real, 0.0, 0, c_last, p_seg,
+                                  xfer_place(p_seg, c_first, c_last, real, phase_of_seg, periodic), rs, rs.describe(), True))
     base = 0.0
     pr = Problem(g, seq, pos, cands, by_op, resident, xfers, needs, phase_of_seg, nfwd, gamma, scale, mem_cap,
                  base, d_max, allow_recompute, saved, fixed_inputs)
@@ -297,9 +319,7 @@ def async_segments(p, xf):
     own forward tail, standing for the next layer's prefetch issued there -- and a weight gradient's deferred transfer
     run on past the layer's backward -- the segments after it wrap onto the layer's own backward head, standing for the
     previous layer's gradient transfer running into this layer's backward"""
-    from autokernel.mesh.placement import xfer_place
-    place = xfer_place(xf.p_seg, xf.c_first, xf.c_last, xf.real, p.phase_of_seg, getattr(p, "periodic", False))
-    return list(place.issue), list(place.live)
+    return list(xf.place.issue), list(xf.place.live)
 
 
 def _candidate_waits(c):
@@ -408,10 +428,9 @@ def _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail):
                 mem[s] += b
             continue
         if x.real.kind in BLOCKING_KINDS:
-            comp[x.c_first] += x.time
-            mem[x.c_first] += x.bytes_dst
-            for s in range(x.c_first, x.c_last + 1):
-                mem[s] += x.bytes_dst if s != x.c_first else 0
+            comp[x.place.seg] += x.time
+            for s in x.place.live:
+                mem[s] += x.bytes_dst
         else:
             issue, live = async_segments(p, x)
             for s in issue:
@@ -544,9 +563,13 @@ def _add_edge_cands(g, op, t, c, pos, cands, by_op, fixed_inputs, realizations, 
 def _plain_xfers(xfers, g, t, ph, src, dst, rs, tm, c_first, c_last, p_seg, realizations, d_max, phase_of_seg, periodic,
                  nfwd, seq, extra_xfer, m):
     """the library / async (every depth) / extra blocking realizations of one transfer landing by segment c_first"""
+    def add(real, time):
+        xfers.append(Xfer(ph, real, time, alloc_bytes(g, dst), c_last, p_seg,
+                          xfer_place(p_seg, c_first, c_last, real, phase_of_seg, periodic), rs, rs.describe()))
+
     for r in realizations:
         if r == "lib":
-            xfers.append(Xfer(t, ph, src, dst, Realization("lib"), tm, alloc_bytes(g, dst), c_first, c_last, p_seg, rs.describe()))
+            add(Realization("lib"), tm)
         elif r == "async":
             deferred = ph == "opt"
             for dd in range(1, d_max + 1):
@@ -564,11 +587,10 @@ def _plain_xfers(xfers, g, t, ph, src, dst, rs, tm, c_first, c_last, p_seg, real
                                               #  layer's forward tail -- async_segments wraps it)
                     if p_seg >= 0 and c_first - dd <= p_seg:
                         continue              # the source is not produced yet
-                xfers.append(Xfer(t, ph, src, dst, Realization("async", dd, deferred=deferred), tm,
-                                  alloc_bytes(g, dst), c_first, c_last, p_seg, rs.describe()))
+                add(Realization("async", dd, deferred=deferred), tm)
     if extra_xfer is not None:
         for real, tm2 in extra_xfer(g, t, rs, src, dst, m):
-            xfers.append(Xfer(t, ph, src, dst, real, tm2, alloc_bytes(g, dst), c_first, c_last, p_seg, rs.describe()))
+            add(real, tm2)
 
 def _add_serial(g, op, serial_tl, pos, cands, by_op, m, tab, space, cal, mem_cap):
     """candidates of an op's serial tilings (search/serial_cands.py); pruned against the op's cheapest non-serial
