@@ -430,9 +430,10 @@ def memory_profile(g: Graph, asg: Assignment, trs=None, mem_model=MEM_MODEL):
             sr = asg.step_real.get(op.name)
             frag = serial_frag(g, op, tiling, StepReal(sr.route, sr.merge_site) if sr else StepReal(),
                                getattr(sr, "mover", "nccl") if sr else "nccl")
+            selected[op.name] = frag
         scratch.append(serial_scratch(frag))
     base += sum(max((b[space] for b in scratch), default=0) for space in ("local", "symm", "flags"))
-    base += sum(b.bytes for b, _ in workspace_groups(selected.values()))
+    base += sum(b.bytes for b, _ in workspace_groups([*selected.values(), *(tr.frag for tr in trs)]))
     base -= sum(optimizer_reserve(f, mem_model) for f in selected.values())
     mem = [base] * S_
     # produced tensors: [producer, last consumer] in the producer's layout
@@ -485,12 +486,14 @@ def memory_profile(g: Graph, asg: Assignment, trs=None, mem_model=MEM_MODEL):
         if tr.identity:
             from autokernel.mesh.ledger import live_segments
             for b in tr.frag.buffers if tr.frag is not None else ():
+                if b.name.startswith("context:"):
+                    continue
                 for s in live_segments(b, tr.frag.place, S_all):
                     mem[s] += b.bytes
             continue
         if tr.real.kind.startswith("fused"):
             b = sum(b.bytes for b in tr.frag.buffers
-                    if not tr.real.kind.startswith("fused_producer:push") or b.space != "local") \
+                    if not b.name.startswith("context:") and (not tr.real.kind.startswith("fused_producer:push") or b.space != "local")) \
                 if tr.frag is not None else max(alloc_bytes(g, tr.src), alloc_bytes(g, tr.dst))
             for s in range(S_all):
                 mem[s] += b
@@ -501,6 +504,8 @@ def memory_profile(g: Graph, asg: Assignment, trs=None, mem_model=MEM_MODEL):
             frag = tr.frag or xfer_frag(g, tr.tensor, tr.src, tr.dst, tr.real, tr.p_seg, tr.c_segs,
                                        [g.op_by_name(n).phase for n in seq], phase=tr.phase)
             for buf in frag.buffers:
+                if buf.name.startswith("context:"):
+                    continue
                 for s in live_segments(buf, frag.place, S_all):
                     mem[s] += buf.bytes
             continue

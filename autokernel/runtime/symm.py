@@ -59,14 +59,15 @@ class KernBarrier:
 class SymmPool:
     _inst = None
 
-    def __init__(self, group_name, flag_words=1 << 22):
+    def __init__(self, group_name, flag_words=1 << 22, err=None):
         import torch.distributed._symmetric_memory as sm
         self.sm, self.gn = sm, group_name
         sm.enable_symm_mem_for_group(group_name)
         self.rank, self.world = dist.get_rank(), dist.get_world_size()
         self.nwords = flag_words
-        self.err = torch.zeros(1, dtype=torch.int32, device="cuda")
-        self._new_flags()
+        self.err = torch.zeros(1, dtype=torch.int32, device="cuda") if err is None else err
+        if flag_words:
+            self._new_flags()
 
     @staticmethod
     def p2p_native_atomics():
@@ -108,6 +109,10 @@ class SymmPool:
         return cls._inst
 
     def flag_region(self, n):
+        if not self.nwords:
+            mine, peers = self.tensor((n,), torch.int32)
+            mine.zero_()
+            return mine, peers
         if self.foff + n > self.nwords:
             self._new_flags()
         off = self.foff

@@ -22,10 +22,13 @@ def workspace_groups(frags):
     """Persistent non-serial allocations and the candidate indices that require each one."""
     groups = {}
     for i, f in enumerate(frags):
-        if f is None or f.steps is not None:
+        if f is None:
             continue
+        allocations = {a[0] for a in dict(f.body.args).get("allocations", ())}
         for b in f.buffers:
             if b.live != ("run",):
+                continue
+            if not b.name.startswith("context:") and (f.kind != "op" or (f.steps is not None and b.name not in allocations)):
                 continue
             shared = workspace_key(f, b.name)
             key = ("shared", shared) if shared is not None else (i, b.name)
@@ -54,7 +57,8 @@ def serial_scratch(frag):
     sizes = dict(local=0, symm=0, flags=0)
     if frag is not None and frag.steps is not None:
         from autokernel.runtime.alloc import ALIGN
+        bound = {a[0] for a in dict(frag.body.args).get("allocations", ())}
         for b in frag.buffers:
-            if b.live == ("run",):
+            if b.live == ("run",) and b.name not in bound:
                 sizes[b.space] += ((b.bytes + ALIGN - 1) // ALIGN * ALIGN) if b.space == "local" else b.bytes
     return sizes

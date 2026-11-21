@@ -147,13 +147,21 @@ class Interpreter:
         self.offsets, self.arena_bytes, self.peak_live = allocate(plan.buffers, nseg)
         self.symm = None
         self.arena, self.peer_arena, self.flag_words = {}, {}, None
+        if "local" in self.arena_bytes:
+            self.arena["local"] = torch.empty(self.arena_bytes["local"], dtype=torch.uint8, device=self.device)
+        if "CTX:context:err" in self.offsets:
+            context = {}
+            for name in ("err", "one", "check"):
+                space, off = self.offsets[f"CTX:context:{name}"]
+                context[name] = self.arena[space][off:off + 4].view(torch.int32)
+            self.symm = Symm(buffers=context)
         self.mc_arena = 0                           # NVLink multicast address of the symmetric arena (0: none)
         if any(sp in ("symm", "flags") for sp in self.arena_bytes):
             from autokernel.runtime.nccl_env import check_nccl
             check_nccl()
         for sp, n in self.arena_bytes.items():
             if sp == "local":
-                self.arena[sp] = torch.empty(n, dtype=torch.uint8, device=self.device)
+                continue
             elif sp == "symm":
                 self.symm = self.symm or Symm()
                 if plan_uses_multicast(plan):
@@ -201,6 +209,8 @@ class Interpreter:
         self.xfers = {}
         self.rcopies = {}
         self.init_buffers()
+        if self.symm is not None:
+            self.symm.one.fill_(1)
         self._build_serials()
         # the global values drawn while filling the buffers sit in the caching allocator; symmetric memory (cuMemCreate)
         # allocated later cannot use them (a 70B decode plan's arena leaves ~15 GB)
@@ -392,7 +402,7 @@ class Interpreter:
                           {tn: self.buf[bid].dtype for tn, bid in a["ins"].items()},
                           {o: self.buf[bid].dtype for o, bid in a["outs"].items()},
                           mover="ce" if (ce or ce_push) else "nccl", peers=peers,
-                          barrier=self.symm.new_barrier() if (ce or ce_push) else None,
+                          barrier=self._barrier(a.get("workspace", {})) if (ce or ce_push) else None,
                           symm=self.symm if ce_push else None, scratch=scratch, frag=frag)
 
     def _build_serials(self):
@@ -430,6 +440,14 @@ class Interpreter:
         if ex is None:
             ex = cache[t.id] = self._make_serial(t)
         ex.run(ins, outs)
+
+    def _barrier(self, workspace, prefix="barrier"):
+        buffers = None
+        flags = workspace.get(f"{prefix}:flags")
+        if flags is not None:
+            buffers = (self.buf[flags], self.peer_flags[flags], self.buf[workspace[f"{prefix}:peers"]],
+                       self.buf[workspace[f"{prefix}:counter"]])
+        return self.symm.new_barrier(buffers)
 
     def _run_task_base(self, t):
         a = t.args
@@ -470,7 +488,7 @@ class Interpreter:
             # different ranks inside a captured graph, and one shared counter would pair the calls up wrongly
             bars = self.__dict__.setdefault("_task_barriers", {})
             if t.id not in bars:
-                bars[t.id] = self.symm.new_barrier()
+                bars[t.id] = self._barrier(a.get("workspace", {}), a.get("prefix", "barrier"))
             bars[t.id]()
         elif t.kind == "ce_chunk":
             peer = self.sched_peer(a["peer_slot"])
@@ -1280,13 +1298,7 @@ class Interpreter:
         if {"peer_sum", "peer_axis"} & set((sp.get("src_modes") or {}).values()):
             bars = self.__dict__.setdefault("_task_barriers", {})          # its own barrier object (interp.run_task)
             if t.id not in bars:
-                workspace = a.get("workspace", {})
-                buffers = None
-                if "barrier:flags" in workspace:
-                    flags = workspace["barrier:flags"]
-                    buffers = (self.buf[flags], self.peer_flags[flags], self.buf[workspace["barrier:peers"]],
-                               self.buf[workspace["barrier:counter"]])
-                bars[t.id] = self.symm.new_barrier(buffers)
+                bars[t.id] = self._barrier(a.get("workspace", {}))
             bars[t.id]()                             # every rank's partial is complete before anyone reads it
         args = [tab[0], tab[1], tab[2]]
         if "persistent" in sp:

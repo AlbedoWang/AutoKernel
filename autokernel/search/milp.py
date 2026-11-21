@@ -86,11 +86,13 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
             for s in range(S_):
                 mem[s] -= reserved * x[i]
             persist -= reserved * x[i]
-    for j, (buf, users) in enumerate(workspace_groups(c.frag for c in p.cands)):
-        selected = x[users[0]]
+    workspaces = [(f, x[i]) for i, c in enumerate(p.cands) for f in (c.frag, *c.edges)]
+    workspaces.extend((xf.frag, y[i]) for i, xf in enumerate(p.xfers))
+    for j, (buf, users) in enumerate(workspace_groups(f for f, _ in workspaces)):
+        selected = workspaces[users[0]][1]
         if len(users) > 1:
             selected = m.addVar(vtype=GRB.BINARY, name=f"workspace[{j}]")
-            m.addGenConstrOr(selected, [x[i] for i in users])
+            m.addGenConstrOr(selected, [workspaces[i][1] for i in users])
         for s in range(S_):
             mem[s] += buf.bytes * GB * selected
         persist += buf.bytes * GB * selected
@@ -98,7 +100,7 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
         for edge in c.edges:
             if edge.steps.source != "scatter":
                 continue
-            b = sum(b.bytes for b in edge.buffers if b.space != "local") * GB
+            b = sum(b.bytes for b in edge.buffers if b.space != "local" and not b.name.startswith("context:")) * GB
             for s in range(S_):
                 mem[s] += b * x[i]
             persist += b * x[i]
@@ -225,6 +227,8 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
                 m.addConstr(y[i] == 0)
         if xf.real.kind == "ident":
             for b in xf.frag.buffers if xf.frag is not None else ():
+                if b.name.startswith("context:"):
+                    continue
                 for s in live_segments(b, xf.frag.place, S_):
                     mem[s] += b.bytes * GB * y[i]
                 if b.live == ("run",):
@@ -233,7 +237,8 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
         if xf.real.kind.startswith("fused"):
             # absorbed into a kernel / chunked library program: its time is in the candidate; its staging buffer is in
             # the peer-accessed space, held for the whole step (runtime/alloc.PEER_SPACES: never reused)
-            b = (sum(b.bytes for b in xf.frag.buffers) if xf.frag is not None else max(xf.bytes_dst, alloc_bytes(g, xf.src))) * GB
+            b = (sum(b.bytes for b in xf.frag.buffers if not b.name.startswith("context:"))
+                 if xf.frag is not None else max(xf.bytes_dst, alloc_bytes(g, xf.src))) * GB
             for s in range(S_):
                 mem[s] += b * y[i]
             persist += b * y[i]
@@ -251,6 +256,8 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
                 comp[s] += ((gamma_at(s, xf) if gamma_at else p.gamma) - 1) * duration * US / n * y[i]
         if xf.frag is not None:
             for buf in xf.frag.buffers:
+                if buf.name.startswith("context:"):
+                    continue
                 live = live_segments(buf, xf.frag.place, S_)
                 for s in live:
                     mem[s] += buf.bytes * GB * y[i]

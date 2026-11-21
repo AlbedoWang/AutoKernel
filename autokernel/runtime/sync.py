@@ -53,18 +53,22 @@ def write_flag(flags: torch.Tensor, i: int, v: int = 1):
 class Symm:
     """per-process symmetric-memory context: pool, barrier, flag allocation"""
 
-    def __init__(self, group=None):
+    def __init__(self, group=None, buffers=None):
         gn = (group or dist.group.WORLD).group_name
-        self.pool = SymmPool.get(gn)
+        self.bound = buffers is not None
+        self.pool = SymmPool.get(gn) if buffers is None else SymmPool(gn, flag_words=0, err=buffers["err"])
         self.rank, self.world = self.pool.rank, self.pool.world
         self.err = self.pool.err
-        self.barrier = KernBarrier(self.pool, self.rank, self.world)
-        self.one = torch.ones(1, dtype=torch.int32, device="cuda")       # constant epoch: flags compare >= 1
+        self.barrier = None if self.bound else KernBarrier(self.pool, self.rank, self.world)
+        self.one = buffers["one"] if self.bound else torch.ones(1, dtype=torch.int32, device="cuda")
+        self.check = buffers["check"] if self.bound else None
 
     def new_barrier(self, buffers=None):
         """a barrier of its own (own flag words and arrival counter): barriers of different users launched on
         different streams can run concurrently inside a captured graph; one shared counter would pair the calls up
         in a different order on different ranks (deadlock)"""
+        if self.bound and buffers is None:
+            raise ValueError("constructed execution requires declared barrier buffers")
         return KernBarrier(self.pool, self.rank, self.world, buffers)
 
     def tensor(self, shape, dtype, multicast=False):
@@ -78,7 +82,7 @@ class Symm:
         return mine, peers
 
     def check_err(self):
-        e = self.err.clone()
+        e = self.err.clone() if self.check is None else self.check.copy_(self.err)
         dist.all_reduce(e, op=dist.ReduceOp.MAX)
         bad = e.item() != 0
         if bad:

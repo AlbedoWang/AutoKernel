@@ -611,8 +611,10 @@ def _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail):
     scratch = [serial_scratch(p.cands[ci].frag) for ci in chosen_cands]
     shared = sum(max((b[space] for b in scratch), default=0) for space in ("local", "symm", "flags"))
     shared += sum(b.bytes for ci in chosen_cands for edge in p.cands[ci].edges
-                  if edge.steps.source == "scatter" for b in edge.buffers if b.space != "local")
-    shared += sum(b.bytes for b, _ in workspace_groups(p.cands[ci].frag for ci in chosen_cands))
+                  if edge.steps.source == "scatter" for b in edge.buffers if b.space != "local" and not b.name.startswith("context:"))
+    fragments = [f for ci in chosen_cands for f in (p.cands[ci].frag, *p.cands[ci].edges)]
+    fragments.extend(p.xfers[xi].frag for xi in set(real.values()))
+    shared += sum(b.bytes for b, _ in workspace_groups(fragments))
     shared -= sum(optimizer_reserve(p.cands[ci].frag, mem_model) for ci in chosen_cands)
     mem = [b + shared for b in mem]
     # which needs are active, and consistency of the chosen transfer with the producer / consumer layouts
@@ -661,12 +663,15 @@ def _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail):
             fail(f"{x.name}: transfer lands after its consumer")
         if x.real.kind == "ident":
             for b in x.frag.buffers if x.frag is not None else ():
+                if b.name.startswith("context:"):
+                    continue
                 for s in live_segments(b, x.frag.place, S_):
                     mem[s] += b.bytes
             continue
         if x.real.kind.startswith("fused"):
             # its time is inside the consumer candidate; its staging is in the peer-accessed space, held for the step
-            b = sum(b.bytes for b in x.frag.buffers) if x.frag is not None else max(x.bytes_dst, alloc_bytes(g, x.src))
+            b = sum(b.bytes for b in x.frag.buffers if not b.name.startswith("context:")) \
+                if x.frag is not None else max(x.bytes_dst, alloc_bytes(g, x.src))
             for s in range(S_):
                 mem[s] += b
             continue
@@ -681,6 +686,8 @@ def _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail):
                 comp[s] += (gamma - 1) * duration / len(issue)
         if x.frag is not None:
             for b in x.frag.buffers:
+                if b.name.startswith("context:"):
+                    continue
                 live = set(live_segments(b, x.frag.place, S_))
                 if b.live == ("xfer",) and b.space == "local":
                     live.update(range(x.c_first, ends[xi] + 1))

@@ -52,6 +52,11 @@ class Lowering:
         self.mcast: dict = {}         # port -> multicast reduce-load descriptor (partial buffer, flags)
         self.uses_symm = False
         self.symm_written = False          # some symmetric buffer is rewritten inside the step (WAR across steps)
+        self.runtime_workspace = {}
+        for frag in (*asg.frags, *(tr.frag for tr in self.trs if tr.frag is not None)):
+            names = {b.name for b in frag.buffers if b.name.startswith("context:")}
+            if names:
+                self.runtime_workspace.update(self.workspaces(frag, "runtime", names))
         self.out_buffers: dict = {}
         self.tr_by_dst: dict = {}
         for tr in self.trs:
@@ -163,7 +168,7 @@ class Lowering:
                 raise ValueError(f"{sb}: Lamport source differs from its fragment")
             args.update(prim="all_gather", dim=call["dim"], dist="block", workspace={})
             for buf in frag.buffers:
-                if buf.name == "dst":
+                if buf.name == "dst" or buf.name.startswith("context:"):
                     continue
                 name = f"{bid}:{buf.name}"
                 lifetime = live_segments(buf, frag.place, self.S)
@@ -173,7 +178,7 @@ class Lowering:
         elif "execution" in call:
             args["workspace"] = {}
             for buf in frag.buffers:
-                if buf.name == "dst":
+                if buf.name == "dst" or buf.name.startswith("context:"):
                     continue
                 name = f"{bid}:{buf.name}"
                 lifetime = live_segments(buf, frag.place, self.S)
@@ -270,7 +275,9 @@ class Lowering:
             last = None
         else:
             bar = f"T:{stg}:bar"
-            self.tasks.append(Task(bar, "barrier", c0, c0, "comm", deps, dict(kind="kernel"), calib_key="barrier:kernel"))
+            workspace = self.workspaces(edge, bar, {b.name for b in edge.buffers if b.name.startswith("barrier:")})
+            self.tasks.append(Task(bar, "barrier", c0, c0, "comm", deps, dict(kind="kernel", workspace=workspace),
+                                   calib_key="barrier:kernel"))
             last = bar
         for slot, row0, count, flag_index in desc["copies"]:
             ci = flag_index % chunks
@@ -292,6 +299,7 @@ class Lowering:
             self.streamed[tr.port] = dict(stg=stg, flags=fl, chunks=chunks, block_rows=block_rows, first_task=None,
                                                        last_task=None, c_last=c1, lib=True, chunk_tasks=[], static=static_src,
                                                        steps=True, deps=deps, owner=cons, edge=frag_to_json(edge))
+            self.streamed[tr.port]["barrier_workspace"] = workspace if bar else {}
             self.uses_symm = True
             if not static_src:
                 self.symm_written = True
@@ -407,7 +415,7 @@ class Lowering:
         from autokernel.runtime.alloc import _ceil
         _, shape, dtype, space = next(a for a in dict(edge.body.args)["allocations"] if a[0] == name)
         spec = next(b for b in edge.buffers if b.name == name)
-        port = edge.outs[0] if edge.kind != "op" else None
+        port = edge.outs[0] if edge.kind != "op" and not name.startswith(("context:", "barrier:")) else None
         b = Buffer(bid, shape, dtype, live, role, space, "zeros" if space == "flags" else "",
                    str(port.layout) if port is not None and space != "flags" else "", port.tensor if port else "", alias)
         if (0 if alias else _ceil(b.nbytes)) != spec.bytes or space != spec.space:
@@ -415,19 +423,23 @@ class Lowering:
         self.bufs[bid] = b
         return b
 
-    def workspaces(self, frag, task_id):
+    def workspaces(self, frag, task_id, names=None):
         """Bind persistent declarations for library and generated calls, preserving shared owners."""
         import hashlib
         import json
         from autokernel.mesh.ledger import live_segments, workspace_key
         bound = {}
         for name, _, _, space in dict(frag.body.args).get("allocations", ()):
+            if names is not None and name not in names:
+                continue
             shared = workspace_key(frag, name)
             bid = f"{task_id}:{name}"
             if shared is not None:
                 bid = "WS:" + hashlib.sha256(json.dumps(shared, separators=(",", ":")).encode()).hexdigest()
                 if name.startswith("state:") and shared[1][0] == "adam":
                     bid = f"S:{shared[1][1]}:{name[6:]}"
+                elif name.startswith("context:") and shared[1] == ("runtime",):
+                    bid = f"CTX:{name}"
             declared = next(b for b in frag.buffers if b.name == name)
             live = live_segments(declared, frag.place, self.S)
             previous = self.bufs.get(bid)
@@ -438,6 +450,8 @@ class Lowering:
             if previous is not None and previous != b:
                 raise ValueError(f"{bid}: shared workspace bindings disagree")
             bound[name] = bid
+            if name.startswith("context:"):
+                self.runtime_workspace[name] = bid
             self.uses_symm |= space == "symm"
         return bound
 
@@ -885,7 +899,7 @@ class Lowering:
                 elif can_fuse and sd.get("steps"):
                     # the program as one task (runtime/step_exec.py): copies on its side stream, row-chunk GEMMs here
                     args.update(program="gather", G=sd["stg"], chunks=sd["chunks"], block_rows=sd["block_rows"],
-                                static=sd["static"], edge=sd["edge"])
+                                static=sd["static"], edge=sd["edge"], barrier_workspace=sd["barrier_workspace"])
                     # (the gathered input's holder names this very task: no self-dependency)
                     sdeps = sorted(set(d for d in deps + list(sd["deps"]) if d != f"O:{n}"))
                     self.tasks.append(Task(f"O:{n}", "steps", s, s, "sm", sdeps, args,
@@ -950,7 +964,9 @@ class Lowering:
         if self.uses_symm and self.symm_written:
             # steps are separated by a cross-rank barrier: a peer may not overwrite / re-signal buffers of
             # step s+1 before this rank finished reading and resetting them in step s
-            self.tasks.append(Task("T:step_end", "barrier", self.S - 1, self.S - 1, "sm", [], dict(kind="kernel"), calib_key="barrier:kernel"))
+            self.tasks.append(Task("T:step_end", "barrier", self.S - 1, self.S - 1, "sm", [],
+                                   dict(kind="kernel", workspace=self.runtime_workspace, prefix="context:barrier"),
+                                   calib_key="barrier:kernel"))
         segs = [dict(idx=i, op=n, phase=g.op_by_name(n).phase) for i, n in enumerate(self.seq)]
         checks = [dict(buffer=self.out_buffers.get(t, f"B:{t}"), tensor=t) for t in g.outputs
                   if self.out_buffers.get(t, f"B:{t}") in self.bufs]
@@ -1184,7 +1200,8 @@ class Lowering:
         self.tasks.append(Task(f"K:{k['anchor']}", "kernel", s, s, "sm", sorted(set(deps)), args,
                                calib_key=f"gen:{k['spec'].get('kind', 'gemm')}:{'+'.join(k['ops'])}"))
         for o in mc_out:
-            self.tasks.append(Task(f"T:{outs[o]}:mcbar", "barrier", s, s, "sm", [f"K:{k['anchor']}"], dict(kind="kernel"),
+            self.tasks.append(Task(f"T:{outs[o]}:mcbar", "barrier", s, s, "sm", [f"K:{k['anchor']}"],
+                                   dict(kind="kernel", workspace=args.get("workspace", {}), prefix=f"mcbar:{o}"),
                                    calib_key="barrier:kernel"))
         self.producer_edges()
 

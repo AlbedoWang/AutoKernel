@@ -9,6 +9,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field, fields, replace
 import hashlib
 import json
+from functools import wraps
 
 from autokernel.mesh.ir import Illegal, Layout, R, alloc_bytes
 from autokernel.mesh.partial import coupled_stat, stat_dims
@@ -78,6 +79,39 @@ class Frag:
         object.__setattr__(self, "digest", hashlib.sha256(encoded.encode()).hexdigest())
 
 
+def _runtime_buffers(construct):
+    """Attach the executor context to the fragments that use it; shared owners are charged once per run."""
+    @wraps(construct)
+    def build(g, *args, **kwargs):
+        frag = construct(g, *args, **kwargs)
+        call = dict(frag.body.args)
+        peer = any(b.space in ("symm", "mc", "flags") for b in frag.buffers)
+        if not peer and frag.body.impl != "program" and not (frag.body.impl == "gen" and call["spec"].get("kind") == "general"):
+            return frag
+        from autokernel.mesh.ir import DTYPE_BYTES
+        from autokernel.runtime.alloc import _ceil
+        import math
+        declarations = [(f"context:{name}", (1,), "int32", "local") for name in ("err", "one", "check")]
+        barriers = ["context:barrier"] if peer else []
+        if frag.body.impl == "edge" and frag.steps.source == "gather" and g.tensors[frag.ins[0].tensor].role != "input":
+            barriers.append("barrier")
+        if call.get("ce") or call.get("ce_push"):
+            barriers.append("barrier")
+        barriers.extend(f"mcbar:{p.tensor}" for p in frag.outs if p.mode == "mcst")
+        for prefix in barriers:
+            declarations.extend(((f"{prefix}:flags", (g.mesh.world,), "int32", "flags"),
+                                 (f"{prefix}:peers", (g.mesh.world,), "int64", "local"),
+                                 (f"{prefix}:counter", (1,), "int32", "local")))
+        call["allocations"] = tuple(call.get("allocations", ())) + tuple(declarations)
+        call["shared"] = tuple(call.get("shared", ())) + tuple((name, ("runtime",)) for name, *_ in declarations
+                                                               if name.startswith("context:"))
+        buffers = frag.buffers + tuple(BufferSpec(name, _ceil(math.prod(shape) * DTYPE_BYTES[dtype]), space, ("run",))
+                                       for name, shape, dtype, space in declarations)
+        return replace(frag, body=replace(frag.body, args=tuple(call.items())), buffers=buffers)
+    return build
+
+
+@_runtime_buffers
 def xfer_frag(g, tensor, src, dst, real, p_seg, cons_segs, phases, periodic=False, phase=None):
     """Construct a block transfer, its per-rank copy program and declared buffers without executor state."""
     if real.kind not in ("ident", "lib", "async", "lamport_ag"):
@@ -200,6 +234,7 @@ def _template_gemm(g, op, tiling, m, push=False):
     return LibCall("tgemm_push" if push else "tgemm", (("cfg", cfg), ("nsm", m.gpu.sms), ("measured_s", measured_s)))
 
 
+@_runtime_buffers
 def op_frag(g, ops, tilings, edges, impl=None):
     """Construct a library leaf, staged GEMM template or emitted kernel window; serial work has its own constructor.
 
@@ -244,6 +279,8 @@ def op_frag(g, ops, tilings, edges, impl=None):
                     raise Illegal(f"{port.tensor}: program output is duplicated or read before its producer")
                 outs[port.tensor] = port
             for b in f.buffers:
+                if b.name.startswith("context:"):
+                    continue
                 buffers.append(replace(b, name=f"member:{i}:{b.name}") if b.live == ("run",)
                                else replace(b, live=("seg", seg, seg)))
         bodies = [SpecBody(f.key[0], dict(f.body.args)["spec"], tuple(p.tensor for p in f.ins), tuple(p.tensor for p in f.outs))
@@ -503,6 +540,7 @@ def _peer_edge(g, tensor, src, dst, real, chunks, contract):
                 buffers, frozenset(), (("mesh", g.mesh.dims), ("dtype", dtype)))
 
 
+@_runtime_buffers
 def edge_program(g, tensor, src, dst, real, chunks, contract):
     """Construct absorbed transfers. Placement is bound when their consumers are selected.
 
@@ -604,6 +642,7 @@ def edge_program(g, tensor, src, dst, real, chunks, contract):
                 (("mesh", g.mesh.dims), ("dtype", dtype)) + ((("step_exec", step_exec),) if library else ()))
 
 
+@_runtime_buffers
 def serial_frag(g, op, tiling, step_real, mover):
     """Construct a serial leaf, including its selected movers, exact regions and persistent scratch."""
     import math

@@ -31,7 +31,7 @@ class StepExec:
         W = it.world
         self.n_pieces = (W - 1) * self.chunks
         self.ev = [torch.cuda.Event() for _ in range(self.n_pieces)]
-        self.barrier = it.symm.new_barrier() if (self.kind == "gather" and not a.get("static")) else None
+        self.barrier = it._barrier(a.get("barrier_workspace", {})) if (self.kind == "gather" and not a.get("static")) else None
 
     def _ins(self, r0, r1):
         it, a, op = self.it, self.t.args, self.op
