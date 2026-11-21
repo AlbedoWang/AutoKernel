@@ -24,6 +24,45 @@ def rsum_many(axes, e):
     return e
 
 
+def linear_inputs(g, op):
+    """Inputs homogeneous of degree one in every output; nonlinear uses cannot carry deferred sum partials."""
+    from autokernel.kernel.expr import Reduce, children, walk
+    out = []
+    for name in op.inputs:
+        if g.tensors[name].dtype.startswith("int"):
+            continue
+        degree = {}
+        for node in walk(op.roots.values()):
+            if isinstance(node, Tensor):
+                value = frozenset((1 if node.name == name else 0,))
+            elif isinstance(node, Const):
+                value = frozenset() if node.value == 0 else frozenset((0,))
+            else:
+                args = [degree[x.id] for x in children(node)]
+                if isinstance(node, Binary) and node.op == "mul" and any(a == frozenset() for a in args):
+                    value = frozenset()
+                elif any(a is None for a in args):
+                    value = None
+                elif isinstance(node, Binary) and node.op in ("add", "sub"):
+                    value = args[0] | args[1]
+                elif isinstance(node, Binary) and node.op == "mul":
+                    value = frozenset(a + b for a in args[0] for b in args[1])
+                elif isinstance(node, Binary) and node.op == "div" and args[1] <= {0}:
+                    value = args[0]
+                elif (isinstance(node, Reduce) and node.op == "sum" or isinstance(node, Restrict) or
+                      isinstance(node, Unary) and node.fn == "neg"):
+                    value = args[0]
+                elif isinstance(node, Concat):
+                    value = frozenset().union(*args)
+                else:
+                    value = frozenset((0,)) if all(a <= {0} for a in args) else None
+            degree[node.id] = value
+        roots = [degree[root.id] for root in op.roots.values()]
+        if roots and any(d == {1} for d in roots) and all(d is not None and d <= {1} for d in roots):
+            out.append(name)
+    return tuple(out)
+
+
 def expr_of(g, op):
     """Return output roots and statistics in global named axes, including optimizer-state outputs."""
     if op.kind in ("grouped_einsum", "gather", "scatter"):

@@ -435,15 +435,15 @@ class Graph:
                         iter_axes.append(b)
         if linear_in is None:
             flt = tuple(t for t in inputs if not self.tensors[t].dtype.startswith("int"))     # indices are not operands
-            linear_in = flt if kind in ("einsum", "grouped_einsum") else \
-                (flt if kind == "elementwise" and (spec or {}).get("fn") in ("add", "sub", "scale", "cast") else ())
+            linear_in = flt if kind == "grouped_einsum" else ()
         o = Op(name, kind, tuple(inputs), tuple(outputs), tuple(iter_axes), tuple(contract), dict(spec or {}),
                tuple(linear_in), phase)
-        from autokernel.mesh.semantics import expr_of
+        from autokernel.mesh.semantics import expr_of, linear_inputs
         from autokernel.kernel.expr import Reduce, walk
         o.roots, o.stats = expr_of(self, o)
         if o.roots:
             o.contract_axes = tuple(dict.fromkeys(n.axis for n in walk(o.roots.values()) if isinstance(n, Reduce)))
+            o.linear_in = linear_inputs(self, o)
         self.ops.append(o)
         for t in outputs:
             assert t not in self._prod, f"{t} produced twice"

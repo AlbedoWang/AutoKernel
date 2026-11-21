@@ -7,7 +7,7 @@ import itertools
 import math
 
 from autokernel.kernel.expr import (Binary, Concat, Const, Mask, Reduce, Restrict, Tensor, Unary, add_chain,
-                                   axes_of, canon, children, mul_chain, mul_factors, rebuild, replace, struct_key, subst_axes, walk)
+                                   axes_of, canon, children, mul_chain, mul_factors, rebuild, refs, replace, struct_key, walk)
 from autokernel.mesh.ir import DTYPE_BYTES
 
 
@@ -17,35 +17,63 @@ class SP:
     bound: tuple
     sizes: dict
     root: object
+    origins: dict
 
 
 def to_sp(root, sizes, namespace="r"):
-    """Flatten sums and products after alpha-renaming bound axes; nonlinear subexpressions stay atomic."""
-    sizes = dict(sizes)
-    serial, memo = itertools.count(), {}
+    """Flatten one product region, renaming only bindings that would collide when moved to its front.
 
-    def scoped(node, ren):
+    Nonlinear atoms keep their own binders. In particular, a row max and its dependent sums must retain the
+    common fold axis used by contract derivation; they are not unrelated lexical bindings of this region.
+    """
+    sizes = dict(sizes)
+    serial, origins, bindings = itertools.count(), {}, {}
+
+    def collect(node):
+        if isinstance(node, Reduce) and node.op == "sum":
+            bindings[node.axis] = bindings.get(node.axis, 0) + 1
+            collect(node.x)
+        elif isinstance(node, Binary) and node.op == "mul":
+            collect(node.a)
+            collect(node.b)
+
+    collect(root)
+    free = axes_of(root)
+
+    def fresh(axis):
+        name = f"_{namespace}_{next(serial)}"
+        while name in sizes:
+            name = f"_{namespace}_{next(serial)}"
+        sizes[name], origins[name] = sizes[axis], origins.get(axis, axis)
+        return name
+
+    memo = {}
+
+    def scoped(node, ren, product=True):
         key = (node.id, tuple(sorted(ren.items())))
-        if key in memo:
+        if not product and key in memo:
             return memo[key]
         if isinstance(node, Tensor):
             value = Tensor(node.name, tuple(ren.get(a, a) for a in node.axes))
         elif isinstance(node, Reduce):
-            axis = f"_{namespace}_{next(serial)}"
-            while axis in sizes:
-                axis = f"_{namespace}_{next(serial)}"
-            sizes[axis] = sizes[node.axis]
-            value = Reduce(node.op, axis, scoped(node.x, {**ren, node.axis: axis}))
+            flatten = product and node.op == "sum"
+            outer = {a: b for a, b in ren.items() if a != node.axis}
+            collision = node.axis in outer.values() or (flatten and
+                        (node.axis in free or bindings[node.axis] > 1))
+            axis = fresh(node.axis) if collision else node.axis
+            value = Reduce(node.op, axis, scoped(node.x, {**outer, node.axis: axis}, flatten))
         elif isinstance(node, Mask):
-            value = Mask(scoped(node.x, ren), ren.get(node.row_axis, node.row_axis), ren.get(node.col_axis, node.col_axis),
+            value = Mask(scoped(node.x, ren, False), ren.get(node.row_axis, node.row_axis), ren.get(node.col_axis, node.col_axis),
                          node.row_map, node.col_map, node.window)
         elif isinstance(node, Concat):
-            value = Concat(ren.get(node.axis, node.axis), tuple((ren.get(a, a), scoped(x, ren)) for a, x in node.parts))
+            value = Concat(ren.get(node.axis, node.axis), tuple((ren.get(a, a), scoped(x, ren, False)) for a, x in node.parts))
         elif isinstance(node, Restrict):
-            value = Restrict(scoped(node.x, ren), ren.get(node.axis, node.axis), ren.get(node.part, node.part), node.offset)
+            value = Restrict(scoped(node.x, ren, False), ren.get(node.axis, node.axis), ren.get(node.part, node.part), node.offset)
         else:
-            value = rebuild(node, [scoped(x, ren) for x in children(node)])
-        memo[key] = value
+            flatten = product and isinstance(node, Binary) and node.op == "mul"
+            value = rebuild(node, [scoped(x, ren, flatten) for x in children(node)])
+        if not product:
+            memo[key] = value
         return value
 
     root = scoped(root, {})
@@ -62,7 +90,7 @@ def to_sp(root, sizes, namespace="r"):
             factors.append(node)
 
     product(root)
-    return SP(tuple(factors), tuple(bound), sizes, root)
+    return SP(tuple(factors), tuple(bound), sizes, root, origins)
 
 
 def is_static(g, root):
@@ -163,6 +191,7 @@ class ENode:
     out: str
     inputs: tuple
     root: object
+    stats: tuple = ()                 # (statistic e-class, local expression), emitted with the coupled value
 
 
 @dataclass
@@ -230,6 +259,7 @@ class EGraph:
         self.sizes = {a: ax.size for a, ax in g.axes.items() if not ax.parts}
         self.classes, self.nodes, self.roots = {}, {}, {}
         self._expressions, self._regions = {}, 0
+        self.axis_origins = {}
 
     def _class(self, key, root, order, dtype):
         name = "E_" + hashlib.sha256(repr(key).encode()).hexdigest()[:16]
@@ -238,11 +268,12 @@ class EGraph:
             self.classes[name] = EClass(name, tuple(a for a in order if a in axes), dtype, root, is_static(self.g, root))
         return self.classes[name]
 
-    def _node(self, out, inputs, root):
-        key = (out.name, tuple(inputs), struct_key(canon(root)))
+    def _node(self, out, inputs, root, stats=()):
+        key = (out.name, tuple(inputs), struct_key(canon(root)),
+               tuple((name, struct_key(canon(value))) for name, value in stats))
         name = "N_" + hashlib.sha256(repr(key).encode()).hexdigest()[:16]
         if name not in self.nodes:
-            node = ENode(name, out.name, tuple(inputs), root)
+            node = ENode(name, out.name, tuple(inputs), root, tuple(stats))
             self.nodes[name] = node
             out.nodes.append(name)
 
@@ -253,6 +284,7 @@ class EGraph:
         """Saturate one region root, preserving its original expression as an executable choice."""
         if isinstance(root, Tensor) and root.name in self.g.tensors:
             dtype = self.g.tensors[root.name].dtype
+        root = canon(root)
         original = root
         key = (dtype, struct_key(canon(root)))
         if key in self._expressions:
@@ -263,12 +295,16 @@ class EGraph:
         order = [a for a in self.sizes if a in order]
         out = self._class((region, "root"), root, order, dtype)
         self._expressions[key] = out.name
-        if isinstance(root, Binary) and root.op in ("add", "sub"):
+        coupled = self._coupled_contracts(root)
+        if coupled:
+            self._coupled(out, root, coupled, dtype)
+        elif isinstance(root, Binary) and root.op in ("add", "sub"):
             ins = (self.add(root.a, dtype), self.add(root.b, dtype))
             self._node(out, ins, Binary(root.op, *(self._value(n) for n in ins)))
         else:
             sp = to_sp(root, self.sizes, f"r{region}")
             self.sizes.update(sp.sizes)
+            self.axis_origins.update({a: self.axis_origins.get(b, b) for a, b in sp.origins.items()})
             n = len(sp.factors)
             if n == 1 and not sp.bound:
                 kids = children(original)
@@ -285,8 +321,93 @@ class EGraph:
             other = self.add(alternative, dtype)
             for name in self.classes[other].nodes:
                 node = self.nodes[name]
-                self._node(out, node.inputs, node.root)
+                self._node(out, node.inputs, node.root, node.stats)
         return out.name
+
+    @staticmethod
+    def _coupled_contracts(root):
+        from autokernel.kernel.contract import NotDerivable, derive_contract
+        groups = {}
+        for node in walk(root):
+            if isinstance(node, Reduce):
+                groups.setdefault(node.axis, []).append(node)
+        out = []
+        for axis, group in groups.items():
+            ids = {n.id for n in group}
+            if not any(refs(n.x, ids - {n.id}) for n in group):
+                continue
+            try:
+                contract = derive_contract(group, axis)
+            except NotDerivable:
+                continue
+            out.append(contract)
+        # A normalization inside a score operand belongs to that operand's region. It must not absorb the
+        # outer attention cut merely because its reductions appear in the fully inlined expression too.
+        return [contract for contract in out if not any(
+            contract is not other and all(any(refs(a.node.x, {b.node.id}) for a in other.accs) for b in contract.accs)
+            for other in out)]
+
+    def _score_cuts(self, name, seen=frozenset()):
+        """Keep each score term's final contraction in the coupled op; its factors are class ports."""
+        if name in seen:
+            return
+        cls = self.classes[name]
+        if not any(isinstance(n, Reduce) for n in walk(cls.reference)):
+            yield self._value(name)
+            return
+        for node_name in cls.nodes:
+            node = self.nodes[node_name]
+            if any(isinstance(n, Reduce) for n in walk(node.root)):
+                yield node.root
+                continue
+            ports = {n.name: n for n in walk(node.root) if isinstance(n, Tensor)}
+            choices = [tuple(self._score_cuts(n, seen | {name})) for n in ports]
+            for selected in itertools.product(*choices):
+                substitutions = {ports[n].id: value for n, value in zip(ports, selected)}
+                yield replace(node.root, substitutions)
+
+    def _coupled(self, out, root, contracts, dtype):
+        """Cut at operands of the coupled reductions, never at their max/normalizer intermediates."""
+        live = {a.node.id for contract in contracts for a in contract.accs}
+        scores = {a.node.x.id: a.node.x for contract in contracts for a in contract.accs
+                  if a.kind == "max" and a.norm is None}
+        stats = []
+        for contract in contracts:
+            for acc in contract.accs:
+                if acc.norm is None or acc.pulled or struct_key(acc.operand) != struct_key(acc.coupled_factor):
+                    continue
+                value = acc.norm.node + Unary("log" if acc.g == "exp" else "log2", acc.node)
+                if acc.g == "exp2":
+                    value = value * Const(math.log(2.0))
+                cls = self.add(value, "fp32")
+                if cls != out.name:
+                    stats.append((cls, value))
+        # Canonicalization above shares scores across the max and all dependent sums. One replacement therefore
+        # chooses the same contraction tree for every use; independently choosing each occurrence is not an extraction.
+        ports = {}
+
+        def frontier(node):
+            if node.id in scores or isinstance(node, Const):
+                return
+            if node.id in live or refs(node, live):
+                for child in children(node):
+                    frontier(child)
+            else:
+                ports[node.id] = self._value(self.add(node, dtype))
+
+        frontier(root)
+        for _, value in stats:
+            frontier(value)
+        choices = [tuple(self._score_cuts(self.add(score, dtype))) for score in scores.values()]
+        emitted = set()
+        for selected in itertools.product(*choices):
+            substitutions = {**ports, **dict(zip(scores, selected))}
+            values = replace([root, *(value for _, value in stats)], substitutions)
+            ins = tuple(dict.fromkeys(n.name for n in walk(values) if isinstance(n, Tensor)))
+            key = tuple(struct_key(value) for value in values)
+            if key not in emitted:
+                self._node(out, ins, values[0], tuple((name, value) for (name, _), value in zip(stats, values[1:])))
+                emitted.add(key)
 
     def _contractions(self, region, out, sp, dtype):
         n = len(sp.factors)
@@ -349,17 +470,82 @@ class EGraph:
                     table[mask] = cls
 
 
+def _rename_free(root, mapping, sizes, origins, namespace):
+    """Apply a tensor read's axis view without capturing a producer's private reduction axes."""
+    free = axes_of(root)
+    mapping = {a: b for a, b in mapping.items() if a in free and a != b}
+    if not mapping:
+        return root
+    if len({mapping.get(a, a) for a in free}) != len(free):
+        raise ValueError("tensor read identifies distinct free axes")
+    memo, renamed, serial = {}, {}, itertools.count()
+
+    def visit(node, ren):
+        key = (node.id, tuple(sorted(ren.items())))
+        if key in memo:
+            return memo[key]
+        if isinstance(node, Tensor):
+            value = Tensor(node.name, tuple(ren.get(a, a) for a in node.axes))
+        elif isinstance(node, Reduce):
+            local = {a: b for a, b in ren.items() if a != node.axis}
+            axis = node.axis
+            if axis in local.values():
+                scope = (axis, tuple(sorted(local.items())))
+                if scope not in renamed:
+                    axis = f"_{namespace}_{next(serial)}"
+                    while axis in sizes:
+                        axis = f"_{namespace}_{next(serial)}"
+                    sizes[axis], origins[axis] = sizes[node.axis], origins.get(node.axis, node.axis)
+                    renamed[scope] = axis
+                axis = renamed[scope]
+            value = Reduce(node.op, axis, visit(node.x, {**local, node.axis: axis}))
+        elif isinstance(node, Mask):
+            value = Mask(visit(node.x, ren), ren.get(node.row_axis, node.row_axis), ren.get(node.col_axis, node.col_axis),
+                         node.row_map, node.col_map, node.window)
+        elif isinstance(node, Concat):
+            value = Concat(ren.get(node.axis, node.axis), tuple((ren.get(a, a), visit(x, ren)) for a, x in node.parts))
+        elif isinstance(node, Restrict):
+            value = Restrict(visit(node.x, ren), ren.get(node.axis, node.axis), ren.get(node.part, node.part), node.offset)
+        else:
+            value = rebuild(node, [visit(x, ren) for x in children(node)])
+        memo[key] = value
+        return value
+
+    return visit(root, mapping)
+
+
 def saturate(g, space):
     """Build the region equivalence graph from the stored global op roots."""
     from autokernel.mesh.semantics import _leaf_axes
     graph = EGraph(g, space)
     values = {}
-    for op in g.ops:
-        substitutions = {node.id: subst_axes(values[node.name], dict(zip(_leaf_axes(g, node.name), node.axes)))
-                         for node in walk(op.roots.values()) if isinstance(node, Tensor) and node.name in values}
+    for i, op in enumerate(g.ops):
+        substitutions = {node.id: _rename_free(values[node.name], dict(zip(_leaf_axes(g, node.name), node.axes)),
+                                              graph.sizes, graph.axis_origins, f"read{i}_{j}")
+                         for j, node in enumerate(walk(op.roots.values())) if isinstance(node, Tensor) and node.name in values}
         roots = dict(zip(op.roots, replace(list(op.roots.values()), substitutions)))
         values.update(roots)
         for name, root in roots.items():
             if name in g.tensors:
                 graph.roots[name] = graph.add(root, g.tensors[name].dtype)
+        # The declared cuts remain alternatives. This also keeps a shared nonlinear producer (e.g. one norm
+        # feeding several projections) available when saturation discovers contractions spanning its consumers.
+        inputs = {}
+        for node in walk(op.roots.values()):
+            if not isinstance(node, Tensor) or node.name not in g.tensors:
+                continue
+            storage = _leaf_axes(g, node.name)
+            cls = graph.roots.get(node.name)
+            if cls is None:
+                cls = graph.add(Tensor(node.name, storage), g.tensors[node.name].dtype)
+            ren = dict(zip(storage, node.axes))
+            inputs[node.id] = Tensor(cls, tuple(ren.get(a, a) for a in graph.classes[cls].axes))
+        local = dict(zip(op.roots, replace(list(op.roots.values()), inputs)))
+        for name in op.outputs:
+            if name not in local or name in op.stats:
+                continue
+            stats = tuple((graph.roots[t], local[t]) for t in op.stats if t in graph.roots)
+            values = [local[name], *(value for _, value in stats)]
+            ports = tuple(dict.fromkeys(n.name for n in walk(values) if isinstance(n, Tensor)))
+            graph._node(graph.classes[graph.roots[name]], ports, local[name], stats)
     return graph
