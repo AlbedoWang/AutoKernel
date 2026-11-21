@@ -614,18 +614,9 @@ def test_serial_delivery_memory_rows_replay_including_flag_words(chunks, site):
     assert any(t.kind == "serial" for t in lower(g, saved).tasks)
 
 
-@pytest.mark.parametrize("name", ["rread", "mc_oneshot", "mc_twoshot"])
-def test_peer_reduction_declarations_preserve_mechanism_programs(name):
-    from copy import copy
-    from dataclasses import replace
-    from pathlib import Path
-    from autokernel.mesh.frag import KernelContract, LibCall, edge_program, op_frag
-    from autokernel.mesh.placement import xfer_place
-    from autokernel.mesh.schedule import derive_transfers, effective_tiling, order
-    from autokernel.workloads.registry import workload
-    data = json.loads((Path(__file__).parents[1] / "fixtures/plans/mech" / f"{name}.json").read_text())
-    g, _ = workload(data["workload"])
-    asg = export.plan_from_json(data)
+def construct_fixture_kernels(g, asg):
+    from autokernel.mesh.frag import LibCall, op_frag
+    from autokernel.mesh.schedule import effective_tiling
     # Legacy mechanism fixtures have generated windows but no mode-qualified ports. Construct their selected
     # bodies first, exactly as GenProvider does, so the edge uses the window's exported anchor and input ports.
     bodies = []
@@ -646,6 +637,21 @@ def test_peer_reduction_declarations_preserve_mechanism_programs(name):
             key = (g.op_by_name(dict(f.body.args)["anchor"]).phase, producer, port.tensor, str(port.layout))
             asg.real[key + (port.mode,)] = asg.real[key] if key in asg.real else asg.real[key[1:]]
     asg.frags = tuple(bodies)
+
+
+@pytest.mark.parametrize("name", ["rread", "mc_oneshot", "mc_twoshot"])
+def test_peer_reduction_declarations_preserve_mechanism_programs(name):
+    from copy import copy
+    from dataclasses import replace
+    from pathlib import Path
+    from autokernel.mesh.frag import KernelContract, edge_program
+    from autokernel.mesh.placement import xfer_place
+    from autokernel.mesh.schedule import derive_transfers, order
+    from autokernel.workloads.registry import workload
+    data = json.loads((Path(__file__).parents[1] / "fixtures/plans/mech" / f"{name}.json").read_text())
+    g, _ = workload(data["workload"])
+    asg = export.plan_from_json(data)
+    construct_fixture_kernels(g, asg)
     expected = lower(g, asg).to_json()
     phases = [g.op_by_name(n).phase for n in order(g)]
     edges = []
@@ -666,3 +672,88 @@ def test_peer_reduction_declarations_preserve_mechanism_programs(name):
     frozen = copy(saved)
     frozen.real = {}
     assert lower(g, frozen).to_json() == expected
+
+
+@pytest.mark.parametrize("fixture", ["mech/push_gen.json", "mech/rfold.json", "w4_B1_N32768_prog.json"])
+def test_general_workspaces_survive_export_and_program_binding(fixture):
+    """Real mechanism and decode plans: both split and unsplit bodies, including composed program members."""
+    from pathlib import Path
+    from autokernel.runtime.alloc import allocate
+    from autokernel.workloads.registry import workload
+    data = json.loads((Path(__file__).parents[1] / "fixtures/plans" / fixture).read_text())
+    g, _ = workload(data["workload"])
+    asg = export.plan_from_json(data)
+    construct_fixture_kernels(g, asg)
+    saved = export.plan_from_json(json.loads(json.dumps(export.plan_to_json(asg), sort_keys=True)))
+    assert saved.frags == asg.frags
+    plan = lower(g, saved)
+    buffers = []
+    for t in plan.tasks:
+        for a in t.args.get("program", [t.args]):
+            sp = a.get("spec", {})
+            if sp.get("kind") != "general":
+                continue
+            for name, count, dtype in (("ws", sp["ws_floats"], "fp32"), ("cnt", sp["cnt"], "int32")):
+                b = plan.buffer(a["workspace"][f"workspace:{name}"])
+                assert (b.shape, b.dtype, b.space, b.init) == ((max(1, count),), dtype, "local", "zeros")
+                assert b.live == (0, len(plan.segments) - 1)
+                buffers.append(b)
+    assert buffers
+    _, arena, _ = allocate(buffers, len(plan.segments))
+    declared = sum(b.bytes for f in saved.frags for b in f.buffers if b.live == ("run",))
+    assert sum(arena.values()) == declared
+    covered = {n for f in saved.frags for n in f.key}
+    saved.kernels, saved.modes = [], {}
+    saved.tilings = {n: tl for n, tl in saved.tilings.items() if n not in covered}
+    assert lower(g, saved).to_json() == plan.to_json()
+
+
+def general_lamport_plan():
+    """The C3 mechanism's exact graph and dimensions, with the general add consuming the partial input."""
+    from pathlib import Path
+    from autokernel.kernel.api import SearchBudget
+    from autokernel.price import machine as PM
+    from autokernel.search import milp, problem
+    from autokernel.search.providers import GenProvider
+    from autokernel.workloads.registry import workload
+    data = json.loads((Path(__file__).parents[1] / "fixtures/plans/mech/lamport.json").read_text())
+    g, _ = workload(data["workload"])
+    old = export.plan_from_json(data)
+    m, tab = PM.load("h100x8")
+    gen = GenProvider(m, budget=SearchBudget(depth=0, max_variants=1), only_general=True)
+    p = problem.build(g, m, tab, gen=gen, sizes=(1,), mem_cap=m.gpu.hbm_bytes, input_layouts=old.input_layouts,
+                      output_layouts=old.output_layouts, tiling_filter=lambda op, tl: tl == old.tilings[op.name])
+    for n in p.by_op:
+        provider, modes = ("gen", {"P": "lamport"}) if n == "add" else ("lib", {})
+        p.by_op[n] = [i for i in p.by_op[n] if p.cands[i].provider == provider and p.cands[i].modes == modes]
+        assert p.by_op[n]
+    sol = milp.solve(p)
+    assert sol is not None
+    return data, g, p, sol
+
+
+def test_general_lamport_search_export_and_memory():
+    from autokernel.mesh.schedule import memory_profile
+    from autokernel.mesh.shapes import tile_shape
+    from autokernel.runtime.alloc import allocate
+    from autokernel.search.mesh_problem import evaluate
+    import math
+    _, g, p, sol = general_lamport_plan()
+    asg = export.plan_from_json(json.loads(json.dumps(export.plan_to_json(export.from_solution(p, sol)))))
+    plan = lower(g, asg)
+    task, = [t for t in plan.tasks if t.kind == "kernel"]
+    frag = frag_from_json(task.args["frag"])
+    sp = task.args["spec"]
+    i = sp["inputs"].index("P")
+    n = math.prod(tile_shape(g, next(port.layout for port in frag.ins if port.tensor == "P")))
+    for key, size, dtype, space in (("slots", 3 * g.mesh.world * n, "bf16", "symm"),
+                                    ("peers", g.mesh.world, "int64", "local"),
+                                    ("meta", 4 + sp["grid"], "int32", "local")):
+        b = plan.buffer(task.args["workspace"][f"lamport:{i}:{key}"])
+        assert (b.shape, b.dtype, b.space, b.live) == ((size,), dtype, space, (0, len(plan.segments) - 1))
+    buffers = [plan.buffer(bid) for bid in task.args["workspace"].values()]
+    _, arena, _ = allocate(buffers, len(plan.segments))
+    assert sum(arena.values()) == sum(b.bytes for b in frag.buffers if b.live == ("run",))
+    _, replay = evaluate(p, sol["pick"], sol["res"], sol["real"], strict=True, return_detail=True)
+    assert sol["mem"] == pytest.approx(replay["mem"], rel=0, abs=1e-3)
+    assert memory_profile(g, asg) == pytest.approx(replay["mem"], rel=0, abs=1e-3)

@@ -402,6 +402,7 @@ def memory_profile(g: Graph, asg: Assignment, trs=None, mem_model=MEM_MODEL):
                                getattr(sr, "mover", "nccl") if sr else "nccl")
         scratch.append(serial_scratch(frag))
     base += sum(max((b[space] for b in scratch), default=0) for space in ("local", "symm", "flags"))
+    base += sum(b.bytes for f in selected.values() if f.steps is None for b in f.buffers if b.live == ("run",))
     mem = [base] * S_
     # produced tensors: [producer, last consumer] in the producer's layout
     last = {}

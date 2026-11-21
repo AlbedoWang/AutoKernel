@@ -388,11 +388,11 @@ class Lowering:
         from autokernel.runtime.alloc import _ceil
         _, shape, dtype, space = next(a for a in dict(edge.body.args)["allocations"] if a[0] == name)
         spec = next(b for b in edge.buffers if b.name == name)
-        port, = edge.outs
+        port = edge.outs[0] if edge.kind != "op" else None
         b = Buffer(bid, shape, dtype, live, role, space, "zeros" if space == "flags" else "",
-                   "" if space == "flags" else str(port.layout), port.tensor, alias)
+                   str(port.layout) if port is not None and space != "flags" else "", port.tensor if port else "", alias)
         if (0 if alias else _ceil(b.nbytes)) != spec.bytes or space != spec.space:
-            raise ValueError(f"{port.tensor}: {name} differs from its edge allocation declaration")
+            raise ValueError(f"{bid}: {name} differs from its allocation declaration")
         self.bufs[bid] = b
         return b
 
@@ -1093,6 +1093,18 @@ class Lowering:
         if frag is not None:
             from autokernel.mesh.frag import frag_to_json
             args["frag"] = frag_to_json(frag)
+            allocations = dict(frag.body.args).get("allocations", ())
+            if allocations:
+                from autokernel.mesh.ledger import live_segments
+                args["workspace"] = {}
+                for name, _, _, space in allocations:
+                    bid = f"K:{k['anchor']}:{name}"
+                    declared = next(b for b in frag.buffers if b.name == name)
+                    live = live_segments(declared, frag.place, self.S)
+                    b = self.edge_buffer(frag, name, bid, (min(live), max(live)), "state")
+                    b.init = "zeros"
+                    args["workspace"][name] = bid
+                    self.uses_symm |= space == "symm"
         if mc_in or mc_out:
             args.update(mc=mc_in, mcst=mc_out)
             self.uses_symm = self.symm_written = True

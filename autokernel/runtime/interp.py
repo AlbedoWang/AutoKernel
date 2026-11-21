@@ -1122,20 +1122,31 @@ class Interpreter:
             k = self.gen[key] = dict(L=L, launch=fl, tabs={})
         return k
 
-    def _lamport_general(self, key, n, grid):
+    def _lamport_general(self, t, i, n, grid):
         """per (task, input): my symmetric 3-slot buffer [3][W][n] armed with the -0.0 sentinel, the table of every
-        rank's buffer, and per-CTA call counters (4 header words + one per CTA of the kernel's grid); allocated on the
-        first (eager) call, behind a barrier so that nobody pushes into a buffer not yet armed"""
+        rank's buffer, and counters (4 header words + one per logical unit); initialized on the first eager call,
+        behind a barrier so that nobody pushes into a buffer not yet armed."""
         import torch.distributed as dist
+        key = (t.id, i)
         st = self.__dict__.setdefault("_glam", {}).get(key)
         if st is None:
             from autokernel.runtime.sync import Symm
             self.symm = self.symm or Symm()
-            lb, peers = self.symm.tensor((3 * self.world * n,), torch.bfloat16)
+            workspace = t.args.get("workspace")
+            if workspace is not None:
+                bid = workspace[f"lamport:{i}:slots"]
+                lb, peers = self.buf[bid], self.peer_buf[bid]
+                plb, meta = (self.buf[workspace[f"lamport:{i}:{name}"]] for name in ("peers", "meta"))
+                if lb.numel() != 3 * self.world * n or meta.numel() != 4 + grid:
+                    raise ValueError(f"{t.id}: Lamport input differs from its declared workspace")
+                plb.copy_(torch.tensor([lb.data_ptr() if j == self.rank else peers[j].data_ptr() for j in range(self.world)],
+                                       dtype=torch.int64))
+            else:                                   # saved plans without constructed workspaces
+                lb, peers = self.symm.tensor((3 * self.world * n,), torch.bfloat16)
+                plb = torch.tensor([lb.data_ptr() if j == self.rank else peers[j].data_ptr() for j in range(self.world)],
+                                   dtype=torch.int64, device=self.device)
+                meta = torch.zeros(4 + grid, dtype=torch.int32, device=self.device)
             lb.view(torch.int16).fill_(-32768)
-            plb = torch.tensor([lb.data_ptr() if j == self.rank else peers[j].data_ptr() for j in range(self.world)],
-                               dtype=torch.int64, device=self.device)
-            meta = torch.zeros(4 + grid, dtype=torch.int32, device=self.device)
             torch.cuda.synchronize()
             dist.barrier()
             st = self._glam[key] = (lb, plb, meta)
@@ -1150,8 +1161,11 @@ class Interpreter:
         k = self._general(sp)
         tab = k["tabs"].get(t.id)
         if tab is None:
-            ws = torch.zeros(max(1, sp["ws_floats"]), dtype=torch.float32, device=self.device)
-            cnt = torch.zeros(max(1, sp["cnt"]), dtype=torch.int32, device=self.device)
+            if "workspace" in a:
+                ws, cnt = (self.buf[a["workspace"][f"workspace:{name}"]] for name in ("ws", "cnt"))
+            else:                                   # saved plans without constructed workspaces
+                ws = torch.zeros(max(1, sp["ws_floats"]), dtype=torch.float32, device=self.device)
+                cnt = torch.zeros(max(1, sp["cnt"]), dtype=torch.int32, device=self.device)
             ins = [self._kin(t, n) for n in sp["inputs"]]
             outs = [self.buf[a["states"][n] if n in a.get("states", {}) else a["outs"][n]] for n in sp["outputs"]]
             from autokernel.codegen.general import adapter_words
@@ -1163,8 +1177,9 @@ class Interpreter:
                     src[n] = dict(flags=self.buf[sd["flags"]].data_ptr(), epoch=self.symm.one.data_ptr(), blk=sd["block_rows"],
                                   chunks=sd["chunks"], self=self.rank, n=self.world, sorted_slots=1)
                 elif mode == "lamport":              # the one-shot Lamport exchange inside the kernel (3-slot buffers)
-                    lb, plb, meta = self._lamport_general(t.id + ":" + n, ins[sp["inputs"].index(n)].numel(), sp["grid"])
-                    src[n] = dict(flags=lb.data_ptr(), peer=plb.data_ptr(), epoch=meta.data_ptr(), blk=ins[sp["inputs"].index(n)].numel(),
+                    i = sp["inputs"].index(n)
+                    lb, plb, meta = self._lamport_general(t, i, ins[i].numel(), sp["grid"])
+                    src[n] = dict(flags=lb.data_ptr(), peer=plb.data_ptr(), epoch=meta.data_ptr(), blk=ins[i].numel(),
                                   self=self.rank, n=self.world)
                 elif mode in ("peer_sum", "peer_axis"):   # every rank's copy (own + peers' views), in rank order
                     bid = a["ins"][n]
@@ -1232,7 +1247,9 @@ class Interpreter:
             if self.symm is None:
                 from autokernel.runtime.sync import Symm
                 self.symm = Symm()
-            pk.bind(per, self.device, self.symm.err.data_ptr())
+            workspaces = [(self.buf[m.args["workspace"]["workspace:ws"]], self.buf[m.args["workspace"]["workspace:cnt"]])
+                          if "workspace" in m.args else None for m in mts]
+            pk.bind(per, self.device, self.symm.err.data_ptr(), workspaces=workspaces)
             st = self._progs[t.id] = (pk, keep)
         else:
             pk, keep = st

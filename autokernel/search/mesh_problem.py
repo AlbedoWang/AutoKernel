@@ -449,6 +449,8 @@ def _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail):
     shared = sum(max((b[space] for b in scratch), default=0) for space in ("local", "symm", "flags"))
     shared += sum(b.bytes for ci in chosen_cands for edge in p.cands[ci].edges
                   if edge.steps.source == "scatter" for b in edge.buffers if b.space != "local")
+    shared += sum(b.bytes for ci in chosen_cands if p.cands[ci].frag is not None and p.cands[ci].frag.steps is None
+                  for b in p.cands[ci].frag.buffers if b.live == ("run",))
     mem = [b + shared for b in mem]
     # which needs are active, and consistency of the chosen transfer with the producer / consumer layouts
     active = {}

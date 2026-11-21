@@ -220,9 +220,10 @@ class ProgramKernel:
             self.prog.tasks[i].wait_remote = list(w)
         self.tables = None
 
-    def bind(self, per_body, device, err=0):
+    def bind(self, per_body, device, err=0, workspaces=None):
         """per_body: [(ins dict, outs dict, src dict, dst dict)] -> the parameter blocks (each body's AkP in device
-        memory, same layout the engine's launch function builds)"""
+        memory, same layout the engine's launch function builds). Constructed members supply their arena workspaces;
+        callers without a constructed plan retain the standalone allocation path."""
 
         import torch
 
@@ -231,8 +232,13 @@ class ProgramKernel:
         self._keep = []
         for bi, (ins, outs, src, dst) in enumerate(per_body):
             em = self.ems[bi]
-            ws = torch.zeros(max(1, em.ws_floats), dtype=torch.float32, device=device)
-            cnt = torch.zeros(max(1, em.n_tiles), dtype=torch.int32, device=device)
+            if workspaces is not None and workspaces[bi] is not None:
+                ws, cnt = workspaces[bi]
+                ws.zero_()
+                cnt.zero_()
+            else:
+                ws = torch.zeros(max(1, em.ws_floats), dtype=torch.float32, device=device)
+                cnt = torch.zeros(max(1, em.n_tiles), dtype=torch.int32, device=device)
             self._keep += [ws, cnt]
             ptrs = [ins[n].data_ptr() for n in em.inputs] + [outs[n].data_ptr() for n in em.outputs] + [ws.data_ptr(), cnt.data_ptr()]
             words = adapter_words(em.inputs, em.outputs, src, dst, err)

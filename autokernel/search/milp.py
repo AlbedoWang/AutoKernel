@@ -68,6 +68,11 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
                     name=f"serial_inputs[{cs},{xs}]")
     persist = gp.LinExpr()        # bytes a layer holds for the whole step (periodic stacks: every layer at once)
     for i, c in enumerate(p.cands):
+        if c.frag is not None and c.frag.steps is None:
+            b = sum(b.bytes for b in c.frag.buffers if b.live == ("run",)) * GB
+            for s in range(S_):
+                mem[s] += b * x[i]
+            persist += b * x[i]
         for edge in c.edges:
             if edge.steps.source != "scatter":
                 continue
