@@ -152,7 +152,7 @@ def sample(x, k=1 << 16):
     return f if not f.is_floating_point() else f.float()
 
 
-def task_io(g, t):
+def task_io(g, t, plan=None):
     """(op names, {input tensor: buffer}, {output tensor: buffer}) of a computing task; a kernel program's inputs exclude
     what its members produce"""
     if t.kind == "kernel" and "program" in t.args:
@@ -166,7 +166,20 @@ def task_io(g, t):
         return names, ins, outs
     a = t.args
     names = list(a.get("ops") or [a.get("op")])
-    return [n for n in names if n], dict(a.get("ins") or {}), dict(a.get("outs") or {})
+    ins, outs = dict(a.get("ins") or {}), dict(a.get("outs") or {})
+    if t.kind == "steps":
+        # A gather's full staging tile is incomplete before the program; a scatter's full partial scratch is
+        # incomplete after it. Check the declared owner views at the program boundary, not those internal buffers.
+        def owner_view(tensor, parent, mode):
+            ids = [b.id for b in plan.buffers if b.tensor == tensor and b.alias == (parent, mode, a["block_rows"])]
+            if len(ids) != 1:
+                raise RuntimeError(f"{t.id}: expected one {tensor} owner view of {parent}, got {ids}")
+            return ids[0]
+        if a["program"] == "gather":
+            ins = {tn: owner_view(tn, a["G"], "rank_block") if b == a["G"] else b for tn, b in ins.items()}
+        elif a["program"] == "scatter":
+            outs = {tn: owner_view(tn, a["recv"], "rows0") for tn in outs}
+    return [n for n in names if n], ins, outs
 
 
 def main():
@@ -229,7 +242,7 @@ def main():
             skipped["chunked"] += 1
         if t.kind not in CHECKED_KINDS:
             return base(t)
-        names, ins, outs = task_io(g, t)
+        names, ins, outs = task_io(g, t, it.plan)
         ops = [g.op_by_name(n) for n in names]
         if not ops or any(op.phase == "opt" for op in ops) or "states" in t.args:
             skipped["opt"] += 1
