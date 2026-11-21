@@ -244,7 +244,7 @@ class Interpreter:
             if b.id.startswith("S:") and b.id.endswith(":master"):
                 w = b.id[2:-7]
                 if f"P:{w}" in self.buf:
-                    self.buf[b.id].copy_(self.buf[f"P:{w}"].float())
+                    self.buf[b.id].copy_(self.buf[f"P:{w}"])
                     if w not in self.adam_steps:
                         self.adam_steps[w] = torch.zeros((), dtype=torch.float32, device=self.device)
 

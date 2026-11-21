@@ -426,11 +426,15 @@ class Lowering:
             bid = f"{task_id}:{name}"
             if shared is not None:
                 bid = "WS:" + hashlib.sha256(json.dumps(shared, separators=(",", ":")).encode()).hexdigest()
+                if name.startswith("state:") and shared[1][0] == "adam":
+                    bid = f"S:{shared[1][1]}:{name[6:]}"
             declared = next(b for b in frag.buffers if b.name == name)
             live = live_segments(declared, frag.place, self.S)
             previous = self.bufs.get(bid)
             b = self.edge_buffer(frag, name, bid, (min(live), max(live)), "state")
             b.init = "zeros"
+            if previous is not None and name.startswith("state:"):
+                b.layout, b.tensor = previous.layout, previous.tensor
             if previous is not None and previous != b:
                 raise ValueError(f"{bid}: shared workspace bindings disagree")
             bound[name] = bid
@@ -745,9 +749,16 @@ class Lowering:
             if w not in updated:
                 continue                       # not updated by this step (inference weights, KV caches): no optimizer state
             # optimizer state in the resident layout: fp32 master + Adam m, v (schedule.MEM_MODEL master/opt)
+            optimizer = next(o for o in g.ops if o.phase == "opt" and o.inputs[0] == w)
+            frag = self.op_frags.get(optimizer.name)
             for st in ("master", "m", "v"):
-                b = self.buf(f"S:{w}:{st}", w, lay, 0, self.S - 1, "state", "zeros")
-                b.dtype = "fp32"
+                name, bid = f"state:{st}", f"S:{w}:{st}"
+                if frag is not None and any(b.name == name for b in frag.buffers):
+                    b = self.edge_buffer(frag, name, bid, (0, self.S - 1), "state")
+                    b.init = "zeros"
+                else:
+                    b = self.buf(bid, w, lay, 0, self.S - 1, "state", "zeros")
+                    b.dtype = "fp32"
         for t in g.inputs:
             lay = asg.input_layouts[t]
             self.buf(f"I:{t}", t, lay, 0, self.S - 1, "input", f"input:{t}")

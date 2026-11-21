@@ -32,8 +32,10 @@ def replay(program, problem, sol, mem_model):
             for child in value:
                 visit(child)
     visit([task.args for task in program.tasks])
-    for f in [problem.cands[i].frag for i in set(sol["pick"].values())] + [problem.xfers[i].frag for i in sol["real"].values()
-                                                                 if i is not None and problem.xfers[i].real.kind != "ident"]:
+    chosen = [problem.cands[i].frag for i in set(sol["pick"].values())]
+    chosen += [problem.xfers[i].frag for i in sol["real"].values() if i is not None and problem.xfers[i].frag is not None
+               and (problem.xfers[i].real.kind != "ident" or "views" in dict(problem.xfers[i].frag.body.args))]
+    for f in chosen:
         if f is not None and identity(f) not in found:
             raise Illegal(f"{f.key}: assembled program lost its selected fragment")
     total, detail = evaluate(problem, sol["pick"], sol["res"], sol["real"], sol["keep"], sol["recompute"],
@@ -44,6 +46,9 @@ def replay(program, problem, sol, mem_model):
                 raise Illegal(f"segment {seg}: assembled {field} {actual} differs from solver {expected}")
     if not math.isclose(total, sol["obj"], rel_tol=1e-6, abs_tol=1e-9):
         raise Illegal(f"assembled time {total} differs from solver objective {sol['obj']}")
+    for seg, actual in enumerate(map(max, zip(detail["comp"], detail["comm"]))):
+        if not math.isclose(actual, sol["t"][seg], rel_tol=1e-6, abs_tol=1e-9):
+            raise Illegal(f"segment {seg}: assembled time {actual} differs from solver {sol['t'][seg]}")
     for seg, bound in enumerate(sol["mem"]):
         actual = sum(b.nbytes for b in program.buffers if not b.alias and b.live[0] <= seg <= b.live[1])
         if actual > bound + 1:

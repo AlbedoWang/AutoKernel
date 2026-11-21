@@ -32,7 +32,7 @@ from autokernel.price.steps import edge_time
 from autokernel.mesh.transfer import Transfer as BlockTransfer, derive_transfer
 from autokernel.mesh.placement import Place, xfer_place
 from autokernel.mesh.frag import Frag, KernelContract, _template_gemm, edge_program, op_frag, xfer_frag
-from autokernel.mesh.ledger import live_segments, serial_scratch, workspace_groups
+from autokernel.mesh.ledger import live_segments, optimizer_reserve, serial_scratch, workspace_groups
 from autokernel.mesh.schedule import BLOCKING_KINDS, MEM_MODEL, Realization, checked_tensors, opt_tiling, order, resident_bytes_per_elt
 
 PHASES = ("fwd", "bwd", "opt")
@@ -613,6 +613,7 @@ def _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail):
     shared += sum(b.bytes for ci in chosen_cands for edge in p.cands[ci].edges
                   if edge.steps.source == "scatter" for b in edge.buffers if b.space != "local")
     shared += sum(b.bytes for b, _ in workspace_groups(p.cands[ci].frag for ci in chosen_cands))
+    shared -= sum(optimizer_reserve(p.cands[ci].frag, mem_model) for ci in chosen_cands)
     mem = [b + shared for b in mem]
     # which needs are active, and consistency of the chosen transfer with the producer / consumer layouts
     active = {}

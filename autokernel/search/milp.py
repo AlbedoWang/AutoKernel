@@ -5,7 +5,7 @@ import gurobipy as gp
 from gurobipy import GRB
 
 from autokernel.mesh.ir import alloc_bytes, bytes_local
-from autokernel.mesh.ledger import live_segments, serial_scratch, workspace_groups
+from autokernel.mesh.ledger import live_segments, optimizer_reserve, serial_scratch, workspace_groups
 from autokernel.mesh.schedule import BLOCKING_KINDS, MEM_MODEL, checked_tensors, resident_bytes_per_elt
 from autokernel.price.frag import _cost, _priced
 from autokernel.search.mesh_problem import _view_uses, async_segments, input_storage_conflicts, serial_input_conflicts, wait_conflicts
@@ -80,6 +80,12 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
         m.addConstr(x[ci] + gp.quicksum(y[k] if isinstance(k, int) else keep[k] for k in guards) <= len(guards),
                     name=f"input_storage[{ci},{guards}]")
     persist = gp.LinExpr()        # bytes a layer holds for the whole step (periodic stacks: every layer at once)
+    for i, c in enumerate(p.cands):
+        reserved = optimizer_reserve(c.frag, mem_model) * GB
+        if reserved:
+            for s in range(S_):
+                mem[s] -= reserved * x[i]
+            persist -= reserved * x[i]
     for j, (buf, users) in enumerate(workspace_groups(c.frag for c in p.cands)):
         selected = x[users[0]]
         if len(users) > 1:

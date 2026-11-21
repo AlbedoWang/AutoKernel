@@ -342,8 +342,13 @@ def op_frag(g, ops, tilings, edges, impl=None):
                 allocations.append(("workspace:flag_peers", (g.mesh.world,), "int64", "local"))
                 shared.append(("workspace:meta", owner))
         if g.op_by_name(anchor).phase == "opt":
+            weight = g.op_by_name(anchor).inputs[0]
+            layout = next(p.layout for p in ins if p.tensor == weight)
+            shape = tile_shape(g, layout)
+            allocations.extend((f"state:{state}", shape, "fp32", "local") for state in ("master", "m", "v"))
+            shared.extend((f"state:{state}", ("adam", weight, str(layout))) for state in ("master", "m", "v"))
             allocations.append(("workspace:step", (), "fp32", "local"))
-            shared.append(("workspace:step", ("adam", g.op_by_name(anchor).inputs[0])))
+            shared.append(("workspace:step", ("adam", weight)))
         if shared:
             args["shared"] = tuple(shared)
         if allocations:
@@ -447,10 +452,16 @@ def op_frag(g, ops, tilings, edges, impl=None):
                     frozenset() if push else frozenset((op.inputs[0],)), (("mesh", g.mesh.dims), ("sms", args["nsm"])))
     args = dict(op=op.name, tiling=tiling, outputs=outputs)
     if op.phase == "opt":
+        import math
         from autokernel.runtime.alloc import _ceil
-        args.update(allocations=(("workspace:step", (), "fp32", "local"),),
-                    shared=(("workspace:step", ("adam", op.inputs[0])),))
-        buffers += (BufferSpec("workspace:step", _ceil(4), "local", ("run",)),)
+        shape = tile_shape(g, ins[0].layout)
+        allocations = tuple((f"state:{state}", shape, "fp32", "local") for state in ("master", "m", "v"))
+        allocations += (("workspace:step", (), "fp32", "local"),)
+        args.update(allocations=allocations,
+                    shared=tuple((name, ("adam", op.inputs[0], str(ins[0].layout)) if name.startswith("state:")
+                                  else ("adam", op.inputs[0])) for name, *_ in allocations))
+        buffers += tuple(BufferSpec(name, _ceil(math.prod(shape) * 4), space, ("run",))
+                         for name, shape, _, space in allocations)
     return Frag("op", (op.name,), Place(seg, (seg,), (seg,)), ins, outs,
                 LibCall(impl or leaf_dispatch(g, op, tiling), tuple(args.items())),
                 None, buffers, frozenset(), (("mesh", g.mesh.dims), ("lib_only", os.environ.get("AK_LIB_ONLY") == "1")))

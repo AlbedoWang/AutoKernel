@@ -36,6 +36,15 @@ def workspace_groups(frags):
     return tuple(groups.values())
 
 
+def optimizer_reserve(frag, mem_model):
+    """The legacy resident-state estimate replaced by this optimizer fragment's concrete declarations."""
+    if frag is None or not any(b.name == "state:master" for b in frag.buffers):
+        return 0
+    import math
+    allocations = dict((name, shape) for name, shape, _, _ in dict(frag.body.args)["allocations"])
+    return math.prod(allocations["state:master"]) * (mem_model["master"] + mem_model["opt"])
+
+
 def serial_scratch(frag):
     """Per-space sizes of SerialExec's shared workspace. Each local view is aligned as Scratch.empty does.
 
