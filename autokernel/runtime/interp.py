@@ -231,12 +231,20 @@ class Interpreter:
                 self.buf[b.id].zero_()
         # fp32 master copies start from the parameter; one Adam step counter per parameter
         self.adam_steps = {}
+        for task in self.plan.tasks:
+            members = task.args.get("program")
+            for args in members if isinstance(members, list) else [task.args]:
+                bid = args.get("workspace", {}).get("workspace:step")
+                if bid is not None:
+                    w = args.get("adam_step") or g.op_by_name(args["op"]).inputs[0]
+                    self.adam_steps[w] = self.buf[bid]
         for b in self.plan.buffers:
             if b.id.startswith("S:") and b.id.endswith(":master"):
                 w = b.id[2:-7]
                 if f"P:{w}" in self.buf:
                     self.buf[b.id].copy_(self.buf[f"P:{w}"].float())
-                    self.adam_steps[w] = torch.zeros((), dtype=torch.float32, device=self.device)
+                    if w not in self.adam_steps:
+                        self.adam_steps[w] = torch.zeros((), dtype=torch.float32, device=self.device)
 
     def zeros_like_buf(self, bid):
         b = self.buf[bid]
@@ -1354,10 +1362,17 @@ class Interpreter:
             from autokernel.codegen.skeletons.ew import stride_tail
             ptrs += stride_tail(sp["names"], sp["io"], set(rr), xs)
             ptrs = tuple(ptrs)
-            tab = k["tabs"].get(ptrs)
-            if tab is None:
-                tab = torch.tensor(list(ptrs), dtype=torch.int64, device=self.device)
-                k["tabs"][ptrs] = tab
+            if "workspace:args" in a.get("workspace", {}):
+                tab = self.buf[a["workspace"]["workspace:args"]]
+                key = ("task", t.id)
+                if k["tabs"].get(key) != ptrs:
+                    tab.copy_(torch.tensor(ptrs, dtype=torch.int64, device="cpu"))
+                    k["tabs"][key] = ptrs
+            else:
+                tab = k["tabs"].get(ptrs)
+                if tab is None:
+                    tab = torch.tensor(list(ptrs), dtype=torch.int64, device=self.device)
+                    k["tabs"][ptrs] = tab
             rc = k["launch"](tab.data_ptr(), int(sp["grid_hint"]), torch.cuda.current_stream().cuda_stream)
             if rc != 0:
                 raise RuntimeError(f"{sp['fn']} launch returned {rc}")

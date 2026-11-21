@@ -396,6 +396,28 @@ class Lowering:
         self.bufs[bid] = b
         return b
 
+    def workspaces(self, frag, task_id):
+        """Bind persistent declarations for library and generated calls, preserving shared owners."""
+        import hashlib
+        import json
+        from autokernel.mesh.ledger import live_segments, workspace_key
+        bound = {}
+        for name, _, _, space in dict(frag.body.args).get("allocations", ()):
+            shared = workspace_key(frag, name)
+            bid = f"{task_id}:{name}"
+            if shared is not None:
+                bid = "WS:" + hashlib.sha256(json.dumps(shared, separators=(",", ":")).encode()).hexdigest()
+            declared = next(b for b in frag.buffers if b.name == name)
+            live = live_segments(declared, frag.place, self.S)
+            previous = self.bufs.get(bid)
+            b = self.edge_buffer(frag, name, bid, (min(live), max(live)), "state")
+            b.init = "zeros"
+            if previous is not None and previous != b:
+                raise ValueError(f"{bid}: shared workspace bindings disagree")
+            bound[name] = bid
+            self.uses_symm |= space == "symm"
+        return bound
+
     def fused_push(self, tr: Transfer, p, sb, stask, lib=False):
         """reduce-scatter absorbed into the producer GEMM: the producer's task becomes a template GEMM with
         per-row-block progress counters (peers' blocks first); on the comm stream each foreign block waits for
@@ -749,6 +771,8 @@ class Lowering:
                 outs[o] = bid
                 self.holders[(o, lay, "")] = (bid, f"O:{n}", s, "all")
             args = dict(op=n, ins=ins, outs=outs, views=views)
+            if frag is not None and dict(frag.body.args).get("allocations"):
+                args["workspace"] = self.workspaces(frag, f"O:{n}")
             if op.kind in ("attention", "attention_bwd"):
                 # the leaf needs the operand layouts: a sequence-sharded causal attention with replicated K/V
                 # computes its rows' causal pieces against the full keys (context-parallel leaf)
@@ -1093,25 +1117,8 @@ class Lowering:
         if frag is not None:
             from autokernel.mesh.frag import frag_to_json
             args["frag"] = frag_to_json(frag)
-            allocations = dict(frag.body.args).get("allocations", ())
-            if allocations:
-                import hashlib
-                import json
-                from autokernel.mesh.ledger import live_segments, workspace_key
-                args["workspace"] = {}
-                for name, _, _, space in allocations:
-                    shared = workspace_key(frag, name)
-                    bid = "WS:" + hashlib.sha256(json.dumps(shared, separators=(",", ":")).encode()).hexdigest() \
-                        if shared is not None else f"K:{k['anchor']}:{name}"
-                    declared = next(b for b in frag.buffers if b.name == name)
-                    live = live_segments(declared, frag.place, self.S)
-                    previous = self.bufs.get(bid)
-                    b = self.edge_buffer(frag, name, bid, (min(live), max(live)), "state")
-                    b.init = "zeros"
-                    if previous is not None and previous != b:
-                        raise ValueError(f"{bid}: shared workspace bindings disagree")
-                    args["workspace"][name] = bid
-                    self.uses_symm |= space == "symm"
+            if dict(frag.body.args).get("allocations"):
+                args["workspace"] = self.workspaces(frag, f"K:{k['anchor']}")
         if mc_in or mc_out:
             args.update(mc=mc_in, mcst=mc_out)
             self.uses_symm = self.symm_written = True

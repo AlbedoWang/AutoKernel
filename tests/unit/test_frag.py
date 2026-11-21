@@ -73,7 +73,11 @@ def test_library_ports_and_body_survive_without_decision_projection(compiled):
             b = plan.buffer(task.args["outs"][name])
             assert b.shape == shape and b.dtype == dtype
         for b in f.buffers:
-            assert plan.buffer(task.args["outs"][b.name]).nbytes == b.bytes
+            if b.live == ("run",):
+                from autokernel.runtime.alloc import _ceil
+                assert _ceil(plan.buffer(task.args["workspace"][b.name]).nbytes) == b.bytes
+            else:
+                assert plan.buffer(task.args["outs"][b.name]).nbytes == b.bytes
 
 
 def test_library_environment_mismatch_is_rejected(compiled, monkeypatch):
@@ -739,6 +743,9 @@ def test_skeleton_workspaces_survive_export_and_binding(fixture):
             expected = {"lamport:slots": ((3 * g.mesh.world * n,), "bf16", "symm"),
                         "lamport:peers": ((g.mesh.world,), "int64", "local"),
                         "lamport:meta": ((4 + 132 * 8,), "int32", "local")}
+            words = len(sp["names"]) + 5 + sum(max(0, len(sp["shapes"][n]) - 1) for n in sp["names"]
+                                              if sp["io"][n] == "in" and n not in sp["rread"])
+            expected["workspace:args"] = ((words,), "int64", "local")
         else:
             continue
         checked += 1
@@ -778,7 +785,9 @@ def test_ew_shared_workspaces_survive_export_and_binding(fixture):
         sp = task.args.get("spec", {})
         if sp.get("kind") != "ew":
             continue
-        expected = {}
+        words = len(sp["names"]) + 5 + sum(max(0, len(sp["shapes"][n]) - 1) for n in sp["names"]
+                                          if sp["io"][n] == "in" and n not in sp["rread"])
+        expected = {"workspace:args": ((words,), "int64")}
         if sp.get("mode") == "col":
             expected["workspace:ws"] = ((sp["col"]["ws_floats"],), "fp32")
         if task.args.get("rread") or task.args.get("mc"):
@@ -849,6 +858,65 @@ def test_split_gemm_workspace_search_export_and_memory():
     _, arena, _ = allocate([b], len(program.segments))
     f = next(f for f in saved.frags if f.kind == "op")
     assert sum(arena.values()) == sum(b.bytes for b in f.buffers if b.live == ("run",))
+    _, replay = evaluate(p, sol["pick"], sol["res"], sol["real"], strict=True, return_detail=True)
+    assert sol["mem"] == pytest.approx(replay["mem"], rel=0, abs=1e-3)
+    assert memory_profile(g, saved) == pytest.approx(replay["mem"], rel=0, abs=1e-3)
+
+
+def optimizer_workspace_plan(provider):
+    """The existing DP training graph, using its same layouts with library, EW or general Adam bodies."""
+    from copy import copy
+    from autokernel.kernel.api import SearchBudget
+    from autokernel.price import machine as PM
+    from autokernel.search import milp
+    from autokernel.search.boundary import Kappa, Window
+    from autokernel.search.providers import GenProvider, any_skeleton_executable
+    wd, g, p, _, _ = deferred_gradient_plan()
+    m, _ = PM.load("h100x8")
+    gen = GenProvider(m, budget=SearchBudget(depth=0), only_general=provider == "general",
+                      executable=any_skeleton_executable)
+    if provider != "lib":
+        for i, old in enumerate(p.cands):
+            op = g.op_by_name(old.op)
+            if op.phase != "opt":
+                continue
+            w = Window((op.name,), "opt", tuple(op.inputs), (), tuple(op.outputs), tuple(op.outputs), 0)
+            k = Kappa(w, {op.name: old.tiling}, dict(old.ins), dict(old.outs))
+            e = gen.price(g, k)
+            assert e is not None
+            assert e.codegen[0] == provider
+            c = copy(old)
+            c.time, c.link, c.frag = e.price, e.link_load, e.frag
+            c.provider, c.kernel, c.window = "gen", e, w.ops
+            p.cands[i] = c
+    sol = milp.solve(p)
+    assert sol is not None
+    return wd, g, p, sol, export.from_solution(p, sol)
+
+
+@pytest.mark.parametrize("provider", ["lib", "ew", "general"])
+def test_optimizer_counters_are_declared_and_bound(provider):
+    from autokernel.mesh.schedule import memory_profile
+    from autokernel.runtime.alloc import allocate
+    from autokernel.search.mesh_problem import evaluate
+    _, g, p, sol, asg = optimizer_workspace_plan(provider)
+    saved = export.plan_from_json(json.loads(json.dumps(export.plan_to_json(asg), sort_keys=True)))
+    program = lower(g, saved)
+    counters = {}
+    for task in program.tasks:
+        names = task.args.get("ops") or [task.args.get("op")]
+        if not names[0] or g.op_by_name(names[0]).phase != "opt":
+            continue
+        w = g.op_by_name(names[0]).inputs[0]
+        b = program.buffer(task.args["workspace"]["workspace:step"])
+        assert (b.shape, b.dtype, b.init, b.live) == ((), "fp32", "zeros", (0, len(program.segments) - 1))
+        counters[w] = b.id
+    assert set(counters) == {o.inputs[0] for o in g.ops if o.phase == "opt"}
+    assert len(set(counters.values())) == len(counters)
+    ids = {bid for t in program.tasks for bid in t.args.get("workspace", {}).values()}
+    _, arena, _ = allocate([program.buffer(bid) for bid in ids], len(program.segments))
+    from autokernel.mesh.ledger import workspace_groups
+    assert sum(arena.values()) == sum(b.bytes for b, _ in workspace_groups(f for f in saved.frags if f.kind == "op"))
     _, replay = evaluate(p, sol["pick"], sol["res"], sol["real"], strict=True, return_detail=True)
     assert sol["mem"] == pytest.approx(replay["mem"], rel=0, abs=1e-3)
     assert memory_profile(g, saved) == pytest.approx(replay["mem"], rel=0, abs=1e-3)

@@ -174,7 +174,7 @@ def op_frag(g, ops, tilings, edges, impl=None):
     """Construct a library leaf, staged GEMM template or emitted kernel window; serial work has its own constructor.
 
     Outputs and kernel workspaces own their allocation footprint. Consumer bindings extend output lifetimes;
-    shared workspaces retain the runtime cache owner. Library workspaces and optimizer state are not declared yet.
+    shared workspaces retain the runtime cache owner. Library workspaces and the main optimizer arrays are not declared yet.
     """
     import os
     from autokernel.mesh.ir import layout_of
@@ -229,17 +229,23 @@ def op_frag(g, ops, tilings, edges, impl=None):
         elif spec.get("kind") == "ew":
             from autokernel.codegen.skeletons.ew import _cache_key
             owner = ("ew", _cache_key(spec))
+            words = len(spec["names"]) + 5 + sum(max(0, len(spec["shapes"][n]) - 1) for n in spec["names"]
+                                                if spec["io"][n] == "in" and n not in spec["rread"])
+            allocations = [("workspace:args", (words,), "int64", "local")]
             if spec.get("lamport"):
                 n = math.prod(spec["shapes"][spec["lamport"][0]])
-                allocations = [("lamport:slots", (3 * g.mesh.world * n,), "bf16", "symm"),
-                               ("lamport:peers", (g.mesh.world,), "int64", "local"),
-                               ("lamport:meta", (4 + 132 * 8,), "int32", "local")]
+                allocations += [("lamport:slots", (3 * g.mesh.world * n,), "bf16", "symm"),
+                                ("lamport:peers", (g.mesh.world,), "int64", "local"),
+                                ("lamport:meta", (4 + 132 * 8,), "int32", "local")]
             if spec.get("mode") == "col":
                 allocations.append(("workspace:ws", (spec["col"]["ws_floats"],), "fp32", "local"))
                 shared.append(("workspace:ws", owner))
             if any(p.mode in ("rread", "mc", "mcrs") for p in ins):
                 allocations.append(("workspace:meta", (2,), "int32", "local"))
                 shared.append(("workspace:meta", owner))
+        if g.op_by_name(anchor).phase == "opt":
+            allocations.append(("workspace:step", (), "fp32", "local"))
+            shared.append(("workspace:step", ("adam", g.op_by_name(anchor).inputs[0])))
         if shared:
             args["shared"] = tuple(shared)
         if allocations:
@@ -341,8 +347,14 @@ def op_frag(g, ops, tilings, edges, impl=None):
         return Frag("op", (op.name,), Place(seg, (seg,), (seg,)), ins, outs,
                     LibCall(impl.impl, tuple(args.items()), tuple(asdict(contract).items())), None, buffers,
                     frozenset() if push else frozenset((op.inputs[0],)), (("mesh", g.mesh.dims), ("sms", args["nsm"])))
+    args = dict(op=op.name, tiling=tiling, outputs=outputs)
+    if op.phase == "opt":
+        from autokernel.runtime.alloc import _ceil
+        args.update(allocations=(("workspace:step", (), "fp32", "local"),),
+                    shared=(("workspace:step", ("adam", op.inputs[0])),))
+        buffers += (BufferSpec("workspace:step", _ceil(4), "local", ("run",)),)
     return Frag("op", (op.name,), Place(seg, (seg,), (seg,)), ins, outs,
-                LibCall(impl or leaf_dispatch(g, op, tiling), (("op", op.name), ("tiling", tiling), ("outputs", outputs))),
+                LibCall(impl or leaf_dispatch(g, op, tiling), tuple(args.items())),
                 None, buffers, frozenset(), (("mesh", g.mesh.dims), ("lib_only", os.environ.get("AK_LIB_ONLY") == "1")))
 
 
