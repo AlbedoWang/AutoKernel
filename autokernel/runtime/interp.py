@@ -64,24 +64,8 @@ def put_ranges(dst, dim, ranges, src):
 def local_tile(g: Graph, t: str, full: torch.Tensor, lay, rank: int):
     """rank's tile of a global tensor under a Layout.  Partial(sum): the ranks' tiles must sum to the global
     tensor, so a partial *input* is split evenly (full / world)."""
-    x = full
-    for u, st in lay.per_unit:
-        if st.kind == "P":
-            x = x / g.mesh.size(u)
-    for u, st in lay.per_unit:
-        if st.kind != "S":
-            continue
-        k = next(i for i, a in enumerate(g.tensors[t].axes) if a == st.axis or (g.axes[a].parts and g.axes[a].parts[0] == st.axis))
-        a = g.tensors[t].axes[k]
-        if g.axes[a].parts:
-            lead = g.axes[a].parts[0]
-            step = g.axes[a].size // g.axes[lead].size
-            sub = _owner_indices(g, lead, st.dist.kind, u, rank)
-            sel = torch.cat([torch.arange(i * step, (i + 1) * step) for i in sub.tolist()])
-        else:
-            sel = _owner_indices(g, a, st.dist.kind, u, rank)
-        x = x.index_select(k, sel.to(x.device))
-    return x.contiguous()
+    from autokernel.runtime.xfer import local_tile_nd
+    return local_tile_nd(g, t, full, lay, rank)
 
 
 def _issue_order(tasks):
@@ -90,7 +74,7 @@ def _issue_order(tasks):
     for t in tasks:
         by_seg.setdefault(t.issue_seg, []).append(t)
     seg_of = {t.id: t.issue_seg for t in tasks}
-    prio = lambda t: (0 if t.stream == "comm" else (1 if t.kind == "coll" else 2), t.id)      # noqa: E731
+    prio = lambda t: (0 if t.stream == "comm" else (1 if t.kind in ("coll", "xfer") else 2), t.id)      # noqa: E731
     out = []
     for seg in sorted(by_seg):
         ts = by_seg[seg]
@@ -185,12 +169,11 @@ class Interpreter:
         self.ptabs = {}
         self.zero_cache = {}
         self.values = values
-        self.nd = len(g.mesh.dims) > 1                 # 2-D mesh: subgroups, region-based tiles and transfers
-        if self.nd:
-            from autokernel.runtime.xfer import groups
-            self.pgs = groups(g.mesh, rank)
-            self.xfers = {}
-            self.rcopies = {}
+        self.nd = len(g.mesh.dims) > 1
+        from autokernel.runtime.xfer import groups
+        self.pgs = groups(g.mesh, rank)
+        self.xfers = {}
+        self.rcopies = {}
         self.init_buffers()
         self._build_serials()
         # the global values drawn while filling the buffers sit in the caching allocator; symmetric memory (cuMemCreate)
@@ -218,11 +201,7 @@ class Interpreter:
                 t = b.init.split(":", 1)[1]
                 lay = self.asg.resident[t] if t in g.params else self.asg.input_layouts[t]
                 full = self.values[t].to(self.device)
-                if self.nd:
-                    from autokernel.runtime.xfer import local_tile_nd
-                    tile = local_tile_nd(g, t, full, lay, self.rank).to(TORCH_DT[b.dtype])
-                else:
-                    tile = local_tile(g, t, full, lay, self.rank).to(TORCH_DT[b.dtype])
+                tile = local_tile(g, t, full, lay, self.rank).to(TORCH_DT[b.dtype])
                 self.buf[b.id].copy_(tile)
             elif b.init == "zeros":
                 self.buf[b.id].zero_()
@@ -245,7 +224,7 @@ class Interpreter:
     # ---- one step
     def _input(self, bid, view):
         x = self.buf[bid]
-        if self.nd and view:
+        if "region" in view or "embed_dims" in view:
             return self._input_nd(bid, x, view)
         if view.get("embed") and self.rank != 0:
             return self.zeros_like_buf(bid)
@@ -272,7 +251,7 @@ class Interpreter:
         return x
 
     def _input_nd(self, bid, x, view):
-        """2-D views: a region of the holder (free slice) and / or an embed (zeros off coordinate 0 of the embed dims)"""
+        """A region of the holder and / or an embed (zeros off coordinate 0 of the embed dims)."""
         from autokernel.runtime.xfer import RegionCopy
         from autokernel.mesh.regions import owned
         from autokernel.search.export import layout_from_json
@@ -284,7 +263,14 @@ class Interpreter:
                 t = self.plan.buffer(bid).tensor
                 src, dst = (layout_from_json(t, v) for v in view["region"])
                 rc = self.rcopies[key] = RegionCopy(owned(self.g, src, self.rank), owned(self.g, dst, self.rank))
-            y = rc.take(x)
+            # A disjoint view needs a stable materialization: generated kernels cache its pointer across steps.
+            out = None
+            if any(len(runs) > 1 for runs in rc.runs):
+                cache = self.__dict__.setdefault("_slice_mat", {})
+                if key not in cache:
+                    cache[key] = torch.empty(rc.shape, dtype=x.dtype, device=x.device)
+                out = cache[key]
+            y = rc.take(x, out=out)
         if view.get("embed_dims"):
             c = self.g.mesh.coords(self.rank)
             if any(c[self.g.mesh.names.index(u)] != 0 for u in view["embed_dims"]):
@@ -296,13 +282,11 @@ class Interpreter:
 
     def run_xfer(self, t):
         from autokernel.runtime.xfer import XferExec
-        from autokernel.mesh.transfer import derive_transfer
-        from autokernel.search.export import layout_from_json
+        from autokernel.search.export import transfer_from_json
         a = t.args
         ex = self.xfers.get(t.id)
         if ex is None:
-            src, dst = layout_from_json(a["tensor"], a["src_lay"]), layout_from_json(a["tensor"], a["dst_lay"])
-            ex = self.xfers[t.id] = XferExec(self.g, derive_transfer(self.g, a["tensor"], src, dst), self.rank)
+            ex = self.xfers[t.id] = XferExec(self.g, transfer_from_json(a["transfer"]), self.rank)
         ex.run(self.buf[a["src"]], self.buf[a["dst"]], self.buf[a["lse_src"]] if a.get("lse_src") else None)
 
     def _make_serial(self, t, scratch=None):
@@ -844,7 +828,8 @@ class Interpreter:
         reference; None elsewhere), streamed one rank's part at a time: rank 0 never assembles the global tensor
         (a 15 GB output next to the reference does not fit).  Every rank calls this; rank 0 gets the value."""
         g = self.g
-        if self.nd:
+        lay = layout_from_str(g, t, self.plan.buffer(bid).layout)
+        if self.nd or any(st.dist and st.dist.rot for _, st in lay.per_unit):
             return self.rel_error_nd(bid, t, ref)
         x = self.buf[bid].contiguous()
         st = self.plan.buffer(bid).layout.split(":", 1)[1]

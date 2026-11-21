@@ -57,6 +57,7 @@ def soak(interp, ref, check, n=1000, max_delay_us=20, every=25, tol=1e-3):
     ctr = torch.zeros(1, dtype=torch.int32, device=interp.device)
     salt = 1 + 7919 * interp.rank
     orig = interp.run_task
+    override = interp.__dict__.get("run_task")
 
     def delay():
         rc = L.ak_soak_delay(ctr.data_ptr(), max_delay_us, salt, torch.cuda.current_stream().cuda_stream)
@@ -99,7 +100,12 @@ def soak(interp, ref, check, n=1000, max_delay_us=20, every=25, tol=1e-3):
         interp.capture()                                  # warm-up steps + capture, with the delays
         g_soak = interp.graph
     finally:
-        interp.run_task = orig
+        # Restore the instance namespace: saving its bound method would retain the interpreter and CUDA graph
+        # in a reference cycle, letting garbage collection destroy that graph during a later capture.
+        if override is None:
+            del interp.run_task
+        else:
+            interp.run_task = override
         interp.graph = g_main
     restore()
     g_main.replay()

@@ -14,17 +14,12 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from autokernel.mesh.ir import Graph, Illegal, Layout, Op, Tensor, Tiling, alloc_bytes, bytes_local, layout_of, replicated
-from autokernel.mesh.reshard import Reshard, reshard as _legacy_reshard, reshard_bytes
+from autokernel.mesh.transfer import Transfer as BlockTransfer, derive_transfer
 
 
 def reshard(g, src, dst):
-    """the transfer between two layouts: the per-dim reshard (mesh/reshard.py) on a 1-D mesh, the block-level
-    transfer (mesh/transfer.py) on a 2-D mesh (a shard over several dims nests in mesh order; the per-dim rule
-    table would call a change of the shard set a free slice)"""
-    if len(g.mesh.dims) > 1:
-        from autokernel.mesh.transfer import derive_transfer
-        return derive_transfer(g, src.tensor, src, dst)
-    return _legacy_reshard(g, src, dst)
+    """The same block transfer used by candidate construction, independent of mesh dimensionality."""
+    return derive_transfer(g, src.tensor, src, dst)
 
 MEM_MODEL = dict(weight=2, master=4, opt=8, grad=0)       # resident bytes per parameter element (bf16 weight,
                                                            # fp32 master, Adam m+v); gradients are produced tensors
@@ -64,7 +59,7 @@ class Transfer:
     kind: str                         # act | saved | param | input | grad
     src: Layout
     dst: Layout
-    rs: Reshard
+    rs: BlockTransfer
     consumers: list = field(default_factory=list)     # op names
     c_segs: list = field(default_factory=list)
     p_seg: int = -1
@@ -277,7 +272,7 @@ def split_phases(g: Graph, trs, asg=None):
 
 def volume_cost(g: Graph, trs):
     """Alpa-style total bytes over all transfers (the cost of the volume-only ablation)"""
-    return sum(reshard_bytes(g, t.rs) for t in trs)
+    return sum(t.rs.algo_bytes(g) for t in trs)
 
 
 def memory_profile(g: Graph, asg: Assignment, trs=None, mem_model=MEM_MODEL):

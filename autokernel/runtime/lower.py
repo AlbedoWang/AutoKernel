@@ -1,7 +1,7 @@
 """Graph + Assignment (+ chosen kernels) -> Plan: the task list the interpreter executes.
 
 Every op becomes one `op` task on the compute stream reading buffers that hold its inputs in the required layouts.  Every
-non-identity transfer becomes one `coll` task (blocking: compute stream in the first consumer's segment; async: comm
+non-identity transfer becomes one `xfer` task (blocking: compute stream in the first consumer's segment; async: comm
 stream issued `depth` segments earlier / later) whose destination buffer lives from issue to the last consumer, or the
 tasks of its fused realization (chunked streams, pushes, remote reads).  Free prims (slice, embed) become views / zero
 constants.  Buffers carry live ranges; the allocator and the solver's memory rows use the same intervals.
@@ -22,7 +22,6 @@ from autokernel.runtime.plan import Buffer, Plan, Task
 from autokernel.runtime.shapes import axis_dim, local_shape, routing_meta
 from autokernel.mesh.ir import Graph, Layout, layout_of
 from autokernel.mesh.placement import xfer_place
-from autokernel.mesh.reshard import reshard
 from autokernel.mesh.schedule import Assignment, Transfer, derive_transfers, effective_tiling, order, produced_layout, split_phases
 from autokernel.search.export import layout_from_json
 
@@ -78,98 +77,11 @@ class Lowering:
         return max(place.issue[0] if place.issue else place.seg, source_issue), "comm"
 
     def _transfer_base(self, tr: Transfer):
-        g = self.g
-        if len(g.mesh.dims) > 1:
-            return self.transfer_nd(tr)
-        key = tr.port
-        c0, c1 = min(tr.c_segs), max(tr.c_segs)
-        r = tr.real
-        steps = [p for p in tr.rs.steps if p.kind not in ("identity", "slice", "embed")]
-        assert len(steps) == 1, tr.rs.describe()
-        p = steps[0]
-        src_key = (tr.tensor, tr.src, "")
-        if r.kind == "fused_consumer:remote_read" and tr.producer in self.asg.folded:
-            return self.fused_rread(tr, p, None, None)         # the folded producer's partial input is read instead
-        if src_key not in self.holders or not self._valid(self.holders[src_key], tr.phase):
-            raise RuntimeError(f"source {tr.tensor}@{tr.src} missing for {tr.rs.describe()} ({tr.phase})")
-        sb, stask, s_issue, _ = self.holders[src_key]
-        if r.kind.startswith("fused_consumer:stream"):
-            return self.fused_stream(tr, p, sb, stask, lib=r.kind.endswith("stream_lib"))
-        if r.kind == "fused_consumer:remote_read":
-            return self.fused_rread(tr, p, sb, stask)
-        if r.kind == "fused_consumer:mc":
-            return self.fused_mc(tr, sb, stask)
-        if r.kind in ("fused_producer:push", "fused_producer:push_lib"):
-            return self.fused_push(tr, p, sb, stask, lib=r.kind.endswith("push_lib"))
-        issue, stream = self.transfer_issue(tr, s_issue)
-        bid = f"X:{tr.tensor}@{tr.dst}#{c0}"
-        args = dict(prim=p.kind, src=sb, dst=bid, tensor=tr.tensor, unit=p.unit, bytes=tr.rs.describe(),
-                    dist=p.dist or "block", dist2=p.dist2 or "block")
-        if p.kind in ("all_gather", "reduce_scatter", "permute"):
-            args["dim"] = axis_dim(g, tr.tensor, p.axis)
-        elif p.kind == "all_to_all":
-            args["dim_src"], args["dim_dst"] = axis_dim(g, tr.tensor, p.axis), axis_dim(g, tr.tensor, p.axis2)
-        elif p.kind in ("dispatch", "combine"):
-            # token rows routed to / back from the experts' owners: the routing index tensor of the consuming
-            # grouped einsum, in the same token layout as the tensor, drives both directions
-            rm = routing_meta(g)
-            if rm is None:
-                raise RuntimeError("dispatch / combine need the graph's routing meta (cap_rows)")
-            cons = [g.op_by_name(c) for c in tr.consumers if not c.startswith("out:")]
-            idx_t = next((o.spec["index"] for o in cons if o.kind == "grouped_einsum"), None)
-            if idx_t is None:
-                # the combine feeds a plain consumer (e.g. the slot-sum einsum): the index of the producer
-                prod = g.op_by_name(tr.producer) if tr.producer in {o.name for o in g.ops} else None
-                idx_t = prod.spec.get("index") if prod is not None else None
-            if idx_t is None:
-                idx_t = next(o.spec["index"] for o in g.ops if o.kind == "grouped_einsum")
-            tok_lay = tr.src if p.kind == "dispatch" else tr.dst            # the S(s) side
-            idx_lay = Layout(idx_t, "mesh", tuple((u, st) for u, st in tok_lay.per_unit))
-            if tr.tensor != idx_t:
-                ib, itask, _ = self.holder_for(idx_t, idx_lay, c0, tr.phase)
-                self.touch(ib, c1)
-                args["idx"] = ib
-                if itask:
-                    deps_extra = [itask]
-                else:
-                    deps_extra = []
-            else:
-                args["idx"] = sb                                               # routing the index itself
-                deps_extra = []
-            args.update(tk_axis=(axis_dim(g, tr.tensor, rm[1]) if rm[1] in g.tensors[tr.tensor].axes else None),
-                        tok_axis=axis_dim(g, tr.tensor, rm[0]), cap_rows=rm[2],
-                        experts=g.axes[next(o.spec["expert_axis"] for o in g.ops if o.kind == "grouped_einsum")].size)
-        elif p.kind == "local_merge":
-            # P(lse | max) -> R or S(axis): every rank's partial gathered and merged (interp.run_task "coll")
-            args["merge"] = p.merge
-            args["dim"] = axis_dim(g, tr.tensor, p.axis) if p.axis else None
-            deps_extra = self._coupled(tr, args, c0) if p.merge == "lse" else []
-        elif p.kind != "all_reduce":
-            raise NotImplementedError(p.kind)
-        self.buf(bid, tr.tensor, tr.dst, issue, c1, "staging")
-        self.touch(sb, c0)                         # the source stays alive until the collective has completed
-        tid = f"T:{bid}"
-        deps = ([stask] if stask else []) + (deps_extra if p.kind in ("dispatch", "combine", "local_merge") else [])
-        kind = "coll"
-        if r.kind == "lamport_ag":                 # one-shot Lamport all-gather (run_lam_ag): an SM kernel, blocking
-            if p.kind != "all_gather" or (p.dist or "block") != "block":
-                raise RuntimeError(f"lamport_ag of {tr.rs.describe()}")
-            kind = "lam_ag"
-        self.tasks.append(Task(tid, kind, c0, issue, stream, sorted(set(deps)), args,
-                               calib_key=f"coll:{p.kind}:{tr.tensor}:{r.kind}{r.depth}"))
-        kept = (tr.producer, tr.tensor, str(tr.dst)) in self.asg.keep
-        self.holders[key] = (bid, tid, issue, "all" if kept else tr.phase)
-        return self.holders[key]
-
-    def transfer_nd(self, tr: Transfer):
-        """2-D meshes: a block-level transfer (mesh/transfer.py) as one `xfer` task (library collective over its
-        subgroup or pieces over it, runtime/xfer.py); the fused realizations keep the 1-D path's lowering, which needs
-        their transfer to span every mesh dim (then the combined shard index is the global rank, as on a 1-D mesh)"""
+        """One block-transfer path for every mesh. Ragged routing retains its declared D6 leaf."""
         from autokernel.mesh.reshard import Prim
-        from autokernel.mesh.transfer import derive_transfer
-        from autokernel.search.export import layout_to_json
+        from autokernel.search.export import transfer_to_json
         g = self.g
-        T = derive_transfer(g, tr.tensor, tr.src, tr.dst)
+        T = tr.rs
         key = tr.port
         c0, c1 = min(tr.c_segs), max(tr.c_segs)
         r = tr.real
@@ -178,8 +90,8 @@ class Lowering:
         if fused:
             if set(T.group) != set(g.mesh.names):
                 raise NotImplementedError(f"{tr.tensor}: {r.kind} over a subgroup {T.group} (not implemented: fused realizations over a mesh sub-group)")
-            ax = next((st.axis for lay in (tr.src, tr.dst) for _, st in lay.per_unit if st.kind == "S"), "")
-            p = Prim(T.pattern, "*", ax, dist="block")
+            shard = next((st for lay in (tr.src, tr.dst) for _, st in lay.per_unit if st.kind == "S"), None)
+            p = Prim(T.pattern, "*", shard.axis if shard else "", dist=shard.dist.kind if shard else "block")
         if r.kind == "fused_consumer:remote_read" and tr.producer in self.asg.folded:
             return self.fused_rread(tr, p, None, None)
         src_key = (tr.tensor, tr.src, "")
@@ -201,11 +113,17 @@ class Lowering:
         tid = f"T:{bid}"
         ldeps = []
         if r.kind == "lamport_ag":
+            if T.pattern != "all_gather" or any(st.kind == "S" and (st.dist.kind != "block" or st.dist.rot)
+                                                for lay in (tr.src, tr.dst) for _, st in lay.per_unit):
+                raise RuntimeError(f"lamport_ag of {T.describe()}")
             args = dict(prim="all_gather", src=sb, dst=bid, tensor=tr.tensor, dim=axis_dim(g, tr.tensor, p.axis), dist="block")
             kind = "lam_ag"
+        elif T.pattern in ("dispatch", "combine"):
+            args = dict(prim=T.pattern, src=sb, dst=bid, tensor=tr.tensor)
+            ldeps = self.routed_args(tr, args, c0, c1)
+            kind = "coll"
         else:
-            args = dict(src=sb, dst=bid, tensor=tr.tensor, src_lay=layout_to_json(tr.src), dst_lay=layout_to_json(tr.dst),
-                        desc=T.describe())
+            args = dict(src=sb, dst=bid, tensor=tr.tensor, transfer=transfer_to_json(T), desc=T.describe())
             kind = "xfer"
             if T.merge == "lse" and T.merge_dims:
                 ldeps = self._coupled(tr, args, c0)
@@ -215,6 +133,35 @@ class Lowering:
         kept = (tr.producer, tr.tensor, str(tr.dst)) in self.asg.keep
         self.holders[key] = (bid, tid, issue, "all" if kept else tr.phase)
         return self.holders[key]
+
+    def routed_args(self, tr, args, c0, c1):
+        """D6: index-routed ownership uses the grouped leaf's routing index and capacity."""
+        g = self.g
+        rm = routing_meta(g)
+        if rm is None:
+            raise RuntimeError("dispatch / combine need the graph's routing meta (cap_rows)")
+        cons = [g.op_by_name(c) for c in tr.consumers if not c.startswith("out:")]
+        idx_t = next((o.spec["index"] for o in cons if o.kind == "grouped_einsum"), None)
+        if idx_t is None:
+            prod = g.producer(tr.tensor)
+            idx_t = prod.spec.get("index") if prod is not None else None
+        if idx_t is None:
+            idx_t = next(o.spec["index"] for o in g.ops if o.kind == "grouped_einsum")
+        tok_lay = tr.src if tr.rs.pattern == "dispatch" else tr.dst
+        idx_lay = Layout(idx_t, "mesh", tok_lay.per_unit)
+        deps = []
+        if tr.tensor != idx_t:
+            ib, itask, _ = self.holder_for(idx_t, idx_lay, c0, tr.phase)
+            self.touch(ib, c1)
+            args["idx"] = ib
+            if itask:
+                deps.append(itask)
+        else:
+            args["idx"] = args["src"]
+        args.update(tk_axis=(axis_dim(g, tr.tensor, rm[1]) if rm[1] in g.tensors[tr.tensor].axes else None),
+                    tok_axis=axis_dim(g, tr.tensor, rm[0]), cap_rows=rm[2],
+                    experts=g.axes[next(o.spec["expert_axis"] for o in g.ops if o.kind == "grouped_einsum")].size)
+        return deps
 
     def _coupled(self, tr: Transfer, args, c0):
         """an lse partial of a non-statistic (an attention output): its producer's statistic in the same partial layout
@@ -567,34 +514,22 @@ class Lowering:
         for (tt, hl, hm), (bid, tid, avail, ph) in list(self.holders.items()):
             if mode or hm or tt != t or avail > seg or not (ph == "all" or ph == phase):
                 continue
-            if len(self.g.mesh.dims) > 1:                   # 2-D: views from the block-level transfer
-                from autokernel.mesh.transfer import derive_transfer
-                from autokernel.search.export import layout_to_json
-                try:
-                    T = derive_transfer(self.g, t, hl, lay)
-                except Exception:  # noqa: BLE001
-                    continue
-                if T.pattern == "identity" and not T.embed:
-                    return bid, tid, {}
-                if T.pattern in ("identity", "slice", "embed"):
-                    v = {}
-                    if T.pattern == "slice":
-                        v["region"] = [layout_to_json(hl), layout_to_json(lay)]
-                    if T.embed:
-                        v["embed_dims"] = list(T.embed)
-                    return bid, tid, v
-                continue
+            from autokernel.mesh.ir import Illegal
+            from autokernel.mesh.transfer import derive_transfer
+            from autokernel.search.export import layout_to_json
             try:
-                rs = reshard(self.g, hl, lay)
-            except Exception:  # noqa: BLE001
+                T = derive_transfer(self.g, t, hl, lay)
+            except Illegal:
                 continue
-            kinds = {p.kind for p in rs.steps}
-            if kinds <= {"identity", "slice"}:
-                # (dim, mesh dim, Dist kind): a zigzag slice is the two chunks of the unit, not a contiguous block
-                sl = [(axis_dim(self.g, t, p.axis), p.unit, p.dist or "block") for p in rs.steps if p.kind == "slice"]
-                return bid, tid, (dict(slice=sl) if sl else {})
-            if kinds <= {"identity", "embed"}:
-                return bid, tid, dict(embed=True)
+            if T.pattern == "identity" and not T.embed:
+                return bid, tid, {}
+            if T.identity:
+                view = {}
+                if T.pattern == "slice":
+                    view["region"] = [layout_to_json(hl), layout_to_json(lay)]
+                if T.embed:
+                    view["embed_dims"] = list(T.embed)
+                return bid, tid, view
         cands = [tr for tr in self.tr_by_dst.get(key, []) if min(tr.c_segs) <= seg <= max(tr.c_segs)
                  and tr.phase in (phase, "mixed")]
         if not cands:
@@ -1034,7 +969,7 @@ def lower(g, asg, pred_us=0.0, pred_peak=0.0, meta=None) -> Plan:
 def summary(plan: Plan):
     from autokernel.runtime.alloc import allocate
     offs, arena, peak = allocate(plan.buffers, len(plan.segments))
-    n_coll = sum(1 for t in plan.tasks if t.kind == "coll")
-    n_async = sum(1 for t in plan.tasks if t.kind == "coll" and t.stream == "comm")
+    n_coll = sum(1 for t in plan.tasks if t.kind in ("coll", "xfer"))
+    n_async = sum(1 for t in plan.tasks if t.kind in ("coll", "xfer") and t.stream == "comm")
     return dict(tasks=len(plan.tasks), colls=n_coll, async_colls=n_async, buffers=len(plan.buffers),
                 arena_GB={k: v / 1e9 for k, v in arena.items()}, peak_live_GB={k: v / 1e9 for k, v in peak.items()})

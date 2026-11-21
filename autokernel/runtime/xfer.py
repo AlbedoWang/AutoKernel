@@ -1,10 +1,10 @@
-"""2-D execution of block-level transfers (-4.2).
+"""Execution of block-level transfers on one- and two-dimensional meshes.
 
 Process groups: one per non-empty subset of mesh dims (WORLD for all dims), created once per mesh on every rank in the
 same order.  Regions (mesh/regions.py) are moved with take / put over contiguous runs (copies only: capturable).  A
 transfer runs as a library collective over its subgroup when its pattern is one (all-gather, reduce-scatter,
-all-reduce of a plain-sum partial), otherwise as one all_to_all_single over the subgroup with the derived moves as
-split pieces; partial sources are summed at the receiver.
+sum/max all-reduce), otherwise as one all_to_all_single over the subgroup with the derived moves as split pieces.
+Partial sources merge at the receiver using their sum, max or coupled log-sum-exp contract.
 """
 from __future__ import annotations
 
@@ -65,16 +65,17 @@ class RegionCopy:
         self.identity = all(len(rs) == 1 and rs[0][0] == 0 and rs[0][2] == 0 for rs in self.runs) and \
             tuple(sum(hi - lo for lo, hi in r) for _, r in tile) == self.shape
 
-    def take(self, x):
-        """a dense tensor of `sub` read from x (which holds `tile`); a view when the runs allow"""
-        if self.identity:
+    def take(self, x, out=None):
+        """Read `sub` from x into out, or return a view when the runs allow and no destination is given."""
+        if self.identity and out is None:
             return x
-        if all(len(rs) == 1 for rs in self.runs):
+        if out is None and all(len(rs) == 1 for rs in self.runs):
             v = x
             for d, rs in enumerate(self.runs):
                 v = v.narrow(d, rs[0][0], rs[0][1])
             return v
-        out = torch.empty(self.shape, dtype=x.dtype, device=x.device)
+        if out is None:
+            out = torch.empty(self.shape, dtype=x.dtype, device=x.device)
         for combo in itertools.product(*self.runs):
             o, v = out, x
             for d, (t_off, ln, s_off) in enumerate(combo):
@@ -90,6 +91,8 @@ class RegionCopy:
                 d_, v = d_.narrow(d, t_off, ln), v.narrow(d, s_off, ln)
             if add == "lse":
                 lse_fold_(d_, v)
+            elif add == "max":
+                torch.maximum(d_, v, out=d_)
             elif add:
                 d_.add_(v)
             else:
@@ -152,9 +155,10 @@ class XferExec:
         self.G = tr.group
         self.grp = mesh.group(rank, self.G) if self.G else (rank,)
         self.pg = groups(mesh, rank)[self.G] if self.G else None
+        self.embed_off = any(mesh.coord(rank, u) != 0 for u in tr.embed)
         self.merge = bool(tr.merge_dims)
-        if tr.merge and tr.merge not in ("sum", "lse"):
-            raise NotImplementedError(f"{tr.tensor}: {tr.merge} partial merged by a transfer (not implemented: only sum and lse)")
+        if tr.merge and tr.merge not in ("sum", "lse", "max"):
+            raise NotImplementedError(f"{tr.tensor}: unsupported transfer merge {tr.merge}")
         # an lse partial is merged at the receiver: never a library sum collective.  The statistic itself folds alone
         # (log-sum-exp); an attention output's parts are rescaled by their statistic's parts (coupled: the
         # statistic's pieces travel with the output's, run(lsrc=the statistic's partial source))
@@ -195,6 +199,9 @@ class XferExec:
 
     def run(self, src, dst, lsrc=None):
         tr = self.tr
+        if self.embed_off:
+            dst.zero_()
+            return
         if self.couple and self.G:
             if lsrc is None:
                 raise RuntimeError(f"{tr.tensor}: coupled lse merge without {self.couple}'s partial source")
@@ -204,7 +211,7 @@ class XferExec:
             return
         if self.lib and tr.pattern == "all_reduce":
             dst.copy_(src)
-            dist.all_reduce(dst, group=self.pg)
+            dist.all_reduce(dst, op=dist.ReduceOp.MAX if tr.merge == "max" else dist.ReduceOp.SUM, group=self.pg)
             return
         if self.lib and tr.pattern == "all_gather":
             tmp = torch.empty((len(self.grp),) + tuple(src.shape), dtype=src.dtype, device=src.device)
@@ -214,16 +221,19 @@ class XferExec:
             return
         if self.lib and tr.pattern == "reduce_scatter":
             chunks = torch.stack([rc.take(src).contiguous() for rc in self.parts]).contiguous()
-            dist.reduce_scatter_tensor(dst, chunks, group=self.pg)
+            dist.reduce_scatter_tensor(dst, chunks, op=dist.ReduceOp.MAX if tr.merge == "max" else dist.ReduceOp.SUM, group=self.pg)
             return
         # generic: pieces over the subgroup
         sbuf = torch.cat([rc.take(src).reshape(-1) for ps in self.send for rc in ps]) if sum(self.send_n) else \
             torch.empty(0, dtype=src.dtype, device=src.device)
         rbuf = torch.empty(sum(self.recv_n), dtype=src.dtype, device=src.device)
         dist.all_to_all_single(rbuf, sbuf.contiguous(), self.recv_n, self.send_n, group=self.pg)
-        mode = "lse" if self.lse else self.merge
+        mode = tr.merge if self.merge else False
         if self.merge:
-            dst.fill_(-float("inf")) if self.lse else dst.zero_()
+            if tr.merge in ("lse", "max"):
+                dst.fill_(-float("inf") if dst.is_floating_point() else torch.iinfo(dst.dtype).min)
+            else:
+                dst.zero_()
             if self.own is not None:
                 self.own[1].put(dst, self.own[0].take(src), add=mode)
         elif self.own is not None:

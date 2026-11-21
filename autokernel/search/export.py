@@ -13,8 +13,10 @@ def layout_to_json(lay: Layout):
     out = []
     for u, st in lay.per_unit:
         e = [u, st.kind, st.axis, st.dist.kind if st.dist else None, st.dist.arg if st.dist else None, st.merge]
-        if st.dist is not None and st.dist.rot:
-            e.append(st.dist.rot)                          # a ring step's rotated shard
+        if (st.dist is not None and st.dist.rot) or st.over is not None:
+            e.append(st.dist.rot if st.dist else 0)        # a ring step's rotated shard
+        if st.over is not None:
+            e.append(st.over)
         out.append(e)
     return out
 
@@ -28,9 +30,26 @@ def layout_from_json(tname, d):
         elif kind == "S":
             st = State("S", axis, Dist(dk, da or "", e[6] if len(e) > 6 else 0))
         else:
-            st = State("P", merge=merge)
+            st = State("P", merge=merge, over=e[7] if len(e) > 7 else None)
         per.append((u, st))
     return Layout(tname, "mesh", tuple(sorted(per)))
+
+
+def transfer_to_json(tr):
+    """A constructed block transfer, including its rank moves; execution does not derive them again."""
+    from dataclasses import asdict
+    return dict(tensor=tr.tensor, src=layout_to_json(tr.src), dst=layout_to_json(tr.dst), group=list(tr.group),
+                moves=[asdict(m) for m in tr.moves], pattern=tr.pattern, merge_dims=list(tr.merge_dims),
+                merge=tr.merge, merge_axis=tr.merge_axis, embed=list(tr.embed))
+
+
+def transfer_from_json(d):
+    from autokernel.mesh.transfer import Move, Transfer
+    moves = tuple(Move(m["src"], m["dst"], tuple((ax, tuple(tuple(r) for r in ranges)) for ax, ranges in m["region"]))
+                  for m in d["moves"])
+    t = d["tensor"]
+    return Transfer(t, layout_from_json(t, d["src"]), layout_from_json(t, d["dst"]), tuple(d["group"]), moves,
+                    d["pattern"], tuple(d["merge_dims"]), d["merge"], d["merge_axis"], tuple(d["embed"]))
 
 
 def tiling_to_json(t: Tiling):

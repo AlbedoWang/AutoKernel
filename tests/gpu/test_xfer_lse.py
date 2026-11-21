@@ -1,8 +1,9 @@
-"""Coupled lse merges on 2-D meshes (runtime/xfer.XferExec with the statistic's source).  Every rank holds
+"""Coupled lse merges on 1-D and 2-D meshes (runtime/xfer.XferExec with the statistic's source). Every rank holds
 a normalized attention-output partial O_q (s, h, d) and its statistic L_q (s, h) over the partial group; the merged
 global output is O = sum_q exp(L_q - L) O_q with L = logsumexp_q L_q (computed densely here), and every rank's
 destination tile must equal its region.  The statistic alone (L) folds as a log-sum-exp.
 usage: torchrun --nproc_per_node=8 -m tests.gpu.test_xfer_lse"""
+import json
 import os
 
 import torch  # noqa: E402
@@ -12,15 +13,23 @@ from autokernel.mesh.ir import Layout, P, R, S  # noqa: E402
 from autokernel.mesh.regions import full, owned  # noqa: E402
 from autokernel.mesh.transfer import derive_transfer  # noqa: E402
 from autokernel.runtime.xfer import RegionCopy, XferExec, groups  # noqa: E402
+from autokernel.search.export import transfer_from_json, transfer_to_json  # noqa: E402
 from autokernel.workloads.transformer_layer import build  # noqa: E402
 
 
 def cases(names):
-    a, b = names
+    a = names[0]
 
     def lay(t, **st):
         return Layout(t, "mesh", tuple((u, st.get(u, R)) for u in names))
     lse = P("lse")
+    if len(names) == 1:
+        return [
+            ("lse_to_R", {a: lse}, {}),
+            ("lse_to_S", {a: lse}, {a: S("s")}),
+            ("lse_to_H", {a: lse}, {a: S("h")}),
+        ], lay
+    b = names[1]
     return [
         ("b_lse_to_R", dict(**{a: S("h"), b: lse}), dict()),
         ("b_lse_to_S", dict(**{a: S("h"), b: lse}), dict(**{b: S("h")})),
@@ -39,8 +48,8 @@ def main():
     from autokernel.runtime.nccl_env import configure_nccl; configure_nccl()  # noqa: E702 (before NCCL init)
     dist.init_process_group("nccl", device_id=torch.device("cuda", rank))
     bad = 0
-    for shape in ((2, 4), (4, 2)):
-        g = build(L=1, M=64, e=32, h=8, d=4, f=64, mesh=(("a", shape[0]), ("b", shape[1])))
+    for shape in ((8,), (2, 4), (4, 2)):
+        g = build(L=1, M=64, e=32, h=8, d=4, f=64, mesh=tuple(zip(("a", "b"), shape)))
         groups(g.mesh, rank)
         names = g.mesh.names
         cs, lay = cases(names)
@@ -81,8 +90,10 @@ def main():
             sl = RegionCopy(full(g, "L_0"), owned(g, srcL, rank)).take(gL[rank]).contiguous()
             do = torch.empty(RegionCopy(full(g, "O_0"), owned(g, dstO, rank)).shape, device="cuda", dtype=torch.bfloat16)
             dl = torch.empty(RegionCopy(full(g, "L_0"), owned(g, dstL, rank)).shape, device="cuda")
-            XferExec(g, derive_transfer(g, "O_0", srcO, dstO), rank).run(so, do, sl)
-            XferExec(g, derive_transfer(g, "L_0", srcL, dstL), rank).run(sl, dl)
+            to = transfer_from_json(json.loads(json.dumps(transfer_to_json(derive_transfer(g, "O_0", srcO, dstO)))))
+            tl = transfer_from_json(json.loads(json.dumps(transfer_to_json(derive_transfer(g, "L_0", srcL, dstL)))))
+            XferExec(g, to, rank).run(so, do, sl)
+            XferExec(g, tl, rank).run(sl, dl)
             eo = (do.float() - RegionCopy(full(g, "O_0"), owned(g, dstO, rank)).take(Om)).abs().max().item()
             el = (dl - RegionCopy(full(g, "L_0"), owned(g, dstL, rank)).take(Lm)).abs().max().item()
             e = torch.tensor([eo, el], device="cuda")
