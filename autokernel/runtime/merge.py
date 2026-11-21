@@ -90,6 +90,23 @@ def _align(value, axes, target):
     return value.reshape(tuple(sizes.get(a, 1) for a in target))
 
 
+def merge_outputs(g, op, left, right, contract=None, workspace=None):
+    """Fold finalized library outputs, using their named storage axes for a coupled normalizer."""
+    if contract is None:
+        for name, target in left.items():
+            target.add_(right[name])
+        return
+    from autokernel.runtime.lib import _op_axes, _split
+    value, = (o for o in op.outputs if o not in op.stats)
+    stat, = (o for o in op.outputs if o in op.stats)
+    value_axes, stat_axes = _op_axes(g, op, value), _op_axes(g, op, stat)
+    keep = [a for a in value_axes if a in stat_axes]
+    order = [stat_axes.index(a) for a in keep]
+    lse_couple_(_split(g, value, left[value]), _split(g, stat, left[stat]).permute(order),
+                _split(g, value, right[value]), _split(g, stat, right[stat]).permute(order),
+                tuple(value_axes.index(a) for a in keep), workspace, contract)
+
+
 def merge_fields(contract, left, right, axes, workspace):
     """Host backend: merge raw fields into left using declared scratch and named-axis broadcasting."""
     from autokernel.codegen.fold import merge_groups

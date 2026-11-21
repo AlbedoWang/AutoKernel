@@ -121,6 +121,10 @@ class Interpreter:
                          if "frag" in t.args and t.args["frag"]["kind"] == "op"}
         self.op_frags.update({f"{t.id}#{i}": frag_from_json(a["frag"]) for t in plan.tasks
                              for i, a in enumerate(t.args.get("program", ())) if isinstance(a, dict) and "frag" in a})
+        from autokernel.mesh.frag import _serial_work
+        for name, frag in self.op_frags.items():
+            if frag.steps is not None and frag.steps.source == "serial" and not any(b.name == "work:0" for b in frag.buffers):
+                self.op_frags[name] = _serial_work(g, frag)
         for task in plan.tasks:
             if "edge" in task.args or task.kind == "lam_ag":
                 f = frag_from_json(task.args["frag"] if task.kind == "lam_ag" else task.args["edge"])

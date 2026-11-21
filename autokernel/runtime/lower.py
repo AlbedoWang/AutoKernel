@@ -43,6 +43,10 @@ class Lowering:
             raise ValueError("exported segment map differs from the execution graph")
         self.trs = split_phases(g, derive_transfers(g, asg), asg)
         self.op_frags = {f.key[0]: f for f in asg.frags if f.kind == "op"}
+        from autokernel.mesh.frag import _serial_work
+        for name, frag in self.op_frags.items():
+            if frag.steps is not None and frag.steps.source == "serial" and not any(b.name == "work:0" for b in frag.buffers):
+                self.op_frags[name] = _serial_work(g, frag)
         self.bufs: dict[str, Buffer] = {}
         self.tasks: list[Task] = []
         self.holders: dict = {}       # (tensor, Layout, mode) -> (buffer, producing task, available segment, phase)

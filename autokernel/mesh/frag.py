@@ -715,11 +715,34 @@ def _serial_work(g, frag):
     site = args["step_real"].merge_site if partials else None
     state = tuple(o for o, rule in sp.out_rule.items() if rule == "accumulate" or
                   (rule == "partial" and site in ("owner_acc", "carry")))
+    if args.get("merge_contract") is None and op.kind == "attention" and op.spec.get("norm", "softmax") == "softmax":
+        from autokernel.mesh.partial import partial_contract
+        value, = (o for o in op.outputs if o not in op.stats)
+        args["merge_contract"] = _contract_to_json(partial_contract(g, op, value, op.spec.get("key_axis", "k")))
+    buffers = {b.name: b for b in frag.buffers if not b.name.startswith("acc4:")}
+    ranks = []
     steps = {}
     for rank, row in program.steps.items():
         saved = dict(args["ranks"][rank])
         ins, vals, fetches = (dict(saved[k]) for k in ("in_regions", "val_regions", "fetches"))
         allocations = {name: (shape, dtype, space) for name, shape, dtype, space in saved["allocations"]}
+        # Older saved serial leaves used attention-order accumulators and implicit work outputs. Their already
+        # frozen regions suffice to bind the common operand-order buffers without projecting layouts again.
+        for j, o in enumerate(op.outputs):
+            if f"acc4:{j}" in allocations:
+                _, dtype, space = allocations.pop(f"acc4:{j}")
+                shape = tuple(sum(hi - lo for lo, hi in ranges) for _, ranges in dict(saved["fin_reg"])[o])
+                allocations[f"acc:{j}"] = shape, dtype, space
+            if f"work:{j}" not in allocations:
+                size = max(math.prod(sum(hi - lo for lo, hi in ranges) for _, ranges in vals[st.s, o]) for st in row)
+                dtype = "fp32" if op.kind in ("attention", "attention_bwd") or sp.out_rule[o] != "store" else g.tensors[o].dtype
+                allocations[f"work:{j}"] = (size,), dtype, "local"
+        for name, (shape, dtype, space) in allocations.items():
+            size = math.prod(shape) * DTYPE_BYTES[dtype]
+            buffers[name] = BufferSpec(name, max(size, buffers[name].bytes if name in buffers else 0), space, ("run",))
+        saved["allocations"] = tuple((name, shape, dtype, space) for name, (shape, dtype, space) in allocations.items())
+        saved.pop("stat4", None)
+        ranks.append(tuple(saved.items()))
         group = g.mesh.group(rank, sp.along)
         index = g.mesh.index_in(rank, sp.along)
         bound = []
@@ -754,7 +777,9 @@ def _serial_work(g, frag):
             bound.append(replace(st, fetch=tuple(fetch), deliver=tuple(deliver), work=Work(leaf.digest, region, state)))
         steps[rank] = tuple(bound)
     args["members"] = (leaf,)
-    return replace(frag, body=replace(frag.body, args=tuple(args.items())), steps=replace(program, steps=steps))
+    args["ranks"] = tuple(ranks)
+    return replace(frag, body=replace(frag.body, args=tuple(args.items())), steps=replace(program, steps=steps),
+                   buffers=tuple(buffers.values()))
 
 
 @_runtime_buffers

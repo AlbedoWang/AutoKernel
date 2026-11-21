@@ -199,7 +199,8 @@ def _align(g, name, arr, axes):
 def run_op(g, op, ins: dict, out: dict = None, meta: dict = None, acc: bool = False):
     """ins: tensor -> local tile; out: optional tensor -> destination buffer.  Returns dict output -> tensor.
     meta (executor only): dict(lays={tensor: layout string}, rank, world) -- the operand layouts, needed by
-    leaves whose work depends on *which* rows a unit holds (sequence-sharded causal attention).
+    leaves whose work depends on *which* rows a unit holds (sequence-sharded causal attention). Constructed regional
+    leaves supply regions={tensor: global intervals} and their merge contract/workspace instead of layouts.
     acc (GEMM-shaped einsum only): accumulate into the destination buffer instead of overwriting it."""
     from autokernel.runtime.dispatch import library_op
     op = library_op(g, op)
@@ -242,7 +243,16 @@ def run_op(g, op, ins: dict, out: dict = None, meta: dict = None, acc: bool = Fa
             val = (dy.float() * (x.float() * rstd.unsqueeze(r))).sum(dim=dims).to(dy.dtype)
             _put(res, o, val, out)
             return res
-        y = gemm_view(g, op, ins, out.get(o))
+        dst = out.get(o)
+        if dst is not None and dst.dtype == torch.float32 and ins[op.inputs[0]].dtype != torch.float32:
+            dst.zero_()
+            if gemm_acc32(g, op, ins, dst):
+                res[o] = dst
+                return res
+            # A non-GEMM contraction retains its native result and copies into the declared output below.
+            y = gemm_view(g, op, ins)
+        else:
+            y = gemm_view(g, op, ins, dst)
         if y is None:
             arrs = [_split(g, t, ins[t]) for t in op.inputs]
             y = _merge(g, o, torch.einsum(_einsum_eq(g, op), *arrs))
@@ -429,6 +439,8 @@ def run_op(g, op, ins: dict, out: dict = None, meta: dict = None, acc: bool = Fa
             raise NotImplementedError(fn)
     elif k == "grouped_einsum":
         res[op.outputs[0]] = grouped_einsum(g, op, ins, out.get(op.outputs[0]))
+    elif k in ("attention", "attention_bwd") and meta and "regions" in meta:
+        return _attention_region(g, op, ins, out, meta)
     elif k in ("attention", "attention_bwd") and _batched(g, op):
         return _attention_batched(g, op, ins, out, meta, res)
     elif k == "attention":
@@ -1028,6 +1040,99 @@ def _from4(g, op, t, y4, like):
     sizes = {a: _lsize(like, g, op, t, a) for a in axes}
     y = y4.reshape([sizes[a] for a in order])
     return y.permute([order.index(a) for a in axes]).reshape(like.shape)
+
+
+def _attention_pieces(rows, cols, causal):
+    """Local rectangles of the visible query/key region, with square diagonal pieces."""
+    if not causal:
+        return ((0, sum(b - a for a, b in rows), 0, sum(b - a for a, b in cols), False),)
+    pieces, row_offset = [], 0
+    for r0, r1 in rows:
+        col_offset = 0
+        for c0, c1 in cols:
+            lo, hi = max(r0, c0), min(r1, c1)
+            if hi > lo:
+                if lo > c0:
+                    pieces.append((row_offset + lo - r0, hi - lo, col_offset, lo - c0, False))
+                pieces.append((row_offset + lo - r0, hi - lo, col_offset + lo - c0, hi - lo, True))
+            after = max(r0, c1)
+            if r1 > after:
+                pieces.append((row_offset + after - r0, r1 - after, col_offset, c1 - c0, False))
+            col_offset += c1 - c0
+        row_offset += r1 - r0
+    return tuple(pieces)
+
+
+def _attention_piece_bwd(q, k, v, o, do, lse, causal, scale, impl):
+    """The supplied O/L describe the full row, including keys outside this library call."""
+    if q.dtype in (torch.float32, torch.float64):
+        scores = torch.matmul(q, k.transpose(-1, -2)) * scale
+        if causal:
+            rows, cols = scores.shape[-2:]
+            scores.masked_fill_(~torch.ones(rows, cols, dtype=torch.bool, device=q.device).tril(cols - rows), -math.inf)
+        probability = torch.exp(scores - lse)
+        dv = torch.matmul(probability.transpose(-1, -2), do)
+        dp = torch.matmul(do, v.transpose(-1, -2))
+        ds = probability * (dp - (do * o).sum(-1, keepdim=True)) * scale
+        return torch.matmul(ds, k), torch.matmul(ds.transpose(-1, -2), q), dv
+    if impl == "flash":
+        return _sdpa_flash_bwd(q, k, v, o, do, lse.squeeze(-1), causal, scale)
+    return _sdpa_cudnn_bwd(q.contiguous(), k.contiguous(), v.contiguous(), o.contiguous(), do.contiguous(),
+                           lse.contiguous(), causal, scale)
+
+
+def _attention_region(g, op, ins, out, meta):
+    """A library leaf on explicit global input regions, returning outputs in their declared storage order."""
+    from autokernel.mesh.regions import ranges_of
+    from autokernel.runtime.merge import lse_merge
+    qt, kt, vt = op.inputs[:3]
+    qh, kh, vh = (_to4(g, op, t, ins[t]) for t in (qt, kt, vt))
+    heads = kh.shape[1]
+    kh, vh = _gqa(qh, kh), _gqa(qh, vh)
+    qa = g.tensor_axis_containing(qt, op.spec.get("query_axis", "s"), op)[0]
+    ka = g.tensor_axis_containing(kt, op.spec.get("key_axis", "k"), op)[0]
+    pieces = _attention_pieces(ranges_of(meta["regions"][qt], qa), ranges_of(meta["regions"][kt], ka),
+                               bool(op.spec.get("causal")))
+    values = {o: _to4(g, op, o, out[o]) for o in op.outputs}
+    for value in values.values():
+        value.zero_()
+    impl = meta["impl"]
+    if op.kind == "attention":
+        oo, = (o for o in op.outputs if o not in op.stats)
+        normalized = op.spec.get("norm", "softmax") == "softmax"
+        stat = None
+        if normalized:
+            lo, = (o for o in op.outputs if o in op.stats)
+            stat = values[lo].unsqueeze(-1).fill_(-math.inf)
+        parts = [(_to4(g, op, op.inputs[a], ins[op.inputs[a]]), _gqa(qh, _to4(g, op, op.inputs[b], ins[op.inputs[b]])))
+                 for a, b in op.spec.get("score_parts", ())]
+        for ro, rn, co, cn, causal in pieces:
+            rows, cols = slice(ro, ro + rn), slice(co, co + cn)
+            split_parts = [(q[:, :, rows], k[:, :, cols]) for q, k in parts]
+            value, normalizer = attention_fwd4(op, qh[:, :, rows], kh[:, :, cols], vh[:, :, cols],
+                                              causal, impl, split_parts)
+            if normalized:
+                lse_merge(values[oo][:, :, rows], stat[:, :, rows], value, normalizer,
+                          meta.get("workspace"), meta.get("merge_contract"))
+            else:
+                values[oo][:, :, rows].add_(value)
+    else:
+        if attn_variant(op):
+            raise NotImplementedError(f"{op.name}: backward of an attention variant (score parts / softcap / sigmoid)")
+        oh, doh = (_to4(g, op, t, ins[t]) for t in op.inputs[3:5])
+        lh = _to4(g, op, op.inputs[5], ins[op.inputs[5]]).unsqueeze(-1).float()
+        dq, dk, dv = (values[o] for o in op.outputs)
+        for ro, rn, co, cn, causal in pieces:
+            rows, cols = slice(ro, ro + rn), slice(co, co + cn)
+            a, b, c = _attention_piece_bwd(qh[:, :, rows], kh[:, :, cols], vh[:, :, cols], oh[:, :, rows],
+                                          doh[:, :, rows], lh[:, :, rows], causal, attn_scale(op, qh.shape[-1]), impl)
+            dq[:, :, rows].add_(a)
+            dk[:, :, cols].add_(_gqa_sum(b, heads))
+            dv[:, :, cols].add_(_gqa_sum(c, heads))
+    result = {}
+    for o, value in values.items():
+        _put(result, o, _from4(g, op, o, value, out[o]), out)
+    return result
 
 
 def _attention_batched(g, op, ins, out, meta, res):

@@ -25,7 +25,6 @@ def _copy(tile, sub):
 
 def _serial_state(g, op, tl, real, program, mover):
     """The existing SerialExec geometry/allocation pass, without torch, device state or allocation."""
-    from autokernel.runtime.dispatch import _operand_size, attention_roles
     if mover not in ("ce", "nccl"):
         raise Illegal(f"{op.name}: unsupported serial mover {mover}")
     sp = program.plan
@@ -43,7 +42,11 @@ def _serial_state(g, op, tl, real, program, mover):
         from autokernel.mesh.partial import partial_contract
         from autokernel.mesh.frag import _contract_to_json
         from autokernel.codegen.fold import normalized_fields
-        contract = partial_contract(g, op, op.outputs[0], op.spec.get("key_axis", "k"))
+        values = [o for o in op.outputs if o not in op.stats]
+        stats = [o for o in op.outputs if o in op.stats]
+        if len(values) != 1 or len(stats) != 1:
+            raise Illegal(f"{op.name}: a normalized library leaf requires its value and statistic outputs")
+        contract = partial_contract(g, op, values[0], op.spec.get("key_axis", "k"))
         try:
             _, _, value = normalized_fields(contract)
         except ValueError as error:
@@ -94,7 +97,7 @@ def _serial_state(g, op, tl, real, program, mover):
         for (s, o), reg in vals.items():
             if sp.out_rule[o] == "store" or (o in partials and site == "collective"):
                 _copy(fin[o], reg)
-        allocations, stat4 = [], []
+        allocations = []
 
         def alloc(name, shape, dtype, space="local"):
             allocations.append((name, tuple(shape), dtype, space))
@@ -104,18 +107,11 @@ def _serial_state(g, op, tl, real, program, mover):
                 for slot in range(B):
                     alloc(f"stage:{j}:{slot}", _shape(need[rank, c, t]), g.tensors[t].dtype)
         for j, o in enumerate(op.outputs):
-            if o not in accs:
-                continue
-            shape = _shape(fin[o])
-            if attn:
-                axes, batch, head, seq, inner = attention_roles(g, op, o)
-                sizes = {a: _operand_size(shape, g, op, o, a) for a in axes}
-                shape = (math.prod(sizes[a] for a in batch), math.prod(sizes[a] for a in head),
-                         *(sizes[a] for a in seq + inner))
-                if len(shape) == 3:
-                    stat4.append(o)
-                    shape += (1,)
-            alloc(f"acc4:{j}" if attn else f"acc:{j}", shape, "fp32")
+            if o in accs:
+                alloc(f"acc:{j}", _shape(fin[o]), "fp32")
+            size = max(math.prod(_shape(vals[s, o])) for s in range(T))
+            dtype = "fp32" if attn or o in accs or o in partials else g.tensors[o].dtype
+            alloc(f"work:{j}", (size,), dtype)
         packed, pack_dtype = [], None
         if partials and site != "collective":
             n = 0
@@ -143,7 +139,7 @@ def _serial_state(g, op, tl, real, program, mover):
                     for o in partials:
                         _copy(fin[o], vals[s, o])
         if merge_contract is not None:
-            oo, lo = op.outputs
+            oo, lo = values[0], stats[0]
             sizes = {o: max(math.prod(_shape(reg)) for reg in (fin[o], *(vals[s, o] for s in range(T)))) for o in (oo, lo)}
             for prefix in (("merge", "delivery:merge") if site == "owner_acc" else ("merge",)):
                 for name in ("m", "a", "b", "s", "input", "state"):
@@ -152,6 +148,6 @@ def _serial_state(g, op, tl, real, program, mover):
                 alloc(f"{prefix}:mask", ((sizes[lo] + 3) // 4,), "int32")
         ranks.append(tuple((k, tuple(v.items()) if isinstance(v, dict) else tuple(v)) for k, v in
                            dict(home=home, fin_reg=fin, base_reg=base, in_regions=ins, val_regions=vals,
-                                fetches=fetches, pulls=pulls, allocations=allocations, packed=packed, stat4=stat4).items()))
+                                fetches=fetches, pulls=pulls, allocations=allocations, packed=packed).items()))
     return dict(B=B, ce=ce, ce_push=ce_push, tax=tuple(tax.items()), ranks=tuple(ranks), merge_contract=merge_contract,
                 x_ranges=tuple(tuple(xr[r, s] for s in range(T)) for r in range(g.mesh.world)))
