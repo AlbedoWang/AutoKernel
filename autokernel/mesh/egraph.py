@@ -247,6 +247,19 @@ def optional_residents(g):
     return set(extraction.residents.values()) if extraction is not None else set()
 
 
+def window_sources(g, names):
+    """Resolve logical ports to the unique producer selected inside one fusion window."""
+    from autokernel.mesh.ir import Illegal
+    ex = g.extraction
+    if ex is None:
+        return {}
+    classes = [c for name in names for c in ex.outputs.get(name, ())]
+    if len(classes) != len(set(classes)):
+        raise Illegal("fusion window selects two definitions of one e-class")
+    produced = {t for name in names for t in g.op_by_name(name).outputs}
+    return {c: next(t for t in ex.sources[c] if t in produced) for c in classes}
+
+
 class EGraph:
     """Each class has one semantic value; nodes are local expressions of already available classes.
 
@@ -260,6 +273,7 @@ class EGraph:
         self.classes, self.nodes, self.roots = {}, {}, {}
         self._expressions, self._regions = {}, 0
         self.axis_origins = {}
+        self.phase, self.phases, self.templates = "fwd", {}, {}
 
     def _class(self, key, root, order, dtype):
         name = "E_" + hashlib.sha256(repr(key).encode()).hexdigest()[:16]
@@ -269,16 +283,21 @@ class EGraph:
         return self.classes[name]
 
     def _node(self, out, inputs, root, stats=()):
+        used = {n.name for n in walk([root, *(value for _, value in stats)]) if isinstance(n, Tensor)}
+        inputs = tuple(dict.fromkeys(name for name in inputs if name in used))
         key = (out.name, tuple(inputs), struct_key(canon(root)),
                tuple((name, struct_key(canon(value))) for name, value in stats))
         name = "N_" + hashlib.sha256(repr(key).encode()).hexdigest()[:16]
         if name not in self.nodes:
             node = ENode(name, out.name, tuple(inputs), root, tuple(stats))
             self.nodes[name] = node
+            self.phases[name] = self.phase
             out.nodes.append(name)
+        return self.nodes[name]
 
     def _value(self, name):
-        return Tensor(name, self.classes[name].axes)
+        cls = self.classes[name]
+        return cls.reference if isinstance(cls.reference, Const) else Tensor(name, cls.axes)
 
     def add(self, root, dtype="bf16"):
         """Saturate one region root, preserving its original expression as an executable choice."""
@@ -286,7 +305,7 @@ class EGraph:
             dtype = self.g.tensors[root.name].dtype
         root = canon(root)
         original = root
-        key = (dtype, struct_key(canon(root)))
+        key = (self.phase, dtype, struct_key(root))
         if key in self._expressions:
             return self._expressions[key]
         region = self._regions
@@ -316,7 +335,7 @@ class EGraph:
             else:
                 self._contractions(region, out, sp, dtype)
         for alternative in (direct_sum(self.g, original), distribute_static(self.g, original)):
-            if (dtype, struct_key(canon(alternative))) == key:
+            if (self.phase, dtype, struct_key(canon(alternative))) == key:
                 continue
             other = self.add(alternative, dtype)
             for name in self.classes[other].nodes:
@@ -520,6 +539,9 @@ def saturate(g, space):
     graph = EGraph(g, space)
     values = {}
     for i, op in enumerate(g.ops):
+        if not op.roots or op.phase == "opt":
+            continue
+        graph.phase = op.phase
         substitutions = {node.id: _rename_free(values[node.name], dict(zip(_leaf_axes(g, node.name), node.axes)),
                                               graph.sizes, graph.axis_origins, f"read{i}_{j}")
                          for j, node in enumerate(walk(op.roots.values())) if isinstance(node, Tensor) and node.name in values}
@@ -530,7 +552,7 @@ def saturate(g, space):
                 graph.roots[name] = graph.add(root, g.tensors[name].dtype)
         # The declared cuts remain alternatives. This also keeps a shared nonlinear producer (e.g. one norm
         # feeding several projections) available when saturation discovers contractions spanning its consumers.
-        inputs = {}
+        inputs, input_names = {}, {}
         for node in walk(op.roots.values()):
             if not isinstance(node, Tensor) or node.name not in g.tensors:
                 continue
@@ -540,12 +562,15 @@ def saturate(g, space):
                 cls = graph.add(Tensor(node.name, storage), g.tensors[node.name].dtype)
             ren = dict(zip(storage, node.axes))
             inputs[node.id] = Tensor(cls, tuple(ren.get(a, a) for a in graph.classes[cls].axes))
+            input_names[node.name] = cls
         local = dict(zip(op.roots, replace(list(op.roots.values()), inputs)))
         for name in op.outputs:
             if name not in local or name in op.stats:
                 continue
             stats = tuple((graph.roots[t], local[t]) for t in op.stats if t in graph.roots)
-            values = [local[name], *(value for _, value in stats)]
-            ports = tuple(dict.fromkeys(n.name for n in walk(values) if isinstance(n, Tensor)))
-            graph._node(graph.classes[graph.roots[name]], ports, local[name], stats)
+            local_values = [local[name], *(value for _, value in stats)]
+            ports = tuple(dict.fromkeys(n.name for n in walk(local_values) if isinstance(n, Tensor)))
+            node = graph._node(graph.classes[graph.roots[name]], ports, local[name], stats)
+            from dataclasses import replace as replace_record
+            graph.templates[node.name] = replace_record(op, inputs=tuple(input_names[t] for t in op.inputs))
     return graph

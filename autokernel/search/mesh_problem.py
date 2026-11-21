@@ -158,11 +158,13 @@ def build(g: Graph, m, tab, mem_cap=float("inf"), d_max=3, realizations=("lib", 
     priced per realization by price/transfer.py (on a 1-D mesh equal to the per-dim reshard prices)."""
     from autokernel.search.space import BASE
     from autokernel.mesh.ir import check_mesh
+    from autokernel.mesh.extract import expand as extract
+    space = space or BASE
+    g = extract(g, space)
     if allow_recompute:
         from autokernel.mesh.recompute import expand
         g = expand(g)
     check_mesh(g.mesh)
-    space = space or BASE
     calib = load_calib(m) if calib is None else calib
     # regime of the whole graph (latency regime below 100 us): a rough library-only estimate decides whether the
     # latency-regime family ratios ("<fam>-lat") apply
@@ -341,8 +343,8 @@ def _refresh_transfers(p):
                         xfers.append(Xfer(ph, real, 0.0, 0, c_last, p_seg,
                                           place, rs, desc, False, nk, frag))
             continue
-        prod = g.producer(t)
-        if prod is not None and prod.phase == "fwd" and ph != "fwd":
+        producers = [g.producer(source) for source in value_sources(g, t)]
+        if ph != "fwd" and any(prod is not None and prod.phase == "fwd" for prod in producers):
             saved.add(t)
         # landing segments: one set of transfers per distinct consumer segment -- the MILP (search/milp.py, "land")
         # makes the chosen one land by the earliest *chosen* consumer, not the earliest candidate consumer (a fused

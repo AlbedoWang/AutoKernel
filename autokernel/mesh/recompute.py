@@ -40,6 +40,10 @@ def expand(g, optional=None):
     out.tensors.update({t: replace(g.tensors[v], name=t) for t, v in aliases.items()})
     out.inputs, out.outputs = list(g.inputs), list(g.outputs)
     out.extraction, out.definitions = g.extraction, dict(g.definitions)
+    if hasattr(g, "meta"):
+        out.meta = g.meta
+    if hasattr(g, "_extraction_counts"):
+        out._extraction_counts = g._extraction_counts
     out.saved = {n: tuple(ren.get(t, t) for t in ts) for n, ts in g.saved.items()}
     out.optional = clones
     out.recompute_aliases = aliases

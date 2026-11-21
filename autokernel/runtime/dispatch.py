@@ -18,6 +18,17 @@ def _libs(machine=None):
     return machine_libs(machine)
 
 
+def library_op(g, op):
+    """Bind a library call to a structural match; an unmatched expression has no library candidate."""
+    from dataclasses import replace
+    from autokernel.mesh.classify import classify
+    from autokernel.mesh.ir import Unsupported
+    match = classify(g, op)
+    if match is None:
+        raise Unsupported(f"{op.name}: no library match for the stored expression")
+    return replace(op, kind=match.kind, inputs=match.inputs, spec=match.spec)
+
+
 def attention_form(op):
     """the attention variant: (score parts, softcap, norm)"""
     return (tuple(tuple(p) for p in op.spec.get("score_parts", ())), op.spec.get("softcap"), op.spec.get("norm", "softmax"))
@@ -53,11 +64,12 @@ def _operand_size(shape, g, op, t, a):
 
 def mla_dims(g, op):
     """(ckv, kpe) head dims of a two-part-score attention whose value is its first key part (MLA's absorbed form), or None"""
-    parts = op.spec.get("score_parts", ())
-    if len(parts) != 1 or op.inputs[2] != op.inputs[1]:
+    from autokernel.mesh.classify import classify
+    match = classify(g, op)
+    if match is None or not match.roles.get("shared_value") or len(match.roles.get("scores", ())) != 2:
         return None
-    ckv = g.axes[g.tensors[op.inputs[1]].axes[-1]].size
-    kpe = g.axes[g.tensors[op.inputs[parts[0][1]]].axes[-1]].size
+    first, second = match.roles["scores"]
+    ckv, kpe = g.axes[first[2]].size, g.axes[second[2]].size
     return ckv, kpe
 
 
@@ -72,6 +84,7 @@ def dispatch(g, op, local_q_rows=None, local_keys=None, causal_cp=False, machine
     """name of the implementation running `op` as a library leaf.
     local_q_rows / local_keys: the op's local query rows and key positions (decode regime detection);
     causal_cp: the op runs as the context-parallel leaf (sequence-sharded causal queries against whole keys)"""
+    op = library_op(g, op)
     if op.kind not in ("attention", "attention_bwd"):
         return "lib"
     libs = _libs(machine)
@@ -99,6 +112,7 @@ def dispatch(g, op, local_q_rows=None, local_keys=None, causal_cp=False, machine
 
 def leaf_dispatch(g, op, tiling):
     """dispatch() from a mesh tiling (pricing side)"""
+    op = library_op(g, op)
     if op.kind not in ("attention", "attention_bwd"):
         return "lib"
     from autokernel.price.leaf import local_size

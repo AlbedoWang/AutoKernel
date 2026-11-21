@@ -245,7 +245,7 @@ def op_frag(g, ops, tilings, edges, impl=None):
     from autokernel.mesh.ir import layout_of
     from autokernel.mesh.schedule import order
     from autokernel.mesh.shapes import tile_shape
-    from autokernel.runtime.dispatch import leaf_dispatch
+    from autokernel.runtime.dispatch import leaf_dispatch, library_op
     if isinstance(impl, LibCall) and impl.impl == "program":
         import math
         from autokernel.codegen.program import _SpecEm, _param_size
@@ -436,7 +436,7 @@ def op_frag(g, ops, tilings, edges, impl=None):
     template = isinstance(impl, LibCall) and impl.impl in ("tgemm", "tgemm_push")
     if len(ops) != 1 or (edges and not template):
         raise Illegal("ordinary library fragment requires one op without absorbed edges")
-    op = g.op_by_name(ops[0])
+    op = library_op(g, g.op_by_name(ops[0]))
     tiling = tilings[op.name]
     if tiling.mesh_serial:
         raise Illegal(f"{op.name}: serial work requires its step program")

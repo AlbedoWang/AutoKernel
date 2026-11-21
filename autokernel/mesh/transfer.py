@@ -287,7 +287,7 @@ def execution_spec(g: Graph, tr: Transfer, rank: int):
     grp = g.mesh.group(rank, tr.group) if tr.group else (rank,)
     own = intersect(dst, src)
     lse = bool(tr.merge_dims) and tr.merge == "lse"
-    couple = coupled_stat(g, tr.tensor) if lse else None
+    couple = coupled_stat(g, tr.src.tensor) if lse else None
     lib = tr.pattern in ("all_gather", "reduce_scatter", "all_reduce") and not lse and all(
         st.kind != "S" or st.dist.kind == "block" for lay in (tr.src, tr.dst) for _, st in lay.per_unit)
     spec = dict(group=tr.group, ranks=grp, embed_off=any(g.mesh.coord(rank, u) != 0 for u in tr.embed),

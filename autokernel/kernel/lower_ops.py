@@ -16,7 +16,7 @@ import hashlib
 import math
 
 from autokernel.mesh.ir import Graph, Illegal, Unsupported, layout_of
-from autokernel.kernel.expr import Tensor, exp, inv, replace, rmax, rsum, subst_axes, walk
+from autokernel.kernel.expr import Tensor, exp, inv, replace, rmax, rsum, walk
 from autokernel.mesh.semantics import ADAM, EPS, _leaf_axes, rsum_many
 from autokernel.kernel.kir import BoundaryTensor, KernelGraph
 
@@ -118,7 +118,9 @@ def lower(g: Graph, ops, tilings, stats=True, boundary_modes=None) -> KernelGrap
     """ops: names of consecutive mesh-graph ops (one cluster); tilings: op -> mesh Tiling (for local sizes and the
     boundary layout strings)."""
     boundary_modes = boundary_modes or {}
+    from autokernel.mesh.egraph import _rename_free, value_sources, window_sources
     opl = [g.op_by_name(n) for n in ops]
+    bindings = window_sources(g, ops)
     if any(op.kind == "grouped_einsum" for op in opl):
         if len(opl) != 1:
             raise Illegal("a grouped (expert) contraction is its own kernel window")
@@ -128,17 +130,21 @@ def lower(g: Graph, ops, tilings, stats=True, boundary_modes=None) -> KernelGrap
     produced = {o for op in opl for o in op.outputs}
     consumed_inside = {i for op in opl for i in op.inputs}
     sizes = local_sizes(g, ops, tilings)
+    origins = {}
     env = {}                       # mesh-graph tensor name -> Expr
     inputs = {}
     dtypes = {}
     st = {}
     extra_out = {}                 # kernel outputs that are not graph tensors (optimizer state written in place)
-    for op in opl:
+    for oi, op in enumerate(opl):
         dtypes.update({t: g.tensors[t].dtype for t in op.inputs + op.outputs})
         for t in op.inputs:
+            source = bindings.get(t, t)
+            if source in env:
+                env[t] = env[source]
             if t in env:
                 continue
-            if t in produced:
+            if source in produced:
                 raise Illegal(f"{op.name}: input {t} produced later in the cluster")
             axes = _leaf_axes(g, t, op)
             lay = str(layout_of(g, t, tilings[op.name], "in")) if op.name in tilings else ""
@@ -151,12 +157,13 @@ def lower(g: Graph, ops, tilings, stats=True, boundary_modes=None) -> KernelGrap
         if not op.roots:
             raise Unsupported(f"{op.name}: indexed leaf has no dense expression")
         replacements = {}
-        for node in walk(op.roots.values()):
+        for j, node in enumerate(walk(op.roots.values())):
             if not isinstance(node, Tensor):
                 continue
             if node.name in g.tensors:
                 storage = _leaf_axes(g, node.name)
-                replacements[node.id] = subst_axes(env[node.name], dict(zip(storage, node.axes)))
+                replacements[node.id] = _rename_free(env[node.name], dict(zip(storage, node.axes)),
+                                                     sizes, origins, f"window{oi}_{j}")
             else:
                 weight = node.name.rsplit(":", 1)[0]
                 lay = str(layout_of(g, weight, tilings[op.name], "in")) if node.axes and op.name in tilings else ""
@@ -173,10 +180,13 @@ def lower(g: Graph, ops, tilings, stats=True, boundary_modes=None) -> KernelGrap
     # exported = written by the kernel: a graph output, consumed by an op outside the cluster (forward
     # consumers and backward ones alike), or dead (consumed nowhere; statistics only when `stats`)
     in_cluster = set(ops)
-    consumed_outside = {i for o2 in g.ops if o2.name not in in_cluster for i in o2.inputs}
+    selected_classes = {c for name in ops for c in g.extraction.outputs.get(name, ())} if g.extraction else set()
+    outside = [o2 for o2 in g.ops if o2.name not in in_cluster and not
+               (g.extraction and selected_classes.intersection(g.extraction.outputs.get(o2.name, ())))]
+    consumed_outside = {source for o2 in outside for i in o2.inputs for source in value_sources(g, i)}
     consumed_outside |= {original for alias, original in getattr(g, "recompute_aliases", {}).items()
                          if alias in consumed_outside}
-    consumed_anywhere = {i for o2 in g.ops for i in o2.inputs}
+    consumed_anywhere = {source for o2 in g.ops for i in o2.inputs for source in value_sources(g, i)}
     outputs = {}
     stats_out = {}
     for op in opl:
@@ -199,6 +209,7 @@ def lower(g: Graph, ops, tilings, stats=True, boundary_modes=None) -> KernelGrap
                     stats_out[L] = env[L]
     outputs.update(extra_out)
     order = _axis_order(g, opl)
+    order.extend(a for a in origins if a not in order)
     if PEER_AXIS in sizes:                             # a peer-folded input: the peer axis leads the iteration order
         order = [PEER_AXIS] + [a for a in order if a != PEER_AXIS]
     key = hashlib.sha1(("|".join(ops) + json_sizes(sizes)).encode()).hexdigest()[:12]
@@ -253,4 +264,7 @@ def _axis_order(g, ops):
             for a in _leaf_axes(g, t, op):
                 if a not in seen:
                     seen.append(a)
+        for a in op.contract_axes:
+            if a not in seen:
+                seen.append(a)
     return seen

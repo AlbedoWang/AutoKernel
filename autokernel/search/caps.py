@@ -117,21 +117,9 @@ def gemm_natural(g: Graph, op) -> bool:
     """True iff `op` is a 2-operand einsum whose first operand's leading axes are exactly the output's leading axes and
     whose trailing axes are the contraction (A = [M, K] row-major), so the output rows are the first operand's rows --
     the form a row-chunked GEMM (chunked library calls, a pushed row block) requires"""
-    if op.kind != "einsum" or len(op.inputs) != 2 or "fn" in op.spec:
-        return False
-
-    def leaves(t):
-        out = []
-        ren = op.spec.get("rename", {}).get(t, {})
-        for a in g.tensors[t].axes:
-            out += [ren.get(x, x) for x in (g.axes[a].parts or (a,))]
-        return out
-    a_ax, b_ax, o_ax = leaves(op.inputs[0]), leaves(op.inputs[1]), leaves(op.outputs[0])
-    k = [x for x in a_ax if x in b_ax and x not in o_ax]
-    m = [x for x in a_ax if x not in b_ax]
-    if not k or not m:
-        return False
-    return a_ax == m + k and o_ax[:len(m)] == m
+    from autokernel.mesh.classify import classify
+    match = classify(g, op)
+    return bool(match is not None and match.inputs == op.inputs and match.roles.get("natural"))
 
 
 def _all(lay: Layout, pred):

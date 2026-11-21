@@ -196,9 +196,14 @@ def plan_kernels(req: KernelRequest, g, m, tab=None, variant_store=None, prices=
     # unfused library execution (one library kernel per op) when no in-kernel hook is required
     if b.allow_lib and not (set(hook_kinds) & KERNEL_HOOKS) and tab is not None:
         from autokernel.price.leaf import op_time
-        t_lib = sum(op_time(g, g.op_by_name(o), tilings[o], m, tab) for o in req.ops)
-        ck = _h(dict(profile=req.profile_id, lib=list(req.ops), shapes=list(req.shapes), dtypes=list(req.dtypes)))
-        entries.append(PlanEntry(None, t_lib, dict(regime="lib"), 0.0, 0, 0, frozenset(), ck, _h(dict(skel="lib")), "lib"))
+        from autokernel.mesh.ir import Unsupported
+        try:
+            t_lib = sum(op_time(g, g.op_by_name(o), tilings[o], m, tab) for o in req.ops)
+        except Unsupported:
+            t_lib = None
+        if t_lib is not None:
+            ck = _h(dict(profile=req.profile_id, lib=list(req.ops), shapes=list(req.shapes), dtypes=list(req.dtypes)))
+            entries.append(PlanEntry(None, t_lib, dict(regime="lib"), 0.0, 0, 0, frozenset(), ck, _h(dict(skel="lib")), "lib"))
     entries.sort(key=lambda e: e.price)
     counts["entries"] = len(entries)
     out = KernelPlanSet(req.key(), entries, counts)

@@ -6,7 +6,8 @@ size (None: no bound)."""
 from __future__ import annotations
 
 from autokernel.mesh.schedule import order
-from autokernel.search.boundary import SOLO, Window, _exported, _n_dots
+from autokernel.mesh.egraph import value_sources
+from autokernel.search.boundary import SOLO, Window, _connected, _exported, _n_dots, _window
 
 
 def _dag(g, names):
@@ -18,9 +19,10 @@ def _dag(g, names):
     succ = {n: set() for n in names}
     for n in names:
         for t in g.op_by_name(n).inputs:
-            p = prod.get(t)
-            if p is not None and p != n and t not in g.params:
-                succ[p].add(n)
+            for source in value_sources(g, t):
+                p = prod.get(source)
+                if p is not None and p != n and t not in g.params:
+                    succ[p].add(n)
     return succ
 
 
@@ -70,7 +72,7 @@ def window_anchor(g, ops, seq=None):
     pos = {n: i for i, n in enumerate(seq)}
     ps = sorted(pos[m] for m in ops)
     first = min(ops, key=pos.get)
-    return first if ps[-1] - ps[0] + 1 == len(ps) else max(ops, key=pos.get)
+    return first if g.extraction is None and ps[-1] - ps[0] + 1 == len(ps) else max(ops, key=pos.get)
 
 
 def convex_windows(g, seq=None, max_ops=None, max_dots=None):
@@ -109,23 +111,20 @@ def convex_windows(g, seq=None, max_ops=None, max_dots=None):
                 dots = sum(_n_dots(g, x) for x in ops)
                 if max_dots is not None and dots > max_dots:
                     continue
-                if convex(s, desc, succ) and placeable(g, s, pos, seq):
+                if not _connected(g, ops):
+                    continue
+                # The union of alternative producer edges is not the selected DAG. For extraction, transfer
+                # availability at the last member's segment enforces placement for the actual chosen producers.
+                if g.extraction is not None or convex(s, desc, succ) and placeable(g, s, pos, seq):
                     names_t = tuple(x.name for x in ops)
                     exp = _exported(g, names_t)
                     if exp is not None:
-                        produced = tuple(t for x in ops for t in x.outputs)
-                        consumed = {t for x in ops for t in x.inputs}
-                        internal = tuple(t for t in produced if t in consumed)
-                        inputs = []
-                        for x in ops:
-                            for t in x.inputs:
-                                if t not in produced and t not in inputs:
-                                    inputs.append(t)
-                        out.append(Window(names_t, phase, tuple(inputs), internal, produced, exp, dots))
+                        out.append(_window(g, ops, exp, dots))
                 if max_ops is not None and len(s) >= max_ops:
                     continue
                 for m in s:
-                    sib = set().union(*(users.get(t, set()) for t in g.op_by_name(m).inputs if t not in g.params))
+                    sib = set() if g.extraction is not None else set().union(
+                        *(users.get(t, set()) for t in g.op_by_name(m).inputs if t not in g.params))
                     for nb in (succ[m] | pred[m] | sib) & lowerable:
                         if nb not in s:
                             frontier.append(s | {nb})

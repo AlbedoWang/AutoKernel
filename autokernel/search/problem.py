@@ -46,7 +46,8 @@ class SearchStats:
     enodes: int = 0
 
     def describe(self):
-        return (f"windows {self.windows} {dict(sorted(self.by_size.items()))}  (c,tau) {self.pairs}  kappa {self.kappas}  "
+        return (f"egraph {self.eclasses} classes / {self.enodes} nodes  "
+                f"windows {self.windows} {dict(sorted(self.by_size.items()))}  (c,tau) {self.pairs}  kappa {self.kappas}  "
                 f"LB-pruned {self.pruned_lb}  priced {self.priced}  no-plan {self.no_plan}  added {self.added}  "
                 f"inner keys {self.inner_keys} (hits {self.inner_hits})  enum {self.secs_enum:.1f}s  "
                 f"price {self.secs_price:.1f}s  build {self.secs_build:.1f}s")
@@ -60,10 +61,14 @@ def build(g, m, tab, gen: GenProvider = None, max_ops=8, max_dots=None, sizes=No
     kernels only with all-local boundaries (ablation: communication by NCCL / copy engines only).
     mirage: a search.mirage.MirageProvider -- Mirage's µGraph kernels as further window candidates (an ablation)"""
     t_start = time.time()
+    from autokernel.mesh.extract import expand as extract
+    from autokernel.search.space import BASE
+    g = extract(g, space or BASE)
     if allow_recompute:
         from autokernel.mesh.recompute import expand
         g = expand(g)
     st = SearchStats()
+    st.eclasses, st.enodes = getattr(g, "_extraction_counts", (0, 0))
     calib = load_calib(m) if calib is None else calib
     cal_lib = calib.get("lib", 1.0)
     reals = tuple(realizations) if realizations is not None else (LIB_REALIZATIONS + (TEMPLATE_REALIZATIONS if templates else ()))
@@ -96,7 +101,7 @@ def build(g, m, tab, gen: GenProvider = None, max_ops=8, max_dots=None, sizes=No
                 st.added += 1
         t0 = time.time()
         src = Sources(g, fixed_inputs, tiling_filter)
-        if space is not None and getattr(space, "windows", "consecutive") == "convex":
+        if g.extraction is not None or space is not None and getattr(space, "windows", "consecutive") == "convex":
             from autokernel.search.windows import convex_windows
             ws = convex_windows(g, seq, max_ops=getattr(space, "max_window_ops", None), max_dots=max_dots)
         else:

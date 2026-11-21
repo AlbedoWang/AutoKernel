@@ -20,6 +20,7 @@ import os
 from dataclasses import dataclass, field
 
 from autokernel.mesh import candidates as C
+from autokernel.mesh.egraph import value_sources, window_sources
 from autokernel.kernel.api import HookSpec
 from autokernel.mesh.ir import Illegal, Tiling, bytes_local, layout_of
 from autokernel.mesh.ir import S as S_
@@ -77,6 +78,10 @@ def _n_dots(g, op):
 
 def _connected(g, ops):
     """members linked by a produced->consumed edge or a shared non-parameter input"""
+    try:
+        bindings = window_sources(g, [op.name for op in ops])
+    except Illegal:
+        return False
     if len(ops) == 1:
         return True
     parent = list(range(len(ops)))
@@ -89,11 +94,23 @@ def _connected(g, ops):
     for i, a in enumerate(ops):
         for j in range(i + 1, len(ops)):
             b = ops[j]
-            link = set(a.outputs) & set(b.inputs) or \
-                {t for t in set(a.inputs) & set(b.inputs) if g.tensors[t].role != "param" and t not in g.params}
+            link = set(a.outputs) & {bindings.get(t, t) for t in b.inputs} or \
+                set(b.outputs) & {bindings.get(t, t) for t in a.inputs}
+            if g.extraction is None:
+                link = link or {t for t in set(a.inputs) & set(b.inputs) if g.tensors[t].role != "param" and t not in g.params}
             if link:
                 parent[find(i)] = find(j)
     return len({find(i) for i in range(len(ops))}) == 1
+
+
+def _window(g, members, exported, dots):
+    names = tuple(op.name for op in members)
+    bindings = window_sources(g, names)
+    produced = tuple(t for op in members for t in op.outputs)
+    consumed = {bindings.get(t, t) for op in members for t in op.inputs}
+    internal = tuple(t for t in produced if t in consumed)
+    inputs = tuple(dict.fromkeys(t for op in members for t in op.inputs if bindings.get(t, t) not in produced))
+    return Window(names, members[0].phase, inputs, internal, produced, exported, dots)
 
 
 def _exported(g, names):
@@ -137,21 +154,14 @@ def windows(g, seq=None, max_ops=8, max_dots=None, sizes=None):
             exp = _exported(g, names)
             if exp is None:
                 continue
-            produced = tuple(t for m in members for t in m.outputs)
-            consumed = {t for m in members for t in m.inputs}
-            internal = tuple(t for t in produced if t in consumed)
-            inputs = []
-            for m in members:
-                for t in m.inputs:
-                    if t not in produced and t not in inputs:
-                        inputs.append(t)
-            out.append(Window(names, o0.phase, tuple(inputs), internal, produced, exp, dots))
+            out.append(_window(g, members, exp, dots))
     return out
 
 
 def joint_tilings(g, w: Window, tiling_filter=None, limit=256):
     """member tilings with identity internal edges and one layout per external input"""
     members = [g.op_by_name(n) for n in w.ops]
+    bindings = window_sources(g, w.ops)
     opts = []
     for op in members:
         tl = C.tilings(g, op)
@@ -186,7 +196,7 @@ def joint_tilings(g, w: Window, tiling_filter=None, limit=256):
                 continue
             ok = True
             for i, lay in ins.items():
-                ref = lay_out.get(i, lay_in.get(i))
+                ref = lay_out.get(bindings.get(i, i), lay_in.get(i))
                 if ref is not None and str(ref) != str(lay):
                     ok = False
                     break
@@ -195,7 +205,7 @@ def joint_tilings(g, w: Window, tiling_filter=None, limit=256):
             chosen[op.name] = t
             li = dict(lay_in)
             for i, lay in ins.items():
-                if i not in lay_out:
+                if bindings.get(i, i) not in lay_out:
                     li[i] = lay
             lo = dict(lay_out)
             lo.update(outs)
@@ -218,6 +228,12 @@ class Sources:
             return self.memo[t]
         g = self.g
         out = {}
+        if g.extraction is not None and t in g.extraction.sources:
+            for source in value_sources(g, t):
+                for lay in self(source):
+                    out[(source, str(lay))] = lay
+            self.memo[t] = list(out.values())
+            return self.memo[t]
         if t in g.params:
             for lay in C.resident_layouts(g, t):
                 out[str(lay)] = lay
@@ -353,7 +369,7 @@ def lower_bound(g, m, k: Kappa):
         elif op.kind == "grouped_einsum":              # pairs x K x N (the iteration axes hold tokens *and* experts)
             from autokernel.kernel.lower_ops import lower_grouped
             flops += 2.0 * math.prod(lower_grouped(g, op, k.tilings[n]).axes.values())
-        elif _n_dots(op):
+        elif _n_dots(g, op):
             flops += 2.0 * math.prod(sizes.get(a, 1) for a in op.iter_axes)
     from autokernel.kernel.kstats import arch
     hbm = max(m.memories["hbm"].peak, (arch("sm90").get("hbm_stream") or {}).get("peak", 0.0))   # the fastest curve any kernel is priced on
@@ -363,4 +379,8 @@ def lower_bound(g, m, k: Kappa):
 
 def unfused_price(g, m, tab, k: Kappa, cal=1.0):
     """the members as library kernels, plus the transfers the hooks absorb"""
-    return sum(op_time(g, g.op_by_name(n), k.tilings[n], m, tab) for n in k.window.ops) * cal + k.absorbed
+    from autokernel.mesh.ir import Unsupported
+    try:
+        return sum(op_time(g, g.op_by_name(n), k.tilings[n], m, tab) for n in k.window.ops) * cal + k.absorbed
+    except Unsupported:
+        return math.inf                        # there is no executable unfused library arm to prune against

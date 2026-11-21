@@ -91,6 +91,8 @@ def leaf_key(g: Graph, op: Op, tiling: Tiling) -> str:
     """shape-based key of a library leaf: kind, fn, per-input local shapes and dtypes (names-free, so
     measurements transfer between graphs and layers)"""
     from autokernel.mesh.ir import layout_of
+    from autokernel.runtime.dispatch import library_op
+    op = library_op(g, op)
     parts = [op.kind, op.spec.get("fn", ""), str(bool(op.spec.get("causal", False)))]
     for i in op.inputs:
         lay = layout_of(g, i, tiling, "in")
@@ -181,6 +183,8 @@ def op_time(g: Graph, op: Op, tiling: Tiling, m, tab) -> float:
 
 def op_model(g: Graph, op: Op, tiling: Tiling, m, tab, sizes=None) -> float:
     """sizes: local axis sizes overriding the tiling's (a serial op's step shape, price/serial.py)"""
+    from autokernel.runtime.dispatch import library_op
+    op = library_op(g, op)
     L = lambda a: sizes[a] if sizes and a in sizes else local_size(g, op, tiling, a)      # noqa: E731
     launch = m.launch("graph")
     hbm = m.memories["hbm"].peak

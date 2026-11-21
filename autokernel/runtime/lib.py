@@ -201,6 +201,8 @@ def run_op(g, op, ins: dict, out: dict = None, meta: dict = None, acc: bool = Fa
     meta (executor only): dict(lays={tensor: layout string}, rank, world) -- the operand layouts, needed by
     leaves whose work depends on *which* rows a unit holds (sequence-sharded causal attention).
     acc (GEMM-shaped einsum only): accumulate into the destination buffer instead of overwriting it."""
+    from autokernel.runtime.dispatch import library_op
+    op = library_op(g, op)
     k = op.kind
     out = out or {}
     res = {}
@@ -249,7 +251,10 @@ def run_op(g, op, ins: dict, out: dict = None, meta: dict = None, acc: bool = Fa
         fn = op.spec["fn"]
         x = ins[op.inputs[0]]
         r = g.tensors[op.inputs[0]].axes.index(op.spec["reduce_axis"])
-        if fn == "rmsnorm":
+        if fn in ("sum", "max"):
+            value = x.float().sum(dim=r) if fn == "sum" else x.float().amax(dim=r)
+            _put(res, op.outputs[0], value.to(x.dtype), out)
+        elif fn == "rmsnorm":
             gain = ins[op.inputs[1]] if len(op.inputs) > 1 else None
             if x.dtype == torch.bfloat16 and r == x.dim() - 1 and x.is_cuda and _lib_only():
                 N = x.shape[-1]
