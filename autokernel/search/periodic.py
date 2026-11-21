@@ -265,10 +265,15 @@ def _link_frags(g, parts, plan, interior):
             old = frag_from_json(payload)
             f = rename_tensors(old, mp)
             if f.kind == "op":
-                seg = bind(old.place.seg)
-                ops.append(replace(f, place=replace(f.place, seg=seg, issue=(seg,), live=(seg,)),
-                                   buffers=tuple(replace(b, live=("seg", seg, seg)) if b.live[0] == "seg" else b
-                                                 for b in f.buffers)))
+                def bind_op(f):
+                    seg = bind(f.place.seg)
+                    args = dict(f.body.args)
+                    if f.body.impl == "program":
+                        args["members"] = tuple(bind_op(m) for m in args["members"])
+                    return replace(f, place=replace(f.place, seg=seg, issue=(seg,), live=(seg,)),
+                                   body=replace(f.body, args=tuple(args.items())),
+                                   buffers=tuple(replace(b, live=("seg", seg, seg)) if b.live[0] == "seg" else b for b in f.buffers))
+                ops.append(bind_op(f))
                 continue
             t, ph = f.key[:2]
             kept = any(k.split("|")[-2:] == [old.outs[0].tensor, str(old.outs[0].layout)] for k in data.get("keep", ()))

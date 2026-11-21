@@ -128,7 +128,7 @@ class Interpreter:
                     raise ValueError(f"{f.key}: edge execution environment differs from its constructed fragment")
         for f in self.op_frags.values():
             env = dict(f.env)
-            if f.body.impl == "gen":
+            if f.body.impl in ("gen", "program"):
                 if env["mesh"] != g.mesh.dims or env["wait_reserve"] != int(_os.environ.get("AK_WAIT_RESERVE", "0")) \
                         or env["sms"] != torch.cuda.get_device_properties(device).multi_processor_count:
                     raise ValueError(f"{f.key}: generated execution environment differs from its constructed fragment")
@@ -1250,26 +1250,29 @@ class Interpreter:
 
     def run_program(self, t):
         """a persistent program task (lower.Lowering.program_task): the members' general-engine kernels as one
-        persistent kernel (codegen/program.py) over the event graph search/program.build_program derives from the
-        members' geometry; edges = tensors a member writes and a later member reads from the same buffer.  The queue
-        scheduler (tasks popped in a topological order) needs no co-residency of the grid."""
+        persistent kernel (codegen/program.py). Constructed tasks bind the saved event graph, schedule and arena tables;
+        legacy tasks derive their graph from member geometry. The queue scheduler needs no co-residency of the grid."""
         from types import SimpleNamespace
 
         from autokernel.codegen.program import ProgramKernel
-        from autokernel.search.program import SpecBody, build_program
+        from autokernel.search.program import SpecBody, build_program, program_from_json
         st = self.__dict__.setdefault("_progs", {}).get(t.id)
         mts = [SimpleNamespace(id=f"{t.id}#{i}", args=ma) for i, ma in enumerate(t.args["program"])]
         if st is None:
             bodies = [SpecBody(m.args["ops"][0], m.args["spec"], tuple(m.args["spec"]["inputs"]), tuple(m.args["spec"]["outputs"]))
                       for m in mts]
-            edges = []
-            for j, mb in enumerate(mts):
-                for i in range(j):
-                    for n in mts[i].args["outs"]:
-                        if n in mb.args["ins"] and mb.args["ins"][n] == mts[i].args["outs"][n]:
-                            edges.append((i, j, n))
-            nprog = self._sms(False, mts[0].id)
-            prog, _ = build_program(bodies, edges, nprog, sched="queue")
+            call = dict(self.op_frags[t.id].body.args) if t.id in self.op_frags else None
+            if call is not None:
+                prog = program_from_json(call["program"], bodies)
+            else:
+                edges = []
+                for j, mb in enumerate(mts):
+                    for i in range(j):
+                        for n in mts[i].args["outs"]:
+                            if n in mb.args["ins"] and mb.args["ins"][n] == mts[i].args["outs"][n]:
+                                edges.append((i, j, n))
+                nprog = self._sms(False, mts[0].id)
+                prog, _ = build_program(bodies, edges, nprog, sched="queue")
             pk = ProgramKernel(prog)
             per, keep = [], []
             for m in mts:
@@ -1282,7 +1285,9 @@ class Interpreter:
                 self.symm = Symm()
             workspaces = [(self.buf[m.args["workspace"]["workspace:ws"]], self.buf[m.args["workspace"]["workspace:cnt"]])
                           if "workspace" in m.args else None for m in mts]
-            pk.bind(per, self.device, self.symm.err.data_ptr(), workspaces=workspaces)
+            storage = {name: self.buf[bid] for name, bid in t.args.get("workspace", {}).items()} if call is not None else None
+            pk.bind(per, self.device, self.symm.err.data_ptr(), workspaces=workspaces, storage=storage,
+                    tables=call["tables"] if call is not None else None)
             st = self._progs[t.id] = (pk, keep)
         else:
             pk, keep = st

@@ -939,7 +939,9 @@ class Lowering:
         from autokernel.search.windows import window_anchor
         remap = {}
         from autokernel.search.export import layout_to_json
+        self.program_frags = {dict(f.body.args)["anchor"]: f for f in asg.frags if f.kind == "op" and f.body.impl == "program"}
         constructed = [f for f in asg.frags if f.kind == "op" and f.body.impl == "gen"]
+        constructed += [m for f in self.program_frags.values() for m in dict(f.body.args)["members"]]
         members = {n for f in constructed for n in f.key}
         records = [k for k in (getattr(asg, "kernels", []) or []) if not members.intersection(k["ops"])]
         for f in constructed:
@@ -964,7 +966,10 @@ class Lowering:
         by_anchor = {k["anchor"]: k for k in self.kern.values()}
         self.progs = {}
         self.at = {a: a for a in by_anchor}               # window anchor -> the anchor its task runs at
-        for members in getattr(asg, "programs", None) or []:
+        groups = [list(dict(m.body.args)["anchor"] for m in dict(f.body.args)["members"]) for f in self.program_frags.values()]
+        selected = {a for members in groups for a in members}
+        groups += [members for members in (getattr(asg, "programs", None) or []) if not selected.intersection(members)]
+        for members in groups:
             members = [remap.get(a, a) for a in members]
             members = sorted(members, key=lambda a: self.pos[a])
             if any(a not in by_anchor for a in members):
@@ -1020,9 +1025,13 @@ class Lowering:
             for n, b in t.args["outs"].items():
                 produced[n] = b
         deps = sorted({d for t in mt for d in t.deps if d != tid})
-        self.tasks.append(Task(tid, "kernel", s, s, "sm", deps, dict(program=[t.args for t in mt], members=list(members),
-                                                                     ops=[o for t in mt for o in t.args["ops"]]),
-                               calib_key="gen:program:" + "+".join(members)))
+        args = dict(program=[t.args for t in mt], members=list(members), ops=[o for t in mt for o in t.args["ops"]])
+        frag = self.program_frags.get(a0)
+        if frag is not None:
+            from autokernel.mesh.frag import frag_to_json
+            args["frag"] = frag_to_json(frag)
+            args["workspace"] = self.workspaces(frag, tid)
+        self.tasks.append(Task(tid, "kernel", s, s, "sm", deps, args, calib_key="gen:program:" + "+".join(members)))
 
     def kernel_task(self, k, s, task_id=None):
         g = self.g

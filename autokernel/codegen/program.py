@@ -193,26 +193,10 @@ class ProgramKernel:
     def _tables(self, device):
         import torch
         prog = self.prog
-        tasks, wev, wneed, sev, rw, rv = [], [], [], [], [], []
-        for t in prog.tasks:
-            tasks.append([t.body, t.u0, t.u1, len(t.wait), len(wev), len(t.signal), len(sev), len(t.wait_remote), len(rw), 0, 0, 0])
-            for e, n in t.wait:
-                wev.append(e)
-                wneed.append(n)
-            sev += sorted(t.signal)
-            for word, val in t.wait_remote:              # word: a device address (a peer-written flag / progress word)
-                rw.append(int(word))
-                rv.append(int(val))
-        lst, off = [], [0]
-        for l_ in prog.lists:
-            lst += l_
-            off.append(len(lst))
-        T = lambda x: torch.tensor(x if x else [0], dtype=torch.int32, device=device)   # noqa: E731
-        # queue: one global topological order of the event graph (_topo)
-        return dict(tasks=T([v for row in tasks for v in row]), wev=T(wev), wneed=T(wneed), sev=T(sev),
-                    ev=torch.zeros(max(1, prog.n_events), dtype=torch.int32, device=device), lst=T(lst), off=T(off),
-                    grid=len(prog.lists), order=T(_topo(prog)), qhead=torch.zeros(1, dtype=torch.int32, device=device),
-                    rw=torch.tensor(rw if rw else [0], dtype=torch.int64, device=device), rv=T(rv))
+        from autokernel.search.program import program_tables
+        values = program_tables(prog)
+        return dict(grid=len(prog.lists), **{k: torch.tensor(v or [0], dtype=torch.int64 if k == "rw" else torch.int32,
+                                                          device=device) for k, v in values.items()})
 
     def set_remote(self, waits):
         """waits: {task index: [(device word address, value)]} -- cross-GPU arrivals a task waits for (rebuilds the tables)"""
@@ -220,7 +204,7 @@ class ProgramKernel:
             self.prog.tasks[i].wait_remote = list(w)
         self.tables = None
 
-    def bind(self, per_body, device, err=0, workspaces=None):
+    def bind(self, per_body, device, err=0, workspaces=None, storage=None, tables=None):
         """per_body: [(ins dict, outs dict, src dict, dst dict)] -> the parameter blocks (each body's AkP in device
         memory, same layout the engine's launch function builds). Constructed members supply their arena workspaces;
         callers without a constructed plan retain the standalone allocation path."""
@@ -243,11 +227,27 @@ class ProgramKernel:
             ptrs = [ins[n].data_ptr() for n in em.inputs] + [outs[n].data_ptr() for n in em.outputs] + [ws.data_ptr(), cnt.data_ptr()]
             words = adapter_words(em.inputs, em.outputs, src, dst, err)
             blobs.append(_pack_akp(em, ptrs, words, self.param_sizes[bi]))
-        dev_blobs = [torch.tensor(list(b), dtype=torch.uint8, device=device) for b in blobs]
+        if storage is None:
+            dev_blobs = [torch.tensor(list(b), dtype=torch.uint8, device=device) for b in blobs]
+            self.args = torch.tensor([b.data_ptr() for b in dev_blobs], dtype=torch.int64, device=device)
+            if self.tables is None:
+                self.tables = self._tables(device)
+        else:
+            dev_blobs = [storage[f"program:param:{i}"].view(torch.uint8) for i in range(len(blobs))]
+            for dest, data in zip(dev_blobs, blobs):
+                if dest.numel() != len(data):
+                    raise RuntimeError("program parameter block differs from its declaration")
+                dest.copy_(torch.tensor(list(data), dtype=torch.uint8))
+            self.args = storage["program:args"]
+            self.args.copy_(torch.tensor([b.data_ptr() for b in dev_blobs], dtype=torch.int64))
+            self.tables = dict(grid=len(self.prog.lists))
+            for k, values in tables.items():
+                dest = storage[f"program:{k}"]
+                if dest.numel() != max(1, len(values)):
+                    raise RuntimeError(f"program table {k} differs from its declaration")
+                dest.copy_(torch.tensor(values or [0], dtype=dest.dtype))
+                self.tables[k] = dest
         self._keep += dev_blobs
-        self.args = torch.tensor([b.data_ptr() for b in dev_blobs], dtype=torch.int64, device=device)
-        if self.tables is None:
-            self.tables = self._tables(device)
 
     def __call__(self, stream=0, err=0, sched=None, delay_ns=0):
         tb = self.tables
@@ -258,6 +258,10 @@ class ProgramKernel:
                      tb["rv"].data_ptr())
         if rc != 0:
             raise RuntimeError(f"{self.name}: launch returned {rc}")
+
+
+def _param_size(em):
+    return 56 * (max(1, len(em.inputs)) + max(1, len(em.outputs))) + 32 + 8 * max(2, 2 * em.nmask)
 
 
 def _pack_akp(em, ptrs, words, size):
@@ -289,29 +293,3 @@ def _pack_akp(em, ptrs, words, size):
     if len(b) != size:
         raise RuntimeError(f"AkP packing: {len(b)} bytes vs sizeof {size}")
     return bytes(b)
-
-
-def _topo(prog):
-    """a topological order of the tasks (Kahn, ties by the static schedule's position)"""
-    from autokernel.search.program import producers_of
-    prods = producers_of(prog.tasks, prog.need)
-    rank = {}
-    for l_ in prog.lists:
-        for k, i in enumerate(l_):
-            rank[i] = k
-    left = {i: len(ps) for i, ps in enumerate(prods)}
-    cons = [[] for _ in prog.tasks]
-    for i, ps in enumerate(prods):
-        for p_ in ps:
-            cons[p_].append(i)
-    ready = sorted([i for i in left if left[i] == 0], key=lambda i: (rank.get(i, 0), i))
-    out = []
-    while ready:
-        i = ready.pop(0)
-        out.append(i)
-        for j in cons[i]:
-            left[j] -= 1
-            if left[j] == 0:
-                ready.append(j)
-        ready.sort(key=lambda i: (rank.get(i, 0), i))
-    return out

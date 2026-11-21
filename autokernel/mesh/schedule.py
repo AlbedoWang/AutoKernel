@@ -131,7 +131,7 @@ def opt_tiling(g: Graph, op, resident: Layout) -> Tiling:
 
 def effective_tiling(g: Graph, asg: Assignment, op):
     for f in asg.frags:
-        if f.kind == "op" and f.body.impl == "gen" and op.name in f.key:
+        if f.kind == "op" and f.body.impl in ("gen", "program") and op.name in f.key:
             return dict(dict(f.body.args)["tilings"])[op.name]
         if f.kind == "op" and f.key == (op.name,):
             return dict(f.body.args)["tiling"]
@@ -146,7 +146,7 @@ def produced_layout(g: Graph, asg: Assignment, op, o: str) -> Layout:
     (boundary mode mcst: every rank's row block written into every rank's copy) is produced gathered -- the kernel
     entry's output layout, as the search priced it and the lowering allocates it"""
     for f in asg.frags:
-        if f.kind == "op" and f.body.impl == "gen" and op.name in f.key:
+        if f.kind == "op" and f.body.impl in ("gen", "program") and op.name in f.key:
             port = next((p for p in f.outs if p.tensor == o), None)
             if port is not None:
                 return port.layout
@@ -172,7 +172,7 @@ def derive_transfers(g: Graph, asg: Assignment):
     selected = {}
     pushed = {}
     op_frags = {n: f for f in asg.frags if f.kind == "op" for n in f.key}
-    pos.update({n: f.place.seg for n, f in op_frags.items() if f.body.impl == "gen"})
+    pos.update({n: f.place.seg for n, f in op_frags.items() if f.body.impl in ("gen", "program")})
     for frag in asg.frags:
         if frag.kind != "xfer":
             continue
@@ -229,11 +229,11 @@ def derive_transfers(g: Graph, asg: Assignment):
             continue
         op = g.op_by_name(n)
         frag = op_frags.get(n)
-        if frag is not None and frag.body.impl == "gen" and n != dict(frag.body.args)["anchor"]:
+        if frag is not None and frag.body.impl in ("gen", "program") and n != dict(frag.body.args)["anchor"]:
             continue
         t = effective_tiling(g, asg, op)
         ports = {p.tensor: p.layout for p in op_frags[n].ins} if n in op_frags else {}
-        for i in ports if frag is not None and frag.body.impl == "gen" else op.inputs:
+        for i in ports if frag is not None and frag.body.impl in ("gen", "program") else op.inputs:
             dst = ports[i] if ports else layout_of(g, i, t, "in")
             mode = next((p.mode for p in op_frags[n].ins if p.tensor == i and p.mode != "mat"), "") if n in op_frags \
                 else (asg.modes or {}).get(n, {}).get(i, "")

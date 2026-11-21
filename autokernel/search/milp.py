@@ -293,18 +293,7 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
         p.slot_rows += 1
     if getattr(p, "extra_rows", None):
         p.extra_rows(p, m, x, y)
-    # persistent-program columns: y_p <= x of every member, a window in at most one chosen program; a
-    # chosen program saves its gain (members' separate times - its makespan)
-    progs = getattr(p, "programs", None) or []
-    yp = []
-    for j, pc in enumerate(progs):
-        v = m.addVar(vtype=GRB.BINARY, name=f"prog[{j}]")
-        for i in pc.members:
-            m.addConstr(v <= x[i], name=f"prog[{j}]<=x[{i}]")
-        yp.append(v)
-    for i in sorted({i for pc in progs for i in pc.members}):
-        m.addConstr(gp.quicksum(yp[j] for j, pc in enumerate(progs) if i in pc.members) <= 1, name=f"one_prog[{i}]")
-    m.setObjective(gp.quicksum(ts) - gp.quicksum(pc.gain * US * yp[j] for j, pc in enumerate(progs)), GRB.MINIMIZE)
+    m.setObjective(gp.quicksum(ts), GRB.MINIMIZE)
     if hint:
         for i, v in enumerate(hint.get("x", [])):
             x[i].Start = v
@@ -326,7 +315,7 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
     sol["persist"] = persist.getValue() / GB                         # bytes held for the whole step (one layer)
     sol["comp"] = [e.getValue() / US for e in comp]
     sol["comm"] = [e.getValue() / US for e in comm]
-    sol["programs"] = [j for j, v in enumerate(yp) if v.X > 0.5]
+    sol["programs"] = [j for j, pc in enumerate(getattr(p, "programs", ())) if x[pc.candidate].X > 0.5]
     return sol
 
 

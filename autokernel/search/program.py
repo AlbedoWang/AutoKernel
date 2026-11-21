@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import itertools
 import math
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 
 
 @dataclass
@@ -248,13 +248,16 @@ def chain_edges(bodies):
 class ProgCand:
     """a program column of the MILP: chosen window candidates (indices) that run as one persistent kernel"""
     members: tuple
-    gain: float                     # seconds saved against separate launches (model)
+    candidate: int                  # ordinary coverage candidate: placement, time and memory share its Frag
     makespan: float
-    anchors: tuple                  # the members' anchor ops (export / lowering)
+    anchors: tuple
 
 
 def member_spec(c):
     """the general-engine record of a chosen window candidate in its own tensor names, or None"""
+    if c.frag is not None and c.frag.body.impl == "gen":
+        sp = dict(c.frag.body.args)["spec"]
+        return sp if sp.get("kind") == "general" else None
     e = getattr(c, "kernel", None)
     if e is None or getattr(e, "codegen", None) is None or e.codegen[0] != "general":
         return None
@@ -280,7 +283,9 @@ def add_program_columns(p, sol, machine, nprog=132, max_members=8, seen=None):
     for i in chosen:
         c = p.cands[i]
         why = ("not generated" if getattr(c, "provider", "lib") != "gen" else "not general engine" if member_spec(c) is None
-               else "boundary modes" if any(v for v in (c.modes or {}).values()) else None)
+               else "boundary modes" if any(v for v in (c.modes or {}).values())
+               else "optimizer state" if p.g.op_by_name(c.op).phase == "opt"
+               else "unconstructed member" if c.frag is None else None)
         if why:
             log.append(f"{'+'.join(getattr(c, 'window', (c.op,)))}: {why}")
             if len(cur) > 1:
@@ -294,7 +299,7 @@ def add_program_columns(p, sol, machine, nprog=132, max_members=8, seen=None):
             shared = [t for r in cur for t in p.cands[r].outs if t in c.ins]
             same = all(str(c.ins[t]) == str(next(p.cands[r].outs[t] for r in cur if t in p.cands[r].outs)) for t in shared)
             gap = [o for o in p.seq[last_seg + 1:min(pos[o] for o in c.window)]]
-            if gap or not shared or not same or len(cur) >= max_members:
+            if gap or not shared or not same or p.phase_of_seg[c.seg] != p.phase_of_seg[prev.seg] or len(cur) >= max_members:
                 log.append(f"{'+'.join(prev.window)} | {'+'.join(c.window)}: " + ("ops between " + str(gap) if gap else
                            "no edge" if not shared else "layout differs" if not same else "max members"))
                 if len(cur) > 1:
@@ -316,21 +321,103 @@ def add_program_columns(p, sol, machine, nprog=132, max_members=8, seen=None):
             bodies.append(SpecBody(c.window[0], sp, tuple(sp["inputs"]), tuple(sp["outputs"])))
         edges = [(a, b, t) for a, b, t in chain_edges(bodies)
                  if str(p.cands[run[a]].outs.get(t)) == str(p.cands[run[b]].ins.get(t))]
-        times = [p.cands[i].time for i in run]
+        times = [max(0.0, p.cands[i].time - launch) for i in run]
 
         def time_of(t, bodies=bodies, times=times):
             # a member launched alone runs ceil(units / nprog) units back to back per CTA in its time: one unit's time
             b = bodies[t.body]
             return times[t.body] * (t.u1 - t.u0) / max(1, math.ceil(b.units / nprog))
         try:
-            prog, makespan = build_program(bodies, edges, nprog, time_of=time_of)
+            prog, makespan = build_program(bodies, edges, nprog, time_of=time_of, sched="queue")
         except ValueError as ex:
             log.append(f"{[p.cands[i].window for i in run]}: {ex}")
             continue
-        gain = sum(times) - makespan + (len(run) - 1) * launch
-        log.append(f"{[p.cands[i].window for i in run]}: separate {sum(times) * 1e6:.1f} us, makespan {makespan * 1e6:.1f} us, "
-                   f"gain {gain * 1e6:.1f} us")
-        if gain > 0:
-            progs.append(ProgCand(key, gain, makespan, tuple(p.cands[i].window[0] for i in run)))
-            new += 1
+        price = makespan + launch
+        separate = sum(p.cands[i].time for i in run)
+        log.append(f"{[p.cands[i].window for i in run]}: separate {separate * 1e6:.1f} us, program {price * 1e6:.1f} us")
+        if price >= separate:
+            continue
+        from autokernel.mesh.ir import Illegal
+        from autokernel.mesh.frag import LibCall, op_frag
+        from autokernel.search.mesh_problem import Cand, _refresh_transfers
+        members = tuple(p.cands[i].frag for i in run)
+        tilings = {n: t for f in members for n, t in dict(f.body.args)["tilings"]}
+        ops = tuple(n for f in members for n in f.key)
+        try:
+            frag = op_frag(p.g, ops, tilings, {}, LibCall("program", (("members", members), ("program", program_to_json(prog)))))
+        except Illegal as error:
+            log.append(f"{ops}: {error}")
+            continue
+        first = p.cands[run[0]]
+        candidate = Cand(first.op, first.tiling, first.seg, price,
+                         {v.tensor: v.layout for v in frag.ins}, {v.tensor: v.layout for v in frag.outs},
+                         {b.name: b.bytes for b in frag.buffers if b.name in {v.tensor for v in frag.outs}},
+                         cover_tilings={n: t for n, t in tilings.items() if n != first.op}, frag=frag)
+        candidate.provider, candidate.window = "program", ops
+        idx = len(p.cands)
+        p.cands.append(candidate)
+        for n in ops:
+            p.by_op[n].append(idx)
+        progs.append(ProgCand(key, idx, makespan, tuple(dict(f.body.args)["anchor"] for f in members)))
+        new += 1
+    if new:
+        _refresh_transfers(p)
     return new
+
+
+def program_to_json(prog):
+    """The selected task graph and schedule; member bodies are stored by the owning fragment."""
+    return dict(tasks=[dict(asdict(t), wait=[list(w) for w in t.wait], wait_remote=[list(w) for w in t.wait_remote],
+                            signal=sorted(t.signal)) for t in prog.tasks],
+                n_events=prog.n_events, need=list(prog.need), sched=prog.sched,
+                lists=[list(row) for row in prog.lists], makespan=prog.makespan)
+
+
+def program_from_json(data, bodies):
+    return Program(list(bodies), [PTask(t["body"], t["u0"], t["u1"], list(t["wait"]), list(t["wait_remote"]),
+                                      set(t["signal"])) for t in data["tasks"]],
+                   data["n_events"], list(data["need"]), data["sched"], [list(row) for row in data["lists"]], data["makespan"])
+
+
+def program_tables(prog):
+    tasks, wev, wneed, sev, rw, rv = [], [], [], [], [], []
+    for t in prog.tasks:
+        tasks.append([t.body, t.u0, t.u1, len(t.wait), len(wev), len(t.signal), len(sev), len(t.wait_remote), len(rw), 0, 0, 0])
+        for e, n in t.wait:
+            wev.append(e)
+            wneed.append(n)
+        sev += sorted(t.signal)
+        for word, val in t.wait_remote:              # word: a device address (a peer-written flag / progress word)
+            rw.append(int(word))
+            rv.append(int(val))
+    lst, off = [], [0]
+    for l_ in prog.lists:
+        lst += l_
+        off.append(len(lst))
+    return dict(tasks=[v for row in tasks for v in row], wev=wev, wneed=wneed, sev=sev,
+                ev=[0] * max(1, prog.n_events), lst=lst, off=off, order=_topo(prog), qhead=[0], rw=rw, rv=rv)
+
+
+def _topo(prog):
+    """a topological order of the tasks (Kahn, ties by the static schedule's position)"""
+    prods = producers_of(prog.tasks, prog.need)
+    rank = {}
+    for l_ in prog.lists:
+        for k, i in enumerate(l_):
+            rank[i] = k
+    left = {i: len(ps) for i, ps in enumerate(prods)}
+    cons = [[] for _ in prog.tasks]
+    for i, ps in enumerate(prods):
+        for p_ in ps:
+            cons[p_].append(i)
+    ready = sorted([i for i in left if left[i] == 0], key=lambda i: (rank.get(i, 0), i))
+    out = []
+    while ready:
+        i = ready.pop(0)
+        out.append(i)
+        for j in cons[i]:
+            left[j] -= 1
+            if left[j] == 0:
+                ready.append(j)
+        ready.sort(key=lambda i: (rank.get(i, 0), i))
+    return out

@@ -151,7 +151,7 @@ def assignment_from_solution(p, sol) -> Assignment:
                 real[(op, t, str(c.outs[t]))] = Realization("fused_producer:push_lib", chunks=ch)
         # cluster candidates: the covered op's output is consumed in place by the consumer kernel; the schedule
         # still derives its transfer (covered op -> consumer), which the lowering folds
-        if op == c.op:
+        if op == c.op and not (c.frag is not None and c.frag.body.impl == "program"):
             for co in c.cover_tilings:
                 cop = g.op_by_name(co)
                 for yo in cop.outputs:
@@ -241,6 +241,9 @@ def from_solution(p, sol):
                                 outs={t: layout_to_json(l) for t, l in c.outs.items()}, modes={}, spec=dict(e.codegen[1]),
                                 pred_us=c.time * 1e6, analytic_us=c.time * 1e6, analytic_body_us=c.time * 1e6, plan="mirage",
                                 variant="mirage", measure_key=e.measure_key, family=list(e.family_key), alts=[], provider="mirage"))
+            asg.folded -= set(c.window)
+            continue
+        if c.frag is not None and c.frag.body.impl == "program":
             asg.folded -= set(c.window)
             continue
         if getattr(c, "provider", "lib") != "gen":

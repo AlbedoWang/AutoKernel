@@ -181,6 +181,56 @@ def op_frag(g, ops, tilings, edges, impl=None):
     from autokernel.mesh.schedule import order
     from autokernel.mesh.shapes import tile_shape
     from autokernel.runtime.dispatch import leaf_dispatch
+    if isinstance(impl, LibCall) and impl.impl == "program":
+        import math
+        from autokernel.codegen.program import _SpecEm, _param_size
+        from autokernel.mesh.ir import DTYPE_BYTES
+        from autokernel.runtime.alloc import _ceil
+        from autokernel.search.program import SpecBody, program_from_json, program_tables
+        args = dict(impl.args)
+        members = args["members"]
+        if len(members) < 2 or tuple(n for f in members for n in f.key) != tuple(ops) or edges:
+            raise Illegal("persistent program requires its ordered member windows and local boundaries")
+        if any(f.kind != "op" or f.body.impl != "gen" or dict(f.body.args)["spec"].get("kind") != "general"
+               or any(p.mode != "mat" for p in (*f.ins, *f.outs)) or g.op_by_name(f.key[0]).phase == "opt" for f in members):
+            raise Illegal("persistent program members must be local general kernels without optimizer state")
+        seq = order(g)
+        seg = members[0].place.seg
+        if any(f.place.seg < seg or f.env != members[0].env or g.op_by_name(f.key[0]).phase != g.op_by_name(ops[0]).phase
+               for f in members):
+            raise Illegal("persistent program members disagree on placement, phase or environment")
+        ins, outs, buffers = {}, {}, []
+        for i, f in enumerate(members):
+            for port in f.ins:
+                source = outs.get(port.tensor)
+                if source is not None and source != port:
+                    raise Illegal(f"{port.tensor}: internal program edge changes layout")
+                if source is None:
+                    if port.tensor in ins and ins[port.tensor] != port:
+                        raise Illegal(f"{port.tensor}: program requires distinct external layouts")
+                    ins[port.tensor] = port
+            for port in f.outs:
+                if port.tensor in outs or port.tensor in ins:
+                    raise Illegal(f"{port.tensor}: program output is duplicated or read before its producer")
+                outs[port.tensor] = port
+            for b in f.buffers:
+                buffers.append(replace(b, name=f"member:{i}:{b.name}") if b.live == ("run",)
+                               else replace(b, live=("seg", seg, seg)))
+        bodies = [SpecBody(f.key[0], dict(f.body.args)["spec"], tuple(p.tensor for p in f.ins), tuple(p.tensor for p in f.outs))
+                  for f in members]
+        prog = program_from_json(args["program"], bodies)
+        if prog.sched != "queue" or not 0 < len(prog.lists) <= dict(members[0].env)["sms"]:
+            raise Illegal("persistent program requires a queue schedule within its declared SM count")
+        tables = program_tables(prog)
+        allocations = [(f"program:{k}", (max(1, len(v)),), "int64" if k == "rw" else "int32", "local")
+                       for k, v in tables.items()]
+        allocations += [("program:args", (len(members),), "int64", "local")]
+        allocations += [(f"program:param:{i}", (_param_size(_SpecEm(b.spec)) // 8,), "int64", "local") for i, b in enumerate(bodies)]
+        buffers += [BufferSpec(n, _ceil(math.prod(shape) * DTYPE_BYTES[dtype]), space, ("run",))
+                    for n, shape, dtype, space in allocations]
+        args.update(anchor=seq[seg], tilings=tuple(tilings.items()), tables=tables, allocations=tuple(allocations))
+        return Frag("op", tuple(ops), Place(seg, (seg,), (seg,)), tuple(ins.values()), tuple(outs.values()),
+                    LibCall("program", tuple(args.items())), None, tuple(buffers), frozenset(), members[0].env)
     if isinstance(impl, LibCall) and impl.impl == "gen":
         import math
         from autokernel.codegen.adapters import in_kernel_waits
@@ -612,10 +662,12 @@ def frag_to_json(frag):
     if frag.kind == "xfer":
         args["transfer"] = transfer_to_json(args["transfer"])
     else:
-        if frag.body.impl == "gen":
+        if frag.body.impl in ("gen", "program"):
             args["tilings"] = [(n, tiling_to_json(t)) for n, t in args["tilings"]]
         else:
             args["tiling"] = tiling_to_json(args["tiling"])
+        if frag.body.impl == "program":
+            args["members"] = [frag_to_json(f) for f in args["members"]]
         if frag.steps is not None:
             args["step_real"] = asdict(args["step_real"])
     return dict(kind=frag.kind, key=frag.key, place=asdict(frag.place), ins=[port(p) for p in frag.ins],
@@ -638,7 +690,8 @@ def frag_from_json(data):
     place = data["place"]
     from autokernel.mesh.steps import StepReal
     codecs = {"transfer": transfer_from_json, "tiling": tiling_from_json, "step_real": lambda v: StepReal(**v),
-              "tilings": lambda v: tuple((n, tiling_from_json(t)) for n, t in v)}
+              "tilings": lambda v: tuple((n, tiling_from_json(t)) for n, t in v),
+              "members": lambda v: tuple(frag_from_json(f) for f in v)}
     args = tuple((k, codecs[k](v) if k in codecs else tuples(v))
                  for k, v in data["body"]["args"].items())
     frag = Frag(data["kind"], tuples(data["key"]), Place(place["seg"], tuples(place["issue"]), tuples(place["live"])),

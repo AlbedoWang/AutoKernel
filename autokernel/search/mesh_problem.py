@@ -222,6 +222,22 @@ def build(g: Graph, m, tab, mem_cap=float("inf"), d_max=3, realizations=("lib", 
         extra_candidates(g, cands, by_op, pos, fixed_inputs)
     for n in seq:
         by_op.setdefault(n, [])                 # an op with no executable candidate makes coverage infeasible
+    pr = Problem(g, seq, pos, cands, by_op, resident, [], {}, phase_of_seg, nfwd, gamma, scale, mem_cap,
+                 0.0, d_max, allow_recompute, set(), fixed_inputs)
+    pr.periodic = periodic
+    pr.output_layouts = dict(output_layouts or {})
+    pr._transfer_args = (m, realizations, extra_xfer)
+    _refresh_transfers(pr)
+    return pr
+
+
+def _refresh_transfers(p):
+    """Rebuild boundary choices after adding ordinary coverage columns, including persistent programs."""
+    g, seq, pos, cands, by_op = p.g, p.seq, p.pos, p.cands, p.by_op
+    resident, fixed_inputs = p.resident, p.fixed_inputs
+    phase_of_seg, nfwd, d_max = p.phase_of_seg, p.nfwd, p.d_max
+    periodic, output_layouts = p.periodic, p.output_layouts
+    m, realizations, extra_xfer = p._transfer_args
     # needs: (tensor, phase, dst) with consumer candidates
     needs = {}
     for ci, c in enumerate(cands):
@@ -357,12 +373,7 @@ def build(g: Graph, m, tab, mem_cap=float("inf"), d_max=3, realizations=("lib", 
                 frag = replace(frag, body=replace(frag.body, args=(*frag.body.args, ("via_need", True))))
                 xfers.append(Xfer(ph, real, 0.0, 0, c_last, p_seg,
                                   frag.place, rs, rs.describe(), True, frag=frag))
-    base = 0.0
-    pr = Problem(g, seq, pos, cands, by_op, resident, xfers, needs, phase_of_seg, nfwd, gamma, scale, mem_cap,
-                 base, d_max, allow_recompute, saved, fixed_inputs)
-    pr.periodic = periodic
-    pr.output_layouts = dict(output_layouts or {})
-    return pr
+    p.needs, p.xfers, p.saved_tensors = needs, xfers, saved
 
 
 # ----------------------------------------------------------------------------------------------- evaluation
