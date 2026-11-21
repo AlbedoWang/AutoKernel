@@ -144,6 +144,20 @@ def xfer_frag(g, tensor, src, dst, real, p_seg, cons_segs, phases, periodic=Fals
                 args.append(("lse_pos", tuple(stat_dims(g, tensor, stat))))
         except NotImplementedError as error:
             raise Illegal(str(error)) from error
+        producer = g.producer(src.tensor)
+        if producer is not None and tr.merge_axis:
+            from autokernel.mesh.partial import partial_contract
+            from autokernel.codegen.fold import normalized_fields
+            contract = partial_contract(g, producer, src.tensor, tr.merge_axis)
+            if contract is None:
+                raise Illegal(f"{tensor}: normalized merge has no expression contract")
+            try:
+                _, _, value = normalized_fields(contract)
+            except ValueError as error:
+                raise Illegal(f"{tensor}: {error}") from error
+            if (value is not None) != (stat is not None):
+                raise Illegal(f"{tensor}: normalized merge fields differ from its statistic ports")
+            args.append(("merge_contract", _contract_to_json(contract)))
     buffers = () if tr.identity else (BufferSpec("dst", alloc_bytes(g, dst), "local", ("xfer",)),)
     if tr.identity and (tr.pattern == "slice" or tr.embed):
         from autokernel.mesh.regions import owned, region_copy

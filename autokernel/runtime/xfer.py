@@ -15,6 +15,7 @@ import torch.distributed as dist
 
 from autokernel.mesh.ir import Graph, Layout
 from autokernel.mesh.regions import full, owned
+from autokernel.runtime.merge import _scratch, lse_couple_, lse_fold_
 
 _PG = {}
 
@@ -65,14 +66,14 @@ class RegionCopy:
             o.copy_(v)
         return out
 
-    def put(self, x, val, add=False, workspace=None):
+    def put(self, x, val, add=False, workspace=None, contract=None):
         """write (add: accumulate; add="lse": log-sum-exp fold) the dense `val` of `sub` into x (which holds `tile`)"""
         for combo in itertools.product(*self.runs):
             d_, v = x, val
             for d, (t_off, ln, s_off) in enumerate(combo):
                 d_, v = d_.narrow(d, t_off, ln), v.narrow(d, s_off, ln)
             if add == "lse":
-                lse_fold_(d_, v, workspace)
+                lse_fold_(d_, v, workspace, contract)
             elif add == "max":
                 torch.maximum(d_, v, out=d_)
             elif add:
@@ -81,57 +82,7 @@ class RegionCopy:
                 d_.copy_(v)
 
 
-def _scratch(workspace, name, shape, like, dtype=None):
-    dtype = dtype or like.dtype
-    if workspace is None:                         # legacy callers without constructed allocation bindings
-        return torch.empty(shape, dtype=dtype, device=like.device)
-    value = workspace[name]
-    if dtype == torch.bool:
-        value = value.view(torch.bool)             # packed byte mask inside a declared int32 allocation
-    elif value.dtype != dtype:
-        raise ValueError(f"{name}: workspace dtype {value.dtype} differs from {dtype}")
-    return value.reshape(-1).narrow(0, 0, _numel(shape)).view(shape)
-
-
-def lse_fold_(dst, v, workspace=None):
-    """Stable log-sum-exp using declared fp32 temporaries; two -inf contributions remain -inf."""
-    a, b, m = (_scratch(workspace, f"merge:{name}", dst.shape, dst, torch.float32) for name in ("a", "b", "m"))
-    a.copy_(dst)
-    b.copy_(v)
-    torch.maximum(a, b, out=m)
-    m.nan_to_num_(nan=0.0, posinf=0.0, neginf=0.0)
-    a.sub_(m).exp_()
-    b.sub_(m).exp_()
-    a.add_(b).log_().add_(m)
-    dst.copy_(a)
-
-
-def lse_couple_(o_acc, l_acc, o, l, pos, workspace=None):
-    """Merge normalized partials with their statistics, reusing declared fp32 intermediates."""
-    a, b, m, total = (_scratch(workspace, f"merge:{name}", l_acc.shape, l_acc, torch.float32)
-                      for name in ("a", "b", "m", "s"))
-    value = _scratch(workspace, "merge:value", o_acc.shape, o_acc, torch.float32)
-    empty = _scratch(workspace, "merge:mask", l_acc.shape, l_acc, torch.bool)
-    a.copy_(l_acc)
-    b.copy_(l)
-    torch.maximum(a, b, out=m)
-    m.nan_to_num_(nan=0.0, posinf=0.0, neginf=0.0)
-    a.sub_(m).exp_()
-    b.sub_(m).exp_()
-    torch.add(a, b, out=total)
-    torch.gt(total, 0, out=empty)
-    empty.logical_not_()
-    total.masked_fill_(empty, 1)
-    a.div_(total)
-    b.div_(total)
-    shape = [o_acc.shape[d] if d in pos else 1 for d in range(o_acc.dim())]
-    o_acc.mul_(a.reshape(shape))
-    value.copy_(o).nan_to_num_().mul_(b.reshape(shape))
-    o_acc.add_(value)
-    l_acc.copy_(m).add_(total.log_()).masked_fill_(empty, -float("inf"))
-
-
-def couple_put(runs, pos, o_acc, l_acc, o_val, l_val, workspace=None):
+def couple_put(runs, pos, o_acc, l_acc, o_val, l_val, workspace=None, contract=None):
     """Merge corresponding value/statistic pieces using the saved region runs."""
     for combo in itertools.product(*runs):
         do, vo, dl, vl = o_acc, o_val, l_acc, l_val
@@ -140,7 +91,7 @@ def couple_put(runs, pos, o_acc, l_acc, o_val, l_val, workspace=None):
             if d in pos:
                 j = pos.index(d)
                 dl, vl = dl.narrow(j, t_off, ln), vl.narrow(j, s_off, ln)
-        lse_couple_(do, dl, vo, vl, pos, workspace)
+        lse_couple_(do, dl, vo, vl, pos, workspace, contract)
 
 
 def take_region(g, t, x, tile, sub):
@@ -151,10 +102,11 @@ def take_region(g, t, x, tile, sub):
 class XferExec:
     """Bind a rank's constructed collective/copy program and its arena workspaces."""
 
-    def __init__(self, g: Graph, tr, rank: int, *, spec=None, workspace=None):
+    def __init__(self, g: Graph, tr, rank: int, *, spec=None, workspace=None, contract=None):
         from autokernel.mesh.transfer import execution_spec
         spec = execution_spec(g, tr, rank) if spec is None else spec
         self.g, self.tr, self.rank, self.workspace = g, tr, rank, workspace
+        self.contract = contract
         self.G, self.grp = tuple(spec["group"]), tuple(spec["ranks"])
         self.pg = groups(g.mesh, rank)[self.G] if self.G else None
         self.embed_off, self.merge, self.lse = spec["embed_off"], spec["merge"], spec["lse"]
@@ -223,14 +175,15 @@ class XferExec:
             else:
                 dst.zero_()
             if self.own is not None:
-                self.own[1].put(dst, self._take("own", self.own[0], src), add=mode, workspace=self.workspace)
+                self.own[1].put(dst, self._take("own", self.own[0], src), add=mode, workspace=self.workspace,
+                                contract=self.contract)
         elif self.own is not None:
             self.own[1].put(dst, self._take("own", self.own[0], src))
         off = 0
         for ps in self.recv:
             for rc in ps:
                 n = _numel(rc.shape)
-                rc.put(dst, rbuf[off:off + n].view(rc.shape), add=mode, workspace=self.workspace)
+                rc.put(dst, rbuf[off:off + n].view(rc.shape), add=mode, workspace=self.workspace, contract=self.contract)
                 off += n
 
 
@@ -247,7 +200,7 @@ class XferExec:
             if self.broadcast_stat:
                 shape = [ov.shape[d] if d in self.pos else 1 for d in range(ov.dim())]
                 lv = lv.reshape(shape).expand(ov.shape)
-            couple_put(runs, pos, oacc, lacc, ov, lv, self.workspace)
+            couple_put(runs, pos, oacc, lacc, ov, lv, self.workspace, self.contract)
         if self.own is not None:
             put(self.own[1].runs, self._take("own", self.own[0], src), self._take("lown", self.lown, lsrc))
         off = offl = 0

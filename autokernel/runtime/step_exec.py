@@ -82,8 +82,10 @@ class StepExec:
             view = call["views"][it.rank]
             self.view = (RegionCopy(spec=view["region"]) if view["region"] else None, view["zero"])
         elif "execution" in call:
+            from autokernel.mesh.frag import _contract_from_json
             workspace = {name: it.buf[bid] for name, bid in a["workspace"].items()}
-            self.mover = XferExec(it.g, call["transfer"], it.rank, spec=call["execution"][it.rank], workspace=workspace)
+            self.mover = XferExec(it.g, call["transfer"], it.rank, spec=call["execution"][it.rank], workspace=workspace,
+                                  contract=_contract_from_json(call.get("merge_contract")))
         elif not call["transfer"].identity:
             raise ValueError("transfer has no constructed mover binding")
 

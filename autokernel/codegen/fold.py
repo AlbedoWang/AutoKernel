@@ -51,6 +51,31 @@ def fold_sum_stmt(field, v, norm=None, ty="float"):
 
 
 # ----------------------------------------------------------------------------------------------- merge of two states
+def merge_groups(contract):
+    """Independent maxima with their rescaled sums, followed by independent sums; shared by both backends."""
+    return ([(a, tuple(b for b in contract.accs if b.norm is a)) for a in contract.accs
+             if a.kind == "max" and a.norm is None],
+            tuple(a for a in contract.accs if a.kind == "sum" and a.norm is None))
+
+
+def normalized_fields(contract):
+    """Bind finalized (value, log-normalizer) leaves to a contract's raw fields in the unit-normalizer gauge."""
+    from autokernel.kernel.expr import struct_key
+    if contract is None:
+        raise ValueError("normalized leaf has no expression contract")
+    groups, independent = merge_groups(contract)
+    if len(groups) != 1 or independent:
+        raise ValueError("normalized leaf requires one maximum and its rescaled sums")
+    maximum, sums = groups[0]
+    denominators = [a for a in sums if not a.pulled and struct_key(a.operand) == struct_key(a.coupled_factor)]
+    if len(denominators) != 1 or len(sums) not in (1, 2):
+        raise ValueError("normalized leaf requires one denominator and at most one value field")
+    denominator = denominators[0]
+    if any(a.g != denominator.g for a in sums):
+        raise ValueError("normalized leaf fields require the same exponential base")
+    return maximum, denominator, next((a for a in sums if a is not denominator), None)
+
+
 def merge_max_stmts(L, R, sl_out, sr_out, g, ty="float"):
     """for one element of a max field: the merged max into L, the two scales its coupled sums use"""
     return [f"{{ const {ty} _m = {max_expr(L, R, ty)};",
@@ -71,24 +96,26 @@ def merge_c_function(contract, spans, name="ak_merge", ty="double"):
     args = ", ".join(f"{ty}* L{i}, const {ty}* R{i}" for i in range(len(accs)))
     idx = {a.name: i for i, a in enumerate(accs)}
     out = [f"void {name}({args}) {{"]
-    maxes = [a for a in accs if a.kind == "max" and a.norm is None]
-    for a in maxes:
+    groups, independent = merge_groups(contract)
+    for a, coupled in groups:
         i = idx[a.name]
         n = spans[a.name][0]
-        coupled = [b for b in accs if b.norm is a]
         out.append(f"  for (long e = 0; e < {n}; ++e) {{")
-        out.append(f"    {ty} sl, sr;")
-        out += ["    " + s for s in merge_max_stmts(f"L{i}[e]", f"R{i}[e]", "sl", "sr", getattr(a, "_g", "exp"), ty)]
+        out.append(f"    const {ty} ml = L{i}[e], mr = R{i}[e], m = {max_expr('ml', 'mr', ty)};")
+        bases = list(dict.fromkeys(b.g for b in coupled))
+        for k, g in enumerate(bases):
+            out.append(f"    const {ty} sl{k} = {scale_expr('ml', 'm', g, ty)}, sr{k} = {scale_expr('mr', 'm', g, ty)};")
         for b in coupled:
             j = idx[b.name]
             inner = spans[b.name][1]
-            out.append(f"    for (long q = 0; q < {inner}; ++q) {merge_sum_stmt(f'L{j}[e * {inner} + q]', f'R{j}[e * {inner} + q]', 'sl', 'sr')}")
+            k = bases.index(b.g)
+            out.append(f"    for (long q = 0; q < {inner}; ++q) {merge_sum_stmt(f'L{j}[e * {inner} + q]', f'R{j}[e * {inner} + q]', f'sl{k}', f'sr{k}')}")
+        out.append(f"    L{i}[e] = m;")
         out.append("  }")
-    for a in accs:
-        if a.kind == "sum" and a.norm is None:
-            i = idx[a.name]
-            n = spans[a.name][0] * spans[a.name][1]
-            out.append(f"  for (long e = 0; e < {n}; ++e) {merge_sum_stmt(f'L{i}[e]', f'R{i}[e]')}")
+    for a in independent:
+        i = idx[a.name]
+        n = spans[a.name][0] * spans[a.name][1]
+        out.append(f"  for (long e = 0; e < {n}; ++e) {merge_sum_stmt(f'L{i}[e]', f'R{i}[e]')}")
     out.append("}")
     return "\n".join(out)
 

@@ -348,12 +348,13 @@ def execution_spec(g: Graph, tr: Transfer, rank: int, program=None):
         alloc("lacc", spec["stat_shape"], "fp32")
         lp = ([spec["lown"]] if spec["lown"] else []) + [rc for ps in spec["lrecv"] for rc in ps]
         ns = size if spec["broadcast_stat"] else max((math.prod(rc["shape"]) for rc in lp), default=0)
-        for name in ("merge:m", "merge:a", "merge:b", "merge:s"):
+        for name in ("merge:m", "merge:a", "merge:b", "merge:s", "merge:input", "merge:state"):
             alloc(name, (ns,), "fp32")
         alloc("merge:value", (size,), "fp32")
         alloc("merge:mask", ((ns + 3) // 4,), "int32")
     elif lse:
-        for name in ("merge:m", "merge:a", "merge:b"):
+        for name in ("merge:m", "merge:a", "merge:b", "merge:s", "merge:input", "merge:state", "merge:value"):
             alloc(name, (size,), "fp32")
+        alloc("merge:mask", ((size + 3) // 4,), "int32")
     spec["allocations"] = tuple(allocations)
     return spec

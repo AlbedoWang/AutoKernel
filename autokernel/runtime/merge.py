@@ -1,8 +1,7 @@
-"""Generated merge kernel of the serial executor:
-one pass that folds a step's attention result (O_c, lse_c) into the carried state (O, lse) by log-sum-exp.
+"""Host execution of contract merges with declared scratch and named-axis state fields.
 
-O: (B, H, S, D) fp32 normalized output, L: (B, H, S, 1) fp32; O_c any float dtype; every operand may be a strided
-view (slices of the state along S, cuDNN's BSHD output) as long as D is contiguous.
+Normalized library outputs are lifted to raw fields, folded and finalized. Older serial plans without a saved
+contract retain their Triton merge leaf for (B,H,S,D) outputs and (B,H,S,1) log-normalizers.
 """
 from __future__ import annotations
 
@@ -40,8 +39,11 @@ def _lse_merge_k(O, L, OC, LC, n_rows, H, S,
     tl.store(l_ptr, newl, mask=m)
 
 
-def lse_merge(o, l, oc, lc):
+def lse_merge(o, l, oc, lc, workspace=None, contract=None):
     """(o, l) <- log-sum-exp merge with (oc, lc) in place.  o: (B,H,S,D) fp32, l: (B,H,S,1) fp32 (views allowed)"""
+    if contract is not None:
+        return lse_couple_(o, l.reshape(o.shape[:-1]), oc, lc.reshape(oc.shape[:-1]),
+                           tuple(range(o.dim() - 1)), workspace, contract)
     B, H, S, D = o.shape
     ok = (o.is_cuda and o.dtype == torch.float32 and l.dtype == torch.float32 and D & (D - 1) == 0 and D <= 256
           and o.stride(3) == 1 and oc.stride(3) == 1)
@@ -64,3 +66,137 @@ def _torch_merge(o, l, oc, lc):
     Ls = torch.where(torch.isinf(L), torch.zeros_like(L), L)
     o.mul_(torch.exp(l - Ls)).add_(oc * torch.exp(lc - Ls))
     l.copy_(L)
+
+
+def _scratch(workspace, name, shape, like, dtype=None):
+    import math
+    dtype = dtype or like.dtype
+    if workspace is None:                         # legacy plans without allocation declarations
+        return torch.empty(shape, dtype=dtype, device=like.device)
+    value = workspace[name]
+    if dtype == torch.bool:
+        value = value.view(torch.bool)
+    elif value.dtype != dtype:
+        raise ValueError(f"{name}: workspace dtype {value.dtype} differs from {dtype}")
+    return value.reshape(-1).narrow(0, 0, math.prod(shape)).view(shape)
+
+
+def _align(value, axes, target):
+    present = tuple(a for a in target if a in axes)
+    if set(present) != set(axes):
+        raise ValueError("contract normalizer has axes absent from its value field")
+    value = value.permute(tuple(axes.index(a) for a in present))
+    sizes = dict(zip(present, value.shape))
+    return value.reshape(tuple(sizes.get(a, 1) for a in target))
+
+
+def merge_fields(contract, left, right, axes, workspace):
+    """Host backend: merge raw fields into left using declared scratch and named-axis broadcasting."""
+    from autokernel.codegen.fold import merge_groups
+    groups, independent = merge_groups(contract)
+    for maximum, sums in groups:
+        ml, mr = left[maximum.name], right[maximum.name]
+        if not sums:
+            torch.maximum(ml, mr, out=ml)
+            continue
+        merged = _scratch(workspace, "merge:m", ml.shape, ml, torch.float32)
+        sa, sb = (_scratch(workspace, f"merge:{side}", ml.shape, ml, torch.float32) for side in ("a", "b"))
+        empty = _scratch(workspace, "merge:mask", ml.shape, ml, torch.bool)
+        torch.maximum(ml, mr, out=merged)
+        for base in dict.fromkeys(a.g for a in sums):
+            for old, scale in ((ml, sa), (mr, sb)):
+                torch.sub(old, merged, out=scale)
+                torch.eq(old, -float("inf"), out=empty)
+                scale.masked_fill_(empty, -float("inf"))
+                {"exp": scale.exp_, "exp2": scale.exp2_}[base]()
+            for a in (a for a in sums if a.g == base):
+                target = left[a.name]
+                value = _scratch(workspace, "merge:value", target.shape, target, torch.float32)
+                if isinstance(right[a.name], (int, float)):
+                    value.fill_(right[a.name])
+                else:
+                    value.copy_(right[a.name])
+                src_axes, dst_axes = axes[maximum.name], axes[a.name]
+                torch.eq(ml, -float("inf"), out=empty)
+                target.masked_fill_(_align(empty, src_axes, dst_axes), 0)
+                target.mul_(_align(sa, src_axes, dst_axes))
+                torch.eq(mr, -float("inf"), out=empty)
+                value.masked_fill_(_align(empty, src_axes, dst_axes), 0)
+                value.mul_(_align(sb, src_axes, dst_axes))
+                target.add_(value)
+        ml.copy_(merged)
+    for a in independent:
+        left[a.name].add_(right[a.name])
+
+
+def _normalized_merge(contract, l_acc, l, workspace, o_acc=None, o=None, pos=()):
+    """Lift finalized leaves to raw contract fields, merge, then finalize back to their public outputs."""
+    import math
+    from autokernel.codegen.fold import normalized_fields
+    maximum, denominator, value = normalized_fields(contract)
+    if (value is not None) != (o_acc is not None):
+        raise ValueError("normalized merge operands differ from the contract's value fields")
+    state = _scratch(workspace, "merge:state", l_acc.shape, l_acc, torch.float32).copy_(l_acc)
+    total = _scratch(workspace, "merge:s", l_acc.shape, l_acc, torch.float32).fill_(1)
+    incoming = _scratch(workspace, "merge:input", l_acc.shape, l_acc, torch.float32).copy_(l)
+    base2 = denominator.g == "exp2"
+    if base2:
+        state.mul_(1 / math.log(2.0))
+        incoming.mul_(1 / math.log(2.0))
+    left = {maximum.name: state, denominator.name: total}
+    right = {maximum.name: incoming, denominator.name: 1.0}
+    stat_axes = tuple(pos) if value is not None else tuple(range(l_acc.dim()))
+    axes = {maximum.name: stat_axes, denominator.name: stat_axes}
+    if value is not None:
+        left[value.name], right[value.name] = o_acc, o
+        axes[value.name] = tuple(range(o_acc.dim()))
+    merge_fields(contract, left, right, axes, workspace)
+    empty = _scratch(workspace, "merge:mask", l_acc.shape, l_acc, torch.bool)
+    torch.eq(total, 0, out=empty)
+    total.masked_fill_(empty, 1)
+    if value is not None:
+        o_acc.div_(_align(total, stat_axes, axes[value.name]))
+    if base2:
+        state.mul_(math.log(2.0))
+    state.add_(total.log_()).masked_fill_(empty, -float("inf"))
+    l_acc.copy_(state)
+
+
+def lse_fold_(dst, v, workspace=None, contract=None):
+    if contract is not None:
+        return _normalized_merge(contract, dst, v, workspace)
+    a, b, m = (_scratch(workspace, f"merge:{name}", dst.shape, dst, torch.float32) for name in ("a", "b", "m"))
+    a.copy_(dst)
+    b.copy_(v)
+    torch.maximum(a, b, out=m)
+    m.nan_to_num_(nan=0.0, posinf=0.0, neginf=0.0)
+    a.sub_(m).exp_()
+    b.sub_(m).exp_()
+    a.add_(b).log_().add_(m)
+    dst.copy_(a)
+
+
+def lse_couple_(o_acc, l_acc, o, l, pos, workspace=None, contract=None):
+    if contract is not None:
+        return _normalized_merge(contract, l_acc, l, workspace, o_acc, o, pos)
+    a, b, m, total = (_scratch(workspace, f"merge:{name}", l_acc.shape, l_acc, torch.float32)
+                      for name in ("a", "b", "m", "s"))
+    value = _scratch(workspace, "merge:value", o_acc.shape, o_acc, torch.float32)
+    empty = _scratch(workspace, "merge:mask", l_acc.shape, l_acc, torch.bool)
+    a.copy_(l_acc)
+    b.copy_(l)
+    torch.maximum(a, b, out=m)
+    m.nan_to_num_(nan=0.0, posinf=0.0, neginf=0.0)
+    a.sub_(m).exp_()
+    b.sub_(m).exp_()
+    torch.add(a, b, out=total)
+    torch.gt(total, 0, out=empty)
+    empty.logical_not_()
+    total.masked_fill_(empty, 1)
+    a.div_(total)
+    b.div_(total)
+    shape = [o_acc.shape[d] if d in pos else 1 for d in range(o_acc.dim())]
+    o_acc.mul_(a.reshape(shape))
+    value.copy_(o).nan_to_num_().mul_(b.reshape(shape))
+    o_acc.add_(value)
+    l_acc.copy_(m).add_(total.log_()).masked_fill_(empty, -float("inf"))

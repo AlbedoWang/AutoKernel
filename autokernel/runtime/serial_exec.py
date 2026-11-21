@@ -23,7 +23,7 @@ import torch
 import torch.distributed as dist
 
 from autokernel.runtime import lib
-from autokernel.runtime.merge import lse_merge
+from autokernel.runtime.merge import lse_couple_, lse_merge
 from autokernel.runtime.sync import wait_value, write_value
 from autokernel.runtime.xfer import RegionCopy
 from autokernel.mesh.ir import Graph, Tiling
@@ -126,6 +126,8 @@ class SerialExec:
             frag = serial_frag(typed, op, tl, real, mover)
         self.frag = frag
         self.description = desc = dict(frag.body.args)
+        from autokernel.mesh.frag import _contract_from_json
+        self.merge_contract = _contract_from_json(desc.get("merge_contract"))
         self.tl, self.real = desc["tiling"], desc["step_real"]
         state = dict(desc["ranks"][rank])
         self.sp = sp = frag.steps.plan
@@ -212,6 +214,9 @@ class SerialExec:
                       for j, t in enumerate(sp.arrive)} if self.T > self.c else {}
         self.acc = {o: alloc(f"acc:{j}").zero_() for j, o in enumerate(op.outputs) if f"acc:{j}" in self.allocations}
         self.acc4 = {o: alloc(f"acc4:{j}").zero_() for j, o in enumerate(op.outputs) if f"acc4:{j}" in self.allocations}
+        self.merge_workspace = {name: alloc(name) for name in self.allocations if name.startswith("merge:")} or None
+        self.delivery_merge = {name.removeprefix("delivery:"): alloc(name) for name in self.allocations
+                               if name.startswith("delivery:merge:")} or None
         self.pack_dt = None
         if self.packed:
             def views(flat):
@@ -405,7 +410,8 @@ class SerialExec:
             l32 = torch.full(qh.shape[:3] + (1,), -math.inf, dtype=torch.float32, device=qh.device)
         for ro, rn, co, cn, cz in ps:
             oc, lc = self._piece(qh[:, :, ro:ro + rn], kh[:, :, co:co + cn], vh[:, :, co:co + cn], cz)
-            lse_merge(o32[:, :, ro:ro + rn], l32[:, :, ro:ro + rn], oc, lc)
+            lse_merge(o32[:, :, ro:ro + rn], l32[:, :, ro:ro + rn], oc, lc,
+                      self.merge_workspace, self.merge_contract)
         if oo in self.acc4:
             return {}
         return {oo: lib._from4(g, op, oo, o32, _meta(self.val_region(oo, s))),
@@ -437,25 +443,16 @@ class SerialExec:
             d[2][:, :, co:co + cn] += lib._gqa_sum(c_, Hk)
         return {o: lib._from4(g, op, o, v, _meta(self.val_region(o, s))) for o, v in zip(op.outputs, d) if o not in self.acc4}
 
-    def lse_fold(self, o, l, oc, lc):
+    def lse_fold(self, o, l, oc, lc, workspace=None):
         """(o, l) <- log-sum-exp merge with (oc, lc), in the operand layout (o normalized, fp32)"""
-        g, op = self.g, self.op
-        L = torch.logaddexp(l, lc)
-        Ls = torch.where(torch.isinf(L), torch.zeros_like(L), L)
-        wa, wb = self._bcast(torch.exp(l - Ls)), self._bcast(torch.exp(lc - Ls))
-        oo = op.outputs[0]
-        lib._split(g, oo, o).mul_(wa).add_(lib._split(g, oo, oc) * wb)
-        l.copy_(L)
-
-    def _bcast(self, w):
-        """an L-shaped tensor viewed to broadcast against O's leaf view"""
         g, op = self.g, self.op
         oo, lo = op.outputs
         la, oa = lib._op_axes(g, op, lo), lib._op_axes(g, op, oo)
         keep = [a for a in oa if a in la]
-        wl = lib._split(g, lo, w).permute([la.index(a) for a in keep])
-        sizes = dict(zip(keep, wl.shape))
-        return wl.reshape([sizes.get(a, 1) for a in oa])
+        order = [la.index(a) for a in keep]
+        lse_couple_(lib._split(g, oo, o), lib._split(g, lo, l).permute(order),
+                    lib._split(g, oo, oc), lib._split(g, lo, lc).permute(order), tuple(oa.index(a) for a in keep),
+                    workspace if workspace is not None else self.merge_workspace, self.merge_contract)
 
     # ------------------------------------------------------------------------------------------- rule-3 delivery
     def deliver(self, s, slot):
@@ -492,7 +489,8 @@ class SerialExec:
         oo, lo = self.op.outputs
         ro, rl = self.rc_own[(j, oo)], self.rc_own[(j, lo)]
         o_dst, l_dst = ro.take(self.acc[oo]), rl.take(self.acc[lo])
-        self.lse_fold(o_dst, l_dst, rxv[oo].float().reshape(o_dst.shape), rxv[lo].float().reshape(l_dst.shape))
+        self.lse_fold(o_dst, l_dst, rxv[oo].float().reshape(o_dst.shape), rxv[lo].float().reshape(l_dst.shape),
+                      self.delivery_merge)
         if not _is_view(ro):
             ro.put(self.acc[oo], o_dst)
         if not _is_view(rl):

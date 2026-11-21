@@ -38,6 +38,19 @@ def _serial_state(g, op, tl, real, program, mover):
     partials = [o for o, rule in sp.out_rule.items() if rule == "partial"]
     accs = [o for o, rule in sp.out_rule.items() if rule == "accumulate"]
     site = real.merge_site if partials else None
+    merge_contract = None
+    if op.kind == "attention" and op.spec.get("norm", "softmax") == "softmax":
+        from autokernel.mesh.partial import partial_contract
+        from autokernel.mesh.frag import _contract_to_json
+        from autokernel.codegen.fold import normalized_fields
+        contract = partial_contract(g, op, op.outputs[0], op.spec.get("key_axis", "k"))
+        try:
+            _, _, value = normalized_fields(contract)
+        except ValueError as error:
+            raise Illegal(f"{op.name}: {error}") from error
+        if value is None:
+            raise Illegal(f"{op.name}: normalized serial output has no value field")
+        merge_contract = _contract_to_json(contract)
     ce = mover == "ce" and real.route == "owner" and bool(sp.arrive) and T > c
     ce_push = mover == "ce" and site == "owner_acc" and T > c
     xr = {(r, s): step_x_ranges(g, sp, r, s) for r in range(g.mesh.world) for s in range(T)}
@@ -129,8 +142,16 @@ def _serial_state(g, op, tl, real, program, mover):
                 for s in range(T - c, T):
                     for o in partials:
                         _copy(fin[o], vals[s, o])
+        if merge_contract is not None:
+            oo, lo = op.outputs
+            sizes = {o: max(math.prod(_shape(reg)) for reg in (fin[o], *(vals[s, o] for s in range(T)))) for o in (oo, lo)}
+            for prefix in (("merge", "delivery:merge") if site == "owner_acc" else ("merge",)):
+                for name in ("m", "a", "b", "s", "input", "state"):
+                    alloc(f"{prefix}:{name}", (sizes[lo],), "fp32")
+                alloc(f"{prefix}:value", (max(sizes.values()),), "fp32")
+                alloc(f"{prefix}:mask", ((sizes[lo] + 3) // 4,), "int32")
         ranks.append(tuple((k, tuple(v.items()) if isinstance(v, dict) else tuple(v)) for k, v in
                            dict(home=home, fin_reg=fin, base_reg=base, in_regions=ins, val_regions=vals,
                                 fetches=fetches, pulls=pulls, allocations=allocations, packed=packed, stat4=stat4).items()))
-    return dict(B=B, ce=ce, ce_push=ce_push, tax=tuple(tax.items()), ranks=tuple(ranks),
+    return dict(B=B, ce=ce, ce_push=ce_push, tax=tuple(tax.items()), ranks=tuple(ranks), merge_contract=merge_contract,
                 x_ranges=tuple(tuple(xr[r, s] for s in range(T)) for r in range(g.mesh.world)))

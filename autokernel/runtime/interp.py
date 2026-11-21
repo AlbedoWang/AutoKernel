@@ -351,7 +351,7 @@ class Interpreter:
         a = t.args
         ex = self.xfers.get(t.id)
         if ex is None:
-            spec, workspace = None, None
+            spec, workspace, contract = None, None, None
             if "frag" in a:
                 from autokernel.mesh.frag import frag_from_json
                 frag = frag_from_json(a["frag"])
@@ -364,12 +364,14 @@ class Interpreter:
                     view = call["views"][self.rank]
                     ex = self.xfers[t.id] = (RegionCopy(spec=view["region"]) if view["region"] else None, view["zero"])
                 elif "execution" in call:
+                    from autokernel.mesh.frag import _contract_from_json
                     spec = call["execution"][self.rank]
                     workspace = {name: self.buf[bid] for name, bid in a["workspace"].items()}
+                    contract = _contract_from_json(call.get("merge_contract"))
             else:                                  # legacy lowered plans saved only the block moves
                 tr = transfer_from_json(a["transfer"])
             if ex is None:
-                ex = self.xfers[t.id] = XferExec(self.g, tr, self.rank, spec=spec, workspace=workspace)
+                ex = self.xfers[t.id] = XferExec(self.g, tr, self.rank, spec=spec, workspace=workspace, contract=contract)
         src, dst = self._input(a["src"], a.get("src_view", {})), self.buf[a["dst"]]
         if isinstance(ex, tuple):
             region, zero = ex
