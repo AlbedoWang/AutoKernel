@@ -94,7 +94,11 @@ def test_absorbed_and_serial_tasks_do_not_claim_an_ordinary_body(name):
     plan = lower(g, export.plan_from_json(data))
     for task in plan.tasks:
         if "frag" in task.args:
-            assert frag_from_json(task.args["frag"]).kind == task.kind
+            f = frag_from_json(task.args["frag"])
+            if task.kind == "serial":
+                assert f.kind == "op" and f.steps is not None
+            else:
+                assert f.kind == task.kind and f.steps is None
 
 
 def test_batched_decode_records_the_backend_its_library_path_executes(monkeypatch):
@@ -110,3 +114,154 @@ def test_batched_decode_records_the_backend_its_library_path_executes(monkeypatc
     monkeypatch.setenv("AK_LIB_ONLY", "0")
     frag = op_frag(g, (op.name,), {op.name: tiling}, {})
     assert frag.body.impl == ATTN_BACKEND
+
+
+def serial_plan(name="ring", peer_inputs=True, movers=("ce", "nccl")):
+    """Search the existing mechanism fixture's exact tiling and dimensions, with explicit step implementations."""
+    from dataclasses import replace
+    from pathlib import Path
+    from autokernel.mesh.ir import replicated
+    from autokernel.price import machine as PM
+    from autokernel.search import mesh_problem, milp
+    from autokernel.search.space import FULL
+    from autokernel.workloads.registry import workload
+    data = json.loads((Path(__file__).parents[1] / "fixtures/plans/mech" / f"{name}.json").read_text())
+    g, _ = workload(data["workload"])
+    old = export.plan_from_json(data)
+    m, tab = PM.load("h100x8")
+    p = mesh_problem.build(g, m, tab, realizations=("lib",), output_layouts=old.output_layouts,
+                          input_layouts=old.input_layouts if peer_inputs else {t: replicated(g, t) for t in g.inputs},
+                          tiling_filter=lambda op, tl: tl == old.tilings[op.name],
+                          space=replace(FULL, prune_serial=False, serial_routes=("owner",),
+                                        merge_sites=("collective",), step_movers=movers))
+    return data, g, p, milp.solve(p)
+
+
+@pytest.mark.parametrize("name", ["ring", "var_softcap_prefill", "var_sigmoid_prefill", "var_diff_prefill"])
+def test_serial_search_preserves_construction_and_shared_scratch(name):
+    from dataclasses import replace
+    from autokernel.mesh.ledger import serial_scratch
+    from autokernel.mesh.schedule import memory_profile
+    from autokernel.search import mesh_problem, milp
+    _, g, p, sol = serial_plan(name)
+    assert sol is not None
+    asg = export.from_solution(p, sol)
+    saved = export.plan_from_json(json.loads(json.dumps(export.plan_to_json(asg), sort_keys=True)))
+    assert saved.frags == asg.frags
+    serial = [f for f in saved.frags if f.steps is not None]
+    assert serial
+    for f in serial:
+        assert f == p.cands[sol["pick"][f.key[0]]].frag
+    plan = lower(g, saved)
+    assert json.loads(json.dumps(plan.to_json())) == json.loads(json.dumps(
+        lower(g, replace(saved, tilings={}, step_real={})).to_json()))
+    for task in plan.tasks:
+        if task.kind == "serial":
+            assert frag_from_json(task.args["frag"]) in serial
+    _, replay = mesh_problem.evaluate(p, sol["pick"], sol["res"], sol["real"], sol.get("keep", ()),
+                                     sol.get("recompute", ()), return_detail=True, strict=True)
+    assert replay["mem"] == pytest.approx(sol["mem"])
+    assert memory_profile(g, saved) == pytest.approx(sol["mem"])
+    scratch = sum(max(serial_scratch(f)[space] for f in serial) for space in ("local", "symm", "flags"))
+    p.mem_cap = max(sol["mem"]) - scratch
+    assert milp.solve(p) is None, "the same fixed serial tilings cannot run without their declared scratch"
+
+
+@pytest.mark.parametrize("movers", [("ce",), ("ce", "nccl")])
+def test_serial_ce_cannot_silently_fall_back_for_input_views(movers):
+    # Replicated graph inputs serve the existing ring's shards as free views. They are valid NCCL inputs, but
+    # cannot supply the selected CE kernel's peer-tile binding; that incompatibility belongs in the problem.
+    _, g, p, sol = serial_plan(peer_inputs=False, movers=movers)
+    if movers == ("ce",):
+        assert sol is None
+    else:
+        assert sol is not None
+        asg = export.from_solution(p, sol)
+        task = next(t for t in lower(g, asg).tasks if t.kind == "serial")
+        f = frag_from_json(task.args["frag"])
+        assert dict(f.body.args)["mover"] == "nccl"
+
+
+def serial_layers(training):
+    """Existing Llama DP correctness dimensions, with sequence shards and the attention ring tiling."""
+    from dataclasses import replace
+    from autokernel.mesh import candidates
+    from autokernel.mesh.ir import BLOCK, Layout, S, Tiling
+    from autokernel.price import machine as PM
+    from autokernel.search import mesh_problem, milp
+    from autokernel.search.periodic import stitch
+    from autokernel.search.space import FULL
+    from autokernel.workloads.registry import workload
+    wd = dict(kind="llama", L=1, sizes=dict(B=8, S=64, e=256, h=8, d=32, f=512),
+              fwd_only=not training, world=8, mesh=[8])
+    g, _ = workload(wd)
+    chosen = {}
+    for op in g.ops:
+        if op.phase == "opt":
+            continue
+        ts = candidates.tilings(g, op)
+        chosen[op.name] = next((t for t in ts if t.map == (("u", "s", BLOCK),)), next(t for t in ts if not t.map))
+    chosen["attn_0"] = Tiling("mesh", "attn_0", (("u", "s", BLOCK),), (("k", 1, ("u",), BLOCK),))
+    lay = lambda t: Layout(t, "mesh", (("u", S("s")),))
+    m, tab = PM.load("h100x8")
+    p = mesh_problem.build(g, m, tab, input_layouts={t: lay(t) for t in g.inputs},
+                          output_layouts={t: lay(t) for t in g.outputs}, periodic=True, realizations=("lib", "async"),
+                          tiling_filter=lambda op, tl: tl == chosen[op.name],
+                          resident_filter=lambda w, l: all(st.kind == "R" for _, st in l.per_unit),
+                          space=replace(FULL, prune_serial=False, serial_routes=("owner",),
+                                        merge_sites=("collective",), step_movers=("ce",)))
+    sol = milp.solve(p)
+    assert sol is not None
+    part = export.plan_to_json(export.from_solution(p, sol))
+    names = {op.name for op in g.ops} | set(g.tensors)
+    wd = dict(wd, L=2)
+    g, _ = workload(wd)
+    linked = stitch([part, part], 2, names, g=g)
+    linked["workload"] = wd
+    return g, part, linked
+
+
+@pytest.mark.parametrize("training", [False, True])
+def test_serial_fragments_link_with_contracts_and_shared_lifetimes(training):
+    from dataclasses import replace
+    from autokernel.mesh.ledger import serial_scratch
+    g, part, linked = serial_layers(training)
+    asg = export.plan_from_json(json.loads(json.dumps(linked, sort_keys=True)))
+    serial = [f for f in asg.frags if f.steps is not None]
+    assert {f.key for f in serial} == {("attn_0",), ("attn_1",)}
+    original = next(frag_from_json(f) for f in part["frags"] if f["steps"] is not None)
+    assert all(serial_scratch(f) == serial_scratch(original) for f in serial)
+    plan = lower(g, asg)
+    assert json.loads(json.dumps(plan.to_json())) == json.loads(json.dumps(
+        lower(g, replace(asg, tilings={}, step_real={})).to_json()))
+    for f in serial:
+        from autokernel.mesh.frag import serial_frag
+        d = dict(f.body.args)
+        rebuilt = serial_frag(g, g.op_by_name(d["op"]), d["tiling"], d["step_real"], d["mover"])
+        assert frag_to_json(f) == frag_to_json(rebuilt)
+
+
+@pytest.mark.parametrize("chunks", [1, 2])
+@pytest.mark.parametrize("site", ["owner_acc", "carry"])
+def test_serial_delivery_memory_rows_replay_including_flag_words(chunks, site):
+    from dataclasses import replace
+    from pathlib import Path
+    from autokernel.mesh.ir import BLOCK, Tiling
+    from autokernel.price import machine as PM
+    from autokernel.search import mesh_problem, milp
+    from autokernel.search.space import FULL
+    from autokernel.workloads.registry import workload
+    data = json.loads((Path(__file__).parents[1] / "fixtures/plans/mech/push_lib.json").read_text())
+    g, kw = workload(data["workload"])
+    tl = Tiling("mesh", "gemm", (("u", "k", BLOCK),), (("m", chunks, ("u",), BLOCK),))
+    m, tab = PM.load("h100x8")
+    p = mesh_problem.build(g, m, tab, **kw, realizations=("lib",), tiling_filter=lambda op, t: t == tl,
+                          space=replace(FULL, prune_serial=False, serial_routes=("owner",),
+                                        step_movers=("ce",), merge_sites=(site,)))
+    sol = milp.solve(p)
+    assert sol is not None
+    _, replay = mesh_problem.evaluate(p, sol["pick"], sol["res"], sol["real"], return_detail=True, strict=True)
+    # GB-sized solver rows must retain even the few bytes of delivery flags, below a default relative tolerance.
+    assert sol["mem"] == pytest.approx(replay["mem"], rel=0, abs=1e-3)
+    saved = export.plan_from_json(json.loads(json.dumps(export.plan_to_json(export.from_solution(p, sol)), sort_keys=True)))
+    assert any(t.kind == "serial" for t in lower(g, saved).tasks)

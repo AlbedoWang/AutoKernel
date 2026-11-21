@@ -644,6 +644,12 @@ class Lowering:
             if frag is None and not til.mesh_serial and not modes and not pushed:
                 from autokernel.mesh.frag import op_frag
                 frag = op_frag(g, (n,), {n: til}, {})
+            if frag is None and til.mesh_serial:
+                from autokernel.mesh.frag import serial_frag
+                from autokernel.mesh.steps import StepReal
+                sr = asg.step_real.get(n)
+                frag = serial_frag(g, op, til, StepReal(sr.route, sr.merge_site) if sr else StepReal(),
+                                   getattr(sr, "mover", "nccl") if sr else "nccl")
             if frag is not None and frag.place.seg != s:
                 raise ValueError(f"{n}: constructed library fragment has a different segment")
             inputs = {p.tensor: p.layout for p in frag.ins} if frag is not None else {}
@@ -690,22 +696,24 @@ class Lowering:
                 # a mesh-level serial loop (ring / streamed): one task runs its steps, fetching the visiting blocks
                 # and delivering rule-3 partials itself (runtime/serial_exec.py)
                 from autokernel.search.export import tiling_to_json
-                sr = (getattr(asg, "step_real", None) or {}).get(n)
+                from autokernel.mesh.frag import frag_to_json
+                desc = dict(frag.body.args)
+                sr = desc["step_real"]
                 args.update(tiling=tiling_to_json(til),
-                            step_real=dict(route=sr.route if sr else "owner", merge_site=sr.merge_site if sr else "collective",
-                                           mover=getattr(sr, "mover", "nccl") if sr else "nccl"))
-                from autokernel.mesh.steps import StepReal, derive_program
-                sp_ = derive_program(g, op, til, StepReal(args["step_real"]["route"], args["step_real"]["merge_site"])).plan
-                if args["step_real"]["mover"] == "ce":
-                    # pulls from the owners' tiles (route owner): those holders live in symmetric memory (a view of a
-                    # holder or an aliased buffer keeps the nccl mover); owner_acc partials are pushed into the owners'
-                    # symmetric slots (runtime/serial_exec.py allocates them)
-                    arrive = sp_.arrive if args["step_real"]["route"] == "owner" else ()
-                    if arrive and all(t not in views and not self.bufs[ins[t]].alias for t in arrive):
+                            step_real=dict(route=sr.route, merge_site=sr.merge_site, mover=desc["mover"]),
+                            frag=frag_to_json(frag))
+                sp_ = frag.steps.plan
+                if desc["ce"] or desc["ce_push"]:
+                    # Selected CE pulls require materialized peer tiles; owner_acc partials use declared symmetric
+                    # scratch. Incompatible input bindings must have been excluded by the solver.
+                    arrive = sp_.arrive if desc["ce"] else ()
+                    if arrive:
+                        if any(t in views or self.bufs[ins[t]].alias for t in arrive):
+                            raise ValueError(f"{n}: selected CE fetch requires materialized, unaliased peer inputs")
                         for t in arrive:
                             self.bufs[ins[t]].space = "symm"
                         args["ce"] = True
-                    if args["step_real"]["merge_site"] == "owner_acc" and "partial" in sp_.out_rule.values():
+                    if desc["ce_push"]:
                         args["ce_push"] = True
                     if args.get("ce") or args.get("ce_push"):
                         self.uses_symm = self.symm_written = True

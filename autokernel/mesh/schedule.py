@@ -357,6 +357,24 @@ def memory_profile(g: Graph, asg: Assignment, trs=None, mem_model=MEM_MODEL):
         lay = asg.resident.get(w, replicated(g, w))
         n = bytes_local(g, lay) // g.tensors[w].esize
         base += n * resident_bytes_per_elt(g, w, mem_model)
+    from autokernel.mesh.frag import serial_frag
+    from autokernel.mesh.ledger import serial_scratch
+    from autokernel.mesh.steps import StepReal
+    selected = {f.key[0]: f for f in asg.frags if f.kind == "op"}
+    scratch = []
+    for op in g.ops:
+        if op.name in asg.folded:
+            continue
+        tiling = effective_tiling(g, asg, op)
+        if not tiling.mesh_serial:
+            continue
+        frag = selected.get(op.name)
+        if frag is None:
+            sr = asg.step_real.get(op.name)
+            frag = serial_frag(g, op, tiling, StepReal(sr.route, sr.merge_site) if sr else StepReal(),
+                               getattr(sr, "mover", "nccl") if sr else "nccl")
+        scratch.append(serial_scratch(frag))
+    base += sum(max((b[space] for b in scratch), default=0) for space in ("local", "symm", "flags"))
     mem = [base] * S_
     # produced tensors: [producer, last consumer] in the producer's layout
     last = {}

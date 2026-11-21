@@ -1,6 +1,6 @@
 """Constructed execution fragments shared by search and task assembly.
 
-Ordinary library ops and block transfers retain their selected bodies and ports. Absorbed edges, serial work,
+Ordinary and serial library ops and block transfers retain their selected bodies and ports. Absorbed edges,
 generated windows, routed collectives and Lamport kernels still need their complete program/buffer constructors.
 """
 from __future__ import annotations
@@ -48,7 +48,7 @@ class Frag:
     ins: tuple
     outs: tuple
     body: object
-    steps: object
+    steps: object = field(compare=False)  # semantic equality is covered by the canonical digest
     buffers: tuple
     waits: frozenset
     env: tuple
@@ -56,6 +56,8 @@ class Frag:
 
     def __post_init__(self):
         data = {f.name: getattr(self, f.name) for f in fields(self) if f.name != "digest"}
+        if self.steps is not None:
+            data["steps"] = _program_to_json(self.steps)
         def encode(value):
             if isinstance(value, frozenset):
                 return sorted(value)
@@ -128,10 +130,103 @@ def op_frag(g, ops, tilings, edges, impl=None):
                 None, buffers, frozenset(), (("mesh", g.mesh.dims), ("lib_only", os.environ.get("AK_LIB_ONLY") == "1")))
 
 
+def serial_frag(g, op, tiling, step_real, mover):
+    """Construct a serial leaf, including its selected movers, exact regions and persistent scratch."""
+    import math
+    import os
+    from autokernel.mesh.ir import DTYPE_BYTES, layout_of
+    from autokernel.mesh.schedule import order
+    from autokernel.mesh.serial import _serial_state
+    from autokernel.mesh.shapes import tile_shape
+    from autokernel.mesh.steps import derive_program
+    from autokernel.runtime.dispatch import dispatch
+    if not tiling.mesh_serial:
+        raise Illegal(f"{op.name}: serial fragment requires a serial tiling")
+    program = derive_program(g, op, tiling, step_real)
+    args = _serial_state(g, op, tiling, step_real, program, mover)
+    seg = order(g).index(op.name)
+    ins = tuple(Port(t, program.plan.ins_first[t]) for t in op.inputs)
+    outs = tuple(Port(t, layout_of(g, t, tiling, "out", merge_site=step_real.merge_site)) for t in op.outputs)
+    outputs = tuple((p.tensor, tile_shape(g, p.layout), g.tensors[p.tensor].dtype) for p in outs)
+    buffers = [BufferSpec(f"output:{j}", alloc_bytes(g, p.layout), "local", ("seg", seg, seg)) for j, p in enumerate(outs)]
+    scratch = {}
+    for rank in args["ranks"]:
+        for name, shape, dtype, space in dict(rank)["allocations"]:
+            size = math.prod(shape) * DTYPE_BYTES[dtype]
+            scratch[name] = BufferSpec(name, max(size, scratch[name].bytes if name in scratch else 0), space, ("run",))
+    buffers.extend(scratch.values())
+    args.update(op=op.name, tiling=tiling, step_real=step_real, mover=mover, outputs=outputs)
+    # Backward pieces currently use the existing cuDNN leaf; make that selection explicit as well.
+    impl = "cudnn" if op.kind == "attention_bwd" else dispatch(g, op)
+    return Frag("op", (op.name,), Place(seg, (seg,), (seg,)), ins, outs, LibCall(impl, tuple(args.items())),
+                program, tuple(buffers), frozenset(),
+                (("mesh", g.mesh.dims), ("lib_only", os.environ.get("AK_LIB_ONLY") == "1")))
+
+
+def _contract_to_json(c):
+    from autokernel.kernel.expr import to_json, walk
+    if c is None:
+        return None
+    roots, accs = [], []
+    def root(node):
+        if node is None:
+            return None
+        roots.append(node)
+        return len(roots) - 1
+    for a in c.accs:
+        accs.append(dict(node=root(a.node), kind=a.kind, operand=root(a.operand),
+                         norm=c.accs.index(a.norm) if a.norm is not None else None, g=a.g,
+                         coupled_factor=root(a.coupled_factor), pulled=[root(n) for n in a.pulled]))
+    nodes = {n.id: n for n in walk(roots)}
+    known = [root(nodes[i]) for i in sorted(c.known)]
+    return dict(axis=c.axis, accs=accs, known=known, expr=to_json(roots))
+
+
+def _contract_from_json(data):
+    from autokernel.kernel.contract import Acc, Contract, attach_g
+    from autokernel.kernel.expr import from_json
+    if data is None:
+        return None
+    roots = from_json(data["expr"])
+    accs = [Acc(roots[a["node"]], a["kind"], roots[a["operand"]], g=a["g"],
+                coupled_factor=roots[a["coupled_factor"]] if a["coupled_factor"] is not None else None,
+                pulled=[roots[i] for i in a["pulled"]]) for a in data["accs"]]
+    for a, saved in zip(accs, data["accs"]):
+        a.norm = accs[saved["norm"]] if saved["norm"] is not None else None
+    return attach_g(Contract(data["axis"], accs, {roots[i].id for i in data["known"]}))
+
+
+def _program_to_json(program):
+    from autokernel.search.export import layout_to_json
+    sp = program.plan
+    plan = {f.name: getattr(sp, f.name) for f in fields(sp)}
+    plan.update(dist=asdict(sp.dist), ins_first={t: layout_to_json(l) for t, l in sp.ins_first.items()},
+                contract={t: _contract_to_json(c) for t, c in sp.contract.items()}, skip=sorted(sp.skip))
+    return dict(source=program.source, T=program.T, tensor=program.tensor, group=program.group, chunks=program.chunks,
+                plan=plan, steps=[(r, [asdict(s) for s in steps]) for r, steps in sorted(program.steps.items())])
+
+
+def _program_from_json(data):
+    from autokernel.mesh.ir import Dist
+    from autokernel.mesh.steps import Piece, Step, StepPlan, StepProgram
+    from autokernel.search.export import layout_from_json
+    p = dict(data["plan"])
+    p.update(dist=Dist(**p["dist"]), ins_first={t: layout_from_json(t, l) for t, l in p["ins_first"].items()},
+             contract={t: _contract_from_json(c) for t, c in p["contract"].items()},
+             skip=frozenset(tuple(x) for x in p["skip"]))
+    for key in ("along", "visiting", "arrive"):
+        p[key] = tuple(p[key])
+    def piece(v):
+        return Piece(v["tensor"], tuple(v["src"]), v["dst"], v["nbytes"], v["merge"])
+    steps = {r: tuple(Step(s["s"], tuple(piece(v) for v in s["fetch"]), tuple(piece(v) for v in s["deliver"]),
+                           s["skip"], s["rows"]) for s in row) for r, row in data["steps"]}
+    return StepProgram(data["source"], data["T"], steps, StepPlan(**p), data["tensor"], tuple(data["group"]), data["chunks"])
+
+
 def frag_to_json(frag):
     """Serialize constructed library leaves and block transfers, including their body and digest."""
     from autokernel.search.export import layout_to_json, tiling_to_json, transfer_to_json
-    if frag.kind not in ("op", "xfer") or frag.steps is not None or (frag.kind == "xfer" and frag.body.impl != "xfer"):
+    if frag.kind not in ("op", "xfer") or (frag.kind == "xfer" and (frag.body.impl != "xfer" or frag.steps is not None)):
         raise Illegal(f"{frag.kind}: fragment body has no JSON codec")
     def port(p):
         return dict(tensor=p.tensor, layout=layout_to_json(p.layout), mode=p.mode)
@@ -140,29 +235,34 @@ def frag_to_json(frag):
         args["transfer"] = transfer_to_json(args["transfer"])
     else:
         args["tiling"] = tiling_to_json(args["tiling"])
+        if frag.steps is not None:
+            args["step_real"] = asdict(args["step_real"])
     return dict(kind=frag.kind, key=frag.key, place=asdict(frag.place), ins=[port(p) for p in frag.ins],
                 outs=[port(p) for p in frag.outs], body=dict(impl=frag.body.impl, args=args, contract=frag.body.contract),
-                steps=None, buffers=[asdict(b) for b in frag.buffers], waits=sorted(frag.waits), env=frag.env,
+                steps=_program_to_json(frag.steps) if frag.steps is not None else None,
+                buffers=[asdict(b) for b in frag.buffers], waits=sorted(frag.waits), env=frag.env,
                 digest=frag.digest)
 
 
 def frag_from_json(data):
     """Load the saved construction without layout projection, transfer derivation or dispatch."""
     from autokernel.search.export import layout_from_json, tiling_from_json, transfer_from_json
-    if data["kind"] not in ("op", "xfer") or data["steps"] is not None \
-            or (data["kind"] == "xfer" and data["body"]["impl"] != "xfer"):
+    if data["kind"] not in ("op", "xfer") \
+            or (data["kind"] == "xfer" and (data["body"]["impl"] != "xfer" or data["steps"] is not None)):
         raise Illegal(f"{data['kind']}: fragment body has no JSON codec")
     def tuples(value):
         return tuple(tuples(x) for x in value) if isinstance(value, (list, tuple)) else value
     def port(p):
         return Port(p["tensor"], layout_from_json(p["tensor"], p["layout"]), p["mode"])
     place = data["place"]
-    codecs = {"transfer": transfer_from_json, "tiling": tiling_from_json}
+    from autokernel.mesh.steps import StepReal
+    codecs = {"transfer": transfer_from_json, "tiling": tiling_from_json, "step_real": lambda v: StepReal(**v)}
     args = tuple((k, codecs[k](v) if k in codecs else tuples(v))
                  for k, v in data["body"]["args"].items())
     frag = Frag(data["kind"], tuples(data["key"]), Place(place["seg"], tuples(place["issue"]), tuples(place["live"])),
                 tuple(port(p) for p in data["ins"]), tuple(port(p) for p in data["outs"]),
-                LibCall(data["body"]["impl"], args, tuples(data["body"]["contract"])), None,
+                LibCall(data["body"]["impl"], args, tuples(data["body"]["contract"])),
+                _program_from_json(data["steps"]) if data["steps"] is not None else None,
                 tuple(BufferSpec(b["name"], b["bytes"], b["space"], tuples(b["live"])) for b in data["buffers"]),
                 frozenset(tuples(x) for x in data["waits"]), tuples(data["env"]))
     if frag.digest != data["digest"]:

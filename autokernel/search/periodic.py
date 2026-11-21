@@ -251,7 +251,8 @@ def _link_frags(g, parts, plan, interior):
             if f.kind == "op":
                 seg = bind(old.place.seg)
                 ops.append(replace(f, place=replace(f.place, seg=seg, issue=(seg,), live=(seg,)),
-                                   buffers=tuple(replace(b, live=("seg", seg, seg)) for b in f.buffers)))
+                                   buffers=tuple(replace(b, live=("seg", seg, seg)) if b.live[0] == "seg" else b
+                                                 for b in f.buffers)))
                 continue
             t, ph = f.key[:2]
             prod = g.producer(t)

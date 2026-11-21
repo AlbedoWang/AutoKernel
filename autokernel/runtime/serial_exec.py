@@ -27,8 +27,8 @@ from autokernel.runtime.merge import lse_merge
 from autokernel.runtime.sync import wait_value, write_value
 from autokernel.runtime.xfer import RegionCopy
 from autokernel.mesh.ir import Graph, Tiling
-from autokernel.mesh.regions import intersect, owned, ranges_of, with_axis
-from autokernel.mesh.steps import StepReal, derive_program, out_layout, step_layout, step_source, step_x_ranges
+from autokernel.mesh.regions import ranges_of, with_axis
+from autokernel.mesh.steps import StepReal
 
 
 class Scratch:
@@ -89,7 +89,7 @@ class Scratch:
 
     @property
     def nbytes(self):
-        return self.need + self.sym_need
+        return self.need + self.sym_need + 4 * self.flag_need
 
 
 def _shape(reg):
@@ -106,14 +106,29 @@ class SerialExec:
 
     def __init__(self, g: Graph, op_name: str, tl: Tiling, real: StepReal, rank: int, pgs: dict, device,
                  in_dtypes: dict, out_dtypes: dict, mover: str = "nccl", peers: dict = None, barrier=None, symm=None,
-                 scratch: Scratch = None):
+                 scratch: Scratch = None, frag=None):
         """mover ce (route owner): every visiting block is pulled from its owner's input tile in symmetric memory
         (peers: input -> {rank: that rank's tile}) by a copy on the side stream, between two barriers (the owners'
         tiles are complete; nobody overwrites one while a peer still reads it); otherwise nccl"""
         self.g, self.rank, self.device = g, rank, device
         self.op = op = g.op_by_name(op_name)
-        self.tl, self.real = tl, real
-        self.sp = sp = derive_program(g, op, tl, real).plan
+        if frag is None:
+            # Direct callers supply operand dtypes (the existing fp32 GPU tests use the same graph in fp32).
+            import copy
+            from dataclasses import replace
+            from autokernel.mesh.frag import serial_frag
+            dtype_names = {torch.bfloat16: "bf16", torch.float16: "fp16", torch.float32: "fp32",
+                           torch.int32: "int32", torch.int64: "int64"}
+            typed = copy.copy(g)
+            typed.tensors = dict(g.tensors)
+            for t, dt in {**in_dtypes, **out_dtypes}.items():
+                typed.tensors[t] = replace(g.tensors[t], dtype=dtype_names[dt])
+            frag = serial_frag(typed, op, tl, real, mover)
+        self.frag = frag
+        self.description = desc = dict(frag.body.args)
+        self.tl, self.real = desc["tiling"], desc["step_real"]
+        state = dict(desc["ranks"][rank])
+        self.sp = sp = frag.steps.plan
         mesh = g.mesh
         self.D = tuple(sp.along)
         self.grp = mesh.group(rank, self.D)
@@ -126,170 +141,101 @@ class SerialExec:
             self.pg = pgs[tuple(u for u in mesh.names if u in self.D)]
         self.in_dt, self.out_dt = in_dtypes, out_dtypes
         self.x = sp.axis
-        self.tax = {t: g.tensor_axis_containing(t, self.x, op)[0] for t in op.inputs + op.outputs}
-        self.home = {t: owned(g, sp.ins_first[t], rank) for t in op.inputs}
-        self.fin_reg = {o: owned(g, out_layout(g, tl, o, real), rank) for o in op.outputs}
-        self.base_reg = {o: owned(g, out_layout(g, tl.base(), o), rank) for o in op.outputs}
+        self.tax = dict(desc["tax"])
+        self.home, self.fin_reg, self.base_reg = (dict(state[k]) for k in ("home", "fin_reg", "base_reg"))
+        self.in_regions, self.val_regions = dict(state["in_regions"]), dict(state["val_regions"])
         self.attn = op.kind in ("attention", "attention_bwd")
         self.softmax = op.kind != "attention" or op.spec.get("norm", "softmax") == "softmax"
         self.lse = op.kind == "attention" and self.softmax and sp.out_rule[op.outputs[0]] in ("accumulate", "partial")
-        from autokernel.runtime.dispatch import dispatch
-        self.impl = dispatch(g, op)                    # the variant's library implementation (runtime/lib.attention_fwd4)
+        self.impl = frag.body.impl
         self.partials = [o for o, r in sp.out_rule.items() if r == "partial"]
         self.accs = [o for o, r in sp.out_rule.items() if r == "accumulate"]
         self.stores = [o for o, r in sp.out_rule.items() if r == "store"]
-        self.site = real.merge_site if self.partials else None
-        self.B = (self.c + 2) if real.route == "neighbor" else 2
+        self.site = self.real.merge_site if self.partials else None
+        self.B = desc["B"]
         self.side = torch.cuda.Stream(device=device)
-        self.ce = (mover == "ce" and real.route == "owner" and barrier is not None and peers is not None
-                   and all(t in peers for t in sp.arrive) and self.T > self.c)
+        self.ce, self.ce_push = desc["ce"], desc["ce_push"]
+        if self.ce and (barrier is None or peers is None or any(t not in peers for t in sp.arrive)):
+            raise ValueError(f"{op.name}: selected CE fetch requires every input's peer tiles and a barrier")
+        if self.ce_push and (symm is None or barrier is None):
+            raise ValueError(f"{op.name}: selected CE delivery requires symmetric scratch and a barrier")
         self.peers, self.barrier = peers, barrier
-        # mover ce, owner_acc: every step's partial is copied into the owner's slot of that step (symmetric memory) and
-        # announced by a flag (stream memory ops: no SM); the owner's side stream waits on the flag and accumulates
-        self.ce_push = mover == "ce" and self.site == "owner_acc" and symm is not None and self.T > self.c
         self.symm = symm
         self.scratch = scratch       # shared working memory (Scratch); None: this instance's own
         self.delay = None            # gate G3 (verify/soak.py): a callable launching a random delay on the current stream
         self.trace = None            # debugging a hang: a list that receives (label, event) after every step item
-        self._plan_fetches()
-        self._plan_compute()
+        self.fetch_plan = {key: (recv, [(r, RegionCopy(a, b), slot) for r, a, b, slot in sends], call)
+                           for key, (recv, sends, call) in state["fetches"]}
+        self.ce_rc = {key: RegionCopy(*regions) for key, regions in state["pulls"]}
+        self.rc_in = {key: RegionCopy(self.home[key[1]], reg) for key, reg in self.in_regions.items()
+                      if key[1] not in sp.arrive or key[0] < self.c}
+        self.rc_in = {key: None if rc.identity else rc for key, rc in self.rc_in.items()}
+        self.rc_out = {key: RegionCopy(self.fin_reg[key[1]], reg) for key, reg in self.val_regions.items()
+                       if key[1] in self.stores + (self.partials if self.site == "collective" else [])}
+        self.allocations = {name: (shape, dt, space) for name, shape, dt, space in state["allocations"]}
+        self.packed, self.stat4 = state["packed"], set(state["stat4"])
+        if self.attn:
+            self.q_ax = g.tensor_axis_containing(op.inputs[0], op.spec.get("query_axis", "s"), op)[0]
+            self.k_ax = g.tensor_axis_containing(op.inputs[1], op.spec.get("key_axis", "k"), op)[0]
         self._alloc()
 
     # ------------------------------------------------------------------------------------------- geometry
     def xr(self, s, r=None):
         """global intervals of x that rank r (default: me) processes at step s"""
-        return step_x_ranges(self.g, self.sp, self.rank if r is None else r, s)
-
-    def need(self, t, s, r=None):
-        """the region of visiting input t that rank r uses at step s"""
-        r = self.rank if r is None else r
-        lay = step_layout(self.g, self.tl, t, s)
-        return with_axis(owned(self.g, lay, r), self.tax[t], step_x_ranges(self.g, self.sp, r, s))
+        return self.description["x_ranges"][self.rank if r is None else r][s]
 
     def in_region(self, t, s):
-        if t in self.sp.arrive:
-            return self.need(t, s)
-        if self.tax.get(t):
-            return with_axis(self.home[t], self.tax[t], self.xr(s))
-        return self.home[t]
+        return self.in_regions[s, t]
 
     def val_region(self, o, s):
-        """region of the step-s value of output o"""
-        if self.tax.get(o):
-            return with_axis(self.base_reg[o], self.tax[o], self.xr(s))
-        return self.base_reg[o]
+        return self.val_regions[s, o]
 
     def skipped(self, s, r=None):
         return ((self.rank if r is None else r), s) in self.sp.skip
 
-    # ------------------------------------------------------------------------------------------- plans
-    def _plan_fetches(self):
-        """per step >= c and visiting input: my receive (source, region), my sends (destination, RegionCopy, slot)
-        and whether the group exchanges anything at all (then every member joins the collective)"""
-        g, sp = self.g, self.sp
-        from autokernel.mesh.transfer import derive_transfer
-        self.fetch_plan, self.ce_rc = {}, {}
-        for s in range(self.c, self.T):
-            for t in sp.arrive:
-                src_lay = step_source(sp, self.tl, g, t, s, self.real.route)
-                tr = derive_transfer(g, t, src_lay, step_layout(g, self.tl, t, s))
-                src_of, need_of = {}, {}
-                for r in self.grp:
-                    nd = self.need(t, s, r)
-                    pieces = [m for m in tr.moves if m.dst == r and intersect(m.region, nd) is not None]
-                    if len(pieces) != 1 or intersect(pieces[0].region, nd) != nd or pieces[0].src not in self.grp:
-                        raise RuntimeError(f"{self.op.name} {t} step {s}: rank {r} has {len(pieces)} sources")
-                    src_of[r], need_of[r] = pieces[0].src, nd
-                owner_route = self.real.route == "owner" or s < 2 * self.c
-                dropped = {r for r in self.grp if self.real.route == "owner" and self.skipped(s, r)}
-                me = self.rank
-                recv = None if me in dropped else src_of[me]
-                sends = []
-                for r in self.grp:
-                    if src_of[r] != me or r in dropped:
-                        continue
-                    if owner_route:
-                        sends.append((r, RegionCopy(self.home[t], need_of[r]), None))
-                    else:
-                        held = self.need(t, s - self.c)                       # what my slot of step s - c holds
-                        sends.append((r, RegionCopy(held, need_of[r]), (s - self.c) % self.B))
-                self.fetch_plan[(s, t)] = (recv, sends, len(dropped) < len(self.grp))
-                if recv is not None and self.real.route == "owner":
-                    self.ce_rc[(s, t)] = RegionCopy(owned(g, sp.ins_first[t], recv), need_of[me])
-
-    def _plan_compute(self):
-        g, op = self.g, self.op
-        self.rc_in = {}
-        for s in range(self.T):
-            for t in op.inputs:
-                if t in self.sp.arrive and s >= self.c:
-                    continue                                                  # the staging slot is the tile
-                rc = RegionCopy(self.home[t], self.in_region(t, s))
-                self.rc_in[(s, t)] = None if rc.identity else rc
-        self.rc_out = {(s, o): RegionCopy(self.fin_reg[o], self.val_region(o, s))
-                       for s in range(self.T) for o in self.stores + (self.partials if self.site == "collective" else [])}
-        if self.attn:
-            qa, ka = op.spec.get("query_axis", "s"), op.spec.get("key_axis", "k")
-            self.q_ax = g.tensor_axis_containing(op.inputs[0], qa, op)[0]
-            self.k_ax = g.tensor_axis_containing(op.inputs[1], ka, op)[0]
-
     def _alloc(self):
         dev, sp, op = self.device, self.sp, self.op
-        f32 = torch.float32
         sc = self.scratch
         if sc is not None:
             sc.begin()
 
-        def empty(shape, dtype):
-            return sc.empty(tuple(shape), dtype) if sc is not None else torch.empty(tuple(shape), dtype=dtype, device=dev)
+        from autokernel.runtime.interp import TORCH_DT
 
-        def zeros(shape, dtype):
-            return sc.zeros(tuple(shape), dtype) if sc is not None else torch.zeros(tuple(shape), dtype=dtype, device=dev)
-        self.stage = {t: [empty(_shape(self.need(t, self.c)), self.in_dt[t]) for _ in range(self.B)]
-                      for t in sp.arrive} if self.T > self.c else {}
-        # accumulators (fp32) in the destination tiles' shapes; an attention's in its native (B, H, S, D) layout (the
-        # library kernel's) so that no step converts layouts: (O, lse) folded by the merge kernel, gradients added
-        self.acc = {o: zeros(_shape(self.fin_reg[o]), f32) for o in self.accs if not self.attn}
-        self.acc4, self.stat4 = {}, set()
-        if self.attn:
-            for o in self.accs:
-                shp = lib._to4(self.g, op, o, _meta(self.fin_reg[o])).shape
-                if len(shp) == 3:                          # a statistic (lse): (B, H, S) kept as (B, H, S, 1)
-                    self.stat4.add(o)
-                self.acc4[o] = zeros(tuple(shp) + ((1,) if len(shp) == 3 else ()), f32)
-        # rule-3 partials: packed per step (2 slots), received into rx, carried per chunk index
+        def alloc(name):
+            shape, dtype, space = self.allocations[name]
+            if space != "local":
+                raise ValueError(f"{op.name}: {name} is not local scratch")
+            dtype = TORCH_DT[dtype]
+            return sc.empty(shape, dtype) if sc is not None else torch.empty(shape, dtype=dtype, device=dev)
+
+        self.stage = {t: [alloc(f"stage:{j}:{slot}") for slot in range(self.B)]
+                      for j, t in enumerate(sp.arrive)} if self.T > self.c else {}
+        self.acc = {o: alloc(f"acc:{j}").zero_() for j, o in enumerate(op.outputs) if f"acc:{j}" in self.allocations}
+        self.acc4 = {o: alloc(f"acc4:{j}").zero_() for j, o in enumerate(op.outputs) if f"acc4:{j}" in self.allocations}
         self.pack_dt = None
-        if self.partials and self.site != "collective":
-            offs, n = {}, 0
-            for o in self.partials:
-                shp = _shape(self.val_region(o, 0))
-                offs[o] = (n, shp)
-                n += math.prod(shp)
-            dts = {self.out_dt[o] for o in self.partials}
-            self.pack_dt = f32 if (self.lse or self.site == "carry" or len(dts) > 1) else dts.pop()
-
+        if self.packed:
             def views(flat):
-                return {o: flat[a: a + math.prod(shp)].view(shp) for o, (a, shp) in offs.items()}
-            self.pack = [empty((n,), self.pack_dt) for _ in range(2)]
+                return {o: flat[a: a + math.prod(shape)].view(shape) for o, a, shape in self.packed}
+            self.pack = [alloc("pack:0"), alloc("pack:1")]
+            self.pack_dt = self.pack[0].dtype
             self.pack_v = [views(p) for p in self.pack]
-            self.rx = empty((n,), self.pack_dt)
+            self.rx = alloc("rx")
             self.rx_v = views(self.rx)
-            self._views, self.pack_n = views, n
+            self._views, self.pack_n = views, self.rx.numel()
             if self.ce_push:
-                k = self.T - self.c
+                shape, dtype, _ = self.allocations["rx_all"]
+                nf = self.allocations["flags"][0][0]
                 if sc is not None:
-                    self.rx_all, self.rx_peers = sc.symm_tensor(k * n, self.pack_dt)
-                    self.fl_mine, self.fl_peers = sc.symm_flags(self.T)
+                    self.rx_all, self.rx_peers = sc.symm_tensor(math.prod(shape), TORCH_DT[dtype])
+                    self.fl_mine, self.fl_peers = sc.symm_flags(nf)
                 else:
-                    self.rx_all, self.rx_peers = self.symm.tensor((k * n,), self.pack_dt)
-                    self.fl_mine, self.fl_peers = self.symm.flags(self.T)
+                    self.rx_all, self.rx_peers = self.symm.tensor(shape, TORCH_DT[dtype])
+                    self.fl_mine, self.fl_peers = self.symm.flags(nf)
             if self.site == "owner_acc":
-                for o in self.partials:
-                    self.acc[o] = zeros(_shape(self.fin_reg[o]), f32)
                 self.rc_own = {(j, o): RegionCopy(self.fin_reg[o], with_axis(self.fin_reg[o], self.tax[o], self.xr(j)))
                                for j in range(self.c) for o in self.partials}
             else:
-                self.carry = [empty((n,), f32) for _ in range(self.c)]
+                self.carry = [alloc(f"carry:{j}") for j in range(self.c)]
                 self.carry_v = [views(p) for p in self.carry]
         self.ev_fetch = [torch.cuda.Event() for _ in range(self.T)]
         self.ev_comp = [torch.cuda.Event() for _ in range(self.T)]

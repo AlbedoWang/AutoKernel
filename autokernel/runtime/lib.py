@@ -12,7 +12,7 @@ import os
 
 import torch
 
-from autokernel.runtime.dispatch import attention_roles as _roles
+from autokernel.runtime.dispatch import _operand_size, attention_roles as _roles
 
 EPS = 1e-6
 
@@ -988,19 +988,7 @@ def _to4(g, op, t, x):
 
 
 def _lsize(x, g, op, t, a):
-    """local size of leaf axis a of operand t (composite axes split by their non-leading parts' global sizes)"""
-    ren = op.spec.get("rename", {}).get(t, {})
-    for k, ta in enumerate(g.tensors[t].axes):
-        parts = g.axes[ta].parts or (ta,)
-        names = [ren.get(p, p) for p in parts]
-        if a in names:
-            if len(parts) == 1:
-                return x.shape[k]
-            rest = 1
-            for p in parts[1:]:
-                rest *= g.axes[p].size
-            return x.shape[k] // rest if names.index(a) == 0 else g.axes[parts[names.index(a)]].size
-    raise KeyError(a)
+    return _operand_size(x.shape, g, op, t, a)
 
 
 def _from4(g, op, t, y4, like):
@@ -1016,7 +1004,8 @@ def _attention_batched(g, op, ins, out, meta, res):
     """library attention (cuDNN SDPA) / its backward on operands with batch axes; context-parallel rows via the
     2-D layouts (causal pieces merged by lse, as _cp_attention)"""
     causal = bool(op.spec.get("causal", False))
-    cp = _cp_ranges(g, op, meta, None) if (meta and causal and not _REF[0]) else None
+    cp = _cp_ranges(g, op, meta, _lsize(ins[op.inputs[0]], g, op, op.inputs[0], op.spec.get("query_axis", "s"))) \
+        if (meta and causal and not _REF[0]) else None
     if op.kind == "attention":
         q, kk, v = (ins[t] for t in op.inputs[:3])
         qh, kh, vh = _to4(g, op, op.inputs[0], q), _to4(g, op, op.inputs[1], kk), _to4(g, op, op.inputs[2], v)

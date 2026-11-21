@@ -35,6 +35,22 @@ def attention_roles(g, op, t):
     return axes, batch, head, seq, inner
 
 
+def _operand_size(shape, g, op, t, a):
+    """local size of leaf axis a of operand t (composite axes split by their non-leading parts' global sizes)"""
+    ren = op.spec.get("rename", {}).get(t, {})
+    for k, ta in enumerate(g.tensors[t].axes):
+        parts = g.axes[ta].parts or (ta,)
+        names = [ren.get(p, p) for p in parts]
+        if a in names:
+            if len(parts) == 1:
+                return shape[k]
+            rest = 1
+            for p in parts[1:]:
+                rest *= g.axes[p].size
+            return shape[k] // rest if names.index(a) == 0 else g.axes[parts[names.index(a)]].size
+    raise KeyError(a)
+
+
 def mla_dims(g, op):
     """(ckv, kpe) head dims of a two-part-score attention whose value is its first key part (MLA's absorbed form), or None"""
     parts = op.spec.get("score_parts", ())

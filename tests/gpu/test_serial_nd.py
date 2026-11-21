@@ -97,7 +97,7 @@ def main():
                         try:
                             ex = SerialExec(g, op.name, tl, real, rank, pgs, torch.device("cuda", rank),
                                             {t: x.dtype for t, x in ins.items()}, {o: x.dtype for o, x in outs.items()})
-                        except NotImplementedError as e:
+                        except (Illegal, NotImplementedError) as e:
                             n_unsup += 1
                             if rank == 0 and os.environ.get("AK_VERBOSE"):
                                 print(f"{tag} UNSUPPORTED {e}", flush=True)

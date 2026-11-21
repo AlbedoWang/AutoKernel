@@ -15,7 +15,7 @@ import torch.distributed as dist
 
 from autokernel.mesh.ir import Graph, Layout
 from autokernel.mesh.partial import coupled_stat, stat_dims
-from autokernel.mesh.regions import full, intersect, owned, ranges_of
+from autokernel.mesh.regions import _runs, full, intersect, owned, ranges_of
 
 _PG = {}
 
@@ -40,22 +40,6 @@ def groups(mesh, rank):
 
 
 # ----------------------------------------------------------------------------------------------- region copies
-def _runs(tile_ranges, sub_ranges):
-    """[(offset in the tile, length, offset in the sub-region)] of a sub-region's intervals inside a tile's"""
-    out, sub_off = [], 0
-    for lo, hi in sub_ranges:
-        t_off = 0
-        for a, b in tile_ranges:
-            if a <= lo and hi <= b:
-                out.append((t_off + lo - a, hi - lo, sub_off))
-                break
-            t_off += b - a
-        else:
-            raise ValueError(f"{(lo, hi)} not inside {tile_ranges}")
-        sub_off += hi - lo
-    return out
-
-
 class RegionCopy:
     """copies between a tensor holding region `tile` (dims = the tensor's axes) and a dense tensor of `sub`"""
 

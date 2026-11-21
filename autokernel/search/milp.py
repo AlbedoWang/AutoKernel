@@ -5,9 +5,9 @@ import gurobipy as gp
 from gurobipy import GRB
 
 from autokernel.mesh.ir import alloc_bytes, bytes_local
-from autokernel.mesh.ledger import live_segments
+from autokernel.mesh.ledger import live_segments, serial_scratch
 from autokernel.mesh.schedule import BLOCKING_KINDS, MEM_MODEL, resident_bytes_per_elt
-from autokernel.search.mesh_problem import async_segments, wait_conflicts
+from autokernel.search.mesh_problem import async_segments, serial_input_conflicts, wait_conflicts
 
 US, GB = 1e6, 1e-9
 
@@ -47,8 +47,25 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
         comp[c.seg] += c.time * US * x[i]
         if c.link:
             comm[c.seg] += c.link * US * x[i]
-        if getattr(c, "mem", 0):
+        if getattr(c, "mem", 0) and (c.frag is None or c.frag.steps is None):
             mem[c.seg] += c.mem * GB * x[i]                  # a serial op's staging buffers
+    scratch = [(i, serial_scratch(c.frag)) for i, c in enumerate(p.cands) if c.frag is not None and c.frag.steps is not None]
+    for space in ("local", "symm", "flags"):
+        if any(b[space] for _, b in scratch):
+            # Take the max in bytes: a few flag words expressed in GB fall below solver feasibility tolerance.
+            size = m.addVar(lb=0.0, name=f"serial_scratch[{space}]")
+            selected = []
+            for i, b in scratch:
+                if b[space]:
+                    value = m.addVar(lb=0.0, ub=b[space])
+                    m.addConstr(value == b[space] * x[i])
+                    selected.append(value)
+            m.addGenConstrMax(size, selected)
+            for s in range(S_):
+                mem[s] += size * GB
+    for cs, xs in serial_input_conflicts(p):
+        m.addConstr(gp.quicksum(x[i] for i in cs) + gp.quicksum(y[i] for i in xs) <= len(cs) + len(xs) - 1,
+                    name=f"serial_inputs[{cs},{xs}]")
     persist = gp.LinExpr()        # bytes a layer holds for the whole step (periodic stacks: every layer at once)
     # --- residents
     for w, lays in p.resident.items():

@@ -31,7 +31,7 @@ from autokernel.price.steps import edge_time
 from autokernel.mesh.transfer import Transfer as BlockTransfer, derive_transfer
 from autokernel.mesh.placement import Place, xfer_place
 from autokernel.mesh.frag import Frag, op_frag, xfer_frag
-from autokernel.mesh.ledger import live_segments
+from autokernel.mesh.ledger import live_segments, serial_scratch
 from autokernel.mesh.schedule import BLOCKING_KINDS, MEM_MODEL, Realization, opt_tiling, order, resident_bytes_per_elt
 
 PHASES = ("fwd", "bwd", "opt")
@@ -355,6 +355,30 @@ def wait_conflicts(p):
                     yield ci, i
 
 
+def serial_input_conflicts(p):
+    """CE serial inputs must bind to materialized, unaliased peer tiles; NCCL is a separate candidate."""
+    for ci, c in enumerate(p.cands):
+        if c.frag is None or c.frag.steps is None or not dict(c.frag.body.args)["ce"]:
+            continue
+        phase = p.g.op_by_name(c.op).phase
+        for t in c.frag.steps.plan.arrive:
+            key = t, phase, c.in_key(t)
+            for xi, xf in enumerate(p.xfers):
+                if xf.need_key() != key or xf.real.kind != "ident":
+                    continue
+                if xf.src != xf.dst or xf.transfer.embed:
+                    yield (ci,), (xi,)
+                    continue
+                prod = p.g.producer(t)
+                if prod is not None:
+                    for pi in p.by_op[prod.name]:
+                        if p.cands[pi].modes.get(t, "").startswith(("push", "plib")):
+                            yield (ci, pi), (xi,)
+                for si, source in enumerate(p.xfers):
+                    if source.tensor == t and source.real.kind in ("fused_consumer:stream", "fused_consumer:stream_lib"):
+                        yield (ci,), (xi, si)
+
+
 def evaluate(p: Problem, pick: dict, res: dict, real: dict, keep=(), recompute=(), mem_model=MEM_MODEL,
              return_detail=False, strict=False):
     """time of a complete assignment under the problem's semantics, or None if inconsistent / over the cap
@@ -377,6 +401,9 @@ def _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail):
     for ci, xi in wait_conflicts(p):
         if ci in chosen_cands and xi in chosen_xfers:
             fail(f"candidate {ci} waits on peers while NCCL transfer {xi} occupies its segment")
+    for cs, xs in serial_input_conflicts(p):
+        if set(cs) <= chosen_cands and set(xs) <= chosen_xfers:
+            fail(f"serial CE inputs are not materialized peer tiles: candidates {cs}, transfers {xs}")
     S_ = len(p.seq)
     comp = [0.0] * S_
     comm = [0.0] * S_
@@ -397,7 +424,11 @@ def _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail):
         c = p.cands[ci]
         comp[c.seg] += c.time
         comm[c.seg] += c.link
-        mem[c.seg] += getattr(c, "mem", 0)                 # a serial op's staging buffers
+        if c.frag is None or c.frag.steps is None:
+            mem[c.seg] += getattr(c, "mem", 0)
+    scratch = [serial_scratch(p.cands[ci].frag) for ci in chosen_cands]
+    shared = sum(max((b[space] for b in scratch), default=0) for space in ("local", "symm", "flags"))
+    mem = [b + shared for b in mem]
     # which needs are active, and consistency of the chosen transfer with the producer / consumer layouts
     active = {}
     for key, d in p.needs.items():
@@ -451,13 +482,13 @@ def _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail):
             for s in x.place.live:
                 mem[s] += x.bytes_dst
     # produced tensors: live from producer to last consumer (saved: into the backward unless recomputed)
-    for key, cons in active.items():
-        pass
     last = {}
     for key, cons in active.items():
         t, ph, _ = key
         if g.producer(t) is None:
             continue
+        if p.needs[key].get("forced"):
+            last[t] = max(last.get(t, -1), max(p.needs[key]["segs"]))
         for ci in cons:
             s = p.cands[ci].seg
             if s >= p.nfwd and ph != "fwd" and t in recompute:
@@ -646,6 +677,7 @@ def _add_serial(g, op, serial_tl, pos, cands, by_op, m, tab, space, cal, mem_cap
         ds = _pareto(ds)
         for d in ds:
             c = Cand(n, t, pos[n], d["time"], d["ins"], d["outs"], d["out_bytes"], {}, d["link"])
+            c.frag = d["frag"]
             c.steps, c.step_real, c.step_mover, c.mem = d["steps"], d["step_real"], d["step_mover"], d["mem"]
             c.prog_key = d.get("prog_key", "")
             by_op.setdefault(n, []).append(len(cands))
@@ -653,19 +685,19 @@ def _add_serial(g, op, serial_tl, pos, cands, by_op, m, tab, space, cal, mem_cap
 
 
 def _pareto(ds):
-    """among a serial tiling's realizations with the same boundary layouts, only the (time, link, memory) Pareto set
+    """among serial realizations with the same boundary layouts and peer-binding requirements, keep the Pareto set
     (e.g. a neighbour route that costs a third staging buffer and is not faster)"""
     groups = {}
     for d in ds:
-        key = (tuple(sorted((t, str(l)) for t, l in d["ins"].items())), tuple(sorted((t, str(l)) for t, l in d["outs"].items())))
+        key = (tuple(sorted((t, str(l)) for t, l in d["ins"].items())), tuple(sorted((t, str(l)) for t, l in d["outs"].items())),
+               dict(d["frag"].body.args)["ce"])
         groups.setdefault(key, []).append(d)
     out = []
     for grp in groups.values():
-        for d in grp:
-            dom = any(e is not d and e["time"] <= d["time"] and e["link"] <= d["link"] and e["mem"] <= d["mem"] and
-                      (e["time"], e["link"], e["mem"]) != (d["time"], d["link"], d["mem"]) for e in grp)
-            dup = any(e is not d and (e["time"], e["link"], e["mem"]) == (d["time"], d["link"], d["mem"]) and grp.index(e) < grp.index(d)
-                      for e in grp)
-            if not dom and not dup:
+        costs = [(d["time"], d["link"], *serial_scratch(d["frag"]).values()) for d in grp]
+        for i, d in enumerate(grp):
+            dominated = any(all(a <= b for a, b in zip(v, costs[i])) and (v != costs[i] or j < i)
+                            for j, v in enumerate(costs) if j != i)
+            if not dominated:
                 out.append(d)
     return out

@@ -71,7 +71,7 @@ def state_bytes(g, tl, sp, o):
     return 4 * (n + extra)
 
 
-def serial_time(g: Graph, op: Op, tl: Tiling, sp: StepPlan, real, m, tab, B=2):
+def serial_time(g: Graph, op: Op, tl: Tiling, sp: StepPlan, real, m, tab, B=2, program=None):
     """(seconds, link seconds, staging bytes) of a step-granular serial op with library kernels.  real: the Real of
     its step transfers (mover ce | sm_copy | nccl, route, merge_site).  The step program (mesh/steps.derive_program)
     gives every rank's pieces per step; the step's work is its library kernel (plus the fold of its result into the
@@ -85,7 +85,7 @@ def serial_time(g: Graph, op: Op, tl: Tiling, sp: StepPlan, real, m, tab, B=2):
     route = real.route
     site = real.merge_site or "collective"
     n = g.mesh.gsize(sp.along)
-    P = derive_program(g, op, tl, StepReal(route, site), sp)
+    P = program if program is not None else derive_program(g, op, tl, StepReal(route, site), sp)
     # what the executor runs (runtime/serial_exec.py): copy-engine pulls from the owner (route owner) and copy-engine
     # pushes of owner_acc partials; a neighbor-route fetch and a carried state go through NCCL.  NCCL point-to-point
     # kernels need SMs the step's kernel occupies (measured: they do not overlap it), so they lengthen the step.

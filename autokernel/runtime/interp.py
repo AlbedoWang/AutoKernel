@@ -114,7 +114,7 @@ class Interpreter:
         """values: global (unsharded) tensors for parameters and inputs, identical on every rank"""
         self.g, self.plan, self.rank, self.world, self.asg = g, plan, rank, world, asg
         from autokernel.mesh.frag import frag_from_json
-        self.op_frags = {t.id: frag_from_json(t.args["frag"]) for t in plan.tasks if t.kind == "op" and "frag" in t.args}
+        self.op_frags = {t.id: frag_from_json(t.args["frag"]) for t in plan.tasks if t.kind in ("op", "serial") and "frag" in t.args}
         for f in self.op_frags.values():
             env = dict(f.env)
             if env["mesh"] != g.mesh.dims or env["lib_only"] != (_os.environ.get("AK_LIB_ONLY") == "1"):
@@ -309,19 +309,26 @@ class Interpreter:
         from autokernel.mesh.steps import StepReal
         from autokernel.search.export import tiling_from_json
         a = t.args
-        sr = a["step_real"]
-        if (a.get("ce") or a.get("ce_push")) and self.symm is None:
+        frag = self.op_frags.get(t.id)
+        if frag is not None:
+            desc = dict(frag.body.args)
+            tiling, real = desc["tiling"], desc["step_real"]
+            ce, ce_push = desc["ce"], desc["ce_push"]
+        else:
+            sr = a["step_real"]
+            tiling, real = tiling_from_json(a["tiling"]), StepReal(sr["route"], sr["merge_site"])
+            ce, ce_push = bool(a.get("ce")), bool(a.get("ce_push"))
+        if (ce or ce_push) and self.symm is None:
             from autokernel.runtime.sync import Symm
             self.symm = Symm()
-        ce = bool(a.get("ce")) and self.symm is not None
         peers = {tn: self.peer_buf[bid] for tn, bid in a["ins"].items() if bid in self.peer_buf} if ce else None
-        return SerialExec(self.g, a["op"], tiling_from_json(a["tiling"]), StepReal(sr["route"], sr["merge_site"]),
+        return SerialExec(self.g, a["op"], tiling, real,
                           self.rank, getattr(self, "pgs", {}), self.device,
                           {tn: self.buf[bid].dtype for tn, bid in a["ins"].items()},
                           {o: self.buf[bid].dtype for o, bid in a["outs"].items()},
-                          mover="ce" if (ce or a.get("ce_push")) else "nccl", peers=peers,
-                          barrier=self.symm.new_barrier() if (ce or a.get("ce_push")) else None,
-                          symm=self.symm if a.get("ce_push") else None, scratch=scratch)
+                          mover="ce" if (ce or ce_push) else "nccl", peers=peers,
+                          barrier=self.symm.new_barrier() if (ce or ce_push) else None,
+                          symm=self.symm if ce_push else None, scratch=scratch, frag=frag)
 
     def _build_serials(self):
         """every serial op built up front, all on one shared working memory (serial_exec.Scratch): a sizing pass,
@@ -338,6 +345,11 @@ class Interpreter:
         cache = self.__dict__.setdefault("serials", {})
         for t in ser:
             cache[t.id] = self._make_serial(t, sc)
+        from autokernel.mesh.ledger import serial_scratch
+        declared = [serial_scratch(ex.frag) for ex in cache.values()]
+        actual = dict(local=sc.need, symm=sc.sym_need, flags=4 * sc.flag_need)
+        if any(size > max(b[space] for b in declared) for space, size in actual.items()):
+            raise ValueError(f"serial workspace exceeds its fragment declarations: {actual}")
         sc.materialize()
         for ex in cache.values():
             ex._alloc()

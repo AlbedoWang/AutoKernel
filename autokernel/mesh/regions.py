@@ -149,3 +149,19 @@ def subset(a, b):
     """region a inside region b"""
     x = intersect(a, b)
     return x is not None and elems(x) == elems(a)
+
+
+def _runs(tile_ranges, sub_ranges):
+    """[(offset in the tile, length, offset in the sub-region)] of a sub-region's intervals inside a tile's"""
+    out, sub_off = [], 0
+    for lo, hi in sub_ranges:
+        t_off = 0
+        for a, b in tile_ranges:
+            if a <= lo and hi <= b:
+                out.append((t_off + lo - a, hi - lo, sub_off))
+                break
+            t_off += b - a
+        else:
+            raise ValueError(f"{(lo, hi)} not inside {tile_ranges}")
+        sub_off += hi - lo
+    return out
