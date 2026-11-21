@@ -41,6 +41,8 @@ class Lowering:
         self.g, self.asg = g, asg
         self.seq = order(g)
         self.S = len(self.seq)
+        if asg.segments and list(asg.segments) != [dict(idx=i, op=n, phase=g.op_by_name(n).phase) for i, n in enumerate(self.seq)]:
+            raise ValueError("exported segment map differs from the execution graph")
         self.trs = split_phases(g, derive_transfers(g, asg), asg)
         self.bufs: dict[str, Buffer] = {}
         self.tasks: list[Task] = []

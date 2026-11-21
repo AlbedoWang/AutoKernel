@@ -2,6 +2,9 @@
 the layers, and stitching per-layer plans into one plan of the L-layer graph (names renamed, the stream's interior
 requirements dropped) that loads as an assignment of that graph."""
 import os
+import json
+
+import pytest
 
 os.environ.setdefault("AK_MACHINE", "h100x8")
 
@@ -12,6 +15,93 @@ from autokernel.search.periodic import _key, boundary_layouts, shortest_walk, st
 from autokernel.workloads.llama import build as llama  # noqa: E402
 
 SIZES = dict(B=8, S=16, e=32, h=8, d=4, f=64)
+
+
+def constructed_layers(training):
+    """The existing Llama ports/DP correctness dimensions, repeated as the model entry point's two layers."""
+    from autokernel.mesh.ir import BLOCK, Layout, S
+    from autokernel.price import machine as PM
+    from autokernel.search import export, milp
+    from autokernel.search.mesh_problem import build
+    from autokernel.search.space import BASE
+    from autokernel.workloads.registry import workload
+    from tests.unit.test_need_modes import compile_plan
+    if not training:
+        wd, g1, p, sol, asg = compile_plan()
+    else:
+        wd = dict(kind="llama", L=1, sizes=dict(B=8, S=64, e=256, h=8, d=32, f=512),
+                  fwd_only=False, world=8, mesh=[8])
+        g1, _ = workload(wd)
+        chosen = {}
+        for op in g1.ops:
+            if op.phase == "opt":
+                continue
+            ts = C.tilings(g1, op)
+            chosen[op.name] = next((t for t in ts if t.map == (("u", "b", BLOCK),)), next(t for t in ts if not t.map))
+        lay = lambda t: Layout(t, "mesh", (("u", S("b")),))
+        m, tab = PM.load("h100x8")
+        p = build(g1, m, tab, input_layouts={t: lay(t) for t in g1.inputs},
+                  output_layouts={t: lay(t) for t in ("X1", "dX0_acc")},
+                  tiling_filter=lambda op, t: t == chosen[op.name],
+                  resident_filter=lambda w, l: any(st.kind == "S" for _, st in l.per_unit),
+                  realizations=("lib", "async"), periodic=True, space=BASE)
+        xf = next(x for x in p.xfers if x.tensor == "g1_0" and x.real.kind == "async" and x.c_first - x.real.depth < 0)
+        p.xfers = [x for x in p.xfers if x.need_key() != xf.need_key() or x is xf]
+        sol = milp.solve(p)
+        assert sol is not None
+        asg = export.from_solution(p, sol)
+    data = json.loads(json.dumps(export.plan_to_json(asg), sort_keys=True))
+    names = {o.name for o in g1.ops} | set(g1.tensors) | set(g1.params)
+    wd2 = dict(wd, L=2)
+    g2, _ = workload(wd2)
+    linked = stitch([data, data], 2, names, g=g2)
+    linked["workload"] = wd2
+    return g2, data, linked, names
+
+
+@pytest.mark.parametrize("training", [False, True])
+def test_constructed_fragments_link_into_the_model(training):
+    from autokernel.mesh.frag import frag_from_json, frag_to_json
+    from autokernel.runtime.lower import lower
+    from autokernel.search import export
+    from autokernel.search.periodic import layer_rename
+    g, part, linked, names = constructed_layers(training)
+    asg = export.plan_from_json(json.loads(json.dumps(linked, sort_keys=True)))
+    assert asg.frags
+    assert [s["op"] for s in asg.segments] == [o.name for o in sorted(g.ops, key=lambda o: ("fwd", "bwd", "opt").index(o.phase))]
+    bodies = {json.dumps(frag_to_json(f)["body"], sort_keys=True) for f in asg.frags}
+    for layer in range(2):
+        ren = layer_rename(2, layer)
+        mp = {n: ren(n) for n in names if ren(n) != n}
+        for payload in part["frags"]:
+            original = frag_from_json(payload)
+            expected = export.rename_tensors(frag_to_json(original)["body"], mp)
+            assert json.dumps(expected, sort_keys=True) in bodies
+    program = lower(g, asg)
+    assert all(frag_from_json(t.args["frag"]) in asg.frags for t in program.tasks if t.kind == "xfer")
+    if training:
+        f = next(f for f in asg.frags if f.key[0] == "g1_1" and f.key[1] == "fwd")
+        assert f.place.issue and max(f.place.issue) < f.place.seg
+        assert all(program.segments[s]["op"].endswith("_0") for s in f.place.issue)
+    else:
+        assert asg.modes["norm2_1"] == {"X2_1": "rread"}
+        for k in asg.kernels:
+            assert program.segments[k["seg"]]["op"] == k["anchor"]
+
+
+def test_stitch_peer_fold_statistic_binds_to_its_own_layer():
+    from pathlib import Path
+    from autokernel.runtime.lower import lower
+    from autokernel.workloads.registry import workload
+    path = Path(__file__).parents[1] / "fixtures/plans/mech/rfold.json"
+    part = json.loads(path.read_text())
+    g1, _ = workload(part["workload"])
+    g2, _ = workload(dict(part["workload"], L=2))
+    names = {o.name for o in g1.ops} | set(g1.tensors) | set(g1.params)
+    linked = stitch([part, part], 2, names, g=g2)
+    k = next(k for k in linked["kernels"] if "wo_1" in k["ops"])
+    assert k["modes"]["O_1"] == "rfold:L_1"
+    lower(g2, plan_from_json(linked))
 
 
 def test_boundary_layouts_are_consumable_and_emittable():

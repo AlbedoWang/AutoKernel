@@ -84,6 +84,7 @@ def assignment_to_json(asg: Assignment):
         folded=sorted(getattr(asg, "folded", set())),
         **({"modes": asg.modes} if asg.modes is not None else {}),
         **({"frags": [frag_to_json(f) for f in asg.frags]} if asg.frags else {}),
+        **({"segments": list(asg.segments)} if asg.segments else {}),
         **({"step_real": {op: dict(route=r.route, merge_site=r.merge_site, mover=getattr(r, "mover", "ce"),
                                    **({"prog_key": r.prog_key, "pred_us": r.pred_us} if getattr(r, "prog_key", "") else {}))
                           for op, r in asg.step_real.items()}} if getattr(asg, "step_real", None) else {}),
@@ -101,6 +102,7 @@ def assignment_from_json(d):
         recompute=set(d.get("recompute", [])),
         modes=d.get("modes"),
         frags=tuple(frag_from_json(f) for f in d.get("frags", ())),
+        segments=tuple(d.get("segments", ())),
     )
     asg.output_layouts = {t: layout_from_json(t, l) for t, l in d.get("output_layouts", {}).items()}
     asg.folded = set(d.get("folded", []))
@@ -175,6 +177,7 @@ def assignment_from_solution(p, sol) -> Assignment:
             frag = replace(frag, key=(*frag.key[:-1], last), place=replace(frag.place, live=live))
         frags.append(frag)
     asg.frags = tuple(frags)
+    asg.segments = tuple(dict(idx=i, op=n, phase=p.phase_of_seg[i]) for i, n in enumerate(p.seq))
     asg.output_layouts = dict(getattr(p, "output_layouts", {}))
     asg.folded = folded
     for op, ci in sol["pick"].items():                  # serial ops' step realizations
@@ -263,7 +266,8 @@ def from_solution(p, sol):
 
 def rename_tensors(obj, ren):
     """deep copy of obj with every tensor name renamed (ren: old -> new): Tensor leaves, dict keys and string values
-    equal to a name, at any depth (kernel graphs, plans, codegen specs).  The copy keeps expression ids and sharing."""
+    equal to a name, including rfold's statistic reference, at any depth (kernel graphs, plans, codegen specs).
+    The copy keeps expression ids and sharing."""
     import copy
     import enum
     obj = copy.deepcopy(obj)
@@ -271,6 +275,8 @@ def rename_tensors(obj, ren):
 
     def walk(x):
         if isinstance(x, str):
+            if x.startswith("rfold:"):
+                return "rfold:" + ren.get(x[6:], x[6:])
             return ren.get(x, x)
         if x is None or isinstance(x, (int, float, bool, bytes)):
             return x

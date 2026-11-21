@@ -105,6 +105,7 @@ class Assignment:
     step_real: dict = field(default_factory=dict)       # serial op -> steps.StepReal (fetch route, rule-3 merge site)
     modes: dict | None = None          # selected input/output modes per op; None for legacy plan records
     frags: tuple[Frag, ...] = ()       # selected constructed executions, including free-view transfers
+    segments: tuple = ()             # same idx/op/phase records as runtime.Plan; names bind fragment positions
 
 
 def order(g: Graph):

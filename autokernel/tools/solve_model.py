@@ -136,9 +136,9 @@ def main():
             for e_, k in (("head", ("head", -1, idx[walk[0]])), ("tail", ("tail", idx[walk[-1]], -1))):
                 ge, _ = workload(dict(base, L=0, ends=ends[e_]))
                 kw_ends[e_] = (res[k], {o.name for o in ge.ops} | set(ge.tensors) | set(ge.params))
-        d = stitch(plans, args.layers, names, **kw_ends)
         wl = dict(base, L=args.layers, **({"ends": dict(head=True, tail=ends["tail"]["tail"], vocab=args.vocab)} if ends else {}))
         gL, _ = workload(wl)
+        d = stitch(plans, args.layers, names, g=gL, **kw_ends)
         peak = max(memory_profile(gL, plan_from_json(d)))
         type_peak = {ty: max(p_.get("pred_peak_bytes", 0) for t_, p_ in zip(seq, plans) if t_ == ty) for ty in set(seq)}
         return dict(d=d, total=total, walk=walk, wl=wl, cost=cost, fc=fc, lc=lc, peak=peak, type_peak=type_peak,

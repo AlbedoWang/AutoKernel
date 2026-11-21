@@ -132,18 +132,20 @@ def _ren_key(k, mp):
     """a transfer key of a plan JSON ('phase|producer|tensor|layout', 'producer|tensor|layout', 'tensor|layout'; a
     producer may be 'param:<w>' / 'phase:<op>') with every name field renamed; layouts and phases are not names"""
     def one(x):
-        for pre in ("param:", "fwd:", "bwd:", "opt:"):
+        for pre in ("param:", "fwd:", "bwd:", "opt:", "rfold:"):
             if x.startswith(pre):
                 return pre + mp.get(x[len(pre):], x[len(pre):])
         return mp.get(x, x)
     return "|".join(one(x) for x in k.split("|"))
 
 
-def stitch(layer_plans, L, names, head=None, tail=None):
+def stitch(layer_plans, L, names, head=None, tail=None, g=None):
     """one plan JSON of the L-layer graph from per-layer plan JSONs (layer_plans[l] solved on its type's one-layer
     graph); names: every op / tensor / param name of the one-layer graph, or one such set per layer (layer types);
-    head / tail: (plan JSON, names) of the model's ends (workloads/head_tail.py), solved on the 0-layer graph"""
+    head / tail: (plan JSON, names) of the model's ends (workloads/head_tail.py), solved on the 0-layer graph.
+    g is the whole graph: required when the parts carry constructed fragments, to bind their segment names."""
     from autokernel.search.export import rename_tensors
+    from autokernel.mesh.schedule import order
     out = dict(tilings={}, resident={}, input_layouts={}, real={}, keep=[], recompute=[], output_layouts={}, folded=[],
                step_real={}, kernels=[], programs=[])
     parts = [(layer_rename(L, l), d, names[l] if isinstance(names, (list, tuple)) else names) for l, d in enumerate(layer_plans)]
@@ -151,18 +153,28 @@ def stitch(layer_plans, L, names, head=None, tail=None):
         parts.insert(0, (end_rename(L, "head"), head[0], head[1]))
     if tail is not None:
         parts.append((end_rename(L, "tail"), tail[0], tail[1]))
+    if any(d.get("frags") for _, d, _ in parts) and g is None:
+        raise Illegal("stitch requires the whole graph to bind constructed fragments")
+    pos = {n: i for i, n in enumerate(order(g))} if g is not None else {}
     for ren, d, nl in parts:
         mp = {n: ren(n) for n in nl if ren(n) != n}
         d = dict(d)
+        d.pop("frags", None)                # link typed fragments below; renaming JSON would invalidate their digest
+        d.pop("segments", None)
         # keys that embed a tensor name: transfer realizations "<tensor>|<phase>|<layout>", kept transfers "<tensor>|<layout>"
         d["real"] = {_ren_key(k, mp): v for k, v in d.get("real", {}).items()}
         d["keep"] = [_ren_key(k, mp) for k in d.get("keep", [])]
         d = rename_tensors(d, mp)
         for k in ("tilings", "resident", "real", "step_real"):
             out[k].update(d.get(k, {}))
+        if d.get("modes") is not None:
+            out.setdefault("modes", {}).update(d["modes"])
         for k in ("keep", "recompute", "folded"):
             out[k] += list(d.get(k, []))
-        out["kernels"] += list(d.get("kernels", []))
+        for k in d.get("kernels", []):
+            if pos:
+                k["seg"] = pos[k["anchor"]]
+            out["kernels"].append(k)
         out["programs"] += list(d.get("programs", []))
         for t, v in d.get("output_layouts", {}).items():
             out["output_layouts"][ren(t) if t in nl else t] = v
@@ -189,4 +201,93 @@ def stitch(layer_plans, L, names, head=None, tail=None):
             if not interior(n):
                 keep_in[n] = v
     out["input_layouts"] = keep_in
+    if g is not None:
+        out["segments"] = [dict(idx=i, op=n, phase=g.op_by_name(n).phase) for n, i in pos.items()]
+        # An input of a part becomes an ordinary produced tensor at the model boundary.
+        def producer_key(key):
+            k = key.split("|", 4)
+            j = 1 if len(k) >= 4 else 0
+            if k[j] == "input" and g.producer(k[j + 1]) is not None:
+                k[j] = g.producer(k[j + 1]).name
+            return "|".join(k)
+        out["real"] = {producer_key(k): v for k, v in out["real"].items()}
+        out["keep"] = [producer_key(k) for k in out["keep"]]
+        if any(d.get("frags") for _, d, _ in parts):
+            out["frags"] = _link_frags(g, parts, out, interior)
     return out
+
+
+def _link_frags(g, parts, plan, interior):
+    """Bind existing block moves across parts; only names, interface lifetimes and placement change."""
+    from dataclasses import replace
+    from autokernel.mesh.frag import frag_from_json, frag_to_json
+    from autokernel.mesh.placement import xfer_place
+    from autokernel.mesh.schedule import Realization
+    from autokernel.search.export import layout_from_json, rename_tensors
+    seq = plan["segments"]
+    pos = {s["op"]: s["idx"] for s in seq}
+    phases = [s["phase"] for s in seq]
+    at = dict(pos)
+    for k in plan["kernels"]:
+        at.update({op: k["seg"] for op in k["ops"]})
+    linked = {}
+
+    def place(f, producer, first, last):
+        real = Realization(*f.key[4])
+        return replace(f, key=(*f.key[:5], producer, first, last),
+                       place=xfer_place(producer, first, last, real, phases))
+
+    for ren, data, names in parts:
+        if not data.get("frags"):
+            continue
+        local = data.get("segments")
+        if not local or any(s["idx"] != i for i, s in enumerate(local)):
+            raise Illegal("fragment plan has no canonical segment map; re-export it before stitching")
+        bind = lambda i: pos[ren(local[i]["op"])]
+        mp = {n: ren(n) for n in names if ren(n) != n}
+        for payload in data["frags"]:
+            old = frag_from_json(payload)
+            f = rename_tensors(old, mp)
+            t, ph = f.key[:2]
+            prod = g.producer(t)
+            producer = bind(old.key[-3]) if old.key[-3] >= 0 else (at[prod.name] if prod else -1)
+            first, last = bind(old.key[-2]), bind(old.key[-1])
+            # A part's artificial output check is an interface use. Interior streams leave the part at the
+            # end of their own phase, rather than waiting for that part's trailing optimizer segments.
+            exit_layout = data.get("output_layouts", {}).get(old.outs[0].tensor)
+            is_exit = prod is not None and ph == prod.phase and exit_layout is not None \
+                and layout_from_json(old.outs[0].tensor, exit_layout) == old.outs[0].layout
+            if is_exit and interior(t):
+                end = max(bind(i) for i, s in enumerate(local) if s["phase"] == ph)
+                kept = any(k.split("|")[-2:] == [old.outs[0].tensor, str(old.outs[0].layout)] for k in data.get("keep", ()))
+                first, last = min(first, end), last if kept else min(last, end)
+            elif is_exit:
+                last = len(seq) - 1
+            f = place(f, producer, first, last)
+            key = (t, ph, f.outs[0].layout)
+            if key in linked:
+                other = linked[key]
+                if other.body != f.body:
+                    # An interface's identity input names the materialization supplied by its producer part.
+                    if dict(f.body.args)["transfer"].pattern == "identity":
+                        f, other = other, f
+                    elif dict(other.body.args)["transfer"].pattern != "identity":
+                        raise Illegal(f"conflicting constructed transfers at interface {t}@{f.outs[0].layout}")
+                f = place(f, f.key[-3], min(f.place.seg, other.place.seg), max(f.key[-1], other.key[-1]))
+            linked[key] = f
+
+    # A consumer part can start from its predecessor's materialized boundary layout. That buffer remains live
+    # through the consumer transfer, and an async prefetch cannot precede its supplier's landing.
+    for key in list(linked):
+        f = linked[key]
+        tr = dict(f.body.args)["transfer"]
+        source = (tr.tensor, f.key[1], tr.src)
+        supplier = linked.get(source)
+        if source == key or supplier is None or dict(supplier.body.args)["transfer"].identity:
+            continue
+        if supplier.place.seg > f.place.seg:
+            raise Illegal(f"interface {tr.tensor}@{tr.src} lands after its consumer transfer")
+        f = place(f, max(f.key[-3], supplier.place.seg), f.place.seg, f.key[-1])
+        linked[key] = f
+        linked[source] = place(supplier, supplier.key[-3], supplier.place.seg, max(supplier.key[-1], f.place.seg))
+    return [frag_to_json(f) for f in linked.values()]
