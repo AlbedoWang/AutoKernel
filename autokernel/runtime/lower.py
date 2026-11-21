@@ -80,7 +80,6 @@ class Lowering:
     def _transfer_base(self, tr: Transfer):
         """One block-transfer path for every mesh. Ragged routing retains its declared D6 leaf."""
         from autokernel.mesh.reshard import Prim
-        from autokernel.search.export import transfer_to_json
         g = self.g
         T = tr.rs
         key = tr.port
@@ -107,6 +106,11 @@ class Lowering:
             return self.fused_mc(tr, sb, stask)
         if r.kind in ("fused_producer:push", "fused_producer:push_lib"):
             return self.fused_push(tr, p, sb, stask, lib=r.kind.endswith("push_lib"))
+        if r.kind != "lamport_ag" and T.pattern not in ("dispatch", "combine"):
+            from autokernel.mesh.frag import xfer_frag
+            frag = xfer_frag(g, tr.tensor, tr.src, tr.dst, r, tr.p_seg, tr.c_segs,
+                             [g.op_by_name(n).phase for n in self.seq], phase=tr.phase)
+            return self.block_transfer(tr, frag, sb, stask, s_issue)
         issue, stream = self.transfer_issue(tr, s_issue)
         bid = f"X:{tr.tensor}@{tr.dst}#{c0}"
         self.buf(bid, tr.tensor, tr.dst, issue, c1, "staging")
@@ -123,17 +127,48 @@ class Lowering:
             args = dict(prim=T.pattern, src=sb, dst=bid, tensor=tr.tensor)
             ldeps = self.routed_args(tr, args, c0, c1)
             kind = "coll"
-        else:
-            args = dict(src=sb, dst=bid, tensor=tr.tensor, transfer=transfer_to_json(T), desc=T.describe())
-            kind = "xfer"
-            if T.merge == "lse" and T.merge_dims:
-                ldeps = self._coupled(tr, args, c0)
         deps = ([stask] if stask else []) + ldeps
         self.tasks.append(Task(tid, kind, c0, issue, stream, sorted(set(deps)), args,
                                calib_key=f"xfer:{T.describe()}:{tr.tensor}:{r.kind}{r.depth}"))
         kept = (tr.producer, tr.tensor, str(tr.dst)) in self.asg.keep
         self.holders[key] = (bid, tid, issue, "all" if kept else tr.phase)
         return self.holders[key]
+
+    def block_transfer(self, tr, frag, sb, stask, source_issue):
+        """Bind a constructed block-transfer fragment to its holders and arena destination."""
+        from autokernel.mesh.ledger import live_segments
+        from autokernel.mesh.frag import frag_to_json
+        call = dict(frag.body.args)
+        T, stream = call["transfer"], call["stream"]
+        c0 = frag.place.seg
+        issue = max(frag.place.issue[0] if frag.place.issue else c0, source_issue) if stream == "comm" else c0
+        stage, = frag.buffers
+        live = live_segments(stage, frag.place, self.S)
+        out, = frag.outs
+        bid = f"X:{out.tensor}@{out.layout}#{c0}"
+        b = self.buf(bid, out.tensor, out.layout, issue, max(live), "staging")
+        if b.nbytes != stage.bytes:
+            raise RuntimeError(f"{bid}: arena size {b.nbytes} differs from fragment declaration {stage.bytes}")
+        b.space = stage.space
+        self.touch(sb, c0)
+        args = dict(src=sb, dst=bid, tensor=out.tensor, frag=frag_to_json(frag), desc=T.describe())
+        deps = [stask] if stask else []
+        if len(frag.ins) > 1:
+            stat = frag.ins[1]
+            key = (stat.tensor, stat.layout, "")
+            if key not in self.holders or not self._valid(self.holders[key], tr.phase):
+                raise RuntimeError(f"{tr.tensor}: coupled lse merge needs {stat.tensor}@{stat.layout} (not held)")
+            lb, lt, _, _ = self.holders[key]
+            self.touch(lb, c0)
+            args["lse_src"], args["lse_pos"] = lb, list(call["lse_pos"])
+            if lt:
+                deps.append(lt)
+        tid = f"T:{bid}"
+        self.tasks.append(Task(tid, frag.body.impl, c0, issue, stream, sorted(set(deps)), args,
+                               calib_key=f"xfer:{T.describe()}:{tr.tensor}:{tr.real.kind}{tr.real.depth}"))
+        kept = (tr.producer, tr.tensor, str(tr.dst)) in self.asg.keep
+        self.holders[tr.port] = (bid, tid, issue, "all" if kept else tr.phase)
+        return self.holders[tr.port]
 
     def routed_args(self, tr, args, c0, c1):
         """D6: index-routed ownership uses the grouped leaf's routing index and capacity."""
@@ -163,21 +198,6 @@ class Lowering:
                     tok_axis=axis_dim(g, tr.tensor, rm[0]), cap_rows=rm[2],
                     experts=g.axes[next(o.spec["expert_axis"] for o in g.ops if o.kind == "grouped_einsum")].size)
         return deps
-
-    def _coupled(self, tr: Transfer, args, c0):
-        """an lse partial of a non-statistic (an attention output): its producer's statistic in the same partial layout
-        travels with it (mesh/partial.coupled_stat); returns the extra dependencies"""
-        from autokernel.mesh.partial import coupled_stat, stat_dims
-        L = coupled_stat(self.g, tr.tensor)
-        if L is None:
-            return []
-        lk = (L, Layout(L, tr.src.level, tr.src.per_unit), "")
-        if lk not in self.holders or not self._valid(self.holders[lk], tr.phase):
-            raise RuntimeError(f"{tr.tensor}: coupled lse merge needs {L}@{tr.src} (not held)")
-        lb, ltask, _, _ = self.holders[lk]
-        self.touch(lb, c0)
-        args["lse_src"], args["lse_pos"] = lb, stat_dims(self.g, tr.tensor, L)
-        return [ltask] if ltask else []
 
     def fused_stream(self, tr: Transfer, p, sb, stask, lib=False):
         """all-gather fused into the consumer kernels: the gathered buffer G lives in symmetric memory; the

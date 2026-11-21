@@ -30,6 +30,8 @@ from autokernel.search.caps import STREAM_CHUNKS, caps, chunks_fit, edge_layout,
 from autokernel.price.steps import edge_time
 from autokernel.mesh.transfer import Transfer as BlockTransfer, derive_transfer
 from autokernel.mesh.placement import Place, xfer_place
+from autokernel.mesh.frag import Frag, xfer_frag
+from autokernel.mesh.ledger import live_segments
 from autokernel.mesh.schedule import BLOCKING_KINDS, MEM_MODEL, Realization, opt_tiling, order, resident_bytes_per_elt
 
 PHASES = ("fwd", "bwd", "opt")
@@ -70,6 +72,7 @@ class Xfer:
     rs_desc: str
     via_need: bool = False            # source is another materialized layout of the same tensor (free view hop)
     nk: str = ""                      # need key suffix (layout string, plus "|stream:c" for fused streams)
+    frag: Frag | None = None          # materialized block transfer; absorbed/routed leaves migrate separately
 
     @property
     def tensor(self):
@@ -278,8 +281,9 @@ def build(g: Graph, m, tab, mem_cap=float("inf"), d_max=3, realizations=("lib", 
                     continue
                 if rs.identity:
                     real = Realization("ident")
+                    frag = xfer_frag(g, t, src, dst, real, p_seg, (land, c_last), phase_of_seg, periodic, ph)
                     xfers.append(Xfer(ph, real, 0.0, 0, c_last, p_seg,
-                                      xfer_place(p_seg, land, c_last, real, phase_of_seg, periodic), rs, "id"))
+                                      frag.place, rs, "id", frag=frag))
                     continue
                 _plain_xfers(xfers, g, t, ph, src, dst, rs, tm, land, c_last, p_seg, realizations, d_max, phase_of_seg,
                              periodic, nfwd, seq, extra_xfer, m)
@@ -297,8 +301,9 @@ def build(g: Graph, m, tab, mem_cap=float("inf"), d_max=3, realizations=("lib", 
                 continue
             if rs.pattern in ("slice", "embed"):
                 real = Realization("ident")
+                frag = xfer_frag(g, t, d2["dst"], dst, real, p_seg, (c_first, c_last), phase_of_seg, periodic, ph)
                 xfers.append(Xfer(ph, real, 0.0, 0, c_last, p_seg,
-                                  xfer_place(p_seg, c_first, c_last, real, phase_of_seg, periodic), rs, rs.describe(), True))
+                                  frag.place, rs, rs.describe(), True, frag=frag))
     base = 0.0
     pr = Problem(g, seq, pos, cands, by_op, resident, xfers, needs, phase_of_seg, nfwd, gamma, scale, mem_cap,
                  base, d_max, allow_recompute, saved, fixed_inputs)
@@ -429,14 +434,17 @@ def _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail):
             continue
         if x.real.kind in BLOCKING_KINDS:
             comp[x.place.seg] += x.time
-            for s in x.place.live:
-                mem[s] += x.bytes_dst
         else:
-            issue, live = async_segments(p, x)
+            issue, _ = async_segments(p, x)
             for s in issue:
                 comm[s] += x.time * p.scale / len(issue)
                 comp[s] += (p.gamma - 1) * x.time / len(issue)
-            for s in live:
+        if x.frag is not None:
+            for b in x.frag.buffers:
+                for s in live_segments(b, x.frag.place, S_):
+                    mem[s] += b.bytes
+        else:
+            for s in x.place.live:
                 mem[s] += x.bytes_dst
     # produced tensors: live from producer to last consumer (saved: into the backward unless recomputed)
     for key, cons in active.items():
@@ -564,8 +572,15 @@ def _plain_xfers(xfers, g, t, ph, src, dst, rs, tm, c_first, c_last, p_seg, real
                  nfwd, seq, extra_xfer, m):
     """the library / async (every depth) / extra blocking realizations of one transfer landing by segment c_first"""
     def add(real, time):
+        frag = None
+        if real.kind in ("lib", "async") and rs.pattern not in ("dispatch", "combine"):
+            try:
+                frag = xfer_frag(g, t, src, dst, real, p_seg, (c_first, c_last), phase_of_seg, periodic, ph)
+            except Illegal:
+                return
+        place = frag.place if frag is not None else xfer_place(p_seg, c_first, c_last, real, phase_of_seg, periodic)
         xfers.append(Xfer(ph, real, time, alloc_bytes(g, dst), c_last, p_seg,
-                          xfer_place(p_seg, c_first, c_last, real, phase_of_seg, periodic), rs, rs.describe()))
+                          place, rs, rs.describe(), frag=frag))
 
     for r in realizations:
         if r == "lib":

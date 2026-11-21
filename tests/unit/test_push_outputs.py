@@ -9,10 +9,11 @@ from pathlib import Path
 import pytest
 
 from autokernel.mesh.ir import Layout, S, replicated
+from autokernel.mesh.frag import frag_from_json
 from autokernel.mesh.schedule import Realization
 from autokernel.runtime.lower import lower
 from autokernel.runtime.plan import Plan
-from autokernel.search.export import assignment_to_json, layout_from_json, plan_from_json
+from autokernel.search.export import assignment_to_json, plan_from_json
 from autokernel.workloads.registry import workload
 
 FIXTURES = Path(__file__).resolve().parents[1] / 'fixtures/plans/mech'
@@ -53,4 +54,5 @@ def test_selected_push_delivers_output(provider, destination):
         if task.kind == 'kernel':
             assert task.args['progress']['out'] in buffers
         if task.kind == 'xfer' and task.args['tensor'] == 'out':
-            assert layout_from_json('out', task.args['transfer']['src']) == rows
+            frag = frag_from_json(task.args['frag'])
+            assert dict(frag.body.args)['transfer'].src == rows

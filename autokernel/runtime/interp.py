@@ -286,7 +286,16 @@ class Interpreter:
         a = t.args
         ex = self.xfers.get(t.id)
         if ex is None:
-            ex = self.xfers[t.id] = XferExec(self.g, transfer_from_json(a["transfer"]), self.rank)
+            if "frag" in a:
+                from autokernel.mesh.frag import frag_from_json
+                frag = frag_from_json(a["frag"])
+                facts = dict(frag.env)
+                if facts["mesh"] != self.g.mesh.dims or facts["dtype"] != self.g.tensors[a["tensor"]].dtype:
+                    raise RuntimeError(f"{t.id}: fragment mesh or dtype differs from execution")
+                tr = dict(frag.body.args)["transfer"]
+            else:                                  # legacy lowered plans saved only the block moves
+                tr = transfer_from_json(a["transfer"])
+            ex = self.xfers[t.id] = XferExec(self.g, tr, self.rank)
         ex.run(self.buf[a["src"]], self.buf[a["dst"]], self.buf[a["lse_src"]] if a.get("lse_src") else None)
 
     def _make_serial(self, t, scratch=None):

@@ -11,9 +11,9 @@ import torch.distributed as dist  # noqa: E402
 
 from autokernel.mesh.ir import Layout, P, R, S  # noqa: E402
 from autokernel.mesh.regions import full, owned  # noqa: E402
-from autokernel.mesh.transfer import derive_transfer  # noqa: E402
+from autokernel.mesh.frag import frag_from_json, frag_to_json, xfer_frag  # noqa: E402
+from autokernel.mesh.schedule import Realization, order  # noqa: E402
 from autokernel.runtime.xfer import RegionCopy, XferExec, groups  # noqa: E402
-from autokernel.search.export import transfer_from_json, transfer_to_json  # noqa: E402
 from autokernel.workloads.transformer_layer import build  # noqa: E402
 
 
@@ -50,6 +50,10 @@ def main():
     bad = 0
     for shape in ((8,), (2, 4), (4, 2)):
         g = build(L=1, M=64, e=32, h=8, d=4, f=64, mesh=tuple(zip(("a", "b"), shape)))
+        seq = order(g)
+        phases = [g.op_by_name(n).phase for n in seq]
+        producer = seq.index(g.producer("O_0").name)
+        consumers = [seq.index(o.name) for o in g.consumers("O_0")]
         groups(g.mesh, rank)
         names = g.mesh.names
         cs, lay = cases(names)
@@ -90,8 +94,12 @@ def main():
             sl = RegionCopy(full(g, "L_0"), owned(g, srcL, rank)).take(gL[rank]).contiguous()
             do = torch.empty(RegionCopy(full(g, "O_0"), owned(g, dstO, rank)).shape, device="cuda", dtype=torch.bfloat16)
             dl = torch.empty(RegionCopy(full(g, "L_0"), owned(g, dstL, rank)).shape, device="cuda")
-            to = transfer_from_json(json.loads(json.dumps(transfer_to_json(derive_transfer(g, "O_0", srcO, dstO)))))
-            tl = transfer_from_json(json.loads(json.dumps(transfer_to_json(derive_transfer(g, "L_0", srcL, dstL)))))
+            fo = xfer_frag(g, "O_0", srcO, dstO, Realization(), producer, consumers, phases)
+            fl = xfer_frag(g, "L_0", srcL, dstL, Realization(), producer, consumers, phases)
+            fo = frag_from_json(json.loads(json.dumps(frag_to_json(fo), sort_keys=True)))
+            fl = frag_from_json(json.loads(json.dumps(frag_to_json(fl), sort_keys=True)))
+            assert fo.ins[1].layout == srcL, "the coupled statistic port must match the actual input shard"
+            to, tl = dict(fo.body.args)["transfer"], dict(fl.body.args)["transfer"]
             XferExec(g, to, rank).run(so, do, sl)
             XferExec(g, tl, rank).run(sl, dl)
             eo = (do.float() - RegionCopy(full(g, "O_0"), owned(g, dstO, rank)).take(Om)).abs().max().item()

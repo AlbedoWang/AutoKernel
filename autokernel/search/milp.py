@@ -5,6 +5,7 @@ import gurobipy as gp
 from gurobipy import GRB
 
 from autokernel.mesh.ir import alloc_bytes, bytes_local
+from autokernel.mesh.ledger import live_segments
 from autokernel.mesh.schedule import BLOCKING_KINDS, MEM_MODEL, resident_bytes_per_elt
 from autokernel.search.mesh_problem import async_segments, wait_conflicts
 
@@ -137,16 +138,19 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
         b = xf.bytes_dst * GB
         if xf.real.kind in BLOCKING_KINDS:
             comp[xf.place.seg] += xf.time * US * y[i]
-            for s in xf.place.live:
-                mem[s] += b * y[i]
         else:
-            issue, live = async_segments(p, xf)           # (periodic layer problems wrap weight prefetches)
+            issue, _ = async_segments(p, xf)           # (periodic layer problems wrap weight prefetches)
             n = len(issue)
             gamma_at = getattr(p, "gamma_at", None)          # optional: per (victim class, interferer) contention
             for s in issue:
                 comm[s] += xf.time * p.scale * US / n * y[i]
                 comp[s] += ((gamma_at(s, xf) if gamma_at else p.gamma) - 1) * xf.time * US / n * y[i]
-            for s in live:
+        if xf.frag is not None:
+            for buf in xf.frag.buffers:
+                for s in live_segments(buf, xf.frag.place, S_):
+                    mem[s] += buf.bytes * GB * y[i]
+        else:
+            for s in xf.place.live:
                 mem[s] += b * y[i]
     # --- produced tensors' live ranges: [producer seg, last active consumer seg]; the last consumer depends
     # on which consumers are active only through phases (fwd consumers always exist); the backward span is

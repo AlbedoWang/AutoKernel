@@ -356,6 +356,15 @@ def memory_profile(g: Graph, asg: Assignment, trs=None, mem_model=MEM_MODEL):
             for s in range(S_all):
                 mem[s] += b
             continue
+        if tr.real.kind in ("lib", "async") and tr.rs.pattern not in ("dispatch", "combine"):
+            from autokernel.mesh.frag import xfer_frag
+            from autokernel.mesh.ledger import live_segments
+            frag = xfer_frag(g, tr.tensor, tr.src, tr.dst, tr.real, tr.p_seg, tr.c_segs,
+                             [g.op_by_name(n).phase for n in seq], phase=tr.phase)
+            for buf in frag.buffers:
+                for s in live_segments(buf, frag.place, S_all):
+                    mem[s] += buf.bytes
+            continue
         b = alloc_bytes(g, tr.dst)
         c0, c1 = min(tr.c_segs), max(tr.c_segs)
         from autokernel.mesh.placement import xfer_place
