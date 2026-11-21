@@ -13,7 +13,8 @@ checked on a slice of an axis its ops never mix (attention: the batch x KV-head 
 elementwise: an output axis; rowwise: an output axis that is not the reduced one): only that slice of every tensor
 holding the axis is assembled ("sliced" rows; its transfers are not compared with full-tensor samples).
 Not checked (counted): ops whose buffers are routed (MoE dispatch rows), lse-coupled partials or not region-assembled,
-row-chunked library ops (op_chunk), optimizer updates, tasks too large even as the smallest slice.
+optimizer updates, tasks too large even as the smallest slice. Row-chunked library programs are checked from
+the first chunk's input boundary through the last chunk's completed output boundary.
 usage: torchrun --nproc_per_node=8 -m autokernel.tools.check_ops --plan p.json [--tol 3e-2] [--out rows.jsonl]"""
 import argparse
 import json
@@ -167,15 +168,24 @@ def task_io(g, t, plan=None):
     a = t.args
     names = list(a.get("ops") or [a.get("op")])
     ins, outs = dict(a.get("ins") or {}), dict(a.get("outs") or {})
-    if t.kind == "steps":
+    if t.kind in ("steps", "op_chunk"):
         # A gather's full staging tile is incomplete before the program; a scatter's full partial scratch is
         # incomplete after it. Check the declared owner views at the program boundary, not those internal buffers.
+        block_rows = a["block_rows"] if t.kind == "steps" else a["row_chunk"]["block_rows"]
         def owner_view(tensor, parent, mode):
-            ids = [b.id for b in plan.buffers if b.tensor == tensor and b.alias == (parent, mode, a["block_rows"])]
+            ids = [b.id for b in plan.buffers if b.tensor == tensor and b.alias == (parent, mode, block_rows)]
             if len(ids) != 1:
                 raise RuntimeError(f"{t.id}: expected one {tensor} owner view of {parent}, got {ids}")
             return ids[0]
-        if a["program"] == "gather":
+        if t.kind == "op_chunk":
+            # A gathered input's owner view is valid before any foreign chunk has arrived.
+            for tn, b in list(ins.items()):
+                if any(buf.tensor == tn and buf.alias == (b, "rank_block", block_rows)
+                       for buf in plan.buffers):
+                    ins[tn] = owner_view(tn, b, "rank_block")
+            if "acc" in a:
+                outs = {tn: owner_view(tn, a["acc"]["recv"], "rows0") for tn in outs}
+        elif a["program"] == "gather":
             ins = {tn: owner_view(tn, a["G"], "rank_block") if b == a["G"] else b for tn, b in ins.items()}
         elif a["program"] == "scatter":
             outs = {tn: owner_view(tn, a["recv"], "rows0") for tn in outs}
@@ -224,6 +234,11 @@ def main():
     skipped = dict(not_assembled=0, chunked=0, opt=0, big=0, seed_edge_big=0, ref_oom=0)
     sliced = [0]                                # tasks checked on a slice of an axis their ops never mix
     base = it.run_task
+    chunks = {}
+    for task in it.issue:
+        if task.kind == "op_chunk":
+            chunks.setdefault(task.args["op"], []).append(task)
+    chunk_inputs = {}
 
     def gbytes(tn, esize=4):
         n = esize
@@ -238,45 +253,60 @@ def main():
         return ok.item() > 0
 
     def run_task(t):
-        if t.kind == "op_chunk":
-            skipped["chunked"] += 1
-        if t.kind not in CHECKED_KINDS:
-            return base(t)
-        names, ins, outs = task_io(g, t, it.plan)
+        chunk = t.kind == "op_chunk"
+        saved = None
+        if chunk:
+            first, last = chunks[t.args["op"]][0], chunks[t.args["op"]][-1]
+            if t.id != first.id:
+                saved = chunk_inputs.pop(t.args["op"], None) if t.id == last.id else None
+                if saved is None:
+                    return base(t)
+            names, ins, _ = task_io(g, first, it.plan)
+            _, _, outs = task_io(g, last, it.plan)
+        else:
+            if t.kind not in CHECKED_KINDS:
+                return base(t)
+            names, ins, outs = task_io(g, t, it.plan)
         ops = [g.op_by_name(n) for n in names]
         if not ops or any(op.phase == "opt" for op in ops) or "states" in t.args:
             skipped["opt"] += 1
             return base(t)
         ins = {tn: b for tn, b in ins.items() if b in it.buf and tn in g.tensors}
         outs = {tn: b for tn, b in outs.items() if b in it.buf and tn in g.tensors}
-        io = list(ins.items()) + list(outs.items())
-        native = sum(gbytes(tn, it.buf[b].element_size()) for tn, b in io)
-        sl = None
-        if native > args.max_gib * 2 ** 30 or not fits(2 * native):
-            x = slice_axis(g, ops)
-            if x is not None:
-                # a whole number of the composite axis' leading part (run_op infers it from the operand's shape)
-                unit = 1
-                for p_ in (g.axes[x].parts or (x,))[1:]:
-                    unit *= g.axes[p_].size
-                n = g.axes[x].size
-                k = n // unit
-                while k >= 1 and sl is None:
-                    k //= 2
-                    if k < 1:
-                        break
-                    frac = k * unit / n
-                    nb = sum(gbytes(tn, it.buf[b].element_size()) * (frac if x in g.tensors[tn].axes else 1) for tn, b in io)
-                    if nb <= args.max_gib * 2 ** 30 and fits(2 * nb):
-                        sl = (x, 0, k * unit)
-            if sl is None:
-                skipped["big"] += 1
-                return base(t)
-            sliced[0] += 1
-        torch.cuda.current_stream().synchronize()
-        _device_barrier()
-        env = {tn: gather(it, b, tn, sl) for tn, b in ins.items()}    # before the task: it may write in place
+        if saved is not None:
+            sl, env = saved
+        else:
+            io = list(ins.items()) + list(outs.items())
+            native = sum(gbytes(tn, it.buf[b].element_size()) for tn, b in io)
+            sl = None
+            if native > args.max_gib * 2 ** 30 or not fits(2 * native):
+                x = slice_axis(g, ops)
+                if x is not None:
+                    # a whole number of the composite axis' leading part (run_op infers it from the operand's shape)
+                    unit = 1
+                    for p_ in (g.axes[x].parts or (x,))[1:]:
+                        unit *= g.axes[p_].size
+                    n = g.axes[x].size
+                    k = n // unit
+                    while k >= 1 and sl is None:
+                        k //= 2
+                        if k < 1:
+                            break
+                        frac = k * unit / n
+                        nb = sum(gbytes(tn, it.buf[b].element_size()) * (frac if x in g.tensors[tn].axes else 1) for tn, b in io)
+                        if nb <= args.max_gib * 2 ** 30 and fits(2 * nb):
+                            sl = (x, 0, k * unit)
+                if sl is None:
+                    skipped["big"] += 1
+                    return base(t)
+                sliced[0] += 1
+            torch.cuda.current_stream().synchronize()
+            _device_barrier()
+            env = {tn: gather(it, b, tn, sl) for tn, b in ins.items()}    # before the task: it may write in place
         base(t)
+        if chunk and t.id != last.id:
+            chunk_inputs[t.args["op"]] = (sl, env)
+            return
         torch.cuda.current_stream().synchronize()
         _device_barrier()                                              # multicast stores of peers have landed
         got = {tn: gather(it, b, tn, sl) for tn, b in outs.items()}
