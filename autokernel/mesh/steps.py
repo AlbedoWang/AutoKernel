@@ -319,7 +319,8 @@ def gather_program(g: Graph, tr, chunks=1, rows=0) -> StepProgram:
     steps = {}
     for r in range(g.mesh.world):
         row = [Step(j, rows=rows // c) for j in range(c)]
-        for src, b in _rank_pieces(g, tr, r):
+        group = g.mesh.group(r, tr.group)
+        for src, b in sorted(_rank_pieces(g, tr, r), key=lambda p: (group.index(p[0]) - group.index(r)) % len(group)):
             for j in range(c):
                 row.append(Step(len(row), (Piece(tr.tensor, (src,), r, b // c),), rows=rows // c))
         steps[r] = tuple(row)
@@ -340,7 +341,8 @@ def scatter_program(g: Graph, tr, chunks=1, rows=0) -> StepProgram:
     steps = {}
     for r in range(g.mesh.world):
         row = []
-        for dst, b in sorted(owners.get(r, {}).items()):
+        group = g.mesh.group(r, tr.group)
+        for dst, b in sorted(owners.get(r, {}).items(), key=lambda p: (group.index(p[0]) - group.index(r)) % len(group)):
             for j in range(c):
                 row.append(Step(len(row), (), (Piece(tr.tensor, (r,), dst, b // c, tr.merge or "sum"),), rows=rows // c))
         for j in range(c):
