@@ -20,6 +20,21 @@ NCCL_OF = dict(all_gather="nccl_all_gather", reduce_scatter="nccl_reduce_scatter
 P2P_PATTERNS = ("shift", "general")
 
 
+def local_view_time(frag, m):
+    """Analytical local-copy price using the existing HBM repack model and graph launch floor."""
+    import math
+    from autokernel.mesh.ir import DTYPE_BYTES
+    args = dict(frag.body.args)
+    if not any(b.name == "dst" for b in frag.buffers) or "views" not in args:
+        return 0.0
+    _, shape, dtype, _ = next(a for a in args["allocations"] if a[0] == "dst")
+    nbytes = math.prod(shape) * DTYPE_BYTES[dtype]
+    def rank_time(view):
+        copies = math.prod(len(rs) for rs in view["region"]["runs"]) if view["region"] and not view["zero"] else 1
+        return (1 if view["zero"] else 2) * nbytes / (m.memories["hbm"].peak * EW_EFF) + copies * m.launch("graph")
+    return max(map(rank_time, args["views"]))
+
+
 _SUB = {}
 
 

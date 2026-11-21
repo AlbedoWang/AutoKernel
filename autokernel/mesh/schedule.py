@@ -93,7 +93,7 @@ class Transfer:
 
     @property
     def identity(self):
-        return self.rs.identity
+        return self.rs.identity and not (self.frag and any(b.name == "dst" for b in self.frag.buffers))
 
     def instance_name(self):
         return f"{self.tensor}@{self.dst}"

@@ -55,3 +55,50 @@ def axis_dim(g: Graph, tensor: str, axis: str):
     if leading:
         return g.tensors[tensor].axes.index(storage)
     raise KeyError((tensor, axis))
+
+
+def dense_strides(shape):
+    stride, result = 1, []
+    for size in reversed(shape):
+        result.append(stride)
+        stride *= max(1, size)
+    return tuple(reversed(result))
+
+
+def accepts_storage(shape, strides, contract):
+    """The generated adapters' physical input contracts, without allocating or evaluating tensor data."""
+    dense = all(n == 1 or s == d for n, s, d in zip(shape, strides, dense_strides(shape)))
+    if contract[0] == "dense":
+        return dense
+    if contract[0] == "rows":
+        # SkinnyKernel._rows2d: preserve the one leading dimension between its row and column groups.
+        nrow = contract[1]
+        if len(shape) <= 1 or len(shape) <= nrow:
+            return dense
+        return strides[-1] == 1 and all(strides[i] == strides[i + 1] * shape[i + 1]
+                                       for i in range(len(shape) - 1) if i != nrow - 1)
+    if contract[0] != "view":
+        raise ValueError(f"unknown input storage contract {contract}")
+    target = contract[1]
+    if math.prod(shape) != math.prod(target) or (strides and strides[-1] != 1):
+        return False
+    if dense or tuple(shape) == tuple(target):
+        return True
+    # A reshape may split or join contiguous chunks, but cannot join dimensions across a stride gap.
+    old = [(n, s) for n, s in zip(shape, strides) if n != 1]
+    new = [n for n in target if n != 1]
+    j = len(new) - 1
+    chunk, base = 1, old[-1][1]
+    for i in range(len(old) - 1, -1, -1):
+        chunk *= old[i][0]
+        if i and old[i - 1][1] == base * chunk:
+            continue
+        size = 1
+        while j >= 0 and size < chunk:
+            size *= new[j]
+            j -= 1
+        if size != chunk:
+            return False
+        if i:
+            chunk, base = 1, old[i - 1][1]
+    return j == -1

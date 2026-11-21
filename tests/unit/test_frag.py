@@ -12,6 +12,14 @@ from autokernel.search import export
 from tests.unit.test_memory import deferred_gradient_plan
 
 
+def pin_solution(p, sol):
+    """A memory-cap regression changes only the cap, including when resident layouts tie on time."""
+    candidates = set(sol["pick"].values())
+    transfers = {i for i in sol["real"].values() if i is not None}
+    p.extra_rows = lambda p, m, x, y: m.addConstr(sum(x[i] for i in candidates) + sum(y[i] for i in transfers)
+                                                == len(candidates) + len(transfers))
+
+
 @pytest.fixture(scope="module")
 def compiled():
     _, g, p, sol, _ = deferred_gradient_plan()
@@ -192,6 +200,7 @@ def test_gather_search_export_assembly_and_memory(chunks, steps, provider, monke
     assert replay["mem"] == pytest.approx(sol["mem"])
     assert memory_profile(g, saved) == pytest.approx(sol["mem"])
     p.mem_cap = max(sol["mem"]) - sum(b.bytes for b in edge.buffers)
+    pin_solution(p, sol)
     assert milp.solve(p) is None
 
 
@@ -404,6 +413,7 @@ def test_push_construction_preserves_delivery_and_allocations(provider, chunks, 
     assert replay["mem"] == pytest.approx(sol["mem"])
     assert memory_profile(g, saved) == pytest.approx(sol["mem"])
     p.mem_cap = max(sol["mem"]) - sum(b.bytes for b in edge.buffers if b.space != "local")
+    pin_solution(p, sol)
     assert milp.solve(p) is None
 
 
@@ -520,17 +530,25 @@ def test_serial_search_preserves_construction_and_shared_scratch(name):
 
 @pytest.mark.parametrize("movers", [("ce",), ("ce", "nccl")])
 def test_serial_ce_cannot_silently_fall_back_for_input_views(movers):
-    # Replicated graph inputs serve the existing ring's shards as free views. They are valid NCCL inputs, but
-    # cannot supply the selected CE kernel's peer-tile binding; that incompatibility belongs in the problem.
+    # Replicated graph inputs serve the existing ring's zigzag shards. Both movers need an explicit
+    # materialization for disjoint intervals; CE additionally requires a materialized peer tile.
     _, g, p, sol = serial_plan(peer_inputs=False, movers=movers)
-    if movers == ("ce",):
-        assert sol is None
-    else:
-        assert sol is not None
-        asg = export.from_solution(p, sol)
-        task = next(t for t in lower(g, asg).tasks if t.kind == "serial")
-        f = frag_from_json(task.args["frag"])
-        assert dict(f.body.args)["mover"] == "nccl"
+    assert sol is not None
+    asg = export.from_solution(p, sol)
+    program = lower(g, asg)
+    task = next(t for t in program.tasks if t.kind == "serial")
+    f = frag_from_json(task.args["frag"])
+    if dict(f.body.args)["mover"] == "ce":
+        for name in f.steps.plan.arrive:
+            copy = next(t for t in program.tasks if t.args.get("dst") == task.args["ins"][name])
+            assert copy.kind == "xfer" and not program.buffer(copy.args["dst"]).alias
+            assert copy.id in task.deps
+    # Removing those choices cannot silently reintroduce an unpriced disjoint-view materialization.
+    p.xfers = [x for x in p.xfers if not (x.frag and "views" in dict(x.frag.body.args)
+                                        and any(b.name == "dst" for b in x.frag.buffers))]
+    from autokernel.search import milp
+    sol = milp.solve(p)
+    assert sol is None
 
 
 def serial_layers(training):

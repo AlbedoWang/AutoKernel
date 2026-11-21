@@ -102,29 +102,33 @@ def main():
                 srct = local_tile_nd(g, "O_0", X, src, rank)
                 expect_full = X
             dstt = torch.empty(RegionCopy(full(g, "O_0"), owned(g, dst, rank)).shape, device="cuda")
+            outputs = []
             if tr.identity and (tr.pattern == "slice" or tr.embed):
                 from autokernel.mesh.frag import frag_from_json, frag_to_json, xfer_frag
                 from autokernel.mesh.schedule import Realization, order
                 seq = order(g)
-                frag = xfer_frag(g, "O_0", src, dst, Realization("ident"), seq.index("attn_0"),
-                                 (seq.index("wo_0"),), ["fwd"] * len(seq))
-                frag = frag_from_json(json.loads(json.dumps(frag_to_json(frag))))
-                args = dict(frag.body.args)
-                storage = {name: torch.zeros(shape, dtype={"fp32": torch.float32, "bf16": torch.bfloat16}[dtype], device=srct.device)
-                           for name, shape, dtype, _ in args["allocations"]}
-                desc = args["views"][rank]
-                if desc["zero"]:
-                    dstt.copy_(storage["view:zero"])
-                else:
-                    value = RegionCopy(spec=desc["region"]).take(srct, out=storage.get("view:materialized")) \
-                        if desc["region"] else srct
-                    dstt.copy_(value)
+                for real in ("ident", "lib"):
+                    frag = xfer_frag(g, "O_0", src, dst, Realization(real), seq.index("attn_0"),
+                                     (seq.index("wo_0"),), ["fwd"] * len(seq))
+                    frag = frag_from_json(json.loads(json.dumps(frag_to_json(frag))))
+                    args = dict(frag.body.args)
+                    storage = {name: torch.zeros(shape, dtype={"fp32": torch.float32, "bf16": torch.bfloat16}[dtype], device=srct.device)
+                               for name, shape, dtype, _ in args["allocations"]}
+                    desc = args["views"][rank]
+                    if desc["zero"]:
+                        value = storage["view:zero" if real == "ident" else "dst"]
+                    elif desc["region"]:
+                        value = RegionCopy(spec=desc["region"]).take(srct, out=storage.get("dst"))
+                    else:
+                        value = storage["dst"].copy_(srct) if real == "lib" else srct
+                    outputs.append(value)
             else:
                 XferExec(g, tr, rank).run(srct, dstt)
+                outputs.append(dstt)
             exp = RegionCopy(full(g, "O_0"), owned(g, dst, rank)).take(expect_full)
             if any(g.mesh.coord(rank, u) != 0 for u in tr.embed):
                 exp = torch.zeros_like(exp)
-            err = (dstt - exp).abs().max().item()
+            err = max((value - exp).abs().max().item() for value in outputs)
             e = torch.tensor([err], device="cuda")
             dist.all_reduce(e, op=dist.ReduceOp.MAX)
             ok = e.item() < 1e-5

@@ -99,9 +99,14 @@ class Lowering:
         if r.kind == "fused_consumer:remote_read" and tr.producer in self.asg.folded:
             return self.fused_rread(tr, p, None, None)
         src_key = (tr.src.tensor, tr.src, "")
-        if src_key not in self.holders or not self._valid(self.holders[src_key], tr.phase):
-            raise RuntimeError(f"source {tr.tensor}@{tr.src} missing for {T.describe()} ({tr.phase})")
-        sb, stask, s_issue, _ = self.holders[src_key]
+        source_view = {}
+        if tr.frag is not None and dict(tr.frag.body.args).get("via_need"):
+            sb, stask, source_view = self.holder_for(tr.src.tensor, tr.src, c0, tr.phase)
+            s_issue = c0
+        else:
+            if src_key not in self.holders or not self._valid(self.holders[src_key], tr.phase):
+                raise RuntimeError(f"source {tr.tensor}@{tr.src} missing for {T.describe()} ({tr.phase})")
+            sb, stask, s_issue, _ = self.holders[src_key]
         if r.kind.startswith("fused_consumer:stream"):
             return self.fused_stream(tr, p, sb, stask, lib=r.kind.endswith("stream_lib"))
         if r.kind == "fused_consumer:remote_read":
@@ -114,7 +119,7 @@ class Lowering:
             from autokernel.mesh.frag import xfer_frag
             frag = tr.frag or xfer_frag(g, tr.tensor, tr.src, tr.dst, r, tr.p_seg, tr.c_segs,
                                        [g.op_by_name(n).phase for n in self.seq], phase=tr.phase)
-            return self.block_transfer(tr, frag, sb, stask, s_issue)
+            return self.block_transfer(tr, frag, sb, stask, s_issue, source_view)
         issue, stream = self.transfer_issue(tr, s_issue)
         bid = f"X:{tr.tensor}@{tr.dst}#{c0}"
         self.buf(bid, tr.tensor, tr.dst, issue, c1, "staging")
@@ -130,7 +135,7 @@ class Lowering:
         self.holders[key] = (bid, tid, issue, "all" if kept else tr.phase)
         return self.holders[key]
 
-    def block_transfer(self, tr, frag, sb, stask, source_issue):
+    def block_transfer(self, tr, frag, sb, stask, source_issue, source_view=None):
         """Bind a constructed block-transfer fragment to its holders and arena destination."""
         from autokernel.mesh.ledger import live_segments
         from autokernel.mesh.frag import frag_to_json
@@ -151,6 +156,8 @@ class Lowering:
             b.space = stage.space
         self.touch(sb, c0)
         args = dict(src=sb, dst=bid, tensor=out.tensor, frag=frag_to_json(frag), desc=T.describe())
+        if source_view:
+            args["src_view"] = source_view
         if frag.body.impl == "lam_ag":
             if self.bufs[sb].shape != call["source_shape"] or self.bufs[sb].dtype != "bf16":
                 raise ValueError(f"{sb}: Lamport source differs from its fragment")
@@ -668,6 +675,9 @@ class Lowering:
                 if tr.rs.embed:
                     view["embed_dims"] = list(dict.fromkeys((*view.get("embed_dims", ()), *tr.rs.embed)))
                 return bid, tid, view
+            if dict(tr.frag.body.args).get("via_need") and not tr.identity:
+                bid, tid, _, _ = self.transfer(tr)
+                return bid, tid, {}
             if source not in self.holders or self.holders[source][2] > seg or not self._valid(self.holders[source], phase):
                 if tr.src == lay:
                     raise RuntimeError(f"selected source {t}@{tr.src} missing at segment {seg} ({phase})")
@@ -1093,8 +1103,6 @@ class Lowering:
                 rread[t] = rd["flags"]
                 self.touch(rd["flags"], s)
             if view:
-                # a leading-dim slice (contiguous rows) or a zero embed; a slice of another dim is materialized by
-                # the interpreter (per-task contiguous copy) -- the producer kept a larger layout
                 views[t] = view
             ins[t] = bid
             if tid:

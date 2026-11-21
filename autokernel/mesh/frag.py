@@ -121,12 +121,16 @@ def xfer_frag(g, tensor, src, dst, real, p_seg, cons_segs, phases, periodic=Fals
         views = tuple(json.loads(json.dumps(views)))
         shape, dtype = tile_shape(g, dst), g.tensors[tensor].dtype
         allocations = []
-        if any(v["region"] and any(len(rs) > 1 for rs in v["region"]["runs"]) for v in views):
-            allocations.append(("view:materialized", shape, dtype, "local"))
-        if any(v["zero"] for v in views):
+        if real.kind == "lib":
+            allocations.append(("dst", shape, dtype, "local"))
+            buffers = (BufferSpec("dst", alloc_bytes(g, dst), "local", ("xfer",)),)
+        elif any(not v["zero"] and v["region"] and any(len(rs) > 1 for rs in v["region"]["runs"]) for v in views):
+            raise Illegal(f"{tensor}: disjoint view requires a materialized transfer")
+        elif any(v["zero"] for v in views):
             allocations.append(("view:zero", shape, dtype, "local"))
         args += [("views", views), ("allocations", tuple(allocations))]
-        buffers += tuple(BufferSpec(name, alloc_bytes(g, dst), space, ("run",)) for name, _, _, space in allocations)
+        buffers += tuple(BufferSpec(name, alloc_bytes(g, dst), space, ("run",))
+                         for name, _, _, space in allocations if name != "dst")
     key = (tensor, phase or phases[first], str(src), str(dst),
            (real.kind, real.depth, real.chunks, real.deferred, real.sync), p_seg, first, last)
     return Frag("xfer", key, place, tuple(ins), (Port(tensor, dst),),
@@ -242,7 +246,8 @@ def op_frag(g, ops, tilings, edges, impl=None):
         allocations += [(f"program:param:{i}", (_param_size(_SpecEm(b.spec)) // 8,), "int64", "local") for i, b in enumerate(bodies)]
         buffers += [BufferSpec(n, _ceil(math.prod(shape) * DTYPE_BYTES[dtype]), space, ("run",))
                     for n, shape, dtype, space in allocations]
-        args.update(anchor=seq[seg], tilings=tuple(tilings.items()), tables=tables, allocations=tuple(allocations))
+        args.update(anchor=seq[seg], tilings=tuple(tilings.items()), tables=tables, allocations=tuple(allocations),
+                    input_storage=tuple((name, ("dense",)) for name in ins))
         return Frag("op", tuple(ops), Place(seg, (seg,), (seg,)), tuple(ins.values()), tuple(outs.values()),
                     LibCall("program", tuple(args.items())), None, tuple(buffers), frozenset(), members[0].env)
     if isinstance(impl, LibCall) and impl.impl == "gen":
@@ -263,6 +268,14 @@ def op_frag(g, ops, tilings, edges, impl=None):
         buffers = tuple(BufferSpec(p.tensor, alloc_bytes(g, p.layout), "symm" if p.mode == "mcst" else "local",
                                    ("seg", seg, seg)) for p in outs if g.op_by_name(anchor).phase != "opt")
         spec = args["spec"] = json.loads(json.dumps(args["spec"]))
+        storage = {p.tensor: ("dense",) for p in ins if p.mode == "mat"}
+        if spec.get("kind") == "ew":
+            storage = {name: ("view", tuple(spec["shapes"][name])) for name in storage}
+        elif spec.get("kind") == "skinny":
+            rows = {spec["A"]: len(spec["ma"]), **{name: len(spec["ma"]) for name in spec.get("afields", ())}}
+            rows.update((name, 1 if lay == "kn" else len(spec["na"])) for name, lay in zip(spec["Bs"], spec["blay"]))
+            storage.update((name, ("rows", nrow)) for name, nrow in rows.items() if name in storage)
+        args["input_storage"] = tuple(storage.items())
         allocations = []
         shared = []
         if spec.get("kind") == "general":

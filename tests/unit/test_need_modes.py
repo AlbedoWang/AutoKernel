@@ -111,6 +111,33 @@ def shared_workspace_plan():
     return wd, model, p2, sol2, export.from_solution(p2, sol2)
 
 
+@pytest.mark.parametrize("general", [False, True])
+def test_nonleading_input_copy_is_selected_for_its_consumer(general):
+    from autokernel.search.mesh_problem import Infeasible, evaluate
+    _, g, p, sol, _ = compile_plan(general)
+    if general:
+        p.by_op["wo_0"] = [i for i in p.by_op["wo_0"] if p.cands[i].provider == "gen"]
+        sol = milp.solve(p)
+    assert sol is not None
+    key, xi = next((k, i) for k, i in sol["real"].items() if i is not None and k[0] == "O_0")
+    xf = p.xfers[xi]
+    assert xf.real.kind == ("lib" if general else "ident")
+    asg = export.plan_from_json(json.loads(json.dumps(export.plan_to_json(export.from_solution(p, sol)))))
+    program = lower(g, asg)
+    wo = next(t for t in program.tasks if t.args.get("op") == "wo_0" or t.args.get("ops") == ["wo_0"])
+    if general:
+        copy = next(t for t in program.tasks if t.args.get("dst") == wo.args["ins"]["O_0"])
+        assert copy.id in wo.deps and "O_0" not in wo.args["views"]
+        view = next(i for i, x in enumerate(p.xfers) if x.need_key() == key and x.real.kind == "ident"
+                    and x.src == xf.src and x.c_first == xf.c_first and not x.via_need)
+        bad = dict(sol["real"])
+        bad[key] = view
+        with pytest.raises(Infeasible, match="input storage requires"):
+            evaluate(p, sol["pick"], sol["res"], bad, sol["keep"], strict=True)
+    else:
+        assert "O_0" in wo.args["views"]
+
+
 def test_linked_layers_share_declared_workspace_and_accounting():
     from autokernel.mesh.schedule import memory_profile
     from autokernel.runtime.alloc import allocate

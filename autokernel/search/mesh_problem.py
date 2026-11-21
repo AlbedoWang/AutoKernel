@@ -24,7 +24,7 @@ from dataclasses import dataclass, field, replace
 from autokernel.mesh import candidates as C
 from autokernel.mesh.ir import Graph, Illegal, Layout, S, Tiling, alloc_bytes, bytes_local, layout_of, replicated
 from autokernel.price.leaf import contention, op_time
-from autokernel.price.transfer import transfer_time
+from autokernel.price.transfer import local_view_time, transfer_time
 
 from autokernel.search.caps import STREAM_CHUNKS, caps, edge_layout, legal, limit_op, mode_cap, source_matches
 from autokernel.price.steps import edge_time
@@ -72,7 +72,7 @@ class Xfer:
     place: Place                     # constructed once; time, memory and slot rows read this placement
     transfer: BlockTransfer          # the exact block moves for this source and destination
     rs_desc: str
-    via_need: bool = False            # source is another materialized layout of the same tensor (free view hop)
+    via_need: bool = False            # source is another need's tile or view, rather than the native producer
     nk: str = ""                      # need key suffix (layout string, plus "|stream:c" for fused streams)
     frag: Frag | None = None          # materialized block transfer; absorbed/routed leaves migrate separately
 
@@ -354,26 +354,33 @@ def _refresh_transfers(p):
                 if p_seg > land:
                     continue
                 if rs.identity:
-                    real = Realization("ident")
-                    frag = xfer_frag(g, t, src, dst, real, p_seg, (land, c_last), phase_of_seg, periodic, ph)
-                    xfers.append(Xfer(ph, real, 0.0, 0, c_last, p_seg,
-                                      frag.place, rs, "id", frag=frag))
+                    _view_xfers(xfers, g, rs, ph, p_seg, land, c_last, phase_of_seg, periodic, m)
                     continue
                 _plain_xfers(xfers, g, t, ph, src, dst, rs, tm, land, c_last, p_seg, realizations, d_max, phase_of_seg,
                              periodic, nfwd, seq, extra_xfer, m)
-    # second hop: a free view (slice / embed) of another materialized layout of the same tensor and phase
+    # Second hop: a local view or copy of another need's layout of the same tensor and phase.
     for source, children in views.items():
         t, ph, _ = source
         p_seg = pos[g.producer(t).name] if g.producer(t) is not None else -1
         for key, rs in children:
             c_last = max(needs[key]["segs"])
-            real = Realization("ident")
             for c_first in sorted(s for s in landing_points(key) if s <= c_last):
-                frag = xfer_frag(g, t, rs.src, rs.dst, real, p_seg, (c_first, c_last), phase_of_seg, periodic, ph)
-                frag = replace(frag, body=replace(frag.body, args=(*frag.body.args, ("via_need", True))))
-                xfers.append(Xfer(ph, real, 0.0, 0, c_last, p_seg,
-                                  frag.place, rs, rs.describe(), True, frag=frag))
+                _view_xfers(xfers, g, rs, ph, p_seg, c_first, c_last, phase_of_seg, periodic, m, via_need=True)
     p.needs, p.xfers, p.saved_tensors = needs, xfers, saved
+
+
+def _view_xfers(xfers, g, tr, phase, p_seg, first, last, phases, periodic, m, via_need=False):
+    kinds = ("ident", "lib") if tr.pattern == "slice" or tr.embed else ("ident",)
+    for kind in kinds:
+        real = Realization(kind)
+        try:
+            frag = xfer_frag(g, tr.tensor, tr.src, tr.dst, real, p_seg, (first, last), phases, periodic, phase)
+        except Illegal:
+            continue
+        if via_need:
+            frag = replace(frag, body=replace(frag.body, args=(*frag.body.args, ("via_need", True))))
+        xfers.append(Xfer(phase, real, local_view_time(frag, m), sum(b.bytes for b in frag.buffers if b.name == "dst"),
+                          last, p_seg, frag.place, tr, tr.describe(), via_need, frag=frag))
 
 
 # ----------------------------------------------------------------------------------------------- evaluation
@@ -385,13 +392,14 @@ def _view_uses(p, keep):
     """Paths from a materialized need to its free-view/keep readers. Guards are transfer indices or keep keys.
 
     A view only removes replication (R -> S/P); keep only goes from forward to backward, so this graph is acyclic.
-    Each path carries the first read and final read, independently of the materialization's own consumers.
+    Each path carries the first read and final read; a copy consumes its source only at its landing segment.
     """
     edges = {}
     for i, xf in enumerate(p.xfers):
         if xf.via_need:
             source = (xf.src.tensor, xf.phase, str(xf.src))
-            edges.setdefault(source, []).append((xf.need_key(), i, xf.c_first, xf.c_last))
+            alias = xf.real.kind == "ident"
+            edges.setdefault(source, []).append((xf.need_key(), i, xf.c_first, xf.c_last if alias else xf.c_first, alias))
     aliases = getattr(p.g, "recompute_aliases", {})
     for t, dst in keep:
         source = (aliases.get(t, t), "fwd", dst)
@@ -399,15 +407,16 @@ def _view_uses(p, keep):
         segs = p.needs[key]["segs"]
         # Ordinary keep readers already have candidate-specific landing rows. Downstream views add their own
         # earlier landing requirement through this edge without assuming unselected ordinary consumers exist.
-        edges.setdefault(source, []).append((key, (t, dst), max(segs), max(segs)))
+        edges.setdefault(source, []).append((key, (t, dst), max(segs), max(segs), True))
     memo = {}
 
     def visit(key):
         if key not in memo:
             uses = []
-            for child, guard, first, last in edges.get(key, ()):
+            for child, guard, first, last, alias in edges.get(key, ()):
                 uses.append(((guard,), first, last))
-                uses.extend(((guard, *guards), min(first, a), max(last, b)) for guards, a, b in visit(child))
+                if alias:
+                    uses.extend(((guard, *guards), min(first, a), max(last, b)) for guards, a, b in visit(child))
             memo[key] = tuple(uses)
         return memo[key]
     return {key: visit(key) for key in p.needs}
@@ -419,7 +428,7 @@ def _selected_lifetimes(p, real, keep):
     selected = {i for i in real.values() if i is not None} | set(keep)
     ends = {}
     for i in real.values():
-        if i is None or p.xfers[i].via_need:
+        if i is None or (p.xfers[i].via_need and p.xfers[i].real.kind == "ident"):
             continue
         xf = p.xfers[i]
         last = xf.c_last
@@ -492,6 +501,54 @@ def serial_input_conflicts(p):
                         yield (ci,), (xi, si)
 
 
+def input_storage_conflicts(p, keep):
+    """Incompatible constructed consumers and selected view paths; copies start a new dense allocation."""
+    from autokernel.mesh.shapes import accepts_storage, dense_strides, tile_shape
+    by_need = {}
+    for i, xf in enumerate(p.xfers):
+        by_need.setdefault(xf.need_key(), []).append(i)
+    memo = {}
+    aliases = getattr(p.g, "recompute_aliases", {})
+
+    def states(key):
+        if key in memo:
+            return memo[key]
+        result = []
+        for i in by_need.get(key, ()):
+            xf = p.xfers[i]
+            if xf.real.kind != "ident":
+                strides = dense_strides(tile_shape(p.g, xf.dst))
+                result.append(((i,), (strides,) * p.g.mesh.world))
+                continue
+            if xf.via_need:
+                parents = states((xf.src.tensor, xf.phase, str(xf.src)))
+            else:
+                strides = dense_strides(tile_shape(p.g, xf.src))
+                parents = [((), (strides,) * p.g.mesh.world)]
+            views = dict(xf.frag.body.args).get("views") if xf.frag else None
+            for guards, strides in parents:
+                if views:
+                    dense = dense_strides(tile_shape(p.g, xf.dst))
+                    strides = tuple(dense if v["zero"] or (v["region"] and any(len(rs) > 1 for rs in v["region"]["runs"]))
+                                    else s for v, s in zip(views, strides))
+                result.append(((i, *guards), strides))
+        t, phase, dst = key
+        if phase == "bwd" and (t, dst) in keep:
+            result.extend((((t, dst), *guards), strides) for guards, strides in states((aliases.get(t, t), "fwd", dst)))
+        memo[key] = result
+        return result
+
+    for ci, c in enumerate(p.cands):
+        if c.frag is None:
+            continue
+        for name, contract in dict(c.frag.body.args).get("input_storage", ()):
+            shape = tile_shape(p.g, c.ins[name])
+            key = (name, p.phase_of_seg[c.seg], c.in_key(name))
+            for guards, strides in states(key):
+                if any(not accepts_storage(shape, s, contract) for s in strides):
+                    yield ci, guards
+
+
 def evaluate(p: Problem, pick: dict, res: dict, real: dict, keep=(), recompute=(), mem_model=MEM_MODEL,
              return_detail=False, strict=False):
     """time of a complete assignment under the problem's semantics, or None if inconsistent / over the cap
@@ -517,6 +574,10 @@ def _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail):
     for cs, xs in serial_input_conflicts(p):
         if set(cs) <= chosen_cands and set(xs) <= chosen_xfers:
             fail(f"serial CE inputs are not materialized peer tiles: candidates {cs}, transfers {xs}")
+    selected = chosen_xfers | set(keep)
+    for ci, guards in input_storage_conflicts(p, keep):
+        if ci in chosen_cands and all(k in selected for k in guards):
+            fail(f"candidate {ci} input storage requires a materialized transfer: {guards}")
     S_ = len(p.seq)
     comp = [0.0] * S_
     comm = [0.0] * S_
@@ -628,7 +689,7 @@ def _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail):
             for t in p.cands[ci].outs}
     for xi, end in ends.items():
         xf = p.xfers[xi]
-        sources = [l.tensor for l in xf.sources]
+        sources = [l.tensor for j, l in enumerate(xf.sources) if not (xf.via_need and j == 0)]
         end = end if xf.real.kind == "ident" else xf.c_last
         for source in sources:
             if g.producer(source) is None:

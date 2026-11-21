@@ -317,7 +317,8 @@ def _link_frags(g, parts, plan, interior):
         delivery = deliveries.get(tr.tensor)
         if delivery is not None and linked[delivery].outs[0].layout == tr.src:
             source, supplier = delivery, linked[delivery]
-        if source == key or supplier is None or dict(supplier.body.args)["transfer"].identity:
+        if source == key or supplier is None or (dict(supplier.body.args)["transfer"].identity
+                                                and not any(b.name == "dst" for b in supplier.buffers)):
             continue
         if supplier.place.seg > f.place.seg:
             raise Illegal(f"interface {tr.tensor}@{tr.src} lands after its consumer transfer")
@@ -326,7 +327,7 @@ def _link_frags(g, parts, plan, interior):
         args["via_need"] = True
         f = replace(f, body=replace(f.body, args=tuple(args.items())))
         linked[key] = f
-        read_until = f.key[-1] if tr.identity else f.place.seg
+        read_until = f.key[-1] if tr.identity and not any(b.name == "dst" for b in f.buffers) else f.place.seg
         retained[source] = max(retained.get(source, -1), read_until)
         linked[source] = place(supplier, supplier.key[-3], supplier.place.seg, supplier.key[-1])
     return [frag_to_json(f) for f in (*linked.values(), *ops)]

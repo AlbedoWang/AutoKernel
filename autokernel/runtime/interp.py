@@ -333,7 +333,7 @@ class Interpreter:
         return y
 
     def run_xfer(self, t):
-        from autokernel.runtime.xfer import XferExec
+        from autokernel.runtime.xfer import RegionCopy, XferExec
         from autokernel.search.export import transfer_from_json
         a = t.args
         ex = self.xfers.get(t.id)
@@ -344,11 +344,26 @@ class Interpreter:
                 facts = dict(frag.env)
                 if facts["mesh"] != self.g.mesh.dims or facts["dtype"] != self.g.tensors[a["tensor"]].dtype:
                     raise RuntimeError(f"{t.id}: fragment mesh or dtype differs from execution")
-                tr = dict(frag.body.args)["transfer"]
+                call = dict(frag.body.args)
+                tr = call["transfer"]
+                if "views" in call:
+                    view = call["views"][self.rank]
+                    ex = self.xfers[t.id] = (RegionCopy(spec=view["region"]) if view["region"] else None, view["zero"])
             else:                                  # legacy lowered plans saved only the block moves
                 tr = transfer_from_json(a["transfer"])
-            ex = self.xfers[t.id] = XferExec(self.g, tr, self.rank)
-        ex.run(self.buf[a["src"]], self.buf[a["dst"]], self.buf[a["lse_src"]] if a.get("lse_src") else None)
+            if ex is None:
+                ex = self.xfers[t.id] = XferExec(self.g, tr, self.rank)
+        src, dst = self._input(a["src"], a.get("src_view", {})), self.buf[a["dst"]]
+        if isinstance(ex, tuple):
+            region, zero = ex
+            if zero:
+                dst.zero_()
+            elif region is None:
+                dst.copy_(src)
+            else:
+                region.take(src, out=dst)
+        else:
+            ex.run(src, dst, self.buf[a["lse_src"]] if a.get("lse_src") else None)
 
     def _make_serial(self, t, scratch=None):
         from autokernel.runtime.serial_exec import SerialExec
@@ -1084,8 +1099,7 @@ class Interpreter:
         return k
 
     def _kin(self, t, n):
-        """kernel input n of task t as a contiguous tensor: a non-leading-dim slice view (the producer kept a larger
-        layout) is materialized into a per-(task, input) scratch buffer first"""
+        """A constructed input must already be contiguous; old plans retain their per-task copy path."""
         a = t.args
         if n in a.get("states", {}):
             return self.buf[a["states"][n]]
@@ -1095,12 +1109,24 @@ class Interpreter:
         x = self._input(a["ins"][n], a.get("views", {}).get(n, {}))
         if x.is_contiguous():
             return x
+        if "frag" in a and "input_storage" in a["frag"]["body"]["args"]:
+            raise ValueError(f"{t.id}: {n} requires a selected contiguous materialization")
         mat = self.__dict__.setdefault("_mat", {})
         m = mat.get((t.id, n))
         if m is None or m.shape != x.shape:
             m = mat[(t.id, n)] = torch.empty(x.shape, dtype=x.dtype, device=x.device)
         m.copy_(x)
         return m
+
+    def _check_input_storage(self, t):
+        from autokernel.mesh.shapes import accepts_storage
+        frag = self.op_frags.get(t.id)
+        if frag is None:
+            return
+        for name, contract in dict(frag.body.args).get("input_storage", ()):
+            x = self._input(t.args["ins"][name], t.args.get("views", {}).get(name, {}))
+            if not accepts_storage(tuple(x.shape), x.stride(), contract):
+                raise ValueError(f"{t.id}: {name} storage differs from its constructed contract {contract}")
 
     def _lamport_slots(self, t, sp):
         """per kernel task: the 3-slot symmetric Lamport buffer [slot][source rank][elements] armed with the -0.0
@@ -1319,6 +1345,8 @@ class Interpreter:
         a = t.args
         if "program" in a:
             return self.run_program(t)
+        if "frag" in a:
+            self._check_input_storage(t)
         sp = a["spec"]
         aw = a.get("adam_step")
         if aw is not None:                               # this step's count, before the Adam kernel reads it

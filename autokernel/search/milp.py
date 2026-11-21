@@ -7,7 +7,7 @@ from gurobipy import GRB
 from autokernel.mesh.ir import alloc_bytes, bytes_local
 from autokernel.mesh.ledger import live_segments, serial_scratch, workspace_groups
 from autokernel.mesh.schedule import BLOCKING_KINDS, MEM_MODEL, checked_tensors, resident_bytes_per_elt
-from autokernel.search.mesh_problem import _view_uses, async_segments, serial_input_conflicts, wait_conflicts
+from autokernel.search.mesh_problem import _view_uses, async_segments, input_storage_conflicts, serial_input_conflicts, wait_conflicts
 
 US, GB = 1e6, 1e-9
 
@@ -70,6 +70,9 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
     for cs, xs in serial_input_conflicts(p):
         m.addConstr(gp.quicksum(x[i] for i in cs) + gp.quicksum(y[i] for i in xs) <= len(cs) + len(xs) - 1,
                     name=f"serial_inputs[{cs},{xs}]")
+    for ci, guards in input_storage_conflicts(p, keep):
+        m.addConstr(x[ci] + gp.quicksum(y[k] if isinstance(k, int) else keep[k] for k in guards) <= len(guards),
+                    name=f"input_storage[{ci},{guards}]")
     persist = gp.LinExpr()        # bytes a layer holds for the whole step (periodic stacks: every layer at once)
     for j, (buf, users) in enumerate(workspace_groups(c.frag for c in p.cands)):
         selected = x[users[0]]
@@ -177,7 +180,7 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
     reads = {}
     retained = {}
     for i, xf in enumerate(p.xfers):
-        if xf.via_need:
+        if xf.via_need and xf.real.kind == "ident":
             continue
         spans = [(y[i], xf.c_last)]
         for guards, first, last in uses[xf.need_key()]:
@@ -187,7 +190,9 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
                 continue
             spans.append((combine("and", values), max(xf.c_last, last)))
         retained[i] = spans
-        for source in xf.sources:
+        for j, source in enumerate(xf.sources):
+            if xf.via_need and j == 0:
+                continue
             if g.producer(source.tensor) is not None:
                 reads.setdefault((source, xf.p_seg), []).extend(spans if xf.real.kind == "ident" else [(y[i], xf.c_last)])
     # --- transfer source availability (channelling) and costs
