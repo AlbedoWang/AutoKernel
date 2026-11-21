@@ -368,6 +368,8 @@ def lower(g: Graph, ops, tilings, stats=True, boundary_modes=None) -> KernelGrap
     # consumers and backward ones alike), or dead (consumed nowhere; statistics only when `stats`)
     in_cluster = set(ops)
     consumed_outside = {i for o2 in g.ops if o2.name not in in_cluster for i in o2.inputs}
+    consumed_outside |= {original for alias, original in getattr(g, "recompute_aliases", {}).items()
+                         if alias in consumed_outside}
     consumed_anywhere = {i for o2 in g.ops for i in o2.inputs}
     outputs = {}
     stats_out = {}

@@ -34,6 +34,8 @@ def _lead_axis_of(g, t):
 
 class Lowering:
     def _init_base(self, g: Graph, asg: Assignment):
+        from autokernel.mesh.recompute import for_assignment
+        g = for_assignment(g, asg)
         self.g, self.asg = g, asg
         self.seq = order(g)
         self.S = len(self.seq)
@@ -95,7 +97,7 @@ class Lowering:
             p = Prim(T.pattern, "*", shard.axis if shard else "", dist=shard.dist.kind if shard else "block")
         if r.kind == "fused_consumer:remote_read" and tr.producer in self.asg.folded:
             return self.fused_rread(tr, p, None, None)
-        src_key = (tr.tensor, tr.src, "")
+        src_key = (tr.src.tensor, tr.src, "")
         if src_key not in self.holders or not self._valid(self.holders[src_key], tr.phase):
             raise RuntimeError(f"source {tr.tensor}@{tr.src} missing for {T.describe()} ({tr.phase})")
         sb, stask, s_issue, _ = self.holders[src_key]
@@ -646,11 +648,11 @@ class Lowering:
             return bid, tid, {}
         if frozen:
             tr, = frozen
-            source = (t, tr.src, "")
+            source = (tr.src.tensor, tr.src, "")
             if source not in self.holders or self.holders[source][2] > seg or not self._valid(self.holders[source], phase):
                 if tr.src == lay:
                     raise RuntimeError(f"selected source {t}@{tr.src} missing at segment {seg} ({phase})")
-                self.holder_for(t, tr.src, seg, phase)
+                self.holder_for(tr.src.tensor, tr.src, seg, phase)
             if source not in self.holders or self.holders[source][2] > seg or not self._valid(self.holders[source], phase):
                 raise RuntimeError(f"selected source {t}@{tr.src} is not materialized ({phase})")
             if tr.identity:

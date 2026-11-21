@@ -1,0 +1,67 @@
+"""Optional recompute nodes, constructed before candidate enumeration and segment numbering."""
+from dataclasses import replace
+
+from autokernel.mesh.ir import Graph, Illegal
+
+
+def expand(g, optional=None):
+    if hasattr(g, "recompute_aliases"):
+        if optional is not None and set(g.optional) != set(optional):
+            raise Illegal("exported recompute nodes differ from the execution graph")
+        return g
+    # A clone runs before the earliest backward use of it or one of its descendants. Propagating deadlines
+    # backwards keeps chained recomputes topological, including values only read by another optional clone.
+    forward = [o for o in g.ops if o.phase == "fwd"]
+    eligible = {o.name for o in forward} if optional is None else set(optional)
+    if eligible - {o.name for o in forward}:
+        raise Illegal("recompute nodes must clone forward operations")
+    backward = [o for o in g.ops if o.phase != "fwd"]
+    deadlines = {}
+    for i, o in enumerate(backward):
+        for t in o.inputs:
+            p = g.producer(t)
+            if p is not None and p.phase == "fwd":
+                deadlines[p.name] = min(deadlines.get(p.name, i), i)
+    for o in reversed(forward):
+        if o.name not in deadlines or o.name not in eligible:
+            continue
+        for t in o.inputs:
+            p = g.producer(t)
+            if p is not None and p.phase == "fwd":
+                deadlines[p.name] = min(deadlines.get(p.name, deadlines[o.name]), deadlines[o.name])
+    clones = {o.name: o.name + "#rc" for o in forward if o.name in deadlines and o.name in eligible}
+    aliases = {t + "#rc": t for o in forward if o.name in clones for t in o.outputs}
+    if set(clones.values()) & {o.name for o in g.ops} or aliases.keys() & g.tensors.keys():
+        raise Illegal("recompute names collide with existing graph values")
+    ren = {v: k for k, v in aliases.items()}
+    out = Graph(g.name, g.mesh)
+    out.axes, out.params = dict(g.axes), dict(g.params)
+    out.tensors = dict(g.tensors)
+    out.tensors.update({t: replace(g.tensors[v], name=t) for t, v in aliases.items()})
+    out.inputs, out.outputs = list(g.inputs), list(g.outputs)
+    out.saved = {n: tuple(ren.get(t, t) for t in ts) for n, ts in g.saved.items()}
+    out.optional = clones
+    out.recompute_aliases = aliases
+    from autokernel.search.export import rename_tensors
+    pending = {}
+    for o in forward:
+        if o.name in clones:
+            clone = rename_tensors(o, ren)
+            clone = replace(clone, name=clones[o.name], phase="bwd")
+            pending.setdefault(deadlines[o.name], []).append(clone)
+    out.ops = list(forward)
+    for i, o in enumerate(backward):
+        out.ops.extend(pending.get(i, ()))
+        out.ops.append(rename_tensors(o, ren))
+    out._prod = {t: o for o in out.ops for t in o.outputs}
+    return out
+
+
+def for_assignment(g, asg):
+    """Reconstruct the fixed graph from the exported segment map, independently of selected candidates."""
+    if asg.segments and any(s["op"].endswith("#rc") for s in asg.segments):
+        from autokernel.mesh.schedule import order
+        if tuple(s["op"] for s in asg.segments) == tuple(order(g)):
+            return g                           # includes already-bound legacy recompute graphs
+        return expand(g, {s["op"][:-3] for s in asg.segments if s["op"].endswith("#rc")})
+    return g

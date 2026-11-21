@@ -40,6 +40,7 @@ def transfer_to_json(tr):
     """A constructed block transfer, including its rank moves; execution does not derive them again."""
     from dataclasses import asdict
     return dict(tensor=tr.tensor, src=layout_to_json(tr.src), dst=layout_to_json(tr.dst), group=list(tr.group),
+                **({"src_tensor": tr.src.tensor} if tr.src.tensor != tr.tensor else {}),
                 moves=[asdict(m) for m in tr.moves], pattern=tr.pattern, merge_dims=list(tr.merge_dims),
                 merge=tr.merge, merge_axis=tr.merge_axis, embed=list(tr.embed))
 
@@ -49,7 +50,7 @@ def transfer_from_json(d):
     moves = tuple(Move(m["src"], m["dst"], tuple((ax, tuple(tuple(r) for r in ranges)) for ax, ranges in m["region"]))
                   for m in d["moves"])
     t = d["tensor"]
-    return Transfer(t, layout_from_json(t, d["src"]), layout_from_json(t, d["dst"]), tuple(d["group"]), moves,
+    return Transfer(t, layout_from_json(d.get("src_tensor", t), d["src"]), layout_from_json(t, d["dst"]), tuple(d["group"]), moves,
                     d["pattern"], tuple(d["merge_dims"]), d["merge"], d["merge_axis"], tuple(d["embed"]))
 
 
@@ -117,7 +118,7 @@ def assignment_from_solution(p, sol) -> Assignment:
     """The MILP's picks as an Assignment. Realizations retain phase and input mode in Transfer.key;
     materialized and absorbed consumers of the same tensor/layout require separate transfers."""
     g = p.g
-    tilings, folded = {}, set()
+    tilings, folded = {}, set(p.by_op) - sol["pick"].keys()
     for op, ci in sol["pick"].items():
         if g.op_by_name(op).phase == "opt":
             continue
@@ -135,7 +136,7 @@ def assignment_from_solution(p, sol) -> Assignment:
         xf = p.xfers[xi]
         if xf.real.kind == "ident":
             continue
-        prod = g.producer(t)
+        prod = g.producer(xf.src.tensor)
         pk = prod.name if prod else (f"param:{t}" if t in g.params else "input")
         mode = p.needs[(t, ph, dsts)].get("mode")
         key = (ph, pk, t, str(xf.dst)) + ((mode,) if mode else ())

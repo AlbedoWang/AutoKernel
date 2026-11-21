@@ -112,6 +112,8 @@ def plan_uses_multicast(plan):
 class Interpreter:
     def __init__(self, g: Graph, plan: Plan, rank: int, world: int, values: dict, asg, device="cuda"):
         """values: global (unsharded) tensors for parameters and inputs, identical on every rank"""
+        from autokernel.mesh.recompute import for_assignment
+        g = for_assignment(g, asg)
         self.g, self.plan, self.rank, self.world, self.asg = g, plan, rank, world, asg
         from autokernel.mesh.frag import frag_from_json
         self.op_frags = {t.id: frag_from_json(t.args["frag"]) for t in plan.tasks if "frag" in t.args and t.kind not in ("xfer", "lam_ag")}

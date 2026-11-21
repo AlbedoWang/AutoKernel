@@ -6,7 +6,7 @@ from gurobipy import GRB
 
 from autokernel.mesh.ir import alloc_bytes, bytes_local
 from autokernel.mesh.ledger import live_segments, serial_scratch, workspace_groups
-from autokernel.mesh.schedule import BLOCKING_KINDS, MEM_MODEL, resident_bytes_per_elt
+from autokernel.mesh.schedule import BLOCKING_KINDS, MEM_MODEL, checked_tensors, resident_bytes_per_elt
 from autokernel.search.mesh_problem import async_segments, serial_input_conflicts, wait_conflicts
 
 US, GB = 1e6, 1e-9
@@ -41,8 +41,10 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
     input_bytes = sum(alloc_bytes(g, lay) for lay in p.fixed_inputs.values())
     mem = [gp.LinExpr(input_bytes * GB) for _ in range(S_)]
     # --- clusters
+    optional = set(getattr(g, "optional", {}).values())
+    use = {op: m.addVar(vtype=GRB.BINARY, name=f"use[{op}]") for op in optional}
     for op, idx in p.by_op.items():
-        m.addConstr(gp.quicksum(x[i] for i in idx) == 1, name=f"cover[{op}]")
+        m.addConstr(gp.quicksum(x[i] for i in idx) == (use[op] if op in use else 1), name=f"cover[{op}]")
     for i, c in enumerate(p.cands):
         comp[c.seg] += c.time * US * x[i]
         if c.link:
@@ -147,7 +149,7 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
         m.addConstr(kv <= gp.quicksum(y[i] for i in by_need.get((t, "fwd", d), []) if p.xfers[i].real.kind != "ident"))
     # --- transfer source availability (channelling) and costs
     for i, xf in enumerate(p.xfers):
-        t = xf.tensor
+        t = xf.src.tensor
         if xf.via_need:
             m.addConstr(y[i] <= need[(t, xf.phase, str(xf.src))])
         elif t in g.params:
@@ -187,86 +189,53 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
         else:
             for s in xf.place.live:
                 mem[s] += b * y[i]
-    # --- produced tensors' live ranges: [producer seg, last active consumer seg]; the last consumer depends
-    # on which consumers are active only through phases (fwd consumers always exist); the backward span is
-    # paid when any backward need of t is active (ext) -- linearized with w = ext AND x[producer cand]
-    last_fwd, last_bwd = {}, {}
-    for (t, ph, d), nd in p.needs.items():
+    # A backward read holds the physical source selected by its transfer. Optional clones have their own
+    # output tensors, candidates and fixed segments; they use exactly the same availability and lifetime rows.
+    last_fwd, last_bwd, backward_reads = {}, {}, {}
+    for i, xf in enumerate(p.xfers):
+        t = xf.src.tensor
         if g.producer(t) is None:
             continue
-        tgt = last_fwd if ph == "fwd" else last_bwd
-        tgt[t] = max(tgt.get(t, -1), max(nd["segs"]))
-    ext, rc, rc_first = {}, {}, {}
+        target = last_fwd if xf.phase == "fwd" else last_bwd
+        target[t] = max(target.get(t, -1), xf.c_last)
+        if xf.phase != "fwd":
+            backward_reads.setdefault(t, []).append(i)
+    checked = checked_tensors(g)
+    last_fwd.update({t: S_ - 1 for t in checked})
+    for ci, c in enumerate(p.cands):
+        if g.op_by_name(c.op).phase != "opt":
+            for t in c.outs:
+                if t not in last_fwd:
+                    mem[c.seg] += c.out_bytes[t] * GB * x[ci]
+    ext = {}
     for t in set(last_fwd) | set(last_bwd):
         prod = g.producer(t)
         if t in last_fwd:
             for ci in p.by_op[prod.name]:
-                if t not in p.cands[ci].outs:
-                    continue
-                b = p.cands[ci].out_bytes[t] * GB
-                for s in range(p.cands[ci].seg, last_fwd[t] + 1):
-                    mem[s] += b * x[ci]
-        if t in last_bwd:
-            e = m.addVar(vtype=GRB.BINARY, name=f"ext[{t}]")
-            ext[t] = e
-            rcv = None
-            if p.allow_recompute and prod.phase == "fwd" and prod.kind != "attention":
-                rcv = m.addVar(vtype=GRB.BINARY, name=f"rc[{t}]")
-                rc[t] = rcv
-                m.addConstr(e + rcv <= 1)
-            for k, nd in p.needs.items():
-                if k[0] == t and k[1] != "fwd":
-                    for i in by_need.get(k, []):
-                        m.addConstr(y[i] <= e + (rcv if rcv is not None else 0))   # source alive or recomputed
-            first_b = min(min(nd["segs"]) for k, nd in p.needs.items() if k[0] == t and k[1] != "fwd")
-            for ci in p.by_op[prod.name]:
-                if t not in p.cands[ci].outs:
-                    continue                           # a fusion window that keeps t internal (never materialized)
-                wv = m.addVar(vtype=GRB.BINARY, name=f"w[{t},{ci}]")
-                m.addConstr(wv <= e)
-                m.addConstr(wv <= x[ci])
-                m.addConstr(wv >= e + x[ci] - 1)
-                b = p.cands[ci].out_bytes[t] * GB
-                s0 = last_fwd[t] + 1 if t in last_fwd else p.cands[ci].seg
-                for s in range(s0, last_bwd[t] + 1):
-                    mem[s] += b * wv
-                if prod.phase == "fwd":
-                    persist += b * wv              # saved across the forward / backward boundary
-                if rcv is not None:
-                    # recomputed: the producer runs again at the first backward consumer; its output lives
-                    # from there to the last backward consumer
-                    w2 = m.addVar(vtype=GRB.BINARY, name=f"w2[{t},{ci}]")
-                    m.addConstr(w2 <= rcv)
-                    m.addConstr(w2 <= x[ci])
-                    m.addConstr(w2 >= rcv + x[ci] - 1)
-                    comp[first_b] += p.cands[ci].time * US * w2
-                    for s in range(first_b, last_bwd[t] + 1):
-                        mem[s] += b * w2
-            rc_first[t] = first_b
-    for t, rcv in rc.items():
-        prod = g.producer(t)
-        for j in prod.inputs:
-            if j in g.params or g.producer(j) is None:
+                if t in p.cands[ci].outs:
+                    b = p.cands[ci].out_bytes[t] * GB
+                    for s in range(p.cands[ci].seg, last_fwd[t] + 1):
+                        mem[s] += b * x[ci]
+                    if t in checked and prod.phase == "fwd":
+                        persist += b * x[ci]
+        if t not in last_bwd:
+            continue
+        e = m.addVar(vtype=GRB.BINARY, name=f"ext[{t}]")
+        ext[t] = e
+        m.addGenConstrOr(e, [y[i] for i in backward_reads[t]])
+        for ci in p.by_op[prod.name]:
+            if t not in p.cands[ci].outs:
                 continue
-            if j in ext:
-                m.addConstr(ext[j] + rc.get(j, 0) >= rcv)
-            else:
-                # j has no backward consumer of its own: keeping it costs its span to the recompute point
-                ej = m.addVar(vtype=GRB.BINARY, name=f"ext[{j}]")
-                ext[j] = ej
-                m.addConstr(ej >= rcv)
-                pj = g.producer(j)
-                s0 = last_fwd.get(j, p.pos[pj.name]) + 1
-                for ci in p.by_op[pj.name]:
-                    if j not in p.cands[ci].outs:
-                        continue
-                    wv = m.addVar(vtype=GRB.BINARY, name=f"w[{j},{ci}]")
-                    m.addConstr(wv <= ej)
-                    m.addConstr(wv <= x[ci])
-                    m.addConstr(wv >= ej + x[ci] - 1)
-                    b = p.cands[ci].out_bytes[j] * GB
-                    for s in range(s0, rc_first[t] + 1):
-                        mem[s] += b * wv
+            wv = m.addVar(vtype=GRB.BINARY, name=f"w[{t},{ci}]")
+            m.addConstr(wv <= e)
+            m.addConstr(wv <= x[ci])
+            m.addConstr(wv >= e + x[ci] - 1)
+            b = p.cands[ci].out_bytes[t] * GB
+            s0 = last_fwd[t] + 1 if t in last_fwd else p.cands[ci].seg + 1
+            for s in range(s0, last_bwd[t] + 1):
+                mem[s] += b * wv
+            if prod.phase == "fwd" and t not in checked:
+                persist += b * wv
     # kept forward transfer results: bytes from the last forward consumer to the last backward consumer
     for (t, d), kv in keep.items():
         b = bytes_local(g, p.needs[(t, "fwd", d)]["dst"]) * GB
@@ -316,12 +285,13 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
     from autokernel.search.mesh_problem import STEP_OVERHEAD          # one CUDA-graph launch per step (constant: optimum unchanged)
     sol = dict(obj=m.ObjVal / US + STEP_OVERHEAD, gap=m.MIPGap, secs=m.Runtime, status=m.Status, nvars=m.NumVars,
                ncons=m.NumConstrs)
-    sol["pick"] = {op: next(i for i in idx if x[i].X > 0.5) for op, idx in p.by_op.items()}
+    sol["pick"] = {op: next(i for i in idx if x[i].X > 0.5) for op, idx in p.by_op.items()
+                   if op not in use or use[op].X > 0.5}
     sol["res"] = {w: next(j for j in range(len(lays)) if z[w, j].X > 0.5) for w, lays in p.resident.items()}
     sol["real"] = {k: next((i for i in by_need.get(k, []) if y[i].X > 0.5), None) for k in p.needs if need[k].X > 0.5}
     sol["keep"] = {k for k, v in keep.items() if v.X > 0.5}
     sol["ext"] = {t for t, v in ext.items() if v.X > 0.5}
-    sol["recompute"] = {t for t, v in rc.items() if v.X > 0.5}
+    sol["recompute"] = set()  # recomputes are ordinary selected candidates in the fixed graph
     sol["t"] = [v.X / US for v in ts]
     sol["mem"] = [e.getValue() / GB for e in mem]                    # bytes per segment
     sol["persist"] = persist.getValue() / GB                         # bytes held for the whole step (one layer)
@@ -335,6 +305,8 @@ def describe(p, sol):
     g = p.g
     lines = []
     for op in p.seq:
+        if op not in sol["pick"]:
+            continue
         c = p.cands[sol["pick"][op]]
         lines.append(f"{op:18s} {c.tiling.describe():18s} {c.time * 1e6:8.1f} us")
     lines.append("resident: " + ", ".join(f"{w}:{p.resident[w][j]}" for w, j in sol["res"].items()))

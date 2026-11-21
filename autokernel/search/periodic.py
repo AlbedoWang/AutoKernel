@@ -103,6 +103,8 @@ def layer_rename(L, l, suffix="_0", stream=("X0", "X1")):
     def ren(name):
         if not isinstance(name, str):
             return name
+        if name.endswith("#rc"):
+            return ren(name[:-3]) + "#rc"
         if name in special:
             return special[name]
         # op names that embed the stream tensor (dnorm1_0_X0: the norm's input-gradient op) follow it to X{l}
@@ -124,6 +126,8 @@ def end_rename(L, end):
     def ren(n):
         if not isinstance(n, str):
             return n
+        if n.endswith("#rc"):
+            return ren(n[:-3]) + "#rc"
         return special[n] if n in special else xtok.sub(f"X{L}", n)
     return ren
 
@@ -153,6 +157,14 @@ def stitch(layer_plans, L, names, head=None, tail=None, g=None):
         parts.insert(0, (end_rename(L, "head"), head[0], head[1]))
     if tail is not None:
         parts.append((end_rename(L, "tail"), tail[0], tail[1]))
+    # New optional nodes and their values are carried by the fixed segment map and fragment ports, even when
+    # callers enumerate `names` from the original workload graph (as solve_model does).
+    parts = [(ren, d, set(nl) | {s["op"] for s in d.get("segments", ())}
+              | {p["tensor"] for f in d.get("frags", ()) for p in (*f["ins"], *f["outs"])}) for ren, d, nl in parts]
+    optional = {ren(s["op"])[:-3] for ren, d, _ in parts for s in d.get("segments", ()) if s["op"].endswith("#rc")}
+    if optional and g is not None:
+        from autokernel.mesh.recompute import expand
+        g = expand(g, optional)
     if any(d.get("frags") for _, d, _ in parts) and g is None:
         raise Illegal("stitch requires the whole graph to bind constructed fragments")
     pos = {n: i for i, n in enumerate(order(g))} if g is not None else {}
@@ -255,7 +267,7 @@ def _link_frags(g, parts, plan, interior):
                                                  for b in f.buffers)))
                 continue
             t, ph = f.key[:2]
-            prod = g.producer(t)
+            prod = g.producer(f.ins[0].tensor)
             producer = bind(old.key[-3]) if old.key[-3] >= 0 else (at[prod.name] if prod else -1)
             first, last = bind(old.key[-2]), bind(old.key[-1])
             # A part's artificial output check is an interface use. Interior streams leave the part at the
@@ -288,7 +300,7 @@ def _link_frags(g, parts, plan, interior):
     for key in list(linked):
         f = linked[key]
         tr = dict(f.body.args)["transfer"]
-        source = (tr.tensor, f.key[1], tr.src, "mat")
+        source = (tr.src.tensor, f.key[1], tr.src, "mat")
         supplier = linked.get(source)
         delivery = deliveries.get(tr.tensor)
         if delivery is not None and linked[delivery].outs[0].layout == tr.src:

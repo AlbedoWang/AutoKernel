@@ -98,8 +98,9 @@ def test_graph_inputs_cannot_be_omitted_from_the_memory_cap():
     assert milp.solve(p) is None, "the input and parameter allocation leaves no space for activations or transfers"
 
 
-def deferred_gradient_plan():
+def deferred_gradient_plan(recompute=False):
     """DP on the existing Llama memory-test graph, also used for CUDA acceptance of the exported plan."""
+    from dataclasses import replace
     from autokernel.mesh.ir import BLOCK, Layout, S
     from autokernel.price import machine as PM
     from autokernel.search import milp
@@ -116,15 +117,15 @@ def deferred_gradient_plan():
         ts = C.tilings(g, op)
         chosen[op.name] = next((t for t in ts if t.map == (("u", "b", BLOCK),)), next(t for t in ts if not t.map))
     p = build(g, m, tab, input_layouts={t: Layout(t, "mesh", (("u", S("b")),)) for t in g.inputs},
-              tiling_filter=lambda op, t: t == chosen[op.name],
+              tiling_filter=lambda op, t: t == replace(chosen[op.name.removesuffix("#rc")], op=op.name),
               resident_filter=lambda w, lay: all(st.kind == "R" for _, st in lay.per_unit),
-              realizations=("lib", "async"))
+              realizations=("lib", "async"), allow_recompute=recompute)
     xf = next(x for x in p.xfers if x.real.deferred and x.c_last > x.p_seg + x.real.depth)
     p.xfers = [x for x in p.xfers if x.need_key() != xf.need_key() or x is xf]
     sol = milp.solve(p)
     assert sol is not None
     assert p.xfers[sol["real"][xf.need_key()]] is xf
-    return wd, g, p, sol, xf
+    return wd, p.g, p, sol, xf
 
 
 def test_deferred_gradient_remains_allocated_until_optimizer():

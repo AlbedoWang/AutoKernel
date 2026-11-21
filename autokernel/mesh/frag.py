@@ -97,13 +97,13 @@ def xfer_frag(g, tensor, src, dst, real, p_seg, cons_segs, phases, periodic=Fals
         body, buffers, steps = _lamport_gather(g, tr)
         key = (tensor, phase or phases[first], str(src), str(dst),
                (real.kind, real.depth, real.chunks, real.deferred, real.sync), p_seg, first, last)
-        return Frag("xfer", key, place, (Port(tensor, src),), (Port(tensor, dst),), body, steps, buffers,
+        return Frag("xfer", key, place, (Port(src.tensor, src),), (Port(tensor, dst),), body, steps, buffers,
                     frozenset(), (("mesh", g.mesh.dims), ("dtype", g.tensors[tensor].dtype)))
-    ins = [Port(tensor, src)]
+    ins = [Port(src.tensor, src)]
     args = [("transfer", tr), ("stream", "comm" if real.kind == "async" else "sm")]
     if tr.merge == "lse" and tr.merge_dims:
         try:
-            stat = coupled_stat(g, tensor)
+            stat = coupled_stat(g, src.tensor)
             if stat is not None:
                 axes = {a for ax in g.tensors[stat].axes for a in (ax, *g.leaf_axes(ax))}
                 stat_layout = Layout(stat, src.level, tuple((u, R if st.kind == "S" and st.axis not in axes else st)
@@ -389,7 +389,7 @@ def _peer_edge(g, tensor, src, dst, real, chunks, contract):
                 block_rows=tile_shape(g, dst)[0] if mode == "mcrs" else 0)
     key = (tensor, "fwd", str(src), str(dst),
            (real.kind, real.depth, real.chunks, real.deferred, real.sync), -1, 0, 0)
-    return Frag("xfer", key, Place(0, (0,), (0,)), (Port(tensor, src),), (Port(tensor, dst, mode),),
+    return Frag("xfer", key, Place(0, (0,), (0,)), (Port(src.tensor, src),), (Port(tensor, dst, mode),),
                 LibCall("edge", tuple(args.items()), tuple(asdict(contract).items())), fold_program(g, tr),
                 buffers, frozenset(), (("mesh", g.mesh.dims), ("dtype", dtype)))
 
@@ -489,7 +489,7 @@ def edge_program(g, tensor, src, dst, real, chunks, contract):
         # Consumers keep their tile contracts in their own op fragments. The shared CE copies and flags depend
         # only on storage rows/chunks, so consumers with different legal GEMM tiles share this same body.
         contract = KernelContract("tmpl", g.tensors[tensor].axes, "staged")
-    return Frag("xfer", key, Place(0, (0,), (0,)), (Port(tensor, src),),
+    return Frag("xfer", key, Place(0, (0,), (0,)), (Port(src.tensor, src),),
                 (Port(tensor, dst, cap.mode_str(chunks)),), LibCall("edge", tuple(args.items()), tuple(asdict(contract).items())),
                 (gather_program if gather else scatter_program)(g, tr, chunks, rows), buffers, frozenset(),
                 (("mesh", g.mesh.dims), ("dtype", dtype)) + ((("step_exec", step_exec),) if library else ()))

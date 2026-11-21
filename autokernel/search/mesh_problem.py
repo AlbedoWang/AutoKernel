@@ -10,9 +10,9 @@ Sets (a cluster candidate covers one op, or several with Cand.cover_tilings):
                                                            y ≤ (producer provides λs): Σ x[κ_prod: out=λs] | z[w,λs] | 1
   keep[t,λd]  the forward transfer's result kept for the backward (memory instead of a second transfer)
   ext[t]      a forward tensor kept alive (in its producer layout) until its backward consumers
-  rc[t]       recomputed in the backward instead (SAC); its producer's inputs must then be available
+  use[op]     optional recompute nodes have independent candidates and fixed backward segments
 Segment rows (one segment per op, fixed canonical order):
-  comp_s  = Σ T_κ x + Σ_blocking D y + Σ_async (γ-1) D y / |W| + Σ recompute T w2
+  comp_s  = Σ T_κ x + Σ_blocking D y + Σ_async (γ-1) D y / |W|
   comm_s  = Σ_async scale·D·y over windows   (interval rows for |I| ≤ d_max+1)
   mem_s   = resident + produced tensors over their live ranges + kept/extended spans + transfer buffers
   min Σ t_s,  t_s ≥ comp_s,  Σ_{s∈I} t_s ≥ Σ_{s∈I} comm_s(I),  mem_s ≤ cap
@@ -32,7 +32,7 @@ from autokernel.mesh.transfer import Transfer as BlockTransfer, derive_transfer
 from autokernel.mesh.placement import Place, xfer_place
 from autokernel.mesh.frag import Frag, KernelContract, _template_gemm, edge_program, op_frag, xfer_frag
 from autokernel.mesh.ledger import live_segments, serial_scratch, workspace_groups
-from autokernel.mesh.schedule import BLOCKING_KINDS, MEM_MODEL, Realization, opt_tiling, order, resident_bytes_per_elt
+from autokernel.mesh.schedule import BLOCKING_KINDS, MEM_MODEL, Realization, checked_tensors, opt_tiling, order, resident_bytes_per_elt
 
 PHASES = ("fwd", "bwd", "opt")
 
@@ -152,6 +152,9 @@ def build(g: Graph, m, tab, mem_cap=float("inf"), d_max=3, realizations=("lib", 
     priced per realization by price/transfer.py (on a 1-D mesh equal to the per-dim reshard prices)."""
     from autokernel.search.space import BASE
     from autokernel.mesh.ir import check_mesh
+    if allow_recompute:
+        from autokernel.mesh.recompute import expand
+        g = expand(g)
     check_mesh(g.mesh)
     space = space or BASE
     calib = load_calib(m) if calib is None else calib
@@ -159,7 +162,7 @@ def build(g: Graph, m, tab, mem_cap=float("inf"), d_max=3, realizations=("lib", 
     # latency-regime family ratios ("<fam>-lat") apply
     pre = 0.0
     for op0 in g.ops:
-        if op0.phase == "opt":
+        if op0.phase == "opt" or op0.name in getattr(g, "optional", {}).values():
             continue
         try:
             pre += min(op_time(g, op0, t0_, m, tab) for t0_ in C.tilings(g, op0)[:3])
@@ -239,8 +242,10 @@ def build(g: Graph, m, tab, mem_cap=float("inf"), d_max=3, realizations=("lib", 
             return [(lay, -1) for lay in resident[t]]
         if prod is None:
             return [(fixed_inputs[t], -1)]
-        return list({(str(c.outs[t]), c.seg): (c.outs[t], c.seg)
-                     for ci in by_op[prod.name] for c in [cands[ci]] if t in c.outs}.values())
+        tensors = (t, getattr(g, "recompute_aliases", {}).get(t))
+        return list({(name, str(c.outs[name]), c.seg): (c.outs[name], c.seg)
+                     for name in tensors if name is not None for ci in by_op[g.producer(name).name]
+                     for c in [cands[ci]] if name in c.outs}.values())
 
     xfers = []
     saved = set()
@@ -259,7 +264,7 @@ def build(g: Graph, m, tab, mem_cap=float("inf"), d_max=3, realizations=("lib", 
                 edge = edges[0] if edges else None
                 if any(f != edge for f in edges):
                     raise Illegal(f"{t}: consumers disagree on their shared gather construction")
-                if edge is not None and src != edge.ins[0].layout:
+                if edge is not None and src.per_unit != edge.ins[0].layout.per_unit:
                     continue
                 if not source_matches(g, cap, t, src):
                     continue
@@ -268,7 +273,7 @@ def build(g: Graph, m, tab, mem_cap=float("inf"), d_max=3, realizations=("lib", 
                     desc = (rs.describe() if str(src) != str(dst) else "P") + "|" + d["mode"]
                     real = Realization(cap.realization)
                 else:
-                    rs = dict(edge.body.args)["transfer"] if edge is not None else derive_transfer(g, t, src, dst)
+                    rs = derive_transfer(g, t, src, dst)
                     desc = rs.describe() + f"|{kind}{ch}"
                     real = Realization(cap.realization, chunks=int(ch or 1))
                 if kind in ("rread", "mc", "mcrs"):
@@ -278,6 +283,12 @@ def build(g: Graph, m, tab, mem_cap=float("inf"), d_max=3, realizations=("lib", 
                                                            "peer_sum" if kind == "rread" else "mc_reduce"))
                     except Illegal:
                         continue
+                elif edge is not None and src.tensor != t:
+                    from autokernel.mesh.frag import Port
+                    args = dict(edge.body.args)
+                    args["transfer"] = rs
+                    edge = replace(edge, ins=(Port(src.tensor, src, edge.ins[0].mode), *edge.ins[1:]),
+                                   body=replace(edge.body, args=tuple(args.items())))
                 for land in lands:
                     if p_seg <= land:
                         place = xfer_place(p_seg, land, c_last, real, phase_of_seg, periodic)
@@ -434,6 +445,12 @@ def _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail):
         for s in range(S_):
             mem[s] += b
     chosen = {n: p.cands[ci] for n, ci in pick.items()}
+    optional = set(getattr(g, "optional", {}).values())
+    if set(p.by_op) - optional - pick.keys():
+        fail("a required operation has no selected candidate")
+    for n, ci in pick.items():
+        if ci not in p.by_op.get(n, ()):
+            fail(f"{n}: candidate {ci} does not cover the operation")
     for n, ci in pick.items():                          # a multi-op candidate covers all its ops or none
         c = p.cands[ci]
         for o in [c.op, *c.cover_tilings]:
@@ -454,7 +471,7 @@ def _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail):
     # which needs are active, and consistency of the chosen transfer with the producer / consumer layouts
     active = {}
     for key, d in p.needs.items():
-        cons = [ci for ci in d["consumers"] if pick[p.cands[ci].op] == ci]
+        cons = [ci for ci in d["consumers"] if pick.get(p.cands[ci].op) == ci]
         if cons or d.get("forced"):
             active[key] = cons
     for key in active:
@@ -469,6 +486,7 @@ def _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail):
         x = p.xfers[xi]
         if x.need_key() != key:
             fail(f"transfer {x.name} does not serve need {key}")
+        t = x.src.tensor
         if x.via_need:
             if (t, ph, str(x.src)) not in active:
                 fail(f"{x.name}: source layout not materialized")
@@ -476,8 +494,8 @@ def _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail):
             if str(p.resident[t][res[t]]) != str(x.src):
                 fail(f"{x.name}: resident layout is {p.resident[t][res[t]]}")
         elif g.producer(t) is not None:
-            pc = chosen[g.producer(t).name]
-            if t not in pc.outs or str(pc.outs[t]) != str(x.src) or pc.seg != x.p_seg:
+            pc = chosen.get(g.producer(t).name)
+            if pc is None or t not in pc.outs or str(pc.outs[t]) != str(x.src) or pc.seg != x.p_seg:
                 fail(f"{x.name}: producer candidate does not provide {x.src} at segment {x.p_seg}")
         if any(p.cands[ci].seg < x.c_first for ci in active[key]):
             fail(f"{x.name}: transfer lands after its consumer")
@@ -503,10 +521,14 @@ def _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail):
         else:
             for s in x.place.live:
                 mem[s] += x.bytes_dst
-    # produced tensors: live from producer to last consumer (saved: into the backward unless recomputed)
-    last = {}
+    # Physical sources, including a retained forward value used by a backward clone's logical port.
+    last = {t: p.cands[ci].seg for ci in chosen_cands if g.op_by_name(p.cands[ci].op).phase != "opt"
+            for t in p.cands[ci].outs}
     for key, cons in active.items():
         t, ph, _ = key
+        xi = real.get(key)
+        if xi is not None:
+            t = p.xfers[xi].src.tensor
         if g.producer(t) is None:
             continue
         if p.needs[key].get("forced"):
@@ -516,9 +538,12 @@ def _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail):
             if s >= p.nfwd and ph != "fwd" and t in recompute:
                 continue
             last[t] = max(last.get(t, -1), s)
+    last.update({t: S_ - 1 for t in checked_tensors(g)})
     for t, s1 in last.items():
         prod = g.producer(t)
-        c = chosen[prod.name]
+        c = chosen.get(prod.name)
+        if c is None:
+            continue
         if t not in c.outs:
             continue                                       # folded into a cluster: never materialized
         b = c.out_bytes[t]

@@ -20,7 +20,7 @@ from autokernel.mesh.transfer import Transfer as BlockTransfer, derive_transfer
 
 def reshard(g, src, dst):
     """The same block transfer used by candidate construction, independent of mesh dimensionality."""
-    return derive_transfer(g, src.tensor, src, dst)
+    return derive_transfer(g, dst.tensor, src, dst)
 
 MEM_MODEL = dict(weight=2, master=4, opt=8, grad=0)       # resident bytes per parameter element (bf16 weight,
                                                            # fp32 master, Adam m+v); gradients are produced tensors
@@ -37,6 +37,13 @@ def resident_bytes_per_elt(g, w, mem_model=MEM_MODEL):
     if w in upd[1]:
         return mem_model["weight"] + mem_model["master"] + mem_model["opt"] + mem_model["grad"]
     return g.tensors[w].esize
+
+
+def checked_tensors(g):
+    """Produced outputs retained by the runtime's end-of-step checks (optimizer updates alias parameters)."""
+    tensors = set(g.outputs)
+    tensors.update(o.inputs[1] for w in g.params for o in g.ops if o.name == f"opt_{w}")
+    return {t for t in tensors if g.producer(t) is not None and g.producer(t).phase != "opt"}
 
 
 # transfer kinds that run blocking on the consumer's first segment (the compute stream): the library collective and the
@@ -157,7 +164,10 @@ def produced_layout(g: Graph, asg: Assignment, op, o: str) -> Layout:
 
 def derive_transfers(g: Graph, asg: Assignment):
     """Bind selected transfers; derive only the legacy or not-yet-constructed edges and their consumers."""
+    from autokernel.mesh.recompute import for_assignment
+    g = for_assignment(g, asg)
     seq = order(g)
+    inactive = set(getattr(g, "optional", {}).values()) & asg.folded
     pos = {n: i for i, n in enumerate(seq)}
     selected = {}
     pushed = {}
@@ -168,7 +178,7 @@ def derive_transfers(g: Graph, asg: Assignment):
             continue
         rs = dict(frag.body.args)["transfer"]
         t, ph, _, _, real, p_seg, first, last = frag.key
-        prod = g.producer(t)
+        prod = g.producer(rs.src.tensor)
         producer = prod.name if prod else (f"param:{t}" if t in g.params else "input")
         kind = "param" if t in g.params else ("input" if prod is None else "act")
         if prod and prod.phase == "fwd" and ph != "fwd":
@@ -190,6 +200,8 @@ def derive_transfers(g: Graph, asg: Assignment):
         selected[key] = tr
     out_layout = {}
     for n in seq:
+        if n in inactive:
+            continue
         op = g.op_by_name(n)
         for o in op.outputs:
             out_layout[o] = produced_layout(g, asg, op, o)
@@ -213,6 +225,8 @@ def derive_transfers(g: Graph, asg: Assignment):
     for t, tr in pushed.items():
         out_layout[t] = tr.dst
     for n in seq:
+        if n in inactive:
+            continue
         op = g.op_by_name(n)
         frag = op_frags.get(n)
         if frag is not None and frag.body.impl == "gen" and n != dict(frag.body.args)["anchor"]:
@@ -234,8 +248,15 @@ def derive_transfers(g: Graph, asg: Assignment):
             if i in g.params:
                 src, prod, kind = asg.resident.get(i, replicated(g, i)), f"param:{i}", "param"
             elif g.producer(i) is not None:
-                p = g.producer(i)
-                src, prod = out_layout[i], p.name
+                source = i
+                original = getattr(g, "recompute_aliases", {}).get(i)
+                if original is not None:
+                    pk = g.producer(original).name
+                    key = (op.phase, pk, i, str(dst)) + ((mode,) if mode else ())
+                    if key in asg.real:
+                        source = original
+                p = g.producer(source)
+                src, prod = out_layout[source], p.name
                 kind = "saved" if (p.phase == "fwd" and op.phase != "fwd") else ("grad" if op.phase == "opt" else "act")
             else:
                 src, prod, kind = asg.input_layouts.get(i, replicated(g, i)), "input", "input"
@@ -375,6 +396,8 @@ def memory_profile(g: Graph, asg: Assignment, trs=None, mem_model=MEM_MODEL):
     """bytes resident on one unit at every segment: parameters (+master, opt state, grads), produced
     tensors between production and last use (saved activations across fwd->bwd unless recomputed), and
     transfer destination buffers (blocking: consumer segment(s); async: issue..consume; kept: to last use)."""
+    from autokernel.mesh.recompute import for_assignment
+    g = for_assignment(g, asg)
     trs = trs if trs is not None else split_phases(g, derive_transfers(g, asg), asg)
     seq = order(g)
     S_ = len(seq)
@@ -408,13 +431,19 @@ def memory_profile(g: Graph, asg: Assignment, trs=None, mem_model=MEM_MODEL):
     base += sum(b.bytes for b, _ in workspace_groups(selected.values()))
     mem = [base] * S_
     # produced tensors: [producer, last consumer] in the producer's layout
-    last = {}
+    last = {t: s for t, s in producer_segments.items() if g.producer(t).phase != "opt"}
+    covered = {n for f in selected.values() for n in f.key}
+    for op in g.ops:
+        if op.phase != "opt" and op.name not in covered and op.name not in asg.folded:
+            for t in op.outputs:
+                last[t] = seq.index(op.name)
     for tr in trs:
         if tr.kind in ("act", "saved", "grad"):
             for c in tr.c_segs:
                 if c >= nfwd and tr.tensor in asg.recompute:
                     continue                                   # recomputed in the backward: not kept
-                last[tr.tensor] = max(last.get(tr.tensor, -1), c)
+                last[tr.src.tensor] = max(last.get(tr.src.tensor, -1), c)
+    last.update({t: S_ - 1 for t in checked_tensors(g)})
     for t, c in last.items():
         prod = g.producer(t)
         p = producer_segments.get(t, seq.index(prod.name))
@@ -479,10 +508,14 @@ def describe(g: Graph, trs):
 
 
 def apply_recompute(g: Graph, asg: Assignment):
-    """SAC as a graph rewrite: for every tensor in asg.recompute, a copy of its forward producer op runs in
-    the backward right before the first backward consumer, and the backward consumers read the recomputed
-    copy.  Returns (new graph, new assignment); the originals are untouched."""
+    """Load a fixed recompute graph; adapt old records that predate optional candidates.
+
+    New assignments have empty `recompute`: their nodes and segments were constructed before solving. The
+    legacy branch below is only for saved plans whose tensor-level SAC decisions need the old rewrite.
+    """
     import copy
+    from autokernel.mesh.recompute import for_assignment
+    g = for_assignment(g, asg)
     if not asg.recompute:
         return g, asg
     g2 = copy.copy(g)

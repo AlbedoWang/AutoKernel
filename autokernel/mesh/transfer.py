@@ -88,7 +88,8 @@ def derive_transfer(g: Graph, t: str, src: Layout, dst: Layout) -> Transfer:
 
 
 def _derive_transfer(g: Graph, t: str, src: Layout, dst: Layout) -> Transfer:
-    assert src.tensor == dst.tensor == t
+    if dst.tensor != t or (src.tensor != t and getattr(g, "recompute_aliases", {}).get(t) != src.tensor):
+        raise Illegal(f"{src.tensor} -> {t}: transfer source is not the same logical value")
     names = g.mesh.names
     changed = {u for u in names if src.state(u) != dst.state(u)}
     # an axis sharded over a different set of dims is a different shard on every dim of both sets (S(s) on a,b,c is

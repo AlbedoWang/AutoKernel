@@ -58,6 +58,9 @@ def build(g, m, tab, gen: GenProvider = None, max_ops=8, max_dots=2, sizes=None,
     kernels only with all-local boundaries (ablation: communication by NCCL / copy engines only).
     mirage: a search.mirage.MirageProvider -- Mirage's µGraph kernels as further window candidates (an ablation)"""
     t_start = time.time()
+    if allow_recompute:
+        from autokernel.mesh.recompute import expand
+        g = expand(g)
     st = SearchStats()
     calib = load_calib(m) if calib is None else calib
     cal_lib = calib.get("lib", 1.0)
@@ -213,6 +216,8 @@ def describe(p, sol, kernels=True):
     lines = []
     seen = set()
     for op in p.seq:
+        if op not in sol["pick"]:
+            continue
         ci = sol["pick"][op]
         if ci in seen:
             continue
