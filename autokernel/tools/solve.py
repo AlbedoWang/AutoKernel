@@ -427,7 +427,7 @@ def fix_parallel(g, m, tab, reals, kw, time_limit, space, resident_filter=None, 
 
 def pin_residents(p, resident):
     """stage 2 keeps stage 1's resident layout of every parameter (part of the parallel strategy)"""
-    base = p.extra_rows
+    base = getattr(p, "extra_rows", None)
 
     def rows(p_, model, x, y):
         if base:

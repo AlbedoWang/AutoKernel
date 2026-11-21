@@ -151,7 +151,6 @@ def build(g, m, tab, gen: GenProvider = None, max_ops=8, max_dots=2, sizes=None,
     st.secs_build = time.time() - t_start
     p.search_stats = st
     p.gamma_at = _class_gamma(g, m, p)
-    p.extra_rows = _slot_rows
     return p
 
 
@@ -185,8 +184,6 @@ def lamport_ag_xfers(g, t, rs, src, dst, m):
     return [(Realization("lamport_ag"), exchange_time(sb, g.mesh.world, m))]
 
 
-# kernel boundary hooks with in-kernel waits: the kernel holds every SM (one co-resident wave) while spinning on a peer
-WAIT_HOOKS = {"lamport", "partials", "staged_wait"}
 INTERFERER = {"async": "nccl_ag", "copy_ce": "ce_pull", "copy_sm": "sm_pull_132"}
 
 
@@ -215,29 +212,6 @@ def _class_gamma(g, m, p):
             cache[key] = m.contention[k] if k in getattr(m, "contention", {}) else p.gamma
         return cache[key]
     return gamma_at
-
-
-def _slot_rows(p, model, x, y):
-    """SM-slot rows: a generated kernel that spins in-kernel on a peer occupies every SM; a NCCL
-    collective issued asynchronously into its segment needs SMs too and the two can wait on each other across
-    ranks -- never both: x_kappa + y_r <= 1"""
-    from autokernel.search.mesh_problem import async_segments
-    spans = []
-    for i, xf in enumerate(p.xfers):
-        if xf.real.kind != "async":
-            continue
-        issue, _ = async_segments(p, xf)
-        spans.append((i, issue))
-    n = 0
-    for ci, c in enumerate(p.cands):
-        k = getattr(c, "kappa", None)
-        if getattr(c, "provider", "lib") != "gen" or k is None or not ({h.kind for h in k.hooks} & WAIT_HOOKS):
-            continue
-        for i, issue in spans:
-            if c.seg in issue:
-                model.addConstr(x[ci] + y[i] <= 1, name=f"slot[{ci},{i}]")
-                n += 1
-    p.slot_rows = n
 
 
 def describe(p, sol, kernels=True):

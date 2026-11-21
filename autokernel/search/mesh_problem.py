@@ -302,6 +302,30 @@ def async_segments(p, xf):
     return list(place.issue), list(place.live)
 
 
+def _candidate_waits(c):
+    if getattr(c, "provider", "lib") == "gen":
+        cg = getattr(c.kernel, "codegen", None)
+        if cg is not None:
+            from autokernel.codegen.adapters import in_kernel_waits
+            return in_kernel_waits(*cg)
+        # Analysis-only candidates have no emitter selection; retain every required peer wait.
+        from autokernel.kernel.kir import INKERNEL_WAIT_HOOKS
+        return {h.split(":")[0] for h in c.kernel.plan.hooks} & (INKERNEL_WAIT_HOOKS | {"partials"})
+    # Template GEMM chunk flags and RMSNorm epoch barriers wait inside the kernel. Library slib/plib
+    # programs wait on stream events, without holding an SM.
+    return {t for t, mode in c.modes.items() if mode.split(":")[0] in ("stream", "rread")}
+
+
+def wait_conflicts(p):
+    """A full-wave peer wait cannot overlap a NCCL transfer that also needs SM slots."""
+    spans = [(i, async_segments(p, xf)[0]) for i, xf in enumerate(p.xfers) if xf.real.kind == "async"]
+    for ci, c in enumerate(p.cands):
+        if _candidate_waits(c):
+            for i, issue in spans:
+                if c.seg in issue:
+                    yield ci, i
+
+
 def evaluate(p: Problem, pick: dict, res: dict, real: dict, keep=(), recompute=(), mem_model=MEM_MODEL,
              return_detail=False, strict=False):
     """time of a complete assignment under the problem's semantics, or None if inconsistent / over the cap
@@ -320,6 +344,10 @@ def _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail):
     def fail(msg):
         raise Infeasible(msg)
     g = p.g
+    chosen_cands, chosen_xfers = set(pick.values()), set(real.values())
+    for ci, xi in wait_conflicts(p):
+        if ci in chosen_cands and xi in chosen_xfers:
+            fail(f"candidate {ci} waits on peers while NCCL transfer {xi} occupies its segment")
     S_ = len(p.seq)
     comp = [0.0] * S_
     comm = [0.0] * S_

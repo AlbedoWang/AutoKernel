@@ -6,7 +6,7 @@ from gurobipy import GRB
 
 from autokernel.mesh.ir import alloc_bytes, bytes_local
 from autokernel.mesh.schedule import BLOCKING_KINDS, MEM_MODEL, resident_bytes_per_elt
-from autokernel.search.mesh_problem import async_segments
+from autokernel.search.mesh_problem import async_segments, wait_conflicts
 
 US, GB = 1e6, 1e-9
 
@@ -250,7 +250,11 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
         extra = max(0, int(getattr(p, "persist_scale", 1)) - 1)
         for s in range(S_):
             m.addConstr(mem[s] + extra * persist <= p.mem_cap * GB, name=f"mem[{s}]")
-    if getattr(p, "extra_rows", None):                   # SM-slot rows and other problem-specific constraints
+    p.slot_rows = 0
+    for ci, xi in wait_conflicts(p):
+        m.addConstr(x[ci] + y[xi] <= 1, name=f"slot[{ci},{xi}]")
+        p.slot_rows += 1
+    if getattr(p, "extra_rows", None):
         p.extra_rows(p, m, x, y)
     # persistent-program columns: y_p <= x of every member, a window in at most one chosen program; a
     # chosen program saves its gain (members' separate times - its makespan)

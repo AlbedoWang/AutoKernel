@@ -94,3 +94,17 @@ def why_not(gen: str, modes, operands=None) -> str:
 def adapter_of(gen: str, mode: str):
     """(read | write, adapter name) of the boundary mode in generator `gen`, or None"""
     return GENERATORS[gen].adapters.get(kind(mode))
+
+
+def in_kernel_waits(gen: str, spec: dict) -> frozenset:
+    """The emitted kernel's peer waits. General-engine peer reads use a separate host-issued barrier;
+    elementwise peer reads use a co-resident epoch barrier inside the kernel itself.
+    """
+    if gen == "general":
+        return frozenset(n for n, mode in spec.get("src_modes", {}).items() if mode in ("staged", "lamport"))
+    if gen == "ew":
+        spec = spec.get("esp", spec)
+        return frozenset(n for mode in ("rread", "lamport", "mc") for n in spec.get(mode, ()))
+    if gen in ("gemm", "dual") and spec.get("hooks", 0) & 1:
+        return frozenset((spec["A"],))
+    return frozenset()
