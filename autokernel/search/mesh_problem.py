@@ -297,18 +297,9 @@ def async_segments(p, xf):
     own forward tail, standing for the next layer's prefetch issued there -- and a weight gradient's deferred transfer
     run on past the layer's backward -- the segments after it wrap onto the layer's own backward head, standing for the
     previous layer's gradient transfer running into this layer's backward"""
-    S_ = len(p.seq)
-    if xf.real.deferred:
-        lo, hi = xf.p_seg + 1, xf.p_seg + xf.real.depth
-        nb = sum(1 for ph in p.phase_of_seg if ph != "opt")
-        if getattr(p, "periodic", False) and p.nfwd <= xf.p_seg < nb and hi >= nb:
-            seg = [s if s < nb else p.nfwd + (s - nb) for s in range(lo, hi + 1)]
-        else:
-            seg = list(range(lo, min(S_ - 1, hi) + 1))
-        return seg, seg
-    lo, hi = xf.c_first - xf.real.depth, xf.c_first - 1
-    wrap = lambda s: s if s >= 0 else p.nfwd + s        # noqa: E731
-    return [wrap(s) for s in range(lo, hi + 1)], [wrap(s) for s in range(lo, xf.c_last + 1)]
+    from autokernel.mesh.placement import xfer_place
+    place = xfer_place(xf.p_seg, xf.c_first, xf.c_last, xf.real, p.phase_of_seg, getattr(p, "periodic", False))
+    return list(place.issue), list(place.live)
 
 
 def evaluate(p: Problem, pick: dict, res: dict, real: dict, keep=(), recompute=(), mem_model=MEM_MODEL,
@@ -332,7 +323,7 @@ def _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail):
     S_ = len(p.seq)
     comp = [0.0] * S_
     comm = [0.0] * S_
-    mem = [0.0] * S_
+    mem = [sum(alloc_bytes(g, lay) for lay in p.fixed_inputs.values())] * S_
     for w, ri in res.items():
         lay = p.resident[w][ri]
         n = bytes_local(g, lay) // g.tensors[w].esize

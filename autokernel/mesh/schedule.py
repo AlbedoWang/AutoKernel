@@ -288,7 +288,7 @@ def memory_profile(g: Graph, asg: Assignment, trs=None, mem_model=MEM_MODEL):
     seq = order(g)
     S_ = len(seq)
     nfwd = sum(1 for o in g.ops if o.phase == "fwd")
-    base = 0.0
+    base = sum(alloc_bytes(g, asg.input_layouts.get(t, replicated(g, t))) for t in g.inputs)
     for w in g.params:
         lay = asg.resident.get(w, replicated(g, w))
         n = bytes_local(g, lay) // g.tensors[w].esize
@@ -336,14 +336,9 @@ def memory_profile(g: Graph, asg: Assignment, trs=None, mem_model=MEM_MODEL):
             continue
         b = alloc_bytes(g, tr.dst)
         c0, c1 = min(tr.c_segs), max(tr.c_segs)
-        if tr.real.kind == "async":
-            if tr.real.deferred:
-                lo, hi = tr.p_seg + 1, min(S_ - 1, tr.p_seg + max(1, tr.real.depth))
-            else:
-                lo, hi = max(0, c0 - max(1, tr.real.depth)), c1
-        else:
-            lo, hi = c0, c1
-        for s in range(lo, hi + 1):
+        from autokernel.mesh.placement import xfer_place
+        place = xfer_place(tr.p_seg, c0, c1, tr.real, [g.op_by_name(n).phase for n in seq])
+        for s in place.live:
             mem[s] += b
     return mem
 

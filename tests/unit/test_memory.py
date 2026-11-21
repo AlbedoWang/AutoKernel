@@ -78,3 +78,64 @@ def test_periodic_layer_counts_its_persistent_memory_per_layer():
     sol = milp.solve(p, time_limit=60)
     assert sol is None or max(sol["mem"]) + (L - 1) * sol["persist"] <= cap * (1 + 1e-6)
     assert free["persist"] > 0
+
+
+def test_graph_inputs_cannot_be_omitted_from_the_memory_cap():
+    """The existing C3 M2048 fixture has two persistent graph inputs, even with every op replicated."""
+    from autokernel.price import machine as PM
+    from autokernel.runtime.lower import lower
+    from autokernel.search import export, milp
+    from autokernel.search.mesh_problem import build
+    from autokernel.workloads.registry import workload
+    g, kw = workload(dict(kind="single", case="C3", shape=dict(M=2048, H=8192), mesh=[8]))
+    m, tab = PM.load("h100x8")
+    p = build(g, m, tab, realizations=("lib",), tiling_filter=lambda op, t: not t.map,
+              resident_filter=lambda w, lay: all(st.kind == "R" for _, st in lay.per_unit), **kw)
+    sol = milp.solve(p)
+    assert sol is not None
+    program = lower(g, export.from_solution(p, sol))
+    p.mem_cap = sum(b.nbytes for b in program.buffers if b.role in ("input", "param"))
+    assert milp.solve(p) is None, "the input and parameter allocation leaves no space for activations or transfers"
+
+
+def deferred_gradient_plan():
+    """DP on the existing Llama memory-test graph, also used for CUDA acceptance of the exported plan."""
+    from autokernel.mesh.ir import BLOCK, Layout, S
+    from autokernel.price import machine as PM
+    from autokernel.search import milp
+    from autokernel.search.mesh_problem import build
+    from autokernel.workloads.registry import workload
+    m, tab = PM.load("h100x8")
+    wd = dict(kind="llama", L=1, mesh=[8], world=8, fwd_only=False,
+              sizes=dict(B=8, S=64, e=256, h=8, d=32, f=512))
+    g, _ = workload(wd)
+    chosen = {}
+    for op in g.ops:
+        if op.phase == "opt":
+            continue
+        ts = C.tilings(g, op)
+        chosen[op.name] = next((t for t in ts if t.map == (("u", "b", BLOCK),)), next(t for t in ts if not t.map))
+    p = build(g, m, tab, input_layouts={t: Layout(t, "mesh", (("u", S("b")),)) for t in g.inputs},
+              tiling_filter=lambda op, t: t == chosen[op.name],
+              resident_filter=lambda w, lay: all(st.kind == "R" for _, st in lay.per_unit),
+              realizations=("lib", "async"))
+    xf = next(x for x in p.xfers if x.real.deferred and x.c_last > x.p_seg + x.real.depth)
+    p.xfers = [x for x in p.xfers if x.need_key() != xf.need_key() or x is xf]
+    sol = milp.solve(p)
+    assert sol is not None
+    assert p.xfers[sol["real"][xf.need_key()]] is xf
+    return wd, g, p, sol, xf
+
+
+def test_deferred_gradient_remains_allocated_until_optimizer():
+    from autokernel.runtime.lower import lower
+    from autokernel.search import export
+    from autokernel.search.mesh_problem import async_segments
+    _, g, p, sol, xf = deferred_gradient_plan()
+    program = lower(g, export.from_solution(p, sol))
+    task = next(t for t in program.tasks if t.args.get("tensor") == xf.tensor and t.kind in ("coll", "xfer"))
+    dest = program.buffer(task.args["dst"])
+    issue, live = async_segments(p, xf)
+    assert task.issue_seg == issue[0]
+    assert set(range(dest.live[0], dest.live[1] + 1)) <= set(live)
+    assert xf.c_last in live, "the optimizer still reads this destination after communication completes"

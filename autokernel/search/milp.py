@@ -37,7 +37,8 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
     ts = [m.addVar(lb=0.0, name=f"t[{s}]") for s in range(S_)]
     comp = [gp.LinExpr() for _ in range(S_)]
     comm = [gp.LinExpr() for _ in range(S_)]
-    mem = [gp.LinExpr() for _ in range(S_)]
+    input_bytes = sum(alloc_bytes(g, lay) for lay in p.fixed_inputs.values())
+    mem = [gp.LinExpr(input_bytes * GB) for _ in range(S_)]
     # --- clusters
     for op, idx in p.by_op.items():
         m.addConstr(gp.quicksum(x[i] for i in idx) == 1, name=f"cover[{op}]")

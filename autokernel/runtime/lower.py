@@ -21,6 +21,7 @@ import os
 from autokernel.runtime.plan import Buffer, Plan, Task
 from autokernel.runtime.shapes import axis_dim, local_shape, routing_meta
 from autokernel.mesh.ir import Graph, Layout, layout_of
+from autokernel.mesh.placement import xfer_place
 from autokernel.mesh.reshard import reshard
 from autokernel.mesh.schedule import Assignment, Transfer, derive_transfers, effective_tiling, order, produced_layout, split_phases
 from autokernel.search.export import layout_from_json
@@ -69,6 +70,13 @@ class Lowering:
             self.touch(b.alias[0], seg)
 
     # ---- transfers
+    def transfer_issue(self, tr, source_issue):
+        if tr.real.kind != "async":
+            return min(tr.c_segs), "sm"
+        place = xfer_place(tr.p_seg, min(tr.c_segs), max(tr.c_segs), tr.real,
+                           [self.g.op_by_name(n).phase for n in self.seq])
+        return max(place.issue[0] if place.issue else place.seg, source_issue), "comm"
+
     def _transfer_base(self, tr: Transfer):
         g = self.g
         if len(g.mesh.dims) > 1:
@@ -93,14 +101,7 @@ class Lowering:
             return self.fused_mc(tr, sb, stask)
         if r.kind in ("fused_producer:push", "fused_producer:push_lib"):
             return self.fused_push(tr, p, sb, stask, lib=r.kind.endswith("push_lib"))
-        if r.kind == "async":
-            issue = (tr.p_seg + 1) if r.deferred else max(0, c0 - max(1, r.depth))
-            # never before the source is issued: a prefetch depth is a bound, and the segment numbering of the
-            # lowered graph (recompute ops inserted, a periodic stitch) can leave less room than the solve saw
-            issue = max(issue, s_issue)
-            stream = "comm"
-        else:
-            issue, stream = c0, "sm"
+        issue, stream = self.transfer_issue(tr, s_issue)
         bid = f"X:{tr.tensor}@{tr.dst}#{c0}"
         args = dict(prim=p.kind, src=sb, dst=bid, tensor=tr.tensor, unit=p.unit, bytes=tr.rs.describe(),
                     dist=p.dist or "block", dist2=p.dist2 or "block")
@@ -193,14 +194,7 @@ class Lowering:
             return self.fused_mc(tr, sb, stask)
         if r.kind in ("fused_producer:push", "fused_producer:push_lib"):
             return self.fused_push(tr, p, sb, stask, lib=r.kind.endswith("push_lib"))
-        if r.kind == "async":
-            issue = (tr.p_seg + 1) if r.deferred else max(0, c0 - max(1, r.depth))
-            # never before the source is issued: a prefetch depth is a bound, and the segment numbering of the
-            # lowered graph (recompute ops inserted, a periodic stitch) can leave less room than the solve saw
-            issue = max(issue, s_issue)
-            stream = "comm"
-        else:
-            issue, stream = c0, "sm"
+        issue, stream = self.transfer_issue(tr, s_issue)
         bid = f"X:{tr.tensor}@{tr.dst}#{c0}"
         self.buf(bid, tr.tensor, tr.dst, issue, c1, "staging")
         self.touch(sb, c0)

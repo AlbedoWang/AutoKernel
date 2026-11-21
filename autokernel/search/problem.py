@@ -221,23 +221,20 @@ def _slot_rows(p, model, x, y):
     """SM-slot rows: a generated kernel that spins in-kernel on a peer occupies every SM; a NCCL
     collective issued asynchronously into its segment needs SMs too and the two can wait on each other across
     ranks -- never both: x_kappa + y_r <= 1"""
-    S_ = len(p.seq)
+    from autokernel.search.mesh_problem import async_segments
     spans = []
     for i, xf in enumerate(p.xfers):
         if xf.real.kind != "async":
             continue
-        if xf.real.deferred:
-            lo, hi = xf.p_seg + 1, min(S_ - 1, xf.p_seg + xf.real.depth)
-        else:
-            lo, hi = xf.c_first - xf.real.depth, xf.c_first - 1
-        spans.append((i, lo, hi))
+        issue, _ = async_segments(p, xf)
+        spans.append((i, issue))
     n = 0
     for ci, c in enumerate(p.cands):
         k = getattr(c, "kappa", None)
         if getattr(c, "provider", "lib") != "gen" or k is None or not ({h.kind for h in k.hooks} & WAIT_HOOKS):
             continue
-        for i, lo, hi in spans:
-            if lo <= c.seg <= hi:
+        for i, issue in spans:
+            if c.seg in issue:
                 model.addConstr(x[ci] + y[i] <= 1, name=f"slot[{ci},{i}]")
                 n += 1
     p.slot_rows = n

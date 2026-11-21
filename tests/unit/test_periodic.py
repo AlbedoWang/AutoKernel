@@ -177,4 +177,5 @@ def test_periodic_layer_defers_gradients_into_the_next_backward():
     assert wrapped
     for x in wrapped:
         issue, live = async_segments(p, x)
-        assert all(p.nfwd <= s < nb for s in issue) and issue == live
+        assert all(p.nfwd <= s < nb for s in issue)
+        assert set(issue) <= set(live) and x.c_last in live
