@@ -989,6 +989,8 @@ class Interpreter:
         """M tiles per owner block of a staged (gathered) A operand.  The staging buffer's block_rows count rows of its
         leading axis; the kernel tiles the flattened [M, K] view (a (b, s, e) activation: block_rows batch rows are
         block_rows * s GEMM rows)"""
+        if "t_per_block" in st:
+            return st["t_per_block"]
         G = self.buf[st["G"]]
         if M % G.shape[0]:
             raise RuntimeError(f"staged A: M {M} not a multiple of the staging buffer's leading dim {G.shape[0]}")
@@ -1375,7 +1377,8 @@ class Interpreter:
                 b[sp["A"]] = self.buf[st["G"]]
                 tpb = self._staged_tpb(st, M, sp["BM"])
                 hook_kw = dict(flags=self.buf[st["flags"]].data_ptr(), epoch=self.symm.one.data_ptr(), err=self.symm.err.data_ptr(),
-                               rank=self.rank, world=self.world, t_per_block=tpb, ch_t=max(1, tpb // st["chunks"]), rot=self.rank * tpb)
+                               rank=self.rank, world=self.world, t_per_block=tpb,
+                               ch_t=st["ch_t"] if "ch_t" in st else max(1, tpb // st["chunks"]), rot=self.rank * tpb)
             epi = [(b[name].reshape(M, N), N) if kind == "rc" else (b[name].reshape(-1), 0) for name, _, kind in sp["fields"]]
             k(b[sp["A"]].reshape(M, K), b[sp["B1"]].reshape(K, N), b[sp["B2"]].reshape(K, N), [b[o].reshape(M, N) for o in sp["outs"]],
               M, N, K, epi=epi, gm=int(sp.get("gm", 8) or 8), stream=torch.cuda.current_stream().cuda_stream,
@@ -1473,7 +1476,8 @@ class Interpreter:
             buf[sp["A"]] = self.buf[st["G"]]
             tpb = self._staged_tpb(st, M, sp["BM"])
             hook_kw = dict(flags=self.buf[st["flags"]].data_ptr(), epoch=self.symm.one.data_ptr(), err=self.symm.err.data_ptr(),
-                           rank=self.rank, world=self.world, t_per_block=tpb, ch_t=max(1, tpb // st["chunks"]), rot=self.rank * tpb)
+                           rank=self.rank, world=self.world, t_per_block=tpb,
+                           ch_t=st["ch_t"] if "ch_t" in st else max(1, tpb // st["chunks"]), rot=self.rank * tpb)
         A = buf[sp["A"]].reshape(M, K)
         B = buf[sp["B"]].reshape(N, K) if sp["b_kmajor"] else buf[sp["B"]].reshape(K, N)
         out = buf[sp["out"]].reshape(M, N)

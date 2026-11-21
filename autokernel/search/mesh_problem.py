@@ -50,7 +50,7 @@ class Cand:
     link: float = 0.0                 # link seconds this candidate occupies in its own segment (fused transfer)
     cover_tilings: dict = field(default_factory=dict)   # other ops this cluster candidate covers -> their Tiling
     frag: Frag | None = None
-    edge: Frag | None = None          # absorbed input construction or mandatory producer delivery
+    edges: tuple[Frag, ...] = ()      # absorbed inputs and mandatory producer deliveries
 
     def in_key(self, t):
         return str(self.ins[t]) + (f"|{self.modes[t]}" if t in self.modes else "")
@@ -254,7 +254,11 @@ def build(g: Graph, m, tab, mem_cap=float("inf"), d_max=3, realizations=("lib", 
             kind, _, ch = d["mode"].partition(":")
             cap = mode_cap(kind)
             for src, p_seg in sources(t):
-                edge = cands[d["consumers"][0]].edge if kind in ("slib", "stream") else None
+                edges = [f for ci in d["consumers"] for f in cands[ci].edges
+                         if f.steps.source == "gather" and f.outs[0].tensor == t and f.outs[0].mode == d["mode"]]
+                edge = edges[0] if edges else None
+                if any(f != edge for f in edges):
+                    raise Illegal(f"{t}: consumers disagree on their shared gather construction")
                 if edge is not None and src != edge.ins[0].layout:
                     continue
                 if not source_matches(g, cap, t, src):
@@ -436,8 +440,8 @@ def _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail):
             mem[c.seg] += getattr(c, "mem", 0)
     scratch = [serial_scratch(p.cands[ci].frag) for ci in chosen_cands]
     shared = sum(max((b[space] for b in scratch), default=0) for space in ("local", "symm", "flags"))
-    shared += sum(b.bytes for ci in chosen_cands for edge in (p.cands[ci].edge,)
-                  if edge is not None and edge.steps.source == "scatter" for b in edge.buffers if b.space != "local")
+    shared += sum(b.bytes for ci in chosen_cands for edge in p.cands[ci].edges
+                  if edge.steps.source == "scatter" for b in edge.buffers if b.space != "local")
     mem = [b + shared for b in mem]
     # which needs are active, and consistency of the chosen transfer with the producer / consumer layouts
     active = {}
@@ -601,7 +605,7 @@ def _add_edge_cands(g, op, t, c, pos, cands, by_op, fixed_inputs, realizations, 
             tp_, link = edge_time(g, cap, op, t, o, lay2, c.outs[o], ch, m, tab, tm, frag=edge)
             local = sum(b.bytes for b in edge.buffers if b.space == "local")
             add(Cand(n, t, pos[n], tp_ * cal(CAL_KEY[cap.mode]), dict(c.ins), {o: lay2}, {o: local},
-                     {o: cap.mode_str(ch)}, link, edge=edge))
+                     {o: cap.mode_str(ch)}, link, edges=(edge,)))
     ag = sorted((k for k in rows if k.pattern == "all_gather"), key=lambda k: k.impl != "tmpl")
     t0 = op.inputs[0]
     usable = [k for k in ag if edge_layout(g, k, t0, c.ins[t0]) is not None and not limit_op(g, k, op, t0)]
@@ -619,7 +623,7 @@ def _add_edge_cands(g, op, t, c, pos, cands, by_op, fixed_inputs, realizations, 
                 continue
             tf, link = edge_time(g, cap, op, t, t0, src, c.ins[t0], ch, m, tab, tm, frag=edge, kernel=kernel)
             add(Cand(n, t, pos[n], tf * cal(CAL_KEY[cap.mode]), dict(c.ins), dict(c.outs), dict(c.out_bytes),
-                     {t0: cap.mode_str(ch)}, link, frag=kernel, edge=edge))
+                     {t0: cap.mode_str(ch)}, link, frag=kernel, edges=(edge,)))
 
 
 

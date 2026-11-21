@@ -137,9 +137,10 @@ def build(g, m, tab, gen: GenProvider = None, max_ops=8, max_dots=2, sizes=None,
                              {o: tl[o] for o in w.ops[1:]})
                     c.provider, c.kernel, c.window, c.kappa, c.lb, c.unfused = "gen", e, w.ops, k, lb, ref
                     c.frag = getattr(e, "frag", None)
-                    c.edge = getattr(e, "edge", None)
-                    if c.edge is not None:
-                        c.out_bytes[c.edge.outs[0].tensor] = sum(b.bytes for b in c.edge.buffers if b.space == "local")
+                    c.edges = getattr(e, "edges", ())
+                    for edge in c.edges:
+                        if edge.steps.source == "scatter":
+                            c.out_bytes[edge.outs[0].tensor] = sum(b.bytes for b in edge.buffers if b.space == "local")
                     idx = len(cands)
                     cands.append(c)
                     for o in w.ops:

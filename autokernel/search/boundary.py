@@ -24,7 +24,7 @@ from autokernel.kernel.api import HookSpec
 from autokernel.mesh.ir import Illegal, Tiling, bytes_local, layout_of
 from autokernel.mesh.ir import S as S_
 from autokernel.kernel.lower_ops import local_sizes, lower
-from autokernel.search.caps import caps, chunks_fit, edge_layout, staged_rows_fit, gemm_natural, legal, limit_window, source_matches
+from autokernel.search.caps import caps, chunks_fit, edge_layout, gemm_natural, legal, limit_window, source_matches
 from autokernel.price.leaf import op_time
 from autokernel.price.transfer import transfer_time
 from autokernel.mesh.transfer import derive_transfer
@@ -293,7 +293,7 @@ def boundary_specs(g, m, w: Window, tilings, sources: Sources, chunks=STREAM_CHU
             if cap.pattern == "all_gather":
                 absorbed = min(_xfer_time(g, m, s_, lay) for s_ in match)
                 for c in (chunks if cap.chunked else (1,)):
-                    if not all(chunks_fit(g, i, s_, c) and (cap.mode != "stream" or staged_rows_fit(g, i, s_, c)) for s_ in match):
+                    if not all(chunks_fit(g, i, s_, c) for s_ in match):
                         continue
                     in_hooks.append(({i: cap.mode_str(c)}, {}, (HookSpec(cap.hook, i),), c, absorbed))
             elif cap.mode == "rfold":

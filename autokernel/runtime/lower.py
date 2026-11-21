@@ -957,8 +957,13 @@ class Lowering:
                 if sd is None or sd.get("lib"):
                     raise RuntimeError(f"kernel {k['anchor']}: staged input {t} has no fused-stream descriptor")
                 staged = dict(t=t, G=sd["stg"], flags=sd["flags"], chunks=sd["chunks"], block_rows=sd["block_rows"])
+                desc = dict(frag.body.args).get("staged", {}).get(t) if frag is not None else None
+                if desc is not None:
+                    if (desc["chunks"], desc["block_rows"]) != (sd["chunks"], sd["block_rows"]):
+                        raise ValueError(f"{t}: gathered chunks differ from the constructed consumer")
+                    staged.update(desc)
                 bm = (k.get("spec") or {}).get("BM")
-                if bm:                   # the kernel waits per M tile on its owner block's chunk flags (interp._staged_tpb)
+                if desc is None and bm:   # legacy plans construct their row-tile compatibility at assembly
                     G = self.bufs[sd["stg"]]
                     rows = sd["block_rows"] * math.prod(G.shape[1:-1])
                     if rows % (bm * max(1, sd["chunks"])):

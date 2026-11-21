@@ -127,6 +127,18 @@ def gather_plan(chunks, provider="lib"):
     old = export.plan_from_json(data)
     m, tab = PM.load("h100x8")
     mode = "slib" if provider == "lib" else "stream"
+    if provider in ("gen", "general"):
+        from autokernel.kernel.api import SearchBudget
+        from autokernel.search import problem
+        from autokernel.search.providers import GenProvider, any_skeleton_executable
+        gen = GenProvider(m, budget=SearchBudget(depth=0, max_variants=1), executable=any_skeleton_executable,
+                          only_general=provider == "general")
+        p = problem.build(g, m, tab, gen=gen, sizes=(1,), mem_cap=m.gpu.hbm_bytes,
+                          input_layouts=old.input_layouts, output_layouts=old.output_layouts,
+                          tiling_filter=lambda op, tl: tl == old.tilings[op.name])
+        p.by_op["gemm"] = [i for i in p.by_op["gemm"]
+                           if p.cands[i].provider == "gen" and p.cands[i].modes == {"X": f"stream:{chunks}"}]
+        return data, g, p, milp.solve(p)
     def choose(g, cands, by_op, pos, fixed):
         cands[:] = [c for c in cands if c.modes == {"X": f"{mode}:{chunks}"}]
         by_op["gemm"] = list(range(len(cands)))
@@ -138,7 +150,7 @@ def gather_plan(chunks, provider="lib"):
 
 @pytest.mark.parametrize("chunks", [1, 2, 4])
 @pytest.mark.parametrize("steps", [False, True])
-@pytest.mark.parametrize("provider", ["lib", "template"])
+@pytest.mark.parametrize("provider", ["lib", "template", "gen", "general"])
 def test_gather_search_export_assembly_and_memory(chunks, steps, provider, monkeypatch):
     from dataclasses import replace
     from autokernel.mesh.schedule import memory_profile
@@ -151,8 +163,8 @@ def test_gather_search_export_assembly_and_memory(chunks, steps, provider, monke
     saved = export.plan_from_json(json.loads(json.dumps(export.plan_to_json(asg), sort_keys=True)))
     assert saved.frags == asg.frags
     edge, = [f for f in saved.frags if f.body.impl == "edge"]
-    assert edge.body == p.cands[sol["pick"]["gemm"]].edge.body
-    assert edge.steps.key() == p.cands[sol["pick"]["gemm"]].edge.steps.key()
+    assert edge.body == p.cands[sol["pick"]["gemm"]].edges[0].body
+    assert edge.steps.key() == p.cands[sol["pick"]["gemm"]].edges[0].steps.key()
     plan = lower(g, saved)
     # The selected transfer carries its Real; deleting that redundant decision cannot change assembly.
     assert plan.to_json() == lower(g, replace(saved, real={})).to_json()
@@ -164,6 +176,11 @@ def test_gather_search_export_assembly_and_memory(chunks, steps, provider, monke
         assert frag_from_json(kernel.args["frag"]) == p.cands[sol["pick"]["gemm"]].frag
         monkeypatch.setenv("AK_MACHINE", "h200x2")
         assert plan.to_json() == lower(g, replace(saved, tilings={}, real={}, modes={})).to_json()
+    elif provider in ("gen", "general"):
+        from copy import copy
+        frozen = copy(saved)
+        frozen.kernels, frozen.tilings, frozen.modes, frozen.real = [], {}, {}, {}
+        assert plan.to_json() == lower(g, frozen).to_json()
     allocated = [b for b in plan.buffers if not b.alias and b.space in ("symm", "flags")]
     _, arena, _ = allocate(allocated, len(plan.segments))
     assert sum(arena.values()) == sum(b.bytes for b in edge.buffers)
@@ -191,7 +208,7 @@ def test_gather_rejects_invalid_chunks(chunks):
     from autokernel.mesh.frag import KernelContract, edge_program
     from autokernel.mesh.schedule import Realization
     _, g, p, sol = gather_plan(1)
-    edge = p.cands[sol["pick"]["gemm"]].edge
+    edge = p.cands[sol["pick"]["gemm"]].edges[0]
     with pytest.raises(Illegal, match="chunk"):
         edge_program(g, "X", edge.ins[0].layout, edge.outs[0].layout,
                      Realization("fused_consumer:stream_lib", chunks=chunks), chunks,
@@ -265,11 +282,22 @@ def gather_layers(provider="lib"):
         for n in by_op:
             by_op[n] = [i for i, c in enumerate(cands) if c.op == n]
     m, tab = PM.load("h100x8")
-    p = mesh_problem.build(g, m, tab, realizations=("lib", "stream_lib", "fused_stream"), extra_candidates=choose,
-                          input_layouts={t: replicated(g, t) for t in g.inputs},
-                          output_layouts={t: replicated(g, t) for t in g.outputs},
-                          resident_filter=lambda w, l: all(st.kind == "R" for _, st in l.per_unit),
-                          tiling_filter=lambda op, tl: tl == chosen[op.name])
+    kw = dict(input_layouts={t: replicated(g, t) for t in g.inputs},
+              output_layouts={t: replicated(g, t) for t in g.outputs},
+              resident_filter=lambda w, l: all(st.kind == "R" for _, st in l.per_unit),
+              tiling_filter=lambda op, tl: tl == chosen[op.name])
+    if provider == "general":
+        from autokernel.kernel.api import SearchBudget
+        from autokernel.search import problem
+        from autokernel.search.providers import GenProvider
+        gen = GenProvider(m, budget=SearchBudget(depth=0, max_variants=1), only_general=True)
+        p = problem.build(g, m, tab, gen=gen, sizes=(1,), mem_cap=m.gpu.hbm_bytes, **kw)
+        for n in p.by_op:
+            mode = {"Xn_0": "stream:1"} if n in ("q_0", "k_0") else {}
+            impl = "gen" if mode else "lib"
+            p.by_op[n] = [i for i in p.by_op[n] if p.cands[i].provider == impl and p.cands[i].modes == mode]
+    else:
+        p = mesh_problem.build(g, m, tab, realizations=("lib", "stream_lib", "fused_stream"), extra_candidates=choose, **kw)
     sol = milp.solve(p)
     assert sol is not None
     part = export.plan_to_json(export.from_solution(p, sol))
@@ -282,7 +310,7 @@ def gather_layers(provider="lib"):
 
 
 @pytest.mark.parametrize("steps", [False, True])
-@pytest.mark.parametrize("provider", ["lib", "template"])
+@pytest.mark.parametrize("provider", ["lib", "template", "general"])
 def test_gather_shared_and_materialized_ports_survive_model_linking(steps, provider, monkeypatch):
     monkeypatch.setenv("AK_STEP_EXEC", "1" if steps else "0")
     g, linked = gather_layers(provider)
@@ -295,8 +323,8 @@ def test_gather_shared_and_materialized_ports_survive_model_linking(steps, provi
         if "edge" in task.args:
             assert frag_from_json(task.args["edge"]) in edges
     for layer in (0, 1):
-        q = next(t for t in plan.tasks if t.args.get("op") == f"q_{layer}")
-        k = next(t for t in plan.tasks if t.args.get("op") == f"k_{layer}")
+        q = next(t for t in plan.tasks if t.args.get("op") == f"q_{layer}" or f"q_{layer}" in t.args.get("ops", ()))
+        k = next(t for t in plan.tasks if t.args.get("op") == f"k_{layer}" or f"k_{layer}" in t.args.get("ops", ()))
         v = next(t for t in plan.tasks if t.args.get("op") == f"v_{layer}")
         tensor = f"Xn_{layer}"
         assert q.args["ins"][tensor] == k.args["ins"][tensor] != v.args["ins"][tensor]
@@ -348,7 +376,7 @@ def test_push_construction_preserves_delivery_and_allocations(provider, chunks, 
     saved = export.plan_from_json(json.loads(json.dumps(export.plan_to_json(asg), sort_keys=True)))
     assert saved.frags == asg.frags
     edge, = [f for f in saved.frags if f.body.impl == "edge"]
-    assert edge.body == p.cands[sol["pick"]["gemm"]].edge.body
+    assert edge.body == p.cands[sol["pick"]["gemm"]].edges[0].body
     plan = lower(g, saved)
     without_real = copy(saved)
     without_real.real = {}

@@ -135,7 +135,9 @@ def op_frag(g, ops, tilings, edges, impl=None):
     from autokernel.mesh.shapes import tile_shape
     from autokernel.runtime.dispatch import leaf_dispatch
     if isinstance(impl, LibCall) and impl.impl == "gen":
+        import math
         from autokernel.codegen.adapters import in_kernel_waits
+        from autokernel.kernel.lower_ops import _leaf_axes
         from autokernel.search.windows import window_anchor
         args = dict(impl.args)
         ins = tuple(Port(t, lay, edges.get(t, "mat")) for t, lay in args.pop("ins"))
@@ -150,10 +152,44 @@ def op_frag(g, ops, tilings, edges, impl=None):
         buffers = tuple(BufferSpec(p.tensor, alloc_bytes(g, p.layout), "symm" if p.mode == "mcst" else "local",
                                    ("seg", seg, seg)) for p in outs if g.op_by_name(anchor).phase != "opt")
         spec = args["spec"] = json.loads(json.dumps(args["spec"]))
+        contracts, staged = {}, {}
+        for p in ins:
+            if not p.mode.startswith("stream:"):
+                continue
+            chunks = int(p.mode[7:])
+            shape = tile_shape(g, p.layout)
+            if chunks < 1 or shape[0] % (g.mesh.world * chunks):
+                raise Illegal(f"{p.tensor}: staged chunks must divide each owner's rows")
+            desc = dict(block_rows=shape[0] // g.mesh.world, chunks=chunks)
+            if spec.get("kind") == "general":
+                if spec.get("src_modes", {}).get(p.tensor) != "staged":
+                    raise Illegal(f"{p.tensor}: generated consumer has no staged hook")
+                axes = spec["geom"]["in_axes"][p.tensor]
+                leaf_shape = tuple(spec["geom"]["sizes"][a] for a in axes)
+                storage = _leaf_axes(g, p.tensor)
+                if len(storage) != len(leaf_shape):
+                    raise Illegal(f"{p.tensor}: staged hook axes differ from its input port")
+                physical = tuple(math.prod(leaf_shape[storage.index(a)] for a in g.leaf_axes(ax))
+                                 for ax in g.tensors[p.tensor].axes)
+                if physical != shape or leaf_shape[0] != shape[0]:
+                    raise Illegal(f"{p.tensor}: staged hook storage differs from its input port")
+                contract = KernelContract("gen", storage, "staged", tiles=tuple(tuple(t) for t in spec["tiles"]),
+                                          shape=leaf_shape)
+            else:
+                if spec.get("kind", "gemm") not in ("gemm", "dual") or spec.get("A") != p.tensor or not spec.get("hooks", 0) & 1:
+                    raise Illegal(f"{p.tensor}: generated consumer has no staged row operand")
+                M, K, bm = spec["M"], spec["K"], spec["BM"]
+                if math.prod(shape) != M * K or M % shape[0] or M % (g.mesh.world * bm * chunks):
+                    raise Illegal(f"{p.tensor}: staged chunks must contain whole {bm}-row kernel tiles")
+                contract = KernelContract("tmpl", g.tensors[p.tensor].axes, "staged", bm // math.gcd(bm, M // shape[0]))
+                desc.update(t_per_block=M // g.mesh.world // bm, ch_t=M // g.mesh.world // bm // chunks)
+            contracts[p.tensor], staged[p.tensor] = tuple(asdict(contract).items()), desc
+        if staged:
+            args["staged"] = staged
         waits = in_kernel_waits(spec.get("kind", "gemm"), spec)
         args.update(tilings=tuple(tilings.items()), anchor=anchor, outputs=outputs)
         return Frag("op", tuple(ops), Place(seg, (seg,), (seg,)), ins, outs,
-                    LibCall("gen", tuple(args.items())), None, buffers, waits,
+                    LibCall("gen", tuple(args.items()), tuple(contracts.items())), None, buffers, waits,
                     (("mesh", g.mesh.dims), ("sms", args["sms"]), ("wait_reserve", args["wait_reserve"])))
     template = isinstance(impl, LibCall) and impl.impl == "tgemm"
     if len(ops) != 1 or (edges and not template):
@@ -225,7 +261,7 @@ def edge_program(g, tensor, src, dst, real, chunks, contract):
     gather = real.kind in ("fused_consumer:stream_lib", "fused_consumer:stream")
     push = real.kind in ("fused_producer:push_lib", "fused_producer:push")
     library = real.kind.endswith("_lib")
-    generated = contract.impl == "gen" and push and not library
+    generated = contract.impl == "gen" and not library
     if not (gather or push) or (not generated and contract.impl != ("lib" if library else "tmpl")) \
             or contract.hook != ("rows" if library else "staged" if gather else "progress"):
         raise Illegal(f"{tensor}: unsupported edge contract {contract} for {real.kind}")
@@ -251,15 +287,16 @@ def edge_program(g, tensor, src, dst, real, chunks, contract):
     if not generated and (contract.row_tile < 1 or rows % (contract.row_tile * (chunks if gather else 1))):
         raise Illegal(f"{tensor}: {rows} rows are not whole {contract.row_tile}-row tiles")
     if generated:
-        if chunks != 1 or len(contract.shape) != len(storage) or any(n <= 0 for n in contract.shape):
-            raise Illegal(f"{tensor}: invalid generated progress shape or chunk count")
+        if (push and chunks != 1) or len(contract.shape) != len(storage) or any(n <= 0 for n in contract.shape):
+            raise Illegal(f"{tensor}: invalid generated hook shape or chunk count")
         sizes = dict(zip(storage, contract.shape))
         physical = tuple(math.prod(sizes[a] for a in (g.axes[ax].parts or (ax,))) for ax in g.tensors[tensor].axes)
-        if physical != source or contract.shape[0] % g.mesh.world:
-            raise Illegal(f"{tensor}: generated storage differs from its source layout or row ownership")
-        from autokernel.codegen.general import tiles_per_block
-        progress_rows = contract.shape[0] // g.mesh.world
-        count = tiles_per_block(dict(tiles=contract.tiles, storage={tensor: storage}), tensor, progress_rows, sizes)
+        if physical != full or contract.shape[0] % g.mesh.world:
+            raise Illegal(f"{tensor}: generated storage differs from its full layout or row ownership")
+        if push:
+            from autokernel.codegen.general import tiles_per_block
+            progress_rows = contract.shape[0] // g.mesh.world
+            count = tiles_per_block(dict(tiles=contract.tiles, storage={tensor: storage}), tensor, progress_rows, sizes)
     dtype = g.tensors[tensor].dtype
     step_exec = library and os.environ.get("AK_STEP_EXEC") == "1"
     alias = push and library and (step_exec or chunks > 1)
@@ -289,7 +326,7 @@ def edge_program(g, tensor, src, dst, real, chunks, contract):
     if gather and not library:
         # Consumers keep their tile contracts in their own op fragments. The shared CE copies and flags depend
         # only on storage rows/chunks, so consumers with different legal GEMM tiles share this same body.
-        contract = replace(contract, row_tile=1)
+        contract = KernelContract("tmpl", g.tensors[tensor].axes, "staged")
     return Frag("xfer", key, Place(0, (0,), (0,)), (Port(tensor, src),),
                 (Port(tensor, dst, cap.mode_str(chunks)),), LibCall("edge", tuple(args.items()), tuple(asdict(contract).items())),
                 (gather_program if gather else scatter_program)(g, tr, chunks, rows), buffers, frozenset(),
