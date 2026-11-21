@@ -548,7 +548,6 @@ def edge_program(g, tensor, src, dst, real, chunks, contract):
     slots. Generated progress counts come from the emitted storage shape and grid tiles.
     """
     import math
-    import os
     from autokernel.mesh.ir import DTYPE_BYTES
     from autokernel.mesh.shapes import tile_shape
     from autokernel.mesh.steps import gather_program, scatter_program
@@ -605,7 +604,7 @@ def edge_program(g, tensor, src, dst, real, chunks, contract):
             progress_rows = contract.shape[0] // g.mesh.world
             count = tiles_per_block(dict(tiles=contract.tiles, storage={tensor: storage}), tensor, progress_rows, sizes)
     dtype = g.tensors[tensor].dtype
-    step_exec = library and os.environ.get("AK_STEP_EXEC") == "1"
+    step_exec = library
     alias = push and library and (step_exec or chunks > 1)
     if gather:
         allocations = (("staging", full, dtype, "symm"),)
@@ -639,7 +638,50 @@ def edge_program(g, tensor, src, dst, real, chunks, contract):
     return Frag("xfer", key, Place(0, (0,), (0,)), (Port(src.tensor, src),),
                 (Port(tensor, dst, cap.mode_str(chunks)),), LibCall("edge", tuple(args.items()), tuple(asdict(contract).items())),
                 (gather_program if gather else scatter_program)(g, tr, chunks, rows), buffers, frozenset(),
-                (("mesh", g.mesh.dims), ("dtype", dtype)) + ((("step_exec", step_exec),) if library else ()))
+                (("mesh", g.mesh.dims), ("dtype", dtype)))
+
+
+def _step_work(g, leaf, edge):
+    """Bind a row program to its selected library computation before pricing or exporting it."""
+    from autokernel.mesh.regions import owned, ranges_of, sub_ranges, with_axis
+    from autokernel.mesh.steps import Work
+    program = edge.steps
+    if program.source not in ("gather", "scatter") or leaf.kind != "op" or leaf.steps is not None:
+        raise Illegal("row work requires an ordinary library fragment and a row transfer program")
+    if dict(edge.body.contract)["impl"] != "lib":
+        raise Illegal("host row work requires a library edge contract")
+    tensor = program.tensor
+    lead = g.tensors[tensor].axes[0]
+    tr = dict(edge.body.args)["transfer"]
+    shard = tr.src if program.source == "gather" else tr.dst
+    steps = {}
+    for rank, row in program.steps.items():
+        bound = []
+        for st in row:
+            pieces = (*st.fetch, *st.deliver)
+            peer = pieces[0].src[0] if st.fetch else pieces[0].dst if st.deliver else rank
+            region = owned(g, shard, peer)
+            ranges = ranges_of(pieces[0].region, lead) if pieces and pieces[0].region else sub_ranges(
+                ranges_of(region, lead), st.s % program.chunks, program.chunks)
+            region = with_axis(region, lead, ranges)
+            # Old saved edges have byte counts and peers only. Bind their missing addresses once on import.
+            fetch, deliver = [], []
+            for p in st.fetch:
+                fetch.append(replace(p, region=p.region or region, mover=p.mover or "ce",
+                                     event=p.event or ("copy", rank, st.s)))
+            for p in st.deliver:
+                group = g.mesh.group(rank, program.group)
+                slot = p.slot if p.slot is not None else sorted(q for q in group if q != p.dst).index(rank)
+                deliver.append(replace(p, region=p.region or region, mover=p.mover or "ce", slot=slot,
+                                       event=p.event or ("flags", slot * program.chunks + st.s % program.chunks, 1)))
+            state = (tensor,) if program.source == "scatter" and not pieces else ()
+            bound.append(replace(st, fetch=tuple(fetch), deliver=tuple(deliver),
+                                 work=Work(leaf.digest, ((lead, ranges),), state)))
+        steps[rank] = tuple(bound)
+    args = dict(leaf.body.args, members=(leaf,))
+    modes = {p.tensor: p.mode for p in edge.outs}
+    ins = tuple(replace(p, mode=modes.get(p.tensor, p.mode)) for p in leaf.ins)
+    return replace(leaf, ins=ins, body=replace(leaf.body, args=tuple(args.items())), steps=replace(program, steps=steps))
 
 
 @_runtime_buffers
@@ -717,13 +759,23 @@ def _program_to_json(program):
         plan = {f.name: getattr(sp, f.name) for f in fields(sp)}
         plan.update(dist=asdict(sp.dist), ins_first={t: layout_to_json(l) for t, l in sp.ins_first.items()},
                     contract={t: _contract_to_json(c) for t, c in sp.contract.items()}, skip=sorted(sp.skip))
+    def step(s):
+        data = asdict(s)
+        if s.work is None:
+            del data["work"]
+        for direction in ("fetch", "deliver"):
+            for piece in data[direction]:
+                for key, default in (("region", ()), ("mover", ""), ("event", None), ("slot", None)):
+                    if piece[key] == default:
+                        del piece[key]
+        return data
     return dict(source=program.source, T=program.T, tensor=program.tensor, group=program.group, chunks=program.chunks,
-                plan=plan, steps=[(r, [asdict(s) for s in steps]) for r, steps in sorted(program.steps.items())])
+                plan=plan, steps=[(r, [step(s) for s in steps]) for r, steps in sorted(program.steps.items())])
 
 
 def _program_from_json(data):
     from autokernel.mesh.ir import Dist
-    from autokernel.mesh.steps import Piece, Step, StepPlan, StepProgram
+    from autokernel.mesh.steps import Piece, Step, StepPlan, StepProgram, Work
     from autokernel.search.export import layout_from_json
     p = dict(data["plan"]) if data["plan"] is not None else None
     if p is not None:
@@ -733,9 +785,14 @@ def _program_from_json(data):
         for key in ("along", "visiting", "arrive"):
             p[key] = tuple(p[key])
     def piece(v):
-        return Piece(v["tensor"], tuple(v["src"]), v["dst"], v["nbytes"], v["merge"])
+        return Piece(v["tensor"], tuple(v["src"]), v["dst"], v["nbytes"], v["merge"], region(v.get("region", ())),
+                     v.get("mover", ""), tuple(v["event"]) if v.get("event") is not None else None, v.get("slot"))
+    def region(value):
+        return tuple((a, tuple(tuple(r) for r in ranges)) for a, ranges in value)
+    def work(v):
+        return Work(v["frag"], region(v["region"]), tuple(v["state"])) if v is not None else None
     steps = {r: tuple(Step(s["s"], tuple(piece(v) for v in s["fetch"]), tuple(piece(v) for v in s["deliver"]),
-                           s["skip"], s["rows"]) for s in row) for r, row in data["steps"]}
+                           s["skip"], s["rows"], work(s.get("work"))) for s in row) for r, row in data["steps"]}
     return StepProgram(data["source"], data["T"], steps, StepPlan(**p) if p is not None else None,
                        data["tensor"], tuple(data["group"]), data["chunks"])
 
@@ -755,9 +812,9 @@ def frag_to_json(frag):
             args["tilings"] = [(n, tiling_to_json(t)) for n, t in args["tilings"]]
         else:
             args["tiling"] = tiling_to_json(args["tiling"])
-        if frag.body.impl == "program":
+        if "members" in args:
             args["members"] = [frag_to_json(f) for f in args["members"]]
-        if frag.steps is not None:
+        if frag.steps is not None and frag.steps.source == "serial":
             args["step_real"] = asdict(args["step_real"])
     return dict(kind=frag.kind, key=frag.key, place=asdict(frag.place), ins=[port(p) for p in frag.ins],
                 outs=[port(p) for p in frag.outs], body=dict(impl=frag.body.impl, args=args, contract=frag.body.contract),

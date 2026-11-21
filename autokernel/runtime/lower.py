@@ -534,9 +534,14 @@ class Lowering:
             out = f"X:{tr.tensor}@{tr.dst}#{c0}"             # the reduced block = slot 0 of the receive buffer
             self.edge_buffer(edge, "output", out, (c0, c1), "staging", alias=(recv, *desc["output_alias"][1:]))
             base = ptask.calib_key.split(":", 1)[1]
+            from autokernel.mesh.frag import _step_work
+            work = self.op_frags.get(op.name)
+            if work is None or work.steps is None:
+                til = effective_tiling(g, self.asg, op)
+                work = _step_work(g, work or op_frag(g, (op.name,), {op.name: til}, {}), edge)
             ptask.kind = "steps"
             ptask.args = dict(ptask.args, program="scatter", src=sb, recv=recv, flags=fl, chunks=c, block_rows=block_rows,
-                             edge=frag_to_json(edge))
+                             edge=frag_to_json(edge), frag=frag_to_json(work))
             ptask.calib_key = f"steps:scatter:{base}"
             self.holders[tr.port] = (out, ptask.id, c0, tr.phase)
             self.symm_written = True
@@ -787,7 +792,8 @@ class Lowering:
             if frag is not None:
                 modes = {p.tensor: p.mode for p in frag.ins if p.mode != "mat"}
             pushed = any(tr.producer == n for tr in self.pending_pushes)
-            if frag is not None and pushed and frag.body.impl != "tgemm_push":
+            if frag is not None and pushed and frag.body.impl != "tgemm_push" \
+                    and not (frag.steps is not None and frag.steps.source == "scatter"):
                 raise ValueError(f"{n}: an ordinary library fragment cannot also own a pushed edge")
             if frag is None and not til.mesh_serial and not modes and not pushed:
                 from autokernel.mesh.frag import op_frag
@@ -829,6 +835,9 @@ class Lowering:
                 outs[o] = bid
                 self.holders[(o, lay, "")] = (bid, f"O:{n}", s, "all")
             args = dict(op=n, ins=ins, outs=outs, views=views)
+            if frag is not None:
+                from autokernel.mesh.frag import frag_to_json
+                args["frag"] = frag_to_json(frag)
             if frag is not None and dict(frag.body.args).get("allocations"):
                 args["workspace"] = self.workspaces(frag, f"O:{n}")
             if op.kind in ("attention", "attention_bwd"):
@@ -890,15 +899,19 @@ class Lowering:
                 sd = self.streamed[(t0, layout_of(g, t0, til, "in"), modes.get(t0, ""))]
                 from autokernel.search.caps import gemm_natural
                 can_fuse = gemm_natural(g, op) and op.inputs[0] == t0 and not views.get(t0) and len(streamed_in) == 1
-                if sd.get("steps") and sd["owner"] == n and not can_fuse:
+                if sd.get("steps") and not can_fuse:
                     raise RuntimeError(f"{n}: the gathered {t0} is lowered as a steps program but its consumer cannot run it")
                 later = bool(sd.get("steps")) and sd["owner"] != n
                 if later:
-                    deps.append(f"O:{sd['owner']}")          # a later consumer: reads the gathered G after the owner's task
-                elif can_fuse and sd.get("steps"):
+                    deps.append(f"O:{sd['owner']}")          # serialize use of the shared staging allocation
+                if can_fuse and sd.get("steps"):
                     # the program as one task (runtime/step_exec.py): copies on its side stream, row-chunk GEMMs here
                     args.update(program="gather", G=sd["stg"], chunks=sd["chunks"], block_rows=sd["block_rows"],
                                 static=sd["static"], edge=sd["edge"], barrier_workspace=sd["barrier_workspace"])
+                    if frag is None or frag.steps is None:
+                        from autokernel.mesh.frag import _step_work, frag_from_json, frag_to_json, op_frag
+                        frag = _step_work(g, frag or op_frag(g, (n,), {n: til}, {}), frag_from_json(sd["edge"]))
+                        args["frag"] = frag_to_json(frag)
                     # (the gathered input's holder names this very task: no self-dependency)
                     sdeps = sorted(set(d for d in deps + list(sd["deps"]) if d != f"O:{n}"))
                     self.tasks.append(Task(f"O:{n}", "steps", s, s, "sm", sdeps, args,
@@ -939,9 +952,6 @@ class Lowering:
                                            calib_key=f"tgemm:{til.describe()}:c{sd['chunks']}"))
                     continue
                 # any other consumer reads the gathered buffer once every chunk has landed (event dependency)
-            if frag is not None:
-                from autokernel.mesh.frag import frag_to_json
-                args["frag"] = frag_to_json(frag)
             self.tasks.append(Task(f"O:{n}", "op", s, s, "sm", sorted(set(deps)), args,
                                    calib_key=f"op:{op.kind}:{til.describe()}"))
         self.emit_until(self.S)

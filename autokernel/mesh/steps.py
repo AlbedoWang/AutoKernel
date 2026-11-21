@@ -182,6 +182,17 @@ class Piece:
     dst: int
     nbytes: int
     merge: str = ""                   # "" a copy | the merge label of a partial (sum | lse | ...)
+    region: tuple = ()                # global tensor-axis intervals
+    mover: str = ""
+    event: tuple | None = None
+    slot: int | None = None
+
+
+@dataclass(frozen=True)
+class Work:
+    frag: str                        # digest of the computation fragment
+    region: tuple                    # global intervals restricting the work
+    state: tuple = ()                # carried contract state buffers
 
 
 @dataclass(frozen=True)
@@ -191,6 +202,7 @@ class Step:
     deliver: tuple = ()               # Pieces the step's result sends
     skip: bool = False                # fully masked: no work, nothing fetched from the owner
     rows: int = 0                     # edge programs: rows of the boundary tensor the step's work covers
+    work: Work | None = None
 
 
 @dataclass
@@ -316,13 +328,20 @@ def gather_program(g: Graph, tr, chunks=1, rows=0) -> StepProgram:
     to fetch), then on each foreign block in `chunks` pieces as they land.  rows: rows of the gathered tensor per
     block (the work of one step covers rows // chunks of them)"""
     c = max(1, chunks)
+    from autokernel.mesh.regions import nbytes, with_axis
+    lead = g.tensors[tr.tensor].axes[0]
+    moves = {(mv.src, mv.dst): mv.region for mv in tr.moves}
     steps = {}
     for r in range(g.mesh.world):
         row = [Step(j, rows=rows // c) for j in range(c)]
         group = g.mesh.group(r, tr.group)
-        for src, b in sorted(_rank_pieces(g, tr, r), key=lambda p: (group.index(p[0]) - group.index(r)) % len(group)):
+        for src, _ in sorted(_rank_pieces(g, tr, r), key=lambda p: (group.index(p[0]) - group.index(r)) % len(group)):
             for j in range(c):
-                row.append(Step(len(row), (Piece(tr.tensor, (src,), r, b // c),), rows=rows // c))
+                region = moves[src, r]
+                region = with_axis(region, lead, sub_ranges(ranges_of(region, lead), j, c))
+                piece = Piece(tr.tensor, (src,), r, nbytes(g, tr.tensor, region), region=region,
+                              mover="ce", event=("copy", r, len(row)))
+                row.append(Step(len(row), (piece,), rows=rows // c))
         steps[r] = tuple(row)
     T = max(len(v) for v in steps.values())
     return StepProgram("gather", T, steps, tensor=tr.tensor, group=tuple(tr.group), chunks=c)
@@ -333,18 +352,22 @@ def scatter_program(g: Graph, tr, chunks=1, rows=0) -> StepProgram:
     `chunks` pieces, and delivers each piece to the block's owner as it completes; then its own block, whose rows
     add the received pieces.  tr: the transfer from the producer's partial to the row-sharded layout"""
     c = max(1, chunks)
-    from autokernel.mesh.regions import nbytes
+    from autokernel.mesh.regions import nbytes, with_axis
+    lead = g.tensors[tr.tensor].axes[0]
     owners = {}
     for mv in tr.moves:
-        owners.setdefault(mv.src, {}).setdefault(mv.dst, 0)
-        owners[mv.src][mv.dst] += nbytes(g, tr.tensor, mv.region)
+        owners.setdefault(mv.src, {})[mv.dst] = mv.region
     steps = {}
     for r in range(g.mesh.world):
         row = []
         group = g.mesh.group(r, tr.group)
-        for dst, b in sorted(owners.get(r, {}).items(), key=lambda p: (group.index(p[0]) - group.index(r)) % len(group)):
+        for dst, region in sorted(owners.get(r, {}).items(), key=lambda p: (group.index(p[0]) - group.index(r)) % len(group)):
+            slot = sorted(q for q in group if q != dst).index(r)
             for j in range(c):
-                row.append(Step(len(row), (), (Piece(tr.tensor, (r,), dst, b // c, tr.merge or "sum"),), rows=rows // c))
+                part = with_axis(region, lead, sub_ranges(ranges_of(region, lead), j, c))
+                piece = Piece(tr.tensor, (r,), dst, nbytes(g, tr.tensor, part), tr.merge or "sum", part,
+                              "ce", ("flags", slot * c + j, 1), slot)
+                row.append(Step(len(row), (), (piece,), rows=rows // c))
         for j in range(c):
             row.append(Step(len(row), rows=rows // c))
         steps[r] = tuple(row)

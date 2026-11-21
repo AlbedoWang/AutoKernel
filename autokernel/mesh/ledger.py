@@ -55,7 +55,7 @@ def serial_scratch(frag):
     held for the whole run. This is distinct from ordinary peer buffers, which the arena never reuses.
     """
     sizes = dict(local=0, symm=0, flags=0)
-    if frag is not None and frag.steps is not None:
+    if frag is not None and frag.steps is not None and frag.steps.source == "serial":
         from autokernel.runtime.alloc import ALIGN
         bound = {a[0] for a in dict(frag.body.args).get("allocations", ())}
         for b in frag.buffers:

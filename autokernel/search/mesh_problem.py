@@ -32,7 +32,7 @@ from autokernel.search.caps import STREAM_CHUNKS, caps, edge_layout, legal, limi
 from autokernel.price.steps import edge_time
 from autokernel.mesh.transfer import Transfer as BlockTransfer, derive_transfer
 from autokernel.mesh.placement import Place, xfer_place
-from autokernel.mesh.frag import Frag, KernelContract, _template_gemm, edge_program, op_frag, xfer_frag
+from autokernel.mesh.frag import Frag, KernelContract, _step_work, _template_gemm, edge_program, op_frag, xfer_frag
 from autokernel.mesh.ledger import live_segments, optimizer_reserve, serial_scratch, workspace_groups
 from autokernel.mesh.schedule import BLOCKING_KINDS, MEM_MODEL, Realization, checked_tensors, opt_tiling, order, resident_bytes_per_elt
 
@@ -485,7 +485,7 @@ def wait_conflicts(p):
 def serial_input_conflicts(p):
     """CE serial inputs must bind to materialized, unaliased peer tiles; NCCL is a separate candidate."""
     for ci, c in enumerate(p.cands):
-        if c.frag is None or c.frag.steps is None or not dict(c.frag.body.args)["ce"]:
+        if c.frag is None or c.frag.steps is None or c.frag.steps.source != "serial" or not dict(c.frag.body.args)["ce"]:
             continue
         phase = p.g.op_by_name(c.op).phase
         for t in c.frag.steps.plan.arrive:
@@ -779,7 +779,7 @@ def _add_edge_cands(g, op, t, c, pos, cands, by_op, fixed_inputs, realizations, 
         # is folded into the norm's prologue (own partial + peers' partials + residual); the partial is a graph input,
         # complete before the step: no barrier
         prod = g.producer(t0)
-        if prod.kind == "elementwise" and prod.spec.get("fn") == "add" and prod.phase == op.phase \
+        if prod is not None and prod.kind == "elementwise" and prod.spec.get("fn") == "add" and prod.phase == op.phase \
                 and len(g.consumers(t0)) == 1 and prod.name in by_op:
             def _lay(i):
                 return fixed_inputs.get(i, replicated(g, i))
@@ -809,12 +809,14 @@ def _add_edge_cands(g, op, t, c, pos, cands, by_op, fixed_inputs, realizations, 
         for ch in (STREAM_CHUNKS if cap.chunked else (1,)):
             contract = KernelContract(cap.impl, g.tensors[o].axes, "rows" if cap.impl == "lib" else "progress",
                                       1 if cap.impl == "lib" else 128, 1 if cap.impl == "lib" else 256)
-            kernel = None
+            kernel = c.frag if cap.impl == "lib" else None
             try:
                 if cap.impl == "tmpl":
                     kernel = op_frag(g, (n,), {n: t}, {o: cap.mode_str(ch)}, _template_gemm(g, op, t, m, push=True))
                     contract = KernelContract(**dict(kernel.body.contract))
                 edge = edge_program(g, o, c.outs[o], lay2, Realization(cap.realization, chunks=ch), ch, contract)
+                if cap.impl == "lib":
+                    kernel = _step_work(g, kernel, edge)
             except Illegal:
                 continue
             tp_, link = edge_time(g, cap, op, t, o, lay2, c.outs[o], ch, m, tab, tm, frag=edge, kernel=kernel)
@@ -827,13 +829,15 @@ def _add_edge_cands(g, op, t, c, pos, cands, by_op, fixed_inputs, realizations, 
     for ch in STREAM_CHUNKS:
         for cap in usable:
             src = edge_layout(g, cap, t0, c.ins[t0])
-            kernel = None
+            kernel = c.frag if cap.impl == "lib" else None
             try:
                 contract = KernelContract("lib", g.tensors[t0].axes, "rows")
                 if cap.impl == "tmpl":
                     kernel = op_frag(g, (op.name,), {op.name: t}, {t0: cap.mode_str(ch)}, _template_gemm(g, op, t, m))
                     contract = KernelContract(**dict(kernel.body.contract))
                 edge = edge_program(g, t0, src, c.ins[t0], Realization(cap.realization, chunks=ch), ch, contract)
+                if cap.impl == "lib":
+                    kernel = _step_work(g, kernel, edge)
             except Illegal:
                 continue
             tf, link = edge_time(g, cap, op, t, t0, src, c.ins[t0], ch, m, tab, tm, frag=edge, kernel=kernel)
