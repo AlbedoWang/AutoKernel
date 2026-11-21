@@ -147,7 +147,7 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
         if xf.real.kind.startswith("fused"):
             # absorbed into a kernel / chunked library program: its time is in the candidate; its staging buffer is in
             # the peer-accessed space, held for the whole step (runtime/alloc.PEER_SPACES: never reused)
-            b = max(xf.bytes_dst, alloc_bytes(g, xf.src)) * GB
+            b = (sum(b.bytes for b in xf.frag.buffers) if xf.frag is not None else max(xf.bytes_dst, alloc_bytes(g, xf.src))) * GB
             for s in range(S_):
                 mem[s] += b * y[i]
             persist += b * y[i]

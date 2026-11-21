@@ -191,7 +191,7 @@ def lamport_fixed(m):
     return hc["fixed_s"] if hc else sync_latency(m, "flag_poll", 1.5e-6)
 
 
-def edge_time(g, cap, op, tiling, t, other, lay, chunks, m, tab, t_lib, static_src=None):
+def edge_time(g, cap, op, tiling, t, other, lay, chunks, m, tab, t_lib, static_src=None, frag=None):
     """(seconds, link seconds) of op's library (cap.impl lib: host engine, one library call per step) or template
     (tmpl: kernel engine) kernel absorbing the transfer of tensor t between `other` and `lay` (the capability row's two
     ends: search/caps.edge_layout).  t_lib: op's library time under `tiling`.  static_src: the peers' source is
@@ -204,9 +204,12 @@ def edge_time(g, cap, op, tiling, t, other, lay, chunks, m, tab, t_lib, static_s
     launch = m.launch("graph")
     lead = g.tensors[t].axes[0]
     if cap.pattern == "all_gather":
-        tr = derive_transfer(g, t, other, lay)
-        rows = local_size(g, op, tiling, lead) // W
-        P = gather_program(g, tr, chunks, rows)
+        if frag is not None:
+            P = frag.steps
+        else:
+            tr = derive_transfer(g, t, other, lay)
+            rows = local_size(g, op, tiling, lead) // W
+            P = gather_program(g, tr, chunks, rows)
         # the peers' tiles are read in place: they must be complete (a graph input always is)
         static = (g.producer(t) is None) if static_src is None else static_src
         fixed = 0.0 if static else _barrier(m)

@@ -167,8 +167,9 @@ def derive_transfers(g: Graph, asg: Assignment):
         if prod and ph == "opt":
             kind = "grad"
         tr = Transfer(t, producer, kind, rs.src, rs.dst, rs, c_segs=[first, last], p_seg=p_seg,
-                      real=Realization(*real), keep=(producer, t, str(rs.dst)) in asg.keep, _phase=ph, frag=frag)
-        key = (t, ph, str(rs.dst))
+                      real=Realization(*real), keep=(producer, t, str(rs.dst)) in asg.keep, _phase=ph,
+                      mode="" if frag.outs[0].mode == "mat" else frag.outs[0].mode, frag=frag)
+        key = (t, ph, str(rs.dst), tr.mode)
         if key in selected:
             raise Illegal(f"duplicate selected transfer {key}")
         selected[key] = tr
@@ -204,7 +205,7 @@ def derive_transfers(g: Graph, asg: Assignment):
             if i in pushed and (dst != pushed[i].dst or mode):
                 pushed[i].consumers.append(n)
                 pushed[i].c_segs.append(pos[n])
-            frozen = selected.get((i, op.phase, str(dst))) if not mode else None
+            frozen = selected.get((i, op.phase, str(dst), mode))
             if frozen is not None:
                 frozen.consumers.append(n)
                 continue
@@ -247,7 +248,7 @@ def derive_transfers(g: Graph, asg: Assignment):
         if t in pushed and dst != pushed[t].dst:
             pushed[t].consumers.append(f"out:{t}")
             pushed[t].c_segs.append(len(seq) - 1)
-        frozen = selected.get((t, prod.phase, str(dst)))
+        frozen = selected.get((t, prod.phase, str(dst), ""))
         if frozen is not None:
             frozen.consumers.append(f"out:{t}")
             continue
@@ -412,7 +413,7 @@ def memory_profile(g: Graph, asg: Assignment, trs=None, mem_model=MEM_MODEL):
         if tr.identity:
             continue
         if tr.real.kind.startswith("fused"):
-            b = max(alloc_bytes(g, tr.src), alloc_bytes(g, tr.dst))
+            b = sum(b.bytes for b in tr.frag.buffers) if tr.frag is not None else max(alloc_bytes(g, tr.src), alloc_bytes(g, tr.dst))
             for s in range(S_all):
                 mem[s] += b
             continue

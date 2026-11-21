@@ -1,7 +1,7 @@
 """Constructed execution fragments shared by search and task assembly.
 
-Ordinary and serial library ops and block transfers retain their selected bodies and ports. Absorbed edges,
-generated windows, routed collectives and Lamport kernels still need their complete program/buffer constructors.
+Ordinary/serial library ops, library row gathers and block transfers retain their selected bodies and ports.
+Other absorbed edges, generated windows, routed collectives and Lamport kernels still need their constructors.
 """
 from __future__ import annotations
 
@@ -28,6 +28,14 @@ class Port:
     tensor: str
     layout: Layout
     mode: str = "mat"
+
+
+@dataclass(frozen=True)
+class KernelContract:
+    impl: str
+    storage: tuple
+    hook: str
+    row_tile: int = 1
 
 
 @dataclass(frozen=True)
@@ -130,6 +138,50 @@ def op_frag(g, ops, tilings, edges, impl=None):
                 None, buffers, frozenset(), (("mesh", g.mesh.dims), ("lib_only", os.environ.get("AK_LIB_ONLY") == "1")))
 
 
+def edge_program(g, tensor, src, dst, real, chunks, contract):
+    """Construct the row-chunk library gather. Placement is bound when its consumers are selected.
+
+    The staging buffer owns the source's rank-block alias. Template/generated hooks join this constructor when
+    their specs expose their tile contracts; they must not be interpreted as the library row hook.
+    """
+    import math
+    import os
+    from autokernel.mesh.ir import DTYPE_BYTES
+    from autokernel.mesh.shapes import tile_shape
+    from autokernel.mesh.steps import gather_program
+    from autokernel.runtime.alloc import _ceil
+    from autokernel.search.caps import edge_layout, mode_cap
+    if real.kind != "fused_consumer:stream_lib" or contract.impl != "lib" or contract.hook != "rows":
+        raise Illegal(f"{tensor}: unsupported edge contract {contract} for {real.kind}")
+    if contract.storage != g.tensors[tensor].axes or contract.row_tile != 1:
+        raise Illegal(f"{tensor}: library row hook requires the tensor's storage order")
+    if chunks < 1 or chunks != real.chunks:
+        raise Illegal(f"{tensor}: invalid row chunk count {chunks}")
+    if edge_layout(g, mode_cap("slib"), tensor, dst) != src:
+        raise Illegal(f"{tensor}: library gather requires leading-axis block shards into a replicated tensor")
+    tr = derive_transfer(g, tensor, src, dst)
+    if tr.pattern != "all_gather" or set(tr.group) != set(g.mesh.names):
+        raise Illegal(f"{tensor}: library gather requires an all-gather over the whole mesh")
+    shape, full = tile_shape(g, src), tile_shape(g, dst)
+    rows = shape[0]
+    if rows % chunks:
+        raise Illegal(f"{tensor}: {rows} rows not divisible into {chunks} chunks")
+    dtype = g.tensors[tensor].dtype
+    allocations = (("staging", full, dtype, "symm"),
+                   ("flags", ((g.mesh.world - 1) * chunks,), "int32", "flags"))
+    buffers = tuple(BufferSpec(n, _ceil(math.prod(s) * DTYPE_BYTES[d]), space, ("xfer",)) for n, s, d, space in allocations)
+    pieces = tuple((slot, ci * (rows // chunks), rows // chunks, slot * chunks + ci)
+                   for slot in range(g.mesh.world - 1) for ci in range(chunks))
+    args = dict(transfer=tr, allocations=allocations, source_shape=shape, block_rows=rows, chunks=chunks,
+                copies=pieces, step_exec=os.environ.get("AK_STEP_EXEC") == "1")
+    key = (tensor, "fwd", str(src), str(dst),
+           (real.kind, real.depth, real.chunks, real.deferred, real.sync), -1, 0, 0)
+    return Frag("xfer", key, Place(0, (0,), (0,)), (Port(tensor, src),),
+                (Port(tensor, dst, f"slib:{chunks}"),), LibCall("edge", tuple(args.items()), tuple(asdict(contract).items())),
+                gather_program(g, tr, chunks, rows), buffers, frozenset(),
+                (("mesh", g.mesh.dims), ("dtype", dtype), ("step_exec", args["step_exec"])))
+
+
 def serial_frag(g, op, tiling, step_real, mover):
     """Construct a serial leaf, including its selected movers, exact regions and persistent scratch."""
     import math
@@ -199,9 +251,11 @@ def _contract_from_json(data):
 def _program_to_json(program):
     from autokernel.search.export import layout_to_json
     sp = program.plan
-    plan = {f.name: getattr(sp, f.name) for f in fields(sp)}
-    plan.update(dist=asdict(sp.dist), ins_first={t: layout_to_json(l) for t, l in sp.ins_first.items()},
-                contract={t: _contract_to_json(c) for t, c in sp.contract.items()}, skip=sorted(sp.skip))
+    plan = None
+    if sp is not None:
+        plan = {f.name: getattr(sp, f.name) for f in fields(sp)}
+        plan.update(dist=asdict(sp.dist), ins_first={t: layout_to_json(l) for t, l in sp.ins_first.items()},
+                    contract={t: _contract_to_json(c) for t, c in sp.contract.items()}, skip=sorted(sp.skip))
     return dict(source=program.source, T=program.T, tensor=program.tensor, group=program.group, chunks=program.chunks,
                 plan=plan, steps=[(r, [asdict(s) for s in steps]) for r, steps in sorted(program.steps.items())])
 
@@ -210,23 +264,25 @@ def _program_from_json(data):
     from autokernel.mesh.ir import Dist
     from autokernel.mesh.steps import Piece, Step, StepPlan, StepProgram
     from autokernel.search.export import layout_from_json
-    p = dict(data["plan"])
-    p.update(dist=Dist(**p["dist"]), ins_first={t: layout_from_json(t, l) for t, l in p["ins_first"].items()},
+    p = dict(data["plan"]) if data["plan"] is not None else None
+    if p is not None:
+        p.update(dist=Dist(**p["dist"]), ins_first={t: layout_from_json(t, l) for t, l in p["ins_first"].items()},
              contract={t: _contract_from_json(c) for t, c in p["contract"].items()},
              skip=frozenset(tuple(x) for x in p["skip"]))
-    for key in ("along", "visiting", "arrive"):
-        p[key] = tuple(p[key])
+        for key in ("along", "visiting", "arrive"):
+            p[key] = tuple(p[key])
     def piece(v):
         return Piece(v["tensor"], tuple(v["src"]), v["dst"], v["nbytes"], v["merge"])
     steps = {r: tuple(Step(s["s"], tuple(piece(v) for v in s["fetch"]), tuple(piece(v) for v in s["deliver"]),
                            s["skip"], s["rows"]) for s in row) for r, row in data["steps"]}
-    return StepProgram(data["source"], data["T"], steps, StepPlan(**p), data["tensor"], tuple(data["group"]), data["chunks"])
+    return StepProgram(data["source"], data["T"], steps, StepPlan(**p) if p is not None else None,
+                       data["tensor"], tuple(data["group"]), data["chunks"])
 
 
 def frag_to_json(frag):
-    """Serialize constructed library leaves and block transfers, including their body and digest."""
+    """Serialize constructed leaves and transfers, including their body, step program and digest."""
     from autokernel.search.export import layout_to_json, tiling_to_json, transfer_to_json
-    if frag.kind not in ("op", "xfer") or (frag.kind == "xfer" and (frag.body.impl != "xfer" or frag.steps is not None)):
+    if frag.kind not in ("op", "xfer") or (frag.kind == "xfer" and frag.body.impl not in ("xfer", "edge")):
         raise Illegal(f"{frag.kind}: fragment body has no JSON codec")
     def port(p):
         return dict(tensor=p.tensor, layout=layout_to_json(p.layout), mode=p.mode)
@@ -248,7 +304,7 @@ def frag_from_json(data):
     """Load the saved construction without layout projection, transfer derivation or dispatch."""
     from autokernel.search.export import layout_from_json, tiling_from_json, transfer_from_json
     if data["kind"] not in ("op", "xfer") \
-            or (data["kind"] == "xfer" and (data["body"]["impl"] != "xfer" or data["steps"] is not None)):
+            or (data["kind"] == "xfer" and data["body"]["impl"] not in ("xfer", "edge")):
         raise Illegal(f"{data['kind']}: fragment body has no JSON codec")
     def tuples(value):
         return tuple(tuples(x) for x in value) if isinstance(value, (list, tuple)) else value

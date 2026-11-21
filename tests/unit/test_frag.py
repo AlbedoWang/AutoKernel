@@ -116,6 +116,138 @@ def test_batched_decode_records_the_backend_its_library_path_executes(monkeypatc
     assert frag.body.impl == ATTN_BACKEND
 
 
+def gather_plan(chunks):
+    """The existing full-size C1 mechanism point, with each existing library chunk count selected."""
+    from pathlib import Path
+    from autokernel.price import machine as PM
+    from autokernel.search import mesh_problem, milp
+    from autokernel.workloads.registry import workload
+    data = json.loads((Path(__file__).parents[1] / "fixtures/plans/mech/stream_lib.json").read_text())
+    g, _ = workload(data["workload"])
+    old = export.plan_from_json(data)
+    m, tab = PM.load("h100x8")
+    def choose(g, cands, by_op, pos, fixed):
+        cands[:] = [c for c in cands if c.modes == {"X": f"slib:{chunks}"}]
+        by_op["gemm"] = list(range(len(cands)))
+    p = mesh_problem.build(g, m, tab, realizations=("lib", "stream_lib"), output_layouts=old.output_layouts,
+                          input_layouts=old.input_layouts, tiling_filter=lambda op, tl: tl == old.tilings[op.name],
+                          extra_candidates=choose)
+    return data, g, p, milp.solve(p)
+
+
+@pytest.mark.parametrize("chunks", [1, 2, 4])
+@pytest.mark.parametrize("steps", [False, True])
+def test_gather_search_export_assembly_and_memory(chunks, steps, monkeypatch):
+    from dataclasses import replace
+    from autokernel.mesh.schedule import memory_profile
+    from autokernel.runtime.alloc import allocate
+    from autokernel.search import mesh_problem, milp
+    monkeypatch.setenv("AK_STEP_EXEC", "1" if steps else "0")
+    _, g, p, sol = gather_plan(chunks)
+    assert sol is not None
+    asg = export.from_solution(p, sol)
+    saved = export.plan_from_json(json.loads(json.dumps(export.plan_to_json(asg), sort_keys=True)))
+    assert saved.frags == asg.frags
+    edge, = [f for f in saved.frags if f.body.impl == "edge"]
+    assert edge.body == p.cands[sol["pick"]["gemm"]].edge.body
+    assert edge.steps.key() == p.cands[sol["pick"]["gemm"]].edge.steps.key()
+    plan = lower(g, saved)
+    # The selected transfer carries its Real; deleting that redundant decision cannot change assembly.
+    assert plan.to_json() == lower(g, replace(saved, real={})).to_json()
+    task, = [t for t in plan.tasks if "edge" in t.args]
+    assert frag_from_json(task.args["edge"]) == edge
+    assert (task.kind == "steps") == steps
+    allocated = [b for b in plan.buffers if not b.alias and b.space in ("symm", "flags")]
+    _, arena, _ = allocate(allocated, len(plan.segments))
+    assert sum(arena.values()) == sum(b.bytes for b in edge.buffers)
+    _, replay = mesh_problem.evaluate(p, sol["pick"], sol["res"], sol["real"], return_detail=True, strict=True)
+    assert replay["mem"] == pytest.approx(sol["mem"])
+    assert memory_profile(g, saved) == pytest.approx(sol["mem"])
+    p.mem_cap = max(sol["mem"]) - sum(b.bytes for b in edge.buffers)
+    assert milp.solve(p) is None
+
+
+def test_gather_environment_is_checked_before_allocation(monkeypatch):
+    from autokernel.runtime.interp import Interpreter
+    monkeypatch.setenv("AK_STEP_EXEC", "0")
+    _, g, p, sol = gather_plan(1)
+    asg = export.from_solution(p, sol)
+    plan = lower(g, asg)
+    monkeypatch.setenv("AK_STEP_EXEC", "1")
+    assert plan.to_json() == lower(g, asg).to_json()
+    with pytest.raises(ValueError, match="edge execution environment"):
+        Interpreter(g, plan, 0, g.mesh.world, {}, asg)
+
+
+@pytest.mark.parametrize("chunks", [0, 3])
+def test_gather_rejects_invalid_chunks(chunks):
+    from autokernel.mesh.frag import KernelContract, edge_program
+    from autokernel.mesh.schedule import Realization
+    _, g, p, sol = gather_plan(1)
+    edge = p.cands[sol["pick"]["gemm"]].edge
+    with pytest.raises(Illegal, match="chunk"):
+        edge_program(g, "X", edge.ins[0].layout, edge.outs[0].layout,
+                     Realization("fused_consumer:stream_lib", chunks=chunks), chunks,
+                     KernelContract("lib", g.tensors["X"].axes, "rows"))
+
+
+def gather_layers():
+    """Llama's real Q/K/V consumers share a produced residual; V keeps a separate materialized port."""
+    from autokernel.mesh import candidates
+    from autokernel.mesh.ir import BLOCK, replicated
+    from autokernel.price import machine as PM
+    from autokernel.search import mesh_problem, milp
+    from autokernel.search.periodic import stitch
+    from autokernel.workloads.registry import workload
+    wd = dict(kind="llama", L=1, sizes=dict(B=8, S=64, e=256, h=8, d=32, f=512),
+              fwd_only=True, world=8, mesh=[8])
+    g, _ = workload(wd)
+    chosen = {}
+    for op in g.ops:
+        axis = "b" if op.name == "norm1_0" else "h" if op.name in ("q_0", "k_0", "v_0") else None
+        chosen[op.name] = next(t for t in candidates.tilings(g, op)
+                               if t.map == ((("u", axis, BLOCK),) if axis else ()))
+    def choose(g, cands, by_op, pos, fixed):
+        cands[:] = [c for c in cands if c.modes == ({"Xn_0": "slib:1"} if c.op in ("q_0", "k_0") else {})]
+        for n in by_op:
+            by_op[n] = [i for i, c in enumerate(cands) if c.op == n]
+    m, tab = PM.load("h100x8")
+    p = mesh_problem.build(g, m, tab, realizations=("lib", "stream_lib"), extra_candidates=choose,
+                          input_layouts={t: replicated(g, t) for t in g.inputs},
+                          output_layouts={t: replicated(g, t) for t in g.outputs},
+                          resident_filter=lambda w, l: all(st.kind == "R" for _, st in l.per_unit),
+                          tiling_filter=lambda op, tl: tl == chosen[op.name])
+    sol = milp.solve(p)
+    assert sol is not None
+    part = export.plan_to_json(export.from_solution(p, sol))
+    wd = dict(wd, L=2)
+    model, _ = workload(wd)
+    names = {o.name for o in g.ops} | set(g.tensors) | set(g.params)
+    linked = stitch([part, part], 2, names, g=model)
+    linked["workload"] = wd
+    return model, linked
+
+
+@pytest.mark.parametrize("steps", [False, True])
+def test_gather_shared_and_materialized_ports_survive_model_linking(steps, monkeypatch):
+    monkeypatch.setenv("AK_STEP_EXEC", "1" if steps else "0")
+    g, linked = gather_layers()
+    asg = export.plan_from_json(json.loads(json.dumps(linked, sort_keys=True)))
+    plan = lower(g, asg)
+    edges = [f for f in asg.frags if f.body.impl == "edge"]
+    assert len(edges) == 2
+    assert {f.ins[0].tensor for f in edges} == {"Xn_0", "Xn_1"}
+    for task in plan.tasks:
+        if "edge" in task.args:
+            assert frag_from_json(task.args["edge"]) in edges
+    for layer in (0, 1):
+        q = next(t for t in plan.tasks if t.args.get("op") == f"q_{layer}")
+        k = next(t for t in plan.tasks if t.args.get("op") == f"k_{layer}")
+        v = next(t for t in plan.tasks if t.args.get("op") == f"v_{layer}")
+        tensor = f"Xn_{layer}"
+        assert q.args["ins"][tensor] == k.args["ins"][tensor] != v.args["ins"][tensor]
+
+
 def serial_plan(name="ring", peer_inputs=True, movers=("ce", "nccl")):
     """Search the existing mechanism fixture's exact tiling and dimensions, with explicit step implementations."""
     from dataclasses import replace

@@ -19,7 +19,7 @@ Segment rows (one segment per op, fixed canonical order):
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from autokernel.mesh import candidates as C
 from autokernel.mesh.ir import Graph, Illegal, Layout, S, Tiling, alloc_bytes, bytes_local, layout_of, replicated
@@ -30,7 +30,7 @@ from autokernel.search.caps import STREAM_CHUNKS, caps, chunks_fit, edge_layout,
 from autokernel.price.steps import edge_time
 from autokernel.mesh.transfer import Transfer as BlockTransfer, derive_transfer
 from autokernel.mesh.placement import Place, xfer_place
-from autokernel.mesh.frag import Frag, op_frag, xfer_frag
+from autokernel.mesh.frag import Frag, KernelContract, edge_program, op_frag, xfer_frag
 from autokernel.mesh.ledger import live_segments, serial_scratch
 from autokernel.mesh.schedule import BLOCKING_KINDS, MEM_MODEL, Realization, opt_tiling, order, resident_bytes_per_elt
 
@@ -50,6 +50,7 @@ class Cand:
     link: float = 0.0                 # link seconds this candidate occupies in its own segment (fused transfer)
     cover_tilings: dict = field(default_factory=dict)   # other ops this cluster candidate covers -> their Tiling
     frag: Frag | None = None
+    edge: Frag | None = None          # absorbed input construction, shared by its need's transfers
 
     def in_key(self, t):
         return str(self.ins[t]) + (f"|{self.modes[t]}" if t in self.modes else "")
@@ -253,6 +254,9 @@ def build(g: Graph, m, tab, mem_cap=float("inf"), d_max=3, realizations=("lib", 
             kind, _, ch = d["mode"].partition(":")
             cap = mode_cap(kind)
             for src, p_seg in sources(t):
+                edge = cands[d["consumers"][0]].edge if kind == "slib" else None
+                if edge is not None and src != edge.ins[0].layout:
+                    continue
                 if not source_matches(g, cap, t, src):
                     continue
                 if cap.pattern == "all_reduce":
@@ -260,13 +264,15 @@ def build(g: Graph, m, tab, mem_cap=float("inf"), d_max=3, realizations=("lib", 
                     desc = (rs.describe() if str(src) != str(dst) else "P") + "|" + d["mode"]
                     real = Realization(cap.realization)
                 else:
-                    rs = derive_transfer(g, t, src, dst)
+                    rs = dict(edge.body.args)["transfer"] if edge is not None else derive_transfer(g, t, src, dst)
                     desc = rs.describe() + f"|{kind}{ch}"
                     real = Realization(cap.realization, chunks=int(ch or 1))
                 for land in lands:
                     if p_seg <= land:
+                        place = xfer_place(p_seg, land, c_last, real, phase_of_seg, periodic)
+                        frag = replace(edge, key=(t, ph, *edge.key[2:5], p_seg, land, c_last), place=place) if edge else None
                         xfers.append(Xfer(ph, real, 0.0, 0, c_last, p_seg,
-                                          xfer_place(p_seg, land, c_last, real, phase_of_seg, periodic), rs, desc, False, nk))
+                                          place, rs, desc, False, nk, frag))
             continue
         prod = g.producer(t)
         if prod is not None and prod.phase == "fwd" and ph != "fwd":
@@ -463,7 +469,7 @@ def _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail):
             continue
         if x.real.kind.startswith("fused"):
             # its time is inside the consumer candidate; its staging is in the peer-accessed space, held for the step
-            b = max(x.bytes_dst, alloc_bytes(g, x.src))
+            b = sum(b.bytes for b in x.frag.buffers) if x.frag is not None else max(x.bytes_dst, alloc_bytes(g, x.src))
             for s in range(S_):
                 mem[s] += b
             continue
@@ -593,13 +599,20 @@ def _add_edge_cands(g, op, t, c, pos, cands, by_op, fixed_inputs, realizations, 
     for ch in STREAM_CHUNKS:
         for cap in usable:
             src = edge_layout(g, cap, t0, c.ins[t0])
-            if cap.chunked and not chunks_fit(g, t0, src, ch):
+            edge = None
+            if cap.impl == "lib":
+                try:
+                    edge = edge_program(g, t0, src, c.ins[t0], Realization(cap.realization, chunks=ch), ch,
+                                        KernelContract("lib", g.tensors[t0].axes, "rows"))
+                except Illegal:
+                    continue
+            elif cap.chunked and not chunks_fit(g, t0, src, ch):
                 continue
             if cap.impl == "tmpl" and not staged_rows_fit(g, t0, src, ch, flat=False):
                 continue                     # (the template GEMM waits per 128-row tile of the leading axis)
-            tf, link = edge_time(g, cap, op, t, t0, src, c.ins[t0], ch, m, tab, tm)
+            tf, link = edge_time(g, cap, op, t, t0, src, c.ins[t0], ch, m, tab, tm, frag=edge)
             add(Cand(n, t, pos[n], tf * cal(CAL_KEY[cap.mode]), dict(c.ins), dict(c.outs), dict(c.out_bytes),
-                     {t0: cap.mode_str(ch)}, link))
+                     {t0: cap.mode_str(ch)}, link, edge=edge))
 
 
 

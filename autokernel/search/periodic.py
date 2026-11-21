@@ -270,7 +270,7 @@ def _link_frags(g, parts, plan, interior):
             elif is_exit:
                 last = len(seq) - 1
             f = place(f, producer, first, last)
-            key = (t, ph, f.outs[0].layout)
+            key = (t, ph, f.outs[0].layout, f.outs[0].mode)
             if key in linked:
                 other = linked[key]
                 if other.body != f.body:
@@ -287,7 +287,7 @@ def _link_frags(g, parts, plan, interior):
     for key in list(linked):
         f = linked[key]
         tr = dict(f.body.args)["transfer"]
-        source = (tr.tensor, f.key[1], tr.src)
+        source = (tr.tensor, f.key[1], tr.src, "mat")
         supplier = linked.get(source)
         if source == key or supplier is None or dict(supplier.body.args)["transfer"].identity:
             continue

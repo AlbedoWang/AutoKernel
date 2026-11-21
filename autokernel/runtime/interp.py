@@ -115,6 +115,13 @@ class Interpreter:
         self.g, self.plan, self.rank, self.world, self.asg = g, plan, rank, world, asg
         from autokernel.mesh.frag import frag_from_json
         self.op_frags = {t.id: frag_from_json(t.args["frag"]) for t in plan.tasks if t.kind in ("op", "serial") and "frag" in t.args}
+        for task in plan.tasks:
+            if "edge" in task.args:
+                f = frag_from_json(task.args["edge"])
+                env = dict(f.env)
+                if env["mesh"] != g.mesh.dims or env["dtype"] != g.tensors[f.ins[0].tensor].dtype \
+                        or env["step_exec"] != (_os.environ.get("AK_STEP_EXEC") == "1"):
+                    raise ValueError(f"{f.key}: edge execution environment differs from its constructed fragment")
         for f in self.op_frags.values():
             env = dict(f.env)
             if env["mesh"] != g.mesh.dims or env["lib_only"] != (_os.environ.get("AK_LIB_ONLY") == "1"):
