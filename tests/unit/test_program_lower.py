@@ -38,3 +38,12 @@ def test_program_task():
     d["programs"] = []
     pl2 = lower(g, export.plan_from_json(d))
     assert sorted(x.id for x in pl2.tasks if x.kind == "kernel") == sorted(f"K:{k['anchor']}" for k in d["kernels"])
+
+
+def test_serial_program_identity_survives_plan_roundtrip():
+    """Preserve the selected serial program and its price in the existing ring mechanism plan."""
+    from pathlib import Path
+    from autokernel.search import export
+    d = json.loads((Path(PLAN).parent / "mech" / "ring.json").read_text())
+    saved = export.plan_to_json(export.plan_from_json(d))
+    assert saved["step_real"] == d["step_real"]

@@ -74,7 +74,8 @@ def assignment_to_json(asg: Assignment):
         tilings={op: tiling_to_json(t) for op, t in asg.tilings.items()},
         resident={w: layout_to_json(l) for w, l in asg.resident.items()},
         input_layouts={t: layout_to_json(l) for t, l in asg.input_layouts.items()},
-        real={"|".join(k): dict(kind=r.kind, depth=r.depth, chunks=r.chunks, deferred=r.deferred) for k, r in asg.real.items()},
+        real={"|".join(k): dict(kind=r.kind, depth=r.depth, chunks=r.chunks, deferred=r.deferred,
+                              **({"sync": r.sync} if r.sync else {})) for k, r in asg.real.items()},
         keep=["|".join(k) for k in asg.keep],
         recompute=sorted(asg.recompute),
         output_layouts={t: layout_to_json(l) for t, l in getattr(asg, "output_layouts", {}).items()},
@@ -99,7 +100,8 @@ def assignment_from_json(d):
     asg.output_layouts = {t: layout_from_json(t, l) for t, l in d.get("output_layouts", {}).items()}
     asg.folded = set(d.get("folded", []))
     from types import SimpleNamespace
-    asg.step_real = {op: SimpleNamespace(route=r["route"], merge_site=r["merge_site"], mover=r.get("mover", "ce"))
+    asg.step_real = {op: SimpleNamespace(route=r["route"], merge_site=r["merge_site"], mover=r.get("mover", "ce"),
+                                       **{k: r[k] for k in ("prog_key", "pred_us") if k in r})
                      for op, r in d.get("step_real", {}).items()}
     return asg
 

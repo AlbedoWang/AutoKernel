@@ -48,3 +48,20 @@ def test_peer_wait_and_overlapping_nccl_are_not_selected_together(mode):
         assert sol is not None, "general-engine peer reads use a separate barrier, without occupying a full wave"
     else:
         assert sol is None, "a full-wave peer wait and an overlapping NCCL prefetch can deadlock"
+
+
+@pytest.mark.parametrize("sync", ["kernel", "memop"])
+def test_remote_read_sync_survives_plan_roundtrip(sync):
+    """The existing template RMSNorm must keep its selected synchronization protocol when saved and reloaded."""
+    from dataclasses import replace
+    import json
+    from autokernel.runtime.lower import lower
+    from autokernel.search import export
+    _, g, p = wait_problem("rread")
+    sol = milp.solve(p)
+    assert sol is not None
+    asg = export.from_solution(p, sol)
+    asg.real = {k: replace(r, sync=sync) if r.kind == "fused_consumer:remote_read" else r for k, r in asg.real.items()}
+    expected = lower(g, asg).to_json()
+    restored = export.plan_from_json(json.loads(json.dumps(export.plan_to_json(asg))))
+    assert lower(g, restored).to_json() == expected
