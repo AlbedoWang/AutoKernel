@@ -179,10 +179,9 @@ class XferExec:
             self.pos = stat_dims(g, tr.tensor, L)
             keep = set(g.tensors[L].axes)
             leaves = keep | {lf for ax in keep for lf in g.leaf_axes(ax)}       # a shard names a composite's leaf
-            for lay in (tr.src, tr.dst):
-                for _, st in lay.per_unit:
-                    if st.kind == "S" and st.axis not in leaves:
-                        raise NotImplementedError(f"{tr.tensor}: coupled lse merge with a shard of {st.axis} (not in {L})")
+            # Disjoint source slices of a value axis (e.g. attention's d) carry the same statistic but must
+            # accumulate it independently: merging one slice must not change another slice's normalization.
+            self.broadcast_stat = any(st.kind == "S" and st.axis not in leaves for _, st in tr.src.per_unit)
 
             def rs(reg):
                 return tuple((ax, r) for ax, r in reg if ax in keep)
@@ -249,14 +248,21 @@ class XferExec:
         ro = a2a(src, self.send, self.send_n, self.recv_n)
         rl = a2a(lsrc, self.lsend, self.lsend_n, self.lrecv_n)
         oacc = torch.zeros(dst.shape, dtype=torch.float32, device=dst.device)
-        lacc = torch.full(tuple(dst.shape[d] for d in self.pos), -float("inf"), dtype=torch.float32, device=dst.device)
+        pos = tuple(range(dst.dim())) if self.broadcast_stat else self.pos
+        lacc = torch.full(tuple(dst.shape[d] for d in pos), -float("inf"), dtype=torch.float32, device=dst.device)
+
+        def put(runs, ov, lv):
+            if self.broadcast_stat:
+                shape = [ov.shape[d] if d in self.pos else 1 for d in range(ov.dim())]
+                lv = lv.reshape(shape).expand(ov.shape)
+            couple_put(runs, pos, oacc, lacc, ov, lv)
         if self.own is not None:
-            couple_put(self.own[1].runs, self.pos, oacc, lacc, self.own[0].take(src), self.lown.take(lsrc))
+            put(self.own[1].runs, self.own[0].take(src), self.lown.take(lsrc))
         off = offl = 0
         for ps, pls in zip(self.recv, self.lrecv):
             for (rc, _), rcl in zip(ps, pls):
                 n, nl = _numel(rc.shape), _numel(rcl.shape)
-                couple_put(rc.runs, self.pos, oacc, lacc, ro[off:off + n].view(rc.shape), rl[offl:offl + nl].view(rcl.shape))
+                put(rc.runs, ro[off:off + n].view(rc.shape), rl[offl:offl + nl].view(rcl.shape))
                 off, offl = off + n, offl + nl
         dst.copy_(oacc.to(dst.dtype))
 

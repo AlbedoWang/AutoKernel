@@ -27,6 +27,9 @@ def cases(names):
         ("a_lse_to_S", dict(**{a: lse, b: S("s")}), dict(**{a: S("s"), b: S("s")})),
         ("ab_lse_to_R", dict(**{a: lse, b: lse}), dict()),
         ("ab_lse_to_S", dict(**{a: lse, b: lse}), dict(**{a: S("s"), b: S("h")})),
+        ("b_lse_to_D", dict(**{a: S("h"), b: lse}), dict(**{b: S("d")})),
+        ("D_lse_to_R", dict(**{a: S("d"), b: lse}), dict()),
+        ("D_lse_to_SH", dict(**{a: S("d"), b: lse}), dict(**{a: S("s"), b: S("h")})),
     ], lay
 
 
@@ -43,31 +46,37 @@ def main():
         cs, lay = cases(names)
         for name, s_st, d_st in cs:
             srcO, dstO = lay("O_0", **s_st), lay("O_0", **d_st)
-            srcL, dstL = lay("L_0", **s_st), lay("L_0", **d_st)
-            Rd = [names.index(u) for u, st in srcO.per_unit if st.kind == "R"]
+            # A shard of d partitions O only: its log-sum-exp statistic has axes (s, h).
+            def stat(st):
+                return {u: v for u, v in st.items() if not (v.kind == "S" and v.axis == "d")}
+            srcL, dstL = lay("L_0", **stat(s_st)), lay("L_0", **stat(d_st))
 
-            def rep(q):
+            def rep(q, layout):
                 c = list(g.mesh.coords(q))
-                for i in Rd:
-                    c[i] = 0
+                for i, u in enumerate(names):
+                    if layout.state(u).kind == "R":
+                        c[i] = 0
                 return g.mesh.rank(tuple(c))
-            gO = [torch.randn(64, 8, 4, generator=torch.Generator().manual_seed(100 + rep(q))).cuda() for q in range(world)]
-            gL = [3 * torch.randn(64, 8, generator=torch.Generator().manual_seed(500 + rep(q))).cuda() for q in range(world)]
+            gO = [torch.randn(64, 8, 4, generator=torch.Generator().manual_seed(100 + rep(q, srcO))).cuda() for q in range(world)]
+            gL = [3 * torch.randn(64, 8, generator=torch.Generator().manual_seed(500 + rep(q, srcL))).cuda() for q in range(world)]
             # dense reference: each distinct partial counts on the region it holds (-inf elsewhere)
-            Ls, Os = [], []
+            Ls, Os, OLs = [], [], []
             for q in range(world):
-                if rep(q) != q:
-                    continue
                 lq = torch.full((64, 8), -float("inf"), device="cuda")
                 oq = torch.zeros(64, 8, 4, device="cuda")
+                olq = torch.full_like(oq, -float("inf"))
                 rl, ro = RegionCopy(full(g, "L_0"), owned(g, srcL, q)), RegionCopy(full(g, "O_0"), owned(g, srcO, q))
-                rl.put(lq, rl.take(gL[q]))
-                ro.put(oq, ro.take(gO[q]))
-                Ls.append(lq)
-                Os.append(oq)
-            Ls, Os = torch.stack(Ls), torch.stack(Os)
+                if rep(q, srcL) == q:
+                    rl.put(lq, rl.take(gL[q]))
+                    Ls.append(lq)
+                if rep(q, srcO) == q:
+                    ro.put(oq, ro.take(gO[q]))
+                    ro.put(olq, rl.take(gL[q])[..., None].expand(ro.shape))
+                    Os.append(oq)
+                    OLs.append(olq)
+            Ls, Os, OLs = torch.stack(Ls), torch.stack(Os), torch.stack(OLs)
             Lm = torch.logsumexp(Ls, 0)
-            Om = (torch.exp(Ls - Lm)[..., None] * Os).sum(0)
+            Om = (torch.softmax(OLs, 0) * Os).sum(0)
             so = RegionCopy(full(g, "O_0"), owned(g, srcO, rank)).take(gO[rank]).to(torch.bfloat16).contiguous()
             sl = RegionCopy(full(g, "L_0"), owned(g, srcL, rank)).take(gL[rank]).contiguous()
             do = torch.empty(RegionCopy(full(g, "O_0"), owned(g, dstO, rank)).shape, device="cuda", dtype=torch.bfloat16)
