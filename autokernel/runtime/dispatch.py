@@ -1,0 +1,81 @@
+"""Which implementation runs a library leaf: one decision shared by pricing (price/leaf.py, on the CPU solver machine)
+and execution (runtime/lib.py, on the GPU machine).  It depends only on the op, its tiling's local shape and the
+machine's installed libraries (data/machines/<m>.json "libs"), never on what happens to be importable, so a price is
+always the price of what will run.  No torch import (the solver machine has none)."""
+from __future__ import annotations
+
+import os
+
+# implementations whose measured prices carry an "|impl:<name>" suffix in their leaf key (price/leaf.leaf_key); the
+# others are the defaults every earlier measurement was taken with, keyed as before
+TAGGED = ("flashinfer_mla", "fa3_softcap", "torch_chunked", "sdpa_math_parts")
+
+ATTN_BACKEND = os.environ.get("AK_ATTN_BACKEND", "cudnn")
+
+
+def _libs(machine=None):
+    from autokernel.paths import machine_libs
+    return machine_libs(machine)
+
+
+def attention_form(op):
+    """the attention variant: (score parts, softcap, norm)"""
+    return (tuple(tuple(p) for p in op.spec.get("score_parts", ())), op.spec.get("softcap"), op.spec.get("norm", "softmax"))
+
+
+def mla_dims(g, op):
+    """(ckv, kpe) head dims of a two-part-score attention whose value is its first key part (MLA's absorbed form), or None"""
+    parts = op.spec.get("score_parts", ())
+    if len(parts) != 1 or op.inputs[2] != op.inputs[1]:
+        return None
+    ckv = g.axes[g.tensors[op.inputs[1]].axes[-1]].size
+    kpe = g.axes[g.tensors[op.inputs[parts[0][1]]].axes[-1]].size
+    return ckv, kpe
+
+
+def flashinfer_mla_fits(ckv, kpe):
+    """FlashInfer's MLA decode kernel (flashinfer/mla/_batch_mla/_backends/_fa_common.py at 0cf9d70): ckv a multiple
+    of 128, kpe a multiple of 64 (0 allowed); the fa3 backend ckv in {128, 256, 512}, fa2 any multiple within its
+    shared memory (ckv <= 512 kept here)"""
+    return ckv % 128 == 0 and kpe % 64 == 0 and ckv <= 512
+
+
+def dispatch(g, op, local_q_rows=None, local_keys=None, causal_cp=False, machine=None):
+    """name of the implementation running `op` as a library leaf.
+    local_q_rows / local_keys: the op's local query rows and key positions (decode regime detection);
+    causal_cp: the op runs as the context-parallel leaf (sequence-sharded causal queries against whole keys)"""
+    if op.kind not in ("attention", "attention_bwd"):
+        return "lib"
+    libs = _libs(machine)
+    parts, cap, norm = attention_form(op) if op.kind == "attention" else ((), None, "softmax")
+    if op.kind == "attention" and parts:
+        dims = mla_dims(g, op)
+        if dims and "flashinfer" in libs and flashinfer_mla_fits(*dims) and not op.spec.get("causal") and not cap \
+                and norm == "softmax":
+            return "flashinfer_mla"
+        return "sdpa_math_parts"
+    if norm == "sigmoid":
+        return "torch_chunked"                    # no library has sigmoid attention: key-chunked torch
+    if cap:
+        return "fa3_softcap" if ("fa3" in libs and op.kind == "attention") else "torch_chunked"
+    if causal_cp:
+        return "cp_cudnn"
+    causal = bool(op.spec.get("causal", False))
+    d = g.axes[g.tensors[op.inputs[0]].axes[-1]].size
+    if op.kind == "attention" and local_q_rows is not None and local_q_rows <= 16 and (local_keys or 0) >= 2048 and not causal \
+            and d in (64, 128) and os.environ.get("AK_LIB_ONLY") != "1" and "triton" in libs:
+        return "triton_decode"
+    return ATTN_BACKEND
+
+
+def leaf_dispatch(g, op, tiling):
+    """dispatch() from a mesh tiling (pricing side)"""
+    if op.kind not in ("attention", "attention_bwd"):
+        return "lib"
+    from autokernel.price.leaf import local_size
+    qa, ka = op.spec.get("query_axis", "s"), op.spec.get("key_axis", "k")
+    rows = local_size(g, op, tiling, qa) if qa in g.axes else None
+    keys = local_size(g, op, tiling, ka) if ka in g.axes else None
+    qmap = any(a == qa for _, a, _ in tiling.map)
+    cp = bool(op.spec.get("causal")) and qmap and rows is not None and keys is not None and rows < keys
+    return dispatch(g, op, rows, keys, cp)

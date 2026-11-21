@@ -1,0 +1,541 @@
+{
+ "source": "1-D tiling candidates and parameter residency of the transformer layer build(L=1, M=16, e=16, h=4, d=4, f=32) with its backward, as enumerated by the original single-mesh-dimension implementation (frozen reference)",
+ "ops": [
+  {
+   "name": "norm1_0",
+   "phase": "fwd",
+   "tilings": [
+    "repl",
+    "u->s",
+    "u->s[zigzag]"
+   ]
+  },
+  {
+   "name": "q_0",
+   "phase": "fwd",
+   "tilings": [
+    "repl",
+    "repl (u:Xn_0P)",
+    "u->e",
+    "u->h",
+    "u->s",
+    "u->s[zigzag]"
+   ]
+  },
+  {
+   "name": "k_0",
+   "phase": "fwd",
+   "tilings": [
+    "repl",
+    "repl (u:Xn_0P)",
+    "u->e",
+    "u->h",
+    "u->s",
+    "u->s[zigzag]"
+   ]
+  },
+  {
+   "name": "v_0",
+   "phase": "fwd",
+   "tilings": [
+    "repl",
+    "repl (u:Xn_0P)",
+    "u->e",
+    "u->h",
+    "u->s",
+    "u->s[zigzag]"
+   ]
+  },
+  {
+   "name": "attn_0",
+   "phase": "fwd",
+   "tilings": [
+    "repl",
+    "u->h",
+    "u->k",
+    "u->k[zigzag]",
+    "u->s",
+    "u->s[zigzag]"
+   ]
+  },
+  {
+   "name": "wo_0",
+   "phase": "fwd",
+   "tilings": [
+    "repl",
+    "repl (u:O_0P)",
+    "u->e",
+    "u->h",
+    "u->s",
+    "u->s[zigzag]"
+   ]
+  },
+  {
+   "name": "add1_0",
+   "phase": "fwd",
+   "tilings": [
+    "repl",
+    "repl (u:X0P)",
+    "repl (u:X0P;u:Y_0P)",
+    "repl (u:Y_0P)",
+    "u->e",
+    "u->s",
+    "u->s[zigzag]"
+   ]
+  },
+  {
+   "name": "norm2_0",
+   "phase": "fwd",
+   "tilings": [
+    "repl",
+    "u->s",
+    "u->s[zigzag]"
+   ]
+  },
+  {
+   "name": "up_0",
+   "phase": "fwd",
+   "tilings": [
+    "repl",
+    "repl (u:X2n_0P)",
+    "u->e",
+    "u->f",
+    "u->s",
+    "u->s[zigzag]"
+   ]
+  },
+  {
+   "name": "gate_0",
+   "phase": "fwd",
+   "tilings": [
+    "repl",
+    "repl (u:X2n_0P)",
+    "u->e",
+    "u->f",
+    "u->s",
+    "u->s[zigzag]"
+   ]
+  },
+  {
+   "name": "act_0",
+   "phase": "fwd",
+   "tilings": [
+    "repl",
+    "u->f",
+    "u->s",
+    "u->s[zigzag]"
+   ]
+  },
+  {
+   "name": "down_0",
+   "phase": "fwd",
+   "tilings": [
+    "repl",
+    "repl (u:Ha_0P)",
+    "u->e",
+    "u->f",
+    "u->s",
+    "u->s[zigzag]"
+   ]
+  },
+  {
+   "name": "add2_0",
+   "phase": "fwd",
+   "tilings": [
+    "repl",
+    "repl (u:X2_0P)",
+    "repl (u:X2_0P;u:Z_0P)",
+    "repl (u:Z_0P)",
+    "u->e",
+    "u->s",
+    "u->s[zigzag]"
+   ]
+  },
+  {
+   "name": "ddown_0_Ha_0",
+   "phase": "bwd",
+   "tilings": [
+    "repl",
+    "repl (u:dX1P)",
+    "u->e",
+    "u->f",
+    "u->s",
+    "u->s[zigzag]"
+   ]
+  },
+  {
+   "name": "ddown_0_Wdown_0",
+   "phase": "bwd",
+   "tilings": [
+    "repl",
+    "repl (u:Ha_0P)",
+    "repl (u:dX1P)",
+    "u->e",
+    "u->f",
+    "u->s",
+    "u->s[zigzag]"
+   ]
+  },
+  {
+   "name": "dact_0",
+   "phase": "bwd",
+   "tilings": [
+    "repl",
+    "u->f",
+    "u->s",
+    "u->s[zigzag]"
+   ]
+  },
+  {
+   "name": "dgate_0_X2n_0",
+   "phase": "bwd",
+   "tilings": [
+    "repl",
+    "repl (u:dG_0P)",
+    "u->e",
+    "u->f",
+    "u->s",
+    "u->s[zigzag]"
+   ]
+  },
+  {
+   "name": "dgate_0_Wgate_0",
+   "phase": "bwd",
+   "tilings": [
+    "repl",
+    "repl (u:X2n_0P)",
+    "repl (u:dG_0P)",
+    "u->e",
+    "u->f",
+    "u->s",
+    "u->s[zigzag]"
+   ]
+  },
+  {
+   "name": "dup_0_X2n_0",
+   "phase": "bwd",
+   "tilings": [
+    "repl",
+    "repl (u:dH_0P)",
+    "u->e",
+    "u->f",
+    "u->s",
+    "u->s[zigzag]"
+   ]
+  },
+  {
+   "name": "dup_0_Wup_0",
+   "phase": "bwd",
+   "tilings": [
+    "repl",
+    "repl (u:X2n_0P)",
+    "repl (u:dH_0P)",
+    "u->e",
+    "u->f",
+    "u->s",
+    "u->s[zigzag]"
+   ]
+  },
+  {
+   "name": "acc_X2n_0",
+   "phase": "bwd",
+   "tilings": [
+    "repl",
+    "repl (u:dX2n_0P)",
+    "repl (u:dX2n_0P;u:dX2n_0_up_0P)",
+    "repl (u:dX2n_0_up_0P)",
+    "u->e",
+    "u->s",
+    "u->s[zigzag]"
+   ]
+  },
+  {
+   "name": "dnorm2_0_X2_0",
+   "phase": "bwd",
+   "tilings": [
+    "repl",
+    "u->s",
+    "u->s[zigzag]"
+   ]
+  },
+  {
+   "name": "dnorm2_0_g2_0",
+   "phase": "bwd",
+   "tilings": [
+    "repl",
+    "repl (u:X2_0P)",
+    "repl (u:dX2n_0_accP)",
+    "repl (u:rstd2_0P)",
+    "u->e",
+    "u->s",
+    "u->s[zigzag]"
+   ]
+  },
+  {
+   "name": "acc_X2_0",
+   "phase": "bwd",
+   "tilings": [
+    "repl",
+    "repl (u:dX1P)",
+    "repl (u:dX1P;u:dX2_0P)",
+    "repl (u:dX2_0P)",
+    "u->e",
+    "u->s",
+    "u->s[zigzag]"
+   ]
+  },
+  {
+   "name": "dwo_0_O_0",
+   "phase": "bwd",
+   "tilings": [
+    "repl",
+    "repl (u:dX2_0_accP)",
+    "u->e",
+    "u->h",
+    "u->s",
+    "u->s[zigzag]"
+   ]
+  },
+  {
+   "name": "dwo_0_Wo_0",
+   "phase": "bwd",
+   "tilings": [
+    "repl",
+    "repl (u:O_0P)",
+    "repl (u:dX2_0_accP)",
+    "u->e",
+    "u->h",
+    "u->s",
+    "u->s[zigzag]"
+   ]
+  },
+  {
+   "name": "dattn_0",
+   "phase": "bwd",
+   "tilings": [
+    "repl",
+    "u->h",
+    "u->k",
+    "u->k[zigzag]",
+    "u->s",
+    "u->s[zigzag]"
+   ]
+  },
+  {
+   "name": "dv_0_Xn_0",
+   "phase": "bwd",
+   "tilings": [
+    "repl",
+    "repl (u:dV_0P)",
+    "u->e",
+    "u->h",
+    "u->s",
+    "u->s[zigzag]"
+   ]
+  },
+  {
+   "name": "dv_0_Wv_0",
+   "phase": "bwd",
+   "tilings": [
+    "repl",
+    "repl (u:Xn_0P)",
+    "repl (u:dV_0P)",
+    "u->e",
+    "u->h",
+    "u->s",
+    "u->s[zigzag]"
+   ]
+  },
+  {
+   "name": "dk_0_Xn_0",
+   "phase": "bwd",
+   "tilings": [
+    "repl",
+    "repl (u:dK_0P)",
+    "u->e",
+    "u->h",
+    "u->s",
+    "u->s[zigzag]"
+   ]
+  },
+  {
+   "name": "dk_0_Wk_0",
+   "phase": "bwd",
+   "tilings": [
+    "repl",
+    "repl (u:Xn_0P)",
+    "repl (u:dK_0P)",
+    "u->e",
+    "u->h",
+    "u->s",
+    "u->s[zigzag]"
+   ]
+  },
+  {
+   "name": "dq_0_Xn_0",
+   "phase": "bwd",
+   "tilings": [
+    "repl",
+    "repl (u:dQ_0P)",
+    "u->e",
+    "u->h",
+    "u->s",
+    "u->s[zigzag]"
+   ]
+  },
+  {
+   "name": "dq_0_Wq_0",
+   "phase": "bwd",
+   "tilings": [
+    "repl",
+    "repl (u:Xn_0P)",
+    "repl (u:dQ_0P)",
+    "u->e",
+    "u->h",
+    "u->s",
+    "u->s[zigzag]"
+   ]
+  },
+  {
+   "name": "acc_Xn_0",
+   "phase": "bwd",
+   "tilings": [
+    "repl",
+    "repl (u:dXn_0P)",
+    "repl (u:dXn_0_k_0P)",
+    "repl (u:dXn_0_q_0P)",
+    "u->e",
+    "u->s",
+    "u->s[zigzag]"
+   ]
+  },
+  {
+   "name": "dnorm1_0_X0",
+   "phase": "bwd",
+   "tilings": [
+    "repl",
+    "u->s",
+    "u->s[zigzag]"
+   ]
+  },
+  {
+   "name": "dnorm1_0_g1_0",
+   "phase": "bwd",
+   "tilings": [
+    "repl",
+    "repl (u:X0P)",
+    "repl (u:dXn_0_accP)",
+    "repl (u:rstd1_0P)",
+    "u->e",
+    "u->s",
+    "u->s[zigzag]"
+   ]
+  },
+  {
+   "name": "acc_X0",
+   "phase": "bwd",
+   "tilings": [
+    "repl",
+    "repl (u:dX0P)",
+    "repl (u:dX2_0_accP)",
+    "repl (u:dX2_0_accP;u:dX0P)",
+    "u->e",
+    "u->s",
+    "u->s[zigzag]"
+   ]
+  },
+  {
+   "name": "opt_g1_0",
+   "phase": "opt",
+   "tilings": null
+  },
+  {
+   "name": "opt_Wq_0",
+   "phase": "opt",
+   "tilings": null
+  },
+  {
+   "name": "opt_Wk_0",
+   "phase": "opt",
+   "tilings": null
+  },
+  {
+   "name": "opt_Wv_0",
+   "phase": "opt",
+   "tilings": null
+  },
+  {
+   "name": "opt_Wo_0",
+   "phase": "opt",
+   "tilings": null
+  },
+  {
+   "name": "opt_g2_0",
+   "phase": "opt",
+   "tilings": null
+  },
+  {
+   "name": "opt_Wup_0",
+   "phase": "opt",
+   "tilings": null
+  },
+  {
+   "name": "opt_Wgate_0",
+   "phase": "opt",
+   "tilings": null
+  },
+  {
+   "name": "opt_Wdown_0",
+   "phase": "opt",
+   "tilings": null
+  }
+ ],
+ "resident": {
+  "g1_0": [
+   "u:R",
+   "u:S(e)"
+  ],
+  "Wq_0": [
+   "u:R",
+   "u:S(d)",
+   "u:S(e)",
+   "u:S(h)"
+  ],
+  "Wk_0": [
+   "u:R",
+   "u:S(d)",
+   "u:S(e)",
+   "u:S(h)"
+  ],
+  "Wv_0": [
+   "u:R",
+   "u:S(d)",
+   "u:S(e)",
+   "u:S(h)"
+  ],
+  "Wo_0": [
+   "u:R",
+   "u:S(e)",
+   "u:S(h)"
+  ],
+  "g2_0": [
+   "u:R",
+   "u:S(e)"
+  ],
+  "Wup_0": [
+   "u:R",
+   "u:S(e)",
+   "u:S(f)"
+  ],
+  "Wgate_0": [
+   "u:R",
+   "u:S(e)",
+   "u:S(f)"
+  ],
+  "Wdown_0": [
+   "u:R",
+   "u:S(e)",
+   "u:S(f)"
+  ]
+ }
+}

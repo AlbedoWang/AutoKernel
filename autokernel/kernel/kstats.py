@@ -1,0 +1,303 @@
+"""Work and data-movement statistics of a KernelPlan, shared by feasible.py and cost.py.
+
+Every node of the kernel graph is evaluated by every CTA over the CTA's extent of the node's axes
+(grid axes: the grid tile; looped / split axes: the CTA's whole looped range; whole axes: the full
+extent), so redundant per-tile recomputation (a statistic lacking a grid axis, an A-side prologue
+recomputed for every N tile) is counted, not assumed away.
+"""
+from __future__ import annotations
+
+import json
+import math
+import os
+from dataclasses import dataclass, field
+
+from autokernel.kernel.expr import Binary, Const, Mask, Reduce, Tensor, Unary, axes_of, struct_key, walk
+from autokernel.kernel.kir import DTYPE_BYTES, KernelPlan, _dot_operands, _dots, _grid_tile, _split_tile, _tile_extent
+
+from autokernel.paths import arch_dir  # noqa: E402
+
+ARCH_DIR = arch_dir()                   # data/arch: sm90.json + per-machine overlays
+_ARCH = {}
+SFU_FNS = {"exp": 1, "exp2": 1, "log": 1, "log2": 1, "sqrt": 1, "rsqrt": 1, "inv": 1, "sigmoid": 2, "silu": 2, "tanh": 1}
+
+
+def arch(name="sm90"):
+    """the GPU architecture's constants, overlaid with the current machine's measured ones
+    (arch/machine_<$AK_MACHINE>.json: loaded-HBM curve, hook calibration, ...)"""
+    mach = os.environ.get("AK_MACHINE", "h200x2")
+    key = (name, mach)
+    if key not in _ARCH:
+        a = json.load(open(os.path.join(ARCH_DIR, f"{name}.json")))
+        over = os.path.join(ARCH_DIR, f"machine_{mach}.json")
+        if os.path.exists(over):
+            a = {**a, **json.load(open(over))}
+        _ARCH[key] = a
+    return _ARCH[key]
+
+
+@dataclass
+class Dot:
+    reduce: object
+    m_axes: tuple
+    n_axes: tuple
+    batch_axes: tuple
+    k_axis: str
+    a_from_regs: bool              # RS-WGMMA: the A operand is produced in registers (computed)
+    tile_m: int
+    tile_n: int
+    tile_k: int
+    batch_tile: int
+    flops_cta: float               # 2 * per-CTA extents of the dot domain (padded M)
+    flops_cta_raw: float
+    wg_split: str = None           # which side the consumer warpgroups split: "m" | "n" | None
+    inst_n: int = 0                # N of the WGMMA instruction: sibling dots (same A operand, same K loop) are
+                                   # issued as one instruction over their concatenated B tiles (<= 256)
+    a_shared: bool = False         # a sibling after the first: its A operand is the group's (no extra smem read)
+
+
+@dataclass
+class Operand:
+    name: str
+    axes: tuple
+    esize: int
+    residency: str
+    tile_elems: int                # one CTA iteration's tile (serial axes at their serial tile)
+    cta_elems: int                 # everything one CTA reads of it (serial axes over the CTA's whole range)
+    full_elems: int
+    loads: int = 1                 # how many stages stream it (a two-pass loop reads its streamed operands twice)
+    frac: float = 1.0              # fraction of its looped range actually visited (causal tile skipping)
+
+
+@dataclass
+class KStats:
+    P: int                         # CTAs (grid tiles x split parts)
+    iters: int                     # serial iterations per CTA (product over serial axes; split: per part)
+    grid_counts: dict              # grid axis -> number of tiles (in map order)
+    operands: list
+    out_bytes: int
+    out_tile_elems: int
+    dots: list
+    ew_ops: float
+    sfu_ops: float
+    rescale_ops: float
+    state_regs: int                # fp32 carried-state registers per consumer thread (approx)
+    smem_mainloop: int
+    smem_resident: int
+    split: int
+    ws_bytes: int
+    looped: bool
+    meta: dict = field(default_factory=dict)
+
+
+def cta_extent(plan, a):
+    """elements of axis a one CTA covers over its whole lifetime (looped axes over their range)"""
+    r = plan.roles.get(a, "whole")
+    kg = plan.kg
+    if r == "grid":
+        return _grid_tile(plan.gpu, a)
+    if r == "split":
+        return _split_tile(plan.gpu, a)
+    return kg.axes[a]
+
+
+def _esize(kg, name):
+    bt = kg.inputs.get(name)
+    dt = kg.dtypes.get(name, bt.dtype if bt is not None else "bf16")
+    return DTYPE_BYTES.get(dt, 2)
+
+
+def analyze(plan: KernelPlan, arch_name="sm90") -> KStats:
+    A = arch(arch_name)
+    kg = plan.kg
+    gpu = plan.gpu
+    cache = {}
+    grid = [t for t in gpu.map if t.unit != "p"]
+    grid_counts = {t.axis: kg.axes[t.axis] // t.tile for t in grid}
+    P = 1
+    for n in grid_counts.values():
+        P *= n                                            # split axes are grid-mapped: their parts are counted here
+    ser = dict(gpu.serial)
+    uses = stage_uses(plan)
+    stage_iters = []
+    for s, ids, names, axes in uses:
+        it = 1
+        for a in axes:
+            if a in ser:
+                it *= cta_extent(plan, a) // ser[a]
+        stage_iters.append(it)
+    iters = sum(stage_iters) if stage_iters else 1
+    acc_ids = {a.node.id for c in plan.contracts() for a in c.accs}
+    # causal tile skipping: a mask whose row axis is tiled (grid) and whose column axis is looped visits only
+    # the column tiles up to the diagonal: on average 1/2 + (row tile)/(2 x rows) of them
+    skip = []                                      # (row axis, col axis, fraction)
+    for n in kg.nodes():
+        if isinstance(n, Mask) and n.row_map[0] == "block" and n.col_map[0] == "block" and n.window is None:
+            r_, c_ = n.row_axis, n.col_axis
+            if plan.roles.get(r_) == "grid" and plan.roles.get(c_) in ("serial", "split") and kg.axes[r_] == kg.axes[c_]:
+                br = _grid_tile(gpu, r_)
+                skip.append((r_, c_, min(1.0, 0.5 + br / (2.0 * kg.axes[r_]))))
+
+    def visited(axes):
+        f = 1.0
+        for r_, c_, fr in skip:
+            if c_ in axes:
+                f *= fr
+        return f
+    if skip:
+        stage_iters = [max(1, int(round(it * min(fr for _, c_, fr in skip if c_ in axes)))) if any(c_ in axes for _, c_, _ in skip) else it
+                       for it, (_, _, _, axes) in zip(stage_iters, uses)]
+        iters = sum(stage_iters) if stage_iters else 1
+
+    def evals(nid):
+        """how many stage loops evaluate node nid (1 for accumulators, finalize-only and loop-free nodes)"""
+        if nid in acc_ids:
+            return 1
+        return max(1, sum(1 for _, ids, _, _ in uses if nid in ids))
+    # ---- operands
+    ops = []
+    for name, bt in kg.inputs.items():
+        es = _esize(kg, name)
+        tile = cta = full = 1
+        for a in bt.axes:
+            tile *= _tile_extent(gpu, plan.roles, kg, a)
+            cta *= cta_extent(plan, a)
+            full *= kg.axes[a]
+        res = plan.residency.get(name)
+        loads = sum(1 for _, _, names, axes in uses if name in names and set(bt.axes) & axes)
+        ops.append(Operand(name, tuple(bt.axes), es, res.kind if res else "register", tile, cta, full, max(1, loads),
+                           visited(set(bt.axes)) if res and res.kind == "streamed" else 1.0))
+    out_bytes = 0
+    out_tile = 0
+    for name, e in kg.roots.items():
+        el = 1
+        tel = 1
+        for a in axes_of(e, cache):
+            el *= kg.axes[a]
+            tel *= cta_extent(plan, a)
+        out_bytes += el * DTYPE_BYTES.get(kg.dtypes.get(name, "bf16"), 2)
+        out_tile = max(out_tile, tel)
+    # ---- dots (MMA) and elementwise work
+    dots = []
+    dot_a_keys = []
+    dot_prod_ids = set()
+    prologue_ops = 0.0
+    wg_axis = plan.cta.map[0].axis if plan.cta.map else None
+    prefer_m = wg_axis or (grid[0].axis if grid else None)
+    pattern = plan.cta.get("pattern", "coop")
+    for fs, r in _dots(kg, cache, prefer_m):
+        d = _dot_operands(fs, r, cache, prefer_m=prefer_m)
+        exA = set(axes_of(d["A"], cache)) - {r.axis}
+        exB = set(axes_of(d["B"], cache)) - {r.axis}
+        batch = tuple(sorted(exA & exB))
+        m_ax = tuple(sorted(exA - exB))
+        n_ax = tuple(sorted(exB - exA))
+        tm = math.prod(_tile_extent(gpu, plan.roles, kg, a) for a in m_ax) if m_ax else 1
+        tn = math.prod(_tile_extent(gpu, plan.roles, kg, a) for a in n_ax) if n_ax else 1
+        tk = _tile_extent(gpu, plan.roles, kg, r.axis)
+        tb = math.prod(_tile_extent(gpu, plan.roles, kg, a) for a in batch) if batch else 1
+        dom = set(exA | exB | {r.axis})
+        raw = 2.0 * math.prod(cta_extent(plan, a) for a in dom)
+        # every WGMMA issues M = 64 rows per warpgroup: a narrower M tile (per warpgroup) is padded
+        split = "m" if wg_axis in m_ax else ("n" if wg_axis in n_ax else None)
+        wgs = max(1, int(plan.cta.get("consumer_wgs", 1)))
+        m_wg = tm // wgs if (split == "m" and pattern != "pingpong") else tm
+        g = A["wgmma"]["m"]
+        m_wg_pad = max(g, -(-m_wg // g) * g)
+        padded = raw * m_wg_pad / max(1, m_wg)
+        a_regs = bool(d["pro_A"]) or not isinstance(d["A"], Tensor)
+        k_ev = evals(r.id) * visited(dom)
+        dots.append(Dot(r, m_ax, n_ax, batch, r.axis, a_regs, tm, tn, tk, tb, padded * k_ev, raw * k_ev, split))
+        dot_a_keys.append((struct_key(d["A"]), r.axis, m_ax, batch, split))
+        # the product tree is the MMA; its extra factors are the prologue (one multiply per operand element,
+        # recomputed by every CTA that loads the tile)
+        dot_prod_ids |= {x.id for x in _mul_spine(r.x)}
+        for side, pro in (("A", d["pro_A"]), ("B", d["pro_B"])):
+            if pro:
+                side_axes = set(axes_of(d[side], cache)) | {r.axis}
+                prologue_ops += len(pro) * float(P) * math.prod(cta_extent(plan, a) for a in side_axes)
+    groups = {}
+    for d, k in zip(dots, dot_a_keys):
+        groups.setdefault(k, []).append(d)
+    for ds in groups.values():
+        n_inst = min(int(A["wgmma"]["n_max"]) if "n_max" in A["wgmma"] else 256, sum(d.tile_n for d in ds))
+        for i, d in enumerate(ds):
+            d.inst_n = max(d.tile_n, n_inst)
+            d.a_shared = i > 0
+    ew = prologue_ops
+    sfu = 0.0
+    dot_reduce_ids = {d.reduce.id for d in dots}
+    for n in kg.nodes():
+        if isinstance(n, (Tensor, Const)):
+            continue
+        if n.id in dot_prod_ids:
+            continue
+        if isinstance(n, Reduce):
+            if n.id in dot_reduce_ids:
+                continue
+            if n.op == "sum" and n.x.id in dot_reduce_ids:
+                continue                       # sum over an outer contraction axis of a dot: the MMA accumulates
+            dom = axes_of(n.x, cache)
+        else:
+            dom = axes_of(n, cache)
+        cnt = float(P) * math.prod(cta_extent(plan, a) for a in dom) * evals(n.id) * visited(set(dom))
+        if isinstance(n, Unary) and n.fn in SFU_FNS:
+            sfu += cnt * SFU_FNS[n.fn]
+        else:
+            ew += cnt
+    # online rescale: every coupled field is multiplied by alpha once per serial iteration
+    rescale = 0.0
+    state_elems = 0
+    for (s, _, _, _), it in zip(uses, stage_iters):
+        for c in [s.contract] + ([s.inner_contract] if s.inner_contract else []):
+            for a in c.accs:
+                el = math.prod(_tile_extent(gpu, plan.roles, kg, x) for x in axes_of(a.node, cache)) or 1
+                in_mma = a.node.id in dot_reduce_ids or (a.node.op == "sum" and a.node.x.id in dot_reduce_ids)
+                if not in_mma:                           # a dot's field is its MMA accumulator (counted there)
+                    state_elems += el
+                if a.norm is not None:
+                    rescale += float(P) * it * el
+    threads = A["threads_per_wg"] * max(1, int(plan.cta.get("consumer_wgs", 1)))
+    state_regs = -(-state_elems // threads)
+    stages = int(gpu.get("stages", 3))
+    smem_main = sum(o.tile_elems * o.esize for o in ops if o.residency == "streamed") * stages
+    smem_res = sum(o.tile_elems * o.esize for o in ops if o.residency == "smem")
+    return KStats(P, iters, grid_counts, ops, out_bytes, out_tile, dots, ew, sfu, rescale, state_regs, smem_main,
+                  smem_res, plan.split, plan.ws_bytes, bool(ser), meta=dict(stages=stages))
+
+
+def stage_uses(plan):
+    """per stage: (stage, ids of the nodes its loop evaluates, names of the tensors it reads, its loop axes).
+    A stage evaluates the operand subgraphs of its accumulators down to other accumulators (state of the
+    same stage, or final values of earlier stages)."""
+    from autokernel.kernel.expr import children
+    acc_ids = {a.node.id for c in plan.contracts() for a in c.accs}
+    out = []
+    for s in plan.stages:
+        ids, names = set(), set()
+        for c in [s.contract] + ([s.inner_contract] if s.inner_contract else []):
+            for a in c.accs:
+                stack = [a.node.x]
+                while stack:
+                    x = stack.pop()
+                    if x.id in ids or x.id in acc_ids:
+                        continue
+                    ids.add(x.id)
+                    if isinstance(x, Tensor):
+                        names.add(x.name)
+                    stack += children(x)
+        axes = {s.axis} | ({s.inner_axis} if s.inner_axis else set())
+        out.append((s, ids, names, axes))
+    return out
+
+
+def _mul_spine(e):
+    """the multiply nodes forming the product tree of a dot operand (not the factors themselves)"""
+    out = []
+    stack = [e]
+    while stack:
+        x = stack.pop()
+        if isinstance(x, Binary) and x.op == "mul":
+            out.append(x)
+            stack += [x.a, x.b]
+    return out

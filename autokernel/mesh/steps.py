@@ -1,0 +1,355 @@
+"""Mesh-level serial loops.
+
+An op tiled with serial (x, c, D, dist) needs all of axis x along the mesh dims D but consumes it in
+T = gsize(D) * c steps: the unit with group index i processes, at step s, chunk s % c of block (i + s // c) mod f.
+Everything else is derived:
+  visiting inputs   the tensors carrying x that the map does not cut along D: their block rotates every c steps
+                    (fetched from the block's owner or from the previous holder: StepReal.route)
+  rule 2 accumulate an output without x whose expression reduces over x: the reduce's contract is carried across
+                    steps on the unit (ring attention: (m, l, acc))
+  rule 3 partial    a visiting output that is partial over a contraction the map cuts along D: each step produces
+                    a partial of one block; it is merged by the partial's contract at the block owner (owner_acc),
+                    travels with the block (carry) or stays partial for a later collective (collective)
+  rule 4 store      an output carrying x: each step writes one chunk of it
+Masked steps (causal attention: every key of the chunk after every query of the unit) are skipped.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+from autokernel.mesh.ir import Graph, Illegal, Layout, Op, Tiling, Unsupported, _project_map, bytes_local, layout_of, visiting
+from autokernel.mesh.partial import merge_label, op_kernel_graph, partial_contract, root_of
+from autokernel.mesh.regions import axis_pieces, owned, ranges_of, sub_ranges
+
+
+@dataclass(frozen=True)
+class StepReal:
+    route: str = "owner"              # owner | neighbor: where a visiting block is fetched from
+    merge_site: str = "collective"    # collective | owner_acc | carry: where rule-3 partials are merged
+
+
+@dataclass
+class StepPlan:
+    op: str
+    axis: str
+    chunks: int
+    along: tuple
+    dist: object
+    f: int
+    T: int
+    visiting: tuple
+    arrive: tuple                     # visiting inputs
+    ins_first: dict                   # input -> Layout required at step 0 (what the outer schedule sees)
+    out_rule: dict                    # output -> accumulate | partial | store
+    contract: dict                    # output -> Contract over x (accumulate) or over the partial axis (partial); None = plain sum (op does not lower)
+    partial_axis: dict                # output -> contraction axis it is partial over (rule 3)
+    skip: frozenset = field(default_factory=frozenset)       # (rank, step) pairs fully masked
+
+    def block_at(self, i, s):
+        """(block, chunk) the unit with group index i processes at step s"""
+        return (i + s // self.chunks) % self.f, s % self.chunks
+
+
+def step_x_ranges(g: Graph, sp: StepPlan, r: int, s: int):
+    """global intervals of x that rank r processes at step s"""
+    b, j = sp.block_at(g.mesh.index_in(r, sp.along), s)
+    return sub_ranges(axis_pieces(g.axes[sp.axis].size, sp.f, b, sp.dist), j, sp.chunks)
+
+
+def derive_steps(g: Graph, op: Op, tl: Tiling) -> StepPlan:
+    x, c, D, dist = tl.mesh_serial
+    if op.kind in ("attention", "attention_bwd") and op.spec.get("score_parts"):
+        raise Unsupported(f"{op.name}: a serial loop of a multi-part-score attention (MLA's absorbed form: no step kernel)")
+    f = g.mesh.gsize(D)
+    vis = tuple(visiting(g, op, tl, x, D))
+    for t in op.inputs + op.outputs:
+        ta = g.tensor_axis_containing(t, x, op)[0]
+        if ta is not None and g.axes[ta].parts:
+            raise Unsupported(f"not implemented: {t} carrying the serial axis {x} inside the composite axis {ta}")
+    ins_first = {t: layout_of(g, t, tl, "in", step=0) for t in op.inputs}
+    arrive = tuple(t for t in op.inputs if t in vis)
+    base = tl.base()
+    kg = op_kernel_graph(g, op)
+    out_rule, contract, paxis = {}, {}, {}
+    for o in op.outputs:
+        has_x = g.tensor_axis_containing(o, x, op)[0] is not None
+        if o not in vis:
+            if x in op.out_contract(o):
+                out_rule[o] = "accumulate"
+                contract[o] = partial_contract(g, op, o, x)
+                if contract[o] is None and op.merge_of(x) != "sum":
+                    raise Illegal(f"{op.name}: {o} accumulates over {x} with a declared {op.merge_of(x)} merge")
+            elif has_x:
+                out_rule[o] = "store"
+                _no_reduce_over(kg, o, x)
+            else:
+                raise Illegal(f"{op.name}: output {o} does not depend on the serial axis {x}")
+            continue
+        blay = _project_map(g, o, base, "out")
+        Dt = [u for u in D if blay.state(u).kind == "P"]
+        if Dt:
+            if len(Dt) != len(D):
+                raise Illegal(f"{op.name}: {o} partial on only some serial dims (redundant work)")
+            overs = {blay.state(u).over for u in D}
+            if len(overs) != 1:
+                raise Illegal(f"{op.name}: {o} partial over several axes along the serial dims")
+            a = overs.pop()
+            out_rule[o] = "partial"
+            paxis[o] = a
+            contract[o] = partial_contract(g, op, o, a)
+            if contract[o] is None and op.merge_of(a) != "sum":
+                raise Illegal(f"{op.name}: {o} partial with a declared {op.merge_of(a)} merge")
+        else:
+            out_rule[o] = "store"
+            _no_reduce_over(kg, o, x)
+    sp = StepPlan(op.name, x, c, tuple(D), dist, f, f * c, vis, arrive, ins_first, out_rule, contract, paxis)
+    sp.skip = masked_steps(g, op, tl, sp)
+    return sp
+
+
+def _no_reduce_over(kg, o, x):
+    """an output written chunk by chunk must not need a reduction over x (that would need the whole fold first)"""
+    if kg is None:
+        return
+    from autokernel.kernel.expr import Reduce, walk
+    if any(isinstance(n, Reduce) and n.axis == x for n in walk(root_of(kg, o))):
+        raise Illegal(f"{o}: written per chunk of {x} but reduces over {x}")
+
+
+def masked_steps(g: Graph, op: Op, tl: Tiling, sp: StepPlan):
+    """(rank, step) pairs whose chunk is fully masked by a causal mask: every key after every query"""
+    if op.kind not in ("attention", "attention_bwd") or not op.spec.get("causal"):
+        return frozenset()
+    qax, kax = op.spec.get("query_axis", "s"), op.spec.get("key_axis", "k")
+    if sp.axis not in (qax, kax):
+        return frozenset()
+    q_t, k_t = op.inputs[0], op.inputs[1]
+    out = set()
+    for r in range(g.mesh.world):
+        for s in range(sp.T):
+            xr = step_x_ranges(g, sp, r, s)
+            if sp.axis == kax:
+                rows = ranges_of(owned(g, sp.ins_first[q_t], r), g.tensor_axis_containing(q_t, qax, op)[0])
+                cols = xr
+            else:
+                rows = xr
+                cols = ranges_of(owned(g, sp.ins_first[k_t], r), g.tensor_axis_containing(k_t, kax, op)[0])
+            if rows and cols and min(lo for lo, _ in cols) > max(hi - 1 for _, hi in rows):
+                out.add((r, s))
+    return frozenset(out)
+
+
+def step_layout(g: Graph, tl: Tiling, t: str, s: int) -> Layout:
+    """the layout a visiting input is required in at step s"""
+    return layout_of(g, t, tl, "in", step=s)
+
+
+def step_source(sp: StepPlan, tl: Tiling, g: Graph, t: str, s: int, route: str) -> Layout:
+    """the layout the step-s block of visiting input t is fetched from: its owner's copy (step 0) or the copy the
+    previous holder used c steps earlier"""
+    if route == "owner" or s < 2 * sp.chunks:
+        return sp.ins_first[t]
+    return step_layout(g, tl, t, s - sp.chunks)
+
+
+def out_layout(g: Graph, tl: Tiling, o: str, real: StepReal = None) -> Layout:
+    return layout_of(g, o, tl, "out", merge_site=(real or StepReal()).merge_site)
+
+
+def label_of(g: Graph, op: Op, sp: StepPlan, o: str) -> str:
+    if sp.out_rule[o] == "partial":
+        return merge_label(g, op, o, sp.partial_axis[o])
+    if sp.out_rule[o] == "accumulate":
+        return merge_label(g, op, o, sp.axis)
+    return ""
+
+
+# ----------------------------------------------------------------------------------------------- step programs
+# One structure for every way a transfer is spread over the steps of a computation: a mesh-level serial loop (ring /
+# streamed op, T = f * c steps), a gather absorbed into its consumer (own rows first, then each foreign block in c
+# chunks), a reduce-scatter absorbed into its producer (the peers' blocks first, each pushed when done), a partial sum
+# folded into its consumer (the peers' addends arrive while the own one is used), and a one-shot exchange.  A step
+# program lists, per rank and step, the pieces that must land before the step's work (fetch) and the pieces its result
+# sends (deliver).  price/steps.program_time prices every program with one timeline; the executor runs the same
+# pieces (runtime/step_exec.py).
+
+
+@dataclass(frozen=True)
+class Piece:
+    """one block moved by a step program"""
+    tensor: str
+    src: tuple                        # source rank(s); several: their partials are merged on arrival
+    dst: int
+    nbytes: int
+    merge: str = ""                   # "" a copy | the merge label of a partial (sum | lse | ...)
+
+
+@dataclass(frozen=True)
+class Step:
+    s: int
+    fetch: tuple = ()                 # Pieces that land before the step's work
+    deliver: tuple = ()               # Pieces the step's result sends
+    skip: bool = False                # fully masked: no work, nothing fetched from the owner
+    rows: int = 0                     # edge programs: rows of the boundary tensor the step's work covers
+
+
+@dataclass
+class StepProgram:
+    source: str                       # serial | gather | scatter | fold | exchange
+    T: int
+    steps: dict                       # rank -> tuple(Step)
+    plan: StepPlan = None             # serial programs: the derived step plan
+    tensor: str = ""                  # edge programs: the boundary tensor
+    group: tuple = ()                 # mesh dims the pieces move along
+    chunks: int = 1
+
+    def fetch_bytes(self, r):
+        return sum(p.nbytes for st in self.steps[r] for p in st.fetch)
+
+    def deliver_bytes(self, r):
+        return sum(p.nbytes for st in self.steps[r] for p in st.deliver)
+
+    def key(self):
+        """names-free identity of the program's communication structure (measurements carry over across plans):
+        source, steps, and per step the sorted piece sizes and merges of rank 0"""
+        r0 = min(self.steps)
+        return (self.source, self.T, self.chunks, len(self.steps),
+                tuple((st.skip, st.rows, tuple(sorted((p.nbytes, p.merge) for p in st.fetch)),
+                       tuple(sorted((p.nbytes, p.merge) for p in st.deliver))) for st in self.steps[r0]))
+
+
+def derive_program(g: Graph, op: Op, tl: Tiling, real: StepReal, sp: StepPlan = None) -> StepProgram:
+    """the step program of a serial tiling under its step realization: per rank and step the visiting blocks fetched
+    (from the owner or the previous holder) and the rule-3 partials delivered (to the block owner or the next unit)"""
+    from autokernel.mesh.transfer import derive_transfer
+    sp = sp or derive_steps(g, op, tl)
+    route, site = real.route, real.merge_site or "collective"
+    world = range(g.mesh.world)
+    fetch = {}
+    for s in range(sp.chunks, sp.T):
+        for t in sp.arrive:
+            tr = derive_transfer(g, t, step_source(sp, tl, g, t, s, route), step_layout(g, tl, t, s))
+            for r in world:
+                b = tr.bytes_in(g, r) // sp.chunks
+                if b > 0:
+                    srcs = tuple(sorted({m.src for m in tr.moves if m.dst == r}))
+                    fetch.setdefault((r, s), []).append(Piece(t, srcs, r, b))
+    partial = [o for o, rr in sp.out_rule.items() if rr == "partial"]
+    block = {}
+    if partial and site in ("owner_acc", "carry"):
+        for o in partial:
+            if site == "carry":
+                n = bytes_local(g, layout_of(g, o, tl.base(), "out")) // g.tensors[o].esize
+                c = sp.contract.get(o)
+                inner = [g.axes[a].size for a in g.tensors[o].axes if g.axes[a].has("inner")]
+                extra = 2 * n // inner[0] if (c is not None and any(a.kind == "max" for a in c.accs) and inner) else 0
+                block[o] = 4 * (n + extra) // sp.T
+            else:
+                block[o] = bytes_local(g, layout_of(g, o, tl.base(), "out")) // sp.T
+    steps = {}
+    for r in world:
+        i = g.mesh.index_in(r, sp.along)
+        row = []
+        for s in range(sp.T):
+            masked = (r, s) in sp.skip
+            fp = tuple(fetch.get((r, s), ())) if not (masked and route == "owner") else ()
+            dl = ()
+            if block and not (masked and site == "owner_acc") and s >= sp.chunks:
+                b_, _ = sp.block_at(i, s)
+                dl = tuple(Piece(o, (r,), _block_holder(g, sp, r, b_, s, site), block[o], label_of(g, op, sp, o))
+                           for o in partial)
+            row.append(Step(s, fp, dl, masked))
+        steps[r] = tuple(row)
+    return StepProgram("serial", sp.T, steps, sp, group=tuple(sp.along), chunks=sp.chunks)
+
+
+def _block_holder(g, sp, r, b, s, site):
+    """the rank a step's partial of block b goes to: the block's owner, the unit that processes block b at step 0
+    (owner_acc), or the unit that processes block b next (carry: group index one lower)"""
+    grp = g.mesh.group(r, sp.along)
+    idx = {g.mesh.index_in(q, sp.along): q for q in grp}
+    if site == "carry":
+        return idx[(g.mesh.index_in(r, sp.along) - 1) % len(grp)]
+    return idx[b % len(grp)]
+
+
+def _rank_pieces(g, tr, r):
+    """the moves of a transfer into rank r: [(source ranks, bytes)] in source order"""
+    from autokernel.mesh.regions import nbytes
+    by = {}
+    for mv in tr.moves:
+        if mv.dst == r:
+            by.setdefault(mv.src, 0)
+            by[mv.src] += nbytes(g, tr.tensor, mv.region)
+    return sorted(by.items())
+
+
+def gather_program(g: Graph, tr, chunks=1, rows=0) -> StepProgram:
+    """a gather absorbed into its consumer (stream): every rank first works on its own rows (`chunks` steps, nothing
+    to fetch), then on each foreign block in `chunks` pieces as they land.  rows: rows of the gathered tensor per
+    block (the work of one step covers rows // chunks of them)"""
+    c = max(1, chunks)
+    steps = {}
+    for r in range(g.mesh.world):
+        row = [Step(j, rows=rows // c) for j in range(c)]
+        for src, b in _rank_pieces(g, tr, r):
+            for j in range(c):
+                row.append(Step(len(row), (Piece(tr.tensor, (src,), r, b // c),), rows=rows // c))
+        steps[r] = tuple(row)
+    T = max(len(v) for v in steps.values())
+    return StepProgram("gather", T, steps, tensor=tr.tensor, group=tuple(tr.group), chunks=c)
+
+
+def scatter_program(g: Graph, tr, chunks=1, rows=0) -> StepProgram:
+    """a reduce-scatter absorbed into its producer (push): every rank computes the peers' blocks first, each in
+    `chunks` pieces, and delivers each piece to the block's owner as it completes; then its own block, whose rows
+    add the received pieces.  tr: the transfer from the producer's partial to the row-sharded layout"""
+    c = max(1, chunks)
+    from autokernel.mesh.regions import nbytes
+    owners = {}
+    for mv in tr.moves:
+        owners.setdefault(mv.src, {}).setdefault(mv.dst, 0)
+        owners[mv.src][mv.dst] += nbytes(g, tr.tensor, mv.region)
+    steps = {}
+    for r in range(g.mesh.world):
+        row = []
+        for dst, b in sorted(owners.get(r, {}).items()):
+            for j in range(c):
+                row.append(Step(len(row), (), (Piece(tr.tensor, (r,), dst, b // c, tr.merge or "sum"),), rows=rows // c))
+        for j in range(c):
+            row.append(Step(len(row), rows=rows // c))
+        steps[r] = tuple(row)
+    T = max(len(v) for v in steps.values())
+    return StepProgram("scatter", T, steps, tensor=tr.tensor, group=tuple(tr.group), chunks=c)
+
+
+def fold_program(g: Graph, tr) -> StepProgram:
+    """a partial merged inside its consumer: the own addend is used first, then each peer's addend as it arrives
+    (pushed into the consumer's slots or read by the consumer itself)"""
+    steps = {}
+    for r in range(g.mesh.world):
+        row = [Step(0)]
+        for src, b in _rank_pieces(g, tr, r):
+            row.append(Step(len(row), (Piece(tr.tensor, (src,), r, b, tr.merge or "sum"),)))
+        steps[r] = tuple(row)
+    T = max(len(v) for v in steps.values())
+    return StepProgram("fold", T, steps, tensor=tr.tensor, group=tuple(tr.group))
+
+
+def byte_program(source, W, piece_bytes, chunks=1, merge="", tensor=""):
+    """the same programs from byte counts only (a kernel's boundary hooks know the boundary tensor's size, not its
+    layouts): W ranks, every rank receiving (gather, fold, exchange) or sending (scatter) W - 1 pieces of
+    piece_bytes per peer, split in `chunks`"""
+    c = max(1, chunks)
+    steps = {}
+    for r in range(W):
+        peers = [q for q in range(W) if q != r]
+        if source == "scatter":
+            row = [Step(k * c + j, (), (Piece(tensor, (r,), q, piece_bytes // c, merge or "sum"),))
+                   for k, q in enumerate(peers) for j in range(c)] + [Step(len(peers) * c + j) for j in range(c)]
+        else:
+            row = [Step(j) for j in range(c)]
+            row += [Step(c + k * c + j, (Piece(tensor, (q,), r, piece_bytes // c, merge),)) for k, q in enumerate(peers)
+                    for j in range(c)]
+        steps[r] = tuple(row)
+    return StepProgram(source, W * c, steps, tensor=tensor, chunks=c)

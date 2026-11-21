@@ -1,0 +1,21 @@
+{
+ "name": "h200x2",
+ "hbm_stream": {
+  "peak": 4400000000000.0,
+  "latency": 1.9e-06,
+  "p": 3.0
+ },
+ "hbm_stream_note": "loaded-latency HBM curve for kernels streaming operands through deep cp.async/TMA rings (fit 2026-11-10 to the generated split-KV decode on h200: 96 KB/SM in flight -> 4.06 TB/s, 128 KB/SM -> 4.21 TB/s); the machine json curve (0.4 us, 4.14 TB/s) is an idle-latency probe and saturates far too early to rank pipeline depth / occupancy",
+ "hook_cal": {
+  "rread": {
+   "fixed_s": 5.5e-06,
+   "bw": 345000000000.0,
+   "overlap": 0.3
+  },
+  "lamport": {
+   "fixed_s": 1.5e-06,
+   "push_bw": 289000000000.0
+  }
+ },
+ "hook_cal_note": "h200x2 NV18 pair: all-reduce absorbed into an ew / row consumer, fit to 2-GPU end-to-end runs of single-kernel C3 plans (M 8 / 128 / 2048, add+rmsnorm over H 8192, graph replay, 2026-11-10) minus the measured kernel bodies. rread (in-kernel barrier, pull): fixed 5.5 us, pull 345 GB/s, 0.3 of the shorter of body / pull exposed. lamport (push own partial, poll local slots): fixed 1.5 us, push 289 GB/s (least squares over M 128 / 2048) (NVLink writes from 16-byte stores are slower than pulls). Residuals <= 1.5 us at the six points."
+}

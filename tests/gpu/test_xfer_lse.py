@@ -1,0 +1,93 @@
+"""Coupled lse merges on 2-D meshes (runtime/xfer.XferExec with the statistic's source).  Every rank holds
+a normalized attention-output partial O_q (s, h, d) and its statistic L_q (s, h) over the partial group; the merged
+global output is O = sum_q exp(L_q - L) O_q with L = logsumexp_q L_q (computed densely here), and every rank's
+destination tile must equal its region.  The statistic alone (L) folds as a log-sum-exp.
+usage: torchrun --nproc_per_node=8 -m tests.gpu.test_xfer_lse"""
+import os
+
+import torch  # noqa: E402
+import torch.distributed as dist  # noqa: E402
+
+from autokernel.mesh.ir import Layout, P, R, S  # noqa: E402
+from autokernel.mesh.regions import full, owned  # noqa: E402
+from autokernel.mesh.transfer import derive_transfer  # noqa: E402
+from autokernel.runtime.xfer import RegionCopy, XferExec, groups  # noqa: E402
+from autokernel.workloads.transformer_layer import build  # noqa: E402
+
+
+def cases(names):
+    a, b = names
+
+    def lay(t, **st):
+        return Layout(t, "mesh", tuple((u, st.get(u, R)) for u in names))
+    lse = P("lse")
+    return [
+        ("b_lse_to_R", dict(**{a: S("h"), b: lse}), dict()),
+        ("b_lse_to_S", dict(**{a: S("h"), b: lse}), dict(**{b: S("h")})),
+        ("a_lse_to_S", dict(**{a: lse, b: S("s")}), dict(**{a: S("s"), b: S("s")})),
+        ("ab_lse_to_R", dict(**{a: lse, b: lse}), dict()),
+        ("ab_lse_to_S", dict(**{a: lse, b: lse}), dict(**{a: S("s"), b: S("h")})),
+    ], lay
+
+
+def main():
+    rank, world = int(os.environ["RANK"]), int(os.environ["WORLD_SIZE"])
+    torch.cuda.set_device(rank)
+    from autokernel.runtime.nccl_env import configure_nccl; configure_nccl()  # noqa: E702 (before NCCL init)
+    dist.init_process_group("nccl", device_id=torch.device("cuda", rank))
+    bad = 0
+    for shape in ((2, 4), (4, 2)):
+        g = build(L=1, M=64, e=32, h=8, d=4, f=64, mesh=(("a", shape[0]), ("b", shape[1])))
+        groups(g.mesh, rank)
+        names = g.mesh.names
+        cs, lay = cases(names)
+        for name, s_st, d_st in cs:
+            srcO, dstO = lay("O_0", **s_st), lay("O_0", **d_st)
+            srcL, dstL = lay("L_0", **s_st), lay("L_0", **d_st)
+            Rd = [names.index(u) for u, st in srcO.per_unit if st.kind == "R"]
+
+            def rep(q):
+                c = list(g.mesh.coords(q))
+                for i in Rd:
+                    c[i] = 0
+                return g.mesh.rank(tuple(c))
+            gO = [torch.randn(64, 8, 4, generator=torch.Generator().manual_seed(100 + rep(q))).cuda() for q in range(world)]
+            gL = [3 * torch.randn(64, 8, generator=torch.Generator().manual_seed(500 + rep(q))).cuda() for q in range(world)]
+            # dense reference: each distinct partial counts on the region it holds (-inf elsewhere)
+            Ls, Os = [], []
+            for q in range(world):
+                if rep(q) != q:
+                    continue
+                lq = torch.full((64, 8), -float("inf"), device="cuda")
+                oq = torch.zeros(64, 8, 4, device="cuda")
+                rl, ro = RegionCopy(full(g, "L_0"), owned(g, srcL, q)), RegionCopy(full(g, "O_0"), owned(g, srcO, q))
+                rl.put(lq, rl.take(gL[q]))
+                ro.put(oq, ro.take(gO[q]))
+                Ls.append(lq)
+                Os.append(oq)
+            Ls, Os = torch.stack(Ls), torch.stack(Os)
+            Lm = torch.logsumexp(Ls, 0)
+            Om = (torch.exp(Ls - Lm)[..., None] * Os).sum(0)
+            so = RegionCopy(full(g, "O_0"), owned(g, srcO, rank)).take(gO[rank]).to(torch.bfloat16).contiguous()
+            sl = RegionCopy(full(g, "L_0"), owned(g, srcL, rank)).take(gL[rank]).contiguous()
+            do = torch.empty(RegionCopy(full(g, "O_0"), owned(g, dstO, rank)).shape, device="cuda", dtype=torch.bfloat16)
+            dl = torch.empty(RegionCopy(full(g, "L_0"), owned(g, dstL, rank)).shape, device="cuda")
+            XferExec(g, derive_transfer(g, "O_0", srcO, dstO), rank).run(so, do, sl)
+            XferExec(g, derive_transfer(g, "L_0", srcL, dstL), rank).run(sl, dl)
+            eo = (do.float() - RegionCopy(full(g, "O_0"), owned(g, dstO, rank)).take(Om)).abs().max().item()
+            el = (dl - RegionCopy(full(g, "L_0"), owned(g, dstL, rank)).take(Lm)).abs().max().item()
+            e = torch.tensor([eo, el], device="cuda")
+            dist.all_reduce(e, op=dist.ReduceOp.MAX)
+            ok = e[0].item() < 3e-2 and e[1].item() < 1e-4
+            bad += not ok
+            if rank == 0:
+                print(f"{'x'.join(map(str, shape))} {name:12s} O {e[0].item():.1e} L {e[1].item():.1e} {'OK' if ok else 'FAIL'}",
+                      flush=True)
+    if rank == 0:
+        print("ALL OK" if bad == 0 else f"{bad} FAILED", flush=True)
+    dist.barrier()
+    os._exit(0 if bad == 0 else 1)
+
+
+if __name__ == "__main__":
+    main()

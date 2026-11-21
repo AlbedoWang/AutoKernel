@@ -1,0 +1,343 @@
+"""Plan JSON: the MILP solution as an executable plan.
+
+An exported plan is the mesh-level `schedule.Assignment` (tilings, parameter residency, input / output layouts, transfer
+realizations, keep / recompute, serial step realizations) plus `kernels` -- one record per generated kernel the solver
+chose (window ops, anchor, boundary layouts, modes and the code-generation spec of its kernel plan) -- and `programs`."""
+from __future__ import annotations
+
+from autokernel.mesh.ir import Dist, Layout, R, State, Tiling
+from autokernel.mesh.schedule import Assignment, Realization
+
+
+def layout_to_json(lay: Layout):
+    out = []
+    for u, st in lay.per_unit:
+        e = [u, st.kind, st.axis, st.dist.kind if st.dist else None, st.dist.arg if st.dist else None, st.merge]
+        if st.dist is not None and st.dist.rot:
+            e.append(st.dist.rot)                          # a ring step's rotated shard
+        out.append(e)
+    return out
+
+
+def layout_from_json(tname, d):
+    per = []
+    for e in d:
+        u, kind, axis, dk, da, merge = e[:6]
+        if kind == "R":
+            st = R
+        elif kind == "S":
+            st = State("S", axis, Dist(dk, da or "", e[6] if len(e) > 6 else 0))
+        else:
+            st = State("P", merge=merge)
+        per.append((u, st))
+    return Layout(tname, "mesh", tuple(sorted(per)))
+
+
+def tiling_to_json(t: Tiling):
+    d = dict(op=t.op, map=[[u, a, d.kind, d.arg] for u, a, d in t.map], accept_partial=[list(x) for x in t.accept_partial])
+    if t.mesh_serial:
+        x, c, D, dist = t.mesh_serial
+        d["serial"] = [x, c, list(D), dist.kind]
+    return d
+
+
+def tiling_from_json(d):
+    ser = ()
+    if d.get("serial"):
+        x, c, D, dk = d["serial"]
+        ser = ((x, c, tuple(D), Dist(dk)),)
+    return Tiling("mesh", d["op"], tuple((u, a, Dist(k, arg or "")) for u, a, k, arg in d["map"]), ser,
+                  accept_partial=tuple(tuple(x) for x in d.get("accept_partial", [])))
+
+
+def assignment_to_json(asg: Assignment):
+    return dict(
+        tilings={op: tiling_to_json(t) for op, t in asg.tilings.items()},
+        resident={w: layout_to_json(l) for w, l in asg.resident.items()},
+        input_layouts={t: layout_to_json(l) for t, l in asg.input_layouts.items()},
+        real={"|".join(k): dict(kind=r.kind, depth=r.depth, chunks=r.chunks, deferred=r.deferred) for k, r in asg.real.items()},
+        keep=["|".join(k) for k in asg.keep],
+        recompute=sorted(asg.recompute),
+        output_layouts={t: layout_to_json(l) for t, l in getattr(asg, "output_layouts", {}).items()},
+        folded=sorted(getattr(asg, "folded", set())),
+        **({"step_real": {op: dict(route=r.route, merge_site=r.merge_site, mover=getattr(r, "mover", "ce"),
+                                   **({"prog_key": r.prog_key, "pred_us": r.pred_us} if getattr(r, "prog_key", "") else {}))
+                          for op, r in asg.step_real.items()}} if getattr(asg, "step_real", None) else {}),
+    )
+
+
+def assignment_from_json(d):
+    asg = Assignment(
+        tilings={op: tiling_from_json(t) for op, t in d["tilings"].items()},
+        resident={w: layout_from_json(w, l) for w, l in d["resident"].items()},
+        input_layouts={t: layout_from_json(t, l) for t, l in d["input_layouts"].items()},
+        real={tuple(k.split("|")): Realization(**r) for k, r in d.get("real", {}).items()},
+        keep={tuple(k.split("|")) for k in d.get("keep", [])},
+        recompute=set(d.get("recompute", [])),
+    )
+    asg.output_layouts = {t: layout_from_json(t, l) for t, l in d.get("output_layouts", {}).items()}
+    asg.folded = set(d.get("folded", []))
+    from types import SimpleNamespace
+    asg.step_real = {op: SimpleNamespace(route=r["route"], merge_site=r["merge_site"], mover=r.get("mover", "ce"))
+                     for op, r in d.get("step_real", {}).items()}
+    return asg
+
+
+def assignment_from_solution(p, sol) -> Assignment:
+    """the MILP's picks as an Assignment; transfer realizations keyed as schedule.Transfer.key
+    (producer, tensor, str(dst)); the schedule's transfer set may split fwd/bwd phases of one key, so the
+    realization of a (tensor, dst) is recorded per phase in `real` under ('phase:'+producer, tensor, dst)."""
+    g = p.g
+    tilings, folded = {}, set()
+    for op, ci in sol["pick"].items():
+        if g.op_by_name(op).phase == "opt":
+            continue
+        c = p.cands[ci]
+        if op != c.op:                                # covered by a cluster candidate
+            tilings[op] = c.cover_tilings[op]
+            folded.add(op)
+        else:
+            tilings[op] = c.tiling
+    resident = {w: p.resident[w][j] for w, j in sol["res"].items()}
+    real, keep = {}, set()
+    for (t, ph, dsts), xi in sol["real"].items():
+        if xi is None:
+            continue
+        xf = p.xfers[xi]
+        if xf.real.kind == "ident":
+            continue
+        prod = g.producer(t)
+        pk = prod.name if prod else (f"param:{t}" if t in g.params else "input")
+        key = (ph, pk, t, str(xf.dst))
+        if xf.real.kind.startswith("fused") or key not in real:
+            real[key] = xf.real                       # a fused realization wins over a plain one for the same layout
+    for op, ci in sol["pick"].items():
+        c = p.cands[ci]
+        for t, mode in c.modes.items():
+            if mode == "push":
+                real[(op, t, str(c.outs[t]))] = Realization("fused_producer:push")
+            elif mode.startswith("plib"):
+                ch = int(mode.split(":")[1]) if ":" in mode else 1
+                real[(op, t, str(c.outs[t]))] = Realization("fused_producer:push_lib", chunks=ch)
+        # cluster candidates: the covered op's output is consumed in place by the consumer kernel; the schedule
+        # still derives its transfer (covered op -> consumer), which the lowering folds
+        if op == c.op:
+            for co in c.cover_tilings:
+                cop = g.op_by_name(co)
+                for yo in cop.outputs:
+                    if yo in g.op_by_name(c.op).inputs:
+                        from autokernel.mesh.ir import layout_of
+                        lay = layout_of(g, yo, c.tiling, "in")
+                        real[(co, yo, str(lay))] = Realization("fused_consumer:remote_read")
+    for (t, dsts) in sol.get("keep", ()):
+        prod = g.producer(t)
+        pk = prod.name if prod else (f"param:{t}" if t in g.params else "input")
+        keep.add((pk, t, dsts))
+    asg = Assignment(tilings, resident, dict(p.fixed_inputs), real, keep, set(sol.get("recompute", ())))
+    asg.output_layouts = dict(getattr(p, "output_layouts", {}))
+    asg.folded = folded
+    for op, ci in sol["pick"].items():                  # serial ops' step realizations
+        c = p.cands[ci]
+        if getattr(c, "steps", None) is not None and op == c.op:
+            from types import SimpleNamespace
+            sr = c.step_real
+            asg.step_real[op] = SimpleNamespace(route=sr.route, merge_site=sr.merge_site, mover=c.step_mover,
+                                                prog_key=getattr(c, "prog_key", ""), pred_us=c.time * 1e6)
+    return asg
+
+
+# ------------------------------------------------------------------------------------------ generated kernels
+def from_solution(p, sol):
+    """the MILP's picks as an executable plan: the Assignment plus one record per chosen generated kernel"""
+    from autokernel.codegen.skeletons.gemm import spec_from_plan
+    from autokernel.kernel.lower_ops import _leaf_axes
+    g = p.g
+    asg = assignment_from_solution(p, sol)
+    kernels = []
+    for ci in sorted(set(sol["pick"].values())):
+        c = p.cands[ci]
+        if getattr(c, "provider", "lib") == "mirage":     # a Mirage µGraph kernel (search/mirage.py): its tuned spec
+            e = c.kernel
+            kernels.append(dict(ops=list(c.window), anchor=c.window[0], ins={t: layout_to_json(l) for t, l in c.ins.items()},
+                                outs={t: layout_to_json(l) for t, l in c.outs.items()}, modes={}, spec=dict(e.codegen[1]),
+                                pred_us=c.time * 1e6, analytic_us=c.time * 1e6, analytic_body_us=c.time * 1e6, plan="mirage",
+                                variant="mirage", measure_key=e.measure_key, family=list(e.family_key), alts=[], provider="mirage"))
+            asg.folded -= set(c.window)
+            continue
+        if getattr(c, "provider", "lib") != "gen":
+            continue
+        e = _renamed(c.kernel)
+        outs = list(e.plan.kg.outputs) + list(e.plan.kg.stats)
+        from autokernel.kernel.kir import _dots
+        nd = len(_dots(e.plan.kg, {}))
+        cg = getattr(e, "codegen", None)              # the provider's spec: what was priced is what runs
+        if cg is not None:
+            spec = _codegen_record(e.plan.kg, c.window, *cg)
+        elif nd == 2:
+            from autokernel.codegen.skeletons.attn import AttnError, attn_spec
+            from autokernel.codegen.skeletons.decode import decode_spec
+            from autokernel.codegen.skeletons.gemm import dual_spec_from_plan
+            names = list(e.plan.kg.outputs) + list(e.plan.kg.stats) + list(e.plan.kg.inputs)
+            try:
+                try:
+                    spec = decode_spec(e.plan, {n: _leaf_axes(g, n) for n in names})
+                    spec.pop("head_stride", None)
+                except AttnError:
+                    spec = attn_spec(e.plan, {n: _leaf_axes(g, n) for n in names})
+                    spec["kind"] = "attn"
+            except AttnError:
+                spec = dual_spec_from_plan(e.plan, {n: _leaf_axes(g, n) for n in outs})
+                spec["hooks"] = 1 if any(v.startswith("stream:") for v in c.modes.values()) else 0
+        elif nd == 1:
+            spec = spec_from_plan(e.plan, _leaf_axes(g, outs[0]))
+            spec["kind"] = "gemm"
+            spec["hooks"] = 1 if any(v.startswith("stream:") for v in c.modes.values()) else 0
+            spec["fields"] = [list(f) for f in spec["fields"]]
+            for k in ("m_axes", "n_axes", "k_axes"):
+                spec[k] = list(spec[k])
+        else:
+            from autokernel.codegen.skeletons.ew import ew_spec
+            from autokernel.kernel.lower_ops import out_axes
+            from autokernel.search.providers import ew_modes
+            esp = ew_spec(e.plan.kg, {n: out_axes(g, e.plan.kg, n) for n in outs}, world=g.mesh.world, **ew_modes(c.modes))
+            if not (esp["mc"] or esp["mcst"]):
+                del esp["mc"], esp["mcst"]
+            spec = _ew_record(e.plan.kg, esp, c.window)
+        from autokernel.kernel.cost import MODEL_REV
+        from autokernel.search.providers import GEN_REV
+        alts = [dict(spec=_codegen_record(e.plan.kg, c.window, kind, sp_), measure_key=skey, analytic_body_us=an * 1e6, family=fam,
+                     model_rev=MODEL_REV, gen_rev=GEN_REV.get(kind, 1))
+                for kind, sp_, skey, an, fam in getattr(e, "alts", [])]
+        kernels.append(dict(ops=list(c.window), anchor=c.window[0], ins={t: layout_to_json(l) for t, l in c.ins.items()},
+                            outs={t: layout_to_json(l) for t, l in c.outs.items()}, modes=dict(c.modes), spec=spec,
+                            pred_us=c.time * 1e6, analytic_us=getattr(e, "analytic", e.price) * 1e6,
+                            analytic_body_us=getattr(e, "analytic", e.price) * 1e6, plan=e.plan.describe(),
+                            variant=e.variant, measure_key=getattr(e, "measure_key", ""), family=e.family_key, alts=alts,
+                            model_rev=MODEL_REV, gen_rev=GEN_REV.get(spec.get("kind", "gemm"), 1)))
+        asg.folded -= set(c.window)
+    asg.kernels = kernels
+    return asg
+
+
+def rename_tensors(obj, ren):
+    """deep copy of obj with every tensor name renamed (ren: old -> new): Tensor leaves, dict keys and string values
+    equal to a name, at any depth (kernel graphs, plans, codegen specs).  The copy keeps expression ids and sharing."""
+    import copy
+    import enum
+    obj = copy.deepcopy(obj)
+    done = {}
+
+    def walk(x):
+        if isinstance(x, str):
+            return ren.get(x, x)
+        if x is None or isinstance(x, (int, float, bool, bytes)):
+            return x
+        if id(x) in done:
+            return done[id(x)]
+        if isinstance(x, dict):
+            done[id(x)] = x
+            items = list(x.items())
+            x.clear()
+            for k, v in items:
+                x[walk(k)] = walk(v)
+            return x
+        if isinstance(x, list):
+            done[id(x)] = x
+            x[:] = [walk(v) for v in x]
+            return x
+        if isinstance(x, tuple):
+            t = tuple(walk(v) for v in x)
+            t = type(x)(*t) if hasattr(x, "_fields") else t
+            done[id(x)] = t
+            return t
+        if isinstance(x, (set, frozenset)):
+            t = type(x)(walk(v) for v in x)
+            done[id(x)] = t
+            return t
+        if isinstance(x, enum.Enum):
+            return x
+        if hasattr(x, "__dict__") and not isinstance(x, type) and not callable(x):
+            done[id(x)] = x
+            for a, v in list(vars(x).items()):          # every string renamed exactly once (maps may chain: a->b, b->c)
+                object.__setattr__(x, a, walk(v))
+            return x
+        return x
+    return walk(obj)
+
+
+def _renamed(e):
+    """the provider entry of an isomorphic window reached through the names-free cache, in this window's tensor names"""
+    ren = getattr(e, "rename", None)
+    if not ren:
+        return e
+    import copy
+    e2 = copy.copy(e)
+    e2.plan = rename_tensors(e.plan, ren)
+    if getattr(e, "codegen", None) is not None:
+        e2.codegen = rename_tensors(e.codegen, ren)
+    if getattr(e, "alts", None):
+        e2.alts = rename_tensors(e.alts, ren)
+    e2.rename = None
+    return e2
+
+
+def plan_to_json(asg):
+    d = assignment_to_json(asg)
+    d["kernels"] = getattr(asg, "kernels", [])
+    return d
+
+
+def plan_from_json(d):
+    asg = assignment_from_json(d)
+    asg.kernels = d.get("kernels", [])
+    asg.programs = d.get("programs", [])
+    return asg
+
+
+def _codegen_record(kg, window, kind, spec):
+    """JSON record of a generator spec (the provider's (kind, spec))"""
+    if kind == "ew":
+        return _ew_record(spec.get("kg", kg), dict(spec["esp"]), window)
+    sp = dict(spec)
+    sp["kind"] = kind
+    sp.pop("head_stride", None)
+    if kind == "gemm":
+        sp["fields"] = [list(f) for f in sp["fields"]]
+        for k in ("m_axes", "n_axes", "k_axes"):
+            sp[k] = list(sp[k])
+    return sp
+
+
+def _ew_record(kg, esp, window):
+    """generated elementwise / row / column kernel record; a kernel with remote-read inputs also carries its body
+    (the same kernel reading those inputs locally) -- what a measurement times, the hook formula adds the reads"""
+    import hashlib
+
+    from autokernel.codegen.skeletons.ew import source
+    fn = "ew_" + hashlib.sha1(("+".join(window) + repr(sorted((k, str(v)) for k, v in esp.items()))).encode()).hexdigest()[:10]
+    src, names = source(kg, esp, fn)
+    # in-kernel waits: one co-resident wave (the launcher clamps)
+    remote = bool(esp["rread"] or esp.get("lamport") or esp.get("mc") or esp.get("mcst"))
+    spec = dict(kind="ew", fn=fn, src=src, names=list(names), mode=esp["mode"], grid_hint=_ew_grid(esp), col=esp.get("col"),
+                rread=list(esp["rread"]), lamport=list(esp.get("lamport") or []), cap=remote)
+    if esp.get("mc") or esp.get("mcst"):
+        spec["mc"], spec["mcst"] = list(esp.get("mc") or []), list(esp.get("mcst") or [])
+    if remote:
+        spec["body_fn"] = fn + "_b"
+        spec["body_src"], _ = source(kg, dict(esp, rread=[], lamport=[], mc=[], mcst=[], cap=True), spec["body_fn"])
+    spec["shapes"] = {n: [esp["sizes"].get(a, kg.axes[a]) for a in t["axes"]] for n, t in esp["tensors"].items()}
+    spec["dtypes"] = {n: t["dtype"] for n, t in esp["tensors"].items()}
+    spec["io"] = {n: t["io"] for n, t in esp["tensors"].items()}
+    return spec
+
+
+def _ew_grid(esp):
+    import math
+    from autokernel.codegen.skeletons.ew import THREADS, VEC
+    if esp["mode"] in ("ew", "col"):
+        n = math.prod(esp["sizes"][a] for a in esp["space"]) // VEC
+        return max(1, min(-(-n // THREADS), 132 * 8))
+    kept = [a for a in esp["space"] if a != esp["r"]]
+    rows = max(1, min(math.prod(esp["sizes"][a] for a in kept) if kept else 1, 132 * 8))
+    from autokernel.codegen.skeletons.ew import LAM_SPREAD_GRID, lam_spread
+    return max(rows, LAM_SPREAD_GRID) if lam_spread(esp) else rows

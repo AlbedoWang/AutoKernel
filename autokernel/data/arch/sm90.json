@@ -1,0 +1,36 @@
+{
+ "name": "sm90",
+ "note": "Hopper (H100/H200) per-CTA limits and instruction shapes used by v5/feasible.py and v5/cost.py; machine-measured quantities (bandwidth curves, tc rate, launch, cta_rate) come from v3/machine/<machine>.json",
+ "smem_per_cta_max": 232448,
+ "barrier_bytes": 1024,
+ "regs_sm": 65536,
+ "regs_per_thread_max": 255,
+ "threads_per_wg": 128,
+ "producer_regs": 40,
+ "wgmma": {
+  "m": 64,
+  "n_min": 8,
+  "n_max": 256,
+  "n_step": 8,
+  "k_bf16": 16
+ },
+ "tma": {
+  "box_max": 256,
+  "dims_max": 5,
+  "inner_bytes_multiple": 16,
+  "swizzle_bytes": 128,
+  "gmem_stride_align": 16
+ },
+ "smem_bw_bytes_per_clk_sm": 128,
+ "l2_tma_bw": 10000000000000.0,
+ "l2_tma_bw_note": "seed: TMA bulk L2->SMEM bandwidth; the machine json l2 curve (5 TB/s) is an ld/st probe, cuBLAS 1024x5120x8192 in 119 us implies >= 8.5 TB/s. To be probed in CP3/CP4.",
+ "clock_hz": 1755000000.0,
+ "mma_eff": {
+  "256": 0.95,
+  "192": 0.93,
+  "128": 0.9,
+  "64": 0.75
+ },
+ "pingpong_overlap": 0.6,
+ "epilogue_slab_cols": 64
+}

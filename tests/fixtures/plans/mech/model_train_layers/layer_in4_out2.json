@@ -1,0 +1,410 @@
+{
+ "tilings": {
+  "norm1_0": {
+   "op": "norm1_0",
+   "map": [],
+   "accept_partial": []
+  },
+  "q_0": {
+   "op": "q_0",
+   "map": [],
+   "accept_partial": []
+  },
+  "k_0": {
+   "op": "k_0",
+   "map": [],
+   "accept_partial": []
+  },
+  "v_0": {
+   "op": "v_0",
+   "map": [],
+   "accept_partial": []
+  },
+  "attn_0": {
+   "op": "attn_0",
+   "map": [],
+   "accept_partial": []
+  },
+  "wo_0": {
+   "op": "wo_0",
+   "map": [],
+   "accept_partial": []
+  },
+  "add1_0": {
+   "op": "add1_0",
+   "map": [],
+   "accept_partial": []
+  },
+  "norm2_0": {
+   "op": "norm2_0",
+   "map": [],
+   "accept_partial": []
+  },
+  "up_0": {
+   "op": "up_0",
+   "map": [],
+   "accept_partial": []
+  },
+  "gate_0": {
+   "op": "gate_0",
+   "map": [],
+   "accept_partial": []
+  },
+  "act_0": {
+   "op": "act_0",
+   "map": [],
+   "accept_partial": []
+  },
+  "down_0": {
+   "op": "down_0",
+   "map": [
+    [
+     "u",
+     "s",
+     "block",
+     ""
+    ]
+   ],
+   "accept_partial": []
+  },
+  "add2_0": {
+   "op": "add2_0",
+   "map": [
+    [
+     "u",
+     "s",
+     "block",
+     ""
+    ]
+   ],
+   "accept_partial": []
+  },
+  "ddown_0_Ha_0": {
+   "op": "ddown_0_Ha_0",
+   "map": [],
+   "accept_partial": []
+  },
+  "ddown_0_Wdown_0": {
+   "op": "ddown_0_Wdown_0",
+   "map": [],
+   "accept_partial": []
+  },
+  "dact_0": {
+   "op": "dact_0",
+   "map": [],
+   "accept_partial": []
+  },
+  "dgate_0_X2n_0": {
+   "op": "dgate_0_X2n_0",
+   "map": [],
+   "accept_partial": []
+  },
+  "dgate_0_Wgate_0": {
+   "op": "dgate_0_Wgate_0",
+   "map": [],
+   "accept_partial": []
+  },
+  "dup_0_X2n_0": {
+   "op": "dup_0_X2n_0",
+   "map": [],
+   "accept_partial": []
+  },
+  "dup_0_Wup_0": {
+   "op": "dup_0_Wup_0",
+   "map": [],
+   "accept_partial": []
+  },
+  "acc_X2n_0": {
+   "op": "acc_X2n_0",
+   "map": [],
+   "accept_partial": []
+  },
+  "dnorm2_0_X2_0": {
+   "op": "dnorm2_0_X2_0",
+   "map": [],
+   "accept_partial": []
+  },
+  "dnorm2_0_g2_0": {
+   "op": "dnorm2_0_g2_0",
+   "map": [],
+   "accept_partial": []
+  },
+  "acc_X2_0": {
+   "op": "acc_X2_0",
+   "map": [],
+   "accept_partial": []
+  },
+  "dwo_0_O_0": {
+   "op": "dwo_0_O_0",
+   "map": [],
+   "accept_partial": []
+  },
+  "dwo_0_Wo_0": {
+   "op": "dwo_0_Wo_0",
+   "map": [],
+   "accept_partial": []
+  },
+  "dattn_0": {
+   "op": "dattn_0",
+   "map": [],
+   "accept_partial": []
+  },
+  "dv_0_Xn_0": {
+   "op": "dv_0_Xn_0",
+   "map": [],
+   "accept_partial": []
+  },
+  "dv_0_Wv_0": {
+   "op": "dv_0_Wv_0",
+   "map": [],
+   "accept_partial": []
+  },
+  "dk_0_Xn_0": {
+   "op": "dk_0_Xn_0",
+   "map": [],
+   "accept_partial": []
+  },
+  "dk_0_Wk_0": {
+   "op": "dk_0_Wk_0",
+   "map": [],
+   "accept_partial": []
+  },
+  "dq_0_Xn_0": {
+   "op": "dq_0_Xn_0",
+   "map": [],
+   "accept_partial": []
+  },
+  "dq_0_Wq_0": {
+   "op": "dq_0_Wq_0",
+   "map": [],
+   "accept_partial": []
+  },
+  "acc_Xn_0": {
+   "op": "acc_Xn_0",
+   "map": [],
+   "accept_partial": []
+  },
+  "dnorm1_0_X0": {
+   "op": "dnorm1_0_X0",
+   "map": [],
+   "accept_partial": []
+  },
+  "dnorm1_0_g1_0": {
+   "op": "dnorm1_0_g1_0",
+   "map": [],
+   "accept_partial": []
+  },
+  "acc_X0": {
+   "op": "acc_X0",
+   "map": [
+    [
+     "u",
+     "e",
+     "block",
+     ""
+    ]
+   ],
+   "accept_partial": []
+  }
+ },
+ "resident": {
+  "g1_0": [
+   [
+    "u",
+    "R",
+    null,
+    null,
+    null,
+    null
+   ]
+  ],
+  "Wq_0": [
+   [
+    "u",
+    "R",
+    null,
+    null,
+    null,
+    null
+   ]
+  ],
+  "Wk_0": [
+   [
+    "u",
+    "R",
+    null,
+    null,
+    null,
+    null
+   ]
+  ],
+  "Wv_0": [
+   [
+    "u",
+    "R",
+    null,
+    null,
+    null,
+    null
+   ]
+  ],
+  "Wo_0": [
+   [
+    "u",
+    "R",
+    null,
+    null,
+    null,
+    null
+   ]
+  ],
+  "g2_0": [
+   [
+    "u",
+    "R",
+    null,
+    null,
+    null,
+    null
+   ]
+  ],
+  "Wup_0": [
+   [
+    "u",
+    "R",
+    null,
+    null,
+    null,
+    null
+   ]
+  ],
+  "Wgate_0": [
+   [
+    "u",
+    "R",
+    null,
+    null,
+    null,
+    null
+   ]
+  ],
+  "Wdown_0": [
+   [
+    "u",
+    "R",
+    null,
+    null,
+    null,
+    null
+   ]
+  ]
+ },
+ "input_layouts": {
+  "X0": [
+   [
+    "u",
+    "S",
+    "e",
+    "block",
+    "",
+    null
+   ]
+  ],
+  "dX1": [
+   [
+    "u",
+    "S",
+    "s",
+    "block",
+    "",
+    null
+   ]
+  ]
+ },
+ "real": {
+  "fwd|input|X0|u:R": {
+   "kind": "lib",
+   "depth": 0,
+   "chunks": 1,
+   "deferred": false
+  },
+  "bwd|input|dX1|u:R": {
+   "kind": "lib",
+   "depth": 0,
+   "chunks": 1,
+   "deferred": false
+  }
+ },
+ "keep": [
+  "input|X0|u:R"
+ ],
+ "recompute": [],
+ "output_layouts": {
+  "X1": [
+   [
+    "u",
+    "S",
+    "s",
+    "block",
+    "",
+    null
+   ]
+  ],
+  "dX0_acc": [
+   [
+    "u",
+    "S",
+    "e",
+    "block",
+    "",
+    null
+   ]
+  ]
+ },
+ "folded": [],
+ "kernels": [],
+ "programs": [],
+ "pred_us": 277.7883835962566,
+ "pred_peak_bytes": 66942976.0,
+ "workload": {
+  "kind": "llama",
+  "L": 1,
+  "sizes": {
+   "B": 8,
+   "S": 256,
+   "e": 512,
+   "h": 8,
+   "d": 64,
+   "f": 1024,
+   "kv": 4
+  },
+  "fwd_only": false,
+  "world": 8,
+  "mesh": [
+   8
+  ]
+ },
+ "gen": "none",
+ "templates": false,
+ "ablate": [],
+ "off": [],
+ "prices": true,
+ "machine": "h100x8",
+ "mirage": false,
+ "search": "windows 0 {}  (c,tau) 0  kappa 0  LB-pruned 0  priced 0  no-plan 0  added 0  inner keys 0 (hits 0)  enum 0.0s  price 0.0s  build 22.9s",
+ "fwd_only": false,
+ "space": "full",
+ "search_stats": {
+  "windows": 0,
+  "pairs": 0,
+  "kappas": 0,
+  "pruned_lb": 0,
+  "priced": 0,
+  "added": 0,
+  "inner_keys": 0,
+  "inner_hits": 0,
+  "n_cands": 1816,
+  "build_s": 22.92645788192749,
+  "milp_s": 2.2008211612701416
+ }
+}

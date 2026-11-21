@@ -1,0 +1,36 @@
+#!/bin/bash
+# One-time setup of an 8xH100 DLAMI box for the ak/ GPU runs (PLAN_next §14 first GPU batch).
+#   ~/ak        the repo (rsync from the local tree before running this)
+#   ~/ak_env    uv venv: torch (CUDA 13.x wheel), numpy, flashinfer (absorbed-MLA leaf), FlashAttention-3 (soft-capped leaf)
+#   ~/cutlass   CUTLASS v3.9.2 headers (AK_CUTLASS=~/cutlass/include, the generated GEMM / attention kernels)
+# Logs to ~/box_setup.log; FA3 builds last (long) into ~/fa3_build.log.  Re-runnable: finished steps are skipped.
+set -x
+unset LD_LIBRARY_PATH                 # the DLAMI's CUDA libs on LD_LIBRARY_PATH break torch's cuDNN
+export PATH=$HOME/.local/bin:$PATH
+cd ~
+command -v uv || curl -LsSf https://astral.sh/uv/install.sh | sh
+[ -x ~/ak_env/bin/python ] || uv venv ~/ak_env --python /usr/bin/python3.12
+PY=~/ak_env/bin/python
+TORCH_INDEX=${TORCH_INDEX:-https://download.pytorch.org/whl/cu132}
+$PY -c "import torch" 2>/dev/null || uv pip install --python $PY torch --index-url $TORCH_INDEX
+uv pip install --python $PY numpy ninja packaging setuptools wheel psutil
+$PY -c "import flashinfer" 2>/dev/null || uv pip install --python $PY flashinfer-python
+[ -d ~/cutlass ] || git clone -q --depth 1 --branch v3.9.2 https://github.com/NVIDIA/cutlass.git ~/cutlass
+$PY -c "import torch, flashinfer; print('ENV', torch.__version__, torch.version.cuda, flashinfer.__version__, torch.cuda.device_count(), torch.backends.cudnn.version())"
+echo BASE_DONE
+# FlashAttention-3 (hopper/): flash_attn_interface, used by runtime/lib._fa3_softcap
+if ! $PY -c "import flash_attn_interface" 2>/dev/null; then
+  [ -d ~/flash-attention ] || git clone -q https://github.com/Dao-AILab/flash-attention.git ~/flash-attention
+  cd ~/flash-attention/hopper
+  export CUDA_HOME=${CUDA_HOME:-/usr/local/cuda}
+  $PY -m pip --version >/dev/null 2>&1 || uv pip install --python $PY pip
+  # ninja must be on PATH (else torch's extension build compiles the ~450 instantiations one by one); only what
+  # runtime/lib._fa3_softcap calls: bf16, head dim 128, forward, soft-capping
+  export PATH=$HOME/ak_env/bin:$PATH MAX_JOBS=${MAX_JOBS:-96}
+  for f in BACKWARD FP16 FP8 SM80 HDIM64 HDIM96 HDIM192 HDIM256 HDIMDIFF64 HDIMDIFF192 LOCAL PAGEDKV SPLIT APPENDKV VARLEN CLUSTER; do
+    export FLASH_ATTENTION_DISABLE_$f=TRUE
+  done
+  $PY -m pip install --no-build-isolation -v . > ~/fa3_build.log 2>&1 && echo FA3_DONE || echo FA3_FAILED
+fi
+$PY -c "import flash_attn_interface; print('FA3 ok')" && echo FA3_OK
+echo SETUP_DONE

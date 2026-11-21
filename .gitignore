@@ -1,0 +1,9 @@
+__pycache__/
+.DS_Store
+*.pyc
+.pytest_cache/
+/plans/
+/results/
+autokernel/codegen/gen/
+autokernel/kernel/cache/
+*.egg-info/

@@ -1,0 +1,349 @@
+{
+ "tilings": {
+  "norm1_0": {
+   "op": "norm1_0",
+   "map": [],
+   "accept_partial": [],
+   "serial": [
+    "b",
+    1,
+    [
+     "u"
+    ],
+    "block"
+   ]
+  },
+  "q_0": {
+   "op": "q_0",
+   "map": [
+    [
+     "u",
+     "h",
+     "block",
+     ""
+    ]
+   ],
+   "accept_partial": []
+  },
+  "k_0": {
+   "op": "k_0",
+   "map": [
+    [
+     "u",
+     "h",
+     "block",
+     ""
+    ]
+   ],
+   "accept_partial": []
+  },
+  "v_0": {
+   "op": "v_0",
+   "map": [
+    [
+     "u",
+     "h",
+     "block",
+     ""
+    ]
+   ],
+   "accept_partial": []
+  },
+  "attn_0": {
+   "op": "attn_0",
+   "map": [
+    [
+     "u",
+     "h",
+     "block",
+     ""
+    ]
+   ],
+   "accept_partial": []
+  },
+  "wo_0": {
+   "op": "wo_0",
+   "map": [
+    [
+     "u",
+     "h",
+     "block",
+     ""
+    ]
+   ],
+   "accept_partial": [],
+   "serial": [
+    "b",
+    1,
+    [
+     "u"
+    ],
+    "block"
+   ]
+  },
+  "add1_0": {
+   "op": "add1_0",
+   "map": [
+    [
+     "u",
+     "b",
+     "block",
+     ""
+    ]
+   ],
+   "accept_partial": []
+  },
+  "norm2_0": {
+   "op": "norm2_0",
+   "map": [
+    [
+     "u",
+     "b",
+     "block",
+     ""
+    ]
+   ],
+   "accept_partial": []
+  },
+  "up_0": {
+   "op": "up_0",
+   "map": [
+    [
+     "u",
+     "f",
+     "block",
+     ""
+    ]
+   ],
+   "accept_partial": []
+  },
+  "gate_0": {
+   "op": "gate_0",
+   "map": [
+    [
+     "u",
+     "f",
+     "block",
+     ""
+    ]
+   ],
+   "accept_partial": []
+  },
+  "act_0": {
+   "op": "act_0",
+   "map": [
+    [
+     "u",
+     "f",
+     "block",
+     ""
+    ]
+   ],
+   "accept_partial": []
+  },
+  "down_0": {
+   "op": "down_0",
+   "map": [
+    [
+     "u",
+     "f",
+     "block",
+     ""
+    ]
+   ],
+   "accept_partial": [],
+   "serial": [
+    "b",
+    1,
+    [
+     "u"
+    ],
+    "block"
+   ]
+  },
+  "add2_0": {
+   "op": "add2_0",
+   "map": [
+    [
+     "u",
+     "b",
+     "block",
+     ""
+    ]
+   ],
+   "accept_partial": []
+  }
+ },
+ "resident": {
+  "g1_0": [
+   [
+    "u",
+    "R",
+    null,
+    null,
+    null,
+    null
+   ]
+  ],
+  "Wq_0": [
+   [
+    "u",
+    "S",
+    "h",
+    "block",
+    "",
+    null
+   ]
+  ],
+  "Wk_0": [
+   [
+    "u",
+    "S",
+    "h",
+    "block",
+    "",
+    null
+   ]
+  ],
+  "Wv_0": [
+   [
+    "u",
+    "S",
+    "h",
+    "block",
+    "",
+    null
+   ]
+  ],
+  "Wo_0": [
+   [
+    "u",
+    "S",
+    "h",
+    "block",
+    "",
+    null
+   ]
+  ],
+  "g2_0": [
+   [
+    "u",
+    "R",
+    null,
+    null,
+    null,
+    null
+   ]
+  ],
+  "Wup_0": [
+   [
+    "u",
+    "S",
+    "f",
+    "block",
+    "",
+    null
+   ]
+  ],
+  "Wgate_0": [
+   [
+    "u",
+    "S",
+    "f",
+    "block",
+    "",
+    null
+   ]
+  ],
+  "Wdown_0": [
+   [
+    "u",
+    "S",
+    "f",
+    "block",
+    "",
+    null
+   ]
+  ]
+ },
+ "input_layouts": {
+  "X0": [
+   [
+    "u",
+    "S",
+    "b",
+    "block",
+    "",
+    null
+   ]
+  ]
+ },
+ "real": {
+  "fwd|norm2_0|X2n_0|u:R": {
+   "kind": "fused_consumer:stream_lib",
+   "depth": 0,
+   "chunks": 1,
+   "deferred": false
+  }
+ },
+ "keep": [],
+ "recompute": [],
+ "output_layouts": {},
+ "folded": [],
+ "step_real": {
+  "norm1_0": {
+   "route": "owner",
+   "merge_site": "collective",
+   "mover": "ce"
+  },
+  "wo_0": {
+   "route": "owner",
+   "merge_site": "owner_acc",
+   "mover": "ce"
+  },
+  "down_0": {
+   "route": "owner",
+   "merge_site": "owner_acc",
+   "mover": "ce"
+  }
+ },
+ "kernels": [],
+ "pred_us": 3064.888682257992,
+ "pred_peak_bytes": 1896054783.9999998,
+ "workload": {
+  "kind": "llama",
+  "L": 1,
+  "sizes": {
+   "B": 8,
+   "S": 1024,
+   "e": 8192,
+   "h": 64,
+   "d": 128,
+   "f": 28672
+  },
+  "fwd_only": true,
+  "world": 8
+ },
+ "gen": "none",
+ "templates": false,
+ "ablate": [],
+ "prices": false,
+ "machine": "h100x8",
+ "mirage": false,
+ "search": "windows 0 {}  (c,tau) 0  kappa 0  LB-pruned 0  priced 0  no-plan 0  added 0  inner keys 0 (hits 0)  enum 0.0s  price 0.0s  build 3.8s",
+ "fwd_only": true,
+ "space": "full",
+ "search_stats": {
+  "windows": 0,
+  "pairs": 0,
+  "kappas": 0,
+  "pruned_lb": 0,
+  "priced": 0,
+  "added": 0,
+  "inner_keys": 0,
+  "inner_hits": 0,
+  "n_cands": 661,
+  "build_s": 3.8473899364471436,
+  "milp_s": 0.19390606880187988
+ }
+}

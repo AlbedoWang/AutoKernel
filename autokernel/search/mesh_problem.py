@@ -1,0 +1,606 @@
+"""The unified placement problem: candidates, variables and linear rows, solver-agnostic.
+
+Sets (a cluster candidate covers one op, or several with Cand.cover_tilings):
+  κ  cluster candidates  = (op, tiling)                    x[κ]       Σ_{κ ∋ op} x = 1
+  ρ  resident layouts of parameter w                       z[w, ρ]    Σ_ρ z = 1
+  (t, φ, λd)  tensor t needed in layout λd by consumers of phase φ ∈ {fwd, bwd, opt}
+                                                           need[t,φ,λd] ≥ x[κ] for every consumer κ requiring λd
+  (t, φ, λs, λd, r)  a transfer realizing that need from a source layout λs with realization r
+                                                           Σ_{λs,r} y + keep[t,λd]·[φ=bwd] = need[t,φ,λd]
+                                                           y ≤ (producer provides λs): Σ x[κ_prod: out=λs] | z[w,λs] | 1
+  keep[t,λd]  the forward transfer's result kept for the backward (memory instead of a second transfer)
+  ext[t]      a forward tensor kept alive (in its producer layout) until its backward consumers
+  rc[t]       recomputed in the backward instead (SAC); its producer's inputs must then be available
+Segment rows (one segment per op, fixed canonical order):
+  comp_s  = Σ T_κ x + Σ_blocking D y + Σ_async (γ-1) D y / |W| + Σ recompute T w2
+  comm_s  = Σ_async scale·D·y over windows   (interval rows for |I| ≤ d_max+1)
+  mem_s   = resident + produced tensors over their live ranges + kept/extended spans + transfer buffers
+  min Σ t_s,  t_s ≥ comp_s,  Σ_{s∈I} t_s ≥ Σ_{s∈I} comm_s(I),  mem_s ≤ cap
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+from autokernel.mesh import candidates as C
+from autokernel.mesh.ir import Graph, Illegal, Layout, S, Tiling, alloc_bytes, bytes_local, layout_of, replicated
+from autokernel.price.leaf import contention, op_time
+from autokernel.price.transfer import transfer_time
+
+from autokernel.search.caps import STREAM_CHUNKS, caps, chunks_fit, edge_layout, staged_rows_fit, legal, limit_op, mode_cap, source_matches
+from autokernel.price.steps import edge_time
+from autokernel.mesh.transfer import derive_transfer
+from autokernel.mesh.schedule import BLOCKING_KINDS, MEM_MODEL, Realization, opt_tiling, order, resident_bytes_per_elt
+
+PHASES = ("fwd", "bwd", "opt")
+
+
+@dataclass
+class Cand:
+    op: str
+    tiling: Tiling
+    seg: int
+    time: float
+    ins: dict                         # tensor -> Layout required
+    outs: dict                        # tensor -> Layout produced
+    out_bytes: dict                   # tensor -> bytes_local
+    modes: dict = field(default_factory=dict)    # tensor -> "stream:c": input consumed as a fused gather stream
+    link: float = 0.0                 # link seconds this candidate occupies in its own segment (fused transfer)
+    cover_tilings: dict = field(default_factory=dict)   # other ops this cluster candidate covers -> their Tiling
+
+    def in_key(self, t):
+        return str(self.ins[t]) + (f"|{self.modes[t]}" if t in self.modes else "")
+
+    @property
+    def name(self):
+        md = ",".join(f"{t}:{v}" for t, v in self.modes.items())
+        return f"{self.op}|{self.tiling.describe()}" + (f"|{md}" if md else "")
+
+
+@dataclass
+class Xfer:
+    tensor: str
+    phase: str
+    src: Layout
+    dst: Layout
+    real: Realization
+    time: float
+    bytes_dst: int
+    c_first: int                      # earliest consumer segment in this phase that may need dst
+    c_last: int
+    p_seg: int                        # producer segment (-1 for params / inputs)
+    rs_desc: str
+    via_need: bool = False            # source is another materialized layout of the same tensor (free view hop)
+    nk: str = ""                      # need key suffix (layout string, plus "|stream:c" for fused streams)
+
+    def need_key(self):
+        return (self.tensor, self.phase, self.nk or str(self.dst))
+
+    @property
+    def name(self):
+        r = self.real.kind + (f"{self.real.depth}" if self.real.kind == "async" else "")
+        return f"{self.tensor}:{self.phase}:{self.src}->{self.dst}:{r}"
+
+
+@dataclass
+class Problem:
+    g: Graph
+    seq: list
+    pos: dict
+    cands: list                       # Cand
+    by_op: dict                       # op -> [cand index]
+    resident: dict                    # w -> [Layout]
+    xfers: list                       # Xfer
+    needs: dict                       # (t, phase, str(dst)) -> dict(consumers=[cand idx], dst=Layout)
+    phase_of_seg: list
+    nfwd: int
+    gamma: float
+    scale: float
+    mem_cap: float
+    base_mem: float
+    d_max: int
+    allow_recompute: bool
+    saved_tensors: set
+    fixed_inputs: dict                # input tensor -> Layout
+
+
+def _phase(op):
+    return op.phase
+
+
+STEP_OVERHEAD = 4e-6          # CUDA-graph replay launch floor per step (graph-timed harness), same for every plan
+
+
+def load_calib(m):
+    import json
+    import os
+    host = m.name.split("x")[0] if hasattr(m, "name") else "h200"
+    from autokernel.paths import calib
+    path = calib(host)                                  # per-op library calibration ratios (none on h100)
+    if os.path.exists(path):
+        return {k: v["ratio"] for k, v in json.load(open(path)).items()}
+    return {}
+
+
+def build(g: Graph, m, tab, mem_cap=float("inf"), d_max=3, realizations=("lib", "async"), input_layouts=None,
+          allow_recompute=False, mem_model=MEM_MODEL, tiling_filter=None, calib=None, output_layouts=None,
+          extra_candidates=None, extra_xfer=None, space=None, resident_filter=None, periodic=False):
+    """extra_candidates(g, cands, by_op, pos, fixed_inputs) may append multi-op candidates (fusion windows)
+    after the per-op candidates and before needs / transfers are derived from all candidates.
+    extra_xfer(g, tensor, reshard, src, dst, m) -> [(Realization, seconds)] adds further blocking realizations of a
+    plain transfer (e.g. the one-shot Lamport all-gather).
+    space: search/space.Space (default BASE: no serial loops).  Transfers are block-level transfers (mesh/transfer.py),
+    priced per realization by price/transfer.py (on a 1-D mesh equal to the per-dim reshard prices)."""
+    from autokernel.search.space import BASE
+    from autokernel.mesh.ir import check_mesh
+    check_mesh(g.mesh)
+    space = space or BASE
+    calib = load_calib(m) if calib is None else calib
+    # regime of the whole graph (latency regime below 100 us): a rough library-only estimate decides whether the
+    # latency-regime family ratios ("<fam>-lat") apply
+    pre = 0.0
+    for op0 in g.ops:
+        if op0.phase == "opt":
+            continue
+        try:
+            pre += min(op_time(g, op0, t0_, m, tab) for t0_ in C.tilings(g, op0)[:3])
+        except Exception:  # noqa: BLE001
+            pass
+    lat_regime = pre < 100e-6
+    def cal(fam):
+        if lat_regime and (fam + "-lat") in calib:
+            return calib[fam + "-lat"]
+        return calib.get(fam, 1.0)
+    seq = order(g)
+    pos = {n: i for i, n in enumerate(seq)}
+    nfwd = sum(1 for o in g.ops if o.phase == "fwd")
+    phase_of_seg = [g.op_by_name(n).phase for n in seq]
+    gamma, scale = contention(m)
+    fixed_inputs = {t: (input_layouts or {}).get(t, replicated(g, t)) for t in g.inputs}
+    # resident layouts
+    resident = {w: C.resident_layouts(g, w) for w in g.params}
+    if resident_filter is not None:                     # e.g. 1/N parameter memory (sharded over every mesh dim)
+        resident = {w: [lay for lay in lays if resident_filter(w, lay)] or lays for w, lays in resident.items()}
+    # cluster candidates (per op); optimizer ops: one candidate per resident layout of their parameter
+    cands, by_op = [], {}
+    for n in seq:
+        op = g.op_by_name(n)
+        if op.phase == "opt":
+            tl = [opt_tiling(g, op, lay) for lay in resident[op.inputs[0]]]
+        else:
+            tl = C.tilings(g, op, serial=space.serial)
+            if tiling_filter:
+                tl = [t for t in tl if tiling_filter(op, t)]
+        serial_tl = [t for t in tl if t.mesh_serial]
+        tl = [t for t in tl if not t.mesh_serial]
+        for t in tl:
+            try:
+                ins = {i: layout_of(g, i, t, "in") for i in op.inputs}
+                outs = {o: layout_of(g, o, t, "out") for o in op.outputs}
+            except Illegal:
+                continue                       # e.g. sharding a non-leading part of a composite axis of an operand
+            tm = 0.0 if op.phase == "opt" else op_time(g, op, t, m, tab)
+            if op.phase == "opt":
+                n_el = bytes_local(g, ins[op.inputs[0]]) // g.tensors[op.inputs[0]].esize
+                tm = n_el * 32 / (m.memories["hbm"].peak * 0.8) + 2 * m.launch("graph")
+            c = Cand(n, t, pos[n], tm * cal("lib"), ins, outs, {o: alloc_bytes(g, l) for o, l in outs.items()})
+            by_op.setdefault(n, []).append(len(cands))
+            cands.append(c)
+            _add_edge_cands(g, op, t, c, pos, cands, by_op, fixed_inputs, realizations, m, tab, tm, cal, space.caps_off)
+        if serial_tl:
+            _add_serial(g, op, serial_tl, pos, cands, by_op, m, tab, space, cal("lib"), mem_cap)
+    if extra_candidates is not None:
+        extra_candidates(g, cands, by_op, pos, fixed_inputs)
+    # needs: (tensor, phase, dst) with consumer candidates
+    needs = {}
+    for ci, c in enumerate(cands):
+        ph = phase_of_seg[c.seg]
+        for t, lay in c.ins.items():
+            key = (t, ph, c.in_key(t))
+            d = needs.setdefault(key, dict(consumers=[], dst=lay, segs=[], mode=c.modes.get(t)))
+            d["consumers"].append(ci)
+            d["segs"].append(c.seg)
+    # required layouts of graph outputs: needs without consumers, forced active (phase of the producer)
+    for t, lay in (output_layouts or {}).items():
+        prod = g.producer(t)
+        ph = prod.phase if prod else "fwd"
+        key = (t, ph, str(lay))
+        d = needs.setdefault(key, dict(consumers=[], dst=lay, segs=[], mode=None))
+        d["forced"] = True
+        d["segs"].append(len(seq) - 1)
+    # transfers: for every need, every possible source layout x realization
+    xfers = []
+    saved = set()
+    for (t, ph, nk), d in needs.items():
+        dst = d["dst"]
+        c_first, c_last = min(d["segs"]), max(d["segs"])
+        if d.get("mode"):
+            # an input absorbed by its consumer's kernel (capability row of the mode, search/caps.py): one fused
+            # transfer per producer layout that is the row's source over every mesh dim; its cost is in the consumer
+            kind, _, ch = d["mode"].partition(":")
+            cap = mode_cap(kind)
+            prod = g.producer(t)
+            srcs = list({str(c.outs[t]): c.outs[t] for ci in by_op[prod.name] for c in [cands[ci]] if t in c.outs}.values()) \
+                if prod is not None else [fixed_inputs[t]]
+            for src in srcs:
+                if not source_matches(g, cap, t, src):
+                    continue
+                if cap.pattern == "all_reduce":
+                    desc = (derive_transfer(g, t, src, dst).describe() if str(src) != str(dst) else "P") + "|" + d["mode"]
+                    real = Realization(cap.realization)
+                else:
+                    desc = derive_transfer(g, t, src, dst).describe() + f"|{kind}{ch}"
+                    real = Realization(cap.realization, chunks=int(ch or 1))
+                xfers.append(Xfer(t, ph, src, dst, real, 0.0, 0, c_first, c_last, pos[prod.name] if prod else -1, desc, False, nk))
+            continue
+        if t in g.params:
+            srcs = resident[t]
+            p_seg = -1
+        elif g.producer(t) is not None:
+            p = g.producer(t)
+            srcs = list({str(c.outs[t]): c.outs[t] for ci in by_op[p.name] for c in [cands[ci]] if t in c.outs}.values())
+            p_seg = pos[p.name]
+            if p.phase == "fwd" and ph != "fwd":
+                saved.add(t)
+        else:
+            srcs = [fixed_inputs[t]]
+            p_seg = -1
+        # landing segments: one set of transfers per distinct consumer segment -- the MILP (search/milp.py, "land")
+        # makes the chosen one land by the earliest *chosen* consumer, not the earliest candidate consumer (a fused
+        # window anchored early would otherwise pull every other consumer's transfer forward)
+        lands = sorted(set(d["segs"])) if not d.get("forced") and ph != "opt" else [c_first]
+        for src in srcs:
+            try:
+                rs = derive_transfer(g, t, src, dst)
+            except Illegal:
+                continue                  # e.g. an lse partial into a deferred-merge consumer: no such transfer
+            if rs.identity:
+                xfers.append(Xfer(t, ph, src, dst, Realization("ident"), 0.0, 0, c_first, c_last, p_seg, "id"))
+                continue
+            tm = transfer_time(g, rs, m)
+            for land in lands:
+                _plain_xfers(xfers, g, t, ph, src, dst, rs, tm, land, c_last, p_seg, realizations, d_max, phase_of_seg,
+                             periodic, nfwd, seq, extra_xfer, m)
+    # second hop: a free view (slice / embed) of another materialized layout of the same tensor and phase
+    for (t, ph, _), d in list(needs.items()):
+        dst = d["dst"]
+        c_first, c_last = min(d["segs"]), max(d["segs"])
+        p_seg = pos[g.producer(t).name] if g.producer(t) is not None else -1
+        for (t2, ph2, _), d2 in needs.items():
+            if t2 != t or ph2 != ph or str(d2["dst"]) == str(dst):
+                continue
+            try:
+                rs = derive_transfer(g, t, d2["dst"], dst)
+            except Illegal:
+                continue
+            if rs.pattern in ("slice", "embed"):
+                xfers.append(Xfer(t, ph, d2["dst"], dst, Realization("ident"), 0.0, 0, c_first, c_last, p_seg, rs.describe(), True))
+    base = 0.0
+    pr = Problem(g, seq, pos, cands, by_op, resident, xfers, needs, phase_of_seg, nfwd, gamma, scale, mem_cap,
+                 base, d_max, allow_recompute, saved, fixed_inputs)
+    pr.periodic = periodic
+    pr.output_layouts = dict(output_layouts or {})
+    return pr
+
+
+# ----------------------------------------------------------------------------------------------- evaluation
+class Infeasible(Exception):
+    pass
+
+
+def async_segments(p, xf):
+    """(segments an async transfer's time is spread over, segments its destination buffer lives in): issued depth
+    segments before its first consumer (prefetch) or after its producer (deferred).  A periodic layer problem
+    (tools/solve_model.py) lets a weight prefetch start before the layer -- the segments before 0 wrap onto the layer's
+    own forward tail, standing for the next layer's prefetch issued there -- and a weight gradient's deferred transfer
+    run on past the layer's backward -- the segments after it wrap onto the layer's own backward head, standing for the
+    previous layer's gradient transfer running into this layer's backward"""
+    S_ = len(p.seq)
+    if xf.real.deferred:
+        lo, hi = xf.p_seg + 1, xf.p_seg + xf.real.depth
+        nb = sum(1 for ph in p.phase_of_seg if ph != "opt")
+        if getattr(p, "periodic", False) and p.nfwd <= xf.p_seg < nb and hi >= nb:
+            seg = [s if s < nb else p.nfwd + (s - nb) for s in range(lo, hi + 1)]
+        else:
+            seg = list(range(lo, min(S_ - 1, hi) + 1))
+        return seg, seg
+    lo, hi = xf.c_first - xf.real.depth, xf.c_first - 1
+    wrap = lambda s: s if s >= 0 else p.nfwd + s        # noqa: E731
+    return [wrap(s) for s in range(lo, hi + 1)], [wrap(s) for s in range(lo, xf.c_last + 1)]
+
+
+def evaluate(p: Problem, pick: dict, res: dict, real: dict, keep=(), recompute=(), mem_model=MEM_MODEL,
+             return_detail=False, strict=False):
+    """time of a complete assignment under the problem's semantics, or None if inconsistent / over the cap
+    (strict=True raises Infeasible with the reason instead).
+    pick: op -> cand index; res: w -> resident index; real: (t, phase, dst str) -> Xfer index (transfers chosen
+    for every need that is active); keep: set of (t, dst str) kept from fwd for bwd."""
+    try:
+        return _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail)
+    except Infeasible:
+        if strict:
+            raise
+        return None
+
+
+def _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail):
+    def fail(msg):
+        raise Infeasible(msg)
+    g = p.g
+    S_ = len(p.seq)
+    comp = [0.0] * S_
+    comm = [0.0] * S_
+    mem = [0.0] * S_
+    for w, ri in res.items():
+        lay = p.resident[w][ri]
+        n = bytes_local(g, lay) // g.tensors[w].esize
+        b = n * resident_bytes_per_elt(g, w, mem_model)
+        for s in range(S_):
+            mem[s] += b
+    chosen = {n: p.cands[ci] for n, ci in pick.items()}
+    for n, ci in pick.items():                          # a multi-op candidate covers all its ops or none
+        c = p.cands[ci]
+        for o in [c.op, *c.cover_tilings]:
+            if pick.get(o) != ci:
+                fail(f"{n}: cluster candidate {ci} not picked by its member {o}")
+    for ci in set(pick.values()):                       # a multi-op candidate is paid once (as in the MILP)
+        c = p.cands[ci]
+        comp[c.seg] += c.time
+        comm[c.seg] += c.link
+        mem[c.seg] += getattr(c, "mem", 0)                 # a serial op's staging buffers
+    # which needs are active, and consistency of the chosen transfer with the producer / consumer layouts
+    active = {}
+    for key, d in p.needs.items():
+        cons = [ci for ci in d["consumers"] if pick[p.cands[ci].op] == ci]
+        if cons or d.get("forced"):
+            active[key] = cons
+    for key in active:
+        t, ph, dsts = key
+        if (t, dsts) in keep and ph == "bwd":
+            if (t, "fwd", dsts) not in active:
+                fail(f"keep {key} without an active forward need")
+            continue
+        xi = real.get(key)
+        if xi is None:
+            fail(f"no transfer chosen for active need {key}")
+        x = p.xfers[xi]
+        if x.need_key() != key:
+            fail(f"transfer {x.name} does not serve need {key}")
+        if x.via_need:
+            if (t, ph, str(x.src)) not in active:
+                fail(f"{x.name}: source layout not materialized")
+        elif t in g.params:
+            if str(p.resident[t][res[t]]) != str(x.src):
+                fail(f"{x.name}: resident layout is {p.resident[t][res[t]]}")
+        elif g.producer(t) is not None:
+            pc = chosen[g.producer(t).name]
+            if t in pc.outs and str(pc.outs[t]) != str(x.src):
+                fail(f"{x.name}: producer emits {pc.outs[t]}")
+        if x.real.kind == "ident":
+            continue
+        if x.real.kind.startswith("fused"):
+            # its time is inside the consumer candidate; its staging is in the peer-accessed space, held for the step
+            b = max(x.bytes_dst, alloc_bytes(g, x.src))
+            for s in range(S_):
+                mem[s] += b
+            continue
+        if x.real.kind in BLOCKING_KINDS:
+            comp[x.c_first] += x.time
+            mem[x.c_first] += x.bytes_dst
+            for s in range(x.c_first, x.c_last + 1):
+                mem[s] += x.bytes_dst if s != x.c_first else 0
+        else:
+            issue, live = async_segments(p, x)
+            for s in issue:
+                comm[s] += x.time * p.scale / len(issue)
+                comp[s] += (p.gamma - 1) * x.time / len(issue)
+            for s in live:
+                mem[s] += x.bytes_dst
+    # produced tensors: live from producer to last consumer (saved: into the backward unless recomputed)
+    for key, cons in active.items():
+        pass
+    last = {}
+    for key, cons in active.items():
+        t, ph, _ = key
+        if g.producer(t) is None:
+            continue
+        for ci in cons:
+            s = p.cands[ci].seg
+            if s >= p.nfwd and ph != "fwd" and t in recompute:
+                continue
+            last[t] = max(last.get(t, -1), s)
+    for t, s1 in last.items():
+        prod = g.producer(t)
+        c = chosen[prod.name]
+        if t not in c.outs:
+            continue                                       # folded into a cluster: never materialized
+        b = c.out_bytes[t]
+        for s in range(c.seg, s1 + 1):
+            mem[s] += b
+    for t in recompute:
+        prod = g.producer(t)
+        c = chosen[prod.name]
+        bwd_segs = [p.cands[ci].seg for key, cons in active.items() if key[0] == t and key[1] != "fwd" for ci in cons]
+        if bwd_segs:
+            comp[min(bwd_segs)] += c.time
+    for (t, dsts) in keep:
+        need_f = active.get((t, "fwd", dsts))
+        need_b = active.get((t, "bwd", dsts))
+        if need_f and need_b:
+            b = bytes_local(g, p.needs[(t, "fwd", dsts)]["dst"])
+            s0 = max(p.cands[ci].seg for ci in need_f)
+            s1 = max(p.cands[ci].seg for ci in need_b)
+            for s in range(s0 + 1, s1 + 1):
+                mem[s] += b
+    if any(x > p.mem_cap * (1 + 1e-9) for x in mem):
+        fail(f"memory {max(mem) / 1e9:.2f} GB over cap")
+    # interval semantics: comm hidden anywhere in its window -> per-segment max is an upper bound of the
+    # interval rows' optimum; use the segment max (exact when windows do not overlap)
+    t_tot = sum(max(comp[s], comm[s]) for s in range(S_)) + STEP_OVERHEAD      # + one CUDA-graph launch per step
+    if return_detail:
+        return t_tot, dict(comp=comp, comm=comm, mem=mem)
+    return t_tot
+
+
+CAL_KEY = {"slib": "slib", "plib": "plib", "stream": "tgemm", "push": "push", "rread": "rread"}
+
+
+def _add_edge_cands(g, op, t, c, pos, cands, by_op, fixed_inputs, realizations, m, tab, tm, cal, caps_off=()):
+    """the candidates of op under tiling t whose library / template kernel absorbs a boundary transfer: one per
+    capability row (search/caps.py) whose pattern the edge has over every mesh dim and whose implementation limit
+    admits op, and chunk count.  Order (MILP tie-breaking): all-reduce rows, reduce-scatter rows (template, then the
+    library chunk counts), all-gather rows (per chunk count: template, library)"""
+    if op.phase == "opt":
+        return
+    n = op.name
+    rows = [k for k in caps(impl=("lib", "tmpl"), gates=realizations) if legal(k) and k.mode not in caps_off]
+
+    def add(cand):
+        by_op[n].append(len(cands))
+        cands.append(cand)
+    for cap in [k for k in rows if k.pattern == "all_reduce" and k.impl == "tmpl"]:
+        t0 = op.inputs[0]
+        src = edge_layout(g, cap, t0, c.ins[t0])
+        if src is None or limit_op(g, cap, op, t0):
+            continue
+        tf, link = edge_time(g, cap, op, t, t0, src, c.ins[t0], 1, m, tab, tm)
+        add(Cand(n, t, pos[n], tf * cal(CAL_KEY[cap.mode]), dict(c.ins), dict(c.outs), dict(c.out_bytes), {t0: cap.mode}, link))
+        # cluster: the producer is an elementwise add of one partial graph input and replicated graph inputs -> the add
+        # is folded into the norm's prologue (own partial + peers' partials + residual); the partial is a graph input,
+        # complete before the step: no barrier
+        prod = g.producer(t0)
+        if prod.kind == "elementwise" and prod.spec.get("fn") == "add" and prod.phase == op.phase \
+                and len(g.consumers(t0)) == 1 and prod.name in by_op:
+            def _lay(i):
+                return fixed_inputs.get(i, replicated(g, i))
+            pin = [i for i in prod.inputs if g.producer(i) is None and any(st.kind == "P" for _, st in _lay(i).per_unit)]
+            rin = [i for i in prod.inputs if i not in pin]
+            if len(pin) == 1 and all(g.producer(i) is None and all(st.kind == "R" for _, st in _lay(i).per_unit) for i in rin):
+                pt = pin[0]
+                u = g.mesh.names[0]
+                ins3 = dict(c.ins)
+                del ins3[t0]
+                ins3[pt] = _lay(pt)
+                for i in rin:
+                    ins3[i] = replicated(g, i)
+                tcl = Tiling("mesh", prod.name, (), accept_partial=((u, pt),))
+                tf_in, _ = edge_time(g, cap, op, t, t0, src, c.ins[t0], 1, m, tab, tm, static_src=True)
+                idx = len(cands)
+                cands.append(Cand(n, t, pos[prod.name], tf_in * cal(CAL_KEY[cap.mode]), ins3, dict(c.outs), dict(c.out_bytes),
+                                  {pt: cap.mode}, link, {prod.name: tcl}))
+                by_op[n].append(idx)
+                by_op[prod.name].append(idx)
+    rs = sorted((k for k in rows if k.pattern == "reduce_scatter"), key=lambda k: k.impl != "tmpl")
+    for cap in rs:
+        o = op.outputs[0]
+        lay2 = edge_layout(g, cap, o, c.outs[o])
+        if lay2 is None or limit_op(g, cap, op, o):
+            continue
+        for ch in (STREAM_CHUNKS if cap.chunked else (1,)):
+            if not chunks_fit(g, o, lay2, ch):
+                continue
+            tp_, link = edge_time(g, cap, op, t, o, lay2, c.outs[o], ch, m, tab, tm)
+            add(Cand(n, t, pos[n], tp_ * cal(CAL_KEY[cap.mode]), dict(c.ins), {o: lay2}, {o: alloc_bytes(g, lay2)},
+                     {o: cap.mode_str(ch)}, link))
+    ag = sorted((k for k in rows if k.pattern == "all_gather"), key=lambda k: k.impl != "tmpl")
+    t0 = op.inputs[0]
+    usable = [k for k in ag if edge_layout(g, k, t0, c.ins[t0]) is not None and not limit_op(g, k, op, t0)]
+    for ch in STREAM_CHUNKS:
+        for cap in usable:
+            src = edge_layout(g, cap, t0, c.ins[t0])
+            if cap.chunked and not chunks_fit(g, t0, src, ch):
+                continue
+            if cap.impl == "tmpl" and not staged_rows_fit(g, t0, src, ch, flat=False):
+                continue                     # (the template GEMM waits per 128-row tile of the leading axis)
+            tf, link = edge_time(g, cap, op, t, t0, src, c.ins[t0], ch, m, tab, tm)
+            add(Cand(n, t, pos[n], tf * cal(CAL_KEY[cap.mode]), dict(c.ins), dict(c.outs), dict(c.out_bytes),
+                     {t0: cap.mode_str(ch)}, link))
+
+
+
+def _plain_xfers(xfers, g, t, ph, src, dst, rs, tm, c_first, c_last, p_seg, realizations, d_max, phase_of_seg, periodic,
+                 nfwd, seq, extra_xfer, m):
+    """the library / async (every depth) / extra blocking realizations of one transfer landing by segment c_first"""
+    for r in realizations:
+        if r == "lib":
+            xfers.append(Xfer(t, ph, src, dst, Realization("lib"), tm, alloc_bytes(g, dst), c_first, c_last, p_seg, rs.describe()))
+        elif r == "async":
+            deferred = ph == "opt"
+            for dd in range(1, d_max + 1):
+                if deferred:
+                    nb = sum(1 for ph_ in phase_of_seg if ph_ != "opt")
+                    wraps = periodic and nfwd <= p_seg < nb and p_seg + dd >= nb
+                    if wraps and p_seg + dd - nb >= nb - nfwd:
+                        continue
+                    if p_seg < 0 or (p_seg + dd >= len(seq) - 1 and not wraps):
+                        continue              # (periodic: a gradient issued into the next layer's backward --
+                                              #  async_segments wraps it onto this layer's backward head)
+                else:
+                    if c_first - dd < 0 and not (periodic and t in g.params and ph == "fwd" and dd <= nfwd):
+                        continue              # (periodic: a layer's weight prefetch issued in the previous
+                                              #  layer's forward tail -- async_segments wraps it)
+                    if p_seg >= 0 and c_first - dd <= p_seg:
+                        continue              # the source is not produced yet
+                xfers.append(Xfer(t, ph, src, dst, Realization("async", dd, deferred=deferred), tm,
+                                  alloc_bytes(g, dst), c_first, c_last, p_seg, rs.describe()))
+    if extra_xfer is not None:
+        for real, tm2 in extra_xfer(g, t, rs, src, dst, m):
+            xfers.append(Xfer(t, ph, src, dst, real, tm2, alloc_bytes(g, dst), c_first, c_last, p_seg, rs.describe()))
+
+def _add_serial(g, op, serial_tl, pos, cands, by_op, m, tab, space, cal, mem_cap):
+    """candidates of an op's serial tilings (search/serial_cands.py); pruned against the op's cheapest non-serial
+    library candidate plus the transfers its steps can absorb (gathers of the visiting inputs, the reduction of its
+    partial outputs) -- sound under the model, and only without a memory cap"""
+    from autokernel.mesh.ir import layout_of as _lo
+    from autokernel.search.serial_cands import serial_candidates
+    n = op.name
+    plain = [cands[i].time for i in by_op.get(n, []) if not cands[i].modes]
+    best = min(plain) if plain and mem_cap == float("inf") else None
+    from autokernel.mesh.steps import derive_steps as _ds
+    for t in serial_tl:
+        absorbed = 0.0
+        if best is not None:
+            try:
+                sp = _ds(g, op, t)
+            except Illegal:
+                continue
+            base = t.base()
+            for i in sp.arrive:
+                try:
+                    absorbed += transfer_time(g, derive_transfer(g, i, sp.ins_first[i], _lo(g, i, base, "in")), m)
+                except Illegal:
+                    pass
+            for o, rule in sp.out_rule.items():
+                if rule == "partial":
+                    lp = _lo(g, o, base, "out")
+                    lo = _lo(g, o, t, "out", merge_site="owner_acc")
+                    try:
+                        absorbed += transfer_time(g, derive_transfer(g, o, lp, lo), m)
+                    except Illegal:
+                        pass
+        ds, _ = serial_candidates(g, op, t, pos[n], m, tab, space, cal, best, absorbed)
+        ds = _pareto(ds)
+        for d in ds:
+            c = Cand(n, t, pos[n], d["time"], d["ins"], d["outs"], d["out_bytes"], {}, d["link"])
+            c.steps, c.step_real, c.step_mover, c.mem = d["steps"], d["step_real"], d["step_mover"], d["mem"]
+            c.prog_key = d.get("prog_key", "")
+            by_op.setdefault(n, []).append(len(cands))
+            cands.append(c)
+
+
+def _pareto(ds):
+    """among a serial tiling's realizations with the same boundary layouts, only the (time, link, memory) Pareto set
+    (e.g. a neighbour route that costs a third staging buffer and is not faster)"""
+    groups = {}
+    for d in ds:
+        key = (tuple(sorted((t, str(l)) for t, l in d["ins"].items())), tuple(sorted((t, str(l)) for t, l in d["outs"].items())))
+        groups.setdefault(key, []).append(d)
+    out = []
+    for grp in groups.values():
+        for d in grp:
+            dom = any(e is not d and e["time"] <= d["time"] and e["link"] <= d["link"] and e["mem"] <= d["mem"] and
+                      (e["time"], e["link"], e["mem"]) != (d["time"], d["link"], d["mem"]) for e in grp)
+            dup = any(e is not d and (e["time"], e["link"], e["mem"]) == (d["time"], d["link"], d["mem"]) and grp.index(e) < grp.index(d)
+                      for e in grp)
+            if not dom and not dup:
+                out.append(d)
+    return out

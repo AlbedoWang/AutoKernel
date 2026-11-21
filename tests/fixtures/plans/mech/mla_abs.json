@@ -1,0 +1,196 @@
+{
+ "tilings": {
+  "norm": {
+   "op": "norm",
+   "map": [],
+   "accept_partial": []
+  },
+  "qn": {
+   "op": "qn",
+   "map": [],
+   "accept_partial": []
+  },
+  "qr": {
+   "op": "qr",
+   "map": [
+    [
+     "u",
+     "h",
+     "block",
+     ""
+    ]
+   ],
+   "accept_partial": []
+  },
+  "attn": {
+   "op": "attn",
+   "map": [
+    [
+     "u",
+     "h",
+     "block",
+     ""
+    ]
+   ],
+   "accept_partial": []
+  },
+  "wo": {
+   "op": "wo",
+   "map": [
+    [
+     "u",
+     "h",
+     "block",
+     ""
+    ]
+   ],
+   "accept_partial": []
+  },
+  "add": {
+   "op": "add",
+   "map": [
+    [
+     "u",
+     "h",
+     "block",
+     ""
+    ]
+   ],
+   "accept_partial": []
+  }
+ },
+ "resident": {
+  "g1": [
+   [
+    "u",
+    "R",
+    null,
+    null,
+    null,
+    null
+   ]
+  ],
+  "Wqn": [
+   [
+    "u",
+    "R",
+    null,
+    null,
+    null,
+    null
+   ]
+  ],
+  "Wqr": [
+   [
+    "u",
+    "R",
+    null,
+    null,
+    null,
+    null
+   ]
+  ],
+  "Cn": [
+   [
+    "u",
+    "R",
+    null,
+    null,
+    null,
+    null
+   ]
+  ],
+  "Cr": [
+   [
+    "u",
+    "R",
+    null,
+    null,
+    null,
+    null
+   ]
+  ],
+  "Wov": [
+   [
+    "u",
+    "R",
+    null,
+    null,
+    null,
+    null
+   ]
+  ]
+ },
+ "input_layouts": {
+  "X": [
+   [
+    "u",
+    "R",
+    null,
+    null,
+    null,
+    null
+   ]
+  ]
+ },
+ "real": {
+  "fwd|add|out|u:R": {
+   "kind": "lib",
+   "depth": 0,
+   "chunks": 1,
+   "deferred": false
+  }
+ },
+ "keep": [],
+ "recompute": [],
+ "output_layouts": {
+  "out": [
+   [
+    "u",
+    "R",
+    null,
+    null,
+    null,
+    null
+   ]
+  ]
+ },
+ "folded": [],
+ "kernels": [],
+ "programs": [],
+ "pred_us": 83.02574895217239,
+ "pred_peak_bytes": 2613743615.9999995,
+ "workload": {
+  "kind": "mla",
+  "variant": "abs",
+  "B": 32,
+  "N": 8192,
+  "world": 8,
+  "mesh": [
+   8
+  ]
+ },
+ "gen": "none",
+ "templates": false,
+ "ablate": [],
+ "off": [],
+ "prices": true,
+ "machine": "h100x8",
+ "mirage": false,
+ "search": "windows 0 {}  (c,tau) 0  kappa 0  LB-pruned 0  priced 0  no-plan 0  added 0  inner keys 0 (hits 0)  enum 0.0s  price 0.0s  build 2.3s",
+ "fwd_only": false,
+ "space": "full",
+ "search_stats": {
+  "windows": 0,
+  "pairs": 0,
+  "kappas": 0,
+  "pruned_lb": 0,
+  "priced": 0,
+  "added": 0,
+  "inner_keys": 0,
+  "inner_hits": 0,
+  "n_cands": 158,
+  "build_s": 2.2768518924713135,
+  "milp_s": 0.08295702934265137
+ }
+}

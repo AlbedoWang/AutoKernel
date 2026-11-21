@@ -1,0 +1,314 @@
+{
+ "tilings": {
+  "normf": {
+   "op": "normf",
+   "map": [],
+   "accept_partial": []
+  },
+  "lmhead": {
+   "op": "lmhead",
+   "map": [
+    [
+     "u",
+     "voc",
+     "block",
+     ""
+    ]
+   ],
+   "accept_partial": []
+  },
+  "lse": {
+   "op": "lse",
+   "map": [
+    [
+     "u",
+     "voc",
+     "block",
+     ""
+    ]
+   ],
+   "accept_partial": []
+  },
+  "pick": {
+   "op": "pick",
+   "map": [
+    [
+     "u",
+     "voc",
+     "block",
+     ""
+    ]
+   ],
+   "accept_partial": []
+  },
+  "ce": {
+   "op": "ce",
+   "map": [],
+   "accept_partial": []
+  },
+  "dce_Pk": {
+   "op": "dce_Pk",
+   "map": [],
+   "accept_partial": []
+  },
+  "dpick_logits": {
+   "op": "dpick_logits",
+   "map": [
+    [
+     "u",
+     "voc",
+     "block",
+     ""
+    ]
+   ],
+   "accept_partial": []
+  },
+  "dlse_logits": {
+   "op": "dlse_logits",
+   "map": [
+    [
+     "u",
+     "voc",
+     "block",
+     ""
+    ]
+   ],
+   "accept_partial": []
+  },
+  "acc_logits": {
+   "op": "acc_logits",
+   "map": [
+    [
+     "u",
+     "voc",
+     "block",
+     ""
+    ]
+   ],
+   "accept_partial": []
+  },
+  "dlmhead_Xf": {
+   "op": "dlmhead_Xf",
+   "map": [
+    [
+     "u",
+     "voc",
+     "block",
+     ""
+    ]
+   ],
+   "accept_partial": []
+  },
+  "dlmhead_Wout": {
+   "op": "dlmhead_Wout",
+   "map": [
+    [
+     "u",
+     "voc",
+     "block",
+     ""
+    ]
+   ],
+   "accept_partial": []
+  },
+  "dnormf_X0": {
+   "op": "dnormf_X0",
+   "map": [
+    [
+     "u",
+     "b",
+     "block",
+     ""
+    ]
+   ],
+   "accept_partial": []
+  },
+  "dnormf_gf": {
+   "op": "dnormf_gf",
+   "map": [
+    [
+     "u",
+     "b",
+     "block",
+     ""
+    ]
+   ],
+   "accept_partial": []
+  }
+ },
+ "resident": {
+  "gf": [
+   [
+    "u",
+    "R",
+    null,
+    null,
+    null,
+    null
+   ]
+  ],
+  "Wout": [
+   [
+    "u",
+    "S",
+    "voc",
+    "block",
+    "",
+    null
+   ]
+  ]
+ },
+ "input_layouts": {
+  "X0": [
+   [
+    "u",
+    "S",
+    "b",
+    "block",
+    "",
+    null
+   ]
+  ],
+  "vid": [
+   [
+    "u",
+    "R",
+    null,
+    null,
+    null,
+    null
+   ]
+  ],
+  "labels": [
+   [
+    "u",
+    "S",
+    "b",
+    "block",
+    "",
+    null
+   ]
+  ],
+  "dloss": [
+   [
+    "u",
+    "S",
+    "b",
+    "block",
+    "",
+    null
+   ]
+  ]
+ },
+ "real": {
+  "fwd|input|X0|u:R": {
+   "kind": "lib",
+   "depth": 0,
+   "chunks": 1,
+   "deferred": false
+  },
+  "fwd|input|labels|u:R": {
+   "kind": "async",
+   "depth": 3,
+   "chunks": 1,
+   "deferred": false
+  },
+  "fwd|lse|Lse|u:R": {
+   "kind": "lib",
+   "depth": 0,
+   "chunks": 1,
+   "deferred": false
+  },
+  "fwd|pick|Pk|u:R": {
+   "kind": "lib",
+   "depth": 0,
+   "chunks": 1,
+   "deferred": false
+  },
+  "bwd|input|dloss|u:R": {
+   "kind": "async",
+   "depth": 1,
+   "chunks": 1,
+   "deferred": false
+  },
+  "bwd|dlmhead_Xf|dXf|u:S(b)": {
+   "kind": "lib",
+   "depth": 0,
+   "chunks": 1,
+   "deferred": false
+  },
+  "opt|dnormf_gf|dgf|u:R": {
+   "kind": "lib",
+   "depth": 0,
+   "chunks": 1,
+   "deferred": false
+  }
+ },
+ "keep": [
+  "input|labels|u:R",
+  "lse|Lse|u:R"
+ ],
+ "recompute": [],
+ "output_layouts": {
+  "dX0": [
+   [
+    "u",
+    "S",
+    "b",
+    "block",
+    "",
+    null
+   ]
+  ]
+ },
+ "folded": [],
+ "kernels": [],
+ "programs": [],
+ "pred_us": 249.76373527511035,
+ "pred_peak_bytes": 63577088.000000015,
+ "workload": {
+  "kind": "llama",
+  "L": 0,
+  "sizes": {
+   "B": 8,
+   "S": 256,
+   "e": 512,
+   "h": 8,
+   "d": 64,
+   "f": 1024,
+   "kv": 4
+  },
+  "fwd_only": false,
+  "ends": {
+   "tail": "loss",
+   "vocab": 32000
+  },
+  "world": 8,
+  "mesh": [
+   8
+  ]
+ },
+ "gen": "none",
+ "templates": false,
+ "ablate": [],
+ "off": [],
+ "prices": true,
+ "machine": "h100x8",
+ "mirage": false,
+ "search": "windows 0 {}  (c,tau) 0  kappa 0  LB-pruned 0  priced 0  no-plan 0  added 0  inner keys 0 (hits 0)  enum 0.0s  price 0.0s  build 4.5s",
+ "fwd_only": false,
+ "space": "full",
+ "search_stats": {
+  "windows": 0,
+  "pairs": 0,
+  "kappas": 0,
+  "pruned_lb": 0,
+  "priced": 0,
+  "added": 0,
+  "inner_keys": 0,
+  "inner_hits": 0,
+  "n_cands": 474,
+  "build_s": 4.525071859359741,
+  "milp_s": 0.3354520797729492
+ }
+}

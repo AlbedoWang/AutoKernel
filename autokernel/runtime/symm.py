@@ -1,0 +1,157 @@
+"""Symmetric-memory runtime pieces the executor uses: the pool of symmetric buffers and flag regions, the 1-CTA
+cross-device barrier kernel, the SM copy kernel and the stream mem-op flag write."""
+import torch
+import torch.distributed as dist
+import triton
+import triton.language as tl
+
+SPIN_LIMIT = 2_000_000          # bounded cross-device waits; overflow raises the ERR flag
+
+
+@triton.jit
+def _k_kbar(CNT, MINE, PTAB, ERR, R: tl.constexpr, W: tl.constexpr, LIMIT: tl.constexpr):
+    """signal every peer with this rank's call epoch, then wait for every peer's"""
+    ep_ = tl.load(CNT) + 1
+    tl.store(CNT, ep_)
+    for j in tl.static_range(W):
+        if j != R:
+            p = tl.load(PTAB + j).to(tl.pointer_type(tl.int32))
+            tl.atomic_xchg(p + R, ep_, sem='release', scope='sys')
+    for j in tl.static_range(W):
+        if j != R:
+            fl_ = tl.load(MINE + j, volatile=True)
+            it_ = tl.load(ERR, volatile=True) * LIMIT
+            while (fl_ < ep_) & (it_ < LIMIT):
+                fl_ = tl.load(MINE + j, volatile=True)
+                it_ += 1
+            if it_ >= LIMIT:
+                tl.atomic_xchg(ERR, 1)
+            fl_ = tl.atomic_add(MINE + j, 0, sem='acquire', scope='sys')
+
+
+class KernBarrier:
+    """Stream-ordered cross-device barrier step: the peer reached the same step of the same
+    call => (stream order) all its earlier kernels are done (RAW and WAR on peer buffers)."""
+
+    def __init__(self, pool, rank, W):
+        self.mine, peers = pool.flag_region(W)
+        self.ptab = torch.zeros(W, dtype=torch.int64, device="cuda")
+        for j, v in peers.items():
+            self.ptab[j] = v.data_ptr()
+        self.cnt = torch.zeros(1, dtype=torch.int32, device="cuda")
+        self.err, self.R, self.W = pool.err, rank, W
+
+    def __call__(self):
+        _k_kbar[(1,)](self.cnt, self.mine, self.ptab, self.err, self.R, self.W, SPIN_LIMIT, num_warps=1)
+
+
+
+class SymmPool:
+    _inst = None
+
+    def __init__(self, group_name, flag_words=1 << 22):
+        import torch.distributed._symmetric_memory as sm
+        self.sm, self.gn = sm, group_name
+        sm.enable_symm_mem_for_group(group_name)
+        self.rank, self.world = dist.get_rank(), dist.get_world_size()
+        self.nwords = flag_words
+        self.err = torch.zeros(1, dtype=torch.int32, device="cuda")
+        self._new_flags()
+
+    @staticmethod
+    def p2p_native_atomics():
+        """cudaDevP2PAttrNativeAtomicSupported between the two visible GPUs."""
+        import ctypes
+        try:
+            lib = ctypes.CDLL("libcudart.so")
+        except OSError:
+            import glob
+            import os
+            cands = glob.glob(os.path.join(os.path.dirname(torch.__file__), "lib", "libcudart*.so*")) + \
+                glob.glob("/usr/local/cuda/lib64/libcudart.so*")
+            import site
+            for sp in site.getsitepackages():
+                cands += glob.glob(os.path.join(sp, "nvidia", "*", "lib", "libcudart.so*"))
+                cands += glob.glob(os.path.join(sp, "nvidia", "cuda_runtime", "lib", "libcudart.so*"))
+            cands = [c for c in cands if not c.endswith(".a")]
+            if not cands:
+                return False
+            lib = ctypes.CDLL(cands[0])
+        if torch.cuda.device_count() < 2:
+            return False
+        v = ctypes.c_int(0)
+        rc = lib.cudaDeviceGetP2PAttribute(ctypes.byref(v), 3, 0, 1)
+        return rc == 0 and v.value == 1
+
+    def _new_flags(self):
+        self.flags = self.sm.empty(self.nwords, dtype=torch.int32, device="cuda")
+        self.flags.zero_()
+        self.fh = self.sm.rendezvous(self.flags, self.gn)
+        torch.cuda.synchronize()
+        dist.barrier()
+        self.foff = 0
+
+    @classmethod
+    def get(cls, gn):
+        if cls._inst is None:
+            cls._inst = SymmPool(gn)
+        return cls._inst
+
+    def flag_region(self, n):
+        if self.foff + n > self.nwords:
+            self._new_flags()
+        off = self.foff
+        self.foff += n
+        mine = self.flags[off:off + n]
+        peers = {j: self.fh.get_buffer(j, (n,), torch.int32, off)
+                 for j in range(self.world) if j != self.rank}
+        return mine, peers
+
+    def tensor(self, shape, dtype, multicast=False):
+        """(local tensor, {peer: view of its copy}) [, multicast address]: with multicast=True also the NVLink multicast
+        address of the allocation (0 when the machine has no multicast: no NVSwitch / NVLS)"""
+        t = self.sm.empty(*shape, dtype=dtype, device="cuda")
+        h = self.sm.rendezvous(t, self.gn)
+        peers = {j: h.get_buffer(j, tuple(shape), dtype) for j in range(self.world) if j != self.rank}
+        if not multicast:
+            return t, peers
+        mc = int(getattr(h, "multicast_ptr", 0) or 0)
+        self._handles = getattr(self, "_handles", []) + [h]          # keep the handle (and its mapping) alive
+        return t, peers, mc
+
+
+
+@triton.jit
+def _copy_kernel(src, dst, n, BLOCK: tl.constexpr):
+    pid = tl.program_id(0)
+    nprog = tl.num_programs(0)
+    for start in range(pid * BLOCK, n, nprog * BLOCK):
+        offs = start + tl.arange(0, BLOCK)
+        m = offs < n
+        tl.store(dst + offs, tl.load(src + offs, mask=m), mask=m)
+
+
+def sm_copy(dst, src, ctas=32):
+    n = dst.numel()
+    _copy_kernel[(ctas,)](src, dst, n, BLOCK=4096, num_warps=8)
+
+
+
+_LIBCUDA = None
+
+
+def _write_flag(t, i, v):
+    """cuStreamWriteValue32 on the current stream: executed by the stream
+    front-end after prior work (memory fence included), needs no SM, so a
+    spinning consumer occupying every SM cannot starve it; capturable."""
+    global _LIBCUDA
+    import ctypes
+    if _LIBCUDA is None:
+        _LIBCUDA = ctypes.CDLL("libcuda.so.1")
+        _LIBCUDA.cuStreamWriteValue32_v2.argtypes = [ctypes.c_void_p, ctypes.c_uint64, ctypes.c_uint32,
+                                                     ctypes.c_uint]
+        _LIBCUDA.cuStreamWriteValue32_v2.restype = ctypes.c_int
+    rc = _LIBCUDA.cuStreamWriteValue32_v2(ctypes.c_void_p(torch.cuda.current_stream().cuda_stream),
+                                          t.data_ptr() + 4 * i, v, 0)
+    if rc:
+        raise RuntimeError(f"cuStreamWriteValue32 failed: {rc}")

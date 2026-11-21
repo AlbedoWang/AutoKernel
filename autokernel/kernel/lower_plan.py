@@ -1,0 +1,269 @@
+"""KernelPlan -> tile program.  Reads only the derived plan: roles and tiles (grid, serial,
+whole, split), the stage structure with its contracts (independent max / sum fields, coupled rescales, pulled
+finalize factors, nested inner stages), and the expression DAG.  Every MMA-shaped contraction (a sum whose operand
+splits into a row side and a column side, kir._dot_operands) becomes an MMA statement; any other reduction a RED.
+"""
+from __future__ import annotations
+
+from autokernel.kernel.contract import Contract
+from autokernel.kernel.expr import Binary, Const, Mask, Reduce, Tensor, Unary, axes_of, mul_chain, mul_factors
+from autokernel.kernel.kir import Illegal, KernelPlan, _dot_operands, _grid_tile
+from autokernel.kernel.tir import INF, Field, TProg, TStage, TStmt, TVal
+
+
+class _Ctx:
+    """an emission context: the values already computed (expr id -> TVal) and the axes looped here"""
+
+    def __init__(self, env, chunk):
+        self.env = dict(env)
+        self.chunk = dict(chunk)          # axis -> elements per iteration
+
+
+class Lowering:
+    def __init__(self, plan: KernelPlan):
+        self.plan = plan
+        self.kg = kg = plan.kg
+        self.order = list(kg.order)
+        self.cache = {}
+        self.n = 0
+        roles, gpu = plan.roles, plan.gpu
+        self.ser = dict(gpu.serial)
+        grid = [(a, _grid_tile(gpu, a)) for a in self.order if roles.get(a) in ("grid", "split")]
+        ext = {}
+        for a in self.order:
+            r = roles.get(a, "whole")
+            ext[a] = _grid_tile(gpu, a) if r in ("grid", "split") else kg.axes[a]
+        split = (plan.split_axis, plan.split) if plan.split > 1 else None
+        self.P = TProg(kg, grid, split, ext, [], [])
+        self.concat = {}
+
+    # ------------------------------------------------------------------------------------------- helpers
+    def axes(self, e):
+        return tuple(a for a in self.order if a in axes_of(e, self.cache))
+
+    def sort_axes(self, axs):
+        return tuple(a for a in self.order if a in set(axs))
+
+    def fresh(self, kind, axes, hint="v"):
+        self.n += 1
+        return TVal(f"{hint}{self.n}", kind, self.sort_axes(axes))
+
+    # ------------------------------------------------------------------------------------------- emission
+    def emit(self, e, ctx, out):
+        if e.id in ctx.env:
+            return ctx.env[e.id]
+        if isinstance(e, Tensor):
+            v = self.fresh("smem", e.axes, "t")
+            out.append(TStmt("LOAD", v, (), dict(tensor=e.name, axes=e.axes)))
+            if any(a in ctx.chunk for a in e.axes):
+                self.P.streams.setdefault(next(a for a in e.axes if a in ctx.chunk), set()).add(e.name)
+            elif e.name not in self.P.resident:
+                self.P.resident.append(e.name)
+        elif isinstance(e, Const):
+            v = self.fresh("frag", (), "c")
+            out.append(TStmt("CONST", v, (), dict(value=e.value)))
+        elif isinstance(e, Unary):
+            x = self.emit(e.x, ctx, out)
+            v = self.fresh("frag", x.axes)
+            out.append(TStmt("EW", v, (x,), dict(fn=e.fn)))
+        elif isinstance(e, Binary):
+            a, b = self.emit(e.a, ctx, out), self.emit(e.b, ctx, out)
+            v = self.fresh("frag", a.axes + b.axes)
+            out.append(TStmt("EW", v, (a, b), dict(fn=e.op)))
+        elif isinstance(e, Mask):
+            x = self.emit(e.x, ctx, out)
+            v = self.fresh("frag", x.axes + (e.row_axis, e.col_axis))
+            out.append(TStmt("EW", v, (x,), dict(fn="mask", row=e.row_axis, col=e.col_axis, row_map=e.row_map,
+                                                  col_map=e.col_map, window=e.window)))
+        elif isinstance(e, Reduce):
+            if e.axis in ctx.chunk:
+                raise Illegal(f"reduce over the looped axis {e.axis} outside its stage")
+            v = self.chunk_reduce(e, e.x, ctx, out)
+        else:
+            raise TypeError(e)
+        ctx.env[e.id] = v
+        return v
+
+    def chunk_reduce(self, red, operand, ctx, out):
+        """Reduce(red.op, red.axis, operand) over the part of red.axis present in this context"""
+        k = red.axis
+        ext = ctx.chunk.get(k, self.P.ext[k])
+        if k not in axes_of(operand, self.cache):
+            v = self.emit(operand, ctx, out)
+            if red.op == "max":
+                return v
+            c = self.fresh("frag", (), "c")
+            out.append(TStmt("CONST", c, (), dict(value=float(ext))))
+            w = self.fresh("frag", v.axes)
+            out.append(TStmt("EW", w, (v, c), dict(fn="mul")))
+            return w
+        if red.op == "sum":
+            fs = [f for f in mul_factors(operand) if not isinstance(f, Const)]
+            consts = [f for f in mul_factors(operand) if isinstance(f, Const)]
+            with_k = [f for f in fs if k in axes_of(f, self.cache)]
+            without = [f for f in fs if k not in axes_of(f, self.cache)]
+            d = None
+            if len(with_k) >= 2:
+                try:
+                    d = _dot_operands(with_k, red, self.cache)
+                except Illegal:
+                    d = None
+                if d is not None:
+                    exA = set(axes_of(d["A"], self.cache)) - {k}
+                    exB = set(axes_of(d["B"], self.cache)) - {k}
+                    if not (exA - exB) or not (exB - exA):
+                        d = None
+            if d is not None:
+                A = self.emit(d["A"], ctx, out)
+                B = self.emit(d["B"], ctx, out)
+                v = self.fresh("frag", tuple(a for a in A.axes + B.axes if a != k), "mma")
+                out.append(TStmt("MMA", v, (A, B), dict(k=k)))
+                rest = without + consts
+                if rest:
+                    f = self.emit(mul_chain(rest), ctx, out)
+                    w = self.fresh("frag", v.axes + f.axes)
+                    out.append(TStmt("EW", w, (v, f), dict(fn="mul")))
+                    v = w
+                return v
+        x = self.emit(operand, ctx, out)
+        v = self.fresh("frag", tuple(a for a in x.axes if a != k), "r")
+        out.append(TStmt("RED", v, (x,), dict(op=red.op, along=k)))
+        return v
+
+    # ------------------------------------------------------------------------------------------- stages
+    def emit_roots(self, roots, ctx, out):
+        for name, root in roots:
+            v = self.emit(root, ctx, out)
+            out.append(TStmt("STORE", None, (v,), dict(tensor=name, axes=self.axes(root))))
+
+    def stage(self, axis, contract: Contract, inner, fin, chunk_outer, roots=()):
+        """one serial loop folding `contract` over `axis` (inner: (inner_axis, inner contract) nested per
+        iteration); fin: finals of earlier stages; chunk_outer: the enclosing loop's chunk axes"""
+        tile = self.ser.get(axis, self.P.ext[axis])
+        chunk = dict(chunk_outer)
+        chunk[axis] = tile
+        ctx = _Ctx(fin, chunk)
+        fields, fvals = [], {}
+        for a in contract.accs:
+            span = self.sort_axes(axes_of(a.node, self.cache))
+            if a.node.id in self.concat:
+                # R-CONCAT: this sum accumulates into an earlier stage's field (x.w + (x.a).b: one
+                # accumulator, the second contraction's loop folds into it)
+                fvals[a.name] = TVal(self.concat[a.node.id][0], "field", span)
+                continue
+            fields.append(Field(a.name, a.kind, span, -INF if a.kind == "max" else 0.0,
+                                norm=a.norm.name if a.norm is not None else "", g=getattr(a, "g", "") or ""))
+        fvals.update({f.name: TVal(f.name, "field", f.axes) for f in fields})
+        S = TStage(axis, tile, self.P.ext[axis] if axis not in chunk_outer else chunk_outer[axis], fields, [], [], {},
+                   contract)
+        if inner is not None:
+            ia, ic = inner
+            IS = self.stage(ia, ic, None, ctx.env, chunk)
+            S.body.append(TStmt("LOOP", None, (), dict(stage=IS)))
+            ctx.env.update(IS.finals)
+        accs = contract.accs
+        for a in [x for x in accs if x.kind == "max"]:
+            v = self.chunk_reduce(a.node, a.operand, ctx, S.body)
+            coupled = [b.name for b in accs if b.norm is a]
+            S.body.append(TStmt("FOLD", fvals[a.name], (v,), dict(field=a.name, kind="max", coupled=coupled,
+                                                                  g=getattr(a, "_g", "exp"))))
+            ctx.env[a.node.id] = fvals[a.name]                  # coupled operands use the updated max
+        for a in [x for x in accs if x.kind == "sum"]:
+            v = self.chunk_reduce(a.node, a.operand, ctx, S.body)
+            S.body.append(TStmt("FOLD", fvals[a.name], (v,), dict(field=fvals[a.name].name, kind="sum",
+                                                                  norm=a.norm.name if a.norm is not None else "")))
+        # outputs carrying the loop axis (relaxed plans): one chunk written per iteration
+        self.emit_roots(roots, ctx, S.body)
+        # finalize: pulled (loop-invariant) factors, evaluated with this contract's raw fields as the reduce values
+        post = _Ctx(fin, chunk_outer)
+        for a in accs:
+            post.env[a.node.id] = fvals[a.name]
+        for a in accs:
+            if a.pulled:
+                f = self.emit(mul_chain(list(a.pulled)), post, S.post)
+                w = self.fresh("frag", fvals[a.name].axes + f.axes, "fin")
+                S.post.append(TStmt("EW", w, (fvals[a.name], f), dict(fn="mul")))
+                S.finals[a.node.id] = w
+            else:
+                S.finals[a.node.id] = fvals[a.name]
+        return S
+
+    def concat_pairs(self):
+        """R-CONCAT sites: a root's add(X, Y) of two plain sum accumulators of different stages with the same axes, the
+        earlier one (X) used nowhere else -> {Y's node id: (X's field name, the add's node id)}"""
+        from autokernel.kernel.expr import Binary, children, walk
+        plan = self.plan
+        if plan.split > 1:
+            return {}
+        acc = {}
+        for i, st in enumerate(plan.stages):
+            for a in st.contract.accs:
+                acc[a.node.id] = (i, a)
+        nodes = walk(list(self.kg.roots.values()))
+        parents = {}
+        for n in nodes:
+            for c in children(n):
+                parents[c.id] = parents.get(c.id, 0) + 1
+        for r in self.kg.roots.values():
+            parents[r.id] = parents.get(r.id, 0) + 1
+        out = {}
+        for n in nodes:
+            if not (isinstance(n, Binary) and n.op == "add" and n.a.id in acc and n.b.id in acc):
+                continue
+            (i, x), (j, y) = sorted([acc[n.a.id], acc[n.b.id]], key=lambda t: t[0])
+            if i == j or x.kind != "sum" or y.kind != "sum" or x.pulled or y.pulled or x.norm is not None or \
+                    y.norm is not None or set(axes_of(x.node, self.cache)) != set(axes_of(y.node, self.cache)) or \
+                    parents.get(x.node.id, 0) != 1 or y.node.id in out:
+                continue
+            out[y.node.id] = (x.name, n.id)
+        return out
+
+    def run(self):
+        plan, kg, P = self.plan, self.kg, self.P
+        self.concat = self.concat_pairs()
+        if plan.split > 1:
+            last = plan.stages[-1].axis if plan.stages else None
+            if last != plan.split_axis:
+                raise Illegal("general engine: the split contraction must be the last stage")
+        # outputs carrying a serial axis (relaxed plans) are written inside that axis' loop: the loop of its stage if
+        # it is also reduced, else a concat loop of its own after the stages
+        # an axis looped only as a stage's inner (nested) loop is held at full extent by the enclosing stage's
+        # fields: an output carrying it is stored from those finals in the epilogue, not in a loop of its own
+        inner_only = {st.inner_axis for st in plan.stages if st.inner} - {st.axis for st in plan.stages}
+        serial = [a for a in self.order if plan.roles.get(a) == "serial" and a not in inner_only]
+        in_loop, epi_roots = {}, []
+        for name, root in list(kg.outputs.items()) + list(kg.stats.items()):
+            lo = [a for a in serial if a in self.axes(root)]
+            if len(lo) > 1:
+                raise Illegal(f"{name}: written inside {len(lo)} serial loops (one supported)")
+            if lo:
+                in_loop.setdefault(lo[0], []).append((name, root))
+            else:
+                epi_roots.append((name, root))
+        staged_axes = [st.axis for st in plan.stages]
+        fin = {}
+        for i, st in enumerate(plan.stages):
+            inner = (st.inner_axis, st.inner_contract) if st.inner else None
+            roots = in_loop.pop(st.axis, [])
+            if roots and i != len(plan.stages) - 1:
+                raise Illegal(f"outputs written in the loop of {st.axis} must follow every other stage")
+            S = self.stage(st.axis, st.contract, inner, fin, {}, roots)
+            P.stages.append(S)
+            fin.update(S.finals)
+            for yid, (_, add_id) in self.concat.items():
+                if yid in S.finals:
+                    fin[add_id] = S.finals[yid]               # the shared field holds x + y
+        for x, roots in in_loop.items():                       # pure output (concat) loops
+            if x in staged_axes:
+                raise Illegal(f"{x}: concat loop after its own stage")
+            from autokernel.kernel.contract import Contract as _C
+            S = self.stage(x, _C(x, [], ()), None, fin, {}, roots)
+            P.stages.append(S)
+        ctx = _Ctx(fin, {})
+        self.emit_roots(epi_roots, ctx, P.epi)
+        P.nvals = self.n
+        return P
+
+
+def lower_plan(plan: KernelPlan) -> TProg:
+    return Lowering(plan).run()

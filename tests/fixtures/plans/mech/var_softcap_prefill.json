@@ -1,0 +1,119 @@
+{
+ "tilings": {
+  "attn": {
+   "op": "attn",
+   "map": [
+    [
+     "u",
+     "s",
+     "zigzag",
+     ""
+    ]
+   ],
+   "accept_partial": [],
+   "serial": [
+    "k",
+    1,
+    [
+     "u"
+    ],
+    "zigzag"
+   ]
+  }
+ },
+ "resident": {},
+ "input_layouts": {
+  "Q": [
+   [
+    "u",
+    "S",
+    "s",
+    "zigzag",
+    "",
+    null
+   ]
+  ],
+  "K": [
+   [
+    "u",
+    "S",
+    "s",
+    "zigzag",
+    "",
+    null
+   ]
+  ],
+  "V": [
+   [
+    "u",
+    "S",
+    "s",
+    "zigzag",
+    "",
+    null
+   ]
+  ]
+ },
+ "real": {},
+ "keep": [],
+ "recompute": [],
+ "output_layouts": {
+  "O": [
+   [
+    "u",
+    "S",
+    "s",
+    "zigzag",
+    "",
+    null
+   ]
+  ]
+ },
+ "folded": [],
+ "step_real": {
+  "attn": {
+   "route": "owner",
+   "merge_site": "collective",
+   "mover": "ce",
+   "prog_key": "prog|78932893e1a95396",
+   "pred_us": 6945.905909717769
+  }
+ },
+ "kernels": [],
+ "programs": [],
+ "pred_us": 6949.905909717768,
+ "pred_peak_bytes": 167772160.0,
+ "workload": {
+  "kind": "variant",
+  "variant": "softcap",
+  "mode": "prefill",
+  "S": 32768,
+  "world": 8,
+  "mesh": [
+   8
+  ]
+ },
+ "gen": "exec",
+ "templates": false,
+ "ablate": [],
+ "off": [],
+ "prices": true,
+ "machine": "h100x8",
+ "mirage": false,
+ "search": "windows 1 {1: 1}  (c,tau) 4  kappa 4  LB-pruned 0  priced 4  no-plan 0  added 4  inner keys 3 (hits 1)  enum 0.0s  price 5.3s  build 6.1s",
+ "fwd_only": false,
+ "space": "full",
+ "search_stats": {
+  "windows": 1,
+  "pairs": 4,
+  "kappas": 4,
+  "pruned_lb": 0,
+  "priced": 4,
+  "added": 4,
+  "inner_keys": 3,
+  "inner_hits": 1,
+  "n_cands": 26,
+  "build_s": 6.095321893692017,
+  "milp_s": 0.0013341903686523438
+ }
+}

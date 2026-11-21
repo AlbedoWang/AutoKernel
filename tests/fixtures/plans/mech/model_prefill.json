@@ -1,0 +1,690 @@
+{
+ "tilings": {
+  "embed": {
+   "op": "embed",
+   "map": [
+    [
+     "u",
+     "b",
+     "block",
+     ""
+    ]
+   ],
+   "accept_partial": []
+  },
+  "norm1_0": {
+   "op": "norm1_0",
+   "map": [
+    [
+     "u",
+     "b",
+     "block",
+     ""
+    ]
+   ],
+   "accept_partial": []
+  },
+  "q_0": {
+   "op": "q_0",
+   "map": [
+    [
+     "u",
+     "b",
+     "block",
+     ""
+    ]
+   ],
+   "accept_partial": []
+  },
+  "k_0": {
+   "op": "k_0",
+   "map": [
+    [
+     "u",
+     "b",
+     "block",
+     ""
+    ]
+   ],
+   "accept_partial": []
+  },
+  "v_0": {
+   "op": "v_0",
+   "map": [
+    [
+     "u",
+     "b",
+     "block",
+     ""
+    ]
+   ],
+   "accept_partial": []
+  },
+  "attn_0": {
+   "op": "attn_0",
+   "map": [
+    [
+     "u",
+     "b",
+     "block",
+     ""
+    ]
+   ],
+   "accept_partial": []
+  },
+  "wo_0": {
+   "op": "wo_0",
+   "map": [
+    [
+     "u",
+     "b",
+     "block",
+     ""
+    ]
+   ],
+   "accept_partial": []
+  },
+  "add1_0": {
+   "op": "add1_0",
+   "map": [
+    [
+     "u",
+     "b",
+     "block",
+     ""
+    ]
+   ],
+   "accept_partial": []
+  },
+  "norm2_0": {
+   "op": "norm2_0",
+   "map": [
+    [
+     "u",
+     "b",
+     "block",
+     ""
+    ]
+   ],
+   "accept_partial": []
+  },
+  "up_0": {
+   "op": "up_0",
+   "map": [
+    [
+     "u",
+     "b",
+     "block",
+     ""
+    ]
+   ],
+   "accept_partial": []
+  },
+  "gate_0": {
+   "op": "gate_0",
+   "map": [
+    [
+     "u",
+     "b",
+     "block",
+     ""
+    ]
+   ],
+   "accept_partial": []
+  },
+  "act_0": {
+   "op": "act_0",
+   "map": [
+    [
+     "u",
+     "b",
+     "block",
+     ""
+    ]
+   ],
+   "accept_partial": []
+  },
+  "down_0": {
+   "op": "down_0",
+   "map": [
+    [
+     "u",
+     "b",
+     "block",
+     ""
+    ]
+   ],
+   "accept_partial": []
+  },
+  "add2_0": {
+   "op": "add2_0",
+   "map": [
+    [
+     "u",
+     "b",
+     "block",
+     ""
+    ]
+   ],
+   "accept_partial": []
+  },
+  "norm1_1": {
+   "op": "norm1_1",
+   "map": [
+    [
+     "u",
+     "b",
+     "block",
+     ""
+    ]
+   ],
+   "accept_partial": []
+  },
+  "q_1": {
+   "op": "q_1",
+   "map": [
+    [
+     "u",
+     "b",
+     "block",
+     ""
+    ]
+   ],
+   "accept_partial": []
+  },
+  "k_1": {
+   "op": "k_1",
+   "map": [
+    [
+     "u",
+     "b",
+     "block",
+     ""
+    ]
+   ],
+   "accept_partial": []
+  },
+  "v_1": {
+   "op": "v_1",
+   "map": [
+    [
+     "u",
+     "b",
+     "block",
+     ""
+    ]
+   ],
+   "accept_partial": []
+  },
+  "attn_1": {
+   "op": "attn_1",
+   "map": [
+    [
+     "u",
+     "b",
+     "block",
+     ""
+    ]
+   ],
+   "accept_partial": []
+  },
+  "wo_1": {
+   "op": "wo_1",
+   "map": [
+    [
+     "u",
+     "b",
+     "block",
+     ""
+    ]
+   ],
+   "accept_partial": []
+  },
+  "add1_1": {
+   "op": "add1_1",
+   "map": [
+    [
+     "u",
+     "b",
+     "block",
+     ""
+    ]
+   ],
+   "accept_partial": []
+  },
+  "norm2_1": {
+   "op": "norm2_1",
+   "map": [
+    [
+     "u",
+     "b",
+     "block",
+     ""
+    ]
+   ],
+   "accept_partial": []
+  },
+  "up_1": {
+   "op": "up_1",
+   "map": [
+    [
+     "u",
+     "b",
+     "block",
+     ""
+    ]
+   ],
+   "accept_partial": []
+  },
+  "gate_1": {
+   "op": "gate_1",
+   "map": [
+    [
+     "u",
+     "b",
+     "block",
+     ""
+    ]
+   ],
+   "accept_partial": []
+  },
+  "act_1": {
+   "op": "act_1",
+   "map": [
+    [
+     "u",
+     "b",
+     "block",
+     ""
+    ]
+   ],
+   "accept_partial": []
+  },
+  "down_1": {
+   "op": "down_1",
+   "map": [
+    [
+     "u",
+     "b",
+     "block",
+     ""
+    ]
+   ],
+   "accept_partial": []
+  },
+  "add2_1": {
+   "op": "add2_1",
+   "map": [
+    [
+     "u",
+     "b",
+     "block",
+     ""
+    ]
+   ],
+   "accept_partial": []
+  },
+  "normf": {
+   "op": "normf",
+   "map": [
+    [
+     "u",
+     "b",
+     "block",
+     ""
+    ]
+   ],
+   "accept_partial": []
+  },
+  "lmhead": {
+   "op": "lmhead",
+   "map": [
+    [
+     "u",
+     "b",
+     "block",
+     ""
+    ]
+   ],
+   "accept_partial": []
+  }
+ },
+ "resident": {
+  "Emb": [
+   [
+    "u",
+    "R",
+    null,
+    null,
+    null,
+    null
+   ]
+  ],
+  "g1_0": [
+   [
+    "u",
+    "R",
+    null,
+    null,
+    null,
+    null
+   ]
+  ],
+  "Wq_0": [
+   [
+    "u",
+    "R",
+    null,
+    null,
+    null,
+    null
+   ]
+  ],
+  "Wk_0": [
+   [
+    "u",
+    "R",
+    null,
+    null,
+    null,
+    null
+   ]
+  ],
+  "Wv_0": [
+   [
+    "u",
+    "R",
+    null,
+    null,
+    null,
+    null
+   ]
+  ],
+  "Wo_0": [
+   [
+    "u",
+    "R",
+    null,
+    null,
+    null,
+    null
+   ]
+  ],
+  "g2_0": [
+   [
+    "u",
+    "R",
+    null,
+    null,
+    null,
+    null
+   ]
+  ],
+  "Wup_0": [
+   [
+    "u",
+    "R",
+    null,
+    null,
+    null,
+    null
+   ]
+  ],
+  "Wgate_0": [
+   [
+    "u",
+    "R",
+    null,
+    null,
+    null,
+    null
+   ]
+  ],
+  "Wdown_0": [
+   [
+    "u",
+    "R",
+    null,
+    null,
+    null,
+    null
+   ]
+  ],
+  "g1_1": [
+   [
+    "u",
+    "R",
+    null,
+    null,
+    null,
+    null
+   ]
+  ],
+  "Wq_1": [
+   [
+    "u",
+    "R",
+    null,
+    null,
+    null,
+    null
+   ]
+  ],
+  "Wk_1": [
+   [
+    "u",
+    "R",
+    null,
+    null,
+    null,
+    null
+   ]
+  ],
+  "Wv_1": [
+   [
+    "u",
+    "R",
+    null,
+    null,
+    null,
+    null
+   ]
+  ],
+  "Wo_1": [
+   [
+    "u",
+    "R",
+    null,
+    null,
+    null,
+    null
+   ]
+  ],
+  "g2_1": [
+   [
+    "u",
+    "R",
+    null,
+    null,
+    null,
+    null
+   ]
+  ],
+  "Wup_1": [
+   [
+    "u",
+    "R",
+    null,
+    null,
+    null,
+    null
+   ]
+  ],
+  "Wgate_1": [
+   [
+    "u",
+    "R",
+    null,
+    null,
+    null,
+    null
+   ]
+  ],
+  "Wdown_1": [
+   [
+    "u",
+    "R",
+    null,
+    null,
+    null,
+    null
+   ]
+  ],
+  "gf": [
+   [
+    "u",
+    "R",
+    null,
+    null,
+    null,
+    null
+   ]
+  ],
+  "Wout": [
+   [
+    "u",
+    "R",
+    null,
+    null,
+    null,
+    null
+   ]
+  ]
+ },
+ "input_layouts": {
+  "tok": [
+   [
+    "u",
+    "S",
+    "b",
+    "block",
+    "",
+    null
+   ]
+  ],
+  "vid": [
+   [
+    "u",
+    "R",
+    null,
+    null,
+    null,
+    null
+   ]
+  ]
+ },
+ "real": {},
+ "keep": [],
+ "recompute": [],
+ "output_layouts": {},
+ "folded": [],
+ "step_real": {},
+ "kernels": [],
+ "programs": [],
+ "workload": {
+  "kind": "llama",
+  "L": 2,
+  "sizes": {
+   "B": 8,
+   "S": 256,
+   "e": 512,
+   "h": 8,
+   "d": 64,
+   "f": 1024,
+   "kv": 4
+  },
+  "mesh": [
+   8
+  ],
+  "fwd_only": true,
+  "ends": {
+   "head": true,
+   "tail": "logits",
+   "vocab": 32000
+  }
+ },
+ "pred_us": 101.82076928195045,
+ "periodic": {
+  "layouts": [
+   "u:R",
+   "u:S(b)",
+   "u:S(s)",
+   "u:S(s,zigzag)",
+   "u:S(e)"
+  ],
+  "types": [
+   "layer",
+   "layer"
+  ],
+  "cost": {
+   "layer": {
+    "0->0": 60.79871706026924,
+    "0->1": 36.09169722075828,
+    "0->2": 42.446729234155185,
+    "0->3": 43.28816540828424,
+    "0->4": 57.65029038683788,
+    "1->0": 63.97905827041179,
+    "1->1": 36.09169722075922,
+    "1->2": 65.48123729148904,
+    "1->3": 65.48123729148438,
+    "1->4": 66.5184068144029,
+    "2->0": 91.40270755681146,
+    "2->1": 66.51840681444169,
+    "2->2": 71.54854070962104,
+    "2->3": 73.89215590482412,
+    "2->4": 88.25428088340058,
+    "3->0": 91.40270755681138,
+    "3->1": 66.51840681444169,
+    "3->2": 73.05071973069599,
+    "3->3": 72.38997688374917,
+    "3->4": 88.25428088339987,
+    "4->0": 91.40270755681146,
+    "4->1": 66.51840681444169,
+    "4->2": 73.05071973069597,
+    "4->3": 73.892155904822,
+    "4->4": 88.25428088340058
+   }
+  },
+  "head": {
+   "0": 21.694505487355954,
+   "1": 5.270086685854972,
+   "2": 17.116459398380155,
+   "3": 17.116459398379497,
+   "4": 20.195254690491936
+  },
+  "tail": {
+   "0": 17.52781652916164,
+   "1": 24.367288154577043,
+   "2": 24.367288154577043,
+   "3": 24.367288154577043,
+   "4": 48.13180702570385
+  },
+  "walk": [
+   1,
+   1,
+   1
+  ],
+  "memory_rounds": [
+   {
+    "cap": "",
+    "pred_us": 101.82076928195045,
+    "peak_bytes": 76813312.0
+   }
+  ]
+ },
+ "pred_peak_bytes": 76813312.0,
+ "gen": "none",
+ "space": "full",
+ "machine": "h100x8",
+ "search": "periodic over 35 part solves"
+}

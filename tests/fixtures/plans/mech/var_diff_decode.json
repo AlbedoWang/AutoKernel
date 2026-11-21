@@ -1,0 +1,422 @@
+{
+ "tilings": {
+  "attn1": {
+   "op": "attn1",
+   "map": [
+    [
+     "u",
+     "g",
+     "block",
+     ""
+    ]
+   ],
+   "accept_partial": []
+  },
+  "attn2": {
+   "op": "attn2",
+   "map": [
+    [
+     "u",
+     "g",
+     "block",
+     ""
+    ]
+   ],
+   "accept_partial": []
+  },
+  "lam": {
+   "op": "lam",
+   "map": [
+    [
+     "u",
+     "g",
+     "block",
+     ""
+    ]
+   ],
+   "accept_partial": []
+  },
+  "diff": {
+   "op": "diff",
+   "map": [
+    [
+     "u",
+     "g",
+     "block",
+     ""
+    ]
+   ],
+   "accept_partial": []
+  }
+ },
+ "resident": {
+  "Kc": [
+   [
+    "u",
+    "R",
+    null,
+    null,
+    null,
+    null
+   ]
+  ],
+  "K2c": [
+   [
+    "u",
+    "R",
+    null,
+    null,
+    null,
+    null
+   ]
+  ],
+  "Vc": [
+   [
+    "u",
+    "S",
+    "g",
+    "block",
+    "",
+    null
+   ]
+  ]
+ },
+ "input_layouts": {
+  "q": [
+   [
+    "u",
+    "R",
+    null,
+    null,
+    null,
+    null
+   ]
+  ],
+  "q2": [
+   [
+    "u",
+    "R",
+    null,
+    null,
+    null,
+    null
+   ]
+  ]
+ },
+ "real": {
+  "fwd|diff|O|u:R": {
+   "kind": "lamport_ag",
+   "depth": 0,
+   "chunks": 1,
+   "deferred": false
+  }
+ },
+ "keep": [],
+ "recompute": [],
+ "output_layouts": {
+  "O": [
+   [
+    "u",
+    "R",
+    null,
+    null,
+    null,
+    null
+   ]
+  ]
+ },
+ "folded": [],
+ "kernels": [
+  {
+   "ops": [
+    "attn1"
+   ],
+   "anchor": "attn1",
+   "ins": {
+    "q": [
+     [
+      "u",
+      "S",
+      "g",
+      "block",
+      "",
+      null
+     ]
+    ],
+    "Kc": [
+     [
+      "u",
+      "S",
+      "g",
+      "block",
+      "",
+      null
+     ]
+    ],
+    "Vc": [
+     [
+      "u",
+      "S",
+      "g",
+      "block",
+      "",
+      null
+     ]
+    ]
+   },
+   "outs": {
+    "O1": [
+     [
+      "u",
+      "S",
+      "g",
+      "block",
+      "",
+      null
+     ]
+    ]
+   },
+   "modes": {},
+   "spec": {
+    "Q": "q",
+    "K": "Kc",
+    "V": "Vc",
+    "O": "O1",
+    "L": null,
+    "qax": "s",
+    "kax": "k",
+    "dax": "d",
+    "heads": [
+     "g",
+     "b"
+    ],
+    "hax": null,
+    "Sq": 8,
+    "Sk": 32768,
+    "H": 8,
+    "D": 128,
+    "scale": 0.08838834764831843,
+    "causal": false,
+    "dQ": [
+     1024,
+     1024,
+     128
+    ],
+    "dK": [
+     128,
+     33554432,
+     4194304
+    ],
+    "dV": [
+     128,
+     33554432,
+     4194304
+    ],
+    "dO": [
+     1024,
+     1024,
+     128
+    ],
+    "kind": "decode",
+    "R": 8,
+    "S": 32,
+    "head_sizes": [
+     1,
+     8
+    ],
+    "BN": 32,
+    "STAGES": 4,
+    "NW": 2,
+    "CHUNK": 1024,
+    "smem": 65536,
+    "persistent": true,
+    "hs": {
+     "Q": 128,
+     "K": 4194304,
+     "V": 4194304,
+     "O": 128
+    },
+    "rs": {
+     "Q": 1024,
+     "K": 128,
+     "V": 128,
+     "O": 1024
+    }
+   },
+   "pred_us": 52.88800001144409,
+   "analytic_us": 46.72530388506826,
+   "analytic_body_us": 46.72530388506826,
+   "plan": "gpu[bx->b:1,by->k:1024 | serial k:32 | order=natural,persistent=True,stages=4] cta[- | serial - | consumer_wgs=1,pattern=coop] roles(b=grid,d=whole,g=whole,k=split,s=whole) loop k:['max1049', 'sum1065', 'sum1066'] split=32@k hooks=['partial_ws']",
+   "variant": "original",
+   "measure_key": "38a9d36b4f0194a7",
+   "family": "ff7f5924c23e414a",
+   "alts": [],
+   "model_rev": 2,
+   "gen_rev": 3
+  },
+  {
+   "ops": [
+    "attn2"
+   ],
+   "anchor": "attn2",
+   "ins": {
+    "q2": [
+     [
+      "u",
+      "S",
+      "g",
+      "block",
+      "",
+      null
+     ]
+    ],
+    "K2c": [
+     [
+      "u",
+      "S",
+      "g",
+      "block",
+      "",
+      null
+     ]
+    ],
+    "Vc": [
+     [
+      "u",
+      "S",
+      "g",
+      "block",
+      "",
+      null
+     ]
+    ]
+   },
+   "outs": {
+    "O2": [
+     [
+      "u",
+      "S",
+      "g",
+      "block",
+      "",
+      null
+     ]
+    ]
+   },
+   "modes": {},
+   "spec": {
+    "Q": "q2",
+    "K": "K2c",
+    "V": "Vc",
+    "O": "O2",
+    "L": null,
+    "qax": "s",
+    "kax": "k",
+    "dax": "d",
+    "heads": [
+     "g",
+     "b"
+    ],
+    "hax": null,
+    "Sq": 8,
+    "Sk": 32768,
+    "H": 8,
+    "D": 128,
+    "scale": 0.08838834764831843,
+    "causal": false,
+    "dQ": [
+     1024,
+     1024,
+     128
+    ],
+    "dK": [
+     128,
+     33554432,
+     4194304
+    ],
+    "dV": [
+     128,
+     33554432,
+     4194304
+    ],
+    "dO": [
+     1024,
+     1024,
+     128
+    ],
+    "kind": "decode",
+    "R": 8,
+    "S": 32,
+    "head_sizes": [
+     1,
+     8
+    ],
+    "BN": 32,
+    "STAGES": 4,
+    "NW": 2,
+    "CHUNK": 1024,
+    "smem": 65536,
+    "persistent": true,
+    "hs": {
+     "Q": 128,
+     "K": 4194304,
+     "V": 4194304,
+     "O": 128
+    },
+    "rs": {
+     "Q": 1024,
+     "K": 128,
+     "V": 128,
+     "O": 1024
+    }
+   },
+   "pred_us": 52.88800001144409,
+   "analytic_us": 46.72530388506826,
+   "analytic_body_us": 46.72530388506826,
+   "plan": "gpu[bx->b:1,by->k:1024 | serial k:32 | order=natural,persistent=True,stages=4] cta[- | serial - | consumer_wgs=1,pattern=coop] roles(b=grid,d=whole,g=whole,k=split,s=whole) loop k:['max1049', 'sum1065', 'sum1066'] split=32@k hooks=['partial_ws']",
+   "variant": "original",
+   "measure_key": "38a9d36b4f0194a7",
+   "family": "ff7f5924c23e414a",
+   "alts": [],
+   "model_rev": 2,
+   "gen_rev": 3
+  }
+ ],
+ "programs": [],
+ "pred_us": 120.22927600024454,
+ "pred_peak_bytes": 1141030912.0,
+ "workload": {
+  "kind": "variant",
+  "variant": "diff",
+  "mode": "decode",
+  "B": 8,
+  "N": 32768,
+  "world": 8,
+  "mesh": [
+   8
+  ]
+ },
+ "gen": "exec",
+ "templates": false,
+ "ablate": [],
+ "off": [],
+ "prices": true,
+ "machine": "h100x8",
+ "mirage": false,
+ "search": "windows 9 {1: 4, 2: 3, 3: 2}  (c,tau) 36  kappa 60  LB-pruned 0  priced 60  no-plan 0  added 60  inner keys 49 (hits 11)  enum 0.0s  price 30.6s  build 30.9s",
+ "fwd_only": false,
+ "space": "full",
+ "search_stats": {
+  "windows": 9,
+  "pairs": 36,
+  "kappas": 60,
+  "pruned_lb": 0,
+  "priced": 60,
+  "added": 60,
+  "inner_keys": 49,
+  "inner_hits": 11,
+  "n_cands": 96,
+  "build_s": 30.892271995544434,
+  "milp_s": 0.014150142669677734
+ }
+}

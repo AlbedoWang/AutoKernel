@@ -1,0 +1,878 @@
+"""The general generator: CUDA source for any tile program (kernel/tir.py), so that every
+legal KernelPlan has an executable kernel.  Semantics are kernel/tsim.py's, statement by statement.
+
+The engine (correctness first; no performance work yet):
+  * one CTA per (grid tile, split part), NT threads; every tile value is an fp32 array in shared memory at a static
+    offset (values of one context never alias);
+  * each statement is a cooperative loop over its output elements followed by __syncthreads(): LOAD (global -> smem,
+    any dtype), CONST (a literal), EW (named-axis broadcast; masks from global positions), RED (one axis), FOLD (the
+    fold printer of codegen/fold.py), STORE (smem -> global);
+  * MMA: per batch index and K block of 64, bf16 copies of A (M x K) and B (N x K) are staged and every warp runs
+    mma.sync.m16n8k16 on its 16 x 8 output tiles, accumulating into the fp32 result (fragments loaded from smem);
+  * split: each part writes its fields to the workspace, the last part to arrive (atomic counter, reset by it) merges
+    the others with the printed merge and runs the finalize and the epilogue;
+  * runtime position bases (p.base[2 * i], p.base[2 * i + 1]: row / column of the i-th mask) shift mask positions
+    (mesh-level offsets of a context-parallel unit).
+"""
+from __future__ import annotations
+
+import hashlib
+import math
+import os
+
+from autokernel.codegen.fold import fold_sum_stmt, g_fn, merge_max_stmts, merge_sum_stmt, scale_expr
+from autokernel.kernel.tir import TProg, TStage
+
+from autokernel.codegen.locations import GEN
+NT = 128
+NW = NT // 32
+KB = 64                                 # K block of the staged MMA operands
+SMEM_CAP = 227 * 1024
+DT = {"bf16": "__nv_bfloat16", "fp16": "__half", "fp32": "float", "int32": "int", "int64": "long long"}
+
+
+class EngineError(ValueError):
+    pass
+
+
+UNARY_C = {
+    "exp": "expf({0})", "exp2": "exp2f({0})", "log": "logf({0})", "log2": "log2f({0})", "sqrt": "sqrtf({0})",
+    "rsqrt": "rsqrtf({0})", "inv": "(1.0f / ({0}))", "neg": "(-({0}))", "sigmoid": "(1.0f / (1.0f + expf(-({0}))))",
+    "silu": "(({0}) / (1.0f + expf(-({0}))))", "tanh": "tanhf({0})",
+}
+BINARY_C = {"add": "({0} + {1})", "sub": "({0} - {1})", "mul": "({0} * {1})", "div": "({0} / {1})",
+            "eq": "(({0}) == ({1}) ? 1.0f : 0.0f)"}
+
+
+class _Ctx:
+    def __init__(self, chunk, loopvar):
+        self.chunk = dict(chunk)        # axis -> elements per iteration
+        self.loopvar = dict(loopvar)    # axis -> C variable holding the chunk's first global index
+
+
+class Emitter:
+    def __init__(self, P: TProg, name: str, storage=None, src_modes=None, dst_modes=None, rotate=()):
+        """storage: output name -> its storage axis order (default: the root's axes in kernel-graph order).
+        src_modes / dst_modes: tensor -> "local" | "staged" | "peer" (inputs) /
+        "local" | "push" | "acc" (outputs); staged / peer / push address rows of the tensor's leading storage axis by
+        block owner (runtime: block rows, chunks, my index and the group size in the AkSrc / AkDst records)"""
+        self.P, self.name = P, name
+        self.storage = dict(storage or {})
+        self.src_modes = dict(src_modes or {})
+        self.dst_modes = dict(dst_modes or {})
+        self.rotate = set(rotate)        # stage axes whose loop starts at the runtime offset p.rot (own block first)
+        self.kg = kg = P.kg
+        self.sizes = dict(kg.axes)
+        self.off = {}                   # TVal name -> float offset in smem
+        self.shape = {}                 # TVal name -> {axis: extent}
+        self.consts = {}                # const TVal name -> literal
+        self.top = 0
+        self.seq = 0                    # statement number (same order as liveness())
+        self.live, self.free = {}, []
+        self.scratch = 0                # bytes of MMA staging / fold scale arrays (shared by all statements)
+        self.lines = []
+        self.inputs = list(kg.inputs)
+        self.outputs = [st.attr["tensor"] for st in P.all_stmts() if st.op == "STORE"]
+        self.nmask = 0
+        self.lamport = set()            # inputs read through the Lamport exchange (slot chosen once per launch)
+        self.split_axis = P.split[0] if P.split else None
+
+    # ------------------------------------------------------------------------------------------- layout
+    def ext(self, a, ctx):
+        return ctx.chunk.get(a, self.P.ext[a])
+
+    def alloc(self, v, ctx):
+        """a value's smem array: first fit among the regions of values no longer live (liveness from the pre-pass)"""
+        if v.name in self.off:
+            return
+        shp = {a: self.ext(a, ctx) for a in v.axes}
+        self.shape[v.name] = shp
+        need = (max(1, math.prod(shp.values())) + 3) // 4 * 4         # 16-byte aligned arrays
+        # release every value whose last use is before the current statement
+        for name in [n for n, (o_, sz) in self.live.items() if self.last_use.get(n, 1 << 30) < self.seq]:
+            o_, sz = self.live.pop(name)
+            self.free.append((o_, sz))
+        self.free.sort()
+        merged = []
+        for o_, sz in self.free:
+            if merged and merged[-1][0] + merged[-1][1] == o_:
+                merged[-1] = (merged[-1][0], merged[-1][1] + sz)
+            else:
+                merged.append((o_, sz))
+        self.free = merged
+        for k, (o_, sz) in enumerate(self.free):
+            if sz >= need:
+                self.off[v.name] = o_
+                self.free[k] = (o_ + need, sz - need)
+                if self.free[k][1] == 0:
+                    self.free.pop(k)
+                break
+        else:
+            self.off[v.name] = self.top
+            self.top += need
+        self.live[v.name] = (self.off[v.name], need)
+
+    def liveness(self):
+        """statement numbers in emission order; per value its last use, extended to the end of every loop it is used
+        inside but defined outside (it must survive every iteration); fields live to the end"""
+        seq = [0]
+        defs, uses, loops = {}, {}, []
+
+        def walk(stmts):
+            for st in stmts:
+                seq[0] += 1
+                if st.out is not None and st.op != "FOLD":
+                    defs.setdefault(st.out.name, seq[0])
+                for a in st.args:
+                    uses.setdefault(a.name, []).append(seq[0])
+                if st.op == "FOLD":
+                    uses.setdefault(st.out.name, []).append(seq[0])
+                    for c in st.attr.get("coupled", ()):
+                        uses.setdefault(c, []).append(seq[0])
+                    if st.attr.get("norm"):
+                        uses.setdefault(st.attr["norm"], []).append(seq[0])
+                if st.op == "LOOP":
+                    stage(st.attr["stage"])
+
+        def stage(S):
+            seq[0] += 1                                # field init
+            for f in S.fields:
+                defs.setdefault(f.name, seq[0])
+            start = seq[0]
+            walk(S.body)
+            loops.append((start, seq[0]))
+            walk(S.post)
+        for S in self.P.stages:
+            stage(S)
+            seq[0] += 1                                # split merge
+        walk(self.P.epi)
+        last = {}
+        for name, us in uses.items():
+            d = defs.get(name, 0)
+            lu = max(us)
+            for a, b in loops:
+                if any(a <= u <= b for u in us) and not (a <= d <= b):
+                    lu = max(lu, b)
+            last[name] = lu
+        for S in self.field_stages():
+            for f in S.fields:
+                last[f.name] = 1 << 30
+        return last
+
+    def field_stages(self):
+        out = []
+
+        def rec(stages):
+            for S in stages:
+                out.append(S)
+                for st in S.body:
+                    if st.op == "LOOP":
+                        rec([st.attr["stage"]])
+        rec(self.P.stages)
+        return out
+
+    def n(self, v):
+        return max(1, math.prod(self.shape[v.name].values()))
+
+    def strides(self, v):
+        st, acc = {}, 1
+        for a in reversed(v.axes):
+            st[a] = acc
+            acc *= self.shape[v.name][a]
+        return st
+
+    def offset_var(self, a, ctx):
+        """C expression of the global index of the context's first element along axis a"""
+        if a in ctx.loopvar:
+            return ctx.loopvar[a]
+        return f"o_{a}"
+
+    # ------------------------------------------------------------------------------------------- code helpers
+    def emit(self, s, ind=1):
+        self.lines.append("  " * ind + s)
+
+    def sync(self, ind=1):
+        self.emit("__syncthreads();", ind)
+
+    def elem_loop(self, axes, shp, ind, body, var="i"):
+        """for every element of a tile with `axes` (extents shp): coordinates c_<axis> in scope"""
+        n = max(1, math.prod(shp[a] for a in axes))
+        self.emit(f"for (int {var} = threadIdx.x; {var} < {n}; {var} += {NT}) {{", ind)
+        self.emit(f"int r_ = {var};", ind + 1)
+        for a in reversed(axes):
+            self.emit(f"const int c_{a} = r_ % {shp[a]}; r_ /= {shp[a]};", ind + 1)
+        self.emit("(void)r_;", ind + 1)
+        body(ind + 1)
+        self.emit("}", ind)
+
+    def ref(self, v, coord=None):
+        """C expression reading value v at the current coordinates (c_<axis>, or coord overrides)"""
+        if v.name in self.consts:
+            return self.lit(self.consts[v.name])
+        st = self.strides(v)
+        idx = " + ".join(f"{(coord or {}).get(a, 'c_' + a)} * {st[a]}" for a in v.axes) or "0"
+        return f"S[{self.off[v.name]} + {idx}]"
+
+    def lit(self, x):
+        if x == float("inf"):
+            return "INFINITY"
+        if x == float("-inf"):
+            return "(-INFINITY)"
+        return f"{float(x)!r}f"
+
+    # ------------------------------------------------------------------------------------------- statements
+    def stmts(self, stmts, ctx, ind):
+        for st in stmts:
+            self.seq += 1
+            getattr(self, "s_" + st.op)(st, ctx, ind)
+
+    def s_CONST(self, st, ctx, ind):
+        self.consts[st.out.name] = st.attr["value"]
+
+    def s_LOAD(self, st, ctx, ind):
+        o = st.out
+        self.alloc(o, ctx)
+        name = st.attr["tensor"]
+        bt = self.kg.inputs[name]
+        axes = st.attr.get("axes", bt.axes)
+        i = self.inputs.index(name)
+        gst, acc = {}, 1
+        for a in reversed(axes):
+            gst[a] = acc
+            acc *= self.sizes[a]
+        dt = DT[bt.dtype if bt.dtype in DT else "bf16"]
+        mode = self.src_modes.get(name, "local")
+        row = axes[0] if axes else None
+        if mode == "lamport":
+            # one-shot Lamport all-reduce of a partial input (ew.py's 3-slot protocol): every element of my partial is
+            # pushed into every peer's slot (bf16, -0.0 = empty), the peers' are polled in mine (bounded, ERR), summed;
+            # the slot two ahead is re-armed.  src: flags -> my slot buffer [3][n][N], peer -> the peers' buffers,
+            # epoch -> per-CTA call counters (slot = count mod 3, advanced once per launch), blk -> N, n, self
+            gidx = " + ".join(f"(long long)({self.offset_var(a, ctx)} + c_{a}) * {gst[a]}LL" for a in axes) or "0"
+            self.lamport.add(i)
+
+            def body(j):
+                self.emit(f"const AkSrc& sr = p.src[{i}]; const long long gi = {gidx}; const long long N = sr.blk;", j)
+                self.emit(f"const float own = ak_ld(({dt}*)p.in[{i}], gi);", j)
+                self.emit("__nv_bfloat16 bb = __float2bfloat16(own); unsigned short bits = *(unsigned short*)&bb;", j)
+                self.emit("if (bits == 0x8000u) bits = 0;", j)
+                self.emit(f"const long long slot = lam_slot_{i};", j)
+                self.emit("for (int pj = 0; pj < sr.n; ++pj) if (pj != sr.self)", j)
+                self.emit("  ((volatile unsigned short*)sr.peer[pj])[(slot * sr.n + sr.self) * N + gi] = bits;", j)
+                self.emit("float acc_ = own;", j)
+                self.emit("for (int pj = 0; pj < sr.n; ++pj) if (pj != sr.self) {", j)
+                self.emit("  const volatile unsigned short* q = (const volatile unsigned short*)sr.flags + (slot * sr.n + pj) * N + gi;", j)
+                self.emit("  unsigned short v; long long c_ = 0;", j)
+                self.emit("  while ((v = *q) == 0x8000u) { if (p.err && *(volatile unsigned*)p.err) break;", j)
+                self.emit("    if (++c_ > (1LL << 26)) { if (p.err) atomicExch(p.err, 0x10000000u); break; } }", j)
+                self.emit("  unsigned short vv = v; __nv_bfloat16 bv = *(__nv_bfloat16*)&vv; acc_ += __bfloat162float(bv); }", j)
+                self.emit("for (int pj = 0; pj < sr.n; ++pj)", j)
+                self.emit("  ((unsigned short*)sr.flags)[(((slot + 2) % 3) * sr.n + pj) * N + gi] = 0x8000u;", j)
+                self.emit(f"{self.ref(o)} = acc_;", j)
+            self.elem_loop(o.axes, self.shape[o.name], ind, body)
+            self.sync(ind)
+            return
+        if mode == "staged" and row is not None and row in o.axes:
+            # wait for the arrival flag of every (owner block, part) the tile touches (not my own block)
+            r0 = self.offset_var(row, ctx)
+            self.emit("if (threadIdx.x == 0) {", ind)
+            self.emit(f"const AkSrc& sr = p.src[{i}];", ind + 1)
+            self.emit(f"for (long long r = {r0}; r < {r0} + {self.shape[o.name][row]}; ) {{", ind + 1)
+            self.emit("const int ow = (int)(r / sr.blk); const long long pt = (r - ow * sr.blk) * sr.chunks / sr.blk;", ind + 2)
+            # flag slot of a block: arrival order (owner - self - 1 mod n), or gemm_tma's sorted peer index (pad == 1)
+            self.emit("if (ow != sr.self) { const int slot = sr.pad ? (ow < sr.self ? ow : ow - 1) : (ow - sr.self + sr.n) % sr.n - 1;", ind + 2)
+            self.emit("  ak_spin_ge(sr.flags + slot * sr.chunks + pt, *sr.epoch, p.err); }", ind + 2)
+            self.emit("r = ow * sr.blk + (pt + 1) * sr.blk / sr.chunks;", ind + 2)
+            self.emit("}", ind + 1)
+            self.emit("}", ind)
+            self.sync(ind)
+        if mode == "peer_axis":
+            # every rank's copy, the leading (peer) axis selecting the rank (kernel/lower_ops._peer_fold: an lse-coupled
+            # partial and its statistic merged inside this kernel); the other axes address the rank's local tensor
+            pa = axes[0]
+            rest = " + ".join(f"(long long)({self.offset_var(a, ctx)} + c_{a}) * {gst[a]}LL" for a in axes[1:]) or "0"
+            pidx = f"({self.offset_var(pa, ctx)} + c_{pa})" if pa in o.axes else f"({self.offset_var(pa, ctx)})"
+
+            def body(j):
+                self.emit(f"const AkSrc& sr = p.src[{i}];", j)
+                self.emit(f"{self.ref(o)} = ak_ld(({dt}*)sr.peer[{pidx}], {rest});", j)
+            self.elem_loop(o.axes, self.shape[o.name], ind, body)
+            self.sync(ind)
+            return
+        if mode == "peer_sum":
+            # a partial input summed over the group's copies (a fused all-reduce: the remote-read hook)
+            gidx = " + ".join(f"(long long)({self.offset_var(a, ctx)} + c_{a}) * {gst[a]}LL" for a in axes) or "0"
+
+            def body(j):
+                self.emit(f"const AkSrc& sr = p.src[{i}]; float acc_ = 0.f;", j)
+                self.emit(f"for (int pj = 0; pj < sr.n; ++pj) acc_ += ak_ld(({dt}*)sr.peer[pj], {gidx});", j)
+                self.emit(f"{self.ref(o)} = acc_;", j)
+            self.elem_loop(o.axes, self.shape[o.name], ind, body)
+            self.sync(ind)
+            return
+        if mode == "peer" and row is not None and row in o.axes:
+            rest = " + ".join(f"(long long)({self.offset_var(a, ctx)} + c_{a}) * {gst[a]}LL" for a in axes if a != row) or "0"
+
+            def body(j):
+                self.emit(f"const long long gr = {self.offset_var(row, ctx)} + c_{row}; const AkSrc& sr = p.src[{i}];", j)
+                self.emit("const int ow = (int)(gr / sr.blk);", j)
+                self.emit(f"{self.ref(o)} = ak_ld(({dt}*)sr.peer[ow], (gr - ow * sr.blk) * {gst[row]}LL + {rest});", j)
+        else:
+            gidx = " + ".join(f"(long long)({self.offset_var(a, ctx)} + c_{a}) * {gst[a]}LL" for a in axes) or "0"
+
+            def body(j):
+                self.emit(f"{self.ref(o)} = ak_ld(({dt}*)p.in[{i}], {gidx});", j)
+        self.elem_loop(o.axes, self.shape[o.name], ind, body)
+        self.sync(ind)
+
+    def s_EW(self, st, ctx, ind):
+        o = st.out
+        self.alloc(o, ctx)
+        fn = st.attr["fn"]
+        if fn == "mask":
+            mi = self.nmask
+            self.nmask += 1
+            r, c = st.attr["row"], st.attr["col"]
+
+            def pos(a, mp, slot):
+                g = f"({self.offset_var(a, ctx)} + c_{a})"
+                if mp[0] == "block":
+                    return f"({g} + {int(mp[1])}LL + p.base[{slot}])"
+                C, W, dev = int(mp[1]), int(mp[2]), int(mp[3])
+                return f"(({g}) < {C} ? {dev * C}LL + ({g}) : {(2 * W - 1 - dev) * C}LL + ({g}) - {C}) + p.base[{slot}]"
+            win = st.attr.get("window")
+
+            def body(j):
+                self.emit(f"const long long pr = {pos(r, st.attr['row_map'], 2 * mi)}, pc = {pos(c, st.attr['col_map'], 2 * mi + 1)};", j)
+                cond = "pr >= pc" + (f" && pr - pc < {int(win)}" if win is not None else "")
+                self.emit(f"{self.ref(o)} = ({cond}) ? {self.ref(st.args[0])} : (-INFINITY);", j)
+        elif fn in BINARY_C:
+            def body(j):
+                self.emit(f"{self.ref(o)} = {BINARY_C[fn].format(self.ref(st.args[0]), self.ref(st.args[1]))};", j)
+        else:
+            def body(j):
+                self.emit(f"{self.ref(o)} = {UNARY_C[fn].format(self.ref(st.args[0]))};", j)
+        self.elem_loop(o.axes, self.shape[o.name], ind, body)
+        self.sync(ind)
+
+    def s_RED(self, st, ctx, ind):
+        o = st.out
+        self.alloc(o, ctx)
+        (x,) = st.args
+        a = st.attr["along"]
+        n = self.shape[x.name][a]
+        mx = st.attr["op"] == "max"
+
+        def body(j):
+            self.emit(f"float acc = {'(-INFINITY)' if mx else '0.f'};", j)
+            self.emit(f"for (int c_{a} = 0; c_{a} < {n}; ++c_{a}) {{ const float x_ = {self.ref(x)}; "
+                      f"acc = {'fmaxf(acc, x_)' if mx else 'acc + x_'}; }}", j)
+            self.emit(f"{self.ref(o)} = acc;", j)
+        self.elem_loop(o.axes, self.shape[o.name], ind, body)
+        self.sync(ind)
+
+    def s_MMA(self, st, ctx, ind):
+        o = st.out
+        self.alloc(o, ctx)
+        A, B = st.args
+        k = st.attr["k"]
+        batch = [a for a in o.axes if a in A.axes and a in B.axes]
+        Ma = [a for a in A.axes if a != k and a not in batch]
+        Na = [a for a in B.axes if a != k and a not in batch]
+        sa, sb = self.shape[A.name], self.shape[B.name]
+        so = self.shape[o.name]
+        M = math.prod(sa[a] for a in Ma) if Ma else 1
+        N = math.prod(sb[a] for a in Na) if Na else 1
+        K = sa[k]
+        Mp, Np = (M + 15) // 16 * 16, (N + 7) // 8 * 8
+        Kb = min(KB, (K + 15) // 16 * 16)
+        self.scratch = max(self.scratch, 2 * (Mp + Np) * Kb)
+        nb = math.prod(so[a] for a in batch) if batch else 1
+
+        def decompose(axes, shp, var, ind2):
+            self.emit(f"int r2_ = {var};", ind2)
+            for a in reversed(axes):
+                self.emit(f"const int c_{a} = r2_ % {shp[a]}; r2_ /= {shp[a]};", ind2)
+            self.emit("(void)r2_;", ind2)
+        # zero the result
+        self.elem_loop(o.axes, so, ind, lambda j: self.emit(f"{self.ref(o)} = 0.f;", j))
+        self.emit(f"for (int bi = 0; bi < {nb}; ++bi) {{", ind)
+        decompose(batch, so, "bi", ind + 1)
+        self.emit(f"for (int k0 = 0; k0 < {K}; k0 += {Kb}) {{", ind + 1)
+        j = ind + 2
+        # stage A (M x Kb, bf16, row-major) and B (N x Kb) with zero padding
+        self.emit("__nv_bfloat16* As = (__nv_bfloat16*)SX; __nv_bfloat16* Bs = As + " + f"{Mp * Kb};", j)
+        self.emit(f"for (int e = threadIdx.x; e < {Mp * Kb}; e += {NT}) {{", j)
+        self.emit(f"const int m = e / {Kb}, kk = e % {Kb}; float v = 0.f;", j + 1)
+        self.emit(f"if (m < {M} && k0 + kk < {K}) {{", j + 1)
+        decompose(Ma, sa, "m", j + 2)
+        self.emit(f"const int c_{k} = k0 + kk; v = {self.ref(A)};", j + 2)
+        self.emit("}", j + 1)
+        self.emit("As[e] = __float2bfloat16(v);", j + 1)
+        self.emit("}", j)
+        self.emit(f"for (int e = threadIdx.x; e < {Np * Kb}; e += {NT}) {{", j)
+        self.emit(f"const int n = e / {Kb}, kk = e % {Kb}; float v = 0.f;", j + 1)
+        self.emit(f"if (n < {N} && k0 + kk < {K}) {{", j + 1)
+        decompose(Na, sb, "n", j + 2)
+        self.emit(f"const int c_{k} = k0 + kk; v = {self.ref(B)};", j + 2)
+        self.emit("}", j + 1)
+        self.emit("Bs[e] = __float2bfloat16(v);", j + 1)
+        self.emit("}", j)
+        self.sync(j)
+        # warps over 16 x 8 output tiles
+        mt, nt = Mp // 16, Np // 8
+        self.emit(f"for (int t = threadIdx.x / 32; t < {mt * nt}; t += {NW}) {{", j)
+        self.emit(f"const int m0 = (t / {nt}) * 16, n0 = (t % {nt}) * 8;", j + 1)
+        self.emit("const int lane = threadIdx.x & 31, gid = lane >> 2, tig = lane & 3;", j + 1)
+        self.emit("float d[4] = {0.f, 0.f, 0.f, 0.f};", j + 1)
+        self.emit(f"for (int kq = 0; kq < {Kb}; kq += 16) {{", j + 1)
+        self.emit(f"const uint32_t a0 = *(const uint32_t*)&As[(m0 + gid) * {Kb} + kq + tig * 2];", j + 2)
+        self.emit(f"const uint32_t a1 = *(const uint32_t*)&As[(m0 + gid + 8) * {Kb} + kq + tig * 2];", j + 2)
+        self.emit(f"const uint32_t a2 = *(const uint32_t*)&As[(m0 + gid) * {Kb} + kq + tig * 2 + 8];", j + 2)
+        self.emit(f"const uint32_t a3 = *(const uint32_t*)&As[(m0 + gid + 8) * {Kb} + kq + tig * 2 + 8];", j + 2)
+        self.emit(f"const uint32_t b0 = *(const uint32_t*)&Bs[(n0 + gid) * {Kb} + kq + tig * 2];", j + 2)
+        self.emit(f"const uint32_t b1 = *(const uint32_t*)&Bs[(n0 + gid) * {Kb} + kq + tig * 2 + 8];", j + 2)
+        self.emit("asm volatile(\"mma.sync.aligned.m16n8k16.row.col.f32.bf16.bf16.f32 {%0,%1,%2,%3}, {%4,%5,%6,%7}, "
+                  "{%8,%9}, {%0,%1,%2,%3};\\n\" : \"+f\"(d[0]), \"+f\"(d[1]), \"+f\"(d[2]), \"+f\"(d[3]) : "
+                  "\"r\"(a0), \"r\"(a1), \"r\"(a2), \"r\"(a3), \"r\"(b0), \"r\"(b1));", j + 2)
+        self.emit("}", j + 1)
+        self.emit("for (int q = 0; q < 4; ++q) {", j + 1)
+        self.emit("const int m = m0 + gid + (q >= 2 ? 8 : 0), n = n0 + tig * 2 + (q & 1);", j + 2)
+        self.emit(f"if (m < {M} && n < {N}) {{", j + 2)
+        decompose(Ma, sa, "m", j + 3)
+        self.emit("{", j + 3)
+        decompose(Na, sb, "n", j + 4)
+        self.emit(f"{self.ref(o)} += d[q];", j + 4)
+        self.emit("}", j + 3)
+        self.emit("}", j + 2)
+        self.emit("}", j + 1)
+        self.emit("}", j)
+        self.sync(j)
+        self.emit("}", ind + 1)
+        self.emit("}", ind)
+
+    def s_FOLD(self, st, ctx, ind):
+        o = st.out                                         # the field (allocated with its stage)
+        (v,) = st.args
+        if st.attr["kind"] == "max":
+            g = st.attr.get("g", "exp")
+            sc = f"SC_{o.name}"
+
+            def body(j):
+                self.emit(f"const float mo = {self.ref(o)}, mn = fmaxf(mo, {self.ref(v)});", j)
+                self.emit(f"{sc}[i] = {scale_expr('mo', 'mn', g)}; {self.ref(o)} = mn;", j)
+            self.emit(f"float* {sc} = (float*)(SX + {self.scratch_scale(o)});", ind)
+            self.elem_loop(o.axes, self.shape[o.name], ind, body)
+            self.sync(ind)
+            for c in st.attr["coupled"]:
+                cv = self.field_val[c]
+                mst = self.strides(o)
+                proj = " + ".join(f"c_{a} * {mst[a]}" for a in o.axes) or "0"
+                self.elem_loop(cv.axes, self.shape[cv.name], ind,
+                               lambda j, cv=cv, proj=proj: self.emit(f"{self.ref(cv)} *= {sc}[{proj}];", j))
+            if st.attr["coupled"]:
+                self.sync(ind)
+        else:
+            nrm = st.attr.get("norm")
+
+            def body(j):
+                if nrm:
+                    self.emit(fold_sum_stmt(self.ref(o), self.ref(v), norm=self.ref(self.field_val[nrm])), j)
+                else:
+                    self.emit(fold_sum_stmt(self.ref(o), self.ref(v)), j)
+            self.elem_loop(o.axes, self.shape[o.name], ind, body)
+            self.sync(ind)
+
+    def scratch_scale(self, o):
+        """byte offset in the scratch area of a max field's scale array (after the MMA staging area)"""
+        if not hasattr(self, "_scale_off"):
+            self._scale_off = {}
+        if o.name not in self._scale_off:
+            self._scale_off[o.name] = None
+        return f"SCALE_OFF_{o.name}"
+
+    def s_LOOP(self, st, ctx, ind):
+        self.stage(st.attr["stage"], ctx, ind, finalize=True)
+
+    def s_STORE(self, st, ctx, ind):
+        (v,) = st.args
+        name = st.attr["tensor"]
+        axes = st.attr["axes"]
+        i = self.outputs.index(name)
+        dt = DT[self.kg.dtypes.get(name, "bf16") if self.kg.dtypes.get(name, "bf16") in DT else "bf16"]
+        gst, acc = {}, 1
+        sto = self.storage.get(name, axes)
+        if set(sto) != set(axes):
+            raise EngineError(f"{name}: storage axes {sto} vs value axes {axes}")
+        for a in reversed(sto):
+            gst[a] = acc
+            acc *= self.sizes[a]
+        shp = {a: self.ext(a, ctx) for a in axes}
+        mode = self.dst_modes.get(name, "local")
+        if mode == "push":
+            row = sto[0]
+            rest = " + ".join(f"(long long)({self.offset_var(a, ctx)} + c_{a}) * {gst[a]}LL" for a in axes if a != row) or "0"
+
+            def body(j):
+                self.emit(f"const long long gr = {self.offset_var(row, ctx)} + c_{row}; const AkDst& ds = p.dst[{i}];", j)
+                self.emit("const int ow = (int)(gr / ds.blk); const long long lr = gr - ow * ds.blk;", j)
+                self.emit(f"{dt}* base = ow == ds.self ? ({dt}*)p.out[{i}] : ({dt}*)ds.peer[ow] + "
+                          f"(long long)((ds.self - ow + ds.n) % ds.n - 1) * ds.blk * {gst[row]}LL;", j)
+                self.emit(f"ak_st(base, lr * {gst[row]}LL + {rest}, {self.ref(v)});", j)
+            self.elem_loop(axes, shp, ind, body)
+            # every row block the tile wrote: one release-add on its owner's progress word (my slot there)
+            r0 = self.offset_var(row, ctx)
+            self.emit("__threadfence_system(); __syncthreads();", ind)
+            self.emit("if (threadIdx.x == 0) {", ind)
+            self.emit(f"const AkDst& ds = p.dst[{i}];", ind + 1)
+            self.emit(f"for (long long r = {r0}; r < {r0} + {shp[row]}; r = (r / ds.blk + 1) * ds.blk) {{", ind + 1)
+            self.emit("const int ow = (int)(r / ds.blk);", ind + 2)
+            self.emit("if (ow == ds.self) ak_red_add_release(ds.prog, 1u);", ind + 2)
+            self.emit("else ak_red_add_release(ds.peer_prog[ow] + ((ds.self - ow + ds.n) % ds.n - 1), 1u);", ind + 2)
+            self.emit("}", ind + 1)
+            self.emit("}", ind)
+        else:
+            gidx = " + ".join(f"(long long)({self.offset_var(a, ctx)} + c_{a}) * {gst[a]}LL" for a in axes) or "0"
+            fn = "ak_acc" if mode == "acc" else "ak_st"
+            self.elem_loop(axes, shp, ind, lambda j: self.emit(f"{fn}(({dt}*)p.out[{i}], {gidx}, {self.ref(v)});", j))
+            if mode == "progress":
+                # the push protocol: stored locally; one release-add per row block the tile wrote on prog[block]
+                # (a CE task copies a block to its owner once its count reaches the block's tiles)
+                row = sto[0]
+                r0 = self.offset_var(row, ctx)
+                self.emit("__threadfence(); __syncthreads();", ind)
+                self.emit("if (threadIdx.x == 0) {", ind)
+                self.emit(f"const AkDst& ds = p.dst[{i}];", ind + 1)
+                self.emit(f"for (long long r = {r0}; r < {r0} + {shp[row]}; r = (r / ds.blk + 1) * ds.blk) "
+                          "ak_red_add_release(ds.prog + r / ds.blk, 1u);", ind + 1)
+                self.emit("}", ind)
+        self.sync(ind)
+
+    # ------------------------------------------------------------------------------------------- stages
+    def stage(self, S: TStage, outer: _Ctx, ind, finalize=True, split=False):
+        ctx = _Ctx(outer.chunk, outer.loopvar)
+        self.seq += 1
+        for f in S.fields:
+            fv = self.field_val[f.name]
+            self.alloc(fv, outer)
+            self.elem_loop(fv.axes, self.shape[fv.name], ind, lambda j, fv=fv, f=f: self.emit(f"{self.ref(fv)} = {self.lit(f.init)};", j))
+        self.sync(ind)
+        q = f"q_{S.axis}"
+        start = self.offset_var(S.axis, outer) if S.axis in outer.chunk else (f"o_{S.axis}" if split else "0LL")
+        if S.axis in self.rotate:
+            # rotated tile order: iteration it covers [start + (it + rot) mod extent, ...)
+            self.emit(f"for (long long it_{S.axis} = 0; it_{S.axis} < {S.extent}; it_{S.axis} += {S.tile}) {{", ind)
+            self.emit(f"const long long {q} = {start} + (it_{S.axis} + p.rot) % {S.extent};", ind + 1)
+        else:
+            self.emit(f"for (long long {q} = {start}; {q} < {start} + {S.extent}; {q} += {S.tile}) {{", ind)
+        body = _Ctx(dict(outer.chunk, **{S.axis: S.tile}), dict(outer.loopvar, **{S.axis: q}))
+        self.stmts(S.body, body, ind + 1)
+        self.emit("}", ind)
+        if finalize:
+            self.stmts(S.post, outer, ind)
+
+    def merge_split(self, S: TStage, ctx, ind):
+        """write my part's fields to the workspace; the last part merges every other part into its fields"""
+        P = self.P
+        parts = P.split[1]
+        foff, tot = {}, 0
+        for f in S.fields:
+            foff[f.name] = tot
+            tot += self.n(self.field_val[f.name])
+        self.ws_floats = tot * parts * self.n_tiles
+        self.emit(f"float* W = p.ws + ((long long)tile_id * {parts} + part) * {tot};", ind)
+        for f in S.fields:
+            fv = self.field_val[f.name]
+            self.emit(f"for (int e = threadIdx.x; e < {self.n(fv)}; e += {NT}) W[{foff[f.name]} + e] = S[{self.off[fv.name]} + e];", ind)
+        self.emit("__threadfence(); __syncthreads();", ind)
+        self.emit("__shared__ int is_last;", ind)
+        self.emit(f"if (threadIdx.x == 0) is_last = (atomicAdd(p.cnt + tile_id, 1u) == {parts - 1});", ind)
+        self.sync(ind)
+        self.emit("if (!is_last) return;", ind)
+        self.emit("__threadfence();", ind)
+        # a fixed merge order whichever part arrives last (bitwise reproducible): start from part 0's fields, fold in
+        # parts 1 .. P-1 (every part, this one included, wrote its fields to the workspace)
+        self.emit(f"{{ const float* W0 = p.ws + (long long)tile_id * {parts} * {tot};", ind)
+        for f in S.fields:
+            fv = self.field_val[f.name]
+            self.emit(f"for (int e = threadIdx.x; e < {self.n(fv)}; e += {NT}) S[{self.off[fv.name]} + e] = W0[{foff[f.name]} + e];",
+                      ind + 1)
+        self.emit("}", ind)
+        self.sync(ind)
+        self.emit(f"for (int pp = 1; pp < {parts}; ++pp) {{", ind)
+        self.emit(f"const float* R = p.ws + ((long long)tile_id * {parts} + pp) * {tot};", ind + 1)
+        c = S.contract
+        accs = {a.name: a for a in c.accs}
+        for f in S.fields:
+            if f.kind == "max":
+                fv = self.field_val[f.name]
+                coupled = [h for h in S.fields if h.norm == f.name]
+                SL, SR = f"SL_{fv.name}", f"SR_{fv.name}"            # per max field (several: no name clash)
+                self.emit(f"float* {SL} = (float*)(SX + SCALE_OFF_{fv.name}); float* {SR} = {SL} + {self.n(fv)};", ind + 1)
+                self.emit(f"for (int e = threadIdx.x; e < {self.n(fv)}; e += {NT}) {{", ind + 1)
+                self.emit("float sl, sr;", ind + 2)
+                for ln in merge_max_stmts(f"S[{self.off[fv.name]} + e]", f"R[{foff[f.name]} + e]", "sl", "sr",
+                                          getattr(accs[f.name], "_g", "exp")):
+                    self.emit(ln, ind + 2)
+                self.emit(f"{SL}[e] = sl; {SR}[e] = sr;", ind + 2)
+                self.emit("}", ind + 1)
+                self.sync(ind + 1)
+                mst = self.strides(fv)
+                for h in coupled:
+                    hv = self.field_val[h.name]
+                    proj = " + ".join(f"c_{a} * {mst[a]}" for a in fv.axes) or "0"
+
+                    def body(j, hv=hv, h=h, proj=proj):
+                        hst = self.strides(hv)
+                        lin = " + ".join(f"c_{a} * {hst[a]}" for a in hv.axes) or "0"
+                        self.emit(merge_sum_stmt(f"S[{self.off[hv.name]} + {lin}]", f"R[{foff[h.name]} + {lin}]",
+                                                 f"SL_{fv.name}[{proj}]", f"SR_{fv.name}[{proj}]"), j)
+                    self.elem_loop(hv.axes, self.shape[hv.name], ind + 1, body)
+                self.sync(ind + 1)
+        for f in S.fields:
+            if f.kind == "sum" and not f.norm:
+                fv = self.field_val[f.name]
+                self.emit(f"for (int e = threadIdx.x; e < {self.n(fv)}; e += {NT}) "
+                          f"{merge_sum_stmt(f'S[{self.off[fv.name]} + e]', f'R[{foff[f.name]} + e]')}", ind + 1)
+        self.sync(ind + 1)
+        self.emit("}", ind)
+        self.emit("if (threadIdx.x == 0) p.cnt[tile_id] = 0u;", ind)
+
+    # ------------------------------------------------------------------------------------------- program
+    def source(self):
+        P, kg = self.P, self.kg
+        from autokernel.kernel.tir import TVal
+        self.field_val = {}
+
+        def collect(stages):
+            for S in stages:
+                for f in S.fields:
+                    self.field_val[f.name] = TVal(f.name, "field", f.axes)
+                for st in S.body:
+                    if st.op == "LOOP":
+                        collect([st.attr["stage"]])
+        collect(P.stages)
+        self.last_use = self.liveness()
+        grid = [(a, t) for a, t in P.grid if a != self.split_axis]
+        ntile = [self.sizes[a] // t for a, t in grid]
+        self.n_tiles = math.prod(ntile) if ntile else 1
+        parts = P.split[1] if P.split else 1
+        self.grid_units = self.n_tiles * parts
+        body = []
+        self.lines = body
+        top = _Ctx({}, {})
+        self.emit("int u = blockIdx.x;")
+        self.emit("const int tile_id = u % " + str(self.n_tiles) + ";")
+        self.emit(f"const int part = u / {self.n_tiles}; (void)part;")
+        self.emit("int t_ = tile_id;")
+        for (a, t), n in reversed(list(zip(grid, ntile))):
+            self.emit(f"const long long o_{a} = (long long)(t_ % {n}) * {t}; t_ /= {n};")
+        for a in self.P.kg.order:
+            if a not in dict(grid):
+                v = f"(long long)part * {P.ext[a]}" if a == self.split_axis else "0LL"
+                self.emit(f"const long long o_{a} = {v}; (void)o_{a};")
+        lam_at = len(self.lines)
+        n_split = sum(1 for S in P.stages if P.split is not None and S.axis == self.split_axis)
+        if n_split > 1:
+            # merge_split ends with "the parts that arrive early return": a second stage over the split axis would run in
+            # the last part only (and its workspace / flags / declarations would collide with the first merge's)
+            raise EngineError(f"{n_split} stages over the split axis {self.split_axis}: one split merge per kernel")
+        for S in P.stages:
+            is_split = P.split is not None and S.axis == self.split_axis
+            self.stage(S, top, 1, finalize=not is_split, split=is_split)
+            if is_split:
+                self.merge_split(S, top, 1)
+                self.stmts(S.post, top, 1)
+            self.seq += 1                              # (the split merge's number in the liveness pre-pass)
+        self.stmts(P.epi, top, 1)
+        if self.lamport:
+            pre = []
+            for i in sorted(self.lamport):
+                pre.append(f"  const long long lam_slot_{i} = (long long)(((const unsigned*)p.src[{i}].epoch)[4 + blockIdx.x] % 3u);")
+            pre.append("  __syncthreads();")
+            pre += [f"  if (threadIdx.x == 0) atomicAdd((unsigned*)p.src[{i}].epoch + 4 + blockIdx.x, 1u);" for i in sorted(self.lamport)]
+            self.lines[lam_at:lam_at] = pre
+        # scale arrays of the max fields after the MMA staging area
+        scale_defs = []
+        off = self.scratch
+        for name in sorted(self.field_val):
+            fv = self.field_val[name]
+            if name in self.shape:
+                scale_defs.append(f"#define SCALE_OFF_{name} {off}")
+                off += 8 * self.n(fv)
+        sx_bytes = (off + 15) // 16 * 16
+        smem = self.top * 4 + sx_bytes
+        if smem > SMEM_CAP:
+            raise EngineError(f"{smem} bytes of shared memory > {SMEM_CAP}")
+        self.smem = smem
+        if not hasattr(self, "ws_floats"):
+            self.ws_floats = 0
+        ni, no = len(self.inputs), len(self.outputs)
+        head = f"""#include <cuda_bf16.h>
+#include <cuda_fp16.h>
+#include <cuda_runtime.h>
+#include <math.h>
+#include <stdint.h>
+{chr(10).join(scale_defs)}
+struct AkSrc {{ const unsigned* flags; const unsigned* epoch; const void* const* peer; long long blk; int chunks, self, n, pad; }};
+struct AkDst {{ void* const* peer; unsigned* prog; unsigned* const* peer_prog; long long blk; int self, n, pad0, pad1; }};
+struct AkP {{ const void* in[{max(1, ni)}]; void* out[{max(1, no)}]; float* ws; unsigned* cnt; long long base[{max(2, 2 * self.nmask)}];
+             AkSrc src[{max(1, ni)}]; AkDst dst[{max(1, no)}]; unsigned* err; long long rot; }};
+__device__ __forceinline__ unsigned ak_ld_acquire(const unsigned* p) {{
+  unsigned v; asm volatile("ld.acquire.sys.global.u32 %0, [%1];" : "=r"(v) : "l"(p) : "memory"); return v; }}
+__device__ __forceinline__ void ak_spin_ge(const unsigned* p, unsigned target, unsigned* err) {{
+  long long n = 0;                                     // bounded: a missing arrival sets the ERR word instead of hanging
+  while (ak_ld_acquire(p) < target) {{
+    if (err && *(volatile unsigned*)err) return;
+    if (++n > (1LL << 26)) {{ if (err) atomicExch(err, 0x80000000u | (unsigned)(((unsigned long long)p >> 2) & 0xffffu)); return; }}
+    __nanosleep(64);
+  }}
+}}
+__device__ __forceinline__ void ak_red_add_release(unsigned* p, unsigned v) {{
+  asm volatile("red.release.sys.global.add.u32 [%0], %1;" :: "l"(p), "r"(v) : "memory"); }}
+__device__ __forceinline__ float ak_ld(const __nv_bfloat16* p, long long i) {{ return __bfloat162float(p[i]); }}
+__device__ __forceinline__ float ak_ld(const __half* p, long long i) {{ return __half2float(p[i]); }}
+__device__ __forceinline__ float ak_ld(const float* p, long long i) {{ return p[i]; }}
+__device__ __forceinline__ float ak_ld(const int* p, long long i) {{ return (float)p[i]; }}
+__device__ __forceinline__ float ak_ld(const long long* p, long long i) {{ return (float)p[i]; }}
+__device__ __forceinline__ void ak_st(int* p, long long i, float v) {{ p[i] = (int)v; }}
+__device__ __forceinline__ void ak_st(long long* p, long long i, float v) {{ p[i] = (long long)v; }}
+__device__ __forceinline__ void ak_st(__nv_bfloat16* p, long long i, float v) {{ p[i] = __float2bfloat16(v); }}
+__device__ __forceinline__ void ak_st(__half* p, long long i, float v) {{ p[i] = __float2half(v); }}
+__device__ __forceinline__ void ak_st(float* p, long long i, float v) {{ p[i] = v; }}
+__device__ __forceinline__ void ak_acc(__nv_bfloat16* p, long long i, float v) {{ p[i] = __float2bfloat16(__bfloat162float(p[i]) + v); }}
+__device__ __forceinline__ void ak_acc(__half* p, long long i, float v) {{ p[i] = __float2half(__half2float(p[i]) + v); }}
+__device__ __forceinline__ void ak_acc(float* p, long long i, float v) {{ p[i] += v; }}
+
+extern "C" __global__ void __launch_bounds__({NT}) {self.name}(const __grid_constant__ AkP p) {{
+  extern __shared__ __align__(16) float S[];
+  unsigned char* SX = (unsigned char*)(S + {self.top});
+  (void)SX;
+"""
+        tail = f"""}}
+
+static int ak_dev_ready_{self.name}[64];
+extern "C" __attribute__((visibility("default"))) int {self.name}_launch(const unsigned long long* ptrs, const long long* base, int nbase,
+                                                                          unsigned long long stream) {{
+  AkP p;
+  for (int i = 0; i < {ni}; ++i) p.in[i] = (const void*)ptrs[i];
+  for (int i = 0; i < {no}; ++i) p.out[i] = (void*)ptrs[{ni} + i];
+  p.ws = (float*)ptrs[{ni + no}]; p.cnt = (unsigned*)ptrs[{ni + no + 1}];
+  {{ const unsigned long long* a = ptrs + {ni + no + 2};          // adapter records (zeros: local)
+    for (int i = 0; i < {ni}; ++i, a += 7) {{ p.src[i].flags = (const unsigned*)a[0]; p.src[i].epoch = (const unsigned*)a[1];
+      p.src[i].peer = (const void* const*)a[2]; p.src[i].blk = (long long)a[3]; p.src[i].chunks = (int)a[4]; p.src[i].self = (int)a[5];
+      p.src[i].n = (int)(a[6] & 0xffffffffULL); p.src[i].pad = (int)(a[6] >> 32); }}
+    for (int i = 0; i < {no}; ++i, a += 6) {{ p.dst[i].peer = (void* const*)a[0]; p.dst[i].prog = (unsigned*)a[1];
+      p.dst[i].peer_prog = (unsigned* const*)a[2]; p.dst[i].blk = (long long)a[3]; p.dst[i].self = (int)a[4]; p.dst[i].n = (int)a[5]; }}
+    p.err = (unsigned*)a[0]; p.rot = (long long)a[1]; }}
+  for (int i = 0; i < {max(2, 2 * self.nmask)}; ++i) p.base[i] = (base && i < nbase) ? base[i] : 0;
+  int dev = 0; cudaGetDevice(&dev);
+  if (!ak_dev_ready_{self.name}[dev]) {{
+    cudaFuncSetAttribute({self.name}, cudaFuncAttributeMaxDynamicSharedMemorySize, {smem});
+    ak_dev_ready_{self.name}[dev] = 1;
+  }}
+  {self.name}<<<{self.grid_units}, {NT}, {smem}, (cudaStream_t)stream>>>(p);
+  return (int)cudaGetLastError();
+}}
+extern "C" __attribute__((visibility("default"))) int {self.name}_info(int* smem, int* grid, long long* ws_floats, int* cnt) {{
+  *smem = {smem}; *grid = {self.grid_units}; *ws_floats = {self.ws_floats}LL; *cnt = {self.n_tiles if P.split else 0}; return 0;
+}}
+"""
+        return head + "\n".join(body) + "\n" + tail
+
+
+N_SRC_WORDS, N_DST_WORDS = 7, 6
+
+
+def engine_source(P: TProg, name: str, storage=None, src_modes=None, dst_modes=None, rotate=()):
+    em = Emitter(P, name, storage, src_modes, dst_modes, rotate)
+    src = em.source()
+    return src, em
+
+
+def adapter_words(inputs, outputs, src=None, dst=None, err=0, rot=0):
+    """the pointer-table tail after (inputs, outputs, ws, cnt): per input (flags, epoch, peer table, block rows, chunks,
+    my index, group size), per output (peer table, my progress words, peer progress table, block rows, my index,
+    group size), then the ERR word.  src / dst: tensor -> dict of those fields (absent: local)"""
+    out = []
+    for n in inputs:
+        r = (src or {}).get(n, {})
+        out += [r.get("flags", 0), r.get("epoch", 0), r.get("peer", 0), r.get("blk", 1), r.get("chunks", 1), r.get("self", 0),
+                r.get("n", 1) | (int(r.get("sorted_slots", 0)) << 32)]
+    for n in outputs:
+        r = (dst or {}).get(n, {})
+        out += [r.get("peer", 0), r.get("prog", 0), r.get("peer_prog", 0), r.get("blk", 1), r.get("self", 0), r.get("n", 1)]
+    return out + [err, rot]
+
+
+def general_spec(plan, storage=None, src_modes=None, dst_modes=None):
+    """the general engine's record of a KernelPlan: generated source + binding order (export / interpreter);
+    raises Illegal / EngineError when the plan has no tile program or does not fit"""
+    from autokernel.kernel.lower_plan import lower_plan
+    P = lower_plan(plan)
+    src0, em = engine_source(P, "ak_g", storage, src_modes, dst_modes)
+    fn = "akg_" + hashlib.sha1(src0.encode()).hexdigest()[:12]
+    src, em = engine_source(P, fn, storage, src_modes, dst_modes)
+    return dict(kind="general", fn=fn, src=src, inputs=list(em.inputs), outputs=list(em.outputs), smem=em.smem,
+                grid=em.grid_units, ws_floats=em.ws_floats, cnt=em.n_tiles if P.split else 0, nbase=max(2, 2 * em.nmask),
+                src_modes=dict(src_modes or {}), dst_modes=dict(dst_modes or {}), tiles=[list(t) for t in P.grid],
+                storage={o: list(em.storage.get(o, ())) for o in em.outputs},
+                geom=dict(sizes=dict(P.kg.axes), order=list(P.kg.order), split=list(P.split) if P.split else None,
+                          ext=dict(P.ext), in_axes={t: list(bt.axes) for t, bt in P.kg.inputs.items()},
+                          out_axes={st.attr["tensor"]: list(st.attr["axes"]) for st in P.all_stmts() if st.op == "STORE"},
+                          n_tiles=em.n_tiles, units=em.grid_units))
+
+
+def tiles_per_block(spec, out, block_rows, sizes):
+    """tiles of a general kernel that write one row block of output `out` (rows: its leading storage axis): the grid
+    tiles along the row axis inside a block times the grid tiles of its other axes"""
+    tiles = dict((a, t) for a, t in spec["tiles"])
+    sto = spec["storage"][out]
+    row = sto[0]
+    n = max(1, block_rows // tiles.get(row, block_rows))
+    for a in sto[1:]:
+        if a in tiles:
+            n *= sizes[a] // tiles[a]
+    return n
+
+
+class WarpKernel:
+    """compiled general-engine kernel of a tile program; __call__(ins, outs, stream) with torch tensors contiguous in
+    the kernel graph's storage orders (inputs: BoundaryTensor.axes; outputs: the root's axes in graph order)"""
+
+    def __init__(self, P: TProg, name=None, storage=None, src_modes=None, dst_modes=None, rotate=()):
+        import ctypes
+
+        from autokernel.codegen.build import compile_so
+        src0, _ = engine_source(P, "ak_g", storage, src_modes, dst_modes, rotate)
+        key = hashlib.sha1(src0.encode()).hexdigest()[:12]
+        self.name = name or f"akg_{key}"
+        src, em = engine_source(P, self.name, storage, src_modes, dst_modes, rotate)
+        os.makedirs(GEN, exist_ok=True)
+        path = os.path.join(GEN, f"{self.name}.cu")
+        if not os.path.exists(path):
+            open(path, "w").write(src)
+        self.so = compile_so(path)
+        L = ctypes.CDLL(self.so)
+        self.fl = getattr(L, f"{self.name}_launch")
+        self.fl.argtypes = [ctypes.POINTER(ctypes.c_ulonglong), ctypes.POINTER(ctypes.c_longlong), ctypes.c_int, ctypes.c_ulonglong]
+        self.fl.restype = ctypes.c_int
+        self.L, self.ct, self.em, self.P = L, ctypes, em, P
+        self.inputs, self.outputs = em.inputs, em.outputs
+        self.ws = {}
+
+    def __call__(self, ins: dict, outs: dict, stream=0, base=None, src=None, dst=None, err=0, rot=0):
+        import torch
+        dev = next(iter(outs.values())).device
+        ws = self.ws.get(dev)
+        if ws is None:
+            ws = self.ws[dev] = (torch.zeros(max(1, self.em.ws_floats), dtype=torch.float32, device=dev),
+                                 torch.zeros(max(1, self.em.n_tiles), dtype=torch.int32, device=dev))
+        ptrs = [ins[n].data_ptr() for n in self.inputs] + [outs[n].data_ptr() for n in self.outputs] + [ws[0].data_ptr(), ws[1].data_ptr()]
+        ptrs += adapter_words(self.inputs, self.outputs, src, dst, err, rot)
+        arr = (self.ct.c_ulonglong * len(ptrs))(*ptrs)
+        b = list(base or [])
+        barr = (self.ct.c_longlong * max(1, len(b)))(*(b or [0]))
+        rc = self.fl(arr, barr, len(b), stream)
+        if rc != 0:
+            raise RuntimeError(f"{self.name}: launch returned {rc}")

@@ -1,0 +1,413 @@
+"""Schedule, transfers, live ranges and memory, for a *complete*
+assignment.  This is the reference evaluator the solver's linear memory rows and the executor's static
+allocator must both agree with.
+
+Fixed canonical order: forward ops in program order, backward ops as autodiff emitted them (reverse program
+order, dgrad before wgrad), optimizer ops last.  One segment per op (clusters merge segments in search/).
+
+A *transfer* is one materialized reshard of a tensor into one destination layout; every consumer that
+requires that layout reads the same transfer (one all-gather of Xn feeds q, k and v).  A forward transfer
+reused by the backward is either kept alive (memory) or redone (its reshard runs again in the backward).
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+from autokernel.mesh.ir import Graph, Illegal, Layout, Op, Tensor, Tiling, alloc_bytes, bytes_local, layout_of, replicated
+from autokernel.mesh.reshard import Reshard, reshard as _legacy_reshard, reshard_bytes
+
+
+def reshard(g, src, dst):
+    """the transfer between two layouts: the per-dim reshard (mesh/reshard.py) on a 1-D mesh, the block-level
+    transfer (mesh/transfer.py) on a 2-D mesh (a shard over several dims nests in mesh order; the per-dim rule
+    table would call a change of the shard set a free slice)"""
+    if len(g.mesh.dims) > 1:
+        from autokernel.mesh.transfer import derive_transfer
+        return derive_transfer(g, src.tensor, src, dst)
+    return _legacy_reshard(g, src, dst)
+
+MEM_MODEL = dict(weight=2, master=4, opt=8, grad=0)       # resident bytes per parameter element (bf16 weight,
+                                                           # fp32 master, Adam m+v); gradients are produced tensors
+                                                           # with their own live ranges, so grad=0 here
+
+
+def resident_bytes_per_elt(g, w, mem_model=MEM_MODEL):
+    """resident bytes per element of parameter w: the full model (weight + master + optimizer state) when the graph
+    updates w (an optimizer op reads it), else its own storage only (an inference graph's weights, a KV cache)"""
+    upd = getattr(g, "_updated_params", None)
+    if upd is None or upd[0] != len(g.ops):
+        upd = (len(g.ops), {o.inputs[0] for o in g.ops if o.phase == "opt"})
+        g._updated_params = upd
+    if w in upd[1]:
+        return mem_model["weight"] + mem_model["master"] + mem_model["opt"] + mem_model["grad"]
+    return g.tensors[w].esize
+
+
+# transfer kinds that run blocking on the consumer's first segment (the compute stream): the library collective and the
+# one-shot Lamport all-gather (an SM kernel); every other non-fused kind is an async window
+BLOCKING_KINDS = ("lib", "lamport_ag")
+
+
+@dataclass(frozen=True)
+class Realization:
+    kind: str = "lib"                 # ident | lib | async | copy_ce | copy_sm | fused_consumer:* | fused_producer:* | lib_states
+    depth: int = 0                    # async: segments before the consumer (prefetch) / after the producer (deferred)
+    chunks: int = 1
+    deferred: bool = False            # async after the producer (gradient reduce-scatter)
+    sync: str = ""                    # fused realizations: "" (default for the machine) | "kernel" | "memop"
+
+
+@dataclass
+class Transfer:
+    tensor: str
+    producer: str                     # producing op name, or "param:<w>" / "input"
+    kind: str                         # act | saved | param | input | grad
+    src: Layout
+    dst: Layout
+    rs: Reshard
+    consumers: list = field(default_factory=list)     # op names
+    c_segs: list = field(default_factory=list)
+    p_seg: int = -1
+    real: Realization = Realization()
+    keep: bool = False                # forward transfer kept alive for its backward consumers
+    _phase: str = "mixed"
+
+    @property
+    def phase(self):
+        """phase of this transfer's consumers (fwd | bwd | opt); mixed before split_phases"""
+        return self._phase
+
+    @property
+    def key(self):
+        return (self.phase, self.producer, self.tensor, str(self.dst))
+
+    @property
+    def identity(self):
+        return self.rs.identity
+
+    def instance_name(self):
+        return f"{self.tensor}@{self.dst}"
+
+
+@dataclass
+class Assignment:
+    tilings: dict                     # op -> Tiling
+    resident: dict = field(default_factory=dict)      # param -> Layout
+    input_layouts: dict = field(default_factory=dict) # graph input tensor -> Layout
+    real: dict = field(default_factory=dict)          # Transfer.key -> Realization
+    keep: set = field(default_factory=set)            # Transfer.key kept from forward to backward
+    recompute: set = field(default_factory=set)       # saved tensors recomputed in the backward (SAC)
+    output_layouts: dict = field(default_factory=dict)  # graph output tensor -> required Layout
+    folded: set = field(default_factory=set)            # ops absorbed into a consumer's kernel prologue (clusters)
+    step_real: dict = field(default_factory=dict)       # serial op -> steps.StepReal (fetch route, rule-3 merge site)
+
+
+def order(g: Graph):
+    """canonical segment order: op names"""
+    fwd = [o.name for o in g.ops if o.phase == "fwd"]
+    bwd = [o.name for o in g.ops if o.phase == "bwd"]
+    opt = [o.name for o in g.ops if o.phase == "opt"]
+    return fwd + bwd + opt
+
+
+def opt_tiling(g: Graph, op, resident: Layout) -> Tiling:
+    """the optimizer op's tiling is dictated by the parameter's resident layout"""
+    mp = tuple((u, st.axis, st.dist) for u, st in resident.per_unit if st.kind == "S")
+    return Tiling("mesh", op.name, mp)
+
+
+def effective_tiling(g: Graph, asg: Assignment, op):
+    if op.phase == "opt":
+        return opt_tiling(g, op, asg.resident.get(op.inputs[0], replicated(g, op.inputs[0])))
+    return asg.tilings[op.name]
+
+
+def produced_layout(g: Graph, asg: Assignment, op, o: str) -> Layout:
+    """the layout op produces o in: the tiling's projection, for a serial op's rule-3 partial the one its merge site
+    leaves (owner_acc / carry: complete at the block owner / last holder); an output the op's kernel multicast-stores
+    (boundary mode mcst: every rank's row block written into every rank's copy) is produced gathered -- the kernel
+    entry's output layout, as the search priced it and the lowering allocates it"""
+    for k in getattr(asg, "kernels", None) or ():
+        if op.name in k.get("ops", ()) and (k.get("modes") or {}).get(o) == "mcst" and o in (k.get("outs") or {}):
+            from autokernel.search.export import layout_from_json
+            return layout_from_json(o, k["outs"][o])
+    t = effective_tiling(g, asg, op)
+    sr = (getattr(asg, "step_real", None) or {}).get(op.name) if t.mesh_serial else None
+    return layout_of(g, o, t, "out", merge_site=sr.merge_site if sr is not None else None)
+
+
+def derive_transfers(g: Graph, asg: Assignment):
+    """every (producer, tensor, destination layout) with its derived reshard and its consumers"""
+    seq = order(g)
+    pos = {n: i for i, n in enumerate(seq)}
+    out_layout = {}
+    for n in seq:
+        op = g.op_by_name(n)
+        for o in op.outputs:
+            out_layout[o] = produced_layout(g, asg, op, o)
+    trs: dict = {}
+    for n in seq:
+        op = g.op_by_name(n)
+        t = effective_tiling(g, asg, op)
+        for i in op.inputs:
+            dst = layout_of(g, i, t, "in")
+            if i in g.params:
+                src, prod, kind = asg.resident.get(i, replicated(g, i)), f"param:{i}", "param"
+            elif g.producer(i) is not None:
+                p = g.producer(i)
+                src, prod = out_layout[i], p.name
+                kind = "saved" if (p.phase == "fwd" and op.phase != "fwd") else ("grad" if op.phase == "opt" else "act")
+            else:
+                src, prod, kind = asg.input_layouts.get(i, replicated(g, i)), "input", "input"
+            key = (prod, i, str(dst))
+            tr = trs.get(key)
+            if tr is None:
+                try:
+                    rs = reshard(g, src, dst)
+                    hop_src = src
+                except Illegal:
+                    # no direct reshard (e.g. shard -> partial): go through another layout of this tensor that
+                    # some consumer of the same phase needs and from which `dst` is a free view (embed / slice)
+                    hop_src = _hop_source(g, i, src, dst, n, seq, pos, asg)
+                    if hop_src is None:
+                        raise
+                    hk = (prod, i, str(hop_src))
+                    if hk not in trs:
+                        trs[hk] = Transfer(i, prod, kind, src, hop_src, reshard(g, src, hop_src), p_seg=pos.get(prod, -1))
+                        trs[hk].keep = hk in asg.keep
+                    trs[hk].consumers.append(n)            # the hop's buffer must live until this consumer
+                    trs[hk].c_segs.append(pos[n])
+                    rs = reshard(g, hop_src, dst)
+                tr = Transfer(i, prod, kind, hop_src, dst, rs, p_seg=pos.get(prod, -1))
+                tr.keep = (prod, i, str(dst)) in asg.keep
+                trs[key] = tr
+            tr.consumers.append(n)
+            tr.c_segs.append(pos[n])
+    for t, dst in asg.output_layouts.items():
+        prod = g.producer(t)
+        if prod is None:
+            continue
+        src = out_layout[t]
+        key = (prod.name, t, str(dst))
+        tr = trs.get(key)
+        if tr is None:
+            tr = Transfer(t, prod.name, "act", src, dst, reshard(g, src, dst), p_seg=pos[prod.name])
+            trs[key] = tr
+        tr.consumers.append(f"out:{t}")
+        tr.c_segs.append(len(seq) - 1)
+    out = list(trs.values())
+    phase_of = {n: g.op_by_name(n).phase for n in seq}
+    phase_of.update({f"out:{t}": (g.producer(t).phase if g.producer(t) else "fwd") for t in asg.output_layouts})
+    for tr in out:
+        phs = {phase_of[c] for c in tr.consumers}
+        tr._phase = phs.pop() if len(phs) == 1 else "mixed"
+        _assign_real(asg, tr)
+    return out
+
+
+def _hop_source(g, t, src, dst, consumer, seq, pos, asg):
+    """a layout of tensor t required by another consumer in the same phase, reachable from src and giving
+    dst for free (slice / embed); None if there is none"""
+    phase = g.op_by_name(consumer).phase
+    for n in seq:
+        op = g.op_by_name(n)
+        if op.phase != phase or t not in op.inputs:
+            continue
+        lay = layout_of(g, t, effective_tiling(g, asg, op), "in")
+        if str(lay) == str(dst):
+            continue
+        try:
+            reshard(g, src, lay)
+            rs2 = reshard(g, lay, dst)
+        except Illegal:
+            continue
+        if all(p.kind in ("identity", "slice", "embed") for p in rs2.steps):
+            return lay
+    return None
+
+
+def _assign_real(asg, tr):
+    """realization from the assignment: keyed (phase, producer, tensor, dst) or (producer, tensor, dst)"""
+    k4 = (tr.phase, tr.producer, tr.tensor, str(tr.dst))
+    k3 = (tr.producer, tr.tensor, str(tr.dst))
+    tr.real = asg.real.get(k4, asg.real.get(k3, Realization("ident" if tr.rs.identity else "lib")))
+
+
+def split_phases(g: Graph, trs, asg=None):
+    """a forward transfer with forward and backward consumers becomes two (unless kept): the backward
+    one redoes the reshard.  Returns the expanded list."""
+    from autokernel.mesh.schedule import Assignment as _A
+    asg = asg or _A({})
+    seq = order(g)
+    nfwd = sum(1 for o in g.ops if o.phase == "fwd")
+    out = []
+    for tr in trs:
+        fw = [(c, s) for c, s in zip(tr.consumers, tr.c_segs) if s < nfwd]
+        bw = [(c, s) for c, s in zip(tr.consumers, tr.c_segs) if s >= nfwd]
+        _assign_real(asg, tr)
+        if tr.real.kind.startswith("fused_producer"):
+            # absorbed into its producer (a pushed reduce-scatter): the producer emits the result layout, and a
+            # backward consumer (e.g. a recomputed op) reads that result -- it cannot be redone without the producer
+            out.append(tr)
+            continue
+        if fw and bw and not tr.keep and not tr.identity:
+            a = Transfer(tr.tensor, tr.producer, tr.kind, tr.src, tr.dst, tr.rs, [c for c, _ in fw], [s for _, s in fw],
+                         tr.p_seg, tr.real, False, "fwd")
+            b = Transfer(tr.tensor, tr.producer, "saved" if tr.kind == "act" else tr.kind, tr.src, tr.dst, tr.rs,
+                         [c for c, _ in bw], [s for _, s in bw], tr.p_seg, tr.real, False,
+                         "opt" if all(s >= nfwd and g.op_by_name(seq[s]).phase == "opt" for _, s in bw) else "bwd")
+            _assign_real(asg, a)
+            _assign_real(asg, b)
+            out += [a, b]
+        else:
+            out.append(tr)
+    return out
+
+
+def volume_cost(g: Graph, trs):
+    """Alpa-style total bytes over all transfers (the cost of the volume-only ablation)"""
+    return sum(reshard_bytes(g, t.rs) for t in trs)
+
+
+def memory_profile(g: Graph, asg: Assignment, trs=None, mem_model=MEM_MODEL):
+    """bytes resident on one unit at every segment: parameters (+master, opt state, grads), produced
+    tensors between production and last use (saved activations across fwd->bwd unless recomputed), and
+    transfer destination buffers (blocking: consumer segment(s); async: issue..consume; kept: to last use)."""
+    trs = trs if trs is not None else split_phases(g, derive_transfers(g, asg), asg)
+    seq = order(g)
+    S_ = len(seq)
+    nfwd = sum(1 for o in g.ops if o.phase == "fwd")
+    base = 0.0
+    for w in g.params:
+        lay = asg.resident.get(w, replicated(g, w))
+        n = bytes_local(g, lay) // g.tensors[w].esize
+        base += n * resident_bytes_per_elt(g, w, mem_model)
+    mem = [base] * S_
+    # produced tensors: [producer, last consumer] in the producer's layout
+    last = {}
+    for tr in trs:
+        if tr.kind in ("act", "saved", "grad"):
+            for c in tr.c_segs:
+                if c >= nfwd and tr.tensor in asg.recompute:
+                    continue                                   # recomputed in the backward: not kept
+                last[tr.tensor] = max(last.get(tr.tensor, -1), c)
+    for t, c in last.items():
+        prod = g.producer(t)
+        p = seq.index(prod.name)
+        b = alloc_bytes(g, produced_layout(g, asg, prod, t))
+        for s in range(p, c + 1):
+            mem[s] += b
+    # buffers in the peer-accessed (symmetric) space are held for the whole step: the runtime never reuses them
+    # (runtime/alloc.PEER_SPACES -- a peer reads or writes them on its own timeline): a transfer absorbed into a kernel
+    # or a chunked library program stages its source / destination there; a multicast-stored output and the inputs a
+    # consumer folds through the peer axis live there
+    S_all = len(mem)
+    for k in getattr(asg, "kernels", None) or ():
+        for t, v in (k.get("modes") or {}).items():
+            peer = []
+            if v == "mcst" and t in (k.get("outs") or {}):
+                from autokernel.search.export import layout_from_json
+                peer.append(layout_from_json(t, k["outs"][t]))
+            elif str(v).startswith("rfold:") and t in (k.get("ins") or {}):
+                from autokernel.search.export import layout_from_json
+                peer.append(layout_from_json(t, k["ins"][t]))
+            for lay in peer:
+                for s in range(S_all):
+                    mem[s] += alloc_bytes(g, lay)
+    # transfer destination buffers
+    for tr in trs:
+        if tr.identity:
+            continue
+        if tr.real.kind.startswith("fused"):
+            b = max(alloc_bytes(g, tr.src), alloc_bytes(g, tr.dst))
+            for s in range(S_all):
+                mem[s] += b
+            continue
+        b = alloc_bytes(g, tr.dst)
+        c0, c1 = min(tr.c_segs), max(tr.c_segs)
+        if tr.real.kind == "async":
+            if tr.real.deferred:
+                lo, hi = tr.p_seg + 1, min(S_ - 1, tr.p_seg + max(1, tr.real.depth))
+            else:
+                lo, hi = max(0, c0 - max(1, tr.real.depth)), c1
+        else:
+            lo, hi = c0, c1
+        for s in range(lo, hi + 1):
+            mem[s] += b
+    return mem
+
+
+def describe(g: Graph, trs):
+    lines = []
+    for tr in trs:
+        if not tr.identity:
+            lines.append(f"{tr.producer:>16s} {tr.tensor:<12s} {str(tr.src):>12s} -> {str(tr.dst):<12s} {tr.rs.describe():<14s} "
+                         f"{tr.kind:<6s} -> {','.join(tr.consumers)}")
+    return "\n".join(lines)
+
+
+def apply_recompute(g: Graph, asg: Assignment):
+    """SAC as a graph rewrite: for every tensor in asg.recompute, a copy of its forward producer op runs in
+    the backward right before the first backward consumer, and the backward consumers read the recomputed
+    copy.  Returns (new graph, new assignment); the originals are untouched."""
+    import copy
+    if not asg.recompute:
+        return g, asg
+    g2 = copy.copy(g)
+    g2.ops = list(g.ops)
+    g2.tensors = dict(g.tensors)
+    g2._prod = dict(g._prod)
+    g2.saved = dict(g.saved)
+    til = dict(asg.tilings)
+    bwd_first = {}
+    for i, o in enumerate(g2.ops):
+        if o.phase != "fwd":
+            for t in o.inputs:
+                if t in asg.recompute and t not in bwd_first:
+                    bwd_first[t] = i
+    # process in order of first backward use so that chained recomputes stay well-formed
+    for t in sorted(asg.recompute, key=lambda t: bwd_first.get(t, 1 << 30)):
+        if t not in bwd_first:
+            continue
+        prod = g2.producer(t)
+        rc_name = prod.name + "#rc"
+        outs = tuple(o + "#rc" for o in prod.outputs)
+        for o, o2 in zip(prod.outputs, outs):
+            tt = g2.tensors[o]
+            g2.tensors[o2] = Tensor(o2, tt.axes, tt.dtype, tt.role)
+        spec = dict(prod.spec)
+        if "rename" in spec:
+            spec["rename"] = {(k + "#rc" if k in prod.outputs else k): v for k, v in spec["rename"].items()}
+        if "stats" in spec:
+            spec["stats"] = tuple(x + "#rc" for x in spec["stats"])
+        op2 = Op(rc_name, prod.kind, prod.inputs, outs, prod.iter_axes, prod.contract_axes, spec, prod.linear_in, "bwd")
+        idx = bwd_first[t]
+        g2.ops.insert(idx, op2)
+        for o2 in outs:
+            g2._prod[o2] = op2
+        # backward consumers read the recomputed copies
+        for j in range(idx + 1, len(g2.ops)):
+            o = g2.ops[j]
+            if o.phase == "fwd":
+                continue
+            if any(x in prod.outputs for x in o.inputs):
+                new_in = tuple(x + "#rc" if x in prod.outputs else x for x in o.inputs)
+                ren = dict(o.spec.get("rename", {}))
+                for x in prod.outputs:
+                    if x in ren:
+                        ren[x + "#rc"] = ren.pop(x)
+                sp = dict(o.spec)
+                if ren:
+                    sp["rename"] = ren
+                g2.ops[j] = Op(o.name, o.kind, new_in, o.outputs, o.iter_axes, o.contract_axes, sp, o.linear_in, o.phase)
+        t0 = til[prod.name]
+        til[rc_name] = Tiling(t0.level, rc_name, t0.map, t0.serial, t0.accept_partial)
+        # later recomputes see the updated op list
+        bwd_first = {}
+        for i, o in enumerate(g2.ops):
+            if o.phase != "fwd":
+                for x in o.inputs:
+                    if x in asg.recompute and x not in bwd_first:
+                        bwd_first[x] = i
+    asg2 = Assignment(til, asg.resident, asg.input_layouts, asg.real, asg.keep, set())
+    return g2, asg2

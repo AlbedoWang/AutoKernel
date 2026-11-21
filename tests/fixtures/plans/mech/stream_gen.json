@@ -1,0 +1,256 @@
+{
+ "tilings": {
+  "gemm": {
+   "op": "gemm",
+   "map": [
+    [
+     "u",
+     "n",
+     "block",
+     ""
+    ]
+   ],
+   "accept_partial": []
+  }
+ },
+ "resident": {
+  "W": [
+   [
+    "u",
+    "R",
+    null,
+    null,
+    null,
+    null
+   ]
+  ]
+ },
+ "input_layouts": {
+  "X": [
+   [
+    "u",
+    "S",
+    "m",
+    "block",
+    "",
+    null
+   ]
+  ]
+ },
+ "real": {
+  "fwd|input|X|u:R": {
+   "kind": "fused_consumer:stream",
+   "depth": 0,
+   "chunks": 4,
+   "deferred": false
+  }
+ },
+ "keep": [],
+ "recompute": [],
+ "output_layouts": {
+  "out": [
+   [
+    "u",
+    "S",
+    "n",
+    "block",
+    "",
+    null
+   ]
+  ]
+ },
+ "folded": [],
+ "kernels": [
+  {
+   "ops": [
+    "gemm"
+   ],
+   "anchor": "gemm",
+   "ins": {
+    "X": [
+     [
+      "u",
+      "R",
+      null,
+      null,
+      null,
+      null
+     ]
+    ],
+    "W": [
+     [
+      "u",
+      "S",
+      "n",
+      "block",
+      "",
+      null
+     ]
+    ]
+   },
+   "outs": {
+    "out": [
+     [
+      "u",
+      "S",
+      "n",
+      "block",
+      "",
+      null
+     ]
+    ]
+   },
+   "modes": {
+    "X": "stream:4"
+   },
+   "spec": {
+    "A": "X",
+    "B": "W",
+    "out": "out",
+    "M": 4096,
+    "N": 14336,
+    "K": 8192,
+    "b_kmajor": false,
+    "expr": "a",
+    "fields": [],
+    "split": 1,
+    "m_axes": [
+     "m"
+    ],
+    "n_axes": [
+     "n"
+    ],
+    "k_axes": [
+     "k"
+    ],
+    "BM": 128,
+    "BN": 256,
+    "BK": 32,
+    "STAGES": 4,
+    "gm": 8,
+    "hooks": 1,
+    "kind": "gemm"
+   },
+   "pred_us": 1590.0178508744918,
+   "analytic_us": 1585.98441082103,
+   "analytic_body_us": 1585.98441082103,
+   "plan": "gpu[bx->m:128,by->n:256 | serial k:32 | gm=8,order=rotated,persistent=True,stages=4] cta[wg->m:64 | serial - | consumer_wgs=2,pattern=coop] roles(k=serial,m=grid,n=grid) loop k:['sum43'] hooks=['staged_wait']",
+   "variant": "original",
+   "measure_key": "bfa5591baf697755",
+   "family": "09fbb3e50eabcbc5",
+   "alts": [
+    {
+     "spec": {
+      "A": "X",
+      "B": "W",
+      "out": "out",
+      "M": 4096,
+      "N": 14336,
+      "K": 8192,
+      "b_kmajor": false,
+      "expr": "a",
+      "fields": [],
+      "split": 1,
+      "m_axes": [
+       "m"
+      ],
+      "n_axes": [
+       "n"
+      ],
+      "k_axes": [
+       "k"
+      ],
+      "BM": 128,
+      "BN": 256,
+      "BK": 64,
+      "STAGES": 4,
+      "gm": 8,
+      "hooks": 1,
+      "kind": "gemm"
+     },
+     "measure_key": "39fc271b75dba4ad",
+     "analytic_body_us": 1585.98441082103,
+     "family": "09fbb3e50eabcbc5",
+     "model_rev": 2,
+     "gen_rev": 1
+    },
+    {
+     "spec": {
+      "A": "X",
+      "B": "W",
+      "out": "out",
+      "M": 4096,
+      "N": 14336,
+      "K": 8192,
+      "b_kmajor": false,
+      "expr": "a",
+      "fields": [],
+      "split": 1,
+      "m_axes": [
+       "m"
+      ],
+      "n_axes": [
+       "n"
+      ],
+      "k_axes": [
+       "k"
+      ],
+      "BM": 128,
+      "BN": 256,
+      "BK": 128,
+      "STAGES": 2,
+      "gm": 8,
+      "hooks": 1,
+      "kind": "gemm"
+     },
+     "measure_key": "3942ce2724d526fa",
+     "analytic_body_us": 1585.98441082103,
+     "family": "09fbb3e50eabcbc5",
+     "model_rev": 2,
+     "gen_rev": 1
+    }
+   ],
+   "model_rev": 2,
+   "gen_rev": 1
+  }
+ ],
+ "programs": [],
+ "pred_us": 1594.0178508744918,
+ "pred_peak_bytes": 13270777856.0,
+ "workload": {
+  "kind": "single",
+  "case": "C1",
+  "shape": {
+   "M": 4096,
+   "K": 8192,
+   "N": 14336
+  },
+  "world": 8,
+  "mesh": [
+   8
+  ]
+ },
+ "gen": "exec",
+ "templates": false,
+ "ablate": [],
+ "off": [],
+ "prices": true,
+ "machine": "h100x8",
+ "mirage": false,
+ "search": "windows 1 {1: 1}  (c,tau) 5  kappa 13  LB-pruned 8  priced 5  no-plan 0  added 5  inner keys 5 (hits 0)  enum 0.0s  price 0.5s  build 0.9s",
+ "fwd_only": false,
+ "space": "full",
+ "search_stats": {
+  "windows": 1,
+  "pairs": 5,
+  "kappas": 13,
+  "pruned_lb": 8,
+  "priced": 5,
+  "added": 5,
+  "inner_keys": 5,
+  "inner_hits": 0,
+  "n_cands": 52,
+  "build_s": 0.9313039779663086,
+  "milp_s": 0.06231999397277832
+ }
+}

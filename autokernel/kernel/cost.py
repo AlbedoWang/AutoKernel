@@ -1,0 +1,156 @@
+"""Analytic kernel cost of sm90 kernel plans:
+
+  T = max(T_hbm, T_l2, T_smem, T_cmp, T_chain, T_sched) + T_epi + launch(graph) [+ merge kernel]
+    T_hbm   = (unique + ws + (1 - hit) * re-read) / hbm.bw(n)      n = active x per-iteration bytes x (stages-1)
+    T_l2    = everything the CTAs load / l2.bw(2n)
+    T_smem  = (TMA fills + WGMMA smem operand reads) / (smem_bw x SMs x wave efficiency)
+    T_cmp   = MMA flops (M padded to 64) / (tc x mma_eff[N tile]) [+ or overlapped with] ew / ew_rate + sfu / sfu_rate,
+              all / wave efficiency; pingpong overlaps the softmax with the MMA
+    T_chain = waves x (2 L_hbm + iters x max(L_hbm / (stages-1), MMA time of one iteration))
+    T_sched = CTAs (or persistent programs) / cta_rate
+    hit     = 1 if a wave's working set (distinct operand slabs touched by `active` CTAs under the GM swizzle)
+              fits 0.8 x L2, else 0.8 L2 / working set
+regime = TP when n >= KAPPA x hbm.knee else LAT.  A kernel's boundary hooks are priced on top of this body time by
+their step programs (price/steps.hook_time)."""
+from __future__ import annotations
+
+import math
+
+from autokernel.kernel.feasible import check
+from autokernel.kernel.kir import KernelPlan
+from autokernel.kernel.kstats import KStats, arch
+
+KAPPA = 0.8
+TEMPLATE_FLOOR = 3e-6           # fixed execution floor of a tiny generated kernel
+EW_EFF = 0.8
+
+
+def mma_eff(tile_n, A):
+    tab = sorted((int(k), v) for k, v in A["mma_eff"].items())
+    if tile_n >= tab[-1][0]:
+        return tab[-1][1]
+    if tile_n < tab[0][0]:
+        return max(0.05, tab[0][1] * tile_n / tab[0][0])        # narrow WGMMA: issue-bound, ~linear in N
+    for (n0, e0), (n1, e1) in zip(tab, tab[1:]):
+        if n0 <= tile_n <= n1:
+            return e0 + (e1 - e0) * (tile_n - n0) / (n1 - n0)
+    return tab[-1][1]
+
+
+def _passes(o, st, gm, l2_bytes):
+    """how many times operand o streams from HBM under the tile raster order (an operand that fits in L2 is
+    read once).  CUTLASS / triton gemm_tma raster: tiles grouped by GM along the first grid axis (rows), column-major
+    inside a group; batch grid axes outermost.  A column operand (on the second grid axis only) is re-read
+    once per row group; a row operand is read once (a group's row panels stay in L2); an operand on neither
+    grid axis is shared by every tile (read once if its per-CTA slab fits, else once per tile)."""
+    full = o.full_elems * o.esize
+    if full <= 0.8 * l2_bytes:
+        return 1.0
+    axes = list(st.grid_counts)
+    if not axes:
+        return 1.0
+    a1 = axes[0]
+    a2 = axes[1] if len(axes) > 1 else None
+    on1, on2 = a1 in o.axes, (a2 in o.axes) if a2 else False
+    if a2 is None:
+        return 1.0 if on1 else float(st.grid_counts[a1])
+    tm = st.grid_counts[a1]
+    g = max(1, gm or 1)
+    if on2 and not on1:
+        return float(-(-tm // g))
+    if on1 and not on2:
+        slab = o.cta_elems * o.esize
+        return 1.0 if g * slab <= 0.8 * l2_bytes else float(st.grid_counts[a2])
+    if on1 and on2:
+        return 1.0
+    return float(tm * st.grid_counts[a2])
+
+
+MODEL_REV = 2     # bump when kernel_time changes: family ratios (measured / predicted) only use rows of this revision
+
+
+def kernel_time(plan: KernelPlan, m, arch_name="sm90", feas=None):
+    """(seconds, detail) of one kernel plan on machine m (price/hw.Machine)"""
+    A = arch(arch_name)
+    feas = feas or check(plan, arch_name, smem_sm=m.gpu.smem_sm)
+    st = feas.stats
+    gpu = m.gpu
+    hbm, l2 = m.memories["hbm"], m.memories["l2"]
+    occ = max(1, feas.occupancy)
+    pingpong = plan.cta.get("pattern", "coop") == "pingpong"
+    # a pingpong CTA hosts one tile per consumer warpgroup
+    res = gpu.sms * occ * (max(1, int(plan.cta.get("consumer_wgs", 1))) if pingpong else 1)
+    P = st.P
+    persistent = plan.persistent
+    nprog = min(P, res)
+    active = min(P, res)
+    waves = -(-P // res)
+    eff = P / (waves * res)
+    stages = max(2, st.meta["stages"])
+    depth = stages - 1 if st.looped else 1
+    # ---- memory
+    per_iter = sum(o.tile_elems * o.esize for o in st.operands if o.residency == "streamed")
+    if not st.looped:
+        per_iter = sum(o.cta_elems * o.esize for o in st.operands)
+    n = active * per_iter * depth
+    unique_in = sum(o.full_elems * o.esize for o in st.operands)
+    loaded = float(P) * sum(o.cta_elems * o.esize * o.loads * o.frac for o in st.operands)
+    gm = int(plan.gpu.get("gm", 1) or 1)
+    dram_in = sum(min(_passes(o, st, gm, gpu.l2_bytes) * o.loads * o.full_elems * o.esize,
+                      float(P) * o.cta_elems * o.esize * o.loads * o.frac)
+                  for o in st.operands)
+    hit = 1.0 - (dram_in - unique_in) / max(1.0, loaded - unique_in) if loaded > unique_in else 1.0
+    dram = dram_in + st.out_bytes + st.ws_bytes
+    hs = A.get("hbm_stream")
+    if hs and st.looped:                 # streamed operands: the loaded-latency curve (arch json note)
+        pp = hs.get("p", 3.0)
+        bw = (hs["peak"] ** -pp + (n / hs["latency"]) ** -pp) ** (-1.0 / pp) if n > 0 else hs["peak"]
+    else:
+        bw = hbm.bw(n) if n > 0 else hbm.peak
+    t_hbm = dram / bw
+    # tiles stream from L2 by TMA bulk copies: the machine's L2 curve shape, the arch's TMA peak
+    l2_peak = max(l2.peak, A.get("l2_tma_bw", l2.peak))
+    l2_lin = (2 * n) / l2.latency if n > 0 else math.inf
+    l2_bw = (l2_peak ** -l2.p + l2_lin ** -l2.p) ** (-1.0 / l2.p) if n > 0 else l2_peak
+    t_l2 = (loaded + st.out_bytes) / l2_bw
+    # ---- shared memory traffic
+    wgs = max(1, int(plan.cta.get("consumer_wgs", 1)))
+    smem_bytes = 0.0
+    for d in st.dots:
+        a_b = 0 if (d.a_from_regs or d.a_shared) else d.tile_m * d.tile_k * 2
+        b_b = d.tile_n * d.tile_k * 2 * (wgs if plan.cta.get("pattern", "coop") != "pingpong" and d.wg_split == "m" else 1)
+        smem_bytes += float(P) * max(1, st.iters) * (a_b + b_b)
+    smem_bytes += loaded                                    # TMA fills
+    smem_bw = A["smem_bw_bytes_per_clk_sm"] * A["clock_hz"] * gpu.sms
+    t_smem = smem_bytes / (smem_bw * eff)
+    # ---- compute
+    comp = gpu.compute
+    t_mma = 0.0
+    for d in st.dots:
+        t_mma += float(P) * d.flops_cta / (comp["tc"] * mma_eff(d.inst_n or d.tile_n, A))
+    t_ew = (st.ew_ops + st.rescale_ops) / (comp["ew"] * EW_EFF) + st.sfu_ops / comp["sfu"]
+    if plan.cta.get("pattern", "coop") in ("pingpong", "coop_pp") and t_mma > 0:
+        ov = A["pingpong_overlap"]
+        t_cmp = max(t_mma, t_ew) + (1 - ov) * min(t_mma, t_ew)
+    else:
+        t_cmp = t_mma + t_ew
+    t_cmp /= eff
+    # ---- serial chain of one CTA (latency regime) and scheduling
+    t_iter_mma = (sum(d.flops_cta for d in st.dots) / max(1, st.iters)) / (comp["tc"] / gpu.sms) if st.dots else 0.0
+    tiles_per_prog = -(-P // nprog)
+    chain_units = tiles_per_prog if persistent else waves
+    t_chain = chain_units * (2 * hbm.latency + max(1, st.iters) * max(hbm.latency / depth, t_iter_mma, gpu.iter_latency / depth))
+    t_sched = (nprog if persistent else P) / gpu.cta_rate
+    # ---- epilogue (exposed part) and the derived merge kernel of a split
+    hbm_w = m.memories.get("hbm_write", hbm)
+    t_out = st.out_bytes / hbm_w.bw(max(1.0, active * st.out_tile_elems * 2))
+    t_epi = t_out / (tiles_per_prog if persistent else 1)
+    t_merge = 0.0
+    if plan.split > 1:
+        t_merge = (st.ws_bytes + st.out_bytes) / (hbm.bw(st.ws_bytes) if st.ws_bytes else hbm.peak) + m.launch("graph")
+    body = max(t_hbm, t_l2, t_smem, t_cmp, t_chain, t_sched)
+    t = max(TEMPLATE_FLOOR, body + t_epi) + m.launch("graph") + t_merge
+    regime = "TP" if n >= KAPPA * hbm.knee else "LAT"
+    return t, dict(t_hbm=t_hbm, t_l2=t_l2, t_smem=t_smem, t_mma=t_mma, t_ew=t_ew, t_cmp=t_cmp, t_chain=t_chain,
+                   t_sched=t_sched, t_epi=t_epi, t_merge=t_merge, n=n, hit=hit, waves=waves, eff=eff, regime=regime,
+                   P=P, iters=st.iters, occ=occ, smem=feas.smem, regs=feas.regs, dram=dram)

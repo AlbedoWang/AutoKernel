@@ -1,0 +1,391 @@
+"""G5 for plans too large for a single-GPU reference of the whole step (70B models, a training step, a MoE model): every
+computing task checked on its own.  One eager step; around each task that computes ops (a library op, a generated
+kernel or kernel program, a serial / step program) every rank's buffers of the task's inputs (before it) and outputs
+(after it) are assembled into global tensors (partial dims summed over their group); rank 0 runs the task's ops in fp32
+on the assembled inputs (runtime/lib.run_op, library kernels only) and compares with the assembled outputs.  Memory is
+one task's global tensors, not the step's; errors do not accumulate through the layers (each op starts from what the
+plan computed).  The transfers between tasks are checked too ("edge" rows): an input assembled before a task is compared
+with the value its producing task's output assembled to (a fixed sample of the global tensor), a parameter or step input
+with its seeded value.  Synchronization is per stream plus an NCCL token all-reduce (a device-side barrier), never a device-wide
+synchronize: a task issued earlier on the other stream may spin on one issued later.
+A task whose global tensors do not fit on rank 0 next to the plan (a 70B decode attention: the layer's whole KV cache) is
+checked on a slice of an axis its ops never mix (attention: the batch x KV-head axis every operand carries; einsum /
+elementwise: an output axis; rowwise: an output axis that is not the reduced one): only that slice of every tensor
+holding the axis is assembled ("sliced" rows; its transfers are not compared with full-tensor samples).
+Not checked (counted): ops whose buffers are routed (MoE dispatch rows), lse-coupled partials or not region-assembled,
+row-chunked library ops (op_chunk), optimizer updates, tasks too large even as the smallest slice.
+usage: torchrun --nproc_per_node=8 -m autokernel.tools.check_ops --plan p.json [--tol 3e-2] [--out rows.jsonl]"""
+import argparse
+import json
+import os
+
+import torch
+import torch.distributed as dist
+
+CHECKED_KINDS = ("op", "kernel", "serial", "steps", "tgemm", "trowwise")
+
+
+def _device_barrier():
+    """every rank's work enqueued so far on its current stream is complete before what is enqueued after (no host wait)"""
+    tok = torch.zeros(1, device="cuda")
+    dist.all_reduce(tok)
+
+
+def _rel(v, r, step=1 << 26):
+    """||v - r|| / ||r|| in fp32 chunks (no full-size fp32 copies of a large output next to the plan's arena)"""
+    import math
+    v, r = v.reshape(-1), r.reshape(-1)
+    num = den = 0.0
+    for i in range(0, v.numel(), step):
+        a, b = v[i:i + step].float(), r[i:i + step].float()
+        num += float((a - b).pow(2).sum())
+        den += float(b.pow(2).sum())
+    return math.sqrt(num) / (math.sqrt(den) + 1e-12)
+
+
+def _avail():
+    """bytes this process can still allocate: the device's free memory plus what torch's caching allocator holds unused
+    (a large sliced task leaves its blocks cached; the device then reports them as used)"""
+    return torch.cuda.mem_get_info()[0] + torch.cuda.memory_reserved() - torch.cuda.memory_allocated()
+
+
+def gather(interp, bid, t, sl=None):
+    """rank 0: the global tensor of t held by buffer bid on every rank (in the buffer's dtype; fp32 when partial dims
+    are summed); None on other ranks; 'skip' (every rank) when the layout is not assembled from regions.  Collective.
+    sl = (axis, lo, hi): only that slice of the axis (when t has it)."""
+    from autokernel.mesh.ir import Layout, State
+    from autokernel.mesh.regions import full, length, owned, with_axis
+    from autokernel.runtime.interp import layout_from_str
+    g = interp.g
+    try:
+        lay = layout_from_str(g, t, interp.plan.buffer(bid).layout)
+    except Exception:
+        return "skip"
+    if any(st.kind == "S" and st.dist is not None and st.dist.kind == "routed" for _, st in lay.per_unit) or \
+            any(st.kind == "P" and (st.merge or "sum") != "sum" for _, st in lay.per_unit):
+        return "skip"
+    x = interp.buf[bid].contiguous()
+    Pd = tuple(u for u in g.mesh.names if lay.state(u).kind == "P")
+    if Pd:
+        x = x.float().clone()
+        full_mesh = len(Pd) == len(g.mesh.names)            # 1-D interpreters have no subgroup table
+        dist.all_reduce(x, group=dist.group.WORLD if full_mesh else interp.pgs[Pd])
+        lay = Layout(t, "mesh", tuple((u, State("R") if st.kind == "P" else st) for u, st in lay.per_unit))
+    whole = full(g, t)
+    want = with_axis(whole, sl[0], ((sl[1], sl[2]),)) if sl is not None and sl[0] in g.tensors[t].axes else whole
+    shape = tuple(length(r) for _, r in want)
+    out = torch.empty(shape, dtype=x.dtype, device=x.device) if interp.rank == 0 else None
+    part = torch.empty_like(x)
+    for j in range(interp.world):
+        if j == interp.rank:
+            part.copy_(x)
+        dist.broadcast(part, src=j)
+        if out is not None:
+            place(out, want, owned(g, lay, j), part)
+    return out
+
+
+def place(out, want, oj, part):
+    """write the piece of region `want` (held densely by out) that rank j's tile `part` (region oj) holds"""
+    from autokernel.mesh.regions import intersect, length
+    from autokernel.runtime.xfer import RegionCopy
+    cut = intersect(oj, want)
+    if cut is not None:
+        dense = part.reshape(tuple(length(r) for _, r in oj))
+        RegionCopy(want, cut).put(out, RegionCopy(oj, cut).take(dense))
+
+
+def slice_axis(g, ops):
+    """an axis the task's ops never mix, so a slice of it is checked on its own; None if there is none.  Attention: an
+    axis of every operand (batch x KV head); einsum (plain) / elementwise: an output axis; rowwise: an output axis other
+    than the reduced last axis of the row input"""
+    common = None
+    for op in ops:
+        outs = [set(g.tensors[o].axes) for o in op.outputs]
+        if op.kind == "attention":
+            s = set.intersection(*[set(g.tensors[i].axes) for i in op.inputs], *outs)
+        elif (op.kind == "einsum" and not op.spec.get("fn")) or op.kind == "elementwise":
+            s = set.intersection(*outs)
+        elif op.kind == "rowwise":
+            s = set.intersection(*outs) - {g.tensors[op.inputs[0]].axes[-1]}
+        else:
+            return None
+        common = s if common is None else common & s
+    if not common:
+        return None
+    # an axis sharing leaf parts with another axis of an operand (a composite's part used on its own) is not cut
+    def leaves(a):
+        return set(g.axes[a].parts or (a,))
+    used = {a for op in ops for t in list(op.inputs) + list(op.outputs) for a in g.tensors[t].axes}
+    common = {x for x in common if not any(a != x and leaves(a) & leaves(x) for a in used)}
+    if not common:
+        return None
+    return max(sorted(common), key=lambda a: g.axes[a].size)       # the longest: the finest slices
+
+
+def sliced_graph(g, x, n):
+    """the graph with axis x of size n (a composite x: its leading part shrinks; every composite axis recomputed) -- the
+    reference evaluates a slice's ops on it (runtime/lib reshapes operands by the graph's axis sizes)"""
+    import copy
+    import dataclasses
+    import math
+    g2 = copy.copy(g)
+    g2.__dict__ = {k: v for k, v in g.__dict__.items() if not k.endswith("_memo")}
+    g2.axes = dict(g.axes)
+    ax = g.axes[x]
+    if ax.parts:
+        lead, unit = ax.parts[0], ax.size // g.axes[ax.parts[0]].size
+        g2.axes[lead] = dataclasses.replace(g.axes[lead], size=n // unit)
+    else:
+        g2.axes[x] = dataclasses.replace(ax, size=n)
+    for a, v in list(g2.axes.items()):                  # (insertion order: a composite after its parts)
+        if v.parts:
+            g2.axes[a] = dataclasses.replace(v, size=math.prod(g2.axes[q].size for q in v.parts))
+    return g2
+
+
+def sample(x, k=1 << 16):
+    """a fixed set of up to k elements of a global tensor (the same indices for the same shape), fp32 unless integer"""
+    f = x.reshape(-1)
+    if f.numel() > k:
+        f = f[torch.arange(k, dtype=torch.int64, device=f.device) * (f.numel() - 1) // (k - 1)]   # exact integers
+    return f if not f.is_floating_point() else f.float()
+
+
+def task_io(g, t):
+    """(op names, {input tensor: buffer}, {output tensor: buffer}) of a computing task; a kernel program's inputs exclude
+    what its members produce"""
+    if t.kind == "kernel" and "program" in t.args:
+        names, ins, outs = [], {}, {}
+        for m in t.args["program"]:
+            names += list(m["ops"])
+            for tn, b in m["ins"].items():
+                if tn not in outs:
+                    ins.setdefault(tn, b)
+            outs.update(m["outs"])
+        return names, ins, outs
+    a = t.args
+    names = list(a.get("ops") or [a.get("op")])
+    return [n for n in names if n], dict(a.get("ins") or {}), dict(a.get("outs") or {})
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--plan", required=True)
+    ap.add_argument("--tol", type=float, default=3e-2)
+    ap.add_argument("--max_gib", type=float, default=20.0, help="skip a task whose global fp32 tensors exceed this")
+    ap.add_argument("--out", default="")
+    ap.add_argument("--verbose", action="store_true")
+    args = ap.parse_args()
+    rank, world = int(os.environ["RANK"]), int(os.environ["WORLD_SIZE"])
+    torch.cuda.set_device(rank)
+    from autokernel.runtime.nccl_env import configure_nccl
+    configure_nccl()
+    dist.init_process_group("nccl", device_id=torch.device("cuda", rank))
+    from autokernel.mesh.schedule import apply_recompute
+    from autokernel.runtime import lib
+    from autokernel.runtime.harness import LazyValues
+    from autokernel.runtime.interp import Interpreter
+    from autokernel.runtime.lower import lower
+    from autokernel.search import export
+    from autokernel.workloads.registry import workload
+    d = json.load(open(args.plan))
+    g, _ = workload(d["workload"])
+    asg = export.plan_from_json(d)
+    g, asg = apply_recompute(g, asg)
+    asg.kernels = d.get("kernels", [])
+    plan = lower(g, asg, pred_us=d.get("pred_us", 0.0), pred_peak=d.get("pred_peak_bytes", 0.0))
+    # the libraries' handles and workspaces before the plan's arena takes the memory (a 70B decode plan leaves ~15 GB)
+    a = torch.randn(64, 64, device="cuda")
+    (a @ a).sum().item()
+    (a.bfloat16() @ a.bfloat16()).sum().item()
+    q = torch.randn(1, 2, 64, 64, device="cuda", dtype=torch.bfloat16)
+    torch.nn.functional.scaled_dot_product_attention(q, q, q).sum().item()
+    values = LazyValues(g, 0, device="cuda")
+    it = Interpreter(g, plan, rank, world, values, asg)      # no global host copies
+    torch.cuda.synchronize()
+    dist.barrier()
+    rows = []
+    seen = {}                                   # rank 0: tensor -> sample of its last produced global value
+    ref_lowp = [0]                              # reference ops evaluated on bf16 operands (fp32 copies would not fit)
+    skipped = dict(not_assembled=0, chunked=0, opt=0, big=0, seed_edge_big=0, ref_oom=0)
+    sliced = [0]                                # tasks checked on a slice of an axis their ops never mix
+    base = it.run_task
+
+    def gbytes(tn, esize=4):
+        n = esize
+        for a in g.tensors[tn].axes:
+            n *= g.axes[a].size
+        return n
+
+    def fits(nbytes):
+        """rank 0 decides (it holds the global tensors), every rank follows"""
+        ok = torch.tensor([1.0 if rank != 0 or nbytes < 0.8 * _avail() else 0.0], device="cuda")
+        dist.all_reduce(ok, op=dist.ReduceOp.MIN)
+        return ok.item() > 0
+
+    def run_task(t):
+        if t.kind == "op_chunk":
+            skipped["chunked"] += 1
+        if t.kind not in CHECKED_KINDS:
+            return base(t)
+        names, ins, outs = task_io(g, t)
+        ops = [g.op_by_name(n) for n in names]
+        if not ops or any(op.phase == "opt" for op in ops) or "states" in t.args:
+            skipped["opt"] += 1
+            return base(t)
+        ins = {tn: b for tn, b in ins.items() if b in it.buf and tn in g.tensors}
+        outs = {tn: b for tn, b in outs.items() if b in it.buf and tn in g.tensors}
+        io = list(ins.items()) + list(outs.items())
+        native = sum(gbytes(tn, it.buf[b].element_size()) for tn, b in io)
+        sl = None
+        if native > args.max_gib * 2 ** 30 or not fits(2 * native):
+            x = slice_axis(g, ops)
+            if x is not None:
+                # a whole number of the composite axis' leading part (run_op infers it from the operand's shape)
+                unit = 1
+                for p_ in (g.axes[x].parts or (x,))[1:]:
+                    unit *= g.axes[p_].size
+                n = g.axes[x].size
+                k = n // unit
+                while k >= 1 and sl is None:
+                    k //= 2
+                    if k < 1:
+                        break
+                    frac = k * unit / n
+                    nb = sum(gbytes(tn, it.buf[b].element_size()) * (frac if x in g.tensors[tn].axes else 1) for tn, b in io)
+                    if nb <= args.max_gib * 2 ** 30 and fits(2 * nb):
+                        sl = (x, 0, k * unit)
+            if sl is None:
+                skipped["big"] += 1
+                return base(t)
+            sliced[0] += 1
+        torch.cuda.current_stream().synchronize()
+        _device_barrier()
+        env = {tn: gather(it, b, tn, sl) for tn, b in ins.items()}    # before the task: it may write in place
+        base(t)
+        torch.cuda.current_stream().synchronize()
+        _device_barrier()                                              # multicast stores of peers have landed
+        got = {tn: gather(it, b, tn, sl) for tn, b in outs.items()}
+        if any(isinstance(v, str) for v in list(env.values()) + list(got.values())):
+            skipped["not_assembled"] += 1
+            return
+        if rank != 0:
+            return
+        cut = set() if sl is None else {tn for tn in list(env) + list(got) if sl[0] in g.tensors[tn].axes}
+        for tn, v in env.items():                                     # the transfers into this task
+            if tn in cut:
+                continue                                              # (a slice: not comparable with full samples)
+            if tn in seen:
+                ref, src = seen[tn], "produced"
+            elif tn in values:
+                if 1.5 * gbytes(tn) > 0.8 * _avail():
+                    skipped["seed_edge_big"] += 1                      # drawing the fp32 global value would not fit
+                    continue
+                ref, src = sample(values[tn].to(it.buf[ins[tn]].dtype)), "seeded"
+            else:
+                continue
+            got_s = sample(v)
+            if not got_s.is_floating_point():
+                rel = float((got_s != ref).float().mean())
+            else:
+                rel = float((got_s - ref).norm() / (ref.norm() + 1e-12))
+            rows.append(dict(task=t.id, kind="edge", ops=names, tensor=tn, src=src, rel=rel, ok=rel < args.tol))
+            if args.verbose and rel >= args.tol:
+                print(f"edge     {t.id:32s} {tn:16s} rel {rel:.2e} ({src})", flush=True)
+        for tn, v in got.items():
+            if tn in cut:
+                seen.pop(tn, None)                                    # its consumers' edge rows have no full sample
+            else:
+                seen[tn] = sample(v)
+        env0 = dict(env)                                              # the assembled operands, in the plan's dtypes
+        gr = g if sl is None else sliced_graph(g, sl[0], sl[2] - sl[1])
+        lib._REF[0] = True
+        try:
+            for op in ops:
+                missing = [i for i in op.inputs if i not in env]
+                if missing:
+                    rows.append(dict(task=t.id, ops=names, error=f"inputs not held by the task: {missing}"))
+                    return
+                a_ = {i: env[i] for i in op.inputs}
+                if sum(4 * v.numel() for v in a_.values()) < 0.4 * _avail():
+                    a_ = {i: v.float() if v.is_floating_point() else v for i, v in a_.items()}   # fp32 when it fits
+                else:
+                    ref_lowp[0] += 1                                     # bf16 operands, the libraries' fp32 accumulation
+                env.update(lib.run_op(gr, op, a_))
+                del a_
+        except torch.OutOfMemoryError:                                 # the reference did not fit after all: not checked
+            skipped["ref_oom"] += 1
+            env = got = env0 = None
+            torch.cuda.empty_cache()
+            return
+        except Exception as e:                                         # noqa: BLE001 (reported, the step goes on)
+            rows.append(dict(task=t.id, ops=names, error=f"reference: {type(e).__name__}: {str(e)[:200]}"))
+            return
+        finally:
+            lib._REF[0] = False
+        res = {}
+        for tn, v in got.items():
+            if tn not in env:
+                continue
+            res[tn] = _rel(v, env[tn].reshape(v.shape))
+        drift = {}
+        if any(rel >= args.tol for rel in res.values()):
+            # bf16 drift of the op itself: the same reference libraries on the same operands in the plan's dtypes.  A
+            # bf16 library kernel (an attention backward's dQ over 16K keys) can be ~3% from fp32 alone; the gate is
+            # max(tol, 2 x drift), as for whole models (runtime/harness.run)
+            lib._REF[0] = True
+            try:
+                low = dict(env0)
+                for op in ops:
+                    low.update(lib.run_op(gr, op, {i: low[i] for i in op.inputs}))
+                for tn in res:
+                    if tn in low:
+                        drift[tn] = _rel(low[tn].reshape(got[tn].shape), env[tn].reshape(got[tn].shape))
+                del low
+            except Exception:                                          # noqa: BLE001 (no drift: the plain gate)
+                low = None
+                torch.cuda.empty_cache()
+            finally:
+                lib._REF[0] = False
+        for tn, rel in res.items():
+            tol = max(args.tol, 2.0 * drift.get(tn, 0.0))
+            row = dict(task=t.id, kind=t.kind, ops=names, tensor=tn, rel=rel, ok=rel < tol)
+            if sl is not None and tn in cut:
+                row["slice"] = list(sl)
+            if tn in drift:
+                row.update(bf16_drift=drift[tn], tol=tol)
+            rows.append(row)
+            if args.verbose:
+                print(f"{t.kind:8s} {t.id:32s} {tn:16s} rel {rel:.2e}" + (f" drift {drift[tn]:.2e}" if tn in drift else ""),
+                      flush=True)
+        del env, env0, got
+
+    it.run_task = run_task
+    it.step()
+    torch.cuda.synchronize()
+    if rank == 0:
+        bad = [r for r in rows if not r.get("ok", False)]
+        opr = [r for r in rows if "rel" in r and r["kind"] != "edge"]
+        edg = [r for r in rows if r.get("kind") == "edge"]
+        nchk = len(opr)
+        worst = max((r["rel"] for r in opr), default=0.0)
+        print(f"checked {nchk} outputs of {len({r['task'] for r in opr})} tasks; worst rel {worst:.3e}; "
+              f"{len(edg)} transfers, worst rel {max((r['rel'] for r in edg), default=0.0):.3e}; "
+              f"{len(bad)} failed or errored (tol max({args.tol}, 2 x the op's bf16 drift)); not checked {skipped}; "
+              f"bf16-operand references {ref_lowp[0]}; drift-gated {sum(1 for r in opr if 'bf16_drift' in r)}; "
+              f"sliced tasks {sliced[0]}",
+              flush=True)
+        for r in sorted(bad, key=lambda r: -r.get("rel", 1e9))[:20]:
+            print("  FAIL", json.dumps(r)[:300], flush=True)
+        if args.out:
+            with open(args.out, "a") as f:
+                f.write(json.dumps(dict(plan=os.path.basename(args.plan), checked=nchk, worst=worst, n_bad=len(bad),
+                                        skipped=skipped, ref_lowp=ref_lowp[0], sliced=sliced[0], rows=rows)) + "\n")
+        print("PASS" if not bad and nchk else "FAIL", flush=True)
+    dist.barrier()
+    os._exit(0)
+
+
+if __name__ == "__main__":
+    main()

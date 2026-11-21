@@ -1,0 +1,8 @@
+"""Directories of the code generators: the device runtime headers (rt/), the hand-written CUDA skeletons the generated
+sources include (skel/) and the generated sources themselves (gen/, written on demand)."""
+import os
+
+CODEGEN = os.path.dirname(os.path.abspath(__file__))
+RT = os.path.join(CODEGEN, "rt")
+SKEL = os.path.join(CODEGEN, "skel")
+GEN = os.path.join(CODEGEN, "gen")
