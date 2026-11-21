@@ -26,6 +26,11 @@ def wrap_source(src, fn, i):
     for ln in src.splitlines():
         (head if ln.startswith("#include") else rest).append(ln)
     text = "\n".join(rest)
+    if "__device__ __noinline__ void body(const AkP& p, int u_arg) {" in text:
+        # Current emitter exposes its unit body directly; the program supplies the scheduler.
+        text = text.split('\nextern "C" __global__', 1)[0]
+        text = text.replace("SCALE_OFF_", f"SCALE_OFF_b{i}_")
+        return f"namespace b{i} {{\n{text}\n}}  // namespace b{i}\n", head
     cut = text.find("\nstatic int ak_dev_ready_")                     # drop the host launch / info functions
     text = text[:cut] if cut >= 0 else text
     text = re.sub(r'extern "C" __global__ void __launch_bounds__\(\d+\) ' + re.escape(fn) + r'\(const __grid_constant__ AkP p\) \{',

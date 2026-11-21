@@ -1156,7 +1156,10 @@ class Interpreter:
                 open(path, "w").write(sp["src"])
             L = ctypes.CDLL(compile_so(path))
             fl = getattr(L, f"{sp['fn']}_launch")
-            fl.argtypes = [ctypes.POINTER(ctypes.c_ulonglong), ctypes.POINTER(ctypes.c_longlong), ctypes.c_int, ctypes.c_ulonglong]
+            fl.argtypes = [ctypes.POINTER(ctypes.c_ulonglong), ctypes.POINTER(ctypes.c_longlong), ctypes.c_int]
+            if "persistent" in sp:
+                fl.argtypes += [ctypes.c_int]
+            fl.argtypes += [ctypes.c_ulonglong]
             fl.restype = ctypes.c_int
             k = self.gen[key] = dict(L=L, launch=fl, tabs={})
         return k
@@ -1231,7 +1234,11 @@ class Interpreter:
             if t.id not in bars:
                 bars[t.id] = self.symm.new_barrier()
             bars[t.id]()                             # every rank's partial is complete before anyone reads it
-        rc = k["launch"](tab[0], tab[1], tab[2], torch.cuda.current_stream().cuda_stream)
+        args = [tab[0], tab[1], tab[2]]
+        if "persistent" in sp:
+            waits = any(m in ("staged", "lamport") for m in sp.get("src_modes", {}).values())
+            args.append(min(sp["grid"], self._sms(waits, t.id)) if sp["persistent"] else sp["grid"])
+        rc = k["launch"](*args, torch.cuda.current_stream().cuda_stream)
         if rc != 0:
             raise RuntimeError(f"{t.id}: general kernel launch returned {rc}")
 

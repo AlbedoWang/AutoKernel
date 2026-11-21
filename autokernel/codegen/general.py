@@ -2,7 +2,8 @@
 legal KernelPlan has an executable kernel.  Semantics are kernel/tsim.py's, statement by statement.
 
 The engine (correctness first; no performance work yet):
-  * one CTA per (grid tile, split part), NT threads; every tile value is an fp32 array in shared memory at a static
+  * one unit per (grid tile, split part), NT threads; a persistent CTA walks units with a grid stride, otherwise
+    one CTA runs one unit. Every tile value is an fp32 array in shared memory at a static
     offset (values of one context never alias);
   * each statement is a cooperative loop over its output elements followed by __syncthreads(): LOAD (global -> smem,
     any dtype), CONST (a literal), EW (named-axis broadcast; masks from global positions), RED (one axis), FOLD (the
@@ -661,7 +662,7 @@ class Emitter:
         body = []
         self.lines = body
         top = _Ctx({}, {})
-        self.emit("int u = blockIdx.x;")
+        self.emit("int u = u_arg;")
         self.emit("const int tile_id = u % " + str(self.n_tiles) + ";")
         self.emit(f"const int part = u / {self.n_tiles}; (void)part;")
         self.emit("int t_ = tile_id;")
@@ -688,9 +689,9 @@ class Emitter:
         if self.lamport:
             pre = []
             for i in sorted(self.lamport):
-                pre.append(f"  const long long lam_slot_{i} = (long long)(((const unsigned*)p.src[{i}].epoch)[4 + blockIdx.x] % 3u);")
+                pre.append(f"  const long long lam_slot_{i} = (long long)(((const unsigned*)p.src[{i}].epoch)[4 + u_arg] % 3u);")
             pre.append("  __syncthreads();")
-            pre += [f"  if (threadIdx.x == 0) atomicAdd((unsigned*)p.src[{i}].epoch + 4 + blockIdx.x, 1u);" for i in sorted(self.lamport)]
+            pre += [f"  if (threadIdx.x == 0) atomicAdd((unsigned*)p.src[{i}].epoch + 4 + u_arg, 1u);" for i in sorted(self.lamport)]
             self.lines[lam_at:lam_at] = pre
         # scale arrays of the max fields after the MMA staging area
         scale_defs = []
@@ -744,16 +745,22 @@ __device__ __forceinline__ void ak_acc(__nv_bfloat16* p, long long i, float v) {
 __device__ __forceinline__ void ak_acc(__half* p, long long i, float v) {{ p[i] = __float2half(__half2float(p[i]) + v); }}
 __device__ __forceinline__ void ak_acc(float* p, long long i, float v) {{ p[i] += v; }}
 
-extern "C" __global__ void __launch_bounds__({NT}) {self.name}(const __grid_constant__ AkP p) {{
+__device__ __noinline__ void body(const AkP& p, int u_arg) {{
   extern __shared__ __align__(16) float S[];
   unsigned char* SX = (unsigned char*)(S + {self.top});
   (void)SX;
 """
+        scheduler = (f"for (int u = blockIdx.x; u < {self.grid_units}; u += gridDim.x) {{ body(p, u); __syncthreads(); }}"
+                     if P.persistent else "body(p, blockIdx.x);")
         tail = f"""}}
+
+extern "C" __global__ void __launch_bounds__({NT}) {self.name}(const __grid_constant__ AkP p) {{
+  {scheduler}
+}}
 
 static int ak_dev_ready_{self.name}[64];
 extern "C" __attribute__((visibility("default"))) int {self.name}_launch(const unsigned long long* ptrs, const long long* base, int nbase,
-                                                                          unsigned long long stream) {{
+                                                                          int grid, unsigned long long stream) {{
   AkP p;
   for (int i = 0; i < {ni}; ++i) p.in[i] = (const void*)ptrs[i];
   for (int i = 0; i < {no}; ++i) p.out[i] = (void*)ptrs[{ni} + i];
@@ -771,7 +778,8 @@ extern "C" __attribute__((visibility("default"))) int {self.name}_launch(const u
     cudaFuncSetAttribute({self.name}, cudaFuncAttributeMaxDynamicSharedMemorySize, {smem});
     ak_dev_ready_{self.name}[dev] = 1;
   }}
-  {self.name}<<<{self.grid_units}, {NT}, {smem}, (cudaStream_t)stream>>>(p);
+  {f'if (grid < 1 || grid > {self.grid_units}) return (int)cudaErrorInvalidConfiguration;' if P.persistent else f'grid = {self.grid_units};'}
+  {self.name}<<<grid, {NT}, {smem}, (cudaStream_t)stream>>>(p);
   return (int)cudaGetLastError();
 }}
 extern "C" __attribute__((visibility("default"))) int {self.name}_info(int* smem, int* grid, long long* ws_floats, int* cnt) {{
@@ -814,7 +822,7 @@ def general_spec(plan, storage=None, src_modes=None, dst_modes=None):
     fn = "akg_" + hashlib.sha1(src0.encode()).hexdigest()[:12]
     src, em = engine_source(P, fn, storage, src_modes, dst_modes)
     spec = dict(kind="general", fn=fn, src=src, inputs=list(em.inputs), outputs=list(em.outputs), smem=em.smem,
-                grid=em.grid_units, ws_floats=em.ws_floats, cnt=em.n_tiles if P.split else 0, nbase=max(2, 2 * em.nmask),
+                grid=em.grid_units, persistent=P.persistent, ws_floats=em.ws_floats, cnt=em.n_tiles if P.split else 0, nbase=max(2, 2 * em.nmask),
                 src_modes=dict(src_modes or {}), dst_modes=dict(dst_modes or {}), tiles=[list(t) for t in P.grid],
                 storage={o: list(em.storage.get(o, ())) for o in em.outputs},
                 geom=dict(sizes=dict(P.kg.axes), order=list(P.kg.order), split=list(P.split) if P.split else None,
@@ -875,7 +883,8 @@ class WarpKernel:
         self.so = compile_so(path)
         L = ctypes.CDLL(self.so)
         self.fl = getattr(L, f"{self.name}_launch")
-        self.fl.argtypes = [ctypes.POINTER(ctypes.c_ulonglong), ctypes.POINTER(ctypes.c_longlong), ctypes.c_int, ctypes.c_ulonglong]
+        self.fl.argtypes = [ctypes.POINTER(ctypes.c_ulonglong), ctypes.POINTER(ctypes.c_longlong), ctypes.c_int, ctypes.c_int,
+                           ctypes.c_ulonglong]
         self.fl.restype = ctypes.c_int
         self.L, self.ct, self.em, self.P = L, ctypes, em, P
         self.inputs, self.outputs = em.inputs, em.outputs
@@ -893,6 +902,9 @@ class WarpKernel:
         arr = (self.ct.c_ulonglong * len(ptrs))(*ptrs)
         b = list(base or [])
         barr = (self.ct.c_longlong * max(1, len(b)))(*(b or [0]))
-        rc = self.fl(arr, barr, len(b), stream)
+        sms = torch.cuda.get_device_properties(dev).multi_processor_count
+        reserve = int(os.environ.get("AK_WAIT_RESERVE", "0")) if any(m in ("staged", "lamport") for m in self.em.src_modes.values()) else 0
+        grid = min(self.em.grid_units, max(1, sms - reserve)) if self.P.persistent else self.em.grid_units
+        rc = self.fl(arr, barr, len(b), grid, stream)
         if rc != 0:
             raise RuntimeError(f"{self.name}: launch returned {rc}")

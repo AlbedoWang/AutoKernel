@@ -76,6 +76,7 @@ class TProg:
     resident: list = field(default_factory=list)       # input names loaded once per tile (no loop axis)
     streams: dict = field(default_factory=dict)         # stage axis -> input names loaded per iteration
     nvals: int = 0
+    persistent: bool = False        # bounded CTA grid; each CTA walks units with gridDim.x stride
 
     def describe(self):
         out = [f"grid {self.grid} split {self.split} ext {self.ext}"]

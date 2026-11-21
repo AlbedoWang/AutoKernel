@@ -4,6 +4,7 @@ compared bit for bit with the same bodies launched one after the other; G3: many
 task (ERR word clean, results identical); the program's time next to the separate launches.
 usage: python -m tests.gpu.test_program_gpu [--soak 200]"""
 import argparse
+from dataclasses import replace
 import sys
 
 import torch  # noqa: E402
@@ -27,12 +28,12 @@ def buffers(bodies, seed=0):
     return buf
 
 
-def run_case(name, bodies, nprog, soak):
+def run_case(name, bodies, nprog, soak, persistent=False):
     prog, _ = build_program(bodies, chain_edges(bodies), nprog)
     pk = ProgramKernel(prog)
     # sequential reference: each body as its own kernel
     seq = buffers(bodies)
-    ks = [WarpKernel(b.P) for b in bodies]
+    ks = [WarpKernel(replace(b.P, persistent=persistent)) for b in bodies]
     for k, b in zip(ks, bodies):
         k({t: seq[t] for t in b.inputs}, {t: seq[t] for t in b.outputs})
     torch.cuda.synchronize()
@@ -82,11 +83,13 @@ def main():
     for name, f, kw in (("two_gemms", two_gemms, dict(M=512, K=256, N=256, N2=128)),
                         ("norm_gemm_act", norm_gemm_act, dict(M=256, E=512, N=256)),
                         ("decode_chain", decode_chain, dict(g=8, s=4, d=32, k=2048, e=128))):
-        try:
-            bad += not run_case(name, f(**kw), nprog=132, soak=args.soak)
-        except Exception as e:  # noqa: BLE001
-            bad += 1
-            print(f"{name:14s} ERROR {type(e).__name__}: {str(e)[:2000]}", flush=True)
+        for persistent in (False, True):
+            label = name + ("/persistent" if persistent else "")
+            try:
+                bad += not run_case(label, f(**kw), nprog=132, soak=args.soak, persistent=persistent)
+            except Exception as e:  # noqa: BLE001
+                bad += 1
+                print(f"{label:14s} ERROR {type(e).__name__}: {str(e)[:2000]}", flush=True)
     print("ALL OK" if bad == 0 else f"{bad} FAILED", flush=True)
     sys.exit(1 if bad else 0)
 

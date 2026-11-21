@@ -34,7 +34,7 @@ class Lowering:
             r = roles.get(a, "whole")
             ext[a] = _grid_tile(gpu, a) if r in ("grid", "split") else kg.axes[a]
         split = (plan.split_axis, plan.split) if plan.split > 1 else None
-        self.P = TProg(kg, grid, split, ext, [], [])
+        self.P = TProg(kg, grid, split, ext, [], [], persistent=plan.persistent)
         self.concat = {}
 
     # ------------------------------------------------------------------------------------------- helpers
