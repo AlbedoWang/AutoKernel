@@ -693,24 +693,9 @@ def bytes_local(g: Graph, lay: Layout) -> int:
 
 
 def alloc_bytes(g: Graph, lay: Layout) -> int:
-    """bytes one unit allocates for `lay` (memory accounting): bytes_local, except that a routed tile is allocated at
-    the routing capacity -- (token, slot) pairs as rows, g.meta["cap_rows"] of them (runtime/shapes.local_shape) --
-    not at the uniform expectation the transfer prices use"""
-    meta = getattr(g, "meta", None) or {}
-    routed = any(st.kind == "S" and st.dist.kind == "routed" for _, st in lay.per_unit)
-    if not routed or "cap_rows" not in meta:
-        return bytes_local(g, lay)
-    tok, slot = meta.get("token_axis", "s"), meta.get("topk_axis", "tk")
-    t = g.tensors[lay.tensor]
-    n = g.nbytes(lay.tensor)
-    if tok in t.axes:
-        n = n // g.axes[tok].size * int(meta["cap_rows"])
-    if slot in t.axes:
-        n //= g.axes[slot].size
-    for u, st in lay.per_unit:
-        if st.kind == "S" and st.dist.kind != "routed":
-            n //= g.mesh.size(u)
-    return n
+    """Physical allocation bytes, including routed capacity rather than expected token counts."""
+    from autokernel.mesh.shapes import tile_shape
+    return math.prod(tile_shape(g, lay)) * g.tensors[lay.tensor].esize
 
 
 def replicated(g: Graph, tname: str, level="mesh") -> Layout:

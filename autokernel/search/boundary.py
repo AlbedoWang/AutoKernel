@@ -164,16 +164,8 @@ def joint_tilings(g, w: Window, tiling_filter=None, limit=256):
 
     def loc_sizes(op, t):
         """axis -> local extent of op's iteration axes under its mesh tiling"""
-        out = {}
-        for a in op.iter_axes:
-            if g.axes[a].parts:
-                continue
-            f = 1
-            for u, axis, d in t.map:
-                if axis == a and d.kind != "routed":
-                    f *= g.mesh.size(u)
-            out[a] = g.axes[a].size // f
-        return out
+        from autokernel.mesh.ir import local_size
+        return {a: local_size(g, op, t, a) for a in op.iter_axes if not g.axes[a].parts}
 
     def rec(k, chosen, lay_out, lay_in, loc):
         if len(res) >= limit:

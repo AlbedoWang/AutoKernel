@@ -1,0 +1,57 @@
+"""Physical tensor tiles shared by lowering and allocation accounting."""
+from __future__ import annotations
+
+import math
+
+from autokernel.mesh.ir import Graph, Illegal, Layout, Tiling, layout_of
+
+
+def routing_meta(g: Graph):
+    meta = getattr(g, "meta", None) or {}
+    if "cap_rows" not in meta:
+        return None
+    return meta.get("token_axis", "s"), meta.get("topk_axis", "tk"), int(meta["cap_rows"])
+
+
+def tile_shape(g: Graph, layout: Layout | Tiling, tensor: str | None = None) -> tuple[int, ...]:
+    """Storage dimensions of one rank's tile. Routed rows use the declared allocation capacity.
+
+    A tiling projects its input/output port first; a layout already includes serial-step and merge-site choices.
+    Composite dimensions remain flattened in storage and may be sharded along their leading leaf only.
+    """
+    if isinstance(layout, Tiling):
+        op = g.op_by_name(layout.op)
+        if tensor not in op.inputs + op.outputs:
+            raise Illegal(f"{op.name}: {tensor} is not an input or output")
+        layout = layout_of(g, tensor, layout, "in" if tensor in op.inputs else "out")
+    tensor = tensor or layout.tensor
+    if layout.tensor != tensor:
+        raise Illegal(f"{tensor}: layout belongs to {layout.tensor}")
+    rm = routing_meta(g)
+    shards = [(u, st) for u, st in layout.per_unit if st.kind == "S"]
+    routed = any(st.dist.kind == "routed" for _, st in shards)
+    if routed and rm is None:
+        raise Illegal(f"{tensor}: routed tile has no capacity")
+    for _, st in shards:
+        if not g.tensor_axis_containing(tensor, st.axis)[1]:
+            raise Illegal(f"{tensor}: shard axis {st.axis} is not a leading storage axis")
+    shape = []
+    for axis in g.tensors[tensor].axes:
+        if routed and axis == rm[1]:
+            continue
+        if routed and axis == rm[0]:
+            shape.append(rm[2])
+            continue
+        factor = math.prod(g.mesh.size(u) for u, st in shards if g.tensor_axis_containing(tensor, st.axis)[0] == axis)
+        n = g.axes[axis].size
+        if n % factor:
+            raise Illegal(f"{tensor}: axis {axis} ({n}) is not divisible by {factor}")
+        shape.append(n // factor)
+    return tuple(shape)
+
+
+def axis_dim(g: Graph, tensor: str, axis: str):
+    storage, leading = g.tensor_axis_containing(tensor, axis)
+    if leading:
+        return g.tensors[tensor].axes.index(storage)
+    raise KeyError((tensor, axis))

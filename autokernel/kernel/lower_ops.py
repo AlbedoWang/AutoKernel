@@ -42,6 +42,7 @@ def out_axes(g: Graph, kg, name):
 
 def local_sizes(g: Graph, ops, tilings):
     """axis -> local size under the cluster's mesh tilings (an axis sharded by any op's tiling is divided)"""
+    from autokernel.mesh.ir import local_size
     sizes = {}
     for a, ax in g.axes.items():
         if ax.parts:
@@ -51,11 +52,7 @@ def local_sizes(g: Graph, ops, tilings):
             t = tilings.get(name)
             if t is None:
                 continue
-            f = 1
-            for u, axis, d in t.map:
-                if axis == a and d.kind != "routed":
-                    f *= g.mesh.size(u)              # an axis may occupy several mesh dims
-            n = min(n, ax.size // f)
+            n = min(n, local_size(g, g.op_by_name(name), t, a))
         sizes[a] = n
     return sizes
 
