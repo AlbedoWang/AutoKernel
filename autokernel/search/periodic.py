@@ -230,7 +230,7 @@ def _link_frags(g, parts, plan, interior):
     at = dict(pos)
     for k in plan["kernels"]:
         at.update({op: k["seg"] for op in k["ops"]})
-    linked = {}
+    linked, ops = {}, []
 
     def place(f, producer, first, last):
         real = Realization(*f.key[4])
@@ -248,6 +248,11 @@ def _link_frags(g, parts, plan, interior):
         for payload in data["frags"]:
             old = frag_from_json(payload)
             f = rename_tensors(old, mp)
+            if f.kind == "op":
+                seg = bind(old.place.seg)
+                ops.append(replace(f, place=replace(f.place, seg=seg, issue=(seg,), live=(seg,)),
+                                   buffers=tuple(replace(b, live=("seg", seg, seg)) for b in f.buffers)))
+                continue
             t, ph = f.key[:2]
             prod = g.producer(t)
             producer = bind(old.key[-3]) if old.key[-3] >= 0 else (at[prod.name] if prod else -1)
@@ -290,4 +295,4 @@ def _link_frags(g, parts, plan, interior):
         f = place(f, max(f.key[-3], supplier.place.seg), f.place.seg, f.key[-1])
         linked[key] = f
         linked[source] = place(supplier, supplier.key[-3], supplier.place.seg, max(supplier.key[-1], f.place.seg))
-    return [frag_to_json(f) for f in linked.values()]
+    return [frag_to_json(f) for f in (*linked.values(), *ops)]

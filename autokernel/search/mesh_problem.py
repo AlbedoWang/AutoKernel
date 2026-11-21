@@ -30,7 +30,7 @@ from autokernel.search.caps import STREAM_CHUNKS, caps, chunks_fit, edge_layout,
 from autokernel.price.steps import edge_time
 from autokernel.mesh.transfer import Transfer as BlockTransfer, derive_transfer
 from autokernel.mesh.placement import Place, xfer_place
-from autokernel.mesh.frag import Frag, xfer_frag
+from autokernel.mesh.frag import Frag, op_frag, xfer_frag
 from autokernel.mesh.ledger import live_segments
 from autokernel.mesh.schedule import BLOCKING_KINDS, MEM_MODEL, Realization, opt_tiling, order, resident_bytes_per_elt
 
@@ -49,6 +49,7 @@ class Cand:
     modes: dict = field(default_factory=dict)    # tensor -> "stream:c": input consumed as a fused gather stream
     link: float = 0.0                 # link seconds this candidate occupies in its own segment (fused transfer)
     cover_tilings: dict = field(default_factory=dict)   # other ops this cluster candidate covers -> their Tiling
+    frag: Frag | None = None
 
     def in_key(self, t):
         return str(self.ins[t]) + (f"|{self.modes[t]}" if t in self.modes else "")
@@ -192,15 +193,18 @@ def build(g: Graph, m, tab, mem_cap=float("inf"), d_max=3, realizations=("lib", 
         tl = [t for t in tl if not t.mesh_serial]
         for t in tl:
             try:
-                ins = {i: layout_of(g, i, t, "in") for i in op.inputs}
-                outs = {o: layout_of(g, o, t, "out") for o in op.outputs}
+                frag = op_frag(g, (n,), {n: t}, {})
+                ins = {p.tensor: p.layout for p in frag.ins}
+                outs = {p.tensor: p.layout for p in frag.outs}
             except Illegal:
                 continue                       # e.g. sharding a non-leading part of a composite axis of an operand
             tm = 0.0 if op.phase == "opt" else op_time(g, op, t, m, tab)
             if op.phase == "opt":
                 n_el = bytes_local(g, ins[op.inputs[0]]) // g.tensors[op.inputs[0]].esize
                 tm = n_el * 32 / (m.memories["hbm"].peak * 0.8) + 2 * m.launch("graph")
-            c = Cand(n, t, pos[n], tm * cal("lib"), ins, outs, {o: alloc_bytes(g, l) for o, l in outs.items()})
+            output_bytes = {b.name: b.bytes for b in frag.buffers} if op.phase != "opt" else {o: alloc_bytes(g, l) for o, l in outs.items()}
+            c = Cand(n, t, pos[n], tm * cal("lib"), ins, outs, output_bytes)
+            c.frag = frag
             by_op.setdefault(n, []).append(len(cands))
             cands.append(c)
             _add_edge_cands(g, op, t, c, pos, cands, by_op, fixed_inputs, realizations, m, tab, tm, cal, space.caps_off)

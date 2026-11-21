@@ -44,6 +44,7 @@ class Lowering:
         if asg.segments and list(asg.segments) != [dict(idx=i, op=n, phase=g.op_by_name(n).phase) for i, n in enumerate(self.seq)]:
             raise ValueError("exported segment map differs from the execution graph")
         self.trs = split_phases(g, derive_transfers(g, asg), asg)
+        self.op_frags = {f.key[0]: f for f in asg.frags if f.kind == "op"}
         self.bufs: dict[str, Buffer] = {}
         self.tasks: list[Task] = []
         self.holders: dict = {}       # (tensor, Layout, mode) -> (buffer, producing task, available segment, phase)
@@ -636,9 +637,21 @@ class Lowering:
                 continue                                   # absorbed into its consumer's kernel
             til = self._walk_tiling(g, asg, op)
             modes = (asg.modes or {}).get(n, {})
+            frag = self.op_frags.get(n)
+            pushed = any(tr.producer == n for tr in self.pending_pushes)
+            if frag is not None and pushed:
+                raise ValueError(f"{n}: an ordinary library fragment cannot also own a pushed edge")
+            if frag is None and not til.mesh_serial and not modes and not pushed:
+                from autokernel.mesh.frag import op_frag
+                frag = op_frag(g, (n,), {n: til}, {})
+            if frag is not None and frag.place.seg != s:
+                raise ValueError(f"{n}: constructed library fragment has a different segment")
+            inputs = {p.tensor: p.layout for p in frag.ins} if frag is not None else {}
+            outputs = {p.tensor: p.layout for p in frag.outs} if frag is not None else {}
+            shapes = {t: (shp, dt) for t, shp, dt in dict(frag.body.args)["outputs"]} if frag is not None else {}
             ins, views, deps = {}, {}, []
             for t in op.inputs:
-                lay = layout_of(g, t, til, "in")
+                lay = inputs[t] if frag is not None else layout_of(g, t, til, "in")
                 bid, tid, view = self.holder_for(t, lay, s, op.phase, modes.get(t, ""))
                 ins[t] = bid
                 if view:
@@ -648,22 +661,28 @@ class Lowering:
                 self.touch(bid, s)
             outs = {}
             for o in op.outputs:
-                lay = produced_layout(g, asg, op, o)
+                lay = outputs[o] if frag is not None else produced_layout(g, asg, op, o)
                 if op.phase == "opt":
                     outs[o] = f"P:{op.inputs[0]}"                  # in-place parameter update
                     continue
                 bid = f"B:{o}"
-                self.buf(bid, o, lay, s, s, "grad" if g.tensors[o].role == "grad" else "act")
+                role = "grad" if g.tensors[o].role == "grad" else "act"
+                if frag is None:
+                    self.buf(bid, o, lay, s, s, role)
+                else:
+                    shp, dt = shapes[o]
+                    self.bufs[bid] = Buffer(bid, shp, DT[dt], (s, s), role, layout=str(lay), tensor=o)
                 outs[o] = bid
                 self.holders[(o, lay, "")] = (bid, f"O:{n}", s, "all")
             args = dict(op=n, ins=ins, outs=outs, views=views)
             if op.kind in ("attention", "attention_bwd"):
                 # the leaf needs the operand layouts: a sequence-sharded causal attention with replicated K/V
                 # computes its rows' causal pieces against the full keys (context-parallel leaf)
-                args["lays"] = {t: str(layout_of(g, t, til, "in")) for t in op.inputs}
+                lays = inputs if frag is not None else {t: layout_of(g, t, til, "in") for t in op.inputs}
+                args["lays"] = {t: str(lay) for t, lay in lays.items()}
                 if len(g.mesh.dims) > 1:
                     from autokernel.search.export import layout_to_json
-                    args["lays_json"] = {t: layout_to_json(layout_of(g, t, til, "in")) for t in op.inputs}
+                    args["lays_json"] = {t: layout_to_json(lay) for t, lay in lays.items()}
             if op.phase == "opt":
                 w = op.inputs[0]
                 args["states"] = {st: f"S:{w}:{st}" for st in ("master", "m", "v")}
@@ -761,6 +780,9 @@ class Lowering:
                                            calib_key=f"tgemm:{til.describe()}:c{sd['chunks']}"))
                     continue
                 # any other consumer reads the gathered buffer once every chunk has landed (event dependency)
+            if frag is not None:
+                from autokernel.mesh.frag import frag_to_json
+                args["frag"] = frag_to_json(frag)
             self.tasks.append(Task(f"O:{n}", "op", s, s, "sm", sorted(set(deps)), args,
                                    calib_key=f"op:{op.kind}:{til.describe()}"))
         self.emit_until(self.S)

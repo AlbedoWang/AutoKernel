@@ -3,7 +3,7 @@
 An exported plan is the mesh-level `schedule.Assignment` (tilings, parameter residency, input / output layouts, transfer
 realizations, keep / recompute, serial step realizations) plus `kernels` -- one record per generated kernel the solver
 chose (window ops, anchor, boundary layouts, modes and the code-generation spec of its kernel plan) -- and `programs`.
-`frags` preserves selected constructed transfers, including their exact sources, landing segments and free views."""
+`frags` preserves selected library leaves and block transfers: ports, implementation, sources, placement and free views."""
 from __future__ import annotations
 
 from autokernel.mesh.ir import Dist, Layout, R, State, Tiling
@@ -176,7 +176,7 @@ def assignment_from_solution(p, sol) -> Assignment:
             live = tuple(dict.fromkeys((*frag.place.live, *range(frag.place.seg, last + 1))))
             frag = replace(frag, key=(*frag.key[:-1], last), place=replace(frag.place, live=live))
         frags.append(frag)
-    asg.frags = tuple(frags)
+    asg.frags = tuple(frags) + tuple(p.cands[i].frag for i in sorted(set(sol["pick"].values())) if p.cands[i].frag is not None)
     asg.segments = tuple(dict(idx=i, op=n, phase=p.phase_of_seg[i]) for i, n in enumerate(p.seq))
     asg.output_layouts = dict(getattr(p, "output_layouts", {}))
     asg.folded = folded

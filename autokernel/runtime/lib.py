@@ -12,6 +12,8 @@ import os
 
 import torch
 
+from autokernel.runtime.dispatch import attention_roles as _roles
+
 EPS = 1e-6
 
 
@@ -411,7 +413,7 @@ def run_op(g, op, ins: dict, out: dict = None, meta: dict = None, acc: bool = Fa
         scale = attn_scale(op, qh.shape[-1])
         cp = _cp_ranges(g, op, meta, qh.shape[2]) if (meta and causal and not _REF[0]) else None
         from autokernel.runtime.dispatch import dispatch
-        impl = dispatch(g, op, qh.shape[2], kh.shape[2], cp is not None)
+        impl = (meta or {}).get("impl") or dispatch(g, op, qh.shape[2], kh.shape[2], cp is not None)
         if cp is not None:
             # context-parallel leaf: this unit's query rows (block / zigzag ranges) against the full keys --
             # per range a causal square piece plus a dense piece over the earlier keys, merged by lse (a variant: its
@@ -450,7 +452,7 @@ def run_op(g, op, ins: dict, out: dict = None, meta: dict = None, acc: bool = Fa
             dq, dk, dv = _cp_attention_bwd(qh, kh, vh, oh, doh, lh.unsqueeze(-1).contiguous(), cp, scale)
         elif q.dtype == torch.float32:
             dq, dk, dv = _sdpa_math_bwd(qh, kh, vh, doh, causal, scale)
-        elif ATTN_BACKEND == "cudnn":
+        elif (meta or {}).get("impl", ATTN_BACKEND) == "cudnn":
             dq, dk, dv = _sdpa_cudnn_bwd(qh, kh, vh, oh, doh, lh.unsqueeze(-1).contiguous(), causal, scale)
         else:
             dq, dk, dv = _sdpa_flash_bwd(qh, kh, vh, oh, doh, lh, causal, scale)
@@ -953,21 +955,6 @@ def _cp_ranges_nd(g, op, meta):
     return out
 
 
-def _roles(g, op, t):
-    """leaf axes of an attention operand (op names, renamed) and the (batch..., h, seq, d) permutation"""
-    ren = op.spec.get("rename", {}).get(t, {})
-    axes = []
-    for a in g.tensors[t].axes:
-        axes += [ren.get(p, p) for p in (g.axes[a].parts or (a,))]
-    seq = [a for a in axes if a in (op.spec.get("query_axis", "s"), op.spec.get("key_axis", "k"))]
-    inner = [a for a in axes if g.axes[a].has("inner")]
-    # grouped-query attention (spec gqa): the query heads h = (g r), K / V carry the KV heads g only
-    hp = tuple(g.axes["h"].parts) if op.spec.get("gqa") and "h" in g.axes and g.axes["h"].parts else ("h",)
-    head = [a for a in axes if a in hp]
-    batch = [a for a in axes if a not in seq + inner + head]
-    return axes, batch, head, seq, inner
-
-
 def _gqa(qh, kh):
     """K / V heads repeated to the query heads (GQA): (B, Hkv, S, D) -> (B, Hq, S, D); query head index = kv * r + j"""
     Hq, Hk = qh.shape[1], kh.shape[1]
@@ -1038,7 +1025,7 @@ def _attention_batched(g, op, ins, out, meta, res):
                  for a, b in op.spec.get("score_parts", ())]
         scale = attn_scale(op, qh.shape[-1])
         from autokernel.runtime.dispatch import dispatch
-        impl = dispatch(g, op, qh.shape[2], kh.shape[2], cp is not None)
+        impl = (meta or {}).get("impl") or dispatch(g, op, qh.shape[2], kh.shape[2], cp is not None)
         if cp is not None and attn_variant(op):
             q_pos = torch.cat([torch.arange(g0, g0 + ln, device=q.device) for _, g0, ln in cp])
             o_, lse = attention_fwd4(op, qh, kh, vh, True, impl, parts, q_pos)
@@ -1066,6 +1053,8 @@ def _attention_batched(g, op, ins, out, meta, res):
         dq, dk, dv = _cp_attention_bwd(qh, kh, vh, oh, doh, lh, cp, scale)
     elif q.dtype == torch.float32:
         dq, dk, dv = _sdpa_math_bwd(qh, kh, vh, doh, causal, scale)
+    elif (meta or {}).get("impl") == "flash":
+        dq, dk, dv = _sdpa_flash_bwd(qh, kh, vh, oh, doh, lh.squeeze(-1), causal, scale)
     else:
         dq, dk, dv = _sdpa_cudnn_bwd(qh, kh, vh, oh, doh, lh, causal, scale)
     dk, dv = _gqa_sum(dk, Hk), _gqa_sum(dv, Hk)

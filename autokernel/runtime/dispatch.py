@@ -23,6 +23,18 @@ def attention_form(op):
     return (tuple(tuple(p) for p in op.spec.get("score_parts", ())), op.spec.get("softcap"), op.spec.get("norm", "softmax"))
 
 
+def attention_roles(g, op, t):
+    """Leaf axes and the (batch..., head, sequence, inner) groups used by the library operand views."""
+    ren = op.spec.get("rename", {}).get(t, {})
+    axes = [ren.get(p, p) for a in g.tensors[t].axes for p in (g.axes[a].parts or (a,))]
+    seq = [a for a in axes if a in (op.spec.get("query_axis", "s"), op.spec.get("key_axis", "k"))]
+    inner = [a for a in axes if g.axes[a].has("inner")]
+    hp = tuple(g.axes["h"].parts) if op.spec.get("gqa") and "h" in g.axes and g.axes["h"].parts else ("h",)
+    head = [a for a in axes if a in hp]
+    batch = [a for a in axes if a not in seq + inner + head]
+    return axes, batch, head, seq, inner
+
+
 def mla_dims(g, op):
     """(ckv, kpe) head dims of a two-part-score attention whose value is its first key part (MLA's absorbed form), or None"""
     parts = op.spec.get("score_parts", ())
@@ -63,7 +75,8 @@ def dispatch(g, op, local_q_rows=None, local_keys=None, causal_cp=False, machine
     causal = bool(op.spec.get("causal", False))
     d = g.axes[g.tensors[op.inputs[0]].axes[-1]].size
     if op.kind == "attention" and local_q_rows is not None and local_q_rows <= 16 and (local_keys or 0) >= 2048 and not causal \
-            and d in (64, 128) and os.environ.get("AK_LIB_ONLY") != "1" and "triton" in libs:
+            and d in (64, 128) and os.environ.get("AK_LIB_ONLY") != "1" and "triton" in libs \
+            and not any(attention_roles(g, op, t)[1] for t in op.inputs):
         return "triton_decode"
     return ATTN_BACKEND
 

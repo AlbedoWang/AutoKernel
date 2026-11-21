@@ -1,7 +1,7 @@
 """Constructed execution fragments shared by search and task assembly.
 
-Ordinary block transfers use the existing XferExec leaf. Absorbed edges, routed collectives and Lamport kernels
-remain in their existing constructors until their programs and buffer declarations are migrated here.
+Ordinary library ops and block transfers retain their selected bodies and ports. Absorbed edges, serial work,
+generated windows, routed collectives and Lamport kernels still need their complete program/buffer constructors.
 """
 from __future__ import annotations
 
@@ -100,15 +100,46 @@ def xfer_frag(g, tensor, src, dst, real, p_seg, cons_segs, phases, periodic=Fals
                 (("mesh", g.mesh.dims), ("dtype", g.tensors[tensor].dtype)))
 
 
+def op_frag(g, ops, tilings, edges, impl=None):
+    """Construct an ordinary library leaf; absorbed edges, serial work and generated windows have separate bodies.
+
+    Output declarations own their allocation footprint. Consumer bindings extend their initial lifetime; library
+    workspaces and optimizer state still need to join the common ledger.
+    """
+    import os
+    from autokernel.mesh.ir import layout_of
+    from autokernel.mesh.schedule import order
+    from autokernel.mesh.shapes import tile_shape
+    from autokernel.runtime.dispatch import leaf_dispatch
+    if len(ops) != 1 or edges:
+        raise Illegal("ordinary library fragment requires one op without absorbed edges")
+    op = g.op_by_name(ops[0])
+    tiling = tilings[op.name]
+    if tiling.mesh_serial:
+        raise Illegal(f"{op.name}: serial work requires its step program")
+    seg = order(g).index(op.name)
+    ins = tuple(Port(t, layout_of(g, t, tiling, "in")) for t in op.inputs)
+    outs = tuple(Port(t, layout_of(g, t, tiling, "out")) for t in op.outputs)
+    outputs = tuple((p.tensor, tile_shape(g, p.layout), g.tensors[p.tensor].dtype) for p in outs)
+    buffers = tuple(BufferSpec(p.tensor, alloc_bytes(g, p.layout), "local", ("seg", seg, seg)) for p in outs
+                    if op.phase != "opt")
+    return Frag("op", (op.name,), Place(seg, (seg,), (seg,)), ins, outs,
+                LibCall(impl or leaf_dispatch(g, op, tiling), (("op", op.name), ("tiling", tiling), ("outputs", outputs))),
+                None, buffers, frozenset(), (("mesh", g.mesh.dims), ("lib_only", os.environ.get("AK_LIB_ONLY") == "1")))
+
+
 def frag_to_json(frag):
-    """Serialize constructed block-transfer fragments, including their body and digest."""
-    from autokernel.search.export import layout_to_json, transfer_to_json
-    if frag.kind != "xfer" or frag.steps is not None or frag.body.impl != "xfer":
+    """Serialize constructed library leaves and block transfers, including their body and digest."""
+    from autokernel.search.export import layout_to_json, tiling_to_json, transfer_to_json
+    if frag.kind not in ("op", "xfer") or frag.steps is not None or (frag.kind == "xfer" and frag.body.impl != "xfer"):
         raise Illegal(f"{frag.kind}: fragment body has no JSON codec")
     def port(p):
         return dict(tensor=p.tensor, layout=layout_to_json(p.layout), mode=p.mode)
     args = dict(frag.body.args)
-    args["transfer"] = transfer_to_json(args["transfer"])
+    if frag.kind == "xfer":
+        args["transfer"] = transfer_to_json(args["transfer"])
+    else:
+        args["tiling"] = tiling_to_json(args["tiling"])
     return dict(kind=frag.kind, key=frag.key, place=asdict(frag.place), ins=[port(p) for p in frag.ins],
                 outs=[port(p) for p in frag.outs], body=dict(impl=frag.body.impl, args=args, contract=frag.body.contract),
                 steps=None, buffers=[asdict(b) for b in frag.buffers], waits=sorted(frag.waits), env=frag.env,
@@ -117,15 +148,17 @@ def frag_to_json(frag):
 
 def frag_from_json(data):
     """Load the saved construction without layout projection, transfer derivation or dispatch."""
-    from autokernel.search.export import layout_from_json, transfer_from_json
-    if data["kind"] != "xfer" or data["steps"] is not None or data["body"]["impl"] != "xfer":
+    from autokernel.search.export import layout_from_json, tiling_from_json, transfer_from_json
+    if data["kind"] not in ("op", "xfer") or data["steps"] is not None \
+            or (data["kind"] == "xfer" and data["body"]["impl"] != "xfer"):
         raise Illegal(f"{data['kind']}: fragment body has no JSON codec")
     def tuples(value):
         return tuple(tuples(x) for x in value) if isinstance(value, (list, tuple)) else value
     def port(p):
         return Port(p["tensor"], layout_from_json(p["tensor"], p["layout"]), p["mode"])
     place = data["place"]
-    args = tuple((k, transfer_from_json(v) if k == "transfer" else tuples(v))
+    codecs = {"transfer": transfer_from_json, "tiling": tiling_from_json}
+    args = tuple((k, codecs[k](v) if k in codecs else tuples(v))
                  for k, v in data["body"]["args"].items())
     frag = Frag(data["kind"], tuples(data["key"]), Place(place["seg"], tuples(place["issue"]), tuples(place["live"])),
                 tuple(port(p) for p in data["ins"]), tuple(port(p) for p in data["outs"]),

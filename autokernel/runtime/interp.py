@@ -113,6 +113,12 @@ class Interpreter:
     def __init__(self, g: Graph, plan: Plan, rank: int, world: int, values: dict, asg, device="cuda"):
         """values: global (unsharded) tensors for parameters and inputs, identical on every rank"""
         self.g, self.plan, self.rank, self.world, self.asg = g, plan, rank, world, asg
+        from autokernel.mesh.frag import frag_from_json
+        self.op_frags = {t.id: frag_from_json(t.args["frag"]) for t in plan.tasks if t.kind == "op" and "frag" in t.args}
+        for f in self.op_frags.values():
+            env = dict(f.env)
+            if env["mesh"] != g.mesh.dims or env["lib_only"] != (_os.environ.get("AK_LIB_ONLY") == "1"):
+                raise ValueError(f"{f.key}: library execution environment differs from its constructed fragment")
         self.device = torch.device(device)
         self.sm = torch.cuda.Stream()             # compute stream (non-default: CUDA graphs capture on it)
         # AK_ONE_STREAM=1 (debugging): every task on the compute stream -- a result that changes is a cross-stream race
@@ -370,6 +376,8 @@ class Interpreter:
             meta = dict(lays=a["lays"], rank=self.rank, world=self.world) if "lays" in a else None
             if meta is not None and "lays_json" in a:
                 meta["lays_json"] = a["lays_json"]
+            if t.id in self.op_frags:
+                meta = dict(meta or {}, impl=self.op_frags[t.id].body.impl)
             outs = lib.run_op(self.g, op, ins, outb, meta=meta)
             for o, bid in a["outs"].items():
                 dst = self.buf[bid]

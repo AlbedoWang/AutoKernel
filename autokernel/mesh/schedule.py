@@ -123,6 +123,9 @@ def opt_tiling(g: Graph, op, resident: Layout) -> Tiling:
 
 
 def effective_tiling(g: Graph, asg: Assignment, op):
+    for f in asg.frags:
+        if f.kind == "op" and f.key == (op.name,):
+            return dict(f.body.args)["tiling"]
     if op.phase == "opt":
         return opt_tiling(g, op, asg.resident.get(op.inputs[0], replicated(g, op.inputs[0])))
     return asg.tilings[op.name]
@@ -133,6 +136,9 @@ def produced_layout(g: Graph, asg: Assignment, op, o: str) -> Layout:
     leaves (owner_acc / carry: complete at the block owner / last holder); an output the op's kernel multicast-stores
     (boundary mode mcst: every rank's row block written into every rank's copy) is produced gathered -- the kernel
     entry's output layout, as the search priced it and the lowering allocates it"""
+    for f in asg.frags:
+        if f.kind == "op" and f.key == (op.name,):
+            return next(p.layout for p in f.outs if p.tensor == o)
     for k in getattr(asg, "kernels", None) or ():
         if op.name in k.get("ops", ()) and (k.get("modes") or {}).get(o) == "mcst" and o in (k.get("outs") or {}):
             from autokernel.search.export import layout_from_json
@@ -147,6 +153,7 @@ def derive_transfers(g: Graph, asg: Assignment):
     seq = order(g)
     pos = {n: i for i, n in enumerate(seq)}
     selected = {}
+    op_frags = {f.key[0]: f for f in asg.frags if f.kind == "op"}
     for frag in asg.frags:
         if frag.kind != "xfer":
             continue
@@ -190,8 +197,9 @@ def derive_transfers(g: Graph, asg: Assignment):
     for n in seq:
         op = g.op_by_name(n)
         t = effective_tiling(g, asg, op)
+        ports = {p.tensor: p.layout for p in op_frags[n].ins} if n in op_frags else {}
         for i in op.inputs:
-            dst = layout_of(g, i, t, "in")
+            dst = ports[i] if ports else layout_of(g, i, t, "in")
             mode = (asg.modes or {}).get(n, {}).get(i, "")
             if i in pushed and (dst != pushed[i].dst or mode):
                 pushed[i].consumers.append(n)
