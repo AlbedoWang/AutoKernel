@@ -50,4 +50,7 @@ def test_materialized_and_remote_read_ports_remain_distinct():
     assert "X2_0" in norm.args["rread"]
     assert "X2_0" not in add.args["rread"]
     assert norm.args["ins"]["X2_0"] != add.args["ins"]["X2_0"]
-    assert any(t.args.get("dst") == add.args["ins"]["X2_0"] for t in program.tasks)
+    transfer = next(t for t in program.tasks if t.args.get("dst") == add.args["ins"]["X2_0"])
+    chosen = next(x for x in selected if x.real.kind == "lib")
+    assert transfer.seg == chosen.c_first
+    assert transfer.issue_seg == chosen.place.issue[0]

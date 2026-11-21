@@ -53,7 +53,7 @@ class Lowering:
         self.out_buffers: dict = {}
         self.tr_by_dst: dict = {}
         for tr in self.trs:
-            if tr.mode or not tr.identity or any(p.kind in ("slice", "embed") for p in tr.rs.steps):
+            if tr.frag is not None or tr.mode or not tr.identity or any(p.kind in ("slice", "embed") for p in tr.rs.steps):
                 self.tr_by_dst.setdefault(tr.port, []).append(tr)
         self.pending_pushes = [tr for tr in self.trs if tr.real.kind in ("fused_producer:push", "fused_producer:push_lib")]
 
@@ -108,8 +108,8 @@ class Lowering:
             return self.fused_push(tr, p, sb, stask, lib=r.kind.endswith("push_lib"))
         if r.kind != "lamport_ag" and T.pattern not in ("dispatch", "combine"):
             from autokernel.mesh.frag import xfer_frag
-            frag = xfer_frag(g, tr.tensor, tr.src, tr.dst, r, tr.p_seg, tr.c_segs,
-                             [g.op_by_name(n).phase for n in self.seq], phase=tr.phase)
+            frag = tr.frag or xfer_frag(g, tr.tensor, tr.src, tr.dst, r, tr.p_seg, tr.c_segs,
+                                       [g.op_by_name(n).phase for n in self.seq], phase=tr.phase)
             return self.block_transfer(tr, frag, sb, stask, s_issue)
         issue, stream = self.transfer_issue(tr, s_issue)
         bid = f"X:{tr.tensor}@{tr.dst}#{c0}"
@@ -545,8 +545,33 @@ class Lowering:
     def _holder_for_base(self, t, lay, seg, phase, mode=""):
         """(buffer id, task id, view spec) giving tensor t in layout lay at segment seg of an op in `phase`"""
         key = (t, lay, mode)
-        if key in self.holders and self.holders[key][2] <= seg and self._valid(self.holders[key], phase):
+        frozen = [tr for tr in self.tr_by_dst.get(key, ()) if tr.frag is not None
+                  and (tr.phase == phase or tr.keep)]
+        if frozen and not frozen[0].identity and not min(frozen[0].c_segs) <= seg <= max(frozen[0].c_segs):
+            raise RuntimeError(f"selected transfer {t}@{lay} does not cover segment {seg} ({phase})")
+        view_selected = frozen and frozen[0].identity and frozen[0].src != lay
+        if not view_selected and key in self.holders and self.holders[key][2] <= seg and self._valid(self.holders[key], phase):
             bid, tid, _, _ = self.holders[key]
+            return bid, tid, {}
+        if frozen:
+            tr, = frozen
+            source = (t, tr.src, "")
+            if source not in self.holders or self.holders[source][2] > seg or not self._valid(self.holders[source], phase):
+                if tr.src == lay:
+                    raise RuntimeError(f"selected source {t}@{tr.src} missing at segment {seg} ({phase})")
+                self.holder_for(t, tr.src, seg, phase)
+            if source not in self.holders or self.holders[source][2] > seg or not self._valid(self.holders[source], phase):
+                raise RuntimeError(f"selected source {t}@{tr.src} is not materialized ({phase})")
+            if tr.identity:
+                from autokernel.search.export import layout_to_json
+                bid, tid, _, _ = self.holders[source]
+                view = {}
+                if tr.rs.pattern == "slice":
+                    view["region"] = [layout_to_json(tr.src), layout_to_json(tr.dst)]
+                if tr.rs.embed:
+                    view["embed_dims"] = list(tr.rs.embed)
+                return bid, tid, view
+            bid, tid, _, _ = self.transfer(tr)
             return bid, tid, {}
         # free views of an existing holder
         for (tt, hl, hm), (bid, tid, avail, ph) in list(self.holders.items()):
@@ -801,6 +826,8 @@ class Lowering:
             for a in members:
                 self.at[a] = members[0]
         for tr in self.trs:                     # consumers inside a window consume at the window's (program's) segment
+            if tr.frag is not None:
+                continue
             tr.c_segs = [self.pos[self.at[self.kern[c]["anchor"]]] if c in self.kern else s for c, s in zip(tr.consumers, tr.c_segs)]
         self.anchors = sorted(((a, k) for a, k in by_anchor.items() if self.at[a] == a), key=lambda kv: self.pos[kv[0]])
         self.emitted = set()

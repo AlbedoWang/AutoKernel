@@ -38,6 +38,20 @@ def test_program_task():
     d["programs"] = []
     pl2 = lower(g, export.plan_from_json(d))
     assert sorted(x.id for x in pl2.tasks if x.kind == "kernel") == sorted(f"K:{k['anchor']}" for k in d["kernels"])
+    # The same program's identity transfers are aliases, including inputs of later members. They require
+    # their source to exist, not a separate launch at the member's former segment.
+    from autokernel.mesh.frag import xfer_frag
+    from autokernel.mesh.schedule import derive_transfers, order, split_phases
+    d["programs"] = [members]
+    asg = export.plan_from_json(d)
+    phases = [g.op_by_name(n).phase for n in order(g)]
+    trs = split_phases(g, derive_transfers(g, asg), asg)
+    assert all(tr.identity for tr in trs)
+    asg.frags = tuple(xfer_frag(g, tr.tensor, tr.src, tr.dst, tr.real, tr.p_seg, tr.c_segs, phases, phase=tr.phase)
+                      for tr in trs)
+    saved = export.plan_from_json(json.loads(json.dumps(export.plan_to_json(asg))))
+    assert saved.programs == [members]
+    assert lower(g, saved).to_json() == pl.to_json()
 
 
 def test_serial_program_identity_survives_plan_roundtrip():

@@ -14,6 +14,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from autokernel.mesh.ir import Graph, Illegal, Layout, Op, Tensor, Tiling, alloc_bytes, bytes_local, layout_of, replicated
+from autokernel.mesh.frag import Frag
 from autokernel.mesh.transfer import Transfer as BlockTransfer, derive_transfer
 
 
@@ -67,6 +68,7 @@ class Transfer:
     keep: bool = False                # forward transfer kept alive for its backward consumers
     _phase: str = "mixed"
     mode: str = ""                    # input port's absorbed edge program; empty means materialized
+    frag: Frag | None = None          # selected construction; absent in legacy assignments
 
     @property
     def phase(self):
@@ -102,6 +104,7 @@ class Assignment:
     folded: set = field(default_factory=set)            # ops absorbed into a consumer's kernel prologue (clusters)
     step_real: dict = field(default_factory=dict)       # serial op -> steps.StepReal (fetch route, rule-3 merge site)
     modes: dict | None = None          # selected input/output modes per op; None for legacy plan records
+    frags: tuple[Frag, ...] = ()       # selected constructed executions, including free-view transfers
 
 
 def order(g: Graph):
@@ -139,9 +142,28 @@ def produced_layout(g: Graph, asg: Assignment, op, o: str) -> Layout:
 
 
 def derive_transfers(g: Graph, asg: Assignment):
-    """every (producer, tensor, destination layout) with its derived reshard and its consumers"""
+    """Bind selected transfers; derive only the legacy or not-yet-constructed edges and their consumers."""
     seq = order(g)
     pos = {n: i for i, n in enumerate(seq)}
+    selected = {}
+    for frag in asg.frags:
+        if frag.kind != "xfer":
+            continue
+        rs = dict(frag.body.args)["transfer"]
+        t, ph, _, _, real, p_seg, first, last = frag.key
+        prod = g.producer(t)
+        producer = prod.name if prod else (f"param:{t}" if t in g.params else "input")
+        kind = "param" if t in g.params else ("input" if prod is None else "act")
+        if prod and prod.phase == "fwd" and ph != "fwd":
+            kind = "saved"
+        if prod and ph == "opt":
+            kind = "grad"
+        tr = Transfer(t, producer, kind, rs.src, rs.dst, rs, c_segs=[first, last], p_seg=p_seg,
+                      real=Realization(*real), keep=(producer, t, str(rs.dst)) in asg.keep, _phase=ph, frag=frag)
+        key = (t, ph, str(rs.dst))
+        if key in selected:
+            raise Illegal(f"duplicate selected transfer {key}")
+        selected[key] = tr
     out_layout = {}
     for n in seq:
         op = g.op_by_name(n)
@@ -170,6 +192,13 @@ def derive_transfers(g: Graph, asg: Assignment):
         for i in op.inputs:
             dst = layout_of(g, i, t, "in")
             mode = (asg.modes or {}).get(n, {}).get(i, "")
+            if i in pushed and (dst != pushed[i].dst or mode):
+                pushed[i].consumers.append(n)
+                pushed[i].c_segs.append(pos[n])
+            frozen = selected.get((i, op.phase, str(dst))) if not mode else None
+            if frozen is not None:
+                frozen.consumers.append(n)
+                continue
             if i in g.params:
                 src, prod, kind = asg.resident.get(i, replicated(g, i)), f"param:{i}", "param"
             elif g.producer(i) is not None:
@@ -179,9 +208,6 @@ def derive_transfers(g: Graph, asg: Assignment):
             else:
                 src, prod, kind = asg.input_layouts.get(i, replicated(g, i)), "input", "input"
             key = (prod, i, str(dst), mode)
-            if i in pushed and key != (prod, i, str(pushed[i].dst), ""):
-                pushed[i].consumers.append(n)
-                pushed[i].c_segs.append(pos[n])
             tr = trs.get(key)
             if tr is None:
                 try:
@@ -209,11 +235,15 @@ def derive_transfers(g: Graph, asg: Assignment):
         prod = g.producer(t)
         if prod is None:
             continue
-        src = out_layout[t]
-        key = (prod.name, t, str(dst), "")
         if t in pushed and dst != pushed[t].dst:
             pushed[t].consumers.append(f"out:{t}")
             pushed[t].c_segs.append(len(seq) - 1)
+        frozen = selected.get((t, prod.phase, str(dst)))
+        if frozen is not None:
+            frozen.consumers.append(f"out:{t}")
+            continue
+        src = out_layout[t]
+        key = (prod.name, t, str(dst), "")
         tr = trs.get(key)
         if tr is None:
             tr = Transfer(t, prod.name, "act", src, dst, reshard(g, src, dst), p_seg=pos[prod.name])
@@ -232,7 +262,7 @@ def derive_transfers(g: Graph, asg: Assignment):
         phs = {phase_of[c] for c in tr.consumers}
         tr._phase = phs.pop() if len(phs) == 1 else "mixed"
         _assign_real(asg, tr)
-    return out
+    return out + list(selected.values())
 
 
 def _hop_source(g, t, src, dst, consumer, seq, pos, asg):
@@ -275,6 +305,9 @@ def split_phases(g: Graph, trs, asg=None):
     nfwd = sum(1 for o in g.ops if o.phase == "fwd")
     out = []
     for tr in trs:
+        if tr.frag is not None:
+            out.append(tr)
+            continue
         fw = [(c, s) for c, s in zip(tr.consumers, tr.c_segs) if s < nfwd]
         bw = [(c, s) for c, s in zip(tr.consumers, tr.c_segs) if s >= nfwd]
         _assign_real(asg, tr)
@@ -359,8 +392,8 @@ def memory_profile(g: Graph, asg: Assignment, trs=None, mem_model=MEM_MODEL):
         if tr.real.kind in ("lib", "async") and tr.rs.pattern not in ("dispatch", "combine"):
             from autokernel.mesh.frag import xfer_frag
             from autokernel.mesh.ledger import live_segments
-            frag = xfer_frag(g, tr.tensor, tr.src, tr.dst, tr.real, tr.p_seg, tr.c_segs,
-                             [g.op_by_name(n).phase for n in seq], phase=tr.phase)
+            frag = tr.frag or xfer_frag(g, tr.tensor, tr.src, tr.dst, tr.real, tr.p_seg, tr.c_segs,
+                                       [g.op_by_name(n).phase for n in seq], phase=tr.phase)
             for buf in frag.buffers:
                 for s in live_segments(buf, frag.place, S_all):
                     mem[s] += buf.bytes

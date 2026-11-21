@@ -2,7 +2,8 @@
 
 An exported plan is the mesh-level `schedule.Assignment` (tilings, parameter residency, input / output layouts, transfer
 realizations, keep / recompute, serial step realizations) plus `kernels` -- one record per generated kernel the solver
-chose (window ops, anchor, boundary layouts, modes and the code-generation spec of its kernel plan) -- and `programs`."""
+chose (window ops, anchor, boundary layouts, modes and the code-generation spec of its kernel plan) -- and `programs`.
+`frags` preserves selected constructed transfers, including their exact sources, landing segments and free views."""
 from __future__ import annotations
 
 from autokernel.mesh.ir import Dist, Layout, R, State, Tiling
@@ -70,6 +71,7 @@ def tiling_from_json(d):
 
 
 def assignment_to_json(asg: Assignment):
+    from autokernel.mesh.frag import frag_to_json
     return dict(
         tilings={op: tiling_to_json(t) for op, t in asg.tilings.items()},
         resident={w: layout_to_json(l) for w, l in asg.resident.items()},
@@ -81,6 +83,7 @@ def assignment_to_json(asg: Assignment):
         output_layouts={t: layout_to_json(l) for t, l in getattr(asg, "output_layouts", {}).items()},
         folded=sorted(getattr(asg, "folded", set())),
         **({"modes": asg.modes} if asg.modes is not None else {}),
+        **({"frags": [frag_to_json(f) for f in asg.frags]} if asg.frags else {}),
         **({"step_real": {op: dict(route=r.route, merge_site=r.merge_site, mover=getattr(r, "mover", "ce"),
                                    **({"prog_key": r.prog_key, "pred_us": r.pred_us} if getattr(r, "prog_key", "") else {}))
                           for op, r in asg.step_real.items()}} if getattr(asg, "step_real", None) else {}),
@@ -88,6 +91,7 @@ def assignment_to_json(asg: Assignment):
 
 
 def assignment_from_json(d):
+    from autokernel.mesh.frag import frag_from_json
     asg = Assignment(
         tilings={op: tiling_from_json(t) for op, t in d["tilings"].items()},
         resident={w: layout_from_json(w, l) for w, l in d["resident"].items()},
@@ -96,6 +100,7 @@ def assignment_from_json(d):
         keep={tuple(k.split("|")) for k in d.get("keep", [])},
         recompute=set(d.get("recompute", [])),
         modes=d.get("modes"),
+        frags=tuple(frag_from_json(f) for f in d.get("frags", ())),
     )
     asg.output_layouts = {t: layout_from_json(t, l) for t, l in d.get("output_layouts", {}).items()}
     asg.folded = set(d.get("folded", []))
@@ -157,6 +162,19 @@ def assignment_from_solution(p, sol) -> Assignment:
         keep.add((pk, t, dsts))
     asg = Assignment(tilings, resident, dict(p.fixed_inputs), real, keep, set(sol.get("recompute", ())))
     asg.modes = {op: dict(p.cands[ci].modes) for op, ci in sol["pick"].items()}
+    from dataclasses import replace
+    frags = []
+    for key, xi in sol["real"].items():
+        if xi is None or p.xfers[xi].frag is None:
+            continue
+        frag = p.xfers[xi].frag
+        t, ph, dst = key
+        if ph == "fwd" and (t, dst) in sol.get("keep", ()):
+            last = max(p.needs[(t, "bwd", dst)]["segs"])
+            live = tuple(dict.fromkeys((*frag.place.live, *range(frag.place.seg, last + 1))))
+            frag = replace(frag, key=(*frag.key[:-1], last), place=replace(frag.place, live=live))
+        frags.append(frag)
+    asg.frags = tuple(frags)
     asg.output_layouts = dict(getattr(p, "output_layouts", {}))
     asg.folded = folded
     for op, ci in sol["pick"].items():                  # serial ops' step realizations
@@ -239,6 +257,7 @@ def from_solution(p, sol):
                             model_rev=MODEL_REV, gen_rev=GEN_REV.get(spec.get("kind", "gemm"), 1)))
         asg.folded -= set(c.window)
     asg.kernels = kernels
+    asg.programs = [list(p.programs[j].anchors) for j in sol.get("programs", ())]
     return asg
 
 
@@ -307,6 +326,8 @@ def _renamed(e):
 def plan_to_json(asg):
     d = assignment_to_json(asg)
     d["kernels"] = getattr(asg, "kernels", [])
+    if getattr(asg, "programs", None):
+        d["programs"] = asg.programs
     return d
 
 
