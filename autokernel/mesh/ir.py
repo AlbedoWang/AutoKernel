@@ -44,6 +44,7 @@ class Axis:
     size: int
     parts: tuple = ()                 # composite axis (h, d): row-major, size = product
     flags: frozenset = frozenset()    # subset of {inner, causal, routed}
+    sum_of: tuple = ()               # direct sum of INNER axes; storage concatenates them in this order
 
     def has(self, f):
         return f in self.flags
@@ -392,10 +393,15 @@ class Graph:
         self._prod = {}
 
     # ---- construction
-    def axis(self, name, size, parts=(), flags=()):
+    def axis(self, name, size, parts=(), flags=(), sum_of=()):
+        if sum_of:
+            if parts or len(set(sum_of)) != len(sum_of) or any(not self.axes[p].has(INNER) for p in sum_of):
+                raise Illegal(f"{name}: a direct sum requires distinct INNER components and no product parts")
+            size = sum(self.axes[p].size for p in sum_of)
+            flags = (*flags, INNER)
         if parts:
             size = math.prod(self.axes[p].size for p in parts)
-        a = Axis(name, size, tuple(parts), frozenset(flags))
+        a = Axis(name, size, tuple(parts), frozenset(flags), tuple(sum_of))
         self.axes[name] = a
         return a
 
@@ -406,6 +412,9 @@ class Graph:
         self.tensors[name] = t
         if role == "input":
             self.inputs.append(name)
+        elif role == "state":
+            resident = Layout(name, "mesh", tuple((u, R) for u in self.mesh.names))
+            self.params[name] = ParamStorage(name, resident)
         return t
 
     def op(self, name, kind, inputs, outputs, contract=(), spec=None, linear_in=None, phase="fwd"):
@@ -488,7 +497,7 @@ class Graph:
             body.append((o.kind, tuple(self.tensors[t].axes for t in o.inputs),
                          tuple(self.tensors[t].axes for t in o.outputs), o.contract_axes,
                          tuple(sorted(o.spec.items(), key=str))))
-        body.append(tuple(sorted((a.name, a.size, a.parts, tuple(sorted(a.flags))) for a in self.axes.values())))
+        body.append(tuple(sorted((a.name, a.size, a.parts, tuple(sorted(a.flags)), a.sum_of) for a in self.axes.values())))
         return hashlib.sha1(json.dumps(body, sort_keys=True, default=str).encode()).hexdigest()[:12]
 
 

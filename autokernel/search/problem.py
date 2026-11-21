@@ -42,6 +42,8 @@ class SearchStats:
     secs_build: float = 0.0
     inner_keys: int = 0
     inner_hits: int = 0
+    eclasses: int = 0
+    enodes: int = 0
 
     def describe(self):
         return (f"windows {self.windows} {dict(sorted(self.by_size.items()))}  (c,tau) {self.pairs}  kappa {self.kappas}  "

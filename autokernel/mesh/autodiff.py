@@ -53,6 +53,8 @@ def backward(g: Graph, seeds=None, optimizer="adam") -> Graph:
         return t
 
     def add_contrib(t, dt):
+        if g.tensors[t].role == "state":
+            return
         contrib.setdefault(t, []).append(dt)
 
     def role_of(t):
@@ -67,7 +69,7 @@ def backward(g: Graph, seeds=None, optimizer="adam") -> Graph:
         ren = op.spec.get("rename", {})
         if op.kind == "einsum":
             for i, a in enumerate(op.inputs):
-                if g.tensors[a].dtype.startswith("int"):
+                if g.tensors[a].dtype.startswith("int") or g.tensors[a].role == "state":
                     continue
                 others = [x for j, x in enumerate(op.inputs) if j != i]
                 da = new(_grad_name(a) + ("" if _grad_name(a) not in g.tensors else f"_{op.name}"), a, role_of(a))
@@ -213,6 +215,8 @@ def backward(g: Graph, seeds=None, optimizer="adam") -> Graph:
     # optimizer sink per parameter
     if optimizer:
         for w in list(g.params):
+            if g.tensors[w].role == "state":
+                continue
             dw = contrib.get(w)
             if not dw:
                 continue

@@ -20,7 +20,7 @@ from typing import Optional
 
 from autokernel.mesh.ir import Illegal
 from autokernel.kernel.contract import Contract, NotDerivable, Stage, derive_contract, stage_structures
-from autokernel.kernel.expr import Binary, Const, Expr, Mask, Reduce, Tensor, Unary, axes_of, mul_chain, mul_factors, refs, struct_key, walk
+from autokernel.kernel.expr import Binary, Concat, Const, Expr, Mask, Reduce, Restrict, Tensor, Unary, axes_of, children, mul_chain, mul_factors, refs, struct_key, walk
 
 WHOLE_CAP = 16384              # largest extent an axis may have "whole" in a block
 GRID_UNITS = ("bx", "by", "bz")
@@ -158,6 +158,10 @@ class KernelGraph:
                 k = ("U", e.fn, rec(e.x))
             elif isinstance(e, Mask):
                 k = ("M", e.row_axis, e.col_axis, e.row_map, e.col_map, e.window, rec(e.x))
+            elif isinstance(e, Concat):
+                k = ("CAT", e.axis, tuple((a, rec(x)) for a, x in e.parts))
+            elif isinstance(e, Restrict):
+                k = ("AT", e.axis, e.part, e.offset, rec(e.x))
             else:
                 k = ("R", e.op, e.axis, rec(e.x))
             memo[e.id] = k
@@ -187,9 +191,8 @@ class KernelGraph:
             seen.add(e.id)
             if isinstance(e, Tensor):
                 add(e.name)
-            for c in (getattr(e, "a", None), getattr(e, "b", None), getattr(e, "x", None)):
-                if isinstance(c, Expr):
-                    rec(c)
+            for c in children(e):
+                rec(c)
         for e in list(self.outputs.values()) + list(self.stats.values()):
             rec(e)
         for n in list(self.outputs) + list(self.stats):

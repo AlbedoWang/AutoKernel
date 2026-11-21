@@ -6,7 +6,7 @@ size (None: no bound)."""
 from __future__ import annotations
 
 from autokernel.mesh.schedule import order
-from autokernel.search.boundary import LOWERABLE, SOLO, Window, _exported, _n_dots
+from autokernel.search.boundary import SOLO, Window, _exported, _n_dots
 
 
 def _dag(g, names):
@@ -81,7 +81,7 @@ def convex_windows(g, seq=None, max_ops=None, max_dots=None):
     for n in seq:
         op = g.op_by_name(n)
         all_phase.setdefault(op.phase, []).append(n)
-        if op.phase != "opt" and op.kind in LOWERABLE:
+        if op.phase != "opt" and (op.roots or op.kind in SOLO):
             by_phase.setdefault(op.phase, []).append(n)
     for phase, names in by_phase.items():
         succ = _dag(g, all_phase[phase])                       # convexity over every op of the phase
@@ -106,7 +106,7 @@ def convex_windows(g, seq=None, max_ops=None, max_dots=None):
                 ops = [g.op_by_name(n) for n in sorted(s, key=pos.get)]
                 if len(s) > 1 and any(x.kind in SOLO for x in ops):
                     continue
-                dots = sum(_n_dots(x) for x in ops)
+                dots = sum(_n_dots(g, x) for x in ops)
                 if max_dots is not None and dots > max_dots:
                     continue
                 if convex(s, desc, succ) and placeable(g, s, pos, seq):

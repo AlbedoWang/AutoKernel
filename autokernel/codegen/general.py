@@ -347,6 +347,26 @@ class Emitter:
                 self.emit(f"const long long pr = {pos(r, st.attr['row_map'], 2 * mi)}, pc = {pos(c, st.attr['col_map'], 2 * mi + 1)};", j)
                 cond = "pr >= pc" + (f" && pr - pc < {int(win)}" if win is not None else "")
                 self.emit(f"{self.ref(o)} = ({cond}) ? {self.ref(st.args[0])} : (-INFINITY);", j)
+        elif fn == "concat":
+            axis, parts = st.attr["axis"], st.attr["parts"]
+
+            def body(j):
+                index = f"({self.offset_var(axis, ctx)} + c_{axis})"
+                off, value = 0, "0.f"
+                pieces = []
+                for part, arg in zip(parts, st.args):
+                    size = self.kg.axes[part]
+                    pieces.append((off, off + size, self.ref(arg, {part: f"({index} - {off})"})))
+                    off += size
+                for start, end, ref in reversed(pieces):
+                    value = f"({index} >= {start} && {index} < {end} ? {ref} : {value})"
+                self.emit(f"{self.ref(o)} = {value};", j)
+        elif fn == "restrict":
+            axis, part, offset = st.attr["axis"], st.attr["part"], st.attr["offset"]
+
+            def body(j):
+                index = f"({self.offset_var(part, ctx)} + c_{part} + {offset})"
+                self.emit(f"{self.ref(o)} = {self.ref(st.args[0], {axis: index})};", j)
         elif fn in BINARY_C:
             def body(j):
                 self.emit(f"{self.ref(o)} = {BINARY_C[fn].format(self.ref(st.args[0]), self.ref(st.args[1]))};", j)

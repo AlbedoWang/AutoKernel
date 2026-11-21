@@ -4,7 +4,7 @@ from __future__ import annotations
 import math
 
 from autokernel.mesh.ir import Illegal, Unsupported
-from autokernel.kernel.expr import Binary, Const, Mask, Tensor, Unary, exp, inv, log, neg, rmax, rsqrt, rsum, sigmoid, tanh
+from autokernel.kernel.expr import Binary, Concat, Const, Mask, Restrict, Tensor, Unary, exp, inv, log, neg, rmax, rsqrt, rsum, sigmoid, tanh
 
 EPS = 1e-6
 ADAM = dict(lr=1e-3, betas=(0.9, 0.95), eps=1e-8)
@@ -117,7 +117,20 @@ def expr_of(g, op):
     elif op.kind == "elementwise":
         fn = op.spec.get("fn", "add")
         a = [args[t] for t in op.inputs]
-        if fn == "add":
+        if fn == "concat":
+            axis = op.spec["axis"]
+            parts = g.axes[axis].sum_of
+            if not parts or len(parts) != len(a):
+                raise Illegal(f"{op.name}: concat inputs must match the declared direct-sum components")
+            e = Concat(axis, tuple(zip(parts, a)))
+        elif fn == "restrict":
+            axis, part = op.spec["axis"], op.spec["part"]
+            parts = g.axes[axis].sum_of
+            if len(a) != 1 or part not in parts:
+                raise Illegal(f"{op.name}: restrict requires one input and a declared direct-sum component")
+            offset = sum(g.axes[p].size for p in parts[:parts.index(part)])
+            e = Restrict(a[0], axis, part, offset)
+        elif fn == "add":
             e = a[0]
             for b in a[1:]:
                 e = e + b

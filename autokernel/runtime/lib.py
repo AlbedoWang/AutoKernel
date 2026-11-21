@@ -330,7 +330,27 @@ def run_op(g, op, ins: dict, out: dict = None, meta: dict = None, acc: bool = Fa
         a = [ins[t] for t in op.inputs]
         o = op.outputs[0]
         dst = out.get(o)
-        if fn == "add":
+        if fn == "concat":
+            axis = op.spec["axis"]
+            oa = _op_axes(g, op, o)
+            values = []
+            for name, part in zip(op.inputs, g.axes[axis].sum_of):
+                axes = [axis if a == part else a for a in _op_axes(g, op, name)]
+                values.append(_split(g, name, ins[name]).permute([axes.index(a) for a in oa]))
+            target = _split(g, o, dst) if dst is not None else None
+            value = torch.cat(values, dim=oa.index(axis), out=target)
+            res[o] = dst if dst is not None else _merge(g, o, value)
+        elif fn == "restrict":
+            axis, part = op.spec["axis"], op.spec["part"]
+            parts = g.axes[axis].sum_of
+            offset = sum(g.axes[p].size for p in parts[:parts.index(part)])
+            name = op.inputs[0]
+            ia, oa = _op_axes(g, op, name), _op_axes(g, op, o)
+            value = _split(g, name, ins[name]).narrow(ia.index(axis), offset, g.axes[part].size)
+            ia = [part if a == axis else a for a in ia]
+            value = value.permute([ia.index(a) for a in oa])
+            _put(res, o, _merge(g, o, value), out)
+        elif fn == "add":
             if dst is not None and len(a) == 2:
                 torch.add(a[0], a[1], out=dst)
                 res[o] = dst

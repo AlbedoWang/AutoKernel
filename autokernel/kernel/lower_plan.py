@@ -6,7 +6,7 @@ splits into a row side and a column side, kir._dot_operands) becomes an MMA stat
 from __future__ import annotations
 
 from autokernel.kernel.contract import Contract
-from autokernel.kernel.expr import Binary, Const, Mask, Reduce, Tensor, Unary, axes_of, mul_chain, mul_factors
+from autokernel.kernel.expr import Binary, Concat, Const, Mask, Reduce, Restrict, Tensor, Unary, axes_of, mul_chain, mul_factors
 from autokernel.kernel.kir import Illegal, KernelPlan, _dot_operands, _grid_tile
 from autokernel.kernel.tir import INF, Field, TProg, TStage, TStmt, TVal
 
@@ -75,6 +75,18 @@ class Lowering:
             v = self.fresh("frag", x.axes + (e.row_axis, e.col_axis))
             out.append(TStmt("EW", v, (x,), dict(fn="mask", row=e.row_axis, col=e.col_axis, row_map=e.row_map,
                                                   col_map=e.col_map, window=e.window)))
+        elif isinstance(e, Concat):
+            if any(a in ctx.chunk or self.plan.roles.get(a, "whole") != "whole" for a, _ in e.parts):
+                raise Illegal("concat component storage must be whole in the tile")
+            values = tuple(self.emit(x, ctx, out) for _, x in e.parts)
+            v = self.fresh("frag", self.axes(e))
+            out.append(TStmt("EW", v, values, dict(fn="concat", axis=e.axis, parts=tuple(a for a, _ in e.parts))))
+        elif isinstance(e, Restrict):
+            if e.axis in ctx.chunk or self.plan.roles.get(e.axis, "whole") != "whole":
+                raise Illegal("restriction source storage must be whole in the tile")
+            x = self.emit(e.x, ctx, out)
+            v = self.fresh("frag", self.axes(e))
+            out.append(TStmt("EW", v, (x,), dict(fn="restrict", axis=e.axis, part=e.part, offset=e.offset)))
         elif isinstance(e, Reduce):
             if e.axis in ctx.chunk:
                 raise Illegal(f"reduce over the looped axis {e.axis} outside its stage")

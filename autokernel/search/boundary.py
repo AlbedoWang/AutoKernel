@@ -66,14 +66,13 @@ class Kappa:
         return f"[{t}]" + (f" {h}" if h else "")
 
 
-def _n_dots(op):
-    if op.kind == "attention":
-        return 2
-    if op.kind == "einsum" and len(op.inputs) >= 2 and op.contract_axes and "fn" not in op.spec:
-        return 1
+def _n_dots(g, op):
     if op.kind == "grouped_einsum":
         return 1
-    return 0
+    from autokernel.mesh.partial import op_kernel_graph
+    from autokernel.kernel.kir import _dots
+    kg = op_kernel_graph(g, op)
+    return len(_dots(kg, {})) if kg is not None else 0
 
 
 def _connected(g, ops):
@@ -127,7 +126,7 @@ def windows(g, seq=None, max_ops=8, max_dots=2, sizes=None):
             if o.phase != o0.phase or not (o.roots or o.kind in SOLO) or (j > i and (o.kind in SOLO or o0.kind in SOLO)):
                 break
             members.append(o)
-            dots += _n_dots(o)
+            dots += _n_dots(g, o)
             if dots > max_dots:
                 break
             if sizes is not None and len(members) not in sizes:

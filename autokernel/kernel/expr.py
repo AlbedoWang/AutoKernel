@@ -97,6 +97,42 @@ class Mask(Expr):
         return f"mask[{self.row_axis}>={self.col_axis}]({self.x})"
 
 
+class Concat(Expr):
+    """Concatenate (component axis, expression) pairs into a direct-sum axis."""
+
+    def __init__(self, axis, parts):
+        super().__init__()
+        self.axis, self.parts = axis, tuple(parts)
+        names = [a for a, _ in self.parts]
+        if not names or len(set(names)) != len(names) or axis in names:
+            raise ValueError("concat requires distinct component axes")
+        other = None
+        for part, value in self.parts:
+            axes = axes_of(value)
+            if part not in axes or axis in axes or (set(names) - {part}) & axes:
+                raise ValueError(f"concat component {part} has incompatible axes {axes}")
+            free = axes - {part}
+            if other is not None and free != other:
+                raise ValueError("concat components must have the same non-component axes")
+            other = free
+
+    def __repr__(self):
+        return f"concat_{self.axis}({', '.join(str(x) for _, x in self.parts)})"
+
+
+class Restrict(Expr):
+    """Read a direct-sum component: component index i reads axis index offset + i."""
+
+    def __init__(self, x, axis, part, offset):
+        super().__init__()
+        if axis not in axes_of(x) or part in axes_of(x) or offset < 0:
+            raise ValueError("restriction requires a source axis, a distinct component axis and nonnegative offset")
+        self.x, self.axis, self.part, self.offset = x, axis, part, int(offset)
+
+    def __repr__(self):
+        return f"restrict_{self.axis}:{self.part}@{self.offset}({self.x})"
+
+
 def exp(x): return Unary("exp", const(x))
 def exp2(x): return Unary("exp2", const(x))
 def log(x): return Unary("log", const(x))
@@ -113,9 +149,11 @@ def rmax(axis, x): return Reduce("max", axis, const(x))
 
 # ----------------------------------------------------------------------------------------------- traversal
 def children(e):
+    if isinstance(e, Concat):
+        return [x for _, x in e.parts]
     if isinstance(e, Binary):
         return [e.a, e.b]
-    if isinstance(e, (Unary, Reduce, Mask)):
+    if isinstance(e, (Unary, Reduce, Mask, Restrict)):
         return [e.x]
     return []
 
@@ -155,6 +193,11 @@ def axes_of(e, cache=None):
         r = axes_of(e.x, cache) - {e.axis}
     elif isinstance(e, Mask):
         r = axes_of(e.x, cache) | {e.row_axis, e.col_axis}
+    elif isinstance(e, Concat):
+        part, value = e.parts[0]
+        r = (axes_of(value, cache) - {part}) | {e.axis}
+    elif isinstance(e, Restrict):
+        r = (axes_of(e.x, cache) - {e.axis}) | {e.part}
     else:
         raise TypeError(e)
     cache[e.id] = r
@@ -225,6 +268,10 @@ def struct_key(e, memo=None):
         k = ("U", e.fn, struct_key(e.x, memo))
     elif isinstance(e, Mask):
         k = ("M", e.row_axis, e.col_axis, e.row_map, e.col_map, e.window, struct_key(e.x, memo))
+    elif isinstance(e, Concat):
+        k = ("CAT", e.axis, tuple((a, struct_key(x, memo)) for a, x in e.parts))
+    elif isinstance(e, Restrict):
+        k = ("AT", e.axis, e.part, e.offset, struct_key(e.x, memo))
     else:
         k = ("R", e.op, e.axis, struct_key(e.x, memo))
     memo[e.id] = k
@@ -241,6 +288,10 @@ def rebuild(e, kids):
         return Reduce(e.op, e.axis, kids[0])
     if isinstance(e, Mask):
         return Mask(kids[0], e.row_axis, e.col_axis, e.row_map, e.col_map, e.window)
+    if isinstance(e, Concat):
+        return Concat(e.axis, tuple((a, x) for (a, _), x in zip(e.parts, kids)))
+    if isinstance(e, Restrict):
+        return Restrict(kids[0], e.axis, e.part, e.offset)
     return e
 
 
@@ -281,6 +332,10 @@ def subst_axes(root, mapping):
             axes.add(node.axis)
         elif isinstance(node, Mask):
             axes.update((node.row_axis, node.col_axis))
+        elif isinstance(node, Concat):
+            axes.update((node.axis, *(a for a, _ in node.parts)))
+        elif isinstance(node, Restrict):
+            axes.update((node.axis, node.part))
     if len({mapping.get(a, a) for a in axes}) != len(axes):
         from autokernel.mesh.ir import Illegal
         raise Illegal(f"axis substitution {mapping} identifies distinct axes in {sorted(axes)}")
@@ -293,6 +348,10 @@ def subst_axes(root, mapping):
         elif isinstance(node, Mask):
             value = Mask(memo[node.x.id], mapping.get(node.row_axis, node.row_axis), mapping.get(node.col_axis, node.col_axis),
                          node.row_map, node.col_map, node.window)
+        elif isinstance(node, Concat):
+            value = Concat(mapping.get(node.axis, node.axis), tuple((mapping.get(a, a), memo[x.id]) for a, x in node.parts))
+        elif isinstance(node, Restrict):
+            value = Restrict(memo[node.x.id], mapping.get(node.axis, node.axis), mapping.get(node.part, node.part), node.offset)
         else:
             value = rebuild(node, [memo[c.id] for c in children(node)])
         memo[node.id] = value
@@ -352,6 +411,8 @@ def canon(roots):
         elif isinstance(x, Mask):
             c = rec(x.x)
             r = intern(Mask(c, x.row_axis, x.col_axis, x.row_map, x.col_map, x.window))
+        elif isinstance(x, (Concat, Restrict)):
+            r = intern(rebuild(x, [rec(c) for c in children(x)]))
         else:
             raise TypeError(x)
         memo[x.id] = r
@@ -443,6 +504,10 @@ def describe(e, depth=6):
         return f"{e.fn}({describe(e.x, depth - 1)})"
     if isinstance(e, Reduce):
         return f"{e.op}_{e.axis}({describe(e.x, depth - 1)})"
+    if isinstance(e, Concat):
+        return f"concat_{e.axis}({', '.join(describe(x, depth - 1) for _, x in e.parts)})"
+    if isinstance(e, Restrict):
+        return f"restrict_{e.axis}:{e.part}({describe(e.x, depth - 1)})"
     return f"mask({describe(e.x, depth - 1)})"
 
 
@@ -462,6 +527,10 @@ def to_json(roots):
             d = dict(k="U", fn=n.fn, x=index[n.x.id])
         elif isinstance(n, Reduce):
             d = dict(k="R", op=n.op, axis=n.axis, x=index[n.x.id])
+        elif isinstance(n, Concat):
+            d = dict(k="CAT", axis=n.axis, parts=[(a, index[x.id]) for a, x in n.parts])
+        elif isinstance(n, Restrict):
+            d = dict(k="AT", axis=n.axis, part=n.part, offset=n.offset, x=index[n.x.id])
         else:
             d = dict(k="M", x=index[n.x.id], row=n.row_axis, col=n.col_axis, rm=list(n.row_map), cm=list(n.col_map), w=n.window)
         index[n.id] = len(nodes)
@@ -483,6 +552,10 @@ def from_json(d):
             e = Unary(n["fn"], built[n["x"]])
         elif k == "R":
             e = Reduce(n["op"], n["axis"], built[n["x"]])
+        elif k == "CAT":
+            e = Concat(n["axis"], tuple((a, built[x]) for a, x in n["parts"]))
+        elif k == "AT":
+            e = Restrict(built[n["x"]], n["axis"], n["part"], n["offset"])
         else:
             e = Mask(built[n["x"]], n["row"], n["col"], tuple(n["rm"]), tuple(n["cm"]), n["w"])
         built.append(e)

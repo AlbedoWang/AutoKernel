@@ -19,6 +19,8 @@ class Space:
     windows: str = "consecutive"           # consecutive (runs of ops in segment order) | convex (search/windows.py)
     max_window_ops: int = 8                # None: unbounded
     caps_off: tuple = ()                   # capability rows turned off, by mode (search/caps.py: mc, mcrs, mcst, rfold, ...)
+    max_region_factors: int = 6            # connected sum-product regions for graph-level extraction
+    max_intermediate_ratio: int = 64       # intermediate bytes / largest leaf bytes in that region
 
 
 BASE = Space(serial=False, general_engine=False)
