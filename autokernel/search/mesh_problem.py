@@ -190,6 +190,8 @@ def build(g: Graph, m, tab, mem_cap=float("inf"), d_max=3, realizations=("lib", 
             _add_serial(g, op, serial_tl, pos, cands, by_op, m, tab, space, cal("lib"), mem_cap)
     if extra_candidates is not None:
         extra_candidates(g, cands, by_op, pos, fixed_inputs)
+    for n in seq:
+        by_op.setdefault(n, [])                 # an op with no executable candidate makes coverage infeasible
     # needs: (tensor, phase, dst) with consumer candidates
     needs = {}
     for ci, c in enumerate(cands):

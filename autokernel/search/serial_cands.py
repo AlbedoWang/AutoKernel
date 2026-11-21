@@ -12,7 +12,7 @@ with carried state and in-kernel waits are not built here).
 from __future__ import annotations
 
 from autokernel.mesh.ir import Graph, Illegal, alloc_bytes, bytes_local, layout_of
-from autokernel.mesh.steps import StepReal, derive_steps, label_of
+from autokernel.mesh.steps import StepReal, derive_steps
 from autokernel.price.leaf import op_time
 from autokernel.price.serial import serial_time
 from autokernel.search.real import Real
@@ -32,12 +32,7 @@ def serial_candidates(g: Graph, op, tl, seg, m, tab, space, cal=1.0, best_plain=
     ins = {i: layout_of(g, i, tl, "in") for i in op.inputs}
     has_partial = any(r == "partial" for r in sp.out_rule.values())
     sites = tuple(space.merge_sites) if has_partial else ("collective",)
-    if has_partial and any(label_of(g, op, sp, o) == "lse" for o, r in sp.out_rule.items() if r == "partial"):
-        # a softmax attention's partial (O, lse) merge is coupled (O rescaled by every part's lse): a transfer folds
-        # tensors one by one, so the merge stays inside the serial op (owner_acc / carry); a sigmoid attention's partial
-        # is a plain sum (a collective may merge it)
-        sites = tuple(x for x in sites if x != "collective") or ("owner_acc",)
-    routes = tuple(r for r in space.serial_routes if r == "owner" or (sp.chunks == 1 and sp.arrive)) or ("owner",)
+    routes = tuple(space.serial_routes)
     movers = tuple(space.step_movers) if (sp.arrive or has_partial) else ("ce",)
     out = []
     for site in sites:
@@ -46,7 +41,10 @@ def serial_candidates(g: Graph, op, tl, seg, m, tab, space, cal=1.0, best_plain=
             for mv in movers:
                 real = Real(mv, "step", route, site if has_partial else "")
                 B = 3 if route == "neighbor" else 2
-                t, link, staging = serial_time(g, op, tl, sp, real, m, tab, B=B)
+                try:
+                    t, link, staging = serial_time(g, op, tl, sp, real, m, tab, B=B)
+                except Illegal:
+                    continue
                 out.append(dict(time=t * cal, link=link, ins=dict(ins), outs=dict(outs),
                                 out_bytes={o: alloc_bytes(g, lay) for o, lay in outs.items()},
                                 steps=sp, step_real=StepReal(route, site), step_mover=mv, mem=staging,

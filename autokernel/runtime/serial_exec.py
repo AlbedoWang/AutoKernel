@@ -27,9 +27,8 @@ from autokernel.runtime.merge import lse_merge
 from autokernel.runtime.sync import wait_value, write_value
 from autokernel.runtime.xfer import RegionCopy
 from autokernel.mesh.ir import Graph, Tiling
-from autokernel.mesh.partial import op_kernel_graph, root_of
 from autokernel.mesh.regions import intersect, owned, ranges_of, with_axis
-from autokernel.mesh.steps import StepReal, derive_steps, label_of, out_layout, step_layout, step_source, step_x_ranges
+from autokernel.mesh.steps import StepReal, derive_program, out_layout, step_layout, step_source, step_x_ranges
 
 
 class Scratch:
@@ -114,7 +113,7 @@ class SerialExec:
         self.g, self.rank, self.device = g, rank, device
         self.op = op = g.op_by_name(op_name)
         self.tl, self.real = tl, real
-        self.sp = sp = derive_steps(g, op, tl)
+        self.sp = sp = derive_program(g, op, tl, real).plan
         mesh = g.mesh
         self.D = tuple(sp.along)
         self.grp = mesh.group(rank, self.D)
@@ -140,7 +139,6 @@ class SerialExec:
         self.accs = [o for o, r in sp.out_rule.items() if r == "accumulate"]
         self.stores = [o for o, r in sp.out_rule.items() if r == "store"]
         self.site = real.merge_site if self.partials else None
-        self._check_supported()
         self.B = (self.c + 2) if real.route == "neighbor" else 2
         self.side = torch.cuda.Stream(device=device)
         self.ce = (mover == "ce" and real.route == "owner" and barrier is not None and peers is not None
@@ -156,32 +154,6 @@ class SerialExec:
         self._plan_fetches()
         self._plan_compute()
         self._alloc()
-
-    # ------------------------------------------------------------------------------------------- legality
-    def _check_supported(self):
-        g, op, sp = self.g, self.op, self.sp
-        if op.kind == "attention" and op.spec.get("score_parts"):
-            raise NotImplementedError(f"{op.name}: a serial loop of a multi-part-score attention (MLA's absorbed form)")
-        kg = op_kernel_graph(g, op)
-        for o, rule in sp.out_rule.items():
-            if rule == "store":
-                continue
-            lab = label_of(g, op, sp, o)
-            if self.lse:
-                if lab != "lse":
-                    raise NotImplementedError(f"{op.name}: {o} merged by {lab} with a library attention")
-                if rule == "partial" and self.site == "collective":
-                    raise NotImplementedError(f"{op.name}: an lse partial left to a collective (plain sums only)")
-                continue
-            if lab != "sum":
-                raise NotImplementedError(f"{op.name}: {o} merged by {lab}")
-            if kg is not None and op.kind != "einsum":
-                # a library kernel returns finalized values: only a bare sum over the axis folds by adding
-                from autokernel.kernel.expr import Reduce
-                root = root_of(kg, o)
-                ax = self.x if rule == "accumulate" else sp.partial_axis[o]
-                if not (isinstance(root, Reduce) and root.op == "sum" and root.axis == ax):
-                    raise NotImplementedError(f"{op.name}: {o} is not a bare sum over {ax} (needs a generated kernel)")
 
     # ------------------------------------------------------------------------------------------- geometry
     def xr(self, s, r=None):

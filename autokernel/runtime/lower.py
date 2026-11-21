@@ -680,12 +680,12 @@ class Lowering:
                 args.update(tiling=tiling_to_json(til),
                             step_real=dict(route=sr.route if sr else "owner", merge_site=sr.merge_site if sr else "collective",
                                            mover=getattr(sr, "mover", "nccl") if sr else "nccl"))
+                from autokernel.mesh.steps import StepReal, derive_program
+                sp_ = derive_program(g, op, til, StepReal(args["step_real"]["route"], args["step_real"]["merge_site"])).plan
                 if args["step_real"]["mover"] == "ce":
                     # pulls from the owners' tiles (route owner): those holders live in symmetric memory (a view of a
                     # holder or an aliased buffer keeps the nccl mover); owner_acc partials are pushed into the owners'
                     # symmetric slots (runtime/serial_exec.py allocates them)
-                    from autokernel.mesh.steps import derive_steps
-                    sp_ = derive_steps(g, op, til)
                     arrive = sp_.arrive if args["step_real"]["route"] == "owner" else ()
                     if arrive and all(t not in views and not self.bufs[ins[t]].alias for t in arrive):
                         for t in arrive:

@@ -224,6 +224,33 @@ def derive_program(g: Graph, op: Op, tl: Tiling, real: StepReal, sp: StepPlan = 
     from autokernel.mesh.transfer import derive_transfer
     sp = sp or derive_steps(g, op, tl)
     route, site = real.route, real.merge_site or "collective"
+    if route not in ("owner", "neighbor") or (route == "neighbor" and (sp.chunks != 1 or not sp.arrive)):
+        raise Illegal(f"{op.name}: unsupported serial route {route} with {sp.chunks} chunks and inputs {sp.arrive}")
+    if site not in ("collective", "owner_acc", "carry"):
+        raise Illegal(f"{op.name}: unsupported serial merge site {site}")
+    # Library calls return finalized values. Their outputs can only be folded by a bare sum or the attention
+    # leaf's coupled (O, lse) merge. Keep this check at construction, before either pricing or execution.
+    kg = op_kernel_graph(g, op)
+    lse = (op.kind == "attention" and op.spec.get("norm", "softmax") == "softmax"
+           and sp.out_rule[op.outputs[0]] in ("accumulate", "partial"))
+    for o, rule in sp.out_rule.items():
+        if rule == "store":
+            continue
+        lab = label_of(g, op, sp, o)
+        if lse:
+            if lab != "lse":
+                raise Illegal(f"{op.name}: {o} merged by {lab} with a library attention")
+            if rule == "partial" and site == "collective":
+                raise Illegal(f"{op.name}: an lse partial left to a collective (plain sums only)")
+            continue
+        if lab != "sum":
+            raise Illegal(f"{op.name}: {o} merged by {lab}")
+        if kg is not None and op.kind != "einsum":
+            from autokernel.kernel.expr import Reduce
+            root = root_of(kg, o)
+            ax = sp.axis if rule == "accumulate" else sp.partial_axis[o]
+            if not (isinstance(root, Reduce) and root.op == "sum" and root.axis == ax):
+                raise Illegal(f"{op.name}: {o} is not a bare sum over {ax} (needs a generated kernel)")
     world = range(g.mesh.world)
     fetch = {}
     for s in range(sp.chunks, sp.T):
