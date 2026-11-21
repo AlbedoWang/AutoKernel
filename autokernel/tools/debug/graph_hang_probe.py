@@ -40,6 +40,8 @@ def main():
     asg.kernels = d.get("kernels", [])
     plan = lower(g, asg)
     it = Interpreter(g, plan, rank, world, seeded_values(g, 0), asg)
+    torch.cuda.synchronize()
+    dist.barrier()                        # every peer's buffers initialized before any step can write its flags
     order = [t.id for t in it.issue]
     idx = {tid: i for i, tid in enumerate(order)}
     tasks = {t.id: t for t in plan.tasks}
