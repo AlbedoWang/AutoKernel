@@ -31,14 +31,24 @@ def _k_kbar(CNT, MINE, PTAB, ERR, R: tl.constexpr, W: tl.constexpr, LIMIT: tl.co
 
 class KernBarrier:
     """Stream-ordered cross-device barrier step: the peer reached the same step of the same
-    call => (stream order) all its earlier kernels are done (RAW and WAR on peer buffers)."""
+    call => (stream order) all its earlier kernels are done (RAW and WAR on peer buffers).
 
-    def __init__(self, pool, rank, W):
-        self.mine, peers = pool.flag_region(W)
-        self.ptab = torch.zeros(W, dtype=torch.int64, device="cuda")
+    Bound buffers are zero-initialized with the arena before execution. Do not reset flag regions when binding:
+    an earlier peer may already have signaled this barrier's first epoch.
+    """
+
+    def __init__(self, pool, rank, W, buffers=None):
+        if buffers is None:
+            self.mine, peers = pool.flag_region(W)
+            self.ptab = torch.zeros(W, dtype=torch.int64, device="cuda")
+            self.cnt = torch.zeros(1, dtype=torch.int32, device="cuda")
+        else:
+            self.mine, peers, self.ptab, self.cnt = buffers
+            if (self.mine.numel(), self.ptab.numel(), self.cnt.numel()) != (W, W, 1) \
+                    or (self.mine.dtype, self.ptab.dtype, self.cnt.dtype) != (torch.int32, torch.int64, torch.int32):
+                raise ValueError("barrier buffers differ from the world-size flag/table and scalar counter contract")
         for j, v in peers.items():
             self.ptab[j] = v.data_ptr()
-        self.cnt = torch.zeros(1, dtype=torch.int32, device="cuda")
         self.err, self.R, self.W = pool.err, rank, W
 
     def __call__(self):

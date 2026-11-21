@@ -61,11 +61,11 @@ class Symm:
         self.barrier = KernBarrier(self.pool, self.rank, self.world)
         self.one = torch.ones(1, dtype=torch.int32, device="cuda")       # constant epoch: flags compare >= 1
 
-    def new_barrier(self):
+    def new_barrier(self, buffers=None):
         """a barrier of its own (own flag words and arrival counter): barriers of different users launched on
         different streams can run concurrently inside a captured graph; one shared counter would pair the calls up
         in a different order on different ranks (deadlock)"""
-        return KernBarrier(self.pool, self.rank, self.world)
+        return KernBarrier(self.pool, self.rank, self.world, buffers)
 
     def tensor(self, shape, dtype, multicast=False):
         """(local tensor, {peer rank: view of the peer's copy}) [, multicast address]"""

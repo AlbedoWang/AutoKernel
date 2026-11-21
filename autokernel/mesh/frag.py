@@ -205,6 +205,8 @@ def op_frag(g, ops, tilings, edges, impl=None):
             allocations = [("workspace:ws", (max(1, spec["ws_floats"]),), "fp32", "local"),
                            ("workspace:cnt", (max(1, spec["cnt"]),), "int32", "local")]
             for i, name in enumerate(spec["inputs"]):
+                if spec.get("src_modes", {}).get(name) in ("peer_sum", "peer_axis"):
+                    allocations.append((f"peer:{i}", (g.mesh.world,), "int64", "local"))
                 if spec.get("src_modes", {}).get(name) != "lamport":
                     continue
                 port = next(p for p in ins if p.tensor == name)
@@ -213,6 +215,10 @@ def op_frag(g, ops, tilings, edges, impl=None):
                                    (("slots", (3 * g.mesh.world * n,), "bf16", "symm"),
                                     ("peers", (g.mesh.world,), "int64", "local"),
                                     ("meta", (4 + spec["grid"],), "int32", "local")))
+            if {"peer_sum", "peer_axis"} & set(spec.get("src_modes", {}).values()):
+                allocations.extend((("barrier:flags", (g.mesh.world,), "int32", "flags"),
+                                    ("barrier:peers", (g.mesh.world,), "int64", "local"),
+                                    ("barrier:counter", (1,), "int32", "local")))
         elif spec.get("kind") in ("skinny", "decode"):
             if spec["kind"] == "skinny":
                 from autokernel.codegen.skeletons.skinny import ws_floats
@@ -232,6 +238,8 @@ def op_frag(g, ops, tilings, edges, impl=None):
             words = len(spec["names"]) + 5 + sum(max(0, len(spec["shapes"][n]) - 1) for n in spec["names"]
                                                 if spec["io"][n] == "in" and n not in spec["rread"])
             allocations = [("workspace:args", (words,), "int64", "local")]
+            allocations.extend((f"peer:{i}", (g.mesh.world,), "int64", "local")
+                               for i, name in enumerate(spec["names"]) if name in spec["rread"])
             if spec.get("lamport"):
                 n = math.prod(spec["shapes"][spec["lamport"][0]])
                 allocations += [("lamport:slots", (3 * g.mesh.world * n,), "bf16", "symm"),
@@ -242,6 +250,7 @@ def op_frag(g, ops, tilings, edges, impl=None):
                 shared.append(("workspace:ws", owner))
             if any(p.mode in ("rread", "mc", "mcrs") for p in ins):
                 allocations.append(("workspace:meta", (2,), "int32", "local"))
+                allocations.append(("workspace:flag_peers", (g.mesh.world,), "int64", "local"))
                 shared.append(("workspace:meta", owner))
         if g.op_by_name(anchor).phase == "opt":
             allocations.append(("workspace:step", (), "fp32", "local"))

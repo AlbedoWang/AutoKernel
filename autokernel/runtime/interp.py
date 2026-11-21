@@ -836,14 +836,15 @@ class Interpreter:
             raise RuntimeError(f"{bid}: multicast access to a buffer outside the multicast-mapped symmetric arena")
         return self.mc_arena + off
 
-    def ptab(self, fl):
+    def ptab(self, fl, workspace=None):
         """int64 table of every rank's address of flag buffer `fl` (own entry unused) for in-kernel barriers"""
-        t = self.ptabs.get(fl)
+        key = (fl, workspace) if workspace is not None else fl
+        t = self.ptabs.get(key)
         if t is None:
-            t = torch.zeros(self.world, dtype=torch.int64, device=self.device)
+            t = self.buf[workspace] if workspace is not None else torch.zeros(self.world, dtype=torch.int64, device=self.device)
             for j, v in self.peer_flags[fl].items():
                 t[j] = v.data_ptr()
-            self.ptabs[fl] = t
+            self.ptabs[key] = t
         return t
 
     def all_parts(self, bid):
@@ -1203,10 +1204,17 @@ class Interpreter:
                 elif mode in ("peer_sum", "peer_axis"):   # every rank's copy (own + peers' views), in rank order
                     bid = a["ins"][n]
                     tabs = self.__dict__.setdefault("_gptab", {})
-                    if bid not in tabs:
-                        tabs[bid] = torch.tensor([self.buf[bid].data_ptr() if j == self.rank else self.peer_buf[bid][j].data_ptr()
-                                                  for j in range(self.world)], dtype=torch.int64, device=self.device)
-                    src[n] = dict(peer=tabs[bid].data_ptr(), n=self.world, self=self.rank)
+                    workspace = a.get("workspace", {}).get(f"peer:{sp['inputs'].index(n)}")
+                    key = workspace or bid
+                    if key not in tabs:
+                        ptrs_ = [self.buf[bid].data_ptr() if j == self.rank else self.peer_buf[bid][j].data_ptr()
+                                 for j in range(self.world)]
+                        if workspace is not None:
+                            tabs[key] = self.buf[workspace]
+                            tabs[key].copy_(torch.tensor(ptrs_, dtype=torch.int64, device="cpu"))
+                        else:
+                            tabs[key] = torch.tensor(ptrs_, dtype=torch.int64, device=self.device)
+                    src[n] = dict(peer=tabs[key].data_ptr(), n=self.world, self=self.rank)
             dst = {}
             for n, mode in (sp.get("dst_modes") or {}).items():
                 if mode == "progress":
@@ -1224,7 +1232,13 @@ class Interpreter:
         if {"peer_sum", "peer_axis"} & set((sp.get("src_modes") or {}).values()):
             bars = self.__dict__.setdefault("_task_barriers", {})          # its own barrier object (interp.run_task)
             if t.id not in bars:
-                bars[t.id] = self.symm.new_barrier()
+                workspace = a.get("workspace", {})
+                buffers = None
+                if "barrier:flags" in workspace:
+                    flags = workspace["barrier:flags"]
+                    buffers = (self.buf[flags], self.peer_flags[flags], self.buf[workspace["barrier:peers"]],
+                               self.buf[workspace["barrier:counter"]])
+                bars[t.id] = self.symm.new_barrier(buffers)
             bars[t.id]()                             # every rank's partial is complete before anyone reads it
         args = [tab[0], tab[1], tab[2]]
         if "persistent" in sp:
@@ -1312,12 +1326,18 @@ class Interpreter:
                         xs[n] = xs[n].view(tuple(sp["shapes"][n]))
                     continue
                 if n in rr:                                 # every rank's partial, in rank order
-                    key = ("rr", bufs[n])
+                    workspace = a.get("workspace", {}).get(f"peer:{sp['names'].index(n)}")
+                    key = ("rr", workspace or bufs[n])
                     tabt = self.ptabs.get(key)
                     if tabt is None:
                         own = self.buf[bufs[n]]
-                        tabt = torch.tensor([own.data_ptr() if j == self.rank else self.peer_buf[bufs[n]][j].data_ptr()
-                                             for j in range(self.world)], dtype=torch.int64, device=self.device)
+                        ptrs_ = [own.data_ptr() if j == self.rank else self.peer_buf[bufs[n]][j].data_ptr()
+                                 for j in range(self.world)]
+                        if workspace is not None:
+                            tabt = self.buf[workspace]
+                            tabt.copy_(torch.tensor(ptrs_, dtype=torch.int64, device="cpu"))
+                        else:
+                            tabt = torch.tensor(ptrs_, dtype=torch.int64, device=self.device)
                         self.ptabs[key] = tabt
                     ptrs.append(tabt.data_ptr())
                 else:
@@ -1356,7 +1376,8 @@ class Interpreter:
                     if "meta" not in k:
                         k["meta"] = torch.tensor([self.rank, self.world], dtype=torch.int32, device=self.device)
                     meta = k["meta"]
-                ptrs += [self.buf[fl].data_ptr(), self.ptab(fl).data_ptr(), self.symm.err.data_ptr(), meta.data_ptr()]
+                ptrs += [self.buf[fl].data_ptr(), self.ptab(fl, a.get("workspace", {}).get("workspace:flag_peers")).data_ptr(),
+                         self.symm.err.data_ptr(), meta.data_ptr()]
             elif sp.get("lamport"):
                 ptrs += self._lamport_slots(t, sp)
             else:

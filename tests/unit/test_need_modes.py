@@ -42,8 +42,9 @@ def compile_plan(general=True):
     return wd, g, p, sol, asg
 
 
-def test_materialized_and_remote_read_ports_remain_distinct():
-    _, g, p, sol, asg = compile_plan()
+@pytest.mark.parametrize("general", [True, False])
+def test_materialized_and_remote_read_ports_remain_distinct(general):
+    _, g, p, sol, asg = compile_plan(general)
     selected = [p.xfers[i] for key, i in sol["real"].items() if i is not None and key[0] == "X2_0"]
     assert {x.real.kind for x in selected} >= {"lib", "fused_consumer:remote_read"}
     asg = export.plan_from_json(json.loads(json.dumps(export.plan_to_json(asg))))

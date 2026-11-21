@@ -697,9 +697,18 @@ def test_general_workspaces_survive_export_and_program_binding(fixture):
             sp = a.get("spec", {})
             if sp.get("kind") != "general":
                 continue
-            for name, count, dtype in (("ws", sp["ws_floats"], "fp32"), ("cnt", sp["cnt"], "int32")):
-                b = plan.buffer(a["workspace"][f"workspace:{name}"])
-                assert (b.shape, b.dtype, b.space, b.init) == ((max(1, count),), dtype, "local", "zeros")
+            expected = {f"workspace:{name}": ((max(1, count),), dtype, "local")
+                        for name, count, dtype in (("ws", sp["ws_floats"], "fp32"), ("cnt", sp["cnt"], "int32"))}
+            peers = [i for i, n in enumerate(sp["inputs"]) if sp.get("src_modes", {}).get(n) in ("peer_sum", "peer_axis")]
+            expected.update({f"peer:{i}": ((g.mesh.world,), "int64", "local") for i in peers})
+            if peers:
+                expected.update({"barrier:flags": ((g.mesh.world,), "int32", "flags"),
+                                 "barrier:peers": ((g.mesh.world,), "int64", "local"),
+                                 "barrier:counter": ((1,), "int32", "local")})
+            assert set(a["workspace"]) == set(expected)
+            for name, (shape, dtype, space) in expected.items():
+                b = plan.buffer(a["workspace"][name])
+                assert (b.shape, b.dtype, b.space, b.init) == (shape, dtype, space, "zeros")
                 assert b.live == (0, len(plan.segments) - 1)
                 buffers.append(b)
     assert buffers
@@ -792,6 +801,8 @@ def test_ew_shared_workspaces_survive_export_and_binding(fixture):
             expected["workspace:ws"] = ((sp["col"]["ws_floats"],), "fp32")
         if task.args.get("rread") or task.args.get("mc"):
             expected["workspace:meta"] = ((2,), "int32")
+            expected["workspace:flag_peers"] = ((g.mesh.world,), "int64")
+        expected.update({f"peer:{i}": ((g.mesh.world,), "int64") for i, n in enumerate(sp["names"]) if n in sp["rread"]})
         for name, geometry in expected.items():
             b = plan.buffer(task.args["workspace"][name])
             assert (b.shape, b.dtype) == geometry
