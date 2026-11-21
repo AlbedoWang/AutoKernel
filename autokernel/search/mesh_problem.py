@@ -26,11 +26,11 @@ from autokernel.mesh.ir import Graph, Illegal, Layout, S, Tiling, alloc_bytes, b
 from autokernel.price.leaf import contention, op_time
 from autokernel.price.transfer import transfer_time
 
-from autokernel.search.caps import STREAM_CHUNKS, caps, chunks_fit, edge_layout, staged_rows_fit, legal, limit_op, mode_cap, source_matches
+from autokernel.search.caps import STREAM_CHUNKS, caps, edge_layout, legal, limit_op, mode_cap, source_matches
 from autokernel.price.steps import edge_time
 from autokernel.mesh.transfer import Transfer as BlockTransfer, derive_transfer
 from autokernel.mesh.placement import Place, xfer_place
-from autokernel.mesh.frag import Frag, KernelContract, edge_program, op_frag, xfer_frag
+from autokernel.mesh.frag import Frag, KernelContract, _template_gemm, edge_program, op_frag, xfer_frag
 from autokernel.mesh.ledger import live_segments, serial_scratch
 from autokernel.mesh.schedule import BLOCKING_KINDS, MEM_MODEL, Realization, opt_tiling, order, resident_bytes_per_elt
 
@@ -254,7 +254,7 @@ def build(g: Graph, m, tab, mem_cap=float("inf"), d_max=3, realizations=("lib", 
             kind, _, ch = d["mode"].partition(":")
             cap = mode_cap(kind)
             for src, p_seg in sources(t):
-                edge = cands[d["consumers"][0]].edge if kind == "slib" else None
+                edge = cands[d["consumers"][0]].edge if kind in ("slib", "stream") else None
                 if edge is not None and src != edge.ins[0].layout:
                     continue
                 if not source_matches(g, cap, t, src):
@@ -338,6 +338,8 @@ def async_segments(p, xf):
 
 
 def _candidate_waits(c):
+    if c.frag is not None:
+        return c.frag.waits
     if getattr(c, "provider", "lib") == "gen":
         cg = getattr(c.kernel, "codegen", None)
         if cg is not None:
@@ -606,20 +608,18 @@ def _add_edge_cands(g, op, t, c, pos, cands, by_op, fixed_inputs, realizations, 
     for ch in STREAM_CHUNKS:
         for cap in usable:
             src = edge_layout(g, cap, t0, c.ins[t0])
-            edge = None
-            if cap.impl == "lib":
-                try:
-                    edge = edge_program(g, t0, src, c.ins[t0], Realization(cap.realization, chunks=ch), ch,
-                                        KernelContract("lib", g.tensors[t0].axes, "rows"))
-                except Illegal:
-                    continue
-            elif cap.chunked and not chunks_fit(g, t0, src, ch):
+            kernel = None
+            try:
+                contract = KernelContract("lib", g.tensors[t0].axes, "rows")
+                if cap.impl == "tmpl":
+                    kernel = op_frag(g, (op.name,), {op.name: t}, {t0: cap.mode_str(ch)}, _template_gemm(g, op, t, m))
+                    contract = KernelContract(**dict(kernel.body.contract))
+                edge = edge_program(g, t0, src, c.ins[t0], Realization(cap.realization, chunks=ch), ch, contract)
+            except Illegal:
                 continue
-            if cap.impl == "tmpl" and not staged_rows_fit(g, t0, src, ch, flat=False):
-                continue                     # (the template GEMM waits per 128-row tile of the leading axis)
-            tf, link = edge_time(g, cap, op, t, t0, src, c.ins[t0], ch, m, tab, tm, frag=edge)
+            tf, link = edge_time(g, cap, op, t, t0, src, c.ins[t0], ch, m, tab, tm, frag=edge, kernel=kernel)
             add(Cand(n, t, pos[n], tf * cal(CAL_KEY[cap.mode]), dict(c.ins), dict(c.outs), dict(c.out_bytes),
-                     {t0: cap.mode_str(ch)}, link, edge=edge))
+                     {t0: cap.mode_str(ch)}, link, frag=kernel, edge=edge))
 
 
 

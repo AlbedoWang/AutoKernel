@@ -116,7 +116,7 @@ def test_batched_decode_records_the_backend_its_library_path_executes(monkeypatc
     assert frag.body.impl == ATTN_BACKEND
 
 
-def gather_plan(chunks):
+def gather_plan(chunks, provider="lib"):
     """The existing full-size C1 mechanism point, with each existing library chunk count selected."""
     from pathlib import Path
     from autokernel.price import machine as PM
@@ -126,10 +126,11 @@ def gather_plan(chunks):
     g, _ = workload(data["workload"])
     old = export.plan_from_json(data)
     m, tab = PM.load("h100x8")
+    mode = "slib" if provider == "lib" else "stream"
     def choose(g, cands, by_op, pos, fixed):
-        cands[:] = [c for c in cands if c.modes == {"X": f"slib:{chunks}"}]
+        cands[:] = [c for c in cands if c.modes == {"X": f"{mode}:{chunks}"}]
         by_op["gemm"] = list(range(len(cands)))
-    p = mesh_problem.build(g, m, tab, realizations=("lib", "stream_lib"), output_layouts=old.output_layouts,
+    p = mesh_problem.build(g, m, tab, realizations=("lib", "stream_lib", "fused_stream"), output_layouts=old.output_layouts,
                           input_layouts=old.input_layouts, tiling_filter=lambda op, tl: tl == old.tilings[op.name],
                           extra_candidates=choose)
     return data, g, p, milp.solve(p)
@@ -137,13 +138,14 @@ def gather_plan(chunks):
 
 @pytest.mark.parametrize("chunks", [1, 2, 4])
 @pytest.mark.parametrize("steps", [False, True])
-def test_gather_search_export_assembly_and_memory(chunks, steps, monkeypatch):
+@pytest.mark.parametrize("provider", ["lib", "template"])
+def test_gather_search_export_assembly_and_memory(chunks, steps, provider, monkeypatch):
     from dataclasses import replace
     from autokernel.mesh.schedule import memory_profile
     from autokernel.runtime.alloc import allocate
     from autokernel.search import mesh_problem, milp
     monkeypatch.setenv("AK_STEP_EXEC", "1" if steps else "0")
-    _, g, p, sol = gather_plan(chunks)
+    _, g, p, sol = gather_plan(chunks, provider)
     assert sol is not None
     asg = export.from_solution(p, sol)
     saved = export.plan_from_json(json.loads(json.dumps(export.plan_to_json(asg), sort_keys=True)))
@@ -156,7 +158,12 @@ def test_gather_search_export_assembly_and_memory(chunks, steps, monkeypatch):
     assert plan.to_json() == lower(g, replace(saved, real={})).to_json()
     task, = [t for t in plan.tasks if "edge" in t.args]
     assert frag_from_json(task.args["edge"]) == edge
-    assert (task.kind == "steps") == steps
+    assert (task.kind == "steps") == (steps and provider == "lib")
+    if provider == "template":
+        kernel, = [t for t in plan.tasks if t.kind == "tgemm"]
+        assert frag_from_json(kernel.args["frag"]) == p.cands[sol["pick"]["gemm"]].frag
+        monkeypatch.setenv("AK_MACHINE", "h200x2")
+        assert plan.to_json() == lower(g, replace(saved, tilings={}, real={}, modes={})).to_json()
     allocated = [b for b in plan.buffers if not b.alias and b.space in ("symm", "flags")]
     _, arena, _ = allocate(allocated, len(plan.segments))
     assert sum(arena.values()) == sum(b.bytes for b in edge.buffers)
@@ -191,7 +198,48 @@ def test_gather_rejects_invalid_chunks(chunks):
                      KernelContract("lib", g.tensors["X"].axes, "rows"))
 
 
-def gather_layers():
+def template_measured_plan():
+    """C1 at the exact replicated GEMM shape of the shipped H200 template measurement."""
+    from autokernel.mesh.ir import replicated
+    from autokernel.price import machine as PM
+    from autokernel.price.leaf import leaf_key, measured
+    from autokernel.search import mesh_problem, milp
+    from autokernel.workloads.registry import workload
+    key = "tgemm|einsum||False|1024x8192:bf16:m,k|8192x10240:bf16:k,n"
+    row = measured("h200").rows[key]
+    M, K = row["shapes"]["X"]
+    N = row["shapes"]["W"][1]
+    # C1's N is the per-rank column count; this replicated candidate must match the measured total N.
+    wd = dict(kind="single", case="C1", shape=dict(M=M, K=K, N=N // 8), world=8, mesh=[8])
+    g, kw = workload(wd)
+    kw["output_layouts"] = {t: replicated(g, t) for t in g.outputs}
+    def choose(g, cands, by_op, pos, fixed):
+        cands[:] = [c for c in cands if c.modes == {"X": "stream:1"}]
+        by_op["gemm"] = list(range(len(cands)))
+    m, tab = PM.load("h100x8")
+    p = mesh_problem.build(g, m, tab, realizations=("lib", "fused_stream"), extra_candidates=choose,
+                          tiling_filter=lambda op, tl: not tl.map, **kw)
+    sol = milp.solve(p)
+    assert sol is not None
+    assert "tgemm|" + leaf_key(g, g.op_by_name("gemm"), p.cands[sol["pick"]["gemm"]].tiling) == key
+    data = export.plan_to_json(export.from_solution(p, sol))
+    data.update(workload=wd, machine=m.name, pred_us=sol["obj"] * 1e6, pred_peak_bytes=max(sol["mem"]))
+    return g, data, tuple(row["cfg"])
+
+
+def test_template_machine_configuration_survives_export(monkeypatch):
+    g, data, h200_config = template_measured_plan()
+    asg = export.plan_from_json(json.loads(json.dumps(data)))
+    plan = lower(g, asg)
+    task, = [t for t in plan.tasks if t.kind == "tgemm"]
+    assert tuple(task.args["tgemm"]["cfg"]) != h200_config
+    selected, = [f for f in asg.frags if f.kind == "op"]
+    assert tuple(task.args["tgemm"]["cfg"]) == dict(selected.body.args)["cfg"] != h200_config
+    monkeypatch.setenv("AK_MACHINE", "h200x2")
+    assert plan.to_json() == lower(g, asg).to_json()
+
+
+def gather_layers(provider="lib"):
     """Llama's real Q/K/V consumers share a produced residual; V keeps a separate materialized port."""
     from autokernel.mesh import candidates
     from autokernel.mesh.ir import BLOCK, replicated
@@ -201,18 +249,23 @@ def gather_layers():
     from autokernel.workloads.registry import workload
     wd = dict(kind="llama", L=1, sizes=dict(B=8, S=64, e=256, h=8, d=32, f=512),
               fwd_only=True, world=8, mesh=[8])
+    if provider == "template":
+        # The existing chunk-legality GQA graph with B=32: Q and K have different N, and share gathered batch rows.
+        from tests.unit.test_caps_chunks import SIZES
+        wd["sizes"] = dict(SIZES, B=32)
     g, _ = workload(wd)
     chosen = {}
     for op in g.ops:
-        axis = "b" if op.name == "norm1_0" else "h" if op.name in ("q_0", "k_0", "v_0") else None
+        axis = "b" if op.name == "norm1_0" else "h" if provider == "lib" and op.name in ("q_0", "k_0", "v_0") else None
         chosen[op.name] = next(t for t in candidates.tilings(g, op)
                                if t.map == ((("u", axis, BLOCK),) if axis else ()))
     def choose(g, cands, by_op, pos, fixed):
-        cands[:] = [c for c in cands if c.modes == ({"Xn_0": "slib:1"} if c.op in ("q_0", "k_0") else {})]
+        mode = "slib:1" if provider == "lib" else "stream:1"
+        cands[:] = [c for c in cands if c.modes == ({"Xn_0": mode} if c.op in ("q_0", "k_0") else {})]
         for n in by_op:
             by_op[n] = [i for i, c in enumerate(cands) if c.op == n]
     m, tab = PM.load("h100x8")
-    p = mesh_problem.build(g, m, tab, realizations=("lib", "stream_lib"), extra_candidates=choose,
+    p = mesh_problem.build(g, m, tab, realizations=("lib", "stream_lib", "fused_stream"), extra_candidates=choose,
                           input_layouts={t: replicated(g, t) for t in g.inputs},
                           output_layouts={t: replicated(g, t) for t in g.outputs},
                           resident_filter=lambda w, l: all(st.kind == "R" for _, st in l.per_unit),
@@ -229,9 +282,10 @@ def gather_layers():
 
 
 @pytest.mark.parametrize("steps", [False, True])
-def test_gather_shared_and_materialized_ports_survive_model_linking(steps, monkeypatch):
+@pytest.mark.parametrize("provider", ["lib", "template"])
+def test_gather_shared_and_materialized_ports_survive_model_linking(steps, provider, monkeypatch):
     monkeypatch.setenv("AK_STEP_EXEC", "1" if steps else "0")
-    g, linked = gather_layers()
+    g, linked = gather_layers(provider)
     asg = export.plan_from_json(json.loads(json.dumps(linked, sort_keys=True)))
     plan = lower(g, asg)
     edges = [f for f in asg.frags if f.body.impl == "edge"]

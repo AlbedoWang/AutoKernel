@@ -210,7 +210,8 @@ def derive_transfers(g: Graph, asg: Assignment):
         ports = {p.tensor: p.layout for p in op_frags[n].ins} if n in op_frags else {}
         for i in op.inputs:
             dst = ports[i] if ports else layout_of(g, i, t, "in")
-            mode = (asg.modes or {}).get(n, {}).get(i, "")
+            mode = next((p.mode for p in op_frags[n].ins if p.tensor == i and p.mode != "mat"), "") if n in op_frags \
+                else (asg.modes or {}).get(n, {}).get(i, "")
             if i in pushed and (pushed[i].frag is not None or dst != pushed[i].dst or mode):
                 pushed[i].consumers.append(n)
                 if pushed[i].frag is None:

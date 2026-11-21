@@ -5,7 +5,7 @@ Other absorbed edges, generated windows, routed collectives and Lamport kernels 
 """
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field, fields
+from dataclasses import asdict, dataclass, field, fields, replace
 import hashlib
 import json
 
@@ -113,8 +113,18 @@ def xfer_frag(g, tensor, src, dst, real, p_seg, cons_segs, phases, periodic=Fals
                 (("mesh", g.mesh.dims), ("dtype", g.tensors[tensor].dtype)))
 
 
+def _template_gemm(g, op, tiling, m):
+    """Select the template configuration from the same machine table used to price it."""
+    from autokernel.paths import host
+    from autokernel.price.leaf import leaf_key, measured
+    table = measured(host(m.name))
+    key = "tgemm|" + leaf_key(g, op, tiling)
+    return LibCall("tgemm", (("cfg", tuple(table.cfg(key) or (128, 256, 64, 8, 3))),
+                             ("nsm", m.gpu.sms), ("measured_s", table.t.get(key))))
+
+
 def op_frag(g, ops, tilings, edges, impl=None):
-    """Construct an ordinary library leaf; absorbed edges, serial work and generated windows have separate bodies.
+    """Construct a library leaf or a staged GEMM template; serial work and generated windows have separate bodies.
 
     Output declarations own their allocation footprint. Consumer bindings extend their initial lifetime; library
     workspaces and optimizer state still need to join the common ledger.
@@ -124,18 +134,55 @@ def op_frag(g, ops, tilings, edges, impl=None):
     from autokernel.mesh.schedule import order
     from autokernel.mesh.shapes import tile_shape
     from autokernel.runtime.dispatch import leaf_dispatch
-    if len(ops) != 1 or edges:
+    template = isinstance(impl, LibCall) and impl.impl == "tgemm"
+    if len(ops) != 1 or (edges and not template):
         raise Illegal("ordinary library fragment requires one op without absorbed edges")
     op = g.op_by_name(ops[0])
     tiling = tilings[op.name]
     if tiling.mesh_serial:
         raise Illegal(f"{op.name}: serial work requires its step program")
     seg = order(g).index(op.name)
-    ins = tuple(Port(t, layout_of(g, t, tiling, "in")) for t in op.inputs)
+    ins = tuple(Port(t, layout_of(g, t, tiling, "in"), edges.get(t, "mat")) for t in op.inputs)
     outs = tuple(Port(t, layout_of(g, t, tiling, "out")) for t in op.outputs)
     outputs = tuple((p.tensor, tile_shape(g, p.layout), g.tensors[p.tensor].dtype) for p in outs)
     buffers = tuple(BufferSpec(p.tensor, alloc_bytes(g, p.layout), "local", ("seg", seg, seg)) for p in outs
                     if op.phase != "opt")
+    if template:
+        import math
+        from autokernel.kernel.lower_ops import _leaf_axes, local_sizes
+        from autokernel.search.caps import gemm_natural
+        if not gemm_natural(g, op) or len(outs) != 1 or set(edges) != {op.inputs[0]}:
+            raise Illegal(f"{op.name}: staged template requires a natural GEMM and one gathered row operand")
+        mode = edges[op.inputs[0]]
+        if not mode.startswith("stream:") or not mode[7:].isdigit() or int(mode[7:]) < 1:
+            raise Illegal(f"{op.name}: invalid staged template mode {mode}")
+        if any(g.tensors[p.tensor].dtype != "bf16" for p in (*ins, *outs)):
+            raise Illegal(f"{op.name}: TMA template requires bf16 operands and output")
+        aa, ba, oa = (_leaf_axes(g, t, op) for t in (*op.inputs, op.outputs[0]))
+        ma, ka, na = (tuple(a for a in aa if a not in ba), tuple(a for a in aa if a in ba and a not in oa),
+                      tuple(a for a in ba if a not in aa))
+        if aa != ma + ka or oa != ma + na or ba not in (ka + na, na + ka):
+            raise Illegal(f"{op.name}: template operands require contiguous M, N and K axis groups")
+        sizes = local_sizes(g, ops, tilings)
+        M, N, K = (math.prod(sizes[a] for a in axes) for axes in (ma, na, ka))
+        args = dict(impl.args)
+        cfg = args["cfg"]
+        if len(cfg) != 5 or any(v <= 0 for v in cfg):
+            raise Illegal(f"{op.name}: invalid template configuration {cfg}")
+        bm = cfg[0]
+        chunks = int(mode[7:])
+        source = tile_shape(g, ins[0].layout)
+        if M % g.mesh.world or (M // g.mesh.world) % (bm * chunks):
+            raise Illegal(f"{op.name}: gathered row chunks must contain whole {bm}-row template tiles")
+        shapes = tuple((p.tensor, tile_shape(g, p.layout)) for p in ins)
+        if math.prod(shapes[0][1]) != M * K or math.prod(shapes[1][1]) != K * N or math.prod(outputs[0][1]) != M * N:
+            raise Illegal(f"{op.name}: template matrix geometry differs from its ports")
+        contract = KernelContract("tmpl", g.tensors[op.inputs[0]].axes, "staged", bm // math.gcd(bm, M // source[0]))
+        args.update(op=op.name, tiling=tiling, outputs=outputs, inputs=shapes, M=M, N=N, K=K, b_transpose=ba == na + ka,
+                    t_per_block=M // g.mesh.world // bm, ch_t=M // g.mesh.world // bm // chunks)
+        return Frag("op", (op.name,), Place(seg, (seg,), (seg,)), ins, outs,
+                    LibCall("tgemm", tuple(args.items()), tuple(asdict(contract).items())), None, buffers,
+                    frozenset((op.inputs[0],)), (("mesh", g.mesh.dims), ("sms", args["nsm"])))
     return Frag("op", (op.name,), Place(seg, (seg,), (seg,)), ins, outs,
                 LibCall(impl or leaf_dispatch(g, op, tiling), (("op", op.name), ("tiling", tiling), ("outputs", outputs))),
                 None, buffers, frozenset(), (("mesh", g.mesh.dims), ("lib_only", os.environ.get("AK_LIB_ONLY") == "1")))
@@ -154,22 +201,22 @@ def edge_program(g, tensor, src, dst, real, chunks, contract):
     from autokernel.mesh.steps import gather_program, scatter_program
     from autokernel.runtime.alloc import _ceil
     from autokernel.search.caps import edge_layout, mode_cap
-    gather = real.kind == "fused_consumer:stream_lib"
+    gather = real.kind in ("fused_consumer:stream_lib", "fused_consumer:stream")
     push = real.kind in ("fused_producer:push_lib", "fused_producer:push")
     library = real.kind.endswith("_lib")
     generated = contract.impl == "gen" and push and not library
     if not (gather or push) or (not generated and contract.impl != ("lib" if library else "tmpl")) \
-            or contract.hook != ("rows" if library else "progress"):
+            or contract.hook != ("rows" if library else "staged" if gather else "progress"):
         raise Illegal(f"{tensor}: unsupported edge contract {contract} for {real.kind}")
     from autokernel.kernel.lower_ops import _leaf_axes
     storage = _leaf_axes(g, tensor) if generated else g.tensors[tensor].axes
     if contract.storage != storage or (library and (contract.row_tile, contract.col_tile) != (1, 1)):
         raise Illegal(f"{tensor}: row hook requires the tensor's storage order")
-    if not library and not generated and ((contract.row_tile, contract.col_tile) != (128, 256) or chunks != 1):
+    if push and not library and not generated and ((contract.row_tile, contract.col_tile) != (128, 256) or chunks != 1):
         raise Illegal(f"{tensor}: counting GEMM template requires its 128 x 256 tile and one chunk")
     if chunks < 1 or chunks != real.chunks:
         raise Illegal(f"{tensor}: invalid row chunk count {chunks}")
-    cap = mode_cap("slib") if gather else mode_cap("plib" if library else "push", "out")
+    cap = mode_cap("slib" if library else "stream") if gather else mode_cap("plib" if library else "push", "out")
     if (edge_layout(g, cap, tensor, dst) != src if gather else edge_layout(g, cap, tensor, src) != dst):
         raise Illegal(f"{tensor}: {cap.mode} requires leading-axis block shards and its declared full layout")
     tr = derive_transfer(g, tensor, src, dst)
@@ -180,7 +227,7 @@ def edge_program(g, tensor, src, dst, real, chunks, contract):
     rows = block[0]
     if rows % chunks:
         raise Illegal(f"{tensor}: {rows} rows not divisible into {chunks} chunks")
-    if not generated and rows % contract.row_tile:
+    if not generated and (contract.row_tile < 1 or rows % (contract.row_tile * (chunks if gather else 1))):
         raise Illegal(f"{tensor}: {rows} rows are not whole {contract.row_tile}-row tiles")
     if generated:
         if chunks != 1 or len(contract.shape) != len(storage) or any(n <= 0 for n in contract.shape):
@@ -202,7 +249,7 @@ def edge_program(g, tensor, src, dst, real, chunks, contract):
                        ("recv", ((g.mesh.world - 1) * rows,) + block[1:], dtype, "symm"),
                        ("output", block, dtype, "symm" if alias else "local"))
     allocations += (("flags", ((g.mesh.world - 1) * chunks,), "int32", "flags"),)
-    if not library:
+    if push and not library:
         allocations += (("progress", (g.mesh.world,), "int32", "flags"),)
     buffers = tuple(BufferSpec(n, 0 if n == "output" and alias else _ceil(math.prod(s) * DTYPE_BYTES[d]), space, ("xfer",))
                     for n, s, d, space in allocations)
@@ -218,6 +265,10 @@ def edge_program(g, tensor, src, dst, real, chunks, contract):
             args.update(tiles_per_block=count, progress_rows=progress_rows)
     key = (tensor, "fwd", str(src), str(dst),
            (real.kind, real.depth, real.chunks, real.deferred, real.sync), -1, 0, 0)
+    if gather and not library:
+        # Consumers keep their tile contracts in their own op fragments. The shared CE copies and flags depend
+        # only on storage rows/chunks, so consumers with different legal GEMM tiles share this same body.
+        contract = replace(contract, row_tile=1)
     return Frag("xfer", key, Place(0, (0,), (0,)), (Port(tensor, src),),
                 (Port(tensor, dst, cap.mode_str(chunks)),), LibCall("edge", tuple(args.items()), tuple(asdict(contract).items())),
                 (gather_program if gather else scatter_program)(g, tr, chunks, rows), buffers, frozenset(),

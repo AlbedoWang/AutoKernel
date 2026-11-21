@@ -167,8 +167,11 @@ def kernel_program_time(P, m, t_body, mover, fixed=0.0, local_bytes=0.0, recv_me
 TEMPLATE_RATIO = 1.08           # measured TMA-template GEMM / cuBLAS ratio (1.02-1.14 on H200 at W1 shapes)
 
 
-def template_gemm_time(g, op, tiling, m, t_gemm_lib):
+def template_gemm_time(g, op, tiling, m, t_gemm_lib, frag=None):
     """measured TMA template time for this exact local GEMM if present, else lib time x TEMPLATE_RATIO"""
+    if frag is not None:
+        t = dict(frag.body.args)["measured_s"]
+        return t if t is not None else t_gemm_lib * TEMPLATE_RATIO
     from autokernel.price.leaf import leaf_key, measured
     mm = measured(m.name.split("x")[0] if hasattr(m, "name") else "h200")
     t = mm.t.get("tgemm|" + leaf_key(g, op, tiling)) if mm.t else None
@@ -191,7 +194,7 @@ def lamport_fixed(m):
     return hc["fixed_s"] if hc else sync_latency(m, "flag_poll", 1.5e-6)
 
 
-def edge_time(g, cap, op, tiling, t, other, lay, chunks, m, tab, t_lib, static_src=None, frag=None):
+def edge_time(g, cap, op, tiling, t, other, lay, chunks, m, tab, t_lib, static_src=None, frag=None, kernel=None):
     """(seconds, link seconds) of op's library (cap.impl lib: host engine, one library call per step) or template
     (tmpl: kernel engine) kernel absorbing the transfer of tensor t between `other` and `lay` (the capability row's two
     ends: search/caps.edge_layout).  t_lib: op's library time under `tiling`.  static_src: the peers' source is
@@ -217,7 +220,7 @@ def edge_time(g, cap, op, tiling, t, other, lay, chunks, m, tab, t_lib, static_s
             comp = {r: [gemm_rows_time(g, op, tiling, m, tab, max(1, st.rows)) + launch for st in steps]
                     for r, steps in P.steps.items()}
             return program_time(P, m, comp, "ce", B=10 ** 9, n=W, fixed=fixed)
-        return kernel_program_time(P, m, template_gemm_time(g, op, tiling, m, t_lib), "ce", fixed=fixed, recv_merge=False)
+        return kernel_program_time(P, m, template_gemm_time(g, op, tiling, m, t_lib, kernel), "ce", fixed=fixed, recv_merge=False)
     if cap.pattern == "reduce_scatter":
         if frag is not None:
             P = frag.steps

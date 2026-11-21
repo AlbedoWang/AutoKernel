@@ -206,57 +206,39 @@ class Lowering:
         blocks are CE-copied in chunks into their slots (one mem-op flag per chunk); consumer GEMMs read G and
         spin on the flags of foreign blocks; other consumers read G after the last chunk landed."""
         g = self.g
-        W = g.mesh.world
         if p.kind != "all_gather" or axis_dim(g, tr.tensor, p.axis) != 0 or p.dist != "block":
             raise RuntimeError(f"fused stream realization needs a leading-axis block all-gather: {tr.rs.describe()}")
         c0, c1 = min(tr.c_segs), max(tr.c_segs)
-        chunks = max(1, tr.real.chunks)
         src = self.bufs[sb]
         if src.alias:
             raise RuntimeError(f"{sb} already aliased")
-        edge = desc = None
-        if lib:
-            from dataclasses import replace
-            from autokernel.mesh.frag import KernelContract, edge_program, frag_to_json
-            edge = tr.frag or edge_program(g, tr.tensor, tr.src, tr.dst, tr.real, tr.real.chunks,
-                                           KernelContract("lib", g.tensors[tr.tensor].axes, "rows"))
-            if tr.frag is None:
-                edge = replace(edge, key=(tr.tensor, tr.phase, *edge.key[2:5], tr.p_seg, c0, c1),
-                               place=xfer_place(tr.p_seg, c0, c1, tr.real, [g.op_by_name(n).phase for n in self.seq]))
-            desc = dict(edge.body.args)
-            if dict(edge.env)["mesh"] != g.mesh.dims or dict(edge.env)["dtype"] != g.tensors[tr.tensor].dtype:
-                raise ValueError(f"{tr.tensor}: gather fragment mesh or dtype differs from assembly")
-            if tuple(src.shape) != desc["source_shape"]:
-                raise ValueError(f"{tr.tensor}: gather source shape differs from its constructed port")
-            chunks, block_rows = desc["chunks"], desc["block_rows"]
-            allocations = {n: (shp, dtype, space) for n, shp, dtype, space in desc["allocations"]}
-        else:
-            block_rows = src.shape[0]
-            if block_rows % chunks:
-                raise RuntimeError(f"{block_rows} rows not divisible into {chunks} chunks")
+        from dataclasses import replace
+        from autokernel.mesh.frag import KernelContract, edge_program, frag_to_json
+        edge = tr.frag or edge_program(g, tr.tensor, tr.src, tr.dst, tr.real, tr.real.chunks,
+                                       KernelContract("lib" if lib else "tmpl", g.tensors[tr.tensor].axes,
+                                                      "rows" if lib else "staged"))
+        if tr.frag is None:
+            edge = replace(edge, key=(tr.tensor, tr.phase, *edge.key[2:5], tr.p_seg, c0, c1),
+                           place=xfer_place(tr.p_seg, c0, c1, tr.real, [g.op_by_name(n).phase for n in self.seq]))
+        desc = dict(edge.body.args)
+        if dict(edge.env)["mesh"] != g.mesh.dims or dict(edge.env)["dtype"] != g.tensors[tr.tensor].dtype:
+            raise ValueError(f"{tr.tensor}: gather fragment mesh or dtype differs from assembly")
+        if tuple(src.shape) != desc["source_shape"]:
+            raise ValueError(f"{tr.tensor}: gather source shape differs from its constructed port")
+        chunks, block_rows = desc["chunks"], desc["block_rows"]
         stg = f"X:{tr.tensor}@{tr.dst}#{c0}:G"
         first = min(src.live[0], c0)
-        shape = allocations["staging"][0] if desc is not None else (W * block_rows,) + tuple(src.shape[1:])
-        self.bufs[stg] = Buffer(stg, shape, src.dtype, (first, c1), "staging", "symm",
-                                "", str(tr.dst), tr.tensor)
+        self.edge_buffer(edge, "staging", stg, (first, c1), "staging")
         src.alias = (stg, "rank_block", block_rows)
         src.space = "symm"
         self.touch(sb, src.live[1])                 # G lives as long as the aliased source is read
         fl = f"F:{tr.tensor}@{tr.dst}#{c0}"
-        flags_shape = allocations["flags"][0] if desc is not None else ((W - 1) * chunks,)
-        self.bufs[fl] = Buffer(fl, flags_shape, "int32", (c0, c1), "flags", "flags", "zeros", "", tr.tensor)
-        if edge is not None:
-            from autokernel.runtime.alloc import _ceil
-            for name, bid in (("staging", stg), ("flags", fl)):
-                declared = next(b for b in edge.buffers if b.name == name)
-                if _ceil(self.bufs[bid].nbytes) != declared.bytes or self.bufs[bid].space != declared.space:
-                    raise ValueError(f"{tr.tensor}: {name} differs from its gather buffer declaration")
+        self.edge_buffer(edge, "flags", fl, (c0, c1), "flags")
         self.touch(sb, c1)
         deps = [stask] if stask else []
         # a graph input is never rewritten: the peer's block is always complete and never overwritten, so no
         # cross-rank barrier before the pulls and no step-end barrier for it
         static_src = src.init.startswith("input:")
-        rows = block_rows // chunks
         if static_src:
             bar = None
             last = None
@@ -264,9 +246,7 @@ class Lowering:
             bar = f"T:{stg}:bar"
             self.tasks.append(Task(bar, "barrier", c0, c0, "comm", deps, dict(kind="kernel"), calib_key="barrier:kernel"))
             last = bar
-        copies = desc["copies"] if desc is not None else tuple((s, c * rows, rows, s * chunks + c)
-                                                              for s in range(W - 1) for c in range(chunks))
-        for slot, row0, count, flag_index in copies:
+        for slot, row0, count, flag_index in desc["copies"]:
             ci = flag_index % chunks
             tid = f"T:{stg}:cp{slot}_{ci}"
             self.tasks.append(Task(tid, "ce_chunk", c0, c0, "comm", ([last] if last else list(deps)),
@@ -275,7 +255,7 @@ class Lowering:
                                    calib_key=f"copy:ce:{tr.tensor}:c{chunks}"))
             last = tid
         cons_ops = [c for c in tr.consumers if not c.startswith("out:")]
-        if desc is not None and desc["step_exec"] and cons_ops:
+        if desc["step_exec"] and cons_ops:
             # one `steps` task at the first consumer runs the copies and its row-chunk GEMMs (runtime/step_exec.py): drop
             # the per-chunk copies and the barrier just emitted; later consumers read G after that task
             drop = {t.id for t in self.tasks if t.args.get("G") == stg and t.kind == "ce_chunk"} | ({bar} if bar else set())
@@ -292,8 +272,7 @@ class Lowering:
             return self.holders[tr.port]
         self.holders[tr.port] = (stg, last, c0, tr.phase)
         chunk_tasks = [t.id for t in self.tasks if t.kind == "ce_chunk" and t.args.get("G") == stg]
-        if edge is not None:
-            next(t for t in self.tasks if t.id == chunk_tasks[0]).args["edge"] = frag_to_json(edge)
+        next(t for t in self.tasks if t.id == chunk_tasks[0]).args["edge"] = frag_to_json(edge)
         self.streamed[tr.port] = dict(stg=stg, flags=fl, chunks=chunks, block_rows=block_rows,
                                                    first_task=bar, last_task=last, c_last=c1, lib=lib,
                                                    chunk_tasks=chunk_tasks, static=static_src)
@@ -677,6 +656,8 @@ class Lowering:
             til = self._walk_tiling(g, asg, op)
             modes = (asg.modes or {}).get(n, {})
             frag = self.op_frags.get(n)
+            if frag is not None:
+                modes = {p.tensor: p.mode for p in frag.ins if p.mode != "mat"}
             pushed = any(tr.producer == n for tr in self.pending_pushes)
             if frag is not None and pushed:
                 raise ValueError(f"{n}: an ordinary library fragment cannot also own a pushed edge")
@@ -816,13 +797,14 @@ class Lowering:
                 if can_fuse and not later:
                     # depends on the barrier only; the kernel spins on the chunk flags itself
                     deps = [d for d in deps if d != sd["last_task"]] + ([sd["first_task"]] if sd["first_task"] else [])
-                    cfg = None
-                    try:                                    # tile configuration measured for this exact local GEMM
-                        from autokernel.price.leaf import leaf_key, measured
-                        cfg = measured().cfg("tgemm|" + leaf_key(g, op, til))
-                    except Exception:  # noqa: BLE001
-                        cfg = None
-                    args.update(tgemm=dict(G=sd["stg"], flags=sd["flags"], chunks=sd["chunks"], block_rows=sd["block_rows"], cfg=cfg))
+                    from autokernel.mesh.frag import _template_gemm, frag_to_json, op_frag
+                    if frag is None or frag.body.impl != "tgemm":
+                        from autokernel.price.machine import load
+                        machine, _ = load()
+                        frag = op_frag(g, (n,), {n: til}, {t0: f"stream:{sd['chunks']}"}, _template_gemm(g, op, til, machine))
+                    args.update(frag=frag_to_json(frag),
+                                tgemm=dict(G=sd["stg"], flags=sd["flags"], chunks=sd["chunks"], block_rows=sd["block_rows"],
+                                           cfg=dict(frag.body.args)["cfg"]))
                     self.tasks.append(Task(f"O:{n}", "tgemm", s, s, "sm", sorted(set(deps)), args,
                                            calib_key=f"tgemm:{til.describe()}:c{sd['chunks']}"))
                     continue

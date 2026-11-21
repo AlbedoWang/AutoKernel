@@ -114,7 +114,7 @@ class Interpreter:
         """values: global (unsharded) tensors for parameters and inputs, identical on every rank"""
         self.g, self.plan, self.rank, self.world, self.asg = g, plan, rank, world, asg
         from autokernel.mesh.frag import frag_from_json
-        self.op_frags = {t.id: frag_from_json(t.args["frag"]) for t in plan.tasks if t.kind in ("op", "serial") and "frag" in t.args}
+        self.op_frags = {t.id: frag_from_json(t.args["frag"]) for t in plan.tasks if t.kind in ("op", "serial", "tgemm") and "frag" in t.args}
         for task in plan.tasks:
             if "edge" in task.args:
                 f = frag_from_json(task.args["edge"])
@@ -124,6 +124,10 @@ class Interpreter:
                     raise ValueError(f"{f.key}: edge execution environment differs from its constructed fragment")
         for f in self.op_frags.values():
             env = dict(f.env)
+            if f.body.impl == "tgemm":
+                if env["mesh"] != g.mesh.dims or env["sms"] != torch.cuda.get_device_properties(device).multi_processor_count:
+                    raise ValueError(f"{f.key}: template execution environment differs from its constructed fragment")
+                continue
             if env["mesh"] != g.mesh.dims or env["lib_only"] != (_os.environ.get("AK_LIB_ONLY") == "1"):
                 raise ValueError(f"{f.key}: library execution environment differs from its constructed fragment")
         self.device = torch.device(device)
@@ -695,31 +699,30 @@ class Interpreter:
         """template GEMM reading a gathered buffer whose foreign blocks arrive chunk by chunk"""
         from autokernel.runtime.triton.gemm_tma import GemmTMA
         a = t.args
+        desc = dict(self.op_frags[t.id].body.args)
         op = self.g.op_by_name(a["op"])
         tg = a["tgemm"]
         G, flags = self.buf[tg["G"]], self.buf[tg["flags"]]
         b_t = op.inputs[1]
         B = self._input(a["ins"][b_t], a.get("views", {}).get(b_t, {}))
         C = self.buf[a["outs"][op.outputs[0]]]
-        M = G.shape[0]
-        K = G.numel() // M
+        M, N, K = (desc[k] for k in ("M", "N", "K"))
+        for name, shape in desc["inputs"]:
+            value = G if name == op.inputs[0] else B
+            if tuple(value.shape) != shape:
+                raise ValueError(f"{op.name}: template input {name} differs from its constructed shape")
         A2 = G.reshape(M, K)
-        if B.dim() != 2:
-            B = B.reshape(B.shape[0], -1) if B.shape[0] == K else B.reshape(-1, B.shape[-1])
-        if B.shape[0] != K:
-            B = B.t()
-        N = B.shape[1]
+        B = B.reshape(N, K).t() if desc["b_transpose"] else B.reshape(K, N)
         C2 = C.reshape(M, N)
-        cfg = tuple(tg.get("cfg") or (128, 256, 64, 8, 3))
-        key = (M, N, K) + cfg
+        cfg = desc["cfg"]
+        key = (M, N, K, desc["nsm"]) + cfg
         gm = self.gemms.get(key)
         if gm is None:
             bm, bn, bk, warps, stages = cfg
-            gm = GemmTMA(M, N, K, bm, bn, bk, warps, stages, 8, False, a_mode=2)
+            gm = GemmTMA(M, N, K, bm, bn, bk, warps, stages, 8, False, a_mode=2, nsm=desc["nsm"])
             self.gemms[key] = gm
         block_rows = tg["block_rows"]
-        t_per_block = block_rows // gm.bm
-        ch_t = max(1, t_per_block // tg["chunks"])
+        t_per_block, ch_t = desc["t_per_block"], desc["ch_t"]
         gm(A2, B, C2, flags=flags, epoch=self.symm.one, err=self.symm.err, block_rows=block_rows,
            t_per_block=t_per_block, ch_t=ch_t, rot=self.rank * t_per_block, rank=self.rank)
 
