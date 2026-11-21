@@ -139,3 +139,15 @@ def test_deferred_gradient_remains_allocated_until_optimizer():
     assert task.issue_seg == issue[0]
     assert set(range(dest.live[0], dest.live[1] + 1)) <= set(live)
     assert xf.c_last in live, "the optimizer still reads this destination after communication completes"
+
+
+def test_backward_outputs_count_storage_at_the_producer():
+    """The same DP graph's gradients need storage in the producing segment, before their first backward consumer."""
+    import pytest
+    from autokernel.mesh.schedule import memory_profile
+    from autokernel.search import export
+    from autokernel.search.mesh_problem import evaluate
+    _, g, p, sol, _ = deferred_gradient_plan()
+    _, replay = evaluate(p, sol["pick"], sol["res"], sol["real"], strict=True, return_detail=True)
+    assert sol["mem"] == pytest.approx(replay["mem"], rel=0, abs=1e-3)
+    assert memory_profile(g, export.from_solution(p, sol)) == pytest.approx(replay["mem"], rel=0, abs=1e-3)

@@ -227,7 +227,7 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
                 m.addConstr(wv <= x[ci])
                 m.addConstr(wv >= e + x[ci] - 1)
                 b = p.cands[ci].out_bytes[t] * GB
-                s0 = last_fwd.get(t, p.cands[ci].seg) + 1
+                s0 = last_fwd[t] + 1 if t in last_fwd else p.cands[ci].seg
                 for s in range(s0, last_bwd[t] + 1):
                     mem[s] += b * wv
                 if prod.phase == "fwd":
