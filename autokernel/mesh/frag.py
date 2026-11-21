@@ -1,7 +1,8 @@
 """Constructed execution fragments shared by search and task assembly.
 
 Library ops, generated windows, row gathers, producer pushes and block transfers retain selected bodies and ports.
-Other absorbed edges, routed collectives, Lamport kernels and remaining workspaces still need their constructors.
+Peer reductions also declare their promoted source and flags; routed collectives, Lamport kernels and remaining
+workspaces still need their constructors.
 """
 from __future__ import annotations
 
@@ -251,8 +252,44 @@ def op_frag(g, ops, tilings, edges, impl=None):
                 None, buffers, frozenset(), (("mesh", g.mesh.dims), ("lib_only", os.environ.get("AK_LIB_ONLY") == "1")))
 
 
+def _peer_edge(g, tensor, src, dst, real, chunks, contract):
+    """Declare the source promotion and synchronization shared by peer-read/reduce-load consumers."""
+    import math
+    from autokernel.mesh.ir import DTYPE_BYTES
+    from autokernel.mesh.shapes import tile_shape
+    from autokernel.mesh.steps import fold_program
+    from autokernel.runtime.alloc import _ceil
+    from autokernel.search.caps import edge_layout, mode_cap, source_matches
+    mc = real.kind == "fused_consumer:mc"
+    if chunks != 1 or real.chunks != 1 or contract.storage != g.tensors[tensor].axes \
+            or contract.hook != ("mc_reduce" if mc else "peer_sum") or contract.impl not in ("tmpl", "gen"):
+        raise Illegal(f"{tensor}: invalid peer reduction contract")
+    tr = derive_transfer(g, tensor, src, dst)
+    mode = "mcrs" if mc and tr.pattern == "reduce_scatter" else "mc" if mc else "rread"
+    cap = mode_cap(mode)
+    if edge_layout(g, cap, tensor, dst) is None or not source_matches(g, cap, tensor, src) \
+            or tr.pattern != cap.pattern or set(tr.group) != set(g.mesh.names):
+        raise Illegal(f"{tensor}: {mode} requires {cap.pattern} over the whole mesh")
+    sync = real.sync or "kernel"
+    if sync not in (("kernel",) if mc else ("kernel", "memop")):
+        raise Illegal(f"{tensor}: unsupported {mode} synchronization {sync}")
+    source = tile_shape(g, src)
+    dtype = g.tensors[tensor].dtype
+    allocations = (("source", source, dtype, "symm"),
+                   ("flags", (g.mesh.world + 1 if sync == "kernel" else g.mesh.world - 1,), "int32", "flags"))
+    buffers = tuple(BufferSpec(n, _ceil(math.prod(shape) * DTYPE_BYTES[d]), space, ("xfer",))
+                    for n, shape, d, space in allocations)
+    args = dict(transfer=tr, allocations=allocations, source_shape=source, sync=sync,
+                block_rows=tile_shape(g, dst)[0] if mode == "mcrs" else 0)
+    key = (tensor, "fwd", str(src), str(dst),
+           (real.kind, real.depth, real.chunks, real.deferred, real.sync), -1, 0, 0)
+    return Frag("xfer", key, Place(0, (0,), (0,)), (Port(tensor, src),), (Port(tensor, dst, mode),),
+                LibCall("edge", tuple(args.items()), tuple(asdict(contract).items())), fold_program(g, tr),
+                buffers, frozenset(), (("mesh", g.mesh.dims), ("dtype", dtype)))
+
+
 def edge_program(g, tensor, src, dst, real, chunks, contract):
-    """Construct row gathers and producer pushes. Placement is bound when their consumers are selected.
+    """Construct absorbed transfers. Placement is bound when their consumers are selected.
 
     Gather staging owns the source's rank-block alias. Push results either own a local output or alias the receive
     slots. Generated progress counts come from the emitted storage shape and grid tiles.
@@ -264,6 +301,8 @@ def edge_program(g, tensor, src, dst, real, chunks, contract):
     from autokernel.mesh.steps import gather_program, scatter_program
     from autokernel.runtime.alloc import _ceil
     from autokernel.search.caps import edge_layout, mode_cap
+    if real.kind in ("fused_consumer:remote_read", "fused_consumer:mc"):
+        return _peer_edge(g, tensor, src, dst, real, chunks, contract)
     gather = real.kind in ("fused_consumer:stream_lib", "fused_consumer:stream")
     push = real.kind in ("fused_producer:push_lib", "fused_producer:push")
     library = real.kind.endswith("_lib")

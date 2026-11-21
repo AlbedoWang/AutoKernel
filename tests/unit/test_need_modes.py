@@ -6,6 +6,8 @@ candidates/prices/solver/export/lowering. This test checks compiler structure on
 import dataclasses
 import json
 
+import pytest
+
 from autokernel.kernel.api import SearchBudget
 from autokernel.mesh.ir import BLOCK
 from autokernel.price import machine as PM
@@ -45,6 +47,10 @@ def test_materialized_and_remote_read_ports_remain_distinct():
     assert {x.real.kind for x in selected} >= {"lib", "fused_consumer:remote_read"}
     asg = export.plan_from_json(json.loads(json.dumps(export.plan_to_json(asg))))
     program = lower(g, asg)
+    from autokernel.search.mesh_problem import evaluate
+    _, replay = evaluate(p, sol["pick"], sol["res"], sol["real"], sol.get("keep", ()),
+                         sol.get("recompute", ()), strict=True, return_detail=True)
+    assert sol["mem"] == pytest.approx(replay["mem"], rel=0, abs=1e-3)
     from copy import copy
     frozen = copy(asg)
     frozen.kernels, frozen.tilings, frozen.modes = [], {}, {}
@@ -55,6 +61,12 @@ def test_materialized_and_remote_read_ports_remain_distinct():
     assert "X2_0" not in add.args["rread"]
     assert norm.args["ins"]["X2_0"] != add.args["ins"]["X2_0"]
     transfer = next(t for t in program.tasks if t.args.get("dst") == add.args["ins"]["X2_0"])
+    peer = next(x.frag for x in selected if x.real.kind == "fused_consumer:remote_read")
+    assert peer is not None and peer in asg.frags
+    for name, shape, dtype, space in dict(peer.body.args)["allocations"]:
+        bid = norm.args["ins"]["X2_0"] if name == "source" else norm.args["rread"]["X2_0"]
+        b = program.buffer(bid)
+        assert (b.shape, b.dtype, b.space) == (shape, dtype, space)
     chosen = next(x for x in selected if x.real.kind == "lib")
     assert transfer.seg == chosen.c_first
     assert transfer.issue_seg == chosen.place.issue[0]

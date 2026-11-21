@@ -612,3 +612,57 @@ def test_serial_delivery_memory_rows_replay_including_flag_words(chunks, site):
     assert sol["mem"] == pytest.approx(replay["mem"], rel=0, abs=1e-3)
     saved = export.plan_from_json(json.loads(json.dumps(export.plan_to_json(export.from_solution(p, sol)), sort_keys=True)))
     assert any(t.kind == "serial" for t in lower(g, saved).tasks)
+
+
+@pytest.mark.parametrize("name", ["rread", "mc_oneshot", "mc_twoshot"])
+def test_peer_reduction_declarations_preserve_mechanism_programs(name):
+    from copy import copy
+    from dataclasses import replace
+    from pathlib import Path
+    from autokernel.mesh.frag import KernelContract, LibCall, edge_program, op_frag
+    from autokernel.mesh.placement import xfer_place
+    from autokernel.mesh.schedule import derive_transfers, effective_tiling, order
+    from autokernel.workloads.registry import workload
+    data = json.loads((Path(__file__).parents[1] / "fixtures/plans/mech" / f"{name}.json").read_text())
+    g, _ = workload(data["workload"])
+    asg = export.plan_from_json(data)
+    # Legacy mechanism fixtures have generated windows but no mode-qualified ports. Construct their selected
+    # bodies first, exactly as GenProvider does, so the edge uses the window's exported anchor and input ports.
+    bodies = []
+    from autokernel.price import machine as PM
+    m, _ = PM.load("h100x8")
+    for k in asg.kernels:
+        tilings = {n: effective_tiling(g, asg, g.op_by_name(n)) for n in k["ops"]}
+        ports = tuple((side, tuple((t, export.layout_from_json(t, lay)) for t, lay in k[side].items()))
+                      for side in ("ins", "outs"))
+        f = op_frag(g, tuple(k["ops"]), tilings, k.get("modes", {}),
+                    LibCall("gen", ports + (("spec", k["spec"]), ("sms", m.gpu.sms), ("wait_reserve", 0))))
+        bodies.append(f)
+        for port in f.ins:
+            if port.mode == "mat":
+                continue
+            prod = g.producer(port.tensor)
+            producer = prod.name if prod else "input"
+            key = (g.op_by_name(dict(f.body.args)["anchor"]).phase, producer, port.tensor, str(port.layout))
+            asg.real[key + (port.mode,)] = asg.real[key] if key in asg.real else asg.real[key[1:]]
+    asg.frags = tuple(bodies)
+    expected = lower(g, asg).to_json()
+    phases = [g.op_by_name(n).phase for n in order(g)]
+    edges = []
+    for tr in derive_transfers(g, asg):
+        if tr.real.kind not in ("fused_consumer:remote_read", "fused_consumer:mc"):
+            continue
+        mc = tr.real.kind == "fused_consumer:mc"
+        edge = edge_program(g, tr.tensor, tr.src, tr.dst, tr.real, 1,
+                            KernelContract("gen" if mc else "tmpl", g.tensors[tr.tensor].axes,
+                                           "mc_reduce" if mc else "peer_sum"))
+        first, last = min(tr.c_segs), max(tr.c_segs)
+        edges.append(replace(edge, key=(tr.tensor, tr.phase, *edge.key[2:5], tr.p_seg, first, last),
+                             place=xfer_place(tr.p_seg, first, last, tr.real, phases)))
+    assert edges
+    asg.frags += tuple(edges)
+    saved = export.plan_from_json(json.loads(json.dumps(export.plan_to_json(asg), sort_keys=True)))
+    assert saved.frags == asg.frags
+    frozen = copy(saved)
+    frozen.real = {}
+    assert lower(g, frozen).to_json() == expected

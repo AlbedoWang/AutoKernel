@@ -304,21 +304,35 @@ class Lowering:
             sb = self.holders[(pin[0], self.asg.input_layouts[pin[0]], "")][0]
             stask = None
             extra = [self.holders[(i, self.asg.input_layouts[i], "")][0] for i in add.inputs if i != pin[0]]
-        self.bufs[sb].space = "symm"
-        self.touch(sb, c1)
+        edge = tr.frag
+        if edge is None and tr.mode == "rread" and not extra:
+            from autokernel.mesh.frag import KernelContract, edge_program
+            edge = edge_program(g, tr.tensor, tr.src, tr.dst, tr.real, 1,
+                                KernelContract("tmpl", g.tensors[tr.tensor].axes, "peer_sum"))
+        if edge is not None:
+            self.peer_source(edge, sb, c1)
+        else:
+            self.bufs[sb].space = "symm"
+            self.touch(sb, c1)
         fl = f"F:{tr.tensor}@{tr.dst}#{c0}"
-        sync = tr.real.sync or "kernel"
+        sync = dict(edge.body.args)["sync"] if edge is not None else tr.real.sync or "kernel"
         if sync == "kernel":
             # the consumer kernel runs its own epoch barrier: flags = [W-1 peer slots | epoch | done counter],
             # live for the whole step (the epoch persists across steps); no stream mem-op, no reset node
-            self.bufs[fl] = Buffer(fl, (W + 1,), "int32", (0, self.S - 1), "flags", "flags", "zeros", "", tr.tensor)
+            if edge is not None:
+                self.edge_buffer(edge, "flags", fl, (0, self.S - 1), "flags")
+            else:
+                self.bufs[fl] = Buffer(fl, (W + 1,), "int32", (0, self.S - 1), "flags", "flags", "zeros", "", tr.tensor)
             self.holders[tr.port] = (sb, stask, c0, tr.phase)
             self.rread[tr.port] = dict(own=sb, first_task=stask, c_last=c1, extra=extra, flags=fl, sync="kernel")
             self.uses_symm = True
             if stask is not None:
                 self.symm_written = True
             return self.holders[tr.port]
-        self.bufs[fl] = Buffer(fl, ((W - 1),), "int32", (pseg, c1), "flags", "flags", "zeros", "", tr.tensor)
+        if edge is not None:
+            self.edge_buffer(edge, "flags", fl, (pseg, c1), "flags")
+        else:
+            self.bufs[fl] = Buffer(fl, ((W - 1),), "int32", (pseg, c1), "flags", "flags", "zeros", "", tr.tensor)
         sig = f"T:{tr.tensor}@{tr.dst}#{c0}:signal"
         self.tasks.append(Task(sig, "signal_peers", pseg, pseg, "sm", [stask] if stask else [], dict(flags=fl, src=sb),
                                calib_key="signal"))
@@ -336,21 +350,31 @@ class Lowering:
         runs the in-kernel epoch barrier (every rank's partial of this step is written) before its first load and reads
         all rows (all-reduce) or its own row block (reduce-scatter: the destination layout is row-sharded)"""
         g = self.g
-        W = g.mesh.world
         c0, c1 = min(tr.c_segs), max(tr.c_segs)
-        self.bufs[sb].space = "symm"
-        self.touch(sb, c1)
+        from autokernel.mesh.frag import KernelContract, edge_program
+        edge = tr.frag or edge_program(g, tr.tensor, tr.src, tr.dst, tr.real, 1,
+                                       KernelContract("gen", g.tensors[tr.tensor].axes, "mc_reduce"))
+        self.peer_source(edge, sb, c1)
         fl = f"F:{tr.tensor}@{tr.dst}#{c0}"
-        self.bufs[fl] = Buffer(fl, (W + 1,), "int32", (0, self.S - 1), "flags", "flags", "zeros", "", tr.tensor)
-        rows = 0
-        if any(st.kind == "S" for _, st in tr.dst.per_unit):
-            rows = local_shape(g, tr.tensor, tr.dst)[0]           # this rank's row block (global rank = block index)
+        self.edge_buffer(edge, "flags", fl, (0, self.S - 1), "flags")
+        rows = dict(edge.body.args)["block_rows"]
         self.mcast[tr.port] = dict(own=sb, flags=fl, block_rows=rows, first_task=stask)
         self.holders[tr.port] = (sb, stask, c0, tr.phase)
         self.uses_symm = True
         if stask is not None:
             self.symm_written = True
         return self.holders[tr.port]
+
+    def peer_source(self, edge, bid, last):
+        """Promote the existing source allocation without creating a second owner."""
+        from autokernel.runtime.alloc import _ceil
+        _, shape, dtype, space = next(a for a in dict(edge.body.args)["allocations"] if a[0] == "source")
+        declared = next(b for b in edge.buffers if b.name == "source")
+        b = self.bufs[bid]
+        if b.shape != shape or b.dtype != dtype or _ceil(b.nbytes) != declared.bytes or space != declared.space:
+            raise ValueError(f"{bid}: peer source differs from its edge declaration")
+        b.space = space
+        self.touch(bid, last)
 
     def edge_buffer(self, edge, name, bid, live, role, alias=()):
         """Bind a declared allocation; an alias consumes no additional arena storage."""

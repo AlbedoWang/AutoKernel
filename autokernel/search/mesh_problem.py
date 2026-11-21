@@ -271,6 +271,13 @@ def build(g: Graph, m, tab, mem_cap=float("inf"), d_max=3, realizations=("lib", 
                     rs = dict(edge.body.args)["transfer"] if edge is not None else derive_transfer(g, t, src, dst)
                     desc = rs.describe() + f"|{kind}{ch}"
                     real = Realization(cap.realization, chunks=int(ch or 1))
+                if kind in ("rread", "mc", "mcrs"):
+                    try:
+                        edge = edge_program(g, t, src, dst, real, 1,
+                                            KernelContract("tmpl" if kind == "rread" else "gen", g.tensors[t].axes,
+                                                           "peer_sum" if kind == "rread" else "mc_reduce"))
+                    except Illegal:
+                        continue
                 for land in lands:
                     if p_seg <= land:
                         place = xfer_place(p_seg, land, c_last, real, phase_of_seg, periodic)
