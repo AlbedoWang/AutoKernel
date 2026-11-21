@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from typing import Optional
 
 INNER, CAUSAL, ROUTED = "inner", "causal", "routed"
-ROLES = ("param", "act", "grad", "opt_state", "input")
+ROLES = ("param", "state", "act", "grad", "opt_state", "input")
 KINDS = ("einsum", "rowwise", "elementwise", "attention", "attention_bwd", "grouped_einsum", "gather", "scatter")
 DTYPE_BYTES = {"bf16": 2, "fp16": 2, "fp32": 4, "int32": 4, "int64": 8, "int16": 2}
 
@@ -72,9 +72,14 @@ class Op:
     spec: dict = field(default_factory=dict)
     linear_in: tuple = ()             # inputs the op is linear in (deferred partial merge is legal on them)
     phase: str = "fwd"                # fwd | bwd | opt
+    roots: dict = field(default_factory=dict, repr=False)
+    stats: dict = field(default_factory=dict, repr=False)
 
     def out_contract(self, out):
         """contract axes of one output (attention_bwd differs per output)"""
+        if out in self.roots:
+            from autokernel.kernel.expr import Reduce, walk
+            return tuple(dict.fromkeys(n.axis for n in walk(self.roots[out]) if isinstance(n, Reduce)))
         pc = self.spec.get("contract_of")
         if pc and out in pc:
             return tuple(pc[out])
@@ -423,6 +428,11 @@ class Graph:
                 (flt if kind == "elementwise" and (spec or {}).get("fn") in ("add", "sub", "scale", "cast") else ())
         o = Op(name, kind, tuple(inputs), tuple(outputs), tuple(iter_axes), tuple(contract), dict(spec or {}),
                tuple(linear_in), phase)
+        from autokernel.mesh.semantics import expr_of
+        from autokernel.kernel.expr import Reduce, walk
+        o.roots, o.stats = expr_of(self, o)
+        if o.roots:
+            o.contract_axes = tuple(dict.fromkeys(n.axis for n in walk(o.roots.values()) if isinstance(n, Reduce)))
         self.ops.append(o)
         for t in outputs:
             assert t not in self._prod, f"{t} produced twice"

@@ -30,7 +30,6 @@ from autokernel.price.transfer import transfer_time
 from autokernel.mesh.transfer import derive_transfer
 from autokernel.mesh.schedule import order
 
-LOWERABLE = {"einsum", "rowwise", "elementwise", "attention", "grouped_einsum"}
 SOLO = {"grouped_einsum"}               # kinds that form a window of their own (lower_ops.lower_grouped)
 STREAM_CHUNKS = (1, 2, 4)
 
@@ -120,12 +119,12 @@ def windows(g, seq=None, max_ops=8, max_dots=2, sizes=None):
     out = []
     for i in range(len(seq)):
         o0 = ops[i]
-        if o0.phase == "opt" or o0.kind not in LOWERABLE:
+        if o0.phase == "opt" or not (o0.roots or o0.kind in SOLO):
             continue
         members, dots = [], 0
         for j in range(i, min(len(seq), i + max_ops)):
             o = ops[j]
-            if o.phase != o0.phase or o.kind not in LOWERABLE or (j > i and (o.kind in SOLO or o0.kind in SOLO)):
+            if o.phase != o0.phase or not (o.roots or o.kind in SOLO) or (j > i and (o.kind in SOLO or o0.kind in SOLO)):
                 break
             members.append(o)
             dots += _n_dots(o)

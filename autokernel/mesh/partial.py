@@ -6,27 +6,27 @@ the same derivation (kernel/contract.py) the gpu level uses for a split-K or a s
   einsum                 one independent sum                      -> "sum"   (NCCL all-reduce / reduce-scatter)
   attention over k       a max with two coupled sums (m, l, acc)   -> "lse"
   a lone max             -> "max"
-Ops that do not lower to an expression (attention_bwd, grouped_einsum, gather / scatter) keep their declared
-merge (Op.merge_of), which is a plain sum for all of them.
+Indexed/ragged leaves retain their declared merge until their indexing is represented in the expression IR.
 """
 from __future__ import annotations
 
-from autokernel.mesh.ir import Graph, Illegal, Op, Tiling
-
-LOWERABLE = ("einsum", "rowwise", "elementwise", "attention")
-
+from autokernel.mesh.ir import Graph, Illegal, Op
 
 def op_kernel_graph(g: Graph, op: Op):
-    """the op lowered alone at global sizes (memoized on the graph); None if it does not lower"""
+    """The op's stored global expression, independent of layouts and window lowering."""
     memo = g.__dict__.setdefault("_partial_kg_memo", {})
     if op.name not in memo:
         kg = None
-        if op.kind in LOWERABLE and not op.spec.get("fn") == "adam":
-            from autokernel.kernel.lower_ops import lower
-            try:
-                kg = lower(g, [op.name], {op.name: Tiling("mesh", op.name, ())}, stats=True)
-            except (Illegal, KeyError, NotImplementedError):
-                kg = None
+        if op.roots:
+            from autokernel.kernel.expr import Tensor, walk
+            from autokernel.kernel.kir import BoundaryTensor, KernelGraph
+            leaves = {n.name: n for n in walk(op.roots.values()) if isinstance(n, Tensor)}
+            inputs = {name: BoundaryTensor(name, n.axes, g.tensors[name].dtype if name in g.tensors else "fp32")
+                      for name, n in leaves.items()}
+            axes = list(dict.fromkeys((*op.iter_axes, *op.contract_axes)))
+            dtypes = {name: g.tensors[name].dtype if name in g.tensors else "fp32" for name in (*inputs, *op.roots)}
+            kg = KernelGraph(op.name, {a: g.axes[a].size for a in axes}, axes, inputs,
+                             {name: root for name, root in op.roots.items() if name not in op.stats}, op.stats, dtypes, (op.name,))
         memo[op.name] = kg
     return memo[op.name]
 
@@ -93,7 +93,7 @@ def coupled_stat(g: Graph, t: str):
     prod = next((o for o in g.ops if t in o.outputs), None)
     if prod is None:
         raise NotImplementedError(f"{t}: an lse partial with no producer")
-    stats = tuple(prod.spec.get("stats") or ())
+    stats = tuple(prod.stats)
     if t in stats or prod.spec.get("fn") == "logsumexp":
         return None
     if len(stats) != 1:

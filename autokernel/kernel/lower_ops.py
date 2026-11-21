@@ -16,20 +16,11 @@ import hashlib
 import math
 
 from autokernel.mesh.ir import Graph, Illegal, Unsupported, layout_of
-from autokernel.kernel.expr import Binary, Const, Expr, Mask, Reduce, Tensor, Unary, exp, inv, log, neg, rmax, rsqrt, rsum, sigmoid, subst_axes, tanh
+from autokernel.kernel.expr import Tensor, exp, inv, replace, rmax, rsum, subst_axes, walk
+from autokernel.mesh.semantics import ADAM, EPS, _leaf_axes, rsum_many
 from autokernel.kernel.kir import BoundaryTensor, KernelGraph
 
-EPS = 1e-6
-ADAM = dict(lr=1e-3, betas=(0.9, 0.95), eps=1e-8)      # = runtime/lib.adam_step defaults (weight decay 0)
 
-
-def _leaf_axes(g, t, op=None):
-    ren = op.spec.get("rename", {}).get(t, {}) if op is not None else {}
-    out = []
-    for a in g.tensors[t].axes:
-        parts = g.axes[a].parts or (a,)
-        out += [ren.get(p, p) for p in parts]
-    return tuple(out)
 
 
 def out_axes(g: Graph, kg, name):
@@ -157,213 +148,28 @@ def lower(g: Graph, ops, tilings, stats=True, boundary_modes=None) -> KernelGrap
                 continue
             inputs[t] = BoundaryTensor(t, axes, g.tensors[t].dtype, lay, mode)
             env[t] = Tensor(t, _leaf_axes(g, t))
-        args = {t: subst_axes(env[t], op.spec.get("rename", {}).get(t, {})) for t in op.inputs}
-        if op.kind == "einsum":
-            if op.spec.get("fn") == "embed_dw":
-                # the embedding's gradient: dEmb[v, e] = sum_t dX[t, e] (tok[t] == vid[v]) (a scatter-add of the rows)
-                dx, tok, ids = (args[t] for t in op.inputs)
-                env[op.outputs[0]] = rsum_many(list(op.contract_axes), dx * Binary("eq", tok, ids))
+        if not op.roots:
+            raise Unsupported(f"{op.name}: indexed leaf has no dense expression")
+        replacements = {}
+        for node in walk(op.roots.values()):
+            if not isinstance(node, Tensor):
                 continue
-            if op.spec.get("fn") == "rmsnorm_dgain":
-                dy, x, rstd = (args[t] for t in op.inputs)
-                e = rsum_many([a for a in _leaf_axes(g, op.inputs[1], op) if a != op.spec["reduce_axis"]], dy * (x * rstd))
-                env[op.outputs[0]] = e
-                continue
-            prod = args[op.inputs[0]]
-            for t in op.inputs[1:]:
-                prod = prod * args[t]
-            e = rsum_many(list(op.contract_axes), prod)
-            env[op.outputs[0]] = e
-        elif op.kind == "rowwise":
-            fn = op.spec["fn"]
-            r = op.spec["reduce_axis"]
-            x = args[op.inputs[0]]
-            if fn in ("max", "sum"):
-                # a plain row reduction (primitive): max_r x or sum_r x
-                env[op.outputs[0]] = (rmax if fn == "max" else rsum)(r, x)
-                continue
-            if fn == "logsumexp":
-                # L = M + log sum_r exp(x - M),  M = max_r x
-                M = rmax(r, x)
-                env[op.outputs[0]] = M + log(rsum(r, exp(x - M)))
-                continue
-            if fn in ("pick", "embed"):
-                # the label's entry: sum_r x (labels == ids_r)   (ids: the r axis' global ids, sharded like x).
-                # embed is the same sum with the table's other axes and the token axes of the ids: X[t, e] =
-                # sum_v Emb[v, e] (tok[t] == vid[v]) -- a vocab-sharded table leaves a partial sum (Megatron's
-                # vocab-parallel embedding)
-                lab, ids = args[op.inputs[1]], args[op.inputs[2]]
-                env[op.outputs[0]] = rsum(r, x * Binary("eq", lab, ids))
-                continue
-            if fn == "rmsnorm_bwd":
-                # y = x rstd g:  dx = rstd (g dy) - x rstd^3 (1/E) sum_r (g dy x)   (rstd is the forward statistic)
-                dy, xx = args[op.inputs[0]], args[op.inputs[1]]
-                rest = [args[t] for t in op.inputs[2:]]
-                gain = rest[0] if len(rest) == 2 else None
-                rstd = rest[-1]
-                gd = dy * gain if gain is not None else dy
-                c = rsum(r, gd * xx) * Const(1.0 / sizes[r])
-                env[op.outputs[0]] = rstd * gd - xx * (rstd * rstd * rstd) * c
-                continue
-            if fn == "rmsnorm":
-                E = sizes[r]
-                rstd = rsqrt(rsum(r, x * x) * Const(1.0 / E) + Const(EPS))
-                y = x * rstd
-                if len(op.inputs) > 1:
-                    y = y * args[op.inputs[1]]
-                env[op.outputs[0]] = y
-                if len(op.outputs) > 1:
-                    env[op.outputs[1]] = rstd
-                    st[op.outputs[1]] = rstd
+            if node.name in g.tensors:
+                storage = _leaf_axes(g, node.name)
+                replacements[node.id] = subst_axes(env[node.name], dict(zip(storage, node.axes)))
             else:
-                raise Illegal(f"rowwise {fn} not lowered")
-        elif op.kind == "elementwise" and op.spec.get("fn") == "adam":
-            # Adam on the fp32 master (runtime/lib.adam_step semantics): the optimizer state is not part of the graph,
-            # so it enters as pseudo tensors <w>:master / :m / :v (fp32, the parameter's local shape) and <w>:step (the
-            # step count after this step's increment), and leaves as <w>:master_out / :m_out / :v_out, written in
-            # place over the same state buffers (element-wise: each element is read before it is written)
-            w, dw = op.inputs
-            ax = _leaf_axes(g, w)
-            lay = str(layout_of(g, w, tilings[op.name], "in")) if op.name in tilings else ""
-            stt = {}
-            for k_ in ("master", "m", "v"):
-                n_ = f"{w}:{k_}"
-                inputs[n_] = BoundaryTensor(n_, ax, "fp32", lay, "state")
-                stt[k_] = Tensor(n_, ax)
-                dtypes[n_] = "fp32"
-            n_ = f"{w}:step"
-            inputs[n_] = BoundaryTensor(n_, (), "fp32", "", "state")
-            dtypes[n_] = "fp32"
-            t_ = Tensor(n_, ())
-            b1, b2, lr, eps = ADAM["betas"][0], ADAM["betas"][1], ADAM["lr"], ADAM["eps"]
-            gr = args[dw]
-            m1 = Const(b1) * stt["m"] + Const(1.0 - b1) * gr
-            v1 = Const(b2) * stt["v"] + Const(1.0 - b2) * (gr * gr)
-            bc1 = Const(1.0) - exp(t_ * Const(math.log(b1)))
-            bc2 = Const(1.0) - exp(t_ * Const(math.log(b2)))
-            upd = (m1 * inv(bc1)) * inv(Unary("sqrt", v1 * inv(bc2)) + Const(eps))
-            master1 = stt["master"] - Const(lr) * upd
-            env[op.outputs[0]] = master1
-            for k_, e_ in (("master", master1), ("m", m1), ("v", v1)):
-                extra_out[f"{w}:{k_}_out"] = e_
-                dtypes[f"{w}:{k_}_out"] = "fp32"
-        elif op.kind == "elementwise":
-            fn = op.spec.get("fn", "add")
-            a = [args[t] for t in op.inputs]
-            if fn == "add":
-                e = a[0]
-                for b in a[1:]:
-                    e = e + b
-            elif fn == "sub":
-                e = a[0] - a[1]
-            elif fn == "lse_bwd":
-                # L = logsumexp_v x:  dx = exp(x - L) dL   (inputs x, L, dL)
-                e = exp(a[0] - a[1]) * a[2]
-            elif fn == "pick_bwd":
-                # P = sum_v x (labels == ids_v):  dx = (labels == ids) dP   (inputs ids, labels, dP)
-                e = Binary("eq", a[1], a[0]) * a[2]
-            elif fn == "neg":
-                e = neg(a[0])
-            elif fn == "copy":
-                e = a[0]
-            elif fn == "silu":
-                e = Unary("silu", a[0])
-            elif fn == "silu_mul":
-                e = Unary("silu", a[0]) * a[1]
-            elif fn == "scale":
-                e = a[0] * Const(op.spec.get("c", 1.0))
-            elif fn == "mul":
-                e = a[0]
-                for b in a[1:]:
-                    e = e * b
-            elif fn == "div":
-                e = a[0] / a[1]
-            elif fn in ("exp", "log", "sqrt", "rsqrt", "sigmoid", "tanh"):
-                e = Unary(fn, a[0])
-            elif fn in ("silu_bwd", "scale_bwd", "mul_bwd", "silu_mul_bwd"):
-                # gradients: dsilu(x) = sigmoid(x) (1 + x (1 - sigmoid(x)))
-                dy = a[0]
-                if fn == "scale_bwd":
-                    env[op.outputs[0]] = dy * Const(op.spec.get("c", 1.0))
-                elif fn == "silu_bwd":
-                    sg = Unary("sigmoid", a[1])
-                    env[op.outputs[0]] = dy * (sg * (Const(1.0) + a[1] * (Const(1.0) - sg)))
-                elif fn == "mul_bwd":
-                    env[op.outputs[0]] = dy * a[2]
-                    env[op.outputs[1]] = dy * a[1]
-                else:
-                    sg = Unary("sigmoid", a[1])
-                    env[op.outputs[0]] = dy * a[2] * (sg * (Const(1.0) + a[1] * (Const(1.0) - sg)))
-                    env[op.outputs[1]] = dy * Unary("silu", a[1])
-                continue
+                weight = node.name.rsplit(":", 1)[0]
+                lay = str(layout_of(g, weight, tilings[op.name], "in")) if node.axes and op.name in tilings else ""
+                inputs[node.name] = BoundaryTensor(node.name, node.axes, "fp32", lay, "state")
+                dtypes[node.name] = "fp32"
+        roots = dict(zip(op.roots, replace(list(op.roots.values()), replacements)))
+        for name, root in roots.items():
+            if name in g.tensors:
+                env[name] = root
             else:
-                raise Illegal(f"elementwise {fn} not lowered")
-            env[op.outputs[0]] = e
-        elif op.kind == "attention":
-            # scores s = scale * (q . k  [+ q_j . k_j of every further score part, e.g. MLA's rope part]), soft-capped
-            # (c tanh(s / c)), masked; softmax (O, its lse L) or sigmoid (O = sum_k sigmoid(s + b) v, no statistic)
-            q, k, v = (args[t] for t in op.inputs[:3])
-            kax = op.spec.get("key_axis", "k")
-            qax = op.spec.get("query_axis", "s")
-            qa, ka = _axes_in_order(g, q, op.inputs[0], op), _axes_in_order(g, k, op.inputs[1], op)
-            common = [a for a in qa if a in ka and a not in (qax, kax)]
-            inner = [a for a in common if g.axes[a].has("inner")]
-            d = inner[0] if inner else qa[-1]                  # the head dimension (contracted in q.k)
-            scale = float(op.spec.get("scale", 1.0 / math.sqrt(sizes[d])))
-            dots = rsum(d, q * k)
-            for qi, ki in op.spec.get("score_parts", ()):
-                q2, k2 = args[op.inputs[qi]], args[op.inputs[ki]]
-                a2 = _axes_in_order(g, q2, op.inputs[qi], op)
-                k2a = _axes_in_order(g, k2, op.inputs[ki], op)
-                d2 = [a for a in a2 if a in k2a and a not in (qax, kax) and a not in common]
-                if len(d2) != 1:
-                    raise Illegal(f"{op.name}: score part {op.inputs[qi]} . {op.inputs[ki]} must contract one axis of its own")
-                dots = dots + rsum(d2[0], q2 * k2)
-            s = dots * Const(scale)
-            cap = op.spec.get("softcap")
-            if cap:
-                s = Const(float(cap)) * tanh(s * Const(1.0 / float(cap)))
-            if op.spec.get("causal", False):
-                s = Mask(s, qax, kax)
-            if op.spec.get("norm", "softmax") == "sigmoid":
-                p = sigmoid(s + Const(float(op.spec.get("sigmoid_bias", 0.0))))
-                env[op.outputs[0]] = rsum(kax, p * v)
-                continue
-            M = rmax(kax, s)
-            p = exp(s - M)
-            l = rsum(kax, p)
-            acc = rsum(kax, p * v)
-            env[op.outputs[0]] = acc * inv(l)
-            if len(op.outputs) > 1:
-                lse = M + log(l)
-                env[op.outputs[1]] = lse
-                st[op.outputs[1]] = lse
-        elif op.kind == "attention_bwd":
-            # the standard backward: P = exp(s - L) with the forward's lse L, dP = do . v,
-            # D = rowsum(do * o), dS = P (dP - D); dq = scale dS k, dk = scale dS^T q, dv = P^T do -- dk / dv summed
-            # over the query heads of a KV head's group too (GQA: the query leaves K does not carry)
-            q, k, v, o_, do, L = (args[t] for t in op.inputs)
-            kax = op.spec.get("key_axis", "k")
-            qax = op.spec.get("query_axis", "s")
-            qa, ka = _axes_in_order(g, q, op.inputs[0], op), _axes_in_order(g, k, op.inputs[1], op)
-            common = [a for a in qa if a in ka and a not in (qax, kax)]
-            inner = [a for a in common if g.axes[a].has("inner")]
-            d = inner[0] if inner else qa[-1]
-            scale = float(op.spec.get("scale", 1.0 / math.sqrt(sizes[d])))
-            s_ = rsum(d, q * k) * Const(scale)
-            if op.spec.get("causal", False):
-                s_ = Mask(s_, qax, kax)
-            P = exp(s_ - L)
-            dP = rsum(d, do * v)
-            D = rsum(d, do * o_)
-            dS = P * (dP - D)
-            extra = [a for a in qa if a not in ka and a != qax]
-            dq_t, dk_t, dv_t = op.outputs
-            env[dq_t] = rsum(kax, dS * k) * Const(scale)
-            env[dk_t] = rsum_many(extra, rsum(qax, dS * q)) * Const(scale)
-            env[dv_t] = rsum_many(extra, rsum(qax, P * do))
-        else:
-            raise Unsupported(f"{op.kind}: no kernel-graph lowering (library leaf only)")
+                extra_out[name] = root
+                dtypes[name] = "fp32"
+        st.update((name, roots[name]) for name in op.stats)
     # exported = written by the kernel: a graph output, consumed by an op outside the cluster (forward
     # consumers and backward ones alike), or dead (consumed nowhere; statistics only when `stats`)
     in_cluster = set(ops)
@@ -438,11 +244,6 @@ def _axes_in_order(g, e, t, op):
 def json_sizes(sizes):
     return ",".join(f"{a}={n}" for a, n in sorted(sizes.items()))
 
-
-def rsum_many(axes, e):
-    for a in axes:
-        e = rsum(a, e)
-    return e
 
 
 def _axis_order(g, ops):
