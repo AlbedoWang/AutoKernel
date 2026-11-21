@@ -14,16 +14,17 @@ from autokernel.price import machine as PM
 from autokernel.runtime.lower import lower
 from autokernel.search import export, milp
 from autokernel.search.problem import build
-from autokernel.search.providers import GenProvider
+from autokernel.search.providers import GenProvider, any_skeleton_executable
 from autokernel.search.space import BASE
 from autokernel.workloads.registry import workload
 
 
-def compile_plan():
+def compile_plan(general=True):
     wd = dict(kind="llama", L=1, sizes=dict(B=8, S=64, e=256, h=8, d=32, f=512), fwd_only=True, world=8, mesh=[8])
     g, kw = workload(wd)
     m, tab = PM.load("h100x8")
-    gen = GenProvider(m, only_general=True, budget=SearchBudget(depth=0))
+    gen = GenProvider(m, only_general=general, executable=None if general else any_skeleton_executable,
+                      budget=SearchBudget(depth=0))
     p = build(g, m, tab, gen=gen, space=dataclasses.replace(BASE, max_window_ops=1), max_ops=1,
               realizations=("lib",),
               tiling_filter=lambda op, t: t.map == (("u", "h", BLOCK),) if op.name == "wo_0" else not t.map, **kw)
@@ -73,3 +74,58 @@ def test_materialized_and_remote_read_ports_remain_distinct():
     chosen = next(x for x in selected if x.real.kind == "lib")
     assert transfer.seg == chosen.c_first
     assert transfer.issue_seg == chosen.place.issue[0]
+
+
+def shared_workspace_plan():
+    """Link two copies of the real layer, retaining the compiled EW body's existing cache identity."""
+    from autokernel.search import mesh_problem
+    from autokernel.search.periodic import layer_rename, stitch
+    wd, g, p, sol, asg = compile_plan(False)
+    part = export.plan_to_json(asg)
+    names = {o.name for o in g.ops} | set(g.tensors) | set(g.params)
+    wd = dict(wd, L=2)
+    model, kw = workload(wd)
+    linked = export.plan_from_json(stitch([part, part], 2, names, g=model))
+    frags = {f.key: f for f in linked.frags if f.kind == "op"}
+
+    def candidates(g, cands, by_op, pos, fixed):
+        cands.clear()
+        by_op.clear()
+        for layer in range(2):
+            rename = layer_rename(2, layer)
+            mapping = {n: rename(n) for n in names if rename(n) != n}
+            for ci in sorted(set(sol["pick"].values())):
+                c = export.rename_tensors(p.cands[ci], mapping)
+                c.frag = frags[c.frag.key]
+                c.seg = c.frag.place.seg
+                j = len(cands)
+                cands.append(c)
+                for n in (c.op, *c.cover_tilings):
+                    by_op.setdefault(n, []).append(j)
+
+    m, tab = PM.load("h100x8")
+    p2 = mesh_problem.build(model, m, tab, extra_candidates=candidates, realizations=("lib",), **kw)
+    sol2 = milp.solve(p2)
+    assert sol2 is not None
+    return wd, model, p2, sol2, export.from_solution(p2, sol2)
+
+
+def test_linked_layers_share_declared_workspace_and_accounting():
+    from autokernel.mesh.schedule import memory_profile
+    from autokernel.runtime.alloc import allocate
+    from autokernel.search.mesh_problem import evaluate
+    _, g, p, sol, asg = shared_workspace_plan()
+    saved = export.plan_from_json(json.loads(json.dumps(export.plan_to_json(asg), sort_keys=True)))
+    program = lower(g, saved)
+    norms = [t for t in program.tasks if any(n in t.args.get("ops", ()) for n in ("norm2_0", "norm2_1"))]
+    assert len(norms) == 2
+    assert norms[0].args["workspace"]["workspace:meta"] == norms[1].args["workspace"]["workspace:meta"]
+    ids = {bid for t in program.tasks for bid in t.args.get("workspace", {}).values()}
+    _, arena, _ = allocate([program.buffer(bid) for bid in ids], len(program.segments))
+    from autokernel.mesh.ledger import workspace_groups
+    groups = workspace_groups(f for f in saved.frags if f.kind == "op")
+    assert any(len(users) > 1 for _, users in groups)
+    assert sum(arena.values()) == sum(b.bytes for b, _ in groups)
+    _, replay = evaluate(p, sol["pick"], sol["res"], sol["real"], strict=True, return_detail=True)
+    assert sol["mem"] == pytest.approx(replay["mem"], rel=0, abs=1e-3)
+    assert memory_profile(g, saved) == pytest.approx(replay["mem"], rel=0, abs=1e-3)

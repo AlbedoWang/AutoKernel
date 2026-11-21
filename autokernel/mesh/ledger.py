@@ -12,6 +12,30 @@ def live_segments(buffer, place, nseg):
     raise Illegal(f"{buffer.name}: invalid buffer lifetime {buffer.live}")
 
 
+def workspace_key(frag, name):
+    """The saved runtime cache owner, or None for a per-task allocation. Names distinguish an owner's buffers."""
+    owner = dict(dict(frag.body.args).get("shared", ())).get(name)
+    return (name, owner) if owner is not None else None
+
+
+def workspace_groups(frags):
+    """Persistent non-serial allocations and the candidate indices that require each one."""
+    groups = {}
+    for i, f in enumerate(frags):
+        if f is None or f.steps is not None:
+            continue
+        for b in f.buffers:
+            if b.live != ("run",):
+                continue
+            shared = workspace_key(f, b.name)
+            key = ("shared", shared) if shared is not None else (i, b.name)
+            previous, users = groups.setdefault(key, (b, []))
+            if previous != b:
+                raise Illegal(f"{b.name}: shared workspace declarations disagree")
+            users.append(i)
+    return tuple(groups.values())
+
+
 def serial_scratch(frag):
     """Per-space sizes of SerialExec's shared workspace. Each local view is aligned as Scratch.empty does.
 

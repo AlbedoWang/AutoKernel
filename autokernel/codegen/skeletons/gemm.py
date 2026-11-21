@@ -244,6 +244,12 @@ def build(BM=128, BN=256, BK=64, STAGES=4, hooks=0, expr="a", fields=(), name=No
     return L, so
 
 
+def _cache_key(sp):
+    """Identity of the compiled GEMM object used by the plan interpreter."""
+    return (sp["BM"], sp["BN"], sp["BK"], sp["STAGES"], sp["expr"], tuple(tuple(f) for f in sp["fields"]),
+            sp["b_kmajor"], int(sp.get("hooks", 0) or 0))
+
+
 class GemmKernel:
     """a compiled generated kernel plus its launch helper (torch tensors in, no allocation)"""
 

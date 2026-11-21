@@ -1095,14 +1095,21 @@ class Lowering:
             args["frag"] = frag_to_json(frag)
             allocations = dict(frag.body.args).get("allocations", ())
             if allocations:
-                from autokernel.mesh.ledger import live_segments
+                import hashlib
+                import json
+                from autokernel.mesh.ledger import live_segments, workspace_key
                 args["workspace"] = {}
                 for name, _, _, space in allocations:
-                    bid = f"K:{k['anchor']}:{name}"
+                    shared = workspace_key(frag, name)
+                    bid = "WS:" + hashlib.sha256(json.dumps(shared, separators=(",", ":")).encode()).hexdigest() \
+                        if shared is not None else f"K:{k['anchor']}:{name}"
                     declared = next(b for b in frag.buffers if b.name == name)
                     live = live_segments(declared, frag.place, self.S)
+                    previous = self.bufs.get(bid)
                     b = self.edge_buffer(frag, name, bid, (min(live), max(live)), "state")
                     b.init = "zeros"
+                    if previous is not None and previous != b:
+                        raise ValueError(f"{bid}: shared workspace bindings disagree")
                     args["workspace"][name] = bid
                     self.uses_symm |= space == "symm"
         if mc_in or mc_out:

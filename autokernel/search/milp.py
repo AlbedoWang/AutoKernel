@@ -5,7 +5,7 @@ import gurobipy as gp
 from gurobipy import GRB
 
 from autokernel.mesh.ir import alloc_bytes, bytes_local
-from autokernel.mesh.ledger import live_segments, serial_scratch
+from autokernel.mesh.ledger import live_segments, serial_scratch, workspace_groups
 from autokernel.mesh.schedule import BLOCKING_KINDS, MEM_MODEL, resident_bytes_per_elt
 from autokernel.search.mesh_problem import async_segments, serial_input_conflicts, wait_conflicts
 
@@ -67,12 +67,15 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
         m.addConstr(gp.quicksum(x[i] for i in cs) + gp.quicksum(y[i] for i in xs) <= len(cs) + len(xs) - 1,
                     name=f"serial_inputs[{cs},{xs}]")
     persist = gp.LinExpr()        # bytes a layer holds for the whole step (periodic stacks: every layer at once)
+    for j, (buf, users) in enumerate(workspace_groups(c.frag for c in p.cands)):
+        selected = x[users[0]]
+        if len(users) > 1:
+            selected = m.addVar(vtype=GRB.BINARY, name=f"workspace[{j}]")
+            m.addGenConstrOr(selected, [x[i] for i in users])
+        for s in range(S_):
+            mem[s] += buf.bytes * GB * selected
+        persist += buf.bytes * GB * selected
     for i, c in enumerate(p.cands):
-        if c.frag is not None and c.frag.steps is None:
-            b = sum(b.bytes for b in c.frag.buffers if b.live == ("run",)) * GB
-            for s in range(S_):
-                mem[s] += b * x[i]
-            persist += b * x[i]
         for edge in c.edges:
             if edge.steps.source != "scatter":
                 continue

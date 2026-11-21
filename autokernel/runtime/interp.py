@@ -1021,9 +1021,9 @@ class Interpreter:
             raise RuntimeError(f"ak_lamport_ag returned {rc}")
 
     def _kernel(self, sp):
-        from autokernel.codegen.skeletons.gemm import GemmKernel
+        from autokernel.codegen.skeletons.gemm import GemmKernel, _cache_key
         hk = int(sp.get("hooks", 0) or 0)
-        key = (sp["BM"], sp["BN"], sp["BK"], sp["STAGES"], sp["expr"], tuple(tuple(f) for f in sp["fields"]), sp["b_kmajor"], hk)
+        key = _cache_key(sp)
         k = self.gen.get(key)
         if k is None:
             k = GemmKernel(sp["BM"], sp["BN"], sp["BK"], sp["STAGES"], hk, sp["expr"], [tuple(f) for f in sp["fields"]], "w",
@@ -1034,12 +1034,11 @@ class Interpreter:
 
     def _ew(self, sp):
         import ctypes
-        import hashlib
         import os
 
         from autokernel.codegen.build import compile_so
-        from autokernel.codegen.skeletons.ew import GEN
-        key = (sp["fn"], hashlib.sha1(sp["src"].encode()).hexdigest())   # names repeat across plans / shapes
+        from autokernel.codegen.skeletons.ew import GEN, _cache_key
+        key = _cache_key(sp)
         k = self.gen.get(key)
         if k is None:
             os.makedirs(GEN, exist_ok=True)
@@ -1327,15 +1326,27 @@ class Interpreter:
                     ptrs.append(x.data_ptr())
             ws = 0
             if sp.get("mode") == "col":
-                if "ws" not in k:
-                    k["ws"] = torch.empty(sp["col"]["ws_floats"], dtype=torch.float32, device=self.device)
-                ws = k["ws"].data_ptr()
+                if "workspace:ws" in a.get("workspace", {}):
+                    ws = self.buf[a["workspace"]["workspace:ws"]].data_ptr()
+                else:
+                    if "ws" not in k:
+                        k["ws"] = torch.empty(sp["col"]["ws_floats"], dtype=torch.float32, device=self.device)
+                    ws = k["ws"].data_ptr()
             ptrs.append(ws)
             if rr or mc_in:
                 fl = next(iter(rr.values())) if rr else next(iter(mc_in.values()))["flags"]
-                if "meta" not in k:
-                    k["meta"] = torch.tensor([self.rank, self.world], dtype=torch.int32, device=self.device)
-                ptrs += [self.buf[fl].data_ptr(), self.ptab(fl).data_ptr(), self.symm.err.data_ptr(), k["meta"].data_ptr()]
+                if "workspace:meta" in a.get("workspace", {}):
+                    bid = a["workspace"]["workspace:meta"]
+                    meta = self.buf[bid]
+                    ready = k.setdefault("meta_ready", set())
+                    if bid not in ready:
+                        meta[0], meta[1] = self.rank, self.world
+                        ready.add(bid)
+                else:
+                    if "meta" not in k:
+                        k["meta"] = torch.tensor([self.rank, self.world], dtype=torch.int32, device=self.device)
+                    meta = k["meta"]
+                ptrs += [self.buf[fl].data_ptr(), self.ptab(fl).data_ptr(), self.symm.err.data_ptr(), meta.data_ptr()]
             elif sp.get("lamport"):
                 ptrs += self._lamport_slots(t, sp)
             else:
@@ -1484,7 +1495,8 @@ class Interpreter:
                 epi.append((x.reshape(-1), 0))
         k = self._kernel(sp)
         k(A, B, out, M, N, K, epi=epi, gm=int(sp.get("gm", 8) or 8), stream=torch.cuda.current_stream().cuda_stream,
-          sms=self._sms(bool(hook_kw), t.id), split=int(sp.get("split", 1) or 1), **hook_kw)
+          sms=self._sms(bool(hook_kw), t.id), split=int(sp.get("split", 1) or 1),
+          ws=self.buf[a["workspace"]["workspace:ws"]] if "workspace:ws" in a.get("workspace", {}) else None, **hook_kw)
 
 
 def layout_from_str(g, t, s):

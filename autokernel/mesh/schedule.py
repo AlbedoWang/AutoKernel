@@ -385,7 +385,7 @@ def memory_profile(g: Graph, asg: Assignment, trs=None, mem_model=MEM_MODEL):
         n = bytes_local(g, lay) // g.tensors[w].esize
         base += n * resident_bytes_per_elt(g, w, mem_model)
     from autokernel.mesh.frag import serial_frag
-    from autokernel.mesh.ledger import serial_scratch
+    from autokernel.mesh.ledger import serial_scratch, workspace_groups
     from autokernel.mesh.steps import StepReal
     selected = {f.key[0]: f for f in asg.frags if f.kind == "op"}
     producer_segments = {port.tensor: f.place.seg for f in selected.values() for port in f.outs}
@@ -403,7 +403,7 @@ def memory_profile(g: Graph, asg: Assignment, trs=None, mem_model=MEM_MODEL):
                                getattr(sr, "mover", "nccl") if sr else "nccl")
         scratch.append(serial_scratch(frag))
     base += sum(max((b[space] for b in scratch), default=0) for space in ("local", "symm", "flags"))
-    base += sum(b.bytes for f in selected.values() if f.steps is None for b in f.buffers if b.live == ("run",))
+    base += sum(b.bytes for b, _ in workspace_groups(selected.values()))
     mem = [base] * S_
     # produced tensors: [producer, last consumer] in the producer's layout
     last = {}

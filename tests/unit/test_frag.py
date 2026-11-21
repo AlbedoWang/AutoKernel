@@ -759,6 +759,101 @@ def test_skeleton_workspaces_survive_export_and_binding(fixture):
     assert lower(g, saved).to_json() == plan.to_json()
 
 
+@pytest.mark.parametrize("fixture", ["tests/fixtures/plans/mech/rread.json",
+                                  "plans/h100x8/eval/abl_general/w3_M16384_fwd.json"])
+def test_ew_shared_workspaces_survive_export_and_binding(fixture):
+    """The saved remote-read norm and W3 column reduction, with their original shapes and emitted bodies."""
+    from pathlib import Path
+    from autokernel.runtime.alloc import allocate
+    from autokernel.workloads.registry import workload
+    data = json.loads((Path(__file__).resolve().parents[2] / fixture).read_text())
+    g, _ = workload(data["workload"])
+    asg = export.plan_from_json(data)
+    construct_fixture_kernels(g, asg)
+    saved = export.plan_from_json(json.loads(json.dumps(export.plan_to_json(asg), sort_keys=True)))
+    assert saved.frags == asg.frags
+    plan = lower(g, saved)
+    checked = 0
+    for task in plan.tasks:
+        sp = task.args.get("spec", {})
+        if sp.get("kind") != "ew":
+            continue
+        expected = {}
+        if sp.get("mode") == "col":
+            expected["workspace:ws"] = ((sp["col"]["ws_floats"],), "fp32")
+        if task.args.get("rread") or task.args.get("mc"):
+            expected["workspace:meta"] = ((2,), "int32")
+        for name, geometry in expected.items():
+            b = plan.buffer(task.args["workspace"][name])
+            assert (b.shape, b.dtype) == geometry
+            assert b.space == "local" and b.live == (0, len(plan.segments) - 1)
+            checked += 1
+    assert checked
+    ids = {bid for t in plan.tasks for bid in t.args.get("workspace", {}).values()}
+    _, arena, _ = allocate([plan.buffer(bid) for bid in ids], len(plan.segments))
+    from autokernel.mesh.ledger import workspace_groups
+    assert sum(arena.values()) == sum(b.bytes for b, _ in workspace_groups(saved.frags))
+
+
+def split_gemm_plan():
+    """An existing C1 suite point; select a split candidate accepted by the actual GEMM generator."""
+    from autokernel.kernel.api import SearchBudget, plan_kernels, request_from_ops
+    from autokernel.mesh.candidates import tilings
+    from autokernel.mesh.frag import LibCall, op_frag
+    from autokernel.mesh.ir import BLOCK, alloc_bytes
+    from autokernel.price import machine as PM
+    from autokernel.search import mesh_problem, milp
+    from autokernel.search.boundary import Sources, boundary_specs, windows
+    from autokernel.search.providers import codegen_specs
+    from autokernel.workloads.registry import workload
+    wd = dict(kind="single", case="C1", shape=dict(M=1024, K=8192, N=14336), mesh=[8])
+    g, kw = workload(wd)
+    m, tab = PM.load("h100x8")
+    tl = next(t for t in tilings(g, g.op_by_name("gemm")) if t.map == (("u", "n", BLOCK),))
+    w = next(w for w in windows(g) if w.ops == ("gemm",))
+    k = next(k for k in boundary_specs(g, m, w, {"gemm": tl}, Sources(g, kw["input_layouts"])) if not k.modes)
+    req = request_from_ops(g, w.ops, k.tilings, budget=SearchBudget(depth=0, topk=128))
+    plans = plan_kernels(req, g, m, tab, tilings=k.tilings)
+    e, kind, sp = next((e, kind, sp) for e in plans.entries if e.plan is not None and e.plan.split > 1
+                       for kind, sp in codegen_specs(g, k, e) if kind == "gemm")
+    spec = export._codegen_record(e.plan.kg, w.ops, kind, sp)
+    f = op_frag(g, w.ops, k.tilings, {}, LibCall("gen", (("ins", tuple(k.ins.items())),
+                ("outs", tuple(k.outs.items())), ("spec", spec), ("sms", m.gpu.sms), ("wait_reserve", 0))))
+    c = mesh_problem.Cand("gemm", tl, f.place.seg, e.price, k.ins, k.outs,
+                          {n: alloc_bytes(g, lay) for n, lay in k.outs.items()}, frag=f)
+    c.provider, c.kernel, c.window = "gen", e, w.ops
+    e.codegen = (kind, sp)
+
+    def choose(g, cands, by_op, pos, fixed):
+        cands[:] = [c]
+        by_op.clear()
+        by_op["gemm"] = [0]
+
+    p = mesh_problem.build(g, m, tab, extra_candidates=choose, realizations=("lib",), **kw)
+    sol = milp.solve(p)
+    assert sol is not None
+    return wd, g, p, sol, export.from_solution(p, sol)
+
+
+def test_split_gemm_workspace_search_export_and_memory():
+    from autokernel.mesh.schedule import memory_profile
+    from autokernel.runtime.alloc import allocate
+    from autokernel.search.mesh_problem import evaluate
+    _, g, p, sol, asg = split_gemm_plan()
+    saved = export.plan_from_json(json.loads(json.dumps(export.plan_to_json(asg), sort_keys=True)))
+    program = lower(g, saved)
+    task, = [t for t in program.tasks if t.kind == "kernel"]
+    spec = task.args["spec"]
+    b = program.buffer(task.args["workspace"]["workspace:ws"])
+    assert (b.shape, b.dtype, b.space) == ((spec["split"] * spec["M"] * spec["N"],), "fp32", "local")
+    _, arena, _ = allocate([b], len(program.segments))
+    f = next(f for f in saved.frags if f.kind == "op")
+    assert sum(arena.values()) == sum(b.bytes for b in f.buffers if b.live == ("run",))
+    _, replay = evaluate(p, sol["pick"], sol["res"], sol["real"], strict=True, return_detail=True)
+    assert sol["mem"] == pytest.approx(replay["mem"], rel=0, abs=1e-3)
+    assert memory_profile(g, saved) == pytest.approx(replay["mem"], rel=0, abs=1e-3)
+
+
 def lamport_search_plan(general=True):
     """The C3 mechanism's exact graph/dimensions, with its general add or EW add+norm consuming the partial input."""
     from pathlib import Path

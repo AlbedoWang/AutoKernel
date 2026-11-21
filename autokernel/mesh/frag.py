@@ -173,8 +173,8 @@ def _template_gemm(g, op, tiling, m, push=False):
 def op_frag(g, ops, tilings, edges, impl=None):
     """Construct a library leaf, staged GEMM template or emitted kernel window; serial work has its own constructor.
 
-    Outputs and per-task kernel workspaces own their allocation footprint. Consumer bindings extend output lifetimes;
-    shared kernel/library workspaces and optimizer state still need to join the common ledger.
+    Outputs and kernel workspaces own their allocation footprint. Consumer bindings extend output lifetimes;
+    shared workspaces retain the runtime cache owner. Library workspaces and optimizer state are not declared yet.
     """
     import os
     from autokernel.mesh.ir import layout_of
@@ -200,6 +200,7 @@ def op_frag(g, ops, tilings, edges, impl=None):
                                    ("seg", seg, seg)) for p in outs if g.op_by_name(anchor).phase != "opt")
         spec = args["spec"] = json.loads(json.dumps(args["spec"]))
         allocations = []
+        shared = []
         if spec.get("kind") == "general":
             allocations = [("workspace:ws", (max(1, spec["ws_floats"]),), "fp32", "local"),
                            ("workspace:cnt", (max(1, spec["cnt"]),), "int32", "local")]
@@ -220,11 +221,27 @@ def op_frag(g, ops, tilings, edges, impl=None):
             n = ws_floats(spec)
             if n:
                 allocations = [("workspace:ws", (n,), "fp32", "local")]
-        elif spec.get("kind") == "ew" and spec.get("lamport"):
-            n = math.prod(spec["shapes"][spec["lamport"][0]])
-            allocations = [("lamport:slots", (3 * g.mesh.world * n,), "bf16", "symm"),
-                           ("lamport:peers", (g.mesh.world,), "int64", "local"),
-                           ("lamport:meta", (4 + 132 * 8,), "int32", "local")]
+        elif spec.get("kind", "gemm") == "gemm" and int(spec.get("split", 1) or 1) > 1:
+            from autokernel.codegen.skeletons.gemm import _cache_key
+            split = int(spec["split"])
+            allocations = [("workspace:ws", (split * spec["M"] * spec["N"],), "fp32", "local")]
+            shared = [("workspace:ws", ("gemm", _cache_key(spec), spec["M"], spec["N"], split))]
+        elif spec.get("kind") == "ew":
+            from autokernel.codegen.skeletons.ew import _cache_key
+            owner = ("ew", _cache_key(spec))
+            if spec.get("lamport"):
+                n = math.prod(spec["shapes"][spec["lamport"][0]])
+                allocations = [("lamport:slots", (3 * g.mesh.world * n,), "bf16", "symm"),
+                               ("lamport:peers", (g.mesh.world,), "int64", "local"),
+                               ("lamport:meta", (4 + 132 * 8,), "int32", "local")]
+            if spec.get("mode") == "col":
+                allocations.append(("workspace:ws", (spec["col"]["ws_floats"],), "fp32", "local"))
+                shared.append(("workspace:ws", owner))
+            if any(p.mode in ("rread", "mc", "mcrs") for p in ins):
+                allocations.append(("workspace:meta", (2,), "int32", "local"))
+                shared.append(("workspace:meta", owner))
+        if shared:
+            args["shared"] = tuple(shared)
         if allocations:
             from autokernel.mesh.ir import DTYPE_BYTES
             from autokernel.runtime.alloc import _ceil
