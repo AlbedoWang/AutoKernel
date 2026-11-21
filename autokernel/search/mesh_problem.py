@@ -596,6 +596,9 @@ def _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail):
         if any(p.cands[ci].seg < x.c_first for ci in active[key]):
             fail(f"{x.name}: transfer lands after its consumer")
         if x.real.kind == "ident":
+            for b in x.frag.buffers if x.frag is not None else ():
+                for s in live_segments(b, x.frag.place, S_):
+                    mem[s] += b.bytes
             continue
         if x.real.kind.startswith("fused"):
             # its time is inside the consumer candidate; its staging is in the peer-accessed space, held for the step

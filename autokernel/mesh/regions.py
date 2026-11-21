@@ -165,3 +165,12 @@ def _runs(tile_ranges, sub_ranges):
             raise ValueError(f"{(lo, hi)} not inside {tile_ranges}")
         sub_off += hi - lo
     return out
+
+
+def region_copy(tile, sub):
+    """The packed shape and copy runs used by runtime.xfer.RegionCopy, without allocating a tensor."""
+    shape = tuple(length(rs) for _, rs in sub)
+    runs = tuple(tuple(_runs(ranges_of(tile, ax), rs)) for ax, rs in sub)
+    identity = all(len(rs) == 1 and rs[0][0] == 0 and rs[0][2] == 0 for rs in runs) and \
+        tuple(length(rs) for _, rs in tile) == shape
+    return dict(shape=shape, runs=runs, identity=identity)

@@ -154,9 +154,9 @@ def test_backward_outputs_count_storage_at_the_producer():
     assert memory_profile(g, export.from_solution(p, sol)) == pytest.approx(replay["mem"], rel=0, abs=1e-3)
 
 
-def free_view_plan(early=False, chain=False):
+def free_view_plan(early=False, chain=False, disjoint=False):
     """The existing Llama layer's Q/K/V share Xn: a batch shard is gathered, then viewed as sequence shards."""
-    from autokernel.mesh.ir import BLOCK, replicated
+    from autokernel.mesh.ir import BLOCK, ZIGZAG, replicated
     from autokernel.price import machine as PM
     from autokernel.search import milp
     from autokernel.search.mesh_problem import build
@@ -166,11 +166,12 @@ def free_view_plan(early=False, chain=False):
     g, _ = workload(wd)
     m, tab = PM.load("h100x8")
     sharded = {"q_0", "v_0"} if early else {"k_0", "v_0"}
-    maps = {n: (("u", "s", BLOCK),) for n in sharded}
+    distribution = ZIGZAG if disjoint else BLOCK
+    maps = {n: (("u", "s", distribution),) for n in sharded}
     maps["norm1_0"] = (("u", "b", BLOCK),)
     if chain:
-        maps = {n: (("a", "s", BLOCK),) for n in sharded}
-        maps["v_0"] = (("a", "s", BLOCK), ("b", "s", BLOCK))
+        maps = {n: (("a", "s", distribution),) for n in sharded}
+        maps["v_0"] = (("a", "s", distribution), ("b", "s", distribution))
         maps["norm1_0"] = (("a", "b", BLOCK), ("b", "b", BLOCK))
     p = build(g, m, tab, input_layouts={t: replicated(g, t) for t in g.inputs}, realizations=("lib",),
               tiling_filter=lambda op, t: t.map == maps.get(op.name, ()) and not t.accept_partial and not t.mesh_serial,
@@ -200,8 +201,8 @@ def test_free_view_retains_the_selected_materialization():
     from autokernel.runtime.lower import lower
     from autokernel.search import export
     from autokernel.search.mesh_problem import evaluate
-    for early, chain in itertools.product((False, True), repeat=2):
-        _, g, p, sol = free_view_plan(early, chain)
+    for early, chain, disjoint in itertools.product((False, True), repeat=3):
+        _, g, p, sol = free_view_plan(early, chain, disjoint)
         asg = export.plan_from_json(json.loads(json.dumps(export.plan_to_json(export.from_solution(p, sol)))))
         program = lower(g, asg)
         projections = [next(t for t in program.tasks if t.args.get("op") == n) for n in ("q_0", "k_0", "v_0")]
@@ -234,3 +235,66 @@ def test_free_view_rejects_a_source_that_lands_after_its_reader():
         evaluate(p, bad["pick"], bad["res"], bad["real"], bad["keep"], strict=True)
     with pytest.raises(Infeasible, match="before it lands"):
         export.from_solution(p, bad)
+
+
+def disjoint_input_plan():
+    """The existing W1 disjoint-input GPU case, with its exact shapes and selected general kernel."""
+    import json
+    from autokernel.mesh.ir import Tiling, ZIGZAG, replicated
+    from autokernel.mesh.schedule import Assignment
+    from autokernel.search.export import assignment_to_json, layout_to_json, plan_from_json
+    from autokernel.codegen.general import general_spec
+    from autokernel.kernel.kir import cta_tiling, derive, gpu_tiling
+    from autokernel.kernel.lower_ops import lower as lower_window, out_axes
+    from autokernel.workloads.transformer_layer import build
+    # Same BF16 W1 dimensions as test_serial_nd: cuDNN's attention leaf supports head dimension 64.
+    sizes = dict(M=512, e=256, h=4, d=64, f=512)
+    graph = build(L=1, mesh=(("u", 8),), **sizes)
+    tilings = {op.name: Tiling("mesh", op.name, ()) for op in graph.ops}
+    tilings['q_0'] = Tiling('mesh', 'q_0', (('u', 's', ZIGZAG),))
+    assignment = Assignment(tilings, {t: replicated(graph, t) for t in graph.params},
+                            {t: replicated(graph, t) for t in graph.inputs})
+    kg = lower_window(graph, ['q_0'], tilings)
+    kernel_plan = derive(kg, gpu_tiling(kg.key, grid=(("s", 8), ("h", 1))),
+                         cta_tiling(kg.key, consumer_wgs=1), relaxed=True)
+    spec = general_spec(kernel_plan, storage={t: out_axes(graph, kg, t) for t in kg.roots})
+    op, tiling = graph.op_by_name('q_0'), tilings['q_0']
+    kernels = [dict(ops=['q_0'], anchor='q_0', modes={}, spec=spec,
+                    ins={t: layout_to_json(layout_of(graph, t, tiling, 'in')) for t in op.inputs},
+                    outs={t: layout_to_json(layout_of(graph, t, tiling, 'out')) for t in op.outputs})]
+    assignment = plan_from_json(json.loads(json.dumps(dict(assignment_to_json(assignment), kernels=kernels))))
+    from autokernel.mesh.frag import xfer_frag
+    from autokernel.mesh.schedule import derive_transfers, order, split_phases
+    phases = [graph.op_by_name(n).phase for n in order(graph)]
+    assignment.frags = tuple(xfer_frag(graph, tr.tensor, tr.src, tr.dst, tr.real, tr.p_seg, tr.c_segs, phases, phase=tr.phase)
+                             for tr in split_phases(graph, derive_transfers(graph, assignment), assignment))
+    return graph, assignment
+
+
+def test_disjoint_input_uses_declared_arena_storage():
+    import json
+    from copy import deepcopy
+    from autokernel.mesh.schedule import memory_profile
+    from autokernel.runtime.lower import lower
+    from autokernel.search import export
+    graph, assignment = disjoint_input_plan()
+    saved = export.plan_from_json(json.loads(json.dumps(export.plan_to_json(assignment))))
+    assert saved.frags == assignment.frags
+    program = lower(graph, saved)
+    q = next(t for t in program.tasks if t.args.get("ops") == ["q_0"])
+    view = q.args["views"]["Xn_0"]
+    f = next(f for f in saved.frags if f.digest == view["frag"]["digest"])
+    desc = dict(f.body.args)
+    assert all(any(len(rs) > 1 for rs in v["region"]["runs"]) for v in desc["views"])
+    b = program.buffer(view["workspace"]["view:materialized"])
+    assert b.shape == tuple(desc["views"][0]["region"]["shape"])
+    assert b.live == (0, len(program.segments) - 1)
+    # Remove only the view scratch declarations: the existing memory profile must decrease by those bytes.
+    from dataclasses import replace
+    previous = deepcopy(saved)
+    previous.frags = tuple(replace(f, buffers=tuple(b for b in f.buffers if not b.name.startswith("view:"))) for f in saved.frags)
+    delta = sum(b.bytes for f in saved.frags for b in f.buffers if b.name.startswith("view:"))
+    assert [a-b for a,b in zip(memory_profile(graph, saved), memory_profile(graph, previous))] == [delta] * len(program.segments)
+    profile = memory_profile(graph, saved)
+    assert all(sum(b.nbytes for b in program.buffers if not b.alias and b.live[0] <= s <= b.live[1]) <= profile[s]
+               for s in range(len(program.segments)))

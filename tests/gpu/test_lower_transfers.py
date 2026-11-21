@@ -27,26 +27,9 @@ from autokernel.workloads.registry import workload
 
 def disjoint_view(rank, world):
     """W1's q projection reads two disjoint sequence intervals from a replicated norm output."""
-    from autokernel.codegen.general import general_spec
-    from autokernel.kernel.kir import cta_tiling, derive, gpu_tiling
-    from autokernel.kernel.lower_ops import lower as lower_window, out_axes
-    from autokernel.workloads.transformer_layer import build
-    # Same BF16 W1 dimensions as test_serial_nd: cuDNN's attention leaf supports head dimension 64.
+    from tests.unit.test_memory import disjoint_input_plan
+    graph, assignment = disjoint_input_plan()
     sizes = dict(M=512, e=256, h=4, d=64, f=512)
-    graph = build(L=1, mesh=(("u", 8),), **sizes)
-    tilings = {op.name: Tiling("mesh", op.name, ()) for op in graph.ops}
-    tilings['q_0'] = Tiling('mesh', 'q_0', (('u', 's', ZIGZAG),))
-    assignment = Assignment(tilings, {t: replicated(graph, t) for t in graph.params},
-                            {t: replicated(graph, t) for t in graph.inputs})
-    kg = lower_window(graph, ['q_0'], tilings)
-    kernel_plan = derive(kg, gpu_tiling(kg.key, grid=(("s", 8), ("h", 1))),
-                         cta_tiling(kg.key, consumer_wgs=1), relaxed=True)
-    spec = general_spec(kernel_plan, storage={t: out_axes(graph, kg, t) for t in kg.roots})
-    op, tiling = graph.op_by_name('q_0'), tilings['q_0']
-    kernels = [dict(ops=['q_0'], anchor='q_0', modes={}, spec=spec,
-                    ins={t: layout_to_json(layout_of(graph, t, tiling, 'in')) for t in op.inputs},
-                    outs={t: layout_to_json(layout_of(graph, t, tiling, 'out')) for t in op.outputs})]
-    assignment = plan_from_json(json.loads(json.dumps(dict(assignment_to_json(assignment), kernels=kernels))))
     program = Plan.from_json(json.loads(json.dumps(lower(graph, assignment).to_json())))
     values = seeded_values(graph)
     expected = reference(graph, values)

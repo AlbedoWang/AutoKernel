@@ -15,7 +15,7 @@ import torch.distributed as dist
 
 from autokernel.mesh.ir import Graph, Layout
 from autokernel.mesh.partial import coupled_stat, stat_dims
-from autokernel.mesh.regions import _runs, full, intersect, owned, ranges_of
+from autokernel.mesh.regions import full, intersect, owned
 
 _PG = {}
 
@@ -43,11 +43,10 @@ def groups(mesh, rank):
 class RegionCopy:
     """copies between a tensor holding region `tile` (dims = the tensor's axes) and a dense tensor of `sub`"""
 
-    def __init__(self, tile, sub):
-        self.shape = tuple(sum(hi - lo for lo, hi in r) for _, r in sub)
-        self.runs = [_runs(ranges_of(tile, ax), r) for ax, r in sub]
-        self.identity = all(len(rs) == 1 and rs[0][0] == 0 and rs[0][2] == 0 for rs in self.runs) and \
-            tuple(sum(hi - lo for lo, hi in r) for _, r in tile) == self.shape
+    def __init__(self, tile=None, sub=None, *, spec=None):
+        from autokernel.mesh.regions import region_copy
+        desc = region_copy(tile, sub) if spec is None else spec
+        self.shape, self.runs, self.identity = tuple(desc["shape"]), desc["runs"], desc["identity"]
 
     def take(self, x, out=None):
         """Read `sub` from x into out, or return a view when the runs allow and no destination is given."""

@@ -482,6 +482,10 @@ def memory_profile(g: Graph, asg: Assignment, trs=None, mem_model=MEM_MODEL):
     # transfer destination buffers
     for tr in trs:
         if tr.identity:
+            from autokernel.mesh.ledger import live_segments
+            for b in tr.frag.buffers if tr.frag is not None else ():
+                for s in live_segments(b, tr.frag.place, S_all):
+                    mem[s] += b.bytes
             continue
         if tr.real.kind.startswith("fused"):
             b = sum(b.bytes for b in tr.frag.buffers

@@ -1,6 +1,7 @@
 """Serialized block transfers on 1-D and 2-D meshes executed by runtime/xfer.XferExec -- every
 rank's destination tile equals the global tensor's region (partial sources: sum or max of the ranks' partials).
 usage: torchrun --nproc_per_node=8 -m tests.gpu.test_xfer_nd"""
+from dataclasses import replace
 import json
 import os
 
@@ -66,6 +67,7 @@ def main():
     bad = 0
     for shape in ((8,), (2, 4), (4, 2)):
         g = build(L=1, M=64, e=32, h=8, d=4, f=64, mesh=tuple(zip(("a", "b"), shape)))
+        g.tensors["O_0"] = replace(g.tensors["O_0"], dtype="fp32")  # the existing transfer inputs below are fp32
         groups(g.mesh, rank)
         gen = torch.Generator().manual_seed(0)
         X = torch.randn(64, 8, 4, generator=gen).cuda()                       # O_0 is (s, h, d)
@@ -100,7 +102,25 @@ def main():
                 srct = local_tile_nd(g, "O_0", X, src, rank)
                 expect_full = X
             dstt = torch.empty(RegionCopy(full(g, "O_0"), owned(g, dst, rank)).shape, device="cuda")
-            XferExec(g, tr, rank).run(srct, dstt)
+            if tr.identity and (tr.pattern == "slice" or tr.embed):
+                from autokernel.mesh.frag import frag_from_json, frag_to_json, xfer_frag
+                from autokernel.mesh.schedule import Realization, order
+                seq = order(g)
+                frag = xfer_frag(g, "O_0", src, dst, Realization("ident"), seq.index("attn_0"),
+                                 (seq.index("wo_0"),), ["fwd"] * len(seq))
+                frag = frag_from_json(json.loads(json.dumps(frag_to_json(frag))))
+                args = dict(frag.body.args)
+                storage = {name: torch.zeros(shape, dtype={"fp32": torch.float32, "bf16": torch.bfloat16}[dtype], device=srct.device)
+                           for name, shape, dtype, _ in args["allocations"]}
+                desc = args["views"][rank]
+                if desc["zero"]:
+                    dstt.copy_(storage["view:zero"])
+                else:
+                    value = RegionCopy(spec=desc["region"]).take(srct, out=storage.get("view:materialized")) \
+                        if desc["region"] else srct
+                    dstt.copy_(value)
+            else:
+                XferExec(g, tr, rank).run(srct, dstt)
             exp = RegionCopy(full(g, "O_0"), owned(g, dst, rank)).take(expect_full)
             if any(g.mesh.coord(rank, u) != 0 for u in tr.embed):
                 exp = torch.zeros_like(exp)

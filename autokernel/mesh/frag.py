@@ -113,6 +113,20 @@ def xfer_frag(g, tensor, src, dst, real, p_seg, cons_segs, phases, periodic=Fals
         except NotImplementedError as error:
             raise Illegal(str(error)) from error
     buffers = () if tr.identity else (BufferSpec("dst", alloc_bytes(g, dst), "local", ("xfer",)),)
+    if tr.identity and (tr.pattern == "slice" or tr.embed):
+        from autokernel.mesh.regions import owned, region_copy
+        from autokernel.mesh.shapes import tile_shape
+        views = tuple(dict(region=region_copy(owned(g, src, rank), owned(g, dst, rank)) if tr.pattern == "slice" else None,
+                           zero=any(g.mesh.coord(rank, u) != 0 for u in tr.embed)) for rank in range(g.mesh.world))
+        views = tuple(json.loads(json.dumps(views)))
+        shape, dtype = tile_shape(g, dst), g.tensors[tensor].dtype
+        allocations = []
+        if any(v["region"] and any(len(rs) > 1 for rs in v["region"]["runs"]) for v in views):
+            allocations.append(("view:materialized", shape, dtype, "local"))
+        if any(v["zero"] for v in views):
+            allocations.append(("view:zero", shape, dtype, "local"))
+        args += [("views", views), ("allocations", tuple(allocations))]
+        buffers += tuple(BufferSpec(name, alloc_bytes(g, dst), space, ("run",)) for name, _, _, space in allocations)
     key = (tensor, phase or phases[first], str(src), str(dst),
            (real.kind, real.depth, real.chunks, real.deferred, real.sync), p_seg, first, last)
     return Frag("xfer", key, place, tuple(ins), (Port(tensor, dst),),

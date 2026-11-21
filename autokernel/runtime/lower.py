@@ -657,6 +657,10 @@ class Lowering:
             if tr.identity and tr.src != lay:
                 from autokernel.search.export import layout_to_json
                 bid, tid, view = self.holder_for(tr.src.tensor, tr.src, seg, phase)
+                if "views" in dict(tr.frag.body.args):
+                    from autokernel.mesh.frag import frag_to_json
+                    return bid, tid, dict(source=view, frag=frag_to_json(tr.frag),
+                                          workspace=self.workspaces(tr.frag, f"V:{tr.tensor}@{tr.dst}#{tr.frag.place.seg}"))
                 view = dict(view)
                 if tr.rs.pattern == "slice":
                     origin = view["region"][0] if "region" in view else layout_to_json(tr.src)

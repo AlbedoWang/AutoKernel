@@ -257,6 +257,24 @@ class Interpreter:
 
     # ---- one step
     def _input(self, bid, view):
+        if "frag" in view:
+            from autokernel.mesh.frag import frag_from_json
+            from autokernel.runtime.xfer import RegionCopy
+            key = view["frag"]["digest"]
+            state = self.rcopies.get(key)
+            if state is None:
+                f = frag_from_json(view["frag"])
+                env = dict(f.env)
+                if env["mesh"] != self.g.mesh.dims or env["dtype"] != self.g.tensors[f.outs[0].tensor].dtype:
+                    raise ValueError(f"{f.key}: view environment differs from its constructed fragment")
+                desc = dict(f.body.args)["views"][self.rank]
+                state = self.rcopies[key] = (RegionCopy(spec=desc["region"]) if desc["region"] else None, desc["zero"])
+            rc, zero = state
+            if zero:
+                return self.buf[view["workspace"]["view:zero"]]
+            x = self._input(bid, view["source"])
+            out = self.buf[view["workspace"]["view:materialized"]] if rc and any(len(rs) > 1 for rs in rc.runs) else None
+            return rc.take(x, out=out) if rc else x
         x = self.buf[bid]
         if "region" in view or "embed_dims" in view:
             return self._input_nd(bid, x, view)

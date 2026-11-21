@@ -984,3 +984,25 @@ def test_generated_lamport_search_export_and_memory(general):
     _, replay = evaluate(p, sol["pick"], sol["res"], sol["real"], strict=True, return_detail=True)
     assert sol["mem"] == pytest.approx(replay["mem"], rel=0, abs=1e-3)
     assert memory_profile(g, asg) == pytest.approx(replay["mem"], rel=0, abs=1e-3)
+
+
+@pytest.mark.parametrize("mesh", [(8,), (2, 4), (4, 2)])
+def test_embed_view_declares_rank_zeros(mesh):
+    """The existing test_xfer_nd O_0 embed contract, including each supported mesh shape."""
+    from autokernel.mesh.frag import xfer_frag
+    from autokernel.mesh.ir import Layout, P, R
+    from autokernel.mesh.schedule import Realization, order
+    from autokernel.mesh.shapes import tile_shape
+    from autokernel.workloads.transformer_layer import build
+    g = build(L=1, M=64, e=32, h=8, d=4, f=64, mesh=tuple(zip(("a", "b"), mesh)))
+    source = Layout("O_0", "mesh", tuple((u, R) for u in g.mesh.names))
+    dest = Layout("O_0", "mesh", tuple((u, P() if u == g.mesh.names[0] else R) for u in g.mesh.names))
+    seq = order(g)
+    producer, consumer = seq.index("attn_0"), seq.index("wo_0")
+    f = xfer_frag(g, "O_0", source, dest, Realization("ident"), producer, (consumer,), ["fwd"] * len(seq))
+    saved = frag_from_json(json.loads(json.dumps(frag_to_json(f))))
+    assert saved == f
+    args = dict(saved.body.args)
+    assert args["allocations"] == (("view:zero", tile_shape(g, dest), "bf16", "local"),)
+    assert all(v["region"] is None for v in args["views"])
+    assert [v["zero"] for v in args["views"]] == [g.mesh.coord(rank, g.mesh.names[0]) != 0 for rank in range(g.mesh.world)]

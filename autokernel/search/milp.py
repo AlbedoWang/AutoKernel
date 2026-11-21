@@ -207,6 +207,11 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
             elif p.fixed_inputs.get(t) != source:
                 m.addConstr(y[i] == 0)
         if xf.real.kind == "ident":
+            for b in xf.frag.buffers if xf.frag is not None else ():
+                for s in live_segments(b, xf.frag.place, S_):
+                    mem[s] += b.bytes * GB * y[i]
+                if b.live == ("run",):
+                    persist += b.bytes * GB * y[i]
             continue
         if xf.real.kind.startswith("fused"):
             # absorbed into a kernel / chunked library program: its time is in the candidate; its staging buffer is in
