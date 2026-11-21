@@ -853,8 +853,7 @@ class Lowering:
                 w = op.inputs[0]
                 args["states"] = {st: f"S:{w}:{st}" for st in ("master", "m", "v")}
             if til.mesh_serial:
-                # a mesh-level serial loop (ring / streamed): one task runs its steps, fetching the visiting blocks
-                # and delivering rule-3 partials itself (runtime/serial_exec.py)
+                # The selected serial program shares the host scheduler with row and ordinary transfer programs.
                 from autokernel.search.export import tiling_to_json
                 from autokernel.mesh.frag import frag_to_json
                 desc = dict(frag.body.args)
@@ -877,7 +876,7 @@ class Lowering:
                         args["ce_push"] = True
                     if args.get("ce") or args.get("ce_push"):
                         self.uses_symm = self.symm_written = True
-                self.tasks.append(Task(f"O:{n}", "serial", s, s, "sm", sorted(set(deps)), args,
+                self.tasks.append(Task(f"O:{n}", "steps", s, s, "sm", sorted(set(deps)), args,
                                        calib_key=f"serial:{op.kind}:{til.describe()}:{args['step_real']['route']}"
                                                  f"/{args['step_real']['merge_site']}" + (":ce" if args.get("ce") else ":nccl") + (":push" if args.get("ce_push") else "")))
                 continue

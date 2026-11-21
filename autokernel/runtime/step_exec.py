@@ -19,12 +19,16 @@ class StepExec:
     def __init__(self, it, task):
         self.it, self.t = it, task
         a = task.args
+        selected = it.op_frags.get(task.id)
+        if selected is not None and selected.steps is not None and selected.steps.source == "serial":
+            self._bind_serial(it.serials[task.id])
+            return
+        self.serial = None
         self.exchange = "edge" not in a
         if self.exchange:
             self._bind_exchange(frag_from_json(a["frag"]))
             return
         edge = frag_from_json(a["edge"])
-        selected = it.op_frags[task.id]
         program = selected.steps
         if program is None or program.source not in ("gather", "scatter"):
             raise ValueError("row task requires a constructed gather or scatter program")
@@ -34,10 +38,7 @@ class StepExec:
         self.scatter = program.source == "scatter"
         self.members = {f.digest: f for f in dict(selected.body.args)["members"]}
         self.op = it.g.op_by_name(a["op"])
-        self.inbound = torch.cuda.Stream(device=it.device)
-        self.outbound = torch.cuda.Stream(device=it.device)
-        self.arrived = {p.event: torch.cuda.Event() for st in self.steps for p in st.fetch}
-        self.finished = {st.s: torch.cuda.Event() for st in self.steps if st.deliver}
+        self._streams(it.device)
         self.barrier = it._barrier(a.get("barrier_workspace", {})) if not self.scatter and not a.get("static") else None
         self.merges = {}
         for st in self.steps:
@@ -60,6 +61,36 @@ class StepExec:
                 if sorted(p.slot for p in incoming) != list(range(it.world - 1)):
                     raise ValueError("row sum state is missing a peer contribution")
                 self.merges[st.s] = tuple(sorted(incoming, key=lambda p: p.slot))
+
+    def _streams(self, device):
+        self.inbound = torch.cuda.Stream(device=device)
+        self.outbound = torch.cuda.Stream(device=device)
+        self.arrived = {st.s: torch.cuda.Event() for st in self.steps}
+        self.finished = {st.s: torch.cuda.Event() for st in self.steps}
+        self.released = {st.s: torch.cuda.Event() for st in self.steps}
+
+    @classmethod
+    def _for_serial(cls, serial):
+        executor = cls.__new__(cls)
+        executor._bind_serial(serial)
+        return executor
+
+    def _bind_serial(self, serial):
+        self.serial, self.exchange = serial, False
+        self.steps = serial.steps
+        self.members = {f.digest: f for f in serial.description["members"]}
+        for st in self.steps:
+            leaf = self.members.get(st.work.frag) if st.work is not None else None
+            if leaf is None or leaf.key != (serial.op.name,) or leaf.body.impl != serial.impl:
+                raise ValueError("serial work does not reference its selected computation fragment")
+            if st.work.region != ((serial.x, serial.xr(st.s)),):
+                raise ValueError("serial work differs from its constructed input and output regions")
+            for p in st.fetch:
+                if p.dst != serial.rank or len(p.src) != 1 or p.region != serial.in_region(p.tensor, st.s) \
+                        or p.slot is None or not 0 <= p.slot < serial.B:
+                    raise ValueError("serial input piece differs from its constructed staging binding")
+        self._streams(serial.device)
+        self.barrier = serial.barrier if serial.ce or serial.ce_push else None
 
     def _bind_exchange(self, frag):
         from autokernel.runtime.xfer import RegionCopy, XferExec
@@ -129,6 +160,10 @@ class StepExec:
         write_value(it.peer_flags[a["flags"]][peer], index, value)
 
     def _work(self, st):
+        if self.serial is not None:
+            if self.serial.delay:
+                self.serial.delay()
+            return self.serial.compute(st.s, self.ins, st.s % 2)
         it, a = self.it, self.t.args
         r0, r1 = _rows(st.work.region)
         accumulate = bool(st.work.state)
@@ -151,34 +186,83 @@ class StepExec:
             if result[name].data_ptr() != dst.data_ptr():
                 dst.copy_(result[name])
 
-    def run(self):
+    def _fetch_step(self, st):
+        if self.serial is not None:
+            if st.s >= self.serial.c:
+                if self.serial.delay:
+                    self.serial.delay()
+                self.serial.fetch(st.s, self.ins)
+        elif not st.skip:
+            for piece in st.fetch:
+                self._fetch(piece)
+        self.arrived[st.s].record(self.inbound)
+
+    def _deliver_step(self, st):
+        serial = self.serial
+        if serial is not None:
+            if serial.delay:
+                serial.delay()
+            if serial.site == "owner_acc":
+                serial.deliver(st.s, st.s % 2)
+            else:
+                serial.carry_in(st.s + serial.c)
+        else:
+            for piece in st.deliver:
+                self._send(piece)
+        self.released[st.s].record(self.outbound)
+        if serial is not None and serial.trace is not None:
+            serial.trace.append((f"{serial.op.name} deliver {st.s}", self.released[st.s]))
+
+    def run(self, ins=None, outs=None):
         if self.exchange:
             return self._exchange()
+        serial = self.serial
+        if serial is not None:
+            if ins is None:
+                it, a = self.it, self.t.args
+                ins = {t: it._input(bid, a.get("views", {}).get(t, {})) for t, bid in a["ins"].items()}
+                outs = {o: it.buf[bid] for o, bid in a["outs"].items()}
+            self.ins = ins
+            serial.begin(outs)
         main = torch.cuda.current_stream()
         self.inbound.wait_stream(main)
         self.outbound.wait_stream(main)
         with torch.cuda.stream(self.inbound):
             if self.barrier is not None:
                 self.barrier()
-            for st in self.steps:
-                if st.skip:
-                    continue
-                for piece in st.fetch:
-                    self._fetch(piece)
-                    self.arrived[piece.event].record(self.inbound)
-        for st in self.steps:
-            if st.skip:
-                continue
-            for piece in st.fetch:
-                main.wait_event(self.arrived[piece.event])
-            self._work(st)
-            if st.deliver:
-                self.finished[st.s].record(main)
+            self._fetch_step(self.steps[0])
+        self.outbound.wait_event(self.arrived[self.steps[0].s])
+        for i, st in enumerate(self.steps):
+            if i + 1 < len(self.steps):
+                nxt = self.steps[i + 1]
+                with torch.cuda.stream(self.inbound):
+                    if serial is not None and nxt.s >= serial.B:
+                        self.inbound.wait_event(self.finished[nxt.s - serial.B])
+                    self._fetch_step(nxt)
+            main.wait_event(self.arrived[st.s])
+            if serial is not None:
+                distance = 2 if serial.site == "owner_acc" else serial.c if serial.site == "carry" else None
+                if distance is not None and st.s >= distance:
+                    main.wait_event(self.released[st.s - distance])
+            if not st.skip and st.work is not None:
+                self._work(st)
+            self.finished[st.s].record(main)
+            if serial is not None and serial.trace is not None:
+                serial.trace.append((f"{serial.op.name} compute {st.s}", self.finished[st.s]))
+            if st.deliver or (serial is not None and serial.site == "owner_acc"):
                 with torch.cuda.stream(self.outbound):
                     self.outbound.wait_event(self.finished[st.s])
-                    for piece in st.deliver:
-                        self._send(piece)
+                    self._deliver_step(st)
+        if serial is not None:
+            if serial.ce:
+                with torch.cuda.stream(self.inbound):
+                    serial.barrier()
+            if serial.ce_push:
+                with torch.cuda.stream(self.outbound):
+                    serial.fl_mine.zero_()
         main.wait_stream(self.inbound)
         main.wait_stream(self.outbound)
-        if self.scatter:
+        if serial is not None:
+            serial.finish()
+        elif self.scatter:
             self.it.buf[self.t.args["flags"]].zero_()

@@ -414,7 +414,9 @@ class Interpreter:
         """every serial op built up front, all on one shared working memory (serial_exec.Scratch): a sizing pass,
         one allocation (the largest op's need, reported as arena_bytes["serial"]), then every op binds to it.  Per-op
         buffers would add up over a whole model's layers (one serial op per layer), outside the plan's memory"""
-        ser = [t for t in self.plan.tasks if t.kind == "serial"]
+        ser = [t for t in self.plan.tasks if t.kind == "serial" or
+               (t.kind == "steps" and t.id in self.op_frags and self.op_frags[t.id].steps is not None
+                and self.op_frags[t.id].steps.source == "serial")]
         if not ser:
             return
         from autokernel.runtime.serial_exec import Scratch

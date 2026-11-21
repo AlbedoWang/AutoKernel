@@ -1,19 +1,7 @@
-"""Execution of a mesh-level serial op (ring / streamed) with library kernels, gran=step.
+"""Library computation and buffer bindings for serial StepPrograms.
 
-The semantics are the simulator's (mesh/sim.py run_serial): the unit with group index i (group = the serial dims D)
-processes, at step s, chunk s % c of block (i + s // c) mod f; visiting inputs arrive per step from the block's owner
-or from the previous holder (StepReal.route); outputs follow the step rules (steps.py): accumulate (a plain sum or
-an attention's (O, lse) folded by log-sum-exp), store (one chunk per step), partial (merged in a later collective,
-pushed to the block owner, or carried to the next unit).  Fully masked steps run no kernel and fetch nothing from
-the owner.
-
-Streams: a side stream moves data (one all_to_all_single over the D-subgroup per tensor and step, mover nccl), the
-compute stream runs each step's library kernel and folds its result; events order them.  The fetch of step s + 1 is
-issued before step s computes, so it overlaps; B staging slots (2, or c + 2 for the neighbor route whose slots are
-re-sent) bound how far it runs ahead.  Everything is region-based (mesh/regions.py), so 2-D meshes and subgroups
-come for free; the buffers allocated here persist across steps (CUDA-graph capturable).  Every serial op of one
-interpreter shares one working memory (Scratch): the runs never overlap, so the memory is the largest op's, not the
-sum over the ops (a whole-model plan has one serial op per layer).
+StepExec schedules their input transfers, regional work and output transfers. Every serial op of an interpreter
+shares Scratch; the stream joins at each program's end keep its receive and computation storage reusable.
 """
 from __future__ import annotations
 
@@ -33,8 +21,8 @@ from autokernel.mesh.steps import StepReal
 
 class Scratch:
     """the working memory of every SerialExec of one interpreter, shared.  Serial ops run one at a time on the compute
-    stream and every run is fenced at both ends (the side stream waits for the compute stream at the start, the
-    compute stream for the side stream at the end); a ce_push run starts with a cross-rank barrier on the side stream,
+    stream and every run is fenced at both ends (the transfer streams wait for compute at the start, compute waits
+    for both at the end); a ce_push run starts with a cross-rank barrier before transfers and work,
     which no rank reaches before its previous run finished, so no peer pushes into the shared receive slots while a
     rank still reads them.  Each instance carves its buffers from offset 0.  Sizing pass first (meta tensors: no
     memory), then materialize() allocates once, then every instance binds (SerialExec._alloc again)."""
@@ -124,6 +112,9 @@ class SerialExec:
             for t, dt in {**in_dtypes, **out_dtypes}.items():
                 typed.tensors[t] = replace(g.tensors[t], dtype=dtype_names[dt])
             frag = serial_frag(typed, op, tl, real, mover)
+        if any(st.work is None for row in frag.steps.steps.values() for st in row):
+            from autokernel.mesh.frag import _serial_work
+            frag = _serial_work(g, frag)
         self.frag = frag
         self.description = desc = dict(frag.body.args)
         from autokernel.mesh.frag import _contract_from_json
@@ -131,6 +122,9 @@ class SerialExec:
         self.tl, self.real = desc["tiling"], desc["step_real"]
         state = dict(desc["ranks"][rank])
         self.sp = sp = frag.steps.plan
+        self.steps = frag.steps.steps[rank]
+        self.incoming = {st.s: tuple(p for source in frag.steps.steps.values() for p in source[st.s].deliver
+                                    if p.dst == rank) for st in self.steps}
         mesh = g.mesh
         self.D = tuple(sp.along)
         self.grp = mesh.group(rank, self.D)
@@ -155,7 +149,6 @@ class SerialExec:
         self.stores = [o for o, r in sp.out_rule.items() if r == "store"]
         self.site = self.real.merge_site if self.partials else None
         self.B = desc["B"]
-        self.side = torch.cuda.Stream(device=device)
         self.ce, self.ce_push = desc["ce"], desc["ce_push"]
         if self.ce and (barrier is None or peers is None or any(t not in peers for t in sp.arrive)):
             raise ValueError(f"{op.name}: selected CE fetch requires every input's peer tiles and a barrier")
@@ -242,9 +235,6 @@ class SerialExec:
             else:
                 self.carry = [alloc(f"carry:{j}") for j in range(self.c)]
                 self.carry_v = [views(p) for p in self.carry]
-        self.ev_fetch = [torch.cuda.Event() for _ in range(self.T)]
-        self.ev_comp = [torch.cuda.Event() for _ in range(self.T)]
-        self.ev_deliv = [torch.cuda.Event() for _ in range(self.T)]
 
     # ------------------------------------------------------------------------------------------- comm
     def _exchange(self, sends, recv, dt):
@@ -267,26 +257,30 @@ class SerialExec:
         dist.all_to_all_single(rb, sb, rs, ss, group=self.pg)
 
     def fetch(self, s, ins):
-        """the visiting blocks of step s into staging slot s % B (side stream)"""
+        """the visiting blocks of step s into their declared staging slots (inbound stream)"""
+        pieces = {p.tensor: p for p in self.steps[s].fetch}
         for t in self.sp.arrive:
-            recv, sends, call = self.fetch_plan[(s, t)]
+            _, sends, call = self.fetch_plan[(s, t)]
+            piece = pieces.get(t)
+            recv = piece.src[0] if piece is not None else None
             if self.ce:
                 if recv is not None:                       # a pull from the owner's tile (copy engine if contiguous)
-                    dst = self.stage[t][s % self.B]
+                    dst = self.stage[t][piece.slot]
                     dst.copy_(self.ce_rc[(s, t)].take(self.peers[t][recv]).reshape(dst.shape))
                 continue
             if not call:
                 continue
-            dst = self.stage[t][s % self.B]
+            dst = self.stage[t][piece.slot] if piece is not None else None
             flat = [(r, rc.take(ins[t] if slot is None else self.stage[t][slot]).contiguous().view(-1)) for r, rc, slot in sends]
-            self._exchange(flat, (recv, dst.view(-1)) if recv is not None else None, dst.dtype)
+            self._exchange(flat, (recv, dst.view(-1)) if recv is not None else None, self.in_dt[t])
 
     # ------------------------------------------------------------------------------------------- compute
     def step_inputs(self, s, ins):
         out = {}
+        pieces = {p.tensor: p for p in self.steps[s].fetch}
         for t in self.op.inputs:
             if t in self.sp.arrive and s >= self.c:
-                out[t] = self.stage[t][s % self.B]
+                out[t] = self.stage[t][pieces[t].slot]
                 continue
             rc = self.rc_in[(s, t)]
             out[t] = ins[t] if rc is None else rc.take(ins[t])
@@ -350,7 +344,7 @@ class SerialExec:
             for o in self.partials:
                 if self.out_dt[o] == self.pack_dt:
                     dst[o] = self.pack_v[slot][o]
-        res = lib.run_op(g, op, x, dst or None)
+        res = lib.run_op(g, op, x, dst or None, meta={"impl": self.impl})
         for o, v in dst.items():
             if o in res and res[o].data_ptr() == v.data_ptr():
                 done.add(o)
@@ -457,28 +451,30 @@ class SerialExec:
     # ------------------------------------------------------------------------------------------- rule-3 delivery
     def deliver(self, s, slot):
         """owner_acc: my step-s partial to the owner of its block; the partial of my block from the unit that
-        processed it at this step, added (or lse-folded) into my accumulator (side stream)"""
-        b = (self.i + s // self.c) % self.f
-        owner, sender = self.grp[b], self.grp[(self.i - s // self.c) % self.f]
-        if s >= self.c and all(self.skipped(s, r) for r in self.grp):
+        processed it at this step, added (or lse-folded) into my accumulator (outbound stream)"""
+        outgoing, incoming = self.steps[s].deliver, self.incoming[s]
+        if s >= self.c and not any(self.frag.steps.steps[r][s].deliver for r in self.grp):
             return
-        mine, theirs = not self.skipped(s), not self.skipped(s, sender)
         if s < self.c:                                   # my own block: no traffic anywhere in the group
-            if not mine:
+            if self.steps[s].skip:
                 return
             rxv = self.pack_v[slot]
         elif self.ce_push:
             n, k = self.pack_n, s - self.c
-            if mine:
-                self.rx_peers[owner][k * n:(k + 1) * n].copy_(self.pack[slot])
-                write_value(self.fl_peers[owner], s, 1)
-            if not theirs:
+            if outgoing:
+                piece = outgoing[0]
+                self.rx_peers[piece.dst][k * n:(k + 1) * n].copy_(self.pack[piece.slot])
+                _, index, value = piece.event
+                write_value(self.fl_peers[piece.dst], index, value)
+            if not incoming:
                 return
-            wait_value(self.fl_mine, s, 1)
+            _, index, value = incoming[0].event
+            wait_value(self.fl_mine, index, value)
             rxv = self._views(self.rx_all[k * n:(k + 1) * n])
         else:
-            self._exchange([(owner, self.pack[slot])] if mine else [], (sender, self.rx) if theirs else None, self.pack_dt)
-            if not theirs:
+            self._exchange([(outgoing[0].dst, self.pack[outgoing[0].slot])] if outgoing else [],
+                           (incoming[0].src[0], self.rx) if incoming else None, self.pack_dt)
+            if not incoming:
                 return
             rxv = self.rx_v
         j = s % self.c
@@ -498,18 +494,22 @@ class SerialExec:
 
     def carry_in(self, s):
         """carry, step s >= c: the travelling state of my chunk comes from the next unit (which folded it c steps
-        ago); mine (folded at step s - c) goes to the previous one (side stream)"""
+        ago); mine (folded at step s - c) goes to the previous one (outbound stream)"""
         j = s % self.c
-        nxt, prv = self.grp[(self.i + 1) % self.f], self.grp[(self.i - 1) % self.f]
-        self._exchange([(prv, self.carry[j])], (nxt, self.rx), torch.float32)
+        outgoing, incoming = self.steps[s - self.c].deliver, self.incoming[s - self.c]
+        self._exchange([(outgoing[0].dst, self.carry[outgoing[0].slot])], (incoming[0].src[0], self.rx), torch.float32)
         self.carry[j].copy_(self.rx)
 
     # ------------------------------------------------------------------------------------------- run
     def run(self, ins: dict, outs: dict):
+        from autokernel.runtime.step_exec import StepExec
+        if not hasattr(self, "executor"):
+            self.executor = StepExec._for_serial(self)
+        self.executor.run(ins, outs)
+
+    def begin(self, outs):
         self.outs = outs
-        main = torch.cuda.current_stream()
-        side, site = self.side, self.site
-        T, c, B = self.T, self.c, self.B
+        site = self.site
         for a in self.acc.values():
             a.zero_()
         for o, a in self.acc4.items():
@@ -529,57 +529,6 @@ class SerialExec:
             for cv in self.carry_v:
                 for o, v in cv.items():
                     v.fill_(-math.inf if (self.lse and o == self.op.outputs[1]) else 0.0)
-        side.wait_stream(main)
-        self.ev_fetch[0].record(side)                      # step 0 works on my own block
-        if self.ce or (self.ce_push and self.barrier is not None):
-            with torch.cuda.stream(side):
-                # every owner's tile is complete; ce_push: every owner consumed the previous run's slots and zeroed
-                # its flags (a push of this run must not land before that zero_: the flag would be lost)
-                self.barrier()
-        for s in range(T):
-            nxt = s + 1
-            if nxt < T:
-                with torch.cuda.stream(side):
-                    if nxt >= B:
-                        side.wait_event(self.ev_comp[nxt - B])        # the slot to overwrite was read at step nxt - B
-                    if nxt >= c:
-                        if self.delay:
-                            self.delay()
-                        self.fetch(nxt, ins)
-                    if site != "carry":
-                        self.ev_fetch[nxt].record(side)
-            main.wait_event(self.ev_fetch[s])
-            slot = s % 2
-            if site == "owner_acc" and s >= 2:
-                main.wait_event(self.ev_deliv[s - 2])                 # the pack slot was sent
-            if self.delay:
-                self.delay()
-            self.compute(s, ins, slot)
-            self.ev_comp[s].record(main)
-            if self.trace is not None:
-                self.trace.append((f"{self.op.name} compute {s}", self.ev_comp[s]))
-            with torch.cuda.stream(side):
-                if site == "owner_acc":
-                    side.wait_event(self.ev_comp[s])
-                    if self.delay:
-                        self.delay()
-                    self.deliver(s, slot)
-                    self.ev_deliv[s].record(side)
-                    if self.trace is not None:
-                        self.trace.append((f"{self.op.name} deliver {s}", self.ev_deliv[s]))
-                if site == "carry" and nxt < T:
-                    if nxt >= c:
-                        side.wait_event(self.ev_comp[nxt - c])        # the state to hand on was folded
-                        self.carry_in(nxt)
-                    self.ev_fetch[nxt].record(side)
-        if self.ce:
-            with torch.cuda.stream(side):
-                self.barrier()                             # every pull is done: nobody reads an owner's tile any more
-        if self.ce_push:
-            with torch.cuda.stream(side):
-                self.fl_mine.zero_()                       # every flag of this run was consumed (waits are above)
-        main.wait_stream(side)
-        self.finish()
 
     def finish(self):
         outs = self.outs

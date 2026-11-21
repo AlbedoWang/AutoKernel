@@ -700,6 +700,63 @@ def _step_work(g, leaf, edge):
     return replace(leaf, ins=ins, body=replace(leaf.body, args=tuple(args.items())), steps=replace(program, steps=steps))
 
 
+def _serial_work(g, frag):
+    """Bind serial work and traffic to the regions and storage frozen by its constructor."""
+    import math
+    from autokernel.mesh.ir import DTYPE_BYTES
+    from autokernel.mesh.regions import nbytes
+    from autokernel.mesh.steps import Piece, Work, label_of
+    args = dict(frag.body.args)
+    program, sp = frag.steps, frag.steps.plan
+    op = g.op_by_name(sp.op)
+    leaf = replace(frag, body=LibCall(frag.body.impl, (("op", op.name), ("tiling", args["tiling"]))),
+                   steps=None, buffers=())
+    partials = tuple(o for o, rule in sp.out_rule.items() if rule == "partial")
+    site = args["step_real"].merge_site if partials else None
+    state = tuple(o for o, rule in sp.out_rule.items() if rule == "accumulate" or
+                  (rule == "partial" and site in ("owner_acc", "carry")))
+    steps = {}
+    for rank, row in program.steps.items():
+        saved = dict(args["ranks"][rank])
+        ins, vals, fetches = (dict(saved[k]) for k in ("in_regions", "val_regions", "fetches"))
+        allocations = {name: (shape, dtype, space) for name, shape, dtype, space in saved["allocations"]}
+        group = g.mesh.group(rank, sp.along)
+        index = g.mesh.index_in(rank, sp.along)
+        bound = []
+        for st in row:
+            fetch, deliver = [], []
+            if st.s >= sp.chunks:
+                for t in sp.arrive:
+                    source, _, _ = fetches[st.s, t]
+                    if source is not None:
+                        region = ins[st.s, t]
+                        fetch.append(Piece(t, (source,), rank, nbytes(g, t, region), region=region,
+                                           mover="ce" if args["ce"] else "nccl",
+                                           event=("fetch", rank, st.s), slot=st.s % args["B"]))
+            if site == "owner_acc" and st.s >= sp.chunks and not st.skip:
+                destination = group[sp.block_at(index, st.s)[0]]
+                mover = "ce" if args["ce_push"] else "nccl"
+                event = ("flags", st.s, 1) if args["ce_push"] else ("deliver", rank, st.s)
+                slot = st.s % 2
+            elif site == "carry" and st.s + sp.chunks < sp.T:
+                destination = group[(index - 1) % sp.f]
+                mover, event, slot = "nccl", ("carry", rank, st.s + sp.chunks), st.s % sp.chunks
+            else:
+                destination = None
+            if destination is not None:
+                dtype = allocations["pack:0"][1]
+                for o in partials:
+                    region = vals[st.s, o]
+                    size = math.prod(sum(hi - lo for lo, hi in ranges) for _, ranges in region) * DTYPE_BYTES[dtype]
+                    deliver.append(Piece(o, (rank,), destination, size, label_of(g, op, sp, o),
+                                         region, mover, event, slot))
+            region = ((sp.axis, args["x_ranges"][rank][st.s]),)
+            bound.append(replace(st, fetch=tuple(fetch), deliver=tuple(deliver), work=Work(leaf.digest, region, state)))
+        steps[rank] = tuple(bound)
+    args["members"] = (leaf,)
+    return replace(frag, body=replace(frag.body, args=tuple(args.items())), steps=replace(program, steps=steps))
+
+
 @_runtime_buffers
 def serial_frag(g, op, tiling, step_real, mover):
     """Construct a serial leaf, including its selected movers, exact regions and persistent scratch."""
@@ -729,9 +786,10 @@ def serial_frag(g, op, tiling, step_real, mover):
     args.update(op=op.name, tiling=tiling, step_real=step_real, mover=mover, outputs=outputs)
     # Backward pieces currently use the existing cuDNN leaf; make that selection explicit as well.
     impl = "cudnn" if op.kind == "attention_bwd" else dispatch(g, op)
-    return Frag("op", (op.name,), Place(seg, (seg,), (seg,)), ins, outs, LibCall(impl, tuple(args.items())),
+    frag = Frag("op", (op.name,), Place(seg, (seg,), (seg,)), ins, outs, LibCall(impl, tuple(args.items())),
                 program, tuple(buffers), frozenset(),
                 (("mesh", g.mesh.dims), ("lib_only", os.environ.get("AK_LIB_ONLY") == "1")))
+    return _serial_work(g, frag)
 
 
 def _contract_to_json(c):

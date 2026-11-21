@@ -74,15 +74,14 @@ def soak(interp, ref, check, n=1000, max_delay_us=20, every=25, tol=1e-3):
                 return orig(t)
             finally:
                 interp.prog_delay_ns = 0
-        if t.kind == "serial":
-            # serial ops: delays also inside, before every step's fetch / delivery (side stream) and kernel
-            ex = getattr(interp, "serials", {}).get(t.id)
-            if ex is not None:
-                ex.delay = delay
-                try:
-                    return orig(t)
-                finally:
-                    ex.delay = None
+        ex = getattr(interp, "serials", {}).get(t.id)
+        if ex is not None:
+            # Serial programs retain delays around transfers and work after lowering them to steps tasks.
+            ex.delay = delay
+            try:
+                return orig(t)
+            finally:
+                ex.delay = None
         return orig(t)
     g_main = interp.graph
     snap = {b: x.clone() for b, x in interp.buf.items() if b.startswith(("P:", "S:", "I:"))}
