@@ -55,6 +55,7 @@ class Lowering:
         for tr in self.trs:
             if tr.mode or not tr.identity or any(p.kind in ("slice", "embed") for p in tr.rs.steps):
                 self.tr_by_dst.setdefault(tr.port, []).append(tr)
+        self.pending_pushes = [tr for tr in self.trs if tr.real.kind in ("fused_producer:push", "fused_producer:push_lib")]
 
     def buf(self, bid, t, lay, first, last, role="act", init=""):
         tt = self.g.tensors[t]
@@ -504,6 +505,19 @@ class Lowering:
         # a holder of a transfer serving both phases (not split: e.g. absorbed into its producer) serves either
         return h[3] in ("all", "mixed") or h[3] == phase
 
+    def producer_edges(self):
+        """Finish each emitted producer's selected output edge before exposing its result to consumers."""
+        for tr in list(self.pending_pushes):
+            native = (tr.tensor, tr.src, "")
+            if native not in self.holders:
+                continue
+            bid, tid, issue, _ = self.transfer(tr)
+            self.holders[tr.port] = (bid, tid, issue, "all")
+            del self.holders[native]
+            self.pending_pushes.remove(tr)
+            if tr.tensor in self.g.outputs:
+                self.out_buffers[tr.tensor] = bid
+
     def _holder_for_base(self, t, lay, seg, phase, mode=""):
         """(buffer id, task id, view spec) giving tensor t in layout lay at segment seg of an op in `phase`"""
         key = (t, lay, mode)
@@ -565,6 +579,7 @@ class Lowering:
             self.buf(f"I:{t}", t, lay, 0, self.S - 1, "input", f"input:{t}")
             self.holders[(t, lay, "")] = (f"I:{t}", None, 0, "all")
         for s, n in enumerate(self.seq):
+            self.producer_edges()
             op = g.op_by_name(n)
             if n in asg.folded:
                 continue                                   # absorbed into its consumer's kernel
@@ -697,6 +712,8 @@ class Lowering:
                 # any other consumer reads the gathered buffer once every chunk has landed (event dependency)
             self.tasks.append(Task(f"O:{n}", "op", s, s, "sm", sorted(set(deps)), args,
                                    calib_key=f"op:{op.kind}:{til.describe()}"))
+        self.emit_until(self.S)
+        self.producer_edges()
         for b in list(self.bufs.values()):
             if b.alias:
                 self.touch(b.alias[0], b.live[1])
@@ -910,6 +927,7 @@ class Lowering:
         for o in mc_out:
             self.tasks.append(Task(f"T:{outs[o]}:mcbar", "barrier", s, s, "sm", [f"K:{k['anchor']}"], dict(kind="kernel"),
                                    calib_key="barrier:kernel"))
+        self.producer_edges()
 
     def transfer(self, tr):
         # a window member producing a transfer source is not a folded-add cluster member: see the source normally
@@ -940,20 +958,6 @@ class Lowering:
             plan = self._walk()
         finally:
             asg.folded = saved
-        # windows anchored after the last op the walk visits (e.g. the graph's final op): emit them now and add their
-        # buffers / output checks to the plan (the checked graph outputs live to the end of the step)
-        late = [a for a, _ in self.anchors if a not in self.emitted]
-        if late:
-            have = {b.id for b in plan.buffers}
-            self.emit_until(self.S)
-            g = self.g
-            checked = {c["buffer"] for c in plan.checks}
-            for t in g.outputs:
-                bid = self.out_buffers.get(t, f"B:{t}")
-                if bid in self.bufs and bid not in checked:
-                    plan.checks.append(dict(buffer=bid, tensor=t))
-                    self.touch(bid, self.S - 1)
-            plan.buffers += [b for b in self.bufs.values() if b.id not in have]
         missing = [a for a, _ in self.anchors if a not in self.emitted]
         if missing:
             raise RuntimeError(f"kernel windows never reached by the walk: {missing}")

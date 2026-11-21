@@ -22,7 +22,7 @@ import os
 import torch
 import torch.distributed as dist
 
-CHECKED_KINDS = ("op", "kernel", "serial", "steps", "tgemm", "trowwise")
+CHECKED_KINDS = ("op", "kernel", "serial", "steps", "tgemm", "tgemm_push", "trowwise")
 
 
 def _device_barrier():

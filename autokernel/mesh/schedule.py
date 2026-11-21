@@ -148,6 +148,22 @@ def derive_transfers(g: Graph, asg: Assignment):
         for o in op.outputs:
             out_layout[o] = produced_layout(g, asg, op, o)
     trs: dict = {}
+    # A selected pushed producer delivers a row shard even when no consumer requests that shard.
+    # Its native partial is private to the producer edge; subsequent transfers start at the delivered layout.
+    pushed = {}
+    for key, real in asg.real.items():
+        if real.kind not in ("fused_producer:push", "fused_producer:push_lib"):
+            continue
+        prod, t, dsts = key if len(key) == 3 else key[1:4]
+        from autokernel.search.caps import edge_layout, mode_cap
+        src = out_layout[t]
+        dst = edge_layout(g, mode_cap("push", "out"), t, src)
+        if dst is None or str(dst) != dsts or t in pushed:
+            raise Illegal(f"{prod}: invalid pushed output {t}@{dsts}")
+        tr = Transfer(t, prod, "act", src, dst, reshard(g, src, dst), p_seg=pos[prod], real=real)
+        pushed[t] = tr
+        trs[(prod, t, dsts, "")] = tr
+        out_layout[t] = dst
     for n in seq:
         op = g.op_by_name(n)
         t = effective_tiling(g, asg, op)
@@ -163,6 +179,9 @@ def derive_transfers(g: Graph, asg: Assignment):
             else:
                 src, prod, kind = asg.input_layouts.get(i, replicated(g, i)), "input", "input"
             key = (prod, i, str(dst), mode)
+            if i in pushed and key != (prod, i, str(pushed[i].dst), ""):
+                pushed[i].consumers.append(n)
+                pushed[i].c_segs.append(pos[n])
             tr = trs.get(key)
             if tr is None:
                 try:
@@ -192,15 +211,23 @@ def derive_transfers(g: Graph, asg: Assignment):
             continue
         src = out_layout[t]
         key = (prod.name, t, str(dst), "")
+        if t in pushed and dst != pushed[t].dst:
+            pushed[t].consumers.append(f"out:{t}")
+            pushed[t].c_segs.append(len(seq) - 1)
         tr = trs.get(key)
         if tr is None:
             tr = Transfer(t, prod.name, "act", src, dst, reshard(g, src, dst), p_seg=pos[prod.name])
             trs[key] = tr
         tr.consumers.append(f"out:{t}")
         tr.c_segs.append(len(seq) - 1)
+    for t, tr in pushed.items():
+        if not tr.consumers or (t in g.outputs and t not in asg.output_layouts):
+            tr.consumers.append(f"out:{t}")
+            tr.c_segs.append(len(seq) - 1 if t in g.outputs else tr.p_seg)
     out = list(trs.values())
     phase_of = {n: g.op_by_name(n).phase for n in seq}
-    phase_of.update({f"out:{t}": (g.producer(t).phase if g.producer(t) else "fwd") for t in asg.output_layouts})
+    phase_of.update({f"out:{t}": (g.producer(t).phase if g.producer(t) else "fwd")
+                     for t in set(asg.output_layouts) | set(pushed)})
     for tr in out:
         phs = {phase_of[c] for c in tr.consumers}
         tr._phase = phs.pop() if len(phs) == 1 else "mixed"
