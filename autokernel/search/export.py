@@ -163,7 +163,8 @@ def assignment_from_solution(p, sol) -> Assignment:
                         real[(co, yo, str(lay))] = Realization("fused_consumer:remote_read")
     for (t, dsts) in sol.get("keep", ()):
         t = getattr(g, "recompute_aliases", {}).get(t, t)
-        prod = g.producer(t)
+        xf = p.xfers[sol["real"][(t, "fwd", dsts)]]
+        prod = g.producer(xf.src.tensor)
         pk = prod.name if prod else (f"param:{t}" if t in g.params else "input")
         keep.add((pk, t, dsts))
     asg = Assignment(tilings, resident, dict(p.fixed_inputs), real, keep, set(sol.get("recompute", ())))

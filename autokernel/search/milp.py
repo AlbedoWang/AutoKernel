@@ -55,7 +55,10 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
         m.addConstr(gp.quicksum(x[i] for i in idx) == (use[op] if op in use else 1), name=f"cover[{op}]")
     extraction = getattr(g, "extraction", None)
     mat = {w: m.addVar(vtype=GRB.BINARY, name=f"mat[{w}]") for w in optional_residents(g)}
+    reuse = {}
     if extraction is not None:
+        reuse = {a: m.addVar(vtype=GRB.BINARY, name=f"reuse[{a}]") for a, c in aliases.items()
+                 if a in extraction.sources and c in extraction.sources}
         classes = set(extraction.leaves) | set(extraction.required) | set(extraction.residents)
         classes.update(c for cs in extraction.outputs.values() for c in cs)
         classes.update(c for cs in extraction.inputs.values() for c in cs)
@@ -66,9 +69,13 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
                 available[c] += 1
             if c in extraction.residents:
                 available[c] += mat[extraction.residents[c]]
+            if c in reuse:
+                available[c] += reuse[c]
             m.addConstr(available[c] <= 1, name=f"avail[{c}]")
             if c in extraction.required:
                 m.addConstr(available[c] == 1, name=f"required[{c}]")
+        for alias, selected in reuse.items():
+            m.addConstr(selected <= available[aliases[alias]], name=f"reuse_source[{alias}]")
         for op, inputs in extraction.inputs.items():
             for c in inputs:
                 m.addConstr(use[op] <= available[c], name=f"input[{op},{c}]")
@@ -184,6 +191,8 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
                 if sc == s:
                     m.addConstr(cover >= x[ci], name=f"land[{k},{s},{ci}]")
     for (t, d), kv in keep.items():
+        if t in reuse:
+            m.addConstr(kv <= reuse[t])
         # keeping is only meaningful when the forward transfer actually moved data
         forward = [i for i in by_need.get((aliases.get(t, t), "fwd", d), []) if p.xfers[i].real.kind != "ident"]
         m.addConstr(kv <= gp.quicksum(y[i] for i in forward))
@@ -231,6 +240,8 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
                 reads.setdefault((source, xf.p_seg), []).extend(spans if xf.real.kind == "ident" else [(y[i], xf.c_last)])
     # --- transfer source availability (channelling) and costs
     for i, xf in enumerate(p.xfers):
+        if xf.tensor in reuse and not xf.via_need and xf.src.tensor in extraction.sources[aliases[xf.tensor]]:
+            m.addConstr(y[i] <= reuse[xf.tensor])
         for j, source in enumerate(xf.sources):
             t = source.tensor
             if xf.via_need and j == 0:

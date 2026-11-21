@@ -89,7 +89,8 @@ def derive_transfer(g: Graph, t: str, src: Layout, dst: Layout) -> Transfer:
 
 def _derive_transfer(g: Graph, t: str, src: Layout, dst: Layout) -> Transfer:
     from autokernel.mesh.egraph import value_sources
-    if dst.tensor != t or (src.tensor != t and src.tensor not in value_sources(g, t)):
+    original = getattr(g, "recompute_aliases", {}).get(t)
+    if dst.tensor != t or (src.tensor != t and src.tensor != original and src.tensor not in value_sources(g, t)):
         raise Illegal(f"{src.tensor} -> {t}: transfer source is not the same logical value")
     if src.tensor != t and (g.tensors[src.tensor].axes, g.tensors[src.tensor].dtype) != (g.tensors[t].axes, g.tensors[t].dtype):
         raise Illegal(f"{src.tensor} -> {t}: equivalent values have different storage contracts")

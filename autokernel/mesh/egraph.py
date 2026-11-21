@@ -231,7 +231,7 @@ class Extraction:
     leaves: frozenset = frozenset()
     required: frozenset = frozenset()
 
-    def check(self, chosen, resident):
+    def check(self, chosen, resident, aliases=None):
         available = {c: 1 for c in self.leaves}
         for op in chosen:
             for c in self.outputs.get(op, ()):
@@ -240,6 +240,9 @@ class Extraction:
             available[c] = available.get(c, 0) + (tensor in resident)
         if any(n > 1 for n in available.values()):
             raise ValueError("extraction selects multiple definitions of one value")
+        for alias, original in (aliases or {}).items():
+            if alias in self.sources and original in self.sources and not available.get(alias, 0):
+                available[alias] = available.get(original, 0)
         need = set(self.required)
         need.update(c for op in chosen for c in self.inputs.get(op, ()))
         if any(available.get(c, 0) != 1 for c in need):
@@ -368,6 +371,8 @@ class EGraph:
         for i, node in enumerate(walk(root)):
             if isinstance(node, Tensor) and node.name in self.classes:
                 cls = self.classes[node.name]
+                if self._class_phases[node.name] != self.phase and not cls.static:
+                    continue                   # saved values cross phases only through explicit recompute choices
                 replacements[node.id] = _rename_free(cls.reference, dict(zip(cls.axes, node.axes)), self.sizes,
                                                      self.axis_origins, f"class{self._regions}_{i}")
         root = replace(root, replacements)
@@ -409,7 +414,8 @@ class EGraph:
                     ins = tuple(self.add(x, dtype) for x in kids)
                     self._node(out, ins, rebuild(original, [self._value(n) for n in ins]))
                 else:
-                    self._node(out, (), original)
+                    ins = (original.name,) if isinstance(original, Tensor) and original.name in self.classes else ()
+                    self._node(out, ins, original)
             else:
                 self._contractions(region, out, sp, dtype)
         for alternative in (direct_sum(self.g, original), distribute_static(self.g, original)):
@@ -430,6 +436,8 @@ class EGraph:
 
         def sums(name):
             grouped = {}
+            if self._class_phases[name] != self.phase:
+                return grouped
             for node_name in tuple(self.classes[name].nodes):
                 node = self.nodes[node_name]
                 if not node.stats and isinstance(node.root, Reduce) and node.root.op == "sum":
@@ -477,7 +485,7 @@ class EGraph:
         if name in seen:
             return
         cls = self.classes[name]
-        if not any(isinstance(n, Reduce) for n in walk(cls.reference)):
+        if self._class_phases[name] != self.phase or not any(isinstance(n, Reduce) for n in walk(cls.reference)):
             yield self._value(name)
             return
         for node_name in cls.nodes:
@@ -571,7 +579,7 @@ class EGraph:
     def _operand_cuts(self, name, seen=frozenset()):
         if name in seen:
             return
-        if not self._open.get(name):
+        if self._class_phases[name] != self.phase or not self._open.get(name):
             yield self._value(name)
             return
         if name in self._atoms:
@@ -833,9 +841,16 @@ def saturate(g, space):
         if not op.roots or op.phase == "opt":
             continue
         graph.phase = op.phase
-        substitutions = {node.id: _rename_free(values[node.name], dict(zip(_leaf_axes(g, node.name), node.axes)),
-                                              graph.sizes, graph.axis_origins, f"read{i}_{j}")
-                         for j, node in enumerate(walk(op.roots.values())) if isinstance(node, Tensor) and node.name in values}
+        substitutions = {}
+        for j, node in enumerate(walk(op.roots.values())):
+            if not isinstance(node, Tensor) or node.name not in values:
+                continue
+            value = values[node.name]
+            if g.producer(node.name).phase != op.phase:
+                cls = graph.classes[graph.roots[node.name]]
+                value = Tensor(cls.name, cls.axes)
+            substitutions[node.id] = _rename_free(value, dict(zip(_leaf_axes(g, node.name), node.axes)),
+                                                  graph.sizes, graph.axis_origins, f"read{i}_{j}")
         roots = dict(zip(op.roots, replace(list(op.roots.values()), substitutions)))
         values.update(roots)
         for name, root in roots.items():

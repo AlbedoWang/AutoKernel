@@ -599,7 +599,7 @@ def _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail):
         fail("a required resident tensor has no selected layout")
     if getattr(g, "extraction", None) is not None:
         try:
-            g.extraction.check(pick, res)
+            g.extraction.check(pick, res, getattr(g, "recompute_aliases", {}))
         except ValueError as error:
             fail(str(error))
     if set(p.by_op) - optional - pick.keys():
@@ -635,10 +635,14 @@ def _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail):
         if cons or d.get("forced"):
             active[key] = cons
     ends = _selected_lifetimes(p, real, keep)
+    aliases = getattr(g, "recompute_aliases", {})
+    recomputed = {c for name in pick for c in g.extraction.outputs.get(name, ())} if g.extraction is not None else set()
     for key in active:
         t, ph, dsts = key
         if (t, dsts) in keep and ph == "bwd":
-            source = getattr(g, "recompute_aliases", {}).get(t, t)
+            source = aliases.get(t, t)
+            if t in aliases and t in recomputed:
+                fail(f"keep {key} also selects a recomputed definition")
             if (source, "fwd", dsts) not in active:
                 fail(f"keep {key} without an active forward need")
             fi = real.get((source, "fwd", dsts))
@@ -656,6 +660,8 @@ def _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail):
         x = p.xfers[xi]
         if x.need_key() != key:
             fail(f"transfer {x.name} does not serve need {key}")
+        if t in aliases and t in recomputed and not x.via_need and x.src.tensor in value_sources(g, aliases[t]):
+            fail(f"{x.name}: retained forward source conflicts with the recomputed definition")
         for j, source in enumerate(x.sources):
             t = source.tensor
             if x.via_need and j == 0:

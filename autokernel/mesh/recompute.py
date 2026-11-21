@@ -1,6 +1,7 @@
 """Optional recompute nodes, constructed before candidate enumeration and segment numbering."""
 from dataclasses import replace
 
+from autokernel.mesh.egraph import value_sources
 from autokernel.mesh.ir import Graph, Illegal
 
 
@@ -17,20 +18,24 @@ def expand(g, optional=None):
         raise Illegal("recompute nodes must clone forward operations")
     backward = [o for o in g.ops if o.phase != "fwd"]
     deadlines = {}
+
+    def predecessors(op):
+        return {p.name for t in op.inputs for source in value_sources(g, t)
+                if (p := g.producer(source)) is not None and p.phase == "fwd"}
+
     for i, o in enumerate(backward):
-        for t in o.inputs:
-            p = g.producer(t)
-            if p is not None and p.phase == "fwd":
-                deadlines[p.name] = min(deadlines.get(p.name, i), i)
+        for name in predecessors(o):
+            deadlines[name] = min(deadlines.get(name, i), i)
     for o in reversed(forward):
         if o.name not in deadlines or o.name not in eligible:
             continue
-        for t in o.inputs:
-            p = g.producer(t)
-            if p is not None and p.phase == "fwd":
-                deadlines[p.name] = min(deadlines.get(p.name, deadlines[o.name]), deadlines[o.name])
+        for name in predecessors(o):
+            deadlines[name] = min(deadlines.get(name, deadlines[o.name]), deadlines[o.name])
     clones = {o.name: o.name + "#rc" for o in forward if o.name in deadlines and o.name in eligible}
     aliases = {t + "#rc": t for o in forward if o.name in clones for t in o.outputs}
+    ex = g.extraction
+    if ex is not None:
+        aliases.update({c + "#rc": c for name in clones for c in ex.outputs.get(name, ())})
     if set(clones.values()) & {o.name for o in g.ops} or aliases.keys() & g.tensors.keys():
         raise Illegal("recompute names collide with existing graph values")
     ren = {v: k for k, v in aliases.items()}
@@ -59,6 +64,19 @@ def expand(g, optional=None):
         out.ops.extend(pending.get(i, ()))
         out.ops.append(rename_tensors(o, ren))
     out._prod = {t: o for o in out.ops for t in o.outputs}
+    if ex is not None:
+        outputs, inputs, sources = dict(ex.outputs), dict(ex.inputs), dict(ex.sources)
+        for o in backward:
+            if o.name in inputs:
+                inputs[o.name] = tuple(ren.get(c, c) for c in inputs[o.name])
+        for name, clone in clones.items():
+            if name in outputs:
+                outputs[clone] = tuple(ren[c] for c in ex.outputs[name])
+                inputs[clone] = tuple(ren.get(c, c) for c in ex.inputs[name])
+        for alias, original in aliases.items():
+            if original in ex.sources:
+                sources[alias] = (*ex.sources[original], *(ren[t] for t in ex.sources[original] if t in ren))
+        out.extraction = replace(ex, outputs=outputs, inputs=inputs, sources=sources)
     return out
 
 
