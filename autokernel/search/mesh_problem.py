@@ -50,7 +50,7 @@ class Cand:
     link: float = 0.0                 # link seconds this candidate occupies in its own segment (fused transfer)
     cover_tilings: dict = field(default_factory=dict)   # other ops this cluster candidate covers -> their Tiling
     frag: Frag | None = None
-    edge: Frag | None = None          # absorbed input construction, shared by its need's transfers
+    edge: Frag | None = None          # absorbed input construction or mandatory producer delivery
 
     def in_key(self, t):
         return str(self.ins[t]) + (f"|{self.modes[t]}" if t in self.modes else "")
@@ -434,6 +434,8 @@ def _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail):
             mem[c.seg] += getattr(c, "mem", 0)
     scratch = [serial_scratch(p.cands[ci].frag) for ci in chosen_cands]
     shared = sum(max((b[space] for b in scratch), default=0) for space in ("local", "symm", "flags"))
+    shared += sum(b.bytes for ci in chosen_cands for edge in (p.cands[ci].edge,)
+                  if edge is not None and edge.steps.source == "scatter" for b in edge.buffers if b.space != "local")
     mem = [b + shared for b in mem]
     # which needs are active, and consistency of the chosen transfer with the producer / consumer layouts
     active = {}
@@ -588,11 +590,16 @@ def _add_edge_cands(g, op, t, c, pos, cands, by_op, fixed_inputs, realizations, 
         if lay2 is None or limit_op(g, cap, op, o):
             continue
         for ch in (STREAM_CHUNKS if cap.chunked else (1,)):
-            if not chunks_fit(g, o, lay2, ch):
+            contract = KernelContract(cap.impl, g.tensors[o].axes, "rows" if cap.impl == "lib" else "progress",
+                                      1 if cap.impl == "lib" else 128, 1 if cap.impl == "lib" else 256)
+            try:
+                edge = edge_program(g, o, c.outs[o], lay2, Realization(cap.realization, chunks=ch), ch, contract)
+            except Illegal:
                 continue
-            tp_, link = edge_time(g, cap, op, t, o, lay2, c.outs[o], ch, m, tab, tm)
-            add(Cand(n, t, pos[n], tp_ * cal(CAL_KEY[cap.mode]), dict(c.ins), {o: lay2}, {o: alloc_bytes(g, lay2)},
-                     {o: cap.mode_str(ch)}, link))
+            tp_, link = edge_time(g, cap, op, t, o, lay2, c.outs[o], ch, m, tab, tm, frag=edge)
+            local = sum(b.bytes for b in edge.buffers if b.space == "local")
+            add(Cand(n, t, pos[n], tp_ * cal(CAL_KEY[cap.mode]), dict(c.ins), {o: lay2}, {o: local},
+                     {o: cap.mode_str(ch)}, link, edge=edge))
     ag = sorted((k for k in rows if k.pattern == "all_gather"), key=lambda k: k.impl != "tmpl")
     t0 = op.inputs[0]
     usable = [k for k in ag if edge_layout(g, k, t0, c.ins[t0]) is not None and not limit_op(g, k, op, t0)]

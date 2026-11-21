@@ -16,7 +16,6 @@ Persistent programs: member windows run as one task at the first member's segmen
 from __future__ import annotations
 
 import math
-import os
 
 from autokernel.runtime.plan import Buffer, Plan, Task
 from autokernel.runtime.shapes import axis_dim, local_shape, routing_meta
@@ -31,9 +30,6 @@ DT = {"bf16": "bf16", "fp32": "fp32", "fp16": "fp16", "int32": "int32", "int64":
 def _lead_axis_of(g, t):
     a = g.tensors[t].axes[0]
     return a
-
-
-STEP_EXEC = os.environ.get("AK_STEP_EXEC") == "1"    # host-engine step programs as one task (runtime/step_exec.py)
 
 
 class Lowering:
@@ -56,6 +52,8 @@ class Lowering:
         self.out_buffers: dict = {}
         self.tr_by_dst: dict = {}
         for tr in self.trs:
+            if tr.real.kind.startswith("fused_producer:push"):
+                continue                             # producer_edges owns delivery; consumers read its materialized holder
             if tr.frag is not None or tr.mode or not tr.identity or any(p.kind in ("slice", "embed") for p in tr.rs.steps):
                 self.tr_by_dst.setdefault(tr.port, []).append(tr)
         self.pending_pushes = [tr for tr in self.trs if tr.real.kind in ("fused_producer:push", "fused_producer:push_lib")]
@@ -375,6 +373,19 @@ class Lowering:
             self.symm_written = True
         return self.holders[tr.port]
 
+    def edge_buffer(self, edge, name, bid, live, role, alias=()):
+        """Bind a declared allocation; an alias consumes no additional arena storage."""
+        from autokernel.runtime.alloc import _ceil
+        _, shape, dtype, space = next(a for a in dict(edge.body.args)["allocations"] if a[0] == name)
+        spec = next(b for b in edge.buffers if b.name == name)
+        port, = edge.outs
+        b = Buffer(bid, shape, dtype, live, role, space, "zeros" if space == "flags" else "",
+                   "" if space == "flags" else str(port.layout), port.tensor, alias)
+        if (0 if alias else _ceil(b.nbytes)) != spec.bytes or space != spec.space:
+            raise ValueError(f"{port.tensor}: {name} differs from its edge allocation declaration")
+        self.bufs[bid] = b
+        return b
+
     def fused_push(self, tr: Transfer, p, sb, stask, lib=False):
         """reduce-scatter absorbed into the producer GEMM: the producer's task becomes a template GEMM with
         per-row-block progress counters (peers' blocks first); on the comm stream each foreign block waits for
@@ -396,14 +407,32 @@ class Lowering:
             if not gemm_natural(g, op):
                 raise RuntimeError(f"{op.name}: push realization needs a GEMM producer in natural [M, K] x [K, N] form")
         src = self.bufs[sb]
-        rows = src.shape[0]
-        block_rows = rows // W
         pseg = ptask.seg
+        edge = desc = None
+        if not gen_prod:
+            from dataclasses import replace
+            from autokernel.mesh.frag import KernelContract, edge_program, frag_to_json
+            contract = KernelContract("lib" if lib else "tmpl", g.tensors[tr.tensor].axes,
+                                      "rows" if lib else "progress", 1 if lib else 128, 1 if lib else 256)
+            edge = tr.frag or edge_program(g, tr.tensor, tr.src, tr.dst, tr.real, tr.real.chunks, contract)
+            if tr.frag is None:
+                edge = replace(edge, key=(tr.tensor, tr.phase, *edge.key[2:5], pseg, c0, c1),
+                               place=xfer_place(pseg, c0, c1, tr.real, [g.op_by_name(n).phase for n in self.seq]))
+            desc = dict(edge.body.args)
+            if tuple(src.shape) != desc["source_shape"] or src.dtype != dict(edge.env)["dtype"] or src.alias:
+                raise ValueError(f"{tr.tensor}: push source differs from its constructed port")
+        block_rows = desc["block_rows"] if desc is not None else src.shape[0] // W
         prog = f"P:{tr.tensor}@{tr.dst}#{c0}:prog"
         fl = f"F:{tr.tensor}@{tr.dst}#{c0}"
         recv = f"R:{tr.tensor}@{tr.dst}#{c0}"
-        self.bufs[recv] = Buffer(recv, ((W - 1) * block_rows,) + tuple(src.shape[1:]), src.dtype, (pseg, c1), "staging", "symm",
-                                 "", str(tr.dst), tr.tensor)
+        if edge is not None:
+            self.edge_buffer(edge, "recv", recv, (pseg, c1), "staging")
+            if not lib:
+                self.edge_buffer(edge, "progress", prog, (pseg, c1), "flags")
+            self.edge_buffer(edge, "flags", fl, (pseg, c1), "flags")
+        else:
+            self.bufs[recv] = Buffer(recv, ((W - 1) * block_rows,) + tuple(src.shape[1:]), src.dtype, (pseg, c1), "staging", "symm",
+                                     "", str(tr.dst), tr.tensor)
         self.touch(sb, c1)
         last = None
         if gen_prod:
@@ -424,54 +453,47 @@ class Lowering:
                                                  tiles_per_block=tpb),
                                        calib_key=f"push:ce:{tr.tensor}"))
                 last = tid
-        elif lib and STEP_EXEC:
+        elif lib and desc["step_exec"]:
             # the program as one task (runtime/step_exec.py): the producer runs the peers' row-chunk GEMMs, pushes each
             # chunk from its side stream, then accumulates its own block onto what arrived
-            c = max(1, tr.real.chunks)
-            if block_rows % c:
-                raise RuntimeError(f"{block_rows} rows not divisible into {c} chunks")
-            self.bufs[fl] = Buffer(fl, ((W - 1) * c,), "int32", (pseg, c1), "flags", "flags", "zeros", "", tr.tensor)
+            c = desc["chunks"]
             out = f"X:{tr.tensor}@{tr.dst}#{c0}"             # the reduced block = slot 0 of the receive buffer
-            self.bufs[out] = Buffer(out, (block_rows,) + tuple(src.shape[1:]), src.dtype, (c0, c1), "staging", "symm", "",
-                                    str(tr.dst), tr.tensor, alias=(recv, "rows0", block_rows))
+            self.edge_buffer(edge, "output", out, (c0, c1), "staging", alias=(recv, *desc["output_alias"][1:]))
             base = ptask.calib_key.split(":", 1)[1]
             ptask.kind = "steps"
-            ptask.args = dict(ptask.args, program="scatter", src=sb, recv=recv, flags=fl, chunks=c, block_rows=block_rows)
+            ptask.args = dict(ptask.args, program="scatter", src=sb, recv=recv, flags=fl, chunks=c, block_rows=block_rows,
+                             edge=frag_to_json(edge))
             ptask.calib_key = f"steps:scatter:{base}"
             self.holders[tr.port] = (out, ptask.id, c0, tr.phase)
             self.symm_written = True
             self.uses_symm = True
             return self.holders[tr.port]
-        elif lib and max(1, tr.real.chunks) > 1:
+        elif lib and desc["chunks"] > 1:
             # stream-level variant, chunked: the producer runs as W*c library GEMM calls on row chunks, peers'
             # blocks first; each foreign chunk's completion event releases its CE push + flag; the own block's
             # chunks accumulate onto the received block (cuBLAS beta=1 epilogue) once their flags are set, so
             # the reduction costs no extra pass and the pushes overlap the own-block GEMMs.  (One chunk would
             # serialise push and own GEMM: that case keeps the overlapped own GEMM + add pass below.)
-            c = max(1, tr.real.chunks)
-            if block_rows % c:
-                raise RuntimeError(f"{block_rows} rows not divisible into {c} chunks")
-            rows_c = block_rows // c
+            c = desc["chunks"]
+            rows_c = desc["rows_per_chunk"]
             n_ = ptask.args["op"]
             base = ptask.calib_key.split(":", 1)[1]
-            self.bufs[fl] = Buffer(fl, ((W - 1) * c,), "int32", (pseg, c1), "flags", "flags", "zeros", "", tr.tensor)
             foreign = []
-            for slot in range(W - 1):
-                for ci in range(c):
-                    a2 = dict(ptask.args)
-                    a2["row_chunk"] = dict(who="peer", slot=slot, ci=ci, rows=rows_c, block_rows=block_rows)
-                    fid = f"O:{n_}#p{slot}_{ci}"
-                    self.tasks.append(Task(fid, "op_chunk", pseg, pseg, "sm", list(ptask.deps), a2, calib_key=f"plib:{base}"))
-                    foreign.append(fid)
-                    tid = f"T:{recv}:push{slot}_{ci}"
-                    self.tasks.append(Task(tid, "push_block", pseg, pseg, "comm", [fid] + ([last] if last else []),
-                                           args=dict(src=sb, peer_slot=slot, block_rows=block_rows, row0=ci * rows_c, rows=rows_c,
-                                                     chunks=c, ci=ci, recv=recv, flags=fl),
-                                           calib_key=f"push:ce:{tr.tensor}"))
-                    last = tid
+            for slot, row0, count, flag_index in desc["copies"]:
+                ci = flag_index % c
+                a2 = dict(ptask.args)
+                a2["row_chunk"] = dict(who="peer", slot=slot, ci=ci, rows=count, block_rows=block_rows)
+                fid = f"O:{n_}#p{slot}_{ci}"
+                self.tasks.append(Task(fid, "op_chunk", pseg, pseg, "sm", list(ptask.deps), a2, calib_key=f"plib:{base}"))
+                foreign.append(fid)
+                tid = f"T:{recv}:push{slot}_{ci}"
+                self.tasks.append(Task(tid, "push_block", pseg, pseg, "comm", [fid] + ([last] if last else []),
+                                       args=dict(src=sb, peer_slot=slot, block_rows=block_rows, row0=row0, rows=count,
+                                                 chunks=c, ci=ci, recv=recv, flags=fl),
+                                       calib_key=f"push:ce:{tr.tensor}"))
+                last = tid
             out = f"X:{tr.tensor}@{tr.dst}#{c0}"             # the reduced block = slot 0 of the receive buffer
-            self.bufs[out] = Buffer(out, (block_rows,) + tuple(src.shape[1:]), src.dtype, (c0, c1), "staging", "symm", "",
-                                    str(tr.dst), tr.tensor, alias=(recv, "rows0", block_rows))
+            self.edge_buffer(edge, "output", out, (c0, c1), "staging", alias=(recv, *desc["output_alias"][1:]))
             own_last = None
             for ci in range(c):
                 wid = f"T:{out}:wait{ci}"
@@ -496,13 +518,13 @@ class Lowering:
             self.tasks.append(Task(f"T:{out}:reset", "flag_reset", c1, c1, "sm", sorted({own_last, last}), dict(flags=fl),
                                    calib_key="flag_reset"))
             self.holders[tr.port] = (out, own_last, c0, tr.phase)
+            ptask.args["edge"] = frag_to_json(edge)
             self.symm_written = True
             self.uses_symm = True
             return self.holders[tr.port]
         elif lib:
             # one chunk per block: peers' blocks first (library GEMM), CE push + flag per block, the own block's
             # GEMM overlaps the pushes, then the owner adds the received block(s)
-            self.bufs[fl] = Buffer(fl, ((W - 1),), "int32", (pseg, c1), "flags", "flags", "zeros", "", tr.tensor)
             n_ = ptask.args["op"]
             base = ptask.calib_key.split(":", 1)[1]
             foreign = []
@@ -522,16 +544,11 @@ class Lowering:
             ptask.after = list(ptask.after) + foreign
             ptask.calib_key = f"plib:{base}"
         else:
-            self.bufs[prog] = Buffer(prog, (W,), "int32", (pseg, c1), "flags", "flags", "zeros", "", tr.tensor)
-            self.bufs[fl] = Buffer(fl, ((W - 1),), "int32", (pseg, c1), "flags", "flags", "zeros", "", tr.tensor)
             # the producer becomes a counting template GEMM, peers' row-blocks first
             ptask.kind = "tgemm_push"
             ptask.args["tgemm_push"] = dict(prog=prog, block_rows=block_rows, out=sb)
             ptask.calib_key = f"tgemm_push:{ptask.calib_key.split(':', 1)[1]}"
-            ncols = 1
-            for d in src.shape[1:]:
-                ncols *= d
-            tiles_per_block = (block_rows // 128) * ((ncols + 255) // 256)          # template tiles bm128 x bn256
+            tiles_per_block = desc["tiles_per_block"]
             for slot in range(W - 1):
                 tid = f"T:{recv}:push{slot}"
                 self.tasks.append(Task(tid, "push_block", pseg, pseg, "comm", [last] if last else [], after=[stask],
@@ -540,7 +557,11 @@ class Lowering:
                                        calib_key=f"push:ce:{tr.tensor}"))
                 last = tid
         out = f"X:{tr.tensor}@{tr.dst}#{c0}"
-        self.bufs[out] = Buffer(out, (block_rows,) + tuple(src.shape[1:]), src.dtype, (c0, c1), "staging", "local", "", str(tr.dst), tr.tensor)
+        if edge is not None:
+            self.edge_buffer(edge, "output", out, (c0, c1), "staging")
+            ptask.args["edge"] = frag_to_json(edge)
+        else:
+            self.bufs[out] = Buffer(out, (block_rows,) + tuple(src.shape[1:]), src.dtype, (c0, c1), "staging", "local", "", str(tr.dst), tr.tensor)
         wid = f"T:{out}:wait"
         self.tasks.append(Task(wid, "wait_flags", c0, c0, "sm", [stask], dict(flags=fl, n=W - 1), calib_key="wait_flags"))
         aid = f"T:{out}:add"

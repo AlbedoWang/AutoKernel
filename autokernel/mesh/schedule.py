@@ -153,6 +153,7 @@ def derive_transfers(g: Graph, asg: Assignment):
     seq = order(g)
     pos = {n: i for i, n in enumerate(seq)}
     selected = {}
+    pushed = {}
     op_frags = {f.key[0]: f for f in asg.frags if f.kind == "op"}
     for frag in asg.frags:
         if frag.kind != "xfer":
@@ -168,7 +169,13 @@ def derive_transfers(g: Graph, asg: Assignment):
             kind = "grad"
         tr = Transfer(t, producer, kind, rs.src, rs.dst, rs, c_segs=[first, last], p_seg=p_seg,
                       real=Realization(*real), keep=(producer, t, str(rs.dst)) in asg.keep, _phase=ph,
-                      mode="" if frag.outs[0].mode == "mat" else frag.outs[0].mode, frag=frag)
+                      mode="" if frag.outs[0].mode == "mat" or real[0].startswith("fused_producer:push") else frag.outs[0].mode,
+                      frag=frag)
+        if tr.real.kind.startswith("fused_producer:push"):
+            if t in pushed:
+                raise Illegal(f"duplicate selected producer delivery {t}")
+            pushed[t] = tr
+            continue
         key = (t, ph, str(rs.dst), tr.mode)
         if key in selected:
             raise Illegal(f"duplicate selected transfer {key}")
@@ -178,14 +185,15 @@ def derive_transfers(g: Graph, asg: Assignment):
         op = g.op_by_name(n)
         for o in op.outputs:
             out_layout[o] = produced_layout(g, asg, op, o)
-    trs: dict = {}
+    trs: dict = {(tr.producer, t, str(tr.dst), ""): tr for t, tr in pushed.items()}
     # A selected pushed producer delivers a row shard even when no consumer requests that shard.
     # Its native partial is private to the producer edge; subsequent transfers start at the delivered layout.
-    pushed = {}
     for key, real in asg.real.items():
         if real.kind not in ("fused_producer:push", "fused_producer:push_lib"):
             continue
         prod, t, dsts = key if len(key) == 3 else key[1:4]
+        if t in pushed and pushed[t].frag is not None:
+            continue
         from autokernel.search.caps import edge_layout, mode_cap
         src = out_layout[t]
         dst = edge_layout(g, mode_cap("push", "out"), t, src)
@@ -194,7 +202,8 @@ def derive_transfers(g: Graph, asg: Assignment):
         tr = Transfer(t, prod, "act", src, dst, reshard(g, src, dst), p_seg=pos[prod], real=real)
         pushed[t] = tr
         trs[(prod, t, dsts, "")] = tr
-        out_layout[t] = dst
+    for t, tr in pushed.items():
+        out_layout[t] = tr.dst
     for n in seq:
         op = g.op_by_name(n)
         t = effective_tiling(g, asg, op)
@@ -202,9 +211,10 @@ def derive_transfers(g: Graph, asg: Assignment):
         for i in op.inputs:
             dst = ports[i] if ports else layout_of(g, i, t, "in")
             mode = (asg.modes or {}).get(n, {}).get(i, "")
-            if i in pushed and (dst != pushed[i].dst or mode):
+            if i in pushed and (pushed[i].frag is not None or dst != pushed[i].dst or mode):
                 pushed[i].consumers.append(n)
-                pushed[i].c_segs.append(pos[n])
+                if pushed[i].frag is None:
+                    pushed[i].c_segs.append(pos[n])
             frozen = selected.get((i, op.phase, str(dst), mode))
             if frozen is not None:
                 frozen.consumers.append(n)
@@ -245,9 +255,10 @@ def derive_transfers(g: Graph, asg: Assignment):
         prod = g.producer(t)
         if prod is None:
             continue
-        if t in pushed and dst != pushed[t].dst:
+        if t in pushed and (pushed[t].frag is not None or dst != pushed[t].dst):
             pushed[t].consumers.append(f"out:{t}")
-            pushed[t].c_segs.append(len(seq) - 1)
+            if pushed[t].frag is None:
+                pushed[t].c_segs.append(len(seq) - 1)
         frozen = selected.get((t, prod.phase, str(dst), ""))
         if frozen is not None:
             frozen.consumers.append(f"out:{t}")
@@ -263,12 +274,15 @@ def derive_transfers(g: Graph, asg: Assignment):
     for t, tr in pushed.items():
         if not tr.consumers or (t in g.outputs and t not in asg.output_layouts):
             tr.consumers.append(f"out:{t}")
-            tr.c_segs.append(len(seq) - 1 if t in g.outputs else tr.p_seg)
+            if tr.frag is None:
+                tr.c_segs.append(len(seq) - 1 if t in g.outputs else tr.p_seg)
     out = list(trs.values())
     phase_of = {n: g.op_by_name(n).phase for n in seq}
     phase_of.update({f"out:{t}": (g.producer(t).phase if g.producer(t) else "fwd")
                      for t in set(asg.output_layouts) | set(pushed)})
     for tr in out:
+        if tr.frag is not None:
+            continue
         phs = {phase_of[c] for c in tr.consumers}
         tr._phase = phs.pop() if len(phs) == 1 else "mixed"
         _assign_real(asg, tr)
@@ -388,7 +402,9 @@ def memory_profile(g: Graph, asg: Assignment, trs=None, mem_model=MEM_MODEL):
     for t, c in last.items():
         prod = g.producer(t)
         p = seq.index(prod.name)
-        b = alloc_bytes(g, produced_layout(g, asg, prod, t))
+        edge = next((tr.frag for tr in trs if tr.tensor == t and tr.real.kind.startswith("fused_producer:push")
+                     and tr.frag is not None), None)
+        b = sum(b.bytes for b in edge.buffers if b.space == "local") if edge else alloc_bytes(g, produced_layout(g, asg, prod, t))
         for s in range(p, c + 1):
             mem[s] += b
     # buffers in the peer-accessed (symmetric) space are held for the whole step: the runtime never reuses them
@@ -413,7 +429,9 @@ def memory_profile(g: Graph, asg: Assignment, trs=None, mem_model=MEM_MODEL):
         if tr.identity:
             continue
         if tr.real.kind.startswith("fused"):
-            b = sum(b.bytes for b in tr.frag.buffers) if tr.frag is not None else max(alloc_bytes(g, tr.src), alloc_bytes(g, tr.dst))
+            b = sum(b.bytes for b in tr.frag.buffers
+                    if not tr.real.kind.startswith("fused_producer:push") or b.space != "local") \
+                if tr.frag is not None else max(alloc_bytes(g, tr.src), alloc_bytes(g, tr.dst))
             for s in range(S_all):
                 mem[s] += b
             continue

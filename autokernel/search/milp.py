@@ -67,6 +67,12 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
         m.addConstr(gp.quicksum(x[i] for i in cs) + gp.quicksum(y[i] for i in xs) <= len(cs) + len(xs) - 1,
                     name=f"serial_inputs[{cs},{xs}]")
     persist = gp.LinExpr()        # bytes a layer holds for the whole step (periodic stacks: every layer at once)
+    for i, c in enumerate(p.cands):
+        if c.edge is not None and c.edge.steps.source == "scatter":
+            b = sum(b.bytes for b in c.edge.buffers if b.space != "local") * GB
+            for s in range(S_):
+                mem[s] += b * x[i]
+            persist += b * x[i]
     # --- residents
     for w, lays in p.resident.items():
         m.addConstr(gp.quicksum(z[w, j] for j in range(len(lays))) == 1)

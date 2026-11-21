@@ -36,6 +36,7 @@ class KernelContract:
     storage: tuple
     hook: str
     row_tile: int = 1
+    col_tile: int = 1
 
 
 @dataclass(frozen=True)
@@ -139,47 +140,71 @@ def op_frag(g, ops, tilings, edges, impl=None):
 
 
 def edge_program(g, tensor, src, dst, real, chunks, contract):
-    """Construct the row-chunk library gather. Placement is bound when its consumers are selected.
+    """Construct row gathers and producer pushes. Placement is bound when their consumers are selected.
 
-    The staging buffer owns the source's rank-block alias. Template/generated hooks join this constructor when
-    their specs expose their tile contracts; they must not be interpreted as the library row hook.
+    Gather staging owns the source's rank-block alias. Push results either own a local output or alias the receive
+    slots. Generated hooks join when their specs expose their contracts; they must not be treated as library hooks.
     """
     import math
     import os
     from autokernel.mesh.ir import DTYPE_BYTES
     from autokernel.mesh.shapes import tile_shape
-    from autokernel.mesh.steps import gather_program
+    from autokernel.mesh.steps import gather_program, scatter_program
     from autokernel.runtime.alloc import _ceil
     from autokernel.search.caps import edge_layout, mode_cap
-    if real.kind != "fused_consumer:stream_lib" or contract.impl != "lib" or contract.hook != "rows":
+    gather = real.kind == "fused_consumer:stream_lib"
+    push = real.kind in ("fused_producer:push_lib", "fused_producer:push")
+    library = real.kind.endswith("_lib")
+    if not (gather or push) or contract.impl != ("lib" if library else "tmpl") \
+            or contract.hook != ("rows" if library else "progress"):
         raise Illegal(f"{tensor}: unsupported edge contract {contract} for {real.kind}")
-    if contract.storage != g.tensors[tensor].axes or contract.row_tile != 1:
-        raise Illegal(f"{tensor}: library row hook requires the tensor's storage order")
+    if contract.storage != g.tensors[tensor].axes or (library and (contract.row_tile, contract.col_tile) != (1, 1)):
+        raise Illegal(f"{tensor}: row hook requires the tensor's storage order")
+    if not library and ((contract.row_tile, contract.col_tile) != (128, 256) or chunks != 1):
+        raise Illegal(f"{tensor}: counting GEMM template requires its 128 x 256 tile and one chunk")
     if chunks < 1 or chunks != real.chunks:
         raise Illegal(f"{tensor}: invalid row chunk count {chunks}")
-    if edge_layout(g, mode_cap("slib"), tensor, dst) != src:
-        raise Illegal(f"{tensor}: library gather requires leading-axis block shards into a replicated tensor")
+    cap = mode_cap("slib") if gather else mode_cap("plib" if library else "push", "out")
+    if (edge_layout(g, cap, tensor, dst) != src if gather else edge_layout(g, cap, tensor, src) != dst):
+        raise Illegal(f"{tensor}: {cap.mode} requires leading-axis block shards and its declared full layout")
     tr = derive_transfer(g, tensor, src, dst)
-    if tr.pattern != "all_gather" or set(tr.group) != set(g.mesh.names):
-        raise Illegal(f"{tensor}: library gather requires an all-gather over the whole mesh")
-    shape, full = tile_shape(g, src), tile_shape(g, dst)
-    rows = shape[0]
+    if tr.pattern != cap.pattern or set(tr.group) != set(g.mesh.names):
+        raise Illegal(f"{tensor}: {cap.mode} requires {cap.pattern} over the whole mesh")
+    source, dest = tile_shape(g, src), tile_shape(g, dst)
+    block, full = (source, dest) if gather else (dest, source)
+    rows = block[0]
     if rows % chunks:
         raise Illegal(f"{tensor}: {rows} rows not divisible into {chunks} chunks")
+    if rows % contract.row_tile:
+        raise Illegal(f"{tensor}: {rows} rows are not whole {contract.row_tile}-row tiles")
     dtype = g.tensors[tensor].dtype
-    allocations = (("staging", full, dtype, "symm"),
-                   ("flags", ((g.mesh.world - 1) * chunks,), "int32", "flags"))
-    buffers = tuple(BufferSpec(n, _ceil(math.prod(s) * DTYPE_BYTES[d]), space, ("xfer",)) for n, s, d, space in allocations)
+    step_exec = library and os.environ.get("AK_STEP_EXEC") == "1"
+    alias = push and library and (step_exec or chunks > 1)
+    if gather:
+        allocations = (("staging", full, dtype, "symm"),)
+    else:
+        allocations = (("source", full, dtype, "local"),
+                       ("recv", ((g.mesh.world - 1) * rows,) + block[1:], dtype, "symm"),
+                       ("output", block, dtype, "symm" if alias else "local"))
+    allocations += (("flags", ((g.mesh.world - 1) * chunks,), "int32", "flags"),)
+    if not library:
+        allocations += (("progress", (g.mesh.world,), "int32", "flags"),)
+    buffers = tuple(BufferSpec(n, 0 if n == "output" and alias else _ceil(math.prod(s) * DTYPE_BYTES[d]), space, ("xfer",))
+                    for n, s, d, space in allocations)
     pieces = tuple((slot, ci * (rows // chunks), rows // chunks, slot * chunks + ci)
                    for slot in range(g.mesh.world - 1) for ci in range(chunks))
-    args = dict(transfer=tr, allocations=allocations, source_shape=shape, block_rows=rows, chunks=chunks,
-                copies=pieces, step_exec=os.environ.get("AK_STEP_EXEC") == "1")
+    args = dict(transfer=tr, allocations=allocations, source_shape=source, block_rows=rows, chunks=chunks,
+                copies=pieces, step_exec=step_exec)
+    if push:
+        cols = math.prod(dest[1:])
+        args.update(rows_per_chunk=rows // chunks, output_alias=("recv", "rows0", rows) if alias else (),
+                    tiles_per_block=(rows // contract.row_tile) * -(-cols // contract.col_tile) if not library else 0)
     key = (tensor, "fwd", str(src), str(dst),
            (real.kind, real.depth, real.chunks, real.deferred, real.sync), -1, 0, 0)
     return Frag("xfer", key, Place(0, (0,), (0,)), (Port(tensor, src),),
-                (Port(tensor, dst, f"slib:{chunks}"),), LibCall("edge", tuple(args.items()), tuple(asdict(contract).items())),
-                gather_program(g, tr, chunks, rows), buffers, frozenset(),
-                (("mesh", g.mesh.dims), ("dtype", dtype), ("step_exec", args["step_exec"])))
+                (Port(tensor, dst, cap.mode_str(chunks)),), LibCall("edge", tuple(args.items()), tuple(asdict(contract).items())),
+                (gather_program if gather else scatter_program)(g, tr, chunks, rows), buffers, frozenset(),
+                (("mesh", g.mesh.dims), ("dtype", dtype)) + ((("step_exec", step_exec),) if library else ()))
 
 
 def serial_frag(g, op, tiling, step_real, mover):

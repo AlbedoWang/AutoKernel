@@ -219,9 +219,12 @@ def edge_time(g, cap, op, tiling, t, other, lay, chunks, m, tab, t_lib, static_s
             return program_time(P, m, comp, "ce", B=10 ** 9, n=W, fixed=fixed)
         return kernel_program_time(P, m, template_gemm_time(g, op, tiling, m, t_lib), "ce", fixed=fixed, recv_merge=False)
     if cap.pattern == "reduce_scatter":
-        tr = derive_transfer(g, t, lay, other)
-        rows = local_size(g, op, tiling, lead) // W
-        P = scatter_program(g, tr, chunks, rows)
+        if frag is not None:
+            P = frag.steps
+        else:
+            tr = derive_transfer(g, t, lay, other)
+            rows = local_size(g, op, tiling, lead) // W
+            P = scatter_program(g, tr, chunks, rows)
         if cap.engine == "host":
             comp = {}
             for r, steps in P.steps.items():

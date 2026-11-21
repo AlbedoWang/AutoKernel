@@ -120,7 +120,7 @@ class Interpreter:
                 f = frag_from_json(task.args["edge"])
                 env = dict(f.env)
                 if env["mesh"] != g.mesh.dims or env["dtype"] != g.tensors[f.ins[0].tensor].dtype \
-                        or env["step_exec"] != (_os.environ.get("AK_STEP_EXEC") == "1"):
+                        or ("step_exec" in env and env["step_exec"] != (_os.environ.get("AK_STEP_EXEC") == "1")):
                     raise ValueError(f"{f.key}: edge execution environment differs from its constructed fragment")
         for f in self.op_frags.values():
             env = dict(f.env)

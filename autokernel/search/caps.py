@@ -206,7 +206,7 @@ def limit_op(g: Graph, cap: Cap, op, t: str):
             return "only the row operand of a GEMM is gathered by rows"
         if t in g.params or g.tensors[t].role == "param":
             return "parameters are gathered by the parameter layout choice, not streamed"
-    if cap.pattern == "reduce_scatter":
+    if cap.pattern == "reduce_scatter" and cap.impl == "tmpl":
         lead = g.tensors[t].axes[0]
         if (g.axes[lead].size // g.mesh.world) % 128:
             return "the row block is not a multiple of the 128-row template tile"

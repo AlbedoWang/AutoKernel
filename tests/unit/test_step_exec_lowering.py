@@ -17,7 +17,7 @@ def _lower(name, step_exec, monkeypatch):
     from autokernel.runtime import lower as L
     from autokernel.search import export
     from autokernel.workloads.registry import workload
-    monkeypatch.setattr(L, "STEP_EXEC", step_exec)
+    monkeypatch.setenv("AK_STEP_EXEC", "1" if step_exec else "0")
     d = json.load(open(os.path.join(PLANS, f"{name}.json")))
     g, _ = workload(d["workload"])
     asg = export.plan_from_json(d)

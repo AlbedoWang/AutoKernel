@@ -284,16 +284,21 @@ def _link_frags(g, parts, plan, interior):
 
     # A consumer part can start from its predecessor's materialized boundary layout. That buffer remains live
     # through the consumer transfer, and an async prefetch cannot precede its supplier's landing.
+    deliveries = {f.outs[0].tensor: key for key, f in linked.items() if f.key[4][0].startswith("fused_producer:push")}
     for key in list(linked):
         f = linked[key]
         tr = dict(f.body.args)["transfer"]
         source = (tr.tensor, f.key[1], tr.src, "mat")
         supplier = linked.get(source)
+        delivery = deliveries.get(tr.tensor)
+        if delivery is not None and linked[delivery].outs[0].layout == tr.src:
+            source, supplier = delivery, linked[delivery]
         if source == key or supplier is None or dict(supplier.body.args)["transfer"].identity:
             continue
         if supplier.place.seg > f.place.seg:
             raise Illegal(f"interface {tr.tensor}@{tr.src} lands after its consumer transfer")
         f = place(f, max(f.key[-3], supplier.place.seg), f.place.seg, f.key[-1])
         linked[key] = f
-        linked[source] = place(supplier, supplier.key[-3], supplier.place.seg, max(supplier.key[-1], f.place.seg))
+        read_until = f.key[-1] if tr.identity else f.place.seg
+        linked[source] = place(supplier, supplier.key[-3], supplier.place.seg, max(supplier.key[-1], read_until))
     return [frag_to_json(f) for f in (*linked.values(), *ops)]

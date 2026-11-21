@@ -16,6 +16,8 @@ def xfer_place(p_seg, c_first, c_last, real, phases, periodic=False):
     gradient's communication can finish long before the optimizer reads the result.
     """
     from autokernel.mesh.schedule import BLOCKING_KINDS
+    if real.kind.startswith("fused_producer:push"):
+        return Place(c_first, (p_seg,), tuple(range(p_seg, c_last + 1)))
     if real.kind in BLOCKING_KINDS or real.kind == "ident" or real.kind.startswith("fused"):
         return Place(c_first, (c_first,), tuple(range(c_first, c_last + 1)))
     depth = max(1, real.depth)

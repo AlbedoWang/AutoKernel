@@ -248,6 +248,111 @@ def test_gather_shared_and_materialized_ports_survive_model_linking(steps, monke
         assert q.args["ins"][tensor] == k.args["ins"][tensor] != v.args["ins"][tensor]
 
 
+def push_search_plan(provider="lib", chunks=1):
+    """Search the full C2 mechanism fixture, preserving its native partial and selected delivered row shard."""
+    from pathlib import Path
+    from autokernel.price import machine as PM
+    from autokernel.search import mesh_problem, milp
+    from autokernel.workloads.registry import workload
+    data = json.loads((Path(__file__).parents[1] / "fixtures/plans/mech/push_lib.json").read_text())
+    g, _ = workload(data["workload"])
+    old = export.plan_from_json(data)
+    mode = f"plib:{chunks}" if provider == "lib" else "push"
+    def choose(g, cands, by_op, pos, fixed):
+        cands[:] = [c for c in cands if c.modes == {"out": mode}]
+        by_op["gemm"] = list(range(len(cands)))
+    m, tab = PM.load("h100x8")
+    p = mesh_problem.build(g, m, tab, realizations=("lib", "push_lib", "fused_push"), extra_candidates=choose,
+                          input_layouts=old.input_layouts, output_layouts=old.output_layouts,
+                          tiling_filter=lambda op, tl: tl == old.tilings[op.name])
+    return data, g, p, milp.solve(p)
+
+
+@pytest.mark.parametrize("provider,chunks", [("lib", 1), ("lib", 2), ("lib", 4), ("template", 1)])
+@pytest.mark.parametrize("steps", [False, True])
+def test_push_construction_preserves_delivery_and_allocations(provider, chunks, steps, monkeypatch):
+    from dataclasses import replace
+    from autokernel.mesh.schedule import memory_profile
+    from autokernel.runtime.alloc import allocate
+    from autokernel.search import mesh_problem, milp
+    monkeypatch.setenv("AK_STEP_EXEC", "1" if steps else "0")
+    _, g, p, sol = push_search_plan(provider, chunks)
+    assert sol is not None
+    asg = export.from_solution(p, sol)
+    saved = export.plan_from_json(json.loads(json.dumps(export.plan_to_json(asg), sort_keys=True)))
+    assert saved.frags == asg.frags
+    edge, = [f for f in saved.frags if f.body.impl == "edge"]
+    assert edge.body == p.cands[sol["pick"]["gemm"]].edge.body
+    plan = lower(g, saved)
+    assert plan.to_json() == lower(g, replace(saved, real={})).to_json()
+    task, = [t for t in plan.tasks if "edge" in t.args]
+    assert frag_from_json(task.args["edge"]) == edge
+    assert (task.kind == "steps") == (steps and provider == "lib")
+    buffers = [b for b in plan.buffers if b.tensor == "out"]
+    _, arena, _ = allocate(buffers, len(plan.segments))
+    assert sum(arena.values()) == sum(b.bytes for b in edge.buffers)
+    _, replay = mesh_problem.evaluate(p, sol["pick"], sol["res"], sol["real"], return_detail=True, strict=True)
+    assert replay["mem"] == pytest.approx(sol["mem"])
+    assert memory_profile(g, saved) == pytest.approx(sol["mem"])
+    p.mem_cap = max(sol["mem"]) - sum(b.bytes for b in edge.buffers if b.space != "local")
+    assert milp.solve(p) is None
+
+
+def push_layers():
+    """The same Llama correctness dimensions; WO delivers batch shards to the residual add in each layer."""
+    from autokernel.mesh import candidates
+    from autokernel.mesh.ir import BLOCK, Layout, S
+    from autokernel.price import machine as PM
+    from autokernel.search import mesh_problem, milp
+    from autokernel.search.periodic import stitch
+    from autokernel.workloads.registry import workload
+    wd = dict(kind="llama", L=1, sizes=dict(B=8, S=64, e=256, h=8, d=32, f=512),
+              fwd_only=True, world=8, mesh=[8])
+    g, _ = workload(wd)
+    chosen = {}
+    for op in g.ops:
+        axis = "h" if op.name in ("q_0", "k_0", "v_0", "attn_0", "wo_0") else "b"
+        chosen[op.name] = next(t for t in candidates.tilings(g, op) if t.map == (("u", axis, BLOCK),))
+    def choose(g, cands, by_op, pos, fixed):
+        cands[:] = [c for c in cands if c.modes == ({"Y_0": "plib:1"} if c.op == "wo_0" else {})]
+        for n in by_op:
+            by_op[n] = [i for i, c in enumerate(cands) if c.op == n]
+    m, tab = PM.load("h100x8")
+    layout = lambda t: Layout(t, "mesh", (("u", S("b")),))
+    p = mesh_problem.build(g, m, tab, realizations=("lib", "push_lib"), extra_candidates=choose,
+                          input_layouts={t: layout(t) for t in g.inputs}, output_layouts={t: layout(t) for t in g.outputs},
+                          resident_filter=lambda w, l: all(st.kind == "R" for _, st in l.per_unit),
+                          tiling_filter=lambda op, tl: tl == chosen[op.name])
+    sol = milp.solve(p)
+    assert sol is not None
+    part = export.plan_to_json(export.from_solution(p, sol))
+    wd = dict(wd, L=2)
+    model, _ = workload(wd)
+    names = {o.name for o in g.ops} | set(g.tensors) | set(g.params)
+    linked = stitch([part, part], 2, names, g=model)
+    linked["workload"] = wd
+    return model, linked
+
+
+@pytest.mark.parametrize("steps", [False, True])
+def test_library_push_rows_and_model_linking(steps, monkeypatch):
+    monkeypatch.setenv("AK_STEP_EXEC", "1" if steps else "0")
+    g, data = push_layers()
+    asg = export.plan_from_json(json.loads(json.dumps(data, sort_keys=True)))
+    edges = [f for f in asg.frags if f.body.impl == "edge"]
+    assert len(edges) == 2 and {f.outs[0].tensor for f in edges} == {"Y_0", "Y_1"}
+    plan = lower(g, asg)
+    for task in plan.tasks:
+        if "edge" in task.args:
+            assert frag_from_json(task.args["edge"]) in edges
+    for layer in (0, 1):
+        add = next(t for t in plan.tasks if t.args.get("op") == f"add1_{layer}")
+        buf = plan.buffer(add.args["ins"][f"Y_{layer}"])
+        edge = next(f for f in edges if f.outs[0].tensor == buf.tensor)
+        assert buf.layout == str(edge.outs[0].layout)
+        assert buf.shape == next(a[1] for a in dict(edge.body.args)["allocations"] if a[0] == "output")
+
+
 def serial_plan(name="ring", peer_inputs=True, movers=("ce", "nccl")):
     """Search the existing mechanism fixture's exact tiling and dimensions, with explicit step implementations."""
     from dataclasses import replace

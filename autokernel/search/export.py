@@ -176,6 +176,26 @@ def assignment_from_solution(p, sol) -> Assignment:
             live = tuple(dict.fromkeys((*frag.place.live, *range(frag.place.seg, last + 1))))
             frag = replace(frag, key=(*frag.key[:-1], last), place=replace(frag.place, live=live))
         frags.append(frag)
+    chosen = set(sol["pick"].values())
+    for ci in sorted(chosen):
+        c = p.cands[ci]
+        if c.edge is None or c.edge.steps.source != "scatter":
+            continue
+        f = c.edge
+        t = f.outs[0].tensor
+        uses = [(p.cands[j].seg, ph) for (name, ph, _), need in p.needs.items() if name == t
+                for j in need["consumers"] if j in chosen]
+        uses += [(s, ph) for (name, ph, _), need in p.needs.items() if name == t and need.get("forced")
+                 for s in need["segs"]]
+        if not uses or (t in g.outputs and t not in getattr(p, "output_layouts", {})):
+            uses.append((len(p.seq) - 1 if t in g.outputs else c.seg, g.op_by_name(c.op).phase))
+        first, last = min(s for s, _ in uses), max(s for s, _ in uses)
+        phases = {ph for _, ph in uses}
+        phase = next(iter(phases)) if len(phases) == 1 else "mixed"
+        real = Realization(*f.key[4])
+        from autokernel.mesh.placement import xfer_place
+        frags.append(replace(f, key=(t, phase, *f.key[2:5], c.seg, first, last),
+                             place=xfer_place(c.seg, first, last, real, p.phase_of_seg)))
     asg.frags = tuple(frags) + tuple(p.cands[i].frag for i in sorted(set(sol["pick"].values())) if p.cands[i].frag is not None)
     asg.segments = tuple(dict(idx=i, op=n, phase=p.phase_of_seg[i]) for i, n in enumerate(p.seq))
     asg.output_layouts = dict(getattr(p, "output_layouts", {}))
