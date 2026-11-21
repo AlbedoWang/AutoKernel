@@ -6,7 +6,7 @@ stream issued `depth` segments earlier / later) whose destination buffer lives f
 tasks of its fused realization (chunked streams, pushes, remote reads).  Free prims (slice, embed) become views / zero
 constants.  Buffers carry live ranges; the allocator and the solver's memory rows use the same intervals.
 
-Generated kernels: a fusion window runs at its anchor (first member's) segment as one `kernel` task that reads the
+Generated kernels: a fusion window runs at its exported anchor segment as one `kernel` task that reads the
 window's boundary inputs (in the layouts the window candidate requires) and writes only the tensors its kernel exports;
 internal tensors get no buffer and no transfer.  The per-op walk runs with every window member folded (skipped); a
 window's kernel task is emitted as soon as the walk reaches (or a holder lookup asks for) a segment at or after the
@@ -79,17 +79,17 @@ class Lowering:
         self.trs = split_phases(g, derive_transfers(g, asg), asg)
         self.bufs: dict[str, Buffer] = {}
         self.tasks: list[Task] = []
-        self.holders: dict = {}       # (tensor, Layout) -> (buffer id, producing task id | None, available from seg)
-        self.streamed: dict = {}      # (tensor, Layout) -> fused stream descriptor (own, stg, flags, chunks, ...)
-        self.rread: dict = {}         # (tensor, Layout) -> fused remote-read descriptor (own partial buffer)
-        self.mcast: dict = {}         # (tensor, Layout) -> multicast reduce-load descriptor (partial buffer, flags)
+        self.holders: dict = {}       # (tensor, Layout, mode) -> (buffer, producing task, available segment, phase)
+        self.streamed: dict = {}      # port -> fused stream descriptor (own, stg, flags, chunks, ...)
+        self.rread: dict = {}         # port -> fused remote-read descriptor (own partial buffer)
+        self.mcast: dict = {}         # port -> multicast reduce-load descriptor (partial buffer, flags)
         self.uses_symm = False
         self.symm_written = False          # some symmetric buffer is rewritten inside the step (WAR across steps)
         self.out_buffers: dict = {}
         self.tr_by_dst: dict = {}
         for tr in self.trs:
-            if not tr.identity or any(p.kind in ("slice", "embed") for p in tr.rs.steps):
-                self.tr_by_dst.setdefault((tr.tensor, tr.dst), []).append(tr)
+            if tr.mode or not tr.identity or any(p.kind in ("slice", "embed") for p in tr.rs.steps):
+                self.tr_by_dst.setdefault(tr.port, []).append(tr)
 
     def buf(self, bid, t, lay, first, last, role="act", init=""):
         tt = self.g.tensors[t]
@@ -108,13 +108,13 @@ class Lowering:
         g = self.g
         if len(g.mesh.dims) > 1:
             return self.transfer_nd(tr)
-        key = (tr.tensor, tr.dst)
+        key = tr.port
         c0, c1 = min(tr.c_segs), max(tr.c_segs)
         r = tr.real
         steps = [p for p in tr.rs.steps if p.kind not in ("identity", "slice", "embed")]
         assert len(steps) == 1, tr.rs.describe()
         p = steps[0]
-        src_key = (tr.tensor, tr.src)
+        src_key = (tr.tensor, tr.src, "")
         if r.kind == "fused_consumer:remote_read" and tr.producer in self.asg.folded:
             return self.fused_rread(tr, p, None, None)         # the folded producer's partial input is read instead
         if src_key not in self.holders or not self._valid(self.holders[src_key], tr.phase):
@@ -204,7 +204,7 @@ class Lowering:
         from autokernel.search.export import layout_to_json
         g = self.g
         T = derive_transfer(g, tr.tensor, tr.src, tr.dst)
-        key = (tr.tensor, tr.dst)
+        key = tr.port
         c0, c1 = min(tr.c_segs), max(tr.c_segs)
         r = tr.real
         fused = r.kind.startswith("fused") or r.kind == "lamport_ag"
@@ -216,7 +216,7 @@ class Lowering:
             p = Prim(T.pattern, "*", ax, dist="block")
         if r.kind == "fused_consumer:remote_read" and tr.producer in self.asg.folded:
             return self.fused_rread(tr, p, None, None)
-        src_key = (tr.tensor, tr.src)
+        src_key = (tr.tensor, tr.src, "")
         if src_key not in self.holders or not self._valid(self.holders[src_key], tr.phase):
             raise RuntimeError(f"source {tr.tensor}@{tr.src} missing for {T.describe()} ({tr.phase})")
         sb, stask, s_issue, _ = self.holders[src_key]
@@ -264,7 +264,7 @@ class Lowering:
         L = coupled_stat(self.g, tr.tensor)
         if L is None:
             return []
-        lk = (L, Layout(L, tr.src.level, tr.src.per_unit))
+        lk = (L, Layout(L, tr.src.level, tr.src.per_unit), "")
         if lk not in self.holders or not self._valid(self.holders[lk], tr.phase):
             raise RuntimeError(f"{tr.tensor}: coupled lse merge needs {L}@{tr.src} (not held)")
         lb, ltask, _, _ = self.holders[lk]
@@ -327,17 +327,17 @@ class Lowering:
             self.tasks = [t for t in self.tasks if t.id not in drop]
             pos = {n: i for i, n in enumerate(self.seq)}
             cons = min(cons_ops, key=lambda c: pos.get(c, 1 << 30))
-            self.holders[(tr.tensor, tr.dst)] = (stg, f"O:{cons}", c0, tr.phase)
-            self.streamed[(tr.tensor, tr.dst)] = dict(stg=stg, flags=fl, chunks=chunks, block_rows=block_rows, first_task=None,
+            self.holders[tr.port] = (stg, f"O:{cons}", c0, tr.phase)
+            self.streamed[tr.port] = dict(stg=stg, flags=fl, chunks=chunks, block_rows=block_rows, first_task=None,
                                                        last_task=None, c_last=c1, lib=True, chunk_tasks=[], static=static_src,
                                                        steps=True, deps=deps, owner=cons)
             self.uses_symm = True
             if not static_src:
                 self.symm_written = True
-            return self.holders[(tr.tensor, tr.dst)]
-        self.holders[(tr.tensor, tr.dst)] = (stg, last, c0, tr.phase)
+            return self.holders[tr.port]
+        self.holders[tr.port] = (stg, last, c0, tr.phase)
         chunk_tasks = [t.id for t in self.tasks if t.kind == "ce_chunk" and t.args.get("G") == stg]
-        self.streamed[(tr.tensor, tr.dst)] = dict(stg=stg, flags=fl, chunks=chunks, block_rows=block_rows,
+        self.streamed[tr.port] = dict(stg=stg, flags=fl, chunks=chunks, block_rows=block_rows,
                                                    first_task=bar, last_task=last, c_last=c1, lib=lib,
                                                    chunk_tasks=chunk_tasks, static=static_src)
         self.uses_symm = True
@@ -345,7 +345,7 @@ class Lowering:
             self.symm_written = True
         if not lib:                                   # the library consumer waits on events, not on flags
             self.tasks.append(Task(f"T:{stg}:reset", "flag_reset", c1, c1, "sm", [], dict(flags=fl), calib_key="flag_reset"))
-        return self.holders[(tr.tensor, tr.dst)]
+        return self.holders[tr.port]
 
     def fused_rread(self, tr: Transfer, p, sb, stask):
         """all-reduce fused into the consumer: the consumer kernel reads its own partial and the peers' partials
@@ -365,9 +365,9 @@ class Lowering:
             pin = [i for i in add.inputs if i in self.asg.input_layouts and any(st.kind == "P" for _, st in self.asg.input_layouts[i].per_unit)]
             if len(pin) != 1:
                 raise RuntimeError(f"folded add {add.name}: expected one partial graph input, got {pin}")
-            sb = self.holders[(pin[0], self.asg.input_layouts[pin[0]])][0]
+            sb = self.holders[(pin[0], self.asg.input_layouts[pin[0]], "")][0]
             stask = None
-            extra = [self.holders[(i, self.asg.input_layouts[i])][0] for i in add.inputs if i != pin[0]]
+            extra = [self.holders[(i, self.asg.input_layouts[i], "")][0] for i in add.inputs if i != pin[0]]
         self.bufs[sb].space = "symm"
         self.touch(sb, c1)
         fl = f"F:{tr.tensor}@{tr.dst}#{c0}"
@@ -376,23 +376,23 @@ class Lowering:
             # the consumer kernel runs its own epoch barrier: flags = [W-1 peer slots | epoch | done counter],
             # live for the whole step (the epoch persists across steps); no stream mem-op, no reset node
             self.bufs[fl] = Buffer(fl, (W + 1,), "int32", (0, self.S - 1), "flags", "flags", "zeros", "", tr.tensor)
-            self.holders[(tr.tensor, tr.dst)] = (sb, stask, c0, tr.phase)
-            self.rread[(tr.tensor, tr.dst)] = dict(own=sb, first_task=stask, c_last=c1, extra=extra, flags=fl, sync="kernel")
+            self.holders[tr.port] = (sb, stask, c0, tr.phase)
+            self.rread[tr.port] = dict(own=sb, first_task=stask, c_last=c1, extra=extra, flags=fl, sync="kernel")
             self.uses_symm = True
             if stask is not None:
                 self.symm_written = True
-            return self.holders[(tr.tensor, tr.dst)]
+            return self.holders[tr.port]
         self.bufs[fl] = Buffer(fl, ((W - 1),), "int32", (pseg, c1), "flags", "flags", "zeros", "", tr.tensor)
         sig = f"T:{tr.tensor}@{tr.dst}#{c0}:signal"
         self.tasks.append(Task(sig, "signal_peers", pseg, pseg, "sm", [stask] if stask else [], dict(flags=fl, src=sb),
                                calib_key="signal"))
-        self.holders[(tr.tensor, tr.dst)] = (sb, sig, c0, tr.phase)
-        self.rread[(tr.tensor, tr.dst)] = dict(own=sb, first_task=sig, c_last=c1, extra=extra, flags=fl, sync="memop")
+        self.holders[tr.port] = (sb, sig, c0, tr.phase)
+        self.rread[tr.port] = dict(own=sb, first_task=sig, c_last=c1, extra=extra, flags=fl, sync="memop")
         if stask is not None:
             self.symm_written = True
         self.tasks.append(Task(f"T:{fl}:reset", "flag_reset", c1, c1, "sm", [], dict(flags=fl), calib_key="flag_reset"))
         self.uses_symm = True
-        return self.holders[(tr.tensor, tr.dst)]
+        return self.holders[tr.port]
 
     def fused_mc(self, tr: Transfer, sb, stask):
         """an all-reduce (or its reduce-scatter half) absorbed into the consumer kernel by NVLink multicast reduce-loads:
@@ -409,12 +409,12 @@ class Lowering:
         rows = 0
         if any(st.kind == "S" for _, st in tr.dst.per_unit):
             rows = local_shape(g, tr.tensor, tr.dst)[0]           # this rank's row block (global rank = block index)
-        self.mcast[(tr.tensor, tr.dst)] = dict(own=sb, flags=fl, block_rows=rows, first_task=stask)
-        self.holders[(tr.tensor, tr.dst)] = (sb, stask, c0, tr.phase)
+        self.mcast[tr.port] = dict(own=sb, flags=fl, block_rows=rows, first_task=stask)
+        self.holders[tr.port] = (sb, stask, c0, tr.phase)
         self.uses_symm = True
         if stask is not None:
             self.symm_written = True
-        return self.holders[(tr.tensor, tr.dst)]
+        return self.holders[tr.port]
 
     def fused_push(self, tr: Transfer, p, sb, stask, lib=False):
         """reduce-scatter absorbed into the producer GEMM: the producer's task becomes a template GEMM with
@@ -479,10 +479,10 @@ class Lowering:
             ptask.kind = "steps"
             ptask.args = dict(ptask.args, program="scatter", src=sb, recv=recv, flags=fl, chunks=c, block_rows=block_rows)
             ptask.calib_key = f"steps:scatter:{base}"
-            self.holders[(tr.tensor, tr.dst)] = (out, ptask.id, c0, tr.phase)
+            self.holders[tr.port] = (out, ptask.id, c0, tr.phase)
             self.symm_written = True
             self.uses_symm = True
-            return self.holders[(tr.tensor, tr.dst)]
+            return self.holders[tr.port]
         elif lib and max(1, tr.real.chunks) > 1:
             # stream-level variant, chunked: the producer runs as W*c library GEMM calls on row chunks, peers'
             # blocks first; each foreign chunk's completion event releases its CE push + flag; the own block's
@@ -534,10 +534,10 @@ class Lowering:
             # the outgoing pushes (comm stream) read the source: it may be reused only after the last one completed
             self.tasks.append(Task(f"T:{out}:reset", "flag_reset", c1, c1, "sm", sorted({own_last, last}), dict(flags=fl),
                                    calib_key="flag_reset"))
-            self.holders[(tr.tensor, tr.dst)] = (out, own_last, c0, tr.phase)
+            self.holders[tr.port] = (out, own_last, c0, tr.phase)
             self.symm_written = True
             self.uses_symm = True
-            return self.holders[(tr.tensor, tr.dst)]
+            return self.holders[tr.port]
         elif lib:
             # one chunk per block: peers' blocks first (library GEMM), CE push + flag per block, the own block's
             # GEMM overlaps the pushes, then the owner adds the received block(s)
@@ -589,24 +589,24 @@ class Lowering:
         # buffer after its last segment c1: the sm stream passes c1 only once the last push has completed
         self.tasks.append(Task(f"T:{out}:reset", "flag_reset", c1, c1, "sm", sorted({aid, last} - {None}),
                                (dict(flags=fl) if (lib and not gen_prod) else dict(flags=fl, prog=prog)), calib_key="flag_reset"))
-        self.holders[(tr.tensor, tr.dst)] = (out, aid, c0, tr.phase)
+        self.holders[tr.port] = (out, aid, c0, tr.phase)
         self.symm_written = True
         self.uses_symm = True
-        return self.holders[(tr.tensor, tr.dst)]
+        return self.holders[tr.port]
 
     def _valid(self, h, phase):
         # a holder of a transfer serving both phases (not split: e.g. absorbed into its producer) serves either
         return h[3] in ("all", "mixed") or h[3] == phase
 
-    def _holder_for_base(self, t, lay, seg, phase):
+    def _holder_for_base(self, t, lay, seg, phase, mode=""):
         """(buffer id, task id, view spec) giving tensor t in layout lay at segment seg of an op in `phase`"""
-        key = (t, lay)
+        key = (t, lay, mode)
         if key in self.holders and self.holders[key][2] <= seg and self._valid(self.holders[key], phase):
             bid, tid, _, _ = self.holders[key]
             return bid, tid, {}
         # free views of an existing holder
-        for (tt, hl), (bid, tid, avail, ph) in list(self.holders.items()):
-            if tt != t or avail > seg or not (ph == "all" or ph == phase):
+        for (tt, hl, hm), (bid, tid, avail, ph) in list(self.holders.items()):
+            if mode or hm or tt != t or avail > seg or not (ph == "all" or ph == phase):
                 continue
             if len(self.g.mesh.dims) > 1:                   # 2-D: views from the block-level transfer
                 from autokernel.mesh.transfer import derive_transfer
@@ -641,14 +641,14 @@ class Lowering:
         if not cands:
             raise RuntimeError(f"no transfer makes {t} available as {lay} at segment {seg} ({phase})")
         tr = cands[0]
-        if tr.identity:
+        if tr.identity and not tr.mode:
             # a free view of another transfer's result (hop): make that transfer first
-            if (t, tr.src) not in self.holders or not self._valid(self.holders[(t, tr.src)], phase):
-                hop = [x for x in self.tr_by_dst.get((t, tr.src), []) if x.phase in (phase, "mixed")]
+            if (t, tr.src, "") not in self.holders or not self._valid(self.holders[(t, tr.src, "")], phase):
+                hop = [x for x in self.tr_by_dst.get((t, tr.src, ""), []) if x.phase in (phase, "mixed")]
                 if not hop:
                     raise RuntimeError(f"hop source {t}@{tr.src} has no transfer")
                 self.transfer(hop[0])
-            return self.holder_for(t, lay, seg, phase)
+            return self.holder_for(t, lay, seg, phase, mode)
         bid, tid, _, _ = self.transfer(tr)
         return bid, tid, {}
 
@@ -659,7 +659,7 @@ class Lowering:
         for w in g.params:
             lay = asg.resident[w]
             self.buf(f"P:{w}", w, lay, 0, self.S - 1, "param", f"param:{w}")
-            self.holders[(w, lay)] = (f"P:{w}", None, 0, "all")
+            self.holders[(w, lay, "")] = (f"P:{w}", None, 0, "all")
             if w not in updated:
                 continue                       # not updated by this step (inference weights, KV caches): no optimizer state
             # optimizer state in the resident layout: fp32 master + Adam m, v (schedule.MEM_MODEL master/opt)
@@ -669,16 +669,17 @@ class Lowering:
         for t in g.inputs:
             lay = asg.input_layouts[t]
             self.buf(f"I:{t}", t, lay, 0, self.S - 1, "input", f"input:{t}")
-            self.holders[(t, lay)] = (f"I:{t}", None, 0, "all")
+            self.holders[(t, lay, "")] = (f"I:{t}", None, 0, "all")
         for s, n in enumerate(self.seq):
             op = g.op_by_name(n)
             if n in asg.folded:
                 continue                                   # absorbed into its consumer's kernel
             til = self._walk_tiling(g, asg, op)
+            modes = (asg.modes or {}).get(n, {})
             ins, views, deps = {}, {}, []
             for t in op.inputs:
                 lay = layout_of(g, t, til, "in")
-                bid, tid, view = self.holder_for(t, lay, s, op.phase)
+                bid, tid, view = self.holder_for(t, lay, s, op.phase, modes.get(t, ""))
                 ins[t] = bid
                 if view:
                     views[t] = view
@@ -694,7 +695,7 @@ class Lowering:
                 bid = f"B:{o}"
                 self.buf(bid, o, lay, s, s, "grad" if g.tensors[o].role == "grad" else "act")
                 outs[o] = bid
-                self.holders[(o, lay)] = (bid, f"O:{n}", s, "all")
+                self.holders[(o, lay, "")] = (bid, f"O:{n}", s, "all")
             args = dict(op=n, ins=ins, outs=outs, views=views)
             if op.kind in ("attention", "attention_bwd"):
                 # the leaf needs the operand layouts: a sequence-sharded causal attention with replicated K/V
@@ -733,10 +734,10 @@ class Lowering:
                                        calib_key=f"serial:{op.kind}:{til.describe()}:{args['step_real']['route']}"
                                                  f"/{args['step_real']['merge_site']}" + (":ce" if args.get("ce") else ":nccl") + (":push" if args.get("ce_push") else "")))
                 continue
-            rread_in = [t for t in op.inputs if ins[t] == self.rread.get((t, layout_of(g, t, til, "in")), {}).get("own")]
+            rread_in = [t for t in op.inputs if ins[t] == self.rread.get((t, layout_of(g, t, til, "in"), modes.get(t, "")), {}).get("own")]
             if rread_in:
                 t0 = rread_in[0]
-                rd = self.rread[(t0, layout_of(g, t0, til, "in"))]
+                rd = self.rread[(t0, layout_of(g, t0, til, "in"), modes.get(t0, ""))]
                 if op.kind == "rowwise" and op.spec.get("fn") == "rmsnorm" and op.inputs[0] == t0:
                     args.update(trowwise=dict(own=rd["own"], extra=rd.get("extra", []), flags=rd["flags"], sync=rd.get("sync", "memop")))
                     for e in rd.get("extra", []):
@@ -746,10 +747,10 @@ class Lowering:
                     continue
                 raise RuntimeError(f"{n}: remote-read partials are only consumed by an rmsnorm kernel")
             streamed_in = [t for t in op.inputs
-                           if ins[t] == self.streamed.get((t, layout_of(g, t, til, "in")), {}).get("stg")]
+                           if ins[t] == self.streamed.get((t, layout_of(g, t, til, "in"), modes.get(t, "")), {}).get("stg")]
             if streamed_in:
                 t0 = streamed_in[0]
-                sd = self.streamed[(t0, layout_of(g, t0, til, "in"))]
+                sd = self.streamed[(t0, layout_of(g, t0, til, "in"), modes.get(t0, ""))]
                 from autokernel.search.caps import gemm_natural
                 can_fuse = gemm_natural(g, op) and op.inputs[0] == t0 and not views.get(t0) and len(streamed_in) == 1
                 if sd.get("steps") and sd["owner"] == n and not can_fuse:
@@ -837,26 +838,27 @@ class Lowering:
     def __init__(self, g, asg):
         self._init_base(g, asg)
         self.kern = {}
-        # a convex window that is not contiguous in segment order runs at its LAST member (search/windows.py
-        # window_anchor: an op outside it between its members may produce one of its inputs); plans record the first
-        pos0 = {n: i for i, n in enumerate(self.seq)}
+        # Legacy records did not export Cand.seg and recorded every window at its first member.
+        # Adapt them without changing the caller's assignment; new records preserve the solver's placement.
+        from autokernel.search.windows import window_anchor
         remap = {}
         for k in getattr(asg, "kernels", []) or []:
-            ps = sorted(pos0[m] for m in k["ops"])
-            a = min(k["ops"], key=pos0.get) if ps[-1] - ps[0] + 1 == len(ps) else max(k["ops"], key=pos0.get)
+            k = dict(k)
+            a = self.seq[k["seg"]] if "seg" in k else window_anchor(g, k["ops"], self.seq)
+            if "seg" in k and (a != k["anchor"] or a not in k["ops"]):
+                raise ValueError(f"kernel {k['ops']}: inconsistent exported segment {k['seg']} and anchor {k['anchor']}")
             if a != k["anchor"]:
                 remap[k["anchor"]] = a
                 k["anchor"] = a
             for o in k["ops"]:
                 self.kern[o] = k
-        if remap and getattr(asg, "programs", None):
-            asg.programs = [[remap.get(a, a) for a in m] for m in asg.programs]
         self.pos = {n: i for i, n in enumerate(self.seq)}
         # persistent programs: member windows run as one task at the first member's segment
         by_anchor = {k["anchor"]: k for k in self.kern.values()}
         self.progs = {}
         self.at = {a: a for a in by_anchor}               # window anchor -> the anchor its task runs at
         for members in getattr(asg, "programs", None) or []:
+            members = [remap.get(a, a) for a in members]
             members = sorted(members, key=lambda a: self.pos[a])
             if any(a not in by_anchor for a in members):
                 raise RuntimeError(f"program {members}: a member is not a generated kernel window")
@@ -877,9 +879,9 @@ class Lowering:
                 else:
                     self.kernel_task(k, self.pos[a])
 
-    def holder_for(self, t, lay, seg, phase):
+    def holder_for(self, t, lay, seg, phase, mode=""):
         self.emit_until(seg)
-        return self._holder_for_base(t, lay, seg, phase)
+        return self._holder_for_base(t, lay, seg, phase, mode)
 
     def program_task(self, a0, s):
         """the member windows' kernel tasks, emitted at the program's segment in order (a later member finds an earlier
@@ -920,9 +922,11 @@ class Lowering:
         mc_in, mc_out, peer_folded = {}, {}, []
         for t, lj in k["ins"].items():
             lay = layout_from_json(t, lj)
-            bid, tid, view = self._holder_for_base(t, lay, s, phase)
+            mode = (self.asg.modes or {}).get(k["anchor"], {}).get(t, "")
+            port = (t, lay, mode)
+            bid, tid, view = self._holder_for_base(t, lay, s, phase, mode)
             if str(k.get("modes", {}).get(t, "")).startswith("stream:"):
-                sd = self.streamed.get((t, lay))
+                sd = self.streamed.get(port)
                 if sd is None or sd.get("lib"):
                     raise RuntimeError(f"kernel {k['anchor']}: staged input {t} has no fused-stream descriptor")
                 staged = dict(t=t, G=sd["stg"], flags=sd["flags"], chunks=sd["chunks"], block_rows=sd["block_rows"])
@@ -940,10 +944,10 @@ class Lowering:
             if k.get("modes", {}).get(t) == "lamport":
                 # the all-reduce is the kernel's own Lamport exchange: it reads its own partial (the transfer's
                 # remote-read descriptor only supplies the buffer holding it); slot buffers come from the interpreter
-                if self.rread.get((t, lay)) is None:
+                if self.rread.get(port) is None:
                     raise RuntimeError(f"kernel {k['anchor']}: Lamport input {t} has no absorbed all-reduce")
             if k.get("modes", {}).get(t) in ("mc", "mcrs"):
-                md = self.mcast.get((t, lay))
+                md = self.mcast.get(port)
                 if md is None:
                     raise RuntimeError(f"kernel {k['anchor']}: multicast input {t} has no absorbed reduction")
                 mc_in[t] = dict(flags=md["flags"], block_rows=md["block_rows"])
@@ -951,11 +955,11 @@ class Lowering:
             if str(k.get("modes", {}).get(t, "")).startswith("rfold:"):
                 # an lse-coupled partial merged in this kernel through the peer axis: its buffer and its statistic's are
                 # read by every rank (symmetric memory; a barrier before the launch, interp.run_general)
-                if self.rread.get((t, lay)) is None:
+                if self.rread.get(port) is None:
                     raise RuntimeError(f"kernel {k['anchor']}: peer-folded input {t} has no absorbed merge")
                 peer_folded.append(k["modes"][t].split(":", 1)[1])
             if k.get("modes", {}).get(t) == "rread":
-                rd = self.rread.get((t, lay))
+                rd = self.rread.get(port)
                 if rd is None or rd.get("sync") != "kernel":
                     raise RuntimeError(f"kernel {k['anchor']}: remote-read input {t} has no in-kernel-barrier descriptor")
                 rread[t] = rd["flags"]
@@ -988,13 +992,13 @@ class Lowering:
             bid = f"B:{o}"
             b = self.buf(bid, o, lay, s, s, "grad" if g.tensors[o].role == "grad" else "act")
             outs[o] = bid
-            self.holders[(o, lay)] = (bid, task_id or f"K:{k['anchor']}", s, "all")
+            self.holders[(o, lay, "")] = (bid, task_id or f"K:{k['anchor']}", s, "all")
             if k.get("modes", {}).get(o) == "mcst":
                 # the kernel stores its row block into every rank's copy (multicast); the consumers read the copy after
                 # a cross-rank barrier (every rank's block has landed)
                 b.space = "symm"
                 mc_out[o] = dict(block_rows=b.shape[0] // g.mesh.world)
-                self.holders[(o, lay)] = (bid, f"T:{bid}:mcbar", s, "all")
+                self.holders[(o, lay, "")] = (bid, f"T:{bid}:mcbar", s, "all")
         args = dict(ops=list(k["ops"]), ins=ins, outs=outs, spec=k["spec"], modes=k.get("modes", {}), rread=rread, views=views,
                     staged=staged)
         if mc_in or mc_out:

@@ -21,6 +21,7 @@ from autokernel.search.mesh_problem import Cand, load_calib
 
 from autokernel.search.boundary import Sources, boundary_specs, joint_tilings, lower_bound, unfused_price, windows
 from autokernel.search.providers import GenProvider, LibProvider
+from autokernel.search.windows import window_anchor
 
 LIB_REALIZATIONS = ("lib", "async", "stream_lib", "push_lib")          # library leaves + chunked-library overlap
 TEMPLATE_REALIZATIONS = ("fused_stream", "fused_push", "fused_rread")   # hand-written Triton templates (ablation only)
@@ -97,6 +98,7 @@ def build(g, m, tab, gen: GenProvider = None, max_ops=8, max_dots=2, sizes=None,
         st.windows = len(ws)
         st.by_size = Counter(w.size for w in ws)
         for w in ws:
+            seg = pos[window_anchor(g, w.ops, seq)]
             for tl in joint_tilings(g, w, tiling_filter):
                 st.pairs += 1
                 for k in boundary_specs(g, m, w, tl, src, caps_off=getattr(space, "caps_off", ())):
@@ -106,7 +108,7 @@ def build(g, m, tab, gen: GenProvider = None, max_ops=8, max_dots=2, sizes=None,
                     if mirage is not None:
                         em = mirage.price(g, k)
                         if em is not None:
-                            c = Cand(w.ops[0], tl[w.ops[0]], pos[w.ops[0]], em.price, dict(k.ins), dict(k.outs),
+                            c = Cand(w.ops[0], tl[w.ops[0]], seg, em.price, dict(k.ins), dict(k.outs),
                                      {o: alloc_bytes(g, lay) for o, lay in k.outs.items()}, dict(k.modes), 0.0,
                                      {o: tl[o] for o in w.ops[1:]})
                             c.provider, c.kernel, c.window, c.kappa, c.lb, c.unfused = "mirage", em, w.ops, k, 0.0, 0.0
@@ -129,7 +131,7 @@ def build(g, m, tab, gen: GenProvider = None, max_ops=8, max_dots=2, sizes=None,
                     if e is None:
                         st.no_plan += 1
                         continue
-                    c = Cand(w.ops[0], tl[w.ops[0]], pos[w.ops[0]], e.price, dict(k.ins), dict(k.outs),
+                    c = Cand(w.ops[0], tl[w.ops[0]], seg, e.price, dict(k.ins), dict(k.outs),
                              {o: alloc_bytes(g, lay) for o, lay in k.outs.items()}, dict(k.modes), e.link_load,
                              {o: tl[o] for o in w.ops[1:]})
                     c.provider, c.kernel, c.window, c.kappa, c.lb, c.unfused = "gen", e, w.ops, k, lb, ref

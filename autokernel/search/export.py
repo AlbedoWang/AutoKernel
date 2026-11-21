@@ -60,6 +60,7 @@ def assignment_to_json(asg: Assignment):
         recompute=sorted(asg.recompute),
         output_layouts={t: layout_to_json(l) for t, l in getattr(asg, "output_layouts", {}).items()},
         folded=sorted(getattr(asg, "folded", set())),
+        **({"modes": asg.modes} if asg.modes is not None else {}),
         **({"step_real": {op: dict(route=r.route, merge_site=r.merge_site, mover=getattr(r, "mover", "ce"),
                                    **({"prog_key": r.prog_key, "pred_us": r.pred_us} if getattr(r, "prog_key", "") else {}))
                           for op, r in asg.step_real.items()}} if getattr(asg, "step_real", None) else {}),
@@ -71,9 +72,10 @@ def assignment_from_json(d):
         tilings={op: tiling_from_json(t) for op, t in d["tilings"].items()},
         resident={w: layout_from_json(w, l) for w, l in d["resident"].items()},
         input_layouts={t: layout_from_json(t, l) for t, l in d["input_layouts"].items()},
-        real={tuple(k.split("|")): Realization(**r) for k, r in d.get("real", {}).items()},
+        real={tuple(k.split("|", 4)): Realization(**r) for k, r in d.get("real", {}).items()},
         keep={tuple(k.split("|")) for k in d.get("keep", [])},
         recompute=set(d.get("recompute", [])),
+        modes=d.get("modes"),
     )
     asg.output_layouts = {t: layout_from_json(t, l) for t, l in d.get("output_layouts", {}).items()}
     asg.folded = set(d.get("folded", []))
@@ -84,9 +86,8 @@ def assignment_from_json(d):
 
 
 def assignment_from_solution(p, sol) -> Assignment:
-    """the MILP's picks as an Assignment; transfer realizations keyed as schedule.Transfer.key
-    (producer, tensor, str(dst)); the schedule's transfer set may split fwd/bwd phases of one key, so the
-    realization of a (tensor, dst) is recorded per phase in `real` under ('phase:'+producer, tensor, dst)."""
+    """The MILP's picks as an Assignment. Realizations retain phase and input mode in Transfer.key;
+    materialized and absorbed consumers of the same tensor/layout require separate transfers."""
     g = p.g
     tilings, folded = {}, set()
     for op, ci in sol["pick"].items():
@@ -108,9 +109,9 @@ def assignment_from_solution(p, sol) -> Assignment:
             continue
         prod = g.producer(t)
         pk = prod.name if prod else (f"param:{t}" if t in g.params else "input")
-        key = (ph, pk, t, str(xf.dst))
-        if xf.real.kind.startswith("fused") or key not in real:
-            real[key] = xf.real                       # a fused realization wins over a plain one for the same layout
+        mode = p.needs[(t, ph, dsts)].get("mode")
+        key = (ph, pk, t, str(xf.dst)) + ((mode,) if mode else ())
+        real[key] = xf.real
     for op, ci in sol["pick"].items():
         c = p.cands[ci]
         for t, mode in c.modes.items():
@@ -134,6 +135,7 @@ def assignment_from_solution(p, sol) -> Assignment:
         pk = prod.name if prod else (f"param:{t}" if t in g.params else "input")
         keep.add((pk, t, dsts))
     asg = Assignment(tilings, resident, dict(p.fixed_inputs), real, keep, set(sol.get("recompute", ())))
+    asg.modes = {op: dict(p.cands[ci].modes) for op, ci in sol["pick"].items()}
     asg.output_layouts = dict(getattr(p, "output_layouts", {}))
     asg.folded = folded
     for op, ci in sol["pick"].items():                  # serial ops' step realizations
@@ -158,7 +160,7 @@ def from_solution(p, sol):
         c = p.cands[ci]
         if getattr(c, "provider", "lib") == "mirage":     # a Mirage µGraph kernel (search/mirage.py): its tuned spec
             e = c.kernel
-            kernels.append(dict(ops=list(c.window), anchor=c.window[0], ins={t: layout_to_json(l) for t, l in c.ins.items()},
+            kernels.append(dict(ops=list(c.window), anchor=p.seq[c.seg], seg=c.seg, ins={t: layout_to_json(l) for t, l in c.ins.items()},
                                 outs={t: layout_to_json(l) for t, l in c.outs.items()}, modes={}, spec=dict(e.codegen[1]),
                                 pred_us=c.time * 1e6, analytic_us=c.time * 1e6, analytic_body_us=c.time * 1e6, plan="mirage",
                                 variant="mirage", measure_key=e.measure_key, family=list(e.family_key), alts=[], provider="mirage"))
@@ -208,7 +210,7 @@ def from_solution(p, sol):
         alts = [dict(spec=_codegen_record(e.plan.kg, c.window, kind, sp_), measure_key=skey, analytic_body_us=an * 1e6, family=fam,
                      model_rev=MODEL_REV, gen_rev=GEN_REV.get(kind, 1))
                 for kind, sp_, skey, an, fam in getattr(e, "alts", [])]
-        kernels.append(dict(ops=list(c.window), anchor=c.window[0], ins={t: layout_to_json(l) for t, l in c.ins.items()},
+        kernels.append(dict(ops=list(c.window), anchor=p.seq[c.seg], seg=c.seg, ins={t: layout_to_json(l) for t, l in c.ins.items()},
                             outs={t: layout_to_json(l) for t, l in c.outs.items()}, modes=dict(c.modes), spec=spec,
                             pred_us=c.time * 1e6, analytic_us=getattr(e, "analytic", e.price) * 1e6,
                             analytic_body_us=getattr(e, "analytic", e.price) * 1e6, plan=e.plan.describe(),

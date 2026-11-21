@@ -120,7 +120,9 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
             m.addConstr(y[i] <= z[t, j])
         elif g.producer(t) is not None:
             prod = g.producer(t).name
-            m.addConstr(y[i] <= gp.quicksum(x[ci] for ci in p.by_op[prod] if t in p.cands[ci].outs and str(p.cands[ci].outs[t]) == str(xf.src)))
+            m.addConstr(y[i] <= gp.quicksum(x[ci] for ci in p.by_op[prod]
+                                          if t in p.cands[ci].outs and str(p.cands[ci].outs[t]) == str(xf.src)
+                                          and p.cands[ci].seg == xf.p_seg))
         if xf.real.kind == "ident":
             continue
         if xf.real.kind.startswith("fused"):
@@ -157,13 +159,12 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
     ext, rc, rc_first = {}, {}, {}
     for t in set(last_fwd) | set(last_bwd):
         prod = g.producer(t)
-        pseg = p.pos[prod.name]
         if t in last_fwd:
             for ci in p.by_op[prod.name]:
                 if t not in p.cands[ci].outs:
                     continue
                 b = p.cands[ci].out_bytes[t] * GB
-                for s in range(pseg, last_fwd[t] + 1):
+                for s in range(p.cands[ci].seg, last_fwd[t] + 1):
                     mem[s] += b * x[ci]
         if t in last_bwd:
             e = m.addVar(vtype=GRB.BINARY, name=f"ext[{t}]")
@@ -177,7 +178,6 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
                 if k[0] == t and k[1] != "fwd":
                     for i in by_need.get(k, []):
                         m.addConstr(y[i] <= e + (rcv if rcv is not None else 0))   # source alive or recomputed
-            s0 = last_fwd.get(t, pseg) + 1
             first_b = min(min(nd["segs"]) for k, nd in p.needs.items() if k[0] == t and k[1] != "fwd")
             for ci in p.by_op[prod.name]:
                 if t not in p.cands[ci].outs:
@@ -187,6 +187,7 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
                 m.addConstr(wv <= x[ci])
                 m.addConstr(wv >= e + x[ci] - 1)
                 b = p.cands[ci].out_bytes[t] * GB
+                s0 = last_fwd.get(t, p.cands[ci].seg) + 1
                 for s in range(s0, last_bwd[t] + 1):
                     mem[s] += b * wv
                 if prod.phase == "fwd":

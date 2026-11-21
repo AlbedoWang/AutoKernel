@@ -71,6 +71,7 @@ class Transfer:
     real: Realization = Realization()
     keep: bool = False                # forward transfer kept alive for its backward consumers
     _phase: str = "mixed"
+    mode: str = ""                    # input port's absorbed edge program; empty means materialized
 
     @property
     def phase(self):
@@ -79,7 +80,12 @@ class Transfer:
 
     @property
     def key(self):
-        return (self.phase, self.producer, self.tensor, str(self.dst))
+        key = (self.phase, self.producer, self.tensor, str(self.dst))
+        return key + (self.mode,) if self.mode else key
+
+    @property
+    def port(self):
+        return (self.tensor, self.dst, self.mode)
 
     @property
     def identity(self):
@@ -100,6 +106,7 @@ class Assignment:
     output_layouts: dict = field(default_factory=dict)  # graph output tensor -> required Layout
     folded: set = field(default_factory=set)            # ops absorbed into a consumer's kernel prologue (clusters)
     step_real: dict = field(default_factory=dict)       # serial op -> steps.StepReal (fetch route, rule-3 merge site)
+    modes: dict | None = None          # selected input/output modes per op; None for legacy plan records
 
 
 def order(g: Graph):
@@ -151,6 +158,7 @@ def derive_transfers(g: Graph, asg: Assignment):
         t = effective_tiling(g, asg, op)
         for i in op.inputs:
             dst = layout_of(g, i, t, "in")
+            mode = (asg.modes or {}).get(n, {}).get(i, "")
             if i in g.params:
                 src, prod, kind = asg.resident.get(i, replicated(g, i)), f"param:{i}", "param"
             elif g.producer(i) is not None:
@@ -159,7 +167,7 @@ def derive_transfers(g: Graph, asg: Assignment):
                 kind = "saved" if (p.phase == "fwd" and op.phase != "fwd") else ("grad" if op.phase == "opt" else "act")
             else:
                 src, prod, kind = asg.input_layouts.get(i, replicated(g, i)), "input", "input"
-            key = (prod, i, str(dst))
+            key = (prod, i, str(dst), mode)
             tr = trs.get(key)
             if tr is None:
                 try:
@@ -171,15 +179,15 @@ def derive_transfers(g: Graph, asg: Assignment):
                     hop_src = _hop_source(g, i, src, dst, n, seq, pos, asg)
                     if hop_src is None:
                         raise
-                    hk = (prod, i, str(hop_src))
+                    hk = (prod, i, str(hop_src), "")
                     if hk not in trs:
                         trs[hk] = Transfer(i, prod, kind, src, hop_src, reshard(g, src, hop_src), p_seg=pos.get(prod, -1))
-                        trs[hk].keep = hk in asg.keep
+                        trs[hk].keep = hk[:3] in asg.keep
                     trs[hk].consumers.append(n)            # the hop's buffer must live until this consumer
                     trs[hk].c_segs.append(pos[n])
                     rs = reshard(g, hop_src, dst)
-                tr = Transfer(i, prod, kind, hop_src, dst, rs, p_seg=pos.get(prod, -1))
-                tr.keep = (prod, i, str(dst)) in asg.keep
+                tr = Transfer(i, prod, kind, hop_src, dst, rs, p_seg=pos.get(prod, -1), mode=mode)
+                tr.keep = not mode and (prod, i, str(dst)) in asg.keep
                 trs[key] = tr
             tr.consumers.append(n)
             tr.c_segs.append(pos[n])
@@ -188,7 +196,7 @@ def derive_transfers(g: Graph, asg: Assignment):
         if prod is None:
             continue
         src = out_layout[t]
-        key = (prod.name, t, str(dst))
+        key = (prod.name, t, str(dst), "")
         tr = trs.get(key)
         if tr is None:
             tr = Transfer(t, prod.name, "act", src, dst, reshard(g, src, dst), p_seg=pos[prod.name])
@@ -227,10 +235,13 @@ def _hop_source(g, t, src, dst, consumer, seq, pos, asg):
 
 
 def _assign_real(asg, tr):
-    """realization from the assignment: keyed (phase, producer, tensor, dst) or (producer, tensor, dst)"""
+    """The input mode is part of a need's identity; legacy records use four- or three-part keys."""
     k4 = (tr.phase, tr.producer, tr.tensor, str(tr.dst))
     k3 = (tr.producer, tr.tensor, str(tr.dst))
-    tr.real = asg.real.get(k4, asg.real.get(k3, Realization("ident" if tr.rs.identity else "lib")))
+    if tr.mode:
+        tr.real = Realization() if tr.phase == "mixed" else asg.real[k4 + (tr.mode,)]
+    else:
+        tr.real = asg.real.get(k4, asg.real.get(k3, Realization("ident" if tr.rs.identity else "lib")))
 
 
 def split_phases(g: Graph, trs, asg=None):
@@ -250,12 +261,12 @@ def split_phases(g: Graph, trs, asg=None):
             # backward consumer (e.g. a recomputed op) reads that result -- it cannot be redone without the producer
             out.append(tr)
             continue
-        if fw and bw and not tr.keep and not tr.identity:
+        if fw and bw and not tr.keep and (not tr.identity or tr.mode):
             a = Transfer(tr.tensor, tr.producer, tr.kind, tr.src, tr.dst, tr.rs, [c for c, _ in fw], [s for _, s in fw],
-                         tr.p_seg, tr.real, False, "fwd")
+                         tr.p_seg, tr.real, False, "fwd", tr.mode)
             b = Transfer(tr.tensor, tr.producer, "saved" if tr.kind == "act" else tr.kind, tr.src, tr.dst, tr.rs,
                          [c for c, _ in bw], [s for _, s in bw], tr.p_seg, tr.real, False,
-                         "opt" if all(s >= nfwd and g.op_by_name(seq[s]).phase == "opt" for _, s in bw) else "bwd")
+                         "opt" if all(s >= nfwd and g.op_by_name(seq[s]).phase == "opt" for _, s in bw) else "bwd", tr.mode)
             _assign_real(asg, a)
             _assign_real(asg, b)
             out += [a, b]

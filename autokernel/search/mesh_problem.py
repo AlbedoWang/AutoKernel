@@ -208,20 +208,27 @@ def build(g: Graph, m, tab, mem_cap=float("inf"), d_max=3, realizations=("lib", 
         d["forced"] = True
         d["segs"].append(len(seq) - 1)
     # transfers: for every need, every possible source layout x realization
+    def sources(t):
+        prod = g.producer(t)
+        if t in g.params:
+            return [(lay, -1) for lay in resident[t]]
+        if prod is None:
+            return [(fixed_inputs[t], -1)]
+        return list({(str(c.outs[t]), c.seg): (c.outs[t], c.seg)
+                     for ci in by_op[prod.name] for c in [cands[ci]] if t in c.outs}.values())
+
     xfers = []
     saved = set()
     for (t, ph, nk), d in needs.items():
         dst = d["dst"]
         c_first, c_last = min(d["segs"]), max(d["segs"])
+        lands = sorted(set(d["segs"])) if not d.get("forced") and ph != "opt" else [c_first]
         if d.get("mode"):
             # an input absorbed by its consumer's kernel (capability row of the mode, search/caps.py): one fused
             # transfer per producer layout that is the row's source over every mesh dim; its cost is in the consumer
             kind, _, ch = d["mode"].partition(":")
             cap = mode_cap(kind)
-            prod = g.producer(t)
-            srcs = list({str(c.outs[t]): c.outs[t] for ci in by_op[prod.name] for c in [cands[ci]] if t in c.outs}.values()) \
-                if prod is not None else [fixed_inputs[t]]
-            for src in srcs:
+            for src, p_seg in sources(t):
                 if not source_matches(g, cap, t, src):
                     continue
                 if cap.pattern == "all_reduce":
@@ -230,34 +237,28 @@ def build(g: Graph, m, tab, mem_cap=float("inf"), d_max=3, realizations=("lib", 
                 else:
                     desc = derive_transfer(g, t, src, dst).describe() + f"|{kind}{ch}"
                     real = Realization(cap.realization, chunks=int(ch or 1))
-                xfers.append(Xfer(t, ph, src, dst, real, 0.0, 0, c_first, c_last, pos[prod.name] if prod else -1, desc, False, nk))
+                for land in lands:
+                    if p_seg <= land:
+                        xfers.append(Xfer(t, ph, src, dst, real, 0.0, 0, land, c_last, p_seg, desc, False, nk))
             continue
-        if t in g.params:
-            srcs = resident[t]
-            p_seg = -1
-        elif g.producer(t) is not None:
-            p = g.producer(t)
-            srcs = list({str(c.outs[t]): c.outs[t] for ci in by_op[p.name] for c in [cands[ci]] if t in c.outs}.values())
-            p_seg = pos[p.name]
-            if p.phase == "fwd" and ph != "fwd":
-                saved.add(t)
-        else:
-            srcs = [fixed_inputs[t]]
-            p_seg = -1
+        prod = g.producer(t)
+        if prod is not None and prod.phase == "fwd" and ph != "fwd":
+            saved.add(t)
         # landing segments: one set of transfers per distinct consumer segment -- the MILP (search/milp.py, "land")
         # makes the chosen one land by the earliest *chosen* consumer, not the earliest candidate consumer (a fused
         # window anchored early would otherwise pull every other consumer's transfer forward)
-        lands = sorted(set(d["segs"])) if not d.get("forced") and ph != "opt" else [c_first]
-        for src in srcs:
+        for src, p_seg in sources(t):
             try:
                 rs = derive_transfer(g, t, src, dst)
             except Illegal:
                 continue                  # e.g. an lse partial into a deferred-merge consumer: no such transfer
-            if rs.identity:
-                xfers.append(Xfer(t, ph, src, dst, Realization("ident"), 0.0, 0, c_first, c_last, p_seg, "id"))
-                continue
             tm = transfer_time(g, rs, m)
             for land in lands:
+                if p_seg > land:
+                    continue
+                if rs.identity:
+                    xfers.append(Xfer(t, ph, src, dst, Realization("ident"), 0.0, 0, land, c_last, p_seg, "id"))
+                    continue
                 _plain_xfers(xfers, g, t, ph, src, dst, rs, tm, land, c_last, p_seg, realizations, d_max, phase_of_seg,
                              periodic, nfwd, seq, extra_xfer, m)
     # second hop: a free view (slice / embed) of another materialized layout of the same tensor and phase
@@ -373,8 +374,10 @@ def _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail):
                 fail(f"{x.name}: resident layout is {p.resident[t][res[t]]}")
         elif g.producer(t) is not None:
             pc = chosen[g.producer(t).name]
-            if t in pc.outs and str(pc.outs[t]) != str(x.src):
-                fail(f"{x.name}: producer emits {pc.outs[t]}")
+            if t not in pc.outs or str(pc.outs[t]) != str(x.src) or pc.seg != x.p_seg:
+                fail(f"{x.name}: producer candidate does not provide {x.src} at segment {x.p_seg}")
+        if any(p.cands[ci].seg < x.c_first for ci in active[key]):
+            fail(f"{x.name}: transfer lands after its consumer")
         if x.real.kind == "ident":
             continue
         if x.real.kind.startswith("fused"):
