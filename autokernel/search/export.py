@@ -3,7 +3,7 @@
 An exported plan is the mesh-level `schedule.Assignment` (tilings, parameter residency, input / output layouts, transfer
 realizations, keep / recompute, serial step realizations) plus `kernels` -- one record per generated kernel the solver
 chose (window ops, anchor, boundary layouts, modes and the code-generation spec of its kernel plan) -- and `programs`.
-`frags` preserves selected library leaves and block transfers: ports, implementation, sources, placement and free views."""
+`frags` preserves selected library/generated bodies and constructed edges: ports, sources, placement and free views."""
 from __future__ import annotations
 
 from autokernel.mesh.ir import Dist, Layout, R, State, Tiling
@@ -235,7 +235,9 @@ def from_solution(p, sol):
         from autokernel.kernel.kir import _dots
         nd = len(_dots(e.plan.kg, {}))
         cg = getattr(e, "codegen", None)              # the provider's spec: what was priced is what runs
-        if cg is not None:
+        if c.frag is not None and c.frag.body.impl == "gen":
+            spec = dict(c.frag.body.args)["spec"]
+        elif cg is not None:
             spec = _codegen_record(e.plan.kg, c.window, *cg)
         elif nd == 2:
             from autokernel.codegen.skeletons.attn import AttnError, attn_spec

@@ -106,7 +106,21 @@ class GenProvider:
                                                 progress_contract(spec, inv.get(out, out)))
                     except Illegal:
                         continue
+                    from autokernel.mesh.frag import LibCall, op_frag
+                    from autokernel.search.export import _codegen_record, rename_tensors
+                    import os
+                    ren = getattr(entry, "rename", None) or {}
+                    kg, emitted = rename_tensors((plan.kg, spec), ren) if ren else (plan.kg, spec)
+                    record = _codegen_record(kg, k.window.ops, kind, emitted)
+                    try:
+                        frag = op_frag(g, k.window.ops, k.tilings, k.modes,
+                                       LibCall("gen", (("ins", tuple(k.ins.items())), ("outs", tuple(k.outs.items())),
+                                                       ("spec", record), ("sms", self.m.gpu.sms),
+                                                       ("wait_reserve", int(os.environ.get("AK_WAIT_RESERVE", "0"))))))
+                    except Illegal:
+                        continue
                     entry = self._price_variant(x, plan, kind, spec, edge)
+                    entry.frag = frag
                     cands.append((entry, kind, spec, skey))
                     if self.prices is not None:
                         self.prices.note_pred(skey, entry.analytic)

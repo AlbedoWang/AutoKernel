@@ -87,6 +87,8 @@ def test_constructed_fragments_link_into_the_model(training):
         assert asg.modes["norm2_1"] == {"X2_1": "rread"}
         for k in asg.kernels:
             assert program.segments[k["seg"]]["op"] == k["anchor"]
+        asg.kernels, asg.tilings, asg.modes = [], {}, {}
+        assert lower(g, asg).to_json() == program.to_json()
 
 
 def test_stitch_peer_fold_statistic_binds_to_its_own_layer():

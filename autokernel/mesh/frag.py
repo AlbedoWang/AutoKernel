@@ -1,7 +1,7 @@
 """Constructed execution fragments shared by search and task assembly.
 
-Ordinary/serial library ops, row gathers, producer pushes and block transfers retain their selected bodies and ports.
-Other absorbed edges, generated windows, routed collectives and Lamport kernels still need their constructors.
+Library ops, generated windows, row gathers, producer pushes and block transfers retain selected bodies and ports.
+Other absorbed edges, routed collectives, Lamport kernels and remaining workspaces still need their constructors.
 """
 from __future__ import annotations
 
@@ -124,7 +124,7 @@ def _template_gemm(g, op, tiling, m):
 
 
 def op_frag(g, ops, tilings, edges, impl=None):
-    """Construct a library leaf or a staged GEMM template; serial work and generated windows have separate bodies.
+    """Construct a library leaf, staged GEMM template or emitted kernel window; serial work has its own constructor.
 
     Output declarations own their allocation footprint. Consumer bindings extend their initial lifetime; library
     workspaces and optimizer state still need to join the common ledger.
@@ -134,6 +134,27 @@ def op_frag(g, ops, tilings, edges, impl=None):
     from autokernel.mesh.schedule import order
     from autokernel.mesh.shapes import tile_shape
     from autokernel.runtime.dispatch import leaf_dispatch
+    if isinstance(impl, LibCall) and impl.impl == "gen":
+        from autokernel.codegen.adapters import in_kernel_waits
+        from autokernel.search.windows import window_anchor
+        args = dict(impl.args)
+        ins = tuple(Port(t, lay, edges.get(t, "mat")) for t, lay in args.pop("ins"))
+        outs = tuple(Port(t, lay if edges.get(t) == "mcst" else layout_of(g, t, tilings[g.producer(t).name], "out"),
+                          edges.get(t, "mat")) for t, lay in args.pop("outs"))
+        if not ops or set(tilings) != set(ops) or any(p.tensor not in g.tensors for p in (*ins, *outs)):
+            raise Illegal("generated window has inconsistent members, tilings or boundary tensors")
+        seq = order(g)
+        anchor = window_anchor(g, ops, seq)
+        seg = seq.index(anchor)
+        outputs = tuple((p.tensor, tile_shape(g, p.layout), g.tensors[p.tensor].dtype) for p in outs)
+        buffers = tuple(BufferSpec(p.tensor, alloc_bytes(g, p.layout), "symm" if p.mode == "mcst" else "local",
+                                   ("seg", seg, seg)) for p in outs if g.op_by_name(anchor).phase != "opt")
+        spec = args["spec"] = json.loads(json.dumps(args["spec"]))
+        waits = in_kernel_waits(spec.get("kind", "gemm"), spec)
+        args.update(tilings=tuple(tilings.items()), anchor=anchor, outputs=outputs)
+        return Frag("op", tuple(ops), Place(seg, (seg,), (seg,)), ins, outs,
+                    LibCall("gen", tuple(args.items())), None, buffers, waits,
+                    (("mesh", g.mesh.dims), ("sms", args["sms"]), ("wait_reserve", args["wait_reserve"])))
     template = isinstance(impl, LibCall) and impl.impl == "tgemm"
     if len(ops) != 1 or (edges and not template):
         raise Illegal("ordinary library fragment requires one op without absorbed edges")
@@ -383,7 +404,10 @@ def frag_to_json(frag):
     if frag.kind == "xfer":
         args["transfer"] = transfer_to_json(args["transfer"])
     else:
-        args["tiling"] = tiling_to_json(args["tiling"])
+        if frag.body.impl == "gen":
+            args["tilings"] = [(n, tiling_to_json(t)) for n, t in args["tilings"]]
+        else:
+            args["tiling"] = tiling_to_json(args["tiling"])
         if frag.steps is not None:
             args["step_real"] = asdict(args["step_real"])
     return dict(kind=frag.kind, key=frag.key, place=asdict(frag.place), ins=[port(p) for p in frag.ins],
@@ -405,7 +429,8 @@ def frag_from_json(data):
         return Port(p["tensor"], layout_from_json(p["tensor"], p["layout"]), p["mode"])
     place = data["place"]
     from autokernel.mesh.steps import StepReal
-    codecs = {"transfer": transfer_from_json, "tiling": tiling_from_json, "step_real": lambda v: StepReal(**v)}
+    codecs = {"transfer": transfer_from_json, "tiling": tiling_from_json, "step_real": lambda v: StepReal(**v),
+              "tilings": lambda v: tuple((n, tiling_from_json(t)) for n, t in v)}
     args = tuple((k, codecs[k](v) if k in codecs else tuples(v))
                  for k, v in data["body"]["args"].items())
     frag = Frag(data["kind"], tuples(data["key"]), Place(place["seg"], tuples(place["issue"]), tuples(place["live"])),

@@ -43,8 +43,12 @@ def selected_entry(path, op, general):
     (False, "plans/h100x8/eval/base/w3_M16384_fwd.json", "eup_0"),
 ])
 def test_emitted_tiling_is_the_priced_tiling(general, path, op):
-    _, _, e, m = selected_entry(path, op, general)
+    from autokernel.mesh.frag import frag_from_json, frag_to_json
+    from autokernel.search.export import _codegen_record
+    _, k, e, m = selected_entry(path, op, general)
     kind, spec = e.codegen
+    assert frag_from_json(json.loads(json.dumps(frag_to_json(e.frag)))) == e.frag
+    assert dict(e.frag.body.args)["spec"] == json.loads(json.dumps(_codegen_record(e.plan.kg, k.window.ops, kind, spec)))
     if general:
         rebuilt = general_spec(e.plan, spec["storage"], spec["src_modes"], spec["dst_modes"])
         assert rebuilt == spec

@@ -114,7 +114,9 @@ class Interpreter:
         """values: global (unsharded) tensors for parameters and inputs, identical on every rank"""
         self.g, self.plan, self.rank, self.world, self.asg = g, plan, rank, world, asg
         from autokernel.mesh.frag import frag_from_json
-        self.op_frags = {t.id: frag_from_json(t.args["frag"]) for t in plan.tasks if t.kind in ("op", "serial", "tgemm") and "frag" in t.args}
+        self.op_frags = {t.id: frag_from_json(t.args["frag"]) for t in plan.tasks if "frag" in t.args and t.kind != "xfer"}
+        self.op_frags.update({f"{t.id}#{i}": frag_from_json(a["frag"]) for t in plan.tasks
+                             for i, a in enumerate(t.args.get("program", ())) if isinstance(a, dict) and "frag" in a})
         for task in plan.tasks:
             if "edge" in task.args:
                 f = frag_from_json(task.args["edge"])
@@ -124,6 +126,11 @@ class Interpreter:
                     raise ValueError(f"{f.key}: edge execution environment differs from its constructed fragment")
         for f in self.op_frags.values():
             env = dict(f.env)
+            if f.body.impl == "gen":
+                if env["mesh"] != g.mesh.dims or env["wait_reserve"] != int(_os.environ.get("AK_WAIT_RESERVE", "0")) \
+                        or env["sms"] != torch.cuda.get_device_properties(device).multi_processor_count:
+                    raise ValueError(f"{f.key}: generated execution environment differs from its constructed fragment")
+                continue
             if f.body.impl == "tgemm":
                 if env["mesh"] != g.mesh.dims or env["sms"] != torch.cuda.get_device_properties(device).multi_processor_count:
                     raise ValueError(f"{f.key}: template execution environment differs from its constructed fragment")
@@ -967,11 +974,14 @@ class Interpreter:
         return full
 
     # ---- generated kernels (`kernel` tasks), Lamport all-gathers, persistent programs
-    def _sms(self, waits):
+    def _sms(self, waits, task_id=None):
         """the persistent grid of a kernel: every SM, or, when it spins in-kernel on data other streams deliver (staged
         chunks, peer partials), every SM but a reserve (: nprog <= sms - reserve) -- the copies / collectives
         it waits for may need SMs themselves (a same-device copy_ over mapped peer memory, NCCL, barrier kernels)"""
         import os
+        if task_id in self.op_frags:
+            env = dict(self.op_frags[task_id].env)
+            return max(1, env["sms"] - env["wait_reserve"]) if waits else env["sms"]
         n = torch.cuda.get_device_properties(self.device).multi_processor_count
         return max(1, n - int(os.environ.get("AK_WAIT_RESERVE", "0"))) if waits else n
 
@@ -1089,6 +1099,11 @@ class Interpreter:
         """kernel input n of task t as a contiguous tensor: a non-leading-dim slice view (the producer kept a larger
         layout) is materialized into a per-(task, input) scratch buffer first"""
         a = t.args
+        if n in a.get("states", {}):
+            return self.buf[a["states"][n]]
+        aw = a.get("adam_step")
+        if aw is not None and n == f"{aw}:step":
+            return self.adam_steps[aw]
         x = self._input(a["ins"][n], a.get("views", {}).get(n, {}))
         if x.is_contiguous():
             return x
@@ -1175,7 +1190,7 @@ class Interpreter:
             ws = torch.zeros(max(1, sp["ws_floats"]), dtype=torch.float32, device=self.device)
             cnt = torch.zeros(max(1, sp["cnt"]), dtype=torch.int32, device=self.device)
             ins = [self._kin(t, n) for n in sp["inputs"]]
-            outs = [self.buf[a["outs"][n]] for n in sp["outputs"]]
+            outs = [self.buf[a["states"][n] if n in a.get("states", {}) else a["outs"][n]] for n in sp["outputs"]]
             from autokernel.codegen.general import adapter_words
             ptrs = [x.data_ptr() for x in ins] + [x.data_ptr() for x in outs] + [ws.data_ptr(), cnt.data_ptr()]
             src = {}
@@ -1238,7 +1253,7 @@ class Interpreter:
                     for n in mts[i].args["outs"]:
                         if n in mb.args["ins"] and mb.args["ins"][n] == mts[i].args["outs"][n]:
                             edges.append((i, j, n))
-            nprog = torch.cuda.get_device_properties(self.device).multi_processor_count
+            nprog = self._sms(False, mts[0].id)
             prog, _ = build_program(bodies, edges, nprog, sched="queue")
             pk = ProgramKernel(prog)
             per, keep = [], []
@@ -1265,6 +1280,9 @@ class Interpreter:
         if "program" in a:
             return self.run_program(t)
         sp = a["spec"]
+        aw = a.get("adam_step")
+        if aw is not None:                               # this step's count, before the Adam kernel reads it
+            self.adam_steps[aw].add_(1)
         if sp.get("kind") == "general":
             return self.run_general(t)
         if sp.get("kind") == "ew":
@@ -1273,9 +1291,6 @@ class Interpreter:
             rr = a.get("rread", {})
             mc_in, mc_out = a.get("mc", {}), a.get("mcst", {})
             states = a.get("states", {})
-            aw = a.get("adam_step")
-            if aw is not None:                               # this step's count, before the Adam kernel reads it
-                self.adam_steps[aw].add_(1)
             ptrs, xs = [], {}
             for n in sp["names"]:
                 if n in states or (aw is not None and n == f"{aw}:step"):
@@ -1364,7 +1379,7 @@ class Interpreter:
             epi = [(b[name].reshape(M, N), N) if kind == "rc" else (b[name].reshape(-1), 0) for name, _, kind in sp["fields"]]
             k(b[sp["A"]].reshape(M, K), b[sp["B1"]].reshape(K, N), b[sp["B2"]].reshape(K, N), [b[o].reshape(M, N) for o in sp["outs"]],
               M, N, K, epi=epi, gm=int(sp.get("gm", 8) or 8), stream=torch.cuda.current_stream().cuda_stream,
-              sms=self._sms(bool(hook_kw)), **hook_kw)
+              sms=self._sms(bool(hook_kw), t.id), **hook_kw)
             return
         if sp.get("kind") == "skinny":
             from autokernel.codegen.skeletons.skinny import SkinnyKernel
@@ -1405,7 +1420,7 @@ class Interpreter:
             b = {n: self._kin(t, n) for n in a["ins"]}
             b.update({n: self.buf[bid] for n, bid in a["outs"].items()})
             k(b[sp["Q"]], b[sp["K"]], b[sp["V"]], b[sp["O"]], b[sp["L"]] if sp.get("L") else None,
-              stream=torch.cuda.current_stream().cuda_stream, sms=torch.cuda.get_device_properties(self.device).multi_processor_count)
+              stream=torch.cuda.current_stream().cuda_stream, sms=self._sms(False, t.id))
             return
         if sp.get("kind") == "mirage":                  # a Mirage µGraph kernel (MirageProvider, ablation (e))
             from autokernel.search import mirage as MG
@@ -1471,7 +1486,7 @@ class Interpreter:
                 epi.append((x.reshape(-1), 0))
         k = self._kernel(sp)
         k(A, B, out, M, N, K, epi=epi, gm=int(sp.get("gm", 8) or 8), stream=torch.cuda.current_stream().cuda_stream,
-          sms=self._sms(bool(hook_kw)), split=int(sp.get("split", 1) or 1), **hook_kw)
+          sms=self._sms(bool(hook_kw), t.id), split=int(sp.get("split", 1) or 1), **hook_kw)
 
 
 def layout_from_str(g, t, s):

@@ -855,7 +855,18 @@ class Lowering:
         # Adapt them without changing the caller's assignment; new records preserve the solver's placement.
         from autokernel.search.windows import window_anchor
         remap = {}
-        for k in getattr(asg, "kernels", []) or []:
+        from autokernel.search.export import layout_to_json
+        constructed = [f for f in asg.frags if f.kind == "op" and f.body.impl == "gen"]
+        members = {n for f in constructed for n in f.key}
+        records = [k for k in (getattr(asg, "kernels", []) or []) if not members.intersection(k["ops"])]
+        for f in constructed:
+            args = dict(f.body.args)
+            records.append(dict(ops=list(f.key), anchor=args["anchor"], seg=f.place.seg,
+                                ins={p.tensor: layout_to_json(p.layout) for p in f.ins},
+                                outs={p.tensor: layout_to_json(p.layout) for p in f.outs},
+                                modes={p.tensor: p.mode for p in (*f.ins, *f.outs) if p.mode != "mat"},
+                                spec=args["spec"], frag=f))
+        for k in records:
             k = dict(k)
             a = self.seq[k["seg"]] if "seg" in k else window_anchor(g, k["ops"], self.seq)
             if "seg" in k and (a != k["anchor"] or a not in k["ops"]):
@@ -932,12 +943,13 @@ class Lowering:
 
     def kernel_task(self, k, s, task_id=None):
         g = self.g
+        frag = k.get("frag")
         phase = g.op_by_name(k["anchor"]).phase
         ins, deps, rread, views, staged = {}, [], {}, {}, None
         mc_in, mc_out, peer_folded = {}, {}, []
         for t, lj in k["ins"].items():
             lay = layout_from_json(t, lj)
-            mode = (self.asg.modes or {}).get(k["anchor"], {}).get(t, "")
+            mode = k.get("modes", {}).get(t, "") if frag is not None else (self.asg.modes or {}).get(k["anchor"], {}).get(t, "")
             port = (t, lay, mode)
             bid, tid, view = self._holder_for_base(t, lay, s, phase, mode)
             if str(k.get("modes", {}).get(t, "")).startswith("stream:"):
@@ -998,14 +1010,23 @@ class Lowering:
                 outs[o] = f"P:{opt_w}"                 # the optimizer updates the parameter in place (as an `op` task)
                 continue
             lay = layout_from_json(o, lj)
-            if k.get("modes", {}).get(o) == "push":
+            if frag is None and k.get("modes", {}).get(o) == "push":
                 # pushed to the row owners by the kernel's progress protocol: the kernel writes the whole partial
                 # (the producer's own layout); the reduce-scatter to the entry's row-sharded layout is the fused push
                 # transfer (fused_push: progress counters, CE pushes, owner add)
                 from autokernel.mesh.schedule import produced_layout
                 lay = produced_layout(g, self.asg, g.producer(o), o)
             bid = f"B:{o}"
-            b = self.buf(bid, o, lay, s, s, "grad" if g.tensors[o].role == "grad" else "act")
+            role = "grad" if g.tensors[o].role == "grad" else "act"
+            if frag is not None:
+                _, shape, dtype = next(v for v in dict(frag.body.args)["outputs"] if v[0] == o)
+                declared = next(b for b in frag.buffers if b.name == o)
+                b = Buffer(bid, shape, DT[dtype], (s, s), role, declared.space, layout=str(lay), tensor=o)
+                if b.nbytes != declared.bytes:
+                    raise ValueError(f"{o}: generated output differs from its fragment declaration")
+                self.bufs[bid] = b
+            else:
+                b = self.buf(bid, o, lay, s, s, role)
             outs[o] = bid
             self.holders[(o, lay, "")] = (bid, task_id or f"K:{k['anchor']}", s, "all")
             if k.get("modes", {}).get(o) == "mcst":
@@ -1016,6 +1037,9 @@ class Lowering:
                 self.holders[(o, lay, "")] = (bid, f"T:{bid}:mcbar", s, "all")
         args = dict(ops=list(k["ops"]), ins=ins, outs=outs, spec=k["spec"], modes=k.get("modes", {}), rread=rread, views=views,
                     staged=staged)
+        if frag is not None:
+            from autokernel.mesh.frag import frag_to_json
+            args["frag"] = frag_to_json(frag)
         if mc_in or mc_out:
             args.update(mc=mc_in, mcst=mc_out)
             self.uses_symm = self.symm_written = True

@@ -353,6 +353,9 @@ def test_push_construction_preserves_delivery_and_allocations(provider, chunks, 
     without_real = copy(saved)
     without_real.real = {}
     assert plan.to_json() == lower(g, without_real).to_json()
+    if provider == "gen":
+        without_real.kernels, without_real.tilings, without_real.modes = [], {}, {}
+        assert plan.to_json() == lower(g, without_real).to_json()
     task, = [t for t in plan.tasks if "edge" in t.args]
     assert frag_from_json(task.args["edge"]) == edge
     assert (task.kind == "steps") == (steps and provider == "lib")

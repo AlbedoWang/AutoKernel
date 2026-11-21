@@ -45,6 +45,10 @@ def test_materialized_and_remote_read_ports_remain_distinct():
     assert {x.real.kind for x in selected} >= {"lib", "fused_consumer:remote_read"}
     asg = export.plan_from_json(json.loads(json.dumps(export.plan_to_json(asg))))
     program = lower(g, asg)
+    from copy import copy
+    frozen = copy(asg)
+    frozen.kernels, frozen.tilings, frozen.modes = [], {}, {}
+    assert lower(g, frozen).to_json() == program.to_json()
     norm = next(t for t in program.tasks if "norm2_0" in t.args.get("ops", ()))
     add = next(t for t in program.tasks if "add2_0" in t.args.get("ops", ()))
     assert "X2_0" in norm.args["rread"]

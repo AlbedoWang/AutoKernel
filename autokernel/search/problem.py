@@ -84,6 +84,7 @@ def build(g, m, tab, gen: GenProvider = None, max_ops=8, max_dots=2, sizes=None,
                     continue
                 c = Cand(op.name, c0.tiling, c0.seg, e.price, dict(c0.ins), dict(c0.outs), dict(c0.out_bytes), {}, e.link_load, {})
                 c.provider, c.kernel, c.window, c.kappa, c.lb, c.unfused = "gen", e, (op.name,), k, 0.0, c0.time
+                c.frag = getattr(e, "frag", None)
                 idx = len(cands)
                 cands.append(c)
                 by_op[op.name].append(idx)
@@ -135,6 +136,7 @@ def build(g, m, tab, gen: GenProvider = None, max_ops=8, max_dots=2, sizes=None,
                              {o: alloc_bytes(g, lay) for o, lay in k.outs.items()}, dict(k.modes), e.link_load,
                              {o: tl[o] for o in w.ops[1:]})
                     c.provider, c.kernel, c.window, c.kappa, c.lb, c.unfused = "gen", e, w.ops, k, lb, ref
+                    c.frag = getattr(e, "frag", None)
                     c.edge = getattr(e, "edge", None)
                     if c.edge is not None:
                         c.out_bytes[c.edge.outs[0].tensor] = sum(b.bytes for b in c.edge.buffers if b.space == "local")
