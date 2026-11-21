@@ -336,8 +336,13 @@ def run_op(g, op, ins: dict, out: dict = None, meta: dict = None, acc: bool = Fa
             values = []
             for name, part in zip(op.inputs, g.axes[axis].sum_of):
                 axes = [axis if a == part else a for a in _op_axes(g, op, name)]
-                values.append(_split(g, name, ins[name]).permute([axes.index(a) for a in oa]))
+                present = [a for a in oa if a in axes]
+                value = _split(g, name, ins[name]).permute([axes.index(a) for a in present])
+                shape = dict(zip(present, value.shape))
+                values.append(value.reshape([shape.get(a, 1) for a in oa]))
             target = _split(g, o, dst) if dst is not None else None
+            shape = [max(v.shape[i] for v in values) for i in range(len(oa))]
+            values = [v.expand([v.shape[i] if oa[i] == axis else size for i, size in enumerate(shape)]) for v in values]
             value = torch.cat(values, dim=oa.index(axis), out=target)
             res[o] = dst if dst is not None else _merge(g, o, value)
         elif fn == "restrict":

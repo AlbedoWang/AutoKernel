@@ -65,12 +65,15 @@ def evaluate(g, root, values, output_axes, device="cuda"):
             value = (fn or getattr(torch, node.fn))(value)
         elif isinstance(node, Concat):
             pieces = []
-            axes = None
             for part, child in node.parts:
                 value, ax = rec(child)
                 ax = tuple(node.axis if a == part else a for a in ax)
-                axes = axes or ax
-                pieces.append(align(value, ax, axes))
+                pieces.append((value, ax))
+            axes = tuple(dict.fromkeys(a for _, ax in pieces for a in ax))
+            pieces = [align(value, ax, axes) for value, ax in pieces]
+            shape = [max(value.shape[i] for value in pieces) for i in range(len(axes))]
+            pieces = [value.expand([value.shape[i] if axes[i] == node.axis else size for i, size in enumerate(shape)])
+                      for value in pieces]
             value = torch.cat(pieces, dim=axes.index(node.axis))
         elif isinstance(node, Restrict):
             value, axes = rec(node.x)

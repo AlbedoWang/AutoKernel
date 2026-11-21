@@ -95,9 +95,11 @@ def workload(d):
         rep = lambda t: Layout(t, "mesh", tuple((u, R) for u, _ in mesh))     # noqa: E731
         return g, dict(input_layouts={t: rep(t) for t in g.inputs}, output_layouts={"O": rep("O")}, d_max=1)
     if d["kind"] == "mla":
-        # one graph-level alternative of the MLA decode block (workloads/mla.py; d['variant'] asw | abs)
+        # One specification; contraction order and derived residency are solver decisions.
         from autokernel.workloads.mla import build as mla
-        g = mla(d["variant"], B=d.get("B", 32), N=d.get("N", 8192), mesh=mesh)
+        if d.get("variant") is not None:
+            raise ValueError("legacy MLA alternatives require a new plan from the common specification")
+        g = mla(B=d.get("B", 32), N=d.get("N", 8192), mesh=mesh)
         rep = lambda t: Layout(t, "mesh", tuple((u, R) for u, _ in mesh))     # noqa: E731
         return g, dict(input_layouts={t: rep(t) for t in g.inputs}, output_layouts={"out": rep("out")}, d_max=1)
     raise KeyError(d["kind"])
@@ -131,5 +133,5 @@ def _tag(d):
     if d["kind"] == "mirage":
         return f"MIRAGE {d['name']} bs{d.get('bs', 1)}"
     if d["kind"] == "mla":
-        return f"MLA {d['variant']} B{d.get('B', 32)} N{d.get('N', 8192)}"
+        return f"MLA B{d.get('B', 32)} N{d.get('N', 8192)}"
     return f"{d['case']} " + " ".join(f"{k}{v}" for k, v in d["shape"].items())

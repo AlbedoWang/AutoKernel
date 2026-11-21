@@ -67,49 +67,32 @@ def llama_decode(L=1, B=8, N=8192, e=4096, h=32, kv=8, d=128, f=14336, mesh=(("u
 DSV2_LITE = dict(e=2048, H=16, DN=128, DR=64, DV=128, KVR=512, f_dense=10944, E=64, topk=6, f_exp=1408, shared=2)
 
 
-def dsv2lite_decode(L=1, B=32, N=8192, mesh=(("u", 8),), first_dense=True, seed=0, name="dsv2lite_decode", variant="abs",
+def dsv2lite_decode(L=1, B=32, N=8192, mesh=(("u", 8),), first_dense=True, seed=0, name="dsv2lite_decode",
                     ends=None, **over):
-    """DeepSeek-V2-Lite decode step: B requests, one token each.  Attention: MLA in its absorbed form (variant 'abs',
-    workloads/mla.py: latent + rope caches per layer, value in the latent space, two-part scores) or as written ('asw':
-    per-head decompressed K (nope + rope) and V caches, multi-head attention); MLP: layer 0 dense (gated,
-    f_dense) when first_dense, the others MoE (E experts x f_exp, top-k routed, `shared` shared experts as one dense gated
-    MLP).  The requests are the attention's batch axis h and the experts' token axis; the routing (one index / weight
-    input per layer) is uniform random with `seed` (no trace of this model).  Names: layer l's ops / tensors / params
-    carry _l, the residual stream X{l} -> X{l+1}."""
+    """DeepSeek-V2-Lite decode with the common MLA specification, a dense first layer and routed/shared experts.
+    Cache state and decompression weights are primary values; contraction order and residency belong to extraction.
+    """
     import math
 
     import numpy as np
 
     from autokernel.mesh.ir import ROUTED
-    from autokernel.workloads.mla import MSCALE
+    from autokernel.workloads.mla import MSCALE, _axes, _attention
     from autokernel.workloads.moe_layer import routing_capacity
     c = dict(DSV2_LITE, **over)
     e, H, DR, KVR, E, topk = c["e"], c["H"], c["DR"], c["KVR"], c["E"], c["topk"]
     W = math.prod(n for _, n in mesh)
-    if variant not in ("abs", "asw"):
-        raise KeyError(variant)
-    tok = "h" if variant == "abs" else "b"           # the requests: the attention's batch axis and the experts' tokens
-    g = Graph(f"{name}_{variant}_L{L}_B{B}_N{N}" + ("" if first_dense else "_moe"), Mesh(tuple(mesh)))
+    if "variant" in over:
+        raise TypeError("MLA graph variants are replaced by extraction from the common specification")
+    tok = "b"
+    g = Graph(f"{name}_L{L}_B{B}_N{N}" + ("" if first_dense else "_moe"), Mesh(tuple(mesh)))
     rng = np.random.default_rng(seed)
     moe_layers = [l for l in range(L) if not (first_dense and l == 0)]
     idx = {l: np.stack([rng.permutation(E)[:topk] for _ in range(B)]).astype("int32") for l in moe_layers}
     g.meta = dict(topk=topk, experts=E, token_axis=tok, topk_axis="tk",
                   idx={f"idx_{l}": v for l, v in idx.items()},
                   cap_rows=W * max((routing_capacity(v, B, E, W) for v in idx.values()), default=64))
-    if variant == "abs":
-        g.axis("h", B)                                 # requests: attention batch, expert token axis
-        g.axis("s", H)                                 # the heads are the query rows of one shared latent "KV head"
-        g.axis("d", KVR, flags=(INNER,))
-        g.axis("r", DR, flags=(INNER,))
-    else:
-        g.axis("b", B)                                 # requests
-        g.axis("g", H)                                 # heads
-        g.axis("s", 1)                                 # one query row per (head, request)
-        g.axis("d", c["DN"] + DR, flags=(INNER,))
-        g.axis("v", c["DV"], flags=(INNER,))
-        g.axis("h", 0, parts=("g", "b"))
-    g.axis("k", N)
-    g.axis("e", e)
+    _axes(g, B, N, e, H, c["DN"], DR, c["DV"], KVR)
     g.axis("f", c["f_dense"])
     g.axis("fs", c["shared"] * c["f_exp"])
     g.axis("fx", c["f_exp"])
@@ -125,31 +108,7 @@ def dsv2lite_decode(L=1, B=32, N=8192, mesh=(("u", 8),), first_dense=True, seed=
         g.tensor("Xn" + p, (tok, "e"))
         g.tensor("rstd1" + p, (tok,), dtype="fp32")
         g.op("norm1" + p, "rowwise", (x, "g1" + p), ("Xn" + p, "rstd1" + p), spec=dict(fn="rmsnorm", reduce_axis="e", stats=("rstd1" + p,)))
-        if variant == "abs":
-            for w, ax in (("Wqn", ("e", "s", "d")), ("Wqr", ("e", "s", "r")), ("Cn", ("h", "k", "d")), ("Cr", ("h", "k", "r")),
-                          ("Wov", ("s", "d", "e"))):
-                g.param(w + p, ax)
-            for t, w, ax in (("Qn", "Wqn", "d"), ("Qr", "Wqr", "r")):
-                g.tensor(t + p, ("h", "s", ax))
-                g.op(t.lower() + p, "einsum", ("Xn" + p, w + p), (t + p,), contract=("e",))
-            g.tensor("O" + p, ("h", "s", "d"))
-            g.tensor("L" + p, ("h", "s"), dtype="fp32")
-            g.op("attn" + p, "attention", ("Qn" + p, "Cn" + p, "Cn" + p, "Qr" + p, "Cr" + p), ("O" + p, "L" + p), contract=("k",),
-                 spec=dict(causal=False, merge={"k": "lse"}, stats=("L" + p,), scale=scale, score_parts=((3, 4),)))
-            g.tensor("Y" + p, (tok, "e"))
-            g.op("wo" + p, "einsum", ("O" + p, "Wov" + p), ("Y" + p,), contract=("s", "d"))
-        else:
-            for w, ax in (("Wq", ("e", "g", "s", "d")), ("Kc", ("h", "k", "d")), ("Vc", ("h", "k", "v")),
-                          ("Wo", ("g", "s", "v", "e"))):
-                g.param(w + p, ax)
-            g.tensor("Q" + p, ("h", "s", "d"))
-            g.op("q" + p, "einsum", ("Xn" + p, "Wq" + p), ("Q" + p,), contract=("e",))
-            g.tensor("O" + p, ("h", "s", "v"))
-            g.tensor("L" + p, ("h", "s"), dtype="fp32")
-            g.op("attn" + p, "attention", ("Q" + p, "Kc" + p, "Vc" + p), ("O" + p, "L" + p), contract=("k",),
-                 spec=dict(causal=False, merge={"k": "lse"}, stats=("L" + p,), scale=scale))
-            g.tensor("Y" + p, (tok, "e"))
-            g.op("wo" + p, "einsum", ("O" + p, "Wo" + p), ("Y" + p,), contract=("g", "s", "v"))
+        _attention(g, "Xn" + p, p, scale)
         g.tensor("X2" + p, (tok, "e"))
         g.op("add1" + p, "elementwise", (x, "Y" + p), ("X2" + p,), spec=dict(fn="add"))
         g.tensor("X2n" + p, (tok, "e"))

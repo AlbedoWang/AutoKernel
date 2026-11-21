@@ -106,15 +106,10 @@ class Concat(Expr):
         names = [a for a, _ in self.parts]
         if not names or len(set(names)) != len(names) or axis in names:
             raise ValueError("concat requires distinct component axes")
-        other = None
         for part, value in self.parts:
             axes = axes_of(value)
             if part not in axes or axis in axes or (set(names) - {part}) & axes:
                 raise ValueError(f"concat component {part} has incompatible axes {axes}")
-            free = axes - {part}
-            if other is not None and free != other:
-                raise ValueError("concat components must have the same non-component axes")
-            other = free
 
     def __repr__(self):
         return f"concat_{self.axis}({', '.join(str(x) for _, x in self.parts)})"
@@ -194,8 +189,7 @@ def axes_of(e, cache=None):
     elif isinstance(e, Mask):
         r = axes_of(e.x, cache) | {e.row_axis, e.col_axis}
     elif isinstance(e, Concat):
-        part, value = e.parts[0]
-        r = (axes_of(value, cache) - {part}) | {e.axis}
+        r = frozenset().union(*(axes_of(value, cache) - {part} for part, value in e.parts)) | {e.axis}
     elif isinstance(e, Restrict):
         r = (axes_of(e.x, cache) - {e.axis}) | {e.part}
     else:

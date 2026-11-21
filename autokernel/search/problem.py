@@ -52,7 +52,7 @@ class SearchStats:
                 f"price {self.secs_price:.1f}s  build {self.secs_build:.1f}s")
 
 
-def build(g, m, tab, gen: GenProvider = None, max_ops=8, max_dots=2, sizes=None, templates=False, rho=0.0,
+def build(g, m, tab, gen: GenProvider = None, max_ops=8, max_dots=None, sizes=None, templates=False, rho=0.0,
           realizations=None, tiling_filter=None, input_layouts=None, mem_cap=float("inf"), d_max=3,
           output_layouts=None, allow_recompute=False, calib=None, verbose=False, hooks=True, mirage=None, space=None,
           resident_filter=None, periodic=False):

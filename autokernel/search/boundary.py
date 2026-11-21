@@ -3,7 +3,7 @@
 kappa = (window c, joint mesh tiling tau, boundary spec beta):
   window   a connected set of ops, contiguous in the canonical order (so every external input is produced
            before the window and every export is available after it), one phase, lowerable to a kernel
-           graph, at most `max_dots` MMA contractions (attention counts two)
+           graph, optionally bounded by `max_dots` expression-derived MMA contractions
   tau      one mesh Tiling per member such that every internal edge is the identity (the producer emits
            exactly the layout the consumer requires) and members reading the same external tensor agree
   beta     the hooks on boundary edges whose layout changes: an input gathered while the kernel runs
@@ -111,7 +111,7 @@ def _exported(g, names):
     return out
 
 
-def windows(g, seq=None, max_ops=8, max_dots=2, sizes=None):
+def windows(g, seq=None, max_ops=8, max_dots=None, sizes=None):
     """every legal fusion window (size 1 included: a generated kernel for one op)"""
     seq = seq or order(g)
     ops = [g.op_by_name(n) for n in seq]
@@ -127,7 +127,7 @@ def windows(g, seq=None, max_ops=8, max_dots=2, sizes=None):
                 break
             members.append(o)
             dots += _n_dots(g, o)
-            if dots > max_dots:
+            if max_dots is not None and dots > max_dots:
                 break
             if sizes is not None and len(members) not in sizes:
                 continue

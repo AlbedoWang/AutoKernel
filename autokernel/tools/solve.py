@@ -75,8 +75,6 @@ def main():
                     "general (no general generator: skeleton generators only), fusion (one-op windows), rewrites (original variant only), "
                     "a capability row's mode (search/caps.py: slib, plib, stream, push, rread, lamport, mc, mcrs, mcst, rfold); "
                     "the 1-D mesh is --mesh 8, library kernels only --gen none, no programs = without --programs")
-    ap.add_argument("--variant", default="alt", help="mla: asw | abs | alt (graph-level alternatives: both "
-                    "solved, the better kept)")
     ap.add_argument("--only_general", action="store_true", help="persistent-program acceptance harness: every op through the general engine "
                     "(generated windows: general engine only; other candidates get a 1 s penalty so the MILP avoids them)")
     ap.add_argument("--boundary", default="", help="layer solves of a whole model (tools/solve_model.py): JSON {\"in\": {tensor: "
@@ -101,7 +99,7 @@ def main():
         if args.attn != "head":
             wd["attn"] = args.attn
     elif args.workload == "mla":
-        wd = dict(kind="mla", variant=args.variant, **json.loads(args.shape or "{}"))
+        wd = dict(kind="mla", **json.loads(args.shape or "{}"))
     elif args.workload == "mirage":
         wd = dict(kind="mirage", **json.loads(args.shape or "{}"))
     elif args.workload == "variant":
@@ -123,8 +121,6 @@ def main():
         wd["world"] = world()
     if args.mesh == "auto":
         return solve_shapes(args)
-    if args.workload == "mla" and args.variant == "alt":
-        return solve_alts(args)
     if args.mesh:
         wd["mesh"] = [int(x) for x in args.mesh.split(",")]
         if len(wd["mesh"]) > 2:
@@ -298,36 +294,6 @@ def _check_child(r):
     choice": skipping it would keep the best of the others and silently narrow the search"""
     if r.returncode != 0 and "GurobiError" in r.stderr:
         raise SystemExit("child solve failed in Gurobi: " + r.stderr.strip()[-400:])
-
-
-def solve_alts(args):
-    """--workload mla --variant alt: the MLA region's alternatives (workloads/mla.py), each solved in its own process,
-    the better one kept (search/alts.py: the exact optimum of the alternatives MILP for one region)"""
-    import subprocess
-
-    from autokernel.search.alts import Alt, choose
-    from autokernel.workloads.mla import ALTERNATIVES
-    argv = sys.argv[1:]
-    i = argv.index("--variant")
-
-    def solve(choice):
-        v = choice["attn"].name
-        out = args.out.replace(".json", f"_{v}.json")
-        cmd = [sys.executable, "-W", "ignore", "-m", "autokernel.tools.solve"] + argv[:i] + argv[i + 2:]
-        cmd = [c if c != args.out else out for c in cmd] + ["--variant", v]
-        r = subprocess.run(cmd, capture_output=True, text=True)
-        _check_child(r)
-        pred = next((ln for ln in r.stdout.splitlines() if ln.startswith("pred")), r.stderr[-300:])
-        print(v, pred, flush=True)
-        if not os.path.exists(out):
-            return None
-        d = json.load(open(out))
-        return d["pred_us"], d
-    choice, d, rows = choose({"attn": [Alt("attn", v) for v in ALTERNATIVES]}, solve)
-    if d is not None:
-        d["alternatives"] = [dict(choice={k: a.name for k, a in c.items()}, pred_us=o) for c, o in rows]
-        json.dump(d, open(args.out, "w"), indent=1, default=str)
-        print(f"chosen alternative {choice['attn'].name}: pred {d['pred_us']:.1f} us -> {args.out}")
 
 
 def solve_shapes(args):

@@ -9,7 +9,7 @@
   c4_*   decode attention (GQA 64 / 8 heads);  c5_* context-parallel causal prefill attention
   c6_*   vocabulary-parallel cross entropy;  c7_* RMSNorm -> all-gather -> GEMM
   l70b_* / l8b_*   Llama-3 70B / 8B prefill layers (GQA, 1/N parameter memory) and decode layers
-  mla_*  DeepSeek-V2-Lite MLA decode attention block with its graph-level alternatives
+  mla_*  DeepSeek-V2-Lite MLA decode attention block from one specification
   mirage_*  Mirage's six benchmarks at Mirage's shapes, one GPU"""
 import json
 
@@ -44,7 +44,7 @@ WORKLOADS = {
     "l70b_T32768": _llama(8192, 64, 28672, 4096),
     "l8b_T8192": _llama(4096, 32, 14336, 1024),
     "l8b_T32768": _llama(4096, 32, 14336, 4096),
-    **{f"mla_B{b}_N{n}": ["--workload", "mla", "--variant", "alt", "--shape", json.dumps(dict(B=b, N=n))]
+    **{f"mla_B{b}_N{n}": ["--workload", "mla", "--shape", json.dumps(dict(B=b, N=n))]
        for b in (1, 8, 32, 64) for n in (8192, 32768, 65536)},
     # Llama decode layers (the decode-layer case at the models' dims)
     **{f"l70b_decode_B{b}_N8192": _single("W4", dict(B=b, N=8192, Hq=64, Hkv=8, D=128, E=8192, F=28672)) for b in (8, 128, 256)},
@@ -73,9 +73,8 @@ from autokernel.workloads.head_tail import VOCAB as _VOC  # noqa: E402
 MODELS = {}
 for _b in (1, 8, 32, 64):
     for _n in (8192, 32768, 65536):
-        for _v in ("abs", "asw"):                 # MLA's two forms at model scale; T1.1 reports the better one
-            MODELS[f"dsv2lite_decode_{_v}_B{_b}_N{_n}"] = ["--model", "dsv2lite_decode", "--layers", "27", "--vocab", str(_VOC["dsv2lite"]),
-                                                          "--llama", json.dumps(dict(variant=_v, B=_b, N=_n))]
+        MODELS[f"dsv2lite_decode_B{_b}_N{_n}"] = ["--model", "dsv2lite_decode", "--layers", "27", "--vocab", str(_VOC["dsv2lite"]),
+                                                "--llama", json.dumps(dict(B=_b, N=_n))]
 for _m, _sz in (("l8b", dict(e=4096, h=32, d=128, f=14336, kv=8, L=32)), ("l70b", dict(e=8192, h=64, d=128, f=28672, kv=8, L=80))):
     _L = _sz.pop("L")
     for _b in (8, 128, 256):
