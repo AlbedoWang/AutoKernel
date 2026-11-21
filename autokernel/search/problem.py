@@ -160,34 +160,22 @@ def build(g, m, tab, gen: GenProvider = None, max_ops=8, max_dots=2, sizes=None,
     return p
 
 
-LAMPORT_AG_MAX_SHARD = 8 << 20          # bytes per rank (the kernel's launch shape: <= 528 CTAs x 256 threads x 4 vectors)
+from autokernel.mesh.frag import LAMPORT_AG_MAX_SHARD as LAMPORT_AG_MAX_SHARD  # existing import path retained
 
 
 def lamport_ag_xfers(g, t, rs, src, dst, m):
-    """the one-shot Lamport all-gather as a further realization of a plain transfer (mesh_problem.build extra_xfer):
-    a single block all-gather of a bf16 tensor over the whole (1-D) mesh, the gathered layout [outer, W, inner] with
-    inner in 16-byte vectors, shard <= LAMPORT_AG_MAX_SHARD"""
-    from autokernel.price.steps import exchange_time
-    from autokernel.runtime.shapes import axis_dim, local_shape
-    from autokernel.mesh.ir import bytes_local
+    """The one-shot gather is offered only when its execution fragment can be constructed."""
+    from autokernel.mesh.frag import xfer_frag
+    from autokernel.mesh.ir import Illegal
     from autokernel.mesh.schedule import Realization
-    if rs.pattern != "all_gather" or len(g.mesh.dims) != 1:
-        return []
-    ax = next(st.axis for u in rs.group for st in [rs.src.state(u)] if st.kind == "S")
-    if any(rs.src.state(u).dist.kind != "block" for u in rs.group):
-        return []
-    if g.tensors[t].dtype != "bf16":
-        return []
+    from autokernel.price.steps import exchange_time
+    real = Realization("lamport_ag")
     try:
-        shp = local_shape(g, t, src)
-        d = axis_dim(g, t, ax)
-    except (KeyError, AttributeError):
+        frag = xfer_frag(g, t, src, dst, real, -1, (0,), ("fwd",))
+    except Illegal:
         return []
-    inner = math.prod(shp[d:])
-    sb = bytes_local(g, src)
-    if inner % 8 or sb > LAMPORT_AG_MAX_SHARD or sb != 2 * math.prod(shp):
-        return []
-    return [(Realization("lamport_ag"), exchange_time(sb, g.mesh.world, m))]
+    args = dict(frag.body.args)
+    return [(real, exchange_time(2 * args["outer"] * args["inner"], g.mesh.world, m, frag=frag))]
 
 
 INTERFERER = {"async": "nccl_ag", "copy_ce": "ce_pull", "copy_sm": "sm_pull_132"}

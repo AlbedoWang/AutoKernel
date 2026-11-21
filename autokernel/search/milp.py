@@ -174,6 +174,8 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
             for buf in xf.frag.buffers:
                 for s in live_segments(buf, xf.frag.place, S_):
                     mem[s] += buf.bytes * GB * y[i]
+                if buf.space in ("symm", "mc", "flags") or buf.live == ("run",):
+                    persist += buf.bytes * GB * y[i]
         else:
             for s in xf.place.live:
                 mem[s] += b * y[i]

@@ -643,7 +643,7 @@ def _plain_xfers(xfers, g, t, ph, src, dst, rs, tm, c_first, c_last, p_seg, real
     """the library / async (every depth) / extra blocking realizations of one transfer landing by segment c_first"""
     def add(real, time):
         frag = None
-        if real.kind in ("lib", "async") and rs.pattern not in ("dispatch", "combine"):
+        if real.kind in ("lib", "async", "lamport_ag") and rs.pattern not in ("dispatch", "combine"):
             try:
                 frag = xfer_frag(g, t, src, dst, real, p_seg, (c_first, c_last), phase_of_seg, periodic, ph)
             except Illegal:

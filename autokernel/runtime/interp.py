@@ -114,12 +114,12 @@ class Interpreter:
         """values: global (unsharded) tensors for parameters and inputs, identical on every rank"""
         self.g, self.plan, self.rank, self.world, self.asg = g, plan, rank, world, asg
         from autokernel.mesh.frag import frag_from_json
-        self.op_frags = {t.id: frag_from_json(t.args["frag"]) for t in plan.tasks if "frag" in t.args and t.kind != "xfer"}
+        self.op_frags = {t.id: frag_from_json(t.args["frag"]) for t in plan.tasks if "frag" in t.args and t.kind not in ("xfer", "lam_ag")}
         self.op_frags.update({f"{t.id}#{i}": frag_from_json(a["frag"]) for t in plan.tasks
                              for i, a in enumerate(t.args.get("program", ())) if isinstance(a, dict) and "frag" in a})
         for task in plan.tasks:
-            if "edge" in task.args:
-                f = frag_from_json(task.args["edge"])
+            if "edge" in task.args or task.kind == "lam_ag":
+                f = frag_from_json(task.args["frag"] if task.kind == "lam_ag" else task.args["edge"])
                 env = dict(f.env)
                 if env["mesh"] != g.mesh.dims or env["dtype"] != g.tensors[f.ins[0].tensor].dtype \
                         or ("step_exec" in env and env["step_exec"] != (_os.environ.get("AK_STEP_EXEC") == "1")):
@@ -981,19 +981,13 @@ class Interpreter:
         return self._run_task_base(t)
 
     def run_lam_ag(self, t):
-        """one-shot Lamport all-gather of a block-sharded bf16 tensor (codegen/skel/ak_lamport_ag.cu): the shard as
-        [outer, inner] (inner from the gathered dim on) into [outer, W, inner].  Per task: the 3-slot symmetric buffer
-        [3][W][shard] armed with the -0.0 sentinel, every rank's buffer table and [rank, W, -, -, call per CTA],
-        allocated on the first (eager) call behind a barrier, as the Lamport all-reduce's (_lamport_slots)."""
+        """Run the constructed one-shot exchange using its arena-owned slots, pointer table and call counters."""
         import ctypes
-        import math
         import os
 
         import torch.distributed as dist
         a = t.args
         src, dst = self.buf[a["src"]], self.buf[a["dst"]]
-        d = a["dim"]
-        outer, inner = math.prod(src.shape[:d]), math.prod(src.shape[d:])
         lib = self.gen.get("lam_ag")
         if lib is None:
             from autokernel.codegen.build import compile_so
@@ -1006,32 +1000,22 @@ class Interpreter:
             self.gen["lam_ag"] = lib
         st = self.__dict__.setdefault("_lag", {}).get(t.id)
         if st is None:
-            from autokernel.runtime.sync import Symm
-            self.symm = self.symm or Symm()
-            n = src.numel()
-            lb, peers = self.symm.tensor((3 * self.world * n,), torch.bfloat16)
+            from autokernel.mesh.frag import frag_from_json
+            desc = dict(frag_from_json(a["frag"]).body.args)
+            if tuple(src.shape) != desc["source_shape"] or not src.is_contiguous() or not dst.is_contiguous():
+                raise ValueError(f"{t.id}: Lamport exchange requires its constructed contiguous arena views")
+            slots, peers, metadata = (a["workspace"][key] for key in ("slots", "peers", "meta"))
+            lb, plb, meta = self.buf[slots], self.buf[peers], self.buf[metadata]
             lb.view(torch.int16).fill_(-32768)
-            plb = torch.tensor([lb.data_ptr() if j == self.rank else peers[j].data_ptr() for j in range(self.world)],
-                               dtype=torch.int64, device=self.device)
-            n8 = n // 8
-            grid = max(1, min(-(-n8 // 256), 528))
-            U = 1
-            while grid * 256 * U < n8:
-                U *= 2
-            if U > 4:
-                raise RuntimeError(f"lam_ag {t.id}: shard of {n} elements exceeds the kernel's launch shape")
-            meta = torch.zeros(4 + grid, dtype=torch.int32, device=self.device)
+            for j in range(self.world):
+                plb[j] = lb.data_ptr() if j == self.rank else self.peer_buf[slots][j].data_ptr()
+            meta.zero_()
             meta[0], meta[1] = self.rank, self.world
-            xs = torch.empty_like(src) if not src.is_contiguous() else None      # contiguous staging of a strided shard
             torch.cuda.synchronize()
             dist.barrier()
-            st = self._lag[t.id] = (lb, plb, meta, grid, U, xs)
-        lb, plb, meta, grid, U, xs = st
-        x = src
-        if xs is not None:
-            xs.copy_(src)
-            x = xs
-        rc = lib.ak_lamport_ag(x.data_ptr(), dst.data_ptr(), lb.data_ptr(), plb.data_ptr(), self.symm.err.data_ptr(), meta.data_ptr(),
+            st = self._lag[t.id] = (lb, plb, meta, desc["outer"], desc["inner"], desc["grid"], desc["unroll"])
+        lb, plb, meta, outer, inner, grid, U = st
+        rc = lib.ak_lamport_ag(src.data_ptr(), dst.data_ptr(), lb.data_ptr(), plb.data_ptr(), self.symm.err.data_ptr(), meta.data_ptr(),
                                outer, inner, self.world, grid, U, torch.cuda.current_stream().cuda_stream)
         if rc != 0:
             raise RuntimeError(f"ak_lamport_ag returned {rc}")

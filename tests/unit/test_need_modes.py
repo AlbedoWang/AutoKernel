@@ -48,9 +48,12 @@ def test_materialized_and_remote_read_ports_remain_distinct():
     asg = export.plan_from_json(json.loads(json.dumps(export.plan_to_json(asg))))
     program = lower(g, asg)
     from autokernel.search.mesh_problem import evaluate
+    from autokernel.mesh.schedule import memory_profile
     _, replay = evaluate(p, sol["pick"], sol["res"], sol["real"], sol.get("keep", ()),
                          sol.get("recompute", ()), strict=True, return_detail=True)
     assert sol["mem"] == pytest.approx(replay["mem"], rel=0, abs=1e-3)
+    assert any(t.kind == "lam_ag" for t in program.tasks), "the existing X0 gather must exercise its persistent workspace"
+    assert memory_profile(g, asg) == pytest.approx(replay["mem"], rel=0, abs=1e-3)
     from copy import copy
     frozen = copy(asg)
     frozen.kernels, frozen.tilings, frozen.modes = [], {}, {}

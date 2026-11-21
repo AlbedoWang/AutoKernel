@@ -1,8 +1,8 @@
 """Constructed execution fragments shared by search and task assembly.
 
 Library ops, generated windows, row gathers, producer pushes and block transfers retain selected bodies and ports.
-Peer reductions also declare their promoted source and flags; routed collectives, Lamport kernels and remaining
-workspaces still need their constructors.
+Peer reductions and Lamport gathers declare their buffers. Routed collectives, kernel-internal Lamport exchanges
+and remaining workspaces still need their constructors.
 """
 from __future__ import annotations
 
@@ -84,7 +84,7 @@ def xfer_frag(g, tensor, src, dst, real, p_seg, cons_segs, phases, periodic=Fals
     The destination declaration is shared with the MILP and arena assembly. XferExec's internal library workspaces
     are not arena buffers yet; migrating those allocations is a separate part of the full ledger.
     """
-    if real.kind not in ("ident", "lib", "async"):
+    if real.kind not in ("ident", "lib", "async", "lamport_ag"):
         raise Illegal(f"{tensor}: {real.kind} requires an edge program")
     tr = derive_transfer(g, tensor, src, dst)
     if tr.pattern in ("dispatch", "combine"):
@@ -93,6 +93,12 @@ def xfer_frag(g, tensor, src, dst, real, p_seg, cons_segs, phases, periodic=Fals
         raise Illegal(f"{tensor}: unsupported transfer merge {tr.merge}")
     first, last = min(cons_segs), max(cons_segs)
     place = xfer_place(p_seg, first, last, real, phases, periodic)
+    if real.kind == "lamport_ag":
+        body, buffers, steps = _lamport_gather(g, tr)
+        key = (tensor, phase or phases[first], str(src), str(dst),
+               (real.kind, real.depth, real.chunks, real.deferred, real.sync), p_seg, first, last)
+        return Frag("xfer", key, place, (Port(tensor, src),), (Port(tensor, dst),), body, steps, buffers,
+                    frozenset(), (("mesh", g.mesh.dims), ("dtype", g.tensors[tensor].dtype)))
     ins = [Port(tensor, src)]
     args = [("transfer", tr), ("stream", "comm" if real.kind == "async" else "sm")]
     if tr.merge == "lse" and tr.merge_dims:
@@ -112,6 +118,45 @@ def xfer_frag(g, tensor, src, dst, real, p_seg, cons_segs, phases, periodic=Fals
     return Frag("xfer", key, place, tuple(ins), (Port(tensor, dst),),
                 LibCall("xfer", tuple(args), (tr.merge, tr.merge_axis)), None, buffers, frozenset(),
                 (("mesh", g.mesh.dims), ("dtype", g.tensors[tensor].dtype)))
+
+
+LAMPORT_AG_MAX_SHARD = 8 << 20       # existing one-shot exchange envelope: <= 528 CTAs x 256 threads x 4 vectors
+
+
+def _lamport_gather(g, tr):
+    """The existing one-shot kernel's exact launch geometry and persistent allocation declarations."""
+    import math
+    from autokernel.mesh.ir import DTYPE_BYTES
+    from autokernel.mesh.shapes import axis_dim, tile_shape
+    from autokernel.mesh.steps import byte_program
+    from autokernel.runtime.alloc import _ceil
+    t, W = tr.tensor, g.mesh.world
+    if tr.pattern != "all_gather" or len(g.mesh.dims) != 1 or W not in (2, 4, 8) or g.tensors[t].dtype != "bf16" \
+            or set(tr.group) != set(g.mesh.names):
+        raise Illegal(f"{t}: Lamport gather requires a bf16 all-gather over 2, 4 or 8 ranks")
+    shard = tr.src.state(tr.group[0])
+    if shard.kind != "S" or shard.dist.kind != "block" or shard.dist.rot:
+        raise Illegal(f"{t}: Lamport gather requires an unrotated block shard")
+    source, dest = tile_shape(g, tr.src), tile_shape(g, tr.dst)
+    d = axis_dim(g, t, shard.axis)
+    outer, inner = math.prod(source[:d]), math.prod(source[d:])
+    n = outer * inner
+    if inner % 8 or n < 1 or 2 * n > LAMPORT_AG_MAX_SHARD or math.prod(dest) != W * n:
+        raise Illegal(f"{t}: Lamport gather requires aligned 16-byte vectors within its shard limit")
+    n8 = n // 8
+    grid = max(1, min(-(-n8 // 256), 528))
+    unroll = 1
+    while grid * 256 * unroll < n8:
+        unroll *= 2
+    if unroll > 4:
+        raise Illegal(f"{t}: Lamport gather exceeds its launch shape")
+    allocations = (("dst", dest, "bf16", "local"), ("slots", (3 * W * n,), "bf16", "symm"),
+                   ("peers", (W,), "int64", "local"), ("meta", (4 + grid,), "int32", "local"))
+    buffers = tuple(BufferSpec(name, _ceil(math.prod(shape) * DTYPE_BYTES[dtype]), space,
+                               ("xfer",) if name == "dst" else ("run",)) for name, shape, dtype, space in allocations)
+    call = LibCall("lam_ag", tuple(dict(transfer=tr, stream="sm", allocations=allocations, source_shape=source,
+                                       dim=d, outer=outer, inner=inner, grid=grid, unroll=unroll).items()))
+    return call, buffers, byte_program("exchange", W, 2 * n, tensor=t)
 
 
 def _template_gemm(g, op, tiling, m, push=False):
@@ -489,7 +534,7 @@ def _program_from_json(data):
 def frag_to_json(frag):
     """Serialize constructed leaves and transfers, including their body, step program and digest."""
     from autokernel.search.export import layout_to_json, tiling_to_json, transfer_to_json
-    if frag.kind not in ("op", "xfer") or (frag.kind == "xfer" and frag.body.impl not in ("xfer", "edge")):
+    if frag.kind not in ("op", "xfer") or (frag.kind == "xfer" and frag.body.impl not in ("xfer", "edge", "lam_ag")):
         raise Illegal(f"{frag.kind}: fragment body has no JSON codec")
     def port(p):
         return dict(tensor=p.tensor, layout=layout_to_json(p.layout), mode=p.mode)
@@ -514,7 +559,7 @@ def frag_from_json(data):
     """Load the saved construction without layout projection, transfer derivation or dispatch."""
     from autokernel.search.export import layout_from_json, tiling_from_json, transfer_from_json
     if data["kind"] not in ("op", "xfer") \
-            or (data["kind"] == "xfer" and data["body"]["impl"] not in ("xfer", "edge")):
+            or (data["kind"] == "xfer" and data["body"]["impl"] not in ("xfer", "edge", "lam_ag")):
         raise Illegal(f"{data['kind']}: fragment body has no JSON codec")
     def tuples(value):
         return tuple(tuples(x) for x in value) if isinstance(value, (list, tuple)) else value

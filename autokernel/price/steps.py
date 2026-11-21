@@ -290,12 +290,12 @@ def hook_time(kinds, t_body, m, W=2, gathered_bytes=0, partial_bytes=0, out_full
     return t, link
 
 
-def exchange_time(shard_bytes, W, m):
+def exchange_time(shard_bytes, W, m, frag=None):
     """a one-shot Lamport all-gather (an S -> R reshard as an SM kernel, codegen/skel/ak_lamport_ag.cu): every rank
     pushes its shard into the peers' slots and polls its own; local traffic = the gathered write + the polled reads +
     the sentinel stores.  Returns seconds"""
     from autokernel.mesh.steps import byte_program
-    P = byte_program("exchange", W, shard_bytes)
+    P = frag.steps if frag is not None else byte_program("exchange", W, shard_bytes)
     t, _ = kernel_program_time(P, m, 0.0, "push", fixed=lamport_fixed(m) + m.launch("graph"),
                                local_bytes=(W + 2 * (W - 1)) * shard_bytes, recv_merge=False)
     return t

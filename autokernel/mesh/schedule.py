@@ -447,7 +447,7 @@ def memory_profile(g: Graph, asg: Assignment, trs=None, mem_model=MEM_MODEL):
             for s in range(S_all):
                 mem[s] += b
             continue
-        if tr.real.kind in ("lib", "async") and tr.rs.pattern not in ("dispatch", "combine"):
+        if tr.real.kind in ("lib", "async", "lamport_ag") and tr.rs.pattern not in ("dispatch", "combine"):
             from autokernel.mesh.frag import xfer_frag
             from autokernel.mesh.ledger import live_segments
             frag = tr.frag or xfer_frag(g, tr.tensor, tr.src, tr.dst, tr.real, tr.p_seg, tr.c_segs,

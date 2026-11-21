@@ -56,3 +56,36 @@ def test_selected_push_delivers_output(provider, destination):
         if task.kind == 'xfer' and task.args['tensor'] == 'out':
             frag = frag_from_json(task.args['frag'])
             assert dict(frag.body.args)['transfer'].src == rows
+
+
+@pytest.mark.parametrize('provider', ['gen', 'template', 'lib'])
+def test_push_to_lamport_gather_declares_its_persistent_workspace(provider):
+    """The same full C2 composition as tests.gpu.test_push_outputs, including the receive-buffer source alias."""
+    from copy import copy
+    from autokernel.mesh.frag import xfer_frag
+    from autokernel.mesh.schedule import derive_transfers, order
+    from autokernel.runtime.alloc import _ceil, allocate
+    from autokernel.search.export import plan_to_json
+    graph, assignment, _ = push_plan(provider, 'replicated')
+    key = ('fwd', 'gemm', 'out', str(assignment.output_layouts['out']))
+    assignment.real[key] = Realization('lamport_ag')
+    phases = [graph.op_by_name(n).phase for n in order(graph)]
+    transfer = next(t for t in derive_transfers(graph, assignment) if t.real.kind == 'lamport_ag')
+    frag = xfer_frag(graph, transfer.tensor, transfer.src, transfer.dst, transfer.real, transfer.p_seg,
+                     transfer.c_segs, phases, phase=transfer.phase)
+    assignment.frags += (frag,)
+    saved = plan_from_json(json.loads(json.dumps(plan_to_json(assignment))))
+    frozen = copy(saved)
+    frozen.real = {k: v for k, v in saved.real.items() if v.kind != 'lamport_ag'}
+    program = Plan.from_json(json.loads(json.dumps(lower(graph, saved).to_json())))
+    assert lower(graph, frozen).to_json() == lower(graph, saved).to_json()
+    task = next(t for t in program.tasks if t.kind == 'lam_ag')
+    assert frag_from_json(task.args['frag']) == frag
+    buffers = {'dst': task.args['dst'], **task.args['workspace']}
+    for declared in frag.buffers:
+        actual = program.buffer(buffers[declared.name])
+        assert (_ceil(actual.nbytes), actual.space) == (declared.bytes, declared.space)
+        if declared.live == ('run',):
+            assert actual.live == (0, len(program.segments) - 1)
+    _, arenas, _ = allocate([program.buffer(bid) for bid in buffers.values()], len(program.segments))
+    assert sum(arenas.values()) == sum(b.bytes for b in frag.buffers)

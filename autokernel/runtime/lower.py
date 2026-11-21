@@ -107,7 +107,7 @@ class Lowering:
             return self.fused_mc(tr, sb, stask)
         if r.kind in ("fused_producer:push", "fused_producer:push_lib"):
             return self.fused_push(tr, p, sb, stask, lib=r.kind.endswith("push_lib"))
-        if r.kind != "lamport_ag" and T.pattern not in ("dispatch", "combine"):
+        if T.pattern not in ("dispatch", "combine"):
             from autokernel.mesh.frag import xfer_frag
             frag = tr.frag or xfer_frag(g, tr.tensor, tr.src, tr.dst, r, tr.p_seg, tr.c_segs,
                                        [g.op_by_name(n).phase for n in self.seq], phase=tr.phase)
@@ -117,17 +117,9 @@ class Lowering:
         self.buf(bid, tr.tensor, tr.dst, issue, c1, "staging")
         self.touch(sb, c0)
         tid = f"T:{bid}"
-        ldeps = []
-        if r.kind == "lamport_ag":
-            if T.pattern != "all_gather" or any(st.kind == "S" and (st.dist.kind != "block" or st.dist.rot)
-                                                for lay in (tr.src, tr.dst) for _, st in lay.per_unit):
-                raise RuntimeError(f"lamport_ag of {T.describe()}")
-            args = dict(prim="all_gather", src=sb, dst=bid, tensor=tr.tensor, dim=axis_dim(g, tr.tensor, p.axis), dist="block")
-            kind = "lam_ag"
-        elif T.pattern in ("dispatch", "combine"):
-            args = dict(prim=T.pattern, src=sb, dst=bid, tensor=tr.tensor)
-            ldeps = self.routed_args(tr, args, c0, c1)
-            kind = "coll"
+        args = dict(prim=T.pattern, src=sb, dst=bid, tensor=tr.tensor)
+        ldeps = self.routed_args(tr, args, c0, c1)
+        kind = "coll"
         deps = ([stask] if stask else []) + ldeps
         self.tasks.append(Task(tid, kind, c0, issue, stream, sorted(set(deps)), args,
                                calib_key=f"xfer:{T.describe()}:{tr.tensor}:{r.kind}{r.depth}"))
@@ -143,16 +135,31 @@ class Lowering:
         T, stream = call["transfer"], call["stream"]
         c0 = frag.place.seg
         issue = max(frag.place.issue[0] if frag.place.issue else c0, source_issue) if stream == "comm" else c0
-        stage, = frag.buffers
+        stage = next(b for b in frag.buffers if b.name == "dst")
         live = live_segments(stage, frag.place, self.S)
         out, = frag.outs
         bid = f"X:{out.tensor}@{out.layout}#{c0}"
-        b = self.buf(bid, out.tensor, out.layout, issue, max(live), "staging")
-        if b.nbytes != stage.bytes:
-            raise RuntimeError(f"{bid}: arena size {b.nbytes} differs from fragment declaration {stage.bytes}")
-        b.space = stage.space
+        if frag.body.impl == "lam_ag":
+            self.edge_buffer(frag, "dst", bid, (issue, max(live)), "staging")
+        else:
+            b = self.buf(bid, out.tensor, out.layout, issue, max(live), "staging")
+            if b.nbytes != stage.bytes:
+                raise RuntimeError(f"{bid}: arena size {b.nbytes} differs from fragment declaration {stage.bytes}")
+            b.space = stage.space
         self.touch(sb, c0)
         args = dict(src=sb, dst=bid, tensor=out.tensor, frag=frag_to_json(frag), desc=T.describe())
+        if frag.body.impl == "lam_ag":
+            if self.bufs[sb].shape != call["source_shape"] or self.bufs[sb].dtype != "bf16":
+                raise ValueError(f"{sb}: Lamport source differs from its fragment")
+            args.update(prim="all_gather", dim=call["dim"], dist="block", workspace={})
+            for buf in frag.buffers:
+                if buf.name == "dst":
+                    continue
+                name = f"{bid}:{buf.name}"
+                lifetime = live_segments(buf, frag.place, self.S)
+                self.edge_buffer(frag, buf.name, name, (min(lifetime), max(lifetime)), "state")
+                args["workspace"][buf.name] = name
+            self.uses_symm = True
         deps = [stask] if stask else []
         if len(frag.ins) > 1:
             stat = frag.ins[1]
