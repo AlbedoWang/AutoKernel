@@ -1,7 +1,7 @@
 """Multilinear equivalences and connected-subset contraction choices for graph extraction."""
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace as replace_record
 import hashlib
 import itertools
 import math
@@ -294,6 +294,8 @@ class EGraph:
         self._tensor_numbers = {name: i for i, name in enumerate(g.tensors)}
         self._axis_numbers = {name: i for i, name in enumerate(self.sizes)}
         self._open, self._atoms = {}, {}
+        self._equalities, self._class_phases = [], {}
+        self.statistics = set()
 
     def _signature(self, root):
         """Names-free expression identity with lexical bound axes and fixed graph boundary identities."""
@@ -337,6 +339,7 @@ class EGraph:
         if name not in self.classes:
             axes = axes_of(root)
             self.classes[name] = EClass(name, tuple(a for a in order if a in axes), dtype, root, is_static(self.g, root))
+            self._class_phases[name] = self.phase
         self._expressions[key] = name
         return self.classes[name]
 
@@ -413,6 +416,7 @@ class EGraph:
             if (self.phase, dtype, self._signature(_pull_invariants(alternative))) == key:
                 continue
             other = self.add(alternative, dtype)
+            self._equalities.append((out.name, other))
             for name in self.classes[other].nodes:
                 node = self.nodes[name]
                 self._node(out, node.inputs, node.root, node.stats)
@@ -433,13 +437,14 @@ class EGraph:
             return grouped
 
         left, right = (sums(name) for name in inputs)
-        for axis in left.keys() & right.keys():
+        for axis in sorted(left.keys() & right.keys()):
             for a, b in itertools.product(left[axis], right[axis]):
                 joined = Binary(operator, a, b)
                 alternative = distribute_static(self.g, joined, static)
                 if self._signature(canon(joined)) == self._signature(canon(alternative)):
                     continue
                 other = self.add(alternative, dtype)
+                self._equalities.append((out.name, other))
                 for name in tuple(self.classes[other].nodes):
                     node = self.nodes[name]
                     self._node(out, node.inputs, node.root, node.stats)
@@ -500,6 +505,7 @@ class EGraph:
                 if acc.g == "exp2":
                     value = value * Const(math.log(2.0))
                 cls = self.add(value, "fp32")
+                self.statistics.add(cls)
                 if cls != out.name:
                     stats.append((cls, value))
         # Canonicalization above shares scores across the max and all dependent sums. One replacement therefore
@@ -664,6 +670,110 @@ class EGraph:
                 if made:
                     table[mask] = cls
 
+    def rebuild(self):
+        """Close congruence after saturation, then rebuild nodes against one storage order per value."""
+        from autokernel.mesh.ir import Illegal
+        parent = {name: name for name in self.classes}
+
+        def find(name):
+            root = name
+            while parent[root] != root:
+                root = parent[root]
+            while name != root:
+                next_name = parent[name]
+                parent[name] = root
+                name = next_name
+            return root
+
+        def union(a, b):
+            a, b = find(a), find(b)
+            if a == b:
+                return False
+            ca, cb = self.classes[a], self.classes[b]
+            if ca.dtype != cb.dtype or self._class_phases[a] != self._class_phases[b]:
+                return False                       # storage casts and execution phases retain separate availability
+            if set(ca.axes) != set(cb.axes):
+                raise Illegal("an e-graph equivalence changes its free axes")
+            root, other = sorted((a, b))
+            parent[other] = root
+            return True
+
+        def canonical(roots):
+            replacements = {}
+            for node in walk(roots):
+                if not isinstance(node, Tensor) or node.name not in parent:
+                    continue
+                name = find(node.name)
+                source, target = self.classes[node.name], self.classes[name]
+                if len(node.axes) != len(source.axes):
+                    raise Illegal(f"{node.name}: class read does not match its storage rank")
+                view = dict(zip(source.axes, node.axes))
+                replacements[node.id] = Tensor(name, tuple(view[a] for a in target.axes))
+            return canon(replace(roots, replacements))
+
+        for a, b in self._equalities:
+            union(a, b)
+        changed = True
+        while changed:
+            changed, expressions = False, {}
+            for node in self.nodes.values():
+                values = canonical([node.root, *(value for _, value in node.stats)])
+                outputs = [node.out, *(name for name, _ in node.stats)]
+                for name, value in zip(outputs, values):
+                    name = find(name)
+                    if isinstance(value, Tensor) and value.name in parent and value.axes == self.classes[value.name].axes:
+                        changed |= union(name, value.name)
+                    key = self._class_phases[name], self.classes[name].dtype, self._signature(value)
+                    if key in expressions:
+                        changed |= union(name, expressions[key])
+                    else:
+                        expressions[key] = name
+
+        groups = {}
+        for name in self.classes:
+            groups.setdefault(find(name), []).append(name)
+        classes = {}
+        for name, members in groups.items():
+            representative = self.classes[name]
+            static = next((self.classes[m] for m in members if self.classes[m].static), None)
+            classes[name] = EClass(name, representative.axes, representative.dtype,
+                                   static.reference if static is not None else representative.reference,
+                                   static is not None)
+        old_nodes, old_templates, old_phases = self.nodes, self.templates, self.phases
+        rebuilt = []
+        for name, node in old_nodes.items():
+            values = canonical([node.root, *(value for _, value in node.stats)])
+            out = find(node.out)
+            stats = {}
+            for (cls, _), value in zip(node.stats, values[1:]):
+                cls = find(cls)
+                if cls != out:
+                    stats[cls] = value
+            inputs = tuple(dict.fromkeys(n.name for n in walk([values[0], *stats.values()])
+                                         if isinstance(n, Tensor) and n.name in parent))
+            if {out, *stats} & set(inputs):
+                continue                       # a definition requiring its own output cannot ground an extraction
+            template = old_templates.get(name)
+            if template is not None:
+                template = replace_record(template, inputs=tuple(find(t) if t in parent else t for t in template.inputs))
+            rebuilt.append((out, inputs, values[0], tuple(stats.items()), old_phases[name], template))
+        self.classes, self.nodes, self.templates, self.phases = classes, {}, {}, {}
+        for out, inputs, root, stats, phase, template in rebuilt:
+            self.phase = phase
+            node = self._node(classes[out], inputs, root, stats)
+            if template is not None:
+                self.templates.setdefault(node.name, template)
+        self.roots = {name: find(cls) for name, cls in self.roots.items()}
+        self.statistics = {find(name) for name in self.statistics}
+        self._class_phases = {name: self._class_phases[name] for name in classes}
+        self._expressions = {key: find(name) for key, name in self._expressions.items()}
+        opened = {}
+        for name, axes in self._open.items():
+            opened.setdefault(find(name), set()).update(axes)
+        self._open = opened
+        self._atoms = {find(name): root for name, root in self._atoms.items()}
+        self._equalities = []
+
 
 def _rename_free(root, mapping, sizes, origins, namespace):
     """Apply a tensor read's axis view without capturing a producer's private reduction axes."""
@@ -752,6 +862,6 @@ def saturate(g, space):
             local_values = [local[name], *(value for _, value in stats)]
             ports = tuple(dict.fromkeys(n.name for n in walk(local_values) if isinstance(n, Tensor)))
             node = graph._node(graph.classes[graph.roots[name]], ports, local[name], stats)
-            from dataclasses import replace as replace_record
             graph.templates[node.name] = replace_record(op, inputs=tuple(input_names[t] for t in op.inputs))
+    graph.rebuild()
     return graph

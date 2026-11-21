@@ -116,6 +116,8 @@ def expand(g, space):
             sources[cls].append(tensor)
         roots = {physical[c]: value for c, value in result}
         stats = {physical[c]: value for c, value in node.stats}
+        if node.out in eg.statistics:
+            stats[physical[node.out]] = node.root
         template = eg.templates.get(name)
         op = _op(out, name, roots, stats, eg.phases[name], template)
         out.ops.append(op)

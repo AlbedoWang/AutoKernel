@@ -94,7 +94,7 @@ def coupled_stat(g: Graph, t: str):
     if prod is None:
         raise NotImplementedError(f"{t}: an lse partial with no producer")
     stats = tuple(prod.stats)
-    if t in stats or prod.spec.get("fn") == "logsumexp":
+    if t in stats:
         return None
     if len(stats) != 1:
         raise NotImplementedError(f"{t}: an lse partial whose producer {prod.name} has stats {stats}")

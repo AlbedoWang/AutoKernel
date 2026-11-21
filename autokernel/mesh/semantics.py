@@ -98,6 +98,7 @@ def expr_of(g, op):
             # L = M + log sum_r exp(x - M),  M = max_r x
             M = rmax(r, x)
             env[op.outputs[0]] = M + log(rsum(r, exp(x - M)))
+            st[op.outputs[0]] = env[op.outputs[0]]
             return env, st
         if fn in ("pick", "embed"):
             # the label's entry: sum_r x (labels == ids_r)   (ids: the r axis' global ids, sharded like x).
