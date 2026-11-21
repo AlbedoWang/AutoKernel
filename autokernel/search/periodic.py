@@ -272,7 +272,7 @@ def _link_frags(g, parts, plan, interior):
                 continue
             t, ph = f.key[:2]
             kept = any(k.split("|")[-2:] == [old.outs[0].tensor, str(old.outs[0].layout)] for k in data.get("keep", ()))
-            if kept:
+            if kept or max(old.place.live) > old.key[-1]:
                 key = (t, ph, f.outs[0].layout, f.outs[0].mode)
                 retained[key] = max(retained.get(key, -1), *(bind(i) for i in old.place.live))
             prod = g.producer(f.ins[0].tensor)
@@ -317,7 +317,11 @@ def _link_frags(g, parts, plan, interior):
         if supplier.place.seg > f.place.seg:
             raise Illegal(f"interface {tr.tensor}@{tr.src} lands after its consumer transfer")
         f = place(f, max(f.key[-3], supplier.place.seg), f.place.seg, f.key[-1])
+        args = dict(f.body.args)
+        args["via_need"] = True
+        f = replace(f, body=replace(f.body, args=tuple(args.items())))
         linked[key] = f
         read_until = f.key[-1] if tr.identity else f.place.seg
-        linked[source] = place(supplier, supplier.key[-3], supplier.place.seg, max(supplier.key[-1], read_until))
+        retained[source] = max(retained.get(source, -1), read_until)
+        linked[source] = place(supplier, supplier.key[-3], supplier.place.seg, supplier.key[-1])
     return [frag_to_json(f) for f in (*linked.values(), *ops)]

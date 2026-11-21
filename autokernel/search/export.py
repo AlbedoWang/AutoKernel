@@ -167,18 +167,19 @@ def assignment_from_solution(p, sol) -> Assignment:
     asg = Assignment(tilings, resident, dict(p.fixed_inputs), real, keep, set(sol.get("recompute", ())))
     asg.modes = {op: dict(p.cands[ci].modes) for op, ci in sol["pick"].items()}
     from dataclasses import replace
+    from autokernel.search.mesh_problem import _selected_lifetimes
+    ends = _selected_lifetimes(p, sol["real"], sol.get("keep", ()))
     frags = []
     for key, xi in sol["real"].items():
         if xi is None or p.xfers[xi].frag is None:
             continue
         frag = p.xfers[xi].frag
-        t, ph, dst = key
-        retained = [a for a, d in sol.get("keep", ()) if d == dst
-                    and getattr(g, "recompute_aliases", {}).get(a, a) == t]
-        if ph == "fwd" and retained:
-            last = max(s for a in retained for s in p.needs[(a, "bwd", dst)]["segs"])
+        last = ends.get(xi, frag.key[-1])
+        if last > frag.key[-1]:
             live = tuple(dict.fromkeys((*frag.place.live, *range(frag.place.seg, last + 1))))
             frag = replace(frag, place=replace(frag.place, live=live))
+            if p.xfers[xi].real.kind == "ident":
+                frag = replace(frag, key=(*frag.key[:-1], last))
         frags.append(frag)
     for t, dst in sol.get("keep", ()):
         source = getattr(g, "recompute_aliases", {}).get(t, t)

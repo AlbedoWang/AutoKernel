@@ -7,7 +7,7 @@ from gurobipy import GRB
 from autokernel.mesh.ir import alloc_bytes, bytes_local
 from autokernel.mesh.ledger import live_segments, serial_scratch, workspace_groups
 from autokernel.mesh.schedule import BLOCKING_KINDS, MEM_MODEL, checked_tensors, resident_bytes_per_elt
-from autokernel.search.mesh_problem import async_segments, serial_input_conflicts, wait_conflicts
+from autokernel.search.mesh_problem import _view_uses, async_segments, serial_input_conflicts, wait_conflicts
 
 US, GB = 1e6, 1e-9
 
@@ -156,6 +156,40 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
             consumers.append((1, min(nd["segs"])))
         for selected, seg in consumers:
             m.addConstr(kv + selected <= 1 + gp.quicksum(y[i] for i in forward if p.xfers[i].c_first <= seg))
+    # Selected free views and keeps extend a physical materialization, not its original producer's allocation.
+    # Reuse each Boolean conjunction/disjunction across segments that have the same set of readers.
+    booleans = {}
+
+    def combine(kind, values):
+        unique = {id(v): v for v in values}
+        if not unique:
+            return 0
+        if len(unique) == 1:
+            return next(iter(unique.values()))
+        key = (kind, tuple(sorted(unique)))
+        if key not in booleans:
+            v = m.addVar(vtype=GRB.BINARY)
+            (m.addGenConstrAnd if kind == "and" else m.addGenConstrOr)(v, list(unique.values()))
+            booleans[key] = v
+        return booleans[key]
+
+    uses = _view_uses(p, keep)
+    reads = {}
+    retained = {}
+    for i, xf in enumerate(p.xfers):
+        if xf.via_need:
+            continue
+        spans = [(y[i], xf.c_last)]
+        for guards, first, last in uses[xf.need_key()]:
+            values = [y[i], *(y[k] if isinstance(k, int) else keep[k] for k in guards)]
+            if xf.c_first > first:
+                m.addConstr(gp.quicksum(values) <= len(values) - 1)
+                continue
+            spans.append((combine("and", values), max(xf.c_last, last)))
+        retained[i] = spans
+        for source in xf.sources:
+            if g.producer(source.tensor) is not None:
+                reads.setdefault((source, xf.p_seg), []).extend(spans if xf.real.kind == "ident" else [(y[i], xf.c_last)])
     # --- transfer source availability (channelling) and costs
     for i, xf in enumerate(p.xfers):
         for j, source in enumerate(xf.sources):
@@ -194,70 +228,51 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
                 comp[s] += ((gamma_at(s, xf) if gamma_at else p.gamma) - 1) * xf.time * US / n * y[i]
         if xf.frag is not None:
             for buf in xf.frag.buffers:
-                for s in live_segments(buf, xf.frag.place, S_):
+                live = live_segments(buf, xf.frag.place, S_)
+                for s in live:
                     mem[s] += buf.bytes * GB * y[i]
+                if buf.live == ("xfer",) and buf.space == "local":
+                    spans = retained[i]
+                    for s in range(xf.c_first, max(end for _, end in spans) + 1):
+                        if s not in live:
+                            mem[s] += buf.bytes * GB * combine("or", [v for v, end in spans if end >= s])
+                    if xf.phase == "fwd":
+                        persist += buf.bytes * GB * combine("or", [v for v, end in spans if end >= p.nfwd])
                 if buf.space in ("symm", "mc", "flags") or buf.live == ("run",):
                     persist += buf.bytes * GB * y[i]
         else:
             for s in xf.place.live:
                 mem[s] += b * y[i]
-    # A backward read holds the physical source selected by its transfer. Optional clones have their own
-    # output tensors, candidates and fixed segments; they use exactly the same availability and lifetime rows.
-    last_fwd, last_bwd, backward_reads = {}, {}, {}
-    for i, xf in enumerate(p.xfers):
-        for source in xf.sources:
-            t = source.tensor
-            if g.producer(t) is None:
-                continue
-            target = last_fwd if xf.phase == "fwd" else last_bwd
-            target[t] = max(target.get(t, -1), xf.c_last)
-            if xf.phase != "fwd":
-                backward_reads.setdefault(t, []).append(i)
+            for s in range(xf.c_first, max(end for _, end in retained[i]) + 1):
+                if s not in xf.place.live:
+                    mem[s] += b * combine("or", [v for v, end in retained[i] if end >= s])
+            if xf.phase == "fwd":
+                persist += b * combine("or", [v for v, end in retained[i] if end >= p.nfwd])
+    # A produced allocation exists at its production and while a selected reader still needs that physical
+    # layout. Optional clones, coupled statistics and identity views use these same rows.
     checked = checked_tensors(g)
-    last_fwd.update({t: S_ - 1 for t in checked})
+    extended = {}
     for ci, c in enumerate(p.cands):
-        if g.op_by_name(c.op).phase != "opt":
-            for t in c.outs:
-                if t not in last_fwd:
-                    mem[c.seg] += c.out_bytes[t] * GB * x[ci]
-    ext = {}
-    for t in set(last_fwd) | set(last_bwd):
-        prod = g.producer(t)
-        if t in last_fwd:
-            for ci in p.by_op[prod.name]:
-                if t in p.cands[ci].outs:
-                    b = p.cands[ci].out_bytes[t] * GB
-                    for s in range(p.cands[ci].seg, last_fwd[t] + 1):
-                        mem[s] += b * x[ci]
-                    if t in checked and prod.phase == "fwd":
-                        persist += b * x[ci]
-        if t not in last_bwd:
+        if g.op_by_name(c.op).phase == "opt":
             continue
-        e = m.addVar(vtype=GRB.BINARY, name=f"ext[{t}]")
-        ext[t] = e
-        m.addGenConstrOr(e, [y[i] for i in backward_reads[t]])
-        for ci in p.by_op[prod.name]:
-            if t not in p.cands[ci].outs:
-                continue
-            wv = m.addVar(vtype=GRB.BINARY, name=f"w[{t},{ci}]")
-            m.addConstr(wv <= e)
-            m.addConstr(wv <= x[ci])
-            m.addConstr(wv >= e + x[ci] - 1)
-            b = p.cands[ci].out_bytes[t] * GB
-            s0 = last_fwd[t] + 1 if t in last_fwd else p.cands[ci].seg + 1
-            for s in range(s0, last_bwd[t] + 1):
-                mem[s] += b * wv
-            if prod.phase == "fwd" and t not in checked:
-                persist += b * wv
-    # kept forward transfer results: bytes from the last forward consumer to the last backward consumer
-    for (t, d), kv in keep.items():
-        source = aliases.get(t, t)
-        b = alloc_bytes(g, p.needs[(source, "fwd", d)]["dst"]) * GB
-        s0 = max(p.needs[(source, "fwd", d)]["segs"]) + 1
-        s1 = max(p.needs[(t, "bwd", d)]["segs"])
-        for s in range(s0, s1 + 1):
-            mem[s] += b * kv
-        persist += b * kv
+        for t, layout in c.outs.items():
+            b = c.out_bytes[t] * GB
+            spans = reads.get((layout, c.seg), ())
+            mem[c.seg] += b * x[ci]
+            end = S_ - 1 if t in checked else max((s for _, s in spans), default=c.seg)
+            for s in range(c.seg + 1, end + 1):
+                live = x[ci] if t in checked else combine("and", [x[ci], combine("or", [v for v, last in spans if last >= s])])
+                mem[s] += b * live
+            if g.producer(t).phase == "fwd":
+                readers = [v for v, last in spans if last >= p.nfwd]
+                if readers:
+                    alive = combine("and", [x[ci], combine("or", readers)])
+                    extended.setdefault(t, []).append(alive)
+                    if t not in checked:
+                        persist += b * alive
+                if t in checked:
+                    persist += b * x[ci]
+    ext = {t: combine("or", readers) for t, readers in extended.items()}
     # --- segment rows: compute, and comm over intervals up to d_max + 1
     for s in range(S_):
         m.addConstr(ts[s] >= comp[s], name=f"comp[{s}]")

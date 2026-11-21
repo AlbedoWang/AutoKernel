@@ -443,9 +443,9 @@ def memory_profile(g: Graph, asg: Assignment, trs=None, mem_model=MEM_MODEL):
                 last[t] = seq.index(op.name)
     for tr in trs:
         if tr.kind in ("act", "saved", "grad"):
-            if tr.frag is not None and dict(tr.frag.body.args).get("via_need"):
-                continue
             sources = [port.tensor for port in tr.frag.ins] if tr.frag is not None else [tr.src.tensor]
+            if tr.frag is not None and dict(tr.frag.body.args).get("via_need"):
+                sources = sources[1:]
             for source in sources:
                 if g.producer(source) is None:
                     continue

@@ -152,3 +152,85 @@ def test_backward_outputs_count_storage_at_the_producer():
     _, replay = evaluate(p, sol["pick"], sol["res"], sol["real"], strict=True, return_detail=True)
     assert sol["mem"] == pytest.approx(replay["mem"], rel=0, abs=1e-3)
     assert memory_profile(g, export.from_solution(p, sol)) == pytest.approx(replay["mem"], rel=0, abs=1e-3)
+
+
+def free_view_plan(early=False, chain=False):
+    """The existing Llama layer's Q/K/V share Xn: a batch shard is gathered, then viewed as sequence shards."""
+    from autokernel.mesh.ir import BLOCK, replicated
+    from autokernel.price import machine as PM
+    from autokernel.search import milp
+    from autokernel.search.mesh_problem import build
+    from autokernel.workloads.registry import workload
+    wd = dict(kind="llama", L=1, mesh=[2, 4] if chain else [8], world=8, fwd_only=True,
+              sizes=dict(B=8, S=64, e=256, h=8, d=32, f=512))
+    g, _ = workload(wd)
+    m, tab = PM.load("h100x8")
+    sharded = {"q_0", "v_0"} if early else {"k_0", "v_0"}
+    maps = {n: (("u", "s", BLOCK),) for n in sharded}
+    maps["norm1_0"] = (("u", "b", BLOCK),)
+    if chain:
+        maps = {n: (("a", "s", BLOCK),) for n in sharded}
+        maps["v_0"] = (("a", "s", BLOCK), ("b", "s", BLOCK))
+        maps["norm1_0"] = (("a", "b", BLOCK), ("b", "b", BLOCK))
+    p = build(g, m, tab, input_layouts={t: replicated(g, t) for t in g.inputs}, realizations=("lib",),
+              tiling_filter=lambda op, t: t.map == maps.get(op.name, ()) and not t.accept_partial and not t.mesh_serial,
+              resident_filter=lambda w, lay: all(st.kind == "R" for _, st in lay.per_unit))
+
+    def rows(p, m, x, y):
+        views = [(i, xf) for i, xf in enumerate(p.xfers) if xf.tensor == "Xn_0" and xf.via_need]
+        m.addConstr(sum(y[i] for i, _ in views) == (2 if chain else 1))
+        if chain:
+            # V reads K/Q's one-dimension shard, which itself views the common replicated gather.
+            for i, xf in views:
+                src = sum(st.kind == "S" for _, st in xf.src.per_unit)
+                dst = sum(st.kind == "S" for _, st in xf.dst.per_unit)
+                if dst != src + 1:
+                    m.addConstr(y[i] == 0)
+    p.extra_rows = rows
+    sol = milp.solve(p)
+    assert sol is not None
+    return wd, g, p, sol
+
+
+def test_free_view_retains_the_selected_materialization():
+    import itertools
+    import json
+    import pytest
+    from autokernel.mesh.schedule import memory_profile
+    from autokernel.runtime.lower import lower
+    from autokernel.search import export
+    from autokernel.search.mesh_problem import evaluate
+    for early, chain in itertools.product((False, True), repeat=2):
+        _, g, p, sol = free_view_plan(early, chain)
+        asg = export.plan_from_json(json.loads(json.dumps(export.plan_to_json(export.from_solution(p, sol)))))
+        program = lower(g, asg)
+        projections = [next(t for t in program.tasks if t.args.get("op") == n) for n in ("q_0", "k_0", "v_0")]
+        assert len({t.args["ins"]["Xn_0"] for t in projections}) == 1
+        storage = program.buffer(projections[0].args["ins"]["Xn_0"])
+        assert storage.live[1] >= max(t.seg for t in projections)
+        gather = next(t for t in program.tasks if t.kind == "xfer" and t.args["dst"] == storage.id)
+        assert gather.seg <= min(t.seg for t in projections)
+        _, detail = evaluate(p, sol["pick"], sol["res"], sol["real"], sol["keep"], strict=True, return_detail=True)
+        assert detail["mem"] == pytest.approx(sol["mem"], abs=1)
+        assert memory_profile(g, asg) == pytest.approx(sol["mem"], abs=1)
+        for s in range(len(program.segments)):
+            live = sum(b.nbytes for b in program.buffers if not b.alias and b.live[0] <= s <= b.live[1])
+            assert live <= sol["mem"][s] + 1, (early, chain, s, live, sol["mem"][s])
+
+
+def test_free_view_rejects_a_source_that_lands_after_its_reader():
+    import pytest
+    from autokernel.search import export
+    from autokernel.search.mesh_problem import Infeasible, evaluate
+    _, _, p, sol = free_view_plan(early=True)
+    key = next(k for k, i in sol["real"].items() if i is not None and k[0] == "Xn_0"
+               and all(st.kind == "R" for _, st in p.xfers[i].dst.per_unit))
+    source = p.xfers[sol["real"][key]]
+    later = next(i for i, xf in enumerate(p.xfers) if xf.need_key() == key and xf.src == source.src
+                 and xf.real == source.real and xf.c_first > p.pos["q_0"])
+    bad = dict(sol, real=dict(sol["real"]))
+    bad["real"][key] = later
+    with pytest.raises(Infeasible, match="before it lands"):
+        evaluate(p, bad["pick"], bad["res"], bad["real"], bad["keep"], strict=True)
+    with pytest.raises(Infeasible, match="before it lands"):
+        export.from_solution(p, bad)

@@ -646,13 +646,24 @@ class Lowering:
         if frozen and frozen[0].frag.digest in self.bound_transfers:
             bid, tid, _, _ = self.bound_transfers[frozen[0].frag.digest]
             return bid, tid, {}
-        source_selected = frozen and (frozen[0].src.tensor != t or (frozen[0].identity and frozen[0].src != lay))
+        source_selected = frozen and (dict(frozen[0].frag.body.args).get("via_need") or frozen[0].src.tensor != t
+                                      or (frozen[0].identity and frozen[0].src != lay))
         if not source_selected and key in self.holders and self.holders[key][2] <= seg and self._valid(self.holders[key], phase):
             bid, tid, _, _ = self.holders[key]
             return bid, tid, {}
         if frozen:
             tr, = frozen
             source = (tr.src.tensor, tr.src, "")
+            if tr.identity and tr.src != lay:
+                from autokernel.search.export import layout_to_json
+                bid, tid, view = self.holder_for(tr.src.tensor, tr.src, seg, phase)
+                view = dict(view)
+                if tr.rs.pattern == "slice":
+                    origin = view["region"][0] if "region" in view else layout_to_json(tr.src)
+                    view["region"] = [origin, layout_to_json(tr.dst)]
+                if tr.rs.embed:
+                    view["embed_dims"] = list(dict.fromkeys((*view.get("embed_dims", ()), *tr.rs.embed)))
+                return bid, tid, view
             if source not in self.holders or self.holders[source][2] > seg or not self._valid(self.holders[source], phase):
                 if tr.src == lay:
                     raise RuntimeError(f"selected source {t}@{tr.src} missing at segment {seg} ({phase})")
@@ -660,14 +671,8 @@ class Lowering:
             if source not in self.holders or self.holders[source][2] > seg or not self._valid(self.holders[source], phase):
                 raise RuntimeError(f"selected source {t}@{tr.src} is not materialized ({phase})")
             if tr.identity:
-                from autokernel.search.export import layout_to_json
                 bid, tid, _, _ = self.holders[source]
-                view = {}
-                if tr.rs.pattern == "slice":
-                    view["region"] = [layout_to_json(tr.src), layout_to_json(tr.dst)]
-                if tr.rs.embed:
-                    view["embed_dims"] = list(tr.rs.embed)
-                return bid, tid, view
+                return bid, tid, {}
             bid, tid, _, _ = self.transfer(tr)
             return bid, tid, {}
         # free views of an existing holder

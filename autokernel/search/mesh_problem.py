@@ -251,12 +251,34 @@ def build(g: Graph, m, tab, mem_cap=float("inf"), d_max=3, realizations=("lib", 
                      for name in tensors if name is not None for ci in by_op[g.producer(name).name]
                      for c in [cands[ci]] if name in c.outs}.values())
 
+    # Free views may read a materialization before or after its ordinary consumers. Enumerate those landing
+    # points too; the selected dependency, rather than every possible view, determines the retained lifetime.
+    views = {}
+    for key, d in needs.items():
+        if d.get("mode"):
+            continue
+        for source, sd in needs.items():
+            if source[:2] != key[:2] or source == key or sd.get("mode"):
+                continue
+            try:
+                tr = derive_transfer(g, key[0], sd["dst"], d["dst"])
+            except Illegal:
+                continue
+            if tr.pattern in ("slice", "embed"):
+                views.setdefault(source, []).append((key, tr))
+
+    def landing_points(key):
+        points = set(needs[key]["segs"])
+        for child, _ in views.get(key, ()):
+            points.update(landing_points(child))
+        return points
+
     xfers = []
     saved = set()
     for (t, ph, nk), d in needs.items():
         dst = d["dst"]
         c_first, c_last = min(d["segs"]), max(d["segs"])
-        lands = sorted(set(d["segs"])) if not d.get("forced") and ph != "opt" else [c_first]
+        lands = sorted(s for s in landing_points((t, ph, nk)) if s <= c_last)
         if d.get("mode"):
             # an input absorbed by its consumer's kernel (capability row of the mode, search/caps.py): one fused
             # transfer per producer layout that is the row's source over every mesh dim; its cost is in the consumer
@@ -324,20 +346,15 @@ def build(g: Graph, m, tab, mem_cap=float("inf"), d_max=3, realizations=("lib", 
                 _plain_xfers(xfers, g, t, ph, src, dst, rs, tm, land, c_last, p_seg, realizations, d_max, phase_of_seg,
                              periodic, nfwd, seq, extra_xfer, m)
     # second hop: a free view (slice / embed) of another materialized layout of the same tensor and phase
-    for (t, ph, _), d in list(needs.items()):
-        dst = d["dst"]
-        c_first, c_last = min(d["segs"]), max(d["segs"])
+    for source, children in views.items():
+        t, ph, _ = source
         p_seg = pos[g.producer(t).name] if g.producer(t) is not None else -1
-        for (t2, ph2, _), d2 in needs.items():
-            if t2 != t or ph2 != ph or str(d2["dst"]) == str(dst):
-                continue
-            try:
-                rs = derive_transfer(g, t, d2["dst"], dst)
-            except Illegal:
-                continue
-            if rs.pattern in ("slice", "embed"):
-                real = Realization("ident")
-                frag = xfer_frag(g, t, d2["dst"], dst, real, p_seg, (c_first, c_last), phase_of_seg, periodic, ph)
+        for key, rs in children:
+            c_last = max(needs[key]["segs"])
+            real = Realization("ident")
+            for c_first in sorted(s for s in landing_points(key) if s <= c_last):
+                frag = xfer_frag(g, t, rs.src, rs.dst, real, p_seg, (c_first, c_last), phase_of_seg, periodic, ph)
+                frag = replace(frag, body=replace(frag.body, args=(*frag.body.args, ("via_need", True))))
                 xfers.append(Xfer(ph, real, 0.0, 0, c_last, p_seg,
                                   frag.place, rs, rs.describe(), True, frag=frag))
     base = 0.0
@@ -351,6 +368,57 @@ def build(g: Graph, m, tab, mem_cap=float("inf"), d_max=3, realizations=("lib", 
 # ----------------------------------------------------------------------------------------------- evaluation
 class Infeasible(Exception):
     pass
+
+
+def _view_uses(p, keep):
+    """Paths from a materialized need to its free-view/keep readers. Guards are transfer indices or keep keys.
+
+    A view only removes replication (R -> S/P); keep only goes from forward to backward, so this graph is acyclic.
+    Each path carries the first read and final read, independently of the materialization's own consumers.
+    """
+    edges = {}
+    for i, xf in enumerate(p.xfers):
+        if xf.via_need:
+            source = (xf.src.tensor, xf.phase, str(xf.src))
+            edges.setdefault(source, []).append((xf.need_key(), i, xf.c_first, xf.c_last))
+    aliases = getattr(p.g, "recompute_aliases", {})
+    for t, dst in keep:
+        source = (aliases.get(t, t), "fwd", dst)
+        key = (t, "bwd", dst)
+        segs = p.needs[key]["segs"]
+        # Ordinary keep readers already have candidate-specific landing rows. Downstream views add their own
+        # earlier landing requirement through this edge without assuming unselected ordinary consumers exist.
+        edges.setdefault(source, []).append((key, (t, dst), max(segs), max(segs)))
+    memo = {}
+
+    def visit(key):
+        if key not in memo:
+            uses = []
+            for child, guard, first, last in edges.get(key, ()):
+                uses.append(((guard,), first, last))
+                uses.extend(((guard, *guards), min(first, a), max(last, b)) for guards, a, b in visit(child))
+            memo[key] = tuple(uses)
+        return memo[key]
+    return {key: visit(key) for key in p.needs}
+
+
+def _selected_lifetimes(p, real, keep):
+    """Resolve the same guarded view paths used by the MILP into each selected physical source's final read."""
+    uses = _view_uses(p, keep)
+    selected = {i for i in real.values() if i is not None} | set(keep)
+    ends = {}
+    for i in real.values():
+        if i is None or p.xfers[i].via_need:
+            continue
+        xf = p.xfers[i]
+        last = xf.c_last
+        for guards, first, end in uses[xf.need_key()]:
+            if all(guard in selected for guard in guards):
+                if xf.c_first > first:
+                    raise Infeasible(f"{xf.name}: view reads its materialization before it lands")
+                last = max(last, end)
+        ends[i] = last
+    return ends
 
 
 def async_segments(p, xf):
@@ -478,6 +546,7 @@ def _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail):
         cons = [ci for ci in d["consumers"] if pick.get(p.cands[ci].op) == ci]
         if cons or d.get("forced"):
             active[key] = cons
+    ends = _selected_lifetimes(p, real, keep)
     for key in active:
         t, ph, dsts = key
         if (t, dsts) in keep and ph == "bwd":
@@ -532,30 +601,25 @@ def _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail):
                 comp[s] += (p.gamma - 1) * x.time / len(issue)
         if x.frag is not None:
             for b in x.frag.buffers:
-                for s in live_segments(b, x.frag.place, S_):
+                live = set(live_segments(b, x.frag.place, S_))
+                if b.live == ("xfer",) and b.space == "local":
+                    live.update(range(x.c_first, ends[xi] + 1))
+                for s in live:
                     mem[s] += b.bytes
         else:
-            for s in x.place.live:
+            for s in set(x.place.live) | set(range(x.c_first, ends[xi] + 1)):
                 mem[s] += x.bytes_dst
     # Physical sources, including a retained forward value used by a backward clone's logical port.
     last = {t: p.cands[ci].seg for ci in chosen_cands if g.op_by_name(p.cands[ci].op).phase != "opt"
             for t in p.cands[ci].outs}
-    for key, cons in active.items():
-        t, ph, _ = key
-        if ph == "bwd" and (t, key[2]) in keep:
-            continue
-        xi = real.get(key)
-        sources = [l.tensor for l in p.xfers[xi].sources] if xi is not None else [t]
+    for xi, end in ends.items():
+        xf = p.xfers[xi]
+        sources = [l.tensor for l in xf.sources]
+        end = end if xf.real.kind == "ident" else xf.c_last
         for source in sources:
             if g.producer(source) is None:
                 continue
-            if p.needs[key].get("forced"):
-                last[source] = max(last.get(source, -1), max(p.needs[key]["segs"]))
-            for ci in cons:
-                s = p.cands[ci].seg
-                if s >= p.nfwd and ph != "fwd" and source in recompute:
-                    continue
-                last[source] = max(last.get(source, -1), s)
+            last[source] = max(last.get(source, -1), end)
     last.update({t: S_ - 1 for t in checked_tensors(g)})
     for t, s1 in last.items():
         prod = g.producer(t)
@@ -573,15 +637,6 @@ def _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail):
         bwd_segs = [p.cands[ci].seg for key, cons in active.items() if key[0] == t and key[1] != "fwd" for ci in cons]
         if bwd_segs:
             comp[min(bwd_segs)] += c.time
-    for (t, dsts) in keep:
-        source = getattr(g, "recompute_aliases", {}).get(t, t)
-        fk, bk = (source, "fwd", dsts), (t, "bwd", dsts)
-        if fk in active and bk in active:
-            b = alloc_bytes(g, p.needs[(source, "fwd", dsts)]["dst"])
-            s0 = max(p.needs[fk]["segs"] if p.needs[fk].get("forced") else [p.cands[ci].seg for ci in active[fk]])
-            s1 = max(p.needs[bk]["segs"] if p.needs[bk].get("forced") else [p.cands[ci].seg for ci in active[bk]])
-            for s in range(s0 + 1, s1 + 1):
-                mem[s] += b
     if any(x > p.mem_cap * (1 + 1e-9) for x in mem):
         fail(f"memory {max(mem) / 1e9:.2f} GB over cap")
     # interval semantics: comm hidden anywhere in its window -> per-segment max is an upper bound of the
