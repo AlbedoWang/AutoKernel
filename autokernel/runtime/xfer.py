@@ -14,8 +14,7 @@ import torch
 import torch.distributed as dist
 
 from autokernel.mesh.ir import Graph, Layout
-from autokernel.mesh.partial import coupled_stat, stat_dims
-from autokernel.mesh.regions import full, intersect, owned
+from autokernel.mesh.regions import full, owned
 
 _PG = {}
 
@@ -66,14 +65,14 @@ class RegionCopy:
             o.copy_(v)
         return out
 
-    def put(self, x, val, add=False):
+    def put(self, x, val, add=False, workspace=None):
         """write (add: accumulate; add="lse": log-sum-exp fold) the dense `val` of `sub` into x (which holds `tile`)"""
         for combo in itertools.product(*self.runs):
             d_, v = x, val
             for d, (t_off, ln, s_off) in enumerate(combo):
                 d_, v = d_.narrow(d, t_off, ln), v.narrow(d, s_off, ln)
             if add == "lse":
-                lse_fold_(d_, v)
+                lse_fold_(d_, v, workspace)
             elif add == "max":
                 torch.maximum(d_, v, out=d_)
             elif add:
@@ -82,34 +81,58 @@ class RegionCopy:
                 d_.copy_(v)
 
 
-def lse_fold_(dst, v):
-    """dst <- log(exp(dst) + exp(v)) in place, stable (max shift; -inf on both sides stays -inf)"""
-    a, b = dst.float(), v.float()
-    m = torch.maximum(a, b)
-    mf = torch.where(torch.isfinite(m), m, torch.zeros_like(m))
-    r = mf + torch.log(torch.exp(a - mf) + torch.exp(b - mf))
-    dst.copy_(torch.where(torch.isneginf(m), m, r).to(dst.dtype))
+def _scratch(workspace, name, shape, like, dtype=None):
+    dtype = dtype or like.dtype
+    if workspace is None:                         # legacy callers without constructed allocation bindings
+        return torch.empty(shape, dtype=dtype, device=like.device)
+    value = workspace[name]
+    if dtype == torch.bool:
+        value = value.view(torch.bool)             # packed byte mask inside a declared int32 allocation
+    elif value.dtype != dtype:
+        raise ValueError(f"{name}: workspace dtype {value.dtype} differs from {dtype}")
+    return value.reshape(-1).narrow(0, 0, _numel(shape)).view(shape)
 
 
-def lse_couple_(o_acc, l_acc, o, l, pos):
-    """(o_acc, l_acc) <- the merge of the normalized partial (o_acc, l_acc) with (o, l) in place: weights
-    exp(l_* - logsumexp); l_* hold t's dims `pos` (-inf: an empty part, weight 0)"""
-    a, b = l_acc.float(), l.float()
-    m = torch.maximum(a, b)
-    mf = torch.where(torch.isfinite(m), m, torch.zeros_like(m))
-    ea, eb = torch.exp(a - mf), torch.exp(b - mf)
-    s = ea + eb
-    live = s > 0
-    ss = torch.where(live, s, torch.ones_like(s))
-    bs = [o_acc.shape[d] if d in pos else 1 for d in range(o_acc.dim())]
-    wa, wb = (ea / ss).reshape(bs), (eb / ss).reshape(bs)
-    o_acc.copy_((o_acc.float() * wa + torch.nan_to_num(o.float()) * wb).to(o_acc.dtype))
-    l_acc.copy_(torch.where(live, mf + torch.log(ss), torch.full_like(ss, -float("inf"))).to(l_acc.dtype))
+def lse_fold_(dst, v, workspace=None):
+    """Stable log-sum-exp using declared fp32 temporaries; two -inf contributions remain -inf."""
+    a, b, m = (_scratch(workspace, f"merge:{name}", dst.shape, dst, torch.float32) for name in ("a", "b", "m"))
+    a.copy_(dst)
+    b.copy_(v)
+    torch.maximum(a, b, out=m)
+    m.nan_to_num_(nan=0.0, posinf=0.0, neginf=0.0)
+    a.sub_(m).exp_()
+    b.sub_(m).exp_()
+    a.add_(b).log_().add_(m)
+    dst.copy_(a)
 
 
-def couple_put(runs, pos, o_acc, l_acc, o_val, l_val):
-    """lse_couple_ of the dense pieces (o_val, l_val) of a sub-region into the accumulators holding the tile; `runs`
-    are t's region runs (RegionCopy.runs), L's dims take the runs at `pos`"""
+def lse_couple_(o_acc, l_acc, o, l, pos, workspace=None):
+    """Merge normalized partials with their statistics, reusing declared fp32 intermediates."""
+    a, b, m, total = (_scratch(workspace, f"merge:{name}", l_acc.shape, l_acc, torch.float32)
+                      for name in ("a", "b", "m", "s"))
+    value = _scratch(workspace, "merge:value", o_acc.shape, o_acc, torch.float32)
+    empty = _scratch(workspace, "merge:mask", l_acc.shape, l_acc, torch.bool)
+    a.copy_(l_acc)
+    b.copy_(l)
+    torch.maximum(a, b, out=m)
+    m.nan_to_num_(nan=0.0, posinf=0.0, neginf=0.0)
+    a.sub_(m).exp_()
+    b.sub_(m).exp_()
+    torch.add(a, b, out=total)
+    torch.gt(total, 0, out=empty)
+    empty.logical_not_()
+    total.masked_fill_(empty, 1)
+    a.div_(total)
+    b.div_(total)
+    shape = [o_acc.shape[d] if d in pos else 1 for d in range(o_acc.dim())]
+    o_acc.mul_(a.reshape(shape))
+    value.copy_(o).nan_to_num_().mul_(b.reshape(shape))
+    o_acc.add_(value)
+    l_acc.copy_(m).add_(total.log_()).masked_fill_(empty, -float("inf"))
+
+
+def couple_put(runs, pos, o_acc, l_acc, o_val, l_val, workspace=None):
+    """Merge corresponding value/statistic pieces using the saved region runs."""
     for combo in itertools.product(*runs):
         do, vo, dl, vl = o_acc, o_val, l_acc, l_val
         for d, (t_off, ln, s_off) in enumerate(combo):
@@ -117,7 +140,7 @@ def couple_put(runs, pos, o_acc, l_acc, o_val, l_val):
             if d in pos:
                 j = pos.index(d)
                 dl, vl = dl.narrow(j, t_off, ln), vl.narrow(j, s_off, ln)
-        lse_couple_(do, dl, vo, vl, pos)
+        lse_couple_(do, dl, vo, vl, pos, workspace)
 
 
 def take_region(g, t, x, tile, sub):
@@ -125,60 +148,42 @@ def take_region(g, t, x, tile, sub):
 
 
 # ----------------------------------------------------------------------------------------------- transfers
-LIB = ("all_gather", "reduce_scatter", "all_reduce")
-
-
 class XferExec:
-    """one rank's execution of a Transfer (mesh/transfer.py) between its source and destination tiles"""
+    """Bind a rank's constructed collective/copy program and its arena workspaces."""
 
-    def __init__(self, g: Graph, tr, rank: int):
-        self.g, self.tr, self.rank = g, tr, rank
-        mesh = g.mesh
-        self.src_reg, self.dst_reg = owned(g, tr.src, rank), owned(g, tr.dst, rank)
-        self.G = tr.group
-        self.grp = mesh.group(rank, self.G) if self.G else (rank,)
-        self.pg = groups(mesh, rank)[self.G] if self.G else None
-        self.embed_off = any(mesh.coord(rank, u) != 0 for u in tr.embed)
-        self.merge = bool(tr.merge_dims)
-        if tr.merge and tr.merge not in ("sum", "lse", "max"):
-            raise NotImplementedError(f"{tr.tensor}: unsupported transfer merge {tr.merge}")
-        # an lse partial is merged at the receiver: never a library sum collective.  The statistic itself folds alone
-        # (log-sum-exp); an attention output's parts are rescaled by their statistic's parts (coupled: the
-        # statistic's pieces travel with the output's, run(lsrc=the statistic's partial source))
-        self.lse = self.merge and tr.merge == "lse"
-        self.couple = coupled_stat(g, tr.tensor) if self.lse else None
-        self.lib = tr.pattern in LIB and not self.lse and all(st.kind != "S" or st.dist.kind == "block"
-                                                              for lay in (tr.src, tr.dst) for _, st in lay.per_unit)
-        own = intersect(self.dst_reg, self.src_reg)
-        self.own = (RegionCopy(self.src_reg, own), RegionCopy(self.dst_reg, own)) if own is not None else None
-        if self.lib and tr.pattern == "all_gather":
-            self.parts = [RegionCopy(self.dst_reg, owned(g, tr.src, q)) for q in self.grp]
-        elif self.lib and tr.pattern == "reduce_scatter":
-            self.parts = [RegionCopy(self.src_reg, owned(g, tr.dst, q)) for q in self.grp]
-        elif not self.lib:
-            self.send = [[RegionCopy(self.src_reg, m.region) for m in tr.moves if m.src == rank and m.dst == q] for q in self.grp]
-            self.recv = [[(RegionCopy(self.dst_reg, m.region), m.region) for m in tr.moves if m.dst == rank and m.src == q]
-                         for q in self.grp]
-            self.send_n = [sum(_numel(rc.shape) for rc in ps) for ps in self.send]
-            self.recv_n = [sum(_numel(rc.shape) for rc, _ in ps) for ps in self.recv]
+    def __init__(self, g: Graph, tr, rank: int, *, spec=None, workspace=None):
+        from autokernel.mesh.transfer import execution_spec
+        spec = execution_spec(g, tr, rank) if spec is None else spec
+        self.g, self.tr, self.rank, self.workspace = g, tr, rank, workspace
+        self.G, self.grp = tuple(spec["group"]), tuple(spec["ranks"])
+        self.pg = groups(g.mesh, rank)[self.G] if self.G else None
+        self.embed_off, self.merge, self.lse = spec["embed_off"], spec["merge"], spec["lse"]
+        self.couple, self.lib = spec["couple"], spec["lib"]
+        self.own = tuple(RegionCopy(spec=rc) for rc in spec["own"]) if spec["own"] else None
+        self.parts = tuple(RegionCopy(spec=rc) for rc in spec.get("parts", ()))
+        for name in ("send", "recv", "lsend", "lrecv"):
+            setattr(self, name, tuple(tuple(RegionCopy(spec=rc) for rc in ps) for ps in spec.get(name, ())))
+            setattr(self, name + "_n", list(spec.get(name + "_n", ())))
         if self.couple:
-            L = self.couple
-            self.pos = stat_dims(g, tr.tensor, L)
-            keep = set(g.tensors[L].axes)
-            leaves = keep | {lf for ax in keep for lf in g.leaf_axes(ax)}       # a shard names a composite's leaf
-            # Disjoint source slices of a value axis (e.g. attention's d) carry the same statistic but must
-            # accumulate it independently: merging one slice must not change another slice's normalization.
-            self.broadcast_stat = any(st.kind == "S" and st.axis not in leaves for _, st in tr.src.per_unit)
+            self.pos, self.broadcast_stat = tuple(spec["pos"]), spec["broadcast_stat"]
+            self.acc_shape, self.stat_shape = tuple(spec["acc_shape"]), tuple(spec["stat_shape"])
+            self.lown = RegionCopy(spec=spec["lown"]) if spec["lown"] else None
 
-            def rs(reg):
-                return tuple((ax, r) for ax, r in reg if ax in keep)
-            self.lsend = [[RegionCopy(rs(self.src_reg), rs(m.region)) for m in tr.moves if m.src == rank and m.dst == q]
-                          for q in self.grp]
-            self.lrecv = [[RegionCopy(rs(self.dst_reg), rs(m.region)) for m in tr.moves if m.dst == rank and m.src == q]
-                          for q in self.grp]
-            self.lsend_n = [sum(_numel(rc.shape) for rc in ps) for ps in self.lsend]
-            self.lrecv_n = [sum(_numel(rc.shape) for rc in ps) for ps in self.lrecv]
-            self.lown = RegionCopy(rs(self.src_reg), rs(own)) if own is not None else None
+    def _take(self, name, rc, src):
+        out = _scratch(self.workspace, name, rc.shape, src) if any(len(rs) > 1 for rs in rc.runs) else None
+        return rc.take(src, out=out)
+
+    def _exchange(self, src, send, send_n, recv_n, prefix=""):
+        packed = _scratch(self.workspace, prefix + "send", (sum(send_n),), src)
+        received = _scratch(self.workspace, prefix + "recv", (sum(recv_n),), src)
+        off = 0
+        for ps in send:
+            for rc in ps:
+                n = _numel(rc.shape)
+                rc.take(src, out=packed[off:off + n].view(rc.shape))
+                off += n
+        dist.all_to_all_single(received, packed, recv_n, send_n, group=self.pg)
+        return received
 
     def run(self, src, dst, lsrc=None):
         tr = self.tr
@@ -190,27 +195,27 @@ class XferExec:
                 raise RuntimeError(f"{tr.tensor}: coupled lse merge without {self.couple}'s partial source")
             return self._run_coupled(src, dst, lsrc)
         if tr.pattern in ("identity", "slice", "embed") or not self.G:
-            dst.copy_(self.own[0].take(src).reshape(dst.shape))
+            self.own[0].take(src, out=dst)
             return
         if self.lib and tr.pattern == "all_reduce":
             dst.copy_(src)
             dist.all_reduce(dst, op=dist.ReduceOp.MAX if tr.merge == "max" else dist.ReduceOp.SUM, group=self.pg)
             return
         if self.lib and tr.pattern == "all_gather":
-            tmp = torch.empty((len(self.grp),) + tuple(src.shape), dtype=src.dtype, device=src.device)
-            dist.all_gather_into_tensor(tmp, src.contiguous(), group=self.pg)
+            tmp = _scratch(self.workspace, "exchange", (len(self.grp), *src.shape), src)
+            if not src.is_contiguous():
+                src = _scratch(self.workspace, "source", src.shape, src).copy_(src)
+            dist.all_gather_into_tensor(tmp, src, group=self.pg)
             for j, rc in enumerate(self.parts):
                 rc.put(dst, tmp[j])
             return
         if self.lib and tr.pattern == "reduce_scatter":
-            chunks = torch.stack([rc.take(src).contiguous() for rc in self.parts]).contiguous()
+            chunks = _scratch(self.workspace, "exchange", (len(self.grp), *dst.shape), src)
+            for j, rc in enumerate(self.parts):
+                rc.take(src, out=chunks[j])
             dist.reduce_scatter_tensor(dst, chunks, op=dist.ReduceOp.MAX if tr.merge == "max" else dist.ReduceOp.SUM, group=self.pg)
             return
-        # generic: pieces over the subgroup
-        sbuf = torch.cat([rc.take(src).reshape(-1) for ps in self.send for rc in ps]) if sum(self.send_n) else \
-            torch.empty(0, dtype=src.dtype, device=src.device)
-        rbuf = torch.empty(sum(self.recv_n), dtype=src.dtype, device=src.device)
-        dist.all_to_all_single(rbuf, sbuf.contiguous(), self.recv_n, self.send_n, group=self.pg)
+        rbuf = self._exchange(src, self.send, self.send_n, self.recv_n)
         mode = tr.merge if self.merge else False
         if self.merge:
             if tr.merge in ("lse", "max"):
@@ -218,46 +223,40 @@ class XferExec:
             else:
                 dst.zero_()
             if self.own is not None:
-                self.own[1].put(dst, self.own[0].take(src), add=mode)
+                self.own[1].put(dst, self._take("own", self.own[0], src), add=mode, workspace=self.workspace)
         elif self.own is not None:
-            self.own[1].put(dst, self.own[0].take(src))
+            self.own[1].put(dst, self._take("own", self.own[0], src))
         off = 0
         for ps in self.recv:
-            for rc, _ in ps:
+            for rc in ps:
                 n = _numel(rc.shape)
-                rc.put(dst, rbuf[off:off + n].view(rc.shape), add=mode)
+                rc.put(dst, rbuf[off:off + n].view(rc.shape), add=mode, workspace=self.workspace)
                 off += n
 
 
     def _run_coupled(self, src, dst, lsrc):
         """the output's and its statistic's pieces exchanged over the subgroup (two all_to_all_single), merged in fp32
         with lse weights (own part first, then every received part)"""
-        def a2a(x, send, send_n, recv_n):
-            sb = torch.cat([rc.take(x).reshape(-1) for ps in send for rc in ps]) if sum(send_n) else \
-                torch.empty(0, dtype=x.dtype, device=x.device)
-            rb = torch.empty(sum(recv_n), dtype=x.dtype, device=x.device)
-            dist.all_to_all_single(rb, sb.contiguous(), recv_n, send_n, group=self.pg)
-            return rb
-        ro = a2a(src, self.send, self.send_n, self.recv_n)
-        rl = a2a(lsrc, self.lsend, self.lsend_n, self.lrecv_n)
-        oacc = torch.zeros(dst.shape, dtype=torch.float32, device=dst.device)
+        ro = self._exchange(src, self.send, self.send_n, self.recv_n)
+        rl = self._exchange(lsrc, self.lsend, self.lsend_n, self.lrecv_n, "l")
+        oacc = _scratch(self.workspace, "oacc", self.acc_shape, dst, torch.float32).zero_()
+        lacc = _scratch(self.workspace, "lacc", self.stat_shape, dst, torch.float32).fill_(-float("inf"))
         pos = tuple(range(dst.dim())) if self.broadcast_stat else self.pos
-        lacc = torch.full(tuple(dst.shape[d] for d in pos), -float("inf"), dtype=torch.float32, device=dst.device)
 
         def put(runs, ov, lv):
             if self.broadcast_stat:
                 shape = [ov.shape[d] if d in self.pos else 1 for d in range(ov.dim())]
                 lv = lv.reshape(shape).expand(ov.shape)
-            couple_put(runs, pos, oacc, lacc, ov, lv)
+            couple_put(runs, pos, oacc, lacc, ov, lv, self.workspace)
         if self.own is not None:
-            put(self.own[1].runs, self.own[0].take(src), self.lown.take(lsrc))
+            put(self.own[1].runs, self._take("own", self.own[0], src), self._take("lown", self.lown, lsrc))
         off = offl = 0
         for ps, pls in zip(self.recv, self.lrecv):
-            for (rc, _), rcl in zip(ps, pls):
+            for rc, rcl in zip(ps, pls):
                 n, nl = _numel(rc.shape), _numel(rcl.shape)
                 put(rc.runs, ro[off:off + n].view(rc.shape), rl[offl:offl + nl].view(rcl.shape))
                 off, offl = off + n, offl + nl
-        dst.copy_(oacc.to(dst.dtype))
+        dst.copy_(oacc)
 
 
 def _numel(shape):

@@ -7,12 +7,17 @@ from gurobipy import GRB
 from autokernel.mesh.ir import alloc_bytes, bytes_local
 from autokernel.mesh.ledger import live_segments, serial_scratch, workspace_groups
 from autokernel.mesh.schedule import BLOCKING_KINDS, MEM_MODEL, checked_tensors, resident_bytes_per_elt
+from autokernel.price.frag import _cost, _priced
 from autokernel.search.mesh_problem import _view_uses, async_segments, input_storage_conflicts, serial_input_conflicts, wait_conflicts
 
 US, GB = 1e6, 1e-9
 
 
 def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, pool=0, hint=None):
+    from dataclasses import replace
+    for c in p.cands:
+        c.frag = _priced(c.frag, c.time, c.link)
+    p.xfers = [replace(xf, frag=_priced(xf.frag, xf.time)) for xf in p.xfers]
     g = p.g
     S_ = len(p.seq)
     m = gp.Model("autokernel")
@@ -48,9 +53,10 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
     for op, idx in p.by_op.items():
         m.addConstr(gp.quicksum(x[i] for i in idx) == (use[op] if op in use else 1), name=f"cover[{op}]")
     for i, c in enumerate(p.cands):
-        comp[c.seg] += c.time * US * x[i]
-        if c.link:
-            comm[c.seg] += c.link * US * x[i]
+        compute, link = _cost(c)
+        comp[c.seg] += compute * US * x[i]
+        if link:
+            comm[c.seg] += link * US * x[i]
         if getattr(c, "mem", 0) and (c.frag is None or c.frag.steps is None):
             mem[c.seg] += c.mem * GB * x[i]                  # a serial op's staging buffers
     scratch = [(i, serial_scratch(c.frag)) for i, c in enumerate(p.cands) if c.frag is not None and c.frag.steps is not None]
@@ -227,15 +233,16 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
             persist += b * y[i]
             continue
         b = xf.bytes_dst * GB
+        duration, _ = _cost(xf)
         if xf.real.kind in BLOCKING_KINDS:
-            comp[xf.place.seg] += xf.time * US * y[i]
+            comp[xf.place.seg] += duration * US * y[i]
         else:
             issue, _ = async_segments(p, xf)           # (periodic layer problems wrap weight prefetches)
             n = len(issue)
             gamma_at = getattr(p, "gamma_at", None)          # optional: per (victim class, interferer) contention
             for s in issue:
-                comm[s] += xf.time * p.scale * US / n * y[i]
-                comp[s] += ((gamma_at(s, xf) if gamma_at else p.gamma) - 1) * xf.time * US / n * y[i]
+                comm[s] += duration * p.scale * US / n * y[i]
+                comp[s] += ((gamma_at(s, xf) if gamma_at else p.gamma) - 1) * duration * US / n * y[i]
         if xf.frag is not None:
             for buf in xf.frag.buffers:
                 live = live_segments(buf, xf.frag.place, S_)
@@ -311,22 +318,37 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
     if m.SolCount == 0:
         return None
     from autokernel.search.mesh_problem import STEP_OVERHEAD          # one CUDA-graph launch per step (constant: optimum unchanged)
-    sol = dict(obj=m.ObjVal / US + STEP_OVERHEAD, gap=m.MIPGap, secs=m.Runtime, status=m.Status, nvars=m.NumVars,
-               ncons=m.NumConstrs)
-    sol["pick"] = {op: next(i for i in idx if x[i].X > 0.5) for op, idx in p.by_op.items()
-                   if op not in use or use[op].X > 0.5}
-    sol["res"] = {w: next(j for j in range(len(lays)) if z[w, j].X > 0.5) for w, lays in p.resident.items()}
-    sol["real"] = {k: next((i for i in by_need.get(k, []) if y[i].X > 0.5), None) for k in p.needs if need[k].X > 0.5}
-    sol["keep"] = {k for k, v in keep.items() if v.X > 0.5}
-    sol["ext"] = {t for t, v in ext.items() if v.X > 0.5}
-    sol["recompute"] = set()  # recomputes are ordinary selected candidates in the fixed graph
-    sol["t"] = [v.X / US for v in ts]
-    sol["mem"] = [e.getValue() / GB for e in mem]                    # bytes per segment
-    sol["persist"] = persist.getValue() / GB                         # bytes held for the whole step (one layer)
-    sol["comp"] = [e.getValue() / US for e in comp]
-    sol["comm"] = [e.getValue() / US for e in comm]
-    sol["programs"] = [j for j, pc in enumerate(getattr(p, "programs", ())) if x[pc.candidate].X > 0.5]
-    return sol
+    from autokernel.runtime.lower import lower
+    from autokernel.search.export import from_solution
+    from autokernel.search.replay import replay
+
+    def value(expr):
+        return expr.getConstant() + sum(expr.getCoeff(i) * expr.getVar(i).Xn for i in range(expr.size()))
+
+    best = None
+    for number in range(min(pool or 1, m.SolCount)):
+        m.Params.SolutionNumber = number
+        sol = dict(obj=m.PoolObjVal / US + STEP_OVERHEAD, gap=m.MIPGap, secs=m.Runtime, status=m.Status,
+                   nvars=m.NumVars, ncons=m.NumConstrs)
+        sol["pick"] = {op: next(i for i in idx if x[i].Xn > 0.5) for op, idx in p.by_op.items()
+                       if op not in use or use[op].Xn > 0.5}
+        sol["res"] = {w: next(j for j in range(len(lays)) if z[w, j].Xn > 0.5) for w, lays in p.resident.items()}
+        sol["real"] = {k: next((i for i in by_need.get(k, []) if y[i].Xn > 0.5), None) for k in p.needs if need[k].Xn > 0.5}
+        sol["keep"] = {k for k, v in keep.items() if v.Xn > 0.5}
+        sol["ext"] = {t for t, v in ext.items() if v.Xn > 0.5}
+        sol["recompute"] = set()
+        sol["t"] = [v.Xn / US for v in ts]
+        sol["mem"] = [value(e) / GB for e in mem]
+        sol["persist"] = value(persist) / GB
+        sol["comp"] = [value(e) / US for e in comp]
+        sol["comm"] = [value(e) / US for e in comm]
+        sol["programs"] = [j for j, pc in enumerate(getattr(p, "programs", ())) if x[pc.candidate].Xn > 0.5]
+        program = lower(g, from_solution(p, sol))
+        replay(program, p, sol, mem_model)
+        if best is None:
+            best = sol
+    return best
+
 
 
 def describe(p, sol):

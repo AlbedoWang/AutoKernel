@@ -79,11 +79,7 @@ class Frag:
 
 
 def xfer_frag(g, tensor, src, dst, real, p_seg, cons_segs, phases, periodic=False, phase=None):
-    """Construct a materialized block transfer or free view; no GPU or executor state is needed.
-
-    The destination declaration is shared with the MILP and arena assembly. XferExec's internal library workspaces
-    are not arena buffers yet; migrating those allocations is a separate part of the full ledger.
-    """
+    """Construct a block transfer, its per-rank copy program and declared buffers without executor state."""
     if real.kind not in ("ident", "lib", "async", "lamport_ag"):
         raise Illegal(f"{tensor}: {real.kind} requires an edge program")
     tr = derive_transfer(g, tensor, src, dst)
@@ -131,6 +127,22 @@ def xfer_frag(g, tensor, src, dst, real, p_seg, cons_segs, phases, periodic=Fals
         args += [("views", views), ("allocations", tuple(allocations))]
         buffers += tuple(BufferSpec(name, alloc_bytes(g, dst), space, ("run",))
                          for name, _, _, space in allocations if name != "dst")
+    elif not tr.identity:
+        import math
+        from autokernel.mesh.ir import DTYPE_BYTES
+        from autokernel.mesh.transfer import execution_spec
+        from autokernel.runtime.alloc import _ceil
+        execution = tuple(execution_spec(g, tr, rank) for rank in range(g.mesh.world))
+        sizes = {}
+        for spec in execution:
+            for name, shape, dtype in spec["allocations"]:
+                sizes[name, dtype] = max(sizes.get((name, dtype), 0), math.prod(shape))
+        allocations = tuple((name, (size,), dtype, "local") for (name, dtype), size in sorted(sizes.items()))
+        execution = tuple(json.loads(json.dumps(execution)))
+        args += [("execution", execution), ("allocations", allocations)]
+        lifetime = ("seg", min((*place.issue, place.seg)), max((*place.issue, place.seg)))
+        buffers += tuple(BufferSpec(name, _ceil(math.prod(shape) * DTYPE_BYTES[dtype]), space, lifetime)
+                         for name, shape, dtype, space in allocations)
     key = (tensor, phase or phases[first], str(src), str(dst),
            (real.kind, real.depth, real.chunks, real.deferred, real.sync), p_seg, first, last)
     return Frag("xfer", key, place, tuple(ins), (Port(tensor, dst),),

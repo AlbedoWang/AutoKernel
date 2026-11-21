@@ -250,8 +250,9 @@ def _link_frags(g, parts, plan, interior):
         end = retained.get((f.key[0], f.key[1], f.outs[0].layout, f.outs[0].mode))
         if end is not None:
             placement = replace(placement, live=tuple(dict.fromkeys((*placement.live, *range(first, end + 1)))))
-        return replace(f, key=(*f.key[:5], producer, first, last),
-                       place=placement)
+        buffers = tuple(replace(b, live=("seg", min((*placement.issue, placement.seg)), max((*placement.issue, placement.seg))))
+                        if b.live[0] == "seg" else b for b in f.buffers)
+        return replace(f, key=(*f.key[:5], producer, first, last), place=placement, buffers=buffers)
 
     for ren, data, names in parts:
         if not data.get("frags"):

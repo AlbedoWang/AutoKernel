@@ -272,3 +272,80 @@ def check_coverage(g: Graph, tr: Transfer):
                 if intersect(regs[i], regs[j]) is not None:
                     raise AssertionError(f"{tr.tensor} r{r}: overlapping pieces")
     del names
+
+
+def execution_spec(g: Graph, tr: Transfer, rank: int):
+    """Freeze one rank's library path, region copies and scratch shapes before runtime binding."""
+    import math
+    from autokernel.mesh.partial import coupled_stat, stat_dims
+    from autokernel.mesh.regions import region_copy
+    from autokernel.mesh.shapes import tile_shape
+    src, dst = owned(g, tr.src, rank), owned(g, tr.dst, rank)
+    grp = g.mesh.group(rank, tr.group) if tr.group else (rank,)
+    own = intersect(dst, src)
+    lse = bool(tr.merge_dims) and tr.merge == "lse"
+    couple = coupled_stat(g, tr.tensor) if lse else None
+    lib = tr.pattern in ("all_gather", "reduce_scatter", "all_reduce") and not lse and all(
+        st.kind != "S" or st.dist.kind == "block" for lay in (tr.src, tr.dst) for _, st in lay.per_unit)
+    spec = dict(group=tr.group, ranks=grp, embed_off=any(g.mesh.coord(rank, u) != 0 for u in tr.embed),
+                merge=bool(tr.merge_dims), lse=lse, couple=couple, lib=lib,
+                own=(region_copy(src, own), region_copy(dst, own)) if own is not None else None)
+    allocations = []
+    dtype = g.tensors[tr.tensor].dtype
+
+    def alloc(name, shape, dt=dtype):
+        allocations.append((name, tuple(shape), dt))
+
+    def packed(name, desc, dt=dtype):
+        if desc is not None and any(len(rs) > 1 for rs in desc["runs"]):
+            alloc(name, desc["shape"], dt)
+
+    def counts(parts):
+        return tuple(sum(math.prod(rc["shape"]) for rc in ps) for ps in parts)
+
+    if lib and tr.pattern == "all_gather":
+        spec["parts"] = tuple(region_copy(dst, owned(g, tr.src, q)) for q in grp)
+        alloc("source", tile_shape(g, tr.src))
+        alloc("exchange", (len(grp), *tile_shape(g, tr.src)))
+    elif lib and tr.pattern == "reduce_scatter":
+        spec["parts"] = tuple(region_copy(src, owned(g, tr.dst, q)) for q in grp)
+        alloc("exchange", (len(grp), *tile_shape(g, tr.dst)))
+    elif not lib:
+        spec["send"] = tuple(tuple(region_copy(src, m.region) for m in tr.moves if m.src == rank and m.dst == q) for q in grp)
+        spec["recv"] = tuple(tuple(region_copy(dst, m.region) for m in tr.moves if m.dst == rank and m.src == q) for q in grp)
+        spec["send_n"], spec["recv_n"] = counts(spec["send"]), counts(spec["recv"])
+        alloc("send", (sum(spec["send_n"]),))
+        alloc("recv", (sum(spec["recv_n"]),))
+        packed("own", spec["own"][0] if own is not None else None)
+    pieces = ([spec["own"][1]] if own is not None else []) + [rc for ps in spec.get("recv", ()) for rc in ps]
+    size = max((math.prod(rc["shape"]) for rc in pieces), default=0)
+    if couple:
+        keep = set(g.tensors[couple].axes)
+        leaves = keep | {lf for ax in keep for lf in g.leaf_axes(ax)}
+        spec["pos"] = tuple(stat_dims(g, tr.tensor, couple))
+        spec["broadcast_stat"] = any(st.kind == "S" and st.axis not in leaves for _, st in tr.src.per_unit)
+        stats = lambda reg: tuple((ax, ranges) for ax, ranges in reg if ax in keep)
+        spec["lsend"] = tuple(tuple(region_copy(stats(src), stats(m.region)) for m in tr.moves if m.src == rank and m.dst == q) for q in grp)
+        spec["lrecv"] = tuple(tuple(region_copy(stats(dst), stats(m.region)) for m in tr.moves if m.dst == rank and m.src == q) for q in grp)
+        spec["lsend_n"], spec["lrecv_n"] = counts(spec["lsend"]), counts(spec["lrecv"])
+        spec["lown"] = region_copy(stats(src), stats(own)) if own is not None else None
+        ltype = g.tensors[couple].dtype
+        alloc("lsend", (sum(spec["lsend_n"]),), ltype)
+        alloc("lrecv", (sum(spec["lrecv_n"]),), ltype)
+        packed("lown", spec["lown"], ltype)
+        shape = tile_shape(g, tr.dst)
+        spec["acc_shape"] = shape
+        spec["stat_shape"] = shape if spec["broadcast_stat"] else tuple(shape[d] for d in spec["pos"])
+        alloc("oacc", shape, "fp32")
+        alloc("lacc", spec["stat_shape"], "fp32")
+        lp = ([spec["lown"]] if spec["lown"] else []) + [rc for ps in spec["lrecv"] for rc in ps]
+        ns = size if spec["broadcast_stat"] else max((math.prod(rc["shape"]) for rc in lp), default=0)
+        for name in ("merge:m", "merge:a", "merge:b", "merge:s"):
+            alloc(name, (ns,), "fp32")
+        alloc("merge:value", (size,), "fp32")
+        alloc("merge:mask", ((ns + 3) // 4,), "int32")
+    elif lse:
+        for name in ("merge:m", "merge:a", "merge:b"):
+            alloc(name, (size,), "fp32")
+    spec["allocations"] = tuple(allocations)
+    return spec

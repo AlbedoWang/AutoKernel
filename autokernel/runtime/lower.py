@@ -170,6 +170,15 @@ class Lowering:
                 self.edge_buffer(frag, buf.name, name, (min(lifetime), max(lifetime)), "state")
                 args["workspace"][buf.name] = name
             self.uses_symm = True
+        elif "execution" in call:
+            args["workspace"] = {}
+            for buf in frag.buffers:
+                if buf.name == "dst":
+                    continue
+                name = f"{bid}:{buf.name}"
+                lifetime = live_segments(buf, frag.place, self.S)
+                self.edge_buffer(frag, buf.name, name, (min(lifetime), max(lifetime)), "staging")
+                args["workspace"][buf.name] = name
         deps = [stask] if stask else []
         if len(frag.ins) > 1:
             stat = frag.ins[1]

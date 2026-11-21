@@ -25,6 +25,7 @@ from autokernel.mesh import candidates as C
 from autokernel.mesh.ir import Graph, Illegal, Layout, S, Tiling, alloc_bytes, bytes_local, layout_of, replicated
 from autokernel.price.leaf import contention, op_time
 from autokernel.price.transfer import local_view_time, transfer_time
+from autokernel.price.frag import _cost
 
 from autokernel.search.caps import STREAM_CHUNKS, caps, edge_layout, legal, limit_op, mode_cap, source_matches
 from autokernel.price.steps import edge_time
@@ -602,8 +603,9 @@ def _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail):
                 fail(f"{n}: cluster candidate {ci} not picked by its member {o}")
     for ci in set(pick.values()):                       # a multi-op candidate is paid once (as in the MILP)
         c = p.cands[ci]
-        comp[c.seg] += c.time
-        comm[c.seg] += c.link
+        compute, link = _cost(c)
+        comp[c.seg] += compute
+        comm[c.seg] += link
         if c.frag is None or c.frag.steps is None:
             mem[c.seg] += getattr(c, "mem", 0)
     scratch = [serial_scratch(p.cands[ci].frag) for ci in chosen_cands]
@@ -667,13 +669,15 @@ def _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail):
             for s in range(S_):
                 mem[s] += b
             continue
+        duration, _ = _cost(x)
         if x.real.kind in BLOCKING_KINDS:
-            comp[x.place.seg] += x.time
+            comp[x.place.seg] += duration
         else:
             issue, _ = async_segments(p, x)
             for s in issue:
-                comm[s] += x.time * p.scale / len(issue)
-                comp[s] += (p.gamma - 1) * x.time / len(issue)
+                comm[s] += duration * p.scale / len(issue)
+                gamma = p.gamma_at(s, x) if getattr(p, "gamma_at", None) else p.gamma
+                comp[s] += (gamma - 1) * duration / len(issue)
         if x.frag is not None:
             for b in x.frag.buffers:
                 live = set(live_segments(b, x.frag.place, S_))
@@ -714,8 +718,7 @@ def _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail):
             comp[min(bwd_segs)] += c.time
     if any(x > p.mem_cap * (1 + 1e-9) for x in mem):
         fail(f"memory {max(mem) / 1e9:.2f} GB over cap")
-    # interval semantics: comm hidden anywhere in its window -> per-segment max is an upper bound of the
-    # interval rows' optimum; use the segment max (exact when windows do not overlap)
+    # The MILP includes length-one intervals, so every segment is bounded by both compute and communication.
     t_tot = sum(max(comp[s], comm[s]) for s in range(S_)) + STEP_OVERHEAD      # + one CUDA-graph launch per step
     if return_detail:
         return t_tot, dict(comp=comp, comm=comm, mem=mem)
