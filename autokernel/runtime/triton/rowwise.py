@@ -15,25 +15,25 @@ LIMIT = 2_000_000
 
 
 @triton.jit
-def k_rmsnorm_fwd(X, X2, X3, G, Y, RSTD, FLAGS, ERR, PTAB, N, sxm, sym, eps, SRC_N: tl.constexpr, HAS_X3: tl.constexpr,
+def k_rmsnorm_fwd(X, X2, X3, G, Y, RSTD, FLAGS, ERR, PTAB, N, sxm, sym, eps, SRC_N: tl.constexpr, N_EXTRA: tl.constexpr,
                   HAS_G: tl.constexpr, SYNC: tl.constexpr, R: tl.constexpr, W: tl.constexpr, BN: tl.constexpr,
                   ONE_PASS: tl.constexpr, LIMIT: tl.constexpr):
-    """x = X[row] (+ X2[row] if SRC_N == 2: a peer's partial read in place) (+ X3[row] if HAS_X3: a replicated
-    residual); y = x * rstd * g.
-    SYNC 1: spin until FLAGS[0] >= 1 (a stream mem-op from the peer signalled its partial complete).
+    """x = X[row] + sum(X2 peers) + sum(X3 replicated residuals); y = x * rstd * g.
+    SYNC 1: spin until every peer's flag is set (stream mem-ops signal their partials complete).
     SYNC 2: in-kernel epoch barrier, no host/stream sync at all: FLAGS = [W-1 peer slots | my epoch | done
     counter]; program 0 release-stores epoch+1 into every peer's slot for me (PTAB = peer flag addresses),
     every program acquire-spins on its own slots, and the last program to finish advances the epoch
     (CUDA-graph safe: the epoch lives on the device)."""
     row = tl.program_id(0)
     if SYNC == 1:
-        fl_ = tl.load(FLAGS, volatile=True)
-        it_ = tl.load(ERR, volatile=True) * LIMIT
-        while (fl_ < 1) & (it_ < LIMIT):
-            fl_ = tl.load(FLAGS, volatile=True)
-            it_ += 1
-        if it_ >= LIMIT:
-            tl.atomic_xchg(ERR, 1)
+        for j in tl.static_range(SRC_N - 1):
+            fl_ = tl.load(FLAGS + j, volatile=True)
+            it_ = tl.load(ERR, volatile=True) * LIMIT
+            while (fl_ < 1) & (it_ < LIMIT):
+                fl_ = tl.load(FLAGS + j, volatile=True)
+                it_ += 1
+            if it_ >= LIMIT:
+                tl.atomic_xchg(ERR, 1)
     if SYNC == 2:
         ep_ = tl.load(FLAGS + (W - 1)) + 1
         if row == 0:
@@ -59,18 +59,16 @@ def k_rmsnorm_fwd(X, X2, X3, G, Y, RSTD, FLAGS, ERR, PTAB, N, sxm, sym, eps, SRC
                     tl.atomic_xchg(ERR, 1)
                 fl_ = tl.atomic_add(FLAGS + sl, 0, sem="acquire", scope="sys")
     xr = X + row * sxm
-    x2r = X2 + row * sxm
-    x3r = X3 + row * sxm
     if ONE_PASS:
         # the whole row fits one block: every source is read exactly once (a remote source costs one NVLink
         # round trip instead of 2 x N/BN), the row stays in registers between the statistic and the normalize
         cols = tl.arange(0, BN)
         m = cols < N
         x = tl.load(xr + cols, mask=m, other=0.0).to(tl.float32)
-        if SRC_N == 2:
-            x += tl.load(x2r + cols, mask=m, other=0.0, cache_modifier=".cg").to(tl.float32)
-        if HAS_X3:
-            x += tl.load(x3r + cols, mask=m, other=0.0).to(tl.float32)
+        for j in tl.static_range(SRC_N - 1):
+            x += tl.load(X2[j] + row * sxm + cols, mask=m, other=0.0, cache_modifier=".cg").to(tl.float32)
+        for j in tl.static_range(N_EXTRA):
+            x += tl.load(X3[j] + row * sxm + cols, mask=m, other=0.0).to(tl.float32)
         rstd = 1.0 / tl.sqrt(tl.sum(x * x, axis=0) / N + eps)
         tl.store(RSTD + row, rstd)
         y = x * rstd
@@ -88,10 +86,10 @@ def k_rmsnorm_fwd(X, X2, X3, G, Y, RSTD, FLAGS, ERR, PTAB, N, sxm, sym, eps, SRC
         cols = c0 + tl.arange(0, BN)
         m = cols < N
         x = tl.load(xr + cols, mask=m, other=0.0).to(tl.float32)
-        if SRC_N == 2:
-            x += tl.load(x2r + cols, mask=m, other=0.0, cache_modifier=".cg").to(tl.float32)
-        if HAS_X3:
-            x += tl.load(x3r + cols, mask=m, other=0.0).to(tl.float32)
+        for j in tl.static_range(SRC_N - 1):
+            x += tl.load(X2[j] + row * sxm + cols, mask=m, other=0.0, cache_modifier=".cg").to(tl.float32)
+        for j in tl.static_range(N_EXTRA):
+            x += tl.load(X3[j] + row * sxm + cols, mask=m, other=0.0).to(tl.float32)
         ss += x * x
     rstd = 1.0 / tl.sqrt(tl.sum(ss, axis=0) / N + eps)
     tl.store(RSTD + row, rstd)
@@ -99,10 +97,10 @@ def k_rmsnorm_fwd(X, X2, X3, G, Y, RSTD, FLAGS, ERR, PTAB, N, sxm, sym, eps, SRC
         cols = c0 + tl.arange(0, BN)
         m = cols < N
         x = tl.load(xr + cols, mask=m, other=0.0).to(tl.float32)
-        if SRC_N == 2:
-            x += tl.load(x2r + cols, mask=m, other=0.0, cache_modifier=".cg").to(tl.float32)
-        if HAS_X3:
-            x += tl.load(x3r + cols, mask=m, other=0.0).to(tl.float32)
+        for j in tl.static_range(SRC_N - 1):
+            x += tl.load(X2[j] + row * sxm + cols, mask=m, other=0.0, cache_modifier=".cg").to(tl.float32)
+        for j in tl.static_range(N_EXTRA):
+            x += tl.load(X3[j] + row * sxm + cols, mask=m, other=0.0).to(tl.float32)
         y = x * rstd
         if HAS_G:
             y = y * tl.load(G + cols, mask=m, other=0.0).to(tl.float32)
@@ -161,8 +159,8 @@ def k_rmsnorm_dgain(DY, X, RSTD, PART, M, N, sm, ROWS: tl.constexpr, SUB: tl.con
 
 
 def rmsnorm_fwd(x, g, y, rstd, eps=1e-6, x2=None, x3=None, flags=None, err=None, ptab=None, rank=0, world=1):
-    """x: [M, N] bf16 (rows contiguous); g: [N] or None; x2: a second source summed in (peer partial);
-    x3: a third source (residual).  flags/err: spin on flags[0] >= 1 before reading x2 (mem-op signal);
+    """x: [M, N] bf16 (rows contiguous); g: [N] or None; x2: a peer partial or a tuple of peer partials;
+    x3: a replicated residual or a tuple of residuals. flags/err: wait for the peers' mem-op signals;
     with ptab (int64 peer flag addresses) the kernel runs its own epoch barrier instead.  Writes y, rstd."""
     M, N = x.shape
     one_pass = N <= 8192
@@ -170,9 +168,11 @@ def rmsnorm_fwd(x, g, y, rstd, eps=1e-6, x2=None, x3=None, flags=None, err=None,
     f = flags if flags is not None else rstd
     e = err if err is not None else rstd
     sync = 0 if flags is None else (2 if ptab is not None else 1)
-    k_rmsnorm_fwd[(M,)](x, x2 if x2 is not None else x, x3 if x3 is not None else x, g if g is not None else x, y, rstd,
+    peers = x2 if isinstance(x2, tuple) else (() if x2 is None else (x2,))
+    extras = x3 if isinstance(x3, tuple) else (() if x3 is None else (x3,))
+    k_rmsnorm_fwd[(M,)](x, peers, extras, g if g is not None else x, y, rstd,
                         f, e, ptab if ptab is not None else f, N, x.stride(0), y.stride(0), eps,
-                        SRC_N=2 if x2 is not None else 1, HAS_X3=x3 is not None, HAS_G=g is not None, SYNC=sync,
+                        SRC_N=1 + len(peers), N_EXTRA=len(extras), HAS_G=g is not None, SYNC=sync,
                         R=rank, W=world, BN=bn, ONE_PASS=one_pass, LIMIT=LIMIT,
                         num_warps=4 if bn <= 1024 else (8 if bn <= 4096 else 16))
     return y, rstd

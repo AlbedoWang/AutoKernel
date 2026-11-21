@@ -481,19 +481,16 @@ class Interpreter:
             from autokernel.runtime.triton import rowwise as RW
             op = self.g.op_by_name(a["op"])
             own = self.buf[a["trowwise"]["own"]]
-            peer = sorted(j for j in range(self.world) if j != self.rank)[0]
-            x2 = self.peer_buf[a["trowwise"]["own"]][peer]
+            N = own.shape[-1]
+            x2 = tuple(self.peer_buf[a["trowwise"]["own"]][j].reshape(-1, N) for j in range(self.world) if j != self.rank)
             gain = self._input(a["ins"][op.inputs[1]], {}) if len(op.inputs) > 1 else None
             y = self.buf[a["outs"][op.outputs[0]]]
-            rstd = self.buf[a["outs"][op.outputs[1]]] if len(op.outputs) > 1 else torch.empty(own.shape[0], device=own.device)
-            N = own.shape[-1]
-            x3 = None
-            if a["trowwise"].get("extra"):           # replicated residual: every rank produces its own full rows
-                x3 = self.buf[a["trowwise"]["extra"][0]].reshape(-1, N)
+            rstd = self.buf[a["outs"][op.outputs[1]]] if len(op.outputs) > 1 else torch.empty(own.numel() // N, device=own.device)
+            x3 = tuple(self.buf[b].reshape(-1, N) for b in a["trowwise"].get("extra", ()))
             ptab = None
             if a["trowwise"].get("sync") == "kernel":
                 ptab = self.ptab(a["trowwise"]["flags"])
-            RW.rmsnorm_fwd(own.reshape(-1, N), gain, y.reshape(-1, N), rstd.reshape(-1), x2=x2.reshape(-1, N), x3=x3,
+            RW.rmsnorm_fwd(own.reshape(-1, N), gain, y.reshape(-1, N), rstd.reshape(-1), x2=x2, x3=x3, eps=op.spec.get("eps", 1e-6),
                            flags=self.buf[a["trowwise"]["flags"]], err=self.symm.err, ptab=ptab, rank=self.rank, world=self.world)
         elif t.kind == "coll":
             src, dst = self.buf[a["src"]], self.buf[a["dst"]]
