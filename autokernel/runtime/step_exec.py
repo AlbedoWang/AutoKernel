@@ -6,7 +6,7 @@ owner as soon as its GEMM is done, then the own block accumulated onto what arri
 The program's pieces are mesh/steps.gather_program / scatter_program's; the copies run on a side stream (copy engine,
 cudaMemcpyPeerAsync through the peers' symmetric views), the steps' library calls on the compute stream, events order
 them -- the same structure as runtime/serial_exec.SerialExec for the serial loops.  One task per program
-(Lowering.lower, AK_STEP_EXEC=1) instead of one interpreter task per chunk; the per-chunk lowering stays until
+(Lowering.run, AK_STEP_EXEC=1) instead of one interpreter task per chunk; the per-chunk lowering stays until
 both have run side by side on the GPU machine (G5 and timing), then it goes.
 
 Schedule order of the peers: (rank + 1 + slot) mod W, so at every step each rank is read by / pushes into exactly one
