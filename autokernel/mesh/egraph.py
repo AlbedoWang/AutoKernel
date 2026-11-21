@@ -231,17 +231,39 @@ class Extraction:
     leaves: frozenset = frozenset()
     required: frozenset = frozenset()
 
+    def _reuse_parents(self, aliases):
+        """A restricted source view may reuse a saved value only when its enclosing class also chooses reuse."""
+        renamed = {c: a for a, c in aliases.items() if a in self.sources and c in self.sources}
+        choices = {c: frozenset(self.sources[c]) for c in renamed}
+        by_source = {}
+        for cls, sources in choices.items():
+            for source in sources:
+                by_source.setdefault(source, set()).add(cls)
+        parents = {}
+        for cls, sources in choices.items():
+            if not sources:
+                continue
+            candidates = by_source[min(sources)]
+            parent = min((c for c in candidates if sources <= choices[c]), key=lambda c: (-len(choices[c]), c))
+            if parent != cls:
+                parents[renamed[cls]] = renamed[parent]
+        return parents
+
     def check(self, chosen, resident, aliases=None):
         available = {c: 1 for c in self.leaves}
+        selected = set()
         for op in chosen:
             for c in self.outputs.get(op, ()):
                 available[c] = available.get(c, 0) + 1
+                selected.add(c)
         for c, tensor in self.residents.items():
             available[c] = available.get(c, 0) + (tensor in resident)
         if any(n > 1 for n in available.values()):
             raise ValueError("extraction selects multiple definitions of one value")
+        parents = self._reuse_parents(aliases or {})
         for alias, original in (aliases or {}).items():
-            if alias in self.sources and original in self.sources and not available.get(alias, 0):
+            if alias in self.sources and original in self.sources and not available.get(alias, 0) \
+                    and parents.get(alias) not in selected:
                 available[alias] = available.get(original, 0)
         need = set(self.required)
         need.update(c for op in chosen for c in self.inputs.get(op, ()))

@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import replace
 import heapq
 
-from autokernel.kernel.expr import Reduce, Tensor as Read, axes_of, walk
+from autokernel.kernel.expr import Reduce, Tensor as Read, axes_of, replace as replace_expr, walk
 from autokernel.mesh.classify import classify
 from autokernel.mesh.egraph import Extraction, saturate
 from autokernel.mesh.ir import Graph, Illegal, Layout, Op, ParamStorage, R, Tensor
@@ -39,6 +39,164 @@ def _op(g, name, roots, stats, phase, template=None):
     else:
         op.kind = None
     return op
+
+
+def _dependencies(g):
+    ops = {op.name: op for op in g.ops}
+    if len(ops) != len(g.ops):
+        raise Illegal("constructed extraction operation names collide")
+    sources = g.extraction.sources
+    deps, users = {}, {name: set() for name in ops}
+    for op in g.ops:
+        deps[op.name] = {producer.name for tensor in op.inputs for source in sources.get(tensor, (tensor,))
+                         if (producer := g.producer(source)) is not None}
+        for producer in deps[op.name]:
+            if ("fwd", "bwd", "opt").index(ops[producer].phase) > ("fwd", "bwd", "opt").index(op.phase):
+                raise Illegal(f"{op.name}: extraction reads a value from a later phase")
+            users[producer].add(op.name)
+    return deps, users
+
+
+def _components(deps, users):
+    """Strong components without recursing through an entire model's operation chain."""
+    rank = {name: i for i, name in enumerate(deps)}
+    seen, finished = set(), []
+    for start in deps:
+        if start in seen:
+            continue
+        seen.add(start)
+        stack = [(start, iter(sorted(deps[start], key=rank.get)))]
+        while stack:
+            name, edges = stack[-1]
+            child = next(edges, None)
+            if child is None:
+                finished.append(name)
+                stack.pop()
+            elif child not in seen:
+                seen.add(child)
+                stack.append((child, iter(sorted(deps[child], key=rank.get))))
+    seen, groups = set(), []
+    for start in reversed(finished):
+        if start in seen:
+            continue
+        seen.add(start)
+        group, stack = [], [start]
+        while stack:
+            name = stack.pop()
+            group.append(name)
+            for user in sorted(users[name], key=rank.get, reverse=True):
+                if user not in seen:
+                    seen.add(user)
+                    stack.append(user)
+        groups.append(tuple(sorted(group, key=rank.get)))
+    return groups
+
+
+def _unroll(g, groups):
+    """Retain every acyclic extraction of a cyclic alternative group in fixed, layered segments.
+
+    A selected path cannot contain more operations than there are distinct produced classes: each selected op
+    defines at least one class, and class availability is at most one. That bounds the required layers without a
+    heuristic depth limit. Layer aliases share physical sources and resident choices with their original class;
+    they only exclude definitions at the same or a later layer in this component.
+    """
+    from autokernel.search.export import rename_tensors
+    ex = g.extraction
+    by_name = {op.name: op for op in g.ops}
+    group_of, versions, physical, position, aliases = {}, {}, {}, {}, {}
+    for group_index, group in enumerate(groups):
+        if any(name not in ex.outputs for name in group):
+            raise Illegal("a fixed operation participates in an extraction dependency cycle")
+        produced = {c for name in group for c in ex.outputs[name]}
+        internal = produced & {c for name in group for c in ex.inputs[name]}
+        depth = min(len(group), len(produced))
+        for cls in sorted(internal):
+            for level in range(depth):
+                alias = f"{cls}_before_{group[0]}_{level}"
+                if alias in g.tensors:
+                    raise Illegal(f"extraction layer name collides with graph tensor {alias}")
+                aliases[group_index, cls, level] = alias
+                g.tensors[alias] = replace(g.tensors[cls], name=alias)
+        for name in group:
+            group_of[name] = group_index
+            versions[name] = []
+            for level in range(depth):
+                version = f"{name}_at_{level}"
+                if version in by_name:
+                    raise Illegal(f"extraction layer name collides with operation {version}")
+                versions[name].append(version)
+                for tensor in by_name[name].outputs:
+                    value = f"{tensor}_at_{level}"
+                    if value in g.tensors:
+                        raise Illegal(f"extraction layer name collides with graph tensor {value}")
+                    physical.setdefault(tensor, []).append(value)
+                    position[value] = group_index, level
+                    g.tensors[value] = replace(g.tensors[tensor], name=value)
+
+    sources = {c: tuple(value for t in ts for value in physical.get(t, (t,))) for c, ts in ex.sources.items()}
+    residents, leaves = dict(ex.residents), set(ex.leaves)
+    for (group_index, cls, level), alias in aliases.items():
+        sources[alias] = tuple(t for t in sources[cls] if t not in position or
+                               position[t][0] != group_index or position[t][1] < level)
+        if cls in residents:
+            residents[alias] = residents[cls]
+        if cls in leaves:
+            leaves.add(alias)
+
+    ops, outputs, inputs = [], {}, {}
+    for op in g.ops:
+        if op.name not in versions:
+            ops.append(op)
+            if op.name in ex.outputs:
+                outputs[op.name] = list(ex.outputs[op.name])
+                inputs[op.name] = ex.inputs[op.name]
+            continue
+        group_index = group_of[op.name]
+        for level, name in enumerate(versions[op.name]):
+            rename = {c: aliases[group_index, c, level] for c in ex.inputs[op.name]
+                      if (group_index, c, level) in aliases}
+            rename.update({t: physical[t][level] for t in op.outputs})
+            mapping = {n.id: Read(rename.get(n.name, n.name), n.axes) for n in walk(op.roots.values()) if isinstance(n, Read)}
+            roots = dict(zip((rename[t] for t in op.roots), replace_expr(list(op.roots.values()), mapping)))
+            stats = {rename[t]: roots[rename[t]] for t in op.stats}
+            ops.append(_op(g, name, roots, stats, op.phase, rename_tensors(op, rename)))
+            outputs[name] = list(ex.outputs[op.name])
+            inputs[name] = tuple(rename.get(c, c) for c in ex.inputs[op.name])
+
+    producer = {t: op.name for op in ops for t in op.outputs}
+    for alias in aliases.values():
+        for name in dict.fromkeys(producer.get(t) for t in sources[alias]):
+            if name in outputs:
+                outputs[name].append(alias)
+    for tensor in physical:
+        del g.tensors[tensor]
+    g.ops = ops
+    g._prod = {t: op for op in ops for t in op.outputs}
+    g.extraction = replace(ex, outputs={n: tuple(cs) for n, cs in outputs.items()}, inputs=inputs, sources=sources,
+                           residents=residents, leaves=frozenset(leaves))
+
+
+def _order(g):
+    deps, users = _dependencies(g)
+    cycles = [group for group in _components(deps, users) if len(group) > 1 or group[0] in deps[group[0]]]
+    if cycles:
+        _unroll(g, cycles)
+        deps, users = _dependencies(g)
+    by_name = {op.name: op for op in g.ops}
+    rank = {op.name: i for i, op in enumerate(g.ops)}
+    ready = [(rank[name], name) for name, dep in deps.items() if not dep]
+    heapq.heapify(ready)
+    ordered = []
+    while ready:
+        _, name = heapq.heappop(ready)
+        ordered.append(by_name[name])
+        for user in users[name]:
+            deps[user].remove(name)
+            if not deps[user]:
+                heapq.heappush(ready, (rank[user], user))
+    if len(ordered) != len(g.ops):
+        raise Illegal("constructed extraction layers contain a cyclic producer dependency")
+    g.ops = ordered
 
 
 def expand(g, space):
@@ -140,34 +298,6 @@ def expand(g, space):
 
     # A segment precedes every consumer under every alternative. Residents and fixed inputs have no producer
     # segment; inactive alternatives keep their slot but contribute no work to the selected schedule.
-    by_name = {op.name: op for op in out.ops}
-    if len(by_name) != len(out.ops):
-        raise Illegal("constructed extraction operation names collide")
-    deps, users = {}, {name: set() for name in by_name}
-    for op in out.ops:
-        deps[op.name] = set()
-        for tensor in op.inputs:
-            for source in sources.get(tensor, (tensor,)):
-                producer = out.producer(source)
-                if producer is not None:
-                    deps[op.name].add(producer.name)
-        for producer in deps[op.name]:
-            if ("fwd", "bwd", "opt").index(by_name[producer].phase) > ("fwd", "bwd", "opt").index(op.phase):
-                raise Illegal(f"{op.name}: extraction reads a value from a later phase")
-            users[producer].add(op.name)
-    rank = {op.name: i for i, op in enumerate(out.ops)}
-    ready = [(rank[name], name) for name, dep in deps.items() if not dep]
-    heapq.heapify(ready)
-    ordered = []
-    while ready:
-        _, name = heapq.heappop(ready)
-        ordered.append(by_name[name])
-        for user in users[name]:
-            deps[user].remove(name)
-            if not deps[user]:
-                heapq.heappush(ready, (rank[user], user))
-    if len(ordered) != len(out.ops):
-        raise Illegal("extraction alternatives contain a cyclic producer dependency")
-    out.ops = ordered
+    _order(out)
     out._extraction_counts = (len(classes), len(nodes))
     return out

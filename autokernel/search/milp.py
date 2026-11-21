@@ -76,6 +76,8 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
                 m.addConstr(available[c] == 1, name=f"required[{c}]")
         for alias, selected in reuse.items():
             m.addConstr(selected <= available[aliases[alias]], name=f"reuse_source[{alias}]")
+        for alias, parent in extraction._reuse_parents(aliases).items():
+            m.addConstr(reuse[alias] <= reuse[parent], name=f"reuse_view[{alias}]")
         for op, inputs in extraction.inputs.items():
             for c in inputs:
                 m.addConstr(use[op] <= available[c], name=f"input[{op},{c}]")
