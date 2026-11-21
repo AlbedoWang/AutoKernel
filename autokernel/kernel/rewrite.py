@@ -281,11 +281,11 @@ RULES = [
     Rule("R-SHIFT", r_shift_fwd, True, note="softmax max subtraction"),
     Rule("R-SHIFT-inv", r_shift_bwd, False, note="Mirage form: no max subtraction"),
     Rule("R-LSE", r_lse, True),
-    Rule("R-DEFER-out", r_defer_out, True, note="row scale after the contraction"),
-    Rule("R-DEFER-in", r_defer_in, True),
-    Rule("R-FUBINI", r_fubini, True),
-    Rule("R-ASSOC", r_assoc, True, note="matmul re-association (LoRA / absorb)"),
-    Rule("R-DIST", r_dist, True),
+    Rule("R-DEFER-out", r_defer_out, True, scope="graph", note="row scale after the contraction"),
+    Rule("R-DEFER-in", r_defer_in, True, scope="graph"),
+    Rule("R-FUBINI", r_fubini, True, scope="graph"),
+    Rule("R-ASSOC", r_assoc, True, scope="graph", note="matmul re-association (LoRA / absorb)"),
+    Rule("R-DIST", r_dist, True, scope="graph"),
     Rule("R-EXP2", r_exp2, True),
     Rule("R-RMS", r_rms, True),
     Rule("R-SILU", r_silu, True),
@@ -327,11 +327,12 @@ def symbolic_ok(orig, new, cache=None):
     return True
 
 
-def enumerate_variants(roots, rules=None, depth=3, cap=64, allow_unstable=False, frozen=(), verify=True,
+def enumerate_variants(roots, rules=None, depth=3, cap=64, allow_unstable=False, frozen=(), verify=False,
                        sizes=None, tie=None, order=None):
-    """all canonical forms reachable in <= depth rule applications (<= cap), deduplicated, each verified
-    numerically against the original (fp64 on normal + stress inputs; fp32 stress decides `stable`)."""
-    rules = [r for r in (rules or RULES) if allow_unstable or r.stable]
+    """Canonical forms reachable in <= depth applications (<= cap). Defaults to kernel stability rules;
+    numerical verification is an explicit option for legacy callers, not a proof used by mesh search."""
+    rules = [r for r in (rules if rules is not None else RULES) if
+             (rules is not None or r.scope == "kernel") and (allow_unstable or r.stable)]
     ctx = Ctx(frozen=frozenset(frozen))
     base = dict(zip(roots.keys(), canon(list(roots.values()))))
     base_key = roots_key(base)
@@ -400,7 +401,7 @@ def kernel_distinct(variants):
 
 # ----------------------------------------------------------------------------------------------- cache
 class VariantStore:
-    """shape-free cache of verified variants: original roots key -> list of variants (rule trace, flags, DAG)"""
+    """Shape-free rewrite cache, including optional numerical records from legacy callers."""
 
     def __init__(self, path=None):
         self.path = path or os.path.join(os.path.dirname(os.path.abspath(__file__)), "cache", "variants.jsonl")

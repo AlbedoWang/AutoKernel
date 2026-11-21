@@ -118,7 +118,7 @@ def lower(g: Graph, ops, tilings, stats=True, boundary_modes=None) -> KernelGrap
     """ops: names of consecutive mesh-graph ops (one cluster); tilings: op -> mesh Tiling (for local sizes and the
     boundary layout strings)."""
     boundary_modes = boundary_modes or {}
-    from autokernel.mesh.egraph import _rename_free, value_sources, window_sources
+    from autokernel.mesh.egraph import _rename_free, _rename_free_many, value_sources, window_sources
     opl = [g.op_by_name(n) for n in ops]
     bindings = window_sources(g, ops)
     if any(op.kind == "grouped_einsum" for op in opl):
@@ -208,6 +208,14 @@ def lower(g: Graph, ops, tilings, stats=True, boundary_modes=None) -> KernelGrap
                 if L is not None and L in st and L not in stats_out:
                     stats_out[L] = env[L]
     outputs.update(extra_out)
+    # A latent dimension can be the score contraction and the value/output dimension of one attention.
+    # Give its bound use a separate kernel axis while keeping every occurrence of the score (including LSE) shared.
+    from autokernel.kernel.expr import axes_of
+    roots = [*outputs.values(), *stats_out.values()]
+    free = set().union(*(axes_of(root) for root in roots))
+    scoped = _rename_free_many(roots, {}, sizes, origins, "fold", avoid=free)
+    outputs = dict(zip(outputs, scoped[:len(outputs)]))
+    stats_out = dict(zip(stats_out, scoped[len(outputs):]))
     order = _axis_order(g, opl)
     order.extend(a for a in origins if a not in order)
     if PEER_AXIS in sizes:                             # a peer-folded input: the peer axis leads the iteration order

@@ -6,7 +6,7 @@ import hashlib
 import itertools
 import math
 
-from autokernel.kernel.expr import (Binary, Concat, Const, Mask, Reduce, Restrict, Tensor, Unary, add_chain,
+from autokernel.kernel.expr import (Binary, Concat, Const, Mask, Reduce, Restrict, Tensor, Unary, add_chain, add_terms,
                                    axes_of, canon, children, mul_chain, mul_factors, rebuild, refs, replace, struct_key, walk)
 from autokernel.mesh.ir import DTYPE_BYTES
 
@@ -18,6 +18,7 @@ class SP:
     sizes: dict
     root: object
     origins: dict
+    folds: tuple = ()                 # (factor index, coupled axes); these factors stay inside their closing contraction
 
 
 def to_sp(root, sizes, namespace="r"):
@@ -150,8 +151,9 @@ def direct_sum(g, root):
     return memo[root.id]
 
 
-def distribute_static(g, root):
+def distribute_static(g, root, static=None):
     """R3: distribute only a sum whose leaves are static in this training/inference step."""
+    static = static or (lambda value: is_static(g, value))
     def common(a, b):
         left, right = mul_factors(a), mul_factors(b)
         for i, factor in enumerate(left):
@@ -159,7 +161,7 @@ def distribute_static(g, root):
                 if struct_key(factor) != struct_key(other):
                     continue
                 la, rb = mul_chain(left[:i] + left[i + 1:]), mul_chain(right[:j] + right[j + 1:])
-                if is_static(g, la) and is_static(g, rb):
+                if static(la) and static(rb):
                     return factor, la, rb
         return None
 
@@ -168,7 +170,7 @@ def distribute_static(g, root):
         value = rebuild(node, [memo[x.id] for x in children(node)])
         if isinstance(value, Binary) and value.op == "mul":
             for side, other in ((value.a, value.b), (value.b, value.a)):
-                if isinstance(side, Binary) and side.op in ("add", "sub") and is_static(g, side):
+                if isinstance(side, Binary) and side.op in ("add", "sub") and static(side):
                     value = Binary(side.op, other * side.a, other * side.b)
                     break
         elif isinstance(value, Reduce) and value.op == "sum" and isinstance(value.x, Binary) and value.x.op in ("add", "sub"):
@@ -183,6 +185,21 @@ def distribute_static(g, root):
                     value = Reduce("sum", a.axis, factor * Binary(value.op, left, right))
         memo[node.id] = value
     return memo[root.id]
+
+
+def _pull_invariants(root):
+    """Canonical R-DEFER-out: leave a row normalization outside the contraction it scales."""
+    memo = {}
+    for node in walk(root):
+        value = rebuild(node, [memo[x.id] for x in children(node)])
+        if isinstance(value, Reduce) and value.op == "sum":
+            factors = mul_factors(value.x)
+            inside = [x for x in factors if value.axis in axes_of(x)]
+            outside = [x for x in factors if value.axis not in axes_of(x)]
+            if inside and outside:
+                value = mul_chain([*outside, Reduce("sum", value.axis, mul_chain(inside))])
+        memo[node.id] = value
+    return canon(memo[root.id])
 
 
 @dataclass(frozen=True)
@@ -274,19 +291,60 @@ class EGraph:
         self._expressions, self._regions = {}, 0
         self.axis_origins = {}
         self.phase, self.phases, self.templates = "fwd", {}, {}
+        self._tensor_numbers = {name: i for i, name in enumerate(g.tensors)}
+        self._axis_numbers = {name: i for i, name in enumerate(self.sizes)}
+        self._open, self._atoms = {}, {}
 
-    def _class(self, key, root, order, dtype):
+    def _signature(self, root):
+        """Names-free expression identity with lexical bound axes and fixed graph boundary identities."""
+        def rec(node, bound, depth=0):
+            def axis(a):
+                if a in bound:
+                    return bound[a]
+                if a not in self._axis_numbers:
+                    self._axis_numbers[a] = len(self._axis_numbers)
+                return ("free", self._axis_numbers[a])
+            if isinstance(node, Tensor):
+                name = ("class", node.name) if node.name in self.classes else ("input", self._tensor_numbers[node.name])
+                return "T", name, tuple(axis(a) for a in node.axes)
+            if isinstance(node, Const):
+                return "C", node.value
+            if isinstance(node, Reduce):
+                return "R", node.op, self.sizes[node.axis], rec(node.x, {**bound, node.axis: ("bound", depth)}, depth + 1)
+            if isinstance(node, Binary) and node.op in ("mul", "add"):
+                factors = mul_factors(node) if node.op == "mul" else add_terms(node)
+                return "B", node.op, tuple(sorted((rec(x, bound, depth) for x in factors), key=repr))
+            if isinstance(node, Binary):
+                return "B", node.op, rec(node.a, bound, depth), rec(node.b, bound, depth)
+            if isinstance(node, Unary):
+                return "U", node.fn, rec(node.x, bound, depth)
+            if isinstance(node, Mask):
+                return "M", axis(node.row_axis), axis(node.col_axis), node.row_map, node.col_map, node.window, rec(node.x, bound, depth)
+            if isinstance(node, Concat):
+                return "CAT", axis(node.axis), tuple((axis(a), rec(x, bound, depth)) for a, x in node.parts)
+            if isinstance(node, Restrict):
+                return "AT", axis(node.axis), axis(node.part), node.offset, rec(node.x, bound, depth)
+            raise TypeError(type(node))
+        return rec(root, {})
+
+    def _class(self, root, order, dtype):
+        root = _pull_invariants(root)
+        key = self.phase, dtype, self._signature(root)
+        name = self._expressions.get(key)
+        if name is not None:
+            return self.classes[name]
         name = "E_" + hashlib.sha256(repr(key).encode()).hexdigest()[:16]
         if name not in self.classes:
             axes = axes_of(root)
             self.classes[name] = EClass(name, tuple(a for a in order if a in axes), dtype, root, is_static(self.g, root))
+        self._expressions[key] = name
         return self.classes[name]
 
     def _node(self, out, inputs, root, stats=()):
         used = {n.name for n in walk([root, *(value for _, value in stats)]) if isinstance(n, Tensor)}
         inputs = tuple(dict.fromkeys(name for name in inputs if name in used))
-        key = (out.name, tuple(inputs), struct_key(canon(root)),
-               tuple((name, struct_key(canon(value))) for name, value in stats))
+        key = (out.name, tuple(inputs), self._signature(canon(root)),
+               tuple((name, self._signature(canon(value))) for name, value in stats))
         name = "N_" + hashlib.sha256(repr(key).encode()).hexdigest()[:16]
         if name not in self.nodes:
             node = ENode(name, out.name, tuple(inputs), root, tuple(stats))
@@ -301,25 +359,42 @@ class EGraph:
 
     def add(self, root, dtype="bf16"):
         """Saturate one region root, preserving its original expression as an executable choice."""
+        if isinstance(root, Tensor) and root.name in self.classes and root.axes == self.classes[root.name].axes:
+            return root.name
+        replacements = {}
+        for i, node in enumerate(walk(root)):
+            if isinstance(node, Tensor) and node.name in self.classes:
+                cls = self.classes[node.name]
+                replacements[node.id] = _rename_free(cls.reference, dict(zip(cls.axes, node.axes)), self.sizes,
+                                                     self.axis_origins, f"class{self._regions}_{i}")
+        root = replace(root, replacements)
         if isinstance(root, Tensor) and root.name in self.g.tensors:
             dtype = self.g.tensors[root.name].dtype
-        root = canon(root)
+        root = _pull_invariants(root)
         original = root
-        key = (self.phase, dtype, struct_key(root))
+        key = (self.phase, dtype, self._signature(root))
         if key in self._expressions:
             return self._expressions[key]
         region = self._regions
         self._regions += 1
         order = list(axes_of(root))
         order = [a for a in self.sizes if a in order]
-        out = self._class((region, "root"), root, order, dtype)
-        self._expressions[key] = out.name
+        out = self._class(root, order, dtype)
         coupled = self._coupled_contracts(root)
         if coupled:
             self._coupled(out, root, coupled, dtype)
+            if any(acc.norm is not None for contract in coupled for acc in contract.accs):
+                sp = to_sp(root, self.sizes, f"r{region}")
+                if sp.bound and len(sp.factors) > 1:
+                    self.sizes.update(sp.sizes)
+                    self.axis_origins.update({a: self.axis_origins.get(b, b) for a, b in sp.origins.items()})
+                    sp = self._normalized_factors(sp)
+                    if sp.folds:
+                        self._contractions(region, out, sp, dtype)
         elif isinstance(root, Binary) and root.op in ("add", "sub"):
             ins = (self.add(root.a, dtype), self.add(root.b, dtype))
             self._node(out, ins, Binary(root.op, *(self._value(n) for n in ins)))
+            self._additive_cuts(out, root.op, ins, dtype)
         else:
             sp = to_sp(root, self.sizes, f"r{region}")
             self.sizes.update(sp.sizes)
@@ -335,13 +410,39 @@ class EGraph:
             else:
                 self._contractions(region, out, sp, dtype)
         for alternative in (direct_sum(self.g, original), distribute_static(self.g, original)):
-            if (self.phase, dtype, struct_key(canon(alternative))) == key:
+            if (self.phase, dtype, self._signature(_pull_invariants(alternative))) == key:
                 continue
             other = self.add(alternative, dtype)
             for name in self.classes[other].nodes:
                 node = self.nodes[name]
                 self._node(out, node.inputs, node.root, node.stats)
         return out.name
+
+    def _additive_cuts(self, out, operator, inputs, dtype):
+        """R3 also sees R1 choices of the summands, so XW + (XA)B can expose X(W + AB)."""
+        def static(value):
+            return all(self.classes[n.name].static if n.name in self.classes else is_static(self.g, n)
+                       for n in walk(value) if isinstance(n, Tensor))
+
+        def sums(name):
+            grouped = {}
+            for node_name in tuple(self.classes[name].nodes):
+                node = self.nodes[node_name]
+                if not node.stats and isinstance(node.root, Reduce) and node.root.op == "sum":
+                    grouped.setdefault(node.root.axis, []).append(node.root)
+            return grouped
+
+        left, right = (sums(name) for name in inputs)
+        for axis in left.keys() & right.keys():
+            for a, b in itertools.product(left[axis], right[axis]):
+                joined = Binary(operator, a, b)
+                alternative = distribute_static(self.g, joined, static)
+                if self._signature(canon(joined)) == self._signature(canon(alternative)):
+                    continue
+                other = self.add(alternative, dtype)
+                for name in tuple(self.classes[other].nodes):
+                    node = self.nodes[name]
+                    self._node(out, node.inputs, node.root, node.stats)
 
     @staticmethod
     def _coupled_contracts(root):
@@ -428,6 +529,74 @@ class EGraph:
                 self._node(out, ins, values[0], tuple((name, value) for (name, _), value in zip(stats, values[1:])))
                 emitted.add(key)
 
+    def _normalized_factors(self, sp):
+        """Keep the shifted numerator and its row normalizer as one factor during R1 enumeration."""
+        groups = []
+        for contract in self._coupled_contracts(sp.root):
+            if not any(acc.norm is not None for acc in contract.accs):
+                continue
+            live = {acc.node.id for acc in contract.accs}
+            ids = {i for i, factor in enumerate(sp.factors) if refs(factor, live)}
+            if not (any(contract.axis in axes_of(sp.factors[i]) for i in ids) and
+                    any(contract.axis not in axes_of(sp.factors[i]) for i in ids)):
+                continue
+            axes = {contract.axis}
+            merged = []
+            for members, folds in groups:
+                if members & ids:
+                    ids |= members
+                    axes |= folds
+                else:
+                    merged.append((members, folds))
+            groups = [*merged, (ids, axes)]
+        grouped = {i: (members, folds) for members, folds in groups for i in members}
+        factors, folds = [], []
+        for i, factor in enumerate(sp.factors):
+            if i not in grouped:
+                factors.append(factor)
+                continue
+            members, axes = grouped[i]
+            if i != min(members):
+                continue
+            folds.append((len(factors), tuple(sorted(axes))))
+            factors.append(canon(mul_chain([sp.factors[j] for j in sorted(members)])))
+        return SP(tuple(factors), sp.bound, sp.sizes, sp.root, sp.origins, tuple(folds))
+
+    def _operand_cuts(self, name, seen=frozenset()):
+        if name in seen:
+            return
+        if not self._open.get(name):
+            yield self._value(name)
+            return
+        if name in self._atoms:
+            yield self._atoms[name]
+            return
+        for node_name in self.classes[name].nodes:
+            node = self.nodes[node_name]
+            ports = tuple(dict.fromkeys(n.name for n in walk(node.root) if isinstance(n, Tensor) and n.name in self.classes))
+            choices = [tuple(self._operand_cuts(port, seen | {name})) for port in ports]
+            for selected in itertools.product(*choices):
+                values = dict(zip(ports, selected))
+                yield replace(node.root, {n.id: values[n.name] for n in walk(node.root)
+                                          if isinstance(n, Tensor) and n.name in values})
+
+    def _contraction_node(self, out, inputs, root, dtype):
+        if self._open.get(out.name) or not any(self._open.get(name) for name in inputs):
+            self._node(out, inputs, root)
+            return
+        ports = tuple(dict.fromkeys(inputs))
+        choices = [tuple(self._operand_cuts(name)) for name in ports]
+        for selected in itertools.product(*choices):
+            values = dict(zip(ports, selected))
+            value = _pull_invariants(replace(root, {n.id: values[n.name] for n in walk(root)
+                                                   if isinstance(n, Tensor) and n.name in values}))
+            contracts = self._coupled_contracts(value)
+            if contracts:
+                self._coupled(out, value, contracts, dtype)
+            else:
+                ins = tuple(dict.fromkeys(n.name for n in walk(value) if isinstance(n, Tensor) and n.name in self.classes))
+                self._node(out, ins, value)
+
     def _contractions(self, region, out, sp, dtype):
         n = len(sp.factors)
         full = (1 << n) - 1
@@ -435,11 +604,15 @@ class EGraph:
         final = axes_of(sp.root)
         order = list(out.axes) + [a for a in self.sizes if a not in out.axes]
         leaves = [self.classes[self.add(f, dtype)] for f in sp.factors]
+        for i, folds in sp.folds:
+            cls = leaves[i]
+            self._open.setdefault(cls.name, set()).update(set(folds) & set(cls.axes))
+            self._atoms[cls.name] = sp.factors[i]
         refs = [self._value(c.name) for c in leaves]
         original = mul_chain(refs)
         for axis in sp.bound:
             original = Reduce("sum", axis, original)
-        self._node(out, [c.name for c in leaves], original)
+        self._contraction_node(out, [c.name for c in leaves], original, dtype)
         if n > self.space.max_region_factors:
             return
         largest = max(math.prod(self.sizes[a] for a in ax) for ax in axes) * DTYPE_BYTES[dtype]
@@ -471,7 +644,10 @@ class EGraph:
                 reference = mul_chain([sp.factors[i] for i in ids])
                 for axis in contracted:
                     reference = Reduce("sum", axis, reference)
-                cls = out if mask == full else self._class((region, mask), reference, order, dtype)
+                cls = out if mask == full else self._class(reference, order, dtype)
+                open_axes = set().union(*(self._open.get(leaves[i].name, set()) for i in ids)) & free
+                if open_axes:
+                    self._open.setdefault(cls.name, set()).update(open_axes)
                 made = False
                 left = (mask - 1) & mask
                 while left:
@@ -482,7 +658,7 @@ class EGraph:
                         for axis in contracted:
                             if axis in a.axes or axis in b.axes or axis not in present:
                                 value = Reduce("sum", axis, value)
-                        self._node(cls, (a.name, b.name), value)
+                        self._contraction_node(cls, (a.name, b.name), value, dtype)
                         made = True
                     left = (left - 1) & mask
                 if made:
@@ -491,10 +667,15 @@ class EGraph:
 
 def _rename_free(root, mapping, sizes, origins, namespace):
     """Apply a tensor read's axis view without capturing a producer's private reduction axes."""
-    free = axes_of(root)
+    return _rename_free_many([root], mapping, sizes, origins, namespace)[0]
+
+
+def _rename_free_many(roots, mapping, sizes, origins, namespace, avoid=()):
+    """Shared scope rewrite for coupled outputs; `avoid` reserves axes for their free/output dimensions."""
+    free = set().union(*(axes_of(root) for root in roots))
     mapping = {a: b for a, b in mapping.items() if a in free and a != b}
-    if not mapping:
-        return root
+    if not mapping and not avoid:
+        return roots
     if len({mapping.get(a, a) for a in free}) != len(free):
         raise ValueError("tensor read identifies distinct free axes")
     memo, renamed, serial = {}, {}, itertools.count()
@@ -508,7 +689,7 @@ def _rename_free(root, mapping, sizes, origins, namespace):
         elif isinstance(node, Reduce):
             local = {a: b for a, b in ren.items() if a != node.axis}
             axis = node.axis
-            if axis in local.values():
+            if axis in local.values() or axis in avoid:
                 scope = (axis, tuple(sorted(local.items())))
                 if scope not in renamed:
                     axis = f"_{namespace}_{next(serial)}"
@@ -530,7 +711,7 @@ def _rename_free(root, mapping, sizes, origins, namespace):
         memo[key] = value
         return value
 
-    return visit(root, mapping)
+    return [visit(root, mapping) for root in roots]
 
 
 def saturate(g, space):

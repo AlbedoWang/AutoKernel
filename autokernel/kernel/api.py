@@ -18,7 +18,7 @@ from autokernel.kernel.enum_kernel import enumerate_plans
 from autokernel.kernel.feasible import KERNEL_HOOKS
 from autokernel.kernel.kir import KernelPlan
 from autokernel.kernel.lower_ops import lower
-from autokernel.kernel.rewrite import VariantStore, enumerate_variants, kernel_distinct
+from autokernel.kernel.rewrite import RULE_BY_NAME, VariantStore, enumerate_variants
 
 
 def _h(obj):
@@ -164,10 +164,21 @@ def plan_kernels(req: KernelRequest, g, m, tab=None, variant_store=None, prices=
     if variant_store is not None:
         vs = variant_store.get(kg.roots)
     if vs is None:
-        vs = enumerate_variants(kg.roots, depth=b.depth, allow_unstable=b.allow_unstable, sizes=_small(kg), order=kg.order)
+        vs = enumerate_variants(kg.roots, depth=b.depth, allow_unstable=b.allow_unstable, verify=False)
         if variant_store is not None:
             variant_store.put(kg.roots, vs)
-    vs = kernel_distinct([v for v in vs if v.fp64_ok and (v.stable_rules or b.allow_unstable)])[: b.max_variants]
+    candidates = []
+    for cached in vs:
+        if any(name not in RULE_BY_NAME or RULE_BY_NAME[name].scope != "kernel" for name in cached.trace):
+            continue
+        stable = all(RULE_BY_NAME[name].stable for name in cached.trace)
+        if not stable and not b.allow_unstable:
+            continue
+        variant = copy.copy(cached)
+        variant.stable_rules = stable
+        variant.fp64_ok = variant.fp32_stress_ok = variant.worst64 = None
+        candidates.append(variant)
+    vs = sorted(candidates, key=lambda v: (len(v.trace), v.trace))[: b.max_variants]
     hook_kinds = tuple(sorted({h.kind for h in req.hooks}))
     W = req.world
     byte_args = _hook_bytes(kg, req)
