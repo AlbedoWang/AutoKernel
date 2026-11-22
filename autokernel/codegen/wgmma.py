@@ -79,13 +79,19 @@ def match_indexed(program, index):
 
 
 def match(program, flat, shapes, uses, index):
-    if (len(program.stages) != 1 or program.cta is None or program.cta.get("pattern", "coop") != "coop"
+    if (len(program.stages) != 1 or program.cta is None
             or any(st.op in ("MMA", "LOOP") for st in program.stages[0].post + program.epi)):
         return None
+    pattern = program.cta.get("pattern", "coop")
     wgs = int(program.cta.get("consumer_wgs", 1))
-    if wgs not in (1, 2):
+    if pattern not in ("coop", "pingpong") or wgs not in (1, 2):
         return None
     stage = program.stages[0]
+    pingpong = pattern == "pingpong"
+    if pingpong:
+        if wgs != 2 or not program.persistent or program.split or program.cluster_m != 1 or stage.pre:
+            return None
+        wgs = 1  # two consumer groups, but only one group's fragment per work tile
     selected = match_contraction(stage, program, shapes, uses, index, staged=True)
     if selected is None or selected["batch"] or len(selected["dots"]) not in (1, 2):
         return None
@@ -151,13 +157,20 @@ def match(program, flat, shapes, uses, index):
         selected["peer_a"] = dict(row=dot["ma"][0], rows_per_index=math.prod(program.kg.axes[x] for x in dot["ma"][1:]))
     if not stage.pre:
         selected = match_epilogue(stage, program, selected, index, 168)
+    if pingpong:
+        if ("epilogue" not in selected or selected.get("waits")
+                or any(flat[load["load"]].attr.get("mover", "direct") != "direct" for load in selected["loads"])
+                or any(st.op == "SIGNAL" or st.op == "STORE" and st.attr.get("mover", "direct") != "direct"
+                       for st in stage.post + program.epi)):
+            return None
+        selected.update(pingpong=True, order_offset=selected["scratch"], scratch=selected["scratch"] + 16)
     if "epilogue" in selected:
         selected["epi_values"] += tuple(flat[d["fold"]].out.name for d in dots)
     return selected
 
 
 def with_tma_store(selected, program, flat):
-    if selected is None or "epilogue" not in selected or "B2" in selected:
+    if selected is None or "epilogue" not in selected or "B2" in selected or selected.get("pingpong"):
         return None
     stores = [(i, flat[i]) for i in range(*selected["epilogue"]) if flat[i].op == "STORE"]
     if len(stores) != 1:
@@ -208,7 +221,7 @@ def bind(selected, inputs, outputs):
     return bind
 
 
-def emit_stage(em, selected, stage, ctx, start, ind):
+def emit_stage(em, selected, stage, ctx, start, ind, coordinates=()):
     flat = list(em.P.all_stmts())
     dots = selected["dots"]
     d = dots[0]
@@ -234,8 +247,15 @@ def emit_stage(em, selected, stage, ctx, start, ind):
             terms.append(f"({em.offset_var(a, ctx)}) * {stride}LL")
             stride *= em.sizes[a]
         return " + ".join(terms) or "0LL"
+
+    def tile_origin(j):
+        for line in coordinates:
+            em.emit(line.strip(), j)
+        em.emit(f"const int pm = ({origin(d['ma'])}) / {d['M']}, pn = ({origin(d['na'])}) / {d['N']};", j)
+
     count = stage.extent // stage.tile
     consumers = 128 * selected["wgs"]
+    pingpong = selected.get("pingpong", False)
     clustered = selected.get("cluster_m", 1) > 1
     peer_a = selected.get("peer_a")
     em.emit("{", ind)
@@ -253,13 +273,19 @@ def emit_stage(em, selected, stage, ctx, start, ind):
     tx_bytes = selected["stage_bytes"] - (2 * d["M"] * stage.tile if peer_a else 0)
     em.emit(f"pp.is_leader = threadIdx.x % 128 == 0; pp.num_consumers = {consumers}; pp.transaction_bytes = {tx_bytes};", j)
     em.emit("Pipeline pipeline(ss.pipeline, pp, C::ClusterShape{});", j)
+    if pingpong:
+        em.emit("using Order = cutlass::OrderedSequenceBarrier<1, 2>;", j)
+        em.emit("static_assert(sizeof(Order::SharedStorage) == 16);", j)
+        em.emit(f"auto& order_storage = *reinterpret_cast<Order::SharedStorage*>(SX + {selected['order_offset']});", j)
+        em.emit("Order order(order_storage, {wg == 0 ? 0u : unsigned(wg - 1), 128u});", j)
     if clustered:
         em.emit("cute::cluster_sync();", j)
     else:
         em.sync(j)
     em.emit("Mainloop mainloop;", j)
     em.emit(f"auto problem = make_shape({selected['full_m']}, {selected['full_n']}, {selected['full_k']}, 1);", j)
-    em.emit(f"const int pm = ({origin(d['ma'])}) / {d['M']}, pn = ({origin(d['na'])}) / {d['N']};", j)
+    if not pingpong:
+        tile_origin(j)
     em.emit("if (wg == 0) {", j)
     em.emit("if (threadIdx.x < 32) {", j + 1)
     await_inputs([st for st in waits if st.attr["axis"] != stage.axis], ctx, j + 2)
@@ -279,31 +305,48 @@ def emit_stage(em, selected, stage, ctx, start, ind):
         em.emit(f"mainloop.{load}(p.tma, pipeline, state, in, make_coord(pm, pn, _, 0), k_iter, {tiles}, ss.tensors{extra});", j)
         em.emit(f"state.advance({tiles});", j)
 
+    producer = j + 2
+    if pingpong:
+        em.emit(f"for (int u_arg = blockIdx.x; u_arg < {em.grid_units}; u_arg += gridDim.x) {{", producer)
+        producer += 1
+        tile_origin(producer)
     if loop_waits or stage.axis in em.rotate:
-        em.emit(f"for (int tile = 0; tile < {count}; ++tile) {{", j + 2)
+        em.emit(f"for (int tile = 0; tile < {count}; ++tile) {{", producer)
         kpos = f"tile * {stage.tile}LL"
         if stage.axis in em.rotate:
             kpos = f"({kpos} + {em.rotation(stage.axis, stage.tile)}) % {stage.extent}"
-        em.emit(f"const long long kb = {start} + {kpos};", j + 3)
+        em.emit(f"const long long kb = {start} + {kpos};", producer + 1)
         kctx = type(ctx)(dict(ctx.chunk, **{stage.axis: stage.tile}), dict(ctx.loopvar, **{stage.axis: "kb"}))
-        await_inputs(loop_waits, kctx, j + 3)
-        prefetch("kb", 1, j + 3)
-        em.emit("}", j + 2)
+        await_inputs(loop_waits, kctx, producer + 1)
+        prefetch("kb", 1, producer + 1)
+        em.emit("}", producer)
     else:
-        prefetch(start, count, j + 2)
+        prefetch(start, count, producer)
+    if pingpong:
+        em.emit("}", producer - 1)
     em.emit("if (threadIdx.x == 0) pipeline.producer_tail(state);" if peer_a else "mainloop.load_tail(pipeline, state);", j + 2)
     em.emit("}", j + 1)
     em.emit("} else {", j)
-    em.emit("const int mma_tid = threadIdx.x - 128; C::TiledMma tiled_mma; C::State state;", j + 1)
+    body = j + 1
+    lane = "threadIdx.x % 128" if pingpong else "threadIdx.x - 128"
+    em.emit(f"const int mma_tid = {lane}; C::TiledMma tiled_mma; C::State state;", body)
     em.emit("auto thread = tiled_mma.get_thread_slice(mma_tid);", j + 1)
     em.emit("auto coords = thread.partition_C(make_identity_tensor(take<0, 2>(C::TileShape{})));", j + 1)
-    em.emit("auto acc = partition_fragment_C(tiled_mma, take<0, 2>(C::TileShape{}));", j + 1)
-    em.emit(f"mainloop.mma(pipeline, state, acc, {count}, mma_tid, ss.tensors, p.tma);", j + 1)
-    em.emit(f"mainloop.mma_tail(pipeline, state, {count});", j + 1)
+    if pingpong:
+        em.emit(f"state.advance((wg - 1) * {count});", body)
+        em.emit(f"for (int u_arg = blockIdx.x + (wg - 1) * gridDim.x; u_arg < {em.grid_units}; u_arg += 2 * gridDim.x) {{", body)
+        body += 1
+        tile_origin(body)
+        em.emit("order.wait();", body)
+    em.emit("auto acc = partition_fragment_C(tiled_mma, take<0, 2>(C::TileShape{}));", body)
+    em.emit(f"mainloop.mma(pipeline, state, acc, {count}, mma_tid, ss.tensors, p.tma);", body)
+    em.emit(f"mainloop.mma_tail(pipeline, state, {count});", body)
+    if pingpong:
+        em.emit(f"state.advance(2 * {count});", body)
+        em.emit("order.arrive();", body)
     if dual:
-        em.emit("constexpr int V0 = size<0>(decltype(acc){}), Half = V0 / 2;", j + 1)
-        em.emit(f"static_assert(V0 == {d['N']});", j + 1)
-    body = j + 1
+        em.emit("constexpr int V0 = size<0>(decltype(acc){}), Half = V0 / 2;", body)
+        em.emit(f"static_assert(V0 == {d['N']});", body)
     if tma_store:
         em.emit(f"static_assert(size<0>(decltype(acc){{}}) == {4 * (d['N'] // 8)});", body)
         em.emit("CUTLASS_PRAGMA_UNROLL", body)
@@ -354,6 +397,8 @@ def emit_stage(em, selected, stage, ctx, start, ind):
         em.emit("}", body)
         em.emit("}", body - 1)
         em.emit("if (mma_tid == 0) ak::tma_store_wait_all();", body - 1)
+    if pingpong:
+        em.emit("}", body - 1)
     em.emit("}", j)
     if clustered:
         em.emit("cute::cluster_sync();", j)

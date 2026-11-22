@@ -239,10 +239,11 @@ def select(program):
         for name in names:
             uses.setdefault(name, set()).add(id(st))
     threads = 128 * int(program.cta.get("consumer_wgs", 1)) if program.cta is not None else 128
+    pingpong = program.cta is not None and program.cta.get("pattern") == "pingpong"
     tma = match_wgmma(program, flat, shapes, uses, index)
     candidates = []
     if tma is not None:
-        tma_threads = 128 * (1 + tma["wgs"])
+        tma_threads = 128 + threads
         candidates = [(with_tma_store(tma, program, flat), tma_threads), (tma, tma_threads)]
     if program.cluster_m == 1:
         online = match_softmax(program, flat, shapes, uses, index, threads)
@@ -262,6 +263,8 @@ def select(program):
             return _allocate(program, flat, index, shapes, tiles, gs, registers, loads, (candidate,), (), nt)
         except Unsupported:
             pass
+    if pingpong:
+        raise Unsupported("pingpong requires a fitting persistent T1 tile with a register epilogue")
     if program.cluster_m > 1:
         raise Unsupported("M clusters require a fitting T1 tile with paired M rows")
     contractions = tuple(c for s in _stages(program)

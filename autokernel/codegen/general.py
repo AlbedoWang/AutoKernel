@@ -1027,6 +1027,7 @@ class Emitter:
         parts = P.split[1] if P.split else 1
         self.grid_units = self.n_tiles * parts
         separate = P.merge_site == "kernel"
+        pingpong = self.wgmma is not None and self.wgmma.get("pingpong", False)
         cluster_axis = self.wgmma.get("cluster_axis") if self.wgmma else None
         cm = P.cluster_m
         if cluster_axis is not None:
@@ -1073,21 +1074,26 @@ class Emitter:
             # merge_split ends with "the parts that arrive early return": a second stage over the split axis would run in
             # the last part only (and its workspace / flags / declarations would collide with the first merge's)
             raise EngineError(f"{n_split} stages over the split axis {self.split_axis}: one split merge per kernel")
-        for S in P.stages:
-            is_split = P.split is not None and S.axis == self.split_axis
-            self.stage(S, top, 1, finalize=not is_split, split=is_split)
-            if is_split:
-                layout = self.split_layout(S)
-                self.write_split(S, layout, 1)
-                if separate:
-                    self.lines = merge_body
-                else:
-                    self.arrive_split(1)
-                self.combine_split(S, layout, 1)
-                if not separate:
-                    self.emit("if (threadIdx.x == 0) p.cnt[tile_id] = 0u;", 1)
-                self.stmts(S.post, top, 1)
-        self.stmts(P.epi, top, 1)
+        if pingpong:
+            coordinates = tuple(body)
+            body.clear()
+            wgmma.emit_stage(self, self.wgmma, P.stages[0], top, "0LL", 1, coordinates)
+        else:
+            for S in P.stages:
+                is_split = P.split is not None and S.axis == self.split_axis
+                self.stage(S, top, 1, finalize=not is_split, split=is_split)
+                if is_split:
+                    layout = self.split_layout(S)
+                    self.write_split(S, layout, 1)
+                    if separate:
+                        self.lines = merge_body
+                    else:
+                        self.arrive_split(1)
+                    self.combine_split(S, layout, 1)
+                    if not separate:
+                        self.emit("if (threadIdx.x == 0) p.cnt[tile_id] = 0u;", 1)
+                    self.stmts(S.post, top, 1)
+            self.stmts(P.epi, top, 1)
         if self.lamport:
             pre = []
             for i in sorted(self.lamport):
@@ -1179,8 +1185,9 @@ __device__ __forceinline__ void ak_acc(float* p, long long i, float v) {{ p[i] +
 __device__ __noinline__ void body(const AkP& p, int u_arg) {{
 {shared}
 """
-        scheduler = (f"for (int u = blockIdx.x; u < {self.grid_units}; u += gridDim.x) {{ body(p, u); __syncthreads(); }}"
-                     if P.persistent else "body(p, blockIdx.x);")
+        scheduler = "body(p, blockIdx.x);"
+        if P.persistent and not pingpong:
+            scheduler = f"for (int u = blockIdx.x; u < {self.grid_units}; u += gridDim.x) {{ body(p, u); __syncthreads(); }}"
         if cm > 1:
             main_launch = f"""grid -= grid % {cm};
   if (grid < {cm}) return (int)cudaErrorInvalidConfiguration;

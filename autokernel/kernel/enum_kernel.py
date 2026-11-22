@@ -210,11 +210,10 @@ def enumerate_plans(kg: KernelGraph, m, hooks=(), arch_name="sm90", frozen=(), s
                                     counts["infeasible"] += 1
                                     counts["infeasible:" + feas.reasons[0].split()[0]] += 1
                                 if (warp or ptr_select or carried) and not kg.grouped:
-                                    # T2 consumes ring depth; CTA pattern alone does not change the synchronous
-                                    # warp body. Preserve distinct depths when selecting and pricing that body.
+                                    # Preserve different ring depths and the independently emitted pingpong scheduler.
                                     signature = (tuple((t.axis, t.tile) for t in gpu.map), gpu.serial,
                                                  tuple(s.describe() for s in plan.stages), plan.split, wgs,
-                                                 persist, order, gm, stages)
+                                                 pattern == "pingpong", persist, order, gm, stages)
                                     if signature in general_seen:
                                         continue
                                     general_seen.add(signature)
@@ -279,7 +278,8 @@ def _cta(kg, grid, pattern, wgs):
 
 def _struct_key(plan):
     return (plan.kg.struct(), tuple(sorted(plan.roles.items())), tuple(s.describe() for s in plan.stages),
-            plan.split > 1, tuple(sorted(plan.hooks)), plan.cta.get("pattern"), plan.persistent, plan.engine,
+            plan.split > 1, tuple(sorted(plan.hooks)), plan.cta.get("pattern"), plan.cta.get("consumer_wgs", 1),
+            plan.persistent, plan.engine,
             plan.merge.site if plan.merge else None, plan.gpu.get("cluster_m", 1))
 
 
