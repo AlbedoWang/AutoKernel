@@ -16,10 +16,22 @@ from autokernel.kernel.tir import INF, Field, IndexedAxis, KProg, TStage, TStmt,
 
 
 def _direct_restriction(kg, node):
-    if not isinstance(node, Restrict) or not isinstance(node.x, Tensor) or kg.grouped:
-        return False
-    mode = kg.inputs[node.x.name].mode.partition(":")[0]
-    return mode in ("mat", "peer", "stream")
+    """Bind a chain of slices along one physical axis to a single input read."""
+    if not isinstance(node, Restrict) or kg.grouped:
+        return None
+    part = axis = node.part
+    offset = 0
+    while isinstance(node, Restrict):
+        if node.part != axis or node.offset + kg.axes[node.part] > kg.axes[node.axis]:
+            return None
+        axis, offset = node.axis, offset + node.offset
+        node = node.x
+    if not isinstance(node, Tensor) or part in node.axes:
+        return None
+    mode = kg.inputs[node.name].mode.partition(":")[0]
+    if mode in ("mat", "peer", "stream"):
+        return node, (axis, part, offset)
+    return None
 
 
 def _masked_normalizers(kg):
@@ -104,8 +116,9 @@ class Lowering:
         axes = tensor.axes
         attr = dict(tensor=tensor.name, mover="peer" if boundary.mode == "peer" else "direct")
         if restriction is not None:
-            axes = tuple(restriction.part if a == restriction.axis else a for a in axes)
-            attr.update(storage=tensor.axes, part=restriction.part, offset=restriction.offset)
+            axis, part, offset = restriction
+            axes = tuple(part if a == axis else a for a in axes)
+            attr.update(storage=tensor.axes, part=part, offset=offset)
         value = self.fresh("smem", axes, "t", boundary.dtype if boundary.dtype.startswith("int") else "fp32")
         indexed = self.P.indexed
         if indexed is not None and indexed.axis in axes:
@@ -198,8 +211,10 @@ class Lowering:
         elif isinstance(e, Restrict):
             if e.offset + self.kg.axes[e.part] > self.kg.axes[e.axis]:
                 raise Illegal(f"restriction of {e.axis} does not contain {e.part} at offset {e.offset}")
-            if _direct_restriction(self.kg, e):
-                v = self._load(e.x, ctx, out, restriction=e)
+            direct = _direct_restriction(self.kg, e)
+            if direct is not None:
+                tensor, restriction = direct
+                v = self._load(tensor, ctx, out, restriction=restriction)
             else:
                 if not self._whole_tile(e.axis, ctx):
                     raise Illegal("restriction source storage must be whole in the tile")

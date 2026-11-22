@@ -159,10 +159,13 @@ def direct_sum(g, root, sizes, origins, namespace):
                     terms.append(Reduce("sum", bound, restrict(value.x, value.axis, bound, offset)))
                     offset += sizes[part]
                 value = add_chain(terms)
-        elif isinstance(value, Restrict) and isinstance(value.x, Concat) and value.axis == value.x.axis:
-            piece = restrict(value.x, value.axis, value.part, value.offset)
-            if axes_of(piece) == axes_of(value):
-                value = piece
+        elif (isinstance(value, Restrict) and isinstance(value.x, (Binary, Unary, Reduce, Concat))
+              and value.offset + sizes[value.part] <= sizes[value.axis]):
+            # A masked normalizer needs its mask visible to the kernel's empty-row handling.
+            if isinstance(value.x, Concat) or not any(isinstance(n, Mask) for n in walk(value.x)):
+                piece = restrict(value.x, value.axis, value.part, value.offset)
+                if axes_of(piece) == axes_of(value):
+                    value = piece
         elif isinstance(value, Concat):
             first = value.parts[0][1]
             if isinstance(first, Restrict):
