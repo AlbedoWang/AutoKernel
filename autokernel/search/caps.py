@@ -260,9 +260,6 @@ def limit_window(g: Graph, cap: Cap, w, t: str, m=None):
             except NotImplementedError as e:
                 return str(e)
             return None                              # any consumer: the general generator reads through the peer axis
-        if cap.mode == "lamport" and (w.n_dots or any(
-                op.kind not in ("rowwise", "elementwise") for op in members if t in op.inputs)):
-            return "the Lamport handshake exists in the elementwise / row generator only"
     return None
 
 

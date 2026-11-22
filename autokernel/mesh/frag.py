@@ -455,6 +455,9 @@ def op_frag(g, ops, tilings, edges, impl=None):
                     continue
                 port = next(p for p in ins if p.tensor == name)
                 n = math.prod(tile_shape(g, port.layout))
+                dims = spec["geom"]["in_axes"][name]
+                if port.mode != "lamport" or math.prod(spec["geom"]["sizes"][a] for a in dims) != n:
+                    raise Illegal(f"{name}: Lamport slot geometry differs from its input port")
                 allocations.extend((f"lamport:{i}:{key}", shape, dtype, space) for key, shape, dtype, space in
                                    (("slots", (3 * g.mesh.world * n,), "bf16", "symm"),
                                     ("peers", (g.mesh.world,), "int64", "local"),

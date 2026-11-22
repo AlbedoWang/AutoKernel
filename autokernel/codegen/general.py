@@ -159,6 +159,8 @@ class Emitter:
                     if axis not in rotate:
                         self.staged_rotation.setdefault(axis, self.inputs.index(st.attr["tensor"]))
                     self.rotate.add(axis)
+        if self.rotate and "lamport" in self.src_modes.values():
+            raise EngineError("Lamport slots require the same tile order on every rank")
         self.kg = kg = P.kg
         self.sizes = dict(kg.axes)
         self.off = self.selection.offsets
@@ -331,8 +333,6 @@ class Emitter:
         mode = st.attr["mover"]
         row = axes[0] if axes else None
         if mode == "lamport":
-            if bt.dtype != "bf16":
-                raise EngineError("Lamport slots require bf16 input values")
             # one-shot Lamport all-reduce of a partial input (ew.py's 3-slot protocol): every element of my partial is
             # pushed into every peer's slot (bf16, -0.0 = empty), the peers' are polled in mine (bounded, ERR), summed;
             # the slot two ahead is re-armed.  src: flags -> my slot buffer [3][n][N], peer -> the peers' buffers,

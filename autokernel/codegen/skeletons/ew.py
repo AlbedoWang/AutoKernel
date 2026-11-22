@@ -155,6 +155,9 @@ def ew_spec(kg, out_axes, dtypes=None, rread=(), lamport=(), world=2, mc=(), mcs
         t = lamport[0]
         if t not in tensors or tensors[t]["io"] != "in" or tensors[t]["dtype"] != "bf16" or tensors[t]["axes"][-1] != lane:
             raise EwError(f"Lamport input {t} must be a bf16 input contiguous along the lane axis")
+        if set(tensors[t]["axes"]) != set(space) or any(
+                isinstance(n, Tensor) and n.name == t and n.axes != tensors[t]["axes"] for n in nodes):
+            raise EwError(f"Lamport input {t} must cover the iteration space in one storage view")
     return dict(rread=list(rread), lamport=list(lamport), mc=list(mc), mcst=list(mcst),
                 world=int(world) if (lamport or mc) else None, mode=mode, inner=inner,
                 r=r, space=tuple(space), sizes={a: kg.axes[a] for a in space}, tensors=tensors, roots=[n for n, _ in roots])

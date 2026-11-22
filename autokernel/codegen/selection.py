@@ -131,14 +131,19 @@ def select(program):
             raise Unsupported(f"no instruction tile for {statement.op}")
         tiles.append("T0")
     shapes, blocks = {}, {}
+    lamport_reads = set()
+    visits = {a: program.kg.axes[a] // t for a, t in program.grid}
+    if program.split:
+        axis, parts = program.split
+        visits[axis] = parts
 
-    def collect(stmts, ext):
+    def collect(stmts, ext, visits):
         for position, st in enumerate(stmts):
             blocks[id(st)] = (stmts, position)
             if st.out is not None and st.op not in ("CONST", "FOLD"):
                 shapes.setdefault(st.out.name, {a: ext[a] for a in st.out.axes})
             if st.op == "LOOP":
-                collect_stage(st.attr["stage"], ext)
+                collect_stage(st.attr["stage"], ext, visits)
             if st.op in ("LOAD", "STORE"):
                 name = st.attr["tensor"]
                 load = st.op == "LOAD"
@@ -148,6 +153,16 @@ def select(program):
                 dtype = program.kg.inputs[name].dtype if load else program.kg.dtypes.get(name, "bf16")
                 width = 16 // DTYPE_BYTES[dtype]
                 mover = st.attr.get("mover", "direct")
+                if load and mover == "lamport":
+                    sizes = program.kg.axes
+                    boundary = program.kg.inputs[name].axes
+                    if (name in lamport_reads or visits is None or dtype != "bf16"
+                            or set(axes) != set(value.axes)
+                            or tuple(sizes[a] for a in axes) != tuple(sizes[a] for a in boundary)
+                            or any(n > 1 and a not in axes for a, n in visits.items())
+                            or any(ext[a] * visits.get(a, 1) != sizes[a] for a in axes)):
+                        raise Unsupported(f"{name}: Lamport slots require one BF16 load per stored element in fixed launch units")
+                    lamport_reads.add(name)
                 multicast = mover == ("mc_reduce" if load else "mc_store")
                 axes_match = set(value.axes) == set(storage) == set(axes) if multicast else value.axes == axes
                 if (storage and axes_match and value.axes[-1] == storage[-1]
@@ -170,16 +185,21 @@ def select(program):
                         and shapes[x.name][inner] % (4 if inner == along else 2) == 0):
                     tiles[index[id(st)]] = "T4"
 
-    def collect_stage(s, ext):
+    def collect_stage(s, ext, visits, merge=False):
         for f in s.fields:
             shapes.setdefault(f.name, {a: ext[a] for a in f.axes})
-        collect(s.pre, ext)
-        collect(s.body, dict(ext, **{s.axis: s.tile}))
-        collect(s.post, ext)
+        collect(s.pre, ext, visits)
+        loop_visits = None if visits is None else dict(
+            visits, **{s.axis: visits.get(s.axis, 1) * math.ceil(s.extent / s.tile)})
+        collect(s.body, dict(ext, **{s.axis: s.tile}), loop_visits)
+        collect(s.post, ext, None if merge else visits)
 
     for s in program.stages:
-        collect_stage(s, program.ext)
-    collect(program.epi, program.ext)
+        merge = program.split is not None and s.axis == program.split[0]
+        collect_stage(s, program.ext, visits, merge)
+        if merge:
+            visits = None  # the last-arriver's unit can differ across ranks after the split
+    collect(program.epi, program.ext, visits)
     groups = []
 
     def regions(stmts):
