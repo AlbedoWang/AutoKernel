@@ -418,7 +418,9 @@ def emit_stage(em, selected, stage, outer, start, ind):
         em.emit("ak::fence_proxy_async_smem();", b)
         em.sync(b)
     em.emit("auto scores = partition_fragment_C(qk, take<0, 2>(Tile::ScoreShape{}));", b)
-    em.emit("auto prob = tpv.make_fragment_A(tpv.partition_A(id_qk));", b)
+    # the register A of P.V by its shape: make_fragment_A over the coordinate tensor orders ScaledBasis strides, which
+    # some score tiles' A partitions mix with C<0> (CUTLASS 3.9: no such ordering; nvcc fails)
+    em.emit("auto prob = make_tensor<typename Tile::ValueMma::FrgTypeA>(partition_shape_A(pv, take<0, 2>(Tile::ScoreShape{})));", b)
     em.emit(f"static_assert(decltype(size<0>(scores))::value == {K // 2} && decltype(size(scores))::value == {K // 2});", b)
     em.emit("static_assert(decltype(size<0>(prob))::value == 8 && decltype(size<1>(prob))::value == 1);", b)
     em.emit("static_assert(decltype(size(prob))::value == decltype(size(scores))::value);", b)

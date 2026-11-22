@@ -478,7 +478,8 @@ def emit_stage(em, selected, stage, ctx, start, ind):
     em.sync(ind + 2)
     em.emit(f"if (q + {depth - 1} < {count}) load(q + {depth - 1});", ind + 2)
     em.emit('asm volatile("cp.async.commit_group;" ::: "memory");', ind + 2)
-    em.emit(f"const unsigned char* slot = SX + (q % {depth}) * {stride};", ind + 2)
+    # (a prologue transforms the A tile in its ring slot: the slot is written then)
+    em.emit(f"{'' if pre is not None else 'const '}unsigned char* slot = SX + (q % {depth}) * {stride};", ind + 2)
     for si, expr in enumerate(stats):
         em.emit("#pragma unroll", ind + 2)
         em.emit(f"for (int j = 0; j < {row_slots}; ++j) {{", ind + 2)
