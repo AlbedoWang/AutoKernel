@@ -168,6 +168,8 @@ def main():
     if off & {"serial", "general"}:
         space = dataclasses.replace(space, serial=space.serial and "serial" not in off,
                                     general_engine=space.general_engine and "general" not in off)
+    if "rewrites" in abl:                                # graph-level extraction off as well as kernel variants
+        space = dataclasses.replace(space, rewrites=False)
     if "fusion" in abl:
         space = dataclasses.replace(space, max_window_ops=1)          # convex windows read the Space bound
     from autokernel.search.caps import CAPS

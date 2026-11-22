@@ -109,10 +109,18 @@ class _Run:
             if op == "LOAD":
                 bt = self.kg.inputs[st.attr["tensor"]]
                 arr = np.asarray(self.env[st.attr["tensor"]], dtype=dt)
-                sl = tuple(slice(self._offset(a, off, chunk), self._offset(a, off, chunk) + self._extent(a, ext, chunk))
-                           for a in bt.axes)
-                x = arr[sl]
-                perm = [list(bt.axes).index(a) for a in o.axes]
+                # attr["axes"] names the kernel axis of each storage dimension, in storage order (a read can rename a
+                # bound axis, e.g. lower_ops' _fold_<i>); a restricted read adds the part's offset on its axis
+                axes = tuple(st.attr.get("axes", bt.axes))
+                if len(axes) != arr.ndim:
+                    raise ValueError(f"LOAD {st.attr['tensor']}: axes {axes} do not match its rank {arr.ndim}")
+                part, shift = st.attr.get("part"), st.attr.get("offset", 0)
+                sl = []
+                for a in axes:
+                    start = self._offset(a, off, chunk) + (shift if a == part else 0)
+                    sl.append(slice(start, start + self._extent(a, ext, chunk)))
+                x = arr[tuple(sl)]
+                perm = [axes.index(a) for a in o.axes]
                 vals[o.name] = np.transpose(x, perm)
             elif op == "CONST":
                 vals[o.name] = np.asarray(st.attr["value"], dtype=dt)

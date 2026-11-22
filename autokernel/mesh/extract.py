@@ -198,7 +198,7 @@ def _order(g):
 
 
 def expand(g, space):
-    if g.extraction is not None:
+    if g.extraction is not None or not space.rewrites:
         return g
     eg = saturate(g, space)
     if not eg.roots:
@@ -271,7 +271,8 @@ def expand(g, space):
             out.tensors[tensor] = Tensor(tensor, c.axes, c.dtype)
             sources[cls].append(tensor)
         roots = {physical[c]: value for c, value in result}
-        stats = {physical[c]: value for c, value in node.stats}
+        # further outputs of one op (e.g. dK, dV beside dQ) are roots; only statistic classes are op statistics
+        stats = {physical[c]: value for c, value in node.stats if c in eg.statistics}
         if node.out in eg.statistics:
             stats[physical[node.out]] = node.root
         template = eg.templates.get(name)
@@ -286,6 +287,8 @@ def expand(g, space):
         cls = eg.roots[tensor]
         name = "export_" + tensor
         producer = g.producer(tensor)
+        if producer is None:
+            continue                       # a leaf (input / parameter / state) is its own source
         storage = dict(zip(_leaf_axes(g, tensor, producer), _leaf_axes(g, tensor)))
         root = Read(cls, tuple(storage.get(a, a) for a in eg.classes[cls].axes))
         out.ops.append(_op(out, name, {tensor: root}, {}, producer.phase))

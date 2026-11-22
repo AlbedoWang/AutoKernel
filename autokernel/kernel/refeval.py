@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from autokernel.kernel.expr import Binary, Const, Expr, Mask, Reduce, Tensor, Unary, axes_of, walk
+from autokernel.kernel.expr import Binary, Concat, Const, Expr, Mask, Reduce, Restrict, Tensor, Unary, axes_of, walk
 
 
 def _unary(fn, x):
@@ -126,6 +126,29 @@ def evaluate(expr, env, order, dtype=np.float64, overrides=None, pos_offset=None
             if e.window is not None:
                 ok = ok & (rp - cp < e.window)
             v = np.where(ok, x, np.asarray(-np.inf, dtype=dtype))
+        elif isinstance(e, Concat):
+            # each component's own axis becomes a block of the direct-sum axis
+            ia = order.index(e.axis)
+            pieces = []
+            for part, x in e.parts:
+                ip = order.index(part)
+                v_ = np.asarray(rec(x), dtype=dtype)
+                if v_.ndim < len(order):
+                    v_ = v_.reshape(v_.shape + (1,) * (len(order) - v_.ndim))
+                pieces.append(np.swapaxes(v_, ip, ia))
+            shape = np.broadcast_shapes(*(tuple(1 if d == ia else n for d, n in enumerate(p_.shape)) for p_ in pieces))
+            pieces = [np.broadcast_to(p_, tuple(p_.shape[d] if d == ia else n for d, n in enumerate(shape)))
+                      for p_ in pieces]
+            v = np.concatenate(pieces, axis=ia)
+        elif isinstance(e, Restrict):
+            ia, ip = order.index(e.axis), order.index(e.part)
+            x = np.asarray(rec(e.x), dtype=dtype)
+            n = (sizes or {}).get(e.part)
+            if n is None:
+                raise ValueError(f"restriction {e.part}: evaluate needs its size")
+            index = [slice(None)] * x.ndim
+            index[ia] = slice(e.offset, e.offset + n)
+            v = np.swapaxes(x[tuple(index)], ia, ip)
         else:
             raise TypeError(e)
         cache[e.id] = v

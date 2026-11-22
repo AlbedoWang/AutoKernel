@@ -915,7 +915,7 @@ def _rename_free_many(roots, mapping, sizes, origins, namespace, avoid=()):
         return roots
     if len({mapping.get(a, a) for a in free}) != len(free):
         raise ValueError("tensor read identifies distinct free axes")
-    memo, renamed, serial = {}, {}, itertools.count()
+    memo, renamed, serial, free_cache = {}, {}, itertools.count(), {}
 
     def binder(axis, ren, reserved=()):
         local = {a: b for a, b in ren.items() if a != axis}
@@ -932,6 +932,10 @@ def _rename_free_many(roots, mapping, sizes, origins, namespace, avoid=()):
         return name, {**local, axis: name}
 
     def visit(node, ren):
+        # Only renames of the node's own free axes matter (identity entries and outer bindings of axes the node does
+        # not read are no-ops), so a shared subexpression reached through different scopes stays one node.
+        fa = axes_of(node, free_cache)
+        ren = {a: b for a, b in ren.items() if a != b and a in fa}
         key = (node.id, tuple(sorted(ren.items())))
         if key in memo:
             return memo[key]
@@ -965,53 +969,6 @@ def _rename_free_many(roots, mapping, sizes, origins, namespace, avoid=()):
 
 
 def saturate(g, space):
-    """Build the region equivalence graph from the stored global op roots."""
-    from autokernel.mesh.semantics import _leaf_axes
-    graph = EGraph(g, space)
-    values = {}
-    for i, op in enumerate(g.ops):
-        if not op.roots or op.phase == "opt":
-            continue
-        graph.phase = op.phase
-        substitutions = {}
-        for j, node in enumerate(walk(op.roots.values())):
-            if not isinstance(node, Tensor) or node.name not in values:
-                continue
-            value = values[node.name]
-            producer = g.producer(node.name)
-            if producer.phase != op.phase:
-                cls = graph.classes[graph.roots[node.name]]
-                value = Tensor(cls.name, cls.axes)
-            substitutions[node.id] = _rename_free(value, dict(zip(_leaf_axes(g, node.name, producer), node.axes)),
-                                                  graph.sizes, graph.axis_origins, f"read{i}_{j}")
-        roots = dict(zip(op.roots, replace(list(op.roots.values()), substitutions)))
-        values.update(roots)
-        for name, root in roots.items():
-            if name in g.tensors:
-                graph.roots[name] = graph.add(root, g.tensors[name].dtype)
-        # The declared cuts remain alternatives. This also keeps a shared nonlinear producer (e.g. one norm
-        # feeding several projections) available when saturation discovers contractions spanning its consumers.
-        inputs, input_names = {}, {}
-        for node in walk(op.roots.values()):
-            if not isinstance(node, Tensor) or node.name not in g.tensors:
-                continue
-            storage = _leaf_axes(g, node.name)
-            cls = graph.roots.get(node.name)
-            if cls is None:
-                cls = graph.add(Tensor(node.name, storage), g.tensors[node.name].dtype)
-            else:
-                storage = _leaf_axes(g, node.name, g.producer(node.name))
-            ren = dict(zip(storage, node.axes))
-            inputs[node.id] = Tensor(cls, tuple(ren.get(a, a) for a in graph.classes[cls].axes))
-            input_names[node.name] = cls
-        local = dict(zip(op.roots, replace(list(op.roots.values()), inputs)))
-        for name in op.outputs:
-            if name not in local or name in op.stats:
-                continue
-            stats = tuple((graph.roots[t], local[t]) for t in op.stats if t in graph.roots)
-            local_values = [local[name], *(value for _, value in stats)]
-            ports = tuple(dict.fromkeys(n.name for n in walk(local_values) if isinstance(n, Tensor)))
-            node = graph._node(graph.classes[graph.roots[name]], ports, local[name], stats)
-            graph.templates[node.name] = replace_record(op, inputs=tuple(input_names[t] for t in op.inputs if t in input_names))
-    graph.rebuild()
-    return graph
+    """Bounded regions of the stored op expressions (mesh/saturate.py)."""
+    from autokernel.mesh.saturate import saturate as bounded
+    return bounded(g, space)

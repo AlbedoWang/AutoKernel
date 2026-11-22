@@ -17,7 +17,11 @@ def test_flash_attention_is_derived():
     kg = _kg(G.attention_graph(s=64, k=128, h=2, d=16))
     gpu = gpu_tiling(kg.key, grid=(("s", 32), ("h", 1)), serial=(("k", 32),))
     plan = derive(kg, gpu, cta_tiling(kg.key))
-    assert plan.roles == {"s": "grid", "h": "grid", "k": "serial", "d": "whole"}
+    # the score's contraction is its own kernel axis (lower_ops: a bound use of d is renamed _fold_<i>)
+    folds = {a for a in plan.roles if a.startswith("_fold")}
+    assert len(folds) == 1 and plan.roles[folds.pop()] == "whole"
+    assert {a: r for a, r in plan.roles.items() if not a.startswith("_fold")} == \
+        {"s": "grid", "h": "grid", "k": "serial", "d": "whole"}
     assert len(plan.stages) == 1 and plan.stages[0].axis == "k"
     kinds = plan.stages[0].contract.kinds
     assert sorted(kinds) == ["coupled", "coupled", "max"], kinds       # m, l, acc carried online
@@ -66,8 +70,10 @@ def test_up_act_down_fusion_survives_only_by_size():
     big = _kg(G.gated_mlp_graph(m=64, e=4096, f=1024, with_down=True))
     with pytest.raises(Illegal, match="smem"):
         derive(big, gpu_tiling(big.key, grid=(("m", 32),), serial=(("f", 64),)), cta_tiling(big.key, consumer_wgs=1))
-    with pytest.raises(Illegal, match="must be whole"):
-        derive(big, gpu_tiling(big.key, grid=(("m", 32), ("e", 256)), serial=(("f", 64),)), cta_tiling(big.key, consumer_wgs=1))
+    # the output e and the up/gate contraction over e are separate kernel axes: a grid over the output e is legal
+    # (each block recomputes up/gate over the whole contraction)
+    plan = derive(small, gpu_tiling(small.key, grid=(("m", 32), ("e", 64)), serial=(("f", 32),)), cta_tiling(small.key, consumer_wgs=1))
+    assert plan.roles["e"] == "grid" and any(a.startswith("_fold") and r == "whole" for a, r in plan.roles.items())
 
 
 def test_one_sided_prologue_goes_to_the_register_operand():
@@ -125,6 +131,14 @@ def _attn():
     return _kg(G.attention_graph(s=64, k=128, h=2, d=16))
 
 
+def test_attention_output_dim_split_keeps_the_score_contraction_whole():
+    """the head dim as the output's axis may be split across blocks; the q.k contraction (its own axis) stays whole"""
+    kg = _attn()
+    plan = derive(kg, gpu_tiling(kg.key, grid=(("s", 32), ("d", 8)), serial=(("k", 32),)), cta_tiling(kg.key, consumer_wgs=1))
+    assert plan.roles["d"] == "grid"
+    assert all(r == "whole" for a, r in plan.roles.items() if a.startswith("_fold"))
+
+
 # (case, build -> (kg, gpu, cta, hooks), the Illegal message the right rule produces)
 LEGALITY = {
     # L1 roles
@@ -133,7 +147,6 @@ LEGALITY = {
                                                                (("k", 32),), (("order", "natural"), ("stages", 3))), None, ()), "mapped twice"),
     "tile_not_dividing": (lambda kg: (kg, gpu_tiling(kg.key, grid=(("s", 48), ("h", 1)), serial=(("k", 32),)), None, ()), "does not divide"),
     "serial_over_spatial": (lambda kg: (kg, gpu_tiling(kg.key, grid=(("h", 1),), serial=(("s", 32),)), None, ()), "reduction axis"),
-    "reduced_and_output_not_whole": (lambda kg: (kg, gpu_tiling(kg.key, grid=(("s", 32), ("d", 8)), serial=(("k", 32),)), None, ()), "must be whole"),
     "whole_over_cap": (lambda kg: (_kg(G.attention_graph(s=8, k=WHOLE_CAP * 2, h=1, d=16)), None, None, ()), "whole extent"),
     # L3 split
     "two_splits": (lambda kg: (_kg(G.out_proj_graph(s=64, h=4, d=64, e=64)), "two_splits", None, ()), "at most one split"),

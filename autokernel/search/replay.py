@@ -113,7 +113,13 @@ def replay(program, problem, sol, mem_model):
         actual += changes[seg]
         if actual > bound + 1:
             raise Illegal(f"segment {seg}: assembled buffers {actual} exceed solver memory {bound}")
+    # The solver's rows bound the live bytes of every segment (checked above, exactly). The arena of the static
+    # allocator can exceed that peak by fragmentation (placement by live range is NP-hard; the peak is only its lower
+    # bound), so the arena is checked against the memory the plan may use, and its fragmentation is reported.
     _, arenas, _ = allocate(program.buffers, nseg)
-    if sum(arenas.values()) > max(sol["mem"], default=0) + 1:
-        raise Illegal(f"assembled arena {sum(arenas.values())} exceeds solver memory bound {max(sol['mem'])}")
+    arena = sum(arenas.values())
+    if arena > problem.mem_cap + 1:
+        raise Illegal(f"assembled arena {arena} exceeds the memory cap {problem.mem_cap}")
+    detail["arena"] = arena
+    detail["fragmentation"] = arena / max(max(sol["mem"], default=0), 1.0)
     return detail
