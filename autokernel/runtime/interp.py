@@ -123,7 +123,7 @@ class Interpreter:
                              for i, a in enumerate(t.args.get("program", ())) if isinstance(a, dict) and "frag" in a})
         from autokernel.mesh.frag import _serial_work
         for name, frag in self.op_frags.items():
-            if frag.steps is not None and frag.steps.source == "serial" and not any(b.name == "work:0" for b in frag.buffers):
+            if frag.steps is not None and frag.steps.source == "serial" and not dict(frag.body.args).get("members"):
                 self.op_frags[name] = _serial_work(g, frag)
         for task in plan.tasks:
             if "edge" in task.args:

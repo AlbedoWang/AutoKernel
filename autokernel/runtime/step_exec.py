@@ -81,7 +81,7 @@ class StepExec:
         self.members = {f.digest: f for f in serial.description["members"]}
         for st in self.steps:
             leaf = self.members.get(st.work.frag) if st.work is not None else None
-            if leaf is None or leaf.key != (serial.op.name,) or leaf.body.impl != serial.impl:
+            if leaf is None or leaf.key != (serial.op.name,) or leaf.body.impl not in (serial.impl, "gen"):
                 raise ValueError("serial work does not reference its selected computation fragment")
             if st.work.region != ((serial.x, serial.xr(st.s)),):
                 raise ValueError("serial work differs from its constructed input and output regions")

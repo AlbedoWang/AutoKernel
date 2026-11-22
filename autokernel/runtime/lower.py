@@ -50,7 +50,7 @@ class Lowering:
         self.op_frags = {f.key[0]: f for f in asg.frags if f.kind == "op"}
         from autokernel.mesh.frag import _serial_work
         for name, frag in self.op_frags.items():
-            if frag.steps is not None and frag.steps.source == "serial" and not any(b.name == "work:0" for b in frag.buffers):
+            if frag.steps is not None and frag.steps.source == "serial" and not dict(frag.body.args).get("members"):
                 self.op_frags[name] = _serial_work(g, frag)
         self.bufs: dict[str, Buffer] = {}
         self.tasks: list[Task] = []

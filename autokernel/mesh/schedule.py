@@ -202,7 +202,7 @@ def bind_transfers(g: Graph, asg: Assignment):
     covered = {name for f in ops for name in f.key}
     if ({s["op"] for s in asg.segments} - asg.folded - covered
             or any(set(k["ops"]) - covered for k in getattr(asg, "kernels", ()) or ())
-            or any(f.steps is not None and f.steps.source == "serial" and not any(b.name == "work:0" for b in f.buffers)
+            or any(f.steps is not None and f.steps.source == "serial" and not dict(f.body.args).get("members")
                    for f in ops)):
         return None
     selected, pushed = _saved_transfers(g, asg)
