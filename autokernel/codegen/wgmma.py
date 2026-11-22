@@ -1,0 +1,130 @@
+"""T1 selection and the GEMM skeleton's producer/consumer loop inside a KProg stage."""
+from __future__ import annotations
+
+import math
+
+from autokernel.codegen.mma_sync import emit_epilogue, match_contraction, match_epilogue
+
+
+def match(program, flat, shapes, uses, index):
+    if (len(program.stages) != 1 or program.cta is None or program.cta.get("pattern", "coop") != "coop"
+            or int(program.cta.get("consumer_wgs", 1)) != 2
+            or any(st.op in ("MMA", "LOOP") for st in program.stages[0].post + program.epi)):
+        return None
+    stage = program.stages[0]
+    selected = match_contraction(stage, program, shapes, uses, index)
+    if selected is None or selected["batch"] or len(selected["dots"]) != 1:
+        return None
+    dot = selected["dots"][0]
+    M, N, K = dot["M"], dot["N"], stage.tile
+    # The cooperative collective partitions M over two 64-row consumer warpgroups. With no setmaxnreg
+    # transition, the producer and consumers return to the same register budget for ordinary KProg statements.
+    regs = math.ceil(M * N / 256) + 40
+    if M % 128 or N < 64 or N > 256 or N % 64 or K not in (32, 64, 128) or regs > 168:
+        return None
+    mma = flat[dot["mma"]]
+    by_name = {flat[l["load"]].out.name: flat[l["load"]] for l in selected["loads"]}
+    a, b = [by_name[v.name] for v in mma.args]
+    if tuple(a.attr["axes"]) != dot["ma"] + (stage.axis,):
+        return None
+    b_kmajor = tuple(b.attr["axes"]) == dot["na"] + (stage.axis,)
+    if not b_kmajor and tuple(b.attr["axes"]) != (stage.axis,) + dot["na"]:
+        return None
+    # A flattened named-axis tile must be one contiguous block of rows/columns for a single TMA tile.
+    for value, axes in zip(mma.args, (dot["ma"], dot["na"])):
+        partial = False
+        for axis in reversed(axes):
+            extent = shapes[value.name][axis]
+            if partial and extent != 1:
+                return None
+            partial |= extent != program.kg.axes[axis]
+    full_m = math.prod(program.kg.axes[x] for x in dot["ma"])
+    full_n = math.prod(program.kg.axes[x] for x in dot["na"])
+    full_k = program.kg.axes[stage.axis]
+    if min(full_m, full_n, full_k) < 1 or max(full_m, full_n, full_k) >= 2**31:
+        return None
+    if full_k % 8 or (not b_kmajor and full_n % 8):
+        return None
+    stage_bytes = 2 * (M + N) * K
+    selected.update(tile="T1", regs=regs, stage_bytes=stage_bytes,
+                    scratch=math.ceil((stage_bytes * stage.pipeline + 16 * stage.pipeline) / 128) * 128,
+                    b_kmajor=b_kmajor, A=a.attr["tensor"], B=b.attr["tensor"],
+                    full_m=full_m, full_n=full_n, full_k=full_k)
+    selected = match_epilogue(stage, program, selected, index, 168)
+    if "epilogue" in selected:
+        selected["epi_values"] += (flat[dot["fold"]].out.name,)
+    return selected
+
+
+def declarations(selected):
+    d = selected["dots"][0]
+    return f"using AkT1 = ak::TmaCfg<{d['M']}, {d['N']}, {selected['stage_bytes'] // (2 * (d['M'] + d['N']))}, " \
+           f"{selected['depth']}, {'true' if selected['b_kmajor'] else 'false'}>;"
+
+
+def bind(selected, inputs):
+    return (f"int rc = AkT1::make_params(p.tma, p.in[{inputs.index(selected['A'])}], p.in[{inputs.index(selected['B'])}], "
+            f"{selected['full_m']}, {selected['full_n']}, {selected['full_k']}); if (rc) return rc;")
+
+
+def emit_stage(em, selected, stage, ctx, start, ind):
+    flat = list(em.P.all_stmts())
+    d = selected["dots"][0]
+    field = flat[d["fold"]].out
+    tail = flat[slice(*selected["epilogue"])] if "epilogue" in selected else ()
+
+    def origin(axes):
+        stride, terms = 1, []
+        for a in reversed(axes):
+            terms.append(f"({em.offset_var(a, ctx)}) * {stride}LL")
+            stride *= em.sizes[a]
+        return " + ".join(terms) or "0LL"
+    count = stage.extent // stage.tile
+    em.emit("{", ind)
+    j = ind + 1
+    em.emit("using namespace cute; using C = AkT1; using Mainloop = C::Mainloop; using Pipeline = C::Pipeline;", j)
+    em.emit("auto& ss = *reinterpret_cast<C::SharedStorage*>(SX);", j)
+    em.emit("const int wg = threadIdx.x / 128;", j)
+    em.emit("if (threadIdx.x == 0) { ak::prefetch_tmap(&p.tma.a); ak::prefetch_tmap(&p.tma.b); }", j)
+    em.emit("Pipeline::Params pp; pp.role = wg == 0 ? Pipeline::ThreadCategory::Producer : Pipeline::ThreadCategory::Consumer;", j)
+    em.emit(f"pp.is_leader = threadIdx.x % 128 == 0; pp.num_consumers = 256; pp.transaction_bytes = {selected['stage_bytes']};", j)
+    em.emit("Pipeline pipeline(ss.pipeline, pp, C::ClusterShape{});", j)
+    em.sync(j)
+    em.emit("Mainloop mainloop;", j)
+    em.emit(f"auto problem = make_shape({selected['full_m']}, {selected['full_n']}, {selected['full_k']}, 1);", j)
+    em.emit(f"const int pm = ({origin(d['ma'])}) / {d['M']}, pn = ({origin(d['na'])}) / {d['N']};", j)
+    em.emit("if (wg == 0) {", j)
+    em.emit("if (threadIdx.x < 32) {", j + 1)
+    em.emit("auto in = mainloop.load_init(problem, p.tma);", j + 2)
+    em.emit("auto state = cutlass::make_producer_start_state<Pipeline>();", j + 2)
+    em.emit(f"auto k_iter = cute::make_coord_iterator(idx2crd((int)({start} / {stage.tile}), shape<3>(get<0>(in))), shape<3>(get<0>(in)));", j + 2)
+    em.emit(f"mainloop.load(p.tma, pipeline, state, in, make_coord(pm, pn, _, 0), k_iter, {count}, ss.tensors);", j + 2)
+    em.emit(f"state.advance({count}); mainloop.load_tail(pipeline, state);", j + 2)
+    em.emit("}", j + 1)
+    em.emit("} else {", j)
+    em.emit("const int mma_tid = threadIdx.x - 128; C::TiledMma tiled_mma; C::State state;", j + 1)
+    em.emit("auto thread = tiled_mma.get_thread_slice(mma_tid);", j + 1)
+    em.emit("auto coords = thread.partition_C(make_identity_tensor(take<0, 2>(C::TileShape{})));", j + 1)
+    em.emit("auto acc = partition_fragment_C(tiled_mma, take<0, 2>(C::TileShape{}));", j + 1)
+    em.emit(f"mainloop.mma(pipeline, state, acc, {count}, mma_tid, ss.tensors, p.tma);", j + 1)
+    em.emit(f"mainloop.mma_tail(pipeline, state, {count});", j + 1)
+    em.emit("CUTLASS_PRAGMA_UNROLL", j + 1)
+    em.emit("for (int i = 0; i < size(acc); ++i) {", j + 1)
+    for axes, expression in ((d["ma"], "get<0>(coords(i))"), (d["na"], "get<1>(coords(i))")):
+        stride = 1
+        for axis in reversed(axes):
+            extent = em.shape[field.name][axis]
+            em.emit(f"const int c_{axis} = {expression} / {stride} % {extent};", j + 2)
+            stride *= extent
+    if tail:
+        init = next(f.init for f in stage.fields if f.name == field.name)
+        emit_epilogue(em, tail, ctx, {field.name: f"({em.lit(init)} + acc(i))"}, j + 2)
+    else:
+        em.emit(f"{em.ref(field)} += acc(i);", j + 2)
+    em.emit("}", j + 1)
+    em.emit("}", j)
+    em.sync(j)
+    em.emit("}", ind)
+    for st in tail:
+        if st.op == "STORE":
+            em.store_complete(st, ctx, ind)

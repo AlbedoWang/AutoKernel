@@ -1122,7 +1122,8 @@ class Interpreter:
             path = os.path.join(GEN, f"{sp['fn']}_{key[1][:12]}.cu")
             if not os.path.exists(path):
                 open(path, "w").write(sp["src"])
-            L = ctypes.CDLL(compile_so(path))
+            cutlass = any(c.get("tile") == "T1" for c in sp.get("selection", {}).get("contractions", ()))
+            L = ctypes.CDLL(compile_so(path, cutlass=cutlass))
             fl = getattr(L, f"{sp['fn']}_launch")
             fl.argtypes = [ctypes.c_ulonglong, ctypes.c_int, ctypes.c_ulonglong]
             fl.restype = ctypes.c_int

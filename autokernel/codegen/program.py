@@ -56,6 +56,8 @@ class _SpecEm:
         self.grid_units = sp["grid"]
         self.nmask = (sp.get("nbase", 2) // 2) if sp.get("nbase", 2) > 2 else 0
         self.nt = sp.get("threads", NT)
+        self.cutlass = any(c.get("tile") == "T1" for c in sp.get("selection", {}).get("contractions", ()))
+        self.tma_maps = 2 if self.cutlass else 0
 
 
 def program_source(bodies, name):
@@ -203,7 +205,7 @@ class ProgramKernel:
         path = os.path.join(GEN, f"{self.name}.cu")
         if not os.path.exists(path):
             open(path, "w").write(src)
-        L = ctypes.CDLL(compile_so(path))
+        L = ctypes.CDLL(compile_so(path, cutlass=any(em.cutlass for em in ems)))
         self.fl = getattr(L, f"{self.name}_launch")
         self.fl.argtypes = [ctypes.c_void_p] * 5 + [ctypes.c_int] + [ctypes.c_void_p] * 4 + [ctypes.c_int, ctypes.c_ulonglong,
                                                                                              ctypes.c_int, ctypes.c_void_p, ctypes.c_int,
@@ -296,6 +298,7 @@ class ProgramKernel:
 
 
 def _param_size(em):
-    return 56 * (max(1, len(em.inputs)) + max(1, len(em.outputs))) + 32 + 8 * max(2, 2 * em.nmask)
+    size = 56 * (max(1, len(em.inputs)) + max(1, len(em.outputs))) + 32 + 8 * max(2, 2 * em.nmask)
+    return (size + 63) // 64 * 64 + 128 * em.tma_maps if em.tma_maps else size
 
 

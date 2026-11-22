@@ -86,7 +86,8 @@ class Body(_Geom):
 
     @property
     def threads(self):
-        return 128 * int(self.P.cta.get("consumer_wgs", 1)) if self.P.cta is not None else 128
+        from autokernel.codegen.selection import select
+        return select(self.P).threads
 
     @property
     def gm(self):

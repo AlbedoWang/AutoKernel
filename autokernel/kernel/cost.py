@@ -66,7 +66,7 @@ def _passes(o, st, gm, l2_bytes):
     return float(tm * st.grid_counts[a2])
 
 
-MODEL_REV = 9     # bump when kernel_time changes: family ratios (measured / predicted) only use rows of this revision
+MODEL_REV = 10    # bump when kernel_time changes: family ratios (measured / predicted) only use rows of this revision
 
 
 def kernel_time(plan: KernelPlan, m, arch_name="sm90", feas=None, spec=None):
@@ -161,12 +161,12 @@ def kernel_time(plan: KernelPlan, m, arch_name="sm90", feas=None, spec=None):
 def _program_time(spec, m, arch_name):
     """Analytic selected-tile costs: direct loads, shared intermediates, synchronous MMA, one launch.
 
-    Uses the machine's existing rates and the emitted operations; T2 uses its selected cp.async ring depth.
-    No TMA bandwidth, WGMMA efficiency, causal skipping, or extra split-merge launch is credited.
+    Uses the machine's existing rates and emitted operations: T1 uses TMA/WGMMA rates, T2 its cp.async ring.
+    No causal skipping or extra split-merge launch is credited.
     Register pressure remains an estimate until compiler resources are available.
     """
     from autokernel.mesh.ir import Illegal, Unsupported
-    if any(tile not in ("T0", "T2", "T3", "T4", "T5") for tile in spec["selection"]["tiles"]):
+    if any(tile not in ("T0", "T1", "T2", "T3", "T4", "T5") for tile in spec["selection"]["tiles"]):
         raise Unsupported("missing cost rule for selected instruction tile")
     st = KStats(**spec["stats"])
     operands = [Operand(**o) for o in st.operands]
@@ -182,14 +182,14 @@ def _program_time(spec, m, arch_name):
     detail = dict.fromkeys(("t_hbm", "t_l2", "t_smem", "t_mma", "t_ew", "t_cmp", "t_chain", "dram"), 0.0)
     tiles, body, loaded, dram_in, max_inflight = [], 0.0, 0.0, 0.0, 0.0
     for row in st.meta["tiles"]:
-        if row["tile"] not in ("T0", "T2", "T3", "T4", "T5"):
+        if row["tile"] not in ("T0", "T1", "T2", "T3", "T4", "T5"):
             raise Unsupported(f"missing cost rule for {row['tile']}")
         units, repeats = row["units"], row["iters"]
         count = units * repeats
         active = min(units, resident)
         waves = math.ceil(units / resident)
         wave_eff = units / (waves * resident)
-        work_eff = wave_eff * row["workers"] / threads
+        work_eff = wave_eff * row["workers"] / row.get("compute_threads", threads)
         reads, writes = count * row["loaded"], count * row["out_bytes"]
         dram_read = reads
         if "operand" in row:
@@ -203,8 +203,13 @@ def _program_time(spec, m, arch_name):
         max_inflight = max(max_inflight, inflight)
         th = (dram_read + writes) / hbm.bw(inflight) if inflight else 0.0
         tl = (reads + writes) / l2.bw(inflight) if inflight else 0.0
+        if row["tile"] == "T1" and inflight:
+            peak = max(l2.peak, A.get("l2_tma_bw", l2.peak))
+            bandwidth = (peak ** -l2.p + (2 * inflight / l2.latency) ** -l2.p) ** (-1.0 / l2.p)
+            tl = (reads + writes) / bandwidth
         ts = count * row["smem_bytes"] / (smem_bw * wave_eff)
-        tm = count * row["mma_flops"] / (gpu.compute["tc"] * work_eff)
+        efficiency = mma_eff(row["inst_n"], A) if "inst_n" in row else 1.0
+        tm = count * row["mma_flops"] / (gpu.compute["tc"] * work_eff * efficiency)
         te = count * (row["ew_ops"] / (gpu.compute["ew"] * EW_EFF) + row["sfu_ops"] / gpu.compute["sfu"]) / work_eff
         read_latency = (dram_read * hbm.latency + (reads - dram_read) * l2.latency) / reads if reads else 0.0
         chain = waves * repeats * read_latency

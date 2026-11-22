@@ -10,6 +10,7 @@ The engine (correctness first; no performance work yet):
   * T4 uses native 16-byte global movers, groups contiguous fp32 EW statements into vector regions, keeps
     eligible direct inputs and internal results in registers, and reduces rows or columns through shared partials;
   * T2 covers direct bf16 sum stages with cp.async rings, swizzled ldmatrix reads and register accumulators;
+  * T1 uses a TMA producer warpgroup and two cooperative WGMMA consumer warpgroups for matrix stages;
   * T3 keeps an MMA result and consecutive EW/row-RED/FOLD expressions in the warp fragment layout;
   * T5 writes register results through the common output movers, publishing progress after all batches finish;
   * T0 MMA: per batch index and K block of 64, bf16 copies of A (M x K) and B (N x K) are staged and every warp runs
@@ -29,6 +30,7 @@ from dataclasses import replace
 from autokernel.codegen.fold import fold_sum_stmt, g_fn, merge_max_stmts, merge_sum_stmt, scale_expr
 from autokernel.codegen.mma_sync import HELPERS as MMA_SYNC_HELPERS, emit_stage as emit_mma_sync
 from autokernel.codegen.fragment import emit as emit_fragment
+from autokernel.codegen import wgmma
 from autokernel.codegen.selection import select, vector_width
 from autokernel.kernel.kir import DTYPE_BYTES
 from autokernel.kernel.tir import KProg, TStage
@@ -105,6 +107,9 @@ class Emitter:
         self.tiles = {id(st): tile for st, tile in zip(P.all_stmts(), self.selection.tiles)}
         flat = list(P.all_stmts())
         self.contractions = {id(flat[c["start"]]): c for c in self.selection.contractions}
+        self.wgmma = next((c for c in self.selection.contractions if c.get("tile") == "T1"), None)
+        self.cutlass = self.wgmma is not None
+        self.tma_maps = 2 if self.cutlass else 0
         self.fused_epilogues = {id(flat[i]) for c in self.selection.contractions if "epilogue" in c
                                for i in range(*c["epilogue"])}
         self.fragments = {id(flat[f["start"]]): f for f in self.selection.fragments}
@@ -819,6 +824,8 @@ class Emitter:
     # ------------------------------------------------------------------------------------------- stages
     def stage(self, S: TStage, outer: _Ctx, ind, finalize=True, split=False):
         for f in S.fields:
+            if f.name in self.registers:
+                continue
             fv = self.field_val[f.name]
             self.elem_loop(fv.axes, self.shape[fv.name], ind, lambda j, fv=fv, f=f: self.emit(f"{self.ref(fv)} = {self.lit(f.init)};", j))
         self.sync(ind)
@@ -826,7 +833,8 @@ class Emitter:
         start = self.offset_var(S.axis, outer) if S.axis in outer.chunk else (f"o_{S.axis}" if split else "0LL")
         contraction = self.contractions.get(id(S.body[0])) if S.body else None
         if contraction:
-            emit_mma_sync(self, contraction, S, outer, start, ind)
+            emit_stage = wgmma.emit_stage if contraction.get("tile") == "T1" else emit_mma_sync
+            emit_stage(self, contraction, S, outer, start, ind)
             if finalize:
                 self.stmts(S.post, outer, ind)
             return
@@ -915,11 +923,14 @@ class Emitter:
         P, kg = self.P, self.kg
         from autokernel.kernel.tir import TVal
         self.field_val = {}
+        max_fields = set()
 
         def collect(stages):
             for S in stages:
                 for f in S.fields:
                     self.field_val[f.name] = TVal(f.name, "field", f.axes)
+                    if f.kind == "max":
+                        max_fields.add(f.name)
                 for st in S.body:
                     if st.op == "LOOP":
                         collect([st.attr["stage"]])
@@ -980,7 +991,7 @@ class Emitter:
         # scale arrays of the max fields after the MMA staging area
         scale_defs = []
         off = self.scratch
-        for name in sorted(self.field_val):
+        for name in sorted(max_fields):
             fv = self.field_val[name]
             if name in self.shape:
                 scale_defs.append(f"#define SCALE_OFF_{name} {off}")
@@ -992,12 +1003,15 @@ class Emitter:
 #include <cuda_runtime.h>
 #include <math.h>
 #include <stdint.h>
+{'#include "ak_tma_mainloop.cuh"' if self.cutlass else ''}
+{wgmma.declarations(self.wgmma) if self.cutlass else ''}
 {chr(10).join(scale_defs)}
 struct AkSrc {{ const unsigned* flags; const unsigned* epoch; const void* const* peer; long long blk; int chunks, self, n, pad; }};
 struct AkDst {{ void* const* peer; unsigned* prog; unsigned* const* peer_prog; long long blk; int self, n, pad0, pad1; }};
 struct AkP {{ const void* in[{max(1, ni)}]; void* out[{max(1, no)}]; float* ws; unsigned* cnt; long long base[{max(2, 2 * self.nmask)}];
-             AkSrc src[{max(1, ni)}]; AkDst dst[{max(1, no)}]; unsigned* err; long long rot; }};
-{parameter_source(ni, no, max(2, 2 * self.nmask))}
+             AkSrc src[{max(1, ni)}]; AkDst dst[{max(1, no)}]; unsigned* err; long long rot;
+             {'ak::TmaPair tma;' if self.cutlass else ''} }};
+{parameter_source(ni, no, max(2, 2 * self.nmask), wgmma.bind(self.wgmma, self.inputs) if self.cutlass else '')}
 __device__ __forceinline__ unsigned ak_ld_acquire(const unsigned* p) {{
   unsigned v; asm volatile("ld.acquire.sys.global.u32 %0, [%1];" : "=r"(v) : "l"(p) : "memory"); return v; }}
 __device__ __forceinline__ void ak_spin_ge(const unsigned* p, unsigned target, unsigned* err) {{
@@ -1041,7 +1055,7 @@ __device__ __forceinline__ void ak_acc(float* p, long long i, float v) {{ p[i] +
 {MMA_SYNC_HELPERS if self.contractions or self.fragments else ''}
 
 __device__ __noinline__ void body(const AkP& p, int u_arg) {{
-  extern __shared__ __align__(16) float S[];
+  extern __shared__ __align__({128 if self.cutlass else 16}) float S[];
   unsigned char* SX = (unsigned char*)(S + {self.top});
   (void)SX;
 """
@@ -1078,7 +1092,7 @@ extern "C" __attribute__((visibility("default"))) int {self.name}_info(int* smem
 N_SRC_WORDS, N_DST_WORDS = 7, 6
 
 
-def parameter_source(ni, no, nbase):
+def parameter_source(ni, no, nbase, extra=""):
     """The host constructor shared by standalone launchers and persistent-program parameter binding."""
     return f"""static int ak_make_params(AkP& p, const unsigned long long* ptrs, const long long* base, int nbase) {{
   p = AkP{{}};
@@ -1099,6 +1113,7 @@ def parameter_source(ni, no, nbase):
   }}
   p.err = (unsigned*)a[0]; p.rot = (long long)a[1];
   for (int i = 0; i < {nbase}; ++i) p.base[i] = (base && i < nbase) ? base[i] : 0;
+  {extra}
   return 0;
 }}
 """
@@ -1197,7 +1212,7 @@ class WarpKernel:
         path = os.path.join(GEN, f"{self.name}.cu")
         if not os.path.exists(path):
             open(path, "w").write(src)
-        self.so = compile_so(path)
+        self.so = compile_so(path, cutlass=em.cutlass)
         L = ctypes.CDLL(self.so)
         self.fl = getattr(L, f"{self.name}_launch")
         self.fl.argtypes = [ctypes.POINTER(ctypes.c_ulonglong), ctypes.POINTER(ctypes.c_longlong), ctypes.c_int, ctypes.c_int,

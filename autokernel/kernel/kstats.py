@@ -283,11 +283,11 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
     contractions = {id(flat[c["start"]]): c for c in selection.contractions}
     fused_epilogues = {id(flat[i]) for c in selection.contractions if "epilogue" in c for i in range(*c["epilogue"])}
     fragments = {id(flat[f["start"]]): f for f in selection.fragments}
-    if any(tile not in ("T0", "T2", "T3", "T4", "T5") for tile in selection.tiles):
+    if any(tile not in ("T0", "T1", "T2", "T3", "T4", "T5") for tile in selection.tiles):
         raise ValueError("statistics require a cost rule for each selected instruction tile")
     grid = {a: kg.axes[a] // t for a, t in program.grid}
     P = math.prod(grid.values())
-    threads = 128 * int(program.cta.get("consumer_wgs", 1)) if program.cta is not None else 128
+    threads = selection.threads
     rows, operands, dots, fields, shapes, constants = [], [], [], {}, {}, set()
     iters, out_tile, output_bytes, rescale = 0, 0, 0, 0
 
@@ -521,6 +521,7 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
 
     def contraction(s, c, ext, units, repeats):
         nonlocal out_tile, output_bytes
+        tile = c.get("tile", "T2")
         count = s.extent // s.tile
         batches = math.prod(ext[a] for a in c["batch"])
         loaded, shared, flops, workers, sources = 0, 0, 0, 0, []
@@ -532,25 +533,36 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
                                     math.prod(kg.axes[a] for a in axes)))
             sources.append((len(operands) - 1, n * 2))
             loaded += n * 2
-            shared += layout["rp"] * layout["cp"] * 2
+            shared += n * 2 if tile == "T1" else layout["rp"] * layout["cp"] * 2
         for d in c["dots"]:
-            issued = (d["mp"] // 16) * (d["np"] // 16) * (s.tile // 16)
-            work = issued * 2 * 16 * 16 * 16
+            if tile == "T1":
+                work = 2 * d["M"] * d["N"] * s.tile
+                # Each 64-row WGMMA group consumes A and the full B slab from shared memory.
+                shared += 2 * (d["M"] + d["N"] * (d["M"] // 64)) * s.tile
+                workers = 256
+            else:
+                issued = (d["mp"] // 16) * (d["np"] // 16) * (s.tile // 16)
+                work = issued * 2 * 16 * 16 * 16
+                # Each 16x16 output tile reads four A and four B words per lane, then issues two MMAs.
+                shared += issued * 32 * 8 * 4
+                workers = max(workers, (d["mp"] // 16) * (d["np"] // 16) * 32)
             flops += work
-            # Each 16x16 output tile reads four A and four B words per lane, then issues two MMAs.
-            shared += issued * 32 * 8 * 4
-            workers = max(workers, (d["mp"] // 16) * (d["np"] // 16) * 32)
             dots.append(Dot(None, d["ma"], d["na"], c["batch"], s.axis, False, d["M"], d["N"], s.tile, batches,
                             work * batches * count * repeats * units / P,
                             2 * d["M"] * d["N"] * s.tile * batches * count * repeats * units / P))
         record("MMA", units, repeats * batches * count, workers, loaded=loaded, smem_bytes=shared,
-               mma_flops=flops, tile="T2")
+               mma_flops=flops, tile=tile)
         rows[-1].update(operands=sources, pipeline=c["depth"], loop_iters=count)
+        if tile == "T1":
+            rows[-1].update(compute_threads=256, inst_n=c["dots"][0]["N"])
         for d in c["dots"]:
             fold = flat[d["fold"]]
             n = d["M"] * d["N"] * batches
             # Initial carried values enter registers once; final values leave once, including R-CONCAT state.
-            record("FOLD", units, repeats, (d["mp"] // 16) * (d["np"] // 16) * 32, smem_bytes=8 * n, tile="T2")
+            record("FOLD", units, repeats, 256 if tile == "T1" else (d["mp"] // 16) * (d["np"] // 16) * 32,
+                   smem_bytes=0 if fold.out.name in registers else 8 * n, ew_ops=n if tile == "T1" else 0, tile=tile)
+            if tile == "T1":
+                rows[-1]["compute_threads"] = 256
             fields.setdefault(fold.out.name, fold.out)
         if "epilogue" in c:
             produced = {flat[d["fold"]].out.name for d in c["dots"]}
@@ -577,8 +589,9 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
         nonlocal iters, rescale
         for f in s.fields:
             v = fields[f.name] = TVal(f.name, "field", f.axes)
-            n = elements(v, ext)
-            record("FOLD", units, repeats, n, smem_bytes=4 * n)
+            if f.name not in registers:
+                n = elements(v, ext)
+                record("FOLD", units, repeats, n, smem_bytes=4 * n)
         count = s.extent // s.tile
         iters += repeats * count
         selected = contractions.get(id(s.body[0])) if s.body else None
