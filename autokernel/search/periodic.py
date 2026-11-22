@@ -428,7 +428,7 @@ def _link_frags(g, parts, plan, interior):
         args["via_need"] = True
         f = replace(f, body=replace(f.body, args=tuple(args.items())))
         linked[key] = f
-        read_until = f.key[-1] if tr.identity and not any(b.name == "dst" for b in f.buffers) else f.place.seg
+        read_until = f.key[-1] if tr.identity and not any(b.name == "dst" for b in f.buffers) else f.place._copy_read_end
         retained[source] = max(retained.get(source, -1), read_until)
         last = supplier.key[-1]
         if dict(supplier.body.args)["transfer"].identity and not any(b.name == "dst" for b in supplier.buffers):

@@ -109,9 +109,11 @@ class Lowering:
             return self.fused_rread(tr, p, None, None)
         src_key = (tr.src.tensor, tr.src, "")
         source_view = {}
-        if tr.frag is not None and dict(tr.frag.body.args).get("via_need"):
-            sb, stask, source_view = self.holder_for(tr.src.tensor, tr.src, c0, tr.phase)
-            s_issue = c0
+        frag = tr.frag
+        call = dict(frag.body.args) if frag is not None else {}
+        if call.get("via_need"):
+            s_issue = frag.place._first_issue if call.get("stream") == "comm" else frag.place.seg
+            sb, stask, source_view = self.holder_for(tr.src.tensor, tr.src, s_issue, tr.phase)
         else:
             holders = self.sources if tr.frag is not None else self.holders
             if src_key not in holders or not self._valid(holders[src_key], tr.phase):
@@ -127,7 +129,6 @@ class Lowering:
             return self.fused_mc(tr, sb, stask)
         if r.kind in ("fused_producer:push", "fused_producer:push_lib"):
             return self.fused_push(tr, p, sb, stask, lib=r.kind.endswith("push_lib"))
-        frag = tr.frag
         if frag is None:
             from autokernel.mesh.frag import routing_binding, xfer_frag
             routing, index_source = None, None
@@ -152,7 +153,12 @@ class Lowering:
             if frag.body.impl == "xfer" and not T.identity and "execution" not in call:
                 raise Illegal(f"{tr.tensor}: selected transfer is missing its mover binding")
         c0 = frag.place.seg
-        issue = max(frag.place.issue[0] if frag.place.issue else c0, source_issue) if stream == "comm" else c0
+        issue = frag.place._first_issue if stream == "comm" else c0
+        if source_issue > issue:
+            if self.require_fragments:
+                raise Illegal(f"{tr.tensor}: source is available at segment {source_issue}, after transfer issue at {issue}")
+            if stream == "comm":
+                issue = source_issue
         read_end = frag.place._copy_read_end
         stage = next(b for b in frag.buffers if b.name == "dst")
         live = live_segments(stage, frag.place, self.S)
@@ -819,8 +825,12 @@ class Lowering:
         """(buffer id, task id, view spec) giving tensor t in layout lay at segment seg of an op in `phase`"""
         key = (t, lay, mode)
         frozen = self._saved_inputs(key, phase)
-        if frozen and not frozen[0].identity and seg not in frozen[0].frag.place.live:
-            raise RuntimeError(f"selected transfer {t}@{lay} does not cover segment {seg} ({phase})")
+        if frozen and not frozen[0].identity:
+            place = frozen[0].frag.place
+            if seg < place.seg:
+                raise Illegal(f"selected transfer {t}@{lay} lands at segment {place.seg}, after its read at {seg} ({phase})")
+            if seg not in place.live:
+                raise RuntimeError(f"selected transfer {t}@{lay} does not cover segment {seg} ({phase})")
         if frozen and frozen[0].frag.digest in self.bound_transfers:
             bid, tid, _, _ = self.bound_transfers[frozen[0].frag.digest]
             return bid, tid, {}

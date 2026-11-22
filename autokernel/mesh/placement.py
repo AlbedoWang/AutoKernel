@@ -9,6 +9,10 @@ class Place:
     live: tuple                       # destination lifetime, including its consumers
 
     @property
+    def _first_issue(self):
+        return self.issue[0] if self.issue else self.seg
+
+    @property
     def _copy_read_end(self):
         """Last segment that can still read a materialized copy's source."""
         return max((self.seg, *self.issue))

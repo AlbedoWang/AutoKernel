@@ -69,11 +69,11 @@ def replay(program, problem, sol, mem_model):
         call = dict(f.body.args)
         if f.body.impl != "edge" and any(b.name == "dst" for b in f.buffers):
             stream = call["stream"]
-            issue = x.place.issue[0] if stream == "comm" and x.place.issue else x.place.seg
+            issue = x.place._first_issue if stream == "comm" else x.place.seg
             tasks = check_placement(f, x.place.seg, issue, stream)
             for member in call.get("members", ()):
                 member_stream = dict(member.body.args)["stream"]
-                member_issue = member.place.issue[0] if member_stream == "comm" else member.place.seg
+                member_issue = member.place._first_issue if member_stream == "comm" else member.place.seg
                 for task in tasks:
                     dst = f"{task.args['dst']}:member:{member.outs[0].tensor}"
                     check_placement(member, member.place.seg, member_issue, member_stream, dst)
