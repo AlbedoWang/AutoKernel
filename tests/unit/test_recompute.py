@@ -186,7 +186,7 @@ def test_kept_forward_materialization_binds_the_backward_alias():
     backward = [t.args["ins"]["Xn_0#rc"] for t in program.tasks if "Xn_0#rc" in t.args.get("ins", {})]
     assert forward and backward and len(set(forward + backward)) == 1
     destination = program.buffer(forward[0])
-    assert any(t.kind == "xfer" and t.args["dst"] == destination.id for t in program.tasks)
+    assert any(t.args.get("frag", {}).get("kind") == "xfer" and t.args["dst"] == destination.id for t in program.tasks)
     _, detail = evaluate(p, sol["pick"], sol["res"], sol["real"], sol["keep"], return_detail=True, strict=True)
     assert detail["comp"] == pytest.approx(sol["comp"])
     assert detail["mem"] == pytest.approx(sol["mem"], abs=1)
@@ -227,7 +227,7 @@ def test_retained_partial_uses_its_original_coupled_statistic():
     saved = export.plan_from_json(json.loads(json.dumps(export.plan_to_json(export.from_solution(p, sol)))))
     original, _ = workload(wd)
     program = lower(original, saved)
-    task = next(t for t in program.tasks if t.kind == "xfer" and t.args["tensor"] == "O_0#rc")
+    task = next(t for t in program.tasks if t.args.get("frag", {}).get("kind") == "xfer" and t.args["tensor"] == "O_0#rc")
     stat = program.buffer(task.args["lse_src"])
     assert stat.tensor == "L_0" and stat.live[1] >= task.seg
     readers = [t for t in program.tasks if "L_0#rc" in t.args.get("ins", {})]

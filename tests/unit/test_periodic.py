@@ -79,7 +79,7 @@ def test_constructed_fragments_link_into_the_model(training):
             expected = export.rename_tensors(frag_to_json(original)["body"], mp)
             assert json.dumps(expected, sort_keys=True) in bodies
     program = lower(g, asg)
-    assert all(frag_from_json(t.args["frag"]) in asg.frags for t in program.tasks if t.kind == "xfer")
+    assert all(frag_from_json(t.args["frag"]) in asg.frags for t in program.tasks if t.args.get("frag", {}).get("kind") == "xfer")
     if training:
         f = next(f for f in asg.frags if f.key[0] == "g1_1" and f.key[1] == "fwd")
         assert f.place.issue and max(f.place.issue) < f.place.seg

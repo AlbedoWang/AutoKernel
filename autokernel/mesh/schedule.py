@@ -555,13 +555,17 @@ def memory_profile(g: Graph, asg: Assignment, trs=None, mem_model=MEM_MODEL):
             sources = [port.tensor for port in tr.frag.ins] if tr.frag is not None else [tr.src.tensor]
             if tr.frag is not None and dict(tr.frag.body.args).get("via_need"):
                 sources = sources[1:]
+            # (the MILP's rule, Xfer._source_read_end: a view and a fused transfer read their source until their last
+            # consumer; a copy reads it only until the copy has run)
+            copy_end = (tr.frag.place._copy_read_end if tr.frag is not None and tr.real.kind != "ident"
+                        and not tr.real.kind.startswith("fused") else None)
             for source in sources:
                 if g.producer(source) is None:
                     continue
                 for c in tr.c_segs:
                     if c >= nfwd and source in asg.recompute:
                         continue
-                    last[source] = max(last.get(source, -1), c)
+                    last[source] = max(last.get(source, -1), c if copy_end is None else min(c, copy_end))
     last.update({t: S_ - 1 for t in checked_tensors(g)})
     for t, c in last.items():
         prod = g.producer(t)

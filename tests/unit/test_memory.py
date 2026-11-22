@@ -136,7 +136,7 @@ def test_deferred_gradient_remains_allocated_until_optimizer():
     from autokernel.search.mesh_problem import async_segments
     _, g, p, sol, xf = deferred_gradient_plan()
     program = lower(g, export.from_solution(p, sol))
-    task = next(t for t in program.tasks if t.args.get("tensor") == xf.tensor and t.kind in ("coll", "xfer"))
+    task = next(t for t in program.tasks if t.args.get("tensor") == xf.tensor and t.args.get("frag", {}).get("kind") == "xfer")
     dest = program.buffer(task.args["dst"])
     issue, live = async_segments(p, xf)
     assert task.issue_seg == issue[0]
@@ -183,10 +183,10 @@ def free_view_plan(early=False, chain=False, disjoint=False, generated=False):
         from autokernel.search.providers import GenProvider
         from autokernel.search.space import BASE
         options = dict(gen=GenProvider(m, only_general=True, budget=SearchBudget(depth=0)),
-                       space=replace(BASE, max_window_ops=1), max_ops=1)
+                       space=replace(SPEC, max_window_ops=1), max_ops=1)
     p = build(g, m, tab, input_layouts={t: replicated(g, t) for t in g.inputs}, realizations=("lib",),
               tiling_filter=lambda op, t: t.map == maps.get(op.name, ()) and not t.accept_partial and not t.mesh_serial,
-              resident_filter=lambda w, lay: all(st.kind == "R" for _, st in lay.per_unit), **options, space=SPEC)
+              resident_filter=lambda w, lay: all(st.kind == "R" for _, st in lay.per_unit), **{"space": SPEC, **options})
     if generated:
         for name in p.by_op:
             p.by_op[name] = [i for i in p.by_op[name] if p.cands[i].provider == ("gen" if name == "v_0" else "lib")
@@ -221,7 +221,7 @@ def test_free_view_retains_the_selected_materialization():
         asg = export.plan_from_json(json.loads(json.dumps(export.plan_to_json(export.from_solution(p, sol)))))
         program = lower(g, asg)
         projections = [next(t for t in program.tasks if t.args.get("op") == n) for n in ("q_0", "k_0", "v_0")]
-        writers = {t.args["dst"]: t for t in program.tasks if t.kind == "xfer"}
+        writers = {t.args["dst"]: t for t in program.tasks if t.args.get("frag", {}).get("kind") == "xfer"}
         roots = set()
         for consumer in projections:
             bid, read = consumer.args["ins"]["Xn_0"], consumer.seg
