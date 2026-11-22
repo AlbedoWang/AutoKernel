@@ -57,7 +57,8 @@ class KernelRequest:
     budget: SearchBudget = SearchBudget()
 
     def key(self):
-        return _h(dict(ops=list(self.ops), tilings=list(self.tilings), shapes=list(self.shapes), dtypes=list(self.dtypes),
+        return _h(dict(graph=self.graph_key, ops=list(self.ops), tilings=list(self.tilings), shapes=list(self.shapes),
+                       dtypes=list(self.dtypes),
                        modes=list(self.modes), hooks=[asdict(h) for h in self.hooks], chunks=self.chunks, world=self.world,
                        profile_id=self.profile_id, budget=asdict(self.budget)))
 

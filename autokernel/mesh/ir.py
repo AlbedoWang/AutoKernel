@@ -513,12 +513,37 @@ class Graph:
         raise KeyError(n)
 
     def key(self):
-        """structural key (op kinds, axes sizes, dtypes), independent of names' identities"""
-        body = [self.mesh.dims]
+        """Identify graph expressions and storage using stable slots for tensor references."""
+        from autokernel.kernel.expr import to_json
+
+        slots = {name: i for i, name in enumerate(self.tensors)}
+
+        def port(name):
+            if name in slots:
+                return slots[name]
+            # Adam's implicit state ports belong to the corresponding parameter.
+            weight, _, field = name.rpartition(":")
+            if weight in self.params:
+                return slots[weight], field
+            raise KeyError(name)
+
+        def expressions(roots):
+            dag = to_json(list(roots.values()))
+            for leaf in dag["nodes"]:
+                if leaf["k"] == "T":
+                    leaf["name"] = port(leaf["name"])
+            return tuple(port(t) for t in roots), dag
+
+        body = [self.mesh.dims, tuple((t.axes, t.dtype, t.role) for t in self.tensors.values()),
+                tuple(slots[t] for t in self.inputs), tuple(slots[t] for t in self.outputs), expressions(self.definitions)]
         for o in self.ops:
-            body.append((o.kind, tuple(self.tensors[t].axes for t in o.inputs),
-                         tuple(self.tensors[t].axes for t in o.outputs), o.contract_axes,
-                         tuple(sorted(o.spec.items(), key=str))))
+            if o.roots:
+                views = o.spec.get("rename", {})
+                storage = tuple((slots[t], views[t]) for t in o.outputs if views.get(t))
+                semantics = expressions(o.roots), tuple(slots[t] for t in o.stats), storage
+            else:                                    # indexed leaves retain their declared contract
+                semantics = o.kind, o.contract_axes, o.spec
+            body.append((o.phase, tuple(slots[t] for t in o.inputs), tuple(slots[t] for t in o.outputs), semantics))
         body.append(tuple(sorted((a.name, a.size, a.parts, tuple(sorted(a.flags)), a.sum_of) for a in self.axes.values())))
         return hashlib.sha1(json.dumps(body, sort_keys=True, default=str).encode()).hexdigest()[:12]
 

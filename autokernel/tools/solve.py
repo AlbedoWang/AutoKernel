@@ -181,13 +181,16 @@ def main():
         kw, stage1 = fix_parallel(g, m, tab, reals, kw, args.time_limit, space,
                                   resident_filter=_one_over_n(g) if args.param_shard else None, mode=args.stage1)
     if args.force_serial:
+        from autokernel.mesh.classify import classify
+
         fs = json.loads(args.force_serial)
         prev = kw.get("tiling_filter")
+        serial_ops = {op.name for op in g.ops if (match := classify(g, op)) is not None and match.kind == fs["kind"]}
 
         def forced(op, t, fs=fs, prev=prev):
             if prev is not None and not prev(op, t):
                 return False
-            if op.kind != fs["kind"]:
+            if op.name not in serial_ops and op.name.removesuffix("#rc") not in serial_ops:
                 return True
             if not t.mesh_serial:
                 return False
