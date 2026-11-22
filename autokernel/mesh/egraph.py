@@ -103,7 +103,7 @@ def is_static(g, root):
 
 
 def direct_sum(g, root, sizes, origins, namespace):
-    """R2: contract a direct sum as the sum of its component contractions."""
+    """R2: rewrite contractions and complete partitions of direct-sum axes."""
     serial = itertools.count()
 
     def fresh(part):
@@ -144,6 +144,20 @@ def direct_sum(g, root, sizes, origins, namespace):
         elif isinstance(value, Restrict) and isinstance(value.x, Concat) and value.axis == value.x.axis:
             value = restrict(value.x, value.axis, value.part, value.offset)
         elif isinstance(value, Concat):
+            first = value.parts[0][1]
+            if isinstance(first, Restrict):
+                source_key = struct_key(first.x)
+                offset = 0
+                for part, piece in value.parts:
+                    if (not isinstance(piece, Restrict) or piece.axis != value.axis or
+                            piece.part != part or piece.offset != offset or
+                            struct_key(piece.x) != source_key):
+                        break
+                    offset += sizes[part]
+                else:
+                    if offset == sizes[value.axis]:
+                        memo[node.id] = first.x
+                        continue
             contractions, products = [], []
             for _, part in value.parts:
                 bound = []
