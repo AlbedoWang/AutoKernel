@@ -24,9 +24,15 @@ class StepExec:
             self._bind_serial(it.serials[task.id])
             return
         self.serial = None
+        self.push = False
         self.exchange = "edge" not in a
         if self.exchange:
-            self._bind_exchange(frag_from_json(a["frag"]))
+            frag = frag_from_json(a["frag"])
+            if frag.body.impl == "edge":
+                self.exchange, self.push = False, True
+                self._bind_push(frag)
+            else:
+                self._bind_exchange(frag)
             return
         edge = frag_from_json(a["edge"])
         program = selected.steps
@@ -196,10 +202,45 @@ class StepExec:
         it, a = self.it, self.t.args
         peer = piece.dst
         r0, r1 = _rows(piece.region)
+        if "prog" in a:
+            wait_value(it.buf[a["prog"]], r0 // self.br, self.tiles_per_block)
         q0 = piece.slot * self.br + r0 % self.br
         it.peer_buf[a["recv"]][peer][q0:q0 + r1 - r0].copy_(it.buf[a["src"]][r0:r1])
         _, index, value = piece.event
         write_value(it.peer_flags[a["flags"]][peer], index, value)
+
+    def _bind_push(self, edge):
+        it, a = self.it, self.t.args
+        program = edge.steps
+        if (a.get("program") != "scatter" or edge.body.impl != "edge" or program is None
+                or program.source != "scatter" or program.chunks != 1 or dict(edge.body.contract).get("hook") != "progress"):
+            raise ValueError("kernel push requires a single-chunk scatter program with a progress hook")
+        call = dict(edge.body.args)
+        self.br, self.tiles_per_block = call["block_rows"], call["tiles_per_block"]
+        if "prog" in a:
+            pieces = program.steps[it.rank][a["peer_slot"]].deliver
+            expected = 1
+        else:
+            pieces = tuple(p for row in program.steps.values() for st in row for p in st.deliver if p.dst == it.rank)
+            expected = it.world - 1
+        if (not pieces or len(pieces) != expected or
+                any(p.mover != "ce" or p.merge != "sum" or p.slot is None or not p.event or p.event[0] != "flags"
+                    for p in pieces)):
+            raise ValueError("kernel push requires one flagged sum contribution per peer")
+        self.pieces = tuple(sorted(pieces, key=lambda p: p.slot))
+
+    def _push(self):
+        it, a = self.it, self.t.args
+        if "prog" in a:
+            self._send(self.pieces[0])
+        elif "out" in a:
+            from autokernel.runtime.merge import sum_row_partials
+            r0, r1 = _rows(self.pieces[0].region)
+            sum_row_partials(it.buf[a["src"]][r0:r1], it.buf[a["recv"]], it.buf[a["out"]])
+        else:
+            for piece in self.pieces:
+                _, index, value = piece.event
+                wait_value(it.buf[a["flags"]], index, value)
 
     def _work(self, st):
         if self.serial is not None:
@@ -259,6 +300,8 @@ class StepExec:
         if self.exchange:
             return self._exchange()
         serial = self.serial
+        if serial is None and self.push:
+            return self._push()
         if serial is not None:
             if ins is None:
                 it, a = self.it, self.t.args

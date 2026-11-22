@@ -90,6 +90,13 @@ def _align(value, axes, target):
     return value.reshape(tuple(sizes.get(a, 1) for a in target))
 
 
+def sum_row_partials(own, received, out):
+    """Sum the peer blocks in receive-slot order, then add the owner's partial."""
+    if received.shape[0] != own.shape[0]:
+        received = received.view(-1, *own.shape).sum(0)
+    torch.add(own, received, out=out)
+
+
 def merge_outputs(g, op, left, right, contract=None, workspace=None):
     """Fold finalized library outputs, using their named storage axes for a coupled normalizer."""
     if contract is None:

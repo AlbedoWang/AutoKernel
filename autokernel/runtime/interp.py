@@ -75,7 +75,8 @@ def _issue_order(tasks):
         by_seg.setdefault(t.issue_seg, []).append(t)
     seg_of = {t.id: t.issue_seg for t in tasks}
     prio = lambda t: (0 if t.stream == "comm" else (1 if t.kind in ("coll", "xfer") or
-                    (t.kind == "steps" and t.args.get("frag", {}).get("kind") == "xfer") else 2), t.id)  # noqa: E731
+                    (t.kind == "steps" and t.args.get("program") != "scatter"
+                     and t.args.get("frag", {}).get("kind") == "xfer") else 2), t.id)  # noqa: E731
     out = []
     for seg in sorted(by_seg):
         ts = by_seg[seg]
@@ -541,13 +542,11 @@ class Interpreter:
             for i in a.get("indices", range(a.get("n", 0))):
                 wait_value(self.buf[a["flags"]], i, 1)
         elif t.kind == "rs_add":
+            from autokernel.runtime.merge import sum_row_partials
             br = a["block_rows"]
             src, recv, out = self.buf[a["src"]], self.buf[a["recv"]], self.buf[a["out"]]
             own = src[self.rank * br:(self.rank + 1) * br]
-            if self.world == 2:
-                torch.add(own, recv[0:br], out=out)
-            else:                                     # one pass over the received slots, then the own block
-                torch.add(own, recv.view(self.world - 1, br, *recv.shape[1:]).sum(0).reshape(own.shape), out=out)
+            sum_row_partials(own, recv, out)
         elif t.kind == "materialize":
             own, stg, dst = self.buf[a["own"]], self.buf[a["stg"]], self.buf[a["dst"]]
             br = a["block_rows"]

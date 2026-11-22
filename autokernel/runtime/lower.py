@@ -555,6 +555,11 @@ class Lowering:
         if tuple(src.shape) != desc["source_shape"] or src.dtype != dict(edge.env)["dtype"] or src.alias:
             raise ValueError(f"{tr.tensor}: push source differs from its constructed port")
         block_rows = desc["block_rows"]
+        if not lib and (edge.steps is None or any(not p.region or not p.mover or p.event is None or p.slot is None
+                                                  for row in edge.steps.steps.values() for step in row for p in step.deliver)):
+            from autokernel.mesh.steps import scatter_program
+            edge = replace(edge, steps=scatter_program(g, desc["transfer"], desc["chunks"], block_rows))
+        saved_edge = frag_to_json(edge)
         prog = f"P:{tr.tensor}@{tr.dst}#{c0}:prog"
         fl = f"F:{tr.tensor}@{tr.dst}#{c0}"
         recv = f"R:{tr.tensor}@{tr.dst}#{c0}"
@@ -568,13 +573,6 @@ class Lowering:
             # a general-engine kernel (codegen/general.py, output mode "progress") counts its tiles per row block;
             # the same CE pushes / owner add as the counting template GEMM
             ptask.args = dict(ptask.args, progress={tr.tensor: prog}, progress_blk=desc["progress_rows"])
-            for slot in range(W - 1):
-                tid = f"T:{recv}:push{slot}"
-                self.tasks.append(Task(tid, "push_block", pseg, pseg, "comm", [last] if last else [], after=[stask],
-                                       args=dict(src=sb, prog=prog, peer_slot=slot, block_rows=block_rows, recv=recv, flags=fl,
-                                                 tiles_per_block=desc["tiles_per_block"]),
-                                       calib_key=f"push:ce:{tr.tensor}"))
-                last = tid
         elif lib and desc["step_exec"]:
             # the program as one task (runtime/step_exec.py): the producer runs the peers' row-chunk GEMMs, pushes each
             # chunk from its side stream, then accumulates its own block onto what arrived
@@ -589,7 +587,7 @@ class Lowering:
                 work = _step_work(g, work or op_frag(g, (op.name,), {op.name: til}, {}), edge)
             ptask.kind = "steps"
             ptask.args = dict(ptask.args, program="scatter", src=sb, recv=recv, flags=fl, chunks=c, block_rows=block_rows,
-                             edge=frag_to_json(edge), frag=frag_to_json(work))
+                             edge=saved_edge, frag=frag_to_json(work))
             ptask.calib_key = f"steps:scatter:{base}"
             self.holders[tr.port] = (out, ptask.id, c0, tr.phase)
             self.symm_written = True
@@ -645,7 +643,7 @@ class Lowering:
             self.tasks.append(Task(f"T:{out}:reset", "flag_reset", c1, c1, "sm", sorted({own_last, last}), dict(flags=fl),
                                    calib_key="flag_reset"))
             self.holders[tr.port] = (out, own_last, c0, tr.phase)
-            ptask.args["edge"] = frag_to_json(edge)
+            ptask.args["edge"] = saved_edge
             self.symm_written = True
             self.uses_symm = True
             return self.holders[tr.port]
@@ -679,24 +677,30 @@ class Lowering:
             ptask.args["frag"] = frag_to_json(kernel)
             ptask.args["tgemm_push"] = dict(prog=prog, block_rows=block_rows, out=sb)
             ptask.calib_key = f"tgemm_push:{ptask.calib_key.split(':', 1)[1]}"
-            tiles_per_block = desc["tiles_per_block"]
-            for slot in range(W - 1):
-                tid = f"T:{recv}:push{slot}"
-                self.tasks.append(Task(tid, "push_block", pseg, pseg, "comm", [last] if last else [], after=[stask],
-                                       args=dict(src=sb, prog=prog, peer_slot=slot, block_rows=block_rows, recv=recv, flags=fl,
-                                            tiles_per_block=tiles_per_block),
-                                       calib_key=f"push:ce:{tr.tensor}"))
-                last = tid
         out = f"X:{tr.tensor}@{tr.dst}#{c0}"
         self.edge_buffer(edge, "output", out, (c0, c1), "staging")
-        ptask.args["edge"] = frag_to_json(edge)
+        ptask.args["edge"] = saved_edge
         wid = f"T:{out}:wait"
-        self.tasks.append(Task(wid, "wait_flags", c0, c0, "sm", [stask], dict(flags=fl, n=W - 1), calib_key="wait_flags"))
         aid = f"T:{out}:add"
         # The delivered shard completes the producer edge, including its outgoing sends. A following peer-wait
         # kernel can occupy every SM and otherwise starve the sends needed for peers to reach that kernel.
-        self.tasks.append(Task(aid, "rs_add", c0, c0, "sm", [wid, last], dict(src=sb, recv=recv, out=out, block_rows=block_rows),
-                               calib_key=f"rs_add:{tr.tensor}"))
+        if lib:
+            self.tasks.append(Task(wid, "wait_flags", c0, c0, "sm", [stask], dict(flags=fl, n=W - 1), calib_key="wait_flags"))
+            self.tasks.append(Task(aid, "rs_add", c0, c0, "sm", [wid, last], dict(src=sb, recv=recv, out=out, block_rows=block_rows),
+                                   calib_key=f"rs_add:{tr.tensor}"))
+        else:
+            binding = dict(program="scatter", frag=saved_edge)
+            for step in edge.steps.steps[0]:
+                if not step.deliver:
+                    continue
+                tid = f"T:{recv}:push{step.s}"
+                self.tasks.append(Task(tid, "steps", pseg, pseg, "comm", [last] if last else [],
+                                       dict(binding, src=sb, prog=prog, recv=recv, flags=fl, peer_slot=step.s),
+                                       calib_key=f"push:ce:{tr.tensor}", after=[stask]))
+                last = tid
+            self.tasks.append(Task(wid, "steps", c0, c0, "sm", [stask], dict(binding, flags=fl), calib_key="wait_flags"))
+            self.tasks.append(Task(aid, "steps", c0, c0, "sm", [wid, last], dict(binding, src=sb, recv=recv, out=out),
+                                   calib_key=f"rs_add:{tr.tensor}"))
         # the outgoing pushes (comm stream) read the source block, whose memory the allocator may hand to a later
         # buffer after its last segment c1: the sm stream passes c1 only once the last push has completed
         self.tasks.append(Task(f"T:{out}:reset", "flag_reset", c1, c1, "sm", sorted({aid, last} - {None}),
@@ -1365,6 +1369,7 @@ def summary(plan: Plan):
     from autokernel.runtime.alloc import allocate
     offs, arena, peak = allocate(plan.buffers, len(plan.segments))
     transfers = [t for t in plan.tasks if t.kind in ("coll", "xfer", "lam_ag")
-                 or (t.kind == "steps" and t.args.get("frag", {}).get("kind") == "xfer")]
+                 or (t.kind == "steps" and t.args.get("program") != "scatter"
+                     and t.args.get("frag", {}).get("kind") == "xfer")]
     return dict(tasks=len(plan.tasks), colls=len(transfers), async_colls=sum(t.stream == "comm" for t in transfers), buffers=len(plan.buffers),
                 arena_GB={k: v / 1e9 for k, v in arena.items()}, peak_live_GB={k: v / 1e9 for k, v in peak.items()})
