@@ -30,7 +30,7 @@ from dataclasses import replace
 from autokernel.codegen.fold import fold_sum_stmt, g_fn, merge_max_stmts, merge_sum_stmt, scale_expr
 from autokernel.codegen.mma_sync import HELPERS as MMA_SYNC_HELPERS, emit_stage as emit_mma_sync
 from autokernel.codegen.fragment import emit as emit_fragment
-from autokernel.codegen import wgmma
+from autokernel.codegen import softmax, wgmma
 from autokernel.codegen.selection import select, vector_width
 from autokernel.kernel.kir import DTYPE_BYTES
 from autokernel.kernel.tir import KProg, TStage, TStmt
@@ -117,7 +117,8 @@ class Emitter:
         flat = list(P.all_stmts())
         self.contractions = {id(flat[c["start"]]): c for c in self.selection.contractions}
         self.wgmma = next((c for c in self.selection.contractions if c.get("tile") == "T1"), None)
-        self.cutlass = self.wgmma is not None
+        self.online = any(c.get("tile") == "T6" for c in self.selection.contractions)
+        self.cutlass = self.wgmma is not None or self.online
         self.tma_maps = wgmma.map_count(self.wgmma)
         self.fused_epilogues = {id(flat[i]) for c in self.selection.contractions if "epilogue" in c
                                for i in range(*c["epilogue"])}
@@ -844,9 +845,11 @@ class Emitter:
 
     # ------------------------------------------------------------------------------------------- stages
     def stage(self, S: TStage, outer: _Ctx, ind, finalize=True, split=False):
+        contraction = self.contractions.get(id(S.body[0])) if S.body else None
+        online = contraction is not None and contraction.get("tile") == "T6"
         seeded = {st.out.name for st in S.pre}
         for f in S.fields:
-            if f.name in self.registers or f.name in seeded:
+            if online or f.name in self.registers or f.name in seeded:
                 continue
             fv = self.field_val[f.name]
             self.elem_loop(fv.axes, self.shape[fv.name], ind, lambda j, fv=fv, f=f: self.emit(f"{self.ref(fv)} = {self.lit(f.init)};", j))
@@ -854,9 +857,8 @@ class Emitter:
         self.stmts(S.pre, outer, ind)
         q = f"q_{S.axis}"
         start = self.offset_var(S.axis, outer) if S.axis in outer.chunk else (f"o_{S.axis}" if split else "0LL")
-        contraction = self.contractions.get(id(S.body[0])) if S.body else None
         if contraction:
-            emit_stage = wgmma.emit_stage if contraction.get("tile") == "T1" else emit_mma_sync
+            emit_stage = {"T1": wgmma.emit_stage, "T2": emit_mma_sync, "T6": softmax.emit_stage}[contraction.get("tile", "T2")]
             emit_stage(self, contraction, S, outer, start, ind)
             if finalize:
                 self.stmts(S.post, outer, ind)
@@ -1022,21 +1024,22 @@ class Emitter:
         smem = self.smem
         ni, no = len(self.inputs), len(self.outputs)
         rotation_tile = math.lcm(*(tile for axis, tile in grid if axis in self.rotate))
-        bind_tma = wgmma.bind(self.wgmma, self.inputs, self.outputs, rotation_tile) if self.cutlass else ""
-        tma_output = self.cutlass and "tma_store" in self.wgmma
+        bind_tma = wgmma.bind(self.wgmma, self.inputs, self.outputs, rotation_tile) if self.wgmma is not None else ""
+        tma_output = self.wgmma is not None and "tma_store" in self.wgmma
         head = f"""#include <cuda_bf16.h>
 #include <cuda_fp16.h>
 #include <cuda_runtime.h>
 #include <math.h>
 #include <stdint.h>
-{'#include "ak_tma_mainloop.cuh"' if self.cutlass else ''}
-{wgmma.declarations(self.wgmma) if self.cutlass else ''}
+{'#include "ak_tma_mainloop.cuh"' if self.wgmma is not None else ''}
+{'#include "ak_online_softmax.cuh"' if self.online else ''}
+{wgmma.declarations(self.wgmma) if self.wgmma is not None else ''}
 {chr(10).join(scale_defs)}
 struct AkSrc {{ const unsigned* flags; const unsigned* epoch; const void* const* peer; long long blk; int chunks, self, n, pad; }};
 struct AkDst {{ void* const* peer; unsigned* prog; unsigned* const* peer_prog; long long blk; int self, n, pad0, pad1; }};
 struct AkP {{ const void* in[{max(1, ni)}]; void* out[{max(1, no)}]; float* ws; unsigned* cnt; long long base[{max(2, 2 * self.nmask)}];
              AkSrc src[{max(1, ni)}]; AkDst dst[{max(1, no)}]; unsigned* err; long long rot;
-             {'AkT1::Params tma;' if self.cutlass else ''} {'alignas(64) CUtensorMap tma_out;' if tma_output else ''} }};
+             {'AkT1::Params tma;' if self.wgmma is not None else ''} {'alignas(64) CUtensorMap tma_out;' if tma_output else ''} }};
 {parameter_source(ni, no, max(2, 2 * self.nmask), bind_tma)}
 __device__ __forceinline__ unsigned ak_ld_acquire(const unsigned* p) {{
   unsigned v; asm volatile("ld.acquire.sys.global.u32 %0, [%1];" : "=r"(v) : "l"(p) : "memory"); return v; }}
@@ -1209,7 +1212,7 @@ def compile_spec(spec):
     if not os.path.exists(path):
         with open(path, "w") as out:
             out.write(spec["src"])
-    cutlass = any(c.get("tile") == "T1" for c in spec.get("selection", {}).get("contractions", ()))
+    cutlass = any(c.get("tile") in ("T1", "T6") for c in spec.get("selection", {}).get("contractions", ()))
     library = ctypes.CDLL(compile_so(path, cutlass=cutlass))
     launch = getattr(library, f"{fn}_launch")
     launch.argtypes = [ctypes.POINTER(ctypes.c_ulonglong), ctypes.POINTER(ctypes.c_longlong), ctypes.c_int]

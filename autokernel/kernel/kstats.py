@@ -283,7 +283,7 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
     contractions = {id(flat[c["start"]]): c for c in selection.contractions}
     fused_epilogues = {id(flat[i]) for c in selection.contractions if "epilogue" in c for i in range(*c["epilogue"])}
     fragments = {id(flat[f["start"]]): f for f in selection.fragments}
-    if any(tile not in ("T0", "T1", "T2", "T3", "T4", "T5") for tile in selection.tiles):
+    if any(tile not in ("T0", "T1", "T2", "T3", "T4", "T5", "T6") for tile in selection.tiles):
         raise ValueError("statistics require a cost rule for each selected instruction tile")
     grid = {a: kg.axes[a] // t for a, t in program.grid}
     P = math.prod(grid.values())
@@ -600,19 +600,53 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
                     if tma:
                         rows[-1]["tma"] = True
 
+    def online(s, c, ext, units, repeats):
+        nonlocal rescale
+        M, K, D, N, wgs = (c[n] for n in ("M", "K", "D", "N", "wgs"))
+        count = s.extent // s.tile
+        trip = repeats * count
+        q, k, v = (flat[i] for i in c["loads"])
+        for st, n, it in ((q, M * D, repeats), (k, K * D, trip), (v, N * K, trip)):
+            name, axes = st.attr["tensor"], tuple(st.attr["axes"])
+            operands.append(Operand(name, axes, 2, "smem" if st is q else "streamed", n, n * it,
+                                    math.prod(kg.axes[a] for a in axes)))
+            record("LOAD", units, it, n, loaded=2 * n, smem_bytes=2 * n, tile="T6")
+            rows[-1]["operand"] = len(operands) - 1
+        for n, k, n_axis, k_axis, a_reg in ((K, D, c["rk"], c["rd"], False), (N, K, c["col"], c["rk"], True)):
+            work = 2 * M * n * k
+            shared = 2 * (wgs * n + (0 if a_reg else M)) * k
+            record("MMA", units, trip, threads, smem_bytes=shared, mma_flops=work, tile="T6")
+            rows[-1]["inst_n"] = n
+            dots.append(Dot(None, (c["row"],), (n_axis,), c["batch"], k_axis, a_reg, M, n, k, 1,
+                            work * trip * units / P, work * trip * units / P))
+        fns = [flat[i].attr["fn"] for i in (*c["scores"], *c["probs"]) if flat[i].op == "EW"]
+        # Each row is replicated on the four lanes sharing its accumulator slots.
+        slots = 4 * M
+        record("FOLD", units, trip, threads, ew_ops=M * K * (3 + sum(fn not in SFU_FNS for fn in fns))
+               + 9 * slots + 2 * M * N, sfu_ops=M * K * sum(SFU_FNS.get(fn, 0) for fn in fns) + slots, tile="T6")
+        rescale += units * trip * (slots + M * N)
+        nfields = sum(elements(fields[f.name], ext) for f in s.fields)
+        seeded = {st.out.name for st in s.pre}
+        reads = sum(elements(fields[f.name], ext) * (4 if f.name in (flat[c["max"]].out.name, flat[c["den"]].out.name)
+                    else 1) for f in s.fields if f.name in seeded)
+        record("FOLD", units, repeats, threads, smem_bytes=4 * (nfields + reads), tile="T6")
+
     def stage(s, ext, units, repeats, split=False):
         nonlocal iters, rescale
+        selected = contractions.get(id(s.body[0])) if s.body else None
+        t6 = selected is not None and selected.get("tile") == "T6"
         seeded = {st.out.name for st in s.pre}
         for f in s.fields:
             v = fields[f.name] = TVal(f.name, "field", f.axes)
-            if f.name not in registers and f.name not in seeded:
+            if not t6 and f.name not in registers and f.name not in seeded:
                 n = elements(v, ext)
                 record("FOLD", units, repeats, n, smem_bytes=4 * n)
         statements(s.pre, ext, units, repeats)
         count = s.extent // s.tile
         iters += repeats * count
-        selected = contractions.get(id(s.body[0])) if s.body else None
-        if selected:
+        if t6:
+            online(s, selected, ext, units, repeats)
+        elif selected:
             contraction(s, selected, ext, units, repeats)
         else:
             statements(s.body, dict(ext, **{s.axis: s.tile}), units, repeats * count)

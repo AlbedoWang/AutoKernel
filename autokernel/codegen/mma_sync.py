@@ -4,6 +4,23 @@ from __future__ import annotations
 import math
 
 
+def staged_waits(body, index):
+    """Pair each staged LOAD with its immediately preceding copy event."""
+    waits = {}
+    for i, st in enumerate(body):
+        if st.op != "WAIT":
+            continue
+        load = body[i + 1] if i + 1 < len(body) else None
+        if (load is None or load.op != "LOAD" or load.attr.get("mover") != "staged"
+                or st.attr["tensor"] != load.attr["tensor"] or st.attr["axis"] != load.attr["axes"][0]
+                or st.attr["event"] != "copy"):
+            return None
+        waits[index[id(load)]] = index[id(st)]
+    if waits.keys() != {index[id(st)] for st in body if st.op == "LOAD" and st.attr.get("mover") == "staged"}:
+        return None
+    return waits
+
+
 def match_contraction(stage, program, shapes, uses, index, staged=False):
     """Cover a complete sum stage, including sibling dots sharing operands."""
     if (not stage.body or not 2 <= stage.pipeline <= 8 or stage.tile < 16
@@ -13,14 +30,9 @@ def match_contraction(stage, program, shapes, uses, index, staged=False):
     supported = ("WAIT", "LOAD", "MMA", "FOLD") if staged else ("LOAD", "MMA", "FOLD")
     if any(st.op not in supported for st in body):
         return None
-    waits = []
-    for i, st in enumerate(body):
-        if st.op == "WAIT":
-            load = body[i + 1] if i + 1 < len(body) else None
-            if (load is None or load.op != "LOAD" or load.attr["mover"] != "staged"
-                    or st.attr["tensor"] != load.attr["tensor"] or st.attr["axis"] != load.attr["axes"][0]):
-                return None
-            waits.append(index[id(st)])
+    waits = staged_waits(body, index) if staged else {}
+    if waits is None:
+        return None
     loads = {st.out.name: st for st in body if st.op == "LOAD"}
     mmas = {st.out.name: st for st in body if st.op == "MMA"}
     folds = [st for st in body if st.op == "FOLD"]
@@ -75,8 +87,6 @@ def match_contraction(stage, program, shapes, uses, index, staged=False):
                          mp=math.ceil(M / 16) * 16, np=math.ceil(N / 16) * 16))
     if layouts.keys() != loads.keys():
         return None
-    if {i + 1 for i in waits} != {index[id(load)] for load in loads.values() if load.attr.get("mover") == "staged"}:
-        return None
     offset = 0
     for layout in layouts.values():
         layout["offset"] = offset
@@ -84,7 +94,7 @@ def match_contraction(stage, program, shapes, uses, index, staged=False):
     selected = dict(start=index[id(body[0])], end=index[id(body[-1])] + 1, depth=stage.pipeline,
                     stage_bytes=offset, loads=tuple(layouts.values()), dots=tuple(dots), batch=batch_axes)
     if waits:
-        selected["waits"] = tuple(waits)
+        selected["waits"] = tuple(waits.values())
     return selected
 
 

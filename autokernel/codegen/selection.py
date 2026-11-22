@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 from autokernel.codegen.mma_sync import match as match_mma_sync
 from autokernel.codegen.fragment import match as match_fragment
+from autokernel.codegen.softmax import match as match_softmax
 from autokernel.codegen.wgmma import match as match_wgmma
 from autokernel.codegen.wgmma import with_tma_store
 from autokernel.kernel.kir import DTYPE_BYTES, SMEM_BYTES
@@ -195,18 +196,20 @@ def select(program):
         for name in names:
             uses.setdefault(name, set()).add(id(st))
     threads = 128 * int(program.cta.get("consumer_wgs", 1)) if program.cta is not None else 128
+    online = match_softmax(program, flat, shapes, uses, index)
     tma = match_wgmma(program, flat, shapes, uses, index)
-    if tma is not None:
-        fused = range(*tma["epilogue"]) if "epilogue" in tma else ()
-        gs = [g for g in groups if not any(index[id(st)] in fused for st in g)]
+    for candidate, nt in ((online, threads), (with_tma_store(tma, program, flat), 384), (tma, 384)):
+        if candidate is None:
+            continue
+        covered = set(range(candidate["start"], candidate["end"]))
+        if "epilogue" in candidate:
+            covered.update(range(*candidate["epilogue"]))
+        gs = [g for g in groups if not any(index[id(st)] in covered for st in g)]
         registers, loads = _vector_placement(flat, tiles, gs, uses, blocks, index)
-        for candidate in (with_tma_store(tma, program, flat), tma):
-            if candidate is None:
-                continue
-            try:
-                return _allocate(program, flat, index, shapes, tiles, gs, registers, loads, (candidate,), (), 384)
-            except Unsupported:
-                pass
+        try:
+            return _allocate(program, flat, index, shapes, tiles, gs, registers, loads, (candidate,), (), nt)
+        except Unsupported:
+            pass
     contractions = tuple(c for s in _stages(program)
                          if (c := match_mma_sync(s, program, shapes, uses, index, threads)) is not None)
     fields = {f.name: f for s in _stages(program) for f in s.fields}
@@ -268,7 +271,7 @@ def _allocate(program, flat, index, shapes, tiles, groups, registers, loads, con
             tiles[i] = c.get("tile", "T2")
             if flat[i].op == "LOAD":
                 ring_values.add(flat[i].out.name)
-            elif flat[i].op == "MMA":
+            elif flat[i].op == "MMA" or c.get("tile") == "T6" and flat[i].op in ("EW", "RED"):
                 registers.add(flat[i].out.name)
         if "epilogue" in c:
             registers.update(c["epi_values"])
@@ -350,10 +353,11 @@ def _allocate(program, flat, index, shapes, tiles, groups, registers, loads, con
         stage(s, program.ext)
         seq += 1
     statements(program.epi, program.ext)
-    if any(c.get("tile") == "T1" for c in contractions):
-        top = math.ceil(top / 32) * 32       # the TMA operand ring starts on a 128-byte boundary
-    scale_bytes = sum(8 * math.prod(shapes[f.name].values()) for s in _stages(program)
-                      for f in s.fields if f.kind == "max")
+    if any(c.get("tile") in ("T1", "T6") for c in contractions):
+        top = math.ceil(top / 32) * 32       # GMMA data and TMA rings start on a 128-byte boundary
+    row_scales_in_regs = not program.split and any(c.get("tile") == "T6" for c in contractions)
+    scale_bytes = 0 if row_scales_in_regs else sum(
+        8 * math.prod(shapes[f.name].values()) for s in _stages(program) for f in s.fields if f.kind == "max")
     smem = top * 4 + math.ceil((scratch + scale_bytes) / 16) * 16
     if smem > SMEM_BYTES:
         raise Unsupported(f"{smem} bytes of shared memory > {SMEM_BYTES}")

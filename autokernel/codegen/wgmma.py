@@ -118,7 +118,7 @@ def match(program, flat, shapes, uses, index):
 
 
 def with_tma_store(selected, program, flat):
-    if "epilogue" not in selected or "B2" in selected:
+    if selected is None or "epilogue" not in selected or "B2" in selected:
         return None
     stores = [(i, flat[i]) for i in range(*selected["epilogue"]) if flat[i].op == "STORE"]
     if len(stores) != 1:

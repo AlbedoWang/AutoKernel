@@ -57,8 +57,9 @@ class _SpecEm:
         self.grid_units = sp["grid"]
         self.nmask = (sp.get("nbase", 2) // 2) if sp.get("nbase", 2) > 2 else 0
         self.nt = sp.get("threads", NT)
-        t1 = next((c for c in sp.get("selection", {}).get("contractions", ()) if c.get("tile") == "T1"), None)
-        self.cutlass = t1 is not None
+        contractions = sp.get("selection", {}).get("contractions", ())
+        t1 = next((c for c in contractions if c.get("tile") == "T1"), None)
+        self.cutlass = t1 is not None or any(c.get("tile") == "T6" for c in contractions)
         self.tma_maps = map_count(t1)
 
 
