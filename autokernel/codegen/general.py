@@ -853,7 +853,7 @@ class Emitter:
                 self.emit(f"{fn}(({dt}*)p.out[{i}], {gidx}, {self.ref(v)});", j)
         return body
 
-    def s_SIGNAL(self, st, ctx, ind):
+    def s_SIGNAL(self, st, ctx, ind, barrier="__syncthreads();", leader="threadIdx.x == 0"):
         """Publish a tile only after every batch and every participating thread has stored its elements."""
         if st.attr["event"] != "progress":
             raise EngineError(f"unknown output event {st.attr['event']}")
@@ -864,8 +864,8 @@ class Emitter:
         rows = self.ext(row, ctx)
         if mode == "push":
             # every row block the tile wrote: one release-add on its owner's progress word (my slot there)
-            self.emit("__threadfence_system(); __syncthreads();", ind)
-            self.emit("if (threadIdx.x == 0) {", ind)
+            self.emit(f"__threadfence_system(); {barrier}", ind)
+            self.emit(f"if ({leader}) {{", ind)
             self.emit(f"const AkDst& ds = p.dst[{i}];", ind + 1)
             self.emit(f"for (long long r = {r0}; r < {r0} + {rows}; r = (r / ds.blk + 1) * ds.blk) {{", ind + 1)
             self.emit("const int ow = (int)(r / ds.blk);", ind + 2)
@@ -879,15 +879,15 @@ class Emitter:
                 raise EngineError(f"{st.attr['tensor']}: progress output has duplicate writers along a grid axis")
             self.progress_tiles[st.attr["tensor"]] = tuple((a, self.ext(a, ctx)) for a in storage)
             # A CE task copies a block to its owner once its count reaches the block's tiles.
-            self.emit("__threadfence(); __syncthreads();", ind)
-            self.emit("if (threadIdx.x == 0) {", ind)
+            self.emit(f"__threadfence(); {barrier}", ind)
+            self.emit(f"if ({leader}) {{", ind)
             self.emit(f"const AkDst& ds = p.dst[{i}];", ind + 1)
             self.emit(f"for (long long r = {r0}; r < {r0} + {rows}; r = (r / ds.blk + 1) * ds.blk) "
                       "ak_red_add_release(ds.prog + r / ds.blk, 1u);", ind + 1)
             self.emit("}", ind)
         else:
             raise EngineError(f"progress signal cannot use {mode} mover")
-        self.sync(ind)
+        self.emit(barrier, ind)
 
     # ------------------------------------------------------------------------------------------- stages
     def stage(self, S: TStage, outer: _Ctx, ind, finalize=True, split=False):

@@ -158,9 +158,10 @@ def match(program, flat, shapes, uses, index):
     if not stage.pre:
         selected = match_epilogue(stage, program, selected, index, 168)
     if pingpong:
-        if ("epilogue" not in selected or selected.get("waits")
-                or any(flat[load["load"]].attr.get("mover", "direct") != "direct" for load in selected["loads"])
-                or any(st.op == "SIGNAL" or st.op == "STORE" and st.attr.get("mover", "direct") != "direct"
+        if ("epilogue" not in selected
+                or any(flat[load["load"]].attr.get("mover", "direct") not in ("direct", "staged")
+                       for load in selected["loads"])
+                or any(st.op == "STORE" and st.attr.get("mover", "direct") not in ("direct", "progress", "push")
                        for st in stage.post + program.epi)):
             return None
         selected.update(pingpong=True, order_offset=selected["scratch"], scratch=selected["scratch"] + 16)
@@ -170,7 +171,7 @@ def match(program, flat, shapes, uses, index):
 
 
 def with_tma_store(selected, program, flat):
-    if selected is None or "epilogue" not in selected or "B2" in selected or selected.get("pingpong"):
+    if selected is None or "epilogue" not in selected or "B2" in selected:
         return None
     stores = [(i, flat[i]) for i in range(*selected["epilogue"]) if flat[i].op == "STORE"]
     if len(stores) != 1:
@@ -180,8 +181,10 @@ def with_tma_store(selected, program, flat):
     if (st.attr["mover"] not in ("direct", "progress") or program.kg.dtypes.get(st.attr["tensor"], "bf16") != "bf16"
             or tuple(st.attr["storage"]) != d["ma"] + d["na"] or d["M"] > 256 or d["N"] % EPI_N):
         return None
-    return dict(selected, tma_store=i, output=st.attr["tensor"], epi_offset=selected["scratch"],
-                scratch=selected["scratch"] + 2 * d["M"] * EPI_N * 2)
+    offset = math.ceil(selected["scratch"] / 128) * 128
+    banks = 4 if selected.get("pingpong") else 2
+    return dict(selected, tma_store=i, output=st.attr["tensor"], epi_offset=offset,
+                scratch=offset + banks * d["M"] * EPI_N * 2)
 
 
 def map_count(selected):
@@ -228,8 +231,10 @@ def emit_stage(em, selected, stage, ctx, start, ind, coordinates=()):
     fields = [flat[dot["fold"]].out for dot in dots]
     dual = len(fields) == 2
     tail = flat[slice(*selected["epilogue"])] if "epilogue" in selected else ()
+    signals = [st for st in tail if st.op == "SIGNAL"]
     waits = [flat[i] for i in selected.get("waits", ())]
     loop_waits = [st for st in waits if st.attr["axis"] == stage.axis]
+    tile_waits = [st for st in waits if st.attr["axis"] != stage.axis]
 
     def await_inputs(events, context, j):
         if not events:
@@ -288,7 +293,8 @@ def emit_stage(em, selected, stage, ctx, start, ind, coordinates=()):
         tile_origin(j)
     em.emit("if (wg == 0) {", j)
     em.emit("if (threadIdx.x < 32) {", j + 1)
-    await_inputs([st for st in waits if st.attr["axis"] != stage.axis], ctx, j + 2)
+    if not pingpong:
+        await_inputs(tile_waits, ctx, j + 2)
     em.emit("auto in = mainloop.load_init(problem, p.tma);", j + 2)
     em.emit("auto k_shape = shape<3>(get<0>(in));", j + 2)
     em.emit("auto state = cutlass::make_producer_start_state<Pipeline>();", j + 2)
@@ -310,6 +316,7 @@ def emit_stage(em, selected, stage, ctx, start, ind, coordinates=()):
         em.emit(f"for (int u_arg = blockIdx.x; u_arg < {em.grid_units}; u_arg += gridDim.x) {{", producer)
         producer += 1
         tile_origin(producer)
+        await_inputs(tile_waits, ctx, producer)
     if loop_waits or stage.axis in em.rotate:
         em.emit(f"for (int tile = 0; tile < {count}; ++tile) {{", producer)
         kpos = f"tile * {stage.tile}LL"
@@ -347,15 +354,18 @@ def emit_stage(em, selected, stage, ctx, start, ind, coordinates=()):
     if dual:
         em.emit("constexpr int V0 = size<0>(decltype(acc){}), Half = V0 / 2;", body)
         em.emit(f"static_assert(V0 == {d['N']});", body)
+    epi_barrier = "wg + 1" if pingpong else "2"
+    epi_sync = f"cutlass::arch::NamedBarrier::sync({consumers}, {epi_barrier});"
     if tma_store:
         em.emit(f"static_assert(size<0>(decltype(acc){{}}) == {4 * (d['N'] // 8)});", body)
         em.emit("CUTLASS_PRAGMA_UNROLL", body)
         em.emit(f"for (int col = 0; col < {d['N']}; col += {EPI_N}) {{", body)
         body += 1
         em.emit("if (mma_tid == 0) ak::tma_store_wait_read<1>();", body)
-        em.emit(f"cutlass::arch::NamedBarrier::sync({consumers}, 2);", body)
+        em.emit(epi_sync, body)
+        first_bank = "2 * (wg - 1) + " if pingpong else ""
         em.emit(f"auto* sb = reinterpret_cast<__nv_bfloat16*>(SX + {selected['epi_offset']}) + "
-                f"((col / {EPI_N}) & 1) * {d['M'] * EPI_N};", body)
+                f"({first_bank}((col / {EPI_N}) & 1)) * {d['M'] * EPI_N};", body)
         em.emit("CUTLASS_PRAGMA_UNROLL", body)
         em.emit(f"for (int i = 0; i < size(acc) * {EPI_N} / {d['N']}; ++i) {{", body)
         em.emit(f"const int v = (i / {EPI_N // 2}) * size<0>(decltype(acc){{}}) + i % {EPI_N // 2} + col / 2;", body + 1)
@@ -390,14 +400,17 @@ def emit_stage(em, selected, stage, ctx, start, ind, coordinates=()):
     em.emit("}", body)
     if tma_store:
         em.emit("ak::fence_proxy_async_smem();", body)
-        em.emit(f"cutlass::arch::NamedBarrier::sync({consumers}, 2);", body)
+        em.emit(epi_sync, body)
         em.emit("if (mma_tid == 0) {", body)
         em.emit(f"ak::tma_store_2d(&p.tma_out, sb, pn * {d['N']} + col, pm * {d['M']});", body + 1)
         em.emit("ak::tma_store_commit();", body + 1)
         em.emit("}", body)
-        em.emit("}", body - 1)
-        em.emit("if (mma_tid == 0) ak::tma_store_wait_all();", body - 1)
+        body -= 1
+        em.emit("}", body)
+        em.emit("if (mma_tid == 0) ak::tma_store_wait_all();", body)
     if pingpong:
+        for st in signals:
+            em.s_SIGNAL(st, ctx, body, barrier=epi_sync, leader="mma_tid == 0")
         em.emit("}", body - 1)
     em.emit("}", j)
     if clustered:
@@ -405,8 +418,8 @@ def emit_stage(em, selected, stage, ctx, start, ind, coordinates=()):
         em.emit("if (threadIdx.x == 0) C::invalidate(ss.pipeline);", j)
     em.sync(j)
     em.emit("}", ind)
-    for st in tail:
-        if st.op == "SIGNAL":
+    if not pingpong:
+        for st in signals:
             em.s_SIGNAL(st, ctx, ind)
 
 
