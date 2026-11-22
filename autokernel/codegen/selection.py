@@ -168,8 +168,7 @@ def select(program):
                     ):
                         raise Unsupported(f"{name}: read axes {axes} do not fit in storage {storage}")
                     if part is not None:
-                        if part not in axes or (mover != "direct" and
-                                                (mover not in ("staged", "peer") or part == axes[0])):
+                        if part not in axes or mover not in ("direct", "staged", "peer"):
                             raise Unsupported(f"{name}: {mover} cannot read this storage slice")
                         sliced_loads.add(index[id(st)])
                 dtype = boundary.dtype if load else program.kg.dtypes.get(name, "bf16")

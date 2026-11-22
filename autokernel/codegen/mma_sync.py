@@ -15,6 +15,10 @@ def staged_waits(body, index):
                 or st.attr["tensor"] != load.attr["tensor"] or st.attr["axis"] != load.attr["axes"][0]
                 or st.attr["event"] != "copy"):
             return None
+        row = st.attr["axis"]
+        offset = load.attr.get("offset", 0) if load.attr.get("part") == row else 0
+        if st.attr.get("offset", 0) != offset or (offset and st.attr.get("part") != row):
+            return None
         waits[index[id(load)]] = index[id(st)]
     if waits.keys() != {index[id(st)] for st in body if st.op == "LOAD" and st.attr.get("mover") == "staged"}:
         return None
@@ -436,7 +440,6 @@ def emit_stage(em, selected, stage, ctx, start, ind):
         load = flat[layout["load"]]
         axes = load.attr["axes"]
         storage = load.attr.get("storage", axes)
-        part, part_offset = load.attr.get("part"), load.attr.get("offset", 0)
         cp, rp = layout["cp"], layout["rp"]
         shape = em.shape[load.out.name]
         coord = coordinates(layout["row_axes"], shape, "row")
@@ -444,9 +447,7 @@ def emit_stage(em, selected, stage, ctx, start, ind):
         coord.update(batch_indices)
         offset, gst = [], 1
         for a, physical in zip(reversed(axes), reversed(storage)):
-            base = em.offset_var(a, prefetch_ctx)
-            shift = f" + {part_offset}" if a == part and part_offset else ""
-            offset.append(f"({base} + {coord[a]}{shift}) * {gst}LL")
+            offset.append(f"({em._physical_coordinate(load, a, prefetch_ctx, coord[a])}) * {gst}LL")
             gst *= em.sizes[physical]
         em.emit(f"for (int i = threadIdx.x; i < {rp * cp // 8}; i += {em.nt}) {{", ind + 2)
         em.emit(f"const int row = i / {cp // 8}, ch = i % {cp // 8};", ind + 3)
@@ -455,10 +456,10 @@ def emit_stage(em, selected, stage, ctx, start, ind):
         dst = f"slot + {layout['offset']} + ak_swz<{cp // 8}>(row, ch)"
         if layout.get("peer"):
             row = axes[0]
-            origin = f"{em.offset_var(row, prefetch_ctx)} + {coord[row]}"
+            origin = em._physical_coordinate(load, row, prefetch_ctx, coord[row])
             em.emit("uint4 value = make_uint4(0, 0, 0, 0);", ind + 3)
             em.emit("if (valid) {", ind + 3)
-            address = em._peer_address(operand, origin, gst // em.sizes[row], " + ".join(offset[:-1]) or "0",
+            address = em._peer_address(operand, origin, gst // em.sizes[storage[0]], " + ".join(offset[:-1]) or "0",
                                        "__nv_bfloat16", ind + 4)
             em.emit(f"value = ak_ld16({address});", ind + 4)
             em.emit("}", ind + 3)

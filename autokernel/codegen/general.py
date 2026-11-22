@@ -87,7 +87,11 @@ def _bind_io(program, storage, src_modes, dst_modes):
                     if at["mover"] == "staged":
                         if not at["axes"]:
                             raise EngineError(f"{name}: staged read requires a row axis")
-                        out.append(TStmt("WAIT", None, attr=dict(tensor=name, axis=at["axes"][0], event="copy")))
+                        row = at["axes"][0]
+                        wait = dict(tensor=name, axis=row, event="copy")
+                        if at.get("part") == row:
+                            wait.update(part=row, offset=at.get("offset", 0))
+                        out.append(TStmt("WAIT", None, attr=wait))
                 else:
                     at["storage"] = tuple((storage or {}).get(name, at.get("storage", at["axes"])))
                 out.append(replace(st, attr=at))
@@ -157,7 +161,8 @@ class Emitter:
                 if st.op == "LOAD" and st.attr["mover"] == "staged":
                     axis = st.attr["axes"][0]
                     if axis not in rotate:
-                        self.staged_rotation.setdefault(axis, self.inputs.index(st.attr["tensor"]))
+                        offset = st.attr.get("offset", 0) if st.attr.get("part") == axis else None
+                        self.staged_rotation.setdefault(axis, (self.inputs.index(st.attr["tensor"]), offset))
                     self.rotate.add(axis)
         if self.rotate and "lamport" in self.src_modes.values():
             raise EngineError("Lamport slots require the same tile order on every rank")
@@ -205,9 +210,14 @@ class Emitter:
 
     def rotation(self, axis, tile):
         """Visit the tile containing the staged input's first owned row first."""
-        operand = self.staged_rotation.get(axis)
-        if operand is not None:
-            return f"((p.src[{operand}].blk * p.src[{operand}].self / {tile}) * {tile})"
+        source = self.staged_rotation.get(axis)
+        if source is not None:
+            operand, offset = source
+            start = f"p.src[{operand}].blk * p.src[{operand}].self"
+            if offset is not None:
+                start = f"({start} - {offset}LL)"
+                start = f"({start} >= 0 && {start} < {self.sizes[axis]}LL ? {start} : 0LL)"
+            return f"(({start} / {tile}) * {tile})"
         self.rotation_alignment = math.lcm(self.rotation_alignment, tile)
         return "p.rot"
 
@@ -284,15 +294,21 @@ class Emitter:
         axes = st.attr["axes"]
         storage = st.attr.get("storage", axes)
         indices = axes if st.op == "LOAD" else storage
-        part, offset = st.attr.get("part"), st.attr.get("offset", 0)
         terms, stride = [], 1
         for axis, physical in zip(reversed(indices), reversed(storage)):
             coord = "base_lane" if axis == lane else f"c_{axis}"
-            shift = f" + {offset}" if axis == part and offset else ""
             if axis != omit:
-                terms.append(f"(long long)({self.offset_var(axis, ctx)} + {coord}{shift}) * {stride}LL")
+                terms.append(f"(long long)({self._physical_coordinate(st, axis, ctx, coord)}) * {stride}LL")
             stride *= self.sizes[physical]
         return " + ".join(reversed(terms)) or "0"
+
+    def _physical_coordinate(self, st, axis, ctx, coord=None):
+        index = self.offset_var(axis, ctx)
+        if coord is not None:
+            index += f" + {coord}"
+        if axis == st.attr.get("part") and (offset := st.attr.get("offset", 0)):
+            index += f" + {offset}"
+        return index
 
     def vector_io(self, st, ctx, ind):
         """The direct 16-byte mover; conversion happens in native-width values after loading/before storing."""
@@ -400,9 +416,10 @@ class Emitter:
             return
         if mode == "peer" and row is not None and row in o.axes:
             rest = self._global_index(st, ctx, omit=row)
+            origin = self._physical_coordinate(st, row, ctx, f"c_{row}")
 
             def body(j):
-                address = self._peer_address(i, f"{self.offset_var(row, ctx)} + c_{row}", gst[row], rest, dt, j)
+                address = self._peer_address(i, origin, gst[row], rest, dt, j)
                 self.emit(f"{self.ref(o)} = ak_ld({address}, 0);", j)
         else:
             gidx = self._global_index(st, ctx)
@@ -417,7 +434,7 @@ class Emitter:
             raise EngineError(f"unknown input event {st.attr['event']}")
         i = self.inputs.index(st.attr["tensor"])
         row = st.attr["axis"]
-        r0 = self.offset_var(row, ctx)
+        r0 = self._physical_coordinate(st, row, ctx)
         self.emit("{", ind)
         self.emit(f"const AkSrc& sr = p.src[{i}];", ind + 1)
         self.emit(f"for (long long r = {r0}; r < {r0} + {self.ext(row, ctx)}; ) {{", ind + 1)
