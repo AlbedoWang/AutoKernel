@@ -84,7 +84,7 @@ def match(program, flat, shapes, uses, index):
             or any(st.op in ("MMA", "LOOP") for st in program.stages[0].post + program.epi)):
         return None
     stage = program.stages[0]
-    selected = match_contraction(stage, program, shapes, uses, index, staged=True, a_mmajor=True)
+    selected = match_contraction(stage, program, shapes, uses, index, staged=True)
     if selected is None or selected["batch"] or len(selected["dots"]) not in (1, 2):
         return None
     dots = selected["dots"]

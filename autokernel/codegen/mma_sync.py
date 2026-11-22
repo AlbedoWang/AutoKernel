@@ -80,7 +80,7 @@ def _match_a_expressions(stage, mmas, loads, reductions, uses, index):
     return primary, tuple(n for n in loads if n in inputs), pre if pre["stmts"] else None, tuple(stats)
 
 
-def match_contraction(stage, program, shapes, uses, index, staged=False, prologue=False, a_mmajor=False):
+def match_contraction(stage, program, shapes, uses, index, staged=False, prologue=False):
     """Cover a complete sum stage, including sibling dots sharing operands."""
     if (not stage.body or not 2 <= stage.pipeline <= 8 or stage.tile < 16
             or stage.tile & (stage.tile - 1) or stage.extent % stage.tile):
@@ -151,7 +151,7 @@ def match_contraction(stage, program, shapes, uses, index, staged=False, prologu
                 return None
             if order == axes + (stage.axis,):
                 row_axes, col_axes = axes, (stage.axis,)
-            elif (not is_a or (a_mmajor and mover != "peer")) and order == (stage.axis,) + axes:
+            elif order == (stage.axis,) + axes and (not is_a or (primary_name is None and mover != "peer")):
                 row_axes, col_axes = (stage.axis,), axes
             else:
                 return None
@@ -489,7 +489,11 @@ def emit_stage(em, selected, stage, ctx, start, ind):
         em.emit("#pragma unroll", ind + 4)
         em.emit(f"for (int kk = 0; kk < {tile // 16}; ++kk) {{", ind + 4)
         em.emit("uint32_t af[4], bf[4];", ind + 5)
-        em.emit(f"ak_ldm4<false>(af, slot + {la['offset']} + ak_swz<{la['cp'] // 8}>(m0 + (lane & 7) + (((lane >> 3) & 1) << 3), kk * 2 + (lane >> 4)));", ind + 5)
+        trans_a = la["row_axes"] == (stage.axis,)
+        # Preserve the register order of A's (m0,k0), (m1,k0), (m0,k1), (m1,k1) quadrants.
+        a_row = "kk * 16 + (lane & 7) + ((lane >> 4) << 3)" if trans_a else "m0 + (lane & 7) + (((lane >> 3) & 1) << 3)"
+        a_col = "m0 / 8 + ((lane >> 3) & 1)" if trans_a else "kk * 2 + (lane >> 4)"
+        em.emit(f"ak_ldm4<{'true' if trans_a else 'false'}>(af, slot + {la['offset']} + ak_swz<{la['cp'] // 8}>({a_row}, {a_col}));", ind + 5)
         trans = lb["row_axes"] == (stage.axis,)
         row = "kk * 16 + (lane & 7) + (((lane >> 3) & 1) << 3)" if trans else "n0 + (lane & 7) + ((lane >> 4) << 3)"
         col = "n0 / 8 + (lane >> 4)" if trans else "kk * 2 + ((lane >> 3) & 1)"
