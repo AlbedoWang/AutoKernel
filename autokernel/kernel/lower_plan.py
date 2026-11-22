@@ -16,8 +16,11 @@ from autokernel.kernel.tir import INF, Field, IndexedAxis, KProg, TStage, TStmt,
 
 
 def _direct_restriction(kg, node):
-    return (isinstance(node, Restrict) and isinstance(node.x, Tensor) and not kg.grouped
-            and kg.inputs[node.x.name].mode == "mat")
+    if not isinstance(node, Restrict) or not isinstance(node.x, Tensor) or kg.grouped:
+        return False
+    mode = kg.inputs[node.x.name].mode.partition(":")[0]
+    # Peer ownership and copy events use the physical leading axis.
+    return mode == "mat" or (mode in ("peer", "stream") and node.x.axes[:1] != (node.axis,))
 
 
 def _masked_normalizers(kg):

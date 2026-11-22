@@ -160,6 +160,7 @@ def select(program):
                 if load and tuple(sizes[a] for a in storage) != tuple(sizes[a] for a in boundary.axes):
                     raise Unsupported(f"{name}: read view {storage} does not match boundary storage {boundary.axes}")
                 part, offset = st.attr.get("part"), st.attr.get("offset", 0)
+                mover = st.attr.get("mover", "direct")
                 if load:
                     if len(storage) != len(axes) or any(
                         (not 0 <= offset <= sizes[b] - sizes[a]) if a == part else sizes[a] != sizes[b]
@@ -167,12 +168,12 @@ def select(program):
                     ):
                         raise Unsupported(f"{name}: read axes {axes} do not fit in storage {storage}")
                     if part is not None:
-                        if part not in axes or st.attr.get("mover", "direct") != "direct":
-                            raise Unsupported(f"{name}: restricted reads require a direct storage slice")
+                        if part not in axes or (mover != "direct" and
+                                                (mover not in ("staged", "peer") or part == axes[0])):
+                            raise Unsupported(f"{name}: {mover} cannot read this storage slice")
                         sliced_loads.add(index[id(st)])
                 dtype = boundary.dtype if load else program.kg.dtypes.get(name, "bf16")
                 width = 16 // DTYPE_BYTES[dtype]
-                mover = st.attr.get("mover", "direct")
                 if load and mover == "lamport":
                     if (name in lamport_reads or visits is None or dtype != "bf16"
                             or any(n > 1 and a not in axes for a, n in visits.items())

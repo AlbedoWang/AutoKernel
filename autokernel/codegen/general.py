@@ -279,7 +279,7 @@ class Emitter:
     def s_CONST(self, st, ctx, ind):
         self.consts[st.out.name] = st.attr["value"]
 
-    def _global_index(self, st, ctx, lane=None):
+    def _global_index(self, st, ctx, lane=None, *, omit=None):
         """Address an I/O statement using its logical coordinates and physical storage strides."""
         axes = st.attr["axes"]
         storage = st.attr.get("storage", axes)
@@ -289,7 +289,8 @@ class Emitter:
         for axis, physical in zip(reversed(indices), reversed(storage)):
             coord = "base_lane" if axis == lane else f"c_{axis}"
             shift = f" + {offset}" if axis == part and offset else ""
-            terms.append(f"(long long)({self.offset_var(axis, ctx)} + {coord}{shift}) * {stride}LL")
+            if axis != omit:
+                terms.append(f"(long long)({self.offset_var(axis, ctx)} + {coord}{shift}) * {stride}LL")
             stride *= self.sizes[physical]
         return " + ".join(reversed(terms)) or "0"
 
@@ -398,7 +399,7 @@ class Emitter:
             self.sync(ind)
             return
         if mode == "peer" and row is not None and row in o.axes:
-            rest = " + ".join(f"(long long)({self.offset_var(a, ctx)} + c_{a}) * {gst[a]}LL" for a in axes if a != row) or "0"
+            rest = self._global_index(st, ctx, omit=row)
 
             def body(j):
                 address = self._peer_address(i, f"{self.offset_var(row, ctx)} + c_{row}", gst[row], rest, dt, j)
