@@ -389,14 +389,13 @@ def _template_gemm(g, op, tiling, m, push=False):
 def op_frag(g, ops, tilings, edges, impl=None):
     """Construct a library leaf, staged GEMM template or emitted kernel window; serial work has its own constructor.
 
-    Outputs and kernel workspaces own their allocation footprint. Consumer bindings extend output lifetimes;
-    shared workspaces retain the runtime cache owner. Library workspaces and the main optimizer arrays are not declared yet.
+    Consumer bindings extend output lifetimes. Shared workspaces retain the runtime cache owner.
     """
     import os
     from autokernel.mesh.ir import layout_of
     from autokernel.mesh.schedule import order
     from autokernel.mesh.shapes import tile_shape
-    from autokernel.runtime.dispatch import leaf_dispatch, library_op
+    from autokernel.runtime.dispatch import _causal_key_shard, leaf_dispatch, library_op
     if isinstance(impl, LibCall) and impl.impl == "program":
         import math
         from autokernel.codegen.program import _SpecEm, _param_size
@@ -697,6 +696,36 @@ def op_frag(g, ops, tilings, edges, impl=None):
                     frozenset() if push else frozenset((op.inputs[0],)), (("mesh", g.mesh.dims), ("sms", args["nsm"])))
     args = dict(op=op.name, tiling=tiling, outputs=outputs,
                 spec=dict(kind=op.kind, inputs=op.inputs, spec=op.spec))
+    if op.kind in ("attention", "attention_bwd") and _causal_key_shard(g, op, tiling):
+        import math
+        from autokernel.mesh.ir import DTYPE_BYTES
+        from autokernel.mesh.regions import owned
+        from autokernel.runtime.alloc import _ceil
+
+        args["regions"] = tuple(tuple((p.tensor, owned(g, p.layout, rank)) for p in ins[:2]) for rank in range(g.mesh.world))
+        scratch = [(f"work:{j}", shape, "fp32") for j, (_, shape, dtype) in enumerate(outputs) if dtype != "fp32"]
+        if op.kind == "attention" and op.spec.get("norm", "softmax") == "softmax":
+            from autokernel.codegen.fold import normalized_fields
+            from autokernel.mesh.partial import partial_contract
+            from autokernel.mesh.serial import _attention_merge_shapes
+
+            statistics = tuple(op.stats)
+            if len(statistics) != 1 or len(outputs) != 2:
+                raise Illegal(f"{op.name}: key-sharded softmax requires its companion statistic output")
+            stat, = statistics
+            value, = (o for o in op.outputs if o != stat)
+            contract = partial_contract(g, op, value, op.spec.get("key_axis", "k"))
+            try:
+                if normalized_fields(contract)[2] is None:
+                    raise ValueError("normalized attention requires a value field")
+            except ValueError as error:
+                raise Illegal(f"{op.name}: {error}") from error
+            args["merge_contract"] = _contract_to_json(contract)
+            counts = {o: math.prod(shape) for o, shape, _ in outputs}
+            scratch.extend(_attention_merge_shapes(counts[stat], counts[value]))
+        args["allocations"] = tuple((name, shape, dtype, "local") for name, shape, dtype in scratch)
+        buffers += tuple(BufferSpec(name, _ceil(math.prod(shape) * DTYPE_BYTES[dtype]), "local", ("seg", seg, seg))
+                         for name, shape, dtype in scratch)
     if op.phase == "opt":
         import math
         from autokernel.runtime.alloc import _ceil

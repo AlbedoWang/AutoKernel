@@ -34,6 +34,13 @@ def _copy(tile, sub):
         raise Illegal(str(error)) from error
 
 
+def _attention_merge_shapes(stat, value, prefix="merge"):
+    """Scratch for folding normalized value/statistic rectangles on the host backend."""
+    stats = tuple((f"{prefix}:{name}", (stat,), "fp32") for name in ("m", "a", "b", "s", "input", "state"))
+    return (*stats, (f"{prefix}:value", (max(stat, value),), "fp32"),
+            (f"{prefix}:mask", ((stat + 3) // 4,), "int32"))
+
+
 def _serial_state(g, op, tl, real, program, mover):
     """The existing SerialExec geometry/allocation pass, without torch, device state or allocation."""
     from autokernel.mesh.frag import _contract_to_json
@@ -143,10 +150,8 @@ def _serial_state(g, op, tl, real, program, mover):
             lo, = (o for o in op.outputs if o in op.stats)
             sizes = {o: max(math.prod(_shape(reg)) for reg in (fin[o], *(vals[s, o] for s in range(T)))) for o in (oo, lo)}
             for prefix in (("merge", "delivery:merge") if site == "owner_acc" else ("merge",)):
-                for name in ("m", "a", "b", "s", "input", "state"):
-                    alloc(f"{prefix}:{name}", (sizes[lo],), "fp32")
-                alloc(f"{prefix}:value", (max(sizes.values()),), "fp32")
-                alloc(f"{prefix}:mask", ((sizes[lo] + 3) // 4,), "int32")
+                for name, shape, dtype in _attention_merge_shapes(sizes[lo], sizes[oo], prefix):
+                    alloc(name, shape, dtype)
         ranks.append(tuple((k, tuple(v.items()) if isinstance(v, dict) else tuple(v)) for k, v in
                            dict(home=home, fin_reg=fin, base_reg=base, in_regions=ins, val_regions=vals,
                                 allocations=allocations, packed=packed).items()))

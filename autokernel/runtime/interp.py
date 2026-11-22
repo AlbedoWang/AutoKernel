@@ -504,14 +504,20 @@ class Interpreter:
                 meta["lays_json"] = a["lays_json"]
             if leaf is not None:
                 meta = dict(meta or {}, impl=leaf.body.impl, lib_only=dict(leaf.env)["lib_only"])
+                call = dict(leaf.body.args)
+                if "regions" in call:
+                    from autokernel.mesh.frag import _contract_from_json
+
+                    workspace = {name: self.buf[bid] for name, bid in a.get("workspace", {}).items()}
+                    meta.update(regions=dict(call["regions"][self.rank]), workspace=workspace,
+                                merge_contract=_contract_from_json(call.get("merge_contract")))
+                    outb.update((o, workspace[f"work:{j}"]) for j, o in enumerate(op.outputs) if f"work:{j}" in workspace)
             outs = lib._run_bound_op(self.g, op, ins, outb, meta=meta)
             for o, bid in a["outs"].items():
                 dst = self.buf[bid]
                 src = outs[o]
                 if src.data_ptr() == dst.data_ptr() or "states" in a:
                     continue                                  # written in place
-                if src.dtype != dst.dtype:
-                    src = src.to(dst.dtype)
                 dst.copy_(src.reshape(dst.shape))
         elif t.kind == "barrier":
             # one barrier object (own flag words and call counter) per barrier task: barriers issued on different

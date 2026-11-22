@@ -91,7 +91,7 @@ def leaf_key(g: Graph, op: Op, tiling: Tiling) -> str:
     """shape-based key of a library leaf: kind, fn, per-input local shapes and dtypes (names-free, so
     measurements transfer between graphs and layers)"""
     from autokernel.mesh.ir import layout_of
-    from autokernel.runtime.dispatch import library_op
+    from autokernel.runtime.dispatch import _causal_key_shard, library_op
     op = library_op(g, op)
     parts = [op.kind, op.spec.get("fn", ""), str(bool(op.spec.get("causal", False)))]
     for i in op.inputs:
@@ -111,6 +111,10 @@ def leaf_key(g: Graph, op: Op, tiling: Tiling) -> str:
         qd = next((d.kind for _, a, d in tiling.map if a == qa), None)
         if qd is not None:
             parts.append(f"q:{qd}")
+        if _causal_key_shard(g, op, tiling):
+            ka = op.spec.get("key_axis", "k")
+            kd = next(d.kind for _, a, d in tiling.map if a == ka)
+            parts.append(f"k:{kd}")
     if op.kind == "attention":
         sp, cap, norm = op.spec.get("score_parts"), op.spec.get("softcap"), op.spec.get("norm", "softmax")
         if sp or cap or norm != "softmax":                   # the variant is part of what is measured
@@ -207,7 +211,7 @@ def op_model(g: Graph, op: Op, tiling: Tiling, m, tab, sizes=None) -> float:
         t = tab.gemm(Mx * Bx, Nx, Kx) if Bx == 1 else Bx * tab.gemm(Mx, Nx, Kx)
         return t
     if k in ("attention", "attention_bwd"):
-        from autokernel.runtime.dispatch import attention_form, attention_roles
+        from autokernel.runtime.dispatch import _attention_pieces, _causal_key_shard, attention_form, attention_roles
 
         bwd = k == "attention_bwd"
         parts, cap, norm = ((), None, "softmax") if bwd else attention_form(op)
@@ -222,9 +226,21 @@ def op_model(g: Graph, op: Op, tiling: Tiling, m, tab, sizes=None) -> float:
         value_width = math.prod(L(a) for a in attention_roles(g, op, op.inputs[2])[4])
         # Backward recomputes the score, forms dQ and dK, and contracts with V and dO for dP and dV.
         pair_flops = (6 * score_width + 4 * value_width) if bwd else 2 * (score_width + value_width)
+        eff = ATTN_EFF * (0.5 if cap or norm == "sigmoid" else 1.0)
+        if _causal_key_shard(g, op, tiling):
+            from autokernel.mesh.ir import layout_of
+            from autokernel.mesh.regions import owned
+
+            layouts = {t: layout_of(g, t, tiling, "in") for t in op.inputs[:2]}
+            worst = 0.0
+            for rank in range(g.mesh.world):
+                regions = {t: owned(g, layout, rank) for t, layout in layouts.items()}
+                pieces = _attention_pieces(g, op, regions)
+                pairs = sum(q * (q + 1) // 2 if diagonal else q * k for _, q, _, k, diagonal in pieces)
+                worst = max(worst, pair_flops * pairs * h * batch / (tc * eff) + len(pieces) * launch)
+            return worst + op_bytes(g, op, tiling) / hbm + launch
         if parts or cap or norm != "softmax":
             flops = pair_flops * s * kk * h * batch * causal
-            eff = ATTN_EFF * (0.5 if cap or norm == "sigmoid" else 1.0)
             return flops / (tc * eff) + op_bytes(g, op, tiling) / hbm + launch
         tabA = attn_table(m.name.split("x")[0] if hasattr(m, "name") else "h200")
         if tabA and s == kk and causal == 0.5:

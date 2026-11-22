@@ -13,7 +13,7 @@ import os
 import torch
 
 from autokernel.mesh.semantics import _POINTWISE_UNARY
-from autokernel.runtime.dispatch import _attention_ranges, _operand_size, attention_roles as _roles
+from autokernel.runtime.dispatch import _attention_pieces, _attention_ranges, _operand_size, attention_roles as _roles
 
 EPS = 1e-6
 
@@ -1107,27 +1107,6 @@ def _from4(g, op, t, y4, like):
     return y.permute([order.index(a) for a in axes]).reshape(like.shape)
 
 
-def _attention_pieces(rows, cols, causal):
-    """Local rectangles of the visible query/key region, with square diagonal pieces."""
-    if not causal:
-        return ((0, sum(b - a for a, b in rows), 0, sum(b - a for a, b in cols), False),)
-    pieces, row_offset = [], 0
-    for r0, r1 in rows:
-        col_offset = 0
-        for c0, c1 in cols:
-            lo, hi = max(r0, c0), min(r1, c1)
-            if hi > lo:
-                if lo > c0:
-                    pieces.append((row_offset + lo - r0, hi - lo, col_offset, lo - c0, False))
-                pieces.append((row_offset + lo - r0, hi - lo, col_offset + lo - c0, hi - lo, True))
-            after = max(r0, c1)
-            if r1 > after:
-                pieces.append((row_offset + after - r0, r1 - after, col_offset, c1 - c0, False))
-            col_offset += c1 - c0
-        row_offset += r1 - r0
-    return tuple(pieces)
-
-
 def _attention_piece_bwd(q, k, v, o, do, lse, causal, scale, impl):
     """The supplied O/L describe the full row, including keys outside this library call."""
     if q.dtype in (torch.float32, torch.float64):
@@ -1153,10 +1132,7 @@ def _attention_region(g, op, ins, out, meta):
     qh, kh, vh = (_to4(g, op, t, ins[t]) for t in (qt, kt, vt))
     heads = kh.shape[1]
     kh, vh = _gqa(qh, kh), _gqa(qh, vh)
-    qa, ka = op.spec.get("query_axis", "s"), op.spec.get("key_axis", "k")
-    rows = _attention_ranges(g, op, qt, qa, meta["regions"][qt])
-    cols = _attention_ranges(g, op, kt, ka, meta["regions"][kt])
-    pieces = _attention_pieces(rows, cols, bool(op.spec.get("causal")))
+    pieces = _attention_pieces(g, op, meta["regions"])
     values = {o: _to4(g, op, o, out[o]) for o in op.outputs}
     for value in values.values():
         value.zero_()

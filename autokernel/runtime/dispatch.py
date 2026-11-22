@@ -61,6 +61,36 @@ def _attention_ranges(g, op, t, axis, region):
     return _logical_region(g, region)[storage_axis]
 
 
+def _causal_key_shard(g, op, tiling):
+    ka = op.spec.get("key_axis", "k")
+    return bool(op.spec.get("causal")) and any(a == ka and g.mesh.size(u) > 1 for u, a, _ in tiling.map)
+
+
+def _attention_pieces(g, op, regions):
+    """Local rectangles of the visible query/key region, with square diagonal pieces."""
+    qt, kt = op.inputs[:2]
+    qa, ka = op.spec.get("query_axis", "s"), op.spec.get("key_axis", "k")
+    rows = _attention_ranges(g, op, qt, qa, regions[qt])
+    cols = _attention_ranges(g, op, kt, ka, regions[kt])
+    if not op.spec.get("causal"):
+        return ((0, sum(b - a for a, b in rows), 0, sum(b - a for a, b in cols), False),)
+    pieces, row_offset = [], 0
+    for r0, r1 in rows:
+        col_offset = 0
+        for c0, c1 in cols:
+            lo, hi = max(r0, c0), min(r1, c1)
+            if hi > lo:
+                if lo > c0:
+                    pieces.append((row_offset + lo - r0, hi - lo, col_offset, lo - c0, False))
+                pieces.append((row_offset + lo - r0, hi - lo, col_offset + lo - c0, hi - lo, True))
+            after = max(r0, c1)
+            if r1 > after:
+                pieces.append((row_offset + after - r0, r1 - after, col_offset, c1 - c0, False))
+            col_offset += c1 - c0
+        row_offset += r1 - r0
+    return tuple(pieces)
+
+
 def attention_roles(g, op, t):
     """Leaf axes and the (batch..., head, sequence, inner) groups used by the library operand views."""
     axes = _attention_axes(g, op, t)
@@ -155,5 +185,6 @@ def leaf_dispatch(g, op, tiling):
     rows = local_size(g, op, tiling, qa) if qa in g.axes else None
     keys = local_size(g, op, tiling, ka) if ka in g.axes else None
     qmap = any(a == qa for _, a, _ in tiling.map)
-    cp = bool(op.spec.get("causal")) and qmap and rows is not None and keys is not None and rows < keys
+    cp = (bool(op.spec.get("causal")) and qmap and rows is not None and keys is not None
+          and rows < keys == g.axes[ka].size)
     return dispatch(g, op, rows, keys, cp)
