@@ -156,13 +156,13 @@ def _attention(g, op, roots, rename):
                       scale=scale, norm=norm, softcap=cap, mask=mask))
 
 
-def _indexed_rowwise(g, root, output_axes):
-    if root.op != "sum":
+def _indexed_product(g, factors):
+    """A stored value multiplied by an equality test of two integer operands."""
+    if len(factors) != 2:
         return None
-    factors = mul_factors(root.x)
     values = [f for f in factors if isinstance(f, Tensor)]
     tests = [f for f in factors if isinstance(f, Binary) and f.op == "eq"]
-    if len(factors) != 2 or len(values) != 1 or len(tests) != 1:
+    if len(values) != 1 or len(tests) != 1:
         return None
     value, = values
     test, = tests
@@ -170,11 +170,22 @@ def _indexed_rowwise(g, root, output_axes):
     if not all(isinstance(t, Tensor) and t.name in g.tensors and g.tensors[t.name].dtype.startswith("int")
                for t in indices) or value.name not in g.tensors:
         return None
+    return value, *indices
+
+
+def _indexed_rowwise(g, root, output_axes):
+    if root.op != "sum":
+        return None
+    indexed = _indexed_product(g, mul_factors(root.x))
+    if indexed is None:
+        return None
+    value, a, b = indexed
+    indices = (a, b)
     table_ids = [t for t in indices if t.axes == (root.axis,) and g.tensors[t.name].axes == (root.axis,)]
     if len(table_ids) != 1:
         return None
     ids, = table_ids
-    index = test.b if test.a is ids else test.a
+    index = b if a is ids else a
     if root.axis in index.axes:
         return None
     outer = tuple(a for a in g.tensors[value.name].axes if a != root.axis)
@@ -184,6 +195,57 @@ def _indexed_rowwise(g, root, output_axes):
         return "pick", inputs
     if len(outer) == 1 and output_axes == index_axes + outer:
         return "embed", inputs
+    return None
+
+
+def _indexed_gradient(g, op, root, body, factors, rename):
+    indexed = _indexed_product(g, factors)
+    if indexed is None:
+        return None
+    value, a, b = indexed
+    if any(v.name in rename for v in indexed) or g.tensors[value.name].dtype.startswith("int"):
+        return None
+    data_axes = g.tensors[value.name].axes
+    output_axes = g.tensors[op.outputs[0]].axes
+    for ids, index in ((a, b), (b, a)):
+        id_axes = g.tensors[ids.name].axes
+        index_axes = g.tensors[index.name].axes
+        if len(id_axes) != 1 or id_axes[0] not in output_axes or id_axes[0] in data_axes:
+            continue
+        if root is body:
+            if data_axes != index_axes or tuple(axis for axis in output_axes if axis not in id_axes) != index_axes:
+                continue
+            kind, fn, inputs = "elementwise", "pick_bwd", (ids.name, index.name, value.name)
+        else:
+            if (data_axes[:len(index_axes)] != index_axes
+                    or output_axes != id_axes + data_axes[len(index_axes):]
+                    or set(op.out_contract(op.outputs[0])) != set(index.axes)):
+                continue
+            kind, fn, inputs = "einsum", "embed_dw", (value.name, index.name, ids.name)
+        spec = dict(fn=fn, rename=rename)
+        if _matches(g, op, kind, inputs, spec):
+            return Match(kind, inputs, spec, {})
+    return None
+
+
+def _lse_bwd_inputs(g, factors, output, rename):
+    values = [f for f in factors if isinstance(f, Tensor)]
+    exps = [f for f in factors if isinstance(f, Unary) and f.fn == "exp"]
+    if len(factors) != 2 or len(values) != 1 or len(exps) != 1:
+        return None
+    parts = add_terms(exps[0].x)
+    data = [v for v in parts if isinstance(v, Tensor)]
+    stats = [v.x for v in parts if isinstance(v, Unary) and v.fn == "neg" and isinstance(v.x, Tensor)]
+    if len(parts) != 2 or len(data) != 1 or len(stats) != 1:
+        return None
+    x, stat, grad = data[0].name, stats[0].name, values[0].name
+    inputs = (x, stat, grad)
+    if any(t not in g.tensors or t in rename for t in inputs):
+        return None
+    axes, stat_axes = g.tensors[x].axes, g.tensors[stat].axes
+    if (g.tensors[output].axes == axes and g.tensors[grad].axes == stat_axes
+            and len(stat_axes) < len(axes) and tuple(a for a in axes if a in stat_axes) == stat_axes):
+        return inputs
     return None
 
 
@@ -343,6 +405,9 @@ def classify(g, op):
         while isinstance(body, Reduce) and body.op == "sum":
             body = body.x
         factors = mul_factors(body)
+        match = _indexed_gradient(g, op, root, body, factors, rename)
+        if match is not None:
+            return match
         if all(isinstance(x, Tensor) for x in factors):
             storage_axes = g.tensors[op.outputs[0]].axes
             if len(storage_axes) == 1 and isinstance(root, Reduce):
@@ -375,16 +440,24 @@ def classify(g, op):
             inputs, spec = (root.x.name,), dict(fn=root.fn)
         elif isinstance(root, Binary) and root.op == "add" and isinstance(root.a, Tensor) and isinstance(root.b, Tensor):
             inputs, spec = (root.a.name, root.b.name), dict(fn="add")
+        elif isinstance(root, Binary) and root.op == "add":
+            left, right = (root.b, root.a) if isinstance(root.a, Unary) else (root.a, root.b)
+            if isinstance(left, Tensor) and isinstance(right, Unary) and right.fn == "neg" and isinstance(right.x, Tensor):
+                inputs, spec = (left.name, right.x.name), dict(fn="sub")
         else:
             scale, value = _scaled(root)
             if isinstance(value, Tensor):
                 inputs, spec = (value.name,), dict(fn="scale", c=scale)
+            elif body is root:
+                inputs = _lse_bwd_inputs(g, factors, op.outputs[0], rename)
+                if inputs is not None:
+                    spec = dict(fn="lse_bwd")
         if spec is not None:
             spec["rename"] = rename
             if _matches(g, op, "elementwise", inputs, spec):
                 return Match("elementwise", inputs, spec, {})
-    # Construction sugar supplies a candidate pattern for the remaining existing leaves (backward norms,
-    # indexed gradients, optimizer updates). It is accepted only when regenerating it reproduces every root.
+    # Construction sugar supplies a candidate pattern for the remaining existing leaves. It is accepted
+    # only when regenerating it reproduces every root.
     if op.kind is not None and _matches(g, op, op.kind, op.inputs, {**op.spec, "rename": rename}):
         return Match(op.kind, op.inputs, {**op.spec, "rename": rename}, {})
     return None
