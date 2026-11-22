@@ -8,6 +8,7 @@ from autokernel.kernel.expr import Binary, Concat, Const, Mask, Restrict, Tensor
 
 EPS = 1e-6
 ADAM = dict(lr=1e-3, betas=(0.9, 0.95), eps=1e-8)
+_POINTWISE_UNARY = ("exp", "log", "sqrt", "rsqrt", "sigmoid", "tanh")
 
 def _leaf_axes(g, t, op=None):
     ren = op.spec.get("rename", {}).get(t, {}) if op is not None else {}
@@ -219,7 +220,7 @@ def expr_of(g, op):
                 e = e * b
         elif fn == "div":
             e = a[0] / a[1]
-        elif fn in ("exp", "log", "sqrt", "rsqrt", "sigmoid", "tanh"):
+        elif fn in _POINTWISE_UNARY:
             e = Unary(fn, a[0])
         elif fn in ("silu_bwd", "scale_bwd", "mul_bwd", "silu_mul_bwd"):
             # gradients: dsilu(x) = sigmoid(x) (1 + x (1 - sigmoid(x)))

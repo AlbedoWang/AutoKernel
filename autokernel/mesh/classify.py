@@ -6,6 +6,7 @@ from dataclasses import dataclass, replace
 from autokernel.kernel.expr import (Binary, Concat, Const, Mask, Reduce, Restrict, Tensor, Unary,
                                    add_terms, axes_of, canon, mul_factors, struct_key, walk)
 from autokernel.mesh.ir import Illegal
+from autokernel.mesh.semantics import _POINTWISE_UNARY, _leaf_axes, expr_of
 
 
 @dataclass(frozen=True)
@@ -39,13 +40,21 @@ def _reads(g, roots):
 
 
 def _matches(g, op, kind, inputs, spec):
-    from autokernel.mesh.semantics import expr_of
+    bound = replace(op, kind=kind, inputs=tuple(inputs), spec=spec)
     try:
-        roots, stats = expr_of(g, replace(op, kind=kind, inputs=tuple(inputs), spec=spec))
+        roots, stats = expr_of(g, bound)
     except (Illegal, KeyError, ValueError, IndexError):
         return False
-    return roots.keys() == op.roots.keys() and stats.keys() == op.stats.keys() and all(
-        _key(roots[name]) == _key(root) for name, root in op.roots.items())
+    if kind == "elementwise" and spec.get("fn") in ("div", *_POINTWISE_UNARY):
+        arity = 2 if spec["fn"] == "div" else 1
+        if len(bound.inputs) != arity or len(bound.outputs) != 1:
+            return False
+        output, = bound.outputs
+        if axes_of(roots[output]) != set(_leaf_axes(g, output, bound)):
+            return False
+    return all(actual.keys() == expected.keys() and all(_key(actual[name]) == _key(root)
+                                                      for name, root in expected.items())
+               for actual, expected in ((roots, op.roots), (stats, op.stats)))
 
 
 def _scaled(root):
@@ -550,6 +559,15 @@ def classify(g, op):
         match = _indexed_gradient(g, op, root, body, factors, rename)
         if match is not None:
             return match
+        if body is root and len(factors) == 2:
+            numerators = [f.name for f in factors if isinstance(f, Tensor)]
+            denominators = [f.x.name for f in factors if isinstance(f, Unary) and f.fn == "inv"
+                            and isinstance(f.x, Tensor)]
+            if len(numerators) == len(denominators) == 1:
+                inputs = (numerators[0], denominators[0])
+                spec = dict(fn="div", rename=rename)
+                if _matches(g, op, "elementwise", inputs, spec):
+                    return Match("elementwise", inputs, spec, {})
         if all(isinstance(x, Tensor) for x in factors):
             storage_axes = g.tensors[op.outputs[0]].axes
             if len(storage_axes) == 1 and isinstance(root, Reduce):
@@ -578,7 +596,7 @@ def classify(g, op):
             inputs, spec = tuple(x.name for _, x in root.parts), dict(fn="concat", axis=root.axis)
         elif isinstance(root, Restrict) and isinstance(root.x, Tensor):
             inputs, spec = (root.x.name,), dict(fn="restrict", axis=root.axis, part=root.part)
-        elif isinstance(root, Unary) and root.fn in ("neg", "silu") and isinstance(root.x, Tensor):
+        elif isinstance(root, Unary) and root.fn in ("neg", "silu", *_POINTWISE_UNARY) and isinstance(root.x, Tensor):
             inputs, spec = (root.x.name,), dict(fn=root.fn)
         elif isinstance(root, Binary) and root.op == "add" and isinstance(root.a, Tensor) and isinstance(root.b, Tensor):
             inputs, spec = (root.a.name, root.b.name), dict(fn="add")

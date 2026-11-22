@@ -12,6 +12,7 @@ import os
 
 import torch
 
+from autokernel.mesh.semantics import _POINTWISE_UNARY
 from autokernel.runtime.dispatch import _operand_size, attention_roles as _roles
 
 EPS = 1e-6
@@ -393,6 +394,17 @@ def _run_elementwise(g, op, ins, out, _meta, _acc):
         value = _split(g, name, ins[name]).narrow(ia.index(axis), offset, g.axes[part].size)
         ia = [part if a == axis else a for a in ia]
         value = value.permute([ia.index(a) for a in oa])
+        _put(res, o, _merge(g, o, value), out)
+    elif fn == "div" or fn in _POINTWISE_UNARY:
+        axes = _op_axes(g, op, o)
+        operands = []
+        for name, value in zip(op.inputs, a):
+            physical = _op_axes(g, op, name)
+            present = [axis for axis in axes if axis in physical]
+            value = _split(g, name, value).permute([physical.index(axis) for axis in present])
+            sizes = dict(zip(present, value.shape))
+            operands.append(value.reshape([sizes.get(axis, 1) for axis in axes]))
+        value = torch.div(*operands) if fn == "div" else getattr(torch, fn)(*operands)
         _put(res, o, _merge(g, o, value), out)
     elif fn == "add":
         if dst is not None and len(a) == 2:
