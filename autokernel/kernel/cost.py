@@ -66,7 +66,7 @@ def _passes(o, st, gm, l2_bytes):
     return float(tm * st.grid_counts[a2])
 
 
-MODEL_REV = 10    # bump when kernel_time changes: family ratios (measured / predicted) only use rows of this revision
+MODEL_REV = 11    # bump when kernel_time changes: family ratios (measured / predicted) only use rows of this revision
 
 
 def kernel_time(plan: KernelPlan, m, arch_name="sm90", feas=None, spec=None):
@@ -203,7 +203,7 @@ def _program_time(spec, m, arch_name):
         max_inflight = max(max_inflight, inflight)
         th = (dram_read + writes) / hbm.bw(inflight) if inflight else 0.0
         tl = (reads + writes) / l2.bw(inflight) if inflight else 0.0
-        if row["tile"] == "T1" and inflight:
+        if (row["tile"] == "T1" or row.get("tma")) and inflight:
             peak = max(l2.peak, A.get("l2_tma_bw", l2.peak))
             bandwidth = (peak ** -l2.p + (2 * inflight / l2.latency) ** -l2.p) ** (-1.0 / l2.p)
             tl = (reads + writes) / bandwidth

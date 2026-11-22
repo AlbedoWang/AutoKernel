@@ -118,7 +118,7 @@ class Emitter:
         self.contractions = {id(flat[c["start"]]): c for c in self.selection.contractions}
         self.wgmma = next((c for c in self.selection.contractions if c.get("tile") == "T1"), None)
         self.cutlass = self.wgmma is not None
-        self.tma_maps = 2 + ("B2" in self.wgmma) if self.cutlass else 0
+        self.tma_maps = wgmma.map_count(self.wgmma)
         self.fused_epilogues = {id(flat[i]) for c in self.selection.contractions if "epilogue" in c
                                for i in range(*c["epilogue"])}
         self.fragments = {id(flat[f["start"]]): f for f in self.selection.fragments}
@@ -1020,7 +1020,8 @@ class Emitter:
         smem = self.smem
         ni, no = len(self.inputs), len(self.outputs)
         rotation_tile = math.lcm(*(tile for axis, tile in grid if axis in self.rotate))
-        bind_tma = wgmma.bind(self.wgmma, self.inputs, rotation_tile) if self.cutlass else ""
+        bind_tma = wgmma.bind(self.wgmma, self.inputs, self.outputs, rotation_tile) if self.cutlass else ""
+        tma_output = self.cutlass and "tma_store" in self.wgmma
         head = f"""#include <cuda_bf16.h>
 #include <cuda_fp16.h>
 #include <cuda_runtime.h>
@@ -1033,7 +1034,7 @@ struct AkSrc {{ const unsigned* flags; const unsigned* epoch; const void* const*
 struct AkDst {{ void* const* peer; unsigned* prog; unsigned* const* peer_prog; long long blk; int self, n, pad0, pad1; }};
 struct AkP {{ const void* in[{max(1, ni)}]; void* out[{max(1, no)}]; float* ws; unsigned* cnt; long long base[{max(2, 2 * self.nmask)}];
              AkSrc src[{max(1, ni)}]; AkDst dst[{max(1, no)}]; unsigned* err; long long rot;
-             {'AkT1::Params tma;' if self.cutlass else ''} }};
+             {'AkT1::Params tma;' if self.cutlass else ''} {'alignas(64) CUtensorMap tma_out;' if tma_output else ''} }};
 {parameter_source(ni, no, max(2, 2 * self.nmask), bind_tma)}
 __device__ __forceinline__ unsigned ak_ld_acquire(const unsigned* p) {{
   unsigned v; asm volatile("ld.acquire.sys.global.u32 %0, [%1];" : "=r"(v) : "l"(p) : "memory"); return v; }}

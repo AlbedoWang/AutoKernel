@@ -5,6 +5,8 @@ import math
 
 from autokernel.codegen.mma_sync import emit_epilogue, match_contraction, match_epilogue
 
+EPI_N = 32  # the GEMM skeleton's BF16 store subtile width
+
 
 def match(program, flat, shapes, uses, index):
     if (len(program.stages) != 1 or program.cta is None or program.cta.get("pattern", "coop") != "coop"
@@ -69,6 +71,25 @@ def match(program, flat, shapes, uses, index):
     return selected
 
 
+def with_tma_store(selected, program, flat):
+    if "epilogue" not in selected or "B2" in selected:
+        return None
+    stores = [(i, flat[i]) for i in range(*selected["epilogue"]) if flat[i].op == "STORE"]
+    if len(stores) != 1:
+        return None
+    i, st = stores[0]
+    d = selected["dots"][0]
+    if (st.attr["mover"] not in ("direct", "progress") or program.kg.dtypes.get(st.attr["tensor"], "bf16") != "bf16"
+            or tuple(st.attr["storage"]) != d["ma"] + d["na"] or d["M"] > 256 or d["N"] % EPI_N):
+        return None
+    return dict(selected, tma_store=i, output=st.attr["tensor"], epi_offset=selected["scratch"],
+                scratch=selected["scratch"] + 2 * d["M"] * EPI_N * 2)
+
+
+def map_count(selected):
+    return 0 if selected is None else 2 + ("B2" in selected) + ("tma_store" in selected)
+
+
 def declarations(selected):
     M = selected["dots"][0]["M"]
     N = sum(d["N"] for d in selected["dots"])
@@ -78,11 +99,17 @@ def declarations(selected):
     return f"using AkT1 = ak::TmaCfg<{M}, {N}, {K}, {selected['depth']}, {major}, {dual}>;"
 
 
-def bind(selected, inputs, rotation_tile):
+def bind(selected, inputs, outputs, rotation_tile):
     alignment = f"if (p.rot % {rotation_tile}) return (int)cudaErrorInvalidValue; " if rotation_tile > 1 else ""
     b2 = f", p.in[{inputs.index(selected['B2'])}]" if "B2" in selected else ""
-    return (alignment + f"int rc = AkT1::make_params(p.tma, p.in[{inputs.index(selected['A'])}], p.in[{inputs.index(selected['B'])}], "
-            f"{selected['full_m']}, {selected['full_n']}, {selected['full_k']}{b2}); if (rc) return rc;")
+    M, N, K = (selected[f"full_{a}"] for a in "mnk")
+    bind = (alignment + f"int rc = AkT1::make_params(p.tma, p.in[{inputs.index(selected['A'])}], "
+            f"p.in[{inputs.index(selected['B'])}], {M}, {N}, {K}{b2}); if (rc) return rc;")
+    if "tma_store" in selected:
+        out = outputs.index(selected["output"])
+        bind += (f" rc = ak::make_tmap_2d(&p.tma_out, p.out[{out}], {M}, {N}, {2 * N}ULL, "
+                 f"{selected['dots'][0]['M']}, {EPI_N}, 0); if (rc) return rc;")
+    return bind
 
 
 def emit_stage(em, selected, stage, ctx, start, ind):
@@ -107,6 +134,9 @@ def emit_stage(em, selected, stage, ctx, start, ind):
     em.emit("const int wg = threadIdx.x / 128;", j)
     maps = ("a", "b", "b2") if dual else ("a", "b")
     prefetch = " ".join(f"ak::prefetch_tmap(&p.tma.{m});" for m in maps)
+    tma_store = "tma_store" in selected
+    if tma_store:
+        prefetch += " ak::prefetch_tmap(&p.tma_out);"
     em.emit(f"if (threadIdx.x == 0) {{ {prefetch} }}", j)
     em.emit("Pipeline::Params pp; pp.role = wg == 0 ? Pipeline::ThreadCategory::Producer : Pipeline::ThreadCategory::Consumer;", j)
     em.emit(f"pp.is_leader = threadIdx.x % 128 == 0; pp.num_consumers = 256; pp.transaction_bytes = {selected['stage_bytes']};", j)
@@ -140,27 +170,57 @@ def emit_stage(em, selected, stage, ctx, start, ind):
     if dual:
         em.emit("constexpr int V0 = size<0>(decltype(acc){}), Half = V0 / 2;", j + 1)
         em.emit(f"static_assert(V0 == {d['N']});", j + 1)
-    em.emit("CUTLASS_PRAGMA_UNROLL", j + 1)
-    bound = "size(acc) / 2" if dual else "size(acc)"
-    em.emit(f"for (int i = 0; i < {bound}; ++i) {{", j + 1)
+    body = j + 1
+    if tma_store:
+        em.emit(f"static_assert(size<0>(decltype(acc){{}}) == {4 * (d['N'] // 8)});", body)
+        em.emit("CUTLASS_PRAGMA_UNROLL", body)
+        em.emit(f"for (int col = 0; col < {d['N']}; col += {EPI_N}) {{", body)
+        body += 1
+        em.emit("if (mma_tid == 0) ak::tma_store_wait_read<1>();", body)
+        em.emit("cutlass::arch::NamedBarrier::sync(256, 2);", body)
+        em.emit(f"auto* sb = reinterpret_cast<__nv_bfloat16*>(SX + {selected['epi_offset']}) + "
+                f"((col / {EPI_N}) & 1) * {d['M'] * EPI_N};", body)
+        em.emit("CUTLASS_PRAGMA_UNROLL", body)
+        em.emit(f"for (int i = 0; i < size(acc) * {EPI_N} / {d['N']}; ++i) {{", body)
+        em.emit(f"const int v = (i / {EPI_N // 2}) * size<0>(decltype(acc){{}}) + i % {EPI_N // 2} + col / 2;", body + 1)
+    else:
+        em.emit("CUTLASS_PRAGMA_UNROLL", body)
+        bound = "size(acc) / 2" if dual else "size(acc)"
+        em.emit(f"for (int i = 0; i < {bound}; ++i) {{", body)
     if dual:
-        em.emit("const int v = (i / Half) * V0 + i % Half;", j + 2)
-    idx = "v" if dual else "i"
+        em.emit("const int v = (i / Half) * V0 + i % Half;", body + 1)
+    idx = "v" if dual or tma_store else "i"
+    if tma_store:
+        em.emit("const int mr = get<0>(coords(v)), nc = get<1>(coords(v));", body + 1)
     for axes, dim in ((d["ma"], 0), (d["na"], 1)):
         stride = 1
         for axis in reversed(axes):
             extent = em.shape[fields[0].name][axis]
-            em.emit(f"const int c_{axis} = get<{dim}>(coords({idx})) / {stride} % {extent};", j + 2)
+            em.emit(f"const int c_{axis} = get<{dim}>(coords({idx})) / {stride} % {extent};", body + 1)
             stride *= extent
-    accumulators = ("acc(v)", "acc(v + Half)") if dual else ("acc(i)",)
+    accumulators = ("acc(v)", "acc(v + Half)") if dual else (f"acc({idx})",)
+
+    def stage_store(st, _ctx):
+        value = em.ref(st.args[0])
+        return lambda k: em.emit(f"sb[mr * {EPI_N} + nc - col] = __float2bfloat16({value});", k)
+
     if tail:
         init = {f.name: f.init for f in stage.fields}
         refs = {f.name: f"({em.lit(init[f.name])} + {a})" for f, a in zip(fields, accumulators)}
-        emit_epilogue(em, tail, ctx, refs, j + 2)
+        emit_epilogue(em, tail, ctx, refs, body + 1, stage_store if tma_store else None)
     else:
         for f, a in zip(fields, accumulators):
-            em.emit(f"{em.ref(f)} += {a};", j + 2)
-    em.emit("}", j + 1)
+            em.emit(f"{em.ref(f)} += {a};", body + 1)
+    em.emit("}", body)
+    if tma_store:
+        em.emit("ak::fence_proxy_async_smem();", body)
+        em.emit("cutlass::arch::NamedBarrier::sync(256, 2);", body)
+        em.emit("if (mma_tid == 0) {", body)
+        em.emit(f"ak::tma_store_2d(&p.tma_out, sb, pn * {d['N']} + col, pm * {d['M']});", body + 1)
+        em.emit("ak::tma_store_commit();", body + 1)
+        em.emit("}", body)
+        em.emit("}", body - 1)
+        em.emit("if (mma_tid == 0) ak::tma_store_wait_all();", body - 1)
     em.emit("}", j)
     em.sync(j)
     em.emit("}", ind)

@@ -11,6 +11,7 @@ import os
 import re
 
 from autokernel.codegen.general import GEN, NT, engine_source, parameter_source
+from autokernel.codegen.wgmma import map_count
 
 
 def body_source(P, i, storage=None, src_modes=None, dst_modes=None):
@@ -58,7 +59,7 @@ class _SpecEm:
         self.nt = sp.get("threads", NT)
         t1 = next((c for c in sp.get("selection", {}).get("contractions", ()) if c.get("tile") == "T1"), None)
         self.cutlass = t1 is not None
-        self.tma_maps = 2 + ("B2" in t1) if self.cutlass else 0
+        self.tma_maps = map_count(t1)
 
 
 def program_source(bodies, name):

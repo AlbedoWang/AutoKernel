@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from autokernel.codegen.mma_sync import match as match_mma_sync
 from autokernel.codegen.fragment import match as match_fragment
 from autokernel.codegen.wgmma import match as match_wgmma
+from autokernel.codegen.wgmma import with_tma_store
 from autokernel.kernel.kir import DTYPE_BYTES, SMEM_BYTES
 from autokernel.kernel.tir import TVal
 from autokernel.mesh.ir import Unsupported
@@ -195,10 +196,13 @@ def select(program):
         fused = range(*tma["epilogue"]) if "epilogue" in tma else ()
         gs = [g for g in groups if not any(index[id(st)] in fused for st in g)]
         registers, loads = _vector_placement(flat, tiles, gs, uses, blocks, index)
-        try:
-            return _allocate(program, flat, index, shapes, tiles, gs, registers, loads, (tma,), (), 384)
-        except Unsupported:
-            pass
+        for candidate in (with_tma_store(tma, program, flat), tma):
+            if candidate is None:
+                continue
+            try:
+                return _allocate(program, flat, index, shapes, tiles, gs, registers, loads, (candidate,), (), 384)
+            except Unsupported:
+                pass
     contractions = tuple(c for s in _stages(program)
                          if (c := match_mma_sync(s, program, shapes, uses, index, threads)) is not None)
     fields = {f.name: f for s in _stages(program) for f in s.fields}

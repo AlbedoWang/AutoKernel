@@ -149,8 +149,9 @@ def match_epilogue(stage, program, selected, index, reg_limit):
     return selected
 
 
-def emit_epilogue(em, tail, ctx, refs, ind):
+def emit_epilogue(em, tail, ctx, refs, ind, store_body=None):
     previous, em.reg_refs = em.reg_refs, dict(refs)
+    store_body = store_body or em.store_body
     for st in tail:
         if st.op == "SIGNAL":
             continue
@@ -163,7 +164,7 @@ def emit_epilogue(em, tail, ctx, refs, ind):
             em.reg_refs[st.out.name] = value
             printer = em.ew_body(st, ctx)
         else:
-            printer = em.store_body(st, ctx)
+            printer = store_body(st, ctx)
         em.emit("{", ind)
         printer(ind + 1)
         em.emit("}", ind)

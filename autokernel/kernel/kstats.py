@@ -571,7 +571,8 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
             fields.setdefault(fold.out.name, fold.out)
         if "epilogue" in c:
             produced = {flat[d["fold"]].out.name for d in c["dots"]}
-            for st in flat[slice(*c["epilogue"])]:
+            for i in range(*c["epilogue"]):
+                st = flat[i]
                 if st.op == "SIGNAL":
                     continue
                 if st.op == "CONST":
@@ -582,15 +583,22 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
                     fn = st.attr["fn"]
                     record("EW", units, repeats, workers, smem_bytes=n * reads,
                            ew_ops=0 if fn in SFU_FNS else n, sfu_ops=n * SFU_FNS.get(fn, 0), tile="T5")
+                    if tile == "T1":
+                        rows[-1]["compute_threads"] = 256
                     produced.add(st.out.name)
                 else:
                     n = elements(st.args[0], ext)
                     es = _esize(kg, st.attr["tensor"])
                     accumulate = st.attr.get("mover") == "acc"
+                    tma = i == c.get("tma_store")
                     out_tile = max(out_tile, n)
                     output_bytes += units * repeats * n * es
                     record("STORE", units, repeats, workers, loaded=n * es if accumulate else 0,
-                           out_bytes=n * es, ew_ops=n if accumulate else 0, tile="T5")
+                           out_bytes=n * es, ew_ops=n if accumulate else 0, tile="T5", smem_bytes=2 * n * es if tma else 0)
+                    if tile == "T1":
+                        rows[-1]["compute_threads"] = 256
+                    if tma:
+                        rows[-1]["tma"] = True
 
     def stage(s, ext, units, repeats, split=False):
         nonlocal iters, rescale
