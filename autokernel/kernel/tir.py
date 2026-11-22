@@ -93,11 +93,14 @@ class KProg:
     gm: int = 1                     # grouped raster along the first grid axis, remaining axes are batch axes
     indexed: IndexedAxis | None = None
     merge_site: str = "last_arriver"
+    cluster_m: int = 1             # T1 CTAs sharing the B operand along the M tile axis
 
     def describe(self):
         out = [f"grid {self.grid} split {self.split} ext {self.ext}"]
         if self.split:
             out.append(f" merge {self.merge_site}")
+        if self.cluster_m > 1:
+            out.append(f" cluster_m {self.cluster_m}")
         if self.indexed is not None:
             out.append(f" indexed {self.indexed.axis} by {self.indexed.group}")
         for s in self.stages:

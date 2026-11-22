@@ -224,18 +224,33 @@ def enumerate_plans(kg: KernelGraph, m, hooks=(), arch_name="sm90", frozen=(), s
                                         try:
                                             program = lower_plan(selected)
                                             selection = select(program)
-                                            if required_tile is not None and required_tile not in selection.tiles:
-                                                continue
-                                            stats = analyze_program(program, selection, selection.smem, 4 * selection.ws_floats)
-                                            spec = dict(selection=asdict(selection), stats=asdict(stats), smem=selection.smem)
-                                            t, det = kernel_time(selected, m, arch_name, spec=spec)
                                         except (Illegal, Unsupported):
                                             counts["general_unsupported"] += 1
                                             continue
-                                        selected.smem_bytes, selected.ws_bytes = selection.smem, 4 * selection.ws_floats
-                                        counts["warp"] += 1
-                                        key = _struct_key(selected)
-                                        by_struct[key].append(Candidate(selected, t, det, selection.smem, det["regs"], key))
+                                        variants = [(selected, program, selection)]
+                                        if sms >= 2 and "T1" in selection.tiles:
+                                            clustered = replace(program, cluster_m=2)
+                                            try:
+                                                cluster_selection = select(clustered)
+                                            except Unsupported:
+                                                pass
+                                            else:
+                                                cluster_gpu = replace(gpu, spec=tuple(sorted((*gpu.spec, ("cluster_m", 2)))))
+                                                variants.append((replace(selected, gpu=cluster_gpu), clustered, cluster_selection))
+                                        for selected, program, selection in variants:
+                                            if required_tile is not None and required_tile not in selection.tiles:
+                                                continue
+                                            try:
+                                                stats = analyze_program(program, selection, selection.smem, 4 * selection.ws_floats)
+                                                spec = dict(selection=asdict(selection), stats=asdict(stats), smem=selection.smem)
+                                                t, det = kernel_time(selected, m, arch_name, spec=spec)
+                                            except (Illegal, Unsupported):
+                                                counts["general_unsupported"] += 1
+                                                continue
+                                            selected.smem_bytes, selected.ws_bytes = selection.smem, 4 * selection.ws_floats
+                                            counts["warp"] += 1
+                                            key = _struct_key(selected)
+                                            by_struct[key].append(Candidate(selected, t, det, selection.smem, det["regs"], key))
                         except Illegal as e:
                             counts["illegal"] += 1
                             counts["illegal:" + " ".join(str(e).split()[:3])] += 1
@@ -262,7 +277,7 @@ def _cta(kg, grid, pattern, wgs):
 def _struct_key(plan):
     return (plan.kg.struct(), tuple(sorted(plan.roles.items())), tuple(s.describe() for s in plan.stages),
             plan.split > 1, tuple(sorted(plan.hooks)), plan.cta.get("pattern"), plan.persistent, plan.engine,
-            plan.merge.site if plan.merge else None)
+            plan.merge.site if plan.merge else None, plan.gpu.get("cluster_m", 1))
 
 
 def _retain(by_struct, topk):
@@ -298,7 +313,8 @@ def _retain(by_struct, topk):
     add(next((c for c in pool if c.plan.split > 1), None))
     add(next((c for c in pool if c.plan.persistent), None))
     add(next((c for c in pool if not c.plan.persistent), None))
-    add(next((c for c in pool if c.plan.engine == "warp"), None))
+    add(next((c for c in pool if c.plan.engine == "warp" and c.plan.gpu.get("cluster_m", 1) == 1), None))
+    add(next((c for c in pool if c.plan.gpu.get("cluster_m", 1) > 1), None))
     for site in ("last_arriver", "kernel"):
         add(next((c for c in pool if c.plan.engine == "warp" and c.plan.merge and c.plan.merge.site == site), None))
     best_smem = math.inf

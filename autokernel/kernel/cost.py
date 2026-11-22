@@ -66,7 +66,7 @@ def _passes(o, st, gm, l2_bytes):
     return float(tm * st.grid_counts[a2])
 
 
-MODEL_REV = 14    # bump when kernel_time changes: family ratios (measured / predicted) only use rows of this revision
+MODEL_REV = 15    # bump when kernel_time changes: family ratios (measured / predicted) only use rows of this revision
 
 
 def kernel_time(plan: KernelPlan, m, arch_name="sm90", feas=None, spec=None):
@@ -177,7 +177,11 @@ def _program_time(spec, m, arch_name):
     occ = gpu.resident(threads // 32, spec["smem"] + st.smem_resident, regs)
     if occ < 1:
         raise Illegal("selected kernel has zero CTA residency")
-    resident = gpu.sms * occ
+    capacity = gpu.sms * occ
+    cluster = st.meta.get("cluster_m", 1)
+    resident = capacity // cluster * cluster
+    if resident == 0:
+        raise Illegal("selected cluster does not fit the device")
     smem_bw = A["smem_bw_bytes_per_clk_sm"] * A["clock_hz"] * gpu.sms
     detail = dict.fromkeys(("t_hbm", "t_l2", "t_smem", "t_mma", "t_ew", "t_cmp", "t_chain", "dram"), 0.0)
     tiles, body, merge, loaded, dram_in, max_inflight = [], 0.0, 0.0, 0.0, 0.0, 0.0
@@ -186,9 +190,11 @@ def _program_time(spec, m, arch_name):
             raise Unsupported(f"missing cost rule for {row['tile']}")
         units, repeats = row["units"], row["iters"]
         count = units * repeats
-        active = min(units, resident)
-        waves = math.ceil(units / resident)
-        wave_eff = units / (waves * resident)
+        phase = row.get("phase", "body")
+        phase_capacity = capacity if phase == "merge" else resident
+        active = min(units, phase_capacity)
+        waves = math.ceil(units / phase_capacity)
+        wave_eff = units / (waves * phase_capacity)
         work_eff = wave_eff * row["workers"] / row.get("compute_threads", threads)
         reads, writes = count * row["loaded"], count * row["out_bytes"]
         dram_read = reads
@@ -219,7 +225,6 @@ def _program_time(spec, m, arch_name):
             # outstanding slots. Each batch and enclosing-loop invocation starts a fresh ring.
             chain = waves * (repeats / iterations) * read_latency * (1 + (iterations - 1) / depth)
         t = max(th, tl, ts, tm + te, chain)
-        phase = row.get("phase", "body")
         if phase == "merge":
             merge += t
         else:

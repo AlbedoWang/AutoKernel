@@ -90,6 +90,15 @@ def match(program, flat, shapes, uses, index):
                 or tuple(load2.attr["axes"]) != tuple(b.attr["axes"])):
             return None
         selected["B2"] = load2.attr["tensor"]
+    if program.cluster_m > 1:
+        cluster_axis = next((a for a in reversed(dot["ma"]) if a in dict(program.grid)), None)
+        if (len(dots) != 1 or cluster_axis is None
+                or (program.kg.axes[cluster_axis] // program.ext[cluster_axis]) % program.cluster_m):
+            return None
+        selected.update(cluster_m=program.cluster_m, cluster_axis=cluster_axis)
+        for load in selected["loads"]:
+            if flat[load["load"]] is b:
+                load["multicast"] = program.cluster_m
     # A flattened named-axis tile must be one contiguous block of rows/columns for a single TMA tile.
     for value, axes in zip(mma.args, (dot["ma"], dot["na"])):
         partial = False
@@ -142,7 +151,7 @@ def declarations(selected):
     K = selected["stage_bytes"] // (2 * (M + N))
     major = "true" if selected["b_kmajor"] else "false"
     dual = "true" if "B2" in selected else "false"
-    return f"using AkT1 = ak::TmaCfg<{M}, {N}, {K}, {selected['depth']}, {major}, {dual}>;"
+    return f"using AkT1 = ak::TmaCfg<{M}, {N}, {K}, {selected['depth']}, {major}, {dual}, {selected.get('cluster_m', 1)}>;"
 
 
 def bind(selected, inputs, outputs, rotation_tile):
@@ -173,6 +182,7 @@ def emit_stage(em, selected, stage, ctx, start, ind):
             stride *= em.sizes[a]
         return " + ".join(terms) or "0LL"
     count = stage.extent // stage.tile
+    clustered = selected.get("cluster_m", 1) > 1
     em.emit("{", ind)
     j = ind + 1
     em.emit("using namespace cute; using C = AkT1; using Mainloop = C::Mainloop; using Pipeline = C::Pipeline;", j)
@@ -187,7 +197,10 @@ def emit_stage(em, selected, stage, ctx, start, ind):
     em.emit("Pipeline::Params pp; pp.role = wg == 0 ? Pipeline::ThreadCategory::Producer : Pipeline::ThreadCategory::Consumer;", j)
     em.emit(f"pp.is_leader = threadIdx.x % 128 == 0; pp.num_consumers = 256; pp.transaction_bytes = {selected['stage_bytes']};", j)
     em.emit("Pipeline pipeline(ss.pipeline, pp, C::ClusterShape{});", j)
-    em.sync(j)
+    if clustered:
+        em.emit("cute::cluster_sync();", j)
+    else:
+        em.sync(j)
     em.emit("Mainloop mainloop;", j)
     em.emit(f"auto problem = make_shape({selected['full_m']}, {selected['full_n']}, {selected['full_k']}, 1);", j)
     em.emit(f"const int pm = ({origin(d['ma'])}) / {d['M']}, pn = ({origin(d['na'])}) / {d['N']};", j)
@@ -203,7 +216,8 @@ def emit_stage(em, selected, stage, ctx, start, ind):
     em.emit("auto in = mainloop.load_init(problem, p.tma);", j + 2)
     em.emit("auto state = cutlass::make_producer_start_state<Pipeline>();", j + 2)
     em.emit(f"auto k_iter = cute::make_coord_iterator(idx2crd((int)({start} / {stage.tile}), shape<3>(get<0>(in))), shape<3>(get<0>(in)));", j + 2)
-    em.emit(f"mainloop.load(p.tma, pipeline, state, in, make_coord(pm, pn, _, 0), k_iter, {count}, ss.tensors);", j + 2)
+    rank = ", cute::block_rank_in_cluster()" if clustered else ""
+    em.emit(f"mainloop.load(p.tma, pipeline, state, in, make_coord(pm, pn, _, 0), k_iter, {count}, ss.tensors{rank});", j + 2)
     em.emit(f"state.advance({count}); mainloop.load_tail(pipeline, state);", j + 2)
     em.emit("}", j + 1)
     em.emit("} else {", j)
@@ -268,6 +282,9 @@ def emit_stage(em, selected, stage, ctx, start, ind):
         em.emit("}", body - 1)
         em.emit("if (mma_tid == 0) ak::tma_store_wait_all();", body - 1)
     em.emit("}", j)
+    if clustered:
+        em.emit("cute::cluster_sync();", j)
+        em.emit("if (threadIdx.x == 0) C::invalidate(ss.pipeline);", j)
     em.sync(j)
     em.emit("}", ind)
     for st in tail:

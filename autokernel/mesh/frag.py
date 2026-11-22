@@ -461,6 +461,10 @@ def op_frag(g, ops, tilings, edges, impl=None):
         if staged:
             args["staged"] = staged
         waits = in_kernel_waits(spec.get("kind", "gemm"), spec)
+        if spec.get("cluster_m", 1) > 1 and spec.get("persistent"):
+            sms = args["sms"] - (args["wait_reserve"] if waits else 0)
+            if sms < spec["cluster_m"]:
+                raise Illegal("persistent cluster exceeds the SM allocation")
         args.update(tilings=tuple(tilings.items()), anchor=anchor, outputs=outputs)
         return Frag("op", tuple(ops), Place(seg, (seg,), (seg,)), ins, outs,
                     LibCall("gen", tuple(args.items()), tuple(contracts.items())), None, buffers, waits,

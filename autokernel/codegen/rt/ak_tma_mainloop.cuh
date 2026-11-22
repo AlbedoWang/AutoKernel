@@ -20,7 +20,7 @@ struct alignas(64) TmaTriple { CUtensorMap a, b, b2; };
 static_assert(sizeof(TmaPair) == 256);
 static_assert(sizeof(TmaTriple) == 384);
 
-template <class Base, bool Dual = false>
+template <class Base, bool Dual = false, int ClusterM = 1>
 struct TmaMainloop : Base {
   using Producer = cute::conditional_t<Dual, akg::DualBMainloop<Base>, Base>;
   using Params = cute::conditional_t<Dual, TmaTriple, TmaPair>;
@@ -29,6 +29,7 @@ struct TmaMainloop : Base {
   using TensorStorage = typename Base::TensorStorage;
   using TMA_A = typename Producer::Params::TMA_A;
   using TMA_B = typename Producer::Params::TMA_B;
+  static_assert(!Dual || ClusterM == 1);
   static_assert(is_static<decltype(TMA_A{}.aux_params_.g_stride_)>::value);
   static_assert(is_static<decltype(TMA_B{}.aux_params_.g_stride_)>::value);
 
@@ -39,7 +40,8 @@ struct TmaMainloop : Base {
 
   template <class Inputs, class Block, class KIterator>
   CUTLASS_DEVICE void load(Params const& p, Pipeline pipeline, State state, Inputs const& in,
-                           Block const& block, KIterator k_iter, int count, TensorStorage& storage) {
+                           Block const& block, KIterator k_iter, int count, TensorStorage& storage,
+                           uint32_t cluster_rank = 0) {
     if (cute::elect_one_sync()) {
       TMA_A a;
       TMA_B b;
@@ -49,7 +51,8 @@ struct TmaMainloop : Base {
       auto gA = get<0>(in)(_, _, m, _, l);
       auto gB = get<1>(in)(_, _, n, _, l);
       auto a_slice = a.get_slice(0);
-      auto b_slice = b.get_slice(0);
+      auto b_slice = b.get_slice(cluster_rank);
+      constexpr uint16_t b_mask = ClusterM > 1 ? (1u << ClusterM) - 1u : 0u;
       auto ag = a_slice.partition_S(gA);
       auto as = a_slice.partition_D(sA);
       auto bg = b_slice.partition_S(gB);
@@ -69,7 +72,7 @@ struct TmaMainloop : Base {
           copy(b.with(&p.b2, *bar, 0), bg2(_, _, _, *k_iter), b_slice.partition_D(sb1));
         } else {
           auto bs = b_slice.partition_D(sB);
-          copy(b.with(&p.b, *bar, 0), bg(_, _, _, *k_iter), bs(_, _, _, slot));
+          copy(b.with(&p.b, *bar, b_mask), bg(_, _, _, *k_iter), bs(_, _, _, slot));
         }
       }
     }
@@ -82,17 +85,17 @@ struct TmaMainloop : Base {
   }
 };
 
-template <int BM, int BN, int BK, int STAGES, bool B_KMAJOR, bool Dual = false>
+template <int BM, int BN, int BK, int STAGES, bool B_KMAJOR, bool Dual = false, int ClusterM = 1>
 struct TmaCfg {
   using TileShape = Shape<Int<BM>, Int<BN>, Int<BK>>;
-  using ClusterShape = Shape<_1, _1, _1>;
+  using ClusterShape = Shape<Int<ClusterM>, _1, _1>;
   using LayoutB = cute::conditional_t<B_KMAJOR, cutlass::layout::ColumnMajor, cutlass::layout::RowMajor>;
   using Base = typename cutlass::gemm::collective::CollectiveBuilder<
       cutlass::arch::Sm90, cutlass::arch::OpClassTensorOp,
       cutlass::bfloat16_t, cutlass::layout::RowMajor, 8, cutlass::bfloat16_t, LayoutB, 8, float,
       TileShape, ClusterShape, cutlass::gemm::collective::StageCount<STAGES>,
       cutlass::gemm::KernelTmaWarpSpecializedCooperative>::CollectiveOp;
-  using Mainloop = TmaMainloop<Base, Dual>;
+  using Mainloop = TmaMainloop<Base, Dual, ClusterM>;
   using Params = typename Mainloop::Params;
   using Pipeline = typename Base::MainloopPipeline;
   using State = typename Base::PipelineState;
@@ -100,6 +103,13 @@ struct TmaCfg {
   using SharedStorage = typename Base::SharedStorage;
   static_assert(size(TiledMma{}) == 256);
   static_assert(sizeof(SharedStorage) == ((2 * (BM + BN) * BK * STAGES + 16 * STAGES + 127) / 128) * 128);
+
+  CUTLASS_DEVICE static void invalidate(typename Pipeline::SharedStorage& pipe) {
+    for (int s = 0; s < STAGES; ++s) {
+      ak::mbar_inval(reinterpret_cast<uint64_t*>(&pipe.full_barrier_[s]));
+      ak::mbar_inval(reinterpret_cast<uint64_t*>(&pipe.empty_barrier_[s]));
+    }
+  }
 
   static int make_params(Params& out, const void* a, const void* b, int M, int N, int K, const void* b2 = nullptr) {
     if (((uintptr_t)a | (uintptr_t)b | (uintptr_t)b2) & 15u) return (int)cudaErrorInvalidValue;

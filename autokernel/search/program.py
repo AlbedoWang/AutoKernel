@@ -85,6 +85,10 @@ class Body(_Geom):
         return self.P.merge_site
 
     @property
+    def cluster_m(self):
+        return self.P.cluster_m
+
+    @property
     def sizes(self):
         return self.P.kg.axes
 
@@ -120,6 +124,10 @@ class SpecBody(_Geom):
     @property
     def merge_site(self):
         return self.spec.get("merge_site", "last_arriver")
+
+    @property
+    def cluster_m(self):
+        return self.spec.get("cluster_m", 1)
 
     @property
     def sizes(self):
@@ -183,6 +191,8 @@ def build_program(bodies, edges, nprog, tasks_per_cta=1, time_of=None, sched="st
     producer, read by the consumer, both tile programs on this GPU).  Returns (Program, makespan)."""
     if any(b.merge_site == "kernel" for b in bodies):
         raise ValueError("a separate split merge cannot run inside a persistent program body")
+    if any(b.cluster_m > 1 for b in bodies):
+        raise ValueError("persistent program tasks are single-CTA units")
     if len({b.threads for b in bodies}) != 1:
         raise ValueError("persistent program bodies must use the same CTA thread count")
     tasks, of = [], {}

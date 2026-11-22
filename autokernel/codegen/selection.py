@@ -104,6 +104,8 @@ def _last_use(program, groups):
 
 
 def select(program):
+    if program.cluster_m not in (1, 2):
+        raise Unsupported(f"unsupported M cluster size {program.cluster_m}")
     if program.indexed is not None:
         raise Unsupported("indexed axes require a runtime group range")
     flat = list(program.all_stmts())
@@ -211,8 +213,10 @@ def select(program):
     threads = 128 * int(program.cta.get("consumer_wgs", 1)) if program.cta is not None else 128
     online = match_softmax(program, flat, shapes, uses, index)
     tma = match_wgmma(program, flat, shapes, uses, index)
-    for candidate, nt in ((with_softmax_tma(online, program, flat), threads), (online, threads),
-                          (with_tma_store(tma, program, flat), 384), (tma, 384)):
+    candidates = [(with_tma_store(tma, program, flat), 384), (tma, 384)]
+    if program.cluster_m == 1:
+        candidates[:0] = [(with_softmax_tma(online, program, flat), threads), (online, threads)]
+    for candidate, nt in candidates:
         if candidate is None:
             continue
         covered = set(range(candidate["start"], candidate["end"]))
@@ -224,6 +228,8 @@ def select(program):
             return _allocate(program, flat, index, shapes, tiles, gs, registers, loads, (candidate,), (), nt)
         except Unsupported:
             pass
+    if program.cluster_m > 1:
+        raise Unsupported("M clusters require a fitting T1 tile with paired M rows")
     contractions = tuple(c for s in _stages(program)
                          if (c := match_mma_sync(s, program, shapes, uses, index, threads)) is not None)
     fields = {f.name: f for s in _stages(program) for f in s.fields}

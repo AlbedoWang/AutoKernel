@@ -537,10 +537,11 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
             load = flat[layout["load"]]
             name, axes = load.attr["tensor"], tuple(load.attr["axes"])
             n = layout["rows"] * layout["cols"]
-            operands.append(Operand(name, axes, 2, "streamed", n, n * count * batches * repeats,
+            fetched = n // layout.get("multicast", 1)
+            operands.append(Operand(name, axes, 2, "streamed", fetched, fetched * count * batches * repeats,
                                     math.prod(kg.axes[a] for a in axes)))
-            sources.append((len(operands) - 1, n * 2))
-            loaded += n * 2
+            sources.append((len(operands) - 1, fetched * 2))
+            loaded += fetched * 2
             shared += n * 2 if tile == "T1" else layout["rp"] * layout["cp"] * 2
         for i, d in enumerate(c["dots"]):
             if tile == "T1":
@@ -699,7 +700,7 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
     return KStats(P, max(1, iters), spatial_grid, operands, output_bytes, out_tile, dots, total("ew_ops") - rescale,
                   total("sfu_ops"), rescale, 0, smem, static, program.split[1] if program.split else 1, ws_bytes,
                   bool(program.stages), meta=dict(stages=1, threads=threads, tiles=rows, persistent=program.persistent,
-                                                 gm=program.gm, merge_site=program.merge_site,
+                                                 gm=program.gm, merge_site=program.merge_site, cluster_m=program.cluster_m,
                                                  regs=max([40 + (10 if dots else 0)] + [c["regs"] for c in selection.contractions]
                                                           + [f["regs"] for f in selection.fragments])))
 

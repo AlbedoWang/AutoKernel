@@ -73,7 +73,7 @@ class KTiling:
         return f"{self.level}[{m} | serial {s}" + (f" | {sp}" if sp else "") + "]"
 
 
-def gpu_tiling(op, grid, serial=(), order="natural", stages=3, persistent=False, gm=1):
+def gpu_tiling(op, grid, serial=(), order="natural", stages=3, persistent=False, gm=1, cluster_m=1):
     """grid: ((axis, tile), ...) assigned to bx, by, bz in order; gm: tile-raster group size (L2 swizzle)"""
     if len(grid) > len(GRID_UNITS):
         raise Illegal(f"{len(grid)} grid axes > {len(GRID_UNITS)} grid units")
@@ -81,6 +81,8 @@ def gpu_tiling(op, grid, serial=(), order="natural", stages=3, persistent=False,
     spec = dict(order=order, stages=stages, persistent=bool(persistent))
     if gm and gm > 1:
         spec["gm"] = int(gm)
+    if cluster_m != 1:
+        spec["cluster_m"] = cluster_m
     return KTiling("gpu", op, mp, tuple(serial), tuple(sorted(spec.items())))
 
 

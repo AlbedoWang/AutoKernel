@@ -991,6 +991,11 @@ class Emitter:
         parts = P.split[1] if P.split else 1
         self.grid_units = self.n_tiles * parts
         separate = P.merge_site == "kernel"
+        cluster_axis = self.wgmma.get("cluster_axis") if self.wgmma else None
+        cm = P.cluster_m
+        if cluster_axis is not None:
+            cluster_index = next(i for i, (a, _) in enumerate(grid) if a == cluster_axis)
+            ntile[cluster_index] //= cm
         self.cnt_words = self.n_tiles if P.split and not separate else 0
         body = []
         self.lines = body
@@ -998,18 +1003,21 @@ class Emitter:
         self.emit("int u = u_arg;")
         self.emit("const int tile_id = u % " + str(self.n_tiles) + ";")
         self.emit(f"const int part = u / {self.n_tiles}; (void)part;")
+        raster_id = f"tile_id / {cm}" if cluster_axis is not None else "tile_id"
         grouped = P.gm > 1 and len(grid) >= 2
         if grouped:
             nm, nn = ntile[:2]
-            self.emit(f"const int raster = tile_id % {nm * nn}; int t_ = tile_id / {nm * nn};")
+            self.emit(f"const int raster = ({raster_id}) % {nm * nn}; int t_ = ({raster_id}) / {nm * nn};")
             self.emit(f"const int first_m = (raster / {P.gm * nn}) * {P.gm};")
             self.emit(f"const int group_m = min({P.gm}, {nm} - first_m), within = raster % {P.gm * nn};")
             self.emit("const int tile_m = first_m + within % group_m, tile_n = within / group_m;")
         else:
-            self.emit("int t_ = tile_id;")
+            self.emit(f"int t_ = {raster_id};")
         for index in reversed(range(len(grid))):
             (a, t), n = grid[index], ntile[index]
             coord = ("tile_m" if index == 0 else "tile_n") if grouped and index < 2 else f"(t_ % {n})"
+            if a == cluster_axis:
+                coord = f"({coord} * {cm} + u % {cm})"
             origin = f"(long long){coord} * {t}"
             if a in self.rotate:
                 origin = f"({origin} + p.rot) % {self.sizes[a]}"
@@ -1134,6 +1142,24 @@ __device__ __noinline__ void body(const AkP& p, int u_arg) {{
 """
         scheduler = (f"for (int u = blockIdx.x; u < {self.grid_units}; u += gridDim.x) {{ body(p, u); __syncthreads(); }}"
                      if P.persistent else "body(p, blockIdx.x);")
+        if cm > 1:
+            main_launch = f"""grid -= grid % {cm};
+  if (grid < {cm}) return (int)cudaErrorInvalidConfiguration;
+  cudaLaunchAttribute cluster{{}};
+  cluster.id = cudaLaunchAttributeClusterDimension;
+  cluster.val.clusterDim.x = {cm};
+  cluster.val.clusterDim.y = cluster.val.clusterDim.z = 1;
+  cudaLaunchConfig_t config{{}};
+  config.gridDim = dim3(grid, 1, 1);
+  config.blockDim = dim3({self.nt}, 1, 1);
+  config.dynamicSmemBytes = {smem};
+  config.stream = (cudaStream_t)stream;
+  config.attrs = &cluster;
+  config.numAttrs = 1;
+  rc = (int)cudaLaunchKernelEx(&config, {self.name}, p);
+  if (rc) return rc;"""
+        else:
+            main_launch = f"{self.name}<<<grid, {self.nt}, {smem}, (cudaStream_t)stream>>>(p);"
         merge_source, merge_attr, merge_launch = "", "", ""
         if separate:
             merge_name = f"{self.name}_merge"
@@ -1164,7 +1190,7 @@ extern "C" __attribute__((visibility("default"))) int {self.name}_launch(const u
     ak_dev_ready_{self.name}[dev] = 1;
   }}
   {f'if (grid < 1 || grid > {self.grid_units}) return (int)cudaErrorInvalidConfiguration;' if P.persistent else f'grid = {self.grid_units};'}
-  {self.name}<<<grid, {self.nt}, {smem}, (cudaStream_t)stream>>>(p);
+  {main_launch}
   {merge_launch}
   return (int)cudaGetLastError();
 }}
@@ -1251,6 +1277,8 @@ def program_spec(P, storage=None, src_modes=None, dst_modes=None):
     from autokernel.kernel.kstats import analyze_program
     if P.split:
         spec["merge_site"] = P.merge_site
+    if P.cluster_m > 1:
+        spec["cluster_m"] = P.cluster_m
     spec["selection"] = asdict(em.selection)
     spec["stats"] = asdict(analyze_program(P, em.selection, em.smem, 4 * em.ws_floats))
     if em.position_regions:
