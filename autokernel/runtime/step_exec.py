@@ -271,22 +271,26 @@ class StepExec:
     def _bind_push(self, edge):
         it, a = self.it, self.t.args
         program = edge.steps
+        contract = dict(edge.body.contract)
         if (a.get("program") != "scatter" or edge.body.impl != "edge" or program is None
-                or program.source != "scatter" or program.chunks != 1 or dict(edge.body.contract).get("hook") != "progress"):
-            raise ValueError("kernel push requires a single-chunk scatter program with a progress hook")
+                or program.source != "scatter" or contract.get("hook") not in ("rows", "progress")
+                or ("prog" in a and contract["hook"] != "progress")
+                or ("out" in a and program.chunks != 1)):
+            raise ValueError("push task does not match its constructed scatter program")
         call = dict(edge.body.args)
         self.br, self.tiles_per_block = call["block_rows"], call["tiles_per_block"]
-        if "prog" in a:
+        if "peer_slot" in a:
             pieces = program.steps[it.rank][a["peer_slot"]].deliver
             expected = 1
         else:
-            pieces = tuple(p for row in program.steps.values() for st in row for p in st.deliver if p.dst == it.rank)
+            chunk = a.get("ci")
+            pieces = tuple(p for row in program.steps.values() for st in row for p in st.deliver
+                           if p.dst == it.rank and (chunk is None or st.s % program.chunks == chunk))
             expected = it.world - 1
         if (not pieces or len(pieces) != expected or
                 any(p.mover != "ce" or p.merge != "sum" or p.slot is None or not p.event or p.event[0] != "flags"
                     for p in pieces)):
-            raise ValueError("kernel push requires one flagged sum contribution per peer")
-        contract = dict(edge.body.contract)
+            raise ValueError("push requires one flagged sum contribution per peer")
         if "prog" in a and contract["impl"] == "gen":
             from autokernel.codegen.general import tiles_per_block
 
@@ -300,7 +304,7 @@ class StepExec:
 
     def _push(self):
         it, a = self.it, self.t.args
-        if "prog" in a:
+        if "peer_slot" in a:
             self._send(self.pieces[0])
         elif "out" in a:
             from autokernel.runtime.merge import sum_row_partials

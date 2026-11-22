@@ -621,13 +621,20 @@ class Lowering:
         if gen_prod and desc["progress_rows"] * W != generated_contract.shape[0]:
             raise ValueError(f"{tr.tensor}: push row blocks differ from the generated progress hook")
         block_rows = desc["block_rows"]
-        if not lib and (edge.steps is None or any(not p.region or not p.mover or p.event is None or p.slot is None
-                                                  for row in edge.steps.steps.values() for step in row for p in step.deliver)):
+        chunks = desc["chunks"]
+        program = edge.steps
+        if (program is None or program.source != "scatter" or program.chunks != chunks or len(program.steps) != W
+                or any(len(row) != W * chunks
+                       or any(len(step.deliver) != 1 or any(not p.region or p.mover != "ce" or not p.event
+                                                           or p.event[0] != "flags" or p.slot is None for p in step.deliver)
+                              for step in row[:(W - 1) * chunks])
+                       for row in program.steps.values())):
             if self.require_fragments:
                 raise Illegal(f"{tr.tensor}: selected producer delivery has no complete copy program")
             from autokernel.mesh.steps import scatter_program
-            edge = replace(edge, steps=scatter_program(g, desc["transfer"], desc["chunks"], block_rows))
+            edge = replace(edge, steps=scatter_program(g, desc["transfer"], chunks, block_rows))
         saved_edge = frag_to_json(edge)
+        binding = dict(program="scatter", frag=saved_edge)
         prog = f"P:{tr.tensor}@{tr.dst}#{c0}:prog"
         fl = f"F:{tr.tensor}@{tr.dst}#{c0}"
         recv = f"R:{tr.tensor}@{tr.dst}#{c0}"
@@ -672,17 +679,16 @@ class Lowering:
             n_ = ptask.args["op"]
             base = ptask.calib_key.split(":", 1)[1]
             foreign = []
-            for slot, row0, count, flag_index in desc["copies"]:
-                ci = flag_index % c
+            for step in edge.steps.steps[0][:(W - 1) * c]:
+                slot, ci = divmod(step.s, c)
                 a2 = dict(ptask.args)
-                a2["row_chunk"] = dict(who="peer", slot=slot, ci=ci, rows=count, block_rows=block_rows)
+                a2["row_chunk"] = dict(who="peer", slot=slot, ci=ci, rows=step.rows, block_rows=block_rows)
                 fid = f"O:{n_}#p{slot}_{ci}"
                 self.tasks.append(Task(fid, "op_chunk", pseg, pseg, "sm", list(ptask.deps), a2, calib_key=f"plib:{base}"))
                 foreign.append(fid)
                 tid = f"T:{recv}:push{slot}_{ci}"
-                self.tasks.append(Task(tid, "push_block", pseg, pseg, "comm", [fid] + ([last] if last else []),
-                                       args=dict(src=sb, peer_slot=slot, block_rows=block_rows, row0=row0, rows=count,
-                                                 chunks=c, ci=ci, recv=recv, flags=fl),
+                self.tasks.append(Task(tid, "steps", pseg, pseg, "comm", [fid] + ([last] if last else []),
+                                       dict(binding, src=sb, peer_slot=step.s, recv=recv, flags=fl),
                                        calib_key=f"push:ce:{tr.tensor}"))
                 last = tid
             out = f"X:{tr.tensor}@{tr.dst}#{c0}"             # the reduced block = slot 0 of the receive buffer
@@ -690,7 +696,7 @@ class Lowering:
             own_last = None
             for ci in range(c):
                 wid = f"T:{out}:wait{ci}"
-                self.tasks.append(Task(wid, "wait_flags", pseg, pseg, "sm", [], dict(flags=fl, indices=[s_ * c + ci for s_ in range(W - 1)]),
+                self.tasks.append(Task(wid, "steps", pseg, pseg, "sm", [], dict(binding, flags=fl, ci=ci),
                                        calib_key="wait_flags", after=list(foreign)))
                 if ci == 0:
                     t_own = ptask                               # the own block's first chunk keeps the producer's id
@@ -728,8 +734,8 @@ class Lowering:
                 self.tasks.append(Task(fid, "op_chunk", pseg, pseg, "sm", list(ptask.deps), a2, calib_key=f"plib:{base}"))
                 foreign.append(fid)
                 tid = f"T:{recv}:push{slot}"
-                self.tasks.append(Task(tid, "push_block", pseg, pseg, "comm", [fid] + ([last] if last else []),
-                                       args=dict(src=sb, peer_slot=slot, block_rows=block_rows, recv=recv, flags=fl),
+                self.tasks.append(Task(tid, "steps", pseg, pseg, "comm", [fid] + ([last] if last else []),
+                                       dict(binding, src=sb, peer_slot=slot, recv=recv, flags=fl),
                                        calib_key=f"push:ce:{tr.tensor}"))
                 last = tid
             ptask.kind = "op_chunk"                                     # the own block keeps the producer's id
@@ -752,12 +758,7 @@ class Lowering:
         aid = f"T:{out}:add"
         # The delivered shard completes the producer edge, including its outgoing sends. A following peer-wait
         # kernel can occupy every SM and otherwise starve the sends needed for peers to reach that kernel.
-        if lib:
-            self.tasks.append(Task(wid, "wait_flags", c0, c0, "sm", [stask], dict(flags=fl, n=W - 1), calib_key="wait_flags"))
-            self.tasks.append(Task(aid, "rs_add", c0, c0, "sm", [wid, last], dict(src=sb, recv=recv, out=out, block_rows=block_rows),
-                                   calib_key=f"rs_add:{tr.tensor}"))
-        else:
-            binding = dict(program="scatter", frag=saved_edge)
+        if not lib:
             for step in edge.steps.steps[0]:
                 if not step.deliver:
                     continue
@@ -766,9 +767,9 @@ class Lowering:
                                        dict(binding, src=sb, prog=prog, recv=recv, flags=fl, peer_slot=step.s),
                                        calib_key=f"push:ce:{tr.tensor}", after=[stask]))
                 last = tid
-            self.tasks.append(Task(wid, "steps", c0, c0, "sm", [stask], dict(binding, flags=fl), calib_key="wait_flags"))
-            self.tasks.append(Task(aid, "steps", c0, c0, "sm", [wid, last], dict(binding, src=sb, recv=recv, out=out),
-                                   calib_key=f"rs_add:{tr.tensor}"))
+        self.tasks.append(Task(wid, "steps", c0, c0, "sm", [stask], dict(binding, flags=fl), calib_key="wait_flags"))
+        self.tasks.append(Task(aid, "steps", c0, c0, "sm", [wid, last], dict(binding, src=sb, recv=recv, out=out),
+                               calib_key=f"rs_add:{tr.tensor}"))
         # the outgoing pushes (comm stream) read the source block, whose memory the allocator may hand to a later
         # buffer after its last segment c1: the sm stream passes c1 only once the last push has completed
         self.tasks.append(Task(f"T:{out}:reset", "flag_reset", c1, c1, "sm", sorted({aid, last} - {None}),
