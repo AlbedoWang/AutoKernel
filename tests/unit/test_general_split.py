@@ -25,7 +25,10 @@ def test_no_kept_general_kernel_merges_two_split_stages():
     g, kw = workload(dict(kind="mla", B=32, N=1024, world=8, mesh=[8]))
     gp = GenProvider(m, executable=any_skeleton_executable, general=True)
     import dataclasses
-    p = build(g, m, tab, gen=gp, realizations=LIB_REALIZATIONS, space=dataclasses.replace(FULL, windows="convex"), **kw)
+    # (the specification's windows: the claim is about the general engine's split merges; the rewrite alternatives'
+    # windows multiply the kernel enumeration of this MLA build past the suite's time limit)
+    from tests.helpers.spaces import SPEC_FULL
+    p = build(g, m, tab, gen=gp, realizations=LIB_REALIZATIONS, space=dataclasses.replace(SPEC_FULL, windows="convex"), **kw)
     general, bad = 0, []
     for c in p.cands:
         if getattr(c, "provider", "lib") != "gen" or getattr(c, "kernel", None) is None:
