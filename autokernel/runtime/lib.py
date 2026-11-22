@@ -67,6 +67,14 @@ def _merge(g, t, x):
     return x.reshape(shp)
 
 
+def _axis_view(value, source, target):
+    """Order the leaf dimensions by name and insert broadcast dimensions."""
+    present = [axis for axis in target if axis in source]
+    value = value.permute([source.index(axis) for axis in present])
+    sizes = dict(zip(present, value.shape))
+    return value.reshape([sizes.get(axis, 1) for axis in target])
+
+
 # ----------------------------------------------------------------------------------------------- GEMM path
 def _as_2d(x, axes, rows, cols):
     """view x (leaf axes `axes`) as a 2-D [prod(rows), prod(cols)] matrix if rows+cols or cols+rows are
@@ -376,10 +384,7 @@ def _run_elementwise(g, op, ins, out, _meta, _acc):
         values = []
         for name, part in zip(op.inputs, g.axes[axis].sum_of):
             axes = [axis if a == part else a for a in _op_axes(g, op, name)]
-            present = [a for a in oa if a in axes]
-            value = _split(g, name, ins[name]).permute([axes.index(a) for a in present])
-            shape = dict(zip(present, value.shape))
-            values.append(value.reshape([shape.get(a, 1) for a in oa]))
+            values.append(_axis_view(_split(g, name, ins[name]), axes, oa))
         target = _split(g, o, dst) if dst is not None else None
         shape = [max(v.shape[i] for v in values) for i in range(len(oa))]
         values = [v.expand([v.shape[i] if oa[i] == axis else size for i, size in enumerate(shape)]) for v in values]
@@ -395,28 +400,32 @@ def _run_elementwise(g, op, ins, out, _meta, _acc):
         ia = [part if a == axis else a for a in ia]
         value = value.permute([ia.index(a) for a in oa])
         _put(res, o, _merge(g, o, value), out)
-    elif fn == "div" or fn in _POINTWISE_UNARY:
+    elif fn in ("add", "sub", "mul", "div", "neg", "scale", "copy", "silu", *_POINTWISE_UNARY):
         axes = _op_axes(g, op, o)
-        operands = []
-        for name, value in zip(op.inputs, a):
-            physical = _op_axes(g, op, name)
-            present = [axis for axis in axes if axis in physical]
-            value = _split(g, name, value).permute([physical.index(axis) for axis in present])
-            sizes = dict(zip(present, value.shape))
-            operands.append(value.reshape([sizes.get(axis, 1) for axis in axes]))
-        value = torch.div(*operands) if fn == "div" else getattr(torch, fn)(*operands)
-        _put(res, o, _merge(g, o, value), out)
-    elif fn == "add":
-        if dst is not None and len(a) == 2:
-            torch.add(a[0], a[1], out=dst)
+        source_axes = [_op_axes(g, op, name) for name in op.inputs]
+        native = all(src == axes and g.tensors[name].axes == g.tensors[o].axes
+                     for name, src in zip(op.inputs, source_axes))
+        if not native:
+            a = [_axis_view(_split(g, name, value), source, axes)
+                 for name, value, source in zip(op.inputs, a, source_axes)]
+        if fn == "add" and dst is not None and len(a) == 2:
+            torch.add(*a, out=dst if native else _split(g, o, dst))
             res[o] = dst
-        else:
-            y = a[0]
+            return res
+        if fn == "copy":
+            value = a[0]
+        elif fn == "scale":
+            value = a[0] * float(op.spec.get("c", 1.0))
+        elif fn == "silu":
+            value = torch.nn.functional.silu(a[0])
+        elif fn in ("add", "mul"):
+            apply = getattr(torch, fn)
+            value = a[0]
             for b in a[1:]:
-                y = y + b
-            _put(res, o, y, out)
-    elif fn == "sub":
-        _put(res, o, a[0] - a[1], out)
+                value = apply(value, b)
+        else:
+            value = getattr(torch, fn)(*a)
+        _put(res, o, value if native else _merge(g, o, value), out)
     elif fn == "lse_bwd":
         # dx = exp(x - L) dL, L / dL broadcast along the reduced axis
         x, L_, dL = a
@@ -429,16 +438,8 @@ def _run_elementwise(g, op, ins, out, _meta, _acc):
         ax = g.tensors[o].axes
         eq = _align(g, op.inputs[1], lab.long(), ax) == _align(g, op.inputs[0], vid.long(), ax)
         _put(res, o, (eq.to(torch.float32) * _align(g, op.inputs[2], dP, ax).float()).to(dP.dtype), out)
-    elif fn == "neg":
-        _put(res, o, -a[0], out)
-    elif fn == "scale":
-        _put(res, o, a[0] * float(op.spec.get("c", 1.0)), out)
     elif fn == "scale_bwd":
         _put(res, o, a[0] * float(op.spec.get("c", 1.0)), out)
-    elif fn == "copy":
-        _put(res, o, a[0], out)
-    elif fn == "silu":
-        _put(res, o, torch.nn.functional.silu(a[0]), out)
     elif fn == "silu_bwd":
         dy, x = a
         sg = torch.sigmoid(x.float())

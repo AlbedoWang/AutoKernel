@@ -45,9 +45,11 @@ def _matches(g, op, kind, inputs, spec):
         roots, stats = expr_of(g, bound)
     except (Illegal, KeyError, ValueError, IndexError):
         return False
-    if kind == "elementwise" and spec.get("fn") in ("div", *_POINTWISE_UNARY):
-        arity = 2 if spec["fn"] == "div" else 1
-        if len(bound.inputs) != arity or len(bound.outputs) != 1:
+    fn = spec.get("fn", "add")
+    if kind == "elementwise" and fn in ("add", "sub", "mul", "div", "neg", "scale", "copy", "silu", *_POINTWISE_UNARY):
+        if len(bound.outputs) != 1:
+            return False
+        if fn not in ("add", "mul") and len(bound.inputs) != (2 if fn in ("sub", "div") else 1):
             return False
         output, = bound.outputs
         if axes_of(roots[output]) != set(_leaf_axes(g, output, bound)):
@@ -603,9 +605,7 @@ def classify(g, op):
         elif isinstance(root, Binary) and root.op == "add":
             output = op.outputs[0]
             terms = add_terms(op.roots[output])
-            if (len(terms) > 2 and not rename
-                    and all(isinstance(term, Tensor) and g.tensors[term.name].axes == g.tensors[output].axes
-                            for term in terms)):
+            if len(terms) > 2 and all(isinstance(term, Tensor) for term in terms):
                 inputs, spec = tuple(term.name for term in terms), dict(fn="add")
             else:
                 left, right = _difference(root)
