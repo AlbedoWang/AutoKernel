@@ -22,7 +22,7 @@ GRID = {
     "gemm": [(dict(kind="single", case="C1", shape=dict(M=M, K=8192, N=N), world=8, mesh=[8]), "gemm")
              for M in (1024, 4096) for N in (1792, 5120)],
     "skinny": [(dict(kind="llama_decode", L=1, sizes=dict(L8B_DECODE, B=B), world=8, mesh=[8]), op)
-               for B in (8, 32) for op in ("q_0", "up_0")],
+               for B in (1, 8) for op in ("q_0", "up_0")],
     "decode": [(dict(kind="llama_decode", L=1, sizes=dict(L8B_DECODE, B=B, N=N), world=8, mesh=[8]), "attn_0")
                for B in (8, 32) for N in (8192, 32768)],
     "ew": [(dict(kind="single", case="C3", shape=dict(M=M, H=8192), world=8, mesh=[8]), op)
@@ -44,6 +44,17 @@ def _specs(wd, op):
     w = next(w for w in windows(g, max_ops=1) if w.ops == (op,))
     k = Kappa(w, {op: Tiling("mesh", op, ())}, {}, {})
     e = GenProvider(m, executable=any_skeleton_executable).price(g, k)
+    if e is None and w.n_dots == 2:
+        # no WGMMA-feasible plan (decode attention: a few query rows per KV head), so the search never hands one to
+        # the mma.sync decode skeleton: its own plan point -- (KV head, batch) grid, split-KV over 8 CTAs, 64-key loop
+        import types
+        from autokernel.kernel.kir import cta_tiling, derive, gpu_tiling
+        from autokernel.kernel.lower_ops import lower
+        kg = lower(g, [op], k.tilings)
+        heads = [a for a in kg.order if a in ("g", "b")]
+        plan = derive(kg, gpu_tiling(kg.key, tuple((a, 1) for a in heads) + (("k", kg.axes["k"] // 8),), (("k", 64),)),
+                      cta_tiling(kg.key, pattern="coop", consumer_wgs=1))
+        e = types.SimpleNamespace(plan=plan, provider="gen", rename=None, kernel=None)
     if e is None:
         return g, None, None, None, None
     skel = codegen_spec(g, k, e)
