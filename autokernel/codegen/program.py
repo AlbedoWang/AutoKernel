@@ -75,6 +75,7 @@ class _SpecEm:
         self.n_tiles = sp["geom"]["n_tiles"]
         self.grid_units = sp["grid"]
         self.nmask = (sp.get("nbase", 2) // 2) if sp.get("nbase", 2) > 2 else 0
+        self.mask_bases = sp.get("mask_bases")
         self.nt = sp.get("threads", NT)
         contractions = sp.get("selection", {}).get("contractions", ())
         t1 = next((c for c in contractions if c.get("tile") == "T1"), None)
@@ -259,10 +260,11 @@ class ProgramKernel:
             self.prog.tasks[i].wait_remote = list(w)
         self.tables = None
 
-    def bind(self, per_body, device, err=0, workspaces=None, storage=None, tables=None):
+    def bind(self, per_body, device, err=0, workspaces=None, storage=None, tables=None, *, rank=None):
         """per_body: [(ins dict, outs dict, src dict, dst dict)] -> the parameter blocks (each body's AkP in device
         memory, same layout the engine's launch function builds). Constructed members supply their arena workspaces;
-        callers without a constructed plan retain the standalone allocation path."""
+        callers without a constructed plan retain the standalone allocation path. Members with rank-dependent
+        masks use the supplied rank to bind their saved launch parameters."""
 
         import torch
 
@@ -271,6 +273,9 @@ class ProgramKernel:
         self._keep = []
         for bi, (ins, outs, src, dst) in enumerate(per_body):
             em = self.ems[bi]
+            bases = getattr(em, "mask_bases", None)
+            if bases is not None and (rank is None or not 0 <= rank < len(bases)):
+                raise ValueError(f"program body {bi}: rank does not select a saved mask position")
             if workspaces is not None and workspaces[bi] is not None:
                 ws, cnt = workspaces[bi]
                 ws.zero_()
@@ -283,7 +288,9 @@ class ProgramKernel:
             words = adapter_words(em.inputs, em.outputs, src, dst, err)
             raw = self.ct.create_string_buffer(self.param_sizes[bi])
             pointers = (self.ct.c_ulonglong * (len(ptrs) + len(words)))(*ptrs, *words)
-            rc = self.pack(bi, raw, len(raw), pointers, None, 0)
+            base = () if bases is None else bases[rank]
+            offsets = (self.ct.c_longlong * len(base))(*base) if base else None
+            rc = self.pack(bi, raw, len(raw), pointers, offsets, len(base))
             if rc:
                 raise RuntimeError(f"program body {bi}: parameter construction returned {rc}")
             blobs.append(raw.raw)

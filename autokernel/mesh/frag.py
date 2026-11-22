@@ -479,6 +479,10 @@ def op_frag(g, ops, tilings, edges, impl=None):
         allocations = []
         shared = []
         if spec.get("kind") == "general":
+            if "mask_bases" in spec:
+                bases = spec["mask_bases"]
+                if len(bases) != g.mesh.world or any(len(row) != spec["nbase"] for row in bases):
+                    raise Illegal("generated mask positions differ from the mesh or launch parameters")
             allocations = [("workspace:ws", (max(1, spec["ws_floats"]),), "fp32", "local")]
             if spec.get("merge_site") != "kernel":
                 allocations.append(("workspace:cnt", (max(1, spec["cnt"]),), "int32", "local"))

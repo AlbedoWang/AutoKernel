@@ -165,20 +165,32 @@ class CarriedKernel:
     bases: tuple = ()             # rank -> step -> packed mask position words
 
 
-def _mask_axis_reads(g, mask):
+def _mask_axis_reads(g, mask, rename=None):
     """Logical mask axes and the storage axes that supply their positions."""
     from autokernel.kernel.expr import Tensor, walk
     from autokernel.mesh.semantics import _leaf_axes
 
     axes = {mask.row_axis, mask.col_axis}
+    rename = rename or {}
     for node in walk(mask.x):
-        if isinstance(node, Tensor):
-            storage = _leaf_axes(g, node.name)
+        if isinstance(node, Tensor) and axes.intersection(node.axes):
+            name = rename.get(node.name, node.name)
+            storage = _leaf_axes(g, name)
             if len(storage) != len(node.axes):
-                raise Illegal(f"{node.name}: mask read does not match its storage rank")
+                raise Illegal(f"{name}: mask read does not match its storage rank")
             for logical, physical in zip(node.axes, storage):
                 if logical in axes:
-                    yield node.name, logical, physical
+                    yield name, logical, physical
+
+
+def _project_mask_axes(g, sizes, positions, region, reads):
+    physical = _logical_region(g, region)
+    for axis, storage in reads:
+        spans = physical[storage]
+        if sum(hi - lo for lo, hi in spans) != sizes[axis]:
+            raise Illegal("a regional mask must cover the local logical axis")
+        if positions.setdefault(axis, spans) != spans:
+            raise Illegal("multiple positions for one logical mask axis")
 
 
 def _regional_positions(g, kg, desc, masks):
@@ -196,15 +208,8 @@ def _regional_positions(g, kg, desc, masks):
     for rec, steps in zip(desc["ranks"], desc["x_ranges"]):
         by_step = [dict() for _ in steps]
         for (s, tensor), region in dict(rec)["in_regions"]:
-            if tensor not in reads:
-                continue
-            positions = _logical_region(g, region)
-            for axis, storage in reads[tensor]:
-                spans = positions[storage]
-                if sum(hi - lo for lo, hi in spans) != kg.axes[axis]:
-                    raise Illegal("a regional mask must cover the local logical axis")
-                if by_step[s].setdefault(axis, spans) != spans:
-                    raise Illegal("multiple positions for one logical mask axis")
+            if tensor in reads:
+                _project_mask_axes(g, kg.axes, by_step[s], region, reads[tensor])
         if any(set(step) != axes for step in by_step):
             raise Illegal("regional mask axis has no input region")
         ranks.append(tuple(by_step))

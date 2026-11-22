@@ -1394,7 +1394,7 @@ class Interpreter:
             rot = self.rank * next(iter(staged_rows)) if sp.get("rotate") and len(staged_rows) == 1 else 0
             ptrs += adapter_words(sp["inputs"], sp["outputs"], src=src, dst=dst, rot=rot,
                                   err=self.symm.err.data_ptr() if self.symm is not None else 0)
-            base = [0] * sp.get("nbase", 2)
+            base = sp["mask_bases"][self.rank] if "mask_bases" in sp else [0] * sp.get("nbase", 2)
             tab = k["tabs"][t.id] = ((ctypes.c_ulonglong * len(ptrs))(*ptrs), (ctypes.c_longlong * len(base))(*base),
                                     len(base), ws, cnt, ins)
         else:
@@ -1453,7 +1453,7 @@ class Interpreter:
                           if "workspace" in m.args else None for m in mts]
             storage = {name: self.buf[bid] for name, bid in t.args.get("workspace", {}).items()} if call is not None else None
             pk.bind(per, self.device, self.symm.err.data_ptr(), workspaces=workspaces, storage=storage,
-                    tables=call["tables"] if call is not None else None)
+                    tables=call["tables"] if call is not None else None, rank=self.rank)
             st = self._progs[t.id] = (pk, keep)
         else:
             pk, keep = st

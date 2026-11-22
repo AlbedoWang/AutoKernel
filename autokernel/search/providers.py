@@ -411,6 +411,36 @@ def codegen_specs(g, k, e, general=False, only_general=False):
     return out
 
 
+def _window_mask_positions(g, k, e):
+    """Global mask positions under the selected window input layouts."""
+    from autokernel.kernel.expr import Mask
+    from autokernel.mesh.ir import Illegal
+    from autokernel.mesh.regions import owned, shard_dims
+    from autokernel.mesh.serial import _mask_axis_reads, _project_mask_axes
+
+    kg = e.plan.kg
+    masks = [node for node in kg.nodes() if isinstance(node, Mask)]
+    rename = getattr(e, "rename", None)
+    reads = {read for mask in masks for read in _mask_axis_reads(g, mask, rename)}
+    if any(t not in k.ins for t, _, _ in reads):
+        raise Illegal("a window mask operand has no input layout")
+    sharded = {axis for t, axis, storage in reads if g.mesh.gsize(shard_dims(g, k.ins[t], storage)) > 1}
+    if not sharded:
+        return ()
+    if any(axis in sharded and mapping != ("block", 0) for mask in masks
+           for axis, mapping in ((mask.row_axis, mask.row_map), (mask.col_axis, mask.col_map))):
+        raise Illegal("a sharded window mask already carries a position map")
+    by_tensor = {}
+    for t, axis, storage in sorted(reads):
+        if axis in sharded:
+            by_tensor.setdefault(t, []).append((axis, storage))
+    ranks = []
+    for rank in range(g.mesh.world):
+        positions = {}
+        for t, axes in by_tensor.items():
+            _project_mask_axes(g, kg.axes, positions, owned(g, k.ins[t], rank), axes)
+        ranks.append(positions)
+    return tuple(ranks)
 
 
 def general_codegen_spec(g, k, e):
@@ -436,11 +466,28 @@ def general_codegen_spec(g, k, e):
             if t not in p.kg.inputs:
                 return None
             src_modes[t] = ad
-    from autokernel.codegen.general import EngineError, general_spec
+    from autokernel.codegen.general import EngineError, program_spec
+    from autokernel.kernel.lower_plan import lower_plan
     from autokernel.mesh.ir import Illegal
+    from autokernel.mesh.serial import _position_words
     storage = _plan_storage(g, e, p.kg.roots)
     try:
-        return "general", general_spec(p, storage, src_modes=src_modes, dst_modes=dst_modes)
+        positions = _window_mask_positions(g, k, e)
+        program = lower_plan(p)
+        if positions:
+            counts = {a: max(len(rank[a]) for rank in positions) for a in positions[0]}
+            for statement in program.all_stmts():
+                if statement.op == "EW" and statement.attr["fn"] == "mask":
+                    for role in ("row", "col"):
+                        axis = statement.attr[role]
+                        if axis in counts:
+                            statement.attr[f"{role}_map"] = ("regions", counts[axis])
+        spec = program_spec(program, storage, src_modes=src_modes, dst_modes=dst_modes)
+        if positions:
+            if {a for a, _, _ in spec.get("position_regions", ())} != positions[0].keys():
+                raise Illegal("generated mask is missing its bound position inputs")
+            spec["mask_bases"] = tuple(row[0] for row in _position_words(spec, tuple((p,) for p in positions)))
+        return "general", spec
     except (EngineError, Illegal, ValueError, KeyError, NotImplementedError):
         return None
 
@@ -502,6 +549,8 @@ def codegen_spec(g, k, e):
         selected = None if why_not("grouped", k.modes) else grouped_codegen(p)
         return ("grouped", selected[1]) if selected is not None else None
     try:
+        if _window_mask_positions(g, k, e):
+            return None                         # the hand-written emitters only receive local coordinates
         if nd == 0 and ew_skeleton_executable(g, k, e):
             from autokernel.codegen.skeletons.ew import ew_spec
             pm = plan_modes(k, e)
