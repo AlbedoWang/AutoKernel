@@ -1028,7 +1028,7 @@ def reference(g, values: dict, dtype=torch.float32, device="cuda"):
 
 # ----------------------------------------------------------------------------------------------- 2-D meshes, batch axes
 def _cp_ranges_nd(g, op, meta):
-    """2-D: this rank's query rows (owned regions of Q) when K holds every key; None if the rows are not sharded"""
+    """This rank's owned query rows when Q is sharded and K holds every key."""
     from autokernel.mesh.regions import owned, ranges_of
     from autokernel.search.export import layout_from_json
     lj = meta["lays_json"]

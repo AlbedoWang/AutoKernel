@@ -836,6 +836,8 @@ class Lowering:
 
     def _walk(self):
         """the per-op walk in segment order: op tasks, transfers, buffers, checks"""
+        from autokernel.runtime.dispatch import _saved_library_op
+
         g, asg = self.g, self.asg
         updated = {o.inputs[0] for o in g.ops if o.phase == "opt"}
         for w, lay in asg.resident.items():
@@ -885,6 +887,7 @@ class Lowering:
                                    getattr(sr, "mover", "nccl") if sr else "nccl")
             if frag is not None and frag.place.seg != s:
                 raise ValueError(f"{n}: constructed library fragment has a different segment")
+            op = _saved_library_op(g, op, frag)
             inputs = ({p.tensor: p.layout for p in frag.ins} if frag is not None else
                       {t: layout_of(g, t, til, "in") for t in op.inputs})
             outputs = {p.tensor: p.layout for p in frag.outs} if frag is not None else {}
@@ -928,11 +931,9 @@ class Lowering:
             if op.kind in ("attention", "attention_bwd"):
                 # the leaf needs the operand layouts: a sequence-sharded causal attention with replicated K/V
                 # computes its rows' causal pieces against the full keys (context-parallel leaf)
-                lays = inputs
-                args["lays"] = {t: str(lay) for t, lay in lays.items()}
-                if len(g.mesh.dims) > 1:
-                    from autokernel.search.export import layout_to_json
-                    args["lays_json"] = {t: layout_to_json(lay) for t, lay in lays.items()}
+                from autokernel.search.export import layout_to_json
+                args["lays"] = {t: str(lay) for t, lay in inputs.items()}
+                args["lays_json"] = {t: layout_to_json(lay) for t, lay in inputs.items()}
             if op.phase == "opt":
                 w = op.inputs[0]
                 args["states"] = {st: f"S:{w}:{st}" for st in ("master", "m", "v")}
