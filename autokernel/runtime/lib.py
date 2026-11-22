@@ -13,7 +13,7 @@ import os
 import torch
 
 from autokernel.mesh.semantics import _POINTWISE_UNARY
-from autokernel.runtime.dispatch import _operand_size, attention_roles as _roles
+from autokernel.runtime.dispatch import _attention_ranges, _operand_size, attention_roles as _roles
 
 EPS = 1e-6
 
@@ -1046,17 +1046,14 @@ def reference(g, values: dict, dtype=torch.float32, device="cuda"):
 # ----------------------------------------------------------------------------------------------- 2-D meshes, batch axes
 def _cp_ranges_nd(g, op, meta):
     """This rank's owned query rows when Q is sharded and K holds every key."""
-    from autokernel.mesh.regions import owned, ranges_of
+    from autokernel.mesh.regions import owned
     from autokernel.search.export import layout_from_json
     lj = meta["lays_json"]
     q_t, k_t = op.inputs[0], op.inputs[1]
     qa, ka = op.spec.get("query_axis", "s"), op.spec.get("key_axis", "k")
-    q_ax = g.tensor_axis_containing(q_t, qa, op)[0]
-    k_ax = g.tensor_axis_containing(k_t, ka, op)[0]
-    qr = ranges_of(owned(g, layout_from_json(q_t, lj[q_t]), meta["rank"]), q_ax)
-    kr = ranges_of(owned(g, layout_from_json(k_t, lj[k_t]), meta["rank"]), k_ax)
-    n = g.axes[q_ax].size
-    if qr == ((0, n),) or kr != ((0, g.axes[k_ax].size),):
+    qr = _attention_ranges(g, op, q_t, qa, owned(g, layout_from_json(q_t, lj[q_t]), meta["rank"]))
+    kr = _attention_ranges(g, op, k_t, ka, owned(g, layout_from_json(k_t, lj[k_t]), meta["rank"]))
+    if qr == ((0, g.axes[qa].size),) or kr != ((0, g.axes[ka].size),):
         return None
     out, off = [], 0
     for lo, hi in qr:
@@ -1151,16 +1148,15 @@ def _attention_piece_bwd(q, k, v, o, do, lse, causal, scale, impl):
 
 def _attention_region(g, op, ins, out, meta):
     """A library leaf on explicit global input regions, returning outputs in their declared storage order."""
-    from autokernel.mesh.regions import ranges_of
     from autokernel.runtime.merge import lse_merge
     qt, kt, vt = op.inputs[:3]
     qh, kh, vh = (_to4(g, op, t, ins[t]) for t in (qt, kt, vt))
     heads = kh.shape[1]
     kh, vh = _gqa(qh, kh), _gqa(qh, vh)
-    qa = g.tensor_axis_containing(qt, op.spec.get("query_axis", "s"), op)[0]
-    ka = g.tensor_axis_containing(kt, op.spec.get("key_axis", "k"), op)[0]
-    pieces = _attention_pieces(ranges_of(meta["regions"][qt], qa), ranges_of(meta["regions"][kt], ka),
-                               bool(op.spec.get("causal")))
+    qa, ka = op.spec.get("query_axis", "s"), op.spec.get("key_axis", "k")
+    rows = _attention_ranges(g, op, qt, qa, meta["regions"][qt])
+    cols = _attention_ranges(g, op, kt, ka, meta["regions"][kt])
+    pieces = _attention_pieces(rows, cols, bool(op.spec.get("causal")))
     values = {o: _to4(g, op, o, out[o]) for o in op.outputs}
     for value in values.values():
         value.zero_()

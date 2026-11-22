@@ -13,7 +13,7 @@ amortized.  Fully masked steps run no kernel (and fetch nothing when the block c
 from __future__ import annotations
 
 from autokernel.mesh.ir import Graph, Op, Tiling, bytes_local, layout_of
-from autokernel.mesh.regions import length, owned, ranges_of
+from autokernel.mesh.regions import length, owned
 from autokernel.mesh.steps import StepPlan, step_x_ranges
 from autokernel.price.leaf import EW_EFF, op_model, op_time
 
@@ -34,15 +34,13 @@ def visible_pairs(rows, cols):
 
 def attn_pairs(g, op, sp, r, s):
     """visible (query, key) pairs of rank r's step-s chunk"""
+    from autokernel.runtime.dispatch import _attention_ranges
+
     qax, kax = op.spec.get("query_axis", "s"), op.spec.get("key_axis", "k")
     q_t, k_t = op.inputs[0], op.inputs[1]
     xr = step_x_ranges(g, sp, r, s)
-    if sp.axis == kax:
-        rows = ranges_of(owned(g, sp.ins_first[q_t], r), g.tensor_axis_containing(q_t, qax, op)[0])
-        cols = xr
-    else:
-        rows = xr
-        cols = ranges_of(owned(g, sp.ins_first[k_t], r), g.tensor_axis_containing(k_t, kax, op)[0])
+    rows = xr if sp.axis == qax else _attention_ranges(g, op, q_t, qax, owned(g, sp.ins_first[q_t], r))
+    cols = xr if sp.axis == kax else _attention_ranges(g, op, k_t, kax, owned(g, sp.ins_first[k_t], r))
     return visible_pairs(rows, cols) if op.spec.get("causal") else length(rows) * length(cols)
 
 

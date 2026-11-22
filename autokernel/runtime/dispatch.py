@@ -52,6 +52,15 @@ def _attention_axes(g, op, t):
     return [ren.get(p, p) for a in g.tensors[t].axes for p in g.leaf_axes(a)]
 
 
+def _attention_ranges(g, op, t, axis, region):
+    """Sequence positions in the same logical operand view used by attention kernels."""
+    from autokernel.mesh.semantics import _leaf_axes
+    from autokernel.mesh.serial import _logical_region
+
+    storage_axis = _leaf_axes(g, t)[_attention_axes(g, op, t).index(axis)]
+    return _logical_region(g, region)[storage_axis]
+
+
 def attention_roles(g, op, t):
     """Leaf axes and the (batch..., head, sequence, inner) groups used by the library operand views."""
     axes = _attention_axes(g, op, t)
