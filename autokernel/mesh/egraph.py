@@ -410,6 +410,20 @@ class EGraph:
         cls = self.classes[name]
         return cls.reference if isinstance(cls.reference, Const) else Tensor(name, cls.axes)
 
+    def _bind_cut(self, root, values):
+        """Apply one extraction choice per class in every read's logical axis order."""
+        views, substitutions = {}, {}
+        for read in walk(root):
+            if not isinstance(read, Tensor) or read.name not in values:
+                continue
+            key = (read.name, read.axes)
+            if key not in views:
+                storage = self.classes[read.name].axes
+                views[key] = _rename_free(values[read.name], dict(zip(storage, read.axes)),
+                                          self.sizes, self.axis_origins, f"cut{self._regions}_{len(views)}")
+            substitutions[read.id] = views[key]
+        return replace(root, substitutions)
+
     def add(self, root, dtype="bf16"):
         """Saturate one region root, preserving its original expression as an executable choice."""
         if isinstance(root, Tensor) and root.name in self.classes and root.axes == self.classes[root.name].axes:
@@ -541,11 +555,10 @@ class EGraph:
             if any(isinstance(n, Reduce) for n in walk(node.root)):
                 yield node.root
                 continue
-            ports = {n.name: n for n in walk(node.root) if isinstance(n, Tensor)}
+            ports = tuple(dict.fromkeys(n.name for n in walk(node.root) if isinstance(n, Tensor) and n.name in self.classes))
             choices = [tuple(self._score_cuts(n, seen | {name})) for n in ports]
             for selected in itertools.product(*choices):
-                substitutions = {ports[n].id: value for n, value in zip(ports, selected)}
-                yield replace(node.root, substitutions)
+                yield self._bind_cut(node.root, dict(zip(ports, selected)))
 
     def _coupled(self, out, root, contracts, dtype):
         """Cut at operands of the coupled reductions, never at their max/normalizer intermediates."""
@@ -638,9 +651,7 @@ class EGraph:
             ports = tuple(dict.fromkeys(n.name for n in walk(node.root) if isinstance(n, Tensor) and n.name in self.classes))
             choices = [tuple(self._operand_cuts(port, seen | {name})) for port in ports]
             for selected in itertools.product(*choices):
-                values = dict(zip(ports, selected))
-                yield replace(node.root, {n.id: values[n.name] for n in walk(node.root)
-                                          if isinstance(n, Tensor) and n.name in values})
+                yield self._bind_cut(node.root, dict(zip(ports, selected)))
 
     def _contraction_node(self, out, inputs, root, dtype):
         if self._open.get(out.name) or not any(self._open.get(name) for name in inputs):
@@ -649,9 +660,7 @@ class EGraph:
         ports = tuple(dict.fromkeys(inputs))
         choices = [tuple(self._operand_cuts(name)) for name in ports]
         for selected in itertools.product(*choices):
-            values = dict(zip(ports, selected))
-            value = _pull_invariants(replace(root, {n.id: values[n.name] for n in walk(root)
-                                                   if isinstance(n, Tensor) and n.name in values}))
+            value = _pull_invariants(self._bind_cut(root, dict(zip(ports, selected))))
             contracts = self._coupled_contracts(value)
             if contracts:
                 self._coupled(out, value, contracts, dtype)
