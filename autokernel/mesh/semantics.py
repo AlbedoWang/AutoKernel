@@ -19,6 +19,21 @@ def _leaf_axes(g, t, op=None):
     return tuple(out)
 
 
+def _read_views(g, op):
+    """Logical axes in storage order for each distinct read of an input."""
+    from autokernel.kernel.expr import walk
+
+    key = tuple(root.id for root in op.roots.values())
+    memo = g.__dict__.setdefault("_read_views_memo", {})
+    if key not in memo:
+        views = {}
+        for node in walk(op.roots.values()):
+            if isinstance(node, Tensor):
+                views.setdefault(node.name, {})[node.axes] = None
+        memo[key] = {name: tuple(axes) for name, axes in views.items()}
+    return memo[key]
+
+
 def _rename_op_tensors(op, names):
     """Rename only tensor references in an op, preserving its axis and operation identities."""
     from dataclasses import replace

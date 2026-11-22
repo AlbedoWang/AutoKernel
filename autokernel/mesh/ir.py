@@ -463,8 +463,26 @@ class Graph:
         return ax.parts if ax.parts else (a,)
 
     def tensor_axis_containing(self, tname, a, op=None):
-        """the tensor axis equal to op axis `a` (through the op's rename) or whose leading part is `a`
-        (Block shards of a composite axis)"""
+        """Physical dimension containing logical axis `a`, and whether it is the leading leaf.
+
+        When an input has several read views, all of them must locate `a` in the same position.
+        """
+        if op is not None and op.roots and tname in op.inputs:
+            from autokernel.mesh.semantics import _read_views
+
+            views = _read_views(self, op).get(tname, ())
+            if len(views) > 1:
+                positions = {axes.index(a) if a in axes else None for axes in views}
+                if len(positions) != 1:
+                    raise Illegal(f"{op.name}: reads of {tname} disagree on the storage position of {a}")
+                pos, = positions
+                if pos is None:
+                    return None, False
+                storage = tuple((axis, i == 0) for axis in self.tensors[tname].axes
+                                for i, _ in enumerate(self.leaf_axes(axis)))
+                if any(len(view) != len(storage) for view in views):
+                    raise Illegal(f"{op.name}: reads of {tname} do not match its storage rank")
+                return storage[pos]
         ren = op.spec.get("rename", {}).get(tname, {}) if op is not None else {}
         for ta in self.tensors[tname].axes:
             if ren.get(ta, ta) == a:

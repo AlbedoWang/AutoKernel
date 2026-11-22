@@ -17,7 +17,7 @@ import math
 
 from autokernel.mesh.ir import Graph, Illegal, Unsupported, layout_of
 from autokernel.kernel.expr import Tensor, exp, inv, replace, rmax, rsum, walk
-from autokernel.mesh.semantics import ADAM, EPS, _leaf_axes, rsum_many
+from autokernel.mesh.semantics import ADAM, EPS, _leaf_axes, _read_views, rsum_many
 from autokernel.kernel.kir import BoundaryTensor, KernelGraph
 
 
@@ -138,6 +138,7 @@ def lower(g: Graph, ops, tilings, stats=True, boundary_modes=None) -> KernelGrap
     extra_out = {}                 # kernel outputs that are not graph tensors (optimizer state written in place)
     for oi, op in enumerate(opl):
         dtypes.update({t: g.tensors[t].dtype for t in op.inputs + op.outputs})
+        read_views = _read_views(g, op)
         for t in op.inputs:
             source = bindings.get(t, t)
             if source in env:
@@ -146,7 +147,8 @@ def lower(g: Graph, ops, tilings, stats=True, boundary_modes=None) -> KernelGrap
                 continue
             if source in produced:
                 raise Illegal(f"{op.name}: input {t} produced later in the cluster")
-            axes = _leaf_axes(g, t, op)
+            views = read_views.get(t, ())
+            axes = views[0] if len(views) > 1 else _leaf_axes(g, t, op)
             lay = str(layout_of(g, t, tilings[op.name], "in")) if op.name in tilings else ""
             mode = boundary_modes.get(t, "mat")
             if str(mode).startswith("rfold:"):
