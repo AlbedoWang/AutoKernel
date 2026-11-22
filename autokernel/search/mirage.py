@@ -15,6 +15,8 @@ from __future__ import annotations
 import json
 import os
 
+from autokernel.mesh.classify import classify
+
 
 def _local(g, k, t):
     """local shape of tensor t under the window's boundary layouts"""
@@ -38,41 +40,80 @@ def _local(g, k, t):
     return shape
 
 
+def _matmul_geometry(g, k, op, binding):
+    """Match Mirage's row-major [M, K] @ [K, N] -> [M, N] kernel ports."""
+    if not binding.roles.get("natural") or len(binding.roles["contract"]) != 1:
+        return None
+    x, w = binding.inputs
+    out, = op.outputs
+    renames = binding.spec.get("rename", {})
+    axes = []
+    for name in (x, w, out):
+        tensor = g.tensors[name]
+        if tensor.dtype != "bf16" or len(tensor.axes) != 2 or any(g.axes[a].parts for a in tensor.axes):
+            return None
+        rename = renames.get(name, {})
+        axes.append(tuple(rename.get(a, a) for a in tensor.axes))
+    (m, ka), (kw, n), dst = axes
+    if ka != kw or dst != (m, n):
+        return None
+    M, K = _local(g, k, x)
+    WK, N = _local(g, k, w)
+    if WK != K or _local(g, k, out) != [M, N]:
+        return None
+    return M, K, N
+
+
 def match(g, k):
     """(kind, geo, binds) when window k is one of Mirage's µGraphs with local boundaries, else None.  binds: Mirage's
     input order as tensor names, the output name, and the weight layout ([K, N] row-major expected)"""
     if k.modes or getattr(k, "hooks", None):
         return None
     ops = [g.op_by_name(n) for n in k.window.ops]
-    kinds = [o.kind for o in ops]
+    if len(ops) not in (2, 3):
+        return None
+    bindings = [classify(g, op) for op in ops]
+    if any(b is None for b in bindings):
+        return None
+    kinds = [b.kind for b in bindings]
     exported = set(k.outs)
-    if kinds == ["rowwise", "einsum"] and ops[0].spec.get("fn") == "rmsnorm":
+    if kinds == ["rowwise", "einsum"] and bindings[0].spec.get("fn") == "rmsnorm":
         norm, lin = ops
-        x, gain = norm.inputs[0], (norm.inputs[1] if len(norm.inputs) > 1 else None)
-        if gain is None or lin.inputs[0] != norm.outputs[0] or set(lin.outputs) != exported or len(lin.contract_axes) != 1:
+        rms, mm = bindings
+        if len(rms.inputs) != 2 or mm.inputs[0] != norm.outputs[0] or set(lin.outputs) != exported:
             return None
-        w = lin.inputs[1]
-        xs, ws = _local(g, k, x), _local(g, k, w)
-        if len(xs) != 2 or len(ws) != 2 or g.tensors[w].axes[0] != lin.contract_axes[0]:
+        dims = _matmul_geometry(g, k, lin, mm)
+        if dims is None:
             return None
-        M, K = xs
-        N = ws[1]
+        M, K, N = dims
+        x, gain = rms.inputs
+        if (_local(g, k, x) != [M, K] or _local(g, k, gain) != [K]
+                or any(g.tensors[t].dtype != "bf16" for t in (x, gain))
+                or rms.spec["reduce_axis"] != g.tensors[x].axes[-1]):
+            return None
+        w = mm.inputs[1]
         return "norm_linear", dict(M=M, K=K, N=N), dict(ins=[x, gain, w], out=lin.outputs[0])
-    if sorted(kinds) == ["einsum", "einsum", "elementwise"] and ops[-1].kind == "elementwise" and ops[-1].spec.get("fn") == "silu_mul":
+    if kinds == ["einsum", "einsum", "elementwise"] and bindings[-1].spec.get("fn") == "silu_mul":
         e1, e2, act = ops
-        gt, ht = act.inputs                                    # silu_mul(G, H) = silu(G) * H
-        by_out = {e1.outputs[0]: e1, e2.outputs[0]: e2}
-        if set(by_out) != {gt, ht} or e1.inputs[0] != e2.inputs[0] or set(act.outputs) != exported:
+        mm1, mm2, activation = bindings
+        if len(activation.inputs) != 2:
             return None
-        x = e1.inputs[0]
+        gt, ht = activation.inputs
+        by_out = {e1.outputs[0]: mm1, e2.outputs[0]: mm2}
+        if set(by_out) != {gt, ht} or mm1.inputs[0] != mm2.inputs[0] or set(act.outputs) != exported:
+            return None
+        dims = _matmul_geometry(g, k, e1, mm1)
+        if dims is None or dims != _matmul_geometry(g, k, e2, mm2):
+            return None
+        M, K, N = dims
+        out, = act.outputs
+        if (g.tensors[out].dtype != "bf16" or g.tensors[gt].axes != g.tensors[out].axes
+                or g.tensors[ht].axes != g.tensors[out].axes or _local(g, k, out) != [M, N]):
+            return None
+        x = mm1.inputs[0]
         wg, wu = by_out[gt].inputs[1], by_out[ht].inputs[1]
-        xs, ws = _local(g, k, x), _local(g, k, wg)
-        if len(xs) != 2 or len(ws) != 2 or _local(g, k, wu) != ws:
-            return None
-        M, K = xs
-        N = ws[1]
         # Mirage's gated MLP: out = silu(X W1) * (X W2)
-        return "gated_mlp", dict(M=M, K=K, N=N), dict(ins=[x, wg, wu], out=act.outputs[0])
+        return "gated_mlp", dict(M=M, K=K, N=N), dict(ins=[x, wg, wu], out=out)
     return None
 
 
