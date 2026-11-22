@@ -1,10 +1,10 @@
 """IR-level reverse-mode autodiff.  Appends backward ops to a Graph as ordinary ops
 (phase="bwd"); their layouts, reshards and live ranges are derived exactly like forward ops.
 
-Rules per kind:
+Rules selected from stored forward expressions:
   einsum A..->C         dA_i = einsum(dC, A_j (j != i)) with output axes = axes(A_i), contract = the rest
   rowwise rmsnorm       dX = rowwise(dY, X, g, rstd) [fn=rmsnorm_bwd];  dg = einsum(dY, X, rstd) over non-reduce axes
-  elementwise           add/sub: grads alias dY (no op); silu/silu_mul/mul: elementwise bwd with saved inputs
+  elementwise           add/sub: alias matching gradients or reduce broadcast axes; silu/silu_mul/mul: use saved inputs
   attention             attention_bwd(Q, K, V, O, dO, L) -> dQ dK dV; contract_of: dQ:(k,), dK/dV:(s,)
   grouped_einsum        dX = grouped_einsum(dY, We);  dWe = grouped_einsum(X, dY) contracting the token axis
 Multiple gradient contributions to one tensor are summed by an explicit elementwise add (acc_<t>).
@@ -13,7 +13,11 @@ optimizer op per parameter (phase "opt") closes the step.
 """
 from __future__ import annotations
 
-from autokernel.mesh.ir import Graph, Op
+from dataclasses import replace
+
+from autokernel.mesh.classify import classify
+from autokernel.mesh.ir import Graph
+from autokernel.mesh.semantics import _leaf_axes
 
 
 def _grad_name(t):
@@ -60,34 +64,68 @@ def backward(g: Graph, seeds=None, optimizer="adam") -> Graph:
     def role_of(t):
         return "grad" if g.tensors[t].role == "param" else "act"
 
+    def grad_tensor(t, op, index):
+        base = _grad_name(t)
+        name = base if base not in g.tensors else f"{base}_{op.name}"
+        if name in g.tensors:
+            name = f"{name}_{index}"
+        return new(name, t, role_of(t))
+
+    def same_view(op, a, b):
+        left, right = g.tensors[a], g.tensors[b]
+        return left.axes == right.axes and left.dtype == right.dtype and _leaf_axes(g, a, op) == _leaf_axes(g, b, op)
+
+    def product_grad(op, dY, index, factors=(), *, negate=False, alias=False):
+        """Project a product with the output gradient back to one input's logical axes."""
+        t = op.inputs[index]
+        if g.tensors[t].dtype.startswith("int") or g.tensors[t].role == "state":
+            return
+        output = op.outputs[0]
+        if alias and same_view(op, t, output) and not negate:
+            add_contrib(t, dY)
+            return
+        da = grad_tensor(t, op, index)
+        suffix = f"_{index}" if op.inputs.count(t) > 1 else ""
+        name = f"d{op.name}_{t}{suffix}"
+        if alias and same_view(op, t, output):
+            g.op(name, "elementwise", (dY,), (da,), spec=dict(fn="neg"), phase="bwd")
+        else:
+            axes = set(_leaf_axes(g, output, op))
+            for factor in factors:
+                axes.update(_leaf_axes(g, factor, op))
+            target = set(_leaf_axes(g, t, op))
+            if not target <= axes:
+                raise NotImplementedError(f"{op.name}: backward needs a broadcast over {sorted(target - axes)}")
+            contract = tuple(a for a in op.iter_axes if a in axes - target)
+            dst = new(f"{da}_unsigned", t) if negate else da
+            rename = op.spec.get("rename", {})
+            views = {x: rename[x] for x in factors if x in rename}
+            if output in rename:
+                views[dY] = rename[output]
+            if t in rename:
+                views[dst] = rename[t]
+            g.op(f"{name}_reduce" if negate else name, "einsum", (dY, *factors), (dst,), contract=contract,
+                 spec={"rename": views} if views else None, phase="bwd")
+            if negate:
+                g.op(name, "elementwise", (dst,), (da,), spec=dict(fn="neg"), phase="bwd")
+        add_contrib(t, da)
+
     for op in reversed(fwd_ops):
         douts = {o: grad_of(o) for o in op.outputs}
         main_out = op.outputs[0]
         dY = douts[main_out]
         if dY is None:
             continue
+        match = classify(g, op)
+        if match is None:
+            raise NotImplementedError(f"{op.name}: no backward rule for its stored expression")
+        op = replace(op, inputs=match.inputs, spec=match.spec)
+        rule = match.kind
         ren = op.spec.get("rename", {})
-        if op.kind == "einsum":
-            for i, a in enumerate(op.inputs):
-                if g.tensors[a].dtype.startswith("int") or g.tensors[a].role == "state":
-                    continue
-                others = [x for j, x in enumerate(op.inputs) if j != i]
-                da = new(_grad_name(a) + ("" if _grad_name(a) not in g.tensors else f"_{op.name}"), a, role_of(a))
-                # contract = op axes not in a (through a's rename)
-                a_axes = set()
-                for ax in g.tensors[a].axes:
-                    for b in g.leaf_axes(ax):
-                        a_axes.add(ren.get(a, {}).get(b, b))
-                contract = tuple(x for x in op.iter_axes if x not in a_axes)
-                spec = {}
-                if ren:
-                    spec["rename"] = {k: v for k, v in ren.items() if k in others + [a, da]}
-                    if a in ren:
-                        spec["rename"][da] = ren[a]
-                g.op(f"d{op.name}_{a}", "einsum", tuple([dY] + others), (da,), contract=contract,
-                     spec=spec, phase="bwd")
-                add_contrib(a, da)
-        elif op.kind == "rowwise":
+        if rule == "einsum":
+            for i in range(len(op.inputs)):
+                product_grad(op, dY, i, op.inputs[:i] + op.inputs[i + 1:])
+        elif rule == "rowwise":
             fn = op.spec["fn"]
             r = op.spec["reduce_axis"]
             x = op.inputs[0]
@@ -125,35 +163,34 @@ def backward(g: Graph, seeds=None, optimizer="adam") -> Graph:
                 add_contrib(x, dw)
             else:
                 raise NotImplementedError(fn)
-        elif op.kind == "elementwise":
+        elif rule == "elementwise":
             fn = op.spec.get("fn", "add")
-            if fn in ("add", "sub"):
-                for i, a in enumerate(op.inputs):
-                    if fn == "sub" and i == 1:
-                        da = new(_grad_name(a), a, role_of(a))
-                        g.op(f"d{op.name}_{a}", "elementwise", (dY,), (da,), spec=dict(fn="neg"), phase="bwd")
-                        add_contrib(a, da)
-                    else:
-                        add_contrib(a, dY)                       # alias: no op
+            if fn in ("add", "sub", "copy", "neg"):
+                for i in range(len(op.inputs)):
+                    product_grad(op, dY, i, negate=fn == "neg" or (fn == "sub" and i == 1), alias=True)
+            elif fn == "mul" and (len(op.inputs) != 2 or op.inputs[0] == op.inputs[1]
+                                  or not all(same_view(op, t, main_out) for t in op.inputs)):
+                for i in range(len(op.inputs)):
+                    product_grad(op, dY, i, op.inputs[:i] + op.inputs[i + 1:])
             elif fn in ("silu", "scale"):
                 a = op.inputs[0]
-                da = new(_grad_name(a), a)
+                da = grad_tensor(a, op, 0)
                 inputs = (dY, a) if fn == "silu" else (dY,)
                 g.op(f"d{op.name}_{a}", "elementwise", inputs, (da,),
                      spec={**op.spec, "fn": fn + "_bwd"}, phase="bwd")
                 add_contrib(a, da)
             elif fn in ("mul", "silu_mul"):
                 a, b = op.inputs
-                da, db = new(_grad_name(a), a), new(_grad_name(b), b)
+                da, db = grad_tensor(a, op, 0), grad_tensor(b, op, 1)
                 g.op(f"d{op.name}", "elementwise", (dY, a, b), (da, db), spec=dict(fn=fn + "_bwd"), phase="bwd")
                 add_contrib(a, da)
                 add_contrib(b, db)
             else:
                 raise NotImplementedError(fn)
-        elif op.kind == "attention" and (op.spec.get("score_parts") or op.spec.get("softcap")
-                                         or op.spec.get("norm", "softmax") != "softmax"):
+        elif rule == "attention" and (op.spec.get("score_parts") or op.spec.get("softcap")
+                                       or op.spec.get("norm", "softmax") != "softmax"):
             raise NotImplementedError(f"{op.name}: backward of an attention variant (score parts / softcap / sigmoid)")
-        elif op.kind == "attention":
+        elif rule == "attention":
             q, k, v = op.inputs
             o, lse = op.outputs
             dq, dk, dv = new(_grad_name(q), q), new(_grad_name(k), k), new(_grad_name(v), v)
@@ -177,7 +214,7 @@ def backward(g: Graph, seeds=None, optimizer="adam") -> Graph:
             add_contrib(q, dq)
             add_contrib(k, dk)
             add_contrib(v, dv)
-        elif op.kind == "grouped_einsum":
+        elif rule == "grouped_einsum":
             flt = [t for t in op.inputs if not g.tensors[t].dtype.startswith("int")]
             idx = tuple(t for t in op.inputs if g.tensors[t].dtype.startswith("int"))       # routing index rides along
             x, we = flt
@@ -208,7 +245,7 @@ def backward(g: Graph, seeds=None, optimizer="adam") -> Graph:
             add_contrib(x, dx)
             add_contrib(we, dwe)
         else:
-            raise NotImplementedError(op.kind)
+            raise NotImplementedError(rule)
     # materialize accumulated gradients of parameters and inputs
     for t in list(g.params) + list(g.inputs):
         if t in contrib:
