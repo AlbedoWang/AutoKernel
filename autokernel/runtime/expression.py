@@ -137,6 +137,11 @@ class DefinedValues(Mapping):
             return self.values[name]
         if name in self.active:
             raise ValueError(f"cyclic resident definition for {name}")
+        if not self.active:
+            from autokernel.mesh.egraph import is_static
+
+            if not is_static(self.g, self.g.definitions[name]):
+                raise ValueError(f"{name}: resident definition requires acyclic inputs that stay static during the step")
         self.active.add(name)
         try:
             axes = tuple(p for a in self.g.tensors[name].axes for p in self.g.leaf_axes(a))

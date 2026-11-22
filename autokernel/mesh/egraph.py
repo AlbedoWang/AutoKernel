@@ -93,11 +93,27 @@ def to_sp(root, sizes, namespace="r"):
 
 
 def is_static(g, root):
-    """State and parameters not updated by this step are the only static leaves."""
+    """Prove that a value depends only on state and parameters the step leaves unchanged."""
     updated = {op.inputs[0] for op in g.ops if op.phase == "opt"}
-    return all(n.name in g.tensors and (g.tensors[n.name].role == "state" or
-               (g.tensors[n.name].role == "param" and n.name not in updated))
-               for n in walk(root) if isinstance(n, Tensor))
+    proven, active = set(), set()
+
+    def static(expr):
+        for node in walk(expr):
+            if not isinstance(node, Tensor) or node.name in proven:
+                continue
+            name = node.name
+            if (name not in g.params or g.tensors[name].role not in ("state", "param")
+                    or name in updated or name in active or g.producer(name) is not None):
+                return False
+            if name in g.definitions:
+                active.add(name)
+                if not static(g.definitions[name]):
+                    return False
+                active.remove(name)
+            proven.add(name)
+        return True
+
+    return static(root)
 
 
 def direct_sum(g, root, sizes, origins, namespace):
@@ -335,10 +351,15 @@ def optional_residents(g):
         return set()
     derived = set(extraction.residents.values())
     definitions = [g.definitions[t] for t in sorted(derived & g.definitions.keys())]
-    initializer_inputs = {node.name for node in walk(definitions) if isinstance(node, Tensor)} & g.params.keys()
+    initializer_inputs = set()
+    while definitions:
+        reads = {node.name for node in walk(definitions) if isinstance(node, Tensor)} - initializer_inputs
+        initializer_inputs.update(reads)
+        definitions = [g.definitions[t] for t in sorted(reads & g.definitions.keys())]
     updated = {op.inputs[0] for op in g.ops if op.phase == "opt"}
     # A definition can read its primary values at initialization without keeping them in the step's arena.
-    return derived | initializer_inputs.difference(updated, g.outputs)
+    primary = initializer_inputs & g.params.keys()
+    return derived | primary.difference(updated, g.outputs)
 
 
 def window_sources(g, names):
@@ -985,6 +1006,6 @@ def saturate(g, space):
             local_values = [local[name], *(value for _, value in stats)]
             ports = tuple(dict.fromkeys(n.name for n in walk(local_values) if isinstance(n, Tensor)))
             node = graph._node(graph.classes[graph.roots[name]], ports, local[name], stats)
-            graph.templates[node.name] = replace_record(op, inputs=tuple(input_names[t] for t in op.inputs))
+            graph.templates[node.name] = replace_record(op, inputs=tuple(input_names[t] for t in op.inputs if t in input_names))
     graph.rebuild()
     return graph

@@ -138,7 +138,9 @@ def backward(g: Graph, seeds=None, optimizer="adam") -> Graph:
             elif fn in ("silu", "scale"):
                 a = op.inputs[0]
                 da = new(_grad_name(a), a)
-                g.op(f"d{op.name}_{a}", "elementwise", (dY, a), (da,), spec=dict(fn=fn + "_bwd", **{k: v for k, v in op.spec.items() if k != "fn"}), phase="bwd")
+                inputs = (dY, a) if fn == "silu" else (dY,)
+                g.op(f"d{op.name}_{a}", "elementwise", inputs, (da,),
+                     spec={**op.spec, "fn": fn + "_bwd"}, phase="bwd")
                 add_contrib(a, da)
             elif fn in ("mul", "silu_mul"):
                 a, b = op.inputs
