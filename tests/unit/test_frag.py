@@ -1044,3 +1044,35 @@ def test_embed_view_declares_rank_zeros(mesh):
     assert args["allocations"] == (("view:zero", tile_shape(g, dest), "bf16", "local"),)
     assert all(v["region"] is None for v in args["views"])
     assert [v["zero"] for v in args["views"]] == [g.mesh.coord(rank, g.mesh.names[0]) != 0 for rank in range(g.mesh.world)]
+
+
+def test_owner_reads_of_produced_tensors_declare_their_barrier():
+    """A generated consumer pulling the owners' tiles of a tensor produced in the same step waits for every owner's
+    producer: the pull edge declares that barrier (lower.fused_peer binds it), so a selected pull assembles. Found by
+    the pool sweep (MLA B1 N8192: 'owner-read edge did not declare producer synchronization')."""
+    import dataclasses
+    from autokernel.kernel.api import SearchBudget
+    from autokernel.price import machine as PM
+    from autokernel.runtime.lower import assemble
+    from autokernel.search import milp
+    from autokernel.search.problem import build
+    from autokernel.search.providers import GenProvider
+    from autokernel.workloads.registry import workload
+    m, tab = PM.load("h100x8")
+    g, kw = workload(dict(kind="llama", L=1, sizes=dict(B=8, S=64, e=256, h=8, d=32, f=512), fwd_only=True,
+                          world=8, mesh=[8]))
+    p = build(g, m, tab, gen=GenProvider(m, only_general=True, budget=SearchBudget(depth=0)),
+              space=dataclasses.replace(SPEC, max_window_ops=1), max_ops=1, **kw)
+    pulls = [i for i, x in enumerate(p.xfers) if x.real.kind == "fused_consumer:pull"]
+    assert pulls
+    for i in pulls:
+        x = p.xfers[i]
+        declared = {b.name for b in x.frag.buffers if b.name.startswith("barrier:")}
+        assert bool(declared) == (p.g.producer(x.src.tensor) is not None), x.tensor
+    chosen = [i for i in pulls if p.xfers[i].tensor == "Xn_0"]
+    p.extra_rows = lambda p_, model, x, y: model.addConstr(sum(y[i] for i in chosen) >= 1)
+    sol = milp.solve(p)                     # (solve assembles and replays every solution)
+    assert sol is not None
+    asg = export.from_solution(p, sol)
+    program = assemble(p.g, export.plan_from_json(json.loads(json.dumps(export.plan_to_json(asg)))))
+    assert any(t.kind == "barrier" and t.id.startswith("T:peer:Xn_0") for t in program.tasks)

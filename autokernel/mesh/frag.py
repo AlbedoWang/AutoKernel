@@ -953,7 +953,13 @@ def edge_program(g, tensor, src, dst, real, chunks, contract):
            (real.kind, real.depth, real.chunks, real.deferred, real.sync), -1, 0, 0)
     if pull:
         allocations = (("source", source, dtype, "symm"),)
-        buffers = (BufferSpec("source", _ceil(math.prod(source) * DTYPE_BYTES[dtype]), "symm", ("xfer",)),)
+        if g.producer(src.tensor) is not None:
+            # a source produced in this step: the consumer's loads wait for every owner's producer (lower.fused_peer)
+            allocations += (("barrier:flags", (g.mesh.world,), "int32", "flags"),
+                            ("barrier:peers", (g.mesh.world,), "int64", "local"),
+                            ("barrier:counter", (1,), "int32", "local"))
+        buffers = tuple(BufferSpec(n, _ceil(math.prod(shape) * DTYPE_BYTES[d]), space, ("xfer",))
+                        for n, shape, d, space in allocations)
         args = dict(transfer=tr, allocations=allocations, block_rows=rows)
         # Each consumer has its own tile contract. The edge binds only the common storage and ownership.
         return Frag("xfer", key, Place(0, (0,), (0,)), (Port(src.tensor, src),), (Port(tensor, dst, "peer"),),
