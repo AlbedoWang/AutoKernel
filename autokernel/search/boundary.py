@@ -309,7 +309,8 @@ def boundary_specs(g, m, w: Window, tilings, sources: Sources, chunks=STREAM_CHU
                 for c in (chunks if cap.chunked else (1,)):
                     if not all(chunks_fit(g, i, s_, c) for s_ in match):
                         continue
-                    in_hooks.append(({i: cap.mode_str(c)}, {}, (HookSpec(cap.hook, i),), c, absorbed))
+                    args = ("input",) if cap.hook == "ptr_select" and g.producer(i) is None else ()
+                    in_hooks.append(({i: cap.mode_str(c)}, {}, (HookSpec(cap.hook, i, args),), c, absorbed))
             elif cap.mode == "rfold":
                 # the statistic travels with the output: an extra boundary input in its partial layout (an identity
                 # need on the producer's output), named in the mode so that the kernel lowering pairs the two

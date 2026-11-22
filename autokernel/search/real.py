@@ -122,6 +122,7 @@ REALIZATION_KINDS = {
     "copy_sm": Real("sm_copy", "tensor"),
     "fused_consumer:stream_lib": Real("ce", "step"),               # chunked library GEMM, rows gathered per chunk
     "fused_consumer:stream": Real("ce", "tile"),                    # generated GEMM waits on per-chunk flags
+    "fused_consumer:pull": Real("pull", "tile"),                    # consumer loads each tile from its owner
     "fused_producer:push_lib": Real("ce", "step", merge_site="owner_acc"),
     "fused_producer:push": Real("push", "tile", merge_site="owner_acc"),
     "fused_consumer:remote_read": Real("pull", "tensor", merge_site="consumer"),

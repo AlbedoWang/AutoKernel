@@ -352,7 +352,7 @@ def _rank_pieces(g, tr, r):
     return sorted(by.items())
 
 
-def gather_program(g: Graph, tr, chunks=1, rows=0) -> StepProgram:
+def gather_program(g: Graph, tr, chunks=1, rows=0, mover="ce") -> StepProgram:
     """a gather absorbed into its consumer (stream): every rank first works on its own rows (`chunks` steps, nothing
     to fetch), then on each foreign block in `chunks` pieces as they land.  rows: rows of the gathered tensor per
     block (the work of one step covers rows // chunks of them)"""
@@ -368,8 +368,9 @@ def gather_program(g: Graph, tr, chunks=1, rows=0) -> StepProgram:
             for j in range(c):
                 region = moves[src, r]
                 region = with_axis(region, lead, sub_ranges(ranges_of(region, lead), j, c))
+                event = ("copy", r, len(row)) if mover == "ce" else None
                 piece = Piece(tr.tensor, (src,), r, nbytes(g, tr.tensor, region), region=region,
-                              mover="ce", event=("copy", r, len(row)))
+                              mover=mover, event=event)
                 row.append(Step(len(row), (piece,), rows=rows // c))
         steps[r] = tuple(row)
     T = max(len(v) for v in steps.values())

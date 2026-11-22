@@ -311,6 +311,8 @@ def _refresh_transfers(p):
                 edge = edges[0] if edges else None
                 if any(f != edge for f in edges):
                     raise Illegal(f"{t}: consumers disagree on their shared gather construction")
+                if kind == "peer" and edge is None:
+                    continue
                 if edge is not None and src.per_unit != edge.ins[0].layout.per_unit:
                     continue
                 if not source_matches(g, cap, t, src):

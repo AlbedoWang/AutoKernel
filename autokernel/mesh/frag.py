@@ -348,7 +348,7 @@ def op_frag(g, ops, tilings, edges, impl=None):
             if spec.get("merge_site") != "kernel":
                 allocations.append(("workspace:cnt", (max(1, spec["cnt"]),), "int32", "local"))
             for i, name in enumerate(spec["inputs"]):
-                if spec.get("src_modes", {}).get(name) in ("peer_sum", "peer_axis"):
+                if spec.get("src_modes", {}).get(name) in ("peer", "peer_sum", "peer_axis"):
                     allocations.append((f"peer:{i}", (g.mesh.world,), "int64", "local"))
                 if spec.get("src_modes", {}).get(name) != "lamport":
                     continue
@@ -424,32 +424,36 @@ def op_frag(g, ops, tilings, edges, impl=None):
                              for name, shape, dtype, space in allocations)
         contracts, staged = {}, {}
         for p in ins:
-            if not p.mode.startswith("stream:"):
+            peer = p.mode == "peer"
+            if not (peer or p.mode.startswith("stream:")):
                 continue
-            chunks = int(p.mode[7:])
+            chunks = 1 if peer else int(p.mode[7:])
+            hook = "peer" if peer else "staged"
             shape = tile_shape(g, p.layout)
             if chunks < 1 or shape[0] % (g.mesh.world * chunks):
                 raise Illegal(f"{p.tensor}: staged chunks must divide each owner's rows")
             desc = dict(block_rows=shape[0] // g.mesh.world, chunks=chunks)
             if spec.get("kind") == "general":
-                if spec.get("src_modes", {}).get(p.tensor) != "staged":
-                    raise Illegal(f"{p.tensor}: generated consumer has no staged hook")
+                if spec.get("src_modes", {}).get(p.tensor) != hook:
+                    raise Illegal(f"{p.tensor}: generated consumer has no {hook} hook")
                 axes = spec["geom"]["in_axes"][p.tensor]
                 leaf_shape = tuple(spec["geom"]["sizes"][a] for a in axes)
                 storage = _leaf_axes(g, p.tensor)
                 if len(storage) != len(leaf_shape):
-                    raise Illegal(f"{p.tensor}: staged hook axes differ from its input port")
+                    raise Illegal(f"{p.tensor}: {hook} axes differ from its input port")
                 physical = tuple(math.prod(leaf_shape[storage.index(a)] for a in g.leaf_axes(ax))
                                  for ax in g.tensors[p.tensor].axes)
                 if physical != shape or leaf_shape[0] != shape[0]:
-                    raise Illegal(f"{p.tensor}: staged hook storage differs from its input port")
+                    raise Illegal(f"{p.tensor}: {hook} storage differs from its input port")
                 row = axes[0]
                 tile = dict(spec["tiles"]).get(row)
                 if row in spec.get("rotate", ()) and tile is not None and desc["block_rows"] % tile:
                     raise Illegal(f"{p.tensor}: rotated staged rows must contain whole {tile}-row kernel tiles")
-                contract = KernelContract("gen", storage, "staged", tiles=tuple(tuple(t) for t in spec["tiles"]),
+                contract = KernelContract("gen", storage, hook, tiles=tuple(tuple(t) for t in spec["tiles"]),
                                           shape=leaf_shape)
             else:
+                if peer:
+                    raise Illegal(f"{p.tensor}: owner reads require KProg")
                 if spec.get("kind", "gemm") not in ("gemm", "dual") or spec.get("A") != p.tensor or not spec.get("hooks", 0) & 1:
                     raise Illegal(f"{p.tensor}: generated consumer has no staged row operand")
                 M, K, bm = spec["M"], spec["K"], spec["BM"]
@@ -457,7 +461,9 @@ def op_frag(g, ops, tilings, edges, impl=None):
                     raise Illegal(f"{p.tensor}: staged chunks must contain whole {bm}-row kernel tiles")
                 contract = KernelContract("tmpl", g.tensors[p.tensor].axes, "staged", bm // math.gcd(bm, M // shape[0]))
                 desc.update(t_per_block=M // g.mesh.world // bm, ch_t=M // g.mesh.world // bm // chunks)
-            contracts[p.tensor], staged[p.tensor] = tuple(asdict(contract).items()), desc
+            contracts[p.tensor] = tuple(asdict(contract).items())
+            if not peer:
+                staged[p.tensor] = desc
         if staged:
             args["staged"] = staged
         waits = in_kernel_waits(spec.get("kind", "gemm"), spec)
@@ -591,12 +597,14 @@ def edge_program(g, tensor, src, dst, real, chunks, contract):
     from autokernel.search.caps import edge_layout, mode_cap
     if real.kind in ("fused_consumer:remote_read", "fused_consumer:mc"):
         return _peer_edge(g, tensor, src, dst, real, chunks, contract)
-    gather = real.kind in ("fused_consumer:stream_lib", "fused_consumer:stream")
+    pull = real.kind == "fused_consumer:pull"
+    gather = pull or real.kind in ("fused_consumer:stream_lib", "fused_consumer:stream")
     push = real.kind in ("fused_producer:push_lib", "fused_producer:push")
     library = real.kind.endswith("_lib")
     generated = contract.impl == "gen" and not library
+    hook = "rows" if library else "peer" if pull else "staged" if gather else "progress"
     if not (gather or push) or (not generated and contract.impl != ("lib" if library else "tmpl")) \
-            or contract.hook != ("rows" if library else "staged" if gather else "progress"):
+            or contract.hook != hook or (pull and (not generated or chunks != 1)):
         raise Illegal(f"{tensor}: unsupported edge contract {contract} for {real.kind}")
     from autokernel.kernel.lower_ops import _leaf_axes
     storage = _leaf_axes(g, tensor) if generated else g.tensors[tensor].axes
@@ -606,7 +614,7 @@ def edge_program(g, tensor, src, dst, real, chunks, contract):
         raise Illegal(f"{tensor}: counting GEMM template requires its 128 x 256 tile and one chunk")
     if chunks < 1 or chunks != real.chunks:
         raise Illegal(f"{tensor}: invalid row chunk count {chunks}")
-    cap = mode_cap("slib" if library else "stream") if gather else mode_cap("plib" if library else "push", "out")
+    cap = mode_cap("peer" if pull else "slib" if library else "stream") if gather else mode_cap("plib" if library else "push", "out")
     if (edge_layout(g, cap, tensor, dst) != src if gather else edge_layout(g, cap, tensor, src) != dst):
         raise Illegal(f"{tensor}: {cap.mode} requires leading-axis block shards and its declared full layout")
     tr = derive_transfer(g, tensor, src, dst)
@@ -640,6 +648,16 @@ def edge_program(g, tensor, src, dst, real, chunks, contract):
             progress_rows = contract.shape[0] // g.mesh.world
             count = tiles_per_block(dict(tiles=contract.tiles, storage={tensor: storage}), tensor, progress_rows, sizes)
     dtype = g.tensors[tensor].dtype
+    key = (tensor, "fwd", str(src), str(dst),
+           (real.kind, real.depth, real.chunks, real.deferred, real.sync), -1, 0, 0)
+    if pull:
+        allocations = (("source", source, dtype, "symm"),)
+        buffers = (BufferSpec("source", _ceil(math.prod(source) * DTYPE_BYTES[dtype]), "symm", ("xfer",)),)
+        args = dict(transfer=tr, allocations=allocations, block_rows=rows)
+        # Each consumer has its own tile contract. The edge binds only the common storage and ownership.
+        return Frag("xfer", key, Place(0, (0,), (0,)), (Port(src.tensor, src),), (Port(tensor, dst, "peer"),),
+                    LibCall("edge", tuple(args.items())), gather_program(g, tr, rows=rows, mover="pull"), buffers,
+                    frozenset(), (("mesh", g.mesh.dims), ("dtype", dtype)))
     step_exec = library
     alias = push and library and (step_exec or chunks > 1)
     if gather:
@@ -665,8 +683,6 @@ def edge_program(g, tensor, src, dst, real, chunks, contract):
             args.update(tiles_per_block=count, progress_rows=progress_rows)
         elif matrix:
             args["tiles_per_block"] = count
-    key = (tensor, "fwd", str(src), str(dst),
-           (real.kind, real.depth, real.chunks, real.deferred, real.sync), -1, 0, 0)
     if gather and not library:
         # Consumers keep their tile contracts in their own op fragments. The shared CE copies and flags depend
         # only on storage rows/chunks, so consumers with different legal GEMM tiles share this same body.

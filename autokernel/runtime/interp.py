@@ -203,7 +203,10 @@ class Interpreter:
             sl = slice(self.rank * rows, (self.rank + 1) * rows) if kind == "rank_block" else slice(0, rows)
             self.buf[b.id] = pb[sl].view(b.shape)
             if parent in self.peer_buf:
-                self.peer_buf[b.id] = {j: v[sl].view(b.shape) for j, v in self.peer_buf[parent].items()}
+                self.peer_buf[b.id] = {
+                    j: (v[j * rows:(j + 1) * rows] if kind == "rank_block" else v[sl]).view(b.shape)
+                    for j, v in self.peer_buf[parent].items()
+                }
         self._host_trace = bool(_os.environ.get("AK_TRACE"))
         self.gemms = {}
         self.ptabs = {}
@@ -1265,7 +1268,7 @@ class Interpreter:
                     lb, plb, meta = self._lamport_general(t, i, ins[i].numel(), sp["grid"])
                     src[n] = dict(flags=lb.data_ptr(), peer=plb.data_ptr(), epoch=meta.data_ptr(), blk=ins[i].numel(),
                                   self=self.rank, n=self.world)
-                elif mode in ("peer_sum", "peer_axis"):   # every rank's copy (own + peers' views), in rank order
+                elif mode in ("peer", "peer_sum", "peer_axis"):
                     bid = a["ins"][n]
                     tabs = self.__dict__.setdefault("_gptab", {})
                     workspace = a.get("workspace", {}).get(f"peer:{sp['inputs'].index(n)}")
@@ -1279,6 +1282,8 @@ class Interpreter:
                         else:
                             tabs[key] = torch.tensor(ptrs_, dtype=torch.int64, device=self.device)
                     src[n] = dict(peer=tabs[key].data_ptr(), n=self.world, self=self.rank)
+                    if mode == "peer":
+                        src[n]["blk"] = a["peer_rows"][n]
             dst = {}
             for n, mode in (sp.get("dst_modes") or {}).items():
                 if mode == "progress":

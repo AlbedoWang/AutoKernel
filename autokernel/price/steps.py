@@ -259,13 +259,15 @@ def hook_time(kinds, t_body, m, W=2, gathered_bytes=0, partial_bytes=0, out_full
     kinds = {h.split(":")[0] for h in kinds}
     t, link = t_body, 0.0
     if "staged_wait" in kinds:
-        P = next((f.steps for f in edges if f.steps.source == "gather"), None)
+        P = next((f.steps for f in edges if f.outs[0].mode.startswith("stream:")), None)
         if P is None:
             P = byte_program("gather", W, gathered_bytes // W, chunks)
         t, l1 = kernel_program_time(P, m, t, "ce", fixed=_barrier(m), recv_merge=False)
         link += l1
     if "ptr_select" in kinds:
-        P = byte_program("gather", W, peer_bytes)
+        P = next((f.steps for f in edges if f.outs[0].mode == "peer"), None)
+        if P is None:
+            P = byte_program("gather", W, peer_bytes)
         t, peer_link = kernel_program_time(P, m, t, "pull", fixed=_barrier(m) if barrier else 0.0)
         link += peer_link
     if "partials" in kinds or "peer_fold" in kinds:

@@ -5,6 +5,7 @@ A window's boundary modes (search/caps.py: the Cap rows a candidate absorbed, re
 are executed by an adapter at that tensor's read or write point:
 
   read   staged      a local staging buffer whose row chunks are waited on by flag (streamed all-gather)
+         peer        each row loaded from the pointer of its owning rank (gather in the consumer)
          peer_sum    every rank's partial read directly and summed (all-reduce read in the consumer)
          lamport     one-shot exchange with sentinel values (small all-gather / all-reduce)
          mc_reduce   NVLink multicast reduce-load (multimem.ld_reduce): the switch sums the ranks' copies
@@ -57,7 +58,7 @@ GENERATORS = {
     "grouped": GenAdapters(
         {}, 0, "", "grouped (MoE expert) skeleton: no adapters; dispatch / combine are library all-to-alls"),
     "general": GenAdapters(
-        {"stream": (READ, "staged"), "rread": (READ, "peer_sum"), "lamport": (READ, "lamport"),
+        {"stream": (READ, "staged"), "peer": (READ, "peer"), "rread": (READ, "peer_sum"), "lamport": (READ, "lamport"),
          "rfold": (READ, "peer_axis"), "push": (WRITE, "progress")}, None, "",
         "general engine (codegen/general.py): no multicast adapters (mc / mcrs / mcst are in the ew generator only)"),
 }

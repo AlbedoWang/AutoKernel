@@ -23,7 +23,7 @@ STREAM_CHUNKS = (1, 2, 4)
 
 @dataclass(frozen=True)
 class Cap:
-    mode: str                 # boundary mode kind: slib | plib | stream | push | rread | lamport | mc | mcrs | mcst | rfold
+    mode: str                 # boundary mode kind: slib | plib | stream | peer | push | rread | lamport | mc | mcrs | mcst | rfold
     impl: str                 # lib | tmpl | gen
     side: str                 # in | out
     pattern: str              # all_gather | reduce_scatter | all_reduce
@@ -41,6 +41,8 @@ class Cap:
     @property
     def realization(self):
         """the named realization (mesh/schedule.Realization kind) of the absorbed transfer"""
+        if self.real.mover == "pull" and self.pattern == "all_gather":
+            return "fused_consumer:pull"
         if self.real.mover == "mc":
             return "fused_consumer:mc" if self.side == "in" else "fused_producer:mc"
         return {("in", "all_gather"): "fused_consumer:stream", ("in", "all_reduce"): "fused_consumer:remote_read",
@@ -60,6 +62,7 @@ CAPS = (
     Cap("rread", "tmpl", "in", "all_reduce", "sum", Real("pull", "tensor", merge_site="consumer"), False, "fused_rread", "kernel",
         note="Triton RMSNorm template reading the peers' partials"),
     Cap("stream", "gen", "in", "all_gather", "", Real("ce", "tile"), True, "", "kernel", "staged_wait"),
+    Cap("peer", "gen", "in", "all_gather", "", Real("pull", "tile"), False, "", "kernel", "ptr_select"),
     Cap("rread", "gen", "in", "all_reduce", "sum", Real("pull", "tensor", merge_site="consumer"), False, "", "kernel", "partials"),
     Cap("lamport", "gen", "in", "all_reduce", "sum", Real("push", "tensor", merge_site="consumer", handshake="lamport"), False,
         "", "kernel", "lamport"),

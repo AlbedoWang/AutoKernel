@@ -50,6 +50,8 @@ class GenProvider:
         self.none = 0
 
     def price(self, g, k):
+        if not self.general and "peer" in (k.modes or {}).values():
+            return None
         t0 = time.time()
         self.calls += 1
         req = request_from_ops(g, list(k.window.ops), k.tilings, hooks=k.hooks, modes=k.modes, chunks=k.chunks,
@@ -106,9 +108,13 @@ class GenProvider:
                                                        ("spec", record), ("sms", self.m.gpu.sms),
                                                        ("wait_reserve", int(os.environ.get("AK_WAIT_RESERVE", "0"))))))
                         for t, c in frag.body.contract:
-                            chunks = int(k.modes[t][7:])
-                            src = edge_layout(g, mode_cap("stream"), t, k.ins[t])
-                            edges.append(edge_program(g, t, src, k.ins[t], Realization("fused_consumer:stream", chunks=chunks),
+                            mode, _, n = k.modes[t].partition(":")
+                            chunks = int(n or 1)
+                            cap = mode_cap(mode)
+                            src = edge_layout(g, cap, t, k.ins[t])
+                            if src is None:
+                                raise Illegal(f"{t}: {mode} has no owner-row source")
+                            edges.append(edge_program(g, t, src, k.ins[t], Realization(cap.realization, chunks=chunks),
                                                       chunks, KernelContract(**dict(c))))
                         for out, mode in k.modes.items():
                             if mode == "push":

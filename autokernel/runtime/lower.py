@@ -52,6 +52,7 @@ class Lowering:
         self.holders: dict = {}       # (tensor, Layout, mode) -> (buffer, producing task, available segment, phase)
         self.bound_transfers: dict = {}  # fragment digest -> the selected materialization's holder
         self.streamed: dict = {}      # port -> fused stream descriptor (own, stg, flags, chunks, ...)
+        self.peer_rows: dict = {}     # port -> physical rows per owner
         self.rread: dict = {}         # port -> fused remote-read descriptor (own partial buffer)
         self.mcast: dict = {}         # port -> multicast reduce-load descriptor (partial buffer, flags)
         self.uses_symm = False
@@ -98,7 +99,7 @@ class Lowering:
         key = tr.port
         c0, c1 = min(tr.c_segs), max(tr.c_segs)
         r = tr.real
-        fused = r.kind.startswith("fused") or r.kind == "lamport_ag"
+        fused = (r.kind.startswith("fused") and r.kind != "fused_consumer:pull") or r.kind == "lamport_ag"
         p = None
         if fused:
             if set(T.group) != set(g.mesh.names):
@@ -118,6 +119,8 @@ class Lowering:
             sb, stask, s_issue, _ = self.holders[src_key]
         if r.kind.startswith("fused_consumer:stream"):
             return self.fused_stream(tr, p, sb, stask, lib=r.kind.endswith("stream_lib"))
+        if r.kind == "fused_consumer:pull":
+            return self.fused_peer(tr, sb, stask)
         if r.kind == "fused_consumer:remote_read":
             return self.fused_rread(tr, p, sb, stask)
         if r.kind == "fused_consumer:mc":
@@ -320,6 +323,28 @@ class Lowering:
             self.symm_written = True
         if not lib:                                   # the library consumer waits on events, not on flags
             self.tasks.append(Task(f"T:{stg}:reset", "flag_reset", c1, c1, "sm", [], dict(flags=fl), calib_key="flag_reset"))
+        return self.holders[tr.port]
+
+    def fused_peer(self, tr: Transfer, sb, stask):
+        """Bind the owner shards to the consumer and order their producer before its loads."""
+        edge = tr.frag
+        if edge is None:
+            raise ValueError(f"{tr.tensor}: owner reads require a constructed edge")
+        first, last = min(tr.c_segs), max(tr.c_segs)
+        self.peer_source(edge, sb, last)
+        ready = stask
+        if stask is not None:
+            ready = f"T:peer:{tr.tensor}@{tr.dst}#{first}"
+            names = {b.name for b in edge.buffers if b.name.startswith("barrier:")}
+            if not names:
+                raise ValueError(f"{tr.tensor}: owner-read edge did not declare producer synchronization")
+            workspace = self.workspaces(edge, ready, names)
+            self.tasks.append(Task(ready, "barrier", first, first, "comm", [stask],
+                                   dict(kind="kernel", workspace=workspace), calib_key="barrier:kernel"))
+            self.symm_written = True
+        self.uses_symm = True
+        self.peer_rows[tr.port] = dict(edge.body.args)["block_rows"]
+        self.holders[tr.port] = (sb, ready, first, tr.phase)
         return self.holders[tr.port]
 
     def fused_rread(self, tr: Transfer, p, sb, stask):
@@ -1101,12 +1126,14 @@ class Lowering:
         frag = k.get("frag")
         phase = g.op_by_name(k["anchor"]).phase
         ins, deps, rread, views, staged = {}, [], {}, {}, None
-        mc_in, mc_out, peer_folded = {}, {}, []
+        mc_in, mc_out, peer_folded, peer_rows = {}, {}, [], {}
         for t, lj in k["ins"].items():
             lay = layout_from_json(t, lj)
             mode = k.get("modes", {}).get(t, "") if frag is not None else (self.asg.modes or {}).get(k["anchor"], {}).get(t, "")
             port = (t, lay, mode)
             bid, tid, view = self._holder_for_base(t, lay, s, phase, mode)
+            if mode == "peer":
+                peer_rows[t] = self.peer_rows[port]
             if str(k.get("modes", {}).get(t, "")).startswith("stream:"):
                 sd = self.streamed.get(port)
                 if sd is None or sd.get("lib"):
@@ -1195,6 +1222,8 @@ class Lowering:
                 self.holders[(o, lay, "")] = (bid, f"T:{bid}:mcbar", s, "all")
         args = dict(ops=list(k["ops"]), ins=ins, outs=outs, spec=k["spec"], modes=k.get("modes", {}), rread=rread, views=views,
                     staged=staged)
+        if peer_rows:
+            args["peer_rows"] = peer_rows
         if frag is not None:
             from autokernel.mesh.frag import frag_to_json
             args["frag"] = frag_to_json(frag)
