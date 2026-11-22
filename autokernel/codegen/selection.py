@@ -132,6 +132,7 @@ def select(program):
         tiles.append("T0")
     shapes, blocks = {}, {}
     lamport_reads = set()
+    sliced_loads = set()
     sizes = program.kg.axes
     visits = {a: sizes[a] // t for a, t in program.grid}
     if program.split:
@@ -151,13 +152,26 @@ def select(program):
                 value = st.out if load else st.args[0]
                 boundary = program.kg.inputs[name] if load else None
                 axes = tuple(st.attr.get("axes", boundary.axes if load else value.axes))
-                storage = axes if load else tuple(st.attr.get("storage", axes))
+                storage = tuple(st.attr.get("storage", axes))
                 if len(axes) != len(value.axes) or set(axes) != set(value.axes):
                     raise Unsupported(f"{name}: {st.op} axes {axes} do not cover value axes {value.axes}")
                 if not load and (len(storage) != len(axes) or set(storage) != set(axes)):
                     raise Unsupported(f"{name}: STORE storage axes {storage} differ from its write axes {axes}")
                 if load and tuple(sizes[a] for a in storage) != tuple(sizes[a] for a in boundary.axes):
                     raise Unsupported(f"{name}: read view {storage} does not match boundary storage {boundary.axes}")
+                if load:
+                    part = st.attr.get("part")
+                    offset = st.attr.get("offset", 0)
+                    if len(storage) != len(axes) or any(
+                        (not 0 <= offset <= sizes[b] - sizes[a]) if a == part else sizes[a] != sizes[b]
+                        for a, b in zip(axes, storage)
+                    ):
+                        raise Unsupported(f"{name}: read axes {axes} do not fit in storage {storage}")
+                    if part is not None:
+                        if part not in axes or st.attr.get("mover", "direct") != "direct":
+                            raise Unsupported(f"{name}: restricted reads require a direct storage slice")
+                        sliced_loads.add(index[id(st)])
+                        continue
                 dtype = boundary.dtype if load else program.kg.dtypes.get(name, "bf16")
                 width = 16 // DTYPE_BYTES[dtype]
                 mover = st.attr.get("mover", "direct")
@@ -244,6 +258,13 @@ def select(program):
             uses.setdefault(name, set()).add(id(st))
     threads = 128 * int(program.cta.get("consumer_wgs", 1)) if program.cta is not None else 128
     pattern = program.cta.get("pattern", "coop") if program.cta is not None else "coop"
+
+    def dense_cover(candidate):
+        if candidate is None:
+            return False
+        lo, hi = candidate.get("epilogue", (0, 0))
+        return not any(candidate["start"] <= i < candidate["end"] or lo <= i < hi for i in sliced_loads)
+
     tma = match_wgmma(program, flat, shapes, uses, index)
     candidates = []
     if tma is not None:
@@ -256,7 +277,7 @@ def select(program):
         elif online:
             candidates[:0] = [(with_softmax_tma(online, program, flat), threads), (online, threads)]
     for candidate, nt in candidates:
-        if candidate is None:
+        if not dense_cover(candidate):
             continue
         covered = set(range(candidate["start"], candidate["end"]))
         if "epilogue" in candidate:
@@ -274,7 +295,7 @@ def select(program):
     if program.cluster_m > 1:
         raise Unsupported("M clusters require a fitting T1 tile with paired M rows")
     contractions = tuple(c for s in _stages(program)
-                         if (c := match_mma_sync(s, program, shapes, uses, index, threads)) is not None)
+                         if dense_cover(c := match_mma_sync(s, program, shapes, uses, index, threads)))
     contraction_threads = threads
     if len(contractions) == len(program.stages) == 1:
         contraction, = contractions
@@ -286,7 +307,7 @@ def select(program):
             contraction_threads = min(threads, 32 * max(dot["np"] // 16 for dot in dots))
             if contraction_threads != threads and contraction.get("row_stats"):
                 resized = match_mma_sync(program.stages[0], program, shapes, uses, index, contraction_threads)
-                if resized is None:
+                if not dense_cover(resized):
                     contraction_threads = threads
                 else:
                     contractions = (resized,)

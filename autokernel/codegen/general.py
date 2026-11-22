@@ -324,11 +324,12 @@ class Emitter:
         name = st.attr["tensor"]
         bt = self.kg.inputs[name]
         axes = st.attr.get("axes", bt.axes)
+        storage = st.attr.get("storage", axes)
         i = self.inputs.index(name)
         gst, acc = {}, 1
-        for a in reversed(axes):
+        for a, physical in zip(reversed(axes), reversed(storage)):
             gst[a] = acc
-            acc *= self.sizes[a]
+            acc *= self.sizes[physical]
         dt = DT[bt.dtype if bt.dtype in DT else "bf16"]
         mode = st.attr["mover"]
         row = axes[0] if axes else None
@@ -396,7 +397,11 @@ class Emitter:
                 address = self._peer_address(i, f"{self.offset_var(row, ctx)} + c_{row}", gst[row], rest, dt, j)
                 self.emit(f"{self.ref(o)} = ak_ld({address}, 0);", j)
         else:
-            gidx = " + ".join(f"(long long)({self.offset_var(a, ctx)} + c_{a}) * {gst[a]}LL" for a in axes) or "0"
+            part, offset = st.attr.get("part"), st.attr.get("offset", 0)
+            coords = {a: f"{self.offset_var(a, ctx)} + c_{a}" for a in axes}
+            if part is not None and offset:
+                coords[part] += f" + {offset}"
+            gidx = " + ".join(f"(long long)({coords[a]}) * {gst[a]}LL" for a in axes) or "0"
 
             def body(j):
                 self.emit(f"{self.ref(o)} = ak_ld(({dt}*)p.in[{i}], {gidx});", j)

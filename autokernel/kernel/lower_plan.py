@@ -61,24 +61,34 @@ class Lowering:
         role = self.plan.roles.get(axis, "whole")
         return role in ("whole", "grid") and axis not in ctx.chunk and self.P.ext[axis] == self.kg.axes[axis]
 
+    def _load(self, tensor, ctx, out, restriction=None):
+        boundary = self.kg.inputs[tensor.name]
+        axes = tensor.axes
+        attr = dict(tensor=tensor.name, mover="peer" if boundary.mode == "peer" else "direct")
+        if restriction is not None:
+            axes = tuple(restriction.part if a == restriction.axis else a for a in axes)
+            attr.update(storage=tensor.axes, part=restriction.part, offset=restriction.offset)
+        value = self.fresh("smem", axes, "t", boundary.dtype if boundary.dtype.startswith("int") else "fp32")
+        indexed = self.P.indexed
+        if indexed is not None and indexed.axis in axes:
+            # Packed rows carry the group in their address range rather than a storage dimension.
+            attr["axes"] = tuple(a for a in axes if a != indexed.group)
+        else:
+            attr["axes"] = axes
+        out.append(TStmt("LOAD", value, (), attr))
+        axis = next((a for a in axes if a in ctx.chunk), None)
+        if axis is not None:
+            self.P.streams.setdefault(axis, set()).add(tensor.name)
+        elif tensor.name not in self.P.resident:
+            self.P.resident.append(tensor.name)
+        return value
+
     # ------------------------------------------------------------------------------------------- emission
     def emit(self, e, ctx, out):
         if e.id in ctx.env:
             return ctx.env[e.id]
         if isinstance(e, Tensor):
-            bt = self.kg.inputs[e.name]
-            v = self.fresh("smem", e.axes, "t", bt.dtype if bt.dtype.startswith("int") else "fp32")
-            axes = e.axes
-            indexed = self.P.indexed
-            if indexed is not None and indexed.axis in axes:
-                # Packed rows carry the group in their address range rather than a storage dimension.
-                axes = tuple(a for a in axes if a != indexed.group)
-            mover = "peer" if bt.mode == "peer" else "direct"
-            out.append(TStmt("LOAD", v, (), dict(tensor=e.name, axes=axes, mover=mover)))
-            if any(a in ctx.chunk for a in e.axes):
-                self.P.streams.setdefault(next(a for a in e.axes if a in ctx.chunk), set()).add(e.name)
-            elif e.name not in self.P.resident:
-                self.P.resident.append(e.name)
+            v = self._load(e, ctx, out)
         elif isinstance(e, Const):
             v = self.fresh("frag", (), "c")
             out.append(TStmt("CONST", v, (), dict(value=e.value)))
@@ -109,11 +119,14 @@ class Lowering:
         elif isinstance(e, Restrict):
             if e.offset + self.kg.axes[e.part] > self.kg.axes[e.axis]:
                 raise Illegal(f"restriction of {e.axis} does not contain {e.part} at offset {e.offset}")
-            if not self._whole_tile(e.axis, ctx):
-                raise Illegal("restriction source storage must be whole in the tile")
-            x = self.emit(e.x, ctx, out)
-            v = self.fresh("frag", self.axes(e), dtype=x.dtype)
-            out.append(TStmt("EW", v, (x,), dict(fn="restrict", axis=e.axis, part=e.part, offset=e.offset)))
+            if isinstance(e.x, Tensor) and self.P.indexed is None and self.kg.inputs[e.x.name].mode == "mat":
+                v = self._load(e.x, ctx, out, restriction=e)
+            else:
+                if not self._whole_tile(e.axis, ctx):
+                    raise Illegal("restriction source storage must be whole in the tile")
+                x = self.emit(e.x, ctx, out)
+                v = self.fresh("frag", self.axes(e), dtype=x.dtype)
+                out.append(TStmt("EW", v, (x,), dict(fn="restrict", axis=e.axis, part=e.part, offset=e.offset)))
         elif isinstance(e, Reduce):
             if e.axis in ctx.chunk:
                 raise Illegal(f"reduce over the looped axis {e.axis} outside its stage")

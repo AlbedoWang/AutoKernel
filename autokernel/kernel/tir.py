@@ -6,6 +6,7 @@ has the serial tile extent ("chunk"), every other axis its tile extent (grid til
 
 Statements (TStmt.op):
   LOAD   out <- the tile / chunk of an input tensor                   attr: tensor, axes (logical axes in storage order), mover
+         a restricted input also specifies storage axes, part, and offset of that part in storage
   WAIT   await the StepProgram copies covering this tile's row span  attr: tensor, axis, event ("copy")
   EW     out <- f(args) elementwise, broadcast by axis names          attr: fn (unary fn | binary op | "mask"), const
   RED    out <- reduce over one axis held in the tile                 attr: op (sum | max), along
