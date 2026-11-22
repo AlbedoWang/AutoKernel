@@ -96,7 +96,7 @@ class StepExec:
         from autokernel.runtime.xfer import RegionCopy, XferExec
         it, a = self.it, self.t.args
         program = frag.steps
-        if frag.kind != "xfer" or frag.body.impl != "xfer" or program is None or program.source != "exchange":
+        if frag.kind != "xfer" or frag.body.impl not in ("xfer", "routed") or program is None or program.source != "exchange":
             raise ValueError("ordinary transfer requires a constructed exchange program")
         row = program.steps[it.rank]
         if len(row) != 1 or row[0].work is not None or row[0].deliver or row[0].skip:
@@ -109,6 +109,20 @@ class StepExec:
         if any(p.mover != expected for p in row[0].fetch):
             raise ValueError("collective batch contains a different mover")
         self.view, self.mover = None, None
+        self.routing = None
+        if frag.body.impl == "routed":
+            from dataclasses import replace
+            self.routing = call["routing"]
+            self.index, self.index_work = a["idx"], None
+            if "index_work" in call:
+                work = call["index_work"]
+                self.index = a["workspace"]["index:dst"]
+                workspace = {n.removeprefix("index:"): b for n, b in a["workspace"].items()
+                             if n.startswith("index:") and n != "index:dst"}
+                subtask = replace(self.t, id=f"{self.t.id}:index",
+                                  args=dict(src=a["idx"], dst=self.index, tensor=work["key"][0], frag=work, workspace=workspace))
+                self.index_work = StepExec(it, subtask)
+            return
         if "views" in call:
             view = call["views"][it.rank]
             self.view = (RegionCopy(spec=view["region"]) if view["region"] else None, view["zero"])
@@ -123,6 +137,11 @@ class StepExec:
     def _exchange(self):
         it, a = self.it, self.t.args
         src, dst = it._input(a["src"], a.get("src_view", {})), it.buf[a["dst"]]
+        if self.routing is not None:
+            if self.index_work is not None:
+                self.index_work.run()
+            workspace = {n: it.buf[bid] for n, bid in a["workspace"].items() if n.startswith("route:")}
+            return it.run_route(self.t, routing=self.routing, src=src, idx=it.buf[self.index], workspace=workspace)
         if self.mover is not None:
             self.mover.run(src, dst, it.buf[a["lse_src"]] if a.get("lse_src") else None)
         elif self.view is None:

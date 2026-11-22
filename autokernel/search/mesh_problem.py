@@ -76,7 +76,7 @@ class Xfer:
     rs_desc: str
     via_need: bool = False            # source is another need's tile or view, rather than the native producer
     nk: str = ""                      # need key suffix (layout string, plus "|stream:c" for fused streams)
-    frag: Frag | None = None          # materialized block transfer; absorbed/routed leaves migrate separately
+    frag: Frag | None = None          # the selected physical transfer, including absorbed and routed leaves
 
     @property
     def tensor(self):
@@ -93,6 +93,11 @@ class Xfer:
     @property
     def sources(self):
         return tuple(p.layout for p in self.frag.ins) if self.frag is not None else (self.src,)
+
+    def source_segment(self, i):
+        if i > 0 and self.frag is not None and self.frag.body.impl == "routed":
+            return dict(self.frag.body.args)["index_seg"]
+        return self.p_seg
 
     @property
     def c_first(self):
@@ -358,9 +363,9 @@ def _refresh_transfers(p):
         for src, p_seg in sources(t):
             try:
                 rs = derive_transfer(g, t, src, dst)
+                tm = transfer_time(g, rs, m)
             except Illegal:
                 continue                  # e.g. an lse partial into a deferred-merge consumer: no such transfer
-            tm = transfer_time(g, rs, m)
             for land in lands:
                 if p_seg > land:
                     continue
@@ -368,7 +373,7 @@ def _refresh_transfers(p):
                     _view_xfers(xfers, g, rs, ph, p_seg, land, c_last, phase_of_seg, periodic, m)
                     continue
                 _plain_xfers(xfers, g, t, ph, src, dst, rs, tm, land, c_last, p_seg, realizations, d_max, phase_of_seg,
-                             periodic, nfwd, seq, extra_xfer, m)
+                             periodic, nfwd, seq, extra_xfer, m, sources)
     # Second hop: a local view or copy of another need's layout of the same tensor and phase.
     for source, children in views.items():
         t, ph, _ = source
@@ -680,8 +685,8 @@ def _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail):
                     fail(f"{x.name}: resident layout is {p.resident[t][res[t]]}")
             elif g.producer(t) is not None:
                 pc = chosen.get(g.producer(t).name)
-                if pc is None or t not in pc.outs or pc.outs[t] != source or pc.seg != x.p_seg:
-                    fail(f"{x.name}: producer candidate does not provide {t}@{source} at segment {x.p_seg}")
+                if pc is None or t not in pc.outs or pc.outs[t] != source or pc.seg != x.source_segment(j):
+                    fail(f"{x.name}: producer candidate does not provide {t}@{source} at segment {x.source_segment(j)}")
             elif p.fixed_inputs.get(t) != source:
                 fail(f"{x.name}: input {t} is not available as {source}")
         if any(p.cands[ci].seg < x.c_first for ci in active[key]):
@@ -853,18 +858,39 @@ def _add_edge_cands(g, op, t, c, pos, cands, by_op, fixed_inputs, realizations, 
 
 
 def _plain_xfers(xfers, g, t, ph, src, dst, rs, tm, c_first, c_last, p_seg, realizations, d_max, phase_of_seg, periodic,
-                 nfwd, seq, extra_xfer, m):
+                 nfwd, seq, extra_xfer, m, sources):
     """the library / async (every depth) / extra blocking realizations of one transfer landing by segment c_first"""
+    routing, indices = None, (None,)
+    if rs.pattern in ("dispatch", "combine"):
+        from autokernel.mesh.frag import routing_binding
+        try:
+            routing = routing_binding(g, rs)
+        except Illegal:
+            return
+        index = routing[0]
+        indices = ((src, p_seg),) if src == index else sources(index.tensor)
+
     def add(real, time):
-        frag = None
-        if real.kind in ("lib", "async", "lamport_ag") and rs.pattern not in ("dispatch", "combine"):
-            try:
-                frag = xfer_frag(g, t, src, dst, real, p_seg, (c_first, c_last), phase_of_seg, periodic, ph)
-            except Illegal:
-                return
-        place = frag.place if frag is not None else xfer_place(p_seg, c_first, c_last, real, phase_of_seg, periodic)
-        xfers.append(Xfer(ph, real, time, alloc_bytes(g, dst), c_last, p_seg,
-                          place, rs, rs.describe(), frag=frag))
+        place = xfer_place(p_seg, c_first, c_last, real, phase_of_seg, periodic)
+        for index_source in indices:
+            frag, duration = None, time
+            if index_source is not None and index_source[1] > min((*place.issue, place.seg)):
+                continue
+            if real.kind in ("lib", "async", "lamport_ag") or routing is not None:
+                try:
+                    frag = xfer_frag(g, t, src, dst, real, p_seg, (c_first, c_last), phase_of_seg, periodic, ph,
+                                     routing=routing, index_source=index_source)
+                except Illegal:
+                    continue
+                if routing is not None:
+                    from autokernel.mesh.frag import frag_from_json
+                    index_work = dict(frag.body.args).get("index_work")
+                    if index_work is not None:
+                        work = frag_from_json(index_work)
+                        transfer = dict(work.body.args)["transfer"]
+                        duration += local_view_time(work, m) if transfer.identity else transfer_time(g, transfer, m)
+            xfers.append(Xfer(ph, real, duration, alloc_bytes(g, dst), c_last, p_seg,
+                              place, rs, rs.describe(), frag=frag))
 
     for r in realizations:
         if r == "lib":

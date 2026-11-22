@@ -132,7 +132,7 @@ class Lowering:
             return self.fused_mc(tr, sb, stask)
         if r.kind in ("fused_producer:push", "fused_producer:push_lib"):
             return self.fused_push(tr, p, sb, stask, lib=r.kind.endswith("push_lib"))
-        if T.pattern not in ("dispatch", "combine"):
+        if tr.frag is not None or T.pattern not in ("dispatch", "combine"):
             from autokernel.mesh.frag import xfer_frag
             frag = tr.frag or xfer_frag(g, tr.tensor, tr.src, tr.dst, r, tr.p_seg, tr.c_segs,
                                        [g.op_by_name(n).phase for n in self.seq], phase=tr.phase)
@@ -193,7 +193,7 @@ class Lowering:
                 self.edge_buffer(frag, buf.name, name, (min(lifetime), max(lifetime)), "state")
                 args["workspace"][buf.name] = name
             self.uses_symm = True
-        elif "execution" in call:
+        elif "execution" in call or frag.body.impl == "routed":
             args["workspace"] = {}
             for buf in frag.buffers:
                 if buf.name == "dst" or buf.name.startswith("context:"):
@@ -203,7 +203,19 @@ class Lowering:
                 self.edge_buffer(frag, buf.name, name, (min(lifetime), max(lifetime)), "staging")
                 args["workspace"][buf.name] = name
         deps = [stask] if stask else []
-        if len(frag.ins) > 1:
+        if frag.body.impl == "routed":
+            args.update(prim=T.pattern, idx=sb)
+            if len(frag.ins) > 1:
+                port = frag.ins[1]
+                held = self.holders.get((port.tensor, port.layout, ""))
+                if held is None or held[2] > issue or not self._valid(held, tr.phase):
+                    raise Illegal(f"{tr.tensor}: missing selected routing index {port.tensor}@{port.layout}")
+                idx, task, _, _ = held
+                args["idx"] = idx
+                self.touch(idx, max(live))
+                if task is not None:
+                    deps.append(task)
+        elif len(frag.ins) > 1:
             stat = frag.ins[1]
             key = (stat.tensor, stat.layout, "")
             if key not in self.holders or not self._valid(self.holders[key], tr.phase):
@@ -214,7 +226,7 @@ class Lowering:
             if lt:
                 deps.append(lt)
         tid = f"T:{bid}"
-        kind = "steps" if frag.body.impl == "xfer" and frag.steps is not None else frag.body.impl
+        kind = "steps" if frag.body.impl in ("xfer", "routed") and frag.steps is not None else frag.body.impl
         self.tasks.append(Task(tid, kind, c0, issue, stream, sorted(set(deps)), args,
                                calib_key=f"xfer:{T.describe()}:{tr.tensor}:{tr.real.kind}{tr.real.depth}"))
         kept = (tr.producer, tr.tensor, str(tr.dst)) in self.asg.keep

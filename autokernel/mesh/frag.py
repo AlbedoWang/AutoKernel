@@ -112,17 +112,20 @@ def _runtime_buffers(construct):
 
 
 @_runtime_buffers
-def xfer_frag(g, tensor, src, dst, real, p_seg, cons_segs, phases, periodic=False, phase=None):
+def xfer_frag(g, tensor, src, dst, real, p_seg, cons_segs, phases, periodic=False, phase=None,
+              routing=None, index_source=None):
     """Construct a block transfer, its per-rank copy program and declared buffers without executor state."""
     if real.kind not in ("ident", "lib", "async", "lamport_ag"):
         raise Illegal(f"{tensor}: {real.kind} requires an edge program")
     tr = derive_transfer(g, tensor, src, dst)
-    if tr.pattern in ("dispatch", "combine"):
-        raise Illegal(f"{tensor}: {tr.pattern} requires the routed leaf")
     if tr.merge_dims and tr.merge not in ("", "sum", "max", "lse"):
         raise Illegal(f"{tensor}: unsupported transfer merge {tr.merge}")
     first, last = min(cons_segs), max(cons_segs)
     place = xfer_place(p_seg, first, last, real, phases, periodic)
+    if tr.pattern in ("dispatch", "combine"):
+        if index_source is None or real.kind not in ("lib", "async"):
+            raise Illegal(f"{tensor}: {tr.pattern} requires a declared index source and a collective")
+        return _routed_frag(g, tr, place, real, p_seg, first, last, phases, phase, routing, index_source)
     if real.kind == "lamport_ag":
         body, buffers, steps = _lamport_gather(g, tr)
         key = (tensor, phase or phases[first], str(src), str(dst),
@@ -200,6 +203,105 @@ def xfer_frag(g, tensor, src, dst, real, p_seg, cons_segs, phases, periodic=Fals
     return Frag("xfer", key, place, tuple(ins), (Port(tensor, dst),),
                 LibCall("xfer", tuple(args), (tr.merge, tr.merge_axis)), steps, buffers, frozenset(),
                 (("mesh", g.mesh.dims), ("dtype", g.tensors[tensor].dtype)))
+
+
+def routing_binding(g, tr):
+    """The nearest grouped contracts connected to this token or token-slot tensor name its index."""
+    from autokernel.mesh.shapes import axis_dim, routing_meta
+    meta = routing_meta(g)
+    if meta is None:
+        raise Illegal(f"{tr.tensor}: missing routing capacity")
+    token, topk, cap_rows = meta
+    axes = g.tensors[tr.tensor].axes
+    try:
+        tok_axis = axis_dim(g, tr.tensor, token)
+    except KeyError as error:
+        raise Illegal(f"{tr.tensor}: routed storage has no leading token axis") from error
+    tk_axis = axes.index(topk) if topk in axes else None
+    if tok_axis != 0 or tk_axis not in (None, 1) or tr.pattern == "combine" and tk_axis is None:
+        raise Illegal(f"{tr.tensor}: routed storage requires leading tokens and optional slots")
+    frontier, seen = {tr.tensor}, set()
+    routes = set()
+    while frontier and not routes:
+        seen.update(frontier)
+        neighbors = set()
+        for t in frontier:
+            producer = g.producer(t)
+            for op in (*g.consumers(t), *((producer,) if producer else ())):
+                if op.kind == "grouped_einsum":
+                    routes.add((op.spec["index"], op.spec["expert_axis"]))
+                neighbors.update(n for n in (*op.inputs, *op.outputs)
+                                 if token in g.tensors[n].axes and topk in g.tensors[n].axes)
+        frontier = neighbors - seen
+    if len(routes) != 1:
+        raise Illegal(f"{tr.tensor}: routed storage requires one unambiguous index")
+    idx, expert_axis = routes.pop()
+    index = g.tensors[idx]
+    experts, world = g.axes[expert_axis].size, g.mesh.world
+    if (index.axes != (token, topk) or index.dtype not in ("int32", "int64")
+            or min(experts, cap_rows) < world or experts % world or cap_rows % world):
+        raise Illegal(f"{tr.tensor}: incompatible index, expert count or capacity")
+    token_layout = tr.src if tr.pattern == "dispatch" else tr.dst
+    return replace(token_layout, tensor=idx), dict(cap_rows=cap_rows, experts=experts, tok_axis=tok_axis, tk_axis=tk_axis)
+
+
+def _routed_frag(g, tr, place, real, p_seg, first, last, phases, phase, routing, index_source):
+    import math
+    from autokernel.mesh.ir import DTYPE_BYTES
+    from autokernel.mesh.shapes import tile_shape
+    from autokernel.mesh.steps import Piece, Step, StepProgram
+    from autokernel.runtime.alloc import _ceil
+    from autokernel.mesh.schedule import Realization
+
+    tensor, world = tr.tensor, g.mesh.world
+    dtype = g.tensors[tensor].dtype
+    index, binding = routing or routing_binding(g, tr)
+    index_src, index_seg = index_source
+    index_def, source_def = g.tensors[index.tensor], g.tensors[index_src.tensor]
+    if (source_def.axes, source_def.dtype) != (index_def.axes, index_def.dtype):
+        raise Illegal(f"{tensor}: routing source does not match the index axes and dtype")
+    if any(st.kind == "S" and st.dist.kind == "routed" for _, st in index_src.per_unit):
+        raise Illegal(f"{tensor}: routing requires the original token-order index")
+    src_shape, dst_shape = tile_shape(g, tr.src), tile_shape(g, tr.dst)
+    index_shape = tile_shape(g, index)
+    dispatch = tr.pattern == "dispatch"
+    ordinary, packed = (src_shape, dst_shape) if dispatch else (dst_shape, src_shape)
+    ndim = 1 if binding["tk_axis"] is None else 2
+    if (ordinary[:ndim] != index_shape[:ndim] or packed[0] != binding["cap_rows"]
+            or packed[1:] != ordinary[ndim:]):
+        raise Illegal(f"{tensor}: token, slot or feature shape differs from the routed binding")
+    feat = math.prod(packed[1:])
+    pairs = math.prod(index_shape)
+    allocations = [("dst", dst_shape, dtype, "local"),
+                   ("route:exchange", (packed[0], feat), dtype, "local"),
+                   ("route:pairs", (pairs, feat), dtype, "local")]
+    allocations += [(f"route:{name}", (pairs,), "int64", "local")
+                    for name in ("eid", "sorted", "perm", "slot", "ones")]
+    allocations += [(f"route:{name}", (world,), "int64", "local") for name in ("count", "start")]
+    call = dict(transfer=tr, stream="comm" if real.kind == "async" else "sm", routing=binding, index_seg=index_seg)
+    ins = (Port(tr.src.tensor, tr.src),)
+    if index_src != tr.src:
+        ins += (Port(index_src.tensor, index_src),)
+    if replace(index_src, tensor=index.tensor) != index:
+        work = xfer_frag(g, index.tensor, index_src, index, Realization("lib"), index_seg, (first,), phases, phase=phase)
+        child_allocations = dict(work.body.args).get("allocations", ())
+        if any(n == "dst" for n, _, _, _ in child_allocations):
+            call["index_work"] = frag_to_json(work)
+            allocations.extend((f"index:{n}", shape, dt, space) for n, shape, dt, space in child_allocations)
+        elif tile_shape(g, index_src) != index_shape:
+            raise Illegal(f"{tensor}: routing index needs a materialized token-order buffer")
+    call["allocations"] = tuple(allocations)
+    active = ("seg", min((*place.issue, place.seg)), max((*place.issue, place.seg)))
+    buffers = tuple(BufferSpec(n, math.prod(shape) * DTYPE_BYTES[dt] if n == "dst" else _ceil(math.prod(shape) * DTYPE_BYTES[dt]),
+                               space, ("xfer",) if n == "dst" else active) for n, shape, dt, space in allocations)
+    packet = packed[0] // world * feat * DTYPE_BYTES[dtype]
+    steps = StepProgram("exchange", 1, {r: (Step(0, tuple(Piece(tensor, (q,), r, packet, mover="nccl")
+                                                         for q in range(world) if q != r)),) for r in range(world)},
+                        tensor=tensor, group=tuple(tr.group))
+    key = (tensor, phase or phases[first], str(tr.src), str(tr.dst),
+           (real.kind, real.depth, real.chunks, real.deferred, real.sync), p_seg, first, last)
+    return Frag("xfer", key, place, ins, (Port(tensor, tr.dst),), LibCall("routed", tuple(call.items())),
+                steps, buffers, frozenset(), (("mesh", g.mesh.dims), ("dtype", dtype)))
 
 
 LAMPORT_AG_MAX_SHARD = 8 << 20       # existing one-shot exchange envelope: <= 528 CTAs x 256 threads x 4 vectors

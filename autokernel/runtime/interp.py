@@ -724,62 +724,79 @@ class Interpreter:
         of = self.rank if of is None else of
         return peer - (1 if peer > of else 0)
 
-    def route_tables(self, idx, experts):
+    def route_tables(self, idx, experts, cap_pair, workspace=None):
         """per-step routing of the local (token, slot) pairs: perm (pairs sorted by destination unit, then
         expert) and the row of every pair in the fixed-capacity send buffer [W, cap_pair]"""
         W = self.world
-        cap_pair = self._cap_pair
         # per stream: a table computed on one stream and read by a task of the other stream that does not depend on
         # it is a race (an all-to-all on the comm stream and a combine on the compute stream)
         key = (torch.cuda.current_stream().cuda_stream, idx.data_ptr(), idx.numel(), experts, cap_pair)
-        if key in self._route_cache:                 # one routing per step per index buffer (dispatch and combine)
+        if workspace is None and key in self._route_cache:
             return self._route_cache[key]
-        eid = idx.reshape(-1).long()
-        e_loc = experts // W
-        dst = eid // e_loc
-        perm = torch.argsort(dst * experts + eid)
-        sd = dst[perm]
-        cnt = torch.zeros(W, dtype=torch.long, device=idx.device).scatter_add_(0, sd, torch.ones_like(sd))
-        start = torch.cumsum(cnt, 0) - cnt
-        within = torch.arange(sd.numel(), device=idx.device) - start[sd]
-        slot = sd * cap_pair + within
+
+        def storage(name, size):
+            return workspace[f"route:{name}"] if workspace is not None else torch.empty(size, dtype=torch.long, device=idx.device)
+
+        n = idx.numel()
+        eid, sorted_ids, perm, slot = (storage(name, n) for name in ("eid", "sorted", "perm", "slot"))
+        cnt, start = (storage(name, W) for name in ("count", "start"))
+        eid.copy_(idx.reshape(-1))
+        # Expert IDs and their destination ranks have the same sort order.
+        torch.sort(eid, stable=True, out=(sorted_ids, perm))
+        sorted_ids.div_(experts // W, rounding_mode="floor")
+        cnt.zero_().scatter_add_(0, sorted_ids, storage("ones", n).fill_(1))
         if not torch.cuda.is_current_stream_capturing():
-            if int(cnt.max().item()) > cap_pair:
-                raise RuntimeError(f"routing overflow: {int(cnt.max().item())} pairs to one unit > capacity {cap_pair}")
-        self._route_cache[key] = (perm, slot)
+            largest = int(cnt.max().item())
+            if largest > cap_pair:
+                raise RuntimeError(f"routing overflow: {largest} pairs to one unit > capacity {cap_pair}")
+        torch.cumsum(cnt, 0, out=start)
+        start.sub_(cnt)
+        torch.index_select(start, 0, sorted_ids, out=eid)
+        torch.arange(n, dtype=torch.long, device=idx.device, out=slot)
+        slot.sub_(eid).add_(sorted_ids.mul_(cap_pair))
+        if workspace is None:
+            self._route_cache[key] = (perm, slot)
         return perm, slot
 
-    def run_route(self, t):
+    def run_route(self, t, routing=None, src=None, idx=None, workspace=None):
         """dispatch: S(tokens) -> S(tokens, routed): pairs packed per destination unit into a fixed-capacity
         send buffer (padding rows zero), one all-to-all, received rows = [W, cap_pair] (pads zero).
         combine: the inverse (all-to-all back, pairs scattered to their (token, slot) positions)."""
         a = t.args
         W = self.world
-        src, dst, idx = self.buf[a["src"]], self.buf[a["dst"]], self.buf[a["idx"]]
-        cap_rows = a["cap_rows"]
-        self._cap_pair = cap_rows // W
-        cap_pair = self._cap_pair
-        perm, slot = self.route_tables(idx, a["experts"])
-        assert a["tok_axis"] == 0 and a["tk_axis"] in (None, 1), "routed tensors are (tokens[, slots], features...)"
+        src = self.buf[a["src"]] if src is None else src
+        idx = self.buf[a["idx"]] if idx is None else idx
+        dst = self.buf[a["dst"]]
+        spec = a if routing is None else routing
+        cap_rows = spec["cap_rows"]
+        perm, slot = self.route_tables(idx, spec["experts"], cap_rows // W, workspace)
+        assert spec["tok_axis"] == 0 and spec["tk_axis"] in (None, 1), "routed tensors are (tokens[, slots], features...)"
         topk = idx.shape[-1]
+        n = perm.numel()
         if a["prim"] == "dispatch":
-            if a["tk_axis"] is None:
-                # a token tensor without a slot axis feeds every slot of the token
-                X2 = src.reshape(src.shape[0], -1)
-                pairs = X2.unsqueeze(1).expand(X2.shape[0], topk, X2.shape[1]).reshape(-1, X2.shape[1])
+            tokens = spec["tk_axis"] is None
+            source = src.reshape(src.shape[0] if tokens else n, -1)
+            feat = source.shape[1]
+            rows = perm
+            if tokens:
+                rows = (perm // topk if workspace is None else
+                        torch.div(perm, topk, rounding_mode="floor", out=workspace["route:eid"]))
+            if workspace is None:
+                send = torch.zeros(cap_rows, feat, dtype=src.dtype, device=src.device)
+                pairs = source.index_select(0, rows)
             else:
-                pairs = src.reshape(src.shape[0] * src.shape[1], -1)              # [n_pairs, feat]
-            feat = pairs.shape[1]
-            send = torch.zeros(W * cap_pair, feat, dtype=src.dtype, device=src.device)
-            send.index_copy_(0, slot, pairs[perm])
-            dist.all_to_all_single(dst.reshape(W * cap_pair, feat), send)
+                send = workspace["route:exchange"].zero_()
+                pairs = torch.index_select(source, 0, rows, out=workspace["route:pairs"])
+            send.index_copy_(0, slot, pairs)
+            dist.all_to_all_single(dst.reshape(cap_rows, feat), send)
         else:
-            n = perm.numel()
             out = dst.reshape(n, -1)
             feat = out.shape[1]
-            back = torch.empty(W * cap_pair, feat, dtype=src.dtype, device=src.device)
-            dist.all_to_all_single(back, src.reshape(W * cap_pair, feat).contiguous())
-            out.index_copy_(0, perm, back.index_select(0, slot))
+            back = torch.empty(cap_rows, feat, dtype=src.dtype, device=src.device) if workspace is None else workspace["route:exchange"]
+            dist.all_to_all_single(back, src.reshape(cap_rows, feat).contiguous())
+            pairs = (back.index_select(0, slot) if workspace is None else
+                     torch.index_select(back, 0, slot, out=workspace["route:pairs"]))
+            out.index_copy_(0, perm, pairs)
 
     def run_tgemm(self, t):
         """The constructed template consumes staged rows or publishes completed output row blocks."""

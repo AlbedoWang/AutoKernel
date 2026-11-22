@@ -239,7 +239,7 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
             if xf.via_need and j == 0:
                 continue
             if g.producer(source.tensor) is not None:
-                reads.setdefault((source, xf.p_seg), []).extend(spans if xf.real.kind == "ident" else [(y[i], xf.c_last)])
+                reads.setdefault((source, xf.source_segment(j)), []).extend(spans if xf.real.kind == "ident" else [(y[i], xf.c_last)])
     # --- transfer source availability (channelling) and costs
     for i, xf in enumerate(p.xfers):
         if xf.tensor in reuse and not xf.via_need and xf.src.tensor in extraction.sources[aliases[xf.tensor]]:
@@ -255,7 +255,7 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
                 prod = g.producer(t).name
                 m.addConstr(y[i] <= gp.quicksum(x[ci] for ci in p.by_op[prod]
                                               if t in p.cands[ci].outs and p.cands[ci].outs[t] == source
-                                              and p.cands[ci].seg == xf.p_seg))
+                                              and p.cands[ci].seg == xf.source_segment(j)))
             elif p.fixed_inputs.get(t) != source:
                 m.addConstr(y[i] == 0)
         if xf.real.kind == "ident":

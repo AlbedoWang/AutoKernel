@@ -10,7 +10,7 @@ busiest rank receives.
 """
 from __future__ import annotations
 
-from autokernel.mesh.ir import Graph
+from autokernel.mesh.ir import Graph, alloc_bytes
 from autokernel.mesh.transfer import Transfer
 from autokernel.price.leaf import EW_EFF, _leading_axis
 
@@ -100,7 +100,10 @@ def lib_time(g: Graph, tr: Transfer, m) -> float:
     if tr.identity:
         return 0.0
     n = g.mesh.gsize(tr.group)
-    held = held_bytes(g, tr)
+    if tr.pattern in ("dispatch", "combine"):
+        held = alloc_bytes(g, tr.dst if tr.pattern == "dispatch" else tr.src)
+    else:
+        held = held_bytes(g, tr)
     if tr.merge and tr.merge != "sum":
         # gather of the (O, m, l) states + a rescale pass (the per-dim reshard's local_merge)
         return mover_time(m, "nccl_all_gather", held + held // 64 * 2, n) + held / (m.memories["hbm"].peak * EW_EFF) + m.launch("graph")
