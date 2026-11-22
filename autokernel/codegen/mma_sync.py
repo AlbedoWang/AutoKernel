@@ -100,7 +100,9 @@ def match_contraction(stage, program, shapes, uses, index, staged=False):
 
 
 def match(stage, program, shapes, uses, index, threads):
-    selected = match_contraction(stage, program, shapes, uses, index)
+    if any(st.op == "LOAD" and st.attr.get("mover") == "peer" for st in stage.body):
+        return None
+    selected = match_contraction(stage, program, shapes, uses, index, staged=True)
     if selected is None:
         return None
     regs = 48 + sum(8 * math.ceil((d["mp"] // 16) * (d["np"] // 16) / (threads // 32)) for d in selected["dots"])
@@ -189,6 +191,7 @@ def emit_stage(em, selected, stage, ctx, start, ind):
     depth, stride, tile = selected["depth"], selected["stage_bytes"], stage.tile
     count = stage.extent // tile
     batch = selected["batch"]
+    waits = tuple(flat[i] for i in selected.get("waits", ()))
 
     def tile_index(dot, slots):
         return f"warp * {slots} + j" if dot["mp"] == 16 else f"warp + j * {em.nw}"
@@ -233,9 +236,21 @@ def emit_stage(em, selected, stage, ctx, start, ind):
         em.emit("}", ind + 2)
         em.emit("}", ind + 1)
 
-    nb = math.prod(em.ext(a, ctx) for a in batch)
+    batch_shape = {a: em.ext(a, ctx) for a in batch}
+    nb = math.prod(batch_shape.values())
     em.emit("{ const int warp = threadIdx.x / 32, lane = threadIdx.x & 31;", ind)
     em.emit(f"for (int bi = 0; bi < {nb}; ++bi) {{", ind)
+    # Wait once for rows that do not change as the ring advances.
+    batch_indices = coordinates(batch, batch_shape, "bi")
+    for wait in waits:
+        row = wait.attr["axis"]
+        if row == stage.axis:
+            continue
+        wait_ctx = ctx
+        if row in batch_indices:
+            row_start = f"({em.offset_var(row, ctx)} + {batch_indices[row]})"
+            wait_ctx = type(ctx)(dict(ctx.chunk, **{row: 1}), dict(ctx.loopvar, **{row: row_start}))
+        em.s_WAIT(wait, wait_ctx, ind + 1)
     for di, d in enumerate(selected["dots"]):
         slots = math.ceil((d["mp"] // 16) * (d["np"] // 16) / em.nw)
         em.emit(f"float acc{di}[{slots}][8];", ind + 1)
@@ -245,6 +260,10 @@ def emit_stage(em, selected, stage, ctx, start, ind):
     if stage.axis in em.rotate:
         kpos = f"({kpos} + {em.rotation(stage.axis, tile)}) % {stage.extent}"
     em.emit(f"const long long kb = {start} + {kpos};", ind + 2)
+    prefetch_ctx = type(ctx)(dict(ctx.chunk, **{stage.axis: tile}), dict(ctx.loopvar, **{stage.axis: "kb"}))
+    for wait in waits:
+        if wait.attr["axis"] == stage.axis:
+            em.s_WAIT(wait, prefetch_ctx, ind + 2)
     em.emit(f"unsigned char* slot = SX + (q % {depth}) * {stride};", ind + 2)
     for layout in selected["loads"]:
         load = flat[layout["load"]]
@@ -252,10 +271,10 @@ def emit_stage(em, selected, stage, ctx, start, ind):
         shape = em.shape[load.out.name]
         coord = coordinates(layout["row_axes"], shape, "row")
         coord.update(coordinates(layout["col_axes"], shape, "ch * 8"))
-        coord.update(coordinates(batch, shape, "bi"))
+        coord.update(batch_indices)
         offset, gst = [], 1
         for a in reversed(load.attr["axes"]):
-            base = "kb" if a == stage.axis else em.offset_var(a, ctx)
+            base = em.offset_var(a, prefetch_ctx)
             offset.append(f"({base} + {coord[a]}) * {gst}LL")
             gst *= em.sizes[a]
         em.emit(f"for (int i = threadIdx.x; i < {rp * cp // 8}; i += {em.nt}) {{", ind + 2)
