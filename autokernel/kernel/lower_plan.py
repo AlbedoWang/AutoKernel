@@ -5,10 +5,12 @@ splits into a row side and a column side, kir._dot_operands) becomes an MMA stat
 """
 from __future__ import annotations
 
+import math
 from dataclasses import replace as dc_replace
 
-from autokernel.kernel.contract import Contract
-from autokernel.kernel.expr import Binary, Concat, Const, Mask, Reduce, Restrict, Tensor, Unary, axes_of, mul_chain, mul_factors
+from autokernel.kernel.contract import Contract, _subtract_max
+from autokernel.kernel.expr import (HOMOMORPHISMS, Binary, Concat, Const, Mask, Reduce, Restrict, Tensor, Unary, axes_of,
+                                   mul_chain, mul_factors, struct_key)
 from autokernel.kernel.kir import BoundaryTensor, Illegal, KernelPlan, _dot_operands, _grid_tile
 from autokernel.kernel.tir import INF, Field, IndexedAxis, KProg, TStage, TStmt, TVal
 
@@ -16,6 +18,34 @@ from autokernel.kernel.tir import INF, Field, IndexedAxis, KProg, TStage, TStmt,
 def _direct_restriction(kg, node):
     return (isinstance(node, Restrict) and isinstance(node.x, Tensor) and not kg.grouped
             and kg.inputs[node.x.name].mode == "mat")
+
+
+def _masked_normalizers(kg):
+    """Recognize exponentials of masked scores and the sums that normalize them."""
+    nodes = kg.nodes()
+    maxima = {r.id: r.x for r in nodes if isinstance(r, Reduce) and r.op == "max"
+              and isinstance(r.x, Mask) and r.axis == r.x.col_axis}
+    shifted, weights = {}, {}
+    for node in nodes:
+        if not isinstance(node, Unary) or node.fn not in HOMOMORPHISMS:
+            continue
+        factors = mul_factors(node.x)
+        args = [x for x in factors if not isinstance(x, Const)]
+        if len(args) != 1 or any(not 0 < x.value < math.inf for x in factors if isinstance(x, Const)):
+            continue
+        arg = args[0]
+        if isinstance(arg, Mask):
+            weights[node.id] = arg
+            continue
+        parts = _subtract_max(arg, maxima)
+        if parts is not None:
+            score, maximum = parts
+            mask = maxima[maximum.id]
+            if struct_key(score) == struct_key(mask):
+                weights[node.id] = shifted[node.id] = mask
+    denominators = {r.id: r.x.id for r in nodes if isinstance(r, Reduce) and r.op == "sum"
+                    and r.x.id in weights and r.axis == weights[r.x.id].col_axis}
+    return shifted, denominators
 
 
 class _Ctx:
@@ -33,6 +63,7 @@ class Lowering:
         self.order = list(kg.order)
         self.cache = {}
         self.n = 0
+        self.masked_shifts, self.masked_denominators = _masked_normalizers(kg)
         roles, gpu = plan.roles, plan.gpu
         self.ser = dict(gpu.serial)
         grid = [(t.axis, _grid_tile(gpu, t.axis)) for t in gpu.map if t.unit != "p" and roles.get(t.axis) in ("grid", "split")]
@@ -88,6 +119,41 @@ class Lowering:
             self.P.resident.append(tensor.name)
         return value
 
+    def _mask(self, value, mask, out):
+        v = self.fresh("frag", value.axes + (mask.row_axis, mask.col_axis))
+        out.append(TStmt("EW", v, (value,), dict(fn="mask", row=mask.row_axis, col=mask.col_axis,
+                                                row_map=mask.row_map, col_map=mask.col_map, window=mask.window)))
+        return v
+
+    def _normalizes_masked_weights(self, denominator, numerator):
+        weight = self.masked_denominators.get(denominator.id)
+        if weight is None:
+            return False
+        for factor in mul_factors(numerator):
+            if factor.id == weight:
+                return True
+            if (isinstance(factor, Reduce) and factor.op == "sum" and factor.axis == denominator.axis
+                    and any(x.id == weight for x in mul_factors(factor.x))):
+                return True
+        return False
+
+    def _nonzero_denominator(self, value, out):
+        """The numerator of an empty masked normalization is zero. Divide it by one."""
+        zero = self.fresh("frag", (), "c")
+        empty = self.fresh("frag", value.axes)
+        safe = self.fresh("frag", value.axes)
+        out.extend((TStmt("CONST", zero, attr=dict(value=0.0)), TStmt("EW", empty, (value, zero), dict(fn="eq")),
+                    TStmt("EW", safe, (value, empty), dict(fn="add"))))
+        return safe
+
+    def _product_operand(self, node, other, ctx, out):
+        if not (isinstance(node, Unary) and node.fn == "inv" and self._normalizes_masked_weights(node.x, other)):
+            return self.emit(node, ctx, out)
+        value = self._nonzero_denominator(self.emit(node.x, ctx, out), out)
+        inv = self.fresh("frag", value.axes)
+        out.append(TStmt("EW", inv, (value,), dict(fn="inv")))
+        return inv
+
     # ------------------------------------------------------------------------------------------- emission
     def emit(self, e, ctx, out):
         if e.id in ctx.env:
@@ -99,17 +165,23 @@ class Lowering:
             out.append(TStmt("CONST", v, (), dict(value=e.value)))
         elif isinstance(e, Unary):
             x = self.emit(e.x, ctx, out)
+            if e.id in self.masked_shifts:
+                # The subtraction can be -inf - -inf on an empty row. Mask it again before exp.
+                x = self._mask(x, self.masked_shifts[e.id], out)
             v = self.fresh("frag", x.axes)
             out.append(TStmt("EW", v, (x,), dict(fn=e.fn)))
         elif isinstance(e, Binary):
-            a, b = self.emit(e.a, ctx, out), self.emit(e.b, ctx, out)
+            if e.op == "mul":
+                a = self._product_operand(e.a, e.b, ctx, out)
+                b = self._product_operand(e.b, e.a, ctx, out)
+            else:
+                a, b = self.emit(e.a, ctx, out), self.emit(e.b, ctx, out)
+                if e.op == "div" and self._normalizes_masked_weights(e.b, e.a):
+                    b = self._nonzero_denominator(b, out)
             v = self.fresh("frag", a.axes + b.axes)
             out.append(TStmt("EW", v, (a, b), dict(fn=e.op)))
         elif isinstance(e, Mask):
-            x = self.emit(e.x, ctx, out)
-            v = self.fresh("frag", x.axes + (e.row_axis, e.col_axis))
-            out.append(TStmt("EW", v, (x,), dict(fn="mask", row=e.row_axis, col=e.col_axis, row_map=e.row_map,
-                                                  col_map=e.col_map, window=e.window)))
+            v = self._mask(self.emit(e.x, ctx, out), e, out)
         elif isinstance(e, Concat):
             parts = tuple(a for a, _ in e.parts)
             if sum(self.kg.axes[a] for a in parts) != self.kg.axes[e.axis]:

@@ -75,9 +75,14 @@ def shift_parts(f, live):
     Accepts the raw form sub(y, R) and the canonical form add(y, neg(R)) (any term order)."""
     if not (isinstance(f, Unary) and f.fn in HOMOMORPHISMS):
         return None
-    x = f.x
+    shifted = _subtract_max(f.x, live)
+    return (f.fn, *shifted) if shifted is not None else None
+
+
+def _subtract_max(x, live):
+    """Read the score and normalizer from a raw or canonical max subtraction."""
     if isinstance(x, Binary) and x.op == "sub" and isinstance(x.b, Reduce) and x.b.id in live and x.b.op == "max":
-        return f.fn, x.a, x.b
+        return x.a, x.b
     terms = add_terms(x)
     negs = [t for t in terms if isinstance(t, Unary) and t.fn == "neg" and isinstance(t.x, Reduce)
             and t.x.id in live and t.x.op == "max"]
@@ -87,7 +92,7 @@ def shift_parts(f, live):
     if not rest:
         return None
     y = rest[0] if len(rest) == 1 else _add_chain(rest)
-    return f.fn, y, negs[0].x
+    return y, negs[0].x
 
 
 def _add_chain(ts):
