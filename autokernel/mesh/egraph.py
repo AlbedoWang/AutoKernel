@@ -269,20 +269,21 @@ class Extraction:
 
     def check(self, chosen, resident, aliases=None):
         available = {c: 1 for c in self.leaves}
-        selected = set()
         for op in chosen:
             for c in self.outputs.get(op, ()):
                 available[c] = available.get(c, 0) + 1
-                selected.add(c)
         for c, tensor in self.residents.items():
             available[c] = available.get(c, 0) + (tensor in resident)
         if any(n > 1 for n in available.values()):
             raise ValueError("extraction selects multiple definitions of one value")
-        parents = self._reuse_parents(aliases or {})
-        for alias, original in (aliases or {}).items():
-            if alias in self.sources and original in self.sources and not available.get(alias, 0) \
-                    and parents.get(alias) not in selected:
-                available[alias] = available.get(original, 0)
+        aliases = aliases or {}
+        parents = self._reuse_parents(aliases)
+        reuse = {alias for alias, original in aliases.items()
+                 if alias in self.sources and original in self.sources
+                 and not available.get(alias, 0) and available.get(original, 0) == 1}
+        while missing := {alias for alias in reuse if alias in parents and parents[alias] not in reuse}:
+            reuse.difference_update(missing)
+        available.update(dict.fromkeys(reuse, 1))
         need = set(self.required)
         need.update(c for op in chosen for c in self.inputs.get(op, ()))
         if any(available.get(c, 0) != 1 for c in need):
@@ -320,11 +321,17 @@ def window_sources(g, names):
     ex = g.extraction
     if ex is None:
         return {}
-    classes = [c for name in names for c in ex.outputs.get(name, ())]
-    if len(classes) != len(set(classes)):
-        raise Illegal("fusion window selects two definitions of one e-class")
-    produced = {t for name in names for t in g.op_by_name(name).outputs}
-    return {c: next(t for t in ex.sources[c] if t in produced) for c in classes}
+    bindings = {}
+    for name in names:
+        produced = set(g.op_by_name(name).outputs)
+        for cls in ex.outputs.get(name, ()):
+            if cls in bindings:
+                raise Illegal(f"fusion window selects two definitions of {cls}")
+            sources = produced.intersection(ex.sources[cls])
+            if len(sources) != 1:
+                raise Illegal(f"{name}: expected one output binding for {cls}")
+            bindings[cls], = sources
+    return bindings
 
 
 class EGraph:
