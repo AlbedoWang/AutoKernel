@@ -71,6 +71,23 @@ def _serial_state(g, op, tl, real, program, mover):
     need = {(r, s, t): with_axis(owned(g, step_layout(g, tl, t, s), r), tax[t], xr[r, s])
             for r in range(g.mesh.world) for s in range(T) for t in sp.arrive}
     home_tiles = [{t: owned(g, sp.ins_first[t], rank) for t in op.inputs} for rank in range(g.mesh.world)]
+    send_counts = {}
+    for row in program.steps.values():
+        for st in row:
+            owner = real.route == "owner" or st.s < 2 * c
+            for p in st.fetch:
+                source, = p.src
+                held = home_tiles[source][p.tensor] if owner else need[source, st.s - c, p.tensor]
+                copy = _copy(held, p.region)
+                if not ce:
+                    key = source, st.s, p.tensor
+                    send_counts[key] = send_counts.get(key, 0) + math.prod(copy["shape"])
+    send_capacity = [{} for _ in home_tiles]
+    for (source, _, tensor), count in send_counts.items():
+        dtype = g.tensors[tensor].dtype
+        capacity = send_capacity[source]
+        capacity[dtype] = max(capacity.get(dtype, 0), count)
+
     ranks = []
     for rank in range(g.mesh.world):
         home = home_tiles[rank]
@@ -81,12 +98,6 @@ def _serial_state(g, op, tl, real, program, mover):
                for s in range(T) for t in op.inputs}
         vals = {(s, o): with_axis(base[o], tax[o], xr[rank, s]) if tax[o] else base[o]
                 for s in range(T) for o in op.outputs}
-        for st in program.steps[rank]:
-            owner = real.route == "owner" or st.s < 2 * c
-            for p in st.fetch:
-                source, = p.src
-                held = home_tiles[source][p.tensor] if owner else need[source, st.s - c, p.tensor]
-                _copy(held, p.region)
         dense = {}
         for (s, t), reg in ins.items():
             if t not in sp.arrive or s < c:
@@ -103,6 +114,8 @@ def _serial_state(g, op, tl, real, program, mover):
 
         for t, shape in dense.items():
             alloc(f"dense:{t}", shape, g.tensors[t].dtype)
+        for dtype, count in sorted(send_capacity[rank].items()):
+            alloc(f"fetch:send:{dtype}", (count,), dtype)
         if T > c:
             for j, t in enumerate(sp.arrive):
                 for slot in range(B):

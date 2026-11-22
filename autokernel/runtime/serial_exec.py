@@ -201,6 +201,8 @@ class SerialExec:
                         if p.src == (rank,):
                             held = self.home[p.tensor] if owner else self.in_regions[previous, p.tensor]
                             sends.append((p.dst, RegionCopy(held, p.region), None if owner else previous % self.B))
+            for sends in self.fetch_plan.values():
+                sends.sort(key=lambda send: self.pos[send[0]])
         self.rc_in = {key: RegionCopy(self.home[key[1]], reg) for key, reg in self.in_regions.items()
                       if key[1] not in sp.arrive or key[0] < self.c}
         self.rc_in = {key: None if rc.identity else rc for key, rc in self.rc_in.items()}
@@ -241,6 +243,8 @@ class SerialExec:
 
         self.stage = {t: [alloc(f"stage:{j}:{slot}") for slot in range(self.B)]
                       for j, t in enumerate(sp.arrive)} if self.T > self.c else {}
+        self.fetch_send = {TORCH_DT[dtype]: alloc(name) for name, (_, dtype, _) in self.allocations.items()
+                           if name.startswith("fetch:send:")}
         self.acc = {o: alloc(f"acc:{j}").zero_() for j, o in enumerate(op.outputs) if f"acc:{j}" in self.allocations}
         self.dense_inputs = {t: alloc(f"dense:{t}") for t in op.inputs if f"dense:{t}" in self.allocations}
         self.raw_state = {name: alloc(f"contract:{name}") for name, *_ in self.raw_fields if self.site != "carry"}
@@ -284,13 +288,12 @@ class SerialExec:
                 self.carry_v = [views(p) for p in self.carry]
 
     # ------------------------------------------------------------------------------------------- comm
-    def _exchange(self, sends, recv, dt):
-        """one all_to_all_single over the D-group.  sends: [(member, flat tensor)]; recv: (member, flat out) | None.
-        A piece to myself is a local copy."""
+    def _exchange(self, sends, recv, dt, packed=None):
+        """One all_to_all_single. Sends are in subgroup rank order and may already share a packed buffer."""
         n = len(self.grp)
         ss, rs = [0] * n, [0] * n
         out_sends = []
-        for q, x in sorted(sends, key=lambda e: self.pos[e[0]]):
+        for q, x in sends:
             if q == self.rank:
                 recv[1].copy_(x)
                 recv = None
@@ -299,7 +302,14 @@ class SerialExec:
             out_sends.append(x)
         if recv is not None:
             rs[self.pos[recv[0]]] = recv[1].numel()
-        sb = out_sends[0] if len(out_sends) == 1 else (torch.cat(out_sends) if out_sends else torch.empty(0, dtype=dt, device=self.device))
+        if len(out_sends) == 1:
+            sb = out_sends[0]
+        elif packed is not None:
+            sb = packed[:sum(ss)]
+        elif out_sends:
+            sb = torch.cat(out_sends)
+        else:
+            sb = torch.empty(0, dtype=dt, device=self.device)
         rb = recv[1] if recv is not None else torch.empty(0, dtype=dt, device=self.device)
         dist.all_to_all_single(rb, sb, rs, ss, group=self.pg)
 
@@ -319,8 +329,21 @@ class SerialExec:
             if sends is None:
                 continue
             dst = self.stage[t][piece.slot] if piece is not None else None
-            flat = [(r, rc.take(ins[t] if slot is None else self.stage[t][slot]).contiguous().view(-1)) for r, rc, slot in sends]
-            self._exchange(flat, (recv, dst.view(-1)) if recv is not None else None, self.in_dt[t])
+            packed = self.fetch_send.get(self.in_dt[t])
+            flat, offset = [], 0
+            for r, rc, slot in sends:
+                source = ins[t] if slot is None else self.stage[t][slot]
+                target = None
+                if packed is not None and (len(sends) > 1 or not _is_view(rc)):
+                    count = math.prod(rc.shape)
+                    target = packed.narrow(0, offset, count).view(rc.shape)
+                    offset += count
+                value = rc.take(source, out=target)
+                if not value.is_contiguous():
+                    value = (value.contiguous() if packed is None
+                             else packed.narrow(0, 0, value.numel()).view(rc.shape).copy_(value))
+                flat.append((r, value.view(-1)))
+            self._exchange(flat, (recv, dst.view(-1)) if recv is not None else None, self.in_dt[t], packed=packed)
 
     # ------------------------------------------------------------------------------------------- compute
     def step_inputs(self, s, ins):
