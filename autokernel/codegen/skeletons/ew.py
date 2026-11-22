@@ -78,6 +78,11 @@ def ew_spec(kg, out_axes, dtypes=None, rread=(), lamport=(), world=2, mc=(), mcs
     lamport = tuple(lamport)
     mc, mcst = tuple(mc), tuple(mcst)
     roots = list(kg.outputs.items()) + list(kg.stats.items())
+    # the statement printer (source) emits pointwise ops, reductions and masks; a concat / restrict (an MLA key's
+    # nope | rope parts) is not one of its forms
+    other = {type(n).__name__ for n in walk([e for _, e in roots]) if not isinstance(n, (Binary, Const, Mask, Reduce, Tensor, Unary))}
+    if other:
+        raise EwError(", ".join(sorted(other)))
     nodes = list(walk([e for _, e in roots]))
     if any(isinstance(n, Mask) for n in nodes):
         raise EwError("mask")
