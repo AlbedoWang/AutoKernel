@@ -940,11 +940,20 @@ class Lowering:
                 # The selected serial program shares the host scheduler with row and ordinary transfer programs.
                 from autokernel.search.export import tiling_to_json
                 from autokernel.mesh.frag import frag_to_json
+                from autokernel.mesh.ledger import serial_scratch
                 desc = dict(frag.body.args)
                 sr = desc["step_real"]
                 args.update(tiling=tiling_to_json(til),
                             step_real=dict(route=sr.route, merge_site=sr.merge_site, mover=desc["mover"]),
                             frag=frag_to_json(frag))
+                for space, size in serial_scratch(frag).items():
+                    if not size:
+                        continue
+                    name = f"serial:{space}"
+                    bid = f"WS:{name}"
+                    if bid not in self.bufs or self.bufs[bid].nbytes < size:
+                        self.bufs[bid] = Buffer(bid, (size // 4,), "int32", (0, self.S - 1), "state", space)
+                    args.setdefault("workspace", {})[name] = bid
                 sp_ = frag.steps.plan
                 if desc["ce"] or desc["ce_push"]:
                     # Selected CE pulls require materialized peer tiles; owner_acc partials use declared symmetric

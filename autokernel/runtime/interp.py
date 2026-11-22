@@ -419,9 +419,7 @@ class Interpreter:
                           symm=self.symm if ce_push else None, scratch=scratch, frag=frag)
 
     def _build_serials(self):
-        """every serial op built up front, all on one shared working memory (serial_exec.Scratch): a sizing pass,
-        one allocation (the largest op's need, reported as arena_bytes["serial"]), then every op binds to it.  Per-op
-        buffers would add up over a whole model's layers (one serial op per layer), outside the plan's memory"""
+        """Bind every serial op to the shared workspaces reserved in the plan's arenas."""
         ser = [t for t in self.plan.tasks if t.kind == "serial" or
                (t.kind == "steps" and t.id in self.op_frags and self.op_frags[t.id].steps is not None
                 and self.op_frags[t.id].steps.source == "serial")]
@@ -440,10 +438,28 @@ class Interpreter:
         actual = dict(local=sc.need, symm=sc.sym_need, flags=4 * sc.flag_need)
         if any(size > max(b[space] for b in declared) for space, size in actual.items()):
             raise ValueError(f"serial workspace exceeds its fragment declarations: {actual}")
-        sc.materialize()
+        bindings = {}
+        for t in ser:
+            for space in actual:
+                bid = t.args.get("workspace", {}).get(f"serial:{space}")
+                if bid is not None and bindings.setdefault(space, bid) != bid:
+                    raise ValueError(f"{t.id}: serial {space} workspace has more than one owner")
+        arena = None
+        if bindings:
+            arena = {}
+            peers = {"symm": self.peer_buf, "flags": self.peer_flags}
+            for space, size in actual.items():
+                if not size:
+                    continue
+                bid = bindings.get(space)
+                if bid is None or self.offsets[bid][0] != space or self.buf[bid].numel() * self.buf[bid].element_size() < size:
+                    raise ValueError(f"serial {space} workspace does not cover its required {size} bytes")
+                arena[space] = self.buf[bid], peers.get(space, {}).get(bid, {})
+        sc.materialize(arena)
         for ex in cache.values():
             ex._alloc()
-        self.arena_bytes["serial"] = sc.nbytes
+        if arena is None:
+            self.arena_bytes["serial"] = sc.nbytes
 
     def run_serial(self, t):
         """a mesh-level serial op (runtime/serial_exec.py): built at init (_build_serials)"""

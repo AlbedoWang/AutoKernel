@@ -56,9 +56,11 @@ def serial_scratch(frag):
     """
     sizes = dict(local=0, symm=0, flags=0)
     if frag is not None and frag.steps is not None and frag.steps.source == "serial":
-        from autokernel.runtime.alloc import ALIGN
+        from autokernel.runtime.alloc import _ceil
         bound = {a[0] for a in dict(frag.body.args).get("allocations", ())}
         for b in frag.buffers:
             if b.live == ("run",) and b.name not in bound:
-                sizes[b.space] += ((b.bytes + ALIGN - 1) // ALIGN * ALIGN) if b.space == "local" else b.bytes
+                sizes[b.space] += _ceil(b.bytes) if b.space == "local" else b.bytes
+        for space in ("symm", "flags"):
+            sizes[space] = _ceil(sizes[space])
     return sizes

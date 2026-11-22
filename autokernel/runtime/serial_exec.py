@@ -23,8 +23,8 @@ class Scratch:
     stream and every run is fenced at both ends (the transfer streams wait for compute at the start, compute waits
     for both at the end); a ce_push run starts with a cross-rank barrier before transfers and work,
     which no rank reaches before its previous run finished, so no peer pushes into the shared receive slots while a
-    rank still reads them.  Each instance carves its buffers from offset 0.  Sizing pass first (meta tensors: no
-    memory), then materialize() allocates once, then every instance binds (SerialExec._alloc again)."""
+    rank still reads them. Each instance carves its buffers from offset 0. A sizing pass establishes the views before
+    the shared backing is bound and each instance rebinds its views."""
     ALIGN = 256
 
     def __init__(self, device, symm=None):
@@ -33,10 +33,11 @@ class Scratch:
         self.sym_peers, self.fl, self.fl_peers = {}, None, {}
         self.need = self.sym_need = self.flag_need = 0
         self.off = 0
+        self.bound = False
 
     @property
     def sizing(self):
-        return self.local is None
+        return not self.bound
 
     def begin(self):
         self.off = 0
@@ -67,12 +68,23 @@ class Scratch:
             return None, {}
         return self.fl[:n], {r: v[:n] for r, v in self.fl_peers.items()}
 
-    def materialize(self):
-        self.local = torch.empty(max(self.need, 1), dtype=torch.uint8, device=self.device)
-        if self.sym_need:
-            self.sym, self.sym_peers = self.symm.tensor((self.sym_need,), torch.uint8)
-        if self.flag_need:
-            self.fl, self.fl_peers = self.symm.flags(self.flag_need)
+    def materialize(self, arena=None):
+        if arena is None:                       # direct callers and plans with no arena bindings
+            self.local = torch.empty(max(self.need, 1), dtype=torch.uint8, device=self.device)
+            if self.sym_need:
+                self.sym, self.sym_peers = self.symm.tensor((self.sym_need,), torch.uint8)
+            if self.flag_need:
+                self.fl, self.fl_peers = self.symm.flags(self.flag_need)
+        else:
+            if "local" in arena:
+                self.local = arena["local"][0].view(torch.uint8)
+            if "symm" in arena:
+                value, peers = arena["symm"]
+                self.sym = value.view(torch.uint8)
+                self.sym_peers = {r: v.view(torch.uint8) for r, v in peers.items()}
+            if "flags" in arena:
+                self.fl, self.fl_peers = arena["flags"]
+        self.bound = True
 
     @property
     def nbytes(self):
