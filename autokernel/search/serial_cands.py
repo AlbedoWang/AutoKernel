@@ -46,22 +46,23 @@ def serial_candidates(g: Graph, op, tl, seg, m, tab, space, cal=1.0, best_plain=
                     frag = serial_frag(g, op, tl, StepReal(route, site), mv)
                 except Illegal:
                     continue
-                choices = [] if prune_lib else [(frag, None, None)]
+                choices = [] if prune_lib else [(frag, None, None, None)]
                 if space.general_engine and not dict(frag.env)["lib_only"]:
                     try:
                         if site not in carried:
                             carried[site] = carried_spec(g, op, frag, m)
                         variant = carried[site]
                         if variant is not None:
-                            gen, compute = carry_frag(g, frag, variant, m)
-                            choices.append((gen, compute, variant[1]["fn"]))
+                            gen, compute, finish = carry_frag(g, frag, variant, m)
+                            key = variant.spec["fn"] if variant.finalize is None else (variant.spec["fn"], variant.finalize["fn"])
+                            choices.append((gen, compute, key, finish))
                     except Illegal:
                         pass
-                for chosen, compute, body_key in choices:
+                for chosen, compute, body_key, finish in choices:
                     B = dict(chosen.body.args)["B"]
                     try:
                         t, link, _ = serial_time(g, op, tl, chosen.steps.plan, real, m, tab, B=B,
-                                                 program=chosen.steps, compute=compute, body_key=body_key)
+                                                 program=chosen.steps, compute=compute, body_key=body_key, finish=finish)
                     except Illegal:
                         continue
                     ins, outs = ({p.tensor: p.layout for p in ports in (chosen.ins, chosen.outs)})

@@ -71,7 +71,8 @@ def state_bytes(g, tl, sp, o):
     return 4 * (n + extra)
 
 
-def serial_time(g: Graph, op: Op, tl: Tiling, sp: StepPlan, real, m, tab, B=2, program=None, compute=None, body_key=None):
+def serial_time(g: Graph, op: Op, tl: Tiling, sp: StepPlan, real, m, tab, B=2, program=None, compute=None, body_key=None,
+                finish=None):
     """(seconds, link seconds, staging bytes) of a step-granular serial op.  real: the Real of
     its step transfers (mover ce | sm_copy | nccl, route, merge_site).  The step program (mesh/steps.derive_program)
     gives every rank's pieces per step; the step's work is its library kernel (plus the fold of its result into the
@@ -91,7 +92,7 @@ def serial_time(g: Graph, op: Op, tl: Tiling, sp: StepPlan, real, m, tab, B=2, p
     push_mover = "nccl" if (real.mover == "nccl" or site == "carry") else cm
     if compute is None:
         compute = _library_compute(g, op, tl, sp, P, m, tab)
-    worst, link = program_time(P, m, compute, fetch_mover, push_mover, B=B, n=n)
+    worst, link = program_time(P, m, compute, fetch_mover, push_mover, B=B, n=n, finish=finish)
     staging = B * sum(bytes_local(g, sp.ins_first[t]) // sp.chunks for t in sp.arrive)
     key = serial_key(g, op, tl, P, fetch_mover, push_mover, B, body_key)
     meas = measured_program(key)

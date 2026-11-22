@@ -113,7 +113,7 @@ def occupies_sm(mover):
     return mover == "nccl"
 
 
-def program_time(P, m, comp, fetch_mover, push_mover=None, B=2, n=2, fixed=0.0):
+def program_time(P, m, comp, fetch_mover, push_mover=None, B=2, n=2, fixed=0.0, finish=None):
     """(seconds, link seconds) of step program P.  comp: rank -> [seconds of each step's work] (host engine: incl.
     its kernel's launch; kernel engine: the step's share of the body); n: ranks of the group the pieces move in (an
     NCCL piece is priced as the all-to-all moving the same volume into each rank)"""
@@ -121,7 +121,11 @@ def program_time(P, m, comp, fetch_mover, push_mover=None, B=2, n=2, fixed=0.0):
     worst, link = 0.0, 0.0
     for r, steps in P.steps.items():
         fetch = [sum(piece_time(m, fetch_mover, p.nbytes, n) for p in st.fetch) for st in steps]
-        push = [sum(piece_time(m, push_mover, p.nbytes, n) for p in st.deliver) for st in steps]
+        if P.source == "serial" and push_mover == "nccl":
+            # A serial delivery exchanges one packed buffer, even when it holds several fields.
+            push = [piece_time(m, push_mover, sum(p.nbytes for p in st.deliver), n) if st.deliver else 0.0 for st in steps]
+        else:
+            push = [sum(piece_time(m, push_mover, p.nbytes, n) for p in st.deliver) for st in steps]
         c = list(comp[r])
         link = max(link, sum(fetch) + sum(push))
         if occupies_sm(fetch_mover):
@@ -130,7 +134,7 @@ def program_time(P, m, comp, fetch_mover, push_mover=None, B=2, n=2, fixed=0.0):
         if occupies_sm(push_mover):
             c = [a + b for a, b in zip(c, push)]
             push = [0.0] * len(c)
-        worst = max(worst, timeline(fetch, c, push, B))
+        worst = max(worst, timeline(fetch, c, push, B) + (finish[r] if finish is not None else 0.0))
     return worst + fixed, link
 
 

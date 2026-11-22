@@ -158,6 +158,7 @@ class Emitter:
         self.inputs = list(kg.inputs)
         self.outputs = [st.attr["tensor"] for st in P.all_stmts() if st.op == "STORE"]
         self.nmask = 0
+        self.position_regions = []      # (logical axis, base slot, interval count)
         self.lamport = set()            # inputs read through the Lamport exchange (slot chosen once per launch)
         self.split_axis = P.split[0] if P.split else None
 
@@ -412,6 +413,16 @@ class Emitter:
                 g = f"({self.offset_var(a, ctx)} + c_{a})"
                 if mp[0] == "block":
                     return f"({g} + {int(mp[1])}LL + p.base[{slot}])"
+                if mp[0] == "regions":
+                    count = int(mp[1])
+                    base = 2 * self.nmask
+                    self.nmask += count
+                    self.position_regions.append((a, base, count))
+                    delta = f"p.base[{base + 2 * count - 1}]"
+                    for i in range(count - 2, -1, -1):
+                        at = base + 2 * i
+                        delta = f"({g} < p.base[{at}] ? p.base[{at + 1}] : {delta})"
+                    return f"({g} + {delta})"
                 C, W, dev = int(mp[1]), int(mp[2]), int(mp[3])
                 return f"(({g}) < {C} ? {dev * C}LL + ({g}) : {(2 * W - 1 - dev) * C}LL + ({g}) - {C}) + p.base[{slot}]"
             win = st.attr.get("window")
@@ -1194,6 +1205,8 @@ def program_spec(P, storage=None, src_modes=None, dst_modes=None):
     from autokernel.kernel.kstats import analyze_program
     spec["selection"] = asdict(em.selection)
     spec["stats"] = asdict(analyze_program(P, em.selection, em.smem, 4 * em.ws_floats))
+    if em.position_regions:
+        spec["position_regions"] = tuple(em.position_regions)
     contracts = {n: asdict(progress_contract(spec, n)) for n, mode in spec["dst_modes"].items() if mode == "progress"}
     if contracts:
         spec["contracts"] = contracts

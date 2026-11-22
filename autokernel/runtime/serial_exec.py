@@ -125,10 +125,16 @@ class SerialExec:
             stat, = (o for o in op.outputs if o in op.stats)
             self.normalized = value, stat
         self.members = {f.digest: f for f in desc["members"]}
-        self.generated = any(f.body.impl == "gen" for f in self.members.values())
+        generated = next((dict(f.body.args) for f in self.members.values() if f.body.impl == "gen"), None)
+        self.generated = generated is not None
+        self.raw_fields = () if generated is None else generated.get("fields", ())
+        self.finalizer = None if generated is None else generated.get("finalize")
+        self.finalize_ports = () if self.finalizer is None else generated["carry"]
+        self.generated_sms = 0 if generated is None else generated["sms"]
         self.generated_kernels = {}
         self.tl, self.real = desc["tiling"], desc["step_real"]
         state = dict(desc["ranks"][rank])
+        self.mask_bases = state.get("mask_bases", ())
         self.sp = sp = frag.steps.plan
         self.steps = frag.steps.steps[rank]
         self.incoming = {st.s: tuple(p for source in frag.steps.steps.values() for p in source[st.s].deliver
@@ -209,6 +215,11 @@ class SerialExec:
                       for j, t in enumerate(sp.arrive)} if self.T > self.c else {}
         self.acc = {o: alloc(f"acc:{j}").zero_() for j, o in enumerate(op.outputs) if f"acc:{j}" in self.allocations}
         self.dense_inputs = {t: alloc(f"dense:{t}") for t in op.inputs if f"dense:{t}" in self.allocations}
+        self.raw_state = {name: alloc(f"contract:{name}") for name, *_ in self.raw_fields if self.site != "carry"}
+        self.finish_values = {o: alloc(f"finish:{o}") for o in op.outputs if f"finish:{o}" in self.allocations}
+        if self.finish_values:
+            self.rc_finish = {(j, o): RegionCopy(self.fin_reg[o], self.val_region(o, self.T - self.c + j))
+                              for j in range(self.c) for o in self.finish_values}
         if not self.generated:
             values = {o: alloc(f"work:{j}") for j, o in enumerate(op.outputs)}
             self.work_values = {st.s: {o: values[o][:math.prod(_shape(self.val_region(o, st.s)))].view(
@@ -220,10 +231,8 @@ class SerialExec:
         if self.packed:
             def views(flat):
                 return {o: flat[a: a + math.prod(shape)].view(shape) for o, a, shape in self.packed}
-            self.pack = [alloc("pack:0"), alloc("pack:1")]
-            self.pack_dt = self.pack[0].dtype
-            self.pack_v = [views(p) for p in self.pack]
             self.rx = alloc("rx")
+            self.pack_dt = self.rx.dtype
             self.rx_v = views(self.rx)
             self._views, self.pack_n = views, self.rx.numel()
             if self.ce_push:
@@ -236,6 +245,8 @@ class SerialExec:
                     self.rx_all, self.rx_peers = self.symm.tensor(shape, TORCH_DT[dtype])
                     self.fl_mine, self.fl_peers = self.symm.flags(nf)
             if self.site == "owner_acc":
+                self.pack = [alloc("pack:0"), alloc("pack:1")]
+                self.pack_v = [views(p) for p in self.pack]
                 self.rc_own = {(j, o): RegionCopy(self.fin_reg[o], with_axis(self.fin_reg[o], self.tax[o], self.xr(j)))
                                for j in range(self.c) for o in self.partials}
             else:
@@ -299,25 +310,29 @@ class SerialExec:
         return out
 
     def _run_carried(self, step, leaf, inputs):
-        import ctypes
-        from autokernel.codegen.general import adapter_words, compile_spec
-
         body = dict(leaf.body.args)
-        spec = body["spec"]
-        state = self.acc if self.accs else self.carry_v[step.s % self.c]
+        state = self.carry_v[step.s % self.c] if self.site == "carry" else self.raw_state if self.raw_fields else self.acc
         inputs, outputs = dict(inputs), {}
         for field, source, destination in body["carry"]:
             if field not in step.work.state:
                 raise ValueError(f"{self.op.name}: Work does not own carried field {field}")
             inputs[source] = outputs[destination] = state[field]
-        k = self.generated_kernels.get(leaf.digest)
+        self._launch_generated(body["spec"], inputs, outputs, self.mask_bases[step.s] if self.mask_bases else ())
+
+    def _launch_generated(self, spec, inputs, outputs, bases=()):
+        import ctypes
+        from autokernel.codegen.general import adapter_words, compile_spec
+
+        key = spec["fn"]
+        k = self.generated_kernels.get(key)
         if k is None:
-            k = self.generated_kernels[leaf.digest] = compile_spec(spec)
+            k = self.generated_kernels[key] = compile_spec(spec)
         ins, outs = spec["inputs"], spec["outputs"]
         ptrs = [inputs[n].data_ptr() for n in ins] + [outputs[n].data_ptr() for n in outs] + [0, 0]
         ptrs += adapter_words(ins, outs)
         ptrs = (ctypes.c_ulonglong * len(ptrs))(*ptrs)
-        rc = k["launch"](ptrs, None, 0, min(spec["grid"], body["sms"]), torch.cuda.current_stream().cuda_stream)
+        words = (ctypes.c_longlong * len(bases))(*bases) if bases else None
+        rc = k["launch"](ptrs, words, len(bases), min(spec["grid"], self.generated_sms), torch.cuda.current_stream().cuda_stream)
         if rc:
             raise RuntimeError(f"{self.op.name}: carried kernel launch returned {rc}")
 
@@ -412,6 +427,12 @@ class SerialExec:
     def begin(self, outs):
         self.outs = outs
         site = self.site
+        if self.raw_fields:
+            states = self.carry_v if site == "carry" else (self.raw_state,)
+            for state in states:
+                for name, _, _, kind in self.raw_fields:
+                    state[name].fill_(-math.inf if kind == "max" else 0.0)
+            return
         stat = self.normalized[1] if self.normalized else None
         for o, a in self.acc.items():
             a.fill_(-math.inf if o == stat else 0.0)
@@ -425,6 +446,15 @@ class SerialExec:
 
     def finish(self):
         outs = self.outs
+        if self.finalizer is not None:
+            states = self.carry_v if self.site == "carry" else (self.raw_state,)
+            for j, state in enumerate(states):
+                inputs = {source: state[field] for field, source, _ in self.finalize_ports}
+                values = self.finish_values or outs
+                self._launch_generated(self.finalizer, inputs, values)
+                for o in self.finish_values:
+                    self.rc_finish[j, o].put(outs[o], values[o])
+            return
         for o in self.accs:
             outs[o].copy_(self.acc[o].reshape(outs[o].shape))
         if self.site == "owner_acc":

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import math
-from dataclasses import replace
+from dataclasses import dataclass, replace
 
 from autokernel.mesh.ir import Illegal
 from autokernel.mesh.regions import _runs, intersect, owned, with_axis
@@ -12,6 +12,19 @@ from autokernel.mesh.transfer import derive_transfer
 
 def _shape(region):
     return tuple(sum(hi - lo for lo, hi in ranges) for _, ranges in region)
+
+
+def _logical_region(g, region):
+    """Expand each physical dimension's runs into their logical-axis ranges."""
+    out = {}
+    for axis, spans in region:
+        lead, *tail = g.leaf_axes(axis)
+        stride = math.prod(g.axes[a].size for a in tail)
+        if any(lo % stride or hi % stride for lo, hi in spans):
+            raise Illegal("packed carry interval cuts a composite axis")
+        out[lead] = tuple((lo // stride, hi // stride) for lo, hi in spans)
+        out.update((a, ((0, g.axes[a].size),)) for a in tail)
+    return out
 
 
 def _copy(tile, sub):
@@ -154,8 +167,109 @@ def _serial_state(g, op, tl, real, program, mover):
                 x_ranges=tuple(tuple(xr[r, s] for s in range(T)) for r in range(g.mesh.world)))
 
 
+@dataclass(frozen=True)
+class CarriedKernel:
+    seconds: float
+    spec: dict
+    state: tuple
+    fields: tuple = ()            # (state key, named axes, shape, identity kind)
+    finalize: dict | None = None
+    finalize_seconds: float = 0.0
+    bases: tuple = ()             # rank -> step -> packed mask position words
+
+
+def _regional_positions(g, kg, desc, masks):
+    """Project the frozen physical regions back to logical mask axes."""
+    from autokernel.kernel.expr import Mask, replace as replace_expr
+    axes = {a for m in masks for a in (m.row_axis, m.col_axis)}
+    layouts = {}
+    for name, port in kg.inputs.items():
+        i, shape = 0, []
+        for ax in g.tensors[name].axes:
+            leaves = g.leaf_axes(ax)
+            shape.append((ax, port.axes[i:i + len(leaves)], leaves))
+            i += len(leaves)
+        if i != len(port.axes):
+            raise Illegal("regional input storage rank differs from the lowered operand")
+        layouts[name] = tuple(shape)
+    ranks = []
+    for rec, steps in zip(desc["ranks"], desc["x_ranges"]):
+        by_step = [dict() for _ in steps]
+        for (s, tensor), region in dict(rec)["in_regions"]:
+            expected = layouts[tensor]
+            if tuple(a for a, _ in region) != tuple(a for a, _, _ in expected):
+                raise Illegal("regional input storage order differs from the lowered operand")
+            for (_, rs), (_, logical, physical) in zip(region, expected):
+                if sum(hi - lo for lo, hi in rs) != math.prod(kg.axes[a] for a in logical):
+                    raise Illegal("regional input size differs from the lowered operand")
+                for axis in axes.intersection(logical):
+                    if axis != logical[0]:
+                        raise Illegal("a regional mask axis must lead its physical dimension")
+                    stride = math.prod(g.axes[a].size for a in physical[1:])
+                    if any(lo % stride or hi % stride for lo, hi in rs):
+                        raise Illegal("a regional mask interval cuts a composite row")
+                    spans = tuple((lo // stride, hi // stride) for lo, hi in rs)
+                    if sum(hi - lo for lo, hi in spans) != kg.axes[axis]:
+                        raise Illegal("a regional mask must cover the local logical axis")
+                    prev = by_step[s].setdefault(axis, spans)
+                    if prev != spans:
+                        raise Illegal("multiple positions for one logical mask axis")
+        if any(set(step) != axes for step in by_step):
+            raise Illegal("regional mask axis has no input region")
+        ranks.append(tuple(by_step))
+    if not masks:
+        return kg, ()
+    count = {a: max(len(step[a]) for rank in ranks for step in rank) for a in axes}
+    if any(m.row_map != ("block", 0) or m.col_map != ("block", 0) for m in masks):
+        raise Illegal("mask already carries a non-global position map")
+    bound = {m.id: Mask(m.x, m.row_axis, m.col_axis, ("regions", count[m.row_axis]),
+                        ("regions", count[m.col_axis]), m.window) for m in masks}
+    roots = dict(zip(kg.roots, replace_expr(list(kg.roots.values()), bound)))
+    return replace(kg, outputs={n: roots[n] for n in kg.outputs}, stats={n: roots[n] for n in kg.stats}), tuple(ranks)
+
+
+def _position_words(spec, ranks):
+    if not ranks:
+        return ()
+    ports = spec.get("position_regions", ())
+    out = []
+    for rank in ranks:
+        row = []
+        for step in rank:
+            words = [0] * spec["nbase"]
+            for axis, at, count in ports:
+                pos, pairs = 0, []
+                for lo, hi in step[axis]:
+                    pairs.append((pos + hi - lo, lo - pos))
+                    pos += hi - lo
+                for i, (end, delta) in enumerate(pairs + [pairs[-1]] * (count - len(pairs))):
+                    words[at + 2 * i:at + 2 * i + 2] = (end, delta)
+            row.append(tuple(words))
+        out.append(tuple(row))
+    return tuple(out)
+
+
+def _carried_finalize(program, stage, denominator):
+    from autokernel.kernel.tir import TStmt, TVal
+
+    post = [st for st in stage.post if st.op != "STORE"]
+    epi = post + program.epi
+    if any(st.op not in ("CONST", "EW", "STORE") for st in epi):
+        return None
+    state = list(stage.pre)
+    total, = (st.out for st in state if st.out.name == denominator)
+    zero = TVal("carry_zero", "frag", ())
+    empty = TVal("carry_empty", "frag", total.axes)
+    safe = TVal("carry_total", "frag", total.axes)
+    state.extend((TStmt("CONST", zero, attr={"value": 0.0}), TStmt("EW", empty, (total, zero), {"fn": "eq"}),
+                  TStmt("EW", safe, (total, empty), {"fn": "add"})))
+    epi = state + [replace(st, args=tuple(safe if a.name == denominator else a for a in st.args)) for st in epi]
+    inputs = {st.attr["tensor"]: program.kg.inputs[st.attr["tensor"]] for st in stage.pre}
+    return replace(program, kg=replace(program.kg, inputs=inputs), stages=[], epi=epi)
+
+
 def carried_spec(g, op, frag, machine):
-    """Construct a regional kernel for outputs that are already raw sum fields."""
+    """Construct a regional update and, for normalized fields, a separate finalizer."""
     from autokernel.codegen.general import EngineError, program_spec
     from autokernel.kernel.cost import kernel_time
     from autokernel.kernel.enum_kernel import enumerate_plans
@@ -163,64 +277,97 @@ def carried_spec(g, op, frag, machine):
     from autokernel.kernel.lower_ops import _leaf_axes, lower
     from autokernel.kernel.lower_plan import lower_plan
 
+    from autokernel.codegen.fold import normalized_fields
+    from autokernel.kernel.expr import walk
+
     desc = dict(frag.body.args)
     sp = frag.steps.plan
     rule = set(sp.out_rule.values())
     if (rule != {"accumulate"} and (rule != {"partial"} or desc["step_real"].merge_site != "carry")):
         return None
-    if desc.get("merge_contract") is not None or any(g.tensors[t].dtype != "bf16" for t in op.inputs):
+    normalized = desc.get("merge_contract") is not None
+    if any(g.tensors[t].dtype != "bf16" for t in op.inputs):
         return None
+    axes = {sp.axis} if rule == {"accumulate"} else set(sp.partial_axis.values())
+    if len(axes) != 1:
+        return None
+    fold_axis, = axes
     widths = {sum(hi - lo for lo, hi in reg) for row in desc["x_ranges"] for reg in row}
     if len(widths) != 1 or not min(widths):
         return None
     tl = desc["tiling"].base()
     kg = lower(g, [op.name], {op.name: tl})
-    if (kg.grouped or sp.axis not in kg.axes or set(kg.roots) != set(op.outputs)
-            or any(not isinstance(r, Reduce) or r.op != "sum" or r.axis != sp.axis for r in kg.roots.values())
-            or any(isinstance(n, (Mask, Concat, Restrict)) for n in kg.nodes())):
+    nodes = list(walk(kg.roots.values()))
+    if (kg.grouped or sp.axis not in kg.axes or fold_axis not in kg.axes or set(kg.roots) != set(op.outputs)
+            or set(kg.inputs) != set(op.inputs) or any(isinstance(n, (Concat, Restrict)) for n in nodes)):
+        return None
+    if not normalized and any(not isinstance(r, Reduce) or r.op != "sum" or r.axis != fold_axis for r in kg.roots.values()):
         return None
     width = next(iter(widths))
     sizes = dict(kg.axes, **{sp.axis: width})
     kg = replace(kg, axes=sizes, key=f"{kg.key}:{sp.axis}:{width}")
-    # Confirm the named-axis ordering against the actual regional views, including composite ports.
+    storage = {t: _leaf_axes(g, t) for t in op.outputs}
     for rec in desc["ranks"]:
-        saved = dict(rec)
-        for direction in ("in_regions", "val_regions"):
-            for (_, tensor), region in saved[direction]:
-                axes = _leaf_axes(g, tensor)
-                if any(a not in sizes for a in axes):
-                    return None
-                shape = tuple(math.prod(sizes[a] for a in g.leaf_axes(ax)) for ax, _ in region)
-                if _shape(region) != shape:
-                    return None
-    if any(tuple(bt.axes) != _leaf_axes(g, t) for t, bt in kg.inputs.items()):
+        for (_, tensor), region in dict(rec)["val_regions"]:
+            if any(a not in sizes for a in storage[tensor]):
+                return None
+            if _shape(region) != tuple(math.prod(sizes[a] for a in g.leaf_axes(ax)) for ax, _ in region):
+                return None
+    masks = [n for n in nodes if isinstance(n, Mask)]
+    if len(masks) > 1 or masks and not normalized:
         return None
-    hooks = (f"carry_in:{sp.axis}", f"carry_out:{sp.axis}")
-    plans = enumerate_plans(kg, machine, hooks=hooks, quick=True, warp=True, topk=2)
+    kg, positions = _regional_positions(g, kg, desc, masks)
+    hooks = (f"carry_in:{fold_axis}", f"carry_out:{fold_axis}")
+    plans = enumerate_plans(kg, machine, hooks=hooks, quick=True, warp=True, topk=2,
+                            required_tile="T6" if normalized else None)
     best = None
     for entry in plans.kept:
         plan = entry.plan
         if plan.engine != "warp" or plan.split > 1:
             continue
         program = lower_plan(plan)
-        stage = next(s for s in program.stages if s.axis == sp.axis)
-        direct = {st.out.name for st in program.all_stmts() if st.op == "LOAD"}
-        if any(v.name not in direct for st in program.all_stmts() if st.op == "MMA" for v in st.args):
+        if len(program.stages) != 1 or program.stages[0].axis != fold_axis:
             continue
-        if (any(f.kind != "sum" or f.norm for f in stage.fields)
-                or len(program.epi) != len(op.outputs) or any(st.op != "STORE" for st in program.epi)
-                or any(st.op != "STORE" for st in stage.post)):
-            continue
-        names = {st.args[0].name: st.attr["tensor"] for st in program.epi}
-        if len(names) != len(stage.fields) or any(f.name not in names or f.axes != _leaf_axes(g, names[f.name]) for f in stage.fields):
-            continue
+        stage = program.stages[0]
+        finish, fields = None, ()
+        if normalized:
+            if {st.attr["tensor"] for st in program.epi if st.op == "STORE"} != set(op.outputs):
+                continue
+            try:
+                maximum, denominator, value = normalized_fields(stage.contract)
+            except ValueError:
+                continue
+            if value is None or {f.name for f in stage.fields} != {a.name for a in (maximum, denominator, value)}:
+                continue
+            finish = _carried_finalize(program, stage, denominator.name)
+            if finish is None:
+                continue
+            names = {f.name: f"field:{i}" for i, f in enumerate(stage.fields)}
+            fields = tuple((names[f.name], f.axes, tuple(sizes[a] for a in f.axes), f.kind) for f in stage.fields)
+        else:
+            direct = {st.out.name for st in program.all_stmts() if st.op == "LOAD"}
+            if any(v.name not in direct for st in program.all_stmts() if st.op == "MMA" for v in st.args):
+                continue
+            if (any(f.kind != "sum" or f.norm for f in stage.fields)
+                    or len(program.epi) != len(op.outputs) or any(st.op != "STORE" for st in program.epi)
+                    or any(st.op != "STORE" for st in stage.post)):
+                continue
+            names = {st.args[0].name: st.attr["tensor"] for st in program.epi}
+            if len(names) != len(stage.fields) or any(f.name not in names or f.axes != storage[names[f.name]] for f in stage.fields):
+                continue
         state = tuple((names[f.name], f"carry_in:{f.name}", f"carry_out:{f.name}") for f in stage.fields)
-        program = replace(program, epi=[])
+        update = replace(stage, post=[st for st in stage.post if st.op == "STORE"])
+        if normalized and any(st.op == "STORE" for st in stage.body):
+            continue
         try:
-            spec = program_spec(program)
+            spec = program_spec(replace(program, stages=[update], epi=[]))
             seconds, _ = kernel_time(plan, machine, spec=spec)
+            if normalized and "T6" not in spec["selection"]["tiles"]:
+                continue
+            finish_spec = program_spec(finish, storage) if finish is not None else None
+            finish_seconds = kernel_time(plan, machine, spec=finish_spec)[0] if finish_spec else 0.0
         except (Illegal, EngineError):
             continue
-        if best is None or seconds < best[0]:
-            best = seconds, spec, state
+        if best is None or seconds * sp.T + finish_seconds < best.seconds * sp.T + best.finalize_seconds:
+            best = CarriedKernel(seconds, spec, state, fields, finish_spec, finish_seconds, _position_words(spec, positions))
     return best

@@ -115,7 +115,7 @@ QUICK_STAGES = (2, 3, 4)
 
 
 def enumerate_plans(kg: KernelGraph, m, hooks=(), arch_name="sm90", frozen=(), sms=None, topk=TOPK,
-                    stages_opts=STAGES, cta_opts=CTA_OPTS, quick=False, warp=False):
+                    stages_opts=STAGES, cta_opts=CTA_OPTS, quick=False, warp=False, required_tile=None):
     """quick: the first pricing round of the outer search -- pipeline depth {2, 4}, GM swizzle only 8 when two
     grid axes, persistent only (a non-persistent twin differs by launch quantization only).  warp: also construct
     and price the general emitter's actual selection, independently of WGMMA/TMA feasibility."""
@@ -199,12 +199,12 @@ def enumerate_plans(kg: KernelGraph, m, hooks=(), arch_name="sm90", frozen=(), s
                             for st in structs:
                                 plan = derive(kg, gpu, cta, hooks=hooks, stages=st, frozen_params=frozen)
                                 feas = check(plan, arch_name, smem_sm=m.gpu.smem_sm)
-                                if feas.ok:
+                                if feas.ok and required_tile is None:
                                     t, det = kernel_time(plan, m, arch_name, feas)
                                     counts["feasible"] += 1
                                     key = _struct_key(plan)
                                     by_struct[key].append(Candidate(plan, t, det, feas.smem, feas.regs, key))
-                                else:
+                                elif not feas.ok:
                                     counts["infeasible"] += 1
                                     counts["infeasible:" + feas.reasons[0].split()[0]] += 1
                                 if warp and not kg.grouped:
@@ -222,6 +222,8 @@ def enumerate_plans(kg: KernelGraph, m, hooks=(), arch_name="sm90", frozen=(), s
                                     try:
                                         program = lower_plan(plan)
                                         selection = select(program)
+                                        if required_tile is not None and required_tile not in selection.tiles:
+                                            continue
                                         stats = analyze_program(program, selection, selection.smem, 4 * selection.ws_floats)
                                         spec = dict(selection=asdict(selection), stats=asdict(stats), smem=selection.smem)
                                         t, det = kernel_time(plan, m, arch_name, spec=spec)

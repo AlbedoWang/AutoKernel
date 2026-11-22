@@ -833,41 +833,84 @@ def serial_frag(g, op, tiling, step_real, mover):
 
 
 def carry_frag(g, frag, selected, machine):
-    """Bind the regional leaf to Work.state and freeze dense input materializations."""
+    """Bind the regional leaf, state arrays, and actual payloads of traveling fields."""
     import math
     from autokernel.mesh.ir import DTYPE_BYTES
     from autokernel.mesh.regions import _runs
-    from autokernel.mesh.serial import _shape
+    from autokernel.mesh.serial import _logical_region, _shape
 
-    seconds, spec, state = selected
+    spec, state, fields = selected.spec, selected.state, selected.fields
     args = dict(frag.body.args)
     program, sp = frag.steps, frag.steps.plan
     leaf, = args["members"]
-    leaf = replace(leaf, body=LibCall("gen", (("spec", spec), ("carry", state), ("sms", machine.gpu.sms))))
+    call = dict(spec=spec, carry=state, sms=machine.gpu.sms, tilings=((args["op"], args["tiling"]),))
+    if fields:
+        call.update(fields=fields, finalize=selected.finalize)
+    leaf = replace(leaf, body=LibCall("gen", tuple(call.items())))
     args["members"] = (leaf,)
-    steps = {rank: tuple(replace(st, work=replace(st.work, frag=leaf.digest)) for st in row)
-             for rank, row in program.steps.items()}
-    buffers = {b.name: b for b in frag.buffers if not b.name.startswith("work:")}
-    ranks, compute = [], {}
-    state_names = {out for out, _, _ in state}
+    traveling = bool(fields and args["step_real"].merge_site == "carry"
+                     and "partial" in sp.out_rule.values())
+    obsolete = ("work:", "acc:", "merge:", "pack:", "carry:", "rx") if fields else ("work:",)
+    buffers = {b.name: b for b in frag.buffers if not b.name.startswith(obsolete)}
+    ranks, steps, compute, finishing = [], {}, {}, {}
+    state_names = tuple(out for out, _, _ in state)
     tensors = tuple(t for t in spec["inputs"] if not t.startswith("carry_in:"))
+    packed, words = [], 0
+    if traveling:
+        for name, _, shape, _ in fields:
+            packed.append((name, words, shape))
+            words += math.prod(shape)
     for rank, record in enumerate(args["ranks"]):
         saved = dict(record)
         home, regions = dict(saved["home"]), dict(saved["in_regions"])
-        allocs = [a for a in saved["allocations"] if not a[0].startswith("work:")]
-        for t in tensors:
-            name, shape, dtype = f"dense:{t}", _shape(regions[0, t]), g.tensors[t].dtype
-            allocs.append((name, shape, dtype, "local"))
+        values = dict(saved["val_regions"])
+        allocs = [a for a in saved["allocations"] if not a[0].startswith(obsolete)]
+
+        def reserve(name, shape, dtype):
+            allocs.append((name, tuple(shape), dtype, "local"))
             nbytes = math.prod(shape) * DTYPE_BYTES[dtype]
             previous = buffers.get(name)
             buffers[name] = BufferSpec(name, max(nbytes, previous.bytes if previous else 0), "local", ("run",))
+
+        for t in tensors:
+            reserve(f"dense:{t}", _shape(regions[0, t]), g.tensors[t].dtype)
+        if traveling:
+            saved["packed"] = tuple(packed)
+            reserve("rx", (words,), "fp32")
+            for j in range(sp.chunks):
+                reserve(f"carry:{j}", (words,), "fp32")
+            for t in sp.out_rule:
+                reserve(f"finish:{t}", _shape(values[0, t]), g.tensors[t].dtype)
+        elif fields:
+            for name, _, shape, _ in fields:
+                reserve(f"contract:{name}", shape, "fp32")
+        if selected.bases:
+            saved["mask_bases"] = selected.bases[rank]
         saved["allocations"] = tuple(allocs)
         ranks.append(tuple(saved.items()))
-        times = []
-        for st in steps[rank]:
-            if set(st.work.state) != state_names:
+        times, bound = [], []
+        for st in program.steps[rank]:
+            if not fields and set(st.work.state) != set(state_names):
                 raise Illegal("regional kernel does not bind this step's carried fields")
-            t_work = 0.0 if st.skip else seconds
+            work = replace(st.work, frag=leaf.digest, state=state_names)
+            payload = st.deliver
+            if traveling and payload:
+                tile = {}
+                for t in sp.out_rule:
+                    for axis, spans in _logical_region(g, values[st.s, t]).items():
+                        if tile.setdefault(axis, spans) != spans:
+                            raise Illegal("carried outputs disagree on a state axis")
+                raw = []
+                for name, axes, shape, _ in fields:
+                    if not set(axes) <= tile.keys():
+                        raise Illegal("traveling field has no output region")
+                    region = tuple((a, tile[a]) for a in axes)
+                    if _shape(region) != shape:
+                        raise Illegal("traveling field has a different shape from its state buffer")
+                    raw.append(replace(payload[0], tensor=name, region=region, nbytes=4 * math.prod(shape), merge=""))
+                payload = tuple(raw)
+            bound.append(replace(st, work=work, deliver=payload))
+            t_work = 0.0 if st.skip else selected.seconds
             if not st.skip:
                 for t in tensors:
                     if t in sp.arrive and st.s >= sp.chunks:
@@ -876,13 +919,24 @@ def carry_frag(g, frag, selected, machine):
                     copies = math.prod(len(_runs(dict(home[t])[a], ranges)) for a, ranges in region)
                     size = math.prod(_shape(region)) * DTYPE_BYTES[g.tensors[t].dtype]
                     t_work += 2 * size / machine.memories["hbm"].peak + copies * machine.launch("graph")
-            if st.deliver:
-                t_work += 2 * sum(p.nbytes for p in st.deliver) / machine.memories["hbm"].peak + machine.launch("graph")
+            if payload:
+                t_work += 2 * sum(p.nbytes for p in payload) / machine.memories["hbm"].peak + machine.launch("graph")
             times.append(t_work)
+        steps[rank] = tuple(bound)
         compute[rank] = times
+        final = selected.finalize_seconds * (sp.chunks if traveling else 1)
+        if traveling:
+            dest = {t: dict(reg) for t, reg in saved["fin_reg"]}
+            for s in range(sp.T - sp.chunks, sp.T):
+                for t in sp.out_rule:
+                    region = values[s, t]
+                    copies = math.prod(len(_runs(dest[t][a], rs)) for a, rs in region)
+                    size = math.prod(_shape(region)) * DTYPE_BYTES[g.tensors[t].dtype]
+                    final += 2 * size / machine.memories["hbm"].peak + copies * machine.launch("graph")
+        finishing[rank] = final
     args["ranks"] = tuple(ranks)
     return (replace(frag, body=replace(frag.body, args=tuple(args.items())), steps=replace(program, steps=steps),
-                    buffers=tuple(buffers.values())), compute)
+                    buffers=tuple(buffers.values())), compute, finishing)
 
 
 def _contract_to_json(c):
