@@ -73,7 +73,8 @@ def _scaled(root):
     return (scale, rest[0]) if len(rest) == 1 else (None, None)
 
 
-def _attention(g, op, roots, rename):
+def _attention_expression(op, roots):
+    """Recognize an attention expression before checking its library operand bindings."""
     from autokernel.kernel.contract import shift_parts
     main = [root for name, root in roots.items() if name not in op.stats]
     if len(main) != 1:
@@ -143,6 +144,14 @@ def _attention(g, op, roots, rename):
         parts.append((q[0], k[0], term.axis))
     if not parts:
         return None
+    return parts, value, kaxis, norm, bias, scale, cap, mask
+
+
+def _attention(g, op, roots, rename):
+    form = _attention_expression(op, roots)
+    if form is None:
+        return None
+    parts, value, kaxis, norm, bias, scale, cap, mask = form
     # Value/key sharing is a semantic relation, independent of the caller's operand list order.
     parts.sort(key=lambda part: (_key(part[1]) != _key(value), part[2], part[0].name, part[1].name))
     head_parts = {a for axis in g.axes.values() for a in axis.parts}
@@ -186,7 +195,7 @@ def _projection_operand(root, other, axis):
     return None
 
 
-def _attention_bwd(g, op, roots, rename):
+def _attention_bwd_expression(op, roots):
     """Read the score and saved operands from the three softmax gradient roots."""
     if len(roots) != 3 or len(op.outputs) != 3 or op.stats or roots.keys() != set(op.outputs):
         return None
@@ -233,7 +242,16 @@ def _attention_bwd(g, op, roots, rename):
         return None
     if set(output.axes) != set(grad.axes) or set(grad.axes) != set(q.axes) or set(stat.axes) != set(q.axes) - {dot.axis}:
         return None
-    inputs = (q.name, k.name, v.name, output.name, grad.name, stat.name)
+    return (q, k, v, output, grad, stat), qaxis, kaxis, dot.axis, scale, mask
+
+
+def _attention_bwd(g, op, roots, rename):
+    form = _attention_bwd_expression(op, roots)
+    if form is None:
+        return None
+    operands, qaxis, kaxis, dot_axis, scale, mask = form
+    q, k, v = operands[:3]
+    inputs = tuple(t.name for t in operands)
     if any(t not in g.tensors for t in inputs):
         return None
     bindings = dict(rename)
@@ -247,7 +265,7 @@ def _attention_bwd(g, op, roots, rename):
     spec = dict(rename=bindings, query_axis=qaxis, key_axis=kaxis, scale=scale, causal=mask is not None, gqa=gqa)
     if _matches(g, op, "attention_bwd", inputs, spec):
         return Match("attention_bwd", inputs, spec,
-                     dict(scores=((q.name, k.name, dot.axis),), value=v.name, query_axis=qaxis, key_axis=kaxis,
+                     dict(scores=((q.name, k.name, dot_axis),), value=v.name, query_axis=qaxis, key_axis=kaxis,
                           scale=scale, mask=mask))
     return None
 

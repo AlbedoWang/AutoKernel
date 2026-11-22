@@ -14,6 +14,26 @@ def _ends_inputs(g, inl, mesh):
     return {t: inl.get(t) or Layout(t, "mesh", tuple((u, R) for u, _ in mesh)) for t in g.inputs}
 
 
+def _attention_tiling(axes, *, backward=False):
+    """Apply the workload's mesh policy to attention cuts in the graph being searched."""
+    from autokernel.kernel.expr import canon
+    from autokernel.mesh.classify import _attention_bwd_expression, _attention_expression
+
+    matches = {}
+
+    def allowed(op, tiling):
+        if all(a in axes for _, a, _ in tiling.map) or not op.roots:
+            return True
+        key = (tuple((name, root.id) for name, root in op.roots.items()), tuple(op.stats), op.outputs)
+        if key not in matches:
+            roots = dict(zip(op.roots, canon(list(op.roots.values()))))
+            matches[key] = (_attention_expression(op, roots) is not None
+                            or backward and _attention_bwd_expression(op, roots) is not None)
+        return not matches[key]
+
+    return allowed
+
+
 def workload(d):
     """d['world'] (default 2): GPUs of the one-dimensional mesh u; d['mesh']: sizes of an N-D mesh (dims a, b, c, ...,
     high to low), e.g. [2, 2, 2] -- inputs are then sequence-sharded over every dim"""
@@ -49,7 +69,7 @@ def workload(d):
                 return sharded(g, t, "u", "s", sd)
             return Layout(t, "mesh", tuple((u, S("s", sd)) for u, _ in mesh))
         kw = dict(input_layouts=_ends_inputs(g, {t: seq_shard(t) for t in g.inputs if "s" in g.tensors[t].axes}, mesh),
-                  tiling_filter=lambda op, t: all(a in attn_axes for _, a, _ in t.map) if op.kind in ("attention", "attention_bwd") else True)
+                  tiling_filter=_attention_tiling(attn_axes, backward=True))
         return g, kw
     if d["kind"] == "llama":
         from autokernel.workloads.llama import build as llama
@@ -66,7 +86,7 @@ def workload(d):
         g, inl, outl = SO.build(d["case"], d["shape"], mesh=mesh)
         kw = dict(input_layouts=inl, output_layouts=outl, d_max=1)
         if d["case"] == "C5":          # attention over heads or (zigzag) sequence shards: the context-parallel leaf
-            kw["tiling_filter"] = lambda op, t: all(a in ("h", "s") for _, a, _ in t.map) if op.kind == "attention" else True
+            kw["tiling_filter"] = _attention_tiling(("h", "s"))
         return g, kw
     if d["kind"] == "llama_decode":
         # Llama-3 decode step, L layers (workloads/models.py); the requests' tokens replicated into the first layer
@@ -86,7 +106,7 @@ def workload(d):
         g, inl, outl = vb(d["variant"], mesh=mesh, **kw_)
         kw = dict(input_layouts=inl, output_layouts=outl, d_max=1)
         if kw_.get("mode", "prefill") == "prefill":    # attention over heads or (zigzag) sequence shards, as C5
-            kw["tiling_filter"] = lambda op, t: all(a in ("h", "s") for _, a, _ in t.map) if op.kind == "attention" else True
+            kw["tiling_filter"] = _attention_tiling(("h", "s"))
         return g, kw
     if d["kind"] == "mirage":
         # one of Mirage's six benchmarks at Mirage's shapes (workloads/mirage_bench.py), one GPU
