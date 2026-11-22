@@ -236,11 +236,16 @@ def derive_program(g: Graph, op, tl: Tiling = None, real=None, sp: StepPlan = No
     from autokernel.mesh.transfer import Transfer, derive_transfer
     if isinstance(op, Transfer):
         from autokernel.mesh.regions import intersect, nbytes
-        if tl is not None or sp is not None or real is None or real.kind not in ("ident", "lib", "async"):
+        if tl is not None or sp is not None or real is None or real.kind not in ("ident", "lib", "async", "lamport_ag"):
             raise Illegal("ordinary transfer program requires its selected transfer realization")
         tr = op
         steps = {}
         mover = "nccl" if tr.group else "ce"
+        lamport = real.kind == "lamport_ag"
+        if lamport:
+            if tr.pattern != "all_gather":
+                raise Illegal(f"{tr.tensor}: Lamport exchange requires an all-gather")
+            mover = "kernel_store"
         stat = None
         if tr.merge_dims and tr.merge == "lse":
             from autokernel.mesh.partial import coupled_stat
@@ -249,10 +254,11 @@ def derive_program(g: Graph, op, tl: Tiling = None, real=None, sp: StepPlan = No
             except NotImplementedError as error:
                 raise Illegal(str(error)) from error
         for rank in range(g.mesh.world):
-            own = intersect(owned(g, tr.src, rank), owned(g, tr.dst, rank))
             fetch = []
-            if own is not None:
-                fetch.append(Piece(tr.tensor, (rank,), rank, nbytes(g, tr.tensor, own), tr.merge, own, mover))
+            if not lamport:
+                own = intersect(owned(g, tr.src, rank), owned(g, tr.dst, rank))
+                if own is not None:
+                    fetch.append(Piece(tr.tensor, (rank,), rank, nbytes(g, tr.tensor, own), tr.merge, own, mover))
             fetch.extend(Piece(tr.tensor, (mv.src,), rank, nbytes(g, tr.tensor, mv.region), tr.merge, mv.region, mover)
                          for mv in tr.moves if mv.dst == rank)
             if stat is not None:

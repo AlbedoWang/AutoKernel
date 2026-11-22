@@ -5,7 +5,7 @@ Task kinds: library leaves (`op`, PyTorch / cuBLAS / cuDNN via runtime/lib.py) o
 peer pushes, template GEMMs and barriers; block-level transfers on 2-D meshes (`xfer`, runtime/xfer.py) and mesh-level
 serial ops (`serial`, runtime/serial_exec.py); generated kernels (`kernel`: the skeletons -- GEMM, dual GEMM,
 elementwise, attention, decode, skinny, grouped --, Mirage µGraph kernels and the general engine, each compiled once
-per spec), one-shot Lamport all-gathers (`lam_ag`) and persistent programs (a `kernel` task carrying a `program`).
+per spec), transfer and work programs (`steps`), and persistent programs (a `kernel` task carrying a `program`).
 Buffers live in one static arena per space (local, symmetric, flags) from the plan's live ranges; the whole step can be
 captured as one CUDA graph.  No scheduling intelligence: issue order is by issue segment, inside a segment a
 topological order of the task dependencies."""
@@ -126,8 +126,8 @@ class Interpreter:
             if frag.steps is not None and frag.steps.source == "serial" and not any(b.name == "work:0" for b in frag.buffers):
                 self.op_frags[name] = _serial_work(g, frag)
         for task in plan.tasks:
-            if "edge" in task.args or task.kind == "lam_ag":
-                f = frag_from_json(task.args["frag"] if task.kind == "lam_ag" else task.args["edge"])
+            if "edge" in task.args:
+                f = frag_from_json(task.args["edge"])
                 env = dict(f.env)
                 if env["mesh"] != g.mesh.dims or env["dtype"] != g.tensors[f.ins[0].tensor].dtype \
                         or ("step_exec" in env and env["step_exec"] != (_os.environ.get("AK_STEP_EXEC") == "1")):
@@ -469,7 +469,7 @@ class Interpreter:
             return self.run_xfer(t)
         if t.kind == "serial":
             return self.run_serial(t)
-        if t.kind == "steps":                      # a host-engine step program (runtime/step_exec.py)
+        if t.kind in ("steps", "lam_ag"):           # legacy Lamport tasks use the same exchange executor
             ex = self.__dict__.setdefault("_step_execs", {}).get(t.id)
             if ex is None:
                 from autokernel.runtime.step_exec import StepExec
@@ -1058,7 +1058,7 @@ class Interpreter:
             full.index_copy_(k, idx, p)
         return full
 
-    # ---- generated kernels (`kernel` tasks), Lamport all-gathers, persistent programs
+    # ---- generated kernels (`kernel` tasks) and persistent programs
     def _sms(self, waits, task_id=None):
         """the persistent grid of a kernel: every SM, or, when it spins in-kernel on data other streams deliver (staged
         chunks, peer partials), every SM but a reserve (: nprog <= sms - reserve) -- the copies / collectives
@@ -1087,49 +1087,7 @@ class Interpreter:
     def run_task(self, t):
         if t.kind == "kernel":
             return self.run_kernel(t)
-        if t.kind == "lam_ag":
-            return self.run_lam_ag(t)
         return self._run_task_base(t)
-
-    def run_lam_ag(self, t):
-        """Run the constructed one-shot exchange using its arena-owned slots, pointer table and call counters."""
-        import ctypes
-        import os
-
-        import torch.distributed as dist
-        a = t.args
-        src, dst = self.buf[a["src"]], self.buf[a["dst"]]
-        lib = self.gen.get("lam_ag")
-        if lib is None:
-            from autokernel.codegen.build import compile_so
-            from autokernel.codegen.skeletons.gemm import SKEL
-            lib = ctypes.CDLL(compile_so(os.path.join(SKEL, "ak_lamport_ag.cu")))
-            U_, I_, LL = ctypes.c_ulonglong, ctypes.c_int, ctypes.c_longlong
-            lib.ak_lamport_ag.argtypes = [U_, U_, U_, U_, U_, U_, LL, LL, I_, I_, I_, U_]
-            lib.ak_lamport_ag.restype = I_
-            lib.ak_set_device(self.rank)
-            self.gen["lam_ag"] = lib
-        st = self.__dict__.setdefault("_lag", {}).get(t.id)
-        if st is None:
-            from autokernel.mesh.frag import frag_from_json
-            desc = dict(frag_from_json(a["frag"]).body.args)
-            if tuple(src.shape) != desc["source_shape"] or not src.is_contiguous() or not dst.is_contiguous():
-                raise ValueError(f"{t.id}: Lamport exchange requires its constructed contiguous arena views")
-            slots, peers, metadata = (a["workspace"][key] for key in ("slots", "peers", "meta"))
-            lb, plb, meta = self.buf[slots], self.buf[peers], self.buf[metadata]
-            lb.view(torch.int16).fill_(-32768)
-            for j in range(self.world):
-                plb[j] = lb.data_ptr() if j == self.rank else self.peer_buf[slots][j].data_ptr()
-            meta.zero_()
-            meta[0], meta[1] = self.rank, self.world
-            torch.cuda.synchronize()
-            dist.barrier()
-            st = self._lag[t.id] = (lb, plb, meta, desc["outer"], desc["inner"], desc["grid"], desc["unroll"])
-        lb, plb, meta, outer, inner, grid, U = st
-        rc = lib.ak_lamport_ag(src.data_ptr(), dst.data_ptr(), lb.data_ptr(), plb.data_ptr(), self.symm.err.data_ptr(), meta.data_ptr(),
-                               outer, inner, self.world, grid, U, torch.cuda.current_stream().cuda_stream)
-        if rc != 0:
-            raise RuntimeError(f"ak_lamport_ag returned {rc}")
 
     def _kernel(self, sp):
         from autokernel.codegen.skeletons.gemm import GemmKernel, _cache_key

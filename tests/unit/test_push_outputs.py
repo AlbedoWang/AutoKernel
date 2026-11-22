@@ -79,7 +79,7 @@ def test_push_to_lamport_gather_declares_its_persistent_workspace(provider):
     frozen.real = {k: v for k, v in saved.real.items() if v.kind != 'lamport_ag'}
     program = Plan.from_json(json.loads(json.dumps(lower(graph, saved).to_json())))
     assert lower(graph, frozen).to_json() == lower(graph, saved).to_json()
-    task = next(t for t in program.tasks if t.kind == 'lam_ag')
+    task = next(t for t in program.tasks if t.kind == 'steps' and t.args['frag']['body']['impl'] == 'lam_ag')
     assert frag_from_json(task.args['frag']) == frag
     buffers = {'dst': task.args['dst'], **task.args['workspace']}
     for declared in frag.buffers:

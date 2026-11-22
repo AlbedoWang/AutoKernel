@@ -226,7 +226,7 @@ class Lowering:
             if lt:
                 deps.append(lt)
         tid = f"T:{bid}"
-        kind = "steps" if frag.body.impl in ("xfer", "routed") and frag.steps is not None else frag.body.impl
+        kind = "steps" if frag.steps is not None else frag.body.impl
         self.tasks.append(Task(tid, kind, c0, issue, stream, sorted(set(deps)), args,
                                calib_key=f"xfer:{T.describe()}:{tr.tensor}:{tr.real.kind}{tr.real.depth}"))
         kept = (tr.producer, tr.tensor, str(tr.dst)) in self.asg.keep

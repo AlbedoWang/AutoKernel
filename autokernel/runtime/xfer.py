@@ -99,6 +99,48 @@ def take_region(g, t, x, tile, sub):
 
 
 # ----------------------------------------------------------------------------------------------- transfers
+class _LamportGather:
+    """Bind the one-shot kernel and its persistent exchange workspace."""
+
+    def __init__(self, it, task, desc):
+        import ctypes
+        import os
+
+        a = task.args
+        src = it._input(a["src"], a.get("src_view", {}))
+        dst = it.buf[a["dst"]]
+        if tuple(src.shape) != desc["source_shape"] or not src.is_contiguous() or not dst.is_contiguous():
+            raise ValueError(f"{task.id}: Lamport exchange requires its constructed contiguous arena views")
+        lib = it.gen.get("lam_ag")
+        if lib is None:
+            from autokernel.codegen.build import compile_so
+            from autokernel.codegen.skeletons.gemm import SKEL
+            lib = ctypes.CDLL(compile_so(os.path.join(SKEL, "ak_lamport_ag.cu")))
+            U_, I_, LL = ctypes.c_ulonglong, ctypes.c_int, ctypes.c_longlong
+            lib.ak_lamport_ag.argtypes = [U_, U_, U_, U_, U_, U_, LL, LL, I_, I_, I_, U_]
+            lib.ak_lamport_ag.restype = I_
+            lib.ak_set_device(it.rank)
+            it.gen["lam_ag"] = lib
+        slots, peers, metadata = (a["workspace"][key] for key in ("slots", "peers", "meta"))
+        lb, plb, meta = it.buf[slots], it.buf[peers], it.buf[metadata]
+        lb.view(torch.int16).fill_(-32768)
+        for j in range(it.world):
+            plb[j] = lb.data_ptr() if j == it.rank else it.peer_buf[slots][j].data_ptr()
+        meta.zero_()
+        meta[0], meta[1] = it.rank, it.world
+        torch.cuda.synchronize()
+        dist.barrier()
+        self.launch = lib.ak_lamport_ag
+        self.workspace = (lb.data_ptr(), plb.data_ptr(), it.symm.err.data_ptr(), meta.data_ptr())
+        self.geometry = (desc["outer"], desc["inner"], it.world, desc["grid"], desc["unroll"])
+
+    def run(self, src, dst):
+        rc = self.launch(src.data_ptr(), dst.data_ptr(), *self.workspace, *self.geometry,
+                         torch.cuda.current_stream().cuda_stream)
+        if rc != 0:
+            raise RuntimeError(f"ak_lamport_ag returned {rc}")
+
+
 class XferExec:
     """Bind a rank's constructed collective/copy program and its arena workspaces."""
 

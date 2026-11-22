@@ -93,24 +93,43 @@ class StepExec:
         self.barrier = serial.barrier if serial.ce or serial.ce_push else None
 
     def _bind_exchange(self, frag):
-        from autokernel.runtime.xfer import RegionCopy, XferExec
+        from autokernel.runtime.xfer import RegionCopy, XferExec, _LamportGather
         it, a = self.it, self.t.args
         program = frag.steps
-        if frag.kind != "xfer" or frag.body.impl not in ("xfer", "routed") or program is None or program.source != "exchange":
+        impl = frag.body.impl
+        if frag.kind != "xfer" or impl not in ("xfer", "routed", "lam_ag") or program is None or program.source != "exchange":
             raise ValueError("ordinary transfer requires a constructed exchange program")
         row = program.steps[it.rank]
-        if len(row) != 1 or row[0].work is not None or row[0].deliver or row[0].skip:
+        legacy_lamport = impl == "lam_ag" and not program.group
+        if (len(row) != (it.world if legacy_lamport else 1)
+                or any(st.work is not None or st.deliver or st.skip for st in row)):
             raise ValueError("collective mover requires one step without computation")
         env = dict(frag.env)
         if env["mesh"] != it.g.mesh.dims or env["dtype"] != it.g.tensors[a["tensor"]].dtype:
             raise ValueError("transfer execution differs from its constructed mesh or dtype")
         call = dict(frag.body.args)
-        expected = "nccl" if call["transfer"].group else "ce"
-        if any(p.mover != expected for p in row[0].fetch):
+        transfer = call["transfer"]
+        expected = "nccl" if transfer.group else "ce"
+        if impl == "lam_ag":
+            expected = "" if legacy_lamport else "kernel_store"
+        fetch = tuple(p for st in row for p in st.fetch)
+        if any(p.mover != expected for p in fetch):
             raise ValueError("collective batch contains a different mover")
         self.view, self.mover = None, None
-        self.routing = None
-        if frag.body.impl == "routed":
+        self.routing, self.lamport = None, None
+        if impl == "lam_ag":
+            peers = {(r,) for r in range(it.world) if r != it.rank}
+            shard_bytes = 2 * call["outer"] * call["inner"]
+            if (len(fetch) != len(peers) or {p.src for p in fetch} != peers
+                    or any(p.tensor != a["tensor"] or p.dst != it.rank or p.merge or p.nbytes != shard_bytes for p in fetch)):
+                raise ValueError("Lamport exchange requires one shard from every peer")
+            if not legacy_lamport:
+                regions = {mv.src: mv.region for mv in transfer.moves if mv.dst == it.rank}
+                if program.group != transfer.group or {p.src[0]: p.region for p in fetch} != regions:
+                    raise ValueError("Lamport exchange regions differ from its transfer binding")
+            self.lamport = _LamportGather(it, self.t, call)
+            return
+        if impl == "routed":
             from dataclasses import replace
             self.routing = call["routing"]
             self.index, self.index_work = a["idx"], None
@@ -129,14 +148,16 @@ class StepExec:
         elif "execution" in call:
             from autokernel.mesh.frag import _contract_from_json
             workspace = {name: it.buf[bid] for name, bid in a["workspace"].items()}
-            self.mover = XferExec(it.g, call["transfer"], it.rank, spec=call["execution"][it.rank], workspace=workspace,
+            self.mover = XferExec(it.g, transfer, it.rank, spec=call["execution"][it.rank], workspace=workspace,
                                   contract=_contract_from_json(call.get("merge_contract")))
-        elif not call["transfer"].identity:
+        elif not transfer.identity:
             raise ValueError("transfer has no constructed mover binding")
 
     def _exchange(self):
         it, a = self.it, self.t.args
         src, dst = it._input(a["src"], a.get("src_view", {})), it.buf[a["dst"]]
+        if self.lamport is not None:
+            return self.lamport.run(src, dst)
         if self.routing is not None:
             if self.index_work is not None:
                 self.index_work.run()

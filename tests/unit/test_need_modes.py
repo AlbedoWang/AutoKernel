@@ -54,7 +54,8 @@ def test_materialized_and_remote_read_ports_remain_distinct(general):
     _, replay = evaluate(p, sol["pick"], sol["res"], sol["real"], sol.get("keep", ()),
                          sol.get("recompute", ()), strict=True, return_detail=True)
     assert sol["mem"] == pytest.approx(replay["mem"], rel=0, abs=1e-3)
-    assert any(t.kind == "lam_ag" for t in program.tasks), "the existing X0 gather must exercise its persistent workspace"
+    assert any(t.kind == "steps" and t.args["frag"]["body"]["impl"] == "lam_ag" for t in program.tasks), \
+        "the existing X0 gather must exercise its persistent workspace"
     assert memory_profile(g, asg) == pytest.approx(replay["mem"], rel=0, abs=1e-3)
     from copy import copy
     frozen = copy(asg)

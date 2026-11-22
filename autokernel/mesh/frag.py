@@ -124,14 +124,14 @@ def xfer_frag(g, tensor, src, dst, real, p_seg, cons_segs, phases, periodic=Fals
         if index_source is None or real.kind not in ("lib", "async"):
             raise Illegal(f"{tensor}: {tr.pattern} requires a declared index source and a collective")
         return _routed_frag(g, tr, place, real, p_seg, first, last, phases, phase, routing, index_source)
+    from autokernel.mesh.steps import derive_program
+    steps = derive_program(g, tr, real=real)
     if real.kind == "lamport_ag":
-        body, buffers, steps = _lamport_gather(g, tr)
+        body, buffers = _lamport_gather(g, tr)
         key = (tensor, phase or phases[first], str(src), str(dst),
                (real.kind, real.depth, real.chunks, real.deferred, real.sync), p_seg, first, last)
         return Frag("xfer", key, place, (Port(src.tensor, src),), (Port(tensor, dst),), body, steps, buffers,
                     frozenset(), (("mesh", g.mesh.dims), ("dtype", g.tensors[tensor].dtype)))
-    from autokernel.mesh.steps import derive_program
-    steps = derive_program(g, tr, real=real)
     ins = [Port(src.tensor, src)]
     args = [("transfer", tr), ("stream", "comm" if real.kind == "async" else "sm")]
     if tr.merge == "lse" and tr.merge_dims:
@@ -310,7 +310,6 @@ def _lamport_gather(g, tr):
     import math
     from autokernel.mesh.ir import DTYPE_BYTES
     from autokernel.mesh.shapes import axis_dim, tile_shape
-    from autokernel.mesh.steps import byte_program
     from autokernel.runtime.alloc import _ceil
     t, W = tr.tensor, g.mesh.world
     if tr.pattern != "all_gather" or len(g.mesh.dims) != 1 or W not in (2, 4, 8) or g.tensors[t].dtype != "bf16" \
@@ -338,7 +337,7 @@ def _lamport_gather(g, tr):
                                ("xfer",) if name == "dst" else ("run",)) for name, shape, dtype, space in allocations)
     call = LibCall("lam_ag", tuple(dict(transfer=tr, stream="sm", allocations=allocations, source_shape=source,
                                        dim=d, outer=outer, inner=inner, grid=grid, unroll=unroll).items()))
-    return call, buffers, byte_program("exchange", W, 2 * n, tensor=t)
+    return call, buffers
 
 
 def _template_gemm(g, op, tiling, m, push=False):
