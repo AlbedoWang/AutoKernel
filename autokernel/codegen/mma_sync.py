@@ -80,7 +80,7 @@ def _match_a_expressions(stage, mmas, loads, reductions, uses, index):
     return primary, tuple(n for n in loads if n in inputs), pre if pre["stmts"] else None, tuple(stats)
 
 
-def match_contraction(stage, program, shapes, uses, index, staged=False, prologue=False):
+def match_contraction(stage, program, shapes, uses, index, staged=False, prologue=False, a_mmajor=False):
     """Cover a complete sum stage, including sibling dots sharing operands."""
     if (not stage.body or not 2 <= stage.pipeline <= 8 or stage.tile < 16
             or stage.tile & (stage.tile - 1) or stage.extent % stage.tile):
@@ -151,7 +151,7 @@ def match_contraction(stage, program, shapes, uses, index, staged=False, prologu
                 return None
             if order == axes + (stage.axis,):
                 row_axes, col_axes = axes, (stage.axis,)
-            elif not is_a and order == (stage.axis,) + axes:
+            elif (not is_a or (a_mmajor and mover != "peer")) and order == (stage.axis,) + axes:
                 row_axes, col_axes = (stage.axis,), axes
             else:
                 return None

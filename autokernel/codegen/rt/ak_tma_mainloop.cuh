@@ -109,14 +109,15 @@ struct TmaMainloop : Base {
   }
 };
 
-template <int BM, int BN, int BK, int STAGES, bool B_KMAJOR, bool Dual = false, int ClusterM = 1>
+template <int BM, int BN, int BK, int STAGES, bool B_KMAJOR, bool Dual = false, int ClusterM = 1, bool A_MMAJOR = false>
 struct TmaCfg {
   using TileShape = Shape<Int<BM>, Int<BN>, Int<BK>>;
   using ClusterShape = Shape<Int<ClusterM>, _1, _1>;
+  using LayoutA = cute::conditional_t<A_MMAJOR, cutlass::layout::ColumnMajor, cutlass::layout::RowMajor>;
   using LayoutB = cute::conditional_t<B_KMAJOR, cutlass::layout::ColumnMajor, cutlass::layout::RowMajor>;
   using Base = typename cutlass::gemm::collective::CollectiveBuilder<
       cutlass::arch::Sm90, cutlass::arch::OpClassTensorOp,
-      cutlass::bfloat16_t, cutlass::layout::RowMajor, 8, cutlass::bfloat16_t, LayoutB, 8, float,
+      cutlass::bfloat16_t, LayoutA, 8, cutlass::bfloat16_t, LayoutB, 8, float,
       TileShape, ClusterShape, cutlass::gemm::collective::StageCount<STAGES>,
       cutlass::gemm::KernelTmaWarpSpecializedCooperative>::CollectiveOp;
   using Mainloop = TmaMainloop<Base, Dual, ClusterM>;

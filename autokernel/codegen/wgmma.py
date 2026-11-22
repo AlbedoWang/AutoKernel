@@ -84,7 +84,7 @@ def match(program, flat, shapes, uses, index):
             or any(st.op in ("MMA", "LOOP") for st in program.stages[0].post + program.epi)):
         return None
     stage = program.stages[0]
-    selected = match_contraction(stage, program, shapes, uses, index, staged=True)
+    selected = match_contraction(stage, program, shapes, uses, index, staged=True, a_mmajor=True)
     if selected is None or selected["batch"] or len(selected["dots"]) not in (1, 2):
         return None
     dots = selected["dots"]
@@ -98,7 +98,8 @@ def match(program, flat, shapes, uses, index):
     mma = flat[dot["mma"]]
     by_name = {flat[l["load"]].out.name: flat[l["load"]] for l in selected["loads"]}
     a, b = [by_name[v.name] for v in mma.args]
-    if tuple(a.attr["axes"]) != dot["ma"] + (stage.axis,):
+    a_mmajor = tuple(a.attr["axes"]) == (stage.axis,) + dot["ma"]
+    if not a_mmajor and tuple(a.attr["axes"]) != dot["ma"] + (stage.axis,):
         return None
     b_kmajor = tuple(b.attr["axes"]) == dot["na"] + (stage.axis,)
     if not b_kmajor and tuple(b.attr["axes"]) != (stage.axis,) + dot["na"]:
@@ -134,13 +135,15 @@ def match(program, flat, shapes, uses, index):
     full_k = program.kg.axes[stage.axis]
     if min(full_m, full_n, full_k) < 1 or max(full_m, full_n, full_k) >= 2**31:
         return None
-    if full_k % 8 or (not b_kmajor and full_n % 8):
+    if (full_m if a_mmajor else full_k) % 8 or (full_k if b_kmajor else full_n) % 8:
         return None
     stage_bytes = 2 * (M + N) * K
     selected.update(tile="T1", regs=regs, stage_bytes=stage_bytes,
                     scratch=_pipeline_bytes(stage_bytes, stage.pipeline),
                     b_kmajor=b_kmajor, A=a.attr["tensor"], B=b.attr["tensor"],
                     full_m=full_m, full_n=full_n, full_k=full_k)
+    if a_mmajor:
+        selected["a_mmajor"] = True
     if a.attr.get("mover", "direct") == "peer":
         if a.attr["tensor"] == b.attr["tensor"]:
             return None
@@ -177,7 +180,8 @@ def declarations(selected):
     K = selected["stage_bytes"] // (2 * (M + N))
     major = "true" if selected["b_kmajor"] else "false"
     dual = "true" if "B2" in selected else "false"
-    return f"using AkT1 = ak::TmaCfg<{M}, {N}, {K}, {selected['depth']}, {major}, {dual}, {selected.get('cluster_m', 1)}>;"
+    a_layout = ", true" if selected.get("a_mmajor") else ""
+    return f"using AkT1 = ak::TmaCfg<{M}, {N}, {K}, {selected['depth']}, {major}, {dual}, {selected.get('cluster_m', 1)}{a_layout}>;"
 
 
 def bind(selected, inputs, outputs):
