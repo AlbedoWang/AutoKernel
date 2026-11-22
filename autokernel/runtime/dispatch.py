@@ -34,13 +34,21 @@ def attention_form(op):
     return (tuple(tuple(p) for p in op.spec.get("score_parts", ())), op.spec.get("softcap"), op.spec.get("norm", "softmax"))
 
 
+def _attention_axes(g, op, t):
+    ren = op.spec.get("rename", {}).get(t, {})
+    return [ren.get(p, p) for a in g.tensors[t].axes for p in g.leaf_axes(a)]
+
+
 def attention_roles(g, op, t):
     """Leaf axes and the (batch..., head, sequence, inner) groups used by the library operand views."""
-    ren = op.spec.get("rename", {}).get(t, {})
-    axes = [ren.get(p, p) for a in g.tensors[t].axes for p in (g.axes[a].parts or (a,))]
+    axes = _attention_axes(g, op, t)
     seq = [a for a in axes if a in (op.spec.get("query_axis", "s"), op.spec.get("key_axis", "k"))]
     inner = [a for a in axes if g.axes[a].has("inner")]
     hp = tuple(g.axes["h"].parts) if op.spec.get("gqa") and "h" in g.axes and g.axes["h"].parts else ("h",)
+    if op.spec.get("gqa") and len(op.spec.get("score_parts", ())) == 1 and op.inputs[1] == op.inputs[2]:
+        # For a shared latent cache, axes in the key select requests; the remaining head parts select queries.
+        key_axes = _attention_axes(g, op, op.inputs[1])
+        hp = tuple(a for a in hp if a not in key_axes)
     head = [a for a in axes if a in hp]
     batch = [a for a in axes if a not in seq + inner + head]
     return axes, batch, head, seq, inner
@@ -69,6 +77,11 @@ def mla_dims(g, op):
     if match is None or not match.roles.get("shared_value") or len(match.roles.get("scores", ())) != 2:
         return None
     first, second = match.roles["scores"]
+    query = attention_roles(g, op, first[0])[1:4]
+    key = attention_roles(g, op, first[1])[1:4]
+    if (query != attention_roles(g, op, second[0])[1:4] or key != attention_roles(g, op, second[1])[1:4]
+            or query[0] != key[0] or query[1][:len(key[1])] != key[1]):
+        return None
     ckv, kpe = g.axes[first[2]].size, g.axes[second[2]].size
     return ckv, kpe
 

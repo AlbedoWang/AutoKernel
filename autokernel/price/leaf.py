@@ -207,20 +207,19 @@ def op_model(g: Graph, op: Op, tiling: Tiling, m, tab, sizes=None) -> float:
         t = tab.gemm(Mx * Bx, Nx, Kx) if Bx == 1 else Bx * tab.gemm(Mx, Nx, Kx)
         return t
     if k in ("attention", "attention_bwd"):
-        s, kk, h, d = L("s"), L("k"), L("h"), L("d")
         causal = 0.5 if op.spec.get("causal") else 1.0
         parts = op.spec.get("score_parts", ()) if k == "attention" else ()
         if parts or (k == "attention" and (op.spec.get("softcap") or op.spec.get("norm", "softmax") != "softmax")):
-            # a variant (further score parts, soft-cap, sigmoid): no measured table; flops of q.k over every part's
-            # dims and of p.v, the operands read once
-            dqk = d + sum(g.axes[g.tensors[op.inputs[ki]].axes[-1]].size for _, ki in parts)
-            batch = 1
-            for a in op.iter_axes:
-                if a not in ("s", "k", "d", "h") and not g.axes[a].has("inner") and not g.axes[a].parts:
-                    batch *= L(a)
-            flops = 2 * s * kk * h * (dqk + d) * causal * batch
+            from autokernel.runtime.dispatch import attention_roles
+            axes = [attention_roles(g, op, t) for t in op.inputs]
+            _, batch, heads, queries, _ = axes[0]
+            keys = axes[1][3]
+            score_width = sum(math.prod(L(a) for a in axes[ki][4]) for ki in (1, *(ki for _, ki in parts)))
+            value_width = math.prod(L(a) for a in axes[2][4])
+            flops = 2 * math.prod(L(a) for a in (*batch, *heads, *queries, *keys)) * (score_width + value_width) * causal
             eff = ATTN_EFF * (0.5 if op.spec.get("softcap") or op.spec.get("norm") == "sigmoid" else 1.0)  # (the extra
             return flops / (tc * eff) + op_bytes(g, op, tiling) / hbm + launch                         #  elementwise pass)
+        s, kk, h, d = L("s"), L("k"), L("h"), L("d")
         # batch-like axes (e.g. a batch axis b of the attention op) multiply the work; the parts of a composite head
         # axis (W4: h = (g b)) are already in h
         hparts = set(g.axes["h"].parts) if "h" in g.axes and g.axes["h"].parts else {"h"}

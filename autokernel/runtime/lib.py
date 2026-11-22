@@ -800,11 +800,14 @@ _FI_MLA = {}
 
 def _flashinfer_mla(qh, kh, parts, scale):
     """FlashInfer's MLA decode kernel (BatchMLAPagedAttentionWrapper) for the absorbed form: scores q_nope . c + q_pe .
-    k_pe, value c.  4-D views (1, requests, heads, d) / (1, requests, keys, d); one query token per request.  The
-    caches are viewed as pages of the request's keys; returns (o (1, requests, heads, ckv), lse (natural log, 4-D))"""
+    k_pe, value c. Group query rows by their batch and KV head so each request uses one view of its cache."""
     import flashinfer
     (qpe, kpe), = parts
-    B, Hq, ckv = qh.shape[1], qh.shape[2], qh.shape[3]
+    batch, heads, rows, ckv = qh.shape
+    kv_heads = kh.shape[1]
+    if kh.shape[0] != batch or heads % kv_heads or qpe.shape[:3] != qh.shape[:3] or kpe.shape[:3] != kh.shape[:3]:
+        raise ValueError("absorbed attention requires queries and both key parts to share their request groups")
+    B, Hq = batch * kv_heads, (heads // kv_heads) * rows
     N, dpe = kh.shape[2], kpe.shape[3]
     page = 64 if N % 64 == 0 else 1
     dev = qh.device
@@ -818,10 +821,10 @@ def _flashinfer_mla(qh, kh, parts, scale):
                torch.full((B,), N, dtype=torch.int32, device=dev), Hq, ckv, dpe, page, False, float(scale), qh.dtype, kh.dtype)
         ent = _FI_MLA[key] = (ws, w)
     w = ent[1]
-    o, lse = w.run(qh[0].contiguous(), qpe[0].contiguous(), kh[0].reshape(B * N // page, page, ckv),
-                   kpe[0].reshape(B * N // page, page, dpe), return_lse=True)
+    o, lse = w.run(qh.reshape(B, Hq, ckv).contiguous(), qpe.reshape(B, Hq, dpe).contiguous(),
+                   kh.reshape(B * N // page, page, ckv), kpe.reshape(B * N // page, page, dpe), return_lse=True)
     # FlashInfer's MLA kernel returns the log-sum-exp in base 2 (it works in exp2): to natural log for the merges
-    return o.unsqueeze(0), (lse.float() * math.log(2.0)).reshape(1, B, Hq, 1)
+    return o.reshape_as(qh), (lse.float() * math.log(2.0)).reshape(batch, heads, rows, 1)
 
 
 def attention_fwd4(op, qh, kh, vh, causal, impl, parts=(), q_pos=None):
@@ -831,6 +834,8 @@ def attention_fwd4(op, qh, kh, vh, causal, impl, parts=(), q_pos=None):
     cap, norm = op.spec.get("softcap"), op.spec.get("norm", "softmax")
     if impl == "flashinfer_mla" and qh.dtype not in (torch.float32, torch.float64) and qh.is_cuda and not _REF[0]:
         return _flashinfer_mla(qh, kh, parts, scale)
+    kh, vh = _gqa(qh, kh), _gqa(qh, vh)
+    parts = tuple((q, _gqa(q, k)) for q, k in parts)
     if impl == "fa3_softcap" and qh.dtype not in (torch.float32, torch.float64) and qh.is_cuda and not _REF[0] and q_pos is None:
         return _fa3_softcap(qh, kh, vh, causal, scale, cap)
     if attn_variant(op) or q_pos is not None:
@@ -1144,8 +1149,7 @@ def _attention_batched(g, op, ins, out, meta, res):
     if op.kind == "attention":
         q, kk, v = (ins[t] for t in op.inputs[:3])
         qh, kh, vh = _to4(g, op, op.inputs[0], q), _to4(g, op, op.inputs[1], kk), _to4(g, op, op.inputs[2], v)
-        kh, vh = _gqa(qh, kh), _gqa(qh, vh)
-        parts = [(_to4(g, op, op.inputs[a], ins[op.inputs[a]]), _gqa(qh, _to4(g, op, op.inputs[b], ins[op.inputs[b]])))
+        parts = [(_to4(g, op, op.inputs[a], ins[op.inputs[a]]), _to4(g, op, op.inputs[b], ins[op.inputs[b]]))
                  for a, b in op.spec.get("score_parts", ())]
         scale = attn_scale(op, qh.shape[-1])
         from autokernel.runtime.dispatch import dispatch
@@ -1154,7 +1158,7 @@ def _attention_batched(g, op, ins, out, meta, res):
             q_pos = torch.cat([torch.arange(g0, g0 + ln, device=q.device) for _, g0, ln in cp])
             o_, lse = attention_fwd4(op, qh, kh, vh, True, impl, parts, q_pos)
         elif cp is not None:
-            o_, lse = _cp_attention(qh, kh, vh, cp, scale)
+            o_, lse = _cp_attention(qh, _gqa(qh, kh), _gqa(qh, vh), cp, scale)
         else:
             o_, lse = attention_fwd4(op, qh, kh, vh, causal, impl, parts)
         oo = op.outputs[0]
