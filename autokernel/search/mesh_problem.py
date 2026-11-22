@@ -479,9 +479,10 @@ def _candidate_waits(c):
         if cg is not None:
             from autokernel.codegen.adapters import in_kernel_waits
             return in_kernel_waits(*cg)
-        # Analysis-only candidates have no emitter selection; retain every required peer wait.
+        # Analysis-only candidates can still use an elementwise emitter's peer epoch barrier.
+        # Peer-axis folds only have a KProg emitter with a host-issued barrier.
         from autokernel.kernel.kir import INKERNEL_WAIT_HOOKS
-        return {h.split(":")[0] for h in c.kernel.plan.hooks} & (INKERNEL_WAIT_HOOKS | {"partials"})
+        return {h.split(":")[0] for h in c.kernel.plan.hooks} & (INKERNEL_WAIT_HOOKS | {"partials", "mc_reduce"})
     # Template GEMM chunk flags and RMSNorm epoch barriers wait inside the kernel. Library slib/plib
     # programs wait on stream events, without holding an SM.
     return {t for t, mode in c.modes.items() if mode.split(":")[0] in ("stream", "rread")}

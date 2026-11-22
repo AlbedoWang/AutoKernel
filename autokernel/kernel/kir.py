@@ -291,7 +291,9 @@ CTA_PATTERNS = ("coop", "coop_pp", "pingpong")
 HOOK_KINDS = ("staged_wait", "ptr_select", "partials", "partial_ws", "carry_in", "carry_out", "count_progress",
               "push_owner", "push_a2a", "lamport", "epoch_barrier", "accumulate",
               "peer_fold", "mc_reduce", "mc_store")       # (search/caps.py: the peer-axis fold, NVLink multicast)
-INKERNEL_WAIT_HOOKS = {"staged_wait", "lamport", "epoch_barrier", "mc_reduce", "peer_fold"}
+# Hooks that require the KernelPlan itself to choose a persistent grid. The multicast elementwise
+# emitter caps its launch separately; KProg multicast and peer folds run after a host-issued barrier.
+INKERNEL_WAIT_HOOKS = {"staged_wait", "lamport", "epoch_barrier"}
 
 
 def derive(kg: KernelGraph, gpu: KTiling, cta: KTiling, hooks=(), stages=None, smem_budget=SMEM_BYTES,
