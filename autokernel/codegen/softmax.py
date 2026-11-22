@@ -145,10 +145,8 @@ def with_tma(selected, program, flat):
     return dict(s, tma_loads=tuple(maps), depth=depth, scratch=scratch)
 
 
-def bind(selected, inputs, rotation_tile):
+def bind(selected, inputs):
     lines = []
-    if rotation_tile > 1:
-        lines.append(f"if (p.rot % {rotation_tile}) return (int)cudaErrorInvalidValue;")
     for i, desc in enumerate(selected["tma_loads"]):
         dims = ", ".join(f"{n}ULL" for n in desc["dims"])
         src = inputs.index(desc["tensor"])
@@ -208,7 +206,7 @@ def emit_stage(em, selected, stage, outer, start, ind):
         em.emit(f"ak::load_online_tile<{desc['rows']}, {desc['width']}>({dst}, &p.tma_online[{map_index}], {barrier}, {coords});", j)
 
     def position(it):
-        offset = f"({it} + p.rot) % {stage.extent}" if rk in em.rotate else it
+        offset = f"({it} + {em.rotation(rk, K)}) % {stage.extent}" if rk in em.rotate else it
         return f"const long long {loopvar} = {start} + ({offset});"
 
     def prefetch(it, slot, j):

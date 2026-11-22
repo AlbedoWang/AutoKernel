@@ -1205,9 +1205,9 @@ class Interpreter:
         if st is None:
             from autokernel.runtime.sync import Symm
             self.symm = self.symm or Symm()
-            workspace = t.args.get("workspace")
-            if workspace is not None:
-                bid = workspace[f"lamport:{i}:slots"]
+            workspace = t.args.get("workspace", {})
+            bid = workspace.get(f"lamport:{i}:slots")
+            if bid is not None:
                 lb, peers = self.buf[bid], self.peer_buf[bid]
                 plb, meta = (self.buf[workspace[f"lamport:{i}:{name}"]] for name in ("peers", "meta"))
                 if lb.numel() != 3 * self.world * n or meta.numel() != 4 + grid:
@@ -1235,9 +1235,10 @@ class Interpreter:
         tab = k["tabs"].get(t.id)
         if tab is None:
             separate_merge = sp.get("merge_site") == "kernel"
-            if "workspace" in a:
-                ws = self.buf[a["workspace"]["workspace:ws"]]
-                cnt = None if separate_merge else self.buf[a["workspace"]["workspace:cnt"]]
+            workspace = a.get("workspace", {})
+            if "workspace:ws" in workspace:
+                ws = self.buf[workspace["workspace:ws"]]
+                cnt = None if separate_merge else self.buf[workspace["workspace:cnt"]]
             else:                                   # saved plans without constructed workspaces
                 ws = torch.zeros(max(1, sp["ws_floats"]), dtype=torch.float32, device=self.device)
                 cnt = None if separate_merge else torch.zeros(max(1, sp["cnt"]), dtype=torch.int32, device=self.device)
@@ -1250,10 +1251,19 @@ class Interpreter:
                      for n, x in zip(sp["outputs"], outs)]
             ptrs += [ws.data_ptr(), 0 if cnt is None else cnt.data_ptr()]
             src = {}
+            staged_rows = set()
             for n, mode in (sp.get("src_modes") or {}).items():
                 if mode == "staged":                 # the fused stream: CE copies flag (sorted peer slot, chunk) = 1
-                    sd = a["staged"]
-                    src[n] = dict(flags=self.buf[sd["flags"]].data_ptr(), epoch=self.symm.one.data_ptr(), blk=sd["block_rows"],
+                    flag = workspace.get(f"staged:{sp['inputs'].index(n)}:flags")
+                    if flag is not None:
+                        sd = a["input_edges"][n]["body"]["args"]
+                    else:                             # lowered plans with the original single-operand binding
+                        sd = a.get("staged")
+                        if sd is None or sd["t"] != n:
+                            raise ValueError(f"{t.id}: staged input {n} has no bound flags")
+                        flag = sd["flags"]
+                    staged_rows.add(sd["block_rows"])
+                    src[n] = dict(flags=self.buf[flag].data_ptr(), epoch=self.symm.one.data_ptr(), blk=sd["block_rows"],
                                   chunks=sd["chunks"], self=self.rank, n=self.world, sorted_slots=1)
                 elif mode == "lamport":              # the one-shot Lamport exchange inside the kernel (3-slot buffers)
                     i = sp["inputs"].index(n)
@@ -1263,13 +1273,13 @@ class Interpreter:
                 elif mode in ("peer", "peer_sum", "peer_axis"):
                     bid = a["ins"][n]
                     tabs = self.__dict__.setdefault("_gptab", {})
-                    workspace = a.get("workspace", {}).get(f"peer:{sp['inputs'].index(n)}")
-                    key = workspace or bid
+                    table = workspace.get(f"peer:{sp['inputs'].index(n)}")
+                    key = table or bid
                     if key not in tabs:
                         ptrs_ = [self.buf[bid].data_ptr() if j == self.rank else self.peer_buf[bid][j].data_ptr()
                                  for j in range(self.world)]
-                        if workspace is not None:
-                            tabs[key] = self.buf[workspace]
+                        if table is not None:
+                            tabs[key] = self.buf[table]
                             tabs[key].copy_(torch.tensor(ptrs_, dtype=torch.int64, device="cpu"))
                         else:
                             tabs[key] = torch.tensor(ptrs_, dtype=torch.int64, device=self.device)
@@ -1281,7 +1291,8 @@ class Interpreter:
                 if mode == "progress":
                     rows = progress_contract(sp, n).shape[0] // self.world
                     dst[n] = dict(prog=self.buf[a["progress"][n]].data_ptr(), blk=rows, self=self.rank, n=self.world)
-            rot = self.rank * a["staged"]["block_rows"] if sp.get("rotate") and a.get("staged") else 0
+            # Older emitted kernels use one absolute offset. Zero is aligned to all their axes.
+            rot = self.rank * next(iter(staged_rows)) if sp.get("rotate") and len(staged_rows) == 1 else 0
             ptrs += adapter_words(sp["inputs"], sp["outputs"], src=src, dst=dst, rot=rot,
                                   err=self.symm.err.data_ptr() if self.symm is not None else 0)
             base = [0] * sp.get("nbase", 2)

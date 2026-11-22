@@ -238,7 +238,9 @@ def emit_stage(em, selected, stage, ctx, start, ind):
         em.emit(f"float acc{di}[{slots}][8];", ind + 1)
         fragments(d, di, True)
     em.emit("auto load = [&](int q) {", ind + 1)
-    kpos = f"(q * {tile}LL + p.rot) % {stage.extent}" if stage.axis in em.rotate else f"q * {tile}LL"
+    kpos = f"q * {tile}LL"
+    if stage.axis in em.rotate:
+        kpos = f"({kpos} + {em.rotation(stage.axis, tile)}) % {stage.extent}"
     em.emit(f"const long long kb = {start} + {kpos};", ind + 2)
     em.emit(f"unsigned char* slot = SX + (q % {depth}) * {stride};", ind + 2)
     for layout in selected["loads"]:

@@ -161,19 +161,19 @@ def declarations(selected):
     return f"using AkT1 = ak::TmaCfg<{M}, {N}, {K}, {selected['depth']}, {major}, {dual}, {selected.get('cluster_m', 1)}>;"
 
 
-def bind(selected, inputs, outputs, rotation_tile):
-    alignment = f"if (p.rot % {rotation_tile}) return (int)cudaErrorInvalidValue; " if rotation_tile > 1 else ""
+def bind(selected, inputs, outputs):
+    checks = ""
     b2 = f", p.in[{inputs.index(selected['B2'])}]" if "B2" in selected else ""
     M, N, K = (selected[f"full_{a}"] for a in "mnk")
     ai = inputs.index(selected["A"])
     m = str(M)
     if "peer_a" in selected:
         rows_per_index = selected["peer_a"]["rows_per_index"]
-        alignment += (f"const AkSrc& peer_a = p.src[{ai}]; "
+        checks = (f"const AkSrc& peer_a = p.src[{ai}]; "
                       f"if (!p.in[{ai}] || !peer_a.peer || peer_a.blk < 1 || peer_a.n < 1 || "
                       f"{M}LL / {rows_per_index} != peer_a.blk * peer_a.n) return (int)cudaErrorInvalidValue; ")
         m = f"(int)(peer_a.blk * {rows_per_index})"
-    bind = (alignment + f"int rc = AkT1::make_params(p.tma, p.in[{ai}], "
+    bind = (checks + f"int rc = AkT1::make_params(p.tma, p.in[{ai}], "
             f"p.in[{inputs.index(selected['B'])}], {m}, {N}, {K}{b2}); if (rc) return rc;")
     if "tma_store" in selected:
         out = outputs.index(selected["output"])

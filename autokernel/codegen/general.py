@@ -145,10 +145,16 @@ class Emitter:
                 modes[name] = mode
         self.nt = self.selection.threads
         self.nw = self.nt // 32
-        self.rotate = set(rotate)        # grid or stage axes starting at the runtime offset p.rot (own block first)
+        self.inputs = list(P.kg.inputs)
+        self.rotate = set(rotate)
+        self.staged_rotation, self.rotation_alignment = {}, 1
         if P.raster == "rotated":
-            self.rotate.update(st.attr["axes"][0] for st in P.all_stmts() if st.op == "LOAD" and st.attr.get("axes")
-                               and st.attr["mover"] == "staged")
+            for st in flat:
+                if st.op == "LOAD" and st.attr["mover"] == "staged":
+                    axis = st.attr["axes"][0]
+                    if axis not in rotate:
+                        self.staged_rotation.setdefault(axis, self.inputs.index(st.attr["tensor"]))
+                    self.rotate.add(axis)
         self.kg = kg = P.kg
         self.sizes = dict(kg.axes)
         self.off = self.selection.offsets
@@ -160,7 +166,6 @@ class Emitter:
         self.smem = self.selection.smem
         self.ws_floats = self.selection.ws_floats
         self.lines = []
-        self.inputs = list(kg.inputs)
         self.outputs = [st.attr["tensor"] for st in P.all_stmts() if st.op == "STORE"]
         self.nmask = 0
         self.position_regions = []      # (logical axis, base slot, interval count)
@@ -186,6 +191,14 @@ class Emitter:
         if a in ctx.loopvar:
             return ctx.loopvar[a]
         return f"o_{a}"
+
+    def rotation(self, axis, tile):
+        """Visit the tile containing the staged input's first owned row first."""
+        operand = self.staged_rotation.get(axis)
+        if operand is not None:
+            return f"((p.src[{operand}].blk * p.src[{operand}].self / {tile}) * {tile})"
+        self.rotation_alignment = math.lcm(self.rotation_alignment, tile)
+        return "p.rot"
 
     # ------------------------------------------------------------------------------------------- code helpers
     def emit(self, s, ind=1):
@@ -891,7 +904,8 @@ class Emitter:
         if S.axis in self.rotate:
             # rotated tile order: iteration it covers [start + (it + rot) mod extent, ...)
             self.emit(f"for (long long it_{S.axis} = 0; it_{S.axis} < {S.extent}; it_{S.axis} += {S.tile}) {{", ind)
-            self.emit(f"const long long {q} = {start} + (it_{S.axis} + p.rot) % {S.extent};", ind + 1)
+            rot = self.rotation(S.axis, S.tile)
+            self.emit(f"const long long {q} = {start} + (it_{S.axis} + {rot}) % {S.extent};", ind + 1)
         else:
             self.emit(f"for (long long {q} = {start}; {q} < {start} + {S.extent}; {q} += {S.tile}) {{", ind)
         body = _Ctx(dict(outer.chunk, **{S.axis: S.tile}), dict(outer.loopvar, **{S.axis: q}))
@@ -1034,7 +1048,7 @@ class Emitter:
                 coord = f"({coord} * {cm} + u % {cm})"
             origin = f"(long long){coord} * {t}"
             if a in self.rotate:
-                origin = f"({origin} + p.rot) % {self.sizes[a]}"
+                origin = f"({origin} + {self.rotation(a, t)}) % {self.sizes[a]}"
             self.emit(f"const long long o_{a} = {origin};")
             if not grouped or index >= 2:
                 self.emit(f"t_ /= {n};")
@@ -1081,13 +1095,13 @@ class Emitter:
                 off += 8 * self.n(fv)
         smem = self.smem
         ni, no = len(self.inputs), len(self.outputs)
-        rotation_tile = math.lcm(*(tile for axis, tile in grid if axis in self.rotate))
-        bind_tma = wgmma.bind(self.wgmma, self.inputs, self.outputs, rotation_tile) if self.wgmma is not None else ""
+        alignment = self.rotation_alignment
+        bind_tma = f"if (p.rot % {alignment}) return (int)cudaErrorInvalidValue;" if alignment > 1 else ""
+        if self.wgmma is not None:
+            bind_tma += " " + wgmma.bind(self.wgmma, self.inputs, self.outputs)
         online_maps = len(self.online.get("tma_loads", ())) if self.online else 0
         if online_maps:
-            if self.online["rk"] in self.rotate:
-                rotation_tile = math.lcm(rotation_tile, self.online["K"])
-            bind_tma += softmax.bind(self.online, self.inputs, rotation_tile)
+            bind_tma += " " + softmax.bind(self.online, self.inputs)
         tma_output = self.wgmma is not None and "tma_store" in self.wgmma
         shared = f"""  extern __shared__ __align__({128 if self.cutlass else 16}) float S[];
   unsigned char* SX = (unsigned char*)(S + {self.top});

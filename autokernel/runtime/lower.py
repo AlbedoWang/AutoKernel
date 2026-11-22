@@ -313,7 +313,7 @@ class Lowering:
         self.holders[tr.port] = (stg, last, c0, tr.phase)
         self.streamed[tr.port] = dict(stg=stg, flags=fl, chunks=chunks, block_rows=block_rows,
                                                    first_task=bar, last_task=last, c_last=c1, lib=lib,
-                                                   chunk_tasks=chunk_tasks, static=static_src)
+                                                   chunk_tasks=chunk_tasks, static=static_src, edge=saved_edge)
         self.uses_symm = True
         if not static_src:
             self.symm_written = True
@@ -1190,9 +1190,11 @@ class Lowering:
     def kernel_task(self, k, s, task_id=None):
         g = self.g
         frag = k.get("frag")
+        spec = k["spec"]
         phase = g.op_by_name(k["anchor"]).phase
         ins, deps, rread, views, staged = {}, [], {}, {}, None
         mc_in, mc_out, peer_folded, peer_rows, input_edges = {}, {}, {}, {}, {}
+        staged_flags = {}
         for t, lj in k["ins"].items():
             lay = layout_from_json(t, lj)
             mode = k.get("modes", {}).get(t, "") if frag is not None else (self.asg.modes or {}).get(k["anchor"], {}).get(t, "")
@@ -1207,13 +1209,17 @@ class Lowering:
                 sd = self.streamed.get(port)
                 if sd is None or sd.get("lib"):
                     raise RuntimeError(f"kernel {k['anchor']}: staged input {t} has no fused-stream descriptor")
-                staged = dict(t=t, G=sd["stg"], flags=sd["flags"], chunks=sd["chunks"], block_rows=sd["block_rows"])
                 desc = dict(frag.body.args).get("staged", {}).get(t) if frag is not None else None
                 if desc is not None:
                     if (desc["chunks"], desc["block_rows"]) != (sd["chunks"], sd["block_rows"]):
                         raise ValueError(f"{t}: gathered chunks differ from the constructed consumer")
-                    staged.update(desc)
-                bm = (k.get("spec") or {}).get("BM")
+                if spec.get("kind") == "general":
+                    input_edges[t] = sd["edge"]
+                    staged_flags[f"staged:{spec['inputs'].index(t)}:flags"] = sd["flags"]
+                else:
+                    staged = dict(t=t, G=sd["stg"], flags=sd["flags"], chunks=sd["chunks"], block_rows=sd["block_rows"])
+                    staged.update(desc or {})
+                bm = spec.get("BM")
                 if desc is None and bm:   # legacy plans construct their row-tile compatibility at assembly
                     G = self.bufs[sd["stg"]]
                     rows = sd["block_rows"] * math.prod(G.shape[1:-1])
@@ -1296,7 +1302,7 @@ class Lowering:
                 b.space = "symm"
                 mc_out[o] = dict(block_rows=b.shape[0] // g.mesh.world)
                 self.holders[(o, lay, "")] = (bid, f"T:{bid}:mcbar", s, "all")
-        args = dict(ops=list(k["ops"]), ins=ins, outs=outs, spec=k["spec"], modes=k.get("modes", {}), rread=rread, views=views,
+        args = dict(ops=list(k["ops"]), ins=ins, outs=outs, spec=spec, modes=k.get("modes", {}), rread=rread, views=views,
                     staged=staged)
         if peer_rows:
             args["peer_rows"] = peer_rows
@@ -1307,6 +1313,8 @@ class Lowering:
             args["frag"] = frag_to_json(frag)
             if dict(frag.body.args).get("allocations"):
                 args["workspace"] = self.workspaces(frag, f"K:{k['anchor']}")
+        if staged_flags:
+            args.setdefault("workspace", {}).update(staged_flags)
         if mc_in or mc_out:
             args.update(mc=mc_in, mcst=mc_out)
             self.uses_symm = self.symm_written = True
