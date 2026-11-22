@@ -888,7 +888,8 @@ class Emitter:
     # ------------------------------------------------------------------------------------------- stages
     def stage(self, S: TStage, outer: _Ctx, ind, finalize=True, split=False):
         contraction = self.contractions.get(id(S.body[0])) if S.body else None
-        online = contraction is not None and contraction.get("tile") == "T6"
+        warp_online = contraction is not None and contraction.get("online_warp")
+        online = warp_online or (contraction is not None and contraction.get("tile") == "T6")
         seeded = {st.out.name for st in S.pre}
         for f in S.fields:
             if online or f.name in self.registers or f.name in seeded:
@@ -900,7 +901,8 @@ class Emitter:
         q = f"q_{S.axis}"
         start = self.offset_var(S.axis, outer) if S.axis in outer.chunk else (f"o_{S.axis}" if split else "0LL")
         if contraction:
-            emit_stage = {"T1": wgmma.emit_stage, "T2": emit_mma_sync, "T6": softmax.emit_stage}[contraction.get("tile", "T2")]
+            emit_stage = (softmax.emit_warp_stage if warp_online else
+                          {"T1": wgmma.emit_stage, "T2": emit_mma_sync, "T6": softmax.emit_stage}[contraction.get("tile", "T2")])
             emit_stage(self, contraction, S, outer, start, ind)
             if finalize:
                 self.stmts(S.post, outer, ind)

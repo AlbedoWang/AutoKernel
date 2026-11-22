@@ -216,11 +216,14 @@ def select(program):
         for name in names:
             uses.setdefault(name, set()).add(id(st))
     threads = 128 * int(program.cta.get("consumer_wgs", 1)) if program.cta is not None else 128
-    online = match_softmax(program, flat, shapes, uses, index)
     tma = match_wgmma(program, flat, shapes, uses, index)
     candidates = [(with_tma_store(tma, program, flat), 384), (tma, 384)]
     if program.cluster_m == 1:
-        candidates[:0] = [(with_softmax_tma(online, program, flat), threads), (online, threads)]
+        online = match_softmax(program, flat, shapes, uses, index, threads)
+        if online and online.get("online_warp"):
+            candidates.insert(0, (online, 32 * online["warps"]))
+        elif online:
+            candidates[:0] = [(with_softmax_tma(online, program, flat), threads), (online, threads)]
     for candidate, nt in candidates:
         if candidate is None:
             continue
@@ -308,13 +311,14 @@ def _allocate(program, flat, index, shapes, tiles, groups, registers, loads, con
     tiles, registers = list(tiles), set(registers)
     ring_values = set()
     for c in contractions:
+        warp_online = c.get("online_warp")
         for i in range(c["start"], c["end"]):
-            tiles[i] = c.get("tile", "T2")
-            if flat[i].op == "LOAD":
+            op = flat[i].op
+            tiles[i] = "T3" if warp_online and op in ("EW", "RED", "FOLD", "CONST") else c.get("tile", "T2")
+            if op == "LOAD":
                 ring_values.add(flat[i].out.name)
-            elif (flat[i].op == "MMA"
-                  or (c.get("tile") == "T6" or c.get("row_stats")) and flat[i].op in ("EW", "RED")
-                  or c.get("prologue") is not None and flat[i].op == "EW"):
+            elif (op == "MMA" or (c.get("tile") == "T6" or warp_online or c.get("row_stats")) and op in ("EW", "RED")
+                  or c.get("prologue") is not None and op == "EW"):
                 registers.add(flat[i].out.name)
         if "epilogue" in c:
             registers.update(c["epi_values"])
@@ -398,7 +402,7 @@ def _allocate(program, flat, index, shapes, tiles, groups, registers, loads, con
     statements(program.epi, program.ext)
     if any(c.get("tile") in ("T1", "T6") for c in contractions):
         top = math.ceil(top / 32) * 32       # GMMA data and TMA rings start on a 128-byte boundary
-    row_scales_in_regs = not program.split and any(c.get("tile") == "T6" for c in contractions)
+    row_scales_in_regs = not program.split and any(c.get("tile") == "T6" or c.get("online_warp") for c in contractions)
     scale_bytes = 0 if row_scales_in_regs else sum(
         8 * math.prod(shapes[f.name].values()) for s in _stages(program) for f in s.fields if f.kind == "max")
     smem = top * 4 + math.ceil((scratch + scale_bytes) / 16) * 16

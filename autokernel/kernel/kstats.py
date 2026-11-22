@@ -636,60 +636,71 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
 
     def online(s, c, ext, units, repeats):
         nonlocal rescale
-        M, K, D, N, wgs = (c[n] for n in ("M", "K", "D", "N", "wgs"))
+        M, K, D, N = (c[n] for n in ("M", "K", "D", "N"))
+        warps = c.get("warps", 0)
+        mp = 16 if warps else M
+        tile, fold_tile = ("T2", "T3") if warps else ("T6", "T6")
         count = s.extent // s.tile
         trip = repeats * count
         q, k, v = (flat[i] for i in c["loads"])
         tma = "tma_loads" in c
         kv_operands = []
-        for st, n, it in ((q, M * D, repeats), (k, K * D, trip), (v, N * K, trip)):
+        for st, n, it in ((q, M * D * (warps or 1), repeats), (k, K * D, trip), (v, N * K, trip)):
             name, axes = st.attr["tensor"], tuple(st.attr["axes"])
-            operands.append(Operand(name, axes, 2, "smem" if st is q else "streamed", n, n * it,
+            storage = ("regs" if warps else "smem") if st is q else "streamed"
+            operands.append(Operand(name, axes, 2, storage, n, n * it,
                                     math.prod(kg.axes[a] for a in axes)))
-            if tma and st is not q:
+            if (tma or warps) and st is not q:
                 kv_operands.append((len(operands) - 1, 2 * n))
                 continue
-            record("LOAD", units, it, n, loaded=2 * n, smem_bytes=2 * n, tile="T6")
+            record("LOAD", units, it, n, loaded=2 * n, smem_bytes=0 if warps else 2 * n, tile=tile)
             rows[-1]["operand"] = len(operands) - 1
             if tma:
                 rows[-1]["tma"] = True
-        if tma:
+        if tma or warps:
             nbytes = c["stage_bytes"]
-            record("LOAD", units, trip, 1, loaded=nbytes, smem_bytes=nbytes, tile="T6")
-            rows[-1].update(tma=True, pipeline=c["depth"], loop_iters=count, operands=kv_operands)
+            record("LOAD", units, trip, 1 if tma else threads, loaded=nbytes, smem_bytes=nbytes, tile=tile)
+            rows[-1].update(tma=tma, pipeline=c["depth"], loop_iters=count, operands=kv_operands)
         for n, k, n_axis, k_axis, a_reg in ((K, D, c["rk"], c["rd"], False), (N, K, c["col"], c["rk"], True)):
-            work = 2 * M * n * k
-            shared = 2 * (wgs * n + (0 if a_reg else M)) * k
-            record("MMA", units, trip, threads, smem_bytes=shared, mma_flops=work, tile="T6")
+            work = 2 * mp * n * k
+            shared = 2 * n * k if warps else 2 * (c["wgs"] * n + (0 if a_reg else M)) * k
+            record("MMA", units, trip, threads, smem_bytes=shared, mma_flops=work, tile=tile)
             rows[-1]["inst_n"] = n
-            dots.append(Dot(None, (c["row"],), (n_axis,), c["batch"], k_axis, a_reg, M, n, k, 1,
-                            work * trip * units / P, work * trip * units / P))
+            dots.append(Dot(None, (c["row"],), (n_axis,), c["batch"], k_axis, a_reg or bool(warps), M, n, k, 1,
+                            work * trip * units / P, 2 * M * n * k * trip * units / P))
         fns = [flat[i].attr["fn"] for i in (*c["scores"], *c["probs"]) if flat[i].op == "EW"]
         # Each row is replicated on the four lanes sharing its accumulator slots.
-        slots = 4 * M
-        record("FOLD", units, trip, threads, ew_ops=M * K * (3 + sum(fn not in SFU_FNS for fn in fns))
-               + 9 * slots + 2 * M * N, sfu_ops=M * K * sum(SFU_FNS.get(fn, 0) for fn in fns) + slots, tile="T6")
-        rescale += units * trip * (slots + M * N)
+        slots = 4 * mp * (warps or 1)
+        values = mp * N * (warps or 1)
+        record("FOLD", units, trip, threads, ew_ops=mp * K * (3 + sum(fn not in SFU_FNS for fn in fns))
+               + 9 * slots + 2 * values, sfu_ops=mp * K * sum(SFU_FNS.get(fn, 0) for fn in fns) + slots,
+               tile=fold_tile)
+        rescale += units * trip * (slots + values)
         nfields = sum(elements(fields[f.name], ext) for f in s.fields)
         seeded = {st.out.name for st in s.pre}
         reads = sum(elements(fields[f.name], ext) * (4 if f.name in (flat[c["max"]].out.name, flat[c["den"]].out.name)
                     else 1) for f in s.fields if f.name in seeded)
-        record("FOLD", units, repeats, threads, smem_bytes=4 * (nfields + reads), tile="T6")
+        # Each output element reads the per-warp maxima twice, and the corresponding sum and value once.
+        merge_elems = warps * M * N
+        ring_words = warps * 16 * (N + 2) + 4 * merge_elems
+        record("FOLD", units, repeats, threads, smem_bytes=4 * (nfields + reads + ring_words),
+               ew_ops=5 * merge_elems, sfu_ops=merge_elems, tile=fold_tile)
+        rescale += units * repeats * 2 * merge_elems
 
     def stage(s, ext, units, repeats, split=False):
         nonlocal iters, rescale, merge_phase
         selected = contractions.get(id(s.body[0])) if s.body else None
-        t6 = selected is not None and selected.get("tile") == "T6"
+        online_stage = selected is not None and (selected.get("tile") == "T6" or selected.get("online_warp"))
         seeded = {st.out.name for st in s.pre}
         for f in s.fields:
             v = fields[f.name] = TVal(f.name, "field", f.axes)
-            if not t6 and f.name not in registers and f.name not in seeded:
+            if not online_stage and f.name not in registers and f.name not in seeded:
                 n = elements(v, ext)
                 record("FOLD", units, repeats, n, smem_bytes=4 * n)
         statements(s.pre, ext, units, repeats)
         count = s.extent // s.tile
         iters += repeats * count
-        if t6:
+        if online_stage:
             online(s, selected, ext, units, repeats)
         elif selected:
             contraction(s, selected, ext, units, repeats)

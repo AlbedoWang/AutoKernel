@@ -1,4 +1,4 @@
-"""T6: a KProg stage with SS scores, row contract updates and RS value contraction."""
+"""Select and emit KProg stages with an online row contract between two contractions."""
 from __future__ import annotations
 
 import math
@@ -9,13 +9,12 @@ from autokernel.codegen.mma_sync import staged_waits
 TMA_ALIGNMENT = 1024
 
 
-def match(program, flat, shapes, uses, index):
+def _match_stage(program, shapes, uses, index):
     if len(program.stages) != 1 or program.cta is None or program.cta.get("pattern", "coop") != "coop":
         return None
-    wgs = int(program.cta.get("consumer_wgs", 1))
     stage = program.stages[0]
     body = stage.body
-    if wgs not in (1, 2) or stage.tile not in (64, 128) or stage.extent % stage.tile:
+    if stage.extent % stage.tile:
         return None
     if any(st.op not in ("WAIT", "LOAD", "MMA", "CONST", "EW", "RED", "FOLD") for st in body):
         return None
@@ -107,16 +106,35 @@ def match(program, flat, shapes, uses, index):
     if any(not uses.get(st.out.name, set()) <= body_ids for st in body if st.out is not None and st.op != "FOLD"):
         return None
     M, K, D, N = program.ext[row], stage.tile, shapes[q.name][rd], program.ext[col]
-    if M != 64 * wgs or D not in (64, 128) or N not in (64, 128):
-        return None
-    regs = 48 + K // 2 + K // 4 + N // 2
-    return dict(tile="T6", start=index[id(body[0])], end=index[id(body[-1])] + 1,
-                scratch=2 * (M * D + K * D + N * K), stage_bytes=2 * (K * D + N * K), depth=1, regs=regs,
-                M=M, K=K, D=D, N=N, wgs=wgs, row=row, col=col, rd=rd, rk=rk,
+    return dict(start=index[id(body[0])], end=index[id(body[-1])] + 1,
+                stage_bytes=2 * K * (D + N), M=M, K=K, D=D, N=N, row=row, col=col, rd=rd, rk=rk,
                 batch=tuple(a for a in q.axes if a in batch),
                 loads=tuple(index[id(by_name[x.name])] for x in (q, k, v)), waits=tuple(awaits.items()),
                 qk=index[id(qk)], pv=index[id(pv)], score=score.name, prob=p.name, scores=scores, probs=probs,
                 max=index[id(mx)], den=index[id(den)], acc=index[id(acc)])
+
+
+def match(program, flat, shapes, uses, index, threads):
+    s = _match_stage(program, shapes, uses, index)
+    if s is None:
+        return None
+    M, K, D, N = (s[n] for n in ("M", "K", "D", "N"))
+    wgs = int(program.cta.get("consumer_wgs", 1))
+    if D not in (64, 128) or N not in (64, 128):
+        return None
+    if wgs in (1, 2) and M == 64 * wgs and K in (64, 128):
+        return dict(s, tile="T6", wgs=wgs, depth=1, scratch=2 * M * D + s["stage_bytes"],
+                    regs=48 + K // 2 + K // 4 + N // 2)
+    depth = program.stages[0].pipeline
+    warps = min(threads // 32, K // 16)
+    if not 0 < M <= 16 or not 2 <= depth <= 8 or not warps or K % (16 * warps):
+        return None
+    for i, feature, width in zip(s["loads"], (s["rd"], s["rd"], s["col"]), (D, D, N)):
+        if flat[i].attr["axes"][-1] != feature or program.kg.axes[feature] % width:
+            return None
+    return dict(s, tile="T2", online_warp=True, warps=warps, depth=depth,
+                scratch=max(depth * s["stage_bytes"], 4 * warps * 16 * (N + 2)),
+                regs=48 + D // 4 + K // (2 * warps) + N // 2)
 
 
 def with_tma(selected, program, flat):
@@ -152,6 +170,59 @@ def bind(selected, inputs):
         src = inputs.index(desc["tensor"])
         lines.append(f"if (int rc = ak::make_online_map(&p.tma_online[{i}], p.in[{src}], {dims}, {desc['rows']})) return rc;")
     return " ".join(lines)
+
+
+def _emit_expression(em, flat, ctx, ids, target, seeds, j):
+    previous, em.reg_refs = em.reg_refs, dict(seeds)
+    for i in ids:
+        st = flat[i]
+        if st.op == "CONST":
+            em.s_CONST(st, ctx, j)
+            continue
+        name = f"v_{st.out.name}"
+        em.emit(f"float {name};", j)
+        em.reg_refs[st.out.name] = name
+        em.emit("{", j)
+        em.ew_body(st, ctx)(j + 1)
+        em.emit("}", j)
+    result = em.reg_refs[target]
+    em.reg_refs = previous
+    return result
+
+
+def _emit_update(em, selected, flat, ctx, slots, score, store_probability, coordinates, g, b):
+    em.emit("float partial_max[2] = {-INFINITY, -INFINITY};", b)
+    em.emit("#pragma unroll", b)
+    em.emit(f"for (int i = 0; i < {slots}; ++i) {{", b)
+    coordinates(b + 1)
+    val = _emit_expression(em, flat, ctx, selected["scores"], selected["score"], {flat[selected["qk"]].out.name: score}, b + 1)
+    em.emit(f"{score} = {val};", b + 1)
+    em.emit(f"const int r = (i / 2) & 1; partial_max[r] = fmaxf(partial_max[r], {score});", b + 1)
+    em.emit("}", b)
+    em.emit("float alpha[2];", b)
+    em.emit("#pragma unroll", b)
+    em.emit("for (int r = 0; r < 2; ++r) {", b)
+    em.emit("float m = fmaxf(partial_max[r], __shfl_xor_sync(0xffffffff, partial_max[r], 1));", b + 1)
+    em.emit("m = fmaxf(m, __shfl_xor_sync(0xffffffff, m, 2));", b + 1)
+    em.emit("m = fmaxf(maximum[r], m);", b + 1)
+    em.emit(f"alpha[r] = {scale_expr('maximum[r]', 'm', g)};", b + 1)
+    em.emit("maximum[r] = m; total[r] *= alpha[r];", b + 1)
+    em.emit("}", b)
+    em.emit("float partial_sum[2] = {0.f, 0.f};", b)
+    em.emit("#pragma unroll", b)
+    em.emit(f"for (int i = 0; i < {slots}; ++i) {{", b)
+    coordinates(b + 1)
+    em.emit("const int r = (i / 2) & 1;", b + 1)
+    val = _emit_expression(em, flat, ctx, selected["probs"], selected["prob"], {selected["score"]: score, flat[selected["max"]].out.name: "maximum[r]"}, b + 1)
+    em.emit(f"const float p_i = {guard_expr(val, 'maximum[r]')};", b + 1)
+    em.emit("partial_sum[r] += p_i;", b + 1)
+    em.emit(store_probability, b + 1)
+    em.emit("}", b)
+    em.emit("#pragma unroll", b)
+    em.emit("for (int r = 0; r < 2; ++r) {", b)
+    em.emit("float s = partial_sum[r] + __shfl_xor_sync(0xffffffff, partial_sum[r], 1);", b + 1)
+    em.emit("total[r] += s + __shfl_xor_sync(0xffffffff, s, 2);", b + 1)
+    em.emit("}", b)
 
 
 def emit_stage(em, selected, stage, outer, start, ind):
@@ -222,23 +293,6 @@ def emit_stage(em, selected, stage, outer, start, ind):
         em.emit(f"const int c_{row} = get<0>({grid}({i}));", j)
         if axis is not None:
             em.emit(f"const int c_{axis} = get<1>({grid}({i}));", j)
-
-    def expressions(ids, target, seeds, j):
-        previous, em.reg_refs = em.reg_refs, dict(seeds)
-        for i in ids:
-            st = flat[i]
-            if st.op == "CONST":
-                em.s_CONST(st, ctx, j)
-                continue
-            name = f"v_{st.out.name}"
-            em.emit(f"float {name};", j)
-            em.reg_refs[st.out.name] = name
-            em.emit("{", j)
-            em.ew_body(st, ctx)(j + 1)
-            em.emit("}", j)
-        result = em.reg_refs[target]
-        em.reg_refs = previous
-        return result
 
     em.emit("{", ind)
     j = ind + 1
@@ -311,39 +365,8 @@ def emit_stage(em, selected, stage, outer, start, ind):
     em.emit("static_assert(decltype(size<0>(prob))::value == 8 && decltype(size<1>(prob))::value == 1);", b)
     em.emit("static_assert(decltype(size(prob))::value == decltype(size(scores))::value);", b)
     em.emit("ak::gmma_tile<true>(qk, qa, kb, scores);", b)
-    em.emit("float partial_max[2] = {-INFINITY, -INFINITY};", b)
-    em.emit("#pragma unroll", b)
-    em.emit("for (int i = 0; i < size(scores); ++i) {", b)
-    coords("cqk", rk, "i", b + 1)
-    val = expressions(selected["scores"], selected["score"], {flat[selected["qk"]].out.name: "scores(i)"}, b + 1)
-    em.emit(f"scores(i) = {val};", b + 1)
-    em.emit("const int r = (i / 2) & 1; partial_max[r] = fmaxf(partial_max[r], scores(i));", b + 1)
-    em.emit("}", b)
-    em.emit("float alpha[2];", b)
-    em.emit("#pragma unroll", b)
-    em.emit("for (int r = 0; r < 2; ++r) {", b)
-    em.emit("float m = fmaxf(partial_max[r], __shfl_xor_sync(0xffffffff, partial_max[r], 1));", b + 1)
-    em.emit("m = fmaxf(m, __shfl_xor_sync(0xffffffff, m, 2));", b + 1)
-    em.emit("m = fmaxf(maximum[r], m);", b + 1)
-    em.emit(f"alpha[r] = {scale_expr('maximum[r]', 'm', g)};", b + 1)
-    em.emit("maximum[r] = m; total[r] *= alpha[r];", b + 1)
-    em.emit("}", b)
-    em.emit("float partial_sum[2] = {0.f, 0.f};", b)
-    em.emit("#pragma unroll", b)
-    em.emit("for (int i = 0; i < size(scores); ++i) {", b)
-    coords("cqk", rk, "i", b + 1)
-    em.emit("const int r = (i / 2) & 1;", b + 1)
-    val = expressions(selected["probs"], selected["prob"], {selected["score"]: "scores(i)", mx.name: "maximum[r]"}, b + 1)
-    em.emit(f"const float p_i = {guard_expr(val, 'maximum[r]')};", b + 1)
-    em.emit("partial_sum[r] += p_i;", b + 1)
-    # BF16 RS groups each thread's score values by two adjacent groups of eight key columns per instruction.
-    em.emit("prob(i) = Elem(p_i);", b + 1)
-    em.emit("}", b)
-    em.emit("#pragma unroll", b)
-    em.emit("for (int r = 0; r < 2; ++r) {", b)
-    em.emit("float s = partial_sum[r] + __shfl_xor_sync(0xffffffff, partial_sum[r], 1);", b + 1)
-    em.emit("total[r] += s + __shfl_xor_sync(0xffffffff, s, 2);", b + 1)
-    em.emit("}", b)
+    _emit_update(em, selected, flat, ctx, "size(scores)", "scores(i)", "prob(i) = Elem(p_i);",
+                 lambda j: coords("cqk", rk, "i", j), g, b)
     em.emit("#pragma unroll", b)
     em.emit("for (int i = 0; i < size(output); ++i) output(i) *= alpha[(i / 2) & 1];", b)
     em.emit("warpgroup_fence_operand(prob);", b)
@@ -369,6 +392,188 @@ def emit_stage(em, selected, stage, outer, start, ind):
     coords("cqk", None, "2 * r", j + 2)
     em.emit(f"{em.ref(mx)} = maximum[r]; {em.ref(den)} = total[r];", j + 2)
     em.emit("}", j + 1)
+    em.emit("}", j)
+    em.sync(j)
+    em.emit("}", ind)
+
+
+def emit_warp_stage(em, selected, stage, outer, start, ind):
+    flat = list(em.P.all_stmts())
+    M, K, D, N, warps, depth = (selected[n] for n in ("M", "K", "D", "N", "warps", "depth"))
+    row, col, rd, rk = (selected[n] for n in ("row", "col", "rd", "rk"))
+    mx, den, acc = (flat[selected[n]].out for n in ("max", "den", "acc"))
+    seed = {st.out.name for st in stage.pre}
+    init = {f.name: em.lit(f.init) for f in stage.fields}
+    waits = dict(selected["waits"])
+    q_load, k_load, v_load = selected["loads"]
+    g = flat[selected["max"]].attr.get("g", "exp")
+    loopvar = f"q_{rk}"
+    ctx = type(outer)(dict(outer.chunk, **{rk: K}), dict(outer.loopvar, **{rk: loopvar}))
+    rotation = em.rotation(rk, K) if rk in em.rotate else None
+    kw = K // warps
+    count = stage.extent // K
+
+    def position():
+        offset = f"(tile * {K}LL + {rotation}) % {stage.extent}" if rotation else f"tile * {K}LL"
+        return f"const long long {loopvar} = {start} + {offset};"
+
+    def wait(i, context, j):
+        if i in waits:
+            em.s_WAIT(flat[waits[i]], context, j)
+
+    def address(i, context, coords):
+        st = flat[i]
+        operand = em.inputs.index(st.attr["tensor"])
+        stride, terms = 1, []
+        for a in reversed(st.attr["axes"]):
+            base = em.offset_var(a, context)
+            coordinate = f"({base} + ({coords[a]}))" if a in coords else base
+            terms.append(f"{coordinate} * {stride}LL")
+            stride *= em.sizes[a]
+        return f"reinterpret_cast<const __nv_bfloat16*>(p.in[{operand}]) + {' + '.join(terms)}"
+
+    def initial(value, coords):
+        if value.name not in seed:
+            return init[value.name]
+        return f"(warp == 0 && {coords[row]} < {M} ? {em.ref(value, coords)} : {init[value.name]})"
+
+    def score_coords(j):
+        em.emit(f"const int c_{row} = rg + 8 * ((i / 2) & 1);", j)
+        em.emit(f"const int c_{rk} = warp * KW + (i / 4) * 8 + 2 * lane_col + (i & 1);", j)
+
+    em.emit("{", ind)
+    j = ind + 1
+    em.emit(f"constexpr int KW = {kw}, DS = {D}, VS = {N}, NW = {warps};", j)
+    em.emit("const int warp = threadIdx.x >> 5, lane = threadIdx.x & 31;", j)
+    em.emit("const int rg = lane >> 2, lane_col = lane & 3;", j)
+    for a in selected["batch"]:
+        em.emit(f"const int c_{a} = 0;", j)
+    em.emit("auto pack = [](float lo, float hi) {", j)
+    em.emit("__nv_bfloat162 v = __floats2bfloat162_rn(lo, hi);", j + 1)
+    em.emit("return *reinterpret_cast<const uint32_t*>(&v);", j + 1)
+    em.emit("};", j)
+    wait(q_load, outer, j)
+    em.emit("uint32_t qa[DS / 16][4];", j)
+    em.emit("#pragma unroll", j)
+    em.emit("for (int d = 0; d < DS / 16; ++d) {", j)
+    em.emit("#pragma unroll", j + 1)
+    em.emit("for (int e = 0; e < 4; ++e) {", j + 1)
+    em.emit("const int r = rg + 8 * (e & 1), x = 16 * d + 2 * lane_col + 8 * (e >> 1);", j + 2)
+    em.emit("qa[d][e] = 0u;", j + 2)
+    em.emit(f"if (r < {M}) {{", j + 2)
+    em.emit(f"const auto* q = {address(q_load, outer, {row: 'r', rd: 'x'})};", j + 3)
+    em.emit("qa[d][e] = pack(__bfloat162float(q[0]), __bfloat162float(q[1]));", j + 3)
+    em.emit("}", j + 2)
+    em.emit("}", j + 1)
+    em.emit("}", j)
+    em.emit("float maximum[2], total[2], output[VS / 8][4];", j)
+    em.emit("#pragma unroll", j)
+    em.emit("for (int r = 0; r < 2; ++r) {", j)
+    for value, dest in ((mx, "maximum"), (den, "total")):
+        em.emit(f"{dest}[r] = {initial(value, {row: '(rg + 8 * r)'})};", j + 1)
+    em.emit("}", j)
+    em.emit("#pragma unroll", j)
+    em.emit("for (int n = 0; n < VS / 8; ++n) {", j)
+    em.emit("#pragma unroll", j + 1)
+    em.emit("for (int e = 0; e < 4; ++e)", j + 1)
+    out_coord = {row: "(rg + 8 * (e >> 1))", col: "(8 * n + 2 * lane_col + (e & 1))"}
+    em.emit(f"output[n][e] = {initial(acc, out_coord)};", j + 2)
+    em.emit("}", j)
+
+    em.emit("auto slot = [&](int tile) {", j)
+    em.emit(f"return SX + (tile % {depth} * NW + warp) * (2 * KW * (DS + VS));", j + 1)
+    em.emit("};", j)
+    em.emit("auto load = [&](int tile) {", j)
+    em.emit(position(), j + 1)
+    for i, feature, width, dst in ((k_load, rd, "DS", "slot(tile)"),
+                                   (v_load, col, "VS", "slot(tile) + 2 * KW * DS")):
+        wait(i, ctx, j + 1)
+        em.emit(f"for (int e = lane; e < KW * ({width} / 8); e += 32) {{", j + 1)
+        em.emit(f"const int r = e / ({width} / 8), x = e % ({width} / 8);", j + 2)
+        src = address(i, ctx, {rk: "warp * KW + r", feature: "8 * x"})
+        em.emit(f"ak_cp16({dst} + ak_swz<{width} / 8>(r, x), {src}, true);", j + 2)
+        em.emit("}", j + 1)
+    em.emit("};", j)
+    commit = 'asm volatile("cp.async.commit_group;" ::: "memory");'
+    em.emit(f"for (int tile = 0; tile < {depth - 1}; ++tile) {{", j)
+    em.emit(f"if (tile < {count}) load(tile);", j + 1)
+    em.emit(commit, j + 1)
+    em.emit("}", j)
+    em.emit(f"for (int tile = 0; tile < {count}; ++tile) {{", j)
+    b = j + 1
+    em.emit(f'asm volatile("cp.async.wait_group {depth - 2};" ::: "memory");', b)
+    em.emit("__syncwarp();", b)
+    em.emit(f"if (tile + {depth - 1} < {count}) load(tile + {depth - 1});", b)
+    em.emit(commit, b)
+    em.emit(position(), b)
+    em.emit("const auto* ks = slot(tile); const auto* vs = ks + 2 * KW * DS;", b)
+    em.emit("float score[KW / 8][4] = {};", b)
+    em.emit("#pragma unroll", b)
+    em.emit("for (int d = 0; d < DS / 16; ++d) {", b)
+    em.emit("#pragma unroll", b + 1)
+    em.emit("for (int k = 0; k < KW / 16; ++k) {", b + 1)
+    em.emit("const int r = 16 * k + (lane & 7) + 8 * (lane >> 4);", b + 2)
+    em.emit("const int x = 2 * d + ((lane >> 3) & 1);", b + 2)
+    em.emit("uint32_t kb[4]; ak_ldm4<false>(kb, ks + ak_swz<DS / 8>(r, x));", b + 2)
+    em.emit("ak_mma(score[2 * k], qa[d], kb[0], kb[1]);", b + 2)
+    em.emit("ak_mma(score[2 * k + 1], qa[d], kb[2], kb[3]);", b + 2)
+    em.emit("}", b + 1)
+    em.emit("}", b)
+    _emit_update(em, selected, flat, ctx, "KW / 2", "score[i / 4][i & 3]",
+                 "score[i / 4][i & 3] = p_i;", score_coords, g, b)
+    em.emit("#pragma unroll", b)
+    em.emit("for (int n = 0; n < VS / 8; ++n) {", b)
+    em.emit("output[n][0] *= alpha[0]; output[n][1] *= alpha[0];", b + 1)
+    em.emit("output[n][2] *= alpha[1]; output[n][3] *= alpha[1];", b + 1)
+    em.emit("}", b)
+    em.emit("#pragma unroll", b)
+    em.emit("for (int k = 0; k < KW / 16; ++k) {", b)
+    em.emit("const auto* lo = score[2 * k]; const auto* hi = score[2 * k + 1];", b + 1)
+    em.emit("uint32_t a[4] = {pack(lo[0], lo[1]), pack(lo[2], lo[3]), pack(hi[0], hi[1]), pack(hi[2], hi[3])};", b + 1)
+    em.emit("#pragma unroll", b + 1)
+    em.emit("for (int n = 0; n < VS / 16; ++n) {", b + 1)
+    em.emit("const int r = 16 * k + (lane & 7) + 8 * ((lane >> 3) & 1);", b + 2)
+    em.emit("const int x = 2 * n + (lane >> 4);", b + 2)
+    em.emit("uint32_t vb[4]; ak_ldm4<true>(vb, vs + ak_swz<VS / 8>(r, x));", b + 2)
+    em.emit("ak_mma(output[2 * n], a, vb[0], vb[1]);", b + 2)
+    em.emit("ak_mma(output[2 * n + 1], a, vb[2], vb[3]);", b + 2)
+    em.emit("}", b + 1)
+    em.emit("}", b)
+    em.emit("#pragma unroll", b)
+    em.emit("for (int i = 0; i < VS / 2; ++i) {", b)
+    em.emit("if (maximum[(i / 2) & 1] == -INFINITY) output[i / 4][i & 3] = 0.f;", b + 1)
+    em.emit("}", b)
+    em.emit("__syncwarp();", b)
+    em.emit("}", j)
+
+    # Reuse the retired ring to fold warp partials into the stage's shared contract fields.
+    em.emit('asm volatile("cp.async.wait_group 0;" ::: "memory");', j)
+    em.sync(j)
+    em.emit("float* vals = reinterpret_cast<float*>(SX);", j)
+    em.emit("float* maxes = vals + NW * 16 * VS; float* sums = maxes + NW * 16;", j)
+    em.emit("if (lane_col == 0) {", j)
+    em.emit("maxes[warp * 16 + rg] = maximum[0]; maxes[warp * 16 + rg + 8] = maximum[1];", j + 1)
+    em.emit("sums[warp * 16 + rg] = total[0]; sums[warp * 16 + rg + 8] = total[1];", j + 1)
+    em.emit("}", j)
+    em.emit("#pragma unroll", j)
+    em.emit("for (int i = 0; i < VS / 2; ++i) {", j)
+    em.emit("const int r = rg + 8 * ((i / 2) & 1), x = (i / 4) * 8 + 2 * lane_col + (i & 1);", j + 1)
+    em.emit("vals[(warp * 16 + r) * VS + x] = output[i / 4][i & 3];", j + 1)
+    em.emit("}", j)
+    em.sync(j)
+    em.emit(f"for (int i = threadIdx.x; i < {M} * VS; i += blockDim.x) {{", j)
+    em.emit(f"const int c_{row} = i / VS, c_{col} = i % VS;", j + 1)
+    em.emit(f"float m = {init[mx.name]}, s = 0.f, y = 0.f;", j + 1)
+    em.emit("#pragma unroll", j + 1)
+    em.emit(f"for (int w = 0; w < NW; ++w) m = fmaxf(m, maxes[w * 16 + c_{row}]);", j + 1)
+    em.emit("#pragma unroll", j + 1)
+    em.emit("for (int w = 0; w < NW; ++w) {", j + 1)
+    em.emit(f"const int r = w * 16 + c_{row}; const float mw = maxes[r];", j + 2)
+    em.emit(f"const float weight = {scale_expr('mw', 'm', g)};", j + 2)
+    em.emit(f"s += sums[r] * weight; y += vals[r * VS + c_{col}] * weight;", j + 2)
+    em.emit("}", j + 1)
+    em.emit(f"{em.ref(acc)} = y;", j + 1)
+    em.emit(f"if (c_{col} == 0) {{ {em.ref(mx)} = m; {em.ref(den)} = s; }}", j + 1)
     em.emit("}", j)
     em.sync(j)
     em.emit("}", ind)
