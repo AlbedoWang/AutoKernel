@@ -102,29 +102,47 @@ def is_static(g, root):
                for n in walk(root) if isinstance(n, Tensor))
 
 
-def _restrict(node, axis, part, offset):
-    if axis not in axes_of(node):
-        return node
-    if isinstance(node, Concat) and node.axis == axis:
-        return dict(node.parts)[part]
-    if isinstance(node, (Binary, Unary, Reduce)):
-        return rebuild(node, [_restrict(x, axis, part, offset) for x in children(node)])
-    return Restrict(node, axis, part, offset)
-
-
-def direct_sum(g, root):
+def direct_sum(g, root, sizes, origins, namespace):
     """R2: contract a direct sum as the sum of its component contractions."""
+    serial = itertools.count()
+
+    def fresh(part):
+        name = f"_{namespace}_{next(serial)}"
+        while name in sizes:
+            name = f"_{namespace}_{next(serial)}"
+        sizes[name], origins[name] = sizes[part], origins.get(part, part)
+        return name
+
+    def restrict(node, axis, part, offset):
+        if axis not in axes_of(node):
+            return node
+        if isinstance(node, Concat) and node.axis == axis:
+            base = 0
+            for component, value in node.parts:
+                width = sizes[component]
+                if base == offset and width == sizes[part]:
+                    return _rename_free(value, {component: part}, sizes, origins, namespace)
+                base += width
+        if isinstance(node, (Binary, Unary)) or isinstance(node, Reduce) and node.axis != part:
+            return rebuild(node, [restrict(x, axis, part, offset) for x in children(node)])
+        # A restriction outside a reduction does not capture its new free component index.
+        return Restrict(node, axis, part, offset)
+
     memo = {}
     for node in walk(root):
         value = rebuild(node, [memo[x.id] for x in children(node)])
-        if isinstance(value, Reduce) and value.op == "sum" and value.axis in g.axes and g.axes[value.axis].sum_of:
-            offset, terms = 0, []
-            for part in g.axes[value.axis].sum_of:
-                terms.append(Reduce("sum", part, _restrict(value.x, value.axis, part, offset)))
-                offset += g.axes[part].size
-            value = add_chain(terms)
+        if isinstance(value, Reduce) and value.op == "sum":
+            axis = g.axes.get(origins.get(value.axis, value.axis))
+            if axis is not None and axis.sum_of:
+                free = axes_of(value.x)
+                offset, terms = 0, []
+                for part in axis.sum_of:
+                    bound = fresh(part) if part in free else part
+                    terms.append(Reduce("sum", bound, restrict(value.x, value.axis, bound, offset)))
+                    offset += sizes[part]
+                value = add_chain(terms)
         elif isinstance(value, Restrict) and isinstance(value.x, Concat) and value.axis == value.x.axis:
-            value = dict(value.x.parts)[value.part]
+            value = restrict(value.x, value.axis, value.part, value.offset)
         elif isinstance(value, Concat):
             contractions, products = [], []
             for _, part in value.parts:
@@ -447,7 +465,8 @@ class EGraph:
                     self._node(out, ins, original)
             else:
                 self._contractions(region, out, sp, dtype)
-        for alternative in (direct_sum(self.g, original), distribute_static(self.g, original)):
+        for alternative in (direct_sum(self.g, original, self.sizes, self.axis_origins, f"sum{region}"),
+                            distribute_static(self.g, original)):
             if (self.phase, dtype, self._signature(_pull_invariants(alternative))) == key:
                 continue
             other = self.add(alternative, dtype)
@@ -827,6 +846,20 @@ def _rename_free_many(roots, mapping, sizes, origins, namespace, avoid=()):
         raise ValueError("tensor read identifies distinct free axes")
     memo, renamed, serial = {}, {}, itertools.count()
 
+    def binder(axis, ren, reserved=()):
+        local = {a: b for a, b in ren.items() if a != axis}
+        name = axis
+        if axis in local.values() or axis in avoid or axis in reserved:
+            scope = (axis, tuple(sorted(local.items())))
+            if scope not in renamed:
+                name = f"_{namespace}_{next(serial)}"
+                while name in sizes:
+                    name = f"_{namespace}_{next(serial)}"
+                sizes[name], origins[name] = sizes[axis], origins.get(axis, axis)
+                renamed[scope] = name
+            name = renamed[scope]
+        return name, {**local, axis: name}
+
     def visit(node, ren):
         key = (node.id, tuple(sorted(ren.items())))
         if key in memo:
@@ -834,25 +867,24 @@ def _rename_free_many(roots, mapping, sizes, origins, namespace, avoid=()):
         if isinstance(node, Tensor):
             value = Tensor(node.name, tuple(ren.get(a, a) for a in node.axes))
         elif isinstance(node, Reduce):
-            local = {a: b for a, b in ren.items() if a != node.axis}
-            axis = node.axis
-            if axis in local.values() or axis in avoid:
-                scope = (axis, tuple(sorted(local.items())))
-                if scope not in renamed:
-                    axis = f"_{namespace}_{next(serial)}"
-                    while axis in sizes:
-                        axis = f"_{namespace}_{next(serial)}"
-                    sizes[axis], origins[axis] = sizes[node.axis], origins.get(node.axis, node.axis)
-                    renamed[scope] = axis
-                axis = renamed[scope]
-            value = Reduce(node.op, axis, visit(node.x, {**local, node.axis: axis}))
+            axis, local = binder(node.axis, ren)
+            value = Reduce(node.op, axis, visit(node.x, local))
         elif isinstance(node, Mask):
             value = Mask(visit(node.x, ren), ren.get(node.row_axis, node.row_axis), ren.get(node.col_axis, node.col_axis),
                          node.row_map, node.col_map, node.window)
         elif isinstance(node, Concat):
-            value = Concat(ren.get(node.axis, node.axis), tuple((ren.get(a, a), visit(x, ren)) for a, x in node.parts))
+            axis = ren.get(node.axis, node.axis)
+            parts = []
+            for a, x in node.parts:
+                part, local = binder(a, ren, (axis,))
+                parts.append((part, visit(x, local)))
+            value = Concat(axis, parts)
         elif isinstance(node, Restrict):
-            value = Restrict(visit(node.x, ren), ren.get(node.axis, node.axis), ren.get(node.part, node.part), node.offset)
+            part = ren.get(node.part, node.part)
+            axis, local = binder(node.axis, ren, (part,))
+            # The view's output index is not a free coordinate of the sliced expression.
+            local.pop(node.part, None)
+            value = Restrict(visit(node.x, local), axis, part, node.offset)
         else:
             value = rebuild(node, [visit(x, ren) for x in children(node)])
         memo[key] = value
