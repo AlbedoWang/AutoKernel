@@ -91,7 +91,10 @@ def _run(shim, torch, g, kg, record, seed, iters, warmup):
     torch.cuda.synchronize()
     ins = {n: shim.buf[n].reshape([kg.axes[a] for a in bt.axes]) for n, bt in kg.inputs.items()}
     rels = {}
+    written = set(record.get("outputs") or []) or set(outs)      # (a plan priced without statistics writes no lse)
     for n, e in list(kg.outputs.items()) + list(kg.stats.items()):
+        if n not in written:
+            continue
         ref = result(e, ins, list(kg.order), list(out_axes(g, kg, n)), kg.axes, torch.float64)
         got = shim.buf[n].double().reshape(ref.shape)
         rb = float((ref.to(shim.buf[n].dtype).double() - ref).norm() / (ref.norm() + 1e-30))
