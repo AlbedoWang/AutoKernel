@@ -97,7 +97,6 @@ class GenProvider:
                     skey = spec_key(kind, spec)
                     if skey in seen:
                         continue
-                    seen.add(skey)
                     from autokernel.mesh.frag import KernelContract, LibCall, edge_program, op_frag
                     from autokernel.mesh.ir import Illegal, layout_of
                     from autokernel.mesh.schedule import Realization
@@ -134,6 +133,7 @@ class GenProvider:
                         entry = self._price_variant(x, plan, kind, spec, tuple(edges))
                     except Illegal:
                         continue
+                    seen.add(skey)
                     entry.frag = frag
                     cands.append((entry, kind, spec, skey))
                     if self.prices is not None:

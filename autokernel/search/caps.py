@@ -6,8 +6,8 @@ an output), a transfer of this pattern and merge, realized by this Real (mover, 
 offers a row on an edge when
   - semantics: the edge's transfer has the row's pattern and merge over every mesh dim (derived from the layouts:
     edge_layout), and the Real is a legal point of search/real.legal_reals for the producer / consumer kinds;
-  - implementation: the row's limit() accepts the op / window (what the executor and the generators implement today;
-    each refusal names what is missing).
+  - prefilter: the target machine and boundary can support the row. The constructed kernel and edge own the final
+    implementation checks.
 The row's `mode` is the boundary mode the candidate records (needs keys, plan JSON, lowering): <mode>[:<chunks>].
 Prices come from the row's step program (price/steps.edge_time / hook_time)."""
 from __future__ import annotations
@@ -233,7 +233,7 @@ def has_multicast(m) -> bool:
 
 
 def limit_window(g: Graph, cap: Cap, w, t: str, m=None):
-    """None if a generated kernel of window w implements the row on boundary tensor t; else what is missing"""
+    """Reject incompatible generated boundaries before constructing the kernel and edge."""
     members = [g.op_by_name(n) for n in w.ops]
     if any(not op.roots for op in members):
         return "indexed and routed leaves require local kernel boundaries"
@@ -244,8 +244,6 @@ def limit_window(g: Graph, cap: Cap, w, t: str, m=None):
             # the switch sums bf16 / fp16 / fp32, but the elementwise generator's multicast loads / stores are 16-byte
             # bf16 vectors (and an fp32 state summed by the switch keeps its precision only in fp32 -- not generated)
             return "the generator's multicast loads / stores are bf16 vectors"
-        if w.n_dots or not all(op.kind in ("rowwise", "elementwise") for op in members):
-            return "multicast loads / stores exist in the elementwise / row generator only"
     if cap.side == "in":
         if t in g.params or g.tensors[t].role == "param":
             return "parameters are not absorbed (their layout is a residency choice)"
@@ -262,22 +260,9 @@ def limit_window(g: Graph, cap: Cap, w, t: str, m=None):
             except NotImplementedError as e:
                 return str(e)
             return None                              # any consumer: the general generator reads through the peer axis
-        if not all(op.kind in ("rowwise", "elementwise") for op in members if t in op.inputs):
-            return "peer partials are folded by elementwise / rowwise consumers only"
-        if cap.real.mover == "mc":
-            return None
-        if cap.mode == "lamport" and w.n_dots:
+        if cap.mode == "lamport" and (w.n_dots or any(
+                op.kind not in ("rowwise", "elementwise") for op in members if t in op.inputs)):
             return "the Lamport handshake exists in the elementwise / row generator only"
-        return None
-    prod = next(op for op in members if t in op.outputs)
-    if cap.pattern == "all_gather":
-        return None                                  # (checked above: an elementwise / row producer)
-    if not gemm_natural(g, prod):
-        return "pushed row blocks exist for GEMM producers in natural form only"
-    lead = g.tensors[t].axes[0]
-    f = g.mesh.world
-    if g.axes[lead].size % f or (g.axes[lead].size // f) % 128:
-        return "the row block is not a multiple of the 128-row tile"
     return None
 
 
