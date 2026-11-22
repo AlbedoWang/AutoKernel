@@ -4,11 +4,11 @@ from __future__ import annotations
 from dataclasses import replace
 import heapq
 
-from autokernel.kernel.expr import Reduce, Tensor as Read, axes_of, replace as replace_expr, walk
+from autokernel.kernel.expr import Reduce, Tensor as Read, axes_of, walk
 from autokernel.mesh.classify import classify
 from autokernel.mesh.egraph import Extraction, saturate
 from autokernel.mesh.ir import Graph, Illegal, Layout, Op, ParamStorage, R, Tensor
-from autokernel.mesh.semantics import _leaf_axes, linear_inputs
+from autokernel.mesh.semantics import _leaf_axes, _rename_op_tensors, linear_inputs
 
 
 def _op(g, name, roots, stats, phase, template=None):
@@ -100,7 +100,6 @@ def _unroll(g, groups):
     heuristic depth limit. Layer aliases share physical sources and resident choices with their original class;
     they only exclude definitions at the same or a later layer in this component.
     """
-    from autokernel.search.export import rename_tensors
     ex = g.extraction
     by_name = {op.name: op for op in g.ops}
     group_of, versions, physical, position, aliases = {}, {}, {}, {}, {}
@@ -156,10 +155,8 @@ def _unroll(g, groups):
             rename = {c: aliases[group_index, c, level] for c in ex.inputs[op.name]
                       if (group_index, c, level) in aliases}
             rename.update({t: physical[t][level] for t in op.outputs})
-            mapping = {n.id: Read(rename.get(n.name, n.name), n.axes) for n in walk(op.roots.values()) if isinstance(n, Read)}
-            roots = dict(zip((rename[t] for t in op.roots), replace_expr(list(op.roots.values()), mapping)))
-            stats = {rename[t]: roots[rename[t]] for t in op.stats}
-            ops.append(_op(g, name, roots, stats, op.phase, rename_tensors(op, rename)))
+            template = _rename_op_tensors(op, rename)
+            ops.append(_op(g, name, template.roots, template.stats, op.phase, template))
             outputs[name] = list(ex.outputs[op.name])
             inputs[name] = tuple(rename.get(c, c) for c in ex.inputs[op.name])
 

@@ -3,6 +3,7 @@ from dataclasses import replace
 
 from autokernel.mesh.egraph import value_sources
 from autokernel.mesh.ir import Graph, Illegal
+from autokernel.mesh.semantics import _rename_op_tensors
 
 
 def expand(g, optional=None):
@@ -52,17 +53,16 @@ def expand(g, optional=None):
     out.saved = {n: tuple(ren.get(t, t) for t in ts) for n, ts in g.saved.items()}
     out.optional = clones
     out.recompute_aliases = aliases
-    from autokernel.search.export import rename_tensors
     pending = {}
     for o in forward:
         if o.name in clones:
-            clone = rename_tensors(o, ren)
+            clone = _rename_op_tensors(o, ren)
             clone = replace(clone, name=clones[o.name], phase="bwd")
             pending.setdefault(deadlines[o.name], []).append(clone)
     out.ops = list(forward)
     for i, o in enumerate(backward):
         out.ops.extend(pending.get(i, ()))
-        out.ops.append(rename_tensors(o, ren))
+        out.ops.append(_rename_op_tensors(o, ren))
     out._prod = {t: o for o in out.ops for t in o.outputs}
     if ex is not None:
         outputs, inputs, sources = dict(ex.outputs), dict(ex.inputs), dict(ex.sources)

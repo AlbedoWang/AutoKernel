@@ -19,6 +19,28 @@ def _leaf_axes(g, t, op=None):
     return tuple(out)
 
 
+def _rename_op_tensors(op, names):
+    """Rename only tensor references in an op, preserving its axis and operation identities."""
+    from dataclasses import replace
+    from autokernel.kernel.expr import replace as replace_expr, walk
+
+    def name(t):
+        return names.get(t, t)
+
+    reads = {n.id: Tensor(name(n.name), n.axes) for n in walk(op.roots.values())
+             if isinstance(n, Tensor) and name(n.name) != n.name}
+    roots = dict(zip(map(name, op.roots), replace_expr(list(op.roots.values()), reads)))
+    stats = {name(t): roots[name(t)] for t in op.stats}
+    spec = dict(op.spec)
+    for field in ("rename", "contract_of"):
+        if field in spec:
+            spec[field] = {name(t): v for t, v in spec[field].items()}
+    if "stats" in spec:
+        spec["stats"] = tuple(map(name, spec["stats"]))
+    return replace(op, inputs=tuple(map(name, op.inputs)), outputs=tuple(map(name, op.outputs)),
+                   linear_in=tuple(map(name, op.linear_in)), spec=spec, roots=roots, stats=stats)
+
+
 def rsum_many(axes, e):
     for a in axes:
         e = rsum(a, e)
