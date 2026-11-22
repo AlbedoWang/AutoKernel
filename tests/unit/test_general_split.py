@@ -22,7 +22,7 @@ def test_no_kept_general_kernel_merges_two_split_stages():
     """every generated-kernel candidate the search keeps: the general engine's source has at most one split merge"""
     from autokernel.search.providers import codegen_spec, general_codegen_spec
     m, tab = PM.load("h100x8")
-    g, kw = workload(dict(kind="mla", variant="abs", B=32, N=1024, world=8, mesh=[8]))
+    g, kw = workload(dict(kind="mla", B=32, N=1024, world=8, mesh=[8]))
     gp = GenProvider(m, executable=any_skeleton_executable, general=True)
     import dataclasses
     p = build(g, m, tab, gen=gp, realizations=LIB_REALIZATIONS, space=dataclasses.replace(FULL, windows="convex"), **kw)

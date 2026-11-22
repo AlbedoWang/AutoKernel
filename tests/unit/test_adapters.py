@@ -50,6 +50,7 @@ def test_table_reproduces_the_old_rules():
 
 
 def test_reasons_name_the_missing_piece():
-    assert "multicast" in A.why_not("general", {"X": "mc"})
+    assert "no adapter for boundary mode 'mc'" in A.why_not("gemm", {"X": "mc"})
+    assert A.why_not("general", {"X": "mc"}) == ""          # the general engine's vector movers include multicast
     assert "operand A" in A.why_not("gemm", {"W": "stream:2"}, {"A": "X"})
     assert A.why_not("general", {"O": "rfold:L", "X": "stream:2", "Y": "push"}) == ""

@@ -48,7 +48,8 @@ FIXTURES = {
     "rfold": ("solve", L8B_DECODE + FULL + ["--prefer_mode", "rfold"], [("mode:rfold",)]),
     "ring": ("solve", ["--workload", "single", "--case", "C5", "--shape", json.dumps(dict(S=32768, H=32, D=128))] + LIB,
              [("serial",)]),
-    "mla_abs": ("solve", ["--workload", "mla", "--variant", "abs", "--shape", json.dumps(dict(B=32, N=8192))] + LIB,
+    # MLA is written once (workloads/mla.py); the absorbed form is the extraction's choice, checked by its leaf
+    "mla_abs": ("solve", ["--workload", "mla", "--shape", json.dumps(dict(B=32, N=8192))] + LIB,
                 [("leaf:flashinfer_mla",)]),
     # (the ends and the stitched model are the mechanism here: library kernels keep the 2 x 25 + 10 part solves short)
     "model_prefill": ("solve_model", ["--model", "llama", "--layers", "2", "--vocab", "32000", "--llama", json.dumps(SMALL),

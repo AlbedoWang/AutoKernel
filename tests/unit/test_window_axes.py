@@ -33,7 +33,7 @@ def _extents(g, op, t):
 
 def test_window_members_split_shared_axes_alike():
     m, tab = PM.load("h100x8")
-    g, kw = workload(dict(kind="mla", variant="abs", B=32, N=1024, world=8, mesh=[8]))
+    g, kw = workload(dict(kind="mla", B=32, N=1024, world=8, mesh=[8]))
     gp = GenProvider(m, executable=any_skeleton_executable, general=True)
     p = build(g, m, tab, gen=gp, realizations=LIB_REALIZATIONS, space=dataclasses.replace(FULL, windows="convex"), **kw)
     windows, bad = 0, []

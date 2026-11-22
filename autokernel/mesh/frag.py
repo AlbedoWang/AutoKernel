@@ -1010,6 +1010,14 @@ def _step_work(g, leaf, edge):
     if not leaf.ins or len(leaf.outs) != 1:
         raise Illegal(f"{leaf.key}: row work requires a leading input and one output")
     source, dest = leaf.ins[0], leaf.outs[0]
+    # The host runs the library computation on row intervals of the leading input and the output; every other
+    # operand is passed whole, so it must not carry the row axis (a weight of a row-wise GEMM, not a second
+    # row-sliced operand such as the other summand of an add).
+    from autokernel.mesh.semantics import _leaf_axes
+    rows_axes = set(g.leaf_axes(g.tensors[tensor].axes[0]))
+    for p in leaf.ins[1:]:
+        if p.tensor in g.tensors and rows_axes & set(_leaf_axes(g, p.tensor)):
+            raise Illegal(f"{leaf.key}: row work slices the leading input only; {p.tensor} also carries the rows")
     port, full = (source, tr.dst) if gather else (dest, tr.src)
     nrows = tile_shape(g, full)[0]
     if (port.tensor != tensor or port.layout != full

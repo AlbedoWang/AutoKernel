@@ -55,9 +55,8 @@ def test_emitted_tiling_is_the_priced_tiling(general, path, op):
     else:
         q, rebuilt = grouped_codegen(e.plan)
         assert q is e.plan and rebuilt == spec
-    body, _ = kernel_time(e.plan, m)
-    if general:
-        body *= GenProvider.GENERAL_SLOWDOWN
+    # the price is the emitted program's (per-tile Selection prices, kernel/kstats.analyze_program)
+    body, _ = kernel_time(e.plan, m, spec=spec)
     assert e.analytic == pytest.approx(body)
     kinds, W, chunks, args = e.hook_ctx
     price, link = hook_time(kinds, body, m, W=W, chunks=chunks, **args)

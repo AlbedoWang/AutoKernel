@@ -230,12 +230,18 @@ class Sources:
             return self.memo[t]
         g = self.g
         out = {}
-        if g.extraction is not None and t in g.extraction.sources:
+        if g.extraction is not None and t in g.extraction.sources and value_sources(g, t) != (t,):
             for source in value_sources(g, t):
-                for lay in self(source):
+                for lay in (self(source) if source != t else self._own(t)):
                     out[(source, str(lay))] = lay
             self.memo[t] = list(out.values())
             return self.memo[t]
+        self.memo[t] = self._own(t)
+        return self.memo[t]
+
+    def _own(self, t):
+        g = self.g
+        out = {}
         if t in g.params:
             for lay in C.resident_layouts(g, t):
                 out[str(lay)] = lay
@@ -276,7 +282,7 @@ def boundary_specs(g, m, w: Window, tilings, sources: Sources, chunks=STREAM_CHU
     for op in members:
         t = tilings[op.name]
         for i in op.inputs:
-            if i not in w.produced and i not in ins:
+            if i in w.inputs and i not in ins:              # w.inputs resolves classes bound inside the window
                 ins[i] = layout_of(g, i, t, "in")
         for o in op.outputs:
             if o in w.exported:
@@ -317,7 +323,12 @@ def boundary_specs(g, m, w: Window, tilings, sources: Sources, chunks=STREAM_CHU
                 # the statistic travels with the output: an extra boundary input in its partial layout (an identity
                 # need on the producer's output), named in the mode so that the kernel lowering pairs the two
                 from autokernel.mesh.partial import coupled_stat
-                L = coupled_stat(g, i)
+                try:
+                    L = coupled_stat(g, i)
+                except NotImplementedError:
+                    continue                                 # no produced lse statistic to fold with
+                if L is None:
+                    continue
                 lsrc = [s_ for s_ in sources(L) if source_matches(g, cap, L, s_)]
                 if not lsrc:
                     continue

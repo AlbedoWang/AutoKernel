@@ -87,6 +87,13 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
         for op, inputs in extraction.inputs.items():
             for c in inputs:
                 m.addConstr(use[op] <= available[c], name=f"input[{op},{c}]")
+        # a derived resident exists only for a selected reader (otherwise it is memory and setup with no use)
+        mandatory = {t for op in g.ops if op.name not in use for t in op.inputs} | set(extraction.required)
+        for c, w in extraction.residents.items():
+            if c in mandatory or w not in mat:
+                continue
+            readers = [use[op] for op, inputs in extraction.inputs.items() if c in inputs and op in use]
+            m.addConstr(mat[w] <= gp.quicksum(readers), name=f"resident_read[{c}]")
     for i, c in enumerate(p.cands):
         compute, link = _cost(c)
         comp[c.seg] += compute * US * x[i]

@@ -21,7 +21,7 @@ def test_coupled_stat():
 def test_stat_exported_with_lse_partial():
     g = _g()
     op = next(o for o in g.ops if o.kind == "attention")
-    kax = op.contract_axes[0]
+    kax = op.spec.get("key_axis", "k")                # the attention's key axis (contract_axes lists every Reduce)
     rep = klower(g, [op.name], {op.name: Tiling("mesh", op.name, ())}, stats=False)
     part = klower(g, [op.name], {op.name: Tiling("mesh", op.name, (("b", kax, BLOCK),))}, stats=False)
     assert "L" not in rep.stats                    # unused statistic: not written when O is complete

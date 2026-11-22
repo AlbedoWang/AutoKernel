@@ -145,8 +145,18 @@ def test_both_points_enumerated():
     print("enumeration:", counts)
 
 
+def _transposed(layout):
+    """the gradient's layout of a value held in `layout`: a replicated value's gradient is a partial sum, a partial
+    sum's gradient replicated, a shard stays the same shard"""
+    out = []
+    for u, st in layout.per_unit:
+        out.append((u, P("sum") if st.kind == "R" else R if st.kind == "P" else st))
+    return tuple(out)
+
+
 def test_transposition():
-    """every backward transfer is the transpose of a forward transfer (tied tilings), for points A and B"""
+    """every backward transfer is the transpose of a forward transfer (tied tilings), for points A and B: block
+    transfers (mesh/transfer.py) from the transposed destination to the transposed source"""
     g = small()
     for kind in "AB":
         asg = point(g, kind)
@@ -171,17 +181,17 @@ def test_transposition():
                 gt = bop.outputs[c.inputs.index(t)] if c.kind == "attention" else bop.outputs[0]
                 btr = by_prod.get((bop.name, gt), [])
                 assert btr, (kind, c.name, t, gt)
-                exp = transpose(g, fwd_tr[0].rs)
-                assert sorted(repr(p) for p in exp.steps) == sorted(repr(p) for p in btr[0].rs.steps), \
-                    (kind, c.name, t, fwd_tr[0].rs.describe(), btr[0].rs.describe(), exp.describe())
+                fwd, bwd = fwd_tr[0].rs, btr[0].rs
+                assert (bwd.src.per_unit, bwd.dst.per_unit) == (_transposed(fwd.dst), _transposed(fwd.src)), \
+                    (kind, c.name, t, fwd.describe(), bwd.describe())
                 checked += 1
         assert checked >= 3, checked
-        desc = {tr.tensor: tr.rs.describe() for tr in trs if not tr.identity}
+        desc = {tr.tensor: tr.rs.pattern for tr in trs if not tr.identity}
         if kind == "A":
-            assert desc["O_0"] == "A2A(h->s)@u" and desc["dO_0"] == "A2A(s->h)@u", desc
-            assert desc["Wo_0"].startswith("AG(h)") and desc["dWo_0"].startswith("RS(h)"), desc
+            assert desc["O_0"] == desc["dO_0"] == "all_to_all", desc
+            assert desc["Wo_0"] == "all_gather" and desc["dWo_0"] == "reduce_scatter", desc
         else:
-            assert desc["Y_0"] == "RS(s)@u" and desc["Z_0"] == "RS(s)@u" and "AG(s)" in desc["Xn_0"], desc
+            assert desc["Y_0"] == desc["Z_0"] == "reduce_scatter" and desc["Xn_0"] == "all_gather", desc
         print(f"transposition {kind}: {checked} grad transfers match")
 
 

@@ -216,7 +216,7 @@ def chunks_fit(g: Graph, t: str, block_lay, c: int) -> bool:
     if c <= 1:
         return True
     from autokernel.runtime.shapes import local_shape
-    return local_shape(g, t, block_lay)[0] % c == 0
+    return local_shape(g, block_lay.tensor, block_lay)[0] % c == 0       # a class reads its physical source's layout
 
 
 @prefilter(of="edge_program", accept=True)
@@ -226,7 +226,7 @@ def staged_rows_fit(g: Graph, t: str, block_lay, c: int, bm: int = 128, flat: bo
     be whole bm-row tiles per chunk (runtime/interp._staged_tpb, ch_t; a 32-row block under BM 128 fails at run time,
     a tile spanning two chunks would wait on one flag)"""
     from autokernel.runtime.shapes import local_shape
-    shp = local_shape(g, t, block_lay)
+    shp = local_shape(g, block_lay.tensor, block_lay)
     rows = math.prod(shp[:-1]) if flat else shp[0]
     return rows % (bm * max(1, c)) == 0
 

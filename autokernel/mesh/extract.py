@@ -212,9 +212,25 @@ def expand(g, space):
     for axis, origin in eg.axis_origins.items():
         out.axes[axis] = replace(g.axes[origin], name=axis, size=eg.sizes[axis])
 
-    fixed = [op for op in g.ops if not op.roots or op.phase == "opt"]
-    exports = set(g.outputs) | {t for op in fixed for t in op.inputs}
-    required = {eg.roots[t] for t in exports if t in eg.roots}
+    # A class bound to a graph tensor keeps that tensor's storage (composite axes included) when its axes are the
+    # tensor's leaf axes in order: fixed ops (the optimizer, indexed leaves) then read the class itself -- the
+    # specification's cut has no copy, so the extraction space contains it exactly.
+    storage = {}
+    for t, cls in eg.roots.items():
+        if cls in storage or g.producer(t) is None or cls in g.tensors:
+            continue
+        c = eg.classes[cls]
+        if c.axes == _leaf_axes(g, t) and c.dtype == g.tensors[t].dtype:
+            storage[cls] = g.tensors[t].axes
+    fixed = []
+    for op in g.ops:
+        if op.roots and op.phase != "opt":
+            continue
+        bound = {t: eg.roots[t] for t in op.inputs if t in eg.roots and g.producer(t) is not None
+                 and storage.get(eg.roots[t]) == g.tensors[t].axes}
+        fixed.append(_rename_op_tensors(op, bound) if bound else op)
+    exports = set(g.outputs) | {t for op in fixed for t in op.inputs if t in g.tensors}
+    required = {eg.roots[t] for t in exports if t in eg.roots} | {t for op in fixed for t in op.inputs if t in eg.classes}
     producers = {}
     for node in eg.nodes.values():
         for cls in (node.out, *(name for name, _ in node.stats)):
@@ -247,7 +263,7 @@ def expand(g, space):
             sources[name].append(name)
             leaves.add(name)
             continue
-        out.tensors[name] = Tensor(name, cls.axes, cls.dtype)
+        out.tensors[name] = Tensor(name, storage.get(name, cls.axes), cls.dtype)
         if cls.static:
             tensor = "resident_" + name
             out.tensors[tensor] = Tensor(tensor, cls.axes, cls.dtype, "state")
@@ -270,7 +286,7 @@ def expand(g, space):
             raise Illegal(f"{name}: a coupled cut produces the same class twice")
         for cls, tensor in physical.items():
             c = eg.classes[cls]
-            out.tensors[tensor] = Tensor(tensor, c.axes, c.dtype)
+            out.tensors[tensor] = Tensor(tensor, storage.get(cls, c.axes), c.dtype)
             sources[cls].append(tensor)
         roots = {physical[c]: value for c, value in result}
         # further outputs of one op (e.g. dK, dV beside dQ) are roots; only statistic classes are op statistics
