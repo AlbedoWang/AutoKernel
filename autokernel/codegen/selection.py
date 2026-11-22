@@ -132,7 +132,8 @@ def select(program):
         tiles.append("T0")
     shapes, blocks = {}, {}
     lamport_reads = set()
-    visits = {a: program.kg.axes[a] // t for a, t in program.grid}
+    sizes = program.kg.axes
+    visits = {a: sizes[a] // t for a, t in program.grid}
     if program.split:
         axis, parts = program.split
         visits[axis] = parts
@@ -148,17 +149,20 @@ def select(program):
                 name = st.attr["tensor"]
                 load = st.op == "LOAD"
                 value = st.out if load else st.args[0]
-                axes = tuple(st.attr.get("axes", value.axes))
+                boundary = program.kg.inputs[name] if load else None
+                axes = tuple(st.attr.get("axes", boundary.axes if load else value.axes))
                 storage = axes if load else tuple(st.attr.get("storage", axes))
-                dtype = program.kg.inputs[name].dtype if load else program.kg.dtypes.get(name, "bf16")
+                if len(axes) != len(value.axes) or set(axes) != set(value.axes):
+                    raise Unsupported(f"{name}: {st.op} axes {axes} do not cover value axes {value.axes}")
+                if not load and (len(storage) != len(axes) or set(storage) != set(axes)):
+                    raise Unsupported(f"{name}: STORE storage axes {storage} differ from its write axes {axes}")
+                if load and tuple(sizes[a] for a in storage) != tuple(sizes[a] for a in boundary.axes):
+                    raise Unsupported(f"{name}: read view {storage} does not match boundary storage {boundary.axes}")
+                dtype = boundary.dtype if load else program.kg.dtypes.get(name, "bf16")
                 width = 16 // DTYPE_BYTES[dtype]
                 mover = st.attr.get("mover", "direct")
                 if load and mover == "lamport":
-                    sizes = program.kg.axes
-                    boundary = program.kg.inputs[name].axes
                     if (name in lamport_reads or visits is None or dtype != "bf16"
-                            or set(axes) != set(value.axes)
-                            or tuple(sizes[a] for a in axes) != tuple(sizes[a] for a in boundary)
                             or any(n > 1 and a not in axes for a, n in visits.items())
                             or any(ext[a] * visits.get(a, 1) != sizes[a] for a in axes)):
                         raise Unsupported(f"{name}: Lamport slots require one BF16 load per stored element in fixed launch units")
@@ -168,7 +172,7 @@ def select(program):
                 if (storage and axes_match and value.axes[-1] == storage[-1]
                         and (dtype == "bf16" if multicast else
                              mover in (("direct", "staged") if load else ("direct", "progress")))
-                        and ext[storage[-1]] % width == 0 and program.kg.axes[storage[-1]] % width == 0
+                        and ext[storage[-1]] % width == 0 and sizes[storage[-1]] % width == 0
                         and all(shapes[value.name][a] == ext[a] for a in axes)):
                     tiles[index[id(st)]] = "T4"
                 elif multicast:
