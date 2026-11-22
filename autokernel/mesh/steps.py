@@ -50,6 +50,17 @@ class StepPlan:
         return (i + s // self.chunks) % self.f, s % self.chunks
 
 
+def _serial_delivery_slots(plan, real):
+    """Number of outbound slots protecting the part of the state reused by later work."""
+    if "partial" not in plan.out_rule.values():
+        return 0
+    if real.merge_site == "owner_acc":
+        return 2
+    if real.merge_site == "carry":
+        return plan.chunks
+    return 0
+
+
 def step_x_ranges(g: Graph, sp: StepPlan, r: int, s: int):
     """global intervals of x that rank r processes at step s"""
     b, j = sp.block_at(g.mesh.index_in(r, sp.along), s)

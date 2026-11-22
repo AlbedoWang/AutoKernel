@@ -927,7 +927,7 @@ def _serial_work(g, frag):
     import math
     from autokernel.mesh.ir import DTYPE_BYTES
     from autokernel.mesh.regions import nbytes
-    from autokernel.mesh.steps import Piece, Work, label_of
+    from autokernel.mesh.steps import Piece, Work, _serial_delivery_slots, label_of
     args = dict(frag.body.args)
     program, sp = frag.steps, frag.steps.plan
     op = g.op_by_name(sp.op)
@@ -935,6 +935,7 @@ def _serial_work(g, frag):
                    steps=None, buffers=())
     partials = tuple(o for o, rule in sp.out_rule.items() if rule == "partial")
     site = args["step_real"].merge_site if partials else None
+    delivery_slots = _serial_delivery_slots(sp, args["step_real"])
     state = tuple(o for o, rule in sp.out_rule.items() if rule == "accumulate" or
                   (rule == "partial" and site in ("owner_acc", "carry")))
     if args.get("merge_contract") is None and op.kind == "attention" and op.spec.get("norm", "softmax") == "softmax":
@@ -985,13 +986,13 @@ def _serial_work(g, frag):
                 destination = group[sp.block_at(index, st.s)[0]]
                 mover = "ce" if args["ce_push"] else "nccl"
                 event = ("flags", st.s, 1) if args["ce_push"] else ("deliver", rank, st.s)
-                slot = st.s % 2
             elif site == "carry" and st.s + sp.chunks < sp.T:
                 destination = group[(index - 1) % sp.f]
-                mover, event, slot = "nccl", ("carry", rank, st.s + sp.chunks), st.s % sp.chunks
+                mover, event = "nccl", ("carry", rank, st.s + sp.chunks)
             else:
                 destination = None
             if destination is not None:
+                slot = st.s % delivery_slots
                 dtype = allocations["pack:0"][1]
                 for o in partials:
                     region = vals[st.s, o]

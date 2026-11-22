@@ -87,12 +87,13 @@ def serial_time(g: Graph, op: Op, tl: Tiling, sp: StepPlan, real, m, tab, B=2, p
     gives every rank's pieces per step; the step's work is its library kernel (plus the fold of its result into the
     carried state, the fp32 accumulator's read-modify-write, the receiving side's add of a delivered partial); one
     timeline prices it (price/steps.program_time). A generated leaf supplies its selected compute timeline."""
-    from autokernel.mesh.steps import StepReal, derive_program
+    from autokernel.mesh.steps import StepReal, _serial_delivery_slots, derive_program
     from autokernel.price.steps import measured_program, program_time
     route = real.route
     site = real.merge_site or "collective"
     n = g.mesh.gsize(sp.along)
-    P = program if program is not None else derive_program(g, op, tl, StepReal(route, site), sp)
+    step_real = StepReal(route, site)
+    P = program if program is not None else derive_program(g, op, tl, step_real, sp)
     # Unbound programs from derive_program have no movers yet.
     cm = "sm_copy" if real.mover == "sm_copy" else "ce"
     fetch_mover = "nccl" if (real.mover == "nccl" or route == "neighbor") else cm
@@ -100,7 +101,8 @@ def serial_time(g: Graph, op: Op, tl: Tiling, sp: StepPlan, real, m, tab, B=2, p
     fetch_mover, push_mover = _bound_movers(P, fetch_mover, push_mover)
     if compute is None:
         compute = _library_compute(g, op, tl, sp, P, m, tab)
-    worst, link = program_time(P, m, compute, fetch_mover, push_mover, B=B, n=n, finish=finish)
+    worst, link = program_time(P, m, compute, fetch_mover, push_mover, B=B, n=n, finish=finish,
+                               delivery_slots=_serial_delivery_slots(sp, step_real))
     staging = B * sum(bytes_local(g, sp.ins_first[t]) // sp.chunks for t in sp.arrive)
     key = serial_key(g, op, tl, P, fetch_mover, push_mover, B, body_key)
     meas = measured_program(key)

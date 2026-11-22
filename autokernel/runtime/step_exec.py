@@ -4,6 +4,7 @@ from __future__ import annotations
 import torch
 
 from autokernel.mesh.frag import frag_from_json
+from autokernel.mesh.steps import _serial_delivery_slots
 from autokernel.runtime import lib
 from autokernel.runtime.sync import wait_value, write_flag, write_value
 
@@ -89,6 +90,7 @@ class StepExec:
     def _bind_serial(self, serial):
         self.serial, self.exchange = serial, False
         self.steps = serial.steps
+        self.delivery_slots = _serial_delivery_slots(serial.sp, serial.real)
         self.members = {f.digest: f for f in serial.description["members"]}
         mover = "ce" if serial.ce else "nccl"
         for st in self.steps:
@@ -291,7 +293,7 @@ class StepExec:
         if self.serial is not None:
             if self.serial.delay:
                 self.serial.delay()
-            return self.serial.compute(st.s, self.ins, st.s % 2)
+            return self.serial.compute(st.s, self.ins, st.s % (self.delivery_slots or 1))
         it, a = self.it, self.t.args
         r0, r1 = _rows(st.work.region)
         accumulate = bool(st.work.state)
@@ -378,10 +380,8 @@ class StepExec:
                         self.inbound.wait_event(self.finished[nxt.s - serial.B])
                     self._fetch_step(nxt)
             main.wait_event(self.arrived[st.s])
-            if serial is not None:
-                distance = 2 if serial.site == "owner_acc" else serial.c if serial.site == "carry" else None
-                if distance is not None and st.s >= distance:
-                    main.wait_event(self.released[st.s - distance])
+            if serial is not None and self.delivery_slots and st.s >= self.delivery_slots:
+                main.wait_event(self.released[st.s - self.delivery_slots])
             if not st.skip and st.work is not None:
                 self._work(st)
             self.finished[st.s].record(main)

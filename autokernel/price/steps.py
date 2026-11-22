@@ -90,21 +90,21 @@ def piece_time(m, mover, nbytes, n=2):
     raise KeyError(f"mover {mover}")
 
 
-def timeline(fetch, comp, push, B):
+def timeline(fetch, comp, push, B, *, delivery_slots=0):
     """finish time of one rank: fetch[s] lands step s's pieces (in order, at most B ahead of the compute stream),
-    comp[s] runs after them, push[s] sends after comp[s] (in order)"""
+    comp[s] runs after them and any outbound release needed to reuse its slot, and push[s] sends after comp[s]"""
     T = len(comp)
-    f_done, k_done, p_done = [0.0] * T, [0.0] * T, 0.0
+    f_done, k_done, p_done = [0.0] * T, [0.0] * T, [0.0] * T
     for s in range(T):
         if s:
             slot_free = k_done[s - B] if s >= B else 0.0
             f_done[s] = max(f_done[s - 1], slot_free) + fetch[s]
         else:
             f_done[s] = fetch[s]
-        k_done[s] = max(k_done[s - 1] if s else 0.0, f_done[s]) + comp[s]
-        if push[s]:
-            p_done = max(p_done, k_done[s]) + push[s]
-    return max(k_done[-1] if T else 0.0, p_done)
+        released = p_done[s - delivery_slots] if delivery_slots and s >= delivery_slots else 0.0
+        k_done[s] = max(k_done[s - 1] if s else 0.0, f_done[s], released) + comp[s]
+        p_done[s] = max(p_done[s - 1] if s else 0.0, k_done[s]) + push[s]
+    return max(k_done[-1], p_done[-1]) if T else 0.0
 
 
 def occupies_sm(mover):
@@ -113,7 +113,7 @@ def occupies_sm(mover):
     return mover == "nccl"
 
 
-def program_time(P, m, comp, fetch_mover, push_mover=None, B=2, n=2, fixed=0.0, finish=None):
+def program_time(P, m, comp, fetch_mover, push_mover=None, B=2, n=2, fixed=0.0, finish=None, *, delivery_slots=0):
     """(seconds, link seconds) of step program P.  comp: rank -> [seconds of each step's work] (host engine: incl.
     its kernel's launch; kernel engine: the step's share of the body); n: ranks of the group the pieces move in (an
     NCCL piece is priced as the all-to-all moving the same volume into each rank)"""
@@ -134,7 +134,8 @@ def program_time(P, m, comp, fetch_mover, push_mover=None, B=2, n=2, fixed=0.0, 
         if occupies_sm(push_mover):
             c = [a + b for a, b in zip(c, push)]
             push = [0.0] * len(c)
-        worst = max(worst, timeline(fetch, c, push, B) + (finish[r] if finish is not None else 0.0))
+        elapsed = timeline(fetch, c, push, B, delivery_slots=delivery_slots)
+        worst = max(worst, elapsed + (finish[r] if finish is not None else 0.0))
     return worst + fixed, link
 
 
