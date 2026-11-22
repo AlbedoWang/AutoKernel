@@ -49,10 +49,11 @@ class _SpecEm:
         self.n_tiles = sp["geom"]["n_tiles"]
         self.grid_units = sp["grid"]
         self.nmask = (sp.get("nbase", 2) // 2) if sp.get("nbase", 2) > 2 else 0
+        self.nt = sp.get("threads", NT)
 
 
 def program_source(bodies, name):
-    """bodies: [(TProg, storage, src_modes, dst_modes)] or [general-engine kernel record (dict)].  Returns (source,
+    """bodies: [(KProg, storage, src_modes, dst_modes)] or [general-engine kernel record (dict)].  Returns (source,
     [emitter facts], shared memory) of the program kernel."""
     parts, heads, ems = [], [], []
     for i, b in enumerate(bodies):
@@ -65,6 +66,10 @@ def program_source(bodies, name):
         parts.append(s)
         heads += [x for x in h if x not in heads]
         ems.append(em)
+    threads = {em.nt for em in ems}
+    if len(threads) != 1:
+        raise ValueError("persistent program bodies must use the same CTA thread count")
+    nt = threads.pop()
     nb = len(bodies)
     cases = "\n".join(f"        case {i}: b{i}::body(*(const b{i}::AkP*)args[{i}], u); break;" for i in range(nb))
     smem = max(em.smem for em in ems)
@@ -72,7 +77,7 @@ def program_source(bodies, name):
 struct AkTask {{ int body, u0, u1, nwait, wait_off, nsig, sig_off, nrem, rem_off, pad0, pad1, pad2; }};
 __device__ __forceinline__ unsigned akp_ld_acquire(const unsigned* p) {{
   unsigned v; asm volatile("ld.acquire.gpu.global.u32 %0, [%1];" : "=r"(v) : "l"(p) : "memory"); return v; }}
-extern "C" __global__ void __launch_bounds__({NT}) {name}(const AkTask* __restrict__ tasks, const int* __restrict__ wait_ev,
+extern "C" __global__ void __launch_bounds__({nt}) {name}(const AkTask* __restrict__ tasks, const int* __restrict__ wait_ev,
     const int* __restrict__ wait_need, const int* __restrict__ sig_ev, unsigned* ev, const int* __restrict__ list,
     const int* __restrict__ list_off, const void* const* __restrict__ args, unsigned* err, int sched, const int* __restrict__ order,
     int n_tasks, unsigned* qhead, int delay_ns, const unsigned* const* __restrict__ rem_word, const unsigned* __restrict__ rem_val) {{
@@ -147,7 +152,7 @@ extern "C" __attribute__((visibility("default"))) int {name}_launch(const void* 
   if (!ready[dev]) {{ cudaFuncSetAttribute({name}, cudaFuncAttributeMaxDynamicSharedMemorySize, {smem}); ready[dev] = 1; }}
   cudaMemsetAsync(ev, 0, sizeof(unsigned) * (n_ev > 0 ? n_ev : 1), (cudaStream_t)stream);
   cudaMemsetAsync(qhead, 0, sizeof(unsigned), (cudaStream_t)stream);
-  {name}<<<grid, {NT}, {smem}, (cudaStream_t)stream>>>((const AkTask*)tasks, (const int*)wait_ev, (const int*)wait_need,
+  {name}<<<grid, {nt}, {smem}, (cudaStream_t)stream>>>((const AkTask*)tasks, (const int*)wait_ev, (const int*)wait_need,
       (const int*)sig_ev, (unsigned*)ev, (const int*)list, (const int*)list_off, (const void* const*)args, (unsigned*)err,
       sched, (const int*)order, n_tasks, (unsigned*)qhead, delay_ns, (const unsigned* const*)rem_word, (const unsigned*)rem_val);
   return (int)cudaGetLastError();

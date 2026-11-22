@@ -8,7 +8,7 @@ from __future__ import annotations
 from autokernel.kernel.contract import Contract
 from autokernel.kernel.expr import Binary, Concat, Const, Mask, Reduce, Restrict, Tensor, Unary, axes_of, mul_chain, mul_factors
 from autokernel.kernel.kir import Illegal, KernelPlan, _dot_operands, _grid_tile
-from autokernel.kernel.tir import INF, Field, TProg, TStage, TStmt, TVal
+from autokernel.kernel.tir import INF, Field, KProg, TStage, TStmt, TVal
 
 
 class _Ctx:
@@ -28,13 +28,14 @@ class Lowering:
         self.n = 0
         roles, gpu = plan.roles, plan.gpu
         self.ser = dict(gpu.serial)
-        grid = [(a, _grid_tile(gpu, a)) for a in self.order if roles.get(a) in ("grid", "split")]
+        grid = [(t.axis, _grid_tile(gpu, t.axis)) for t in gpu.map if t.unit != "p" and roles.get(t.axis) in ("grid", "split")]
         ext = {}
         for a in self.order:
             r = roles.get(a, "whole")
             ext[a] = _grid_tile(gpu, a) if r in ("grid", "split") else kg.axes[a]
         split = (plan.split_axis, plan.split) if plan.split > 1 else None
-        self.P = TProg(kg, grid, split, ext, [], [], persistent=plan.persistent)
+        self.P = KProg(kg, grid, split, ext, [], [], persistent=plan.persistent, cta=plan.cta,
+                       raster=gpu.get("order", "natural"), gm=int(gpu.get("gm", 1) or 1))
         self.concat = {}
 
     # ------------------------------------------------------------------------------------------- helpers
@@ -44,16 +45,17 @@ class Lowering:
     def sort_axes(self, axs):
         return tuple(a for a in self.order if a in set(axs))
 
-    def fresh(self, kind, axes, hint="v"):
+    def fresh(self, kind, axes, hint="v", dtype="fp32"):
         self.n += 1
-        return TVal(f"{hint}{self.n}", kind, self.sort_axes(axes))
+        return TVal(f"{hint}{self.n}", kind, self.sort_axes(axes), dtype)
 
     # ------------------------------------------------------------------------------------------- emission
     def emit(self, e, ctx, out):
         if e.id in ctx.env:
             return ctx.env[e.id]
         if isinstance(e, Tensor):
-            v = self.fresh("smem", e.axes, "t")
+            dtype = self.kg.inputs[e.name].dtype
+            v = self.fresh("smem", e.axes, "t", dtype if dtype.startswith("int") else "fp32")
             out.append(TStmt("LOAD", v, (), dict(tensor=e.name, axes=e.axes)))
             if any(a in ctx.chunk for a in e.axes):
                 self.P.streams.setdefault(next(a for a in e.axes if a in ctx.chunk), set()).add(e.name)
@@ -79,13 +81,15 @@ class Lowering:
             if any(a in ctx.chunk or self.plan.roles.get(a, "whole") != "whole" for a, _ in e.parts):
                 raise Illegal("concat component storage must be whole in the tile")
             values = tuple(self.emit(x, ctx, out) for _, x in e.parts)
-            v = self.fresh("frag", self.axes(e))
+            dtype = ("int64" if any(x.dtype == "int64" for x in values) else "int32") \
+                if all(x.dtype.startswith("int") for x in values) else "fp32"
+            v = self.fresh("frag", self.axes(e), dtype=dtype)
             out.append(TStmt("EW", v, values, dict(fn="concat", axis=e.axis, parts=tuple(a for a, _ in e.parts))))
         elif isinstance(e, Restrict):
             if e.axis in ctx.chunk or self.plan.roles.get(e.axis, "whole") != "whole":
                 raise Illegal("restriction source storage must be whole in the tile")
             x = self.emit(e.x, ctx, out)
-            v = self.fresh("frag", self.axes(e))
+            v = self.fresh("frag", self.axes(e), dtype=x.dtype)
             out.append(TStmt("EW", v, (x,), dict(fn="restrict", axis=e.axis, part=e.part, offset=e.offset)))
         elif isinstance(e, Reduce):
             if e.axis in ctx.chunk:
@@ -277,5 +281,5 @@ class Lowering:
         return P
 
 
-def lower_plan(plan: KernelPlan) -> TProg:
+def lower_plan(plan: KernelPlan) -> KProg:
     return Lowering(plan).run()

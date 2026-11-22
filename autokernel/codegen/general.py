@@ -1,10 +1,9 @@
 """The general generator: CUDA source for any tile program (kernel/tir.py), so that every
-legal KernelPlan has an executable kernel.  Semantics are kernel/tsim.py's, statement by statement.
+legal KernelPlan has an executable kernel, preserving its statements' named-axis semantics.
 
 The engine (correctness first; no performance work yet):
-  * one unit per (grid tile, split part), NT threads; a persistent CTA walks units with a grid stride, otherwise
-    one CTA runs one unit. Every tile value is an fp32 array in shared memory at a static
-    offset (values of one context never alias);
+  * one unit per (grid tile, split part), with the selected number of consumer warpgroups; a persistent CTA walks
+    units with a grid stride. Tile values use typed shared arrays (fp32 arithmetic, native-width integer indices);
   * each statement is a cooperative loop over its output elements followed by __syncthreads(): LOAD (global -> smem,
     any dtype), CONST (a literal), EW (named-axis broadcast; masks from global positions), RED (one axis), FOLD (the
     fold printer of codegen/fold.py), STORE (smem -> global);
@@ -22,11 +21,10 @@ import math
 import os
 
 from autokernel.codegen.fold import fold_sum_stmt, g_fn, merge_max_stmts, merge_sum_stmt, scale_expr
-from autokernel.kernel.tir import TProg, TStage
+from autokernel.kernel.tir import KProg, TStage
 
 from autokernel.codegen.locations import GEN
 NT = 128
-NW = NT // 32
 KB = 64                                 # K block of the staged MMA operands
 SMEM_CAP = 227 * 1024
 DT = {"bf16": "__nv_bfloat16", "fp16": "__half", "fp32": "float", "int32": "int", "int64": "long long"}
@@ -52,7 +50,7 @@ class _Ctx:
 
 
 class Emitter:
-    def __init__(self, P: TProg, name: str, storage=None, src_modes=None, dst_modes=None, rotate=()):
+    def __init__(self, P: KProg, name: str, storage=None, src_modes=None, dst_modes=None, rotate=()):
         """storage: output name -> its storage axis order (default: the root's axes in kernel-graph order).
         src_modes / dst_modes: tensor -> "local" | "staged" | "peer" (inputs) /
         "local" | "push" | "acc" (outputs); staged / peer / push address rows of the tensor's leading storage axis by
@@ -61,10 +59,15 @@ class Emitter:
         self.storage = dict(storage or {})
         self.src_modes = dict(src_modes or {})
         self.dst_modes = dict(dst_modes or {})
-        self.rotate = set(rotate)        # stage axes whose loop starts at the runtime offset p.rot (own block first)
+        self.nt = 128 * int(P.cta.get("consumer_wgs", 1)) if P.cta is not None else NT
+        self.nw = self.nt // 32
+        self.rotate = set(rotate)        # grid or stage axes starting at the runtime offset p.rot (own block first)
+        if P.raster == "rotated":
+            self.rotate.update(st.attr["axes"][0] for st in P.all_stmts() if st.op == "LOAD" and st.attr.get("axes")
+                               and self.src_modes.get(st.attr["tensor"]) == "staged")
         self.kg = kg = P.kg
         self.sizes = dict(kg.axes)
-        self.off = {}                   # TVal name -> float offset in smem
+        self.off = {}                   # TVal name -> 4-byte-word offset in the aligned shared arena
         self.shape = {}                 # TVal name -> {axis: extent}
         self.consts = {}                # const TVal name -> literal
         self.top = 0
@@ -88,7 +91,8 @@ class Emitter:
             return
         shp = {a: self.ext(a, ctx) for a in v.axes}
         self.shape[v.name] = shp
-        need = (max(1, math.prod(shp.values())) + 3) // 4 * 4         # 16-byte aligned arrays
+        from autokernel.kernel.kir import DTYPE_BYTES
+        need = (max(1, math.prod(shp.values())) * DTYPE_BYTES[v.dtype] + 15) // 16 * 4
         # release every value whose last use is before the current statement
         for name in [n for n, (o_, sz) in self.live.items() if self.last_use.get(n, 1 << 30) < self.seq]:
             o_, sz = self.live.pop(name)
@@ -198,7 +202,7 @@ class Emitter:
     def elem_loop(self, axes, shp, ind, body, var="i"):
         """for every element of a tile with `axes` (extents shp): coordinates c_<axis> in scope"""
         n = max(1, math.prod(shp[a] for a in axes))
-        self.emit(f"for (int {var} = threadIdx.x; {var} < {n}; {var} += {NT}) {{", ind)
+        self.emit(f"for (int {var} = threadIdx.x; {var} < {n}; {var} += {self.nt}) {{", ind)
         self.emit(f"int r_ = {var};", ind + 1)
         for a in reversed(axes):
             self.emit(f"const int c_{a} = r_ % {shp[a]}; r_ /= {shp[a]};", ind + 1)
@@ -212,7 +216,12 @@ class Emitter:
             return self.lit(self.consts[v.name])
         st = self.strides(v)
         idx = " + ".join(f"{(coord or {}).get(a, 'c_' + a)} * {st[a]}" for a in v.axes) or "0"
-        return f"S[{self.off[v.name]} + {idx}]"
+        return self.linear_ref(v, idx)
+
+    def linear_ref(self, v, index):
+        if v.dtype == "fp32":
+            return f"S[{self.off[v.name]} + {index}]"
+        return f"(({DT[v.dtype]}*)(S + {self.off[v.name]}))[{index}]"
 
     def lit(self, x):
         if x == float("inf"):
@@ -245,6 +254,8 @@ class Emitter:
         mode = self.src_modes.get(name, "local")
         row = axes[0] if axes else None
         if mode == "lamport":
+            if bt.dtype != "bf16":
+                raise EngineError("Lamport slots require bf16 input values")
             # one-shot Lamport all-reduce of a partial input (ew.py's 3-slot protocol): every element of my partial is
             # pushed into every peer's slot (bf16, -0.0 = empty), the peers' are polled in mine (bounded, ERR), summed;
             # the slot two ahead is re-armed.  src: flags -> my slot buffer [3][n][N], peer -> the peers' buffers,
@@ -305,7 +316,7 @@ class Emitter:
             gidx = " + ".join(f"(long long)({self.offset_var(a, ctx)} + c_{a}) * {gst[a]}LL" for a in axes) or "0"
 
             def body(j):
-                self.emit(f"const AkSrc& sr = p.src[{i}]; float acc_ = 0.f;", j)
+                self.emit(f"const AkSrc& sr = p.src[{i}]; {DT[o.dtype]} acc_ = 0;", j)
                 self.emit(f"for (int pj = 0; pj < sr.n; ++pj) acc_ += ak_ld(({dt}*)sr.peer[pj], {gidx});", j)
                 self.emit(f"{self.ref(o)} = acc_;", j)
             self.elem_loop(o.axes, self.shape[o.name], ind, body)
@@ -352,7 +363,7 @@ class Emitter:
 
             def body(j):
                 index = f"({self.offset_var(axis, ctx)} + c_{axis})"
-                off, value = 0, "0.f"
+                off, value = 0, ("0LL" if o.dtype == "int64" else "0" if o.dtype == "int32" else "0.f")
                 pieces = []
                 for part, arg in zip(parts, st.args):
                     size = self.kg.axes[part]
@@ -423,7 +434,7 @@ class Emitter:
         j = ind + 2
         # stage A (M x Kb, bf16, row-major) and B (N x Kb) with zero padding
         self.emit("__nv_bfloat16* As = (__nv_bfloat16*)SX; __nv_bfloat16* Bs = As + " + f"{Mp * Kb};", j)
-        self.emit(f"for (int e = threadIdx.x; e < {Mp * Kb}; e += {NT}) {{", j)
+        self.emit(f"for (int e = threadIdx.x; e < {Mp * Kb}; e += {self.nt}) {{", j)
         self.emit(f"const int m = e / {Kb}, kk = e % {Kb}; float v = 0.f;", j + 1)
         self.emit(f"if (m < {M} && k0 + kk < {K}) {{", j + 1)
         decompose(Ma, sa, "m", j + 2)
@@ -431,7 +442,7 @@ class Emitter:
         self.emit("}", j + 1)
         self.emit("As[e] = __float2bfloat16(v);", j + 1)
         self.emit("}", j)
-        self.emit(f"for (int e = threadIdx.x; e < {Np * Kb}; e += {NT}) {{", j)
+        self.emit(f"for (int e = threadIdx.x; e < {Np * Kb}; e += {self.nt}) {{", j)
         self.emit(f"const int n = e / {Kb}, kk = e % {Kb}; float v = 0.f;", j + 1)
         self.emit(f"if (n < {N} && k0 + kk < {K}) {{", j + 1)
         decompose(Na, sb, "n", j + 2)
@@ -442,7 +453,7 @@ class Emitter:
         self.sync(j)
         # warps over 16 x 8 output tiles
         mt, nt = Mp // 16, Np // 8
-        self.emit(f"for (int t = threadIdx.x / 32; t < {mt * nt}; t += {NW}) {{", j)
+        self.emit(f"for (int t = threadIdx.x / 32; t < {mt * nt}; t += {self.nw}) {{", j)
         self.emit(f"const int m0 = (t / {nt}) * 16, n0 = (t % {nt}) * 8;", j + 1)
         self.emit("const int lane = threadIdx.x & 31, gid = lane >> 2, tig = lane & 3;", j + 1)
         self.emit("float d[4] = {0.f, 0.f, 0.f, 0.f};", j + 1)
@@ -604,7 +615,8 @@ class Emitter:
         self.emit(f"float* W = p.ws + ((long long)tile_id * {parts} + part) * {tot};", ind)
         for f in S.fields:
             fv = self.field_val[f.name]
-            self.emit(f"for (int e = threadIdx.x; e < {self.n(fv)}; e += {NT}) W[{foff[f.name]} + e] = S[{self.off[fv.name]} + e];", ind)
+            self.emit(f"for (int e = threadIdx.x; e < {self.n(fv)}; e += {self.nt}) "
+                      f"W[{foff[f.name]} + e] = {self.linear_ref(fv, 'e')};", ind)
         self.emit("__threadfence(); __syncthreads();", ind)
         self.emit("__shared__ int is_last;", ind)
         self.emit(f"if (threadIdx.x == 0) is_last = (atomicAdd(p.cnt + tile_id, 1u) == {parts - 1});", ind)
@@ -616,7 +628,8 @@ class Emitter:
         self.emit(f"{{ const float* W0 = p.ws + (long long)tile_id * {parts} * {tot};", ind)
         for f in S.fields:
             fv = self.field_val[f.name]
-            self.emit(f"for (int e = threadIdx.x; e < {self.n(fv)}; e += {NT}) S[{self.off[fv.name]} + e] = W0[{foff[f.name]} + e];",
+            self.emit(f"for (int e = threadIdx.x; e < {self.n(fv)}; e += {self.nt}) "
+                      f"{self.linear_ref(fv, 'e')} = W0[{foff[f.name]} + e];",
                       ind + 1)
         self.emit("}", ind)
         self.sync(ind)
@@ -630,9 +643,9 @@ class Emitter:
                 coupled = [h for h in S.fields if h.norm == f.name]
                 SL, SR = f"SL_{fv.name}", f"SR_{fv.name}"            # per max field (several: no name clash)
                 self.emit(f"float* {SL} = (float*)(SX + SCALE_OFF_{fv.name}); float* {SR} = {SL} + {self.n(fv)};", ind + 1)
-                self.emit(f"for (int e = threadIdx.x; e < {self.n(fv)}; e += {NT}) {{", ind + 1)
+                self.emit(f"for (int e = threadIdx.x; e < {self.n(fv)}; e += {self.nt}) {{", ind + 1)
                 self.emit("float sl, sr;", ind + 2)
-                for ln in merge_max_stmts(f"S[{self.off[fv.name]} + e]", f"R[{foff[f.name]} + e]", "sl", "sr",
+                for ln in merge_max_stmts(self.linear_ref(fv, "e"), f"R[{foff[f.name]} + e]", "sl", "sr",
                                           getattr(accs[f.name], "_g", "exp")):
                     self.emit(ln, ind + 2)
                 self.emit(f"{SL}[e] = sl; {SR}[e] = sr;", ind + 2)
@@ -646,15 +659,15 @@ class Emitter:
                     def body(j, hv=hv, h=h, proj=proj):
                         hst = self.strides(hv)
                         lin = " + ".join(f"c_{a} * {hst[a]}" for a in hv.axes) or "0"
-                        self.emit(merge_sum_stmt(f"S[{self.off[hv.name]} + {lin}]", f"R[{foff[h.name]} + {lin}]",
+                        self.emit(merge_sum_stmt(self.linear_ref(hv, lin), f"R[{foff[h.name]} + {lin}]",
                                                  f"SL_{fv.name}[{proj}]", f"SR_{fv.name}[{proj}]"), j)
                     self.elem_loop(hv.axes, self.shape[hv.name], ind + 1, body)
                 self.sync(ind + 1)
         for f in S.fields:
             if f.kind == "sum" and not f.norm:
                 fv = self.field_val[f.name]
-                self.emit(f"for (int e = threadIdx.x; e < {self.n(fv)}; e += {NT}) "
-                          f"{merge_sum_stmt(f'S[{self.off[fv.name]} + e]', f'R[{foff[f.name]} + e]')}", ind + 1)
+                self.emit(f"for (int e = threadIdx.x; e < {self.n(fv)}; e += {self.nt}) "
+                          f"{merge_sum_stmt(self.linear_ref(fv, 'e'), f'R[{foff[f.name]} + e]')}", ind + 1)
         self.sync(ind + 1)
         self.emit("}", ind)
         self.emit("if (threadIdx.x == 0) p.cnt[tile_id] = 0u;", ind)
@@ -685,9 +698,24 @@ class Emitter:
         self.emit("int u = u_arg;")
         self.emit("const int tile_id = u % " + str(self.n_tiles) + ";")
         self.emit(f"const int part = u / {self.n_tiles}; (void)part;")
-        self.emit("int t_ = tile_id;")
-        for (a, t), n in reversed(list(zip(grid, ntile))):
-            self.emit(f"const long long o_{a} = (long long)(t_ % {n}) * {t}; t_ /= {n};")
+        grouped = P.gm > 1 and len(grid) >= 2
+        if grouped:
+            nm, nn = ntile[:2]
+            self.emit(f"const int raster = tile_id % {nm * nn}; int t_ = tile_id / {nm * nn};")
+            self.emit(f"const int first_m = (raster / {P.gm * nn}) * {P.gm};")
+            self.emit(f"const int group_m = min({P.gm}, {nm} - first_m), within = raster % {P.gm * nn};")
+            self.emit("const int tile_m = first_m + within % group_m, tile_n = within / group_m;")
+        else:
+            self.emit("int t_ = tile_id;")
+        for index in reversed(range(len(grid))):
+            (a, t), n = grid[index], ntile[index]
+            coord = ("tile_m" if index == 0 else "tile_n") if grouped and index < 2 else f"(t_ % {n})"
+            origin = f"(long long){coord} * {t}"
+            if a in self.rotate:
+                origin = f"({origin} + p.rot) % {self.sizes[a]}"
+            self.emit(f"const long long o_{a} = {origin};")
+            if not grouped or index >= 2:
+                self.emit(f"t_ /= {n};")
         for a in self.P.kg.order:
             if a not in dict(grid):
                 v = f"(long long)part * {P.ext[a]}" if a == self.split_axis else "0LL"
@@ -754,10 +782,10 @@ __device__ __forceinline__ void ak_red_add_release(unsigned* p, unsigned v) {{
 __device__ __forceinline__ float ak_ld(const __nv_bfloat16* p, long long i) {{ return __bfloat162float(p[i]); }}
 __device__ __forceinline__ float ak_ld(const __half* p, long long i) {{ return __half2float(p[i]); }}
 __device__ __forceinline__ float ak_ld(const float* p, long long i) {{ return p[i]; }}
-__device__ __forceinline__ float ak_ld(const int* p, long long i) {{ return (float)p[i]; }}
-__device__ __forceinline__ float ak_ld(const long long* p, long long i) {{ return (float)p[i]; }}
-__device__ __forceinline__ void ak_st(int* p, long long i, float v) {{ p[i] = (int)v; }}
-__device__ __forceinline__ void ak_st(long long* p, long long i, float v) {{ p[i] = (long long)v; }}
+__device__ __forceinline__ int ak_ld(const int* p, long long i) {{ return p[i]; }}
+__device__ __forceinline__ long long ak_ld(const long long* p, long long i) {{ return p[i]; }}
+template <class T> __device__ __forceinline__ void ak_st(int* p, long long i, T v) {{ p[i] = (int)v; }}
+template <class T> __device__ __forceinline__ void ak_st(long long* p, long long i, T v) {{ p[i] = (long long)v; }}
 __device__ __forceinline__ void ak_st(__nv_bfloat16* p, long long i, float v) {{ p[i] = __float2bfloat16(v); }}
 __device__ __forceinline__ void ak_st(__half* p, long long i, float v) {{ p[i] = __float2half(v); }}
 __device__ __forceinline__ void ak_st(float* p, long long i, float v) {{ p[i] = v; }}
@@ -774,7 +802,7 @@ __device__ __noinline__ void body(const AkP& p, int u_arg) {{
                      if P.persistent else "body(p, blockIdx.x);")
         tail = f"""}}
 
-extern "C" __global__ void __launch_bounds__({NT}) {self.name}(const __grid_constant__ AkP p) {{
+extern "C" __global__ void __launch_bounds__({self.nt}) {self.name}(const __grid_constant__ AkP p) {{
   {scheduler}
 }}
 
@@ -799,7 +827,7 @@ extern "C" __attribute__((visibility("default"))) int {self.name}_launch(const u
     ak_dev_ready_{self.name}[dev] = 1;
   }}
   {f'if (grid < 1 || grid > {self.grid_units}) return (int)cudaErrorInvalidConfiguration;' if P.persistent else f'grid = {self.grid_units};'}
-  {self.name}<<<grid, {NT}, {smem}, (cudaStream_t)stream>>>(p);
+  {self.name}<<<grid, {self.nt}, {smem}, (cudaStream_t)stream>>>(p);
   return (int)cudaGetLastError();
 }}
 extern "C" __attribute__((visibility("default"))) int {self.name}_info(int* smem, int* grid, long long* ws_floats, int* cnt) {{
@@ -812,7 +840,7 @@ extern "C" __attribute__((visibility("default"))) int {self.name}_info(int* smem
 N_SRC_WORDS, N_DST_WORDS = 7, 6
 
 
-def engine_source(P: TProg, name: str, storage=None, src_modes=None, dst_modes=None, rotate=()):
+def engine_source(P: KProg, name: str, storage=None, src_modes=None, dst_modes=None, rotate=()):
     em = Emitter(P, name, storage, src_modes, dst_modes, rotate)
     src = em.source()
     return src, em
@@ -842,6 +870,7 @@ def general_spec(plan, storage=None, src_modes=None, dst_modes=None):
     fn = "akg_" + hashlib.sha1(src0.encode()).hexdigest()[:12]
     src, em = engine_source(P, fn, storage, src_modes, dst_modes)
     spec = dict(kind="general", fn=fn, src=src, inputs=list(em.inputs), outputs=list(em.outputs), smem=em.smem,
+                threads=em.nt, raster=P.raster, gm=P.gm, rotate=sorted(em.rotate),
                 grid=em.grid_units, persistent=P.persistent, ws_floats=em.ws_floats, cnt=em.n_tiles if P.split else 0, nbase=max(2, 2 * em.nmask),
                 src_modes=dict(src_modes or {}), dst_modes=dict(dst_modes or {}), tiles=[list(t) for t in P.grid],
                 storage={o: list(em.storage.get(o, ())) for o in em.outputs},
@@ -888,7 +917,7 @@ class WarpKernel:
     """compiled general-engine kernel of a tile program; __call__(ins, outs, stream) with torch tensors contiguous in
     the kernel graph's storage orders (inputs: BoundaryTensor.axes; outputs: the root's axes in graph order)"""
 
-    def __init__(self, P: TProg, name=None, storage=None, src_modes=None, dst_modes=None, rotate=()):
+    def __init__(self, P: KProg, name=None, storage=None, src_modes=None, dst_modes=None, rotate=()):
         import ctypes
 
         from autokernel.codegen.build import compile_so

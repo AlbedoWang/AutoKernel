@@ -1296,7 +1296,8 @@ class Interpreter:
             for n, mode in (sp.get("dst_modes") or {}).items():
                 if mode == "progress":
                     dst[n] = dict(prog=self.buf[a["progress"][n]].data_ptr(), blk=a["progress_blk"], self=self.rank, n=self.world)
-            ptrs += adapter_words(sp["inputs"], sp["outputs"], src=src, dst=dst,
+            rot = self.rank * a["staged"]["block_rows"] if sp.get("rotate") and a.get("staged") else 0
+            ptrs += adapter_words(sp["inputs"], sp["outputs"], src=src, dst=dst, rot=rot,
                                   err=self.symm.err.data_ptr() if self.symm is not None else 0)
             base = [0] * sp.get("nbase", 2)
             tab = k["tabs"][t.id] = ((ctypes.c_ulonglong * len(ptrs))(*ptrs), (ctypes.c_longlong * len(base))(*base),

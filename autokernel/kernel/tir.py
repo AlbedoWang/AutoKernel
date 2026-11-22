@@ -1,6 +1,5 @@
-"""Tile program IR: what one CTA executes for one tile of a KernelPlan, as statements over
-named-axis tile values.  Produced by kernel/lower_plan.py from the derived plan only (stages, contracts, roles,
-residency, prologues); executed by kernel/tsim.py (numpy, the oracle) and emitted by codegen/general.py.
+"""Kernel program IR: what one CTA executes for one tile of a KernelPlan, as statements over
+named-axis typed values. Produced by kernel/lower_plan.py and consumed by the CUDA emitter.
 
 A value's shape follows its axes and the context: inside a stage body the stage axis (and an enclosing stage's axis)
 has the serial tile extent ("chunk"), every other axis its tile extent (grid tile, split part, or whole).
@@ -26,6 +25,7 @@ class TVal:
     name: str
     kind: str                      # smem (a loaded operand tile) | frag (computed, fp32) | field (carried state)
     axes: tuple                    # kernel axes, in the kernel graph's axis order
+    dtype: str = "fp32"             # value precision; integer indices remain integer through loads and views
 
 
 @dataclass
@@ -66,7 +66,7 @@ class TStage:
 
 
 @dataclass
-class TProg:
+class KProg:
     kg: object                     # KernelGraph (sizes, inputs, outputs, axis order)
     grid: list                     # [(axis, tile)] the CTA grid (a split axis: tile = one part)
     split: tuple                   # (axis, parts) or None
@@ -77,6 +77,9 @@ class TProg:
     streams: dict = field(default_factory=dict)         # stage axis -> input names loaded per iteration
     nvals: int = 0
     persistent: bool = False        # bounded CTA grid; each CTA walks units with gridDim.x stride
+    cta: object = None              # selected CTA tiling; None is the legacy 128-thread cooperative body
+    raster: str = "natural"
+    gm: int = 1                     # grouped raster along the first grid axis, remaining axes are batch axes
 
     def describe(self):
         out = [f"grid {self.grid} split {self.split} ext {self.ext}"]
@@ -98,3 +101,6 @@ class TProg:
             yield from rec(s.body)
             yield from rec(s.post)
         yield from rec(self.epi)
+
+
+TProg = KProg                      # existing tile-program callers share the same IR

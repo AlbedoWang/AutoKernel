@@ -3,7 +3,7 @@ persistent kernel -- every window's units are split into tasks, a task waits on 
 tasks signal, and the CTAs execute static task lists (or pop a ready queue).
 
 Regions: a body's unit u is one grid tile of its tile program (codegen/general.py decomposition: tile_id = u mod
-#tiles, the last grid axis fastest; the split part u // #tiles).  A task's output region of tensor t is the union of its
+#tiles, using the body's natural or grouped raster; the split part u // #tiles).  A task's output region of tensor t is the union of its
 units' tiles over t's grid-mapped axes (whole otherwise); its input region of t is its units' ranges on the grid axes t
 carries and every element of the other axes.  An event is a set of producer tasks; tasks with the same dependency set
 share it.  list_schedule is the greedy list schedule by longest path to the sink (its makespan is the program's price).
@@ -43,10 +43,21 @@ class _Geom:
         return self.n_tiles * (self.split[1] if self.split else 1)
 
     def tile_ranges(self, u):
-        """{axis: (lo, hi)} of unit u's grid tile (decomposition of codegen/general.py: last grid axis fastest)"""
+        """{axis: (lo, hi)} of unit u's grid tile, matching codegen/general.py's raster."""
         t = u % self.n_tiles
         out = {}
-        for a, tl in reversed(self.grid):
+        grid = self.grid
+        if self.gm > 1 and len(grid) >= 2:
+            (am, tm), (an, tn) = grid[:2]
+            nm, nn = self.sizes[am] // tm, self.sizes[an] // tn
+            t, raster = divmod(t, nm * nn)
+            first_m = (raster // (self.gm * nn)) * self.gm
+            group_m = min(self.gm, nm - first_m)
+            within = raster % (self.gm * nn)
+            m, n = first_m + within % group_m, within // group_m
+            out[am], out[an] = (m * tm, (m + 1) * tm), (n * tn, (n + 1) * tn)
+            grid = grid[2:]
+        for a, tl in reversed(grid):
             n = self.sizes[a] // tl
             out[a] = ((t % n) * tl, (t % n + 1) * tl)
             t //= n
@@ -57,7 +68,7 @@ class _Geom:
 class Body(_Geom):
     """one member window: its tile program and the tensor names it reads / writes"""
     name: str
-    P: object                                           # TProg
+    P: object                                           # KProg
     inputs: tuple
     outputs: tuple
 
@@ -72,6 +83,14 @@ class Body(_Geom):
     @property
     def sizes(self):
         return self.P.kg.axes
+
+    @property
+    def threads(self):
+        return 128 * int(self.P.cta.get("consumer_wgs", 1)) if self.P.cta is not None else 128
+
+    @property
+    def gm(self):
+        return self.P.gm
 
     def axes_of(self, t):
         return _tensor_axes(self, t)
@@ -96,6 +115,14 @@ class SpecBody(_Geom):
     @property
     def sizes(self):
         return self.spec["geom"]["sizes"]
+
+    @property
+    def threads(self):
+        return self.spec.get("threads", 128)
+
+    @property
+    def gm(self):
+        return self.spec.get("gm", 1)
 
     def axes_of(self, t):
         g = self.spec["geom"]
@@ -145,6 +172,8 @@ def _intersect(bx1, bx2):
 def build_program(bodies, edges, nprog, tasks_per_cta=1, time_of=None, sched="static"):
     """bodies: [Body] in execution order; edges: [(producer index, consumer index, tensor)] (tensor written by the
     producer, read by the consumer, both tile programs on this GPU).  Returns (Program, makespan)."""
+    if len({b.threads for b in bodies}) != 1:
+        raise ValueError("persistent program bodies must use the same CTA thread count")
     tasks, of = [], {}
     for bi, b in enumerate(bodies):
         per = max(1, math.ceil(b.units / (nprog * tasks_per_cta)))
