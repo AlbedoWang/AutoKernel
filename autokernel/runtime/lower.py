@@ -147,6 +147,7 @@ class Lowering:
         T, stream = call["transfer"], call["stream"]
         c0 = frag.place.seg
         issue = max(frag.place.issue[0] if frag.place.issue else c0, source_issue) if stream == "comm" else c0
+        read_end = frag.place._copy_read_end
         stage = next(b for b in frag.buffers if b.name == "dst")
         live = live_segments(stage, frag.place, self.S)
         out, = frag.outs
@@ -164,7 +165,7 @@ class Lowering:
                 b.space = stage.space
             if b.nbytes != stage.bytes or b.space != stage.space:
                 raise RuntimeError(f"{bid}: arena size {b.nbytes} differs from fragment declaration {stage.bytes}")
-        self.touch(sb, c0)
+        self.touch(sb, read_end)
         args = dict(src=sb, dst=bid, tensor=out.tensor, frag=frag_to_json(frag), desc=T.describe())
         if source_view:
             args["src_view"] = source_view
@@ -200,7 +201,7 @@ class Lowering:
                     raise Illegal(f"{tr.tensor}: missing selected routing index {port.tensor}@{port.layout}")
                 idx, task, _, _ = held
                 args["idx"] = idx
-                self.touch(idx, max(live))
+                self.touch(idx, read_end)
                 if task is not None:
                     deps.append(task)
         elif len(frag.ins) > 1:
@@ -209,7 +210,7 @@ class Lowering:
             if key not in holders or not self._valid(holders[key], tr.phase):
                 raise RuntimeError(f"{tr.tensor}: coupled lse merge needs {stat.tensor}@{stat.layout} (not held)")
             lb, lt, _, _ = holders[key]
-            self.touch(lb, c0)
+            self.touch(lb, read_end)
             args["lse_src"], args["lse_pos"] = lb, list(call["lse_pos"])
             if lt:
                 deps.append(lt)

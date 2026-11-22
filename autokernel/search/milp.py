@@ -240,11 +240,12 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
                 continue
             spans.append((combine("and", values), max(xf.c_last, last)))
         retained[i] = spans
+        source_spans = spans if xf.real.kind == "ident" else [(y[i], xf._source_read_end)]
         for j, source in enumerate(xf.sources):
             if xf.via_need and j == 0:
                 continue
             if g.producer(source.tensor) is not None:
-                reads.setdefault((source, xf.source_segment(j)), []).extend(spans if xf.real.kind == "ident" else [(y[i], xf.c_last)])
+                reads.setdefault((source, xf.source_segment(j)), []).extend(source_spans)
 
     peer_reads = {}
     for owner, ci, guards in _serial_peer_allocations(p, range(len(p.cands)), by_need, keep):

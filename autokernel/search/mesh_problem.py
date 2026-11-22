@@ -102,6 +102,10 @@ class Xfer:
         return self.p_seg
 
     @property
+    def _source_read_end(self):
+        return self.c_last if self.real.kind.startswith("fused") else self.place._copy_read_end
+
+    @property
     def c_first(self):
         return self.place.seg
 
@@ -413,14 +417,15 @@ def _view_uses(p, keep):
     """Paths from a materialized need to its free-view/keep readers. Guards are transfer indices or keep keys.
 
     A view only removes replication (R -> S/P); keep only goes from forward to backward, so this graph is acyclic.
-    Each path carries the first read and final read; a copy consumes its source only at its landing segment.
+    Each path carries the first and final read of the source buffer.
     """
     edges = {}
     for i, xf in enumerate(p.xfers):
         if xf.via_need:
             source = (xf.src.tensor, xf.phase, str(xf.src))
             alias = xf.real.kind == "ident"
-            edges.setdefault(source, []).append((xf.need_key(), i, xf.c_first, xf.c_last if alias else xf.c_first, alias))
+            edges.setdefault(source, []).append((xf.need_key(), i, xf.c_first,
+                                                 xf.c_last if alias else xf._source_read_end, alias))
     aliases = getattr(p.g, "recompute_aliases", {})
     for t, dst in keep:
         source = (aliases.get(t, t), "fwd", dst)
@@ -775,7 +780,7 @@ def _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail):
     for xi, end in ends.items():
         xf = p.xfers[xi]
         sources = [l.tensor for j, l in enumerate(xf.sources) if not (xf.via_need and j == 0)]
-        end = end if xf.real.kind == "ident" else xf.c_last
+        end = end if xf.real.kind == "ident" else xf._source_read_end
         for source in sources:
             if g.producer(source) is None:
                 continue

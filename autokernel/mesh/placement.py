@@ -8,6 +8,11 @@ class Place:
     issue: tuple                      # segments charged for communication
     live: tuple                       # destination lifetime, including its consumers
 
+    @property
+    def _copy_read_end(self):
+        """Last segment that can still read a materialized copy's source."""
+        return max((self.seg, *self.issue))
+
 
 def xfer_place(p_seg, c_first, c_last, real, phases, periodic=False):
     """A periodic layer wraps communication into its neighbor's corresponding phase.
