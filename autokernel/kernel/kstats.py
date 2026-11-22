@@ -588,7 +588,7 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
                 work = 2 * d["M"] * d["N"] * s.tile
                 # Each 64-row WGMMA group consumes A and the full B slab from shared memory.
                 shared += 2 * ((d["M"] if i == 0 else 0) + d["N"] * (d["M"] // 64)) * s.tile
-                workers = 256
+                workers = 128 * c.get("wgs", 2)
             else:
                 issued = (d["mp"] // 16) * (d["np"] // 16) * (s.tile // 16)
                 work = issued * 2 * 16 * 16 * 16
@@ -607,16 +607,16 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
                mma_flops=flops, tile=tile)
         rows[-1].update(operands=sources, pipeline=c["depth"], loop_iters=count)
         if tile == "T1":
-            rows[-1].update(compute_threads=256, inst_n=sum(d["N"] for d in c["dots"]))
+            rows[-1].update(compute_threads=workers, inst_n=sum(d["N"] for d in c["dots"]))
         for d in c["dots"]:
             fold = flat[d["fold"]]
             n = d["M"] * d["N"] * batches
             # Initial carried values enter registers once; final values leave once, including R-CONCAT state.
             if indexed is None:  # indexed T1 starts with zero registers and stores the fragment directly
-                record("FOLD", units, repeats, 256 if tile == "T1" else (d["mp"] // 16) * (d["np"] // 16) * 32,
+                record("FOLD", units, repeats, workers if tile == "T1" else (d["mp"] // 16) * (d["np"] // 16) * 32,
                        smem_bytes=0 if fold.out.name in registers else 8 * n, ew_ops=n if tile == "T1" else 0, tile=tile)
                 if tile == "T1":
-                    rows[-1]["compute_threads"] = 256
+                    rows[-1]["compute_threads"] = workers
             fields.setdefault(fold.out.name, fold.out)
         if "epilogue" in c:
             produced = {flat[d["fold"]].out.name for d in c["dots"]}
@@ -633,7 +633,7 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
                     record("EW", units, repeats, workers, smem_bytes=n * reads,
                            ew_ops=0 if fn in SFU_FNS else n, sfu_ops=n * SFU_FNS.get(fn, 0), tile="T5")
                     if tile == "T1":
-                        rows[-1]["compute_threads"] = 256
+                        rows[-1]["compute_threads"] = workers
                     produced.add(st.out.name)
                 else:
                     n = elements(st.args[0], ext)
@@ -649,7 +649,7 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
                     record("STORE", units, repeats, workers, loaded=(n * es if accumulate else 0) + index_bytes,
                            out_bytes=n * es, ew_ops=n if accumulate else 0, tile="T5", smem_bytes=2 * n * es if tma else 0)
                     if tile == "T1":
-                        rows[-1]["compute_threads"] = 256
+                        rows[-1]["compute_threads"] = workers
                     if tma:
                         rows[-1]["tma"] = True
 

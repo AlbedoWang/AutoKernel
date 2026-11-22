@@ -240,7 +240,10 @@ def select(program):
             uses.setdefault(name, set()).add(id(st))
     threads = 128 * int(program.cta.get("consumer_wgs", 1)) if program.cta is not None else 128
     tma = match_wgmma(program, flat, shapes, uses, index)
-    candidates = [(with_tma_store(tma, program, flat), 384), (tma, 384)]
+    candidates = []
+    if tma is not None:
+        tma_threads = 128 * (1 + tma["wgs"])
+        candidates = [(with_tma_store(tma, program, flat), tma_threads), (tma, tma_threads)]
     if program.cluster_m == 1:
         online = match_softmax(program, flat, shapes, uses, index, threads)
         if online and online.get("online_warp"):

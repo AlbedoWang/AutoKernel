@@ -80,8 +80,10 @@ def match_indexed(program, index):
 
 def match(program, flat, shapes, uses, index):
     if (len(program.stages) != 1 or program.cta is None or program.cta.get("pattern", "coop") != "coop"
-            or int(program.cta.get("consumer_wgs", 1)) != 2
             or any(st.op in ("MMA", "LOOP") for st in program.stages[0].post + program.epi)):
+        return None
+    wgs = int(program.cta.get("consumer_wgs", 1))
+    if wgs not in (1, 2):
         return None
     stage = program.stages[0]
     selected = match_contraction(stage, program, shapes, uses, index, staged=True)
@@ -90,10 +92,9 @@ def match(program, flat, shapes, uses, index):
     dots = selected["dots"]
     dot = dots[0]
     M, N, K = dot["M"], dot["N"] * len(dots), stage.tile
-    # The cooperative collective partitions M over two 64-row consumer warpgroups. With no setmaxnreg
-    # transition, the producer and consumers return to the same register budget for ordinary KProg statements.
-    regs = math.ceil(M * N / 256) + 40
-    if M % 128 or N < 64 or N > 256 or N % 64 or K not in (32, 64, 128) or regs > 168:
+    # Each consumer owns a 64-row atom. Producer and consumers share the register budget at the stage boundary.
+    regs = math.ceil(M * N / (128 * wgs)) + 40
+    if M % (64 * wgs) or N < 64 or N > 256 or N % 64 or K not in (32, 64, 128) or regs > 168:
         return None
     mma = flat[dot["mma"]]
     by_name = {flat[l["load"]].out.name: flat[l["load"]] for l in selected["loads"]}
@@ -138,7 +139,7 @@ def match(program, flat, shapes, uses, index):
     if (full_m if a_mmajor else full_k) % 8 or (full_k if b_kmajor else full_n) % 8:
         return None
     stage_bytes = 2 * (M + N) * K
-    selected.update(tile="T1", regs=regs, stage_bytes=stage_bytes,
+    selected.update(tile="T1", wgs=wgs, regs=regs, stage_bytes=stage_bytes,
                     scratch=_pipeline_bytes(stage_bytes, stage.pipeline),
                     b_kmajor=b_kmajor, A=a.attr["tensor"], B=b.attr["tensor"],
                     full_m=full_m, full_n=full_n, full_k=full_k)
@@ -181,6 +182,8 @@ def declarations(selected):
     major = "true" if selected["b_kmajor"] else "false"
     dual = "true" if "B2" in selected else "false"
     a_layout = ", true" if selected.get("a_mmajor") else ""
+    if selected["wgs"] == 1:
+        a_layout = f", {'true' if a_layout else 'false'}, 1"
     return f"using AkT1 = ak::TmaCfg<{M}, {N}, {K}, {selected['depth']}, {major}, {dual}, {selected.get('cluster_m', 1)}{a_layout}>;"
 
 
@@ -232,6 +235,7 @@ def emit_stage(em, selected, stage, ctx, start, ind):
             stride *= em.sizes[a]
         return " + ".join(terms) or "0LL"
     count = stage.extent // stage.tile
+    consumers = 128 * selected["wgs"]
     clustered = selected.get("cluster_m", 1) > 1
     peer_a = selected.get("peer_a")
     em.emit("{", ind)
@@ -247,7 +251,7 @@ def emit_stage(em, selected, stage, ctx, start, ind):
     em.emit(f"if (threadIdx.x == 0) {{ {prefetch} }}", j)
     em.emit("Pipeline::Params pp; pp.role = wg == 0 ? Pipeline::ThreadCategory::Producer : Pipeline::ThreadCategory::Consumer;", j)
     tx_bytes = selected["stage_bytes"] - (2 * d["M"] * stage.tile if peer_a else 0)
-    em.emit(f"pp.is_leader = threadIdx.x % 128 == 0; pp.num_consumers = 256; pp.transaction_bytes = {tx_bytes};", j)
+    em.emit(f"pp.is_leader = threadIdx.x % 128 == 0; pp.num_consumers = {consumers}; pp.transaction_bytes = {tx_bytes};", j)
     em.emit("Pipeline pipeline(ss.pipeline, pp, C::ClusterShape{});", j)
     if clustered:
         em.emit("cute::cluster_sync();", j)
@@ -306,7 +310,7 @@ def emit_stage(em, selected, stage, ctx, start, ind):
         em.emit(f"for (int col = 0; col < {d['N']}; col += {EPI_N}) {{", body)
         body += 1
         em.emit("if (mma_tid == 0) ak::tma_store_wait_read<1>();", body)
-        em.emit("cutlass::arch::NamedBarrier::sync(256, 2);", body)
+        em.emit(f"cutlass::arch::NamedBarrier::sync({consumers}, 2);", body)
         em.emit(f"auto* sb = reinterpret_cast<__nv_bfloat16*>(SX + {selected['epi_offset']}) + "
                 f"((col / {EPI_N}) & 1) * {d['M'] * EPI_N};", body)
         em.emit("CUTLASS_PRAGMA_UNROLL", body)
@@ -343,7 +347,7 @@ def emit_stage(em, selected, stage, ctx, start, ind):
     em.emit("}", body)
     if tma_store:
         em.emit("ak::fence_proxy_async_smem();", body)
-        em.emit("cutlass::arch::NamedBarrier::sync(256, 2);", body)
+        em.emit(f"cutlass::arch::NamedBarrier::sync({consumers}, 2);", body)
         em.emit("if (mma_tid == 0) {", body)
         em.emit(f"ak::tma_store_2d(&p.tma_out, sb, pn * {d['N']} + col, pm * {d['M']});", body + 1)
         em.emit("ak::tma_store_commit();", body + 1)
