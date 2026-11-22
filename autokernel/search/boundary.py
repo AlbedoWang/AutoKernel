@@ -67,13 +67,15 @@ class Kappa:
         return f"[{t}]" + (f" {h}" if h else "")
 
 
-def _n_dots(g, op):
-    if op.kind == "grouped_einsum":
-        return 1
+def _dot_nodes(g, op, cache):
     from autokernel.mesh.partial import op_kernel_graph
     from autokernel.kernel.kir import _dots
     kg = op_kernel_graph(g, op)
-    return len(_dots(kg, {})) if kg is not None else 0
+    return _dots(kg, cache) if kg is not None else ()
+
+
+def _n_dots(g, op):
+    return 1 if op.kind in SOLO else len(_dot_nodes(g, op, {}))
 
 
 def _connected(g, ops):
@@ -358,20 +360,25 @@ def _xfer_time(g, m, src, dst):
 def lower_bound(g, m, k: Kappa):
     """max(boundary bytes / HBM peak, MMA flops / tensor-core peak) + one launch: no kernel of this window
     (any rewrite, tiling or schedule) is faster under the machine model"""
+    from autokernel.kernel.expr import Mask, axes_of, walk
     sizes = local_sizes(g, k.window.ops, k.tilings)
     nbytes = sum(bytes_local(g, lay) for lay in k.ins.values()) + sum(bytes_local(g, lay) for lay in k.outs.values())
     flops = 0.0
     for n in k.window.ops:
         op = g.op_by_name(n)
-        if op.kind == "attention":
-            s, kk = sizes.get(op.spec.get("query_axis", "s"), 1), sizes.get(op.spec.get("key_axis", "k"), 1)
-            rest = math.prod(sizes.get(a, 1) for a in op.iter_axes if a not in (op.spec.get("query_axis", "s"), op.spec.get("key_axis", "k")))
-            flops += 4.0 * s * kk * rest * (0.5 if op.spec.get("causal") else 1.0)
-        elif op.kind == "grouped_einsum":              # pairs x K x N (the iteration axes hold tokens *and* experts)
+        if op.kind in SOLO:                           # D6's local packed rows are defined by the routed layout
             from autokernel.kernel.lower_ops import lower_grouped
             flops += 2.0 * math.prod(lower_grouped(g, op, k.tilings[n]).axes.values())
-        elif _n_dots(g, op):
-            flops += 2.0 * math.prod(sizes.get(a, 1) for a in op.iter_axes)
+            continue
+        if any(isinstance(node, Mask) for node in walk(op.roots.values())):
+            # A local region can contain fully masked tiles. The dense contraction domain is not a lower bound.
+            continue
+        cache = {}
+        for factors, reduction in _dot_nodes(g, op, cache):
+            domain = {reduction.axis}
+            for factor in factors:
+                domain.update(axes_of(factor, cache))
+            flops += 2.0 * math.prod(sizes[a] for a in domain)
     from autokernel.kernel.kstats import arch
     hbm = max(m.memories["hbm"].peak, (arch("sm90").get("hbm_stream") or {}).get("peak", 0.0))   # the fastest curve any kernel is priced on
     tc = m.gpu.compute["tc"]
