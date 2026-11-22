@@ -145,11 +145,16 @@ def select(program):
                 dtype = program.kg.inputs[name].dtype if load else program.kg.dtypes.get(name, "bf16")
                 width = 16 // DTYPE_BYTES[dtype]
                 mover = st.attr.get("mover", "direct")
-                if (storage and value.axes == axes and value.axes[-1] == storage[-1]
-                        and mover in (("direct", "staged") if load else ("direct", "progress"))
+                multicast = mover == ("mc_reduce" if load else "mc_store")
+                axes_match = set(value.axes) == set(storage) == set(axes) if multicast else value.axes == axes
+                if (storage and axes_match and value.axes[-1] == storage[-1]
+                        and (dtype == "bf16" if multicast else
+                             mover in (("direct", "staged") if load else ("direct", "progress")))
                         and ext[storage[-1]] % width == 0 and program.kg.axes[storage[-1]] % width == 0
                         and all(shapes[value.name][a] == ext[a] for a in axes)):
                     tiles[index[id(st)]] = "T4"
+                elif multicast:
+                    raise Unsupported(f"{name}: multicast requires aligned, contiguous BF16 vectors")
             if st.op == "EW" and st.out.dtype == "fp32" and st.out.axes and st.attr["fn"] not in ("concat", "restrict"):
                 lane = st.out.axes[-1]
                 if shapes[st.out.name][lane] % 4 == 0 and all(

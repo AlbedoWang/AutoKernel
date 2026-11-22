@@ -358,10 +358,29 @@ def op_frag(g, ops, tilings, edges, impl=None):
                                    (("slots", (3 * g.mesh.world * n,), "bf16", "symm"),
                                     ("peers", (g.mesh.world,), "int64", "local"),
                                     ("meta", (4 + spec["grid"],), "int32", "local")))
-            if {"peer_sum", "peer_axis"} & set(spec.get("src_modes", {}).values()):
+            if {"peer_sum", "peer_axis", "mc_reduce"} & set(spec.get("src_modes", {}).values()):
                 allocations.extend((("barrier:flags", (g.mesh.world,), "int32", "flags"),
                                     ("barrier:peers", (g.mesh.world,), "int64", "local"),
                                     ("barrier:counter", (1,), "int32", "local")))
+            for p in (*ins, *outs):
+                if p.mode not in ("mc", "mcrs", "mcst"):
+                    continue
+                name = p.tensor
+                if p.mode == "mcst":
+                    from autokernel.search.caps import edge_layout, mode_cap
+                    source = layout_of(g, name, tilings[g.producer(name).name], "out")
+                    if (edge_layout(g, mode_cap("mcst", "out"), name, source) != p.layout
+                            or derive_transfer(g, name, source, p.layout).pattern != "all_gather"):
+                        raise Illegal(f"{name}: multicast store requires rank-ordered row blocks")
+                    mover, axes = spec.get("dst_modes", {}).get(name), spec["storage"][name]
+                    expected, shape = "mc_store", tile_shape(g, source)
+                else:
+                    mover, axes = spec.get("src_modes", {}).get(name), spec["geom"]["in_axes"][name]
+                    expected, shape = "mc_reduce", tile_shape(g, p.layout)
+                sizes = spec["geom"]["sizes"]
+                if (mover != expected or tuple(axes) != _leaf_axes(g, name)
+                        or tuple(math.prod(sizes[a] for a in g.leaf_axes(d)) for d in g.tensors[name].axes) != shape):
+                    raise Illegal(f"{name}: multicast mover does not match its port geometry")
         elif spec.get("kind") == "grouped" and spec.get("indexed"):
             index = next((p for p in ins if p.tensor == spec["idx"]), None)
             if index is None or g.tensors[index.tensor].dtype not in ("int32", "int64"):

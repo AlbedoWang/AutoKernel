@@ -361,22 +361,14 @@ def source(kg, spec, name="ew"):
     W("#include <cuda_bf16.h>\n#include <cuda_runtime.h>\n#include <stdint.h>")
     W("__device__ __forceinline__ float ak_red_sum(float a, float b) { return a + b; }")
     W("__device__ __forceinline__ float ak_red_max(float a, float b) { return fmaxf(a, b); }")
-    if MC or MS:
-        # NVLink multicast (sm_90 multimem): a reduce-load returns the sum of every rank's copy (accumulated in fp32 by
-        # the switch); a store writes every rank's copy
-        W("__device__ __forceinline__ void ak_mc_ld8(const __nv_bfloat16* a, float* o) {")
-        W("  unsigned int r0, r1, r2, r3;")
-        W('  asm volatile("multimem.ld_reduce.relaxed.sys.global.add.acc::f32.v4.bf16x2 {%0,%1,%2,%3}, [%4];"')
-        W('               : "=r"(r0), "=r"(r1), "=r"(r2), "=r"(r3) : "l"(a) : "memory");')
-        W("  unsigned int q[4] = {r0, r1, r2, r3};")
-        W("  for (int e = 0; e < 4; ++e) { const float2 f = __bfloat1622float2(*reinterpret_cast<const __nv_bfloat162*>(&q[e])); o[2 * e] = f.x; o[2 * e + 1] = f.y; }")
-        W("}")
-        W("__device__ __forceinline__ void ak_mc_st16(void* a, uint4 v) {")
-        W('  asm volatile("multimem.st.relaxed.sys.global.v4.f32 [%0], {%1,%2,%3,%4};"')
-        W('               :: "l"(a), "r"(v.x), "r"(v.y), "r"(v.z), "r"(v.w) : "memory");')
-        W("}")
-    if SYNC:
+    if SYNC or MS:
         W('#include "ak_rt.cuh"')
+    if MC:
+        W("__device__ __forceinline__ void ak_mc_ld8(const __nv_bfloat16* a, float* o) {")
+        W("  const uint4 v = ak::multimem_load_bf16x8(a);")
+        W("  const auto* q = reinterpret_cast<const __nv_bfloat162*>(&v);")
+        W("  for (int e = 0; e < 4; ++e) { const float2 f = __bfloat1622float2(q[e]); o[2 * e] = f.x; o[2 * e + 1] = f.y; }")
+        W("}")
     if RR:
         # plain (non-volatile) L2-coherent loads, all ranks issued before any use: a volatile asm load with a memory
         # clobber serialized every NVLink round trip (chunks x ranks dependent latencies per thread)
@@ -524,6 +516,8 @@ def source(kg, spec, name="ew"):
         W("    for (int j = 0; j < AK_W; ++j) if (j != AK_R) ak::atom_xchg_release_sys(reinterpret_cast<int*>(AK_PF[j]) + (AK_R - (AK_R > j ? 1 : 0)), ak_ep); }")
         W("  if (threadIdx.x == 0) for (int s = 0; s < AK_W - 1; ++s) ak::spin_ge(AK_F + s, ak_ep, AK_ERR, 20000000LL);")
         W("  __syncthreads();")
+    if MC:
+        W("  ak::fence_proxy_alias();")
     if mode == "ew":
         n_el = math.prod(sizes[a] for a in space)
         W(f"  const long long n8 = {n_el // VEC}LL;")
@@ -754,6 +748,8 @@ def source(kg, spec, name="ew"):
         W("  }")
     if LM:
         W("  if (threadIdx.x == 0) AK_META[4 + blockIdx.x] = ak_call + 1;     // next call: next slot")
+    if MS:
+        W("  ak::fence_proxy_alias(); ak::fence_acq_rel_sys();")
     if SYNC:
         W("  __syncthreads();")
         W("  if (threadIdx.x == 0) { const int done = ak::atom_add_acq_rel_gpu(AK_F + AK_W, 1);")
@@ -787,7 +783,7 @@ def _store(nm, k, T, ctype, ptr, off, lane_axis, vec_ok, mcst=()):
             raise EwError(f"multicast output {nm}: 16-byte bf16 vectors along the lane axis only")
         o0 = off(nm, None)
         return (f"{{ uint4 q; __nv_bfloat162* b = reinterpret_cast<__nv_bfloat162*>(&q); for (int e = 0; e < 4; ++e) "
-                f"b[e] = __floats2bfloat162_rn(o_[{k}][2 * e], o_[{k}][2 * e + 1]); ak_mc_st16(const_cast<{ctype[nm]}*>({ptr(nm)}) + {o0}, q); }}")
+                f"b[e] = __floats2bfloat162_rn(o_[{k}][2 * e], o_[{k}][2 * e + 1]); ak::multimem_store16(const_cast<{ctype[nm]}*>({ptr(nm)}) + {o0}, q); }}")
     if vec_ok(nm, lane_axis):
         o0 = off(nm, None)
         if ctype[nm] == "float":

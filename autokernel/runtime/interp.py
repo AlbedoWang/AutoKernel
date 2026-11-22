@@ -898,12 +898,14 @@ class Interpreter:
         self.graph.replay()
 
     # ---- checks
-    def mc_ptr(self, bid):
+    def mc_ptr(self, bid, block_rows=0):
         """NVLink multicast address of a buffer in the symmetric arena"""
         sp_, off = self.offsets[bid]
         if sp_ != "symm" or not self.mc_arena:
             raise RuntimeError(f"{bid}: multicast access to a buffer outside the multicast-mapped symmetric arena")
-        return self.mc_arena + off
+        x = self.buf[bid]
+        row_bytes = x.numel() // x.shape[0] * x.element_size() if block_rows else 0
+        return self.mc_arena + off + self.rank * block_rows * row_bytes
 
     def ptab(self, fl, workspace=None):
         """int64 table of every rank's address of flag buffer `fl` (own entry unused) for in-kernel barriers"""
@@ -1256,7 +1258,11 @@ class Interpreter:
             ins = [self._kin(t, n) for n in sp["inputs"]]
             outs = [self.buf[a["states"][n] if n in a.get("states", {}) else a["outs"][n]] for n in sp["outputs"]]
             from autokernel.codegen.general import adapter_words
-            ptrs = [x.data_ptr() for x in ins] + [x.data_ptr() for x in outs] + [ws.data_ptr(), 0 if cnt is None else cnt.data_ptr()]
+            ptrs = [self.mc_ptr(a["ins"][n], a["mc"][n]["block_rows"]) if n in a.get("mc", {}) else x.data_ptr()
+                    for n, x in zip(sp["inputs"], ins)]
+            ptrs += [self.mc_ptr(a["outs"][n], a["mcst"][n]["block_rows"]) if n in a.get("mcst", {}) else x.data_ptr()
+                     for n, x in zip(sp["outputs"], outs)]
+            ptrs += [ws.data_ptr(), 0 if cnt is None else cnt.data_ptr()]
             src = {}
             for n, mode in (sp.get("src_modes") or {}).items():
                 if mode == "staged":                 # the fused stream: CE copies flag (sorted peer slot, chunk) = 1
@@ -1299,7 +1305,7 @@ class Interpreter:
                 y = self._kin(t, n)
                 if y.data_ptr() != x.data_ptr():
                     raise RuntimeError(f"{t.id}: input {n} moved between steps")
-        if {"peer_sum", "peer_axis"} & set((sp.get("src_modes") or {}).values()):
+        if {"peer_sum", "peer_axis", "mc_reduce"} & set((sp.get("src_modes") or {}).values()):
             bars = self.__dict__.setdefault("_task_barriers", {})          # its own barrier object (interp.run_task)
             if t.id not in bars:
                 bars[t.id] = self._barrier(a.get("workspace", {}))
@@ -1390,8 +1396,7 @@ class Interpreter:
                 if n in mc_in or n in mc_out:               # the multicast address of this rank's rows
                     blk = (mc_in.get(n) or mc_out.get(n))["block_rows"]
                     x = self.buf[bufs[n]]
-                    row_b = (x.numel() // max(1, x.shape[0])) * x.element_size()
-                    ptrs.append(self.mc_ptr(bufs[n]) + (self.rank * blk * row_b if blk else 0))
+                    ptrs.append(self.mc_ptr(bufs[n], blk))
                     if n in mc_in:
                         xs[n] = x[self.rank * blk:(self.rank + 1) * blk] if blk else x       # strides of the local rows
                         xs[n] = xs[n].view(tuple(sp["shapes"][n]))

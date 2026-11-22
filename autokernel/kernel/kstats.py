@@ -444,11 +444,14 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
             if st.op == "STORE":
                 n = math.prod(ext[a] for a in st.attr["axes"])
                 out_tile = max(out_tile, n)
-                output_bytes += units * repeats * n * _esize(kg, st.attr["tensor"])
-                width = 16 // _esize(kg, st.attr["tensor"]) if tile == "T4" else 1
-                accumulate = st.attr.get("mover") == "acc"
-                record("STORE", units, repeats, n // width, out_bytes=n * _esize(kg, st.attr["tensor"]),
-                       loaded=n * _esize(kg, st.attr["tensor"]) if accumulate else 0,
+                es = _esize(kg, st.attr["tensor"])
+                output_bytes += units * repeats * n * es
+                width = 16 // es if tile == "T4" else 1
+                mover = st.attr.get("mover")
+                accumulate = mover == "acc"
+                # Multicast traffic is charged by the mesh boundary hook.
+                record("STORE", units, repeats, n // width, out_bytes=0 if mover == "mc_store" else n * es,
+                       loaded=n * es if accumulate else 0,
                        smem_bytes=n * size(st.args[0]), ew_ops=n if accumulate else 0, tile=tile)
                 continue
             v = st.out
@@ -462,7 +465,8 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
                 operands.append(Operand(name, axes, es, "streamed" if repeats > 1 else "smem", n,
                                         n * repeats, math.prod(kg.axes[a] for a in axes)))
                 width = 16 // es if tile == "T4" else 1
-                record("LOAD", units, repeats, n // width, loaded=n * es, smem_bytes=n * size(v), tile=tile)
+                loaded = 0 if st.attr.get("mover") == "mc_reduce" else n * es
+                record("LOAD", units, repeats, n // width, loaded=loaded, smem_bytes=n * size(v), tile=tile)
                 rows[-1]["operand"] = len(operands) - 1
             elif st.op == "EW":
                 if tile == "T4":

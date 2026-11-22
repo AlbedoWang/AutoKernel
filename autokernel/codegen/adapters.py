@@ -59,8 +59,9 @@ GENERATORS = {
         {}, 0, "", "grouped (MoE expert) skeleton: no adapters; dispatch / combine are library all-to-alls"),
     "general": GenAdapters(
         {"stream": (READ, "staged"), "peer": (READ, "peer"), "rread": (READ, "peer_sum"), "lamport": (READ, "lamport"),
-         "rfold": (READ, "peer_axis"), "push": (WRITE, "progress")}, None, "",
-        "general engine (codegen/general.py): no multicast adapters (mc / mcrs / mcst are in the ew generator only)"),
+         "rfold": (READ, "peer_axis"), "push": (WRITE, "progress"), "mc": (READ, "mc_reduce"),
+         "mcrs": (READ, "mc_reduce"), "mcst": (WRITE, "mc_store")}, None, "",
+        "general engine (codegen/general.py): multicast uses aligned BF16 vectors"),
 }
 
 

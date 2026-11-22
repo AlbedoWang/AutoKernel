@@ -74,8 +74,8 @@ def _bind_io(program, storage, src_modes, dst_modes):
                 modes = src_modes if st.op == "LOAD" else dst_modes
                 mover = (modes or {}).get(name, at.get("mover", "direct"))
                 at["mover"] = "direct" if mover == "local" else mover
-                supported = ({"direct", "staged", "peer", "peer_sum", "peer_axis", "lamport"} if st.op == "LOAD"
-                             else {"direct", "push", "acc", "progress"})
+                supported = ({"direct", "staged", "peer", "peer_sum", "peer_axis", "lamport", "mc_reduce"} if st.op == "LOAD"
+                             else {"direct", "push", "acc", "progress", "mc_store"})
                 if at["mover"] not in supported:
                     raise EngineError(f"{name}: unsupported {st.op} mover {at['mover']}")
                 if st.op == "LOAD":
@@ -265,27 +265,32 @@ class Emitter:
         dt, width = DT[dtype], 16 // DTYPE_BYTES[dtype]
         index = self.inputs.index(name) if load else self.outputs.index(name)
         ptr = f"p.in[{index}]" if load else f"p.out[{index}]"
+        mover = st.attr["mover"]
         strides, stride = {}, 1
         for a in reversed(storage):
             strides[a] = stride
             stride *= self.sizes[a]
         self.emit(f"for (int i = threadIdx.x * {width}; i < {self.n(value)}; i += {self.nt * width}) {{", ind)
         self.emit("int r_ = i;", ind + 1)
-        for a in reversed(axes):
+        for a in reversed(value.axes):
             n = self.shape[value.name][a]
             self.emit(f"const int c_{a} = r_ % {n}; r_ /= {n};", ind + 1)
         offset = " + ".join(f"(long long)({self.offset_var(a, ctx)} + c_{a}) * {strides[a]}LL" for a in storage)
         self.emit(f"const long long gi = {offset};", ind + 1)
         if load:
-            self.emit(f"const uint4 q = ak_ld16(reinterpret_cast<const {dt}*>({ptr}) + gi);", ind + 1)
+            read = "ak::multimem_load_bf16x8" if mover == "mc_reduce" else "ak_ld16"
+            self.emit(f"const uint4 q = {read}(reinterpret_cast<const {dt}*>({ptr}) + gi);", ind + 1)
             self.emit("#pragma unroll", ind + 1)
             self.emit(f"for (int v = 0; v < {width}; ++v) {self.linear_ref(value, 'i + v')} = ak_ld(reinterpret_cast<const {dt}*>(&q), v);", ind + 1)
         else:
             self.emit("uint4 q;", ind + 1)
             self.emit("#pragma unroll", ind + 1)
             self.emit(f"for (int v = 0; v < {width}; ++v) ak_st(reinterpret_cast<{dt}*>(&q), v, {self.linear_ref(value, 'i + v')});", ind + 1)
-            self.emit(f"ak_st16(reinterpret_cast<{dt}*>({ptr}) + gi, q);", ind + 1)
+            write = "ak::multimem_store16" if mover == "mc_store" else "ak_st16"
+            self.emit(f"{write}(reinterpret_cast<{dt}*>({ptr}) + gi, q);", ind + 1)
         self.emit("}", ind)
+        if mover == "mc_store":
+            self.emit("ak::fence_proxy_alias(); ak::fence_acq_rel_sys();", ind)
 
     def s_LOAD(self, st, ctx, ind):
         if st.out.name in self.inline_loads:
@@ -1003,6 +1008,8 @@ class Emitter:
         self.lines = body
         top = _Ctx({}, {})
         self.emit("int u = u_arg;")
+        if "mc_reduce" in self.src_modes.values():
+            self.emit("ak::fence_proxy_alias();")
         self.emit("const int tile_id = u % " + str(self.n_tiles) + ";")
         self.emit(f"const int part = u / {self.n_tiles}; (void)part;")
         raster_id = f"tile_id / {cm}" if cluster_axis is not None else "tile_id"
@@ -1088,6 +1095,7 @@ class Emitter:
 #include <stdint.h>
 {'#include "ak_tma_mainloop.cuh"' if self.wgmma is not None else ''}
 {'#include "ak_online_softmax.cuh"' if self.online else ''}
+{'#include "ak_rt.cuh"' if "mc_reduce" in self.src_modes.values() or "mc_store" in self.dst_modes.values() else ''}
 {wgmma.declarations(self.wgmma) if self.wgmma is not None else ''}
 {chr(10).join(scale_defs)}
 struct AkSrc {{ const unsigned* flags; const unsigned* epoch; const void* const* peer; long long blk; int chunks, self, n, pad; }};
