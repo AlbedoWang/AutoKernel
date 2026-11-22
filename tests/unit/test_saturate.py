@@ -182,3 +182,18 @@ def test_expansion_is_bounded(monkeypatch, which, bound):
     g = {"llama": lambda: _llama(), "llama_train": lambda: _llama(False), "mla": lambda: _mla(monkeypatch)}[which]()
     ex = expand(g, BASE)
     assert len(ex.ops) <= bound, len(ex.ops)
+
+
+def test_lora_reassociation_is_a_graph_choice():
+    """Y = (X A) B: R1 gives the class of Y both contraction orders -- X (A B) with A B static (a resident choice) --
+    which the kernel-level rule R-ASSOC used to enumerate inside one fused window"""
+    from tests.helpers import kernel_graphs as G
+    g = G.lora_graph(m=4, k=8, r=2, n=4)
+    eg = saturate(g, FULL)
+    assert _check_classes(g, eg) > 0
+    y = eg.roots["Y"]
+    orders = {tuple(sorted(eg.classes[c].axes for c in n.inputs)) for n in eg.nodes.values() if n.out == y}
+    assert len(orders) >= 2, orders
+    ab = [n for n in eg.nodes.values() if {eg.classes[c].reference.name for c in n.inputs
+                                         if isinstance(eg.classes[c].reference, Tensor)} == {"A", "B"}]
+    assert ab, "no A.B node"

@@ -5,7 +5,7 @@ import pytest
 
 from tests.helpers import kernel_graphs as G  # noqa: E402
 from autokernel.mesh.ir import Illegal  # noqa: E402
-from autokernel.kernel.kir import WHOLE_CAP, cta_tiling, derive, gpu_tiling, library_leaf  # noqa: E402
+from autokernel.kernel.kir import WHOLE_CAP, cta_tiling, derive, gpu_tiling  # noqa: E402
 from autokernel.kernel.lower_ops import lower  # noqa: E402
 
 
@@ -119,12 +119,6 @@ def test_two_pass_structure_is_derived_when_one_pass_is_not():
     plan = derive(kg, gpu, cta_tiling(kg.key, consumer_wgs=1))
     assert [s.axis for s in plan.stages] == ["k", "k"]
     assert [s.contract.kinds for s in plan.stages] == [("max",), ("sum",)]
-
-
-def test_library_leaf_detection():
-    assert library_leaf(_kg(G.gemm_graph())) == "cublas_gemm"
-    assert library_leaf(_kg(G.attention_graph())) == "sdpa"
-    assert library_leaf(_kg(G.norm_gemm_graph())) is None
 
 
 def _attn():

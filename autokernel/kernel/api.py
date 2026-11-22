@@ -185,7 +185,7 @@ def plan_kernels(req: KernelRequest, g, m, tab=None, variant_store=None, prices=
             variant_store.put(kg.roots, vs)
     candidates = []
     for cached in vs:
-        if any(name not in RULE_BY_NAME or RULE_BY_NAME[name].scope != "kernel" for name in cached.trace):
+        if any(name not in RULE_BY_NAME for name in cached.trace):     # (cached traces of retired rules)
             continue
         stable = all(RULE_BY_NAME[name].stable for name in cached.trace)
         if not stable and not b.allow_unstable:

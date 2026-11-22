@@ -22,7 +22,6 @@ class Rule:
     name: str
     apply: callable                # (node, ctx) -> list[Expr] replacement candidates for this node
     stable: bool = True            # False: exact in R, unsafe in fp32 / bf16 (Mirage form)
-    scope: str = "kernel"          # kernel | graph
     note: str = ""
 
 
@@ -185,58 +184,6 @@ def r_fubini(node, ctx):
     return []
 
 
-def r_assoc(node, ctx):
-    """sum_r (sum_k X A) B  ->  sum_k X (sum_r A B)   when k not in axes(B), r not in axes(X)   (and the reverse)"""
-    if not (isinstance(node, Reduce) and node.op == "sum"):
-        return []
-    r = node.axis
-    fs = mul_factors(node.x)
-    outs = []
-    for i, f in enumerate(fs):
-        if not (isinstance(f, Reduce) and f.op == "sum"):
-            continue
-        k = f.axis
-        inner = mul_factors(f.x)
-        others = [x for j, x in enumerate(fs) if j != i]
-        if not others or any(k in axes_of(o, ctx.cache) for o in others):
-            continue
-        for a_i, A in enumerate(inner):
-            if r not in axes_of(A, ctx.cache):
-                continue
-            X = [x for j, x in enumerate(inner) if j != a_i]
-            if not X or any(r in axes_of(x, ctx.cache) for x in X):
-                continue
-            new_inner = Reduce("sum", r, mul_chain([A] + others))
-            outs.append(Reduce("sum", k, mul_chain(X + [new_inner])))
-    return outs
-
-
-def r_dist(node, ctx):
-    """sum_k x a + sum_k x b -> sum_k x (a + b)"""
-    if not (isinstance(node, Binary) and node.op == "add"):
-        return []
-    ts = add_terms(node)
-    outs = []
-    for i in range(len(ts)):
-        for j in range(i + 1, len(ts)):
-            p, q = ts[i], ts[j]
-            if not (isinstance(p, Reduce) and isinstance(q, Reduce) and p.op == q.op == "sum" and p.axis == q.axis):
-                continue
-            fp, fq = mul_factors(p.x), mul_factors(q.x)
-            kp = {struct_key(f): f for f in fp}
-            common = [f for f in fq if struct_key(f) in kp]
-            if not common:
-                continue
-            c = common[0]
-            ck = struct_key(c)
-            pr = [f for f in fp if struct_key(f) != ck] or [Const(1.0)]
-            qr = [f for f in fq if struct_key(f) != ck] or [Const(1.0)]
-            merged = Reduce("sum", p.axis, Binary("mul", c, Binary("add", mul_chain(pr), mul_chain(qr))))
-            rest = [t for k, t in enumerate(ts) if k not in (i, j)]
-            outs.append(add_chain(rest + [merged]))
-    return outs
-
-
 def r_exp2(node, ctx):
     """exp(x) -> exp2(log2e * x)   and   exp2(c * x) with c = log2e -> exp(x)"""
     if isinstance(node, Unary) and node.fn == "exp":
@@ -284,8 +231,6 @@ RULES = [
     Rule("R-DEFER-out", r_defer_out, True, note="row scale after the contraction (a normalization is a region atom, so this stays window-local)"),
     Rule("R-DEFER-in", r_defer_in, True),
     Rule("R-FUBINI", r_fubini, True),
-    Rule("R-ASSOC", r_assoc, True, scope="graph", note="matmul re-association (LoRA / absorb)"),
-    Rule("R-DIST", r_dist, True, scope="graph"),
     Rule("R-EXP2", r_exp2, True),
     Rule("R-RMS", r_rms, True),
     Rule("R-SILU", r_silu, True),
@@ -331,8 +276,7 @@ def enumerate_variants(roots, rules=None, depth=3, cap=64, allow_unstable=False,
                        sizes=None, tie=None, order=None):
     """Canonical forms reachable in <= depth applications (<= cap). Defaults to kernel stability rules;
     numerical verification is an explicit option for legacy callers, not a proof used by mesh search."""
-    rules = [r for r in (rules if rules is not None else RULES) if
-             (rules is not None or r.scope == "kernel") and (allow_unstable or r.stable)]
+    rules = [r for r in (rules if rules is not None else RULES) if allow_unstable or r.stable]
     ctx = Ctx(frozen=frozenset(frozen))
     base = dict(zip(roots.keys(), canon(list(roots.values()))))
     base_key = roots_key(base)
@@ -387,16 +331,6 @@ def enumerate_variants(roots, rules=None, depth=3, cap=64, allow_unstable=False,
                 v.stable_rules = False                     # declared stable but measured unstable: demote
         variants = [v for v in variants if v.fp64_ok]
     return variants
-
-
-def kernel_distinct(variants):
-    """Keep the shortest witness of each expression; rule names do not identify a contraction tree."""
-    best = {}
-    for v in variants:
-        k = roots_key(dict(zip(v.roots, canon(list(v.roots.values())))))
-        if k not in best or len(v.trace) < len(best[k].trace):
-            best[k] = v
-    return sorted(best.values(), key=lambda v: (len(v.trace), v.trace))
 
 
 # ----------------------------------------------------------------------------------------------- cache

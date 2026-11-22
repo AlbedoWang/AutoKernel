@@ -13,7 +13,7 @@ from autokernel.codegen.general import WarpKernel
 from autokernel.kernel.kir import cta_tiling, derive, gpu_tiling
 from autokernel.kernel.lower_ops import lower, out_axes
 from autokernel.kernel.lower_plan import lower_plan
-from autokernel.kernel.rewrite import enumerate_variants, kernel_distinct
+from autokernel.kernel.rewrite import enumerate_variants
 from autokernel.runtime.harness import seeded_values
 from autokernel.runtime.lib import reference
 from autokernel.workloads.llama import build as llama
@@ -34,7 +34,7 @@ def _check(graph, ops, grid, variants=False):
     ref = reference(window, inputs)
     graphs = [kg]
     if variants:
-        graphs = [kg.with_roots(v.roots) for v in kernel_distinct(enumerate_variants(kg.roots, depth=3, verify=False))]
+        graphs = [kg.with_roots(v.roots) for v in enumerate_variants(kg.roots, depth=3, verify=False)]
     for variant, graph_kg in enumerate(graphs):
         plan = derive(graph_kg, gpu_tiling(graph_kg.key, grid=grid), cta_tiling(graph_kg.key, consumer_wgs=1), relaxed=True)
         kernel = WarpKernel(lower_plan(plan), storage={n: out_axes(graph, graph_kg, n) for n in graph_kg.roots})

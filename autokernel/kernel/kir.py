@@ -664,19 +664,3 @@ def _check_cta(plan: KernelPlan):
         raise Illegal("coop_pp alternates two warpgroups")
 
 
-def library_leaf(kg: KernelGraph):
-    """name of a library kernel that computes this whole graph, or None (L7 signature match)"""
-    roots = kg.roots
-    if len(kg.outputs) == 1 and not kg.stats:
-        (o,) = kg.outputs.values()
-        if isinstance(o, Reduce) and o.op == "sum":
-            fs = mul_factors(o.x)
-            ts = [f for f in fs if isinstance(f, Tensor)]
-            if len(fs) == 2 and len(ts) == 2 and all(o.axis in t.axes for t in ts):
-                return "cublas_gemm"
-    # attention: output = sum_k exp(s - max) v * inv(sum_k exp(s - max)), stat lse
-    if "O" in roots or any(isinstance(e, Binary) for e in roots.values()):
-        for e in roots.values():
-            if isinstance(e, Binary) and e.op == "mul" and any(isinstance(f, Unary) and f.fn == "inv" for f in mul_factors(e)):
-                return "sdpa"
-    return None
