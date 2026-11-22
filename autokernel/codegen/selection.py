@@ -277,7 +277,7 @@ def select(program):
         elif online:
             candidates[:0] = [(with_softmax_tma(online, program, flat), threads), (online, threads)]
     for candidate, nt in candidates:
-        if not dense_cover(candidate):
+        if candidate is None or (candidate.get("tile") != "T1" and not dense_cover(candidate)):
             continue
         covered = set(range(candidate["start"], candidate["end"]))
         if "epilogue" in candidate:

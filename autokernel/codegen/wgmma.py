@@ -105,6 +105,11 @@ def match(program, flat, shapes, uses, index):
         return None
     mma = flat[dot["mma"]]
     by_name = {flat[l["load"]].out.name: flat[l["load"]] for l in selected["loads"]}
+    # The packed descriptor can start at a sliced slab. An inner slice would change its physical pitch.
+    if any(st.attr.get("part") is not None and
+           (st.attr["part"] != st.attr["axes"][0] or st.attr.get("mover", "direct") == "peer")
+           for st in by_name.values()):
+        return None
     a, b = [by_name[v.name] for v in mma.args]
     a_mmajor = tuple(a.attr["axes"]) == (stage.axis,) + dot["ma"]
     if not a_mmajor and tuple(a.attr["axes"]) != dot["ma"] + (stage.axis,):
@@ -204,11 +209,25 @@ def declarations(selected):
     return f"using AkT1 = ak::TmaCfg<{M}, {N}, {K}, {selected['depth']}, {major}, {dual}, {selected.get('cluster_m', 1)}{a_layout}>;"
 
 
-def bind(selected, inputs, outputs):
+def bind(selected, em):
+    flat = list(em.P.all_stmts())
+    by_name = {flat[load["load"]].out.name: flat[load["load"]] for load in selected["loads"]}
+
+    def pointer(value):
+        attr = by_name[value.name].attr
+        base = f"p.in[{em.inputs.index(attr['tensor'])}]"
+        offset = attr.get("offset", 0)
+        if attr.get("part") is not None and offset:
+            inner = math.prod(em.sizes[a] for a in attr["storage"][1:])
+            return f"(static_cast<const cutlass::bfloat16_t*>({base}) + {offset * inner}LL)"
+        return base
+
     checks = ""
-    b2 = f", p.in[{inputs.index(selected['B2'])}]" if "B2" in selected else ""
+    dots = selected["dots"]
+    a, b = flat[dots[0]["mma"]].args
+    b2 = f", {pointer(flat[dots[1]['mma']].args[1])}" if len(dots) == 2 else ""
     M, N, K = (selected[f"full_{a}"] for a in "mnk")
-    ai = inputs.index(selected["A"])
+    ai = em.inputs.index(selected["A"])
     m = str(M)
     if "peer_a" in selected:
         rows_per_index = selected["peer_a"]["rows_per_index"]
@@ -216,10 +235,9 @@ def bind(selected, inputs, outputs):
                       f"if (!p.in[{ai}] || !peer_a.peer || peer_a.blk < 1 || peer_a.n < 1 || "
                       f"{M}LL / {rows_per_index} != peer_a.blk * peer_a.n) return (int)cudaErrorInvalidValue; ")
         m = f"(int)(peer_a.blk * {rows_per_index})"
-    bind = (checks + f"int rc = AkT1::make_params(p.tma, p.in[{ai}], "
-            f"p.in[{inputs.index(selected['B'])}], {m}, {N}, {K}{b2}); if (rc) return rc;")
+    bind = checks + f"int rc = AkT1::make_params(p.tma, {pointer(a)}, {pointer(b)}, {m}, {N}, {K}{b2}); if (rc) return rc;"
     if "tma_store" in selected:
-        out = outputs.index(selected["output"])
+        out = em.outputs.index(selected["output"])
         bind += (f" rc = ak::make_tmap_2d(&p.tma_out, p.out[{out}], {M}, {N}, {2 * N}ULL, "
                  f"{selected['dots'][0]['M']}, {EPI_N}, 0); if (rc) return rc;")
     return bind

@@ -1134,7 +1134,7 @@ class Emitter:
         alignment = self.rotation_alignment
         bind_tma = f"if (p.rot % {alignment}) return (int)cudaErrorInvalidValue;" if alignment > 1 else ""
         if self.wgmma is not None:
-            bind_tma += " " + wgmma.bind(self.wgmma, self.inputs, self.outputs)
+            bind_tma += " " + wgmma.bind(self.wgmma, self)
         online_maps = len(self.online.get("tma_loads", ())) if self.online else 0
         if online_maps:
             bind_tma += " " + softmax.bind(self.online, self.inputs)
