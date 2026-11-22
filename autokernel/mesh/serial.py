@@ -165,47 +165,49 @@ class CarriedKernel:
     bases: tuple = ()             # rank -> step -> packed mask position words
 
 
+def _mask_axis_reads(g, mask):
+    """Logical mask axes and the storage axes that supply their positions."""
+    from autokernel.kernel.expr import Tensor, walk
+    from autokernel.mesh.semantics import _leaf_axes
+
+    axes = {mask.row_axis, mask.col_axis}
+    for node in walk(mask.x):
+        if isinstance(node, Tensor):
+            storage = _leaf_axes(g, node.name)
+            if len(storage) != len(node.axes):
+                raise Illegal(f"{node.name}: mask read does not match its storage rank")
+            for logical, physical in zip(node.axes, storage):
+                if logical in axes:
+                    yield node.name, logical, physical
+
+
 def _regional_positions(g, kg, desc, masks):
-    """Project the frozen physical regions back to logical mask axes."""
+    """Project the frozen physical regions through each mask operand's read view."""
     from autokernel.kernel.expr import Mask, replace as replace_expr
+
+    if not masks:
+        return kg, ()
     axes = {a for m in masks for a in (m.row_axis, m.col_axis)}
-    layouts = {}
-    for name, port in kg.inputs.items():
-        i, shape = 0, []
-        for ax in g.tensors[name].axes:
-            leaves = g.leaf_axes(ax)
-            shape.append((ax, port.axes[i:i + len(leaves)], leaves))
-            i += len(leaves)
-        if i != len(port.axes):
-            raise Illegal("regional input storage rank differs from the lowered operand")
-        layouts[name] = tuple(shape)
+    reads = {}
+    for m in masks:
+        for name, axis, storage in _mask_axis_reads(g, m):
+            reads.setdefault(name, set()).add((axis, storage))
     ranks = []
     for rec, steps in zip(desc["ranks"], desc["x_ranges"]):
         by_step = [dict() for _ in steps]
         for (s, tensor), region in dict(rec)["in_regions"]:
-            expected = layouts[tensor]
-            if tuple(a for a, _ in region) != tuple(a for a, _, _ in expected):
-                raise Illegal("regional input storage order differs from the lowered operand")
-            for (_, rs), (_, logical, physical) in zip(region, expected):
-                if sum(hi - lo for lo, hi in rs) != math.prod(kg.axes[a] for a in logical):
-                    raise Illegal("regional input size differs from the lowered operand")
-                for axis in axes.intersection(logical):
-                    if axis != logical[0]:
-                        raise Illegal("a regional mask axis must lead its physical dimension")
-                    stride = math.prod(g.axes[a].size for a in physical[1:])
-                    if any(lo % stride or hi % stride for lo, hi in rs):
-                        raise Illegal("a regional mask interval cuts a composite row")
-                    spans = tuple((lo // stride, hi // stride) for lo, hi in rs)
-                    if sum(hi - lo for lo, hi in spans) != kg.axes[axis]:
-                        raise Illegal("a regional mask must cover the local logical axis")
-                    prev = by_step[s].setdefault(axis, spans)
-                    if prev != spans:
-                        raise Illegal("multiple positions for one logical mask axis")
+            if tensor not in reads:
+                continue
+            positions = _logical_region(g, region)
+            for axis, storage in reads[tensor]:
+                spans = positions[storage]
+                if sum(hi - lo for lo, hi in spans) != kg.axes[axis]:
+                    raise Illegal("a regional mask must cover the local logical axis")
+                if by_step[s].setdefault(axis, spans) != spans:
+                    raise Illegal("multiple positions for one logical mask axis")
         if any(set(step) != axes for step in by_step):
             raise Illegal("regional mask axis has no input region")
         ranks.append(tuple(by_step))
-    if not masks:
-        return kg, ()
     count = {a: max(len(step[a]) for rank in ranks for step in rank) for a in axes}
     if any(m.row_map != ("block", 0) or m.col_map != ("block", 0) for m in masks):
         raise Illegal("mask already carries a non-global position map")

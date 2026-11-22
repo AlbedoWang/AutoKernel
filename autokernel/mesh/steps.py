@@ -127,9 +127,8 @@ def _no_reduce_over(kg, o, x):
 
 def masked_steps(g: Graph, op: Op, tl: Tiling, sp: StepPlan):
     """(rank, step) pairs whose chunk is fully masked by a causal mask: every key after every query"""
-    from autokernel.kernel.expr import Mask, Tensor, struct_key, walk
-    from autokernel.mesh.semantics import _leaf_axes
-    from autokernel.mesh.serial import _logical_region
+    from autokernel.kernel.expr import Mask, struct_key, walk
+    from autokernel.mesh.serial import _logical_region, _mask_axis_reads
     from autokernel.runtime.dispatch import library_op
 
     masks = {struct_key(node): node for node in walk(op.roots.values()) if isinstance(node, Mask)}
@@ -147,8 +146,7 @@ def masked_steps(g: Graph, op: Op, tl: Tiling, sp: StepPlan):
         return frozenset()
 
     fixed_axis = qax if sp.axis == kax else kax
-    fixed_ports = {(node.name, storage_axis) for node in walk(mask.x) if isinstance(node, Tensor)
-                   for storage_axis, read_axis in zip(_leaf_axes(g, node.name), node.axes) if read_axis == fixed_axis}
+    fixed_ports = {(t, storage) for t, axis, storage in _mask_axis_reads(g, mask) if axis == fixed_axis}
     if not fixed_ports or any(t not in sp.ins_first for t, _ in fixed_ports):
         return frozenset()
     out = set()
