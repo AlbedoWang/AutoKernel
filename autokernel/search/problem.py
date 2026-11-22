@@ -82,10 +82,11 @@ def build(g, m, tab, gen: GenProvider = None, max_ops=8, max_dots=None, sizes=No
             # the optimizer: a generated Adam kernel next to the library one for every resident layout of the parameter
             # (the same tiling and boundary layouts; the MILP ties the layout's candidates to the residency choice)
             from autokernel.search.boundary import Kappa, Window
+            from autokernel.runtime.dispatch import _saved_library_op
             for i0 in range(len(cands)):
                 c0 = cands[i0]
                 op = g_.op_by_name(c0.op)
-                if op.phase != "opt" or op.spec.get("fn") != "adam":
+                if op.phase != "opt" or _saved_library_op(g_, op, c0.frag).spec.get("fn") != "adam":
                     continue
                 w = Window((op.name,), "opt", tuple(op.inputs), (), tuple(op.outputs), tuple(op.outputs), 0)
                 k = Kappa(w, {op.name: c0.tiling}, dict(c0.ins), dict(c0.outs))

@@ -438,6 +438,10 @@ def _run_elementwise(g, op, ins, out, _meta, _acc):
             res[o] = dst
         else:
             _put(res, o, torch.nn.functional.silu(gte) * h, out)
+    elif fn == "mul_bwd":
+        dy, left, right = a
+        _put(res, op.outputs[0], dy * right, out)
+        _put(res, op.outputs[1], dy * left, out)
     elif fn == "silu_mul_bwd":
         dy, gte, h = a
         sg = torch.sigmoid(gte)

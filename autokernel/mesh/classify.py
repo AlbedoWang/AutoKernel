@@ -490,6 +490,24 @@ def _silu_leaf(g, op, roots, reads, rename):
     return None
 
 
+def _mul_gradient(g, op, roots, reads, rename):
+    if rename or op.stats or len(roots) != 2 or roots.keys() != set(op.outputs):
+        return None
+    left, right = (mul_factors(roots[name]) for name in op.outputs)
+    if len(left) != 2 or len(right) != 2 or not all(isinstance(x, Tensor) for x in (*left, *right)):
+        return None
+    axes = g.tensors[op.outputs[0]].axes
+    if any(g.tensors[t].axes != axes for t in (*reads, *op.outputs)):
+        return None
+    spec = dict(fn="mul_bwd", rename=rename)
+    for i, grad in enumerate(left):
+        if grad in right:
+            inputs = (grad.name, right[1 - right.index(grad)].name, left[1 - i].name)
+            if _matches(g, op, "elementwise", inputs, spec):
+                return Match("elementwise", inputs, spec, {})
+    return None
+
+
 def classify(g, op):
     """Return an exact library match, or None when only expression code generation can execute the op."""
     if not op.roots:
@@ -500,6 +518,11 @@ def classify(g, op):
     if read is None:
         return None
     reads, rename = read
+    if op.phase == "opt" and len(op.inputs) == 2:
+        weight, grad = op.inputs
+        spec = dict(fn="adam", rename=rename)
+        if weight in g.params and reads.keys() == {grad} and _matches(g, op, "elementwise", op.inputs, spec):
+            return Match("elementwise", op.inputs, spec, {})
     match = _attention(g, op, roots, rename)
     if match is not None:
         return match
@@ -513,6 +536,9 @@ def classify(g, op):
     if match is not None:
         return match
     match = _silu_leaf(g, op, roots, reads, rename)
+    if match is not None:
+        return match
+    match = _mul_gradient(g, op, roots, reads, rename)
     if match is not None:
         return match
     if len(roots) == 1 and not op.stats:
@@ -557,9 +583,16 @@ def classify(g, op):
         elif isinstance(root, Binary) and root.op == "add" and isinstance(root.a, Tensor) and isinstance(root.b, Tensor):
             inputs, spec = (root.a.name, root.b.name), dict(fn="add")
         elif isinstance(root, Binary) and root.op == "add":
-            left, right = _difference(root)
-            if isinstance(left, Tensor) and isinstance(right, Tensor):
-                inputs, spec = (left.name, right.name), dict(fn="sub")
+            output = op.outputs[0]
+            terms = add_terms(op.roots[output])
+            if (len(terms) > 2 and not rename
+                    and all(isinstance(term, Tensor) and g.tensors[term.name].axes == g.tensors[output].axes
+                            for term in terms)):
+                inputs, spec = tuple(term.name for term in terms), dict(fn="add")
+            else:
+                left, right = _difference(root)
+                if isinstance(left, Tensor) and isinstance(right, Tensor):
+                    inputs, spec = (left.name, right.name), dict(fn="sub")
         else:
             scale, value = _scaled(root)
             if isinstance(value, Tensor):
