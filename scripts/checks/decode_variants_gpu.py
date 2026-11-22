@@ -49,7 +49,7 @@ def main():
     for split, ser, persist, stages in itertools.product((4, 8), (64, 128), (False, True), (2, 3, 4)):
         try:
             grid = (("g", 1), ("b", 1), ("k", kg.axes["k"] // split))
-            plan = derive(kg, gpu_tiling(kg.key, grid, (("k", ser),), spec=dict(persistent=persist, stages=stages)),
+            plan = derive(kg, gpu_tiling(kg.key, grid, (("k", ser),), stages=stages, persistent=persist),
                           cta_tiling(kg.key, pattern="coop", consumer_wgs=1))
             e = types.SimpleNamespace(plan=plan, provider="gen", rename=None, kernel=None)
             kind, spec = general_codegen_spec(g, k, e)
