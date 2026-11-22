@@ -178,11 +178,14 @@ def select(program):
                         raise Unsupported(f"{name}: Lamport slots require one BF16 load per stored element in fixed launch units")
                     lamport_reads.add(name)
                 multicast = mover == ("mc_reduce" if load else "mc_store")
-                axes_match = set(value.axes) == set(storage) == set(axes) if multicast else value.axes == axes
                 vector_axis = (axes if load else storage)[-1] if storage else None
-                if (vector_axis is not None and axes_match and value.axes[-1] == vector_axis
-                        and (dtype == "bf16" if multicast else
-                             mover in (("direct", "staged") if load else ("direct", "progress")))
+                if load:
+                    # A peer vector stays within one ownership row.
+                    vector_mover = mover in ("direct", "staged") or (mover == "peer" and len(axes) > 1)
+                else:
+                    vector_mover = mover in ("direct", "progress")
+                if (vector_axis is not None and value.axes[-1] == vector_axis
+                        and (dtype == "bf16" and set(storage) == set(axes) if multicast else vector_mover)
                         and ext[vector_axis] % width == 0 and sizes[storage[-1]] % width == 0
                         and (part != vector_axis or offset % width == 0)
                         and all(shapes[value.name][a] == ext[a] for a in axes)):
@@ -334,21 +337,22 @@ def select(program):
 def _vector_placement(flat, tiles, groups, uses, blocks, index):
     registers = set()
     loads = set()
-    direct = {st.out.name: st for st in flat if st.op == "LOAD" and st.out.dtype == "fp32"
-              and st.attr.get("mover", "direct") == "direct" and tiles[index[id(st)]] == "T4"}
+    inline_movers = ("direct", "peer")
+    candidates = {st.out.name: st for st in flat if st.op == "LOAD" and st.out.dtype == "fp32"
+                  and st.attr.get("mover", "direct") in inline_movers and tiles[index[id(st)]] == "T4"}
     for group in groups:
         ids = {id(st) for st in group}
         registers.update(st.out.name for st in group if st.op == "EW" and uses.get(st.out.name, set()) <= ids)
         body, first = blocks[id(group[0])]
-        for name in {a.name for st in group for a in st.args} & direct.keys():
-            load = direct[name]
+        for name in {a.name for st in group for a in st.args} & candidates.keys():
+            load = candidates[name]
             source, start = blocks[id(load)]
             if source is not body or start >= first or not uses[name] <= ids:
                 continue
-            # Moving a direct read into the lane loop must not cross a store, another stage, or a
-            # communication operation. Broadcasts may be re-read, and are counted at their new site.
+            # Reads can move across pure instructions but must preserve stores and communication events.
+            # Broadcasts may be re-read, and are counted at their new site.
             if any(st.op not in ("CONST", "EW", "RED", "MMA") and
-                   not (st.op == "LOAD" and st.attr.get("mover", "direct") == "direct") for st in body[start + 1:first]):
+                   not (st.op == "LOAD" and st.attr.get("mover", "direct") in inline_movers) for st in body[start + 1:first]):
                 continue
             loads.add(index[id(load)])
             registers.add(name)

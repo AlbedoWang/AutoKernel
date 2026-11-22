@@ -197,10 +197,11 @@ class Emitter:
             acc *= self.shape[v.name][a]
         return st
 
-    def _peer_address(self, operand, row, stride, rest, dtype, ind):
-        self.emit(f"const long long gr = {row}; const AkSrc& sr = p.src[{operand}];", ind)
-        self.emit("const int ow = (int)(gr / sr.blk);", ind)
-        return f"reinterpret_cast<const {dtype}*>(sr.peer[ow]) + (gr - ow * sr.blk) * {stride}LL + {rest}"
+    def _peer_address(self, operand, row, stride, rest, dtype, ind, suffix=""):
+        gr, sr, ow = (name + suffix for name in ("gr", "sr", "ow"))
+        self.emit(f"const long long {gr} = {row}; const AkSrc& {sr} = p.src[{operand}];", ind)
+        self.emit(f"const int {ow} = (int)({gr} / {sr}.blk);", ind)
+        return f"reinterpret_cast<const {dtype}*>({sr}.peer[{ow}]) + ({gr} - {ow} * {sr}.blk) * {stride}LL + {rest}"
 
     def offset_var(self, a, ctx):
         """C expression of the global index of the context's first element along axis a"""
@@ -310,8 +311,16 @@ class Emitter:
             index += f" + {offset}"
         return index
 
+    def _peer_read_address(self, st, ctx, dtype, ind, *, lane=None, suffix=""):
+        axes = st.attr["axes"]
+        row = axes[0]
+        stride = math.prod(self.sizes[a] for a in st.attr.get("storage", axes)[1:])
+        origin = self._physical_coordinate(st, row, ctx, f"c_{row}")
+        rest = self._global_index(st, ctx, lane=lane, omit=row)
+        return self._peer_address(self.inputs.index(st.attr["tensor"]), origin, stride, rest, dtype, ind, suffix)
+
     def vector_io(self, st, ctx, ind):
-        """The direct 16-byte mover; conversion happens in native-width values after loading/before storing."""
+        """The 16-byte mover; convert native-width values after loading or before storing."""
         load = st.op == "LOAD"
         name = st.attr["tensor"]
         value = st.out if load else st.args[0]
@@ -325,10 +334,13 @@ class Emitter:
         for a in reversed(value.axes):
             n = self.shape[value.name][a]
             self.emit(f"const int c_{a} = r_ % {n}; r_ /= {n};", ind + 1)
-        self.emit(f"const long long gi = {self._global_index(st, ctx)};", ind + 1)
+        if mover != "peer":
+            self.emit(f"const long long gi = {self._global_index(st, ctx)};", ind + 1)
         if load:
             read = "ak::multimem_load_bf16x8" if mover == "mc_reduce" else "ak_ld16"
-            self.emit(f"const uint4 q = {read}(reinterpret_cast<const {dt}*>({ptr}) + gi);", ind + 1)
+            address = (self._peer_read_address(st, ctx, dt, ind + 1) if mover == "peer"
+                       else f"reinterpret_cast<const {dt}*>({ptr}) + gi")
+            self.emit(f"const uint4 q = {read}({address});", ind + 1)
             self.emit("#pragma unroll", ind + 1)
             self.emit(f"for (int v = 0; v < {width}; ++v) {self.linear_ref(value, 'i + v')} = ak_ld(reinterpret_cast<const {dt}*>(&q), v);", ind + 1)
         else:
@@ -415,11 +427,8 @@ class Emitter:
             self.sync(ind)
             return
         if mode == "peer" and row is not None and row in o.axes:
-            rest = self._global_index(st, ctx, omit=row)
-            origin = self._physical_coordinate(st, row, ctx, f"c_{row}")
-
             def body(j):
-                address = self._peer_address(i, origin, gst[row], rest, dt, j)
+                address = self._peer_read_address(st, ctx, dt, j)
                 self.emit(f"{self.ref(o)} = ak_ld({address}, 0);", j)
         else:
             gidx = self._global_index(st, ctx)
@@ -548,8 +557,12 @@ class Emitter:
                 name = load.attr["tensor"]
                 dtype = self.kg.inputs[name].dtype
                 dt, nv = DT[dtype], 16 // DTYPE_BYTES[dtype]
-                offset = self._global_index(load, ctx, lane=lane)
-                self.emit(f"const {dt}* src_{i} = reinterpret_cast<const {dt}*>(p.in[{self.inputs.index(name)}]) + {offset};", ind)
+                if load.attr["mover"] == "peer":
+                    address = self._peer_read_address(load, ctx, dt, ind, lane=lane, suffix=f"_{i}")
+                else:
+                    offset = self._global_index(load, ctx, lane=lane)
+                    address = f"reinterpret_cast<const {dt}*>(p.in[{self.inputs.index(name)}]) + {offset}"
+                self.emit(f"const {dt}* src_{i} = {address};", ind)
                 if lane in a.axes:
                     self.emit("#pragma unroll", ind)
                     self.emit(f"for (int u = 0; u < {width}; u += {nv}) {{", ind)
