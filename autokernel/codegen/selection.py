@@ -237,6 +237,15 @@ def select(program):
         raise Unsupported("M clusters require a fitting T1 tile with paired M rows")
     contractions = tuple(c for s in _stages(program)
                          if (c := match_mma_sync(s, program, shapes, uses, index, threads)) is not None)
+    contraction_threads = threads
+    if len(contractions) == len(program.stages) == 1:
+        contraction, = contractions
+        dots = contraction["dots"]
+        if (all(dot["mp"] == 16 for dot in dots)
+                and all(contraction["start"] <= i < contraction["end"]
+                        for i, st in enumerate(flat) if st.op == "MMA")):
+            # One M fragment: distribute the N fragments among at most one warp per fragment.
+            contraction_threads = min(threads, 32 * max(dot["np"] // 16 for dot in dots))
     fields = {f.name: f for s in _stages(program) for f in s.fields}
     fragments = []
     for i, st in enumerate(flat):
@@ -257,7 +266,8 @@ def select(program):
         gs = [g for g in groups if not any(index[id(st)] in claimed for st in g)]
         registers, loads = _vector_placement(flat, tiles, gs, uses, blocks, index)
         try:
-            return _allocate(program, flat, index, shapes, tiles, gs, registers, loads, cs, fs, threads)
+            nt = contraction_threads if cs else threads
+            return _allocate(program, flat, index, shapes, tiles, gs, registers, loads, cs, fs, nt)
         except Unsupported:
             pass
     registers, loads = _vector_placement(flat, tiles, groups, uses, blocks, index)

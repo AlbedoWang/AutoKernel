@@ -190,6 +190,9 @@ def emit_stage(em, selected, stage, ctx, start, ind):
     count = stage.extent // tile
     batch = selected["batch"]
 
+    def tile_index(dot, slots):
+        return f"warp * {slots} + j" if dot["mp"] == 16 else f"warp + j * {em.nw}"
+
     def coordinates(axes, shape, expr):
         result, stride = {}, 1
         for axis in reversed(axes):
@@ -209,7 +212,7 @@ def emit_stage(em, selected, stage, ctx, start, ind):
         slots = math.ceil(blocks / em.nw)
         em.emit("#pragma unroll", ind + 1)
         em.emit(f"for (int j = 0; j < {slots}; ++j) {{", ind + 1)
-        em.emit(f"const int t = warp + j * {em.nw}, m0 = (t / {d['np'] // 16}) * 16, n0 = (t % {d['np'] // 16}) * 16;", ind + 2)
+        em.emit(f"const int t = {tile_index(d, slots)}, m0 = (t / {d['np'] // 16}) * 16, n0 = (t % {d['np'] // 16}) * 16;", ind + 2)
         em.emit("#pragma unroll", ind + 2)
         em.emit("for (int e = 0; e < 8; ++e) {", ind + 2)
         em.emit("const int mr = m0 + (lane >> 2) + ((e & 3) >= 2 ? 8 : 0), nc = n0 + (e / 4) * 8 + (lane & 3) * 2 + (e & 1);", ind + 3)
@@ -279,7 +282,7 @@ def emit_stage(em, selected, stage, ctx, start, ind):
         slots = math.ceil(blocks / em.nw)
         em.emit("#pragma unroll", ind + 2)
         em.emit(f"for (int j = 0; j < {slots}; ++j) {{", ind + 2)
-        em.emit(f"const int t = warp + j * {em.nw};", ind + 3)
+        em.emit(f"const int t = {tile_index(d, slots)};", ind + 3)
         em.emit(f"if (t < {blocks}) {{", ind + 3)
         em.emit(f"const int m0 = t / {d['np'] // 16} * 16, n0 = t % {d['np'] // 16} * 16;", ind + 4)
         em.emit("#pragma unroll", ind + 4)
