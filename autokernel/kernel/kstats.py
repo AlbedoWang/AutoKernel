@@ -269,8 +269,8 @@ def analyze(plan: KernelPlan, arch_name="sm90") -> KStats:
 def analyze_program(program, selection, smem, ws_bytes) -> KStats:
     """Work from the selected statements, including explicit shared intermediates and loop repetitions.
 
-    Unlike graph statistics, this does not assume TMA, WGMMA, causal tile skipping, or a pipeline. Resource sizes
-    come from Selection's allocation; counts describe generated operations before compiler optimization.
+    Unlike graph statistics, this does not assume TMA, WGMMA or causal tile skipping. Pipeline and resource sizes
+    come from Selection; counts describe generated operations before compiler optimization.
     """
     from autokernel.kernel.tir import TVal
     from autokernel.codegen.selection import vector_width
@@ -280,7 +280,8 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
     groups = {id(flat[start]): flat[start:end] for start, end in selection.groups}
     registers = set(selection.registers)
     inline_loads = {flat[i].out.name: flat[i] for i in selection.loads}
-    if any(tile not in ("T0", "T4") for tile in selection.tiles):
+    contractions = {id(flat[c["start"]]): c for c in selection.contractions}
+    if any(tile not in ("T0", "T2", "T4") for tile in selection.tiles):
         raise ValueError("statistics require a cost rule for each selected instruction tile")
     grid = {a: kg.axes[a] // t for a, t in program.grid}
     P = math.prod(grid.values())
@@ -444,6 +445,39 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
             else:
                 raise ValueError(f"missing T0 statistics for {st.op}")
 
+    def contraction(s, c, ext, units, repeats):
+        count = s.extent // s.tile
+        batches = math.prod(ext[a] for a in c["batch"])
+        loaded, shared, flops, workers, sources = 0, 0, 0, 0, []
+        for layout in c["loads"]:
+            load = flat[layout["load"]]
+            name, axes = load.attr["tensor"], tuple(load.attr["axes"])
+            n = layout["rows"] * layout["cols"]
+            operands.append(Operand(name, axes, 2, "streamed", n, n * count * batches * repeats,
+                                    math.prod(kg.axes[a] for a in axes)))
+            sources.append((len(operands) - 1, n * 2))
+            loaded += n * 2
+            shared += layout["rp"] * layout["cp"] * 2
+        for d in c["dots"]:
+            issued = (d["mp"] // 16) * (d["np"] // 16) * (s.tile // 16)
+            work = issued * 2 * 16 * 16 * 16
+            flops += work
+            # Each 16x16 output tile reads four A and four B words per lane, then issues two MMAs.
+            shared += issued * 32 * 8 * 4
+            workers = max(workers, (d["mp"] // 16) * (d["np"] // 16) * 32)
+            dots.append(Dot(None, d["ma"], d["na"], c["batch"], s.axis, False, d["M"], d["N"], s.tile, batches,
+                            work * batches * count * repeats * units / P,
+                            2 * d["M"] * d["N"] * s.tile * batches * count * repeats * units / P))
+        record("MMA", units, repeats * batches * count, workers, loaded=loaded, smem_bytes=shared,
+               mma_flops=flops, tile="T2")
+        rows[-1].update(operands=sources, pipeline=c["depth"], loop_iters=count)
+        for d in c["dots"]:
+            fold = flat[d["fold"]]
+            n = d["M"] * d["N"] * batches
+            # Initial carried values enter registers once; final values leave once, including R-CONCAT state.
+            record("FOLD", units, repeats, (d["mp"] // 16) * (d["np"] // 16) * 32, smem_bytes=8 * n, tile="T2")
+            fields.setdefault(fold.out.name, fold.out)
+
     def stage(s, ext, units, repeats, split=False):
         nonlocal iters, rescale
         for f in s.fields:
@@ -452,7 +486,11 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
             record("FOLD", units, repeats, n, smem_bytes=4 * n)
         count = s.extent // s.tile
         iters += repeats * count
-        statements(s.body, dict(ext, **{s.axis: s.tile}), units, repeats * count)
+        selected = contractions.get(id(s.body[0])) if s.body else None
+        if selected:
+            contraction(s, selected, ext, units, repeats)
+        else:
+            statements(s.body, dict(ext, **{s.axis: s.tile}), units, repeats * count)
         if split:
             parts = program.split[1]
             total = sum(elements(fields[f.name], ext) for f in s.fields)
@@ -481,7 +519,8 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
     return KStats(P, max(1, iters), spatial_grid, operands, output_bytes, out_tile, dots, total("ew_ops") - rescale,
                   total("sfu_ops"), rescale, 0, smem, 0, program.split[1] if program.split else 1, ws_bytes,
                   bool(program.stages), meta=dict(stages=1, threads=threads, tiles=rows, persistent=program.persistent,
-                                                 gm=program.gm))
+                                                 gm=program.gm,
+                                                 regs=max([40 + (10 if dots else 0)] + [c["regs"] for c in selection.contractions])))
 
 
 def stage_uses(plan):

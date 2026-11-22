@@ -4,6 +4,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
+from autokernel.codegen.mma_sync import match as match_mma_sync
 from autokernel.kernel.kir import DTYPE_BYTES, SMEM_BYTES
 from autokernel.kernel.tir import TVal
 from autokernel.mesh.ir import Unsupported
@@ -13,7 +14,7 @@ from autokernel.mesh.ir import Unsupported
 class Selection:
     tiles: tuple                   # one tile choice per KProg.all_stmts() entry
     groups: tuple                  # [start, end) statement ranges emitted as one vector region
-    registers: tuple               # values whose uses stay within one vector region
+    registers: tuple               # values covered by vector or MMA register regions
     loads: tuple                   # LOAD statement indices consumed directly by one vector region
     threads: int
     offsets: dict                  # value name -> 4-byte-word offset in the shared arena
@@ -22,6 +23,7 @@ class Selection:
     scratch: int                   # tile scratch bytes before the field scale arrays
     smem: int
     ws_floats: int
+    contractions: tuple = ()       # selected whole-stage T2 covers, operand rings and register accumulators
 
 
 def vector_width(group, kg, loads):
@@ -204,17 +206,40 @@ def select(program):
                 continue
             loads.add(index[id(load)])
             registers.add(name)
+    threads = 128 * int(program.cta.get("consumer_wgs", 1)) if program.cta is not None else 128
+    contractions = tuple(c for s in _stages(program)
+                         if (c := match_mma_sync(s, program, shapes, uses, index, threads)) is not None)
+    # Ring resources belong to instruction selection. A rejected T2 cover leaves the original KProg
+    # geometry intact; the explicit T0/T4 cover remains available with its own allocation and price.
+    if contractions:
+        try:
+            return _allocate(program, flat, index, shapes, tiles, groups, registers, loads, contractions, threads)
+        except Unsupported:
+            pass
+    return _allocate(program, flat, index, shapes, tiles, groups, registers, loads, (), threads)
+
+
+def _allocate(program, flat, index, shapes, tiles, groups, registers, loads, contractions, threads):
+    tiles, registers = list(tiles), set(registers)
+    ring_values = set()
+    for c in contractions:
+        for i in range(c["start"], c["end"]):
+            tiles[i] = "T2"
+            if flat[i].op == "LOAD":
+                ring_values.add(flat[i].out.name)
+            elif flat[i].op == "MMA":
+                registers.add(flat[i].out.name)
     split_stages = [s for s in program.stages if program.split and s.axis == program.split[0]]
     if len(split_stages) > 1:
         raise Unsupported("one split merge per kernel")
     last = _last_use(program, groups)
     offsets, live, free = {}, {}, []
-    seq, top, scratch = 0, 0, 0
-    threads = 128 * int(program.cta.get("consumer_wgs", 1)) if program.cta is not None else 128
+    seq, top = 0, 0
+    scratch = max((c["depth"] * c["stage_bytes"] for c in contractions), default=0)
 
     def alloc(value, ext):
         nonlocal top, free
-        if value.name in offsets or value.name in registers:
+        if value.name in offsets or value.name in registers or value.name in ring_values:
             return
         shp = shapes[value.name] = {a: ext[a] for a in value.axes}
         need = (max(1, math.prod(shp.values())) * DTYPE_BYTES[value.dtype] + 15) // 16 * 4
@@ -250,7 +275,7 @@ def select(program):
             if st.op == "RED" and tiles[index[id(st)]] == "T4":
                 cols = 1 if st.args[0].axes[-1] == st.attr["along"] else 64
                 scratch = max(scratch, 4 * (threads // 32) * cols)
-            if st.op == "MMA":
+            if st.op == "MMA" and tiles[index[id(st)]] == "T0":
                 a, b = st.args
                 k = st.attr["k"]
                 batch = set(a.axes) & set(b.axes) - {k}
@@ -283,4 +308,4 @@ def select(program):
         ws_floats = sum(math.prod(shapes[f.name].values()) for f in split_stages[0].fields) * program.split[1] * n_tiles
     spans = tuple(sorted((index[id(g[0])], index[id(g[-1])] + 1) for g in groups))
     return Selection(tuple(tiles), spans, tuple(sorted(registers)), tuple(sorted(loads)), threads, offsets, shapes,
-                     top, scratch, smem, ws_floats)
+                     top, scratch, smem, ws_floats, contractions)

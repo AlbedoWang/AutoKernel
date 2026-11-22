@@ -63,6 +63,7 @@ class TStage:
     post: list                     # [TStmt] after the loop: finalize (pulled factors)
     finals: dict                   # reduce node id -> TVal of its final value (fields or post results)
     contract: object = None        # kernel.contract.Contract (merge semantics of a split)
+    pipeline: int = 1              # requested number of shared operand slots in a selected contraction
 
 
 @dataclass

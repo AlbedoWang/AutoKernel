@@ -66,7 +66,7 @@ def _passes(o, st, gm, l2_bytes):
     return float(tm * st.grid_counts[a2])
 
 
-MODEL_REV = 6     # bump when kernel_time changes: family ratios (measured / predicted) only use rows of this revision
+MODEL_REV = 7     # bump when kernel_time changes: family ratios (measured / predicted) only use rows of this revision
 
 
 def kernel_time(plan: KernelPlan, m, arch_name="sm90", feas=None, spec=None):
@@ -161,21 +161,19 @@ def kernel_time(plan: KernelPlan, m, arch_name="sm90", feas=None, spec=None):
 def _program_time(spec, m, arch_name):
     """Analytic selected-tile costs: direct loads, shared intermediates, synchronous MMA, one launch.
 
-    Uses the machine's existing rates and the emitted operations; no TMA bandwidth, WGMMA efficiency,
-    pipeline overlap, causal skipping, or extra split-merge launch is credited to this selection.
+    Uses the machine's existing rates and the emitted operations; T2 uses its selected cp.async ring depth.
+    No TMA bandwidth, WGMMA efficiency, causal skipping, or extra split-merge launch is credited.
     Register pressure remains an estimate until compiler resources are available.
     """
     from autokernel.mesh.ir import Illegal, Unsupported
-    if any(tile not in ("T0", "T4") for tile in spec["selection"]["tiles"]):
+    if any(tile not in ("T0", "T2", "T4") for tile in spec["selection"]["tiles"]):
         raise Unsupported("missing cost rule for selected instruction tile")
     st = KStats(**spec["stats"])
     operands = [Operand(**o) for o in st.operands]
     A, gpu = arch(arch_name), m.gpu
     hbm, l2 = m.memories["hbm"], m.memories["l2"]
     threads = st.meta["threads"]
-    # The shared-value path carries no full register accumulator: one MMA uses four accumulators and
-    # six operand words per lane, in addition to the existing addressing/control register estimate.
-    regs = 40 + (10 if st.dots else 0)
+    regs = st.meta.get("regs", 40 + (10 if st.dots else 0))
     occ = gpu.resident(threads // 32, spec["smem"], regs)
     if occ < 1:
         raise Illegal("selected kernel has zero CTA residency")
@@ -184,7 +182,7 @@ def _program_time(spec, m, arch_name):
     detail = dict.fromkeys(("t_hbm", "t_l2", "t_smem", "t_mma", "t_ew", "t_cmp", "t_chain", "dram"), 0.0)
     tiles, body, loaded, dram_in, max_inflight = [], 0.0, 0.0, 0.0, 0.0
     for row in st.meta["tiles"]:
-        if row["tile"] not in ("T0", "T4"):
+        if row["tile"] not in ("T0", "T2", "T4"):
             raise Unsupported(f"missing cost rule for {row['tile']}")
         units, repeats = row["units"], row["iters"]
         count = units * repeats
@@ -200,7 +198,8 @@ def _program_time(spec, m, arch_name):
         elif "operands" in row:
             dram_read = sum(min(count * nbytes, _passes(operands[i], st, st.meta["gm"], gpu.l2_bytes)
                                 * operands[i].full_elems * operands[i].esize) for i, nbytes in row["operands"])
-        inflight = active * (row["loaded"] + row["out_bytes"])
+        depth = min(row.get("loop_iters", 1), max(1, row.get("pipeline", 1) - 1))
+        inflight = active * (row["loaded"] * depth + row["out_bytes"])
         max_inflight = max(max_inflight, inflight)
         th = (dram_read + writes) / hbm.bw(inflight) if inflight else 0.0
         tl = (reads + writes) / l2.bw(inflight) if inflight else 0.0
@@ -209,6 +208,11 @@ def _program_time(spec, m, arch_name):
         te = count * (row["ew_ops"] / (gpu.compute["ew"] * EW_EFF) + row["sfu_ops"] / gpu.compute["sfu"]) / work_eff
         read_latency = (dram_read * hbm.latency + (reads - dram_read) * l2.latency) / reads if reads else 0.0
         chain = waves * repeats * read_latency
+        if "pipeline" in row:
+            iterations = row["loop_iters"]
+            # The first tile must arrive before consumption; the remaining requests share the ring's
+            # outstanding slots. Each batch and enclosing-loop invocation starts a fresh ring.
+            chain = waves * (repeats / iterations) * read_latency * (1 + (iterations - 1) / depth)
         t = max(th, tl, ts, tm + te, chain)
         body += t
         loaded += reads
@@ -217,7 +221,8 @@ def _program_time(spec, m, arch_name):
                       dram=dram_read + writes)
         for key, value in values.items():
             detail[key] += value
-        tiles.append(dict(tile=row["tile"], op=row["op"], units=units, iters=repeats, time=t, **values))
+        tiles.append(dict(tile=row["tile"], op=row["op"], units=units, iters=repeats,
+                          pipeline=row.get("pipeline", 1), time=t, **values))
     waves = math.ceil(st.P / resident)
     loop_chain = waves * st.iters * gpu.iter_latency if st.looped else 0.0
     detail["t_chain"] = max(detail["t_chain"], loop_chain)

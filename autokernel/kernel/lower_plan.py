@@ -171,7 +171,7 @@ class Lowering:
                                 norm=a.norm.name if a.norm is not None else "", g=getattr(a, "g", "") or ""))
         fvals.update({f.name: TVal(f.name, "field", f.axes) for f in fields})
         S = TStage(axis, tile, self.P.ext[axis] if axis not in chunk_outer else chunk_outer[axis], fields, [], [], {},
-                   contract)
+                   contract, pipeline=int(self.plan.gpu.get("stages", 1)))
         if inner is not None:
             ia, ic = inner
             IS = self.stage(ia, ic, None, ctx.env, chunk)

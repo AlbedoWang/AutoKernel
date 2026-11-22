@@ -1,0 +1,224 @@
+"""T2: the cp.async / ldmatrix / mma.sync contraction from the skinny/decode emitters."""
+from __future__ import annotations
+
+import math
+
+
+def match(stage, program, shapes, uses, index, threads):
+    """Cover a complete direct-input sum stage, including sibling dots sharing operands."""
+    if (not stage.body or not 2 <= stage.pipeline <= 8 or stage.tile < 16
+            or stage.tile & (stage.tile - 1) or stage.extent % stage.tile):
+        return None
+    body = stage.body
+    if any(st.op not in ("LOAD", "MMA", "FOLD") for st in body):
+        return None
+    loads = {st.out.name: st for st in body if st.op == "LOAD"}
+    mmas = {st.out.name: st for st in body if st.op == "MMA"}
+    folds = [st for st in body if st.op == "FOLD"]
+    if not folds or len(folds) != len(mmas) or len({st.out.name for st in folds}) != len(folds):
+        return None
+    ids = {id(st) for st in body}
+    if any(not uses.get(name, set()) <= ids for name in loads.keys() | mmas.keys()):
+        return None
+    if {f.name for f in stage.fields} - {st.out.name for st in folds}:
+        return None
+    layouts, dots, batch_axes = {}, [], None
+    for fold in folds:
+        if (fold.attr["kind"] != "sum" or fold.attr.get("norm") or len(fold.args) != 1
+                or fold.args[0].name not in mmas or fold.out.axes != fold.args[0].axes):
+            return None
+        mma = mmas[fold.args[0].name]
+        if (mma.attr["k"] != stage.axis or uses[mma.out.name] != {id(fold)}
+                or any(a.name not in loads for a in mma.args)):
+            return None
+        a, b = mma.args
+        batch = tuple(x for x in mma.out.axes if x in a.axes and x in b.axes)
+        ma = tuple(x for x in a.axes if x not in batch and x != stage.axis)
+        na = tuple(x for x in b.axes if x not in batch and x != stage.axis)
+        if not ma or not na or batch_axes is not None and batch_axes != batch:
+            return None
+        batch_axes = batch
+        M, N = math.prod(shapes[a.name][x] for x in ma), math.prod(shapes[b.name][x] for x in na)
+        for value, axes, is_a in ((a, ma, True), (b, na, False)):
+            load = loads[value.name]
+            storage = tuple(load.attr["axes"])
+            order = tuple(x for x in storage if x not in batch)
+            if program.kg.inputs[load.attr["tensor"]].dtype != "bf16" or load.attr.get("mover", "direct") != "direct":
+                return None
+            if order == axes + (stage.axis,):
+                row_axes, col_axes = axes, (stage.axis,)
+            elif not is_a and order == (stage.axis,) + axes:
+                row_axes, col_axes = (stage.axis,), axes
+            else:
+                return None
+            if (storage[-1] != col_axes[-1] or shapes[value.name][storage[-1]] % 8
+                    or program.kg.axes[storage[-1]] % 8):
+                return None
+            rows = math.prod(shapes[value.name][x] for x in row_axes)
+            cols = math.prod(shapes[value.name][x] for x in col_axes)
+            layout = dict(load=index[id(load)], row_axes=row_axes, col_axes=col_axes,
+                          rows=rows, cols=cols, rp=math.ceil(rows / 16) * 16, cp=1 << (max(16, cols) - 1).bit_length())
+            if value.name in layouts and layouts[value.name] != layout:
+                return None
+            layouts[value.name] = layout
+        dots.append(dict(mma=index[id(mma)], fold=index[id(fold)], ma=ma, na=na, M=M, N=N,
+                         mp=math.ceil(M / 16) * 16, np=math.ceil(N / 16) * 16))
+    if layouts.keys() != loads.keys():
+        return None
+    offset = 0
+    for layout in layouts.values():
+        layout["offset"] = offset
+        offset += 2 * layout["rp"] * layout["cp"]
+    regs = 48 + sum(8 * math.ceil((d["mp"] // 16) * (d["np"] // 16) / (threads // 32)) for d in dots)
+    if regs > 255:
+        return None
+    return dict(start=index[id(body[0])], end=index[id(body[-1])] + 1, depth=stage.pipeline,
+                stage_bytes=offset, loads=tuple(layouts.values()), dots=tuple(dots), batch=batch_axes, regs=regs)
+
+
+def emit_stage(em, selected, stage, ctx, start, ind):
+    """Keep each warp's 16x16 accumulators across the entire serial loop, then materialize fields."""
+    flat = list(em.P.all_stmts())
+    layouts = {flat[l["load"]].out.name: l for l in selected["loads"]}
+    depth, stride, tile = selected["depth"], selected["stage_bytes"], stage.tile
+    count = stage.extent // tile
+    batch = selected["batch"]
+
+    def coordinates(axes, shape, expr):
+        result, stride = {}, 1
+        for axis in reversed(axes):
+            result[axis] = f"(({expr}) / {stride} % {shape[axis]})"
+            stride *= shape[axis]
+        return result
+
+    def field(d, expr):
+        fold = flat[d["fold"]]
+        coord = coordinates(d["ma"], em.shape[fold.out.name], "mr")
+        coord.update(coordinates(d["na"], em.shape[fold.out.name], "nc"))
+        coord.update(coordinates(batch, em.shape[fold.out.name], "bi"))
+        em.emit(f"{em.ref(fold.out, coord)} {expr};", ind + 4)
+
+    def fragments(d, di, initialize):
+        blocks = d["mp"] // 16 * (d["np"] // 16)
+        slots = math.ceil(blocks / em.nw)
+        em.emit("#pragma unroll", ind + 1)
+        em.emit(f"for (int j = 0; j < {slots}; ++j) {{", ind + 1)
+        em.emit(f"const int t = warp + j * {em.nw}, m0 = (t / {d['np'] // 16}) * 16, n0 = (t % {d['np'] // 16}) * 16;", ind + 2)
+        em.emit("#pragma unroll", ind + 2)
+        em.emit("for (int e = 0; e < 8; ++e) {", ind + 2)
+        em.emit("const int mr = m0 + (lane >> 2) + ((e & 3) >= 2 ? 8 : 0), nc = n0 + (e / 4) * 8 + (lane & 3) * 2 + (e & 1);", ind + 3)
+        if initialize:
+            em.emit(f"acc{di}[j][e] = 0.f;", ind + 3)
+        em.emit(f"if (t < {blocks} && mr < {d['M']} && nc < {d['N']}) {{", ind + 3)
+        if initialize:
+            fold = flat[d["fold"]]
+            coord = coordinates(d["ma"], em.shape[fold.out.name], "mr")
+            coord.update(coordinates(d["na"], em.shape[fold.out.name], "nc"))
+            coord.update(coordinates(batch, em.shape[fold.out.name], "bi"))
+            em.emit(f"acc{di}[j][e] = {em.ref(fold.out, coord)};", ind + 4)
+        else:
+            field(d, f"= acc{di}[j][e]")
+        em.emit("}", ind + 3)
+        em.emit("}", ind + 2)
+        em.emit("}", ind + 1)
+
+    nb = math.prod(em.ext(a, ctx) for a in batch)
+    em.emit("{ const int warp = threadIdx.x / 32, lane = threadIdx.x & 31;", ind)
+    em.emit(f"for (int bi = 0; bi < {nb}; ++bi) {{", ind)
+    for di, d in enumerate(selected["dots"]):
+        slots = math.ceil((d["mp"] // 16) * (d["np"] // 16) / em.nw)
+        em.emit(f"float acc{di}[{slots}][8];", ind + 1)
+        fragments(d, di, True)
+    em.emit("auto load = [&](int q) {", ind + 1)
+    kpos = f"(q * {tile}LL + p.rot) % {stage.extent}" if stage.axis in em.rotate else f"q * {tile}LL"
+    em.emit(f"const long long kb = {start} + {kpos};", ind + 2)
+    em.emit(f"unsigned char* slot = SX + (q % {depth}) * {stride};", ind + 2)
+    for layout in selected["loads"]:
+        load = flat[layout["load"]]
+        cp, rp = layout["cp"], layout["rp"]
+        shape = em.shape[load.out.name]
+        coord = coordinates(layout["row_axes"], shape, "row")
+        coord.update(coordinates(layout["col_axes"], shape, "ch * 8"))
+        coord.update(coordinates(batch, shape, "bi"))
+        offset, gst = [], 1
+        for a in reversed(load.attr["axes"]):
+            base = "kb" if a == stage.axis else em.offset_var(a, ctx)
+            offset.append(f"({base} + {coord[a]}) * {gst}LL")
+            gst *= em.sizes[a]
+        em.emit(f"for (int i = threadIdx.x; i < {rp * cp // 8}; i += {em.nt}) {{", ind + 2)
+        em.emit(f"const int row = i / {cp // 8}, ch = i % {cp // 8};", ind + 3)
+        em.emit(f"const bool valid = row < {layout['rows']} && ch * 8 < {layout['cols']};", ind + 3)
+        em.emit(f"const auto* src = reinterpret_cast<const __nv_bfloat16*>(p.in[{em.inputs.index(load.attr['tensor'])}]);", ind + 3)
+        em.emit(f"ak_cp16(slot + {layout['offset']} + ak_swz<{cp // 8}>(row, ch), src + (valid ? {' + '.join(offset)} : 0LL), valid);", ind + 3)
+        em.emit("}", ind + 2)
+    em.emit("};", ind + 1)
+    em.emit(f"for (int q = 0; q < {depth - 1}; ++q) {{", ind + 1)
+    em.emit(f"if (q < {count}) load(q);", ind + 2)
+    em.emit('asm volatile("cp.async.commit_group;" ::: "memory");', ind + 2)
+    em.emit("}", ind + 1)
+    em.emit(f"for (int q = 0; q < {count}; ++q) {{", ind + 1)
+    em.emit(f'asm volatile("cp.async.wait_group {depth - 2};" ::: "memory");', ind + 2)
+    em.sync(ind + 2)
+    em.emit(f"if (q + {depth - 1} < {count}) load(q + {depth - 1});", ind + 2)
+    em.emit('asm volatile("cp.async.commit_group;" ::: "memory");', ind + 2)
+    em.emit(f"const unsigned char* slot = SX + (q % {depth}) * {stride};", ind + 2)
+    for di, d in enumerate(selected["dots"]):
+        mma = flat[d["mma"]]
+        la, lb = [layouts[a.name] for a in mma.args]
+        blocks = (d["mp"] // 16) * (d["np"] // 16)
+        slots = math.ceil(blocks / em.nw)
+        em.emit("#pragma unroll", ind + 2)
+        em.emit(f"for (int j = 0; j < {slots}; ++j) {{", ind + 2)
+        em.emit(f"const int t = warp + j * {em.nw};", ind + 3)
+        em.emit(f"if (t < {blocks}) {{", ind + 3)
+        em.emit(f"const int m0 = t / {d['np'] // 16} * 16, n0 = t % {d['np'] // 16} * 16;", ind + 4)
+        em.emit("#pragma unroll", ind + 4)
+        em.emit(f"for (int kk = 0; kk < {tile // 16}; ++kk) {{", ind + 4)
+        em.emit("uint32_t af[4], bf[4];", ind + 5)
+        em.emit(f"ak_ldm4<false>(af, slot + {la['offset']} + ak_swz<{la['cp'] // 8}>(m0 + (lane & 7) + (((lane >> 3) & 1) << 3), kk * 2 + (lane >> 4)));", ind + 5)
+        trans = lb["row_axes"] == (stage.axis,)
+        row = "kk * 16 + (lane & 7) + (((lane >> 3) & 1) << 3)" if trans else "n0 + (lane & 7) + ((lane >> 4) << 3)"
+        col = "n0 / 8 + (lane >> 4)" if trans else "kk * 2 + ((lane >> 3) & 1)"
+        em.emit(f"ak_ldm4<{'true' if trans else 'false'}>(bf, slot + {lb['offset']} + ak_swz<{lb['cp'] // 8}>({row}, {col}));", ind + 5)
+        em.emit(f"ak_mma(acc{di}[j], af, bf[0], bf[1]); ak_mma(acc{di}[j] + 4, af, bf[2], bf[3]);", ind + 5)
+        em.emit("}", ind + 4)
+        em.emit("}", ind + 3)
+        em.emit("}", ind + 2)
+    # Every warp must finish reading a ring slot before a later iteration reuses it.
+    em.sync(ind + 2)
+    em.emit("}", ind + 1)
+    em.emit('asm volatile("cp.async.wait_group 0;" ::: "memory");', ind + 1)
+    for di, d in enumerate(selected["dots"]):
+        fragments(d, di, False)
+    em.sync(ind + 1)
+    em.emit("}", ind)
+    em.emit("}", ind)
+
+
+HELPERS = r'''
+__device__ __forceinline__ void ak_cp16(void* dst, const __nv_bfloat16* src, bool valid) {
+  if (((uintptr_t)src & 15u) == 0) {
+    unsigned address = (unsigned)__cvta_generic_to_shared(dst);
+    asm volatile("cp.async.cg.shared.global [%0], [%1], 16, %2;" :: "r"(address), "l"(src), "r"(valid ? 16 : 0) : "memory");
+  } else {
+    *reinterpret_cast<uint4*>(dst) = valid ? ak_ld16(src) : make_uint4(0, 0, 0, 0);
+  }
+}
+template <int CH> __device__ __forceinline__ unsigned ak_swz(int row, int ch) {
+  constexpr int mask = (CH < 8 ? CH : 8) - 1;
+  return row * CH * 16 + (ch ^ (row & mask)) * 16;
+}
+template <bool TRANS> __device__ __forceinline__ void ak_ldm4(uint32_t* a, const void* ptr) {
+  unsigned addr = (unsigned)__cvta_generic_to_shared(ptr);
+  if constexpr (TRANS)
+    asm volatile("ldmatrix.sync.aligned.m8n8.x4.trans.shared.b16 {%0,%1,%2,%3}, [%4];"
+      : "=r"(a[0]), "=r"(a[1]), "=r"(a[2]), "=r"(a[3]) : "r"(addr) : "memory");
+  else
+    asm volatile("ldmatrix.sync.aligned.m8n8.x4.shared.b16 {%0,%1,%2,%3}, [%4];"
+      : "=r"(a[0]), "=r"(a[1]), "=r"(a[2]), "=r"(a[3]) : "r"(addr) : "memory");
+}
+__device__ __forceinline__ void ak_mma(float* d, const uint32_t* a, uint32_t b0, uint32_t b1) {
+  asm volatile("mma.sync.aligned.m16n8k16.row.col.f32.bf16.bf16.f32 {%0,%1,%2,%3}, {%4,%5,%6,%7}, {%8,%9}, {%0,%1,%2,%3};"
+    : "+f"(d[0]), "+f"(d[1]), "+f"(d[2]), "+f"(d[3]) : "r"(a[0]), "r"(a[1]), "r"(a[2]), "r"(a[3]), "r"(b0), "r"(b1));
+}
+'''

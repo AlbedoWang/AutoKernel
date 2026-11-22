@@ -204,11 +204,11 @@ def enumerate_plans(kg: KernelGraph, m, hooks=(), arch_name="sm90", frozen=(), s
                                     counts["infeasible"] += 1
                                     counts["infeasible:" + feas.reasons[0].split()[0]] += 1
                                 if warp and not kg.grouped:
-                                    # T0 does not use the requested ring depth or warpgroup division. Do not
-                                    # repeatedly select identical code for those WGMMA scheduling variants.
+                                    # T2 consumes ring depth; CTA pattern alone does not change the synchronous
+                                    # warp body. Preserve distinct depths when selecting and pricing that body.
                                     signature = (tuple((t.axis, t.tile) for t in gpu.map), gpu.serial,
                                                  tuple(s.describe() for s in plan.stages), plan.split, wgs,
-                                                 persist, order, gm)
+                                                 persist, order, gm, stages)
                                     if signature in general_seen:
                                         continue
                                     general_seen.add(signature)

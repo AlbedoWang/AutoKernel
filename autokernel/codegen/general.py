@@ -9,7 +9,8 @@ The engine (correctness first; no performance work yet):
     fold printer of codegen/fold.py), STORE (smem -> global);
   * T4 uses native 16-byte global movers, groups contiguous fp32 EW statements into vector regions, keeps
     eligible direct inputs and internal results in registers, and reduces rows or columns through shared partials;
-  * MMA: per batch index and K block of 64, bf16 copies of A (M x K) and B (N x K) are staged and every warp runs
+  * T2 covers direct bf16 sum stages with cp.async rings, swizzled ldmatrix reads and register accumulators;
+  * T0 MMA: per batch index and K block of 64, bf16 copies of A (M x K) and B (N x K) are staged and every warp runs
     mma.sync.m16n8k16 on its 16 x 8 output tiles, accumulating into the fp32 result (fragments loaded from smem);
   * split: each part writes its fields to the workspace, the last part to arrive (atomic counter, reset by it) merges
     the others with the printed merge and runs the finalize and the epilogue;
@@ -24,6 +25,7 @@ import os
 from dataclasses import replace
 
 from autokernel.codegen.fold import fold_sum_stmt, g_fn, merge_max_stmts, merge_sum_stmt, scale_expr
+from autokernel.codegen.mma_sync import HELPERS as MMA_SYNC_HELPERS, emit_stage as emit_mma_sync
 from autokernel.codegen.selection import select, vector_width
 from autokernel.kernel.kir import DTYPE_BYTES
 from autokernel.kernel.tir import KProg, TStage
@@ -99,6 +101,7 @@ class Emitter:
             raise EngineError(str(error)) from error
         self.tiles = {id(st): tile for st, tile in zip(P.all_stmts(), self.selection.tiles)}
         flat = list(P.all_stmts())
+        self.contractions = {id(flat[c["start"]]): c for c in self.selection.contractions}
         self.groups = {id(flat[start]): flat[start:end] for start, end in self.selection.groups}
         self.registers = set(self.selection.registers)
         self.inline_loads = {flat[i].out.name: flat[i] for i in self.selection.loads}
@@ -763,6 +766,12 @@ class Emitter:
         self.sync(ind)
         q = f"q_{S.axis}"
         start = self.offset_var(S.axis, outer) if S.axis in outer.chunk else (f"o_{S.axis}" if split else "0LL")
+        contraction = self.contractions.get(id(S.body[0])) if S.body else None
+        if contraction:
+            emit_mma_sync(self, contraction, S, outer, start, ind)
+            if finalize:
+                self.stmts(S.post, outer, ind)
+            return
         if S.axis in self.rotate:
             # rotated tile order: iteration it covers [start + (it + rot) mod extent, ...)
             self.emit(f"for (long long it_{S.axis} = 0; it_{S.axis} < {S.extent}; it_{S.axis} += {S.tile}) {{", ind)
@@ -970,6 +979,7 @@ __device__ __forceinline__ void ak_st(float* p, long long i, float v) {{ p[i] = 
 __device__ __forceinline__ void ak_acc(__nv_bfloat16* p, long long i, float v) {{ p[i] = __float2bfloat16(__bfloat162float(p[i]) + v); }}
 __device__ __forceinline__ void ak_acc(__half* p, long long i, float v) {{ p[i] = __float2half(__half2float(p[i]) + v); }}
 __device__ __forceinline__ void ak_acc(float* p, long long i, float v) {{ p[i] += v; }}
+{MMA_SYNC_HELPERS if self.contractions else ''}
 
 __device__ __noinline__ void body(const AkP& p, int u_arg) {{
   extern __shared__ __align__(16) float S[];
