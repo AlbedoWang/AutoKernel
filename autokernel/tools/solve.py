@@ -82,8 +82,8 @@ def main():
     ap.add_argument("--mem_cap", default="", help="per-GPU memory cap: hbm (the machine's HBM capacity) | a number of GB; "
                     "default none (every plan fits)")
     ap.add_argument("--fix_from", default="", help="analysis / regression: fix the mesh tilings and parameter residency of this "
-                    "plan JSON (the model re-chooses realizations and kernels, as decoupled stage 2); infeasible = the plan's "
-                    "parallel decisions are not in this search space")
+                    "plan JSON, including its saved extraction choices (the model re-chooses realizations and kernels, "
+                    "as decoupled stage 2)")
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
     abl = set(filter(None, args.ablate.split(",")))
@@ -174,6 +174,8 @@ def main():
     caps_off = tuple(sorted(off & {c.mode for c in CAPS}))
     if caps_off:                                                      # capability rows off, by mode (e.g. mc,mcrs,mcst,rfold)
         space = dataclasses.replace(space, caps_off=caps_off)
+    from autokernel.mesh.extract import expand
+    g = expand(g, space)
     stage1 = None
     if args.decoupled:
         kw, stage1 = fix_parallel(g, m, tab, reals, kw, args.time_limit, space,
@@ -200,7 +202,8 @@ def main():
     res_filter = _one_over_n(g) if args.param_shard else None
     if args.fix_from:
         from autokernel.search.export import layout_from_json, tiling_from_json
-        d0 = json.load(open(args.fix_from))
+        with open(args.fix_from) as src:
+            d0 = json.load(src)
         fixed = {op: tiling_from_json(t).describe() for op, t in d0["tilings"].items()}
         fres = {w: str(layout_from_json(w, lay)) for w, lay in (d0.get("resident") or {}).items()}
         tf_fix = kw.get("tiling_filter")
@@ -219,13 +222,10 @@ def main():
     p = build(g, m, tab, gen=gen, realizations=reals, max_ops=1 if "fusion" in abl else 8, hooks="hooks" not in abl, mirage=mir,
               rho=1e9 if args.prefer_mode else 0.0,
               space=space, resident_filter=res_filter, **kw)
-    if args.fix_from:                     # (an absent tiling leaves its op without candidates; an absent layout would not be filtered)
-        miss_t = [op for op in fixed if any(o.name == op for o in g.ops) and not p.by_op.get(op)]
-        miss_r = [w for w, lay in fres.items() if w in p.resident and [str(x) for x in p.resident[w]] != [lay]]
-        if miss_t or miss_r:
-            raise SystemExit(f"--fix_from: not in this search space: tilings of {miss_t[:6]}, resident layouts of {miss_r[:6]}")
+    if args.fix_from:
+        _pin_parallel(p, fixed, fres, exact=d0.get("graph") is not None, source="--fix_from")
     if stage1 is not None:
-        pin_residents(p, stage1["resident"])
+        _pin_parallel(p, stage1["tilings"], stage1["resident"], exact=True, source="decoupled stage 1")
     if mir is not None and mir.missing:
         from autokernel.paths import plans_dir
         mir.write_missing(os.path.join(plans_dir(), "mirage_missing.jsonl"))
@@ -378,6 +378,8 @@ def fix_parallel(g, m, tab, reals, kw, time_limit, space, resident_filter=None, 
         r1, sp1 = tuple(r for r in reals if r in LIB_REALIZATIONS), space
     p1 = build(g, m, tab, gen=None, realizations=r1, resident_filter=resident_filter, space=sp1, **kw)
     s1 = milp.solve(p1, time_limit=time_limit)
+    if s1 is None:
+        raise SystemExit("decoupled stage 1: no feasible plan")
     fixed = {}
     for op, ci in s1["pick"].items():
         c = p1.cands[ci]
@@ -391,21 +393,43 @@ def fix_parallel(g, m, tab, reals, kw, time_limit, space, resident_filter=None, 
     return dict(kw, tiling_filter=tf), rec
 
 
-def pin_residents(p, resident):
-    """stage 2 keeps stage 1's resident layout of every parameter (part of the parallel strategy)"""
+def _pin_parallel(p, tilings, resident, *, exact, source):
+    """Pin the graph and residency decisions of a saved parallel strategy."""
+    from autokernel.mesh.egraph import optional_ops, optional_residents
+
+    def matches(problem, op, i):
+        candidate = problem.cands[i]
+        tiling = candidate.tiling if candidate.op == op else candidate.cover_tilings[op]
+        return tiling.describe() == tilings[op]
+
+    missing_ops = [op for op in tilings if not any(matches(p, op, i) for i in p.by_op.get(op, ()))]
+    missing_layouts = [w for w, layout in resident.items() if not any(str(lay) == layout for lay in p.resident.get(w, ()))]
+    if missing_ops or missing_layouts:
+        raise SystemExit(f"{source}: not in this search space: tilings of {missing_ops[:6]}, resident layouts of {missing_layouts[:6]}")
+    operations = sorted(optional_ops(p.g)) if exact else ()
+    optional_storage = sorted(optional_residents(p.g)) if exact else ()
+    if exact:
+        unfixed = sorted(set(p.by_op).difference(operations, tilings))
+        unfixed = [op for op in unfixed if p.g.op_by_name(op).phase != "opt"]
+        unstored = sorted(set(p.resident).difference(optional_storage, resident))
+        if unfixed or unstored:
+            raise SystemExit(f"{source}: incomplete parallel strategy: operations {unfixed[:6]}, residents {unstored[:6]}")
     base = getattr(p, "extra_rows", None)
 
     def rows(p_, model, x, y):
         if base:
             base(p_, model, x, y)
         model.update()
-        for w, lays in p_.resident.items():
-            if w not in resident:
-                continue
-            assert any(str(lay) == resident[w] for lay in lays), (w, resident[w])
-            for j, lay in enumerate(lays):
-                if str(lay) != resident[w]:
-                    model.addConstr(model.getVarByName(f"z[{w},{j}]") == 0, name=f"pin[{w},{j}]")
+        blocked = {i for op in tilings for i in p_.by_op[op] if not matches(p_, op, i)}
+        for i in sorted(blocked):
+            model.addConstr(x[i] == 0, name=f"pin_tiling[{i}]")
+        for op in operations:
+            model.addConstr(model.getVarByName(f"use[{op}]") == int(op in tilings), name=f"pin_use[{op}]")
+        for w in optional_storage:
+            model.addConstr(model.getVarByName(f"mat[{w}]") == int(w in resident), name=f"pin_mat[{w}]")
+        for w, layout in resident.items():
+            j = next(i for i, lay in enumerate(p_.resident[w]) if str(lay) == layout)
+            model.addConstr(model.getVarByName(f"z[{w},{j}]") == 1, name=f"pin_layout[{w},{j}]")
     p.extra_rows = rows
 
 
