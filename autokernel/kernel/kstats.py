@@ -683,7 +683,10 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
         for n, k, n_axis, k_axis, a_reg in ((K, D, c["rk"], c["rd"], False), (N, K, c["col"], c["rk"], True)):
             work = 2 * mp * n * k
             shared = 2 * n * k if warps else 2 * (c["wgs"] * n + (0 if a_reg else M)) * k
-            record("MMA", units, trip, threads, smem_bytes=shared, mma_flops=work, tile=tile)
+            workers = 128 if c.get("order_bytes") else threads
+            record("MMA", units, trip, workers, smem_bytes=shared, mma_flops=work, tile=tile)
+            if c.get("order_bytes"):
+                rows[-1]["compute_threads"] = workers
             rows[-1]["inst_n"] = n
             dots.append(Dot(None, (c["row"],), (n_axis,), c["batch"], k_axis, a_reg or bool(warps), M, n, k, 1,
                             work * trip * units / P, 2 * M * n * k * trip * units / P))

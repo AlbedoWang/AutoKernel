@@ -210,10 +210,10 @@ def enumerate_plans(kg: KernelGraph, m, hooks=(), arch_name="sm90", frozen=(), s
                                     counts["infeasible"] += 1
                                     counts["infeasible:" + feas.reasons[0].split()[0]] += 1
                                 if (warp or ptr_select or carried) and not kg.grouped:
-                                    # Preserve different ring depths and the independently emitted pingpong scheduler.
+                                    # Ring depth and the CTA organization select different instruction schedules.
                                     signature = (tuple((t.axis, t.tile) for t in gpu.map), gpu.serial,
                                                  tuple(s.describe() for s in plan.stages), plan.split, wgs,
-                                                 pattern == "pingpong", persist, order, gm, stages)
+                                                 pattern, persist, order, gm, stages)
                                     if signature in general_seen:
                                         continue
                                     general_seen.add(signature)

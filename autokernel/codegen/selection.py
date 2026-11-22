@@ -239,7 +239,7 @@ def select(program):
         for name in names:
             uses.setdefault(name, set()).add(id(st))
     threads = 128 * int(program.cta.get("consumer_wgs", 1)) if program.cta is not None else 128
-    pingpong = program.cta is not None and program.cta.get("pattern") == "pingpong"
+    pattern = program.cta.get("pattern", "coop") if program.cta is not None else "coop"
     tma = match_wgmma(program, flat, shapes, uses, index)
     candidates = []
     if tma is not None:
@@ -263,8 +263,10 @@ def select(program):
             return _allocate(program, flat, index, shapes, tiles, gs, registers, loads, (candidate,), (), nt)
         except Unsupported:
             pass
-    if pingpong:
+    if pattern == "pingpong":
         raise Unsupported("pingpong requires a fitting persistent T1 tile with a register epilogue")
+    if pattern == "coop_pp":
+        raise Unsupported("coop_pp requires a fitting T6 tile with two cooperating warpgroups")
     if program.cluster_m > 1:
         raise Unsupported("M clusters require a fitting T1 tile with paired M rows")
     contractions = tuple(c for s in _stages(program)

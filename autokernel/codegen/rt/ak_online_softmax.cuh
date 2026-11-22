@@ -6,6 +6,7 @@
 #include <cute/atom/mma_traits_sm90_gmma.hpp>
 #include <cute/tensor.hpp>
 #include <cutlass/cutlass.h>
+#include <cutlass/pipeline/sm90_pipeline.hpp>
 
 namespace ak {
 using namespace cute;

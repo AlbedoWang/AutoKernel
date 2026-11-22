@@ -5,12 +5,13 @@ import math
 
 from autokernel.codegen.fold import guard_expr, scale_expr
 from autokernel.codegen.mma_sync import staged_waits
+from autokernel.codegen.wgmma import ORDER_BYTES, emit_order
 
 TMA_ALIGNMENT = 1024
 
 
 def _match_stage(program, shapes, uses, index):
-    if len(program.stages) != 1 or program.cta is None or program.cta.get("pattern", "coop") != "coop":
+    if len(program.stages) != 1 or program.cta is None or program.cta.get("pattern", "coop") not in ("coop", "coop_pp"):
         return None
     stage = program.stages[0]
     body = stage.body
@@ -132,11 +133,16 @@ def match(program, flat, shapes, uses, index, threads):
         return None
     M, K, D, N = (s[n] for n in ("M", "K", "D", "N"))
     wgs = int(program.cta.get("consumer_wgs", 1))
+    alternating = program.cta.get("pattern") == "coop_pp"
     if D not in (64, 128) or N not in (64, 128):
         return None
-    if wgs in (1, 2) and M == 64 * wgs and K in (64, 128):
-        return dict(s, tile="T6", wgs=wgs, depth=1, scratch=2 * M * D + s["stage_bytes"],
+    if wgs in (1, 2) and M == 64 * wgs and K in (64, 128) and (not alternating or wgs == 2):
+        if alternating:
+            s["order_bytes"] = ORDER_BYTES
+        return dict(s, tile="T6", wgs=wgs, depth=1, scratch=2 * M * D + s["stage_bytes"] + s.get("order_bytes", 0),
                     regs=(48 if "max" in s else 44) + K // 2 + K // 4 + N // 2)
+    if alternating:
+        return None
     depth = program.stages[0].pipeline
     warps = min(threads // 32, K // 16)
     if not 0 < M <= 16 or not 2 <= depth <= 8 or not warps or K % (16 * warps):
@@ -173,6 +179,7 @@ def with_tma(selected, program, flat):
     depth = min(stage.pipeline, stage.extent // stage.tile)
     # SX is already 128-byte aligned. Reserve the maximum padding to a SW128 origin.
     scratch = TMA_ALIGNMENT - 128 + 2 * s["M"] * s["D"] + depth * s["stage_bytes"] + 8 * (depth + 1)
+    scratch += s.get("order_bytes", 0)
     return dict(s, tma_loads=tuple(maps), depth=depth, scratch=scratch)
 
 
@@ -264,6 +271,7 @@ def emit_stage(em, selected, stage, outer, start, ind):
     q_load, k_load, v_load = selected["loads"]
     tma = selected.get("tma_loads")
     depth = selected["depth"]
+    order_bytes = selected.get("order_bytes", 0)
 
     def fill(i, shared, a, b, width, n, ctx, j):
         wi = waits.get(i)
@@ -329,6 +337,8 @@ def emit_stage(em, selected, stage, outer, start, ind):
     else:
         em.emit("auto* storage = SX;", j)
     em.emit("using Elem = Tile::Element; auto& slab = *reinterpret_cast<Tile::Storage*>(storage);", j)
+    if order_bytes:
+        emit_order(em, "storage + sizeof(Tile::Storage)", "threadIdx.x / 128", j)
     em.emit("auto sq = make_tensor(make_smem_ptr(slab.q), Tile::QLayout{});", j)
     em.emit("Tile::ScoreMma qk; Tile::ValueMma pv;", j)
     em.emit("auto tqk = qk.get_thread_slice(threadIdx.x); auto tpv = pv.get_thread_slice(threadIdx.x);", j)
@@ -356,7 +366,8 @@ def emit_stage(em, selected, stage, outer, start, ind):
     em.emit(f"output(i) = {rhs};", j + 1)
     em.emit("}", j)
     if tma:
-        em.emit("auto* bar = reinterpret_cast<uint64_t*>(storage + sizeof(Tile::Storage));", j)
+        padding = f" + {order_bytes}" if order_bytes else ""
+        em.emit(f"auto* bar = reinterpret_cast<uint64_t*>(storage + sizeof(Tile::Storage){padding});", j)
         em.emit("if (threadIdx.x == 0) {", j)
         em.emit(f"for (int s = 0; s <= {depth}; ++s) ak::mbar_init(&bar[s], 1);", j + 1)
         em.emit("ak::fence_mbar_init();", j + 1)
@@ -390,14 +401,22 @@ def emit_stage(em, selected, stage, outer, start, ind):
     em.emit(f"static_assert(decltype(size<0>(scores))::value == {K // 2} && decltype(size(scores))::value == {K // 2});", b)
     em.emit("static_assert(decltype(size<0>(prob))::value == 8 && decltype(size<1>(prob))::value == 1);", b)
     em.emit("static_assert(decltype(size(prob))::value == decltype(size(scores))::value);", b)
+    if order_bytes:
+        em.emit("order.wait();", b)
     em.emit("ak::gmma_tile<true>(qk, qa, kb, scores);", b)
+    if order_bytes:
+        em.emit("order.arrive();", b)
     _emit_update(em, selected, flat, ctx, "size(scores)", "scores(i)", "prob(i) = Elem(p_i);",
                  lambda j: coords("cqk", rk, "i", j), g, b)
     if coupled:
         em.emit("#pragma unroll", b)
         em.emit("for (int i = 0; i < size(output); ++i) output(i) *= alpha[(i / 2) & 1];", b)
     em.emit("warpgroup_fence_operand(prob);", b)
+    if order_bytes:
+        em.emit("order.wait();", b)
     em.emit("ak::gmma_tile<false>(pv, prob, vb, output);", b)
+    if order_bytes:
+        em.emit("order.arrive();", b)
     if coupled:
         em.emit("#pragma unroll", b)
         em.emit("for (int i = 0; i < size(output); ++i) if (maximum[(i / 2) & 1] == -INFINITY) output(i) = 0.f;", b)

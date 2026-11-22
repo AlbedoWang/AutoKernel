@@ -7,6 +7,7 @@ from autokernel.codegen.mma_sync import emit_epilogue, match_contraction, match_
 from autokernel.kernel.kir import SMEM_BYTES
 
 EPI_N = 32  # the GEMM skeleton's BF16 store subtile width
+ORDER_BYTES = 16
 INDEXED_GROUP_LIMIT = 512  # ak_grouped.cuh: two shared int32 tables of this length
 INDEXED_CFG_KEYS = ("BM", "BN", "BK", "STAGES", "a_mmajor", "b_kmajor", "mode", "indexed")
 MODE_DW = 1  # packed rows are on the contraction axis in the launch ABI
@@ -20,7 +21,7 @@ def match_indexed(program, index):
     """Select a T1 contraction with a runtime group range on its M or K axis."""
     axis, group = program.indexed.axis, program.indexed.group
     if (program.split or program.cluster_m != 1 or len(program.stages) != 1 or program.cta is None
-            or program.cta.get("pattern") not in ("coop", "coop_pp")
+            or program.cta.get("pattern") != "coop"
             or int(program.cta.get("consumer_wgs", 1)) != 2 or dict(program.grid).get(group) != 1
             or not 1 <= program.kg.axes[group] <= INDEXED_GROUP_LIMIT):
         return None
@@ -164,7 +165,7 @@ def match(program, flat, shapes, uses, index):
                 or any(st.op == "STORE" and st.attr.get("mover", "direct") not in ("direct", "progress", "push")
                        for st in stage.post + program.epi)):
             return None
-        selected.update(pingpong=True, order_offset=selected["scratch"], scratch=selected["scratch"] + 16)
+        selected.update(pingpong=True, order_offset=selected["scratch"], scratch=selected["scratch"] + ORDER_BYTES)
     if "epilogue" in selected:
         selected["epi_values"] += tuple(flat[d["fold"]].out.name for d in dots)
     return selected
@@ -224,6 +225,13 @@ def bind(selected, inputs, outputs):
     return bind
 
 
+def emit_order(em, address, group, ind):
+    em.emit("using Order = cutlass::OrderedSequenceBarrier<1, 2>;", ind)
+    em.emit(f"static_assert(sizeof(Order::SharedStorage) == {ORDER_BYTES});", ind)
+    em.emit(f"auto& order_storage = *reinterpret_cast<Order::SharedStorage*>({address});", ind)
+    em.emit(f"Order order(order_storage, {{{group}, 128u}});", ind)
+
+
 def emit_stage(em, selected, stage, ctx, start, ind, coordinates=()):
     flat = list(em.P.all_stmts())
     dots = selected["dots"]
@@ -279,10 +287,7 @@ def emit_stage(em, selected, stage, ctx, start, ind, coordinates=()):
     em.emit(f"pp.is_leader = threadIdx.x % 128 == 0; pp.num_consumers = {consumers}; pp.transaction_bytes = {tx_bytes};", j)
     em.emit("Pipeline pipeline(ss.pipeline, pp, C::ClusterShape{});", j)
     if pingpong:
-        em.emit("using Order = cutlass::OrderedSequenceBarrier<1, 2>;", j)
-        em.emit("static_assert(sizeof(Order::SharedStorage) == 16);", j)
-        em.emit(f"auto& order_storage = *reinterpret_cast<Order::SharedStorage*>(SX + {selected['order_offset']});", j)
-        em.emit("Order order(order_storage, {wg == 0 ? 0u : unsigned(wg - 1), 128u});", j)
+        emit_order(em, f"SX + {selected['order_offset']}", "wg == 0 ? 0u : unsigned(wg - 1)", j)
     if clustered:
         em.emit("cute::cluster_sync();", j)
     else:
