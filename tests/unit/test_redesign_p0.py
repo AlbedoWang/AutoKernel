@@ -73,3 +73,29 @@ def test_stress_check_does_not_depend_on_tensor_names():
     unstable = {"O": rsum("k", plain * v) * inv(rsum("k", plain))}
     ok64, ok32, _ = equivalent(stable, unstable, input_tensors(stable), kg.axes, kg.order)
     assert ok64 and not ok32
+
+
+def test_general_family_from_provider_round_trips_through_the_store(tmp_path):
+    """B1: the family a priced general-engine entry carries is the family the store's correction is looked up by"""
+    import math
+    import os
+    os.environ.setdefault("AK_MACHINE", "h100x8")
+    from autokernel.mesh.ir import Tiling
+    from autokernel.price import machine as PM
+    from autokernel.search.boundary import Kappa, windows
+    from autokernel.search.providers import GenProvider
+    from autokernel.workloads.registry import workload
+    m, _ = PM.load("h100x8")
+    g, _ = workload(dict(kind="single", case="C3", shape=dict(M=64, H=1024), world=8, mesh=[8]))
+    w = next(w for w in windows(g, max_ops=1) if w.ops == ("norm",))
+    k = Kappa(w, {"norm": Tiling("mesh", "norm", ())}, {}, {})
+    path = str(tmp_path / "prices.jsonl")
+    first = GenProvider(m, only_general=True, prices=PriceStore(path)).price(g, k)
+    assert first is not None and isinstance(first.family_key, str) and first.family_key.startswith("general:")
+    store = PriceStore(path)
+    for i in range(8):                       # other kernels of the same family measured 4x slower than predicted
+        store.record_measurement(f"other{i}", first.family_key, 1e-6, 4e-6)
+    again = GenProvider(m, only_general=True, prices=PriceStore(path)).price(g, k)
+    ratio, n = PriceStore(path).ratio(first.family_key)
+    assert n == 8 and ratio > 1.5
+    assert math.isclose(again.price, first.price * ratio, rel_tol=1e-6)
