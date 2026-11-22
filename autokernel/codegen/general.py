@@ -10,6 +10,7 @@ The engine (correctness first; no performance work yet):
   * T4 uses native 16-byte global movers, groups contiguous fp32 EW statements into vector regions, keeps
     eligible direct inputs and internal results in registers, and reduces rows or columns through shared partials;
   * T2 covers direct bf16 sum stages with cp.async rings, swizzled ldmatrix reads and register accumulators;
+  * T3 keeps an MMA result and consecutive EW/row-RED/FOLD expressions in the warp fragment layout;
   * T0 MMA: per batch index and K block of 64, bf16 copies of A (M x K) and B (N x K) are staged and every warp runs
     mma.sync.m16n8k16 on its 16 x 8 output tiles, accumulating into the fp32 result (fragments loaded from smem);
   * split: each part writes its fields to the workspace, the last part to arrive (atomic counter, reset by it) merges
@@ -26,6 +27,7 @@ from dataclasses import replace
 
 from autokernel.codegen.fold import fold_sum_stmt, g_fn, merge_max_stmts, merge_sum_stmt, scale_expr
 from autokernel.codegen.mma_sync import HELPERS as MMA_SYNC_HELPERS, emit_stage as emit_mma_sync
+from autokernel.codegen.fragment import emit as emit_fragment
 from autokernel.codegen.selection import select, vector_width
 from autokernel.kernel.kir import DTYPE_BYTES
 from autokernel.kernel.tir import KProg, TStage
@@ -102,6 +104,7 @@ class Emitter:
         self.tiles = {id(st): tile for st, tile in zip(P.all_stmts(), self.selection.tiles)}
         flat = list(P.all_stmts())
         self.contractions = {id(flat[c["start"]]): c for c in self.selection.contractions}
+        self.fragments = {id(flat[f["start"]]): f for f in self.selection.fragments}
         self.groups = {id(flat[start]): flat[start:end] for start, end in self.selection.groups}
         self.registers = set(self.selection.registers)
         self.inline_loads = {flat[i].out.name: flat[i] for i in self.selection.loads}
@@ -206,6 +209,11 @@ class Emitter:
         for st in stmts:
             if skip:
                 skip -= 1
+                continue
+            fragment = self.fragments.get(id(st))
+            if fragment:
+                self.s_MMA(st, ctx, ind, fragment)
+                skip = fragment["end"] - fragment["start"] - 1
                 continue
             group = self.groups.get(id(st))
             if group:
@@ -584,7 +592,7 @@ class Emitter:
         self.sync(ind + 1)
         self.emit("}", ind)
 
-    def s_MMA(self, st, ctx, ind):
+    def s_MMA(self, st, ctx, ind, fragment=None):
         o = st.out
         A, B = st.args
         k = st.attr["k"]
@@ -597,6 +605,7 @@ class Emitter:
         N = math.prod(sb[a] for a in Na) if Na else 1
         K = sa[k]
         Mp, Np = (M + 15) // 16 * 16, (N + 7) // 8 * 8
+        Bp = (N + 15) // 16 * 16 if fragment else Np
         Kb = min(KB, (K + 15) // 16 * 16)
         nb = math.prod(so[a] for a in batch) if batch else 1
 
@@ -606,9 +615,15 @@ class Emitter:
                 self.emit(f"const int c_{a} = r2_ % {shp[a]}; r2_ /= {shp[a]};", ind2)
             self.emit("(void)r2_;", ind2)
         # zero the result
-        self.elem_loop(o.axes, so, ind, lambda j: self.emit(f"{self.ref(o)} = 0.f;", j))
+        if not fragment:
+            self.elem_loop(o.axes, so, ind, lambda j: self.emit(f"{self.ref(o)} = 0.f;", j))
         self.emit(f"for (int bi = 0; bi < {nb}; ++bi) {{", ind)
         decompose(batch, so, "bi", ind + 1)
+        if fragment:
+            self.emit(f"float FR_{o.name}[{fragment['slots']}][4];", ind + 1)
+            self.emit("#pragma unroll", ind + 1)
+            self.emit(f"for (int j = 0; j < {fragment['slots']}; ++j) "
+                      f"FR_{o.name}[j][0] = FR_{o.name}[j][1] = FR_{o.name}[j][2] = FR_{o.name}[j][3] = 0.f;", ind + 1)
         self.emit(f"for (int k0 = 0; k0 < {K}; k0 += {Kb}) {{", ind + 1)
         j = ind + 2
         # stage A (M x Kb, bf16, row-major) and B (N x Kb) with zero padding
@@ -621,7 +636,7 @@ class Emitter:
         self.emit("}", j + 1)
         self.emit("As[e] = __float2bfloat16(v);", j + 1)
         self.emit("}", j)
-        self.emit(f"for (int e = threadIdx.x; e < {Np * Kb}; e += {self.nt}) {{", j)
+        self.emit(f"for (int e = threadIdx.x; e < {Bp * Kb}; e += {self.nt}) {{", j)
         self.emit(f"const int n = e / {Kb}, kk = e % {Kb}; float v = 0.f;", j + 1)
         self.emit(f"if (n < {N} && k0 + kk < {K}) {{", j + 1)
         decompose(Na, sb, "n", j + 2)
@@ -632,34 +647,49 @@ class Emitter:
         self.sync(j)
         # warps over 16 x 8 output tiles
         mt, nt = Mp // 16, Np // 8
-        self.emit(f"for (int t = threadIdx.x / 32; t < {mt * nt}; t += {self.nw}) {{", j)
+        if fragment:
+            self.emit("#pragma unroll", j)
+            self.emit(f"for (int slot = 0; slot < {fragment['slots']}; ++slot) {{", j)
+            self.emit(f"const int t = threadIdx.x / 32 + slot * {self.nw}; if (t >= {mt * nt}) continue;", j + 1)
+        else:
+            self.emit(f"for (int t = threadIdx.x / 32; t < {mt * nt}; t += {self.nw}) {{", j)
         self.emit(f"const int m0 = (t / {nt}) * 16, n0 = (t % {nt}) * 8;", j + 1)
         self.emit("const int lane = threadIdx.x & 31, gid = lane >> 2, tig = lane & 3;", j + 1)
-        self.emit("float d[4] = {0.f, 0.f, 0.f, 0.f};", j + 1)
+        self.emit(f"float* d = FR_{o.name}[slot];" if fragment else "float d[4] = {0.f, 0.f, 0.f, 0.f};", j + 1)
         self.emit(f"for (int kq = 0; kq < {Kb}; kq += 16) {{", j + 1)
-        self.emit(f"const uint32_t a0 = *(const uint32_t*)&As[(m0 + gid) * {Kb} + kq + tig * 2];", j + 2)
-        self.emit(f"const uint32_t a1 = *(const uint32_t*)&As[(m0 + gid + 8) * {Kb} + kq + tig * 2];", j + 2)
-        self.emit(f"const uint32_t a2 = *(const uint32_t*)&As[(m0 + gid) * {Kb} + kq + tig * 2 + 8];", j + 2)
-        self.emit(f"const uint32_t a3 = *(const uint32_t*)&As[(m0 + gid + 8) * {Kb} + kq + tig * 2 + 8];", j + 2)
-        self.emit(f"const uint32_t b0 = *(const uint32_t*)&Bs[(n0 + gid) * {Kb} + kq + tig * 2];", j + 2)
-        self.emit(f"const uint32_t b1 = *(const uint32_t*)&Bs[(n0 + gid) * {Kb} + kq + tig * 2 + 8];", j + 2)
-        self.emit("asm volatile(\"mma.sync.aligned.m16n8k16.row.col.f32.bf16.bf16.f32 {%0,%1,%2,%3}, {%4,%5,%6,%7}, "
-                  "{%8,%9}, {%0,%1,%2,%3};\\n\" : \"+f\"(d[0]), \"+f\"(d[1]), \"+f\"(d[2]), \"+f\"(d[3]) : "
-                  "\"r\"(a0), \"r\"(a1), \"r\"(a2), \"r\"(a3), \"r\"(b0), \"r\"(b1));", j + 2)
+        if fragment:
+            self.emit("uint32_t af[4], bf[4];", j + 2)
+            self.emit(f"ak_ldm4<false>(af, As + (m0 + (lane & 7) + (((lane >> 3) & 1) << 3)) * {Kb} + kq + (lane >> 4) * 8);", j + 2)
+            self.emit(f"ak_ldm4<false>(bf, Bs + (n0 / 16 * 16 + (lane & 7) + ((lane >> 4) << 3)) * {Kb} + kq + ((lane >> 3) & 1) * 8);", j + 2)
+            self.emit("ak_mma(d, af, bf[(n0 & 8) ? 2 : 0], bf[(n0 & 8) ? 3 : 1]);", j + 2)
+        else:
+            self.emit(f"const uint32_t a0 = *(const uint32_t*)&As[(m0 + gid) * {Kb} + kq + tig * 2];", j + 2)
+            self.emit(f"const uint32_t a1 = *(const uint32_t*)&As[(m0 + gid + 8) * {Kb} + kq + tig * 2];", j + 2)
+            self.emit(f"const uint32_t a2 = *(const uint32_t*)&As[(m0 + gid) * {Kb} + kq + tig * 2 + 8];", j + 2)
+            self.emit(f"const uint32_t a3 = *(const uint32_t*)&As[(m0 + gid + 8) * {Kb} + kq + tig * 2 + 8];", j + 2)
+            self.emit(f"const uint32_t b0 = *(const uint32_t*)&Bs[(n0 + gid) * {Kb} + kq + tig * 2];", j + 2)
+            self.emit(f"const uint32_t b1 = *(const uint32_t*)&Bs[(n0 + gid) * {Kb} + kq + tig * 2 + 8];", j + 2)
+            self.emit("asm volatile(\"mma.sync.aligned.m16n8k16.row.col.f32.bf16.bf16.f32 {%0,%1,%2,%3}, {%4,%5,%6,%7}, "
+                      "{%8,%9}, {%0,%1,%2,%3};\\n\" : \"+f\"(d[0]), \"+f\"(d[1]), \"+f\"(d[2]), \"+f\"(d[3]) : "
+                      "\"r\"(a0), \"r\"(a1), \"r\"(a2), \"r\"(a3), \"r\"(b0), \"r\"(b1));", j + 2)
         self.emit("}", j + 1)
-        self.emit("for (int q = 0; q < 4; ++q) {", j + 1)
-        self.emit("const int m = m0 + gid + (q >= 2 ? 8 : 0), n = n0 + tig * 2 + (q & 1);", j + 2)
-        self.emit(f"if (m < {M} && n < {N}) {{", j + 2)
-        decompose(Ma, sa, "m", j + 3)
-        self.emit("{", j + 3)
-        decompose(Na, sb, "n", j + 4)
-        self.emit(f"{self.ref(o)} += d[q];", j + 4)
-        self.emit("}", j + 3)
-        self.emit("}", j + 2)
-        self.emit("}", j + 1)
+        if not fragment:
+            self.emit("for (int q = 0; q < 4; ++q) {", j + 1)
+            self.emit("const int m = m0 + gid + (q >= 2 ? 8 : 0), n = n0 + tig * 2 + (q & 1);", j + 2)
+            self.emit(f"if (m < {M} && n < {N}) {{", j + 2)
+            decompose(Ma, sa, "m", j + 3)
+            self.emit("{", j + 3)
+            decompose(Na, sb, "n", j + 4)
+            self.emit(f"{self.ref(o)} += d[q];", j + 4)
+            self.emit("}", j + 3)
+            self.emit("}", j + 2)
+            self.emit("}", j + 1)
         self.emit("}", j)
         self.sync(j)
         self.emit("}", ind + 1)
+        if fragment:
+            region = list(self.P.all_stmts())[fragment["start"]:fragment["end"]]
+            emit_fragment(self, fragment, region, ctx, ind + 1)
         self.emit("}", ind)
 
     def s_FOLD(self, st, ctx, ind):
@@ -675,14 +705,7 @@ class Emitter:
             self.emit(f"float* {sc} = (float*)(SX + {self.scratch_scale(o)});", ind)
             self.elem_loop(o.axes, self.shape[o.name], ind, body)
             self.sync(ind)
-            for c in st.attr["coupled"]:
-                cv = self.field_val[c]
-                mst = self.strides(o)
-                proj = " + ".join(f"c_{a} * {mst[a]}" for a in o.axes) or "0"
-                self.elem_loop(cv.axes, self.shape[cv.name], ind,
-                               lambda j, cv=cv, proj=proj: self.emit(f"{self.ref(cv)} *= {sc}[{proj}];", j))
-            if st.attr["coupled"]:
-                self.sync(ind)
+            self.rescale_fields(st, ind)
         else:
             nrm = st.attr.get("norm")
 
@@ -692,6 +715,18 @@ class Emitter:
                 else:
                     self.emit(fold_sum_stmt(self.ref(o), self.ref(v)), j)
             self.elem_loop(o.axes, self.shape[o.name], ind, body)
+            self.sync(ind)
+
+    def rescale_fields(self, st, ind, fixed=()):
+        o = st.out
+        mst = self.strides(o)
+        proj = " + ".join(f"c_{a} * {mst[a]}" for a in o.axes) or "0"
+        for name in st.attr.get("coupled", ()):
+            cv = self.field_val[name]
+            axes = tuple(a for a in cv.axes if a not in fixed)
+            self.elem_loop(axes, self.shape[cv.name], ind,
+                           lambda j, cv=cv: self.emit(f"{self.ref(cv)} *= SC_{o.name}[{proj}];", j))
+        if st.attr.get("coupled"):
             self.sync(ind)
 
     def scratch_scale(self, o):
@@ -979,7 +1014,7 @@ __device__ __forceinline__ void ak_st(float* p, long long i, float v) {{ p[i] = 
 __device__ __forceinline__ void ak_acc(__nv_bfloat16* p, long long i, float v) {{ p[i] = __float2bfloat16(__bfloat162float(p[i]) + v); }}
 __device__ __forceinline__ void ak_acc(__half* p, long long i, float v) {{ p[i] = __float2half(__half2float(p[i]) + v); }}
 __device__ __forceinline__ void ak_acc(float* p, long long i, float v) {{ p[i] += v; }}
-{MMA_SYNC_HELPERS if self.contractions else ''}
+{MMA_SYNC_HELPERS if self.contractions or self.fragments else ''}
 
 __device__ __noinline__ void body(const AkP& p, int u_arg) {{
   extern __shared__ __align__(16) float S[];

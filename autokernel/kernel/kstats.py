@@ -281,7 +281,8 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
     registers = set(selection.registers)
     inline_loads = {flat[i].out.name: flat[i] for i in selection.loads}
     contractions = {id(flat[c["start"]]): c for c in selection.contractions}
-    if any(tile not in ("T0", "T2", "T4") for tile in selection.tiles):
+    fragments = {id(flat[f["start"]]): f for f in selection.fragments}
+    if any(tile not in ("T0", "T2", "T3", "T4") for tile in selection.tiles):
         raise ValueError("statistics require a cost rule for each selected instruction tile")
     grid = {a: kg.axes[a] // t for a, t in program.grid}
     P = math.prod(grid.values())
@@ -340,12 +341,71 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
         if sources:
             rows[-1]["operands"] = sources
 
+    def fragment_region(f, ext, units, repeats):
+        nonlocal rescale
+        region = flat[f["start"]:f["end"]]
+        mma = region[0]
+        for st in region:
+            if st.out is not None:
+                shape(st.out, ext)
+        batches = math.prod(ext[a] for a in f["batch"])
+        M, N, K, mp, np, kb = (f[key] for key in ("M", "N", "K", "mp", "np", "kb"))
+        bp, chunks = math.ceil(N / 16) * 16, math.ceil(K / kb)
+        blocks = (mp // 16) * (np // 8)
+        workers = min(threads, blocks * 32)
+        issued = blocks * chunks * (kb // 16)
+        flops = batches * issued * 2 * 16 * 8 * 16
+        shared = batches * ((M + N) * K * 4 + chunks * (mp + bp) * kb * 2 + issued * 32 * 8 * 4)
+        record("MMA", units, repeats, workers, smem_bytes=shared, mma_flops=flops,
+               ew_ops=batches * chunks * (mp + bp) * kb, tile="T2")
+        dots.append(Dot(None, f["ma"], f["na"], f["batch"], mma.attr["k"], False, M, N, K, batches,
+                        flops * repeats * units / P, 2 * M * N * K * batches * repeats * units / P))
+        produced = {mma.out.name: mma.out}
+        for st in region[1:]:
+            if st.op == "CONST":
+                constants.add(st.out.name)
+                continue
+            n = elements(st.out, ext)
+            if st.op == "EW":
+                # Row fragments are replicated across the quad and the column tiles so the following
+                # matrix expressions can broadcast them without shared-memory traffic.
+                count = n if st.out.axes == mma.out.axes else n * 4 * (np // 8)
+                reads = sum(size(a) for a in st.args if a.name not in produced)
+                fn = st.attr["fn"]
+                record("EW", units, repeats, workers, smem_bytes=count * reads,
+                       ew_ops=0 if fn in SFU_FNS else count, sfu_ops=count * SFU_FNS.get(fn, 0), tile="T3")
+                produced[st.out.name] = st.out
+            elif st.op == "RED":
+                # Quad reduction of each 16x8 fragment, followed by the same row's column-tile partials.
+                shared = batches * blocks * (16 * 4 + 64 * (np // 8) * 4)
+                work = batches * (M * N + blocks * (128 + 64 * (np // 8)))
+                record("RED", units, repeats, workers, smem_bytes=shared, ew_ops=work, tile="T3")
+                produced[st.out.name] = st.out
+            elif st.op == "FOLD":
+                if st.attr["kind"] == "max":
+                    record("FOLD", units, repeats, workers, smem_bytes=12 * n, ew_ops=2 * n, sfu_ops=n, tile="T3")
+                    for name in st.attr.get("coupled", ()):
+                        nc = elements(fields[name], ext)
+                        record("FOLD", units, repeats, nc, smem_bytes=12 * nc, ew_ops=nc, tile="T3")
+                        rescale += units * repeats * nc
+                else:
+                    record("FOLD", units, repeats, workers,
+                           smem_bytes=n * (8 + (4 if st.attr.get("norm") else 0)), ew_ops=n, tile="T3")
+        for name, v in produced.items():
+            if name not in f["registers"]:
+                record("EW", units, repeats, workers, smem_bytes=elements(v, ext) * 4, tile="T3")
+
     def statements(stmts, ext, units, repeats):
         nonlocal out_tile, output_bytes, rescale
         skip = 0
         for st in stmts:
             if skip:
                 skip -= 1
+                continue
+            fragment = fragments.get(id(st))
+            if fragment:
+                fragment_region(fragment, ext, units, repeats)
+                skip = fragment["end"] - fragment["start"] - 1
                 continue
             group = groups.get(id(st))
             if group:
@@ -520,7 +580,8 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
                   total("sfu_ops"), rescale, 0, smem, 0, program.split[1] if program.split else 1, ws_bytes,
                   bool(program.stages), meta=dict(stages=1, threads=threads, tiles=rows, persistent=program.persistent,
                                                  gm=program.gm,
-                                                 regs=max([40 + (10 if dots else 0)] + [c["regs"] for c in selection.contractions])))
+                                                 regs=max([40 + (10 if dots else 0)] + [c["regs"] for c in selection.contractions]
+                                                          + [f["regs"] for f in selection.fragments])))
 
 
 def stage_uses(plan):

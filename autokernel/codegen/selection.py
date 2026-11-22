@@ -5,6 +5,7 @@ import math
 from dataclasses import dataclass
 
 from autokernel.codegen.mma_sync import match as match_mma_sync
+from autokernel.codegen.fragment import match as match_fragment
 from autokernel.kernel.kir import DTYPE_BYTES, SMEM_BYTES
 from autokernel.kernel.tir import TVal
 from autokernel.mesh.ir import Unsupported
@@ -24,6 +25,7 @@ class Selection:
     smem: int
     ws_floats: int
     contractions: tuple = ()       # selected whole-stage T2 covers, operand rings and register accumulators
+    fragments: tuple = ()          # MMA result and consecutive T3 statements over its register layout
 
 
 def vector_width(group, kg, loads):
@@ -186,6 +188,36 @@ def select(program):
                 names.append(st.attr["norm"])
         for name in names:
             uses.setdefault(name, set()).add(id(st))
+    threads = 128 * int(program.cta.get("consumer_wgs", 1)) if program.cta is not None else 128
+    contractions = tuple(c for s in _stages(program)
+                         if (c := match_mma_sync(s, program, shapes, uses, index, threads)) is not None)
+    fields = {f.name: f for s in _stages(program) for f in s.fields}
+    fragments = []
+    for i, st in enumerate(flat):
+        if st.op != "MMA" or fragments and i < fragments[-1]["end"]:
+            continue
+        block, position = blocks[id(st)]
+        c = match_fragment(block, position, shapes, fields, uses, index, threads)
+        if c is not None:
+            fragments.append(c)
+    # Covers are selected with their own allocations. No alternative changes KProg geometry or semantics.
+    for cs, fs in ((contractions, fragments), (contractions, ()), ((), fragments)):
+        covered = {i for c in cs for i in range(c["start"], c["end"])}
+        fs = tuple(f for f in fs if not any(i in covered for i in range(f["start"], f["end"])))
+        if not cs and not fs:
+            continue
+        claimed = covered | {i for f in fs for i in range(f["start"], f["end"])}
+        gs = [g for g in groups if not any(index[id(st)] in claimed for st in g)]
+        registers, loads = _vector_placement(flat, tiles, gs, uses, blocks, index)
+        try:
+            return _allocate(program, flat, index, shapes, tiles, gs, registers, loads, cs, fs, threads)
+        except Unsupported:
+            pass
+    registers, loads = _vector_placement(flat, tiles, groups, uses, blocks, index)
+    return _allocate(program, flat, index, shapes, tiles, groups, registers, loads, (), (), threads)
+
+
+def _vector_placement(flat, tiles, groups, uses, blocks, index):
     registers = set()
     loads = set()
     direct = {st.out.name: st for st in flat if st.op == "LOAD" and st.out.dtype == "fp32"
@@ -206,20 +238,10 @@ def select(program):
                 continue
             loads.add(index[id(load)])
             registers.add(name)
-    threads = 128 * int(program.cta.get("consumer_wgs", 1)) if program.cta is not None else 128
-    contractions = tuple(c for s in _stages(program)
-                         if (c := match_mma_sync(s, program, shapes, uses, index, threads)) is not None)
-    # Ring resources belong to instruction selection. A rejected T2 cover leaves the original KProg
-    # geometry intact; the explicit T0/T4 cover remains available with its own allocation and price.
-    if contractions:
-        try:
-            return _allocate(program, flat, index, shapes, tiles, groups, registers, loads, contractions, threads)
-        except Unsupported:
-            pass
-    return _allocate(program, flat, index, shapes, tiles, groups, registers, loads, (), threads)
+    return registers, loads
 
 
-def _allocate(program, flat, index, shapes, tiles, groups, registers, loads, contractions, threads):
+def _allocate(program, flat, index, shapes, tiles, groups, registers, loads, contractions, fragments, threads):
     tiles, registers = list(tiles), set(registers)
     ring_values = set()
     for c in contractions:
@@ -229,13 +251,18 @@ def _allocate(program, flat, index, shapes, tiles, groups, registers, loads, con
                 ring_values.add(flat[i].out.name)
             elif flat[i].op == "MMA":
                 registers.add(flat[i].out.name)
+    for f in fragments:
+        registers.update(f["registers"])
+        tiles[f["start"]] = "T2"
+        for i in range(f["start"] + 1, f["end"]):
+            tiles[i] = "T3"
     split_stages = [s for s in program.stages if program.split and s.axis == program.split[0]]
     if len(split_stages) > 1:
         raise Unsupported("one split merge per kernel")
-    last = _last_use(program, groups)
+    last = _last_use(program, list(groups) + [flat[f["start"]:f["end"]] for f in fragments])
     offsets, live, free = {}, {}, []
     seq, top = 0, 0
-    scratch = max((c["depth"] * c["stage_bytes"] for c in contractions), default=0)
+    scratch = max([0] + [c["depth"] * c["stage_bytes"] for c in contractions] + [f["scratch"] for f in fragments])
 
     def alloc(value, ext):
         nonlocal top, free
@@ -308,4 +335,4 @@ def _allocate(program, flat, index, shapes, tiles, groups, registers, loads, con
         ws_floats = sum(math.prod(shapes[f.name].values()) for f in split_stages[0].fields) * program.split[1] * n_tiles
     spans = tuple(sorted((index[id(g[0])], index[id(g[-1])] + 1) for g in groups))
     return Selection(tuple(tiles), spans, tuple(sorted(registers)), tuple(sorted(loads)), threads, offsets, shapes,
-                     top, scratch, smem, ws_floats, contractions)
+                     top, scratch, smem, ws_floats, contractions, tuple(fragments))
