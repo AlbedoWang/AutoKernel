@@ -66,7 +66,7 @@ def _passes(o, st, gm, l2_bytes):
     return float(tm * st.grid_counts[a2])
 
 
-MODEL_REV = 3     # bump when kernel_time changes: family ratios (measured / predicted) only use rows of this revision
+MODEL_REV = 4     # bump when kernel_time changes: family ratios (measured / predicted) only use rows of this revision
 
 
 def kernel_time(plan: KernelPlan, m, arch_name="sm90", feas=None, spec=None):
@@ -159,14 +159,14 @@ def kernel_time(plan: KernelPlan, m, arch_name="sm90", feas=None, spec=None):
 
 
 def _program_time(spec, m, arch_name):
-    """Analytic T0 tile costs: direct loads, shared intermediates, synchronous MMA, one launch.
+    """Analytic selected-tile costs: direct loads, shared intermediates, synchronous MMA, one launch.
 
     Uses the machine's existing rates and the emitted operations; no TMA bandwidth, WGMMA efficiency,
     pipeline overlap, causal skipping, or extra split-merge launch is credited to this selection.
     Register pressure remains an estimate until compiler resources are available.
     """
     from autokernel.mesh.ir import Illegal, Unsupported
-    if any(tile != "T0" for tile in spec["selection"]["tiles"]):
+    if any(tile not in ("T0", "T4") for tile in spec["selection"]["tiles"]):
         raise Unsupported("missing cost rule for selected instruction tile")
     st = KStats(**spec["stats"])
     operands = [Operand(**o) for o in st.operands]
@@ -184,7 +184,7 @@ def _program_time(spec, m, arch_name):
     detail = dict.fromkeys(("t_hbm", "t_l2", "t_smem", "t_mma", "t_ew", "t_cmp", "t_chain", "dram"), 0.0)
     tiles, body, loaded, dram_in, max_inflight = [], 0.0, 0.0, 0.0, 0.0
     for row in st.meta["tiles"]:
-        if row["tile"] != "T0":
+        if row["tile"] not in ("T0", "T4"):
             raise Unsupported(f"missing cost rule for {row['tile']}")
         units, repeats = row["units"], row["iters"]
         count = units * repeats

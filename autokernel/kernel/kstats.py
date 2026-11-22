@@ -267,15 +267,18 @@ def analyze(plan: KernelPlan, arch_name="sm90") -> KStats:
 
 
 def analyze_program(program, selection, smem, ws_bytes) -> KStats:
-    """T0 work from the selected statements, including explicit shared intermediates and loop repetitions.
+    """Work from the selected statements, including explicit shared intermediates and loop repetitions.
 
     Unlike graph statistics, this does not assume TMA, WGMMA, causal tile skipping, or a pipeline. Resource sizes
-    come from the emitter's allocation; counts describe generated operations before compiler optimization.
+    come from Selection's allocation; counts describe generated operations before compiler optimization.
     """
     from autokernel.kernel.tir import TVal
     kg = program.kg
-    choices = {id(st): tile for st, tile in zip(program.all_stmts(), selection.tiles)}
-    if any(tile != "T0" for tile in selection.tiles):
+    flat = list(program.all_stmts())
+    choices = {id(st): tile for st, tile in zip(flat, selection.tiles)}
+    groups = {id(flat[start]): flat[start:end] for start, end in selection.groups}
+    registers = set(selection.registers)
+    if any(tile not in ("T0", "T4") for tile in selection.tiles):
         raise ValueError("statistics require a cost rule for each selected instruction tile")
     grid = {a: kg.axes[a] // t for a, t in program.grid}
     P = math.prod(grid.values())
@@ -292,15 +295,46 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
     def size(value):
         return 0 if value.name in constants else DTYPE_BYTES[value.dtype]
 
-    def record(op, units, repeats, workers, loaded=0, out_bytes=0, smem_bytes=0, mma_flops=0, ew_ops=0, sfu_ops=0):
-        rows.append(dict(tile="T0", op=op, units=units, iters=repeats, workers=min(threads, workers),
+    def record(op, units, repeats, workers, loaded=0, out_bytes=0, smem_bytes=0, mma_flops=0, ew_ops=0, sfu_ops=0, tile="T0"):
+        rows.append(dict(tile=tile, op=op, units=units, iters=repeats, workers=min(threads, workers),
                          loaded=loaded, out_bytes=out_bytes, smem_bytes=smem_bytes, mma_flops=mma_flops,
                          ew_ops=ew_ops, sfu_ops=sfu_ops))
 
+    def vector_region(group, ext, units, repeats):
+        expressions = [s for s in group if s.op == "EW"]
+        red = group[-1] if group[-1].op == "RED" else None
+        for s in group:
+            shape(s.out, ext)
+        value = expressions[0].out
+        lane, n = value.axes[-1], elements(value, ext)
+        produced = {s.out.name for s in expressions}
+        args = {a.name: a for s in expressions for a in s.args if a.name not in produced and a.name not in constants}
+        shared = sum((n if lane in a.axes else n // 4) * size(a) for a in args.values())
+        shared += sum(n * size(s.out) for s in expressions if s.out.name not in registers)
+        ew = n * sum(s.attr["fn"] not in SFU_FNS for s in expressions)
+        sfu = n * sum(SFU_FNS.get(s.attr["fn"], 0) for s in expressions)
+        workers = n // 4
+        if red:
+            nr = elements(red.out, ext)
+            shared += nr * (size(red.out) + 8 * (threads // 32))
+            ew += n + nr * (5 * threads + 5 * 32)
+            workers = threads
+        record("RED" if red else "EW", units, repeats, workers, smem_bytes=shared, ew_ops=ew, sfu_ops=sfu, tile="T4")
+
     def statements(stmts, ext, units, repeats):
         nonlocal out_tile, output_bytes, rescale
+        skip = 0
         for st in stmts:
-            if choices[id(st)] != "T0":
+            if skip:
+                skip -= 1
+                continue
+            group = groups.get(id(st))
+            if group:
+                vector_region(group, ext, units, repeats)
+                skip = len(group) - 1
+                continue
+            tile = choices[id(st)]
+            if tile not in ("T0", "T4"):
                 raise ValueError(f"missing statistics for {choices[id(st)]}")
             if st.op == "LOOP":
                 stage(st.attr["stage"], ext, units, repeats)
@@ -326,15 +360,24 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
                 record("LOAD", units, repeats, n, loaded=n * es, smem_bytes=n * size(v))
                 rows[-1]["operand"] = len(operands) - 1
             elif st.op == "EW":
+                if tile == "T4":
+                    vector_region((st,), ext, units, repeats)
+                    continue
                 fn = st.attr["fn"]
                 reads = size(st.args[0]) if fn in ("concat", "restrict") else sum(size(a) for a in st.args)
                 record("EW", units, repeats, n, smem_bytes=n * (size(v) + reads),
                        ew_ops=0 if fn in SFU_FNS or fn in ("concat", "restrict") else n,
-                       sfu_ops=n * SFU_FNS.get(fn, 0))
+                       sfu_ops=n * SFU_FNS.get(fn, 0), tile=tile)
             elif st.op == "RED":
                 x = st.args[0]
                 k = shape(x, ext)[st.attr["along"]]
-                record("RED", units, repeats, n, smem_bytes=n * (k * size(x) + size(v)), ew_ops=n * k)
+                if tile == "T4":
+                    # Every warp reduces its partial with five shuffle steps; the first warp combines
+                    # the shared partials with five more. Rows reuse the same CTA and scratch.
+                    record("RED", units, repeats, threads, smem_bytes=n * (k * size(x) + size(v) + 8 * (threads // 32)),
+                           ew_ops=n * (k + 5 * threads + 5 * 32), tile=tile)
+                else:
+                    record("RED", units, repeats, n, smem_bytes=n * (k * size(x) + size(v)), ew_ops=n * k)
             elif st.op == "MMA":
                 a, b = st.args
                 k_axis = st.attr["k"]

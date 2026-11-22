@@ -12,6 +12,8 @@ from autokernel.mesh.ir import Unsupported
 @dataclass(frozen=True)
 class Selection:
     tiles: tuple                   # one tile choice per KProg.all_stmts() entry
+    groups: tuple                  # [start, end) statement ranges emitted as one vector region
+    registers: tuple               # values whose uses stay within one vector region
     threads: int
     offsets: dict                  # value name -> 4-byte-word offset in the shared arena
     shapes: dict                   # value name -> named-axis tile extents
@@ -31,14 +33,15 @@ def _stages(program):
         yield from visit(stage)
 
 
-def _last_use(program):
+def _last_use(program, groups):
     seq = 0
-    defs, uses, loops = {}, {}, []
+    defs, uses, loops, positions = {}, {}, [], {}
 
     def statements(stmts):
         nonlocal seq
         for st in stmts:
             seq += 1
+            positions[id(st)] = seq
             if st.out is not None and st.op != "FOLD":
                 defs.setdefault(st.out.name, seq)
             for arg in st.args:
@@ -76,25 +79,103 @@ def _last_use(program):
     for s in _stages(program):
         for f in s.fields:
             last[f.name] = math.inf
+    for group in groups:
+        end = positions[id(group[-1])]
+        for st in group:
+            for arg in st.args:
+                last[arg.name] = max(last.get(arg.name, 0), end)
     return last
 
 
 def select(program):
+    flat = list(program.all_stmts())
+    index = {id(st): i for i, st in enumerate(flat)}
     tiles = []
-    for statement in program.all_stmts():
+    for statement in flat:
         if statement.op not in {"CONST", "LOAD", "EW", "RED", "MMA", "FOLD", "LOOP", "STORE"}:
             raise Unsupported(f"no instruction tile for {statement.op}")
         tiles.append("T0")
+    shapes = {}
+
+    def collect(stmts, ext):
+        for st in stmts:
+            if st.out is not None and st.op not in ("CONST", "FOLD"):
+                shapes.setdefault(st.out.name, {a: ext[a] for a in st.out.axes})
+            if st.op == "LOOP":
+                collect_stage(st.attr["stage"], ext)
+            if st.op == "EW" and st.out.dtype == "fp32" and st.out.axes and st.attr["fn"] not in ("concat", "restrict"):
+                lane = st.out.axes[-1]
+                if shapes[st.out.name][lane] % 4 == 0 and all(
+                        a.dtype == "fp32" and (lane not in a.axes or a.axes[-1] == lane) for a in st.args):
+                    tiles[index[id(st)]] = "T4"
+            if st.op == "RED":
+                x, o, along = st.args[0], st.out, st.attr["along"]
+                if (x.dtype == o.dtype == "fp32" and x.axes[-1] == along and x.axes[:-1] == o.axes
+                        and shapes[x.name][along] % 4 == 0):
+                    tiles[index[id(st)]] = "T4"
+
+    def collect_stage(s, ext):
+        for f in s.fields:
+            shapes.setdefault(f.name, {a: ext[a] for a in f.axes})
+        collect(s.body, dict(ext, **{s.axis: s.tile}))
+        collect(s.post, ext)
+
+    for s in program.stages:
+        collect_stage(s, program.ext)
+    collect(program.epi, program.ext)
+    groups = []
+
+    def regions(stmts):
+        i = 0
+        while i < len(stmts):
+            st = stmts[i]
+            if st.op == "LOOP":
+                s = st.attr["stage"]
+                regions(s.body)
+                regions(s.post)
+            if st.op != "EW" or tiles[index[id(st)]] != "T4":
+                i += 1
+                continue
+            j = i + 1
+            while (j < len(stmts) and stmts[j].op == "EW" and tiles[index[id(stmts[j])]] == "T4"
+                   and stmts[j].out.axes == st.out.axes):
+                j += 1
+            if (j < len(stmts) and stmts[j].op == "RED" and tiles[index[id(stmts[j])]] == "T4"
+                    and stmts[j].args[0].axes == st.out.axes
+                    and stmts[j].args[0].name in {s.out.name for s in stmts[i:j]}):
+                j += 1
+            if j - i > 1:
+                groups.append(tuple(stmts[i:j]))
+            i = j
+
+    for s in program.stages:
+        regions(s.body)
+        regions(s.post)
+    regions(program.epi)
+    uses = {}
+    for st in flat:
+        names = [a.name for a in st.args]
+        if st.op == "FOLD":
+            names += [st.out.name, *st.attr.get("coupled", ())]
+            if st.attr.get("norm"):
+                names.append(st.attr["norm"])
+        for name in names:
+            uses.setdefault(name, set()).add(id(st))
+    registers = set()
+    for group in groups:
+        ids = {id(st) for st in group}
+        registers.update(st.out.name for st in group if st.op == "EW" and uses.get(st.out.name, set()) <= ids)
     split_stages = [s for s in program.stages if program.split and s.axis == program.split[0]]
     if len(split_stages) > 1:
         raise Unsupported("one split merge per kernel")
-    last = _last_use(program)
-    shapes, offsets, live, free = {}, {}, {}, []
+    last = _last_use(program, groups)
+    offsets, live, free = {}, {}, []
     seq, top, scratch = 0, 0, 0
+    threads = 128 * int(program.cta.get("consumer_wgs", 1)) if program.cta is not None else 128
 
     def alloc(value, ext):
         nonlocal top, free
-        if value.name in offsets:
+        if value.name in offsets or value.name in registers:
             return
         shp = shapes[value.name] = {a: ext[a] for a in value.axes}
         need = (max(1, math.prod(shp.values())) * DTYPE_BYTES[value.dtype] + 15) // 16 * 4
@@ -127,6 +208,8 @@ def select(program):
                 stage(st.attr["stage"], ext)
             elif st.op not in ("CONST", "STORE", "FOLD"):
                 alloc(st.out, ext)
+            if st.op == "RED" and tiles[index[id(st)]] == "T4":
+                scratch = max(scratch, 4 * (threads // 32))
             if st.op == "MMA":
                 a, b = st.args
                 k = st.attr["k"]
@@ -158,5 +241,5 @@ def select(program):
     if split_stages:
         n_tiles = math.prod(program.kg.axes[a] // t for a, t in program.grid if a != program.split[0])
         ws_floats = sum(math.prod(shapes[f.name].values()) for f in split_stages[0].fields) * program.split[1] * n_tiles
-    threads = 128 * int(program.cta.get("consumer_wgs", 1)) if program.cta is not None else 128
-    return Selection(tuple(tiles), threads, offsets, shapes, top, scratch, smem, ws_floats)
+    spans = tuple(sorted((index[id(g[0])], index[id(g[-1])] + 1) for g in groups))
+    return Selection(tuple(tiles), spans, tuple(sorted(registers)), threads, offsets, shapes, top, scratch, smem, ws_floats)
