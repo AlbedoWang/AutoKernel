@@ -286,7 +286,14 @@ def optional_ops(g):
 
 def optional_residents(g):
     extraction = getattr(g, "extraction", None)
-    return set(extraction.residents.values()) if extraction is not None else set()
+    if extraction is None:
+        return set()
+    derived = set(extraction.residents.values())
+    definitions = [g.definitions[t] for t in sorted(derived & g.definitions.keys())]
+    initializer_inputs = {node.name for node in walk(definitions) if isinstance(node, Tensor)} & g.params.keys()
+    updated = {op.inputs[0] for op in g.ops if op.phase == "opt"}
+    # A definition can read its primary values at initialization without keeping them in the step's arena.
+    return derived | initializer_inputs.difference(updated, g.outputs)
 
 
 def window_sources(g, names):

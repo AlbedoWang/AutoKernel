@@ -54,7 +54,9 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
     for op, idx in p.by_op.items():
         m.addConstr(gp.quicksum(x[i] for i in idx) == (use[op] if op in use else 1), name=f"cover[{op}]")
     extraction = getattr(g, "extraction", None)
-    mat = {w: m.addVar(vtype=GRB.BINARY, name=f"mat[{w}]") for w in optional_residents(g)}
+    mat = {w: m.addVar(vtype=GRB.BINARY, name=f"mat[{w}]") for w in sorted(optional_residents(g))}
+    derived = set(extraction.residents.values()) if extraction is not None else set()
+    primary_reads = {w: [] for w in mat if w not in derived}
     reuse = {}
     if extraction is not None:
         reuse = {a: m.addVar(vtype=GRB.BINARY, name=f"reuse[{a}]") for a, c in aliases.items()
@@ -251,6 +253,8 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
             elif t in g.params:
                 ri = next(jj for jj, lay in enumerate(p.resident[t]) if str(lay) == str(source))
                 m.addConstr(y[i] <= z[t, ri])
+                if t in primary_reads:
+                    primary_reads[t].append(y[i])
             elif g.producer(t) is not None:
                 prod = g.producer(t).name
                 m.addConstr(y[i] <= gp.quicksum(x[ci] for ci in p.by_op[prod]
@@ -311,6 +315,8 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
                     mem[s] += b * combine("or", [v for v, end in retained[i] if end >= s])
             if xf.phase == "fwd":
                 persist += b * combine("or", [v for v, end in retained[i] if end >= p.nfwd])
+    for w, readers in primary_reads.items():
+        m.addConstr(mat[w] <= gp.quicksum(readers), name=f"resident_read[{w}]")
     # A produced allocation exists at its production and while a selected reader still needs that physical
     # layout. Optional clones, coupled statistics and identity views use these same rows.
     checked = checked_tensors(g)

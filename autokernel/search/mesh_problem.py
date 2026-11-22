@@ -606,9 +606,16 @@ def _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail):
             mem[s] += b
     chosen = {n: p.cands[ci] for n, ci in pick.items()}
     optional = optional_ops(g)
-    if set(p.resident) - optional_residents(g) - res.keys():
+    optional_storage = optional_residents(g)
+    if set(p.resident) - optional_storage - res.keys():
         fail("a required resident tensor has no selected layout")
     if getattr(g, "extraction", None) is not None:
+        primary = optional_storage.intersection(res).difference(g.extraction.residents.values())
+        if primary:
+            reads = {source.tensor for xi in chosen_xfers if xi is not None
+                     for j, source in enumerate(p.xfers[xi].sources) if j != 0 or not p.xfers[xi].via_need}
+            if primary - reads:
+                fail(f"unread primary residents: {', '.join(sorted(primary - reads))}")
         try:
             g.extraction.check(pick, res, getattr(g, "recompute_aliases", {}))
         except ValueError as error:
