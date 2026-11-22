@@ -143,6 +143,81 @@ def _ren_key(k, mp):
     return "|".join(one(x) for x in k.split("|"))
 
 
+def _part_names(ren, data, names, index):
+    names = set(names)
+    graph = data.get("graph")
+    scoped = {}
+    if graph is not None:
+        generated = {t["name"] for t in graph["tensors"]} | {op["name"] for op in graph["ops"]}
+        suffix = f"_part{index}"
+        for name in generated - names:
+            scoped[name] = name[:-3] + suffix + "#rc" if name.endswith("#rc") else name + suffix
+        names.update(generated)
+    names.update(s["op"] for s in data.get("segments", ()))
+    names.update(p["tensor"] for f in data.get("frags", ()) for p in (*f["ins"], *f["outs"]))
+
+    def linked(name):
+        return scoped[name] if name in scoped else ren(name)
+
+    return linked, data, names
+
+
+def _stitch_graph(base, parts):
+    """Compose the saved part graphs in the model's forward and backward orders."""
+    from dataclasses import replace
+    from autokernel.mesh.egraph import Extraction
+    from autokernel.mesh.ir import Graph
+    from autokernel.mesh.serialize import graph_from_json
+    from autokernel.search.export import rename_tensors
+
+    g = Graph(base.name, base.mesh)
+    g.axes, g.tensors, g.params = dict(base.axes), dict(base.tensors), dict(base.params)
+    g.inputs, g.outputs = list(base.inputs), list(base.outputs)
+    g.saved, g.definitions = dict(base.saved), dict(base.definitions)
+    g.optional = dict(getattr(base, "optional", {}))
+    g.recompute_aliases = dict(getattr(base, "recompute_aliases", {}))
+    if hasattr(base, "meta"):
+        g.meta = base.meta
+    rows, extractions = [], []
+    for ren, data, names in parts:
+        if data.get("graph") is None:
+            op_names = {ren(n) for n in names}
+            rows.append([op for op in base.ops if op.name in op_names])
+            continue
+        local = graph_from_json(base, data["graph"])
+        mapping = {n: ren(n) for n in names if ren(n) != n}
+        for name, axis in local.axes.items():
+            if g.axes.setdefault(name, axis) != axis:
+                raise Illegal(f"{name}: incompatible axes in stitched graphs")
+        for name, tensor in local.tensors.items():
+            linked = replace(tensor, name=ren(name))
+            previous = g.tensors.setdefault(linked.name, linked)
+            if (previous.axes, previous.dtype) != (linked.axes, linked.dtype):
+                raise Illegal(f"{ren(name)}: incompatible tensor storage at a model boundary")
+        g.params.update(rename_tensors(local.params, mapping))
+        g.saved.update(rename_tensors(local.saved, mapping))
+        g.definitions.update(rename_tensors(local.definitions, mapping))
+        g.optional.update(rename_tensors(getattr(local, "optional", {}), mapping))
+        g.recompute_aliases.update(rename_tensors(getattr(local, "recompute_aliases", {}), mapping))
+        rows.append(rename_tensors(local.ops, mapping))
+        if local.extraction is not None:
+            extractions.append(rename_tensors(local.extraction, mapping))
+
+    g.ops = [op for phase in ("fwd", "bwd", "opt") for row in (reversed(rows) if phase == "bwd" else rows)
+             for op in row if op.phase == phase]
+    g._prod = {t: op for op in g.ops for t in op.outputs}
+    if len(g._prod) != sum(len(op.outputs) for op in g.ops) or len({op.name for op in g.ops}) != len(g.ops):
+        raise Illegal("stitched graphs contain duplicate operations or producers")
+    if extractions:
+        g.extraction = Extraction(outputs={n: v for ex in extractions for n, v in ex.outputs.items()},
+                                  inputs={n: v for ex in extractions for n, v in ex.inputs.items()},
+                                  sources={n: v for ex in extractions for n, v in ex.sources.items()},
+                                  residents={n: t for ex in extractions for n, t in ex.residents.items()},
+                                  leaves=frozenset(c for ex in extractions for c in ex.leaves),
+                                  required=frozenset(c for ex in extractions for c in ex.required))
+    return g
+
+
 def stitch(layer_plans, L, names, head=None, tail=None, g=None):
     """one plan JSON of the L-layer graph from per-layer plan JSONs (layer_plans[l] solved on its type's one-layer
     graph); names: every op / tensor / param name of the one-layer graph, or one such set per layer (layer types);
@@ -157,22 +232,27 @@ def stitch(layer_plans, L, names, head=None, tail=None, g=None):
         parts.insert(0, (end_rename(L, "head"), head[0], head[1]))
     if tail is not None:
         parts.append((end_rename(L, "tail"), tail[0], tail[1]))
-    # New optional nodes and their values are carried by the fixed segment map and fragment ports, even when
-    # callers enumerate `names` from the original workload graph (as solve_model does).
-    parts = [(ren, d, set(nl) | {s["op"] for s in d.get("segments", ())}
-              | {p["tensor"] for f in d.get("frags", ()) for p in (*f["ins"], *f["outs"])}) for ren, d, nl in parts]
-    optional = {ren(s["op"])[:-3] for ren, d, _ in parts for s in d.get("segments", ()) if s["op"].endswith("#rc")}
+    parts = [_part_names(ren, d, nl, i) for i, (ren, d, nl) in enumerate(parts)]
+    optional = {ren(s["op"])[:-3] for ren, d, _ in parts if d.get("graph") is None
+                for s in d.get("segments", ()) if s["op"].endswith("#rc")}
     if optional and g is not None:
         from autokernel.mesh.recompute import expand
         g = expand(g, optional)
     if any(d.get("frags") for _, d, _ in parts) and g is None:
         raise Illegal("stitch requires the whole graph to bind constructed fragments")
+    if any(d.get("graph") is not None for _, d, _ in parts):
+        if g is None:
+            raise Illegal("stitch requires the whole workload to compose saved graphs")
+        from autokernel.mesh.serialize import graph_to_json
+        g = _stitch_graph(g, parts)
+        out["graph"] = graph_to_json(g)
     pos = {n: i for i, n in enumerate(order(g))} if g is not None else {}
     for ren, d, nl in parts:
         mp = {n: ren(n) for n in nl if ren(n) != n}
         d = dict(d)
         d.pop("frags", None)                # link typed fragments below; renaming JSON would invalidate their digest
         d.pop("segments", None)
+        d.pop("graph", None)
         # keys that embed a tensor name: transfer realizations "<tensor>|<phase>|<layout>", kept transfers "<tensor>|<layout>"
         d["real"] = {_ren_key(k, mp): v for k, v in d.get("real", {}).items()}
         d["keep"] = [_ren_key(k, mp) for k in d.get("keep", [])]
@@ -188,8 +268,7 @@ def stitch(layer_plans, L, names, head=None, tail=None, g=None):
                 k["seg"] = pos[k["anchor"]]
             out["kernels"].append(k)
         out["programs"] += list(d.get("programs", []))
-        for t, v in d.get("output_layouts", {}).items():
-            out["output_layouts"][ren(t) if t in nl else t] = v
+        out["output_layouts"].update(d.get("output_layouts", {}))
 
     # the stream between the parts is interior: produced and consumed inside the model.  The model's own boundary:
     # without a head, its input X0 (and in a training step its output dX0_acc); without a tail, its output X{L} (and
@@ -244,6 +323,10 @@ def _link_frags(g, parts, plan, interior):
         at.update({op: k["seg"] for op in k["ops"]})
     linked, ops, retained = {}, [], {}
 
+    def native_identity(f):
+        tr = dict(f.body.args)["transfer"]
+        return tr.pattern == "identity" and tr.src == tr.dst
+
     def place(f, producer, first, last):
         real = Realization(*f.key[4])
         placement = xfer_place(producer, first, last, real, phases)
@@ -262,20 +345,38 @@ def _link_frags(g, parts, plan, interior):
             raise Illegal("fragment plan has no canonical segment map; re-export it before stitching")
         bind = lambda i: pos[ren(local[i]["op"])]
         mp = {n: ren(n) for n in names if ren(n) != n}
+
+        def bind_op(f):
+            seg = bind(f.place.seg)
+            args = dict(f.body.args)
+            steps = f.steps
+            members = args.get("members")
+            if members:
+                args["members"] = tuple(bind_op(m) for m in members)
+                if steps is not None:
+                    digests = {a.digest: b.digest for a, b in zip(members, args["members"])}
+                    steps = replace(steps, steps={r: tuple(replace(st, work=replace(st.work, frag=digests[st.work.frag]))
+                                                         if st.work is not None else st for st in row)
+                                                  for r, row in steps.steps.items()})
+            return replace(f, place=replace(f.place, seg=seg, issue=(seg,), live=(seg,)), steps=steps,
+                           body=replace(f.body, args=tuple(args.items())),
+                           buffers=tuple(replace(b, live=("seg", seg, seg)) if b.live[0] == "seg" else b for b in f.buffers))
+
         for payload in data["frags"]:
             old = frag_from_json(payload)
             f = rename_tensors(old, mp)
             if f.kind == "op":
-                def bind_op(f):
-                    seg = bind(f.place.seg)
-                    args = dict(f.body.args)
-                    if f.body.impl == "program":
-                        args["members"] = tuple(bind_op(m) for m in args["members"])
-                    return replace(f, place=replace(f.place, seg=seg, issue=(seg,), live=(seg,)),
-                                   body=replace(f.body, args=tuple(args.items())),
-                                   buffers=tuple(replace(b, live=("seg", seg, seg)) if b.live[0] == "seg" else b for b in f.buffers))
                 ops.append(bind_op(f))
                 continue
+            if f.body.impl == "routed":
+                call = dict(f.body.args)
+                if call["index_seg"] >= 0:
+                    call["index_seg"] = bind(call["index_seg"])
+                index_work = dict(old.body.args).get("index_work")
+                if index_work is not None:
+                    sub = rename_tensors(frag_from_json(index_work), mp)
+                    call["index_work"] = frag_to_json(place(sub, call["index_seg"], bind(sub.key[-2]), bind(sub.key[-1])))
+                f = replace(f, body=replace(f.body, args=tuple(call.items())))
             t, ph = f.key[:2]
             kept = any(k.split("|")[-2:] == [old.outs[0].tensor, str(old.outs[0].layout)] for k in data.get("keep", ()))
             if kept or max(old.place.live) > old.key[-1]:
@@ -287,7 +388,7 @@ def _link_frags(g, parts, plan, interior):
             # A part's artificial output check is an interface use. Interior streams leave the part at the
             # end of their own phase, rather than waiting for that part's trailing optimizer segments.
             exit_layout = data.get("output_layouts", {}).get(old.outs[0].tensor)
-            is_exit = prod is not None and ph == prod.phase and exit_layout is not None \
+            is_exit = (prod is None or ph == prod.phase) and exit_layout is not None \
                 and layout_from_json(old.outs[0].tensor, exit_layout) == old.outs[0].layout
             if is_exit and interior(t):
                 end = max(bind(i) for i, s in enumerate(local) if s["phase"] == ph)
@@ -300,9 +401,9 @@ def _link_frags(g, parts, plan, interior):
                 other = linked[key]
                 if other.body != f.body:
                     # An interface's identity input names the materialization supplied by its producer part.
-                    if dict(f.body.args)["transfer"].pattern == "identity":
+                    if native_identity(f):
                         f, other = other, f
-                    elif dict(other.body.args)["transfer"].pattern != "identity":
+                    elif not native_identity(other):
                         raise Illegal(f"conflicting constructed transfers at interface {t}@{f.outs[0].layout}")
                 f = place(f, f.key[-3], min(f.place.seg, other.place.seg), max(f.key[-1], other.key[-1]))
             linked[key] = f
@@ -318,8 +419,7 @@ def _link_frags(g, parts, plan, interior):
         delivery = deliveries.get(tr.tensor)
         if delivery is not None and linked[delivery].outs[0].layout == tr.src:
             source, supplier = delivery, linked[delivery]
-        if source == key or supplier is None or (dict(supplier.body.args)["transfer"].identity
-                                                and not any(b.name == "dst" for b in supplier.buffers)):
+        if source == key or supplier is None or native_identity(supplier):
             continue
         if supplier.place.seg > f.place.seg:
             raise Illegal(f"interface {tr.tensor}@{tr.src} lands after its consumer transfer")
@@ -330,5 +430,8 @@ def _link_frags(g, parts, plan, interior):
         linked[key] = f
         read_until = f.key[-1] if tr.identity and not any(b.name == "dst" for b in f.buffers) else f.place.seg
         retained[source] = max(retained.get(source, -1), read_until)
-        linked[source] = place(supplier, supplier.key[-3], supplier.place.seg, supplier.key[-1])
+        last = supplier.key[-1]
+        if dict(supplier.body.args)["transfer"].identity and not any(b.name == "dst" for b in supplier.buffers):
+            last = max(last, read_until)
+        linked[source] = place(supplier, supplier.key[-3], supplier.place.seg, last)
     return [frag_to_json(f) for f in (*linked.values(), *ops)]
