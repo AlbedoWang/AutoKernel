@@ -274,6 +274,7 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
     """
     from autokernel.kernel.tir import TVal
     from autokernel.codegen.selection import vector_width
+    from autokernel.codegen.wgmma import INDEXED_GROUP_LIMIT
     kg = program.kg
     flat = list(program.all_stmts())
     choices = {id(st): tile for st, tile in zip(flat, selection.tiles)}
@@ -286,6 +287,11 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
     if any(tile not in ("T0", "T1", "T2", "T3", "T4", "T5", "T6") for tile in selection.tiles):
         raise ValueError("statistics require a cost rule for each selected instruction tile")
     grid = {a: kg.axes[a] // t for a, t in program.grid}
+    indexed = program.indexed
+    if indexed is not None:
+        selected, = selection.contractions
+        for a, t in ((selected["m"], selected["BM"]), (selected["n"], selected["BN"])):
+            grid[a] = math.ceil(kg.axes[a] / t)
     P = math.prod(grid.values())
     threads = selection.threads
     rows, operands, dots, fields, shapes, constants = [], [], [], {}, {}, set()
@@ -531,10 +537,9 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
             else:
                 raise ValueError(f"missing T0 statistics for {st.op}")
 
-    def contraction(s, c, ext, units, repeats):
+    def contraction(s, c, ext, units, repeats, count):
         nonlocal out_tile, output_bytes
         tile = c.get("tile", "T2")
-        count = s.extent // s.tile
         batches = math.prod(ext[a] for a in c["batch"])
         loaded, shared, flops, workers, sources = 0, 0, 0, 0, []
         for layout in c["loads"]:
@@ -542,8 +547,13 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
             name, axes = load.attr["tensor"], tuple(load.attr["axes"])
             n = layout["rows"] * layout["cols"]
             fetched = n // layout.get("multicast", 1)
-            operands.append(Operand(name, axes, 2, "streamed", fetched, fetched * count * batches * repeats,
-                                    math.prod(kg.axes[a] for a in axes)))
+            full = math.prod(kg.axes[a] for a in axes)
+            if indexed is not None and indexed.axis in axes:
+                alignment = c["BK"] if c["along_k"] else c["BM"]
+                padded = math.ceil(kg.axes[indexed.axis] / alignment) * alignment
+                full = full // kg.axes[indexed.axis] * padded * kg.axes[indexed.group]
+            logical_axes = load.out.axes if indexed is not None else axes
+            operands.append(Operand(name, logical_axes, 2, "streamed", fetched, fetched * count * batches * repeats, full))
             ring_bytes = 2 * (n if tile == "T1" else layout["rp"] * layout["cp"])
             if layout.get("peer"):
                 record("LOAD", units, repeats * batches * count, 32 if tile == "T1" else threads,
@@ -586,9 +596,13 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
                 shared += issued * 32 * 8 * 4
                 workers = max(workers, (d["mp"] // 16) * (d["np"] // 16) * 32)
             flops += work
-            dots.append(Dot(None, d["ma"], d["na"], c["batch"], s.axis, False, d["M"], d["N"], s.tile, batches,
-                            work * batches * count * repeats * units / P,
-                            2 * d["M"] * d["N"] * s.tile * batches * count * repeats * units / P))
+            raw = 2 * d["M"] * d["N"] * s.tile * batches * count * repeats * units / P
+            batch_axes = c["batch"]
+            if indexed is not None:
+                batch_axes = (indexed.group,)
+                raw = 2 * math.prod(kg.axes[a] for a in (c["m"], c["n"], c["k"], indexed.group)) / P
+            dots.append(Dot(None, d["ma"], d["na"], batch_axes, s.axis, False, d["M"], d["N"], s.tile, batches,
+                            work * batches * count * repeats * units / P, raw))
         record("MMA", units, repeats * batches * count, workers, loaded=loaded, smem_bytes=shared,
                mma_flops=flops, tile=tile)
         rows[-1].update(operands=sources, pipeline=c["depth"], loop_iters=count)
@@ -598,10 +612,11 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
             fold = flat[d["fold"]]
             n = d["M"] * d["N"] * batches
             # Initial carried values enter registers once; final values leave once, including R-CONCAT state.
-            record("FOLD", units, repeats, 256 if tile == "T1" else (d["mp"] // 16) * (d["np"] // 16) * 32,
-                   smem_bytes=0 if fold.out.name in registers else 8 * n, ew_ops=n if tile == "T1" else 0, tile=tile)
-            if tile == "T1":
-                rows[-1]["compute_threads"] = 256
+            if indexed is None:  # indexed T1 starts with zero registers and stores the fragment directly
+                record("FOLD", units, repeats, 256 if tile == "T1" else (d["mp"] // 16) * (d["np"] // 16) * 32,
+                       smem_bytes=0 if fold.out.name in registers else 8 * n, ew_ops=n if tile == "T1" else 0, tile=tile)
+                if tile == "T1":
+                    rows[-1]["compute_threads"] = 256
             fields.setdefault(fold.out.name, fold.out)
         if "epilogue" in c:
             produced = {flat[d["fold"]].out.name for d in c["dots"]}
@@ -626,8 +641,12 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
                     accumulate = st.attr.get("mover") == "acc"
                     tma = i == c.get("tma_store")
                     out_tile = max(out_tile, n)
+                    index_bytes = 0
+                    if indexed is not None:
+                        n = math.prod(kg.axes[a] for a in st.args[0].axes) / units
+                        index_bytes = 2 * n if st.attr["mover"] == "indexed" else 0
                     output_bytes += units * repeats * n * es
-                    record("STORE", units, repeats, workers, loaded=n * es if accumulate else 0,
+                    record("STORE", units, repeats, workers, loaded=(n * es if accumulate else 0) + index_bytes,
                            out_bytes=n * es, ew_ops=n if accumulate else 0, tile="T5", smem_bytes=2 * n * es if tma else 0)
                     if tile == "T1":
                         rows[-1]["compute_threads"] = 256
@@ -704,12 +723,12 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
                 n = elements(v, ext)
                 record("FOLD", units, repeats, n, smem_bytes=4 * n)
         statements(s.pre, ext, units, repeats)
-        count = s.extent // s.tile
+        count = math.ceil(s.extent / s.tile) if indexed is not None else s.extent // s.tile
         iters += repeats * count
         if online_stage:
             online(s, selected, ext, units, repeats)
         elif selected:
-            contraction(s, selected, ext, units, repeats)
+            contraction(s, selected, ext, units, repeats, count)
         else:
             statements(s.body, dict(ext, **{s.axis: s.tile}), units, repeats * count)
         if split:
@@ -743,11 +762,15 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
     def total(key):
         return sum(r[key] * r["units"] * r["iters"] for r in rows)
     static = 4 if program.split and program.merge_site == "last_arriver" else 0
+    if indexed is not None:
+        static += 8 * INDEXED_GROUP_LIMIT
     spatial_grid = {a: n for a, n in grid.items() if not program.split or a != program.split[0]}
     return KStats(P, max(1, iters), spatial_grid, operands, output_bytes, out_tile, dots, total("ew_ops") - rescale,
                   total("sfu_ops"), rescale, 0, smem, static, program.split[1] if program.split else 1, ws_bytes,
-                  bool(program.stages), meta=dict(stages=1, threads=threads, tiles=rows, persistent=program.persistent,
-                                                 gm=program.gm, merge_site=program.merge_site, cluster_m=program.cluster_m,
+                  bool(program.stages), meta=dict(stages=1, threads=threads, tiles=rows,
+                                                 persistent=program.persistent or indexed is not None,
+                                                 gm=program.gm if indexed is None else 1,
+                                                 merge_site=program.merge_site, cluster_m=program.cluster_m,
                                                  regs=max([40 + (10 if dots else 0)] + [c["regs"] for c in selection.contractions]
                                                           + [f["regs"] for f in selection.fragments])))
 

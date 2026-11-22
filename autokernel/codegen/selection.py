@@ -9,7 +9,7 @@ from autokernel.codegen.fragment import match as match_fragment
 from autokernel.codegen.softmax import match as match_softmax
 from autokernel.codegen.softmax import with_tma as with_softmax_tma
 from autokernel.codegen.wgmma import match as match_wgmma
-from autokernel.codegen.wgmma import with_tma_store
+from autokernel.codegen.wgmma import match_indexed, with_tma_store
 from autokernel.kernel.kir import DTYPE_BYTES, SMEM_BYTES
 from autokernel.kernel.tir import TVal
 from autokernel.mesh.ir import Unsupported
@@ -106,9 +106,13 @@ def _last_use(program, groups):
 def select(program):
     if program.cluster_m not in (1, 2):
         raise Unsupported(f"unsupported M cluster size {program.cluster_m}")
-    if program.indexed is not None:
-        raise Unsupported("indexed axes require a runtime group range")
     flat = list(program.all_stmts())
+    index = {id(st): i for i, st in enumerate(flat)}
+    if program.indexed is not None:
+        indexed = match_indexed(program, index)
+        if indexed is None:
+            raise Unsupported("indexed axes need a T1 contraction and a matching row store")
+        return _allocate(program, flat, index, {}, ["T0"] * len(flat), (), (), (), (indexed,), (), 384)
     if program.merge_site == "kernel":
         if (not program.split or len(program.stages) != 1 or program.stages[0].axis != program.split[0]
                 or not program.stages[0].fields):
@@ -121,7 +125,6 @@ def select(program):
             raise Unsupported("a separate merge cannot share a Lamport launch epoch")
     elif program.merge_site != "last_arriver":
         raise Unsupported(f"unknown split merge site {program.merge_site}")
-    index = {id(st): i for i, st in enumerate(flat)}
     tiles = []
     for statement in flat:
         if statement.op not in {"CONST", "WAIT", "LOAD", "EW", "RED", "MMA", "FOLD", "LOOP", "STORE", "SIGNAL"}:

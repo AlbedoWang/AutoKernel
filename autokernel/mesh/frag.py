@@ -483,13 +483,15 @@ def op_frag(g, ops, tilings, edges, impl=None):
                         or tuple(math.prod(sizes[a] for a in g.leaf_axes(d)) for d in g.tensors[name].axes) != shape):
                     raise Illegal(f"{name}: multicast mover does not match its port geometry")
         elif spec.get("kind") == "grouped" and spec.get("indexed"):
+            from autokernel.codegen.wgmma import INDEXED_GROUP_LIMIT
+
             index = next((p for p in ins if p.tensor == spec["idx"]), None)
             if index is None or g.tensors[index.tensor].dtype not in ("int32", "int64"):
                 raise Illegal("indexed contraction needs an integer routing tensor")
             pairs = math.prod(tile_shape(g, index.layout))
             groups = spec["E_loc"]
             rows = pairs + groups * spec["align"]
-            if not 1 <= groups <= 512 or pairs < 1 or rows + spec["align"] >= 2**31:
+            if not 1 <= groups <= INDEXED_GROUP_LIMIT or pairs < 1 or rows + spec["align"] >= 2**31:
                 raise Illegal("indexed contraction exceeds the runtime group table or row range")
             packed = ((spec["A"], spec["M"]), (spec["B"], spec["N"])) if spec["a_mmajor"] else ((spec["X"], spec["K"]),)
             allocations.extend((f"grouped:rows:{name}", (rows, feat), "bf16", "local") for name, feat in dict(packed).items())

@@ -33,32 +33,36 @@ class GroupedError(ValueError):
 
 def grouped_spec(plan):
     """Bind a selected indexed KProg tile to the existing expert-sorted operand preparation."""
-    from autokernel.codegen.wgmma import match_indexed
+    from dataclasses import asdict
+
+    from autokernel.codegen.selection import select
+    from autokernel.kernel.kstats import analyze_program
     from autokernel.kernel.lower_plan import lower_plan
+    from autokernel.mesh.ir import Unsupported
 
     kg = plan.kg
     gm = getattr(kg, "grouped", None)
     if not gm:
         raise GroupedError("not a grouped kernel graph")
     program = lower_plan(plan)
-    tile = match_indexed(program)
-    if tile is None:
-        raise GroupedError("indexed T1 requires one BF16 contraction and a direct or inverse-row epilogue")
+    try:
+        selection = select(program)
+    except Unsupported as error:
+        raise GroupedError(str(error)) from error
+    tile, = selection.contractions
     along_k = tile["along_k"]
     sp = dict(kind="grouped", case=gm["case"], mode=MODE_DW if along_k else MODE_ROWS,
               idx=gm["idx"], out=tile["out"], E=gm["E"], E_loc=gm["E_loc"],
               rows_e=kg.axes[program.indexed.axis], has_tk=dict(gm["has_tk"]), expr="a", fields=[],
               a_mmajor=along_k, b_kmajor=tile["b_kmajor"], indexed=True,
-              **{key: tile[key] for key in ("BM", "BN", "BK", "STAGES")})
+              STAGES=tile["depth"], smem=selection.smem, selection=asdict(selection),
+              stats=asdict(analyze_program(program, selection, selection.smem, 0)),
+              **{key: tile[key] for key in ("BM", "BN", "BK")})
     sp["N"] = kg.axes[tile["n"]]
     if along_k:
         sp.update(A=tile["A"], B=tile["B"], M=kg.axes[tile["m"]])
-        outer = sp["M"]
     else:
         sp.update(X=tile["A"], W=tile["B"], K=kg.axes[tile["k"]])
-        outer = sp["K"]
-    if min(outer, sp["N"]) < 1 or outer % 8 or sp["N"] % 8:
-        raise GroupedError("feature sizes must be multiples of 8 (16-byte TMA rows)")
     sp["align"] = sp["BK"] if along_k else max(sp["BM"], sp["BK"])
     return sp
 

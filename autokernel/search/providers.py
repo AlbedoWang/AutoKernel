@@ -175,17 +175,18 @@ class GenProvider:
         from autokernel.price.steps import hook_time
         e = copy.copy(entry)
         e.plan = plan
-        if kind == "general":
+        selected = kind == "general" or (kind == "grouped" and "selection" in spec)
+        if selected:
             e.analytic, e.detail = kernel_time(plan, self.m, self.arch, spec=spec)
-            e.smem_bytes, e.ws_bytes = spec["smem"], 4 * spec["ws_floats"]
-            e.family_key = "general:" + "+".join(sorted(set(spec["selection"]["tiles"]))) + ":" + \
+            e.smem_bytes, e.ws_bytes = spec["smem"], 4 * spec.get("ws_floats", 0)
+            e.family_key = kind + ":" + "+".join(sorted(set(spec["selection"]["tiles"]))) + ":" + \
                 family_key(plan, plan.hooks, e.detail["regime"], _elems(plan.kg))
         elif plan is not entry.plan:
             feas = check(plan, self.arch, smem_sm=self.m.gpu.smem_sm)
             e.analytic, e.detail = kernel_time(plan, self.m, self.arch, feas)
             e.smem_bytes, e.ws_bytes = feas.smem, plan.ws_bytes
             e.family_key = family_key(plan, plan.hooks, e.detail["regime"], _elems(plan.kg))
-        if kind == "general" or plan is not entry.plan:
+        if selected or plan is not entry.plan:
             e.cache_key = _h(dict(parent=entry.cache_key, plan=plan.key(), kind=kind, selection=spec.get("selection")))
         kinds, W, chunks, args = e.hook_ctx
         if edges:
@@ -489,9 +490,8 @@ def codegen_spec(g, k, e):
     nd = len(_dots_of(p))
     outs = list(p.kg.outputs) + list(p.kg.stats)
     if getattr(p.kg, "grouped", None):
-        if not grouped_skeleton_executable(g, k, e):
-            return None
-        return "grouped", grouped_codegen(p)[1]
+        selected = None if why_not("grouped", k.modes) else grouped_codegen(p)
+        return ("grouped", selected[1]) if selected is not None else None
     try:
         if nd == 0 and ew_skeleton_executable(g, k, e):
             from autokernel.codegen.skeletons.ew import ew_spec

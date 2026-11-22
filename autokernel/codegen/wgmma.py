@@ -4,25 +4,33 @@ from __future__ import annotations
 import math
 
 from autokernel.codegen.mma_sync import emit_epilogue, match_contraction, match_epilogue
+from autokernel.kernel.kir import SMEM_BYTES
 
 EPI_N = 32  # the GEMM skeleton's BF16 store subtile width
+INDEXED_GROUP_LIMIT = 512  # ak_grouped.cuh: two shared int32 tables of this length
 
 
-def match_indexed(program):
+def _pipeline_bytes(stage_bytes, depth):
+    return math.ceil((stage_bytes + 16) * depth / 128) * 128
+
+
+def match_indexed(program, index):
     """Select a T1 contraction with a runtime group range on its M or K axis."""
     axis, group = program.indexed.axis, program.indexed.group
-    if (program.split or len(program.stages) != 1 or program.cta is None
+    if (program.split or program.cluster_m != 1 or len(program.stages) != 1 or program.cta is None
             or program.cta.get("pattern") not in ("coop", "coop_pp")
-            or int(program.cta.get("consumer_wgs", 1)) != 2 or dict(program.grid).get(group) != 1):
+            or int(program.cta.get("consumer_wgs", 1)) != 2 or dict(program.grid).get(group) != 1
+            or not 1 <= program.kg.axes[group] <= INDEXED_GROUP_LIMIT):
         return None
     stage = program.stages[0]
-    if (stage.post or len(stage.fields) != 1 or stage.fields[0].init != 0.0
+    if (stage.pre or stage.post or len(stage.fields) != 1 or stage.fields[0].init != 0.0
             or [st.op for st in stage.body] != ["LOAD", "LOAD", "MMA", "FOLD"]
             or len(program.epi) != 1 or program.epi[0].op != "STORE"):
         return None
     lhs, rhs, mma, fold = stage.body
     store = program.epi[0]
     if (mma.attr["k"] != stage.axis or set(mma.args) != {lhs.out, rhs.out}
+            or any(st.attr.get("mover", "direct") != "direct" for st in (lhs, rhs))
             or fold.attr["kind"] != "sum" or fold.attr.get("norm") or fold.args != (mma.out,)
             or store.args != (fold.out,) or len(store.args[0].axes) != 3 or store.args[0].axes[0] != group):
         return None
@@ -47,10 +55,25 @@ def match_indexed(program):
             or program.kg.dtypes.get(out) != "bf16"):
         return None
     BM, BN, BK = program.ext[m], program.ext[n], stage.tile
-    if BM not in (128, 256) or BN not in (64, 128, 256) or BK not in (32, 64, 128):
+    depth = stage.pipeline
+    if BM not in (128, 256) or BN not in (64, 128, 256) or BK not in (32, 64, 128) or depth < 2:
         return None
-    return dict(A=A, B=B, out=out, m=m, n=n, k=k, along_k=along_k, b_kmajor=b_kmajor,
-                BM=BM, BN=BN, BK=BK, STAGES=stage.pipeline)
+    outer, cols = (program.kg.axes[a] for a in (m if along_k else k, n))
+    if min(outer, cols) < 1 or max(outer, cols) >= 2**31 or outer % 8 or cols % 8:
+        return None
+    stage_bytes = 2 * (BM + BN) * BK
+    scratch = _pipeline_bytes(stage_bytes, depth)
+    if scratch + 8 * INDEXED_GROUP_LIMIT > SMEM_BYTES:
+        return None
+    start = index[id(stage.body[0])]
+    store_i = index[id(store)]
+    # A 40-register producer and two 232-register consumers share one CTA budget.
+    return dict(tile="T1", indexed=True, start=start, end=store_i,
+                depth=depth, regs=168, stage_bytes=stage_bytes, scratch=scratch,
+                loads=(dict(load=index[id(lhs)], rows=BM, cols=BK), dict(load=index[id(rhs)], rows=BN, cols=BK)),
+                dots=(dict(M=BM, N=BN, ma=(m,), na=(n,), mma=index[id(mma)], fold=index[id(fold)]),),
+                batch=(), epilogue=(store_i, store_i + 1), epi_values=(fold.out.name,),
+                A=A, B=B, out=out, m=m, n=n, k=k, along_k=along_k, b_kmajor=b_kmajor, BM=BM, BN=BN, BK=BK)
 
 
 def match(program, flat, shapes, uses, index):
@@ -116,7 +139,7 @@ def match(program, flat, shapes, uses, index):
         return None
     stage_bytes = 2 * (M + N) * K
     selected.update(tile="T1", regs=regs, stage_bytes=stage_bytes,
-                    scratch=math.ceil((stage_bytes * stage.pipeline + 16 * stage.pipeline) / 128) * 128,
+                    scratch=_pipeline_bytes(stage_bytes, stage.pipeline),
                     b_kmajor=b_kmajor, A=a.attr["tensor"], B=b.attr["tensor"],
                     full_m=full_m, full_n=full_n, full_k=full_k)
     if a.attr.get("mover", "direct") == "peer":

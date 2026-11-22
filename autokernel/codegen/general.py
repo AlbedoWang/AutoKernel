@@ -110,6 +110,8 @@ class Emitter:
         "local" | "push" | "acc" (outputs); staged / peer / push address rows of the tensor's leading storage axis by
         block owner (runtime: block rows, chunks, my index and the group size in the AkSrc / AkDst records)"""
         P = _bind_io(P, storage, src_modes, dst_modes)
+        if P.indexed is not None:
+            raise EngineError("indexed contractions require the packed-row launch binding")
         self.P, self.name = P, name
         try:
             self.selection = select(P)
