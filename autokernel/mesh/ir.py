@@ -71,7 +71,7 @@ class Op:
     iter_axes: tuple                  # every axis of the iteration space (incl. contract)
     contract_axes: tuple = ()         # axes not present in (all) outputs
     spec: dict = field(default_factory=dict)
-    linear_in: tuple = ()             # inputs the op is linear in (deferred partial merge is legal on them)
+    linear_in: tuple = ()             # inputs that can carry deferred sum partials
     phase: str = "fwd"                # fwd | bwd | opt
     roots: dict = field(default_factory=dict, repr=False)
     stats: dict = field(default_factory=dict, repr=False)
@@ -508,6 +508,10 @@ def _project_map(g: Graph, tname: str, tiling: Tiling, role: str = "in") -> Layo
     """project the map (and accept_partial) of an op tiling onto one of its tensors"""
     op = g.op_by_name(tiling.op)
     mesh_units = g.mesh.names if tiling.level == "mesh" else tuple(u for u, _, _ in tiling.map)
+    additive = ()
+    if role == "in" and tiling.accept_partial:
+        from autokernel.mesh.semantics import _tensor_sum_inputs
+        additive = _tensor_sum_inputs(op)
     per = {}
     for u in mesh_units:
         a, d = tiling.axis_of(u)
@@ -521,6 +525,9 @@ def _project_map(g: Graph, tname: str, tiling: Tiling, role: str = "in") -> Layo
                 # expert-sharded grouped einsum: token tensors are routed to the expert's owner
                 st = S(tok, ROUTED_D(op.spec.get("hist", "hist")))
             elif ta is not None:
+                if (tiling.level == "mesh" and role == "out" and tname in op.roots
+                        and a in op.contract_axes and a in op.out_contract(tname)):
+                    raise Illegal(f"{op.name}: {tname} retains {a} but requires its full reduction")
                 if not leading:
                     raise Illegal(f"{tname}: axis {a} is not the leading part of composite {ta}")
                 parts = g.axes[ta].parts
@@ -542,7 +549,7 @@ def _project_map(g: Graph, tname: str, tiling: Tiling, role: str = "in") -> Layo
                     continue
                 # a deferred merge makes *every* operand of a linear add partial over u (the other operands
                 # are embedded: owner contributes, others zero); a bilinear op defers one operand only
-                if tt == tname or (op.kind == "elementwise" and tname in op.inputs):
+                if tt == tname or tname in additive:
                     if st.kind == "S" and tt == tname:
                         raise Illegal(f"{tname}: accept_partial on a mapped unit dim {u}")
                     st = P("sum")
@@ -618,9 +625,6 @@ def layout_of(g: Graph, tname: str, tiling: Tiling, role: str = "in", step: int 
     return lay
 
 
-SERIAL_KINDS = ("einsum", "rowwise", "elementwise", "attention", "attention_bwd")
-
-
 def check_tiling(g: Graph, tiling: Tiling):
     """legality of one tiling on its own (mapping, divisibility and Dist rules, and the deferred-merge rule)"""
     op = g.op_by_name(tiling.op)
@@ -643,11 +647,6 @@ def check_tiling(g: Graph, tiling: Tiling):
             raise Illegal(f"routed on non-routed axis {a}")
         if d.kind == "cyclic" and g.axes[a].parts:
             raise Illegal("cyclic on a composite axis")
-        if op.kind == "rowwise" and a == op.spec.get("reduce_axis") and a not in op.contract_axes:
-            # a row reduction (rmsnorm statistic, its backward's row sums) over a sharded axis would reduce each
-            # unit's slice on its own; only reductions declared as contractions (with their merge: sum / lse /
-            # max) produce partials that a later reshard merges
-            raise Illegal(f"{op.name}: row-reduction axis {a} sharded without a merge")
     if tiling.level == "mesh":
         by_axis = {}
         for u, a, d in tiling.map:
@@ -665,8 +664,8 @@ def check_tiling(g: Graph, tiling: Tiling):
             raise Unsupported("not implemented: more than one mesh-level serial loop per op")
         if tiling.serial:
             x, c, D, dist = tiling.serial[0]
-            if op.kind not in SERIAL_KINDS:
-                raise Illegal(f"{op.kind}: no serial loop")
+            if not op.roots:
+                raise Illegal(f"{op.name}: no expression for a serial loop")
             if x not in op.iter_axes or g.axes[x].has(INNER) or g.axes[x].parts:
                 raise Illegal(f"serial axis {x}")
             if not D or tuple(D) != g.mesh.ordered(D) or len(set(D)) != len(D):
@@ -699,7 +698,8 @@ def check_tiling(g: Graph, tiling: Tiling):
         others = [x for x in op.inputs if x != t]
         for x in others:
             if (u, x) in tiling.accept_partial:
-                if op.kind != "elementwise" or op.spec.get("fn") not in ("add", "sub"):
+                from autokernel.mesh.semantics import _tensor_sum_inputs
+                if not _tensor_sum_inputs(op):
                     raise Illegal("two partial operands only in a linear add")
     return True
 

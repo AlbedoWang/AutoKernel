@@ -24,9 +24,30 @@ def rsum_many(axes, e):
     return e
 
 
+def _tensor_sum_inputs(op):
+    """Inputs whose joint sum partials can be reduced after a tensor add/subtract."""
+    from autokernel.kernel.expr import walk
+
+    if len(op.roots) != 1:
+        return ()
+    root, = op.roots.values()
+    if not isinstance(root, Binary) or root.op not in ("add", "sub"):
+        return ()
+    inputs = []
+    for node in walk(root):
+        if isinstance(node, Tensor):
+            inputs.append(node.name)
+        elif not isinstance(node, Binary) or node.op not in ("add", "sub"):
+            return ()
+    return tuple(inputs)
+
+
 def linear_inputs(g, op):
-    """Inputs homogeneous of degree one in every output; nonlinear uses cannot carry deferred sum partials."""
+    """Inputs that can carry deferred sum partials, jointly for tensor sums and individually otherwise."""
     from autokernel.kernel.expr import Reduce, children, walk
+    additive = _tensor_sum_inputs(op)
+    if additive:
+        return tuple(name for name in op.inputs if name in additive and not g.tensors[name].dtype.startswith("int"))
     out = []
     for name in op.inputs:
         if g.tensors[name].dtype.startswith("int"):

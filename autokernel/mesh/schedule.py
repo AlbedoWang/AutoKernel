@@ -610,11 +610,14 @@ def apply_recompute(g: Graph, asg: Assignment):
     legacy branch below is only for saved plans whose tensor-level SAC decisions need the old rewrite.
     """
     import copy
+    from autokernel.kernel.expr import Tensor as Read, replace as replace_expr, walk
     from autokernel.mesh.recompute import for_assignment
     g = for_assignment(g, asg)
     if not asg.recompute:
         return g, asg
     g2 = copy.copy(g)
+    g2.__dict__.pop("_partial_kg_memo", None)
+    g2.__dict__.pop("_partial_contract_memo", None)
     g2.ops = list(g.ops)
     g2.tensors = dict(g.tensors)
     g2._prod = dict(g._prod)
@@ -633,6 +636,7 @@ def apply_recompute(g: Graph, asg: Assignment):
         prod = g2.producer(t)
         rc_name = prod.name + "#rc"
         outs = tuple(o + "#rc" for o in prod.outputs)
+        renamed = dict(zip(prod.outputs, outs))
         for o, o2 in zip(prod.outputs, outs):
             tt = g2.tensors[o]
             g2.tensors[o2] = Tensor(o2, tt.axes, tt.dtype, tt.role)
@@ -641,7 +645,10 @@ def apply_recompute(g: Graph, asg: Assignment):
             spec["rename"] = {(k + "#rc" if k in prod.outputs else k): v for k, v in spec["rename"].items()}
         if "stats" in spec:
             spec["stats"] = tuple(x + "#rc" for x in spec["stats"])
-        op2 = Op(rc_name, prod.kind, prod.inputs, outs, prod.iter_axes, prod.contract_axes, spec, prod.linear_in, "bwd")
+        roots = {renamed.get(n, n): root for n, root in prod.roots.items()}
+        stats = {renamed.get(n, n): root for n, root in prod.stats.items()}
+        op2 = Op(rc_name, prod.kind, prod.inputs, outs, prod.iter_axes, prod.contract_axes, spec, prod.linear_in, "bwd",
+                 roots, stats)
         idx = bwd_first[t]
         g2.ops.insert(idx, op2)
         for o2 in outs:
@@ -652,7 +659,7 @@ def apply_recompute(g: Graph, asg: Assignment):
             if o.phase == "fwd":
                 continue
             if any(x in prod.outputs for x in o.inputs):
-                new_in = tuple(x + "#rc" if x in prod.outputs else x for x in o.inputs)
+                new_in = tuple(renamed.get(x, x) for x in o.inputs)
                 ren = dict(o.spec.get("rename", {}))
                 for x in prod.outputs:
                     if x in ren:
@@ -660,7 +667,15 @@ def apply_recompute(g: Graph, asg: Assignment):
                 sp = dict(o.spec)
                 if ren:
                     sp["rename"] = ren
-                g2.ops[j] = Op(o.name, o.kind, new_in, o.outputs, o.iter_axes, o.contract_axes, sp, o.linear_in, o.phase)
+                reads = {n.id: Read(renamed[n.name], n.axes) for n in walk(o.roots.values())
+                         if isinstance(n, Read) and n.name in renamed}
+                roots = dict(zip(o.roots, replace_expr(o.roots.values(), reads)))
+                stats = {n: roots[n] for n in o.stats}
+                linear = tuple(renamed.get(x, x) for x in o.linear_in)
+                updated = Op(o.name, o.kind, new_in, o.outputs, o.iter_axes, o.contract_axes, sp, linear, o.phase,
+                             roots, stats)
+                g2.ops[j] = updated
+                g2._prod.update((name, updated) for name in updated.outputs)
         t0 = til[prod.name]
         til[rc_name] = Tiling(t0.level, rc_name, t0.map, t0.serial, t0.accept_partial)
         # later recomputes see the updated op list

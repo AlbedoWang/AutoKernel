@@ -6,7 +6,8 @@ import itertools
 
 import math
 
-from autokernel.mesh.ir import BLOCK, CAUSAL, INNER, ROUTED, ROUTED_D, SERIAL_KINDS, ZIGZAG, Graph, Illegal, Layout, Op, R, S, Tiling, check_tiling
+from autokernel.mesh.ir import BLOCK, CAUSAL, INNER, ROUTED, ROUTED_D, ZIGZAG, Graph, Illegal, Layout, Op, R, S, Tiling, check_tiling
+from autokernel.mesh.semantics import _tensor_sum_inputs
 
 MIN_AXIS = 4                    # axes smaller than this (e.g. the qkv triple) are never split
 
@@ -45,7 +46,7 @@ def partial_candidates(g: Graph, op: Op, u: str):
     lin = [t for t in op.linear_in if g.tensors[t].role != "param"]
     for t in lin:
         opts.append(((u, t),))
-    if op.kind == "elementwise" and op.spec.get("fn") in ("add", "sub") and len(lin) == 2:
+    if len(lin) == 2 and _tensor_sum_inputs(op):
         opts.append(tuple((u, t) for t in lin))
     return opts
 
@@ -62,7 +63,7 @@ def serial_options(g: Graph, op: Op, base: Tiling, chunks=SERIAL_CHUNKS):
     """mesh-level serial loops of a base tiling: (axis, chunks, dims, Dist) for every axis the map leaves whole and
     every non-empty set of mesh dims (legality and the step rules are checked by the caller)"""
     out = []
-    if op.kind not in SERIAL_KINDS:
+    if not op.roots:
         return out
     mapped = {a for _, a, _ in base.map}
     for x in op.iter_axes:
