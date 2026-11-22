@@ -326,8 +326,12 @@ def main():
         if any(op.phase == "opt" for op in ops) or "states" in t.args:
             skipped["opt"] += 1
             return base(t)
+        missing_outputs = [tn for tn, b in outs.items() if b not in it.buf or tn not in g.tensors]
+        if not outs or missing_outputs:
+            error = f"outputs not bound by the task: {missing_outputs}" if outs else "task has no bound outputs"
+            rows.append(dict(task=t.id, ops=names, error=error))
+            return base(t)
         ins = {tn: b for tn, b in ins.items() if b in it.buf and tn in g.tensors}
-        outs = {tn: b for tn, b in outs.items() if b in it.buf and tn in g.tensors}
         if saved is not None:
             sl, env = saved
         else:
@@ -387,7 +391,7 @@ def main():
             if not got_s.is_floating_point():
                 rel = float((got_s != ref).float().mean())
             else:
-                rel = float((got_s - ref).norm() / (ref.norm() + 1e-12))
+                rel = _rel(got_s, ref)
             rows.append(dict(task=t.id, kind="edge", ops=names, tensor=tn, src=src, rel=rel, ok=rel < args.tol))
             if args.verbose and rel >= args.tol:
                 print(f"edge     {t.id:32s} {tn:16s} rel {rel:.2e} ({src})", flush=True)
@@ -398,6 +402,7 @@ def main():
                 seen[tn] = sample(v)
         env0 = dict(env)                                              # the assembled operands, in the plan's dtypes
         gr = g if sl is None else sliced_graph(g, sl[0], sl[2] - sl[1])
+        written = set()
         lib._REF[0] = True
         try:
             for op in ops:
@@ -410,8 +415,10 @@ def main():
                     a_ = {i: v.float() if v.is_floating_point() else v for i, v in a_.items()}   # fp32 when it fits
                 else:
                     ref_lowp[0] += 1                                     # bf16 operands, the libraries' fp32 accumulation
-                env.update(_reference_op(gr, op, a_))
-                del a_
+                part = _reference_op(gr, op, a_)
+                written.update(part)
+                env.update(part)
+                del a_, part
         except torch.OutOfMemoryError:                                 # the reference did not fit after all: not checked
             skipped["ref_oom"] += 1
             env = got = env0 = None
@@ -424,9 +431,13 @@ def main():
             lib._REF[0] = False
         res = {}
         for tn, v in got.items():
-            if tn not in env:
-                continue
-            res[tn] = _rel(v, env[tn].reshape(v.shape))
+            if tn not in written:
+                rows.append(dict(task=t.id, ops=names, tensor=tn, error="reference did not produce output"))
+            elif env[tn].numel() != v.numel():
+                rows.append(dict(task=t.id, ops=names, tensor=tn,
+                                 error=f"output shape {tuple(v.shape)} differs from reference {tuple(env[tn].shape)}"))
+            else:
+                res[tn] = _rel(v, env[tn].reshape(v.shape))
         drift = {}
         if any(rel >= args.tol for rel in res.values()):
             # bf16 drift of the op itself: the same reference libraries on the same operands in the plan's dtypes.  A
@@ -435,10 +446,14 @@ def main():
             lib._REF[0] = True
             try:
                 low = dict(env0)
+                low_written = set()
                 for op in ops:
-                    low.update(_reference_op(gr, op, {i: low[i] for i in op.inputs}))
+                    part = _reference_op(gr, op, {i: low[i] for i in op.inputs})
+                    low_written.update(part)
+                    low.update(part)
+                    del part
                 for tn in res:
-                    if tn in low:
+                    if tn in low_written:
                         drift[tn] = _rel(low[tn].reshape(got[tn].shape), env[tn].reshape(got[tn].shape))
                 del low
             except Exception:                                          # noqa: BLE001 (no drift: the plain gate)
@@ -462,6 +477,7 @@ def main():
     it.run_task = run_task
     it.step()
     torch.cuda.synchronize()
+    exit_code = 0
     if rank == 0:
         bad = [r for r in rows if not r.get("ok", False)]
         opr = [r for r in rows if "rel" in r and r["kind"] != "edge"]
@@ -480,9 +496,11 @@ def main():
             with open(args.out, "a") as f:
                 f.write(json.dumps(dict(plan=os.path.basename(args.plan), checked=nchk, worst=worst, n_bad=len(bad),
                                         skipped=skipped, ref_lowp=ref_lowp[0], sliced=sliced[0], rows=rows)) + "\n")
-        print("PASS" if not bad and nchk else "FAIL", flush=True)
-    dist.barrier()
-    os._exit(0)
+        exit_code = int(bool(bad) or nchk == 0)
+        print("FAIL" if exit_code else "PASS", flush=True)
+    status = torch.tensor(exit_code, dtype=torch.int32, device="cuda")
+    dist.broadcast(status, src=0)
+    os._exit(int(status.item()))
 
 
 if __name__ == "__main__":
