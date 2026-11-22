@@ -68,7 +68,6 @@ def test_transfer_source_is_the_chosen_producer_segment(compiled):
 
 def test_constructed_window_survives_without_decision_projection(compiled, monkeypatch):
     from autokernel.mesh.frag import frag_from_json
-    from autokernel.runtime.interp import Interpreter
     g, _, _, _, _, data, program = compiled
     asg = export.plan_from_json(json.loads(json.dumps(data, sort_keys=True)))
     selected = [f for f in asg.frags if f.kind == "op" and f.body.impl == "gen"]
@@ -78,6 +77,8 @@ def test_constructed_window_survives_without_decision_projection(compiled, monke
             assert frag_from_json(task.args["frag"]) in selected
     asg.kernels, asg.tilings, asg.modes = [], {}, {}
     assert lower(g, asg).to_json() == program.to_json()
+    pytest.importorskip("triton")              # the executor module (runtime/symm.py kernels)
+    from autokernel.runtime.interp import Interpreter
     monkeypatch.setenv("AK_WAIT_RESERVE", str(dict(selected[0].env)["wait_reserve"] + 1))
     with pytest.raises(ValueError, match="generated execution environment"):
         Interpreter(g, program, 0, g.mesh.world, {}, asg)

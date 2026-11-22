@@ -254,6 +254,19 @@ def from_solution(p, sol):
             continue
         if getattr(c, "provider", "lib") != "gen":
             continue
+        if getattr(c, "kernel", None) is None and c.frag is not None and c.frag.body.impl == "gen":
+            # a candidate carried by its constructed fragment alone (a saved plan's kernel): the record is the fragment's
+            from autokernel.kernel.cost import MODEL_REV
+            from autokernel.search.providers import GEN_REV
+            spec = dict(c.frag.body.args)["spec"]
+            kernels.append(dict(ops=list(c.window), anchor=p.seq[c.seg], seg=c.seg,
+                                ins={t: layout_to_json(l) for t, l in c.ins.items()},
+                                outs={t: layout_to_json(l) for t, l in c.outs.items()}, modes=dict(c.modes), spec=spec,
+                                pred_us=c.time * 1e6, analytic_us=c.time * 1e6, analytic_body_us=c.time * 1e6,
+                                plan="", variant="", measure_key="", family="", alts=[],
+                                model_rev=MODEL_REV, gen_rev=GEN_REV.get(spec.get("kind", "gemm"), 1)))
+            asg.folded -= set(c.window)
+            continue
         e = _renamed(c.kernel)
         outs = list(e.plan.kg.outputs) + list(e.plan.kg.stats)
         from autokernel.kernel.kir import _dots

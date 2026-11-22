@@ -96,11 +96,11 @@ def test_library_ports_and_body_survive_without_decision_projection(compiled):
 
 
 def test_library_environment_mismatch_is_rejected(compiled, monkeypatch):
-    pytest.importorskip("triton")              # the executor module (runtime/symm.py kernels)
-    from autokernel.runtime.interp import Interpreter
     p, asg, plan = compiled
     selected = next(f for f in asg.frags if f.kind == "op")
     monkeypatch.setenv("AK_LIB_ONLY", "0" if dict(selected.env)["lib_only"] else "1")
+    pytest.importorskip("triton")              # the executor module (runtime/symm.py kernels)
+    from autokernel.runtime.interp import Interpreter
     with pytest.raises(ValueError, match="library execution environment differs"):
         Interpreter(p.g, plan, 0, p.g.mesh.world, {}, asg)
 
@@ -213,17 +213,17 @@ def test_gather_search_export_assembly_and_memory(chunks, steps, provider, monke
     assert milp.solve(p) is None
 
 
-def test_gather_environment_is_checked_before_allocation(monkeypatch):
-    pytest.importorskip("triton")              # the executor module (runtime/symm.py kernels)
-    from autokernel.runtime.interp import Interpreter
+def test_gather_execution_does_not_depend_on_the_executor_switch(monkeypatch):
+    """the library consumer always runs its StepProgram executor (one executor): AK_STEP_EXEC selects nothing, and
+    the edge's environment records only what execution depends on"""
     monkeypatch.setenv("AK_STEP_EXEC", "0")
     _, g, p, sol = gather_plan(1)
     asg = export.from_solution(p, sol)
     plan = lower(g, asg)
     monkeypatch.setenv("AK_STEP_EXEC", "1")
     assert plan.to_json() == lower(g, asg).to_json()
-    with pytest.raises(ValueError, match="edge execution environment"):
-        Interpreter(g, plan, 0, g.mesh.world, {}, asg)
+    edge, = [f for f in asg.frags if f.body.impl == "edge"]
+    assert set(dict(edge.env)) == {"mesh", "dtype"}
 
 
 @pytest.mark.parametrize("chunks", [0, 3])

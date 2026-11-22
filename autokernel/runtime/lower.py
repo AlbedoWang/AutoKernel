@@ -917,7 +917,8 @@ class Lowering:
 
         g, asg = self.g, self.asg
         updated = {o.inputs[0] for o in g.ops if o.phase == "opt"}
-        for w, lay in asg.resident.items():
+        rank = {w: i for i, w in enumerate(g.params)}         # graph order: a saved plan's key order does not matter
+        for w, lay in sorted(asg.resident.items(), key=lambda kv: (rank.get(kv[0], len(rank)), kv[0])):
             self.buf(f"P:{w}", w, lay, 0, self.S - 1, "param", f"param:{w}")
             self.sources[(w, lay, "")] = self.holders[(w, lay, "")] = (f"P:{w}", None, 0, "all")
             if w not in updated:
