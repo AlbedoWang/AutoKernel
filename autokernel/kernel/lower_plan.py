@@ -57,6 +57,10 @@ class Lowering:
         self.n += 1
         return TVal(f"{hint}{self.n}", kind, self.sort_axes(axes), dtype)
 
+    def _whole_tile(self, axis, ctx):
+        role = self.plan.roles.get(axis, "whole")
+        return role in ("whole", "grid") and axis not in ctx.chunk and self.P.ext[axis] == self.kg.axes[axis]
+
     # ------------------------------------------------------------------------------------------- emission
     def emit(self, e, ctx, out):
         if e.id in ctx.env:
@@ -92,15 +96,20 @@ class Lowering:
             out.append(TStmt("EW", v, (x,), dict(fn="mask", row=e.row_axis, col=e.col_axis, row_map=e.row_map,
                                                   col_map=e.col_map, window=e.window)))
         elif isinstance(e, Concat):
-            if any(a in ctx.chunk or self.plan.roles.get(a, "whole") != "whole" for a, _ in e.parts):
+            parts = tuple(a for a, _ in e.parts)
+            if sum(self.kg.axes[a] for a in parts) != self.kg.axes[e.axis]:
+                raise Illegal(f"concat components do not cover axis {e.axis}")
+            if any(not self._whole_tile(a, ctx) for a in parts):
                 raise Illegal("concat component storage must be whole in the tile")
             values = tuple(self.emit(x, ctx, out) for _, x in e.parts)
             dtype = ("int64" if any(x.dtype == "int64" for x in values) else "int32") \
                 if all(x.dtype.startswith("int") for x in values) else "fp32"
             v = self.fresh("frag", self.axes(e), dtype=dtype)
-            out.append(TStmt("EW", v, values, dict(fn="concat", axis=e.axis, parts=tuple(a for a, _ in e.parts))))
+            out.append(TStmt("EW", v, values, dict(fn="concat", axis=e.axis, parts=parts)))
         elif isinstance(e, Restrict):
-            if e.axis in ctx.chunk or self.plan.roles.get(e.axis, "whole") != "whole":
+            if e.offset + self.kg.axes[e.part] > self.kg.axes[e.axis]:
+                raise Illegal(f"restriction of {e.axis} does not contain {e.part} at offset {e.offset}")
+            if not self._whole_tile(e.axis, ctx):
                 raise Illegal("restriction source storage must be whole in the tile")
             x = self.emit(e.x, ctx, out)
             v = self.fresh("frag", self.axes(e), dtype=x.dtype)
