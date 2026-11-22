@@ -9,7 +9,7 @@ import hashlib
 import json
 from functools import wraps
 
-from autokernel.mesh.ir import Illegal, Layout, R, alloc_bytes
+from autokernel.mesh.ir import Illegal, Layout, R, Unsupported, alloc_bytes
 from autokernel.mesh.partial import coupled_stat, stat_dims
 from autokernel.mesh.placement import Place, xfer_place
 from autokernel.mesh.transfer import derive_transfer
@@ -1020,9 +1020,24 @@ def _serial_work(g, frag, op=None):
                    buffers=tuple(buffers.values()))
 
 
-@_runtime_buffers
+def _serial_library(g, op):
+    from autokernel.runtime.dispatch import dispatch, library_op
+
+    op = library_op(g, op)
+    if op.kind in ("attention", "attention_bwd") and op.spec.get("score_parts"):
+        raise Unsupported(f"{op.name}: no regional library leaf for multi-part attention scores")
+    return op, "cudnn" if op.kind == "attention_bwd" else dispatch(g, op)
+
+
 def serial_frag(g, op, tiling, step_real, mover):
-    """Construct a serial leaf, including its selected movers, exact regions and persistent scratch."""
+    """Construct a serial library leaf with its exact regions and persistent scratch."""
+    op, impl = _serial_library(g, op)
+    return _serial_base(g, op, tiling, step_real, mover, impl)
+
+
+@_runtime_buffers
+def _serial_base(g, op, tiling, step_real, mover, impl):
+    """Bind the regions and movers shared by regional library and generated work."""
     import math
     import os
     from autokernel.mesh.ir import DTYPE_BYTES, layout_of
@@ -1030,10 +1045,8 @@ def serial_frag(g, op, tiling, step_real, mover):
     from autokernel.mesh.serial import _serial_state
     from autokernel.mesh.shapes import tile_shape
     from autokernel.mesh.steps import derive_program
-    from autokernel.runtime.dispatch import dispatch, library_op
     if not tiling.mesh_serial:
         raise Illegal(f"{op.name}: serial fragment requires a serial tiling")
-    op = library_op(g, op)
     program = derive_program(g, op, tiling, step_real)
     args = _serial_state(g, op, tiling, step_real, program, mover)
     seg = order(g).index(op.name)
@@ -1048,8 +1061,6 @@ def serial_frag(g, op, tiling, step_real, mover):
             scratch[name] = BufferSpec(name, max(size, scratch[name].bytes if name in scratch else 0), space, ("run",))
     buffers.extend(scratch.values())
     args.update(op=op.name, tiling=tiling, step_real=step_real, mover=mover, outputs=outputs)
-    # Backward pieces currently use the existing cuDNN leaf; make that selection explicit as well.
-    impl = "cudnn" if op.kind == "attention_bwd" else dispatch(g, op)
     frag = Frag("op", (op.name,), Place(seg, (seg,), (seg,)), ins, outs, LibCall(impl, tuple(args.items())),
                 program, tuple(buffers), frozenset(),
                 (("mesh", g.mesh.dims), ("lib_only", os.environ.get("AK_LIB_ONLY") == "1")))

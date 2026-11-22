@@ -69,8 +69,6 @@ def step_x_ranges(g: Graph, sp: StepPlan, r: int, s: int):
 
 def derive_steps(g: Graph, op: Op, tl: Tiling) -> StepPlan:
     x, c, D, dist = tl.mesh_serial
-    if op.kind in ("attention", "attention_bwd") and op.spec.get("score_parts"):
-        raise Unsupported(f"{op.name}: a serial loop of a multi-part-score attention (MLA's absorbed form: no step kernel)")
     f = g.mesh.gsize(D)
     vis = tuple(visiting(g, op, tl, x, D))
     for t in op.inputs + op.outputs:

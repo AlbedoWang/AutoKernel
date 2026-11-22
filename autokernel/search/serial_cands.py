@@ -10,9 +10,9 @@ link for its step transfers (its segment's comm row). Each step executes its sel
 """
 from __future__ import annotations
 
-from autokernel.mesh.ir import Graph, Illegal, alloc_bytes
+from autokernel.mesh.ir import Graph, Illegal, Unsupported, alloc_bytes
 from autokernel.mesh.steps import StepReal, derive_steps
-from autokernel.mesh.frag import carry_frag, serial_frag
+from autokernel.mesh.frag import _serial_base, _serial_library, carry_frag
 from autokernel.mesh.ledger import serial_scratch
 from autokernel.mesh.serial import carried_spec
 from autokernel.price.leaf import op_time
@@ -27,8 +27,14 @@ def serial_candidates(g: Graph, op, tl, seg, m, tab, space, cal=1.0, best_plain=
         sp = derive_steps(g, op, tl)
     except Illegal:
         return [], 0
+    try:
+        leaf, impl = _serial_library(g, op)
+    except Unsupported:
+        leaf, impl = op, None
+        if not space.general_engine:
+            return [], 0
     prune_lib = False
-    if space.prune_serial and best_plain is not None:
+    if impl is not None and space.prune_serial and best_plain is not None:
         lb = op_time(g, op, tl.base(), m, tab) * cal
         prune_lib = lb >= best_plain + absorbed
         if prune_lib and not space.general_engine:
@@ -43,10 +49,11 @@ def serial_candidates(g: Graph, op, tl, seg, m, tab, space, cal=1.0, best_plain=
             for mv in movers:
                 real = Real(mv, "step", route, site if has_partial else "")
                 try:
-                    frag = serial_frag(g, op, tl, StepReal(route, site), mv)
+                    # The generated arm replaces the regional member before it is admitted.
+                    frag = _serial_base(g, leaf, tl, StepReal(route, site), mv, impl or "lib")
                 except Illegal:
                     continue
-                choices = [] if prune_lib else [(frag, None, None, None)]
+                choices = [(frag, None, None, None)] if impl and not prune_lib else []
                 if space.general_engine and not dict(frag.env)["lib_only"]:
                     try:
                         if site not in carried:

@@ -260,7 +260,7 @@ def carried_spec(g, op, frag, machine):
     from autokernel.codegen.general import EngineError, program_spec
     from autokernel.kernel.cost import kernel_time
     from autokernel.kernel.enum_kernel import enumerate_plans
-    from autokernel.kernel.expr import Concat, Mask, Reduce, Restrict
+    from autokernel.kernel.expr import Concat, Mask, Reduce, Restrict, Tensor
     from autokernel.kernel.lower_ops import _leaf_axes, lower
     from autokernel.kernel.lower_plan import lower_plan
 
@@ -294,8 +294,20 @@ def carried_spec(g, op, frag, machine):
     sizes = dict(kg.axes, **{sp.axis: width})
     kg = replace(kg, axes=sizes, key=f"{kg.key}:{sp.axis}:{width}")
     storage = {t: _leaf_axes(g, t) for t in op.outputs}
+    views = {t: {bt.axes} for t, bt in kg.inputs.items()}
+    for node in nodes:
+        if isinstance(node, Tensor):
+            if node.name not in views:
+                return None
+            views[node.name].add(node.axes)
+    input_shapes = {t: {tuple(sizes[a] for a in view) for view in axes} for t, axes in views.items()}
     for rec in desc["ranks"]:
-        for (_, tensor), region in dict(rec)["val_regions"]:
+        saved = dict(rec)
+        for (_, tensor), region in saved["in_regions"]:
+            shape = _shape(tuple(_logical_region(g, region).items()))
+            if input_shapes[tensor] != {shape}:
+                return None
+        for (_, tensor), region in saved["val_regions"]:
             if any(a not in sizes for a in storage[tensor]):
                 return None
             if _shape(region) != tuple(math.prod(sizes[a] for a in g.leaf_axes(ax)) for ax, _ in region):
@@ -331,9 +343,6 @@ def carried_spec(g, op, frag, machine):
             names = {f.name: f"field:{i}" for i, f in enumerate(stage.fields)}
             fields = tuple((names[f.name], f.axes, tuple(sizes[a] for a in f.axes), f.kind) for f in stage.fields)
         else:
-            direct = {st.out.name for st in program.all_stmts() if st.op == "LOAD"}
-            if any(v.name not in direct for st in program.all_stmts() if st.op == "MMA" for v in st.args):
-                continue
             if (any(f.kind != "sum" or f.norm for f in stage.fields)
                     or len(program.epi) != len(op.outputs) or any(st.op != "STORE" for st in program.epi)
                     or any(st.op != "STORE" for st in stage.post)):
@@ -347,6 +356,9 @@ def carried_spec(g, op, frag, machine):
             continue
         try:
             spec = program_spec(replace(program, stages=[update], epi=[]))
+            if (set(spec["outputs"]) != {dest for _, _, dest in state}
+                    or set(spec["inputs"]) != set(kg.inputs) | {src for _, src, _ in state}):
+                continue
             seconds, _ = kernel_time(plan, machine, spec=spec)
             finish_spec = program_spec(finish, storage) if finish is not None else None
             finish_seconds = kernel_time(plan, machine, spec=finish_spec)[0] if finish_spec else 0.0
