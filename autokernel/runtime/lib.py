@@ -204,7 +204,10 @@ def run_op(g, op, ins: dict, out: dict = None, meta: dict = None, acc: bool = Fa
     leaves supply regions={tensor: global intervals} and their merge contract/workspace instead of layouts.
     acc (GEMM-shaped einsum only): accumulate into the destination buffer instead of overwriting it."""
     from autokernel.runtime.dispatch import library_op
-    op = library_op(g, op)
+    return _run_bound_op(g, library_op(g, op), ins, out, meta, acc)
+
+
+def _run_bound_op(g, op, ins, out=None, meta=None, acc=False):
     run = _LEAF_RUNNERS.get(op.kind)
     if run is None:
         raise NotImplementedError(op.kind)

@@ -49,7 +49,8 @@ class StepExec:
         self.steps, self.br = program.steps[it.rank], a["block_rows"]
         self.scatter = program.source == "scatter"
         self.members = {f.digest: f for f in dict(selected.body.args)["members"]}
-        self.op = it.g.op_by_name(a["op"])
+        from autokernel.runtime.dispatch import _saved_library_op
+        self.op = _saved_library_op(it.g, it.g.op_by_name(a["op"]), selected)
         self._streams(it.device)
         self.barrier = it._barrier(a.get("barrier_workspace", {})) if not self.scatter and not a.get("static") else None
         self.merges = {}
@@ -312,7 +313,7 @@ class StepExec:
             outs = {o: it.buf[bid][r0:r1] for o, bid in a["outs"].items()}
         leaf = self.members[st.work.frag]
         meta = dict(impl=leaf.body.impl, lib_only=dict(leaf.env)["lib_only"])
-        result = lib.run_op(it.g, self.op, self._ins(r0, r1), outs, meta=meta, acc=accumulate)
+        result = lib._run_bound_op(it.g, self.op, self._ins(r0, r1), outs, meta=meta, acc=accumulate)
         for name, dst in outs.items():
             if result[name].data_ptr() != dst.data_ptr():
                 dst.copy_(result[name])

@@ -19,6 +19,7 @@ import torch.distributed as dist
 
 from autokernel.runtime import lib as lib
 from autokernel.runtime.alloc import allocate
+from autokernel.runtime.dispatch import _saved_library_op
 from autokernel.runtime.sync import Symm, wait_value, write_flag, write_value
 from autokernel.runtime.plan import Plan
 from autokernel.mesh.ir import Graph
@@ -493,7 +494,8 @@ class Interpreter:
                 ex = self._step_execs[t.id] = StepExec(self, t)
             return ex.run()
         if t.kind == "op":
-            op = self.g.op_by_name(a["op"])
+            leaf = self.op_frags.get(t.id)
+            op = _saved_library_op(self.g, self.g.op_by_name(a["op"]), leaf)
             ins = {tn: self._input(bid, a.get("views", {}).get(tn, {})) for tn, bid in a["ins"].items()}
             outb = {o: self.buf[bid] for o, bid in a["outs"].items()}
             if "states" in a:
@@ -502,10 +504,9 @@ class Interpreter:
             meta = dict(lays=a["lays"], rank=self.rank, world=self.world) if "lays" in a else None
             if meta is not None and "lays_json" in a:
                 meta["lays_json"] = a["lays_json"]
-            leaf = self.op_frags.get(t.id)
             if leaf is not None:
                 meta = dict(meta or {}, impl=leaf.body.impl, lib_only=dict(leaf.env)["lib_only"])
-            outs = lib.run_op(self.g, op, ins, outb, meta=meta)
+            outs = lib._run_bound_op(self.g, op, ins, outb, meta=meta)
             for o, bid in a["outs"].items():
                 dst = self.buf[bid]
                 src = outs[o]
@@ -572,8 +573,8 @@ class Interpreter:
             for slot, j in enumerate(peers):
                 dst[j * br:(j + 1) * br].copy_(stg[slot * br:(slot + 1) * br].view(dst[0:br].shape))
         elif t.kind == "op_chunk":
-            op = self.g.op_by_name(a["op"])
             leaf = self.op_frags.get(t.id)
+            op = _saved_library_op(self.g, self.g.op_by_name(a["op"]), leaf)
             meta = dict(impl=leaf.body.impl, lib_only=dict(leaf.env)["lib_only"]) if leaf is not None else None
             rc = a["row_chunk"]
             blk = self.rank if rc["who"] == "own" else self.sched_peer(rc["slot"])
@@ -590,14 +591,14 @@ class Interpreter:
                 recv = self.buf[a["acc"]["recv"]]
                 q0 = rc["ci"] * rc["rows"]
                 outb = {o: recv[q0:q0 + rc["rows"]] for o in a["outs"]}
-                lib.run_op(self.g, op, ins, outb, meta=meta, acc=True)
+                lib._run_bound_op(self.g, op, ins, outb, meta=meta, acc=True)
                 if self.world > 2:                    # one pass over all W-1 received slots (not W-2 add passes)
                     for o in a["outs"]:
                         v = recv.view(self.world - 1, br, *recv.shape[1:])[:, q0:q0 + rc["rows"]]
                         outb[o].copy_(v.sum(0).reshape(outb[o].shape))
                 return
             outb = {o: self.buf[bid][r0:r1] for o, bid in a["outs"].items()}
-            outs = lib.run_op(self.g, op, ins, outb, meta=meta)
+            outs = lib._run_bound_op(self.g, op, ins, outb, meta=meta)
             for o, bid in a["outs"].items():
                 dst = outb[o]
                 src = outs[o]

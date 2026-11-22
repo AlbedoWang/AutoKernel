@@ -5,6 +5,7 @@ always the price of what will run.  No torch import (the solver machine has none
 from __future__ import annotations
 
 import os
+from dataclasses import replace
 
 # implementations whose measured prices carry an "|impl:<name>" suffix in their leaf key (price/leaf.leaf_key); the
 # others are the defaults every earlier measurement was taken with, keyed as before
@@ -20,13 +21,20 @@ def _libs(machine=None):
 
 def library_op(g, op):
     """Bind a library call to a structural match; an unmatched expression has no library candidate."""
-    from dataclasses import replace
     from autokernel.mesh.classify import classify
     from autokernel.mesh.ir import Unsupported
     match = classify(g, op)
     if match is None:
         raise Unsupported(f"{op.name}: no library match for the stored expression")
     return replace(op, kind=match.kind, inputs=match.inputs, spec=match.spec)
+
+
+def _saved_library_op(g, op, leaf):
+    """Read the constructed argument binding, with support for older saved calls."""
+    binding = dict(leaf.body.args).get("spec") if leaf is not None else None
+    if binding is None:
+        return library_op(g, op)
+    return replace(op, kind=binding["kind"], inputs=tuple(binding["inputs"]), spec=binding["spec"])
 
 
 def _regional_output_dtype(op, dtype, rule):

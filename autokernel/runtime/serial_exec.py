@@ -109,10 +109,10 @@ class SerialExec:
         """mover ce (route owner): every visiting block is pulled from its owner's input tile in symmetric memory
         (peers: input -> {rank: that rank's tile}) by a copy on the side stream, between two barriers (the owners'
         tiles are complete; nobody overwrites one while a peer still reads it); otherwise nccl"""
-        from autokernel.runtime.dispatch import library_op
+        from autokernel.runtime.dispatch import _saved_library_op
 
         self.g, self.rank, self.device = g, rank, device
-        self.op = op = library_op(g, g.op_by_name(op_name))
+        op = g.op_by_name(op_name)
         if frag is None:
             # Direct callers supply operand dtypes (the existing fp32 GPU tests use the same graph in fp32).
             import copy
@@ -128,6 +128,7 @@ class SerialExec:
         if not dict(frag.body.args).get("members"):
             from autokernel.mesh.frag import _serial_work
             frag = _serial_work(g, frag)
+        self.op = op = _saved_library_op(g, op, frag)
         self.frag = frag
         self.description = desc = dict(frag.body.args)
         from autokernel.mesh.frag import _contract_from_json
@@ -405,9 +406,9 @@ class SerialExec:
             return
         regions = {t: self.in_region(t, s) for t in op.inputs}
         regions.update({o: self.val_region(o, s) for o in op.outputs})
-        vals = lib.run_op(self.g, op, x, self.work_values[s],
-                          meta=dict(impl=leaf.body.impl, lib_only=dict(leaf.env)["lib_only"], regions=regions,
-                                    merge_contract=self.merge_contract, workspace=self.merge_workspace))
+        vals = lib._run_bound_op(self.g, op, x, self.work_values[s],
+                                 meta=dict(impl=leaf.body.impl, lib_only=dict(leaf.env)["lib_only"], regions=regions,
+                                           merge_contract=self.merge_contract, workspace=self.merge_workspace))
         for o in self.stores:
             self.rc_out[(s, o)].put(outs[o], vals[o])
         if self.accs:

@@ -654,7 +654,8 @@ def op_frag(g, ops, tilings, edges, impl=None):
         return Frag("op", (op.name,), Place(seg, (seg,), (seg,)), ins, outs,
                     LibCall(impl.impl, tuple(args.items()), tuple(asdict(contract).items())), None, buffers,
                     frozenset() if push else frozenset((op.inputs[0],)), (("mesh", g.mesh.dims), ("sms", args["nsm"])))
-    args = dict(op=op.name, tiling=tiling, outputs=outputs)
+    args = dict(op=op.name, tiling=tiling, outputs=outputs,
+                spec=dict(kind=op.kind, inputs=op.inputs, spec=op.spec))
     if op.phase == "opt":
         import math
         from autokernel.runtime.alloc import _ceil
@@ -940,7 +941,9 @@ def _serial_work(g, frag, op=None):
     if op is None:
         from autokernel.runtime.dispatch import library_op
         op = library_op(g, g.op_by_name(sp.op))
-    leaf = replace(frag, body=LibCall(frag.body.impl, (("op", op.name), ("tiling", args["tiling"]))),
+    args["spec"] = dict(kind=op.kind, inputs=op.inputs, spec=op.spec)
+    call = dict(op=op.name, tiling=args["tiling"], spec=args["spec"])
+    leaf = replace(frag, body=LibCall(frag.body.impl, tuple(call.items())),
                    steps=None, buffers=())
     partials = tuple(o for o, rule in sp.out_rule.items() if rule == "partial")
     site = args["step_real"].merge_site if partials else None
