@@ -30,8 +30,6 @@ class LibProvider:
 class GenProvider:
     name = "gen"
 
-    GENERAL_SLOWDOWN = 1.0 / 0.55     # the general engine's MMA efficiency seed, replaced by measurements
-
     def __init__(self, m, budget=None, quick=True, variant_store=None, prices: PriceStore = None, arch_name="sm90",
                  executable=None, general=False, only_general=False):
         """executable(g, kappa, entry) -> bool restricts the result to plans a code generator can emit (end-to-end
@@ -119,7 +117,10 @@ class GenProvider:
                                                           progress_contract(emitted, out)))
                     except Illegal:
                         continue
-                    entry = self._price_variant(x, plan, kind, spec, tuple(edges))
+                    try:
+                        entry = self._price_variant(x, plan, kind, spec, tuple(edges))
+                    except Illegal:
+                        continue
                     entry.frag = frag
                     cands.append((entry, kind, spec, skey))
                     if self.prices is not None:
@@ -168,16 +169,18 @@ class GenProvider:
         from autokernel.price.steps import hook_time
         e = copy.copy(entry)
         e.plan = plan
-        if plan is not entry.plan:
+        if kind == "general":
+            e.analytic, e.detail = kernel_time(plan, self.m, self.arch, spec=spec)
+            e.smem_bytes, e.ws_bytes = spec["smem"], 4 * spec["ws_floats"]
+            e.family_key = "general:" + "+".join(sorted(set(spec["selection"]["tiles"]))) + ":" + \
+                family_key(plan, plan.hooks, e.detail["regime"], _elems(plan.kg))
+        elif plan is not entry.plan:
             feas = check(plan, self.arch, smem_sm=self.m.gpu.smem_sm)
             e.analytic, e.detail = kernel_time(plan, self.m, self.arch, feas)
             e.smem_bytes, e.ws_bytes = feas.smem, plan.ws_bytes
-            e.cache_key = _h(dict(parent=entry.cache_key, plan=plan.key()))
             e.family_key = family_key(plan, plan.hooks, e.detail["regime"], _elems(plan.kg))
-        if kind == "general":
-            e.analytic *= self.GENERAL_SLOWDOWN
-            e.smem_bytes, e.ws_bytes = spec["smem"], 4 * spec["ws_floats"]
-            e.family_key = "general:" + e.family_key
+        if kind == "general" or plan is not entry.plan:
+            e.cache_key = _h(dict(parent=entry.cache_key, plan=plan.key(), kind=kind, selection=spec.get("selection")))
         kinds, W, chunks, args = e.hook_ctx
         if edges:
             args = dict(args, edges=edges)

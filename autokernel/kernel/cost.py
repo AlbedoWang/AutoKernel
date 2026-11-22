@@ -18,7 +18,7 @@ import math
 
 from autokernel.kernel.feasible import check
 from autokernel.kernel.kir import KernelPlan
-from autokernel.kernel.kstats import KStats, arch
+from autokernel.kernel.kstats import KStats, Operand, arch
 
 KAPPA = 0.8
 TEMPLATE_FLOOR = 3e-6           # fixed execution floor of a tiny generated kernel
@@ -66,11 +66,13 @@ def _passes(o, st, gm, l2_bytes):
     return float(tm * st.grid_counts[a2])
 
 
-MODEL_REV = 2     # bump when kernel_time changes: family ratios (measured / predicted) only use rows of this revision
+MODEL_REV = 3     # bump when kernel_time changes: family ratios (measured / predicted) only use rows of this revision
 
 
-def kernel_time(plan: KernelPlan, m, arch_name="sm90", feas=None):
+def kernel_time(plan: KernelPlan, m, arch_name="sm90", feas=None, spec=None):
     """(seconds, detail) of one kernel plan on machine m (price/hw.Machine)"""
+    if spec is not None:
+        return _program_time(spec, m, arch_name)
     A = arch(arch_name)
     feas = feas or check(plan, arch_name, smem_sm=m.gpu.smem_sm)
     st = feas.stats
@@ -154,3 +156,76 @@ def kernel_time(plan: KernelPlan, m, arch_name="sm90", feas=None):
     return t, dict(t_hbm=t_hbm, t_l2=t_l2, t_smem=t_smem, t_mma=t_mma, t_ew=t_ew, t_cmp=t_cmp, t_chain=t_chain,
                    t_sched=t_sched, t_epi=t_epi, t_merge=t_merge, n=n, hit=hit, waves=waves, eff=eff, regime=regime,
                    P=P, iters=st.iters, occ=occ, smem=feas.smem, regs=feas.regs, dram=dram)
+
+
+def _program_time(spec, m, arch_name):
+    """Analytic T0 tile costs: direct loads, shared intermediates, synchronous MMA, one launch.
+
+    Uses the machine's existing rates and the emitted operations; no TMA bandwidth, WGMMA efficiency,
+    pipeline overlap, causal skipping, or extra split-merge launch is credited to this selection.
+    Register pressure remains an estimate until compiler resources are available.
+    """
+    from autokernel.mesh.ir import Illegal, Unsupported
+    if any(tile != "T0" for tile in spec["selection"]["tiles"]):
+        raise Unsupported("missing cost rule for selected instruction tile")
+    st = KStats(**spec["stats"])
+    operands = [Operand(**o) for o in st.operands]
+    A, gpu = arch(arch_name), m.gpu
+    hbm, l2 = m.memories["hbm"], m.memories["l2"]
+    threads = st.meta["threads"]
+    # The shared-value path carries no full register accumulator: one MMA uses four accumulators and
+    # six operand words per lane, in addition to the existing addressing/control register estimate.
+    regs = 40 + (10 if st.dots else 0)
+    occ = gpu.resident(threads // 32, spec["smem"], regs)
+    if occ < 1:
+        raise Illegal("selected kernel has zero CTA residency")
+    resident = gpu.sms * occ
+    smem_bw = A["smem_bw_bytes_per_clk_sm"] * A["clock_hz"] * gpu.sms
+    detail = dict.fromkeys(("t_hbm", "t_l2", "t_smem", "t_mma", "t_ew", "t_cmp", "t_chain", "dram"), 0.0)
+    tiles, body, loaded, dram_in, max_inflight = [], 0.0, 0.0, 0.0, 0.0
+    for row in st.meta["tiles"]:
+        if row["tile"] != "T0":
+            raise Unsupported(f"missing cost rule for {row['tile']}")
+        units, repeats = row["units"], row["iters"]
+        count = units * repeats
+        active = min(units, resident)
+        waves = math.ceil(units / resident)
+        wave_eff = units / (waves * resident)
+        work_eff = wave_eff * row["workers"] / threads
+        reads, writes = count * row["loaded"], count * row["out_bytes"]
+        dram_read = reads
+        if "operand" in row:
+            o = operands[row["operand"]]
+            dram_read = min(reads, _passes(o, st, st.meta["gm"], gpu.l2_bytes) * o.full_elems * o.esize)
+        inflight = active * (row["loaded"] + row["out_bytes"])
+        max_inflight = max(max_inflight, inflight)
+        th = (dram_read + writes) / hbm.bw(inflight) if inflight else 0.0
+        tl = (reads + writes) / l2.bw(inflight) if inflight else 0.0
+        ts = count * row["smem_bytes"] / (smem_bw * wave_eff)
+        tm = count * row["mma_flops"] / (gpu.compute["tc"] * work_eff)
+        te = count * (row["ew_ops"] / (gpu.compute["ew"] * EW_EFF) + row["sfu_ops"] / gpu.compute["sfu"]) / work_eff
+        read_latency = (dram_read * hbm.latency + (reads - dram_read) * l2.latency) / reads if reads else 0.0
+        chain = waves * repeats * read_latency
+        t = max(th, tl, ts, tm + te, chain)
+        body += t
+        loaded += reads
+        dram_in += dram_read
+        values = dict(t_hbm=th, t_l2=tl, t_smem=ts, t_mma=tm, t_ew=te, t_cmp=tm + te, t_chain=chain,
+                      dram=dram_read + writes)
+        for key, value in values.items():
+            detail[key] += value
+        tiles.append(dict(tile=row["tile"], op=row["op"], units=units, iters=repeats, time=t, **values))
+    waves = math.ceil(st.P / resident)
+    loop_chain = waves * st.iters * gpu.iter_latency if st.looped else 0.0
+    detail["t_chain"] = max(detail["t_chain"], loop_chain)
+    scheduled = min(st.P, resident) if st.meta["persistent"] else st.P
+    t_sched = scheduled / gpu.cta_rate
+    t = max(TEMPLATE_FLOOR, body, loop_chain, t_sched) + m.launch("graph")
+    unique = {o.name: o.full_elems * o.esize for o in operands}
+    unique_in = sum(unique.values()) + st.ws_bytes
+    hit = min(1.0, max(0.0, 1.0 - (dram_in - unique_in) / (loaded - unique_in))) if loaded > unique_in else 1.0
+    detail.update(t_sched=t_sched, t_epi=0.0, t_merge=0.0, n=max_inflight,
+                  hit=hit, waves=waves, eff=st.P / (waves * resident),
+                  regime="TP" if max_inflight >= KAPPA * hbm.knee else "LAT", P=st.P, iters=st.iters,
+                  occ=occ, smem=spec["smem"], regs=regs, tiles=tiles)
+    return t, detail

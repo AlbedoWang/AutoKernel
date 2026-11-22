@@ -1,4 +1,4 @@
-"""Work and data-movement statistics of a KernelPlan, shared by feasible.py and cost.py.
+"""Work and data-movement statistics of KernelPlan and selected KProg, shared by feasibility and cost.
 
 Every node of the kernel graph is evaluated by every CTA over the CTA's extent of the node's axes
 (grid axes: the grid tile; looped / split axes: the CTA's whole looped range; whole axes: the full
@@ -264,6 +264,153 @@ def analyze(plan: KernelPlan, arch_name="sm90") -> KStats:
     smem_res = sum(o.tile_elems * o.esize for o in ops if o.residency == "smem")
     return KStats(P, iters, grid_counts, ops, out_bytes, out_tile, dots, ew, sfu, rescale, state_regs, smem_main,
                   smem_res, plan.split, plan.ws_bytes, bool(ser), meta=dict(stages=stages))
+
+
+def analyze_program(program, selection, smem, ws_bytes) -> KStats:
+    """T0 work from the selected statements, including explicit shared intermediates and loop repetitions.
+
+    Unlike graph statistics, this does not assume TMA, WGMMA, causal tile skipping, or a pipeline. Resource sizes
+    come from the emitter's allocation; counts describe generated operations before compiler optimization.
+    """
+    from autokernel.kernel.tir import TVal
+    kg = program.kg
+    choices = {id(st): tile for st, tile in zip(program.all_stmts(), selection.tiles)}
+    if any(tile != "T0" for tile in selection.tiles):
+        raise ValueError("statistics require a cost rule for each selected instruction tile")
+    grid = {a: kg.axes[a] // t for a, t in program.grid}
+    P = math.prod(grid.values())
+    threads = 128 * int(program.cta.get("consumer_wgs", 1)) if program.cta is not None else 128
+    rows, operands, dots, fields, shapes, constants = [], [], [], {}, {}, set()
+    iters, out_tile, output_bytes, rescale = 0, 0, 0, 0
+
+    def shape(value, ext):
+        return shapes.setdefault(value.name, {a: ext[a] for a in value.axes})
+
+    def elements(value, ext):
+        return math.prod(shape(value, ext).values())
+
+    def size(value):
+        return 0 if value.name in constants else DTYPE_BYTES[value.dtype]
+
+    def record(op, units, repeats, workers, loaded=0, out_bytes=0, smem_bytes=0, mma_flops=0, ew_ops=0, sfu_ops=0):
+        rows.append(dict(tile="T0", op=op, units=units, iters=repeats, workers=min(threads, workers),
+                         loaded=loaded, out_bytes=out_bytes, smem_bytes=smem_bytes, mma_flops=mma_flops,
+                         ew_ops=ew_ops, sfu_ops=sfu_ops))
+
+    def statements(stmts, ext, units, repeats):
+        nonlocal out_tile, output_bytes, rescale
+        for st in stmts:
+            if choices[id(st)] != "T0":
+                raise ValueError(f"missing statistics for {choices[id(st)]}")
+            if st.op == "LOOP":
+                stage(st.attr["stage"], ext, units, repeats)
+                continue
+            if st.op == "CONST":
+                constants.add(st.out.name)
+                continue
+            if st.op == "STORE":
+                n = math.prod(ext[a] for a in st.attr["axes"])
+                out_tile = max(out_tile, n)
+                output_bytes += units * repeats * n * _esize(kg, st.attr["tensor"])
+                record("STORE", units, repeats, n, out_bytes=n * _esize(kg, st.attr["tensor"]),
+                       smem_bytes=n * size(st.args[0]))
+                continue
+            v = st.out
+            n = elements(v, ext)
+            if st.op == "LOAD":
+                name = st.attr["tensor"]
+                axes = tuple(st.attr.get("axes", kg.inputs[name].axes))
+                es = _esize(kg, name)
+                operands.append(Operand(name, axes, es, "streamed" if repeats > 1 else "smem", n,
+                                        n * repeats, math.prod(kg.axes[a] for a in axes)))
+                record("LOAD", units, repeats, n, loaded=n * es, smem_bytes=n * size(v))
+                rows[-1]["operand"] = len(operands) - 1
+            elif st.op == "EW":
+                fn = st.attr["fn"]
+                reads = size(st.args[0]) if fn in ("concat", "restrict") else sum(size(a) for a in st.args)
+                record("EW", units, repeats, n, smem_bytes=n * (size(v) + reads),
+                       ew_ops=0 if fn in SFU_FNS or fn in ("concat", "restrict") else n,
+                       sfu_ops=n * SFU_FNS.get(fn, 0))
+            elif st.op == "RED":
+                x = st.args[0]
+                k = shape(x, ext)[st.attr["along"]]
+                record("RED", units, repeats, n, smem_bytes=n * (k * size(x) + size(v)), ew_ops=n * k)
+            elif st.op == "MMA":
+                a, b = st.args
+                k_axis = st.attr["k"]
+                batch = tuple(x for x in v.axes if x in a.axes and x in b.axes)
+                ma = tuple(x for x in a.axes if x != k_axis and x not in batch)
+                na = tuple(x for x in b.axes if x != k_axis and x not in batch)
+                sa, sb = shape(a, ext), shape(b, ext)
+                M, N, K = math.prod(sa[x] for x in ma), math.prod(sb[x] for x in na), sa[k_axis]
+                batches = math.prod(ext[x] for x in batch)
+                mp, np = math.ceil(M / 16) * 16, math.ceil(N / 8) * 8
+                kb = min(64, math.ceil(K / 16) * 16)
+                chunks = math.ceil(K / kb)
+                issued = (mp // 16) * (np // 8) * chunks * (kb // 16)
+                flops = batches * issued * 2 * 16 * 8 * 16
+                # The emitter re-stages bf16 operands, loads six 32-bit words per lane for each MMA,
+                # and reads/writes its shared fp32 accumulator after every K block.
+                shared = batches * (M * K * size(a) + N * K * size(b) + chunks * (mp + np) * kb * 2
+                                    + issued * 32 * 6 * 4 + M * N * (4 + chunks * 8))
+                record("MMA", units, repeats, (mp // 16) * (np // 8) * 32, smem_bytes=shared,
+                       mma_flops=flops, ew_ops=batches * ((M + N) * K + chunks * M * N))
+                dots.append(Dot(None, ma, na, batch, k_axis, False, M, N, K, batches,
+                                flops * repeats * units / P, 2 * M * N * K * batches * repeats * units / P))
+            elif st.op == "FOLD":
+                if st.attr["kind"] == "max":
+                    record("FOLD", units, repeats, n, smem_bytes=n * (size(v) * 2 + size(st.args[0]) + 4),
+                           ew_ops=2 * n, sfu_ops=n)
+                    for name in st.attr["coupled"]:
+                        c = fields[name]
+                        nc = elements(c, ext)
+                        record("FOLD", units, repeats, nc, smem_bytes=nc * (size(c) * 2 + 4), ew_ops=nc)
+                        rescale += units * repeats * nc
+                else:
+                    norm = fields.get(st.attr.get("norm"))
+                    record("FOLD", units, repeats, n,
+                           smem_bytes=n * (size(v) * 2 + size(st.args[0]) + (size(norm) if norm else 0)), ew_ops=n)
+            else:
+                raise ValueError(f"missing T0 statistics for {st.op}")
+
+    def stage(s, ext, units, repeats, split=False):
+        nonlocal iters, rescale
+        for f in s.fields:
+            v = fields[f.name] = TVal(f.name, "field", f.axes)
+            n = elements(v, ext)
+            record("FOLD", units, repeats, n, smem_bytes=4 * n)
+        count = s.extent // s.tile
+        iters += repeats * count
+        statements(s.body, dict(ext, **{s.axis: s.tile}), units, repeats * count)
+        if split:
+            parts = program.split[1]
+            total = sum(elements(fields[f.name], ext) for f in s.fields)
+            record("STORE", units, repeats, total, out_bytes=4 * total, smem_bytes=4 * total)
+            units //= parts
+            record("LOAD", units, repeats, total, loaded=4 * total, smem_bytes=4 * total)
+            for f in s.fields:
+                n = elements(fields[f.name], ext)
+                maximum, coupled = f.kind == "max", bool(f.norm)
+                record("FOLD", units, repeats * (parts - 1), n, loaded=4 * n,
+                       smem_bytes=n * (16 if maximum or coupled else 8),
+                       ew_ops=n * (3 if maximum or coupled else 1), sfu_ops=2 * n if maximum else 0)
+                if coupled:
+                    rescale += units * repeats * (parts - 1) * n * 2
+        statements(s.post, ext, units, repeats)
+        return units
+
+    units = P
+    for s in program.stages:
+        units = stage(s, program.ext, units, 1, bool(program.split and s.axis == program.split[0]))
+    statements(program.epi, program.ext, units, 1)
+
+    def total(key):
+        return sum(r[key] * r["units"] * r["iters"] for r in rows)
+    spatial_grid = {a: n for a, n in grid.items() if not program.split or a != program.split[0]}
+    return KStats(P, max(1, iters), spatial_grid, operands, output_bytes, out_tile, dots, total("ew_ops") - rescale,
+                  total("sfu_ops"), rescale, 0, smem, 0, program.split[1] if program.split else 1, ws_bytes,
+                  bool(program.stages), meta=dict(stages=1, threads=threads, tiles=rows, persistent=program.persistent,
+                                                 gm=program.gm))
 
 
 def stage_uses(plan):

@@ -10,16 +10,17 @@ whole axis is smaller (WGMMA M granule; narrow N only when the axis is narrow); 
 alone does not fill the GPU; in-kernel waits force persistent + rotated order."""
 from __future__ import annotations
 
+import copy
 import itertools
 import math
 from collections import defaultdict
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 
 from autokernel.kernel.contract import stage_structures
 from autokernel.kernel.cost import kernel_time
 from autokernel.kernel.expr import axes_of
-from autokernel.kernel.feasible import check, warp_only
-from autokernel.mesh.ir import Illegal
+from autokernel.kernel.feasible import check
+from autokernel.mesh.ir import Illegal, Unsupported
 from autokernel.kernel.kir import (INKERNEL_WAIT_HOOKS, KernelGraph, KernelPlan, _dot_operands, _dots, cta_tiling, derive,
                  gpu_tiling)
 
@@ -116,8 +117,8 @@ QUICK_STAGES = (2, 3, 4)
 def enumerate_plans(kg: KernelGraph, m, hooks=(), arch_name="sm90", frozen=(), sms=None, topk=TOPK,
                     stages_opts=STAGES, cta_opts=CTA_OPTS, quick=False, warp=False):
     """quick: the first pricing round of the outer search -- pipeline depth {2, 4}, GM swizzle only 8 when two
-    grid axes, persistent only (a non-persistent twin differs by launch quantization only).  warp: also keep plans
-    that fail only the WGMMA shapes, as engine="warp" plans (the general engine executes them; )"""
+    grid axes, persistent only (a non-persistent twin differs by launch quantization only).  warp: also construct
+    and price the general emitter's actual selection, independently of WGMMA/TMA feasibility."""
     hooks = tuple(hooks)
     hk = {h.split(":")[0] for h in hooks}
     if quick:
@@ -129,6 +130,7 @@ def enumerate_plans(kg: KernelGraph, m, hooks=(), arch_name="sm90", frozen=(), s
     reduce_only = [a for a in kg.order if a in reduced and a not in spatial]
     counts = defaultdict(int)
     by_struct = defaultdict(list)
+    general_seen = set()
     waits = bool(hk & INKERNEL_WAIT_HOOKS)
     order = "rotated" if "staged_wait" in hk else "natural"
     persist_opts = (True,) if (waits or quick) else (False, True)
@@ -193,17 +195,41 @@ def enumerate_plans(kg: KernelGraph, m, hooks=(), arch_name="sm90", frozen=(), s
                             for st in structs:
                                 plan = derive(kg, gpu, cta, hooks=hooks, stages=st, frozen_params=frozen)
                                 feas = check(plan, arch_name, smem_sm=m.gpu.smem_sm)
-                                if not feas.ok and warp and warp_only(feas, plan):
-                                    plan.engine = "warp"
-                                    counts["warp"] += 1
-                                elif not feas.ok:
+                                if feas.ok:
+                                    t, det = kernel_time(plan, m, arch_name, feas)
+                                    counts["feasible"] += 1
+                                    key = _struct_key(plan)
+                                    by_struct[key].append(Candidate(plan, t, det, feas.smem, feas.regs, key))
+                                else:
                                     counts["infeasible"] += 1
                                     counts["infeasible:" + feas.reasons[0].split()[0]] += 1
-                                    continue
-                                t, det = kernel_time(plan, m, arch_name, feas)
-                                counts["feasible"] += 1
-                                key = _struct_key(plan)
-                                by_struct[key].append(Candidate(plan, t, det, feas.smem, feas.regs, key))
+                                if warp and not kg.grouped:
+                                    # T0 does not use the requested ring depth or warpgroup division. Do not
+                                    # repeatedly select identical code for those WGMMA scheduling variants.
+                                    signature = (tuple((t.axis, t.tile) for t in gpu.map), gpu.serial,
+                                                 tuple(s.describe() for s in plan.stages), plan.split, wgs,
+                                                 persist, order, gm)
+                                    if signature in general_seen:
+                                        continue
+                                    general_seen.add(signature)
+                                    from autokernel.codegen.selection import select
+                                    from autokernel.kernel.kstats import analyze_program
+                                    from autokernel.kernel.lower_plan import lower_plan
+                                    try:
+                                        program = lower_plan(plan)
+                                        selection = select(program)
+                                        stats = analyze_program(program, selection, selection.smem, 4 * selection.ws_floats)
+                                        spec = dict(selection=asdict(selection), stats=asdict(stats), smem=selection.smem)
+                                        t, det = kernel_time(plan, m, arch_name, spec=spec)
+                                    except (Illegal, Unsupported):
+                                        counts["general_unsupported"] += 1
+                                        continue
+                                    selected = copy.copy(plan)
+                                    selected.engine = "warp"
+                                    selected.smem_bytes, selected.ws_bytes = selection.smem, 4 * selection.ws_floats
+                                    counts["warp"] += 1
+                                    key = _struct_key(selected)
+                                    by_struct[key].append(Candidate(selected, t, det, selection.smem, det["regs"], key))
                         except Illegal as e:
                             counts["illegal"] += 1
                             counts["illegal:" + " ".join(str(e).split()[:3])] += 1
@@ -265,6 +291,7 @@ def _retain(by_struct, topk):
     add(next((c for c in pool if c.plan.split > 1), None))
     add(next((c for c in pool if c.plan.persistent), None))
     add(next((c for c in pool if not c.plan.persistent), None))
+    add(next((c for c in pool if c.plan.engine == "warp"), None))
     best_smem = math.inf
     for c in pool:                                     # Pareto front on (price, smem)
         if c.smem < best_smem:

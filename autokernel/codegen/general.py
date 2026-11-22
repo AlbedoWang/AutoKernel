@@ -21,12 +21,13 @@ import math
 import os
 
 from autokernel.codegen.fold import fold_sum_stmt, g_fn, merge_max_stmts, merge_sum_stmt, scale_expr
+from autokernel.codegen.selection import select
 from autokernel.kernel.tir import KProg, TStage
+from autokernel.mesh.ir import Unsupported
 
 from autokernel.codegen.locations import GEN
 NT = 128
 KB = 64                                 # K block of the staged MMA operands
-SMEM_CAP = 227 * 1024
 DT = {"bf16": "__nv_bfloat16", "fp16": "__half", "fp32": "float", "int32": "int", "int64": "long long"}
 
 
@@ -56,10 +57,15 @@ class Emitter:
         "local" | "push" | "acc" (outputs); staged / peer / push address rows of the tensor's leading storage axis by
         block owner (runtime: block rows, chunks, my index and the group size in the AkSrc / AkDst records)"""
         self.P, self.name = P, name
+        try:
+            self.selection = select(P)
+        except Unsupported as error:
+            raise EngineError(str(error)) from error
+        self.tiles = {id(st): tile for st, tile in zip(P.all_stmts(), self.selection.tiles)}
         self.storage = dict(storage or {})
         self.src_modes = dict(src_modes or {})
         self.dst_modes = dict(dst_modes or {})
-        self.nt = 128 * int(P.cta.get("consumer_wgs", 1)) if P.cta is not None else NT
+        self.nt = self.selection.threads
         self.nw = self.nt // 32
         self.rotate = set(rotate)        # grid or stage axes starting at the runtime offset p.rot (own block first)
         if P.raster == "rotated":
@@ -67,13 +73,13 @@ class Emitter:
                                and self.src_modes.get(st.attr["tensor"]) == "staged")
         self.kg = kg = P.kg
         self.sizes = dict(kg.axes)
-        self.off = {}                   # TVal name -> 4-byte-word offset in the aligned shared arena
-        self.shape = {}                 # TVal name -> {axis: extent}
+        self.off = self.selection.offsets
+        self.shape = self.selection.shapes
         self.consts = {}                # const TVal name -> literal
-        self.top = 0
-        self.seq = 0                    # statement number (same order as liveness())
-        self.live, self.free = {}, []
-        self.scratch = 0                # bytes of MMA staging / fold scale arrays (shared by all statements)
+        self.top = self.selection.arena_words
+        self.scratch = self.selection.scratch
+        self.smem = self.selection.smem
+        self.ws_floats = self.selection.ws_floats
         self.lines = []
         self.inputs = list(kg.inputs)
         self.outputs = [st.attr["tensor"] for st in P.all_stmts() if st.op == "STORE"]
@@ -84,97 +90,6 @@ class Emitter:
     # ------------------------------------------------------------------------------------------- layout
     def ext(self, a, ctx):
         return ctx.chunk.get(a, self.P.ext[a])
-
-    def alloc(self, v, ctx):
-        """a value's smem array: first fit among the regions of values no longer live (liveness from the pre-pass)"""
-        if v.name in self.off:
-            return
-        shp = {a: self.ext(a, ctx) for a in v.axes}
-        self.shape[v.name] = shp
-        from autokernel.kernel.kir import DTYPE_BYTES
-        need = (max(1, math.prod(shp.values())) * DTYPE_BYTES[v.dtype] + 15) // 16 * 4
-        # release every value whose last use is before the current statement
-        for name in [n for n, (o_, sz) in self.live.items() if self.last_use.get(n, 1 << 30) < self.seq]:
-            o_, sz = self.live.pop(name)
-            self.free.append((o_, sz))
-        self.free.sort()
-        merged = []
-        for o_, sz in self.free:
-            if merged and merged[-1][0] + merged[-1][1] == o_:
-                merged[-1] = (merged[-1][0], merged[-1][1] + sz)
-            else:
-                merged.append((o_, sz))
-        self.free = merged
-        for k, (o_, sz) in enumerate(self.free):
-            if sz >= need:
-                self.off[v.name] = o_
-                self.free[k] = (o_ + need, sz - need)
-                if self.free[k][1] == 0:
-                    self.free.pop(k)
-                break
-        else:
-            self.off[v.name] = self.top
-            self.top += need
-        self.live[v.name] = (self.off[v.name], need)
-
-    def liveness(self):
-        """statement numbers in emission order; per value its last use, extended to the end of every loop it is used
-        inside but defined outside (it must survive every iteration); fields live to the end"""
-        seq = [0]
-        defs, uses, loops = {}, {}, []
-
-        def walk(stmts):
-            for st in stmts:
-                seq[0] += 1
-                if st.out is not None and st.op != "FOLD":
-                    defs.setdefault(st.out.name, seq[0])
-                for a in st.args:
-                    uses.setdefault(a.name, []).append(seq[0])
-                if st.op == "FOLD":
-                    uses.setdefault(st.out.name, []).append(seq[0])
-                    for c in st.attr.get("coupled", ()):
-                        uses.setdefault(c, []).append(seq[0])
-                    if st.attr.get("norm"):
-                        uses.setdefault(st.attr["norm"], []).append(seq[0])
-                if st.op == "LOOP":
-                    stage(st.attr["stage"])
-
-        def stage(S):
-            seq[0] += 1                                # field init
-            for f in S.fields:
-                defs.setdefault(f.name, seq[0])
-            start = seq[0]
-            walk(S.body)
-            loops.append((start, seq[0]))
-            walk(S.post)
-        for S in self.P.stages:
-            stage(S)
-            seq[0] += 1                                # split merge
-        walk(self.P.epi)
-        last = {}
-        for name, us in uses.items():
-            d = defs.get(name, 0)
-            lu = max(us)
-            for a, b in loops:
-                if any(a <= u <= b for u in us) and not (a <= d <= b):
-                    lu = max(lu, b)
-            last[name] = lu
-        for S in self.field_stages():
-            for f in S.fields:
-                last[f.name] = 1 << 30
-        return last
-
-    def field_stages(self):
-        out = []
-
-        def rec(stages):
-            for S in stages:
-                out.append(S)
-                for st in S.body:
-                    if st.op == "LOOP":
-                        rec([st.attr["stage"]])
-        rec(self.P.stages)
-        return out
 
     def n(self, v):
         return max(1, math.prod(self.shape[v.name].values()))
@@ -233,7 +148,8 @@ class Emitter:
     # ------------------------------------------------------------------------------------------- statements
     def stmts(self, stmts, ctx, ind):
         for st in stmts:
-            self.seq += 1
+            if self.tiles[id(st)] != "T0":
+                raise EngineError(f"no emitter for instruction tile {self.tiles[id(st)]}")
             getattr(self, "s_" + st.op)(st, ctx, ind)
 
     def s_CONST(self, st, ctx, ind):
@@ -241,7 +157,6 @@ class Emitter:
 
     def s_LOAD(self, st, ctx, ind):
         o = st.out
-        self.alloc(o, ctx)
         name = st.attr["tensor"]
         bt = self.kg.inputs[name]
         axes = st.attr.get("axes", bt.axes)
@@ -339,7 +254,6 @@ class Emitter:
 
     def s_EW(self, st, ctx, ind):
         o = st.out
-        self.alloc(o, ctx)
         fn = st.attr["fn"]
         if fn == "mask":
             mi = self.nmask
@@ -389,7 +303,6 @@ class Emitter:
 
     def s_RED(self, st, ctx, ind):
         o = st.out
-        self.alloc(o, ctx)
         (x,) = st.args
         a = st.attr["along"]
         n = self.shape[x.name][a]
@@ -405,7 +318,6 @@ class Emitter:
 
     def s_MMA(self, st, ctx, ind):
         o = st.out
-        self.alloc(o, ctx)
         A, B = st.args
         k = st.attr["k"]
         batch = [a for a in o.axes if a in A.axes and a in B.axes]
@@ -418,7 +330,6 @@ class Emitter:
         K = sa[k]
         Mp, Np = (M + 15) // 16 * 16, (N + 7) // 8 * 8
         Kb = min(KB, (K + 15) // 16 * 16)
-        self.scratch = max(self.scratch, 2 * (Mp + Np) * Kb)
         nb = math.prod(so[a] for a in batch) if batch else 1
 
         def decompose(axes, shp, var, ind2):
@@ -517,10 +428,6 @@ class Emitter:
 
     def scratch_scale(self, o):
         """byte offset in the scratch area of a max field's scale array (after the MMA staging area)"""
-        if not hasattr(self, "_scale_off"):
-            self._scale_off = {}
-        if o.name not in self._scale_off:
-            self._scale_off[o.name] = None
         return f"SCALE_OFF_{o.name}"
 
     def s_LOOP(self, st, ctx, ind):
@@ -582,11 +489,8 @@ class Emitter:
 
     # ------------------------------------------------------------------------------------------- stages
     def stage(self, S: TStage, outer: _Ctx, ind, finalize=True, split=False):
-        ctx = _Ctx(outer.chunk, outer.loopvar)
-        self.seq += 1
         for f in S.fields:
             fv = self.field_val[f.name]
-            self.alloc(fv, outer)
             self.elem_loop(fv.axes, self.shape[fv.name], ind, lambda j, fv=fv, f=f: self.emit(f"{self.ref(fv)} = {self.lit(f.init)};", j))
         self.sync(ind)
         q = f"q_{S.axis}"
@@ -611,7 +515,6 @@ class Emitter:
         for f in S.fields:
             foff[f.name] = tot
             tot += self.n(self.field_val[f.name])
-        self.ws_floats = tot * parts * self.n_tiles
         self.emit(f"float* W = p.ws + ((long long)tile_id * {parts} + part) * {tot};", ind)
         for f in S.fields:
             fv = self.field_val[f.name]
@@ -686,7 +589,6 @@ class Emitter:
                     if st.op == "LOOP":
                         collect([st.attr["stage"]])
         collect(P.stages)
-        self.last_use = self.liveness()
         grid = [(a, t) for a, t in P.grid if a != self.split_axis]
         ntile = [self.sizes[a] // t for a, t in grid]
         self.n_tiles = math.prod(ntile) if ntile else 1
@@ -732,7 +634,6 @@ class Emitter:
             if is_split:
                 self.merge_split(S, top, 1)
                 self.stmts(S.post, top, 1)
-            self.seq += 1                              # (the split merge's number in the liveness pre-pass)
         self.stmts(P.epi, top, 1)
         if self.lamport:
             pre = []
@@ -749,13 +650,7 @@ class Emitter:
             if name in self.shape:
                 scale_defs.append(f"#define SCALE_OFF_{name} {off}")
                 off += 8 * self.n(fv)
-        sx_bytes = (off + 15) // 16 * 16
-        smem = self.top * 4 + sx_bytes
-        if smem > SMEM_CAP:
-            raise EngineError(f"{smem} bytes of shared memory > {SMEM_CAP}")
-        self.smem = smem
-        if not hasattr(self, "ws_floats"):
-            self.ws_floats = 0
+        smem = self.smem
         ni, no = len(self.inputs), len(self.outputs)
         head = f"""#include <cuda_bf16.h>
 #include <cuda_fp16.h>
@@ -879,6 +774,9 @@ def general_spec(plan, storage=None, src_modes=None, dst_modes=None):
                           out_axes={st.attr["tensor"]: list(st.attr["axes"]) for st in P.all_stmts() if st.op == "STORE"},
                           n_tiles=em.n_tiles, units=em.grid_units))
     from dataclasses import asdict
+    from autokernel.kernel.kstats import analyze_program
+    spec["selection"] = asdict(em.selection)
+    spec["stats"] = asdict(analyze_program(P, em.selection, em.smem, 4 * em.ws_floats))
     contracts = {n: asdict(progress_contract(spec, n)) for n, mode in spec["dst_modes"].items() if mode == "progress"}
     if contracts:
         spec["contracts"] = contracts
