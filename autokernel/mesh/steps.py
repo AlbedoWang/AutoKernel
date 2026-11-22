@@ -18,7 +18,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from autokernel.mesh.ir import Graph, Illegal, Layout, Op, Tiling, Unsupported, _project_map, bytes_local, layout_of, visiting
-from autokernel.mesh.partial import merge_label, op_kernel_graph, partial_contract, root_of
+from autokernel.mesh.partial import contract_label, merge_label, op_kernel_graph, partial_contract, root_of
 from autokernel.mesh.regions import axis_pieces, intersect, nbytes, owned, ranges_of, sub_ranges, with_axis
 
 
@@ -129,6 +129,14 @@ def _no_reduce_over(kg, o, x):
 
 def masked_steps(g: Graph, op: Op, tl: Tiling, sp: StepPlan):
     """(rank, step) pairs whose chunk is fully masked by a causal mask: every key after every query"""
+    from autokernel.kernel.expr import Mask, walk
+    from autokernel.runtime.dispatch import library_op
+    if not any(isinstance(node, Mask) for node in walk(op.roots.values())):
+        return frozenset()
+    try:
+        op = library_op(g, op)
+    except Unsupported:
+        return frozenset()
     if op.kind not in ("attention", "attention_bwd") or not op.spec.get("causal"):
         return frozenset()
     qax, kax = op.spec.get("query_axis", "s"), op.spec.get("key_axis", "k")
@@ -168,11 +176,13 @@ def out_layout(g: Graph, tl: Tiling, o: str, real: StepReal = None) -> Layout:
 
 
 def label_of(g: Graph, op: Op, sp: StepPlan, o: str) -> str:
-    if sp.out_rule[o] == "partial":
-        return merge_label(g, op, o, sp.partial_axis[o])
-    if sp.out_rule[o] == "accumulate":
-        return merge_label(g, op, o, sp.axis)
-    return ""
+    rule = sp.out_rule[o]
+    if rule == "store":
+        return ""
+    contract = sp.contract.get(o)
+    if contract is not None:
+        return contract_label(contract)
+    return merge_label(g, op, o, sp.partial_axis[o] if rule == "partial" else sp.axis)
 
 
 # ----------------------------------------------------------------------------------------------- step programs

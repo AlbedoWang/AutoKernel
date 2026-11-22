@@ -57,7 +57,10 @@ def _serial_state(g, op, tl, real, program, mover):
         stats = [o for o in op.outputs if o in op.stats]
         if len(values) != 1 or len(stats) != 1:
             raise Illegal(f"{op.name}: a normalized library leaf requires its value and statistic outputs")
-        contract = partial_contract(g, op, values[0], op.spec.get("key_axis", "k"))
+        key_axis = op.spec.get("key_axis", "k")
+        contract = sp.contract.get(values[0])
+        if contract is None or contract.axis != key_axis:
+            contract = partial_contract(g, op, values[0], key_axis)
         try:
             _, _, value = normalized_fields(contract)
         except ValueError as error:

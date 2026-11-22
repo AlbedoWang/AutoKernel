@@ -109,8 +109,10 @@ class SerialExec:
         """mover ce (route owner): every visiting block is pulled from its owner's input tile in symmetric memory
         (peers: input -> {rank: that rank's tile}) by a copy on the side stream, between two barriers (the owners'
         tiles are complete; nobody overwrites one while a peer still reads it); otherwise nccl"""
+        from autokernel.runtime.dispatch import library_op
+
         self.g, self.rank, self.device = g, rank, device
-        self.op = op = g.op_by_name(op_name)
+        self.op = op = library_op(g, g.op_by_name(op_name))
         if frag is None:
             # Direct callers supply operand dtypes (the existing fp32 GPU tests use the same graph in fp32).
             import copy

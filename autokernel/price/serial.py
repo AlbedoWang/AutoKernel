@@ -112,6 +112,9 @@ def serial_time(g: Graph, op: Op, tl: Tiling, sp: StepPlan, real, m, tab, B=2, p
 
 
 def _library_compute(g, op, tl, sp, P, m, tab):
+    from autokernel.runtime.dispatch import library_op
+
+    op = library_op(g, op)
     base_time = op_time(g, op, tl.base(), m, tab)
     hbm = m.memories["hbm"].peak
     launch = m.launch("graph")

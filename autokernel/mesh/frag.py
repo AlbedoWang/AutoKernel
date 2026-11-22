@@ -922,7 +922,7 @@ def _step_work(g, leaf, edge):
     return replace(leaf, ins=ins, body=replace(leaf.body, args=tuple(args.items())), steps=replace(program, steps=steps))
 
 
-def _serial_work(g, frag):
+def _serial_work(g, frag, op=None):
     """Bind serial work and traffic to the regions and storage frozen by its constructor."""
     import math
     from autokernel.mesh.ir import DTYPE_BYTES
@@ -930,7 +930,9 @@ def _serial_work(g, frag):
     from autokernel.mesh.steps import Piece, Work, _serial_delivery_slots, label_of
     args = dict(frag.body.args)
     program, sp = frag.steps, frag.steps.plan
-    op = g.op_by_name(sp.op)
+    if op is None:
+        from autokernel.runtime.dispatch import library_op
+        op = library_op(g, g.op_by_name(sp.op))
     leaf = replace(frag, body=LibCall(frag.body.impl, (("op", op.name), ("tiling", args["tiling"]))),
                    steps=None, buffers=())
     partials = tuple(o for o, rule in sp.out_rule.items() if rule == "partial")
@@ -1018,9 +1020,10 @@ def serial_frag(g, op, tiling, step_real, mover):
     from autokernel.mesh.serial import _serial_state
     from autokernel.mesh.shapes import tile_shape
     from autokernel.mesh.steps import derive_program
-    from autokernel.runtime.dispatch import dispatch
+    from autokernel.runtime.dispatch import dispatch, library_op
     if not tiling.mesh_serial:
         raise Illegal(f"{op.name}: serial fragment requires a serial tiling")
+    op = library_op(g, op)
     program = derive_program(g, op, tiling, step_real)
     args = _serial_state(g, op, tiling, step_real, program, mover)
     seg = order(g).index(op.name)
@@ -1040,7 +1043,7 @@ def serial_frag(g, op, tiling, step_real, mover):
     frag = Frag("op", (op.name,), Place(seg, (seg,), (seg,)), ins, outs, LibCall(impl, tuple(args.items())),
                 program, tuple(buffers), frozenset(),
                 (("mesh", g.mesh.dims), ("lib_only", os.environ.get("AK_LIB_ONLY") == "1")))
-    return _serial_work(g, frag)
+    return _serial_work(g, frag, op)
 
 
 def carry_frag(g, frag, selected, machine):
