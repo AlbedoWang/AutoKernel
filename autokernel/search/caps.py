@@ -163,8 +163,7 @@ def source_matches(g: Graph, cap: Cap, t: str, src: Layout) -> bool:
     """a candidate source layout of an absorbed input: the pattern's source over every dim"""
     lead = g.tensors[t].axes[0]
     if cap.pattern == "all_gather":
-        return len(g.mesh.dims) == sum(1 for _, st in src.per_unit if st.kind == "S") and \
-            _all(src, lambda st: st.kind == "S" and st.axis == lead and st.dist.kind == "block")
+        return len(src.per_unit) == len(g.mesh.names) and all(src.state(u) == S(lead) for u in g.mesh.names)
     if cap.pattern in ("all_reduce", "reduce_scatter"):
         return _all(src, lambda st: st.kind == "P" and st.merge == (cap.merge or "sum"))
     return False
