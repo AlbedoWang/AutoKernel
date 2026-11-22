@@ -20,8 +20,9 @@ from autokernel.kernel.cost import kernel_time
 from autokernel.kernel.expr import axes_of
 from autokernel.kernel.feasible import check
 from autokernel.mesh.ir import Illegal, Unsupported
-from autokernel.kernel.kir import (INKERNEL_WAIT_HOOKS, KernelGraph, KernelPlan, _dot_operands, _dots, cta_tiling, derive,
-                 gpu_tiling)
+from autokernel.kernel.kir import (INKERNEL_WAIT_HOOKS, SMEM_BYTES, KernelGraph, KernelPlan, _dot_operands, _dots,
+                                  _residency_smem, cta_tiling, derive, gpu_tiling)
+from autokernel.kernel.lower_plan import _direct_restriction
 
 GRID_T = (64, 128, 256)
 SERIAL_T = (32, 64, 128)
@@ -123,6 +124,9 @@ def enumerate_plans(kg: KernelGraph, m, hooks=(), arch_name="sm90", frozen=(), s
     ptr_select = "ptr_select" in hk
     # Carried state ports are emitted by KProg and cannot be priced using a skeleton plan.
     carried = bool(hk & {"carry_in", "carry_out"})
+    emit_general = (warp or ptr_select or carried) and not kg.grouped
+    sliced_input = emit_general and any(_direct_restriction(kg, node) for node in kg.nodes())
+    derive_budget = math.inf if sliced_input else SMEM_BYTES
     carry_axes = {axis for h in hooks for role, _, axis in (h.partition(":"),)
                   if role in ("carry_in", "carry_out") and axis}
     if quick:
@@ -199,17 +203,25 @@ def enumerate_plans(kg: KernelGraph, m, hooks=(), arch_name="sm90", frozen=(), s
                             gpu = gpu_tiling(kg.key, tuple(g2), ser, order=order, stages=stages, persistent=persist, gm=gm)
                             cta = _cta(kg, g2, pattern, wgs)
                             for st in structs:
-                                plan = derive(kg, gpu, cta, hooks=hooks, stages=st, frozen_params=frozen)
-                                feas = check(plan, arch_name, smem_sm=m.gpu.smem_sm)
-                                if feas.ok and required_tile is None and not (ptr_select or carried):
-                                    t, det = kernel_time(plan, m, arch_name, feas)
-                                    counts["feasible"] += 1
-                                    key = _struct_key(plan)
-                                    by_struct[key].append(Candidate(plan, t, det, feas.smem, feas.regs, key))
-                                elif not feas.ok:
+                                plan = derive(kg, gpu, cta, hooks=hooks, stages=st, frozen_params=frozen,
+                                              smem_budget=derive_budget)
+                                # A direct slice loads only part of its input. Let KProg size the generated tile.
+                                legacy_fits = (not sliced_input or
+                                               _residency_smem(kg, gpu, plan.roles, plan.residency)[1] <= SMEM_BYTES)
+                                if legacy_fits:
+                                    feas = check(plan, arch_name, smem_sm=m.gpu.smem_sm)
+                                    if feas.ok and required_tile is None and not (ptr_select or carried):
+                                        t, det = kernel_time(plan, m, arch_name, feas)
+                                        counts["feasible"] += 1
+                                        key = _struct_key(plan)
+                                        by_struct[key].append(Candidate(plan, t, det, feas.smem, feas.regs, key))
+                                    elif not feas.ok:
+                                        counts["infeasible"] += 1
+                                        counts["infeasible:" + feas.reasons[0].split()[0]] += 1
+                                else:
                                     counts["infeasible"] += 1
-                                    counts["infeasible:" + feas.reasons[0].split()[0]] += 1
-                                if (warp or ptr_select or carried) and not kg.grouped:
+                                    counts["infeasible:smem"] += 1
+                                if emit_general:
                                     # Ring depth and the CTA organization select different instruction schedules.
                                     signature = (tuple((t.axis, t.tile) for t in gpu.map), gpu.serial,
                                                  tuple(s.describe() for s in plan.stages), plan.split, wgs,

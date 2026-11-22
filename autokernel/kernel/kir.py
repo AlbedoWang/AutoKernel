@@ -464,20 +464,9 @@ def derive(kg: KernelGraph, gpu: KTiling, cta: KTiling, hooks=(), stages=None, s
         raise Illegal("push_owner x partial_ws: merge first (no peer fp32 atomics)")
 
     # ---- bytes
-    esz = lambda n: DTYPE_BYTES.get(kg.dtypes.get(n, kg.inputs[n].dtype if n in kg.inputs else "bf16"), 2)   # noqa: E731
     # residency legality: the operands must fit with a single pipeline stage (the pipeline depth itself is a
     # feasibility question for feasible.py); smem_bytes records the configured depth
-    smem = smem_min = 0
-    for name, r in residency.items():
-        tile_elems = 1
-        for a in r.axes:
-            tile_elems *= _tile_extent(gpu, roles, kg, a)
-        if r.kind == "streamed":
-            smem += tile_elems * esz(name) * r.stages
-            smem_min += tile_elems * esz(name)
-        elif r.kind == "smem":
-            smem += tile_elems * esz(name)
-            smem_min += tile_elems * esz(name)
+    smem, smem_min = _residency_smem(kg, gpu, roles, residency)
     if smem_min > smem_budget:
         raise Illegal(f"smem {smem_min} > budget {smem_budget} even with one stage")
     state_elems = 0
@@ -495,6 +484,21 @@ def derive(kg: KernelGraph, gpu: KTiling, cta: KTiling, hooks=(), stages=None, s
                       frozenset(hooks), None, persistent, smem, ws, state_elems * 4)
     _check_cta(plan)
     return plan
+
+
+def _residency_smem(kg, gpu, roles, residency):
+    """Full pipeline and one-stage shared-memory estimates for the legacy operand tiles."""
+    smem = minimum = 0
+    for name, r in residency.items():
+        if r.kind not in ("streamed", "smem"):
+            continue
+        dtype = kg.dtypes.get(name, kg.inputs[name].dtype if name in kg.inputs else "bf16")
+        tile = DTYPE_BYTES.get(dtype, 2)
+        for a in r.axes:
+            tile *= _tile_extent(gpu, roles, kg, a)
+        smem += tile * (r.stages if r.kind == "streamed" else 1)
+        minimum += tile
+    return smem, minimum
 
 
 def _split_tile(gpu, axis):

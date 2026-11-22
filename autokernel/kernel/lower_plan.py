@@ -13,6 +13,11 @@ from autokernel.kernel.kir import BoundaryTensor, Illegal, KernelPlan, _dot_oper
 from autokernel.kernel.tir import INF, Field, IndexedAxis, KProg, TStage, TStmt, TVal
 
 
+def _direct_restriction(kg, node):
+    return (isinstance(node, Restrict) and isinstance(node.x, Tensor) and not kg.grouped
+            and kg.inputs[node.x.name].mode == "mat")
+
+
 class _Ctx:
     """an emission context: the values already computed (expr id -> TVal) and the axes looped here"""
 
@@ -119,7 +124,7 @@ class Lowering:
         elif isinstance(e, Restrict):
             if e.offset + self.kg.axes[e.part] > self.kg.axes[e.axis]:
                 raise Illegal(f"restriction of {e.axis} does not contain {e.part} at offset {e.offset}")
-            if isinstance(e.x, Tensor) and self.P.indexed is None and self.kg.inputs[e.x.name].mode == "mat":
+            if _direct_restriction(self.kg, e):
                 v = self._load(e.x, ctx, out, restriction=e)
             else:
                 if not self._whole_tile(e.axis, ctx):
