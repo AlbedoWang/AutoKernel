@@ -328,9 +328,19 @@ def _link_frags(g, parts, plan, interior):
         tr = dict(f.body.args)["transfer"]
         return tr.pattern == "identity" and tr.src == tr.dst
 
+    def bind_source(producer, segment, segments):
+        return segments[segment] if segment >= 0 else (at[producer.name] if producer else -1)
+
     def place(f, producer, first, last):
         real = Realization(*f.key[4])
         placement = xfer_place(producer, first, last, real, phases)
+        if f.body.impl == "routed":
+            index_seg = dict(f.body.args)["index_seg"]
+            if index_seg > first:
+                raise Illegal(f"{f.key[0]}: routing index is produced at {index_seg}, after landing at {first}")
+            if index_seg > placement._first_issue:
+                placement = replace(placement, issue=tuple(s for s in placement.issue if s >= index_seg),
+                                    live=tuple(s for s in placement.live if s >= index_seg))
         end = retained.get((f.key[0], f.key[1], f.outs[0].layout, f.outs[0].mode))
         if end is not None:
             placement = replace(placement, live=tuple(dict.fromkeys((*placement.live, *range(first, end + 1)))))
@@ -380,8 +390,8 @@ def _link_frags(g, parts, plan, interior):
         for old, f in edges:
             if f.body.impl == "routed":
                 call = dict(f.body.args)
-                if call["index_seg"] >= 0:
-                    call["index_seg"] = segments[call["index_seg"]]
+                index = f.ins[-1]
+                call["index_seg"] = bind_source(g.producer(index.tensor), call["index_seg"], segments)
                 index_work = dict(old.body.args).get("index_work")
                 if index_work is not None:
                     sub = rename_tensors(frag_from_json(index_work), mp)
@@ -393,7 +403,7 @@ def _link_frags(g, parts, plan, interior):
                 key = (t, ph, f.outs[0].layout, f.outs[0].mode)
                 retained[key] = max(retained.get(key, -1), *(segments[i] for i in old.place.live))
             prod = g.producer(f.ins[0].tensor)
-            producer = segments[old.key[-3]] if old.key[-3] >= 0 else (at[prod.name] if prod else -1)
+            producer = bind_source(prod, old.key[-3], segments)
             first, last = segments[old.key[-2]], segments[old.key[-1]]
             # A part's artificial output check is an interface use. Interior streams leave the part at the
             # end of their own phase, rather than waiting for that part's trailing optimizer segments.
