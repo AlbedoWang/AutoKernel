@@ -975,10 +975,11 @@ def saturate(g, space):
             if not isinstance(node, Tensor) or node.name not in values:
                 continue
             value = values[node.name]
-            if g.producer(node.name).phase != op.phase:
+            producer = g.producer(node.name)
+            if producer.phase != op.phase:
                 cls = graph.classes[graph.roots[node.name]]
                 value = Tensor(cls.name, cls.axes)
-            substitutions[node.id] = _rename_free(value, dict(zip(_leaf_axes(g, node.name), node.axes)),
+            substitutions[node.id] = _rename_free(value, dict(zip(_leaf_axes(g, node.name, producer), node.axes)),
                                                   graph.sizes, graph.axis_origins, f"read{i}_{j}")
         roots = dict(zip(op.roots, replace(list(op.roots.values()), substitutions)))
         values.update(roots)
@@ -995,6 +996,8 @@ def saturate(g, space):
             cls = graph.roots.get(node.name)
             if cls is None:
                 cls = graph.add(Tensor(node.name, storage), g.tensors[node.name].dtype)
+            else:
+                storage = _leaf_axes(g, node.name, g.producer(node.name))
             ren = dict(zip(storage, node.axes))
             inputs[node.id] = Tensor(cls, tuple(ren.get(a, a) for a in graph.classes[cls].axes))
             input_names[node.name] = cls

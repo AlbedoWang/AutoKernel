@@ -235,7 +235,7 @@ def assignment_from_solution(p, sol) -> Assignment:
 def from_solution(p, sol):
     """the MILP's picks as an executable plan: the Assignment plus one record per chosen generated kernel"""
     from autokernel.codegen.skeletons.gemm import spec_from_plan
-    from autokernel.kernel.lower_ops import _leaf_axes
+    from autokernel.search.providers import _plan_storage
     g = p.g
     asg = assignment_from_solution(p, sol)
     kernels = []
@@ -267,19 +267,19 @@ def from_solution(p, sol):
             from autokernel.codegen.skeletons.attn import AttnError, attn_spec
             from autokernel.codegen.skeletons.decode import decode_spec
             from autokernel.codegen.skeletons.gemm import dual_spec_from_plan
-            names = list(e.plan.kg.outputs) + list(e.plan.kg.stats) + list(e.plan.kg.inputs)
+            storage = _plan_storage(g, e, outs + list(e.plan.kg.inputs))
             try:
                 try:
-                    spec = decode_spec(e.plan, {n: _leaf_axes(g, n) for n in names})
+                    spec = decode_spec(e.plan, storage)
                     spec.pop("head_stride", None)
                 except AttnError:
-                    spec = attn_spec(e.plan, {n: _leaf_axes(g, n) for n in names})
+                    spec = attn_spec(e.plan, storage)
                     spec["kind"] = "attn"
             except AttnError:
-                spec = dual_spec_from_plan(e.plan, {n: _leaf_axes(g, n) for n in outs})
+                spec = dual_spec_from_plan(e.plan, _plan_storage(g, e, outs))
                 spec["hooks"] = 1 if any(v.startswith("stream:") for v in c.modes.values()) else 0
         elif nd == 1:
-            spec = spec_from_plan(e.plan, _leaf_axes(g, outs[0]))
+            spec = spec_from_plan(e.plan, _plan_storage(g, e, outs)[outs[0]])
             spec["kind"] = "gemm"
             spec["hooks"] = 1 if any(v.startswith("stream:") for v in c.modes.values()) else 0
             spec["fields"] = [list(f) for f in spec["fields"]]
@@ -287,9 +287,8 @@ def from_solution(p, sol):
                 spec[k] = list(spec[k])
         else:
             from autokernel.codegen.skeletons.ew import ew_spec
-            from autokernel.kernel.lower_ops import out_axes
             from autokernel.search.providers import ew_modes
-            esp = ew_spec(e.plan.kg, {n: out_axes(g, e.plan.kg, n) for n in outs}, world=g.mesh.world, **ew_modes(c.modes))
+            esp = ew_spec(e.plan.kg, _plan_storage(g, e, outs), world=g.mesh.world, **ew_modes(c.modes))
             if not (esp["mc"] or esp["mcst"]):
                 del esp["mc"], esp["mcst"]
             spec = _ew_record(e.plan.kg, esp, c.window)

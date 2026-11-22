@@ -249,15 +249,17 @@ def plan_modes(k, e):
 
 def _plan_storage(g, e, names):
     """Current port storage keyed by the cached plan's tensor names."""
-    from autokernel.kernel.lower_ops import _leaf_axes
+    from autokernel.kernel.lower_ops import _leaf_axes, out_axes
 
     rename = getattr(e, "rename", None) or {}
-    inputs = e.plan.kg.inputs
+    kg = e.plan.kg
+    inputs = kg.inputs
+    outputs = kg.roots
     storage = {}
     for n in names:
         current = rename.get(n, n)
         if current in g.tensors:
-            storage[n] = _leaf_axes(g, current)
+            storage[n] = out_axes(g, kg, current) if n in outputs else _leaf_axes(g, current)
         elif n.endswith("_out") and n.removesuffix("_out") in inputs:
             storage[n] = inputs[n.removesuffix("_out")].axes
     return storage

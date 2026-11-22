@@ -516,8 +516,11 @@ def op_frag(g, ops, tilings, edges, impl=None):
                     mover, axes = spec.get("src_modes", {}).get(name), spec["geom"]["in_axes"][name]
                     expected, shape = "mc_reduce", tile_shape(g, p.layout)
                 sizes = spec["geom"]["sizes"]
-                if (mover != expected or tuple(axes) != _leaf_axes(g, name)
-                        or tuple(math.prod(sizes[a] for a in g.leaf_axes(d)) for d in g.tensors[name].axes) != shape):
+                logical = _leaf_axes(g, name, g.producer(name) if p.mode == "mcst" else None)
+                if mover != expected or tuple(axes) != logical or any(a not in sizes for a in logical):
+                    raise Illegal(f"{name}: multicast mover does not match its port axes")
+                extents = dict(zip(_leaf_axes(g, name), (sizes[a] for a in logical)))
+                if tuple(math.prod(extents[a] for a in g.leaf_axes(d)) for d in g.tensors[name].axes) != shape:
                     raise Illegal(f"{name}: multicast mover does not match its port geometry")
         elif spec.get("kind") == "grouped" and spec.get("indexed"):
             from autokernel.codegen.wgmma import INDEXED_GROUP_LIMIT
@@ -847,7 +850,7 @@ def edge_program(g, tensor, src, dst, real, chunks, contract):
             or contract.hook != hook or (pull and (not generated or chunks != 1)):
         raise Illegal(f"{tensor}: unsupported edge contract {contract} for {real.kind}")
     from autokernel.kernel.lower_ops import _leaf_axes
-    storage = _leaf_axes(g, tensor) if generated else g.tensors[tensor].axes
+    storage = _leaf_axes(g, tensor, g.producer(tensor) if push else None) if generated else g.tensors[tensor].axes
     if contract.storage != storage or (library and (contract.row_tile, contract.col_tile) != (1, 1)):
         raise Illegal(f"{tensor}: row hook requires the tensor's storage order")
     if push and not library and not generated and ((contract.row_tile, contract.col_tile) != (128, 256) or chunks != 1):
@@ -880,7 +883,8 @@ def edge_program(g, tensor, src, dst, real, chunks, contract):
         if (push and chunks != 1) or len(contract.shape) != len(storage) or any(n <= 0 for n in contract.shape):
             raise Illegal(f"{tensor}: invalid generated hook shape or chunk count")
         sizes = dict(zip(storage, contract.shape))
-        physical = tuple(math.prod(sizes[a] for a in (g.axes[ax].parts or (ax,))) for ax in g.tensors[tensor].axes)
+        extents = dict(zip(_leaf_axes(g, tensor), contract.shape))
+        physical = tuple(math.prod(extents[a] for a in g.leaf_axes(ax)) for ax in g.tensors[tensor].axes)
         if physical != full or contract.shape[0] % g.mesh.world:
             raise Illegal(f"{tensor}: generated storage differs from its full layout or row ownership")
         if push:

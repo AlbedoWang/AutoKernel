@@ -24,10 +24,10 @@ from autokernel.kernel.kir import BoundaryTensor, KernelGraph
 
 
 def out_axes(g: Graph, kg, name):
-    """storage axis order of a kernel output: a graph tensor's leaf axes, or -- for an optimizer-state pseudo tensor
+    """Logical axes in output storage order, or -- for an optimizer-state pseudo tensor
     <w>:<state>_out written in place -- the axes of its state input"""
     if name in g.tensors:
-        return _leaf_axes(g, name)
+        return _leaf_axes(g, name, g.producer(name))
     return tuple(kg.inputs[name[:-len("_out")]].axes)
 
 
@@ -132,6 +132,7 @@ def lower(g: Graph, ops, tilings, stats=True, boundary_modes=None) -> KernelGrap
     sizes = local_sizes(g, ops, tilings)
     origins = {}
     env = {}                       # mesh-graph tensor name -> Expr
+    env_axes = {}                  # axes of that expression in storage order
     inputs = {}
     dtypes = {}
     st = {}
@@ -143,6 +144,7 @@ def lower(g: Graph, ops, tilings, stats=True, boundary_modes=None) -> KernelGrap
             source = bindings.get(t, t)
             if source in env:
                 env[t] = env[source]
+                env_axes[t] = env_axes[source]
             if t in env:
                 continue
             if source in produced:
@@ -151,11 +153,12 @@ def lower(g: Graph, ops, tilings, stats=True, boundary_modes=None) -> KernelGrap
             axes = views[0] if len(views) > 1 else _leaf_axes(g, t, op)
             lay = str(layout_of(g, t, tilings[op.name], "in")) if op.name in tilings else ""
             mode = boundary_modes.get(t, "mat")
+            env_axes[t] = _leaf_axes(g, t)
             if str(mode).startswith("rfold:"):
-                env[t] = _peer_fold(g, t, _leaf_axes(g, t), mode.split(":", 1)[1], lay, inputs, sizes, dtypes)
+                env[t] = _peer_fold(g, t, env_axes[t], mode.split(":", 1)[1], lay, inputs, sizes, dtypes)
                 continue
             inputs[t] = BoundaryTensor(t, axes, g.tensors[t].dtype, lay, mode)
-            env[t] = Tensor(t, _leaf_axes(g, t))
+            env[t] = Tensor(t, env_axes[t])
         if not op.roots:
             raise Unsupported(f"{op.name}: indexed leaf has no dense expression")
         replacements = {}
@@ -163,7 +166,7 @@ def lower(g: Graph, ops, tilings, stats=True, boundary_modes=None) -> KernelGrap
             if not isinstance(node, Tensor):
                 continue
             if node.name in g.tensors:
-                storage = _leaf_axes(g, node.name)
+                storage = env_axes[node.name]
                 replacements[node.id] = _rename_free(env[node.name], dict(zip(storage, node.axes)),
                                                      sizes, origins, f"window{oi}_{j}")
             else:
@@ -175,6 +178,7 @@ def lower(g: Graph, ops, tilings, stats=True, boundary_modes=None) -> KernelGrap
         for name, root in roots.items():
             if name in g.tensors:
                 env[name] = root
+                env_axes[name] = _leaf_axes(g, name, op)
             else:
                 extra_out[name] = root
                 dtypes[name] = "fp32"

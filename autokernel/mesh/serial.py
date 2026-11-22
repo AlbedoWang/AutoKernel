@@ -275,7 +275,7 @@ def carried_spec(g, op, frag, machine):
     from autokernel.kernel.cost import kernel_time
     from autokernel.kernel.enum_kernel import enumerate_plans
     from autokernel.kernel.expr import Concat, Mask, Restrict, Tensor
-    from autokernel.kernel.lower_ops import _leaf_axes, lower
+    from autokernel.kernel.lower_ops import _leaf_axes, lower, out_axes
     from autokernel.kernel.lower_plan import lower_plan
 
     from autokernel.codegen.fold import normalized_fields
@@ -305,7 +305,7 @@ def carried_spec(g, op, frag, machine):
     width = next(iter(widths))
     sizes = dict(kg.axes, **{sp.axis: width})
     kg = replace(kg, axes=sizes, key=f"{kg.key}:{sp.axis}:{width}")
-    storage = {t: _leaf_axes(g, t) for t in op.outputs}
+    storage = {t: out_axes(g, kg, t) for t in op.outputs}
     views = {t: {bt.axes} for t, bt in kg.inputs.items()}
     for node in nodes:
         if isinstance(node, Tensor):
@@ -326,7 +326,8 @@ def carried_spec(g, op, frag, machine):
         for (_, tensor), region in saved["val_regions"]:
             if any(a not in sizes for a in storage[tensor]):
                 return None
-            if _shape(region) != tuple(math.prod(sizes[a] for a in g.leaf_axes(ax)) for ax, _ in region):
+            extents = dict(zip(_leaf_axes(g, tensor), (sizes[a] for a in storage[tensor])))
+            if _shape(region) != tuple(math.prod(extents[a] for a in g.leaf_axes(ax)) for ax, _ in region):
                 return None
     masks = [n for n in nodes if isinstance(n, Mask)]
     if len(masks) > 1 or masks and not normalized:

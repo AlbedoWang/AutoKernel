@@ -285,9 +285,10 @@ def expand(g, space):
             continue
         cls = eg.roots[tensor]
         name = "export_" + tensor
-        phase = g.producer(tensor).phase
-        root = Read(cls, eg.classes[cls].axes)
-        out.ops.append(_op(out, name, {tensor: root}, {}, phase))
+        producer = g.producer(tensor)
+        storage = dict(zip(_leaf_axes(g, tensor, producer), _leaf_axes(g, tensor)))
+        root = Read(cls, tuple(storage.get(a, a) for a in eg.classes[cls].axes))
+        out.ops.append(_op(out, name, {tensor: root}, {}, producer.phase))
     out.extraction = Extraction(outputs, inputs, {c: tuple(ts) for c, ts in sources.items()}, residents,
                                 frozenset(leaves), frozenset(required))
     out._prod = {t: op for op in out.ops for t in op.outputs}
