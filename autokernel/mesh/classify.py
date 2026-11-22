@@ -459,6 +459,37 @@ def _rmsnorm_dgain(g, op, factors, axis, rename):
     return None
 
 
+def _silu_leaf(g, op, roots, reads, rename):
+    """Bind SiLU and gated-SiLU operands in the physical layout used by their library leaf."""
+    if rename or op.stats or len(reads) > 3 or len(roots) not in (1, 2) or roots.keys() != set(op.outputs):
+        return None
+    axes = g.tensors[op.outputs[0]].axes
+    if any(g.tensors[t].axes != axes for t in (*reads, *op.outputs)):
+        return None
+    factors = mul_factors(roots[op.outputs[-1]])
+    silu = [v.x.name for v in factors if isinstance(v, Unary) and v.fn == "silu" and isinstance(v.x, Tensor)]
+    tensors = [v.name for v in factors if isinstance(v, Tensor)]
+    if len(factors) == 2 and len(silu) == len(tensors) == 1:
+        gate, = silu
+        other, = tensors
+        if len(roots) == 1:
+            fn, candidates = "silu_mul", ((gate, other),)
+        else:
+            fn, candidates = "silu_mul_bwd", ((other, gate, t) for t in reads)
+    elif len(roots) == 1:
+        sigmoid = [v.x.name for v in factors if isinstance(v, Unary) and v.fn == "sigmoid" and isinstance(v.x, Tensor)]
+        if len(sigmoid) != 1:
+            return None
+        fn, candidates = "silu_bwd", ((t, sigmoid[0]) for t in tensors)
+    else:
+        return None
+    spec = dict(fn=fn, rename=rename)
+    for inputs in candidates:
+        if _matches(g, op, "elementwise", inputs, spec):
+            return Match("elementwise", inputs, spec, {})
+    return None
+
+
 def classify(g, op):
     """Return an exact library match, or None when only expression code generation can execute the op."""
     if not op.roots:
@@ -479,6 +510,9 @@ def classify(g, op):
     if match is not None:
         return match
     match = _rmsnorm_bwd(g, op, roots, rename)
+    if match is not None:
+        return match
+    match = _silu_leaf(g, op, roots, reads, rename)
     if match is not None:
         return match
     if len(roots) == 1 and not op.stats:

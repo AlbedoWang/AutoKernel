@@ -434,7 +434,7 @@ def _run_elementwise(g, op, ins, out, _meta, _acc):
     elif fn == "silu_mul":
         gte, h = a
         if dst is not None:
-            torch.nn.functional.silu(gte, inplace=False).mul_(h) if False else torch.mul(torch.nn.functional.silu(gte), h, out=dst)
+            torch.mul(torch.nn.functional.silu(gte), h, out=dst)
             res[o] = dst
         else:
             _put(res, o, torch.nn.functional.silu(gte) * h, out)
