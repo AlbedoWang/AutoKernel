@@ -57,7 +57,7 @@ class Lowering:
         self.holders: dict = {}       # (tensor, Layout, mode) -> (buffer, producing task, available segment, phase)
         self.sources: dict = {}       # producer and resident holders, before transfer destinations are bound
         self.bound_transfers: dict = {}  # fragment digest -> the selected materialization's holder
-        self.streamed: dict = {}      # port -> fused stream descriptor (own, stg, flags, chunks, ...)
+        self.streamed: dict = {}      # (tensor, layout, mode, buffer) -> fused stream descriptor
         self.peer_rows: dict = {}     # port -> physical rows per owner
         self.rread: dict = {}         # port -> fused remote-read descriptor (own partial buffer)
         self.mcast: dict = {}         # port -> multicast reduce-load descriptor (partial buffer, flags)
@@ -292,7 +292,7 @@ class Lowering:
             pos = {n: i for i, n in enumerate(self.seq)}
             cons = min(cons_ops, key=lambda c: pos.get(c, 1 << 30))
             self.holders[tr.port] = (stg, f"O:{cons}", c0, tr.phase)
-            self.streamed[tr.port] = dict(stg=stg, flags=fl, chunks=chunks, block_rows=block_rows, first_task=None,
+            self.streamed[(*tr.port, stg)] = dict(stg=stg, flags=fl, chunks=chunks, block_rows=block_rows, first_task=None,
                                                        last_task=None, c_last=c1, lib=True, chunk_tasks=[], static=static_src,
                                                        steps=True, deps=deps, owner=cons, edge=saved_edge,
                                                        barrier_workspace=workspace)
@@ -315,7 +315,7 @@ class Lowering:
             chunk_tasks.append(tid)
             last = tid
         self.holders[tr.port] = (stg, last, c0, tr.phase)
-        self.streamed[tr.port] = dict(stg=stg, flags=fl, chunks=chunks, block_rows=block_rows,
+        self.streamed[(*tr.port, stg)] = dict(stg=stg, flags=fl, chunks=chunks, block_rows=block_rows,
                                                    first_task=bar, last_task=last, c_last=c1, lib=lib,
                                                    chunk_tasks=chunk_tasks, static=static_src, edge=saved_edge)
         self.uses_symm = True
@@ -998,10 +998,13 @@ class Lowering:
                 self.tasks.append(Task(f"O:{n}", "trowwise", s, s, "sm", sorted(set(deps)), args,
                                        calib_key=f"trowwise:{til.describe()}:rread:{sync}"))
                 continue
-            streamed_in = [t for t in op.inputs if ins[t] == self.streamed.get((t, inputs[t], modes.get(t, "")), {}).get("stg")]
+            streamed_in = []
+            for t in op.inputs:
+                key = (t, inputs[t], modes.get(t, ""), ins[t])
+                if key in self.streamed:
+                    streamed_in.append((t, self.streamed[key]))
             if streamed_in:
-                t0 = streamed_in[0]
-                sd = self.streamed[(t0, inputs[t0], modes.get(t0, ""))]
+                t0, sd = streamed_in[0]
                 from autokernel.search.caps import gemm_natural
                 can_fuse = gemm_natural(g, op) and op.inputs[0] == t0 and not views.get(t0) and len(streamed_in) == 1
                 if sd.get("steps") and not can_fuse:
@@ -1224,7 +1227,7 @@ class Lowering:
             if mode == "peer":
                 peer_rows[t] = self.peer_rows[port]
             if str(k.get("modes", {}).get(t, "")).startswith("stream:"):
-                sd = self.streamed.get(port)
+                sd = self.streamed.get((*port, bid))
                 if sd is None or sd.get("lib"):
                     raise RuntimeError(f"kernel {k['anchor']}: staged input {t} has no fused-stream descriptor")
                 desc = dict(frag.body.args).get("staged", {}).get(t) if frag is not None else None
