@@ -123,9 +123,13 @@ def direct_sum(g, root, sizes, origins, namespace):
                 if base == offset and width == sizes[part]:
                     return _rename_free(value, {component: part}, sizes, origins, namespace)
                 base += width
-        if isinstance(node, (Binary, Unary)) or isinstance(node, Reduce) and node.axis != part:
+        if isinstance(node, (Binary, Unary)):
             return rebuild(node, [restrict(x, axis, part, offset) for x in children(node)])
-        # A restriction outside a reduction does not capture its new free component index.
+        if isinstance(node, Reduce) and node.axis != part:
+            operand = restrict(node.x, axis, part, offset)
+            if node.axis in axes_of(operand):
+                return Reduce(node.op, node.axis, operand)
+        # Keep the restriction outside a reduction when moving it would lose or capture an axis.
         return Restrict(node, axis, part, offset)
 
     memo = {}
@@ -142,7 +146,9 @@ def direct_sum(g, root, sizes, origins, namespace):
                     offset += sizes[part]
                 value = add_chain(terms)
         elif isinstance(value, Restrict) and isinstance(value.x, Concat) and value.axis == value.x.axis:
-            value = restrict(value.x, value.axis, value.part, value.offset)
+            piece = restrict(value.x, value.axis, value.part, value.offset)
+            if axes_of(piece) == axes_of(value):
+                value = piece
         elif isinstance(value, Concat):
             first = value.parts[0][1]
             if isinstance(first, Restrict):
