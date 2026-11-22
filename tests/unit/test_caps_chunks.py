@@ -70,7 +70,7 @@ def test_no_chunked_candidate_splits_a_block_unevenly(gen, B):
     g, kw = _layer(B)
     gp = GenProvider(m, executable=any_skeleton_executable, general=False) if gen else None
     p = build(g, m, tab, gen=gp, realizations=LIB_REALIZATIONS, space=FULL, **kw)
-    bad, chunked = _chunk_violations(g, p)
+    bad, chunked = _chunk_violations(p.g, p)      # (the candidates' graph: extraction classes)
     assert not bad, bad[:5]
     if B == 32:
         assert chunked > 0, "chunked streams / pushes must stay where the rows divide"

@@ -20,9 +20,13 @@ from autokernel.workloads.registry import workload
 from tests.helpers.spaces import SPEC, SPEC_FULL  # noqa: E402,F401
 
 
-def compile_plan(general=True):
+def compile_plan(general=True, periodic=False):
+    """periodic: the layer's output X1 in its input X0's layout (stitched layers, test_periodic)"""
     wd = dict(kind="llama", L=1, sizes=dict(B=8, S=64, e=256, h=8, d=32, f=512), fwd_only=True, world=8, mesh=[8])
     g, kw = workload(wd)
+    if periodic:
+        from dataclasses import replace
+        kw = dict(kw, output_layouts={"X1": replace(kw["input_layouts"]["X0"], tensor="X1")})
     m, tab = PM.load("h100x8")
     gen = GenProvider(m, only_general=general, executable=None if general else any_skeleton_executable,
                       budget=SearchBudget(depth=0))
@@ -150,7 +154,9 @@ def test_linked_layers_share_declared_workspace_and_accounting():
     norms = [t for t in program.tasks if any(n in t.args.get("ops", ()) for n in ("norm2_0", "norm2_1"))]
     assert len(norms) == 2
     assert norms[0].args["workspace"]["workspace:meta"] == norms[1].args["workspace"]["workspace:meta"]
-    ids = {bid for t in program.tasks for bid in t.args.get("workspace", {}).values()}
+    # the op fragments' workspaces (a transfer's own exchange / source buffers are its xfer rows' allocations)
+    ids = {bid for t in program.tasks if t.args.get("frag", {}).get("kind") != "xfer"
+           for bid in t.args.get("workspace", {}).values()}
     _, arena, _ = allocate([program.buffer(bid) for bid in ids], len(program.segments))
     from autokernel.mesh.ledger import workspace_groups
     groups = workspace_groups(f for f in saved.frags if f.kind == "op")

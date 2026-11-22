@@ -443,6 +443,10 @@ def _link_frags(g, parts, plan, interior):
     # A consumer part can start from its predecessor's materialized boundary layout. That buffer remains live
     # through the consumer transfer, and an async prefetch cannot precede its supplier's landing.
     deliveries = {f.outs[0].tensor: key for key, f in linked.items() if f.key[4][0].startswith("fused_producer:push")}
+    produced = {}                      # an op's own output layouts: such a source is not another part's boundary
+    for f in ops:
+        for port in f.outs:
+            produced[(port.tensor, port.layout)] = min(produced.get((port.tensor, port.layout), f.place.seg), f.place.seg)
     for key in list(linked):
         f = linked[key]
         tr = dict(f.body.args)["transfer"]
@@ -451,6 +455,8 @@ def _link_frags(g, parts, plan, interior):
         delivery = deliveries.get(tr.tensor)
         if delivery is not None and linked[delivery].outs[0].layout == tr.src:
             source, supplier = delivery, linked[delivery]
+        elif produced.get((tr.src.tensor, tr.src), len(seq)) <= f.place.seg:
+            continue                   # (a later part's transfer to that layout is not this one's supplier)
         if source == key or supplier is None or native_identity(supplier):
             continue
         if supplier.place.seg > f.place.seg:

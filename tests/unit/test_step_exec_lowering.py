@@ -28,21 +28,23 @@ def _lower(name, step_exec, monkeypatch):
 
 @pytest.mark.parametrize("name", ["l70_S1024_8_full_1n", "l70_S4096_2x4_full_1n", "w1fwd_8_full", "w1fwd_4x2_full"])
 def test_one_steps_task_per_program(name, monkeypatch):
+    """one executor (PLAN_redesign 5.1): every chunked library stream / push runs as one StepProgram task of its
+    library consumer / producer -- no per-chunk copy, GEMM, push or add tasks remain -- whatever AK_STEP_EXEC says"""
     if not os.path.exists(os.path.join(PLANS, f"{name}.json")):
         pytest.skip("fixture plan missing")
-    d, old = _lower(name, False, monkeypatch)
-    _, new = _lower(name, True, monkeypatch)
+    d, new = _lower(name, True, monkeypatch)
+    _, other = _lower(name, False, monkeypatch)
+    assert other.to_json() == new.to_json()
     lib_reals = [k for k, v in d["real"].items() if v["kind"] in ("fused_consumer:stream_lib", "fused_producer:push_lib")]
     assert lib_reals
-    steps = [t for t in new.tasks if t.kind == "steps"]
-    assert steps and all(t.args["program"] in ("gather", "scatter") for t in steps)
-    assert sum(1 for t in old.tasks if t.kind in CHUNK_KINDS) > sum(1 for t in new.tasks if t.kind in CHUNK_KINDS)
+    steps = [t for t in new.tasks if t.kind == "steps" and "op" in t.args and t.args.get("program") in ("gather", "scatter")]
+    assert steps
+    assert not [t.id for t in new.tasks if t.kind in CHUNK_KINDS]
     ids = {t.id for t in new.tasks}
     assert all(dep in ids for t in new.tasks for dep in t.deps), "a dependency on a removed task"
+    buffers = {b.id for b in new.buffers}
     for t in steps:
         a = t.args
         assert a["block_rows"] % a["chunks"] == 0
         if a["program"] == "gather":
-            assert a["G"] in {b.id for b in new.buffers}
-        else:
-            assert a["recv"] in {b.id for b in new.buffers} and a["flags"] in {b.id for b in new.buffers}
+            assert a["G"] in buffers

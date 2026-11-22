@@ -28,7 +28,7 @@ def constructed_layers(training):
     from autokernel.workloads.registry import workload
     from tests.unit.test_need_modes import compile_plan
     if not training:
-        wd, g1, p, sol, asg = compile_plan()
+        wd, g1, p, sol, asg = compile_plan(periodic=True)
     else:
         wd = dict(kind="llama", L=1, sizes=dict(B=8, S=64, e=256, h=8, d=32, f=512),
                   fwd_only=False, world=8, mesh=[8])
@@ -70,14 +70,16 @@ def test_constructed_fragments_link_into_the_model(training):
     asg = export.plan_from_json(json.loads(json.dumps(linked, sort_keys=True)))
     assert asg.frags
     assert [s["op"] for s in asg.segments] == [o.name for o in sorted(g.ops, key=lambda o: ("fwd", "bwd", "opt").index(o.phase))]
-    bodies = {json.dumps(frag_to_json(f)["body"], sort_keys=True) for f in asg.frags}
+    def body(b):                   # (linking marks a part's input transfer as reading its predecessor's boundary)
+        return json.dumps(dict(b, args={k: v for k, v in b["args"].items() if k != "via_need"}), sort_keys=True)
+    bodies = {body(frag_to_json(f)["body"]) for f in asg.frags}
     for layer in range(2):
         ren = layer_rename(2, layer)
         mp = {n: ren(n) for n in names if ren(n) != n}
         for payload in part["frags"]:
             original = frag_from_json(payload)
             expected = export.rename_tensors(frag_to_json(original)["body"], mp)
-            assert json.dumps(expected, sort_keys=True) in bodies
+            assert body(expected) in bodies
     program = lower(g, asg)
     assert all(frag_from_json(t.args["frag"]) in asg.frags for t in program.tasks if t.args.get("frag", {}).get("kind") == "xfer")
     if training:
