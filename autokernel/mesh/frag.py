@@ -1031,8 +1031,12 @@ def _serial_library(g, op):
 
 def serial_frag(g, op, tiling, step_real, mover):
     """Construct a serial library leaf with its exact regions and persistent scratch."""
+    from autokernel.mesh.steps import _check_library_folds
+
     op, impl = _serial_library(g, op)
-    return _serial_base(g, op, tiling, step_real, mover, impl)
+    frag = _serial_base(g, op, tiling, step_real, mover, impl)
+    _check_library_folds(g, op, frag.steps.plan, step_real.merge_site or "collective")
+    return frag
 
 
 @_runtime_buffers

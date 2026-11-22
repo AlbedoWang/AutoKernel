@@ -11,7 +11,7 @@ link for its step transfers (its segment's comm row). Each step executes its sel
 from __future__ import annotations
 
 from autokernel.mesh.ir import Graph, Illegal, Unsupported, alloc_bytes
-from autokernel.mesh.steps import StepReal, derive_steps
+from autokernel.mesh.steps import StepReal, _check_library_folds, derive_steps
 from autokernel.mesh.frag import _serial_base, _serial_library, carry_frag
 from autokernel.mesh.ledger import serial_scratch
 from autokernel.mesh.serial import carried_spec
@@ -45,6 +45,14 @@ def serial_candidates(g: Graph, op, tl, seg, m, tab, space, cal=1.0, best_plain=
     movers = tuple(space.step_movers) if (sp.arrive or has_partial) else ("ce",)
     out, carried = [], {}
     for site in sites:
+        library = impl is not None and not prune_lib
+        if library:
+            try:
+                _check_library_folds(g, leaf, sp, site)
+            except Illegal:
+                library = False
+        if not library and not space.general_engine:
+            continue
         for route in routes:
             for mv in movers:
                 real = Real(mv, "step", route, site if has_partial else "")
@@ -53,7 +61,7 @@ def serial_candidates(g: Graph, op, tl, seg, m, tab, space, cal=1.0, best_plain=
                     frag = _serial_base(g, leaf, tl, StepReal(route, site), mv, impl or "lib")
                 except Illegal:
                     continue
-                choices = [(frag, None, None, None)] if impl and not prune_lib else []
+                choices = [(frag, None, None, None)] if library else []
                 if space.general_engine and not dict(frag.env)["lib_only"]:
                     try:
                         if site not in carried:

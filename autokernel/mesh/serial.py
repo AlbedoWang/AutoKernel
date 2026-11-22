@@ -239,28 +239,35 @@ def _position_words(spec, ranks):
 def _carried_finalize(program, stage, denominator):
     from autokernel.kernel.tir import TStmt, TVal
 
-    post = [st for st in stage.post if st.op != "STORE"]
-    epi = post + program.epi
-    if any(st.op not in ("CONST", "EW", "STORE") for st in epi):
+    ports = {f"carry_in:{f.name}" for f in stage.fields}
+    state = [st for st in stage.pre if st.op == "LOAD" and st.attr["tensor"] in ports]
+    if {st.attr["tensor"] for st in state} != ports:
         return None
-    state = list(stage.pre)
-    total, = (st.out for st in state if st.out.name == denominator)
-    zero = TVal("carry_zero", "frag", ())
-    empty = TVal("carry_empty", "frag", total.axes)
-    safe = TVal("carry_total", "frag", total.axes)
-    state.extend((TStmt("CONST", zero, attr={"value": 0.0}), TStmt("EW", empty, (total, zero), {"fn": "eq"}),
-                  TStmt("EW", safe, (total, empty), {"fn": "add"})))
-    epi = state + [replace(st, args=tuple(safe if a.name == denominator else a for a in st.args)) for st in epi]
-    inputs = {st.attr["tensor"]: program.kg.inputs[st.attr["tensor"]] for st in stage.pre}
-    return replace(program, kg=replace(program.kg, inputs=inputs), stages=[], epi=epi)
+    epi = [st for st in stage.post if st.op != "STORE"] + program.epi
+    values = {st.out.name for st in state}
+    for st in epi:
+        if st.op not in ("CONST", "EW", "STORE") or any(a.name not in values for a in st.args):
+            return None
+        if st.out is not None:
+            values.add(st.out.name)
+    inputs = {st.attr["tensor"]: program.kg.inputs[st.attr["tensor"]] for st in state}
+    if denominator is not None:
+        total, = (st.out for st in state if st.out.name == denominator)
+        zero = TVal("carry_zero", "frag", ())
+        empty = TVal("carry_empty", "frag", total.axes)
+        safe = TVal("carry_total", "frag", total.axes)
+        state.extend((TStmt("CONST", zero, attr={"value": 0.0}), TStmt("EW", empty, (total, zero), {"fn": "eq"}),
+                      TStmt("EW", safe, (total, empty), {"fn": "add"})))
+        epi = [replace(st, args=tuple(safe if a.name == denominator else a for a in st.args)) for st in epi]
+    return replace(program, kg=replace(program.kg, inputs=inputs), stages=[], epi=state + epi)
 
 
 def carried_spec(g, op, frag, machine):
-    """Construct a regional update and, for normalized fields, a separate finalizer."""
+    """Construct a regional update and the epilogue that consumes its completed state."""
     from autokernel.codegen.general import EngineError, program_spec
     from autokernel.kernel.cost import kernel_time
     from autokernel.kernel.enum_kernel import enumerate_plans
-    from autokernel.kernel.expr import Concat, Mask, Reduce, Restrict, Tensor
+    from autokernel.kernel.expr import Concat, Mask, Restrict, Tensor
     from autokernel.kernel.lower_ops import _leaf_axes, lower
     from autokernel.kernel.lower_plan import lower_plan
 
@@ -287,8 +294,6 @@ def carried_spec(g, op, frag, machine):
     nodes = list(walk(kg.roots.values()))
     if (kg.grouped or sp.axis not in kg.axes or fold_axis not in kg.axes or set(kg.roots) != set(op.outputs)
             or set(kg.inputs) != set(op.inputs) or any(isinstance(n, (Concat, Restrict)) for n in nodes)):
-        return None
-    if not normalized and any(not isinstance(r, Reduce) or r.op != "sum" or r.axis != fold_axis for r in kg.roots.values()):
         return None
     width = next(iter(widths))
     sizes = dict(kg.axes, **{sp.axis: width})
@@ -328,32 +333,33 @@ def carried_spec(g, op, frag, machine):
             continue
         stage = program.stages[0]
         finish, fields = None, ()
+        stores = [st for st in program.epi if st.op == "STORE"]
+        if len(stores) != len(op.outputs) or {st.attr["tensor"] for st in stores} != set(op.outputs):
+            continue
+        total = None
         if normalized:
-            if {st.attr["tensor"] for st in program.epi if st.op == "STORE"} != set(op.outputs):
-                continue
             try:
                 maximum, denominator, value = normalized_fields(stage.contract)
             except ValueError:
                 continue
             if value is None or {f.name for f in stage.fields} != {a.name for a in (maximum, denominator, value)}:
                 continue
-            finish = _carried_finalize(program, stage, denominator.name)
+            total = denominator.name
+        elif any(f.kind not in ("sum", "max") or f.norm for f in stage.fields):
+            continue
+        direct = {st.args[0].name: st.attr["tensor"] for st in stores}
+        if (not normalized and len(stores) == len(program.epi) and len(direct) == len(stage.fields)
+                and all(st.op == "STORE" for st in stage.post)
+                and all(f.kind == "sum" and f.name in direct and f.axes == storage[direct[f.name]] for f in stage.fields)):
+            names = direct
+        else:
+            finish = _carried_finalize(program, stage, total)
             if finish is None:
                 continue
             names = {f.name: f"field:{i}" for i, f in enumerate(stage.fields)}
             fields = tuple((names[f.name], f.axes, tuple(sizes[a] for a in f.axes), f.kind) for f in stage.fields)
-        else:
-            if (any(f.kind != "sum" or f.norm for f in stage.fields)
-                    or len(program.epi) != len(op.outputs) or any(st.op != "STORE" for st in program.epi)
-                    or any(st.op != "STORE" for st in stage.post)):
-                continue
-            names = {st.args[0].name: st.attr["tensor"] for st in program.epi}
-            if len(names) != len(stage.fields) or any(f.name not in names or f.axes != storage[names[f.name]] for f in stage.fields):
-                continue
         state = tuple((names[f.name], f"carry_in:{f.name}", f"carry_out:{f.name}") for f in stage.fields)
         update = replace(stage, post=[st for st in stage.post if st.op == "STORE"])
-        if normalized and any(st.op == "STORE" for st in stage.body):
-            continue
         try:
             spec = program_spec(replace(program, stages=[update], epi=[]))
             if (set(spec["outputs"]) != {dest for _, _, dest in state}

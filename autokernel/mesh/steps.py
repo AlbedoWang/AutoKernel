@@ -249,6 +249,33 @@ class StepProgram:
                        tuple(sorted((p.nbytes, p.merge) for p in st.deliver))) for st in self.steps[r0]))
 
 
+def _check_library_folds(g, op, sp, site):
+    """A finalized library result must itself be foldable across regional calls."""
+    from autokernel.kernel.expr import Reduce
+
+    kg = op_kernel_graph(g, op)
+    lse = _serial_normalizer(g, op, sp) is not None
+    for o, rule in sp.out_rule.items():
+        if rule == "store":
+            continue
+        lab = label_of(g, op, sp, o)
+        if lse:
+            if lab != "lse":
+                raise Illegal(f"{op.name}: {o} merged by {lab} with a normalized output pair")
+            if rule == "partial" and site == "collective":
+                raise Illegal(f"{op.name}: an lse partial left to a collective (plain sums only)")
+            continue
+        if lab != "sum":
+            raise Illegal(f"{op.name}: {o} merged by {lab}")
+        if kg is not None:
+            root = root_of(kg, o)
+            ax = sp.axis if rule == "accumulate" else sp.partial_axis[o]
+            while isinstance(root, Reduce) and root.op == "sum" and root.axis != ax:
+                root = root.x
+            if not (isinstance(root, Reduce) and root.op == "sum" and root.axis == ax):
+                raise Illegal(f"{op.name}: {o} is not a bare sum over {ax} (needs a generated kernel)")
+
+
 def derive_program(g: Graph, op, tl: Tiling = None, real=None, sp: StepPlan = None) -> StepProgram:
     """the step program of a serial tiling under its step realization: per rank and step the visiting blocks fetched
     (from the owner or the previous holder) and the rule-3 partials delivered (to the block owner or the next unit)"""
@@ -293,30 +320,6 @@ def derive_program(g: Graph, op, tl: Tiling = None, real=None, sp: StepPlan = No
         raise Illegal(f"{op.name}: unsupported serial route {route} with {sp.chunks} chunks and inputs {sp.arrive}")
     if site not in ("collective", "owner_acc", "carry"):
         raise Illegal(f"{op.name}: unsupported serial merge site {site}")
-    # Library calls return finalized values. Their outputs can only be folded through leading sums or a validated
-    # pair of normalized value and log-normalizer outputs.
-    kg = op_kernel_graph(g, op)
-    lse = _serial_normalizer(g, op, sp) is not None
-    for o, rule in sp.out_rule.items():
-        if rule == "store":
-            continue
-        lab = label_of(g, op, sp, o)
-        if lse:
-            if lab != "lse":
-                raise Illegal(f"{op.name}: {o} merged by {lab} with a normalized output pair")
-            if rule == "partial" and site == "collective":
-                raise Illegal(f"{op.name}: an lse partial left to a collective (plain sums only)")
-            continue
-        if lab != "sum":
-            raise Illegal(f"{op.name}: {o} merged by {lab}")
-        if kg is not None:
-            from autokernel.kernel.expr import Reduce
-            root = root_of(kg, o)
-            ax = sp.axis if rule == "accumulate" else sp.partial_axis[o]
-            while isinstance(root, Reduce) and root.op == "sum" and root.axis != ax:
-                root = root.x
-            if not (isinstance(root, Reduce) and root.op == "sum" and root.axis == ax):
-                raise Illegal(f"{op.name}: {o} is not a bare sum over {ax} (needs a generated kernel)")
     world = range(g.mesh.world)
     fetch = {}
     visiting_axes = {t: g.tensor_axis_containing(t, sp.axis, op)[0] for t in sp.arrive}
