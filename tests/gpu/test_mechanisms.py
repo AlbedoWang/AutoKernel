@@ -50,14 +50,17 @@ def main():
     ap.add_argument("--nproc", type=int, default=8)
     ap.add_argument("--timeout", type=int, default=1800)
     ap.add_argument("--out", default="mech.jsonl")
+    ap.add_argument("--fixtures", default=FIX, help="a fixture directory of tools/mech_plans.py (e.g. a 2-GPU set made with "
+                    "AK_MACHINE=h200x2 --mesh 2, run with --nproc 2 and the same AK_MACHINE)")
     args = ap.parse_args()
-    index = json.load(open(os.path.join(FIX, "index.json")))
+    FIX_ = args.fixtures
+    index = json.load(open(os.path.join(FIX_, "index.json")))
     names = [n for n, e in index.items() if e["ok"] and (not args.only or n in args.only.split(","))]
     skipped = [n for n, e in index.items() if not e["ok"]]
-    plans = [os.path.join(FIX, index[n]["plan"]) for n in names]
+    plans = [os.path.join(FIX_, index[n]["plan"]) for n in names]
     base, stepx = args.out, os.path.splitext(args.out)[0] + "_stepexec.jsonl"
     st0 = run(plans, base, args.soak, {}, args.nproc, args.timeout)
-    progs = [os.path.join(FIX, index[n]["plan"]) for n in names if index[n]["step_program"]]
+    progs = [os.path.join(FIX_, index[n]["plan"]) for n in names if index[n]["step_program"]]
     st1 = run(progs, stepx, args.soak, {"AK_STEP_EXEC": "1"}, args.nproc, args.timeout)
     r0, r1 = records(base), records(stepx)
     bad = 0
