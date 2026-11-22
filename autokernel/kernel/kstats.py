@@ -289,6 +289,7 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
     P = math.prod(grid.values())
     threads = selection.threads
     rows, operands, dots, fields, shapes, constants = [], [], [], {}, {}, set()
+    merge_phase = False
     iters, out_tile, output_bytes, rescale = 0, 0, 0, 0
 
     def shape(value, ext):
@@ -304,6 +305,8 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
         rows.append(dict(tile=tile, op=op, units=units, iters=repeats, workers=min(threads, workers),
                          loaded=loaded, out_bytes=out_bytes, smem_bytes=smem_bytes, mma_flops=mma_flops,
                          ew_ops=ew_ops, sfu_ops=sfu_ops))
+        if merge_phase:
+            rows[-1]["phase"] = "merge"
 
     def vector_region(group, ext, units, repeats):
         expressions = [s for s in group if s.op == "EW"]
@@ -632,7 +635,7 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
         record("FOLD", units, repeats, threads, smem_bytes=4 * (nfields + reads), tile="T6")
 
     def stage(s, ext, units, repeats, split=False):
-        nonlocal iters, rescale
+        nonlocal iters, rescale, merge_phase
         selected = contractions.get(id(s.body[0])) if s.body else None
         t6 = selected is not None and selected.get("tile") == "T6"
         seeded = {st.out.name for st in s.pre}
@@ -654,6 +657,10 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
             parts = program.split[1]
             total = sum(elements(fields[f.name], ext) for f in s.fields)
             record("STORE", units, repeats, total, out_bytes=4 * total, smem_bytes=4 * total)
+            if program.merge_site == "kernel":
+                merge_phase = True
+            else:
+                record("SIGNAL", units, repeats, 1, loaded=4, out_bytes=4)
             units //= parts
             record("LOAD", units, repeats, total, loaded=4 * total, smem_bytes=4 * total)
             for f in s.fields:
@@ -664,6 +671,8 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
                        ew_ops=n * (3 if maximum or coupled else 1), sfu_ops=2 * n if maximum else 0)
                 if coupled:
                     rescale += units * repeats * (parts - 1) * n * 2
+            if program.merge_site == "last_arriver":
+                record("SIGNAL", units, repeats, 1, out_bytes=4)
         statements(s.post, ext, units, repeats)
         return units
 
@@ -674,11 +683,12 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
 
     def total(key):
         return sum(r[key] * r["units"] * r["iters"] for r in rows)
+    static = 4 if program.split and program.merge_site == "last_arriver" else 0
     spatial_grid = {a: n for a, n in grid.items() if not program.split or a != program.split[0]}
     return KStats(P, max(1, iters), spatial_grid, operands, output_bytes, out_tile, dots, total("ew_ops") - rescale,
-                  total("sfu_ops"), rescale, 0, smem, 0, program.split[1] if program.split else 1, ws_bytes,
+                  total("sfu_ops"), rescale, 0, smem, static, program.split[1] if program.split else 1, ws_bytes,
                   bool(program.stages), meta=dict(stages=1, threads=threads, tiles=rows, persistent=program.persistent,
-                                                 gm=program.gm,
+                                                 gm=program.gm, merge_site=program.merge_site,
                                                  regs=max([40 + (10 if dots else 0)] + [c["regs"] for c in selection.contractions]
                                                           + [f["regs"] for f in selection.fragments])))
 

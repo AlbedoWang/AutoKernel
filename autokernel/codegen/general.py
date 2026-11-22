@@ -886,28 +886,41 @@ class Emitter:
         if finalize:
             self.stmts(S.post, outer, ind)
 
-    def merge_split(self, S: TStage, ctx, ind):
-        """write my part's fields to the workspace; the last part merges every other part into its fields"""
-        P = self.P
-        parts = P.split[1]
+    def split_layout(self, S):
         foff, tot = {}, 0
         for f in S.fields:
             foff[f.name] = tot
             tot += self.n(self.field_val[f.name])
+        return foff, tot
+
+    def write_split(self, S, layout, ind):
+        foff, tot = layout
+        parts = self.P.split[1]
         self.emit(f"float* W = p.ws + ((long long)tile_id * {parts} + part) * {tot};", ind)
         for f in S.fields:
             fv = self.field_val[f.name]
             self.emit(f"for (int e = threadIdx.x; e < {self.n(fv)}; e += {self.nt}) "
                       f"W[{foff[f.name]} + e] = {self.linear_ref(fv, 'e')};", ind)
+    def arrive_split(self, ind):
+        parts = self.P.split[1]
         self.emit("__threadfence(); __syncthreads();", ind)
         self.emit("__shared__ int is_last;", ind)
-        self.emit(f"if (threadIdx.x == 0) is_last = (atomicAdd(p.cnt + tile_id, 1u) == {parts - 1});", ind)
+        self.emit("if (threadIdx.x == 0) {", ind)
+        self.emit("unsigned old;", ind + 1)
+        self.emit('asm volatile("atom.acq_rel.gpu.global.add.u32 %0, [%1], 1;"'
+                  ' : "=r"(old) : "l"(p.cnt + tile_id) : "memory");', ind + 1)
+        self.emit(f"is_last = (old == {parts - 1});", ind + 1)
+        self.emit("}", ind)
         self.sync(ind)
         self.emit("if (!is_last) return;", ind)
-        self.emit("__threadfence();", ind)
+
+    def combine_split(self, S, layout, ind):
+        foff, tot = layout
+        parts = self.P.split[1]
+        qualifier = "volatile " if self.P.merge_site == "last_arriver" else ""
         # a fixed merge order whichever part arrives last (bitwise reproducible): start from part 0's fields, fold in
         # parts 1 .. P-1 (every part, this one included, wrote its fields to the workspace)
-        self.emit(f"{{ const float* W0 = p.ws + (long long)tile_id * {parts} * {tot};", ind)
+        self.emit(f"{{ const {qualifier}float* W0 = p.ws + (long long)tile_id * {parts} * {tot};", ind)
         for f in S.fields:
             fv = self.field_val[f.name]
             self.emit(f"for (int e = threadIdx.x; e < {self.n(fv)}; e += {self.nt}) "
@@ -916,7 +929,7 @@ class Emitter:
         self.emit("}", ind)
         self.sync(ind)
         self.emit(f"for (int pp = 1; pp < {parts}; ++pp) {{", ind)
-        self.emit(f"const float* R = p.ws + ((long long)tile_id * {parts} + pp) * {tot};", ind + 1)
+        self.emit(f"const {qualifier}float* R = p.ws + ((long long)tile_id * {parts} + pp) * {tot};", ind + 1)
         c = S.contract
         accs = {a.name: a for a in c.accs}
         for f in S.fields:
@@ -952,7 +965,6 @@ class Emitter:
                           f"{merge_sum_stmt(self.linear_ref(fv, 'e'), f'R[{foff[f.name]} + e]')}", ind + 1)
         self.sync(ind + 1)
         self.emit("}", ind)
-        self.emit("if (threadIdx.x == 0) p.cnt[tile_id] = 0u;", ind)
 
     # ------------------------------------------------------------------------------------------- program
     def source(self):
@@ -976,6 +988,8 @@ class Emitter:
         self.n_tiles = math.prod(ntile) if ntile else 1
         parts = P.split[1] if P.split else 1
         self.grid_units = self.n_tiles * parts
+        separate = P.merge_site == "kernel"
+        self.cnt_words = self.n_tiles if P.split and not separate else 0
         body = []
         self.lines = body
         top = _Ctx({}, {})
@@ -1005,6 +1019,7 @@ class Emitter:
                 v = f"(long long)part * {P.ext[a]}" if a == self.split_axis else "0LL"
                 self.emit(f"const long long o_{a} = {v}; (void)o_{a};")
         lam_at = len(self.lines)
+        merge_body = body.copy() if separate else None
         n_split = sum(1 for S in P.stages if P.split is not None and S.axis == self.split_axis)
         if n_split > 1:
             # merge_split ends with "the parts that arrive early return": a second stage over the split axis would run in
@@ -1014,7 +1029,15 @@ class Emitter:
             is_split = P.split is not None and S.axis == self.split_axis
             self.stage(S, top, 1, finalize=not is_split, split=is_split)
             if is_split:
-                self.merge_split(S, top, 1)
+                layout = self.split_layout(S)
+                self.write_split(S, layout, 1)
+                if separate:
+                    self.lines = merge_body
+                else:
+                    self.arrive_split(1)
+                self.combine_split(S, layout, 1)
+                if not separate:
+                    self.emit("if (threadIdx.x == 0) p.cnt[tile_id] = 0u;", 1)
                 self.stmts(S.post, top, 1)
         self.stmts(P.epi, top, 1)
         if self.lamport:
@@ -1037,6 +1060,10 @@ class Emitter:
         rotation_tile = math.lcm(*(tile for axis, tile in grid if axis in self.rotate))
         bind_tma = wgmma.bind(self.wgmma, self.inputs, self.outputs, rotation_tile) if self.wgmma is not None else ""
         tma_output = self.wgmma is not None and "tma_store" in self.wgmma
+        shared = f"""  extern __shared__ __align__({128 if self.cutlass else 16}) float S[];
+  unsigned char* SX = (unsigned char*)(S + {self.top});
+  (void)SX;
+"""
         head = f"""#include <cuda_bf16.h>
 #include <cuda_fp16.h>
 #include <cuda_runtime.h>
@@ -1095,17 +1122,25 @@ __device__ __forceinline__ void ak_acc(float* p, long long i, float v) {{ p[i] +
 {MMA_SYNC_HELPERS if self.contractions or self.fragments else ''}
 
 __device__ __noinline__ void body(const AkP& p, int u_arg) {{
-  extern __shared__ __align__({128 if self.cutlass else 16}) float S[];
-  unsigned char* SX = (unsigned char*)(S + {self.top});
-  (void)SX;
+{shared}
 """
         scheduler = (f"for (int u = blockIdx.x; u < {self.grid_units}; u += gridDim.x) {{ body(p, u); __syncthreads(); }}"
                      if P.persistent else "body(p, blockIdx.x);")
+        merge_source, merge_attr, merge_launch = "", "", ""
+        if separate:
+            merge_name = f"{self.name}_merge"
+            merge_source = (f"__global__ void __launch_bounds__({self.nt}) {merge_name}(const __grid_constant__ AkP p) {{\n"
+                            f"{shared}  const int u_arg = blockIdx.x;\n" + "\n".join(merge_body) + "\n}\n")
+            merge_attr = (f"rc = (int)cudaFuncSetAttribute({merge_name}, cudaFuncAttributeMaxDynamicSharedMemorySize, {smem});"
+                          " if (rc) return rc;")
+            merge_launch = (f"rc = (int)cudaGetLastError(); if (rc) return rc;\n"
+                            f"  {merge_name}<<<{self.n_tiles}, {self.nt}, {smem}, (cudaStream_t)stream>>>(p);")
         tail = f"""}}
 
 extern "C" __global__ void __launch_bounds__({self.nt}) {self.name}(const __grid_constant__ AkP p) {{
   {scheduler}
 }}
+{merge_source}
 
 static int ak_dev_ready_{self.name}[64];
 extern "C" __attribute__((visibility("default"))) int {self.name}_launch(const unsigned long long* ptrs, const long long* base, int nbase,
@@ -1115,15 +1150,18 @@ extern "C" __attribute__((visibility("default"))) int {self.name}_launch(const u
   if (rc) return rc;
   int dev = 0; cudaGetDevice(&dev);
   if (!ak_dev_ready_{self.name}[dev]) {{
-    cudaFuncSetAttribute({self.name}, cudaFuncAttributeMaxDynamicSharedMemorySize, {smem});
+    rc = (int)cudaFuncSetAttribute({self.name}, cudaFuncAttributeMaxDynamicSharedMemorySize, {smem});
+    if (rc) return rc;
+    {merge_attr}
     ak_dev_ready_{self.name}[dev] = 1;
   }}
   {f'if (grid < 1 || grid > {self.grid_units}) return (int)cudaErrorInvalidConfiguration;' if P.persistent else f'grid = {self.grid_units};'}
   {self.name}<<<grid, {self.nt}, {smem}, (cudaStream_t)stream>>>(p);
+  {merge_launch}
   return (int)cudaGetLastError();
 }}
 extern "C" __attribute__((visibility("default"))) int {self.name}_info(int* smem, int* grid, long long* ws_floats, int* cnt) {{
-  *smem = {smem}; *grid = {self.grid_units}; *ws_floats = {self.ws_floats}LL; *cnt = {self.n_tiles if P.split else 0}; return 0;
+  *smem = {smem}; *grid = {self.grid_units}; *ws_floats = {self.ws_floats}LL; *cnt = {self.cnt_words}; return 0;
 }}
 """
         return head + "\n".join(body) + "\n" + tail
@@ -1194,7 +1232,7 @@ def program_spec(P, storage=None, src_modes=None, dst_modes=None):
     P = em.P
     spec = dict(kind="general", fn=fn, src=src, inputs=list(em.inputs), outputs=list(em.outputs), smem=em.smem,
                 threads=em.nt, raster=P.raster, gm=P.gm, rotate=sorted(em.rotate),
-                grid=em.grid_units, persistent=P.persistent, ws_floats=em.ws_floats, cnt=em.n_tiles if P.split else 0, nbase=max(2, 2 * em.nmask),
+                grid=em.grid_units, persistent=P.persistent, ws_floats=em.ws_floats, cnt=em.cnt_words, nbase=max(2, 2 * em.nmask),
                 src_modes=dict(em.src_modes), dst_modes=dict(em.dst_modes), tiles=[list(t) for t in P.grid],
                 storage={o: list(em.storage.get(o, ())) for o in em.outputs},
                 geom=dict(sizes=dict(P.kg.axes), order=list(P.kg.order), split=list(P.split) if P.split else None,
@@ -1203,6 +1241,8 @@ def program_spec(P, storage=None, src_modes=None, dst_modes=None):
                           n_tiles=em.n_tiles, units=em.grid_units))
     from dataclasses import asdict
     from autokernel.kernel.kstats import analyze_program
+    if P.split:
+        spec["merge_site"] = P.merge_site
     spec["selection"] = asdict(em.selection)
     spec["stats"] = asdict(analyze_program(P, em.selection, em.smem, 4 * em.ws_floats))
     if em.position_regions:
@@ -1296,8 +1336,9 @@ class WarpKernel:
         ws = self.ws.get(dev)
         if ws is None:
             ws = self.ws[dev] = (torch.zeros(max(1, self.em.ws_floats), dtype=torch.float32, device=dev),
-                                 torch.zeros(max(1, self.em.n_tiles), dtype=torch.int32, device=dev))
-        ptrs = [ins[n].data_ptr() for n in self.inputs] + [outs[n].data_ptr() for n in self.outputs] + [ws[0].data_ptr(), ws[1].data_ptr()]
+                                 torch.zeros(self.em.cnt_words, dtype=torch.int32, device=dev) if self.em.cnt_words else None)
+        ptrs = [ins[n].data_ptr() for n in self.inputs] + [outs[n].data_ptr() for n in self.outputs]
+        ptrs += [ws[0].data_ptr(), 0 if ws[1] is None else ws[1].data_ptr()]
         ptrs += adapter_words(self.inputs, self.outputs, src, dst, err, rot)
         arr = (self.ct.c_ulonglong * len(ptrs))(*ptrs)
         b = list(base or [])

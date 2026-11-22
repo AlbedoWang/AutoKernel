@@ -129,8 +129,11 @@ def measure_key(kg, req, plan, variant_desc):
     """key of the kernel *body*, stable across processes and layers: the names-free kernel-graph key without boundary
     modes, the rewrite trace, the roles and the gpu / cta tilings (no expression node ids).  Boundary hooks are priced
     on top of the measured body by the hook formulas, so one measurement serves every hook variant."""
-    return _h(dict(kg=kg.canon_key(body_only=True), variant=variant_desc, roles=sorted(plan.roles.items()),
-                   gpu=_strip_order(plan.gpu.describe()), cta=plan.cta.describe(), split=plan.split, profile=req.profile_id))
+    identity = dict(kg=kg.canon_key(body_only=True), variant=variant_desc, roles=sorted(plan.roles.items()),
+                    gpu=_strip_order(plan.gpu.describe()), cta=plan.cta.describe(), split=plan.split, profile=req.profile_id)
+    if plan.merge is not None and plan.merge.site != "last_arriver":
+        identity["merge_site"] = plan.merge.site
+    return _h(identity)
 
 
 def _strip_order(desc):

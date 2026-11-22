@@ -81,6 +81,10 @@ class Body(_Geom):
         return self.P.split
 
     @property
+    def merge_site(self):
+        return self.P.merge_site
+
+    @property
     def sizes(self):
         return self.P.kg.axes
 
@@ -112,6 +116,10 @@ class SpecBody(_Geom):
     @property
     def split(self):
         return tuple(self.spec["geom"]["split"]) if self.spec["geom"].get("split") else None
+
+    @property
+    def merge_site(self):
+        return self.spec.get("merge_site", "last_arriver")
 
     @property
     def sizes(self):
@@ -173,6 +181,8 @@ def _intersect(bx1, bx2):
 def build_program(bodies, edges, nprog, tasks_per_cta=1, time_of=None, sched="static"):
     """bodies: [Body] in execution order; edges: [(producer index, consumer index, tensor)] (tensor written by the
     producer, read by the consumer, both tile programs on this GPU).  Returns (Program, makespan)."""
+    if any(b.merge_site == "kernel" for b in bodies):
+        raise ValueError("a separate split merge cannot run inside a persistent program body")
     if len({b.threads for b in bodies}) != 1:
         raise ValueError("persistent program bodies must use the same CTA thread count")
     tasks, of = [], {}

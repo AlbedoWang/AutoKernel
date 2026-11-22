@@ -1243,15 +1243,17 @@ class Interpreter:
         k = self._general(sp)
         tab = k["tabs"].get(t.id)
         if tab is None:
+            separate_merge = sp.get("merge_site") == "kernel"
             if "workspace" in a:
-                ws, cnt = (self.buf[a["workspace"][f"workspace:{name}"]] for name in ("ws", "cnt"))
+                ws = self.buf[a["workspace"]["workspace:ws"]]
+                cnt = None if separate_merge else self.buf[a["workspace"]["workspace:cnt"]]
             else:                                   # saved plans without constructed workspaces
                 ws = torch.zeros(max(1, sp["ws_floats"]), dtype=torch.float32, device=self.device)
-                cnt = torch.zeros(max(1, sp["cnt"]), dtype=torch.int32, device=self.device)
+                cnt = None if separate_merge else torch.zeros(max(1, sp["cnt"]), dtype=torch.int32, device=self.device)
             ins = [self._kin(t, n) for n in sp["inputs"]]
             outs = [self.buf[a["states"][n] if n in a.get("states", {}) else a["outs"][n]] for n in sp["outputs"]]
             from autokernel.codegen.general import adapter_words
-            ptrs = [x.data_ptr() for x in ins] + [x.data_ptr() for x in outs] + [ws.data_ptr(), cnt.data_ptr()]
+            ptrs = [x.data_ptr() for x in ins] + [x.data_ptr() for x in outs] + [ws.data_ptr(), 0 if cnt is None else cnt.data_ptr()]
             src = {}
             for n, mode in (sp.get("src_modes") or {}).items():
                 if mode == "staged":                 # the fused stream: CE copies flag (sorted peer slot, chunk) = 1

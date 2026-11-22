@@ -66,7 +66,7 @@ def _passes(o, st, gm, l2_bytes):
     return float(tm * st.grid_counts[a2])
 
 
-MODEL_REV = 12    # bump when kernel_time changes: family ratios (measured / predicted) only use rows of this revision
+MODEL_REV = 13    # bump when kernel_time changes: family ratios (measured / predicted) only use rows of this revision
 
 
 def kernel_time(plan: KernelPlan, m, arch_name="sm90", feas=None, spec=None):
@@ -162,7 +162,7 @@ def _program_time(spec, m, arch_name):
     """Analytic selected-tile costs: direct loads, shared intermediates, synchronous MMA, one launch.
 
     Uses the machine's existing rates and emitted operations: T1 uses TMA/WGMMA rates, T2 its cp.async ring.
-    No causal skipping or extra split-merge launch is credited.
+    Separate split merges use their own launch and CTA count. Causal skipping is not modeled here.
     Register pressure remains an estimate until compiler resources are available.
     """
     from autokernel.mesh.ir import Illegal, Unsupported
@@ -174,13 +174,13 @@ def _program_time(spec, m, arch_name):
     hbm, l2 = m.memories["hbm"], m.memories["l2"]
     threads = st.meta["threads"]
     regs = st.meta.get("regs", 40 + (10 if st.dots else 0))
-    occ = gpu.resident(threads // 32, spec["smem"], regs)
+    occ = gpu.resident(threads // 32, spec["smem"] + st.smem_resident, regs)
     if occ < 1:
         raise Illegal("selected kernel has zero CTA residency")
     resident = gpu.sms * occ
     smem_bw = A["smem_bw_bytes_per_clk_sm"] * A["clock_hz"] * gpu.sms
     detail = dict.fromkeys(("t_hbm", "t_l2", "t_smem", "t_mma", "t_ew", "t_cmp", "t_chain", "dram"), 0.0)
-    tiles, body, loaded, dram_in, max_inflight = [], 0.0, 0.0, 0.0, 0.0
+    tiles, body, merge, loaded, dram_in, max_inflight = [], 0.0, 0.0, 0.0, 0.0, 0.0
     for row in st.meta["tiles"]:
         if row["tile"] not in ("T0", "T1", "T2", "T3", "T4", "T5", "T6"):
             raise Unsupported(f"missing cost rule for {row['tile']}")
@@ -219,25 +219,32 @@ def _program_time(spec, m, arch_name):
             # outstanding slots. Each batch and enclosing-loop invocation starts a fresh ring.
             chain = waves * (repeats / iterations) * read_latency * (1 + (iterations - 1) / depth)
         t = max(th, tl, ts, tm + te, chain)
-        body += t
+        phase = row.get("phase", "body")
+        if phase == "merge":
+            merge += t
+        else:
+            body += t
         loaded += reads
         dram_in += dram_read
         values = dict(t_hbm=th, t_l2=tl, t_smem=ts, t_mma=tm, t_ew=te, t_cmp=tm + te, t_chain=chain,
                       dram=dram_read + writes)
         for key, value in values.items():
             detail[key] += value
-        tiles.append(dict(tile=row["tile"], op=row["op"], units=units, iters=repeats,
+        tiles.append(dict(tile=row["tile"], op=row["op"], phase=phase, units=units, iters=repeats,
                           pipeline=row.get("pipeline", 1), time=t, **values))
     waves = math.ceil(st.P / resident)
     loop_chain = waves * st.iters * gpu.iter_latency if st.looped else 0.0
     detail["t_chain"] = max(detail["t_chain"], loop_chain)
     scheduled = min(st.P, resident) if st.meta["persistent"] else st.P
     t_sched = scheduled / gpu.cta_rate
-    t = max(TEMPLATE_FLOOR, body, loop_chain, t_sched) + m.launch("graph")
+    t_merge = 0.0
+    if st.meta.get("merge_site") == "kernel":
+        t_merge = max(TEMPLATE_FLOOR, merge, math.prod(st.grid_counts.values()) / gpu.cta_rate) + m.launch("graph")
+    t = max(TEMPLATE_FLOOR, body, loop_chain, t_sched) + m.launch("graph") + t_merge
     unique = {o.name: o.full_elems * o.esize for o in operands}
     unique_in = sum(unique.values()) + st.ws_bytes
     hit = min(1.0, max(0.0, 1.0 - (dram_in - unique_in) / (loaded - unique_in))) if loaded > unique_in else 1.0
-    detail.update(t_sched=t_sched, t_epi=0.0, t_merge=0.0, n=max_inflight,
+    detail.update(t_sched=t_sched, t_epi=0.0, t_merge=t_merge, n=max_inflight,
                   hit=hit, waves=waves, eff=st.P / (waves * resident),
                   regime="TP" if max_inflight >= KAPPA * hbm.knee else "LAT", P=st.P, iters=st.iters,
                   occ=occ, smem=spec["smem"], regs=regs, tiles=tiles)

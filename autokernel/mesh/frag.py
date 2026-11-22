@@ -344,8 +344,9 @@ def op_frag(g, ops, tilings, edges, impl=None):
         allocations = []
         shared = []
         if spec.get("kind") == "general":
-            allocations = [("workspace:ws", (max(1, spec["ws_floats"]),), "fp32", "local"),
-                           ("workspace:cnt", (max(1, spec["cnt"]),), "int32", "local")]
+            allocations = [("workspace:ws", (max(1, spec["ws_floats"]),), "fp32", "local")]
+            if spec.get("merge_site") != "kernel":
+                allocations.append(("workspace:cnt", (max(1, spec["cnt"]),), "int32", "local"))
             for i, name in enumerate(spec["inputs"]):
                 if spec.get("src_modes", {}).get(name) in ("peer_sum", "peer_axis"):
                     allocations.append((f"peer:{i}", (g.mesh.world,), "int64", "local"))

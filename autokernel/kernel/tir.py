@@ -92,9 +92,12 @@ class KProg:
     raster: str = "natural"
     gm: int = 1                     # grouped raster along the first grid axis, remaining axes are batch axes
     indexed: IndexedAxis | None = None
+    merge_site: str = "last_arriver"
 
     def describe(self):
         out = [f"grid {self.grid} split {self.split} ext {self.ext}"]
+        if self.split:
+            out.append(f" merge {self.merge_site}")
         if self.indexed is not None:
             out.append(f" indexed {self.indexed.axis} by {self.indexed.group}")
         for s in self.stages:

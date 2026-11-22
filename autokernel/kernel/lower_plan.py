@@ -41,7 +41,8 @@ class Lowering:
             from autokernel.kernel.lower_ops import GROUP_ROWS
             indexed = IndexedAxis(GROUP_ROWS, kg.grouped["ex"])
         self.P = KProg(kg, grid, split, ext, [], [], persistent=plan.persistent, cta=plan.cta,
-                       raster=gpu.get("order", "natural"), gm=int(gpu.get("gm", 1) or 1), indexed=indexed)
+                       raster=gpu.get("order", "natural"), gm=int(gpu.get("gm", 1) or 1), indexed=indexed,
+                       merge_site=plan.merge.site if plan.merge is not None else "last_arriver")
         self.concat = {}
 
     # ------------------------------------------------------------------------------------------- helpers

@@ -223,13 +223,14 @@ class Residency:
 
 @dataclass
 class MergePlan:
-    """the derived merge of S partial states of a split contraction (a rowwise kernel)"""
+    """The contract and execution site of a split contraction's partial-state merge."""
     axis: str
     parts: int
     contract: Contract
+    site: str = "last_arriver"     # last_arriver | kernel
 
     def describe(self):
-        return f"merge {self.parts} parts of {self.axis}: {self.contract.kinds}"
+        return f"merge {self.parts} parts of {self.axis} at {self.site}: {self.contract.kinds}"
 
 
 @dataclass
@@ -258,6 +259,7 @@ class KernelPlan:
         rl = ",".join(f"{a}={r}" for a, r in sorted(self.roles.items()))
         return (f"{self.gpu.describe()} {self.cta.describe()} roles({rl}) {st}"
                 + (f" split={self.split}@{self.split_axis}" if self.split > 1 else "")
+                + (f" merge={self.merge.site}" if self.merge is not None and self.merge.site != "last_arriver" else "")
                 + (f" hooks={sorted(self.hooks)}" if self.hooks else "")
                 + (f" engine={self.engine}" if self.engine != "wgmma" else ""))
 
@@ -266,6 +268,8 @@ class KernelPlan:
                     stages=[s.describe() for s in self.stages], split=self.split, hooks=sorted(self.hooks), lib=self.lib)
         if self.engine != "wgmma":
             body["engine"] = self.engine
+        if self.merge is not None and self.merge.site != "last_arriver":
+            body["merge_site"] = self.merge.site
         return hashlib.sha1(json.dumps(body, sort_keys=True).encode()).hexdigest()[:16]
 
     def contracts(self):
@@ -289,7 +293,7 @@ INKERNEL_WAIT_HOOKS = {"staged_wait", "lamport", "epoch_barrier", "mc_reduce", "
 
 
 def derive(kg: KernelGraph, gpu: KTiling, cta: KTiling, hooks=(), stages=None, smem_budget=SMEM_BYTES,
-           frozen_params=(), relaxed=False) -> KernelPlan:
+           frozen_params=(), relaxed=False, merge_site="last_arriver") -> KernelPlan:
     """everything a kernel is, given the two tilings.  Raises Illegal (never a code-path error).
     relaxed (the general engine's space): a serial loop may run over an output axis (each iteration
     writes one chunk of the outputs carrying it: Mirage's concat accumulator), an axis may be both reduced and an
@@ -398,8 +402,12 @@ def derive(kg: KernelGraph, gpu: KTiling, cta: KTiling, hooks=(), stages=None, s
         # L3: every reduce over the split axis is folded in exactly one contract
         in_stages = [s for s in stages if s.axis == split_axis]
         c = in_stages[0].contract if in_stages else derive_contract([r for r in reduces if r.axis == split_axis], split_axis, cache=cache)
-        merge = MergePlan(split_axis, split, c)
+        if merge_site not in ("last_arriver", "kernel"):
+            raise Illegal(f"unknown split merge site {merge_site}")
+        merge = MergePlan(split_axis, split, c, merge_site)
     else:
+        if merge_site != "last_arriver":
+            raise Illegal("a separate merge kernel needs a split")
         merge = None
 
     # ---- whole-axis reductions must not consume running state (they are evaluated in-block, fine)

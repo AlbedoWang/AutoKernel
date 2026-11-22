@@ -425,6 +425,7 @@ def retiled(plan, floor=16, tries=16, grid_floor=1):
     from autokernel.kernel.kir import KTiling, TileMap, cta_tiling, derive
     yield plan
     gpu = plan.gpu
+    site = plan.merge.site if plan.merge is not None else "last_arriver"
     for _ in range(tries):
         grid = [t for t in gpu.map]
         cand = [i for i, t in enumerate(grid) if t.unit != "p" and t.tile >= 2 * grid_floor and t.tile % 2 == 0
@@ -442,7 +443,9 @@ def retiled(plan, floor=16, tries=16, grid_floor=1):
             ser[j] = (ser[j][0], ser[j][1] // 2)
         gpu = KTiling(gpu.level, gpu.op, tuple(grid), tuple(ser), gpu.spec, gpu.accept_partial)
         try:
-            yield derive(plan.kg, gpu, cta_tiling(plan.kg.key, consumer_wgs=1), hooks=plan.hooks)
+            candidate = derive(plan.kg, gpu, cta_tiling(plan.kg.key, consumer_wgs=1), hooks=plan.hooks, merge_site=site)
+            candidate.engine = plan.engine
+            yield candidate
         except Exception:  # noqa: BLE001
             break
     # whole axes held in one CTA: loop over them in chunks instead (relaxed plans: an axis both reduced and
@@ -454,7 +457,10 @@ def retiled(plan, floor=16, tries=16, grid_floor=1):
                 continue
             g2 = KTiling(gpu.level, gpu.op, gpu.map, tuple(gpu.serial) + ((a, t),), gpu.spec, gpu.accept_partial)
             try:
-                yield derive(plan.kg, g2, cta_tiling(plan.kg.key, consumer_wgs=1), hooks=plan.hooks, relaxed=True)
+                candidate = derive(plan.kg, g2, cta_tiling(plan.kg.key, consumer_wgs=1),
+                                   hooks=plan.hooks, relaxed=True, merge_site=site)
+                candidate.engine = plan.engine
+                yield candidate
             except Exception:  # noqa: BLE001
                 continue
 

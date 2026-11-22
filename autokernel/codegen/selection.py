@@ -106,6 +106,18 @@ def select(program):
     if program.indexed is not None:
         raise Unsupported("indexed axes require a runtime group range")
     flat = list(program.all_stmts())
+    if program.merge_site == "kernel":
+        if (not program.split or len(program.stages) != 1 or program.stages[0].axis != program.split[0]
+                or not program.stages[0].fields):
+            raise Unsupported("a separate merge requires one split contract stage")
+        for s in _stages(program):
+            partial = s.pre + s.body + (s.post if s is not program.stages[0] else [])
+            if any(st.op in ("STORE", "SIGNAL") for st in partial):
+                raise Unsupported("a split partial stage cannot publish outputs before a separate merge")
+        if any(st.op == "LOAD" and st.attr.get("mover") == "lamport" for st in flat):
+            raise Unsupported("a separate merge cannot share a Lamport launch epoch")
+    elif program.merge_site != "last_arriver":
+        raise Unsupported(f"unknown split merge site {program.merge_site}")
     index = {id(st): i for i, st in enumerate(flat)}
     tiles = []
     for statement in flat:
@@ -359,8 +371,9 @@ def _allocate(program, flat, index, shapes, tiles, groups, registers, loads, con
     scale_bytes = 0 if row_scales_in_regs else sum(
         8 * math.prod(shapes[f.name].values()) for s in _stages(program) for f in s.fields if f.kind == "max")
     smem = top * 4 + math.ceil((scratch + scale_bytes) / 16) * 16
-    if smem > SMEM_BYTES:
-        raise Unsupported(f"{smem} bytes of shared memory > {SMEM_BYTES}")
+    static = 4 if split_stages and program.merge_site == "last_arriver" else 0
+    if smem + static > SMEM_BYTES:
+        raise Unsupported(f"{smem + static} bytes of shared memory > {SMEM_BYTES}")
     ws_floats = 0
     if split_stages:
         n_tiles = math.prod(program.kg.axes[a] // t for a, t in program.grid if a != program.split[0])

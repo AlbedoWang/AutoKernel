@@ -16,6 +16,8 @@ from autokernel.codegen.wgmma import map_count
 
 def body_source(P, i, storage=None, src_modes=None, dst_modes=None):
     """the general-engine source of tile program P as namespace b<i> with a device body(p, u)"""
+    if P.merge_site == "kernel":
+        raise ValueError("a separate split merge cannot run inside a persistent program body")
     src, em = engine_source(P, f"k{i}", storage, src_modes, dst_modes)
     s, head = wrap_source(src, f"k{i}", i)
     return s, head, em
@@ -69,6 +71,8 @@ def program_source(bodies, name):
     parts, heads, ems = [], [], []
     for i, b in enumerate(bodies):
         if isinstance(b, dict):
+            if b.get("merge_site") == "kernel":
+                raise ValueError("a separate split merge cannot run inside a persistent program body")
             s, h = wrap_source(b["src"], b["fn"], i, (len(b["inputs"]), len(b["outputs"]), b.get("nbase", 2)))
             em = _SpecEm(b)
         else:

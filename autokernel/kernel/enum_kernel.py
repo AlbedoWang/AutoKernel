@@ -10,11 +10,10 @@ whole axis is smaller (WGMMA M granule; narrow N only when the axis is narrow); 
 alone does not fill the GPU; in-kernel waits force persistent + rotated order."""
 from __future__ import annotations
 
-import copy
 import itertools
 import math
 from collections import defaultdict
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 
 from autokernel.kernel.contract import stage_structures
 from autokernel.kernel.cost import kernel_time
@@ -219,23 +218,24 @@ def enumerate_plans(kg: KernelGraph, m, hooks=(), arch_name="sm90", frozen=(), s
                                     from autokernel.codegen.selection import select
                                     from autokernel.kernel.kstats import analyze_program
                                     from autokernel.kernel.lower_plan import lower_plan
-                                    try:
-                                        program = lower_plan(plan)
-                                        selection = select(program)
-                                        if required_tile is not None and required_tile not in selection.tiles:
+                                    merges = (None,) if plan.merge is None else (plan.merge, replace(plan.merge, site="kernel"))
+                                    for merge in merges:
+                                        selected = replace(plan, merge=merge, engine="warp")
+                                        try:
+                                            program = lower_plan(selected)
+                                            selection = select(program)
+                                            if required_tile is not None and required_tile not in selection.tiles:
+                                                continue
+                                            stats = analyze_program(program, selection, selection.smem, 4 * selection.ws_floats)
+                                            spec = dict(selection=asdict(selection), stats=asdict(stats), smem=selection.smem)
+                                            t, det = kernel_time(selected, m, arch_name, spec=spec)
+                                        except (Illegal, Unsupported):
+                                            counts["general_unsupported"] += 1
                                             continue
-                                        stats = analyze_program(program, selection, selection.smem, 4 * selection.ws_floats)
-                                        spec = dict(selection=asdict(selection), stats=asdict(stats), smem=selection.smem)
-                                        t, det = kernel_time(plan, m, arch_name, spec=spec)
-                                    except (Illegal, Unsupported):
-                                        counts["general_unsupported"] += 1
-                                        continue
-                                    selected = copy.copy(plan)
-                                    selected.engine = "warp"
-                                    selected.smem_bytes, selected.ws_bytes = selection.smem, 4 * selection.ws_floats
-                                    counts["warp"] += 1
-                                    key = _struct_key(selected)
-                                    by_struct[key].append(Candidate(selected, t, det, selection.smem, det["regs"], key))
+                                        selected.smem_bytes, selected.ws_bytes = selection.smem, 4 * selection.ws_floats
+                                        counts["warp"] += 1
+                                        key = _struct_key(selected)
+                                        by_struct[key].append(Candidate(selected, t, det, selection.smem, det["regs"], key))
                         except Illegal as e:
                             counts["illegal"] += 1
                             counts["illegal:" + " ".join(str(e).split()[:3])] += 1
@@ -261,7 +261,8 @@ def _cta(kg, grid, pattern, wgs):
 
 def _struct_key(plan):
     return (plan.kg.struct(), tuple(sorted(plan.roles.items())), tuple(s.describe() for s in plan.stages),
-            plan.split > 1, tuple(sorted(plan.hooks)), plan.cta.get("pattern"), plan.persistent, plan.engine)
+            plan.split > 1, tuple(sorted(plan.hooks)), plan.cta.get("pattern"), plan.persistent, plan.engine,
+            plan.merge.site if plan.merge else None)
 
 
 def _retain(by_struct, topk):
@@ -298,6 +299,8 @@ def _retain(by_struct, topk):
     add(next((c for c in pool if c.plan.persistent), None))
     add(next((c for c in pool if not c.plan.persistent), None))
     add(next((c for c in pool if c.plan.engine == "warp"), None))
+    for site in ("last_arriver", "kernel"):
+        add(next((c for c in pool if c.plan.engine == "warp" and c.plan.merge and c.plan.merge.site == site), None))
     best_smem = math.inf
     for c in pool:                                     # Pareto front on (price, smem)
         if c.smem < best_smem:
