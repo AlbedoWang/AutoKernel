@@ -47,6 +47,24 @@ def reals(sp):
     return out
 
 
+
+def _lse_fold(g, op, o, l, oc, lc):
+    """the test's reference merge: (o, l) <- log-sum-exp merge with (oc, lc), in the operand layout (o normalized)"""
+    from autokernel.runtime import lib
+    L = torch.logaddexp(l, lc)
+    Ls = torch.where(torch.isinf(L), torch.zeros_like(L), L)
+    oo, lo = op.outputs
+    la, oa = lib._op_axes(g, op, lo), lib._op_axes(g, op, oo)
+    keep = [a for a in oa if a in la]
+
+    def bcast(w):
+        wl = lib._split(g, lo, w).permute([la.index(a) for a in keep])
+        sizes = dict(zip(keep, wl.shape))
+        return wl.reshape([sizes.get(a, 1) for a in oa])
+    wa, wb = bcast(torch.exp(l - Ls)), bcast(torch.exp(lc - Ls))
+    lib._split(g, oo, o).mul_(wa).add_(lib._split(g, oo, oc) * wb)
+    l.copy_(L)
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--per_op", type=int, default=12, help="serial tilings sampled per op")
@@ -125,7 +143,7 @@ def main():
                             dist.all_gather(gl, tiles[lo].contiguous(), group=pg)
                             mo, ml = torch.zeros_like(go[0]), torch.full_like(gl[0], -float("inf"))
                             for a, b in zip(go, gl):
-                                ex.lse_fold(mo, ml, a, b)
+                                _lse_fold(g, op, mo, ml, a, b)
                             tiles = {oo: mo, lo: ml}
                         for o in op.outputs:
                             lay, tile = lays[o], tiles[o]
