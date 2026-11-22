@@ -172,24 +172,23 @@ def test_training_rename_covers_the_stack():
 
 def test_layer_types_rename_into_the_dsv2_stack():
     """DeepSeek-V2-Lite decode (workloads/models.py): the dense type's layer 0 and the MoE type's layer renamed to l >= 1
-    cover the L-layer graph's ops, tensors and per-layer routing inputs, for both MLA forms"""
+    cover the L-layer graph's ops, tensors and per-layer routing inputs (MLA written once: the specification)"""
     from autokernel.search.periodic import layer_rename
     from autokernel.workloads.models import dsv2lite_decode
     small = dict(B=8, N=64, e=64, H=4, DN=8, DR=64, DV=8, KVR=128, f_dense=64, E=8, topk=2, f_exp=16)
-    for v in ("abs", "asw"):
-        dense = dsv2lite_decode(L=1, first_dense=True, variant=v, **small)
-        moe = dsv2lite_decode(L=1, first_dense=False, variant=v, **small)
-        L = 3
-        gL = dsv2lite_decode(L=L, first_dense=True, variant=v, **small)
-        ops, tens = set(), set()
-        for l in range(L):
-            g1 = dense if l == 0 else moe
-            ren = layer_rename(L, l)
-            ops |= {ren(o.name) for o in g1.ops}
-            tens |= {ren(t) for t in g1.tensors}
-        assert ops == {o.name for o in gL.ops}, v
-        assert tens == set(gL.tensors), v
-        assert {"idx_1", "wts_1", "idx_2", "wts_2"} <= set(gL.inputs)
+    dense = dsv2lite_decode(L=1, first_dense=True, **small)
+    moe = dsv2lite_decode(L=1, first_dense=False, **small)
+    L = 3
+    gL = dsv2lite_decode(L=L, first_dense=True, **small)
+    ops, tens = set(), set()
+    for l in range(L):
+        g1 = dense if l == 0 else moe
+        ren = layer_rename(L, l)
+        ops |= {ren(o.name) for o in g1.ops}
+        tens |= {ren(t) for t in g1.tensors}
+    assert ops == {o.name for o in gL.ops}
+    assert tens == set(gL.tensors)
+    assert {"idx_1", "wts_1", "idx_2", "wts_2"} <= set(gL.inputs)
 
 
 def test_stitch_with_head_and_tail_simulates():
