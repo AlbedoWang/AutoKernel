@@ -132,6 +132,10 @@ def enumerate_plans(kg: KernelGraph, m, hooks=(), arch_name="sm90", frozen=(), s
                   if role in ("carry_in", "carry_out") and axis}
     if quick:
         stages_opts = QUICK_STAGES
+    from autokernel.kernel.kir import _dots
+    if not _dots(kg, {}):
+        # pingpong / coop_pp schedule MMA consumer warpgroups: without a contraction they are the coop plan again
+        cta_opts = tuple(o for o in cta_opts if o[0] == "coop")
     sms = sms or m.gpu.sms
     reduced, spatial, mn, batch, outer = _axis_classes(kg)
     forced_whole = reduced & spatial

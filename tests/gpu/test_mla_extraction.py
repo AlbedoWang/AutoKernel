@@ -51,7 +51,14 @@ def main():
     bad = 0
     if rank == 0:
         out.mkdir(parents=True, exist_ok=True)
-        bad += not _solve(graph, inputs, spec, record["machine"], out)
+        solved = out / "solve.json"
+        if solved.exists():
+            # arms solved on a host with the solver license (tools/accept_extraction.py --out <this dir>)
+            comparison = json.loads(solved.read_text())["comparison"]
+            print(json.dumps(comparison), flush=True)
+            bad += not (comparison["restricted_matches_manual"] and comparison["unrestricted_not_worse"])
+        else:
+            bad += not _solve(graph, inputs, spec, record["machine"], out)
     dist.barrier()
     for form in (*ALTERNATIVES, "unrestricted"):
         data = json.loads((out / f"{form}.json").read_text())
