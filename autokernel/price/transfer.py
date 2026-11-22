@@ -79,11 +79,11 @@ def mover_time(m, name, nbytes, n=None):
 
 def held_bytes(g: Graph, tr: Transfer) -> int:
     """bytes of the tensor a rank holds outside the transfer's group (the collective's message size)"""
-    h = g.nbytes(tr.tensor)
-    for u, st in tr.src.per_unit:
-        if st.kind == "S" and u not in tr.group:
-            h //= g.mesh.size(u)
-    return h
+    from dataclasses import replace
+    from autokernel.mesh.ir import R
+    from autokernel.mesh.shapes import tile_bytes
+    outside = replace(tr.src, per_unit=tuple((u, st if u not in tr.group else R) for u, st in tr.src.per_unit))
+    return tile_bytes(g, outside, expected=True)
 
 
 def _axis_of(tr: Transfer, side):

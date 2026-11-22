@@ -45,11 +45,13 @@ def _routed_pair_rows(g, op):
     return True
 
 
-def tile_shape(g: Graph, layout: Layout | Tiling, tensor: str | None = None) -> tuple[int, ...]:
-    """Storage dimensions of one rank's tile. Routed rows use the declared allocation capacity.
+def tile_shape(g: Graph, layout: Layout | Tiling, tensor: str | None = None, expected: bool = False) -> tuple[int, ...]:
+    """Storage dimensions of one rank's tile. Routed rows use the declared allocation capacity (expected: the expected
+    rows per rank instead, for traffic prices).
 
     A tiling projects its input/output port first; a layout already includes serial-step and merge-site choices.
     Composite dimensions remain flattened in storage and may be sharded along their leading leaf only.
+    This is the one local-size rule (PLAN_redesign 3.2): tile_bytes, leaf_tile_shape and axis_extent derive from it.
     """
     if isinstance(layout, Tiling):
         op = g.op_by_name(layout.op)
@@ -61,7 +63,7 @@ def tile_shape(g: Graph, layout: Layout | Tiling, tensor: str | None = None) -> 
         raise Illegal(f"{tensor}: layout belongs to {layout.tensor}")
     rm = routing_meta(g)
     shards = [(u, st) for u, st in layout.per_unit if st.kind == "S"]
-    routed = any(st.dist.kind == "routed" for _, st in shards)
+    routed = any(st.dist.kind == "routed" for _, st in shards) and not expected
     if routed and rm is None:
         raise Illegal(f"{tensor}: routed tile has no capacity")
     for _, st in shards:
@@ -76,10 +78,43 @@ def tile_shape(g: Graph, layout: Layout | Tiling, tensor: str | None = None) -> 
             continue
         factor = math.prod(g.mesh.size(u) for u, st in shards if g.tensor_axis_containing(tensor, st.axis)[0] == axis)
         n = g.axes[axis].size
-        if n % factor:
+        if n % factor and not expected:
             raise Illegal(f"{tensor}: axis {axis} ({n}) is not divisible by {factor}")
         shape.append(n // factor)
     return tuple(shape)
+
+
+def tile_bytes(g: Graph, layout: Layout, expected: bool = False) -> int:
+    """bytes of one rank's tile (expected: routed rows at their expected count -- the traffic a transfer moves)"""
+    return math.prod(tile_shape(g, layout, expected=expected)) * g.tensors[layout.tensor].esize
+
+
+def leaf_tile_shape(g: Graph, layout: Layout) -> tuple[int, ...]:
+    """one rank's extent per leaf axis (composite axes as their parts; a composite shard splits its leading part)"""
+    stored = dict(zip(g.tensors[layout.tensor].axes, tile_shape(g, layout)))
+    out = []
+    for axis in g.tensors[layout.tensor].axes:
+        parts = g.axes[axis].parts or (axis,)
+        rest = math.prod(g.axes[p].size for p in parts[1:])
+        out.append(stored[axis] // rest)
+        out.extend(g.axes[p].size for p in parts[1:])
+    return tuple(out)
+
+
+def axis_extent(g: Graph, op, tiling: Tiling, axis: str) -> int:
+    """an op's local extent of one iteration axis under its mesh tiling (routed token / slot pairs flattened into the
+    routed row capacity)"""
+    if any(d.kind == "routed" for _, _, d in tiling.map):
+        routing = routing_meta(g)
+        if routing is not None:
+            tok, slot, rows = routing
+            if any(a == tok and d.kind == "routed" for _, a, d in tiling.map) and axis in (tok, slot):
+                return rows if axis == tok else 1
+    n = g.axes[axis].size
+    factor = math.prod(g.mesh.size(u) for u, a, _ in tiling.map if a == axis)
+    if n % factor:
+        raise Illegal(f"{op.name}: axis {axis} ({n}) is not divisible by {factor}")
+    return n // factor
 
 
 def axis_dim(g: Graph, tensor: str, axis: str):

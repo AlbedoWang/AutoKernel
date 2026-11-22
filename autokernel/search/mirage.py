@@ -28,16 +28,8 @@ def _local(g, k, t):
             if t in op.inputs + op.outputs:
                 lay = layout_of(g, t, k.tilings[n], "in" if t in op.inputs else "out")
                 break
-    shape = []
-    for a in g.tensors[t].axes:
-        parts = g.axes[a].parts or (a,)
-        for p in parts:
-            n = g.axes[p].size
-            for u, st in lay.per_unit:
-                if st.kind == "S" and st.axis == p:
-                    n //= g.mesh.size(u)
-            shape.append(n)
-    return shape
+    from autokernel.mesh.shapes import leaf_tile_shape
+    return list(leaf_tile_shape(g, lay))
 
 
 def _matmul_geometry(g, k, op, binding):

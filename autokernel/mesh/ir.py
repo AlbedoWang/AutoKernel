@@ -761,12 +761,9 @@ def check_tiling(g: Graph, tiling: Tiling):
 
 
 def bytes_local(g: Graph, lay: Layout) -> int:
-    """bytes one unit holds under `lay` (Repl and Partial hold the full tensor)"""
-    n = g.nbytes(lay.tensor)
-    for u, st in lay.per_unit:
-        if st.kind == "S":
-            n //= g.mesh.size(u)
-    return n
+    """bytes one unit holds under `lay` (Repl and Partial hold the full tensor; routed rows at their expected count)"""
+    from autokernel.mesh.shapes import tile_bytes
+    return tile_bytes(g, lay, expected=True)
 
 
 def alloc_bytes(g: Graph, lay: Layout) -> int:
@@ -788,18 +785,6 @@ def sharded(g: Graph, tname: str, u: str, axis: str, dist=BLOCK, level="mesh") -
 
 
 def local_size(g: Graph, op: Op, tiling: Tiling, axis: str) -> int:
-    """Local axis extent, with token/slot pairs flattened into the routed row capacity."""
-    if any(d.kind == "routed" for _, _, d in tiling.map):
-        from autokernel.mesh.shapes import routing_meta
-
-        routing = routing_meta(g)
-        if routing is not None:
-            tok, slot, rows = routing
-            if any(a == tok and d.kind == "routed" for _, a, d in tiling.map):
-                if axis in (tok, slot):
-                    return rows if axis == tok else 1
-    n = g.axes[axis].size
-    for u, a, _ in tiling.map:
-        if a == axis:
-            n //= g.mesh.size(u)
-    return n
+    """Local axis extent, with token/slot pairs flattened into the routed row capacity (mesh/shapes.axis_extent)."""
+    from autokernel.mesh.shapes import axis_extent
+    return axis_extent(g, op, tiling, axis)
