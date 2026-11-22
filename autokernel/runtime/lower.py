@@ -539,7 +539,10 @@ class Lowering:
         from dataclasses import replace
         from autokernel.mesh.frag import KernelContract, _template_gemm, edge_program, frag_to_json, op_frag
         kernel = None
-        if not gen_prod and not lib:
+        if gen_prod:
+            from autokernel.codegen.general import progress_contract
+            generated_contract = progress_contract(ptask.args["spec"], tr.tensor)
+        elif not lib:
             kernel = self.op_frags.get(op.name)
             if kernel is None:
                 from autokernel.price.machine import load
@@ -552,8 +555,7 @@ class Lowering:
         edge = tr.frag
         if edge is None:
             if gen_prod:
-                from autokernel.codegen.general import progress_contract
-                contract = progress_contract(ptask.args["spec"], tr.tensor)
+                contract = generated_contract
             elif kernel is not None:
                 contract = KernelContract(**dict(kernel.body.contract))
             else:
@@ -565,6 +567,8 @@ class Lowering:
         desc = dict(edge.body.args)
         if tuple(src.shape) != desc["source_shape"] or src.dtype != dict(edge.env)["dtype"] or src.alias:
             raise ValueError(f"{tr.tensor}: push source differs from its constructed port")
+        if gen_prod and desc["progress_rows"] * W != generated_contract.shape[0]:
+            raise ValueError(f"{tr.tensor}: push row blocks differ from the generated progress hook")
         block_rows = desc["block_rows"]
         if not lib and (edge.steps is None or any(not p.region or not p.mover or p.event is None or p.slot is None
                                                   for row in edge.steps.steps.values() for step in row for p in step.deliver)):
@@ -581,9 +585,7 @@ class Lowering:
         self.touch(sb, c1)
         last = None
         if gen_prod:
-            # a general-engine kernel (codegen/general.py, output mode "progress") counts its tiles per row block;
-            # the same CE pushes / owner add as the counting template GEMM
-            ptask.args = dict(ptask.args, progress={tr.tensor: prog}, progress_blk=desc["progress_rows"])
+            ptask.args.setdefault("progress", {})[tr.tensor] = prog
         elif lib and desc["step_exec"]:
             # the program as one task (runtime/step_exec.py): the producer runs the peers' row-chunk GEMMs, pushes each
             # chunk from its side stream, then accumulates its own block onto what arrived

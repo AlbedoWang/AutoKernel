@@ -1243,7 +1243,7 @@ class Interpreter:
                 cnt = None if separate_merge else torch.zeros(max(1, sp["cnt"]), dtype=torch.int32, device=self.device)
             ins = [self._kin(t, n) for n in sp["inputs"]]
             outs = [self.buf[a["states"][n] if n in a.get("states", {}) else a["outs"][n]] for n in sp["outputs"]]
-            from autokernel.codegen.general import adapter_words
+            from autokernel.codegen.general import adapter_words, progress_contract
             ptrs = [self.mc_ptr(a["ins"][n], a["mc"][n]["block_rows"]) if n in a.get("mc", {}) else x.data_ptr()
                     for n, x in zip(sp["inputs"], ins)]
             ptrs += [self.mc_ptr(a["outs"][n], a["mcst"][n]["block_rows"]) if n in a.get("mcst", {}) else x.data_ptr()
@@ -1279,7 +1279,8 @@ class Interpreter:
             dst = {}
             for n, mode in (sp.get("dst_modes") or {}).items():
                 if mode == "progress":
-                    dst[n] = dict(prog=self.buf[a["progress"][n]].data_ptr(), blk=a["progress_blk"], self=self.rank, n=self.world)
+                    rows = progress_contract(sp, n).shape[0] // self.world
+                    dst[n] = dict(prog=self.buf[a["progress"][n]].data_ptr(), blk=rows, self=self.rank, n=self.world)
             rot = self.rank * a["staged"]["block_rows"] if sp.get("rotate") and a.get("staged") else 0
             ptrs += adapter_words(sp["inputs"], sp["outputs"], src=src, dst=dst, rot=rot,
                                   err=self.symm.err.data_ptr() if self.symm is not None else 0)
