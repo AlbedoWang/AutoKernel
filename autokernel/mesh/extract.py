@@ -301,3 +301,39 @@ def expand(g, space):
     _order(out)
     out._extraction_counts = (len(classes), len(nodes))
     return out
+
+
+def _bind_output_aliases(g, layouts):
+    """Use transfer sources for terminal exports with an identical storage contract."""
+    ex = g.extraction
+    if ex is None or not layouts:
+        return g
+    aliases = {}
+    for tensor in g.outputs:
+        producer = g.producer(tensor)
+        if (tensor not in layouts or producer is None or producer.name in ex.outputs
+                or producer.outputs != (tensor,) or g.consumers(tensor)):
+            continue
+        root = producer.roots.get(tensor)
+        target = g.tensors[tensor]
+        if not isinstance(root, Read) or root.axes != target.axes:
+            continue
+        sources = ex.sources.get(root.name, ())
+        if not sources or any((g.tensors[s].axes, g.tensors[s].dtype) != (target.axes, target.dtype) for s in sources):
+            continue
+        phases = {op.phase for s in sources if (op := g.producer(s)) is not None}
+        if (phases or {"fwd"}) == {producer.phase}:
+            aliases[tensor] = sources
+    if not aliases:
+        return g
+
+    ops = [op for op in g.ops if not any(t in aliases for t in op.outputs)]
+    if not ops:
+        return g
+    from copy import copy
+    out = copy(g)
+    out.ops = ops
+    out._prod = {t: op for t, op in g._prod.items() if t not in aliases}
+    out.extraction = replace(ex, sources={**ex.sources, **aliases})
+    out.__dict__.pop("_exported_memo", None)
+    return out

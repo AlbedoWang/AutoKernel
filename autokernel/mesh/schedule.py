@@ -46,6 +46,19 @@ def checked_tensors(g):
     return {t for t in tensors if g.producer(t) is not None and g.producer(t).phase != "opt"}
 
 
+def _output_phase(g, tensor):
+    producer = g.producer(tensor)
+    if producer is not None:
+        return producer.phase
+    ex = g.extraction
+    if ex is not None and tensor in g.outputs and tensor in ex.sources:
+        phases = {op.phase for t in ex.sources[tensor] if (op := g.producer(t)) is not None}
+        if len(phases) > 1:
+            raise Illegal(f"{tensor}: output sources span multiple phases")
+        return next(iter(phases), "fwd")
+    return None
+
+
 # transfer kinds that run blocking on the consumer's first segment (the compute stream): the library collective and the
 # one-shot Lamport all-gather (an SM kernel); every other non-fused kind is an async window
 BLOCKING_KINDS = ("lib", "lamport_ag")
@@ -229,8 +242,8 @@ def bind_transfers(g: Graph, asg: Assignment):
             if not consume(p.tensor, p.layout, "" if p.mode == "mat" else p.mode, state["phase"], state["op"]):
                 return None
     for t, lay in asg.output_layouts.items():
-        prod = g.producer(t)
-        if prod is not None and not consume(t, lay, "", prod.phase, f"out:{t}"):
+        phase = _output_phase(g, t)
+        if phase is not None and not consume(t, lay, "", phase, f"out:{t}"):
             return None
     for t, tr in pushed.items():
         if not tr.consumers or t in g.outputs and t not in asg.output_layouts:
@@ -343,16 +356,19 @@ def derive_transfers(g: Graph, asg: Assignment):
             tr.c_segs.append(pos[n])
     for t, dst in asg.output_layouts.items():
         prod = g.producer(t)
-        if prod is None:
+        phase = _output_phase(g, t)
+        if phase is None:
             continue
         if t in pushed and (pushed[t].frag is not None or dst != pushed[t].dst):
             pushed[t].consumers.append(f"out:{t}")
             if pushed[t].frag is None:
                 pushed[t].c_segs.append(len(seq) - 1)
-        frozen = selected.get((t, prod.phase, str(dst), ""))
+        frozen = selected.get((t, phase, str(dst), ""))
         if frozen is not None:
             frozen.consumers.append(f"out:{t}")
             continue
+        if prod is None:
+            raise Illegal(f"{t}: extracted output requires a saved transfer binding")
         src = out_layout[t]
         key = (prod.name, t, str(dst), "")
         tr = trs.get(key)
@@ -368,7 +384,7 @@ def derive_transfers(g: Graph, asg: Assignment):
                 tr.c_segs.append(len(seq) - 1 if t in g.outputs else tr.p_seg)
     out = list(trs.values())
     phase_of = {n: g.op_by_name(n).phase for n in seq}
-    phase_of.update({f"out:{t}": (g.producer(t).phase if g.producer(t) else "fwd")
+    phase_of.update({f"out:{t}": (_output_phase(g, t) or "fwd")
                      for t in set(asg.output_layouts) | set(pushed)})
     for tr in out:
         if tr.frag is not None:

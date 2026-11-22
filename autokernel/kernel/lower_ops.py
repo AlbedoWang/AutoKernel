@@ -187,12 +187,13 @@ def lower(g: Graph, ops, tilings, stats=True, boundary_modes=None) -> KernelGrap
     consumed_outside |= {original for alias, original in getattr(g, "recompute_aliases", {}).items()
                          if alias in consumed_outside}
     consumed_anywhere = {source for o2 in g.ops for i in o2.inputs for source in value_sources(g, i)}
+    graph_outputs = {source for t in g.outputs for source in value_sources(g, t)}
     outputs = {}
     stats_out = {}
     for op in opl:
         for o in op.outputs:
             dead = o not in consumed_anywhere
-            exported = o in g.outputs or o in consumed_outside or (dead and (o not in st or stats))
+            exported = o in graph_outputs or o in consumed_outside or (dead and (o not in st or stats))
             if not exported:
                 continue
             (stats_out if o in st else outputs)[o] = env[o]

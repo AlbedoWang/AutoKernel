@@ -61,9 +61,9 @@ def build(g, m, tab, gen: GenProvider = None, max_ops=8, max_dots=None, sizes=No
     kernels only with all-local boundaries (ablation: communication by NCCL / copy engines only).
     mirage: a search.mirage.MirageProvider -- Mirage's µGraph kernels as further window candidates (an ablation)"""
     t_start = time.time()
-    from autokernel.mesh.extract import expand as extract
+    from autokernel.mesh.extract import _bind_output_aliases, expand as extract
     from autokernel.search.space import BASE
-    g = extract(g, space or BASE)
+    g = _bind_output_aliases(extract(g, space or BASE), output_layouts)
     if allow_recompute:
         from autokernel.mesh.recompute import expand
         g = expand(g)

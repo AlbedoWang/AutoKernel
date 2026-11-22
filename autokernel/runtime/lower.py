@@ -21,7 +21,7 @@ from autokernel.runtime.plan import Buffer, Plan, Task
 from autokernel.runtime.shapes import axis_dim, local_shape
 from autokernel.mesh.ir import Graph, Illegal, layout_of
 from autokernel.mesh.placement import xfer_place
-from autokernel.mesh.schedule import Assignment, Transfer, bind_transfers, derive_transfers, effective_tiling, order, produced_layout, split_phases
+from autokernel.mesh.schedule import Assignment, Transfer, _output_phase, bind_transfers, derive_transfers, effective_tiling, order, produced_layout, split_phases
 from autokernel.search.export import layout_from_json
 
 DT = {"bf16": "bf16", "fp32": "fp32", "fp16": "fp16", "int32": "int32", "int64": "int64"}
@@ -1040,10 +1040,10 @@ class Lowering:
                 self.touch(b.alias[0], b.live[0])
         # graph outputs in their required layouts (a transfer when the producer's layout differs)
         for t, lay in asg.output_layouts.items():
-            prod = g.producer(t)
-            if prod is None:
+            phase = _output_phase(g, t)
+            if phase is None:
                 continue
-            bid, tid, view = self.holder_for(t, lay, self.S - 1, prod.phase)
+            bid, tid, view = self.holder_for(t, lay, self.S - 1, phase)
             if view:
                 raise RuntimeError(f"output {t}: required layout is a view ({view}); materialize it instead")
             self.out_buffers[t] = bid

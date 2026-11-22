@@ -34,7 +34,7 @@ from autokernel.mesh.transfer import Transfer as BlockTransfer, derive_transfer
 from autokernel.mesh.placement import Place, xfer_place
 from autokernel.mesh.frag import Frag, KernelContract, Port, _step_work, _template_gemm, _template_rowwise, edge_program, op_frag, xfer_frag
 from autokernel.mesh.ledger import live_segments, optimizer_reserve, serial_scratch, workspace_groups
-from autokernel.mesh.schedule import BLOCKING_KINDS, MEM_MODEL, Realization, checked_tensors, opt_tiling, order, resident_bytes_per_elt
+from autokernel.mesh.schedule import BLOCKING_KINDS, MEM_MODEL, Realization, _output_phase, checked_tensors, opt_tiling, order, resident_bytes_per_elt
 
 PHASES = ("fwd", "bwd", "opt")
 
@@ -258,8 +258,7 @@ def _refresh_transfers(p):
             d["segs"].append(c.seg)
     # required layouts of graph outputs: needs without consumers, forced active (phase of the producer)
     for t, lay in (output_layouts or {}).items():
-        prod = g.producer(t)
-        ph = prod.phase if prod else "fwd"
+        ph = _output_phase(g, t) or "fwd"
         key = (t, ph, str(lay))
         d = needs.setdefault(key, dict(consumers=[], dst=lay, segs=[], mode=None))
         d["forced"] = True
@@ -370,7 +369,8 @@ def _refresh_transfers(p):
                 if p_seg > land:
                     continue
                 if rs.identity:
-                    _view_xfers(xfers, g, rs, ph, p_seg, land, c_last, phase_of_seg, periodic, m)
+                    _view_xfers(xfers, g, rs, ph, p_seg, land, c_last, phase_of_seg, periodic, m,
+                                materialize=d.get("forced", False))
                     continue
                 _plain_xfers(xfers, g, t, ph, src, dst, rs, tm, land, c_last, p_seg, realizations, d_max, phase_of_seg,
                              periodic, nfwd, seq, extra_xfer, m, sources)
@@ -381,12 +381,15 @@ def _refresh_transfers(p):
         for key, rs in children:
             c_last = max(needs[key]["segs"])
             for c_first in sorted(s for s in landing_points(key) if s <= c_last):
-                _view_xfers(xfers, g, rs, ph, p_seg, c_first, c_last, phase_of_seg, periodic, m, via_need=True)
+                _view_xfers(xfers, g, rs, ph, p_seg, c_first, c_last, phase_of_seg, periodic, m, via_need=True,
+                            materialize=needs[key].get("forced", False))
     p.needs, p.xfers, p.saved_tensors = needs, xfers, saved
 
 
-def _view_xfers(xfers, g, tr, phase, p_seg, first, last, phases, periodic, m, via_need=False):
-    kinds = ("ident", "lib") if tr.pattern == "slice" or tr.embed else ("ident",)
+def _view_xfers(xfers, g, tr, phase, p_seg, first, last, phases, periodic, m, via_need=False, materialize=False):
+    kinds = ("ident",)
+    if tr.pattern == "slice" or tr.embed:
+        kinds = ("lib",) if materialize else ("ident", "lib")
     for kind in kinds:
         real = Realization(kind)
         try:
