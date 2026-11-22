@@ -15,7 +15,6 @@ from autokernel.runtime.merge import merge_outputs
 from autokernel.runtime.sync import wait_value, write_value
 from autokernel.runtime.xfer import RegionCopy
 from autokernel.mesh.ir import Graph, Tiling
-from autokernel.mesh.regions import with_axis
 from autokernel.mesh.steps import StepReal
 
 
@@ -137,12 +136,16 @@ class SerialExec:
         self.mask_bases = state.get("mask_bases", ())
         self.sp = sp = frag.steps.plan
         self.steps = frag.steps.steps[rank]
-        self.incoming = {st.s: tuple(p for source in frag.steps.steps.values() for p in source[st.s].deliver
-                                    if p.dst == rank) for st in self.steps}
         mesh = g.mesh
         self.D = tuple(sp.along)
         self.grp = mesh.group(rank, self.D)
-        self.i = mesh.index_in(rank, self.D)
+        self.incoming = {st.s: [] for st in self.steps}
+        self.delivery_steps = set()
+        for peer in self.grp:
+            for step in frag.steps.steps[peer]:
+                if step.deliver:
+                    self.delivery_steps.add(step.s)
+                    self.incoming[step.s].extend(piece for piece in step.deliver if piece.dst == rank)
         self.f, self.c, self.T = sp.f, sp.chunks, sp.T
         self.pos = {q: k for k, q in enumerate(sorted(self.grp))}       # process-group rank of every member
         if set(self.D) == set(mesh.names):
@@ -151,8 +154,7 @@ class SerialExec:
             self.pg = pgs[tuple(u for u in mesh.names if u in self.D)]
         self.in_dt, self.out_dt = in_dtypes, out_dtypes
         self.x = sp.axis
-        self.tax = dict(desc["tax"])
-        self.home, self.fin_reg, self.base_reg = (dict(state[k]) for k in ("home", "fin_reg", "base_reg"))
+        self.home, self.fin_reg = (dict(state[k]) for k in ("home", "fin_reg"))
         self.in_regions, self.val_regions = dict(state["in_regions"]), dict(state["val_regions"])
         self.impl = frag.body.impl
         self.partials = [o for o, r in sp.out_rule.items() if r == "partial"]
@@ -231,9 +233,10 @@ class SerialExec:
         self.dense_inputs = {t: alloc(f"dense:{t}") for t in op.inputs if f"dense:{t}" in self.allocations}
         self.raw_state = {name: alloc(f"contract:{name}") for name, *_ in self.raw_fields if self.site != "carry"}
         self.finish_values = {o: alloc(f"finish:{o}") for o in op.outputs if f"finish:{o}" in self.allocations}
-        if self.finish_values:
+        if self.site == "carry":
+            names = tuple(self.finish_values) or self.partials
             self.rc_finish = {(j, o): RegionCopy(self.fin_reg[o], self.val_region(o, self.T - self.c + j))
-                              for j in range(self.c) for o in self.finish_values}
+                              for j in range(self.c) for o in names}
         if not self.generated:
             values = {o: alloc(f"work:{j}") for j, o in enumerate(op.outputs)}
             self.work_values = {st.s: {o: values[o][:math.prod(_shape(self.val_region(o, st.s)))].view(
@@ -261,8 +264,9 @@ class SerialExec:
             if self.site == "owner_acc":
                 self.pack = [alloc("pack:0"), alloc("pack:1")]
                 self.pack_v = [views(p) for p in self.pack]
-                self.rc_own = {(j, o): RegionCopy(self.fin_reg[o], with_axis(self.fin_reg[o], self.tax[o], self.xr(j)))
-                               for j in range(self.c) for o in self.partials}
+                regions = {(j, o): self.val_region(o, j) for j in range(self.c) for o in self.partials}
+                regions.update({(s, piece.tensor): piece.region for s, pieces in self.incoming.items() for piece in pieces})
+                self.rc_own = {(s, o): RegionCopy(self.fin_reg[o], region) for (s, o), region in regions.items()}
             else:
                 self.carry = [alloc(f"carry:{j}") for j in range(self.c)]
                 self.carry_v = [views(p) for p in self.carry]
@@ -382,54 +386,53 @@ class SerialExec:
             merge_outputs(self.g, op, cv, vals, self.merge_contract, self.merge_workspace)
 
     # ------------------------------------------------------------------------------------------- rule-3 delivery
-    def deliver(self, s, slot):
+    def deliver(self, s):
         """owner_acc: my step-s partial to the owner of its block; the partial of my block from the unit that
         processed it at this step, added (or lse-folded) into my accumulator (outbound stream)"""
         outgoing, incoming = self.steps[s].deliver, self.incoming[s]
-        if s >= self.c and not any(self.frag.steps.steps[r][s].deliver for r in self.grp):
+        if s >= self.c and s not in self.delivery_steps:
             return
         if s < self.c:                                   # my own block: no traffic anywhere in the group
             if self.steps[s].skip:
                 return
-            rxv = self.pack_v[slot]
+            rxv = self.pack_v[s % len(self.pack_v)]
         elif self.ce_push:
-            n, k = self.pack_n, s - self.c
+            n = self.pack_n
             if outgoing:
                 piece = outgoing[0]
-                self.rx_peers[piece.dst][k * n:(k + 1) * n].copy_(self.pack[piece.slot])
                 _, index, value = piece.event
+                off = (index - self.c) * n
+                self.rx_peers[piece.dst][off:off + n].copy_(self.pack[piece.slot])
                 write_value(self.fl_peers[piece.dst], index, value)
             if not incoming:
                 return
             _, index, value = incoming[0].event
             wait_value(self.fl_mine, index, value)
-            rxv = self._views(self.rx_all[k * n:(k + 1) * n])
+            off = (index - self.c) * n
+            rxv = self._views(self.rx_all[off:off + n])
         else:
             self._exchange([(outgoing[0].dst, self.pack[outgoing[0].slot])] if outgoing else [],
                            (incoming[0].src[0], self.rx) if incoming else None, self.pack_dt)
             if not incoming:
                 return
             rxv = self.rx_v
-        j = s % self.c
         if not self.normalized:
             for o in self.partials:
-                self.rc_own[(j, o)].put(self.acc[o], rxv[o], add=True)
+                self.rc_own[s, o].put(self.acc[o], rxv[o], add=True)
             return
-        destinations = {o: self.rc_own[j, o].take(self.acc[o]) for o in self.partials}
+        destinations = {o: self.rc_own[s, o].take(self.acc[o]) for o in self.partials}
         values = {o: rxv[o].reshape(dst.shape) for o, dst in destinations.items()}
         merge_outputs(self.g, self.op, destinations, values, self.merge_contract, self.delivery_merge)
         for o, dst in destinations.items():
-            rc = self.rc_own[j, o]
+            rc = self.rc_own[s, o]
             if not _is_view(rc):
                 rc.put(self.acc[o], dst)
 
     def carry_in(self, s):
-        """carry, step s >= c: the travelling state of my chunk comes from the next unit (which folded it c steps
-        ago); mine (folded at step s - c) goes to the previous one (outbound stream)"""
-        j = s % self.c
-        outgoing, incoming = self.steps[s - self.c].deliver, self.incoming[s - self.c]
-        self._exchange([(outgoing[0].dst, self.carry[outgoing[0].slot])], (incoming[0].src[0], self.rx), torch.float32)
-        self.carry[j].copy_(self.rx)
+        """Exchange step s's packed state for the next visit to its carry slot."""
+        sent, received = self.steps[s].deliver[0], self.incoming[s][0]
+        self._exchange([(sent.dst, self.carry[sent.slot])], (received.src[0], self.rx), self.pack_dt)
+        self.carry[received.slot].copy_(self.rx)
 
     # ------------------------------------------------------------------------------------------- run
     def run(self, ins: dict, outs: dict):
@@ -476,7 +479,6 @@ class SerialExec:
                 outs[o].copy_(self.acc[o].reshape(outs[o].shape))
         elif self.site == "carry":
             for j in range(self.c):
-                s_last = self.T - self.c + j
                 for o in self.partials:
-                    reg = with_axis(self.base_reg[o], self.tax[o], self.xr(s_last))
-                    RegionCopy(self.fin_reg[o], reg).put(outs[o], self.carry_v[j][o].reshape(_shape(reg)).to(outs[o].dtype))
+                    rc = self.rc_finish[j, o]
+                    rc.put(outs[o], self.carry_v[j][o].reshape(rc.shape).to(outs[o].dtype))

@@ -321,9 +321,9 @@ class StepExec:
             if serial.delay:
                 serial.delay()
             if serial.site == "owner_acc":
-                serial.deliver(st.s, st.s % 2)
+                serial.deliver(st.s)
             else:
-                serial.carry_in(st.s + serial.c)
+                serial.carry_in(st.s)
         else:
             for piece in st.deliver:
                 self._send(piece)
