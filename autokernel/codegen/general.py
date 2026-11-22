@@ -131,6 +131,7 @@ class Emitter:
         self.registers = set(self.selection.registers)
         self.inline_loads = {flat[i].out.name: flat[i] for i in self.selection.loads}
         self.storage, self.src_modes, self.dst_modes = {}, {}, {}
+        self.progress_tiles = {}
         for st in flat:
             if st.op not in ("LOAD", "STORE"):
                 continue
@@ -852,6 +853,10 @@ class Emitter:
             self.emit("}", ind + 1)
             self.emit("}", ind)
         elif mode == "progress":
+            storage = st.attr["storage"]
+            if any(a not in storage and a != self.split_axis and t < self.sizes[a] for a, t in self.P.grid):
+                raise EngineError(f"{st.attr['tensor']}: progress output has duplicate writers along a grid axis")
+            self.progress_tiles[st.attr["tensor"]] = tuple((a, self.ext(a, ctx)) for a in storage)
             # A CE task copies a block to its owner once its count reaches the block's tiles.
             self.emit("__threadfence(); __syncthreads();", ind)
             self.emit("if (threadIdx.x == 0) {", ind)
@@ -1293,9 +1298,12 @@ def program_spec(P, storage=None, src_modes=None, dst_modes=None):
     spec["stats"] = asdict(analyze_program(P, em.selection, em.smem, 4 * em.ws_floats))
     if em.position_regions:
         spec["position_regions"] = tuple(em.position_regions)
-    contracts = {n: asdict(progress_contract(spec, n)) for n, mode in spec["dst_modes"].items() if mode == "progress"}
-    if contracts:
-        spec["contracts"] = contracts
+    progress_outputs = {n for n, mode in spec["dst_modes"].items() if mode == "progress"}
+    if progress_outputs != em.progress_tiles.keys():
+        raise EngineError("progress output has no emitted completion signal")
+    if em.progress_tiles:
+        spec["contracts"] = {n: asdict(replace(progress_contract(spec, n), tiles=tiles))
+                             for n, tiles in em.progress_tiles.items()}
     return spec
 
 
@@ -1337,13 +1345,14 @@ def progress_contract(spec, out):
                           shape=tuple(spec["geom"]["sizes"][a] for a in storage))
 
 
-def tiles_per_block(spec, out, block_rows, sizes):
-    """tiles of a general kernel that write one row block of output `out` (rows: its leading storage axis): the grid
-    tiles along the row axis inside a block times the grid tiles of its other axes"""
+def tiles_per_block(spec, out, block_rows, sizes, *, block=0):
+    """Count the output tiles that intersect a particular receiver's row interval."""
     tiles = dict((a, t) for a, t in spec["tiles"])
     sto = spec["storage"][out]
     row = sto[0]
-    n = max(1, block_rows // tiles.get(row, block_rows))
+    tile = tiles.get(row, sizes[row])
+    lo, hi = block * block_rows, (block + 1) * block_rows
+    n = (hi - 1) // tile - lo // tile + 1
     for a in sto[1:]:
         if a in tiles:
             n *= sizes[a] // tiles[a]

@@ -262,6 +262,16 @@ class StepExec:
                 any(p.mover != "ce" or p.merge != "sum" or p.slot is None or not p.event or p.event[0] != "flags"
                     for p in pieces)):
             raise ValueError("kernel push requires one flagged sum contribution per peer")
+        contract = dict(edge.body.contract)
+        if "prog" in a and contract["impl"] == "gen":
+            from autokernel.codegen.general import tiles_per_block
+
+            piece, = pieces
+            block = _rows(piece.region)[0] // self.br
+            storage = contract["storage"]
+            sizes = dict(zip(storage, contract["shape"]))
+            spec = dict(tiles=contract["tiles"], storage={piece.tensor: storage})
+            self.tiles_per_block = tiles_per_block(spec, piece.tensor, call["progress_rows"], sizes, block=block)
         self.pieces = tuple(sorted(pieces, key=lambda p: p.slot))
 
     def _push(self):
