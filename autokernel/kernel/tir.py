@@ -6,12 +6,14 @@ has the serial tile extent ("chunk"), every other axis its tile extent (grid til
 
 Statements (TStmt.op):
   LOAD   out <- the tile / chunk of an input tensor                   attr: tensor, axes (logical axes in storage order), mover
+  WAIT   await the StepProgram copies covering this tile's row span  attr: tensor, axis, event ("copy")
   EW     out <- f(args) elementwise, broadcast by axis names          attr: fn (unary fn | binary op | "mask"), const
   RED    out <- reduce over one axis held in the tile                 attr: op (sum | max), along
   MMA    out <- sum_k A * B over the contraction axis k               attr: k
   FOLD   a state field absorbs this chunk's value                     attr: field, kind (max | sum), coupled, g
   LOOP   run a nested stage (an inner serial loop)                    attr: stage
   STORE  an output tile <- value                                      attr: tensor, axes, storage, mover
+  SIGNAL publish completion of the stored row span                    attr: tensor, storage, mover, event ("progress")
 """
 from __future__ import annotations
 

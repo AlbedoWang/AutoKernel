@@ -22,7 +22,7 @@ def match(stmts, start, shapes, fields, uses, index, threads):
     j = start + 1
     while j < len(stmts):
         st = stmts[j]
-        if stores and st.op != "STORE":
+        if stores and st.op not in ("STORE", "SIGNAL"):
             break
         if st.op == "CONST":
             pass
@@ -56,6 +56,9 @@ def match(stmts, start, shapes, fields, uses, index, threads):
                     or st.attr["tensor"] in stores):
                 break
             stores.add(st.attr["tensor"])
+        elif st.op == "SIGNAL":
+            if st.attr["tensor"] not in stores:
+                break
         else:
             break
         j += 1
@@ -122,6 +125,8 @@ def emit(em, selected, region, ctx, ind):
                 for name, v in values.items()}
 
     for st in region[1:]:
+        if st.op == "SIGNAL":
+            continue
         if st.op == "CONST":
             em.s_CONST(st, ctx, ind)
             continue

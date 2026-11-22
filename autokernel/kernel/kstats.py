@@ -363,6 +363,8 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
                         flops * repeats * units / P, 2 * M * N * K * batches * repeats * units / P))
         produced = {mma.out.name: mma.out}
         for st in region[1:]:
+            if st.op == "SIGNAL":
+                continue
             if st.op == "CONST":
                 constants.add(st.out.name)
                 continue
@@ -429,6 +431,9 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
                 raise ValueError(f"missing statistics for {choices[id(st)]}")
             if st.op == "LOOP":
                 stage(st.attr["stage"], ext, units, repeats)
+                continue
+            if st.op in ("WAIT", "SIGNAL"):
+                # The edge program prices the dependency. These statements move no tensor elements.
                 continue
             if st.op == "CONST":
                 constants.add(st.out.name)
@@ -567,6 +572,8 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
         if "epilogue" in c:
             produced = {flat[d["fold"]].out.name for d in c["dots"]}
             for st in flat[slice(*c["epilogue"])]:
+                if st.op == "SIGNAL":
+                    continue
                 if st.op == "CONST":
                     constants.add(st.out.name)
                 elif st.op == "EW":

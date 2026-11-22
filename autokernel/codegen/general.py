@@ -33,7 +33,7 @@ from autokernel.codegen.fragment import emit as emit_fragment
 from autokernel.codegen import wgmma
 from autokernel.codegen.selection import select, vector_width
 from autokernel.kernel.kir import DTYPE_BYTES
-from autokernel.kernel.tir import KProg, TStage
+from autokernel.kernel.tir import KProg, TStage, TStmt
 from autokernel.mesh.ir import Unsupported
 
 from autokernel.codegen.locations import GEN
@@ -80,9 +80,18 @@ def _bind_io(program, storage, src_modes, dst_modes):
                     raise EngineError(f"{name}: unsupported {st.op} mover {at['mover']}")
                 if st.op == "LOAD":
                     at.setdefault("axes", program.kg.inputs[name].axes)
+                    if at["mover"] == "staged":
+                        if not at["axes"]:
+                            raise EngineError(f"{name}: staged read requires a row axis")
+                        out.append(TStmt("WAIT", None, attr=dict(tensor=name, axis=at["axes"][0], event="copy")))
                 else:
                     at["storage"] = tuple((storage or {}).get(name, at.get("storage", at["axes"])))
                 out.append(replace(st, attr=at))
+                if st.op == "STORE" and at["mover"] in ("push", "progress"):
+                    if not at["storage"]:
+                        raise EngineError(f"{name}: progress signal requires a row axis")
+                    out.append(TStmt("SIGNAL", None, attr=dict(tensor=name, storage=at["storage"],
+                                                              mover=at["mover"], event="progress")))
             else:
                 out.append(st)
         return out
@@ -318,20 +327,6 @@ class Emitter:
             self.elem_loop(o.axes, self.shape[o.name], ind, body)
             self.sync(ind)
             return
-        if mode == "staged" and row is not None and row in o.axes:
-            # wait for the arrival flag of every (owner block, part) the tile touches (not my own block)
-            r0 = self.offset_var(row, ctx)
-            self.emit("if (threadIdx.x == 0) {", ind)
-            self.emit(f"const AkSrc& sr = p.src[{i}];", ind + 1)
-            self.emit(f"for (long long r = {r0}; r < {r0} + {self.shape[o.name][row]}; ) {{", ind + 1)
-            self.emit("const int ow = (int)(r / sr.blk); const long long pt = (r - ow * sr.blk) * sr.chunks / sr.blk;", ind + 2)
-            # flag slot of a block: arrival order (owner - self - 1 mod n), or gemm_tma's sorted peer index (pad == 1)
-            self.emit("if (ow != sr.self) { const int slot = sr.pad ? (ow < sr.self ? ow : ow - 1) : (ow - sr.self + sr.n) % sr.n - 1;", ind + 2)
-            self.emit("  ak_spin_ge(sr.flags + slot * sr.chunks + pt, *sr.epoch, p.err); }", ind + 2)
-            self.emit("r = ow * sr.blk + (pt + 1) * sr.blk / sr.chunks;", ind + 2)
-            self.emit("}", ind + 1)
-            self.emit("}", ind)
-            self.sync(ind)
         if self.tiles[id(st)] == "T4":
             self.vector_io(st, ctx, ind)
             self.sync(ind)
@@ -373,6 +368,28 @@ class Emitter:
             def body(j):
                 self.emit(f"{self.ref(o)} = ak_ld(({dt}*)p.in[{i}], {gidx});", j)
         self.elem_loop(o.axes, self.shape[o.name], ind, body)
+        self.sync(ind)
+
+    def wait_copy(self, st, ctx, ind):
+        if st.attr["event"] != "copy":
+            raise EngineError(f"unknown input event {st.attr['event']}")
+        i = self.inputs.index(st.attr["tensor"])
+        row = st.attr["axis"]
+        r0 = self.offset_var(row, ctx)
+        self.emit("{", ind)
+        self.emit(f"const AkSrc& sr = p.src[{i}];", ind + 1)
+        self.emit(f"for (long long r = {r0}; r < {r0} + {self.ext(row, ctx)}; ) {{", ind + 1)
+        self.emit("const int ow = (int)(r / sr.blk); const long long pt = (r - ow * sr.blk) * sr.chunks / sr.blk;", ind + 2)
+        self.emit("if (ow != sr.self) { const int slot = sr.pad ? (ow < sr.self ? ow : ow - 1) : (ow - sr.self + sr.n) % sr.n - 1;", ind + 2)
+        self.emit("  ak_spin_ge(sr.flags + slot * sr.chunks + pt, *sr.epoch, p.err); }", ind + 2)
+        self.emit("r = ow * sr.blk + (pt + 1) * sr.blk / sr.chunks;", ind + 2)
+        self.emit("}", ind + 1)
+        self.emit("}", ind)
+
+    def s_WAIT(self, st, ctx, ind):
+        self.emit("if (threadIdx.x == 0) {", ind)
+        self.wait_copy(st, ctx, ind + 1)
+        self.emit("}", ind)
         self.sync(ind)
 
     def s_EW(self, st, ctx, ind):
@@ -703,8 +720,8 @@ class Emitter:
         self.emit("}", ind)
         if fragment:
             for output in region:
-                if output.op == "STORE":
-                    self.store_complete(output, ctx, ind)
+                if output.op == "SIGNAL":
+                    self.s_SIGNAL(output, ctx, ind)
 
     def s_FOLD(self, st, ctx, ind):
         o = st.out                                         # the field (allocated with its stage)
@@ -757,7 +774,8 @@ class Emitter:
         else:
             axes = st.attr["axes"]
             self.elem_loop(axes, {a: self.ext(a, ctx) for a in axes}, ind, body)
-        self.store_complete(st, ctx, ind)
+        if st.attr["mover"] not in ("push", "progress"):
+            self.sync(ind)
 
     def store_body(self, st, ctx):
         """One output element, shared by cooperative and register-fragment stores."""
@@ -792,14 +810,15 @@ class Emitter:
                 self.emit(f"{fn}(({dt}*)p.out[{i}], {gidx}, {self.ref(v)});", j)
         return body
 
-    def store_complete(self, st, ctx, ind):
+    def s_SIGNAL(self, st, ctx, ind):
         """Publish a tile only after every batch and every participating thread has stored its elements."""
+        if st.attr["event"] != "progress":
+            raise EngineError(f"unknown output event {st.attr['event']}")
         mode = st.attr["mover"]
         i = self.outputs.index(st.attr["tensor"])
-        if mode in ("push", "progress"):
-            row = st.attr["storage"][0]
-            r0 = self.offset_var(row, ctx)
-            rows = self.ext(row, ctx)
+        row = st.attr["storage"][0]
+        r0 = self.offset_var(row, ctx)
+        rows = self.ext(row, ctx)
         if mode == "push":
             # every row block the tile wrote: one release-add on its owner's progress word (my slot there)
             self.emit("__threadfence_system(); __syncthreads();", ind)
@@ -819,6 +838,8 @@ class Emitter:
             self.emit(f"for (long long r = {r0}; r < {r0} + {rows}; r = (r / ds.blk + 1) * ds.blk) "
                       "ak_red_add_release(ds.prog + r / ds.blk, 1u);", ind + 1)
             self.emit("}", ind)
+        else:
+            raise EngineError(f"progress signal cannot use {mode} mover")
         self.sync(ind)
 
     # ------------------------------------------------------------------------------------------- stages
@@ -998,6 +1019,8 @@ class Emitter:
                 off += 8 * self.n(fv)
         smem = self.smem
         ni, no = len(self.inputs), len(self.outputs)
+        rotation_tile = math.lcm(*(tile for axis, tile in grid if axis in self.rotate))
+        bind_tma = wgmma.bind(self.wgmma, self.inputs, rotation_tile) if self.cutlass else ""
         head = f"""#include <cuda_bf16.h>
 #include <cuda_fp16.h>
 #include <cuda_runtime.h>
@@ -1011,7 +1034,7 @@ struct AkDst {{ void* const* peer; unsigned* prog; unsigned* const* peer_prog; l
 struct AkP {{ const void* in[{max(1, ni)}]; void* out[{max(1, no)}]; float* ws; unsigned* cnt; long long base[{max(2, 2 * self.nmask)}];
              AkSrc src[{max(1, ni)}]; AkDst dst[{max(1, no)}]; unsigned* err; long long rot;
              {'ak::TmaPair tma;' if self.cutlass else ''} }};
-{parameter_source(ni, no, max(2, 2 * self.nmask), wgmma.bind(self.wgmma, self.inputs) if self.cutlass else '')}
+{parameter_source(ni, no, max(2, 2 * self.nmask), bind_tma)}
 __device__ __forceinline__ unsigned ak_ld_acquire(const unsigned* p) {{
   unsigned v; asm volatile("ld.acquire.sys.global.u32 %0, [%1];" : "=r"(v) : "l"(p) : "memory"); return v; }}
 __device__ __forceinline__ void ak_spin_ge(const unsigned* p, unsigned target, unsigned* err) {{

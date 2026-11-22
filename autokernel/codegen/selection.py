@@ -104,7 +104,7 @@ def select(program):
     index = {id(st): i for i, st in enumerate(flat)}
     tiles = []
     for statement in flat:
-        if statement.op not in {"CONST", "LOAD", "EW", "RED", "MMA", "FOLD", "LOOP", "STORE"}:
+        if statement.op not in {"CONST", "WAIT", "LOAD", "EW", "RED", "MMA", "FOLD", "LOOP", "STORE", "SIGNAL"}:
             raise Unsupported(f"no instruction tile for {statement.op}")
         tiles.append("T0")
     shapes, blocks = {}, {}
@@ -313,7 +313,7 @@ def _allocate(program, flat, index, shapes, tiles, groups, registers, loads, con
             seq += 1
             if st.op == "LOOP":
                 stage(st.attr["stage"], ext)
-            elif st.op not in ("CONST", "STORE", "FOLD"):
+            elif st.out is not None and st.op not in ("CONST", "FOLD"):
                 alloc(st.out, ext)
             if st.op == "RED" and tiles[index[id(st)]] == "T4":
                 cols = 1 if st.args[0].axes[-1] == st.attr["along"] else 64

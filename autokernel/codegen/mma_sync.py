@@ -4,14 +4,23 @@ from __future__ import annotations
 import math
 
 
-def match_contraction(stage, program, shapes, uses, index):
-    """Cover a complete direct-input sum stage, including sibling dots sharing operands."""
+def match_contraction(stage, program, shapes, uses, index, staged=False):
+    """Cover a complete sum stage, including sibling dots sharing operands."""
     if (not stage.body or not 2 <= stage.pipeline <= 8 or stage.tile < 16
             or stage.tile & (stage.tile - 1) or stage.extent % stage.tile):
         return None
     body = stage.body
-    if any(st.op not in ("LOAD", "MMA", "FOLD") for st in body):
+    supported = ("WAIT", "LOAD", "MMA", "FOLD") if staged else ("LOAD", "MMA", "FOLD")
+    if any(st.op not in supported for st in body):
         return None
+    waits = []
+    for i, st in enumerate(body):
+        if st.op == "WAIT":
+            load = body[i + 1] if i + 1 < len(body) else None
+            if (load is None or load.op != "LOAD" or load.attr["mover"] != "staged"
+                    or st.attr["tensor"] != load.attr["tensor"] or st.attr["axis"] != load.attr["axes"][0]):
+                return None
+            waits.append(index[id(st)])
     loads = {st.out.name: st for st in body if st.op == "LOAD"}
     mmas = {st.out.name: st for st in body if st.op == "MMA"}
     folds = [st for st in body if st.op == "FOLD"]
@@ -43,7 +52,8 @@ def match_contraction(stage, program, shapes, uses, index):
             load = loads[value.name]
             storage = tuple(load.attr["axes"])
             order = tuple(x for x in storage if x not in batch)
-            if program.kg.inputs[load.attr["tensor"]].dtype != "bf16" or load.attr.get("mover", "direct") != "direct":
+            if (program.kg.inputs[load.attr["tensor"]].dtype != "bf16"
+                    or load.attr.get("mover", "direct") not in (("direct", "staged") if staged else ("direct",))):
                 return None
             if order == axes + (stage.axis,):
                 row_axes, col_axes = axes, (stage.axis,)
@@ -65,12 +75,17 @@ def match_contraction(stage, program, shapes, uses, index):
                          mp=math.ceil(M / 16) * 16, np=math.ceil(N / 16) * 16))
     if layouts.keys() != loads.keys():
         return None
+    if {i + 1 for i in waits} != {index[id(load)] for load in loads.values() if load.attr.get("mover") == "staged"}:
+        return None
     offset = 0
     for layout in layouts.values():
         layout["offset"] = offset
         offset += 2 * layout["rp"] * layout["cp"]
-    return dict(start=index[id(body[0])], end=index[id(body[-1])] + 1, depth=stage.pipeline,
-                stage_bytes=offset, loads=tuple(layouts.values()), dots=tuple(dots), batch=batch_axes)
+    selected = dict(start=index[id(body[0])], end=index[id(body[-1])] + 1, depth=stage.pipeline,
+                    stage_bytes=offset, loads=tuple(layouts.values()), dots=tuple(dots), batch=batch_axes)
+    if waits:
+        selected["waits"] = tuple(waits)
+    return selected
 
 
 def match(stage, program, shapes, uses, index, threads):
@@ -98,7 +113,7 @@ def match_epilogue(stage, program, selected, index, reg_limit):
     available = {st.out.name for st in folds}
     stores, temporaries = set(), []
     for st in tail:
-        if stores and st.op != "STORE":
+        if stores and st.op not in ("STORE", "SIGNAL"):
             return selected
         if st.op == "CONST":
             continue
@@ -115,6 +130,9 @@ def match_epilogue(stage, program, selected, index, reg_limit):
                     or st.attr["tensor"] in stores):
                 return selected
             stores.add(st.attr["tensor"])
+        elif st.op == "SIGNAL":
+            if st.attr["tensor"] not in stores:
+                return selected
         else:
             return selected
     if stores:
@@ -134,6 +152,8 @@ def match_epilogue(stage, program, selected, index, reg_limit):
 def emit_epilogue(em, tail, ctx, refs, ind):
     previous, em.reg_refs = em.reg_refs, dict(refs)
     for st in tail:
+        if st.op == "SIGNAL":
+            continue
         if st.op == "CONST":
             em.s_CONST(st, ctx, ind)
             continue
@@ -285,8 +305,8 @@ def emit_stage(em, selected, stage, ctx, start, ind):
     em.emit("}", ind)
     if "epilogue" in selected:
         for st in tail:
-            if st.op == "STORE":
-                em.store_complete(st, ctx, ind)
+            if st.op == "SIGNAL":
+                em.s_SIGNAL(st, ctx, ind)
 
 
 HELPERS = r'''

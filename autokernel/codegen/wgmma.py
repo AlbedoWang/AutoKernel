@@ -12,8 +12,11 @@ def match(program, flat, shapes, uses, index):
             or any(st.op in ("MMA", "LOOP") for st in program.stages[0].post + program.epi)):
         return None
     stage = program.stages[0]
-    selected = match_contraction(stage, program, shapes, uses, index)
+    selected = match_contraction(stage, program, shapes, uses, index, staged=True)
     if selected is None or selected["batch"] or len(selected["dots"]) != 1:
+        return None
+    # One wait per CTA input tile suffices when the event's storage row is invariant across the K loop.
+    if any(flat[i].attr["axis"] == stage.axis for i in selected.get("waits", ())):
         return None
     dot = selected["dots"][0]
     M, N, K = dot["M"], dot["N"], stage.tile
@@ -62,8 +65,9 @@ def declarations(selected):
            f"{selected['depth']}, {'true' if selected['b_kmajor'] else 'false'}>;"
 
 
-def bind(selected, inputs):
-    return (f"int rc = AkT1::make_params(p.tma, p.in[{inputs.index(selected['A'])}], p.in[{inputs.index(selected['B'])}], "
+def bind(selected, inputs, rotation_tile):
+    alignment = f"if (p.rot % {rotation_tile}) return (int)cudaErrorInvalidValue; " if rotation_tile > 1 else ""
+    return (alignment + f"int rc = AkT1::make_params(p.tma, p.in[{inputs.index(selected['A'])}], p.in[{inputs.index(selected['B'])}], "
             f"{selected['full_m']}, {selected['full_n']}, {selected['full_k']}); if (rc) return rc;")
 
 
@@ -95,6 +99,13 @@ def emit_stage(em, selected, stage, ctx, start, ind):
     em.emit(f"const int pm = ({origin(d['ma'])}) / {d['M']}, pn = ({origin(d['na'])}) / {d['N']};", j)
     em.emit("if (wg == 0) {", j)
     em.emit("if (threadIdx.x < 32) {", j + 1)
+    if selected.get("waits"):
+        em.emit("if (threadIdx.x == 0) {", j + 2)
+        for wi in selected["waits"]:
+            em.wait_copy(flat[wi], ctx, j + 3)
+        em.emit("}", j + 2)
+        em.emit("__syncwarp();", j + 2)
+        em.emit("ak::fence_proxy_async_global();", j + 2)
     em.emit("auto in = mainloop.load_init(problem, p.tma);", j + 2)
     em.emit("auto state = cutlass::make_producer_start_state<Pipeline>();", j + 2)
     em.emit(f"auto k_iter = cute::make_coord_iterator(idx2crd((int)({start} / {stage.tile}), shape<3>(get<0>(in))), shape<3>(get<0>(in)));", j + 2)
@@ -126,5 +137,5 @@ def emit_stage(em, selected, stage, ctx, start, ind):
     em.sync(j)
     em.emit("}", ind)
     for st in tail:
-        if st.op == "STORE":
-            em.store_complete(st, ctx, ind)
+        if st.op == "SIGNAL":
+            em.s_SIGNAL(st, ctx, ind)

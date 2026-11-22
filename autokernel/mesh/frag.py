@@ -431,6 +431,10 @@ def op_frag(g, ops, tilings, edges, impl=None):
                                  for ax in g.tensors[p.tensor].axes)
                 if physical != shape or leaf_shape[0] != shape[0]:
                     raise Illegal(f"{p.tensor}: staged hook storage differs from its input port")
+                row = axes[0]
+                tile = dict(spec["tiles"]).get(row)
+                if row in spec.get("rotate", ()) and tile is not None and desc["block_rows"] % tile:
+                    raise Illegal(f"{p.tensor}: rotated staged rows must contain whole {tile}-row kernel tiles")
                 contract = KernelContract("gen", storage, "staged", tiles=tuple(tuple(t) for t in spec["tiles"]),
                                           shape=leaf_shape)
             else:
