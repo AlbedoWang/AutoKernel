@@ -110,15 +110,21 @@ def main():
     torch.cuda.set_device(0)
     dev = torch.device("cuda", 0)
 
-    class _Shim:                                  # what Interpreter.run_kernel needs of an interpreter
+    class _Shim:                                  # a one-GPU interpreter: its kernel launch path, no plan
         def __init__(self):
             self.gen, self.rank, self.world, self.device, self.buf, self.symm = {}, 0, 1, dev, {}, None
+            self.op_frags, self.ptabs, self.adam_steps, self.peer_buf, self.mc_ptr = {}, {}, {}, {}, {}
 
         def _input(self, bid, view=None):
             return self.buf[bid]
+
+        def _check_input_storage(self, *a, **k):
+            return None
+
+        def __getattr__(self, name):              # every other Interpreter method, bound to this shim
+            attr = getattr(Interpreter, name)
+            return attr.__get__(self) if callable(attr) else attr
     shim = _Shim()
-    for m in ("_kin", "_ew", "_kernel"):
-        setattr(shim, m, getattr(Interpreter, m).__get__(shim))
     bad = 0
     with open(args.out, "a") as f:
         for skeleton, cases in GRID.items():
