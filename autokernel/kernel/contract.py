@@ -156,26 +156,25 @@ def fold_states(contract, states):
     chunk sum evaluated with the chunk's own normalizer).  Returns the merged state (numpy)."""
     out = dict(states[0])
     for p in states[1:]:
-        new, scale = {}, {}
+        new = {}
         for a in contract.accs:
             if a.kind == "max" and a.norm is None:
-                m = np.maximum(out[a.name], p[a.name])
-                new[a.name] = m
-                scale[a.name] = (_safe_scale(a, out[a.name], m), _safe_scale(a, p[a.name], m))
+                new[a.name] = np.maximum(out[a.name], p[a.name])
         for a in contract.accs:
             if a.kind == "sum":
                 if a.norm is None:
                     new[a.name] = out[a.name] + p[a.name]
                 else:
-                    sa, sb = scale[a.norm.name]
+                    name = a.norm.name
+                    sa = _safe_scale(a.g, out[name], new[name])
+                    sb = _safe_scale(a.g, p[name], new[name])
                     new[a.name] = out[a.name] * sa + p[a.name] * sb
         out = new
     return out
 
 
-def _safe_scale(max_acc, m_old, m_new):
+def _safe_scale(g, m_old, m_new):
     """g(m_old - m_new) with -inf handled (fully masked rows): 0 where m_old is -inf"""
-    g = getattr(max_acc, "_g", "exp")
     with np.errstate(invalid="ignore", over="ignore"):
         d = m_old - m_new
         s = hom(g)(np.where(np.isneginf(m_old), -np.inf, d))
@@ -183,7 +182,7 @@ def _safe_scale(max_acc, m_old, m_new):
 
 
 def attach_g(contract):
-    """record on each max field which homomorphism its coupled users use (needed by fold_states)"""
+    """Record the homomorphism used by the legacy max update attribute."""
     for a in contract.accs:
         if a.norm is not None:
             a.norm._g = a.g

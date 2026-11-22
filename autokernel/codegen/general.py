@@ -27,7 +27,7 @@ import math
 import os
 from dataclasses import replace
 
-from autokernel.codegen.fold import fold_sum_stmt, g_fn, merge_max_stmts, merge_sum_stmt, scale_expr
+from autokernel.codegen.fold import fold_sum_stmt, g_fn, max_expr, merge_max_stmts, merge_sum_stmt, scale_expr
 from autokernel.codegen.mma_sync import HELPERS as MMA_SYNC_HELPERS, emit_stage as emit_mma_sync
 from autokernel.codegen.fragment import emit as emit_fragment
 from autokernel.codegen import softmax, wgmma
@@ -53,6 +53,11 @@ UNARY_C = {
 }
 BINARY_C = {"add": "({0} + {1})", "sub": "({0} - {1})", "mul": "({0} * {1})", "div": "({0} / {1})",
             "eq": "(({0}) == ({1}) ? 1.0f : 0.0f)"}
+
+
+def _scale_delta(old, new):
+    """Store the shared log-domain difference for fields that use different exponential bases."""
+    return f"(isinf({old}) && ({old}) < 0 ? -INFINITY : ({old}) - ({new}))"
 
 
 class _Ctx:
@@ -803,16 +808,18 @@ class Emitter:
         o = st.out                                         # the field (allocated with its stage)
         (v,) = st.args
         if st.attr["kind"] == "max":
-            g = st.attr.get("g", "exp")
+            bases = {self.field_g[name] for name in st.attr.get("coupled", ())}
+            mixed = len(bases) > 1
+            scale = _scale_delta("mo", "mn") if mixed else scale_expr("mo", "mn", next(iter(bases), "exp"))
             sc = f"SC_{o.name}"
 
             def body(j):
                 self.emit(f"const float mo = {self.ref(o)}, mn = fmaxf(mo, {self.ref(v)});", j)
-                self.emit(f"{sc}[i] = {scale_expr('mo', 'mn', g)}; {self.ref(o)} = mn;", j)
+                self.emit(f"{sc}[i] = {scale}; {self.ref(o)} = mn;", j)
             self.emit(f"float* {sc} = (float*)(SX + {self.scratch_scale(o)});", ind)
             self.elem_loop(o.axes, self.shape[o.name], ind, body)
             self.sync(ind)
-            self.rescale_fields(st, ind)
+            self.rescale_fields(st, ind, mixed=mixed)
         else:
             nrm = st.attr.get("norm")
 
@@ -824,15 +831,18 @@ class Emitter:
             self.elem_loop(o.axes, self.shape[o.name], ind, body)
             self.sync(ind)
 
-    def rescale_fields(self, st, ind, fixed=()):
+    def rescale_fields(self, st, ind, fixed=(), *, mixed=False):
         o = st.out
         mst = self.strides(o)
         proj = " + ".join(f"c_{a} * {mst[a]}" for a in o.axes) or "0"
         for name in st.attr.get("coupled", ()):
             cv = self.field_val[name]
             axes = tuple(a for a in cv.axes if a not in fixed)
+            scale = f"SC_{o.name}[{proj}]"
+            if mixed:
+                scale = f"{g_fn(self.field_g[name])}({scale})"
             self.elem_loop(axes, self.shape[cv.name], ind,
-                           lambda j, cv=cv: self.emit(f"{self.ref(cv)} *= SC_{o.name}[{proj}];", j))
+                           lambda j, cv=cv, scale=scale: self.emit(f"{self.ref(cv)} *= {scale};", j))
         if st.attr.get("coupled"):
             self.sync(ind)
 
@@ -1001,19 +1011,23 @@ class Emitter:
         self.sync(ind)
         self.emit(f"for (int pp = 1; pp < {parts}; ++pp) {{", ind)
         self.emit(f"const {qualifier}float* R = p.ws + ((long long)tile_id * {parts} + pp) * {tot};", ind + 1)
-        c = S.contract
-        accs = {a.name: a for a in c.accs}
         for f in S.fields:
             if f.kind == "max":
                 fv = self.field_val[f.name]
                 coupled = [h for h in S.fields if h.norm == f.name]
+                bases = {h.g for h in coupled}
+                mixed = len(bases) > 1
                 SL, SR = f"SL_{fv.name}", f"SR_{fv.name}"            # per max field (several: no name clash)
                 self.emit(f"float* {SL} = (float*)(SX + SCALE_OFF_{fv.name}); float* {SR} = {SL} + {self.n(fv)};", ind + 1)
                 self.emit(f"for (int e = threadIdx.x; e < {self.n(fv)}; e += {self.nt}) {{", ind + 1)
                 self.emit("float sl, sr;", ind + 2)
-                for ln in merge_max_stmts(self.linear_ref(fv, "e"), f"R[{foff[f.name]} + e]", "sl", "sr",
-                                          getattr(accs[f.name], "_g", "exp")):
-                    self.emit(ln, ind + 2)
+                left, right = self.linear_ref(fv, "e"), f"R[{foff[f.name]} + e]"
+                if mixed:
+                    self.emit(f"const float m = {max_expr(left, right)};", ind + 2)
+                    self.emit(f"sl = {_scale_delta(left, 'm')}; sr = {_scale_delta(right, 'm')}; {left} = m;", ind + 2)
+                else:
+                    for ln in merge_max_stmts(left, right, "sl", "sr", next(iter(bases), "exp")):
+                        self.emit(ln, ind + 2)
                 self.emit(f"{SL}[e] = sl; {SR}[e] = sr;", ind + 2)
                 self.emit("}", ind + 1)
                 self.sync(ind + 1)
@@ -1021,12 +1035,14 @@ class Emitter:
                 for h in coupled:
                     hv = self.field_val[h.name]
                     proj = " + ".join(f"c_{a} * {mst[a]}" for a in fv.axes) or "0"
+                    sl, sr = f"{SL}[{proj}]", f"{SR}[{proj}]"
+                    if mixed:
+                        sl, sr = (f"{g_fn(h.g)}({s})" for s in (sl, sr))
 
-                    def body(j, hv=hv, h=h, proj=proj):
+                    def body(j, hv=hv, h=h, sl=sl, sr=sr):
                         hst = self.strides(hv)
                         lin = " + ".join(f"c_{a} * {hst[a]}" for a in hv.axes) or "0"
-                        self.emit(merge_sum_stmt(self.linear_ref(hv, lin), f"R[{foff[h.name]} + {lin}]",
-                                                 f"SL_{fv.name}[{proj}]", f"SR_{fv.name}[{proj}]"), j)
+                        self.emit(merge_sum_stmt(self.linear_ref(hv, lin), f"R[{foff[h.name]} + {lin}]", sl, sr), j)
                     self.elem_loop(hv.axes, self.shape[hv.name], ind + 1, body)
                 self.sync(ind + 1)
         for f in S.fields:
@@ -1042,12 +1058,15 @@ class Emitter:
         P, kg = self.P, self.kg
         from autokernel.kernel.tir import TVal
         self.field_val = {}
+        self.field_g = {}
         max_fields = set()
 
         def collect(stages):
             for S in stages:
                 for f in S.fields:
                     self.field_val[f.name] = TVal(f.name, "field", f.axes)
+                    if f.norm:
+                        self.field_g[f.name] = f.g
                     if f.kind == "max":
                         max_fields.add(f.name)
                 for st in S.body:

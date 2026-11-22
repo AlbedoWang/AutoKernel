@@ -45,6 +45,8 @@ def match(stmts, start, shapes, fields, uses, index, threads):
                 dependencies.append(st.attr["norm"])
             if any(name not in fields for name in dependencies):
                 break
+            if len({fields[name].g for name in st.attr.get("coupled", ())}) > 1:
+                break
             if any(not set(row) <= set(fields[name].axes) for name in st.attr.get("coupled", ())):
                 break
             if st.attr.get("norm") and not set(fields[st.attr["norm"]].axes) <= set(st.out.axes):
@@ -184,6 +186,7 @@ def emit(em, selected, region, ctx, ind):
         elif st.op == "FOLD":
             maximum = st.attr["kind"] == "max"
             if maximum:
+                base = next((em.field_g[name] for name in st.attr.get("coupled", ())), "exp")
                 em.emit(f"float* SC_{st.out.name} = reinterpret_cast<float*>(SX + {em.scratch_scale(st.out)});", ind)
 
             def update(j, is_row):
@@ -193,7 +196,7 @@ def emit(em, selected, region, ctx, ind):
                 v = refs(is_row)[st.args[0].name]
                 if maximum:
                     off = " + ".join(f"c_{a} * {n}" for a, n in em.strides(st.out).items()) or "0"
-                    for line in fold_max_stmts(em.ref(st.out), v, f"SC_{st.out.name}[{off}]", st.attr.get("g", "exp")):
+                    for line in fold_max_stmts(em.ref(st.out), v, f"SC_{st.out.name}[{off}]", base):
                         em.emit(line, j)
                 else:
                     norm = em.ref(em.field_val[st.attr["norm"]]) if st.attr.get("norm") else None

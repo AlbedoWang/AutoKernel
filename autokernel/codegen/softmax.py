@@ -99,6 +99,7 @@ def _match_stage(program, shapes, uses, index):
         mx, den = (by_source[st.out.name] for st in (rmax, rsum))
         if (mx.attr["kind"] != "max" or set(mx.out.axes) != row_axes
                 or set(mx.attr["coupled"]) != {den.out.name, acc.out.name}
+                or fields[den.out.name].g != fields[acc.out.name].g
                 or any(st.attr["kind"] != "sum" or st.attr.get("norm") != mx.out.name or st.out.axes != st.args[0].axes
                        for st in (den, acc))):
             return None
@@ -277,7 +278,7 @@ def emit_stage(em, selected, stage, outer, start, ind):
     g = None
     if coupled:
         mx, den = (flat[selected[n]].out for n in ("max", "den"))
-        g = flat[selected["max"]].attr.get("g", "exp")
+        g = em.field_g[den.name]
     seeded = {st.out.name for st in stage.pre}
     init = {f.name: f.init for f in stage.fields}
     loopvar = f"q_{rk}"
@@ -474,7 +475,7 @@ def emit_warp_stage(em, selected, stage, outer, start, ind):
     g = None
     if coupled:
         mx, den = (flat[selected[n]].out for n in ("max", "den"))
-        g = flat[selected["max"]].attr.get("g", "exp")
+        g = em.field_g[den.name]
     seed = {st.out.name for st in stage.pre}
     init = {f.name: em.lit(f.init) for f in stage.fields}
     waits = dict(selected["waits"])
