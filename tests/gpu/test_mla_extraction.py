@@ -3,11 +3,14 @@
 Run with torchrun --nproc_per_node=8 -m tests.gpu.test_mla_extraction --out <records>.
 The two restricted arms fix the attention form and the associated resident reads.
 The unrestricted arm uses the same candidates, prices, layouts and solver settings.
+The historical hand-written graphs run through the same solver with their cuts fixed.
 """
 import argparse
 import json
 import os
 from pathlib import Path
+
+from tests.helpers.mla_manual import ALTERNATIVES
 
 
 def _restrict_form(p, form):
@@ -22,7 +25,7 @@ def _restrict_form(p, form):
              for name, root in g.definitions.items()}
     attention = {}
     for op in g.ops:
-        if op.kind != "attention" or not p.by_op[op.name]:
+        if not p.by_op[op.name]:
             continue
         match = classify(g, op)
         if match is not None and match.roles.get("scores"):
@@ -78,28 +81,51 @@ def _restrict_form(p, form):
 def _solve(graph, inputs, workload, machine_name, out):
     from gurobipy import GRB
 
+    from autokernel.mesh.egraph import Extraction
     from autokernel.price.machine import load
     from autokernel.search import export, milp
+    from autokernel.search.mesh_problem import load_calib
     from autokernel.search.problem import build
     from autokernel.search.space import FULL
+    from tests.helpers.mla_manual import build as manual_graph
 
     machine, tables = load(machine_name)
-    p = build(graph, machine, tables, gen=None, space=FULL, **inputs)
+    calib = load_calib(machine)
+    problem_options = dict(gen=None, space=FULL, calib=calib, **inputs)
     solutions = {}
-    for form in ("asw", "abs", "unrestricted"):
-        p.extra_rows = _restrict_form(p, form) if form != "unrestricted" else None
-        solution = milp.solve(p, gap=0.0)
-        fields = ("obj", "status", "gap", "secs", "comp", "comm", "mem")
-        solutions[form] = {key: solution[key] for key in fields} if solution is not None else None
+
+    def solve(name, problem):
+        solution = milp.solve(problem, gap=0.0)
+        fields = ("obj", "status", "gap", "secs", "comp", "comm", "mem", "t", "nvars", "ncons")
+        solutions[name] = {key: solution[key] for key in fields} if solution is not None else None
         (out / "solve.json").write_text(json.dumps(solutions, indent=1))
         if solution is None or solution["status"] != GRB.OPTIMAL:
-            raise AssertionError(f"MLA {form}: solver did not prove an optimum")
-        assignment = export.from_solution(p, solution)
+            raise AssertionError(f"MLA {name}: solver did not prove an optimum")
+        assignment = export.from_solution(problem, solution)
         plan = export.plan_to_json(assignment)
         plan.update(workload=workload, pred_us=solution["obj"] * 1e6, machine=machine_name, gen="none", space="full")
-        (out / f"{form}.json").write_text(json.dumps(plan, indent=1))
-    restricted = min(solutions[form]["obj"] for form in ("asw", "abs"))
-    assert solutions["unrestricted"]["obj"] <= restricted + 1e-9
+        (out / f"{name}.json").write_text(json.dumps(plan, indent=1))
+
+    for form in ALTERNATIVES:
+        fixed = manual_graph(form, B=workload["B"], N=workload["N"], mesh=graph.mesh.dims)
+        fixed.extraction = Extraction({}, {}, {}, {})  # every op in the reference graph has mandatory coverage
+        solve(f"manual_{form}", build(fixed, machine, tables, **problem_options))
+
+    problem = build(graph, machine, tables, **problem_options)
+    for form in (*ALTERNATIVES, "unrestricted"):
+        problem.extra_rows = _restrict_form(problem, form) if form in ALTERNATIVES else None
+        solve(form, problem)
+
+    manual = min(solutions[f"manual_{form}"]["obj"] for form in ALTERNATIVES)
+    restricted = min(solutions[form]["obj"] for form in ALTERNATIVES)
+    unrestricted = solutions["unrestricted"]["obj"]
+    tolerance = 1e-9
+    comparison = dict(manual_min_s=manual, restricted_min_s=restricted, unrestricted_s=unrestricted,
+                      tolerance_s=tolerance, restricted_matches_manual=abs(restricted - manual) <= tolerance,
+                      unrestricted_not_worse=unrestricted <= restricted + tolerance)
+    (out / "solve.json").write_text(json.dumps({**solutions, "comparison": comparison}, indent=1))
+    print(json.dumps(comparison), flush=True)
+    return comparison["restricted_matches_manual"] and comparison["unrestricted_not_worse"]
 
 
 def main():
@@ -129,12 +155,12 @@ def main():
     dist.init_process_group("nccl", device_id=torch.device("cuda", local_rank))
 
     graph, inputs = workload(spec)
+    bad = 0
     if rank == 0:
         out.mkdir(parents=True, exist_ok=True)
-        _solve(graph, inputs, spec, record["machine"], out)
+        bad += not _solve(graph, inputs, spec, record["machine"], out)
     dist.barrier()
-    bad = 0
-    for form in ("asw", "abs", "unrestricted"):
+    for form in (*ALTERNATIVES, "unrestricted"):
         data = json.loads((out / f"{form}.json").read_text())
         assignment = plan_from_json(data)
         plan = lower(graph, assignment, pred_us=data["pred_us"])
