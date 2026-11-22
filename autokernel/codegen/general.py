@@ -279,29 +279,36 @@ class Emitter:
     def s_CONST(self, st, ctx, ind):
         self.consts[st.out.name] = st.attr["value"]
 
+    def _global_index(self, st, ctx, lane=None):
+        """Address an I/O statement using its logical coordinates and physical storage strides."""
+        axes = st.attr["axes"]
+        storage = st.attr.get("storage", axes)
+        indices = axes if st.op == "LOAD" else storage
+        part, offset = st.attr.get("part"), st.attr.get("offset", 0)
+        terms, stride = [], 1
+        for axis, physical in zip(reversed(indices), reversed(storage)):
+            coord = "base_lane" if axis == lane else f"c_{axis}"
+            shift = f" + {offset}" if axis == part and offset else ""
+            terms.append(f"(long long)({self.offset_var(axis, ctx)} + {coord}{shift}) * {stride}LL")
+            stride *= self.sizes[physical]
+        return " + ".join(reversed(terms)) or "0"
+
     def vector_io(self, st, ctx, ind):
         """The direct 16-byte mover; conversion happens in native-width values after loading/before storing."""
         load = st.op == "LOAD"
         name = st.attr["tensor"]
         value = st.out if load else st.args[0]
-        axes = st.attr["axes"]
-        storage = axes if load else st.attr["storage"]
         dtype = self.kg.inputs[name].dtype if load else self.kg.dtypes.get(name, "bf16")
         dt, width = DT[dtype], 16 // DTYPE_BYTES[dtype]
         index = self.inputs.index(name) if load else self.outputs.index(name)
         ptr = f"p.in[{index}]" if load else f"p.out[{index}]"
         mover = st.attr["mover"]
-        strides, stride = {}, 1
-        for a in reversed(storage):
-            strides[a] = stride
-            stride *= self.sizes[a]
         self.emit(f"for (int i = threadIdx.x * {width}; i < {self.n(value)}; i += {self.nt * width}) {{", ind)
         self.emit("int r_ = i;", ind + 1)
         for a in reversed(value.axes):
             n = self.shape[value.name][a]
             self.emit(f"const int c_{a} = r_ % {n}; r_ /= {n};", ind + 1)
-        offset = " + ".join(f"(long long)({self.offset_var(a, ctx)} + c_{a}) * {strides[a]}LL" for a in storage)
-        self.emit(f"const long long gi = {offset};", ind + 1)
+        self.emit(f"const long long gi = {self._global_index(st, ctx)};", ind + 1)
         if load:
             read = "ak::multimem_load_bf16x8" if mover == "mc_reduce" else "ak_ld16"
             self.emit(f"const uint4 q = {read}(reinterpret_cast<const {dt}*>({ptr}) + gi);", ind + 1)
@@ -397,11 +404,7 @@ class Emitter:
                 address = self._peer_address(i, f"{self.offset_var(row, ctx)} + c_{row}", gst[row], rest, dt, j)
                 self.emit(f"{self.ref(o)} = ak_ld({address}, 0);", j)
         else:
-            part, offset = st.attr.get("part"), st.attr.get("offset", 0)
-            coords = {a: f"{self.offset_var(a, ctx)} + c_{a}" for a in axes}
-            if part is not None and offset:
-                coords[part] += f" + {offset}"
-            gidx = " + ".join(f"(long long)({coords[a]}) * {gst[a]}LL" for a in axes) or "0"
+            gidx = self._global_index(st, ctx)
 
             def body(j):
                 self.emit(f"{self.ref(o)} = ak_ld(({dt}*)p.in[{i}], {gidx});", j)
@@ -527,13 +530,7 @@ class Emitter:
                 name = load.attr["tensor"]
                 dtype = self.kg.inputs[name].dtype
                 dt, nv = DT[dtype], 16 // DTYPE_BYTES[dtype]
-                strides, stride = {}, 1
-                for ax in reversed(load.attr["axes"]):
-                    strides[ax] = stride
-                    stride *= self.sizes[ax]
-                offset = " + ".join(f"(long long)({self.offset_var(ax, ctx)} + "
-                                    f"{'base_lane' if ax == lane else 'c_' + ax}) * {strides[ax]}LL"
-                                    for ax in load.attr["axes"]) or "0"
+                offset = self._global_index(load, ctx, lane=lane)
                 self.emit(f"const {dt}* src_{i} = reinterpret_cast<const {dt}*>(p.in[{self.inputs.index(name)}]) + {offset};", ind)
                 if lane in a.axes:
                     self.emit("#pragma unroll", ind)

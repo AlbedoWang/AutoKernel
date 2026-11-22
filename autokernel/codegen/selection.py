@@ -159,9 +159,8 @@ def select(program):
                     raise Unsupported(f"{name}: STORE storage axes {storage} differ from its write axes {axes}")
                 if load and tuple(sizes[a] for a in storage) != tuple(sizes[a] for a in boundary.axes):
                     raise Unsupported(f"{name}: read view {storage} does not match boundary storage {boundary.axes}")
+                part, offset = st.attr.get("part"), st.attr.get("offset", 0)
                 if load:
-                    part = st.attr.get("part")
-                    offset = st.attr.get("offset", 0)
                     if len(storage) != len(axes) or any(
                         (not 0 <= offset <= sizes[b] - sizes[a]) if a == part else sizes[a] != sizes[b]
                         for a, b in zip(axes, storage)
@@ -171,7 +170,6 @@ def select(program):
                         if part not in axes or st.attr.get("mover", "direct") != "direct":
                             raise Unsupported(f"{name}: restricted reads require a direct storage slice")
                         sliced_loads.add(index[id(st)])
-                        continue
                 dtype = boundary.dtype if load else program.kg.dtypes.get(name, "bf16")
                 width = 16 // DTYPE_BYTES[dtype]
                 mover = st.attr.get("mover", "direct")
@@ -183,10 +181,12 @@ def select(program):
                     lamport_reads.add(name)
                 multicast = mover == ("mc_reduce" if load else "mc_store")
                 axes_match = set(value.axes) == set(storage) == set(axes) if multicast else value.axes == axes
-                if (storage and axes_match and value.axes[-1] == storage[-1]
+                vector_axis = (axes if load else storage)[-1] if storage else None
+                if (vector_axis is not None and axes_match and value.axes[-1] == vector_axis
                         and (dtype == "bf16" if multicast else
                              mover in (("direct", "staged") if load else ("direct", "progress")))
-                        and ext[storage[-1]] % width == 0 and sizes[storage[-1]] % width == 0
+                        and ext[vector_axis] % width == 0 and sizes[storage[-1]] % width == 0
+                        and (part != vector_axis or offset % width == 0)
                         and all(shapes[value.name][a] == ext[a] for a in axes)):
                     tiles[index[id(st)]] = "T4"
                 elif multicast:
