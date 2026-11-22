@@ -346,8 +346,9 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
                 n = math.prod(ext[a] for a in st.attr["axes"])
                 out_tile = max(out_tile, n)
                 output_bytes += units * repeats * n * _esize(kg, st.attr["tensor"])
-                record("STORE", units, repeats, n, out_bytes=n * _esize(kg, st.attr["tensor"]),
-                       smem_bytes=n * size(st.args[0]))
+                width = 16 // _esize(kg, st.attr["tensor"]) if tile == "T4" else 1
+                record("STORE", units, repeats, n // width, out_bytes=n * _esize(kg, st.attr["tensor"]),
+                       smem_bytes=n * size(st.args[0]), tile=tile)
                 continue
             v = st.out
             n = elements(v, ext)
@@ -357,7 +358,8 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
                 es = _esize(kg, name)
                 operands.append(Operand(name, axes, es, "streamed" if repeats > 1 else "smem", n,
                                         n * repeats, math.prod(kg.axes[a] for a in axes)))
-                record("LOAD", units, repeats, n, loaded=n * es, smem_bytes=n * size(v))
+                width = 16 // es if tile == "T4" else 1
+                record("LOAD", units, repeats, n // width, loaded=n * es, smem_bytes=n * size(v), tile=tile)
                 rows[-1]["operand"] = len(operands) - 1
             elif st.op == "EW":
                 if tile == "T4":

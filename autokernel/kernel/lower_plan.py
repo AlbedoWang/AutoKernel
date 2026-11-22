@@ -56,7 +56,7 @@ class Lowering:
         if isinstance(e, Tensor):
             dtype = self.kg.inputs[e.name].dtype
             v = self.fresh("smem", e.axes, "t", dtype if dtype.startswith("int") else "fp32")
-            out.append(TStmt("LOAD", v, (), dict(tensor=e.name, axes=e.axes)))
+            out.append(TStmt("LOAD", v, (), dict(tensor=e.name, axes=e.axes, mover="direct")))
             if any(a in ctx.chunk for a in e.axes):
                 self.P.streams.setdefault(next(a for a in e.axes if a in ctx.chunk), set()).add(e.name)
             elif e.name not in self.P.resident:
@@ -150,7 +150,7 @@ class Lowering:
     def emit_roots(self, roots, ctx, out):
         for name, root in roots:
             v = self.emit(root, ctx, out)
-            out.append(TStmt("STORE", None, (v,), dict(tensor=name, axes=self.axes(root))))
+            out.append(TStmt("STORE", None, (v,), dict(tensor=name, axes=self.axes(root), storage=self.axes(root), mover="direct")))
 
     def stage(self, axis, contract: Contract, inner, fin, chunk_outer, roots=()):
         """one serial loop folding `contract` over `axis` (inner: (inner_axis, inner contract) nested per

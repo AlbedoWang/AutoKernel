@@ -7,8 +7,8 @@ The engine (correctness first; no performance work yet):
   * T0 statements are cooperative loops over their output elements followed by __syncthreads(): LOAD (global -> smem,
     any dtype), CONST (a literal), EW (named-axis broadcast; masks from global positions), RED (one axis), FOLD (the
     fold printer of codegen/fold.py), STORE (smem -> global);
-  * T4 groups contiguous fp32 EW statements into 16-byte vector regions, keeps internal results in registers,
-    and can finish with a row reduction using warp shuffles and shared partials;
+  * T4 uses native 16-byte global movers, groups contiguous fp32 EW statements into vector regions, keeps
+    internal results in registers, and can finish with a row reduction using warp shuffles and shared partials;
   * MMA: per batch index and K block of 64, bf16 copies of A (M x K) and B (N x K) are staged and every warp runs
     mma.sync.m16n8k16 on its 16 x 8 output tiles, accumulating into the fp32 result (fragments loaded from smem);
   * split: each part writes its fields to the workspace, the last part to arrive (atomic counter, reset by it) merges
@@ -21,9 +21,11 @@ from __future__ import annotations
 import hashlib
 import math
 import os
+from dataclasses import replace
 
 from autokernel.codegen.fold import fold_sum_stmt, g_fn, merge_max_stmts, merge_sum_stmt, scale_expr
 from autokernel.codegen.selection import select
+from autokernel.kernel.kir import DTYPE_BYTES
 from autokernel.kernel.tir import KProg, TStage
 from autokernel.mesh.ir import Unsupported
 
@@ -52,12 +54,44 @@ class _Ctx:
         self.loopvar = dict(loopvar)    # axis -> C variable holding the chunk's first global index
 
 
+def _bind_io(program, storage, src_modes, dst_modes):
+    """Translate existing caller bindings into per-read/per-write KProg attributes before selection."""
+    def statements(stmts):
+        out = []
+        for st in stmts:
+            if st.op == "LOOP":
+                out.append(replace(st, attr=dict(st.attr, stage=stage(st.attr["stage"]))))
+            elif st.op in ("LOAD", "STORE"):
+                at = dict(st.attr)
+                name = at["tensor"]
+                modes = src_modes if st.op == "LOAD" else dst_modes
+                mover = (modes or {}).get(name, at.get("mover", "direct"))
+                at["mover"] = "direct" if mover == "local" else mover
+                supported = ({"direct", "staged", "peer", "peer_sum", "peer_axis", "lamport"} if st.op == "LOAD"
+                             else {"direct", "push", "acc", "progress"})
+                if at["mover"] not in supported:
+                    raise EngineError(f"{name}: unsupported {st.op} mover {at['mover']}")
+                if st.op == "LOAD":
+                    at.setdefault("axes", program.kg.inputs[name].axes)
+                else:
+                    at["storage"] = tuple((storage or {}).get(name, at.get("storage", at["axes"])))
+                out.append(replace(st, attr=at))
+            else:
+                out.append(st)
+        return out
+
+    def stage(s):
+        return replace(s, body=statements(s.body), post=statements(s.post))
+    return replace(program, stages=[stage(s) for s in program.stages], epi=statements(program.epi))
+
+
 class Emitter:
     def __init__(self, P: KProg, name: str, storage=None, src_modes=None, dst_modes=None, rotate=()):
         """storage: output name -> its storage axis order (default: the root's axes in kernel-graph order).
         src_modes / dst_modes: tensor -> "local" | "staged" | "peer" (inputs) /
         "local" | "push" | "acc" (outputs); staged / peer / push address rows of the tensor's leading storage axis by
         block owner (runtime: block rows, chunks, my index and the group size in the AkSrc / AkDst records)"""
+        P = _bind_io(P, storage, src_modes, dst_modes)
         self.P, self.name = P, name
         try:
             self.selection = select(P)
@@ -67,15 +101,24 @@ class Emitter:
         flat = list(P.all_stmts())
         self.groups = {id(flat[start]): flat[start:end] for start, end in self.selection.groups}
         self.registers = set(self.selection.registers)
-        self.storage = dict(storage or {})
-        self.src_modes = dict(src_modes or {})
-        self.dst_modes = dict(dst_modes or {})
+        self.storage, self.src_modes, self.dst_modes = {}, {}, {}
+        for st in flat:
+            if st.op not in ("LOAD", "STORE"):
+                continue
+            name, mode = st.attr["tensor"], st.attr["mover"]
+            if st.op == "STORE":
+                self.storage[name] = st.attr["storage"]
+            modes = self.src_modes if st.op == "LOAD" else self.dst_modes
+            if mode != "direct":
+                if name in modes and modes[name] != mode:
+                    raise EngineError(f"{name}: incompatible adapter records for {modes[name]} and {mode}")
+                modes[name] = mode
         self.nt = self.selection.threads
         self.nw = self.nt // 32
         self.rotate = set(rotate)        # grid or stage axes starting at the runtime offset p.rot (own block first)
         if P.raster == "rotated":
             self.rotate.update(st.attr["axes"][0] for st in P.all_stmts() if st.op == "LOAD" and st.attr.get("axes")
-                               and self.src_modes.get(st.attr["tensor"]) == "staged")
+                               and st.attr["mover"] == "staged")
         self.kg = kg = P.kg
         self.sizes = dict(kg.axes)
         self.off = self.selection.offsets
@@ -167,12 +210,45 @@ class Emitter:
                     self.sync(ind)
                 skip = len(group) - 1
                 continue
-            if self.tiles[id(st)] not in ("T0", "T4") or (self.tiles[id(st)] == "T4" and st.op not in ("EW", "RED")):
+            if self.tiles[id(st)] not in ("T0", "T4") or (self.tiles[id(st)] == "T4" and st.op not in ("LOAD", "EW", "RED", "STORE")):
                 raise EngineError(f"no emitter for instruction tile {self.tiles[id(st)]}")
             getattr(self, "s_" + st.op)(st, ctx, ind)
 
     def s_CONST(self, st, ctx, ind):
         self.consts[st.out.name] = st.attr["value"]
+
+    def vector_io(self, st, ctx, ind):
+        """The direct 16-byte mover; conversion happens in native-width values after loading/before storing."""
+        load = st.op == "LOAD"
+        name = st.attr["tensor"]
+        value = st.out if load else st.args[0]
+        axes = st.attr["axes"]
+        storage = axes if load else st.attr["storage"]
+        dtype = self.kg.inputs[name].dtype if load else self.kg.dtypes.get(name, "bf16")
+        dt, width = DT[dtype], 16 // DTYPE_BYTES[dtype]
+        index = self.inputs.index(name) if load else self.outputs.index(name)
+        ptr = f"p.in[{index}]" if load else f"p.out[{index}]"
+        strides, stride = {}, 1
+        for a in reversed(storage):
+            strides[a] = stride
+            stride *= self.sizes[a]
+        self.emit(f"for (int i = threadIdx.x * {width}; i < {self.n(value)}; i += {self.nt * width}) {{", ind)
+        self.emit("int r_ = i;", ind + 1)
+        for a in reversed(axes):
+            n = self.shape[value.name][a]
+            self.emit(f"const int c_{a} = r_ % {n}; r_ /= {n};", ind + 1)
+        offset = " + ".join(f"(long long)({self.offset_var(a, ctx)} + c_{a}) * {strides[a]}LL" for a in storage)
+        self.emit(f"const long long gi = {offset};", ind + 1)
+        if load:
+            self.emit(f"const uint4 q = ak_ld16(reinterpret_cast<const {dt}*>({ptr}) + gi);", ind + 1)
+            self.emit("#pragma unroll", ind + 1)
+            self.emit(f"for (int v = 0; v < {width}; ++v) {self.linear_ref(value, 'i + v')} = ak_ld(reinterpret_cast<const {dt}*>(&q), v);", ind + 1)
+        else:
+            self.emit("uint4 q;", ind + 1)
+            self.emit("#pragma unroll", ind + 1)
+            self.emit(f"for (int v = 0; v < {width}; ++v) ak_st(reinterpret_cast<{dt}*>(&q), v, {self.linear_ref(value, 'i + v')});", ind + 1)
+            self.emit(f"ak_st16(reinterpret_cast<{dt}*>({ptr}) + gi, q);", ind + 1)
+        self.emit("}", ind)
 
     def s_LOAD(self, st, ctx, ind):
         o = st.out
@@ -185,7 +261,7 @@ class Emitter:
             gst[a] = acc
             acc *= self.sizes[a]
         dt = DT[bt.dtype if bt.dtype in DT else "bf16"]
-        mode = self.src_modes.get(name, "local")
+        mode = st.attr["mover"]
         row = axes[0] if axes else None
         if mode == "lamport":
             if bt.dtype != "bf16":
@@ -232,6 +308,10 @@ class Emitter:
             self.emit("}", ind + 1)
             self.emit("}", ind)
             self.sync(ind)
+        if self.tiles[id(st)] == "T4":
+            self.vector_io(st, ctx, ind)
+            self.sync(ind)
+            return
         if mode == "peer_axis":
             # every rank's copy, the leading (peer) axis selecting the rank (kernel/lower_ops._peer_fold: an lse-coupled
             # partial and its statistic merged inside this kernel); the other axes address the rank's local tensor
@@ -554,14 +634,14 @@ class Emitter:
         i = self.outputs.index(name)
         dt = DT[self.kg.dtypes.get(name, "bf16") if self.kg.dtypes.get(name, "bf16") in DT else "bf16"]
         gst, acc = {}, 1
-        sto = self.storage.get(name, axes)
+        sto = st.attr["storage"]
         if set(sto) != set(axes):
             raise EngineError(f"{name}: storage axes {sto} vs value axes {axes}")
         for a in reversed(sto):
             gst[a] = acc
             acc *= self.sizes[a]
         shp = {a: self.ext(a, ctx) for a in axes}
-        mode = self.dst_modes.get(name, "local")
+        mode = st.attr["mover"]
         if mode == "push":
             row = sto[0]
             rest = " + ".join(f"(long long)({self.offset_var(a, ctx)} + c_{a}) * {gst[a]}LL" for a in axes if a != row) or "0"
@@ -587,7 +667,10 @@ class Emitter:
         else:
             gidx = " + ".join(f"(long long)({self.offset_var(a, ctx)} + c_{a}) * {gst[a]}LL" for a in axes) or "0"
             fn = "ak_acc" if mode == "acc" else "ak_st"
-            self.elem_loop(axes, shp, ind, lambda j: self.emit(f"{fn}(({dt}*)p.out[{i}], {gidx}, {self.ref(v)});", j))
+            if self.tiles[id(st)] == "T4":
+                self.vector_io(st, ctx, ind)
+            else:
+                self.elem_loop(axes, shp, ind, lambda j: self.emit(f"{fn}(({dt}*)p.out[{i}], {gidx}, {self.ref(v)});", j))
             if mode == "progress":
                 # the push protocol: stored locally; one release-add per row block the tile wrote on prog[block]
                 # (a CE task copies a block to its owner once its count reaches the block's tiles)
@@ -788,6 +871,21 @@ __device__ __forceinline__ void ak_spin_ge(const unsigned* p, unsigned target, u
 }}
 __device__ __forceinline__ void ak_red_add_release(unsigned* p, unsigned v) {{
   asm volatile("red.release.sys.global.add.u32 [%0], %1;" :: "l"(p), "r"(v) : "memory"); }}
+template <class T> __device__ __forceinline__ uint4 ak_ld16(const T* p) {{
+  if (((uintptr_t)p & 15u) == 0) return *reinterpret_cast<const uint4*>(p);
+  uint4 q; T* lanes = reinterpret_cast<T*>(&q);
+  #pragma unroll
+  for (int v = 0; v < 16 / sizeof(T); ++v) lanes[v] = p[v];
+  return q;
+}}
+template <class T> __device__ __forceinline__ void ak_st16(T* p, uint4 q) {{
+  if (((uintptr_t)p & 15u) == 0) *reinterpret_cast<uint4*>(p) = q;
+  else {{
+    const T* lanes = reinterpret_cast<const T*>(&q);
+    #pragma unroll
+    for (int v = 0; v < 16 / sizeof(T); ++v) p[v] = lanes[v];
+  }}
+}}
 __device__ __forceinline__ float ak_ld(const __nv_bfloat16* p, long long i) {{ return __bfloat162float(p[i]); }}
 __device__ __forceinline__ float ak_ld(const __half* p, long long i) {{ return __half2float(p[i]); }}
 __device__ __forceinline__ float ak_ld(const float* p, long long i) {{ return p[i]; }}
@@ -878,10 +976,11 @@ def general_spec(plan, storage=None, src_modes=None, dst_modes=None):
     src0, em = engine_source(P, "ak_g", storage, src_modes, dst_modes)
     fn = "akg_" + hashlib.sha1(src0.encode()).hexdigest()[:12]
     src, em = engine_source(P, fn, storage, src_modes, dst_modes)
+    P = em.P
     spec = dict(kind="general", fn=fn, src=src, inputs=list(em.inputs), outputs=list(em.outputs), smem=em.smem,
                 threads=em.nt, raster=P.raster, gm=P.gm, rotate=sorted(em.rotate),
                 grid=em.grid_units, persistent=P.persistent, ws_floats=em.ws_floats, cnt=em.n_tiles if P.split else 0, nbase=max(2, 2 * em.nmask),
-                src_modes=dict(src_modes or {}), dst_modes=dict(dst_modes or {}), tiles=[list(t) for t in P.grid],
+                src_modes=dict(em.src_modes), dst_modes=dict(em.dst_modes), tiles=[list(t) for t in P.grid],
                 storage={o: list(em.storage.get(o, ())) for o in em.outputs},
                 geom=dict(sizes=dict(P.kg.axes), order=list(P.kg.order), split=list(P.split) if P.split else None,
                           ext=dict(P.ext), in_axes={t: list(bt.axes) for t, bt in P.kg.inputs.items()},
