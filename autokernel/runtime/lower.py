@@ -380,6 +380,8 @@ class Lowering:
             stask = None
             extra = [self.holders[(i, self.asg.input_layouts[i], "")][0] for i in add.inputs if i != pin[0]]
         edge = tr.frag
+        if edge is not None and (tr.mode == "lamport" or tr.mode.startswith("rfold:")):
+            return self.fused_fold(tr, sb, stask)
         if edge is None and tr.mode == "rread" and not extra:
             from autokernel.mesh.frag import KernelContract, edge_program
             edge = edge_program(g, tr.tensor, tr.src, tr.dst, tr.real, 1,
@@ -419,6 +421,27 @@ class Lowering:
         self.uses_symm = True
         return self.holders[tr.port]
 
+    def fused_fold(self, tr: Transfer, sb, stask):
+        """Bind the selected local partial and any paired symmetric statistic."""
+        first, last = min(tr.c_segs), max(tr.c_segs)
+        self.touch(sb, last)
+        desc = dict(own=sb)
+        if tr.mode.startswith("rfold:"):
+            edge = tr.frag
+            self.peer_source(edge, sb, last)
+            port = edge.ins[1]
+            held = self.holders.get((port.tensor, port.layout, ""))
+            if held is None or held[2] > first or not self._valid(held, tr.phase):
+                raise Illegal(f"{tr.tensor}: missing selected statistic {port.tensor}@{port.layout}")
+            stat, task, _, _ = held
+            self.peer_source(edge, stat, last, name="stat")
+            desc["stat"] = stat, task
+        self.rread[tr.port] = desc
+        self.uses_symm = True
+        self.symm_written |= stask is not None
+        self.holders[tr.port] = (sb, stask, first, tr.phase)
+        return self.holders[tr.port]
+
     def fused_mc(self, tr: Transfer, sb, stask):
         """an all-reduce (or its reduce-scatter half) absorbed into the consumer kernel by NVLink multicast reduce-loads:
         the partial lives in symmetric memory, whose multicast address covers every rank's copy; the consumer kernel
@@ -440,11 +463,11 @@ class Lowering:
             self.symm_written = True
         return self.holders[tr.port]
 
-    def peer_source(self, edge, bid, last):
+    def peer_source(self, edge, bid, last, name="source"):
         """Promote the existing source allocation without creating a second owner."""
         from autokernel.runtime.alloc import _ceil
-        _, shape, dtype, space = next(a for a in dict(edge.body.args)["allocations"] if a[0] == "source")
-        declared = next(b for b in edge.buffers if b.name == "source")
+        _, shape, dtype, space = next(a for a in dict(edge.body.args)["allocations"] if a[0] == name)
+        declared = next(b for b in edge.buffers if b.name == name)
         b = self.bufs[bid]
         if b.shape != shape or b.dtype != dtype or _ceil(b.nbytes) != declared.bytes or space != declared.space:
             raise ValueError(f"{bid}: peer source differs from its edge declaration")
@@ -1161,7 +1184,7 @@ class Lowering:
         frag = k.get("frag")
         phase = g.op_by_name(k["anchor"]).phase
         ins, deps, rread, views, staged = {}, [], {}, {}, None
-        mc_in, mc_out, peer_folded, peer_rows, input_edges = {}, {}, [], {}, {}
+        mc_in, mc_out, peer_folded, peer_rows, input_edges = {}, {}, {}, {}, {}
         for t, lj in k["ins"].items():
             lay = layout_from_json(t, lj)
             mode = k.get("modes", {}).get(t, "") if frag is not None else (self.asg.modes or {}).get(k["anchor"], {}).get(t, "")
@@ -1207,9 +1230,10 @@ class Lowering:
             if str(k.get("modes", {}).get(t, "")).startswith("rfold:"):
                 # an lse-coupled partial merged in this kernel through the peer axis: its buffer and its statistic's are
                 # read by every rank (symmetric memory; a barrier before the launch, interp.run_general)
-                if self.rread.get(port) is None:
+                reduction = self.rread.get(port)
+                if reduction is None:
                     raise RuntimeError(f"kernel {k['anchor']}: peer-folded input {t} has no absorbed merge")
-                peer_folded.append(k["modes"][t].split(":", 1)[1])
+                peer_folded[k["modes"][t].split(":", 1)[1]] = reduction.get("stat")
             if k.get("modes", {}).get(t) == "rread":
                 rd = self.rread.get(port)
                 if rd is None or rd.get("sync") != "kernel":
@@ -1222,9 +1246,15 @@ class Lowering:
             if tid:
                 deps.append(tid)
             self.touch(bid, s)
-        for L in peer_folded:
-            self.bufs[ins[L]].space = "symm"
-            self.uses_symm = True
+        for L, binding in peer_folded.items():
+            if binding is None:
+                self.bufs[ins[L]].space = "symm"
+                self.uses_symm = True
+            else:
+                ins[L], task = binding
+                views.pop(L, None)
+                if task is not None:
+                    deps.append(task)
         outs = {}
         op0 = g.op_by_name(k["anchor"])
         opt_w = op0.inputs[0] if op0.phase == "opt" else None

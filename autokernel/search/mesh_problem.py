@@ -305,6 +305,8 @@ def _refresh_transfers(p):
             # transfer per producer layout that is the row's source over every mesh dim; its cost is in the consumer
             kind, _, ch = d["mode"].partition(":")
             cap = mode_cap(kind)
+            hook = {"rread": "peer_sum", "mc": "mc_reduce", "mcrs": "mc_reduce",
+                    "rfold": "peer_axis", "lamport": "lamport"}.get(kind)
             for src, p_seg in sources(t):
                 edges = [f for ci in d["consumers"] for f in cands[ci].edges
                          if f.steps.source == "gather" and f.outs[0].tensor == t and f.outs[0].mode == d["mode"]]
@@ -325,12 +327,14 @@ def _refresh_transfers(p):
                     rs = derive_transfer(g, t, src, dst)
                     desc = rs.describe() + f"|{kind}{ch}"
                     real = Realization(cap.realization, chunks=int(ch or 1))
-                if kind in ("rread", "mc", "mcrs"):
+                if hook is not None:
                     try:
                         edge = edge_program(g, t, src, dst, real, 1,
                                             KernelContract("tmpl" if kind == "rread" else "gen", g.tensors[t].axes,
-                                                           "peer_sum" if kind == "rread" else "mc_reduce"))
+                                                           hook))
                     except Illegal:
+                        continue
+                    if edge.outs[0].mode != d["mode"]:
                         continue
                 elif edge is not None and src.tensor != t:
                     from autokernel.mesh.frag import Port

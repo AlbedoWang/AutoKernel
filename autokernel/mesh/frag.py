@@ -576,30 +576,52 @@ def _peer_edge(g, tensor, src, dst, real, chunks, contract):
     from autokernel.runtime.alloc import _ceil
     from autokernel.search.caps import edge_layout, mode_cap, source_matches
     mc = real.kind == "fused_consumer:mc"
-    if chunks != 1 or real.chunks != 1 or contract.storage != g.tensors[tensor].axes \
-            or contract.hook != ("mc_reduce" if mc else "peer_sum") or contract.impl not in ("tmpl", "gen"):
+    kind = {"peer_sum": "rread", "peer_axis": "rfold", "lamport": "lamport", "mc_reduce": "mc"}.get(contract.hook)
+    if (kind is None or mc != (kind == "mc") or chunks != 1 or real.chunks != 1 or contract.storage != g.tensors[tensor].axes
+            or contract.impl not in (("gen",) if kind in ("rfold", "lamport") else ("tmpl", "gen"))):
         raise Illegal(f"{tensor}: invalid peer reduction contract")
     tr = derive_transfer(g, tensor, src, dst)
-    mode = "mcrs" if mc and tr.pattern == "reduce_scatter" else "mc" if mc else "rread"
+    mode = "mcrs" if mc and tr.pattern == "reduce_scatter" else kind
     cap = mode_cap(mode)
     if edge_layout(g, cap, tensor, dst) is None or not source_matches(g, cap, tensor, src) \
             or tr.pattern != cap.pattern or set(tr.group) != set(g.mesh.names):
         raise Illegal(f"{tensor}: {mode} requires {cap.pattern} over the whole mesh")
     sync = real.sync or "kernel"
-    if sync not in (("kernel",) if mc else ("kernel", "memop")):
+    if sync not in (("kernel", "memop") if kind == "rread" else ("kernel",)):
         raise Illegal(f"{tensor}: unsupported {mode} synchronization {sync}")
     source = tile_shape(g, src)
     dtype = g.tensors[tensor].dtype
-    allocations = (("source", source, dtype, "symm"),
-                   ("flags", (g.mesh.world + 1 if sync == "kernel" else g.mesh.world - 1,), "int32", "flags"))
+    ins = (Port(src.tensor, src),)
+    stat_layout = None
+    allocations = ()
+    if kind == "lamport":
+        if dtype != "bf16":
+            raise Illegal(f"{tensor}: Lamport slots require BF16")
+    else:
+        allocations += (("source", source, dtype, "symm"),)
+    if kind == "rfold":
+        try:
+            stat, actual = coupled_stat(g, tensor), coupled_stat(g, src.tensor)
+        except NotImplementedError as error:
+            raise Illegal(str(error)) from error
+        if stat is None or actual is None or (g.tensors[stat].axes, g.tensors[stat].dtype) != (
+                g.tensors[actual].axes, g.tensors[actual].dtype):
+            raise Illegal(f"{tensor}: peer fold requires the same coupled statistic on both ports")
+        stat_layout = replace(src, tensor=actual)
+        ins += (Port(actual, stat_layout),)
+        allocations += (("stat", tile_shape(g, stat_layout), g.tensors[actual].dtype, "symm"),)
+        mode = f"rfold:{stat}"
+    if kind in ("mc", "rread"):
+        allocations += (("flags", (g.mesh.world + 1 if sync == "kernel" else g.mesh.world - 1,), "int32", "flags"),)
     buffers = tuple(BufferSpec(n, _ceil(math.prod(shape) * DTYPE_BYTES[d]), space, ("xfer",))
                     for n, shape, d, space in allocations)
     args = dict(transfer=tr, allocations=allocations, source_shape=source, sync=sync,
                 block_rows=tile_shape(g, dst)[0] if mode == "mcrs" else 0)
     key = (tensor, "fwd", str(src), str(dst),
            (real.kind, real.depth, real.chunks, real.deferred, real.sync), -1, 0, 0)
-    return Frag("xfer", key, Place(0, (0,), (0,)), (Port(src.tensor, src),), (Port(tensor, dst, mode),),
-                LibCall("edge", tuple(args.items()), tuple(asdict(contract).items())), fold_program(g, tr),
+    program = fold_program(g, tr, {"lamport": "push", "rfold": "pull"}.get(kind, ""), stat_layout)
+    return Frag("xfer", key, Place(0, (0,), (0,)), ins, (Port(tensor, dst, mode),),
+                LibCall("edge", tuple(args.items()), tuple(asdict(contract).items())), program,
                 buffers, frozenset(), (("mesh", g.mesh.dims), ("dtype", dtype)))
 
 

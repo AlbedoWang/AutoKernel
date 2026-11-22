@@ -311,7 +311,8 @@ def _hook_bytes(kg, req):
         elif h.kind in ("push_owner", "count_progress"):
             out["out_full_bytes"] += tbytes(h.tensor)
         elif h.kind == "peer_fold":
-            out["partial_bytes"] += tbytes(h.tensor) // max(1, req.world)    # one rank's copy (the input has the peer axis)
+            stat = dict(req.modes).get(h.tensor, "").partition(":")[2]
+            out["partial_bytes"] += (tbytes(h.tensor) + tbytes(stat)) // max(1, req.world)
         elif h.kind == "mc_reduce":
             out["mc_bytes"] += tbytes(h.tensor)          # the region the kernel reduce-loads (its local input)
         elif h.kind == "mc_store":
