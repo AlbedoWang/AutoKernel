@@ -888,6 +888,7 @@ def edge_program(g, tensor, src, dst, real, chunks, contract):
 def _step_work(g, leaf, edge):
     """Bind a row program to its selected library computation before pricing or exporting it."""
     from autokernel.mesh.regions import owned, ranges_of, sub_ranges, with_axis
+    from autokernel.mesh.shapes import tile_shape
     from autokernel.mesh.steps import Work
     program = edge.steps
     if program.source not in ("gather", "scatter") or leaf.kind != "op" or leaf.steps is not None:
@@ -897,16 +898,32 @@ def _step_work(g, leaf, edge):
     tensor = program.tensor
     lead = g.tensors[tensor].axes[0]
     tr = dict(edge.body.args)["transfer"]
-    shard = tr.src if program.source == "gather" else tr.dst
+    gather = program.source == "gather"
+    if not leaf.ins or len(leaf.outs) != 1:
+        raise Illegal(f"{leaf.key}: row work requires a leading input and one output")
+    source, dest = leaf.ins[0], leaf.outs[0]
+    port, full = (source, tr.dst) if gather else (dest, tr.src)
+    nrows = tile_shape(g, full)[0]
+    if (port.tensor != tensor or port.layout != full
+            or any(tile_shape(g, p.layout)[:1] != (nrows,) for p in (source, dest))):
+        raise Illegal(f"{leaf.key}: row program does not match its input and output ports")
+    shard = tr.src if gather else tr.dst
     steps = {}
     for rank, row in program.steps.items():
         bound = []
         for st in row:
             pieces = (*st.fetch, *st.deliver)
+            if len(pieces) > 1 or any(p.tensor != tensor for p in pieces):
+                raise Illegal(f"{leaf.key}: row step needs at most one piece of {tensor}")
             peer = pieces[0].src[0] if st.fetch else pieces[0].dst if st.deliver else rank
             region = owned(g, shard, peer)
             ranges = ranges_of(pieces[0].region, lead) if pieces and pieces[0].region else sub_ranges(
                 ranges_of(region, lead), st.s % program.chunks, program.chunks)
+            if len(ranges) != 1:
+                raise Illegal(f"{leaf.key}: row step needs one contiguous interval")
+            (lo, hi), = ranges
+            if not 0 <= lo < hi <= nrows or hi - lo != st.rows:
+                raise Illegal(f"{leaf.key}: row interval {ranges} differs from the step's {st.rows} rows")
             region = with_axis(region, lead, ranges)
             # Old saved edges have byte counts and peers only. Bind their missing addresses once on import.
             fetch, deliver = [], []
