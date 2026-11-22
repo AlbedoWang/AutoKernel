@@ -46,13 +46,15 @@ def _matches(g, op, kind, inputs, spec):
     except (Illegal, KeyError, ValueError, IndexError):
         return False
     fn = spec.get("fn", "add")
-    if kind == "elementwise" and fn in ("add", "sub", "mul", "div", "neg", "scale", "copy", "silu", *_POINTWISE_UNARY):
+    pointwise = kind == "elementwise" and fn in ("add", "sub", "mul", "div", "neg", "scale", "copy", "silu", *_POINTWISE_UNARY)
+    if pointwise or kind == "einsum":
         if len(bound.outputs) != 1:
             return False
-        if fn not in ("add", "mul") and len(bound.inputs) != (2 if fn in ("sub", "div") else 1):
+        if pointwise and fn not in ("add", "mul") and len(bound.inputs) != (2 if fn in ("sub", "div") else 1):
             return False
         output, = bound.outputs
-        if axes_of(roots[output]) != set(_leaf_axes(g, output, bound)):
+        axes = _leaf_axes(g, output, bound)
+        if len(set(axes)) != len(axes) or axes_of(roots[output]) != set(axes):
             return False
     return all(actual.keys() == expected.keys() and all(_key(actual[name]) == _key(root)
                                                       for name, root in expected.items())
@@ -529,6 +531,8 @@ def classify(g, op):
     if read is None:
         return None
     reads, rename = read
+    output_views = op.spec.get("rename", {})
+    rename.update((name, output_views[name]) for name in op.outputs if name in output_views)
     if op.phase == "opt" and len(op.inputs) == 2:
         weight, grad = op.inputs
         spec = dict(fn="adam", rename=rename)
@@ -570,13 +574,19 @@ def classify(g, op):
                 spec = dict(fn="div", rename=rename)
                 if _matches(g, op, "elementwise", inputs, spec):
                     return Match("elementwise", inputs, spec, {})
-        if all(isinstance(x, Tensor) for x in factors):
+        tensor_factors = all(isinstance(x, Tensor) for x in factors)
+        if body is root and tensor_factors:
+            inputs = tuple(x.name for x in factors)
+            spec = dict(fn="copy" if len(inputs) == 1 else "mul", rename=rename)
+            if _matches(g, op, "elementwise", inputs, spec):
+                return Match("elementwise", inputs, spec, {})
+        elif tensor_factors:
             storage_axes = g.tensors[op.outputs[0]].axes
             if len(storage_axes) == 1 and isinstance(root, Reduce):
                 match = _rmsnorm_dgain(g, op, factors, storage_axes[0], rename)
                 if match is not None:
                     return match
-            output_axes = tuple(a for axis in storage_axes for a in g.leaf_axes(axis))
+            output_axes = _leaf_axes(g, op.outputs[0], op)
             if len(factors) == 2 and output_axes:
                 first = output_axes[0]
                 factors = sorted(factors, key=lambda x: first not in x.axes)

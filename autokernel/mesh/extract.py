@@ -30,6 +30,7 @@ def _op(g, name, roots, stats, phase, template=None):
     if template is not None and set(template.inputs) == set(inputs):
         inputs = template.inputs
     kind, spec = (None, {}) if template is None else (template.kind, dict(template.spec))
+    rename.update((output, view) for output, view in spec.get("rename", {}).items() if output in roots)
     spec["rename"] = rename
     op = Op(name, kind, inputs, tuple(roots), axes, contract, spec, (), phase, roots, stats)
     op.linear_in = linear_inputs(g, op)
