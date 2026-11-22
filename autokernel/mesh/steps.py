@@ -417,16 +417,18 @@ def scatter_program(g: Graph, tr, chunks=1, rows=0) -> StepProgram:
     return StepProgram("scatter", T, steps, tensor=tr.tensor, group=tuple(tr.group), chunks=c)
 
 
-def fold_program(g: Graph, tr, mover="", statistic=None) -> StepProgram:
+def fold_program(g: Graph, tr, mover="", statistic=None, *, signal=False) -> StepProgram:
     """a partial merged inside its consumer: the own addend is used first, then each peer's addend as it arrives
     (pushed into the consumer's slots or read by the consumer itself)"""
     from autokernel.mesh.regions import nbytes
+    regions = {(mv.src, mv.dst): mv.region for mv in tr.moves}
     stat_regions = [owned(g, statistic, r) for r in range(g.mesh.world)] if statistic is not None else ()
     steps = {}
     for r in range(g.mesh.world):
         row = [Step(0)]
-        for src, b in _rank_pieces(g, tr, r):
-            fetch = [Piece(tr.tensor, (src,), r, b, tr.merge or "sum", mover=mover)]
+        for slot, (src, b) in enumerate(_rank_pieces(g, tr, r)):
+            event = ("flags", slot, 1) if signal else None
+            fetch = [Piece(tr.tensor, (src,), r, b, tr.merge or "sum", regions[src, r], mover, event)]
             if statistic is not None:
                 name = statistic.tensor
                 fetch.append(Piece(name, (src,), r, nbytes(g, name, stat_regions[src]), "lse", stat_regions[src], mover))

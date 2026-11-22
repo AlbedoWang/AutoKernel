@@ -32,6 +32,8 @@ class StepExec:
                 self.exchange, self.edge_kind = False, a["program"]
                 if self.edge_kind == "gather":
                     self._bind_gather(frag)
+                elif self.edge_kind == "fold":
+                    self._bind_fold(frag)
                 else:
                     self._bind_push(frag)
             else:
@@ -225,8 +227,22 @@ class StepExec:
             wait_value(it.buf[a["prog"]], r0 // self.br, self.tiles_per_block)
         q0 = piece.slot * self.br + r0 % self.br
         it.peer_buf[a["recv"]][peer][q0:q0 + r1 - r0].copy_(it.buf[a["src"]][r0:r1])
+        self._signal(piece)
+
+    def _signal(self, piece):
         _, index, value = piece.event
-        write_value(it.peer_flags[a["flags"]][peer], index, value)
+        write_value(self.it.peer_flags[self.t.args["flags"]][piece.dst], index, value)
+
+    def _bind_fold(self, edge):
+        it, program = self.it, edge.steps
+        if program is None or program.source != "fold" or dict(edge.body.args).get("sync") != "memop":
+            raise ValueError("peer signal requires a fold program with stream synchronization")
+        pieces = tuple(p for r in sorted(program.steps) for step in program.steps[r] for p in step.fetch
+                       if p.src == (it.rank,))
+        if (len(pieces) != it.world - 1 or {p.dst for p in pieces} != set(range(it.world)) - {it.rank}
+                or any(p.mover != "kernel_load" or not p.event or p.event[0] != "flags" for p in pieces)):
+            raise ValueError("peer signal requires one completion event per remote reader")
+        self.pieces = pieces
 
     def _bind_push(self, edge):
         it, a = self.it, self.t.args
@@ -324,6 +340,10 @@ class StepExec:
                 return self._fetch(self.piece)
             if self.edge_kind == "scatter":
                 return self._push()
+            if self.edge_kind == "fold":
+                for piece in self.pieces:
+                    self._signal(piece)
+                return
         if serial is not None:
             if ins is None:
                 it, a = self.it, self.t.args

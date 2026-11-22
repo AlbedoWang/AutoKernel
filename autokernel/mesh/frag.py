@@ -759,7 +759,8 @@ def _peer_edge(g, tensor, src, dst, real, chunks, contract):
                 block_rows=tile_shape(g, dst)[0] if mode == "mcrs" else 0)
     key = (tensor, "fwd", str(src), str(dst),
            (real.kind, real.depth, real.chunks, real.deferred, real.sync), -1, 0, 0)
-    program = fold_program(g, tr, {"lamport": "push", "rfold": "pull"}.get(kind, ""), stat_layout)
+    mover = {"lamport": "push", "rfold": "pull", "rread": "kernel_load"}.get(kind, "")
+    program = fold_program(g, tr, mover, stat_layout, signal=sync == "memop")
     return Frag("xfer", key, Place(0, (0,), (0,)), ins, (Port(tensor, dst, mode),),
                 LibCall("edge", tuple(args.items()), tuple(asdict(contract).items())), program,
                 buffers, frozenset(), (("mesh", g.mesh.dims), ("dtype", dtype)))

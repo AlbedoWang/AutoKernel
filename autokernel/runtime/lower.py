@@ -391,13 +391,23 @@ class Lowering:
             if stask is not None:
                 self.symm_written = True
             return self.holders[tr.port]
+        sig = f"T:{tr.tensor}@{tr.dst}#{c0}:signal"
+        deps = [stask] if stask else []
         if edge is not None:
+            from autokernel.mesh.frag import frag_to_json
+
+            if edge.steps is None or any(not p.event for step in edge.steps.steps[0] for p in step.fetch):
+                from dataclasses import replace
+                from autokernel.mesh.steps import fold_program
+
+                program = fold_program(g, dict(edge.body.args)["transfer"], "kernel_load", signal=True)
+                edge = replace(edge, steps=program)
             self.edge_buffer(edge, "flags", fl, (pseg, c1), "flags")
+            self.tasks.append(Task(sig, "steps", pseg, pseg, "sm", deps,
+                                   dict(program="fold", frag=frag_to_json(edge), flags=fl, src=sb), calib_key="signal"))
         else:
             self.bufs[fl] = Buffer(fl, ((W - 1),), "int32", (pseg, c1), "flags", "flags", "zeros", "", tr.tensor)
-        sig = f"T:{tr.tensor}@{tr.dst}#{c0}:signal"
-        self.tasks.append(Task(sig, "signal_peers", pseg, pseg, "sm", [stask] if stask else [], dict(flags=fl, src=sb),
-                               calib_key="signal"))
+            self.tasks.append(Task(sig, "signal_peers", pseg, pseg, "sm", deps, dict(flags=fl, src=sb), calib_key="signal"))
         self.holders[tr.port] = (sb, sig, c0, tr.phase)
         self.rread[tr.port] = dict(own=sb, first_task=sig, c_last=c1, extra=extra, flags=fl, sync="memop")
         if stask is not None:
@@ -1370,7 +1380,7 @@ def summary(plan: Plan):
     from autokernel.runtime.alloc import allocate
     offs, arena, peak = allocate(plan.buffers, len(plan.segments))
     transfers = [t for t in plan.tasks if t.kind in ("coll", "xfer", "lam_ag")
-                 or (t.kind == "steps" and t.args.get("program") not in ("gather", "scatter")
-                     and t.args.get("frag", {}).get("kind") == "xfer")]
+                 or (t.kind == "steps" and t.args.get("frag", {}).get("kind") == "xfer"
+                     and t.args["frag"]["body"]["impl"] != "edge")]
     return dict(tasks=len(plan.tasks), colls=len(transfers), async_colls=sum(t.stream == "comm" for t in transfers), buffers=len(plan.buffers),
                 arena_GB={k: v / 1e9 for k, v in arena.items()}, peak_live_GB={k: v / 1e9 for k, v in peak.items()})

@@ -75,8 +75,8 @@ def _issue_order(tasks):
         by_seg.setdefault(t.issue_seg, []).append(t)
     seg_of = {t.id: t.issue_seg for t in tasks}
     prio = lambda t: (0 if t.stream == "comm" else (1 if t.kind in ("coll", "xfer") or
-                    (t.kind == "steps" and t.args.get("program") not in ("gather", "scatter")
-                     and t.args.get("frag", {}).get("kind") == "xfer") else 2), t.id)  # noqa: E731
+                    (t.kind == "steps" and t.args.get("frag", {}).get("kind") == "xfer"
+                     and t.args["frag"]["body"]["impl"] != "edge") else 2), t.id)  # noqa: E731
     out = []
     for seg in sorted(by_seg):
         ts = by_seg[seg]
