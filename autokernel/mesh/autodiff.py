@@ -158,16 +158,20 @@ def backward(g: Graph, seeds=None, optimizer="adam") -> Graph:
             kq = op.spec.get("key_axis", "k")
             sq = op.spec.get("query_axis", "s")
             rn = dict(ren)
-            rn[dk] = ren.get(k, {})
-            rn[dv] = ren.get(v, {})
+            for grad, source in ((dq, q), (dk, k), (dv, v), (dY, o)):
+                if source in ren:
+                    rn[grad] = ren[source]
             # GQA: dK / dV also sum over the query heads' group axis (the query leaves K does not carry)
             def leaves(t):
                 rt = ren.get(t, {})
                 return [rt.get(a, a) for ax in g.tensors[t].axes for a in g.leaf_axes(ax)]
             extra = tuple(a for a in leaves(q) if a not in leaves(k) and a != sq)
+            spec = dict(causal=op.spec.get("causal", False), rename=rn, gqa=op.spec.get("gqa", False),
+                        query_axis=sq, key_axis=kq, contract_of={dq: (kq,), dk: (sq,) + extra, dv: (sq,) + extra})
+            if "scale" in op.spec:
+                spec["scale"] = op.spec["scale"]
             g.op(f"d{op.name}", "attention_bwd", (q, k, v, o, dY, lse), (dq, dk, dv), contract=(kq, sq) + extra,
-                 spec=dict(causal=op.spec.get("causal", False), rename=rn, gqa=op.spec.get("gqa", False),
-                           contract_of={dq: (kq,), dk: (sq,) + extra, dv: (sq,) + extra}), phase="bwd")
+                 spec=spec, phase="bwd")
             add_contrib(q, dq)
             add_contrib(k, dk)
             add_contrib(v, dv)

@@ -156,6 +156,89 @@ def _attention(g, op, roots, rename):
                       scale=scale, norm=norm, softcap=cap, mask=mask))
 
 
+def _difference(root):
+    terms = add_terms(root)
+    negatives = [t for t in terms if isinstance(t, Unary) and t.fn == "neg"]
+    if len(terms) == 2 and len(negatives) == 1:
+        negative, = negatives
+        return (terms[1] if terms[0] is negative else terms[0]), negative.x
+    return None, None
+
+
+def _projection_operand(root, other, axis):
+    if isinstance(root, Reduce) and root.op == "sum" and root.axis == axis:
+        factors = mul_factors(root.x)
+        if len(factors) == 2 and other in factors and all(isinstance(t, Tensor) for t in factors):
+            return factors[1] if factors[0] is other else factors[0]
+    return None
+
+
+def _attention_bwd(g, op, roots, rename):
+    """Read the score and saved operands from the three softmax gradient roots."""
+    if len(roots) != 3 or len(op.outputs) != 3 or op.stats or roots.keys() != set(op.outputs):
+        return None
+    dq, _, dv = (roots[o] for o in op.outputs)
+    _, dq = _scaled(dq)
+    if not isinstance(dq, Reduce) or dq.op != "sum":
+        return None
+    kaxis, qaxis = dq.axis, None
+    while isinstance(dv, Reduce) and dv.op == "sum":
+        qaxis, dv = dv.axis, dv.x
+    if qaxis is None or qaxis == kaxis:
+        return None
+    factors = mul_factors(dv)
+    grads = [t for t in factors if isinstance(t, Tensor)]
+    probs = [t for t in factors if isinstance(t, Unary) and t.fn == "exp"]
+    if len(factors) != 2 or len(grads) != 1 or len(probs) != 1:
+        return None
+    grad, = grads
+    prob, = probs
+    score, stat = _difference(prob.x)
+    if not isinstance(stat, Tensor):
+        return None
+    mask = score if isinstance(score, Mask) else None
+    scale, dot = _scaled(mask.x if mask is not None else score)
+    if not isinstance(dot, Reduce) or dot.op != "sum":
+        return None
+    factors = mul_factors(dot.x)
+    if len(factors) != 2 or not all(isinstance(t, Tensor) and dot.axis in t.axes for t in factors):
+        return None
+    query = [t for t in factors if qaxis in t.axes and kaxis not in t.axes]
+    key = [t for t in factors if kaxis in t.axes and qaxis not in t.axes]
+    if len(query) != 1 or len(key) != 1:
+        return None
+    q, = query
+    k, = key
+    factors = mul_factors(dq.x)
+    delta = [t for t in factors if t is not k and t is not prob]
+    if len(factors) != 3 or len(delta) != 1 or k not in factors or prob not in factors:
+        return None
+    projected, correction = _difference(delta[0])
+    v = _projection_operand(projected, grad, dot.axis)
+    output = _projection_operand(correction, grad, dot.axis)
+    if v is None or output is None or set(v.axes) != set(k.axes):
+        return None
+    if set(output.axes) != set(grad.axes) or set(grad.axes) != set(q.axes) or set(stat.axes) != set(q.axes) - {dot.axis}:
+        return None
+    inputs = (q.name, k.name, v.name, output.name, grad.name, stat.name)
+    if any(t not in g.tensors for t in inputs):
+        return None
+    bindings = dict(rename)
+    for grad_name, source in zip(op.outputs, inputs):
+        if g.tensors[grad_name].axes != g.tensors[source].axes:
+            return None
+        if source in rename:
+            bindings[grad_name] = rename[source]
+    head = g.axes.get("h")
+    gqa = bool(head and (set(q.axes) - set(k.axes)).intersection(head.parts))
+    spec = dict(rename=bindings, query_axis=qaxis, key_axis=kaxis, scale=scale, causal=mask is not None, gqa=gqa)
+    if _matches(g, op, "attention_bwd", inputs, spec):
+        return Match("attention_bwd", inputs, spec,
+                     dict(scores=((q.name, k.name, dot.axis),), value=v.name, query_axis=qaxis, key_axis=kaxis,
+                          scale=scale, mask=mask))
+    return None
+
+
 def _indexed_product(g, factors):
     """A stored value multiplied by an equality test of two integer operands."""
     if len(factors) != 2:
@@ -233,12 +316,10 @@ def _lse_bwd_inputs(g, factors, output, rename):
     exps = [f for f in factors if isinstance(f, Unary) and f.fn == "exp"]
     if len(factors) != 2 or len(values) != 1 or len(exps) != 1:
         return None
-    parts = add_terms(exps[0].x)
-    data = [v for v in parts if isinstance(v, Tensor)]
-    stats = [v.x for v in parts if isinstance(v, Unary) and v.fn == "neg" and isinstance(v.x, Tensor)]
-    if len(parts) != 2 or len(data) != 1 or len(stats) != 1:
+    data, stats = _difference(exps[0].x)
+    if not isinstance(data, Tensor) or not isinstance(stats, Tensor):
         return None
-    x, stat, grad = data[0].name, stats[0].name, values[0].name
+    x, stat, grad = data.name, stats.name, values[0].name
     inputs = (x, stat, grad)
     if any(t not in g.tensors or t in rename for t in inputs):
         return None
@@ -318,13 +399,11 @@ def _rmsnorm_bwd(g, op, roots, rename):
     output, = op.outputs
     if output not in roots:
         return None
-    terms = add_terms(roots[output])
-    negated = [v for v in terms if isinstance(v, Unary) and v.fn == "neg"]
-    if len(terms) != 2 or len(negated) != 1:
+    positive, negative = _difference(roots[output])
+    if positive is None:
         return None
-    minus, = negated
-    direct = mul_factors(terms[1] if terms[0] is minus else terms[0])
-    sums = [r for r in mul_factors(minus.x) if isinstance(r, Reduce) and r.op == "sum"]
+    direct = mul_factors(positive)
+    sums = [r for r in mul_factors(negative) if isinstance(r, Reduce) and r.op == "sum"]
     if len(sums) != 1:
         return None
     dot, = sums
@@ -393,6 +472,9 @@ def classify(g, op):
     match = _attention(g, op, roots, rename)
     if match is not None:
         return match
+    match = _attention_bwd(g, op, roots, rename)
+    if match is not None:
+        return match
     match = _rowwise(g, op, roots, rename)
     if match is not None:
         return match
@@ -441,9 +523,9 @@ def classify(g, op):
         elif isinstance(root, Binary) and root.op == "add" and isinstance(root.a, Tensor) and isinstance(root.b, Tensor):
             inputs, spec = (root.a.name, root.b.name), dict(fn="add")
         elif isinstance(root, Binary) and root.op == "add":
-            left, right = (root.b, root.a) if isinstance(root.a, Unary) else (root.a, root.b)
-            if isinstance(left, Tensor) and isinstance(right, Unary) and right.fn == "neg" and isinstance(right.x, Tensor):
-                inputs, spec = (left.name, right.x.name), dict(fn="sub")
+            left, right = _difference(root)
+            if isinstance(left, Tensor) and isinstance(right, Tensor):
+                inputs, spec = (left.name, right.name), dict(fn="sub")
         else:
             scale, value = _scaled(root)
             if isinstance(value, Tensor):
