@@ -305,8 +305,7 @@ def carried_spec(g, op, frag, machine):
         return None
     kg, positions = _regional_positions(g, kg, desc, masks)
     hooks = (f"carry_in:{fold_axis}", f"carry_out:{fold_axis}")
-    plans = enumerate_plans(kg, machine, hooks=hooks, quick=True, warp=True, topk=2,
-                            required_tile="T6" if normalized else None)
+    plans = enumerate_plans(kg, machine, hooks=hooks, quick=True, topk=2)
     best = None
     for entry in plans.kept:
         plan = entry.plan
@@ -349,8 +348,6 @@ def carried_spec(g, op, frag, machine):
         try:
             spec = program_spec(replace(program, stages=[update], epi=[]))
             seconds, _ = kernel_time(plan, machine, spec=spec)
-            if normalized and "T6" not in spec["selection"]["tiles"]:
-                continue
             finish_spec = program_spec(finish, storage) if finish is not None else None
             finish_seconds = kernel_time(plan, machine, spec=finish_spec)[0] if finish_spec else 0.0
         except (Illegal, EngineError):

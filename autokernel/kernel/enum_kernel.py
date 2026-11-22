@@ -121,6 +121,8 @@ def enumerate_plans(kg: KernelGraph, m, hooks=(), arch_name="sm90", frozen=(), s
     hooks = tuple(hooks)
     hk = {h.split(":")[0] for h in hooks}
     ptr_select = "ptr_select" in hk
+    # Carried state ports are emitted by KProg and cannot be priced using a skeleton plan.
+    carried = bool(hk & {"carry_in", "carry_out"})
     carry_axes = {axis for h in hooks for role, _, axis in (h.partition(":"),)
                   if role in ("carry_in", "carry_out") and axis}
     if quick:
@@ -199,7 +201,7 @@ def enumerate_plans(kg: KernelGraph, m, hooks=(), arch_name="sm90", frozen=(), s
                             for st in structs:
                                 plan = derive(kg, gpu, cta, hooks=hooks, stages=st, frozen_params=frozen)
                                 feas = check(plan, arch_name, smem_sm=m.gpu.smem_sm)
-                                if feas.ok and required_tile is None and not ptr_select:
+                                if feas.ok and required_tile is None and not (ptr_select or carried):
                                     t, det = kernel_time(plan, m, arch_name, feas)
                                     counts["feasible"] += 1
                                     key = _struct_key(plan)
@@ -207,7 +209,7 @@ def enumerate_plans(kg: KernelGraph, m, hooks=(), arch_name="sm90", frozen=(), s
                                 elif not feas.ok:
                                     counts["infeasible"] += 1
                                     counts["infeasible:" + feas.reasons[0].split()[0]] += 1
-                                if (warp or ptr_select) and not kg.grouped:
+                                if (warp or ptr_select or carried) and not kg.grouped:
                                     # T2 consumes ring depth; CTA pattern alone does not change the synchronous
                                     # warp body. Preserve distinct depths when selecting and pricing that body.
                                     signature = (tuple((t.axis, t.tile) for t in gpu.map), gpu.serial,
