@@ -7,7 +7,7 @@ from autokernel.search.space import FULL
 from autokernel.workloads.registry import workload
 N = int(sys.argv[1])
 m, tab = PM.load("h100x8")
-g, kw = workload(dict(kind="mla", variant="abs", B=32, N=N, world=8, mesh=[8]))
+g, kw = workload(dict(kind="mla", B=32, N=N, world=8, mesh=[8]))
 gp = GenProvider(m, executable=any_skeleton_executable, general=True, prices=PriceStore("autokernel/data/prices/h100x8.jsonl"))
 p = build(g, m, tab, gen=gp, realizations=LIB_REALIZATIONS, space=dataclasses.replace(FULL, windows="convex"), **kw)
 kinds = collections.Counter()

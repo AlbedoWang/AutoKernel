@@ -298,10 +298,14 @@ def boundary_specs(g, m, w: Window, tilings, sources: Sources, chunks=STREAM_CHU
     base = Kappa(w, tilings, ins, outs)
     # hooks: the generated-kernel capability rows (search/caps.py) whose pattern the boundary edge has over every mesh
     # dim and whose implementation limit admits the window
-    rows = [k for k in caps(impl="gen") if legal(k) and k.mode not in caps_off]
+    from autokernel.search.caps import has_multicast
+    rows = [k for k in caps(impl="gen") if legal(k) and k.mode not in caps_off
+            and (k.real.mover != "mc" or has_multicast(m))]          # rows of movers this machine has
     only = os.environ.get("AK_PARTIALS_MODE")            # calibration runs: force one all-reduce realization
     in_hooks = []
     for i, lay in ins.items():
+        if i in g.params or g.tensors[i].role == "param":
+            continue                     # the space: a parameter reaches a kernel through its residency and transfers
         srcs = None
         for cap in [k for k in rows if k.side == "in"]:
             if (cap.pattern == "all_reduce" and only not in (None, "", cap.mode)) or limit_window(g, cap, w, i, m):

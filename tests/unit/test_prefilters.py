@@ -1,8 +1,8 @@
 """I2 (PLAN_redesign §3.3): a registered prefilter only saves work.
 
 Each mechanism case is built twice, with the registered prefilters (search/prefilter.py) and with every one of them
-switched to "accept"; the constructed op candidates and transfer choices must be the same: every point a prefilter
-skips is a point its constructor rejects."""
+switched to "accept"; the usable op candidates (every absorbed input delivered by some transfer) and the transfer
+choices must be the same: every point a prefilter skips is rejected by its constructor or can never be selected."""
 import os
 
 import pytest
@@ -31,7 +31,10 @@ def _constructed(wd, gen):
     g, kw = workload(wd)
     provider = GenProvider(m, executable=any_skeleton_executable, general=True) if gen else None
     p = build(g, m, tab, gen=provider, realizations=LIB_REALIZATIONS, space=FULL, **kw)
-    cands = sorted((c.op, c.frag.digest if c.frag is not None else repr((c.name, c.tiling))) for c in p.cands)
+    # a candidate whose absorbed (moded) input no transfer delivers can never be selected: skipping it saves work
+    delivered = {(k[0], k[2].split("|", 1)[1]) for k in (x.need_key() for x in p.xfers) if "|" in k[2]}
+    usable = [c for c in p.cands if all((t, mode) in delivered for t, mode in c.modes.items() if mode != "mat")]
+    cands = sorted((c.op, c.frag.digest if c.frag is not None else repr((c.name, c.tiling))) for c in usable)
     xfers = sorted((x.frag.digest if x.frag is not None else repr((x.need_key(), x.real))) for x in p.xfers)
     return cands, xfers
 

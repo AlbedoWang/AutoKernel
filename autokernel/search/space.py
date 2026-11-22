@@ -18,6 +18,9 @@ class Space:
     general_engine: bool = True            # every legal kernel plan is executable by the general generator
     windows: str = "consecutive"           # consecutive (runs of ops in segment order) | convex (search/windows.py)
     max_window_ops: int = 8                # None: unbounded
+    max_window_dots: int = 2               # MMA contractions per fusion window (None: unbounded -- the kernel-level
+                                           # enumeration grows with every contraction; graph-level rewrites, not one
+                                           # fused expression, carry the multi-contraction algebra such as absorption)
     caps_off: tuple = ()                   # capability rows turned off, by mode (search/caps.py: mc, mcrs, mcst, rfold, ...)
     rewrites: bool = True                  # graph-level rewrites (mesh/egraph.py: contraction order, direct sums, static
                                            # distribution and residents); off: the specification's own cuts only

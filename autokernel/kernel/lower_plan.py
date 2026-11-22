@@ -436,6 +436,15 @@ class Lowering:
 
 def lower_plan(plan: KernelPlan) -> KProg:
     program = Lowering(plan).run()
+    names = []
+
+    def fields(stages):
+        for S in stages:
+            names.extend(f.name for f in S.fields)
+            fields(st.attr["stage"] for st in S.body if st.op == "LOOP")
+    fields(program.stages)
+    if len(names) != len(set(names)):
+        raise Illegal("two accumulators of one kernel share a structural name")
     hooks = [h.partition(":") for h in sorted(plan.hooks) if h.split(":", 1)[0] in ("carry_in", "carry_out")]
     if not hooks:
         return program

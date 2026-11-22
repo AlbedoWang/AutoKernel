@@ -23,6 +23,9 @@ class NotDerivable(Exception):
     pass
 
 
+_NAMES = {}                                   # Reduce node id -> its structural accumulator name
+
+
 class Acc:
     """accumulator field for one Reduce node over the contract axis"""
 
@@ -37,7 +40,14 @@ class Acc:
 
     @property
     def name(self):
-        return f"a{self.node.id}"
+        """stable across builds: a digest of the reduction's structure (node ids follow the process-wide expression
+        counter, so names built from them made a kernel's spec -- and its fragment digest -- depend on history)"""
+        key = _NAMES.get(self.node.id)
+        if key is None:
+            import hashlib
+            from autokernel.kernel.expr import struct_key
+            key = _NAMES[self.node.id] = "a" + hashlib.sha1(repr(struct_key(self.node)).encode()).hexdigest()[:10]
+        return key
 
     def __repr__(self):
         s = f"<{self.name}:{self.kind}"

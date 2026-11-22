@@ -461,6 +461,9 @@ def op_frag(g, ops, tilings, edges, impl=None):
                           edges.get(t, "mat")) for t, lay in args.pop("outs"))
         if not ops or set(tilings) != set(ops) or any(p.tensor not in g.tensors for p in (*ins, *outs)):
             raise Illegal("generated window has inconsistent members, tilings or boundary tensors")
+        for p in (*ins, *outs):
+            if p.mode.split(":")[0] in ("mc", "mcrs", "mcst") and g.tensors[p.tensor].dtype != "bf16":
+                raise Illegal(f"{p.tensor}: generated multicast loads / stores are bf16 vectors")
         seq = order(g)
         anchor = window_anchor(g, ops, seq)
         seg = seq.index(anchor)

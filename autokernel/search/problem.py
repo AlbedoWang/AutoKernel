@@ -102,11 +102,13 @@ def build(g, m, tab, gen: GenProvider = None, max_ops=8, max_dots=None, sizes=No
                 st.added += 1
         t0 = time.time()
         src = Sources(g, fixed_inputs, tiling_filter)
+        from autokernel.search.space import BASE as _BASE
+        dots = max_dots if max_dots is not None else (space or _BASE).max_window_dots
         if g.extraction is not None or space is not None and getattr(space, "windows", "consecutive") == "convex":
             from autokernel.search.windows import convex_windows
-            ws = convex_windows(g, seq, max_ops=getattr(space, "max_window_ops", None), max_dots=max_dots)
+            ws = convex_windows(g, seq, max_ops=getattr(space, "max_window_ops", None), max_dots=dots)
         else:
-            ws = windows(g, seq, max_ops=max_ops, max_dots=max_dots, sizes=sizes)
+            ws = windows(g, seq, max_ops=max_ops, max_dots=dots, sizes=sizes)
         st.windows = len(ws)
         st.by_size = Counter(w.size for w in ws)
         for w in ws:

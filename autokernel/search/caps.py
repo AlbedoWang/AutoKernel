@@ -238,20 +238,18 @@ def has_multicast(m) -> bool:
 
 @prefilter(of="op_frag", accept=None)
 def limit_window(g: Graph, cap: Cap, w, t: str, m=None):
-    """Reject incompatible generated boundaries before constructing the kernel and edge."""
+    """Reject incompatible generated boundaries before constructing the kernel and edge (a prefilter: the
+    constructors reject the same points). The machine's movers and the space's policy for parameters are not
+    prefilters: boundary_specs offers only rows the machine has and never absorbs a parameter's edge."""
     members = [g.op_by_name(n) for n in w.ops]
     if any(not op.roots for op in members):
         return "indexed and routed leaves require local kernel boundaries"
-    if cap.real.mover == "mc":
-        if not has_multicast(m):
-            return "no NVLink multicast on this machine"
-        if g.tensors[t].dtype != "bf16":
-            # the switch sums bf16 / fp16 / fp32, but the elementwise generator's multicast loads / stores are 16-byte
-            # bf16 vectors (and an fp32 state summed by the switch keeps its precision only in fp32 -- not generated)
-            return "the generator's multicast loads / stores are bf16 vectors"
+    if cap.real.mover == "mc" and g.tensors[t].dtype != "bf16":
+        # the switch sums bf16 / fp16 / fp32, but the elementwise generator's multicast loads / stores are 16-byte
+        # bf16 vectors (and an fp32 state summed by the switch keeps its precision only in fp32 -- not generated);
+        # the constructor (mesh/frag.op_frag) rejects the same boundary
+        return "the generator's multicast loads / stores are bf16 vectors"
     if cap.side == "in":
-        if t in g.params or g.tensors[t].role == "param":
-            return "parameters are not absorbed (their layout is a residency choice)"
         if cap.pattern == "all_gather":
             # The constructed LOAD and its port decide whether these leading rows can be read or awaited.
             return None
