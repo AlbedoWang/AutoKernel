@@ -41,21 +41,31 @@ class StepExec:
                 self._bind_exchange(frag)
             return
         edge = frag_from_json(a["edge"])
-        program = selected.steps
+        program = selected.steps if selected is not None else None
         if program is None or program.source not in ("gather", "scatter"):
             raise ValueError("row task requires a constructed gather or scatter program")
-        if program.source != edge.steps.source or program.source != a["program"] or program.chunks != a["chunks"]:
+        if (edge.steps is None or program.source != edge.steps.source or program.source != a["program"]
+                or program.chunks != edge.steps.chunks or program.chunks != a["chunks"]):
             raise ValueError("row task differs from its constructed program")
         self.steps, self.br = program.steps[it.rank], a["block_rows"]
         self.scatter = program.source == "scatter"
-        self.members = {f.digest: f for f in dict(selected.body.args)["members"]}
         from autokernel.runtime.dispatch import _saved_library_op
-        self.op = _saved_library_op(it.g, it.g.op_by_name(a["op"]), selected)
+        op = it.g.op_by_name(a["op"])
+        self.row_members = {}
+        for leaf in dict(selected.body.args)["members"]:
+            if leaf.kind != "op" or leaf.key != (op.name,) or leaf.steps is not None:
+                raise ValueError("row work requires a leaf of its selected operation")
+            bound = _saved_library_op(it.g, op, leaf)
+            if (not bound.inputs or bound.inputs != tuple(p.tensor for p in leaf.ins) or set(bound.inputs) != set(a["ins"])
+                    or bound.outputs != tuple(p.tensor for p in leaf.outs) or set(bound.outputs) != set(a["outs"])
+                    or (not self.scatter and bound.inputs[0] != program.tensor)):
+                raise ValueError("row work binding differs from its constructed ports")
+            self.row_members[leaf.digest] = (leaf, bound)
         self._streams(it.device)
         self.barrier = it._barrier(a.get("barrier_workspace", {})) if not self.scatter and not a.get("static") else None
         self.merges = {}
         for st in self.steps:
-            if st.work is None or st.work.frag not in self.members or self.members[st.work.frag].key != (self.op.name,):
+            if st.work is None or st.work.frag not in self.row_members:
                 raise ValueError("row work does not reference its selected computation fragment")
             r0, r1 = _rows(st.work.region)
             if r1 - r0 != st.rows or len(st.fetch) + len(st.deliver) > 1:
@@ -67,7 +77,7 @@ class StepExec:
                    or not p.event or p.event[0] != "flags" for p in st.deliver):
                 raise ValueError("row output copy requires a local sum partial and a destination event")
             if st.work.state:
-                if st.work.state != tuple(self.op.outputs) or len(st.work.state) != 1:
+                if st.work.state != op.outputs or len(st.work.state) != 1:
                     raise ValueError("row library work requires a single sum state")
                 incoming = [p for row in program.steps.values() for step in row for p in step.deliver
                             if p.dst == it.rank and _rows(p.region) == (r0, r1)]
@@ -92,12 +102,11 @@ class StepExec:
         self.serial, self.exchange = serial, False
         self.steps = serial.steps
         self.delivery_slots = _serial_delivery_slots(serial.sp, serial.real)
-        self.members = {f.digest: f for f in serial.description["members"]}
         mover = "ce" if serial.ce else "nccl"
         for index, st in enumerate(self.steps):
             if st.s != index:
                 raise ValueError("serial steps must be in execution order")
-            leaf = self.members.get(st.work.frag) if st.work is not None else None
+            leaf = serial.members.get(st.work.frag) if st.work is not None else None
             if leaf is None or leaf.key != (serial.op.name,) or leaf.body.impl not in (serial.impl, "gen"):
                 raise ValueError("serial work does not reference its selected computation fragment")
             if st.work.region != ((serial.x, serial.xr(st.s)),):
@@ -197,8 +206,8 @@ class StepExec:
             else:
                 region.take(src, out=dst)
 
-    def _ins(self, r0, r1):
-        it, a, op = self.it, self.t.args, self.op
+    def _ins(self, op, r0, r1):
+        it, a = self.it, self.t.args
         out = {}
         for tn, bid in a["ins"].items():
             x = it._input(bid, a.get("views", {}).get(tn, {}))
@@ -323,9 +332,9 @@ class StepExec:
             outs = {output: dst}
         else:
             outs = {o: it.buf[bid][r0:r1] for o, bid in a["outs"].items()}
-        leaf = self.members[st.work.frag]
+        leaf, op = self.row_members[st.work.frag]
         meta = dict(impl=leaf.body.impl, lib_only=dict(leaf.env)["lib_only"])
-        result = lib._run_bound_op(it.g, self.op, self._ins(r0, r1), outs, meta=meta, acc=accumulate)
+        result = lib._run_bound_op(it.g, op, self._ins(op, r0, r1), outs, meta=meta, acc=accumulate)
         for name, dst in outs.items():
             if result[name].data_ptr() != dst.data_ptr():
                 dst.copy_(result[name])

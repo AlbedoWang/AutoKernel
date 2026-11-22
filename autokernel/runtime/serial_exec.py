@@ -139,6 +139,8 @@ class SerialExec:
             stat, = (o for o in op.outputs if o in op.stats)
             self.normalized = value, stat
         self.members = {f.digest: f for f in desc["members"]}
+        self.library_members = {digest: _saved_library_op(g, op, f) for digest, f in self.members.items()
+                                if f.body.impl != "gen"}
         generated = next((dict(f.body.args) for f in self.members.values() if f.body.impl == "gen"), None)
         self.generated = generated is not None
         state_inputs = {source for _, source, _ in generated["carry"]} if self.generated else set()
@@ -408,9 +410,10 @@ class SerialExec:
         if leaf.body.impl == "gen":
             self._run_carried(step, leaf, x)
             return
-        regions = {t: self.in_region(t, s) for t in op.inputs}
-        regions.update({o: self.val_region(o, s) for o in op.outputs})
-        vals = lib._run_bound_op(self.g, op, x, self.work_values[s],
+        bound = self.library_members[step.work.frag]
+        regions = {t: self.in_region(t, s) for t in bound.inputs}
+        regions.update({o: self.val_region(o, s) for o in bound.outputs})
+        vals = lib._run_bound_op(self.g, bound, x, self.work_values[s],
                                  meta=dict(impl=leaf.body.impl, lib_only=dict(leaf.env)["lib_only"], regions=regions,
                                            merge_contract=self.merge_contract, workspace=self.merge_workspace))
         for o in self.stores:
