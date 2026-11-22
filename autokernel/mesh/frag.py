@@ -931,8 +931,10 @@ def _serial_work(g, frag, op=None):
     """Bind serial work and traffic to the regions and storage frozen by its constructor."""
     import math
     from autokernel.mesh.ir import DTYPE_BYTES
+    from autokernel.mesh.partial import _serial_normalizer
     from autokernel.mesh.regions import nbytes
     from autokernel.mesh.steps import Piece, Work, _serial_delivery_slots, label_of
+    from autokernel.runtime.dispatch import _regional_output_dtype
     args = dict(frag.body.args)
     program, sp = frag.steps, frag.steps.plan
     if op is None:
@@ -945,10 +947,10 @@ def _serial_work(g, frag, op=None):
     delivery_slots = _serial_delivery_slots(sp, args["step_real"])
     state = tuple(o for o, rule in sp.out_rule.items() if rule == "accumulate" or
                   (rule == "partial" and site in ("owner_acc", "carry")))
-    if args.get("merge_contract") is None and op.kind == "attention" and op.spec.get("norm", "softmax") == "softmax":
-        from autokernel.mesh.partial import partial_contract
-        value, = (o for o in op.outputs if o not in op.stats)
-        args["merge_contract"] = _contract_to_json(partial_contract(g, op, value, op.spec.get("key_axis", "k")))
+    if args.get("merge_contract") is None:
+        contract = _serial_normalizer(g, op, sp)
+        if contract is not None:
+            args["merge_contract"] = _contract_to_json(contract)
     buffers = {b.name: b for b in frag.buffers if not b.name.startswith("acc4:")}
     ranks = []
     steps = {}
@@ -967,7 +969,7 @@ def _serial_work(g, frag, op=None):
                 allocations[f"acc:{j}"] = shape, dtype, space
             if f"work:{j}" not in allocations:
                 size = max(math.prod(sum(hi - lo for lo, hi in ranges) for _, ranges in vals[st.s, o]) for st in row)
-                dtype = "fp32" if op.kind in ("attention", "attention_bwd") or sp.out_rule[o] != "store" else g.tensors[o].dtype
+                dtype = _regional_output_dtype(op, g.tensors[o].dtype, sp.out_rule[o])
                 allocations[f"work:{j}"] = (size,), dtype, "local"
         for name, (shape, dtype, space) in allocations.items():
             size = math.prod(shape) * DTYPE_BYTES[dtype]

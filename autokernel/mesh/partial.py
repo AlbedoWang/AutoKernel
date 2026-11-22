@@ -75,6 +75,47 @@ def contract_label(c) -> str:
     return "mixed"
 
 
+def _serial_normalizer(g, op, plan):
+    """Bind finalized value and natural-log statistic to one coupled serial contract."""
+    import math
+
+    from autokernel.codegen.fold import normalized_fields
+    from autokernel.kernel.expr import Const, Reduce, Unary, canon, mul_factors, struct_key
+
+    values = [o for o in op.outputs if o not in op.stats]
+    if len(values) != 1 or values[0] not in op.roots:
+        return None
+    output = values[0]
+    root = canon(op.roots[output])
+    factors = mul_factors(root)
+    inverses = [v.x for v in factors if isinstance(v, Unary) and v.fn == "inv" and isinstance(v.x, Reduce)]
+    if len(factors) != 2 or len(inverses) != 1 or not any(isinstance(v, Reduce) for v in factors):
+        return None
+    axis = inverses[0].axis
+    contract = plan.contract.get(output)
+    try:
+        if contract is None or contract.axis != axis:
+            contract = partial_contract(g, op, output, axis)
+        maximum, denominator, value = normalized_fields(contract)
+    except ValueError:
+        return None
+    if value is None or struct_key(root) != struct_key(canon(value.node * Unary("inv", denominator.node))):
+        return None
+    expected = maximum.node + Unary("log2" if denominator.g == "exp2" else "log", denominator.node)
+    if denominator.g == "exp2":
+        expected = expected * Const(math.log(2.0))
+    stats = [o for o in op.outputs if o in op.stats]
+    if len(stats) != 1 or struct_key(canon(op.stats[stats[0]])) != struct_key(canon(expected)):
+        raise Illegal(f"{op.name}: a normalized serial value requires its matching log-normalizer output")
+    stat = stats[0]
+    rule = plan.out_rule[output]
+    if (plan.out_rule[stat] != rule
+            or rule == "accumulate" and plan.axis != axis
+            or rule == "partial" and any(plan.partial_axis[o] != axis for o in (output, stat))):
+        raise Illegal(f"{op.name}: normalized value and statistic must share a serial rule and fold axis")
+    return contract
+
+
 def merge_label(g: Graph, op: Op, t: str, axis: str) -> str:
     c = partial_contract(g, op, t, axis)
     if c is None:

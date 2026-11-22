@@ -29,6 +29,11 @@ def library_op(g, op):
     return replace(op, kind=match.kind, inputs=match.inputs, spec=match.spec)
 
 
+def _regional_output_dtype(op, dtype, rule):
+    """Attention library calls may accumulate multiple rectangles in one regional output."""
+    return "fp32" if rule != "store" or op.kind in ("attention", "attention_bwd") else dtype
+
+
 def attention_form(op):
     """the attention variant: (score parts, softcap, norm)"""
     return (tuple(tuple(p) for p in op.spec.get("score_parts", ())), op.spec.get("softcap"), op.spec.get("norm", "softmax"))

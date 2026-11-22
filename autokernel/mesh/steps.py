@@ -18,7 +18,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from autokernel.mesh.ir import Graph, Illegal, Layout, Op, Tiling, Unsupported, _project_map, bytes_local, layout_of, visiting
-from autokernel.mesh.partial import contract_label, merge_label, op_kernel_graph, partial_contract, root_of
+from autokernel.mesh.partial import _serial_normalizer, contract_label, merge_label, op_kernel_graph, partial_contract, root_of
 from autokernel.mesh.regions import axis_pieces, intersect, nbytes, owned, ranges_of, sub_ranges, with_axis
 
 
@@ -295,27 +295,28 @@ def derive_program(g: Graph, op, tl: Tiling = None, real=None, sp: StepPlan = No
         raise Illegal(f"{op.name}: unsupported serial route {route} with {sp.chunks} chunks and inputs {sp.arrive}")
     if site not in ("collective", "owner_acc", "carry"):
         raise Illegal(f"{op.name}: unsupported serial merge site {site}")
-    # Library calls return finalized values. Their outputs can only be folded by a bare sum or the attention
-    # leaf's coupled (O, lse) merge. Keep this check at construction, before either pricing or execution.
+    # Library calls return finalized values. Their outputs can only be folded through leading sums or a validated
+    # pair of normalized value and log-normalizer outputs.
     kg = op_kernel_graph(g, op)
-    lse = (op.kind == "attention" and op.spec.get("norm", "softmax") == "softmax"
-           and sp.out_rule[op.outputs[0]] in ("accumulate", "partial"))
+    lse = _serial_normalizer(g, op, sp) is not None
     for o, rule in sp.out_rule.items():
         if rule == "store":
             continue
         lab = label_of(g, op, sp, o)
         if lse:
             if lab != "lse":
-                raise Illegal(f"{op.name}: {o} merged by {lab} with a library attention")
+                raise Illegal(f"{op.name}: {o} merged by {lab} with a normalized output pair")
             if rule == "partial" and site == "collective":
                 raise Illegal(f"{op.name}: an lse partial left to a collective (plain sums only)")
             continue
         if lab != "sum":
             raise Illegal(f"{op.name}: {o} merged by {lab}")
-        if kg is not None and op.kind != "einsum":
+        if kg is not None:
             from autokernel.kernel.expr import Reduce
             root = root_of(kg, o)
             ax = sp.axis if rule == "accumulate" else sp.partial_axis[o]
+            while isinstance(root, Reduce) and root.op == "sum" and root.axis != ax:
+                root = root.x
             if not (isinstance(root, Reduce) and root.op == "sum" and root.axis == ax):
                 raise Illegal(f"{op.name}: {o} is not a bare sum over {ax} (needs a generated kernel)")
     world = range(g.mesh.world)

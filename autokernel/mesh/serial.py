@@ -36,38 +36,21 @@ def _copy(tile, sub):
 
 def _serial_state(g, op, tl, real, program, mover):
     """The existing SerialExec geometry/allocation pass, without torch, device state or allocation."""
+    from autokernel.mesh.frag import _contract_to_json
+    from autokernel.mesh.partial import _serial_normalizer
+    from autokernel.runtime.dispatch import _regional_output_dtype
+
     if mover not in ("ce", "nccl"):
         raise Illegal(f"{op.name}: unsupported serial mover {mover}")
     sp = program.plan
     c, T = sp.chunks, sp.T
     B = c + 2 if real.route == "neighbor" else 2
     tax = {t: g.tensor_axis_containing(t, sp.axis, op)[0] for t in op.inputs + op.outputs}
-    attn = op.kind in ("attention", "attention_bwd")
-    lse = op.kind == "attention" and op.spec.get("norm", "softmax") == "softmax" \
-        and sp.out_rule[op.outputs[0]] in ("accumulate", "partial")
     partials = [o for o, rule in sp.out_rule.items() if rule == "partial"]
     accs = [o for o, rule in sp.out_rule.items() if rule == "accumulate"]
     site = real.merge_site if partials else None
-    merge_contract = None
-    if op.kind == "attention" and op.spec.get("norm", "softmax") == "softmax":
-        from autokernel.mesh.partial import partial_contract
-        from autokernel.mesh.frag import _contract_to_json
-        from autokernel.codegen.fold import normalized_fields
-        values = [o for o in op.outputs if o not in op.stats]
-        stats = [o for o in op.outputs if o in op.stats]
-        if len(values) != 1 or len(stats) != 1:
-            raise Illegal(f"{op.name}: a normalized library leaf requires its value and statistic outputs")
-        key_axis = op.spec.get("key_axis", "k")
-        contract = sp.contract.get(values[0])
-        if contract is None or contract.axis != key_axis:
-            contract = partial_contract(g, op, values[0], key_axis)
-        try:
-            _, _, value = normalized_fields(contract)
-        except ValueError as error:
-            raise Illegal(f"{op.name}: {error}") from error
-        if value is None:
-            raise Illegal(f"{op.name}: normalized serial output has no value field")
-        merge_contract = _contract_to_json(contract)
+    contract = _serial_normalizer(g, op, sp)
+    merge_contract = _contract_to_json(contract) if contract is not None else None
     ce = mover == "ce" and real.route == "owner" and bool(sp.arrive) and T > c
     ce_push = mover == "ce" and site == "owner_acc" and T > c
     xr = {(r, s): step_x_ranges(g, sp, r, s) for r in range(g.mesh.world) for s in range(T)}
@@ -127,7 +110,7 @@ def _serial_state(g, op, tl, real, program, mover):
             if o in accs:
                 alloc(f"acc:{j}", _shape(fin[o]), "fp32")
             size = max(math.prod(_shape(vals[s, o])) for s in range(T))
-            dtype = "fp32" if attn or o in accs or o in partials else g.tensors[o].dtype
+            dtype = _regional_output_dtype(op, g.tensors[o].dtype, sp.out_rule[o])
             alloc(f"work:{j}", (size,), dtype)
         packed, pack_dtype = [], None
         if partials and site != "collective":
@@ -137,7 +120,7 @@ def _serial_state(g, op, tl, real, program, mover):
                 packed.append((o, n, shape))
                 n += math.prod(shape)
             dtypes = {g.tensors[o].dtype for o in partials}
-            pack_dtype = "fp32" if lse or site == "carry" or len(dtypes) > 1 else dtypes.pop()
+            pack_dtype = "fp32" if contract is not None or site == "carry" or len(dtypes) > 1 else dtypes.pop()
             for name in ("pack:0", "pack:1", "rx"):
                 alloc(name, (n,), pack_dtype)
             if ce_push:
@@ -156,7 +139,8 @@ def _serial_state(g, op, tl, real, program, mover):
                     for o in partials:
                         _copy(fin[o], vals[s, o])
         if merge_contract is not None:
-            oo, lo = values[0], stats[0]
+            oo, = (o for o in op.outputs if o not in op.stats)
+            lo, = (o for o in op.outputs if o in op.stats)
             sizes = {o: max(math.prod(_shape(reg)) for reg in (fin[o], *(vals[s, o] for s in range(T)))) for o in (oo, lo)}
             for prefix in (("merge", "delivery:merge") if site == "owner_acc" else ("merge",)):
                 for name in ("m", "a", "b", "s", "input", "state"):
