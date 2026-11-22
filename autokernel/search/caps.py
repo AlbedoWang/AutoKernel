@@ -15,6 +15,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
+from autokernel.search.prefilter import prefilter
 from autokernel.mesh.ir import P, R, S, Graph, Layout
 from autokernel.search.real import GEN, LIB, Real, Side, legal_reals
 
@@ -159,6 +160,7 @@ def edge_layout(g: Graph, cap: Cap, t: str, lay: Layout):
     return every(lay, S(lead))
 
 
+@prefilter(of="edge_program", accept=True)
 def source_matches(g: Graph, cap: Cap, t: str, src: Layout) -> bool:
     """a candidate source layout of an absorbed input: the pattern's source over every dim"""
     lead = g.tensors[t].axes[0]
@@ -185,6 +187,7 @@ def legal(cap: Cap) -> bool:
 
 
 # ----------------------------------------------------------------------------------------------- implementation
+@prefilter(of="op_frag", accept=None)
 def limit_op(g: Graph, cap: Cap, op, t: str):
     """None if a library / template kernel of `op` implements the row on tensor t; else what is missing"""
     if op.phase == "opt":
@@ -206,6 +209,7 @@ def limit_op(g: Graph, cap: Cap, op, t: str):
     return None
 
 
+@prefilter(of="edge_program", accept=True)
 def chunks_fit(g: Graph, t: str, block_lay, c: int) -> bool:
     """a chunked gather / push moves the sharded block of t in c row chunks along its leading axis (runtime/lower.py:
     fused_stream, fused_push); c must divide the block's rows (e.g. a batch of 8 split 8 ways is one row: no chunks)"""
@@ -215,6 +219,7 @@ def chunks_fit(g: Graph, t: str, block_lay, c: int) -> bool:
     return local_shape(g, t, block_lay)[0] % c == 0
 
 
+@prefilter(of="edge_program", accept=True)
 def staged_rows_fit(g: Graph, t: str, block_lay, c: int, bm: int = 128, flat: bool = True) -> bool:
     """a staged wait (a streamed all-gather into a generated / template GEMM) waits per M tile on the chunk flags of the
     tile's owner block: the block's GEMM rows (flat: every axis but the contracted last one; else the leading axis) must
@@ -231,6 +236,7 @@ def has_multicast(m) -> bool:
     return m is not None and "mc_reduce" in m.movers and "mc_store" in m.movers
 
 
+@prefilter(of="op_frag", accept=None)
 def limit_window(g: Graph, cap: Cap, w, t: str, m=None):
     """Reject incompatible generated boundaries before constructing the kernel and edge."""
     members = [g.op_by_name(n) for n in w.ops]

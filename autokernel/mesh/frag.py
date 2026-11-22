@@ -395,7 +395,8 @@ def op_frag(g, ops, tilings, edges, impl=None):
     from autokernel.mesh.ir import layout_of
     from autokernel.mesh.schedule import order
     from autokernel.mesh.shapes import tile_shape
-    from autokernel.runtime.dispatch import _causal_geometry, leaf_dispatch, library_op
+    from autokernel.runtime.dispatch import (_causal_geometry, attention_leaf, leaf_dispatch, library_binding, library_op,
+                                           softmax_attention_leaf)
     if isinstance(impl, LibCall) and impl.impl == "program":
         import math
         from autokernel.codegen.program import _SpecEm, _param_size
@@ -691,13 +692,13 @@ def op_frag(g, ops, tilings, edges, impl=None):
                     KernelContract("tmpl", g.tensors[boundary].axes, "staged", bm // math.gcd(bm, M // source[0])))
         args.update(op=op.name, tiling=tiling, outputs=outputs, inputs=shapes, M=M, N=N, K=K, b_transpose=ba == na + ka,
                     t_per_block=M // g.mesh.world // bm, ch_t=M // g.mesh.world // bm // chunks,
-                    spec=dict(kind=op.kind, inputs=op.inputs, spec=op.spec))
+                    spec=library_binding(op))
         return Frag("op", (op.name,), Place(seg, (seg,), (seg,)), ins, outs,
                     LibCall(impl.impl, tuple(args.items()), tuple(asdict(contract).items())), None, buffers,
                     frozenset() if push else frozenset((op.inputs[0],)), (("mesh", g.mesh.dims), ("sms", args["nsm"])))
     args = dict(op=op.name, tiling=tiling, outputs=outputs,
-                spec=dict(kind=op.kind, inputs=op.inputs, spec=op.spec))
-    geometry = _causal_geometry(g, op, tiling) if op.kind in ("attention", "attention_bwd") else None
+                spec=library_binding(op))
+    geometry = _causal_geometry(g, op, tiling) if attention_leaf(op) else None
     if geometry == "cp_ranges":
         from autokernel.mesh.regions import owned
         from autokernel.runtime.dispatch import _attention_ranges, _cp_triplets
@@ -714,7 +715,7 @@ def op_frag(g, ops, tilings, edges, impl=None):
 
         args["regions"] = tuple(tuple((p.tensor, owned(g, p.layout, rank)) for p in ins[:2]) for rank in range(g.mesh.world))
         scratch = [(f"work:{j}", shape, "fp32") for j, (_, shape, dtype) in enumerate(outputs) if dtype != "fp32"]
-        if op.kind == "attention" and op.spec.get("norm", "softmax") == "softmax":
+        if softmax_attention_leaf(op):
             from autokernel.codegen.fold import normalized_fields
             from autokernel.mesh.partial import partial_contract
             from autokernel.mesh.serial import _attention_merge_shapes
@@ -819,7 +820,7 @@ def _peer_edge(g, tensor, src, dst, real, chunks, contract):
     tr = derive_transfer(g, tensor, src, dst)
     mode = "mcrs" if mc and tr.pattern == "reduce_scatter" else kind
     cap = mode_cap(mode)
-    if edge_layout(g, cap, tensor, dst) is None or not source_matches(g, cap, tensor, src) \
+    if edge_layout(g, cap, tensor, dst) is None or not source_matches.__wrapped__(g, cap, tensor, src) \
             or tr.pattern != cap.pattern or set(tr.group) != set(g.mesh.names):
         raise Illegal(f"{tensor}: {mode} requires {cap.pattern} over the whole mesh")
     sync = real.sync or "kernel"

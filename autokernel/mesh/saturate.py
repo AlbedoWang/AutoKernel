@@ -153,15 +153,19 @@ class EGraph:
             used.add(names[a])
         return names
 
-    def _class(self, reference, axes, dtype):
-        """The class of a value (its reference expression, free axes `axes` in storage order)."""
+    def _class(self, reference, axes, dtype, name=None):
+        """The class of a value (its reference expression, free axes `axes` in storage order); `name` for a leaf
+        graph tensor, which is its own class."""
         static = is_static(self.g, reference)
         key = ("static" if static else self.phase, dtype, self._signature(reference))
-        name = self._by_sig.get(key)
+        found = self._by_sig.get(key)
+        if found is not None:
+            return found
         if name is None:
             name = "E_" + hashlib.sha256(repr(key).encode()).hexdigest()[:16]
             if name in self.g.tensors:
                 raise ValueError(f"class name collides with graph tensor {name}")
+        if name not in self.classes:
             self.classes[name] = EClass(name, tuple(axes), dtype, reference, static)
             self._class_phases[name] = self.phase
             self._by_sig[key] = name
@@ -204,7 +208,7 @@ class EGraph:
         or an op without an expression)."""
         if t not in self.roots:
             axes = _leaf_axes(self.g, t)
-            self.roots[t] = self._class(Tensor(t, axes), axes, self.g.tensors[t].dtype)
+            self.roots[t] = self._class(Tensor(t, axes), axes, self.g.tensors[t].dtype, name=t)
             self._tensor_maps[t] = {a: a for a in axes}
         return self.roots[t]
 

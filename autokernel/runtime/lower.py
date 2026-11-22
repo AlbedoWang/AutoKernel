@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import math
 
+from autokernel.runtime.dispatch import attention_leaf, calib_key
 from autokernel.runtime.plan import Buffer, Plan, Task
 from autokernel.runtime.shapes import axis_dim, local_shape
 from autokernel.mesh.ir import Graph, Illegal, layout_of
@@ -1002,7 +1003,7 @@ class Lowering:
                 args["frag"] = frag_to_json(frag)
             if frag is not None and dict(frag.body.args).get("allocations"):
                 args["workspace"] = self.workspaces(frag, f"O:{n}")
-            if op.kind in ("attention", "attention_bwd") and (frag is None or
+            if attention_leaf(op) and (frag is None or
                     not {"cp_ranges", "regions"}.intersection(dict(frag.body.args))):
                 # Older attention fragments use operand layouts to recover context-parallel rows.
                 from autokernel.search.export import layout_to_json
@@ -1144,7 +1145,7 @@ class Lowering:
                     continue
                 # any other consumer reads the gathered buffer once every chunk has landed (event dependency)
             self.tasks.append(Task(f"O:{n}", "op", s, s, "sm", sorted(set(deps)), args,
-                                   calib_key=f"op:{op.kind}:{til.describe()}"))
+                                   calib_key=calib_key(op, til)))
         self.emit_until(self.S)
         self.producer_edges()
         for b in list(self.bufs.values()):

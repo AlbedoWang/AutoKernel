@@ -29,6 +29,25 @@ def library_op(g, op):
     return replace(op, kind=match.kind, inputs=match.inputs, spec=match.spec)
 
 
+def library_binding(op):
+    """The library call's binding (label, operands, spec) saved in its fragment (I1: the label is read here)."""
+    return dict(kind=op.kind, inputs=op.inputs, spec=op.spec)
+
+
+def attention_leaf(op):
+    """Whether a library op is an attention leaf (forward or backward)."""
+    return op.kind in ("attention", "attention_bwd")
+
+
+def softmax_attention_leaf(op):
+    return op.kind == "attention" and op.spec.get("norm", "softmax") == "softmax"
+
+
+def calib_key(op, tiling):
+    """The measured-price key of a library op (price/leaf: the library leaf table is keyed by the label)."""
+    return f"op:{op.kind}:{tiling.describe()}"
+
+
 def _saved_library_op(g, op, leaf):
     """Read the constructed argument binding, with support for older saved calls."""
     binding = dict(leaf.body.args).get("spec") if leaf is not None else None

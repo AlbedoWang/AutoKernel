@@ -93,13 +93,15 @@ def test_golden_variants():
     # the reduce over e now has no rsqrt factor inside it
     reds = [n for n in walk(y) if isinstance(n, Reduce) and n.axis == "e" and n.op == "sum"]
     assert any(all(not (isinstance(f, Unary) and f.fn == "rsqrt") for f in mul_factors(r.x)) for r in reds)
-    # LoRA: the re-associated form  sum_k X (sum_r A B)
+    # LoRA re-association and distributivity are graph-level choices (mesh/saturate.py: R1 / R3 between ops); the
+    # kernel default omits them, an explicit rule list still enumerates them
+    from autokernel.kernel.rewrite import RULES
     kg = _kg(SEEDS["lora"])
-    vs = enumerate_variants(kg.roots, depth=2, sizes=_sizes(kg), order=kg.order)
+    assert all("R-ASSOC" not in v.trace for v in enumerate_variants(kg.roots, depth=2, sizes=_sizes(kg), order=kg.order))
+    vs = enumerate_variants(kg.roots, rules=RULES, depth=2, sizes=_sizes(kg), order=kg.order)
     assert len(vs) >= 2 and any("R-ASSOC" in v.trace for v in vs)
-    # distributivity: sum_k X (A + B)
     kg = _kg(SEEDS["dist"])
-    vs = enumerate_variants(kg.roots, depth=1, sizes=_sizes(kg), order=kg.order)
+    vs = enumerate_variants(kg.roots, rules=RULES, depth=1, sizes=_sizes(kg), order=kg.order)
     assert any("R-DIST" in v.trace for v in vs)
     # causal attention keeps its mask under every rewrite
     kg = _kg(SEEDS["causal"])

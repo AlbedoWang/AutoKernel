@@ -238,15 +238,17 @@ def expand(g, space):
     direct = {}
     for name in sources:
         cls = eg.classes[name]
-        if name in out.tensors:
-            raise Illegal(f"extraction class name collides with graph tensor {name}")
-        out.tensors[name] = Tensor(name, cls.axes, cls.dtype)
         ref = cls.reference
-        if isinstance(ref, Read) and ref.name in g.tensors and ref.axes == cls.axes == g.tensors[ref.name].axes:
-            direct[name] = ref.name
-            sources[name].append(ref.name)
+        if name in out.tensors:
+            # a leaf graph tensor (input, parameter, state, an indexed leaf's output) is its own class and source
+            if not (isinstance(ref, Read) and ref.name == name and ref.axes == cls.axes == _leaf_axes(g, name)):
+                raise Illegal(f"extraction class name collides with graph tensor {name}")
+            direct[name] = name
+            sources[name].append(name)
             leaves.add(name)
-        elif cls.static:
+            continue
+        out.tensors[name] = Tensor(name, cls.axes, cls.dtype)
+        if cls.static:
             tensor = "resident_" + name
             out.tensors[tensor] = Tensor(tensor, cls.axes, cls.dtype, "state")
             layout = Layout(tensor, "mesh", tuple((u, R) for u in g.mesh.names))

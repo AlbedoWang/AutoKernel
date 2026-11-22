@@ -281,9 +281,9 @@ RULES = [
     Rule("R-SHIFT", r_shift_fwd, True, note="softmax max subtraction"),
     Rule("R-SHIFT-inv", r_shift_bwd, False, note="Mirage form: no max subtraction"),
     Rule("R-LSE", r_lse, True),
-    Rule("R-DEFER-out", r_defer_out, True, scope="graph", note="row scale after the contraction"),
-    Rule("R-DEFER-in", r_defer_in, True, scope="graph"),
-    Rule("R-FUBINI", r_fubini, True, scope="graph"),
+    Rule("R-DEFER-out", r_defer_out, True, note="row scale after the contraction (a normalization is a region atom, so this stays window-local)"),
+    Rule("R-DEFER-in", r_defer_in, True),
+    Rule("R-FUBINI", r_fubini, True),
     Rule("R-ASSOC", r_assoc, True, scope="graph", note="matmul re-association (LoRA / absorb)"),
     Rule("R-DIST", r_dist, True, scope="graph"),
     Rule("R-EXP2", r_exp2, True),
@@ -327,7 +327,7 @@ def symbolic_ok(orig, new, cache=None):
     return True
 
 
-def enumerate_variants(roots, rules=None, depth=3, cap=64, allow_unstable=False, frozen=(), verify=False,
+def enumerate_variants(roots, rules=None, depth=3, cap=64, allow_unstable=False, frozen=(), verify=True,
                        sizes=None, tie=None, order=None):
     """Canonical forms reachable in <= depth applications (<= cap). Defaults to kernel stability rules;
     numerical verification is an explicit option for legacy callers, not a proof used by mesh search."""
