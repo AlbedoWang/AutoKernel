@@ -260,6 +260,11 @@ class Lowering:
         if tuple(src.shape) != desc["source_shape"]:
             raise ValueError(f"{tr.tensor}: gather source shape differs from its constructed port")
         chunks, block_rows = desc["chunks"], desc["block_rows"]
+        if edge.steps is None or any(not p.region or not p.mover or not p.event or (not lib and p.event[0] == "copy")
+                                     for step in edge.steps.steps[0] for p in step.fetch):
+            from autokernel.mesh.steps import gather_program
+            edge = replace(edge, steps=gather_program(g, desc["transfer"], chunks, block_rows, signal=not lib))
+        saved_edge = frag_to_json(edge)
         stg = f"X:{tr.tensor}@{tr.dst}#{c0}:G"
         first = min(src.live[0], c0)
         self.edge_buffer(edge, "staging", stg, (first, c1), "staging")
@@ -273,43 +278,39 @@ class Lowering:
         # a graph input is never rewritten: the peer's block is always complete and never overwritten, so no
         # cross-rank barrier before the pulls and no step-end barrier for it
         static_src = src.init.startswith("input:")
-        if static_src:
-            bar = None
-            last = None
-        else:
+        bar, workspace = None, {}
+        if not static_src:
             bar = f"T:{stg}:bar"
             workspace = self.workspaces(edge, bar, {b.name for b in edge.buffers if b.name.startswith("barrier:")})
-            self.tasks.append(Task(bar, "barrier", c0, c0, "comm", deps, dict(kind="kernel", workspace=workspace),
-                                   calib_key="barrier:kernel"))
-            last = bar
-        for slot, row0, count, flag_index in desc["copies"]:
-            ci = flag_index % chunks
-            tid = f"T:{stg}:cp{slot}_{ci}"
-            self.tasks.append(Task(tid, "ce_chunk", c0, c0, "comm", ([last] if last else list(deps)),
-                                   dict(G=stg, peer_slot=slot, row0=row0, rows=count, block_rows=block_rows,
-                                        flags=fl, flag_index=flag_index, flag=not lib),
-                                   calib_key=f"copy:ce:{tr.tensor}:c{chunks}"))
-            last = tid
         cons_ops = [c for c in tr.consumers if not c.startswith("out:")]
         if desc["step_exec"] and cons_ops:
-            # one `steps` task at the first consumer runs the copies and its row-chunk GEMMs (runtime/step_exec.py): drop
-            # the per-chunk copies and the barrier just emitted; later consumers read G after that task
-            drop = {t.id for t in self.tasks if t.args.get("G") == stg and t.kind == "ce_chunk"} | ({bar} if bar else set())
-            self.tasks = [t for t in self.tasks if t.id not in drop]
+            # The first consumer runs the barrier and copies alongside its row-chunk GEMMs.
             pos = {n: i for i, n in enumerate(self.seq)}
             cons = min(cons_ops, key=lambda c: pos.get(c, 1 << 30))
             self.holders[tr.port] = (stg, f"O:{cons}", c0, tr.phase)
             self.streamed[tr.port] = dict(stg=stg, flags=fl, chunks=chunks, block_rows=block_rows, first_task=None,
                                                        last_task=None, c_last=c1, lib=True, chunk_tasks=[], static=static_src,
-                                                       steps=True, deps=deps, owner=cons, edge=frag_to_json(edge))
-            self.streamed[tr.port]["barrier_workspace"] = workspace if bar else {}
+                                                       steps=True, deps=deps, owner=cons, edge=saved_edge,
+                                                       barrier_workspace=workspace)
             self.uses_symm = True
             if not static_src:
                 self.symm_written = True
             return self.holders[tr.port]
+        if bar:
+            self.tasks.append(Task(bar, "barrier", c0, c0, "comm", deps, dict(kind="kernel", workspace=workspace),
+                                   calib_key="barrier:kernel"))
+        last, chunk_tasks = bar, []
+        for step in edge.steps.steps[0]:
+            if not step.fetch:
+                continue
+            slot, ci = divmod(step.s - chunks, chunks)
+            tid = f"T:{stg}:cp{slot}_{ci}"
+            self.tasks.append(Task(tid, "steps", c0, c0, "comm", [last] if last else list(deps),
+                                   dict(program="gather", frag=saved_edge, G=stg, flags=fl, peer_slot=step.s),
+                                   calib_key=f"copy:ce:{tr.tensor}:c{chunks}"))
+            chunk_tasks.append(tid)
+            last = tid
         self.holders[tr.port] = (stg, last, c0, tr.phase)
-        chunk_tasks = [t.id for t in self.tasks if t.kind == "ce_chunk" and t.args.get("G") == stg]
-        next(t for t in self.tasks if t.id == chunk_tasks[0]).args["edge"] = frag_to_json(edge)
         self.streamed[tr.port] = dict(stg=stg, flags=fl, chunks=chunks, block_rows=block_rows,
                                                    first_task=bar, last_task=last, c_last=c1, lib=lib,
                                                    chunk_tasks=chunk_tasks, static=static_src)
@@ -1369,7 +1370,7 @@ def summary(plan: Plan):
     from autokernel.runtime.alloc import allocate
     offs, arena, peak = allocate(plan.buffers, len(plan.segments))
     transfers = [t for t in plan.tasks if t.kind in ("coll", "xfer", "lam_ag")
-                 or (t.kind == "steps" and t.args.get("program") != "scatter"
+                 or (t.kind == "steps" and t.args.get("program") not in ("gather", "scatter")
                      and t.args.get("frag", {}).get("kind") == "xfer")]
     return dict(tasks=len(plan.tasks), colls=len(transfers), async_colls=sum(t.stream == "comm" for t in transfers), buffers=len(plan.buffers),
                 arena_GB={k: v / 1e9 for k, v in arena.items()}, peak_live_GB={k: v / 1e9 for k, v in peak.items()})

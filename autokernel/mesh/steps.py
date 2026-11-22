@@ -360,10 +360,10 @@ def _rank_pieces(g, tr, r):
     return sorted(by.items())
 
 
-def gather_program(g: Graph, tr, chunks=1, rows=0, mover="ce") -> StepProgram:
+def gather_program(g: Graph, tr, chunks=1, rows=0, mover="ce", *, signal=False) -> StepProgram:
     """a gather absorbed into its consumer (stream): every rank first works on its own rows (`chunks` steps, nothing
     to fetch), then on each foreign block in `chunks` pieces as they land.  rows: rows of the gathered tensor per
-    block (the work of one step covers rows // chunks of them)"""
+    block (the work of one step covers rows // chunks of them). Staged kernels consume flag events on arrival."""
     c = max(1, chunks)
     from autokernel.mesh.regions import nbytes, with_axis
     lead = g.tensors[tr.tensor].axes[0]
@@ -373,10 +373,14 @@ def gather_program(g: Graph, tr, chunks=1, rows=0, mover="ce") -> StepProgram:
         row = [Step(j, rows=rows // c) for j in range(c)]
         group = g.mesh.group(r, tr.group)
         for src, _ in sorted(_rank_pieces(g, tr, r), key=lambda p: (group.index(p[0]) - group.index(r)) % len(group)):
+            slot = group.index(src)
+            slot -= slot > group.index(r)
             for j in range(c):
                 region = moves[src, r]
                 region = with_axis(region, lead, sub_ranges(ranges_of(region, lead), j, c))
                 event = ("copy", r, len(row)) if mover == "ce" else None
+                if signal:
+                    event = ("flags", slot * c + j, 1)
                 piece = Piece(tr.tensor, (src,), r, nbytes(g, tr.tensor, region), region=region,
                               mover=mover, event=event)
                 row.append(Step(len(row), (piece,), rows=rows // c))

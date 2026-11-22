@@ -870,9 +870,11 @@ def edge_program(g, tensor, src, dst, real, chunks, contract):
         # Consumers keep their tile contracts in their own op fragments. The shared CE copies and flags depend
         # only on storage rows/chunks, so consumers with different legal GEMM tiles share this same body.
         contract = KernelContract("tmpl", g.tensors[tensor].axes, "staged")
+    program = (gather_program(g, tr, chunks, rows, signal=not library) if gather
+               else scatter_program(g, tr, chunks, rows))
     return Frag("xfer", key, Place(0, (0,), (0,)), (Port(src.tensor, src),),
                 (Port(tensor, dst, cap.mode_str(chunks)),), LibCall("edge", tuple(args.items()), tuple(asdict(contract).items())),
-                (gather_program if gather else scatter_program)(g, tr, chunks, rows), buffers, frozenset(),
+                program, buffers, frozenset(),
                 (("mesh", g.mesh.dims), ("dtype", dtype)))
 
 

@@ -5,7 +5,7 @@ import torch
 
 from autokernel.mesh.frag import frag_from_json
 from autokernel.runtime import lib
-from autokernel.runtime.sync import wait_value, write_value
+from autokernel.runtime.sync import wait_value, write_flag, write_value
 
 
 def _rows(region):
@@ -24,13 +24,16 @@ class StepExec:
             self._bind_serial(it.serials[task.id])
             return
         self.serial = None
-        self.push = False
+        self.edge_kind = None
         self.exchange = "edge" not in a
         if self.exchange:
             frag = frag_from_json(a["frag"])
             if frag.body.impl == "edge":
-                self.exchange, self.push = False, True
-                self._bind_push(frag)
+                self.exchange, self.edge_kind = False, a["program"]
+                if self.edge_kind == "gather":
+                    self._bind_gather(frag)
+                else:
+                    self._bind_push(frag)
             else:
                 self._bind_exchange(frag)
             return
@@ -197,6 +200,22 @@ class StepExec:
         peer, = piece.src
         r0, r1 = _rows(piece.region)
         it.buf[a["G"]][r0:r1].copy_(it.peer_buf[a["G"]][peer][r0:r1])
+        if piece.event[0] == "flags":
+            _, index, value = piece.event
+            write_flag(it.buf[a["flags"]], index, value)
+
+    def _bind_gather(self, edge):
+        it, a = self.it, self.t.args
+        program = edge.steps
+        hook = dict(edge.body.contract).get("hook")
+        if program is None or program.source != "gather" or hook not in ("staged", "rows"):
+            raise ValueError("row copy requires a constructed gather program")
+        piece, = program.steps[it.rank][a["peer_slot"]].fetch
+        event = "flags" if hook == "staged" else "copy"
+        if (piece.dst != it.rank or len(piece.src) != 1 or piece.mover != "ce"
+                or not piece.event or piece.event[0] != event):
+            raise ValueError("gather copy differs from its constructed mover or event")
+        self.piece = piece
 
     def _send(self, piece):
         it, a = self.it, self.t.args
@@ -300,8 +319,11 @@ class StepExec:
         if self.exchange:
             return self._exchange()
         serial = self.serial
-        if serial is None and self.push:
-            return self._push()
+        if serial is None:
+            if self.edge_kind == "gather":
+                return self._fetch(self.piece)
+            if self.edge_kind == "scatter":
+                return self._push()
         if serial is not None:
             if ins is None:
                 it, a = self.it, self.t.args
