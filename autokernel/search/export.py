@@ -172,13 +172,15 @@ def assignment_from_solution(p, sol) -> Assignment:
         asg.graph = graph_to_json(g)
     asg.modes = {op: dict(p.cands[ci].modes) for op, ci in sol["pick"].items()}
     from dataclasses import replace
-    from autokernel.search.mesh_problem import _selected_lifetimes
+    from autokernel.search.mesh_problem import _selected_lifetimes, _stream_copies, _stream_fragment
     ends = _selected_lifetimes(p, sol["real"], sol.get("keep", ()))
+    chosen = set(sol["pick"].values())
+    stream_copies = _stream_copies(p, chosen, set(sol["real"].values()) - {None})
     frags = []
     for key, xi in sol["real"].items():
         if xi is None or p.xfers[xi].frag is None:
             continue
-        frag = p.xfers[xi].frag
+        frag = _stream_fragment(p, xi, stream_copies)
         last = ends.get(xi, frag.key[-1])
         if last > frag.key[-1]:
             live = tuple(dict.fromkeys((*frag.place.live, *range(frag.place.seg, last + 1))))
@@ -196,7 +198,6 @@ def assignment_from_solution(p, sol) -> Assignment:
                          xf.c_first, p.needs[(t, "bwd", dst)]["segs"], p.phase_of_seg, phase="bwd")
         # This identity reads an existing materialization, not the tensor's producer-layout allocation.
         frags.append(replace(frag, body=replace(frag.body, args=(*frag.body.args, ("via_need", True)))))
-    chosen = set(sol["pick"].values())
     for ci in sorted(chosen):
         c = p.cands[ci]
         for f in c.edges:

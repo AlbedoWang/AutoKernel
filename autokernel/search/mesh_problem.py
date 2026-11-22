@@ -408,6 +408,51 @@ def _view_xfers(xfers, g, tr, phase, p_seg, first, last, phases, periodic, m, vi
                           last, p_seg, frag.place, tr, tr.describe(), via_need, frag=frag))
 
 
+def _stream_groups(p):
+    """Streams of the same physical source, in landing order, and producers that already alias it."""
+    groups, aliased = {}, {}
+    for i, xf in enumerate(p.xfers):
+        if xf.real.kind in ("fused_consumer:stream", "fused_consumer:stream_lib"):
+            groups.setdefault((xf.src, xf.p_seg), []).append(i)
+    if not groups:
+        return
+    for i, c in enumerate(p.cands):
+        for edge in c.edges:
+            key = (edge.outs[0].layout, c.seg)
+            if key in groups and edge.steps.source == "scatter" and dict(edge.body.args).get("output_alias"):
+                aliased.setdefault(key, []).append(i)
+    for key, indices in groups.items():
+        producers = aliased.get(key, ())
+        if producers or len({p.xfers[i].need_key() for i in indices}) > 1:
+            yield sorted(indices, key=lambda i: p.xfers[i].c_first), producers
+
+
+def _stream_copy_time(p, xf):
+    machine = p._transfer_args[0]
+    return 2 * bytes_local(p.g, xf.src) / (machine.memories["hbm"].peak * EW_EFF) + machine.launch("graph")
+
+
+def _stream_copies(p, candidates, transfers):
+    copies = set()
+    for group, aliased in _stream_groups(p):
+        occupied = not candidates.isdisjoint(aliased)
+        for i in group:
+            if i in transfers:
+                if occupied:
+                    copies.add(i)
+                occupied = True
+    return copies
+
+
+def _stream_fragment(p, index, copies):
+    xf = p.xfers[index]
+    if index not in copies or xf.frag is None:
+        return xf.frag
+    from autokernel.mesh.frag import _with_gather_source_copy
+    from autokernel.price.frag import _priced
+    return _priced(_with_gather_source_copy(p.g, xf.frag), _stream_copy_time(p, xf))
+
+
 # ----------------------------------------------------------------------------------------------- evaluation
 class Infeasible(Exception):
     pass
@@ -688,6 +733,7 @@ def _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail):
         if cons or d.get("forced"):
             active[key] = cons
     ends = _selected_lifetimes(p, real, keep)
+    stream_copies = _stream_copies(p, chosen_cands, chosen_xfers)
     selected_needs = {key: (i,) for key, i in real.items() if i is not None}
     peer_allocations = {owner for owner, _, guards in _serial_peer_allocations(p, chosen_cands, selected_needs, keep)
                         if all(guard in selected for guard in guards)}
@@ -745,6 +791,8 @@ def _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail):
             continue
         if x.real.kind.startswith("fused"):
             # its time is inside the consumer candidate; its staging is in the peer-accessed space, held for the step
+            if xi in stream_copies:
+                comp[x.c_first] += _stream_copy_time(p, x)
             b = sum(_ceil(b.bytes) for b in x.frag.buffers if not b.name.startswith("context:")) \
                 if x.frag is not None else _ceil(max(x.bytes_dst, alloc_bytes(g, x.src)))
             for s in range(S_):

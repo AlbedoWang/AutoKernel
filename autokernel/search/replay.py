@@ -9,7 +9,7 @@ from autokernel.mesh.ir import Illegal
 
 def replay(program, problem, sol, mem_model):
     from autokernel.runtime.alloc import PEER_SPACES, _ceil, allocate
-    from autokernel.search.mesh_problem import evaluate
+    from autokernel.search.mesh_problem import _stream_copies, _stream_fragment, evaluate
     from dataclasses import replace
 
     def identity(frag):
@@ -56,9 +56,11 @@ def replay(program, problem, sol, mem_model):
         c = problem.cands[i]
         if c.frag is not None:
             check_placement(c.frag, c.seg, c.seg, "sm")
-    for i in set(sol["real"].values()) - {None}:
+    selected = set(sol["real"].values()) - {None}
+    stream_copies = _stream_copies(problem, set(sol["pick"].values()), selected)
+    for i in selected:
         x = problem.xfers[i]
-        f = x.frag
+        f = _stream_fragment(problem, i, stream_copies)
         if f is None:
             continue
         call = dict(f.body.args)
@@ -68,6 +70,10 @@ def replay(program, problem, sol, mem_model):
             check_placement(f, x.place.seg, issue, stream)
         elif (x.real.kind != "ident" or "views" in call) and identity(f) not in found:
             raise Illegal(f"{f.key}: assembled program lost its selected fragment")
+        if i in stream_copies:
+            copies = [t for t in executed.get(identity(f), ()) if t.args.get("peer_slot") == 0]
+            if len(copies) != 1 or (copies[0].seg, copies[0].issue_seg, copies[0].stream) != (x.c_first, x.c_first, "sm"):
+                raise Illegal(f"{f.key}: streaming source copy is missing from its landing segment")
 
     nseg = len(program.segments)
     if nseg != len(problem.seq) or any(len(sol[field]) != nseg for field in ("comp", "comm", "mem", "t")):

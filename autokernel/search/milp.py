@@ -11,7 +11,8 @@ from autokernel.mesh.schedule import BLOCKING_KINDS, MEM_MODEL, _checked_statist
 from autokernel.price.frag import _cost, _priced
 from autokernel.runtime.alloc import _ceil
 from autokernel.search.mesh_problem import (
-    _serial_peer_allocations, _view_uses, async_segments, input_storage_conflicts, serial_input_conflicts, wait_conflicts,
+    _serial_peer_allocations, _stream_copy_time, _stream_groups, _view_uses, async_segments, input_storage_conflicts,
+    serial_input_conflicts, wait_conflicts,
 )
 
 US, GB = 1e6, 1e-9
@@ -225,6 +226,16 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
             (m.addGenConstrAnd if kind == "and" else m.addGenConstrOr)(v, list(unique.values()))
             booleans[key] = v
         return booleans[key]
+
+    for group, aliased in _stream_groups(p):
+        prior = [x[i] for i in aliased]
+        for i in group:
+            if prior:
+                occupied = combine("or", prior)
+                xf = p.xfers[i]
+                comp[xf.c_first] += _stream_copy_time(p, xf) * US * combine("and", [y[i], occupied])
+                prior = [occupied]
+            prior.append(y[i])
 
     uses = _view_uses(p, keep)
     reads = {}

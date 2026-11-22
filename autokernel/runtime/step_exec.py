@@ -209,7 +209,13 @@ class StepExec:
         it, a = self.it, self.t.args
         peer, = piece.src
         r0, r1 = _rows(piece.region)
-        it.buf[a["G"]][r0:r1].copy_(it.peer_buf[a["G"]][peer][r0:r1])
+        if "src" in a:
+            source = it.buf[a["src"]] if peer == it.rank else it.peer_buf[a["src"]][peer]
+            offset = peer * source.shape[0]
+            src = source[r0 - offset:r1 - offset]
+        else:
+            src = it.peer_buf[a["G"]][peer][r0:r1]
+        it.buf[a["G"]][r0:r1].copy_(src)
         if piece.event[0] == "flags":
             _, index, value = piece.event
             write_flag(it.buf[a["flags"]], index, value)
@@ -221,9 +227,10 @@ class StepExec:
         if program is None or program.source != "gather" or hook not in ("staged", "rows"):
             raise ValueError("row copy requires a constructed gather program")
         piece, = program.steps[it.rank][a["peer_slot"]].fetch
-        event = "flags" if hook == "staged" else "copy"
+        local = piece.src == (it.rank,)
+        event = "flags" if hook == "staged" and not local else "copy"
         if (piece.dst != it.rank or len(piece.src) != 1 or piece.mover != "ce"
-                or not piece.event or piece.event[0] != event):
+                or not piece.event or piece.event[0] != event or (local and "src" not in a)):
             raise ValueError("gather copy differs from its constructed mover or event")
         self.piece = piece
 

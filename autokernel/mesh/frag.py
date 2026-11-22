@@ -770,6 +770,22 @@ def _peer_edge(g, tensor, src, dst, real, chunks, contract):
 
 
 @_runtime_buffers
+def _with_gather_source_copy(g, frag):
+    """Have a gather with a separate source holder fill its own slot before row work."""
+    from autokernel.mesh.regions import nbytes, owned
+    from autokernel.mesh.steps import Piece
+
+    steps = {}
+    src = frag.ins[0].layout
+    tensor = frag.outs[0].tensor
+    for rank, (first, *rest) in frag.steps.steps.items():
+        region = owned(g, src, rank)
+        piece = Piece(tensor, (rank,), rank, nbytes(g, tensor, region), region=region,
+                      mover="ce", event=("copy", rank, first.s))
+        steps[rank] = (replace(first, fetch=(piece,)), *rest)
+    return replace(frag, steps=replace(frag.steps, steps=steps))
+
+
 def edge_program(g, tensor, src, dst, real, chunks, contract):
     """Construct absorbed transfers. Placement is bound when their consumers are selected.
 
@@ -909,10 +925,13 @@ def _step_work(g, leaf, edge):
     for rank, row in program.steps.items():
         bound = []
         for st in row:
-            pieces = (*st.fetch, *st.deliver)
+            fetches = st.fetch
+            if gather and st.s == 0 and fetches and fetches[0].src == (rank,):
+                fetches = ()  # The transfer task fills the complete own slot before any chunk runs.
+            pieces = (*fetches, *st.deliver)
             if len(pieces) > 1 or any(p.tensor != tensor for p in pieces):
                 raise Illegal(f"{leaf.key}: row step needs at most one piece of {tensor}")
-            peer = pieces[0].src[0] if st.fetch else pieces[0].dst if st.deliver else rank
+            peer = pieces[0].src[0] if fetches else pieces[0].dst if st.deliver else rank
             region = owned(g, shard, peer)
             ranges = ranges_of(pieces[0].region, lead) if pieces and pieces[0].region else sub_ranges(
                 ranges_of(region, lead), st.s % program.chunks, program.chunks)
@@ -924,7 +943,7 @@ def _step_work(g, leaf, edge):
             region = with_axis(region, lead, ranges)
             # Old saved edges have byte counts and peers only. Bind their missing addresses once on import.
             fetch, deliver = [], []
-            for p in st.fetch:
+            for p in fetches:
                 fetch.append(replace(p, region=p.region or region, mover=p.mover or "ce",
                                      event=p.event or ("copy", rank, st.s)))
             for p in st.deliver:

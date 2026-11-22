@@ -239,19 +239,18 @@ class Lowering:
         raise Illegal(f"{tr.tensor}: missing token-order routing index {tensor} by segment {landing}")
 
     def fused_stream(self, tr: Transfer, p, sb, stask, lib=False):
-        """all-gather fused into the consumer kernels: the gathered buffer G lives in symmetric memory; the
-        producer writes its own block into G's own slot (the source buffer becomes a view of G); the peers'
-        blocks are CE-copied in chunks into their slots (one mem-op flag per chunk); consumer GEMMs read G and
-        spin on the flags of foreign blocks; other consumers read G after the last chunk landed."""
+        """Bind a row gather whose destination G lives in symmetric memory.
+
+        The first gather can own the producer's block. A gather with a separate source holder copies its own block
+        before launching the consumer, then uses the same source holder on each peer for the chunked fetches.
+        """
         g = self.g
         if p.kind != "all_gather" or axis_dim(g, tr.tensor, p.axis) != 0 or p.dist != "block":
             raise RuntimeError(f"fused stream realization needs a leading-axis block all-gather: {tr.rs.describe()}")
         c0, c1 = min(tr.c_segs), max(tr.c_segs)
         src = self.bufs[sb]
-        if src.alias:
-            raise RuntimeError(f"{sb} already aliased")
         from dataclasses import replace
-        from autokernel.mesh.frag import KernelContract, edge_program, frag_to_json
+        from autokernel.mesh.frag import KernelContract, _with_gather_source_copy, edge_program, frag_to_json
         edge = tr.frag or edge_program(g, tr.tensor, tr.src, tr.dst, tr.real, tr.real.chunks,
                                        KernelContract("lib" if lib else "tmpl", g.tensors[tr.tensor].axes,
                                                       "rows" if lib else "staged"))
@@ -265,20 +264,34 @@ class Lowering:
             raise ValueError(f"{tr.tensor}: gather source shape differs from its constructed port")
         chunks, block_rows = desc["chunks"], desc["block_rows"]
         if edge.steps is None or any(not p.region or not p.mover or not p.event or (not lib and p.event[0] == "copy")
-                                     for step in edge.steps.steps[0] for p in step.fetch):
+                                     for step in edge.steps.steps[0][chunks:] for p in step.fetch):
             from autokernel.mesh.steps import gather_program
             edge = replace(edge, steps=gather_program(g, desc["transfer"], chunks, block_rows, signal=not lib))
+        if src.alias and tr.frag is None:
+            edge = _with_gather_source_copy(g, edge)
+        source_copy = bool(edge.steps.steps[0][0].fetch)
         saved_edge = frag_to_json(edge)
         stg = f"X:{tr.tensor}@{tr.dst}#{c0}:G"
-        first = min(src.live[0], c0)
+        first = c0 if source_copy else min(src.live[0], c0)
         self.edge_buffer(edge, "staging", stg, (first, c1), "staging")
-        src.alias = (stg, "rank_block", block_rows)
-        src.space = "symm"
-        self.touch(sb, src.live[1])                 # G lives as long as the aliased source is read
+        if not source_copy:
+            if src.alias:
+                raise Illegal(f"{sb}: multiple gather fragments claim the source's rank-block alias")
+            src.alias = (stg, "rank_block", block_rows)
+            src.space = "symm"
+            self.touch(sb, src.live[1])            # G lives as long as the aliased source is read
         fl = f"F:{tr.tensor}@{tr.dst}#{c0}"
         self.edge_buffer(edge, "flags", fl, (c0, c1), "flags")
         self.touch(sb, c1)
         deps = [stask] if stask else []
+        binding = dict(program="gather", frag=saved_edge, G=stg, flags=fl)
+        own = None
+        if source_copy:
+            own = f"T:{stg}:own"
+            binding["src"] = sb
+            self.tasks.append(Task(own, "steps", c0, c0, "sm", deps, dict(binding, peer_slot=0),
+                                   calib_key=f"copy:local:{tr.tensor}"))
+            deps = [own]
         # a graph input is never rewritten: the peer's block is always complete and never overwritten, so no
         # cross-rank barrier before the pulls and no step-end barrier for it
         static_src = src.init.startswith("input:")
@@ -295,7 +308,7 @@ class Lowering:
             self.streamed[(*tr.port, stg)] = dict(stg=stg, flags=fl, chunks=chunks, block_rows=block_rows, first_task=None,
                                                        last_task=None, c_last=c1, lib=True, chunk_tasks=[], static=static_src,
                                                        steps=True, deps=deps, owner=cons, edge=saved_edge,
-                                                       barrier_workspace=workspace)
+                                                       barrier_workspace=workspace, source=sb if source_copy else None)
             self.uses_symm = True
             if not static_src:
                 self.symm_written = True
@@ -303,20 +316,21 @@ class Lowering:
         if bar:
             self.tasks.append(Task(bar, "barrier", c0, c0, "comm", deps, dict(kind="kernel", workspace=workspace),
                                    calib_key="barrier:kernel"))
-        last, chunk_tasks = bar, []
-        for step in edge.steps.steps[0]:
+        first_task = bar or own
+        last, chunk_tasks = first_task, []
+        for step in edge.steps.steps[0][chunks:]:
             if not step.fetch:
                 continue
             slot, ci = divmod(step.s - chunks, chunks)
             tid = f"T:{stg}:cp{slot}_{ci}"
             self.tasks.append(Task(tid, "steps", c0, c0, "comm", [last] if last else list(deps),
-                                   dict(program="gather", frag=saved_edge, G=stg, flags=fl, peer_slot=step.s),
+                                   dict(binding, peer_slot=step.s),
                                    calib_key=f"copy:ce:{tr.tensor}:c{chunks}"))
             chunk_tasks.append(tid)
             last = tid
         self.holders[tr.port] = (stg, last, c0, tr.phase)
         self.streamed[(*tr.port, stg)] = dict(stg=stg, flags=fl, chunks=chunks, block_rows=block_rows,
-                                                   first_task=bar, last_task=last, c_last=c1, lib=lib,
+                                                   first_task=first_task, last_task=last, c_last=c1, lib=lib,
                                                    chunk_tasks=chunk_tasks, static=static_src, edge=saved_edge)
         self.uses_symm = True
         if not static_src:
@@ -1016,6 +1030,8 @@ class Lowering:
                     # the program as one task (runtime/step_exec.py): copies on its side stream, row-chunk GEMMs here
                     args.update(program="gather", G=sd["stg"], chunks=sd["chunks"], block_rows=sd["block_rows"],
                                 static=sd["static"], edge=sd["edge"], barrier_workspace=sd["barrier_workspace"])
+                    if sd["source"] is not None:
+                        args["src"] = sd["source"]
                     if frag is None or frag.steps is None:
                         if self.constructed:
                             raise Illegal(f"{n}: saved gather is missing its work program")
