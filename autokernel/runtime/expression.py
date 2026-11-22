@@ -11,7 +11,16 @@ TORCH_DT = {"bf16": torch.bfloat16, "fp16": torch.float16, "fp32": torch.float32
 
 
 def evaluate(g, root, values, output_axes, device="cuda"):
-    """Named-axis torch evaluation for initialization; contractions use einsum without product-sized temporaries."""
+    """Evaluate a resident definition from operands in their declared storage precision."""
+    def read(name):
+        value = values[name]
+        return value.to(device=device, dtype=TORCH_DT.get(g.tensors[name].dtype, value.dtype))
+
+    return _evaluate(g, root, read, output_axes, device)
+
+
+def _evaluate(g, root, read, output_axes, device="cuda"):
+    """Evaluate named axes in torch, using einsum for contractions and the caller's operand values."""
     cache, tensors = {}, {}
 
     def align(value, axes, order):
@@ -26,8 +35,7 @@ def evaluate(g, root, values, output_axes, device="cuda"):
         if isinstance(node, Tensor):
             if node.name not in tensors:
                 tensor = g.tensors[node.name]
-                value = values[node.name]
-                value = value.to(device=device, dtype=TORCH_DT.get(tensor.dtype, value.dtype))
+                value = read(node.name).to(device)
                 if value.is_floating_point():
                     value = value.float()
                 storage = tuple(p for a in tensor.axes for p in g.leaf_axes(a))
@@ -38,7 +46,7 @@ def evaluate(g, root, values, output_axes, device="cuda"):
         elif isinstance(node, Reduce):
             if node.op == "sum":
                 bound, operand = [], node
-                while isinstance(operand, Reduce) and operand.op == "sum":
+                while isinstance(operand, Reduce) and operand.op == "sum" and operand.axis not in bound:
                     bound.append(operand.axis)
                     operand = operand.x
                 factors = [rec(f) for f in mul_factors(operand)]
@@ -113,7 +121,7 @@ def evaluate(g, root, values, output_axes, device="cuda"):
 
     value, axes = rec(root)
     if set(axes) != set(output_axes):
-        raise ValueError(f"resident expression axes {axes} differ from its storage axes {output_axes}")
+        raise ValueError(f"expression axes {axes} differ from its storage axes {output_axes}")
     return align(value, axes, output_axes)
 
 

@@ -1,8 +1,8 @@
 """G5 for plans too large for a single-GPU reference of the whole step (70B models, a training step, a MoE model): every
 computing task checked on its own.  One eager step; around each task that computes ops (a library op, a generated
 kernel or kernel program, a serial / step program) every rank's buffers of the task's inputs (before it) and outputs
-(after it) are assembled into global tensors (partial dims summed over their group); rank 0 runs the task's ops in fp32
-on the assembled inputs (runtime/lib.run_op, library kernels only) and compares with the assembled outputs.  Memory is
+(after it) are assembled into global tensors (partials merged over their group); rank 0 runs the task's ops in fp32
+on the assembled inputs with library or torch references and compares with the assembled outputs. Memory is
 one task's global tensors, not the step's; errors do not accumulate through the layers (each op starts from what the
 plan computed).  The transfers between tasks are checked too ("edge" rows): an input assembled before a task is compared
 with the value its producing task's output assembled to (a fixed sample of the global tensor), a parameter or step input
@@ -12,7 +12,7 @@ A task whose global tensors do not fit on rank 0 next to the plan (a 70B decode 
 checked on a slice of an axis its ops never mix (attention: the batch x KV-head axis every operand carries; einsum /
 elementwise: an output axis; rowwise: an output axis that is not the reduced one): only that slice of every tensor
 holding the axis is assembled ("sliced" rows; its transfers are not compared with full-tensor samples).
-Not checked (counted): ops whose buffers are routed (MoE dispatch rows), lse-coupled partials or not region-assembled,
+Not checked (counted): ops whose buffers are routed (MoE dispatch rows) or cannot be assembled from regions,
 optimizer updates, tasks too large even as the smallest slice. Row-chunked library programs are checked from
 the first chunk's input boundary through the last chunk's completed output boundary.
 usage: torchrun --nproc_per_node=8 -m autokernel.tools.check_ops --plan p.json [--tol 3e-2] [--out rows.jsonl]"""
@@ -100,27 +100,64 @@ def place(out, want, oj, part):
         RegionCopy(want, cut).put(out, RegionCopy(oj, cut).take(dense))
 
 
+def _reference_op(g, op, operands):
+    from autokernel.mesh.ir import Unsupported
+    from autokernel.mesh.semantics import _leaf_axes
+    from autokernel.runtime.dispatch import library_op
+    from autokernel.runtime.expression import _evaluate
+    from autokernel.runtime.lib import _run_bound_op
+
+    try:
+        bound = library_op(g, op)
+    except Unsupported:
+        if not op.roots:
+            raise
+        outputs = {}
+        for name in op.outputs:
+            axes = _leaf_axes(g, name, op)
+            shape = tuple(g.axes[a].size for a in g.tensors[name].axes)
+            outputs[name] = _evaluate(g, op.roots[name], operands.__getitem__, axes).reshape(shape)
+        return outputs
+    return _run_bound_op(g, bound, operands)
+
+
 def slice_axis(g, ops):
-    """an axis the task's ops never mix, so a slice of it is checked on its own; None if there is none.  Attention: an
-    axis of every operand (batch x KV head); einsum (plain) / elementwise: an output axis; rowwise: an output axis other
-    than the reduced last axis of the row input"""
+    """An output axis whose elements can be checked on a slice without changing the expression."""
+    from autokernel.kernel.expr import Concat, Mask, Reduce, Restrict, Tensor, walk
+    from autokernel.mesh.semantics import _leaf_axes
+
+    def leaves(a):
+        return set(g.leaf_axes(a))
+
     common = None
     for op in ops:
-        outs = [set(g.tensors[o].axes) for o in op.outputs]
-        if op.kind == "attention":
-            s = set.intersection(*[set(g.tensors[i].axes) for i in op.inputs], *outs)
-        elif (op.kind == "einsum" and not op.spec.get("fn")) or op.kind == "elementwise":
-            s = set.intersection(*outs)
-        elif op.kind == "rowwise":
-            s = set.intersection(*outs) - {g.tensors[op.inputs[0]].axes[-1]}
-        else:
+        if not op.roots:
             return None
+        unsafe = set()
+        for node in walk(op.roots.values()):
+            if isinstance(node, Reduce):
+                unsafe.update(leaves(node.axis))
+            elif isinstance(node, Mask):
+                unsafe.update(leaves(node.row_axis) | leaves(node.col_axis))
+            elif isinstance(node, Concat):
+                unsafe.update(leaves(node.axis))
+                for a, _ in node.parts:
+                    unsafe.update(leaves(a))
+            elif isinstance(node, Restrict):
+                unsafe.update(leaves(node.axis) | leaves(node.part))
+            elif isinstance(node, Tensor) and node.name in g.tensors:
+                for storage, logical in zip(_leaf_axes(g, node.name), node.axes):
+                    if storage != logical:
+                        unsafe.update(leaves(storage) | leaves(logical))
+        for o in op.outputs:
+            for storage, logical in zip(_leaf_axes(g, o), _leaf_axes(g, o, op)):
+                if storage != logical:
+                    unsafe.update(leaves(storage) | leaves(logical))
+        s = {a for a in set.intersection(*(set(g.tensors[o].axes) for o in op.outputs)) if not leaves(a) & unsafe}
         common = s if common is None else common & s
     if not common:
         return None
     # an axis sharing leaf parts with another axis of an operand (a composite's part used on its own) is not cut
-    def leaves(a):
-        return set(g.axes[a].parts or (a,))
     used = {a for op in ops for t in list(op.inputs) + list(op.outputs) for a in g.tensors[t].axes}
     common = {x for x in common if not any(a != x and leaves(a) & leaves(x) for a in used)}
     if not common:
@@ -373,7 +410,7 @@ def main():
                     a_ = {i: v.float() if v.is_floating_point() else v for i, v in a_.items()}   # fp32 when it fits
                 else:
                     ref_lowp[0] += 1                                     # bf16 operands, the libraries' fp32 accumulation
-                env.update(lib.run_op(gr, op, a_))
+                env.update(_reference_op(gr, op, a_))
                 del a_
         except torch.OutOfMemoryError:                                 # the reference did not fit after all: not checked
             skipped["ref_oom"] += 1
@@ -399,7 +436,7 @@ def main():
             try:
                 low = dict(env0)
                 for op in ops:
-                    low.update(lib.run_op(gr, op, {i: low[i] for i in op.inputs}))
+                    low.update(_reference_op(gr, op, {i: low[i] for i in op.inputs}))
                 for tn in res:
                     if tn in low:
                         drift[tn] = _rel(low[tn].reshape(got[tn].shape), env[tn].reshape(got[tn].shape))
