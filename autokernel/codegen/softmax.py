@@ -1,8 +1,12 @@
 """T6: a KProg stage with SS scores, row contract updates and RS value contraction."""
 from __future__ import annotations
 
+import math
+
 from autokernel.codegen.fold import guard_expr, scale_expr
 from autokernel.codegen.mma_sync import staged_waits
+
+TMA_ALIGNMENT = 1024
 
 
 def match(program, flat, shapes, uses, index):
@@ -115,6 +119,43 @@ def match(program, flat, shapes, uses, index):
                 max=index[id(mx)], den=index[id(den)], acc=index[id(acc)])
 
 
+def with_tma(selected, program, flat):
+    if selected is None:
+        return None
+    s, stage, sizes = selected, program.stages[0], program.kg.axes
+    maps = []
+    for i, row, feature, rows, width in zip(
+            s["loads"], (s["row"], s["rk"], s["rk"]), (s["rd"], s["rd"], s["col"]),
+            (s["M"], s["K"], s["K"]), (s["D"], s["D"], s["N"])):
+        st = flat[i]
+        axes = tuple(a for a in st.attr["axes"] if sizes[a] != 1 or a in (row, feature))
+        if axes[-1] != feature or sizes[feature] % width:
+            return None
+        r = axes.index(row)
+        middle, leading = axes[r + 1:-1], axes[:r]
+        dims = (sizes[feature], math.prod(sizes[a] for a in middle),
+                sizes[row], math.prod(sizes[a] for a in leading))
+        if max(dims) >= 2**31 or 2 * math.prod(dims[:3]) >= 2**40:
+            return None
+        maps.append(dict(tensor=st.attr["tensor"], dims=dims, row=row, feature=feature,
+                         middle=middle, leading=leading, rows=rows, width=width))
+    depth = min(stage.pipeline, stage.extent // stage.tile)
+    # SX is already 128-byte aligned. Reserve the maximum padding to a SW128 origin.
+    scratch = TMA_ALIGNMENT - 128 + 2 * s["M"] * s["D"] + depth * s["stage_bytes"] + 8 * (depth + 1)
+    return dict(s, tma_loads=tuple(maps), depth=depth, scratch=scratch)
+
+
+def bind(selected, inputs, rotation_tile):
+    lines = []
+    if rotation_tile > 1:
+        lines.append(f"if (p.rot % {rotation_tile}) return (int)cudaErrorInvalidValue;")
+    for i, desc in enumerate(selected["tma_loads"]):
+        dims = ", ".join(f"{n}ULL" for n in desc["dims"])
+        src = inputs.index(desc["tensor"])
+        lines.append(f"if (int rc = ak::make_online_map(&p.tma_online[{i}], p.in[{src}], {dims}, {desc['rows']})) return rc;")
+    return " ".join(lines)
+
+
 def emit_stage(em, selected, stage, outer, start, ind):
     flat = list(em.P.all_stmts())
     M, K, D, N, wgs = (selected[n] for n in ("M", "K", "D", "N", "wgs"))
@@ -125,6 +166,10 @@ def emit_stage(em, selected, stage, outer, start, ind):
     g = flat[selected["max"]].attr.get("g", "exp")
     loopvar = f"q_{rk}"
     ctx = type(outer)(dict(outer.chunk, **{rk: K}), dict(outer.loopvar, **{rk: loopvar}))
+    waits = dict(selected["waits"])
+    q_load, k_load, v_load = selected["loads"]
+    tma = selected.get("tma_loads")
+    depth = selected["depth"]
 
     def fill(i, shared, a, b, width, n, ctx, j):
         wi = waits.get(i)
@@ -142,6 +187,37 @@ def emit_stage(em, selected, stage, outer, start, ind):
         em.emit(f"const int c_{a} = e / {width}, c_{b} = e % {width};", j + 1)
         em.emit(f"{shared}(c_{a}, c_{b}) = static_cast<const Elem*>(p.in[{em.inputs.index(name)}])[{' + '.join(terms)}];",
                 j + 1)
+        em.emit("}", j)
+
+    def transfer(map_index, load, dst, barrier, ctx, j):
+        wait = waits.get(load)
+        if wait is not None:
+            em.wait_copy(flat[wait], ctx, j)
+            em.emit("ak::fence_proxy_async_global();", j)
+        desc = tma[map_index]
+
+        def flatten(axes):
+            stride, terms = 1, []
+            for a in reversed(axes):
+                terms.append(f"{stride}LL * ({em.offset_var(a, ctx)})")
+                stride *= em.sizes[a]
+            return " + ".join(terms) or "0"
+
+        coords = ", ".join((em.offset_var(desc["feature"], ctx), flatten(desc["middle"]),
+                            em.offset_var(desc["row"], ctx), flatten(desc["leading"])))
+        em.emit(f"ak::load_online_tile<{desc['rows']}, {desc['width']}>({dst}, &p.tma_online[{map_index}], {barrier}, {coords});", j)
+
+    def position(it):
+        offset = f"({it} + p.rot) % {stage.extent}" if rk in em.rotate else it
+        return f"const long long {loopvar} = {start} + ({offset});"
+
+    def prefetch(it, slot, j):
+        em.emit("{", j)
+        em.emit(position(it), j + 1)
+        barrier = f"&bar[{slot}]"
+        em.emit(f"ak::mbar_expect_tx({barrier}, {selected['stage_bytes']});", j + 1)
+        transfer(1, k_load, f"slab.k[{slot}]", barrier, ctx, j + 1)
+        transfer(2, v_load, f"slab.v[{slot}]", barrier, ctx, j + 1)
         em.emit("}", j)
 
     def coords(grid, axis, i, j):
@@ -169,18 +245,20 @@ def emit_stage(em, selected, stage, outer, start, ind):
     em.emit("{", ind)
     j = ind + 1
     em.emit("using namespace cute;", j)
-    em.emit(f"using Tile = ak::OnlineSoftmaxTile<{M}, {K}, {D}, {N}, {wgs}>;", j)
-    em.emit("using Elem = Tile::Element; auto& slab = *reinterpret_cast<Tile::Storage*>(SX);", j)
+    em.emit(f"using Tile = ak::OnlineSoftmaxTile<{M}, {K}, {D}, {N}, {wgs}, {depth if tma else 0}>;", j)
+    if tma:
+        mask = TMA_ALIGNMENT - 1
+        em.emit(f"auto* storage = reinterpret_cast<unsigned char*>((uintptr_t(SX) + {mask}) & ~uintptr_t({mask}));", j)
+    else:
+        em.emit("auto* storage = SX;", j)
+    em.emit("using Elem = Tile::Element; auto& slab = *reinterpret_cast<Tile::Storage*>(storage);", j)
     em.emit("auto sq = make_tensor(make_smem_ptr(slab.q), Tile::QLayout{});", j)
-    em.emit("auto sk = make_tensor(make_smem_ptr(slab.k), Tile::KLayout{});", j)
-    em.emit("auto sv = make_tensor(make_smem_ptr(slab.v), Tile::VLayout{});", j)
     em.emit("Tile::ScoreMma qk; Tile::ValueMma pv;", j)
     em.emit("auto tqk = qk.get_thread_slice(threadIdx.x); auto tpv = pv.get_thread_slice(threadIdx.x);", j)
     em.emit("auto id_qk = make_identity_tensor(take<0, 2>(Tile::ScoreShape{}));", j)
     em.emit("auto id_pv = make_identity_tensor(take<0, 2>(Tile::ValueShape{}));", j)
     em.emit("auto cqk = tqk.partition_C(id_qk); auto cpv = tpv.partition_C(id_pv);", j)
-    em.emit("auto qa = tqk.make_fragment_A(tqk.partition_A(sq)); auto kb = tqk.make_fragment_B(tqk.partition_B(sk));", j)
-    em.emit("auto vb = tpv.make_fragment_B(tpv.partition_B(sv));", j)
+    em.emit("auto qa = tqk.make_fragment_A(tqk.partition_A(sq));", j)
     em.emit("auto output = partition_fragment_C(pv, take<0, 2>(Tile::ValueShape{}));", j)
     em.emit(f"static_assert(decltype(size<0>(output))::value == {N // 2} && decltype(size(output))::value == {N // 2});", j)
     for a in selected["batch"]:
@@ -199,17 +277,36 @@ def emit_stage(em, selected, stage, outer, start, ind):
     rhs = em.ref(acc) if acc.name in seeded else em.lit(init[acc.name])
     em.emit(f"output(i) = {rhs};", j + 1)
     em.emit("}", j)
-    waits = dict(selected["waits"])
-    q_load, k_load, v_load = selected["loads"]
-    fill(q_load, "sq", row, rd, D, M * D, outer, j)
-    offset = f"(it + p.rot) % {stage.extent}" if rk in em.rotate else "it"
+    if tma:
+        em.emit("auto* bar = reinterpret_cast<uint64_t*>(storage + sizeof(Tile::Storage));", j)
+        em.emit("if (threadIdx.x == 0) {", j)
+        em.emit(f"for (int s = 0; s <= {depth}; ++s) ak::mbar_init(&bar[s], 1);", j + 1)
+        em.emit("ak::fence_mbar_init();", j + 1)
+        em.emit(f"ak::mbar_expect_tx(&bar[{depth}], {2 * M * D});", j + 1)
+        transfer(0, q_load, "slab.q", f"&bar[{depth}]", outer, j + 1)
+        em.emit(f"for (int pf = 0; pf < {depth}; ++pf)", j + 1)
+        prefetch(f"(pf * {K}LL)", "pf", j + 1)
+        em.emit("}", j)
+        # Initialization must be visible to consumer threads before they test the phase.
+        em.sync(j)
+        em.emit(f"ak::mbar_wait(&bar[{depth}], 0);", j)
+    else:
+        fill(q_load, "sq", row, rd, D, M * D, outer, j)
     em.emit(f"for (long long it = 0; it < {stage.extent}; it += {K}) {{", j)
     b = j + 1
-    em.emit(f"const long long {loopvar} = {start} + ({offset});", b)
-    fill(k_load, "sk", rk, rd, D, K * D, ctx, b)
-    fill(v_load, "sv", col, rk, K, N * K, ctx, b)
-    em.emit("ak::fence_proxy_async_smem();", b)
-    em.sync(b)
+    em.emit(position("it"), b)
+    if tma:
+        em.emit(f"const int slot = (it / {K}) % {depth};", b)
+        em.emit(f"ak::mbar_wait(&bar[slot], (it / {K * depth}) & 1);", b)
+    slot = "slot" if tma else "0"
+    em.emit(f"auto sk = make_tensor(make_smem_ptr(slab.k[{slot}]), Tile::KLayout{{}});", b)
+    em.emit(f"auto sv = make_tensor(make_smem_ptr(slab.v[{slot}]), Tile::VLayout{{}});", b)
+    em.emit("auto kb = tqk.make_fragment_B(tqk.partition_B(sk)); auto vb = tpv.make_fragment_B(tpv.partition_B(sv));", b)
+    if not tma:
+        fill(k_load, "sk", rk, rd, D, K * D, ctx, b)
+        fill(v_load, "sv", col, rk, K, N * K, ctx, b)
+        em.emit("ak::fence_proxy_async_smem();", b)
+        em.sync(b)
     em.emit("auto scores = partition_fragment_C(qk, take<0, 2>(Tile::ScoreShape{}));", b)
     em.emit("auto prob = tpv.make_fragment_A(tpv.partition_A(id_qk));", b)
     em.emit(f"static_assert(decltype(size<0>(scores))::value == {K // 2} && decltype(size(scores))::value == {K // 2});", b)
@@ -256,7 +353,13 @@ def emit_stage(em, selected, stage, outer, start, ind):
     em.emit("#pragma unroll", b)
     em.emit("for (int i = 0; i < size(output); ++i) if (maximum[(i / 2) & 1] == -INFINITY) output(i) = 0.f;", b)
     em.sync(b)
+    if tma:
+        next_tile = f"(it + {K * depth})"
+        em.emit(f"if (threadIdx.x == 0 && {next_tile} < {stage.extent})", b)
+        prefetch(next_tile, "slot", b)
     em.emit("}", j)
+    if tma:
+        em.emit(f"if (threadIdx.x == 0) for (int s = 0; s <= {depth}; ++s) ak::mbar_inval(&bar[s]);", j)
     em.emit("#pragma unroll", j)
     em.emit("for (int i = 0; i < size(output); ++i) {", j)
     coords("cpv", col, "i", j + 1)

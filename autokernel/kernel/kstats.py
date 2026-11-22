@@ -609,12 +609,23 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
         count = s.extent // s.tile
         trip = repeats * count
         q, k, v = (flat[i] for i in c["loads"])
+        tma = "tma_loads" in c
+        kv_operands = []
         for st, n, it in ((q, M * D, repeats), (k, K * D, trip), (v, N * K, trip)):
             name, axes = st.attr["tensor"], tuple(st.attr["axes"])
             operands.append(Operand(name, axes, 2, "smem" if st is q else "streamed", n, n * it,
                                     math.prod(kg.axes[a] for a in axes)))
+            if tma and st is not q:
+                kv_operands.append((len(operands) - 1, 2 * n))
+                continue
             record("LOAD", units, it, n, loaded=2 * n, smem_bytes=2 * n, tile="T6")
             rows[-1]["operand"] = len(operands) - 1
+            if tma:
+                rows[-1]["tma"] = True
+        if tma:
+            nbytes = c["stage_bytes"]
+            record("LOAD", units, trip, 1, loaded=nbytes, smem_bytes=nbytes, tile="T6")
+            rows[-1].update(tma=True, pipeline=c["depth"], loop_iters=count, operands=kv_operands)
         for n, k, n_axis, k_axis, a_reg in ((K, D, c["rk"], c["rd"], False), (N, K, c["col"], c["rk"], True)):
             work = 2 * M * n * k
             shared = 2 * (wgs * n + (0 if a_reg else M)) * k

@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from autokernel.codegen.mma_sync import match as match_mma_sync
 from autokernel.codegen.fragment import match as match_fragment
 from autokernel.codegen.softmax import match as match_softmax
+from autokernel.codegen.softmax import with_tma as with_softmax_tma
 from autokernel.codegen.wgmma import match as match_wgmma
 from autokernel.codegen.wgmma import with_tma_store
 from autokernel.kernel.kir import DTYPE_BYTES, SMEM_BYTES
@@ -210,7 +211,8 @@ def select(program):
     threads = 128 * int(program.cta.get("consumer_wgs", 1)) if program.cta is not None else 128
     online = match_softmax(program, flat, shapes, uses, index)
     tma = match_wgmma(program, flat, shapes, uses, index)
-    for candidate, nt in ((online, threads), (with_tma_store(tma, program, flat), 384), (tma, 384)):
+    for candidate, nt in ((with_softmax_tma(online, program, flat), threads), (online, threads),
+                          (with_tma_store(tma, program, flat), 384), (tma, 384)):
         if candidate is None:
             continue
         covered = set(range(candidate["start"], candidate["end"]))

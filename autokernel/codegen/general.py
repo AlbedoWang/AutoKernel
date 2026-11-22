@@ -117,9 +117,11 @@ class Emitter:
         flat = list(P.all_stmts())
         self.contractions = {id(flat[c["start"]]): c for c in self.selection.contractions}
         self.wgmma = next((c for c in self.selection.contractions if c.get("tile") == "T1"), None)
-        self.online = any(c.get("tile") == "T6" for c in self.selection.contractions)
+        self.online = next((c for c in self.selection.contractions if c.get("tile") == "T6"), None)
         self.cutlass = self.wgmma is not None or self.online
         self.tma_maps = wgmma.map_count(self.wgmma)
+        if self.online is not None:
+            self.tma_maps += len(self.online.get("tma_loads", ()))
         self.fused_epilogues = {id(flat[i]) for c in self.selection.contractions if "epilogue" in c
                                for i in range(*c["epilogue"])}
         self.fragments = {id(flat[f["start"]]): f for f in self.selection.fragments}
@@ -1059,6 +1061,11 @@ class Emitter:
         ni, no = len(self.inputs), len(self.outputs)
         rotation_tile = math.lcm(*(tile for axis, tile in grid if axis in self.rotate))
         bind_tma = wgmma.bind(self.wgmma, self.inputs, self.outputs, rotation_tile) if self.wgmma is not None else ""
+        online_maps = len(self.online.get("tma_loads", ())) if self.online else 0
+        if online_maps:
+            if self.online["rk"] in self.rotate:
+                rotation_tile = math.lcm(rotation_tile, self.online["K"])
+            bind_tma += softmax.bind(self.online, self.inputs, rotation_tile)
         tma_output = self.wgmma is not None and "tma_store" in self.wgmma
         shared = f"""  extern __shared__ __align__({128 if self.cutlass else 16}) float S[];
   unsigned char* SX = (unsigned char*)(S + {self.top});
@@ -1077,7 +1084,8 @@ struct AkSrc {{ const unsigned* flags; const unsigned* epoch; const void* const*
 struct AkDst {{ void* const* peer; unsigned* prog; unsigned* const* peer_prog; long long blk; int self, n, pad0, pad1; }};
 struct AkP {{ const void* in[{max(1, ni)}]; void* out[{max(1, no)}]; float* ws; unsigned* cnt; long long base[{max(2, 2 * self.nmask)}];
              AkSrc src[{max(1, ni)}]; AkDst dst[{max(1, no)}]; unsigned* err; long long rot;
-             {'AkT1::Params tma;' if self.wgmma is not None else ''} {'alignas(64) CUtensorMap tma_out;' if tma_output else ''} }};
+             {'AkT1::Params tma;' if self.wgmma is not None else ''} {'alignas(64) CUtensorMap tma_out;' if tma_output else ''}
+             {f'alignas(64) CUtensorMap tma_online[{online_maps}];' if online_maps else ''} }};
 {parameter_source(ni, no, max(2, 2 * self.nmask), bind_tma)}
 __device__ __forceinline__ unsigned ak_ld_acquire(const unsigned* p) {{
   unsigned v; asm volatile("ld.acquire.sys.global.u32 %0, [%1];" : "=r"(v) : "l"(p) : "memory"); return v; }}
