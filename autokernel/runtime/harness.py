@@ -12,6 +12,7 @@ import torch
 import torch.distributed as dist
 
 from autokernel.runtime import lib as lib
+from autokernel.runtime.expression import DefinedValues
 from autokernel.runtime.interp import Interpreter
 
 
@@ -46,9 +47,9 @@ def _init_value(g, t, gen, device="cpu"):
 
 
 def seeded_values(g, seed=0, device="cpu"):
-    """global parameters and inputs, identical on every rank"""
+    """Global primary parameters and inputs, identical on every rank."""
     gen = torch.Generator().manual_seed(seed)
-    return {t: _init_value(g, t, gen) for t in list(g.inputs) + list(g.params)}
+    return {t: _init_value(g, t, gen) for t in (*g.inputs, *g.params) if t not in g.definitions}
 
 
 class LazyValues:
@@ -60,6 +61,8 @@ class LazyValues:
         self.g, self.seed, self.device = g, seed, device
 
     def __getitem__(self, t):
+        if t in self.g.definitions:
+            return DefinedValues(self.g, self, self.device)[t]
         import zlib
         gen = torch.Generator(device=self.device).manual_seed(self.seed * 1000003 + zlib.crc32(t.encode()))
         return _init_value(self.g, t, gen, self.device)

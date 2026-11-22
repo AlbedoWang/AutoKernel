@@ -20,12 +20,11 @@ import torch.distributed as dist
 from autokernel.runtime import lib as lib
 from autokernel.runtime.alloc import allocate
 from autokernel.runtime.dispatch import _saved_library_op
+from autokernel.runtime.expression import DefinedValues, TORCH_DT
 from autokernel.runtime.sync import Symm, wait_value, write_flag, write_value
 from autokernel.runtime.plan import Plan
 from autokernel.mesh.ir import Graph
 from autokernel.search.export import layout_from_json  # noqa: F401
-
-TORCH_DT = {"bf16": torch.bfloat16, "fp16": torch.float16, "fp32": torch.float32, "int32": torch.int32, "int64": torch.int64}
 
 
 def owner_ranges(n, f, r, dist_kind):
@@ -213,7 +212,6 @@ class Interpreter:
         self.gemms = {}
         self.ptabs = {}
         self.zero_cache = {}
-        from autokernel.runtime.expression import DefinedValues
         self.values = DefinedValues(g, values, self.device) if g.definitions else values
         self.nd = len(g.mesh.dims) > 1
         from autokernel.runtime.xfer import groups

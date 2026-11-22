@@ -7,6 +7,9 @@ import torch
 from autokernel.kernel.expr import Binary, Concat, Const, Mask, Reduce, Restrict, Tensor, Unary, mul_factors
 
 
+TORCH_DT = {"bf16": torch.bfloat16, "fp16": torch.float16, "fp32": torch.float32, "int32": torch.int32, "int64": torch.int64}
+
+
 def evaluate(g, root, values, output_axes, device="cuda"):
     """Named-axis torch evaluation for initialization; contractions use einsum without product-sized temporaries."""
     cache, tensors = {}, {}
@@ -22,10 +25,12 @@ def evaluate(g, root, values, output_axes, device="cuda"):
             return cache[node.id]
         if isinstance(node, Tensor):
             if node.name not in tensors:
-                value = values[node.name].to(device)
+                tensor = g.tensors[node.name]
+                value = values[node.name]
+                value = value.to(device=device, dtype=TORCH_DT.get(tensor.dtype, value.dtype))
                 if value.is_floating_point():
                     value = value.float()
-                storage = tuple(p for a in g.tensors[node.name].axes for p in g.leaf_axes(a))
+                storage = tuple(p for a in tensor.axes for p in g.leaf_axes(a))
                 tensors[node.name] = value.reshape(tuple(g.axes[a].size for a in storage))
             value, axes = tensors[node.name], node.axes
         elif isinstance(node, Const):
