@@ -1,4 +1,4 @@
-"""Select and emit KProg stages with an online row contract between two contractions."""
+"""Select and emit KProg stages with pointwise weights and a streamed value contraction."""
 from __future__ import annotations
 
 import math
@@ -25,7 +25,10 @@ def _match_stage(program, shapes, uses, index):
     loads = [st for st in body if st.op == "LOAD"]
     folds = [st for st in body if st.op == "FOLD"]
     reds = [st for st in body if st.op == "RED"]
-    if (len(mmas), len(loads), len(folds), len(reds), len(stage.fields)) != (2, 3, 3, 2, 3):
+    if (len(mmas), len(loads)) != (2, 3):
+        return None
+    coupled = (len(folds), len(reds), len(stage.fields)) == (3, 2, 3)
+    if not coupled and (len(folds), len(reds), len(stage.fields)) != (1, 0, 1):
         return None
     qk, pv = mmas
     rk = stage.axis
@@ -59,21 +62,12 @@ def _match_stage(program, shapes, uses, index):
             or any(st.attr.get("mover", "direct") not in ("direct", "staged") or program.kg.inputs[st.attr["tensor"]].dtype != "bf16"
                    or set(st.attr["axes"]) != set(st.out.axes) for st in loads)):
         return None
-    rmax, rsum = sorted(reds, key=lambda st: st.attr["op"] != "max")
-    if (rmax.attr["op"] != "max" or rsum.attr["op"] != "sum" or rsum.args != (p,)
-            or any(st.attr["along"] != rk or set(st.out.axes) != row_axes for st in reds)):
-        return None
     by_source = {st.args[0].name: st for st in folds}
-    if by_source.keys() != {rmax.out.name, rsum.out.name, pv.out.name}:
+    acc = by_source.get(pv.out.name)
+    if acc is None or acc.attr["kind"] != "sum" or acc.out.axes != pv.out.axes:
         return None
-    mx, den, acc = (by_source[st.out.name] for st in (rmax, rsum, pv))
-    if (mx.attr["kind"] != "max" or set(mx.out.axes) != row_axes
-            or set(mx.attr["coupled"]) != {den.out.name, acc.out.name}
-            or any(st.attr["kind"] != "sum" or st.attr.get("norm") != mx.out.name or st.out.axes != st.args[0].axes
-                   for st in (den, acc))):
-        return None
-    fields = {f.name for f in stage.fields}
-    if fields != {st.out.name for st in folds}:
+    fields = {f.name: f for f in stage.fields}
+    if fields.keys() != {st.out.name for st in folds}:
         return None
 
     def expressions(target, seeds):
@@ -93,10 +87,28 @@ def _match_stage(program, shapes, uses, index):
 
         return tuple(sorted(found)) if visit(target) else None
 
-    score = rmax.args[0]
+    row_state = {}
+    score, probability_inputs = qk.out, {qk.out.name}
+    if coupled:
+        rmax, rsum = sorted(reds, key=lambda st: st.attr["op"] != "max")
+        if (rmax.attr["op"] != "max" or rsum.attr["op"] != "sum" or rsum.args != (p,)
+                or any(st.attr["along"] != rk or set(st.out.axes) != row_axes for st in reds)
+                or by_source.keys() != {rmax.out.name, rsum.out.name, pv.out.name}):
+            return None
+        mx, den = (by_source[st.out.name] for st in (rmax, rsum))
+        if (mx.attr["kind"] != "max" or set(mx.out.axes) != row_axes
+                or set(mx.attr["coupled"]) != {den.out.name, acc.out.name}
+                or any(st.attr["kind"] != "sum" or st.attr.get("norm") != mx.out.name or st.out.axes != st.args[0].axes
+                       for st in (den, acc))):
+            return None
+        row_state = dict(max=index[id(mx)], den=index[id(den)])
+        score = rmax.args[0]
+        probability_inputs = {score.name, mx.out.name}
+    elif acc.attr.get("norm") or fields[acc.out.name].init != 0:
+        return None
     scores = expressions(score, {qk.out.name})
-    probs = expressions(p, {score.name, mx.out.name})
-    if scores is None or not probs or set(scores) & set(probs):
+    probs = expressions(p, probability_inputs)
+    if scores is None or probs is None or (coupled and not probs) or set(scores) & set(probs):
         return None
     covered = {index[id(st)] for st in loads + mmas + folds + reds} | set(scores) | set(probs)
     covered.update(awaits.values())
@@ -111,7 +123,7 @@ def _match_stage(program, shapes, uses, index):
                 batch=tuple(a for a in q.axes if a in batch),
                 loads=tuple(index[id(by_name[x.name])] for x in (q, k, v)), waits=tuple(awaits.items()),
                 qk=index[id(qk)], pv=index[id(pv)], score=score.name, prob=p.name, scores=scores, probs=probs,
-                max=index[id(mx)], den=index[id(den)], acc=index[id(acc)])
+                acc=index[id(acc)], **row_state)
 
 
 def match(program, flat, shapes, uses, index, threads):
@@ -122,7 +134,7 @@ def match(program, flat, shapes, uses, index, threads):
     wgs = int(program.cta.get("consumer_wgs", 1))
     if D not in (64, 128) or N not in (64, 128):
         return None
-    if wgs in (1, 2) and M == 64 * wgs and K in (64, 128):
+    if "max" in s and wgs in (1, 2) and M == 64 * wgs and K in (64, 128):
         return dict(s, tile="T6", wgs=wgs, depth=1, scratch=2 * M * D + s["stage_bytes"],
                     regs=48 + K // 2 + K // 4 + N // 2)
     depth = program.stages[0].pipeline
@@ -132,9 +144,10 @@ def match(program, flat, shapes, uses, index, threads):
     for i, feature, width in zip(s["loads"], (s["rd"], s["rd"], s["col"]), (D, D, N)):
         if flat[i].attr["axes"][-1] != feature or program.kg.axes[feature] % width:
             return None
+    row_fields = 2 if "max" in s else 0
     return dict(s, tile="T2", online_warp=True, warps=warps, depth=depth,
-                scratch=max(depth * s["stage_bytes"], 4 * warps * 16 * (N + 2)),
-                regs=48 + D // 4 + K // (2 * warps) + N // 2)
+                scratch=max(depth * s["stage_bytes"], 4 * warps * 16 * (N + row_fields)),
+                regs=44 + 2 * row_fields + D // 4 + K // (2 * warps) + N // 2)
 
 
 def with_tma(selected, program, flat):
@@ -191,38 +204,46 @@ def _emit_expression(em, flat, ctx, ids, target, seeds, j):
 
 
 def _emit_update(em, selected, flat, ctx, slots, score, store_probability, coordinates, g, b):
-    em.emit("float partial_max[2] = {-INFINITY, -INFINITY};", b)
+    coupled = "max" in selected
+    if coupled:
+        em.emit("float partial_max[2] = {-INFINITY, -INFINITY};", b)
+        em.emit("#pragma unroll", b)
+        em.emit(f"for (int i = 0; i < {slots}; ++i) {{", b)
+        coordinates(b + 1)
+        val = _emit_expression(em, flat, ctx, selected["scores"], selected["score"], {flat[selected["qk"]].out.name: score}, b + 1)
+        em.emit(f"{score} = {val};", b + 1)
+        em.emit(f"const int r = (i / 2) & 1; partial_max[r] = fmaxf(partial_max[r], {score});", b + 1)
+        em.emit("}", b)
+        em.emit("float alpha[2];", b)
+        em.emit("#pragma unroll", b)
+        em.emit("for (int r = 0; r < 2; ++r) {", b)
+        em.emit("float m = fmaxf(partial_max[r], __shfl_xor_sync(0xffffffff, partial_max[r], 1));", b + 1)
+        em.emit("m = fmaxf(m, __shfl_xor_sync(0xffffffff, m, 2));", b + 1)
+        em.emit("m = fmaxf(maximum[r], m);", b + 1)
+        em.emit(f"alpha[r] = {scale_expr('maximum[r]', 'm', g)};", b + 1)
+        em.emit("maximum[r] = m; total[r] *= alpha[r];", b + 1)
+        em.emit("}", b)
+        em.emit("float partial_sum[2] = {0.f, 0.f};", b)
     em.emit("#pragma unroll", b)
     em.emit(f"for (int i = 0; i < {slots}; ++i) {{", b)
     coordinates(b + 1)
-    val = _emit_expression(em, flat, ctx, selected["scores"], selected["score"], {flat[selected["qk"]].out.name: score}, b + 1)
-    em.emit(f"{score} = {val};", b + 1)
-    em.emit(f"const int r = (i / 2) & 1; partial_max[r] = fmaxf(partial_max[r], {score});", b + 1)
-    em.emit("}", b)
-    em.emit("float alpha[2];", b)
-    em.emit("#pragma unroll", b)
-    em.emit("for (int r = 0; r < 2; ++r) {", b)
-    em.emit("float m = fmaxf(partial_max[r], __shfl_xor_sync(0xffffffff, partial_max[r], 1));", b + 1)
-    em.emit("m = fmaxf(m, __shfl_xor_sync(0xffffffff, m, 2));", b + 1)
-    em.emit("m = fmaxf(maximum[r], m);", b + 1)
-    em.emit(f"alpha[r] = {scale_expr('maximum[r]', 'm', g)};", b + 1)
-    em.emit("maximum[r] = m; total[r] *= alpha[r];", b + 1)
-    em.emit("}", b)
-    em.emit("float partial_sum[2] = {0.f, 0.f};", b)
-    em.emit("#pragma unroll", b)
-    em.emit(f"for (int i = 0; i < {slots}; ++i) {{", b)
-    coordinates(b + 1)
-    em.emit("const int r = (i / 2) & 1;", b + 1)
-    val = _emit_expression(em, flat, ctx, selected["probs"], selected["prob"], {selected["score"]: score, flat[selected["max"]].out.name: "maximum[r]"}, b + 1)
-    em.emit(f"const float p_i = {guard_expr(val, 'maximum[r]')};", b + 1)
-    em.emit("partial_sum[r] += p_i;", b + 1)
+    refs = {selected["score"]: score}
+    if coupled:
+        em.emit("const int r = (i / 2) & 1;", b + 1)
+        refs[flat[selected["max"]].out.name] = "maximum[r]"
+    val = _emit_expression(em, flat, ctx, selected["probs"], selected["prob"], refs, b + 1)
+    probability = guard_expr(val, "maximum[r]") if coupled else val
+    em.emit(f"const float p_i = {probability};", b + 1)
+    if coupled:
+        em.emit("partial_sum[r] += p_i;", b + 1)
     em.emit(store_probability, b + 1)
     em.emit("}", b)
-    em.emit("#pragma unroll", b)
-    em.emit("for (int r = 0; r < 2; ++r) {", b)
-    em.emit("float s = partial_sum[r] + __shfl_xor_sync(0xffffffff, partial_sum[r], 1);", b + 1)
-    em.emit("total[r] += s + __shfl_xor_sync(0xffffffff, s, 2);", b + 1)
-    em.emit("}", b)
+    if coupled:
+        em.emit("#pragma unroll", b)
+        em.emit("for (int r = 0; r < 2; ++r) {", b)
+        em.emit("float s = partial_sum[r] + __shfl_xor_sync(0xffffffff, partial_sum[r], 1);", b + 1)
+        em.emit("total[r] += s + __shfl_xor_sync(0xffffffff, s, 2);", b + 1)
+        em.emit("}", b)
 
 
 def emit_stage(em, selected, stage, outer, start, ind):
@@ -401,12 +422,16 @@ def emit_warp_stage(em, selected, stage, outer, start, ind):
     flat = list(em.P.all_stmts())
     M, K, D, N, warps, depth = (selected[n] for n in ("M", "K", "D", "N", "warps", "depth"))
     row, col, rd, rk = (selected[n] for n in ("row", "col", "rd", "rk"))
-    mx, den, acc = (flat[selected[n]].out for n in ("max", "den", "acc"))
+    acc = flat[selected["acc"]].out
+    coupled = "max" in selected
+    g = None
+    if coupled:
+        mx, den = (flat[selected[n]].out for n in ("max", "den"))
+        g = flat[selected["max"]].attr.get("g", "exp")
     seed = {st.out.name for st in stage.pre}
     init = {f.name: em.lit(f.init) for f in stage.fields}
     waits = dict(selected["waits"])
     q_load, k_load, v_load = selected["loads"]
-    g = flat[selected["max"]].attr.get("g", "exp")
     loopvar = f"q_{rk}"
     ctx = type(outer)(dict(outer.chunk, **{rk: K}), dict(outer.loopvar, **{rk: loopvar}))
     rotation = em.rotation(rk, K) if rk in em.rotate else None
@@ -466,12 +491,14 @@ def emit_warp_stage(em, selected, stage, outer, start, ind):
     em.emit("}", j + 2)
     em.emit("}", j + 1)
     em.emit("}", j)
-    em.emit("float maximum[2], total[2], output[VS / 8][4];", j)
-    em.emit("#pragma unroll", j)
-    em.emit("for (int r = 0; r < 2; ++r) {", j)
-    for value, dest in ((mx, "maximum"), (den, "total")):
-        em.emit(f"{dest}[r] = {initial(value, {row: '(rg + 8 * r)'})};", j + 1)
-    em.emit("}", j)
+    if coupled:
+        em.emit("float maximum[2], total[2];", j)
+        em.emit("#pragma unroll", j)
+        em.emit("for (int r = 0; r < 2; ++r) {", j)
+        for value, dest in ((mx, "maximum"), (den, "total")):
+            em.emit(f"{dest}[r] = {initial(value, {row: '(rg + 8 * r)'})};", j + 1)
+        em.emit("}", j)
+    em.emit("float output[VS / 8][4];", j)
     em.emit("#pragma unroll", j)
     em.emit("for (int n = 0; n < VS / 8; ++n) {", j)
     em.emit("#pragma unroll", j + 1)
@@ -521,11 +548,12 @@ def emit_warp_stage(em, selected, stage, outer, start, ind):
     em.emit("}", b)
     _emit_update(em, selected, flat, ctx, "KW / 2", "score[i / 4][i & 3]",
                  "score[i / 4][i & 3] = p_i;", score_coords, g, b)
-    em.emit("#pragma unroll", b)
-    em.emit("for (int n = 0; n < VS / 8; ++n) {", b)
-    em.emit("output[n][0] *= alpha[0]; output[n][1] *= alpha[0];", b + 1)
-    em.emit("output[n][2] *= alpha[1]; output[n][3] *= alpha[1];", b + 1)
-    em.emit("}", b)
+    if coupled:
+        em.emit("#pragma unroll", b)
+        em.emit("for (int n = 0; n < VS / 8; ++n) {", b)
+        em.emit("output[n][0] *= alpha[0]; output[n][1] *= alpha[0];", b + 1)
+        em.emit("output[n][2] *= alpha[1]; output[n][3] *= alpha[1];", b + 1)
+        em.emit("}", b)
     em.emit("#pragma unroll", b)
     em.emit("for (int k = 0; k < KW / 16; ++k) {", b)
     em.emit("const auto* lo = score[2 * k]; const auto* hi = score[2 * k + 1];", b + 1)
@@ -539,10 +567,11 @@ def emit_warp_stage(em, selected, stage, outer, start, ind):
     em.emit("ak_mma(output[2 * n + 1], a, vb[2], vb[3]);", b + 2)
     em.emit("}", b + 1)
     em.emit("}", b)
-    em.emit("#pragma unroll", b)
-    em.emit("for (int i = 0; i < VS / 2; ++i) {", b)
-    em.emit("if (maximum[(i / 2) & 1] == -INFINITY) output[i / 4][i & 3] = 0.f;", b + 1)
-    em.emit("}", b)
+    if coupled:
+        em.emit("#pragma unroll", b)
+        em.emit("for (int i = 0; i < VS / 2; ++i) {", b)
+        em.emit("if (maximum[(i / 2) & 1] == -INFINITY) output[i / 4][i & 3] = 0.f;", b + 1)
+        em.emit("}", b)
     em.emit("__syncwarp();", b)
     em.emit("}", j)
 
@@ -550,11 +579,12 @@ def emit_warp_stage(em, selected, stage, outer, start, ind):
     em.emit('asm volatile("cp.async.wait_group 0;" ::: "memory");', j)
     em.sync(j)
     em.emit("float* vals = reinterpret_cast<float*>(SX);", j)
-    em.emit("float* maxes = vals + NW * 16 * VS; float* sums = maxes + NW * 16;", j)
-    em.emit("if (lane_col == 0) {", j)
-    em.emit("maxes[warp * 16 + rg] = maximum[0]; maxes[warp * 16 + rg + 8] = maximum[1];", j + 1)
-    em.emit("sums[warp * 16 + rg] = total[0]; sums[warp * 16 + rg + 8] = total[1];", j + 1)
-    em.emit("}", j)
+    if coupled:
+        em.emit("float* maxes = vals + NW * 16 * VS; float* sums = maxes + NW * 16;", j)
+        em.emit("if (lane_col == 0) {", j)
+        em.emit("maxes[warp * 16 + rg] = maximum[0]; maxes[warp * 16 + rg + 8] = maximum[1];", j + 1)
+        em.emit("sums[warp * 16 + rg] = total[0]; sums[warp * 16 + rg + 8] = total[1];", j + 1)
+        em.emit("}", j)
     em.emit("#pragma unroll", j)
     em.emit("for (int i = 0; i < VS / 2; ++i) {", j)
     em.emit("const int r = rg + 8 * ((i / 2) & 1), x = (i / 4) * 8 + 2 * lane_col + (i & 1);", j + 1)
@@ -563,17 +593,25 @@ def emit_warp_stage(em, selected, stage, outer, start, ind):
     em.sync(j)
     em.emit(f"for (int i = threadIdx.x; i < {M} * VS; i += blockDim.x) {{", j)
     em.emit(f"const int c_{row} = i / VS, c_{col} = i % VS;", j + 1)
-    em.emit(f"float m = {init[mx.name]}, s = 0.f, y = 0.f;", j + 1)
-    em.emit("#pragma unroll", j + 1)
-    em.emit(f"for (int w = 0; w < NW; ++w) m = fmaxf(m, maxes[w * 16 + c_{row}]);", j + 1)
+    em.emit("float y = 0.f;", j + 1)
+    if coupled:
+        em.emit(f"float m = {init[mx.name]}, s = 0.f;", j + 1)
+        em.emit("#pragma unroll", j + 1)
+        em.emit(f"for (int w = 0; w < NW; ++w) m = fmaxf(m, maxes[w * 16 + c_{row}]);", j + 1)
     em.emit("#pragma unroll", j + 1)
     em.emit("for (int w = 0; w < NW; ++w) {", j + 1)
-    em.emit(f"const int r = w * 16 + c_{row}; const float mw = maxes[r];", j + 2)
-    em.emit(f"const float weight = {scale_expr('mw', 'm', g)};", j + 2)
-    em.emit(f"s += sums[r] * weight; y += vals[r * VS + c_{col}] * weight;", j + 2)
+    em.emit(f"const int r = w * 16 + c_{row};", j + 2)
+    value = f"vals[r * VS + c_{col}]"
+    if coupled:
+        em.emit("const float mw = maxes[r];", j + 2)
+        em.emit(f"const float weight = {scale_expr('mw', 'm', g)};", j + 2)
+        em.emit("s += sums[r] * weight;", j + 2)
+        value += " * weight"
+    em.emit(f"y += {value};", j + 2)
     em.emit("}", j + 1)
     em.emit(f"{em.ref(acc)} = y;", j + 1)
-    em.emit(f"if (c_{col} == 0) {{ {em.ref(mx)} = m; {em.ref(den)} = s; }}", j + 1)
+    if coupled:
+        em.emit(f"if (c_{col} == 0) {{ {em.ref(mx)} = m; {em.ref(den)} = s; }}", j + 1)
     em.emit("}", j)
     em.sync(j)
     em.emit("}", ind)

@@ -669,23 +669,29 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
             dots.append(Dot(None, (c["row"],), (n_axis,), c["batch"], k_axis, a_reg or bool(warps), M, n, k, 1,
                             work * trip * units / P, 2 * M * n * k * trip * units / P))
         fns = [flat[i].attr["fn"] for i in (*c["scores"], *c["probs"]) if flat[i].op == "EW"]
-        # Each row is replicated on the four lanes sharing its accumulator slots.
-        slots = 4 * mp * (warps or 1)
-        values = mp * N * (warps or 1)
-        record("FOLD", units, trip, threads, ew_ops=mp * K * (3 + sum(fn not in SFU_FNS for fn in fns))
-               + 9 * slots + 2 * values, sfu_ops=mp * K * sum(SFU_FNS.get(fn, 0) for fn in fns) + slots,
-               tile=fold_tile)
-        rescale += units * trip * (slots + values)
+        ew = mp * K * sum(fn not in SFU_FNS for fn in fns)
+        sfu = mp * K * sum(SFU_FNS.get(fn, 0) for fn in fns)
+        row_fields = {flat[c[n]].out.name for n in ("max", "den")} if "max" in c else set()
+        if row_fields:
+            # Each row is replicated on the four lanes sharing its accumulator slots.
+            slots = 4 * mp * (warps or 1)
+            values = mp * N * (warps or 1)
+            ew += 3 * mp * K + 9 * slots + 2 * values
+            sfu += slots
+            rescale += units * trip * (slots + values)
+        record("FOLD" if row_fields else "EW", units, trip, threads, ew_ops=ew, sfu_ops=sfu, tile=fold_tile)
         nfields = sum(elements(fields[f.name], ext) for f in s.fields)
         seeded = {st.out.name for st in s.pre}
-        reads = sum(elements(fields[f.name], ext) * (4 if f.name in (flat[c["max"]].out.name, flat[c["den"]].out.name)
-                    else 1) for f in s.fields if f.name in seeded)
-        # Each output element reads the per-warp maxima twice, and the corresponding sum and value once.
+        reads = sum(elements(fields[f.name], ext) * (4 if f.name in row_fields else 1)
+                    for f in s.fields if f.name in seeded)
         merge_elems = warps * M * N
-        ring_words = warps * 16 * (N + 2) + 4 * merge_elems
+        ring_words = warps * 16 * (N + len(row_fields)) + merge_elems
+        # A coupled merge also reads the maximum twice and the denominator once per output element.
+        if row_fields:
+            ring_words += 3 * merge_elems
+            rescale += units * repeats * 2 * merge_elems
         record("FOLD", units, repeats, threads, smem_bytes=4 * (nfields + reads + ring_words),
-               ew_ops=5 * merge_elems, sfu_ops=merge_elems, tile=fold_tile)
-        rescale += units * repeats * 2 * merge_elems
+               ew_ops=(5 if row_fields else 1) * merge_elems, sfu_ops=merge_elems if row_fields else 0, tile=fold_tile)
 
     def stage(s, ext, units, repeats, split=False):
         nonlocal iters, rescale, merge_phase
