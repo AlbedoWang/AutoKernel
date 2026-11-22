@@ -151,7 +151,7 @@ def match_contraction(stage, program, shapes, uses, index, staged=False, prologu
                 return None
             if order == axes + (stage.axis,):
                 row_axes, col_axes = axes, (stage.axis,)
-            elif order == (stage.axis,) + axes and (not is_a or (primary_name is None and mover != "peer")):
+            elif order == (stage.axis,) + axes and (not is_a or mover != "peer"):
                 row_axes, col_axes = (stage.axis,), axes
             else:
                 return None
@@ -185,7 +185,7 @@ def match_contraction(stage, program, shapes, uses, index, staged=False, prologu
             layout = dict(primary, load=index[id(load)])
             layout.pop("peer", None)
             if vector:
-                layout.update(row_axes=(), rows=1, rp=16)
+                layout.update(row_axes=(), col_axes=(stage.axis,), rows=1, rp=16, cols=stage.tile, cp=stage.tile)
             if mover == "peer":
                 layout["peer"] = True
             layouts[name] = layout
@@ -295,16 +295,20 @@ def emit_epilogue(em, tail, ctx, refs, ind, store_body=None):
     em.reg_refs = previous
 
 
-def _ring_value(layout):
-    row = "m_" if layout["row_axes"] else "0"
-    return f"slot + {layout['offset']} + ak_swz<{layout['cp'] // 8}>({row}, k_ / 8)"
+def _ring_value(layout, axis):
+    if layout["row_axes"] == (axis,):
+        row, col = "k_", "m_"
+    else:
+        row, col = ("m_" if layout["row_axes"] else "0"), "k_"
+    return f"slot + {layout['offset']} + ak_swz<{layout['cp'] // 8}>({row}, {col} / 8)", f"{col} & 7"
 
 
-def _emit_a_pointwise(em, expr, layouts, flat, ctx, ind):
+def _emit_a_pointwise(em, expr, layouts, flat, ctx, axis, ind):
     previous, em.reg_refs = em.reg_refs, {}
     for name in expr["inputs"]:
         ref = f"pre_{name}"
-        em.emit(f"const float {ref} = ak_ld(reinterpret_cast<const __nv_bfloat16*>({_ring_value(layouts[name])}), k_ & 7);", ind)
+        ptr, lane = _ring_value(layouts[name], axis)
+        em.emit(f"const float {ref} = ak_ld(reinterpret_cast<const __nv_bfloat16*>({ptr}), {lane});", ind)
         em.reg_refs[name] = ref
     for i in expr["stmts"]:
         st = flat[i]
@@ -320,13 +324,15 @@ def _emit_a_pointwise(em, expr, layouts, flat, ctx, ind):
     return result
 
 
-def _emit_prologue(em, pre, layouts, flat, ctx, ind):
+def _emit_prologue(em, pre, layouts, flat, ctx, axis, ind):
     primary = layouts[pre["primary"]]
     rows, cols = primary["rows"], primary["cols"]
     em.emit(f"for (int i = threadIdx.x; i < {rows * cols}; i += {em.nt}) {{", ind)
-    em.emit(f"const int m_ = i / {cols}, k_ = i % {cols};", ind + 1)
-    result = _emit_a_pointwise(em, pre, layouts, flat, ctx, ind + 1)
-    em.emit(f"ak_st(reinterpret_cast<__nv_bfloat16*>({_ring_value(primary)}), k_ & 7, {result});", ind + 1)
+    row, col = ("k_", "m_") if primary["row_axes"] == (axis,) else ("m_", "k_")
+    em.emit(f"const int {row} = i / {cols}, {col} = i % {cols};", ind + 1)
+    result = _emit_a_pointwise(em, pre, layouts, flat, ctx, axis, ind + 1)
+    ptr, lane = _ring_value(primary, axis)
+    em.emit(f"ak_st(reinterpret_cast<__nv_bfloat16*>({ptr}), {lane}, {result});", ind + 1)
     em.emit("}", ind)
     em.sync(ind)
 
@@ -467,14 +473,14 @@ def emit_stage(em, selected, stage, ctx, start, ind):
         em.emit(f"for (int j = 0; j < {row_slots}; ++j) {{", ind + 2)
         em.emit(f"const int m_ = warp + j * {em.nw};", ind + 3)
         em.emit(f"if (m_ < {stat_rows}) for (int k_ = lane; k_ < {tile}; k_ += 32) {{", ind + 3)
-        result = _emit_a_pointwise(em, expr, layouts, flat, ctx, ind + 4)
+        result = _emit_a_pointwise(em, expr, layouts, flat, ctx, stage.axis, ind + 4)
         em.emit(f"stat{si}[j] += {result};", ind + 4)
         em.emit("}", ind + 3)
         em.emit("}", ind + 2)
     if stats and pre is not None:
         em.sync(ind + 2)                 # every warp has read the raw A before it is transformed
     if pre is not None:
-        _emit_prologue(em, pre, layouts, flat, ctx, ind + 2)
+        _emit_prologue(em, pre, layouts, flat, ctx, stage.axis, ind + 2)
     for di, d in enumerate(selected["dots"]):
         mma = flat[d["mma"]]
         lhs = mma.args[0].name if pre is None else pre["primary"]
