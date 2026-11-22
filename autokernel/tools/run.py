@@ -48,8 +48,10 @@ def main():
         d = json.load(open(pf))
         g, _ = workload(d["workload"])
         asg = export.plan_from_json(d)
-        from autokernel.mesh.schedule import apply_recompute
-        g, asg = apply_recompute(g, asg)
+        if asg.graph is None:
+            from autokernel.mesh.schedule import apply_recompute
+            g, asg = apply_recompute(g, asg)
+        # Lowering and the interpreter bind the saved alternatives. The harness evaluates the workload spec.
         asg.kernels = d.get("kernels", [])
         plan = lower(g, asg, pred_us=d.get("pred_us", 0.0), pred_peak=d.get("pred_peak_bytes", 0.0), meta=dict(workload=d["workload"]))
         if rank == 0:
