@@ -246,6 +246,12 @@ def select(program):
                         for i, st in enumerate(flat) if st.op == "MMA")):
             # One M fragment: distribute the N fragments among at most one warp per fragment.
             contraction_threads = min(threads, 32 * max(dot["np"] // 16 for dot in dots))
+            if contraction_threads != threads and contraction.get("row_stats"):
+                resized = match_mma_sync(program.stages[0], program, shapes, uses, index, contraction_threads)
+                if resized is None:
+                    contraction_threads = threads
+                else:
+                    contractions = (resized,)
     fields = {f.name: f for s in _stages(program) for f in s.fields}
     fragments = []
     for i, st in enumerate(flat):
@@ -306,7 +312,8 @@ def _allocate(program, flat, index, shapes, tiles, groups, registers, loads, con
             tiles[i] = c.get("tile", "T2")
             if flat[i].op == "LOAD":
                 ring_values.add(flat[i].out.name)
-            elif (flat[i].op == "MMA" or c.get("tile") == "T6" and flat[i].op in ("EW", "RED")
+            elif (flat[i].op == "MMA"
+                  or (c.get("tile") == "T6" or c.get("row_stats")) and flat[i].op in ("EW", "RED")
                   or c.get("prologue") is not None and flat[i].op == "EW"):
                 registers.add(flat[i].out.name)
         if "epilogue" in c:

@@ -21,41 +21,63 @@ def staged_waits(body, index):
     return waits
 
 
-def _match_prologue(stage, mmas, loads, uses, index):
-    """Find a shared A expression whose leaves are row tiles, K vectors or constants."""
+def _match_a_expressions(stage, mmas, loads, reductions, uses, index):
+    """Bind the pointwise A expression and row statistics to their shared raw loads."""
     lhs = {st.args[0] for st in mmas.values()}
     if len(lhs) != 1 or any(st.args[1].name not in loads for st in mmas.values()):
         return None
     value, = lhs
     sources = {st.out.name: st for st in stage.body if st.op in ("EW", "CONST")}
-    seen, inputs = set(), set()
 
-    def visit(arg):
-        if arg.name in loads:
-            if set(arg.axes) != set(value.axes) and arg.axes != (stage.axis,):
+    def pointwise(root):
+        seen, inputs = set(), set()
+
+        def visit(arg):
+            if arg.name in loads:
+                if set(arg.axes) != set(value.axes) and arg.axes != (stage.axis,):
+                    return False
+                inputs.add(arg.name)
+                return True
+            st = sources.get(arg.name)
+            if st is None or arg.dtype != "fp32" or not set(arg.axes) <= set(value.axes):
                 return False
-            inputs.add(arg.name)
+            if st.op == "EW" and st.attr["fn"] in ("mask", "concat", "restrict"):
+                return False
+            if arg.name not in seen:
+                seen.add(arg.name)
+                return all(visit(child) for child in st.args)
             return True
-        st = sources.get(arg.name)
-        if st is None or arg.dtype != "fp32" or not set(arg.axes) <= set(value.axes):
-            return False
-        if st.op == "EW" and st.attr["fn"] in ("mask", "concat", "restrict"):
-            return False
-        if arg.name not in seen:
-            seen.add(arg.name)
-            return all(visit(child) for child in st.args)
-        return True
 
-    if not visit(value) or seen != sources.keys() or inputs.intersection(st.args[1].name for st in mmas.values()):
+        if not visit(root):
+            return None
+        return dict(value=root.name, inputs=tuple(n for n in loads if n in inputs),
+                    stmts=tuple(sorted(index[id(sources[n])] for n in seen)))
+
+    pre = pointwise(value)
+    if pre is None:
         return None
-    body_ids = {id(st) for st in stage.body}
-    if any(not uses.get(name, set()) <= body_ids for name in seen):
-        return None
-    primary = next((n for n, load in loads.items() if n in inputs and set(load.out.axes) == set(value.axes)), None)
+    primary = next((n for n in pre["inputs"] if set(loads[n].out.axes) == set(value.axes)), None)
     if primary is None:
         return None
-    return dict(value=value.name, primary=primary, inputs=tuple(n for n in loads if n in inputs),
-                stmts=tuple(index[id(st)] for st in stage.body if st.op in ("EW", "CONST")))
+    stats = []
+    for reduction, fold in reductions:
+        root = reduction.args[0]
+        if set(root.axes) != set(value.axes) or set(fold.out.axes) != set(value.axes) - {stage.axis}:
+            return None
+        expr = pointwise(root)
+        if expr is None:
+            return None
+        stats.append(dict(expr, fold=index[id(fold)]))
+    expressions = (pre, *stats)
+    inputs = {n for expr in expressions for n in expr["inputs"]}
+    if inputs.intersection(st.args[1].name for st in mmas.values()):
+        return None
+    if {i for expr in expressions for i in expr["stmts"]} != {index[id(st)] for st in sources.values()}:
+        return None
+    body_ids = {id(st) for st in stage.body}
+    if any(not uses.get(name, set()) <= body_ids for name in sources):
+        return None
+    return primary, tuple(n for n in loads if n in inputs), pre if pre["stmts"] else None, tuple(stats)
 
 
 def match_contraction(stage, program, shapes, uses, index, staged=False, prologue=False):
@@ -66,7 +88,7 @@ def match_contraction(stage, program, shapes, uses, index, staged=False, prologu
     body = stage.body
     supported = ("WAIT", "LOAD", "MMA", "FOLD") if staged else ("LOAD", "MMA", "FOLD")
     if prologue:
-        supported += ("EW", "CONST")
+        supported += ("EW", "CONST", "RED")
     if any(st.op not in supported for st in body):
         return None
     waits = staged_waits(body, index) if staged else {}
@@ -74,27 +96,41 @@ def match_contraction(stage, program, shapes, uses, index, staged=False, prologu
         return None
     loads = {st.out.name: st for st in body if st.op == "LOAD"}
     mmas = {st.out.name: st for st in body if st.op == "MMA"}
+    reductions = {st.out.name: st for st in body if st.op == "RED"}
     folds = [st for st in body if st.op == "FOLD"]
-    if not folds or len(folds) != len(mmas) or len({st.out.name for st in folds}) != len(folds):
+    if not mmas or len(folds) != len(mmas) + len(reductions) or len({st.out.name for st in folds}) != len(folds):
         return None
     ids = {id(st) for st in body}
-    if any(not uses.get(name, set()) <= ids for name in loads.keys() | mmas.keys()):
+    if any(not uses.get(name, set()) <= ids for name in loads.keys() | mmas.keys() | reductions.keys()):
         return None
     if {f.name for f in stage.fields} - {st.out.name for st in folds}:
         return None
-    pre = None
-    if any(st.op in ("EW", "CONST") for st in body):
-        pre = _match_prologue(stage, mmas, loads, uses, index)
-        if pre is None:
+    stat_folds = []
+    for fold in folds:
+        if fold.attr["kind"] != "sum" or fold.attr.get("norm") or len(fold.args) != 1 or fold.out.axes != fold.args[0].axes:
             return None
+        red = reductions.get(fold.args[0].name)
+        if red is not None:
+            if red.attr["op"] != "sum" or red.attr["along"] != stage.axis or uses[red.out.name] != {id(fold)}:
+                return None
+            stat_folds.append((red, fold))
+    if len(stat_folds) != len(reductions):
+        return None
+    primary_name, side_inputs, pre, stats = None, (), None, ()
+    if stat_folds or any(st.op in ("EW", "CONST") for st in body):
+        a_exprs = _match_a_expressions(stage, mmas, loads, stat_folds, uses, index)
+        if a_exprs is None:
+            return None
+        primary_name, side_inputs, pre, stats = a_exprs
     layouts, dots, batch_axes = {}, [], None
     for fold in folds:
-        if (fold.attr["kind"] != "sum" or fold.attr.get("norm") or len(fold.args) != 1
-                or fold.args[0].name not in mmas or fold.out.axes != fold.args[0].axes):
+        if fold.args[0].name in reductions:
+            continue
+        mma = mmas.get(fold.args[0].name)
+        if mma is None:
             return None
-        mma = mmas[fold.args[0].name]
         a, b = mma.args
-        lhs = pre["primary"] if pre is not None else a.name
+        lhs = primary_name or a.name
         if mma.attr["k"] != stage.axis or uses[mma.out.name] != {id(fold)} or lhs not in loads or b.name not in loads:
             return None
         batch = tuple(x for x in mma.out.axes if x in a.axes and x in b.axes)
@@ -133,17 +169,17 @@ def match_contraction(stage, program, shapes, uses, index, staged=False, prologu
             layouts[value.name] = layout
         dots.append(dict(mma=index[id(mma)], fold=index[id(fold)], ma=ma, na=na, M=M, N=N,
                          mp=math.ceil(M / 16) * 16, np=math.ceil(N / 16) * 16))
-    if pre is not None:
-        primary = layouts[pre["primary"]]
-        for name in pre["inputs"]:
-            if name == pre["primary"]:
+    if primary_name is not None:
+        primary = layouts[primary_name]
+        for name in side_inputs:
+            if name == primary_name:
                 continue
             load = loads[name]
             mover = load.attr.get("mover", "direct")
             axes = tuple(load.attr["axes"])
             vector = axes == (stage.axis,)
             if (program.kg.inputs[load.attr["tensor"]].dtype != "bf16"
-                    or (not vector and axes != tuple(loads[pre["primary"]].attr["axes"]))
+                    or (not vector and axes != tuple(loads[primary_name].attr["axes"]))
                     or (mover not in ("direct", "staged") and (mover != "peer" or vector))):
                 return None
             layout = dict(primary, load=index[id(load)])
@@ -164,7 +200,9 @@ def match_contraction(stage, program, shapes, uses, index, staged=False, prologu
     if waits:
         selected["waits"] = tuple(waits.values())
     if pre is not None:
-        selected["prologue"] = pre
+        selected["prologue"] = dict(pre, primary=primary_name)
+    if stats:
+        selected["row_stats"] = stats
     return selected
 
 
@@ -176,6 +214,8 @@ def match(stage, program, shapes, uses, index, threads):
     if "prologue" in selected:
         pre = selected["prologue"]
         regs += len(pre["stmts"]) + len(pre["inputs"])
+    regs += sum(math.ceil(selected["dots"][0]["M"] / (threads // 32)) + len(st["stmts"]) + len(st["inputs"])
+                for st in selected.get("row_stats", ()))
     if regs > 255:
         return None
     selected["regs"] = regs
@@ -191,7 +231,8 @@ def match_epilogue(stage, program, selected, index, reg_limit):
     if (math.prod(program.ext[a] for a in batch_axes) != 1
             or any((d["ma"], d["na"], d["M"], d["N"]) != layout for d in dots)):
         return selected
-    folds = [st for st in stage.body if st.op == "FOLD"]
+    matrix_folds = {d["fold"] for d in dots}
+    folds = [st for st in stage.body if index[id(st)] in matrix_folds]
     axes = folds[0].out.axes
     available = {st.out.name for st in folds}
     stores, temporaries = set(), []
@@ -254,33 +295,38 @@ def emit_epilogue(em, tail, ctx, refs, ind, store_body=None):
     em.reg_refs = previous
 
 
+def _ring_value(layout):
+    row = "m_" if layout["row_axes"] else "0"
+    return f"slot + {layout['offset']} + ak_swz<{layout['cp'] // 8}>({row}, k_ / 8)"
+
+
+def _emit_a_pointwise(em, expr, layouts, flat, ctx, ind):
+    previous, em.reg_refs = em.reg_refs, {}
+    for name in expr["inputs"]:
+        ref = f"pre_{name}"
+        em.emit(f"const float {ref} = ak_ld(reinterpret_cast<const __nv_bfloat16*>({_ring_value(layouts[name])}), k_ & 7);", ind)
+        em.reg_refs[name] = ref
+    for i in expr["stmts"]:
+        st = flat[i]
+        if st.op == "CONST":
+            em.s_CONST(st, ctx, ind)
+        else:
+            ref = f"pre_{st.out.name}"
+            em.emit(f"float {ref};", ind)
+            em.reg_refs[st.out.name] = ref
+            em.ew_body(st, ctx)(ind)
+    result = em.reg_refs[expr["value"]]
+    em.reg_refs = previous
+    return result
+
+
 def _emit_prologue(em, pre, layouts, flat, ctx, ind):
     primary = layouts[pre["primary"]]
     rows, cols = primary["rows"], primary["cols"]
-
-    def swizzled(layout):
-        row = "m_" if layout["row_axes"] else "0"
-        return f"slot + {layout['offset']} + ak_swz<{layout['cp'] // 8}>({row}, k_ / 8)"
-
     em.emit(f"for (int i = threadIdx.x; i < {rows * cols}; i += {em.nt}) {{", ind)
     em.emit(f"const int m_ = i / {cols}, k_ = i % {cols};", ind + 1)
-    previous, em.reg_refs = em.reg_refs, {}
-    for name in pre["inputs"]:
-        ref = f"pre_{name}"
-        em.emit(f"const float {ref} = ak_ld(reinterpret_cast<const __nv_bfloat16*>({swizzled(layouts[name])}), k_ & 7);",
-                ind + 1)
-        em.reg_refs[name] = ref
-    for i in pre["stmts"]:
-        st = flat[i]
-        if st.op == "CONST":
-            em.s_CONST(st, ctx, ind + 1)
-        else:
-            ref = f"pre_{st.out.name}"
-            em.emit(f"float {ref};", ind + 1)
-            em.reg_refs[st.out.name] = ref
-            em.ew_body(st, ctx)(ind + 1)
-    em.emit(f"ak_st(reinterpret_cast<__nv_bfloat16*>({swizzled(primary)}), k_ & 7, {em.reg_refs[pre['value']]});", ind + 1)
-    em.reg_refs = previous
+    result = _emit_a_pointwise(em, pre, layouts, flat, ctx, ind + 1)
+    em.emit(f"ak_st(reinterpret_cast<__nv_bfloat16*>({_ring_value(primary)}), k_ & 7, {result});", ind + 1)
     em.emit("}", ind)
     em.sync(ind)
 
@@ -294,6 +340,10 @@ def emit_stage(em, selected, stage, ctx, start, ind):
     batch = selected["batch"]
     waits = tuple(flat[i] for i in selected.get("waits", ()))
     pre = selected.get("prologue")
+    stats = selected.get("row_stats", ())
+    first_dot = selected["dots"][0]
+    stat_rows = first_dot["M"]
+    row_slots = math.ceil(stat_rows / em.nw)
 
     def tile_index(dot, slots):
         return f"warp * {slots} + j" if dot["mp"] == 16 else f"warp + j * {em.nw}"
@@ -353,6 +403,8 @@ def emit_stage(em, selected, stage, ctx, start, ind):
             row_start = f"({em.offset_var(row, ctx)} + {batch_indices[row]})"
             wait_ctx = type(ctx)(dict(ctx.chunk, **{row: 1}), dict(ctx.loopvar, **{row: row_start}))
         em.s_WAIT(wait, wait_ctx, ind + 1)
+    for si, _ in enumerate(stats):
+        em.emit(f"float stat{si}[{row_slots}] = {{}};", ind + 1)
     for di, d in enumerate(selected["dots"]):
         slots = math.ceil((d["mp"] // 16) * (d["np"] // 16) / em.nw)
         em.emit(f"float acc{di}[{slots}][8];", ind + 1)
@@ -410,6 +462,17 @@ def emit_stage(em, selected, stage, ctx, start, ind):
     em.emit(f"if (q + {depth - 1} < {count}) load(q + {depth - 1});", ind + 2)
     em.emit('asm volatile("cp.async.commit_group;" ::: "memory");', ind + 2)
     em.emit(f"const unsigned char* slot = SX + (q % {depth}) * {stride};", ind + 2)
+    for si, expr in enumerate(stats):
+        em.emit("#pragma unroll", ind + 2)
+        em.emit(f"for (int j = 0; j < {row_slots}; ++j) {{", ind + 2)
+        em.emit(f"const int m_ = warp + j * {em.nw};", ind + 3)
+        em.emit(f"if (m_ < {stat_rows}) for (int k_ = lane; k_ < {tile}; k_ += 32) {{", ind + 3)
+        result = _emit_a_pointwise(em, expr, layouts, flat, ctx, ind + 4)
+        em.emit(f"stat{si}[j] += {result};", ind + 4)
+        em.emit("}", ind + 3)
+        em.emit("}", ind + 2)
+    if stats and pre is not None:
+        em.sync(ind + 2)                 # every warp has read the raw A before it is transformed
     if pre is not None:
         _emit_prologue(em, pre, layouts, flat, ctx, ind + 2)
     for di, d in enumerate(selected["dots"]):
@@ -439,6 +502,18 @@ def emit_stage(em, selected, stage, ctx, start, ind):
     em.sync(ind + 2)
     em.emit("}", ind + 1)
     em.emit('asm volatile("cp.async.wait_group 0;" ::: "memory");', ind + 1)
+    for si, expr in enumerate(stats):
+        fold = flat[expr["fold"]]
+        coord = coordinates(first_dot["ma"], em.shape[fold.out.name], "m_")
+        coord.update(batch_indices)
+        em.emit("#pragma unroll", ind + 1)
+        em.emit(f"for (int j = 0; j < {row_slots}; ++j) {{", ind + 1)
+        em.emit(f"const int m_ = warp + j * {em.nw}; float sum_ = stat{si}[j];", ind + 2)
+        em.emit("for (int d = 16; d; d >>= 1) sum_ += __shfl_xor_sync(0xffffffff, sum_, d);", ind + 2)
+        em.emit(f"if (lane == 0 && m_ < {stat_rows}) {em.ref(fold.out, coord)} += sum_;", ind + 2)
+        em.emit("}", ind + 1)
+    if stats:
+        em.sync(ind + 1)
     for di, d in enumerate(selected["dots"]):
         fragments(d, di, False)
     if "epilogue" in selected:

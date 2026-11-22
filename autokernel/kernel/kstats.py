@@ -553,6 +553,18 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
             sources.append((len(operands) - 1, fetched * 2))
             loaded += fetched * 2
             shared += ring_bytes
+        for stat in c.get("row_stats", ()):
+            fold = flat[stat["fold"]]
+            nrows = c["dots"][0]["M"]
+            n = nrows * s.tile
+            fns = [flat[i].attr["fn"] for i in stat["stmts"] if flat[i].op == "EW"]
+            record("RED", units, repeats * batches * count, n,
+                   smem_bytes=2 * n * len(stat["inputs"]),
+                   ew_ops=n * (1 + sum(fn not in SFU_FNS for fn in fns)),
+                   sfu_ops=n * sum(SFU_FNS.get(fn, 0) for fn in fns), tile=tile)
+            record("FOLD", units, repeats * batches, 32 * nrows, smem_bytes=8 * nrows,
+                   ew_ops=nrows * (5 * 32 + 1), tile=tile)
+            fields.setdefault(fold.out.name, fold.out)
         pre = c.get("prologue")
         if pre is not None:
             main = next(layout for layout in c["loads"] if flat[layout["load"]].out.name == pre["primary"])
