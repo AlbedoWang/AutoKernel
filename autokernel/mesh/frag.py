@@ -1074,13 +1074,13 @@ def _serial_work(g, frag, op=None):
     from autokernel.mesh.partial import _serial_normalizer
     from autokernel.mesh.regions import nbytes
     from autokernel.mesh.steps import Piece, Work, _serial_delivery_slots, label_of
-    from autokernel.runtime.dispatch import _regional_output_dtype
+    from autokernel.runtime.dispatch import _regional_output_dtype, library_binding
     args = dict(frag.body.args)
     program, sp = frag.steps, frag.steps.plan
     if op is None:
         from autokernel.runtime.dispatch import library_op
         op = library_op(g, g.op_by_name(sp.op))
-    args["spec"] = dict(kind=op.kind, inputs=op.inputs, spec=op.spec)
+    args["spec"] = library_binding(op)
     call = dict(op=op.name, tiling=args["tiling"], spec=args["spec"])
     leaf = replace(frag, body=LibCall(frag.body.impl, tuple(call.items())),
                    steps=None, buffers=())

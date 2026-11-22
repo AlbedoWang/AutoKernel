@@ -125,8 +125,9 @@ def deferred_gradient_plan(recompute=False):
     p.xfers = [x for x in p.xfers if x.need_key() != xf.need_key() or x is xf]
     sol = milp.solve(p)
     assert sol is not None
-    assert p.xfers[sol["real"][xf.need_key()]] is xf
-    return wd, p.g, p, sol, xf
+    chosen = p.xfers[sol["real"][xf.need_key()]]          # (solve freezes each transfer's price onto a copy)
+    assert (chosen.need_key(), chosen.real, chosen.place, chosen.frag.key) == (xf.need_key(), xf.real, xf.place, xf.frag.key)
+    return wd, p.g, p, sol, chosen
 
 
 def test_deferred_gradient_remains_allocated_until_optimizer():

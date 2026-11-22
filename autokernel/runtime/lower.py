@@ -841,7 +841,9 @@ class Lowering:
                 bid, tid, _, _ = self.transfer(tr)
                 return bid, tid, {}
             source = (tr.src.tensor, tr.src, "")
-            if dict(tr.frag.body.args).get("via_need"):
+            # a view of another need's materialization; onto its own layout (a linked part's view of a pushed
+            # delivery) that materialization is the registered source, not this need again
+            if dict(tr.frag.body.args).get("via_need") and source != key:
                 bid, tid, view = self.holder_for(tr.src.tensor, tr.src, seg, tr.phase)
             else:
                 held = self.sources.get(source)

@@ -30,8 +30,10 @@ def library_op(g, op):
 
 
 def library_binding(op):
-    """The library call's binding (label, operands, spec) saved in its fragment (I1: the label is read here)."""
-    return dict(kind=op.kind, inputs=op.inputs, spec=op.spec)
+    """The library call's binding (label, operands, spec) saved in its fragment (I1: the label is read here), in its
+    JSON form -- the form a saved plan reads back, so a constructed fragment equals its round trip."""
+    import json
+    return json.loads(json.dumps(dict(kind=op.kind, inputs=list(op.inputs), spec=op.spec)))
 
 
 def attention_leaf(op):

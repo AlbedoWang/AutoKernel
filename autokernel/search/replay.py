@@ -7,6 +7,9 @@ from autokernel.mesh.frag import frag_from_json
 from autokernel.mesh.ir import Illegal
 
 
+PROTOCOL_TASKS = ("barrier", "flag_reset")
+
+
 def replay(program, problem, sol, mem_model):
     from autokernel.runtime.alloc import PEER_SPACES, _ceil, allocate
     from autokernel.search.mesh_problem import _stream_copies, _stream_fragment, evaluate
@@ -83,6 +86,35 @@ def replay(program, problem, sol, mem_model):
             copies = [t for t in executed.get(identity(f), ()) if t.args.get("peer_slot") == 0]
             if len(copies) != 1 or (copies[0].seg, copies[0].issue_seg, copies[0].stream) != (x.c_first, x.c_first, "sm"):
                 raise Illegal(f"{f.key}: streaming source copy is missing from its landing segment")
+
+    # The program executes nothing else: every task that runs a fragment runs a selected one (a fragment's identity
+    # includes its frozen price, so the segment rows below are the program's own prices), and the tasks without one
+    # are the runtime's protocol (barriers, flag resets).
+    from autokernel.mesh.frag import Place
+
+    def unplaced(frag):            # placement is checked above; an absorbed edge is placed with its kernel
+        return replace(frag, key=frag.key[:5] if frag.kind == "xfer" else frag.key, place=Place(0, (0,), ()),
+                       buffers=tuple(replace(b, live=("run",)) for b in frag.buffers)).digest
+
+    chosen = set()
+    for i in set(sol["pick"].values()):
+        c = problem.cands[i]
+        for f in (c.frag, *getattr(c, "edges", ())):
+            if f is not None:
+                chosen.add(unplaced(f))
+    for i in selected:
+        f = _stream_fragment(problem, i, stream_copies)
+        if f is not None:
+            chosen.add(unplaced(f))
+            chosen.update(unplaced(m) for m in dict(f.body.args).get("members", ()))
+    for task in program.tasks:
+        record = task.args.get("frag")
+        if record is not None and unplaced(frag_from_json(record)) not in chosen:
+            raise Illegal(f"{task.id}: executes a fragment the solver did not select")
+    if all(problem.cands[i].frag is not None for i in set(sol["pick"].values())):
+        for task in program.tasks:
+            if "frag" not in task.args and task.kind not in PROTOCOL_TASKS:
+                raise Illegal(f"{task.id}: {task.kind} task has no selected fragment (unmodeled work)")
 
     nseg = len(program.segments)
     if nseg != len(problem.seq) or any(len(sol[field]) != nseg for field in ("comp", "comm", "mem", "t")):

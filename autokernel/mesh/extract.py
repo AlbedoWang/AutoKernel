@@ -212,12 +212,15 @@ def expand(g, space):
     for axis, origin in eg.axis_origins.items():
         out.axes[axis] = replace(g.axes[origin], name=axis, size=eg.sizes[axis])
 
-    # A class bound to a graph tensor keeps that tensor's storage (composite axes included) when its axes are the
-    # tensor's leaf axes in order: fixed ops (the optimizer, indexed leaves) then read the class itself -- the
-    # specification's cut has no copy, so the extraction space contains it exactly.
+    # A class a fixed op (the optimizer, an indexed leaf) reads keeps the graph tensor's storage (composite axes
+    # included) when its axes are the tensor's leaf axes in order: the fixed op then reads the class itself -- the
+    # specification's cut has no copy, so the extraction space contains it exactly.  Other classes keep their leaf
+    # axes: a composite axis splits only on its leading part, which would remove tilings (MLA's batch split).
+    fixed_reads = {eg.roots[t] for op in g.ops if not (op.roots and op.phase != "opt") for t in op.inputs
+                   if t in eg.roots}
     storage = {}
     for t, cls in eg.roots.items():
-        if cls in storage or g.producer(t) is None or cls in g.tensors:
+        if cls in storage or cls not in fixed_reads or g.producer(t) is None or cls in g.tensors:
             continue
         c = eg.classes[cls]
         if c.axes == _leaf_axes(g, t) and c.dtype == g.tensors[t].dtype:

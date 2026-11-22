@@ -13,6 +13,12 @@ from tests.unit.test_memory import deferred_gradient_plan
 from tests.helpers.spaces import SPEC, SPEC_FULL  # noqa: E402,F401
 
 
+def unpriced(body):
+    """a fragment's body without the price export froze onto a selected transfer (price/frag.py)"""
+    from dataclasses import replace
+    return replace(body, args=tuple((k, v) for k, v in body.args if k != "price"))
+
+
 def pin_solution(p, sol):
     """A memory-cap regression changes only the cap, including when resident layouts tie on time."""
     candidates = set(sol["pick"].values())
@@ -44,7 +50,7 @@ def test_constructed_fragments_survive_sorted_json(compiled):
         if xf.frag is not None:
             saved = json.loads(json.dumps(frag_to_json(xf.frag), sort_keys=True))
             assert frag_from_json(saved) == xf.frag
-    transfers = [t for t in plan.tasks if t.kind == "xfer"]
+    transfers = [t for t in plan.tasks if t.args.get("frag", {}).get("kind") == "xfer"]
     assert transfers
     for task in transfers:
         frag = frag_from_json(task.args["frag"])
@@ -58,7 +64,7 @@ def test_constructed_fragments_survive_sorted_json(compiled):
 
 def test_changed_execution_description_rejects_saved_digest(compiled):
     _, _, plan = compiled
-    task = next(t for t in plan.tasks if t.kind == "xfer" and t.stream == "comm")
+    task = next(t for t in plan.tasks if t.args.get("frag", {}).get("kind") == "xfer" and t.stream == "comm")
     saved = json.loads(json.dumps(task.args["frag"]))
     saved["body"]["args"]["stream"] = "sm"
     with pytest.raises(Illegal, match="fragment digest mismatch"):
@@ -90,6 +96,7 @@ def test_library_ports_and_body_survive_without_decision_projection(compiled):
 
 
 def test_library_environment_mismatch_is_rejected(compiled, monkeypatch):
+    pytest.importorskip("triton")              # the executor module (runtime/symm.py kernels)
     from autokernel.runtime.interp import Interpreter
     p, asg, plan = compiled
     selected = next(f for f in asg.frags if f.kind == "op")
@@ -108,10 +115,10 @@ def test_absorbed_and_serial_tasks_do_not_claim_an_ordinary_body(name):
     for task in plan.tasks:
         if "frag" in task.args:
             f = frag_from_json(task.args["frag"])
-            if task.kind == "serial":
-                assert f.kind == "op" and f.steps is not None
+            if task.kind == "steps":         # one StepProgram executor: a serial op, a chunked consumer, an edge
+                assert f.steps is not None
             else:
-                assert f.kind == task.kind and f.steps is None
+                assert f.kind == "op" and f.steps is None
 
 
 def test_batched_decode_records_the_backend_its_library_path_executes(monkeypatch):
@@ -176,14 +183,15 @@ def test_gather_search_export_assembly_and_memory(chunks, steps, provider, monke
     saved = export.plan_from_json(json.loads(json.dumps(export.plan_to_json(asg), sort_keys=True)))
     assert saved.frags == asg.frags
     edge, = [f for f in saved.frags if f.body.impl == "edge"]
-    assert edge.body == p.cands[sol["pick"]["gemm"]].edges[0].body
+    assert unpriced(edge.body) == p.cands[sol["pick"]["gemm"]].edges[0].body
     assert edge.steps.key() == p.cands[sol["pick"]["gemm"]].edges[0].steps.key()
     plan = lower(g, saved)
     # The selected transfer carries its Real; deleting that redundant decision cannot change assembly.
     assert plan.to_json() == lower(g, replace(saved, real={})).to_json()
-    task, = [t for t in plan.tasks if "edge" in t.args]
-    assert frag_from_json(task.args["edge"]) == edge
-    assert (task.kind == "steps") == (steps and provider == "lib")
+    # the consumer binds the absorbed edge: a library consumer's StepProgram task ("edge"), a kernel's "input_edges"
+    task, = [t for t in plan.tasks if "edge" in t.args or "X" in t.args.get("input_edges", {})]
+    assert frag_from_json(task.args["edge"] if "edge" in task.args else task.args["input_edges"]["X"]) == edge
+    assert (task.kind == "steps") == (provider == "lib")      # a library consumer runs its one StepProgram executor
     if provider == "template":
         kernel, = [t for t in plan.tasks if t.kind == "tgemm"]
         assert frag_from_json(kernel.args["frag"]) == p.cands[sol["pick"]["gemm"]].frag
@@ -206,6 +214,7 @@ def test_gather_search_export_assembly_and_memory(chunks, steps, provider, monke
 
 
 def test_gather_environment_is_checked_before_allocation(monkeypatch):
+    pytest.importorskip("triton")              # the executor module (runtime/symm.py kernels)
     from autokernel.runtime.interp import Interpreter
     monkeypatch.setenv("AK_STEP_EXEC", "0")
     _, g, p, sol = gather_plan(1)
@@ -390,7 +399,7 @@ def test_push_construction_preserves_delivery_and_allocations(provider, chunks, 
     saved = export.plan_from_json(json.loads(json.dumps(export.plan_to_json(asg), sort_keys=True)))
     assert saved.frags == asg.frags
     edge, = [f for f in saved.frags if f.body.impl == "edge"]
-    assert edge.body == p.cands[sol["pick"]["gemm"]].edges[0].body
+    assert unpriced(edge.body) == p.cands[sol["pick"]["gemm"]].edges[0].body
     plan = lower(g, saved)
     without_real = copy(saved)
     without_real.real = {}
@@ -398,9 +407,10 @@ def test_push_construction_preserves_delivery_and_allocations(provider, chunks, 
     if provider in ("gen", "template"):
         without_real.kernels, without_real.tilings, without_real.modes = [], {}, {}
         assert plan.to_json() == lower(g, without_real).to_json()
-    task, = [t for t in plan.tasks if "edge" in t.args]
-    assert frag_from_json(task.args["edge"]) == edge
-    assert (task.kind == "steps") == (steps and provider == "lib")
+    # the consumer binds the absorbed edge: a library consumer's StepProgram task ("edge"), a kernel's "input_edges"
+    task, = [t for t in plan.tasks if "edge" in t.args or "X" in t.args.get("input_edges", {})]
+    assert frag_from_json(task.args["edge"] if "edge" in task.args else task.args["input_edges"]["X"]) == edge
+    assert (task.kind == "steps") == (provider == "lib")      # a library consumer runs its one StepProgram executor
     if provider == "template":
         selected, = [f for f in saved.frags if f.kind == "op"]
         assert frag_from_json(task.args["frag"]) == selected
@@ -510,7 +520,7 @@ def test_serial_search_preserves_construction_and_shared_scratch(name):
     asg = export.from_solution(p, sol)
     saved = export.plan_from_json(json.loads(json.dumps(export.plan_to_json(asg), sort_keys=True)))
     assert saved.frags == asg.frags
-    serial = [f for f in saved.frags if f.steps is not None]
+    serial = [f for f in saved.frags if f.kind == "op" and f.steps is not None]
     assert serial
     for f in serial:
         assert f == p.cands[sol["pick"][f.key[0]]].frag
@@ -518,7 +528,7 @@ def test_serial_search_preserves_construction_and_shared_scratch(name):
     assert json.loads(json.dumps(plan.to_json())) == json.loads(json.dumps(
         lower(g, replace(saved, tilings={}, step_real={})).to_json()))
     for task in plan.tasks:
-        if task.kind == "serial":
+        if task.kind == "steps" and task.args["frag"]["kind"] == "op":
             assert frag_from_json(task.args["frag"]) in serial
     _, replay = mesh_problem.evaluate(p, sol["pick"], sol["res"], sol["real"], sol.get("keep", ()),
                                      sol.get("recompute", ()), return_detail=True, strict=True)
@@ -537,12 +547,12 @@ def test_serial_ce_cannot_silently_fall_back_for_input_views(movers):
     assert sol is not None
     asg = export.from_solution(p, sol)
     program = lower(g, asg)
-    task = next(t for t in program.tasks if t.kind == "serial")
+    task = next(t for t in program.tasks if t.kind == "steps" and t.args["frag"]["kind"] == "op")
     f = frag_from_json(task.args["frag"])
     if dict(f.body.args)["mover"] == "ce":
         for name in f.steps.plan.arrive:
             copy = next(t for t in program.tasks if t.args.get("dst") == task.args["ins"][name])
-            assert copy.kind == "xfer" and not program.buffer(copy.args["dst"]).alias
+            assert copy.args["frag"]["kind"] == "xfer" and not program.buffer(copy.args["dst"]).alias
             assert copy.id in task.deps
     # Removing those choices cannot silently reintroduce an unpriced disjoint-view materialization.
     p.xfers = [x for x in p.xfers if not (x.frag and "views" in dict(x.frag.body.args)
@@ -597,9 +607,9 @@ def test_serial_fragments_link_with_contracts_and_shared_lifetimes(training):
     from autokernel.mesh.ledger import serial_scratch
     g, part, linked = serial_layers(training)
     asg = export.plan_from_json(json.loads(json.dumps(linked, sort_keys=True)))
-    serial = [f for f in asg.frags if f.steps is not None]
+    serial = [f for f in asg.frags if f.kind == "op" and f.steps is not None]
     assert {f.key for f in serial} == {("attn_0",), ("attn_1",)}
-    original = next(frag_from_json(f) for f in part["frags"] if f["steps"] is not None)
+    original = next(frag_from_json(f) for f in part["frags"] if f["kind"] == "op" and f["steps"] is not None)
     assert all(serial_scratch(f) == serial_scratch(original) for f in serial)
     plan = lower(g, asg)
     assert json.loads(json.dumps(plan.to_json())) == json.loads(json.dumps(
@@ -608,7 +618,7 @@ def test_serial_fragments_link_with_contracts_and_shared_lifetimes(training):
         from autokernel.mesh.frag import serial_frag
         d = dict(f.body.args)
         rebuilt = serial_frag(g, g.op_by_name(d["op"]), d["tiling"], d["step_real"], d["mover"])
-        assert frag_to_json(f) == frag_to_json(rebuilt)
+        assert frag_to_json(replace(f, body=unpriced(f.body))) == frag_to_json(rebuilt)    # + the frozen price
 
 
 @pytest.mark.parametrize("chunks", [1, 2])
@@ -634,7 +644,7 @@ def test_serial_delivery_memory_rows_replay_including_flag_words(chunks, site):
     # GB-sized solver rows must retain even the few bytes of delivery flags, below a default relative tolerance.
     assert sol["mem"] == pytest.approx(replay["mem"], rel=0, abs=1e-3)
     saved = export.plan_from_json(json.loads(json.dumps(export.plan_to_json(export.from_solution(p, sol)), sort_keys=True)))
-    assert any(t.kind == "serial" for t in lower(g, saved).tasks)
+    assert any(t.kind == "steps" for t in lower(g, saved).tasks)
 
 
 def construct_fixture_kernels(g, asg):
@@ -694,7 +704,11 @@ def test_peer_reduction_declarations_preserve_mechanism_programs(name):
     assert saved.frags == asg.frags
     frozen = copy(saved)
     frozen.real = {}
-    assert lower(g, frozen).to_json() == expected
+    got = lower(g, frozen).to_json()
+    # the kernel task records the declared edge it binds; the program is otherwise the derived one
+    recorded = [frag_from_json(e) for t in got["tasks"] for e in t["args"].pop("input_edges", {}).values()]
+    assert recorded and all(e in edges for e in recorded)
+    assert got == expected
 
 
 @pytest.mark.parametrize("fixture", ["mech/push_gen.json", "mech/rfold.json", "w4_B1_N32768_prog.json"])
@@ -712,7 +726,8 @@ def test_general_workspaces_survive_export_and_program_binding(fixture):
     plan = lower(g, saved)
     buffers = []
     for t in plan.tasks:
-        for a in t.args.get("program", [t.args]):
+        members = t.args.get("program")
+        for a in (members if isinstance(members, list) else [t.args]):     # (a steps task names its program kind)
             sp = a.get("spec", {})
             if sp.get("kind") != "general":
                 continue
@@ -724,7 +739,10 @@ def test_general_workspaces_survive_export_and_program_binding(fixture):
                 expected.update({"barrier:flags": ((g.mesh.world,), "int32", "flags"),
                                  "barrier:peers": ((g.mesh.world,), "int64", "local"),
                                  "barrier:counter": ((1,), "int32", "local")})
-            assert set(a["workspace"]) == set(expected)
+            context = {f"context:{n}" for n in ("err", "one", "check")}    # the executor context, one per run
+            if peers:
+                context |= {f"context:barrier:{n}" for n in ("flags", "peers", "counter")}
+            assert set(a["workspace"]) == set(expected) | context
             for name, (shape, dtype, space) in expected.items():
                 b = plan.buffer(a["workspace"][name])
                 assert (b.shape, b.dtype, b.space, b.init) == (shape, dtype, space, "zeros")
@@ -733,7 +751,7 @@ def test_general_workspaces_survive_export_and_program_binding(fixture):
     assert buffers
     _, arena, _ = allocate(buffers, len(plan.segments))
     declared = sum(b.bytes for f in saved.frags if dict(f.body.args)["spec"]["kind"] == "general"
-                   for b in f.buffers if b.live == ("run",))
+                   for b in f.buffers if b.live == ("run",) and not b.name.startswith("context:"))
     assert sum(arena.values()) == declared
     covered = {n for f in saved.frags for n in f.key}
     saved.kernels, saved.modes = [], {}
@@ -777,16 +795,17 @@ def test_skeleton_workspaces_survive_export_and_binding(fixture):
         else:
             continue
         checked += 1
-        assert set(t.args.get("workspace", {})) == set(expected)
+        frag = frag_from_json(t.args["frag"])
+        context = {b.name for b in frag.buffers if b.name.startswith("context:")}  # the executor context, one per run
+        assert set(t.args.get("workspace", {})) == set(expected) | context
         buffers = []
         for name, geometry in expected.items():
             b = plan.buffer(t.args["workspace"][name])
             assert (b.shape, b.dtype, b.space) == geometry
             assert b.live == (0, len(plan.segments) - 1) and b.init == "zeros"
             buffers.append(b)
-        frag = frag_from_json(t.args["frag"])
         _, arena, _ = allocate(buffers, len(plan.segments))
-        assert sum(arena.values()) == sum(b.bytes for b in frag.buffers if b.live == ("run",))
+        assert sum(arena.values()) == sum(b.bytes for b in frag.buffers if b.live == ("run",) and b.name not in context)
     assert checked
     covered = {n for f in saved.frags for n in f.key}
     saved.kernels, saved.modes = [], {}

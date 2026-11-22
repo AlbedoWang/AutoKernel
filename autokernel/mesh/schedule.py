@@ -568,7 +568,8 @@ def memory_profile(g: Graph, asg: Assignment, trs=None, mem_model=MEM_MODEL):
         p = producer_segments.get(t, seq.index(prod.name))
         edge = next((tr.frag for tr in trs if tr.tensor == t and tr.real.kind.startswith("fused_producer:push")
                      and tr.frag is not None), None)
-        b = sum(b.bytes for b in edge.buffers if b.space == "local") if edge else alloc_bytes(g, produced_layout(g, asg, prod, t))
+        from autokernel.runtime.alloc import _ceil       # (allocations are aligned: the MILP's rows and the arena)
+        b = sum(b.bytes for b in edge.buffers if b.space == "local") if edge else _ceil(alloc_bytes(g, produced_layout(g, asg, prod, t)))
         for s in range(p, c + 1):
             mem[s] += b
     # buffers in the peer-accessed (symmetric) space are held for the whole step: the runtime never reuses them
