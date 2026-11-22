@@ -166,8 +166,13 @@ def _serial_state(g, op, tl, real, program, mover):
                 for j, o in enumerate(op.outputs):
                     if o in partials:
                         alloc(f"acc:{j}", _shape(fin[o]), "fp32")
-                        for s in range(c):
-                            _copy(fin[o], with_axis(fin[o], tax[o], xr[rank, s]))
+                        # Every sender delivers one of this owner's output chunks.
+                        copies = [_copy(fin[o], vals[s, o]) for s in range(c)]
+                        if contract is not None:
+                            size = max((math.prod(copy["shape"]) for copy in copies
+                                        if any(len(runs) > 1 for runs in copy["runs"])), default=0)
+                            if size:
+                                alloc(f"delivery:target:{j}", (size,), "fp32")
             else:
                 for j in range(c):
                     alloc(f"carry:{j}", (n,), "fp32")

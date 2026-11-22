@@ -260,6 +260,8 @@ class SerialExec:
         self.merge_workspace = {name: alloc(name) for name in self.allocations if name.startswith("merge:")} or None
         self.delivery_merge = {name.removeprefix("delivery:"): alloc(name) for name in self.allocations
                                if name.startswith("delivery:merge:")} or None
+        self.delivery_targets = {o: alloc(f"delivery:target:{j}") for j, o in enumerate(op.outputs)
+                                 if f"delivery:target:{j}" in self.allocations}
         self.pack_dt = None
         if self.packed:
             def views(flat):
@@ -470,7 +472,13 @@ class SerialExec:
             for o in tensors:
                 self.rc_own[s, o].put(self.acc[o], rxv[o], add=True)
             return
-        destinations = {o: self.rc_own[s, o].take(self.acc[o]) for o in tensors}
+        destinations = {}
+        for o in tensors:
+            rc = self.rc_own[s, o]
+            scratch = self.delivery_targets.get(o) if not _is_view(rc) else None
+            # Older plans may have no declared destination scratch.
+            target = None if scratch is None else scratch[:math.prod(rc.shape)].view(rc.shape)
+            destinations[o] = rc.take(self.acc[o], out=target)
         values = {o: rxv[o].reshape(dst.shape) for o, dst in destinations.items()}
         merge_outputs(self.g, self.op, destinations, values, self.merge_contract, self.delivery_merge)
         for o, dst in destinations.items():
