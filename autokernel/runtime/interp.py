@@ -1197,27 +1197,11 @@ class Interpreter:
 
     def _general(self, sp):
         """the general engine's kernel of a spec record (codegen/general.py general_spec), compiled once"""
-        import ctypes
-        import os
-
-        from autokernel.codegen.build import compile_so
-        from autokernel.codegen.general import GEN
+        from autokernel.codegen.general import compile_spec
         key = ("general", sp["fn"])
         k = self.gen.get(key)
         if k is None:
-            os.makedirs(GEN, exist_ok=True)
-            path = os.path.join(GEN, f"{sp['fn']}.cu")
-            if not os.path.exists(path):
-                open(path, "w").write(sp["src"])
-            cutlass = any(c.get("tile") == "T1" for c in sp.get("selection", {}).get("contractions", ()))
-            L = ctypes.CDLL(compile_so(path, cutlass=cutlass))
-            fl = getattr(L, f"{sp['fn']}_launch")
-            fl.argtypes = [ctypes.POINTER(ctypes.c_ulonglong), ctypes.POINTER(ctypes.c_longlong), ctypes.c_int]
-            if "persistent" in sp:
-                fl.argtypes += [ctypes.c_int]
-            fl.argtypes += [ctypes.c_ulonglong]
-            fl.restype = ctypes.c_int
-            k = self.gen[key] = dict(L=L, launch=fl, tabs={})
+            k = self.gen[key] = compile_spec(sp)
         return k
 
     def _lamport_general(self, t, i, n, grid):

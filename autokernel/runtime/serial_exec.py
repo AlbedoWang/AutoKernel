@@ -112,7 +112,7 @@ class SerialExec:
             for t, dt in {**in_dtypes, **out_dtypes}.items():
                 typed.tensors[t] = replace(g.tensors[t], dtype=dtype_names[dt])
             frag = serial_frag(typed, op, tl, real, mover)
-        if not any(b.name == "work:0" for b in frag.buffers):
+        if not dict(frag.body.args).get("members"):
             from autokernel.mesh.frag import _serial_work
             frag = _serial_work(g, frag)
         self.frag = frag
@@ -125,6 +125,8 @@ class SerialExec:
             stat, = (o for o in op.outputs if o in op.stats)
             self.normalized = value, stat
         self.members = {f.digest: f for f in desc["members"]}
+        self.generated = any(f.body.impl == "gen" for f in self.members.values())
+        self.generated_kernels = {}
         self.tl, self.real = desc["tiling"], desc["step_real"]
         state = dict(desc["ranks"][rank])
         self.sp = sp = frag.steps.plan
@@ -206,9 +208,11 @@ class SerialExec:
         self.stage = {t: [alloc(f"stage:{j}:{slot}") for slot in range(self.B)]
                       for j, t in enumerate(sp.arrive)} if self.T > self.c else {}
         self.acc = {o: alloc(f"acc:{j}").zero_() for j, o in enumerate(op.outputs) if f"acc:{j}" in self.allocations}
-        values = {o: alloc(f"work:{j}") for j, o in enumerate(op.outputs)}
-        self.work_values = {st.s: {o: values[o][:math.prod(_shape(self.val_region(o, st.s)))].view(
-                                     _shape(self.val_region(o, st.s))) for o in op.outputs} for st in self.steps}
+        self.dense_inputs = {t: alloc(f"dense:{t}") for t in op.inputs if f"dense:{t}" in self.allocations}
+        if not self.generated:
+            values = {o: alloc(f"work:{j}") for j, o in enumerate(op.outputs)}
+            self.work_values = {st.s: {o: values[o][:math.prod(_shape(self.val_region(o, st.s)))].view(
+                                         _shape(self.val_region(o, st.s))) for o in op.outputs} for st in self.steps}
         self.merge_workspace = {name: alloc(name) for name in self.allocations if name.startswith("merge:")} or None
         self.delivery_merge = {name.removeprefix("delivery:"): alloc(name) for name in self.allocations
                                if name.startswith("delivery:merge:")} or None
@@ -285,16 +289,49 @@ class SerialExec:
                 out[t] = self.stage[t][pieces[t].slot]
                 continue
             rc = self.rc_in[(s, t)]
-            out[t] = ins[t] if rc is None else rc.take(ins[t])
+            dense = self.dense_inputs.get(t)
+            if rc is not None:
+                out[t] = rc.take(ins[t], out=dense)
+            elif dense is not None:
+                out[t] = dense.copy_(ins[t])
+            else:
+                out[t] = ins[t]
         return out
 
+    def _run_carried(self, step, leaf, inputs):
+        import ctypes
+        from autokernel.codegen.general import adapter_words, compile_spec
+
+        body = dict(leaf.body.args)
+        spec = body["spec"]
+        state = self.acc if self.accs else self.carry_v[step.s % self.c]
+        inputs, outputs = dict(inputs), {}
+        for field, source, destination in body["carry"]:
+            if field not in step.work.state:
+                raise ValueError(f"{self.op.name}: Work does not own carried field {field}")
+            inputs[source] = outputs[destination] = state[field]
+        k = self.generated_kernels.get(leaf.digest)
+        if k is None:
+            k = self.generated_kernels[leaf.digest] = compile_spec(spec)
+        ins, outs = spec["inputs"], spec["outputs"]
+        ptrs = [inputs[n].data_ptr() for n in ins] + [outputs[n].data_ptr() for n in outs] + [0, 0]
+        ptrs += adapter_words(ins, outs)
+        ptrs = (ctypes.c_ulonglong * len(ptrs))(*ptrs)
+        rc = k["launch"](ptrs, None, 0, min(spec["grid"], body["sms"]), torch.cuda.current_stream().cuda_stream)
+        if rc:
+            raise RuntimeError(f"{self.op.name}: carried kernel launch returned {rc}")
+
     def compute(self, s, ins, slot):
-        """Run the selected regional library leaf, then apply its output rules and contract."""
+        """Run the step's frozen regional leaf, binding any carried state to its ports."""
         if self.skipped(s):
             return
         x = self.step_inputs(s, ins)
         op, outs = self.op, self.outs
-        leaf = self.members[self.steps[s].work.frag]
+        step = self.steps[s]
+        leaf = self.members[step.work.frag]
+        if leaf.body.impl == "gen":
+            self._run_carried(step, leaf, x)
+            return
         regions = {t: self.in_region(t, s) for t in op.inputs}
         regions.update({o: self.val_region(o, s) for o in op.outputs})
         vals = lib.run_op(self.g, op, x, self.work_values[s],

@@ -97,7 +97,7 @@ def _bind_io(program, storage, src_modes, dst_modes):
         return out
 
     def stage(s):
-        return replace(s, body=statements(s.body), post=statements(s.post))
+        return replace(s, pre=statements(s.pre), body=statements(s.body), post=statements(s.post))
     return replace(program, stages=[stage(s) for s in program.stages], epi=statements(program.epi))
 
 
@@ -844,12 +844,14 @@ class Emitter:
 
     # ------------------------------------------------------------------------------------------- stages
     def stage(self, S: TStage, outer: _Ctx, ind, finalize=True, split=False):
+        seeded = {st.out.name for st in S.pre}
         for f in S.fields:
-            if f.name in self.registers:
+            if f.name in self.registers or f.name in seeded:
                 continue
             fv = self.field_val[f.name]
             self.elem_loop(fv.axes, self.shape[fv.name], ind, lambda j, fv=fv, f=f: self.emit(f"{self.ref(fv)} = {self.lit(f.init)};", j))
         self.sync(ind)
+        self.stmts(S.pre, outer, ind)
         q = f"q_{S.axis}"
         start = self.offset_var(S.axis, outer) if S.axis in outer.chunk else (f"o_{S.axis}" if split else "0LL")
         contraction = self.contractions.get(id(S.body[0])) if S.body else None
@@ -1168,7 +1170,10 @@ def general_spec(plan, storage=None, src_modes=None, dst_modes=None):
     """the general engine's record of a KernelPlan: generated source + binding order (export / interpreter);
     raises Illegal / EngineError when the plan has no tile program or does not fit"""
     from autokernel.kernel.lower_plan import lower_plan
-    P = lower_plan(plan)
+    return program_spec(lower_plan(plan), storage, src_modes, dst_modes)
+
+
+def program_spec(P, storage=None, src_modes=None, dst_modes=None):
     src0, em = engine_source(P, "ak_g", storage, src_modes, dst_modes)
     fn = "akg_" + hashlib.sha1(src0.encode()).hexdigest()[:12]
     src, em = engine_source(P, fn, storage, src_modes, dst_modes)
@@ -1190,6 +1195,29 @@ def general_spec(plan, storage=None, src_modes=None, dst_modes=None):
     if contracts:
         spec["contracts"] = contracts
     return spec
+
+
+def compile_spec(spec):
+    """Compile a frozen general-engine leaf and load its launch entry."""
+    import ctypes
+
+    from autokernel.codegen.build import compile_so
+
+    os.makedirs(GEN, exist_ok=True)
+    fn = spec["fn"]
+    path = os.path.join(GEN, f"{fn}.cu")
+    if not os.path.exists(path):
+        with open(path, "w") as out:
+            out.write(spec["src"])
+    cutlass = any(c.get("tile") == "T1" for c in spec.get("selection", {}).get("contractions", ()))
+    library = ctypes.CDLL(compile_so(path, cutlass=cutlass))
+    launch = getattr(library, f"{fn}_launch")
+    launch.argtypes = [ctypes.POINTER(ctypes.c_ulonglong), ctypes.POINTER(ctypes.c_longlong), ctypes.c_int]
+    if "persistent" in spec:
+        launch.argtypes.append(ctypes.c_int)
+    launch.argtypes.append(ctypes.c_ulonglong)
+    launch.restype = ctypes.c_int
+    return dict(L=library, launch=launch, tabs={})
 
 
 def progress_contract(spec, out):

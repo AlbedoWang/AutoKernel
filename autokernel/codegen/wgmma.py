@@ -110,7 +110,8 @@ def match(program, flat, shapes, uses, index):
                     scratch=math.ceil((stage_bytes * stage.pipeline + 16 * stage.pipeline) / 128) * 128,
                     b_kmajor=b_kmajor, A=a.attr["tensor"], B=b.attr["tensor"],
                     full_m=full_m, full_n=full_n, full_k=full_k)
-    selected = match_epilogue(stage, program, selected, index, 168)
+    if not stage.pre:
+        selected = match_epilogue(stage, program, selected, index, 168)
     if "epilogue" in selected:
         selected["epi_values"] += tuple(flat[d["fold"]].out.name for d in dots)
     return selected

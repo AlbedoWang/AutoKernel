@@ -66,6 +66,7 @@ class TStage:
     finals: dict                   # reduce node id -> TVal of its final value (fields or post results)
     contract: object = None        # kernel.contract.Contract (merge semantics of a split)
     pipeline: int = 1              # requested number of shared operand slots in a selected contraction
+    pre: list = field(default_factory=list)   # initial field loads from carried state, outside the loop
 
 
 @dataclass(frozen=True)
@@ -98,6 +99,7 @@ class KProg:
             out.append(f" indexed {self.indexed.axis} by {self.indexed.group}")
         for s in self.stages:
             out.append(f" stage {s.axis}:{s.tile}/{s.extent} fields {[f.name + ':' + f.kind for f in s.fields]}")
+            out += ["   pre " + st.describe() for st in s.pre]
             out += ["   " + st.describe() for st in s.body]
             out += ["   post " + st.describe() for st in s.post]
         out += [" epi " + st.describe() for st in self.epi]
@@ -108,9 +110,11 @@ class KProg:
             for st in stmts:
                 yield st
                 if st.op == "LOOP":
+                    yield from rec(st.attr["stage"].pre)
                     yield from rec(st.attr["stage"].body)
                     yield from rec(st.attr["stage"].post)
         for s in self.stages:
+            yield from rec(s.pre)
             yield from rec(s.body)
             yield from rec(s.post)
         yield from rec(self.epi)

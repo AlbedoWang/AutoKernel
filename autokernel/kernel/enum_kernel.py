@@ -121,6 +121,8 @@ def enumerate_plans(kg: KernelGraph, m, hooks=(), arch_name="sm90", frozen=(), s
     and price the general emitter's actual selection, independently of WGMMA/TMA feasibility."""
     hooks = tuple(hooks)
     hk = {h.split(":")[0] for h in hooks}
+    carry_axes = {axis for h in hooks for role, _, axis in (h.partition(":"),)
+                  if role in ("carry_in", "carry_out") and axis}
     if quick:
         stages_opts = QUICK_STAGES
     sms = sms or m.gpu.sms
@@ -147,6 +149,8 @@ def enumerate_plans(kg: KernelGraph, m, hooks=(), arch_name="sm90", frozen=(), s
         if list(rroles).count("split") > 1:
             continue
         rmap = dict(zip(reduce_only, rroles))
+        if any(rmap.get(axis) != "serial" for axis in carry_axes):
+            continue
         loop_axes = [a for a, r in rmap.items() if r in ("serial", "split")]
         roles_for_stages = {a: ("serial" if a in loop_axes else "whole") for a in kg.axes}
         structs = list(itertools.islice(stage_structures(kg.reduces(), roles_for_stages), 3))

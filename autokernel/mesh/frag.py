@@ -832,6 +832,59 @@ def serial_frag(g, op, tiling, step_real, mover):
     return _serial_work(g, frag)
 
 
+def carry_frag(g, frag, selected, machine):
+    """Bind the regional leaf to Work.state and freeze dense input materializations."""
+    import math
+    from autokernel.mesh.ir import DTYPE_BYTES
+    from autokernel.mesh.regions import _runs
+    from autokernel.mesh.serial import _shape
+
+    seconds, spec, state = selected
+    args = dict(frag.body.args)
+    program, sp = frag.steps, frag.steps.plan
+    leaf, = args["members"]
+    leaf = replace(leaf, body=LibCall("gen", (("spec", spec), ("carry", state), ("sms", machine.gpu.sms))))
+    args["members"] = (leaf,)
+    steps = {rank: tuple(replace(st, work=replace(st.work, frag=leaf.digest)) for st in row)
+             for rank, row in program.steps.items()}
+    buffers = {b.name: b for b in frag.buffers if not b.name.startswith("work:")}
+    ranks, compute = [], {}
+    state_names = {out for out, _, _ in state}
+    tensors = tuple(t for t in spec["inputs"] if not t.startswith("carry_in:"))
+    for rank, record in enumerate(args["ranks"]):
+        saved = dict(record)
+        home, regions = dict(saved["home"]), dict(saved["in_regions"])
+        allocs = [a for a in saved["allocations"] if not a[0].startswith("work:")]
+        for t in tensors:
+            name, shape, dtype = f"dense:{t}", _shape(regions[0, t]), g.tensors[t].dtype
+            allocs.append((name, shape, dtype, "local"))
+            nbytes = math.prod(shape) * DTYPE_BYTES[dtype]
+            previous = buffers.get(name)
+            buffers[name] = BufferSpec(name, max(nbytes, previous.bytes if previous else 0), "local", ("run",))
+        saved["allocations"] = tuple(allocs)
+        ranks.append(tuple(saved.items()))
+        times = []
+        for st in steps[rank]:
+            if set(st.work.state) != state_names:
+                raise Illegal("regional kernel does not bind this step's carried fields")
+            t_work = 0.0 if st.skip else seconds
+            if not st.skip:
+                for t in tensors:
+                    if t in sp.arrive and st.s >= sp.chunks:
+                        continue
+                    region = regions[st.s, t]
+                    copies = math.prod(len(_runs(dict(home[t])[a], ranges)) for a, ranges in region)
+                    size = math.prod(_shape(region)) * DTYPE_BYTES[g.tensors[t].dtype]
+                    t_work += 2 * size / machine.memories["hbm"].peak + copies * machine.launch("graph")
+            if st.deliver:
+                t_work += 2 * sum(p.nbytes for p in st.deliver) / machine.memories["hbm"].peak + machine.launch("graph")
+            times.append(t_work)
+        compute[rank] = times
+    args["ranks"] = tuple(ranks)
+    return (replace(frag, body=replace(frag.body, args=tuple(args.items())), steps=replace(program, steps=steps),
+                    buffers=tuple(buffers.values())), compute)
+
+
 def _contract_to_json(c):
     from autokernel.kernel.expr import to_json, walk
     if c is None:

@@ -71,17 +71,14 @@ def state_bytes(g, tl, sp, o):
     return 4 * (n + extra)
 
 
-def serial_time(g: Graph, op: Op, tl: Tiling, sp: StepPlan, real, m, tab, B=2, program=None):
-    """(seconds, link seconds, staging bytes) of a step-granular serial op with library kernels.  real: the Real of
+def serial_time(g: Graph, op: Op, tl: Tiling, sp: StepPlan, real, m, tab, B=2, program=None, compute=None, body_key=None):
+    """(seconds, link seconds, staging bytes) of a step-granular serial op.  real: the Real of
     its step transfers (mover ce | sm_copy | nccl, route, merge_site).  The step program (mesh/steps.derive_program)
     gives every rank's pieces per step; the step's work is its library kernel (plus the fold of its result into the
     carried state, the fp32 accumulator's read-modify-write, the receiving side's add of a delivered partial); one
-    timeline prices it (price/steps.program_time)"""
+    timeline prices it (price/steps.program_time). A generated leaf supplies its selected compute timeline."""
     from autokernel.mesh.steps import StepReal, derive_program
-    from autokernel.price.steps import program_time
-    base_time = op_time(g, op, tl.base(), m, tab)
-    hbm = m.memories["hbm"].peak
-    launch = m.launch("graph")
+    from autokernel.price.steps import measured_program, program_time
     route = real.route
     site = real.merge_site or "collective"
     n = g.mesh.gsize(sp.along)
@@ -92,6 +89,21 @@ def serial_time(g: Graph, op: Op, tl: Tiling, sp: StepPlan, real, m, tab, B=2, p
     cm = "sm_copy" if real.mover == "sm_copy" else "ce"
     fetch_mover = "nccl" if (real.mover == "nccl" or route == "neighbor") else cm
     push_mover = "nccl" if (real.mover == "nccl" or site == "carry") else cm
+    if compute is None:
+        compute = _library_compute(g, op, tl, sp, P, m, tab)
+    worst, link = program_time(P, m, compute, fetch_mover, push_mover, B=B, n=n)
+    staging = B * sum(bytes_local(g, sp.ins_first[t]) // sp.chunks for t in sp.arrive)
+    key = serial_key(g, op, tl, P, fetch_mover, push_mover, B, body_key)
+    meas = measured_program(key)
+    if meas is not None:
+        worst = meas
+    return worst, link, staging
+
+
+def _library_compute(g, op, tl, sp, P, m, tab):
+    base_time = op_time(g, op, tl.base(), m, tab)
+    hbm = m.memories["hbm"].peak
+    launch = m.launch("graph")
     lse_acc = [o for o, rr in sp.out_rule.items()
                if rr == "accumulate" and sp.contract.get(o) is not None and any(a.kind == "max" for a in sp.contract[o].accs)]
     fold = sum(3 * state_bytes(g, tl, sp, o) for o in lse_acc) / (hbm * EW_EFF) + (launch if lse_acc else 0.0)
@@ -122,19 +134,13 @@ def serial_time(g: Graph, op: Op, tl: Tiling, sp: StepPlan, real, m, tab, B=2, p
                 c += 2 * p.nbytes / (hbm * EW_EFF) + launch       # the receiving side's accumulate / fold
             row.append(c)
         comp[r] = row
-    worst, link = program_time(P, m, comp, fetch_mover, push_mover, B=B, n=n)
-    staging = B * sum(bytes_local(g, sp.ins_first[t]) // sp.chunks for t in sp.arrive)
-    from autokernel.price.steps import measured_program, program_key
-    key = serial_key(g, op, tl, P, fetch_mover, push_mover, B)
-    meas = measured_program(key)
-    if meas is not None:                                  # the measurement loop timed this program (tools/loop.py)
-        worst = meas
-    return worst, link, staging
+    return comp
 
 
-def serial_key(g, op, tl, P, fetch_mover, push_mover, B):
+def serial_key(g, op, tl, P, fetch_mover, push_mover, B, body_key=None):
     """price key of a serial op's program: the op's library leaf at the base tiling, the program's communication
     structure, the movers and staging slots (names-free: identical layers share it)"""
     from autokernel.price.leaf import leaf_key
     from autokernel.price.steps import program_key
-    return program_key("serial", leaf_key(g, op, tl.base()), P.key(), fetch_mover, push_mover, B)
+    key = leaf_key(g, op, tl.base()) if body_key is None else ("general", body_key)
+    return program_key("serial", key, P.key(), fetch_mover, push_mover, B)

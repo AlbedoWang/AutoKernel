@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 
 from autokernel.mesh.ir import Illegal
 from autokernel.mesh.regions import _runs, intersect, owned, with_axis
@@ -151,3 +152,75 @@ def _serial_state(g, op, tl, real, program, mover):
                                 fetches=fetches, pulls=pulls, allocations=allocations, packed=packed).items()))
     return dict(B=B, ce=ce, ce_push=ce_push, tax=tuple(tax.items()), ranks=tuple(ranks), merge_contract=merge_contract,
                 x_ranges=tuple(tuple(xr[r, s] for s in range(T)) for r in range(g.mesh.world)))
+
+
+def carried_spec(g, op, frag, machine):
+    """Construct a regional kernel for outputs that are already raw sum fields."""
+    from autokernel.codegen.general import EngineError, program_spec
+    from autokernel.kernel.cost import kernel_time
+    from autokernel.kernel.enum_kernel import enumerate_plans
+    from autokernel.kernel.expr import Concat, Mask, Reduce, Restrict
+    from autokernel.kernel.lower_ops import _leaf_axes, lower
+    from autokernel.kernel.lower_plan import lower_plan
+
+    desc = dict(frag.body.args)
+    sp = frag.steps.plan
+    rule = set(sp.out_rule.values())
+    if (rule != {"accumulate"} and (rule != {"partial"} or desc["step_real"].merge_site != "carry")):
+        return None
+    if desc.get("merge_contract") is not None or any(g.tensors[t].dtype != "bf16" for t in op.inputs):
+        return None
+    widths = {sum(hi - lo for lo, hi in reg) for row in desc["x_ranges"] for reg in row}
+    if len(widths) != 1 or not min(widths):
+        return None
+    tl = desc["tiling"].base()
+    kg = lower(g, [op.name], {op.name: tl})
+    if (kg.grouped or sp.axis not in kg.axes or set(kg.roots) != set(op.outputs)
+            or any(not isinstance(r, Reduce) or r.op != "sum" or r.axis != sp.axis for r in kg.roots.values())
+            or any(isinstance(n, (Mask, Concat, Restrict)) for n in kg.nodes())):
+        return None
+    width = next(iter(widths))
+    sizes = dict(kg.axes, **{sp.axis: width})
+    kg = replace(kg, axes=sizes, key=f"{kg.key}:{sp.axis}:{width}")
+    # Confirm the named-axis ordering against the actual regional views, including composite ports.
+    for rec in desc["ranks"]:
+        saved = dict(rec)
+        for direction in ("in_regions", "val_regions"):
+            for (_, tensor), region in saved[direction]:
+                axes = _leaf_axes(g, tensor)
+                if any(a not in sizes for a in axes):
+                    return None
+                shape = tuple(math.prod(sizes[a] for a in g.leaf_axes(ax)) for ax, _ in region)
+                if _shape(region) != shape:
+                    return None
+    if any(tuple(bt.axes) != _leaf_axes(g, t) for t, bt in kg.inputs.items()):
+        return None
+    hooks = (f"carry_in:{sp.axis}", f"carry_out:{sp.axis}")
+    plans = enumerate_plans(kg, machine, hooks=hooks, quick=True, warp=True, topk=2)
+    best = None
+    for entry in plans.kept:
+        plan = entry.plan
+        if plan.engine != "warp" or plan.split > 1:
+            continue
+        program = lower_plan(plan)
+        stage = next(s for s in program.stages if s.axis == sp.axis)
+        direct = {st.out.name for st in program.all_stmts() if st.op == "LOAD"}
+        if any(v.name not in direct for st in program.all_stmts() if st.op == "MMA" for v in st.args):
+            continue
+        if (any(f.kind != "sum" or f.norm for f in stage.fields)
+                or len(program.epi) != len(op.outputs) or any(st.op != "STORE" for st in program.epi)
+                or any(st.op != "STORE" for st in stage.post)):
+            continue
+        names = {st.args[0].name: st.attr["tensor"] for st in program.epi}
+        if len(names) != len(stage.fields) or any(f.name not in names or f.axes != _leaf_axes(g, names[f.name]) for f in stage.fields):
+            continue
+        state = tuple((names[f.name], f"carry_in:{f.name}", f"carry_out:{f.name}") for f in stage.fields)
+        program = replace(program, epi=[])
+        try:
+            spec = program_spec(program)
+            seconds, _ = kernel_time(plan, machine, spec=spec)
+        except (Illegal, EngineError):
+            continue
+        if best is None or seconds < best[0]:
+            best = seconds, spec, state
+    return best

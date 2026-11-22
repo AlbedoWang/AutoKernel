@@ -602,11 +602,13 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
 
     def stage(s, ext, units, repeats, split=False):
         nonlocal iters, rescale
+        seeded = {st.out.name for st in s.pre}
         for f in s.fields:
             v = fields[f.name] = TVal(f.name, "field", f.axes)
-            if f.name not in registers:
+            if f.name not in registers and f.name not in seeded:
                 n = elements(v, ext)
                 record("FOLD", units, repeats, n, smem_bytes=4 * n)
+        statements(s.pre, ext, units, repeats)
         count = s.extent // s.tile
         iters += repeats * count
         selected = contractions.get(id(s.body[0])) if s.body else None

@@ -73,6 +73,7 @@ def _last_use(program, groups):
         seq += 1
         for f in s.fields:
             defs.setdefault(f.name, seq)
+        statements(s.pre)
         start = seq
         statements(s.body)
         loops.append((start, seq))
@@ -148,6 +149,7 @@ def select(program):
     def collect_stage(s, ext):
         for f in s.fields:
             shapes.setdefault(f.name, {a: ext[a] for a in f.axes})
+        collect(s.pre, ext)
         collect(s.body, dict(ext, **{s.axis: s.tile}))
         collect(s.post, ext)
 
@@ -340,6 +342,7 @@ def _allocate(program, flat, index, shapes, tiles, groups, registers, loads, con
         seq += 1
         for f in s.fields:
             alloc(TVal(f.name, "field", f.axes), ext)
+        statements(s.pre, ext)
         statements(s.body, dict(ext, **{s.axis: s.tile}))
         statements(s.post, ext)
 

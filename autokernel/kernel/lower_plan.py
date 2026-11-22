@@ -5,9 +5,11 @@ splits into a row side and a column side, kir._dot_operands) becomes an MMA stat
 """
 from __future__ import annotations
 
+from dataclasses import replace as dc_replace
+
 from autokernel.kernel.contract import Contract
 from autokernel.kernel.expr import Binary, Concat, Const, Mask, Reduce, Restrict, Tensor, Unary, axes_of, mul_chain, mul_factors
-from autokernel.kernel.kir import Illegal, KernelPlan, _dot_operands, _grid_tile
+from autokernel.kernel.kir import BoundaryTensor, Illegal, KernelPlan, _dot_operands, _grid_tile
 from autokernel.kernel.tir import INF, Field, IndexedAxis, KProg, TStage, TStmt, TVal
 
 
@@ -314,4 +316,33 @@ class Lowering:
 
 
 def lower_plan(plan: KernelPlan) -> KProg:
-    return Lowering(plan).run()
+    program = Lowering(plan).run()
+    hooks = [h.partition(":") for h in sorted(plan.hooks) if h.split(":", 1)[0] in ("carry_in", "carry_out")]
+    if not hooks:
+        return program
+    if program.indexed is not None:
+        raise Illegal("indexed stages do not bind carry ports")
+    inputs, dtypes = dict(program.kg.inputs), dict(program.kg.dtypes)
+    for direction, _, axis in hooks:
+        stages = [stage for stage in program.stages if not axis or stage.axis == axis]
+        if len(stages) != 1 or not stages[0].fields:
+            raise Illegal(f"{direction} needs one top-level contract stage with state")
+        stage = stages[0]
+        if direction == "carry_in" and program.split:
+            raise Illegal("a carried state cannot seed multiple split parts")
+        grid_axes = {a for a, _ in program.grid if not program.split or a != program.split[0]}
+        for f in stage.fields:
+            if not grid_axes <= set(f.axes):
+                raise Illegal(f"carry field {f.name} must be private to a single grid tile")
+            value = TVal(f.name, "field", f.axes)
+            port = f"{direction}:{f.name}"
+            if port in inputs or port in dtypes:
+                raise Illegal(f"duplicate carry port {port}")
+            dtypes[port] = "fp32"
+            attr = dict(tensor=port, axes=f.axes, mover="direct")
+            if direction == "carry_in":
+                inputs[port] = BoundaryTensor(port, f.axes, "fp32")
+                stage.pre.append(TStmt("LOAD", value, attr=attr))
+            else:
+                stage.post.append(TStmt("STORE", None, (value,), dict(attr, storage=f.axes)))
+    return dc_replace(program, kg=dc_replace(program.kg, inputs=inputs, dtypes=dtypes))
