@@ -1061,7 +1061,7 @@ def carry_frag(g, frag, selected, machine):
     args["members"] = (leaf,)
     traveling = bool(fields and args["step_real"].merge_site == "carry"
                      and "partial" in sp.out_rule.values())
-    obsolete = ("work:", "acc:", "merge:", "pack:", "carry:", "rx") if fields else ("work:",)
+    obsolete = ("work:", "dense:", "acc:", "merge:", "pack:", "carry:", "rx") if fields else ("work:", "dense:")
     buffers = {b.name: b for b in frag.buffers if not b.name.startswith(obsolete)}
     ranks, steps, compute, finishing = [], {}, {}, {}
     state_names = tuple(out for out, _, _ in state)

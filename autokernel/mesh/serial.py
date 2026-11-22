@@ -5,7 +5,7 @@ import math
 from dataclasses import dataclass, replace
 
 from autokernel.mesh.ir import Illegal
-from autokernel.mesh.regions import _runs, owned, with_axis
+from autokernel.mesh.regions import _runs, owned, region_copy, with_axis
 from autokernel.mesh.steps import out_layout, step_layout, step_x_ranges
 
 
@@ -29,11 +29,9 @@ def _logical_region(g, region):
 def _copy(tile, sub):
     # The executor binds RegionCopy to actual tensors; reject impossible offset maps here.
     try:
-        for axis, ranges in sub:
-            _runs(dict(tile)[axis], ranges)
+        return region_copy(tile, sub)
     except ValueError as error:
         raise Illegal(str(error)) from error
-    return tile, sub
 
 
 def _serial_state(g, op, tl, real, program, mover):
@@ -89,9 +87,12 @@ def _serial_state(g, op, tl, real, program, mover):
                 source, = p.src
                 held = home_tiles[source][p.tensor] if owner else need[source, st.s - c, p.tensor]
                 _copy(held, p.region)
+        dense = {}
         for (s, t), reg in ins.items():
             if t not in sp.arrive or s < c:
-                _copy(home[t], reg)
+                copy = _copy(home[t], reg)
+                if any(len(runs) > 1 for runs in copy["runs"]):
+                    dense[t] = copy["shape"]
         for (s, o), reg in vals.items():
             if sp.out_rule[o] == "store" or (o in partials and site == "collective"):
                 _copy(fin[o], reg)
@@ -100,6 +101,8 @@ def _serial_state(g, op, tl, real, program, mover):
         def alloc(name, shape, dtype, space="local"):
             allocations.append((name, tuple(shape), dtype, space))
 
+        for t, shape in dense.items():
+            alloc(f"dense:{t}", shape, g.tensors[t].dtype)
         if T > c:
             for j, t in enumerate(sp.arrive):
                 for slot in range(B):

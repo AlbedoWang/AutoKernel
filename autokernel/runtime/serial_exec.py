@@ -312,7 +312,8 @@ class SerialExec:
             if self.ce:
                 if recv is not None:                       # a pull from the owner's tile (copy engine if contiguous)
                     dst = self.stage[t][piece.slot]
-                    dst.copy_(self.ce_rc[(s, t)].take(self.peers[t][recv]).reshape(dst.shape))
+                    rc = self.ce_rc[(s, t)]
+                    rc.take(self.peers[t][recv], out=dst.view(rc.shape))
                 continue
             sends = self.fetch_plan.get((s, t))
             if sends is None:
@@ -330,7 +331,7 @@ class SerialExec:
                 out[t] = self.stage[t][pieces[t].slot]
                 continue
             rc = self.rc_in[(s, t)]
-            dense = self.dense_inputs.get(t)
+            dense = self.dense_inputs.get(t) if self.generated or (rc is not None and not _is_view(rc)) else None
             if rc is not None:
                 out[t] = rc.take(ins[t], out=dense)
             elif dense is not None:
@@ -383,13 +384,13 @@ class SerialExec:
                           meta=dict(impl=leaf.body.impl, lib_only=dict(leaf.env)["lib_only"], regions=regions,
                                     merge_contract=self.merge_contract, workspace=self.merge_workspace))
         for o in self.stores:
-            self.rc_out[(s, o)].put(outs[o], vals[o].to(outs[o].dtype))
+            self.rc_out[(s, o)].put(outs[o], vals[o])
         if self.accs:
             merge_outputs(self.g, op, {o: self.acc[o] for o in self.accs}, vals,
                           self.merge_contract, self.merge_workspace)
         if self.site == "collective":
             for o in self.partials:
-                self.rc_out[(s, o)].put(outs[o], vals[o].to(outs[o].dtype))
+                self.rc_out[(s, o)].put(outs[o], vals[o])
         elif self.site == "owner_acc":
             for o in self.partials:
                 self.pack_v[slot][o].copy_(vals[o].reshape(self.pack_v[slot][o].shape))
@@ -493,4 +494,4 @@ class SerialExec:
             for j in range(self.c):
                 for o in self.partials:
                     rc = self.rc_finish[j, o]
-                    rc.put(outs[o], self.carry_v[j][o].reshape(rc.shape).to(outs[o].dtype))
+                    rc.put(outs[o], self.carry_v[j][o].reshape(rc.shape))
