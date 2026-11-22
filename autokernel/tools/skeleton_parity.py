@@ -145,7 +145,7 @@ def main():
             if args.only and skeleton not in args.only.split(","):
                 continue
             for i, (wd, op) in enumerate(cases):
-                row = dict(skeleton=skeleton, workload=wd, op=op, t=time.time())
+                row = dict(kind=skeleton, workload=wd, op=op, t=time.time())
                 try:
                     g, kg, skel, gen, own = _specs(wd, op)
                     if skel is None or skel[0] != skeleton:
@@ -171,7 +171,7 @@ def main():
                 f.write(json.dumps(row, default=str) + "\n")
                 f.flush()
                 print(f"PARITY {skeleton:7s} {op:8s} {json.dumps(wd.get('shape') or wd.get('sizes'))[:70]:70s} {row['status']:16s} "
-                      + " ".join(f"{n} {row[n]['us']:9.2f} us" for n in ("skeleton", "general", "general_best") if n in row)
+                      + " ".join(f"{n} {row[n]['us']:9.2f} us" for n in ("skeleton", "general", "general_best") if isinstance(row.get(n), dict))
                       + (f"  x{row['ratio']:.2f}" if "ratio" in row else ""), flush=True)
     print("PARITY", "PASS" if not bad else f"{bad} not at parity", flush=True)
     sys.exit(0)
