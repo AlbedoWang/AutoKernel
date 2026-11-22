@@ -198,7 +198,9 @@ def limit_op(g: Graph, cap: Cap, op, t: str):
         if t in g.params or g.tensors[t].role == "param":
             return "parameters are gathered by the parameter layout choice, not streamed"
     if cap.pattern == "all_reduce":
-        if not (op.kind == "rowwise" and op.spec.get("fn") == "rmsnorm" and op.inputs[0] == t):
+        from autokernel.mesh.classify import classify
+        match = classify(g, op)
+        if match is None or match.spec.get("fn") != "rmsnorm" or match.inputs[0] != t:
             return "the remote-read template exists for the RMSNorm forward only"
         if g.producer(t) is None:
             return "the template reads a produced partial (a graph-input partial: the generated kernels)"

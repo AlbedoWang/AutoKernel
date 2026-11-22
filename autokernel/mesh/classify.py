@@ -156,6 +156,100 @@ def _attention(g, op, roots, rename):
                       scale=scale, norm=norm, softcap=cap, mask=mask))
 
 
+def _indexed_rowwise(g, root, output_axes):
+    if root.op != "sum":
+        return None
+    factors = mul_factors(root.x)
+    values = [f for f in factors if isinstance(f, Tensor)]
+    tests = [f for f in factors if isinstance(f, Binary) and f.op == "eq"]
+    if len(factors) != 2 or len(values) != 1 or len(tests) != 1:
+        return None
+    value, = values
+    test, = tests
+    indices = (test.a, test.b)
+    if not all(isinstance(t, Tensor) and t.name in g.tensors and g.tensors[t.name].dtype.startswith("int")
+               for t in indices) or value.name not in g.tensors:
+        return None
+    table_ids = [t for t in indices if t.axes == (root.axis,) and g.tensors[t.name].axes == (root.axis,)]
+    if len(table_ids) != 1:
+        return None
+    ids, = table_ids
+    index = test.b if test.a is ids else test.a
+    if root.axis in index.axes:
+        return None
+    outer = tuple(a for a in g.tensors[value.name].axes if a != root.axis)
+    index_axes = g.tensors[index.name].axes
+    inputs = (value.name, index.name, ids.name)
+    if output_axes == outer == index_axes:
+        return "pick", inputs
+    if len(outer) == 1 and output_axes == index_axes + outer:
+        return "embed", inputs
+    return None
+
+
+def _rowwise(g, op, roots, rename):
+    """Recognize the forward row leaves and their physical operand ordering."""
+    if not op.outputs:
+        return None
+    output = op.outputs[0]
+    root = roots.get(output)
+    if root is None:
+        return None
+    output_axes = g.tensors[output].axes
+    if isinstance(root, Reduce) and root.op in ("sum", "max"):
+        axis = root.axis
+        if isinstance(root.x, Tensor):
+            fn, inputs = root.op, (root.x.name,)
+        else:
+            indexed = _indexed_rowwise(g, root, output_axes)
+            if indexed is None:
+                return None
+            fn, inputs = indexed
+    elif output in op.stats:
+        maxima = [x for x in walk(root) if isinstance(x, Reduce) and x.op == "max" and isinstance(x.x, Tensor)]
+        if len(maxima) != 1:
+            return None
+        maximum, = maxima
+        fn, inputs, axis = "logsumexp", (maximum.x.name,), maximum.axis
+    else:
+        factors = mul_factors(root)
+        stats = [f for f in factors if isinstance(f, Unary) and f.fn == "rsqrt"]
+        values = [f for f in factors if isinstance(f, Tensor)]
+        if len(stats) != 1 or len(values) not in (1, 2) or len(factors) != len(values) + 1:
+            return None
+        reductions = [r for r in walk(stats[0]) if isinstance(r, Reduce) and r.op == "sum"]
+        if len(reductions) != 1:
+            return None
+        reduction, = reductions
+        square = mul_factors(reduction.x)
+        if len(square) != 2 or square[0] is not square[1] or square[0] not in values:
+            return None
+        fn, axis = "rmsnorm", reduction.axis
+        inputs = (square[0].name, *(v.name for v in values if v is not square[0]))
+        if len(inputs) != len(values):
+            return None
+    source = g.tensors.get(inputs[0])
+    if (source is None or source.dtype.startswith("int") or axis not in source.axes or g.axes[axis].parts
+            or rename.get(inputs[0], {}).get(axis, axis) != axis):
+        return None
+    row_axes = tuple(a for a in source.axes if a != axis)
+    if fn in ("sum", "max", "logsumexp") and output_axes != row_axes:
+        return None
+    spec = dict(fn=fn, reduce_axis=axis, rename=rename)
+    if fn == "rmsnorm":
+        if output_axes != source.axes or any(g.tensors[o].axes != row_axes for o in op.outputs[1:]):
+            return None
+        if len(inputs) == 2:
+            gain = g.tensors.get(inputs[1])
+            if gain is None or source.axes[-1] != axis or gain.axes != (axis,):
+                return None
+        if op.stats:
+            spec["stats"] = tuple(op.stats)
+    if _matches(g, op, "rowwise", inputs, spec):
+        return Match("rowwise", inputs, spec, {"reduce_axis": axis})
+    return None
+
+
 def classify(g, op):
     """Return an exact library match, or None when only expression code generation can execute the op."""
     if not op.roots:
@@ -167,6 +261,9 @@ def classify(g, op):
         return None
     reads, rename = read
     match = _attention(g, op, roots, rename)
+    if match is not None:
+        return match
+    match = _rowwise(g, op, roots, rename)
     if match is not None:
         return match
     if len(roots) == 1 and not op.stats:
