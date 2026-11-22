@@ -5,7 +5,7 @@ import math
 from dataclasses import dataclass, replace
 
 from autokernel.mesh.ir import Illegal
-from autokernel.mesh.regions import _runs, owned, region_copy, with_axis
+from autokernel.mesh.regions import _runs, owned, region_copy, subset, with_axis
 from autokernel.mesh.steps import out_layout, step_layout, step_x_ranges
 
 
@@ -32,6 +32,38 @@ def _copy(tile, sub):
         return region_copy(tile, sub)
     except ValueError as error:
         raise Illegal(str(error)) from error
+
+
+def _serial_fetch_sources(program, homes, slots):
+    """Match each send to its owner's tile or a region still held in the sender's staging slots."""
+    staged = {rank: {} for rank in homes}
+    for s in range(program.T):
+        arrivals = {}
+        for rank in homes:
+            arrivals[rank] = {}
+            for piece in program.steps[rank][s].fetch:
+                slot = piece.slot if piece.slot is not None else s % slots
+                key = piece.tensor, slot
+                arrivals[rank][key] = piece.region
+                # The collective can overwrite this slot while sending.
+                staged[rank].pop(key, None)
+        for row in program.steps.values():
+            for piece in row[s].fetch:
+                rank, = piece.src
+                if rank not in homes:
+                    continue
+                home = homes[rank][piece.tensor]
+                if subset(piece.region, home):
+                    yield s, piece, home, None
+                    continue
+                for (tensor, slot), region in staged[rank].items():
+                    if tensor == piece.tensor and subset(piece.region, region):
+                        yield s, piece, region, slot
+                        break
+                else:
+                    raise Illegal(f"{piece.tensor} step {s}: rank {rank} does not hold its send region")
+        for rank, received in arrivals.items():
+            staged[rank].update(received)
 
 
 def _attention_merge_shapes(stat, value, prefix="merge"):
@@ -65,16 +97,13 @@ def _serial_state(g, op, tl, real, program, mover):
             for r in range(g.mesh.world) for s in range(T) for t in sp.arrive}
     home_tiles = [{t: owned(g, sp.ins_first[t], rank) for t in op.inputs} for rank in range(g.mesh.world)]
     send_counts = {}
-    for row in program.steps.values():
-        for st in row:
-            owner = real.route == "owner" or st.s < 2 * c
-            for p in st.fetch:
-                source, = p.src
-                held = home_tiles[source][p.tensor] if owner else need[source, st.s - c, p.tensor]
-                copy = _copy(held, p.region)
-                if not ce:
-                    key = source, st.s, p.tensor
-                    send_counts[key] = send_counts.get(key, 0) + math.prod(copy["shape"])
+    for s, piece, held, slot in _serial_fetch_sources(program, dict(enumerate(home_tiles)), B):
+        copy = _copy(held, piece.region)
+        if ce and slot is not None:
+            raise Illegal(f"{piece.tensor} step {s}: CE fetch requires the owner's tile")
+        if not ce:
+            key = piece.src[0], s, piece.tensor
+            send_counts[key] = send_counts.get(key, 0) + math.prod(copy["shape"])
     send_capacity = [{} for _ in home_tiles]
     for (source, _, tensor), count in send_counts.items():
         dtype = g.tensors[tensor].dtype

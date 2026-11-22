@@ -198,18 +198,12 @@ class SerialExec:
             self.ce_rc = {(st.s, p.tensor): RegionCopy(homes[p.src[0]][p.tensor], p.region)
                           for st in self.steps for p in st.fetch}
         else:
-            self.fetch_plan = {}
-            for q in self.grp:
-                for st in frag.steps.steps[q]:
-                    owner = self.real.route == "owner" or st.s < 2 * self.c
-                    previous = st.s - self.c
-                    for p in st.fetch:
-                        # A rank participates in every nonempty collective for its group, including send-only calls.
-                        sends = self.fetch_plan.setdefault((st.s, p.tensor), [])
-                        if p.src == (rank,):
-                            held = self.home[p.tensor] if owner else self.in_regions[previous, p.tensor]
-                            slot = None if owner else self.fetches[previous][p.tensor].slot
-                            sends.append((p.dst, RegionCopy(held, p.region), slot))
+            from autokernel.mesh.serial import _serial_fetch_sources
+
+            # Every rank participates in its group's collectives, even when it has no send or receive.
+            self.fetch_plan = {(st.s, p.tensor): [] for q in self.grp for st in frag.steps.steps[q] for p in st.fetch}
+            for s, piece, held, slot in _serial_fetch_sources(frag.steps, {rank: self.home}, self.B):
+                self.fetch_plan[s, piece.tensor].append((piece.dst, RegionCopy(held, piece.region), slot))
             for sends in self.fetch_plan.values():
                 sends.sort(key=lambda send: self.pos[send[0]])
         self.rc_in = {key: RegionCopy(self.home[key[1]], reg) for key, reg in self.in_regions.items()
