@@ -206,7 +206,8 @@ class SerialExec:
                         sends = self.fetch_plan.setdefault((st.s, p.tensor), [])
                         if p.src == (rank,):
                             held = self.home[p.tensor] if owner else self.in_regions[previous, p.tensor]
-                            sends.append((p.dst, RegionCopy(held, p.region), None if owner else previous % self.B))
+                            slot = None if owner else self.fetches[previous][p.tensor].slot
+                            sends.append((p.dst, RegionCopy(held, p.region), slot))
             for sends in self.fetch_plan.values():
                 sends.sort(key=lambda send: self.pos[send[0]])
         self.rc_in = {key: RegionCopy(self.home[key[1]], reg) for key, reg in self.in_regions.items()
@@ -228,9 +229,6 @@ class SerialExec:
 
     def val_region(self, o, s):
         return self.val_regions[s, o]
-
-    def skipped(self, s, r=None):
-        return ((self.rank if r is None else r), s) in self.sp.skip
 
     def _alloc(self):
         dev, sp, op = self.device, self.sp, self.op
@@ -352,6 +350,11 @@ class SerialExec:
             self._exchange(flat, (recv, dst.view(-1)) if recv is not None else None, self.in_dt[t], packed=packed)
 
     # ------------------------------------------------------------------------------------------- compute
+    def _output_slot(self, step):
+        if step.deliver:
+            return step.deliver[0].slot
+        return step.s % (self.c if self.site == "carry" else len(self.pack))
+
     def step_inputs(self, s, ins):
         out = {}
         pieces = self.fetches[s]
@@ -371,7 +374,7 @@ class SerialExec:
 
     def _run_carried(self, step, leaf, inputs):
         body = dict(leaf.body.args)
-        state = self.carry_v[step.s % self.c] if self.site == "carry" else self.raw_state if self.raw_fields else self.acc
+        state = self.carry_v[self._output_slot(step)] if self.site == "carry" else self.raw_state if self.raw_fields else self.acc
         inputs, outputs = dict(inputs), {}
         for field, source, destination in body["carry"]:
             if field not in step.work.state:
@@ -396,13 +399,11 @@ class SerialExec:
         if rc:
             raise RuntimeError(f"{self.op.name}: carried kernel launch returned {rc}")
 
-    def compute(self, s, ins, slot):
+    def compute(self, step, ins):
         """Run the step's frozen regional leaf, binding any carried state to its ports."""
-        if self.skipped(s):
-            return
+        s = step.s
         x = self.step_inputs(s, ins)
         op, outs = self.op, self.outs
-        step = self.steps[s]
         leaf = self.members[step.work.frag]
         if leaf.body.impl == "gen":
             self._run_carried(step, leaf, x)
@@ -421,10 +422,11 @@ class SerialExec:
             for o in self.partials:
                 self.rc_out[(s, o)].put(outs[o], vals[o])
         elif self.site == "owner_acc":
+            slot = self._output_slot(step)
             for o in self.partials:
                 self.pack_v[slot][o].copy_(vals[o].reshape(self.pack_v[slot][o].shape))
         elif self.site == "carry":
-            cv = self.carry_v[s % self.c]
+            cv = self.carry_v[self._output_slot(step)]
             merge_outputs(self.g, op, cv, vals, self.merge_contract, self.merge_workspace)
 
     # ------------------------------------------------------------------------------------------- rule-3 delivery
@@ -437,7 +439,7 @@ class SerialExec:
         if s < self.c:                                   # my own block: no traffic anywhere in the group
             if self.steps[s].skip:
                 return
-            rxv = self.pack_v[s % len(self.pack_v)]
+            rxv = self.pack_v[self._output_slot(self.steps[s])]
         elif self.ce_push:
             n = self.pack_n
             if outgoing:
@@ -495,7 +497,7 @@ class SerialExec:
         stat = self.normalized[1] if self.normalized else None
         for o, a in self.acc.items():
             a.fill_(-math.inf if o == stat else 0.0)
-        if self.sp.skip:
+        if any(step.skip for step in self.steps):
             for o in self.stores + (self.partials if site == "collective" else []):
                 outs[o].fill_(-math.inf if o == stat else 0.0)
         if site == "carry":

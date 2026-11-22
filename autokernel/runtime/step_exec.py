@@ -94,7 +94,9 @@ class StepExec:
         self.delivery_slots = _serial_delivery_slots(serial.sp, serial.real)
         self.members = {f.digest: f for f in serial.description["members"]}
         mover = "ce" if serial.ce else "nccl"
-        for st in self.steps:
+        for index, st in enumerate(self.steps):
+            if st.s != index:
+                raise ValueError("serial steps must be in execution order")
             leaf = self.members.get(st.work.frag) if st.work is not None else None
             if leaf is None or leaf.key != (serial.op.name,) or leaf.body.impl not in (serial.impl, "gen"):
                 raise ValueError("serial work does not reference its selected computation fragment")
@@ -103,8 +105,11 @@ class StepExec:
             for p in st.fetch:
                 if p.mover != mover or p.dst != serial.rank or len(p.src) != 1 or p.src[0] not in serial.grp \
                         or p.region != serial.in_region(p.tensor, st.s) \
-                        or p.slot is None or not 0 <= p.slot < serial.B:
+                        or st.s < serial.c or p.event != ("fetch", serial.rank, st.s) or p.slot != st.s % serial.B:
                     raise ValueError("serial input piece differs from its constructed staging binding")
+            for p in st.deliver:
+                if not self.delivery_slots or p.slot != st.s % self.delivery_slots:
+                    raise ValueError("serial output piece differs from its constructed staging binding")
         self._streams(serial.device)
         self.barrier = serial.barrier if serial.ce or serial.ce_push else None
 
@@ -294,7 +299,7 @@ class StepExec:
         if self.serial is not None:
             if self.serial.delay:
                 self.serial.delay()
-            return self.serial.compute(st.s, self.ins, st.s % (self.delivery_slots or 1))
+            return self.serial.compute(st, self.ins)
         it, a = self.it, self.t.args
         r0, r1 = _rows(st.work.region)
         accumulate = bool(st.work.state)
