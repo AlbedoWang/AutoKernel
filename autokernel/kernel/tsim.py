@@ -86,6 +86,8 @@ class _Run:
         shp = lambda axes: [chunk.get(a, (None, ext[a]))[1] if a in chunk else ext[a] for a in axes]   # noqa: E731
         for f in S.fields:
             vals[f.name] = np.full([self._extent(a, ext, chunk) for a in f.axes], f.init, dtype=self.dtype)
+        if S.pre:                                    # carried state: the fields start from the loaded values
+            self.exec(S.pre, off, ext, chunk, vals)
         base = off[S.axis] if S.axis in off else 0
         if S.axis in chunk:
             base = chunk[S.axis][0]
@@ -192,6 +194,8 @@ class _Run:
                     vals[f] = vals[f] + x
             elif op == "LOOP":
                 self.loop(st.attr["stage"], off, ext, chunk, vals)
+            elif op in ("WAIT", "SIGNAL"):
+                pass                                 # events order peers; one tile program sees its data complete
             elif op == "STORE":
                 (v,) = st.args
                 name = st.attr["tensor"]

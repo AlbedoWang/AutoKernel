@@ -10,6 +10,7 @@ from autokernel.runtime.lower import lower
 from autokernel.runtime.plan import Plan
 from autokernel.search import export
 from tests.unit.test_memory import deferred_gradient_plan
+from tests.helpers.spaces import SPEC, SPEC_FULL  # noqa: E402,F401
 
 
 def pin_solution(p, sol):
@@ -147,7 +148,7 @@ def gather_plan(chunks, provider="lib"):
                           only_general=provider == "general")
         p = problem.build(g, m, tab, gen=gen, sizes=(1,), mem_cap=m.gpu.hbm_bytes,
                           input_layouts=old.input_layouts, output_layouts=old.output_layouts,
-                          tiling_filter=lambda op, tl: tl == old.tilings[op.name])
+                          tiling_filter=lambda op, tl: tl == old.tilings[op.name], space=SPEC)
         p.by_op["gemm"] = [i for i in p.by_op["gemm"]
                            if p.cands[i].provider == "gen" and p.cands[i].modes == {"X": f"stream:{chunks}"}]
         return data, g, p, milp.solve(p)
@@ -156,7 +157,7 @@ def gather_plan(chunks, provider="lib"):
         by_op["gemm"] = list(range(len(cands)))
     p = mesh_problem.build(g, m, tab, realizations=("lib", "stream_lib", "fused_stream"), output_layouts=old.output_layouts,
                           input_layouts=old.input_layouts, tiling_filter=lambda op, tl: tl == old.tilings[op.name],
-                          extra_candidates=choose)
+                          extra_candidates=choose, space=SPEC)
     return data, g, p, milp.solve(p)
 
 
@@ -248,7 +249,7 @@ def template_measured_plan():
         by_op["gemm"] = list(range(len(cands)))
     m, tab = PM.load("h100x8")
     p = mesh_problem.build(g, m, tab, realizations=("lib", "fused_stream"), extra_candidates=choose,
-                          tiling_filter=lambda op, tl: not tl.map, **kw)
+                          tiling_filter=lambda op, tl: not tl.map, **kw, space=SPEC)
     sol = milp.solve(p)
     assert sol is not None
     assert "tgemm|" + leaf_key(g, g.op_by_name("gemm"), p.cands[sol["pick"]["gemm"]].tiling) == key
@@ -304,13 +305,13 @@ def gather_layers(provider="lib"):
         from autokernel.search import problem
         from autokernel.search.providers import GenProvider
         gen = GenProvider(m, budget=SearchBudget(depth=0, max_variants=1), only_general=True)
-        p = problem.build(g, m, tab, gen=gen, sizes=(1,), mem_cap=m.gpu.hbm_bytes, **kw)
+        p = problem.build(g, m, tab, gen=gen, sizes=(1,), mem_cap=m.gpu.hbm_bytes, **kw, space=SPEC)
         for n in p.by_op:
             mode = {"Xn_0": "stream:1"} if n in ("q_0", "k_0") else {}
             impl = "gen" if mode else "lib"
             p.by_op[n] = [i for i in p.by_op[n] if p.cands[i].provider == impl and p.cands[i].modes == mode]
     else:
-        p = mesh_problem.build(g, m, tab, realizations=("lib", "stream_lib", "fused_stream"), extra_candidates=choose, **kw)
+        p = mesh_problem.build(g, m, tab, realizations=("lib", "stream_lib", "fused_stream"), extra_candidates=choose, **kw, space=SPEC)
     sol = milp.solve(p)
     assert sol is not None
     part = export.plan_to_json(export.from_solution(p, sol))
@@ -365,13 +366,13 @@ def push_search_plan(provider="lib", chunks=1):
                           only_general=True)
         p = problem.build(g, m, tab, gen=gen, sizes=(1,), mem_cap=m.gpu.hbm_bytes,
                           input_layouts=old.input_layouts, output_layouts=old.output_layouts,
-                          tiling_filter=lambda op, tl: tl == old.tilings[op.name])
+                          tiling_filter=lambda op, tl: tl == old.tilings[op.name], space=SPEC)
         p.by_op["gemm"] = [i for i in p.by_op["gemm"]
                            if p.cands[i].provider == "gen" and p.cands[i].modes == {"out": "push"}]
         return data, g, p, milp.solve(p)
     p = mesh_problem.build(g, m, tab, realizations=("lib", "push_lib", "fused_push"), extra_candidates=choose,
                           input_layouts=old.input_layouts, output_layouts=old.output_layouts,
-                          tiling_filter=lambda op, tl: tl == old.tilings[op.name])
+                          tiling_filter=lambda op, tl: tl == old.tilings[op.name], space=SPEC)
     return data, g, p, milp.solve(p)
 
 
@@ -445,7 +446,7 @@ def push_layers(provider="lib"):
     p = mesh_problem.build(g, m, tab, realizations=("lib", "push_lib", "fused_push"), extra_candidates=choose,
                           input_layouts={t: layout(t) for t in g.inputs}, output_layouts={t: layout(t) for t in g.outputs},
                           resident_filter=lambda w, l: all(st.kind == "R" for _, st in l.per_unit),
-                          tiling_filter=lambda op, tl: tl == chosen[op.name])
+                          tiling_filter=lambda op, tl: tl == chosen[op.name], space=SPEC)
     sol = milp.solve(p)
     assert sol is not None
     part = export.plan_to_json(export.from_solution(p, sol))
@@ -493,7 +494,7 @@ def serial_plan(name="ring", peer_inputs=True, movers=("ce", "nccl")):
     p = mesh_problem.build(g, m, tab, realizations=("lib",), output_layouts=old.output_layouts,
                           input_layouts=old.input_layouts if peer_inputs else {t: replicated(g, t) for t in g.inputs},
                           tiling_filter=lambda op, tl: tl == old.tilings[op.name],
-                          space=replace(FULL, prune_serial=False, serial_routes=("owner",),
+                          space=replace(SPEC_FULL, prune_serial=False, serial_routes=("owner",),
                                         merge_sites=("collective",), step_movers=movers))
     return data, g, p, milp.solve(p)
 
@@ -577,7 +578,7 @@ def serial_layers(training):
                           output_layouts={t: lay(t) for t in g.outputs}, periodic=True, realizations=("lib", "async"),
                           tiling_filter=lambda op, tl: tl == chosen[op.name],
                           resident_filter=lambda w, l: all(st.kind == "R" for _, st in l.per_unit),
-                          space=replace(FULL, prune_serial=False, serial_routes=("owner",),
+                          space=replace(SPEC_FULL, prune_serial=False, serial_routes=("owner",),
                                         merge_sites=("collective",), step_movers=("ce",)))
     sol = milp.solve(p)
     assert sol is not None
@@ -625,7 +626,7 @@ def test_serial_delivery_memory_rows_replay_including_flag_words(chunks, site):
     tl = Tiling("mesh", "gemm", (("u", "k", BLOCK),), (("m", chunks, ("u",), BLOCK),))
     m, tab = PM.load("h100x8")
     p = mesh_problem.build(g, m, tab, **kw, realizations=("lib",), tiling_filter=lambda op, t: t == tl,
-                          space=replace(FULL, prune_serial=False, serial_routes=("owner",),
+                          space=replace(SPEC_FULL, prune_serial=False, serial_routes=("owner",),
                                         step_movers=("ce",), merge_sites=(site,)))
     sol = milp.solve(p)
     assert sol is not None
@@ -867,7 +868,7 @@ def split_gemm_plan():
         by_op.clear()
         by_op["gemm"] = [0]
 
-    p = mesh_problem.build(g, m, tab, extra_candidates=choose, realizations=("lib",), **kw)
+    p = mesh_problem.build(g, m, tab, extra_candidates=choose, realizations=("lib",), **kw, space=SPEC)
     sol = milp.solve(p)
     assert sol is not None
     return wd, g, p, sol, export.from_solution(p, sol)
@@ -966,7 +967,7 @@ def lamport_search_plan(general=True):
     gen = GenProvider(m, budget=SearchBudget(depth=0, max_variants=1), only_general=general,
                       executable=None if general else any_skeleton_executable)
     p = problem.build(g, m, tab, gen=gen, sizes=(1,) if general else (2,), mem_cap=m.gpu.hbm_bytes, input_layouts=old.input_layouts,
-                      output_layouts=old.output_layouts, tiling_filter=lambda op, tl: tl == old.tilings[op.name])
+                      output_layouts=old.output_layouts, tiling_filter=lambda op, tl: tl == old.tilings[op.name], space=SPEC)
     for n in p.by_op:
         provider, modes = ("gen", {"P": "lamport"}) if not general or n == "add" else ("lib", {})
         p.by_op[n] = [i for i in p.by_op[n] if p.cands[i].provider == provider and p.cands[i].modes == modes]

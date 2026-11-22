@@ -11,6 +11,7 @@ from autokernel.search import milp
 from autokernel.search.problem import build
 from autokernel.search.providers import GenProvider
 from autokernel.workloads.registry import workload
+from tests.helpers.spaces import SPEC, SPEC_FULL  # noqa: E402,F401
 
 
 def wait_problem(mode):
@@ -23,7 +24,7 @@ def wait_problem(mode):
     p = build(g, m, tab, gen=gen, max_ops=1, realizations=("lib", "async", "fused_rread"),
               tiling_filter=lambda op, t: t.map == (("u", "h", BLOCK),) if op.name == "wo_0" else not t.map,
               resident_filter=lambda w, lay: (any(st.kind == "S" for _, st in lay.per_unit) if w == "Wup_0"
-                                              else all(st.kind == "R" for _, st in lay.per_unit)), **kw)
+                                              else all(st.kind == "R" for _, st in lay.per_unit)), **kw, space=SPEC)
     restrictions = {
         "add1_0": lambda c: all(st.kind == "P" for _, st in c.outs["X2_0"].per_unit),
         "norm2_0": lambda c: c.modes.get("X2_0") == ("rread" if mode == "general" else mode)

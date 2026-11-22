@@ -16,6 +16,7 @@ from autokernel.runtime.lower import lower  # noqa: E402
 from autokernel.search import export, mesh_problem, milp  # noqa: E402
 from autokernel.search.space import FULL  # noqa: E402
 from autokernel.workloads.registry import workload  # noqa: E402
+from tests.helpers.spaces import SPEC, SPEC_FULL  # noqa: E402,F401
 
 
 def problem(allow_plain):
@@ -24,7 +25,7 @@ def problem(allow_plain):
     m, tab = PM.load("h100x8")
     serial = Tiling("mesh", "lse", (), (("v", 1, ("u",), BLOCK),))
     p = mesh_problem.build(g, m, tab,
-                          space=dataclasses.replace(FULL, prune_serial=False, step_movers=("nccl",), serial_routes=("owner",)),
+                          space=dataclasses.replace(SPEC_FULL, prune_serial=False, step_movers=("nccl",), serial_routes=("owner",)),
                           realizations=("lib",),
                           tiling_filter=lambda op, tl: tl == serial or
                           ((allow_plain or op.name != "lse") and tl == Tiling("mesh", op.name, (), ())), **kw)

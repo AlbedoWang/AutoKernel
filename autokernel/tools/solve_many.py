@@ -20,6 +20,8 @@ def main():
     ap.add_argument("--prices", required=True)
     ap.add_argument("--leaf", default="", help="$AK_LEAF_EXTRA for the solves (the loop's measured-leaf store)")
     ap.add_argument("--jobs", type=int, default=8)
+    ap.add_argument("--extra", default="", help="further tools/solve.py arguments, e.g. '--pool 10' (the differential "
+                    "sweep: every pool solution exported, strictly assembled and replayed)")
     args = ap.parse_args()
     from autokernel.workloads.suite import WORKLOADS
     os.makedirs(args.out, exist_ok=True)
@@ -36,6 +38,7 @@ def main():
             cmd = solve_cmd(mode, wl, out, prices=prices)
         else:
             cmd = [sys.executable, "-W", "ignore", "-m", "autokernel.tools.solve"] + WORKLOADS[n] + FULL + ["--prices", prices, "--out", out]
+        cmd += args.extra.split()
         if not os.path.exists(out):
             with open(os.path.join(args.out, f"{n}.log"), "w") as f:
                 subprocess.run(cmd, stdout=f, stderr=subprocess.STDOUT, env=env)

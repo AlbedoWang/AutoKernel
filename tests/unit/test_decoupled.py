@@ -13,6 +13,7 @@ from autokernel.search.problem import LIB_REALIZATIONS, build  # noqa: E402
 from autokernel.search.space import FULL  # noqa: E402
 from autokernel.tools.solve import fix_parallel  # noqa: E402
 from autokernel.workloads.registry import workload  # noqa: E402
+from tests.helpers.spaces import SPEC, SPEC_FULL  # noqa: E402,F401
 
 
 @pytest.fixture(scope="module")
@@ -30,7 +31,7 @@ def test_stage1_overlap_searches_serial_tilings(mt):
     m, tab = mt
     g, kw = _c5()
     kw2, rec = fix_parallel(g, m, tab, LIB_REALIZATIONS, dict(kw), 60, FULL, mode="overlap")
-    p1 = build(g, m, tab, gen=None, realizations=LIB_REALIZATIONS, space=FULL, **kw)
+    p1 = build(g, m, tab, gen=None, realizations=LIB_REALIZATIONS, space=SPEC_FULL, **kw)
     assert any(c.tiling.mesh_serial for c in p1.cands), "stage 1 must see serial candidates"
     assert rec["serial"] and rec["mode"] == "overlap"
     # stage 2 admits exactly stage 1's tiling of every op

@@ -236,3 +236,26 @@ def test_r_concat_shared_accumulator():
     r_folds = [st.attr["field"] for st in P.stages[1].body if st.op == "FOLD"]
     assert r_folds and all(f in k_fields for f in r_folds) and not P.stages[1].fields
     assert not any(st.op == "EW" and st.attr.get("fn") == "add" for st in P.epi)
+
+
+def test_carried_attention_state_resumes_across_programs():
+    """tsim runs a carried stage's initial loads (carry_in) and its stores (carry_out): an attention whose keys are
+    split over two programs -- the first carries its (max, sum, accumulator) out, the second carries them in and
+    finishes -- equals the attention over all keys (a serial ring step's kernel contract)"""
+    half = _kg(G.attention_graph(s=32, k=64, h=2, d=16))
+    full = _kg(G.attention_graph(s=32, k=128, h=2, d=16))
+    gpu = gpu_tiling(half.key, grid=(("s", 32), ("h", 1)), serial=(("k", 32),))
+    first = lower_plan(derive(half, gpu, cta_tiling(half.key, consumer_wgs=1), hooks=("carry_out:k",)))
+    second = lower_plan(derive(half, gpu, cta_tiling(half.key, consumer_wgs=1), hooks=("carry_in:k",)))
+    assert first.stages[0].fields and any(st.op == "LOAD" for st in second.stages[0].pre)
+    env = random_env({n: bt.axes for n, bt in full.inputs.items()}, dict(full.axes), seed=3)
+    k_axis = {n: bt.axes.index("k") for n, bt in full.inputs.items() if "k" in bt.axes}
+    parts = [{n: (np.take(v, range(i * 64, (i + 1) * 64), axis=k_axis[n]) if n in k_axis else v)
+              for n, v in env.items()} for i in range(2)]
+    carried = simulate(first, parts[0])
+    state = {n.replace("carry_out:", "carry_in:"): v for n, v in carried.items() if n.startswith("carry_out:")}
+    assert state and set(state) == {n for n in second.kg.inputs if n.startswith("carry_in:")}
+    out = simulate(second, {**parts[1], **state})
+    ref = reference(full, env)
+    for name in ref:
+        assert rel_err(out[name], ref[name]) <= 1e-9, name

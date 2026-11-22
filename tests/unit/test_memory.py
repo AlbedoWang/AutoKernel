@@ -9,6 +9,7 @@ os.environ.setdefault("AK_MACHINE", "h100x8")
 from autokernel.mesh import candidates as C  # noqa: E402
 from autokernel.mesh.ir import alloc_bytes, bytes_local, layout_of  # noqa: E402
 from autokernel.runtime.shapes import local_shape  # noqa: E402
+from tests.helpers.spaces import SPEC, SPEC_FULL  # noqa: E402,F401
 
 
 def test_alloc_bytes_is_the_runtime_tile():
@@ -70,10 +71,10 @@ def test_periodic_layer_counts_its_persistent_memory_per_layer():
     g = llama(L=1, mesh=(("u", 8),), B=8, S=64, e=256, h=8, d=32, f=512)
     backward(g)
     inl = {t: Layout(t, "mesh", (("u", S("b")),)) for t in g.inputs}
-    free = milp.solve(build(g, m, tab, input_layouts=inl, realizations=("lib", "async")), time_limit=60)
+    free = milp.solve(build(g, m, tab, input_layouts=inl, realizations=("lib", "async"), space=SPEC), time_limit=60)
     L = 4
     cap = max(free["mem"]) + (L - 1) * free["persist"] * 0.8       # the unconstrained plan does not fit L layers
-    p = build(g, m, tab, input_layouts=inl, realizations=("lib", "async"), mem_cap=cap, allow_recompute=True)
+    p = build(g, m, tab, input_layouts=inl, realizations=("lib", "async"), mem_cap=cap, allow_recompute=True, space=SPEC)
     p.persist_scale = L
     sol = milp.solve(p, time_limit=60)
     assert sol is None or max(sol["mem"]) + (L - 1) * sol["persist"] <= cap * (1 + 1e-6)
@@ -90,7 +91,7 @@ def test_graph_inputs_cannot_be_omitted_from_the_memory_cap():
     g, kw = workload(dict(kind="single", case="C3", shape=dict(M=2048, H=8192), mesh=[8]))
     m, tab = PM.load("h100x8")
     p = build(g, m, tab, realizations=("lib",), tiling_filter=lambda op, t: not t.map,
-              resident_filter=lambda w, lay: all(st.kind == "R" for _, st in lay.per_unit), **kw)
+              resident_filter=lambda w, lay: all(st.kind == "R" for _, st in lay.per_unit), **kw, space=SPEC)
     sol = milp.solve(p)
     assert sol is not None
     program = lower(g, export.from_solution(p, sol))
@@ -119,7 +120,7 @@ def deferred_gradient_plan(recompute=False):
     p = build(g, m, tab, input_layouts={t: Layout(t, "mesh", (("u", S("b")),)) for t in g.inputs},
               tiling_filter=lambda op, t: t == replace(chosen[op.name.removesuffix("#rc")], op=op.name),
               resident_filter=lambda w, lay: all(st.kind == "R" for _, st in lay.per_unit),
-              realizations=("lib", "async"), allow_recompute=recompute)
+              realizations=("lib", "async"), allow_recompute=recompute, space=SPEC)
     xf = next(x for x in p.xfers if x.real.deferred and x.c_last > x.p_seg + x.real.depth)
     p.xfers = [x for x in p.xfers if x.need_key() != xf.need_key() or x is xf]
     sol = milp.solve(p)
@@ -184,7 +185,7 @@ def free_view_plan(early=False, chain=False, disjoint=False, generated=False):
                        space=replace(BASE, max_window_ops=1), max_ops=1)
     p = build(g, m, tab, input_layouts={t: replicated(g, t) for t in g.inputs}, realizations=("lib",),
               tiling_filter=lambda op, t: t.map == maps.get(op.name, ()) and not t.accept_partial and not t.mesh_serial,
-              resident_filter=lambda w, lay: all(st.kind == "R" for _, st in lay.per_unit), **options)
+              resident_filter=lambda w, lay: all(st.kind == "R" for _, st in lay.per_unit), **options, space=SPEC)
     if generated:
         for name in p.by_op:
             p.by_op[name] = [i for i in p.by_op[name] if p.cands[i].provider == ("gen" if name == "v_0" else "lib")

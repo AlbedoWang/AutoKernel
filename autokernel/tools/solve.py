@@ -84,6 +84,8 @@ def main():
     ap.add_argument("--fix_from", default="", help="analysis / regression: fix the mesh tilings and parameter residency of this "
                     "plan JSON, including its saved extraction choices (the model re-chooses realizations and kernels, "
                     "as decoupled stage 2)")
+    ap.add_argument("--pool", type=int, default=0, help="differential sweep (PLAN_redesign 3.6): also export, strictly "
+                    "assemble and replay up to this many further feasible solutions of the solver's pool")
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
     abl = set(filter(None, args.ablate.split(",")))
@@ -256,7 +258,7 @@ def main():
                 c.time += 1.0
                 c.penalized = True
     p.persist_scale = args.persist_scale
-    sol = milp.solve(p, time_limit=args.time_limit)
+    sol = milp.solve(p, time_limit=args.time_limit, pool=args.pool)
     if sol is None:
         raise SystemExit(f"no feasible plan (MILP infeasible{' under --mem_cap ' + args.mem_cap if args.mem_cap else ''})")
     if args.programs and space.general_engine:
@@ -266,7 +268,7 @@ def main():
         for _ in range(3):
             if not add_program_columns(p, sol, m):
                 break
-            sol = milp.solve(p, time_limit=args.time_limit)
+            sol = milp.solve(p, time_limit=args.time_limit, pool=args.pool)
         print(f"programs: {len(getattr(p, 'programs', []))} columns, chosen {sol.get('programs')}")
         for ln in getattr(p, "_prog_log", [])[:20]:
             print("  program:", ln)

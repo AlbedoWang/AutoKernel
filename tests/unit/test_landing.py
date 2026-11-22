@@ -17,6 +17,7 @@ from autokernel.search.problem import LIB_REALIZATIONS, build  # noqa: E402
 from autokernel.search.providers import GenProvider, any_skeleton_executable  # noqa: E402
 from autokernel.search.space import BASE  # noqa: E402
 from autokernel.workloads.registry import workload  # noqa: E402
+from tests.helpers.spaces import SPEC, SPEC_FULL  # noqa: E402,F401
 
 SIZES = dict(B=8, S=256, e=1024, h=8, d=128, f=2048, kv=2)
 
@@ -26,7 +27,7 @@ def solved():
     m, tab = PM.load("h100x8")
     g, kw = workload(dict(kind="llama", L=1, sizes=SIZES, fwd_only=True, world=8, mesh=[8]))
     gp = GenProvider(m, executable=any_skeleton_executable, general=False)
-    p = build(g, m, tab, gen=gp, realizations=LIB_REALIZATIONS, space=BASE, **kw)
+    p = build(g, m, tab, gen=gp, realizations=LIB_REALIZATIONS, space=SPEC, **kw)
     return g, p, milp.solve(p, time_limit=120)
 
 

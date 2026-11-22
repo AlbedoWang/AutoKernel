@@ -9,6 +9,7 @@ from autokernel.search import export, milp
 from autokernel.search.mesh_problem import evaluate
 from autokernel.workloads.registry import workload
 from tests.unit.test_memory import deferred_gradient_plan
+from tests.helpers.spaces import SPEC, SPEC_FULL  # noqa: E402,F401
 
 
 def recompute_plan(selected, provider="lib"):
@@ -121,7 +122,7 @@ def test_generated_recompute_is_enumerated_by_the_outer_search():
     p = build(g, m, tab, gen=gen, max_ops=2, rho=1e9, allow_recompute=True,
               input_layouts=basis.fixed_inputs, realizations=("lib",), hooks=False,
               tiling_filter=lambda op, t: t == fixed[op.name],
-              resident_filter=lambda w, lay: all(st.kind == "R" for _, st in lay.per_unit))
+              resident_filter=lambda w, lay: all(st.kind == "R" for _, st in lay.per_unit), space=SPEC)
     clones = [i for i in p.by_op["norm1_0#rc"] if getattr(p.cands[i], "provider", "lib") == "gen"]
     assert clones
     p.extra_rows = lambda p, m, x, y: m.addConstr(sum(x[i] for i in clones) == 1)
@@ -147,7 +148,7 @@ def kept_recompute_plan(required_stat=False):
               output_layouts={"rstd1_0": replicated(g, "rstd1_0")} if required_stat else None,
               tiling_filter=lambda op, t: t.map == ((("u", "b", BLOCK),) if op.name == "norm1_0" else ())
               and not t.accept_partial and not t.mesh_serial,
-              resident_filter=lambda w, lay: all(st.kind == "R" for _, st in lay.per_unit))
+              resident_filter=lambda w, lay: all(st.kind == "R" for _, st in lay.per_unit), space=SPEC)
 
     def rows(p, m, x, y):
         for clone in g.optional.values():
@@ -205,7 +206,7 @@ def coupled_recompute_plan():
     p = build(g, m, tab, allow_recompute=True, input_layouts=basis.fixed_inputs, realizations=("lib",),
               tiling_filter=lambda op, t: t.map == ((("u", "k", BLOCK),) if op.name == "attn_0" else ())
               and not t.accept_partial and not t.mesh_serial,
-              resident_filter=lambda w, lay: all(st.kind == "R" for _, st in lay.per_unit))
+              resident_filter=lambda w, lay: all(st.kind == "R" for _, st in lay.per_unit), space=SPEC)
 
     def rows(p, m, x, y):
         for clone in g.optional.values():

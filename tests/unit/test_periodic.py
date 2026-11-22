@@ -13,6 +13,7 @@ from autokernel.search.export import assignment_to_json, plan_from_json  # noqa:
 from autokernel.mesh.schedule import Assignment  # noqa: E402
 from autokernel.search.periodic import _key, boundary_layouts, shortest_walk, stitch  # noqa: E402
 from autokernel.workloads.llama import build as llama  # noqa: E402
+from tests.helpers.spaces import SPEC, SPEC_FULL  # noqa: E402,F401
 
 SIZES = dict(B=8, S=16, e=32, h=8, d=4, f=64)
 
@@ -44,7 +45,7 @@ def constructed_layers(training):
                   output_layouts={t: lay(t) for t in ("X1", "dX0_acc")},
                   tiling_filter=lambda op, t: t == chosen[op.name],
                   resident_filter=lambda w, l: any(st.kind == "S" for _, st in l.per_unit),
-                  realizations=("lib", "async"), periodic=True, space=BASE)
+                  realizations=("lib", "async"), periodic=True, space=SPEC)
         xf = next(x for x in p.xfers if x.tensor == "g1_0" and x.real.kind == "async" and x.c_first - x.real.depth < 0)
         p.xfers = [x for x in p.xfers if x.need_key() != xf.need_key() or x is xf]
         sol = milp.solve(p)
@@ -241,11 +242,11 @@ def test_periodic_layer_prefetches_weights_from_the_previous_layer():
     inl = {"X0": Layout("X0", "mesh", (("u", S("b")),))}
     early = []
     for per in (False, True):
-        p = build(g, m, tab, input_layouts=inl, realizations=("lib", "async"), periodic=per)
+        p = build(g, m, tab, input_layouts=inl, realizations=("lib", "async"), periodic=per, space=SPEC)
         early.append([x for x in p.xfers if x.real.kind == "async" and not x.real.deferred and x.c_first - x.real.depth < 0])
     assert not early[0] and early[1]
     assert all(x.tensor in g.params for x in early[1])
-    p = build(g, m, tab, input_layouts=inl, realizations=("lib", "async"), periodic=True)
+    p = build(g, m, tab, input_layouts=inl, realizations=("lib", "async"), periodic=True, space=SPEC)
     x = next(x for x in p.xfers if x.real.kind == "async" and not x.real.deferred and x.c_first - x.real.depth < 0)
     issue, live = async_segments(p, x)
     assert len(issue) == x.real.depth and max(issue) == p.nfwd - 1 and min(live) == 0
@@ -263,7 +264,7 @@ def test_periodic_layer_defers_gradients_into_the_next_backward():
     g = llama(L=1, mesh=(("u", 8),), **SIZES)
     backward(g)
     inl = {t: Layout(t, "mesh", (("u", S("b")),)) for t in g.inputs}
-    p = build(g, m, tab, input_layouts=inl, realizations=("lib", "async"), periodic=True)
+    p = build(g, m, tab, input_layouts=inl, realizations=("lib", "async"), periodic=True, space=SPEC)
     nb = sum(1 for ph in p.phase_of_seg if ph != "opt")
     wrapped = [x for x in p.xfers if x.real.kind == "async" and x.real.deferred and x.p_seg + x.real.depth >= nb]
     assert wrapped

@@ -6,6 +6,7 @@ import json
 import os
 
 import pytest
+from tests.helpers.spaces import SPEC, SPEC_FULL  # noqa: E402,F401
 
 PLAN = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "fixtures", "plans", "w4_B1_N32768_prog.json")
 
@@ -92,7 +93,7 @@ def program_problem():
             for n in f.key:
                 by_op.setdefault(n, []).append(idx)
     m, tab = PM.load("h100x8")
-    p = mesh_problem.build(g, m, tab, extra_candidates=candidates, realizations=("lib",), **kw)
+    p = mesh_problem.build(g, m, tab, extra_candidates=candidates, realizations=("lib",), **kw, space=SPEC)
     sol = milp.solve(p)
     assert sol is not None
     return d["workload"], g, m, p, sol
@@ -187,7 +188,7 @@ def linked_program_problem():
                 for n in (c.op, *c.cover_tilings):
                     by_op.setdefault(n, []).append(idx)
     m, tab = PM.load("h100x8")
-    p = mesh_problem.build(model, m, tab, extra_candidates=candidates, realizations=("lib",), **kw)
+    p = mesh_problem.build(model, m, tab, extra_candidates=candidates, realizations=("lib",), **kw, space=SPEC)
     sol = milp.solve(p)
     assert sol is not None
     return wd, model, m, p, sol

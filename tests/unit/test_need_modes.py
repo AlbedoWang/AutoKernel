@@ -17,6 +17,7 @@ from autokernel.search.problem import build
 from autokernel.search.providers import GenProvider, any_skeleton_executable
 from autokernel.search.space import BASE
 from autokernel.workloads.registry import workload
+from tests.helpers.spaces import SPEC, SPEC_FULL  # noqa: E402,F401
 
 
 def compile_plan(general=True):
@@ -25,7 +26,7 @@ def compile_plan(general=True):
     m, tab = PM.load("h100x8")
     gen = GenProvider(m, only_general=general, executable=None if general else any_skeleton_executable,
                       budget=SearchBudget(depth=0))
-    p = build(g, m, tab, gen=gen, space=dataclasses.replace(BASE, max_window_ops=1), max_ops=1,
+    p = build(g, m, tab, gen=gen, space=dataclasses.replace(SPEC, max_window_ops=1), max_ops=1,
               realizations=("lib",),
               tiling_filter=lambda op, t: t.map == (("u", "h", BLOCK),) if op.name == "wo_0" else not t.map, **kw)
     restrictions = {
@@ -106,7 +107,7 @@ def shared_workspace_plan():
                     by_op.setdefault(n, []).append(j)
 
     m, tab = PM.load("h100x8")
-    p2 = mesh_problem.build(model, m, tab, extra_candidates=candidates, realizations=("lib",), **kw)
+    p2 = mesh_problem.build(model, m, tab, extra_candidates=candidates, realizations=("lib",), **kw, space=SPEC)
     sol2 = milp.solve(p2)
     assert sol2 is not None
     return wd, model, p2, sol2, export.from_solution(p2, sol2)

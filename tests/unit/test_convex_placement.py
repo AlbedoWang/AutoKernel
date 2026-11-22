@@ -17,6 +17,7 @@ from autokernel.search.providers import GenProvider
 from autokernel.search.space import BASE
 from autokernel.search.windows import window_anchor
 from autokernel.workloads.registry import workload
+from tests.helpers.spaces import SPEC, SPEC_FULL  # noqa: E402,F401
 
 
 @pytest.fixture(scope="module")
@@ -25,7 +26,7 @@ def compiled():
     g, kw = workload(dict(kind="variant", variant="diff", mode="decode", B=1, N=32768, world=8, mesh=[8]))
     m, tab = PM.load("h100x8")
     provider = GenProvider(m, only_general=True, budget=SearchBudget(depth=0))
-    p = build(g, m, tab, gen=provider, space=dataclasses.replace(BASE, windows="convex"), hooks=False, **kw)
+    p = build(g, m, tab, gen=provider, space=dataclasses.replace(SPEC, windows="convex"), hooks=False, **kw)
     members = ("attn1", "lam", "diff")
     candidates = [i for i, c in enumerate(p.cands) if getattr(c, "window", ()) == members]
     assert candidates, "the existing differential-attention fusion must remain in the search space"
