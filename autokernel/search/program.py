@@ -102,7 +102,12 @@ class Body(_Geom):
         return self.P.gm
 
     def axes_of(self, t):
-        return _tensor_axes(self, t)
+        if t in self.P.kg.inputs:
+            return tuple(self.P.kg.inputs[t].axes)
+        for st in self.P.all_stmts():
+            if st.op == "STORE" and st.attr["tensor"] == t:
+                return tuple(st.attr.get("storage", st.attr["axes"]))
+        raise ValueError(f"{t}: program producer has no store")
 
 
 @dataclass
@@ -112,6 +117,7 @@ class SpecBody(_Geom):
     spec: dict
     inputs: tuple
     outputs: tuple
+    _reads: dict | None = field(default=None, init=False, repr=False, compare=False)
 
     @property
     def tiles(self):
@@ -143,7 +149,10 @@ class SpecBody(_Geom):
 
     def axes_of(self, t):
         g = self.spec["geom"]
-        return tuple(g["in_axes"].get(t) or g["out_axes"][t])
+        if t in g["in_axes"]:
+            return tuple(g["in_axes"][t])
+        storage = self.spec.get("storage", {})
+        return tuple(storage[t] if t in storage else g["out_axes"][t])
 
 
 @dataclass
@@ -186,6 +195,16 @@ def _intersect(bx1, bx2):
     return all(max(a0, b0) < min(a1, b1) for (a0, a1), (b0, b1) in zip(bx1, bx2))
 
 
+def _load_views(program):
+    reads = {}
+    for st in program.all_stmts():
+        if st.op == "LOAD":
+            name = st.attr["tensor"]
+            axes = tuple(st.attr.get("axes", program.kg.inputs[name].axes))
+            reads.setdefault(name, set()).add(axes)
+    return {name: tuple(sorted(views)) for name, views in reads.items()}
+
+
 def _check_members(bodies):
     from autokernel.codegen.program import _check_unit_body
 
@@ -207,21 +226,25 @@ def build_program(bodies, edges, nprog, tasks_per_cta=1, time_of=None, sched="st
             tasks.append(PTask(bi, u0, min(u0 + per, b.units)))
             of[bi].append(len(tasks) - 1)
     ev, need = {}, []
+    reads = [b._reads if isinstance(b, SpecBody) else _load_views(b.P) for b in bodies]
     for A, B, t in edges:
         ba, bb = bodies[A], bodies[B]
         axes = ba.axes_of(t)
-        sizes = {a: ba.sizes[a] for a in axes}
-        b_axes = bb.axes_of(t)
-        if set(b_axes) != set(axes) or any(ba.sizes[a] != bb.sizes[a] for a in axes):
-            raise ValueError(f"{t}: axes differ between producer and consumer ({axes} vs {b_axes})")
+        views = (bb.axes_of(t),) if reads[B] is None else reads[B].get(t, ())
+        if not views:
+            continue
+        shape = tuple(ba.sizes[a] for a in axes)
+        if any(tuple(bb.sizes[a] for a in view) != shape for view in views):
+            raise ValueError(f"{t}: producer storage {axes} and consumer views {views} have different shapes")
         for ib in of[B]:
             tb = tasks[ib]
-            in_boxes = _boxes(bb, range(tb.u0, tb.u1), axes, {a: bb.sizes[a] for a in axes})
-            if ba.split:                                 # a split body writes its outputs from the last part only:
-                deps = frozenset(of[A])                  # wait for every part of the producer
+            if ba.split or reads[B] is None:
+                # Split bodies use the last arriver. Legacy specs record only one input view.
+                deps = frozenset(of[A])
             else:
+                in_boxes = [box for view in views for box in _boxes(bb, range(tb.u0, tb.u1), view, bb.sizes)]
                 deps = frozenset(ia for ia in of[A]
-                                 if any(_intersect(x, y) for x in _boxes(ba, range(tasks[ia].u0, tasks[ia].u1), axes, sizes)
+                                 if any(_intersect(x, y) for x in _boxes(ba, range(tasks[ia].u0, tasks[ia].u1), axes, ba.sizes)
                                         for y in in_boxes))
             if not deps:
                 continue
@@ -236,16 +259,6 @@ def build_program(bodies, edges, nprog, tasks_per_cta=1, time_of=None, sched="st
     time_of = time_of or (lambda t: float(t.u1 - t.u0))
     lists, makespan = list_schedule(tasks, need, nprog, time_of)
     return Program(list(bodies), tasks, len(ev), need, sched, lists, makespan), makespan
-
-
-def _tensor_axes(body, t, as_input=False):
-    kg = body.P.kg
-    if as_input or t in kg.inputs:
-        if t in kg.inputs:
-            return tuple(kg.inputs[t].axes)
-    from autokernel.kernel.expr import axes_of
-    root = kg.outputs.get(t, kg.stats.get(t))
-    return tuple(a for a in kg.order if a in axes_of(root))
 
 
 def producers_of(tasks, need):
@@ -325,7 +338,9 @@ def add_program_columns(p, sol, machine, nprog=132, max_members=8, seen=None):
     (adjacent segments, local boundaries, every member edge layout-identical) become program columns when their list-
     scheduled makespan beats the members' separate times.  Returns the number of new columns."""
     from autokernel.codegen.program import _check_unit_body
+    from autokernel.kernel.lower_plan import lower_plan
     from autokernel.mesh.ir import Illegal
+    from autokernel.search.export import rename_tensors
 
     seen = seen if seen is not None else getattr(p, "_prog_seen", set())
     p._prog_seen = seen
@@ -382,7 +397,15 @@ def add_program_columns(p, sol, machine, nprog=132, max_members=8, seen=None):
         for i in run:
             c = p.cands[i]
             sp = member_spec(c)
-            bodies.append(SpecBody(c.window[0], sp, tuple(sp["inputs"]), tuple(sp["outputs"])))
+            body = SpecBody(c.window[0], sp, tuple(sp["inputs"]), tuple(sp["outputs"]))
+            entry = getattr(c, "kernel", None)
+            if getattr(entry, "plan", None) is not None:
+                program = lower_plan(entry.plan)
+                rename = getattr(entry, "rename", None)
+                if rename:
+                    program = rename_tensors(program, rename)
+                body._reads = _load_views(program)
+            bodies.append(body)
         edges = [(a, b, t) for a, b, t in chain_edges(bodies)
                  if str(p.cands[run[a]].outs.get(t)) == str(p.cands[run[b]].ins.get(t))]
         times = [max(0.0, p.cands[i].time - launch) for i in run]
