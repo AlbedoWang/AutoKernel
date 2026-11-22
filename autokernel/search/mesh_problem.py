@@ -549,28 +549,40 @@ def wait_conflicts(p):
                     yield ci, i
 
 
+def _serial_owner_identity(xf):
+    return (not xf.via_need and xf.transfer.pattern == "identity" and not xf.transfer.embed
+            and (xf.src.level, xf.src.per_unit) == (xf.dst.level, xf.dst.per_unit))
+
+
 def serial_input_conflicts(p):
     """CE serial inputs must bind to materialized, unaliased peer tiles; NCCL is a separate candidate."""
+    identities, streams = {}, {}
+    for xi, xf in enumerate(p.xfers):
+        if xf.real.kind == "ident":
+            identities.setdefault(xf.need_key(), []).append(xi)
+        elif xf.real.kind in ("fused_consumer:stream", "fused_consumer:stream_lib"):
+            streams.setdefault((xf.src, xf.p_seg), []).append(xi)
     for ci, c in enumerate(p.cands):
         if c.frag is None or c.frag.steps is None or c.frag.steps.source != "serial" or not dict(c.frag.body.args)["ce"]:
             continue
         phase = p.g.op_by_name(c.op).phase
         for t in c.frag.steps.plan.arrive:
             key = t, phase, c.in_key(t)
-            for xi, xf in enumerate(p.xfers):
-                if xf.need_key() != key or xf.real.kind != "ident":
-                    continue
-                if xf.src != xf.dst or xf.transfer.embed:
+            for xi in identities.get(key, ()):
+                xf = p.xfers[xi]
+                if not _serial_owner_identity(xf):
                     yield (ci,), (xi,)
                     continue
-                prod = p.g.producer(t)
+                physical = xf.src.tensor
+                prod = p.g.producer(physical)
                 if prod is not None:
                     for pi in p.by_op[prod.name]:
-                        if p.cands[pi].modes.get(t, "").startswith(("push", "plib")):
+                        producer = p.cands[pi]
+                        if (producer.seg == xf.p_seg and producer.outs.get(physical) == xf.src
+                                and producer.modes.get(physical, "").startswith(("push", "plib"))):
                             yield (ci, pi), (xi,)
-                for si, source in enumerate(p.xfers):
-                    if source.tensor == t and source.real.kind in ("fused_consumer:stream", "fused_consumer:stream_lib"):
-                        yield (ci,), (xi, si)
+                for si in streams.get((xf.src, xf.p_seg), ()):
+                    yield (ci,), (xi, si)
 
 
 def _serial_peer_allocations(p, candidates, by_need, keep):
@@ -592,7 +604,7 @@ def _serial_peer_allocations(p, candidates, by_need, keep):
             for i, guards in choices:
                 xf = p.xfers[i]
                 if xf.real.kind == "ident":
-                    if xf.src == xf.dst and not xf.transfer.embed and not xf.via_need and p.g.producer(xf.src.tensor) is not None:
+                    if _serial_owner_identity(xf) and p.g.producer(xf.src.tensor) is not None:
                         yield (xf.src, xf.p_seg), ci, guards
                 elif xf.frag is None or any(b.name == "dst" and b.space == "local" for b in xf.frag.buffers):
                     yield i, ci, guards
