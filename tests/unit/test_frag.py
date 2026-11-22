@@ -1046,7 +1046,8 @@ def test_embed_view_declares_rank_zeros(mesh):
     assert [v["zero"] for v in args["views"]] == [g.mesh.coord(rank, g.mesh.names[0]) != 0 for rank in range(g.mesh.world)]
 
 
-def test_owner_reads_of_produced_tensors_declare_their_barrier():
+@pytest.mark.parametrize("rewrites", [False, True])
+def test_owner_reads_of_produced_tensors_declare_their_barrier(rewrites):
     """A generated consumer pulling the owners' tiles of a tensor produced in the same step waits for every owner's
     producer: the pull edge declares that barrier (lower.fused_peer binds it), so a selected pull assembles. Found by
     the pool sweep (MLA B1 N8192: 'owner-read edge did not declare producer synchronization')."""
@@ -1062,17 +1063,23 @@ def test_owner_reads_of_produced_tensors_declare_their_barrier():
     g, kw = workload(dict(kind="llama", L=1, sizes=dict(B=8, S=64, e=256, h=8, d=32, f=512), fwd_only=True,
                           world=8, mesh=[8]))
     p = build(g, m, tab, gen=GenProvider(m, only_general=True, budget=SearchBudget(depth=0)),
-              space=dataclasses.replace(SPEC, max_window_ops=1), max_ops=1, **kw)
+              space=dataclasses.replace(SPEC, max_window_ops=1, rewrites=rewrites), max_ops=1, **kw)
     pulls = [i for i, x in enumerate(p.xfers) if x.real.kind == "fused_consumer:pull"]
     assert pulls
     for i in pulls:
         x = p.xfers[i]
         declared = {b.name for b in x.frag.buffers if b.name.startswith("barrier:")}
-        assert bool(declared) == (p.g.producer(x.src.tensor) is not None), x.tensor
-    chosen = [i for i in pulls if p.xfers[i].tensor == "Xn_0"]
+        from autokernel.mesh.egraph import value_sources
+        # an edge is built per value and source layout (the transfer then picks a source, possibly a resident): it
+        # declares the barrier when any source of the value is produced in the step; lowering binds it for a producer
+        produced = any(p.g.producer(v) is not None for v in (x.tensor, *value_sources(p.g, x.tensor)))
+        assert bool(declared) == produced, x.tensor
+    # (with rewrites the tensor is an extraction class: its producers write its physical sources)
+    first = next(p.xfers[i].tensor for i in pulls if p.g.producer(p.xfers[i].src.tensor) is not None)
+    chosen = [i for i in pulls if p.xfers[i].tensor == first and p.g.producer(p.xfers[i].src.tensor) is not None]
     p.extra_rows = lambda p_, model, x, y: model.addConstr(sum(y[i] for i in chosen) >= 1)
     sol = milp.solve(p)                     # (solve assembles and replays every solution)
     assert sol is not None
     asg = export.from_solution(p, sol)
     program = assemble(p.g, export.plan_from_json(json.loads(json.dumps(export.plan_to_json(asg)))))
-    assert any(t.kind == "barrier" and t.id.startswith("T:peer:Xn_0") for t in program.tasks)
+    assert any(t.kind == "barrier" and t.id.startswith(f"T:peer:{first}") for t in program.tasks)

@@ -953,7 +953,8 @@ def edge_program(g, tensor, src, dst, real, chunks, contract):
            (real.kind, real.depth, real.chunks, real.deferred, real.sync), -1, 0, 0)
     if pull:
         allocations = (("source", source, dtype, "symm"),)
-        if g.producer(src.tensor) is not None:
+        from autokernel.mesh.egraph import value_sources
+        if any(g.producer(v) is not None for v in (src.tensor, *value_sources(g, src.tensor))):
             # a source produced in this step: the consumer's loads wait for every owner's producer (lower.fused_peer)
             allocations += (("barrier:flags", (g.mesh.world,), "int32", "flags"),
                             ("barrier:peers", (g.mesh.world,), "int64", "local"),
