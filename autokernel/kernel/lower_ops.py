@@ -32,20 +32,11 @@ def out_axes(g: Graph, kg, name):
 
 
 def local_sizes(g: Graph, ops, tilings):
-    """axis -> local size under the cluster's mesh tilings (an axis sharded by any op's tiling is divided)"""
+    """Axis extents under the mesh tilings of members that use them."""
     from autokernel.mesh.ir import local_size
-    sizes = {}
-    for a, ax in g.axes.items():
-        if ax.parts:
-            continue
-        n = ax.size
-        for name in ops:
-            t = tilings.get(name)
-            if t is None:
-                continue
-            n = min(n, local_size(g, g.op_by_name(name), t, a))
-        sizes[a] = n
-    return sizes
+    members = [(g.op_by_name(name), tilings[name]) for name in ops if name in tilings]
+    return {a: min((local_size(g, op, tiling, a) for op, tiling in members if a in op.iter_axes), default=ax.size)
+            for a, ax in g.axes.items() if not ax.parts}
 
 
 GROUP_ROWS = "r"                  # the ragged row axis of a grouped (expert) contraction

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import math
 
-from autokernel.mesh.ir import Graph, Op, Tiling, bytes_local
+from autokernel.mesh.ir import Graph, Op, Tiling, alloc_bytes, bytes_local, local_size
 from autokernel.mesh.reshard import Prim, Reshard
 
 ATTN_EFF = 0.55                 # fallback SDPA fraction of tensor-core peak when no table row is near
@@ -66,14 +66,6 @@ def attn_table(machine_name="h200"):
     return _ATTN[machine_name]
 
 
-def local_size(g: Graph, op: Op, tiling: Tiling, axis: str) -> int:
-    n = g.axes[axis].size
-    for u, a, d in tiling.map:
-        if a == axis:
-            n //= g.mesh.size(u)
-    return n
-
-
 def op_bytes(g: Graph, op: Op, tiling: Tiling) -> int:
     """bytes a unit reads + writes for the op under the tiling (inputs in required layouts, outputs produced)"""
     from autokernel.mesh.ir import layout_of
@@ -81,9 +73,9 @@ def op_bytes(g: Graph, op: Op, tiling: Tiling) -> int:
     for i, t in enumerate(op.inputs):
         if i == 0 and op.spec.get("fn") == "embed":
             continue                       # an embedding lookup reads the rows it gathers (counted as the output), not the table
-        tot += bytes_local(g, layout_of(g, t, tiling, "in"))
+        tot += alloc_bytes(g, layout_of(g, t, tiling, "in"))
     for t in op.outputs:
-        tot += bytes_local(g, layout_of(g, t, tiling, "out")) * (2 if op.spec.get("fn") == "embed" else 1)
+        tot += alloc_bytes(g, layout_of(g, t, tiling, "out")) * (2 if op.spec.get("fn") == "embed" else 1)
     return tot
 
 
@@ -91,18 +83,13 @@ def leaf_key(g: Graph, op: Op, tiling: Tiling) -> str:
     """shape-based key of a library leaf: kind, fn, per-input local shapes and dtypes (names-free, so
     measurements transfer between graphs and layers)"""
     from autokernel.mesh.ir import layout_of
+    from autokernel.mesh.shapes import tile_shape
     from autokernel.runtime.dispatch import _causal_geometry, library_op
     op = library_op(g, op)
     parts = [op.kind, op.spec.get("fn", ""), str(bool(op.spec.get("causal", False)))]
     for i in op.inputs:
         lay = layout_of(g, i, tiling, "in")
-        shp = []
-        for a in g.tensors[i].axes:
-            n = g.axes[a].size
-            for u, st in lay.per_unit:
-                if st.kind == "S" and (st.axis == a or (g.axes[a].parts and g.axes[a].parts[0] == st.axis)):
-                    n //= g.mesh.size(u)
-            shp.append(n)
+        shp = tile_shape(g, lay)
         ren = op.spec.get("rename", {}).get(i, {})
         parts.append("x".join(map(str, shp)) + ":" + g.tensors[i].dtype + ":" + ",".join(ren.get(a, a) for a in g.tensors[i].axes))
     if op.kind in ("attention", "attention_bwd") and op.spec.get("causal"):

@@ -647,6 +647,7 @@ def check_tiling(g: Graph, tiling: Tiling):
     """legality of one tiling on its own (mapping, divisibility and Dist rules, and the deferred-merge rule)"""
     op = g.op_by_name(tiling.op)
     seen_u = set()
+    routed_token, routed_slot = None, None
     for u, a, d in tiling.map:
         if u in seen_u:
             raise Illegal(f"unit dim {u} mapped twice")
@@ -661,8 +662,16 @@ def check_tiling(g: Graph, tiling: Tiling):
             raise Illegal(f"{a} ({ax.size}) not divisible by {f}")
         if d.kind == "zigzag" and not ax.has(CAUSAL):
             raise Illegal(f"zigzag on non-causal axis {a}")
-        if d.kind == "routed" and not ax.has(ROUTED) and a != (getattr(g, "meta", None) or {}).get("token_axis"):
-            raise Illegal(f"routed on non-routed axis {a}")
+        if d.kind == "routed":
+            from autokernel.mesh.shapes import _routed_pair_rows, routing_meta
+
+            routing = routing_meta(g)
+            if routing is not None and a == routing[0]:
+                if not _routed_pair_rows(g, op):
+                    raise Illegal(f"{op.name}: routed token rows must be independent token/slot pairs")
+                routed_token, routed_slot = routing[:2]
+            elif not ax.has(ROUTED):
+                raise Illegal(f"routed on non-routed axis {a}")
         if d.kind == "cyclic" and g.axes[a].parts:
             raise Illegal("cyclic on a composite axis")
     if tiling.level == "mesh":
@@ -671,10 +680,12 @@ def check_tiling(g: Graph, tiling: Tiling):
             by_axis.setdefault(a, []).append((u, d))
             if d.rot:
                 raise Illegal("a tiling never maps a rotated Dist (rotations are step views)")
+        if routed_slot in by_axis:
+            raise Illegal(f"{op.name}: routed pair rows already contain their slots")
         for a, ents in by_axis.items():
             if len({(d.kind, d.arg) for _, d in ents}) != 1:
                 raise Illegal(f"{a}: one Dist across the mesh dims it occupies")
-            if ents[0][1].kind != "routed" and g.axes[a].size % math.prod(g.mesh.size(u) for u, _ in ents):
+            if a != routed_token and g.axes[a].size % math.prod(g.mesh.size(u) for u, _ in ents):
                 raise Illegal(f"{a} ({g.axes[a].size}) not divisible by the product of its mesh dims")
             if ents[0][1].kind == "zigzag" and g.axes[a].size % (2 * math.prod(g.mesh.size(u) for u, _ in ents)):
                 raise Illegal(f"zigzag {a} needs 2 x units pieces")
@@ -750,9 +761,18 @@ def sharded(g: Graph, tname: str, u: str, axis: str, dist=BLOCK, level="mesh") -
 
 
 def local_size(g: Graph, op: Op, tiling: Tiling, axis: str) -> int:
-    """size of `axis` on one unit under the op's mesh tiling (divided by every mesh dim mapping it)"""
+    """Local axis extent, with token/slot pairs flattened into the routed row capacity."""
+    if any(d.kind == "routed" for _, _, d in tiling.map):
+        from autokernel.mesh.shapes import routing_meta
+
+        routing = routing_meta(g)
+        if routing is not None:
+            tok, slot, rows = routing
+            if any(a == tok and d.kind == "routed" for _, a, d in tiling.map):
+                if axis in (tok, slot):
+                    return rows if axis == tok else 1
     n = g.axes[axis].size
-    for u, a, d in tiling.map:
-        if a == axis and d.kind != "routed":
+    for u, a, _ in tiling.map:
+        if a == axis:
             n //= g.mesh.size(u)
     return n

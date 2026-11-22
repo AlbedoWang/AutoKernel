@@ -24,6 +24,7 @@ from autokernel.runtime.expression import DefinedValues, TORCH_DT
 from autokernel.runtime.sync import Symm, wait_value, write_flag, write_value
 from autokernel.runtime.plan import Plan
 from autokernel.mesh.ir import Graph
+from autokernel.mesh.shapes import routing_meta
 from autokernel.search.export import layout_from_json  # noqa: F401
 
 
@@ -505,6 +506,13 @@ class Interpreter:
             if leaf is not None:
                 meta = dict(meta or {}, impl=leaf.body.impl, lib_only=dict(leaf.env)["lib_only"])
                 call = dict(leaf.body.args)
+                routing = routing_meta(self.g)
+                if routing is not None and any(axis == routing[0] and d.kind == "routed" for _, axis, d in call["tiling"].map):
+                    # Packed pairs have one storage dimension. Library operand views retain the unit slot axis.
+                    for values, ports in ((ins, leaf.ins), (outb, leaf.outs)):
+                        for p in ports:
+                            if any(st.kind == "S" and st.dist.kind == "routed" for _, st in p.layout.per_unit):
+                                values[p.tensor] = values[p.tensor].unsqueeze(1)
                 if "cp_ranges" in call:
                     meta["cp_ranges"] = call["cp_ranges"][self.rank]
                 elif "regions" in call:

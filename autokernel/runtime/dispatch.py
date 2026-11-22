@@ -195,7 +195,7 @@ def leaf_dispatch(g, op, tiling):
     op = library_op(g, op)
     if op.kind not in ("attention", "attention_bwd"):
         return "lib"
-    from autokernel.price.leaf import local_size
+    from autokernel.mesh.ir import local_size
     qa, ka = op.spec.get("query_axis", "s"), op.spec.get("key_axis", "k")
     rows = local_size(g, op, tiling, qa) if qa in g.axes else None
     keys = local_size(g, op, tiling, ka) if ka in g.axes else None

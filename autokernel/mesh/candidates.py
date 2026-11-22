@@ -8,6 +8,7 @@ import math
 
 from autokernel.mesh.ir import BLOCK, CAUSAL, INNER, ROUTED, ROUTED_D, ZIGZAG, Graph, Illegal, Layout, Op, R, S, Tiling, check_tiling
 from autokernel.mesh.semantics import _tensor_sum_inputs
+from autokernel.mesh.shapes import _routed_pair_rows, routing_meta
 
 MIN_AXIS = 4                    # axes smaller than this (e.g. the qkv triple) are never split
 
@@ -17,7 +18,8 @@ def axis_candidates(g: Graph, op: Op, u: str):
     f = g.mesh.size(u)
     out = [(None, None)]
     meta = getattr(g, "meta", None) or {}
-    tok = meta.get("token_axis") if any(o.kind == "grouped_einsum" for o in g.ops) else None
+    routing = routing_meta(g)
+    tok = routing[0] if routing is not None else None
     for a in op.iter_axes:
         ax = g.axes[a]
         if ax.has(INNER) or ax.size < MIN_AXIS:
@@ -28,8 +30,7 @@ def axis_candidates(g: Graph, op: Op, u: str):
         if ax.size % f:
             continue
         out.append((a, BLOCK))
-        if a == tok and op.kind in ("elementwise", "rowwise") and \
-                all(meta.get("topk_axis") in g.tensors[t].axes for t in op.inputs + op.outputs if not g.tensors[t].dtype.startswith("int")):
+        if a == tok and _routed_pair_rows(g, op):
             # an op between two expert-grouped GEMMs can work on the routed (token, slot) rows in place
             out.append((a, ROUTED_D(meta.get("hist", "hist"))))
         if ax.has(CAUSAL):

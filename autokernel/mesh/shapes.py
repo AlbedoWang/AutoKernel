@@ -13,6 +13,38 @@ def routing_meta(g: Graph):
     return meta.get("token_axis", "s"), meta.get("topk_axis", "tk"), int(meta["cap_rows"])
 
 
+def _routed_pair_rows(g, op):
+    """Can the stored expression run on independently packed token/slot rows?"""
+    from autokernel.kernel.expr import Concat, Mask, Reduce, Restrict, Tensor, walk
+    from autokernel.mesh.semantics import _leaf_axes
+
+    routing = routing_meta(g)
+    if routing is None or not op.roots:
+        return False
+    pair = routing[:2]
+    rows = set(pair)
+    if any(g.tensors[t].axes[:2] != pair or _leaf_axes(g, t, op)[:2] != pair for t in op.outputs):
+        return False
+    for node in walk(op.roots.values()):
+        if isinstance(node, Tensor):
+            tensor = g.tensors.get(node.name)
+            if tensor is None:
+                return False
+            if tensor.dtype.startswith("int") and not rows.intersection(node.axes + tensor.axes):
+                continue
+            if node.axes[:2] != pair or tensor.axes[:2] != pair:
+                return False
+        elif isinstance(node, Reduce) and node.axis in rows:
+            return False
+        elif isinstance(node, Mask) and rows.intersection((node.row_axis, node.col_axis)):
+            return False
+        elif isinstance(node, Concat) and rows.intersection((node.axis, *(a for a, _ in node.parts))):
+            return False
+        elif isinstance(node, Restrict) and rows.intersection((node.axis, node.part)):
+            return False
+    return True
+
+
 def tile_shape(g: Graph, layout: Layout | Tiling, tensor: str | None = None) -> tuple[int, ...]:
     """Storage dimensions of one rank's tile. Routed rows use the declared allocation capacity.
 
