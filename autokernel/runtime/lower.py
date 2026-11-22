@@ -55,6 +55,7 @@ class Lowering:
         self.bufs: dict[str, Buffer] = {}
         self.tasks: list[Task] = []
         self.holders: dict = {}       # (tensor, Layout, mode) -> (buffer, producing task, available segment, phase)
+        self.sources: dict = {}       # producer and resident holders, before transfer destinations are bound
         self.bound_transfers: dict = {}  # fragment digest -> the selected materialization's holder
         self.streamed: dict = {}      # port -> fused stream descriptor (own, stg, flags, chunks, ...)
         self.peer_rows: dict = {}     # port -> physical rows per owner
@@ -111,9 +112,10 @@ class Lowering:
             sb, stask, source_view = self.holder_for(tr.src.tensor, tr.src, c0, tr.phase)
             s_issue = c0
         else:
-            if src_key not in self.holders or not self._valid(self.holders[src_key], tr.phase):
+            holders = self.sources if tr.frag is not None else self.holders
+            if src_key not in holders or not self._valid(holders[src_key], tr.phase):
                 raise RuntimeError(f"source {tr.tensor}@{tr.src} missing for {T.describe()} ({tr.phase})")
-            sb, stask, s_issue, _ = self.holders[src_key]
+            sb, stask, s_issue, _ = holders[src_key]
         if r.kind.startswith("fused_consumer:stream"):
             return self.fused_stream(tr, p, sb, stask, lib=r.kind.endswith("stream_lib"))
         if r.kind == "fused_consumer:pull":
@@ -188,11 +190,12 @@ class Lowering:
                 self.edge_buffer(frag, buf.name, name, (min(lifetime), max(lifetime)), "staging")
                 args["workspace"][buf.name] = name
         deps = [stask] if stask else []
+        holders = self.sources if tr.frag is not None else self.holders
         if frag.body.impl == "routed":
             args.update(prim=T.pattern, idx=sb)
             if len(frag.ins) > 1:
                 port = frag.ins[1]
-                held = self.holders.get((port.tensor, port.layout, ""))
+                held = holders.get((port.tensor, port.layout, ""))
                 if held is None or held[2] > issue or not self._valid(held, tr.phase):
                     raise Illegal(f"{tr.tensor}: missing selected routing index {port.tensor}@{port.layout}")
                 idx, task, _, _ = held
@@ -203,9 +206,9 @@ class Lowering:
         elif len(frag.ins) > 1:
             stat = frag.ins[1]
             key = (stat.tensor, stat.layout, "")
-            if key not in self.holders or not self._valid(self.holders[key], tr.phase):
+            if key not in holders or not self._valid(holders[key], tr.phase):
                 raise RuntimeError(f"{tr.tensor}: coupled lse merge needs {stat.tensor}@{stat.layout} (not held)")
-            lb, lt, _, _ = self.holders[key]
+            lb, lt, _, _ = holders[key]
             self.touch(lb, c0)
             args["lse_src"], args["lse_pos"] = lb, list(call["lse_pos"])
             if lt:
@@ -733,17 +736,20 @@ class Lowering:
         """Finish each emitted producer's selected output edge before exposing its result to consumers."""
         for tr in list(self.pending_pushes):
             native = (tr.tensor, tr.src, "")
-            if native not in self.holders:
+            if native not in self.sources:
                 continue
             bid, tid, issue, _ = self.transfer(tr)
-            self.holders[tr.port] = (bid, tid, issue, "all")
+            self.sources[tr.port] = self.holders[tr.port] = (bid, tid, issue, "all")
+            del self.sources[native]
             del self.holders[native]
             self.pending_pushes.remove(tr)
             if tr.tensor in self.g.outputs:
                 self.out_buffers[tr.tensor] = bid
 
     def _saved_inputs(self, key, phase):
-        return [tr for tr in self.tr_by_dst.get(key, ()) if tr.frag is not None and (tr.phase == phase or tr.keep)]
+        saved = [tr for tr in self.tr_by_dst.get(key, ()) if tr.frag is not None]
+        exact = [tr for tr in saved if tr.phase == phase]
+        return exact or [tr for tr in saved if phase == "bwd" and tr.phase == "fwd" and tr.keep]
 
     def _absorbed_edge(self, port, phase):
         if port[2]:
@@ -762,17 +768,22 @@ class Lowering:
         if frozen and frozen[0].frag.digest in self.bound_transfers:
             bid, tid, _, _ = self.bound_transfers[frozen[0].frag.digest]
             return bid, tid, {}
-        source_selected = frozen and (dict(frozen[0].frag.body.args).get("via_need") or frozen[0].src.tensor != t
-                                      or (frozen[0].identity and frozen[0].src != lay))
-        if not source_selected and key in self.holders and self.holders[key][2] <= seg and self._valid(self.holders[key], phase):
-            bid, tid, _, _ = self.holders[key]
-            return bid, tid, {}
         if frozen:
             tr, = frozen
+            if not tr.identity:
+                bid, tid, _, _ = self.transfer(tr)
+                return bid, tid, {}
             source = (tr.src.tensor, tr.src, "")
-            if tr.identity and tr.src != lay:
+            if dict(tr.frag.body.args).get("via_need"):
+                bid, tid, view = self.holder_for(tr.src.tensor, tr.src, seg, tr.phase)
+            else:
+                held = self.sources.get(source)
+                if held is None or held[2] > seg or not self._valid(held, phase):
+                    raise Illegal(f"selected source {tr.src.tensor}@{tr.src} missing at segment {seg} ({phase})")
+                bid, tid, _, _ = held
+                view = {}
+            if tr.src != lay:
                 from autokernel.search.export import layout_to_json
-                bid, tid, view = self.holder_for(tr.src.tensor, tr.src, seg, phase)
                 if "views" in dict(tr.frag.body.args):
                     from autokernel.mesh.frag import frag_to_json
                     return bid, tid, dict(source=view, frag=frag_to_json(tr.frag),
@@ -783,20 +794,9 @@ class Lowering:
                     view["region"] = [origin, layout_to_json(tr.dst)]
                 if tr.rs.embed:
                     view["embed_dims"] = list(dict.fromkeys((*view.get("embed_dims", ()), *tr.rs.embed)))
-                return bid, tid, view
-            if dict(tr.frag.body.args).get("via_need") and not tr.identity:
-                bid, tid, _, _ = self.transfer(tr)
-                return bid, tid, {}
-            if source not in self.holders or self.holders[source][2] > seg or not self._valid(self.holders[source], phase):
-                if tr.src == lay:
-                    raise RuntimeError(f"selected source {t}@{tr.src} missing at segment {seg} ({phase})")
-                self.holder_for(tr.src.tensor, tr.src, seg, phase)
-            if source not in self.holders or self.holders[source][2] > seg or not self._valid(self.holders[source], phase):
-                raise RuntimeError(f"selected source {t}@{tr.src} is not materialized ({phase})")
-            if tr.identity:
-                bid, tid, _, _ = self.holders[source]
-                return bid, tid, {}
-            bid, tid, _, _ = self.transfer(tr)
+            return bid, tid, view
+        if key in self.holders and self.holders[key][2] <= seg and self._valid(self.holders[key], phase):
+            bid, tid, _, _ = self.holders[key]
             return bid, tid, {}
         if self.constructed:
             raise Illegal(f"{t}@{lay}: no saved binding for segment {seg} ({phase})")
@@ -844,7 +844,7 @@ class Lowering:
         updated = {o.inputs[0] for o in g.ops if o.phase == "opt"}
         for w, lay in asg.resident.items():
             self.buf(f"P:{w}", w, lay, 0, self.S - 1, "param", f"param:{w}")
-            self.holders[(w, lay, "")] = (f"P:{w}", None, 0, "all")
+            self.sources[(w, lay, "")] = self.holders[(w, lay, "")] = (f"P:{w}", None, 0, "all")
             if w not in updated:
                 continue                       # not updated by this step (inference weights, KV caches): no optimizer state
             # optimizer state in the resident layout: fp32 master + Adam m, v (schedule.MEM_MODEL master/opt)
@@ -861,7 +861,7 @@ class Lowering:
         for t in g.inputs:
             lay = asg.input_layouts[t]
             self.buf(f"I:{t}", t, lay, 0, self.S - 1, "input", f"input:{t}")
-            self.holders[(t, lay, "")] = (f"I:{t}", None, 0, "all")
+            self.sources[(t, lay, "")] = self.holders[(t, lay, "")] = (f"I:{t}", None, 0, "all")
         for s, n in enumerate(self.seq):
             self.producer_edges()
             op = g.op_by_name(n)
@@ -921,7 +921,7 @@ class Lowering:
                     shp, dt = shapes[o]
                     self.bufs[bid] = Buffer(bid, shp, DT[dt], (s, s), role, layout=str(lay), tensor=o)
                 outs[o] = bid
-                self.holders[(o, lay, "")] = (bid, f"O:{n}", s, "all")
+                self.sources[(o, lay, "")] = self.holders[(o, lay, "")] = (bid, f"O:{n}", s, "all")
             args = dict(op=n, ins=ins, outs=outs, views=views)
             if input_edges:
                 args["input_edges"] = input_edges
@@ -1314,6 +1314,7 @@ class Lowering:
                 b.space = "symm"
                 mc_out[o] = dict(block_rows=b.shape[0] // g.mesh.world)
                 self.holders[(o, lay, "")] = (bid, f"T:{bid}:mcbar", s, "all")
+            self.sources[(o, lay, "")] = self.holders[(o, lay, "")]
         args = dict(ops=list(k["ops"]), ins=ins, outs=outs, spec=spec, modes=k.get("modes", {}), rread=rread, views=views,
                     staged=staged)
         if peer_rows:
