@@ -127,31 +127,40 @@ def _no_reduce_over(kg, o, x):
 
 def masked_steps(g: Graph, op: Op, tl: Tiling, sp: StepPlan):
     """(rank, step) pairs whose chunk is fully masked by a causal mask: every key after every query"""
-    from autokernel.kernel.expr import Mask, walk
+    from autokernel.kernel.expr import Mask, Tensor, struct_key, walk
+    from autokernel.mesh.semantics import _leaf_axes
+    from autokernel.mesh.serial import _logical_region
     from autokernel.runtime.dispatch import library_op
-    if not any(isinstance(node, Mask) for node in walk(op.roots.values())):
+
+    masks = {struct_key(node): node for node in walk(op.roots.values()) if isinstance(node, Mask)}
+    if len(masks) != 1:
+        return frozenset()
+    mask, = masks.values()
+    qax, kax = mask.row_axis, mask.col_axis
+    if (sp.axis not in (qax, kax) or mask.window is not None
+            or mask.row_map != ("block", 0) or mask.col_map != ("block", 0)):
         return frozenset()
     try:
-        op = library_op(g, op)
+        # Preserve the requirement that the mask controls the entire library leaf.
+        library_op(g, op)
     except Unsupported:
         return frozenset()
-    if op.kind not in ("attention", "attention_bwd") or not op.spec.get("causal"):
+
+    fixed_axis = qax if sp.axis == kax else kax
+    fixed_ports = {(node.name, storage_axis) for node in walk(mask.x) if isinstance(node, Tensor)
+                   for storage_axis, read_axis in zip(_leaf_axes(g, node.name), node.axes) if read_axis == fixed_axis}
+    if not fixed_ports or any(t not in sp.ins_first for t, _ in fixed_ports):
         return frozenset()
-    qax, kax = op.spec.get("query_axis", "s"), op.spec.get("key_axis", "k")
-    if sp.axis not in (qax, kax):
-        return frozenset()
-    q_t, k_t = op.inputs[0], op.inputs[1]
     out = set()
     for r in range(g.mesh.world):
+        regions = [_logical_region(g, owned(g, sp.ins_first[t], r))[a] for t, a in fixed_ports]
+        if not all(regions):
+            continue
+        fixed = tuple(run for region in regions for run in region)
         for s in range(sp.T):
             xr = step_x_ranges(g, sp, r, s)
-            if sp.axis == kax:
-                rows = ranges_of(owned(g, sp.ins_first[q_t], r), g.tensor_axis_containing(q_t, qax, op)[0])
-                cols = xr
-            else:
-                rows = xr
-                cols = ranges_of(owned(g, sp.ins_first[k_t], r), g.tensor_axis_containing(k_t, kax, op)[0])
-            if rows and cols and min(lo for lo, _ in cols) > max(hi - 1 for _, hi in rows):
+            rows, cols = (fixed, xr) if sp.axis == kax else (xr, fixed)
+            if rows and cols and min(lo for lo, _ in cols) >= max(hi for _, hi in rows):
                 out.add((r, s))
     return frozenset(out)
 
