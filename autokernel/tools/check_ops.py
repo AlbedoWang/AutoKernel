@@ -35,12 +35,15 @@ def _device_barrier():
 def _rel(v, r, step=1 << 26):
     """||v - r|| / ||r|| in fp32 chunks (no full-size fp32 copies of a large output next to the plan's arena)"""
     import math
+    from autokernel.runtime.interp import Interpreter
+
     v, r = v.reshape(-1), r.reshape(-1)
     num = den = 0.0
     for i in range(0, v.numel(), step):
         a, b = v[i:i + step].float(), r[i:i + step].float()
-        num += float((a - b).pow(2).sum())
-        den += float(b.pow(2).sum())
+        delta, scale = Interpreter._check_norms(a, b)
+        num += delta
+        den += scale
     return math.sqrt(num) / (math.sqrt(den) + 1e-12)
 
 
@@ -50,9 +53,9 @@ def _avail():
     return torch.cuda.mem_get_info()[0] + torch.cuda.memory_reserved() - torch.cuda.memory_allocated()
 
 
-def gather(interp, bid, t, sl=None):
-    """rank 0: the global tensor of t held by buffer bid on every rank (in the buffer's dtype; fp32 when partial dims
-    are summed); None on other ranks; 'skip' (every rank) when the layout is not assembled from regions.  Collective.
+def gather(interp, bid, t, sl=None, seg=None):
+    """Rank 0: the global tensor held by bid, with partials reconstructed using their merge contract.
+    Other ranks get None. Every rank gets 'skip' when the layout or its required statistic is unavailable.
     sl = (axis, lo, hi): only that slice of the axis (when t has it)."""
     from autokernel.mesh.ir import Layout, State
     from autokernel.mesh.regions import full, length, owned, with_axis
@@ -62,16 +65,17 @@ def gather(interp, bid, t, sl=None):
         lay = layout_from_str(g, t, interp.plan.buffer(bid).layout)
     except Exception:
         return "skip"
-    if any(st.kind == "S" and st.dist is not None and st.dist.kind == "routed" for _, st in lay.per_unit) or \
-            any(st.kind == "P" and (st.merge or "sum") != "sum" for _, st in lay.per_unit):
+    if any(st.kind == "S" and st.dist is not None and st.dist.kind == "routed" for _, st in lay.per_unit):
         return "skip"
-    x = interp.buf[bid].contiguous()
     Pd = tuple(u for u in g.mesh.names if lay.state(u).kind == "P")
     if Pd:
-        x = x.float().clone()
-        full_mesh = len(Pd) == len(g.mesh.names)            # 1-D interpreters have no subgroup table
-        dist.all_reduce(x, group=dist.group.WORLD if full_mesh else interp.pgs[Pd])
+        try:
+            x = interp._merge_checked_partial(bid, t, lay, seg)
+        except (ValueError, NotImplementedError):
+            return "skip"
         lay = Layout(t, "mesh", tuple((u, State("R") if st.kind == "P" else st) for u, st in lay.per_unit))
+    else:
+        x = interp.buf[bid].contiguous()
     whole = full(g, t)
     want = with_axis(whole, sl[0], ((sl[1], sl[2]),)) if sl is not None and sl[0] in g.tensors[t].axes else whole
     shape = tuple(length(r) for _, r in want)
@@ -166,30 +170,42 @@ def task_io(g, t, plan=None):
             outs.update(m["outs"])
         return names, ins, outs
     a = t.args
-    names = list(a.get("ops") or [a.get("op")])
+    names = list(a.get("ops") or ([a["op"]] if a.get("op") else []))
     ins, outs = dict(a.get("ins") or {}), dict(a.get("outs") or {})
-    if t.kind in ("steps", "op_chunk"):
+    if t.kind == "trowwise":
+        frag = a.get("frag")
+        if frag is not None:
+            names = [*frag["key"][1:], *names]
+        elif (residuals := a["trowwise"].get("extra")):
+            original = g.op_by_name(a["op"]).inputs[0]
+            names.insert(0, g.producer(original).name)
+            ins.pop(original, None)
+            for bid in (a["trowwise"]["own"], *residuals):
+                ins[plan.buffer(bid).tensor] = bid
+    if t.kind == "op_chunk" or (t.kind == "steps" and names and a.get("program") in ("gather", "scatter")):
         # A gather's full staging tile is incomplete before the program; a scatter's full partial scratch is
         # incomplete after it. Check the declared owner views at the program boundary, not those internal buffers.
+        from autokernel.mesh.egraph import value_sources
         block_rows = a["block_rows"] if t.kind == "steps" else a["row_chunk"]["block_rows"]
-        def owner_view(tensor, parent, mode):
-            ids = [b.id for b in plan.buffers if b.tensor == tensor and b.alias == (parent, mode, block_rows)]
+        def owner_view(tensor, parent, mode, required=True):
+            sources = {tensor, *value_sources(g, tensor)}
+            ids = [b.id for b in plan.buffers if b.tensor in sources and b.alias == (parent, mode, block_rows)]
+            if not ids and not required:
+                return parent
             if len(ids) != 1:
                 raise RuntimeError(f"{t.id}: expected one {tensor} owner view of {parent}, got {ids}")
             return ids[0]
         if t.kind == "op_chunk":
             # A gathered input's owner view is valid before any foreign chunk has arrived.
-            for tn, b in list(ins.items()):
-                if any(buf.tensor == tn and buf.alias == (b, "rank_block", block_rows)
-                       for buf in plan.buffers):
-                    ins[tn] = owner_view(tn, b, "rank_block")
+            ins = {tn: owner_view(tn, b, "rank_block", required=False) for tn, b in ins.items()}
             if "acc" in a:
                 outs = {tn: owner_view(tn, a["acc"]["recv"], "rows0") for tn in outs}
         elif a["program"] == "gather":
-            ins = {tn: owner_view(tn, a["G"], "rank_block") if b == a["G"] else b for tn, b in ins.items()}
+            source = a.get("src")
+            ins = {tn: (source or owner_view(tn, b, "rank_block")) if b == a["G"] else b for tn, b in ins.items()}
         elif a["program"] == "scatter":
             outs = {tn: owner_view(tn, a["recv"], "rows0") for tn in outs}
-    return [n for n in names if n], ins, outs
+    return names, ins, outs
 
 
 def main():
@@ -268,7 +284,9 @@ def main():
                 return base(t)
             names, ins, outs = task_io(g, t, it.plan)
         ops = [g.op_by_name(n) for n in names]
-        if not ops or any(op.phase == "opt" for op in ops) or "states" in t.args:
+        if not ops:
+            return base(t)
+        if any(op.phase == "opt" for op in ops) or "states" in t.args:
             skipped["opt"] += 1
             return base(t)
         ins = {tn: b for tn, b in ins.items() if b in it.buf and tn in g.tensors}
@@ -302,14 +320,14 @@ def main():
                 sliced[0] += 1
             torch.cuda.current_stream().synchronize()
             _device_barrier()
-            env = {tn: gather(it, b, tn, sl) for tn, b in ins.items()}    # before the task: it may write in place
+            env = {tn: gather(it, b, tn, sl, t.seg) for tn, b in ins.items()}  # before the task: it may write in place
         base(t)
         if chunk and t.id != last.id:
             chunk_inputs[t.args["op"]] = (sl, env)
             return
         torch.cuda.current_stream().synchronize()
         _device_barrier()                                              # multicast stores of peers have landed
-        got = {tn: gather(it, b, tn, sl) for tn, b in outs.items()}
+        got = {tn: gather(it, b, tn, sl, t.seg) for tn, b in outs.items()}
         if any(isinstance(v, str) for v in list(env.values()) + list(got.values())):
             skipped["not_assembled"] += 1
             return

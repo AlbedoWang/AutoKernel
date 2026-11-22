@@ -922,7 +922,7 @@ def _add_edge_cands(g, op, t, c, pos, cands, by_op, fixed_inputs, realizations, 
                                  for term in terms)):
             continue
         names = tuple(term.name for term in terms)
-        if len(set(names)) != len(names) or set(names) != set(prod.inputs):
+        if set(names) != set(prod.inputs):
             continue
         partials = [i for i in names if source_matches(g, cap, i, fixed_inputs[i])]
         if len(partials) != 1:

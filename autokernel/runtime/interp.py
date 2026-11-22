@@ -971,7 +971,7 @@ class Interpreter:
         dist.all_gather(parts, x.contiguous())
         return parts
 
-    def _merge_checked_partial(self, bid, t, layout):
+    def _merge_checked_partial(self, bid, t, layout, seg=None):
         """Reconstruct a checked tile from its native partials in FP32."""
         from autokernel.mesh.partial import _statistic_layout, stat_dims
 
@@ -992,9 +992,11 @@ class Interpreter:
         local = value
         if stat_layout is not None:
             stat_bid = f"B:{stat_layout.tensor}"
-            if stat_bid not in self.buf or self.plan.buffer(stat_bid).live[1] < len(self.plan.segments) - 1:
+            seg = len(self.plan.segments) - 1 if seg is None else seg
+            stat = self.plan.buffer(stat_bid) if stat_bid in self.buf else None
+            if stat is None or not stat.live[0] <= seg <= stat.live[1]:
                 raise ValueError(f"{t}: checked LSE partial requires its live statistic {stat_layout.tensor}")
-            if self.plan.buffer(stat_bid).layout != str(stat_layout):
+            if stat.layout != str(stat_layout):
                 raise ValueError(f"{t}: checked LSE statistic {stat_layout.tensor} has a different layout")
             local = self.buf[stat_bid].float()
         maximum = local.contiguous().clone()
