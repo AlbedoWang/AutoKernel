@@ -180,7 +180,7 @@ def test_tiny_2d_brute_equals_milp(mt):
         "add": {Tiling("mesh", "add", (("a", "s", BLOCK), ("b", "s", BLOCK)))},
     }
     space = Space(serial=True, serial_chunks=(1,), step_movers=("ce",), merge_sites=("collective", "owner_acc"),
-                  prune_serial=False)
+                  prune_serial=False, rewrites=False)        # the specification's ops (brute force over them)
     inl = {"X": Layout("X", "mesh", (("a", S("s")), ("b", S("s"))))}
     p = P.build(g, m, tab, d_max=1, input_layouts=inl, tiling_filter=lambda op, t: t in keep[op.name], space=space)
     kept = ("a:R/b:R", "a:S(f)/b:S(f)")              # keep the brute force small: weights replicated or f-sharded on both dims
