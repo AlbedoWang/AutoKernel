@@ -121,9 +121,9 @@ def program_time(P, m, comp, fetch_mover, push_mover=None, B=2, n=2, fixed=0.0, 
     worst, link = 0.0, 0.0
     for r, steps in P.steps.items():
         fetch = [sum(piece_time(m, fetch_mover, p.nbytes, n) for p in st.fetch) for st in steps]
-        if P.source == "serial" and push_mover == "nccl":
-            # A serial delivery exchanges one packed buffer, even when it holds several fields.
-            push = [piece_time(m, push_mover, sum(p.nbytes for p in st.deliver), n) if st.deliver else 0.0 for st in steps]
+        if P.source == "serial":
+            # SerialExec sends one packed buffer for both CE and NCCL deliveries.
+            push = [piece_time(m, push_mover, sum(p.nbytes for p in st.deliver), n) for st in steps]
         else:
             push = [sum(piece_time(m, push_mover, p.nbytes, n) for p in st.deliver) for st in steps]
         c = list(comp[r])

@@ -71,6 +71,15 @@ def state_bytes(g, tl, sp, o):
     return 4 * (n + extra)
 
 
+def _bound_movers(program, fetch_mover, push_mover):
+    """Each constructed serial program binds one mover per direction."""
+    def bound(direction, default):
+        return next((p.mover for row in program.steps.values() for st in row
+                     for p in getattr(st, direction) if p.mover), default)
+
+    return bound("fetch", fetch_mover), bound("deliver", push_mover)
+
+
 def serial_time(g: Graph, op: Op, tl: Tiling, sp: StepPlan, real, m, tab, B=2, program=None, compute=None, body_key=None,
                 finish=None):
     """(seconds, link seconds, staging bytes) of a step-granular serial op.  real: the Real of
@@ -84,12 +93,11 @@ def serial_time(g: Graph, op: Op, tl: Tiling, sp: StepPlan, real, m, tab, B=2, p
     site = real.merge_site or "collective"
     n = g.mesh.gsize(sp.along)
     P = program if program is not None else derive_program(g, op, tl, StepReal(route, site), sp)
-    # what the executor runs (runtime/serial_exec.py): copy-engine pulls from the owner (route owner) and copy-engine
-    # pushes of owner_acc partials; a neighbor-route fetch and a carried state go through NCCL.  NCCL point-to-point
-    # kernels need SMs the step's kernel occupies (measured: they do not overlap it), so they lengthen the step.
+    # Unbound programs from derive_program have no movers yet.
     cm = "sm_copy" if real.mover == "sm_copy" else "ce"
     fetch_mover = "nccl" if (real.mover == "nccl" or route == "neighbor") else cm
     push_mover = "nccl" if (real.mover == "nccl" or site == "carry") else cm
+    fetch_mover, push_mover = _bound_movers(P, fetch_mover, push_mover)
     if compute is None:
         compute = _library_compute(g, op, tl, sp, P, m, tab)
     worst, link = program_time(P, m, compute, fetch_mover, push_mover, B=B, n=n, finish=finish)
@@ -144,4 +152,5 @@ def serial_key(g, op, tl, P, fetch_mover, push_mover, B, body_key=None):
     from autokernel.price.leaf import leaf_key
     from autokernel.price.steps import program_key
     key = leaf_key(g, op, tl.base()) if body_key is None else ("general", body_key)
+    fetch_mover, push_mover = _bound_movers(P, fetch_mover, push_mover)
     return program_key("serial", key, P.key(), fetch_mover, push_mover, B)
