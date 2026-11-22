@@ -58,6 +58,9 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
     use = {op: m.addVar(vtype=GRB.BINARY, name=f"use[{op}]") for op in optional}
     for op, idx in p.by_op.items():
         m.addConstr(gp.quicksum(x[i] for i in idx) == (use[op] if op in use else 1), name=f"cover[{op}]")
+    for op in use:
+        if not p.by_op.get(op):            # an alternative nothing can execute is not available
+            m.addConstr(use[op] == 0, name=f"cover[{op}]")
     extraction = getattr(g, "extraction", None)
     mat = {w: m.addVar(vtype=GRB.BINARY, name=f"mat[{w}]") for w in sorted(optional_residents(g))}
     derived = set(extraction.residents.values()) if extraction is not None else set()
@@ -305,7 +308,7 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
                     primary_reads[t].append(y[i])
             elif g.producer(t) is not None:
                 prod = g.producer(t).name
-                m.addConstr(y[i] <= gp.quicksum(x[ci] for ci in p.by_op[prod]
+                m.addConstr(y[i] <= gp.quicksum(x[ci] for ci in p.by_op.get(prod, ())
                                               if t in p.cands[ci].outs and p.cands[ci].outs[t] == source
                                               and p.cands[ci].seg == xf.source_segment(j)))
             elif p.fixed_inputs.get(t) != source:

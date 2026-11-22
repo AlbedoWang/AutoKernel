@@ -82,10 +82,11 @@ def test_push_to_lamport_gather_declares_its_persistent_workspace(provider):
     task = next(t for t in program.tasks if t.kind == 'steps' and t.args['frag']['body']['impl'] == 'lam_ag')
     assert frag_from_json(task.args['frag']) == frag
     buffers = {'dst': task.args['dst'], **task.args['workspace']}
-    for declared in frag.buffers:
+    own = [b for b in frag.buffers if not b.name.startswith('context:')]     # (the executor context: one per run)
+    for declared in own:
         actual = program.buffer(buffers[declared.name])
         assert (_ceil(actual.nbytes), actual.space) == (declared.bytes, declared.space)
         if declared.live == ('run',):
             assert actual.live == (0, len(program.segments) - 1)
     _, arenas, _ = allocate([program.buffer(bid) for bid in buffers.values()], len(program.segments))
-    assert sum(arenas.values()) == sum(b.bytes for b in frag.buffers)
+    assert sum(arenas.values()) == sum(b.bytes for b in own)

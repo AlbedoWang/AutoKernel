@@ -129,7 +129,7 @@ def build(g, m, tab, gen: GenProvider = None, max_ops=8, max_dots=None, sizes=No
                             idx = len(cands)
                             cands.append(c)
                             for o in w.ops:
-                                by_op[o].append(idx)
+                                by_op.setdefault(o, []).append(idx)
                             st.added += 1
                     if gen is None:
                         continue
@@ -157,7 +157,7 @@ def build(g, m, tab, gen: GenProvider = None, max_ops=8, max_dots=None, sizes=No
                     idx = len(cands)
                     cands.append(c)
                     for o in w.ops:
-                        by_op[o].append(idx)
+                        by_op.setdefault(o, []).append(idx)    # (a node with generated kernels only)
                     st.added += 1
         st.secs_enum = time.time() - t0 - st.secs_price
         st.inner_keys, st.inner_hits = (gen.misses, gen.hits) if gen is not None else (0, 0)

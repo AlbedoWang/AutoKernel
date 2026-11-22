@@ -280,7 +280,7 @@ def _refresh_transfers(p):
             elif prod is None:
                 choices.append((fixed_inputs[name], -1))
             else:
-                choices.extend((cands[ci].outs[name], cands[ci].seg) for ci in by_op[prod.name] if name in cands[ci].outs)
+                choices.extend((cands[ci].outs[name], cands[ci].seg) for ci in by_op.get(prod.name, ()) if name in cands[ci].outs)
         return list(dict.fromkeys(choices))
 
     # Free views may read a materialization before or after its ordinary consumers. Enumerate those landing
@@ -586,7 +586,7 @@ def serial_input_conflicts(p):
                 physical = xf.src.tensor
                 prod = p.g.producer(physical)
                 if prod is not None:
-                    for pi in p.by_op[prod.name]:
+                    for pi in p.by_op.get(prod.name, ()):
                         producer = p.cands[pi]
                         if (producer.seg == xf.p_seg and producer.outs.get(physical) == xf.src
                                 and producer.modes.get(physical, "").startswith(("push", "plib"))):

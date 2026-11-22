@@ -30,9 +30,9 @@ def test_no_kept_general_kernel_merges_two_split_stages():
     for c in p.cands:
         if getattr(c, "provider", "lib") != "gen" or getattr(c, "kernel", None) is None:
             continue
-        if codegen_spec(g, c.kappa, c.kernel) is not None:
+        if codegen_spec(p.g, c.kappa, c.kernel) is not None:
             continue                                   # a skeleton kernel, not the general engine
-        r = general_codegen_spec(g, c.kappa, c.kernel)
+        r = general_codegen_spec(p.g, c.kappa, c.kernel)
         if r is None:
             continue
         general += 1

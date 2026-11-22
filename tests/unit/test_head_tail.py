@@ -152,5 +152,5 @@ def test_lowering_allocates_optimizer_state_only_for_updated_parameters():
         til = {op.name: next(t for t in C.tilings(g, op) if not t.map) for op in g.ops}
         asg = Assignment(til, {w: replicated(g, w) for w in g.params}, {t: replicated(g, t) for t in g.inputs})
         asg.output_layouts = {t: replicated(g, t) for t in g.outputs}
-        states = [b for b in lower(g, asg).buffers if b.role == "state"]
+        states = [b for b in lower(g, asg).buffers if b.role == "state" and b.id.startswith("S:")]   # optimizer state
         assert (len(states) == 3 * len(g.params)) if train else not states

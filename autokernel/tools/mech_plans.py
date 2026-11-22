@@ -108,18 +108,23 @@ def main():
     ap.add_argument("--only", default="")
     ap.add_argument("--jobs", type=int, default=4)
     ap.add_argument("--prices", default="")
+    ap.add_argument("--mesh", default="8", help="the fixtures' mesh (e.g. 2 with AK_MACHINE=h200x2: the same mechanisms on a "
+                    "2-GPU NVLink box; multicast needs NVSwitch and fails there)")
     args = ap.parse_args()
     from autokernel.paths import prices
-    pr = args.prices or prices("h100x8")
+    pr = args.prices or prices(os.environ.get("AK_MACHINE", "h100x8"))
+    pr = pr if os.path.exists(pr) else ""                  # (no measured store for this machine: analytic prices)
     os.makedirs(args.out, exist_ok=True)
     names = [n for n in FIXTURES if not args.only or n in args.only.split(",")]
     env = dict(os.environ, PYTHONHASHSEED="0", AK_MACHINE=os.environ.get("AK_MACHINE", "h100x8"))
 
     def solve(n):
         tool, a, _ = FIXTURES[n]
+        a = [args.mesh if x == "8" and i and a[i - 1] == "--mesh" else x for i, x in enumerate(a)]
         out = os.path.join(args.out, f"{n}.json")
         if not os.path.exists(out):
-            r = subprocess.run([sys.executable, "-W", "ignore", "-m", f"autokernel.tools.{tool}"] + a + ["--prices", pr, "--out", out],
+            r = subprocess.run([sys.executable, "-W", "ignore", "-m", f"autokernel.tools.{tool}"] + a
+                               + (["--prices", pr] if pr else []) + ["--out", out],
                                capture_output=True, text=True, env=env)
             if not os.path.exists(out):
                 return n, f"SOLVE FAIL {r.stderr[-300:]}"
