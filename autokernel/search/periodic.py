@@ -322,6 +322,7 @@ def _link_frags(g, parts, plan, interior):
     for k in plan["kernels"]:
         at.update({op: k["seg"] for op in k["ops"]})
     linked, ops, retained = {}, [], {}
+    transfer_parts = []
 
     def native_identity(f):
         tr = dict(f.body.args)["transfer"]
@@ -343,11 +344,11 @@ def _link_frags(g, parts, plan, interior):
         local = data.get("segments")
         if not local or any(s["idx"] != i for i, s in enumerate(local)):
             raise Illegal("fragment plan has no canonical segment map; re-export it before stitching")
-        bind = lambda i: pos[ren(local[i]["op"])]
+        segments = tuple(pos[ren(s["op"])] for s in local)
         mp = {n: ren(n) for n in names if ren(n) != n}
 
         def bind_op(f):
-            seg = bind(f.place.seg)
+            seg = segments[f.place.seg]
             args = dict(f.body.args)
             steps = f.steps
             members = args.get("members")
@@ -362,36 +363,45 @@ def _link_frags(g, parts, plan, interior):
                            body=replace(f.body, args=tuple(args.items())),
                            buffers=tuple(replace(b, live=("seg", seg, seg)) if b.live[0] == "seg" else b for b in f.buffers))
 
+        edges = []
         for payload in data["frags"]:
             old = frag_from_json(payload)
             f = rename_tensors(old, mp)
             if f.kind == "op":
-                ops.append(bind_op(f))
-                continue
+                bound = bind_op(f)
+                ops.append(bound)
+                at.update((name, bound.place.seg) for name in bound.key)
+            else:
+                edges.append((old, f))
+        transfer_parts.append((data, local, segments, mp, edges))
+
+    # Backward parts are composed in reverse layer order, so bind every producer before linking its edges.
+    for data, local, segments, mp, edges in transfer_parts:
+        for old, f in edges:
             if f.body.impl == "routed":
                 call = dict(f.body.args)
                 if call["index_seg"] >= 0:
-                    call["index_seg"] = bind(call["index_seg"])
+                    call["index_seg"] = segments[call["index_seg"]]
                 index_work = dict(old.body.args).get("index_work")
                 if index_work is not None:
                     sub = rename_tensors(frag_from_json(index_work), mp)
-                    call["index_work"] = frag_to_json(place(sub, call["index_seg"], bind(sub.key[-2]), bind(sub.key[-1])))
+                    call["index_work"] = frag_to_json(place(sub, call["index_seg"], segments[sub.key[-2]], segments[sub.key[-1]]))
                 f = replace(f, body=replace(f.body, args=tuple(call.items())))
             t, ph = f.key[:2]
             kept = any(k.split("|")[-2:] == [old.outs[0].tensor, str(old.outs[0].layout)] for k in data.get("keep", ()))
             if kept or max(old.place.live) > old.key[-1]:
                 key = (t, ph, f.outs[0].layout, f.outs[0].mode)
-                retained[key] = max(retained.get(key, -1), *(bind(i) for i in old.place.live))
+                retained[key] = max(retained.get(key, -1), *(segments[i] for i in old.place.live))
             prod = g.producer(f.ins[0].tensor)
-            producer = bind(old.key[-3]) if old.key[-3] >= 0 else (at[prod.name] if prod else -1)
-            first, last = bind(old.key[-2]), bind(old.key[-1])
+            producer = segments[old.key[-3]] if old.key[-3] >= 0 else (at[prod.name] if prod else -1)
+            first, last = segments[old.key[-2]], segments[old.key[-1]]
             # A part's artificial output check is an interface use. Interior streams leave the part at the
             # end of their own phase, rather than waiting for that part's trailing optimizer segments.
             exit_layout = data.get("output_layouts", {}).get(old.outs[0].tensor)
             is_exit = (prod is None or ph == prod.phase) and exit_layout is not None \
                 and layout_from_json(old.outs[0].tensor, exit_layout) == old.outs[0].layout
             if is_exit and interior(t):
-                end = max(bind(i) for i, s in enumerate(local) if s["phase"] == ph)
+                end = max(seg for seg, s in zip(segments, local) if s["phase"] == ph)
                 first, last = min(first, end), last if kept else min(last, end)
             elif is_exit:
                 last = len(seq) - 1
