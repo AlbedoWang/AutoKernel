@@ -103,6 +103,11 @@ class StepExec:
         self.steps = serial.steps
         self.delivery_slots = _serial_delivery_slots(serial.sp, serial.real)
         mover = "ce" if serial.ce else "nccl"
+        partials = set(serial.partials)
+        library_state = set(serial.accs)
+        if serial.site in ("owner_acc", "carry"):
+            library_state.update(partials)
+        library_merge = "lse" if serial.merge_contract is not None else "sum"
         for index, st in enumerate(self.steps):
             if st.s != index:
                 raise ValueError("serial steps must be in execution order")
@@ -111,6 +116,12 @@ class StepExec:
                 raise ValueError("serial work does not reference its selected computation fragment")
             if st.work.region != ((serial.x, serial.xr(st.s)),):
                 raise ValueError("serial work differs from its constructed input and output regions")
+            if leaf.body.impl != "gen":
+                if set(st.work.state) != library_state:
+                    raise ValueError("serial library work state differs from its constructed buffers")
+                if st.deliver and ({p.tensor for p in st.deliver} != partials
+                                   or any(p.merge != library_merge for p in st.deliver)):
+                    raise ValueError("serial library delivery differs from its merge contract")
             for p in st.fetch:
                 if p.mover != mover or p.dst != serial.rank or len(p.src) != 1 or p.src[0] not in serial.grp \
                         or p.region != serial.in_region(p.tensor, st.s) \

@@ -399,7 +399,7 @@ class SerialExec:
         """Run the step's frozen regional leaf, binding any carried state to its ports."""
         s = step.s
         x = self.step_inputs(s, ins)
-        op, outs = self.op, self.outs
+        outs = self.outs
         leaf = self.members[step.work.frag]
         if leaf.body.impl == "gen":
             self._run_carried(step, leaf, x)
@@ -412,19 +412,22 @@ class SerialExec:
                                            merge_contract=self.merge_contract, workspace=self.merge_workspace))
         for o in self.stores:
             self.rc_out[(s, o)].put(outs[o], vals[o])
-        if self.accs:
-            merge_outputs(self.g, op, {o: self.acc[o] for o in self.accs}, vals,
-                          self.merge_contract, self.merge_workspace)
+        local_state = {o: self.acc[o] for o in step.work.state if o in self.accs}
+        if local_state:
+            merge_outputs(self.g, bound, local_state, vals, self.merge_contract, self.merge_workspace)
         if self.site == "collective":
             for o in self.partials:
                 self.rc_out[(s, o)].put(outs[o], vals[o])
         elif self.site == "owner_acc":
-            slot = self._output_slot(step)
-            for o in self.partials:
-                self.pack_v[slot][o].copy_(vals[o].reshape(self.pack_v[slot][o].shape))
+            pack = self.pack_v[self._output_slot(step)]
+            for o in step.work.state:
+                if o in pack:
+                    target = pack[o]
+                    target.copy_(vals[o].reshape(target.shape))
         elif self.site == "carry":
             cv = self.carry_v[self._output_slot(step)]
-            merge_outputs(self.g, op, cv, vals, self.merge_contract, self.merge_workspace)
+            carried_state = {o: cv[o] for o in step.work.state if o in cv}
+            merge_outputs(self.g, bound, carried_state, vals, self.merge_contract, self.merge_workspace)
 
     # ------------------------------------------------------------------------------------------- rule-3 delivery
     def deliver(self, s):
@@ -457,11 +460,17 @@ class SerialExec:
             if not incoming:
                 return
             rxv = self.rx_v
-        if not self.normalized:
-            for o in self.partials:
+        if s < self.c:
+            tensors = tuple(rxv)
+            merge = "lse" if self.merge_contract is not None else "sum"
+        else:
+            tensors = tuple(piece.tensor for piece in incoming)
+            merge = incoming[0].merge
+        if merge == "sum":
+            for o in tensors:
                 self.rc_own[s, o].put(self.acc[o], rxv[o], add=True)
             return
-        destinations = {o: self.rc_own[s, o].take(self.acc[o]) for o in self.partials}
+        destinations = {o: self.rc_own[s, o].take(self.acc[o]) for o in tensors}
         values = {o: rxv[o].reshape(dst.shape) for o, dst in destinations.items()}
         merge_outputs(self.g, self.op, destinations, values, self.merge_contract, self.delivery_merge)
         for o, dst in destinations.items():
