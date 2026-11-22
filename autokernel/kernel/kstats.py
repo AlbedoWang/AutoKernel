@@ -544,13 +544,15 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
             fetched = n // layout.get("multicast", 1)
             operands.append(Operand(name, axes, 2, "streamed", fetched, fetched * count * batches * repeats,
                                     math.prod(kg.axes[a] for a in axes)))
+            ring_bytes = 2 * (n if tile == "T1" else layout["rp"] * layout["cp"])
             if layout.get("peer"):
-                record("LOAD", units, repeats * batches * count, 32, loaded=2 * fetched, smem_bytes=2 * n, tile=tile)
+                record("LOAD", units, repeats * batches * count, 32 if tile == "T1" else threads,
+                       loaded=2 * fetched, smem_bytes=ring_bytes, tile=tile)
                 rows[-1].update(operand=len(operands) - 1, tma=False)
                 continue
             sources.append((len(operands) - 1, fetched * 2))
             loaded += fetched * 2
-            shared += n * 2 if tile == "T1" else layout["rp"] * layout["cp"] * 2
+            shared += ring_bytes
         for i, d in enumerate(c["dots"]):
             if tile == "T1":
                 work = 2 * d["M"] * d["N"] * s.tile

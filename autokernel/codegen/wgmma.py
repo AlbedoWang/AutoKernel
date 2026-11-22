@@ -123,9 +123,6 @@ def match(program, flat, shapes, uses, index):
         if a.attr["tensor"] == b.attr["tensor"]:
             return None
         selected["peer_a"] = dict(row=dot["ma"][0], rows_per_index=math.prod(program.kg.axes[x] for x in dot["ma"][1:]))
-        for load in selected["loads"]:
-            if flat[load["load"]] is a:
-                load["peer"] = True
     if not stage.pre:
         selected = match_epilogue(stage, program, selected, index, 168)
     if "epilogue" in selected:

@@ -81,6 +81,8 @@ def match_contraction(stage, program, shapes, uses, index, staged=False):
             cols = math.prod(shapes[value.name][x] for x in col_axes)
             layout = dict(load=index[id(load)], row_axes=row_axes, col_axes=col_axes,
                           rows=rows, cols=cols, rp=math.ceil(rows / 16) * 16, cp=1 << (max(16, cols) - 1).bit_length())
+            if mover == "peer":
+                layout["peer"] = True
             if value.name in layouts and layouts[value.name] != layout:
                 return None
             layouts[value.name] = layout
@@ -100,8 +102,6 @@ def match_contraction(stage, program, shapes, uses, index, staged=False):
 
 
 def match(stage, program, shapes, uses, index, threads):
-    if any(st.op == "LOAD" and st.attr.get("mover") == "peer" for st in stage.body):
-        return None
     selected = match_contraction(stage, program, shapes, uses, index, staged=True)
     if selected is None:
         return None
@@ -267,21 +267,35 @@ def emit_stage(em, selected, stage, ctx, start, ind):
     em.emit(f"unsigned char* slot = SX + (q % {depth}) * {stride};", ind + 2)
     for layout in selected["loads"]:
         load = flat[layout["load"]]
+        axes = load.attr["axes"]
         cp, rp = layout["cp"], layout["rp"]
         shape = em.shape[load.out.name]
         coord = coordinates(layout["row_axes"], shape, "row")
         coord.update(coordinates(layout["col_axes"], shape, "ch * 8"))
         coord.update(batch_indices)
         offset, gst = [], 1
-        for a in reversed(load.attr["axes"]):
+        for a in reversed(axes):
             base = em.offset_var(a, prefetch_ctx)
             offset.append(f"({base} + {coord[a]}) * {gst}LL")
             gst *= em.sizes[a]
         em.emit(f"for (int i = threadIdx.x; i < {rp * cp // 8}; i += {em.nt}) {{", ind + 2)
         em.emit(f"const int row = i / {cp // 8}, ch = i % {cp // 8};", ind + 3)
         em.emit(f"const bool valid = row < {layout['rows']} && ch * 8 < {layout['cols']};", ind + 3)
-        em.emit(f"const auto* src = reinterpret_cast<const __nv_bfloat16*>(p.in[{em.inputs.index(load.attr['tensor'])}]);", ind + 3)
-        em.emit(f"ak_cp16(slot + {layout['offset']} + ak_swz<{cp // 8}>(row, ch), src + (valid ? {' + '.join(offset)} : 0LL), valid);", ind + 3)
+        operand = em.inputs.index(load.attr["tensor"])
+        dst = f"slot + {layout['offset']} + ak_swz<{cp // 8}>(row, ch)"
+        if layout.get("peer"):
+            row = axes[0]
+            origin = f"{em.offset_var(row, prefetch_ctx)} + {coord[row]}"
+            em.emit("uint4 value = make_uint4(0, 0, 0, 0);", ind + 3)
+            em.emit("if (valid) {", ind + 3)
+            address = em._peer_address(operand, origin, gst // em.sizes[row], " + ".join(offset[:-1]) or "0",
+                                       "__nv_bfloat16", ind + 4)
+            em.emit(f"value = ak_ld16({address});", ind + 4)
+            em.emit("}", ind + 3)
+            em.emit(f"*reinterpret_cast<uint4*>({dst}) = value;", ind + 3)
+        else:
+            em.emit(f"const auto* src = reinterpret_cast<const __nv_bfloat16*>(p.in[{operand}]);", ind + 3)
+            em.emit(f"ak_cp16({dst}, src + (valid ? {' + '.join(offset)} : 0LL), valid);", ind + 3)
         em.emit("}", ind + 2)
     em.emit("};", ind + 1)
     em.emit(f"for (int q = 0; q < {depth - 1}; ++q) {{", ind + 1)

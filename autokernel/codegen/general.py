@@ -186,6 +186,11 @@ class Emitter:
             acc *= self.shape[v.name][a]
         return st
 
+    def _peer_address(self, operand, row, stride, rest, dtype, ind):
+        self.emit(f"const long long gr = {row}; const AkSrc& sr = p.src[{operand}];", ind)
+        self.emit("const int ow = (int)(gr / sr.blk);", ind)
+        return f"reinterpret_cast<const {dtype}*>(sr.peer[ow]) + (gr - ow * sr.blk) * {stride}LL + {rest}"
+
     def offset_var(self, a, ctx):
         """C expression of the global index of the context's first element along axis a"""
         if a in ctx.loopvar:
@@ -384,9 +389,8 @@ class Emitter:
             rest = " + ".join(f"(long long)({self.offset_var(a, ctx)} + c_{a}) * {gst[a]}LL" for a in axes if a != row) or "0"
 
             def body(j):
-                self.emit(f"const long long gr = {self.offset_var(row, ctx)} + c_{row}; const AkSrc& sr = p.src[{i}];", j)
-                self.emit("const int ow = (int)(gr / sr.blk);", j)
-                self.emit(f"{self.ref(o)} = ak_ld(({dt}*)sr.peer[ow], (gr - ow * sr.blk) * {gst[row]}LL + {rest});", j)
+                address = self._peer_address(i, f"{self.offset_var(row, ctx)} + c_{row}", gst[row], rest, dt, j)
+                self.emit(f"{self.ref(o)} = ak_ld({address}, 0);", j)
         else:
             gidx = " + ".join(f"(long long)({self.offset_var(a, ctx)} + c_{a}) * {gst[a]}LL" for a in axes) or "0"
 
