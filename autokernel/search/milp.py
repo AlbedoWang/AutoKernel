@@ -10,7 +10,9 @@ from autokernel.mesh.ledger import live_segments, optimizer_reserve, resident_al
 from autokernel.mesh.schedule import BLOCKING_KINDS, MEM_MODEL, checked_tensors
 from autokernel.price.frag import _cost, _priced
 from autokernel.runtime.alloc import _ceil
-from autokernel.search.mesh_problem import _view_uses, async_segments, input_storage_conflicts, serial_input_conflicts, wait_conflicts
+from autokernel.search.mesh_problem import (
+    _serial_peer_allocations, _view_uses, async_segments, input_storage_conflicts, serial_input_conflicts, wait_conflicts,
+)
 
 US, GB = 1e6, 1e-9
 
@@ -243,6 +245,29 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
                 continue
             if g.producer(source.tensor) is not None:
                 reads.setdefault((source, xf.source_segment(j)), []).extend(spans if xf.real.kind == "ident" else [(y[i], xf.c_last)])
+
+    peer_reads = {}
+    for owner, ci, guards in _serial_peer_allocations(p, range(len(p.cands)), by_need, keep):
+        use_owner = combine("and", [x[ci], *(y[k] if isinstance(k, int) else keep[k] for k in guards)])
+        peer_reads.setdefault(owner, []).append(use_owner)
+    peer_allocations = {owner: combine("or", users) for owner, users in peer_reads.items()}
+
+    def charge_retention(size, live, spans, landing, phase, promotion):
+        nonlocal persist
+        first = 0 if promotion is not None else landing
+        last = S_ - 1 if promotion is not None else max(end for _, end in spans)
+        for s in range(first, last + 1):
+            if s in live:
+                continue
+            readers = [v for v, end in spans if landing <= s <= end]
+            if promotion is not None:
+                readers.append(promotion)
+            mem[s] += size * combine("or", readers)
+        held = [v for v, end in spans if phase == "fwd" and end >= p.nfwd]
+        if promotion is not None:
+            held.append(promotion)
+        persist += size * combine("or", held)
+
     # --- transfer source availability (channelling) and costs
     for i, xf in enumerate(p.xfers):
         if xf.tensor in reuse and not xf.via_need and xf.src.tensor in extraction.sources[aliases[xf.tensor]]:
@@ -283,6 +308,7 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
             persist += b * y[i]
             continue
         b = _ceil(xf.bytes_dst) * GB
+        promotion = peer_allocations.get(i)
         duration, _ = _cost(xf)
         if xf.real.kind in BLOCKING_KINDS:
             comp[xf.place.seg] += duration * US * y[i]
@@ -302,22 +328,13 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
                 for s in live:
                     mem[s] += size * y[i]
                 if buf.live == ("xfer",) and buf.space == "local":
-                    spans = retained[i]
-                    for s in range(xf.c_first, max(end for _, end in spans) + 1):
-                        if s not in live:
-                            mem[s] += size * combine("or", [v for v, end in spans if end >= s])
-                    if xf.phase == "fwd":
-                        persist += size * combine("or", [v for v, end in spans if end >= p.nfwd])
+                    charge_retention(size, live, retained[i], xf.c_first, xf.phase, promotion if buf.name == "dst" else None)
                 if buf.space in ("symm", "mc", "flags") or buf.live == ("run",):
                     persist += size * y[i]
         else:
             for s in xf.place.live:
                 mem[s] += b * y[i]
-            for s in range(xf.c_first, max(end for _, end in retained[i]) + 1):
-                if s not in xf.place.live:
-                    mem[s] += b * combine("or", [v for v, end in retained[i] if end >= s])
-            if xf.phase == "fwd":
-                persist += b * combine("or", [v for v, end in retained[i] if end >= p.nfwd])
+            charge_retention(b, xf.place.live, retained[i], xf.c_first, xf.phase, promotion)
     for w, readers in primary_reads.items():
         m.addConstr(mat[w] <= gp.quicksum(readers), name=f"resident_read[{w}]")
     # A produced allocation exists at its production and while a selected reader still needs that physical
@@ -330,20 +347,28 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
         for t, layout in c.outs.items():
             b = _ceil(c.out_bytes[t]) * GB
             spans = reads.get((layout, c.seg), ())
+            promotion = peer_allocations.get((layout, c.seg))
+            if promotion is not None:
+                owner = combine("and", [x[ci], promotion])
+                for s in range(c.seg):
+                    mem[s] += b * owner
+                spans = [*spans, (promotion, S_ - 1)]
             mem[c.seg] += b * x[ci]
             end = S_ - 1 if t in checked else max((s for _, s in spans), default=c.seg)
             for s in range(c.seg + 1, end + 1):
                 live = x[ci] if t in checked else combine("and", [x[ci], combine("or", [v for v, last in spans if last >= s])])
                 mem[s] += b * live
-            if g.producer(t).phase == "fwd":
-                readers = [v for v, last in spans if last >= p.nfwd]
+            fwd = g.producer(t).phase == "fwd"
+            readers = [v for v, last in spans if last >= p.nfwd] if fwd else []
+            if readers:
+                extended.setdefault(t, []).append(combine("and", [x[ci], combine("or", readers)]))
+            if fwd and t in checked:
+                persist += b * x[ci]
+            else:
+                if promotion is not None:
+                    readers.append(promotion)
                 if readers:
-                    alive = combine("and", [x[ci], combine("or", readers)])
-                    extended.setdefault(t, []).append(alive)
-                    if t not in checked:
-                        persist += b * alive
-                if t in checked:
-                    persist += b * x[ci]
+                    persist += b * combine("and", [x[ci], combine("or", readers)])
     ext = {t: combine("or", readers) for t, readers in extended.items()}
     # --- segment rows: compute, and comm over intervals up to d_max + 1
     for s in range(S_):

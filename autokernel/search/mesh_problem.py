@@ -521,6 +521,31 @@ def serial_input_conflicts(p):
                         yield (ci,), (xi, si)
 
 
+def _serial_peer_allocations(p, candidates, by_need, keep):
+    """Physical owners promoted to the peer arena by a selected serial CE input."""
+    aliases = getattr(p.g, "recompute_aliases", {})
+    for ci in candidates:
+        c = p.cands[ci]
+        f = c.frag
+        if f is None or f.steps is None or f.steps.source != "serial" or not dict(f.body.args)["ce"]:
+            continue
+        phase = p.phase_of_seg[c.seg]
+        for t in f.steps.plan.arrive:
+            dest = c.in_key(t)
+            choices = [(i, (i,)) for i in by_need.get((t, phase, dest), ())]
+            if phase == "bwd" and (t, dest) in keep:
+                source = aliases.get(t, t)
+                choices.extend((i, (i, (t, dest))) for i in by_need.get((source, "fwd", dest), ())
+                               if p.xfers[i].real.kind != "ident")
+            for i, guards in choices:
+                xf = p.xfers[i]
+                if xf.real.kind == "ident":
+                    if xf.src == xf.dst and not xf.transfer.embed and not xf.via_need and p.g.producer(xf.src.tensor) is not None:
+                        yield (xf.src, xf.p_seg), ci, guards
+                elif xf.frag is None or any(b.name == "dst" and b.space == "local" for b in xf.frag.buffers):
+                    yield i, ci, guards
+
+
 def input_storage_conflicts(p, keep):
     """Incompatible constructed consumers and selected view paths; copies start a new dense allocation."""
     from autokernel.mesh.shapes import accepts_storage, dense_strides, tile_shape
@@ -587,7 +612,7 @@ def _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail):
     def fail(msg):
         raise Infeasible(msg)
     g = p.g
-    chosen_cands, chosen_xfers = set(pick.values()), set(real.values())
+    chosen_cands, chosen_xfers = set(pick.values()), set(real.values()) - {None}
     for ci, xi in wait_conflicts(p):
         if ci in chosen_cands and xi in chosen_xfers:
             fail(f"candidate {ci} waits on peers while NCCL transfer {xi} occupies its segment")
@@ -645,7 +670,7 @@ def _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail):
     shared += sum(_ceil(b.bytes) for ci in chosen_cands for edge in p.cands[ci].edges
                   if edge.steps.source == "scatter" for b in edge.buffers if b.space != "local" and not b.name.startswith("context:"))
     fragments = [f for ci in chosen_cands for f in (p.cands[ci].frag, *p.cands[ci].edges)]
-    fragments.extend(p.xfers[xi].frag for xi in set(real.values()))
+    fragments.extend(p.xfers[xi].frag for xi in chosen_xfers)
     shared += sum(_ceil(b.bytes) for b, _ in workspace_groups(fragments))
     shared -= sum(optimizer_reserve(p.cands[ci].frag, mem_model) for ci in chosen_cands)
     mem = [b + shared for b in mem]
@@ -656,6 +681,9 @@ def _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail):
         if cons or d.get("forced"):
             active[key] = cons
     ends = _selected_lifetimes(p, real, keep)
+    selected_needs = {key: (i,) for key, i in real.items() if i is not None}
+    peer_allocations = {owner for owner, _, guards in _serial_peer_allocations(p, chosen_cands, selected_needs, keep)
+                        if all(guard in selected for guard in guards)}
     aliases = getattr(g, "recompute_aliases", {})
     recomputed = {c for name in pick for c in g.extraction.outputs.get(name, ())} if g.extraction is not None else set()
     for key in active:
@@ -729,12 +757,15 @@ def _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail):
                 if b.name.startswith("context:"):
                     continue
                 live = set(live_segments(b, x.frag.place, S_))
-                if b.live == ("xfer",) and b.space == "local":
+                if b.name == "dst" and xi in peer_allocations:
+                    live.update(range(S_))
+                elif b.live == ("xfer",) and b.space == "local":
                     live.update(range(x.c_first, ends[xi] + 1))
                 for s in live:
                     mem[s] += _ceil(b.bytes)
         else:
-            for s in set(x.place.live) | set(range(x.c_first, ends[xi] + 1)):
+            live = range(S_) if xi in peer_allocations else set(x.place.live) | set(range(x.c_first, ends[xi] + 1))
+            for s in live:
                 mem[s] += _ceil(x.bytes_dst)
     # Physical sources, including a retained forward value used by a backward clone's logical port.
     last = {t: p.cands[ci].seg for ci in chosen_cands if g.op_by_name(p.cands[ci].op).phase != "opt"
@@ -756,7 +787,8 @@ def _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail):
         if t not in c.outs:
             continue                                       # folded into a cluster: never materialized
         b = _ceil(c.out_bytes[t])
-        for s in range(c.seg, s1 + 1):
+        live = range(S_) if (c.outs[t], c.seg) in peer_allocations else range(c.seg, s1 + 1)
+        for s in live:
             mem[s] += b
     for t in recompute:
         prod = g.producer(t)
