@@ -219,6 +219,10 @@ def lower(g: Graph, ops, tilings, stats=True, boundary_modes=None) -> KernelGrap
     stats_out = dict(zip(stats_out, scoped[len(outputs):]))
     order = _axis_order(g, opl)
     order.extend(a for a in origins if a not in order)
+    # Direct-sum components and per-read views can use axes absent from the window's ports.
+    cache = {}
+    expression_axes = {a for node in walk(scoped) for a in axes_of(node, cache)}
+    order.extend(a for a in sizes if a in expression_axes and a not in order)
     if PEER_AXIS in sizes:                             # a peer-folded input: the peer axis leads the iteration order
         order = [PEER_AXIS] + [a for a in order if a != PEER_AXIS]
     key = hashlib.sha1(("|".join(ops) + json_sizes(sizes)).encode()).hexdigest()[:12]
