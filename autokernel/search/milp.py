@@ -430,7 +430,11 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
     from autokernel.search.replay import replay
 
     def value(expr):
-        return expr.getConstant() + sum(expr.getCoeff(i) * expr.getVar(i).Xn for i in range(expr.size()))
+        # binaries at their integral values: the solver's integrality tolerance (0.999999) times a large coefficient
+        # (bytes, microseconds) is not a property of the selected plan
+        def x_of(v):
+            return round(v.Xn) if v.VType == GRB.BINARY else v.Xn
+        return expr.getConstant() + sum(expr.getCoeff(i) * x_of(expr.getVar(i)) for i in range(expr.size()))
 
     best = None
     for number in range(min(pool or 1, m.SolCount)):
