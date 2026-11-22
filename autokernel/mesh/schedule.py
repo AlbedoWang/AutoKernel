@@ -48,13 +48,19 @@ def checked_tensors(g):
 
 def _checked_statistics(g, checked, requested, produced):
     """Statistics consumed at the end of the step by checked coupled LSE partials."""
+    from autokernel.mesh.egraph import value_sources
     from autokernel.mesh.partial import _statistic_layout
 
+    layouts = [(t, requested.get(t, produced[t])) for t in checked.intersection(produced)]
+    for t, layout in requested.items():
+        if t in g.outputs and g.producer(t) is None:
+            layouts.extend((source, layout) for source in value_sources(g, t)
+                           if source in produced and g.producer(source) is not None)
     statistics = set()
-    for t in checked.intersection(produced):
+    for t, layout in layouts:
         if len(g.producer(t).stats) != 1:
             continue
-        wanted = _statistic_layout(g, t, requested.get(t, produced[t]))
+        wanted = _statistic_layout(g, t, layout)
         if wanted is not None and wanted == produced.get(wanted.tensor):
             statistics.add(wanted.tensor)
     return statistics

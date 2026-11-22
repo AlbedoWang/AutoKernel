@@ -988,17 +988,33 @@ class Interpreter:
             return value
 
         source = self.plan.buffer(bid).tensor or t
+        if g.producer(source) is None:
+            # Extracted terminal aliases can be materialized under the public output name.
+            origin = bid
+            for task in reversed(self.issue):
+                args = task.args
+                if args.get("dst") != origin or (args.get("frag") or {}).get("kind") != "xfer":
+                    continue
+                origin = args["src"]
+                source = self.plan.buffer(origin).tensor or source
+                if g.producer(source) is not None:
+                    break
         stat_layout = _statistic_layout(g, source, layout)
         local = value
         if stat_layout is not None:
             stat_bid = f"B:{stat_layout.tensor}"
-            seg = len(self.plan.segments) - 1 if seg is None else seg
+            at_end = seg is None
+            seg = len(self.plan.segments) - 1 if at_end else seg
             stat = self.plan.buffer(stat_bid) if stat_bid in self.buf else None
+            if at_end and (stat is None or not stat.live[0] <= seg <= stat.live[1] or stat.layout != str(stat_layout)):
+                # A selected transfer can provide the statistic in the checked output's layout.
+                stat = next((b for b in self.plan.buffers if b.tensor == stat_layout.tensor
+                             and b.layout == str(stat_layout) and b.live[0] <= seg <= b.live[1]), stat)
             if stat is None or not stat.live[0] <= seg <= stat.live[1]:
                 raise ValueError(f"{t}: checked LSE partial requires its live statistic {stat_layout.tensor}")
             if stat.layout != str(stat_layout):
                 raise ValueError(f"{t}: checked LSE statistic {stat_layout.tensor} has a different layout")
-            local = self.buf[stat_bid].float()
+            local = self.buf[stat.id].float()
         maximum = local.contiguous().clone()
         dist.all_reduce(maximum, op=dist.ReduceOp.MAX, group=group)
         empty = torch.isneginf(local)
