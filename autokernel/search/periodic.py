@@ -344,9 +344,20 @@ def _link_frags(g, parts, plan, interior):
         end = retained.get((f.key[0], f.key[1], f.outs[0].layout, f.outs[0].mode))
         if end is not None:
             placement = replace(placement, live=tuple(dict.fromkeys((*placement.live, *range(first, end + 1)))))
-        buffers = tuple(replace(b, live=("seg", min((*placement.issue, placement.seg)), max((*placement.issue, placement.seg))))
-                        if b.live[0] == "seg" else b for b in f.buffers)
-        return replace(f, key=(*f.key[:5], producer, first, last), place=placement, buffers=buffers)
+        occupied = (*placement.issue, placement.seg)
+        lifetime = ("seg", min(occupied), max(occupied))
+
+        def bind(work):
+            # A terminal LSE companion is scheduled with the value transfer.
+            body = work.body
+            args = dict(body.args)
+            if "members" in args:
+                args["members"] = tuple(bind(member) for member in args["members"])
+                body = replace(body, args=tuple(args.items()))
+            buffers = tuple(replace(b, live=lifetime) if b.live[0] == "seg" else b for b in work.buffers)
+            return replace(work, key=(*work.key[:5], producer, first, last), place=placement, body=body, buffers=buffers)
+
+        return bind(f)
 
     for ren, data, names in parts:
         if not data.get("frags"):
