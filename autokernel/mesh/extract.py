@@ -266,7 +266,7 @@ def expand(g, space):
         out.tensors[name] = Tensor(name, storage.get(name, cls.axes), cls.dtype)
         if cls.static:
             tensor = "resident_" + name
-            out.tensors[tensor] = Tensor(tensor, cls.axes, cls.dtype, "state")
+            out.tensors[tensor] = Tensor(tensor, storage.get(name, cls.axes), cls.dtype, "state")   # = the class's
             layout = Layout(tensor, "mesh", tuple((u, R) for u in g.mesh.names))
             out.params[tensor] = ParamStorage(tensor, layout)
             out.definitions[tensor] = ref
