@@ -210,7 +210,7 @@ class KernelGraph:
         for n, e in roots.items():
             (st if n in self.stats else out)[n] = e
         return KernelGraph(self.key, dict(self.axes), list(self.order), dict(self.inputs), out, st, dict(self.dtypes), self.ops,
-                           self.grouped)
+                           self.grouped, dict(self.origins))
 
 
 # ----------------------------------------------------------------------------------------------- derived plan

@@ -36,6 +36,9 @@ def attn_roles(plan, storage_axes):
     dots = _dots(kg, cache)
     if len(dots) != 2:
         raise AttnError(f"{len(dots)} contractions")
+    # the template has one head dim for q.k and p.v: a bound copy of an output axis (kernel/lower_ops' _fold_<i>,
+    # KernelGraph.origins) is read as the axis it copies
+    c = lambda a: kg.origins.get(a, a)       # noqa: E731
     roots = list(kg.outputs.items()) + list(kg.stats.items())
     reds = [n for n in kg.nodes() if isinstance(n, Reduce)]
     maxes = [n for n in reds if n.op == "max"]
@@ -45,7 +48,7 @@ def attn_roles(plan, storage_axes):
     elif not maxes and len(sigs) == 1:
         # a sigmoid attention: the key axis is the second contraction's (the one not in the output)
         out_ax = set(axes_of(roots[0][1], cache))
-        ks = [r for _, r in dots if r.axis not in out_ax]
+        ks = [r for _, r in dots if c(r.axis) not in out_ax]
         if len(ks) != 1:
             raise AttnError("cannot identify the key contraction")
         kax = ks[0].axis
@@ -56,20 +59,21 @@ def attn_roles(plan, storage_axes):
         (f1, r1), (f2, r2) = (f2, r2), (f1, r1)
     if r2.axis != kax:
         raise AttnError("the second contraction is not over the key axis")
-    dax = r1.axis
+    dax = c(r1.axis)
     t1 = [t for f in f1 for t in _tensors(f)]
     names1 = {t.name: t for t in t1}
     Kt = [t for t in names1.values() if kax in t.axes]
-    Qt = [t for t in names1.values() if kax not in t.axes and dax in t.axes]
+    Qt = [t for t in names1.values() if kax not in t.axes and dax in map(c, t.axes)]
     Vt = [t for f in f2 if isinstance(f, Tensor) for t in [f] if kax in t.axes and t.name not in names1]
     if len(Kt) != 1 or len(Qt) != 1 or len(Vt) != 1:
         raise AttnError("cannot identify Q / K / V")
     Q, K, V = Qt[0], Kt[0], Vt[0]
-    if set(Q.axes) - {dax} - set(K.axes) and len(set(Q.axes) - {dax} - set(K.axes)) != 1:
+    qa, ka, va = (tuple(map(c, t.axes)) for t in (Q, K, V))
+    if set(qa) - {dax} - set(ka) and len(set(qa) - {dax} - set(ka)) != 1:
         raise AttnError("Q must have exactly one query axis")
-    qax = next(a for a in Q.axes if a not in K.axes)
-    heads = [a for a in Q.axes if a in K.axes and a != dax]
-    if set(K.axes) != set(V.axes) or set(heads) - set(V.axes):
+    qax = next(a for a in qa if a not in ka)
+    heads = [a for a in qa if a in ka and a != dax]
+    if set(ka) != set(va) or set(heads) - set(va):
         raise AttnError("head axes must be shared by Q, K, V")
     # softmax scale: the constant multiplying the score contraction (1.0 if none)
     scale = 1.0
@@ -114,7 +118,7 @@ def attn_roles(plan, storage_axes):
         causal = True
     outs = {}
     for name, e in roots:
-        ax = set(axes_of(e, cache))
+        ax = set(map(c, axes_of(e, cache)))
         if ax == {qax, dax} | set(heads):
             outs["O"] = name
         elif ax == {qax} | set(heads):
@@ -129,7 +133,7 @@ def attn_roles(plan, storage_axes):
         raise AttnError(f"head dim {D}")
     def storage(name):
         # inputs: the kernel graph's boundary tensors carry the storage order with per-op axis renames applied
-        return tuple(kg.inputs[name].axes) if name in kg.inputs else tuple(storage_axes[name])
+        return tuple(map(c, kg.inputs[name].axes if name in kg.inputs else storage_axes[name]))
 
     def strides(name):
         ax = storage(name)

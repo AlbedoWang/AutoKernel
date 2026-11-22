@@ -285,3 +285,43 @@ def _axis_order(g, ops):
             if a not in seen:
                 seen.append(a)
     return seen
+
+
+def merge_folds(kg):
+    """The kernel graph with each bound copy of an output axis (_fold_<i>, KernelGraph.origins) named as the axis it
+    copies again -- the graph the fixed-structure skeletons were written for -- when no reduction over a copy has its
+    origin free in its body (else the copy is needed to keep the two uses apart, and kg is returned unchanged)."""
+    from dataclasses import replace as dc_replace
+
+    from autokernel.kernel.expr import (Concat, Mask, Reduce, Restrict, Tensor as Read, axes_of, children, rebuild,
+                                        walk)
+    folds = {f: o for f, o in getattr(kg, "origins", {}).items() if f in kg.axes}
+    if not folds:
+        return kg
+    roots = [*kg.outputs.values(), *kg.stats.values()]
+    nodes = walk(roots)
+    cache = {}
+    for n in nodes:
+        if isinstance(n, Reduce) and n.axis in folds and folds[n.axis] in axes_of(n.x, cache):
+            return kg
+    memo = {}
+    ren = lambda a: folds.get(a, a)    # noqa: E731
+    for n in nodes:
+        if isinstance(n, Read):
+            v = Read(n.name, tuple(map(ren, n.axes)))
+        elif isinstance(n, Reduce):
+            v = Reduce(n.op, ren(n.axis), memo[n.x.id])
+        elif isinstance(n, Mask):
+            v = Mask(memo[n.x.id], ren(n.row_axis), ren(n.col_axis), n.row_map, n.col_map, n.window)
+        elif isinstance(n, Concat):
+            v = Concat(ren(n.axis), tuple((ren(a), memo[x.id]) for a, x in n.parts))
+        elif isinstance(n, Restrict):
+            v = Restrict(memo[n.x.id], ren(n.axis), ren(n.part), n.offset)
+        else:
+            v = rebuild(n, [memo[c.id] for c in children(n)])
+        memo[n.id] = v
+    inputs = {t: dc_replace(bt, axes=tuple(map(ren, bt.axes))) for t, bt in kg.inputs.items()}
+    return dc_replace(kg, axes={a: n for a, n in kg.axes.items() if a not in folds},
+                      order=[a for a in kg.order if a not in folds], inputs=inputs,
+                      outputs={t: memo[e.id] for t, e in kg.outputs.items()},
+                      stats={t: memo[e.id] for t, e in kg.stats.items()}, origins={})

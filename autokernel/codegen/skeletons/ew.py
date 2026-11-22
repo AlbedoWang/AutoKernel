@@ -71,6 +71,8 @@ def ew_spec(kg, out_axes, dtypes=None, rread=(), lamport=(), world=2, mc=(), mcs
     polled locally until no -0.0 sentinel is left; no barrier) over `world` ranks; mc: inputs read by NVLink multicast
     reduce-loads (the switch sums every rank's copy; epoch barrier first, as rread); mcst: outputs stored by NVLink
     multicast stores into every rank's copy (the consumers wait for a barrier after the kernel)"""
+    from autokernel.kernel.lower_ops import merge_folds
+    kg = merge_folds(kg)          # the row / column forms read a reduction over the row axis itself
     dtypes = dict(dtypes or {})
     rread = tuple(rread)
     lamport = tuple(lamport)
