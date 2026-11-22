@@ -1094,6 +1094,10 @@ class Lowering:
                 checks.append(dict(buffer=f"P:{w}", tensor=f"{w}_next"))
         for c in checks:                           # checked buffers (graph outputs) survive to the end of the step
             self.touch(c["buffer"], self.S - 1)
+        from autokernel.mesh.schedule import _checked_statistics, checked_tensors
+        produced = {t: lay for (t, lay, mode) in self.sources if not mode}
+        for statistic in _checked_statistics(g, checked_tensors(g), asg.output_layouts, produced):
+            self.touch(f"B:{statistic}", self.S - 1)
         return Plan(g.key(), g.mesh.world, segs, list(self.bufs.values()), self.tasks, checks)
 
     # ---- generated kernels and persistent programs

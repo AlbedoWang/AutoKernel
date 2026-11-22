@@ -46,6 +46,20 @@ def checked_tensors(g):
     return {t for t in tensors if g.producer(t) is not None and g.producer(t).phase != "opt"}
 
 
+def _checked_statistics(g, checked, requested, produced):
+    """Statistics consumed at the end of the step by checked coupled LSE partials."""
+    from autokernel.mesh.partial import _statistic_layout
+
+    statistics = set()
+    for t in checked.intersection(produced):
+        if len(g.producer(t).stats) != 1:
+            continue
+        wanted = _statistic_layout(g, t, requested.get(t, produced[t]))
+        if wanted is not None and wanted == produced.get(wanted.tensor):
+            statistics.add(wanted.tensor)
+    return statistics
+
+
 def _output_phase(g, tensor):
     producer = g.producer(tensor)
     if producer is not None:

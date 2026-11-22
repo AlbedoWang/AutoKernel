@@ -34,7 +34,8 @@ from autokernel.mesh.transfer import Transfer as BlockTransfer, derive_transfer
 from autokernel.mesh.placement import Place, xfer_place
 from autokernel.mesh.frag import Frag, KernelContract, Port, _step_work, _template_gemm, _template_rowwise, edge_program, op_frag, xfer_frag
 from autokernel.mesh.ledger import live_segments, optimizer_reserve, resident_allocation_bytes, serial_scratch, workspace_groups
-from autokernel.mesh.schedule import BLOCKING_KINDS, MEM_MODEL, Realization, _output_phase, checked_tensors, opt_tiling, order
+from autokernel.mesh.schedule import (BLOCKING_KINDS, MEM_MODEL, Realization, _checked_statistics, _output_phase,
+                                     checked_tensors, opt_tiling, order)
 from autokernel.runtime.alloc import _ceil
 
 PHASES = ("fwd", "bwd", "opt")
@@ -779,7 +780,10 @@ def _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail):
             if g.producer(source) is None:
                 continue
             last[source] = max(last.get(source, -1), end)
-    last.update({t: S_ - 1 for t in checked_tensors(g)})
+    checked = checked_tensors(g)
+    requested = getattr(p, "output_layouts", {})
+    stats = {t for ci in chosen_cands for t in _checked_statistics(g, checked, requested, p.cands[ci].outs)}
+    last.update({t: S_ - 1 for t in checked | stats})
     for t, s1 in last.items():
         prod = g.producer(t)
         c = chosen.get(prod.name)

@@ -7,7 +7,7 @@ from gurobipy import GRB
 from autokernel.mesh.ir import alloc_bytes
 from autokernel.mesh.egraph import optional_ops, optional_residents
 from autokernel.mesh.ledger import live_segments, optimizer_reserve, resident_allocation_bytes, serial_scratch, workspace_groups
-from autokernel.mesh.schedule import BLOCKING_KINDS, MEM_MODEL, checked_tensors
+from autokernel.mesh.schedule import BLOCKING_KINDS, MEM_MODEL, _checked_statistics, checked_tensors
 from autokernel.price.frag import _cost, _priced
 from autokernel.runtime.alloc import _ceil
 from autokernel.search.mesh_problem import (
@@ -340,10 +340,12 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
     # A produced allocation exists at its production and while a selected reader still needs that physical
     # layout. Optional clones, coupled statistics and identity views use these same rows.
     checked = checked_tensors(g)
+    requested = getattr(p, "output_layouts", {})
     extended = {}
     for ci, c in enumerate(p.cands):
         if g.op_by_name(c.op).phase == "opt":
             continue
+        pinned = checked | _checked_statistics(g, checked, requested, c.outs)
         for t, layout in c.outs.items():
             b = _ceil(c.out_bytes[t]) * GB
             spans = reads.get((layout, c.seg), ())
@@ -354,15 +356,15 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
                     mem[s] += b * owner
                 spans = [*spans, (promotion, S_ - 1)]
             mem[c.seg] += b * x[ci]
-            end = S_ - 1 if t in checked else max((s for _, s in spans), default=c.seg)
+            end = S_ - 1 if t in pinned else max((s for _, s in spans), default=c.seg)
             for s in range(c.seg + 1, end + 1):
-                live = x[ci] if t in checked else combine("and", [x[ci], combine("or", [v for v, last in spans if last >= s])])
+                live = x[ci] if t in pinned else combine("and", [x[ci], combine("or", [v for v, last in spans if last >= s])])
                 mem[s] += b * live
             fwd = g.producer(t).phase == "fwd"
             readers = [v for v, last in spans if last >= p.nfwd] if fwd else []
             if readers:
                 extended.setdefault(t, []).append(combine("and", [x[ci], combine("or", readers)]))
-            if fwd and t in checked:
+            if fwd and t in pinned:
                 persist += b * x[ci]
             else:
                 if promotion is not None:

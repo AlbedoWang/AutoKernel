@@ -975,8 +975,7 @@ class Interpreter:
 
     def _merge_checked_partial(self, bid, t, layout):
         """Reconstruct a checked tile from its native partials in FP32."""
-        from autokernel.mesh.ir import State
-        from autokernel.mesh.partial import coupled_stat, stat_dims
+        from autokernel.mesh.partial import _statistic_layout, stat_dims
 
         g = self.g
         dims = tuple(u for u in g.mesh.names if layout.state(u).kind == "P")
@@ -991,18 +990,14 @@ class Interpreter:
             return value
 
         source = self.plan.buffer(bid).tensor or t
-        stat = coupled_stat(g, source)
+        stat_layout = _statistic_layout(g, source, layout)
         local = value
-        if stat is not None:
-            stat_bid = f"B:{stat}"
+        if stat_layout is not None:
+            stat_bid = f"B:{stat_layout.tensor}"
             if stat_bid not in self.buf or self.plan.buffer(stat_bid).live[1] < len(self.plan.segments) - 1:
-                raise ValueError(f"{t}: checked LSE partial requires its live statistic {stat}")
-            stat_layout = layout_from_str(g, stat, self.plan.buffer(stat_bid).layout)
-            stat_axes = {a for axis in g.tensors[stat].axes for a in (axis, *g.leaf_axes(axis))}
-            for u, state in layout.per_unit:
-                expected = State("R") if state.kind == "S" and state.axis not in stat_axes else state
-                if stat_layout.state(u) != expected:
-                    raise ValueError(f"{t}: checked LSE statistic {stat} has a different layout")
+                raise ValueError(f"{t}: checked LSE partial requires its live statistic {stat_layout.tensor}")
+            if self.plan.buffer(stat_bid).layout != str(stat_layout):
+                raise ValueError(f"{t}: checked LSE statistic {stat_layout.tensor} has a different layout")
             local = self.buf[stat_bid].float()
         maximum = local.contiguous().clone()
         dist.all_reduce(maximum, op=dist.ReduceOp.MAX, group=group)
@@ -1011,10 +1006,10 @@ class Interpreter:
         weight.masked_fill_(torch.isposinf(local) & torch.isposinf(maximum), 1)
         total = weight.contiguous().clone()
         dist.all_reduce(total, group=group)
-        if stat is None:
+        if stat_layout is None:
             return maximum.add_(total.log_())
 
-        pos = stat_dims(g, source, stat)
+        pos = stat_dims(g, source, stat_layout.tensor)
         shape = tuple(n if d in pos else 1 for d, n in enumerate(value.shape))
         value.masked_fill_(empty.reshape(shape), 0).mul_(weight.reshape(shape))
         dist.all_reduce(value, group=group)

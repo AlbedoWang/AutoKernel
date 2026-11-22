@@ -9,8 +9,8 @@ import hashlib
 import json
 from functools import wraps
 
-from autokernel.mesh.ir import Illegal, Layout, R, Unsupported, alloc_bytes
-from autokernel.mesh.partial import coupled_stat, stat_dims
+from autokernel.mesh.ir import Illegal, Layout, Unsupported, alloc_bytes
+from autokernel.mesh.partial import _statistic_layout, coupled_stat, stat_dims
 from autokernel.mesh.placement import Place, xfer_place
 from autokernel.mesh.transfer import derive_transfer
 
@@ -136,13 +136,10 @@ def xfer_frag(g, tensor, src, dst, real, p_seg, cons_segs, phases, periodic=Fals
     args = [("transfer", tr), ("stream", "comm" if real.kind == "async" else "sm")]
     if tr.merge == "lse" and tr.merge_dims:
         try:
-            stat = coupled_stat(g, src.tensor)
-            if stat is not None:
-                axes = {a for ax in g.tensors[stat].axes for a in (ax, *g.leaf_axes(ax))}
-                stat_layout = Layout(stat, src.level, tuple((u, R if st.kind == "S" and st.axis not in axes else st)
-                                                          for u, st in src.per_unit))
-                ins.append(Port(stat, stat_layout))
-                args.append(("lse_pos", tuple(stat_dims(g, tensor, stat))))
+            stat_layout = _statistic_layout(g, src.tensor, src)
+            if stat_layout is not None:
+                ins.append(Port(stat_layout.tensor, stat_layout))
+                args.append(("lse_pos", tuple(stat_dims(g, tensor, stat_layout.tensor))))
         except NotImplementedError as error:
             raise Illegal(str(error)) from error
         producer = g.producer(src.tensor)
@@ -156,7 +153,7 @@ def xfer_frag(g, tensor, src, dst, real, p_seg, cons_segs, phases, periodic=Fals
                 _, _, value = normalized_fields(contract)
             except ValueError as error:
                 raise Illegal(f"{tensor}: {error}") from error
-            if (value is not None) != (stat is not None):
+            if (value is not None) != (stat_layout is not None):
                 raise Illegal(f"{tensor}: normalized merge fields differ from its statistic ports")
             args.append(("merge_contract", _contract_to_json(contract)))
     buffers = () if tr.identity else (BufferSpec("dst", alloc_bytes(g, dst), "local", ("xfer",)),)

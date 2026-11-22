@@ -10,7 +10,7 @@ Indexed/ragged leaves retain their declared merge until their indexing is repres
 """
 from __future__ import annotations
 
-from autokernel.mesh.ir import Graph, Illegal, Op
+from autokernel.mesh.ir import Graph, Illegal, Layout, Op, R
 
 def op_kernel_graph(g: Graph, op: Op):
     """The op's stored global expression, independent of layouts and window lowering."""
@@ -140,6 +140,17 @@ def coupled_stat(g: Graph, t: str):
     if len(stats) != 1:
         raise NotImplementedError(f"{t}: an lse partial whose producer {prod.name} has stats {stats}")
     return stats[0]
+
+
+def _statistic_layout(g, tensor, layout):
+    if not any(st.kind == "P" and st.merge == "lse" for _, st in layout.per_unit):
+        return None
+    stat = coupled_stat(g, tensor)
+    if stat is None:
+        return None
+    axes = {a for axis in g.tensors[stat].axes for a in (axis, *g.leaf_axes(axis))}
+    return Layout(stat, layout.level, tuple((u, R if st.kind == "S" and st.axis not in axes else st)
+                                             for u, st in layout.per_unit))
 
 
 def stat_dims(g: Graph, t: str, L: str):
