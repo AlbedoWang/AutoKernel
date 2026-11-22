@@ -207,47 +207,45 @@ def op_model(g: Graph, op: Op, tiling: Tiling, m, tab, sizes=None) -> float:
         t = tab.gemm(Mx * Bx, Nx, Kx) if Bx == 1 else Bx * tab.gemm(Mx, Nx, Kx)
         return t
     if k in ("attention", "attention_bwd"):
-        causal = 0.5 if op.spec.get("causal") else 1.0
-        parts = op.spec.get("score_parts", ()) if k == "attention" else ()
-        if parts or (k == "attention" and (op.spec.get("softcap") or op.spec.get("norm", "softmax") != "softmax")):
-            from autokernel.runtime.dispatch import attention_roles
-            axes = [attention_roles(g, op, t) for t in op.inputs]
-            _, batch, heads, queries, _ = axes[0]
-            keys = axes[1][3]
-            score_width = sum(math.prod(L(a) for a in axes[ki][4]) for ki in (1, *(ki for _, ki in parts)))
-            value_width = math.prod(L(a) for a in axes[2][4])
-            flops = 2 * math.prod(L(a) for a in (*batch, *heads, *queries, *keys)) * (score_width + value_width) * causal
-            eff = ATTN_EFF * (0.5 if op.spec.get("softcap") or op.spec.get("norm") == "sigmoid" else 1.0)  # (the extra
-            return flops / (tc * eff) + op_bytes(g, op, tiling) / hbm + launch                         #  elementwise pass)
-        s, kk, h, d = L("s"), L("k"), L("h"), L("d")
-        # batch-like axes (e.g. a batch axis b of the attention op) multiply the work; the parts of a composite head
-        # axis (W4: h = (g b)) are already in h
-        hparts = set(g.axes["h"].parts) if "h" in g.axes and g.axes["h"].parts else {"h"}
-        batch = 1
-        for a in op.iter_axes:
-            if a not in ("s", "k", "d") and a not in hparts and not g.axes[a].has("inner") and not g.axes[a].parts:
-                batch *= L(a)
-        tabA = attn_table(m.name.split("x")[0] if hasattr(m, "name") else "h200")
+        from autokernel.runtime.dispatch import attention_form, attention_roles
+
         bwd = k == "attention_bwd"
+        parts, cap, norm = ((), None, "softmax") if bwd else attention_form(op)
+        causal = 0.5 if op.spec.get("causal") else 1.0
+        qa, ka = op.spec.get("query_axis", "s"), op.spec.get("key_axis", "k")
+        s, kk = L(qa), L(ka)
+        _, batch_axes, heads, _, _ = attention_roles(g, op, op.inputs[0])
+        h = math.prod(L(a) for a in heads)
+        batch = math.prod(L(a) for a in batch_axes)
+        score_width = sum(math.prod(L(a) for a in attention_roles(g, op, op.inputs[i])[4])
+                          for i in (1, *(ki for _, ki in parts)))
+        value_width = math.prod(L(a) for a in attention_roles(g, op, op.inputs[2])[4])
+        # Backward recomputes the score, forms dQ and dK, and contracts with V and dO for dP and dV.
+        pair_flops = (6 * score_width + 4 * value_width) if bwd else 2 * (score_width + value_width)
+        if parts or cap or norm != "softmax":
+            flops = pair_flops * s * kk * h * batch * causal
+            eff = ATTN_EFF * (0.5 if cap or norm == "sigmoid" else 1.0)
+            return flops / (tc * eff) + op_bytes(g, op, tiling) / hbm + launch
+        tabA = attn_table(m.name.split("x")[0] if hasattr(m, "name") else "h200")
         if tabA and s == kk and causal == 0.5:
             t = tabA.time(s, h, bwd=bwd)
             if t is not None:
                 return t * batch
-        qa = op.spec.get("query_axis", "s")
-        qmap = next(((u, dd.kind) for u, a, dd in tiling.map if a == qa), None)
-        if causal == 0.5 and qmap is not None and s < kk:
+        qmap = [(u, dd.kind) for u, a, dd in tiling.map if a == qa]
+        if causal == 0.5 and qmap and s < kk == g.axes[ka].size:
             # context parallel: this unit's query rows against the full keys.  Zigzag halves the causal
             # triangle exactly; Block gives the last unit (2f-1)/(2f) of it (the critical path)
-            f = g.mesh.size(qmap[0])
+            f = math.prod(g.mesh.size(u) for u, _ in qmap)
+            zigzag = qmap[0][1] == "zigzag"
             # `full` is the whole S x S causal triangle: a zigzag unit does 1/f of it, the last Block unit
             # ((2f-1)/(2f^2)) S^2 of the S^2/2 triangle = (2f-1)/f^2
-            frac = (1.0 / f) if qmap[1] == "zigzag" else (2 * f - 1) / (f * f)
+            frac = (1.0 / f) if zigzag else (2 * f - 1) / (f * f)
             full = tabA.time(kk, h, bwd=bwd) if tabA else None
             if full is None:
-                full = (4 if not bwd else 10) * kk * kk * h * d * 0.5 / (tc * ATTN_EFF)
-            n_pieces = 3 if qmap[1] == "zigzag" else 2
+                full = pair_flops * kk * kk * h * 0.5 / (tc * ATTN_EFF)
+            n_pieces = 3 if zigzag else 2
             return full * frac * batch + 2 * op_bytes(g, op, tiling) / (hbm * EW_EFF) + n_pieces * launch
-        flops = (4 if k == "attention" else 10) * s * kk * h * d * causal * batch
+        flops = pair_flops * s * kk * h * causal * batch
         return flops / (tc * ATTN_EFF) + op_bytes(g, op, tiling) / hbm + launch
     if k in ("rowwise", "elementwise"):
         return op_bytes(g, op, tiling) / (hbm * EW_EFF) + launch
