@@ -973,6 +973,64 @@ class Interpreter:
         dist.all_gather(parts, x.contiguous())
         return parts
 
+    def _merge_checked_partial(self, bid, t, layout):
+        """Reconstruct a checked tile from its native partials in FP32."""
+        from autokernel.mesh.ir import State
+        from autokernel.mesh.partial import coupled_stat, stat_dims
+
+        g = self.g
+        dims = tuple(u for u in g.mesh.names if layout.state(u).kind == "P")
+        merges = {layout.state(u).merge for u in dims}
+        if len(merges) != 1 or not merges <= {"sum", "max", "lse"}:
+            raise ValueError(f"{t}: unsupported checked partial merges {merges}")
+        merge, = merges
+        group = self.pgs[dims]
+        value = self.buf[bid].to(dtype=torch.float32, copy=True, memory_format=torch.contiguous_format)
+        if merge in ("sum", "max"):
+            dist.all_reduce(value, op=dist.ReduceOp.MAX if merge == "max" else dist.ReduceOp.SUM, group=group)
+            return value
+
+        source = self.plan.buffer(bid).tensor or t
+        stat = coupled_stat(g, source)
+        local = value
+        if stat is not None:
+            stat_bid = f"B:{stat}"
+            if stat_bid not in self.buf or self.plan.buffer(stat_bid).live[1] < len(self.plan.segments) - 1:
+                raise ValueError(f"{t}: checked LSE partial requires its live statistic {stat}")
+            stat_layout = layout_from_str(g, stat, self.plan.buffer(stat_bid).layout)
+            stat_axes = {a for axis in g.tensors[stat].axes for a in (axis, *g.leaf_axes(axis))}
+            for u, state in layout.per_unit:
+                expected = State("R") if state.kind == "S" and state.axis not in stat_axes else state
+                if stat_layout.state(u) != expected:
+                    raise ValueError(f"{t}: checked LSE statistic {stat} has a different layout")
+            local = self.buf[stat_bid].float()
+        maximum = local.contiguous().clone()
+        dist.all_reduce(maximum, op=dist.ReduceOp.MAX, group=group)
+        empty = torch.isneginf(local)
+        weight = (local - maximum).exp_().masked_fill_(empty, 0)
+        weight.masked_fill_(torch.isposinf(local) & torch.isposinf(maximum), 1)
+        total = weight.contiguous().clone()
+        dist.all_reduce(total, group=group)
+        if stat is None:
+            return maximum.add_(total.log_())
+
+        pos = stat_dims(g, source, stat)
+        shape = tuple(n if d in pos else 1 for d, n in enumerate(value.shape))
+        value.masked_fill_(empty.reshape(shape), 0).mul_(weight.reshape(shape))
+        dist.all_reduce(value, group=group)
+        return value.div_(total.masked_fill_(total == 0, 1).reshape(shape))
+
+    @staticmethod
+    def _check_norms(part, ref):
+        diff = part - ref
+        if not torch.isfinite(diff).all():
+            same_inf = torch.isinf(ref) & (part == ref)
+            diff.masked_fill_(same_inf, 0)
+            if not torch.isfinite(diff).all():
+                return math.inf, 0.0
+            ref = ref.masked_fill(same_inf, 0)
+        return float(diff.norm() ** 2), float(ref.norm() ** 2)
+
     def rel_error(self, bid, t, ref=None):
         """relative Frobenius error of the global tensor t (held by buffer bid across the ranks) vs ref (rank 0's
         reference; None elsewhere), streamed one rank's part at a time: rank 0 never assembles the global tensor
@@ -981,16 +1039,15 @@ class Interpreter:
         lay = layout_from_str(g, t, self.plan.buffer(bid).layout)
         if self.nd or any(st.dist and st.dist.rot for _, st in lay.per_unit):
             return self.rel_error_nd(bid, t, ref)
-        x = self.buf[bid].contiguous()
         st = self.plan.buffer(bid).layout.split(":", 1)[1]
         num = den = 0.0
         if st.startswith("P("):
-            acc = x.float().clone()
-            dist.all_reduce(acc)
+            acc = self._merge_checked_partial(bid, t, lay)
             if ref is not None:
                 r = ref.float().reshape(acc.shape)
-                num, den = float((acc - r).norm() ** 2), float(r.norm() ** 2)
+                num, den = self._check_norms(acc, r)
             return (num / (den + 1e-24)) ** 0.5
+        x = self.buf[bid].contiguous()
         k = dk = None
         if st != "R":
             inner = st[2:-1]
@@ -1007,7 +1064,8 @@ class Interpreter:
             r = ref.reshape(tuple(g.axes[a].size for a in g.tensors[t].axes))
             if st == "R":                       # replicated: every rank's copy must match
                 rj = r.float().reshape(part.shape)
-                worst = max(worst, float((part.float() - rj).norm() / (rj.norm() + 1e-12)))
+                err, scale = self._check_norms(part.float(), rj)
+                worst = max(worst, math.sqrt(err) / (math.sqrt(scale) + 1e-12))
                 continue
             if dk == "block":
                 n = part.shape[k] if part.dim() == r.dim() else r.shape[k] // self.world
@@ -1016,8 +1074,9 @@ class Interpreter:
                 rj = r.index_select(k, _owner_indices(g, g.tensors[t].axes[k], dk, "u", j).to(r.device))
             rj = rj.float()
             pj = part.float().reshape(rj.shape)
-            num += float((pj - rj).norm() ** 2)
-            den += float(rj.norm() ** 2)
+            err, scale = self._check_norms(pj, rj)
+            num += err
+            den += scale
         if st == "R":
             return worst
         return (num / (den + 1e-24)) ** 0.5
@@ -1029,12 +1088,12 @@ class Interpreter:
         from autokernel.mesh.regions import full, owned
         g = self.g
         lay = layout_from_str(g, t, self.plan.buffer(bid).layout)
-        x = self.buf[bid].contiguous()
         Pd = tuple(u for u in g.mesh.names if lay.state(u).kind == "P")
         if Pd:
-            x = x.float().clone()
-            dist.all_reduce(x, group=self.pgs[Pd])
+            x = self._merge_checked_partial(bid, t, lay)
             lay = Layout(t, "mesh", tuple((u, State("R") if st.kind == "P" else st) for u, st in lay.per_unit))
+        else:
+            x = self.buf[bid].contiguous()
         part = torch.empty_like(x)
         num = den = 0.0
         for j in range(self.world):
@@ -1046,8 +1105,9 @@ class Interpreter:
             r = ref.reshape(tuple(g.axes[a].size for a in g.tensors[t].axes))
             rj = RegionCopy(full(g, t), owned(g, lay, j)).take(r).float()
             pj = part.float().reshape(rj.shape)
-            num += float((pj - rj).norm() ** 2)
-            den += float(rj.norm() ** 2)
+            err, scale = self._check_norms(pj, rj)
+            num += err
+            den += scale
         return (num / (den + 1e-24)) ** 0.5
 
     def gather_full(self, bid, t):
