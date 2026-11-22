@@ -66,10 +66,8 @@ def to_sp(root, sizes, namespace="r"):
         elif isinstance(node, Mask):
             value = Mask(scoped(node.x, ren, False), ren.get(node.row_axis, node.row_axis), ren.get(node.col_axis, node.col_axis),
                          node.row_map, node.col_map, node.window)
-        elif isinstance(node, Concat):
-            value = Concat(ren.get(node.axis, node.axis), tuple((ren.get(a, a), scoped(x, ren, False)) for a, x in node.parts))
-        elif isinstance(node, Restrict):
-            value = Restrict(scoped(node.x, ren, False), ren.get(node.axis, node.axis), ren.get(node.part, node.part), node.offset)
+        elif isinstance(node, (Concat, Restrict)):
+            value = _rename_free(node, ren, sizes, origins, namespace)
         else:
             flatten = product and isinstance(node, Binary) and node.op == "mul"
             value = rebuild(node, [scoped(x, ren, flatten) for x in children(node)])
@@ -181,10 +179,18 @@ def direct_sum(g, root, sizes, origins, namespace):
                     for (part, _), product in zip(value.parts, products):
                         i = next(i for i, x in enumerate(product) if struct_key(x) == struct_key(shared))
                         rest.append((part, mul_chain(product[:i] + product[i + 1:])))
-                    if len({axes_of(x) - {part} for part, x in rest}) == 1:
-                        value = shared * Concat(value.axis, rest)
-                        for axis in reversed(contractions[0]):
-                            value = Reduce("sum", axis, value)
+                    bound = contractions[0]
+                    if value.axis in bound:
+                        # Leave the concatenated output axis free when moving the sums over it.
+                        axis = fresh(value.axis)
+                        parts, operands = zip(*rest)
+                        shared, *operands = _rename_free_many([shared, *operands], {value.axis: axis},
+                                                            sizes, origins, namespace)
+                        rest = tuple(zip(parts, operands))
+                        bound = tuple(axis if a == value.axis else a for a in bound)
+                    value = shared * Concat(value.axis, rest)
+                    for axis in reversed(bound):
+                        value = Reduce("sum", axis, value)
         memo[node.id] = value
     return memo[root.id]
 
@@ -383,13 +389,17 @@ class EGraph:
                 if a not in self._axis_numbers:
                     self._axis_numbers[a] = len(self._axis_numbers)
                 return ("free", self._axis_numbers[a])
+
+            def scoped(a, child):
+                return rec(child, {**bound, a: ("bound", depth)}, depth + 1)
+
             if isinstance(node, Tensor):
                 name = ("class", node.name) if node.name in self.classes else ("input", self._tensor_numbers[node.name])
                 return "T", name, tuple(axis(a) for a in node.axes)
             if isinstance(node, Const):
                 return "C", node.value
             if isinstance(node, Reduce):
-                return "R", node.op, self.sizes[node.axis], rec(node.x, {**bound, node.axis: ("bound", depth)}, depth + 1)
+                return "R", node.op, self.sizes[node.axis], scoped(node.axis, node.x)
             if isinstance(node, Binary) and node.op in ("mul", "add"):
                 factors = mul_factors(node) if node.op == "mul" else add_terms(node)
                 return "B", node.op, tuple(sorted((rec(x, bound, depth) for x in factors), key=repr))
@@ -400,9 +410,10 @@ class EGraph:
             if isinstance(node, Mask):
                 return "M", axis(node.row_axis), axis(node.col_axis), node.row_map, node.col_map, node.window, rec(node.x, bound, depth)
             if isinstance(node, Concat):
-                return "CAT", axis(node.axis), tuple((axis(a), rec(x, bound, depth)) for a, x in node.parts)
+                return "CAT", axis(node.axis), tuple((self.sizes[a], scoped(a, x)) for a, x in node.parts)
             if isinstance(node, Restrict):
-                return "AT", axis(node.axis), axis(node.part), node.offset, rec(node.x, bound, depth)
+                return ("AT", axis(node.part), self.sizes[node.part], self.sizes[node.axis], node.offset,
+                        scoped(node.axis, node.x))
             raise TypeError(type(node))
         return rec(root, {})
 
