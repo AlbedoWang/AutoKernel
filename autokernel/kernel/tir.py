@@ -68,6 +68,13 @@ class TStage:
     pipeline: int = 1              # requested number of shared operand slots in a selected contraction
 
 
+@dataclass(frozen=True)
+class IndexedAxis:
+    """A packed row axis whose per-group bounds come from the runtime ends and counts tables."""
+    axis: str
+    group: str                     # logical batch axis selecting a group in those tables
+
+
 @dataclass
 class KProg:
     kg: object                     # KernelGraph (sizes, inputs, outputs, axis order)
@@ -83,9 +90,12 @@ class KProg:
     cta: object = None              # selected CTA tiling; None is the legacy 128-thread cooperative body
     raster: str = "natural"
     gm: int = 1                     # grouped raster along the first grid axis, remaining axes are batch axes
+    indexed: IndexedAxis | None = None
 
     def describe(self):
         out = [f"grid {self.grid} split {self.split} ext {self.ext}"]
+        if self.indexed is not None:
+            out.append(f" indexed {self.indexed.axis} by {self.indexed.group}")
         for s in self.stages:
             out.append(f" stage {s.axis}:{s.tile}/{s.extent} fields {[f.name + ':' + f.kind for f in s.fields]}")
             out += ["   " + st.describe() for st in s.body]

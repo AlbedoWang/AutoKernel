@@ -8,7 +8,7 @@ from __future__ import annotations
 from autokernel.kernel.contract import Contract
 from autokernel.kernel.expr import Binary, Concat, Const, Mask, Reduce, Restrict, Tensor, Unary, axes_of, mul_chain, mul_factors
 from autokernel.kernel.kir import Illegal, KernelPlan, _dot_operands, _grid_tile
-from autokernel.kernel.tir import INF, Field, KProg, TStage, TStmt, TVal
+from autokernel.kernel.tir import INF, Field, IndexedAxis, KProg, TStage, TStmt, TVal
 
 
 class _Ctx:
@@ -34,8 +34,12 @@ class Lowering:
             r = roles.get(a, "whole")
             ext[a] = _grid_tile(gpu, a) if r in ("grid", "split") else kg.axes[a]
         split = (plan.split_axis, plan.split) if plan.split > 1 else None
+        indexed = None
+        if kg.grouped:
+            from autokernel.kernel.lower_ops import GROUP_ROWS
+            indexed = IndexedAxis(GROUP_ROWS, kg.grouped["ex"])
         self.P = KProg(kg, grid, split, ext, [], [], persistent=plan.persistent, cta=plan.cta,
-                       raster=gpu.get("order", "natural"), gm=int(gpu.get("gm", 1) or 1))
+                       raster=gpu.get("order", "natural"), gm=int(gpu.get("gm", 1) or 1), indexed=indexed)
         self.concat = {}
 
     # ------------------------------------------------------------------------------------------- helpers
@@ -56,7 +60,12 @@ class Lowering:
         if isinstance(e, Tensor):
             dtype = self.kg.inputs[e.name].dtype
             v = self.fresh("smem", e.axes, "t", dtype if dtype.startswith("int") else "fp32")
-            out.append(TStmt("LOAD", v, (), dict(tensor=e.name, axes=e.axes, mover="direct")))
+            axes = e.axes
+            indexed = self.P.indexed
+            if indexed is not None and indexed.axis in axes:
+                # Packed rows carry the group in their address range rather than a storage dimension.
+                axes = tuple(a for a in axes if a != indexed.group)
+            out.append(TStmt("LOAD", v, (), dict(tensor=e.name, axes=axes, mover="direct")))
             if any(a in ctx.chunk for a in e.axes):
                 self.P.streams.setdefault(next(a for a in e.axes if a in ctx.chunk), set()).add(e.name)
             elif e.name not in self.P.resident:
@@ -150,7 +159,13 @@ class Lowering:
     def emit_roots(self, roots, ctx, out):
         for name, root in roots:
             v = self.emit(root, ctx, out)
-            out.append(TStmt("STORE", None, (v,), dict(tensor=name, axes=self.axes(root), storage=self.axes(root), mover="direct")))
+            storage = v.axes
+            mover = "direct"
+            indexed = self.P.indexed
+            if indexed is not None and indexed.axis in storage:
+                storage = tuple(a for a in storage if a != indexed.group)
+                mover = "indexed"         # sorted row -> token/slot pair via the inverse table
+            out.append(TStmt("STORE", None, (v,), dict(tensor=name, axes=v.axes, storage=storage, mover=mover)))
 
     def stage(self, axis, contract: Contract, inner, fin, chunk_outer, roots=()):
         """one serial loop folding `contract` over `axis` (inner: (inner_axis, inner contract) nested per
@@ -170,8 +185,9 @@ class Lowering:
             fields.append(Field(a.name, a.kind, span, -INF if a.kind == "max" else 0.0,
                                 norm=a.norm.name if a.norm is not None else "", g=getattr(a, "g", "") or ""))
         fvals.update({f.name: TVal(f.name, "field", f.axes) for f in fields})
+        default_depth = 4 if self.P.indexed is not None else 1
         S = TStage(axis, tile, self.P.ext[axis] if axis not in chunk_outer else chunk_outer[axis], fields, [], [], {},
-                   contract, pipeline=int(self.plan.gpu.get("stages", 1)))
+                   contract, pipeline=int(self.plan.gpu.get("stages", default_depth)))
         if inner is not None:
             ia, ic = inner
             IS = self.stage(ia, ic, None, ctx.env, chunk)
@@ -258,6 +274,22 @@ class Lowering:
                 epi_roots.append((name, root))
         staged_axes = [st.axis for st in plan.stages]
         fin = {}
+        if P.indexed is not None and not plan.stages:
+            # A whole contraction still has a TMA load/fold stage. Its indexed K range can
+            # span a different number of packed tiles for each group at runtime.
+            from autokernel.kernel.contract import NotDerivable, derive_contract
+
+            roots = tuple(kg.outputs.values())
+            if len(roots) != 1 or not isinstance(roots[0], Reduce):
+                raise Illegal("indexed whole-axis contraction needs one reduction root")
+            root = roots[0]
+            try:
+                contract = derive_contract([root], root.axis, cache=self.cache)
+            except NotDerivable as error:
+                raise Illegal(str(error)) from error
+            stage = self.stage(root.axis, contract, None, fin, {})
+            P.stages.append(stage)
+            fin.update(stage.finals)
         for i, st in enumerate(plan.stages):
             inner = (st.inner_axis, st.inner_contract) if st.inner else None
             roots = in_loop.pop(st.axis, [])

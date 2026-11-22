@@ -365,8 +365,10 @@ def codegen_specs(g, k, e, general=False, only_general=False):
     and, with `general`, the general engine (any legal plan; hooked boundaries through its src / dst mode adapters,
     codegen/general.py); only_general: the general engine alone"""
     out = []
-    warp = getattr(getattr(e, "plan", None), "engine", "wgmma") == "warp"      # WGMMA-infeasible: the general engine only
-    cs = None if (only_general or warp) else codegen_spec(g, k, e)
+    plan = getattr(e, "plan", None)
+    warp = getattr(plan, "engine", "wgmma") == "warp"      # WGMMA-infeasible: the general engine only
+    indexed = plan is not None and plan.kg.grouped is not None
+    cs = codegen_spec(g, k, e) if not warp and (not only_general or indexed) else None
     if cs is not None:
         out.append(cs)
     if general:
@@ -539,6 +541,8 @@ def spec_key(kind, spec):
         ident = ["grouped"] + [spec[x] for x in ("case", "mode", "BM", "BN", "BK", "STAGES", "a_mmajor", "b_kmajor", "E_loc",
                                                "rows_e", "align")] + [spec.get("K"), spec.get("M"), spec["N"], spec["expr"]] + \
             [sorted(spec["has_tk"].values())]
+        if spec.get("indexed"):
+            ident.append("indexed")
     elif kind == "decode":
         ident = ["decode"] + [spec[x] for x in ("H", "R", "Sk", "D", "scale", "S", "BN", "STAGES", "NW")] + [bool(spec.get("persistent"))] + \
             [sorted(spec["rs"].items()), sorted(spec["hs"].items()), bool(spec.get("L"))]

@@ -8,6 +8,51 @@ from autokernel.codegen.mma_sync import emit_epilogue, match_contraction, match_
 EPI_N = 32  # the GEMM skeleton's BF16 store subtile width
 
 
+def match_indexed(program):
+    """Select a T1 contraction with a runtime group range on its M or K axis."""
+    axis, group = program.indexed.axis, program.indexed.group
+    if (program.split or len(program.stages) != 1 or program.cta is None
+            or program.cta.get("pattern") not in ("coop", "coop_pp")
+            or int(program.cta.get("consumer_wgs", 1)) != 2 or dict(program.grid).get(group) != 1):
+        return None
+    stage = program.stages[0]
+    if (stage.post or len(stage.fields) != 1 or stage.fields[0].init != 0.0
+            or [st.op for st in stage.body] != ["LOAD", "LOAD", "MMA", "FOLD"]
+            or len(program.epi) != 1 or program.epi[0].op != "STORE"):
+        return None
+    lhs, rhs, mma, fold = stage.body
+    store = program.epi[0]
+    if (mma.attr["k"] != stage.axis or set(mma.args) != {lhs.out, rhs.out}
+            or fold.attr["kind"] != "sum" or fold.attr.get("norm") or fold.args != (mma.out,)
+            or store.args != (fold.out,) or len(store.args[0].axes) != 3 or store.args[0].axes[0] != group):
+        return None
+    _, m, n = store.args[0].axes
+    if m not in lhs.out.axes:
+        lhs, rhs = rhs, lhs
+    k = stage.axis
+    if set(lhs.out.axes) != {group, m, k} or set(rhs.out.axes) != {group, n, k}:
+        return None
+    along_k = k == axis
+    b_kmajor = tuple(rhs.attr["axes"]) == (group, n, k)
+    if along_k:
+        if (tuple(lhs.attr["axes"]) != (k, m) or tuple(rhs.attr["axes"]) != (k, n)
+                or tuple(store.attr["storage"]) != (group, m, n) or store.attr["mover"] != "direct"):
+            return None
+    elif (m != axis or tuple(lhs.attr["axes"]) != (m, k) or store.attr["mover"] != "indexed"
+          or tuple(store.attr["storage"]) != (m, n)
+          or tuple(rhs.attr["axes"]) not in ((group, k, n), (group, n, k))):
+        return None
+    A, B, out = (st.attr["tensor"] for st in (lhs, rhs, store))
+    if (program.kg.inputs[A].dtype != "bf16" or program.kg.inputs[B].dtype != "bf16"
+            or program.kg.dtypes.get(out) != "bf16"):
+        return None
+    BM, BN, BK = program.ext[m], program.ext[n], stage.tile
+    if BM not in (128, 256) or BN not in (64, 128, 256) or BK not in (32, 64, 128):
+        return None
+    return dict(A=A, B=B, out=out, m=m, n=n, k=k, along_k=along_k, b_kmajor=b_kmajor,
+                BM=BM, BN=BN, BK=BK, STAGES=stage.pipeline)
+
+
 def match(program, flat, shapes, uses, index):
     if (len(program.stages) != 1 or program.cta is None or program.cta.get("pattern", "coop") != "coop"
             or int(program.cta.get("consumer_wgs", 1)) != 2
@@ -227,3 +272,97 @@ def emit_stage(em, selected, stage, ctx, start, ind):
     for st in tail:
         if st.op == "SIGNAL":
             em.s_SIGNAL(st, ctx, ind)
+
+
+def emit_indexed(along_k):
+    """Persistent T1 with the indexed bounds and store selected from KProg."""
+    if along_k:
+        destination = """
+      const int row = tile.m * BM + get<0>(coords(i));
+      if (row >= p.M || col >= p.N) continue;
+      auto* dst = p.out + (long long)tile.group * p.bstride + (long long)row * p.ldo + col;"""
+    else:
+        destination = """
+      const int sorted = tile.m * BM + get<0>(coords(i));
+      if (sorted >= tile.row_end || col >= p.N) continue;
+      const int row = p.inv[sorted];
+      auto* dst = p.out + (long long)row * p.ldo + col;"""
+    ragged_k = "true" if along_k else "false"
+    batch = "0" if along_k else "tile.group"
+    return f"""
+template <class C, class Epi>
+__global__ void __launch_bounds__(384, 1) ak_indexed_t1(const __grid_constant__ akg::GParams<C, Epi> p) {{
+  using namespace cute;
+  using Pipeline = typename C::Pipeline;
+  using Mainloop = typename C::Mainloop;
+  using Shape = typename C::TileShape;
+  constexpr int BM = get<0>(Shape{{}}), BN = get<1>(Shape{{}}), BK = get<2>(Shape{{}});
+  extern __shared__ __align__(128) unsigned char raw[];
+  auto& ss = *reinterpret_cast<typename C::SharedStorage*>(raw);
+  __shared__ int ends[akg::GMAX], counts[akg::GMAX];
+  for (int g = threadIdx.x; g < p.G; g += blockDim.x) {{
+    ends[g] = p.ends[g];
+    counts[g] = p.cnt[g];
+  }}
+  if (threadIdx.x == 0) Mainloop::prefetch_tma_descriptors(p.ml);
+  const int wg = cutlass::canonical_warp_group_idx();
+  typename Pipeline::Params pp;
+  pp.role = wg == 0 ? Pipeline::ThreadCategory::Producer : Pipeline::ThreadCategory::Consumer;
+  pp.is_leader = threadIdx.x % 128 == 0;
+  pp.num_consumers = 256;
+  pp.transaction_bytes = p.ml.tma_transaction_bytes;
+  Pipeline pipeline(ss.pipeline, pp, typename C::ClusterShape{{}});
+  __syncthreads();
+  const ak::IndexedRows<BM, BK, {ragged_k}> rows{{ends, counts, p.G,
+      (p.M + BM - 1) / BM, (p.N + BN - 1) / BN, p.K}};
+  Mainloop mainloop;
+  if (wg == 0) {{
+    cutlass::arch::warpgroup_reg_dealloc<40>();
+    if (threadIdx.x < 32) {{
+      auto in = mainloop.load_init(make_shape(p.M, p.N, p.K, p.L), p.ml);
+      auto state = cutlass::make_producer_start_state<Pipeline>();
+      auto k_shape = shape<3>(get<0>(in));
+      for (int u = blockIdx.x; u < rows.units(); u += gridDim.x) {{
+        const auto tile = rows.at(u);
+        if (!tile.valid || !tile.count) continue;
+        auto k_iter = cute::make_coord_iterator(idx2crd(tile.k0, k_shape), k_shape);
+        mainloop.load(p.ml, pipeline, state, in, make_coord(tile.m, tile.n, _, {batch}), k_iter,
+                      tile.count, threadIdx.x, 0, ss.tensors);
+        state.advance(tile.count);
+      }}
+      mainloop.load_tail(pipeline, state);
+    }}
+  }} else {{
+    cutlass::arch::warpgroup_reg_alloc<232>();
+    const int tid = threadIdx.x - 128;
+    using Consumer = typename C::Base;
+    Consumer consumer;
+    typename C::TiledMma mma;
+    typename C::PipeState state;
+    auto thread = mma.get_thread_slice(tid);
+    auto identity = make_identity_tensor(take<0, 2>(Shape{{}}));
+    auto coords = thread.partition_C(identity);
+    for (int u = blockIdx.x; u < rows.units(); u += gridDim.x) {{
+      const auto tile = rows.at(u);
+      if (!tile.valid) continue;
+      auto acc = partition_fragment_C(mma, take<0, 2>(Shape{{}}));
+      if (tile.count) {{
+        consumer.mma(pipeline, state, acc, tile.count, tid, ss.tensors, typename Consumer::Params{{}});
+        consumer.mma_tail(pipeline, state, tile.count);
+        state.advance(tile.count);
+      }} else {{
+        CUTLASS_PRAGMA_UNROLL
+        for (int i = 0; i < size(acc); ++i) acc(i) = 0.f;
+      }}
+      CUTLASS_PRAGMA_UNROLL
+      for (int i = 0; i < size(acc); i += 2) {{
+        const int col = tile.n * BN + get<1>(coords(i));
+{destination}
+        float x, y;
+        p.epi.pair(acc(i), acc(i + 1), row, col, x, y);
+        *reinterpret_cast<__nv_bfloat162*>(dst) = __floats2bfloat162_rn(x, y);
+      }}
+    }}
+  }}
+}}
+"""

@@ -15,6 +15,7 @@
 #include <algorithm>
 
 #include "ak_gemm_sm90.cuh"
+#include "ak_indexed_rows.cuh"
 
 namespace akg {
 using namespace cute;
@@ -262,48 +263,16 @@ __global__ void __launch_bounds__(384, 1) ak_grouped_kernel(const __grid_constan
   auto shape_mnkl = make_shape(p.M, p.N, p.K, p.L);
   const int tm = (p.M + BM - 1) / BM;
   const int tn = (p.N + BN - 1) / BN;
-  const int units = MODE == MODE_ROWS ? tm * tn : p.G * tm * tn;
-  const int G = p.G;
-
-  // the work of unit u: MODE_ROWS -> (row tile pm, column tile pn, group g; valid = the tile holds real rows);
-  // MODE_DW -> (group g, pm, pn, first K tile kb, K tiles kc)
-  auto unit = [&](int u, int& pm, int& pn, int& g, int& kb, int& kc) -> bool {
-    if (MODE == MODE_ROWS) {
-      pm = u / tn;
-      pn = u % tn;
-      const int r0 = pm * BM;
-      int lo = 0, hi = G;                                 // first group whose end is past r0
-      while (lo < hi) {
-        const int mid = (lo + hi) / 2;
-        if (s_end[mid] <= r0) lo = mid + 1;
-        else hi = mid;
-      }
-      g = lo;
-      if (g >= G) return false;
-      const int start = g ? s_end[g - 1] : 0;
-      kb = 0;
-      kc = (p.K + BK - 1) / BK;
-      return r0 < start + s_cnt[g];
-    } else {
-      g = u / (tm * tn);
-      const int t = u % (tm * tn);
-      pm = t / tn;
-      pn = t % tn;
-      const int start = g ? s_end[g - 1] : 0;
-      kb = start / BK;
-      kc = (s_end[g] - start) / BK;
-      return true;
-    }
-  };
+  const ak::IndexedRows<BM, BK, MODE == MODE_DW> rows{s_end, s_cnt, p.G, tm, tn, p.K};
 
   if (wg == 0) {
     cutlass::arch::warpgroup_reg_dealloc<40>();
     if (warp_in_wg == 0) {
       auto in = mainloop.load_init(shape_mnkl, p.ml);
       auto state = cutlass::make_producer_start_state<Pipeline>();
-      for (int u = blockIdx.x; u < units; u += gridDim.x) {
-        int pm, pn, g, kb, kc;
-        if (!unit(u, pm, pn, g, kb, kc) || kc == 0) continue;
+      for (int u = blockIdx.x; u < rows.units(); u += gridDim.x) {
+        auto [pm, pn, g, kb, kc, rend, valid] = rows.at(u);
+        if (!valid || kc == 0) continue;
         auto k_iter = cute::make_coord_iterator(idx2crd(kb, shape<3>(get<0>(in))), shape<3>(get<0>(in)));
         auto blk = make_coord(pm, pn, _, MODE == MODE_ROWS ? g : 0);
         mainloop.load(p.ml, pipeline, state, in, blk, k_iter, kc, lane, 0, ss.tensors);
@@ -319,9 +288,9 @@ __global__ void __launch_bounds__(384, 1) ak_grouped_kernel(const __grid_constan
     auto thr = tiled_mma.get_thread_slice(mma_tid);
     Tensor cD = make_identity_tensor(make_shape(Int<BM>{}, Int<BN>{}));
     Tensor tCcD = thr.partition_C(cD);
-    for (int u = blockIdx.x; u < units; u += gridDim.x) {
-      int pm, pn, g, kb, kc;
-      if (!unit(u, pm, pn, g, kb, kc)) continue;
+    for (int u = blockIdx.x; u < rows.units(); u += gridDim.x) {
+      auto [pm, pn, g, kb, kc, rend, valid] = rows.at(u);
+      if (!valid) continue;
       auto acc = partition_fragment_C(tiled_mma, take<0, 2>(typename C::TileShape{}));
       if (kc > 0) {
         mainloop.mma(pipeline, state, acc, kc, mma_tid, ss.tensors, p.ml);
@@ -332,8 +301,6 @@ __global__ void __launch_bounds__(384, 1) ak_grouped_kernel(const __grid_constan
         for (int i = 0; i < size(acc); ++i) acc(i) = 0.0f;  // an expert without rows: zero weight gradient
       }
       if constexpr (MODE == MODE_ROWS) {
-        const int start = g ? s_end[g - 1] : 0;
-        const int rend = start + s_cnt[g];
         CUTLASS_PRAGMA_UNROLL
         for (int i = 0; i < size(acc); i += 2) {
           const int q = pm * BM + get<0>(tCcD(i)), c = pn * BN + get<1>(tCcD(i));
@@ -377,9 +344,9 @@ inline GParams<C, Epi> make_gparams(const void* A, const void* B, int M, int N, 
   return p;
 }
 
-template <class C, class Epi, int MODE>
+template <class C, class Epi, int MODE, auto Kernel = ak_grouped_kernel<C, Epi, MODE>>
 inline int launch_grouped(const GParams<C, Epi>& p, int grid, cudaStream_t st) {
-  auto k = ak_grouped_kernel<C, Epi, MODE>;
+  auto k = Kernel;
   static bool init = false;
   if (!init) {
     cudaFuncSetAttribute(k, cudaFuncAttributeMaxDynamicSharedMemorySize, C::kSmem);

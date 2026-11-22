@@ -1122,8 +1122,7 @@ class Interpreter:
             path = os.path.join(GEN, f"{sp['fn']}_{key[1][:12]}.cu")
             if not os.path.exists(path):
                 open(path, "w").write(sp["src"])
-            cutlass = any(c.get("tile") == "T1" for c in sp.get("selection", {}).get("contractions", ()))
-            L = ctypes.CDLL(compile_so(path, cutlass=cutlass))
+            L = ctypes.CDLL(compile_so(path))
             fl = getattr(L, f"{sp['fn']}_launch")
             fl.argtypes = [ctypes.c_ulonglong, ctypes.c_int, ctypes.c_ulonglong]
             fl.restype = ctypes.c_int
@@ -1210,7 +1209,8 @@ class Interpreter:
             path = os.path.join(GEN, f"{sp['fn']}.cu")
             if not os.path.exists(path):
                 open(path, "w").write(sp["src"])
-            L = ctypes.CDLL(compile_so(path))
+            cutlass = any(c.get("tile") == "T1" for c in sp.get("selection", {}).get("contractions", ()))
+            L = ctypes.CDLL(compile_so(path, cutlass=cutlass))
             fl = getattr(L, f"{sp['fn']}_launch")
             fl.argtypes = [ctypes.POINTER(ctypes.c_ulonglong), ctypes.POINTER(ctypes.c_longlong), ctypes.c_int]
             if "persistent" in sp:
@@ -1582,6 +1582,11 @@ class Interpreter:
             wsd = self.__dict__.setdefault("_gws", {})
 
             def ws(name, shape):                     # per-task sorted-row workspace (static shape: graph capture safe)
+                if sp.get("indexed") and "frag" in a:
+                    w = self.buf[a["workspace"][f"grouped:rows:{name}"]]
+                    if tuple(w.shape) != tuple(shape):
+                        raise ValueError(f"{t.id}: packed rows for {name} differ from the selected allocation")
+                    return w
                 w = wsd.get((t.id, name))
                 if w is None or tuple(w.shape) != tuple(shape):
                     w = wsd[(t.id, name)] = torch.empty(shape, dtype=torch.bfloat16, device=self.device)

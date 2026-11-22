@@ -361,6 +361,17 @@ def op_frag(g, ops, tilings, edges, impl=None):
                 allocations.extend((("barrier:flags", (g.mesh.world,), "int32", "flags"),
                                     ("barrier:peers", (g.mesh.world,), "int64", "local"),
                                     ("barrier:counter", (1,), "int32", "local")))
+        elif spec.get("kind") == "grouped" and spec.get("indexed"):
+            index = next((p for p in ins if p.tensor == spec["idx"]), None)
+            if index is None or g.tensors[index.tensor].dtype not in ("int32", "int64"):
+                raise Illegal("indexed contraction needs an integer routing tensor")
+            pairs = math.prod(tile_shape(g, index.layout))
+            groups = spec["E_loc"]
+            rows = pairs + groups * spec["align"]
+            if not 1 <= groups <= 512 or pairs < 1 or rows + spec["align"] >= 2**31:
+                raise Illegal("indexed contraction exceeds the runtime group table or row range")
+            packed = ((spec["A"], spec["M"]), (spec["B"], spec["N"])) if spec["a_mmajor"] else ((spec["X"], spec["K"]),)
+            allocations.extend((f"grouped:rows:{name}", (rows, feat), "bf16", "local") for name, feat in dict(packed).items())
         elif spec.get("kind") in ("skinny", "decode"):
             if spec["kind"] == "skinny":
                 from autokernel.codegen.skeletons.skinny import ws_floats

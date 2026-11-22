@@ -32,56 +32,47 @@ class GroupedError(ValueError):
 
 
 def grouped_spec(plan):
-    """kernel plan of a grouped kernel graph -> launch spec (raises GroupedError outside the skeleton)"""
+    """Bind a selected indexed KProg tile to the existing expert-sorted operand preparation."""
+    from autokernel.codegen.wgmma import match_indexed
+    from autokernel.kernel.lower_plan import lower_plan
+
     kg = plan.kg
     gm = getattr(kg, "grouped", None)
     if not gm:
         raise GroupedError("not a grouped kernel graph")
-    if plan.split > 1:
-        raise GroupedError("split")
-    if plan.cta.get("pattern") not in ("coop", "coop_pp") or int(plan.cta.get("consumer_wgs", 1)) != 2:
-        raise GroupedError("needs two cooperating consumer warpgroups")
-    if plan.prologue:
-        raise GroupedError("prologue")
-    gmap = {t.axis: t.tile for t in plan.gpu.map}
-    ser = dict(plan.gpu.serial)
-    ex, R = gm["ex"], "r"
-    if gmap.get(ex) != 1:
-        raise GroupedError("the expert axis must be a grid (batch) axis of tile 1")
-    if gm["case"] == "dw":
-        m_ax, n_ax, k_ax = gm["a_ax"], gm["b_ax"], R
+    program = lower_plan(plan)
+    tile = match_indexed(program)
+    if tile is None:
+        raise GroupedError("indexed T1 requires one BF16 contraction and a direct or inverse-row epilogue")
+    along_k = tile["along_k"]
+    sp = dict(kind="grouped", case=gm["case"], mode=MODE_DW if along_k else MODE_ROWS,
+              idx=gm["idx"], out=tile["out"], E=gm["E"], E_loc=gm["E_loc"],
+              rows_e=kg.axes[program.indexed.axis], has_tk=dict(gm["has_tk"]), expr="a", fields=[],
+              a_mmajor=along_k, b_kmajor=tile["b_kmajor"], indexed=True,
+              **{key: tile[key] for key in ("BM", "BN", "BK", "STAGES")})
+    sp["N"] = kg.axes[tile["n"]]
+    if along_k:
+        sp.update(A=tile["A"], B=tile["B"], M=kg.axes[tile["m"]])
+        outer = sp["M"]
     else:
-        m_ax, n_ax, k_ax = R, gm["n_ax"], gm["k_ax"]
-    def tile(a, src):                                  # a grid / serial tile, or the whole axis in the CTA
-        if a in src:
-            return src[a]
-        if plan.roles.get(a) == "whole":
-            return kg.axes[a]
-        raise GroupedError(f"roles: {m_ax} / {n_ax} grid, {k_ax} serial expected")
-    BM, BN, BK = tile(m_ax, gmap), tile(n_ax, gmap), tile(k_ax, ser)
-    if BM not in (128, 256) or BN not in (64, 128, 256) or BK not in (32, 64, 128):
-        raise GroupedError(f"tile {BM}x{BN}x{BK}")
-    sp = dict(kind="grouped", case=gm["case"], mode=MODE_DW if gm["case"] == "dw" else MODE_ROWS, BM=BM, BN=BN, BK=BK,
-              STAGES=int(plan.gpu.get("stages", 4)), idx=gm["idx"], out=gm["out"], E=gm["E"], E_loc=gm["E_loc"],
-              rows_e=kg.axes[R], has_tk=dict(gm["has_tk"]), expr="a", fields=[])
-    if gm["case"] == "dw":
-        sp.update(A=gm["A"], B=gm["B"], M=kg.axes[m_ax], N=kg.axes[n_ax], a_mmajor=True, b_kmajor=False)
-        feats = (sp["M"], sp["N"])
-    else:
-        sp.update(X=gm["X"], W=gm["W"], K=kg.axes[k_ax], N=kg.axes[n_ax], a_mmajor=False, b_kmajor=bool(gm["b_kmajor"]))
-        feats = (sp["K"], sp["N"])
-    if any(f % 8 for f in feats):
+        sp.update(X=tile["A"], W=tile["B"], K=kg.axes[tile["k"]])
+        outer = sp["K"]
+    if min(outer, sp["N"]) < 1 or outer % 8 or sp["N"] % 8:
         raise GroupedError("feature sizes must be multiples of 8 (16-byte TMA rows)")
-    sp["align"] = max(BM, BK) if sp["mode"] == MODE_ROWS else BK
+    sp["align"] = sp["BK"] if along_k else max(sp["BM"], sp["BK"])
     return sp
 
 
 def source(sp):
+    from autokernel.codegen.wgmma import emit_indexed
+
     uniq = "akgrp_" + hashlib.sha1(repr(sorted((k, str(v)) for k, v in sp.items() if k in
                                                 (*CFG_KEYS, "expr", "fields"))).encode()).hexdigest()[:10]
     fields = [tuple(f) for f in sp.get("fields", [])]
     setf = "".join(f"  e.t{i} = reinterpret_cast<const {ct}*>(eptr[{i}]); e.ld{i} = eld[{i}];\n" for i, (_, ct, _) in enumerate(fields))
     b = lambda v: "true" if v else "false"  # noqa: E731
+    body = emit_indexed(sp["mode"] == MODE_DW) if sp.get("indexed") else ""
+    kernel = ", ak_indexed_t1<C, Epi>" if body else ""
     gdef = "#define AK_GROUPED_GATHER_RT\n" if GATHER else ""
     gfun = ("""__attribute__((visibility("default"))) int ak_gather_rows(unsigned long long X, long long ldx, unsigned long long src,
     unsigned long long out, long long rows, int K, int sms, unsigned long long stream) {
@@ -95,6 +86,7 @@ namespace {uniq} {{
 {epi_struct(sp.get("expr", "a"), fields)}
 using C = akg::GCfg<{sp["BM"]}, {sp["BN"]}, {sp["BK"]}, {sp["STAGES"]}, {b(sp["a_mmajor"])}, {b(sp["b_kmajor"])}>;
 constexpr int MODE = {sp["mode"]};
+{body}
 }}
 using namespace {uniq};
 extern "C" {{
@@ -113,13 +105,13 @@ __attribute__((visibility("default"))) int ak_grouped_launch(unsigned long long 
   p.cnt = reinterpret_cast<const int*>(cnt);
   p.inv = reinterpret_cast<const int*>(inv);
   p.bstride = bstride;
-  return akg::launch_grouped<C, Epi, MODE>(p, grid, reinterpret_cast<cudaStream_t>(stream));
+  return akg::launch_grouped<C, Epi, MODE{kernel}>(p, grid, reinterpret_cast<cudaStream_t>(stream));
 }}
 {gfun}}}
 """
 
 
-CFG_KEYS = ("BM", "BN", "BK", "STAGES", "a_mmajor", "b_kmajor", "mode")
+CFG_KEYS = ("BM", "BN", "BK", "STAGES", "a_mmajor", "b_kmajor", "mode", "indexed")
 
 
 class GroupedKernel:
@@ -279,8 +271,8 @@ def run(sp, kern, bufs, ws, stream):
     rows_max = n + align * G
     pos, ends, cnt, inv = grouping(le, G, rows_max, align)
     if sp["mode"] == MODE_DW:
-        As = ws("A", (rows_max, A.shape[1]))
-        Bs = ws("B", (rows_max, B.shape[1]))
+        As = ws(sp["A"], (rows_max, A.shape[1]))
+        Bs = ws(sp["B"], (rows_max, B.shape[1]))
         As.zero_().index_copy_(0, pos, A)                          # padding rows enter the contraction: zero
         Bs.zero_().index_copy_(0, pos, B)
         M, N = A.shape[1], B.shape[1]
@@ -289,7 +281,7 @@ def run(sp, kern, bufs, ws, stream):
     else:
         K = X.shape[1]
         N = W.shape[2] if not sp["b_kmajor"] else W.shape[1]
-        Xs = ws("A", (rows_max, K))
+        Xs = ws(sp["X"], (rows_max, K))
         Xs.index_copy_(0, pos, X)                                  # padding rows are computed and never stored
         o2 = out.reshape(n, N)
         kern.launch(Xs, W, o2, rows_max, N, K, G, G, ends, cnt, inv, N, 0, stream)

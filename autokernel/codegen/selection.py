@@ -101,6 +101,8 @@ def _last_use(program, groups):
 
 
 def select(program):
+    if program.indexed is not None:
+        raise Unsupported("indexed axes require a runtime group range")
     flat = list(program.all_stmts())
     index = {id(st): i for i, st in enumerate(flat)}
     tiles = []
