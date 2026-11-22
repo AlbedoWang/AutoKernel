@@ -127,6 +127,16 @@ def _match_stage(program, shapes, uses, index):
                 acc=index[id(acc)], **row_state)
 
 
+def _storage_sizes(load, sizes):
+    axes = load.attr["axes"]
+    return {a: sizes[b] for a, b in zip(axes, load.attr.get("storage", axes))}
+
+
+def _aligned_feature(load, feature, pitch):
+    offset = load.attr.get("offset", 0) if load.attr.get("part") == feature else 0
+    return load.attr["axes"][-1] == feature and pitch % 8 == 0 and offset % 8 == 0
+
+
 def match(program, flat, shapes, uses, index, threads):
     s = _match_stage(program, shapes, uses, index)
     if s is None:
@@ -148,7 +158,11 @@ def match(program, flat, shapes, uses, index, threads):
     if not 0 < M <= 16 or not 2 <= depth <= 8 or not warps or K % (16 * warps):
         return None
     for i, feature, width in zip(s["loads"], (s["rd"], s["rd"], s["col"]), (D, D, N)):
-        if flat[i].attr["axes"][-1] != feature or program.kg.axes[feature] % width:
+        load = flat[i]
+        if load.attr["axes"][-1] != feature or program.kg.axes[feature] % width:
+            return None
+        # The warp tile reads Q scalars and copies K and V in 16-byte chunks.
+        if i != s["loads"][0] and not _aligned_feature(load, feature, _storage_sizes(load, program.kg.axes)[feature]):
             return None
     row_fields = 2 if "max" in s else 0
     return dict(s, tile="T2", online_warp=True, warps=warps, depth=depth,
@@ -165,13 +179,14 @@ def with_tma(selected, program, flat):
             s["loads"], (s["row"], s["rk"], s["rk"]), (s["rd"], s["rd"], s["col"]),
             (s["M"], s["K"], s["K"]), (s["D"], s["D"], s["N"])):
         st = flat[i]
-        axes = tuple(a for a in st.attr["axes"] if sizes[a] != 1 or a in (row, feature))
-        if axes[-1] != feature or sizes[feature] % width:
+        physical = _storage_sizes(st, sizes)
+        if sizes[feature] % width or not _aligned_feature(st, feature, physical[feature]):
             return None
+        axes = tuple(a for a in st.attr["axes"] if physical[a] != 1 or a in (row, feature))
         r = axes.index(row)
         middle, leading = axes[r + 1:-1], axes[:r]
-        dims = (sizes[feature], math.prod(sizes[a] for a in middle),
-                sizes[row], math.prod(sizes[a] for a in leading))
+        dims = (physical[feature], math.prod(physical[a] for a in middle),
+                physical[row], math.prod(physical[a] for a in leading))
         if max(dims) >= 2**31 or 2 * math.prod(dims[:3]) >= 2**40:
             return None
         maps.append(dict(tensor=st.attr["tensor"], dims=dims, row=row, feature=feature,
@@ -279,12 +294,15 @@ def emit_stage(em, selected, stage, outer, start, ind):
             em.s_WAIT(flat[wi], ctx, j)
         st = flat[i]
         name = st.attr["tensor"]
+        physical = _storage_sizes(st, em.sizes)
         stride, terms = 1, []
         for axis in reversed(st.attr["axes"]):
-            base = em.offset_var(axis, ctx)
-            term = f"({base} + c_{axis})" if axis in (a, b) else base
+            coord = f"c_{axis}" if axis in (a, b) else None
+            term = em._physical_coordinate(st, axis, ctx, coord)
+            if coord is not None:
+                term = f"({term})"
             terms.append(f"({term}) * {stride}LL")
-            stride *= em.sizes[axis]
+            stride *= physical[axis]
         em.emit(f"for (int e = threadIdx.x; e < {n}; e += {em.nt}) {{", j)
         em.emit(f"const int c_{a} = e / {width}, c_{b} = e % {width};", j + 1)
         em.emit(f"{shared}(c_{a}, c_{b}) = static_cast<const Elem*>(p.in[{em.inputs.index(name)}])[{' + '.join(terms)}];",
@@ -297,16 +315,18 @@ def emit_stage(em, selected, stage, outer, start, ind):
             em.wait_copy(flat[wait], ctx, j)
             em.emit("ak::fence_proxy_async_global();", j)
         desc = tma[map_index]
+        st = flat[load]
+        physical = _storage_sizes(st, em.sizes)
 
         def flatten(axes):
             stride, terms = 1, []
             for a in reversed(axes):
-                terms.append(f"{stride}LL * ({em.offset_var(a, ctx)})")
-                stride *= em.sizes[a]
+                terms.append(f"{stride}LL * ({em._physical_coordinate(st, a, ctx)})")
+                stride *= physical[a]
             return " + ".join(terms) or "0"
 
-        coords = ", ".join((em.offset_var(desc["feature"], ctx), flatten(desc["middle"]),
-                            em.offset_var(desc["row"], ctx), flatten(desc["leading"])))
+        coords = ", ".join((em._physical_coordinate(st, desc["feature"], ctx), flatten(desc["middle"]),
+                            em._physical_coordinate(st, desc["row"], ctx), flatten(desc["leading"])))
         em.emit(f"ak::load_online_tile<{desc['rows']}, {desc['width']}>({dst}, &p.tma_online[{map_index}], {barrier}, {coords});", j)
 
     def position(it):
@@ -476,12 +496,15 @@ def emit_warp_stage(em, selected, stage, outer, start, ind):
     def address(i, context, coords):
         st = flat[i]
         operand = em.inputs.index(st.attr["tensor"])
+        physical = _storage_sizes(st, em.sizes)
         stride, terms = 1, []
         for a in reversed(st.attr["axes"]):
-            base = em.offset_var(a, context)
-            coordinate = f"({base} + ({coords[a]}))" if a in coords else base
+            coord = f"({coords[a]})" if a in coords else None
+            coordinate = em._physical_coordinate(st, a, context, coord)
+            if coord is not None or st.attr.get("part") == a:
+                coordinate = f"({coordinate})"
             terms.append(f"{coordinate} * {stride}LL")
-            stride *= em.sizes[a]
+            stride *= physical[a]
         return f"reinterpret_cast<const __nv_bfloat16*>(p.in[{operand}]) + {' + '.join(terms)}"
 
     def initial(value, coords):

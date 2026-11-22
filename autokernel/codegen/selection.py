@@ -132,7 +132,6 @@ def select(program):
         tiles.append("T0")
     shapes, blocks = {}, {}
     lamport_reads = set()
-    sliced_loads = set()
     sizes = program.kg.axes
     visits = {a: sizes[a] // t for a, t in program.grid}
     if program.split:
@@ -170,7 +169,6 @@ def select(program):
                     if part is not None:
                         if part not in axes or mover not in ("direct", "staged", "peer"):
                             raise Unsupported(f"{name}: {mover} cannot read this storage slice")
-                        sliced_loads.add(index[id(st)])
                 dtype = boundary.dtype if load else program.kg.dtypes.get(name, "bf16")
                 width = 16 // DTYPE_BYTES[dtype]
                 if load and mover == "lamport":
@@ -259,12 +257,6 @@ def select(program):
     threads = 128 * int(program.cta.get("consumer_wgs", 1)) if program.cta is not None else 128
     pattern = program.cta.get("pattern", "coop") if program.cta is not None else "coop"
 
-    def dense_cover(candidate):
-        if candidate is None:
-            return False
-        lo, hi = candidate.get("epilogue", (0, 0))
-        return not any(candidate["start"] <= i < candidate["end"] or lo <= i < hi for i in sliced_loads)
-
     tma = match_wgmma(program, flat, shapes, uses, index)
     candidates = []
     if tma is not None:
@@ -277,7 +269,7 @@ def select(program):
         elif online:
             candidates[:0] = [(with_softmax_tma(online, program, flat), threads), (online, threads)]
     for candidate, nt in candidates:
-        if candidate is None or (candidate.get("tile") != "T1" and not dense_cover(candidate)):
+        if candidate is None:
             continue
         covered = set(range(candidate["start"], candidate["end"]))
         if "epilogue" in candidate:
