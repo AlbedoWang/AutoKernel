@@ -186,13 +186,17 @@ def _intersect(bx1, bx2):
     return all(max(a0, b0) < min(a1, b1) for (a0, a1), (b0, b1) in zip(bx1, bx2))
 
 
+def _check_members(bodies):
+    from autokernel.codegen.program import _check_unit_body
+
+    for body in bodies:
+        _check_unit_body(body.spec if isinstance(body, SpecBody) else body.P)
+
+
 def build_program(bodies, edges, nprog, tasks_per_cta=1, time_of=None, sched="static"):
     """bodies: [Body] in execution order; edges: [(producer index, consumer index, tensor)] (tensor written by the
     producer, read by the consumer, both tile programs on this GPU).  Returns (Program, makespan)."""
-    if any(b.merge_site == "kernel" for b in bodies):
-        raise ValueError("a separate split merge cannot run inside a persistent program body")
-    if any(b.cluster_m > 1 for b in bodies):
-        raise ValueError("persistent program tasks are single-CTA units")
+    _check_members(bodies)
     if len({b.threads for b in bodies}) != 1:
         raise ValueError("persistent program bodies must use the same CTA thread count")
     tasks, of = [], {}
@@ -320,6 +324,9 @@ def add_program_columns(p, sol, machine, nprog=132, max_members=8, seen=None):
     """column generation: chains of the current solution's general-engine windows that run back to back
     (adjacent segments, local boundaries, every member edge layout-identical) become program columns when their list-
     scheduled makespan beats the members' separate times.  Returns the number of new columns."""
+    from autokernel.codegen.program import _check_unit_body
+    from autokernel.mesh.ir import Illegal
+
     seen = seen if seen is not None else getattr(p, "_prog_seen", set())
     p._prog_seen = seen
     progs = getattr(p, "programs", None)
@@ -332,10 +339,17 @@ def add_program_columns(p, sol, machine, nprog=132, max_members=8, seen=None):
     runs, cur = [], []
     for i in chosen:
         c = p.cands[i]
-        why = ("not generated" if getattr(c, "provider", "lib") != "gen" else "not general engine" if member_spec(c) is None
+        generated = getattr(c, "provider", "lib") == "gen"
+        sp = member_spec(c) if generated else None
+        why = ("not generated" if not generated else "not general engine" if sp is None
                else "boundary modes" if any(v for v in (c.modes or {}).values())
                else "optimizer state" if p.g.op_by_name(c.op).phase == "opt"
                else "unconstructed member" if c.frag is None else None)
+        if why is None:
+            try:
+                _check_unit_body(sp)
+            except Illegal as error:
+                why = str(error)
         if why:
             log.append(f"{'+'.join(getattr(c, 'window', (c.op,)))}: {why}")
             if len(cur) > 1:
@@ -387,7 +401,6 @@ def add_program_columns(p, sol, machine, nprog=132, max_members=8, seen=None):
         log.append(f"{[p.cands[i].window for i in run]}: separate {separate * 1e6:.1f} us, program {price * 1e6:.1f} us")
         if price >= separate:
             continue
-        from autokernel.mesh.ir import Illegal
         from autokernel.mesh.frag import LibCall, op_frag
         from autokernel.search.mesh_problem import Cand, _refresh_transfers
         members = tuple(p.cands[i].frag for i in run)
@@ -424,7 +437,9 @@ def program_to_json(prog):
 
 
 def program_from_json(data, bodies):
-    return Program(list(bodies), [PTask(t["body"], t["u0"], t["u1"], list(t["wait"]), list(t["wait_remote"]),
+    bodies = list(bodies)
+    _check_members(bodies)
+    return Program(bodies, [PTask(t["body"], t["u0"], t["u1"], list(t["wait"]), list(t["wait_remote"]),
                                       set(t["signal"])) for t in data["tasks"]],
                    data["n_events"], list(data["need"]), data["sched"], [list(row) for row in data["lists"]], data["makespan"])
 

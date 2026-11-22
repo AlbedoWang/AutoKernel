@@ -12,14 +12,29 @@ import re
 
 from autokernel.codegen.general import GEN, NT, engine_source, parameter_source
 from autokernel.codegen.wgmma import map_count
+from autokernel.mesh.ir import Illegal
+
+
+def _check_unit_body(member):
+    """A member must execute only the unit passed to body(p, u)."""
+    if isinstance(member, dict):
+        merge_site, cluster_m = member.get("merge_site"), member.get("cluster_m", 1)
+        contractions = member.get("selection", {}).get("contractions", ())
+        pingpong = any(c.get("tile") == "T1" and c.get("pingpong") for c in contractions)
+    else:
+        merge_site, cluster_m = member.merge_site, member.cluster_m
+        pingpong = (member.cta or {}).get("pattern") == "pingpong"
+    if merge_site == "kernel":
+        raise Illegal("a separate split merge cannot run inside a persistent program body")
+    if cluster_m > 1:
+        raise Illegal("persistent program tasks are single-CTA units")
+    if pingpong:
+        raise Illegal("T1 pingpong schedules its own grid and cannot run as a persistent program unit")
 
 
 def body_source(P, i, storage=None, src_modes=None, dst_modes=None):
     """the general-engine source of tile program P as namespace b<i> with a device body(p, u)"""
-    if P.merge_site == "kernel":
-        raise ValueError("a separate split merge cannot run inside a persistent program body")
-    if P.cluster_m > 1:
-        raise ValueError("persistent program tasks are single-CTA units")
+    _check_unit_body(P)
     src, em = engine_source(P, f"k{i}", storage, src_modes, dst_modes)
     s, head = wrap_source(src, f"k{i}", i)
     return s, head, em
@@ -73,10 +88,7 @@ def program_source(bodies, name):
     parts, heads, ems = [], [], []
     for i, b in enumerate(bodies):
         if isinstance(b, dict):
-            if b.get("merge_site") == "kernel":
-                raise ValueError("a separate split merge cannot run inside a persistent program body")
-            if b.get("cluster_m", 1) > 1:
-                raise ValueError("persistent program tasks are single-CTA units")
+            _check_unit_body(b)
             s, h = wrap_source(b["src"], b["fn"], i, (len(b["inputs"]), len(b["outputs"]), b.get("nbase", 2)))
             em = _SpecEm(b)
         else:
