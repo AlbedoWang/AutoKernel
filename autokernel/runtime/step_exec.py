@@ -79,6 +79,7 @@ class StepExec:
         self.serial, self.exchange = serial, False
         self.steps = serial.steps
         self.members = {f.digest: f for f in serial.description["members"]}
+        mover = "ce" if serial.ce else "nccl"
         for st in self.steps:
             leaf = self.members.get(st.work.frag) if st.work is not None else None
             if leaf is None or leaf.key != (serial.op.name,) or leaf.body.impl not in (serial.impl, "gen"):
@@ -86,7 +87,8 @@ class StepExec:
             if st.work.region != ((serial.x, serial.xr(st.s)),):
                 raise ValueError("serial work differs from its constructed input and output regions")
             for p in st.fetch:
-                if p.dst != serial.rank or len(p.src) != 1 or p.region != serial.in_region(p.tensor, st.s) \
+                if p.mover != mover or p.dst != serial.rank or len(p.src) != 1 or p.src[0] not in serial.grp \
+                        or p.region != serial.in_region(p.tensor, st.s) \
                         or p.slot is None or not 0 <= p.slot < serial.B:
                     raise ValueError("serial input piece differs from its constructed staging binding")
         self._streams(serial.device)

@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 
 from autokernel.mesh.ir import Graph, Illegal, Layout, Op, Tiling, Unsupported, _project_map, bytes_local, layout_of, visiting
 from autokernel.mesh.partial import merge_label, op_kernel_graph, partial_contract, root_of
-from autokernel.mesh.regions import axis_pieces, owned, ranges_of, sub_ranges
+from autokernel.mesh.regions import axis_pieces, intersect, nbytes, owned, ranges_of, sub_ranges, with_axis
 
 
 @dataclass(frozen=True)
@@ -235,7 +235,6 @@ def derive_program(g: Graph, op, tl: Tiling = None, real=None, sp: StepPlan = No
     (from the owner or the previous holder) and the rule-3 partials delivered (to the block owner or the next unit)"""
     from autokernel.mesh.transfer import Transfer, derive_transfer
     if isinstance(op, Transfer):
-        from autokernel.mesh.regions import intersect, nbytes
         if tl is not None or sp is not None or real is None or real.kind not in ("ident", "lib", "async", "lamport_ag"):
             raise Illegal("ordinary transfer program requires its selected transfer realization")
         tr = op
@@ -300,14 +299,17 @@ def derive_program(g: Graph, op, tl: Tiling = None, real=None, sp: StepPlan = No
                 raise Illegal(f"{op.name}: {o} is not a bare sum over {ax} (needs a generated kernel)")
     world = range(g.mesh.world)
     fetch = {}
+    visiting_axes = {t: g.tensor_axis_containing(t, sp.axis, op)[0] for t in sp.arrive}
     for s in range(sp.chunks, sp.T):
         for t in sp.arrive:
             tr = derive_transfer(g, t, step_source(sp, tl, g, t, s, route), step_layout(g, tl, t, s))
             for r in world:
-                b = tr.bytes_in(g, r) // sp.chunks
-                if b > 0:
-                    srcs = tuple(sorted({m.src for m in tr.moves if m.dst == r}))
-                    fetch.setdefault((r, s), []).append(Piece(t, srcs, r, b))
+                region = with_axis(owned(g, tr.dst, r), visiting_axes[t], step_x_ranges(g, sp, r, s))
+                sources = [m for m in tr.moves if m.dst == r and intersect(m.region, region) is not None]
+                if (len(sources) != 1 or intersect(sources[0].region, region) != region
+                        or sources[0].src not in g.mesh.group(r, sp.along)):
+                    raise Illegal(f"{op.name} {t} step {s}: rank {r} needs one source for the entire visiting block")
+                fetch.setdefault((r, s), []).append(Piece(t, (sources[0].src,), r, nbytes(g, t, region), region=region))
     partial = [o for o, rr in sp.out_rule.items() if rr == "partial"]
     block = {}
     if partial and site in ("owner_acc", "carry"):

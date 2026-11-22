@@ -943,7 +943,9 @@ def _serial_work(g, frag):
     steps = {}
     for rank, row in program.steps.items():
         saved = dict(args["ranks"][rank])
-        ins, vals, fetches = (dict(saved[k]) for k in ("in_regions", "val_regions", "fetches"))
+        ins, vals = (dict(saved[k]) for k in ("in_regions", "val_regions"))
+        legacy_fetches = dict(saved.pop("fetches", ()))
+        saved.pop("pulls", None)
         allocations = {name: (shape, dtype, space) for name, shape, dtype, space in saved["allocations"]}
         # Older saved serial leaves used attention-order accumulators and implicit work outputs. Their already
         # frozen regions suffice to bind the common operand-order buffers without projecting layouts again.
@@ -966,15 +968,16 @@ def _serial_work(g, frag):
         index = g.mesh.index_in(rank, sp.along)
         bound = []
         for st in row:
-            fetch, deliver = [], []
-            if st.s >= sp.chunks:
+            arrivals, deliver = st.fetch, []
+            if legacy_fetches and st.s >= sp.chunks:
+                arrivals = []
                 for t in sp.arrive:
-                    source, _, _ = fetches[st.s, t]
+                    source, _, _ = legacy_fetches[st.s, t]
                     if source is not None:
                         region = ins[st.s, t]
-                        fetch.append(Piece(t, (source,), rank, nbytes(g, t, region), region=region,
-                                           mover="ce" if args["ce"] else "nccl",
-                                           event=("fetch", rank, st.s), slot=st.s % args["B"]))
+                        arrivals.append(Piece(t, (source,), rank, nbytes(g, t, region), region=region))
+            fetch = tuple(replace(p, mover="ce" if args["ce"] else "nccl", event=("fetch", rank, st.s), slot=st.s % args["B"])
+                          for p in arrivals)
             if site == "owner_acc" and st.s >= sp.chunks and not st.skip:
                 destination = group[sp.block_at(index, st.s)[0]]
                 mover = "ce" if args["ce_push"] else "nccl"
@@ -993,7 +996,7 @@ def _serial_work(g, frag):
                     deliver.append(Piece(o, (rank,), destination, size, label_of(g, op, sp, o),
                                          region, mover, event, slot))
             region = ((sp.axis, args["x_ranges"][rank][st.s]),)
-            bound.append(replace(st, fetch=tuple(fetch), deliver=tuple(deliver), work=Work(leaf.digest, region, state)))
+            bound.append(replace(st, fetch=fetch, deliver=tuple(deliver), work=Work(leaf.digest, region, state)))
         steps[rank] = tuple(bound)
     args["members"] = (leaf,)
     args["ranks"] = tuple(ranks)

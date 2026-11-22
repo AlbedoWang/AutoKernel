@@ -5,9 +5,8 @@ import math
 from dataclasses import dataclass, replace
 
 from autokernel.mesh.ir import Illegal
-from autokernel.mesh.regions import _runs, intersect, owned, with_axis
-from autokernel.mesh.steps import out_layout, step_layout, step_source, step_x_ranges
-from autokernel.mesh.transfer import derive_transfer
+from autokernel.mesh.regions import _runs, owned, with_axis
+from autokernel.mesh.steps import out_layout, step_layout, step_x_ranges
 
 
 def _shape(region):
@@ -73,12 +72,10 @@ def _serial_state(g, op, tl, real, program, mover):
     xr = {(r, s): step_x_ranges(g, sp, r, s) for r in range(g.mesh.world) for s in range(T)}
     need = {(r, s, t): with_axis(owned(g, step_layout(g, tl, t, s), r), tax[t], xr[r, s])
             for r in range(g.mesh.world) for s in range(T) for t in sp.arrive}
-    transfers = {(s, t): derive_transfer(g, t, step_source(sp, tl, g, t, s, real.route), step_layout(g, tl, t, s))
-                 for s in range(c, T) for t in sp.arrive}
+    home_tiles = [{t: owned(g, sp.ins_first[t], rank) for t in op.inputs} for rank in range(g.mesh.world)]
     ranks = []
     for rank in range(g.mesh.world):
-        grp = g.mesh.group(rank, sp.along)
-        home = {t: owned(g, sp.ins_first[t], rank) for t in op.inputs}
+        home = home_tiles[rank]
         fin = {o: owned(g, out_layout(g, tl, o, real), rank) for o in op.outputs}
         base = {o: owned(g, out_layout(g, tl.base(), o), rank) for o in op.outputs}
         ins = {(s, t): need[rank, s, t] if t in sp.arrive else
@@ -86,25 +83,12 @@ def _serial_state(g, op, tl, real, program, mover):
                for s in range(T) for t in op.inputs}
         vals = {(s, o): with_axis(base[o], tax[o], xr[rank, s]) if tax[o] else base[o]
                 for s in range(T) for o in op.outputs}
-        fetches, pulls = {}, {}
-        for s in range(c, T):
-            for t in sp.arrive:
-                src = {}
-                for r in grp:
-                    nd = need[r, s, t]
-                    moves = [m for m in transfers[s, t].moves if m.dst == r and intersect(m.region, nd) is not None]
-                    if len(moves) != 1 or intersect(moves[0].region, nd) != nd or moves[0].src not in grp:
-                        raise Illegal(f"{op.name} {t} step {s}: rank {r} has {len(moves)} sources")
-                    src[r] = moves[0].src
-                dropped = {r for r in grp if real.route == "owner" and (r, s) in sp.skip}
-                recv = None if rank in dropped else src[rank]
-                owner = real.route == "owner" or s < 2 * c
-                held = home[t] if owner else need[rank, s - c, t]
-                sends = tuple((r, *_copy(held, need[r, s, t]), None if owner else (s - c) % B)
-                              for r in grp if src[r] == rank and r not in dropped)
-                fetches[s, t] = recv, sends, len(dropped) < len(grp)
-                if recv is not None and real.route == "owner":
-                    pulls[s, t] = _copy(owned(g, sp.ins_first[t], recv), need[rank, s, t])
+        for st in program.steps[rank]:
+            owner = real.route == "owner" or st.s < 2 * c
+            for p in st.fetch:
+                source, = p.src
+                held = home_tiles[source][p.tensor] if owner else need[source, st.s - c, p.tensor]
+                _copy(held, p.region)
         for (s, t), reg in ins.items():
             if t not in sp.arrive or s < c:
                 _copy(home[t], reg)
@@ -162,7 +146,7 @@ def _serial_state(g, op, tl, real, program, mover):
                 alloc(f"{prefix}:mask", ((sizes[lo] + 3) // 4,), "int32")
         ranks.append(tuple((k, tuple(v.items()) if isinstance(v, dict) else tuple(v)) for k, v in
                            dict(home=home, fin_reg=fin, base_reg=base, in_regions=ins, val_regions=vals,
-                                fetches=fetches, pulls=pulls, allocations=allocations, packed=packed).items()))
+                                allocations=allocations, packed=packed).items()))
     return dict(B=B, ce=ce, ce_push=ce_push, tax=tuple(tax.items()), ranks=tuple(ranks), merge_contract=merge_contract,
                 x_ranges=tuple(tuple(xr[r, s] for s in range(T)) for r in range(g.mesh.world)))
 

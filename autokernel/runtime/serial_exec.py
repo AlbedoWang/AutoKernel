@@ -170,9 +170,23 @@ class SerialExec:
         self.scratch = scratch       # shared working memory (Scratch); None: this instance's own
         self.delay = None            # gate G3 (verify/soak.py): a callable launching a random delay on the current stream
         self.trace = None            # debugging a hang: a list that receives (label, event) after every step item
-        self.fetch_plan = {key: (recv, [(r, RegionCopy(a, b), slot) for r, a, b, slot in sends], call)
-                           for key, (recv, sends, call) in state["fetches"]}
-        self.ce_rc = {key: RegionCopy(*regions) for key, regions in state["pulls"]}
+        self.fetches = {st.s: {p.tensor: p for p in st.fetch} for st in self.steps}
+        if self.ce:
+            homes = {q: dict(dict(desc["ranks"][q])["home"]) for q in self.grp}
+            self.ce_rc = {(st.s, p.tensor): RegionCopy(homes[p.src[0]][p.tensor], p.region)
+                          for st in self.steps for p in st.fetch}
+        else:
+            self.fetch_plan = {}
+            for q in self.grp:
+                for st in frag.steps.steps[q]:
+                    owner = self.real.route == "owner" or st.s < 2 * self.c
+                    previous = st.s - self.c
+                    for p in st.fetch:
+                        # A rank participates in every nonempty collective for its group, including send-only calls.
+                        sends = self.fetch_plan.setdefault((st.s, p.tensor), [])
+                        if p.src == (rank,):
+                            held = self.home[p.tensor] if owner else self.in_regions[previous, p.tensor]
+                            sends.append((p.dst, RegionCopy(held, p.region), None if owner else previous % self.B))
         self.rc_in = {key: RegionCopy(self.home[key[1]], reg) for key, reg in self.in_regions.items()
                       if key[1] not in sp.arrive or key[0] < self.c}
         self.rc_in = {key: None if rc.identity else rc for key, rc in self.rc_in.items()}
@@ -275,9 +289,8 @@ class SerialExec:
 
     def fetch(self, s, ins):
         """the visiting blocks of step s into their declared staging slots (inbound stream)"""
-        pieces = {p.tensor: p for p in self.steps[s].fetch}
+        pieces = self.fetches[s]
         for t in self.sp.arrive:
-            _, sends, call = self.fetch_plan[(s, t)]
             piece = pieces.get(t)
             recv = piece.src[0] if piece is not None else None
             if self.ce:
@@ -285,7 +298,8 @@ class SerialExec:
                     dst = self.stage[t][piece.slot]
                     dst.copy_(self.ce_rc[(s, t)].take(self.peers[t][recv]).reshape(dst.shape))
                 continue
-            if not call:
+            sends = self.fetch_plan.get((s, t))
+            if sends is None:
                 continue
             dst = self.stage[t][piece.slot] if piece is not None else None
             flat = [(r, rc.take(ins[t] if slot is None else self.stage[t][slot]).contiguous().view(-1)) for r, rc, slot in sends]
@@ -294,7 +308,7 @@ class SerialExec:
     # ------------------------------------------------------------------------------------------- compute
     def step_inputs(self, s, ins):
         out = {}
-        pieces = {p.tensor: p for p in self.steps[s].fetch}
+        pieces = self.fetches[s]
         for t in self.op.inputs:
             if t in self.sp.arrive and s >= self.c:
                 out[t] = self.stage[t][pieces[t].slot]
