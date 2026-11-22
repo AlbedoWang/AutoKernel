@@ -235,6 +235,8 @@ def has_multicast(m) -> bool:
 def limit_window(g: Graph, cap: Cap, w, t: str, m=None):
     """None if a generated kernel of window w implements the row on boundary tensor t; else what is missing"""
     members = [g.op_by_name(n) for n in w.ops]
+    if any(not op.roots for op in members):
+        return "indexed and routed leaves require local kernel boundaries"
     if cap.real.mover == "mc":
         if not has_multicast(m):
             return "no NVLink multicast on this machine"
@@ -245,14 +247,10 @@ def limit_window(g: Graph, cap: Cap, w, t: str, m=None):
         if w.n_dots or not all(op.kind in ("rowwise", "elementwise") for op in members):
             return "multicast loads / stores exist in the elementwise / row generator only"
     if cap.side == "in":
-        cons = [op for op in members if t in op.inputs]
         if t in g.params or g.tensors[t].role == "param":
             return "parameters are not absorbed (their layout is a residency choice)"
         if cap.pattern == "all_gather":
-            a_side = any(op.kind == "einsum" and _n_dots(op) and op.inputs[0] == t and gemm_natural(g, op) for op in cons)
-            prologue = w.n_dots > 0 and all(op.kind in ("rowwise", "elementwise") for op in cons)
-            if not (a_side or prologue):
-                return "staged waits exist on a GEMM's row operand (directly or through an elementwise / rowwise prologue)"
+            # The constructed LOAD and its port decide whether these leading rows can be read or awaited.
             return None
         if cap.mode == "rfold":
             from autokernel.mesh.partial import coupled_stat
@@ -264,7 +262,7 @@ def limit_window(g: Graph, cap: Cap, w, t: str, m=None):
             except NotImplementedError as e:
                 return str(e)
             return None                              # any consumer: the general generator reads through the peer axis
-        if not all(op.kind in ("rowwise", "elementwise") for op in cons):
+        if not all(op.kind in ("rowwise", "elementwise") for op in members if t in op.inputs):
             return "peer partials are folded by elementwise / rowwise consumers only"
         if cap.real.mover == "mc":
             return None
@@ -283,11 +281,3 @@ def limit_window(g: Graph, cap: Cap, w, t: str, m=None):
     return None
 
 
-def _n_dots(op):
-    if op.kind == "attention":
-        return 2
-    if op.kind == "einsum" and len(op.inputs) >= 2 and op.contract_axes and "fn" not in op.spec:
-        return 1
-    if op.kind == "grouped_einsum":
-        return 1
-    return 0

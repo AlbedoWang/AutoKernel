@@ -34,7 +34,8 @@ class GenProvider:
                  executable=None, general=False, only_general=False):
         """executable(g, kappa, entry) -> bool restricts the result to plans a code generator can emit (end-to-end
         runs); None = the full kernel space (analysis).  general: the general generator (codegen/general.py) is
-        one more implementation of every plan, priced as its own row"""
+        one more implementation of every plan, priced as its own row. Hooked entries always carry a constructed
+        kernel and edge contract."""
         self.executable = executable
         self.general = general or only_general
         self.only_general = only_general      # acceptance harness: every window through the general engine only
@@ -50,18 +51,24 @@ class GenProvider:
         self.none = 0
 
     def price(self, g, k):
+        from autokernel.mesh.ir import Illegal
+
         if not self.general and "peer" in (k.modes or {}).values():
             return None
         t0 = time.time()
         self.calls += 1
-        req = request_from_ops(g, list(k.window.ops), k.tilings, hooks=k.hooks, modes=k.modes, chunks=k.chunks,
-                              budget=self.budget)
-        ps = plan_kernels(req, g, self.m, None, variant_store=self.vstore, prices=self.prices, arch_name=self.arch,
-                          tilings=k.tilings, quick=self.quick, cache=self.cache, stats=False, warp=self.general)
-        if self.executable is None and not self.general:
-            e = ps.best("gen")
+        try:
+            req = request_from_ops(g, list(k.window.ops), k.tilings, hooks=k.hooks, modes=k.modes, chunks=k.chunks,
+                                  budget=self.budget)
+            ps = plan_kernels(req, g, self.m, None, variant_store=self.vstore, prices=self.prices, arch_name=self.arch,
+                              tilings=k.tilings, quick=self.quick, cache=self.cache, stats=False, warp=self.general)
+        except Illegal:
+            e = None
         else:
-            e = self._best_executable(g, k, ps)
+            if self.executable is None and not self.general and not k.hooks:
+                e = ps.best("gen")
+            else:
+                e = self._best_executable(g, k, ps)
         self.secs += time.time() - t0
         if e is None:
             self.none += 1
