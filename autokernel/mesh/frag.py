@@ -180,6 +180,7 @@ def xfer_frag(g, tensor, src, dst, real, p_seg, cons_segs, phases, periodic=Fals
     elif not tr.identity:
         import math
         from autokernel.mesh.ir import DTYPE_BYTES
+        from autokernel.mesh.shapes import tile_shape
         from autokernel.mesh.transfer import execution_spec
         from autokernel.runtime.alloc import _ceil
         execution = tuple(execution_spec(g, tr, rank, program=steps) for rank in range(g.mesh.world))
@@ -189,7 +190,8 @@ def xfer_frag(g, tensor, src, dst, real, p_seg, cons_segs, phases, periodic=Fals
                 sizes[name, dtype] = max(sizes.get((name, dtype), 0), math.prod(shape))
         allocations = tuple((name, (size,), dtype, "local") for (name, dtype), size in sorted(sizes.items()))
         execution = tuple(json.loads(json.dumps(execution)))
-        args += [("execution", execution), ("allocations", allocations)]
+        dest = ("dst", tile_shape(g, dst), g.tensors[tensor].dtype, "local")
+        args += [("execution", execution), ("allocations", (dest, *allocations))]
         lifetime = ("seg", min((*place.issue, place.seg)), max((*place.issue, place.seg)))
         buffers += tuple(BufferSpec(name, _ceil(math.prod(shape) * DTYPE_BYTES[dtype]), space, lifetime)
                          for name, shape, dtype, space in allocations)

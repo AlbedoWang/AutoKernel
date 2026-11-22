@@ -163,18 +163,9 @@ def produced_layout(g: Graph, asg: Assignment, op, o: str) -> Layout:
     return layout_of(g, o, t, "out", merge_site=sr.merge_site if sr is not None else None)
 
 
-def derive_transfers(g: Graph, asg: Assignment):
-    """Bind selected transfers; derive only the legacy or not-yet-constructed edges and their consumers."""
-    from autokernel.mesh.recompute import for_assignment
-    g = for_assignment(g, asg)
-    seq = order(g)
-    from autokernel.mesh.egraph import optional_ops
-    inactive = optional_ops(g) & asg.folded
-    pos = {n: i for i, n in enumerate(seq)}
+def _saved_transfers(g, asg):
     selected = {}
     pushed = {}
-    op_frags = {n: f for f in asg.frags if f.kind == "op" for n in f.key}
-    pos.update({n: f.place.seg for n, f in op_frags.items() if f.body.impl in ("gen", "program")})
     for frag in asg.frags:
         if frag.kind != "xfer":
             continue
@@ -200,6 +191,64 @@ def derive_transfers(g: Graph, asg: Assignment):
         if key in selected:
             raise Illegal(f"duplicate selected transfer {key}")
         selected[key] = tr
+    return selected, pushed
+
+
+def bind_transfers(g: Graph, asg: Assignment):
+    """Bind complete saved fragments to consumers. None indicates an assignment needing legacy construction."""
+    if not asg.segments or not asg.frags:
+        return None
+    ops = [f for f in asg.frags if f.kind == "op"]
+    covered = {name for f in ops for name in f.key}
+    if ({s["op"] for s in asg.segments} - asg.folded - covered
+            or any(set(k["ops"]) - covered for k in getattr(asg, "kernels", ()) or ())
+            or any(f.steps is not None and f.steps.source == "serial" and not any(b.name == "work:0" for b in f.buffers)
+                   for f in ops)):
+        return None
+    selected, pushed = _saved_transfers(g, asg)
+    materialized = set(asg.input_layouts.items()) | set(asg.resident.items())
+    materialized.update((p.tensor, pushed[p.tensor].dst if p.tensor in pushed else p.layout)
+                        for f in ops for p in f.outs)
+
+    def consume(t, layout, mode, phase, consumer):
+        tr = selected.get((t, phase, str(layout), mode))
+        if tr is None and phase == "bwd":
+            kept = selected.get((t, "fwd", str(layout), mode))
+            if kept is not None and kept.keep:
+                tr = kept
+        if t in pushed:
+            pushed[t].consumers.append(consumer)
+        if tr is not None:
+            tr.consumers.append(consumer)
+            return True
+        return not mode and (t, layout) in materialized
+
+    for f in ops:
+        state = asg.segments[f.place.seg]
+        for p in f.ins:
+            if not consume(p.tensor, p.layout, "" if p.mode == "mat" else p.mode, state["phase"], state["op"]):
+                return None
+    for t, lay in asg.output_layouts.items():
+        prod = g.producer(t)
+        if prod is not None and not consume(t, lay, "", prod.phase, f"out:{t}"):
+            return None
+    for t, tr in pushed.items():
+        if not tr.consumers or t in g.outputs and t not in asg.output_layouts:
+            tr.consumers.append(f"out:{t}")
+    return [*pushed.values(), *selected.values()]
+
+
+def derive_transfers(g: Graph, asg: Assignment):
+    """Derive legacy assignments' transfers and bind those already saved as fragments."""
+    from autokernel.mesh.recompute import for_assignment
+    g = for_assignment(g, asg)
+    seq = order(g)
+    from autokernel.mesh.egraph import optional_ops
+    inactive = optional_ops(g) & asg.folded
+    pos = {n: i for i, n in enumerate(seq)}
+    op_frags = {n: f for f in asg.frags if f.kind == "op" for n in f.key}
+    pos.update({n: f.place.seg for n, f in op_frags.items() if f.body.impl in ("gen", "program")})
+    selected, pushed = _saved_transfers(g, asg)
     out_layout = {}
     for n in seq:
         if n in inactive:

@@ -19,9 +19,9 @@ import math
 
 from autokernel.runtime.plan import Buffer, Plan, Task
 from autokernel.runtime.shapes import axis_dim, local_shape, routing_meta
-from autokernel.mesh.ir import Graph, Layout, layout_of
+from autokernel.mesh.ir import Graph, Illegal, Layout, layout_of
 from autokernel.mesh.placement import xfer_place
-from autokernel.mesh.schedule import Assignment, Transfer, derive_transfers, effective_tiling, order, produced_layout, split_phases
+from autokernel.mesh.schedule import Assignment, Transfer, bind_transfers, derive_transfers, effective_tiling, order, produced_layout, split_phases
 from autokernel.search.export import layout_from_json
 
 DT = {"bf16": "bf16", "fp32": "fp32", "fp16": "fp16", "int32": "int32", "int64": "int64"}
@@ -33,7 +33,7 @@ def _lead_axis_of(g, t):
 
 
 class Lowering:
-    def _init_base(self, g: Graph, asg: Assignment):
+    def _init_base(self, g: Graph, asg: Assignment, require_fragments=False):
         from autokernel.mesh.recompute import for_assignment
         g = for_assignment(g, asg)
         self.g, self.asg = g, asg
@@ -41,7 +41,12 @@ class Lowering:
         self.S = len(self.seq)
         if asg.segments and list(asg.segments) != [dict(idx=i, op=n, phase=g.op_by_name(n).phase) for i, n in enumerate(self.seq)]:
             raise ValueError("exported segment map differs from the execution graph")
-        self.trs = split_phases(g, derive_transfers(g, asg), asg)
+        self.trs = bind_transfers(g, asg)
+        self.constructed = self.trs is not None
+        if not self.constructed:
+            if require_fragments:
+                raise Illegal("assembly requires complete saved operation and transfer fragments")
+            self.trs = split_phases(g, derive_transfers(g, asg), asg)
         self.op_frags = {f.key[0]: f for f in asg.frags if f.kind == "op"}
         from autokernel.mesh.frag import _serial_work
         for name, frag in self.op_frags.items():
@@ -159,13 +164,19 @@ class Lowering:
         live = live_segments(stage, frag.place, self.S)
         out, = frag.outs
         bid = f"X:{out.tensor}@{out.layout}#{c0}"
+        dest = next((a for a in call.get("allocations", ()) if a[0] == "dst"), None)
         if frag.body.impl == "lam_ag":
             self.edge_buffer(frag, "dst", bid, (issue, max(live)), "staging")
         else:
-            b = self.buf(bid, out.tensor, out.layout, issue, max(live), "staging")
-            if b.nbytes != stage.bytes:
+            if dest is not None:
+                _, shape, dtype, space = dest
+                b = self.bufs[bid] = Buffer(bid, shape, dtype, (issue, max(live)), "staging",
+                                           space, layout=str(out.layout), tensor=out.tensor)
+            else:
+                b = self.buf(bid, out.tensor, out.layout, issue, max(live), "staging")
+                b.space = stage.space
+            if b.nbytes != stage.bytes or b.space != stage.space:
                 raise RuntimeError(f"{bid}: arena size {b.nbytes} differs from fragment declaration {stage.bytes}")
-            b.space = stage.space
         self.touch(sb, c0)
         args = dict(src=sb, dst=bid, tensor=out.tensor, frag=frag_to_json(frag), desc=T.describe())
         if source_view:
@@ -705,11 +716,21 @@ class Lowering:
             if tr.tensor in self.g.outputs:
                 self.out_buffers[tr.tensor] = bid
 
+    def _saved_inputs(self, key, phase):
+        return [tr for tr in self.tr_by_dst.get(key, ()) if tr.frag is not None and (tr.phase == phase or tr.keep)]
+
+    def _absorbed_edge(self, port, phase):
+        if port[2]:
+            saved = self._saved_inputs(port, phase)
+            if saved:
+                from autokernel.mesh.frag import frag_to_json
+                return frag_to_json(saved[0].frag)
+        return None
+
     def _holder_for_base(self, t, lay, seg, phase, mode=""):
         """(buffer id, task id, view spec) giving tensor t in layout lay at segment seg of an op in `phase`"""
         key = (t, lay, mode)
-        frozen = [tr for tr in self.tr_by_dst.get(key, ()) if tr.frag is not None
-                  and (tr.phase == phase or tr.keep)]
+        frozen = self._saved_inputs(key, phase)
         if frozen and not frozen[0].identity and seg not in frozen[0].frag.place.live:
             raise RuntimeError(f"selected transfer {t}@{lay} does not cover segment {seg} ({phase})")
         if frozen and frozen[0].frag.digest in self.bound_transfers:
@@ -751,6 +772,8 @@ class Lowering:
                 return bid, tid, {}
             bid, tid, _, _ = self.transfer(tr)
             return bid, tid, {}
+        if self.constructed:
+            raise Illegal(f"{t}@{lay}: no saved binding for segment {seg} ({phase})")
         # free views of an existing holder
         for (tt, hl, hm), (bid, tid, avail, ph) in list(self.holders.items()):
             if mode or hm or tt != t or avail > seg or not (ph == "all" or ph == phase):
@@ -821,6 +844,8 @@ class Lowering:
             frag = self.op_frags.get(n)
             if frag is not None:
                 modes = {p.tensor: p.mode for p in frag.ins if p.mode != "mat"}
+            elif self.constructed:
+                raise Illegal(f"{n}: missing saved operation fragment")
             pushed = any(tr.producer == n for tr in self.pending_pushes)
             if frag is not None and pushed and frag.body.impl != "tgemm_push" \
                     and not (frag.steps is not None and frag.steps.source == "scatter"):
@@ -836,13 +861,18 @@ class Lowering:
                                    getattr(sr, "mover", "nccl") if sr else "nccl")
             if frag is not None and frag.place.seg != s:
                 raise ValueError(f"{n}: constructed library fragment has a different segment")
-            inputs = {p.tensor: p.layout for p in frag.ins} if frag is not None else {}
+            inputs = ({p.tensor: p.layout for p in frag.ins} if frag is not None else
+                      {t: layout_of(g, t, til, "in") for t in op.inputs})
             outputs = {p.tensor: p.layout for p in frag.outs} if frag is not None else {}
             shapes = {t: (shp, dt) for t, shp, dt in dict(frag.body.args)["outputs"]} if frag is not None else {}
-            ins, views, deps = {}, {}, []
+            ins, views, deps, input_edges = {}, {}, [], {}
             for t in op.inputs:
-                lay = inputs[t] if frag is not None else layout_of(g, t, til, "in")
-                bid, tid, view = self.holder_for(t, lay, s, op.phase, modes.get(t, ""))
+                lay = inputs[t]
+                mode = modes.get(t, "")
+                bid, tid, view = self.holder_for(t, lay, s, op.phase, mode)
+                edge = self._absorbed_edge((t, lay, mode), op.phase)
+                if edge is not None:
+                    input_edges[t] = edge
                 ins[t] = bid
                 if view:
                     views[t] = view
@@ -865,6 +895,8 @@ class Lowering:
                 outs[o] = bid
                 self.holders[(o, lay, "")] = (bid, f"O:{n}", s, "all")
             args = dict(op=n, ins=ins, outs=outs, views=views)
+            if input_edges:
+                args["input_edges"] = input_edges
             if frag is not None:
                 from autokernel.mesh.frag import frag_to_json
                 args["frag"] = frag_to_json(frag)
@@ -873,7 +905,7 @@ class Lowering:
             if op.kind in ("attention", "attention_bwd"):
                 # the leaf needs the operand layouts: a sequence-sharded causal attention with replicated K/V
                 # computes its rows' causal pieces against the full keys (context-parallel leaf)
-                lays = inputs if frag is not None else {t: layout_of(g, t, til, "in") for t in op.inputs}
+                lays = inputs
                 args["lays"] = {t: str(lay) for t, lay in lays.items()}
                 if len(g.mesh.dims) > 1:
                     from autokernel.search.export import layout_to_json
@@ -909,10 +941,10 @@ class Lowering:
                                        calib_key=f"serial:{op.kind}:{til.describe()}:{args['step_real']['route']}"
                                                  f"/{args['step_real']['merge_site']}" + (":ce" if args.get("ce") else ":nccl") + (":push" if args.get("ce_push") else "")))
                 continue
-            rread_in = [t for t in op.inputs if ins[t] == self.rread.get((t, layout_of(g, t, til, "in"), modes.get(t, "")), {}).get("own")]
+            rread_in = [t for t in op.inputs if ins[t] == self.rread.get((t, inputs[t], modes.get(t, "")), {}).get("own")]
             if rread_in:
                 t0 = rread_in[0]
-                rd = self.rread[(t0, layout_of(g, t0, til, "in"), modes.get(t0, ""))]
+                rd = self.rread[(t0, inputs[t0], modes.get(t0, ""))]
                 if op.kind == "rowwise" and op.spec.get("fn") == "rmsnorm" and op.inputs[0] == t0:
                     args.update(trowwise=dict(own=rd["own"], extra=rd.get("extra", []), flags=rd["flags"], sync=rd.get("sync", "memop")))
                     for e in rd.get("extra", []):
@@ -921,11 +953,10 @@ class Lowering:
                                            calib_key=f"trowwise:{til.describe()}:rread:{rd.get('sync', 'memop')}"))
                     continue
                 raise RuntimeError(f"{n}: remote-read partials are only consumed by an rmsnorm kernel")
-            streamed_in = [t for t in op.inputs
-                           if ins[t] == self.streamed.get((t, layout_of(g, t, til, "in"), modes.get(t, "")), {}).get("stg")]
+            streamed_in = [t for t in op.inputs if ins[t] == self.streamed.get((t, inputs[t], modes.get(t, "")), {}).get("stg")]
             if streamed_in:
                 t0 = streamed_in[0]
-                sd = self.streamed[(t0, layout_of(g, t0, til, "in"), modes.get(t0, ""))]
+                sd = self.streamed[(t0, inputs[t0], modes.get(t0, ""))]
                 from autokernel.search.caps import gemm_natural
                 can_fuse = gemm_natural(g, op) and op.inputs[0] == t0 and not views.get(t0) and len(streamed_in) == 1
                 if sd.get("steps") and not can_fuse:
@@ -938,6 +969,8 @@ class Lowering:
                     args.update(program="gather", G=sd["stg"], chunks=sd["chunks"], block_rows=sd["block_rows"],
                                 static=sd["static"], edge=sd["edge"], barrier_workspace=sd["barrier_workspace"])
                     if frag is None or frag.steps is None:
+                        if self.constructed:
+                            raise Illegal(f"{n}: saved gather is missing its work program")
                         from autokernel.mesh.frag import _step_work, frag_from_json, frag_to_json, op_frag
                         frag = _step_work(g, frag or op_frag(g, (n,), {n: til}, {}), frag_from_json(sd["edge"]))
                         args["frag"] = frag_to_json(frag)
@@ -971,6 +1004,8 @@ class Lowering:
                     deps = [d for d in deps if d != sd["last_task"]] + ([sd["first_task"]] if sd["first_task"] else [])
                     from autokernel.mesh.frag import _template_gemm, frag_to_json, op_frag
                     if frag is None or frag.body.impl != "tgemm":
+                        if self.constructed:
+                            raise Illegal(f"{n}: saved staged input is missing its template")
                         from autokernel.price.machine import load
                         machine, _ = load()
                         frag = op_frag(g, (n,), {n: til}, {t0: f"stream:{sd['chunks']}"}, _template_gemm(g, op, til, machine))
@@ -1019,8 +1054,8 @@ class Lowering:
         return Plan(g.key(), g.mesh.world, segs, list(self.bufs.values()), self.tasks, checks)
 
     # ---- generated kernels and persistent programs
-    def __init__(self, g, asg):
-        self._init_base(g, asg)
+    def __init__(self, g, asg, require_fragments=False):
+        self._init_base(g, asg, require_fragments=require_fragments)
         self.kern = {}
         # Legacy records did not export Cand.seg and recorded every window at its first member.
         # Adapt them without changing the caller's assignment; new records preserve the solver's placement.
@@ -1126,12 +1161,15 @@ class Lowering:
         frag = k.get("frag")
         phase = g.op_by_name(k["anchor"]).phase
         ins, deps, rread, views, staged = {}, [], {}, {}, None
-        mc_in, mc_out, peer_folded, peer_rows = {}, {}, [], {}
+        mc_in, mc_out, peer_folded, peer_rows, input_edges = {}, {}, [], {}, {}
         for t, lj in k["ins"].items():
             lay = layout_from_json(t, lj)
             mode = k.get("modes", {}).get(t, "") if frag is not None else (self.asg.modes or {}).get(k["anchor"], {}).get(t, "")
             port = (t, lay, mode)
             bid, tid, view = self._holder_for_base(t, lay, s, phase, mode)
+            edge = self._absorbed_edge(port, phase)
+            if edge is not None:
+                input_edges[t] = edge
             if mode == "peer":
                 peer_rows[t] = self.peer_rows[port]
             if str(k.get("modes", {}).get(t, "")).startswith("stream:"):
@@ -1224,6 +1262,8 @@ class Lowering:
                     staged=staged)
         if peer_rows:
             args["peer_rows"] = peer_rows
+        if input_edges:
+            args["input_edges"] = input_edges
         if frag is not None:
             from autokernel.mesh.frag import frag_to_json
             args["frag"] = frag_to_json(frag)
@@ -1269,6 +1309,9 @@ class Lowering:
         if s != self._walk_seg:
             self._walk_seg = s
             self.emit_until(s)
+        frag = self.op_frags.get(op.name)
+        if frag is not None:
+            return dict(frag.body.args)["tiling"]
         return effective_tiling(g, a, op)
 
     def run(self):
@@ -1284,6 +1327,11 @@ class Lowering:
         if missing:
             raise RuntimeError(f"kernel windows never reached by the walk: {missing}")
         return plan
+
+
+def assemble(g, asg) -> Plan:
+    """Instantiate an assignment whose selected computation and transfer fragments are complete."""
+    return Lowering(g, asg, require_fragments=True).run()
 
 
 def lower(g, asg, pred_us=0.0, pred_peak=0.0, meta=None) -> Plan:
