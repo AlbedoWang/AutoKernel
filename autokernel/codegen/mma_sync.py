@@ -210,6 +210,13 @@ def match(stage, program, shapes, uses, index, threads):
     selected = match_contraction(stage, program, shapes, uses, index, staged=True, prologue=True)
     if selected is None:
         return None
+    # cp.async moves eight BF16 elements from the physical row, including any slice offset.
+    for load in (st for st in stage.body if st.op == "LOAD"):
+        axes = load.attr["axes"]
+        storage = load.attr.get("storage", axes)
+        if (program.kg.axes[storage[-1]] % 8
+                or (load.attr.get("part") == axes[-1] and load.attr.get("offset", 0) % 8)):
+            return None
     regs = 48 + sum(8 * math.ceil((d["mp"] // 16) * (d["np"] // 16) / (threads // 32)) for d in selected["dots"])
     if "prologue" in selected:
         pre = selected["prologue"]
@@ -428,16 +435,19 @@ def emit_stage(em, selected, stage, ctx, start, ind):
     for layout in selected["loads"]:
         load = flat[layout["load"]]
         axes = load.attr["axes"]
+        storage = load.attr.get("storage", axes)
+        part, part_offset = load.attr.get("part"), load.attr.get("offset", 0)
         cp, rp = layout["cp"], layout["rp"]
         shape = em.shape[load.out.name]
         coord = coordinates(layout["row_axes"], shape, "row")
         coord.update(coordinates(layout["col_axes"], shape, "ch * 8"))
         coord.update(batch_indices)
         offset, gst = [], 1
-        for a in reversed(axes):
+        for a, physical in zip(reversed(axes), reversed(storage)):
             base = em.offset_var(a, prefetch_ctx)
-            offset.append(f"({base} + {coord[a]}) * {gst}LL")
-            gst *= em.sizes[a]
+            shift = f" + {part_offset}" if a == part and part_offset else ""
+            offset.append(f"({base} + {coord[a]}{shift}) * {gst}LL")
+            gst *= em.sizes[physical]
         em.emit(f"for (int i = threadIdx.x; i < {rp * cp // 8}; i += {em.nt}) {{", ind + 2)
         em.emit(f"const int row = i / {cp // 8}, ch = i % {cp // 8};", ind + 3)
         em.emit(f"const bool valid = row < {layout['rows']} && ch * 8 < {layout['cols']};", ind + 3)

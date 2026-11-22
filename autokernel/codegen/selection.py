@@ -295,7 +295,7 @@ def select(program):
     if program.cluster_m > 1:
         raise Unsupported("M clusters require a fitting T1 tile with paired M rows")
     contractions = tuple(c for s in _stages(program)
-                         if dense_cover(c := match_mma_sync(s, program, shapes, uses, index, threads)))
+                         if (c := match_mma_sync(s, program, shapes, uses, index, threads)) is not None)
     contraction_threads = threads
     if len(contractions) == len(program.stages) == 1:
         contraction, = contractions
@@ -307,7 +307,7 @@ def select(program):
             contraction_threads = min(threads, 32 * max(dot["np"] // 16 for dot in dots))
             if contraction_threads != threads and contraction.get("row_stats"):
                 resized = match_mma_sync(program.stages[0], program, shapes, uses, index, contraction_threads)
-                if not dense_cover(resized):
+                if resized is None:
                     contraction_threads = threads
                 else:
                     contractions = (resized,)
