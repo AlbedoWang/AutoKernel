@@ -45,11 +45,14 @@ def _specs(wd, op):
     k = Kappa(w, {op: Tiling("mesh", op, ())}, {}, {})
     e = GenProvider(m, executable=any_skeleton_executable).price(g, k)
     if e is None:
-        return g, None, None, None
+        return g, None, None, None, None
     skel = codegen_spec(g, k, e)
     gen = general_codegen_spec(g, k, e)
-    rec = lambda ks: (ks[0], _codegen_record(e.plan.kg, w.ops, *ks)) if ks is not None else None   # noqa: E731
-    return g, e.plan.kg, rec(skel), rec(gen)
+    rec = lambda ks, x=e: (ks[0], _codegen_record(x.plan.kg, w.ops, *ks)) if ks is not None else None   # noqa: E731
+    # the general engine's own best plan for the window (its tiles; a skeleton may re-tile internally)
+    best = GenProvider(m, only_general=True).price(g, k)
+    own = rec(best.codegen, best) if best is not None and getattr(best, "codegen", None) else None
+    return g, e.plan.kg, rec(skel), rec(gen), own
 
 
 def _run(shim, torch, g, kg, record, seed, iters, warmup):
@@ -133,28 +136,32 @@ def main():
             for i, (wd, op) in enumerate(cases):
                 row = dict(skeleton=skeleton, workload=wd, op=op, t=time.time())
                 try:
-                    g, kg, skel, gen = _specs(wd, op)
+                    g, kg, skel, gen, own = _specs(wd, op)
                     if skel is None or skel[0] != skeleton:
                         row.update(status="NO_SKELETON_PLAN", got=skel and skel[0])
-                    elif gen is None:
-                        row.update(status="NO_GENERAL_SPEC")
                     else:
                         res = {}
-                        for name, (kind, record) in (("skeleton", skel), ("general", gen)):
-                            rels, us = _run(shim, torch, g, kg, record, i, args.iters, args.warmup)
+                        for name, ks in (("skeleton", skel), ("general", gen), ("general_best", own)):
+                            if ks is None:
+                                continue
+                            rels, us = _run(shim, torch, g, kg, ks[1], i, args.iters, args.warmup)
                             ok = all(r <= 2 * rb + 1e-3 for r, rb in rels.values())
                             res[name] = dict(us=us, rels=rels, g1=ok)
-                        ratio = res["general"]["us"] / res["skeleton"]["us"]
-                        status = ("OK" if ratio <= args.tol else "SLOWER") if all(v["g1"] for v in res.values()) else "G1_FAIL"
-                        row.update(status=status, ratio=ratio, **res)
+                        best = min((res[n]["us"] for n in ("general", "general_best") if n in res), default=None)
+                        if best is None:
+                            row.update(status="NO_GENERAL_SPEC", **res)
+                        else:
+                            ratio = best / res["skeleton"]["us"]
+                            status = ("OK" if ratio <= args.tol else "SLOWER") if all(v["g1"] for v in res.values()) else "G1_FAIL"
+                            row.update(status=status, ratio=ratio, **res)
                 except Exception as ex:  # noqa: BLE001
                     row.update(status=f"ERROR {type(ex).__name__}: {str(ex)[:200]}")
                 bad += row["status"] != "OK"
                 f.write(json.dumps(row, default=str) + "\n")
                 f.flush()
                 print(f"PARITY {skeleton:7s} {op:8s} {json.dumps(wd.get('shape') or wd.get('sizes'))[:70]:70s} {row['status']:16s} "
-                      + (f"skel {row['skeleton']['us']:9.2f} us  general {row['general']['us']:9.2f} us  x{row['ratio']:.2f}"
-                         if "ratio" in row else ""), flush=True)
+                      + " ".join(f"{n} {row[n]['us']:9.2f} us" for n in ("skeleton", "general", "general_best") if n in row)
+                      + (f"  x{row['ratio']:.2f}" if "ratio" in row else ""), flush=True)
     print("PARITY", "PASS" if not bad else f"{bad} not at parity", flush=True)
     sys.exit(0)
 
