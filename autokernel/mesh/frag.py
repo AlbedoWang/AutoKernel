@@ -134,12 +134,16 @@ def xfer_frag(g, tensor, src, dst, real, p_seg, cons_segs, phases, periodic=Fals
                     frozenset(), (("mesh", g.mesh.dims), ("dtype", g.tensors[tensor].dtype)))
     ins = [Port(src.tensor, src)]
     args = [("transfer", tr), ("stream", "comm" if real.kind == "async" else "sm")]
-    if tr.merge == "lse" and tr.merge_dims:
+    # Checking an aliased output still reads the original producer's statistic.
+    checked_alias = (real.kind == "ident" and tr.pattern == "identity" and not tr.embed
+                     and src.tensor != tensor and tensor in g.outputs and src.per_unit == dst.per_unit)
+    if checked_alias or (tr.merge == "lse" and tr.merge_dims):
         try:
             stat_layout = _statistic_layout(g, src.tensor, src)
             if stat_layout is not None:
                 ins.append(Port(stat_layout.tensor, stat_layout))
-                args.append(("lse_pos", tuple(stat_dims(g, tensor, stat_layout.tensor))))
+                if not checked_alias:
+                    args.append(("lse_pos", tuple(stat_dims(g, tensor, stat_layout.tensor))))
         except NotImplementedError as error:
             raise Illegal(str(error)) from error
         producer = g.producer(src.tensor)

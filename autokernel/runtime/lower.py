@@ -798,6 +798,11 @@ class Lowering:
                     raise Illegal(f"selected source {tr.src.tensor}@{tr.src} missing at segment {seg} ({phase})")
                 bid, tid, _, _ = held
                 view = {}
+            for stat in tr.frag.ins[1:]:
+                held = self.sources.get((stat.tensor, stat.layout, ""))
+                if held is None or held[2] > seg or not self._valid(held, phase):
+                    raise Illegal(f"{t}: selected output statistic {stat.tensor}@{stat.layout} is unavailable")
+                self.touch(held[0], seg)
             if tr.src != lay:
                 from autokernel.search.export import layout_to_json
                 if "views" in dict(tr.frag.body.args):
