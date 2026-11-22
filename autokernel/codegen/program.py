@@ -10,7 +10,7 @@ import hashlib
 import os
 import re
 
-from autokernel.codegen.general import GEN, NT, engine_source
+from autokernel.codegen.general import GEN, NT, engine_source, parameter_source
 
 
 def body_source(P, i, storage=None, src_modes=None, dst_modes=None):
@@ -20,12 +20,18 @@ def body_source(P, i, storage=None, src_modes=None, dst_modes=None):
     return s, head, em
 
 
-def wrap_source(src, fn, i):
+def wrap_source(src, fn, i, params=None):
     """a general-engine kernel source (kernel function `fn`) as namespace b<i> with a device body(p, u)"""
     head, rest = [], []
     for ln in src.splitlines():
         (head if ln.startswith("#include") else rest).append(ln)
     text = "\n".join(rest)
+    if params is not None and "static int ak_make_params(" not in text:
+        # Saved sources predate the shared constructor but carry the same AkP layout and binding record.
+        anchor = "__device__ __noinline__ void body(const AkP& p, int u_arg) {"
+        if anchor not in text:
+            anchor = 'extern "C" __global__'
+        text = text.replace(anchor, parameter_source(*params) + "\n" + anchor, 1)
     if "__device__ __noinline__ void body(const AkP& p, int u_arg) {" in text:
         # Current emitter exposes its unit body directly; the program supplies the scheduler.
         text = text.split('\nextern "C" __global__', 1)[0]
@@ -58,7 +64,7 @@ def program_source(bodies, name):
     parts, heads, ems = [], [], []
     for i, b in enumerate(bodies):
         if isinstance(b, dict):
-            s, h = wrap_source(b["src"], b["fn"], i)
+            s, h = wrap_source(b["src"], b["fn"], i, (len(b["inputs"]), len(b["outputs"]), b.get("nbase", 2)))
             em = _SpecEm(b)
         else:
             P, sto, sm, dm = b
@@ -73,7 +79,15 @@ def program_source(bodies, name):
     nb = len(bodies)
     cases = "\n".join(f"        case {i}: b{i}::body(*(const b{i}::AkP*)args[{i}], u); break;" for i in range(nb))
     smem = max(em.smem for em in ems)
-    src = "\n".join(heads) + "\n#include <stdint.h>\n" + "\n".join(parts) + f"""
+    pack_cases = "\n".join(f"""    case {i}: {{
+      if (size != sizeof(b{i}::AkP)) return (int)cudaErrorInvalidValue;
+      b{i}::AkP p;
+      int rc = b{i}::ak_make_params(p, ptrs, base, nbase);
+      if (rc) return rc;
+      memcpy(out, &p, sizeof(p));
+      return 0;
+    }}""" for i in range(nb))
+    src = "\n".join(heads) + "\n#include <stdint.h>\n#include <cstring>\n" + "\n".join(parts) + f"""
 struct AkTask {{ int body, u0, u1, nwait, wait_off, nsig, sig_off, nrem, rem_off, pad0, pad1, pad2; }};
 __device__ __forceinline__ unsigned akp_ld_acquire(const unsigned* p) {{
   unsigned v; asm volatile("ld.acquire.gpu.global.u32 %0, [%1];" : "=r"(v) : "l"(p) : "memory"); return v; }}
@@ -161,6 +175,13 @@ extern "C" __attribute__((visibility("default"))) int {name}_param_sizes(int* ou
 {chr(10).join(f"  out[{i}] = (int)sizeof(b{i}::AkP);" for i in range(nb))}
   return {nb};
 }}
+extern "C" __attribute__((visibility("default"))) int {name}_pack(int body, void* out, size_t size,
+    const unsigned long long* ptrs, const long long* base, int nbase) {{
+  switch (body) {{
+{pack_cases}
+    default: return (int)cudaErrorInvalidValue;
+  }}
+}}
 """
     return src, ems, smem
 
@@ -192,6 +213,10 @@ class ProgramKernel:
         sizes = (ctypes.c_int * 64)()
         getattr(L, f"{self.name}_param_sizes")(sizes)
         self.param_sizes = [sizes[i] for i in range(len(prog.bodies))]
+        self.pack = getattr(L, f"{self.name}_pack")
+        self.pack.argtypes = [ctypes.c_int, ctypes.c_void_p, ctypes.c_size_t, ctypes.POINTER(ctypes.c_ulonglong),
+                              ctypes.POINTER(ctypes.c_longlong), ctypes.c_int]
+        self.pack.restype = ctypes.c_int
         self.prog, self.ems, self.smem, self.L, self.ct = prog, ems, smem, L, ctypes
         self.tables = None
 
@@ -231,7 +256,12 @@ class ProgramKernel:
             self._keep += [ws, cnt]
             ptrs = [ins[n].data_ptr() for n in em.inputs] + [outs[n].data_ptr() for n in em.outputs] + [ws.data_ptr(), cnt.data_ptr()]
             words = adapter_words(em.inputs, em.outputs, src, dst, err)
-            blobs.append(_pack_akp(em, ptrs, words, self.param_sizes[bi]))
+            raw = self.ct.create_string_buffer(self.param_sizes[bi])
+            pointers = (self.ct.c_ulonglong * (len(ptrs) + len(words)))(*ptrs, *words)
+            rc = self.pack(bi, raw, len(raw), pointers, None, 0)
+            if rc:
+                raise RuntimeError(f"program body {bi}: parameter construction returned {rc}")
+            blobs.append(raw.raw)
         if storage is None:
             dev_blobs = [torch.tensor(list(b), dtype=torch.uint8, device=device) for b in blobs]
             self.args = torch.tensor([b.data_ptr() for b in dev_blobs], dtype=torch.int64, device=device)
@@ -269,32 +299,3 @@ def _param_size(em):
     return 56 * (max(1, len(em.inputs)) + max(1, len(em.outputs))) + 32 + 8 * max(2, 2 * em.nmask)
 
 
-def _pack_akp(em, ptrs, words, size):
-    """the bytes of one body's AkP: the same field order as the engine's struct (in, out, ws, cnt, base, src, dst, err,
-    rot), natural alignment (every field 8 bytes except the int fields of AkSrc / AkDst)"""
-    import struct
-    ni, no = len(em.inputs), len(em.outputs)
-    nb = max(2, 2 * em.nmask)
-    b = bytearray()
-    ins, outs = ptrs[:ni], ptrs[ni:ni + no]
-    ws, cnt = ptrs[ni + no], ptrs[ni + no + 1]
-    for x in ins + [0] * (max(1, ni) - ni):
-        b += struct.pack("<Q", x)
-    for x in outs + [0] * (max(1, no) - no):
-        b += struct.pack("<Q", x)
-    b += struct.pack("<QQ", ws, cnt)
-    b += struct.pack("<" + "q" * nb, *([0] * nb))
-    w = list(words)
-    for i in range(max(1, ni)):
-        f = w[7 * i: 7 * i + 7] if i < ni else [0, 0, 0, 1, 1, 0, 1]
-        n, slot = f[6] & 0xffffffff, f[6] >> 32
-        b += struct.pack("<QQQqiiii", f[0], f[1], f[2], f[3], f[4], f[5], n, slot)
-    base = 7 * ni
-    for i in range(max(1, no)):
-        f = w[base + 6 * i: base + 6 * i + 6] if i < no else [0, 0, 0, 1, 0, 1]
-        b += struct.pack("<QQQqiiii", f[0], f[1], f[2], f[3], f[4], f[5], 0, 0)
-    tail = w[base + 6 * no:]
-    b += struct.pack("<Qq", tail[0], tail[1])
-    if len(b) != size:
-        raise RuntimeError(f"AkP packing: {len(b)} bytes vs sizeof {size}")
-    return bytes(b)

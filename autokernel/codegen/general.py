@@ -997,6 +997,7 @@ struct AkSrc {{ const unsigned* flags; const unsigned* epoch; const void* const*
 struct AkDst {{ void* const* peer; unsigned* prog; unsigned* const* peer_prog; long long blk; int self, n, pad0, pad1; }};
 struct AkP {{ const void* in[{max(1, ni)}]; void* out[{max(1, no)}]; float* ws; unsigned* cnt; long long base[{max(2, 2 * self.nmask)}];
              AkSrc src[{max(1, ni)}]; AkDst dst[{max(1, no)}]; unsigned* err; long long rot; }};
+{parameter_source(ni, no, max(2, 2 * self.nmask))}
 __device__ __forceinline__ unsigned ak_ld_acquire(const unsigned* p) {{
   unsigned v; asm volatile("ld.acquire.sys.global.u32 %0, [%1];" : "=r"(v) : "l"(p) : "memory"); return v; }}
 __device__ __forceinline__ void ak_spin_ge(const unsigned* p, unsigned target, unsigned* err) {{
@@ -1056,17 +1057,8 @@ static int ak_dev_ready_{self.name}[64];
 extern "C" __attribute__((visibility("default"))) int {self.name}_launch(const unsigned long long* ptrs, const long long* base, int nbase,
                                                                           int grid, unsigned long long stream) {{
   AkP p;
-  for (int i = 0; i < {ni}; ++i) p.in[i] = (const void*)ptrs[i];
-  for (int i = 0; i < {no}; ++i) p.out[i] = (void*)ptrs[{ni} + i];
-  p.ws = (float*)ptrs[{ni + no}]; p.cnt = (unsigned*)ptrs[{ni + no + 1}];
-  {{ const unsigned long long* a = ptrs + {ni + no + 2};          // adapter records (zeros: local)
-    for (int i = 0; i < {ni}; ++i, a += 7) {{ p.src[i].flags = (const unsigned*)a[0]; p.src[i].epoch = (const unsigned*)a[1];
-      p.src[i].peer = (const void* const*)a[2]; p.src[i].blk = (long long)a[3]; p.src[i].chunks = (int)a[4]; p.src[i].self = (int)a[5];
-      p.src[i].n = (int)(a[6] & 0xffffffffULL); p.src[i].pad = (int)(a[6] >> 32); }}
-    for (int i = 0; i < {no}; ++i, a += 6) {{ p.dst[i].peer = (void* const*)a[0]; p.dst[i].prog = (unsigned*)a[1];
-      p.dst[i].peer_prog = (unsigned* const*)a[2]; p.dst[i].blk = (long long)a[3]; p.dst[i].self = (int)a[4]; p.dst[i].n = (int)a[5]; }}
-    p.err = (unsigned*)a[0]; p.rot = (long long)a[1]; }}
-  for (int i = 0; i < {max(2, 2 * self.nmask)}; ++i) p.base[i] = (base && i < nbase) ? base[i] : 0;
+  int rc = ak_make_params(p, ptrs, base, nbase);
+  if (rc) return rc;
   int dev = 0; cudaGetDevice(&dev);
   if (!ak_dev_ready_{self.name}[dev]) {{
     cudaFuncSetAttribute({self.name}, cudaFuncAttributeMaxDynamicSharedMemorySize, {smem});
@@ -1084,6 +1076,32 @@ extern "C" __attribute__((visibility("default"))) int {self.name}_info(int* smem
 
 
 N_SRC_WORDS, N_DST_WORDS = 7, 6
+
+
+def parameter_source(ni, no, nbase):
+    """The host constructor shared by standalone launchers and persistent-program parameter binding."""
+    return f"""static int ak_make_params(AkP& p, const unsigned long long* ptrs, const long long* base, int nbase) {{
+  p = AkP{{}};
+  for (int i = 0; i < {ni}; ++i) p.in[i] = (const void*)ptrs[i];
+  for (int i = 0; i < {no}; ++i) p.out[i] = (void*)ptrs[{ni} + i];
+  p.ws = (float*)ptrs[{ni + no}]; p.cnt = (unsigned*)ptrs[{ni + no + 1}];
+  const unsigned long long* a = ptrs + {ni + no + 2};
+  for (int i = 0; i < {ni}; ++i, a += {N_SRC_WORDS}) {{
+    p.src[i].flags = (const unsigned*)a[0]; p.src[i].epoch = (const unsigned*)a[1];
+    p.src[i].peer = (const void* const*)a[2]; p.src[i].blk = (long long)a[3];
+    p.src[i].chunks = (int)a[4]; p.src[i].self = (int)a[5];
+    p.src[i].n = (int)(a[6] & 0xffffffffULL); p.src[i].pad = (int)(a[6] >> 32);
+  }}
+  for (int i = 0; i < {no}; ++i, a += {N_DST_WORDS}) {{
+    p.dst[i].peer = (void* const*)a[0]; p.dst[i].prog = (unsigned*)a[1];
+    p.dst[i].peer_prog = (unsigned* const*)a[2]; p.dst[i].blk = (long long)a[3];
+    p.dst[i].self = (int)a[4]; p.dst[i].n = (int)a[5];
+  }}
+  p.err = (unsigned*)a[0]; p.rot = (long long)a[1];
+  for (int i = 0; i < {nbase}; ++i) p.base[i] = (base && i < nbase) ? base[i] : 0;
+  return 0;
+}}
+"""
 
 
 def engine_source(P: KProg, name: str, storage=None, src_modes=None, dst_modes=None, rotate=()):
