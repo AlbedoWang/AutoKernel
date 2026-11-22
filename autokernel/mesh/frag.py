@@ -1093,7 +1093,9 @@ def carry_frag(g, frag, selected, machine):
     buffers = {b.name: b for b in frag.buffers if not b.name.startswith(obsolete)}
     ranks, steps, compute, finishing = [], {}, {}, {}
     state_names = tuple(out for out, _, _ in state)
-    tensors = tuple(t for t in spec["inputs"] if not t.startswith("carry_in:"))
+    state_inputs = {source for _, source, _ in state}
+    tensors = tuple(t for t in spec["inputs"] if t not in state_inputs)
+    final_inputs = tuple(t for t in (selected.finalize or {}).get("inputs", ()) if t not in state_inputs)
     packed, words = [], 0
     if traveling:
         for name, _, shape, _ in fields:
@@ -1111,7 +1113,7 @@ def carry_frag(g, frag, selected, machine):
             previous = buffers.get(name)
             buffers[name] = BufferSpec(name, max(nbytes, previous.bytes if previous else 0), "local", ("run",))
 
-        for t in tensors:
+        for t in dict.fromkeys(tensors + final_inputs):
             reserve(f"dense:{t}", _shape(regions[0, t]), g.tensors[t].dtype)
         if traveling:
             saved["packed"] = tuple(packed)
@@ -1164,6 +1166,9 @@ def carry_frag(g, frag, selected, machine):
         steps[rank] = tuple(bound)
         compute[rank] = times
         final = selected.finalize_seconds * (sp.chunks if traveling else 1)
+        for t in final_inputs:
+            size = math.prod(_shape(home[t])) * DTYPE_BYTES[g.tensors[t].dtype]
+            final += 2 * size / machine.memories["hbm"].peak + machine.launch("graph")
         if traveling:
             dest = {t: dict(reg) for t, reg in saved["fin_reg"]}
             for s in range(sp.T - sp.chunks, sp.T):

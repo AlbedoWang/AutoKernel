@@ -236,7 +236,7 @@ def _position_words(spec, ranks):
     return tuple(out)
 
 
-def _carried_finalize(program, stage, denominator):
+def _carried_finalize(program, stage, denominator, invariants):
     from autokernel.kernel.tir import TStmt, TVal
 
     ports = {f"carry_in:{f.name}" for f in stage.fields}
@@ -245,12 +245,19 @@ def _carried_finalize(program, stage, denominator):
         return None
     epi = [st for st in stage.post if st.op != "STORE"] + program.epi
     values = {st.out.name for st in state}
+    inputs = {st.attr["tensor"]: program.kg.inputs[st.attr["tensor"]] for st in state}
     for st in epi:
-        if st.op not in ("CONST", "EW", "STORE") or any(a.name not in values for a in st.args):
+        if st.op == "LOAD":
+            tensor = st.attr["tensor"]
+            if tensor not in invariants or st.attr["mover"] != "direct":
+                return None
+            inputs[tensor] = program.kg.inputs[tensor]
+        elif st.op not in ("CONST", "EW", "STORE"):
+            return None
+        if any(a.name not in values for a in st.args):
             return None
         if st.out is not None:
             values.add(st.out.name)
-    inputs = {st.attr["tensor"]: program.kg.inputs[st.attr["tensor"]] for st in state}
     if denominator is not None:
         total, = (st.out for st in state if st.out.name == denominator)
         zero = TVal("carry_zero", "frag", ())
@@ -306,12 +313,16 @@ def carried_spec(g, op, frag, machine):
                 return None
             views[node.name].add(node.axes)
     input_shapes = {t: {tuple(sizes[a] for a in view) for view in axes} for t, axes in views.items()}
+    invariants = {t for t, axes in views.items() if all(sp.axis not in view and fold_axis not in view for view in axes)}
     for rec in desc["ranks"]:
         saved = dict(rec)
+        home = dict(saved["home"])
         for (_, tensor), region in saved["in_regions"]:
             shape = _shape(tuple(_logical_region(g, region).items()))
             if input_shapes[tensor] != {shape}:
                 return None
+            if region != home[tensor]:
+                invariants.discard(tensor)
         for (_, tensor), region in saved["val_regions"]:
             if any(a not in sizes for a in storage[tensor]):
                 return None
@@ -353,17 +364,21 @@ def carried_spec(g, op, frag, machine):
                 and all(f.kind == "sum" and f.name in direct and f.axes == storage[direct[f.name]] for f in stage.fields)):
             names = direct
         else:
-            finish = _carried_finalize(program, stage, total)
+            finish = _carried_finalize(program, stage, total, invariants)
             if finish is None:
                 continue
             names = {f.name: f"field:{i}" for i, f in enumerate(stage.fields)}
             fields = tuple((names[f.name], f.axes, tuple(sizes[a] for a in f.axes), f.kind) for f in stage.fields)
         state = tuple((names[f.name], f"carry_in:{f.name}", f"carry_out:{f.name}") for f in stage.fields)
-        update = replace(stage, post=[st for st in stage.post if st.op == "STORE"])
+        regional_stage = replace(stage, post=[st for st in stage.post if st.op == "STORE"])
+        update = replace(program, stages=[regional_stage], epi=[])
+        loads = {st.attr["tensor"] for st in update.all_stmts() if st.op == "LOAD"}
+        inputs = {t: port for t, port in program.kg.inputs.items() if t in loads}
+        if loads != inputs.keys() or not {src for _, src, _ in state} <= loads:
+            continue
         try:
-            spec = program_spec(replace(program, stages=[update], epi=[]))
-            if (set(spec["outputs"]) != {dest for _, _, dest in state}
-                    or set(spec["inputs"]) != set(kg.inputs) | {src for _, src, _ in state}):
+            spec = program_spec(replace(update, kg=replace(update.kg, inputs=inputs)))
+            if set(spec["outputs"]) != {dest for _, _, dest in state} or set(spec["inputs"]) != loads:
                 continue
             seconds, _ = kernel_time(plan, machine, spec=spec)
             finish_spec = program_spec(finish, storage) if finish is not None else None

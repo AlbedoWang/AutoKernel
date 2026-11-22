@@ -402,6 +402,6 @@ class StepExec:
         main.wait_stream(self.inbound)
         main.wait_stream(self.outbound)
         if serial is not None:
-            serial.finish()
+            serial.finish(ins)
         elif self.scatter:
             self.it.buf[self.t.args["flags"]].zero_()

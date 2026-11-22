@@ -141,6 +141,9 @@ class SerialExec:
         self.members = {f.digest: f for f in desc["members"]}
         generated = next((dict(f.body.args) for f in self.members.values() if f.body.impl == "gen"), None)
         self.generated = generated is not None
+        state_inputs = {source for _, source, _ in generated["carry"]} if self.generated else set()
+        self.compute_inputs = (tuple(t for t in generated["spec"]["inputs"] if t not in state_inputs)
+                               if self.generated else op.inputs)
         self.raw_fields = () if generated is None else generated.get("fields", ())
         self.finalizer = None if generated is None else generated.get("finalize")
         self.finalize_ports = () if self.finalizer is None else generated["carry"]
@@ -352,7 +355,7 @@ class SerialExec:
     def step_inputs(self, s, ins):
         out = {}
         pieces = self.fetches[s]
-        for t in self.op.inputs:
+        for t in self.compute_inputs:
             if t in self.sp.arrive and s >= self.c:
                 out[t] = self.stage[t][pieces[t].slot]
                 continue
@@ -500,12 +503,14 @@ class SerialExec:
                 for o, v in cv.items():
                     v.fill_(-math.inf if o == stat else 0.0)
 
-    def finish(self):
+    def finish(self, ins=None):
         outs = self.outs
         if self.finalizer is not None:
+            state_inputs = {source for _, source, _ in self.finalize_ports}
+            resident = {t: self.dense_inputs[t].copy_(ins[t]) for t in self.finalizer["inputs"] if t not in state_inputs}
             states = self.carry_v if self.site == "carry" else (self.raw_state,)
             for j, state in enumerate(states):
-                inputs = {source: state[field] for field, source, _ in self.finalize_ports}
+                inputs = {**resident, **{source: state[field] for field, source, _ in self.finalize_ports}}
                 values = self.finish_values or outs
                 self._launch_generated(self.finalizer, inputs, values)
                 for o in self.finish_values:
