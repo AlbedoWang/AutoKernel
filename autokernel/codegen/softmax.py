@@ -134,9 +134,9 @@ def match(program, flat, shapes, uses, index, threads):
     wgs = int(program.cta.get("consumer_wgs", 1))
     if D not in (64, 128) or N not in (64, 128):
         return None
-    if "max" in s and wgs in (1, 2) and M == 64 * wgs and K in (64, 128):
+    if wgs in (1, 2) and M == 64 * wgs and K in (64, 128):
         return dict(s, tile="T6", wgs=wgs, depth=1, scratch=2 * M * D + s["stage_bytes"],
-                    regs=48 + K // 2 + K // 4 + N // 2)
+                    regs=(48 if "max" in s else 44) + K // 2 + K // 4 + N // 2)
     depth = program.stages[0].pipeline
     warps = min(threads // 32, K // 16)
     if not 0 < M <= 16 or not 2 <= depth <= 8 or not warps or K % (16 * warps):
@@ -250,10 +250,14 @@ def emit_stage(em, selected, stage, outer, start, ind):
     flat = list(em.P.all_stmts())
     M, K, D, N, wgs = (selected[n] for n in ("M", "K", "D", "N", "wgs"))
     row, col, rd, rk = (selected[n] for n in ("row", "col", "rd", "rk"))
-    mx, den, acc = (flat[selected[n]].out for n in ("max", "den", "acc"))
+    acc = flat[selected["acc"]].out
+    coupled = "max" in selected
+    g = None
+    if coupled:
+        mx, den = (flat[selected[n]].out for n in ("max", "den"))
+        g = flat[selected["max"]].attr.get("g", "exp")
     seeded = {st.out.name for st in stage.pre}
     init = {f.name: f.init for f in stage.fields}
-    g = flat[selected["max"]].attr.get("g", "exp")
     loopvar = f"q_{rk}"
     ctx = type(outer)(dict(outer.chunk, **{rk: K}), dict(outer.loopvar, **{rk: loopvar}))
     waits = dict(selected["waits"])
@@ -336,14 +340,15 @@ def emit_stage(em, selected, stage, outer, start, ind):
     em.emit(f"static_assert(decltype(size<0>(output))::value == {N // 2} && decltype(size(output))::value == {N // 2});", j)
     for a in selected["batch"]:
         em.emit(f"const int c_{a} = 0;", j)
-    em.emit("float maximum[2], total[2];", j)
-    em.emit("#pragma unroll", j)
-    em.emit("for (int r = 0; r < 2; ++r) {", j)
-    coords("cqk", None, "2 * r", j + 1)
-    for value, name in ((mx, "maximum"), (den, "total")):
-        rhs = em.ref(value) if value.name in seeded else em.lit(init[value.name])
-        em.emit(f"{name}[r] = {rhs};", j + 1)
-    em.emit("}", j)
+    if coupled:
+        em.emit("float maximum[2], total[2];", j)
+        em.emit("#pragma unroll", j)
+        em.emit("for (int r = 0; r < 2; ++r) {", j)
+        coords("cqk", None, "2 * r", j + 1)
+        for value, name in ((mx, "maximum"), (den, "total")):
+            rhs = em.ref(value) if value.name in seeded else em.lit(init[value.name])
+            em.emit(f"{name}[r] = {rhs};", j + 1)
+        em.emit("}", j)
     em.emit("#pragma unroll", j)
     em.emit("for (int i = 0; i < size(output); ++i) {", j)
     coords("cpv", col, "i", j + 1)
@@ -388,12 +393,14 @@ def emit_stage(em, selected, stage, outer, start, ind):
     em.emit("ak::gmma_tile<true>(qk, qa, kb, scores);", b)
     _emit_update(em, selected, flat, ctx, "size(scores)", "scores(i)", "prob(i) = Elem(p_i);",
                  lambda j: coords("cqk", rk, "i", j), g, b)
-    em.emit("#pragma unroll", b)
-    em.emit("for (int i = 0; i < size(output); ++i) output(i) *= alpha[(i / 2) & 1];", b)
+    if coupled:
+        em.emit("#pragma unroll", b)
+        em.emit("for (int i = 0; i < size(output); ++i) output(i) *= alpha[(i / 2) & 1];", b)
     em.emit("warpgroup_fence_operand(prob);", b)
     em.emit("ak::gmma_tile<false>(pv, prob, vb, output);", b)
-    em.emit("#pragma unroll", b)
-    em.emit("for (int i = 0; i < size(output); ++i) if (maximum[(i / 2) & 1] == -INFINITY) output(i) = 0.f;", b)
+    if coupled:
+        em.emit("#pragma unroll", b)
+        em.emit("for (int i = 0; i < size(output); ++i) if (maximum[(i / 2) & 1] == -INFINITY) output(i) = 0.f;", b)
     em.sync(b)
     if tma:
         next_tile = f"(it + {K * depth})"
@@ -407,13 +414,14 @@ def emit_stage(em, selected, stage, outer, start, ind):
     coords("cpv", col, "i", j + 1)
     em.emit(f"{em.ref(acc)} = output(i);", j + 1)
     em.emit("}", j)
-    em.emit("if ((threadIdx.x & 3) == 0) {", j)
-    em.emit("#pragma unroll", j + 1)
-    em.emit("for (int r = 0; r < 2; ++r) {", j + 1)
-    coords("cqk", None, "2 * r", j + 2)
-    em.emit(f"{em.ref(mx)} = maximum[r]; {em.ref(den)} = total[r];", j + 2)
-    em.emit("}", j + 1)
-    em.emit("}", j)
+    if coupled:
+        em.emit("if ((threadIdx.x & 3) == 0) {", j)
+        em.emit("#pragma unroll", j + 1)
+        em.emit("for (int r = 0; r < 2; ++r) {", j + 1)
+        coords("cqk", None, "2 * r", j + 2)
+        em.emit(f"{em.ref(mx)} = maximum[r]; {em.ref(den)} = total[r];", j + 2)
+        em.emit("}", j + 1)
+        em.emit("}", j)
     em.sync(j)
     em.emit("}", ind)
 
