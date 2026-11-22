@@ -207,7 +207,6 @@ class GenProvider:
 def gemm_skeleton_executable(g, k, e):
     """the GEMM-class sm90 skeleton (codegen/skel/ak_gemm_sm90.cuh) emits this plan"""
     from autokernel.codegen.skeletons.gemm import SpecError, spec_from_plan
-    from autokernel.kernel.lower_ops import _leaf_axes
     p = e.plan
     if p is None or p.cta.get("pattern") not in ("coop", "coop_pp") or int(p.cta.get("consumer_wgs", 1)) != 2:
         return False
@@ -217,11 +216,12 @@ def gemm_skeleton_executable(g, k, e):
     if len(outs) != 1:
         return False
     try:
-        sp = spec_from_plan(p, _leaf_axes(g, outs[0]))
+        sp = spec_from_plan(p, _plan_storage(g, e, outs)[outs[0]])
     except (SpecError, KeyError):
         return False
     # the adapters (codegen/adapters.py): the staged wait on the A operand's row chunks, with BM 128
-    if why_not("gemm", k.modes, {"A": sp["A"]}) or (hooked(k.modes) and sp["BM"] != 128):
+    modes = plan_modes(k, e)
+    if why_not("gemm", modes, {"A": sp["A"]}) or (hooked(modes) and sp["BM"] != 128):
         return False
     return sp["BM"] in (128, 256) and sp["BN"] in (64, 128, 256) and sp["BK"] in (32, 64, 128) and sp["N"] % 8 == 0 and sp["K"] % 8 == 0
 
@@ -230,7 +230,29 @@ def plan_modes(k, e):
     """the window's boundary modes keyed by the plan entry's tensor names (an entry from the names-free cache was
     planned for an isomorphic window: e.rename maps its names to this window's)"""
     inv = {new_: old for old, new_ in (getattr(e, "rename", None) or {}).items()}
-    return {inv.get(t, t): v for t, v in (getattr(k, "modes", None) or {}).items()}
+    modes = {}
+    for t, v in (getattr(k, "modes", None) or {}).items():
+        if v and v.startswith("rfold:"):
+            stat = v.removeprefix("rfold:")
+            v = "rfold:" + inv.get(stat, stat)
+        modes[inv.get(t, t)] = v
+    return modes
+
+
+def _plan_storage(g, e, names):
+    """Current port storage keyed by the cached plan's tensor names."""
+    from autokernel.kernel.lower_ops import _leaf_axes
+
+    rename = getattr(e, "rename", None) or {}
+    inputs = e.plan.kg.inputs
+    storage = {}
+    for n in names:
+        current = rename.get(n, n)
+        if current in g.tensors:
+            storage[n] = _leaf_axes(g, current)
+        elif n.endswith("_out") and n.removesuffix("_out") in inputs:
+            storage[n] = inputs[n.removesuffix("_out")].axes
+    return storage
 
 
 EW_MODES = tuple(GENERATORS["ew"].adapters)       # boundary modes the elementwise / row generator executes (codegen/adapters.py)
@@ -245,7 +267,6 @@ def ew_modes(modes):
 def ew_skeleton_executable(g, k, e):
     """the elementwise / row-reduction generator (codegen/skeletons/ew.py) emits this window (no hooks yet)"""
     from autokernel.codegen.skeletons.ew import EwError, ew_spec
-    from autokernel.kernel.lower_ops import out_axes
     p = e.plan
     modes = plan_modes(k, e)
     if p is None or why_not("ew", modes):
@@ -253,7 +274,7 @@ def ew_skeleton_executable(g, k, e):
     if any(True for _ in _dots_of(p)):
         return False
     try:
-        ew_spec(p.kg, {n: out_axes(g, p.kg, n) for n in list(p.kg.outputs) + list(p.kg.stats)}, world=g.mesh.world, **ew_modes(modes))
+        ew_spec(p.kg, _plan_storage(g, e, p.kg.roots), world=g.mesh.world, **ew_modes(modes))
     except (EwError, KeyError):
         return False
     return True
@@ -268,7 +289,6 @@ def attn_skeleton_executable(g, k, e):
     """the attention generator (codegen/skeletons/attn.py) emits this plan: two contractions joined by the online
     softmax, verified equal to softmax attention on a tiny instance (no hooks yet)"""
     from autokernel.codegen.skeletons.attn import AttnError, attn_spec
-    from autokernel.kernel.lower_ops import _leaf_axes
     p = e.plan
     if p is None or why_not("attn", k.modes):
         return False
@@ -276,7 +296,7 @@ def attn_skeleton_executable(g, k, e):
         return False
     names = list(p.kg.outputs) + list(p.kg.stats) + list(p.kg.inputs)
     try:
-        attn_spec(p, {n: _leaf_axes(g, n) for n in names})
+        attn_spec(p, _plan_storage(g, e, names))
     except (AttnError, KeyError, ValueError):
         return False
     return True
@@ -285,12 +305,11 @@ def attn_skeleton_executable(g, k, e):
 def skinny_skeleton_executable(g, k, e):
     """the skinny-contraction generator (codegen/skeletons/skinny.py; <= 16 rows whole in the CTA) emits this plan"""
     from autokernel.codegen.skeletons.skinny import SkinnyError, skinny_spec
-    from autokernel.kernel.lower_ops import _leaf_axes
     p = e.plan
     if p is None or why_not("skinny", k.modes) or not 1 <= len(_dots_of(p)) <= 2:
         return False
     try:
-        skinny_spec(p, {n: _leaf_axes(g, n) for n in list(p.kg.outputs) + list(p.kg.stats)})
+        skinny_spec(p, _plan_storage(g, e, p.kg.roots))
     except (SkinnyError, KeyError, ValueError):
         return False
     return True
@@ -300,13 +319,12 @@ def decode_skeleton_executable(g, k, e):
     """the split-KV decode generator (codegen/skeletons/decode.py) emits this plan: softmax attention with <= 16 query
     rows whole in the CTA, keys streamed (optionally split over the grid + derived merge), verified on a tiny instance"""
     from autokernel.codegen.skeletons.decode import AttnError, decode_spec
-    from autokernel.kernel.lower_ops import _leaf_axes
     p = e.plan
     if p is None or why_not("decode", k.modes) or len(_dots_of(p)) != 2:
         return False
     names = list(p.kg.outputs) + list(p.kg.stats) + list(p.kg.inputs)
     try:
-        decode_spec(p, {n: _leaf_axes(g, n) for n in names})
+        decode_spec(p, _plan_storage(g, e, names))
     except (AttnError, KeyError, ValueError):
         return False
     return True
@@ -315,15 +333,14 @@ def decode_skeleton_executable(g, k, e):
 def dual_skeleton_executable(g, k, e):
     """the dual-B GEMM (sibling contractions sharing A, outputs elementwise in both accumulators) emits this plan"""
     from autokernel.codegen.skeletons.gemm import SpecError, dual_spec_from_plan
-    from autokernel.kernel.lower_ops import _leaf_axes
     p = e.plan
     if p is None or p.split > 1 or len(_dots_of(p)) != 2:
         return False
     try:
-        sp = dual_spec_from_plan(p, {n: _leaf_axes(g, n) for n in list(p.kg.outputs) + list(p.kg.stats)})
+        sp = dual_spec_from_plan(p, _plan_storage(g, e, p.kg.roots))
     except (SpecError, KeyError, ValueError):
         return False
-    if why_not("dual", k.modes, {"A": sp["A"]}):  # only the staged all-gather of the shared A operand
+    if why_not("dual", plan_modes(k, e), {"A": sp["A"]}):  # only the staged all-gather of the shared A operand
         return False
     return sp["BM"] == 128 and sp["BN"] in (128, 256) and sp["BK"] in (32, 64, 128) and sp["N"] % 8 == 0 and len(sp["outs"]) <= 4
 
@@ -391,11 +408,7 @@ def general_codegen_spec(g, k, e):
     if p is None or getattr(p.kg, "grouped", None):
         return None
     src_modes, dst_modes = {}, {}
-    # an entry from the names-free cache carries the names of the window it was planned for (rename: those -> this
-    # window's); the modes are this window's: key them by the plan's names (the export renames the record back)
-    inv = {new_: old for old, new_ in (getattr(e, "rename", None) or {}).items()}
-    for t, v in hooked(getattr(k, "modes", None)).items():
-        t = inv.get(t, t)
+    for t, v in hooked(plan_modes(k, e)).items():
         a = adapter_of("general", v)                   # (read | write, adapter): codegen/adapters.py
         if a is None:
             return None
@@ -406,7 +419,6 @@ def general_codegen_spec(g, k, e):
             dst_modes[t] = ad
         elif ad == "peer_axis":                        # rfold: the output and its statistic, both read through the peer axis
             for x in (t, v.split(":", 1)[1]):
-                x = inv.get(x, x)
                 if x not in p.kg.inputs:
                     return None
                 src_modes[x] = ad
@@ -415,10 +427,8 @@ def general_codegen_spec(g, k, e):
                 return None
             src_modes[t] = ad
     from autokernel.codegen.general import EngineError, general_spec
-    from autokernel.kernel.lower_ops import _leaf_axes
     from autokernel.mesh.ir import Illegal
-    outs = list(p.kg.outputs) + list(p.kg.stats)
-    storage = {n: tuple(a for a in _leaf_axes(g, n)) for n in outs if n in g.tensors}     # (optimizer pseudo tensors: graph order)
+    storage = _plan_storage(g, e, p.kg.roots)
     try:
         return "general", general_spec(p, storage, src_modes=src_modes, dst_modes=dst_modes)
     except (EngineError, Illegal, ValueError, KeyError, NotImplementedError):
@@ -473,7 +483,6 @@ def retiled(plan, floor=16, tries=16, grid_floor=1):
 
 def codegen_spec(g, k, e):
     """(kind, spec) of the kernel a generator emits for plan entry e of window kappa k, or None"""
-    from autokernel.kernel.lower_ops import _leaf_axes
     p = e.plan
     if p is None:
         return None
@@ -486,32 +495,31 @@ def codegen_spec(g, k, e):
     try:
         if nd == 0 and ew_skeleton_executable(g, k, e):
             from autokernel.codegen.skeletons.ew import ew_spec
-            from autokernel.kernel.lower_ops import out_axes
             pm = plan_modes(k, e)
-            esp = ew_spec(p.kg, {n: out_axes(g, p.kg, n) for n in outs}, world=g.mesh.world, **ew_modes(pm))
+            esp = ew_spec(p.kg, _plan_storage(g, e, outs), world=g.mesh.world, **ew_modes(pm))
             if not (esp["mc"] or esp["mcst"]):              # (keeps the specs of kernels without multicast as before)
                 del esp["mc"], esp["mcst"]
             return "ew", dict(esp=esp, kg=p.kg)
         if nd in (1, 2) and skinny_skeleton_executable(g, k, e):
             from autokernel.codegen.skeletons.skinny import skinny_spec
-            return "skinny", skinny_spec(p, {n: _leaf_axes(g, n) for n in outs})
+            return "skinny", skinny_spec(p, _plan_storage(g, e, outs))
         if nd == 1 and gemm_skeleton_executable(g, k, e):
             from autokernel.codegen.skeletons.gemm import spec_from_plan
-            sp = spec_from_plan(p, _leaf_axes(g, outs[0]))
+            sp = spec_from_plan(p, _plan_storage(g, e, outs)[outs[0]])
             sp["hooks"] = 1 if any(v.startswith("stream:") for v in k.modes.values()) else 0
             return "gemm", sp
         if nd == 2 and decode_skeleton_executable(g, k, e):
             from autokernel.codegen.skeletons.decode import decode_spec
-            sp = decode_spec(p, {n: _leaf_axes(g, n) for n in outs + list(p.kg.inputs)})
+            sp = decode_spec(p, _plan_storage(g, e, outs + list(p.kg.inputs)))
             sp.pop("head_stride", None)
             return "decode", sp
         if nd == 2 and attn_skeleton_executable(g, k, e):
             from autokernel.codegen.skeletons.attn import attn_spec
             names = outs + list(p.kg.inputs)
-            return "attn", attn_spec(p, {n: _leaf_axes(g, n) for n in names})
+            return "attn", attn_spec(p, _plan_storage(g, e, names))
         if nd == 2 and dual_skeleton_executable(g, k, e):
             from autokernel.codegen.skeletons.gemm import dual_spec_from_plan
-            sp = dual_spec_from_plan(p, {n: _leaf_axes(g, n) for n in outs})
+            sp = dual_spec_from_plan(p, _plan_storage(g, e, outs))
             sp["hooks"] = 1 if any(v.startswith("stream:") for v in k.modes.values()) else 0
             return "dual", sp
     except Exception:  # noqa: BLE001  (a generator rejects the plan)

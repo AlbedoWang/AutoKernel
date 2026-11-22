@@ -155,15 +155,25 @@ def plan_kernels(req: KernelRequest, g, m, tab=None, variant_store=None, prices=
     modes = dict(req.modes)
     modes.update((h.tensor, "peer") for h in req.hooks if h.kind == "ptr_select")
     kg = lower(g, list(req.ops), tilings, boundary_modes=modes, stats=stats)
+    names = kg.canon_names()
+    grouped = kg.grouped
+    routing = ()
+    if grouped:
+        names.append(grouped["idx"])
+        routing = (grouped["case"], grouped["E"], grouped["ex"], grouped["tok"], grouped["tk"],
+                   grouped["rows_unit"], tuple(grouped["has_tk"].get(n) for n in names))
     b = req.budget
     ckey = None
     if cache is not None:
-        ckey = (kg.canon_key(modes), tuple(sorted((h.kind, tuple(h.args)) for h in req.hooks)), req.chunks, req.world, quick, req.profile_id,
+        ports = tuple((tuple(kg.inputs[n].axes), kg.inputs[n].dtype) if n in kg.inputs
+                      else ((), kg.dtypes.get(n, "bf16")) for n in names)
+        ckey = (kg.canon_key(modes), ports, routing,
+                tuple(sorted((h.kind, tuple(h.args)) for h in req.hooks)), req.chunks, req.world, quick, req.profile_id,
                 b.topk, b.depth, b.max_variants, b.allow_unstable, b.allow_lib) + (("warp",) if warp else ())
         hit = cache.get(ckey)
         if hit is not None:
             cache["__hits__"] = cache.get("__hits__", 0) + 1
-            return _renamed_set(hit, kg.canon_names())
+            return _renamed_set(hit, names)
         cache["__misses__"] = cache.get("__misses__", 0) + 1
     vs = None
     if variant_store is not None:
@@ -223,7 +233,7 @@ def plan_kernels(req: KernelRequest, g, m, tab=None, variant_store=None, prices=
     entries.sort(key=lambda e: e.price)
     counts["entries"] = len(entries)
     out = KernelPlanSet(req.key(), entries, counts)
-    out.names = kg.canon_names()
+    out.names = names
     if cache is not None:
         cache[ckey] = out
     return out
