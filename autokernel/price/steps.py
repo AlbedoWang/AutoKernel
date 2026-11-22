@@ -243,8 +243,7 @@ def edge_time(g, cap, op, tiling, t, other, lay, chunks, m, tab, t_lib, static_s
         return kernel_program_time(P, m, template_gemm_time(g, op, tiling, m, t_lib, kernel), "ce",
                                    fixed=sync_latency(m, "memop", 14e-6) + launch)
     if cap.pattern == "all_reduce":
-        tr = derive_transfer(g, t, other, lay)
-        P = fold_program(g, tr)
+        P = frag.steps if frag is not None else fold_program(g, derive_transfer(g, t, other, lay))
         static = (g.producer(t) is None) if static_src is None else static_src
         return kernel_program_time(P, m, t_lib, "pull", fixed=pull_fixed(m) + (0.0 if static else _barrier(m)))
     raise KeyError(cap.pattern)

@@ -134,7 +134,7 @@ def effective_tiling(g: Graph, asg: Assignment, op):
     for f in asg.frags:
         if f.kind == "op" and f.body.impl in ("gen", "program") and op.name in f.key:
             return dict(dict(f.body.args)["tilings"])[op.name]
-        if f.kind == "op" and f.key == (op.name,):
+        if f.kind == "op" and f.key[0] == op.name:
             return dict(f.body.args)["tiling"]
     if op.phase == "opt":
         return opt_tiling(g, op, asg.resident.get(op.inputs[0], replicated(g, op.inputs[0])))
@@ -152,7 +152,7 @@ def produced_layout(g: Graph, asg: Assignment, op, o: str) -> Layout:
             if port is not None:
                 return port.layout
             break
-        if f.kind == "op" and f.key == (op.name,):
+        if f.kind == "op" and f.key[0] == op.name:
             return next(p.layout for p in f.outs if p.tensor == o)
     for k in getattr(asg, "kernels", None) or ():
         if op.name in k.get("ops", ()) and (k.get("modes") or {}).get(o) == "mcst" and o in (k.get("outs") or {}):
@@ -282,9 +282,11 @@ def derive_transfers(g: Graph, asg: Assignment):
         frag = op_frags.get(n)
         if frag is not None and frag.body.impl in ("gen", "program") and n != dict(frag.body.args)["anchor"]:
             continue
+        if frag is not None and frag.body.impl == "trowwise" and n != frag.key[0]:
+            continue
         t = effective_tiling(g, asg, op)
         ports = {p.tensor: p.layout for p in op_frags[n].ins} if n in op_frags else {}
-        for i in ports if frag is not None and frag.body.impl in ("gen", "program") else op.inputs:
+        for i in ports if frag is not None and frag.body.impl in ("gen", "program", "trowwise") else op.inputs:
             dst = ports[i] if ports else layout_of(g, i, t, "in")
             mode = next((p.mode for p in op_frags[n].ins if p.tensor == i and p.mode != "mat"), "") if n in op_frags \
                 else (asg.modes or {}).get(n, {}).get(i, "")
@@ -453,7 +455,10 @@ def memory_profile(g: Graph, asg: Assignment, trs=None, mem_model=MEM_MODEL):
     transfer destination buffers (blocking: consumer segment(s); async: issue..consume; kept: to last use)."""
     from autokernel.mesh.recompute import for_assignment
     g = for_assignment(g, asg)
-    trs = trs if trs is not None else split_phases(g, derive_transfers(g, asg), asg)
+    if trs is None:
+        trs = bind_transfers(g, asg)
+        if trs is None:
+            trs = split_phases(g, derive_transfers(g, asg), asg)
     seq = order(g)
     S_ = len(seq)
     nfwd = sum(1 for o in g.ops if o.phase == "fwd")

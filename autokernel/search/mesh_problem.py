@@ -32,7 +32,7 @@ from autokernel.search.caps import STREAM_CHUNKS, caps, edge_layout, legal, limi
 from autokernel.price.steps import edge_time
 from autokernel.mesh.transfer import Transfer as BlockTransfer, derive_transfer
 from autokernel.mesh.placement import Place, xfer_place
-from autokernel.mesh.frag import Frag, KernelContract, _step_work, _template_gemm, edge_program, op_frag, xfer_frag
+from autokernel.mesh.frag import Frag, KernelContract, Port, _step_work, _template_gemm, _template_rowwise, edge_program, op_frag, xfer_frag
 from autokernel.mesh.ledger import live_segments, optimizer_reserve, serial_scratch, workspace_groups
 from autokernel.mesh.schedule import BLOCKING_KINDS, MEM_MODEL, Realization, checked_tensors, opt_tiling, order, resident_bytes_per_elt
 
@@ -784,33 +784,40 @@ def _add_edge_cands(g, op, t, c, pos, cands, by_op, fixed_inputs, realizations, 
         src = edge_layout(g, cap, t0, c.ins[t0])
         if src is None or limit_op(g, cap, op, t0):
             continue
-        tf, link = edge_time(g, cap, op, t, t0, src, c.ins[t0], 1, m, tab, tm)
-        add(Cand(n, t, pos[n], tf * cal(CAL_KEY[cap.mode]), dict(c.ins), dict(c.outs), dict(c.out_bytes), {t0: cap.mode}, link))
-        # cluster: the producer is an elementwise add of one partial graph input and replicated graph inputs -> the add
-        # is folded into the norm's prologue (own partial + peers' partials + residual); the partial is a graph input,
-        # complete before the step: no barrier
+        try:
+            real = Realization(cap.realization)
+            contract = KernelContract("tmpl", g.tensors[t0].axes, "peer_sum")
+            edge = edge_program(g, t0, src, c.ins[t0], real, 1, contract)
+            frag = _template_rowwise(g, c.frag, edge)
+        except Illegal:
+            continue
+        tf, link = edge_time(g, cap, op, t, t0, src, c.ins[t0], 1, m, tab, tm, frag=edge)
+        add(Cand(n, t, pos[n], tf * cal(CAL_KEY[cap.mode]), dict(c.ins), dict(c.outs), dict(c.out_bytes),
+                 {t0: cap.mode}, link, frag=frag, edges=(edge,)))
+        # Fold an add of one partial input and replicated residuals into the same template.
         prod = g.producer(t0)
-        if prod is not None and prod.kind == "elementwise" and prod.spec.get("fn") == "add" and prod.phase == op.phase \
-                and len(g.consumers(t0)) == 1 and prod.name in by_op:
-            def _lay(i):
-                return fixed_inputs.get(i, replicated(g, i))
-            pin = [i for i in prod.inputs if g.producer(i) is None and any(st.kind == "P" for _, st in _lay(i).per_unit)]
-            rin = [i for i in prod.inputs if i not in pin]
-            if len(pin) == 1 and all(g.producer(i) is None and all(st.kind == "R" for _, st in _lay(i).per_unit) for i in rin):
-                pt = pin[0]
-                u = g.mesh.names[0]
-                ins3 = dict(c.ins)
-                del ins3[t0]
-                ins3[pt] = _lay(pt)
-                for i in rin:
-                    ins3[i] = replicated(g, i)
-                tcl = Tiling("mesh", prod.name, (), accept_partial=((u, pt),))
-                tf_in, _ = edge_time(g, cap, op, t, t0, src, c.ins[t0], 1, m, tab, tm, static_src=True)
-                idx = len(cands)
-                cands.append(Cand(n, t, pos[prod.name], tf_in * cal(CAL_KEY[cap.mode]), ins3, dict(c.outs), dict(c.out_bytes),
-                                  {pt: cap.mode}, link, {prod.name: tcl}))
-                by_op[n].append(idx)
-                by_op[prod.name].append(idx)
+        if (prod is None or prod.kind != "elementwise" or prod.spec.get("fn") != "add" or prod.phase != op.phase
+                or len(prod.outputs) != 1 or t0 in g.outputs or len(g.consumers(t0)) != 1 or prod.name not in by_op
+                or any(i not in fixed_inputs for i in prod.inputs)):
+            continue
+        partials = [i for i in prod.inputs if source_matches(g, cap, i, fixed_inputs[i])]
+        if len(partials) != 1:
+            continue
+        pt = partials[0]
+        residuals = tuple(Port(i, fixed_inputs[i]) for i in prod.inputs if i != pt)
+        if any(any(st.kind != "R" for _, st in p.layout.per_unit) for p in residuals):
+            continue
+        try:
+            dst = replace(c.ins[t0], tensor=pt)
+            folded_edge = edge_program(g, pt, fixed_inputs[pt], dst, real, 1, contract)
+            folded = _template_rowwise(g, c.frag, folded_edge, residuals, covered=(prod.name,))
+        except Illegal:
+            continue
+        tf, link = edge_time(g, cap, op, t, pt, fixed_inputs[pt], dst, 1, m, tab, tm, static_src=False, frag=folded_edge)
+        tcl = Tiling("mesh", prod.name, (), accept_partial=tuple((u, pt) for u in g.mesh.names))
+        by_op[prod.name].append(len(cands))
+        add(Cand(n, t, pos[n], tf * cal(CAL_KEY[cap.mode]), {p.tensor: p.layout for p in folded.ins}, dict(c.outs),
+                 dict(c.out_bytes), {pt: cap.mode}, link, {prod.name: tcl}, folded, (folded_edge,)))
     rs = sorted((k for k in rows if k.pattern == "reduce_scatter"), key=lambda k: k.impl != "tmpl")
     for cap in rs:
         o = op.outputs[0]

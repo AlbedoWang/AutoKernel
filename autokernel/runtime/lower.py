@@ -901,8 +901,7 @@ class Lowering:
             outputs = {p.tensor: p.layout for p in frag.outs} if frag is not None else {}
             shapes = {t: (shp, dt) for t, shp, dt in dict(frag.body.args)["outputs"]} if frag is not None else {}
             ins, views, deps, input_edges = {}, {}, [], {}
-            for t in op.inputs:
-                lay = inputs[t]
+            for t, lay in inputs.items():
                 mode = modes.get(t, "")
                 bid, tid, view = self.holder_for(t, lay, s, op.phase, mode)
                 edge = self._absorbed_edge((t, lay, mode), op.phase)
@@ -976,18 +975,26 @@ class Lowering:
                                        calib_key=f"serial:{op.kind}:{til.describe()}:{args['step_real']['route']}"
                                                  f"/{args['step_real']['merge_site']}" + (":ce" if args.get("ce") else ":nccl") + (":push" if args.get("ce_push") else "")))
                 continue
-            rread_in = [t for t in op.inputs if ins[t] == self.rread.get((t, inputs[t], modes.get(t, "")), {}).get("own")]
+            rread_in = [t for t, lay in inputs.items() if ins[t] == self.rread.get((t, lay, modes.get(t, "")), {}).get("own")]
+            rowwise = dict(frag.body.args) if frag is not None and frag.body.impl == "trowwise" else None
+            if rowwise is not None and rread_in != [rowwise["partial"]]:
+                raise Illegal(f"{n}: selected rowwise template is missing its partial edge")
             if rread_in:
                 t0 = rread_in[0]
                 rd = self.rread[(t0, inputs[t0], modes.get(t0, ""))]
-                if op.kind == "rowwise" and op.spec.get("fn") == "rmsnorm" and op.inputs[0] == t0:
-                    args.update(trowwise=dict(own=rd["own"], extra=rd.get("extra", []), flags=rd["flags"], sync=rd.get("sync", "memop")))
-                    for e in rd.get("extra", []):
-                        self.touch(e, s)
-                    self.tasks.append(Task(f"O:{n}", "trowwise", s, s, "sm", sorted(set(deps)), args,
-                                           calib_key=f"trowwise:{til.describe()}:rread:{rd.get('sync', 'memop')}"))
-                    continue
-                raise RuntimeError(f"{n}: remote-read partials are only consumed by an rmsnorm kernel")
+                sync = rd.get("sync", "memop")
+                if rowwise is not None:
+                    if rowwise["sync"] != sync:
+                        raise Illegal(f"{n}: selected peer synchronization differs from the rowwise template")
+                elif self.constructed or op.kind != "rowwise" or op.spec.get("fn") != "rmsnorm" or op.inputs[0] != t0:
+                    raise Illegal(f"{n}: remote-read partial requires an RMSNorm template")
+                extra = rd.get("extra", [])
+                args["trowwise"] = dict(own=rd["own"], extra=extra, flags=rd["flags"], sync=sync)
+                for e in extra:
+                    self.touch(e, s)
+                self.tasks.append(Task(f"O:{n}", "trowwise", s, s, "sm", sorted(set(deps)), args,
+                                       calib_key=f"trowwise:{til.describe()}:rread:{sync}"))
+                continue
             streamed_in = [t for t in op.inputs if ins[t] == self.streamed.get((t, inputs[t], modes.get(t, "")), {}).get("stg")]
             if streamed_in:
                 t0 = streamed_in[0]

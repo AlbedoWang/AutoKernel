@@ -667,6 +667,47 @@ def op_frag(g, ops, tilings, edges, impl=None):
                 None, buffers, frozenset(), (("mesh", g.mesh.dims), ("lib_only", os.environ.get("AK_LIB_ONLY") == "1")))
 
 
+def _template_rowwise(g, base, edge, residuals=(), covered=()):
+    """Bind the RMSNorm template to the partial, residuals and gain that it actually reads."""
+    import math
+    from autokernel.mesh.ir import DTYPE_BYTES
+    from autokernel.mesh.shapes import tile_shape
+    from autokernel.runtime.alloc import _ceil
+    from autokernel.runtime.dispatch import library_op
+
+    op = library_op(g, g.op_by_name(base.key[0]))
+    source, = edge.outs
+    axes = g.tensors[op.inputs[0]].axes
+    shape = tile_shape(g, source.layout)
+    if (op.kind != "rowwise" or op.spec.get("fn") != "rmsnorm" or not axes
+            or op.spec.get("reduce_axis") != axes[-1] or source.mode != "rread"
+            or not 1 <= len(base.ins) <= 2 or not 1 <= len(base.outs) <= 2):
+        raise Illegal(f"{op.name}: peer template requires last-axis RMSNorm")
+    if (shape != tile_shape(g, base.ins[0].layout) or any(g.tensors[p.tensor].axes != axes
+            or g.tensors[p.tensor].dtype != "bf16" or tile_shape(g, p.layout) != shape
+            for p in (source, *residuals, base.outs[0]))):
+        raise Illegal(f"{op.name}: peer partials, residuals and output must share the BF16 row layout")
+    gain = base.ins[1] if len(base.ins) == 2 else None
+    if gain is not None and (tile_shape(g, gain.layout) != shape[-1:] or gain.tensor == source.tensor):
+        raise Illegal(f"{op.name}: peer template requires a separate contiguous gain vector")
+    stat = base.outs[1] if len(base.outs) == 2 else None
+    if stat is not None and (g.tensors[stat.tensor].dtype != "fp32" or tile_shape(g, stat.layout) != shape[:-1]):
+        raise Illegal(f"{op.name}: peer template requires one FP32 statistic per row")
+    sync = dict(edge.body.args)["sync"]
+    allocations = (("workspace:flag_peers", (g.mesh.world,), "int64", "local"),) if sync == "kernel" else ()
+    if stat is None:
+        allocations += (("workspace:rstd", shape[:-1], "fp32", "local"),)
+    buffers = tuple(BufferSpec(n, _ceil(math.prod(s) * DTYPE_BYTES[d]), space,
+                               ("run",) if n == "workspace:flag_peers" else ("seg", base.place.seg, base.place.seg))
+                    for n, s, d, space in allocations)
+    args = dict(base.body.args, allocations=allocations, partial=source.tensor, residuals=tuple(p.tensor for p in residuals),
+                gain=gain.tensor if gain else None, value=base.outs[0].tensor, stat=stat.tensor if stat else None,
+                N=shape[-1], eps=op.spec.get("eps", 1e-6), sync=sync)
+    ins = tuple(dict.fromkeys((source, *base.ins[1:], *residuals)))
+    return replace(base, key=(*base.key, *covered), ins=ins, buffers=base.buffers + buffers,
+                   body=LibCall("trowwise", tuple(args.items()), edge.body.contract), waits=frozenset((source.tensor,)))
+
+
 def _peer_edge(g, tensor, src, dst, real, chunks, contract):
     """Declare the source promotion and synchronization shared by peer-read/reduce-load consumers."""
     import math

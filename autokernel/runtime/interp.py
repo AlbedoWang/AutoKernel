@@ -589,19 +589,31 @@ class Interpreter:
             self.run_tgemm(t)
         elif t.kind == "trowwise":
             from autokernel.runtime.triton import rowwise as RW
-            op = self.g.op_by_name(a["op"])
-            own = self.buf[a["trowwise"]["own"]]
-            N = own.shape[-1]
-            x2 = tuple(self.peer_buf[a["trowwise"]["own"]][j].reshape(-1, N) for j in range(self.world) if j != self.rank)
-            gain = self._input(a["ins"][op.inputs[1]], {}) if len(op.inputs) > 1 else None
-            y = self.buf[a["outs"][op.outputs[0]]]
-            rstd = self.buf[a["outs"][op.outputs[1]]] if len(op.outputs) > 1 else torch.empty(own.numel() // N, device=own.device)
-            x3 = tuple(self.buf[b].reshape(-1, N) for b in a["trowwise"].get("extra", ()))
+            rd = a["trowwise"]
+            own = self.buf[rd["own"]]
+            frag = self.op_frags.get(t.id)
+            workspace = a.get("workspace", {})
+            if frag is not None and frag.body.impl == "trowwise":
+                desc = dict(frag.body.args)
+                N, eps, gain = desc["N"], desc["eps"], desc["gain"]
+                y = self.buf[a["outs"][desc["value"]]]
+                rstd = self.buf[a["outs"][desc["stat"]] if desc["stat"] is not None else workspace["workspace:rstd"]]
+                extras = tuple(self._input(a["ins"][n], a["views"].get(n, {})) for n in desc["residuals"])
+            else:
+                op = self.g.op_by_name(a["op"])
+                N, eps = own.shape[-1], op.spec.get("eps", 1e-6)
+                gain = op.inputs[1] if len(op.inputs) > 1 else None
+                y = self.buf[a["outs"][op.outputs[0]]]
+                rstd = self.buf[a["outs"][op.outputs[1]]] if len(op.outputs) > 1 else torch.empty(own.numel() // N, device=own.device)
+                extras = tuple(self.buf[b] for b in rd.get("extra", ()))
+            gain = self._input(a["ins"][gain], a.get("views", {}).get(gain, {})) if gain is not None else None
+            x2 = tuple(self.peer_buf[rd["own"]][j].reshape(-1, N) for j in range(self.world) if j != self.rank)
+            x3 = tuple(x.reshape(-1, N) for x in extras)
             ptab = None
-            if a["trowwise"].get("sync") == "kernel":
-                ptab = self.ptab(a["trowwise"]["flags"])
-            RW.rmsnorm_fwd(own.reshape(-1, N), gain, y.reshape(-1, N), rstd.reshape(-1), x2=x2, x3=x3, eps=op.spec.get("eps", 1e-6),
-                           flags=self.buf[a["trowwise"]["flags"]], err=self.symm.err, ptab=ptab, rank=self.rank, world=self.world)
+            if rd.get("sync") == "kernel":
+                ptab = self.ptab(rd["flags"], workspace.get("workspace:flag_peers"))
+            RW.rmsnorm_fwd(own.reshape(-1, N), gain, y.reshape(-1, N), rstd.reshape(-1), x2=x2, x3=x3, eps=eps,
+                           flags=self.buf[rd["flags"]], err=self.symm.err, ptab=ptab, rank=self.rank, world=self.world)
         elif t.kind == "coll":
             src, dst = self.buf[a["src"]], self.buf[a["dst"]]
             W = self.world

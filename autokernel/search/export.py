@@ -151,9 +151,8 @@ def assignment_from_solution(p, sol) -> Assignment:
             elif mode.startswith("plib"):
                 ch = int(mode.split(":")[1]) if ":" in mode else 1
                 real[(op, t, str(c.outs[t]))] = Realization("fused_producer:push_lib", chunks=ch)
-        # cluster candidates: the covered op's output is consumed in place by the consumer kernel; the schedule
-        # still derives its transfer (covered op -> consumer), which the lowering folds
-        if op == c.op and not (c.frag is not None and c.frag.body.impl == "program"):
+        # Legacy clusters still describe an edge from the folded producer's logical output.
+        if op == c.op and c.frag is None:
             for co in c.cover_tilings:
                 cop = g.op_by_name(co)
                 for yo in cop.outputs:
