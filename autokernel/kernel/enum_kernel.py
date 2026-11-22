@@ -30,6 +30,7 @@ SPLITS = (2, 4, 8, 16, 32, 64, 128)
 STAGES = (2, 3, 4, 5, 6)
 CTA_OPTS = (("coop", 1), ("coop", 2), ("coop_pp", 2), ("pingpong", 2))
 WHOLE_SPATIAL_CAP = 256          # a spatial axis may be held whole in a CTA up to this extent
+from autokernel.kernel.kir import WHOLE_CAP  # noqa: E402
 WHOLE_REDUCE_CAP = 256           # a reduction axis may be reduced in-block (no loop) up to this extent
 MAX_STRUCT_KEEP = 3
 TOPK = 8
@@ -134,7 +135,11 @@ def enumerate_plans(kg: KernelGraph, m, hooks=(), arch_name="sm90", frozen=(), s
     sms = sms or m.gpu.sms
     reduced, spatial, mn, batch, outer = _axis_classes(kg)
     forced_whole = reduced & spatial
-    spatial_only = [a for a in kg.order if a in spatial and a not in reduced]
+    # an output axis whose bound use has its own copy (kernel/lower_ops) stays whole as it was before the copy
+    # existed; the copy only adds splitting it where the whole extent does not fit
+    copied = {o for o in kg.origins.values() if o in kg.axes and kg.axes[o] <= WHOLE_CAP}
+    forced_whole |= copied & spatial
+    spatial_only = [a for a in kg.order if a in spatial and a not in reduced and a not in copied]
     reduce_only = [a for a in kg.order if a in reduced and a not in spatial]
     counts = defaultdict(int)
     by_struct = defaultdict(list)
@@ -145,6 +150,11 @@ def enumerate_plans(kg: KernelGraph, m, hooks=(), arch_name="sm90", frozen=(), s
     # ---- reduction-axis roles: serial | whole | split (at most one split)
     role_opts = []
     for a in reduce_only:
+        if a.startswith("_fold"):
+            # a bound copy of an axis that is also an output axis (kernel/lower_ops renames it): whole, as the shared
+            # axis was before the copy existed; looped only where the whole extent does not fit -- what the copy adds
+            role_opts.append(["whole"] if kg.axes[a] <= WHOLE_CAP else ["serial"])
+            continue
         o = ["serial"]
         if kg.axes[a] <= WHOLE_REDUCE_CAP:
             o.append("whole")

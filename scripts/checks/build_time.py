@@ -12,7 +12,7 @@ from autokernel.search.space import BASE, FULL
 from autokernel.workloads.registry import workload
 
 wd = json.loads(sys.argv[1])
-space = {"base": BASE, "full": FULL, "spec": dataclasses.replace(BASE, rewrites=False)}[sys.argv[2]]
+space = {"base": lambda: BASE, "full": lambda: FULL, "spec": lambda: dataclasses.replace(BASE, rewrites=False)}[sys.argv[2]]()
 m, tab = PM.load("h100x8")
 g, kw = workload(wd)
 t = time.time()

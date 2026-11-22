@@ -225,7 +225,9 @@ def lower(g: Graph, ops, tilings, stats=True, boundary_modes=None) -> KernelGrap
     if PEER_AXIS in sizes:                             # a peer-folded input: the peer axis leads the iteration order
         order = [PEER_AXIS] + [a for a in order if a != PEER_AXIS]
     key = hashlib.sha1(("|".join(ops) + json_sizes(sizes)).encode()).hexdigest()[:12]
-    return KernelGraph(key, {a: sizes[a] for a in order}, order, inputs, outputs, stats_out, dtypes, tuple(ops))
+    folds = {a: origins[a] for a in order if a.startswith("_fold") and a in origins}
+    return KernelGraph(key, {a: sizes[a] for a in order}, order, inputs, outputs, stats_out, dtypes, tuple(ops),
+                       origins=folds)
 
 
 PEER_AXIS = "_p"                   # the axis over the mesh's ranks of a peer-folded input (one copy per rank)

@@ -113,6 +113,7 @@ class KernelGraph:
     dtypes: dict = field(default_factory=dict)     # tensor name -> dtype
     ops: tuple = ()                # the mesh-graph op names it came from
     grouped: Optional[dict] = None  # grouped (expert) contraction: what the kernel task needs (lower_ops.lower_grouped)
+    origins: dict = field(default_factory=dict)     # a bound copy of an output axis (_fold_<i>) -> the axis it copies
 
     @property
     def roots(self):
