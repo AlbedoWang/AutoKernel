@@ -18,9 +18,12 @@ def match(stmts, start, shapes, fields, uses, index, threads):
     matrix = mma.out.axes
     row = tuple(x for x in matrix if x not in na)
     produced = {mma.out.name: mma.out}
+    stores = set()
     j = start + 1
     while j < len(stmts):
         st = stmts[j]
+        if stores and st.op != "STORE":
+            break
         if st.op == "CONST":
             pass
         elif st.op == "EW":
@@ -46,11 +49,18 @@ def match(stmts, start, shapes, fields, uses, index, threads):
                 break
             if st.attr.get("norm") and not set(fields[st.attr["norm"]].axes) <= set(st.out.axes):
                 break
+        elif st.op == "STORE":
+            if (st.args[0].name not in produced or st.args[0].axes != tuple(st.attr["axes"])
+                    or set(st.attr["storage"]) != set(st.attr["axes"])
+                    or st.attr.get("mover", "direct") not in ("direct", "acc", "push", "progress")
+                    or st.attr["tensor"] in stores):
+                break
+            stores.add(st.attr["tensor"])
         else:
             break
         j += 1
     region = stmts[start:j]
-    if not any(st.op in ("EW", "RED", "FOLD") for st in region[1:]):
+    if not any(st.op in ("EW", "RED", "FOLD", "STORE") for st in region[1:]):
         return None
     M, N, K = math.prod(shapes[a.name][x] for x in ma), math.prod(shapes[b.name][x] for x in na), shapes[a.name][k]
     mp, np, kb = math.ceil(M / 16) * 16, math.ceil(N / 8) * 8, min(64, math.ceil(K / 16) * 16)
@@ -189,6 +199,19 @@ def emit(em, selected, region, ctx, ind):
             em.sync(ind)
             if maximum:
                 em.rescale_fields(st, ind, fixed=selected["batch"])
+        elif st.op == "STORE":
+            printer = em.store_body(st, ctx)
+
+            def output(j, is_row):
+                if is_row:
+                    em.emit(f"if (t % {nt} == 0 && (lane & 3) == 0) {{", j)
+                    j += 1
+                previous, em.reg_refs = em.reg_refs, refs(is_row)
+                printer(j)
+                em.reg_refs = previous
+                if is_row:
+                    em.emit("}", j - 1)
+            lanes(st.args[0], output)
         else:
             raise ValueError(f"unsupported fragment statement {st.op}")
     # Values used after this region retain the existing named-axis shared-memory contract.

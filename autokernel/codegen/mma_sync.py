@@ -72,8 +72,50 @@ def match(stage, program, shapes, uses, index, threads):
     regs = 48 + sum(8 * math.ceil((d["mp"] // 16) * (d["np"] // 16) / (threads // 32)) for d in dots)
     if regs > 255:
         return None
-    return dict(start=index[id(body[0])], end=index[id(body[-1])] + 1, depth=stage.pipeline,
-                stage_bytes=offset, loads=tuple(layouts.values()), dots=tuple(dots), batch=batch_axes, regs=regs)
+    selected = dict(start=index[id(body[0])], end=index[id(body[-1])] + 1, depth=stage.pipeline,
+                    stage_bytes=offset, loads=tuple(layouts.values()), dots=tuple(dots), batch=batch_axes, regs=regs)
+    # Stores can consume these accumulators once every input read of the CTA has finished. A multi-batch
+    # ring still has future global reads, so it retains the separate epilogue and its aliasing behavior.
+    tail = stage.post + program.epi if stage is program.stages[-1] and not program.split else []
+    layout = (dots[0]["ma"], dots[0]["na"], dots[0]["M"], dots[0]["N"])
+    if (math.prod(program.ext[a] for a in batch_axes) != 1
+            or any((d["ma"], d["na"], d["M"], d["N"]) != layout for d in dots)):
+        return selected
+    axes = folds[0].out.axes
+    available = {f.out.name for f in folds}
+    stores, temporaries = set(), []
+    for st in tail:
+        if stores and st.op != "STORE":
+            return selected
+        if st.op == "CONST":
+            continue
+        if st.op == "EW":
+            if (st.out.axes != axes or st.out.dtype != "fp32" or st.attr["fn"] in ("concat", "restrict")
+                    or any(v.dtype != "fp32" or not set(v.axes) <= set(axes) for v in st.args)):
+                return selected
+            available.add(st.out.name)
+            temporaries.append(st.out.name)
+        elif st.op == "STORE":
+            if (st.args[0].name not in available or st.args[0].axes != tuple(st.attr["axes"])
+                    or set(st.attr["storage"]) != set(st.attr["axes"])
+                    or st.attr.get("mover", "direct") not in ("direct", "acc", "push", "progress")
+                    or st.attr["tensor"] in stores):
+                return selected
+            stores.add(st.attr["tensor"])
+        else:
+            return selected
+    if stores:
+        last = {v.name: i for i, st in enumerate(tail) for v in st.args}
+        live, peak = set(), 0
+        for i, st in enumerate(tail):
+            if st.op == "EW":
+                live.add(st.out.name)
+            peak = max(peak, len(live))
+            live = {name for name in live if last.get(name, i) > i}
+        if regs + peak <= 255:
+            selected.update(epilogue=(index[id(tail[0])], index[id(tail[-1])] + 1), epi_values=tuple(temporaries),
+                            regs=regs + peak)
+    return selected
 
 
 def emit_stage(em, selected, stage, ctx, start, ind):
@@ -98,7 +140,7 @@ def emit_stage(em, selected, stage, ctx, start, ind):
         coord.update(coordinates(batch, em.shape[fold.out.name], "bi"))
         em.emit(f"{em.ref(fold.out, coord)} {expr};", ind + 4)
 
-    def fragments(d, di, initialize):
+    def fragments(d, di, initialize, body=None):
         blocks = d["mp"] // 16 * (d["np"] // 16)
         slots = math.ceil(blocks / em.nw)
         em.emit("#pragma unroll", ind + 1)
@@ -116,6 +158,8 @@ def emit_stage(em, selected, stage, ctx, start, ind):
             coord.update(coordinates(d["na"], em.shape[fold.out.name], "nc"))
             coord.update(coordinates(batch, em.shape[fold.out.name], "bi"))
             em.emit(f"acc{di}[j][e] = {em.ref(fold.out, coord)};", ind + 4)
+        elif body is not None:
+            body(ind + 4)
         else:
             field(d, f"= acc{di}[j][e]")
         em.emit("}", ind + 3)
@@ -190,9 +234,41 @@ def emit_stage(em, selected, stage, ctx, start, ind):
     em.emit('asm volatile("cp.async.wait_group 0;" ::: "memory");', ind + 1)
     for di, d in enumerate(selected["dots"]):
         fragments(d, di, False)
+    if "epilogue" in selected:
+        tail = flat[slice(*selected["epilogue"])]
+        d = selected["dots"][0]
+        seed = flat[d["fold"]].out
+
+        def epilogue(j):
+            coord = coordinates(d["ma"], em.shape[seed.name], "mr")
+            coord.update(coordinates(d["na"], em.shape[seed.name], "nc"))
+            coord.update(coordinates(batch, em.shape[seed.name], "bi"))
+            for a, expr in coord.items():
+                em.emit(f"const int c_{a} = {expr};", j)
+            previous, em.reg_refs = em.reg_refs, {flat[x["fold"]].out.name: f"acc{di}[j][e]"
+                                                  for di, x in enumerate(selected["dots"])}
+            for st in tail:
+                if st.op == "CONST":
+                    em.s_CONST(st, ctx, j)
+                    continue
+                if st.op == "EW":
+                    em.emit(f"float EP_{st.out.name};", j)
+                    em.reg_refs[st.out.name] = f"EP_{st.out.name}"
+                    printer = em.ew_body(st, ctx)
+                else:
+                    printer = em.store_body(st, ctx)
+                em.emit("{", j)
+                printer(j + 1)
+                em.emit("}", j)
+            em.reg_refs = previous
+        fragments(d, 0, False, epilogue)
     em.sync(ind + 1)
     em.emit("}", ind)
     em.emit("}", ind)
+    if "epilogue" in selected:
+        for st in tail:
+            if st.op == "STORE":
+                em.store_complete(st, ctx, ind)
 
 
 HELPERS = r'''

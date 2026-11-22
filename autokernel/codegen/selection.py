@@ -203,6 +203,7 @@ def select(program):
     # Covers are selected with their own allocations. No alternative changes KProg geometry or semantics.
     for cs, fs in ((contractions, fragments), (contractions, ()), ((), fragments)):
         covered = {i for c in cs for i in range(c["start"], c["end"])}
+        covered.update(i for c in cs if "epilogue" in c for i in range(*c["epilogue"]))
         fs = tuple(f for f in fs if not any(i in covered for i in range(f["start"], f["end"])))
         if not cs and not fs:
             continue
@@ -251,11 +252,15 @@ def _allocate(program, flat, index, shapes, tiles, groups, registers, loads, con
                 ring_values.add(flat[i].out.name)
             elif flat[i].op == "MMA":
                 registers.add(flat[i].out.name)
+        if "epilogue" in c:
+            registers.update(c["epi_values"])
+            for i in range(*c["epilogue"]):
+                tiles[i] = "T5"
     for f in fragments:
         registers.update(f["registers"])
         tiles[f["start"]] = "T2"
         for i in range(f["start"] + 1, f["end"]):
-            tiles[i] = "T3"
+            tiles[i] = "T5" if flat[i].op == "STORE" else "T3"
     split_stages = [s for s in program.stages if program.split and s.axis == program.split[0]]
     if len(split_stages) > 1:
         raise Unsupported("one split merge per kernel")

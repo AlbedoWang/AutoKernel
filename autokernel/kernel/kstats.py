@@ -281,8 +281,9 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
     registers = set(selection.registers)
     inline_loads = {flat[i].out.name: flat[i] for i in selection.loads}
     contractions = {id(flat[c["start"]]): c for c in selection.contractions}
+    fused_epilogues = {id(flat[i]) for c in selection.contractions if "epilogue" in c for i in range(*c["epilogue"])}
     fragments = {id(flat[f["start"]]): f for f in selection.fragments}
-    if any(tile not in ("T0", "T2", "T3", "T4") for tile in selection.tiles):
+    if any(tile not in ("T0", "T2", "T3", "T4", "T5") for tile in selection.tiles):
         raise ValueError("statistics require a cost rule for each selected instruction tile")
     grid = {a: kg.axes[a] // t for a, t in program.grid}
     P = math.prod(grid.values())
@@ -342,7 +343,7 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
             rows[-1]["operands"] = sources
 
     def fragment_region(f, ext, units, repeats):
-        nonlocal rescale
+        nonlocal rescale, out_tile, output_bytes
         region = flat[f["start"]:f["end"]]
         mma = region[0]
         for st in region:
@@ -364,6 +365,15 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
         for st in region[1:]:
             if st.op == "CONST":
                 constants.add(st.out.name)
+                continue
+            if st.op == "STORE":
+                n = elements(st.args[0], ext)
+                es = _esize(kg, st.attr["tensor"])
+                accumulate = st.attr.get("mover") == "acc"
+                out_tile = max(out_tile, n)
+                output_bytes += units * repeats * n * es
+                record("STORE", units, repeats, workers, loaded=n * es if accumulate else 0,
+                       out_bytes=n * es, ew_ops=n if accumulate else 0, tile="T5")
                 continue
             n = elements(st.out, ext)
             if st.op == "EW":
@@ -402,6 +412,8 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
             if skip:
                 skip -= 1
                 continue
+            if id(st) in fused_epilogues:
+                continue
             fragment = fragments.get(id(st))
             if fragment:
                 fragment_region(fragment, ext, units, repeats)
@@ -426,8 +438,10 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
                 out_tile = max(out_tile, n)
                 output_bytes += units * repeats * n * _esize(kg, st.attr["tensor"])
                 width = 16 // _esize(kg, st.attr["tensor"]) if tile == "T4" else 1
+                accumulate = st.attr.get("mover") == "acc"
                 record("STORE", units, repeats, n // width, out_bytes=n * _esize(kg, st.attr["tensor"]),
-                       smem_bytes=n * size(st.args[0]), tile=tile)
+                       loaded=n * _esize(kg, st.attr["tensor"]) if accumulate else 0,
+                       smem_bytes=n * size(st.args[0]), ew_ops=n if accumulate else 0, tile=tile)
                 continue
             v = st.out
             n = elements(v, ext)
@@ -506,6 +520,7 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
                 raise ValueError(f"missing T0 statistics for {st.op}")
 
     def contraction(s, c, ext, units, repeats):
+        nonlocal out_tile, output_bytes
         count = s.extent // s.tile
         batches = math.prod(ext[a] for a in c["batch"])
         loaded, shared, flops, workers, sources = 0, 0, 0, 0, []
@@ -537,6 +552,26 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
             # Initial carried values enter registers once; final values leave once, including R-CONCAT state.
             record("FOLD", units, repeats, (d["mp"] // 16) * (d["np"] // 16) * 32, smem_bytes=8 * n, tile="T2")
             fields.setdefault(fold.out.name, fold.out)
+        if "epilogue" in c:
+            produced = {flat[d["fold"]].out.name for d in c["dots"]}
+            for st in flat[slice(*c["epilogue"])]:
+                if st.op == "CONST":
+                    constants.add(st.out.name)
+                elif st.op == "EW":
+                    n = elements(st.out, ext)
+                    reads = sum(size(a) for a in st.args if a.name not in produced)
+                    fn = st.attr["fn"]
+                    record("EW", units, repeats, workers, smem_bytes=n * reads,
+                           ew_ops=0 if fn in SFU_FNS else n, sfu_ops=n * SFU_FNS.get(fn, 0), tile="T5")
+                    produced.add(st.out.name)
+                else:
+                    n = elements(st.args[0], ext)
+                    es = _esize(kg, st.attr["tensor"])
+                    accumulate = st.attr.get("mover") == "acc"
+                    out_tile = max(out_tile, n)
+                    output_bytes += units * repeats * n * es
+                    record("STORE", units, repeats, workers, loaded=n * es if accumulate else 0,
+                           out_bytes=n * es, ew_ops=n if accumulate else 0, tile="T5")
 
     def stage(s, ext, units, repeats, split=False):
         nonlocal iters, rescale

@@ -66,7 +66,7 @@ def _passes(o, st, gm, l2_bytes):
     return float(tm * st.grid_counts[a2])
 
 
-MODEL_REV = 8     # bump when kernel_time changes: family ratios (measured / predicted) only use rows of this revision
+MODEL_REV = 9     # bump when kernel_time changes: family ratios (measured / predicted) only use rows of this revision
 
 
 def kernel_time(plan: KernelPlan, m, arch_name="sm90", feas=None, spec=None):
@@ -166,7 +166,7 @@ def _program_time(spec, m, arch_name):
     Register pressure remains an estimate until compiler resources are available.
     """
     from autokernel.mesh.ir import Illegal, Unsupported
-    if any(tile not in ("T0", "T2", "T3", "T4") for tile in spec["selection"]["tiles"]):
+    if any(tile not in ("T0", "T2", "T3", "T4", "T5") for tile in spec["selection"]["tiles"]):
         raise Unsupported("missing cost rule for selected instruction tile")
     st = KStats(**spec["stats"])
     operands = [Operand(**o) for o in st.operands]
@@ -182,7 +182,7 @@ def _program_time(spec, m, arch_name):
     detail = dict.fromkeys(("t_hbm", "t_l2", "t_smem", "t_mma", "t_ew", "t_cmp", "t_chain", "dram"), 0.0)
     tiles, body, loaded, dram_in, max_inflight = [], 0.0, 0.0, 0.0, 0.0
     for row in st.meta["tiles"]:
-        if row["tile"] not in ("T0", "T2", "T3", "T4"):
+        if row["tile"] not in ("T0", "T2", "T3", "T4", "T5"):
             raise Unsupported(f"missing cost rule for {row['tile']}")
         units, repeats = row["units"], row["iters"]
         count = units * repeats

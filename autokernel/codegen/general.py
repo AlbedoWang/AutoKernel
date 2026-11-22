@@ -11,6 +11,7 @@ The engine (correctness first; no performance work yet):
     eligible direct inputs and internal results in registers, and reduces rows or columns through shared partials;
   * T2 covers direct bf16 sum stages with cp.async rings, swizzled ldmatrix reads and register accumulators;
   * T3 keeps an MMA result and consecutive EW/row-RED/FOLD expressions in the warp fragment layout;
+  * T5 writes register results through the common output movers, publishing progress after all batches finish;
   * T0 MMA: per batch index and K block of 64, bf16 copies of A (M x K) and B (N x K) are staged and every warp runs
     mma.sync.m16n8k16 on its 16 x 8 output tiles, accumulating into the fp32 result (fragments loaded from smem);
   * split: each part writes its fields to the workspace, the last part to arrive (atomic counter, reset by it) merges
@@ -104,6 +105,8 @@ class Emitter:
         self.tiles = {id(st): tile for st, tile in zip(P.all_stmts(), self.selection.tiles)}
         flat = list(P.all_stmts())
         self.contractions = {id(flat[c["start"]]): c for c in self.selection.contractions}
+        self.fused_epilogues = {id(flat[i]) for c in self.selection.contractions if "epilogue" in c
+                               for i in range(*c["epilogue"])}
         self.fragments = {id(flat[f["start"]]): f for f in self.selection.fragments}
         self.groups = {id(flat[start]): flat[start:end] for start, end in self.selection.groups}
         self.registers = set(self.selection.registers)
@@ -209,6 +212,8 @@ class Emitter:
         for st in stmts:
             if skip:
                 skip -= 1
+                continue
+            if id(st) in self.fused_epilogues:
                 continue
             fragment = self.fragments.get(id(st))
             if fragment:
@@ -691,6 +696,10 @@ class Emitter:
             region = list(self.P.all_stmts())[fragment["start"]:fragment["end"]]
             emit_fragment(self, fragment, region, ctx, ind + 1)
         self.emit("}", ind)
+        if fragment:
+            for output in region:
+                if output.op == "STORE":
+                    self.store_complete(output, ctx, ind)
 
     def s_FOLD(self, st, ctx, ind):
         o = st.out                                         # the field (allocated with its stage)
@@ -737,6 +746,16 @@ class Emitter:
         self.stage(st.attr["stage"], ctx, ind, finalize=True)
 
     def s_STORE(self, st, ctx, ind):
+        body = self.store_body(st, ctx)
+        if self.tiles[id(st)] == "T4":
+            self.vector_io(st, ctx, ind)
+        else:
+            axes = st.attr["axes"]
+            self.elem_loop(axes, {a: self.ext(a, ctx) for a in axes}, ind, body)
+        self.store_complete(st, ctx, ind)
+
+    def store_body(self, st, ctx):
+        """One output element, shared by cooperative and register-fragment stores."""
         (v,) = st.args
         name = st.attr["tensor"]
         axes = st.attr["axes"]
@@ -749,7 +768,6 @@ class Emitter:
         for a in reversed(sto):
             gst[a] = acc
             acc *= self.sizes[a]
-        shp = {a: self.ext(a, ctx) for a in axes}
         mode = st.attr["mover"]
         if mode == "push":
             row = sto[0]
@@ -761,36 +779,41 @@ class Emitter:
                 self.emit(f"{dt}* base = ow == ds.self ? ({dt}*)p.out[{i}] : ({dt}*)ds.peer[ow] + "
                           f"(long long)((ds.self - ow + ds.n) % ds.n - 1) * ds.blk * {gst[row]}LL;", j)
                 self.emit(f"ak_st(base, lr * {gst[row]}LL + {rest}, {self.ref(v)});", j)
-            self.elem_loop(axes, shp, ind, body)
-            # every row block the tile wrote: one release-add on its owner's progress word (my slot there)
+        else:
+            gidx = " + ".join(f"(long long)({self.offset_var(a, ctx)} + c_{a}) * {gst[a]}LL" for a in axes) or "0"
+            fn = "ak_acc" if mode == "acc" else "ak_st"
+
+            def body(j):
+                self.emit(f"{fn}(({dt}*)p.out[{i}], {gidx}, {self.ref(v)});", j)
+        return body
+
+    def store_complete(self, st, ctx, ind):
+        """Publish a tile only after every batch and every participating thread has stored its elements."""
+        mode = st.attr["mover"]
+        i = self.outputs.index(st.attr["tensor"])
+        if mode in ("push", "progress"):
+            row = st.attr["storage"][0]
             r0 = self.offset_var(row, ctx)
+            rows = self.ext(row, ctx)
+        if mode == "push":
+            # every row block the tile wrote: one release-add on its owner's progress word (my slot there)
             self.emit("__threadfence_system(); __syncthreads();", ind)
             self.emit("if (threadIdx.x == 0) {", ind)
             self.emit(f"const AkDst& ds = p.dst[{i}];", ind + 1)
-            self.emit(f"for (long long r = {r0}; r < {r0} + {shp[row]}; r = (r / ds.blk + 1) * ds.blk) {{", ind + 1)
+            self.emit(f"for (long long r = {r0}; r < {r0} + {rows}; r = (r / ds.blk + 1) * ds.blk) {{", ind + 1)
             self.emit("const int ow = (int)(r / ds.blk);", ind + 2)
             self.emit("if (ow == ds.self) ak_red_add_release(ds.prog, 1u);", ind + 2)
             self.emit("else ak_red_add_release(ds.peer_prog[ow] + ((ds.self - ow + ds.n) % ds.n - 1), 1u);", ind + 2)
             self.emit("}", ind + 1)
             self.emit("}", ind)
-        else:
-            gidx = " + ".join(f"(long long)({self.offset_var(a, ctx)} + c_{a}) * {gst[a]}LL" for a in axes) or "0"
-            fn = "ak_acc" if mode == "acc" else "ak_st"
-            if self.tiles[id(st)] == "T4":
-                self.vector_io(st, ctx, ind)
-            else:
-                self.elem_loop(axes, shp, ind, lambda j: self.emit(f"{fn}(({dt}*)p.out[{i}], {gidx}, {self.ref(v)});", j))
-            if mode == "progress":
-                # the push protocol: stored locally; one release-add per row block the tile wrote on prog[block]
-                # (a CE task copies a block to its owner once its count reaches the block's tiles)
-                row = sto[0]
-                r0 = self.offset_var(row, ctx)
-                self.emit("__threadfence(); __syncthreads();", ind)
-                self.emit("if (threadIdx.x == 0) {", ind)
-                self.emit(f"const AkDst& ds = p.dst[{i}];", ind + 1)
-                self.emit(f"for (long long r = {r0}; r < {r0} + {shp[row]}; r = (r / ds.blk + 1) * ds.blk) "
-                          "ak_red_add_release(ds.prog + r / ds.blk, 1u);", ind + 1)
-                self.emit("}", ind)
+        elif mode == "progress":
+            # A CE task copies a block to its owner once its count reaches the block's tiles.
+            self.emit("__threadfence(); __syncthreads();", ind)
+            self.emit("if (threadIdx.x == 0) {", ind)
+            self.emit(f"const AkDst& ds = p.dst[{i}];", ind + 1)
+            self.emit(f"for (long long r = {r0}; r < {r0} + {rows}; r = (r / ds.blk + 1) * ds.blk) "
+                      "ak_red_add_release(ds.prog + r / ds.blk, 1u);", ind + 1)
+            self.emit("}", ind)
         self.sync(ind)
 
     # ------------------------------------------------------------------------------------------- stages
