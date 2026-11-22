@@ -11,7 +11,7 @@ reused by the backward is either kept alive (memory) or redone (its reshard runs
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from autokernel.mesh.ir import Graph, Illegal, Layout, Op, Tensor, Tiling, alloc_bytes, bytes_local, layout_of, replicated
 from autokernel.mesh.frag import Frag
@@ -405,7 +405,18 @@ def derive_transfers(g: Graph, asg: Assignment):
             continue
         phs = {phase_of[c] for c in tr.consumers}
         tr._phase = phs.pop() if len(phs) == 1 else "mixed"
-        _assign_real(asg, tr)
+        if (f"out:{tr.tensor}" in tr.consumers and tr.rs.identity and
+                (tr.rs.pattern == "slice" or tr.rs.embed)):
+            from autokernel.mesh.frag import xfer_frag
+            # Legacy output requirements predate saved buffers. Construct the same copy used by search.
+            tr.real = Realization("lib")
+            frag = xfer_frag(g, tr.tensor, tr.src, tr.dst, tr.real, tr.p_seg, tr.c_segs,
+                             [phase_of[n] for n in seq], phase=tr.phase)
+            if tr.src != out_layout[tr.tensor]:
+                frag = replace(frag, body=replace(frag.body, args=(*frag.body.args, ("via_need", True))))
+            tr.frag = frag
+        else:
+            _assign_real(asg, tr)
     return out + list(selected.values())
 
 

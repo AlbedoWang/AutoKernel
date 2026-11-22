@@ -750,7 +750,8 @@ class Lowering:
     def _saved_inputs(self, key, phase):
         saved = [tr for tr in self.tr_by_dst.get(key, ()) if tr.frag is not None]
         exact = [tr for tr in saved if tr.phase == phase]
-        return exact or [tr for tr in saved if phase == "bwd" and tr.phase == "fwd" and tr.keep]
+        shared = [tr for tr in saved if tr.phase == "mixed"]
+        return exact or shared or [tr for tr in saved if phase == "bwd" and tr.phase == "fwd" and tr.keep]
 
     def _absorbed_edge(self, port, phase):
         if port[2]:
