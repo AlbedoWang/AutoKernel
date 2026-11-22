@@ -33,8 +33,9 @@ from autokernel.price.steps import edge_time
 from autokernel.mesh.transfer import Transfer as BlockTransfer, derive_transfer
 from autokernel.mesh.placement import Place, xfer_place
 from autokernel.mesh.frag import Frag, KernelContract, Port, _step_work, _template_gemm, _template_rowwise, edge_program, op_frag, xfer_frag
-from autokernel.mesh.ledger import live_segments, optimizer_reserve, serial_scratch, workspace_groups
-from autokernel.mesh.schedule import BLOCKING_KINDS, MEM_MODEL, Realization, _output_phase, checked_tensors, opt_tiling, order, resident_bytes_per_elt
+from autokernel.mesh.ledger import live_segments, optimizer_reserve, resident_allocation_bytes, serial_scratch, workspace_groups
+from autokernel.mesh.schedule import BLOCKING_KINDS, MEM_MODEL, Realization, _output_phase, checked_tensors, opt_tiling, order
+from autokernel.runtime.alloc import _ceil
 
 PHASES = ("fwd", "bwd", "opt")
 
@@ -600,11 +601,10 @@ def _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail):
     S_ = len(p.seq)
     comp = [0.0] * S_
     comm = [0.0] * S_
-    mem = [sum(alloc_bytes(g, lay) for lay in p.fixed_inputs.values())] * S_
+    mem = [sum(_ceil(alloc_bytes(g, lay)) for lay in p.fixed_inputs.values())] * S_
     for w, ri in res.items():
         lay = p.resident[w][ri]
-        n = bytes_local(g, lay) // g.tensors[w].esize
-        b = n * resident_bytes_per_elt(g, w, mem_model)
+        b = resident_allocation_bytes(g, lay, mem_model)
         for s in range(S_):
             mem[s] += b
     chosen = {n: p.cands[ci] for n, ci in pick.items()}
@@ -642,11 +642,11 @@ def _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail):
             mem[c.seg] += getattr(c, "mem", 0)
     scratch = [serial_scratch(p.cands[ci].frag) for ci in chosen_cands]
     shared = sum(max((b[space] for b in scratch), default=0) for space in ("local", "symm", "flags"))
-    shared += sum(b.bytes for ci in chosen_cands for edge in p.cands[ci].edges
+    shared += sum(_ceil(b.bytes) for ci in chosen_cands for edge in p.cands[ci].edges
                   if edge.steps.source == "scatter" for b in edge.buffers if b.space != "local" and not b.name.startswith("context:"))
     fragments = [f for ci in chosen_cands for f in (p.cands[ci].frag, *p.cands[ci].edges)]
     fragments.extend(p.xfers[xi].frag for xi in set(real.values()))
-    shared += sum(b.bytes for b, _ in workspace_groups(fragments))
+    shared += sum(_ceil(b.bytes) for b, _ in workspace_groups(fragments))
     shared -= sum(optimizer_reserve(p.cands[ci].frag, mem_model) for ci in chosen_cands)
     mem = [b + shared for b in mem]
     # which needs are active, and consistency of the chosen transfer with the producer / consumer layouts
@@ -706,12 +706,12 @@ def _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail):
                 if b.name.startswith("context:"):
                     continue
                 for s in live_segments(b, x.frag.place, S_):
-                    mem[s] += b.bytes
+                    mem[s] += _ceil(b.bytes)
             continue
         if x.real.kind.startswith("fused"):
             # its time is inside the consumer candidate; its staging is in the peer-accessed space, held for the step
-            b = sum(b.bytes for b in x.frag.buffers if not b.name.startswith("context:")) \
-                if x.frag is not None else max(x.bytes_dst, alloc_bytes(g, x.src))
+            b = sum(_ceil(b.bytes) for b in x.frag.buffers if not b.name.startswith("context:")) \
+                if x.frag is not None else _ceil(max(x.bytes_dst, alloc_bytes(g, x.src)))
             for s in range(S_):
                 mem[s] += b
             continue
@@ -732,10 +732,10 @@ def _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail):
                 if b.live == ("xfer",) and b.space == "local":
                     live.update(range(x.c_first, ends[xi] + 1))
                 for s in live:
-                    mem[s] += b.bytes
+                    mem[s] += _ceil(b.bytes)
         else:
             for s in set(x.place.live) | set(range(x.c_first, ends[xi] + 1)):
-                mem[s] += x.bytes_dst
+                mem[s] += _ceil(x.bytes_dst)
     # Physical sources, including a retained forward value used by a backward clone's logical port.
     last = {t: p.cands[ci].seg for ci in chosen_cands if g.op_by_name(p.cands[ci].op).phase != "opt"
             for t in p.cands[ci].outs}
@@ -755,7 +755,7 @@ def _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail):
             continue
         if t not in c.outs:
             continue                                       # folded into a cluster: never materialized
-        b = c.out_bytes[t]
+        b = _ceil(c.out_bytes[t])
         for s in range(c.seg, s1 + 1):
             mem[s] += b
     for t in recompute:

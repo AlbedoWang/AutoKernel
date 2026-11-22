@@ -4,11 +4,12 @@ from __future__ import annotations
 import gurobipy as gp
 from gurobipy import GRB
 
-from autokernel.mesh.ir import alloc_bytes, bytes_local
+from autokernel.mesh.ir import alloc_bytes
 from autokernel.mesh.egraph import optional_ops, optional_residents
-from autokernel.mesh.ledger import live_segments, optimizer_reserve, serial_scratch, workspace_groups
-from autokernel.mesh.schedule import BLOCKING_KINDS, MEM_MODEL, checked_tensors, resident_bytes_per_elt
+from autokernel.mesh.ledger import live_segments, optimizer_reserve, resident_allocation_bytes, serial_scratch, workspace_groups
+from autokernel.mesh.schedule import BLOCKING_KINDS, MEM_MODEL, checked_tensors
 from autokernel.price.frag import _cost, _priced
+from autokernel.runtime.alloc import _ceil
 from autokernel.search.mesh_problem import _view_uses, async_segments, input_storage_conflicts, serial_input_conflicts, wait_conflicts
 
 US, GB = 1e6, 1e-9
@@ -46,7 +47,7 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
     ts = [m.addVar(lb=0.0, name=f"t[{s}]") for s in range(S_)]
     comp = [gp.LinExpr() for _ in range(S_)]
     comm = [gp.LinExpr() for _ in range(S_)]
-    input_bytes = sum(alloc_bytes(g, lay) for lay in p.fixed_inputs.values())
+    input_bytes = sum(_ceil(alloc_bytes(g, lay)) for lay in p.fixed_inputs.values())
     mem = [gp.LinExpr(input_bytes * GB) for _ in range(S_)]
     # --- clusters
     optional = optional_ops(g)
@@ -124,14 +125,15 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
         if len(users) > 1:
             selected = m.addVar(vtype=GRB.BINARY, name=f"workspace[{j}]")
             m.addGenConstrOr(selected, [workspaces[i][1] for i in users])
+        b = _ceil(buf.bytes) * GB
         for s in range(S_):
-            mem[s] += buf.bytes * GB * selected
-        persist += buf.bytes * GB * selected
+            mem[s] += b * selected
+        persist += b * selected
     for i, c in enumerate(p.cands):
         for edge in c.edges:
             if edge.steps.source != "scatter":
                 continue
-            b = sum(b.bytes for b in edge.buffers if b.space != "local" and not b.name.startswith("context:")) * GB
+            b = sum(_ceil(b.bytes) for b in edge.buffers if b.space != "local" and not b.name.startswith("context:")) * GB
             for s in range(S_):
                 mem[s] += b * x[i]
             persist += b * x[i]
@@ -139,8 +141,7 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
     for w, lays in p.resident.items():
         m.addConstr(gp.quicksum(z[w, j] for j in range(len(lays))) == mat.get(w, 1))
         for j, lay in enumerate(lays):
-            n = bytes_local(g, lay) // g.tensors[w].esize
-            b = n * resident_bytes_per_elt(g, w, mem_model) * GB
+            b = resident_allocation_bytes(g, lay, mem_model) * GB
             for s in range(S_):
                 mem[s] += b * z[w, j]
             persist += b * z[w, j]
@@ -266,21 +267,22 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
             for b in xf.frag.buffers if xf.frag is not None else ():
                 if b.name.startswith("context:"):
                     continue
+                size = _ceil(b.bytes) * GB
                 for s in live_segments(b, xf.frag.place, S_):
-                    mem[s] += b.bytes * GB * y[i]
+                    mem[s] += size * y[i]
                 if b.live == ("run",):
-                    persist += b.bytes * GB * y[i]
+                    persist += size * y[i]
             continue
         if xf.real.kind.startswith("fused"):
             # absorbed into a kernel / chunked library program: its time is in the candidate; its staging buffer is in
             # the peer-accessed space, held for the whole step (runtime/alloc.PEER_SPACES: never reused)
-            b = (sum(b.bytes for b in xf.frag.buffers if not b.name.startswith("context:"))
-                 if xf.frag is not None else max(xf.bytes_dst, alloc_bytes(g, xf.src))) * GB
+            b = (sum(_ceil(b.bytes) for b in xf.frag.buffers if not b.name.startswith("context:"))
+                 if xf.frag is not None else _ceil(max(xf.bytes_dst, alloc_bytes(g, xf.src)))) * GB
             for s in range(S_):
                 mem[s] += b * y[i]
             persist += b * y[i]
             continue
-        b = xf.bytes_dst * GB
+        b = _ceil(xf.bytes_dst) * GB
         duration, _ = _cost(xf)
         if xf.real.kind in BLOCKING_KINDS:
             comp[xf.place.seg] += duration * US * y[i]
@@ -295,18 +297,19 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
             for buf in xf.frag.buffers:
                 if buf.name.startswith("context:"):
                     continue
+                size = _ceil(buf.bytes) * GB
                 live = live_segments(buf, xf.frag.place, S_)
                 for s in live:
-                    mem[s] += buf.bytes * GB * y[i]
+                    mem[s] += size * y[i]
                 if buf.live == ("xfer",) and buf.space == "local":
                     spans = retained[i]
                     for s in range(xf.c_first, max(end for _, end in spans) + 1):
                         if s not in live:
-                            mem[s] += buf.bytes * GB * combine("or", [v for v, end in spans if end >= s])
+                            mem[s] += size * combine("or", [v for v, end in spans if end >= s])
                     if xf.phase == "fwd":
-                        persist += buf.bytes * GB * combine("or", [v for v, end in spans if end >= p.nfwd])
+                        persist += size * combine("or", [v for v, end in spans if end >= p.nfwd])
                 if buf.space in ("symm", "mc", "flags") or buf.live == ("run",):
-                    persist += buf.bytes * GB * y[i]
+                    persist += size * y[i]
         else:
             for s in xf.place.live:
                 mem[s] += b * y[i]
@@ -325,7 +328,7 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
         if g.op_by_name(c.op).phase == "opt":
             continue
         for t, layout in c.outs.items():
-            b = c.out_bytes[t] * GB
+            b = _ceil(c.out_bytes[t]) * GB
             spans = reads.get((layout, c.seg), ())
             mem[c.seg] += b * x[ci]
             end = S_ - 1 if t in checked else max((s for _, s in spans), default=c.seg)

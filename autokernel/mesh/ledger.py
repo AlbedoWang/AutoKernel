@@ -48,6 +48,18 @@ def optimizer_reserve(frag, mem_model):
     return math.prod(allocations["state:master"]) * (mem_model["master"] + mem_model["opt"])
 
 
+def resident_allocation_bytes(g, layout, mem_model):
+    """The arena charge for a resident tile plus any modeled state allowance."""
+    from autokernel.mesh.ir import alloc_bytes
+    from autokernel.mesh.schedule import resident_bytes_per_elt
+    from autokernel.runtime.alloc import _ceil
+
+    tensor = g.tensors[layout.tensor]
+    size = alloc_bytes(g, layout)
+    allowance = resident_bytes_per_elt(g, layout.tensor, mem_model) - tensor.esize
+    return _ceil(size) + (size // tensor.esize) * allowance
+
+
 def serial_scratch(frag):
     """Per-space sizes of SerialExec's shared workspace. Each local view is aligned as Scratch.empty does.
 

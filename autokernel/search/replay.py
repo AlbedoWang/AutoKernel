@@ -8,36 +8,70 @@ from autokernel.mesh.ir import Illegal
 
 
 def replay(program, problem, sol, mem_model):
-    from autokernel.runtime.alloc import allocate
+    from autokernel.runtime.alloc import PEER_SPACES, _ceil, allocate
     from autokernel.search.mesh_problem import evaluate
     from dataclasses import replace
-    from autokernel.mesh.placement import Place
 
     def identity(frag):
         return replace(frag, key=frag.key[:5] if frag.kind == "xfer" else frag.key,
-                       place=Place(0, (), ()), buffers=tuple(replace(b, live=("run",)) for b in frag.buffers)).digest
+                       place=replace(frag.place, live=()),
+                       buffers=tuple(replace(b, live=("run",)) for b in frag.buffers)).digest
 
-    found = set()
+    found, executed, records = set(), {}, {}
+
+    def read(value):
+        key = id(value)
+        if key not in records:
+            frag = frag_from_json(value)
+            records[key] = identity(frag)
+        return records[key]
 
     def visit(value):
         if isinstance(value, dict):
             if "digest" in value and "body" in value and "place" in value:
-                frag = frag_from_json(value)
                 # Export can extend a materialization's lifetime after selected view/keep paths are resolved.
-                found.add(identity(frag))
+                found.add(read(value))
             else:
                 for child in value.values():
                     visit(child)
         elif isinstance(value, (tuple, list)):
             for child in value:
                 visit(child)
-    visit([task.args for task in program.tasks])
-    chosen = [problem.cands[i].frag for i in set(sol["pick"].values())]
-    chosen += [problem.xfers[i].frag for i in sol["real"].values() if i is not None and problem.xfers[i].frag is not None
-               and (problem.xfers[i].real.kind != "ident" or "views" in dict(problem.xfers[i].frag.body.args))]
-    for f in chosen:
-        if f is not None and identity(f) not in found:
+    for task in program.tasks:
+        visit(task.args)
+        record = task.args.get("frag")
+        if record is not None:
+            executed.setdefault(read(record), []).append(task)
+
+    def check_placement(frag, seg, issue, stream):
+        tasks = executed.get(identity(frag), ())
+        if not tasks:
+            raise Illegal(f"{frag.key}: selected fragment has no executable task")
+        for task in tasks:
+            if (task.seg, task.issue_seg, task.stream) != (seg, issue, stream):
+                raise Illegal(f"{task.id}: execution at {(task.seg, task.issue_seg, task.stream)} differs from "
+                              f"selected placement {(seg, issue, stream)}")
+
+    for i in set(sol["pick"].values()):
+        c = problem.cands[i]
+        if c.frag is not None:
+            check_placement(c.frag, c.seg, c.seg, "sm")
+    for i in set(sol["real"].values()) - {None}:
+        x = problem.xfers[i]
+        f = x.frag
+        if f is None:
+            continue
+        call = dict(f.body.args)
+        if f.body.impl != "edge" and any(b.name == "dst" for b in f.buffers):
+            stream = call["stream"]
+            issue = x.place.issue[0] if stream == "comm" and x.place.issue else x.place.seg
+            check_placement(f, x.place.seg, issue, stream)
+        elif (x.real.kind != "ident" or "views" in call) and identity(f) not in found:
             raise Illegal(f"{f.key}: assembled program lost its selected fragment")
+
+    nseg = len(program.segments)
+    if nseg != len(problem.seq) or any(len(sol[field]) != nseg for field in ("comp", "comm", "mem", "t")):
+        raise Illegal("assembled segments differ from the solver's segment ledger")
     total, detail = evaluate(problem, sol["pick"], sol["res"], sol["real"], sol["keep"], sol["recompute"],
                              mem_model=mem_model, return_detail=True, strict=True)
     for field, absolute in (("comp", 1e-10), ("comm", 1e-10), ("mem", 1.0)):
@@ -49,11 +83,22 @@ def replay(program, problem, sol, mem_model):
     for seg, actual in enumerate(map(max, zip(detail["comp"], detail["comm"]))):
         if not math.isclose(actual, sol["t"][seg], rel_tol=1e-6, abs_tol=1e-9):
             raise Illegal(f"segment {seg}: assembled time {actual} differs from solver {sol['t'][seg]}")
+    changes = [0] * (nseg + 1)
+    for b in program.buffers:
+        if b.alias:
+            continue
+        first, last = (0, nseg - 1) if b.space in PEER_SPACES else b.live
+        if not 0 <= first <= last < nseg:
+            raise Illegal(f"{b.id}: buffer lifetime falls outside the assembled segments")
+        size = _ceil(b.nbytes)
+        changes[first] += size
+        changes[last + 1] -= size
+    actual = 0
     for seg, bound in enumerate(sol["mem"]):
-        actual = sum(b.nbytes for b in program.buffers if not b.alias and b.live[0] <= seg <= b.live[1])
+        actual += changes[seg]
         if actual > bound + 1:
             raise Illegal(f"segment {seg}: assembled buffers {actual} exceed solver memory {bound}")
-    _, arenas, _ = allocate(program.buffers, len(program.segments))
+    _, arenas, _ = allocate(program.buffers, nseg)
     if sum(arenas.values()) > max(sol["mem"], default=0) + 1:
         raise Illegal(f"assembled arena {sum(arenas.values())} exceeds solver memory bound {max(sol['mem'])}")
     return detail
