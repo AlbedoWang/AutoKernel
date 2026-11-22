@@ -531,7 +531,9 @@ class Lowering:
             if ptask is None or ptask.kind != "op":
                 raise RuntimeError(f"push realization needs a plain GEMM producer task ({stask})")
             op = g.op_by_name(ptask.args["op"])
+            from autokernel.runtime.dispatch import _saved_library_op
             from autokernel.search.caps import gemm_natural
+            op = _saved_library_op(g, op, self.op_frags.get(op.name))
             if not gemm_natural(g, op):
                 raise RuntimeError(f"{op.name}: push realization needs a GEMM producer in natural [M, K] x [K, N] form")
         src = self.bufs[sb]

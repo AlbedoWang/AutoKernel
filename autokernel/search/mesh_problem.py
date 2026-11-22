@@ -24,7 +24,7 @@ from dataclasses import dataclass, field, replace
 from autokernel.mesh import candidates as C
 from autokernel.mesh.ir import Graph, Illegal, Layout, S, Tiling, alloc_bytes, bytes_local, layout_of, replicated
 from autokernel.mesh.egraph import optional_ops, optional_residents, value_sources
-from autokernel.price.leaf import contention, op_time
+from autokernel.price.leaf import EW_EFF, contention, op_time
 from autokernel.price.transfer import local_view_time, transfer_time
 from autokernel.price.frag import _cost
 
@@ -815,6 +815,10 @@ def _add_edge_cands(g, op, t, c, pos, cands, by_op, fixed_inputs, realizations, 
     library chunk counts), all-gather rows (per chunk count: template, library)"""
     if op.phase == "opt":
         return
+    from autokernel.kernel.expr import Tensor as Read, add_terms
+    from autokernel.runtime.dispatch import _saved_library_op
+
+    op = _saved_library_op(g, op, c.frag)
     n = op.name
     rows = [k for k in caps(impl=("lib", "tmpl"), gates=realizations) if legal(k) and k.mode not in caps_off]
 
@@ -838,15 +842,23 @@ def _add_edge_cands(g, op, t, c, pos, cands, by_op, fixed_inputs, realizations, 
                  {t0: cap.mode}, link, frag=frag, edges=(edge,)))
         # Fold an add of one partial input and replicated residuals into the same template.
         prod = g.producer(t0)
-        if (prod is None or prod.kind != "elementwise" or prod.spec.get("fn") != "add" or prod.phase != op.phase
+        if (prod is None or prod.phase != op.phase or t0 not in prod.roots
                 or len(prod.outputs) != 1 or t0 in g.outputs or len(g.consumers(t0)) != 1 or prod.name not in by_op
                 or any(i not in fixed_inputs for i in prod.inputs)):
             continue
-        partials = [i for i in prod.inputs if source_matches(g, cap, i, fixed_inputs[i])]
+        terms = add_terms(prod.roots[t0])
+        if (len(terms) < 2 or any(not isinstance(term, Read) or term.name not in fixed_inputs
+                                 or term.axes != tuple(a for ax in g.tensors[term.name].axes for a in g.leaf_axes(ax))
+                                 for term in terms)):
+            continue
+        names = tuple(term.name for term in terms)
+        if len(set(names)) != len(names) or set(names) != set(prod.inputs):
+            continue
+        partials = [i for i in names if source_matches(g, cap, i, fixed_inputs[i])]
         if len(partials) != 1:
             continue
         pt = partials[0]
-        residuals = tuple(Port(i, fixed_inputs[i]) for i in prod.inputs if i != pt)
+        residuals = tuple(Port(i, fixed_inputs[i]) for i in names if i != pt)
         if any(any(st.kind != "R" for _, st in p.layout.per_unit) for p in residuals):
             continue
         try:
@@ -855,7 +867,9 @@ def _add_edge_cands(g, op, t, c, pos, cands, by_op, fixed_inputs, realizations, 
             folded = _template_rowwise(g, c.frag, folded_edge, residuals, covered=(prod.name,))
         except Illegal:
             continue
-        tf, link = edge_time(g, cap, op, t, pt, fixed_inputs[pt], dst, 1, m, tab, tm, static_src=False, frag=folded_edge)
+        read_time = sum(bytes_local(g, p.layout) for p in residuals) / (m.memories["hbm"].peak * EW_EFF)
+        tf, link = edge_time(g, cap, op, t, pt, fixed_inputs[pt], dst, 1, m, tab, tm + read_time,
+                             static_src=False, frag=folded_edge)
         tcl = Tiling("mesh", prod.name, (), accept_partial=tuple((u, pt) for u in g.mesh.names))
         by_op[prod.name].append(len(cands))
         add(Cand(n, t, pos[n], tf * cal(CAL_KEY[cap.mode]), {p.tensor: p.layout for p in folded.ins}, dict(c.outs),

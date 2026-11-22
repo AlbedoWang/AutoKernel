@@ -338,6 +338,26 @@ def reshard_time(g: Graph, rs: Reshard, m, real="lib") -> float:
     return sum(prim_time(g, rs, p, m, real) for p in rs.steps)
 
 
+def _victim(g, op):
+    """Contention calibration class of a structurally bound library leaf."""
+    from autokernel.mesh.ir import Unsupported
+    from autokernel.runtime.dispatch import library_op
+
+    try:
+        op = library_op(g, op)
+    except Unsupported:
+        return "hbm_528"
+    if op.kind not in ("einsum", "grouped_einsum", "attention", "attention_bwd"):
+        return "hbm_528"
+    if op.kind == "einsum" and not op.contract_axes:
+        return "hbm_528"
+    if op.kind.startswith("attention") and min(g.axes[a].size for a in g.tensors[op.inputs[0]].axes) <= 16:
+        return "hbm_528"  # decode attention streams the KV cache
+    axes = {a for t in op.inputs + op.outputs for a in g.tensors[t].axes}
+    size = math.prod(max(1, g.axes[a].size) for a in axes if not g.axes[a].parts)
+    return "gemm_4096" if size >= 2048 ** 3 else "gemm_1024"
+
+
 def contention(m, kind="nccl"):
     """(gamma on the overlapped GEMM, scale on the collective itself)"""
     return m.gamma("gemm_4096", "nccl_ag"), m.gamma("nccl_ag", "gemm_4096")

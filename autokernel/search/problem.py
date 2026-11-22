@@ -191,22 +191,11 @@ def lamport_ag_xfers(g, t, rs, src, dst, m):
 INTERFERER = {"async": "nccl_ag", "copy_ce": "ce_pull", "copy_sm": "sm_pull_132"}
 
 
-def _victim(g, op):
-    """contention class of an op's kernel (machine table rows): tensor-core GEMM (large / small) or bandwidth-bound"""
-    if op.kind in ("einsum", "grouped_einsum", "attention", "attention_bwd"):
-        axes = {a for t in list(op.inputs) + list(op.outputs) for a in g.tensors[t].axes}
-        if op.kind.startswith("attention") and min(g.axes[a].size for a in g.tensors[op.inputs[0]].axes) <= 16:
-            return "hbm_528"                              # decode attention streams the KV cache
-        size = 1
-        for a in axes:
-            size *= max(1, g.axes[a].size) if not g.axes[a].parts else 1
-        return "gemm_4096" if size >= 2048 ** 3 else "gemm_1024"
-    return "hbm_528"
-
-
 def _class_gamma(g, m, p):
     """gamma(segment, transfer): the slowdown of the segment's kernel class under the transfer's interferer kind
     (machine contention table); the global gamma where the table has no entry"""
+    from autokernel.price.leaf import _victim
+
     cache = {}
 
     def gamma_at(s, xf):
