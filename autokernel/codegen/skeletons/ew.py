@@ -186,6 +186,8 @@ def lam_spread(spec, sizes=None):
 
 
 def source(kg, spec, name="ew"):
+    from autokernel.kernel.lower_ops import merge_folds
+    kg = merge_folds(kg)          # the graph ew_spec read (a bound copy of an output axis named as its origin)
     roots = list(kg.outputs.items()) + list(kg.stats.items())
     T = spec["tensors"]
     sizes = dict(kg.axes)

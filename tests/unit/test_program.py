@@ -28,7 +28,7 @@ def _body(name, kg, grid, serial=()):
 def two_gemms(M=64, K=32, N=48, N2=40):
     X, W1 = Tensor("X", ("m", "k")), Tensor("W1", ("k", "n"))
     b1 = _body("g1", _kg("g1", {"m": M, "k": K, "n": N}, ["m", "k", "n"], {"X": ("m", "k"), "W1": ("k", "n")}, {"Y1": rsum("k", X * W1)}),
-               (("m", 16), ("n", 16)), (("k", 16),))
+               (("m", 32), ("n", 16)), (("k", 16),))      # (persistent members share one CTA size: 128 threads)
     Y1, W2 = Tensor("Y1", ("m", "n")), Tensor("W2", ("n", "p"))
     b2 = _body("g2", _kg("g2", {"m": M, "n": N, "p": N2}, ["m", "n", "p"], {"Y1": ("m", "n"), "W2": ("n", "p")}, {"Y2": rsum("n", Y1 * W2)}),
                (("m", 32), ("p", 8)), (("n", 16),))
@@ -41,7 +41,7 @@ def norm_gemm_act(M=32, E=64, N=48):
                            {"Xn": X * rsqrt(rsum("e", X * X) * Const(1.0 / E) + Const(1e-6)) * Gm}), (("m", 8),))
     Xn, W = Tensor("Xn", ("m", "e")), Tensor("W", ("e", "n"))
     b2 = _body("gemm", _kg("gemm", {"m": M, "e": E, "n": N}, ["m", "e", "n"], {"Xn": ("m", "e"), "W": ("e", "n")}, {"H": rsum("e", Xn * W)}),
-               (("m", 16), ("n", 16)), (("e", 16),))
+               (("m", 32), ("n", 16)), (("e", 16),))
     Hh = Tensor("H", ("m", "n"))
     b3 = _body("act", _kg("act", {"m": M, "n": N}, ["m", "n"], {"H": ("m", "n")}, {"A": Unary("silu", Hh)}), (("m", 8), ("n", 16)))
     return [b1, b2, b3]
@@ -179,11 +179,11 @@ def test_shared_events_keep_dependencies():
     prog, _ = build_program(bodies, edges, 6)
     shared = producers_of(prog.tasks, prog.need)
     # unfused: recompute directly
-    from autokernel.search.program import _boxes, _intersect, _tensor_axes
+    from autokernel.search.program import _boxes, _intersect
     direct = [set() for _ in prog.tasks]
     for A, B, t in edges:
-        axes = _tensor_axes(bodies[A], t)
-        sizes = {a: bodies[A].P.kg.axes[a] for a in axes}
+        axes = bodies[A].axes_of(t)
+        sizes = {a: bodies[A].sizes[a] for a in axes}
         for ib, tb in enumerate(prog.tasks):
             if tb.body != B:
                 continue

@@ -78,9 +78,9 @@ def test_library_softmax_paths_use_the_op_scale():
 def test_dispatch_is_shared_and_variant_aware(monkeypatch):
     from autokernel.mesh import candidates as C
     from autokernel.runtime.dispatch import dispatch, leaf_dispatch
-    from autokernel.workloads import mla
     from autokernel.workloads.registry import workload
-    g = mla.build("abs", B=32, N=8192, mesh=(("u", 8),))
+    from tests.helpers.mla_manual import build as manual_mla     # the absorbed form as a graph (MLA is written once)
+    g = manual_mla("abs", B=32, N=8192, mesh=(("u", 8),))
     op = g.op_by_name("attn")
     t = next(t for t in C.tilings(g, op) if any(a == "h" for _, a, _ in t.map))
     assert leaf_dispatch(g, op, t) == "flashinfer_mla"           # h100x8 libs include flashinfer; 512 + 64 fits
@@ -114,7 +114,12 @@ def test_ew_multicast_source():
     outs = list(kg.outputs) + list(kg.stats)
     sp = ew_spec(kg, {n: out_axes(g, kg, n) for n in outs}, mc=["P"], mcst=["out"], world=8)
     src, _ = source(kg, sp, "k")
-    assert "multimem.ld_reduce" in src and "multimem.st" in src and "ak_mc_ld8" in src
+    # the multimem PTX is printed once, in the shared runtime header the kernels call (codegen/rt/ak_rt.cuh)
+    assert "ak::multimem_load_bf16x8" in src and "ak::multimem_store16" in src and "ak_mc_ld8" in src
+    from pathlib import Path
+    import autokernel.codegen as CG
+    rt = (Path(CG.__file__).parent / "rt" / "ak_rt.cuh").read_text()
+    assert "multimem.ld_reduce" in rt and "multimem.st" in rt
     # every read of the multicast input goes through the reduce-load (the register-resident row preload too: a plain
     # load through the multicast address would read one rank's copy -- found on the GPU, rel 0.65)
     import re
