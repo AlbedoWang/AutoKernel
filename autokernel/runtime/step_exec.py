@@ -150,7 +150,9 @@ class StepExec:
             raise ValueError("transfer execution differs from its constructed mesh or dtype")
         call = dict(frag.body.args)
         transfer = call["transfer"]
-        expected = "nccl" if transfer.group else "ce"
+        if not legacy_lamport and program.group != transfer.group and (not transfer.identity or program.group):
+            raise ValueError("exchange group differs from its constructed transfer")
+        expected = "nccl" if program.group else "ce"
         if impl == "lam_ag":
             expected = "" if legacy_lamport else "kernel_store"
         fetch = tuple(p for st in row for p in st.fetch)

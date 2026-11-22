@@ -292,7 +292,10 @@ def derive_program(g: Graph, op, tl: Tiling = None, real=None, sp: StepPlan = No
             raise Illegal("ordinary transfer program requires its selected transfer realization")
         tr = op
         steps = {}
-        mover = "nccl" if tr.group else "ce"
+        group = () if tr.identity else tuple(tr.group)
+        mover = "nccl" if group else "ce"
+        # An alias owns no copy, including when its rows are assigned by a routing index.
+        alias = real.kind == "ident" and tr.pattern == "identity"
         lamport = real.kind == "lamport_ag"
         if lamport:
             if tr.pattern != "all_gather":
@@ -306,6 +309,9 @@ def derive_program(g: Graph, op, tl: Tiling = None, real=None, sp: StepPlan = No
             except NotImplementedError as error:
                 raise Illegal(str(error)) from error
         for rank in range(g.mesh.world):
+            if alias or any(g.mesh.coord(rank, u) != 0 for u in tr.embed):
+                steps[rank] = (Step(0),)
+                continue
             fetch = []
             if not lamport:
                 own = intersect(owned(g, tr.src, rank), owned(g, tr.dst, rank))
@@ -320,7 +326,7 @@ def derive_program(g: Graph, op, tl: Tiling = None, real=None, sp: StepPlan = No
                     stats.append(Piece(stat, piece.src, rank, nbytes(g, stat, region), "lse", region, mover))
                 fetch.extend(stats)
             steps[rank] = (Step(0, tuple(fetch)),)
-        return StepProgram("exchange", 1, steps, tensor=tr.tensor, group=tuple(tr.group))
+        return StepProgram("exchange", 1, steps, tensor=tr.tensor, group=group)
     sp = sp or derive_steps(g, op, tl)
     route, site = real.route, real.merge_site or "collective"
     if route not in ("owner", "neighbor") or (route == "neighbor" and (sp.chunks != 1 or not sp.arrive)):

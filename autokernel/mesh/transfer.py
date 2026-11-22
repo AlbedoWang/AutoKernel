@@ -288,8 +288,11 @@ def execution_spec(g: Graph, tr: Transfer, rank: int, program=None):
         from autokernel.mesh.schedule import Realization
         from autokernel.mesh.steps import derive_program
         program = derive_program(g, tr, real=Realization("lib"))
-    src, dst = owned(g, tr.src, rank), owned(g, tr.dst, rank)
     grp = g.mesh.group(rank, program.group) if program.group else (rank,)
+    if any(g.mesh.coord(rank, u) != 0 for u in tr.embed):
+        return dict(group=program.group, ranks=grp, embed_off=True, merge=False, lse=False, couple=None,
+                    lib=False, own=None, allocations=())
+    src, dst = owned(g, tr.src, rank), owned(g, tr.dst, rank)
 
     def regions(tensor):
         send, recv = {q: [] for q in grp}, {q: [] for q in grp}
@@ -311,7 +314,7 @@ def execution_spec(g: Graph, tr: Transfer, rank: int, program=None):
     couple = coupled_stat(g, tr.src.tensor) if lse else None
     lib = tr.pattern in ("all_gather", "reduce_scatter", "all_reduce") and not lse and all(
         st.kind != "S" or st.dist.kind == "block" for lay in (tr.src, tr.dst) for _, st in lay.per_unit)
-    spec = dict(group=program.group, ranks=grp, embed_off=any(g.mesh.coord(rank, u) != 0 for u in tr.embed),
+    spec = dict(group=program.group, ranks=grp, embed_off=False,
                 merge=bool(tr.merge_dims), lse=lse, couple=couple, lib=lib,
                 own=(region_copy(src, own), region_copy(dst, own)) if own is not None else None)
     allocations = []
