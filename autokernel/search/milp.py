@@ -412,7 +412,7 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
     if m.SolCount == 0:
         return None
     from autokernel.search.mesh_problem import STEP_OVERHEAD          # one CUDA-graph launch per step (constant: optimum unchanged)
-    from autokernel.runtime.lower import lower
+    from autokernel.runtime.lower import assemble, lower
     from autokernel.search.export import from_solution
     from autokernel.search.replay import replay
 
@@ -438,7 +438,13 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
         sol["comp"] = [value(e) / US for e in comp]
         sol["comm"] = [value(e) / US for e in comm]
         sol["programs"] = [j for j, pc in enumerate(getattr(p, "programs", ())) if x[pc.candidate].Xn > 0.5]
-        program = lower(g, from_solution(p, sol))
+        assignment = from_solution(p, sol)
+        picked = set(sol["pick"].values())
+        if picked and all(p.cands[i].frag is not None for i in picked):
+            program = assemble(g, assignment)
+        else:
+            # Analytic-only and legacy provider entries carry no executable fragment.
+            program = lower(g, assignment)
         replay(program, p, sol, mem_model)
         if best is None:
             best = sol

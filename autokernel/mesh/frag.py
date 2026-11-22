@@ -690,7 +690,8 @@ def op_frag(g, ops, tilings, edges, impl=None):
         contract = (KernelContract("tmpl", g.tensors[boundary].axes, "progress", bm, cfg[1], shape=(M, N)) if push else
                     KernelContract("tmpl", g.tensors[boundary].axes, "staged", bm // math.gcd(bm, M // source[0])))
         args.update(op=op.name, tiling=tiling, outputs=outputs, inputs=shapes, M=M, N=N, K=K, b_transpose=ba == na + ka,
-                    t_per_block=M // g.mesh.world // bm, ch_t=M // g.mesh.world // bm // chunks)
+                    t_per_block=M // g.mesh.world // bm, ch_t=M // g.mesh.world // bm // chunks,
+                    spec=dict(kind=op.kind, inputs=op.inputs, spec=op.spec))
         return Frag("op", (op.name,), Place(seg, (seg,), (seg,)), ins, outs,
                     LibCall(impl.impl, tuple(args.items()), tuple(asdict(contract).items())), None, buffers,
                     frozenset() if push else frozenset((op.inputs[0],)), (("mesh", g.mesh.dims), ("sms", args["nsm"])))

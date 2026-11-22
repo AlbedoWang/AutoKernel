@@ -37,6 +37,7 @@ class Lowering:
         from autokernel.mesh.recompute import for_assignment
         g = for_assignment(g, asg)
         self.g, self.asg = g, asg
+        self.require_fragments = require_fragments
         self.seq = order(g)
         self.S = len(self.seq)
         if asg.segments and list(asg.segments) != [dict(idx=i, op=n, phase=g.op_by_name(n).phase) for i, n in enumerate(self.seq)]:
@@ -145,6 +146,11 @@ class Lowering:
         from autokernel.mesh.frag import frag_to_json
         call = dict(frag.body.args)
         T, stream = call["transfer"], call["stream"]
+        if self.require_fragments:
+            if frag.steps is None or frag.steps.source != "exchange":
+                raise Illegal(f"{tr.tensor}: selected transfer is missing its exchange program")
+            if frag.body.impl == "xfer" and not T.identity and "execution" not in call:
+                raise Illegal(f"{tr.tensor}: selected transfer is missing its mover binding")
         c0 = frag.place.seg
         issue = max(frag.place.issue[0] if frag.place.issue else c0, source_issue) if stream == "comm" else c0
         read_end = frag.place._copy_read_end
@@ -277,8 +283,17 @@ class Lowering:
         if tuple(src.shape) != desc["source_shape"]:
             raise ValueError(f"{tr.tensor}: gather source shape differs from its constructed port")
         chunks, block_rows = desc["chunks"], desc["block_rows"]
-        if edge.steps is None or any(not p.region or not p.mover or not p.event or (not lib and p.event[0] == "copy")
-                                     for step in edge.steps.steps[0][chunks:] for p in step.fetch):
+        program = edge.steps
+        event_type = "copy" if lib else "flags"
+        if (program is None or program.source != "gather" or program.chunks != chunks
+                or len(program.steps) != g.mesh.world
+                or any(len(row) != g.mesh.world * chunks
+                       or any(len(step.fetch) != 1 or any(not p.region or p.mover != "ce" or not p.event
+                                                         or p.event[0] != event_type for p in step.fetch)
+                              for step in row[chunks:])
+                       for row in program.steps.values())):
+            if self.require_fragments:
+                raise Illegal(f"{tr.tensor}: selected gather has no complete copy program")
             from autokernel.mesh.steps import gather_program
             edge = replace(edge, steps=gather_program(g, desc["transfer"], chunks, block_rows, signal=not lib))
         if src.alias and tr.frag is None:
@@ -429,6 +444,8 @@ class Lowering:
             from autokernel.mesh.frag import frag_to_json
 
             if edge.steps is None or any(not p.event for step in edge.steps.steps[0] for p in step.fetch):
+                if self.require_fragments:
+                    raise Illegal(f"{tr.tensor}: selected peer reduction is missing its signal events")
                 from dataclasses import replace
                 from autokernel.mesh.steps import fold_program
 
@@ -606,6 +623,8 @@ class Lowering:
         block_rows = desc["block_rows"]
         if not lib and (edge.steps is None or any(not p.region or not p.mover or p.event is None or p.slot is None
                                                   for row in edge.steps.steps.values() for step in row for p in step.deliver)):
+            if self.require_fragments:
+                raise Illegal(f"{tr.tensor}: selected producer delivery has no complete copy program")
             from autokernel.mesh.steps import scatter_program
             edge = replace(edge, steps=scatter_program(g, desc["transfer"], desc["chunks"], block_rows))
         saved_edge = frag_to_json(edge)
@@ -630,6 +649,8 @@ class Lowering:
             from autokernel.mesh.frag import _step_work
             work = self.op_frags.get(op.name)
             if work is None or work.steps is None:
+                if self.require_fragments:
+                    raise Illegal(f"{op.name}: selected producer delivery is missing its work program")
                 til = effective_tiling(g, self.asg, op)
                 work = _step_work(g, work or op_frag(g, (op.name,), {op.name: til}, {}), edge)
             ptask.kind = "steps"
@@ -823,6 +844,8 @@ class Lowering:
                     from autokernel.mesh.frag import frag_to_json
                     return bid, tid, dict(source=view, frag=frag_to_json(tr.frag),
                                           workspace=self.workspaces(tr.frag, f"V:{tr.tensor}@{tr.dst}#{tr.frag.place.seg}"))
+                if self.require_fragments and (tr.rs.pattern == "slice" or tr.rs.embed):
+                    raise Illegal(f"{t}: selected view is missing its region binding")
                 view = dict(view)
                 if tr.rs.pattern == "slice":
                     origin = view["region"][0] if "region" in view else layout_to_json(tr.src)
@@ -839,7 +862,6 @@ class Lowering:
         for (tt, hl, hm), (bid, tid, avail, ph) in list(self.holders.items()):
             if mode or hm or tt != t or avail > seg or not (ph == "all" or ph == phase):
                 continue
-            from autokernel.mesh.ir import Illegal
             from autokernel.mesh.transfer import derive_transfer
             from autokernel.search.export import layout_to_json
             try:
