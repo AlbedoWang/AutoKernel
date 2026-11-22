@@ -21,6 +21,7 @@ from autokernel.runtime import lib as lib
 from autokernel.runtime.alloc import allocate
 from autokernel.runtime.dispatch import _saved_library_op
 from autokernel.runtime.expression import DefinedValues, TORCH_DT
+from autokernel.runtime.norms import check_norms
 from autokernel.runtime.sync import Symm, wait_value, write_flag, write_value
 from autokernel.runtime.plan import Plan
 from autokernel.mesh.ir import Graph
@@ -1049,16 +1050,7 @@ class Interpreter:
         dist.all_reduce(value, group=group)
         return value.div_(total.masked_fill_(total == 0, 1).reshape(shape))
 
-    @staticmethod
-    def _check_norms(part, ref):
-        diff = part - ref
-        if not torch.isfinite(diff).all():
-            same_inf = torch.isinf(ref) & (part == ref)
-            diff.masked_fill_(same_inf, 0)
-            if not torch.isfinite(diff).all():
-                return math.inf, 0.0
-            ref = ref.masked_fill(same_inf, 0)
-        return float(diff.norm() ** 2), float(ref.norm() ** 2)
+    _check_norms = staticmethod(check_norms)
 
     def rel_error(self, bid, t, ref=None):
         """relative Frobenius error of the global tensor t (held by buffer bid across the ranks) vs ref (rank 0's

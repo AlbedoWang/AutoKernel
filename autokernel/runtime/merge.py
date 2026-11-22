@@ -6,11 +6,19 @@ contract retain their Triton merge leaf for (B,H,S,D) outputs and (B,H,S,1) log-
 from __future__ import annotations
 
 import torch
-import triton
-import triton.language as tl
+
+try:                                           # CPU hosts (search, unit tests) import the host merges without Triton
+    import triton
+    import triton.language as tl
+except ImportError:
+    triton = None
 
 
-@triton.jit
+def _jit(fn):
+    return triton.jit(fn) if triton is not None else None
+
+
+@_jit
 def _lse_merge_k(O, L, OC, LC, n_rows, H, S,
                  osb, osh, oss, lsb, lsh, lss, csb, csh, css, msb, msh, mss,
                  D: tl.constexpr, BLOCK_R: tl.constexpr):
@@ -45,7 +53,7 @@ def lse_merge(o, l, oc, lc, workspace=None, contract=None):
         return lse_couple_(o, l.reshape(o.shape[:-1]), oc, lc.reshape(oc.shape[:-1]),
                            tuple(range(o.dim() - 1)), workspace, contract)
     B, H, S, D = o.shape
-    ok = (o.is_cuda and o.dtype == torch.float32 and l.dtype == torch.float32 and D & (D - 1) == 0 and D <= 256
+    ok = (triton is not None and o.is_cuda and o.dtype == torch.float32 and l.dtype == torch.float32 and D & (D - 1) == 0 and D <= 256
           and o.stride(3) == 1 and oc.stride(3) == 1)
     if not ok:
         _torch_merge(o, l, oc, lc)

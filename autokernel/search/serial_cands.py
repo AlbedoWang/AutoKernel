@@ -80,7 +80,7 @@ def serial_candidates(g: Graph, op, tl, seg, m, tab, space, cal=1.0, best_plain=
                                                  program=chosen.steps, compute=compute, body_key=body_key, finish=finish)
                     except Illegal:
                         continue
-                    ins, outs = ({p.tensor: p.layout for p in ports in (chosen.ins, chosen.outs)})
+                    ins, outs = ({p.tensor: p.layout for p in ports} for ports in (chosen.ins, chosen.outs))
                     out.append(dict(time=t * (cal if compute is None else 1.0), link=link, ins=ins, outs=outs, frag=chosen,
                                     out_bytes={o: alloc_bytes(g, lay) for o, lay in outs.items()},
                                     steps=chosen.steps.plan, step_real=StepReal(route, site), step_mover=mv,

@@ -79,7 +79,7 @@ def test_sliced_reference_equals_the_slice_of_the_full_reference(model):
         g = _decode([8])
     else:
         g, _ = workload(dict(kind="dsv2lite_decode", L=1, first_dense=True, world=8, mesh=[8],
-                             sizes=dict(variant="asw", B=16, N=256)))
+                             sizes=dict(B=16, N=256)))
     attn = next(op for op in g.ops if op.kind == "attention")
     x = slice_axis(g, [attn])
     assert x is not None

@@ -37,13 +37,13 @@ def _device_barrier():
 def _rel(v, r, step=1 << 26):
     """||v - r|| / ||r|| in fp32 chunks (no full-size fp32 copies of a large output next to the plan's arena)"""
     import math
-    from autokernel.runtime.interp import Interpreter
+    from autokernel.runtime.norms import check_norms
 
     v, r = v.reshape(-1), r.reshape(-1)
     num = den = 0.0
     for i in range(0, v.numel(), step):
         a, b = v[i:i + step].float(), r[i:i + step].float()
-        delta, scale = Interpreter._check_norms(a, b)
+        delta, scale = check_norms(a, b)
         num += delta
         den += scale
     return math.sqrt(num) / (math.sqrt(den) + 1e-12)
