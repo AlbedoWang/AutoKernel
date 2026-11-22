@@ -1078,16 +1078,23 @@ class Interpreter:
         return full
 
     # ---- generated kernels (`kernel` tasks) and persistent programs
-    def _sms(self, waits, task_id=None):
+    def _sms(self, task):
         """the persistent grid of a kernel: every SM, or, when it spins in-kernel on data other streams deliver (staged
         chunks, peer partials), every SM but a reserve (: nprog <= sms - reserve) -- the copies / collectives
         it waits for may need SMs themselves (a same-device copy_ over mapped peer memory, NCCL, barrier kernels)"""
         import os
-        if task_id in self.op_frags:
-            env = dict(self.op_frags[task_id].env)
-            return max(1, env["sms"] - env["wait_reserve"]) if waits else env["sms"]
-        n = torch.cuda.get_device_properties(self.device).multi_processor_count
-        return max(1, n - int(os.environ.get("AK_WAIT_RESERVE", "0"))) if waits else n
+        frag = self.op_frags.get(task.id)
+        if frag is not None:
+            env = dict(frag.env)
+            sms, reserve, waits = env["sms"], env["wait_reserve"], frag.waits
+        else:
+            from autokernel.codegen.adapters import in_kernel_waits
+
+            spec = task.args.get("spec", {})
+            waits = in_kernel_waits(spec.get("kind", "gemm"), spec)
+            sms = torch.cuda.get_device_properties(self.device).multi_processor_count
+            reserve = int(os.environ.get("AK_WAIT_RESERVE", "0")) if waits else 0
+        return max(1, sms - reserve) if waits else sms
 
     def _staged_tpb(self, st, M, BM):
         """M tiles per owner block of a staged (gathered) A operand.  The staging buffer's block_rows count rows of its
@@ -1330,8 +1337,7 @@ class Interpreter:
             bars[t.id]()                             # every rank's partial is complete before anyone reads it
         args = [tab[0], tab[1], tab[2]]
         if "persistent" in sp:
-            waits = any(m in ("staged", "lamport") for m in sp.get("src_modes", {}).values())
-            args.append(min(sp["grid"], self._sms(waits, t.id)) if sp["persistent"] else sp["grid"])
+            args.append(min(sp["grid"], self._sms(t)) if sp["persistent"] else sp["grid"])
         rc = k["launch"](*args, torch.cuda.current_stream().cuda_stream)
         if rc != 0:
             raise RuntimeError(f"{t.id}: general kernel launch returned {rc}")
@@ -1359,7 +1365,7 @@ class Interpreter:
                         for n in mts[i].args["outs"]:
                             if n in mb.args["ins"] and mb.args["ins"][n] == mts[i].args["outs"][n]:
                                 edges.append((i, j, n))
-                nprog = self._sms(False, mts[0].id)
+                nprog = self._sms(t)
                 prog, _ = build_program(bodies, edges, nprog, sched="queue")
             pk = ProgramKernel(prog)
             per, keep = [], []
@@ -1517,7 +1523,7 @@ class Interpreter:
             epi = [(b[name].reshape(M, N), N) if kind == "rc" else (b[name].reshape(-1), 0) for name, _, kind in sp["fields"]]
             k(b[sp["A"]].reshape(M, K), b[sp["B1"]].reshape(K, N), b[sp["B2"]].reshape(K, N), [b[o].reshape(M, N) for o in sp["outs"]],
               M, N, K, epi=epi, gm=int(sp.get("gm", 8) or 8), stream=torch.cuda.current_stream().cuda_stream,
-              sms=self._sms(bool(hook_kw), t.id), **hook_kw)
+              sms=self._sms(t), **hook_kw)
             return
         if sp.get("kind") == "skinny":
             from autokernel.codegen.skeletons.skinny import SkinnyKernel
@@ -1560,7 +1566,7 @@ class Interpreter:
             b = {n: self._kin(t, n) for n in a["ins"]}
             b.update({n: self.buf[bid] for n, bid in a["outs"].items()})
             k(b[sp["Q"]], b[sp["K"]], b[sp["V"]], b[sp["O"]], b[sp["L"]] if sp.get("L") else None,
-              stream=torch.cuda.current_stream().cuda_stream, sms=self._sms(False, t.id))
+              stream=torch.cuda.current_stream().cuda_stream, sms=self._sms(t))
             return
         if sp.get("kind") == "mirage":                  # a Mirage µGraph kernel (MirageProvider, ablation (e))
             from autokernel.search import mirage as MG
@@ -1637,7 +1643,7 @@ class Interpreter:
                 epi.append((x.reshape(-1), 0))
         k = self._kernel(sp)
         k(A, B, out, M, N, K, epi=epi, gm=int(sp.get("gm", 8) or 8), stream=torch.cuda.current_stream().cuda_stream,
-          sms=self._sms(bool(hook_kw), t.id), split=int(sp.get("split", 1) or 1),
+          sms=self._sms(t), split=int(sp.get("split", 1) or 1),
           ws=self.buf[a["workspace"]["workspace:ws"]] if "workspace:ws" in a.get("workspace", {}) else None, **hook_kw)
 
 
