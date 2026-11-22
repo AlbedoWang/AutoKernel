@@ -306,7 +306,8 @@ def _allocate(program, flat, index, shapes, tiles, groups, registers, loads, con
             tiles[i] = c.get("tile", "T2")
             if flat[i].op == "LOAD":
                 ring_values.add(flat[i].out.name)
-            elif flat[i].op == "MMA" or c.get("tile") == "T6" and flat[i].op in ("EW", "RED"):
+            elif (flat[i].op == "MMA" or c.get("tile") == "T6" and flat[i].op in ("EW", "RED")
+                  or c.get("prologue") is not None and flat[i].op == "EW"):
                 registers.add(flat[i].out.name)
         if "epilogue" in c:
             registers.update(c["epi_values"])

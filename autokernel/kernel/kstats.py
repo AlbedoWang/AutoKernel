@@ -553,6 +553,14 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
             sources.append((len(operands) - 1, fetched * 2))
             loaded += fetched * 2
             shared += ring_bytes
+        pre = c.get("prologue")
+        if pre is not None:
+            main = next(layout for layout in c["loads"] if flat[layout["load"]].out.name == pre["primary"])
+            n = main["rows"] * main["cols"]
+            fns = [flat[i].attr["fn"] for i in pre["stmts"] if flat[i].op == "EW"]
+            record("EW", units, repeats * batches * count, n, smem_bytes=2 * n * (len(pre["inputs"]) + 1),
+                   ew_ops=n * sum(fn not in SFU_FNS for fn in fns),
+                   sfu_ops=n * sum(SFU_FNS.get(fn, 0) for fn in fns), tile=tile)
         for i, d in enumerate(c["dots"]):
             if tile == "T1":
                 work = 2 * d["M"] * d["N"] * s.tile
