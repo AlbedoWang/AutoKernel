@@ -505,7 +505,9 @@ class Interpreter:
             if leaf is not None:
                 meta = dict(meta or {}, impl=leaf.body.impl, lib_only=dict(leaf.env)["lib_only"])
                 call = dict(leaf.body.args)
-                if "regions" in call:
+                if "cp_ranges" in call:
+                    meta["cp_ranges"] = call["cp_ranges"][self.rank]
+                elif "regions" in call:
                     from autokernel.mesh.frag import _contract_from_json
 
                     workspace = {name: self.buf[bid] for name, bid in a.get("workspace", {}).items()}

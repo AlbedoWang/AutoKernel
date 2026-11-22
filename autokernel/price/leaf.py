@@ -91,7 +91,7 @@ def leaf_key(g: Graph, op: Op, tiling: Tiling) -> str:
     """shape-based key of a library leaf: kind, fn, per-input local shapes and dtypes (names-free, so
     measurements transfer between graphs and layers)"""
     from autokernel.mesh.ir import layout_of
-    from autokernel.runtime.dispatch import _causal_key_shard, library_op
+    from autokernel.runtime.dispatch import _causal_geometry, library_op
     op = library_op(g, op)
     parts = [op.kind, op.spec.get("fn", ""), str(bool(op.spec.get("causal", False)))]
     for i in op.inputs:
@@ -111,10 +111,10 @@ def leaf_key(g: Graph, op: Op, tiling: Tiling) -> str:
         qd = next((d.kind for _, a, d in tiling.map if a == qa), None)
         if qd is not None:
             parts.append(f"q:{qd}")
-        if _causal_key_shard(g, op, tiling):
+        if _causal_geometry(g, op, tiling) == "regions":
             ka = op.spec.get("key_axis", "k")
-            kd = next(d.kind for _, a, d in tiling.map if a == ka)
-            parts.append(f"k:{kd}")
+            kd = next((d.kind for u, a, d in tiling.map if a == ka and g.mesh.size(u) > 1), "full")
+            parts.append(f"regions:{g.axes[qa].size}:{g.axes[ka].size}:{kd}")
     if op.kind == "attention":
         sp, cap, norm = op.spec.get("score_parts"), op.spec.get("softcap"), op.spec.get("norm", "softmax")
         if sp or cap or norm != "softmax":                   # the variant is part of what is measured
@@ -211,13 +211,14 @@ def op_model(g: Graph, op: Op, tiling: Tiling, m, tab, sizes=None) -> float:
         t = tab.gemm(Mx * Bx, Nx, Kx) if Bx == 1 else Bx * tab.gemm(Mx, Nx, Kx)
         return t
     if k in ("attention", "attention_bwd"):
-        from autokernel.runtime.dispatch import _attention_pieces, _causal_key_shard, attention_form, attention_roles
+        from autokernel.runtime.dispatch import _attention_pieces, _causal_geometry, attention_form, attention_roles
 
         bwd = k == "attention_bwd"
         parts, cap, norm = ((), None, "softmax") if bwd else attention_form(op)
         causal = 0.5 if op.spec.get("causal") else 1.0
         qa, ka = op.spec.get("query_axis", "s"), op.spec.get("key_axis", "k")
         s, kk = L(qa), L(ka)
+        geometry = _causal_geometry(g, op, tiling)
         _, batch_axes, heads, _, _ = attention_roles(g, op, op.inputs[0])
         h = math.prod(L(a) for a in heads)
         batch = math.prod(L(a) for a in batch_axes)
@@ -227,7 +228,7 @@ def op_model(g: Graph, op: Op, tiling: Tiling, m, tab, sizes=None) -> float:
         # Backward recomputes the score, forms dQ and dK, and contracts with V and dO for dP and dV.
         pair_flops = (6 * score_width + 4 * value_width) if bwd else 2 * (score_width + value_width)
         eff = ATTN_EFF * (0.5 if cap or norm == "sigmoid" else 1.0)
-        if _causal_key_shard(g, op, tiling):
+        if geometry == "regions":
             from autokernel.mesh.ir import layout_of
             from autokernel.mesh.regions import owned
 
@@ -247,8 +248,8 @@ def op_model(g: Graph, op: Op, tiling: Tiling, m, tab, sizes=None) -> float:
             t = tabA.time(s, h, bwd=bwd)
             if t is not None:
                 return t * batch
-        qmap = [(u, dd.kind) for u, a, dd in tiling.map if a == qa]
-        if causal == 0.5 and qmap and s < kk == g.axes[ka].size:
+        if geometry == "cp_ranges":
+            qmap = [(u, dd.kind) for u, a, dd in tiling.map if a == qa]
             # context parallel: this unit's query rows against the full keys.  Zigzag halves the causal
             # triangle exactly; Block gives the last unit (2f-1)/(2f) of it (the critical path)
             f = math.prod(g.mesh.size(u) for u, _ in qmap)

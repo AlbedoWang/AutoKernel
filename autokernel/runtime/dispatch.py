@@ -61,9 +61,24 @@ def _attention_ranges(g, op, t, axis, region):
     return _logical_region(g, region)[storage_axis]
 
 
-def _causal_key_shard(g, op, tiling):
-    ka = op.spec.get("key_axis", "k")
-    return bool(op.spec.get("causal")) and any(a == ka and g.mesh.size(u) > 1 for u, a, _ in tiling.map)
+def _causal_geometry(g, op, tiling):
+    """Which position binding a causal library call requires."""
+    if not op.spec.get("causal"):
+        return None
+    qa, ka = op.spec.get("query_axis", "s"), op.spec.get("key_axis", "k")
+    shards = {a for u, a, _ in tiling.map if g.mesh.size(u) > 1}
+    if ka in shards or g.axes[qa].size != g.axes[ka].size:
+        return "regions"
+    return "cp_ranges" if qa in shards else None
+
+
+def _cp_triplets(ranges):
+    """(local start, global start, length) for each owned query interval."""
+    out, offset = [], 0
+    for lo, hi in ranges:
+        out.append((offset, lo, hi - lo))
+        offset += hi - lo
+    return tuple(out)
 
 
 def _attention_pieces(g, op, regions):
@@ -184,7 +199,4 @@ def leaf_dispatch(g, op, tiling):
     qa, ka = op.spec.get("query_axis", "s"), op.spec.get("key_axis", "k")
     rows = local_size(g, op, tiling, qa) if qa in g.axes else None
     keys = local_size(g, op, tiling, ka) if ka in g.axes else None
-    qmap = any(a == qa for _, a, _ in tiling.map)
-    cp = (bool(op.spec.get("causal")) and qmap and rows is not None and keys is not None
-          and rows < keys == g.axes[ka].size)
-    return dispatch(g, op, rows, keys, cp)
+    return dispatch(g, op, rows, keys, _causal_geometry(g, op, tiling) == "cp_ranges")

@@ -13,7 +13,7 @@ import os
 import torch
 
 from autokernel.mesh.semantics import _POINTWISE_UNARY
-from autokernel.runtime.dispatch import _attention_pieces, _attention_ranges, _operand_size, attention_roles as _roles
+from autokernel.runtime.dispatch import _attention_pieces, _attention_ranges, _cp_triplets, _operand_size, attention_roles as _roles
 
 EPS = 1e-6
 
@@ -487,9 +487,20 @@ def _run_grouped(g, op, ins, out, _meta, _acc):
 
 
 def _run_attention(g, op, ins, out, meta, _acc):
+    from autokernel.runtime.dispatch import dispatch
+
     if meta and "regions" in meta:
         return _attention_region(g, op, ins, out, meta)
-    if _batched(g, op):
+    if meta is None and op.spec.get("causal"):
+        qa, ka = op.spec.get("query_axis", "s"), op.spec.get("key_axis", "k")
+        if g.axes[qa].size != g.axes[ka].size:
+            from autokernel.mesh.regions import full
+
+            qt, kt = op.inputs[:2]
+            if (_lsize(ins[qt], g, op, qt, qa), _lsize(ins[kt], g, op, kt, ka)) != (g.axes[qa].size, g.axes[ka].size):
+                raise ValueError(f"{op.name}: sharded rectangular attention requires its global input regions")
+            return _attention_region(g, op, ins, out, dict(regions={t: full(g, t) for t in (qt, kt)}, impl=dispatch(g, op)))
+    if (meta and "cp_ranges" in meta) or _batched(g, op):
         return _attention_batched(g, op, ins, out, meta, {})
     if op.kind == "attention_bwd":
         return _run_attention_backward(g, op, ins, out, meta)
@@ -504,7 +515,6 @@ def _run_attention(g, op, ins, out, meta, _acc):
     causal = bool(op.spec.get("causal", False))
     scale = attn_scale(op, qh.shape[-1])
     cp = _cp_ranges(g, op, meta, qh.shape[2]) if (meta and causal and not _REF[0]) else None
-    from autokernel.runtime.dispatch import dispatch
     impl = (meta or {}).get("impl") or dispatch(g, op, qh.shape[2], kh.shape[2], cp is not None)
     if cp is not None:
         # context-parallel leaf: this unit's query rows (block / zigzag ranges) against the full keys --
@@ -931,6 +941,8 @@ def _parse_layout(s):
 def _cp_ranges(g, op, meta, s_local):
     """[(local start, global start, length)] of this unit's query rows when the query axis is sharded along a
     unit dim on which the keys are replicated (context parallelism); None otherwise"""
+    if "cp_ranges" in meta:
+        return meta["cp_ranges"]
     if meta.get("lays_json"):
         return _cp_ranges_nd(g, op, meta)
     lays = meta.get("lays") or {}
@@ -952,8 +964,8 @@ def _cp_ranges(g, op, meta, s_local):
 def _cp_attention(qh, kh, vh, ranges, scale=None):
     """(o (1,h,s_local,d), lse (1,h,s_local,1)) of causal attention for the query rows in `ranges` against the
     full keys: per range the causal square over its own keys plus the dense block over all earlier keys"""
-    B, Hh, S_l, Dd = qh.shape
-    o = torch.empty(B, Hh, S_l, Dd, dtype=qh.dtype, device=qh.device)
+    B, Hh, S_l, _ = qh.shape
+    o = torch.empty(B, Hh, S_l, vh.shape[-1], dtype=qh.dtype, device=qh.device)
     lse = torch.empty(B, Hh, S_l, 1, dtype=torch.float32, device=qh.device)
     for l0, g0, ln in ranges:
         qc = qh[:, :, l0:l0 + ln]
@@ -1055,11 +1067,7 @@ def _cp_ranges_nd(g, op, meta):
     kr = _attention_ranges(g, op, k_t, ka, owned(g, layout_from_json(k_t, lj[k_t]), meta["rank"]))
     if qr == ((0, g.axes[qa].size),) or kr != ((0, g.axes[ka].size),):
         return None
-    out, off = [], 0
-    for lo, hi in qr:
-        out.append((off, lo, hi - lo))
-        off += hi - lo
-    return out
+    return _cp_triplets(qr)
 
 
 def _gqa(qh, kh):
@@ -1133,6 +1141,9 @@ def _attention_region(g, op, ins, out, meta):
     heads = kh.shape[1]
     kh, vh = _gqa(qh, kh), _gqa(qh, vh)
     pieces = _attention_pieces(g, op, meta["regions"])
+    if not out:
+        out = {o: torch.empty(tuple(g.axes[a].size for a in g.tensors[o].axes), device=qh.device,
+                              dtype=torch.float32 if o in op.stats else qh.dtype) for o in op.outputs}
     values = {o: _to4(g, op, o, out[o]) for o in op.outputs}
     for value in values.values():
         value.zero_()
@@ -1141,9 +1152,14 @@ def _attention_region(g, op, ins, out, meta):
         oo, = (o for o in op.outputs if o not in op.stats)
         normalized = op.spec.get("norm", "softmax") == "softmax"
         stat = None
-        if normalized:
+        if normalized and op.stats:
             lo, = (o for o in op.outputs if o in op.stats)
             stat = values[lo].unsqueeze(-1).fill_(-math.inf)
+        elif normalized:
+            stat = (meta.get("workspace") or {}).get("work:lse")
+            if stat is None:
+                stat = torch.empty((*qh.shape[:3], 1), dtype=torch.float32, device=qh.device)
+            stat.fill_(-math.inf)
         parts = [(_to4(g, op, op.inputs[a], ins[op.inputs[a]]), _gqa(qh, _to4(g, op, op.inputs[b], ins[op.inputs[b]])))
                  for a, b in op.spec.get("score_parts", ())]
         for ro, rn, co, cn, causal in pieces:

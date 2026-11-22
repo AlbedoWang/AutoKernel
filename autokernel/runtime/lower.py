@@ -965,9 +965,9 @@ class Lowering:
                 args["frag"] = frag_to_json(frag)
             if frag is not None and dict(frag.body.args).get("allocations"):
                 args["workspace"] = self.workspaces(frag, f"O:{n}")
-            if op.kind in ("attention", "attention_bwd"):
-                # the leaf needs the operand layouts: a sequence-sharded causal attention with replicated K/V
-                # computes its rows' causal pieces against the full keys (context-parallel leaf)
+            if op.kind in ("attention", "attention_bwd") and (frag is None or
+                    not {"cp_ranges", "regions"}.intersection(dict(frag.body.args))):
+                # Older attention fragments use operand layouts to recover context-parallel rows.
                 from autokernel.search.export import layout_to_json
                 args["lays"] = {t: str(lay) for t, lay in inputs.items()}
                 args["lays_json"] = {t: layout_to_json(lay) for t, lay in inputs.items()}

@@ -395,7 +395,7 @@ def op_frag(g, ops, tilings, edges, impl=None):
     from autokernel.mesh.ir import layout_of
     from autokernel.mesh.schedule import order
     from autokernel.mesh.shapes import tile_shape
-    from autokernel.runtime.dispatch import _causal_key_shard, leaf_dispatch, library_op
+    from autokernel.runtime.dispatch import _causal_geometry, leaf_dispatch, library_op
     if isinstance(impl, LibCall) and impl.impl == "program":
         import math
         from autokernel.codegen.program import _SpecEm, _param_size
@@ -696,7 +696,16 @@ def op_frag(g, ops, tilings, edges, impl=None):
                     frozenset() if push else frozenset((op.inputs[0],)), (("mesh", g.mesh.dims), ("sms", args["nsm"])))
     args = dict(op=op.name, tiling=tiling, outputs=outputs,
                 spec=dict(kind=op.kind, inputs=op.inputs, spec=op.spec))
-    if op.kind in ("attention", "attention_bwd") and _causal_key_shard(g, op, tiling):
+    geometry = _causal_geometry(g, op, tiling) if op.kind in ("attention", "attention_bwd") else None
+    if geometry == "cp_ranges":
+        from autokernel.mesh.regions import owned
+        from autokernel.runtime.dispatch import _attention_ranges, _cp_triplets
+
+        q = ins[0]
+        axis = op.spec.get("query_axis", "s")
+        args["cp_ranges"] = tuple(_cp_triplets(_attention_ranges(g, op, q.tensor, axis, owned(g, q.layout, rank)))
+                                  for rank in range(g.mesh.world))
+    elif geometry == "regions":
         import math
         from autokernel.mesh.ir import DTYPE_BYTES
         from autokernel.mesh.regions import owned
@@ -709,11 +718,7 @@ def op_frag(g, ops, tilings, edges, impl=None):
             from autokernel.mesh.partial import partial_contract
             from autokernel.mesh.serial import _attention_merge_shapes
 
-            statistics = tuple(op.stats)
-            if len(statistics) != 1 or len(outputs) != 2:
-                raise Illegal(f"{op.name}: key-sharded softmax requires its companion statistic output")
-            stat, = statistics
-            value, = (o for o in op.outputs if o != stat)
+            value, = (o for o in op.outputs if o not in op.stats)
             contract = partial_contract(g, op, value, op.spec.get("key_axis", "k"))
             try:
                 if normalized_fields(contract)[2] is None:
@@ -722,7 +727,21 @@ def op_frag(g, ops, tilings, edges, impl=None):
                 raise Illegal(f"{op.name}: {error}") from error
             args["merge_contract"] = _contract_to_json(contract)
             counts = {o: math.prod(shape) for o, shape, _ in outputs}
-            scratch.extend(_attention_merge_shapes(counts[stat], counts[value]))
+            if op.stats:
+                stat, = op.stats
+                stat_size = counts[stat]
+            else:
+                if any(st.kind == "P" and st.merge == "lse" for p in outs for _, st in p.layout.per_unit):
+                    raise Illegal(f"{op.name}: key-sharded softmax requires its companion statistic output")
+                from autokernel.runtime.dispatch import _operand_size, attention_roles
+
+                q = ins[0]
+                shape = tile_shape(g, q.layout)
+                stat_shape = tuple(math.prod(_operand_size(shape, g, op, q.tensor, axis) for axis in axes)
+                                   for axes in attention_roles(g, op, q.tensor)[1:4]) + (1,)
+                stat_size = math.prod(stat_shape)
+                scratch.append(("work:lse", stat_shape, "fp32"))
+            scratch.extend(_attention_merge_shapes(stat_size, counts[value]))
         args["allocations"] = tuple((name, shape, dtype, "local") for name, shape, dtype in scratch)
         buffers += tuple(BufferSpec(name, _ceil(math.prod(shape) * DTYPE_BYTES[dtype]), "local", ("seg", seg, seg))
                          for name, shape, dtype in scratch)
