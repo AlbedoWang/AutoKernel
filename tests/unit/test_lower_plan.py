@@ -259,3 +259,23 @@ def test_carried_attention_state_resumes_across_programs():
     ref = reference(full, env)
     for name in ref:
         assert rel_err(out[name], ref[name]) <= 1e-9, name
+
+
+def test_structurally_equal_reductions_share_one_accumulator():
+    """max_v(logits) written twice in a cross-entropy (outside the log and under the exp): one field, one fold, and
+    the kernel computes the loss (the structural accumulator names collided: the split plan was Illegal)"""
+    import numpy as np
+    from autokernel.kernel.refeval import random_env, rel_err
+    from autokernel.kernel.sim import reference
+    from autokernel.kernel.tsim import simulate
+    from tests.helpers.engine_cases import cases
+    plan = cases()["ce_pick_split"]
+    kg = plan.kg
+    program = lower_plan(plan)
+    folds = [st for st in program.all_stmts() if st.op == "FOLD"]
+    assert len({st.attr["field"] for st in folds}) == len(folds)
+    env = random_env({n: bt.axes for n, bt in kg.inputs.items()}, dict(kg.axes), seed=0)
+    env["labels"] = np.random.default_rng(0).integers(0, kg.axes["v"], kg.axes["m"]).astype(float)
+    env["vid"] = np.arange(kg.axes["v"], dtype=float)
+    out, ref = simulate(program, env), reference(kg, env)
+    assert all(rel_err(out[n], ref[n]) <= 1e-9 for n in ref)

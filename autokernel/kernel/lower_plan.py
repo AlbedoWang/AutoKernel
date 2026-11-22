@@ -303,6 +303,8 @@ class Lowering:
                 # accumulator, the second contraction's loop folds into it)
                 fvals[a.name] = TVal(self.concat[a.node.id][0], "field", span)
                 continue
+            if any(f.name == a.name for f in fields):
+                continue                    # a structurally equal reduction (written twice in the graph): one field
             fields.append(Field(a.name, a.kind, span, -INF if a.kind == "max" else 0.0,
                                 norm=a.norm.name if a.norm is not None else "", g=getattr(a, "g", "") or ""))
         fvals.update({f.name: TVal(f.name, "field", f.axes) for f in fields})
@@ -315,13 +317,19 @@ class Lowering:
             S.body.append(TStmt("LOOP", None, (), dict(stage=IS)))
             ctx.env.update(IS.finals)
         accs = contract.accs
+        folded = set()                      # one fold per structural name (equal reductions share their field)
         for a in [x for x in accs if x.kind == "max"]:
-            v = self.chunk_reduce(a.node, a.operand, ctx, S.body)
-            coupled = [b.name for b in accs if b.norm is a]
-            S.body.append(TStmt("FOLD", fvals[a.name], (v,), dict(field=a.name, kind="max", coupled=coupled,
-                                                                  g=getattr(a, "_g", "exp"))))
+            if a.name not in folded:
+                folded.add(a.name)
+                v = self.chunk_reduce(a.node, a.operand, ctx, S.body)
+                coupled = list(dict.fromkeys(b.name for b in accs if b.norm is not None and b.norm.name == a.name))
+                S.body.append(TStmt("FOLD", fvals[a.name], (v,), dict(field=a.name, kind="max", coupled=coupled,
+                                                                      g=getattr(a, "_g", "exp"))))
             ctx.env[a.node.id] = fvals[a.name]                  # coupled operands use the updated max
         for a in [x for x in accs if x.kind == "sum"]:
+            if a.name in folded:
+                continue
+            folded.add(a.name)
             v = self.chunk_reduce(a.node, a.operand, ctx, S.body)
             S.body.append(TStmt("FOLD", fvals[a.name], (v,), dict(field=fvals[a.name].name, kind="sum",
                                                                   norm=a.norm.name if a.norm is not None else "")))
@@ -331,14 +339,14 @@ class Lowering:
         post = _Ctx(fin, chunk_outer)
         for a in accs:
             post.env[a.node.id] = fvals[a.name]
+        finished = {}
         for a in accs:
-            if a.pulled:
+            if a.pulled and a.name not in finished:
                 f = self.emit(mul_chain(list(a.pulled)), post, S.post)
                 w = self.fresh("frag", fvals[a.name].axes + f.axes, "fin")
                 S.post.append(TStmt("EW", w, (fvals[a.name], f), dict(fn="mul")))
-                S.finals[a.node.id] = w
-            else:
-                S.finals[a.node.id] = fvals[a.name]
+                finished[a.name] = w
+            S.finals[a.node.id] = finished.get(a.name, fvals[a.name])
         return S
 
     def concat_pairs(self):
