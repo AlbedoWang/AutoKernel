@@ -785,7 +785,7 @@ class Interpreter:
         assert spec["tok_axis"] == 0 and spec["tk_axis"] in (None, 1), "routed tensors are (tokens[, slots], features...)"
         topk = idx.shape[-1]
         n = perm.numel()
-        if a["prim"] == "dispatch":
+        if spec["prim"] == "dispatch":
             tokens = spec["tk_axis"] is None
             source = src.reshape(src.shape[0] if tokens else n, -1)
             feat = source.shape[1]

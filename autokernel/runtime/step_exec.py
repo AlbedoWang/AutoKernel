@@ -131,7 +131,7 @@ class StepExec:
             return
         if impl == "routed":
             from dataclasses import replace
-            self.routing = call["routing"]
+            self.routing = dict(call["routing"], prim=transfer.pattern)
             self.index, self.index_work = a["idx"], None
             if "index_work" in call:
                 work = call["index_work"]

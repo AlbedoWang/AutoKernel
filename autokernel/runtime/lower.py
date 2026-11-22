@@ -18,8 +18,8 @@ from __future__ import annotations
 import math
 
 from autokernel.runtime.plan import Buffer, Plan, Task
-from autokernel.runtime.shapes import axis_dim, local_shape, routing_meta
-from autokernel.mesh.ir import Graph, Illegal, Layout, layout_of
+from autokernel.runtime.shapes import axis_dim, local_shape
+from autokernel.mesh.ir import Graph, Illegal, layout_of
 from autokernel.mesh.placement import xfer_place
 from autokernel.mesh.schedule import Assignment, Transfer, bind_transfers, derive_transfers, effective_tiling, order, produced_layout, split_phases
 from autokernel.search.export import layout_from_json
@@ -89,20 +89,12 @@ class Lowering:
             self.touch(b.alias[0], seg)
 
     # ---- transfers
-    def transfer_issue(self, tr, source_issue):
-        if tr.real.kind != "async":
-            return min(tr.c_segs), "sm"
-        place = xfer_place(tr.p_seg, min(tr.c_segs), max(tr.c_segs), tr.real,
-                           [self.g.op_by_name(n).phase for n in self.seq])
-        return max(place.issue[0] if place.issue else place.seg, source_issue), "comm"
-
     def _transfer_base(self, tr: Transfer):
-        """One block-transfer path for every mesh. Ragged routing retains its declared D6 leaf."""
+        """Bind the selected transfer, constructing a fragment for legacy assignments."""
         from autokernel.mesh.reshard import Prim
         g = self.g
         T = tr.rs
-        key = tr.port
-        c0, c1 = min(tr.c_segs), max(tr.c_segs)
+        c0 = min(tr.c_segs)
         r = tr.real
         fused = (r.kind.startswith("fused") and r.kind != "fused_consumer:pull") or r.kind == "lamport_ag"
         p = None
@@ -132,25 +124,18 @@ class Lowering:
             return self.fused_mc(tr, sb, stask)
         if r.kind in ("fused_producer:push", "fused_producer:push_lib"):
             return self.fused_push(tr, p, sb, stask, lib=r.kind.endswith("push_lib"))
-        if tr.frag is not None or T.pattern not in ("dispatch", "combine"):
-            from autokernel.mesh.frag import xfer_frag
-            frag = tr.frag or xfer_frag(g, tr.tensor, tr.src, tr.dst, r, tr.p_seg, tr.c_segs,
-                                       [g.op_by_name(n).phase for n in self.seq], phase=tr.phase)
-            return self.block_transfer(tr, frag, sb, stask, s_issue, source_view)
-        issue, stream = self.transfer_issue(tr, s_issue)
-        bid = f"X:{tr.tensor}@{tr.dst}#{c0}"
-        self.buf(bid, tr.tensor, tr.dst, issue, c1, "staging")
-        self.touch(sb, c0)
-        tid = f"T:{bid}"
-        args = dict(prim=T.pattern, src=sb, dst=bid, tensor=tr.tensor)
-        ldeps = self.routed_args(tr, args, c0, c1)
-        kind = "coll"
-        deps = ([stask] if stask else []) + ldeps
-        self.tasks.append(Task(tid, kind, c0, issue, stream, sorted(set(deps)), args,
-                               calib_key=f"xfer:{T.describe()}:{tr.tensor}:{r.kind}{r.depth}"))
-        kept = (tr.producer, tr.tensor, str(tr.dst)) in self.asg.keep
-        self.holders[key] = (bid, tid, issue, "all" if kept else tr.phase)
-        return self.holders[key]
+        frag = tr.frag
+        if frag is None:
+            from autokernel.mesh.frag import routing_binding, xfer_frag
+            routing, index_source = None, None
+            if T.pattern in ("dispatch", "combine"):
+                routing = routing_binding(g, T)
+                index_source, index_issue = self.legacy_route_index(tr, routing[0], c0)
+                s_issue = max(s_issue, index_issue)
+            frag = xfer_frag(g, tr.tensor, tr.src, tr.dst, r, tr.p_seg, tr.c_segs,
+                             [g.op_by_name(n).phase for n in self.seq], phase=tr.phase,
+                             routing=routing, index_source=index_source)
+        return self.block_transfer(tr, frag, sb, stask, s_issue, source_view)
 
     def block_transfer(self, tr, frag, sb, stask, source_issue, source_view=None):
         """Bind a constructed block-transfer fragment to its holders and arena destination."""
@@ -233,34 +218,21 @@ class Lowering:
         self.holders[tr.port] = (bid, tid, issue, "all" if kept else tr.phase)
         return self.holders[tr.port]
 
-    def routed_args(self, tr, args, c0, c1):
-        """D6: index-routed ownership uses the grouped leaf's routing index and capacity."""
-        g = self.g
-        rm = routing_meta(g)
-        if rm is None:
-            raise RuntimeError("dispatch / combine need the graph's routing meta (cap_rows)")
-        cons = [g.op_by_name(c) for c in tr.consumers if not c.startswith("out:")]
-        idx_t = next((o.spec["index"] for o in cons if o.kind == "grouped_einsum"), None)
-        if idx_t is None:
-            prod = g.producer(tr.tensor)
-            idx_t = prod.spec.get("index") if prod is not None else None
-        if idx_t is None:
-            idx_t = next(o.spec["index"] for o in g.ops if o.kind == "grouped_einsum")
-        tok_lay = tr.src if tr.rs.pattern == "dispatch" else tr.dst
-        idx_lay = Layout(idx_t, "mesh", tok_lay.per_unit)
-        deps = []
-        if tr.tensor != idx_t:
-            ib, itask, _ = self.holder_for(idx_t, idx_lay, c0, tr.phase)
-            self.touch(ib, c1)
-            args["idx"] = ib
-            if itask:
-                deps.append(itask)
-        else:
-            args["idx"] = args["src"]
-        args.update(tk_axis=(axis_dim(g, tr.tensor, rm[1]) if rm[1] in g.tensors[tr.tensor].axes else None),
-                    tok_axis=axis_dim(g, tr.tensor, rm[0]), cap_rows=rm[2],
-                    experts=g.axes[next(o.spec["expert_axis"] for o in g.ops if o.kind == "grouped_einsum")].size)
-        return deps
+    def legacy_route_index(self, tr, index, landing):
+        """Find the materialized index source when an older assignment has no saved routing fragment."""
+        if index == tr.src:
+            return (tr.src, tr.p_seg), tr.p_seg
+        tensor = index.tensor
+        producer = self.g.producer(tensor)
+        native = self.asg.input_layouts.get(tensor, self.asg.resident.get(tensor))
+        if producer is not None:
+            native = produced_layout(self.g, self.asg, producer, tensor)
+        for layout in (index, native):
+            held = self.holders.get((tensor, layout, ""))
+            if held is not None and held[2] <= landing and self._valid(held, tr.phase):
+                _, task, available, _ = held
+                return (layout, available if task is not None else -1), available
+        raise Illegal(f"{tr.tensor}: missing token-order routing index {tensor} by segment {landing}")
 
     def fused_stream(self, tr: Transfer, p, sb, stask, lib=False):
         """all-gather fused into the consumer kernels: the gathered buffer G lives in symmetric memory; the
@@ -1392,7 +1364,7 @@ def lower(g, asg, pred_us=0.0, pred_peak=0.0, meta=None) -> Plan:
 def summary(plan: Plan):
     from autokernel.runtime.alloc import allocate
     offs, arena, peak = allocate(plan.buffers, len(plan.segments))
-    n_coll = sum(1 for t in plan.tasks if t.kind in ("coll", "xfer"))
-    n_async = sum(1 for t in plan.tasks if t.kind in ("coll", "xfer") and t.stream == "comm")
-    return dict(tasks=len(plan.tasks), colls=n_coll, async_colls=n_async, buffers=len(plan.buffers),
+    transfers = [t for t in plan.tasks if t.kind in ("coll", "xfer", "lam_ag")
+                 or (t.kind == "steps" and t.args.get("frag", {}).get("kind") == "xfer")]
+    return dict(tasks=len(plan.tasks), colls=len(transfers), async_colls=sum(t.stream == "comm" for t in transfers), buffers=len(plan.buffers),
                 arena_GB={k: v / 1e9 for k, v in arena.items()}, peak_live_GB={k: v / 1e9 for k, v in peak.items()})
