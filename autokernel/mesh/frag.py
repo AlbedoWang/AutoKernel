@@ -1,8 +1,6 @@
 """Constructed execution fragments shared by search and task assembly.
 
 Library ops, generated windows, row gathers, producer pushes and block transfers retain selected bodies and ports.
-Peer reductions, Lamport exchanges and per-task generated workspaces are declared. Routed collectives, shared kernel
-workspaces and remaining library allocations still need their constructors.
 """
 from __future__ import annotations
 
@@ -1184,10 +1182,13 @@ def _program_from_json(data):
                        data["tensor"], tuple(data["group"]), data["chunks"])
 
 
+_XFER_BODIES = ("xfer", "edge", "lam_ag", "routed")
+
+
 def frag_to_json(frag):
     """Serialize constructed leaves and transfers, including their body, step program and digest."""
     from autokernel.search.export import layout_to_json, tiling_to_json, transfer_to_json
-    if frag.kind not in ("op", "xfer") or (frag.kind == "xfer" and frag.body.impl not in ("xfer", "edge", "lam_ag")):
+    if frag.kind not in ("op", "xfer") or (frag.kind == "xfer" and frag.body.impl not in _XFER_BODIES):
         raise Illegal(f"{frag.kind}: fragment body has no JSON codec")
     def port(p):
         return dict(tensor=p.tensor, layout=layout_to_json(p.layout), mode=p.mode)
@@ -1214,7 +1215,7 @@ def frag_from_json(data):
     """Load the saved construction without layout projection, transfer derivation or dispatch."""
     from autokernel.search.export import layout_from_json, tiling_from_json, transfer_from_json
     if data["kind"] not in ("op", "xfer") \
-            or (data["kind"] == "xfer" and data["body"]["impl"] not in ("xfer", "edge", "lam_ag")):
+            or (data["kind"] == "xfer" and data["body"]["impl"] not in _XFER_BODIES):
         raise Illegal(f"{data['kind']}: fragment body has no JSON codec")
     def tuples(value):
         return tuple(tuples(x) for x in value) if isinstance(value, (list, tuple)) else value
