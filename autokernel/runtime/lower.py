@@ -139,7 +139,7 @@ class Lowering:
                              routing=routing, index_source=index_source)
         return self.block_transfer(tr, frag, sb, stask, s_issue, source_view)
 
-    def block_transfer(self, tr, frag, sb, stask, source_issue, source_view=None):
+    def block_transfer(self, tr, frag, sb, stask, source_issue, source_view=None, parent=None):
         """Bind a constructed block-transfer fragment to its holders and arena destination."""
         from autokernel.mesh.ledger import live_segments
         from autokernel.mesh.frag import frag_to_json
@@ -151,7 +151,7 @@ class Lowering:
         stage = next(b for b in frag.buffers if b.name == "dst")
         live = live_segments(stage, frag.place, self.S)
         out, = frag.outs
-        bid = f"X:{out.tensor}@{out.layout}#{c0}"
+        bid = f"X:{out.tensor}@{out.layout}#{c0}" if parent is None else f"{parent}:member:{out.tensor}"
         dest = next((a for a in call.get("allocations", ()) if a[0] == "dst"), None)
         if frag.body.impl == "lam_ag":
             self.edge_buffer(frag, "dst", bid, (issue, max(live)), "staging")
@@ -174,7 +174,7 @@ class Lowering:
                 raise ValueError(f"{sb}: Lamport source differs from its fragment")
             args.update(prim="all_gather", dim=call["dim"], dist="block", workspace={})
             for buf in frag.buffers:
-                if buf.name == "dst" or buf.name.startswith("context:"):
+                if buf.name == "dst" or buf.name.startswith(("context:", "member:")):
                     continue
                 name = f"{bid}:{buf.name}"
                 lifetime = live_segments(buf, frag.place, self.S)
@@ -184,7 +184,7 @@ class Lowering:
         elif "execution" in call or frag.body.impl == "routed":
             args["workspace"] = {}
             for buf in frag.buffers:
-                if buf.name == "dst" or buf.name.startswith("context:"):
+                if buf.name == "dst" or buf.name.startswith(("context:", "member:")):
                     continue
                 name = f"{bid}:{buf.name}"
                 lifetime = live_segments(buf, frag.place, self.S)
@@ -204,7 +204,7 @@ class Lowering:
                 self.touch(idx, read_end)
                 if task is not None:
                     deps.append(task)
-        elif len(frag.ins) > 1:
+        elif "lse_pos" in call:
             stat = frag.ins[1]
             key = (stat.tensor, stat.layout, "")
             if key not in holders or not self._valid(holders[key], tr.phase):
@@ -218,9 +218,23 @@ class Lowering:
         kind = "steps" if frag.steps is not None else frag.body.impl
         self.tasks.append(Task(tid, kind, c0, issue, stream, sorted(set(deps)), args,
                                calib_key=f"xfer:{T.describe()}:{tr.tensor}:{tr.real.kind}{tr.real.depth}"))
+        for member in call.get("members", ()):
+            from dataclasses import replace
+            from autokernel.mesh.schedule import Realization
+
+            transfer = dict(member.body.args)["transfer"]
+            port = member.ins[0]
+            held = holders.get((port.tensor, port.layout, ""))
+            if held is None or held[2] > issue or not self._valid(held, tr.phase):
+                raise Illegal(f"{tr.tensor}: missing companion source {port.tensor}@{port.layout}")
+            binding = replace(tr, tensor=transfer.tensor, src=transfer.src, dst=transfer.dst, rs=transfer,
+                              real=Realization(*member.key[4]), keep=False, mode="", frag=member)
+            self.block_transfer(binding, member, *held[:3], parent=bid)
         kept = (tr.producer, tr.tensor, str(tr.dst)) in self.asg.keep
-        self.holders[tr.port] = (bid, tid, issue, "all" if kept else tr.phase)
-        return self.holders[tr.port]
+        result = (bid, tid, issue, "all" if kept else tr.phase)
+        if parent is None:
+            self.holders[tr.port] = result
+        return result
 
     def legacy_route_index(self, tr, index, landing):
         """Find the materialized index source when an older assignment has no saved routing fragment."""

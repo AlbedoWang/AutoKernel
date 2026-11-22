@@ -43,14 +43,17 @@ def replay(program, problem, sol, mem_model):
         if record is not None:
             executed.setdefault(read(record), []).append(task)
 
-    def check_placement(frag, seg, issue, stream):
+    def check_placement(frag, seg, issue, stream, dst=None):
         tasks = executed.get(identity(frag), ())
+        if dst is not None:
+            tasks = [task for task in tasks if task.args.get("dst") == dst]
         if not tasks:
             raise Illegal(f"{frag.key}: selected fragment has no executable task")
         for task in tasks:
             if (task.seg, task.issue_seg, task.stream) != (seg, issue, stream):
                 raise Illegal(f"{task.id}: execution at {(task.seg, task.issue_seg, task.stream)} differs from "
                               f"selected placement {(seg, issue, stream)}")
+        return tasks
 
     for i in set(sol["pick"].values()):
         c = problem.cands[i]
@@ -67,7 +70,13 @@ def replay(program, problem, sol, mem_model):
         if f.body.impl != "edge" and any(b.name == "dst" for b in f.buffers):
             stream = call["stream"]
             issue = x.place.issue[0] if stream == "comm" and x.place.issue else x.place.seg
-            check_placement(f, x.place.seg, issue, stream)
+            tasks = check_placement(f, x.place.seg, issue, stream)
+            for member in call.get("members", ()):
+                member_stream = dict(member.body.args)["stream"]
+                member_issue = member.place.issue[0] if member_stream == "comm" else member.place.seg
+                for task in tasks:
+                    dst = f"{task.args['dst']}:member:{member.outs[0].tensor}"
+                    check_placement(member, member.place.seg, member_issue, member_stream, dst)
         elif (x.real.kind != "ident" or "views" in call) and identity(f) not in found:
             raise Illegal(f"{f.key}: assembled program lost its selected fragment")
         if i in stream_copies:

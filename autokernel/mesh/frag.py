@@ -130,8 +130,9 @@ def xfer_frag(g, tensor, src, dst, real, p_seg, cons_segs, phases, periodic=Fals
         body, buffers = _lamport_gather(g, tr)
         key = (tensor, phase or phases[first], str(src), str(dst),
                (real.kind, real.depth, real.chunks, real.deferred, real.sync), p_seg, first, last)
-        return Frag("xfer", key, place, (Port(src.tensor, src),), (Port(tensor, dst),), body, steps, buffers,
+        frag = Frag("xfer", key, place, (Port(src.tensor, src),), (Port(tensor, dst),), body, steps, buffers,
                     frozenset(), (("mesh", g.mesh.dims), ("dtype", g.tensors[tensor].dtype)))
+        return _output_stat_transfer(g, frag, phases, periodic)
     ins = [Port(src.tensor, src)]
     args = [("transfer", tr), ("stream", "comm" if real.kind == "async" else "sm")]
     # Checking an aliased output still reads the original producer's statistic.
@@ -161,7 +162,8 @@ def xfer_frag(g, tensor, src, dst, real, p_seg, cons_segs, phases, periodic=Fals
                 raise Illegal(f"{tensor}: normalized merge fields differ from its statistic ports")
             args.append(("merge_contract", _contract_to_json(contract)))
     buffers = () if tr.identity else (BufferSpec("dst", alloc_bytes(g, dst), "local", ("xfer",)),)
-    if tr.identity and (tr.pattern == "slice" or tr.embed):
+    materialized = real.kind in ("lib", "async")
+    if tr.identity and (tr.pattern == "slice" or tr.embed or (materialized and src.per_unit != dst.per_unit)):
         from autokernel.mesh.regions import owned, region_copy
         from autokernel.mesh.shapes import tile_shape
         views = tuple(dict(region=region_copy(owned(g, src, rank), owned(g, dst, rank)) if tr.pattern == "slice" else None,
@@ -169,7 +171,7 @@ def xfer_frag(g, tensor, src, dst, real, p_seg, cons_segs, phases, periodic=Fals
         views = tuple(json.loads(json.dumps(views)))
         shape, dtype = tile_shape(g, dst), g.tensors[tensor].dtype
         allocations = []
-        if real.kind == "lib":
+        if materialized:
             allocations.append(("dst", shape, dtype, "local"))
             buffers = (BufferSpec("dst", alloc_bytes(g, dst), "local", ("xfer",)),)
         elif any(not v["zero"] and v["region"] and any(len(rs) > 1 for rs in v["region"]["runs"]) for v in views):
@@ -199,9 +201,40 @@ def xfer_frag(g, tensor, src, dst, real, p_seg, cons_segs, phases, periodic=Fals
                          for name, shape, dtype, space in allocations)
     key = (tensor, phase or phases[first], str(src), str(dst),
            (real.kind, real.depth, real.chunks, real.deferred, real.sync), p_seg, first, last)
-    return Frag("xfer", key, place, tuple(ins), (Port(tensor, dst),),
+    frag = Frag("xfer", key, place, tuple(ins), (Port(tensor, dst),),
                 LibCall("xfer", tuple(args), (tr.merge, tr.merge_axis)), steps, buffers, frozenset(),
                 (("mesh", g.mesh.dims), ("dtype", g.tensors[tensor].dtype)))
+    return _output_stat_transfer(g, frag, phases, periodic)
+
+
+def _output_stat_transfer(g, frag, phases, periodic):
+    """Retain a normalized terminal value's companion when its ownership also changes."""
+    t, phase, _, _, real, p_seg, first, last = frag.key
+    if t not in g.outputs or last != len(phases) - 1:
+        return frag
+    transfer = dict(frag.body.args)["transfer"]
+    try:
+        dst = _statistic_layout(g, transfer.src.tensor, transfer.dst)
+        if dst is None:
+            return frag
+        src = _statistic_layout(g, transfer.src.tensor, transfer.src)
+    except NotImplementedError as error:
+        raise Illegal(str(error)) from error
+    if src == dst:
+        return frag
+    if src is None or real[0] == "ident":
+        raise Illegal(f"{t}: terminal LSE requires a materialized companion transfer")
+
+    from autokernel.mesh.schedule import Realization
+    # A Lamport value transfer is blocking, as is its FP32 statistic's library transfer.
+    mover = Realization("lib") if real[0] == "lamport_ag" else Realization(*real)
+    member = xfer_frag(g, dst.tensor, src, dst, mover, p_seg, (first, last), phases, periodic, phase)
+    if member.place != frag.place or not any(b.name == "dst" for b in member.buffers):
+        raise Illegal(f"{t}: companion statistic must materialize with the value transfer")
+    port = Port(src.tensor, src)
+    buffers = tuple(replace(b, name=f"member:{b.name}") for b in member.buffers)
+    return replace(frag, ins=tuple(dict.fromkeys((*frag.ins, port))), buffers=frag.buffers + buffers,
+                   body=replace(frag.body, args=(*frag.body.args, ("members", (member,)))))
 
 
 def routing_binding(g, tr):
@@ -1310,6 +1343,8 @@ def frag_to_json(frag):
     def port(p):
         return dict(tensor=p.tensor, layout=layout_to_json(p.layout), mode=p.mode)
     args = dict(frag.body.args)
+    if "members" in args:
+        args["members"] = [frag_to_json(f) for f in args["members"]]
     if frag.kind == "xfer":
         args["transfer"] = transfer_to_json(args["transfer"])
     else:
@@ -1317,8 +1352,6 @@ def frag_to_json(frag):
             args["tilings"] = [(n, tiling_to_json(t)) for n, t in args["tilings"]]
         else:
             args["tiling"] = tiling_to_json(args["tiling"])
-        if "members" in args:
-            args["members"] = [frag_to_json(f) for f in args["members"]]
         if frag.steps is not None and frag.steps.source == "serial":
             args["step_real"] = asdict(args["step_real"])
     return dict(kind=frag.kind, key=frag.key, place=asdict(frag.place), ins=[port(p) for p in frag.ins],

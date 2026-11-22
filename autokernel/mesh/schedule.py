@@ -412,7 +412,7 @@ def derive_transfers(g: Graph, asg: Assignment):
         phs = {phase_of[c] for c in tr.consumers}
         tr._phase = phs.pop() if len(phs) == 1 else "mixed"
         if (f"out:{tr.tensor}" in tr.consumers and tr.rs.identity and
-                (tr.rs.pattern == "slice" or tr.rs.embed)):
+                (tr.rs.pattern == "slice" or tr.rs.embed or tr.src.per_unit != tr.dst.per_unit)):
             from autokernel.mesh.frag import xfer_frag
             # Legacy output requirements predate saved buffers. Construct the same copy used by search.
             tr.real = Realization("lib")

@@ -394,7 +394,7 @@ def _refresh_transfers(p):
 
 def _view_xfers(xfers, g, tr, phase, p_seg, first, last, phases, periodic, m, via_need=False, materialize=False):
     kinds = ("ident",)
-    if tr.pattern == "slice" or tr.embed:
+    if tr.pattern == "slice" or tr.embed or (materialize and tr.src.per_unit != tr.dst.per_unit):
         kinds = ("lib",) if materialize else ("ident", "lib")
     for kind in kinds:
         real = Realization(kind)
@@ -404,8 +404,17 @@ def _view_xfers(xfers, g, tr, phase, p_seg, first, last, phases, periodic, m, vi
             continue
         if via_need:
             frag = replace(frag, body=replace(frag.body, args=(*frag.body.args, ("via_need", True))))
-        xfers.append(Xfer(phase, real, local_view_time(frag, m), sum(b.bytes for b in frag.buffers if b.name == "dst"),
+        duration = local_view_time(frag, m) + _member_transfer_time(g, frag, m)
+        xfers.append(Xfer(phase, real, duration, sum(b.bytes for b in frag.buffers if b.name == "dst"),
                           last, p_seg, frag.place, tr, tr.describe(), via_need, frag=frag))
+
+
+def _member_transfer_time(g, frag, m):
+    total = 0.0
+    for member in dict(frag.body.args).get("members", ()):
+        tr = dict(member.body.args)["transfer"]
+        total += local_view_time(member, m) if tr.identity else transfer_time(g, tr, m)
+    return total
 
 
 def _stream_groups(p):
@@ -1015,6 +1024,7 @@ def _plain_xfers(xfers, g, t, ph, src, dst, rs, tm, c_first, c_last, p_seg, real
                                      routing=routing, index_source=index_source)
                 except Illegal:
                     continue
+                duration += _member_transfer_time(g, frag, m)
                 if routing is not None:
                     from autokernel.mesh.frag import frag_from_json
                     index_work = dict(frag.body.args).get("index_work")

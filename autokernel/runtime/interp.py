@@ -1002,9 +1002,10 @@ class Interpreter:
         stat_layout = _statistic_layout(g, source, layout)
         local = value
         if stat_layout is not None:
-            stat_bid = f"B:{stat_layout.tensor}"
             at_end = seg is None
             seg = len(self.plan.segments) - 1 if at_end else seg
+            companion = f"{bid}:member:{stat_layout.tensor}"
+            stat_bid = companion if at_end and companion in self.buf else f"B:{stat_layout.tensor}"
             stat = self.plan.buffer(stat_bid) if stat_bid in self.buf else None
             if at_end and (stat is None or not stat.live[0] <= seg <= stat.live[1] or stat.layout != str(stat_layout)):
                 # A selected transfer can provide the statistic in the checked output's layout.
