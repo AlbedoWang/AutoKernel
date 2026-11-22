@@ -197,3 +197,14 @@ def test_lora_reassociation_is_a_graph_choice():
     ab = [n for n in eg.nodes.values() if {eg.classes[c].reference.name for c in n.inputs
                                          if isinstance(eg.classes[c].reference, Tensor)} == {"A", "B"}]
     assert ab, "no A.B node"
+
+
+def test_statistic_only_op_is_kept():
+    """an op whose only output is a statistic (the cross-entropy log-sum-exp) is a node producing its class, not a leaf"""
+    g, _ = workload(dict(kind="single", case="C6", shape=dict(M=16, E=8, V=32), world=8, mesh=[8]))
+    ex = expand(g, FULL)
+    lse = next(op for op in ex.ops if op.name == "lse")
+    (out,) = lse.outputs
+    assert out in lse.stats
+    assert ex.producer(out) is lse
+    assert _check_classes(g, saturate(g, FULL)) >= len(g.ops)

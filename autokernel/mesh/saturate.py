@@ -417,7 +417,10 @@ class EGraph:
         self.phase = op.phase
         main = [t for t in op.outputs if t in op.roots and t not in op.stats]
         if not main:
-            return
+            # an op whose outputs are all statistics (a log-sum-exp over the vocabulary): the first is the node's output
+            main = [t for t in op.outputs if t in op.roots]
+            if not main:
+                return
         if not op.stats and len(main) == 1 and multilinear(op.roots[main[0]]):
             t = main[0]
             names = _leaf_axes(g, t, op)
@@ -446,7 +449,7 @@ class EGraph:
                 self.statistics.add(cls)
         first, *rest = main
         roots = {t: self.class_reads(op.roots[t]) for t in outputs}
-        stats = [(outputs[t], roots[t]) for t in (*rest, *op.stats) if t in outputs]
+        stats = [(outputs[t], roots[t]) for t in dict.fromkeys((*rest, *op.stats)) if t in outputs and t != first]
         self._node(outputs[first], roots[first], stats, template=self._template(op))
         if self.space.rewrites:
             self._attention_slots(op, outputs)
