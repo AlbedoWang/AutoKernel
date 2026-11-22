@@ -64,8 +64,9 @@ def match_contraction(stage, program, shapes, uses, index, staged=False):
             load = loads[value.name]
             storage = tuple(load.attr["axes"])
             order = tuple(x for x in storage if x not in batch)
+            mover = load.attr.get("mover", "direct")
             if (program.kg.inputs[load.attr["tensor"]].dtype != "bf16"
-                    or load.attr.get("mover", "direct") not in (("direct", "staged") if staged else ("direct",))):
+                    or (mover != "direct" and not (staged and (mover == "staged" or is_a and mover == "peer")))):
                 return None
             if order == axes + (stage.axis,):
                 row_axes, col_axes = axes, (stage.axis,)

@@ -62,14 +62,15 @@ class Lowering:
         if e.id in ctx.env:
             return ctx.env[e.id]
         if isinstance(e, Tensor):
-            dtype = self.kg.inputs[e.name].dtype
-            v = self.fresh("smem", e.axes, "t", dtype if dtype.startswith("int") else "fp32")
+            bt = self.kg.inputs[e.name]
+            v = self.fresh("smem", e.axes, "t", bt.dtype if bt.dtype.startswith("int") else "fp32")
             axes = e.axes
             indexed = self.P.indexed
             if indexed is not None and indexed.axis in axes:
                 # Packed rows carry the group in their address range rather than a storage dimension.
                 axes = tuple(a for a in axes if a != indexed.group)
-            out.append(TStmt("LOAD", v, (), dict(tensor=e.name, axes=axes, mover="direct")))
+            mover = "peer" if bt.mode == "peer" else "direct"
+            out.append(TStmt("LOAD", v, (), dict(tensor=e.name, axes=axes, mover=mover)))
             if any(a in ctx.chunk for a in e.axes):
                 self.P.streams.setdefault(next(a for a in e.axes if a in ctx.chunk), set()).add(e.name)
             elif e.name not in self.P.resident:

@@ -119,6 +119,13 @@ def match(program, flat, shapes, uses, index):
                     scratch=math.ceil((stage_bytes * stage.pipeline + 16 * stage.pipeline) / 128) * 128,
                     b_kmajor=b_kmajor, A=a.attr["tensor"], B=b.attr["tensor"],
                     full_m=full_m, full_n=full_n, full_k=full_k)
+    if a.attr.get("mover", "direct") == "peer":
+        if a.attr["tensor"] == b.attr["tensor"]:
+            return None
+        selected["peer_a"] = dict(row=dot["ma"][0], rows_per_index=math.prod(program.kg.axes[x] for x in dot["ma"][1:]))
+        for load in selected["loads"]:
+            if flat[load["load"]] is a:
+                load["peer"] = True
     if not stage.pre:
         selected = match_epilogue(stage, program, selected, index, 168)
     if "epilogue" in selected:
@@ -158,8 +165,16 @@ def bind(selected, inputs, outputs, rotation_tile):
     alignment = f"if (p.rot % {rotation_tile}) return (int)cudaErrorInvalidValue; " if rotation_tile > 1 else ""
     b2 = f", p.in[{inputs.index(selected['B2'])}]" if "B2" in selected else ""
     M, N, K = (selected[f"full_{a}"] for a in "mnk")
-    bind = (alignment + f"int rc = AkT1::make_params(p.tma, p.in[{inputs.index(selected['A'])}], "
-            f"p.in[{inputs.index(selected['B'])}], {M}, {N}, {K}{b2}); if (rc) return rc;")
+    ai = inputs.index(selected["A"])
+    m = str(M)
+    if "peer_a" in selected:
+        rows_per_index = selected["peer_a"]["rows_per_index"]
+        alignment += (f"const AkSrc& peer_a = p.src[{ai}]; "
+                      f"if (!p.in[{ai}] || !peer_a.peer || peer_a.blk < 1 || peer_a.n < 1 || "
+                      f"{M}LL / {rows_per_index} != peer_a.blk * peer_a.n) return (int)cudaErrorInvalidValue; ")
+        m = f"(int)(peer_a.blk * {rows_per_index})"
+    bind = (alignment + f"int rc = AkT1::make_params(p.tma, p.in[{ai}], "
+            f"p.in[{inputs.index(selected['B'])}], {m}, {N}, {K}{b2}); if (rc) return rc;")
     if "tma_store" in selected:
         out = outputs.index(selected["output"])
         bind += (f" rc = ak::make_tmap_2d(&p.tma_out, p.out[{out}], {M}, {N}, {2 * N}ULL, "
@@ -183,19 +198,21 @@ def emit_stage(em, selected, stage, ctx, start, ind):
         return " + ".join(terms) or "0LL"
     count = stage.extent // stage.tile
     clustered = selected.get("cluster_m", 1) > 1
+    peer_a = selected.get("peer_a")
     em.emit("{", ind)
     j = ind + 1
     em.emit("using namespace cute; using C = AkT1; using Mainloop = C::Mainloop; using Pipeline = C::Pipeline;", j)
     em.emit("auto& ss = *reinterpret_cast<C::SharedStorage*>(SX);", j)
     em.emit("const int wg = threadIdx.x / 128;", j)
     maps = ("a", "b", "b2") if dual else ("a", "b")
-    prefetch = " ".join(f"ak::prefetch_tmap(&p.tma.{m});" for m in maps)
+    prefetch = " ".join(f"ak::prefetch_tmap(&p.tma.{m});" for m in maps if m != "a" or peer_a is None)
     tma_store = "tma_store" in selected
     if tma_store:
         prefetch += " ak::prefetch_tmap(&p.tma_out);"
     em.emit(f"if (threadIdx.x == 0) {{ {prefetch} }}", j)
     em.emit("Pipeline::Params pp; pp.role = wg == 0 ? Pipeline::ThreadCategory::Producer : Pipeline::ThreadCategory::Consumer;", j)
-    em.emit(f"pp.is_leader = threadIdx.x % 128 == 0; pp.num_consumers = 256; pp.transaction_bytes = {selected['stage_bytes']};", j)
+    tx_bytes = selected["stage_bytes"] - (2 * d["M"] * stage.tile if peer_a else 0)
+    em.emit(f"pp.is_leader = threadIdx.x % 128 == 0; pp.num_consumers = 256; pp.transaction_bytes = {tx_bytes};", j)
     em.emit("Pipeline pipeline(ss.pipeline, pp, C::ClusterShape{});", j)
     if clustered:
         em.emit("cute::cluster_sync();", j)
@@ -216,9 +233,18 @@ def emit_stage(em, selected, stage, ctx, start, ind):
     em.emit("auto in = mainloop.load_init(problem, p.tma);", j + 2)
     em.emit("auto state = cutlass::make_producer_start_state<Pipeline>();", j + 2)
     em.emit(f"auto k_iter = cute::make_coord_iterator(idx2crd((int)({start} / {stage.tile}), shape<3>(get<0>(in))), shape<3>(get<0>(in)));", j + 2)
-    rank = ", cute::block_rank_in_cluster()" if clustered else ""
-    em.emit(f"mainloop.load(p.tma, pipeline, state, in, make_coord(pm, pn, _, 0), k_iter, {count}, ss.tensors{rank});", j + 2)
-    em.emit(f"state.advance({count}); mainloop.load_tail(pipeline, state);", j + 2)
+    rank = "cute::block_rank_in_cluster()" if clustered else "0"
+    load = "load"
+    extra = f", {rank}" if clustered else ""
+    if peer_a:
+        ai = em.inputs.index(selected["A"])
+        em.emit(f"const auto& sr = p.src[{ai}];", j + 2)
+        em.emit(f"ak::PeerRows rows{{sr.peer, sr.blk * {peer_a['rows_per_index']}, {selected['full_k']}}};", j + 2)
+        load = "load<true>"
+        extra = f", {rank}, rows, {start}"
+    em.emit(f"mainloop.{load}(p.tma, pipeline, state, in, make_coord(pm, pn, _, 0), k_iter, {count}, ss.tensors{extra});", j + 2)
+    em.emit(f"state.advance({count});", j + 2)
+    em.emit("if (threadIdx.x == 0) pipeline.producer_tail(state);" if peer_a else "mainloop.load_tail(pipeline, state);", j + 2)
     em.emit("}", j + 1)
     em.emit("} else {", j)
     em.emit("const int mma_tid = threadIdx.x - 128; C::TiledMma tiled_mma; C::State state;", j + 1)

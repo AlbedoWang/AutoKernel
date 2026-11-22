@@ -80,6 +80,8 @@ def _bind_io(program, storage, src_modes, dst_modes):
                     raise EngineError(f"{name}: unsupported {st.op} mover {at['mover']}")
                 if st.op == "LOAD":
                     at.setdefault("axes", program.kg.inputs[name].axes)
+                    if at["mover"] == "peer" and (not at["axes"] or at["axes"][0] not in st.out.axes):
+                        raise EngineError(f"{name}: peer read requires its storage row axis")
                     if at["mover"] == "staged":
                         if not at["axes"]:
                             raise EngineError(f"{name}: staged read requires a row axis")

@@ -251,7 +251,7 @@ def edge_time(g, cap, op, tiling, t, other, lay, chunks, m, tab, t_lib, static_s
 
 
 def hook_time(kinds, t_body, m, W=2, gathered_bytes=0, partial_bytes=0, out_full_bytes=0, chunks=1, barrier=True,
-              mc_bytes=0, mcst_bytes=0, edges=()):
+              mc_bytes=0, mcst_bytes=0, edges=(), peer_bytes=0):
     """(seconds, link seconds) of a generated kernel with body time t_body under its boundary hooks (kernel/api.py:
     the hooks know the boundary tensors' sizes, not their layouts): each hook is the byte-level step program of its
     capability row (search/caps.py), the kernel engine prices them in turn"""
@@ -264,7 +264,11 @@ def hook_time(kinds, t_body, m, W=2, gathered_bytes=0, partial_bytes=0, out_full
             P = byte_program("gather", W, gathered_bytes // W, chunks)
         t, l1 = kernel_program_time(P, m, t, "ce", fixed=_barrier(m), recv_merge=False)
         link += l1
-    if "partials" in kinds or "ptr_select" in kinds or "peer_fold" in kinds:
+    if "ptr_select" in kinds:
+        P = byte_program("gather", W, peer_bytes)
+        t, peer_link = kernel_program_time(P, m, t, "pull", fixed=_barrier(m) if barrier else 0.0)
+        link += peer_link
+    if "partials" in kinds or "peer_fold" in kinds:
         P = byte_program("fold", W, partial_bytes, merge="sum")
         t, l2 = kernel_program_time(P, m, t, "pull", fixed=pull_fixed(m) + (_barrier(m) if barrier else 0.0))
         link += l2

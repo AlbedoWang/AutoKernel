@@ -20,6 +20,12 @@ struct alignas(64) TmaTriple { CUtensorMap a, b, b2; };
 static_assert(sizeof(TmaPair) == 256);
 static_assert(sizeof(TmaTriple) == 384);
 
+struct PeerRows {
+  const void* const* bases;
+  long long rows;
+  long long stride;
+};
+
 template <class Base, bool Dual = false, int ClusterM = 1>
 struct TmaMainloop : Base {
   using Producer = cute::conditional_t<Dual, akg::DualBMainloop<Base>, Base>;
@@ -38,11 +44,12 @@ struct TmaMainloop : Base {
     return Producer{}.load_init(shape, typename Producer::Params{});
   }
 
-  template <class Inputs, class Block, class KIterator>
+  template <bool PeerA = false, class Inputs, class Block, class KIterator>
   CUTLASS_DEVICE void load(Params const& p, Pipeline pipeline, State state, Inputs const& in,
                            Block const& block, KIterator k_iter, int count, TensorStorage& storage,
-                           uint32_t cluster_rank = 0) {
-    if (cute::elect_one_sync()) {
+                           uint32_t cluster_rank = 0, PeerRows peer = {}, long long k_start = 0) {
+    const bool issue = PeerA ? threadIdx.x == 0 : bool(cute::elect_one_sync());
+    if (PeerA || issue) {
       TMA_A a;
       TMA_B b;
       auto sA = make_tensor(make_smem_ptr(storage.smem_A.data()), typename Base::SmemLayoutA{});
@@ -56,11 +63,28 @@ struct TmaMainloop : Base {
       auto ag = a_slice.partition_S(gA);
       auto as = a_slice.partition_D(sA);
       auto bg = b_slice.partition_S(gB);
-      for (; count > 0; --count, ++k_iter, ++state) {
-        pipeline.producer_acquire(state);
-        auto* bar = pipeline.producer_get_barrier(state);
+      constexpr int rows = size<0>(typename Base::SmemLayoutA{});
+      constexpr int cols = size<1>(typename Base::SmemLayoutA{});
+      for (; count > 0; --count, ++k_iter, ++state, k_start += cols) {
+        if (issue) pipeline.producer_acquire(state);
         const int slot = state.index();
-        copy(a.with(&p.a, *bar, 0), ag(_, _, _, *k_iter), as(_, _, _, slot));
+        if constexpr (PeerA) {
+          // Reuse the WGMMA A layout. B is the transaction that releases this slot after A is ready.
+          __syncwarp();
+          for (int v = threadIdx.x; v < rows * (cols / 8); v += 32) {
+            const int r = v / (cols / 8), c = (v % (cols / 8)) * 8;
+            const long long gr = (long long)m * rows + r;
+            auto* src = static_cast<const cute::bfloat16_t*>(peer.bases[gr / peer.rows]);
+            ak::cp_async_16(&sA(r, c, slot), src + (gr % peer.rows) * peer.stride + k_start + c);
+          }
+          ak::cp_async_commit();
+          ak::cp_async_wait_all();
+          ak::fence_proxy_async_smem();
+          __syncwarp();
+        }
+        if (!issue) continue;
+        auto* bar = pipeline.producer_get_barrier(state);
+        if constexpr (!PeerA) copy(a.with(&p.a, *bar, 0), ag(_, _, _, *k_iter), as(_, _, _, slot));
         if constexpr (Dual) {
           using Half = typename Producer::SmemLayoutBHalf;
           constexpr int stage_elems = cosize(typename Base::SmemLayoutB{}) / Base::DispatchPolicy::Stages;

@@ -152,11 +152,13 @@ def plan_kernels(req: KernelRequest, g, m, tab=None, variant_store=None, prices=
     tilings: {op: mesh Tiling} (else re-derived from the request); quick: first-round enumeration; cache: dict
     keyed by the names-free kernel-graph key + boundary (isomorphic clusters of other layers hit it)."""
     tilings = tilings or {o: _tiling_of(g, req, o) for o in req.ops}
-    kg = lower(g, list(req.ops), tilings, boundary_modes=dict(req.modes), stats=stats)
+    modes = dict(req.modes)
+    modes.update((h.tensor, "peer") for h in req.hooks if h.kind == "ptr_select")
+    kg = lower(g, list(req.ops), tilings, boundary_modes=modes, stats=stats)
     b = req.budget
     ckey = None
     if cache is not None:
-        ckey = (kg.canon_key(dict(req.modes)), tuple(sorted((h.kind, tuple(h.args)) for h in req.hooks)), req.chunks, req.world, quick, req.profile_id,
+        ckey = (kg.canon_key(modes), tuple(sorted((h.kind, tuple(h.args)) for h in req.hooks)), req.chunks, req.world, quick, req.profile_id,
                 b.topk, b.depth, b.max_variants, b.allow_unstable, b.allow_lib) + (("warp",) if warp else ())
         hit = cache.get(ckey)
         if hit is not None:
@@ -298,11 +300,13 @@ def _hook_bytes(kg, req):
         for a in axes_of(e):
             n *= kg.axes[a]
         return n * DTYPE_BYTES.get(kg.dtypes.get(name, "bf16"), 2)
-    out = dict(gathered_bytes=0, partial_bytes=0, out_full_bytes=0, mc_bytes=0, mcst_bytes=0)
+    out = dict(gathered_bytes=0, partial_bytes=0, out_full_bytes=0, mc_bytes=0, mcst_bytes=0, peer_bytes=0)
     for h in req.hooks:
         if h.kind == "staged_wait":
             out["gathered_bytes"] += tbytes(h.tensor)
-        elif h.kind in ("partials", "ptr_select", "lamport"):
+        elif h.kind == "ptr_select":
+            out["peer_bytes"] += tbytes(h.tensor) // max(1, req.world)
+        elif h.kind in ("partials", "lamport"):
             out["partial_bytes"] += tbytes(h.tensor)
         elif h.kind in ("push_owner", "count_progress"):
             out["out_full_bytes"] += tbytes(h.tensor)
