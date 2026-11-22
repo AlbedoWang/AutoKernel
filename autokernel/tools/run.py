@@ -37,6 +37,8 @@ def main():
     ap.add_argument("--ref", default="auto", choices=["auto", "fp32", "bf16", "none"],
                     help="the single-GPU reference: auto (fp32 if it fits, else bf16), or none: timed only (whole models too "
                          "large for one GPU; tools/check_ops.py checks them op by op)")
+    ap.add_argument("--legacy", action="store_true", help="plans saved before constructed fragments: re-derive their "
+                    "tasks from the decisions (default: strict assembly of the saved fragments)")
     ap.add_argument("--soak", type=int, default=0, help="gate G3: replays of a delay-injected capture of the step (verify/soak.py)")
     args = ap.parse_args()
     rank, world = int(os.environ["RANK"]), int(os.environ["WORLD_SIZE"])
@@ -48,12 +50,19 @@ def main():
         d = json.load(open(pf))
         g, _ = workload(d["workload"])
         asg = export.plan_from_json(d)
-        if asg.graph is None:
-            from autokernel.mesh.schedule import apply_recompute
-            g, asg = apply_recompute(g, asg)
-        # Lowering and the interpreter bind the saved alternatives. The harness evaluates the workload spec.
         asg.kernels = d.get("kernels", [])
-        plan = lower(g, asg, pred_us=d.get("pred_us", 0.0), pred_peak=d.get("pred_peak_bytes", 0.0), meta=dict(workload=d["workload"]))
+        kw = dict(pred_us=d.get("pred_us", 0.0), pred_peak=d.get("pred_peak_bytes", 0.0), meta=dict(workload=d["workload"]))
+        if args.legacy:
+            # a plan saved before fragments: its tasks are re-derived from the decisions (not the selected execution)
+            if asg.graph is None:
+                from autokernel.mesh.schedule import apply_recompute
+                g, asg = apply_recompute(g, asg)
+            plan = lower(g, asg, **kw)
+        else:
+            # the selected fragments are instantiated as saved (PLAN_redesign 3.6; the lowering restores the solved
+            # graph -- extraction, recompute clones -- from the plan)
+            from autokernel.runtime.lower import assemble
+            plan = assemble(g, asg, **kw)
         if rank == 0:
             print("plan:", os.path.basename(pf), summary(plan), "kernel tasks:", sum(1 for t in plan.tasks if t.kind == "kernel"), flush=True)
         wd = d["workload"]

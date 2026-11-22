@@ -1480,9 +1480,12 @@ class Lowering:
         return plan
 
 
-def assemble(g, asg) -> Plan:
-    """Instantiate an assignment whose selected computation and transfer fragments are complete."""
-    return Lowering(g, asg, require_fragments=True).run()
+def assemble(g, asg, pred_us=0.0, pred_peak=0.0, meta=None) -> Plan:
+    """Instantiate an assignment whose selected computation and transfer fragments are complete (PLAN_redesign 3.6:
+    nothing is re-derived; a missing fragment is an error)."""
+    pl = Lowering(g, asg, require_fragments=True).run()
+    pl.pred_us, pl.pred_peak_bytes, pl.meta = pred_us, pred_peak, meta or {}
+    return pl
 
 
 def lower(g, asg, pred_us=0.0, pred_peak=0.0, meta=None) -> Plan:

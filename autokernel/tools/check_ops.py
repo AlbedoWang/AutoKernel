@@ -268,6 +268,7 @@ def main():
     ap.add_argument("--max_gib", type=float, default=20.0, help="skip a task whose global fp32 tensors exceed this")
     ap.add_argument("--out", default="")
     ap.add_argument("--verbose", action="store_true")
+    ap.add_argument("--legacy", action="store_true", help="plans saved before constructed fragments (re-derived tasks)")
     args = ap.parse_args()
     rank, world = int(os.environ["RANK"]), int(os.environ["WORLD_SIZE"])
     torch.cuda.set_device(rank)
@@ -284,9 +285,15 @@ def main():
     d = json.load(open(args.plan))
     g, _ = workload(d["workload"])
     asg = export.plan_from_json(d)
-    g, asg = apply_recompute(g, asg)
     asg.kernels = d.get("kernels", [])
-    plan = lower(g, asg, pred_us=d.get("pred_us", 0.0), pred_peak=d.get("pred_peak_bytes", 0.0))
+    if args.legacy:                                 # a plan saved before constructed fragments: re-derived tasks
+        g, asg = apply_recompute(g, asg)
+        plan = lower(g, asg, pred_us=d.get("pred_us", 0.0), pred_peak=d.get("pred_peak_bytes", 0.0))
+    else:                                           # the saved fragments as selected, on the graph that was solved
+        from autokernel.mesh.recompute import for_assignment
+        from autokernel.runtime.lower import assemble
+        g = for_assignment(g, asg)
+        plan = assemble(g, asg, pred_us=d.get("pred_us", 0.0), pred_peak=d.get("pred_peak_bytes", 0.0))
     # the libraries' handles and workspaces before the plan's arena takes the memory (a 70B decode plan leaves ~15 GB)
     a = torch.randn(64, 64, device="cuda")
     (a @ a).sum().item()
