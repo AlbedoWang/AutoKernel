@@ -44,7 +44,7 @@ def test_window_members_split_shared_axes_alike():
         windows += 1
         seen = {}
         for name, t in members.items():
-            for a, n in _extents(g, g.op_by_name(name), t).items():
+            for a, n in _extents(p.g, p.g.op_by_name(name), t).items():     # (the candidates' graph: extraction nodes)
                 if seen.setdefault(a, (n, name))[0] != n:
                     bad.append((c.name, a, seen[a], (n, name)))
     assert windows > 0

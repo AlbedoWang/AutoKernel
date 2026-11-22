@@ -85,6 +85,40 @@ def convex_windows(g, seq=None, max_ops=None, max_dots=None):
         all_phase.setdefault(op.phase, []).append(n)
         if op.phase != "opt" and (op.roots or op.kind in SOLO):
             by_phase.setdefault(op.phase, []).append(n)
+    # One extraction (PLAN_redesign 4.5): a window's members produce distinct classes -- two cuts of one value are
+    # alternatives, never fused together (nor is any superset of such a set).
+    owner = ({p: c for c, ps in g.extraction.sources.items() for p in ps} if g.extraction is not None else {})
+    declared = g.extraction.declared if g.extraction is not None else None
+
+    def consistent(ops):
+        made = [owner.get(t, t) for x in ops for t in x.outputs]
+        return len(made) == len(set(made))
+
+    # Convexity under every extraction: a class is tainted when each of its producers is a member or an outside op
+    # forced to depend on the window (one reading a tainted class) and no producer-less source (resident, input,
+    # parameter) can supply it. A member reading a tainted class from outside would need a cycle in any extraction.
+    producers, free = {}, set()
+    if owner:
+        for op in g.ops:
+            for t in op.outputs:
+                producers.setdefault(owner.get(t, t), set()).add(op.name)
+        free = {c for c, ps in g.extraction.sources.items() if any(g.producer(q) is None for q in ps)}
+
+    def cyclic(s):
+        inside = {owner.get(t, t) for n in s for t in g.op_by_name(n).outputs}
+        forced = set()
+
+        def tainted(c):
+            return c not in free and c in producers and all(q in s or q in forced for q in producers[c])
+        changed = True
+        while changed:
+            changed = False
+            for x in g.ops:
+                if x.name not in s and x.name not in forced and any(tainted(owner.get(i, i)) for i in x.inputs):
+                    forced.add(x.name)
+                    changed = True
+        return any(tainted(c) for n in s for c in (owner.get(i, i) for i in g.op_by_name(n).inputs) if c not in inside)
+
     for phase, names in by_phase.items():
         succ = _dag(g, all_phase[phase])                       # convexity over every op of the phase
         pred = {n: set() for n in succ}
@@ -108,6 +142,8 @@ def convex_windows(g, seq=None, max_ops=None, max_dots=None):
                 ops = [g.op_by_name(n) for n in sorted(s, key=pos.get)]
                 if len(s) > 1 and any(x.kind in SOLO for x in ops):
                     continue
+                if owner and not consistent(ops):
+                    continue
                 dots = sum(_n_dots(g, x) for x in ops)
                 if max_dots is not None and dots > max_dots:
                     continue
@@ -115,7 +151,7 @@ def convex_windows(g, seq=None, max_ops=None, max_dots=None):
                     continue
                 # The union of alternative producer edges is not the selected DAG. For extraction, transfer
                 # availability at the last member's segment enforces placement for the actual chosen producers.
-                if g.extraction is not None or convex(s, desc, succ) and placeable(g, s, pos, seq):
+                if (not cyclic(s)) if owner else (convex(s, desc, succ) and placeable(g, s, pos, seq)):
                     names_t = tuple(x.name for x in ops)
                     exp = _exported(g, names_t)
                     if exp is not None:
@@ -123,8 +159,12 @@ def convex_windows(g, seq=None, max_ops=None, max_dots=None):
                 if max_ops is not None and len(s) >= max_ops:
                     continue
                 for m in s:
-                    sib = set() if g.extraction is not None else set().union(
-                        *(users.get(t, set()) for t in g.op_by_name(m).inputs if t not in g.params))
+                    # siblings (ops reading one value: Q / K / V, up / gate): between the specification's own cuts.
+                    # Rewrite nodes join windows along producer edges only (PLAN 4.5); with sibling links among
+                    # them a training graph's gradient-sum alternatives combine into ~50k windows.
+                    sib = set() if declared is not None and m not in declared else (set().union(
+                        *(users.get(t, set()) for t in g.op_by_name(m).inputs if t not in g.params)) & (
+                        declared if declared is not None else lowerable))
                     for nb in (succ[m] | pred[m] | sib) & lowerable:
                         if nb not in s:
                             frontier.append(s | {nb})

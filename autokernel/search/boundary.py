@@ -98,7 +98,9 @@ def _connected(g, ops):
             b = ops[j]
             link = set(a.outputs) & {bindings.get(t, t) for t in b.inputs} or \
                 set(b.outputs) & {bindings.get(t, t) for t in a.inputs}
-            if g.extraction is None:
+            # siblings: ops reading one non-parameter value (Q / K / V of one normed input; up / gate) -- also between
+            # extraction nodes, which read classes (windows.convex_windows keeps a window to one extraction)
+            if g.extraction is None or {a.name, b.name} <= g.extraction.declared:
                 link = link or {t for t in set(a.inputs) & set(b.inputs) if g.tensors[t].role != "param" and t not in g.params}
             if link:
                 parent[find(i)] = find(j)

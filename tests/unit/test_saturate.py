@@ -208,3 +208,38 @@ def test_statistic_only_op_is_kept():
     assert out in lse.stats
     assert ex.producer(out) is lse
     assert _check_classes(g, saturate(g, FULL)) >= len(g.ops)
+
+
+def test_attention_node_shares_its_scores_with_the_statistic():
+    """a node's root and statistics are one DAG: the lse reuses the scores and the normalizer of the output (they
+    were rebuilt per statistic, so the extracted attention counted three contractions and was never a window)"""
+    from autokernel.kernel.expr import Reduce, struct_key
+    ex = expand(_llama(), FULL)
+    attn = ex.op_by_name("attn_0")
+    reds = [n for n in walk(list(attn.roots.values())) if isinstance(n, Reduce)]
+    assert len(reds) == len({struct_key(r) for r in reds})
+
+
+def _windows(g, space):
+    from autokernel.search.windows import convex_windows
+    return {w.ops for w in convex_windows(g, max_ops=space.max_window_ops, max_dots=space.max_window_dots)}
+
+
+@pytest.mark.parametrize("which", ["llama", "mla"])
+def test_extraction_windows_contain_the_specification_windows(monkeypatch, which):
+    """rewrites on: every window of the specification's cuts is still a window (Q / K / V and up / gate siblings, a
+    single attention), so rewrites can only add choices"""
+    g = _llama() if which == "llama" else _mla(monkeypatch)
+    spec = _windows(expand(g, dataclasses.replace(FULL, rewrites=False)), FULL)
+    full = _windows(expand(g, FULL), FULL)
+    assert spec <= full, sorted(spec - full)[:5]
+
+
+def test_extraction_windows_need_no_cycle_and_stay_bounded():
+    """a window whose members depend on each other through ops outside it (add1 -> norm2 -> up / gate -> act) cannot
+    run as one kernel in any extraction; and rewrite nodes join windows along producer edges only (sibling links
+    among the training graph's gradient-sum alternatives gave ~55k windows)"""
+    full = _windows(expand(_llama(), FULL), FULL)
+    assert not [w for w in full if {"add1_0", "act_0"} <= set(w) and "norm2_0" not in w]
+    train = _windows(expand(_llama(False), FULL), FULL)
+    assert len(train) <= 8000, len(train)

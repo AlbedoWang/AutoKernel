@@ -29,7 +29,8 @@ def graph_to_json(g):
         inputs=g.inputs, outputs=g.outputs, saved=g.saved, definitions=_roots(g.definitions),
         optional=getattr(g, "optional", {}), recompute_aliases=getattr(g, "recompute_aliases", {}),
         extraction=None if ex is None else dict(outputs=ex.outputs, inputs=ex.inputs, sources=ex.sources,
-                                                residents=ex.residents, leaves=sorted(ex.leaves), required=sorted(ex.required)))
+                                                residents=ex.residents, leaves=sorted(ex.leaves), required=sorted(ex.required),
+                                                declared=sorted(ex.declared)))
 
 
 def graph_from_json(base, data):
@@ -60,5 +61,5 @@ def graph_from_json(base, data):
         g.extraction = Extraction({n: tuple(cs) for n, cs in ex["outputs"].items()},
                                   {n: tuple(cs) for n, cs in ex["inputs"].items()},
                                   {n: tuple(ts) for n, ts in ex["sources"].items()}, dict(ex["residents"]),
-                                  frozenset(ex["leaves"]), frozenset(ex["required"]))
+                                  frozenset(ex["leaves"]), frozenset(ex["required"]), frozenset(ex.get("declared", ())))
     return g

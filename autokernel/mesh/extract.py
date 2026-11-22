@@ -253,6 +253,7 @@ def expand(g, space):
             pending.extend((node.out, *(c for c, _ in node.stats)))
 
     sources = {c: [] for c in sorted(classes)}
+    declared = set()
     leaves, residents, outputs, inputs = set(), {}, {}, {}
     direct = {}
     for name in sources:
@@ -299,6 +300,8 @@ def expand(g, space):
         template = eg.templates.get(name)
         op = _op(out, name, roots, stats, eg.phases[name], template)
         out.ops.append(op)
+        if template is not None and template.name == name:
+            declared.add(name)                 # the specification's own cut (it keeps the op's name)
         outputs[name] = tuple(physical)
         inputs[name] = tuple(c for c in node.inputs if c in classes)
 
@@ -314,7 +317,7 @@ def expand(g, space):
         root = Read(cls, tuple(storage.get(a, a) for a in eg.classes[cls].axes))
         out.ops.append(_op(out, name, {tensor: root}, {}, producer.phase))
     out.extraction = Extraction(outputs, inputs, {c: tuple(ts) for c, ts in sources.items()}, residents,
-                                frozenset(leaves), frozenset(required))
+                                frozenset(leaves), frozenset(required), frozenset(declared) | {op.name for op in fixed})
     out._prod = {t: op for op in out.ops for t in op.outputs}
     if len(out._prod) != sum(len(op.outputs) for op in out.ops):
         raise Illegal("constructed extraction graph has duplicate physical producers")

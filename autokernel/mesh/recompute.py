@@ -76,7 +76,8 @@ def expand(g, optional=None):
         for alias, original in aliases.items():
             if original in ex.sources:
                 sources[alias] = (*ex.sources[original], *(ren[t] for t in ex.sources[original] if t in ren))
-        out.extraction = replace(ex, outputs=outputs, inputs=inputs, sources=sources)
+        out.extraction = replace(ex, outputs=outputs, inputs=inputs, sources=sources,
+                                 declared=ex.declared | {clone for name, clone in clones.items() if name in ex.declared})
     return out
 
 

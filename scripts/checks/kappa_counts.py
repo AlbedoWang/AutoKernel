@@ -33,7 +33,9 @@ from autokernel.price import machine as PM  # noqa: E402
 from autokernel.search.problem import LIB_REALIZATIONS, build  # noqa: E402
 from autokernel.search.space import BASE  # noqa: E402
 from autokernel.workloads.registry import workload  # noqa: E402
-space = {"base": lambda: BASE, "spec": lambda: dataclasses.replace(BASE, rewrites=False)}[space_name]()
+from autokernel.search.space import FULL  # noqa: E402
+space = {"base": lambda: BASE, "spec": lambda: dataclasses.replace(BASE, rewrites=False), "full": lambda: FULL,
+         "fullspec": lambda: dataclasses.replace(FULL, rewrites=False)}[space_name]()
 m, tab = PM.load("h100x8")
 g, kw = workload(wd)
 t = time.time()

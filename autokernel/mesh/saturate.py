@@ -179,8 +179,10 @@ class EGraph:
 
     def _node(self, out, root, stats=(), template=None):
         """A node of class `out` (its root in the class's storage naming); duplicates are merged."""
-        root = canon(root)
-        stats = tuple((c, canon(v)) for c, v in stats)
+        # one hash-consing for the root and its statistics: their common subexpressions (an attention's scores and
+        # normalizer under both the output and its lse) stay shared, as in the specification
+        root, *values = canon([root, *(v for _, v in stats)])
+        stats = tuple((c, v) for (c, _), v in zip(stats, values))
         used = [n.name for n in walk([root, *(v for _, v in stats)]) if isinstance(n, Tensor) and n.name in self.classes]
         inputs = tuple(dict.fromkeys(used))
         if out in inputs or any(c in inputs for c, _ in stats):

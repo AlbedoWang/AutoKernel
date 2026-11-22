@@ -293,6 +293,7 @@ class Extraction:
     residents: dict                   # static class -> its optional resident tensor
     leaves: frozenset = frozenset()
     required: frozenset = frozenset()
+    declared: frozenset = frozenset()      # the specification's own cuts (they keep the op names)
 
     def _reuse_parents(self, aliases):
         """A restricted source view may reuse a saved value only when its enclosing class also chooses reuse."""

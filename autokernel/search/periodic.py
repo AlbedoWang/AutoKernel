@@ -214,7 +214,8 @@ def _stitch_graph(base, parts):
                                   sources={n: v for ex in extractions for n, v in ex.sources.items()},
                                   residents={n: t for ex in extractions for n, t in ex.residents.items()},
                                   leaves=frozenset(c for ex in extractions for c in ex.leaves),
-                                  required=frozenset(c for ex in extractions for c in ex.required))
+                                  required=frozenset(c for ex in extractions for c in ex.required),
+                                  declared=frozenset(n for ex in extractions for n in ex.declared))
     return g
 
 
