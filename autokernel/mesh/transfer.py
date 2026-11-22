@@ -284,18 +284,34 @@ def execution_spec(g: Graph, tr: Transfer, rank: int, program=None):
     from autokernel.mesh.partial import coupled_stat, stat_dims
     from autokernel.mesh.regions import region_copy
     from autokernel.mesh.shapes import tile_shape
+    if program is None:
+        from autokernel.mesh.schedule import Realization
+        from autokernel.mesh.steps import derive_program
+        program = derive_program(g, tr, real=Realization("lib"))
     src, dst = owned(g, tr.src, rank), owned(g, tr.dst, rank)
-    moves = tr.moves
-    if program is not None:
-        moves = tuple(Move(p.src[0], p.dst, p.region) for row in program.steps.values() for st in row for p in st.fetch
-                      if p.tensor == tr.tensor and p.src != (p.dst,))
-    grp = g.mesh.group(rank, tr.group) if tr.group else (rank,)
-    own = intersect(dst, src)
+    grp = g.mesh.group(rank, program.group) if program.group else (rank,)
+
+    def regions(tensor):
+        send, recv = {q: [] for q in grp}, {q: [] for q in grp}
+        for q in grp:
+            step, = program.steps[q]
+            for piece in step.fetch:
+                if piece.tensor != tensor:
+                    continue
+                peer, = piece.src
+                if q == rank:
+                    recv[peer].append(piece.region)
+                if peer == rank:
+                    send[q].append(piece.region)
+        own, = recv[rank] or (None,)
+        return own, send, recv
+
+    own, send, recv = regions(tr.tensor)
     lse = bool(tr.merge_dims) and tr.merge == "lse"
     couple = coupled_stat(g, tr.src.tensor) if lse else None
     lib = tr.pattern in ("all_gather", "reduce_scatter", "all_reduce") and not lse and all(
         st.kind != "S" or st.dist.kind == "block" for lay in (tr.src, tr.dst) for _, st in lay.per_unit)
-    spec = dict(group=tr.group, ranks=grp, embed_off=any(g.mesh.coord(rank, u) != 0 for u in tr.embed),
+    spec = dict(group=program.group, ranks=grp, embed_off=any(g.mesh.coord(rank, u) != 0 for u in tr.embed),
                 merge=bool(tr.merge_dims), lse=lse, couple=couple, lib=lib,
                 own=(region_copy(src, own), region_copy(dst, own)) if own is not None else None)
     allocations = []
@@ -311,16 +327,18 @@ def execution_spec(g: Graph, tr: Transfer, rank: int, program=None):
     def counts(parts):
         return tuple(sum(math.prod(rc["shape"]) for rc in ps) for ps in parts)
 
+    def copies(tile, regions):
+        return tuple(tuple(region_copy(tile, region) for region in regions[q]) if q != rank else () for q in grp)
+
     if lib and tr.pattern == "all_gather":
-        spec["parts"] = tuple(region_copy(dst, owned(g, tr.src, q)) for q in grp)
+        spec["parts"] = tuple(region_copy(dst, region) for (region,) in recv.values())
         alloc("source", tile_shape(g, tr.src))
         alloc("exchange", (len(grp), *tile_shape(g, tr.src)))
     elif lib and tr.pattern == "reduce_scatter":
-        spec["parts"] = tuple(region_copy(src, owned(g, tr.dst, q)) for q in grp)
+        spec["parts"] = tuple(region_copy(src, region) for (region,) in send.values())
         alloc("exchange", (len(grp), *tile_shape(g, tr.dst)))
     elif not lib:
-        spec["send"] = tuple(tuple(region_copy(src, m.region) for m in moves if m.src == rank and m.dst == q) for q in grp)
-        spec["recv"] = tuple(tuple(region_copy(dst, m.region) for m in moves if m.dst == rank and m.src == q) for q in grp)
+        spec["send"], spec["recv"] = copies(src, send), copies(dst, recv)
         spec["send_n"], spec["recv_n"] = counts(spec["send"]), counts(spec["recv"])
         alloc("send", (sum(spec["send_n"]),))
         alloc("recv", (sum(spec["recv_n"]),))
@@ -332,11 +350,11 @@ def execution_spec(g: Graph, tr: Transfer, rank: int, program=None):
         leaves = keep | {lf for ax in keep for lf in g.leaf_axes(ax)}
         spec["pos"] = tuple(stat_dims(g, tr.tensor, couple))
         spec["broadcast_stat"] = any(st.kind == "S" and st.axis not in leaves for _, st in tr.src.per_unit)
-        stats = lambda reg: tuple((ax, ranges) for ax, ranges in reg if ax in keep)
-        spec["lsend"] = tuple(tuple(region_copy(stats(src), stats(m.region)) for m in moves if m.src == rank and m.dst == q) for q in grp)
-        spec["lrecv"] = tuple(tuple(region_copy(stats(dst), stats(m.region)) for m in moves if m.dst == rank and m.src == q) for q in grp)
+        stat_src, stat_dst = (tuple((ax, ranges) for ax, ranges in tile if ax in keep) for tile in (src, dst))
+        stat_own, stat_send, stat_recv = regions(couple)
+        spec["lsend"], spec["lrecv"] = copies(stat_src, stat_send), copies(stat_dst, stat_recv)
         spec["lsend_n"], spec["lrecv_n"] = counts(spec["lsend"]), counts(spec["lrecv"])
-        spec["lown"] = region_copy(stats(src), stats(own)) if own is not None else None
+        spec["lown"] = region_copy(stat_src, stat_own) if stat_own is not None else None
         ltype = g.tensors[couple].dtype
         alloc("lsend", (sum(spec["lsend_n"]),), ltype)
         alloc("lrecv", (sum(spec["lrecv_n"]),), ltype)
