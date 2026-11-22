@@ -76,3 +76,20 @@ def serial_scratch(frag):
         for space in ("symm", "flags"):
             sizes[space] = _ceil(sizes[space])
     return sizes
+
+
+def op_scratch(frag, nseg):
+    """Segment-local scratch an op fragment declares (a library leaf's fp32 work and merge buffers), by segment.
+
+    Not its outputs (the produced-tensor rows hold those until their last reader), not run-long workspace
+    (workspace_groups) and not a serial program's shared scratch (serial_scratch)."""
+    if frag is None or frag.kind != "op" or frag.steps is not None:
+        return {}
+    outputs = {p.tensor for p in frag.outs}
+    per = {}
+    for b in frag.buffers:
+        if b.name in outputs or b.live in (("run",), ("xfer",)) or b.space != "local" or b.name.startswith("context:"):
+            continue
+        for s in live_segments(b, frag.place, nseg):
+            per[s] = per.get(s, 0) + b.bytes
+    return per

@@ -33,7 +33,8 @@ from autokernel.price.steps import edge_time
 from autokernel.mesh.transfer import Transfer as BlockTransfer, derive_transfer
 from autokernel.mesh.placement import Place, xfer_place
 from autokernel.mesh.frag import Frag, KernelContract, Port, _step_work, _template_gemm, _template_rowwise, edge_program, op_frag, xfer_frag
-from autokernel.mesh.ledger import live_segments, optimizer_reserve, resident_allocation_bytes, serial_scratch, workspace_groups
+from autokernel.mesh.ledger import (live_segments, op_scratch, optimizer_reserve, resident_allocation_bytes, serial_scratch,
+                                    workspace_groups)
 from autokernel.mesh.schedule import (BLOCKING_KINDS, MEM_MODEL, Realization, _checked_statistics, _output_phase,
                                      checked_tensors, opt_tiling, order)
 from autokernel.runtime.alloc import _ceil
@@ -738,6 +739,8 @@ def _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail):
         comm[c.seg] += link
         if c.frag is None or c.frag.steps is None:
             mem[c.seg] += getattr(c, "mem", 0)
+        for s, b in op_scratch(c.frag, len(mem)).items():
+            mem[s] += b
     scratch = [serial_scratch(p.cands[ci].frag) for ci in chosen_cands]
     shared = sum(max((b[space] for b in scratch), default=0) for space in ("local", "symm", "flags"))
     shared += sum(_ceil(b.bytes) for ci in chosen_cands for edge in p.cands[ci].edges

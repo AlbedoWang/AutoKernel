@@ -6,7 +6,8 @@ from gurobipy import GRB
 
 from autokernel.mesh.ir import alloc_bytes
 from autokernel.mesh.egraph import optional_ops, optional_residents
-from autokernel.mesh.ledger import live_segments, optimizer_reserve, resident_allocation_bytes, serial_scratch, workspace_groups
+from autokernel.mesh.ledger import (live_segments, op_scratch, optimizer_reserve, resident_allocation_bytes,
+                                    serial_scratch, workspace_groups)
 from autokernel.mesh.schedule import BLOCKING_KINDS, MEM_MODEL, _checked_statistics, checked_tensors
 from autokernel.price.frag import _cost, _priced
 from autokernel.runtime.alloc import _ceil
@@ -101,6 +102,8 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
             comm[c.seg] += link * US * x[i]
         if getattr(c, "mem", 0) and (c.frag is None or c.frag.steps is None):
             mem[c.seg] += c.mem * GB * x[i]                  # a serial op's staging buffers
+        for s, b in op_scratch(c.frag, S_).items():          # a library leaf's declared work / merge scratch
+            mem[s] += b * GB * x[i]
     scratch = [(i, serial_scratch(c.frag)) for i, c in enumerate(p.cands) if c.frag is not None and c.frag.steps is not None]
     for space in ("local", "symm", "flags"):
         if any(b[space] for _, b in scratch):

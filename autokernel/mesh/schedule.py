@@ -519,7 +519,7 @@ def memory_profile(g: Graph, asg: Assignment, trs=None, mem_model=MEM_MODEL):
         n = bytes_local(g, lay) // g.tensors[w].esize
         base += n * resident_bytes_per_elt(g, w, mem_model)
     from autokernel.mesh.frag import op_frag, serial_frag
-    from autokernel.mesh.ledger import optimizer_reserve, serial_scratch, workspace_groups
+    from autokernel.mesh.ledger import op_scratch, optimizer_reserve, serial_scratch, workspace_groups
     from autokernel.mesh.steps import StepReal
     selected = {f.key[0]: f for f in asg.frags if f.kind == "op"}
     producer_segments = {port.tensor: f.place.seg for f in selected.values() for port in f.outs}
@@ -543,6 +543,9 @@ def memory_profile(g: Graph, asg: Assignment, trs=None, mem_model=MEM_MODEL):
     base += sum(b.bytes for b, _ in workspace_groups([*selected.values(), *(tr.frag for tr in trs)]))
     base -= sum(optimizer_reserve(f, mem_model) for f in selected.values())
     mem = [base] * S_
+    for f in {f.digest: f for f in selected.values()}.values():         # a library leaf's work / merge scratch
+        for s, b in op_scratch(f, S_).items():
+            mem[s] += b
     # produced tensors: [producer, last consumer] in the producer's layout
     last = {t: s for t, s in producer_segments.items() if g.producer(t).phase != "opt"}
     covered = {n for f in selected.values() for n in f.key}
