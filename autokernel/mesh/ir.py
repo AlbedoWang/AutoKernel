@@ -471,18 +471,20 @@ class Graph:
             from autokernel.mesh.semantics import _read_views
 
             views = _read_views(self, op).get(tname, ())
-            if len(views) > 1:
-                positions = {axes.index(a) if a in axes else None for axes in views}
+            if views:
+                axes = self.tensors[tname].axes
+                storage = tuple((axis, i == 0) for axis in axes for i, _ in enumerate(self.leaf_axes(axis)))
+                if any(len(view) != len(storage) for view in views):
+                    raise Illegal(f"{op.name}: reads of {tname} do not match its storage rank")
+                positions = {view.index(a) if a in view else None for view in views}
                 if len(positions) != 1:
                     raise Illegal(f"{op.name}: reads of {tname} disagree on the storage position of {a}")
                 pos, = positions
-                if pos is None:
-                    return None, False
-                storage = tuple((axis, i == 0) for axis in self.tensors[tname].axes
-                                for i, _ in enumerate(self.leaf_axes(axis)))
-                if any(len(view) != len(storage) for view in views):
-                    raise Illegal(f"{op.name}: reads of {tname} do not match its storage rank")
-                return storage[pos]
+                if pos is not None:
+                    return storage[pos]
+                if len(views) == 1 and a in axes and self.axes[a].parts:
+                    return a, True
+                return None, False
         ren = op.spec.get("rename", {}).get(tname, {}) if op is not None else {}
         for ta in self.tensors[tname].axes:
             if ren.get(ta, ta) == a:

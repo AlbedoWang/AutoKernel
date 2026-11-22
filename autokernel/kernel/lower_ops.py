@@ -141,7 +141,7 @@ def lower(g: Graph, ops, tilings, stats=True, boundary_modes=None) -> KernelGrap
             if source in produced:
                 raise Illegal(f"{op.name}: input {t} produced later in the cluster")
             views = read_views.get(t, ())
-            axes = views[0] if len(views) > 1 else _leaf_axes(g, t, op)
+            axes = views[0] if views else _leaf_axes(g, t, op)
             lay = str(layout_of(g, t, tilings[op.name], "in")) if op.name in tilings else ""
             mode = boundary_modes.get(t, "mat")
             env_axes[t] = _leaf_axes(g, t)
@@ -158,6 +158,8 @@ def lower(g: Graph, ops, tilings, stats=True, boundary_modes=None) -> KernelGrap
                 continue
             if node.name in g.tensors:
                 storage = env_axes[node.name]
+                if len(node.axes) != len(storage):
+                    raise Illegal(f"{op.name}: read of {node.name} does not match its storage rank")
                 replacements[node.id] = _rename_free(env[node.name], dict(zip(storage, node.axes)),
                                                      sizes, origins, f"window{oi}_{j}")
             else:
@@ -270,8 +272,11 @@ def json_sizes(sizes):
 def _axis_order(g, ops):
     seen = []
     for op in ops:
+        read_views = _read_views(g, op)
         for t in op.inputs + op.outputs:
-            for a in _leaf_axes(g, t, op):
+            views = read_views.get(t, ())
+            axes = views[0] if len(views) == 1 else _leaf_axes(g, t, op)
+            for a in axes:
                 if a not in seen:
                     seen.append(a)
         for a in op.contract_axes:
