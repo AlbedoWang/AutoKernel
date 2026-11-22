@@ -380,8 +380,8 @@ class SerialExec:
         regions = {t: self.in_region(t, s) for t in op.inputs}
         regions.update({o: self.val_region(o, s) for o in op.outputs})
         vals = lib.run_op(self.g, op, x, self.work_values[s],
-                          meta=dict(impl=leaf.body.impl, regions=regions, merge_contract=self.merge_contract,
-                                    workspace=self.merge_workspace))
+                          meta=dict(impl=leaf.body.impl, lib_only=dict(leaf.env)["lib_only"], regions=regions,
+                                    merge_contract=self.merge_contract, workspace=self.merge_workspace))
         for o in self.stores:
             self.rc_out[(s, o)].put(outs[o], vals[o].to(outs[o].dtype))
         if self.accs:

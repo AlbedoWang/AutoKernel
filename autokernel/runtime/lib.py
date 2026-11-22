@@ -17,9 +17,10 @@ from autokernel.runtime.dispatch import _operand_size, attention_roles as _roles
 EPS = 1e-6
 
 
-def _lib_only():
-    """library-only runs (AK_LIB_ONLY=1): library kernels only (PyTorch / cuBLAS / cuDNN), never the hand-written
-    Triton templates (runtime/triton/)"""
+def _lib_only(meta):
+    """Use the fragment's library policy when executing a saved call."""
+    if meta is not None and "lib_only" in meta:
+        return meta["lib_only"]
     return os.environ.get("AK_LIB_ONLY") == "1"
 
 
@@ -210,7 +211,7 @@ def run_op(g, op, ins: dict, out: dict = None, meta: dict = None, acc: bool = Fa
     return run(g, op, ins, out or {}, meta, acc)
 
 
-def _run_einsum(g, op, ins, out, _meta, acc):
+def _run_einsum(g, op, ins, out, meta, acc):
     res = {}
     o = op.outputs[0]
     if acc:
@@ -233,7 +234,7 @@ def _run_einsum(g, op, ins, out, _meta, acc):
     if op.spec.get("fn") == "rmsnorm_dgain":
         dy, x, rstd = (ins[t] for t in op.inputs)
         r = g.tensors[op.inputs[1]].axes.index(op.spec["reduce_axis"])
-        if x.dtype == torch.bfloat16 and r == x.dim() - 1 and x.is_cuda and _lib_only():
+        if x.dtype == torch.bfloat16 and r == x.dim() - 1 and x.is_cuda and _lib_only(meta):
             N = x.shape[-1]
             _, dw = torch.ops.aten._fused_rms_norm_backward(dy.reshape(-1, N), x.reshape(-1, N), [N], rstd.reshape(-1, 1).float(),
                                                              _ones(N, x.device, x.dtype), [False, True])
@@ -264,7 +265,7 @@ def _run_einsum(g, op, ins, out, _meta, acc):
     return res
 
 
-def _run_rowwise(g, op, ins, out, _meta, _acc):
+def _run_rowwise(g, op, ins, out, meta, _acc):
     res = {}
     fn = op.spec["fn"]
     x = ins[op.inputs[0]]
@@ -274,7 +275,7 @@ def _run_rowwise(g, op, ins, out, _meta, _acc):
         _put(res, op.outputs[0], value.to(x.dtype), out)
     elif fn == "rmsnorm":
         gain = ins[op.inputs[1]] if len(op.inputs) > 1 else None
-        if x.dtype == torch.bfloat16 and r == x.dim() - 1 and x.is_cuda and _lib_only():
+        if x.dtype == torch.bfloat16 and r == x.dim() - 1 and x.is_cuda and _lib_only(meta):
             N = x.shape[-1]
             y, rstd = torch.ops.aten._fused_rms_norm(x.reshape(-1, N), [N], gain, EPS)
             _put(res, op.outputs[0], y.reshape(x.shape), out)
@@ -306,7 +307,7 @@ def _run_rowwise(g, op, ins, out, _meta, _acc):
                 res[op.outputs[1]] = rstd
     elif fn == "rmsnorm_bwd":
         dy, x, gain, rstd = (ins[t] for t in op.inputs)
-        if x.dtype == torch.bfloat16 and r == x.dim() - 1 and x.is_cuda and _lib_only():
+        if x.dtype == torch.bfloat16 and r == x.dim() - 1 and x.is_cuda and _lib_only(meta):
             N = x.shape[-1]
             dx, _ = torch.ops.aten._fused_rms_norm_backward(dy.reshape(-1, N), x.reshape(-1, N), [N], rstd.reshape(-1, 1).float(),
                                                              gain, [True, False])

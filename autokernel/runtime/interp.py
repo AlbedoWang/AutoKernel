@@ -144,8 +144,8 @@ class Interpreter:
                 if env["mesh"] != g.mesh.dims or env["sms"] != torch.cuda.get_device_properties(device).multi_processor_count:
                     raise ValueError(f"{f.key}: template execution environment differs from its constructed fragment")
                 continue
-            if env["mesh"] != g.mesh.dims or env["lib_only"] != (_os.environ.get("AK_LIB_ONLY") == "1"):
-                raise ValueError(f"{f.key}: library execution environment differs from its constructed fragment")
+            if env["mesh"] != g.mesh.dims:
+                raise ValueError(f"{f.key}: library fragment was constructed for a different mesh")
         self.device = torch.device(device)
         self.sm = torch.cuda.Stream()             # compute stream (non-default: CUDA graphs capture on it)
         # AK_ONE_STREAM=1 (debugging): every task on the compute stream -- a result that changes is a cross-stream race
@@ -502,8 +502,9 @@ class Interpreter:
             meta = dict(lays=a["lays"], rank=self.rank, world=self.world) if "lays" in a else None
             if meta is not None and "lays_json" in a:
                 meta["lays_json"] = a["lays_json"]
-            if t.id in self.op_frags:
-                meta = dict(meta or {}, impl=self.op_frags[t.id].body.impl)
+            leaf = self.op_frags.get(t.id)
+            if leaf is not None:
+                meta = dict(meta or {}, impl=leaf.body.impl, lib_only=dict(leaf.env)["lib_only"])
             outs = lib.run_op(self.g, op, ins, outb, meta=meta)
             for o, bid in a["outs"].items():
                 dst = self.buf[bid]
@@ -572,6 +573,8 @@ class Interpreter:
                 dst[j * br:(j + 1) * br].copy_(stg[slot * br:(slot + 1) * br].view(dst[0:br].shape))
         elif t.kind == "op_chunk":
             op = self.g.op_by_name(a["op"])
+            leaf = self.op_frags.get(t.id)
+            meta = dict(impl=leaf.body.impl, lib_only=dict(leaf.env)["lib_only"]) if leaf is not None else None
             rc = a["row_chunk"]
             blk = self.rank if rc["who"] == "own" else self.sched_peer(rc["slot"])
             r0 = blk * rc["block_rows"] + rc["ci"] * rc["rows"]
@@ -587,14 +590,14 @@ class Interpreter:
                 recv = self.buf[a["acc"]["recv"]]
                 q0 = rc["ci"] * rc["rows"]
                 outb = {o: recv[q0:q0 + rc["rows"]] for o in a["outs"]}
-                lib.run_op(self.g, op, ins, outb, acc=True)
+                lib.run_op(self.g, op, ins, outb, meta=meta, acc=True)
                 if self.world > 2:                    # one pass over all W-1 received slots (not W-2 add passes)
                     for o in a["outs"]:
                         v = recv.view(self.world - 1, br, *recv.shape[1:])[:, q0:q0 + rc["rows"]]
                         outb[o].copy_(v.sum(0).reshape(outb[o].shape))
                 return
             outb = {o: self.buf[bid][r0:r1] for o, bid in a["outs"].items()}
-            outs = lib.run_op(self.g, op, ins, outb)
+            outs = lib.run_op(self.g, op, ins, outb, meta=meta)
             for o, bid in a["outs"].items():
                 dst = outb[o]
                 src = outs[o]

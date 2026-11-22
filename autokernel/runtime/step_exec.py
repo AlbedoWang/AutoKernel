@@ -309,7 +309,8 @@ class StepExec:
         else:
             outs = {o: it.buf[bid][r0:r1] for o, bid in a["outs"].items()}
         leaf = self.members[st.work.frag]
-        result = lib.run_op(it.g, self.op, self._ins(r0, r1), outs, meta={"impl": leaf.body.impl}, acc=accumulate)
+        meta = dict(impl=leaf.body.impl, lib_only=dict(leaf.env)["lib_only"])
+        result = lib.run_op(it.g, self.op, self._ins(r0, r1), outs, meta=meta, acc=accumulate)
         for name, dst in outs.items():
             if result[name].data_ptr() != dst.data_ptr():
                 dst.copy_(result[name])
