@@ -580,11 +580,15 @@ class Lowering:
             if ptask is None or ptask.kind != "op":
                 raise RuntimeError(f"push realization needs a plain GEMM producer task ({stask})")
             op = g.op_by_name(ptask.args["op"])
-            from autokernel.runtime.dispatch import _saved_library_op
-            from autokernel.search.caps import gemm_natural
-            op = _saved_library_op(g, op, self.op_frags.get(op.name))
-            if not gemm_natural(g, op):
-                raise RuntimeError(f"{op.name}: push realization needs a GEMM producer in natural [M, K] x [K, N] form")
+            leaf = self.op_frags.get(op.name)
+            selected_push = leaf is not None and (
+                leaf.steps is not None and leaf.steps.source == "scatter" if lib else leaf.body.impl == "tgemm_push")
+            if not selected_push:
+                from autokernel.runtime.dispatch import _saved_library_op
+                from autokernel.search.caps import gemm_natural
+                op = _saved_library_op(g, op, leaf)
+                if not gemm_natural(g, op):
+                    raise RuntimeError(f"{op.name}: push realization needs a GEMM producer in natural [M, K] x [K, N] form")
         src = self.bufs[sb]
         pseg = ptask.seg
         from dataclasses import replace
@@ -1061,8 +1065,15 @@ class Lowering:
                     streamed_in.append((t, self.streamed[key]))
             if streamed_in:
                 t0, sd = streamed_in[0]
-                from autokernel.search.caps import gemm_natural
-                can_fuse = gemm_natural(g, op) and op.inputs[0] == t0 and not views.get(t0) and len(streamed_in) == 1
+                selected_gather = frag is not None and (frag.body.impl == "tgemm" or
+                                                        (frag.steps is not None and frag.steps.source == "gather"))
+                bound_rows = op.inputs[0] == t0 and not views.get(t0) and len(streamed_in) == 1
+                if selected_gather and not bound_rows:
+                    raise Illegal(f"{n}: gathered rows differ from the selected computation binding")
+                can_fuse = selected_gather
+                if not selected_gather:
+                    from autokernel.search.caps import gemm_natural
+                    can_fuse = bound_rows and gemm_natural(g, op)
                 if sd.get("steps") and not can_fuse:
                     raise RuntimeError(f"{n}: the gathered {t0} is lowered as a steps program but its consumer cannot run it")
                 later = bool(sd.get("steps")) and sd["owner"] != n
@@ -1289,6 +1300,9 @@ class Lowering:
                 if sd is None or sd.get("lib"):
                     raise RuntimeError(f"kernel {k['anchor']}: staged input {t} has no fused-stream descriptor")
                 desc = dict(frag.body.args).get("staged", {}).get(t) if frag is not None else None
+                if self.require_fragments and (desc is None or (
+                        spec.get("kind") != "general" and not {"t_per_block", "ch_t"}.issubset(desc))):
+                    raise Illegal(f"{t}: selected staged consumer is missing its row binding")
                 if desc is not None:
                     if (desc["chunks"], desc["block_rows"]) != (sd["chunks"], sd["block_rows"]):
                         raise ValueError(f"{t}: gathered chunks differ from the constructed consumer")

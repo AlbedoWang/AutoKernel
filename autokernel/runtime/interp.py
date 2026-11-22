@@ -847,19 +847,20 @@ class Interpreter:
         """The constructed template consumes staged rows or publishes completed output row blocks."""
         from autokernel.runtime.triton.gemm_tma import GemmTMA
         a = t.args
-        desc = dict(self.op_frags[t.id].body.args)
-        op = self.g.op_by_name(a["op"])
+        leaf = self.op_frags[t.id]
+        desc = dict(leaf.body.args)
+        (a_t, a_shape), (b_t, b_shape) = desc["inputs"]
+        output, = leaf.outs
         push = t.kind == "tgemm_push"
         tg = a[t.kind]
-        G = self._input(a["ins"][op.inputs[0]], a.get("views", {}).get(op.inputs[0], {})) if push else self.buf[tg["G"]]
-        b_t = op.inputs[1]
-        B = self._input(a["ins"][b_t], a.get("views", {}).get(b_t, {}))
-        C = self.buf[a["outs"][op.outputs[0]]]
+        views = a.get("views", {})
+        G = self._input(a["ins"][a_t], views.get(a_t, {})) if push else self.buf[tg["G"]]
+        B = self._input(a["ins"][b_t], views.get(b_t, {}))
+        C = self.buf[a["outs"][output.tensor]]
         M, N, K = (desc[k] for k in ("M", "N", "K"))
-        for name, shape in desc["inputs"]:
-            value = G if name == op.inputs[0] else B
+        for name, value, shape in ((a_t, G, a_shape), (b_t, B, b_shape)):
             if tuple(value.shape) != shape:
-                raise ValueError(f"{op.name}: template input {name} differs from its constructed shape")
+                raise ValueError(f"{leaf.key[0]}: template input {name} differs from its constructed shape")
         A2 = G.reshape(M, K)
         B = B.reshape(N, K).t() if desc["b_transpose"] else B.reshape(K, N)
         C2 = C.reshape(M, N)
