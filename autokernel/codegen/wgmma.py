@@ -87,9 +87,6 @@ def match(program, flat, shapes, uses, index):
     selected = match_contraction(stage, program, shapes, uses, index, staged=True)
     if selected is None or selected["batch"] or len(selected["dots"]) not in (1, 2):
         return None
-    # One wait per CTA input tile suffices when the event's storage row is invariant across the K loop.
-    if any(flat[i].attr["axis"] == stage.axis for i in selected.get("waits", ())):
-        return None
     dots = selected["dots"]
     dot = dots[0]
     M, N, K = dot["M"], dot["N"] * len(dots), stage.tile
@@ -211,6 +208,18 @@ def emit_stage(em, selected, stage, ctx, start, ind):
     fields = [flat[dot["fold"]].out for dot in dots]
     dual = len(fields) == 2
     tail = flat[slice(*selected["epilogue"])] if "epilogue" in selected else ()
+    waits = [flat[i] for i in selected.get("waits", ())]
+    loop_waits = [st for st in waits if st.attr["axis"] == stage.axis]
+
+    def await_inputs(events, context, j):
+        if not events:
+            return
+        em.emit("if (threadIdx.x == 0) {", j)
+        for wait in events:
+            em.wait_copy(wait, context, j + 1)
+        em.emit("}", j)
+        em.emit("__syncwarp();", j)
+        em.emit("ak::fence_proxy_async_global();", j)
 
     def origin(axes):
         stride, terms = 1, []
@@ -245,27 +254,35 @@ def emit_stage(em, selected, stage, ctx, start, ind):
     em.emit(f"const int pm = ({origin(d['ma'])}) / {d['M']}, pn = ({origin(d['na'])}) / {d['N']};", j)
     em.emit("if (wg == 0) {", j)
     em.emit("if (threadIdx.x < 32) {", j + 1)
-    if selected.get("waits"):
-        em.emit("if (threadIdx.x == 0) {", j + 2)
-        for wi in selected["waits"]:
-            em.wait_copy(flat[wi], ctx, j + 3)
-        em.emit("}", j + 2)
-        em.emit("__syncwarp();", j + 2)
-        em.emit("ak::fence_proxy_async_global();", j + 2)
+    await_inputs([st for st in waits if st.attr["axis"] != stage.axis], ctx, j + 2)
     em.emit("auto in = mainloop.load_init(problem, p.tma);", j + 2)
+    em.emit("auto k_shape = shape<3>(get<0>(in));", j + 2)
     em.emit("auto state = cutlass::make_producer_start_state<Pipeline>();", j + 2)
-    em.emit(f"auto k_iter = cute::make_coord_iterator(idx2crd((int)({start} / {stage.tile}), shape<3>(get<0>(in))), shape<3>(get<0>(in)));", j + 2)
     rank = "cute::block_rank_in_cluster()" if clustered else "0"
-    load = "load"
-    extra = f", {rank}" if clustered else ""
     if peer_a:
         ai = em.inputs.index(selected["A"])
         em.emit(f"const auto& sr = p.src[{ai}];", j + 2)
         em.emit(f"ak::PeerRows rows{{sr.peer, sr.blk * {peer_a['rows_per_index']}, {selected['full_k']}}};", j + 2)
-        load = "load<true>"
-        extra = f", {rank}, rows, {start}"
-    em.emit(f"mainloop.{load}(p.tma, pipeline, state, in, make_coord(pm, pn, _, 0), k_iter, {count}, ss.tensors{extra});", j + 2)
-    em.emit(f"state.advance({count});", j + 2)
+
+    def prefetch(k, tiles, j):
+        load = "load<true>" if peer_a else "load"
+        extra = f", {rank}, rows, {k}" if peer_a else f", {rank}" if clustered else ""
+        em.emit(f"auto k_iter = cute::make_coord_iterator(idx2crd((int)({k} / {stage.tile}), k_shape), k_shape);", j)
+        em.emit(f"mainloop.{load}(p.tma, pipeline, state, in, make_coord(pm, pn, _, 0), k_iter, {tiles}, ss.tensors{extra});", j)
+        em.emit(f"state.advance({tiles});", j)
+
+    if loop_waits or stage.axis in em.rotate:
+        em.emit(f"for (int tile = 0; tile < {count}; ++tile) {{", j + 2)
+        kpos = f"tile * {stage.tile}LL"
+        if stage.axis in em.rotate:
+            kpos = f"({kpos} + {em.rotation(stage.axis, stage.tile)}) % {stage.extent}"
+        em.emit(f"const long long kb = {start} + {kpos};", j + 3)
+        kctx = type(ctx)(dict(ctx.chunk, **{stage.axis: stage.tile}), dict(ctx.loopvar, **{stage.axis: "kb"}))
+        await_inputs(loop_waits, kctx, j + 3)
+        prefetch("kb", 1, j + 3)
+        em.emit("}", j + 2)
+    else:
+        prefetch(start, count, j + 2)
     em.emit("if (threadIdx.x == 0) pipeline.producer_tail(state);" if peer_a else "mainloop.load_tail(pipeline, state);", j + 2)
     em.emit("}", j + 1)
     em.emit("} else {", j)
