@@ -539,11 +539,11 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
             sources.append((len(operands) - 1, n * 2))
             loaded += n * 2
             shared += n * 2 if tile == "T1" else layout["rp"] * layout["cp"] * 2
-        for d in c["dots"]:
+        for i, d in enumerate(c["dots"]):
             if tile == "T1":
                 work = 2 * d["M"] * d["N"] * s.tile
                 # Each 64-row WGMMA group consumes A and the full B slab from shared memory.
-                shared += 2 * (d["M"] + d["N"] * (d["M"] // 64)) * s.tile
+                shared += 2 * ((d["M"] if i == 0 else 0) + d["N"] * (d["M"] // 64)) * s.tile
                 workers = 256
             else:
                 issued = (d["mp"] // 16) * (d["np"] // 16) * (s.tile // 16)
@@ -559,7 +559,7 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
                mma_flops=flops, tile=tile)
         rows[-1].update(operands=sources, pipeline=c["depth"], loop_iters=count)
         if tile == "T1":
-            rows[-1].update(compute_threads=256, inst_n=c["dots"][0]["N"])
+            rows[-1].update(compute_threads=256, inst_n=sum(d["N"] for d in c["dots"]))
         for d in c["dots"]:
             fold = flat[d["fold"]]
             n = d["M"] * d["N"] * batches

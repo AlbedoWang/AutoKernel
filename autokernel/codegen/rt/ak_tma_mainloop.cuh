@@ -2,6 +2,7 @@
 // epilogue and communication stay in KProg; CUTLASS supplies the TMA layouts, pipeline and WGMMA collective.
 #pragma once
 #include "ak_rt.cuh"
+#include "ak_dualb_mainloop.cuh"
 #include <cute/tensor.hpp>
 #include <cutlass/cutlass.h>
 #include <cutlass/gemm/collective/collective_builder.hpp>
@@ -12,25 +13,28 @@
 namespace ak {
 using namespace cute;
 
-// The parameter ABI contains only CUDA's two tensor maps. For these unbatched matrix layouts, CuTe's
+// The parameter ABI contains only CUDA's tensor maps. For these unbatched matrix layouts, CuTe's
 // coordinate transforms are static types; no compiler-specific Copy_Atom object crosses the host/device ABI.
 struct alignas(64) TmaPair { CUtensorMap a, b; };
+struct alignas(64) TmaTriple { CUtensorMap a, b, b2; };
 static_assert(sizeof(TmaPair) == 256);
+static_assert(sizeof(TmaTriple) == 384);
 
-template <class Base>
+template <class Base, bool Dual = false>
 struct TmaMainloop : Base {
-  using Params = TmaPair;
+  using Producer = cute::conditional_t<Dual, akg::DualBMainloop<Base>, Base>;
+  using Params = cute::conditional_t<Dual, TmaTriple, TmaPair>;
   using Pipeline = typename Base::MainloopPipeline;
   using State = typename Base::PipelineState;
   using TensorStorage = typename Base::TensorStorage;
-  using TMA_A = typename Base::Params::TMA_A;
-  using TMA_B = typename Base::Params::TMA_B;
+  using TMA_A = typename Producer::Params::TMA_A;
+  using TMA_B = typename Producer::Params::TMA_B;
   static_assert(is_static<decltype(TMA_A{}.aux_params_.g_stride_)>::value);
   static_assert(is_static<decltype(TMA_B{}.aux_params_.g_stride_)>::value);
 
   template <class Shape>
   CUTLASS_DEVICE auto load_init(Shape const& shape, Params const&) const {
-    return Base::load_init(shape, typename Base::Params{});
+    return Producer{}.load_init(shape, typename Producer::Params{});
   }
 
   template <class Inputs, class Block, class KIterator>
@@ -49,12 +53,24 @@ struct TmaMainloop : Base {
       auto ag = a_slice.partition_S(gA);
       auto as = a_slice.partition_D(sA);
       auto bg = b_slice.partition_S(gB);
-      auto bs = b_slice.partition_D(sB);
       for (; count > 0; --count, ++k_iter, ++state) {
         pipeline.producer_acquire(state);
         auto* bar = pipeline.producer_get_barrier(state);
-        copy(a.with(&p.a, *bar, 0), ag(_, _, _, *k_iter), as(_, _, _, state.index()));
-        copy(b.with(&p.b, *bar, 0), bg(_, _, _, *k_iter), bs(_, _, _, state.index()));
+        const int slot = state.index();
+        copy(a.with(&p.a, *bar, 0), ag(_, _, _, *k_iter), as(_, _, _, slot));
+        if constexpr (Dual) {
+          using Half = typename Producer::SmemLayoutBHalf;
+          constexpr int stage_elems = cosize(typename Base::SmemLayoutB{}) / Base::DispatchPolicy::Stages;
+          auto* dst = storage.smem_B.data() + slot * stage_elems;
+          auto sb0 = make_tensor(make_smem_ptr(dst), Half{});
+          auto sb1 = make_tensor(make_smem_ptr(dst + cosize(Half{})), Half{});
+          auto bg2 = b_slice.partition_S(get<2>(in)(_, _, n, _, l));
+          copy(b.with(&p.b, *bar, 0), bg(_, _, _, *k_iter), b_slice.partition_D(sb0));
+          copy(b.with(&p.b2, *bar, 0), bg2(_, _, _, *k_iter), b_slice.partition_D(sb1));
+        } else {
+          auto bs = b_slice.partition_D(sB);
+          copy(b.with(&p.b, *bar, 0), bg(_, _, _, *k_iter), bs(_, _, _, slot));
+        }
       }
     }
   }
@@ -66,7 +82,7 @@ struct TmaMainloop : Base {
   }
 };
 
-template <int BM, int BN, int BK, int STAGES, bool B_KMAJOR>
+template <int BM, int BN, int BK, int STAGES, bool B_KMAJOR, bool Dual = false>
 struct TmaCfg {
   using TileShape = Shape<Int<BM>, Int<BN>, Int<BK>>;
   using ClusterShape = Shape<_1, _1, _1>;
@@ -76,7 +92,8 @@ struct TmaCfg {
       cutlass::bfloat16_t, cutlass::layout::RowMajor, 8, cutlass::bfloat16_t, LayoutB, 8, float,
       TileShape, ClusterShape, cutlass::gemm::collective::StageCount<STAGES>,
       cutlass::gemm::KernelTmaWarpSpecializedCooperative>::CollectiveOp;
-  using Mainloop = TmaMainloop<Base>;
+  using Mainloop = TmaMainloop<Base, Dual>;
+  using Params = typename Mainloop::Params;
   using Pipeline = typename Base::MainloopPipeline;
   using State = typename Base::PipelineState;
   using TiledMma = typename Base::TiledMma;
@@ -84,17 +101,27 @@ struct TmaCfg {
   static_assert(size(TiledMma{}) == 256);
   static_assert(sizeof(SharedStorage) == ((2 * (BM + BN) * BK * STAGES + 16 * STAGES + 127) / 128) * 128);
 
-  static int make_params(TmaPair& out, const void* a, const void* b, int M, int N, int K) {
-    if (((uintptr_t)a | (uintptr_t)b) & 15u) return (int)cudaErrorInvalidValue;
+  static int make_params(Params& out, const void* a, const void* b, int M, int N, int K, const void* b2 = nullptr) {
+    if (((uintptr_t)a | (uintptr_t)b | (uintptr_t)b2) & 15u) return (int)cudaErrorInvalidValue;
     auto shape = make_shape(M, N, K, 1);
     auto sa = cutlass::make_cute_packed_stride(typename Base::StrideA{}, make_shape(M, K, 1));
     auto sb = cutlass::make_cute_packed_stride(typename Base::StrideB{}, make_shape(N, K, 1));
     typename Base::Arguments args{reinterpret_cast<const cutlass::bfloat16_t*>(a), sa,
                                  reinterpret_cast<const cutlass::bfloat16_t*>(b), sb};
     if (!Base::can_implement(shape, args)) return (int)cudaErrorInvalidValue;
-    auto p = Base::to_underlying_arguments(shape, args, nullptr);
-    out.a = *p.tma_load_a.get_tma_descriptor();
-    out.b = *p.tma_load_b.get_tma_descriptor();
+    if constexpr (Dual) {
+      using Producer = typename Mainloop::Producer;
+      typename Producer::Arguments dual{args.ptr_A, sa, args.ptr_B, sb,
+                                       reinterpret_cast<const cutlass::bfloat16_t*>(b2)};
+      auto p = Producer::to_underlying_arguments(shape, dual, nullptr);
+      out.a = *p.tma_load_a.get_tma_descriptor();
+      out.b = *p.tma_load_b.get_tma_descriptor();
+      out.b2 = *p.tma_load_b2.get_tma_descriptor();
+    } else {
+      auto p = Base::to_underlying_arguments(shape, args, nullptr);
+      out.a = *p.tma_load_a.get_tma_descriptor();
+      out.b = *p.tma_load_b.get_tma_descriptor();
+    }
     return 0;
   }
 };
