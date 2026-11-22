@@ -306,13 +306,15 @@ def _run_rowwise(g, op, ins, out, meta, _acc):
             if len(op.outputs) > 1:
                 res[op.outputs[1]] = rstd
     elif fn == "rmsnorm_bwd":
-        dy, x, gain, rstd = (ins[t] for t in op.inputs)
-        if x.dtype == torch.bfloat16 and r == x.dim() - 1 and x.is_cuda and _lib_only(meta):
+        dy, x = (ins[t] for t in op.inputs[:2])
+        gain = ins[op.inputs[2]] if len(op.inputs) == 4 else None
+        rstd = ins[op.inputs[-1]]
+        if gain is not None and x.dtype == torch.bfloat16 and r == x.dim() - 1 and x.is_cuda and _lib_only(meta):
             N = x.shape[-1]
             dx, _ = torch.ops.aten._fused_rms_norm_backward(dy.reshape(-1, N), x.reshape(-1, N), [N], rstd.reshape(-1, 1).float(),
                                                              gain, [True, False])
             _put(res, op.outputs[0], dx.reshape(x.shape), out)
-        elif x.dtype == torch.bfloat16 and r == x.dim() - 1 and x.is_cuda:
+        elif gain is not None and x.dtype == torch.bfloat16 and r == x.dim() - 1 and x.is_cuda:
             from autokernel.runtime.triton import rowwise as RW
             dst = out.get(op.outputs[0])
             if dst is None:
@@ -323,7 +325,13 @@ def _run_rowwise(g, op, ins, out, meta, _acc):
         else:
             rstd = rstd.unsqueeze(r)
             xhat = x.float() * rstd
-            dxhat = dy.float() * gain.float()
+            dxhat = dy.float()
+            if gain is not None:
+                if gain.dim() == 1 and r != x.dim() - 1:
+                    gain_shape = [1] * x.dim()
+                    gain_shape[r] = x.shape[r]
+                    gain = gain.reshape(gain_shape)
+                dxhat = dxhat * gain.float()
             n = x.shape[r]
             dx = rstd * (dxhat - xhat * (dxhat * xhat).sum(dim=r, keepdim=True) / n)
             _put(res, op.outputs[0], dx.to(x.dtype), out)

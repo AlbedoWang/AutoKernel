@@ -250,6 +250,74 @@ def _rowwise(g, op, roots, rename):
     return None
 
 
+def _rmsnorm_bwd(g, op, roots, rename):
+    if len(op.outputs) != 1 or len(roots) != 1 or op.stats:
+        return None
+    output, = op.outputs
+    if output not in roots:
+        return None
+    terms = add_terms(roots[output])
+    negated = [v for v in terms if isinstance(v, Unary) and v.fn == "neg"]
+    if len(terms) != 2 or len(negated) != 1:
+        return None
+    minus, = negated
+    direct = mul_factors(terms[1] if terms[0] is minus else terms[0])
+    sums = [r for r in mul_factors(minus.x) if isinstance(r, Reduce) and r.op == "sum"]
+    if len(sums) != 1:
+        return None
+    dot, = sums
+    factors = mul_factors(dot.x)
+    if len(factors) not in (2, 3) or not all(isinstance(t, Tensor) and t.name in g.tensors for t in (*direct, *factors)):
+        return None
+    source = [v for v in factors if v not in direct]
+    stats = [v for v in direct if v not in factors]
+    if len(source) != 1 or len(stats) != 1:
+        return None
+    x, = source
+    rstd, = stats
+    output_axes = g.tensors[output].axes
+    axis = dot.axis
+    data = g.tensors[x.name]
+    if (data.axes != output_axes or data.dtype.startswith("int") or axis not in output_axes or g.axes[axis].parts
+            or g.tensors[rstd.name].axes != tuple(a for a in output_axes if a != axis)):
+        return None
+    spec = dict(fn="rmsnorm_bwd", reduce_axis=axis, rename=rename)
+    for dy in factors:
+        if dy is x or g.tensors[dy.name].axes != output_axes:
+            continue
+        gain = tuple(t.name for t in factors if t is not dy and t is not x)
+        if gain and (len(gain) != 1 or g.tensors[gain[0]].axes != (axis,)):
+            continue
+        inputs = (dy.name, x.name, *gain, rstd.name)
+        if any(rename.get(t, {}).get(axis, axis) != axis for t in inputs):
+            continue
+        if _matches(g, op, "rowwise", inputs, spec):
+            return Match("rowwise", inputs, spec, {"reduce_axis": axis})
+    return None
+
+
+def _rmsnorm_dgain(g, op, factors, axis, rename):
+    if len(factors) != 3 or any(v.name not in g.tensors for v in factors) or g.axes[axis].parts:
+        return None
+    values = [v for v in factors if axis in v.axes]
+    if len(values) != 2:
+        return None
+    dy, x = values
+    rstd, = (v for v in factors if axis not in v.axes)
+    data, grad = g.tensors[x.name], g.tensors[dy.name]
+    if data.axes != grad.axes or data.dtype != grad.dtype or data.dtype.startswith("int") or axis not in data.axes:
+        return None
+    if g.tensors[rstd.name].axes != tuple(a for a in data.axes if a != axis):
+        return None
+    inputs = (dy.name, x.name, rstd.name)
+    if any(rename.get(t, {}).get(axis, axis) != axis for t in inputs):
+        return None
+    spec = dict(fn="rmsnorm_dgain", reduce_axis=axis, rename=rename)
+    if _matches(g, op, "einsum", inputs, spec):
+        return Match("einsum", inputs, spec, {"reduce_axis": axis})
+    return None
+
+
 def classify(g, op):
     """Return an exact library match, or None when only expression code generation can execute the op."""
     if not op.roots:
@@ -266,6 +334,9 @@ def classify(g, op):
     match = _rowwise(g, op, roots, rename)
     if match is not None:
         return match
+    match = _rmsnorm_bwd(g, op, roots, rename)
+    if match is not None:
+        return match
     if len(roots) == 1 and not op.stats:
         root = next(iter(roots.values()))
         body = root
@@ -273,7 +344,12 @@ def classify(g, op):
             body = body.x
         factors = mul_factors(body)
         if all(isinstance(x, Tensor) for x in factors):
-            output_axes = tuple(a for axis in g.tensors[op.outputs[0]].axes for a in g.leaf_axes(axis))
+            storage_axes = g.tensors[op.outputs[0]].axes
+            if len(storage_axes) == 1 and isinstance(root, Reduce):
+                match = _rmsnorm_dgain(g, op, factors, storage_axes[0], rename)
+                if match is not None:
+                    return match
+            output_axes = tuple(a for axis in storage_axes for a in g.leaf_axes(axis))
             if len(factors) == 2 and output_axes:
                 first = output_axes[0]
                 factors = sorted(factors, key=lambda x: first not in x.axes)
