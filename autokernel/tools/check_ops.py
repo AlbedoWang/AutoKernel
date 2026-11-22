@@ -12,9 +12,11 @@ A task whose global tensors do not fit on rank 0 next to the plan (a 70B decode 
 checked on a slice of an axis its ops never mix (attention: the batch x KV-head axis every operand carries; einsum /
 elementwise: an output axis; rowwise: an output axis that is not the reduced one): only that slice of every tensor
 holding the axis is assembled ("sliced" rows; its transfers are not compared with full-tensor samples).
+Adam updates are checked on every rank's local operands and persistent state, using an independent torch update.
+Each Adam output's reported error is the maximum of the rank-local relative errors.
 Not checked (counted): ops whose buffers are routed (MoE dispatch rows) or cannot be assembled from regions,
-optimizer updates, tasks too large even as the smallest slice. Row-chunked library programs are checked from
-the first chunk's input boundary through the last chunk's completed output boundary.
+other optimizer updates, tasks too large even as the smallest slice. Row-chunked library programs are checked
+from the first chunk's input boundary through the last chunk's completed output boundary.
 usage: torchrun --nproc_per_node=8 -m autokernel.tools.check_ops --plan p.json [--tol 3e-2] [--out rows.jsonl]"""
 import argparse
 import json
@@ -45,6 +47,20 @@ def _rel(v, r, step=1 << 26):
         num += delta
         den += scale
     return math.sqrt(num) / (math.sqrt(den) + 1e-12)
+
+
+def _adam_reference(grad, master, m, v, step, weight_dtype):
+    """Form the next weight, state and counter without overwriting any task input."""
+    from autokernel.mesh.semantics import ADAM
+
+    grad = grad.reshape_as(master).float()
+    next_step = step + 1
+    b1, b2 = ADAM["betas"]
+    m1 = torch.lerp(m, grad, 1 - b1)
+    v1 = v.mul(b2).addcmul_(grad, grad, value=1 - b2)
+    denom = (v1 / (1 - b2 ** next_step)).sqrt_().add_(ADAM["eps"])
+    master1 = torch.addcdiv(master, m1 / (1 - b1 ** next_step), denom, value=-ADAM["lr"])
+    return master1.to(weight_dtype), master1, m1, v1, next_step
 
 
 def _avail():
@@ -299,11 +315,57 @@ def main():
             n *= g.axes[a].size
         return n
 
+    def all_ranks(ok):
+        flag = torch.tensor(int(ok), device="cuda")
+        dist.all_reduce(flag, op=dist.ReduceOp.MIN)
+        return bool(flag.item())
+
     def fits(nbytes):
-        """rank 0 decides (it holds the global tensors), every rank follows"""
-        ok = torch.tensor([1.0 if rank != 0 or nbytes < 0.8 * _avail() else 0.0], device="cuda")
-        dist.all_reduce(ok, op=dist.ReduceOp.MIN)
-        return ok.item() > 0
+        """Rank 0 holds the gathered tensors."""
+        return all_ranks(rank != 0 or nbytes < 0.8 * _avail())
+
+    def check_adam(t, op, ins, outs):
+        w, dw = op.inputs
+        output, = op.outputs
+        states = t.args["states"]
+        state_names = ("master", "m", "v")
+        generated = "adam_step" in t.args
+        inputs = tuple(f"{w}:{s}" if generated else s for s in state_names)
+        outputs = tuple(f"{s}_out" for s in inputs) if generated else inputs
+        master, m, v = (it.buf[states[s]] for s in inputs)
+        step = it.adam_steps[w]
+        updated = it.buf[outs[output]]
+        # Allow space for the reference intermediates and the chunked norm check.
+        nbytes = 10 * master.numel() * master.element_size()
+        if not all_ranks(nbytes <= args.max_gib * 2 ** 30 and nbytes < 0.8 * _avail()):
+            skipped["big"] += 1
+            return base(t)
+
+        expected = None
+        try:
+            grad = it._input(ins[dw], t.args.get("views", {}).get(dw, {}))
+            expected = _adam_reference(grad, master, m, v, step, updated.dtype)
+        except torch.OutOfMemoryError:
+            pass
+        if not all_ranks(expected is not None):
+            skipped["ref_oom"] += 1
+            expected = None
+            torch.cuda.empty_cache()
+            return base(t)
+
+        base(t)
+        names = (output, *(f"{w}:{s}_out" for s in state_names), f"{w}:step")
+        actual = (updated, *(it.buf[states[s]] for s in outputs), step)
+        rels = [_rel(value, ref) if value.numel() == ref.numel() else float("inf")
+                for value, ref in zip(actual, expected)]
+        errors = torch.tensor(rels, device="cuda", dtype=torch.float64)
+        dist.reduce(errors, dst=0, op=dist.ReduceOp.MAX)
+        if rank == 0:
+            for name, rel in zip(names, errors.tolist()):
+                ok = rel == 0 if name == names[-1] else rel < args.tol
+                rows.append(dict(task=t.id, kind=t.kind, ops=[op.name], tensor=name, rel=rel, ok=ok))
+                if args.verbose:
+                    print(f"{t.kind:8s} {t.id:32s} {name:16s} rel {rel:.2e}", flush=True)
 
     def run_task(t):
         chunk = t.kind == "op_chunk"
@@ -324,6 +386,8 @@ def main():
         if not ops:
             return base(t)
         if any(op.phase == "opt" for op in ops) or "states" in t.args:
+            if len(ops) == 1 and ops[0].spec.get("fn") == "adam":
+                return check_adam(t, ops[0], ins, outs)
             skipped["opt"] += 1
             return base(t)
         missing_outputs = [tn for tn, b in outs.items() if b not in it.buf or tn not in g.tensors]
