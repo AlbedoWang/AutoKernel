@@ -72,6 +72,7 @@ def _grouped_gate(pf, k, sp, i, shim, torch, resources):
 
 
 def check_plan(pf, shim, torch):
+    from autokernel.mesh.recompute import for_assignment
     from autokernel.workloads.registry import workload
     from autokernel.search import export
     from autokernel.runtime.interp import Interpreter
@@ -81,6 +82,7 @@ def check_plan(pf, shim, torch):
     d = json.load(open(pf))
     g, _ = workload(d["workload"])
     asg = export.plan_from_json(d)
+    g = for_assignment(g, asg)
     rows = []
     for i, k in enumerate(d["kernels"]):
         sp = _local(k["spec"], k.get("modes", {}))
