@@ -8,7 +8,7 @@ The engine (correctness first; no performance work yet):
     any dtype), CONST (a literal), EW (named-axis broadcast; masks from global positions), RED (one axis), FOLD (the
     fold printer of codegen/fold.py), STORE (smem -> global);
   * T4 uses native 16-byte global movers, groups contiguous fp32 EW statements into vector regions, keeps
-    internal results in registers, and can finish with a row reduction using warp shuffles and shared partials;
+    eligible direct inputs and internal results in registers, and reduces rows or columns through shared partials;
   * MMA: per batch index and K block of 64, bf16 copies of A (M x K) and B (N x K) are staged and every warp runs
     mma.sync.m16n8k16 on its 16 x 8 output tiles, accumulating into the fp32 result (fragments loaded from smem);
   * split: each part writes its fields to the workspace, the last part to arrive (atomic counter, reset by it) merges
@@ -24,7 +24,7 @@ import os
 from dataclasses import replace
 
 from autokernel.codegen.fold import fold_sum_stmt, g_fn, merge_max_stmts, merge_sum_stmt, scale_expr
-from autokernel.codegen.selection import select
+from autokernel.codegen.selection import select, vector_width
 from autokernel.kernel.kir import DTYPE_BYTES
 from autokernel.kernel.tir import KProg, TStage
 from autokernel.mesh.ir import Unsupported
@@ -101,6 +101,7 @@ class Emitter:
         flat = list(P.all_stmts())
         self.groups = {id(flat[start]): flat[start:end] for start, end in self.selection.groups}
         self.registers = set(self.selection.registers)
+        self.inline_loads = {flat[i].out.name: flat[i] for i in self.selection.loads}
         self.storage, self.src_modes, self.dst_modes = {}, {}, {}
         for st in flat:
             if st.op not in ("LOAD", "STORE"):
@@ -251,6 +252,8 @@ class Emitter:
         self.emit("}", ind)
 
     def s_LOAD(self, st, ctx, ind):
+        if st.out.name in self.inline_loads:
+            return
         o = st.out
         name = st.attr["tensor"]
         bt = self.kg.inputs[name]
@@ -413,7 +416,8 @@ class Emitter:
             return
         o = group[0].out
         lane = o.axes[-1]
-        self.emit(f"for (int i = threadIdx.x * 4; i < {self.n(o)}; i += {self.nt * 4}) {{", ind)
+        width = vector_width(group, self.kg, self.inline_loads)
+        self.emit(f"for (int i = threadIdx.x * {width}; i < {self.n(o)}; i += {self.nt * width}) {{", ind)
         self.emit("int r_ = i;", ind + 1)
         for a in reversed(o.axes):
             coord = "base_lane" if a == lane else f"c_{a}"
@@ -424,23 +428,50 @@ class Emitter:
     def vector_values(self, group, ctx, ind, consume=None):
         """Print the common lane expressions with vector inputs and scalar broadcasts loaded once."""
         lane = group[0].out.axes[-1]
+        width = vector_width(group, self.kg, self.inline_loads)
         produced = {st.out.name for st in group}
         args = {a.name: a for st in group for a in st.args if a.name not in produced and a.name not in self.consts}
         refs = {}
         for i, a in enumerate(args.values()):
-            ref = self.ref(a, {lane: "base_lane"})
+            load = self.inline_loads.get(a.name)
             if lane in a.axes:
-                self.emit(f"const float4 arg_{i} = *reinterpret_cast<const float4*>(&{ref});", ind)
-                refs[a.name] = f"reinterpret_cast<const float*>(&arg_{i})[v]"
+                self.emit(f"float4 arg_{i}[{width // 4}];", ind)
+                refs[a.name] = f"reinterpret_cast<const float*>(arg_{i})[v]"
+            if load is not None:
+                name = load.attr["tensor"]
+                dtype = self.kg.inputs[name].dtype
+                dt, nv = DT[dtype], 16 // DTYPE_BYTES[dtype]
+                strides, stride = {}, 1
+                for ax in reversed(load.attr["axes"]):
+                    strides[ax] = stride
+                    stride *= self.sizes[ax]
+                offset = " + ".join(f"(long long)({self.offset_var(ax, ctx)} + "
+                                    f"{'base_lane' if ax == lane else 'c_' + ax}) * {strides[ax]}LL"
+                                    for ax in load.attr["axes"]) or "0"
+                self.emit(f"const {dt}* src_{i} = reinterpret_cast<const {dt}*>(p.in[{self.inputs.index(name)}]) + {offset};", ind)
+                if lane in a.axes:
+                    self.emit("#pragma unroll", ind)
+                    self.emit(f"for (int u = 0; u < {width}; u += {nv}) {{", ind)
+                    self.emit(f"const uint4 q = ak_ld16(src_{i} + u);", ind + 1)
+                    self.emit("#pragma unroll", ind + 1)
+                    self.emit(f"for (int v = 0; v < {nv}; ++v) reinterpret_cast<float*>(arg_{i})[u + v] = ak_ld(reinterpret_cast<const {dt}*>(&q), v);", ind + 1)
+                    self.emit("}", ind)
+                else:
+                    self.emit(f"const float arg_{i} = ak_ld(src_{i}, 0);", ind)
+                    refs[a.name] = f"arg_{i}"
+            elif lane in a.axes:
+                for u in range(width // 4):
+                    ref = self.ref(a, {lane: f"(base_lane + {u * 4})"})
+                    self.emit(f"arg_{i}[{u}] = *reinterpret_cast<const float4*>(&{ref});", ind)
             else:
-                self.emit(f"const float arg_{i} = {ref};", ind)
+                self.emit(f"const float arg_{i} = {self.ref(a)};", ind)
                 refs[a.name] = f"arg_{i}"
         for i, st in enumerate(group):
-            self.emit(f"float4 result_{i};", ind)
-            refs[st.out.name] = f"reinterpret_cast<float*>(&result_{i})[v]"
+            self.emit(f"float4 result_{i}[{width // 4}];", ind)
+            refs[st.out.name] = f"reinterpret_cast<float*>(result_{i})[v]"
         bodies = [self.ew_body(st, ctx) for st in group]
         self.emit("#pragma unroll", ind)
-        self.emit("for (int v = 0; v < 4; ++v) {", ind)
+        self.emit(f"for (int v = 0; v < {width}; ++v) {{", ind)
         self.emit(f"const int c_{lane} = base_lane + v;", ind + 1)
         previous, self.reg_refs = self.reg_refs, refs
         for body in bodies:
@@ -453,7 +484,9 @@ class Emitter:
         self.emit("}", ind)
         for i, st in enumerate(group):
             if st.out.name not in self.registers:
-                self.emit(f"*reinterpret_cast<float4*>(&{self.ref(st.out, {lane: 'base_lane'})}) = result_{i};", ind)
+                for u in range(width // 4):
+                    ref = self.ref(st.out, {lane: f"(base_lane + {u * 4})"})
+                    self.emit(f"*reinterpret_cast<float4*>(&{ref}) = result_{i}[{u}];", ind)
 
     def s_RED(self, st, ctx, ind):
         o = st.out
@@ -462,7 +495,10 @@ class Emitter:
         n = self.shape[x.name][a]
         mx = st.attr["op"] == "max"
         if self.tiles[id(st)] == "T4":
-            self.row_reduce(st, ctx, ind)
+            if x.axes[-1] == a:
+                self.row_reduce(st, ctx, ind)
+            else:
+                self.column_reduce(st, ind)
             return
 
         def body(j):
@@ -473,10 +509,45 @@ class Emitter:
         self.elem_loop(o.axes, self.shape[o.name], ind, body)
         self.sync(ind)
 
+    def column_reduce(self, st, ind):
+        """The EW column tile: two contiguous columns per lane, warps split the reduction axis."""
+        o, x = st.out, st.args[0]
+        axis = st.attr["along"]
+        n = self.shape[x.name][axis]
+        maximum = st.attr["op"] == "max"
+        init = "(-INFINITY)" if maximum else "0.f"
+
+        def combine(a, b):
+            return f"fmaxf({a}, {b})" if maximum else f"({a} + {b})"
+        self.emit(f"for (int c0 = 0; c0 < {self.n(o)}; c0 += 64) {{", ind)
+        self.emit("const int lane = threadIdx.x & 31, warp = threadIdx.x >> 5;", ind + 1)
+        self.emit("const int col = c0 + lane * 2;", ind + 1)
+        self.emit(f"float a0 = {init}, a1 = {init};", ind + 1)
+        self.emit(f"if (col < {self.n(o)}) {{", ind + 1)
+        self.emit("int r_ = col;", ind + 2)
+        for a in reversed(o.axes):
+            self.emit(f"const int c_{a} = r_ % {self.shape[o.name][a]}; r_ /= {self.shape[o.name][a]};", ind + 2)
+        self.emit(f"for (int c_{axis} = warp; c_{axis} < {n}; c_{axis} += {self.nw}) {{", ind + 2)
+        self.emit(f"const float2 q = *reinterpret_cast<const float2*>(&{self.ref(x)});", ind + 3)
+        self.emit(f"a0 = {combine('a0', 'q.x')}; a1 = {combine('a1', 'q.y')};", ind + 3)
+        self.emit("}", ind + 2)
+        self.emit("}", ind + 1)
+        self.emit("float* red_s = reinterpret_cast<float*>(SX);", ind + 1)
+        self.emit("red_s[warp * 64 + lane * 2] = a0; red_s[warp * 64 + lane * 2 + 1] = a1;", ind + 1)
+        self.sync(ind + 1)
+        self.emit(f"if (threadIdx.x < 64 && c0 + threadIdx.x < {self.n(o)}) {{", ind + 1)
+        self.emit("float acc = red_s[threadIdx.x];", ind + 2)
+        self.emit(f"for (int w = 1; w < {self.nw}; ++w) acc = {combine('acc', 'red_s[w * 64 + threadIdx.x]')};", ind + 2)
+        self.emit(f"{self.linear_ref(o, 'c0 + threadIdx.x')} = acc;", ind + 2)
+        self.emit("}", ind + 1)
+        self.sync(ind + 1)
+        self.emit("}", ind)
+
     def row_reduce(self, st, ctx, ind, expressions=()):
         """The EW row tile's shuffle/shared reduction, over one contiguous KProg value row."""
         o, x = st.out, st.args[0]
         n = self.shape[x.name][st.attr["along"]]
+        width = vector_width(expressions, self.kg, self.inline_loads) if expressions else 4
         maximum = st.attr["op"] == "max"
         init = "(-INFINITY)" if maximum else "0.f"
 
@@ -488,7 +559,7 @@ class Emitter:
             for a in reversed(o.axes):
                 self.emit(f"const int c_{a} = r_ % {self.shape[o.name][a]}; r_ /= {self.shape[o.name][a]};", ind + 1)
         self.emit(f"float acc = {init};", ind + 1)
-        self.emit(f"for (int k = threadIdx.x * 4; k < {n}; k += {self.nt * 4}) {{", ind + 1)
+        self.emit(f"for (int k = threadIdx.x * {width}; k < {n}; k += {self.nt * width}) {{", ind + 1)
         if expressions:
             self.emit("const int base_lane = k;", ind + 2)
             self.vector_values(expressions, ctx, ind + 2, lambda j: self.emit(f"acc = {combine('acc', self.ref(x))};", j))

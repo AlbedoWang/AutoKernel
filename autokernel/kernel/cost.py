@@ -66,7 +66,7 @@ def _passes(o, st, gm, l2_bytes):
     return float(tm * st.grid_counts[a2])
 
 
-MODEL_REV = 5     # bump when kernel_time changes: family ratios (measured / predicted) only use rows of this revision
+MODEL_REV = 6     # bump when kernel_time changes: family ratios (measured / predicted) only use rows of this revision
 
 
 def kernel_time(plan: KernelPlan, m, arch_name="sm90", feas=None, spec=None):
@@ -197,6 +197,9 @@ def _program_time(spec, m, arch_name):
         if "operand" in row:
             o = operands[row["operand"]]
             dram_read = min(reads, _passes(o, st, st.meta["gm"], gpu.l2_bytes) * o.full_elems * o.esize)
+        elif "operands" in row:
+            dram_read = sum(min(count * nbytes, _passes(operands[i], st, st.meta["gm"], gpu.l2_bytes)
+                                * operands[i].full_elems * operands[i].esize) for i, nbytes in row["operands"])
         inflight = active * (row["loaded"] + row["out_bytes"])
         max_inflight = max(max_inflight, inflight)
         th = (dram_read + writes) / hbm.bw(inflight) if inflight else 0.0

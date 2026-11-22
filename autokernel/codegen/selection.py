@@ -14,13 +14,20 @@ class Selection:
     tiles: tuple                   # one tile choice per KProg.all_stmts() entry
     groups: tuple                  # [start, end) statement ranges emitted as one vector region
     registers: tuple               # values whose uses stay within one vector region
+    loads: tuple                   # LOAD statement indices consumed directly by one vector region
     threads: int
     offsets: dict                  # value name -> 4-byte-word offset in the shared arena
     shapes: dict                   # value name -> named-axis tile extents
     arena_words: int
-    scratch: int                   # MMA staging bytes before the field scale arrays
+    scratch: int                   # tile scratch bytes before the field scale arrays
     smem: int
     ws_floats: int
+
+
+def vector_width(group, kg, loads):
+    lane = group[0].out.axes[-1]
+    return max([4] + [16 // DTYPE_BYTES[kg.inputs[loads[a.name].attr["tensor"]].dtype]
+                      for st in group for a in st.args if a.name in loads and lane in a.axes])
 
 
 def _stages(program):
@@ -95,10 +102,11 @@ def select(program):
         if statement.op not in {"CONST", "LOAD", "EW", "RED", "MMA", "FOLD", "LOOP", "STORE"}:
             raise Unsupported(f"no instruction tile for {statement.op}")
         tiles.append("T0")
-    shapes = {}
+    shapes, blocks = {}, {}
 
     def collect(stmts, ext):
-        for st in stmts:
+        for position, st in enumerate(stmts):
+            blocks[id(st)] = (stmts, position)
             if st.out is not None and st.op not in ("CONST", "FOLD"):
                 shapes.setdefault(st.out.name, {a: ext[a] for a in st.out.axes})
             if st.op == "LOOP":
@@ -124,8 +132,9 @@ def select(program):
                     tiles[index[id(st)]] = "T4"
             if st.op == "RED":
                 x, o, along = st.args[0], st.out, st.attr["along"]
-                if (x.dtype == o.dtype == "fp32" and x.axes[-1] == along and x.axes[:-1] == o.axes
-                        and shapes[x.name][along] % 4 == 0):
+                inner = x.axes[-1]
+                if (x.dtype == o.dtype == "fp32" and tuple(a for a in x.axes if a != along) == o.axes
+                        and shapes[x.name][inner] % (4 if inner == along else 2) == 0):
                     tiles[index[id(st)]] = "T4"
 
     def collect_stage(s, ext):
@@ -156,10 +165,10 @@ def select(program):
                 j += 1
             if (j < len(stmts) and stmts[j].op == "RED" and tiles[index[id(stmts[j])]] == "T4"
                     and stmts[j].args[0].axes == st.out.axes
+                    and stmts[j].attr["along"] == st.out.axes[-1]
                     and stmts[j].args[0].name in {s.out.name for s in stmts[i:j]}):
                 j += 1
-            if j - i > 1:
-                groups.append(tuple(stmts[i:j]))
+            groups.append(tuple(stmts[i:j]))
             i = j
 
     for s in program.stages:
@@ -176,9 +185,25 @@ def select(program):
         for name in names:
             uses.setdefault(name, set()).add(id(st))
     registers = set()
+    loads = set()
+    direct = {st.out.name: st for st in flat if st.op == "LOAD" and st.out.dtype == "fp32"
+              and st.attr.get("mover", "direct") == "direct" and tiles[index[id(st)]] == "T4"}
     for group in groups:
         ids = {id(st) for st in group}
         registers.update(st.out.name for st in group if st.op == "EW" and uses.get(st.out.name, set()) <= ids)
+        body, first = blocks[id(group[0])]
+        for name in {a.name for st in group for a in st.args} & direct.keys():
+            load = direct[name]
+            source, start = blocks[id(load)]
+            if source is not body or start >= first or not uses[name] <= ids:
+                continue
+            # Moving a direct read into the lane loop must not cross a store, another stage, or a
+            # communication operation. Broadcasts may be re-read, and are counted at their new site.
+            if any(st.op not in ("CONST", "EW", "RED", "MMA") and
+                   not (st.op == "LOAD" and st.attr.get("mover", "direct") == "direct") for st in body[start + 1:first]):
+                continue
+            loads.add(index[id(load)])
+            registers.add(name)
     split_stages = [s for s in program.stages if program.split and s.axis == program.split[0]]
     if len(split_stages) > 1:
         raise Unsupported("one split merge per kernel")
@@ -223,7 +248,8 @@ def select(program):
             elif st.op not in ("CONST", "STORE", "FOLD"):
                 alloc(st.out, ext)
             if st.op == "RED" and tiles[index[id(st)]] == "T4":
-                scratch = max(scratch, 4 * (threads // 32))
+                cols = 1 if st.args[0].axes[-1] == st.attr["along"] else 64
+                scratch = max(scratch, 4 * (threads // 32) * cols)
             if st.op == "MMA":
                 a, b = st.args
                 k = st.attr["k"]
@@ -256,4 +282,5 @@ def select(program):
         n_tiles = math.prod(program.kg.axes[a] // t for a, t in program.grid if a != program.split[0])
         ws_floats = sum(math.prod(shapes[f.name].values()) for f in split_stages[0].fields) * program.split[1] * n_tiles
     spans = tuple(sorted((index[id(g[0])], index[id(g[-1])] + 1) for g in groups))
-    return Selection(tuple(tiles), spans, tuple(sorted(registers)), threads, offsets, shapes, top, scratch, smem, ws_floats)
+    return Selection(tuple(tiles), spans, tuple(sorted(registers)), tuple(sorted(loads)), threads, offsets, shapes,
+                     top, scratch, smem, ws_floats)

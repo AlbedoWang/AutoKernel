@@ -273,11 +273,13 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
     come from Selection's allocation; counts describe generated operations before compiler optimization.
     """
     from autokernel.kernel.tir import TVal
+    from autokernel.codegen.selection import vector_width
     kg = program.kg
     flat = list(program.all_stmts())
     choices = {id(st): tile for st, tile in zip(flat, selection.tiles)}
     groups = {id(flat[start]): flat[start:end] for start, end in selection.groups}
     registers = set(selection.registers)
+    inline_loads = {flat[i].out.name: flat[i] for i in selection.loads}
     if any(tile not in ("T0", "T4") for tile in selection.tiles):
         raise ValueError("statistics require a cost rule for each selected instruction tile")
     grid = {a: kg.axes[a] // t for a, t in program.grid}
@@ -307,19 +309,35 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
             shape(s.out, ext)
         value = expressions[0].out
         lane, n = value.axes[-1], elements(value, ext)
+        width = vector_width(group, kg, inline_loads)
         produced = {s.out.name for s in expressions}
         args = {a.name: a for s in expressions for a in s.args if a.name not in produced and a.name not in constants}
-        shared = sum((n if lane in a.axes else n // 4) * size(a) for a in args.values())
+        shared, loaded, sources = 0, 0, []
+        for a in args.values():
+            count = n if lane in a.axes else n // width
+            load = inline_loads.get(a.name)
+            if load is None:
+                shared += count * size(a)
+            else:
+                name = load.attr["tensor"]
+                axes = tuple(load.attr["axes"])
+                es = _esize(kg, name)
+                operands.append(Operand(name, axes, es, "streamed" if repeats > 1 else "register", count,
+                                        count * repeats, math.prod(kg.axes[a] for a in axes)))
+                sources.append((len(operands) - 1, count * es))
+                loaded += count * es
         shared += sum(n * size(s.out) for s in expressions if s.out.name not in registers)
         ew = n * sum(s.attr["fn"] not in SFU_FNS for s in expressions)
         sfu = n * sum(SFU_FNS.get(s.attr["fn"], 0) for s in expressions)
-        workers = n // 4
+        workers = n // width
         if red:
             nr = elements(red.out, ext)
             shared += nr * (size(red.out) + 8 * (threads // 32))
             ew += n + nr * (5 * threads + 5 * 32)
             workers = threads
-        record("RED" if red else "EW", units, repeats, workers, smem_bytes=shared, ew_ops=ew, sfu_ops=sfu, tile="T4")
+        record("RED" if red else "EW", units, repeats, workers, loaded=loaded, smem_bytes=shared, ew_ops=ew, sfu_ops=sfu, tile="T4")
+        if sources:
+            rows[-1]["operands"] = sources
 
     def statements(stmts, ext, units, repeats):
         nonlocal out_tile, output_bytes, rescale
@@ -353,6 +371,8 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
             v = st.out
             n = elements(v, ext)
             if st.op == "LOAD":
+                if v.name in inline_loads:
+                    continue
                 name = st.attr["tensor"]
                 axes = tuple(st.attr.get("axes", kg.inputs[name].axes))
                 es = _esize(kg, name)
@@ -373,7 +393,13 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
             elif st.op == "RED":
                 x = st.args[0]
                 k = shape(x, ext)[st.attr["along"]]
-                if tile == "T4":
+                if tile == "T4" and x.axes[-1] != st.attr["along"]:
+                    warps = threads // 32
+                    partials = math.ceil(n / 64) * warps * 64 * 4 + n * warps * 4
+                    workers = max(min(64, n), min(32, math.ceil(n / 2)) * min(warps, k))
+                    record("RED", units, repeats, workers, smem_bytes=n * (k * size(x) + size(v)) + partials,
+                           ew_ops=n * (k + warps - 1), tile=tile)
+                elif tile == "T4":
                     # Every warp reduces its partial with five shuffle steps; the first warp combines
                     # the shared partials with five more. Rows reuse the same CTA and scratch.
                     record("RED", units, repeats, threads, smem_bytes=n * (k * size(x) + size(v) + 8 * (threads // 32)),
