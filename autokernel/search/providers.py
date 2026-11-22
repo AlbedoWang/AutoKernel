@@ -361,10 +361,10 @@ def grouped_variants(plan):
 
 def grouped_codegen(p):
     """The exact plan and its grouped spec, or None. CTA alternatives are enumerated before pricing."""
-    from autokernel.codegen.skeletons.grouped import GroupedError, grouped_spec
+    from autokernel.codegen.general import general_spec
     try:
-        return p, grouped_spec(p)
-    except (GroupedError, KeyError, ValueError):
+        return p, general_spec(p)
+    except (KeyError, ValueError):
         return None
 
 
@@ -563,6 +563,8 @@ def spec_key(kind, spec):
             [sorted(spec["has_tk"].values())]
         if spec.get("indexed"):
             ident.append("indexed")
+        if "src" in spec:
+            ident.append(spec["src"])
     elif kind == "decode":
         ident = ["decode"] + [spec[x] for x in ("H", "R", "Sk", "D", "scale", "S", "BN", "STAGES", "NW")] + [bool(spec.get("persistent"))] + \
             [sorted(spec["rs"].items()), sorted(spec["hs"].items()), bool(spec.get("L"))]

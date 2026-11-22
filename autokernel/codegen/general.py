@@ -76,6 +76,8 @@ def _bind_io(program, storage, src_modes, dst_modes):
                 at["mover"] = "direct" if mover == "local" else mover
                 supported = ({"direct", "staged", "peer", "peer_sum", "peer_axis", "lamport", "mc_reduce"} if st.op == "LOAD"
                              else {"direct", "push", "acc", "progress", "mc_store"})
+                if st.op == "STORE" and program.indexed is not None:
+                    supported.add("indexed")
                 if at["mover"] not in supported:
                     raise EngineError(f"{name}: unsupported {st.op} mover {at['mover']}")
                 if st.op == "LOAD":
@@ -1297,6 +1299,8 @@ def general_spec(plan, storage=None, src_modes=None, dst_modes=None):
 
 
 def program_spec(P, storage=None, src_modes=None, dst_modes=None):
+    if P.indexed is not None:
+        return _indexed_program_spec(_bind_io(P, storage, src_modes, dst_modes))
     src0, em = engine_source(P, "ak_g", storage, src_modes, dst_modes)
     fn = "akg_" + hashlib.sha1(src0.encode()).hexdigest()[:12]
     src, em = engine_source(P, fn, storage, src_modes, dst_modes)
@@ -1326,6 +1330,34 @@ def program_spec(P, storage=None, src_modes=None, dst_modes=None):
     if em.progress_tiles:
         spec["contracts"] = {n: asdict(replace(progress_contract(spec, n), tiles=tiles))
                              for n, tiles in em.progress_tiles.items()}
+    return spec
+
+
+def _indexed_program_spec(P):
+    from dataclasses import asdict
+
+    from autokernel.kernel.kstats import analyze_program
+
+    kg = P.kg
+    routing = kg.grouped
+    if not routing:
+        raise EngineError("indexed contractions require a packed-row routing binding")
+    selection = select(P)
+    tile, = selection.contractions
+    along_k = tile["along_k"]
+    spec = dict(kind="grouped", case=routing["case"], mode=int(along_k),
+                idx=routing["idx"], out=tile["out"], E=routing["E"], E_loc=routing["E_loc"],
+                rows_e=kg.axes[P.indexed.axis], has_tk=dict(routing["has_tk"]), expr="a", fields=[],
+                a_mmajor=along_k, b_kmajor=tile["b_kmajor"], indexed=True, STAGES=tile["depth"],
+                BM=tile["BM"], BN=tile["BN"], BK=tile["BK"], N=kg.axes[tile["n"]],
+                smem=selection.smem, selection=asdict(selection),
+                stats=asdict(analyze_program(P, selection, selection.smem, 0)))
+    if along_k:
+        spec.update(A=tile["A"], B=tile["B"], M=kg.axes[tile["m"]])
+    else:
+        spec.update(X=tile["A"], W=tile["B"], K=kg.axes[tile["k"]])
+    spec["align"] = tile["BK"] if along_k else max(tile["BM"], tile["BK"])
+    spec["src"] = wgmma.indexed_source(spec)
     return spec
 
 

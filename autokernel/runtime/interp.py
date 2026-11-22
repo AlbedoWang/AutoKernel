@@ -1584,7 +1584,12 @@ class Interpreter:
             return
         if sp.get("kind") == "grouped":
             from autokernel.codegen.skeletons import grouped as SG
-            key = ("grouped", tuple(sorted((k2, str(v2)) for k2, v2 in sp.items() if k2 in SG.CFG_KEYS + ("expr", "fields"))))
+            source = sp.get("src")
+            if source is not None:
+                key = ("grouped", source)
+            else:
+                key = ("grouped", tuple(sorted((k2, str(v2)) for k2, v2 in sp.items()
+                                               if k2 in SG.CFG_KEYS + ("expr", "fields"))))
             k = self.gen.get(key)
             if k is None:
                 k = SG.GroupedKernel(sp)
