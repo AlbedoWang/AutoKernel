@@ -61,10 +61,12 @@ def match_indexed(program, index):
     depth = stage.pipeline
     if BM not in (128, 256) or BN not in (64, 128, 256) or BK not in (32, 64, 128) or depth < 2:
         return None
+    stage_bytes = 2 * (BM + BN) * BK
+    while depth > 2 and _pipeline_bytes(stage_bytes, depth) + 8 * INDEXED_GROUP_LIMIT > SMEM_BYTES:
+        depth -= 1                 # the plan's pipeline is the deepest ring: the deepest one that fits
     outer, cols = (program.kg.axes[a] for a in (m if along_k else k, n))
     if min(outer, cols) < 1 or max(outer, cols) >= 2**31 or outer % 8 or cols % 8:
         return None
-    stage_bytes = 2 * (BM + BN) * BK
     scratch = _pipeline_bytes(stage_bytes, depth)
     if scratch + 8 * INDEXED_GROUP_LIMIT > SMEM_BYTES:
         return None
@@ -79,7 +81,7 @@ def match_indexed(program, index):
                 A=A, B=B, out=out, m=m, n=n, k=k, along_k=along_k, b_kmajor=b_kmajor, BM=BM, BN=BN, BK=BK)
 
 
-def match(program, flat, shapes, uses, index):
+def match(program, flat, shapes, uses, index, cap=8):
     if (len(program.stages) != 1 or program.cta is None
             or any(st.op in ("MMA", "LOOP") for st in program.stages[0].post + program.epi)):
         return None
@@ -93,7 +95,7 @@ def match(program, flat, shapes, uses, index):
         if wgs != 2 or not program.persistent or program.split or program.cluster_m != 1 or stage.pre:
             return None
         wgs = 1  # two consumer groups, but only one group's fragment per work tile
-    selected = match_contraction(stage, program, shapes, uses, index, staged=True)
+    selected = match_contraction(stage, program, shapes, uses, index, staged=True, cap=cap)
     if selected is None or selected["batch"] or len(selected["dots"]) not in (1, 2):
         return None
     dots = selected["dots"]
@@ -152,7 +154,7 @@ def match(program, flat, shapes, uses, index):
         return None
     stage_bytes = 2 * (M + N) * K
     selected.update(tile="T1", wgs=wgs, regs=regs, stage_bytes=stage_bytes,
-                    scratch=_pipeline_bytes(stage_bytes, stage.pipeline),
+                    scratch=_pipeline_bytes(stage_bytes, selected["depth"]),
                     b_kmajor=b_kmajor, A=a.attr["tensor"], B=b.attr["tensor"],
                     full_m=full_m, full_n=full_n, full_k=full_k)
     if a_mmajor:
@@ -163,14 +165,19 @@ def match(program, flat, shapes, uses, index):
         selected["peer_a"] = dict(row=dot["ma"][0], rows_per_index=math.prod(program.kg.axes[x] for x in dot["ma"][1:]))
     if not stage.pre:
         selected = match_epilogue(stage, program, selected, index, 168)
+    # the whole kernel is the T1 stage and its fused epilogue: the CTA's units can run inside one pipeline
+    whole = ("epilogue" in selected
+             and all(flat[load["load"]].attr.get("mover", "direct") in ("direct", "staged") for load in selected["loads"])
+             and all(st.op != "STORE" or st.attr.get("mover", "direct") in ("direct", "progress", "push")
+                     for st in stage.post + program.epi))
     if pingpong:
-        if ("epilogue" not in selected
-                or any(flat[load["load"]].attr.get("mover", "direct") not in ("direct", "staged")
-                       for load in selected["loads"])
-                or any(st.op == "STORE" and st.attr.get("mover", "direct") not in ("direct", "progress", "push")
-                       for st in stage.post + program.epi)):
+        if not whole:
             return None
         selected.update(pingpong=True, order_offset=selected["scratch"], scratch=selected["scratch"] + ORDER_BYTES)
+    elif whole and program.persistent and not program.split and program.cluster_m == 1 and not stage.pre:
+        # a persistent cooperative kernel walks its units inside one pipeline (the producer runs ahead into the next
+        # unit while the consumers store the last one), as the hand-written GEMM's persistent schedule does
+        selected["units"] = True
     if "epilogue" in selected:
         selected["epi_values"] += tuple(flat[d["fold"]].out.name for d in dots)
     return selected
@@ -191,6 +198,27 @@ def with_tma_store(selected, program, flat):
     banks = 4 if selected.get("pingpong") else 2
     return dict(selected, tma_store=i, output=st.attr["tensor"], epi_offset=offset,
                 scratch=offset + banks * d["M"] * EPI_N * 2)
+
+
+def _paired_stores(em, selected, tail, ctx, d):
+    """[(STORE, its global index)] when every store of the register epilogue writes bf16 directly with the fragment's
+    innermost N axis innermost in storage (two neighbouring accumulator columns are two neighbouring elements)"""
+    stores = [st for st in tail if st.op == "STORE"]
+    inner = d["na"][-1] if d["na"] else None
+    if not stores or inner is None or any(st.op not in ("STORE", "EW", "CONST", "SIGNAL") for st in tail):
+        return []
+    out = []
+    for st in stores:
+        sto = st.attr["storage"]
+        if (st.attr["mover"] != "direct" or em.kg.dtypes.get(st.attr["tensor"], "bf16") != "bf16" or sto[-1] != inner
+                or em.shape[st.args[0].name].get(inner, 1) % 2 or set(sto) != set(st.attr["axes"])):
+            return []
+        gst, acc = {}, 1
+        for a in reversed(sto):
+            gst[a] = acc
+            acc *= em.sizes[a]
+        out.append((st, " + ".join(f"(long long)({em.offset_var(a, ctx)} + c_{a}) * {gst[a]}LL" for a in st.attr["axes"])))
+    return out
 
 
 def map_count(selected):
@@ -287,6 +315,7 @@ def emit_stage(em, selected, stage, ctx, start, ind, coordinates=()):
     count = stage.extent // stage.tile
     consumers = 128 * selected["wgs"]
     pingpong = selected.get("pingpong", False)
+    units = pingpong or selected.get("units", False)        # the unit loops are inside the stage
     clustered = selected.get("cluster_m", 1) > 1
     peer_a = selected.get("peer_a")
     em.emit("{", ind)
@@ -299,6 +328,7 @@ def emit_stage(em, selected, stage, ctx, start, ind, coordinates=()):
     tma_store = "tma_store" in selected
     if tma_store:
         prefetch += " ak::prefetch_tmap(&p.tma_out);"
+    paired = _paired_stores(em, selected, tail, ctx, d) if not tma_store else []
     em.emit(f"if (threadIdx.x == 0) {{ {prefetch} }}", j)
     em.emit("Pipeline::Params pp; pp.role = wg == 0 ? Pipeline::ThreadCategory::Producer : Pipeline::ThreadCategory::Consumer;", j)
     tx_bytes = selected["stage_bytes"] - (2 * d["M"] * stage.tile if peer_a else 0)
@@ -312,11 +342,11 @@ def emit_stage(em, selected, stage, ctx, start, ind, coordinates=()):
         em.sync(j)
     em.emit("Mainloop mainloop;", j)
     em.emit(f"auto problem = make_shape({selected['full_m']}, {selected['full_n']}, {selected['full_k']}, 1);", j)
-    if not pingpong:
+    if not units:
         tile_origin(j)
     em.emit("if (wg == 0) {", j)
     em.emit("if (threadIdx.x < 32) {", j + 1)
-    if not pingpong:
+    if not units:
         await_inputs(tile_waits, ctx, j + 2)
     em.emit("auto in = mainloop.load_init(problem, p.tma);", j + 2)
     em.emit("auto k_shape = shape<3>(get<0>(in));", j + 2)
@@ -335,7 +365,7 @@ def emit_stage(em, selected, stage, ctx, start, ind, coordinates=()):
         em.emit(f"state.advance({tiles});", j)
 
     producer = j + 2
-    if pingpong:
+    if units:
         em.emit(f"for (int u_arg = blockIdx.x; u_arg < {em.grid_units}; u_arg += gridDim.x) {{", producer)
         producer += 1
         tile_origin(producer)
@@ -352,7 +382,7 @@ def emit_stage(em, selected, stage, ctx, start, ind, coordinates=()):
         em.emit("}", producer)
     else:
         prefetch(start, count, producer)
-    if pingpong:
+    if units:
         em.emit("}", producer - 1)
     em.emit("if (threadIdx.x == 0) pipeline.producer_tail(state);" if peer_a else "mainloop.load_tail(pipeline, state);", j + 2)
     em.emit("}", j + 1)
@@ -368,12 +398,18 @@ def emit_stage(em, selected, stage, ctx, start, ind, coordinates=()):
         body += 1
         tile_origin(body)
         em.emit("order.wait();", body)
+    elif units:
+        em.emit(f"for (int u_arg = blockIdx.x; u_arg < {em.grid_units}; u_arg += gridDim.x) {{", body)
+        body += 1
+        tile_origin(body)
     em.emit("auto acc = partition_fragment_C(tiled_mma, take<0, 2>(C::TileShape{}));", body)
     em.emit(f"mainloop.mma(pipeline, state, acc, {count}, mma_tid, ss.tensors, p.tma);", body)
     em.emit(f"mainloop.mma_tail(pipeline, state, {count});", body)
     if pingpong:
         em.emit(f"state.advance(2 * {count});", body)
         em.emit("order.arrive();", body)
+    elif units:
+        em.emit(f"state.advance({count});", body)
     if dual:
         em.emit("constexpr int V0 = size<0>(decltype(acc){}), Half = V0 / 2;", body)
         em.emit(f"static_assert(V0 == {d['N']});", body)
@@ -395,10 +431,21 @@ def emit_stage(em, selected, stage, ctx, start, ind, coordinates=()):
     else:
         em.emit("CUTLASS_PRAGMA_UNROLL", body)
         bound = "size(acc) / 2" if dual else "size(acc)"
-        em.emit(f"for (int i = 0; i < {bound}; ++i) {{", body)
-    if dual:
+        em.emit(f"for (int i = 0; i < {bound}; i += {2 if paired else 1}) {{", body)
+    if paired:
+        # a GMMA accumulator fragment holds two neighbouring columns of one row at (2j, 2j + 1): both elements run the
+        # epilogue, then each output is written as one bf16x2 when the two land side by side (always, for this layout)
+        for k, _ in enumerate(paired):
+            em.emit(f"__nv_bfloat16 pr_{k}[2]; long long gi_{k}[2];", body + 1)
+        em.emit("CUTLASS_PRAGMA_UNROLL", body + 1)
+        em.emit("for (int h = 0; h < 2; ++h) {", body + 1)
+        body += 1
+        em.emit("const int i_ = i + h;", body + 1)
+        if dual:
+            em.emit("const int v = (i_ / Half) * V0 + i_ % Half;", body + 1)
+    elif dual:
         em.emit("const int v = (i / Half) * V0 + i % Half;", body + 1)
-    idx = "v" if dual or tma_store else "i"
+    idx = "v" if dual or tma_store else "i_" if paired else "i"
     if tma_store:
         em.emit("const int mr = get<0>(coords(v)), nc = get<1>(coords(v));", body + 1)
     for axes, dim in ((d["ma"], 0), (d["na"], 1)):
@@ -413,13 +460,27 @@ def emit_stage(em, selected, stage, ctx, start, ind, coordinates=()):
         value = em.ref(st.args[0])
         return lambda k: em.emit(f"sb[mr * {EPI_N} + nc - col] = __float2bfloat16({value});", k)
 
+    def pair_store(st, _ctx):
+        k = next(n for n, (x, _) in enumerate(paired) if x is st)
+        value = em.ref(st.args[0])
+        return lambda j: em.emit(f"pr_{k}[h] = __float2bfloat16({value}); gi_{k}[h] = {paired[k][1]};", j)
+
     if tail:
         init = {f.name: f.init for f in stage.fields}
         refs = {f.name: f"({em.lit(init[f.name])} + {a})" for f, a in zip(fields, accumulators)}
-        emit_epilogue(em, tail, ctx, refs, body + 1, stage_store if tma_store else None)
+        emit_epilogue(em, tail, ctx, refs, body + 1, stage_store if tma_store else pair_store if paired else None)
     else:
         for f, a in zip(fields, accumulators):
             em.emit(f"{em.ref(f)} += {a};", body + 1)
+    if paired:
+        em.emit("}", body)
+        body -= 1
+        for k, (st, _) in enumerate(paired):
+            out = f"((__nv_bfloat16*)p.out[{em.outputs.index(st.attr['tensor'])}])"
+            em.emit(f"if (gi_{k}[1] == gi_{k}[0] + 1 && !(gi_{k}[0] & 1)) "
+                    f"*reinterpret_cast<__nv_bfloat162*>({out} + gi_{k}[0]) = __halves2bfloat162(pr_{k}[0], pr_{k}[1]);",
+                    body + 1)
+            em.emit(f"else {{ {out}[gi_{k}[0]] = pr_{k}[0]; {out}[gi_{k}[1]] = pr_{k}[1]; }}", body + 1)
     em.emit("}", body)
     if tma_store:
         em.emit("ak::fence_proxy_async_smem();", body)
@@ -431,7 +492,7 @@ def emit_stage(em, selected, stage, ctx, start, ind, coordinates=()):
         body -= 1
         em.emit("}", body)
         em.emit("if (mma_tid == 0) ak::tma_store_wait_all();", body)
-    if pingpong:
+    if units:
         for st in signals:
             em.s_SIGNAL(st, ctx, body, barrier=epi_sync, leader="mma_tid == 0")
         em.emit("}", body - 1)
@@ -441,7 +502,7 @@ def emit_stage(em, selected, stage, ctx, start, ind, coordinates=()):
         em.emit("if (threadIdx.x == 0) C::invalidate(ss.pipeline);", j)
     em.sync(j)
     em.emit("}", ind)
-    if not pingpong:
+    if not units:
         for st in signals:
             em.s_SIGNAL(st, ctx, ind)
 
@@ -540,14 +601,50 @@ __global__ void __launch_bounds__(384, 1) ak_indexed_t1(const __grid_constant__ 
 """
 
 
+def epi_struct(expr="a", fields=()):
+    """scalar functor + a pair version for two adjacent columns (c, c+1) whose row-col tensors are read as one
+    bf16x2 / float2 load"""
+    decl = "".join(f"  const {ct}* t{i}; long long ld{i};\n" for i, (_, ct, _) in enumerate(fields))
+    pre, e0, e1 = [], expr, expr
+    for i, (_, ct, kind) in enumerate(fields):
+        if kind != "rc":
+            continue
+        idx = f"(long long)r * ld{i} + c"
+        if ct == "float":
+            pre.append(f"const float2 q{i} = *reinterpret_cast<const float2*>(t{i} + {idx});")
+            l0, l1 = f"q{i}.x", f"q{i}.y"
+            src = f"t{i}[{idx}]"
+        else:
+            pre.append(f"const float2 q{i} = __bfloat1622float2(*reinterpret_cast<const __nv_bfloat162*>(t{i} + {idx}));")
+            l0, l1 = f"q{i}.x", f"q{i}.y"
+            src = f"__bfloat162float(t{i}[{idx}])"
+        e0 = e0.replace(src, l0)
+        e1 = e1.replace(src, l1)
+    e1 = e1.replace("[r]", "[r]")
+    # in the second lane, column-indexed loads move to c + 1 and the accumulator is a1
+    e1 = _second_lane(e1, fields)
+    pair = ("  __device__ __forceinline__ void pair(float a0, float a1, int r, int c, float& o0, float& o1) const {\n"
+            "    (void)r; (void)c;\n" + "".join(f"    {x}\n" for x in pre) +
+            "    { const float a = a0; o0 = " + e0 + "; }\n"
+            "    { const float a = a1; o1 = " + e1 + "; }\n  }\n")
+    return ("struct Epi {\n" + decl +
+            "  __device__ __forceinline__ float operator()(float a, int r, int c) const { (void)r; (void)c; return " + expr + "; }\n" +
+            pair + "};\n")
+
+
+def _second_lane(e, fields):
+    """column-indexed (non row-col) loads of lane 1 read column c + 1"""
+    for i, (_, ct, kind) in enumerate(fields):
+        if kind == "col":
+            e = e.replace(f"t{i}[c]", f"t{i}[c + 1]")
+    return e
+
+
 def indexed_source(sp):
     """Emit the packed-row launch entry for an indexed T1 program."""
     import hashlib
-    import os
 
-    from autokernel.codegen.skeletons.gemm import epi_struct
 
-    gather = os.environ.get("AK_GROUPED_GATHER", "1") != "0"
     uniq = "akgrp_" + hashlib.sha1(repr(sorted((k, str(v)) for k, v in sp.items() if k in
                                                 (*INDEXED_CFG_KEYS, "expr", "fields"))).encode()).hexdigest()[:10]
     fields = [tuple(f) for f in sp.get("fields", [])]
@@ -555,13 +652,13 @@ def indexed_source(sp):
     b = lambda v: "true" if v else "false"  # noqa: E731
     body = emit_indexed(sp["mode"] == MODE_DW) if sp.get("indexed") else ""
     kernel = ", ak_indexed_t1<C, Epi>" if body else ""
-    gdef = "#define AK_GROUPED_GATHER_RT\n" if gather else ""
+    gdef = "#define AK_GROUPED_GATHER_RT\n"
     gfun = ("""__attribute__((visibility("default"))) int ak_gather_rows(unsigned long long X, long long ldx, unsigned long long src,
     unsigned long long out, long long rows, int K, int sms, unsigned long long stream) {
   return akg::gather_rows(reinterpret_cast<const void*>(X), ldx, reinterpret_cast<const long long*>(src), reinterpret_cast<void*>(out),
                           rows, K, sms, reinterpret_cast<cudaStream_t>(stream));
 }
-""" if gather else "")
+""")
     return f"""// generated by autokernel/codegen/wgmma.py
 {gdef}#include "ak_grouped.cuh"
 namespace {uniq} {{

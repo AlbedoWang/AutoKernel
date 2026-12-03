@@ -134,11 +134,14 @@ class StepExec:
         self.barrier = serial.barrier if serial.ce or serial.ce_push else None
 
     def _bind_exchange(self, frag):
-        from autokernel.runtime.xfer import RegionCopy, XferExec, _LamportGather
+        from autokernel.mesh.frag import LAMPORT_IMPLS
+        from autokernel.runtime.xfer import RegionCopy, XferExec, _LamportExchange
         it, a = self.it, self.t.args
         program = frag.steps
         impl = frag.body.impl
-        if frag.kind != "xfer" or impl not in ("xfer", "routed", "lam_ag") or program is None or program.source != "exchange":
+        lamport = impl in LAMPORT_IMPLS.values()
+        if frag.kind != "xfer" or (impl not in ("xfer", "routed") and not lamport) or program is None \
+                or program.source != "exchange":
             raise ValueError("ordinary transfer requires a constructed exchange program")
         row = program.steps[it.rank]
         legacy_lamport = impl == "lam_ag" and not program.group
@@ -153,24 +156,31 @@ class StepExec:
         if not legacy_lamport and program.group != transfer.group and (not transfer.identity or program.group):
             raise ValueError("exchange group differs from its constructed transfer")
         expected = "nccl" if program.group else "ce"
-        if impl == "lam_ag":
+        if lamport:
             expected = "" if legacy_lamport else "kernel_store"
         fetch = tuple(p for st in row for p in st.fetch)
         if any(p.mover != expected for p in fetch):
             raise ValueError("collective batch contains a different mover")
         self.view, self.mover = None, None
         self.routing, self.lamport = None, None
-        if impl == "lam_ag":
+        if lamport:
             peers = {(r,) for r in range(it.world) if r != it.rank}
-            shard_bytes = 2 * call["outer"] * call["inner"]
-            if (len(fetch) != len(peers) or {p.src for p in fetch} != peers
-                    or any(p.tensor != a["tensor"] or p.dst != it.rank or p.merge or p.nbytes != shard_bytes for p in fetch)):
-                raise ValueError("Lamport exchange requires one shard from every peer")
+            value = tuple(p for p in fetch if p.tensor == a["tensor"])
+            piece = 2 * (call["outer"] * call["inner"] if impl == "lam_ag" else call["n"])
+            merge = "lse" if impl == "lam_merge" else ""
+            if (len(value) != len(peers) or {p.src for p in value} != peers
+                    or any(p.dst != it.rank or p.merge != merge or p.nbytes != piece for p in value)):
+                raise ValueError("Lamport exchange requires one piece from every peer")
+            stats = tuple(p for p in fetch if p.tensor != a["tensor"])
+            if impl == "lam_merge" and (len(stats) != len(peers) or {p.src for p in stats} != peers):
+                raise ValueError("Lamport merge requires one statistic piece from every peer")
+            if impl != "lam_merge" and stats:
+                raise ValueError("Lamport exchange carries one tensor")
             if not legacy_lamport:
                 regions = {mv.src: mv.region for mv in transfer.moves if mv.dst == it.rank}
-                if program.group != transfer.group or {p.src[0]: p.region for p in fetch} != regions:
+                if program.group != transfer.group or {p.src[0]: p.region for p in value} != regions:
                     raise ValueError("Lamport exchange regions differ from its transfer binding")
-            self.lamport = _LamportGather(it, self.t, call)
+            self.lamport = _LamportExchange(it, self.t, call, impl)
             return
         if impl == "routed":
             from dataclasses import replace
@@ -200,7 +210,7 @@ class StepExec:
         it, a = self.it, self.t.args
         src, dst = it._input(a["src"], a.get("src_view", {})), it.buf[a["dst"]]
         if self.lamport is not None:
-            return self.lamport.run(src, dst)
+            return self.lamport.run(src, dst, it.buf[a["lse_src"]] if a.get("lse_src") else None)
         if self.routing is not None:
             if self.index_work is not None:
                 self.index_work.run()
@@ -350,7 +360,7 @@ class StepExec:
         else:
             outs = {o: it.buf[bid][r0:r1] for o, bid in a["outs"].items()}
         leaf, op = self.row_members[st.work.frag]
-        meta = dict(impl=leaf.body.impl, lib_only=dict(leaf.env)["lib_only"])
+        meta = dict(impl=leaf.body.impl)
         result = lib._run_bound_op(it.g, op, self._ins(op, r0, r1), outs, meta=meta, acc=accumulate)
         for name, dst in outs.items():
             if result[name].data_ptr() != dst.data_ptr():

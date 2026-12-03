@@ -84,9 +84,11 @@ def _match_a_expressions(stage, mmas, loads, reductions, uses, index):
     return primary, tuple(n for n in loads if n in inputs), pre if pre["stmts"] else None, tuple(stats)
 
 
-def match_contraction(stage, program, shapes, uses, index, staged=False, prologue=False):
-    """Cover a complete sum stage, including sibling dots sharing operands."""
-    if (not stage.body or not 2 <= stage.pipeline <= 8 or stage.tile < 16
+def match_contraction(stage, program, shapes, uses, index, staged=False, prologue=False, cap=8):
+    """Cover a complete sum stage, including sibling dots sharing operands.  The stage's pipeline is its deepest
+    operand ring; cap makes it shallower (selection retries shallower rings that fit in shared memory)."""
+    depth = min(stage.pipeline, cap)
+    if (not stage.body or not 2 <= depth <= 8 or stage.tile < 16
             or stage.tile & (stage.tile - 1) or stage.extent % stage.tile):
         return None
     body = stage.body
@@ -199,7 +201,7 @@ def match_contraction(stage, program, shapes, uses, index, staged=False, prologu
     for layout in layouts.values():
         layout["offset"] = offset
         offset += 2 * layout["rp"] * layout["cp"]
-    selected = dict(start=index[id(body[0])], end=index[id(body[-1])] + 1, depth=stage.pipeline,
+    selected = dict(start=index[id(body[0])], end=index[id(body[-1])] + 1, depth=depth,
                     stage_bytes=offset, loads=tuple(layouts.values()), dots=tuple(dots), batch=batch_axes)
     if waits:
         selected["waits"] = tuple(waits.values())
@@ -210,8 +212,8 @@ def match_contraction(stage, program, shapes, uses, index, staged=False, prologu
     return selected
 
 
-def match(stage, program, shapes, uses, index, threads):
-    selected = match_contraction(stage, program, shapes, uses, index, staged=True, prologue=True)
+def match(stage, program, shapes, uses, index, threads, cap=8):
+    selected = match_contraction(stage, program, shapes, uses, index, staged=True, prologue=True, cap=cap)
     if selected is None:
         return None
     # cp.async moves eight BF16 elements from the physical row, including any slice offset.
@@ -335,9 +337,54 @@ def _emit_a_pointwise(em, expr, layouts, flat, ctx, axis, ind):
     return result
 
 
-def _emit_prologue(em, pre, layouts, flat, ctx, axis, ind):
+def _own_chunks(pre, layouts, axis):
+    """the prologue can run on each thread's own copies: chunk i of every input is the chunk the same thread loaded
+    (one pitch, lanes along the columns), so after its cp.async wait it needs no barrier (as the retired skinny skeleton did)"""
+    primary = layouts[pre["primary"]]
+    names = [pre["primary"], *pre["inputs"]]
+    return (primary["row_axes"] != (axis,) and primary["cols"] % 8 == 0
+            and all(layouts[n]["row_axes"] != (axis,) and layouts[n]["cp"] == primary["cols"] for n in names))
+
+
+def _emit_prologue(em, pre, layouts, flat, ctx, axis, ind, sync=True):
     primary = layouts[pre["primary"]]
     rows, cols = primary["rows"], primary["cols"]
+    transposed = primary["row_axes"] == (axis,)
+    # 16-byte chunks: every input's chunk holds the same 8 elements when its lanes run along the same axis as the
+    # primary's (a k-only factor broadcast over the rows too, its chunk in row 0)
+    if cols % 8 == 0 and all((layouts[n]["row_axes"] == (axis,)) == transposed and
+                             (layouts[n]["row_axes"] or not transposed) for n in pre["inputs"]):
+        row, col = ("k_", "m_") if transposed else ("m_", "k_")
+        em.emit(f"for (int i = threadIdx.x; i < {rows * cols // 8}; i += {em.nt}) {{", ind)
+        em.emit(f"const int {row} = i / {cols // 8}, {col} = (i % {cols // 8}) * 8;", ind + 1)
+        for name in pre["inputs"]:
+            ptr, _ = _ring_value(layouts[name], axis)
+            em.emit(f"const uint4 pq_{name} = *reinterpret_cast<const uint4*>({ptr});", ind + 1)
+        em.emit("uint4 po_;", ind + 1)
+        em.emit("#pragma unroll", ind + 1)
+        em.emit("for (int v = 0; v < 8; ++v) {", ind + 1)
+        previous, em.reg_refs = em.reg_refs, {}
+        for name in pre["inputs"]:
+            em.emit(f"const float pre_{name} = __bfloat162float(reinterpret_cast<const __nv_bfloat16*>(&pq_{name})[v]);", ind + 2)
+            em.reg_refs[name] = f"pre_{name}"
+        for i in pre["stmts"]:
+            st = flat[i]
+            if st.op == "CONST":
+                em.s_CONST(st, ctx, ind + 2)
+            else:
+                em.emit(f"float pre_{st.out.name};", ind + 2)
+                em.reg_refs[st.out.name] = f"pre_{st.out.name}"
+                em.ew_body(st, ctx)(ind + 2)
+        result = em.reg_refs[pre["value"]]
+        em.reg_refs = previous
+        em.emit(f"reinterpret_cast<__nv_bfloat16*>(&po_)[v] = __float2bfloat16({result});", ind + 2)
+        em.emit("}", ind + 1)
+        ptr, _ = _ring_value(primary, axis)
+        em.emit(f"*reinterpret_cast<uint4*>({ptr}) = po_;", ind + 1)
+        em.emit("}", ind)
+        if sync:
+            em.sync(ind)
+        return
     em.emit(f"for (int i = threadIdx.x; i < {rows * cols}; i += {em.nt}) {{", ind)
     row, col = ("k_", "m_") if primary["row_axes"] == (axis,) else ("m_", "k_")
     em.emit(f"const int {row} = i / {cols}, {col} = i % {cols};", ind + 1)
@@ -352,6 +399,7 @@ def emit_stage(em, selected, stage, ctx, start, ind):
     """Keep each warp's 16x16 accumulators across the entire serial loop, then materialize fields."""
     flat = list(em.P.all_stmts())
     layouts = {flat[l["load"]].out.name: l for l in selected["loads"]}
+    seeded = {st.out.name for st in stage.pre}        # fields read from carried state before the loop
     depth, stride, tile = selected["depth"], selected["stage_bytes"], stage.tile
     count = stage.extent // tile
     batch = selected["batch"]
@@ -393,10 +441,15 @@ def emit_stage(em, selected, stage, ctx, start, ind):
         em.emit(f"if (t < {blocks} && mr < {d['M']} && nc < {d['N']}) {{", ind + 3)
         if initialize:
             fold = flat[d["fold"]]
-            coord = coordinates(d["ma"], em.shape[fold.out.name], "mr")
-            coord.update(coordinates(d["na"], em.shape[fold.out.name], "nc"))
-            coord.update(coordinates(batch, em.shape[fold.out.name], "bi"))
-            em.emit(f"acc{di}[j][e] = {em.ref(fold.out, coord)};", ind + 4)
+            init = next((f.init for f in stage.fields if f.name == fold.out.name), None)
+            if fold.out.name not in seeded and init is not None:
+                # the field's initial value (general.Emitter.stage leaves its shared copy unwritten)
+                em.emit(f"acc{di}[j][e] = {em.lit(init)};", ind + 4)
+            else:
+                coord = coordinates(d["ma"], em.shape[fold.out.name], "mr")
+                coord.update(coordinates(d["na"], em.shape[fold.out.name], "nc"))
+                coord.update(coordinates(batch, em.shape[fold.out.name], "bi"))
+                em.emit(f"acc{di}[j][e] = {em.ref(fold.out, coord)};", ind + 4)
         elif body is not None:
             body(ind + 4)
         else:
@@ -426,6 +479,39 @@ def emit_stage(em, selected, stage, ctx, start, ind):
         slots = math.ceil((d["mp"] // 16) * (d["np"] // 16) / em.nw)
         em.emit(f"float acc{di}[{slots}][8];", ind + 1)
         fragments(d, di, True)
+    # every ring row is whole 16-byte chunks from an aligned base (match: innermost pitch and slice offset multiples of
+    # 8 elements): unconditional copies after one uniform check of the bases (a misaligned binding traps)
+    direct = sorted({em.inputs.index(flat[layout["load"]].attr["tensor"]) for layout in selected["loads"]
+                     if not layout.get("peer")})
+    if direct:
+        em.emit(f"if (({' | '.join(f'(uintptr_t)p.in[{o}]' for o in direct)}) & 15u) __trap();", ind + 1)
+    # A thread copies the same 16-byte column of every (threads / chunks-per-row)-th ring row (chunk i = thread +
+    # k * threads): with one row axis and one column axis its source is a base formed once (tile 0, its first row)
+    # plus the row and tile offsets, not a 64-bit address rebuilt from the coordinates per copy.
+    hoisted = {}
+    if stage.axis not in em.rotate:
+        ctx0 = type(ctx)(dict(ctx.chunk, **{stage.axis: tile}), dict(ctx.loopvar, **{stage.axis: "kb0"}))
+        for li, layout in enumerate(selected["loads"]):
+            per = layout["cp"] // 8
+            if (layout.get("peer") or len(layout["row_axes"]) != 1 or len(layout["col_axes"]) != 1
+                    or em.nt % per or layout["rp"] * per % em.nt):
+                continue
+            load = flat[layout["load"]]
+            axes = load.attr["axes"]
+            storage = load.attr.get("storage", axes)
+            coord = {layout["row_axes"][0]: f"(threadIdx.x / {per})", layout["col_axes"][0]: f"(threadIdx.x % {per} * 8)"}
+            coord.update(batch_indices)
+            terms, strides, gst = [], {}, 1
+            for a, physical in zip(reversed(axes), reversed(storage)):
+                terms.append(f"({em._physical_coordinate(load, a, ctx0, coord.get(a))}) * {gst}LL")
+                strides[a] = gst
+                gst *= em.sizes[physical]
+            if not hoisted:
+                em.emit(f"const long long kb0 = {start};", ind + 1)
+            operand = em.inputs.index(load.attr["tensor"])
+            em.emit(f"const __nv_bfloat16* const rb{li} = reinterpret_cast<const __nv_bfloat16*>(p.in[{operand}]) + "
+                    f"{' + '.join(terms)};", ind + 1)
+            hoisted[li] = (per, strides[layout["row_axes"][0]], strides.get(stage.axis, 0), operand)
     em.emit("auto load = [&](int q) {", ind + 1)
     kpos = f"q * {tile}LL"
     if stage.axis in em.rotate:
@@ -436,12 +522,24 @@ def emit_stage(em, selected, stage, ctx, start, ind):
         if wait.attr["axis"] == stage.axis:
             em.s_WAIT(wait, prefetch_ctx, ind + 2)
     em.emit(f"unsigned char* slot = SX + (q % {depth}) * {stride};", ind + 2)
-    for layout in selected["loads"]:
+    for li, layout in enumerate(selected["loads"]):
         load = flat[layout["load"]]
         axes = load.attr["axes"]
         storage = load.attr.get("storage", axes)
         cp, rp = layout["cp"], layout["rp"]
         shape = em.shape[load.out.name]
+        if li in hoisted:
+            per, row_stride, k_stride, operand = hoisted[li]
+            step = em.nt // per
+            em.emit("#pragma unroll", ind + 2)
+            em.emit(f"for (int it = 0; it < {rp * per // em.nt}; ++it) {{", ind + 2)
+            em.emit(f"const int row = it * {step} + threadIdx.x / {per}, ch = threadIdx.x % {per};", ind + 3)
+            em.emit(f"const bool valid = row < {layout['rows']} && ch * 8 < {layout['cols']};", ind + 3)
+            dst = f"slot + {layout['offset']} + ak_swz<{per}>(row, ch)"
+            em.emit(f"ak_cp16z({dst}, valid ? rb{li} + (q * {tile}LL * {k_stride}LL + (long long)(it * {step}) * "
+                    f"{row_stride}LL) : reinterpret_cast<const __nv_bfloat16*>(p.in[{operand}]), valid);", ind + 3)
+            em.emit("}", ind + 2)
+            continue
         coord = coordinates(layout["row_axes"], shape, "row")
         coord.update(coordinates(layout["col_axes"], shape, "ch * 8"))
         coord.update(batch_indices)
@@ -466,13 +564,20 @@ def emit_stage(em, selected, stage, ctx, start, ind):
             em.emit(f"*reinterpret_cast<uint4*>({dst}) = value;", ind + 3)
         else:
             em.emit(f"const auto* src = reinterpret_cast<const __nv_bfloat16*>(p.in[{operand}]);", ind + 3)
-            em.emit(f"ak_cp16({dst}, src + (valid ? {' + '.join(offset)} : 0LL), valid);", ind + 3)
+            em.emit(f"ak_cp16z({dst}, src + (valid ? {' + '.join(offset)} : 0LL), valid);", ind + 3)
         em.emit("}", ind + 2)
     em.emit("};", ind + 1)
     em.emit(f"for (int q = 0; q < {depth - 1}; ++q) {{", ind + 1)
     em.emit(f"if (q < {count}) load(q);", ind + 2)
     em.emit('asm volatile("cp.async.commit_group;" ::: "memory");', ind + 2)
     em.emit("}", ind + 1)
+    early = pre is not None and not stats and _own_chunks(pre, layouts, stage.axis)
+    if early:
+        # tile 0's prologue on this thread's own copies (the loop's first barrier publishes it)
+        em.emit(f'asm volatile("cp.async.wait_group {depth - 2};" ::: "memory");', ind + 1)
+        em.emit("{ unsigned char* slot = SX;", ind + 1)
+        _emit_prologue(em, pre, layouts, flat, ctx, stage.axis, ind + 2, sync=False)
+        em.emit("}", ind + 1)
     em.emit(f"for (int q = 0; q < {count}; ++q) {{", ind + 1)
     em.emit(f'asm volatile("cp.async.wait_group {depth - 2};" ::: "memory");', ind + 2)
     em.sync(ind + 2)
@@ -491,7 +596,7 @@ def emit_stage(em, selected, stage, ctx, start, ind):
         em.emit("}", ind + 2)
     if stats and pre is not None:
         em.sync(ind + 2)                 # every warp has read the raw A before it is transformed
-    if pre is not None:
+    if pre is not None and not early:
         _emit_prologue(em, pre, layouts, flat, ctx, stage.axis, ind + 2)
     for di, d in enumerate(selected["dots"]):
         mma = flat[d["mma"]]
@@ -499,6 +604,31 @@ def emit_stage(em, selected, stage, ctx, start, ind):
         la, lb = layouts[lhs], layouts[mma.args[1].name]
         blocks = (d["mp"] // 16) * (d["np"] // 16)
         slots = math.ceil(blocks / em.nw)
+        trans_a = la["row_axes"] == (stage.axis,)
+        trans = lb["row_axes"] == (stage.axis,)
+        if d["mp"] == 16:
+            # one 16-row block (decode / skinny rows): every tile of the warp reads the same A fragment -- loaded once
+            # per k step, the tiles' B fragments and MMAs inside (each tile's accumulator is its own)
+            a_row = "kk * 16 + (lane & 7) + ((lane >> 4) << 3)" if trans_a else "(lane & 7) + (((lane >> 3) & 1) << 3)"
+            a_col = "((lane >> 3) & 1)" if trans_a else "kk * 2 + (lane >> 4)"
+            row = "kk * 16 + (lane & 7) + (((lane >> 3) & 1) << 3)" if trans else "n0 + (lane & 7) + ((lane >> 4) << 3)"
+            col = "n0 / 8 + (lane >> 4)" if trans else "kk * 2 + ((lane >> 3) & 1)"
+            em.emit("#pragma unroll", ind + 2)
+            em.emit(f"for (int kk = 0; kk < {tile // 16}; ++kk) {{", ind + 2)
+            em.emit("uint32_t af[4];", ind + 3)
+            em.emit(f"ak_ldm4<{'true' if trans_a else 'false'}>(af, slot + {la['offset']} + ak_swz<{la['cp'] // 8}>({a_row}, {a_col}));", ind + 3)
+            em.emit("#pragma unroll", ind + 3)
+            em.emit(f"for (int j = 0; j < {slots}; ++j) {{", ind + 3)
+            em.emit(f"const int t = {tile_index(d, slots)};", ind + 4)
+            em.emit(f"if (t < {blocks}) {{", ind + 4)
+            em.emit(f"const int n0 = t * 16;", ind + 5)
+            em.emit("uint32_t bf[4];", ind + 5)
+            em.emit(f"ak_ldm4<{'true' if trans else 'false'}>(bf, slot + {lb['offset']} + ak_swz<{lb['cp'] // 8}>({row}, {col}));", ind + 5)
+            em.emit(f"ak_mma(acc{di}[j], af, bf[0], bf[1]); ak_mma(acc{di}[j] + 4, af, bf[2], bf[3]);", ind + 5)
+            em.emit("}", ind + 4)
+            em.emit("}", ind + 3)
+            em.emit("}", ind + 2)
+            continue
         em.emit("#pragma unroll", ind + 2)
         em.emit(f"for (int j = 0; j < {slots}; ++j) {{", ind + 2)
         em.emit(f"const int t = {tile_index(d, slots)};", ind + 3)
@@ -507,12 +637,10 @@ def emit_stage(em, selected, stage, ctx, start, ind):
         em.emit("#pragma unroll", ind + 4)
         em.emit(f"for (int kk = 0; kk < {tile // 16}; ++kk) {{", ind + 4)
         em.emit("uint32_t af[4], bf[4];", ind + 5)
-        trans_a = la["row_axes"] == (stage.axis,)
         # Preserve the register order of A's (m0,k0), (m1,k0), (m0,k1), (m1,k1) quadrants.
         a_row = "kk * 16 + (lane & 7) + ((lane >> 4) << 3)" if trans_a else "m0 + (lane & 7) + (((lane >> 3) & 1) << 3)"
         a_col = "m0 / 8 + ((lane >> 3) & 1)" if trans_a else "kk * 2 + (lane >> 4)"
         em.emit(f"ak_ldm4<{'true' if trans_a else 'false'}>(af, slot + {la['offset']} + ak_swz<{la['cp'] // 8}>({a_row}, {a_col}));", ind + 5)
-        trans = lb["row_axes"] == (stage.axis,)
         row = "kk * 16 + (lane & 7) + (((lane >> 3) & 1) << 3)" if trans else "n0 + (lane & 7) + ((lane >> 4) << 3)"
         col = "n0 / 8 + (lane >> 4)" if trans else "kk * 2 + ((lane >> 3) & 1)"
         em.emit(f"ak_ldm4<{'true' if trans else 'false'}>(bf, slot + {lb['offset']} + ak_swz<{lb['cp'] // 8}>({row}, {col}));", ind + 5)
@@ -520,9 +648,18 @@ def emit_stage(em, selected, stage, ctx, start, ind):
         em.emit("}", ind + 4)
         em.emit("}", ind + 3)
         em.emit("}", ind + 2)
-    # Every warp must finish reading a ring slot before a later iteration reuses it.
-    em.sync(ind + 2)
+    if early:
+        # the next tile's prologue on this thread's own copies, before the next iteration's barrier publishes it
+        em.emit(f"if (q + 1 < {count}) {{", ind + 2)
+        em.emit(f'asm volatile("cp.async.wait_group {depth - 2};" ::: "memory");', ind + 3)
+        em.emit(f"unsigned char* slot = SX + ((q + 1) % {depth}) * {stride};", ind + 3)
+        _emit_prologue(em, pre, layouts, flat, ctx, stage.axis, ind + 3, sync=False)
+        em.emit("}", ind + 2)
+    # A ring slot is refilled two iterations after it was read (load(q + depth - 1) targets the slot of q - 1), past
+    # the next iteration's leading barrier: no barrier at the end of an iteration.  After the loop, one barrier before
+    # anything else (a later stage's ring) reuses the slots.
     em.emit("}", ind + 1)
+    em.sync(ind + 1)
     em.emit('asm volatile("cp.async.wait_group 0;" ::: "memory");', ind + 1)
     for si, expr in enumerate(stats):
         fold = flat[expr["fold"]]
@@ -569,6 +706,14 @@ __device__ __forceinline__ void ak_cp16(void* dst, const __nv_bfloat16* src, boo
   } else {
     *reinterpret_cast<uint4*>(dst) = valid ? ak_ld16(src) : make_uint4(0, 0, 0, 0);
   }
+}
+__device__ __forceinline__ void ak_cp16z(void* dst, const __nv_bfloat16* src, bool valid) {   // aligned; zero-fills
+  unsigned address = (unsigned)__cvta_generic_to_shared(dst);
+  asm volatile("cp.async.cg.shared.global [%0], [%1], 16, %2;" :: "r"(address), "l"(src), "r"(valid ? 16 : 0) : "memory");
+}
+__device__ __forceinline__ void ak_cp16a(void* dst, const __nv_bfloat16* src) {   // src known 16-byte aligned
+  unsigned address = (unsigned)__cvta_generic_to_shared(dst);
+  asm volatile("cp.async.cg.shared.global [%0], [%1], 16;" :: "r"(address), "l"(src) : "memory");
 }
 template <int CH> __device__ __forceinline__ unsigned ak_swz(int row, int ch) {
   constexpr int mask = (CH < 8 ? CH : 8) - 1;

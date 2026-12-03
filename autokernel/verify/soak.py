@@ -1,5 +1,5 @@
-"""Gate G3 for a whole plan: the step is captured a second time with a random delay kernel in
-front of every communication-stream task and every generated kernel (the delay of each launch is a hash of a
+"""Gate G3 for a whole plan: the step is captured a second time with a random delay in front of every
+communication-stream task (a host callback: no SM) and every generated kernel (a delay kernel) (the delay of each launch is a hash of a
 device counter and the rank: it changes on every replay and skews the ranks against each other) and replayed N
 times with the ERR word of every bounded in-kernel spin read every 25 replays; then, from the same snapshot of the
 persistent buffers, one delay-injected replay must reproduce the outputs of the delay-free graph.  Used by
@@ -27,6 +27,23 @@ extern "C" __attribute__((visibility("default"))) int ak_soak_delay(unsigned lon
   ak_soak_delay_k<<<1, 1, 0, reinterpret_cast<cudaStream_t>(st)>>>(reinterpret_cast<unsigned int*>(ctr), max_us, salt);
   return (int)cudaGetLastError();
 }
+// the same random delay as a host callback (a graph host node): delays a stream without occupying an SM -- in front
+// of communication-stream work, which a persistent kernel spinning on every SM may be waiting for
+#include <atomic>
+#include <chrono>
+#include <thread>
+static std::atomic<unsigned int> ak_soak_host_ctr{0};
+static void CUDART_CB ak_soak_host_delay_cb(void* arg) {
+  const unsigned long long a = reinterpret_cast<unsigned long long>(arg);
+  const unsigned int max_us = (unsigned int)(a & 0xffffu), salt = (unsigned int)(a >> 16);
+  unsigned int h = ak_soak_host_ctr.fetch_add(1u) * 2654435761u + salt * 40503u + 0x9e3779b9u;
+  h ^= h >> 13; h *= 0x5bd1e995u; h ^= h >> 15;
+  std::this_thread::sleep_for(std::chrono::microseconds(h % (max_us + 1)));
+}
+extern "C" __attribute__((visibility("default"))) int ak_soak_host_delay(int max_us, unsigned int salt, unsigned long long st) {
+  const unsigned long long a = ((unsigned long long)salt << 16) | (unsigned long long)(max_us & 0xffff);
+  return (int)cudaLaunchHostFunc(reinterpret_cast<cudaStream_t>(st), ak_soak_host_delay_cb, reinterpret_cast<void*>(a));
+}
 """
 
 
@@ -34,7 +51,7 @@ def _delay_lib():
     import ctypes
 
     from autokernel.codegen.build import compile_so
-    from autokernel.codegen.skeletons.ew import GEN
+    from autokernel.codegen.locations import GEN
     os.makedirs(GEN, exist_ok=True)
     path = os.path.join(GEN, "ak_soak_delay.cu")
     if not os.path.exists(path) or open(path).read() != DELAY_SRC:
@@ -42,6 +59,8 @@ def _delay_lib():
     L = ctypes.CDLL(compile_so(path))
     L.ak_soak_delay.argtypes = [ctypes.c_ulonglong, ctypes.c_int, ctypes.c_uint, ctypes.c_ulonglong]
     L.ak_soak_delay.restype = ctypes.c_int
+    L.ak_soak_host_delay.argtypes = [ctypes.c_int, ctypes.c_uint, ctypes.c_ulonglong]
+    L.ak_soak_host_delay.restype = ctypes.c_int
     return L
 
 
@@ -59,14 +78,18 @@ def soak(interp, ref, check, n=1000, max_delay_us=20, every=25, tol=1e-3):
     orig = interp.run_task
     override = interp.__dict__.get("run_task")
 
-    def delay():
-        rc = L.ak_soak_delay(ctr.data_ptr(), max_delay_us, salt, torch.cuda.current_stream().cuda_stream)
+    def delay(host=False):
+        stream = torch.cuda.current_stream().cuda_stream
+        rc = (L.ak_soak_host_delay(max_delay_us, salt, stream) if host
+              else L.ak_soak_delay(ctr.data_ptr(), max_delay_us, salt, stream))
         if rc != 0:
             raise RuntimeError(f"ak_soak_delay returned {rc}")
 
     def run_task(t):
-        if t.stream == "comm" or t.kind in ("kernel", "lam_ag", "serial", "xfer"):
-            delay()
+        if t.stream == "comm" or t.kind in ("kernel", "steps"):
+            # communication-stream work is delayed on the host: a delay kernel would need an SM that a persistent
+            # kernel waiting for this very work may hold (an SM dependency the program itself does not have)
+            delay(host=t.stream == "comm")
         if t.kind == "kernel" and "program" in t.args:
             # a persistent program: random delays also before every task inside it
             interp.prog_delay_ns = 1000 * max_delay_us
@@ -123,9 +146,11 @@ def soak(interp, ref, check, n=1000, max_delay_us=20, every=25, tol=1e-3):
     g_soak.replay()
     torch.cuda.synchronize()
     worst = 0.0
+    from autokernel.runtime.norms import check_norms
     for b, x in clean.items():
         y = interp.buf[b]
-        worst = max(worst, float((y.float() - x.float()).norm() / (x.float().norm() + 1e-30)))
+        error, scale = check_norms(y.float(), x.float())
+        worst = max(worst, error ** 0.5 / (scale ** 0.5 + 1e-30))
     t = torch.tensor([worst, 0.0 if ok_err else 1.0], device=interp.device)
     dist.all_reduce(t, op=dist.ReduceOp.MAX)
     worst, err = float(t[0]), bool(t[1] > 0)

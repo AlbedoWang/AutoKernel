@@ -1,0 +1,3 @@
+{"probe": "leaf", "key": "elementwise|expr|False|8x768:bf16|view:[(2, 6, 1, 5), (2, 1, 0, 0)]:(8, 128):bf16", "us": 4.580666621526082}
+{"probe": "leaf", "key": "scatter|index_copy|False|2||True|True|8x1x8192x128:bf16|:int64|8x1x128:bf16", "us": 2.3962666591008506}
+{"probe": "leaf", "key": "scatter|index_copy|False|2||True|True|8x1x8192x128:bf16|:int64|8x128:bf16", "us": 2.3865332206090293}

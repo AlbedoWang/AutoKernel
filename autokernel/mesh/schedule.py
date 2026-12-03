@@ -14,7 +14,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 
 from autokernel.mesh.ir import Graph, Illegal, Layout, Op, Tensor, Tiling, alloc_bytes, bytes_local, layout_of, replicated
-from autokernel.mesh.frag import Frag
+from autokernel.mesh.frag import LAMPORT_IMPLS, Frag
 from autokernel.mesh.transfer import Transfer as BlockTransfer, derive_transfer
 
 
@@ -49,7 +49,7 @@ def checked_tensors(g):
 def _checked_statistics(g, checked, requested, produced):
     """Statistics consumed at the end of the step by checked coupled LSE partials."""
     from autokernel.mesh.egraph import value_sources
-    from autokernel.mesh.partial import _statistic_layout
+    from autokernel.mesh.partial import _prefix_statistics, _statistic_layout
 
     layouts = [(t, requested.get(t, produced[t])) for t in checked.intersection(produced)]
     for t, layout in requested.items():
@@ -58,7 +58,8 @@ def _checked_statistics(g, checked, requested, produced):
                            if source in produced and g.producer(source) is not None)
     statistics = set()
     for t, layout in layouts:
-        if len(g.producer(t).stats) != 1:
+        prod = g.producer(t)
+        if len(prod.stats) != 1 and not _prefix_statistics(g, prod):
             continue
         wanted = _statistic_layout(g, t, layout)
         if wanted is not None and wanted == produced.get(wanted.tensor):
@@ -80,13 +81,13 @@ def _output_phase(g, tensor):
 
 
 # transfer kinds that run blocking on the consumer's first segment (the compute stream): the library collective and the
-# one-shot Lamport all-gather (an SM kernel); every other non-fused kind is an async window
-BLOCKING_KINDS = ("lib", "lamport_ag")
+# one-shot Lamport exchanges (SM kernels); every other non-fused kind is an async window
+BLOCKING_KINDS = ("lib", *LAMPORT_IMPLS)
 
 
 @dataclass(frozen=True)
 class Realization:
-    kind: str = "lib"                 # ident | lib | async | copy_ce | copy_sm | fused_consumer:* | fused_producer:* | lib_states
+    kind: str = "lib"                 # ident | lib | async | prefetch | copy_ce | copy_sm | fused_consumer:* | fused_producer:*
     depth: int = 0                    # async: segments before the consumer (prefetch) / after the producer (deferred)
     chunks: int = 1
     deferred: bool = False            # async after the producer (gradient reduce-scatter)
@@ -200,7 +201,7 @@ def _saved_transfers(g, asg):
     selected = {}
     pushed = {}
     for frag in asg.frags:
-        if frag.kind != "xfer":
+        if frag.kind != "xfer" or frag.body.impl == "prefetch":
             continue
         rs = dict(frag.body.args)["transfer"]
         t, ph, _, _, real, p_seg, first, last = frag.key
@@ -315,11 +316,9 @@ def derive_transfers(g: Graph, asg: Assignment):
         frag = op_frags.get(n)
         if frag is not None and frag.body.impl in ("gen", "program") and n != dict(frag.body.args)["anchor"]:
             continue
-        if frag is not None and frag.body.impl == "trowwise" and n != frag.key[0]:
-            continue
         t = effective_tiling(g, asg, op)
         ports = {p.tensor: p.layout for p in op_frags[n].ins} if n in op_frags else {}
-        for i in ports if frag is not None and frag.body.impl in ("gen", "program", "trowwise") else op.inputs:
+        for i in ports if frag is not None and frag.body.impl in ("gen", "program") else op.inputs:
             dst = ports[i] if ports else layout_of(g, i, t, "in")
             mode = next((p.mode for p in op_frags[n].ins if p.tensor == i and p.mode != "mat"), "") if n in op_frags \
                 else (asg.modes or {}).get(n, {}).get(i, "")
@@ -613,7 +612,7 @@ def memory_profile(g: Graph, asg: Assignment, trs=None, mem_model=MEM_MODEL):
             for s in range(S_all):
                 mem[s] += b
             continue
-        if tr.real.kind in ("lib", "async", "lamport_ag") and tr.rs.pattern not in ("dispatch", "combine"):
+        if tr.real.kind in ("lib", "async", *LAMPORT_IMPLS) and tr.rs.pattern not in ("dispatch", "combine"):
             from autokernel.mesh.frag import xfer_frag
             from autokernel.mesh.ledger import live_segments
             frag = tr.frag or xfer_frag(g, tr.tensor, tr.src, tr.dst, tr.real, tr.p_seg, tr.c_segs,

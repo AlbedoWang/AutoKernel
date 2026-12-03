@@ -1,85 +1,75 @@
-"""The printed merge of two partial states (codegen/fold.py), compiled as C
-on the CPU, equals contract.fold_states on random states -- including fully masked rows (max = -inf, sums 0) -- for
-the contracts of flash attention, norm -> GEMM and the gated MLP."""
-import ctypes
-import os
-import shutil
-import subprocess
-import tempfile
-
-import numpy as np
+"""T9: the fold of the repeated structure (search/fold.py) on the traced HF Llama decode model at small sizes -- head,
+the layers, tail -- through the stages search/problem.build runs before any price (search/problem.structure): e-graph
+extraction, subgraph clustering, the convex fusion windows and their occurrence groups.  CPU, no solver.
+usage: AK_PRICE_WORKERS=8 python -m pytest tests/unit/test_fold.py"""
 import pytest
 
-from autokernel.codegen.fold import merge_c_function
-from autokernel.kernel.contract import fold_states
-from autokernel.kernel.kir import cta_tiling, derive, gpu_tiling
-from autokernel.kernel.lower_ops import lower
-from tests.helpers import kernel_graphs as G
+pytestmark = pytest.mark.slow
 
-CC = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
+SMALL = dict(vocab_size=256, hidden_size=128, intermediate_size=256, num_attention_heads=16, num_key_value_heads=8,
+             max_position_embeddings=64)
 
 
-def _contract(g, grid, serial):
-    kg = lower(g, [o.name for o in g.ops], G.no_tiling(g))
-    plan = derive(kg, gpu_tiling(kg.key, grid=grid, serial=serial), cta_tiling(kg.key, consumer_wgs=1))
-    return plan.stages[0].contract
+def parts(layers):
+    from autokernel.search.problem import structure
+    from autokernel.workloads.registry import workload
+
+    g, kw = workload(dict(kind="torch", model="llama_decode", L=layers, batch=2, mesh=[8], config=SMALL,
+                          ends=dict(head=True, tail=True)))
+    return structure(g, **kw)
 
 
-def _compile(src):
-    d = tempfile.mkdtemp()
-    c = os.path.join(d, "m.c")
-    so = os.path.join(d, "m.so")
-    open(c, "w").write("#include <math.h>\n" + src + "\n")
-    subprocess.check_call([CC, "-O1", "-shared", "-fPIC", "-o", so, c, "-lm"])
-    return ctypes.CDLL(so)
+@pytest.fixture(scope="module")
+def eight():
+    return parts(8)
 
 
-def _states(contract, rows, inner, rng):
-    """two raw states; a third of the rows empty (max -inf, sums 0) in either"""
-    st = []
-    for _ in range(2):
-        empty = rng.random(rows) < 0.33
-        s = {}
-        for a in contract.accs:
-            n_in = inner if (a.kind == "sum" and a.norm is not None and _is_wide(a)) else 1
-            v = rng.standard_normal((rows, n_in)) * (5.0 if a.kind == "max" else 1.0)
-            if a.kind == "max":
-                v[empty] = -np.inf
-            elif a.norm is not None:
-                v[empty] = 0.0
-            s[a.name] = v
-        st.append(s)
-    return st
+@pytest.fixture(scope="module")
+def two():
+    return parts(2)
 
 
-def _is_wide(acc):
-    from autokernel.kernel.expr import axes_of
-    return len(axes_of(acc.node)) > len(axes_of(acc.norm.node))
+def test_two_layers_do_not_fold(two):
+    assert two.clusters is not None and two.fold is None
 
 
-@pytest.mark.skipif(CC is None, reason="no C compiler")
-@pytest.mark.parametrize("case", ["attention", "norm_gemm", "gated_mlp"])
-def test_printed_merge_equals_fold_states(case):
-    if case == "attention":
-        c = _contract(G.attention_graph(s=16, k=64, h=1, d=8), (("s", 16), ("h", 1)), (("k", 16),))
-    elif case == "norm_gemm":
-        c = _contract(G.norm_gemm_graph(m=16, e=64, n=16), (("m", 16), ("n", 16)), (("e", 16),))
-    else:
-        c = _contract(G.gated_mlp_graph(m=16, e=64, f=16), (("m", 16), ("f", 16)), (("e", 16),))
-    rows, inner = 37, 8
-    rng = np.random.default_rng(0)
-    for trial in range(5):
-        L, R = _states(c, rows, inner, rng)
-        spans = {a.name: (rows, L[a.name].shape[1]) for a in c.accs}
-        lib = _compile(merge_c_function(c, spans, name="m"))
-        argv = []
-        Lc = {k: np.ascontiguousarray(v, dtype=np.float64).copy() for k, v in L.items()}
-        Rc = {k: np.ascontiguousarray(v, dtype=np.float64) for k, v in R.items()}
-        for a in c.accs:
-            argv += [Lc[a.name].ctypes.data_as(ctypes.c_void_p), Rc[a.name].ctypes.data_as(ctypes.c_void_p)]
-        lib.m(*argv)
-        ref = fold_states(c, [L, R])
-        for a in c.accs:
-            got, exp = Lc[a.name], np.broadcast_to(ref[a.name], Lc[a.name].shape)
-            same = np.isclose(got, exp, rtol=1e-14, atol=0) | (np.isneginf(got) & np.isneginf(exp))
-            assert same.all(), (case, a.name, trial)
+def test_the_layers_between_the_ends_fold_into_one_run(eight, two):
+    """one run whose blocks are whole layers: six more layers are six more blocks of segments"""
+    assert eight.fold is not None
+    run, = eight.fold.runs
+    assert 6 * run.period == len(eight.seq) - len(two.seq)
+    assert run.count >= 6                                # (the first and the last layer may differ: head, tail)
+    assert 0 <= run.start and run.start + run.count * run.period <= len(eight.seq)
+
+
+def test_every_segment_is_priced_once(eight):
+    """the representative's weight is the blocks it stands for; a block it stands for has weight 0"""
+    fold, S = eight.fold, len(eight.seq)
+    run, = fold.runs
+    assert sum(fold.weight(s) for s in range(S)) == S
+    for s in range(S):
+        i = run.block(s)
+        assert fold.weight(s) == (1 if i is None or i in (0, run.count - 1) else run.count - 2 if i == 1 else 0)
+        assert fold.built(s) == (i is None or not 3 <= i <= run.count - 3)
+
+
+def test_the_blocks_of_the_run_bind_position_by_position(eight):
+    run, = eight.fold.runs
+    blocks = [[eight.seq[s] for s in run.segments(i)] for i in range(run.count)]
+    for block in blocks[1:]:
+        names = eight.clusters.binding(blocks[0], block)
+        assert names is not None and [names[n] for n in blocks[0]] == block
+
+
+def test_a_window_over_the_representative_has_its_class_in_every_block_it_stands_for(eight):
+    """every fusion window with an op in the representative block, moved by whole blocks onto each block the
+    representative stands for, is a window of the same class: the columns over those blocks are the representative's"""
+    run, = eight.fold.runs
+    pos = {n: s for s, n in enumerate(eight.seq)}
+    group_of = {w.ops: gid for gid, group in enumerate(eight.groups) for w, _ in group}
+    over = [(ops, gid) for ops, gid in group_of.items() if any(run.block(pos[n]) == 1 for n in ops)]
+    assert over
+    for ops, gid in over:
+        for i in range(2, run.count - 1):
+            moved = tuple(eight.seq[pos[n] + (i - 1) * run.period] for n in ops)
+            assert group_of.get(moved) == gid, (ops, i)

@@ -138,7 +138,8 @@ def accepts_storage(shape, strides, contract):
     if contract[0] == "dense":
         return dense
     if contract[0] == "rows":
-        # SkinnyKernel._rows2d: preserve the one leading dimension between its row and column groups.
+        # (a row-group contract, declared by no generator since the skinny skeleton retired): one leading dimension
+        # preserved between the row and column groups
         nrow = contract[1]
         if len(shape) <= 1 or len(shape) <= nrow:
             return dense

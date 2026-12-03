@@ -13,18 +13,22 @@ Op kinds and their iteration spaces (axes are named; a composite axis has `parts
   attention_bwd   Q K V O dO L -> dQ dK dV; per-output contract: dQ over k (sum), dK/dV over s
   grouped_einsum  X[s,e] We[x,e,f] -> Y[s,f]; token axis s is routed to the expert axis x by an index
   gather/scatter  index-routed copies (used for MoE combine weights)
+  local_map       an opaque library function (runtime/local_map.py, spec['fn']) run on each unit's shards, as PyTorch's
+                  local_map: the search sees only its shard specs -- the iteration axes it may cut (spec['shard_axes'])
+                  and the projection of the declared axes / contraction onto its tensors -- never its internals
 """
 from __future__ import annotations
 
 import hashlib
 import json
 import math
+import weakref
 from dataclasses import dataclass, field
 from typing import Optional
 
 INNER, CAUSAL, ROUTED = "inner", "causal", "routed"
 ROLES = ("param", "state", "act", "grad", "opt_state", "input")
-KINDS = ("einsum", "rowwise", "elementwise", "attention", "attention_bwd", "grouped_einsum", "gather", "scatter")
+KINDS = ("einsum", "rowwise", "elementwise", "attention", "attention_bwd", "grouped_einsum", "gather", "scatter", "local_map")
 DTYPE_BYTES = {"bf16": 2, "fp16": 2, "fp32": 4, "int32": 4, "int64": 8, "int16": 2}
 
 
@@ -380,6 +384,8 @@ class ParamStorage:
 
 # ----------------------------------------------------------------------------------------------- graph
 class Graph:
+    numerics_version = 0
+
     def __init__(self, name, mesh: Mesh):
         self.name = name
         self.mesh = mesh
@@ -507,10 +513,18 @@ class Graph:
         return self.numel(t) * self.tensors[t].esize
 
     def op_by_name(self, n):
-        for o in self.ops:
-            if o.name == n:
-                return o
-        raise KeyError(n)
+        # a name index of self.ops, rebuilt when the list is replaced or grows (ops are never replaced in place);
+        # the first op of a name, as a scan would find it
+        index = self.__dict__.get("_op_index")
+        if index is None or index[0] is not self.ops or index[1] != len(self.ops):
+            names = {}
+            for o in self.ops:
+                names.setdefault(o.name, o)
+            index = self._op_index = (self.ops, len(self.ops), names)
+        try:
+            return index[2][n]
+        except KeyError:
+            raise KeyError(n) from None
 
     def key(self):
         """Identify graph expressions and storage using stable slots for tensor references."""
@@ -545,6 +559,8 @@ class Graph:
                 semantics = o.kind, o.contract_axes, o.spec
             body.append((o.phase, tuple(slots[t] for t in o.inputs), tuple(slots[t] for t in o.outputs), semantics))
         body.append(tuple(sorted((a.name, a.size, a.parts, tuple(sorted(a.flags)), a.sum_of) for a in self.axes.values())))
+        if self.numerics_version:
+            body.append(("numerics_version", self.numerics_version))
         return hashlib.sha1(json.dumps(body, sort_keys=True, default=str).encode()).hexdigest()[:12]
 
 
@@ -642,7 +658,28 @@ def serial_leaf(g: Graph, op: Op, t: str, x: str) -> str:
     return g.leaf_axes(ta)[0]
 
 
+_LAYOUTS = weakref.WeakKeyDictionary()       # graph -> {(tensor, tiling, role, step, merge_site): Layout | Illegal}
+
+
 def layout_of(g: Graph, tname: str, tiling: Tiling, role: str = "in", step: int = 0, merge_site: str = None) -> Layout:
+    """_layout_of memoized per graph (a fixed graph's projection: serial step programs ask for the same one per step)"""
+    memo = _LAYOUTS.get(g)
+    if memo is None:
+        memo = _LAYOUTS[g] = {}
+    key = (tname, tiling, role, step, merge_site)
+    hit = memo.get(key)
+    if hit is None:
+        try:
+            hit = _layout_of(g, tname, tiling, role, step, merge_site)
+        except Illegal as e:
+            hit = e
+        memo[key] = hit
+    if isinstance(hit, Illegal):
+        raise type(hit)(*hit.args)
+    return hit
+
+
+def _layout_of(g: Graph, tname: str, tiling: Tiling, role: str = "in", step: int = 0, merge_site: str = None) -> Layout:
     """project an op tiling onto one of its tensors.  role: 'in' (required) | 'out' (produced).
     With a mesh-level serial loop (x, c, D, dist): a visiting input is required, at `step`, as the block rotated
     by step // c of x along D; a visiting output that is partial over a mapped contraction (rule 3, steps.py)
@@ -681,6 +718,11 @@ def check_tiling(g: Graph, tiling: Tiling):
         seen_u.add(u)
         if a not in op.iter_axes:
             raise Illegal(f"{op.name}: {a} not an iteration axis")
+        if "shard_axes" in op.spec and a not in op.spec["shard_axes"]:
+            raise Illegal(f"{op.name}: {a} is not a declared shard axis")
+        if op.kind == "scatter" and a == g.tensors[op.inputs[0]].axes[op.spec["dim"]]:
+            if d.kind != "block" or op.spec.get("fn") != "index_copy" or not (op.spec.get("inplace") and op.spec.get("point")):
+                raise Illegal(f"{op.name}: indexed sharding requires a Block-sharded in-place point index_copy")
         ax = g.axes[a]
         if ax.has(INNER) and tiling.level == "mesh":
             raise Illegal(f"{a} is inner")
@@ -747,6 +789,9 @@ def check_tiling(g: Graph, tiling: Tiling):
         for t in op.outputs:
             _project_map(g, t, tiling, "out")
     for u, t in tiling.accept_partial:
+        from autokernel.mesh.semantics import accepts_sum_partial
+        if not accepts_sum_partial(g, op, t):
+            raise Illegal(f"{op.name}: cannot defer a sum through {t}'s rounding boundary")
         if t not in op.linear_in:
             raise Illegal(f"{op.name} is not linear in {t}: cannot defer its merge")
         if tiling.axis_of(u)[0] is not None:

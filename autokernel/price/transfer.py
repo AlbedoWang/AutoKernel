@@ -3,16 +3,21 @@
 Library collectives over a subgroup of n ranks: the machine's NCCL tables were measured over the whole mesh (W ranks);
 for n < W the bandwidth part is scaled by the ring factor ((n-1)/n) / ((W-1)/W) and the fixed latency kept, until
 subgroup tables are profiled.  Message size convention (as in price/leaf.py prim_time): all-gather / all-to-all = the
-bytes each rank ends up holding of the gathered dims, reduce-scatter / all-reduce = the bytes each rank holds before.
+bytes each rank ends up holding of the gathered dims, reduce-scatter / all-reduce = the bytes each rank holds before,
+all-to-all / permute = the bytes of each rank's own shard (the buffer all_to_all_single exchanges).
 On a 1-D mesh every library transfer is priced exactly as the per-dim reshard's prim_time (tests/unit/test_search.py).
 Point-to-point patterns (ring shift, cross-dim moves) and copy-engine / SM-copy movers are priced from the volume the
 busiest rank receives.
 """
 from __future__ import annotations
 
+import math
+
 from autokernel.mesh.ir import Graph, alloc_bytes
+from autokernel.mesh.regions import intersect, nbytes, owned
 from autokernel.mesh.transfer import Transfer
-from autokernel.price.leaf import EW_EFF, _leading_axis
+from autokernel.price.leaf import _leading_axis
+from autokernel.price.leaf_tables import stream_time
 
 NCCL_OF = dict(all_gather="nccl_all_gather", reduce_scatter="nccl_reduce_scatter", all_reduce="nccl_all_reduce",
                all_to_all="nccl_all_to_all", permute="nccl_all_to_all", dispatch="nccl_all_to_all",
@@ -31,7 +36,7 @@ def local_view_time(frag, m):
     nbytes = math.prod(shape) * DTYPE_BYTES[dtype]
     def rank_time(view):
         copies = math.prod(len(rs) for rs in view["region"]["runs"]) if view["region"] and not view["zero"] else 1
-        return (1 if view["zero"] else 2) * nbytes / (m.memories["hbm"].peak * EW_EFF) + copies * m.launch("graph")
+        return stream_time(m, (1 if view["zero"] else 2) * nbytes) + copies * m.launch("graph")
     return max(map(rank_time, args["views"]))
 
 
@@ -95,6 +100,29 @@ def _axis_of(tr: Transfer, side):
     return None
 
 
+def _zigzag_all_to_all_repack(g, tr, m):
+    """HBM traffic and launches of the region copies in the general NCCL exchange."""
+    copies = [0] * g.mesh.world
+    moved = [0] * g.mesh.world
+    for move in tr.moves:
+        size = nbytes(g, tr.tensor, move.region)
+        runs = math.prod(len(spans) for _, spans in move.region)
+        for rank in (move.src, move.dst):
+            moved[rank] += size
+            copies[rank] += runs
+    for rank in range(g.mesh.world):
+        own = intersect(owned(g, tr.src, rank), owned(g, tr.dst, rank))
+        if own is not None:
+            runs = math.prod(len(spans) for _, spans in own)
+            # RegionCopy takes a view for one run per axis. Disjoint self
+            # pieces are packed into scratch before they are written back.
+            passes = 1 if runs == 1 else 2
+            moved[rank] += passes * nbytes(g, tr.tensor, own)
+            copies[rank] += passes * runs
+    launch = m.launch("graph")
+    return max(stream_time(m, 2 * size) + calls * launch for size, calls in zip(moved, copies, strict=True))
+
+
 def lib_time(g: Graph, tr: Transfer, m) -> float:
     """seconds of a transfer executed by a library collective over its group (graph mode)"""
     if tr.identity:
@@ -106,23 +134,27 @@ def lib_time(g: Graph, tr: Transfer, m) -> float:
         held = held_bytes(g, tr)
     if tr.merge and tr.merge != "sum":
         # gather of the (O, m, l) states + a rescale pass (the per-dim reshard's local_merge)
-        return mover_time(m, "nccl_all_gather", held + held // 64 * 2, n) + held / (m.memories["hbm"].peak * EW_EFF) + m.launch("graph")
+        return mover_time(m, "nccl_all_gather", held + held // 64 * 2, n) + stream_time(m, held) + m.launch("graph")
     if tr.pattern in P2P_PATTERNS:
         vol = tr.max_bytes_in(g)
         eq = vol * n / max(1, n - 1)                       # the all-to-all moving the same volume into each rank
         t = mover_time(m, "nccl_all_to_all", eq, n)
-        return t + (2 * held / (m.memories["hbm"].peak * EW_EFF) + m.launch("graph") if tr.pattern == "general" else 0.0)
+        return t + (stream_time(m, 2 * held) + m.launch("graph") if tr.pattern == "general" else 0.0)
     name = NCCL_OF.get(tr.pattern, "nccl_all_gather")
     if name not in m.movers:
         name = "nccl_all_gather"
+    if tr.pattern in ("all_to_all", "permute"):
+        held //= n                                         # each rank exchanges its own shard of the group's tensor
     t = mover_time(m, name, held // 2 if tr.pattern == "permute" else held, n)      # block <-> zigzag moves half
     # library collectives shard the leading dim in rank blocks: a non-leading sharded axis, a zigzag Dist, an
     # all-to-all or a permute costs a re-pack copy of the full local result (or of the input)
     lead = _leading_axis(g, tr.tensor)
     ax = None if tr.pattern == "all_to_all" else (_axis_of(tr, "src") if tr.pattern == "all_gather" else _axis_of(tr, "dst"))
     dists = {st.dist.kind for lay in (tr.src, tr.dst) for u in tr.group for st in [lay.state(u)] if st.kind == "S"}
+    if tr.pattern == "all_to_all" and len(g.mesh.dims) == 1 and "zigzag" in dists:
+        return t + _zigzag_all_to_all_repack(g, tr, m)
     if tr.pattern in ("all_to_all", "permute") or (ax and ax != lead) or "zigzag" in dists:
-        t += 2 * held / (m.memories["hbm"].peak * EW_EFF) + m.launch("graph")
+        t += stream_time(m, 2 * held) + m.launch("graph")
     return t
 
 
@@ -144,7 +176,7 @@ def copy_time(g: Graph, tr: Transfer, m, mover="ce", chunks=1) -> float:
                 tot += mv.time(b, bidir=True) if mv is not None else b / 3.5e11
         worst = max(worst, tot)
     if tr.merge:
-        worst += held_bytes(g, tr) / (m.memories["hbm"].peak * EW_EFF) + m.launch("graph")    # the receiver's merge pass
+        worst += stream_time(m, held_bytes(g, tr)) + m.launch("graph")    # the receiver's merge pass
     return worst
 
 

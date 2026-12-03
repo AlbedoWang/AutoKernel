@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import itertools
 import math
+from collections import defaultdict
 from dataclasses import asdict, dataclass, field
 
 
@@ -212,9 +213,10 @@ def _check_members(bodies):
         _check_unit_body(body.spec if isinstance(body, SpecBody) else body.P)
 
 
-def build_program(bodies, edges, nprog, tasks_per_cta=1, time_of=None, sched="static"):
-    """bodies: [Body] in execution order; edges: [(producer index, consumer index, tensor)] (tensor written by the
-    producer, read by the consumer, both tile programs on this GPU).  Returns (Program, makespan)."""
+def build_program(bodies, edges, nprog, tasks_per_cta=1, time_of=None, sched="static", dependency_cache=None):
+    """bodies: [Body] in execution order; edges: [(producer index, consumer index, tensor[, consumer's name])] (tensor
+    written by the producer, read by the consumer -- under its own name, an e-graph class of the producer's output,
+    when one is given -- both tile programs on this GPU).  Returns (Program, makespan)."""
     _check_members(bodies)
     if len({b.threads for b in bodies}) != 1:
         raise ValueError("persistent program bodies must use the same CTA thread count")
@@ -227,25 +229,39 @@ def build_program(bodies, edges, nprog, tasks_per_cta=1, time_of=None, sched="st
             of[bi].append(len(tasks) - 1)
     ev, need = {}, []
     reads = [b._reads if isinstance(b, SpecBody) else _load_views(b.P) for b in bodies]
-    for A, B, t in edges:
+    for A, B, t, *read_as in edges:
+        tc = read_as[0] if read_as else t
         ba, bb = bodies[A], bodies[B]
         axes = ba.axes_of(t)
-        views = (bb.axes_of(t),) if reads[B] is None else reads[B].get(t, ())
+        views = (bb.axes_of(tc),) if reads[B] is None else reads[B].get(tc, ())
         if not views:
             continue
         shape = tuple(ba.sizes[a] for a in axes)
         if any(tuple(bb.sizes[a] for a in view) != shape for view in views):
             raise ValueError(f"{t}: producer storage {axes} and consumer views {views} have different shapes")
-        for ib in of[B]:
-            tb = tasks[ib]
-            if ba.split or reads[B] is None:
+        def unit_range(i):
+            return range(tasks[i].u0, tasks[i].u1)
+
+        before = tuple(unit_range(i) for i in of[A])
+        after = tuple(unit_range(i) for i in of[B])
+        key = (id(ba), id(bb), t, tc, before, after)
+        rows = dependency_cache.get(key) if dependency_cache is not None else None
+        if rows is None:
+            if ba.split or reads[B] is None or t in getattr(ba, "spec", {}).get("point_stores", {}):
                 # Split bodies use the last arriver. Legacy specs record only one input view.
-                deps = frozenset(of[A])
+                rows = [tuple(range(len(before)))] * len(after)
             else:
-                in_boxes = [box for view in views for box in _boxes(bb, range(tb.u0, tb.u1), view, bb.sizes)]
-                deps = frozenset(ia for ia in of[A]
-                                 if any(_intersect(x, y) for x in _boxes(ba, range(tasks[ia].u0, tasks[ia].u1), axes, ba.sizes)
-                                        for y in in_boxes))
+                writes = [_boxes(ba, units, axes, ba.sizes) for units in before]
+                rows = []
+                for units in after:
+                    boxes = [box for view in views for box in _boxes(bb, units, view, bb.sizes)]
+                    rows.append(tuple(i for i, write in enumerate(writes)
+                                      if any(_intersect(x, y) for x in write for y in boxes)))
+            if dependency_cache is not None:
+                dependency_cache[key] = rows
+        for ib, row in zip(of[B], rows, strict=True):
+            tb = tasks[ib]
+            deps = frozenset(of[A][i] for i in row)
             if not deps:
                 continue
             if deps not in ev:
@@ -301,13 +317,53 @@ def list_schedule(tasks, need, P, time_of):
     return lists, max(done.values()) if done else 0.0
 
 
-def chain_edges(bodies):
-    """edges between consecutive bodies of a chain: every output of an earlier body read by a later one"""
+def _elide_local_waits(prog):
+    """The static task loop already synchronizes a CTA before it starts its next task."""
+    owners = {i: c for c, row in enumerate(prog.lists) for i in row}
+    writers = [set() for _ in prog.need]
+    for i, task in enumerate(prog.tasks):
+        for e in task.signal:
+            writers[e].add(owners[i])
+    live = set()
+    for i, task in enumerate(prog.tasks):
+        task.wait = [(e, n) for e, n in task.wait if writers[e] != {owners[i]}]
+        live.update(e for e, _ in task.wait)
+    ids = {e: i for i, e in enumerate(sorted(live))}
+    for task in prog.tasks:
+        task.wait = [(ids[e], n) for e, n in task.wait]
+        task.signal = {ids[e] for e in task.signal if e in ids}
+    prog.need = [prog.need[e] for e in ids]
+    prog.n_events = len(ids)
+
+
+def affine_schedule(prog):
+    """A static, event-free schedule whose unit ranges are affine in the CTA index."""
+    if prog.sched != "static" or prog.n_events or not prog.lists:
+        return ()
+    rows = [tuple(prog.tasks[i] for i in row) for row in prog.lists]
+    if any(len(row) != len(rows[0]) or any(t.wait or t.signal or t.wait_remote for t in row) for row in rows):
+        return ()
+    steps = []
+    for tasks in zip(*rows):
+        first = tasks[0]
+        stride = tasks[1].u0 - first.u0 if len(tasks) > 1 else 0
+        count = first.u1 - first.u0
+        if any(t.body != first.body or t.u0 != first.u0 + c * stride or t.u1 != t.u0 + count
+               for c, t in enumerate(tasks)):
+            return ()
+        steps.append((first.body, first.u0, stride, count))
+    return tuple(steps)
+
+
+def chain_edges(bodies, value=lambda t: t):
+    """edges between consecutive bodies of a chain: every output of an earlier body read by a later one (value: a
+    tensor's value -- its e-graph class: a producer writes one of the class's sources, a consumer reads the class)"""
     out = []
     for (i, a), (j, b) in itertools.combinations(enumerate(bodies), 2):
         for t in a.outputs:
-            if t in b.inputs:
-                out.append((i, j, t))
+            for u in b.inputs:
+                if value(t) == value(u):
+                    out.append((i, j, t) if t == u else (i, j, t, u))
     return out
 
 
@@ -333,122 +389,214 @@ def member_spec(c):
     return e.codegen[1]
 
 
-def add_program_columns(p, sol, machine, nprog=132, max_members=8, seen=None):
-    """column generation: chains of the current solution's general-engine windows that run back to back
-    (adjacent segments, local boundaries, every member edge layout-identical) become program columns when their list-
-    scheduled makespan beats the members' separate times.  Returns the number of new columns."""
+def add_local_program_columns(p, machine, max_members=8):
+    """Construct local static regions from the full candidate pool before the first solve."""
+    from collections import defaultdict
+    from time import perf_counter
+
     from autokernel.codegen.program import _check_unit_body
-    from autokernel.kernel.lower_plan import lower_plan
-    from autokernel.mesh.ir import Illegal
-    from autokernel.search.export import rename_tensors
+    from autokernel.mesh.ir import Illegal, Unsupported
+    from autokernel.search.mesh_problem import _refresh_transfers
 
-    seen = seen if seen is not None else getattr(p, "_prog_seen", set())
-    p._prog_seen = seen
-    progs = getattr(p, "programs", None)
-    if progs is None:
-        progs = p.programs = []
-    chosen = sorted({i for i in sol["pick"].values()}, key=lambda i: p.cands[i].seg)
-    launch = machine.launch("graph") if hasattr(machine, "launch") else 3e-6
-    pos = {n: k for k, n in enumerate(p.seq)}
-    log = p.__dict__.setdefault("_prog_log", [])
-    runs, cur = [], []
-    for i in chosen:
-        c = p.cands[i]
-        generated = getattr(c, "provider", "lib") == "gen"
-        sp = member_spec(c) if generated else None
-        why = ("not generated" if not generated else "not general engine" if sp is None
-               else "boundary modes" if any(v for v in (c.modes or {}).values())
-               else "optimizer state" if p.g.op_by_name(c.op).phase == "opt"
-               else "unconstructed member" if c.frag is None else None)
-        if why is None:
-            try:
-                _check_unit_body(sp)
-            except Illegal as error:
-                why = str(error)
-        if why:
-            log.append(f"{'+'.join(getattr(c, 'window', (c.op,)))}: {why}")
-            if len(cur) > 1:
-                runs.append(cur)
-            cur = []
+    if not {"event_hop", "task_dispatch"} <= machine.syncs.keys():
+        raise Unsupported("local program search requires measured event_hop and task_dispatch")
+    dispatch = machine.syncs["task_dispatch"].latency
+    hop = machine.syncs["event_hop"].latency
+    launch = machine.launch("graph")
+    from autokernel.search.repeated import CandidateOccurrence
+
+    # A program's members run back to back: every segment between its first and last member holds a member or an op
+    # that never runs with them -- one whose every class a member makes (a class has one selected source: milp
+    # avail <= 1; e-graph alternatives sit between the specification's ops).
+    g = p.g
+    owner = {q: c for c, qs in g.extraction.sources.items() for q in qs} if g.extraction is not None else {}
+    multi = {c for c, qs in g.extraction.sources.items() if len(qs) > 1} if g.extraction is not None else set()
+    at = {s: n for n, s in p.pos.items()}
+    made_memo = {}
+
+    def made(n):
+        if n not in made_memo:
+            made_memo[n] = frozenset(owner.get(t, t) for t in g.op_by_name(n).outputs)
+        return made_memo[n]
+
+    def skippable(s, classes):
+        cs = made(at[s])
+        return bool(cs) and cs <= classes
+
+    starts, last, classes_of, bodies = defaultdict(list), {}, {}, {}
+    for i, c in enumerate(p.cands):
+        # programs are built on a cluster's representative candidates and replicated to its other occurrences
+        # (_replicate), whose fragments name the representative's tensors
+        if (isinstance(c, CandidateOccurrence) or c.frag is None or c.frag.body.impl != "gen" or c.modes or c.edges
+                or c.prefetched or p.phase_of_seg[c.seg] != "fwd"):
             continue
-        if cur:
-            prev = p.cands[cur[-1]]
-            last_seg = max(pos[o] for o in prev.window)
-            # every tensor an earlier member writes and this one reads: the same layout (no transfer inside a program)
-            shared = [t for r in cur for t in p.cands[r].outs if t in c.ins]
-            same = all(str(c.ins[t]) == str(next(p.cands[r].outs[t] for r in cur if t in p.cands[r].outs)) for t in shared)
-            gap = [o for o in p.seq[last_seg + 1:min(pos[o] for o in c.window)]]
-            if gap or not shared or not same or p.phase_of_seg[c.seg] != p.phase_of_seg[prev.seg] or len(cur) >= max_members:
-                log.append(f"{'+'.join(prev.window)} | {'+'.join(c.window)}: " + ("ops between " + str(gap) if gap else
-                           "no edge" if not shared else "layout differs" if not same else "max members"))
-                if len(cur) > 1:
-                    runs.append(cur)
-                cur = []
-        cur.append(i)
-    if len(cur) > 1:
-        runs.append(cur)
-    new = 0
+        positions = sorted(p.pos[n] for n in c.window)
+        classes = frozenset().union(*(made(n) for n in c.window))
+        if any(at[x] not in c.window and not skippable(x, classes) for x in range(positions[0], positions[-1] + 1)):
+            continue
+        sp = member_spec(c)
+        if sp is None:
+            continue
+        try:
+            _check_unit_body(sp)
+        except Illegal:
+            continue
+        starts[positions[0], sp["threads"]].append(i)
+        last[i], classes_of[i] = positions[-1], classes
+        body = bodies[i] = SpecBody(c.op, sp, tuple(sp["inputs"]), tuple(sp["outputs"]))
+        entry = c.kernel
+        if entry is not None and entry.plan is not None:
+            from autokernel.kernel.lower_plan import lower_plan
+            views = _load_views(lower_plan(entry.plan))
+            ren = getattr(entry, "rename", None) or {}
+            # An address-changing restriction requires a conservative dependency on the whole producer.
+            if {ren.get(n, n) for n in views} == set(sp["inputs"]) and all(
+                    tuple(v) == (tuple(sp["geom"]["in_axes"][ren.get(n, n)]),) for n, v in views.items()):
+                from autokernel.kernel.expr import Restrict
+                if not any(isinstance(node, Restrict) for node in entry.plan.kg.nodes()):
+                    body._reads = {ren.get(n, n): v for n, v in views.items()}
+
+    successors_memo = {}
+
+    def successors(i):
+        """members that can run right after member i: their first segment follows i's last one, with only ops that
+        run with neither of them in between"""
+        if i not in successors_memo:
+            out, threads = [], bodies[i].threads
+            for x in range(last[i] + 1, len(p.seq)):
+                out += [j for j in starts.get((x, threads), ())
+                        if all(skippable(y, classes_of[i] | classes_of[j]) for y in range(last[i] + 1, x))]
+                if not made(at[x]) & multi:
+                    break                              # (no later member's classes include this op's)
+            successors_memo[i] = out
+        return successors_memo[i]
+
+    def by_value(ports):
+        """a candidate's ports keyed by value (a producer's output names one source of its class)"""
+        return {owner.get(t, t): lay for t, lay in ports.items()}
+
+    def extend(run, ins, outs):
+        if len(run) > 1:
+            yield run
+        if len(run) == max_members:
+            return
+        for i in successors(run[-1]):
+            c_ins, c_outs = by_value(p.cands[i].ins), by_value(p.cands[i].outs)
+            shared = outs.keys() & c_ins.keys()
+            if (not shared or outs.keys() & c_outs.keys() or ins.keys() & c_outs.keys()
+                    or any(outs[t].per_unit != c_ins[t].per_unit for t in shared)
+                    or any(ins[t] != c_ins[t] for t in ins.keys() & c_ins.keys())):
+                continue
+            yield from extend((*run, i), {**ins, **{t: lay for t, lay in c_ins.items() if t not in outs}},
+                              {**outs, **c_outs})
+
+    runs = [run for i in bodies for run in extend((i,), by_value(p.cands[i].ins), by_value(p.cands[i].outs))]
+    cache = {}
+
+    def make(run):
+        bs = [bodies[i] for i in run]
+        grid = min(machine.gpu.sms, max(b.units for b in bs))
+        times = [max(0, p.cands[i].time - launch) for i in run]
+        prog, _ = build_program(bs, chain_edges(bs, lambda t: owner.get(t, t)), grid, dependency_cache=cache,
+                                time_of=lambda t: times[t.body] * (t.u1 - t.u0) / bs[t.body].units)
+        _elide_local_waits(prog)
+        # Conservative first-stage estimate: bodies do not overlap yet. Only remove proven launch boundaries.
+        direct = bool(affine_schedule(prog))
+        overhead = 0.0 if direct else max(
+            sum(dispatch + hop * bool(prog.tasks[i].wait) for i in row) for row in prog.lists)
+        return prog, sum(times) + launch * (1 + bool(prog.n_events)) + overhead, direct
+
+    p.programs = []
+    occurrences = _occurrences(p)
+    samples = []
+    direct_count = 0
     for run in runs:
-        key = tuple(run)
-        if key in seen:
-            continue
-        seen.add(key)
-        bodies = []
-        for i in run:
-            c = p.cands[i]
-            sp = member_spec(c)
-            body = SpecBody(c.window[0], sp, tuple(sp["inputs"]), tuple(sp["outputs"]))
-            entry = getattr(c, "kernel", None)
-            if getattr(entry, "plan", None) is not None:
-                program = lower_plan(entry.plan)
-                rename = getattr(entry, "rename", None)
-                if rename:
-                    program = rename_tensors(program, rename)
-                body._reads = _load_views(program)
-            bodies.append(body)
-        edges = [(a, b, t) for a, b, t in chain_edges(bodies)
-                 if str(p.cands[run[a]].outs.get(t)) == str(p.cands[run[b]].ins.get(t))]
-        times = [max(0.0, p.cands[i].time - launch) for i in run]
-
-        def time_of(t, bodies=bodies, times=times):
-            # a member launched alone runs ceil(units / nprog) units back to back per CTA in its time: one unit's time
-            b = bodies[t.body]
-            return times[t.body] * (t.u1 - t.u0) / max(1, math.ceil(b.units / nprog))
+        st = perf_counter()
         try:
-            prog, makespan = build_program(bodies, edges, nprog, time_of=time_of, sched="queue")
-        except ValueError as ex:
-            log.append(f"{[p.cands[i].window for i in run]}: {ex}")
-            continue
-        price = makespan + launch
-        separate = sum(p.cands[i].time for i in run)
-        log.append(f"{[p.cands[i].window for i in run]}: separate {separate * 1e6:.1f} us, program {price * 1e6:.1f} us")
-        if price >= separate:
-            continue
-        from autokernel.mesh.frag import LibCall, op_frag
-        from autokernel.search.mesh_problem import Cand, _refresh_transfers
-        members = tuple(p.cands[i].frag for i in run)
-        tilings = {n: t for f in members for n, t in dict(f.body.args)["tilings"]}
-        ops = tuple(n for f in members for n in f.key)
-        try:
-            frag = op_frag(p.g, ops, tilings, {}, LibCall("program", (("members", members), ("program", program_to_json(prog)))))
-        except Illegal as error:
-            log.append(f"{ops}: {error}")
-            continue
-        first = p.cands[run[0]]
-        candidate = Cand(first.op, first.tiling, first.seg, price,
-                         {v.tensor: v.layout for v in frag.ins}, {v.tensor: v.layout for v in frag.outs},
-                         {b.name: b.bytes for b in frag.buffers if b.name in {v.tensor for v in frag.outs}},
-                         cover_tilings={n: t for n, t in tilings.items() if n != first.op}, frag=frag)
-        candidate.provider, candidate.window = "program", ops
-        idx = len(p.cands)
-        p.cands.append(candidate)
-        for n in ops:
-            p.by_op[n].append(idx)
-        progs.append(ProgCand(key, idx, makespan, tuple(dict(f.body.args)["anchor"] for f in members)))
-        new += 1
-    if new:
+            prog, price, direct = make(run)
+            _register_program(p, run, prog, price, occurrences)
+            direct_count += direct
+        except (ValueError, Illegal):
+            pass
+        samples.append(perf_counter() - st)
+        if len(samples) == 32:
+            estimate = max(samples) * len(runs)
+            print(f"program census: {len(runs)} regions, {len(samples)} samples, max-sample projection {estimate:.1f}s",
+                  flush=True)
+    if p.programs:
         _refresh_transfers(p)
-    return new
+    print(f"local program regions: {len(runs)} proposed, {len(p.programs)} constructed "
+          f"({direct_count} affine), no beam truncation", flush=True)
+    return len(p.programs)
+
+
+def _register_program(p, run, prog, price, occurrences):
+    from autokernel.mesh.frag import LibCall, op_frag
+    from autokernel.search.mesh_problem import Cand
+
+    members = tuple(p.cands[i].frag for i in run)
+    tilings = {n: t for f in members for n, t in dict(f.body.args)["tilings"]}
+    ops = tuple(n for f in members for n in f.key)
+    frag = op_frag(p.g, ops, tilings, {}, LibCall("program", (("members", members), ("program", program_to_json(prog)))))
+    first = p.cands[run[0]]
+    out_bytes = {port.tensor: 0 for port in frag.outs}
+    out_bytes.update((b.name, b.bytes) for b in frag.buffers if b.name in out_bytes)
+    candidate = Cand(first.op, first.tiling, first.seg, price, {v.tensor: v.layout for v in frag.ins},
+                     {v.tensor: v.layout for v in frag.outs}, out_bytes,
+                     cover_tilings={n: t for n, t in tilings.items() if n != first.op}, frag=frag)
+    candidate.provider, candidate.window = "program", ops
+    idx = len(p.cands)
+    p.cands.append(candidate)
+    if hasattr(p, "hbm_service"):
+        p.hbm_service.append(min(price, sum(p.hbm_service[i] for i in run)))
+    for n in ops:
+        p.by_op[n].append(idx)
+    anchors = tuple(dict(f.body.args)["anchor"] for f in members)
+    p.programs.append(ProgCand(tuple(run), idx, prog.makespan, anchors))
+    _replicate(p, run, idx, prog.makespan, anchors, occurrences)
+
+
+def _occurrences(p):
+    """id(representative candidate) -> [(index, occurrence)] of its cluster's other occurrences"""
+    from autokernel.search.repeated import CandidateOccurrence
+
+    out = defaultdict(list)
+    for k, c in enumerate(p.cands):
+        if isinstance(c, CandidateOccurrence):
+            out[id(c.template)].append((k, c))
+    return out
+
+
+def _replicate(p, run, idx, makespan, anchors, occurrences):
+    """The program column `idx` over representative candidates `run`, repeated in every other occurrence of their
+    cluster (search/repeated.py): one occurrence per set of member occurrences that lie the same number of segments
+    from their representatives (the members run back to back, as the representatives do) and whose tensor bindings
+    agree, sharing the representative's decision variable."""
+    from autokernel.search.repeated import CandidateOccurrence
+
+    if not all(hasattr(p.cands[i], "repeat_key") for i in run):
+        return
+    p.cands[idx].repeat_key = idx
+    for k0, first in occurrences[id(p.cands[run[0]])]:
+        names, chosen = dict(first.names), [(k0, first)]
+        moved = first.seg - p.cands[run[0]].seg
+        for i in run[1:]:
+            match = next(((k, o) for k, o in occurrences[id(p.cands[i])]
+                          if o.seg - p.cands[i].seg == moved
+                          and all(names.get(a, b) == b for a, b in o.names.items())), None)
+            if match is None:
+                break
+            names.update(match[1].names)
+            chosen.append(match)
+        else:
+            occurrence = CandidateOccurrence(p.cands[idx], names, first.seg)
+            j = len(p.cands)
+            p.cands.append(occurrence)
+            if hasattr(p, "hbm_service"):
+                p.hbm_service.append(min(occurrence.time, sum(p.hbm_service[k] for k, _ in chosen)))
+            for n in occurrence.window:
+                p.by_op[n].append(j)
+            p.programs.append(ProgCand(tuple(k for k, _ in chosen), j, makespan, tuple(names.get(a, a) for a in anchors)))
 
 
 def program_to_json(prog):

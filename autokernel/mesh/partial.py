@@ -127,6 +127,15 @@ def is_plain_sum(g: Graph, op: Op, t: str, axis: str) -> bool:
     return merge_label(g, op, t, axis) == "sum"
 
 
+def _prefix_statistics(g, op):
+    """The declared FP32 normalizer of a library prefix softmax with runtime query coordinates."""
+    if (op.kind != "attention" or not op.spec.get("position_mask") or "key_position_start" not in op.spec
+            or op.spec.get("norm", "softmax") != "softmax" or op.spec.get("score_parts") or op.spec.get("softcap")):
+        return ()
+    stats = tuple(op.spec.get("stats", ()))
+    return stats if len(stats) == 1 and stats[0] in op.outputs and g.tensors[stats[0]].dtype == "fp32" else ()
+
+
 def coupled_stat(g: Graph, t: str):
     """the log-sum-exp statistic an lse partial of tensor t merges with: None when t is itself the statistic (its
     producer lists it in spec.stats, or a logsumexp op: folded alone); for an attention output O, its producer's L --
@@ -134,7 +143,7 @@ def coupled_stat(g: Graph, t: str):
     prod = next((o for o in g.ops if t in o.outputs), None)
     if prod is None:
         raise NotImplementedError(f"{t}: an lse partial with no producer")
-    stats = tuple(prod.stats)
+    stats = tuple(prod.stats) or _prefix_statistics(g, prod)
     if t in stats:
         return None
     if len(stats) != 1:
@@ -154,11 +163,9 @@ def _statistic_layout(g, tensor, layout):
 
 
 def stat_dims(g: Graph, t: str, L: str):
-    """positions of the statistic L's axes among t's (L's axes must be a subsequence of t's)"""
+    """positions of the statistic L's axes among t's, in L's order (L's axes are a subset of t's, in any order: the
+    merges align L to t by these positions, runtime/merge._align)"""
     ta, la = g.tensors[t].axes, g.tensors[L].axes
     if not set(la) <= set(ta):
         raise NotImplementedError(f"{L} {la} is not a sub-tensor of {t} {ta}")
-    pos = [ta.index(a) for a in la]
-    if pos != sorted(pos):
-        raise NotImplementedError(f"{L} {la}: axes not in {t}'s order {ta}")
-    return pos
+    return [ta.index(a) for a in la]

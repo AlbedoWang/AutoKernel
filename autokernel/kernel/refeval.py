@@ -3,9 +3,11 @@ offsets, overrides of node values (the simulator substitutes live reduces), rand
 equivalence check used by the rewrite system."""
 from __future__ import annotations
 
+import math
+
 import numpy as np
 
-from autokernel.kernel.expr import Binary, Concat, Const, Expr, Mask, Reduce, Restrict, Tensor, Unary, axes_of, walk
+from autokernel.kernel.expr import Cast, Binary, Concat, Const, Expr, Mask, Reduce, Restrict, Tensor, Unary, axes_of, walk
 
 
 def _unary(fn, x):
@@ -31,6 +33,14 @@ def _unary(fn, x):
         return x / (1.0 + np.exp(-x))
     if fn == "tanh":
         return np.tanh(x)
+    if fn == "relu":
+        return np.maximum(x, 0.0)
+    if fn == "erf":
+        return np.vectorize(math.erf)(x)
+    if fn == "cos":
+        return np.cos(x)
+    if fn == "sin":
+        return np.sin(x)
     raise KeyError(fn)
 
 
@@ -61,6 +71,18 @@ def positions(mp, n, offset=0, dtype=np.int64):
         C, W, dev = int(mp[1]), int(mp[2]), int(mp[3])
         return np.where(idx < C, dev * C + idx, (2 * W - 1 - dev) * C + (idx - C))
     raise ValueError(mp)
+
+
+def round_float(x, target):
+    x = np.asarray(x, dtype=np.float32)
+    if target == "fp16":
+        with np.errstate(over="ignore"):
+            return x.astype(np.float16).astype(np.float32)
+    if target == "bf16":
+        bits = x.view(np.uint32)
+        rounded = ((bits + np.uint32(0x7fff) + ((bits >> 16) & 1)) & np.uint32(0xffff0000)).view(np.float32)
+        return np.where(np.isfinite(x), rounded, x)
+    return x
 
 
 def evaluate(expr, env, order, dtype=np.float64, overrides=None, pos_offset=None, cache=None, sizes=None, pos_index=None):
@@ -97,6 +119,8 @@ def evaluate(expr, env, order, dtype=np.float64, overrides=None, pos_offset=None
         elif isinstance(e, Unary):
             with np.errstate(invalid="ignore", over="ignore", divide="ignore"):
                 v = _unary(e.fn, rec(e.x))
+        elif isinstance(e, Cast):
+            v = round_float(rec(e.x), e.dst_dtype).astype(dtype)
         elif isinstance(e, Reduce):
             x = rec(e.x)
             d = order.index(e.axis)
@@ -140,6 +164,11 @@ def evaluate(expr, env, order, dtype=np.float64, overrides=None, pos_offset=None
             pieces = [np.broadcast_to(p_, tuple(p_.shape[d] if d == ia else n for d, n in enumerate(shape)))
                       for p_ in pieces]
             v = np.concatenate(pieces, axis=ia)
+        elif isinstance(e, Restrict) and e.part is None:
+            # a point read: index offset of the axis, kept as a size-1 dimension of the global order
+            index = [slice(None)] * len(order)
+            index[order.index(e.axis)] = slice(e.offset, e.offset + 1)
+            v = np.asarray(rec(e.x), dtype=dtype)[tuple(index)]
         elif isinstance(e, Restrict):
             ia, ip = order.index(e.axis), order.index(e.part)
             x = np.asarray(rec(e.x), dtype=dtype)
@@ -206,12 +235,22 @@ def rel_err(a, b):
     return float(np.max(np.abs(a - b)) / den) if a.size else 0.0
 
 
+def _logit_inputs(target):
+    """the inputs scaled up in the stress environment: those under an exp (the attention logits' operands)"""
+    from autokernel.kernel.expr import Tensor, Unary, walk
+    out = set()
+    for n in walk([target]):
+        if isinstance(n, Unary) and n.fn in ("exp", "exp2"):
+            for m in walk([n.x]):
+                if isinstance(m, Tensor):
+                    out.add(m.name)
+    return out
+
+
 def equivalent(roots_a, roots_b, inputs, sizes, order, seeds=(0, 1, 2), tol64=1e-9, tol32=1e-3):
     """(fp64 equal within tol64 on normal and stress inputs, fp32 stable on stress inputs within tol32).
     roots are name -> Expr dicts with the same keys; mask rows/cols get full-size positions."""
-    from autokernel.kernel.variants_gen import _logit_inputs
-
-    logits = set().union(*(_logit_inputs(root, inputs) for root in roots_a.values()))
+    logits = set().union(*(_logit_inputs(root) for root in roots_a.values()))
     scales = {name: 30.0 if name in logits else 1.0 for name in inputs}
     indices = {}
     for root in roots_a.values():

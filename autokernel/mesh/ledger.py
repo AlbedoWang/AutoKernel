@@ -12,6 +12,16 @@ def live_segments(buffer, place, nseg):
     raise Illegal(f"{buffer.name}: invalid buffer lifetime {buffer.live}")
 
 
+def peer_outputs(frag):
+    """The outputs a fragment declares in a peer-accessed space (a multicast store's destination, mesh/frag.py): the
+    runtime allocates them for the whole step (live_segments above, runtime/alloc PEER_SPACES), not from the producing
+    segment to the last reader as an ordinary produced tensor"""
+    if frag is None:
+        return frozenset()
+    outs = {p.tensor for p in frag.outs}
+    return frozenset(b.name for b in frag.buffers if b.name in outs and b.space in ("symm", "mc", "flags"))
+
+
 def workspace_key(frag, name):
     """The saved runtime cache owner, or None for a per-task allocation. Names distinguish an owner's buffers."""
     owner = dict(dict(frag.body.args).get("shared", ())).get(name)

@@ -1,9 +1,9 @@
 """How one derived transfer is executed: a single decision per edge.
 
-  mover       nccl | ce | sm_copy | push | pull | mc  who moves the bytes (library collective, copy engine, SM copy
+  mover       nccl | ce | sm_copy | push | pull | mc | l2  who moves the bytes (library collective, copy engine, SM copy
                                                       kernel, the producing kernel writing out, the consuming kernel
                                                       reading in, NVLink multicast: the consumer's reduce-load of every
-                                                      rank's copy / the producer's store into every rank's copy)
+                                                      rank's copy / the producer's store into every rank's copy, local L2 prefetch)
   gran        tensor | step | tile                   synchronization granularity (whole tensor; per chunk / ring step;
                                                       per tile inside a kernel)
   route       owner | neighbor                       a ring block fetched from its owner or from the previous holder
@@ -118,6 +118,7 @@ def merge_sites(mover, gran, step_partial):
 REALIZATION_KINDS = {
     "lib": Real("nccl", "tensor"),
     "async": Real("nccl", "tensor", depth=1),
+    "prefetch": Real("l2", "tensor", depth=1),
     "copy_ce": Real("ce", "tensor"),
     "copy_sm": Real("sm_copy", "tensor"),
     "fused_consumer:stream_lib": Real("ce", "step"),               # chunked library GEMM, rows gathered per chunk
@@ -128,6 +129,8 @@ REALIZATION_KINDS = {
     "fused_consumer:remote_read": Real("pull", "tensor", merge_site="consumer"),
     "lamport": Real("push", "tensor", merge_site="consumer", handshake="lamport"),
     "lamport_ag": Real("sm_copy", "tensor", handshake="lamport"),
+    "lamport_a2a": Real("sm_copy", "tensor", handshake="lamport"),
+    "lamport_merge": Real("sm_copy", "tensor", handshake="lamport"),
     "fused_consumer:mc": Real("mc", "tensor", merge_site="consumer"),
     "fused_producer:mc": Real("mc", "tensor"),
 }
@@ -138,4 +141,5 @@ def from_realization(kind: str, depth: int = 0, chunks: int = 1, deferred: bool 
     if kind == "fused_consumer:remote_read" and mode == "lamport":
         kind = "lamport"
     r = REALIZATION_KINDS[kind] if kind != "ident" else Real("nccl", "tensor")
-    return Real(r.mover, r.gran, r.route, r.merge_site, depth if kind == "async" else 0, chunks, deferred, r.handshake)
+    return Real(r.mover, r.gran, r.route, r.merge_site, depth if kind in ("async", "prefetch") else 0,
+                chunks, deferred, r.handshake)

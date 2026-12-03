@@ -278,6 +278,24 @@ def check_coverage(g: Graph, tr: Transfer):
     del names
 
 
+def _rank_block_all_to_all(g: Graph, tr: Transfer):
+    """Physical split dimensions and whether rank blocks are contiguous at the receiver."""
+    from autokernel.mesh.shapes import axis_dim, tile_shape
+
+    if tr.pattern != "all_to_all" or len(g.mesh.dims) != 1 or len(tr.group) != 1 or tr.embed or tr.merge_dims:
+        return None
+    u, = tr.group
+    source, target = tr.src.state(u), tr.dst.state(u)
+    if any(st.kind != "S" or st.dist.kind != "block" or st.dist.rot for st in (source, target)):
+        return None
+    send_dim = axis_dim(g, tr.tensor, target.axis)
+    recv_dim = axis_dim(g, tr.tensor, source.axis)
+    direct_recv = all(n == 1 for n in tile_shape(g, tr.dst)[:recv_dim])
+    if direct_recv or all(n == 1 for n in tile_shape(g, tr.src)[:send_dim]):
+        return send_dim, recv_dim, direct_recv
+    return None
+
+
 def execution_spec(g: Graph, tr: Transfer, rank: int, program=None):
     """Freeze one rank's library path, region copies and scratch shapes before runtime binding."""
     import math
@@ -314,9 +332,11 @@ def execution_spec(g: Graph, tr: Transfer, rank: int, program=None):
     couple = coupled_stat(g, tr.src.tensor) if lse else None
     lib = tr.pattern in ("all_gather", "reduce_scatter", "all_reduce") and not lse and all(
         st.kind != "S" or st.dist.kind == "block" for lay in (tr.src, tr.dst) for _, st in lay.per_unit)
+    blocks = _rank_block_all_to_all(g, tr)
+    direct_recv = blocks is not None and blocks[2]
     spec = dict(group=program.group, ranks=grp, embed_off=False,
-                merge=bool(tr.merge_dims), lse=lse, couple=couple, lib=lib,
-                own=(region_copy(src, own), region_copy(dst, own)) if own is not None else None)
+                merge=bool(tr.merge_dims), lse=lse, couple=couple, lib=lib or blocks is not None,
+                own=(region_copy(src, own), region_copy(dst, own)) if own is not None and not direct_recv else None)
     allocations = []
     dtype = g.tensors[tr.tensor].dtype
 
@@ -333,7 +353,9 @@ def execution_spec(g: Graph, tr: Transfer, rank: int, program=None):
     def copies(tile, regions):
         return tuple(tuple(region_copy(tile, region) for region in regions[q]) if q != rank else () for q in grp)
 
-    if lib and tr.pattern == "all_gather":
+    if direct_recv:
+        alloc("send", tile_shape(g, tr.src))
+    elif lib and tr.pattern == "all_gather":
         spec["parts"] = tuple(region_copy(dst, region) for (region,) in recv.values())
         alloc("source", tile_shape(g, tr.src))
         alloc("exchange", (len(grp), *tile_shape(g, tr.src)))
@@ -343,17 +365,21 @@ def execution_spec(g: Graph, tr: Transfer, rank: int, program=None):
     elif not lib:
         spec["send"], spec["recv"] = copies(src, send), copies(dst, recv)
         spec["send_n"], spec["recv_n"] = counts(spec["send"]), counts(spec["recv"])
-        alloc("send", (sum(spec["send_n"]),))
-        alloc("recv", (sum(spec["recv_n"]),))
+        if blocks is not None:
+            # This space also fits the rank-ordered receive, including the self block.
+            alloc("exchange", (sum(spec["send_n"]) + sum(spec["recv_n"]),))
+        else:
+            alloc("send", (sum(spec["send_n"]),))
+            alloc("recv", (sum(spec["recv_n"]),))
         packed("own", spec["own"][0] if own is not None else None)
-    pieces = ([spec["own"][1]] if own is not None else []) + [rc for ps in spec.get("recv", ()) for rc in ps]
+    pieces = ([spec["own"][1]] if spec["own"] is not None else []) + [rc for ps in spec.get("recv", ()) for rc in ps]
     size = max((math.prod(rc["shape"]) for rc in pieces), default=0)
     if couple:
         keep = set(g.tensors[couple].axes)
         leaves = keep | {lf for ax in keep for lf in g.leaf_axes(ax)}
         spec["pos"] = tuple(stat_dims(g, tr.tensor, couple))
         spec["broadcast_stat"] = any(st.kind == "S" and st.axis not in leaves for _, st in tr.src.per_unit)
-        stat_src, stat_dst = (tuple((ax, ranges) for ax, ranges in tile if ax in keep) for tile in (src, dst))
+        stat_src, stat_dst = (tuple((ax, dict(tile)[ax]) for ax in g.tensors[couple].axes) for tile in (src, dst))
         stat_own, stat_send, stat_recv = regions(couple)
         spec["lsend"], spec["lrecv"] = copies(stat_src, stat_send), copies(stat_dst, stat_recv)
         spec["lsend_n"], spec["lrecv_n"] = counts(spec["lsend"]), counts(spec["lrecv"])

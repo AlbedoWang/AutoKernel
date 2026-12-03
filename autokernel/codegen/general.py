@@ -24,14 +24,16 @@ from __future__ import annotations
 
 import hashlib
 import math
+import re
 import os
 from dataclasses import replace
 
-from autokernel.codegen.fold import fold_sum_stmt, g_fn, max_expr, merge_max_stmts, merge_sum_stmt, scale_expr
+from autokernel.codegen.fold import fold_sum_stmt, g_fn, max_expr, scale_expr
 from autokernel.codegen.mma_sync import HELPERS as MMA_SYNC_HELPERS, emit_stage as emit_mma_sync
 from autokernel.codegen.fragment import emit as emit_fragment
-from autokernel.codegen import softmax, wgmma
-from autokernel.codegen.selection import select, vector_width
+from autokernel.codegen import fmha, softmax, wgmma
+from autokernel.codegen.pointwise import partition_threads, store_tiles
+from autokernel.codegen.selection import REG_WORDS, hoist_trips, region_domain, select, vector_width
 from autokernel.kernel.kir import DTYPE_BYTES
 from autokernel.kernel.tir import KProg, TStage, TStmt
 from autokernel.mesh.ir import Unsupported
@@ -46,13 +48,21 @@ class EngineError(ValueError):
     pass
 
 
+# exp and the logistic forms use the SFU intrinsics the hand-written generators use (relative error ~1e-6, far below the
+# bf16 rounding of every stored value; G1 checks each kernel against fp64): the libm forms cost several times the
+# instructions on the hot path of normalizations, gated activations and online softmax
 UNARY_C = {
-    "exp": "expf({0})", "exp2": "exp2f({0})", "log": "logf({0})", "log2": "log2f({0})", "sqrt": "sqrtf({0})",
-    "rsqrt": "rsqrtf({0})", "inv": "(1.0f / ({0}))", "neg": "(-({0}))", "sigmoid": "(1.0f / (1.0f + expf(-({0}))))",
-    "silu": "(({0}) / (1.0f + expf(-({0}))))", "tanh": "tanhf({0})",
+    "exp": "__expf({0})", "exp2": "exp2f({0})", "log": "logf({0})", "log2": "log2f({0})", "sqrt": "sqrtf({0})",
+    "rsqrt": "rsqrtf({0})", "inv": "(1.0f / ({0}))", "neg": "(-({0}))",
+    "sigmoid": "__fdividef(1.0f, 1.0f + __expf(-({0})))",
+    "silu": "__fdividef(({0}), 1.0f + __expf(-({0})))", "tanh": "tanhf({0})",
+    "cast_fp32": "(float)({0})", "cast_bf16": "__bfloat162float(__float2bfloat16_rn({0}))",
+    "cast_fp16": "__half2float(__float2half_rn({0}))",
+    "relu": "fmaxf(({0}), 0.0f)", "erf": "erff({0})", "cos": "cosf({0})", "sin": "sinf({0})",
 }
 BINARY_C = {"add": "({0} + {1})", "sub": "({0} - {1})", "mul": "({0} * {1})", "div": "({0} / {1})",
             "eq": "(({0}) == ({1}) ? 1.0f : 0.0f)"}
+ROUNDED_BINARY_C = {"add": "__fadd_rn({0}, {1})", "sub": "__fsub_rn({0}, {1})", "mul": "__fmul_rn({0}, {1})"}
 
 
 def _scale_delta(old, new):
@@ -143,6 +153,13 @@ class Emitter:
         self.groups = {id(flat[start]): flat[start:end] for start, end in self.selection.groups}
         self.registers = set(self.selection.registers)
         self.inline_loads = {flat[i].out.name: flat[i] for i in self.selection.loads}
+        self.carried = {name: (steps, width) for name, steps, width in self.selection.carried}
+        self.widths = {id(flat[i]): width for i, width in self.selection.widths}
+        self.reuse = {name: source for name, source, _, _ in self.selection.reuse}
+        self.raw_held = {source: (steps, width) for _, source, steps, width in self.selection.reuse}
+        self.held_row = None            # a row reduction's steps per row while it is emitted (held-register index)
+        values = {st.out.name: st.out for st in flat if st.out is not None}
+        self.aliases = {name: (values[src], dict(ren)) for name, src, ren in self.selection.aliases}
         self.storage, self.src_modes, self.dst_modes = {}, {}, {}
         self.progress_tiles = {}
         for st in flat:
@@ -177,6 +194,7 @@ class Emitter:
         self.shape = self.selection.shapes
         self.consts = {}                # const TVal name -> literal
         self.reg_refs = {}              # references within the selected vector tile's lane loop
+        self.loop_rel = {}              # axis -> (C offset of the current serial chunk within its loop, chunk size)
         self.top = self.selection.arena_words
         self.scratch = self.selection.scratch
         self.smem = self.selection.smem
@@ -186,6 +204,7 @@ class Emitter:
         self.nmask = 0
         self.position_regions = []      # (logical axis, base slot, interval count)
         self.lamport = set()            # inputs read through the Lamport exchange (slot chosen once per launch)
+        self.lamport_late = set()       # one-round exchanges can advance their launch counter after their last use
         self.split_axis = P.split[0] if P.split else None
 
     # ------------------------------------------------------------------------------------------- layout
@@ -249,10 +268,22 @@ class Emitter:
         """C expression reading value v at the current coordinates (c_<axis>, or coord overrides)"""
         if coord is None and v.name in self.reg_refs:
             return self.reg_refs[v.name]
+        if v.name in self.aliases:                # a load of elements an earlier load holds: read it, axes renamed
+            source, rename = self.aliases[v.name]
+            return self.ref(source, {rename.get(a, a): (coord or {}).get(a, "c_" + a) for a in v.axes})
         if v.name in self.consts:
             return self.lit(self.consts[v.name])
         st = self.strides(v)
-        idx = " + ".join(f"{(coord or {}).get(a, 'c_' + a)} * {st[a]}" for a in v.axes) or "0"
+
+        def at(a):
+            base = (coord or {}).get(a, "c_" + a)
+            loop = self.loop_rel.get(a)
+            # a value materialized outside a serial loop over a (wider than the loop's chunk) is read at the
+            # chunk's offset within it: c_<a> is chunk-local
+            if loop is not None and self.shape[v.name].get(a, 0) > loop[1]:
+                return f"({loop[0]} + {base})"
+            return base
+        idx = " + ".join(f"{at(a)} * {st[a]}" for a in v.axes) or "0"
         return self.linear_ref(v, idx)
 
     def linear_ref(self, v, index):
@@ -268,9 +299,57 @@ class Emitter:
         return f"{float(x)!r}f"
 
     # ------------------------------------------------------------------------------------------- statements
+    def _t0_chain(self, stmts, k):
+        """The run of T0 EW statements from stmts[k] that one element loop computes with no barrier between them: one
+        output domain (axes and extents, so each thread holds the same elements in every statement), every read of a
+        value the run writes at that domain (the element the same thread wrote), and no write to shared memory that
+        a thread of the run reads at another element (a broadcast read)."""
+        def eligible(st):
+            o = st.out
+            return (self.tiles[id(st)] == "T0" and st.op == "EW" and st.attr.get("fn") != "mask"
+                    and id(st) not in self.groups and id(st) not in self.fused_epilogues
+                    and not self.fragments.get(id(st)) and o.name in self.off and o.name not in self.reg_refs
+                    and o.name not in self.aliases and o.name not in self.consts)
+
+        def domain(v):
+            return {a: self.shape[v.name][a] for a in v.axes}
+
+        def slot(v):
+            return self.off[v.name], self.off[v.name] + -(-self.n(v) * DTYPE_BYTES[v.dtype] // 4)
+
+        def overlaps(s, t):
+            return s[0] < t[1] and t[0] < s[1]
+        first = stmts[k]
+        if not eligible(first):
+            return [first]
+        axes, dom = first.out.axes, domain(first.out)
+        run, written, broadcast, slots = [], set(), [], []
+        for st in stmts[k:]:
+            if not eligible(st) or st.out.axes != axes or domain(st.out) != dom:
+                break
+            reads = []
+            for a in st.args:
+                same = a.name not in self.consts and set(a.axes) == set(axes) and domain(a) == dom
+                if a.name in written and not same:
+                    break
+                if not same and a.name in self.off and a.name not in self.reg_refs and a.name not in self.aliases:
+                    reads.append(slot(a))
+            else:
+                out = slot(st.out)
+                if any(overlaps(out, t) for t in broadcast + reads) or any(
+                        overlaps(r, t) for r in reads for t in slots):
+                    break
+                run.append(st)
+                written.add(st.out.name)
+                slots.append(out)
+                broadcast += reads
+                continue
+            break
+        return run or [first]
+
     def stmts(self, stmts, ctx, ind):
         skip = 0
-        for st in stmts:
+        for k, st in enumerate(stmts):
             if skip:
                 skip -= 1
                 continue
@@ -283,17 +362,140 @@ class Emitter:
                 continue
             group = self.groups.get(id(st))
             if group:
-                self.vector_ew(group, ctx, ind)
-                if group[-1].op != "RED":
-                    self.sync(ind)
+                if group[0].op == "EW":
+                    self.vector_ew(group, ctx, ind)
+                    if group[-1].op != "RED" and self.region_shares(group):
+                        self.sync(ind)
+                else:
+                    self.pointwise_stores(group, ctx, ind)
                 skip = len(group) - 1
                 continue
             if self.tiles[id(st)] not in ("T0", "T4") or (self.tiles[id(st)] == "T4" and st.op not in ("LOAD", "EW", "RED", "STORE")):
                 raise EngineError(f"no emitter for instruction tile {self.tiles[id(st)]}")
+            run = self._t0_chain(stmts, k) if self.tiles[id(st)] == "T0" and st.op == "EW" else [st]
+            if len(run) > 1:
+                bodies = [self.ew_body(s, ctx) for s in run]
+                self.elem_loop(st.out.axes, self.shape[st.out.name], ind, lambda j: [body(j) for body in bodies])
+                self.sync(ind)
+                skip = len(run) - 1
+                continue
             getattr(self, "s_" + st.op)(st, ctx, ind)
 
     def s_CONST(self, st, ctx, ind):
         self.consts[st.out.name] = st.attr["value"]
+
+    def pointwise_stores(self, group, ctx, ind):
+        tiles = store_tiles(self.P, group, REG_WORDS)
+        partitions = partition_threads(tiles, self.nt)
+        offset = 0
+        for k, tile in enumerate(tiles):
+            width, lane = tile.width, tile.lane
+            if partitions:
+                end = offset + partitions[k]
+                self.emit(f"if (threadIdx.x >= {offset} && threadIdx.x < {end}) {{", ind)
+                self.emit(f"const int i = (threadIdx.x - {offset}) * {width};", ind + 1)
+                self.emit(f"if (i < {tile.elements}) {{", ind + 1)
+                offset = end
+                ind += 1
+            else:
+                self.emit(f"for (int i = threadIdx.x * {width}; i < {tile.elements}; i += {self.nt * width}) {{", ind)
+            self.emit("int r_ = i;", ind + 1)
+            for axis, lo, hi in reversed(tile.ranges):
+                name = "base_lane" if axis == lane else f"c_{axis}"
+                self.emit(f"const int {name} = r_ % {hi - lo} + {lo}; r_ /= {hi - lo};", ind + 1)
+
+            def coordinate(driver, offset, v=""):
+                base = "0" if driver is None else f"(base_lane{v})" if driver == lane else f"c_{driver}"
+                return f"({base} + ({offset}))"
+
+            refs = {}
+            exchange = None
+            incoming = sorted(enumerate(tile.steps), key=lambda entry: entry[1][0] != "LAMPORT")
+            for index, (op, data) in incoming:
+                name = f"x_{index}"
+                if op == "CONST":
+                    refs[index] = self.lit(data)
+                    continue
+                if op not in ("LOAD", "LAMPORT"):
+                    continue
+                tensor, coords, vector = data
+                boundary = self.kg.inputs[tensor]
+                src = f"reinterpret_cast<const {DT[boundary.dtype]}*>(p.in[{self.inputs.index(tensor)}])"
+
+                def address(v=""):
+                    stride = 1
+                    terms = []
+                    for physical, (driver, origin, delta) in reversed(tuple(zip(boundary.axes, coords, strict=True))):
+                        base = f"{self.offset_var(origin, ctx)} + " if origin is not None else ""
+                        terms.append(f"((long long)({base}{coordinate(driver, delta, v)})) * {stride}LL")
+                        stride *= self.sizes[physical]
+                    return " + ".join(terms) or "0"
+
+                if vector:
+                    native = 16 // DTYPE_BYTES[boundary.dtype]
+                    self.emit(f"const auto* src_{index} = {src} + ({address()});", ind + 1)
+                    self.emit(f"uint4 {name}[{width // native}];", ind + 1)
+                    for chunk in range(width // native):
+                        self.emit(f"{name}[{chunk}] = ak_ld16(src_{index} + {chunk * native});", ind + 1)
+                    if op == "LAMPORT":
+                        i = self.inputs.index(tensor)
+                        self.lamport.add(i)
+                        self.lamport_late.add(i)
+                        self.emit(f"const AkSrc& sr = p.src[{i}]; const long long slot = lam_slot_{i}, N = sr.blk;", ind + 1)
+                        self.emit(f"const long long gi = {address()}; unsigned short* box_ = (unsigned short*)sr.flags;", ind + 1)
+                        self.lamport_publish(f"{name}[0]", ind + 1)
+                        exchange = name
+                        refs[index] = "s_[v]"
+                        continue
+                    refs[index] = (f"ak_ld(reinterpret_cast<const {DT[boundary.dtype]}*>(&{name}[v / {native}]),"
+                                   f" v % {native})")
+                    continue
+                if any(driver == lane for driver, _, _ in coords):
+                    self.emit(f"float {name}[{width}];", ind + 1)
+                    self.emit("#pragma unroll", ind + 1)
+                    self.emit(f"for (int w = 0; w < {width}; ++w) {name}[w] = ak_ld({src}, {address(' + w')});", ind + 1)
+                    refs[index] = f"{name}[v]"
+                else:
+                    self.emit(f"const float {name} = ak_ld({src}, {address()});", ind + 1)
+                    refs[index] = name
+
+            if exchange:
+                self.lamport_receive(f"{exchange}[0]", ind + 1, late_rearm=True)
+            for si, _ in enumerate(tile.writes):
+                self.emit(f"float result_{si}[{width}];", ind + 1)
+            self.emit("#pragma unroll", ind + 1)
+            self.emit(f"for (int v = 0; v < {width}; ++v) {{", ind + 1)
+            for index, (op, data) in enumerate(tile.steps):
+                if op == "EW":
+                    fn, args = data
+                    formula = BINARY_C[fn] if len(args) == 2 else UNARY_C[fn]
+                    if self.kg.numerics_version:
+                        formula = ROUNDED_BINARY_C.get(fn, formula)
+                    expr = formula.format(*(refs[arg] for arg in args))
+                    refs[index] = f"x_{index}"
+                    self.emit(f"const float {refs[index]} = {expr};", ind + 2)
+            for si, (_, result, _) in enumerate(tile.writes):
+                self.emit(f"result_{si}[v] = {refs[result]};", ind + 2)
+            self.emit("}", ind + 1)
+            for si, (store, _, contiguous) in enumerate(tile.writes):
+                if contiguous:
+                    self.vector_store(store, f"result_{si}", width, lane, ctx, ind + 1)
+                else:
+                    tensor = store.attr["tensor"]
+                    dtype = self.kg.dtypes.get(tensor, "bf16")
+                    dst = f"reinterpret_cast<{DT[dtype]}*>(p.out[{self.outputs.index(tensor)}])"
+                    self.emit("#pragma unroll", ind + 1)
+                    self.emit(f"for (int w = 0; w < {width}; ++w) {{", ind + 1)
+                    self.emit(f"const int c_{lane} = base_lane + w;", ind + 2)
+                    self.emit(f"ak_st({dst}, {self._store_index(store, ctx)}, result_{si}[w]);", ind + 2)
+                    self.emit("}", ind + 1)
+            if exchange:
+                # A peer cannot use slot n+2 until it has received our contribution for n+1.
+                self.lamport_rearm(ind + 1)
+            self.emit("}", ind)
+            if partitions:
+                ind -= 1
+                self.emit("}", ind)
 
     def _global_index(self, st, ctx, lane=None, *, omit=None):
         """Address an I/O statement using its logical coordinates and physical storage strides."""
@@ -307,6 +509,15 @@ class Emitter:
                 terms.append(f"(long long)({self._physical_coordinate(st, axis, ctx, coord)}) * {stride}LL")
             stride *= self.sizes[physical]
         return " + ".join(reversed(terms)) or "0"
+
+    def _store_index(self, st, ctx, lane=None):
+        flat = self._global_index(st, ctx, lane=lane)
+        if "point" not in st.attr:
+            return flat
+        index, axis, inner = st.attr["point"]
+        slot = f"ak_slot_{self.inputs.index(index)}"
+        extent = self.sizes[axis]
+        return f"((({flat}) / {inner}LL) * {extent}LL + {slot}) * {inner}LL + ({flat}) % {inner}LL"
 
     def _physical_coordinate(self, st, axis, ctx, coord=None):
         index = self.offset_var(axis, ctx)
@@ -340,7 +551,8 @@ class Emitter:
             n = self.shape[value.name][a]
             self.emit(f"const int c_{a} = r_ % {n}; r_ /= {n};", ind + 1)
         if mover != "peer":
-            self.emit(f"const long long gi = {self._global_index(st, ctx)};", ind + 1)
+            addr = self._global_index(st, ctx) if load else self._store_index(st, ctx)
+            self.emit(f"const long long gi = {addr};", ind + 1)
         if load:
             read = "ak::multimem_load_bf16x8" if mover == "mc_reduce" else "ak_ld16"
             address = (self._peer_read_address(st, ctx, dt, ind + 1) if mover == "peer"
@@ -356,10 +568,13 @@ class Emitter:
             self.emit(f"{write}(reinterpret_cast<{dt}*>({ptr}) + gi, q);", ind + 1)
         self.emit("}", ind)
         if mover == "mc_store":
-            self.emit("ak::fence_proxy_alias(); ak::fence_acq_rel_sys();", ind)
+            # the multicast stores reach every rank before the step's barrier: each thread orders its own (proxy), the
+            # CTA barrier gathers them, one system-scope fence covers them all (cumulativity) -- a fence per thread
+            # waited out the NVLink round trip 128 times per CTA (c3 M128: 247 us for an 19 us kernel)
+            self.emit("ak::fence_proxy_alias(); __syncthreads(); if (threadIdx.x == 0) ak::fence_acq_rel_sys();", ind)
 
     def s_LOAD(self, st, ctx, ind):
-        if st.out.name in self.inline_loads:
+        if st.out.name in self.inline_loads or st.out.name in self.aliases:
             return
         o = st.out
         name = st.attr["tensor"]
@@ -375,12 +590,15 @@ class Emitter:
         mode = st.attr["mover"]
         row = axes[0] if axes else None
         if mode == "lamport":
-            # one-shot Lamport all-reduce of a partial input (ew.py's 3-slot protocol): every element of my partial is
+            # one-shot Lamport all-reduce of a partial input (the 3-slot protocol): every element of my partial is
             # pushed into every peer's slot (bf16, -0.0 = empty), the peers' are polled in mine (bounded, ERR), summed;
             # the slot two ahead is re-armed.  src: flags -> my slot buffer [3][n][N], peer -> the peers' buffers,
             # epoch -> per-CTA call counters (slot = count mod 3, advanced once per launch), blk -> N, n, self
             gidx = " + ".join(f"(long long)({self.offset_var(a, ctx)} + c_{a}) * {gst[a]}LL" for a in axes) or "0"
             self.lamport.add(i)
+            if self.tiles[id(st)] == "T4":
+                self.lamport_vectors(st, i, gidx, ind)
+                return
 
             def body(j):
                 self.emit(f"const AkSrc& sr = p.src[{i}]; const long long gi = {gidx}; const long long N = sr.blk;", j)
@@ -403,7 +621,7 @@ class Emitter:
             self.elem_loop(o.axes, self.shape[o.name], ind, body)
             self.sync(ind)
             return
-        if self.tiles[id(st)] == "T4":
+        if self.tiles[id(st)] == "T4" and mode != "peer_sum":       # (a remote-read sum has its own vector form below)
             self.vector_io(st, ctx, ind)
             self.sync(ind)
             return
@@ -423,6 +641,9 @@ class Emitter:
         if mode == "peer_sum":
             # a partial input summed over the group's copies (a fused all-reduce: the remote-read hook)
             gidx = " + ".join(f"(long long)({self.offset_var(a, ctx)} + c_{a}) * {gst[a]}LL" for a in axes) or "0"
+            if self.tiles[id(st)] == "T4" and bt.dtype == "bf16":
+                self.peer_sum_vectors(st, i, gidx, ind)
+                return
 
             def body(j):
                 self.emit(f"const AkSrc& sr = p.src[{i}]; {DT[o.dtype]} acc_ = 0;", j)
@@ -441,6 +662,126 @@ class Emitter:
             def body(j):
                 self.emit(f"{self.ref(o)} = ak_ld(({dt}*)p.in[{i}], {gidx});", j)
         self.elem_loop(o.axes, self.shape[o.name], ind, body)
+        self.sync(ind)
+
+    def lamport_vectors(self, st, i, gidx, ind):
+        """The Lamport exchange of a partial input in 16-byte vectors (the 3-slot protocol): every
+        vector of my partial this CTA reads is pushed into every peer's slot first (one exchange latency per launch),
+        then each vector's sources are read together, the ones still holding the sentinel (-0.0) re-read until all have
+        arrived (bounded: ERR), the slot two launches ahead re-armed, and the vector summed in rank order (every rank
+        sums alike: the replicated result is the same on every rank).  The sum is materialized as the fp32 value."""
+        o = st.out
+        lane = o.axes[-1]
+        shp = self.shape[o.name]
+        n = math.prod(shp[a] for a in o.axes)
+        one_round = n // 8 <= self.nt and not self.P.stages and not self.P.split
+        if one_round:
+            self.lamport_late.add(i)
+
+        def coords(j):
+            self.emit("int r_ = v_ * 8;", j)
+            for a in reversed(o.axes):
+                self.emit(f"const int c_{a} = r_ % {shp[a]}; r_ /= {shp[a]};", j)
+            self.emit("(void)r_;", j)
+        self.emit("{", ind)
+        b = ind + 1
+        self.emit(f"const AkSrc& sr = p.src[{i}]; const long long N = sr.blk; const long long slot = lam_slot_{i};", b)
+        self.emit("const __nv_bfloat16* own_ = reinterpret_cast<const __nv_bfloat16*>(p.in[%d]);" % i, b)
+        self.emit("unsigned short* box_ = (unsigned short*)sr.flags;", b)
+        self.emit(f"for (int v_ = threadIdx.x; v_ < {n // 8}; v_ += {self.nt}) {{", b)
+        coords(b + 1)
+        self.emit(f"const long long gi = {gidx};", b + 1)
+        self.emit("const uint4 own_q = ak_ld16(own_ + gi);", b + 1)
+        self.lamport_publish("own_q", b + 1)
+        if not one_round:
+            # Multi-round tiles still publish every vector before any poll.
+            self.emit("}", b)
+            self.emit(f"for (int v_ = threadIdx.x; v_ < {n // 8}; v_ += {self.nt}) {{", b)
+            coords(b + 1)
+            self.emit(f"const long long gi = {gidx};", b + 1)
+        self.lamport_receive("own_q" if one_round else "ak_ld16(own_ + gi)", b + 1)
+        for v in range(8):
+            self.emit(f"{self.ref(o, {lane: f'(c_{lane} + {v})'})} = s_[{v}];", b + 1)
+        self.emit("}", b)
+        self.emit("}", ind)
+        self.sync(ind)
+
+    def lamport_publish(self, own, ind):
+        """Send a vector with the -0 sentinel stripped from its wire representation."""
+        self.emit(f"uint4 q = {own}; unsigned* w_ = reinterpret_cast<unsigned*>(&q);", ind)
+        self.emit("#pragma unroll", ind)
+        self.emit("for (int k = 0; k < 4; ++k) {", ind)
+        self.emit("  if ((w_[k] & 0xffffu) == 0x8000u) w_[k] &= 0xffff0000u;", ind)
+        self.emit("  if ((w_[k] >> 16) == 0x8000u) w_[k] &= 0x0000ffffu;", ind)
+        self.emit("}", ind)
+        self.emit("for (int pj = 0; pj < sr.n; ++pj) if (pj != sr.self)", ind)
+        self.emit("  ak_st16((__nv_bfloat16*)sr.peer[pj] + (slot * sr.n + sr.self) * N + gi, q);", ind)
+
+    def lamport_receive(self, own, ind, *, late_rearm=False):
+        """Poll the same 3 slots, re-arm the safe slot and keep rank-order sums in registers (one vector per rank of
+        the mesh)."""
+        W = self.kg.world
+        self.emit(f"uint4 q_[{W}];", ind)
+        self.emit("#pragma unroll", ind)
+        self.emit(f"for (int pj = 0; pj < {W}; ++pj) if (pj < sr.n)", ind)
+        self.emit(f"  q_[pj] = pj == sr.self ? {own} : ak_ldv16(box_ + (slot * sr.n + pj) * N + gi);", ind)
+        self.emit("for (long long c_ = 0; ; ++c_) {", ind)
+        self.emit("bool hole = false;", ind + 1)
+        self.emit("#pragma unroll", ind + 1)
+        self.emit(f"for (int pj = 0; pj < {W}; ++pj) if (pj < sr.n && pj != sr.self && ak_lam_hole(q_[pj])) {{", ind + 1)
+        if late_rearm:
+            self.emit("  q_[pj] = ak_ldv16(box_ + (slot * sr.n + pj) * N + gi);", ind + 1)
+            self.emit("  hole |= ak_lam_hole(q_[pj]); }", ind + 1)
+        else:
+            self.emit("  hole = true; q_[pj] = ak_ldv16(box_ + (slot * sr.n + pj) * N + gi); }", ind + 1)
+        self.emit("if (!hole) break;", ind + 1)
+        self.emit("if ((c_ & 1023) == 0 && p.err && *(volatile unsigned*)p.err) break;", ind + 1)
+        self.emit("if (c_ > (1LL << 26)) { if (p.err) atomicExch(p.err, 0x10000000u); break; }", ind + 1)
+        self.emit("}", ind)
+        if not late_rearm:
+            self.lamport_rearm(ind)
+        self.emit("float s_[8] = {0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f};", ind)
+        self.emit("#pragma unroll", ind)
+        self.emit(f"for (int pj = 0; pj < {W}; ++pj) if (pj < sr.n) {{", ind)
+        self.emit("  const __nv_bfloat16* h_ = reinterpret_cast<const __nv_bfloat16*>(&q_[pj]);", ind)
+        self.emit("  #pragma unroll", ind)
+        self.emit("  for (int k = 0; k < 8; ++k) s_[k] += __bfloat162float(h_[k]); }", ind)
+
+    def lamport_rearm(self, ind):
+        self.emit("for (int pj = 0; pj < sr.n; ++pj) if (pj != sr.self)", ind)
+        self.emit("  ak_st16((__nv_bfloat16*)box_ + (((slot + 2) % 3) * sr.n + pj) * N + gi, "
+                  "make_uint4(0x80008000u, 0x80008000u, 0x80008000u, 0x80008000u));", ind)
+
+    def peer_sum_vectors(self, st, i, gidx, ind):
+        """A partial input summed over the group's copies in 16-byte vectors: every copy's vector read together, summed
+        in rank order (the same order on every rank: a replicated result), materialized as the fp32 value."""
+        o = st.out
+        lane = o.axes[-1]
+        shp = self.shape[o.name]
+        n = math.prod(shp[a] for a in o.axes)
+        LW = self.kg.world
+        self.emit("{", ind)
+        b = ind + 1
+        self.emit(f"const AkSrc& sr = p.src[{i}];", b)
+        self.emit(f"for (int v_ = threadIdx.x; v_ < {n // 8}; v_ += {self.nt}) {{", b)
+        self.emit("int r_ = v_ * 8;", b + 1)
+        for a in reversed(o.axes):
+            self.emit(f"const int c_{a} = r_ % {shp[a]}; r_ /= {shp[a]};", b + 1)
+        self.emit("(void)r_;", b + 1)
+        self.emit(f"const long long gi = {gidx};", b + 1)
+        self.emit(f"uint4 q_[{LW}];", b + 1)
+        self.emit("#pragma unroll", b + 1)
+        self.emit(f"for (int pj = 0; pj < {LW}; ++pj) if (pj < sr.n) q_[pj] = ak_ld16((const __nv_bfloat16*)sr.peer[pj] + gi);", b + 1)
+        self.emit("float s_[8] = {0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f};", b + 1)
+        self.emit("#pragma unroll", b + 1)
+        self.emit(f"for (int pj = 0; pj < {LW}; ++pj) if (pj < sr.n) {{", b + 1)
+        self.emit("  const __nv_bfloat16* h_ = reinterpret_cast<const __nv_bfloat16*>(&q_[pj]);", b + 1)
+        self.emit("  #pragma unroll", b + 1)
+        self.emit("  for (int k = 0; k < 8; ++k) s_[k] += __bfloat162float(h_[k]); }", b + 1)
+        for v in range(8):
+            self.emit(f"{self.ref(o, {lane: f'(c_{lane} + {v})'})} = s_[{v}];", b + 1)
+        self.emit("}", b)
+        self.emit("}", ind)
         self.sync(ind)
 
     def wait_copy(self, st, ctx, ind):
@@ -520,38 +861,131 @@ class Emitter:
             axis, part, offset = st.attr["axis"], st.attr["part"], st.attr["offset"]
 
             def body(j):
-                index = f"({self.offset_var(part, ctx)} + c_{part} + {offset})"
+                # (part None: a point read, the one index offset of the axis)
+                index = f"{offset}" if part is None else f"({self.offset_var(part, ctx)} + c_{part} + {offset})"
                 self.emit(f"{self.ref(o)} = {self.ref(st.args[0], {axis: index})};", j)
         elif fn in BINARY_C:
+            binary = BINARY_C[fn]
+            if self.kg.numerics_version and o.dtype == "fp32":
+                # Preserve each declared rounding point through CUDA instruction selection.
+                binary = ROUNDED_BINARY_C.get(fn, binary)
+
             def body(j):
-                self.emit(f"{self.ref(o)} = {BINARY_C[fn].format(self.ref(st.args[0]), self.ref(st.args[1]))};", j)
+                self.emit(f"{self.ref(o)} = {binary.format(self.ref(st.args[0]), self.ref(st.args[1]))};", j)
         else:
             def body(j):
                 self.emit(f"{self.ref(o)} = {UNARY_C[fn].format(self.ref(st.args[0]))};", j)
         return body
 
     def vector_ew(self, group, ctx, ind):
-        """A vector region keeps intermediate expressions in registers, optionally ending in a row reduce."""
+        """A vector region keeps intermediate expressions in registers, optionally ending in a row reduce or in
+        vector stores of its values.  When each thread's share of the tile is a few vectors (selection.hoist_trips),
+        all of its loads are issued before any is consumed (the register-resident form of the ew row kernel)."""
         if group[-1].op == "RED":
             self.row_reduce(group[-1], ctx, ind, group[:-1])
             return
-        o = group[0].out
-        lane = o.axes[-1]
-        width = vector_width(group, self.kg, self.inline_loads)
-        self.emit(f"for (int i = threadIdx.x * {width}; i < {self.n(o)}; i += {self.nt * width}) {{", ind)
-        self.emit("int r_ = i;", ind + 1)
-        for a in reversed(o.axes):
-            coord = "base_lane" if a == lane else f"c_{a}"
-            self.emit(f"const int {coord} = r_ % {self.shape[o.name][a]}; r_ /= {self.shape[o.name][a]};", ind + 1)
+        self.consts.update({st.out.name: st.attr["value"] for st in group if st.op == "CONST"})
+        lane, width, _, _ = self._vector_args(group)
+        o = region_domain(group)
+        n, step = self.n(o), self.nt * width
+        trips = self._hoist(group, n)
+
+        def coordinates(j):
+            self.emit("int r_ = i;", j)
+            for a in reversed(o.axes):
+                coord = "base_lane" if a == lane else f"c_{a}"
+                self.emit(f"const int {coord} = r_ % {self.shape[o.name][a]}; r_ /= {self.shape[o.name][a]};", j)
+        if trips:
+            self.emit("{", ind)
+            self.hoisted_decls(group, trips, ind + 1)
+            for phase in ("load", "compute"):
+                self.emit("#pragma unroll", ind + 1)
+                self.emit(f"for (int it = 0; it < {trips}; ++it) {{", ind + 1)
+                self.emit(f"const int i = (threadIdx.x + it * {self.nt}) * {width};", ind + 2)
+                coordinates(ind + 2)
+                if phase == "load":
+                    self.vector_loads(group, ctx, ind + 2, "it")
+                else:
+                    self.vector_values(group, ctx, ind + 2, slot="it")
+                self.emit("}", ind + 1)
+            self.emit("}", ind)
+            return
+        self.emit(f"for (int i = threadIdx.x * {width}; i < {n}; i += {step}) {{", ind)
+        coordinates(ind + 1)
         self.vector_values(group, ctx, ind + 1)
         self.emit("}", ind)
 
-    def vector_values(self, group, ctx, ind, consume=None):
-        """Print the common lane expressions with vector inputs and scalar broadcasts loaded once."""
-        lane = group[0].out.axes[-1]
-        width = vector_width(group, self.kg, self.inline_loads)
-        produced = {st.out.name for st in group}
-        args = {a.name: a for st in group for a in st.args if a.name not in produced and a.name not in self.consts}
+    def carried_name(self, name):
+        return "CR_" + re.sub(r"\W", "_", name)
+
+    def held_index(self, slot):
+        """a region's step in the held registers: a plain region's unrolled step covers all its rows, a row
+        reduction's step is row * steps_per_row + it"""
+        return f"row * {self.held_row} + {slot}" if self.held_row else slot
+
+    def region_shares(self, group):
+        """whether a vector region exchanges data with other threads through shared memory, or stores (the barrier
+        after it orders those accesses; a region reading only its inline loads and registers and writing registers
+        needs none)"""
+        produced = {st.out.name for st in group if st.op == "EW"}
+        if any(st.op == "STORE" for st in group) or any(n in self.off for n in produced):
+            return True
+        return any(a.name in self.off for st in group if st.op == "EW" for a in st.args
+                   if a.name not in produced and a.name not in self.inline_loads and a.name not in self.carried)
+
+    def _hoist(self, group, lanes):
+        """hoisted steps per thread of the region's vector loop over `lanes` elements (0: step by step)"""
+        lane, width, _, args = self._vector_args(group)
+        chunks = sum(width // (16 // DTYPE_BYTES[self.kg.inputs[self.inline_loads[a.name].attr["tensor"]].dtype])
+                     for a in args.values() if a.name in self.inline_loads and a.name not in self.reuse and lane in a.axes)
+        return hoist_trips(lanes, self.nt, width, chunks)
+
+    def _vector_args(self, group):
+        """(lane, width, EW statements, {name: TVal} read by the lane loop) of a vector region"""
+        ews = [st for st in group if st.op == "EW"]
+        lane = region_domain(group).axes[-1]
+        width = self.widths.get(id(group[0])) or vector_width(group, self.kg, self.inline_loads)
+        produced = {st.out.name for st in ews}
+        args = {a.name: a for st in ews for a in st.args if a.name not in produced and a.name not in self.consts}
+        return lane, width, ews, args
+
+    def _inline_source(self, i, a, lane, ctx, ind):
+        """src_<i>: the inline load's address at the current coordinates; (C type, values per 16 bytes)"""
+        load = self.inline_loads[a.name]
+        name = load.attr["tensor"]
+        dtype = self.kg.inputs[name].dtype
+        dt, nv = DT[dtype], 16 // DTYPE_BYTES[dtype]
+        if load.attr["mover"] == "peer":
+            address = self._peer_read_address(load, ctx, dt, ind, lane=lane, suffix=f"_{i}")
+        else:
+            offset = self._global_index(load, ctx, lane=lane)
+            address = f"reinterpret_cast<const {dt}*>(p.in[{self.inputs.index(name)}]) + {offset}"
+        self.emit(f"const {dt}* src_{i} = {address};", ind)
+        return dt, nv
+
+    def hoisted_decls(self, group, trips, ind):
+        """registers holding every unrolled step's raw vector loads (HQ_<arg>[step][16-byte chunk])"""
+        lane, width, _, args = self._vector_args(group)
+        for i, a in enumerate(args.values()):
+            if a.name in self.inline_loads and a.name not in self.reuse and lane in a.axes:
+                nv = 16 // DTYPE_BYTES[self.kg.inputs[self.inline_loads[a.name].attr["tensor"]].dtype]
+                self.emit(f"uint4 HQ_{i}[{trips}][{width // nv}];", ind)
+
+    def vector_loads(self, group, ctx, ind, slot):
+        """issue one unrolled step's vector loads into the hoisted registers"""
+        lane, width, _, args = self._vector_args(group)
+        for i, a in enumerate(args.values()):
+            if a.name in self.inline_loads and a.name not in self.reuse and lane in a.axes:
+                _, nv = self._inline_source(i, a, lane, ctx, ind)
+                for u in range(width // nv):
+                    self.emit(f"HQ_{i}[{slot}][{u}] = ak_ld16(src_{i} + {u * nv});", ind)
+                    if a.name in self.raw_held:          # a later region reads these elements again
+                        self.emit(f"{self.carried_name(a.name)}[{self.held_index(slot)}][{u}] = HQ_{i}[{slot}][{u}];", ind)
+
+    def vector_values(self, group, ctx, ind, consume=None, slot=None):
+        """Print the common lane expressions with vector inputs and scalar broadcasts loaded once.  slot: the
+        unrolled step whose vector loads were hoisted (vector_loads); the region's STOREs write from registers."""
+        lane, width, ews, args = self._vector_args(group)
         refs = {}
         for i, a in enumerate(args.values()):
             load = self.inline_loads.get(a.name)
@@ -559,25 +993,36 @@ class Emitter:
                 self.emit(f"float4 arg_{i}[{width // 4}];", ind)
                 refs[a.name] = f"reinterpret_cast<const float*>(arg_{i})[v]"
             if load is not None:
-                name = load.attr["tensor"]
-                dtype = self.kg.inputs[name].dtype
-                dt, nv = DT[dtype], 16 // DTYPE_BYTES[dtype]
-                if load.attr["mover"] == "peer":
-                    address = self._peer_read_address(load, ctx, dt, ind, lane=lane, suffix=f"_{i}")
-                else:
-                    offset = self._global_index(load, ctx, lane=lane)
-                    address = f"reinterpret_cast<const {dt}*>(p.in[{self.inputs.index(name)}]) + {offset}"
-                self.emit(f"const {dt}* src_{i} = {address};", ind)
-                if lane in a.axes:
-                    self.emit("#pragma unroll", ind)
-                    self.emit(f"for (int u = 0; u < {width}; u += {nv}) {{", ind)
-                    self.emit(f"const uint4 q = ak_ld16(src_{i} + u);", ind + 1)
-                    self.emit("#pragma unroll", ind + 1)
-                    self.emit(f"for (int v = 0; v < {nv}; ++v) reinterpret_cast<float*>(arg_{i})[u + v] = ak_ld(reinterpret_cast<const {dt}*>(&q), v);", ind + 1)
-                    self.emit("}", ind)
-                else:
+                if lane not in a.axes:
+                    self._inline_source(i, a, lane, ctx, ind)
                     self.emit(f"const float arg_{i} = ak_ld(src_{i}, 0);", ind)
                     refs[a.name] = f"arg_{i}"
+                    continue
+                if a.name in self.reuse:                 # an earlier region's raw loads of these elements
+                    if slot is None:
+                        raise EngineError(f"{a.name}: reused loads read outside their unrolled lane mapping")
+                    dt = DT[self.kg.inputs[load.attr["tensor"]].dtype]
+                    nv = 16 // DTYPE_BYTES[self.kg.inputs[load.attr["tensor"]].dtype]
+                    held = f"{self.carried_name(self.reuse[a.name])}[{self.held_index(slot)}]"
+                    chunk = lambda u, held=held, nv=nv: f"{held}[u / {nv}]"      # noqa: E731
+                elif slot is None:
+                    dt, nv = self._inline_source(i, a, lane, ctx, ind)
+                    chunk = lambda u, i=i: f"ak_ld16(src_{i} + u)"      # noqa: E731
+                else:
+                    dt = DT[self.kg.inputs[load.attr["tensor"]].dtype]
+                    nv = 16 // DTYPE_BYTES[self.kg.inputs[load.attr["tensor"]].dtype]
+                    chunk = lambda u, i=i, nv=nv: f"HQ_{i}[{slot}][u / {nv}]"      # noqa: E731
+                self.emit("#pragma unroll", ind)
+                self.emit(f"for (int u = 0; u < {width}; u += {nv}) {{", ind)
+                self.emit(f"const uint4 q = {chunk(0)};", ind + 1)
+                self.emit("#pragma unroll", ind + 1)
+                self.emit(f"for (int v = 0; v < {nv}; ++v) reinterpret_cast<float*>(arg_{i})[u + v] = ak_ld(reinterpret_cast<const {dt}*>(&q), v);", ind + 1)
+                self.emit("}", ind)
+            elif a.name in self.carried:             # an earlier region's value, held by this thread in registers
+                if slot is None or self.carried[a.name][1] != width:
+                    raise EngineError(f"{a.name}: carried registers read outside their unrolled lane mapping")
+                for u in range(width // 4):
+                    self.emit(f"arg_{i}[{u}] = {self.carried_name(a.name)}[{slot}][{u}];", ind)
             elif lane in a.axes:
                 for u in range(width // 4):
                     ref = self.ref(a, {lane: f"(base_lane + {u * 4})"})
@@ -585,27 +1030,63 @@ class Emitter:
             else:
                 self.emit(f"const float arg_{i} = {self.ref(a)};", ind)
                 refs[a.name] = f"arg_{i}"
-        for i, st in enumerate(group):
-            self.emit(f"float4 result_{i}[{width // 4}];", ind)
-            refs[st.out.name] = f"reinterpret_cast<float*>(result_{i})[v]"
-        bodies = [self.ew_body(st, ctx) for st in group]
+        results, scalar, vector = {}, [], []
+        for i, st in enumerate(ews):
+            if lane in st.out.axes:
+                self.emit(f"float4 result_{i}[{width // 4}];", ind)
+                refs[st.out.name] = f"reinterpret_cast<float*>(result_{i})[v]"
+                vector.append(st)
+            else:
+                self.emit(f"float result_{i};", ind)
+                refs[st.out.name] = f"result_{i}"
+                scalar.append(st)
+            results[st.out.name] = f"result_{i}"
+        previous, self.reg_refs = self.reg_refs, refs
+        for st in scalar:
+            self.ew_body(st, ctx)(ind)
         self.emit("#pragma unroll", ind)
         self.emit(f"for (int v = 0; v < {width}; ++v) {{", ind)
         self.emit(f"const int c_{lane} = base_lane + v;", ind + 1)
-        previous, self.reg_refs = self.reg_refs, refs
-        for body in bodies:
+        for st in vector:
             self.emit("{", ind + 1)
-            body(ind + 2)
+            self.ew_body(st, ctx)(ind + 2)
             self.emit("}", ind + 1)
         if consume is not None:
             consume(ind + 1)
         self.reg_refs = previous
         self.emit("}", ind)
-        for i, st in enumerate(group):
-            if st.out.name not in self.registers:
+        for i, st in enumerate(ews):
+            if st.out.name in self.carried:
+                if slot is None or self.carried[st.out.name][1] != width:
+                    raise EngineError(f"{st.out.name}: carried registers written outside their unrolled lane mapping")
+                for u in range(width // 4):
+                    self.emit(f"{self.carried_name(st.out.name)}[{slot}][{u}] = result_{i}[{u}];", ind)
+            elif st.out.name not in self.registers:
                 for u in range(width // 4):
                     ref = self.ref(st.out, {lane: f"(base_lane + {u * 4})"})
                     self.emit(f"*reinterpret_cast<float4*>(&{ref}) = result_{i}[{u}];", ind)
+        for st in group:
+            if st.op == "STORE":
+                self.vector_store(st, results[st.args[0].name], width, lane, ctx, ind)
+
+    def vector_store(self, st, result, width, lane, ctx, ind):
+        """a region's STORE: its lane vector written from registers (16-byte stores when the width allows)"""
+        name = st.attr["tensor"]
+        dtype = self.kg.dtypes.get(name, "bf16")
+        dt, nv = DT[dtype], 16 // DTYPE_BYTES[dtype]
+        self.emit(f"{{ {dt}* dst = reinterpret_cast<{dt}*>(p.out[{self.outputs.index(name)}]) + "
+                  f"{self._store_index(st, ctx, lane=lane)};", ind)
+        values = f"reinterpret_cast<const float*>({result})"
+        if width % nv == 0:
+            for u in range(0, width, nv):
+                self.emit("{ uint4 q;", ind + 1)
+                self.emit("#pragma unroll", ind + 2)
+                self.emit(f"for (int v = 0; v < {nv}; ++v) ak_st(reinterpret_cast<{dt}*>(&q), v, {values}[{u} + v]);", ind + 2)
+                self.emit(f"ak_st16(dst + {u}, q); }}", ind + 2)
+        else:
+            self.emit("#pragma unroll", ind + 1)
+            self.emit(f"for (int v = 0; v < {width}; ++v) ak_st(dst, v, {values}[v]);", ind + 1)
+        self.emit("}", ind)
 
     def s_RED(self, st, ctx, ind):
         o = st.out
@@ -672,22 +1153,48 @@ class Emitter:
 
         def combine(a, b):
             return f"fmaxf({a}, {b})" if maximum else f"({a} + {b})"
+        held = any(a.name in self.reuse or a.name in self.raw_held for e in expressions if e.op == "EW" for a in e.args)
+        trips = self._hoist(expressions, n) if expressions else 0
+        if not held and not trips and self.n(o) > 1 and n <= 32 * width * 4:
+            self._warp_row_reduce(o, x, n, width, init, combine, ctx, ind, expressions)
+            return
+        if held:
+            self.emit("#pragma unroll", ind)         # the held registers are indexed by row
         self.emit(f"for (int row = 0; row < {self.n(o)}; ++row) {{", ind)
         if expressions:
             self.emit("int r_ = row;", ind + 1)
             for a in reversed(o.axes):
                 self.emit(f"const int c_{a} = r_ % {self.shape[o.name][a]}; r_ /= {self.shape[o.name][a]};", ind + 1)
         self.emit(f"float acc = {init};", ind + 1)
-        self.emit(f"for (int k = threadIdx.x * {width}; k < {n}; k += {self.nt * width}) {{", ind + 1)
-        if expressions:
-            self.emit("const int base_lane = k;", ind + 2)
-            self.vector_values(expressions, ctx, ind + 2, lambda j: self.emit(f"acc = {combine('acc', self.ref(x))};", j))
+        step = self.nt * width
+        if trips:
+            # the row's share of each thread is a few vectors: every load is issued before the first is consumed
+            self.held_row = trips
+            self.emit("{", ind + 1)
+            self.hoisted_decls(expressions, trips, ind + 2)
+            for phase in ("load", "compute"):
+                self.emit("#pragma unroll", ind + 2)
+                self.emit(f"for (int it = 0; it < {trips}; ++it) {{", ind + 2)
+                self.emit(f"const int base_lane = (threadIdx.x + it * {self.nt}) * {width};", ind + 3)
+                if phase == "load":
+                    self.vector_loads(expressions, ctx, ind + 3, "it")
+                else:
+                    self.vector_values(expressions, ctx, ind + 3,
+                                       lambda j: self.emit(f"acc = {combine('acc', self.ref(x))};", j), slot="it")
+                self.emit("}", ind + 2)
+            self.emit("}", ind + 1)
+            self.held_row = None
         else:
-            ref = self.linear_ref(x, f"row * {n} + k")
-            self.emit(f"const float4 q = *reinterpret_cast<const float4*>(&{ref});", ind + 2)
-            for c in "xyzw":
-                self.emit(f"acc = {combine('acc', f'q.{c}')};", ind + 2)
-        self.emit("}", ind + 1)
+            self.emit(f"for (int k = threadIdx.x * {width}; k < {n}; k += {step}) {{", ind + 1)
+            if expressions:
+                self.emit("const int base_lane = k;", ind + 2)
+                self.vector_values(expressions, ctx, ind + 2, lambda j: self.emit(f"acc = {combine('acc', self.ref(x))};", j))
+            else:
+                ref = self.linear_ref(x, f"row * {n} + k")
+                self.emit(f"const float4 q = *reinterpret_cast<const float4*>(&{ref});", ind + 2)
+                for c in "xyzw":
+                    self.emit(f"acc = {combine('acc', f'q.{c}')};", ind + 2)
+            self.emit("}", ind + 1)
         self.emit(f"for (int d = 16; d > 0; d >>= 1) acc = {combine('acc', '__shfl_xor_sync(0xffffffff, acc, d)')};", ind + 1)
         self.emit("float* red_s = reinterpret_cast<float*>(SX);", ind + 1)
         self.emit("if ((threadIdx.x & 31) == 0) red_s[threadIdx.x >> 5] = acc;", ind + 1)
@@ -699,6 +1206,34 @@ class Emitter:
         self.emit(f"if (threadIdx.x == 0) {self.linear_ref(o, 'row')} = acc;", ind + 1)
         self.sync(ind + 1)
         self.emit("}", ind)
+
+    def _warp_row_reduce(self, o, x, n, width, init, combine, ctx, ind, expressions):
+        """Rows of at most four vector steps per lane: one warp per row (a grid stride over the rows), reduced by
+        shuffles alone, one barrier after all rows -- the block-wide form leaves all but n / width threads idle and
+        takes two barriers per row"""
+        self.emit("{", ind)
+        self.emit("const int wl_ = threadIdx.x & 31, ww_ = threadIdx.x >> 5;", ind + 1)
+        self.emit(f"for (int row = ww_; row < {self.n(o)}; row += {self.nw}) {{", ind + 1)
+        if expressions:
+            self.emit("int r_ = row;", ind + 2)
+            for a in reversed(o.axes):
+                self.emit(f"const int c_{a} = r_ % {self.shape[o.name][a]}; r_ /= {self.shape[o.name][a]};", ind + 2)
+        self.emit(f"float acc = {init};", ind + 2)
+        self.emit(f"for (int k = wl_ * {width}; k < {n}; k += {32 * width}) {{", ind + 2)
+        if expressions:
+            self.emit("const int base_lane = k;", ind + 3)
+            self.vector_values(expressions, ctx, ind + 3, lambda j: self.emit(f"acc = {combine('acc', self.ref(x))};", j))
+        else:
+            ref = self.linear_ref(x, f"row * {n} + k")
+            self.emit(f"const float4 q = *reinterpret_cast<const float4*>(&{ref});", ind + 3)
+            for c in "xyzw":
+                self.emit(f"acc = {combine('acc', f'q.{c}')};", ind + 3)
+        self.emit("}", ind + 2)
+        self.emit(f"for (int d = 16; d > 0; d >>= 1) acc = {combine('acc', '__shfl_xor_sync(0xffffffff, acc, d)')};", ind + 2)
+        self.emit(f"if (wl_ == 0) {self.linear_ref(o, 'row')} = acc;", ind + 2)
+        self.emit("}", ind + 1)
+        self.emit("}", ind)
+        self.sync(ind)
 
     def s_MMA(self, st, ctx, ind, fragment=None):
         o = st.out
@@ -859,7 +1394,11 @@ class Emitter:
             self.vector_io(st, ctx, ind)
         else:
             axes = st.attr["axes"]
-            self.elem_loop(axes, {a: self.ext(a, ctx) for a in axes}, ind, body)
+            # consecutive threads take consecutive elements of the output's storage (coalesced stores) unless the value
+            # is a register reference bound to the value's own element order; a value read by coordinates (shared
+            # memory) takes any order
+            order = axes if st.args[0].name in self.reg_refs else [a for a in st.attr["storage"] if a in axes]
+            self.elem_loop(order, {a: self.ext(a, ctx) for a in axes}, ind, body)
         if st.attr["mover"] not in ("push", "progress"):
             self.sync(ind)
 
@@ -889,7 +1428,8 @@ class Emitter:
                           f"(long long)((ds.self - ow + ds.n) % ds.n - 1) * ds.blk * {gst[row]}LL;", j)
                 self.emit(f"ak_st(base, lr * {gst[row]}LL + {rest}, {self.ref(v)});", j)
         else:
-            gidx = " + ".join(f"(long long)({self.offset_var(a, ctx)} + c_{a}) * {gst[a]}LL" for a in axes) or "0"
+            gidx = (self._store_index(st, ctx) if "point" in st.attr else
+                    " + ".join(f"(long long)({self.offset_var(a, ctx)} + c_{a}) * {gst[a]}LL" for a in axes) or "0")
             fn = "ak_acc" if mode == "acc" else "ak_st"
 
             def body(j):
@@ -938,8 +1478,13 @@ class Emitter:
         warp_online = contraction is not None and contraction.get("online_warp")
         online = warp_online or (contraction is not None and contraction.get("tile") == "T6")
         seeded = {st.out.name for st in S.pre}
+        # a T2 contraction starts its register accumulators at the field's initial value itself (codegen/mma_sync.py):
+        # the field's shared copy is written only at the stage's end
+        flat = list(self.P.all_stmts())
+        in_registers = ({flat[d["fold"]].out.name for d in contraction["dots"]}
+                        if contraction is not None and contraction.get("tile", "T2") == "T2" and not online else set())
         for f in S.fields:
-            if online or f.name in self.registers or f.name in seeded:
+            if online or f.name in self.registers or f.name in seeded or f.name in in_registers:
                 continue
             fv = self.field_val[f.name]
             self.elem_loop(fv.axes, self.shape[fv.name], ind, lambda j, fv=fv, f=f: self.emit(f"{self.ref(fv)} = {self.lit(f.init)};", j))
@@ -948,7 +1493,7 @@ class Emitter:
         q = f"q_{S.axis}"
         start = self.offset_var(S.axis, outer) if S.axis in outer.chunk else (f"o_{S.axis}" if split else "0LL")
         if contraction:
-            emit_stage = (softmax.emit_warp_stage if warp_online else
+            emit_stage = (softmax.emit_warp_stage if warp_online else fmha.emit_stage if contraction.get("fmha") else
                           {"T1": wgmma.emit_stage, "T2": emit_mma_sync, "T6": softmax.emit_stage}[contraction.get("tile", "T2")])
             emit_stage(self, contraction, S, outer, start, ind)
             if finalize:
@@ -962,7 +1507,13 @@ class Emitter:
         else:
             self.emit(f"for (long long {q} = {start}; {q} < {start} + {S.extent}; {q} += {S.tile}) {{", ind)
         body = _Ctx(dict(outer.chunk, **{S.axis: S.tile}), dict(outer.loopvar, **{S.axis: q}))
+        previous = self.loop_rel.get(S.axis)
+        self.loop_rel[S.axis] = (f"(int)({q} - ({start}))", S.tile)
         self.stmts(S.body, body, ind + 1)
+        if previous is None:
+            del self.loop_rel[S.axis]
+        else:
+            self.loop_rel[S.axis] = previous
         self.emit("}", ind)
         if finalize:
             self.stmts(S.post, outer, ind)
@@ -996,61 +1547,73 @@ class Emitter:
         self.emit("if (!is_last) return;", ind)
 
     def combine_split(self, S, layout, ind):
+        """Fold the P parts' fields (every part, this one included, wrote them to the workspace) in one pass per
+        field kind: a max field's global max and each part's scale first, then every coupled / plain sum over all
+        parts -- the parts' loads are independent (no part-by-part chain of loads and barriers); the summation order
+        is fixed (part 0 .. P-1, bitwise reproducible whichever part arrives last)"""
         foff, tot = layout
         parts = self.P.split[1]
-        qualifier = "volatile " if self.P.merge_site == "last_arriver" else ""
-        # a fixed merge order whichever part arrives last (bitwise reproducible): start from part 0's fields, fold in
-        # parts 1 .. P-1 (every part, this one included, wrote its fields to the workspace)
-        self.emit(f"{{ const {qualifier}float* W0 = p.ws + (long long)tile_id * {parts} * {tot};", ind)
-        for f in S.fields:
-            fv = self.field_val[f.name]
-            self.emit(f"for (int e = threadIdx.x; e < {self.n(fv)}; e += {self.nt}) "
-                      f"{self.linear_ref(fv, 'e')} = W0[{foff[f.name]} + e];",
-                      ind + 1)
-        self.emit("}", ind)
-        self.sync(ind)
-        self.emit(f"for (int pp = 1; pp < {parts}; ++pp) {{", ind)
-        self.emit(f"const {qualifier}float* R = p.ws + ((long long)tile_id * {parts} + pp) * {tot};", ind + 1)
-        for f in S.fields:
-            if f.kind == "max":
-                fv = self.field_val[f.name]
-                coupled = [h for h in S.fields if h.norm == f.name]
-                bases = {h.g for h in coupled}
-                mixed = len(bases) > 1
-                SL, SR = f"SL_{fv.name}", f"SR_{fv.name}"            # per max field (several: no name clash)
-                self.emit(f"float* {SL} = (float*)(SX + SCALE_OFF_{fv.name}); float* {SR} = {SL} + {self.n(fv)};", ind + 1)
-                self.emit(f"for (int e = threadIdx.x; e < {self.n(fv)}; e += {self.nt}) {{", ind + 1)
-                self.emit("float sl, sr;", ind + 2)
-                left, right = self.linear_ref(fv, "e"), f"R[{foff[f.name]} + e]"
-                if mixed:
-                    self.emit(f"const float m = {max_expr(left, right)};", ind + 2)
-                    self.emit(f"sl = {_scale_delta(left, 'm')}; sr = {_scale_delta(right, 'm')}; {left} = m;", ind + 2)
-                else:
-                    for ln in merge_max_stmts(left, right, "sl", "sr", next(iter(bases), "exp")):
-                        self.emit(ln, ind + 2)
-                self.emit(f"{SL}[e] = sl; {SR}[e] = sr;", ind + 2)
-                self.emit("}", ind + 1)
-                self.sync(ind + 1)
-                mst = self.strides(fv)
-                for h in coupled:
-                    hv = self.field_val[h.name]
-                    proj = " + ".join(f"c_{a} * {mst[a]}" for a in fv.axes) or "0"
-                    sl, sr = f"{SL}[{proj}]", f"{SR}[{proj}]"
-                    if mixed:
-                        sl, sr = (f"{g_fn(h.g)}({s})" for s in (sl, sr))
+        # the last arriver reads the other parts' fields after thread 0's acquire (atom.acq_rel.gpu) and the CTA
+        # barrier: L2 loads (ld.global.cg), not volatile ones, so the compiler batches them
+        last = self.P.merge_site == "last_arriver"
 
-                    def body(j, hv=hv, h=h, sl=sl, sr=sr):
-                        hst = self.strides(hv)
-                        lin = " + ".join(f"c_{a} * {hst[a]}" for a in hv.axes) or "0"
-                        self.emit(merge_sum_stmt(self.linear_ref(hv, lin), f"R[{foff[h.name]} + {lin}]", sl, sr), j)
-                    self.elem_loop(hv.axes, self.shape[hv.name], ind + 1, body)
-                self.sync(ind + 1)
+        def part(pp, off):
+            return f"__ldcg(W_ + {pp} * {tot} + {off})" if last else f"W_[{pp} * {tot} + {off}]"
+        self.emit("{", ind)
+        j = ind + 1
+        self.emit(f"const float* W_ = p.ws + (long long)tile_id * {parts} * {tot};", j)
+        for f in S.fields:
+            if f.kind not in ("max", "sum"):
+                fv = self.field_val[f.name]
+                self.emit(f"for (int e = threadIdx.x; e < {self.n(fv)}; e += {self.nt}) "
+                          f"{self.linear_ref(fv, 'e')} = {part(0, f'{foff[f.name]} + e')};", j)
+        coupled_sums = []
+        for f in S.fields:
+            if f.kind != "max":
+                continue
+            fv = self.field_val[f.name]
+            n = self.n(fv)
+            coupled = [h for h in S.fields if h.norm == f.name]
+            bases = {h.g for h in coupled}
+            mixed = len(bases) > 1
+            SC = f"SC_{fv.name}"                                  # per part: its scale (or log-domain delta)
+            self.emit(f"float* {SC} = (float*)(SX + SCALE_OFF_{fv.name});", j)
+            self.emit(f"for (int e = threadIdx.x; e < {n}; e += {self.nt}) {{", j)
+            self.emit("float m = -INFINITY;", j + 1)
+            self.emit("#pragma unroll", j + 1)
+            self.emit(f"for (int pp = 0; pp < {parts}; ++pp) m = {max_expr('m', part('pp', f'{foff[f.name]} + e'))};", j + 1)
+            self.emit("#pragma unroll", j + 1)
+            self.emit(f"for (int pp = 0; pp < {parts}; ++pp) {{", j + 1)
+            self.emit(f"const float v = {part('pp', f'{foff[f.name]} + e')};", j + 2)
+            scale = _scale_delta("v", "m") if mixed else scale_expr("v", "m", next(iter(bases), "exp"))
+            self.emit(f"{SC}[pp * {n} + e] = {scale};", j + 2)
+            self.emit("}", j + 1)
+            self.emit(f"{self.linear_ref(fv, 'e')} = m;", j + 1)
+            self.emit("}", j)
+            coupled_sums += [(h, fv, SC, n, mixed) for h in coupled]
+        if coupled_sums:
+            self.sync(j)
+        for h, fv, SC, n, mixed in coupled_sums:
+            hv = self.field_val[h.name]
+            mst = self.strides(fv)
+            proj = " + ".join(f"c_{a} * {mst[a]}" for a in fv.axes) or "0"
+
+            def body(i, hv=hv, h=h, SC=SC, n=n, mixed=mixed, proj=proj):
+                hst = self.strides(hv)
+                lin = " + ".join(f"c_{a} * {hst[a]}" for a in hv.axes) or "0"
+                sc = f"{SC}[pp * {n} + {proj}]"
+                if mixed:
+                    sc = f"{g_fn(h.g)}({sc})"
+                self.emit(f"{{ float a_ = 0.f; for (int pp = 0; pp < {parts}; ++pp) "
+                          f"a_ += {part('pp', f'{foff[h.name]} + {lin}')} * {sc}; {self.linear_ref(hv, lin)} = a_; }}", i)
+            self.elem_loop(hv.axes, self.shape[hv.name], j, body)
         for f in S.fields:
             if f.kind == "sum" and not f.norm:
                 fv = self.field_val[f.name]
-                self.emit(f"for (int e = threadIdx.x; e < {self.n(fv)}; e += {self.nt}) "
-                          f"{merge_sum_stmt(self.linear_ref(fv, 'e'), f'R[{foff[f.name]} + e]')}", ind + 1)
-        self.sync(ind + 1)
+                self.emit(f"for (int e = threadIdx.x; e < {self.n(fv)}; e += {self.nt}) {{ float a_ = 0.f; "
+                          f"for (int pp = 0; pp < {parts}; ++pp) a_ += {part('pp', f'{foff[f.name]} + e')}; "
+                          f"{self.linear_ref(fv, 'e')} = a_; }}", j)
+        self.sync(j)
         self.emit("}", ind)
 
     # ------------------------------------------------------------------------------------------- program
@@ -1079,7 +1642,8 @@ class Emitter:
         parts = P.split[1] if P.split else 1
         self.grid_units = self.n_tiles * parts
         separate = P.merge_site == "kernel"
-        pingpong = self.wgmma is not None and self.wgmma.get("pingpong", False)
+        # the T1 stage runs the CTA's units itself (pingpong, or a persistent cooperative whole-kernel stage)
+        pingpong = self.wgmma is not None and (self.wgmma.get("pingpong", False) or self.wgmma.get("units", False))
         cluster_axis = self.wgmma.get("cluster_axis") if self.wgmma else None
         cm = P.cluster_m
         if cluster_axis is not None:
@@ -1090,6 +1654,11 @@ class Emitter:
         self.lines = body
         top = _Ctx({}, {})
         self.emit("int u = u_arg;")
+        for index in dict.fromkeys(p[0] for p in kg.point_stores.values()):
+            i = self.inputs.index(index)
+            self.emit(f"const long long ak_slot_{i} = *reinterpret_cast<const long long*>(p.in[{i}]);")
+            for axis in dict.fromkeys(axis for slot, axis, _ in kg.point_stores.values() if slot == index):
+                self.emit(f"if (static_cast<unsigned long long>(ak_slot_{i}) >= {self.sizes[axis]}ULL) asm volatile(\"trap;\");")
         if "mc_reduce" in self.src_modes.values():
             self.emit("ak::fence_proxy_alias();")
         self.emit("const int tile_id = u % " + str(self.n_tiles) + ";")
@@ -1147,20 +1716,30 @@ class Emitter:
                     self.stmts(S.post, top, 1)
             self.stmts(P.epi, top, 1)
         if self.lamport:
-            pre = []
-            for i in sorted(self.lamport):
-                pre.append(f"  const long long lam_slot_{i} = (long long)(((const unsigned*)p.src[{i}].epoch)[4 + u_arg] % 3u);")
-            pre.append("  __syncthreads();")
-            pre += [f"  if (threadIdx.x == 0) atomicAdd((unsigned*)p.src[{i}].epoch + 4 + u_arg, 1u);" for i in sorted(self.lamport)]
+            pre = [line for i in sorted(self.lamport) for line in (
+                f"  const unsigned lam_epoch_{i} = ((const unsigned*)p.src[{i}].epoch)[4 + u_arg];",
+                f"  const long long lam_slot_{i} = (long long)(lam_epoch_{i} % 3u);")]
+            early = self.lamport - self.lamport_late
+            if early:
+                pre.append("  __syncthreads();")
+                pre.extend(f"  if (threadIdx.x == 0) atomicAdd((unsigned*)p.src[{i}].epoch + 4 + u_arg, 1u);"
+                           for i in sorted(early))
             self.lines[lam_at:lam_at] = pre
+            if self.lamport_late:
+                # Every warp must finish reading the old slot before thread zero can advance it.
+                if self.lines[-1] != "  __syncthreads();":
+                    self.sync()
+                for i in sorted(self.lamport_late):
+                    self.emit(f"if (threadIdx.x == 0) ((unsigned*)p.src[{i}].epoch)[4 + u_arg] = lam_epoch_{i} + 1u;")
         # scale arrays of the max fields after the MMA staging area
         scale_defs = []
         off = self.scratch
+        per = max(8, 4 * P.split[1]) if P.split else 8     # a split merge keeps one scale per part (combine_split)
         for name in sorted(max_fields):
             fv = self.field_val[name]
             if name in self.shape:
                 scale_defs.append(f"#define SCALE_OFF_{name} {off}")
-                off += 8 * self.n(fv)
+                off += per * self.n(fv)
         smem = self.smem
         ni, no = len(self.inputs), len(self.outputs)
         alignment = self.rotation_alignment
@@ -1170,18 +1749,25 @@ class Emitter:
         online_maps = len(self.online.get("tma_loads", ())) if self.online else 0
         if online_maps:
             bind_tma += " " + softmax.bind(self.online, self.inputs)
+        large = self.online is not None and self.online.get("fmha")
+        if large:
+            bind_tma += " " + fmha.bind(self.online, self)
         tma_output = self.wgmma is not None and "tma_store" in self.wgmma
-        shared = f"""  extern __shared__ __align__({128 if self.cutlass else 16}) float S[];
+        shared = f"""  extern __shared__ __align__(128) float S[];
   unsigned char* SX = (unsigned char*)(S + {self.top});
   (void)SX;
-"""
+""" + "".join(f"  float4 {self.carried_name(name)}[{steps}][{width // 4}];\n" for name, (steps, width) in self.carried.items()) \
+           + "".join(f"  uint4 {self.carried_name(name)}[{steps}][{width * DTYPE_BYTES[self.kg.inputs[self.inline_loads[name].attr['tensor']].dtype] // 16}];\n"
+                     for name, (steps, width) in self.raw_held.items())
         head = f"""#include <cuda_bf16.h>
 #include <cuda_fp16.h>
 #include <cuda_runtime.h>
 #include <math.h>
 #include <stdint.h>
 {'#include "ak_tma_mainloop.cuh"' if self.wgmma is not None else ''}
-{'#include "ak_online_softmax.cuh"' if self.online else ''}
+{'#include "ak_online_softmax.cuh"' if self.online and not large else ''}
+{'#include "ak_fmha_tile.cuh"' if large else ''}
+{fmha.declarations(self.online) if large else ''}
 {'#include "ak_rt.cuh"' if "mc_reduce" in self.src_modes.values() or "mc_store" in self.dst_modes.values() else ''}
 {wgmma.declarations(self.wgmma) if self.wgmma is not None else ''}
 {chr(10).join(scale_defs)}
@@ -1190,6 +1776,7 @@ struct AkDst {{ void* const* peer; unsigned* prog; unsigned* const* peer_prog; l
 struct AkP {{ const void* in[{max(1, ni)}]; void* out[{max(1, no)}]; float* ws; unsigned* cnt; long long base[{max(2, 2 * self.nmask)}];
              AkSrc src[{max(1, ni)}]; AkDst dst[{max(1, no)}]; unsigned* err; long long rot;
              {'AkT1::Params tma;' if self.wgmma is not None else ''} {'alignas(64) CUtensorMap tma_out;' if tma_output else ''}
+             {'AkFmha::Params fmha;' if large else ''}
              {f'alignas(64) CUtensorMap tma_online[{online_maps}];' if online_maps else ''} }};
 {parameter_source(ni, no, max(2, 2 * self.nmask), bind_tma)}
 __device__ __forceinline__ unsigned ak_ld_acquire(const unsigned* p) {{
@@ -1204,6 +1791,13 @@ __device__ __forceinline__ void ak_spin_ge(const unsigned* p, unsigned target, u
 }}
 __device__ __forceinline__ void ak_red_add_release(unsigned* p, unsigned v) {{
   asm volatile("red.release.sys.global.add.u32 [%0], %1;" :: "l"(p), "r"(v) : "memory"); }}
+__device__ __forceinline__ uint4 ak_ldv16(const void* q) {{
+  uint4 v; asm volatile("ld.volatile.global.v4.u32 {{%0,%1,%2,%3}}, [%4];" : "=r"(v.x), "=r"(v.y), "=r"(v.z), "=r"(v.w) : "l"(q));
+  return v; }}
+__device__ __forceinline__ bool ak_lam_hole(uint4 v) {{
+  const unsigned* w = reinterpret_cast<const unsigned*>(&v); bool h = false;
+  for (int i = 0; i < 4; ++i) h |= ((w[i] & 0xffffu) == 0x8000u) || ((w[i] >> 16) == 0x8000u);
+  return h; }}
 template <class T> __device__ __forceinline__ uint4 ak_ld16(const T* p) {{
   if (((uintptr_t)p & 15u) == 0) return *reinterpret_cast<const uint4*>(p);
   uint4 q; T* lanes = reinterpret_cast<T*>(&q);
@@ -1234,7 +1828,10 @@ __device__ __forceinline__ void ak_acc(__half* p, long long i, float v) {{ p[i] 
 __device__ __forceinline__ void ak_acc(float* p, long long i, float v) {{ p[i] += v; }}
 {MMA_SYNC_HELPERS if self.contractions or self.fragments else ''}
 
-__device__ __noinline__ void body(const AkP& p, int u_arg) {{
+#ifndef AK_BODY_QUAL
+#define AK_BODY_QUAL __forceinline__   // a standalone kernel inlines its unit body (parameters stay in constant space)
+#endif
+__device__ AK_BODY_QUAL void body(const AkP& p, int u_arg) {{
 {shared}
 """
         scheduler = "body(p, blockIdx.x);"
@@ -1258,6 +1855,14 @@ __device__ __noinline__ void body(const AkP& p, int u_arg) {{
   if (rc) return rc;"""
         else:
             main_launch = f"{self.name}<<<grid, {self.nt}, {smem}, (cudaStream_t)stream>>>(p);"
+        fill = ""
+        if P.persistent and cm == 1 and not {"staged", "lamport"} & set(self.src_modes.values()):
+            # a persistent kernel without in-kernel waits fills the device's residency: `grid` programs per resident
+            # CTA slot of an SM (the host passes the SM count, runtime/interp.py Interpreter._sms); one that spins
+            # on data other streams deliver keeps one CTA per SM (kernel/cost.py _program_time models both)
+            fill = (f"{{ int occ = 0; rc = (int)cudaOccupancyMaxActiveBlocksPerMultiprocessor(&occ, {self.name}, {self.nt}, "
+                    f"{smem}); if (rc) return rc; if (occ > 1) grid = grid * occ < {self.grid_units} ? grid * occ : "
+                    f"{self.grid_units}; }}")
         merge_source, merge_attr, merge_launch = "", "", ""
         if separate:
             merge_name = f"{self.name}_merge"
@@ -1288,6 +1893,7 @@ extern "C" __attribute__((visibility("default"))) int {self.name}_launch(const u
     ak_dev_ready_{self.name}[dev] = 1;
   }}
   {f'if (grid < 1 || grid > {self.grid_units}) return (int)cudaErrorInvalidConfiguration;' if P.persistent else f'grid = {self.grid_units};'}
+  {fill}
   {main_launch}
   {merge_launch}
   return (int)cudaGetLastError();
@@ -1357,12 +1963,30 @@ def general_spec(plan, storage=None, src_modes=None, dst_modes=None):
     return program_spec(lower_plan(plan), storage, src_modes, dst_modes)
 
 
+SINGLE_SOURCE = True     # program_spec: emit the source once and substitute the kernel name (tests switch it off)
+
+
+def _names_hold(P, storage, src_modes, dst_modes, text):
+    """whether any tensor or axis name the program or its port records can bring into the source contains text"""
+    names = set(P.kg.axes) | set(P.kg.inputs) | set(getattr(P.kg, "outputs", {}) or {}) | set(getattr(P.kg, "stats", {}) or {})
+    for d in (storage or {}, src_modes or {}, dst_modes or {}):
+        names |= set(d)
+        for v in d.values():
+            names |= {x for x in (v if isinstance(v, (list, tuple)) else [v]) if isinstance(x, str)}
+    return any(text in n for n in names)
+
+
 def program_spec(P, storage=None, src_modes=None, dst_modes=None):
     if P.indexed is not None:
         return _indexed_program_spec(_bind_io(P, storage, src_modes, dst_modes))
     src0, em = engine_source(P, "ak_g", storage, src_modes, dst_modes)
     fn = "akg_" + hashlib.sha1(src0.encode()).hexdigest()[:12]
-    src, em = engine_source(P, fn, storage, src_modes, dst_modes)
+    if SINGLE_SOURCE and not _names_hold(P, storage, src_modes, dst_modes, "ak_g"):
+        # the name enters the source only through the templates' {name}: the placeholder's source with the name
+        # substituted is the source emitted under that name (a tensor or axis name containing the placeholder: emit again)
+        src = src0.replace("ak_g", fn)
+    else:
+        src, em = engine_source(P, fn, storage, src_modes, dst_modes)
     P = em.P
     spec = dict(kind="general", fn=fn, src=src, inputs=list(em.inputs), outputs=list(em.outputs), smem=em.smem,
                 threads=em.nt, raster=P.raster, gm=P.gm, rotate=sorted(em.rotate),
@@ -1381,6 +2005,8 @@ def program_spec(P, storage=None, src_modes=None, dst_modes=None):
         spec["cluster_m"] = P.cluster_m
     spec["selection"] = asdict(em.selection)
     spec["stats"] = asdict(analyze_program(P, em.selection, em.smem, 4 * em.ws_floats))
+    if P.kg.point_stores:
+        spec["point_stores"] = dict(P.kg.point_stores)
     if em.position_regions:
         spec["position_regions"] = tuple(em.position_regions)
     progress_outputs = {n for n, mode in spec["dst_modes"].items() if mode == "progress"}
@@ -1432,15 +2058,28 @@ def compile_spec(spec):
     if not os.path.exists(path):
         with open(path, "w") as out:
             out.write(spec["src"])
-    cutlass = any(c.get("tile") in ("T1", "T6") for c in spec.get("selection", {}).get("contractions", ()))
-    library = ctypes.CDLL(compile_so(path, cutlass=cutlass))
+    contractions = spec.get("selection", {}).get("contractions", ())
+    cutlass = any(c.get("tile") in ("T1", "T6") for c in contractions)
+    extra = ()
+    if any(c.get("fmha") for c in contractions):        # the FMHA collective's headers (CUTLASS examples/88_hopper_fmha)
+        extra = (f"-I{os.path.join(os.path.dirname(os.path.abspath(__file__)), 'rt', 'fmha88')}",)
+    library = ctypes.CDLL(compile_so(path, cutlass=cutlass, extra=extra))
     launch = getattr(library, f"{fn}_launch")
-    launch.argtypes = [ctypes.POINTER(ctypes.c_ulonglong), ctypes.POINTER(ctypes.c_longlong), ctypes.c_int]
-    if "persistent" in spec:
-        launch.argtypes.append(ctypes.c_int)
-    launch.argtypes.append(ctypes.c_ulonglong)
+    grid = launch_takes_grid(spec)
+    # the whole list at once: ctypes builds its converters when argtypes is assigned (appending to the stored list
+    # later leaves grid and stream to the default int conversion -- a stream handle above 4 GB arrived truncated)
+    launch.argtypes = [ctypes.POINTER(ctypes.c_ulonglong), ctypes.POINTER(ctypes.c_longlong), ctypes.c_int,
+                       *((ctypes.c_int,) if grid else ()), ctypes.c_ulonglong]
     launch.restype = ctypes.c_int
-    return dict(L=library, launch=launch, tabs={})
+    return dict(L=library, launch=launch, tabs={}, grid=grid)
+
+
+def launch_takes_grid(spec):
+    """whether the record's emitted launcher takes the grid (its signature, not a spec key: saved records of older
+    generators take it only when persistent)"""
+    import re
+    m = re.search(rf"{re.escape(spec['fn'])}_launch\(([^)]*)\)", spec["src"])
+    return m is not None and re.search(r"\bint grid\b", m.group(1)) is not None
 
 
 def progress_contract(spec, out):
@@ -1512,8 +2151,7 @@ class WarpKernel:
         b = list(base or [])
         barr = (self.ct.c_longlong * max(1, len(b)))(*(b or [0]))
         sms = torch.cuda.get_device_properties(dev).multi_processor_count
-        reserve = int(os.environ.get("AK_WAIT_RESERVE", "0")) if any(m in ("staged", "lamport") for m in self.em.src_modes.values()) else 0
-        grid = min(self.em.grid_units, max(1, sms - reserve)) if self.P.persistent else self.em.grid_units
+        grid = min(self.em.grid_units, sms) if self.P.persistent else self.em.grid_units
         rc = self.fl(arr, barr, len(b), grid, stream)
         if rc != 0:
             raise RuntimeError(f"{self.name}: launch returned {rc}")

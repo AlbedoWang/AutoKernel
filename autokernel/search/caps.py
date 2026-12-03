@@ -25,13 +25,13 @@ STREAM_CHUNKS = (1, 2, 4)
 @dataclass(frozen=True)
 class Cap:
     mode: str                 # boundary mode kind: slib | plib | stream | peer | push | rread | lamport | mc | mcrs | mcst | rfold
-    impl: str                 # lib | tmpl | gen
+    impl: str                 # lib | gen
     side: str                 # in | out
     pattern: str              # all_gather | reduce_scatter | all_reduce
     merge: str                # "" | sum | lse
     real: Real
     chunked: bool
-    gate: str                 # the realization name that enables a lib / tmpl row (search/problem.LIB_REALIZATIONS ...)
+    gate: str                 # the realization name that enables a lib row (search/problem.LIB_REALIZATIONS)
     engine: str               # host | kernel
     hook: str = ""            # gen rows: the kernel-request hook kind (kernel/api.HookSpec)
     note: str = ""
@@ -56,12 +56,6 @@ CAPS = (
         note="library GEMM consumer, one call per row chunk of its first operand"),
     Cap("plib", "lib", "out", "reduce_scatter", "sum", Real("ce", "step", merge_site="owner_acc"), True, "push_lib", "host",
         note="library GEMM producer, one call per row chunk, pushed by the copy engine"),
-    Cap("stream", "tmpl", "in", "all_gather", "", Real("ce", "tile"), True, "fused_stream", "kernel",
-        note="Triton TMA GEMM template spinning on per-chunk flags"),
-    Cap("push", "tmpl", "out", "reduce_scatter", "sum", Real("push", "tile", merge_site="owner_acc"), False, "fused_push", "kernel",
-        note="Triton GEMM template counting tiles per row block"),
-    Cap("rread", "tmpl", "in", "all_reduce", "sum", Real("pull", "tensor", merge_site="consumer"), False, "fused_rread", "kernel",
-        note="Triton RMSNorm template reading the peers' partials"),
     Cap("stream", "gen", "in", "all_gather", "", Real("ce", "tile"), True, "", "kernel", "staged_wait"),
     Cap("peer", "gen", "in", "all_gather", "", Real("pull", "tile"), False, "", "kernel", "ptr_select"),
     Cap("rread", "gen", "in", "all_reduce", "sum", Real("pull", "tensor", merge_site="consumer"), False, "", "kernel", "partials"),
@@ -86,14 +80,14 @@ CAPS = (
 
 
 def caps(impl=None, side=None, gates=None, extra=()):
-    """the rows of one implementation class / side; lib and tmpl rows only when their gate is among `gates`"""
+    """the rows of one implementation class / side; lib rows only when their gate is among `gates`"""
     out = []
     for c in CAPS + EXTRA + tuple(extra):
         if impl is not None and c.impl not in ((impl,) if isinstance(impl, str) else impl):
             continue
         if side is not None and c.side != side:
             continue
-        if c.impl in ("lib", "tmpl") and gates is not None and c.gate not in gates:
+        if c.impl == "lib" and gates is not None and c.gate not in gates:
             continue
         out.append(c)
     return out
@@ -135,6 +129,8 @@ def edge_layout(g: Graph, cap: Cap, t: str, lay: Layout):
       in  all_gather      lay replicated; the source is the leading axis' block shard over every dim
       in  all_reduce      lay replicated; the source is a partial over every dim (merge cap.merge)
       out reduce_scatter  lay a partial over every dim; the delivered layout is the leading axis' block shard"""
+    if not g.tensors[t].axes:
+        return None                                  # a scalar (a batch-1 timestep): no row block to absorb
     lead = g.tensors[t].axes[0]
     if g.axes[lead].parts and cap.pattern != "all_reduce":
         return None                                  # a composite leading axis: its block shard is not a row block
@@ -189,7 +185,7 @@ def legal(cap: Cap) -> bool:
 # ----------------------------------------------------------------------------------------------- implementation
 @prefilter(of="op_frag", accept=None)
 def limit_op(g: Graph, cap: Cap, op, t: str):
-    """None if a library / template kernel of `op` implements the row on tensor t; else what is missing"""
+    """None if a library kernel of `op` implements the row on tensor t; else what is missing"""
     if op.phase == "opt":
         return "optimizer ops keep their own kernels"
     if cap.pattern in ("all_gather", "reduce_scatter") and not gemm_natural(g, op):
@@ -200,12 +196,7 @@ def limit_op(g: Graph, cap: Cap, op, t: str):
         if t in g.params or g.tensors[t].role == "param":
             return "parameters are gathered by the parameter layout choice, not streamed"
     if cap.pattern == "all_reduce":
-        from autokernel.mesh.classify import classify
-        match = classify(g, op)
-        if match is None or match.spec.get("fn") != "rmsnorm" or match.inputs[0] != t:
-            return "the remote-read template exists for the RMSNorm forward only"
-        if g.producer(t) is None:
-            return "the template reads a produced partial (a graph-input partial: the generated kernels)"
+        return "no library kernel absorbs an all-reduce (the generated kernels do)"
     return None
 
 

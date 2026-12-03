@@ -2,9 +2,9 @@
 
 Task kinds: library leaves (`op`, PyTorch / cuBLAS / cuDNN via runtime/lib.py) on the compute stream; NCCL collectives
 (`coll`) blocking or on a comm stream with events; the fused realizations' copy-engine chunks, flag waits / resets,
-peer pushes, template GEMMs and barriers; block-level transfers on 2-D meshes (`xfer`, runtime/xfer.py) and mesh-level
-serial ops (`serial`, runtime/serial_exec.py); generated kernels (`kernel`: the skeletons -- GEMM, dual GEMM,
-elementwise, attention, decode, skinny, grouped --, Mirage µGraph kernels and the general engine, each compiled once
+peer pushes and barriers; block-level transfers on 2-D meshes (`xfer`, runtime/xfer.py) and mesh-level
+serial ops (`serial`, runtime/serial_exec.py); generated kernels (`kernel`: the grouped
+expert GEMM's packed-row launch and the general engine, each compiled once
 per spec), transfer and work programs (`steps`), and persistent programs (a `kernel` task carrying a `program`).
 Buffers live in one static arena per space (local, symmetric, flags) from the plan's live ranges; the whole step can be
 captured as one CUDA graph.  No scheduling intelligence: issue order is by issue segment, inside a segment a
@@ -19,10 +19,10 @@ import torch.distributed as dist
 
 from autokernel.runtime import lib as lib
 from autokernel.runtime.alloc import allocate
-from autokernel.runtime.dispatch import _saved_library_op
+from autokernel.runtime.dispatch import PREFIX_ATTN_IMPLS, _saved_library_op
 from autokernel.runtime.expression import DefinedValues, TORCH_DT
 from autokernel.runtime.norms import check_norms
-from autokernel.runtime.sync import Symm, wait_value, write_flag, write_value
+from autokernel.runtime.sync import Symm
 from autokernel.runtime.plan import Plan
 from autokernel.mesh.ir import Graph
 from autokernel.mesh.shapes import routing_meta
@@ -47,22 +47,6 @@ def _owner_indices(g, axis, dist_kind, u, r):
     return torch.cat([torch.arange(s, s + l) for s, l in owner_ranges(n, f, r, dist_kind)])
 
 
-def take_ranges(x, dim, ranges):
-    """x's slices along `dim` at the global ranges, concatenated in order (a view when there is one range)"""
-    if len(ranges) == 1:
-        s, l = ranges[0]
-        return x.narrow(dim, s, l)
-    return torch.cat([x.narrow(dim, s, l) for s, l in ranges], dim=dim)
-
-
-def put_ranges(dst, dim, ranges, src):
-    """scatter src (local order) into dst's global ranges along dim"""
-    o = 0
-    for s, l in ranges:
-        dst.narrow(dim, s, l).copy_(src.narrow(dim, o, l))
-        o += l
-
-
 def local_tile(g: Graph, t: str, full: torch.Tensor, lay, rank: int):
     """rank's tile of a global tensor under a Layout.  Partial(sum): the ranks' tiles must sum to the global
     tensor, so a partial *input* is split evenly (full / world)."""
@@ -76,9 +60,8 @@ def _issue_order(tasks):
     for t in tasks:
         by_seg.setdefault(t.issue_seg, []).append(t)
     seg_of = {t.id: t.issue_seg for t in tasks}
-    prio = lambda t: (0 if t.stream == "comm" else (1 if t.kind in ("coll", "xfer") or
-                    (t.kind == "steps" and t.args.get("frag", {}).get("kind") == "xfer"
-                     and t.args["frag"]["body"]["impl"] != "edge") else 2), t.id)  # noqa: E731
+    prio = lambda t: (0 if t.stream == "comm" else (1 if t.kind == "steps" and t.args.get("frag", {}).get("kind") == "xfer"
+                                                    and t.args["frag"]["body"]["impl"] != "edge" else 2), t.id)  # noqa: E731
     out = []
     for seg in sorted(by_seg):
         ts = by_seg[seg]
@@ -113,6 +96,57 @@ def plan_uses_multicast(plan):
     return any(t.kind == "kernel" and (t.args.get("mc") or t.args.get("mcst")) for t in plan.tasks)
 
 
+def _unused_attention_stats(g, plan, op_frags):
+    candidates = {}
+    for task in plan.tasks:
+        leaf = op_frags.get(task.id)
+        if task.kind != "op" or leaf is None:
+            continue
+        impl = leaf.body.impl
+        if impl not in ("cudnn", "flashinfer_decode", *PREFIX_ATTN_IMPLS):
+            continue
+        # A checked partial can use its statistic during output reconstruction, outside the task list.
+        if any(state.kind == "P" and state.merge == "lse" for port in leaf.outs for _, state in port.layout.per_unit):
+            continue
+        op = g.op_by_name(task.args["op"])
+        stats = tuple(op.stats) or tuple(op.spec.get("stats", ()))
+        if impl == "cudnn":
+            if (op.kind != "attention" or len(op.outputs) != 2 or g.tensors[op.outputs[1]].dtype != "fp32"
+                    or {"cp_ranges", "regions"} & dict(leaf.body.args).keys()):
+                continue
+            # A plain cuDNN forward has O followed by its LSE port.
+            stats = op.outputs[1:]
+        if len(stats) == 1:
+            stat, = stats
+            if stat not in g.outputs and stat in task.args["outs"]:
+                candidates[task.id] = stat
+    if not candidates:
+        return {}
+
+    def strings(value):
+        if isinstance(value, str):
+            yield value
+        elif isinstance(value, (dict, list, tuple)):
+            for item in value.values() if isinstance(value, dict) else value:
+                yield from strings(item)
+
+    referenced = {b.alias[0] for b in plan.buffers if b.alias}
+    referenced.update(b.id for b in plan.buffers if b.alias)
+    checked_stats = {check["tensor"] for check in plan.checks}
+    referenced.update(check["buffer"] for check in plan.checks)
+    dead = {}
+    for task in plan.tasks:
+        stat = candidates.get(task.id)
+        for key, arg in task.args.items():
+            if stat is not None and key == "outs":
+                dead[task.id] = arg[stat]
+                referenced.update(bid for name, bid in arg.items() if name != stat)
+            else:
+                referenced.update(strings(arg))
+    return {tid: candidates[tid] for tid, bid in dead.items()
+            if bid not in referenced and candidates[tid] not in checked_stats}
+
+
 class Interpreter:
     def __init__(self, g: Graph, plan: Plan, rank: int, world: int, values: dict, asg, device="cuda"):
         """values: global (unsharded) tensors for parameters and inputs, identical on every rank"""
@@ -124,6 +158,10 @@ class Interpreter:
                          if "frag" in t.args and t.args["frag"]["kind"] == "op"}
         self.op_frags.update({f"{t.id}#{i}": frag_from_json(a["frag"]) for t in plan.tasks
                              for i, a in enumerate(t.args.get("program", ())) if isinstance(a, dict) and "frag" in a})
+        self._unused_attention_stats = _unused_attention_stats(g, plan, self.op_frags)
+        self._prefix_lengths = None
+        self._aliased_buffers = {bid for b in plan.buffers if b.alias for bid in (b.id, b.alias[0])}
+        self._observing_tasks = False
         from autokernel.mesh.frag import _serial_work
         for name, frag in self.op_frags.items():
             if frag.steps is not None and frag.steps.source == "serial" and not dict(frag.body.args).get("members"):
@@ -132,26 +170,20 @@ class Interpreter:
             if "edge" in task.args:
                 f = frag_from_json(task.args["edge"])
                 env = dict(f.env)
-                if env["mesh"] != g.mesh.dims or env["dtype"] != g.tensors[f.ins[0].tensor].dtype \
-                        or ("step_exec" in env and env["step_exec"] != (_os.environ.get("AK_STEP_EXEC") == "1")):
+                if env["mesh"] != g.mesh.dims or env["dtype"] != g.tensors[f.ins[0].tensor].dtype:
                     raise ValueError(f"{f.key}: edge execution environment differs from its constructed fragment")
         for f in self.op_frags.values():
             env = dict(f.env)
             if f.body.impl in ("gen", "program"):
-                if env["mesh"] != g.mesh.dims or env["wait_reserve"] != int(_os.environ.get("AK_WAIT_RESERVE", "0")) \
+                if env["mesh"] != g.mesh.dims or env["wait_reserve"] != 0 \
                         or env["sms"] != torch.cuda.get_device_properties(device).multi_processor_count:
                     raise ValueError(f"{f.key}: generated execution environment differs from its constructed fragment")
-                continue
-            if f.body.impl in ("tgemm", "tgemm_push"):
-                if env["mesh"] != g.mesh.dims or env["sms"] != torch.cuda.get_device_properties(device).multi_processor_count:
-                    raise ValueError(f"{f.key}: template execution environment differs from its constructed fragment")
                 continue
             if env["mesh"] != g.mesh.dims:
                 raise ValueError(f"{f.key}: library fragment was constructed for a different mesh")
         self.device = torch.device(device)
         self.sm = torch.cuda.Stream()             # compute stream (non-default: CUDA graphs capture on it)
-        # AK_ONE_STREAM=1 (debugging): every task on the compute stream -- a result that changes is a cross-stream race
-        self.comm = self.sm if _os.environ.get("AK_ONE_STREAM") else torch.cuda.Stream()
+        self.comm = torch.cuda.Stream()
         nseg = len(plan.segments)
         self.offsets, self.arena_bytes, self.peak_live = allocate(plan.buffers, nseg)
         self.symm = None
@@ -211,7 +243,6 @@ class Interpreter:
                     for j, v in self.peer_buf[parent].items()
                 }
         self._host_trace = bool(_os.environ.get("AK_TRACE"))
-        self.gemms = {}
         self.ptabs = {}
         self.zero_cache = {}
         self.values = DefinedValues(g, values, self.device) if g.definitions else values
@@ -354,45 +385,6 @@ class Interpreter:
                 return self.zero_cache[key]
         return y
 
-    def run_xfer(self, t):
-        from autokernel.runtime.xfer import RegionCopy, XferExec
-        from autokernel.search.export import transfer_from_json
-        a = t.args
-        ex = self.xfers.get(t.id)
-        if ex is None:
-            spec, workspace, contract = None, None, None
-            if "frag" in a:
-                from autokernel.mesh.frag import frag_from_json
-                frag = frag_from_json(a["frag"])
-                facts = dict(frag.env)
-                if facts["mesh"] != self.g.mesh.dims or facts["dtype"] != self.g.tensors[a["tensor"]].dtype:
-                    raise RuntimeError(f"{t.id}: fragment mesh or dtype differs from execution")
-                call = dict(frag.body.args)
-                tr = call["transfer"]
-                if "views" in call:
-                    view = call["views"][self.rank]
-                    ex = self.xfers[t.id] = (RegionCopy(spec=view["region"]) if view["region"] else None, view["zero"])
-                elif "execution" in call:
-                    from autokernel.mesh.frag import _contract_from_json
-                    spec = call["execution"][self.rank]
-                    workspace = {name: self.buf[bid] for name, bid in a["workspace"].items()}
-                    contract = _contract_from_json(call.get("merge_contract"))
-            else:                                  # legacy lowered plans saved only the block moves
-                tr = transfer_from_json(a["transfer"])
-            if ex is None:
-                ex = self.xfers[t.id] = XferExec(self.g, tr, self.rank, spec=spec, workspace=workspace, contract=contract)
-        src, dst = self._input(a["src"], a.get("src_view", {})), self.buf[a["dst"]]
-        if isinstance(ex, tuple):
-            region, zero = ex
-            if zero:
-                dst.zero_()
-            elif region is None:
-                dst.copy_(src)
-            else:
-                region.take(src, out=dst)
-        else:
-            ex.run(src, dst, self.buf[a["lse_src"]] if a.get("lse_src") else None)
-
     def _make_serial(self, t, scratch=None):
         from autokernel.runtime.serial_exec import SerialExec
         from autokernel.mesh.steps import StepReal
@@ -462,17 +454,6 @@ class Interpreter:
         if arena is None:
             self.arena_bytes["serial"] = sc.nbytes
 
-    def run_serial(self, t):
-        """a mesh-level serial op (runtime/serial_exec.py): built at init (_build_serials)"""
-        a = t.args
-        ins = {tn: self._input(bid, a.get("views", {}).get(tn, {})) for tn, bid in a["ins"].items()}
-        outs = {o: self.buf[bid] for o, bid in a["outs"].items()}
-        cache = self.__dict__.setdefault("serials", {})
-        ex = cache.get(t.id)
-        if ex is None:
-            ex = cache[t.id] = self._make_serial(t)
-        ex.run(ins, outs)
-
     def _barrier(self, workspace, prefix="barrier"):
         buffers = None
         flags = workspace.get(f"{prefix}:flags")
@@ -483,11 +464,10 @@ class Interpreter:
 
     def _run_task_base(self, t):
         a = t.args
-        if t.kind == "xfer":
-            return self.run_xfer(t)
-        if t.kind == "serial":
-            return self.run_serial(t)
-        if t.kind in ("steps", "lam_ag"):           # legacy Lamport tasks use the same exchange executor
+        if t.kind == "steps":
+            if a.get("frag", {}).get("body", {}).get("impl") == "prefetch":
+                from autokernel.runtime.xfer import prefetch_l2
+                return prefetch_l2(self, self.buf[a["src"]])
             ex = self.__dict__.setdefault("_step_execs", {}).get(t.id)
             if ex is None:
                 from autokernel.runtime.step_exec import StepExec
@@ -497,7 +477,13 @@ class Interpreter:
             leaf = self.op_frags.get(t.id)
             op = _saved_library_op(self.g, self.g.op_by_name(a["op"]), leaf)
             ins = {tn: self._input(bid, a.get("views", {}).get(tn, {})) for tn, bid in a["ins"].items()}
-            outb = {o: self.buf[bid] for o, bid in a["outs"].items()}
+            omit_stat = self._unused_attention_stats.get(t.id)
+            if omit_stat is not None:
+                # cuDNN inference uses the same output contract for warm-up and capture.
+                retain_lse = torch.is_grad_enabled() if leaf.body.impl == "cudnn" else not torch.cuda.is_current_stream_capturing()
+                if self._observing_tasks or retain_lse:
+                    omit_stat = None
+            outb = {o: self.buf[bid] for o, bid in a["outs"].items() if o != omit_stat}
             if "states" in a:
                 outb["__states__"] = {k: self.buf[bid] for k, bid in a["states"].items()}
                 outb["__states__"]["step"] = self.adam_steps[op.inputs[0]]
@@ -505,8 +491,28 @@ class Interpreter:
             if meta is not None and "lays_json" in a:
                 meta["lays_json"] = a["lays_json"]
             if leaf is not None:
-                meta = dict(meta or {}, impl=leaf.body.impl, lib_only=dict(leaf.env)["lib_only"])
+                meta = dict(meta or {}, impl=leaf.body.impl)
+                if omit_stat is not None:
+                    meta["omit_lse"] = True
+                if leaf.body.impl == "flashinfer_decode":
+                    meta["flashinfer_plans"] = self.__dict__.setdefault("_flashinfer_plans", {}).setdefault(t.stream, {})
+                elif leaf.body.impl in PREFIX_ATTN_IMPLS:
+                    meta["prefix_offsets"] = self.__dict__.setdefault("_prefix_offsets", {}).setdefault(t.stream, {})
+                    position = op.inputs[-1]
+                    bid = a["ins"][position]
+                    if (self._prefix_lengths is not None and bid not in self._aliased_buffers
+                            and not a.get("views", {}).get(position)):
+                        meta["prefix_lengths"] = self._prefix_lengths.setdefault((t.stream, bid), {})
                 call = dict(leaf.body.args)
+                # an opaque local function's shard groups: its tiling and this unit (a task without operand layouts
+                # has no rank in meta otherwise)
+                meta.update(tiling=call["tiling"], rank=self.rank, world=self.world)
+                if op.spec.get("fn") in ("embed", "pick", "embed_dw"):
+                    # the region of the id list this unit holds (lib._id_pieces)
+                    from autokernel.mesh.regions import owned
+                    port = next((p for p in leaf.ins if p.tensor == op.inputs[-1]), None)
+                    if port is not None:
+                        meta["id_region"] = owned(self.g, port.layout, self.rank)
                 routing = routing_meta(self.g)
                 if routing is not None and any(axis == routing[0] and d.kind == "routed" for _, axis, d in call["tiling"].map):
                     # Packed pairs have one storage dimension. Library operand views retain the unit slot axis.
@@ -525,6 +531,8 @@ class Interpreter:
                     outb.update((o, workspace[f"work:{j}"]) for j, o in enumerate(op.outputs) if f"work:{j}" in workspace)
             outs = lib._run_bound_op(self.g, op, ins, outb, meta=meta)
             for o, bid in a["outs"].items():
+                if o == omit_stat:
+                    continue
                 dst = self.buf[bid]
                 src = outs[o]
                 if src.data_ptr() == dst.data_ptr() or "states" in a:
@@ -538,237 +546,12 @@ class Interpreter:
             if t.id not in bars:
                 bars[t.id] = self._barrier(a.get("workspace", {}), a.get("prefix", "barrier"))
             bars[t.id]()
-        elif t.kind == "ce_chunk":
-            peer = self.sched_peer(a["peer_slot"])
-            r0 = peer * a["block_rows"] + a["row0"]
-            src = self.peer_buf[a["G"]][peer][r0: r0 + a["rows"]]           # the peer's own block, in its G
-            dst = self.buf[a["G"]][r0: r0 + a["rows"]]
-            dst.copy_(src)
-            if a.get("flag", True):                                          # template consumers spin on flags
-                chunks = a["block_rows"] // a["rows"]                        # flags are indexed by the sorted slot
-                write_flag(self.buf[a["flags"]], self.peer_index(peer) * chunks + a["row0"] // a["rows"], 1)
         elif t.kind == "flag_reset":
             self.buf[a["flags"]].zero_()
             if "prog" in a:
                 self.buf[a["prog"]].zero_()
-        elif t.kind == "signal_peers":
-            # my partial is complete (stream order): set my slot in every peer's flag region
-            for j in range(self.world):
-                if j == self.rank:
-                    continue
-                slot = self.rank - (1 if self.rank > j else 0)
-                write_value(self.peer_flags[a["flags"]][j], slot, 1)
-        elif t.kind == "tgemm_push":
-            self.run_tgemm(t)
-        elif t.kind == "push_block":
-            peer = self.sched_peer(a["peer_slot"])
-            br = a["block_rows"]
-            if a.get("prog") is not None:
-                wait_value(self.buf[a["prog"]], peer, a["tiles_per_block"])  # the peer's row-block is complete
-            # (library variant: the block's GEMM completion is an event dependency instead)
-            my_slot_at_peer = self.peer_index(self.rank, of=peer)
-            r0, rows = a.get("row0", 0), a.get("rows", br)
-            dst = self.peer_buf[a["recv"]][peer][my_slot_at_peer * br + r0: my_slot_at_peer * br + r0 + rows]
-            dst.copy_(self.buf[a["src"]][peer * br + r0: peer * br + r0 + rows])
-            write_value(self.peer_flags[a["flags"]][peer], my_slot_at_peer * a.get("chunks", 1) + a.get("ci", 0), 1)
-        elif t.kind == "wait_flags":
-            for i in a.get("indices", range(a.get("n", 0))):
-                wait_value(self.buf[a["flags"]], i, 1)
-        elif t.kind == "rs_add":
-            from autokernel.runtime.merge import sum_row_partials
-            br = a["block_rows"]
-            src, recv, out = self.buf[a["src"]], self.buf[a["recv"]], self.buf[a["out"]]
-            own = src[self.rank * br:(self.rank + 1) * br]
-            sum_row_partials(own, recv, out)
-        elif t.kind == "materialize":
-            own, stg, dst = self.buf[a["own"]], self.buf[a["stg"]], self.buf[a["dst"]]
-            br = a["block_rows"]
-            peers = sorted(j for j in range(self.world) if j != self.rank)
-            dst[self.rank * br:(self.rank + 1) * br].copy_(own.reshape(br, -1).view(dst[0:br].shape))
-            for slot, j in enumerate(peers):
-                dst[j * br:(j + 1) * br].copy_(stg[slot * br:(slot + 1) * br].view(dst[0:br].shape))
-        elif t.kind == "op_chunk":
-            leaf = self.op_frags.get(t.id)
-            op = _saved_library_op(self.g, self.g.op_by_name(a["op"]), leaf)
-            meta = dict(impl=leaf.body.impl, lib_only=dict(leaf.env)["lib_only"]) if leaf is not None else None
-            rc = a["row_chunk"]
-            blk = self.rank if rc["who"] == "own" else self.sched_peer(rc["slot"])
-            r0 = blk * rc["block_rows"] + rc["ci"] * rc["rows"]
-            r1 = r0 + rc["rows"]
-            ins = {}
-            for tn, bid in a["ins"].items():
-                x = self._input(bid, a.get("views", {}).get(tn, {}))
-                ins[tn] = x[r0:r1] if tn == op.inputs[0] else x
-            if "acc" in a:
-                # own block of a pushed reduce-scatter: accumulate this chunk onto the received block (slot 0 of
-                # the receive buffer), then add the other peers' slots (none for two units)
-                br = a["acc"]["block_rows"]
-                recv = self.buf[a["acc"]["recv"]]
-                q0 = rc["ci"] * rc["rows"]
-                outb = {o: recv[q0:q0 + rc["rows"]] for o in a["outs"]}
-                lib._run_bound_op(self.g, op, ins, outb, meta=meta, acc=True)
-                if self.world > 2:                    # one pass over all W-1 received slots (not W-2 add passes)
-                    for o in a["outs"]:
-                        v = recv.view(self.world - 1, br, *recv.shape[1:])[:, q0:q0 + rc["rows"]]
-                        outb[o].copy_(v.sum(0).reshape(outb[o].shape))
-                return
-            outb = {o: self.buf[bid][r0:r1] for o, bid in a["outs"].items()}
-            outs = lib._run_bound_op(self.g, op, ins, outb, meta=meta)
-            for o, bid in a["outs"].items():
-                dst = outb[o]
-                src = outs[o]
-                if src.data_ptr() != dst.data_ptr():
-                    dst.copy_(src.reshape(dst.shape))
-        elif t.kind == "tgemm":
-            self.run_tgemm(t)
-        elif t.kind == "trowwise":
-            from autokernel.runtime.triton import rowwise as RW
-            rd = a["trowwise"]
-            own = self.buf[rd["own"]]
-            frag = self.op_frags.get(t.id)
-            workspace = a.get("workspace", {})
-            if frag is not None and frag.body.impl == "trowwise":
-                desc = dict(frag.body.args)
-                N, eps, gain = desc["N"], desc["eps"], desc["gain"]
-                y = self.buf[a["outs"][desc["value"]]]
-                rstd = self.buf[a["outs"][desc["stat"]] if desc["stat"] is not None else workspace["workspace:rstd"]]
-                extras = tuple(self._input(a["ins"][n], a["views"].get(n, {})) for n in desc["residuals"])
-            else:
-                op = self.g.op_by_name(a["op"])
-                N, eps = own.shape[-1], op.spec.get("eps", 1e-6)
-                gain = op.inputs[1] if len(op.inputs) > 1 else None
-                y = self.buf[a["outs"][op.outputs[0]]]
-                rstd = self.buf[a["outs"][op.outputs[1]]] if len(op.outputs) > 1 else torch.empty(own.numel() // N, device=own.device)
-                extras = tuple(self.buf[b] for b in rd.get("extra", ()))
-            gain = self._input(a["ins"][gain], a.get("views", {}).get(gain, {})) if gain is not None else None
-            x2 = tuple(self.peer_buf[rd["own"]][j].reshape(-1, N) for j in range(self.world) if j != self.rank)
-            x3 = tuple(x.reshape(-1, N) for x in extras)
-            ptab = None
-            if rd.get("sync") == "kernel":
-                ptab = self.ptab(rd["flags"], workspace.get("workspace:flag_peers"))
-            RW.rmsnorm_fwd(own.reshape(-1, N), gain, y.reshape(-1, N), rstd.reshape(-1), x2=x2, x3=x3, eps=eps,
-                           flags=self.buf[rd["flags"]], err=self.symm.err, ptab=ptab, rank=self.rank, world=self.world)
-        elif t.kind == "coll":
-            src, dst = self.buf[a["src"]], self.buf[a["dst"]]
-            W = self.world
-            p = a["prim"]
-            dk, dk2 = a.get("dist", "block"), a.get("dist2", "block")
-            if p == "all_gather":
-                d = a["dim"]
-                if d == 0 and dk == "block":
-                    dist.all_gather_into_tensor(dst, src.contiguous())
-                else:
-                    # library gather stacks rank blocks; place each rank's rows at its global positions
-                    tmp = torch.empty((W,) + tuple(src.shape), dtype=src.dtype, device=src.device)
-                    dist.all_gather_into_tensor(tmp, src.contiguous())
-                    n = dst.shape[d]
-                    for j in range(W):
-                        put_ranges(dst, d, owner_ranges(n, W, j, dk), tmp[j])
-            elif p == "reduce_scatter":
-                d = a["dim"]
-                if d == 0 and dk == "block":
-                    dist.reduce_scatter_tensor(dst, src.contiguous())
-                else:
-                    n = src.shape[d]
-                    chunks = torch.stack([take_ranges(src, d, owner_ranges(n, W, j, dk)) for j in range(W)]).contiguous()
-                    dist.reduce_scatter_tensor(dst, chunks)                           # (W, ..., local, ...)
-            elif p == "all_reduce":
-                dst.copy_(src)
-                dist.all_reduce(dst)
-            elif p == "local_merge":
-                # P(lse | max): every rank's partial gathered, merged elementwise (log-sum-exp | max), then this
-                # rank's part of the destination layout kept (all of it when replicated)
-                tmp = torch.empty((W,) + tuple(src.shape), dtype=src.dtype, device=src.device)
-                dist.all_gather_into_tensor(tmp, src.contiguous())
-                if a.get("lse_src"):
-                    # an attention output: its parts rescaled by its statistic's parts (mesh/partial.coupled_stat)
-                    ls = self.buf[a["lse_src"]]
-                    tl = torch.empty((W,) + tuple(ls.shape), dtype=ls.dtype, device=ls.device)
-                    dist.all_gather_into_tensor(tl, ls.contiguous())
-                    tl = tl.float()
-                    lm = torch.logsumexp(tl, dim=0)
-                    w = torch.where(torch.isneginf(lm), torch.zeros_like(tl), torch.exp(tl - lm))
-                    bs = [W] + [src.shape[d] if d in a["lse_pos"] else 1 for d in range(src.dim())]
-                    mg = (torch.nan_to_num(tmp.float()) * w.reshape(bs)).sum(0)
-                elif a["merge"] == "lse":
-                    mg = torch.logsumexp(tmp.float(), dim=0)
-                else:
-                    mg = tmp.amax(dim=0)
-                d = a.get("dim")
-                if d is not None:
-                    mg = take_ranges(mg, d, owner_ranges(mg.shape[d], W, self.rank, dk))
-                dst.copy_(mg.reshape(dst.shape).to(dst.dtype))
-            elif p == "all_to_all":
-                ds, dd = a["dim_src"], a["dim_dst"]
-                nd = src.shape[dd]                        # destination axis: full in the source, sharded in dst
-                ns = dst.shape[ds]                        # source axis: sharded in the source, full in dst
-                # send to rank j my rows of j's slice of the destination axis
-                parts = torch.stack([take_ranges(src, dd, owner_ranges(nd, W, j, dk2)) for j in range(W)]).contiguous()
-                recv = torch.empty_like(parts)
-                dist.all_to_all_single(recv, parts)
-                # received from rank j: j's rows of the source axis (under its Dist) of my destination slice
-                for j in range(W):
-                    put_ranges(dst, ds, owner_ranges(ns, W, j, dk), recv[j])
-            elif p in ("dispatch", "combine"):
-                self.run_route(t)
-            elif p == "permute":
-                # Dist change along one axis (block <-> zigzag): exchange the chunks whose owner changes
-                d = a["dim"]
-                n = dst.shape[d] * W
-                c = n // (2 * W)                          # chunk unit common to block and zigzag
-                held = [s // c + i for s, l in owner_ranges(n, W, self.rank, dk) for i in range(l // c)]
-                want = [s // c + i for s, l in owner_ranges(n, W, self.rank, dk2) for i in range(l // c)]
-                send, send_sizes = [], []
-                for j in range(W):
-                    wj = [s // c + i for s, l in owner_ranges(n, W, j, dk2) for i in range(l // c)]
-                    mine = [ch for ch in held if ch in wj and j != self.rank]
-                    send_sizes.append(len(mine) * c)
-                    for ch in mine:
-                        send.append(src.narrow(d, held.index(ch) * c, c))
-                recv_sizes = []
-                for j in range(W):
-                    hj = [s // c + i for s, l in owner_ranges(n, W, j, dk) for i in range(l // c)]
-                    recv_sizes.append(sum(c for ch in want if ch in hj and j != self.rank))
-                sbuf = torch.cat(send, dim=d).contiguous() if send else src.narrow(d, 0, 0).contiguous()
-                rshape = list(src.shape)
-                rshape[d] = sum(recv_sizes)
-                rbuf = torch.empty(rshape, dtype=src.dtype, device=src.device)
-                if d != 0:
-                    sbuf = sbuf.movedim(d, 0).contiguous()
-                    rbuf0 = rbuf.movedim(d, 0).contiguous()
-                else:
-                    rbuf0 = rbuf
-                dist.all_to_all_single(rbuf0, sbuf, output_split_sizes=recv_sizes, input_split_sizes=send_sizes)
-                if d != 0:
-                    rbuf = rbuf0.movedim(0, d)
-                # assemble my destination order: kept chunks from src, received chunks in (rank, chunk) order
-                off = 0
-                got = {}
-                for j in range(W):
-                    hj = [s // c + i for s, l in owner_ranges(n, W, j, dk) for i in range(l // c)]
-                    for ch in want:
-                        if ch in hj and j != self.rank:
-                            got[ch] = rbuf.narrow(d, off, c)
-                            off += c
-                for i, ch in enumerate(want):
-                    blk = src.narrow(d, held.index(ch) * c, c) if ch in held else got[ch]
-                    dst.narrow(d, i * c, c).copy_(blk)
-            else:
-                raise NotImplementedError(p)
         else:
             raise NotImplementedError(t.kind)
-
-    def sched_peer(self, slot):
-        """the peer of schedule slot `slot` (0..W-2) for chunked pulls / pushes and their row-chunk GEMMs: rotated
-        per rank, (rank + 1 + slot) mod W, so at every step each rank is read by / pushed into by exactly one peer.
-        (Sorted order made all ranks pull from / push into rank 0 first: incast, ~70 GB/s per copy at W=8.)
-        Flag and receive-slot addressing stays by the sorted slot (peer_index)."""
-        return (self.rank + 1 + slot) % self.world
-
-    def peer_index(self, peer, of=None):
-        """sorted slot of `peer` among the peers of rank `of` (default: this rank)"""
-        of = self.rank if of is None else of
-        return peer - (1 if peer > of else 0)
 
     def route_tables(self, idx, experts, cap_pair, workspace=None):
         """per-step routing of the local (token, slot) pairs: perm (pairs sorted by destination unit, then
@@ -844,49 +627,19 @@ class Interpreter:
                      torch.index_select(back, 0, slot, out=workspace["route:pairs"]))
             out.index_copy_(0, perm, pairs)
 
-    def run_tgemm(self, t):
-        """The constructed template consumes staged rows or publishes completed output row blocks."""
-        from autokernel.runtime.triton.gemm_tma import GemmTMA
-        a = t.args
-        leaf = self.op_frags[t.id]
-        desc = dict(leaf.body.args)
-        (a_t, a_shape), (b_t, b_shape) = desc["inputs"]
-        output, = leaf.outs
-        push = t.kind == "tgemm_push"
-        tg = a[t.kind]
-        views = a.get("views", {})
-        G = self._input(a["ins"][a_t], views.get(a_t, {})) if push else self.buf[tg["G"]]
-        B = self._input(a["ins"][b_t], views.get(b_t, {}))
-        C = self.buf[a["outs"][output.tensor]]
-        M, N, K = (desc[k] for k in ("M", "N", "K"))
-        for name, value, shape in ((a_t, G, a_shape), (b_t, B, b_shape)):
-            if tuple(value.shape) != shape:
-                raise ValueError(f"{leaf.key[0]}: template input {name} differs from its constructed shape")
-        A2 = G.reshape(M, K)
-        B = B.reshape(N, K).t() if desc["b_transpose"] else B.reshape(K, N)
-        C2 = C.reshape(M, N)
-        cfg = desc["cfg"]
-        key = (M, N, K, desc["nsm"], push) + cfg
-        gm = self.gemms.get(key)
-        if gm is None:
-            bm, bn, bk, warps, stages = cfg
-            gm = GemmTMA(M, N, K, bm, bn, bk, warps, stages, 8, False, a_mode=0 if push else 2, nsm=desc["nsm"])
-            self.gemms[key] = gm
-        block_rows = tg["block_rows"]
-        t_per_block, ch_t = desc["t_per_block"], desc["ch_t"]
-        if push:
-            rot = ((self.rank + 1) % self.world) * t_per_block
-            gm(A2, B, C2, t_per_block=t_per_block, rot=rot, rank=self.rank, prog=self.buf[tg["prog"]])
-        else:
-            gm(A2, B, C2, flags=self.buf[tg["flags"]], epoch=self.symm.one, err=self.symm.err, block_rows=block_rows,
-               t_per_block=t_per_block, ch_t=ch_t, rot=self.rank * t_per_block, rank=self.rank)
-
-    def step(self, trace=None, on_task=None, timing=None):
+    def step(self, trace=None, on_task=None):
         """issue the whole step on the two streams with events for cross-stream dependencies.
         trace: a list that receives (task, event-after-task) pairs (debugging: locate a device-side hang);
-        on_task(task): called after each task is issued (debugging: synchronize and check right away);
-        timing: a dict that receives task id -> (start event, end event) on the task's stream, recorded after its
-        dependency waits (eager runs: tools/measure_tasks.py)"""
+        on_task(task): called after each task is issued (debugging: synchronize and check right away)"""
+        # Keep the derived tensors alive until all their consumers have been issued.
+        self._prefix_lengths = {} if on_task is None else None
+        try:
+            return self._step(trace, on_task)
+        finally:
+            self._prefix_lengths = None
+
+    def _step(self, trace, on_task):
+        self._observing_tasks = on_task is not None
         done_on = {}
         self._route_cache = {}
         lib.reset_step_cache()
@@ -897,15 +650,17 @@ class Interpreter:
         boundary = {}                 # issue_seg -> event on sm after every sm task of earlier segments
         for t in self.issue:
             stream = self.comm if t.stream == "comm" else self.sm
+            if t.issue_seg not in boundary:
+                # recorded when the issue order enters the segment (_issue_order: ascending issue_seg), before any of
+                # its own tasks: it covers exactly the sm tasks of earlier segments, not this segment's (a comm task
+                # that needs one of those names it in its deps; a push program waits on the producer's progress
+                # counters instead)
+                ev = boundary[t.issue_seg] = torch.cuda.Event()
+                ev.record(self.sm)
             if t.stream == "comm":
                 # the allocator frees / reuses memory by segment: a comm task issued at segment i may only touch
                 # its buffers once the compute stream has finished every task of segments < i
-                ev = boundary.get(t.issue_seg)
-                if ev is None:
-                    ev = torch.cuda.Event()
-                    ev.record(self.sm)
-                    boundary[t.issue_seg] = ev
-                stream.wait_event(ev)
+                stream.wait_event(boundary[t.issue_seg])
             with torch.cuda.stream(stream):
                 for d in t.deps:
                     ds = done_on.get(d)
@@ -918,17 +673,7 @@ class Interpreter:
                         stream.wait_event(ev)
                 if self._host_trace:
                     print(f"[r{self.rank}] issue {t.kind} {t.id}", flush=True)
-                if timing is not None:
-                    # keep the stream busy while the host issues the task (a GPU spin before the start event): the
-                    # task's kernels are queued by the time the stream reaches the start event, so start -> end is the
-                    # task's GPU time, not the eager interpreter's launch overhead (which a CUDA-graph replay never pays)
-                    torch.cuda._sleep(int(float(_os.environ.get("AK_TIMING_SLEEP_US", 3000)) * 1980))
-                    e0, e1 = torch.cuda.Event(enable_timing=True), torch.cuda.Event(enable_timing=True)
-                    e0.record(stream)
                 self.run_task(t)
-                if timing is not None:
-                    e1.record(stream)
-                    timing[t.id] = (e0, e1)
                 if self._host_trace:
                     print(f"[r{self.rank}] issued {t.id}", flush=True)
                 done_on[t.id] = stream
@@ -948,6 +693,10 @@ class Interpreter:
         self.events = {}
 
     def capture(self, warmup=2):
+        # every rank starts the warm-up steps together: a rank still busy on the host (freeing a large host snapshot:
+        # seconds) leaves its peers' in-kernel waits spinning past their bound, and the sticky ERR word stays set
+        torch.cuda.synchronize()
+        dist.barrier()
         for _ in range(warmup):
             self.step()
         torch.cuda.synchronize()
@@ -992,6 +741,7 @@ class Interpreter:
     def _merge_checked_partial(self, bid, t, layout, seg=None):
         """Reconstruct a checked tile from its native partials in FP32."""
         from autokernel.mesh.partial import _statistic_layout, stat_dims
+        from autokernel.runtime.merge import _align
 
         g = self.g
         dims = tuple(u for u in g.mesh.names if layout.state(u).kind == "P")
@@ -1044,13 +794,22 @@ class Interpreter:
         if stat_layout is None:
             return maximum.add_(total.log_())
 
-        pos = stat_dims(g, source, stat_layout.tensor)
-        shape = tuple(n if d in pos else 1 for d, n in enumerate(value.shape))
-        value.masked_fill_(empty.reshape(shape), 0).mul_(weight.reshape(shape))
+        pos, dims = tuple(stat_dims(g, source, stat_layout.tensor)), tuple(range(value.dim()))
+        value.masked_fill_(_align(empty, pos, dims), 0).mul_(_align(weight, pos, dims))
         dist.all_reduce(value, group=group)
-        return value.div_(total.masked_fill_(total == 0, 1).reshape(shape))
+        return value.div_(_align(total.masked_fill_(total == 0, 1), pos, dims))
 
     _check_norms = staticmethod(check_norms)
+
+    def _output_norms(self, t, part, ref):
+        if self.g.numerics_version:
+            if self.g.tensors[t].dtype.startswith("int"):
+                if part.dtype != ref.dtype or not torch.equal(part, ref):
+                    return math.inf, 0.0
+                return 0.0, 0.0
+            if not torch.isfinite(part).all() or not torch.isfinite(ref).all():
+                return math.inf, 0.0
+        return self._check_norms(part.float(), ref.float())
 
     def rel_error(self, bid, t, ref=None):
         """relative Frobenius error of the global tensor t (held by buffer bid across the ranks) vs ref (rank 0's
@@ -1065,8 +824,8 @@ class Interpreter:
         if st.startswith("P("):
             acc = self._merge_checked_partial(bid, t, lay)
             if ref is not None:
-                r = ref.float().reshape(acc.shape)
-                num, den = self._check_norms(acc, r)
+                r = ref.reshape(acc.shape)
+                num, den = self._output_norms(t, acc, r)
             return (num / (den + 1e-24)) ** 0.5
         x = self.buf[bid].contiguous()
         k = dk = None
@@ -1084,8 +843,8 @@ class Interpreter:
                 continue
             r = ref.reshape(tuple(g.axes[a].size for a in g.tensors[t].axes))
             if st == "R":                       # replicated: every rank's copy must match
-                rj = r.float().reshape(part.shape)
-                err, scale = self._check_norms(part.float(), rj)
+                rj = r.reshape(part.shape)
+                err, scale = self._output_norms(t, part, rj)
                 worst = max(worst, math.sqrt(err) / (math.sqrt(scale) + 1e-12))
                 continue
             if dk == "block":
@@ -1093,9 +852,8 @@ class Interpreter:
                 rj = r.narrow(k, j * n, n)
             else:
                 rj = r.index_select(k, _owner_indices(g, g.tensors[t].axes[k], dk, "u", j).to(r.device))
-            rj = rj.float()
-            pj = part.float().reshape(rj.shape)
-            err, scale = self._check_norms(pj, rj)
+            pj = part.reshape(rj.shape)
+            err, scale = self._output_norms(t, pj, rj)
             num += err
             den += scale
         if st == "R":
@@ -1124,9 +882,9 @@ class Interpreter:
             if ref is None:
                 continue
             r = ref.reshape(tuple(g.axes[a].size for a in g.tensors[t].axes))
-            rj = RegionCopy(full(g, t), owned(g, lay, j)).take(r).float()
-            pj = part.float().reshape(rj.shape)
-            err, scale = self._check_norms(pj, rj)
+            rj = RegionCopy(full(g, t), owned(g, lay, j)).take(r)
+            pj = part.reshape(rj.shape)
+            err, scale = self._output_norms(t, pj, rj)
             num += err
             den += scale
         return (num / (den + 1e-24)) ** 0.5
@@ -1160,22 +918,11 @@ class Interpreter:
 
     # ---- generated kernels (`kernel` tasks) and persistent programs
     def _sms(self, task):
-        """the persistent grid of a kernel: every SM, or, when it spins in-kernel on data other streams deliver (staged
-        chunks, peer partials), every SM but a reserve (: nprog <= sms - reserve) -- the copies / collectives
-        it waits for may need SMs themselves (a same-device copy_ over mapped peer memory, NCCL, barrier kernels)"""
-        import os
+        """the persistent grid of a kernel: every SM of the device its fragment was constructed for"""
         frag = self.op_frags.get(task.id)
         if frag is not None:
-            env = dict(frag.env)
-            sms, reserve, waits = env["sms"], env["wait_reserve"], frag.waits
-        else:
-            from autokernel.codegen.adapters import in_kernel_waits
-
-            spec = task.args.get("spec", {})
-            waits = in_kernel_waits(spec.get("kind", "gemm"), spec)
-            sms = torch.cuda.get_device_properties(self.device).multi_processor_count
-            reserve = int(os.environ.get("AK_WAIT_RESERVE", "0")) if waits else 0
-        return max(1, sms - reserve) if waits else sms
+            return dict(frag.env)["sms"]
+        return torch.cuda.get_device_properties(self.device).multi_processor_count
 
     def _staged_tpb(self, st, M, BM):
         """M tiles per owner block of a staged (gathered) A operand.  The staging buffer's block_rows count rows of its
@@ -1195,40 +942,6 @@ class Interpreter:
         if t.kind == "kernel":
             return self.run_kernel(t)
         return self._run_task_base(t)
-
-    def _kernel(self, sp):
-        from autokernel.codegen.skeletons.gemm import GemmKernel, _cache_key
-        hk = int(sp.get("hooks", 0) or 0)
-        key = _cache_key(sp)
-        k = self.gen.get(key)
-        if k is None:
-            k = GemmKernel(sp["BM"], sp["BN"], sp["BK"], sp["STAGES"], hk, sp["expr"], [tuple(f) for f in sp["fields"]], "w",
-                           sp["b_kmajor"])
-            k.set_device(self.rank)
-            self.gen[key] = k
-        return k
-
-    def _ew(self, sp):
-        import ctypes
-        import os
-
-        from autokernel.codegen.build import compile_so
-        from autokernel.codegen.skeletons.ew import GEN, _cache_key
-        key = _cache_key(sp)
-        k = self.gen.get(key)
-        if k is None:
-            os.makedirs(GEN, exist_ok=True)
-            path = os.path.join(GEN, f"{sp['fn']}_{key[1][:12]}.cu")
-            if not os.path.exists(path):
-                open(path, "w").write(sp["src"])
-            L = ctypes.CDLL(compile_so(path))
-            fl = getattr(L, f"{sp['fn']}_launch")
-            fl.argtypes = [ctypes.c_ulonglong, ctypes.c_int, ctypes.c_ulonglong]
-            fl.restype = ctypes.c_int
-            getattr(L, f"{sp['fn']}_set_device")(self.rank)
-            k = dict(L=L, launch=fl, tabs={})
-            self.gen[key] = k
-        return k
 
     def _kin(self, t, n):
         """A constructed input must already be contiguous; old plans retain their per-task copy path."""
@@ -1259,40 +972,6 @@ class Interpreter:
             x = self._input(t.args["ins"][name], t.args.get("views", {}).get(name, {}))
             if not accepts_storage(tuple(x.shape), x.stride(), contract):
                 raise ValueError(f"{t.id}: {name} storage differs from its constructed contract {contract}")
-
-    def _lamport_slots(self, t, sp):
-        """per kernel task: the 3-slot symmetric Lamport buffer [slot][source rank][elements] armed with the -0.0
-        sentinel, the table of every rank's buffer, and [rank, world, -, -, call counter per CTA]. Initialized on the
-        first eager call; every rank arms its buffer before any rank can push into it (barrier)."""
-        import math
-
-        import torch.distributed as dist
-        st = self.__dict__.setdefault("_lam", {}).get(t.id)
-        if st is None:
-            from autokernel.runtime.sync import Symm
-            self.symm = self.symm or Symm()
-            n = math.prod(sp["shapes"][sp["lamport"][0]])
-            workspace = t.args.get("workspace")
-            if workspace is not None:
-                bid = workspace["lamport:slots"]
-                lb, peers = self.buf[bid], self.peer_buf[bid]
-                plb, meta = (self.buf[workspace[f"lamport:{name}"]] for name in ("peers", "meta"))
-                if lb.numel() != 3 * self.world * n or meta.numel() != 4 + 132 * 8:
-                    raise ValueError(f"{t.id}: Lamport input differs from its declared workspace")
-                plb.copy_(torch.tensor([lb.data_ptr() if j == self.rank else peers[j].data_ptr() for j in range(self.world)],
-                                       dtype=torch.int64))
-            else:                                   # saved plans without constructed workspaces
-                lb, peers = self.symm.tensor((3 * self.world * n,), torch.bfloat16)
-                plb = torch.tensor([lb.data_ptr() if j == self.rank else peers[j].data_ptr() for j in range(self.world)],
-                                   dtype=torch.int64, device=self.device)
-                meta = torch.zeros(4 + 132 * 8, dtype=torch.int32, device=self.device)
-            lb.view(torch.int16).fill_(-32768)
-            meta[0], meta[1] = self.rank, self.world
-            torch.cuda.synchronize()
-            dist.barrier()
-            st = self._lam[t.id] = (lb, plb, meta)
-        lb, plb, meta = st
-        return [lb.data_ptr(), plb.data_ptr(), self.symm.err.data_ptr(), meta.data_ptr()]
 
     def _general(self, sp):
         """the general engine's kernel of a spec record (codegen/general.py general_spec), compiled once"""
@@ -1417,8 +1096,14 @@ class Interpreter:
                 bars[t.id] = self._barrier(a.get("workspace", {}))
             bars[t.id]()                             # every rank's partial is complete before anyone reads it
         args = [tab[0], tab[1], tab[2]]
-        if "persistent" in sp:
-            args.append(min(sp["grid"], self._sms(t)) if sp["persistent"] else sp["grid"])
+        if k["grid"]:
+            args.append(min(sp["grid"], self._sms(t)) if sp.get("persistent") else sp["grid"])
+        if _os.environ.get("AK_LAUNCH_TRACE"):             # (scripts/checks/segv_bt_run.sh)
+            import re
+            sig = re.search(rf"{sp['fn']}_launch\(([^)]*)\)", sp["src"])
+            print(f"LAUNCH {t.id} {sp['fn']} args={len(args) + 1} ptrs={len(tab[0])} nbase={tab[2]} "
+                  f"grid={args[3] if len(args) > 3 else None} stream={torch.cuda.current_stream().cuda_stream:#x} "
+                  f"sig=({' '.join((sig.group(1) if sig else '?').split())})", flush=True)
         rc = k["launch"](*args, torch.cuda.current_stream().cuda_stream)
         if rc != 0:
             raise RuntimeError(f"{t.id}: general kernel launch returned {rc}")
@@ -1469,7 +1154,7 @@ class Interpreter:
             for m, ptrs in zip(mts, keep):
                 if [self._kin(m, n).data_ptr() for n in m.args["spec"]["inputs"]] != ptrs:
                     raise RuntimeError(f"{t.id}: a member input moved between steps")
-        pk(stream=torch.cuda.current_stream().cuda_stream, err=self.symm.err.data_ptr(), sched="queue",
+        pk(stream=torch.cuda.current_stream().cuda_stream, err=self.symm.err.data_ptr(),
            delay_ns=getattr(self, "prog_delay_ns", 0))
 
     def run_kernel(self, t):
@@ -1484,194 +1169,8 @@ class Interpreter:
             self.adam_steps[aw].add_(1)
         if sp.get("kind") == "general":
             return self.run_general(t)
-        if sp.get("kind") == "ew":
-            k = self._ew(sp)
-            bufs = {**a["ins"], **a["outs"]}
-            rr = a.get("rread", {})
-            mc_in, mc_out = a.get("mc", {}), a.get("mcst", {})
-            states = a.get("states", {})
-            ptrs, xs = [], {}
-            for n in sp["names"]:
-                if n in states or (aw is not None and n == f"{aw}:step"):
-                    x = self.buf[states[n]] if n in states else self.adam_steps[aw]
-                    x = x.view(tuple(sp["shapes"][n]))       # leaf-axis shape (composite parameter axes split)
-                    xs[n] = x
-                    ptrs.append(x.data_ptr())
-                    continue
-                if n in mc_in or n in mc_out:               # the multicast address of this rank's rows
-                    blk = (mc_in.get(n) or mc_out.get(n))["block_rows"]
-                    x = self.buf[bufs[n]]
-                    ptrs.append(self.mc_ptr(bufs[n], blk))
-                    if n in mc_in:
-                        xs[n] = x[self.rank * blk:(self.rank + 1) * blk] if blk else x       # strides of the local rows
-                        xs[n] = xs[n].view(tuple(sp["shapes"][n]))
-                    continue
-                if n in rr:                                 # every rank's partial, in rank order
-                    workspace = a.get("workspace", {}).get(f"peer:{sp['names'].index(n)}")
-                    key = ("rr", workspace or bufs[n])
-                    tabt = self.ptabs.get(key)
-                    if tabt is None:
-                        own = self.buf[bufs[n]]
-                        ptrs_ = [own.data_ptr() if j == self.rank else self.peer_buf[bufs[n]][j].data_ptr()
-                                 for j in range(self.world)]
-                        if workspace is not None:
-                            tabt = self.buf[workspace]
-                            tabt.copy_(torch.tensor(ptrs_, dtype=torch.int64, device="cpu"))
-                        else:
-                            tabt = torch.tensor(ptrs_, dtype=torch.int64, device=self.device)
-                        self.ptabs[key] = tabt
-                    ptrs.append(tabt.data_ptr())
-                else:
-                    x = self._input(a["ins"][n], a.get("views", {}).get(n, {})) if n in a["ins"] else self.buf[bufs[n]]
-                    if x.dim() and x.stride(-1) != 1:          # read strided views in place unless the inner axis is
-                        x = self._kin(t, n)                    # strided too (then a per-task contiguous copy)
-                    shp = tuple(sp["shapes"][n])
-                    if tuple(x.shape) != shp:
-                        # buffers store composite axes as one dim (Wo [hd, e]); the kernel indexes leaf axes (h, d, e):
-                        # view in place (the strides passed below are the leaf axes'), else a contiguous copy
-                        try:
-                            x = x.view(shp)
-                        except RuntimeError:
-                            x = (self._kin(t, n) if n in a["ins"] else x.contiguous()).reshape(shp)
-                    xs[n] = x
-                    ptrs.append(x.data_ptr())
-            ws = 0
-            if sp.get("mode") == "col":
-                if "workspace:ws" in a.get("workspace", {}):
-                    ws = self.buf[a["workspace"]["workspace:ws"]].data_ptr()
-                else:
-                    if "ws" not in k:
-                        k["ws"] = torch.empty(sp["col"]["ws_floats"], dtype=torch.float32, device=self.device)
-                    ws = k["ws"].data_ptr()
-            ptrs.append(ws)
-            if rr or mc_in:
-                fl = next(iter(rr.values())) if rr else next(iter(mc_in.values()))["flags"]
-                if "workspace:meta" in a.get("workspace", {}):
-                    bid = a["workspace"]["workspace:meta"]
-                    meta = self.buf[bid]
-                    ready = k.setdefault("meta_ready", set())
-                    if bid not in ready:
-                        meta[0], meta[1] = self.rank, self.world
-                        ready.add(bid)
-                else:
-                    if "meta" not in k:
-                        k["meta"] = torch.tensor([self.rank, self.world], dtype=torch.int32, device=self.device)
-                    meta = k["meta"]
-                ptrs += [self.buf[fl].data_ptr(), self.ptab(fl, a.get("workspace", {}).get("workspace:flag_peers")).data_ptr(),
-                         self.symm.err.data_ptr(), meta.data_ptr()]
-            elif sp.get("lamport"):
-                ptrs += self._lamport_slots(t, sp)
-            else:
-                ptrs += [0, 0, 0, 0]
-            from autokernel.codegen.skeletons.ew import stride_tail
-            ptrs += stride_tail(sp["names"], sp["io"], set(rr), xs)
-            ptrs = tuple(ptrs)
-            if "workspace:args" in a.get("workspace", {}):
-                tab = self.buf[a["workspace"]["workspace:args"]]
-                key = ("task", t.id)
-                if k["tabs"].get(key) != ptrs:
-                    tab.copy_(torch.tensor(ptrs, dtype=torch.int64, device="cpu"))
-                    k["tabs"][key] = ptrs
-            else:
-                tab = k["tabs"].get(ptrs)
-                if tab is None:
-                    tab = torch.tensor(list(ptrs), dtype=torch.int64, device=self.device)
-                    k["tabs"][ptrs] = tab
-            rc = k["launch"](tab.data_ptr(), int(sp["grid_hint"]), torch.cuda.current_stream().cuda_stream)
-            if rc != 0:
-                raise RuntimeError(f"{sp['fn']} launch returned {rc}")
-            return
-        if sp.get("kind") == "dual":
-            from autokernel.codegen.skeletons.gemm import DualGemmKernel
-            hk = int(sp.get("hooks", 0) or 0)
-            key = ("dual", sp["BM"], sp["BN"], sp["BK"], sp["STAGES"], tuple(sp["exprs"]), tuple(tuple(f) for f in sp["fields"]), hk)
-            k = self.gen.get(key)
-            if k is None:
-                k = DualGemmKernel(sp["BM"], sp["BN"], sp["BK"], sp["STAGES"], sp["exprs"], [tuple(f) for f in sp["fields"]], hooks=hk)
-                k.set_device(self.rank)
-                self.gen[key] = k
-            b = {n: self._kin(t, n) for n in a["ins"]}
-            b.update({n: self.buf[bid] for n, bid in a["outs"].items()})
-            M, N, K = sp["M"], sp["N"], sp["K"]
-            st = a.get("staged")
-            hook_kw = {}
-            if st:                                   # all-gather of the shared A operand absorbed by staged waits
-                b[sp["A"]] = self.buf[st["G"]]
-                tpb = self._staged_tpb(st, M, sp["BM"])
-                hook_kw = dict(flags=self.buf[st["flags"]].data_ptr(), epoch=self.symm.one.data_ptr(), err=self.symm.err.data_ptr(),
-                               rank=self.rank, world=self.world, t_per_block=tpb,
-                               ch_t=st["ch_t"] if "ch_t" in st else max(1, tpb // st["chunks"]), rot=self.rank * tpb)
-            epi = [(b[name].reshape(M, N), N) if kind == "rc" else (b[name].reshape(-1), 0) for name, _, kind in sp["fields"]]
-            k(b[sp["A"]].reshape(M, K), b[sp["B1"]].reshape(K, N), b[sp["B2"]].reshape(K, N), [b[o].reshape(M, N) for o in sp["outs"]],
-              M, N, K, epi=epi, gm=int(sp.get("gm", 8) or 8), stream=torch.cuda.current_stream().cuda_stream,
-              sms=self._sms(t), **hook_kw)
-            return
-        if sp.get("kind") == "skinny":
-            from autokernel.codegen.skeletons.skinny import SkinnyKernel
-            key = ("skinny", tuple(sorted((k2, str(v2)) for k2, v2 in sp.items())))
-            k = self.gen.get(key)
-            if k is None:
-                k = SkinnyKernel(sp)
-                k.set_device(self.rank)
-                self.gen[key] = k
-
-            def inp(n):                                     # strided views go in as (pointer, leading dim)
-                return self._input(a["ins"][n], a.get("views", {}).get(n, {}))
-            k(inp(sp["A"]), [inp(n) for n in sp["Bs"]], [self._kin(t, n) for n in sp["kfields"]], [inp(n) for n in sp.get("afields", [])],
-              [self._kin(t, f[0]) for f in sp["fields"]], [self.buf[a["outs"][o["name"]]] for o in sp["outs"]],
-              stream=torch.cuda.current_stream().cuda_stream, ws_key=t.id,
-              ws=self.buf[a["workspace"]["workspace:ws"]] if "workspace" in a else None)
-            return
-        if sp.get("kind") == "decode":
-            from autokernel.codegen.skeletons.decode import DecodeKernel
-            key = ("decode", tuple(sorted((k2, str(v2)) for k2, v2 in sp.items())))
-            k = self.gen.get(key)
-            if k is None:
-                k = DecodeKernel(sp)
-                k.set_device(self.rank)
-                self.gen[key] = k
-            b = {n: self._kin(t, n) for n in a["ins"]}
-            b.update({n: self.buf[bid] for n, bid in a["outs"].items()})
-            k(b[sp["Q"]], b[sp["K"]], b[sp["V"]], b[sp["O"]], b[sp["L"]] if sp.get("L") else None,
-              stream=torch.cuda.current_stream().cuda_stream, ws_key=t.id,
-              ws=self.buf[a["workspace"]["workspace:ws"]] if "workspace" in a else None)
-            return
-        if sp.get("kind") == "attn":
-            from autokernel.codegen.skeletons.attn import AttnKernel
-            key = ("attn", tuple(sorted((k2, str(v2)) for k2, v2 in sp.items())))
-            k = self.gen.get(key)
-            if k is None:
-                k = AttnKernel(sp)
-                k.set_device(self.rank)
-                self.gen[key] = k
-            b = {n: self._kin(t, n) for n in a["ins"]}
-            b.update({n: self.buf[bid] for n, bid in a["outs"].items()})
-            k(b[sp["Q"]], b[sp["K"]], b[sp["V"]], b[sp["O"]], b[sp["L"]] if sp.get("L") else None,
-              stream=torch.cuda.current_stream().cuda_stream, sms=self._sms(t))
-            return
-        if sp.get("kind") == "mirage":                  # a Mirage µGraph kernel (MirageProvider, ablation (e))
-            from autokernel.search import mirage as MG
-            k = self.gen.get(("mirage", t.id))
-            b = {n: self._kin(t, n) for n in a["ins"]}     # every call: a strided view's per-task copy is refreshed
-            if k is None:                                    # (same buffer, so the kernel's bound pointers stay valid)
-                BM = MG.bl_mirage()
-                ms = MG.mspec(sp)
-                BM.compile_specs([ms])
-                out = self.buf[a["outs"][sp["out"]]]
-                M, N = sp["geo"]["M"], sp["geo"]["N"]
-                kern = BM.MKernel(ms, MG.operands(sp, b))
-                d = kern.info["output_directives"][0]
-                direct = list(d["shape"]) == [M, N] and list(d["strides"]) == [N, 1]
-                if direct:                               # Mirage writes straight into the plan's buffer
-                    kern = BM.MKernel(ms, MG.operands(sp, b), outs=[out.view(M, N)])
-                k = self.gen[("mirage", t.id)] = (kern, direct, out)
-            kern, direct, out = k
-            o = kern()[0]
-            if not direct:
-                out.view(o.shape).copy_(o)
-            return
         if sp.get("kind") == "grouped":
-            from autokernel.codegen.skeletons import grouped as SG
+            from autokernel.runtime import grouped as SG
             source = sp.get("src")
             if source is not None:
                 key = ("grouped", source)
@@ -1699,33 +1198,9 @@ class Interpreter:
                 return w
             SG.run(sp, k, b, ws, torch.cuda.current_stream().cuda_stream)
             return
-        if sp.get("kind", "gemm") != "gemm":
-            raise NotImplementedError(sp.get("kind"))
-        buf = {n: self._kin(t, n) for n in a["ins"]}
-        buf.update({n: self.buf[b] for n, b in a["outs"].items()})
-        M, N, K = sp["M"], sp["N"], sp["K"]
-        st = a.get("staged")
-        hook_kw = {}
-        if st:                                       # all-gather absorbed: A is the gathered (staging) buffer
-            buf[sp["A"]] = self.buf[st["G"]]
-            tpb = self._staged_tpb(st, M, sp["BM"])
-            hook_kw = dict(flags=self.buf[st["flags"]].data_ptr(), epoch=self.symm.one.data_ptr(), err=self.symm.err.data_ptr(),
-                           rank=self.rank, world=self.world, t_per_block=tpb,
-                           ch_t=st["ch_t"] if "ch_t" in st else max(1, tpb // st["chunks"]), rot=self.rank * tpb)
-        A = buf[sp["A"]].reshape(M, K)
-        B = buf[sp["B"]].reshape(N, K) if sp["b_kmajor"] else buf[sp["B"]].reshape(K, N)
-        out = buf[sp["out"]].reshape(M, N)
-        epi = []
-        for name, ctype, kind in sp["fields"]:
-            x = buf[name]
-            if kind == "rc":
-                epi.append((x.reshape(M, N), N))
-            else:
-                epi.append((x.reshape(-1), 0))
-        k = self._kernel(sp)
-        k(A, B, out, M, N, K, epi=epi, gm=int(sp.get("gm", 8) or 8), stream=torch.cuda.current_stream().cuda_stream,
-          sms=self._sms(t), split=int(sp.get("split", 1) or 1),
-          ws=self.buf[a["workspace"]["workspace:ws"]] if "workspace:ws" in a.get("workspace", {}) else None, **hook_kw)
+        # (the elementwise, skinny, decode, GEMM and dual skeletons are retired: their records are re-emitted by
+        # tools/regen_kernels.py)
+        raise NotImplementedError(f"{t.id}: kernel kind {sp.get('kind', 'gemm')}")
 
 
 def layout_from_str(g, t, s):

@@ -272,10 +272,51 @@ def symbolic_ok(orig, new, cache=None):
     return True
 
 
+def _opaque_casts(roots):
+    """`roots` with every Cast replaced by a leaf of its own, plus one root per Cast leaf: the Cast's operand (its own
+    Casts leaves in turn); and {leaf name: (cast, leaf axes)}.  A Cast is a declared rounding point (numeric semantics
+    v1): the rules act on both sides of it, never through it, so every variant rounds the same values at the same
+    points."""
+    from autokernel.kernel.expr import Cast
+    casts = [n for n in walk(list(roots.values())) if isinstance(n, Cast)]
+    if not casts:
+        return roots, {}
+    leaves, mapping = {}, {}
+    for c in casts:
+        name = f"__cast{len(leaves)}"
+        axes = tuple(sorted(axes_of(c)))
+        leaves[name] = (c, axes)
+        mapping[c.id] = Tensor(name, axes)
+    keys = list(roots) + list(leaves)
+    exprs = replace(list(roots.values()) + [c.x for c, _ in leaves.values()], mapping)
+    return dict(zip(keys, exprs)), leaves
+
+
+def _restore_casts(roots, leaves):
+    """The roots (without the Cast operands' own) with each Cast leaf replaced by its Cast again, of its rewritten
+    operand (its free axes renamed as the rules renamed the leaf's)."""
+    from autokernel.kernel.expr import Cast, subst_axes
+    made = {}
+
+    def restore(e):
+        mapping = {}
+        for n in walk([e]):
+            if isinstance(n, Tensor) and n.name in leaves:
+                cast, axes = leaves[n.name]
+                if n.name not in made:
+                    made[n.name] = Cast(restore(roots[n.name]), cast.src_dtype, cast.dst_dtype)
+                mapping[n.id] = subst_axes(made[n.name], {a: b for a, b in zip(axes, n.axes) if a != b})
+        return replace([e], mapping)[0] if mapping else e
+    keys = [k for k in roots if k not in leaves]
+    return dict(zip(keys, canon([restore(roots[k]) for k in keys])))
+
+
 def enumerate_variants(roots, rules=None, depth=3, cap=64, allow_unstable=False, frozen=(), verify=True,
                        sizes=None, tie=None, order=None):
     """Canonical forms reachable in <= depth applications (<= cap). Defaults to kernel stability rules;
-    numerical verification is an explicit option for legacy callers, not a proof used by mesh search."""
+    numerical verification is an explicit option for legacy callers, not a proof used by mesh search.  Declared
+    rounding points (Cast) are opaque to the rules (_opaque_casts)."""
+    roots, cast_leaves = _opaque_casts(roots)
     rules = [r for r in (rules if rules is not None else RULES) if allow_unstable or r.stable]
     ctx = Ctx(frozen=frozenset(frozen))
     base = dict(zip(roots.keys(), canon(list(roots.values()))))
@@ -311,6 +352,11 @@ def enumerate_variants(roots, rules=None, depth=3, cap=64, allow_unstable=False,
         if not frontier or len(seen) >= cap:
             break
     variants = list(seen.values())
+    if cast_leaves:
+        for v in variants:
+            v.roots = _restore_casts(v.roots, cast_leaves)
+            v.key = roots_key(v.roots)
+        base = _restore_casts(base, cast_leaves)
     if verify:
         inputs = input_tensors(base)
         axes = set()

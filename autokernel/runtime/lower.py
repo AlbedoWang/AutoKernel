@@ -33,6 +33,28 @@ def _lead_axis_of(g, t):
     return a
 
 
+PEER_READS = ("peer_sum", "lamport", "peer_axis")      # a consumer reading every rank's partial (sum / exchange / fold)
+# the edge contract hook an assignment saved before transfers carried their edge fragment would take (its constructor's
+# KernelContract for the selected realization, mesh/frag.edge_program): (hook, library)
+_LEGACY_HOOKS = {"fused_consumer:stream": ("staged", False), "fused_consumer:stream_lib": ("rows", True),
+                 "fused_consumer:pull": ("peer", False), "fused_consumer:remote_read": ("peer_sum", False),
+                 "fused_consumer:mc": ("mc_reduce", False), "fused_producer:push": ("progress", False),
+                 "fused_producer:push_lib": ("rows", True)}
+
+
+def _edge_hook(tr):
+    """(hook, library) of the transfer's absorbed edge: its constructed fragment's kernel contract, or the contract its
+    constructor takes for an older assignment's realization; None for a transfer the kernels do not absorb"""
+    if tr.frag is not None:
+        if tr.frag.body.impl != "edge":
+            return None
+        contract = dict(tr.frag.body.contract)
+        if not contract:                       # an owner-read edge: each consumer has its own tile contract; the edge
+            return tr.frag.outs[0].mode, False  # marks its destination port (peer)
+        return contract["hook"], contract["impl"] == "lib"
+    return _LEGACY_HOOKS.get(tr.real.kind)
+
+
 class Lowering:
     def _init_base(self, g: Graph, asg: Assignment, require_fragments=False):
         from autokernel.mesh.recompute import for_assignment
@@ -50,6 +72,12 @@ class Lowering:
                 raise Illegal("assembly requires complete saved operation and transfer fragments")
             self.trs = split_phases(g, derive_transfers(g, asg), asg)
         self.op_frags = {f.key[0]: f for f in asg.frags if f.kind == "op"}
+        if g.numerics_version:
+            from autokernel.mesh.ir import check_tiling
+            for name, frag in self.op_frags.items():
+                chosen = dict(frag.body.args).get("tiling", asg.tilings.get(name))
+                if chosen is not None:
+                    check_tiling(g, chosen)
         from autokernel.mesh.frag import _serial_work
         for name, frag in self.op_frags.items():
             if frag.steps is not None and frag.steps.source == "serial" and not dict(frag.body.args).get("members"):
@@ -79,6 +107,42 @@ class Lowering:
                 self.tr_by_dst.setdefault(tr.port, []).append(tr)
         self.pending_pushes = [tr for tr in self.trs if tr.real.kind in ("fused_producer:push", "fused_producer:push_lib")]
 
+    def _emit_prefetches(self):
+        from autokernel.mesh.frag import frag_to_json
+        from autokernel.mesh.ir import alloc_bytes
+
+        moves = [f for f in self.asg.frags if f.body.impl == "prefetch"]
+        demands = {(p.layout, f.place.seg) for f in self.op_frags.values() for p in f.ins
+                   if p.tensor in dict(f.body.args).get("prefetched", ())}
+        if not moves and not demands:
+            return
+        compute = {t.seg: t for t in self.tasks if t.stream == "sm" and t.args.get("ins")}
+        seen, usage = set(), [0] * self.S
+        budget = dict(moves[0].env)["l2_budget"] if moves else 0
+        for i, f in enumerate(moves):
+            port, = f.ins
+            b, = f.buffers
+            place = f.place
+            key = (port.layout, place.seg)
+            holder = self.sources.get((port.tensor, port.layout, ""))
+            task = compute.get(place.seg)
+            if (f.ins != f.outs or b.space != "l2" or b.bytes != alloc_bytes(self.g, port.layout)
+                    or not place.issue or place.seg in place.issue or place.live != (*place.issue, place.seg)
+                    or any(not 0 <= s < self.S for s in place.live) or dict(f.env)["l2_budget"] != budget
+                    or key in seen or key not in demands or task is None or holder is None):
+                raise Illegal(f"{f.key}: invalid L2 prefetch placement or consumer")
+            bid, producer, ready, _ = holder
+            if (task.args["ins"].get(port.tensor) != bid or task.args.get("views", {}).get(port.tensor)
+                    or self.bufs[bid].nbytes != b.bytes or (producer is not None and ready >= place._first_issue)):
+                raise Illegal(f"{f.key}: prefetch does not read the consumer's available dense buffer")
+            seen.add(key)
+            for s in place.live:
+                usage[s] += b.bytes
+            self.tasks.append(Task(f"T:l2:{i}", "steps", place.seg, place._first_issue, "comm",
+                                   [producer] if producer is not None else [], dict(src=bid, frag=frag_to_json(f))))
+        if seen != demands or any(n > budget for n in usage):
+            raise Illegal("exported prefetch connections or L2 capacity are invalid")
+
     def buf(self, bid, t, lay, first, last, role="act", init=""):
         tt = self.g.tensors[t]
         b = Buffer(bid, local_shape(self.g, t, lay), DT[tt.dtype], (first, last), role, "local", init, str(lay), t)
@@ -99,15 +163,18 @@ class Lowering:
         T = tr.rs
         c0 = min(tr.c_segs)
         r = tr.real
-        fused = (r.kind.startswith("fused") and r.kind != "fused_consumer:pull") or r.kind == "lamport_ag"
+        edge = _edge_hook(tr)                      # (hook, library) of an absorbed edge's kernel contract, else None
+        from autokernel.mesh.frag import LAMPORT_IMPLS
+        lam = tr.frag.body.impl in LAMPORT_IMPLS.values() if tr.frag is not None else r.kind in LAMPORT_IMPLS
+        fused = (edge is not None and edge[0] != "peer") or lam
         p = None
         if fused:
             if set(T.group) != set(g.mesh.names):
                 raise NotImplementedError(f"{tr.tensor}: {r.kind} over a subgroup {T.group} (not implemented: fused realizations over a mesh sub-group)")
             shard = next((st for lay in (tr.src, tr.dst) for _, st in lay.per_unit if st.kind == "S"), None)
             p = Prim(T.pattern, "*", shard.axis if shard else "", dist=shard.dist.kind if shard else "block")
-        if r.kind == "fused_consumer:remote_read" and tr.producer in self.asg.folded:
-            return self.fused_rread(tr, p, None, None)
+        if edge is not None and edge[0] in PEER_READS and tr.producer in self.asg.folded:
+            return self._bind_peer_sum(tr, p, None, None)
         src_key = (tr.src.tensor, tr.src, "")
         source_view = {}
         frag = tr.frag
@@ -120,16 +187,26 @@ class Lowering:
             if src_key not in holders or not self._valid(holders[src_key], tr.phase):
                 raise RuntimeError(f"source {tr.tensor}@{tr.src} missing for {T.describe()} ({tr.phase})")
             sb, stask, s_issue, _ = holders[src_key]
-        if r.kind.startswith("fused_consumer:stream"):
-            return self.fused_stream(tr, p, sb, stask, lib=r.kind.endswith("stream_lib"))
-        if r.kind == "fused_consumer:pull":
-            return self.fused_peer(tr, sb, stask)
-        if r.kind == "fused_consumer:remote_read":
-            return self.fused_rread(tr, p, sb, stask)
-        if r.kind == "fused_consumer:mc":
-            return self.fused_mc(tr, sb, stask)
-        if r.kind in ("fused_producer:push", "fused_producer:push_lib"):
-            return self.fused_push(tr, p, sb, stask, lib=r.kind.endswith("push_lib"))
+        if edge is not None:
+            # an absorbed edge binds by its kernel contract's hook -- the consumer's read point (staged rows, owner
+            # rows, peer partials, multicast) or the producer's write point (progress) -- and, for a library consumer /
+            # producer (rows), by the direction of its step program
+            hook, library = edge
+            if hook == "rows":
+                gather = (frag.steps.source == "gather") if frag is not None and frag.steps is not None \
+                    else tr.real.kind.startswith("fused_consumer")
+                hook = "staged" if gather else "progress"
+            if hook == "staged":
+                return self._bind_gather(tr, p, sb, stask, lib=library)
+            if hook == "peer":
+                return self._bind_peer(tr, sb, stask)
+            if hook in PEER_READS:
+                return self._bind_peer_sum(tr, p, sb, stask)
+            if hook == "mc_reduce":
+                return self._bind_multicast(tr, sb, stask)
+            if hook == "progress":
+                return self._bind_scatter(tr, p, sb, stask, lib=library)
+            raise ValueError(f"{tr.tensor}: no binding for the edge contract hook {hook!r}")
         if frag is None:
             from autokernel.mesh.frag import routing_binding, xfer_frag
             routing, index_source = None, None
@@ -145,7 +222,7 @@ class Lowering:
     def block_transfer(self, tr, frag, sb, stask, source_issue, source_view=None, parent=None):
         """Bind a constructed block-transfer fragment to its holders and arena destination."""
         from autokernel.mesh.ledger import live_segments
-        from autokernel.mesh.frag import frag_to_json
+        from autokernel.mesh.frag import LAMPORT_IMPLS, frag_to_json
         call = dict(frag.body.args)
         T, stream = call["transfer"], call["stream"]
         if self.require_fragments:
@@ -153,6 +230,11 @@ class Lowering:
                 raise Illegal(f"{tr.tensor}: selected transfer is missing its exchange program")
             if frag.body.impl == "xfer" and not T.identity and "execution" not in call:
                 raise Illegal(f"{tr.tensor}: selected transfer is missing its mover binding")
+        if frag.steps is None:
+            # (a fragment saved before transfers carried their exchange program: the same derivation)
+            from dataclasses import replace
+            from autokernel.mesh.steps import derive_program
+            frag = replace(frag, steps=derive_program(self.g, T, real=tr.real))
         c0 = frag.place.seg
         issue = frag.place._first_issue if stream == "comm" else c0
         if source_issue > issue:
@@ -166,7 +248,8 @@ class Lowering:
         out, = frag.outs
         bid = f"X:{out.tensor}@{out.layout}#{c0}" if parent is None else f"{parent}:member:{out.tensor}"
         dest = next((a for a in call.get("allocations", ()) if a[0] == "dst"), None)
-        if frag.body.impl == "lam_ag":
+        lam = frag.body.impl in LAMPORT_IMPLS.values()
+        if lam:
             self.edge_buffer(frag, "dst", bid, (issue, max(live)), "staging")
         else:
             if dest is not None:
@@ -182,10 +265,10 @@ class Lowering:
         args = dict(src=sb, dst=bid, tensor=out.tensor, frag=frag_to_json(frag), desc=T.describe())
         if source_view:
             args["src_view"] = source_view
-        if frag.body.impl == "lam_ag":
+        if lam:
             if self.bufs[sb].shape != call["source_shape"] or self.bufs[sb].dtype != "bf16":
                 raise ValueError(f"{sb}: Lamport source differs from its fragment")
-            args.update(prim="all_gather", dim=call["dim"], dist="block", workspace={})
+            args.update(prim=T.pattern, dim=call.get("dim"), dist="block", workspace={})
             for buf in frag.buffers:
                 if buf.name == "dst" or buf.name.startswith(("context:", "member:")):
                     continue
@@ -228,8 +311,7 @@ class Lowering:
             if lt:
                 deps.append(lt)
         tid = f"T:{bid}"
-        kind = "steps" if frag.steps is not None else frag.body.impl
-        self.tasks.append(Task(tid, kind, c0, issue, stream, sorted(set(deps)), args,
+        self.tasks.append(Task(tid, "steps", c0, issue, stream, sorted(set(deps)), args,
                                calib_key=f"xfer:{T.describe()}:{tr.tensor}:{tr.real.kind}{tr.real.depth}"))
         for member in call.get("members", ()):
             from dataclasses import replace
@@ -265,7 +347,7 @@ class Lowering:
                 return (layout, available if task is not None else -1), available
         raise Illegal(f"{tr.tensor}: missing token-order routing index {tensor} by segment {landing}")
 
-    def fused_stream(self, tr: Transfer, p, sb, stask, lib=False):
+    def _bind_gather(self, tr: Transfer, p, sb, stask, lib=False):
         """Bind a row gather whose destination G lives in symmetric memory.
 
         The first gather can own the producer's block. A gather with a separate source holder copies its own block
@@ -336,7 +418,7 @@ class Lowering:
             bar = f"T:{stg}:bar"
             workspace = self.workspaces(edge, bar, {b.name for b in edge.buffers if b.name.startswith("barrier:")})
         cons_ops = [c for c in tr.consumers if not c.startswith("out:")]
-        if desc["step_exec"] and cons_ops:
+        if lib and cons_ops:
             # The first consumer runs the barrier and copies alongside its row-chunk GEMMs.
             pos = {n: i for i, n in enumerate(self.seq)}
             cons = min(cons_ops, key=lambda c: pos.get(c, 1 << 30))
@@ -375,7 +457,7 @@ class Lowering:
             self.tasks.append(Task(f"T:{stg}:reset", "flag_reset", c1, c1, "sm", [], dict(flags=fl), calib_key="flag_reset"))
         return self.holders[tr.port]
 
-    def fused_peer(self, tr: Transfer, sb, stask):
+    def _bind_peer(self, tr: Transfer, sb, stask):
         """Bind the owner shards to the consumer and order their producer before its loads."""
         edge = tr.frag
         if edge is None:
@@ -383,13 +465,14 @@ class Lowering:
         first, last = min(tr.c_segs), max(tr.c_segs)
         self.peer_source(edge, sb, last)
         ready = stask
-        if stask is not None:
+        names = {b.name for b in edge.buffers if b.name.startswith("barrier:")}
+        if stask is not None and not names:
+            raise ValueError(f"{tr.tensor}: owner-read edge did not declare producer synchronization")
+        if names:
+            # (a part of a whole model solved alone declares it for its stream input, which an earlier part writes)
             ready = f"T:peer:{tr.tensor}@{tr.dst}#{first}"
-            names = {b.name for b in edge.buffers if b.name.startswith("barrier:")}
-            if not names:
-                raise ValueError(f"{tr.tensor}: owner-read edge did not declare producer synchronization")
             workspace = self.workspaces(edge, ready, names)
-            self.tasks.append(Task(ready, "barrier", first, first, "comm", [stask],
+            self.tasks.append(Task(ready, "barrier", first, first, "comm", [stask] if stask is not None else [],
                                    dict(kind="kernel", workspace=workspace), calib_key="barrier:kernel"))
             self.symm_written = True
         self.uses_symm = True
@@ -397,7 +480,7 @@ class Lowering:
         self.holders[tr.port] = (sb, ready, first, tr.phase)
         return self.holders[tr.port]
 
-    def fused_rread(self, tr: Transfer, p, sb, stask):
+    def _bind_peer_sum(self, tr: Transfer, p, sb, stask):
         """all-reduce fused into the consumer: the consumer kernel reads its own partial and the peers' partials
         in place (symmetric memory).  Readiness: each rank signals the peers' flags with a stream mem-op after
         its partial is produced; the consumer kernel spins on its own flags (no barrier kernel, no SM slot).
@@ -420,8 +503,10 @@ class Lowering:
             extra = [self.holders[(i, self.asg.input_layouts[i], "")][0] for i in add.inputs if i != pin[0]]
         edge = tr.frag
         if edge is not None and (tr.mode == "lamport" or tr.mode.startswith("rfold:")):
-            return self.fused_fold(tr, sb, stask)
-        if edge is None and tr.mode == "rread" and not extra:
+            return self._bind_fold(tr, sb, stask)
+        if edge is None and (tr.mode == "rread" and not extra or (tr.real.sync or "kernel") == "memop"):
+            # (an older assignment without the selected edge: the same constructor; the signalling partial is the
+            # transfer's source, or a folded add's partial input of the same shape)
             from autokernel.mesh.frag import KernelContract, edge_program
             edge = edge_program(g, tr.tensor, tr.src, tr.dst, tr.real, 1,
                                 KernelContract("tmpl", g.tensors[tr.tensor].axes, "peer_sum"))
@@ -447,23 +532,19 @@ class Lowering:
             return self.holders[tr.port]
         sig = f"T:{tr.tensor}@{tr.dst}#{c0}:signal"
         deps = [stask] if stask else []
-        if edge is not None:
-            from autokernel.mesh.frag import frag_to_json
+        from autokernel.mesh.frag import frag_to_json
 
-            if edge.steps is None or any(not p.event for step in edge.steps.steps[0] for p in step.fetch):
-                if self.require_fragments:
-                    raise Illegal(f"{tr.tensor}: selected peer reduction is missing its signal events")
-                from dataclasses import replace
-                from autokernel.mesh.steps import fold_program
+        if edge.steps is None or any(not p.event for step in edge.steps.steps[0] for p in step.fetch):
+            if self.require_fragments:
+                raise Illegal(f"{tr.tensor}: selected peer reduction is missing its signal events")
+            from dataclasses import replace
+            from autokernel.mesh.steps import fold_program
 
-                program = fold_program(g, dict(edge.body.args)["transfer"], "kernel_load", signal=True)
-                edge = replace(edge, steps=program)
-            self.edge_buffer(edge, "flags", fl, (pseg, c1), "flags")
-            self.tasks.append(Task(sig, "steps", pseg, pseg, "sm", deps,
-                                   dict(program="fold", frag=frag_to_json(edge), flags=fl, src=sb), calib_key="signal"))
-        else:
-            self.bufs[fl] = Buffer(fl, ((W - 1),), "int32", (pseg, c1), "flags", "flags", "zeros", "", tr.tensor)
-            self.tasks.append(Task(sig, "signal_peers", pseg, pseg, "sm", deps, dict(flags=fl, src=sb), calib_key="signal"))
+            program = fold_program(g, dict(edge.body.args)["transfer"], "kernel_load", signal=True)
+            edge = replace(edge, steps=program)
+        self.edge_buffer(edge, "flags", fl, (pseg, c1), "flags")
+        self.tasks.append(Task(sig, "steps", pseg, pseg, "sm", deps,
+                               dict(program="fold", frag=frag_to_json(edge), flags=fl, src=sb), calib_key="signal"))
         self.holders[tr.port] = (sb, sig, c0, tr.phase)
         self.rread[tr.port] = dict(own=sb, first_task=sig, c_last=c1, extra=extra, flags=fl, sync="memop")
         if stask is not None:
@@ -472,7 +553,7 @@ class Lowering:
         self.uses_symm = True
         return self.holders[tr.port]
 
-    def fused_fold(self, tr: Transfer, sb, stask):
+    def _bind_fold(self, tr: Transfer, sb, stask):
         """Bind the selected local partial and any paired symmetric statistic."""
         first, last = min(tr.c_segs), max(tr.c_segs)
         self.touch(sb, last)
@@ -493,7 +574,7 @@ class Lowering:
         self.holders[tr.port] = (sb, stask, first, tr.phase)
         return self.holders[tr.port]
 
-    def fused_mc(self, tr: Transfer, sb, stask):
+    def _bind_multicast(self, tr: Transfer, sb, stask):
         """an all-reduce (or its reduce-scatter half) absorbed into the consumer kernel by NVLink multicast reduce-loads:
         the partial lives in symmetric memory, whose multicast address covers every rank's copy; the consumer kernel
         runs the in-kernel epoch barrier (every rank's partial of this step is written) before its first load and reads
@@ -570,7 +651,7 @@ class Lowering:
             self.uses_symm |= space == "symm"
         return bound
 
-    def fused_push(self, tr: Transfer, p, sb, stask, lib=False):
+    def _bind_scatter(self, tr: Transfer, p, sb, stask, lib=False):
         """reduce-scatter absorbed into the producer GEMM: the producer's task becomes a template GEMM with
         per-row-block progress counters (peers' blocks first); on the comm stream each foreign block waits for
         its counter, is CE-copied into the owner's receive buffer and signals the owner's flag; the owner
@@ -584,12 +665,13 @@ class Lowering:
         gen_prod = ptask is not None and ptask.kind == "kernel" and ptask.args.get("spec", {}).get("kind") == "general" and \
             ptask.args["spec"].get("dst_modes", {}).get(tr.tensor) == "progress"
         if not gen_prod:
+            if not lib:
+                raise RuntimeError(f"{tr.tensor}: push realization needs a generated or library producer")
             if ptask is None or ptask.kind != "op":
                 raise RuntimeError(f"push realization needs a plain GEMM producer task ({stask})")
             op = g.op_by_name(ptask.args["op"])
             leaf = self.op_frags.get(op.name)
-            selected_push = leaf is not None and (
-                leaf.steps is not None and leaf.steps.source == "scatter" if lib else leaf.body.impl == "tgemm_push")
+            selected_push = leaf is not None and leaf.steps is not None and leaf.steps.source == "scatter"
             if not selected_push:
                 from autokernel.runtime.dispatch import _saved_library_op
                 from autokernel.search.caps import gemm_natural
@@ -599,30 +681,16 @@ class Lowering:
         src = self.bufs[sb]
         pseg = ptask.seg
         from dataclasses import replace
-        from autokernel.mesh.frag import KernelContract, _template_gemm, edge_program, frag_to_json, op_frag
-        kernel = None
+        from autokernel.mesh.frag import KernelContract, edge_program, frag_to_json, op_frag
         if gen_prod:
             from autokernel.codegen.general import progress_contract
             generated_contract = progress_contract(ptask.args["spec"], tr.tensor)
-        elif not lib:
-            kernel = self.op_frags.get(op.name)
-            if kernel is None:
-                from autokernel.price.machine import load
-                machine, _ = load()
-                til = effective_tiling(g, self.asg, op)
-                kernel = op_frag(g, (op.name,), {op.name: til}, {tr.tensor: "push"},
-                                 _template_gemm(g, op, til, machine, push=True))
-            if kernel.body.impl != "tgemm_push" or kernel.outs[0].layout != tr.src:
-                raise ValueError(f"{op.name}: counting template differs from the selected producer edge")
         edge = tr.frag
         if edge is None:
             if gen_prod:
                 contract = generated_contract
-            elif kernel is not None:
-                contract = KernelContract(**dict(kernel.body.contract))
             else:
-                contract = KernelContract("lib" if lib else "tmpl", g.tensors[tr.tensor].axes,
-                                          "rows" if lib else "progress", 1 if lib else 128, 1 if lib else 256)
+                contract = KernelContract("lib", g.tensors[tr.tensor].axes, "rows", 1, 1)
             edge = edge_program(g, tr.tensor, tr.src, tr.dst, tr.real, tr.real.chunks, contract)
             edge = replace(edge, key=(tr.tensor, tr.phase, *edge.key[2:5], pseg, c0, c1),
                            place=xfer_place(pseg, c0, c1, tr.real, [g.op_by_name(n).phase for n in self.seq]))
@@ -657,7 +725,7 @@ class Lowering:
         last = None
         if gen_prod:
             ptask.args.setdefault("progress", {})[tr.tensor] = prog
-        elif lib and desc["step_exec"]:
+        elif lib:
             # the program as one task (runtime/step_exec.py): the producer runs the peers' row-chunk GEMMs, pushes each
             # chunk from its side stream, then accumulates its own block onto what arrived
             c = desc["chunks"]
@@ -679,89 +747,6 @@ class Lowering:
             self.symm_written = True
             self.uses_symm = True
             return self.holders[tr.port]
-        elif lib and desc["chunks"] > 1:
-            # stream-level variant, chunked: the producer runs as W*c library GEMM calls on row chunks, peers'
-            # blocks first; each foreign chunk's completion event releases its CE push + flag; the own block's
-            # chunks accumulate onto the received block (cuBLAS beta=1 epilogue) once their flags are set, so
-            # the reduction costs no extra pass and the pushes overlap the own-block GEMMs.  (One chunk would
-            # serialise push and own GEMM: that case keeps the overlapped own GEMM + add pass below.)
-            c = desc["chunks"]
-            rows_c = desc["rows_per_chunk"]
-            n_ = ptask.args["op"]
-            base = ptask.calib_key.split(":", 1)[1]
-            foreign = []
-            for step in edge.steps.steps[0][:(W - 1) * c]:
-                slot, ci = divmod(step.s, c)
-                a2 = dict(ptask.args)
-                a2["row_chunk"] = dict(who="peer", slot=slot, ci=ci, rows=step.rows, block_rows=block_rows)
-                fid = f"O:{n_}#p{slot}_{ci}"
-                self.tasks.append(Task(fid, "op_chunk", pseg, pseg, "sm", list(ptask.deps), a2, calib_key=f"plib:{base}"))
-                foreign.append(fid)
-                tid = f"T:{recv}:push{slot}_{ci}"
-                self.tasks.append(Task(tid, "steps", pseg, pseg, "comm", [fid] + ([last] if last else []),
-                                       dict(binding, src=sb, peer_slot=step.s, recv=recv, flags=fl),
-                                       calib_key=f"push:ce:{tr.tensor}"))
-                last = tid
-            out = f"X:{tr.tensor}@{tr.dst}#{c0}"             # the reduced block = slot 0 of the receive buffer
-            self.edge_buffer(edge, "output", out, (c0, c1), "staging", alias=(recv, *desc["output_alias"][1:]))
-            own_last = None
-            for ci in range(c):
-                wid = f"T:{out}:wait{ci}"
-                self.tasks.append(Task(wid, "steps", pseg, pseg, "sm", [], dict(binding, flags=fl, ci=ci),
-                                       calib_key="wait_flags", after=list(foreign)))
-                if ci == 0:
-                    t_own = ptask                               # the own block's first chunk keeps the producer's id
-                    t_own.kind = "op_chunk"
-                else:
-                    t_own = Task(f"O:{n_}#o{ci}", "op_chunk", pseg, pseg, "sm", list(ptask.deps), dict(ptask.args))
-                    self.tasks.append(t_own)
-                t_own.args = dict(t_own.args)
-                t_own.args["row_chunk"] = dict(who="own", slot=0, ci=ci, rows=rows_c, block_rows=block_rows)
-                t_own.args["acc"] = dict(recv=recv, block_rows=block_rows)
-                t_own.deps = sorted(set(list(t_own.deps) + [wid]))
-                if ci == c - 1:
-                    t_own.deps.append(last)
-                t_own.after = list(t_own.after) + foreign
-                t_own.calib_key = f"plib:{base}"
-                own_last = t_own.id
-            # the outgoing pushes (comm stream) read the source: it may be reused only after the last one completed
-            self.tasks.append(Task(f"T:{out}:reset", "flag_reset", c1, c1, "sm", sorted({own_last, last}), dict(flags=fl),
-                                   calib_key="flag_reset"))
-            self.holders[tr.port] = (out, own_last, c0, tr.phase)
-            ptask.args["edge"] = saved_edge
-            self.symm_written = True
-            self.uses_symm = True
-            return self.holders[tr.port]
-        elif lib:
-            # one chunk per block: peers' blocks first (library GEMM), CE push + flag per block, the own block's
-            # GEMM overlaps the pushes, then the owner adds the received block(s)
-            n_ = ptask.args["op"]
-            base = ptask.calib_key.split(":", 1)[1]
-            foreign = []
-            for slot in range(W - 1):
-                a2 = dict(ptask.args)
-                a2["row_chunk"] = dict(who="peer", slot=slot, ci=0, rows=block_rows, block_rows=block_rows)
-                fid = f"O:{n_}#p{slot}"
-                self.tasks.append(Task(fid, "op_chunk", pseg, pseg, "sm", list(ptask.deps), a2, calib_key=f"plib:{base}"))
-                foreign.append(fid)
-                tid = f"T:{recv}:push{slot}"
-                self.tasks.append(Task(tid, "steps", pseg, pseg, "comm", [fid] + ([last] if last else []),
-                                       dict(binding, src=sb, peer_slot=slot, recv=recv, flags=fl),
-                                       calib_key=f"push:ce:{tr.tensor}"))
-                last = tid
-            ptask.kind = "op_chunk"                                     # the own block keeps the producer's id
-            ptask.args["row_chunk"] = dict(who="own", slot=0, ci=0, rows=block_rows, block_rows=block_rows)
-            ptask.after = list(ptask.after) + foreign
-            ptask.calib_key = f"plib:{base}"
-        else:
-            # the producer becomes a counting template GEMM, peers' row-blocks first
-            call = dict(kernel.body.args)
-            if desc["tiles_per_block"] != call["t_per_block"] * -(-call["N"] // call["cfg"][1]):
-                raise ValueError(f"{op.name}: edge progress counter differs from the constructed template")
-            ptask.kind = "tgemm_push"
-            ptask.args["frag"] = frag_to_json(kernel)
-            ptask.args["tgemm_push"] = dict(prog=prog, block_rows=block_rows, out=sb)
-            ptask.calib_key = f"tgemm_push:{ptask.calib_key.split(':', 1)[1]}"
         out = f"X:{tr.tensor}@{tr.dst}#{c0}"
         self.edge_buffer(edge, "output", out, (c0, c1), "staging")
         ptask.args["edge"] = saved_edge
@@ -769,22 +754,21 @@ class Lowering:
         aid = f"T:{out}:add"
         # The delivered shard completes the producer edge, including its outgoing sends. A following peer-wait
         # kernel can occupy every SM and otherwise starve the sends needed for peers to reach that kernel.
-        if not lib:
-            for step in edge.steps.steps[0]:
-                if not step.deliver:
-                    continue
-                tid = f"T:{recv}:push{step.s}"
-                self.tasks.append(Task(tid, "steps", pseg, pseg, "comm", [last] if last else [],
-                                       dict(binding, src=sb, prog=prog, recv=recv, flags=fl, peer_slot=step.s),
-                                       calib_key=f"push:ce:{tr.tensor}", after=[stask]))
-                last = tid
+        for step in edge.steps.steps[0]:
+            if not step.deliver:
+                continue
+            tid = f"T:{recv}:push{step.s}"
+            self.tasks.append(Task(tid, "steps", pseg, pseg, "comm", [last] if last else [],
+                                   dict(binding, src=sb, prog=prog, recv=recv, flags=fl, peer_slot=step.s),
+                                   calib_key=f"push:ce:{tr.tensor}", after=[stask]))
+            last = tid
         self.tasks.append(Task(wid, "steps", c0, c0, "sm", [stask], dict(binding, flags=fl), calib_key="wait_flags"))
         self.tasks.append(Task(aid, "steps", c0, c0, "sm", [wid, last], dict(binding, src=sb, recv=recv, out=out),
                                calib_key=f"rs_add:{tr.tensor}"))
         # the outgoing pushes (comm stream) read the source block, whose memory the allocator may hand to a later
         # buffer after its last segment c1: the sm stream passes c1 only once the last push has completed
         self.tasks.append(Task(f"T:{out}:reset", "flag_reset", c1, c1, "sm", sorted({aid, last} - {None}),
-                               (dict(flags=fl) if (lib and not gen_prod) else dict(flags=fl, prog=prog)), calib_key="flag_reset"))
+                               dict(flags=fl, prog=prog), calib_key="flag_reset"))
         self.holders[tr.port] = (out, aid, c0, tr.phase)
         self.symm_written = True
         self.uses_symm = True
@@ -951,8 +935,7 @@ class Lowering:
             elif self.constructed:
                 raise Illegal(f"{n}: missing saved operation fragment")
             pushed = any(tr.producer == n for tr in self.pending_pushes)
-            if frag is not None and pushed and frag.body.impl != "tgemm_push" \
-                    and not (frag.steps is not None and frag.steps.source == "scatter"):
+            if frag is not None and pushed and not (frag.steps is not None and frag.steps.source == "scatter"):
                 raise ValueError(f"{n}: an ordinary library fragment cannot also own a pushed edge")
             if frag is None and not til.mesh_serial and not modes and not pushed:
                 from autokernel.mesh.frag import op_frag
@@ -996,6 +979,19 @@ class Lowering:
                 else:
                     shp, dt = shapes[o]
                     self.bufs[bid] = Buffer(bid, shp, DT[dt], (s, s), role, layout=str(lay), tensor=o)
+                if op.kind == "scatter" and op.spec.get("inplace"):
+                    old = op.inputs[0]
+                    if old in g.outputs or g.consumers(old) != [g.op_by_name(n)]:
+                        raise Illegal(f"{n}: in-place scatter has another reader of its original shard")
+                else:
+                    old = None
+                if old is not None:
+                    parent = self.bufs[ins[old]]
+                    result = self.bufs[bid]
+                    if (parent.id != f"I:{old}" or old in views or parent.shape != result.shape
+                            or parent.layout != result.layout or parent.dtype != result.dtype):
+                        raise Illegal(f"{n}: cache update must alias its original shard")
+                    result.alias = (parent.id, "prefix", parent.shape[0])
                 outs[o] = bid
                 self.sources[(o, lay, "")] = self.holders[(o, lay, "")] = (bid, f"O:{n}", s, "all")
             args = dict(op=n, ins=ins, outs=outs, views=views)
@@ -1033,6 +1029,10 @@ class Lowering:
                     if bid not in self.bufs or self.bufs[bid].nbytes < size:
                         self.bufs[bid] = Buffer(bid, (size // 4,), "int32", (0, self.S - 1), "state", space)
                     args.setdefault("workspace", {})[name] = bid
+                # the fragment's peer barrier (copy-engine movers) and runtime context, as it declared them
+                declared = {b.name for b in frag.buffers if b.name.startswith(("barrier:", "context:"))}
+                if declared:
+                    args.setdefault("workspace", {}).update(self.workspaces(frag, f"O:{n}", declared))
                 sp_ = frag.steps.plan
                 if desc["ce"] or desc["ce_push"]:
                     # Selected CE pulls require materialized peer tiles; owner_acc partials use declared symmetric
@@ -1053,25 +1053,8 @@ class Lowering:
                                                  f"/{args['step_real']['merge_site']}" + (":ce" if args.get("ce") else ":nccl") + (":push" if args.get("ce_push") else "")))
                 continue
             rread_in = [t for t, lay in inputs.items() if ins[t] == self.rread.get((t, lay, modes.get(t, "")), {}).get("own")]
-            rowwise = dict(frag.body.args) if frag is not None and frag.body.impl == "trowwise" else None
-            if rowwise is not None and rread_in != [rowwise["partial"]]:
-                raise Illegal(f"{n}: selected rowwise template is missing its partial edge")
             if rread_in:
-                t0 = rread_in[0]
-                rd = self.rread[(t0, inputs[t0], modes.get(t0, ""))]
-                sync = rd.get("sync", "memop")
-                if rowwise is not None:
-                    if rowwise["sync"] != sync:
-                        raise Illegal(f"{n}: selected peer synchronization differs from the rowwise template")
-                elif self.constructed or op.kind != "rowwise" or op.spec.get("fn") != "rmsnorm" or op.inputs[0] != t0:
-                    raise Illegal(f"{n}: remote-read partial requires an RMSNorm template")
-                extra = rd.get("extra", [])
-                args["trowwise"] = dict(own=rd["own"], extra=extra, flags=rd["flags"], sync=sync)
-                for e in extra:
-                    self.touch(e, s)
-                self.tasks.append(Task(f"O:{n}", "trowwise", s, s, "sm", sorted(set(deps)), args,
-                                       calib_key=f"trowwise:{til.describe()}:rread:{sync}"))
-                continue
+                raise Illegal(f"{n}: a remote-read partial needs a generated consumer")
             streamed_in = []
             for t in op.inputs:
                 key = (t, inputs[t], modes.get(t, ""), ins[t])
@@ -1079,8 +1062,7 @@ class Lowering:
                     streamed_in.append((t, self.streamed[key]))
             if streamed_in:
                 t0, sd = streamed_in[0]
-                selected_gather = frag is not None and (frag.body.impl == "tgemm" or
-                                                        (frag.steps is not None and frag.steps.source == "gather"))
+                selected_gather = frag is not None and frag.steps is not None and frag.steps.source == "gather"
                 bound_rows = op.inputs[0] == t0 and not views.get(t0) and len(streamed_in) == 1
                 if selected_gather and not bound_rows:
                     raise Illegal(f"{n}: gathered rows differ from the selected computation binding")
@@ -1110,42 +1092,6 @@ class Lowering:
                     self.tasks.append(Task(f"O:{n}", "steps", s, s, "sm", sdeps, args,
                                            calib_key=f"steps:gather:{til.describe()}:c{sd['chunks']}"))
                     continue
-                if can_fuse and sd.get("lib") and not later:
-                    # stream-level fusion with the library GEMM: one call per row chunk, own block first
-                    # (no wait), each foreign chunk after its copy's event
-                    W = g.mesh.world
-                    br, ch = sd["block_rows"], sd["chunks"]
-                    rows = br // ch
-                    base_deps = [d for d in deps if d != sd["last_task"]] + ([sd["first_task"]] if sd["first_task"] else [])
-                    order = [("own", 0, ci) for ci in range(ch)]
-                    for slot in range(W - 1):
-                        for ci in range(ch):
-                            order.append(("peer", slot, ci))
-                    for i, (who, slot, ci) in enumerate(order):
-                        a2 = dict(args)
-                        a2["row_chunk"] = dict(G=sd["stg"], who=who, slot=slot, ci=ci, rows=rows, block_rows=br)
-                        dps = list(base_deps)
-                        if who == "peer":
-                            dps.append(sd["chunk_tasks"][slot * ch + ci])
-                        self.tasks.append(Task(f"O:{n}#{i}", "op_chunk", s, s, "sm", sorted(set(dps)), a2,
-                                               calib_key=f"slib:{til.describe()}:c{ch}"))
-                    continue
-                if can_fuse and not later:
-                    # depends on the barrier only; the kernel spins on the chunk flags itself
-                    deps = [d for d in deps if d != sd["last_task"]] + ([sd["first_task"]] if sd["first_task"] else [])
-                    from autokernel.mesh.frag import _template_gemm, frag_to_json, op_frag
-                    if frag is None or frag.body.impl != "tgemm":
-                        if self.constructed:
-                            raise Illegal(f"{n}: saved staged input is missing its template")
-                        from autokernel.price.machine import load
-                        machine, _ = load()
-                        frag = op_frag(g, (n,), {n: til}, {t0: f"stream:{sd['chunks']}"}, _template_gemm(g, op, til, machine))
-                    args.update(frag=frag_to_json(frag),
-                                tgemm=dict(G=sd["stg"], flags=sd["flags"], chunks=sd["chunks"], block_rows=sd["block_rows"],
-                                           cfg=dict(frag.body.args)["cfg"]))
-                    self.tasks.append(Task(f"O:{n}", "tgemm", s, s, "sm", sorted(set(deps)), args,
-                                           calib_key=f"tgemm:{til.describe()}:c{sd['chunks']}"))
-                    continue
                 # any other consumer reads the gathered buffer once every chunk has landed (event dependency)
             self.tasks.append(Task(f"O:{n}", "op", s, s, "sm", sorted(set(deps)), args,
                                    calib_key=calib_key(op, til)))
@@ -1171,9 +1117,21 @@ class Lowering:
             self.tasks.append(Task("T:step_end", "barrier", self.S - 1, self.S - 1, "sm", [],
                                    dict(kind="kernel", workspace=self.runtime_workspace, prefix="context:barrier"),
                                    calib_key="barrier:kernel"))
+        if "context:err" in self.runtime_workspace:
+            # constructed execution (the runtime context is declared): every barrier the program runs must find
+            # the buffers a fragment declared for it -- the runtime has no other source for them
+            for t in self.tasks:
+                if t.kind == "barrier":
+                    prefix = t.args.get("prefix", "barrier")
+                    if f"{prefix}:flags" not in t.args.get("workspace", {}):
+                        raise Illegal(f"{t.id}: barrier {prefix} has no declared buffers")
+                elif (t.args.get("ce") or t.args.get("ce_push")) and "barrier:flags" not in t.args.get("workspace", {}):
+                    raise Illegal(f"{t.id}: copy-engine serial op has no declared peer barrier")
         segs = [dict(idx=i, op=n, phase=g.op_by_name(n).phase) for i, n in enumerate(self.seq)]
         checks = [dict(buffer=self.out_buffers.get(t, f"B:{t}"), tensor=t) for t in g.outputs
                   if self.out_buffers.get(t, f"B:{t}") in self.bufs]
+        if g.numerics_version and (missing := set(g.outputs) - {c["tensor"] for c in checks}):
+            raise Illegal(f"missing required outputs {sorted(missing)}")
         for w in g.params:
             gt = next((o.inputs[1] for o in g.ops if o.name == f"opt_{w}"), None)
             if gt and f"B:{gt}" in self.bufs:
@@ -1186,6 +1144,8 @@ class Lowering:
         produced = {t: lay for (t, lay, mode) in self.sources if not mode}
         for statistic in _checked_statistics(g, checked_tensors(g), asg.output_layouts, produced):
             self.touch(f"B:{statistic}", self.S - 1)
+        if any(f.body.impl == "prefetch" or "prefetched" in dict(f.body.args) for f in asg.frags):
+            self._emit_prefetches()
         return Plan(g.key(), g.mesh.world, segs, list(self.bufs.values()), self.tasks, checks)
 
     # ---- generated kernels and persistent programs
@@ -1379,15 +1339,24 @@ class Lowering:
         outs = {}
         op0 = g.op_by_name(k["anchor"])
         opt_w = op0.inputs[0] if op0.phase == "opt" else None
+        aliases = dict(dict(frag.body.args).get("output_aliases", ())) if frag is not None else {}
         for o, lj in k["outs"].items():
             if opt_w is not None:
                 outs[o] = f"P:{opt_w}"                 # the optimizer updates the parameter in place (as an `op` task)
                 continue
             lay = layout_from_json(o, lj)
+            if o in aliases:
+                src = aliases[o]
+                bid = ins[src]
+                if bid != f"I:{src}" or src in views:
+                    raise Illegal(f"{o}: generated indexed store lost its original input allocation")
+                outs[o] = bid
+                self.sources[(o, lay, "")] = self.holders[(o, lay, "")] = (bid, task_id or f"K:{k['anchor']}", s, "all")
+                continue
             if frag is None and k.get("modes", {}).get(o) == "push":
                 # pushed to the row owners by the kernel's progress protocol: the kernel writes the whole partial
                 # (the producer's own layout); the reduce-scatter to the entry's row-sharded layout is the fused push
-                # transfer (fused_push: progress counters, CE pushes, owner add)
+                # transfer (_bind_scatter: progress counters, CE pushes, owner add)
                 from autokernel.mesh.schedule import produced_layout
                 lay = produced_layout(g, self.asg, g.producer(o), o)
             bid = f"B:{o}"
@@ -1500,8 +1469,7 @@ def lower(g, asg, pred_us=0.0, pred_peak=0.0, meta=None) -> Plan:
 def summary(plan: Plan):
     from autokernel.runtime.alloc import allocate
     offs, arena, peak = allocate(plan.buffers, len(plan.segments))
-    transfers = [t for t in plan.tasks if t.kind in ("coll", "xfer", "lam_ag")
-                 or (t.kind == "steps" and t.args.get("frag", {}).get("kind") == "xfer"
-                     and t.args["frag"]["body"]["impl"] != "edge")]
+    transfers = [t for t in plan.tasks if t.kind == "steps" and t.args.get("frag", {}).get("kind") == "xfer"
+                 and t.args["frag"]["body"]["impl"] != "edge"]
     return dict(tasks=len(plan.tasks), colls=len(transfers), async_colls=sum(t.stream == "comm" for t in transfers), buffers=len(plan.buffers),
                 arena_GB={k: v / 1e9 for k, v in arena.items()}, peak_live_GB={k: v / 1e9 for k, v in peak.items()})

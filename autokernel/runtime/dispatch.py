@@ -4,14 +4,18 @@ machine's installed libraries (data/machines/<m>.json "libs"), never on what hap
 always the price of what will run.  No torch import (the solver machine has none)."""
 from __future__ import annotations
 
-import os
+import math
 from dataclasses import replace
 
 # implementations whose measured prices carry an "|impl:<name>" suffix in their leaf key (price/leaf.leaf_key); the
 # others are the defaults every earlier measurement was taken with, keyed as before
-TAGGED = ("flashinfer_mla", "fa3_softcap", "torch_chunked", "sdpa_math_parts")
+PREFIX_ATTN_IMPLS = ("aten_flash_prefix", "aten_flash_prefix_paged")
+# library implementations that can skip writing a statistic output no one reads (capability; priced by
+# price/leaf._unread_statistic_saving)
+SKIPS_UNREAD_STATISTIC = PREFIX_ATTN_IMPLS
+TAGGED = ("flashinfer_mla", "fa3_softcap", "torch_chunked", "sdpa_math_parts", *PREFIX_ATTN_IMPLS)
 
-ATTN_BACKEND = os.environ.get("AK_ATTN_BACKEND", "cudnn")
+ATTN_BACKEND = "cudnn"
 
 
 def _libs(machine=None):
@@ -43,6 +47,13 @@ def attention_leaf(op):
 
 def softmax_attention_leaf(op):
     return op.kind == "attention" and op.spec.get("norm", "softmax") == "softmax"
+
+
+def _indexed_write_shard(g, op, tiling):
+    if op.kind != "scatter" or op.spec.get("fn") != "index_copy" or not op.spec.get("point"):
+        return False
+    axis = g.tensors[op.inputs[0]].axes[op.spec["dim"]]
+    return any(a == axis and g.mesh.size(u) > 1 for u, a, _ in tiling.map)
 
 
 def calib_key(op, tiling):
@@ -102,14 +113,31 @@ def _cp_triplets(ranges):
     return tuple(out)
 
 
-def _attention_pieces(g, op, regions):
-    """Local rectangles of the visible query/key region, with square diagonal pieces."""
+def _attention_pieces(g, op, regions, *, prefix=False):
+    """Local slices of the visible query/key region."""
     qt, kt = op.inputs[:2]
     qa, ka = op.spec.get("query_axis", "s"), op.spec.get("key_axis", "k")
     rows = _attention_ranges(g, op, qt, qa, regions[qt])
     cols = _attention_ranges(g, op, kt, ka, regions[kt])
-    if not op.spec.get("causal"):
+    return _attention_interval_pieces(rows, cols, op.spec.get("causal"), prefix=prefix)
+
+
+def _attention_interval_pieces(rows, cols, causal, *, prefix=False):
+    if not causal:
         return ((0, sum(b - a for a, b in rows), 0, sum(b - a for a, b in cols), False),)
+    if prefix:
+        pieces = []
+        for piece in _attention_prefix_pieces(rows, cols):
+            row, nrows, col, nkeys, diagonal = piece
+            if pieces:
+                start, count, first_col, keys, prev_diagonal = pieces[-1]
+                # In packed order, one call can continue a constant or unit-slope visible prefix.
+                if (row == start + count and col == first_col and diagonal == prev_diagonal
+                        and nkeys == keys + (nrows if diagonal else 0)):
+                    pieces[-1] = (start, count + nrows, col, nkeys, diagonal)
+                    continue
+            pieces.append(piece)
+        return tuple(pieces)
     pieces, row_offset = [], 0
     for r0, r1 in rows:
         col_offset = 0
@@ -127,12 +155,35 @@ def _attention_pieces(g, op, regions):
     return tuple(pieces)
 
 
+def _attention_prefix_pieces(rows, cols):
+    """Disjoint query slices with a dense or lower-right causal mask over the packed key prefix."""
+    offset = 0
+    for q0, q1 in rows:
+        start, keys = q0, 0
+        for k0, k1 in cols:
+            stop = min(q1, k0)
+            if stop > start:
+                if keys:
+                    yield offset + start - q0, stop - start, 0, keys, False
+                start = stop
+            stop = min(q1, k1)
+            if stop > start:
+                yield offset + start - q0, stop - start, 0, keys + stop - k0, True
+                start = stop
+            if start == q1:
+                break
+            keys += k1 - k0
+        if start < q1 and keys:
+            yield offset + start - q0, q1 - start, 0, keys, False
+        offset += q1 - q0
+
+
 def attention_roles(g, op, t):
     """Leaf axes and the (batch..., head, sequence, inner) groups used by the library operand views."""
     axes = _attention_axes(g, op, t)
     seq = [a for a in axes if a in (op.spec.get("query_axis", "s"), op.spec.get("key_axis", "k"))]
     inner = [a for a in axes if g.axes[a].has("inner")]
-    hp = tuple(g.axes["h"].parts) if op.spec.get("gqa") and "h" in g.axes and g.axes["h"].parts else ("h",)
+    hp = _query_head_group(g, op)
     if op.spec.get("gqa") and len(op.spec.get("score_parts", ())) == 1 and op.inputs[1] == op.inputs[2]:
         # For a shared latent cache, axes in the key select requests; the remaining head parts select queries.
         key_axes = _attention_axes(g, op, op.inputs[1])
@@ -140,6 +191,47 @@ def attention_roles(g, op, t):
     head = [a for a in axes if a in hp]
     batch = [a for a in axes if a not in seq + inner + head]
     return axes, batch, head, seq, inner
+
+
+def _query_head_group(g, op):
+    """the query heads of a traced attention (workloads/aten.py): without GQA the shared
+    axes after the first (the first is the library call's batch); with GQA the query's own axes (the group: no K / V
+    head carries them) and the shared axes stored in the same query dimension as they (the K / V head they repeat)"""
+    seq = (op.spec.get("query_axis", "s"), op.spec.get("key_axis", "k"))
+    q, k = _attention_axes(g, op, op.inputs[0]), _attention_axes(g, op, op.inputs[1])
+    if not op.spec.get("gqa"):
+        # the shared axes after the first are the heads: (B, H, S, D) is then a view of the usual [b, s, h, d] / [b, h, s,
+        # d] storage -- merging b and h into one batch dimension would copy every operand
+        shared = [a for a in q if a in k and a not in seq and not g.axes[a].has("inner")]
+        return tuple(shared[1:])
+    group = [a for a in q if a not in k and a not in seq and not g.axes[a].has("inner")]
+    ren = op.spec.get("rename", {}).get(op.inputs[0], {})
+    heads = set(group)
+    for ta in g.tensors[op.inputs[0]].axes:
+        leaves = [ren.get(p, p) for p in (g.axes[ta].parts or (ta,))]
+        if set(leaves) & set(group):
+            heads |= {a for a in leaves if a in k and not g.axes[a].has("inner")}
+    return tuple(a for a in q if a in heads)
+
+
+def library_attention_views(g, op):
+    """why the library attention leaves (cuDNN / flash / math, runtime/lib.attention_fwd4) cannot view op's operands
+    as (batch, head, sequence, inner) -- None when they can.  Rewritten forms of the same attention (a projection
+    absorbed into a query or value operand: the hidden axis as the contracted or the value feature, no head axis)
+    are generated-kernel work."""
+    if op.kind == "attention_bwd" or op.spec.get("score_parts"):
+        return None                       # (score-part forms: their own leaves, runtime/lib._flashinfer_mla / math parts)
+    q = attention_roles(g, op, op.inputs[0])
+    missing_singleton = op.spec.get("position_mask") and "key_position_start" in op.spec and not q[3]
+    if (len(q[3]) != 1 and not missing_singleton) or not q[4]:
+        return f"{op.inputs[0]}: sequence {q[3]}, inner {q[4]}"
+    for t in op.inputs[1:3]:
+        axes, batch, head, seq, inner = attention_roles(g, op, t)
+        if len(seq) != 1 or not inner:
+            return f"{t}: sequence {seq}, inner {inner}"
+        if set(batch) != set(q[1]):
+            return f"{t}: batch axes {batch} differ from the query's {q[1]}"
+    return None
 
 
 def _operand_size(shape, g, op, t, a):
@@ -190,6 +282,17 @@ def dispatch(g, op, local_q_rows=None, local_keys=None, causal_cp=False, machine
         return "lib"
     libs = _libs(machine)
     parts, cap, norm = attention_form(op) if op.kind == "attention" else ((), None, "softmax")
+    if op.spec.get("position_mask"):
+        if "key_position_start" in op.spec and local_q_rows == 1 and "cudnn" in libs:
+            roles = [attention_roles(g, op, t) for t in op.inputs[:3]]
+            widths = [math.prod(g.axes[a].size for a in role[4]) for role in roles]
+            batch = math.prod(g.axes[a].size for a in roles[0][1])
+            if (len(set(widths)) == 1 and 8 <= widths[0] <= 256 and widths[0] % 8 == 0
+                    and 0 < batch * (local_keys or 0) < 2**31
+                    and all(g.tensors[t].dtype == g.tensors[op.inputs[0]].dtype for t in op.inputs[:3])
+                    and g.tensors[op.inputs[0]].dtype in ("bf16", "fp16")):
+                return "aten_flash_prefix"
+        return "torch_chunked"
     if op.kind == "attention" and parts:
         dims = mla_dims(g, op)
         if dims and "flashinfer" in libs and flashinfer_mla_fits(*dims) and not op.spec.get("causal") and not cap \
@@ -202,12 +305,6 @@ def dispatch(g, op, local_q_rows=None, local_keys=None, causal_cp=False, machine
         return "fa3_softcap" if ("fa3" in libs and op.kind == "attention") else "torch_chunked"
     if causal_cp:
         return "cp_cudnn"
-    causal = bool(op.spec.get("causal", False))
-    d = g.axes[g.tensors[op.inputs[0]].axes[-1]].size
-    if op.kind == "attention" and local_q_rows is not None and local_q_rows <= 16 and (local_keys or 0) >= 2048 and not causal \
-            and d in (64, 128) and os.environ.get("AK_LIB_ONLY") != "1" and "triton" in libs \
-            and not any(attention_roles(g, op, t)[1] for t in op.inputs):
-        return "triton_decode"
     return ATTN_BACKEND
 
 
@@ -218,6 +315,62 @@ def leaf_dispatch(g, op, tiling):
         return "lib"
     from autokernel.mesh.ir import local_size
     qa, ka = op.spec.get("query_axis", "s"), op.spec.get("key_axis", "k")
+    if op.spec.get("position_mask"):
+        from autokernel.mesh.partial import _prefix_statistics
+
+        dists = [d for u, a, d in tiling.map if a == ka and g.mesh.size(u) > 1]
+        if dists and (any(d.kind != "block" for d in dists) or not _prefix_statistics(g, op)):
+            return "torch_chunked"
     rows = local_size(g, op, tiling, qa) if qa in g.axes else None
     keys = local_size(g, op, tiling, ka) if ka in g.axes else None
-    return dispatch(g, op, rows, keys, _causal_geometry(g, op, tiling) == "cp_ranges")
+    impl = dispatch(g, op, rows, keys, _causal_geometry(g, op, tiling) == "cp_ranges")
+    if impl == "aten_flash_prefix" and keys and keys % 256 == 0 and _paged_heads_differ(g, op, tiling):
+        # One page per request can read head-major K/V without flattening batch and sequence into a packed copy.
+        for t in op.inputs[1:3]:
+            axes, batch, heads, seq, inner = attention_roles(g, op, t)
+            if (axes != batch + heads + seq + inner
+                    or math.prod(local_size(g, op, tiling, a) for a in batch) <= 1
+                    or math.prod(local_size(g, op, tiling, a) for a in heads) <= 1):
+                break
+        else:
+            return "aten_flash_prefix_paged"
+    return impl
+
+
+def _paged_heads_differ(g, op, tiling):
+    """the paged ATen Flash call is correct only with fewer K / V heads than query heads (with as many, B >= 2, its
+    split-KV path returns wrong values: autokernel/probes/attention_tables.py correctness rows, 2026-12-02)"""
+    from autokernel.mesh.ir import local_size
+    q, k = (math.prod(local_size(g, op, tiling, a) for a in attention_roles(g, op, t)[2]) for t in op.inputs[:2])
+    return k < q
+
+
+def capable_impls(g, op, tiling):
+    """every library implementation able to run `op` under `tiling` (the dispatch default first): for a decode
+    attention over position-masked keys, the ATen Flash call over packed or paged K / V when the paged call's
+    conditions hold"""
+    op = library_op(g, op)
+    impl = leaf_dispatch(g, op, tiling)
+    if impl == "aten_flash_prefix_paged":
+        return (impl, "aten_flash_prefix")
+    return (impl,)
+
+
+def _cp_flash_fits(g, op, tiling, machine):
+    """Whether the bundled ATen Flash leaf can execute these causal query ranges."""
+    from autokernel.mesh.ir import local_size
+
+    op = library_op(g, op)
+    if (op.kind != "attention" or attention_form(op) != ((), None, "softmax")
+            or "cudnn" not in _libs(machine)):
+        return False
+    dtype = g.tensors[op.inputs[0]].dtype
+    if dtype not in ("bf16", "fp16") or any(g.tensors[t].dtype != dtype for t in op.inputs[1:3]):
+        return False
+    roles = [attention_roles(g, op, t) for t in op.inputs[:3]]
+    if any(not inner or axes[-len(inner):] != inner for axes, _, _, _, inner in roles):
+        return False
+    widths = [math.prod(local_size(g, op, tiling, a) for a in role[4]) for role in roles]
+    q, k, v = (math.prod(local_size(g, op, tiling, a) for a in role[2]) for role in roles)
+    return (len(set(widths)) == 1 and 8 <= widths[0] <= 256 and widths[0] % 8 == 0
+            and k == v and q % k == 0)

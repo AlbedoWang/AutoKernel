@@ -19,13 +19,14 @@ from autokernel.paths import arch_dir  # noqa: E402
 
 ARCH_DIR = arch_dir()                   # data/arch: sm90.json + per-machine overlays
 _ARCH = {}
-SFU_FNS = {"exp": 1, "exp2": 1, "log": 1, "log2": 1, "sqrt": 1, "rsqrt": 1, "inv": 1, "sigmoid": 2, "silu": 2, "tanh": 1}
+SFU_FNS = {"exp": 1, "exp2": 1, "log": 1, "log2": 1, "sqrt": 1, "rsqrt": 1, "inv": 1, "sigmoid": 2, "silu": 2, "tanh": 1,
+           "erf": 2, "cos": 1, "sin": 1}
 
 
 def arch(name="sm90"):
     """the GPU architecture's constants, overlaid with the current machine's measured ones
-    (arch/machine_<$AK_MACHINE>.json: loaded-HBM curve, hook calibration, ...)"""
-    mach = os.environ.get("AK_MACHINE", "h200x2")
+    (arch/machine_<$AK_MACHINE>.json, when the machine has one)"""
+    mach = os.environ.get("AK_MACHINE", "h100x8")
     key = (name, mach)
     if key not in _ARCH:
         a = json.load(open(os.path.join(ARCH_DIR, f"{name}.json")))
@@ -273,7 +274,7 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
     come from Selection; counts describe generated operations before compiler optimization.
     """
     from autokernel.kernel.tir import TVal
-    from autokernel.codegen.selection import vector_width
+    from autokernel.codegen.selection import hoist_trips, region_domain, vector_width
     from autokernel.codegen.wgmma import INDEXED_GROUP_LIMIT
     kg = program.kg
     flat = list(program.all_stmts())
@@ -281,6 +282,10 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
     groups = {id(flat[start]): flat[start:end] for start, end in selection.groups}
     registers = set(selection.registers)
     inline_loads = {flat[i].out.name: flat[i] for i in selection.loads}
+    carried = {name for name, _, _ in getattr(selection, "carried", ())}          # held in registers between regions
+    widths = {id(flat[i]): width for i, width in getattr(selection, "widths", ())}
+    reused = {r[0] for r in getattr(selection, "reuse", ())}                   # read from an earlier region's loads
+    aliased = {r[0] for r in getattr(selection, "aliases", ())}                # read from an earlier load's value
     contractions = {id(flat[c["start"]]): c for c in selection.contractions}
     fused_epilogues = {id(flat[i]) for c in selection.contractions if "epilogue" in c for i in range(*c["epilogue"])}
     fragments = {id(flat[f["start"]]): f for f in selection.fragments}
@@ -315,21 +320,28 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
             rows[-1]["phase"] = "merge"
 
     def vector_region(group, ext, units, repeats):
+        nonlocal out_tile, output_bytes
         expressions = [s for s in group if s.op == "EW"]
         red = group[-1] if group[-1].op == "RED" else None
+        stores = [s for s in group if s.op == "STORE"]
         for s in group:
-            shape(s.out, ext)
-        value = expressions[0].out
+            if s.out is not None:
+                shape(s.out, ext)
+            if s.op == "CONST":
+                constants.add(s.out.name)
+        value = region_domain(group)
         lane, n = value.axes[-1], elements(value, ext)
-        width = vector_width(group, kg, inline_loads)
+        width = widths.get(id(group[0])) or vector_width(group, kg, inline_loads)
         produced = {s.out.name for s in expressions}
         args = {a.name: a for s in expressions for a in s.args if a.name not in produced and a.name not in constants}
-        shared, loaded, sources = 0, 0, []
+        shared, loaded, sources, chunks = 0, 0, [], 0
         for a in args.values():
             count = n if lane in a.axes else n // width
             load = inline_loads.get(a.name)
+            if a.name in reused:
+                continue
             if load is None:
-                shared += count * size(a)
+                shared += 0 if a.name in carried else count * size(a)
             else:
                 name = load.attr["tensor"]
                 axes = tuple(load.attr["axes"])
@@ -338,9 +350,11 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
                                         count * repeats, math.prod(kg.axes[a] for a in axes)))
                 sources.append((len(operands) - 1, count * es))
                 loaded += count * es
+                chunks += width // (16 // es) if lane in a.axes else 0
         shared += sum(n * size(s.out) for s in expressions if s.out.name not in registers)
-        ew = n * sum(s.attr["fn"] not in SFU_FNS for s in expressions)
-        sfu = n * sum(SFU_FNS.get(s.attr["fn"], 0) for s in expressions)
+        counts = [n if lane in s.out.axes else n // width for s in expressions]
+        ew = sum(c for c, s in zip(counts, expressions) if s.attr["fn"] not in SFU_FNS)
+        sfu = sum(c * SFU_FNS.get(s.attr["fn"], 0) for c, s in zip(counts, expressions))
         workers = n // width
         if red:
             nr = elements(red.out, ext)
@@ -349,7 +363,59 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
             workers = threads
         record("RED" if red else "EW", units, repeats, workers, loaded=loaded, smem_bytes=shared, ew_ops=ew, sfu_ops=sfu, tile="T4")
         if sources:
-            rows[-1]["operands"] = sources
+            rows[-1].update(operands=sources, steps=max(1, n // width))
+            # a few vectors per thread (per row of a reduction): all of them are loaded before the first is used
+            lanes = shape(red.args[0], ext)[red.attr["along"]] if red else n
+            trips = hoist_trips(lanes, threads, width, chunks)
+            if trips:
+                rows[-1]["inflight_steps"] = trips
+        for s in stores:                  # written from the region's registers
+            es = _esize(kg, s.attr["tensor"])
+            out_tile = max(out_tile, n)
+            output_bytes += units * repeats * n * es
+            record("STORE", units, repeats, n // width, out_bytes=n * es, tile="T4")
+
+    def pointwise_region(group, units, repeats):
+        from autokernel.codegen.pointwise import partition_threads, store_tiles
+        from autokernel.codegen.selection import REG_WORDS
+
+        nonlocal out_tile, output_bytes
+        tiles = store_tiles(program, group, REG_WORDS)
+        concurrent = partition_threads(tiles, threads)
+        overlap = f"pointwise:{len(rows)}"
+        for tile in tiles:
+            n = tile.elements
+            loaded, ew, sfu = 0, 0, 0
+            sources = []
+            for op, data in tile.steps:
+                if op in ("LOAD", "LAMPORT"):
+                    tensor, coords, _ = data
+                    port = kg.inputs[tensor]
+                    count = n if any(axis == tile.lane for axis, _, _ in coords) else n // tile.width
+                    es = _esize(kg, tensor)
+                    operands.append(Operand(tensor, port.axes, es, "register", count, count * repeats,
+                                            math.prod(kg.axes[a] for a in port.axes)))
+                    operand = len(operands) - 1
+                    if op == "LAMPORT":
+                        record("LOAD", units, repeats, n // tile.width, loaded=count * es, tile="T4")
+                        rows[-1].update(operand=operand, steps=n // tile.width, inflight_steps=1, overlap=overlap)
+                        concurrent = True
+                    else:
+                        sources.append((operand, count * es))
+                        loaded += count * es
+                elif op == "EW":
+                    fn = data[0]
+                    ew += n * (fn not in SFU_FNS)
+                    sfu += n * SFU_FNS.get(fn, 0)
+            written = n * sum(_esize(kg, store.attr["tensor"]) for store, _, _ in tile.writes)
+            out_tile = max(out_tile, n)
+            output_bytes += units * repeats * written
+            record("EW", units, repeats, n // tile.width, loaded=loaded,
+                   ew_ops=ew, sfu_ops=sfu, out_bytes=written, tile="T4")
+            if sources:
+                rows[-1].update(operands=sources, steps=n // tile.width, inflight_steps=1)
+            if concurrent:
+                rows[-1]["overlap"] = overlap
 
     def fragment_region(f, ext, units, repeats):
         nonlocal rescale, out_tile, output_bytes
@@ -432,7 +498,10 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
                 continue
             group = groups.get(id(st))
             if group:
-                vector_region(group, ext, units, repeats)
+                if group[0].op == "EW":
+                    vector_region(group, ext, units, repeats)
+                else:
+                    pointwise_region(group, units, repeats)
                 skip = len(group) - 1
                 continue
             tile = choices[id(st)]
@@ -463,8 +532,8 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
             v = st.out
             n = elements(v, ext)
             if st.op == "LOAD":
-                if v.name in inline_loads:
-                    continue
+                if v.name in inline_loads or v.name in aliased:
+                    continue                  # (read in a vector region's lane loop / from an earlier load's value)
                 name = st.attr["tensor"]
                 axes = tuple(st.attr.get("axes", kg.inputs[name].axes))
                 es = _esize(kg, name)
@@ -473,7 +542,7 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
                 width = 16 // es if tile == "T4" else 1
                 loaded = 0 if st.attr.get("mover") == "mc_reduce" else n * es
                 record("LOAD", units, repeats, n // width, loaded=loaded, smem_bytes=n * size(v), tile=tile)
-                rows[-1]["operand"] = len(operands) - 1
+                rows[-1].update(operand=len(operands) - 1, steps=max(1, n // width))
             elif st.op == "EW":
                 if tile == "T4":
                     vector_region((st,), ext, units, repeats)
@@ -608,6 +677,12 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
         rows[-1].update(operands=sources, pipeline=c["depth"], loop_iters=count)
         if tile == "T1":
             rows[-1].update(compute_threads=workers, inst_n=sum(d["N"] for d in c["dots"]))
+        elif tile == "T2":
+            # Each 16 x 16 output tile is two accumulator chains (two m16n8k16 MMAs per 16-deep step); a warp holds
+            # its share of the tiles' chains, and every K tile adds tile / 16 dependent MMAs to each chain.
+            warps = threads // 32
+            chains = [2 * math.ceil((d["mp"] // 16) * (d["np"] // 16) / warps) for d in c["dots"]]
+            rows[-1]["mma_dependencies"] = tuple((n * (s.tile // 16), n) for n in chains)
         for d in c["dots"]:
             fold = flat[d["fold"]]
             n = d["M"] * d["N"] * batches
@@ -661,8 +736,14 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
         tile, fold_tile = ("T2", "T3") if warps else ("T6", "T6")
         count = s.extent // s.tile
         trip = repeats * count
+        first = len(rows)
+        if c.get("fmha") and c.get("causal"):
+            # the FMHA collective visits a causal query tile's key tiles up to its diagonal only
+            nq, bq = kg.axes[c["row"]] // c["BQ"], c["BQ"]
+            visited = sum(min(count, -(-(i + 1) * bq // s.tile)) for i in range(nq))
+            trip = trip * visited / (nq * count)
         q, k, v = (flat[i] for i in c["loads"])
-        tma = "tma_loads" in c
+        tma = "tma_loads" in c or bool(c.get("fmha"))
         kv_operands = []
         for st, n, it in ((q, M * D * (warps or 1), repeats), (k, K * D, trip), (v, N * K, trip)):
             name, axes = st.attr["tensor"], tuple(st.attr["axes"])
@@ -683,9 +764,9 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
         for n, k, n_axis, k_axis, a_reg in ((K, D, c["rk"], c["rd"], False), (N, K, c["col"], c["rk"], True)):
             work = 2 * mp * n * k
             shared = 2 * n * k if warps else 2 * (c["wgs"] * n + (0 if a_reg else M)) * k
-            workers = 128 if c.get("order_bytes") else threads
+            workers = 128 if c.get("order_bytes") else 256 if c.get("fmha") else threads
             record("MMA", units, trip, workers, smem_bytes=shared, mma_flops=work, tile=tile)
-            if c.get("order_bytes"):
+            if c.get("order_bytes") or c.get("fmha"):
                 rows[-1]["compute_threads"] = workers
             rows[-1]["inst_n"] = n
             dots.append(Dot(None, (c["row"],), (n_axis,), c["batch"], k_axis, a_reg or bool(warps), M, n, k, 1,
@@ -714,6 +795,11 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
             rescale += units * repeats * 2 * merge_elems
         record("FOLD", units, repeats, threads, smem_bytes=4 * (nfields + reads + ring_words),
                ew_ops=(5 if row_fields else 1) * merge_elems, sfu_ops=merge_elems if row_fields else 0, tile=fold_tile)
+        if c.get("fmha"):
+            # warp-specialized: the producer warpgroup's TMA loads, one consumer warpgroup's MMAs and the other's
+            # softmax run concurrently (kernel/cost.py combines an overlap group's rows by resource, not in sequence)
+            for r in rows[first:]:
+                r["overlap"] = "fmha"
 
     def stage(s, ext, units, repeats, split=False):
         nonlocal iters, rescale, merge_phase
@@ -750,6 +836,9 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
                 record("FOLD", units, repeats * (parts - 1), n, loaded=4 * n,
                        smem_bytes=n * (16 if maximum or coupled else 8),
                        ew_ops=n * (3 if maximum or coupled else 1), sfu_ops=2 * n if maximum else 0)
+                # the n-ary merge (codegen/general.py combine_split) reads every part independently: a max field in
+                # two dependent rounds (the global max, then each part's scale), a sum in one -- not a chain per part
+                rows[-1]["levels"] = repeats * (2 if maximum else 1)
                 if coupled:
                     rescale += units * repeats * (parts - 1) * n * 2
             if program.merge_site == "last_arriver":
@@ -757,6 +846,8 @@ def analyze_program(program, selection, smem, ws_bytes) -> KStats:
         statements(s.post, ext, units, repeats)
         return units
 
+    for index in {point[0] for point in kg.point_stores.values()}:
+        record("LOAD", P, 1, 1, loaded=_esize(kg, index), ew_ops=1)
     units = P
     for s in program.stages:
         units = stage(s, program.ext, units, 1, bool(program.split and s.axis == program.split[0]))

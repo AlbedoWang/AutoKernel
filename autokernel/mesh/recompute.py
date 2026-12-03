@@ -41,6 +41,7 @@ def expand(g, optional=None):
         raise Illegal("recompute names collide with existing graph values")
     ren = {v: k for k, v in aliases.items()}
     out = Graph(g.name, g.mesh)
+    out.numerics_version = g.numerics_version
     out.axes, out.params = dict(g.axes), dict(g.params)
     out.tensors = dict(g.tensors)
     out.tensors.update({t: replace(g.tensors[v], name=t) for t, v in aliases.items()})
@@ -48,6 +49,8 @@ def expand(g, optional=None):
     out.extraction, out.definitions = g.extraction, dict(g.definitions)
     if hasattr(g, "meta"):
         out.meta = g.meta
+    if hasattr(g, "step_inputs"):
+        out.step_inputs = g.step_inputs
     if hasattr(g, "_extraction_counts"):
         out._extraction_counts = g._extraction_counts
     out.saved = {n: tuple(ren.get(t, t) for t in ts) for n, ts in g.saved.items()}

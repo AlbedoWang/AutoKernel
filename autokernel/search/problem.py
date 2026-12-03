@@ -3,10 +3,7 @@ transfers / async windows, keep / ext / recompute, memory) plus one candidate pe
 (fusion window, joint mesh tiling, boundary spec).  A window candidate covers all its member ops (cover rows),
 consumes its boundary inputs in the required layouts (needs), produces only the tensors its kernel writes
 (internal tensors are never materialized: no memory, no transfer source), and absorbs the transfers of its
-hooks (fused needs: staged gather, partial read; a pushed output is produced row-sharded).
-
-Generated kernels replace the hand-written Triton templates (fused_stream / fused_push / fused_rread);
-those stay available only as an ablation (`templates=True`)."""
+hooks (fused needs: staged gather, partial read; a pushed output is produced row-sharded)."""
 from __future__ import annotations
 
 import math
@@ -17,14 +14,12 @@ from dataclasses import dataclass, field
 from autokernel.mesh.ir import alloc_bytes, bytes_local
 from autokernel.mesh.schedule import order
 from autokernel.search import mesh_problem as P4
-from autokernel.search.mesh_problem import Cand, load_calib
+from autokernel.search.mesh_problem import Cand
 
-from autokernel.search.boundary import Sources, boundary_specs, joint_tilings, lower_bound, unfused_price, windows
+from autokernel.search.boundary import Sources, boundary_specs, joint_tilings, lower_bound, unfused_price
 from autokernel.search.providers import GenProvider, LibProvider
 from autokernel.search.windows import window_anchor
 
-LIB_REALIZATIONS = ("lib", "async", "stream_lib", "push_lib")          # library leaves + chunked-library overlap
-TEMPLATE_REALIZATIONS = ("fused_stream", "fused_push", "fused_rread")   # hand-written Triton templates (ablation only)
 
 
 @dataclass
@@ -53,142 +48,301 @@ class SearchStats:
                 f"price {self.secs_price:.1f}s  build {self.secs_build:.1f}s")
 
 
-def build(g, m, tab, gen: GenProvider = None, max_ops=8, max_dots=None, sizes=None, templates=False, rho=0.0,
-          realizations=None, tiling_filter=None, input_layouts=None, mem_cap=float("inf"), d_max=3,
-          output_layouts=None, allow_recompute=False, calib=None, verbose=False, hooks=True, mirage=None, space=None,
-          resident_filter=None, periodic=False):
-    """gen=None: library provider only (exactly mesh_problem.build with the same realizations).  hooks=False: generated
-    kernels only with all-local boundaries (ablation: communication by NCCL / copy engines only).
-    mirage: a search.mirage.MirageProvider -- Mirage's µGraph kernels as further window candidates (an ablation)"""
-    t_start = time.time()
+@dataclass
+class Structure:
+    g: object                          # the extracted graph, its output aliases bound
+    seq: list
+    fixed: dict                        # input tensor -> Layout
+    clusters: object                   # RepeatedGraph, None without a repeated structure
+    sources: Sources
+    windows: list
+    groups: list                       # [(window, names of its class's first window -> its own)] per window class
+    fold: object                       # search/fold.Fold, None without a run of equivalent blocks to fold
+    notes: list                        # why a run of equivalent blocks is not folded
+    secs: float
+
+
+def structure(g, input_layouts=None, output_layouts=None):
+    """What build prices, before any price: the graph over the e-graph's rewrites, its repeated structure, every convex
+    fusion window in its class of occurrences, and the fold of the equivalent blocks."""
     from autokernel.mesh.extract import _bind_output_aliases, expand as extract
-    from autokernel.search.space import BASE
-    g = _bind_output_aliases(extract(g, space or BASE), output_layouts)
-    if allow_recompute:
-        from autokernel.mesh.recompute import expand
-        g = expand(g)
+    from autokernel.mesh.ir import replicated
+    from autokernel.search import fold
+    from autokernel.search.repeated import RepeatedGraph
+    from autokernel.search.space import D_MAX, MAX_WINDOW_DOTS, MAX_WINDOW_OPS
+    from autokernel.search.windows import convex_windows
+    t0 = time.time()
+    g = _bind_output_aliases(extract(g), output_layouts)
+    seq = order(g)
+    fixed = {t: (input_layouts or {}).get(t, replicated(g, t)) for t in g.inputs}
+    clusters = RepeatedGraph(g, seq, fixed, output_layouts or {}, None, None)
+    if not clusters.region_maps:
+        clusters = None
+    src = Sources(g, fixed, domain=clusters.tilings if clusters is not None else None)
+    ws = convex_windows(g, seq, max_ops=MAX_WINDOW_OPS, max_dots=MAX_WINDOW_DOTS)
+    groups = list(clusters.windows(ws, src)) if clusters is not None else [[(w, {})] for w in ws]
+    folded, notes = None, []
+    if clusters is not None:
+        unused = P4._unused_statistics(g, output_layouts)
+        folded = fold.find(clusters, seq, groups, lambda n: P4.library_class_key(clusters, unused, n), D_MAX, notes)
+    return Structure(g, seq, fixed, clusters, src, ws, groups, folded, notes, time.time() - t0)
+
+
+def build(g, m, tab, input_layouts=None, output_layouts=None, mem_cap=float("inf"), verbose=False):
+    """The problem of graph g on machine m over the whole space (search/space.py): the graph-level rewrites of the
+    e-graph, every convex fusion window priced by the general kernel generator with its kernel-level rewrite variants,
+    the per-op library candidates and transfer realizations, L2 prefetch, and subgraph clustering of the repeated
+    structure.  mem_cap: per-GPU bytes; without a cap a generated window whose lower bound is not below its members'
+    library price is pruned (sound only without a cap)."""
+    t_start = time.time()
+    from autokernel.mesh.ir import Illegal, Unsupported
+    if len(g.mesh.dims) != 1 or any(op.phase != "fwd" for op in g.ops):
+        raise Unsupported("the search covers inference graphs on one-dimensional meshes: subgraph clustering "
+                          "(search/repeated.py) covers no other")
+    gen = GenProvider(m)
+    parts = structure(g, input_layouts, output_layouts)
+    g, seq, clusters, fold = parts.g, parts.seq, parts.clusters, parts.fold
+    if verbose:
+        for run in (fold.runs if fold is not None else ()):
+            print(f"fold: {run.count} blocks of {run.period} segments from segment {run.start}, the second priced for "
+                  f"{run.stands_for}; {sum(map(fold.built, range(len(seq))))} of {len(seq)} segments built")
+        for note in parts.notes:
+            print("fold:", note)
     st = SearchStats()
     st.eclasses, st.enodes = getattr(g, "_extraction_counts", (0, 0))
-    calib = load_calib(m) if calib is None else calib
-    cal_lib = calib.get("lib", 1.0)
-    reals = tuple(realizations) if realizations is not None else (LIB_REALIZATIONS + (TEMPLATE_REALIZATIONS if templates else ()))
-    seq = order(g)
 
     def extra(g_, cands, by_op, pos, fixed_inputs):
         LibProvider.tag(cands)
-        if gen is None and mirage is None:
-            return
-        if gen is not None:
-            # the optimizer: a generated Adam kernel next to the library one for every resident layout of the parameter
-            # (the same tiling and boundary layouts; the MILP ties the layout's candidates to the residency choice)
-            from autokernel.search.boundary import Kappa, Window
-            from autokernel.runtime.dispatch import _saved_library_op
-            for i0 in range(len(cands)):
-                c0 = cands[i0]
-                op = g_.op_by_name(c0.op)
-                if op.phase != "opt" or _saved_library_op(g_, op, c0.frag).spec.get("fn") != "adam":
-                    continue
-                w = Window((op.name,), "opt", tuple(op.inputs), (), tuple(op.outputs), tuple(op.outputs), 0)
-                k = Kappa(w, {op.name: c0.tiling}, dict(c0.ins), dict(c0.outs))
-                e = gen.price(g, k)
-                if e is None:
-                    continue
-                c = Cand(op.name, c0.tiling, c0.seg, e.price, dict(c0.ins), dict(c0.outs), dict(c0.out_bytes), {}, e.link_load, {})
-                c.provider, c.kernel, c.window, c.kappa, c.lb, c.unfused = "gen", e, (op.name,), k, 0.0, c0.time
-                c.frag = getattr(e, "frag", None)
-                idx = len(cands)
-                cands.append(c)
-                by_op[op.name].append(idx)
-                st.added += 1
         t0 = time.time()
-        src = Sources(g, fixed_inputs, tiling_filter)
-        from autokernel.search.space import BASE as _BASE
-        dots = max_dots if max_dots is not None else (space or _BASE).max_window_dots
-        if g.extraction is not None or space is not None and getattr(space, "windows", "consecutive") == "convex":
-            from autokernel.search.windows import convex_windows
-            ws = convex_windows(g, seq, max_ops=getattr(space, "max_window_ops", None), max_dots=dots)
-        else:
-            ws = windows(g, seq, max_ops=max_ops, max_dots=dots, sizes=sizes)
+        domain = clusters.tilings if clusters is not None else None
+        src, ws = parts.sources, parts.windows
         st.windows = len(ws)
         st.by_size = Counter(w.size for w in ws)
-        for w in ws:
+        # enumeration in order; the generated kernels' pricing (the build's cost) is deferred to one batch that
+        # AK_PRICE_WORKERS processes share, and the candidates are appended in the enumeration order either way
+        raw = []                                        # ("cand", Cand) | ("gen", w, tl, seg, k)
+        for group in parts.groups:
+            w = group[0][0]
             seg = pos[window_anchor(g, w.ops, seq)]
-            for tl in joint_tilings(g, w, tiling_filter):
+            for tl in joint_tilings(g, w, domain=domain):
                 st.pairs += 1
-                for k in boundary_specs(g, m, w, tl, src, caps_off=getattr(space, "caps_off", ())):
-                    if not hooks and k.hooks:
-                        continue
+                for k in boundary_specs(g, m, w, tl, src):
                     st.kappas += 1
-                    if mirage is not None:
-                        em = mirage.price(g, k)
-                        if em is not None:
-                            c = Cand(w.ops[0], tl[w.ops[0]], seg, em.price, dict(k.ins), dict(k.outs),
-                                     {o: alloc_bytes(g, lay) for o, lay in k.outs.items()}, dict(k.modes), 0.0,
-                                     {o: tl[o] for o in w.ops[1:]})
-                            c.provider, c.kernel, c.window, c.kappa, c.lb, c.unfused = "mirage", em, w.ops, k, 0.0, 0.0
-                            idx = len(cands)
-                            cands.append(c)
-                            for o in w.ops:
-                                by_op.setdefault(o, []).append(idx)
-                            st.added += 1
-                    if gen is None:
-                        continue
-                    lb = lower_bound(g, m, k)
-                    ref = unfused_price(g, m, tab, k, cal_lib)
-                    if mem_cap == float("inf") and lb >= (1 + rho) * ref:
-                        st.pruned_lb += 1
-                        continue
-                    t1 = time.time()
-                    e = gen.price(g, k)
-                    st.secs_price += time.time() - t1
-                    st.priced += 1
-                    if e is None:
-                        st.no_plan += 1
-                        continue
-                    c = Cand(w.ops[0], tl[w.ops[0]], seg, e.price, dict(k.ins), dict(k.outs),
-                             {o: alloc_bytes(g, lay) for o, lay in k.outs.items()}, dict(k.modes), e.link_load,
-                             {o: tl[o] for o in w.ops[1:]})
-                    c.provider, c.kernel, c.window, c.kappa, c.lb, c.unfused = "gen", e, w.ops, k, lb, ref
-                    c.frag = getattr(e, "frag", None)
-                    c.edges = getattr(e, "edges", ())
-                    for edge in c.edges:
-                        if edge.steps.source == "scatter":
-                            c.out_bytes[edge.outs[0].tensor] = sum(b.bytes for b in edge.buffers if b.space == "local")
+                    raw.append(("gen", w, tl, seg, k, group))
+        # every kappa's lower bound and unfused price (the prune), in the enumeration order: AK_PRICE_WORKERS processes
+        # share them on a large window set (each a function of the graph and the kappa)
+        bounds = iter(bounds_all(g, m, tab, [r[4] for r in raw if r[0] == "gen"]))
+        jobs = []                                       # ("cand", Cand) | ("gen", w, tl, seg, k, lb, ref)
+        for r in raw:
+            if r[0] == "cand":
+                jobs.append(r)
+                continue
+            lb, ref = next(bounds)
+            if mem_cap == float("inf") and lb >= ref:
+                st.pruned_lb += 1
+                continue
+            jobs.append(r + (lb, ref))
+        pending = [j for j in jobs if j[0] == "gen"]
+        t1 = time.time()
+        priced = price_all(gen, g, [j[4] for j in pending]) if pending else []
+        st.secs_price += time.time() - t1
+        priced = iter(priced)
+        for job in jobs:
+            if job[0] == "cand":
+                c = job[1]
+            else:
+                _, w, tl, seg, k, group, lb, ref = job
+                e = next(priced)
+                st.priced += 1
+                if e is None:
+                    st.no_plan += 1
+                    continue
+                c = Cand(w.ops[0], tl[w.ops[0]], seg, e.price, dict(k.ins), dict(k.outs),
+                         {o: alloc_bytes(g, lay) for o, lay in k.outs.items()}, dict(k.modes), e.link_load,
+                         {o: tl[o] for o in w.ops[1:]})
+                c.provider, c.kernel, c.window, c.kappa, c.lb, c.unfused = "gen", e, w.ops, k, lb, ref
+                c.frag = getattr(e, "frag", None)
+                c.edges = getattr(e, "edges", ())
+                if c.frag is not None:
+                    for out, _ in dict(c.frag.body.args).get("output_aliases", ()):
+                        c.out_bytes[out] = 0
+                for edge in c.edges:
+                    if edge.steps.source == "scatter":
+                        c.out_bytes[edge.outs[0].tensor] = sum(b.bytes for b in edge.buffers if b.space == "local")
+            if fold is not None and not all(fold.built(pos[o]) for o in c.window):
+                raise Illegal(f"fold: the first window of a class, {c.window}, lies in a block that is not built")
+            idx = len(cands)
+            cands.append(c)
+            for o in c.window:
+                by_op.setdefault(o, []).append(idx)    # (a node with generated kernels only)
+            st.added += 1
+            if job[0] == "gen" and len(group) > 1:
+                from autokernel.search.repeated import CandidateOccurrence
+
+                c.repeat_key = idx
+                for occurrence, names in group[1:]:
+                    if fold is not None and not all(fold.built(pos[o]) for o in occurrence.ops):
+                        continue                       # (a block its run's representative stands for)
+                    placed = pos[window_anchor(g, occurrence.ops, seq)]
+                    concrete = CandidateOccurrence(c, names, placed)
                     idx = len(cands)
-                    cands.append(c)
-                    for o in w.ops:
-                        by_op.setdefault(o, []).append(idx)    # (a node with generated kernels only)
+                    cands.append(concrete)
+                    for o in concrete.window:
+                        by_op.setdefault(o, []).append(idx)
                     st.added += 1
-        st.secs_enum = time.time() - t0 - st.secs_price
-        st.inner_keys, st.inner_hits = (gen.misses, gen.hits) if gen is not None else (0, 0)
+        st.secs_enum = time.time() - t0 - st.secs_price + parts.secs
+        st.inner_keys, st.inner_hits = gen.misses, gen.hits
         if verbose:
             print(st.describe())
-    p = P4.build(g, m, tab, mem_cap=mem_cap, d_max=d_max, realizations=reals, input_layouts=input_layouts,
-                 allow_recompute=allow_recompute, tiling_filter=tiling_filter, calib=calib, output_layouts=output_layouts,
-                 extra_candidates=extra, extra_xfer=lamport_ag_xfers if (gen is not None and hooks) else None, space=space,
-                 resident_filter=resident_filter, periodic=periodic)
+    p = P4.build(g, m, tab, mem_cap=mem_cap, input_layouts=input_layouts, output_layouts=output_layouts,
+                 extra_candidates=extra, extra_xfer=lamport_ag_xfers, repeated=clusters, fold=fold)
+    # persistent programs: chains of generated windows on one GPU as one kernel (search/program.py)
+    from autokernel.search.program import add_local_program_columns
+    add_local_program_columns(p, m)
     st.secs_build = time.time() - t_start
     p.search_stats = st
     p.gamma_at = _class_gamma(g, m, p)
     return p
 
 
+_POOL = None                                     # (provider, graph, kappas) the forked pricing workers read
+
+
+def _pool_init(counter):
+    # every worker draws expression ids from its own random range (a fork would continue the parent's): walk()
+    # identifies nodes by id, and the priced entries of different workers -- and of other processes, through the
+    # cross-process price cache (kernel/api.plan_kernels) -- meet in one problem
+    import random
+    from autokernel.kernel.expr import Expr
+    with counter.get_lock():
+        counter.value += 1
+    Expr._ids = random.SystemRandom().getrandbits(64) << 40
+
+
+_BOUNDS = None                                   # (graph, machine, tables, kappas) the forked workers read
+
+
+class _forked_heap:
+    """around a fork-context pool: the parent's objects frozen out of the cyclic collector (gc.freeze), so a worker's
+    collections never write their headers -- each write would copy the page, and every worker would end up with its
+    own copy of the parent's heap (tens of GB on a large window set: 64 workers x 3 parts ran a 2 TB host out of
+    memory); unfrozen afterwards"""
+
+    def __enter__(self):
+        import gc
+        gc.freeze()
+
+    def __exit__(self, *exc):
+        import gc
+        gc.unfreeze()
+
+
+def _pool_bounds(chunk):
+    g, m, tab, kappas = _BOUNDS
+    return [(lower_bound(g, m, kappas[i]), unfused_price(g, m, tab, kappas[i])) for i in chunk]
+
+
+def bounds_all(g, m, tab, kappas, workers=None):
+    """[(lower_bound, unfused_price)] of every kappa, in order: forked workers ($AK_PRICE_WORKERS) on chunks of a large
+    list, else in this process (the same values: both functions read only the graph, the machine and the kappa)"""
+    import os
+    workers = int(os.environ.get("AK_PRICE_WORKERS", "1")) if workers is None else workers
+    if workers <= 1 or len(kappas) < 4096:
+        return [(lower_bound(g, m, k), unfused_price(g, m, tab, k)) for k in kappas]
+    import multiprocessing as mp
+    from concurrent.futures import ProcessPoolExecutor
+    global _BOUNDS
+    _BOUNDS = (g, m, tab, kappas)
+    size = max(256, len(kappas) // (8 * workers))
+    chunks = [range(i, min(len(kappas), i + size)) for i in range(0, len(kappas), size)]
+    try:
+        with _forked_heap(), ProcessPoolExecutor(min(workers, len(chunks)), mp_context=mp.get_context("fork")) as ex:
+            out = [b for part in ex.map(_pool_bounds, chunks) for b in part]
+    finally:
+        _BOUNDS = None
+    return out
+
+
+def _pool_price(group):
+    gen, g, kappas = _POOL
+    out = [gen.price(g, kappas[i]) for i in group]
+    if hasattr(gen, "group_key"):
+        # a group is every kappa of one plan-set key (price_all): that key's plan set and the memos derived from its
+        # plans (keyed by those plans) are reached by no other group, so the worker drops them -- its memory stays
+        # one group's instead of growing with every group it has priced (9.5 GB/min on the Wan layer)
+        for memo in (gen.cache, gen.variant_memo, gen.spec_memo):
+            memo.clear()
+    return out
+
+
+def _pool_key(i):
+    gen, g, kappas = _POOL
+    return repr(gen.group_key(g, kappas[i]))
+
+
+def price_all(gen, g, kappas, workers=None):
+    """gen.price(g, k) for every kappa, in order.  workers (default $AK_PRICE_WORKERS, 1): forked processes sharing a
+    queue, the larger windows first; the result is the same list the serial loop returns (pricing reads no state the
+    calls change -- the provider's caches only save work).  A provider with group_key: the kappas of one key
+    (isomorphic windows: other blocks of a repeated structure) are priced in turn by one worker, so its caches serve
+    all but the first"""
+    import os
+    workers = int(os.environ.get("AK_PRICE_WORKERS", "1")) if workers is None else workers
+    if workers <= 1 or len(kappas) < 2:
+        return [gen.price(g, k) for k in kappas]
+    import multiprocessing as mp
+    from concurrent.futures import ProcessPoolExecutor
+    global _POOL
+    _POOL = (gen, g, kappas)
+    ctx = mp.get_context("fork")
+    counter = ctx.Value("q", 0)
+    first = sorted(range(len(kappas)), key=lambda i: (-len(kappas[i].window.ops), -len(kappas[i].modes or {}), i))
+    try:
+        with _forked_heap(), ProcessPoolExecutor(min(workers, len(kappas)), mp_context=ctx, initializer=_pool_init,
+                                                 initargs=(counter,)) as ex:
+            if hasattr(gen, "group_key"):
+                keys = list(ex.map(_pool_key, range(len(kappas)), chunksize=64))
+                groups = {}
+                for i in first:
+                    groups.setdefault(keys[i], []).append(i)
+                order = list(groups.values())
+            else:
+                order = [[i] for i in first]
+            done = {}
+            for group, res in zip(order, ex.map(_pool_price, order, chunksize=1)):
+                done.update(zip(group, res))
+    finally:
+        _POOL = None
+    return [done[i] for i in range(len(kappas))]
+
+
 from autokernel.mesh.frag import LAMPORT_AG_MAX_SHARD as LAMPORT_AG_MAX_SHARD  # existing import path retained
 
 
 def lamport_ag_xfers(g, t, rs, src, dst, m):
-    """The one-shot gather is offered only when its execution fragment can be constructed."""
-    from autokernel.mesh.frag import xfer_frag
+    """The one-shot Lamport exchanges (an all-gather, an all-to-all, an lse merge) are offered only when their
+    execution fragment can be constructed."""
+    from autokernel.mesh.frag import LAMPORT_IMPLS, xfer_frag
     from autokernel.mesh.ir import Illegal
     from autokernel.mesh.schedule import Realization
     from autokernel.price.steps import exchange_time
-    real = Realization("lamport_ag")
-    try:
-        frag = xfer_frag(g, t, src, dst, real, -1, (0,), ("fwd",))
-    except Illegal:
-        return []
-    args = dict(frag.body.args)
-    return [(real, exchange_time(2 * args["outer"] * args["inner"], g.mesh.world, m, frag=frag))]
+    W, out = g.mesh.world, []
+    for kind in LAMPORT_IMPLS:
+        real = Realization(kind)
+        try:
+            frag = xfer_frag(g, t, src, dst, real, -1, (0,), ("fwd",))
+        except Illegal:
+            continue
+        args = dict(frag.body.args)
+        if kind == "lamport_ag":
+            out.append((real, exchange_time(2 * args["outer"] * args["inner"], W, m, frag=frag)))
+            continue
+        piece = 2 * args["n"]
+        # local traffic: the source pieces read (one per rank), the output written (every piece / the merged one), the
+        # polled slots and their sentinel re-arms
+        local = (W + (W if kind == "lamport_a2a" else 1) + 2 * (W - 1)) * piece
+        out.append((real, exchange_time(piece, W, m, frag=frag, local_bytes=local)))
+    return out
 
 
 INTERFERER = {"async": "nccl_ag", "copy_ce": "ce_pull", "copy_sm": "sm_pull_132"}

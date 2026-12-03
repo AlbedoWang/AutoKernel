@@ -2,7 +2,7 @@
 boundary modes, hooks, chunk count) -> KernelPlanSet = the retained kernel plans of every verified rewrite
 variant, each priced (analytic kernel time + hook cost), plus the unfused library execution when no
 in-kernel hook is required.  Keys are canonical JSON hashes (stable across processes).  Measurements come
-back through PriceStore.record_measurement, which keeps per-family log-ratio shrinkage estimates."""
+are never fed back: generated kernels are priced by the analytic model alone (kernel/cost.py)."""
 from __future__ import annotations
 
 import copy
@@ -147,33 +147,26 @@ def family_key(plan, hooks, regime, shape_elems):
     return _h(dict(skel=skeleton_of(plan), hooks=sorted({h.split(":")[0] for h in hooks}), regime=regime, bucket=bucket))
 
 
-def plan_kernels(req: KernelRequest, g, m, tab=None, variant_store=None, prices=None, arch_name="sm90",
+def plan_kernels(req: KernelRequest, g, m, tab=None, variant_store=None, arch_name="sm90",
                  tilings=None, quick=False, cache=None, stats=True, warp=False) -> KernelPlanSet:
     """search the kernel level for one request: rewrite variants x enumerated plans, priced.
     tilings: {op: mesh Tiling} (else re-derived from the request); quick: first-round enumeration; cache: dict
     keyed by the names-free kernel-graph key + boundary (isomorphic clusters of other layers hit it)."""
     tilings = tilings or {o: _tiling_of(g, req, o) for o in req.ops}
-    modes = dict(req.modes)
-    modes.update((h.tensor, "peer") for h in req.hooks if h.kind == "ptr_select")
-    kg = lower(g, list(req.ops), tilings, boundary_modes=modes, stats=stats)
-    names = kg.canon_names()
-    grouped = kg.grouped
-    routing = ()
-    if grouped:
-        names.append(grouped["idx"])
-        routing = (grouped["case"], grouped["E"], grouped["ex"], grouped["tok"], grouped["tk"],
-                   grouped["rows_unit"], tuple(grouped["has_tk"].get(n) for n in names))
+    kg, modes, names, key = _lowered(req, g, tilings, quick, stats, warp)
     b = req.budget
     ckey = None
     if cache is not None:
-        ports = tuple((tuple(kg.inputs[n].axes), kg.inputs[n].dtype) if n in kg.inputs
-                      else ((), kg.dtypes.get(n, "bf16")) for n in names)
-        ckey = (kg.canon_key(modes), ports, routing,
-                tuple(sorted((h.kind, tuple(h.args)) for h in req.hooks)), req.chunks, req.world, quick, req.profile_id,
-                b.topk, b.depth, b.max_variants, b.allow_unstable, b.allow_lib) + (("warp",) if warp else ())
+        ckey = key
         hit = cache.get(ckey)
         if hit is not None:
             cache["__hits__"] = cache.get("__hits__", 0) + 1
+            return _renamed_set(hit, names)
+        disk = _price_cache_file((ckey, stats), m, arch_name)
+        hit = _price_cache_read(disk)
+        if hit is not None:
+            cache[ckey] = hit
+            cache["__disk_hits__"] = cache.get("__disk_hits__", 0) + 1
             return _renamed_set(hit, names)
         cache["__misses__"] = cache.get("__misses__", 0) + 1
     vs = None
@@ -237,7 +230,131 @@ def plan_kernels(req: KernelRequest, g, m, tab=None, variant_store=None, prices=
     out.names = names
     if cache is not None:
         cache[ckey] = out
+        _price_cache_write(disk, out)
     return out
+
+
+def _lowered(req, g, tilings, quick, stats, warp):
+    """the request's kernel graph, boundary modes, canonical tensor names and names-free cache key"""
+    modes = dict(req.modes)
+    modes.update((h.tensor, "peer") for h in req.hooks if h.kind == "ptr_select")
+    kg = lower(g, list(req.ops), tilings, boundary_modes=modes, stats=stats)
+    names = kg.canon_names()
+    grouped = kg.grouped
+    routing = ()
+    if grouped:
+        names.append(grouped["idx"])
+        routing = (grouped["case"], grouped["E"], grouped["ex"], grouped["tok"], grouped["tk"],
+                   grouped["rows_unit"], tuple(grouped["has_tk"].get(n) for n in names))
+    b = req.budget
+    ports = tuple((tuple(kg.inputs[n].axes), kg.inputs[n].dtype) if n in kg.inputs
+                  else ((), kg.dtypes.get(n, "bf16")) for n in names)
+    key = (g.numerics_version, kg.canon_key(modes), ports, routing,
+           tuple(sorted((h.kind, tuple(h.args)) for h in req.hooks)), req.chunks, req.world, quick, req.profile_id,
+           b.topk, b.depth, b.max_variants, b.allow_unstable, b.allow_lib) + (("warp",) if warp else ())
+    return kg, modes, names, key
+
+
+def price_key(req, g, tilings=None, quick=False, warp=False, stats=False):
+    """the key plan_kernels(req, ..., cache=...) looks the request's plan set up under (in-process cache)"""
+    tilings = tilings or {o: _tiling_of(g, req, o) for o in req.ops}
+    return _lowered(req, g, tilings, quick, stats, warp)[3]
+
+
+# ---- the cross-process price cache ($AK_PRICE_CACHE: a directory; unset: none).  The in-process cache above is lost
+# between pricing pool workers and between the part solves of tools/solve_model, which price the same windows again;
+# this layer keeps each plan set in a file named by the in-process key, the lowering's `stats` switch (constant within
+# one process, so absent from that key) and everything else plan_kernels reads: the
+# machine and architecture, the price store and the measured leaf tables, the data of the package, the code that
+# computes the entry (the module that prices and every module of the package it imports: _imported_sources), and the
+# environment switches of the library leaves.  Any change there gives other files, so an entry read back is the one
+# this process would compute.  Expression ids are unique per process (kernel/expr.Expr), so a read entry's nodes never
+# meet this process's nodes under one id.
+_CONTEXT = {}
+
+
+def _imported_sources(module):
+    """The source files of `module` and of every module of this package it imports, directly or through another: the
+    code a call into `module` can run.  Imports are read from the sources (inside functions too: most are deferred),
+    so the set does not depend on what the process has loaded.  The package imports no module by a computed name."""
+    import ast
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]                         # the autokernel package
+
+    def source(name):
+        parts = name.split(".")
+        if parts[0] != root.name:
+            return None
+        base = root.joinpath(*parts[1:])
+        return next((p for p in (base.with_suffix(".py"), base / "__init__.py") if p.is_file()), None)
+    seen, todo = set(), [module]
+    while todo:
+        name = todo.pop()
+        path = source(name)
+        if path is None or path in seen:
+            continue
+        seen.add(path)
+        package = name.split(".") if path.name == "__init__.py" else name.split(".")[:-1]
+        todo.append(".".join(package[:-1] if path.name == "__init__.py" else package))    # (imported with it)
+        for node in ast.walk(ast.parse(path.read_bytes())):
+            if isinstance(node, ast.Import):
+                todo.extend(a.name for a in node.names)
+            elif isinstance(node, ast.ImportFrom):
+                base = package[:len(package) - node.level + 1] if node.level else []
+                target = ".".join(base + ([node.module] if node.module else []))
+                todo.append(target)
+                todo.extend(f"{target}.{a.name}" for a in node.names)      # (a name may be a submodule)
+    return sorted(seen)
+
+
+def _price_cache_context(m, arch_name, module=__name__):
+    """module: the module whose entries the context is of (this one: plan sets; search/providers: priced kappas)"""
+    from pathlib import Path
+    key = (getattr(m, "name", None), arch_name, module)
+    if key not in _CONTEXT:
+        h = hashlib.sha1(repr(key[:2]).encode())
+        root = Path(__file__).resolve().parents[1]                     # the autokernel package
+        # the data: (not codegen/gen: the sources the generator emitted for compiled kernels are its outputs, written
+        # whenever a plan runs -- hashing them changed the context, and lost the whole cache, each time a kernel was
+        # compiled)
+        files = sorted(p for p in root.rglob("*") if p.is_file() and "__pycache__" not in p.parts
+                       and p.relative_to(root).parts[:2] != ("codegen", "gen")
+                       and p.suffix in (".json", ".jsonl", ".cu", ".cuh", ".h"))
+        for p in sorted(_imported_sources(module)) + files:
+            h.update(str(p.relative_to(root) if p.is_relative_to(root) else p).encode())
+            h.update(p.read_bytes() if p.exists() else b"-")
+        for k in ("AK_MACHINE",):
+            h.update(f"{k}={os.environ.get(k)}".encode())
+        _CONTEXT[key] = h.hexdigest()
+    return _CONTEXT[key]
+
+
+def _price_cache_file(ckey, m, arch_name):
+    d = os.environ.get("AK_PRICE_CACHE")
+    if not d:
+        return None
+    name = hashlib.sha1(repr((ckey, _price_cache_context(m, arch_name))).encode()).hexdigest()
+    return os.path.join(d, name[:2], name + ".pkl")
+
+
+def _price_cache_read(path):
+    import pickle
+    if path is None or not os.path.exists(path):
+        return None
+    with open(path, "rb") as f:
+        return pickle.load(f)
+
+
+def _price_cache_write(path, plan_set):
+    import pickle
+    import tempfile
+    if path is None or os.path.exists(path):
+        return
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), suffix=".tmp")
+    with os.fdopen(fd, "wb") as f:
+        pickle.dump(plan_set, f, protocol=pickle.HIGHEST_PROTOCOL)
+    os.replace(tmp, path)                                           # whole files only: concurrent writers race harmlessly
 
 
 def _renamed_set(hit, names):
@@ -329,94 +446,3 @@ def _hook_bytes(kg, req):
         elif h.kind == "mc_store":
             out["mcst_bytes"] += tbytes(h.tensor)        # the row block the kernel stores into every rank's copy
     return out
-
-
-# ----------------------------------------------------------------------------------------------- measurements
-class PriceStore:
-    """measured kernel times keyed by cache_key, and per-family multiplicative corrections (log-ratio means
-    shrunk toward 1 with n0 pseudo-observations)"""
-
-    N0 = 2.0
-
-    def __init__(self, path=None):
-        self.path = path
-        self.rows = []
-        if path and os.path.exists(path):
-            for ln in open(path):
-                if ln.startswith("{"):
-                    self.rows.append(json.loads(ln))
-
-    def record_measurement(self, cache_key, family, predicted, seconds, status="OK", detail=None):
-        from autokernel.kernel.cost import MODEL_REV
-        from autokernel.search.providers import GEN_REV
-        detail = detail or {}
-        row = dict(key=cache_key, family=family, pred=predicted, meas=seconds, status=status, detail=detail,
-                   model_rev=MODEL_REV, gen_rev=GEN_REV.get(detail.get("kind"), 1))     # predicted by today's model
-        self.rows.append(row)
-        if self.path:
-            with open(self.path, "a") as f:
-                f.write(json.dumps(row, sort_keys=True) + "\n")
-        return row
-
-    @staticmethod
-    def current(r):
-        """a row whose predicted price came from the current cost model and generator revision"""
-        from autokernel.kernel.cost import MODEL_REV
-        from autokernel.search.providers import GEN_REV
-        return r.get("model_rev", 1) == MODEL_REV and r.get("gen_rev", 1) == GEN_REV.get((r.get("detail") or {}).get("kind"), 1)
-
-    def note_pred(self, cache_key, predicted):
-        """the current model's analytic price of a kernel identity (re-pairs old measurements with today's model)"""
-        self.__dict__.setdefault("_cur", {})[cache_key] = predicted
-
-    def _logs(self, family):
-        cur = self.__dict__.get("_cur", {})
-        out = []
-        for r in self.rows:
-            recorded = r["family"]
-            if isinstance(recorded, (list, tuple)) and recorded[:1] in (["general"], ("general",)):
-                recorded = "general:" + "".join(recorded[1:])
-            if recorded != family or r["status"] != "OK" or r["meas"] <= 0:
-                continue
-            pred = cur.get(r["key"]) or (r["pred"] if self.current(r) else 0.0)
-            if pred > 0:
-                out.append(math.log(r["meas"] / pred))
-        return out
-
-    def ratio(self, family):
-        logs = self._logs(family)
-        if not logs:
-            return 1.0, 0
-        return math.exp(sum(logs) / (len(logs) + self.N0)), len(logs)
-
-    def _index(self):
-        if getattr(self, "_ix", None) is None or self._ix[0] != len(self.rows):
-            ok, bad = {}, set()
-            for r in self.rows:
-                if r["status"] == "OK" and r["meas"] > 0:
-                    ok.setdefault(r["key"], []).append(r["meas"])
-                else:
-                    bad.add(r["key"])
-            self._ix = (len(self.rows), ok, bad)
-        return self._ix
-
-    def measured(self, cache_key):
-        ms = self._index()[1].get(cache_key)
-        return sorted(ms)[len(ms) // 2] if ms else None
-
-    def failed(self, cache_key):
-        """measured, never successfully: the generated kernel fails its gates (priced out until fixed)"""
-        _, ok, bad = self._index()
-        return cache_key in bad and cache_key not in ok
-
-    def sigma(self, family, prior=0.08):
-        """spread of measured / predicted log-ratios in the family (prior while it has < 2 rows)"""
-        logs = self._logs(family)
-        if len(logs) < 2:
-            return prior
-        mu = sum(logs) / len(logs)
-        return max(0.02, math.sqrt(sum((x - mu) ** 2 for x in logs) / (len(logs) - 1)))
-
-    def adjust(self, predicted, family):
-        r, _ = self.ratio(family)
-        return predicted * r

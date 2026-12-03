@@ -20,7 +20,7 @@ from typing import Optional
 
 from autokernel.mesh.ir import Illegal
 from autokernel.kernel.contract import Contract, NotDerivable, Stage, derive_contract, stage_structures
-from autokernel.kernel.expr import Binary, Concat, Const, Expr, Mask, Reduce, Restrict, Tensor, Unary, axes_of, children, mul_chain, mul_factors, refs, struct_key, walk
+from autokernel.kernel.expr import Cast, Binary, Concat, Const, Expr, Mask, Reduce, Restrict, Tensor, Unary, axes_of, children, mul_chain, mul_factors, refs, struct_key, walk
 
 WHOLE_CAP = 16384              # largest extent an axis may have "whole" in a block
 GRID_UNITS = ("bx", "by", "bz")
@@ -114,6 +114,9 @@ class KernelGraph:
     ops: tuple = ()                # the mesh-graph op names it came from
     grouped: Optional[dict] = None  # grouped (expert) contraction: what the kernel task needs (lower_ops.lower_grouped)
     origins: dict = field(default_factory=dict)     # a bound copy of an output axis (_fold_<i>) -> the axis it copies
+    numerics_version: int = 0
+    point_stores: dict = field(default_factory=dict)  # output -> (scalar int64 index, destination axis, inner stride)
+    world: int = 1                 # GPUs of the mesh (the bound of a peer exchange's rank loop)
 
     @property
     def roots(self):
@@ -121,20 +124,37 @@ class KernelGraph:
         d.update(self.stats)
         return d
 
+    def analysis(self, key, compute):
+        """a structural fact of the DAG (independent of any tiling), computed once per graph object: a kernel graph is
+        never changed after construction (dataclasses.replace makes a new one, without these entries)"""
+        memo = self.__dict__.get("_analysis")
+        if memo is None:
+            memo = self.__dict__["_analysis"] = {}
+        if key not in memo:
+            memo[key] = compute()
+        return memo[key]
+
+    def __getstate__(self):
+        state = dict(self.__dict__)
+        state.pop("_analysis", None)          # recomputed on demand (pricing workers return plans by pickling)
+        return state
+
     def nodes(self):
-        return walk(list(self.roots.values()))
+        return list(self.analysis("nodes", lambda: tuple(walk(list(self.roots.values())))))
 
     def reduces(self):
-        return [n for n in self.nodes() if isinstance(n, Reduce)]
+        return list(self.analysis("reduces", lambda: tuple(n for n in self.nodes() if isinstance(n, Reduce))))
 
     def reduce_axes(self):
         return {r.axis for r in self.reduces()}
 
     def spatial_axes(self):
-        s = set()
-        for e in self.roots.values():
-            s |= set(axes_of(e))
-        return s
+        def compute():
+            s = set()
+            for e in self.roots.values():
+                s |= set(axes_of(e))
+            return frozenset(s)
+        return set(self.analysis("spatial_axes", compute))
 
     def struct(self):
         """shape-free structural key of the DAG (variant identity)"""
@@ -157,6 +177,8 @@ class KernelGraph:
                 k = ("C", e.value)
             elif isinstance(e, Binary):
                 k = ("B", e.op, rec(e.a), rec(e.b))
+            elif isinstance(e, Cast):
+                k = ("CAST", e.src_dtype, e.dst_dtype, rec(e.x))
             elif isinstance(e, Unary):
                 k = ("U", e.fn, rec(e.x))
             elif isinstance(e, Mask):
@@ -176,6 +198,12 @@ class KernelGraph:
         oidx = {n: f"O{i}" for i, n in enumerate(list(self.outputs) + list(self.stats))}
         outm = tuple(sorted((oidx[t], md) for t, md in (modes or {}).items() if t in oidx))
         body = (roots, tuple((a, self.axes[a]) for a in self.order), ins, len(self.outputs), len(self.stats), outm)
+        if self.numerics_version:
+            body += (self.numerics_version,)
+        if self.point_stores:
+            body += (tuple((oidx[out], binding) for out, binding in self.point_stores.items()),)
+        if self.world != 1:
+            body += (("world", self.world),)
         return hashlib.sha1(repr(body).encode()).hexdigest()[:16]
 
     def canon_names(self):
@@ -210,7 +238,7 @@ class KernelGraph:
         for n, e in roots.items():
             (st if n in self.stats else out)[n] = e
         return KernelGraph(self.key, dict(self.axes), list(self.order), dict(self.inputs), out, st, dict(self.dtypes), self.ops,
-                           self.grouped, dict(self.origins))
+                           self.grouped, dict(self.origins), self.numerics_version, dict(self.point_stores), self.world)
 
 
 # ----------------------------------------------------------------------------------------------- derived plan
@@ -303,7 +331,7 @@ def derive(kg: KernelGraph, gpu: KTiling, cta: KTiling, hooks=(), stages=None, s
     relaxed (the general engine's space): a serial loop may run over an output axis (each iteration
     writes one chunk of the outputs carrying it: Mirage's concat accumulator), an axis may be both reduced and an
     output axis when it is looped, and a dot's B side may carry an elementwise prologue."""
-    cache = {}
+    cache = kg.analysis("axes_of", dict)      # axes_of's memo (node ids are never reused): shared by every derivation
     nodes = kg.nodes()
     reduces = [n for n in nodes if isinstance(n, Reduce)]
     raxes = {r.axis for r in reduces}
@@ -327,6 +355,11 @@ def derive(kg: KernelGraph, gpu: KTiling, cta: KTiling, hooks=(), stages=None, s
         if t.tile <= 0 or kg.axes[t.axis] % t.tile:
             raise Illegal(f"{t.axis}: tile {t.tile} does not divide {kg.axes[t.axis]}")
         roles[t.axis] = "split" if t.axis in raxes else "grid"
+    for out in kg.point_stores:
+        payload = axes_of(kg.outputs[out], cache)
+        if any(t.axis in roles and roles[t.axis] == "grid" and t.tile < kg.axes[t.axis] and t.axis not in payload
+               for t in gpu.map):
+            raise Illegal(f"{out}: CTA grid would write the same indexed row elements more than once")
     serial_axes = []
     for a, tile in gpu.serial:
         if a not in kg.axes:
@@ -352,6 +385,7 @@ def derive(kg: KernelGraph, gpu: KTiling, cta: KTiling, hooks=(), stages=None, s
     for a in whole:
         if kg.axes[a] > WHOLE_CAP:
             raise Illegal(f"{a}: whole extent {kg.axes[a]} > {WHOLE_CAP}")
+    _check_cta(cta, roles, gpu)        # (it reads only the final roles and the two tilings: checked before the rest)
     persistent = bool(gpu.get("persistent", False)) or any(t.unit == PERSISTENT_UNIT for t in gpu.map)
 
     # ---- split (L3)
@@ -406,7 +440,11 @@ def derive(kg: KernelGraph, gpu: KTiling, cta: KTiling, hooks=(), stages=None, s
     if split_axis is not None:
         # L3: every reduce over the split axis is folded in exactly one contract
         in_stages = [s for s in stages if s.axis == split_axis]
-        c = in_stages[0].contract if in_stages else derive_contract([r for r in reduces if r.axis == split_axis], split_axis, cache=cache)
+        try:
+            # (the split axis may be only a stage's inner axis: its merge is derived here, and may not exist)
+            c = in_stages[0].contract if in_stages else derive_contract([r for r in reduces if r.axis == split_axis], split_axis, cache=cache)
+        except NotDerivable as e:
+            raise Illegal(f"split over {split_axis} not mergeable: {e}")
         if merge_site not in ("last_arriver", "kernel"):
             raise Illegal(f"unknown split merge site {merge_site}")
         merge = MergePlan(split_axis, split, c, merge_site)
@@ -417,10 +455,10 @@ def derive(kg: KernelGraph, gpu: KTiling, cta: KTiling, hooks=(), stages=None, s
 
     # ---- whole-axis reductions must not consume running state (they are evaluated in-block, fine)
     # ---- dots: the MMA-shaped contractions, their two operands and the elementwise prologues attached to them
-    dots = [_dot_operands(fs, r, cache, frozen_params) for fs, r in _dots(kg, cache)]
-    dot_tensor_names = set()
-    for d in dots:
-        dot_tensor_names |= _tensor_names(d["A"]) | _tensor_names(d["B"])
+    dots = kg.analysis(("dot_operands", frozenset(frozen_params)),
+                       lambda: tuple(_dot_operands(fs, r, cache, frozen_params) for fs, r in _dots(kg, cache)))
+    dot_tensor_names = kg.analysis(("dot_tensor_names", frozenset(frozen_params)),
+                                   lambda: frozenset().union(*(_tensor_names(d["A"]) | _tensor_names(d["B"]) for d in dots)))
     # ---- residency (derived)
     residency = {}
     for name, bt in kg.inputs.items():
@@ -483,7 +521,6 @@ def derive(kg: KernelGraph, gpu: KTiling, cta: KTiling, hooks=(), stages=None, s
         ws = split * 4 * sum(_state_elems(a, gpu, roles, kg, cache) for a in merge.contract.accs) * _grid_tiles(gpu, roles, kg, spatial)
     plan = KernelPlan(kg, gpu, cta, roles, stages, split, split_axis, merge, residency, prologue, epilogue,
                       frozenset(hooks), None, persistent, smem, ws, state_elems * 4)
-    _check_cta(plan)
     return plan
 
 
@@ -548,6 +585,10 @@ def _dots(kg, cache, prefer_m=None):
     """(operand factors, reduce) of every MMA-shaped contraction: a sum-reduce whose operand has >= 2 factors
     carrying the reduce axis that split into a row side and a column side (a self-product such as sum_e x*x,
     or a matrix-vector product, is a CUDA-core reduction, not a dot)"""
+    return list(kg.analysis(("dots", prefer_m), lambda: tuple(_find_dots(kg, cache, prefer_m))))
+
+
+def _find_dots(kg, cache, prefer_m):
     out = []
     for r in kg.reduces():
         if r.op != "sum":
@@ -573,6 +614,10 @@ def _dots(kg, cache, prefer_m=None):
 def _invariant_factors(kg, cache):
     """(reduce, factor) for factors of a sum-reduce's operand that do not carry the reduce axis and reference
     no reduce: applied once in the epilogue instead of per element (sum_k f x = f sum_k x)"""
+    return list(kg.analysis("invariant_factors", lambda: tuple(_find_invariant_factors(kg, cache))))
+
+
+def _find_invariant_factors(kg, cache):
     out = []
     rids = {r.id for r in kg.reduces()}
     for r in kg.reduces():
@@ -643,14 +688,13 @@ def _dot_operands(factors, red, cache, frozen_params=(), prefer_m=None):
                 A_name=nameA, B_name=nameB, pro_A=proA, pro_B=proB, B_frozen=b_frozen)
 
 
-def _check_cta(plan: KernelPlan):
-    cta = plan.cta
+def _check_cta(cta: KTiling, roles, gpu: KTiling):
     for t in cta.map:
         if t.unit != "wg":
             raise Illegal(f"cta unit {t.unit}")
-        if plan.roles.get(t.axis) != "grid":
-            raise Illegal(f"cta tiling must split a grid axis ({t.axis} is {plan.roles.get(t.axis)})")
-        g = _grid_tile(plan.gpu, t.axis)
+        if roles.get(t.axis) != "grid":
+            raise Illegal(f"cta tiling must split a grid axis ({t.axis} is {roles.get(t.axis)})")
+        g = _grid_tile(gpu, t.axis)
         if t.tile <= 0 or g % t.tile:
             raise Illegal(f"cta tile {t.tile} does not divide the gpu tile {g}")
         if t.tile % 64:

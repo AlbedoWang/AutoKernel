@@ -9,7 +9,7 @@ import math
 from dataclasses import replace as dc_replace
 
 from autokernel.kernel.contract import Contract, _subtract_max
-from autokernel.kernel.expr import (HOMOMORPHISMS, Binary, Concat, Const, Mask, Reduce, Restrict, Tensor, Unary, axes_of,
+from autokernel.kernel.expr import (Cast, HOMOMORPHISMS, Binary, Concat, Const, Mask, Reduce, Restrict, Tensor, Unary, axes_of,
                                    mul_chain, mul_factors, struct_key)
 from autokernel.kernel.kir import BoundaryTensor, Illegal, KernelPlan, _dot_operands, _grid_tile
 from autokernel.kernel.tir import INF, Field, IndexedAxis, KProg, TStage, TStmt, TVal
@@ -17,7 +17,7 @@ from autokernel.kernel.tir import INF, Field, IndexedAxis, KProg, TStage, TStmt,
 
 def _direct_restriction(kg, node):
     """Bind a chain of slices along one physical axis to a single input read."""
-    if not isinstance(node, Restrict) or kg.grouped:
+    if not isinstance(node, Restrict) or node.part is None or kg.grouped:
         return None
     part = axis = node.part
     offset = 0
@@ -178,6 +178,10 @@ class Lowering:
         elif isinstance(e, Const):
             v = self.fresh("frag", (), "c")
             out.append(TStmt("CONST", v, (), dict(value=e.value)))
+        elif isinstance(e, Cast):
+            x = self.emit(e.x, ctx, out)
+            v = self.fresh("frag", x.axes)
+            out.append(TStmt("EW", v, (x,), dict(fn="cast_" + e.dst_dtype)))
         elif isinstance(e, Unary):
             x = self.emit(e.x, ctx, out)
             if e.id in self.masked_shifts:
@@ -209,7 +213,7 @@ class Lowering:
             v = self.fresh("frag", self.axes(e), dtype=dtype)
             out.append(TStmt("EW", v, values, dict(fn="concat", axis=e.axis, parts=parts)))
         elif isinstance(e, Restrict):
-            if e.offset + self.kg.axes[e.part] > self.kg.axes[e.axis]:
+            if e.offset + (1 if e.part is None else self.kg.axes[e.part]) > self.kg.axes[e.axis]:
                 raise Illegal(f"restriction of {e.axis} does not contain {e.part} at offset {e.offset}")
             direct = _direct_restriction(self.kg, e)
             if direct is not None:
@@ -259,6 +263,9 @@ class Lowering:
                     exB = set(axes_of(d["B"], self.cache)) - {k}
                     if not (exA - exB) or not (exB - exA):
                         d = None
+            if d is not None and self.kg.numerics_version:
+                if without or consts or len(with_k) != 2 or not all(self._bf16_operand(d[k]) for k in ("A", "B")):
+                    d = None
             if d is not None:
                 A = self.emit(d["A"], ctx, out)
                 B = self.emit(d["B"], ctx, out)
@@ -276,6 +283,17 @@ class Lowering:
         out.append(TStmt("RED", v, (x,), dict(op=red.op, along=k)))
         return v
 
+    def _bf16_operand(self, node):
+        if isinstance(node, Cast):
+            return node.dst_dtype == "bf16"
+        if isinstance(node, Tensor):
+            return self.kg.inputs[node.name].dtype == "bf16"
+        if isinstance(node, Restrict):
+            return self._bf16_operand(node.x)
+        if isinstance(node, Concat):
+            return all(self._bf16_operand(x) for _, x in node.parts)
+        return False
+
     # ------------------------------------------------------------------------------------------- stages
     def emit_roots(self, roots, ctx, out):
         for name, root in roots:
@@ -286,7 +304,10 @@ class Lowering:
             if indexed is not None and indexed.axis in storage:
                 storage = tuple(a for a in storage if a != indexed.group)
                 mover = "indexed"         # sorted row -> token/slot pair via the inverse table
-            out.append(TStmt("STORE", None, (v,), dict(tensor=name, axes=v.axes, storage=storage, mover=mover)))
+            attr = dict(tensor=name, axes=v.axes, storage=storage, mover=mover)
+            if name in self.kg.point_stores:
+                attr["point"] = self.kg.point_stores[name]
+            out.append(TStmt("STORE", None, (v,), attr))
 
     def stage(self, axis, contract: Contract, inner, fin, chunk_outer, roots=()):
         """one serial loop folding `contract` over `axis` (inner: (inner_axis, inner contract) nested per

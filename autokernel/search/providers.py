@@ -11,8 +11,8 @@ from __future__ import annotations
 
 import time
 
-from autokernel.codegen.adapters import GENERATORS, WRITE, adapter_of, hooked, why_not
-from autokernel.kernel.api import PriceStore, SearchBudget, plan_kernels, request_from_ops
+from autokernel.codegen.modes import WRITE, adapter_of, hooked
+from autokernel.kernel.api import SearchBudget, plan_kernels, request_from_ops
 
 
 class LibProvider:
@@ -30,38 +30,100 @@ class LibProvider:
 class GenProvider:
     name = "gen"
 
-    def __init__(self, m, budget=None, quick=True, variant_store=None, prices: PriceStore = None, arch_name="sm90",
-                 executable=None, general=False, only_general=False):
-        """executable(g, kappa, entry) -> bool restricts the result to plans a code generator can emit (end-to-end
-        runs); None = the full kernel space (analysis).  general: the general generator (codegen/general.py) is
-        one more implementation of every plan, priced as its own row. Hooked entries always carry a constructed
-        kernel and edge contract."""
-        self.executable = executable
-        self.general = general or only_general
-        self.only_general = only_general      # acceptance harness: every window through the general engine only
+    def __init__(self, m, variant_store=None, arch_name="sm90"):
+        """Generated kernels of the whole kernel space: every enumerated plan (kernel/enum_kernel.py, no first-round
+        truncation) of every kernel-level rewrite variant (SearchBudget's bounds), emitted by the general generator
+        (codegen/general.py) or, for a grouped window, its skeleton.  Hooked entries always carry a constructed kernel
+        and edge contract."""
+        self.executable = any_skeleton_executable
+        self.general = True
+        self.only_general = False
         self.m = m
-        self.budget = budget or SearchBudget()
-        self.quick = quick
+        self.budget = SearchBudget()
+        self.quick = False
         self.vstore = variant_store
-        self.prices = prices
         self.arch = arch_name
         self.cache = {}
         self.calls = 0
         self.secs = 0.0
         self.none = 0
+        # a cached plan set is shared by the isomorphic windows that reach it (kernel/api._renamed_set: the same plan
+        # objects, with a rename); its plans' smaller-tile variants and their general-engine specs are functions of
+        # the plan (and, for a spec, of the boundary modes, port storage and mask positions in the plan's names), so
+        # they are derived once per process: id(plan) -> (plan, variants); spec_memo: see general_codegen_spec
+        self.variant_memo = {}
+        self.spec_memo = {}
+
+    def group_key(self, g, k):
+        """the names-free key plan_kernels caches kappa k's plan set under (None: no plan set); price_all prices kappas
+        of one key in one process, so all but the first reuse its plan set and the derived specs"""
+        from autokernel.kernel.api import price_key
+        from autokernel.mesh.ir import Illegal
+        try:
+            req = request_from_ops(g, list(k.window.ops), k.tilings, hooks=k.hooks, modes=k.modes, chunks=k.chunks,
+                                   budget=self.budget)
+            return price_key(req, g, k.tilings, quick=self.quick, warp=True)
+        except Illegal:
+            return None
+
+    def _variants(self, plan):
+        hit = self.variant_memo.get(id(plan))
+        if hit is None or hit[0] is not plan:
+            vs = list(grouped_variants(plan) if getattr(plan.kg, "grouped", None) else retiled(plan))
+            hit = self.variant_memo[id(plan)] = (plan, vs)
+        return hit[1]
+
+    defer_frags = True       # a kappa without hooked boundaries: its candidates' fragments built only for the chosen ones
+
+    def _kappa_path(self, g, k):
+        """the shared price cache's file of kappa k's result ($AK_PRICE_CACHE/kappa/): the parts of one model's solve
+        (tools/solve_model) price the same kappas of the same graph; the key is the graph (Graph.key and its step
+        inputs), the kappa (window, tilings, boundary layouts, modes, hooks, chunks), this provider's configuration and
+        the price cache context (code, data, price store, machine: kernel/api._price_cache_context)"""
+        import hashlib
+        import os
+        d = os.environ.get("AK_PRICE_CACHE")
+        if not d:
+            return None
+        from autokernel.kernel.api import _price_cache_context
+        gk = self.__dict__.setdefault("_graph_keys", {}).get(id(g))
+        if gk is None or gk[0] is not g:
+            gk = self._graph_keys[id(g)] = (g, g.key(), tuple(sorted(getattr(g, "step_inputs", ()) or ())))
+        ident = repr((gk[1], gk[2], tuple(k.window.ops), sorted((o, t.describe()) for o, t in k.tilings.items()),
+                      sorted((t, str(lay)) for t, lay in k.ins.items()), sorted((t, str(lay)) for t, lay in k.outs.items()),
+                      sorted((t, str(v)) for t, v in (k.modes or {}).items()),
+                      tuple((h.kind, h.tensor, tuple(h.args)) for h in (k.hooks or ())), k.chunks,
+                      getattr(self.executable, "__name__", None), self.general, self.only_general, self.quick,
+                      repr(self.budget), self.arch, self.defer_frags,
+                      _price_cache_context(self.m, self.arch, __name__)))
+        h = hashlib.sha1(ident.encode()).hexdigest()
+        return os.path.join(d, "kappa", h[:2], h + ".pkl")
 
     def price(self, g, k):
+        from autokernel.kernel.api import _price_cache_read, _price_cache_write
+        path = self._kappa_path(g, k)
+        if path is not None:
+            hit = _price_cache_read(path)
+            if hit is not None:
+                self.calls += 1
+                if hit[0] is None:
+                    self.none += 1
+                return hit[0]
+        e = self._price(g, k)
+        if path is not None:
+            _price_cache_write(path, (e,))
+        return e
+
+    def _price(self, g, k):
         from autokernel.mesh.ir import Illegal
 
-        if not self.general and "peer" in (k.modes or {}).values():
-            return None
         t0 = time.time()
         self.calls += 1
         try:
             req = request_from_ops(g, list(k.window.ops), k.tilings, hooks=k.hooks, modes=k.modes, chunks=k.chunks,
                                   budget=self.budget)
-            ps = plan_kernels(req, g, self.m, None, variant_store=self.vstore, prices=self.prices, arch_name=self.arch,
-                              tilings=k.tilings, quick=self.quick, cache=self.cache, stats=False, warp=self.general)
+            ps = plan_kernels(req, g, self.m, None, variant_store=self.vstore, arch_name=self.arch,
+                              tilings=k.tilings, quick=self.quick, cache=self.cache, stats=False, warp=True)
         except Illegal:
             e = None
         else:
@@ -78,24 +140,38 @@ class GenProvider:
     BETA = 1.0
 
     def _best_executable(self, g, k, ps):
-        """the cheapest emittable plan of kappa by expected price (measured body + hook formula, else the analytic price
-        scaled by its family ratio); also lists the unmeasured alternatives whose optimistic price (LCB: family ratio
-        and spread) beats the chosen one's expected price -- what the next measurement round must look at"""
+        """the cheapest emittable plan of kappa by its model price (our own kernels are never priced by measured
+        times); also lists the alternatives whose optimistic price (the model's 8% spread) beats the chosen one's"""
         import copy
         import math
 
-        from autokernel.price.steps import hook_time
+        from autokernel.mesh.ir import Illegal
         opts, seen, cands = [], set(), []
+        # no hooked boundary: no edge programs (a kernel contract exists only for a peer / stream input, an edge for a
+        # push output), so a candidate's price does not depend on its fragment -- built for the chosen ones only
+        defer = self.defer_frags and not any(v for v in (k.modes or {}).values())
         for x in ps.entries:
             if x.provider != "gen":
                 continue
-            variants = grouped_variants(x.plan) if getattr(x.plan.kg, "grouped", None) else retiled(x.plan) if self.general else (x.plan,)
-            for plan in variants:
+            # every window but a grouped one is the general engine's (the other skeletons are retired; the FMHA
+            # skeleton is one more implementation of its plans): its smaller tiles are candidates too
+            for plan in self._variants(x.plan):
                 entry = copy.copy(x)
                 entry.plan = plan
-                for kind, spec in codegen_specs(g, k, entry, general=self.general, only_general=self.only_general):
+                for kind, spec in codegen_specs(g, k, entry, general=self.general, only_general=self.only_general,
+                                                memo=self.spec_memo):
                     skey = spec_key(kind, spec)
                     if skey in seen:
+                        continue
+                    if defer:
+                        try:
+                            entry = self._price_variant(x, plan, kind, spec, ())
+                        except Illegal:
+                            continue
+                        seen.add(skey)
+                        entry.frag = None
+                        entry.deferred = (plan, kind, spec, getattr(x, "rename", None) or {})
+                        cands.append((entry, kind, spec, skey))
                         continue
                     from autokernel.mesh.frag import KernelContract, LibCall, edge_program, op_frag
                     from autokernel.mesh.ir import Illegal, layout_of
@@ -103,7 +179,6 @@ class GenProvider:
                     from autokernel.codegen.general import progress_contract
                     from autokernel.search.caps import edge_layout, mode_cap
                     from autokernel.search.export import _codegen_record, rename_tensors
-                    import os
                     ren = getattr(entry, "rename", None) or {}
                     kg, emitted = rename_tensors((plan.kg, spec), ren) if ren else (plan.kg, spec)
                     record = _codegen_record(kg, k.window.ops, kind, emitted)
@@ -112,7 +187,7 @@ class GenProvider:
                         frag = op_frag(g, k.window.ops, k.tilings, k.modes,
                                        LibCall("gen", (("ins", tuple(k.ins.items())), ("outs", tuple(k.outs.items())),
                                                        ("spec", record), ("sms", self.m.gpu.sms),
-                                                       ("wait_reserve", int(os.environ.get("AK_WAIT_RESERVE", "0"))))))
+                                                       ("wait_reserve", 0))))
                         for t, c in frag.body.contract:
                             mode, _, n = k.modes[t].partition(":")
                             chunks = int(n or 1)
@@ -136,24 +211,31 @@ class GenProvider:
                     seen.add(skey)
                     entry.frag = frag
                     cands.append((entry, kind, spec, skey))
-                    if self.prices is not None:
-                        self.prices.note_pred(skey, entry.analytic)
         for x, kind, spec, skey in cands:
-            if self.prices is not None and self.prices.failed(skey):
-                continue
+            # our own kernels are priced by the model alone: no measured time or family ratio replaces it (only
+            # library leaves have measured rows)
             price, link = x.price, x.link_load
-            meas = self.prices.measured(skey) if self.prices is not None else None
-            lcb = price
-            if meas is not None:
-                kinds, W, chunks, args = x.hook_ctx
-                price, link = hook_time(kinds, meas, self.m, W=W, chunks=chunks, **args)
-                lcb = price
-            elif self.prices is not None:
-                price = self.prices.adjust(price, x.family_key)
-                lcb = price * math.exp(-self.BETA * self.prices.sigma(x.family_key))
-            else:
-                lcb = price * math.exp(-self.BETA * 0.08)
-            opts.append((price, lcb, link, x, kind, spec, skey, meas is not None))
+            opts.append((price, price * math.exp(-self.BETA * 0.08), link, x, kind, spec, skey, False))
+        opts.sort(key=lambda o: o[0])
+
+        def legal(o):
+            """a deferred candidate's fragment, built now (it is the chosen one or an alternative); False if the
+            constructor rejects it (the eager path never priced such a candidate)"""
+            x = o[3]
+            if getattr(x, "deferred", None) is None:
+                return True
+            plan, kind, spec, ren = x.deferred
+            try:
+                x.frag = self._fragment(g, k, plan, kind, spec, ren)
+            except Illegal:
+                x.deferred = False
+                return False
+            x.deferred = None
+            return True
+        if defer:
+            opts = [o for o in opts if getattr(o[3], "deferred", None) is not False]
+            first = next((i for i, o in enumerate(opts) if legal(o)), None)
+            opts = opts[first:] if first is not None else []
         if not opts:
             if any(x.provider == "gen" and getattr(x, "plan", None) is not None for x in ps.entries):
                 # plans exist but none has code (the general-generator coverage check counts these)
@@ -162,16 +244,30 @@ class GenProvider:
                 if len(self.no_code_examples) < 20:
                     self.no_code_examples.append((tuple(k.window.ops), {t: v for t, v in (k.modes or {}).items() if v}))
             return None
-        opts.sort(key=lambda o: o[0])
         price, _, link, x, kind, spec, skey, measured = opts[0]
         e = copy.copy(x)
         e.price, e.link_load = price, link
         e.codegen = (kind, spec)
         e.measure_key = skey
         e.measured = measured
-        alts = sorted((o for o in opts[1:] if not o[7] and o[1] < price), key=lambda o: o[1])[:self.ALTS]
+        alts = []
+        for o in sorted((o for o in opts[1:] if not o[7] and o[1] < price), key=lambda o: o[1]):
+            if len(alts) == self.ALTS:
+                break
+            if legal(o):
+                alts.append(o)
         e.alts = [(o[4], o[5], o[6], o[3].analytic, o[3].family_key) for o in alts]
         return e
+
+    def _fragment(self, g, k, plan, kind, spec, ren):
+        """the kernel fragment of a candidate of a kappa without hooked boundaries (no edge programs); raises Illegal"""
+        from autokernel.mesh.frag import LibCall, op_frag
+        from autokernel.search.export import _codegen_record, rename_tensors
+        kg, emitted = rename_tensors((plan.kg, spec), ren) if ren else (plan.kg, spec)
+        record = _codegen_record(kg, k.window.ops, kind, emitted)
+        return op_frag(g, k.window.ops, k.tilings, k.modes,
+                       LibCall("gen", (("ins", tuple(k.ins.items())), ("outs", tuple(k.outs.items())), ("spec", record),
+                                       ("sms", self.m.gpu.sms), ("wait_reserve", 0))))
 
     def _price_variant(self, entry, plan, kind, spec, edges=()):
         """Price the exact emitted tiling. Smaller tiles and grouped CTA choices are independent candidates."""
@@ -198,7 +294,29 @@ class GenProvider:
         kinds, W, chunks, args = e.hook_ctx
         if edges:
             args = dict(args, edges=edges)
-            e.hook_ctx = (kinds, W, chunks, args)
+        run = _multicast_run(kind, spec)
+        if run:
+            args = dict(args, mc_run=run)
+            if "mc_reduce" in spec.get("src_modes", {}).values():
+                gpu = self.m.gpu
+                resident = gpu.sms * e.detail["occ"]
+                if spec["persistent"]:
+                    resident = min(resident, gpu.sms)
+                args["mc_reduce_inflight"] = 16 * spec["threads"] * min(spec["grid"], resident)
+        modes = spec.get("src_modes", {})
+        if kind == "general" and "lamport" in modes.values():
+            stats = spec["stats"]
+            loads = [row for row in stats["meta"]["tiles"]
+                     if row["op"] == "LOAD" and "operand" in row
+                     and modes.get(stats["operands"][row["operand"]]["name"]) == "lamport"]
+            if (len(loads) == 1 and loads[0]["tile"] == "T4" and loads[0]["iters"] == 1
+                    and loads[0]["units"] * loads[0]["loaded"] == args.get("partial_bytes")):
+                row = loads[0]
+                gpu = self.m.gpu
+                resident = gpu.sms if spec["persistent"] else gpu.sms * e.detail["occ"]
+                ctas = min(row["units"], spec["grid"], resident)
+                args = dict(args, lamport_geometry=(ctas, row["workers"]))
+        e.hook_ctx = (kinds, W, chunks, args)
         e.edges = edges
         e.price, e.link_load = hook_time(kinds, e.analytic, self.m, W=W, chunks=chunks, **args)
         return e
@@ -212,26 +330,26 @@ class GenProvider:
         return self.cache.get("__misses__", 0)
 
 
-def gemm_skeleton_executable(g, k, e):
-    """the GEMM-class sm90 skeleton (codegen/skel/ak_gemm_sm90.cuh) emits this plan"""
-    from autokernel.codegen.skeletons.gemm import SpecError, spec_from_plan
-    p = e.plan
-    if p is None or p.cta.get("pattern") not in ("coop", "coop_pp") or int(p.cta.get("consumer_wgs", 1)) != 2:
-        return False
-    if p.split > 1 and hooked(k.modes):
-        return False
-    outs = list(p.kg.outputs) + list(p.kg.stats)
-    if len(outs) != 1:
-        return False
-    try:
-        sp = spec_from_plan(p, _plan_storage(g, e, outs)[outs[0]])
-    except (SpecError, KeyError):
-        return False
-    # the adapters (codegen/adapters.py): the staged wait on the A operand's row chunks, with BM 128
-    modes = plan_modes(k, e)
-    if why_not("gemm", modes, {"A": sp["A"]}) or (hooked(modes) and sp["BM"] != 128):
-        return False
-    return sp["BM"] in (128, 256) and sp["BN"] in (64, 128, 256) and sp["BK"] in (32, 64, 128) and sp["N"] % 8 == 0 and sp["K"] % 8 == 0
+def _multicast_run(kind, spec):
+    """the shortest contiguous run (bytes) of a general kernel's multicast reduce-loads / stores: its CTA tile along the
+    tensor's storage axes, innermost first, while the tile spans whole axes (0: no multicast access)"""
+    if kind != "general":
+        return 0
+    geom = spec.get("geom") or {}
+    sizes, ext = geom.get("sizes", {}), geom.get("ext", {})
+    tensors = [(n, geom.get("in_axes", {}).get(n)) for n, md in (spec.get("src_modes") or {}).items() if md == "mc_reduce"]
+    tensors += [(n, geom.get("out_axes", {}).get(n)) for n, md in (spec.get("dst_modes") or {}).items() if md == "mc_store"]
+    runs = []
+    for _, axes in tensors:
+        if not axes:
+            continue
+        run = 1
+        for a in reversed(axes):
+            run *= ext.get(a, sizes.get(a, 1))
+            if ext.get(a, sizes.get(a, 1)) != sizes.get(a, 1):
+                break
+        runs.append(2 * run)                      # (bf16: the multicast movers are 16-byte bf16 vectors)
+    return min(runs) if runs else 0
 
 
 def plan_modes(k, e):
@@ -265,94 +383,9 @@ def _plan_storage(g, e, names):
     return storage
 
 
-EW_MODES = tuple(GENERATORS["ew"].adapters)       # boundary modes the elementwise / row generator executes (codegen/adapters.py)
-
-
-def ew_modes(modes):
-    """ew_spec keyword arguments of a window's boundary modes"""
-    return dict(rread=[t for t, v in modes.items() if v == "rread"], lamport=[t for t, v in modes.items() if v == "lamport"],
-                mc=[t for t, v in modes.items() if v in ("mc", "mcrs")], mcst=[t for t, v in modes.items() if v == "mcst"])
-
-
-def ew_skeleton_executable(g, k, e):
-    """the elementwise / row-reduction generator (codegen/skeletons/ew.py) emits this window (no hooks yet)"""
-    from autokernel.codegen.skeletons.ew import EwError, ew_spec
-    p = e.plan
-    modes = plan_modes(k, e)
-    if p is None or why_not("ew", modes):
-        return False
-    if any(True for _ in _dots_of(p)):
-        return False
-    try:
-        ew_spec(p.kg, _plan_storage(g, e, p.kg.roots), world=g.mesh.world, **ew_modes(modes))
-    except (EwError, KeyError):
-        return False
-    return True
-
-
 def _dots_of(plan):
     from autokernel.kernel.kir import _dots
     return _dots(plan.kg, {})
-
-
-def attn_skeleton_executable(g, k, e):
-    """the attention generator (codegen/skeletons/attn.py) emits this plan: two contractions joined by the online
-    softmax, verified equal to softmax attention on a tiny instance (no hooks yet)"""
-    from autokernel.codegen.skeletons.attn import AttnError, attn_spec
-    p = e.plan
-    if p is None or why_not("attn", k.modes):
-        return False
-    if len(_dots_of(p)) != 2:
-        return False
-    names = list(p.kg.outputs) + list(p.kg.stats) + list(p.kg.inputs)
-    try:
-        attn_spec(p, _plan_storage(g, e, names))
-    except (AttnError, KeyError, ValueError):
-        return False
-    return True
-
-
-def skinny_skeleton_executable(g, k, e):
-    """the skinny-contraction generator (codegen/skeletons/skinny.py; <= 16 rows whole in the CTA) emits this plan"""
-    from autokernel.codegen.skeletons.skinny import SkinnyError, skinny_spec
-    p = e.plan
-    if p is None or why_not("skinny", k.modes) or not 1 <= len(_dots_of(p)) <= 2:
-        return False
-    try:
-        skinny_spec(p, _plan_storage(g, e, p.kg.roots))
-    except (SkinnyError, KeyError, ValueError):
-        return False
-    return True
-
-
-def decode_skeleton_executable(g, k, e):
-    """the split-KV decode generator (codegen/skeletons/decode.py) emits this plan: softmax attention with <= 16 query
-    rows whole in the CTA, keys streamed (optionally split over the grid + derived merge), verified on a tiny instance"""
-    from autokernel.codegen.skeletons.decode import AttnError, decode_spec
-    p = e.plan
-    if p is None or why_not("decode", k.modes) or len(_dots_of(p)) != 2:
-        return False
-    names = list(p.kg.outputs) + list(p.kg.stats) + list(p.kg.inputs)
-    try:
-        decode_spec(p, _plan_storage(g, e, names))
-    except (AttnError, KeyError, ValueError):
-        return False
-    return True
-
-
-def dual_skeleton_executable(g, k, e):
-    """the dual-B GEMM (sibling contractions sharing A, outputs elementwise in both accumulators) emits this plan"""
-    from autokernel.codegen.skeletons.gemm import SpecError, dual_spec_from_plan
-    p = e.plan
-    if p is None or p.split > 1 or len(_dots_of(p)) != 2:
-        return False
-    try:
-        sp = dual_spec_from_plan(p, _plan_storage(g, e, p.kg.roots))
-    except (SpecError, KeyError, ValueError):
-        return False
-    if why_not("dual", plan_modes(k, e), {"A": sp["A"]}):  # only the staged all-gather of the shared A operand
-        return False
-    return sp["BM"] == 128 and sp["BN"] in (128, 256) and sp["BK"] in (32, 64, 128) and sp["N"] % 8 == 0 and len(sp["outs"]) <= 4
 
 
 def grouped_variants(plan):
@@ -378,9 +411,10 @@ def grouped_codegen(p):
 
 
 def grouped_skeleton_executable(g, k, e):
-    """the grouped (MoE expert) generator (codegen/skeletons/grouped.py) emits this plan (all-local boundaries)"""
+    """the general engine's packed-row (indexed T1) program emits this grouped plan (all-local boundaries; launched by
+    runtime/grouped.py)"""
     p = e.plan
-    if p is None or why_not("grouped", k.modes) or not getattr(p.kg, "grouped", None):
+    if p is None or hooked(k.modes) or not getattr(p.kg, "grouped", None):
         return False
     return grouped_codegen(p) is not None
 
@@ -388,15 +422,13 @@ def grouped_skeleton_executable(g, k, e):
 def any_skeleton_executable(g, k, e):
     if getattr(getattr(e, "plan", None), "kg", None) is not None and getattr(e.plan.kg, "grouped", None):
         return grouped_skeleton_executable(g, k, e)
-    return (skinny_skeleton_executable(g, k, e) or gemm_skeleton_executable(g, k, e) or ew_skeleton_executable(g, k, e)
-            or decode_skeleton_executable(g, k, e)
-            or attn_skeleton_executable(g, k, e) or dual_skeleton_executable(g, k, e))
+    return False             # every non-grouped window is the general engine's (the skeletons are retired)
 
 
-def codegen_specs(g, k, e, general=False, only_general=False):
+def codegen_specs(g, k, e, general=False, only_general=False, memo=None):
     """every (kind, spec) that can execute plan entry e of window kappa k: the specialized generator that accepts it
     and, with `general`, the general engine (any legal plan; hooked boundaries through its src / dst mode adapters,
-    codegen/general.py); only_general: the general engine alone"""
+    codegen/general.py); only_general: the general engine alone; memo: general_codegen_spec's"""
     out = []
     plan = getattr(e, "plan", None)
     warp = getattr(plan, "engine", "wgmma") == "warp"      # WGMMA-infeasible: the general engine only
@@ -404,8 +436,10 @@ def codegen_specs(g, k, e, general=False, only_general=False):
     cs = codegen_spec(g, k, e) if not warp and (not only_general or indexed) else None
     if cs is not None:
         out.append(cs)
-    if general:
-        gs = general_codegen_spec(g, k, e)
+    if plan is not None and not indexed:
+        # the general engine implements every non-grouped plan (the elementwise, skinny, decode, GEMM and dual
+        # skeletons are retired, PLAN_redesign 5.2); `general` is kept for callers
+        gs = general_codegen_spec(g, k, e, memo)
         if gs is not None:
             out.append(gs)
     return out
@@ -443,13 +477,15 @@ def _window_mask_positions(g, k, e):
     return tuple(ranks)
 
 
-def general_codegen_spec(g, k, e):
+def general_codegen_spec(g, k, e, memo=None):
+    """memo: {key: (plan, result)}; the result is a function of the plan, its source / destination mode adapters, its
+    ports' storage and the mask positions (all in the plan's names), which form the key with id(plan)"""
     p = getattr(e, "plan", None)
     if p is None or getattr(p.kg, "grouped", None):
         return None
     src_modes, dst_modes = {}, {}
     for t, v in hooked(plan_modes(k, e)).items():
-        a = adapter_of("general", v)                   # (read | write, adapter): codegen/adapters.py
+        a = adapter_of(v)                              # (read | write, adapter): codegen/modes.py
         if a is None:
             return None
         side, ad = a
@@ -471,8 +507,15 @@ def general_codegen_spec(g, k, e):
     from autokernel.mesh.ir import Illegal
     from autokernel.mesh.serial import _position_words
     storage = _plan_storage(g, e, p.kg.roots)
+    key = None
     try:
         positions = _window_mask_positions(g, k, e)
+        if memo is not None:
+            key = (id(p), repr((sorted(src_modes.items()), sorted(dst_modes.items()),
+                                sorted((n, tuple(a)) for n, a in storage.items()), positions)))
+            hit = memo.get(key)
+            if hit is not None and hit[0] is p:
+                return hit[1]
         program = lower_plan(p)
         if positions:
             counts = {a: max(len(rank[a]) for rank in positions) for a in positions[0]}
@@ -487,9 +530,12 @@ def general_codegen_spec(g, k, e):
             if {a for a, _, _ in spec.get("position_regions", ())} != positions[0].keys():
                 raise Illegal("generated mask is missing its bound position inputs")
             spec["mask_bases"] = tuple(row[0] for row in _position_words(spec, tuple((p,) for p in positions)))
-        return "general", spec
+        out = "general", spec
     except (EngineError, Illegal, ValueError, KeyError, NotImplementedError):
-        return None
+        out = None
+    if key is not None:
+        memo[key] = (p, out)
+    return out
 
 
 def retiled(plan, floor=16, tries=16, grid_floor=1):
@@ -499,6 +545,10 @@ def retiled(plan, floor=16, tries=16, grid_floor=1):
     yield plan
     gpu = plan.gpu
     site = plan.merge.site if plan.merge is not None else "last_arriver"
+    # A CTA organization without CTA-level tiles (a kernel without contractions: the warpgroup count only sets the
+    # threads) holds for any grid tile; a contraction's CTA tiling is re-derived for the smaller tile.
+    keep = plan.cta is not None and not plan.cta.map and not plan.cta.serial
+    cta = (lambda: plan.cta) if keep else (lambda: cta_tiling(plan.kg.key, consumer_wgs=1))
     for _ in range(tries):
         grid = [t for t in gpu.map]
         cand = [i for i, t in enumerate(grid) if t.unit != "p" and t.tile >= 2 * grid_floor and t.tile % 2 == 0
@@ -516,7 +566,7 @@ def retiled(plan, floor=16, tries=16, grid_floor=1):
             ser[j] = (ser[j][0], ser[j][1] // 2)
         gpu = KTiling(gpu.level, gpu.op, tuple(grid), tuple(ser), gpu.spec, gpu.accept_partial)
         try:
-            candidate = derive(plan.kg, gpu, cta_tiling(plan.kg.key, consumer_wgs=1), hooks=plan.hooks, merge_site=site)
+            candidate = derive(plan.kg, gpu, cta(), hooks=plan.hooks, merge_site=site)
             candidate.engine = plan.engine
             yield candidate
         except Exception:  # noqa: BLE001
@@ -530,8 +580,7 @@ def retiled(plan, floor=16, tries=16, grid_floor=1):
                 continue
             g2 = KTiling(gpu.level, gpu.op, gpu.map, tuple(gpu.serial) + ((a, t),), gpu.spec, gpu.accept_partial)
             try:
-                candidate = derive(plan.kg, g2, cta_tiling(plan.kg.key, consumer_wgs=1),
-                                   hooks=plan.hooks, relaxed=True, merge_site=site)
+                candidate = derive(plan.kg, g2, cta(), hooks=plan.hooks, relaxed=True, merge_site=site)
                 candidate.engine = plan.engine
                 yield candidate
             except Exception:  # noqa: BLE001
@@ -539,83 +588,23 @@ def retiled(plan, floor=16, tries=16, grid_floor=1):
 
 
 def codegen_spec(g, k, e):
-    """(kind, spec) of the kernel a generator emits for plan entry e of window kappa k, or None"""
+    """(kind, spec) of the grouped (packed-row) launch of an indexed plan entry e of window kappa k, or None; every
+    other plan is the general engine's (general_codegen_spec: the hand-written skeletons are retired, PLAN_redesign 5.2)"""
     p = e.plan
-    if p is None:
+    if p is None or not getattr(p.kg, "grouped", None):
         return None
-    nd = len(_dots_of(p))
-    outs = list(p.kg.outputs) + list(p.kg.stats)
-    if getattr(p.kg, "grouped", None):
-        selected = None if why_not("grouped", k.modes) else grouped_codegen(p)
-        return ("grouped", selected[1]) if selected is not None else None
-    try:
-        if _window_mask_positions(g, k, e):
-            return None                         # the hand-written emitters only receive local coordinates
-        if nd == 0 and ew_skeleton_executable(g, k, e):
-            from autokernel.codegen.skeletons.ew import ew_spec
-            pm = plan_modes(k, e)
-            esp = ew_spec(p.kg, _plan_storage(g, e, outs), world=g.mesh.world, **ew_modes(pm))
-            if not (esp["mc"] or esp["mcst"]):              # (keeps the specs of kernels without multicast as before)
-                del esp["mc"], esp["mcst"]
-            return "ew", dict(esp=esp, kg=p.kg)
-        if nd in (1, 2) and skinny_skeleton_executable(g, k, e):
-            from autokernel.codegen.skeletons.skinny import skinny_spec
-            return "skinny", skinny_spec(p, _plan_storage(g, e, outs))
-        if nd == 1 and gemm_skeleton_executable(g, k, e):
-            from autokernel.codegen.skeletons.gemm import spec_from_plan
-            sp = spec_from_plan(p, _plan_storage(g, e, outs)[outs[0]])
-            sp["hooks"] = 1 if any(v.startswith("stream:") for v in k.modes.values()) else 0
-            return "gemm", sp
-        if nd == 2 and decode_skeleton_executable(g, k, e):
-            from autokernel.codegen.skeletons.decode import decode_spec
-            sp = decode_spec(p, _plan_storage(g, e, outs + list(p.kg.inputs)))
-            sp.pop("head_stride", None)
-            return "decode", sp
-        if nd == 2 and attn_skeleton_executable(g, k, e):
-            from autokernel.codegen.skeletons.attn import attn_spec
-            names = outs + list(p.kg.inputs)
-            return "attn", attn_spec(p, _plan_storage(g, e, names))
-        if nd == 2 and dual_skeleton_executable(g, k, e):
-            from autokernel.codegen.skeletons.gemm import dual_spec_from_plan
-            sp = dual_spec_from_plan(p, _plan_storage(g, e, outs))
-            sp["hooks"] = 1 if any(v.startswith("stream:") for v in k.modes.values()) else 0
-            return "dual", sp
-    except Exception:  # noqa: BLE001  (a generator rejects the plan)
-        return None
-    return None
+    selected = None if hooked(k.modes) else grouped_codegen(p)     # (the packed-row launch takes no hooked boundary)
+    return ("grouped", selected[1]) if selected is not None else None
 
 
-GEN_REV = {"decode": 3, "skinny": 6, "grouped": 2}     # bump when a generator's emitted code changes (stale measurements drop out)
+GEN_REV = {"grouped": 2, "general": 2}     # bump when a generator's emitted code changes (stale measurements drop out)
 
 
 def spec_key(kind, spec):
     """names-free identity of a generated kernel *body* (what a measurement times): hooks and tensor names excluded"""
     import hashlib
     import json
-    if kind == "ew":
-        from autokernel.codegen.skeletons.ew import source
-        esp = spec["esp"]
-        remote = bool(esp.get("rread") or esp.get("lamport") or esp.get("mc") or esp.get("mcst"))
-        src, _ = source(spec["kg"], dict(esp, rread=[], lamport=[], mc=[], mcst=[], cap=remote), "k")
-        body = [ln for ln in src.splitlines() if not ln.startswith(("// tensors:", "// strides:"))]
-        rr = esp.get("rread") and len(esp["rread"])
-        if esp.get("lamport"):                            # same body and launch cap as a remote-read kernel
-            rr = len(esp["lamport"])
-        if esp.get("mc") or esp.get("mcst"):              # the body measured with local loads / stores, the cap of a sync kernel
-            rr = len(esp.get("mc", [])) + len(esp.get("mcst", []))
-        ident = ["ew", body, rr]
-    elif kind == "gemm":
-        ident = ["gemm", spec["M"], spec["N"], spec["K"], spec["BM"], spec["BN"], spec["BK"], spec["STAGES"], spec.get("split", 1),
-                 spec["expr"], [(f[1], f[2]) for f in spec["fields"]], spec["b_kmajor"]]
-    elif kind == "dual":
-        ident = ["dual", spec["M"], spec["N"], spec["K"], spec["BM"], spec["BN"], spec["BK"], spec["STAGES"], spec["exprs"],
-                 [(f[1], f[2]) for f in spec["fields"]]]
-    elif kind == "skinny":
-        ident = ["skinny"] + [spec[x] for x in ("M", "N", "K", "BN", "BK", "S", "STAGES", "NW", "blay", "pro", "stats")] + \
-            [bool(spec.get("persistent"))] + \
-            [[(o["expr"], o["off"], o["ctype"]) for o in spec["outs"]], [tuple(f[1:]) for f in spec["fields"]],
-             len(spec["kfields"]), len(spec.get("afields", []))]
-    elif kind == "grouped":
+    if kind == "grouped":
         ident = ["grouped"] + [spec[x] for x in ("case", "mode", "BM", "BN", "BK", "STAGES", "a_mmajor", "b_kmajor", "E_loc",
                                                "rows_e", "align")] + [spec.get("K"), spec.get("M"), spec["N"], spec["expr"]] + \
             [sorted(spec["has_tk"].values())]
@@ -623,16 +612,10 @@ def spec_key(kind, spec):
             ident.append("indexed")
         if "src" in spec:
             ident.append(spec["src"])
-    elif kind == "decode":
-        ident = ["decode"] + [spec[x] for x in ("H", "R", "Sk", "D", "scale", "S", "BN", "STAGES", "NW")] + [bool(spec.get("persistent"))] + \
-            [sorted(spec["rs"].items()), sorted(spec["hs"].items()), bool(spec.get("L"))]
-        if spec.get("softcap") or spec.get("norm", "softmax") != "softmax":        # a variant is another kernel
-            ident.append([spec.get("softcap"), spec.get("norm"), spec.get("sigmoid_bias")])
     elif kind == "general":
         ident = ["general", spec["src"].replace(spec["fn"], "k")]
     else:
-        ident = ["attn"] + [spec[x] for x in ("H", "Sq", "Sk", "D", "scale", "causal", "BN", "pingpong", "persistent")] + \
-            [spec["dQ"], spec["dK"], spec["dV"], spec["dO"], bool(spec.get("L"))]
+        raise KeyError(f"no generator of kind {kind} (the hand-written skeletons are retired)")
     if GEN_REV.get(kind, 1) > 1:
         ident = [GEN_REV[kind]] + ident
     return hashlib.sha1(json.dumps(ident, sort_keys=True, default=str).encode()).hexdigest()[:16]
@@ -640,18 +623,6 @@ def spec_key(kind, spec):
 
 def spec_key_of_exported(kernel):
     """spec_key of a kernel record of an exported plan JSON (the stored spec / generated source)"""
-    import hashlib
-    import json
     sp = kernel["spec"]
     kind = sp.get("kind", "gemm")
-    if kind == "ew":
-        src = sp["body_src"].replace(sp["body_fn"], "k") if sp.get("body_src") else sp["src"].replace(sp["fn"], "k")
-        body = [ln for ln in src.splitlines() if not ln.startswith(("// tensors:", "// strides:"))]
-        rr = sp.get("rread") and len(sp["rread"])
-        if sp.get("lamport"):
-            rr = len(sp["lamport"])
-        if sp.get("mc") or sp.get("mcst"):
-            rr = len(sp.get("mc", [])) + len(sp.get("mcst", []))
-        ident = ["ew", body, rr]
-        return hashlib.sha1(json.dumps(ident, sort_keys=True, default=str).encode()).hexdigest()[:16]
     return spec_key(kind, dict(sp, fields=[tuple(f) for f in sp.get("fields", [])]))

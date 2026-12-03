@@ -6,20 +6,16 @@
     tables/<host>/         measured library leaves: leaf_tables.jsonl (GEMM / RMSNorm sweeps), leaf_measured*.jsonl
                            (exact local ops), attn_table.jsonl (attention)
     subgroups/<m>.jsonl    NCCL collectives measured over mesh sub-groups
-    calib/<host>.json      per-op calibration ratios of library leaves
-    prices/<m>.jsonl       measured generated-kernel prices (PriceStore rows)
-    traces/                recorded MoE routing
-  plans/<m>/               solver outputs and the default price store of a machine (repository root, created on use)
+  plans/<m>/               solver outputs of a machine (repository root, created on use)
 
-$AK_MACHINE (default h200x2) selects the machine; $AK_PLANS_SUB selects a separate plan set (e.g. ablations) under the
-machine's plan directory, sharing its price store."""
+$AK_MACHINE (default h100x8) selects the machine."""
 import json
 import os
 
 PKG = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(PKG)
 DATA = os.path.join(PKG, "data")
-MACHINE = os.environ.get("AK_MACHINE", "h200x2")
+MACHINE = os.environ.get("AK_MACHINE", "h100x8")
 
 
 def host(machine):
@@ -40,10 +36,6 @@ def subgroup_table(machine):
     return os.path.join(DATA, "subgroups", f"{machine}.jsonl")
 
 
-def calib(host_name):
-    return os.path.join(DATA, "calib", f"{host_name}.json")
-
-
 def arch_dir():
     return os.path.join(DATA, "arch")
 
@@ -51,10 +43,6 @@ def arch_dir():
 def prices(machine):
     """the shipped price store of a machine (measured generated-kernel times)"""
     return os.path.join(DATA, "prices", f"{machine}.jsonl")
-
-
-def trace(name):
-    return os.path.join(DATA, "traces", name)
 
 
 def world():
@@ -66,8 +54,6 @@ def world():
 
 
 BASE = os.path.join(ROOT, "plans", MACHINE)
-PLANS = os.path.join(BASE, os.environ["AK_PLANS_SUB"]) if os.environ.get("AK_PLANS_SUB") else BASE
-PRICES = os.path.join(BASE, "measured.jsonl")
 
 
 def plans_dir():
@@ -82,6 +68,6 @@ def machine_libs(machine=None):
     machine = machine or MACHINE
     try:
         with open(machine_json(machine)) as f:
-            return tuple(json.load(f).get("libs", ("cublas", "cudnn", "triton")))
+            return tuple(json.load(f).get("libs", ("cublas", "cudnn")))
     except FileNotFoundError:
-        return ("cublas", "cudnn", "triton")
+        return ("cublas", "cudnn")

@@ -9,14 +9,21 @@ canonical form only.
 from __future__ import annotations
 
 import math
+import random
 
-UNARY_FNS = ("exp", "exp2", "log", "log2", "sqrt", "rsqrt", "inv", "neg", "sigmoid", "silu", "tanh")
+UNARY_FNS = ("exp", "exp2", "log", "log2", "sqrt", "rsqrt", "inv", "neg", "sigmoid", "silu", "tanh", "relu", "erf", "cos",
+             "sin")
 HOMOMORPHISMS = {"exp": math.exp, "exp2": lambda v: 2.0 ** v}     # g(u + v) = g(u) g(v)
+
+
 LOG2E = 1.4426950408889634
 
 
 class Expr:
-    _ids = 0
+    # node ids identify nodes (walk, memo tables, contract maps keyed by node id: never renumbered).  Every process draws
+    # them from its own random 64-bit range, so entries priced by another process (a pricing pool worker, the
+    # cross-process price cache of kernel/api.plan_kernels) never share an id with this process's nodes
+    _ids = random.SystemRandom().getrandbits(64) << 40
 
     def __init__(self):
         Expr._ids += 1
@@ -84,6 +91,22 @@ class Reduce(Expr):
         return f"{self.op}_{self.axis}({self.x})"
 
 
+FLOAT_DTYPES = frozenset(("fp32", "bf16", "fp16"))
+
+
+class Cast(Expr):
+    """A value conversion with an observable rounding boundary and unchanged axes."""
+
+    def __init__(self, x, src_dtype, dst_dtype):
+        super().__init__()
+        if src_dtype not in FLOAT_DTYPES or dst_dtype not in FLOAT_DTYPES:
+            raise ValueError(f"unsupported floating cast {src_dtype} -> {dst_dtype}")
+        self.x, self.src_dtype, self.dst_dtype = x, src_dtype, dst_dtype
+
+    def __repr__(self):
+        return f"cast[{self.src_dtype}->{self.dst_dtype}]({self.x})"
+
+
 class Mask(Expr):
     """x where pos(row) >= pos(col) [and pos(row) - pos(col) < window] else -inf.  Position maps per axis:
     ("block", base) or ("zigzag", C, W, dev); the simulator supplies tile offsets through the evaluator."""
@@ -98,7 +121,9 @@ class Mask(Expr):
 
 
 class Concat(Expr):
-    """Concatenate (component axis, expression) pairs into a direct-sum axis."""
+    """Concatenate (component axis, expression) pairs into a direct-sum axis.  A component's expression may lack its
+    component axis when that axis has size 1 (a point component: the value placed at that one index; sizes are the
+    graph's, checked where they are known -- mesh/semantics)."""
 
     def __init__(self, axis, parts):
         super().__init__()
@@ -108,7 +133,7 @@ class Concat(Expr):
             raise ValueError("concat requires distinct component axes")
         for part, value in self.parts:
             axes = axes_of(value)
-            if part not in axes or axis in axes or (set(names) - {part}) & axes:
+            if axis in axes or (set(names) - {part}) & axes:
                 raise ValueError(f"concat component {part} has incompatible axes {axes}")
 
     def __repr__(self):
@@ -116,11 +141,12 @@ class Concat(Expr):
 
 
 class Restrict(Expr):
-    """Read a direct-sum component: component index i reads axis index offset + i."""
+    """Read a sub-range of an axis (a direct-sum component, a window): index i of `part` reads axis index offset + i.
+    part None: a point read -- index `offset` of the axis, which the result does not have."""
 
     def __init__(self, x, axis, part, offset):
         super().__init__()
-        if axis not in axes_of(x) or part in axes_of(x) or offset < 0:
+        if axis not in axes_of(x) or part is not None and part in axes_of(x) or offset < 0:
             raise ValueError("restriction requires a source axis, a distinct component axis and nonnegative offset")
         self.x, self.axis, self.part, self.offset = x, axis, part, int(offset)
 
@@ -148,7 +174,7 @@ def children(e):
         return [x for _, x in e.parts]
     if isinstance(e, Binary):
         return [e.a, e.b]
-    if isinstance(e, (Unary, Reduce, Mask, Restrict)):
+    if isinstance(e, (Unary, Reduce, Mask, Restrict, Cast)):
         return [e.x]
     return []
 
@@ -182,7 +208,7 @@ def axes_of(e, cache=None):
         r = frozenset()
     elif isinstance(e, Binary):
         r = axes_of(e.a, cache) | axes_of(e.b, cache)
-    elif isinstance(e, Unary):
+    elif isinstance(e, (Unary, Cast)):
         r = axes_of(e.x, cache)
     elif isinstance(e, Reduce):
         r = axes_of(e.x, cache) - {e.axis}
@@ -191,7 +217,7 @@ def axes_of(e, cache=None):
     elif isinstance(e, Concat):
         r = frozenset().union(*(axes_of(value, cache) - {part} for part, value in e.parts)) | {e.axis}
     elif isinstance(e, Restrict):
-        r = (axes_of(e.x, cache) - {e.axis}) | {e.part}
+        r = (axes_of(e.x, cache) - {e.axis}) | ({e.part} if e.part is not None else set())
     else:
         raise TypeError(e)
     cache[e.id] = r
@@ -260,6 +286,8 @@ def struct_key(e, memo=None):
         k = ("B", e.op, struct_key(e.a, memo), struct_key(e.b, memo))
     elif isinstance(e, Unary):
         k = ("U", e.fn, struct_key(e.x, memo))
+    elif isinstance(e, Cast):
+        k = ("CAST", e.src_dtype, e.dst_dtype, struct_key(e.x, memo))
     elif isinstance(e, Mask):
         k = ("M", e.row_axis, e.col_axis, e.row_map, e.col_map, e.window, struct_key(e.x, memo))
     elif isinstance(e, Concat):
@@ -278,6 +306,8 @@ def rebuild(e, kids):
         return Binary(e.op, kids[0], kids[1])
     if isinstance(e, Unary):
         return Unary(e.fn, kids[0])
+    if isinstance(e, Cast):
+        return Cast(kids[0], e.src_dtype, e.dst_dtype)
     if isinstance(e, Reduce):
         return Reduce(e.op, e.axis, kids[0])
     if isinstance(e, Mask):
@@ -329,7 +359,7 @@ def subst_axes(root, mapping):
         elif isinstance(node, Concat):
             axes.update((node.axis, *(a for a, _ in node.parts)))
         elif isinstance(node, Restrict):
-            axes.update((node.axis, node.part))
+            axes.update(a for a in (node.axis, node.part) if a is not None)
     if len({mapping.get(a, a) for a in axes}) != len(axes):
         from autokernel.mesh.ir import Illegal
         raise Illegal(f"axis substitution {mapping} identifies distinct axes in {sorted(axes)}")
@@ -405,7 +435,7 @@ def canon(roots):
         elif isinstance(x, Mask):
             c = rec(x.x)
             r = intern(Mask(c, x.row_axis, x.col_axis, x.row_map, x.col_map, x.window))
-        elif isinstance(x, (Concat, Restrict)):
+        elif isinstance(x, (Concat, Restrict, Cast)):
             r = intern(rebuild(x, [rec(c) for c in children(x)]))
         else:
             raise TypeError(x)
@@ -425,7 +455,8 @@ def _fold_unary(fn, c, intern):
         v = c.value
         table = dict(exp=math.exp, exp2=lambda t: 2.0 ** t, log=math.log, log2=math.log2, sqrt=math.sqrt,
                      rsqrt=lambda t: 1.0 / math.sqrt(t), inv=lambda t: 1.0 / t, neg=lambda t: -t,
-                     sigmoid=lambda t: 1.0 / (1.0 + math.exp(-t)), silu=lambda t: t / (1.0 + math.exp(-t)), tanh=math.tanh)
+                     sigmoid=lambda t: 1.0 / (1.0 + math.exp(-t)), silu=lambda t: t / (1.0 + math.exp(-t)), tanh=math.tanh,
+                     relu=lambda t: max(t, 0.0), erf=math.erf, cos=math.cos, sin=math.sin)
         try:
             return intern(Const(table[fn](v)))
         except (ValueError, ZeroDivisionError, OverflowError):
@@ -519,6 +550,8 @@ def to_json(roots):
             d = dict(k="B", op=n.op, a=index[n.a.id], b=index[n.b.id])
         elif isinstance(n, Unary):
             d = dict(k="U", fn=n.fn, x=index[n.x.id])
+        elif isinstance(n, Cast):
+            d = dict(k="CAST", src=n.src_dtype, dst=n.dst_dtype, x=index[n.x.id])
         elif isinstance(n, Reduce):
             d = dict(k="R", op=n.op, axis=n.axis, x=index[n.x.id])
         elif isinstance(n, Concat):
@@ -544,13 +577,17 @@ def from_json(d):
             e = Binary(n["op"], built[n["a"]], built[n["b"]])
         elif k == "U":
             e = Unary(n["fn"], built[n["x"]])
+        elif k == "CAST":
+            e = Cast(built[n["x"]], n["src"], n["dst"])
         elif k == "R":
             e = Reduce(n["op"], n["axis"], built[n["x"]])
         elif k == "CAT":
             e = Concat(n["axis"], tuple((a, built[x]) for a, x in n["parts"]))
         elif k == "AT":
             e = Restrict(built[n["x"]], n["axis"], n["part"], n["offset"])
-        else:
+        elif k == "M":
             e = Mask(built[n["x"]], n["row"], n["col"], tuple(n["rm"]), tuple(n["cm"]), n["w"])
+        else:
+            raise ValueError(f"unknown expression node {k}")
         built.append(e)
     return [built[i] for i in d["roots"]]

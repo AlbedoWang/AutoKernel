@@ -16,7 +16,6 @@ never be selected (memory caps aside), so it is never priced.
 from __future__ import annotations
 
 import math
-import os
 from dataclasses import dataclass, field
 
 from autokernel.mesh import candidates as C
@@ -29,9 +28,8 @@ from autokernel.search.caps import caps, chunks_fit, edge_layout, gemm_natural, 
 from autokernel.price.leaf import op_time
 from autokernel.price.transfer import transfer_time
 from autokernel.mesh.transfer import derive_transfer
-from autokernel.mesh.schedule import order
 
-SOLO = {"grouped_einsum"}               # kinds that form a window of their own (lower_ops.lower_grouped)
+SOLO = {"grouped_einsum", "local_map"}  # kinds that form a window of their own (lower_ops.lower_grouped; local_map: library)
 STREAM_CHUNKS = (1, 2, 4)
 
 
@@ -132,44 +130,14 @@ def _exported(g, names):
     return out
 
 
-def windows(g, seq=None, max_ops=8, max_dots=None, sizes=None):
-    """every legal fusion window (size 1 included: a generated kernel for one op)"""
-    seq = seq or order(g)
-    ops = [g.op_by_name(n) for n in seq]
-    out = []
-    for i in range(len(seq)):
-        o0 = ops[i]
-        if o0.phase == "opt" or not (o0.roots or o0.kind in SOLO):
-            continue
-        members, dots = [], 0
-        for j in range(i, min(len(seq), i + max_ops)):
-            o = ops[j]
-            if o.phase != o0.phase or not (o.roots or o.kind in SOLO) or (j > i and (o.kind in SOLO or o0.kind in SOLO)):
-                break
-            members.append(o)
-            dots += _n_dots(g, o)
-            if max_dots is not None and dots > max_dots:
-                break
-            if sizes is not None and len(members) not in sizes:
-                continue
-            if not _connected(g, members):
-                continue
-            names = tuple(m.name for m in members)
-            exp = _exported(g, names)
-            if exp is None:
-                continue
-            out.append(_window(g, members, exp, dots))
-    return out
-
-
-def joint_tilings(g, w: Window, tiling_filter=None, limit=256):
+def joint_tilings(g, w: Window, tiling_filter=None, limit=256, *, domain=None):
     """member tilings with identity internal edges and one layout per external input"""
     members = [g.op_by_name(n) for n in w.ops]
     bindings = window_sources(g, w.ops)
     opts = []
     for op in members:
-        tl = C.tilings(g, op)
-        if tiling_filter:
+        tl = C.tilings(g, op) if domain is None else domain(op.name)
+        if tiling_filter and domain is None:
             tl = [t for t in tl if tiling_filter(op, t)]
         opts.append(tl)
     res = []
@@ -223,8 +191,9 @@ class Sources:
     """layouts a tensor can arrive in: the producer's possible output layouts (incl. a pushed row shard), a
     resident layout of a parameter, or the fixed layout of a graph input"""
 
-    def __init__(self, g, fixed_inputs, tiling_filter=None):
+    def __init__(self, g, fixed_inputs, tiling_filter=None, *, domain=None):
         self.g, self.fixed, self.tf = g, fixed_inputs, tiling_filter
+        self.domain = domain
         self.memo = {}
 
     def __call__(self, t):
@@ -253,8 +222,8 @@ class Sources:
                 out[str(lay)] = lay
         else:
             p = g.producer(t)
-            for tp in C.tilings(g, p):
-                if self.tf and not self.tf(p, tp):
+            for tp in C.tilings(g, p) if self.domain is None else self.domain(p.name):
+                if self.domain is None and self.tf and not self.tf(p, tp):
                     continue
                 try:
                     lay = layout_of(g, t, tp, "out")
@@ -277,7 +246,7 @@ def _all_r(lay):
     return all(s.kind == "R" for _, s in lay.per_unit)
 
 
-def boundary_specs(g, m, w: Window, tilings, sources: Sources, chunks=STREAM_CHUNKS, caps_off=()):
+def boundary_specs(g, m, w: Window, tilings, sources: Sources, chunks=STREAM_CHUNKS):
     """every beta of (w, tau): no hook, one input hook, a push of one output, or an input hook + a push"""
     members = [g.op_by_name(n) for n in w.ops]
     ins, outs = {}, {}
@@ -298,19 +267,28 @@ def boundary_specs(g, m, w: Window, tilings, sources: Sources, chunks=STREAM_CHU
                 if L is not None and L in op.outputs and L not in outs:
                     outs[L] = layout_of(g, L, tilings[op.name], "out")
     base = Kappa(w, tilings, ins, outs)
+    scatters = [op for op in members if op.kind == "scatter"]
+    if scatters:
+        from autokernel.kernel.lower_ops import point_store
+        if any(op.kind in ("einsum", "attention") for op in members):
+            return []
+        try:
+            points = [point_store(g, op, tilings[op.name]) for op in scatters]
+        except Illegal:
+            return []
+        return [base] if all(state in ins and ins[state] == sources.fixed.get(state)
+                             and index in ins and out in outs for state, index, out, _, _ in points) else []
     # hooks: the generated-kernel capability rows (search/caps.py) whose pattern the boundary edge has over every mesh
     # dim and whose implementation limit admits the window
     from autokernel.search.caps import has_multicast
-    rows = [k for k in caps(impl="gen") if legal(k) and k.mode not in caps_off
-            and (k.real.mover != "mc" or has_multicast(m))]          # rows of movers this machine has
-    only = os.environ.get("AK_PARTIALS_MODE")            # calibration runs: force one all-reduce realization
+    rows = [k for k in caps(impl="gen") if legal(k) and (k.real.mover != "mc" or has_multicast(m))]          # rows of movers this machine has
     in_hooks = []
     for i, lay in ins.items():
         if i in g.params or g.tensors[i].role == "param":
             continue                     # the space: a parameter reaches a kernel through its residency and transfers
         srcs = None
         for cap in [k for k in rows if k.side == "in"]:
-            if (cap.pattern == "all_reduce" and only not in (None, "", cap.mode)) or limit_window(g, cap, w, i, m):
+            if limit_window(g, cap, w, i, m):
                 continue
             if edge_layout(g, cap, i, lay) is None:
                 continue
@@ -383,6 +361,13 @@ def lower_bound(g, m, k: Kappa):
     flops = 0.0
     for n in k.window.ops:
         op = g.op_by_name(n)
+        if op.kind == "scatter":
+            # The point store touches one row and aliases the state allocation.
+            from autokernel.kernel.lower_ops import point_store
+            state, _, out, a, _ = point_store(g, op, k.tilings[n])
+            nbytes -= bytes_local(g, k.ins[state])
+            nbytes -= bytes_local(g, k.outs[out]) * (g.axes[a].size - 1) / g.axes[a].size
+            continue
         if op.kind in SOLO:                           # D6's local packed rows are defined by the routed layout
             from autokernel.kernel.lower_ops import lower_grouped
             flops += 2.0 * math.prod(lower_grouped(g, op, k.tilings[n]).axes.values())
@@ -402,10 +387,10 @@ def lower_bound(g, m, k: Kappa):
     return max(nbytes / hbm, flops / tc) + m.launch("graph")
 
 
-def unfused_price(g, m, tab, k: Kappa, cal=1.0):
+def unfused_price(g, m, tab, k: Kappa):
     """the members as library kernels, plus the transfers the hooks absorb"""
     from autokernel.mesh.ir import Unsupported
     try:
-        return sum(op_time(g, g.op_by_name(n), k.tilings[n], m, tab) for n in k.window.ops) * cal + k.absorbed
+        return sum(op_time(g, g.op_by_name(n), k.tilings[n], m, tab) for n in k.window.ops) + k.absorbed
     except Unsupported:
         return math.inf                        # there is no executable unfused library arm to prune against

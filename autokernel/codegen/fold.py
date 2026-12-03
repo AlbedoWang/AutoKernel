@@ -16,6 +16,8 @@ def _f(ty):
 
 
 def g_fn(g, ty="float"):
+    if ty == "float" and (g or "exp") == "exp":
+        return "__expf"                      # (the SFU intrinsic, as general.UNARY_C's exp)
     return {"exp": "exp", "exp2": "exp2"}[g or "exp"] + _f(ty)
 
 

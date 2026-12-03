@@ -9,24 +9,25 @@ SPIN_LIMIT = 2_000_000          # bounded cross-device waits; overflow raises th
 
 
 @triton.jit
-def _k_kbar(CNT, MINE, PTAB, ERR, R: tl.constexpr, W: tl.constexpr, LIMIT: tl.constexpr):
-    """signal every peer with this rank's call epoch, then wait for every peer's"""
+def _k_kbar(CNT, MINE, PTAB, ERR, R: tl.constexpr, W: tl.constexpr, WP: tl.constexpr, LIMIT: tl.constexpr):
+    """signal every peer with this rank's call epoch, then wait for every peer's.  One lane per peer (WP: W rounded up to
+    a power of two): the W-1 sys-scope release exchanges, the polls and the acquires are each issued at once -- a scalar
+    loop over the peers serializes the exchanges' round trips (8xH100: 22.1 us per call at W=8 vs 4.8 us,
+    scripts/checks/diag_kbar.py)"""
     ep_ = tl.load(CNT) + 1
     tl.store(CNT, ep_)
-    for j in tl.static_range(W):
-        if j != R:
-            p = tl.load(PTAB + j).to(tl.pointer_type(tl.int32))
-            tl.atomic_xchg(p + R, ep_, sem='release', scope='sys')
-    for j in tl.static_range(W):
-        if j != R:
-            fl_ = tl.load(MINE + j, volatile=True)
-            it_ = tl.load(ERR, volatile=True) * LIMIT
-            while (fl_ < ep_) & (it_ < LIMIT):
-                fl_ = tl.load(MINE + j, volatile=True)
-                it_ += 1
-            if it_ >= LIMIT:
-                tl.atomic_xchg(ERR, 1)
-            fl_ = tl.atomic_add(MINE + j, 0, sem='acquire', scope='sys')
+    offs = tl.arange(0, WP)
+    peer = (offs != R) & (offs < W)
+    ptrs = tl.load(PTAB + offs, mask=peer, other=0).to(tl.pointer_type(tl.int32))
+    tl.atomic_xchg(ptrs + R, tl.full((WP,), 0, tl.int32) + ep_, mask=peer, sem='release', scope='sys')
+    fl_ = tl.load(MINE + offs, mask=peer, other=1 << 30, volatile=True)
+    it_ = tl.load(ERR, volatile=True) * LIMIT
+    while (tl.min(fl_, 0) < ep_) & (it_ < LIMIT):
+        fl_ = tl.load(MINE + offs, mask=peer, other=1 << 30, volatile=True)
+        it_ += 1
+    if it_ >= LIMIT:
+        tl.atomic_xchg(ERR, 1)
+    tl.atomic_add(MINE + offs, tl.zeros((WP,), tl.int32), mask=peer, sem='acquire', scope='sys')
 
 
 class KernBarrier:
@@ -52,7 +53,8 @@ class KernBarrier:
         self.err, self.R, self.W = pool.err, rank, W
 
     def __call__(self):
-        _k_kbar[(1,)](self.cnt, self.mine, self.ptab, self.err, self.R, self.W, SPIN_LIMIT, num_warps=1)
+        _k_kbar[(1,)](self.cnt, self.mine, self.ptab, self.err, self.R, self.W, triton.next_power_of_2(self.W), SPIN_LIMIT,
+                      num_warps=1)
 
 
 

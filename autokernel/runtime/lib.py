@@ -7,8 +7,8 @@ extra copy passes.  Attention = cuDNN SDPA (forward returns the log-sum-exp the 
 """
 from __future__ import annotations
 
+import functools
 import math
-import os
 
 import torch
 
@@ -16,13 +16,6 @@ from autokernel.mesh.semantics import _POINTWISE_UNARY
 from autokernel.runtime.dispatch import _attention_pieces, _attention_ranges, _cp_triplets, _operand_size, attention_roles as _roles
 
 EPS = 1e-6
-
-
-def _lib_only(meta):
-    """Use the fragment's library policy when executing a saved call."""
-    if meta is not None and "lib_only" in meta:
-        return meta["lib_only"]
-    return os.environ.get("AK_LIB_ONLY") == "1"
 
 
 def _ones(n, device, dtype, _c={}):
@@ -77,13 +70,17 @@ def _axis_view(value, source, target):
 
 # ----------------------------------------------------------------------------------------------- GEMM path
 def _as_2d(x, axes, rows, cols):
-    """view x (leaf axes `axes`) as a 2-D [prod(rows), prod(cols)] matrix if rows+cols or cols+rows are
-    contiguous groups of its axes (a transposed view is fine); None otherwise"""
+    """View x as a matrix when the non-singleton row and column axes are contiguous groups."""
+    sizes = dict(zip(axes, x.shape))
+    rows = [axis for axis in rows if sizes[axis] != 1]
+    cols = [axis for axis in cols if sizes[axis] != 1]
+    axes = [axis for axis in axes if sizes[axis] != 1]
+    m = math.prod(sizes[axis] for axis in rows)
+    n = math.prod(sizes[axis] for axis in cols)
     if axes == rows + cols:
-        return x.reshape(math.prod(x.shape[:len(rows)]) if rows else 1, -1)
+        return x.reshape(m, n)
     if axes == cols + rows:
-        v = x.reshape(math.prod(x.shape[:len(cols)]) if cols else 1, -1)
-        return v.t()
+        return x.reshape(n, m).t()
     return None
 
 
@@ -107,27 +104,26 @@ def gemm_view(g, op, ins, out=None, acc=False):
     B2 = _as_2d(B, ba, k_axes, n_axes)
     if A2 is None or B2 is None:
         return None
-    if oa == m_axes + n_axes:
-        shape = [A.shape[aa.index(a)] for a in m_axes] + [B.shape[ba.index(a)] for a in n_axes]
-        if out is not None and out.is_contiguous():
-            if acc:
-                out.view(A2.shape[0], B2.shape[1]).addmm_(A2, B2)
-            else:
-                torch.matmul(A2, B2, out=out.view(A2.shape[0], B2.shape[1]))
-            return out
-        assert not acc, "accumulate needs a contiguous destination"
-        return _merge(g, o_t, torch.matmul(A2, B2).reshape(shape))
-    if oa == n_axes + m_axes:
-        shape = [B.shape[ba.index(a)] for a in n_axes] + [A.shape[aa.index(a)] for a in m_axes]
-        if out is not None and out.is_contiguous():
-            if acc:
-                out.view(B2.shape[1], A2.shape[0]).addmm_(B2.t(), A2.t())
-            else:
-                torch.matmul(B2.t(), A2.t(), out=out.view(B2.shape[1], A2.shape[0]))
-            return out
-        assert not acc, "accumulate needs a contiguous destination"
-        return _merge(g, o_t, torch.matmul(B2.t(), A2.t()).reshape(shape))
-    return None
+    sizes = {axis: A.shape[aa.index(axis)] for axis in m_axes}
+    sizes.update({axis: B.shape[ba.index(axis)] for axis in n_axes})
+    active_output = [axis for axis in oa if sizes[axis] != 1]
+    rows = [axis for axis in m_axes if sizes[axis] != 1]
+    cols = [axis for axis in n_axes if sizes[axis] != 1]
+    if active_output == rows + cols:
+        lhs, rhs = A2, B2
+    elif active_output == cols + rows:
+        lhs, rhs = B2.t(), A2.t()
+    else:
+        return None
+    if out is not None and out.is_contiguous():
+        dst = out.view(lhs.shape[0], rhs.shape[1])
+        if acc:
+            dst.addmm_(lhs, rhs)
+        else:
+            torch.matmul(lhs, rhs, out=dst)
+        return out
+    assert not acc, "accumulate needs a contiguous destination"
+    return _merge(g, o_t, torch.matmul(lhs, rhs).reshape([sizes[a] for a in oa]))
 
 
 def gemm_acc32(g, op, ins, acc):
@@ -145,7 +141,7 @@ def gemm_acc32(g, op, ins, acc):
     if [a for a in aa if a in ba and a in oa] or not k_axes or set(oa) != set(m_axes) | set(n_axes):
         return False
     A2, B2 = _as_2d(A, aa, m_axes, k_axes), _as_2d(B, ba, k_axes, n_axes)
-    if A2 is None or B2 is None or A2.dtype == torch.float32:
+    if A2 is None or B2 is None or A2.dtype == torch.float32 or not A2.is_cuda:
         return False
     mm = torch.ops.aten.addmm.dtype_out
     if oa == m_axes + n_axes:
@@ -171,6 +167,15 @@ def _einsum_eq(g, op):
     return ",".join(lhs) + "->" + rhs
 
 
+def _in_output_order(g, op, src, o, y):
+    """y, laid out as the op's input src (a row normalization's output), in the storage order of its output o (the same
+    leaf axes, possibly permuted: a traced graph's norm output follows the view its module reads)"""
+    a, b = _op_axes(g, op, src), list(_leaves(g, o))
+    if a == b:
+        return y
+    return _merge(g, o, _split(g, src, y).permute([a.index(x) for x in b]).contiguous())
+
+
 def _put(res, name, value, out):
     """store value under name; into the destination buffer if one is given"""
     if out is not None and name in out:
@@ -182,13 +187,55 @@ def _put(res, name, value, out):
         res[name] = value
 
 
-def _id_positions(vid, ids):
-    """(positions in this shard's id list, found) of every id in `ids` (flattened): a vocab shard holds the ids `vid`
-    (block or zigzag pieces of arange), sorted once and looked up"""
-    sv, perm = torch.sort(vid.reshape(-1).long())
+def _disjoint(dst, *inputs):
+    if not dst.is_contiguous() or not all(t.is_contiguous() and t.device == dst.device for t in inputs):
+        return False
+    if torch.is_grad_enabled() and any(t.requires_grad for t in (dst, *inputs)):
+        return False
+    lo, hi = dst.data_ptr(), dst.data_ptr() + dst.nbytes
+    return all(t.data_ptr() >= hi or t.data_ptr() + t.nbytes <= lo for t in inputs)
+
+
+def _id_positions(vid, ids, pieces=None, total=None):
+    """(positions in this shard's id list, found or None = every id found) of every id in `ids` (flattened): a vocab
+    shard holds the ids `vid` (block or zigzag pieces of arange).  pieces, total (_id_pieces): those global ranges
+    [(lo, hi)] in storage order and the id count -- the positions by arithmetic (a tile holding [0, total) needs none:
+    a valid id is its own position); else `vid` sorted and looked up"""
+    if pieces is not None and tuple(pieces) == ((0, total),):
+        return ids.reshape(-1), None
     lb = ids.reshape(-1).long()
+    if pieces is not None and len(pieces) == 1:
+        (lo, hi), = pieces
+        off = lb - lo
+        found = (off >= 0) & (off < hi - lo)
+        return off.clamp_(0, hi - lo - 1), found
+    if pieces is not None:
+        pos, found, off = torch.zeros_like(lb), torch.zeros_like(lb, dtype=torch.bool), 0
+        for lo, hi in pieces:
+            hit = (lb >= lo) & (lb < hi)
+            pos = torch.where(hit, lb + (off - lo), pos)
+            found |= hit
+            off += hi - lo
+        return pos, found
+    sv, perm = torch.sort(vid.reshape(-1).long())
     p = torch.searchsorted(sv, lb).clamp(max=sv.numel() - 1)
     return perm[p], sv[p] == lb
+
+
+def _id_pieces(g, op, meta):
+    """(pieces, total): the global ranges [(lo, hi)] (storage order) of the ids this unit's tile of an id-matching op's
+    id list holds (embed, pick, embed_dw: its last input) and the list's length, when the graph declares that list an
+    arange (int_init, workloads/aten.py / head_tail.py; the looked-up ids are then valid rows, in [0, total)) and the
+    tile holds it in block or zigzag pieces: its region from the interpreter's operand layout (meta["id_region"]) or a
+    serial step's regions (meta["regions"]); (None, None) otherwise (the sort)"""
+    meta, vid = meta or {}, op.inputs[-1]
+    if ((getattr(g, "meta", None) or {}).get("int_init") or {}).get(vid) != "arange":
+        return None, None
+    region = meta.get("id_region") or (meta.get("regions") or {}).get(vid)
+    pieces = None if region is None else region[0][1]
+    if pieces is None or len(pieces) > 2:
+        return None, None
+    return pieces, g.axes[g.tensors[vid].axes[0]].size
 
 
 def _align(g, name, arr, axes):
@@ -236,9 +283,11 @@ def _run_einsum(g, op, ins, out, meta, acc):
         # dEmb[v, e] = sum_t dX[t, e] (tok[t] == vid[v]): the rows of the tokens whose ids this shard holds,
         # added into a zeroed table shard (index_add)
         dx, tok, vid = (ins[t] for t in op.inputs)
-        pos, found = _id_positions(vid, tok)
+        pos, found = _id_positions(vid, tok, *_id_pieces(g, op, meta))
         # every token's row, zero-weighted when its id is not in this shard (fixed shapes: CUDA-graph capturable)
-        rows = dx.reshape(tok.numel(), -1).float() * found[:, None].float()
+        rows = dx.reshape(tok.numel(), -1).float()
+        if found is not None:
+            rows = rows * found[:, None].float()
         dw = torch.zeros((vid.numel(), rows.shape[-1]), dtype=torch.float32, device=dx.device)
         dw.index_add_(0, pos, rows)
         _put(res, o, dw.to(dx.dtype).reshape([vid.numel()] + list(dx.shape[tok.dim():])), out)
@@ -246,15 +295,11 @@ def _run_einsum(g, op, ins, out, meta, acc):
     if op.spec.get("fn") == "rmsnorm_dgain":
         dy, x, rstd = (ins[t] for t in op.inputs)
         r = g.tensors[op.inputs[1]].axes.index(op.spec["reduce_axis"])
-        if x.dtype == torch.bfloat16 and r == x.dim() - 1 and x.is_cuda and _lib_only(meta):
+        if x.dtype == torch.bfloat16 and r == x.dim() - 1 and x.is_cuda:
             N = x.shape[-1]
             _, dw = torch.ops.aten._fused_rms_norm_backward(dy.reshape(-1, N), x.reshape(-1, N), [N], rstd.reshape(-1, 1).float(),
                                                              _ones(N, x.device, x.dtype), [False, True])
             _put(res, o, dw.to(dy.dtype), out)
-            return res
-        if x.dtype == torch.bfloat16 and r == x.dim() - 1 and x.is_cuda:
-            from autokernel.runtime.triton import rowwise as RW
-            res[o] = RW.rmsnorm_dgain(dy.reshape(-1, x.shape[-1]), x.reshape(-1, x.shape[-1]), rstd.reshape(-1), out.get(o))
             return res
         dims = tuple(i for i in range(x.dim()) if i != r)
         val = (dy.float() * (x.float() * rstd.unsqueeze(r))).sum(dim=dims).to(dy.dtype)
@@ -266,8 +311,12 @@ def _run_einsum(g, op, ins, out, meta, acc):
         if gemm_acc32(g, op, ins, dst):
             res[o] = dst
             return res
-        # A non-GEMM contraction retains its native result and copies into the declared output below.
-        y = gemm_view(g, op, ins)
+        # Compute a wide result even when the operands do not fit the fused GEMM view.
+        wide = {t: ins[t].float() for t in op.inputs}
+        y = gemm_view(g, op, wide, dst)
+        if y is None:
+            arrs = [_split(g, t, wide[t]) for t in op.inputs]
+            y = _merge(g, o, torch.einsum(_einsum_eq(g, op), *arrs))
     else:
         y = gemm_view(g, op, ins, dst)
     if y is None:
@@ -277,63 +326,104 @@ def _run_einsum(g, op, ins, out, meta, acc):
     return res
 
 
+def _norm_over_parts(g, op, ins, out):
+    """a layernorm / rmsnorm whose reduce axis is a product axis the input stores as separate dimensions (an extracted
+    alternative of a q / k norm across heads): the input's leaf axes with the parts last and flattened, normalized over
+    them, then laid out as the output stores its leaf axes"""
+    res = {}
+    fn, ra, xn = op.spec["fn"], op.spec["reduce_axis"], op.inputs[0]
+    parts = list(g.axes[ra].parts)
+    leaves = _op_axes(g, op, xn)
+    xl = _split(g, xn, ins[xn])
+    idx = [leaves.index(p) for p in parts]
+    rest = [i for i in range(len(leaves)) if i not in idx]
+    xr = xl.permute(rest + idx)
+    shape = xr.shape
+    xf = xr.reshape(*shape[:len(rest)], -1).float()
+    extra = [ins[t].reshape(-1).float() for t in op.inputs[1:]]
+    if fn == "rmsnorm":
+        y = xf * torch.rsqrt(xf.pow(2).mean(dim=-1, keepdim=True) + float(op.spec.get("eps", EPS)))
+        if extra:
+            y = y * extra[0]
+    else:
+        gain = extra.pop(0) if op.spec.get("gain") else None
+        bias = extra.pop(0) if op.spec.get("bias") else None
+        y = torch.nn.functional.layer_norm(xf, (xf.shape[-1],), gain, bias, float(op.spec.get("eps", EPS)))
+    y = y.reshape(shape).to(ins[xn].dtype)
+    order = [leaves[i] for i in rest + idx]
+    want = list(_leaves(g, op.outputs[0]))
+    _put(res, op.outputs[0], _merge(g, op.outputs[0], y.permute([order.index(a) for a in want]).contiguous()), out)
+    return res
+
+
 def _run_rowwise(g, op, ins, out, meta, _acc):
+    fn, ra = op.spec["fn"], op.spec["reduce_axis"]
+    axes = g.tensors[op.inputs[0]].axes
+    if fn in ("rmsnorm", "layernorm") and ra not in axes and len(op.outputs) == 1 and g.axes[ra].parts:
+        # a norm over a product axis whose parts the input stores as separate dimensions: as the trailing dimensions
+        # (in order, contiguous, the output stored alike) they are one dimension of a view -- the one-axis leaf;
+        # otherwise the general permutation
+        parts, x0, o = list(g.axes[ra].parts), ins[op.inputs[0]], op.outputs[0]
+        k = len(parts)
+        dst = (out or {}).get(o)
+        if (list(axes[-k:]) == parts and g.tensors[o].axes == axes and x0.is_contiguous()
+                and (dst is None or dst.is_contiguous())):
+            flat = dict(ins)
+            flat[op.inputs[0]] = x0.reshape(*x0.shape[:-k], -1)
+            fout = dict(out or {})
+            if dst is not None:
+                fout[o] = dst.reshape(*dst.shape[:-k], -1)
+            res = _run_rowwise_impl(g, op, flat, fout, meta, _acc, flat[op.inputs[0]].dim() - 1)
+            res[o] = dst if dst is not None else res[o].reshape(x0.shape)
+            return res
+        return _norm_over_parts(g, op, ins, out)
+    return _run_rowwise_impl(g, op, ins, out, meta, _acc, axes.index(ra))
+
+
+def _run_rowwise_impl(g, op, ins, out, meta, _acc, r):
     res = {}
     fn = op.spec["fn"]
     x = ins[op.inputs[0]]
-    r = g.tensors[op.inputs[0]].axes.index(op.spec["reduce_axis"])
     if fn in ("sum", "max"):
         value = x.float().sum(dim=r) if fn == "sum" else x.float().amax(dim=r)
         _put(res, op.outputs[0], value.to(x.dtype), out)
     elif fn == "rmsnorm":
         gain = ins[op.inputs[1]] if len(op.inputs) > 1 else None
-        if x.dtype == torch.bfloat16 and r == x.dim() - 1 and x.is_cuda and _lib_only(meta):
+        eps = float(op.spec.get("eps", EPS))
+        same = _op_axes(g, op, op.inputs[0]) == list(_leaves(g, op.outputs[0]))
+        if x.dtype in (torch.bfloat16, torch.float16) and r == x.dim() - 1 and x.is_cuda and same:
             N = x.shape[-1]
-            y, rstd = torch.ops.aten._fused_rms_norm(x.reshape(-1, N), [N], gain, EPS)
+            y, rstd = torch.ops.aten._fused_rms_norm(x.reshape(-1, N), [N], gain, eps)
             _put(res, op.outputs[0], y.reshape(x.shape), out)
             if len(op.outputs) > 1:
                 _put(res, op.outputs[1], rstd.reshape(x.shape[:-1]).float(), out)
-        elif x.dtype == torch.float32 or r != x.dim() - 1:
+        else:
             xf = x.float()
-            rstd = torch.rsqrt(xf.pow(2).mean(dim=r, keepdim=True) + EPS)
+            rstd = torch.rsqrt(xf.pow(2).mean(dim=r, keepdim=True) + eps)
             y = xf * rstd
             if gain is not None:
+                if gain.dim() == 1 and r != x.dim() - 1:
+                    gain = gain.reshape([x.shape[r] if i == r else 1 for i in range(x.dim())])
                 y = y * gain.float()
-            _put(res, op.outputs[0], y.to(x.dtype), out)
+            _put(res, op.outputs[0], _in_output_order(g, op, op.inputs[0], op.outputs[0], y.to(x.dtype)), out)
             if len(op.outputs) > 1:
                 _put(res, op.outputs[1], rstd.squeeze(r), out)
-        else:
-            # one-pass Triton rowwise kernel: normalized output and rstd together (torch's fused rms_norm
-            # does not return rstd; recomputing it cost three extra passes)
-            from autokernel.runtime.triton import rowwise as RW
-            N = x.shape[-1]
-            y = out.get(op.outputs[0])
-            if y is None:
-                y = torch.empty_like(x)
-            rstd = out.get(op.outputs[1]) if len(op.outputs) > 1 else None
-            if rstd is None:
-                rstd = torch.empty(x.numel() // N, device=x.device, dtype=torch.float32)
-            RW.rmsnorm_fwd(x.reshape(-1, N), gain, y.reshape(-1, N), rstd.reshape(-1), eps=EPS)
-            res[op.outputs[0]] = y
-            if len(op.outputs) > 1:
-                res[op.outputs[1]] = rstd
+    elif fn == "layernorm":
+        rest = [ins[t] for t in op.inputs[1:]]
+        gain = rest.pop(0) if op.spec.get("gain") else None
+        bias = rest.pop(0) if op.spec.get("bias") else None
+        xr = x.movedim(r, -1)
+        y = torch.nn.functional.layer_norm(xr, (xr.shape[-1],), gain, bias, float(op.spec.get("eps", EPS)))
+        _put(res, op.outputs[0], _in_output_order(g, op, op.inputs[0], op.outputs[0], y.movedim(-1, r).to(x.dtype)), out)
     elif fn == "rmsnorm_bwd":
         dy, x = (ins[t] for t in op.inputs[:2])
         gain = ins[op.inputs[2]] if len(op.inputs) == 4 else None
         rstd = ins[op.inputs[-1]]
-        if gain is not None and x.dtype == torch.bfloat16 and r == x.dim() - 1 and x.is_cuda and _lib_only(meta):
+        if gain is not None and x.dtype == torch.bfloat16 and r == x.dim() - 1 and x.is_cuda:
             N = x.shape[-1]
             dx, _ = torch.ops.aten._fused_rms_norm_backward(dy.reshape(-1, N), x.reshape(-1, N), [N], rstd.reshape(-1, 1).float(),
                                                              gain, [True, False])
             _put(res, op.outputs[0], dx.reshape(x.shape), out)
-        elif gain is not None and x.dtype == torch.bfloat16 and r == x.dim() - 1 and x.is_cuda:
-            from autokernel.runtime.triton import rowwise as RW
-            dst = out.get(op.outputs[0])
-            if dst is None:
-                dst = torch.empty_like(x)
-            RW.rmsnorm_bwd(dy.reshape(-1, x.shape[-1]), x.reshape(-1, x.shape[-1]), gain, rstd.reshape(-1),
-                           dst.reshape(-1, x.shape[-1]))
-            res[op.outputs[0]] = dst
         else:
             rstd = rstd.unsqueeze(r)
             xhat = x.float() * rstd
@@ -352,20 +442,21 @@ def _run_rowwise(g, op, ins, out, meta, _acc):
     elif fn == "embed":
         # X[t, e] = Emb[tok[t], e] for the ids this vocab shard holds, 0 for the others (a partial sum over v)
         tok, vid = ins[op.inputs[1]], ins[op.inputs[2]]
-        pos, found = _id_positions(vid, tok)
+        pos, found = _id_positions(vid, tok, *_id_pieces(g, op, meta))
         tab = x.movedim(r, 0).reshape(x.shape[r], -1)
-        y = tab[pos] * found[:, None].to(x.dtype)
+        y = tab.index_select(0, pos)
+        if found is not None:
+            y = y * found[:, None].to(x.dtype)
         _put(res, op.outputs[0], y.reshape(list(tok.shape) + [tab.shape[-1]]), out)
     elif fn == "pick":
-        # sum_v x[.., v] (labels == vid[v]): the label's logit if this shard holds its id, else 0.  The shard's ids
-        # (block or zigzag pieces of arange) are sorted once and each label is looked up (no [rows, v] mask)
+        # sum_v x[.., v] (labels == vid[v]): the label's logit if this shard holds its id, else 0 (each label looked up
+        # in the shard's ids: no [rows, v] mask)
         lab, vid = ins[op.inputs[1]], ins[op.inputs[2]]
-        sv, perm = torch.sort(vid.reshape(-1).long())
-        lb = lab.reshape(-1).long()
-        pos = torch.searchsorted(sv, lb).clamp(max=sv.numel() - 1)
-        found = sv[pos] == lb
+        pos, found = _id_positions(vid, lab, *_id_pieces(g, op, meta))
         xm = x.movedim(r, -1).reshape(-1, x.shape[r])
-        p = xm.gather(1, perm[pos][:, None]).squeeze(1).float() * found.float()
+        p = xm.gather(1, pos.long()[:, None]).squeeze(1).float()
+        if found is not None:
+            p = p * found.float()
         _put(res, op.outputs[0], p.reshape(lab.shape), out)
     else:
         raise NotImplementedError(fn)
@@ -377,6 +468,8 @@ def _run_elementwise(g, op, ins, out, _meta, _acc):
     fn = op.spec.get("fn", "add")
     a = [ins[t] for t in op.inputs]
     o = op.outputs[0]
+    if g.numerics_version and fn == "add" and g.tensors[o].dtype == "fp32":
+        a = [value.float() for value in a]
     dst = out.get(o)
     if fn == "concat":
         axis = op.spec["axis"]
@@ -400,7 +493,7 @@ def _run_elementwise(g, op, ins, out, _meta, _acc):
         ia = [part if a == axis else a for a in ia]
         value = value.permute([ia.index(a) for a in oa])
         _put(res, o, _merge(g, o, value), out)
-    elif fn in ("add", "sub", "mul", "div", "neg", "scale", "copy", "silu", *_POINTWISE_UNARY):
+    elif fn in ("add", "sub", "mul", "div", "neg", "scale", "addc", "gelu", "copy", "silu", *_POINTWISE_UNARY):
         axes = _op_axes(g, op, o)
         source_axes = [_op_axes(g, op, name) for name in op.inputs]
         native = all(src == axes and g.tensors[name].axes == g.tensors[o].axes
@@ -412,10 +505,26 @@ def _run_elementwise(g, op, ins, out, _meta, _acc):
             torch.add(*a, out=dst if native else _split(g, o, dst))
             res[o] = dst
             return res
+        if fn == "mul" and dst is not None and len(a) == 2 and _disjoint(dst, *ins.values()):
+            target = dst if native else _split(g, o, dst)
+            if target.dtype == torch.result_type(*a) and target.shape == torch.broadcast_shapes(a[0].shape, a[1].shape):
+                torch.mul(*a, out=target)
+                return {o: dst}
         if fn == "copy":
-            value = a[0]
+            from autokernel.kernel.expr import Cast
+            from autokernel.runtime.expression import TORCH_DT
+            root = op.roots.get(o)
+            if (isinstance(root, Cast) and native and dst is not None and dst.dtype == TORCH_DT[root.dst_dtype]
+                    and _disjoint(dst, a[0])):
+                dst.copy_(a[0].reshape(dst.shape))
+                return {o: dst}
+            value = a[0].to(TORCH_DT[root.dst_dtype]) if isinstance(root, Cast) else a[0]
         elif fn == "scale":
             value = a[0] * float(op.spec.get("c", 1.0))
+        elif fn == "addc":
+            value = a[0] + float(op.spec["c"])
+        elif fn == "gelu":
+            value = torch.nn.functional.gelu(a[0], approximate=op.spec.get("approximate", "none"))
         elif fn == "silu":
             value = torch.nn.functional.silu(a[0])
         elif fn in ("add", "mul"):
@@ -426,6 +535,17 @@ def _run_elementwise(g, op, ins, out, _meta, _acc):
         else:
             value = getattr(torch, fn)(*a)
         _put(res, o, value if native else _merge(g, o, value), out)
+    elif fn == "expr":
+        # a chain of elementwise ops (fn expr, mesh/semantics): evaluated node by node in torch (fp32), one kernel each
+        from autokernel.kernel.expr import from_json
+        from autokernel.runtime.expression import _evaluate
+        root = from_json(op.spec["expr"])[0]
+        value = _evaluate(g, root, lambda t: ins[t], _op_axes(g, op, o), device=a[0].device)
+        # the promoted dtype of its floating operands, as torch's pointwise ops: an fp32 operand keeps the result fp32
+        # whatever the order of the inputs (a destination buffer then stores it in the output's declared dtype)
+        floats = [x.dtype for x in a if x.is_floating_point()]
+        dtype = functools.reduce(torch.promote_types, floats) if floats else torch.float32
+        _put(res, o, _merge(g, o, value.to(dtype)), out)
     elif fn == "lse_bwd":
         # dx = exp(x - L) dL, L / dL broadcast along the reduced axis
         x, L_, dL = a
@@ -446,7 +566,11 @@ def _run_elementwise(g, op, ins, out, _meta, _acc):
         _put(res, o, (dy.float() * sg * (1 + x.float() * (1 - sg))).to(dy.dtype), out)
     elif fn == "silu_mul":
         gte, h = a
-        if dst is not None:
+        if g.numerics_version:
+            from autokernel.runtime.expression import TORCH_DT
+            value = torch.nn.functional.silu(gte.float()) * h.float()
+            _put(res, o, value.to(TORCH_DT[g.tensors[o].dtype]), out)
+        elif dst is not None:
             torch.mul(torch.nn.functional.silu(gte), h, out=dst)
             res[o] = dst
         else:
@@ -486,9 +610,83 @@ def _run_grouped(g, op, ins, out, _meta, _acc):
     return {o: grouped_einsum(g, op, ins, out.get(o))}
 
 
+def _run_local_map(g, op, ins, out, meta, _acc):
+    from autokernel.runtime.local_map import run
+    return run(g, op, ins, out, meta, reference=_REF[0])
+
+
+def _run_gather(g, op, ins, out, meta, _acc):
+    if op.spec["fn"] == "index_select":
+        x, index = (ins[t] for t in op.inputs)
+        o, = op.outputs
+        dst = out.get(o)
+        index = index.reshape(-1)
+        dim = op.spec["dim"]
+        point = op.spec["point"]
+        shape = x.shape[:dim] + (index.numel(),) + x.shape[dim + 1:]
+        expected = shape[:dim] + shape[dim + 1:] if point else shape
+        if dst is not None and dst.shape == expected and dst.dtype == x.dtype and _disjoint(dst, x, index):
+            torch.index_select(x, dim, index, out=dst.unsqueeze(dim) if point else dst)
+            return {o: dst}
+        selected = torch.index_select(x, dim, index)
+        res = {}
+        _put(res, o, selected.squeeze(dim) if point else selected, out)
+        return res
+    from autokernel.runtime.local_map import index_run
+
+    return index_run(g, op, ins, out, meta)
+
+
+def _run_scatter(g, op, ins, out, meta, _acc):
+    state, index, src = (ins[t] for t in op.inputs)
+    name, = op.outputs
+    dst = out.get(name)
+    if dst is None:
+        dst = state.clone()
+    elif dst.data_ptr() != state.data_ptr():
+        if meta is not None and "tiling" in meta and op.spec["inplace"]:
+            raise ValueError(f"{op.name}: in-place scatter lost its input alias")
+        dst.copy_(state)
+    dim = op.spec["dim"]
+    if op.spec["fn"] == "index_copy":
+        from autokernel.runtime.dispatch import _indexed_write_shard
+
+        index = index.reshape(-1)
+        if op.spec["point"]:
+            if src.ndim == dst.ndim - 1:
+                src = src.unsqueeze(dim)
+            else:
+                src = src.view(dst.shape[:dim] + (1,) + dst.shape[dim + 1:])
+        tiling = (meta or {}).get("tiling")
+        if tiling is not None and _indexed_write_shard(g, op, tiling):
+            from autokernel.mesh.ir import layout_of
+            from autokernel.mesh.regions import owned
+
+            axis, ranges = owned(g, layout_of(g, op.inputs[0], tiling), meta["rank"])[dim]
+            (lo, hi), = ranges
+            local = index - lo
+            length = hi - lo
+            owned_slot = (local >= 0) & (local < length)
+            safe = local.clamp(0, length - 1)
+            # Keep the original row on non-owners. Retain index_copy_'s bounds check for invalid global slots.
+            src = torch.where(owned_slot.reshape((1,) * dst.ndim), src, dst.index_select(dim, safe))
+            index = torch.where((index < 0) | (index >= g.axes[axis].size), length, safe)
+        dst.index_copy_(dim, index, src)
+        return {name: dst}
+    for axis in op.spec["index_broadcast"]:
+        index = index.unsqueeze(axis)
+    index = index.expand(src.shape)
+    if op.spec["point"]:
+        index, src = index.unsqueeze(dim), src.unsqueeze(dim)
+    dst.scatter_(dim, index, src)
+    return {name: dst}
+
+
 def _run_attention(g, op, ins, out, meta, _acc):
     from autokernel.runtime.dispatch import dispatch
 
+    if meta and meta.get("impl") == "flashinfer_decode":
+        return _flashinfer_decode(g, op, ins, out, meta)
     if meta and "regions" in meta:
         return _attention_region(g, op, ins, out, meta)
     if meta is None and op.spec.get("causal"):
@@ -500,79 +698,18 @@ def _run_attention(g, op, ins, out, meta, _acc):
             if (_lsize(ins[qt], g, op, qt, qa), _lsize(ins[kt], g, op, kt, ka)) != (g.axes[qa].size, g.axes[ka].size):
                 raise ValueError(f"{op.name}: sharded rectangular attention requires its global input regions")
             return _attention_region(g, op, ins, out, dict(regions={t: full(g, t) for t in (qt, kt)}, impl=dispatch(g, op)))
-    if (meta and "cp_ranges" in meta) or _batched(g, op):
-        return _attention_batched(g, op, ins, out, meta, {})
-    if op.kind == "attention_bwd":
-        return _run_attention_backward(g, op, ins, out, meta)
-    res = {}
-    q, kk, v = (ins[t] for t in op.inputs[:3])
-    qh = _view_hkd(q, g.tensors[op.inputs[0]].axes)                            # (1, h, s, d) view
-    kh = _view_hkd(kk, g.tensors[op.inputs[1]].axes)                            # (1, h, k, d) view
-    vh = _view_hkd(v, g.tensors[op.inputs[2]].axes)
-    parts = [(_view_hkd(ins[op.inputs[a]], g.tensors[op.inputs[a]].axes), _view_hkd(ins[op.inputs[b]], g.tensors[op.inputs[b]].axes))
-             for a, b in op.spec.get("score_parts", ())]
-    o_hfirst = g.tensors[op.outputs[0]].axes[0] == "h"
-    causal = bool(op.spec.get("causal", False))
-    scale = attn_scale(op, qh.shape[-1])
-    cp = _cp_ranges(g, op, meta, qh.shape[2]) if (meta and causal and not _REF[0]) else None
-    impl = (meta or {}).get("impl") or dispatch(g, op, qh.shape[2], kh.shape[2], cp is not None)
-    if cp is not None:
-        # context-parallel leaf: this unit's query rows (block / zigzag ranges) against the full keys --
-        # per range a causal square piece plus a dense piece over the earlier keys, merged by lse (a variant: its
-        # exact key-chunked form with the rows' global positions)
-        if attn_variant(op):
-            q_pos = torch.cat([torch.arange(g0, g0 + ln, device=q.device) for _, g0, ln in cp])
-            o_, lse = attention_fwd4(op, qh, kh, vh, True, impl, parts, q_pos)
-        else:
-            o_, lse = _cp_attention(qh, kh, vh, cp, scale)
-        _put_attention(g, op, res, out, o_, lse, o_hfirst)
-        return res
-    if impl == "triton_decode" and q.dtype == torch.bfloat16 and not _REF[0]:
-        # decode regime: split-KV template (the library SDPA kernels have no key-axis parallelism at s <= 16)
-        from autokernel.runtime.triton.decode import decode_attention
-        q_shd = qh[0].transpose(0, 1)                                          # (s, h, d) view, any strides
-        ob = out.get(op.outputs[0]) if out else None
-        lb = out.get(op.outputs[1]) if out else None
-        o_, lse = decode_attention(q_shd, kh[0], vh[0],
-                                   o=(ob.transpose(0, 1) if (ob is not None and o_hfirst) else ob),
-                                   lse=(lb.transpose(0, 1) if (lb is not None and o_hfirst) else lb), scale=scale)
-        res[op.outputs[0]] = o_.transpose(0, 1) if o_hfirst else o_
-        res[op.outputs[1]] = lse.transpose(0, 1) if o_hfirst else lse
-        return res
-    o_, lse = attention_fwd4(op, qh, kh, vh, causal, impl, parts)
-    _put_attention(g, op, res, out, o_, lse, o_hfirst)
-    return res
+    # (batch, head, sequence, inner) views of the operands from their roles (dispatch.attention_roles)
+    return _attention_batched(g, op, ins, out, meta, {})
 
 
-def _run_attention_backward(g, op, ins, out, meta):
-    res = {}
-    if attn_variant(op):
-        raise NotImplementedError(f"{op.name}: backward of an attention variant (score parts / softcap / sigmoid)")
-    q, kk, v, o_, do, lse = (ins[t] for t in op.inputs)
-    causal = bool(op.spec.get("causal", False))
-    scale = attn_scale(op, q.shape[-1])
-    qh, kh, vh, oh, doh = (x.transpose(0, 1).unsqueeze(0) for x in (q, kk, v, o_, do))
-    lh = lse.transpose(0, 1).unsqueeze(0)                                    # (1, h, s)
-    cp = _cp_ranges(g, op, meta, qh.shape[2]) if (meta and causal and not _REF[0]) else None
-    if cp is not None:
-        dq, dk, dv = _cp_attention_bwd(qh, kh, vh, oh, doh, lh.unsqueeze(-1).contiguous(), cp, scale)
-    elif q.dtype == torch.float32:
-        dq, dk, dv = _sdpa_math_bwd(qh, kh, vh, doh, causal, scale)
-    elif (meta or {}).get("impl", ATTN_BACKEND) == "cudnn":
-        dq, dk, dv = _sdpa_cudnn_bwd(qh, kh, vh, oh, doh, lh.unsqueeze(-1).contiguous(), causal, scale)
-    else:
-        dq, dk, dv = _sdpa_flash_bwd(qh, kh, vh, oh, doh, lh, causal, scale)
-    for name, val in zip(op.outputs, (dq, dk, dv)):
-        _put(res, name, val.squeeze(0).transpose(0, 1), out)
-    return res
-
-
-# library_op supplies these tags after matching the stored expressions.
 _LEAF_RUNNERS = {
     "einsum": _run_einsum,
     "rowwise": _run_rowwise,
     "elementwise": _run_elementwise,
     "grouped_einsum": _run_grouped,
+    "gather": _run_gather,
+    "scatter": _run_scatter,
+    "local_map": _run_local_map,
     "attention": _run_attention,
     "attention_bwd": _run_attention,
 }
@@ -748,11 +885,6 @@ def adam_step(w, dw, master, m, v, w_out=None, lr=1e-3, betas=(0.9, 0.95), eps=1
 _REF = [False]            # set while lib.reference runs: library kernels only, never our templates
 
 
-def _view_hkd(x, axes):
-    """(1, h, len, d) view of a K/V tensor stored as (len, h, d) or (h, len, d)"""
-    return x.unsqueeze(0) if axes[0] == "h" else x.transpose(0, 1).unsqueeze(0)
-
-
 MATH_MAX_SCORES = 8192 * 8192      # above this many scores per head the fp32 reference uses the O(S) kernel
 
 
@@ -808,7 +940,8 @@ def _lse4(lse):
     return lse if lse.dim() == 4 else lse.unsqueeze(-1)
 
 
-def attention_chunked(qh, kh, vh, causal, scale, cap=None, norm="softmax", bias=0.0, parts=(), q_pos=None, chunk=4096):
+def attention_chunked(qh, kh, vh, causal, scale, cap=None, norm="softmax", bias=0.0, parts=(), q_pos=None, chunk=4096,
+                      k_pos=None):
     """exact attention of any variant on 4-D (B, H, S, D) views, keys in chunks (fp32 accumulation, no S x K matrix):
     scores scale * (q . k + sum_j q_j . k_j), soft-capped (cap tanh(s / cap)), causally masked (key position <= query
     position; q_pos: the queries' global positions, default the last S of the K keys); softmax -> (o, lse (B,H,S,1)),
@@ -820,7 +953,7 @@ def attention_chunked(qh, kh, vh, causal, scale, cap=None, norm="softmax", bias=
     # a key chunk's score block (and its few temporaries) within a memory budget: 32 heads x 32K rows fp32 is 512 MB per
     # 1K keys -- a fixed 4K chunk would not fit next to the plan's own buffers
     esz = torch.tensor([], dtype=dt).element_size()
-    budget = float(os.environ.get("AK_ATTN_CHUNK_BYTES", 1 << 30))
+    budget = float(1 << 30)
     chunk = int(max(64, min(chunk, budget // max(1, 4 * B * H * S * esz))))
     if q_pos is None:
         q_pos = torch.arange(K - S, K, device=dev)
@@ -836,7 +969,7 @@ def attention_chunked(qh, kh, vh, causal, scale, cap=None, norm="softmax", bias=
         if cap:
             sc = cap * torch.tanh(sc / cap)
         if causal:
-            kp = torch.arange(c0, c1, device=dev)
+            kp = torch.arange(c0, c1, device=dev) if k_pos is None else k_pos[c0:c1]
             sc = sc.masked_fill(kp[None, :] > q_pos[:, None], -math.inf)
         vc = vh[:, :, c0:c1].to(dt)
         if norm == "sigmoid":
@@ -866,6 +999,52 @@ def _fa3_softcap(qh, kh, vh, causal, scale, cap):
     if not isinstance(res, tuple) or len(res) < 2:
         raise RuntimeError("flash_attn_interface.flash_attn_func returned no log-sum-exp (needed by the merges)")
     return res[0].transpose(1, 2), _lse4(res[1])
+
+
+def _flashinfer_decode(g, op, ins, out, meta):
+    """Paged GQA over dense [request, token, feature] cache views with one KV head per request."""
+    import flashinfer
+
+    qa, ka = op.spec.get("query_axis", "s"), op.spec.get("key_axis", "k")
+    aq, ak, av = (g.tensors[t].axes for t in op.inputs[:3])
+    outputs = [g.tensors[t].axes for t in op.outputs]
+    q, k, v = (ins[t] for t in op.inputs[:3])
+    if (op.kind != "attention" or _REF[0] or op.spec.get("causal") or attn_variant(op) or "regions" in meta
+            or len(aq) != 3 or aq[1] != qa or ak != (aq[0], ka, aq[2]) or av != ak
+            or outputs not in ([aq], [aq, aq[:2]]) or not q.is_cuda
+            or not all(x.is_contiguous() and x.dtype == torch.bfloat16 for x in (q, k, v))
+            or k.shape != v.shape or q.shape[0] != k.shape[0] or q.shape[-1] != k.shape[-1]):
+        raise ValueError(f"{op.name}: flashinfer_decode requires contiguous packed BF16 decode operands")
+
+    batch, heads, dim = q.shape
+    keys = k.shape[1]
+    page = 16 if keys % 16 == 0 else 1
+    pages = keys // page
+    scale = attn_scale(op, dim)
+    cache = meta.get("flashinfer_plans", {})
+    key = (q.device, batch, heads, dim, keys, scale)
+    wrapper = cache.get(key)
+    if wrapper is None:
+        ptr = torch.arange(batch + 1, dtype=torch.int32, device=q.device) * pages
+        indices = torch.arange(batch * pages, dtype=torch.int32, device=q.device)
+        last = torch.full((batch,), page, dtype=torch.int32, device=q.device)
+        ws = torch.empty(256 << 20, dtype=torch.uint8, device=q.device)
+        wrapper = flashinfer.BatchDecodeWithPagedKVCacheWrapper(
+            ws, "NHD", use_cuda_graph=True, use_tensor_cores=heads != 1,
+            paged_kv_indptr_buffer=ptr, paged_kv_indices_buffer=indices, paged_kv_last_page_len_buffer=last,
+        )
+        wrapper.plan(ptr, indices, last, heads, 1, dim, page,
+                     q_data_type=q.dtype, kv_data_type=k.dtype, sm_scale=scale)
+        cache[key] = wrapper
+
+    o = op.outputs[0]
+    l = op.outputs[1] if len(op.outputs) == 2 else None
+    pages_kv = (k.view(-1, page, 1, dim), v.view(-1, page, 1, dim))
+    if l is None or meta.get("omit_lse"):
+        return {o: wrapper.run(q, pages_kv, out=out.get(o))}
+    value, lse = wrapper.run(q, pages_kv, out=out.get(o), lse=out.get(l), return_lse=True)
+    # FlashInfer FA2 exposes base-2 LSE. The graph's FP32 statistic uses natural log.
+    return {o: value, l: lse.mul_(math.log(2.0))}
 
 
 _FI_MLA = {}
@@ -900,15 +1079,20 @@ def _flashinfer_mla(qh, kh, parts, scale):
     return o.reshape_as(qh), (lse.float() * math.log(2.0)).reshape(batch, heads, rows, 1)
 
 
-def attention_fwd4(op, qh, kh, vh, causal, impl, parts=(), q_pos=None):
+def attention_fwd4(op, qh, kh, vh, causal, impl, parts=(), q_pos=None, *, omit_lse=False):
     """one attention (or a piece of one) on 4-D (B, H, S, D) views under the op's variant and the dispatched
     implementation (runtime/dispatch.py); returns (o in q's dtype, lse (B,H,S,1) fp32, or None for sigmoid)"""
     scale = attn_scale(op, qh.shape[-1])
     cap, norm = op.spec.get("softcap"), op.spec.get("norm", "softmax")
     if impl == "flashinfer_mla" and qh.dtype not in (torch.float32, torch.float64) and qh.is_cuda and not _REF[0]:
         return _flashinfer_mla(qh, kh, parts, scale)
-    kh, vh = _gqa(qh, kh), _gqa(qh, vh)
-    parts = tuple((q, _gqa(q, k)) for q, k in parts)
+    # cuDNN and static causal ATen Flash take grouped K/V heads directly.
+    native_gqa = ((impl not in ("flash", "fa3_softcap") or (impl == "flash" and causal))
+                  and not parts and q_pos is None and not attn_variant(op)
+                  and qh.dtype not in (torch.float32, torch.float64) and qh.is_cuda)
+    if not native_gqa:
+        kh, vh = _gqa(qh, kh), _gqa(qh, vh)
+        parts = tuple((q, _gqa(q, k)) for q, k in parts)
     if impl == "fa3_softcap" and qh.dtype not in (torch.float32, torch.float64) and qh.is_cuda and not _REF[0] and q_pos is None:
         return _fa3_softcap(qh, kh, vh, causal, scale, cap)
     if attn_variant(op) or q_pos is not None:
@@ -918,8 +1102,9 @@ def attention_fwd4(op, qh, kh, vh, causal, impl, parts=(), q_pos=None):
     elif impl == "flash":
         o, lse = _sdpa_flash(qh, kh, vh, causal, scale)
     else:
+        # Keep cuDNN's LSE-producing graph. An unused statistic need not be written back to the arena.
         o, lse = _sdpa_cudnn(qh, kh, vh, causal, scale)
-    return o, _lse4(lse)
+    return o, None if omit_lse else _lse4(lse)
 
 
 # ----------------------------------------------------------------------------------------------- context parallel
@@ -961,7 +1146,7 @@ def _cp_ranges(g, op, meta, s_local):
     return None
 
 
-def _cp_attention(qh, kh, vh, ranges, scale=None):
+def _cp_attention(qh, kh, vh, ranges, scale=None, impl="cp_cudnn"):
     """(o (1,h,s_local,d), lse (1,h,s_local,1)) of causal attention for the query rows in `ranges` against the
     full keys: per range the causal square over its own keys plus the dense block over all earlier keys"""
     B, Hh, S_l, _ = qh.shape
@@ -969,13 +1154,18 @@ def _cp_attention(qh, kh, vh, ranges, scale=None):
     lse = torch.empty(B, Hh, S_l, 1, dtype=torch.float32, device=qh.device)
     for l0, g0, ln in ranges:
         qc = qh[:, :, l0:l0 + ln]
-        oB, lB = _sdpa_cudnn(qc, kh[:, :, g0:g0 + ln], vh[:, :, g0:g0 + ln], True, scale)
-        if g0 > 0:
-            oA, lA = _sdpa_cudnn(qc, kh[:, :, :g0], vh[:, :, :g0], False, scale)
-            L = torch.logaddexp(lA, lB)
-            oc = (oA.float() * torch.exp(lA - L) + oB.float() * torch.exp(lB - L)).to(qh.dtype)
+        hi = g0 + ln
+        if impl == "flash":
+            # Align the last query with the last key. Flash's lower-right mask then uses global k <= q.
+            oc, L = _sdpa_flash(qc, kh[:, :, :hi], vh[:, :, :hi], True, scale)
+            L = _lse4(L)
         else:
-            oc, L = oB, lB
+            oc, L = _sdpa_cudnn(qc, kh[:, :, g0:hi], vh[:, :, g0:hi], True, scale)
+            if g0 > 0:
+                oA, lA = _sdpa_cudnn(qc, kh[:, :, :g0], vh[:, :, :g0], False, scale)
+                merged = torch.logaddexp(lA, L)
+                oc = (oA.float() * torch.exp(lA - merged) + oc.float() * torch.exp(L - merged)).to(qh.dtype)
+                L = merged
         o[:, :, l0:l0 + ln].copy_(oc)
         lse[:, :, l0:l0 + ln].copy_(L)
     return o, lse
@@ -1016,7 +1206,11 @@ def _rng(device):
 
 
 def _sdpa_cudnn(q, k, v, causal, scale=None):
-    out = torch.ops.aten._scaled_dot_product_cudnn_attention(q, k, v, None, True, 0.0, causal, False, scale=scale)
+    try:
+        out = torch.ops.aten._scaled_dot_product_cudnn_attention(q, k, v, None, True, 0.0, causal, False, scale=scale)
+    except (IndexError, RuntimeError) as e:     # which operand the library rejected
+        raise type(e)(f"{e} [cudnn sdpa q {tuple(q.shape)} {q.stride()} k {tuple(k.shape)} {k.stride()} "
+                      f"v {tuple(v.shape)} {v.stride()}]") from e
     return out[0], out[1]           # output, logsumexp (b, h, s, 1) fp32
 
 
@@ -1041,14 +1235,21 @@ def _sdpa_flash_bwd(q, k, v, o, do, lse, causal, scale=None):
 # ----------------------------------------------------------------------------------------------- reference
 def reference(g, values: dict, dtype=torch.float32, device="cuda"):
     """single-GPU evaluation of the whole graph (fwd + bwd + opt) on full tensors"""
-    vals = {k: v.to(device=device, dtype=dtype) if v.is_floating_point() else v.to(device) for k, v in values.items()}
+    from autokernel.runtime.expression import TORCH_DT
+    declared = dtype is None
+    vals = {k: v.to(device=device, dtype=TORCH_DT[g.tensors[k].dtype] if declared else
+                    dtype if v.is_floating_point() else v.dtype) for k, v in values.items()}
     _REF[0] = True
     try:
         for o in g.ops:
             ins = {t: vals[t] for t in o.inputs}
-            outs = run_op(g, o, ins)
+            out = None
+            if declared:
+                out = {t: torch.empty(tuple(g.axes[a].size for a in g.tensors[t].axes),
+                                      dtype=TORCH_DT[g.tensors[t].dtype], device=device) for t in o.outputs}
+            outs = run_op(g, o, ins, out)
             for k_, v_ in outs.items():
-                vals[k_] = v_ if (k_.startswith("rstd") or k_.startswith("L")) else v_.to(dtype)
+                vals[k_] = v_ if declared or not v_.is_floating_point() or k_.startswith(("rstd", "L")) else v_.to(dtype)
     finally:
         _REF[0] = False
     return vals
@@ -1085,11 +1286,6 @@ def _gqa_sum(dk, Hk):
     return dk.reshape(dk.shape[0], Hk, dk.shape[1] // Hk, *dk.shape[2:]).sum(2)
 
 
-def _batched(g, op):
-    """an attention whose operands carry axes besides seq / h / d (Llama: a batch axis)"""
-    return any(_roles(g, op, t)[1] for t in op.inputs)
-
-
 def _to4(g, op, t, x):
     """(B, H, S, D) [or (B, H, S) for statistics] view-or-copy of an attention operand"""
     axes, batch, head, seq, inner = _roles(g, op, t)
@@ -1113,6 +1309,51 @@ def _from4(g, op, t, y4, like):
     sizes = {a: _lsize(like, g, op, t, a) for a in axes}
     y = y4.reshape([sizes[a] for a in order])
     return y.permute([order.index(a) for a in axes]).reshape(like.shape)
+
+
+def _aten_flash_prefix(q, k, v, query_pos, start, scale, offsets, omit_lse=False, lengths=None, paged=False, dst=None):
+    """One query per request over a statically consecutive key range."""
+    batch, heads, _, width = q.shape
+    _, kv_heads, keys, _ = k.shape
+    geometry = (q.device, batch, keys, paged)
+    ends = offsets.get(geometry)
+    if ends is None:
+        q_offsets = torch.arange(batch + 1, dtype=torch.int32, device=q.device)
+        blocks = q_offsets[:-1].reshape(batch, 1) if paged else None
+        ends = offsets[geometry] = q_offsets, q_offsets * keys, blocks
+    key = (start, keys, batch)
+    visible = lengths.get(key) if lengths is not None else None
+    if visible is None:
+        clipped = query_pos.to(torch.int64).clamp(start - 1, start + keys - 1)
+        visible = torch.empty(batch, dtype=torch.int32, device=q.device)
+        torch.sub(clipped.expand(batch), start - 1, out=visible)
+        if lengths is not None:
+            lengths[key] = visible
+    k, v = k.transpose(1, 2), v.transpose(1, 2)
+    if not paged:
+        k, v = (x.reshape(batch * keys, kv_heads, width) for x in (k, v))
+    page_args = {"block_table": ends[2]} if paged else {}
+    q = q.reshape(batch, heads, width)
+    args = (q, k, v, *ends[:2], 1, keys, 0.0, False, False)
+    kwargs = dict(scale=scale, seqused_k=visible, **page_args)
+    direct = False
+    # Multi-KV-head GQA can materialize a reordered out in the library's single-query path.
+    if (dst is not None and not paged and (heads == kv_heads or kv_heads == 1)
+            and dst.shape == q.shape and dst.dtype == q.dtype and _disjoint(dst, q, k, v, query_pos)):
+        inplace = getattr(torch.ops.aten, "_flash_attention_forward_no_dropout_inplace", None)
+        active_impl = getattr(torch.nn.attention, "current_flash_attention_impl", None)
+        direct = (inplace is not None and (active_impl is None or active_impl() is None)
+                  and torch._C._dispatch_has_kernel_for_dispatch_key(inplace.default.name(), "CUDA"))
+    if direct:
+        o = dst
+        lse = inplace(o, *args, **kwargs)
+    else:
+        o, lse, *_ = torch.ops.aten._flash_attention_forward(*args, **kwargs)
+    if omit_lse:
+        return o.unsqueeze(-2), None
+    # Flash uses +inf on an empty row for its backward. AK uses -inf to match its LSE merge identity.
+    lse.masked_fill_(visible == 0, -math.inf)
+    return o.unsqueeze(-2), lse.transpose(0, 1).unsqueeze(-1).unsqueeze(-1)
 
 
 def _attention_piece_bwd(q, k, v, o, do, lse, causal, scale, impl):
@@ -1139,35 +1380,52 @@ def _attention_region(g, op, ins, out, meta):
     qt, kt, vt = op.inputs[:3]
     qh, kh, vh = (_to4(g, op, t, ins[t]) for t in (qt, kt, vt))
     heads = kh.shape[1]
-    kh, vh = _gqa(qh, kh), _gqa(qh, vh)
-    pieces = _attention_pieces(g, op, meta["regions"])
+    impl = meta["impl"]
+    prefix = (impl == "flash" and op.kind == "attention" and op.spec.get("causal") and not attn_variant(op)
+              and not op.spec.get("position_mask") and qh.is_cuda and qh.dtype in (torch.bfloat16, torch.float16)
+              and not _REF[0])
+    if not prefix and (op.kind != "attention" or impl != "cudnn"):
+        kh, vh = _gqa(qh, kh), _gqa(qh, vh)
+    pieces = _attention_pieces(g, op, meta["regions"], prefix=prefix)
     if not out:
         out = {o: torch.empty(tuple(g.axes[a].size for a in g.tensors[o].axes), device=qh.device,
                               dtype=torch.float32 if o in op.stats else qh.dtype) for o in op.outputs}
     values = {o: _to4(g, op, o, out[o]) for o in op.outputs}
-    for value in values.values():
-        value.zero_()
-    impl = meta["impl"]
+    clear = not prefix or sum(rn for _, rn, _, _, _ in pieces) != qh.shape[2]
+    if clear:
+        for name, value in values.items():
+            if not prefix or name not in op.stats:
+                value.zero_()
     if op.kind == "attention":
         oo, = (o for o in op.outputs if o not in op.stats)
         normalized = op.spec.get("norm", "softmax") == "softmax"
         stat = None
         if normalized and op.stats:
             lo, = (o for o in op.outputs if o in op.stats)
-            stat = values[lo].unsqueeze(-1).fill_(-math.inf)
+            stat = values[lo].unsqueeze(-1)
         elif normalized:
             stat = (meta.get("workspace") or {}).get("work:lse")
             if stat is None:
                 stat = torch.empty((*qh.shape[:3], 1), dtype=torch.float32, device=qh.device)
+        if clear and stat is not None:
             stat.fill_(-math.inf)
         parts = [(_to4(g, op, op.inputs[a], ins[op.inputs[a]]), _gqa(qh, _to4(g, op, op.inputs[b], ins[op.inputs[b]])))
                  for a, b in op.spec.get("score_parts", ())]
         for ro, rn, co, cn, causal in pieces:
             rows, cols = slice(ro, ro + rn), slice(co, co + cn)
+            if prefix:
+                value, lse = _sdpa_flash(qh[:, :, rows], kh[:, :, cols], vh[:, :, cols], causal, attn_scale(op, qh.shape[-1]))
+                values[oo][:, :, rows].copy_(value)
+                stat[:, :, rows].copy_(_lse4(lse))
+                continue
             split_parts = [(q[:, :, rows], k[:, :, cols]) for q, k in parts]
             value, normalizer = attention_fwd4(op, qh[:, :, rows], kh[:, :, cols], vh[:, :, cols],
                                               causal, impl, split_parts)
-            if normalized:
+            if normalized and len(pieces) == 1 and not causal:
+                # the only piece of an unmasked region: its merge into the empty state (0, -inf) is the piece itself
+                values[oo][:, :, rows].copy_(value)
+                stat[:, :, rows].copy_(normalizer.reshape(stat[:, :, rows].shape))
+            elif normalized:
                 lse_merge(values[oo][:, :, rows], stat[:, :, rows], value, normalizer,
                           meta.get("workspace"), meta.get("merge_contract"))
             else:
@@ -1203,15 +1461,50 @@ def _attention_batched(g, op, ins, out, meta, res):
         parts = [(_to4(g, op, op.inputs[a], ins[op.inputs[a]]), _to4(g, op, op.inputs[b], ins[op.inputs[b]]))
                  for a, b in op.spec.get("score_parts", ())]
         scale = attn_scale(op, qh.shape[-1])
-        from autokernel.runtime.dispatch import dispatch
+        from autokernel.runtime.dispatch import PREFIX_ATTN_IMPLS, dispatch
         impl = (meta or {}).get("impl") or dispatch(g, op, qh.shape[2], kh.shape[2], cp is not None)
-        if cp is not None and attn_variant(op):
+        if op.spec.get("position_mask"):
+            if qh.ndim == 3:                  # the importer elides a one-token query axis from storage
+                qh = qh.unsqueeze(-2)
+            qp = ins[op.inputs[-1]].reshape(-1)
+            start = op.spec.get("key_position_start")
+            tiling = (meta or {}).get("tiling")
+            ka = op.spec.get("key_axis", "k")
+            if tiling is not None and any(a == ka and g.mesh.size(u) > 1 for u, a, _ in tiling.map):
+                from autokernel.mesh.ir import layout_of
+                from autokernel.mesh.regions import owned
+
+                key = op.inputs[1]
+                region = owned(g, layout_of(g, key, tiling), meta["rank"])
+                (lo, _), = _attention_ranges(g, op, key, ka, region)
+                start += lo
+            if qp.numel() != qh.shape[2]:
+                raise ValueError(f"{op.name}: position coordinates must cover their entire sequence axes")
+            if impl in PREFIX_ATTN_IMPLS and q.is_cuda and not _REF[0]:
+                dst = None
+                name = op.outputs[0]
+                buf = out.get(name) if out else None
+                if impl == "aten_flash_prefix" and buf is not None and buf.is_contiguous() and buf.numel() == qh.numel():
+                    axes, batch, heads, seq, inner = _roles(g, op, name)
+                    if axes == batch + heads + seq + inner:
+                        dst = buf.view(qh.shape[0], qh.shape[1], qh.shape[-1])
+                o_, lse = _aten_flash_prefix(qh, kh, vh, qp, start, scale, (meta or {}).get("prefix_offsets", {}),
+                                            omit_lse=(meta or {}).get("omit_lse", False),
+                                            lengths=(meta or {}).get("prefix_lengths"),
+                                            paged=impl == "aten_flash_prefix_paged", dst=dst)
+            else:
+                kp = ins[op.inputs[3]].reshape(-1) if start is None else torch.arange(
+                    kh.shape[2], dtype=torch.int64, device=q.device) + start
+                if kp.numel() != kh.shape[2]:
+                    raise ValueError(f"{op.name}: key coordinates must cover the entire key axis")
+                o_, lse = attention_chunked(qh, _gqa(qh, kh), _gqa(qh, vh), True, scale, q_pos=qp, k_pos=kp)
+        elif cp is not None and attn_variant(op):
             q_pos = torch.cat([torch.arange(g0, g0 + ln, device=q.device) for _, g0, ln in cp])
             o_, lse = attention_fwd4(op, qh, kh, vh, True, impl, parts, q_pos)
         elif cp is not None:
-            o_, lse = _cp_attention(qh, _gqa(qh, kh), _gqa(qh, vh), cp, scale)
+            o_, lse = _cp_attention(qh, kh, vh, cp, scale, impl)
         else:
-            o_, lse = attention_fwd4(op, qh, kh, vh, causal, impl, parts)
+            o_, lse = attention_fwd4(op, qh, kh, vh, causal, impl, parts, omit_lse=(meta or {}).get("omit_lse", False))
         oo = op.outputs[0]
         o_like = out.get(oo) if out and out.get(oo) is not None else torch.empty(_shape_like(g, op, oo, q), dtype=q.dtype, device=q.device)
         _put(res, oo, _from4(g, op, oo, o_, o_like), out)
@@ -1226,7 +1519,8 @@ def _attention_batched(g, op, ins, out, meta, res):
     q, kk, v, o_, do, lse = (ins[t] for t in op.inputs)
     qh, kh, vh, oh, doh = (_to4(g, op, t, x) for t, x in zip(op.inputs[:5], (q, kk, v, o_, do)))
     Hk = kh.shape[1]
-    kh, vh = _gqa(qh, kh), _gqa(qh, vh)
+    if cp is not None or q.dtype == torch.float32 or (meta or {}).get("impl") == "flash":
+        kh, vh = _gqa(qh, kh), _gqa(qh, vh)        # (cuDNN's backward takes the grouped heads and returns their dK / dV)
     lh = _to4(g, op, op.inputs[5], lse).unsqueeze(-1).contiguous().float()
     if cp is not None:
         dq, dk, dv = _cp_attention_bwd(qh, kh, vh, oh, doh, lh, cp, scale)
@@ -1241,16 +1535,6 @@ def _attention_batched(g, op, ins, out, meta, res):
         dst_like = out.get(name) if out and out.get(name) is not None else torch.empty_like(like)
         _put(res, name, _from4(g, op, name, val, dst_like), out)
     return res
-
-
-def _put_attention(g, op, res, out, o_, lse, o_hfirst):
-    """an unbatched attention's 4-D (1, h, s, d) output and (1, h, s, 1) statistic into its (h, s, ...) / (s, h, ...)
-    destinations (a sigmoid attention has no statistic)"""
-    o3 = o_.squeeze(0)                                                         # (h, s, d)
-    _put(res, op.outputs[0], o3 if o_hfirst else o3.transpose(0, 1), out)
-    if len(op.outputs) > 1 and lse is not None:
-        l2 = lse.reshape(lse.shape[1], lse.shape[2])                           # (h, s) fp32
-        _put(res, op.outputs[1], l2 if o_hfirst else l2.transpose(0, 1), out)
 
 
 def _shape_like(g, op, t, ref):

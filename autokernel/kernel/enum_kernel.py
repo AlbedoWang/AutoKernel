@@ -13,7 +13,7 @@ from __future__ import annotations
 import itertools
 import math
 from collections import defaultdict
-from dataclasses import asdict, dataclass, field, replace
+from dataclasses import dataclass, field, replace
 
 from autokernel.kernel.contract import stage_structures
 from autokernel.kernel.cost import kernel_time
@@ -109,6 +109,10 @@ def _grid_choices(a, n, mn, batch, outer=frozenset()):
             ts = [t for t in SMALL_T if n % t == 0 and t < n] + [t for t in ts if t not in SMALL_T]
         return ts + ([None] if n <= WHOLE_SPATIAL_CAP and n not in ts else [])
     ts = _divisors(n, (16, 32, 64, 128, 256))
+    if not ts:
+        # an axis shorter than the smallest tile (a few rows): its largest proper small tile, which the provider's
+        # retiling (search/providers.retiled) halves down to one row per CTA -- otherwise the axis is never split
+        ts = [t for t in SMALL_T if n % t == 0 and t < n][-1:]
     return ts + ([None] if n <= WHOLE_SPATIAL_CAP else [])
 
 
@@ -118,7 +122,7 @@ QUICK_STAGES = (2, 3, 4)
 def enumerate_plans(kg: KernelGraph, m, hooks=(), arch_name="sm90", frozen=(), sms=None, topk=TOPK,
                     stages_opts=STAGES, cta_opts=CTA_OPTS, quick=False, warp=False, required_tile=None):
     """quick: the first pricing round of the outer search -- pipeline depth {2, 4}, GM swizzle only 8 when two
-    grid axes, persistent only (a non-persistent twin differs by launch quantization only).  warp: also construct
+    grid axes, persistent only for template plans (a non-persistent twin differs by launch quantization only).  warp: also construct
     and price the general emitter's actual selection, independently of WGMMA/TMA feasibility."""
     hooks = tuple(hooks)
     hk = {h.split(":")[0] for h in hooks}
@@ -150,7 +154,9 @@ def enumerate_plans(kg: KernelGraph, m, hooks=(), arch_name="sm90", frozen=(), s
     general_seen = set()
     waits = bool(hk & INKERNEL_WAIT_HOOKS)
     order = "rotated" if "staged_wait" in hk else "natural"
-    persist_opts = (True,) if (waits or quick) else (False, True)
+    # the general engine launches a persistent kernel with one CTA per SM (runtime/interp.py Interpreter._sms), so its
+    # non-persistent twin is a different occupancy, not only another launch quantization: both stay in quick rounds
+    persist_opts = (True,) if (waits or (quick and not emit_general)) else (False, True)
     # ---- reduction-axis roles: serial | whole | split (at most one split)
     role_opts = []
     for a in reduce_only:
@@ -168,6 +174,8 @@ def enumerate_plans(kg: KernelGraph, m, hooks=(), arch_name="sm90", frozen=(), s
     for rroles in itertools.product(*role_opts) if reduce_only else [()]:
         if list(rroles).count("split") > 1:
             continue
+        lowered = {}
+        selections = {}
         rmap = dict(zip(reduce_only, rroles))
         if any(rmap.get(axis) != "serial" for axis in carry_axes):
             continue
@@ -216,7 +224,7 @@ def enumerate_plans(kg: KernelGraph, m, hooks=(), arch_name="sm90", frozen=(), s
                         try:
                             gpu = gpu_tiling(kg.key, tuple(g2), ser, order=order, stages=stages, persistent=persist, gm=gm)
                             cta = _cta(kg, g2, pattern, wgs)
-                            for st in structs:
+                            for si, st in enumerate(structs):
                                 plan = derive(kg, gpu, cta, hooks=hooks, stages=st, frozen_params=frozen,
                                               smem_budget=derive_budget)
                                 # A direct slice loads only part of its input. Let KProg size the generated tile.
@@ -245,13 +253,12 @@ def enumerate_plans(kg: KernelGraph, m, hooks=(), arch_name="sm90", frozen=(), s
                                     general_seen.add(signature)
                                     from autokernel.codegen.selection import select
                                     from autokernel.kernel.kstats import analyze_program
-                                    from autokernel.kernel.lower_plan import lower_plan
                                     merges = (None,) if plan.merge is None else (plan.merge, replace(plan.merge, site="kernel"))
                                     for merge in merges:
                                         selected = replace(plan, merge=merge, engine="warp")
                                         try:
-                                            program = lower_plan(selected)
-                                            selection = select(program)
+                                            program = _lowered(lowered, (gtiles, stiles, S, si), selected)
+                                            selection = _select(selections, (gtiles, stiles, S, si), selected, program)
                                         except (Illegal, Unsupported):
                                             counts["general_unsupported"] += 1
                                             continue
@@ -259,7 +266,8 @@ def enumerate_plans(kg: KernelGraph, m, hooks=(), arch_name="sm90", frozen=(), s
                                         if sms >= 2 and "T1" in selection.tiles:
                                             clustered = replace(program, cluster_m=2)
                                             try:
-                                                cluster_selection = select(clustered)
+                                                cluster_selection = _select(selections, (gtiles, stiles, S, si), selected,
+                                                                            clustered)
                                             except Unsupported:
                                                 pass
                                             else:
@@ -270,7 +278,7 @@ def enumerate_plans(kg: KernelGraph, m, hooks=(), arch_name="sm90", frozen=(), s
                                                 continue
                                             try:
                                                 stats = analyze_program(program, selection, selection.smem, 4 * selection.ws_floats)
-                                                spec = dict(selection=asdict(selection), stats=asdict(stats), smem=selection.smem)
+                                                spec = dict(selection=selection, stats=stats, smem=selection.smem)
                                                 t, det = kernel_time(selected, m, arch_name, spec=spec)
                                             except (Illegal, Unsupported):
                                                 counts["general_unsupported"] += 1
@@ -288,9 +296,69 @@ def enumerate_plans(kg: KernelGraph, m, hooks=(), arch_name="sm90", frozen=(), s
     return EnumResult(kept, dict(counts))
 
 
+SELECT_MEMO = True       # enumerate_plans: one selection per distinct input of codegen/selection.select (tests: off)
+
+
+def _select(memo, config, plan, program):
+    """codegen/selection.select(program), once per what it reads: the configuration's lowering (_lowered's key) and
+    the variant fields select reads -- ring depth (the stages' pipelines: a program without loop stages reads none),
+    CTA organization, merge site, M cluster, and persistence where an
+    MMA statement exists (only the WGMMA and FMHA covers read it, codegen/wgmma.py, codegen/fmha.py, and both match
+    contractions) -- not raster order or GM swizzle, which only the launch and the price read.  Errors are remembered
+    and raised again."""
+    from autokernel.codegen.selection import select
+    if not SELECT_MEMO:
+        return select(program)
+    key = (config, tuple(sorted(plan.roles.items())), plan.split, plan.split_axis,
+           repr(program.cta), program.merge_site, program.cluster_m, repr([s.pipeline for s in program.stages]),
+           program.persistent and any(st.op == "MMA" for st in program.all_stmts()))
+    hit = memo.get(key)
+    if hit is None:
+        try:
+            hit = memo[key] = (select(program), None)
+        except (Illegal, Unsupported) as e:
+            hit = memo[key] = (None, e)
+    if hit[1] is not None:
+        raise type(hit[1])(*hit[1].args)
+    return hit[0]
+
+
+def _lowered(memo, config, plan):
+    """kernel/lower_plan.lower_plan(plan), lowered once per configuration of one role assignment (grid tiles, serial
+    tiles, split, stage structure): its variants -- persistence, CTA organization, raster order, GM swizzle, merge
+    site, ring depth -- are what Lowering records in KProg fields and TStage.pipeline without reading them, so they
+    are written into the configuration's lowering (as the cluster_m variant is)"""
+    from autokernel.kernel.lower_plan import lower_plan
+    key = (config, tuple(sorted(plan.roles.items())), plan.split, plan.split_axis)
+    if key not in memo:
+        try:
+            memo[key] = lower_plan(plan)
+        except (Illegal, Unsupported) as e:
+            memo[key] = e
+    base = memo[key]
+    if isinstance(base, Exception):
+        raise base
+    gpu = plan.gpu
+    depth = int(gpu.get("stages", 4 if base.indexed is not None else 1))
+
+    def stage(s):
+        return replace(s, pipeline=depth, pre=stmts(s.pre), body=stmts(s.body), post=stmts(s.post))
+
+    def stmts(sts):
+        return [replace(st, attr=dict(st.attr, stage=stage(st.attr["stage"]))) if st.op == "LOOP" else st for st in sts]
+    return replace(base, stages=[stage(s) for s in base.stages], epi=stmts(base.epi), persistent=plan.persistent,
+                   cta=plan.cta, raster=gpu.get("order", "natural"), gm=int(gpu.get("gm", 1) or 1),
+                   merge_site=plan.merge.site if plan.merge is not None else "last_arriver",
+                   cluster_m=gpu.get("cluster_m", 1))
+
+
 def _cta(kg, grid, pattern, wgs):
     """two cooperating warpgroups split the first grid axis (the M side of the dots); batch axes of tile 1 (e.g. the
     expert axis of a grouped contraction) are not split -- the first grid axis past them is"""
+    from autokernel.kernel.kir import _dots
+    if pattern == "coop" and wgs == 2 and not _dots(kg, {}):
+        # without a contraction the second warpgroup only adds threads over the same tile (no M split)
+        return cta_tiling(kg.key, pattern=pattern, consumer_wgs=2)
     if pattern in ("coop", "coop_pp") and wgs == 2:
         grid = [x for x in grid if x[1] != 1] or list(grid)
         if not grid:

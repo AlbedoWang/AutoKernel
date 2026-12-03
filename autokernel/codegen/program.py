@@ -20,7 +20,8 @@ def _check_unit_body(member):
     if isinstance(member, dict):
         merge_site, cluster_m = member.get("merge_site"), member.get("cluster_m", 1)
         contractions = member.get("selection", {}).get("contractions", ())
-        pingpong = any(c.get("tile") == "T1" and c.get("pingpong") for c in contractions)
+        # (a standalone persistent T1 kernel that walks its units inside one pipeline is saved with "units")
+        pingpong = any(c.get("tile") == "T1" and (c.get("pingpong") or c.get("units")) for c in contractions)
     else:
         merge_site, cluster_m = member.merge_site, member.cluster_m
         pingpong = (member.cta or {}).get("pattern") == "pingpong"
@@ -35,7 +36,9 @@ def _check_unit_body(member):
 def body_source(P, i, storage=None, src_modes=None, dst_modes=None):
     """the general-engine source of tile program P as namespace b<i> with a device body(p, u)"""
     _check_unit_body(P)
-    src, em = engine_source(P, f"k{i}", storage, src_modes, dst_modes)
+    from dataclasses import replace
+    # the program schedules the units: a member body runs exactly the unit it is given (no unit loop of its own)
+    src, em = engine_source(replace(P, persistent=False), f"k{i}", storage, src_modes, dst_modes)
     s, head = wrap_source(src, f"k{i}", i)
     return s, head, em
 
@@ -48,11 +51,12 @@ def wrap_source(src, fn, i, params=None):
     text = "\n".join(rest)
     if params is not None and "static int ak_make_params(" not in text:
         # Saved sources predate the shared constructor but carry the same AkP layout and binding record.
-        anchor = "__device__ __noinline__ void body(const AkP& p, int u_arg) {"
-        if anchor not in text:
-            anchor = 'extern "C" __global__'
+        anchor = next((a for a in ("__device__ AK_BODY_QUAL void body(const AkP& p, int u_arg) {",
+                                   "__device__ __noinline__ void body(const AkP& p, int u_arg) {") if a in text),
+                      'extern "C" __global__')
         text = text.replace(anchor, parameter_source(*params) + "\n" + anchor, 1)
-    if "__device__ __noinline__ void body(const AkP& p, int u_arg) {" in text:
+    if "__device__ AK_BODY_QUAL void body(const AkP& p, int u_arg) {" in text or \
+            "__device__ __noinline__ void body(const AkP& p, int u_arg) {" in text:
         # Current emitter exposes its unit body directly; the program supplies the scheduler.
         text = text.split('\nextern "C" __global__', 1)[0]
         text = text.replace("SCALE_OFF_", f"SCALE_OFF_b{i}_")
@@ -83,9 +87,10 @@ class _SpecEm:
         self.tma_maps = map_count(t1) + sum(len(c.get("tma_loads", ())) for c in contractions)
 
 
-def program_source(bodies, name):
+def program_source(bodies, name, min_blocks=1, affine_steps=()):
     """bodies: [(KProg, storage, src_modes, dst_modes)] or [general-engine kernel record (dict)].  Returns (source,
-    [emitter facts], shared memory) of the program kernel."""
+    [emitter facts], shared memory) of the program kernel.  min_blocks: CTAs one SM must hold at once (a grid past the
+    SM count: every CTA co-resident), passed to the compiler as the launch bound's minimum blocks."""
     parts, heads, ems = [], [], []
     for i, b in enumerate(bodies):
         if isinstance(b, dict):
@@ -113,17 +118,33 @@ def program_source(bodies, name):
       memcpy(out, &p, sizeof(p));
       return 0;
     }}""" for i in range(nb))
-    src = "\n".join(heads) + "\n#include <stdint.h>\n#include <cstring>\n" + "\n".join(parts) + f"""
+    affine = ""
+    if affine_steps:
+        calls = []
+        for i, first, stride, count in affine_steps:
+            calls.append(f"""    if (threadIdx.x == 0) failed = err && *(volatile unsigned*)err;
+    __syncthreads();
+    if (failed) return;
+    for (int j = 0; j < {count}; ++j) {{
+      b{i}::body(*(const b{i}::AkP*)args[{i}], {first} + int(blockIdx.x) * {stride} + j);
+      __syncthreads();
+    }}""")
+        affine = "\n  if (!sched && !delay_ns) {\n" + "\n".join(calls) + "\n    return;\n  }"
+    # The affine path has a fixed dispatch order and no event polling.
+    linkage = "__forceinline__" if affine_steps else "__noinline__"
+    src = "\n".join(heads) + f"\n#include <stdint.h>\n#include <cstring>\n#define AK_BODY_QUAL {linkage}\n" + "\n".join(parts) + f"""
 struct AkTask {{ int body, u0, u1, nwait, wait_off, nsig, sig_off, nrem, rem_off, pad0, pad1, pad2; }};
 __device__ __forceinline__ unsigned akp_ld_acquire(const unsigned* p) {{
   unsigned v; asm volatile("ld.acquire.gpu.global.u32 %0, [%1];" : "=r"(v) : "l"(p) : "memory"); return v; }}
-extern "C" __global__ void __launch_bounds__({nt}) {name}(const AkTask* __restrict__ tasks, const int* __restrict__ wait_ev,
+extern "C" __global__ void __launch_bounds__({nt}{f", {min_blocks}" if min_blocks > 1 else ""}) {name}(const AkTask* __restrict__ tasks, const int* __restrict__ wait_ev,
     const int* __restrict__ wait_need, const int* __restrict__ sig_ev, unsigned* ev, const int* __restrict__ list,
     const int* __restrict__ list_off, const void* const* __restrict__ args, unsigned* err, int sched, const int* __restrict__ order,
     int n_tasks, unsigned* qhead, int delay_ns, const unsigned* const* __restrict__ rem_word, const unsigned* __restrict__ rem_val) {{
   // static: this CTA's list; queue: pop the next task of one global topological order (its producers were popped
   // earlier, so they run or are done: the spin below never waits on a task not yet started)
-  __shared__ int cur;
+    __shared__ int cur;
+    __shared__ int failed;
+{affine}
   int li = sched ? 0 : list_off[blockIdx.x];
   const int lend = sched ? n_tasks : list_off[blockIdx.x + 1];
   for (;;) {{
@@ -145,17 +166,18 @@ extern "C" __global__ void __launch_bounds__({nt}) {name}(const AkTask* __restri
       do {{ asm volatile("mov.u64 %0, %%globaltimer;" : "=l"(t1)); }} while (t1 - t0 < (unsigned long long)(h % (unsigned)delay_ns));
     }}
     if (threadIdx.x == 0) {{
-      for (int w = 0; w < t.nwait; ++w) {{
+      failed = err && *(volatile unsigned*)err;
+      for (int w = 0; w < t.nwait && !failed; ++w) {{
         const unsigned* c = ev + wait_ev[t.wait_off + w];
         const unsigned need = (unsigned)wait_need[t.wait_off + w];
         long long n = 0;
         while (akp_ld_acquire(c) < need) {{
-          if (err && *(volatile unsigned*)err) break;
-          if (++n > (1LL << 26)) {{ if (err) atomicExch(err, 0x40000000u | (unsigned)ti); break; }}
+          if (err && *(volatile unsigned*)err) {{ failed = 1; break; }}
+          if (++n > (1LL << 26)) {{ if (err) atomicExch(err, 0x40000000u | (unsigned)ti); failed = 1; break; }}
           __nanosleep(64);
         }}
       }}
-      for (int w = 0; w < t.nrem; ++w) {{                   // cross-GPU arrivals: a peer's progress / flag word
+      for (int w = 0; w < t.nrem && !failed; ++w) {{        // cross-GPU arrivals: a peer's progress / flag word
         const unsigned* c = rem_word[t.rem_off + w];
         const unsigned need = rem_val[t.rem_off + w];
         long long n = 0;
@@ -163,20 +185,21 @@ extern "C" __global__ void __launch_bounds__({nt}) {name}(const AkTask* __restri
         for (;;) {{
           asm volatile("ld.acquire.sys.global.u32 %0, [%1];" : "=r"(v) : "l"(c) : "memory");
           if (v >= need) break;
-          if (err && *(volatile unsigned*)err) break;
-          if (++n > (1LL << 26)) {{ if (err) atomicExch(err, 0x20000000u | (unsigned)ti); break; }}
+          if (err && *(volatile unsigned*)err) {{ failed = 1; break; }}
+          if (++n > (1LL << 26)) {{ if (err) atomicExch(err, 0x20000000u | (unsigned)ti); failed = 1; break; }}
           __nanosleep(64);
         }}
       }}
     }}
     __syncthreads();
+    if (failed) return;
     for (int u = t.u0; u < t.u1; ++u) {{
       switch (t.body) {{
 {cases}
       }}
       __syncthreads();
     }}
-    if (threadIdx.x == 0) {{
+    if (threadIdx.x == 0 && t.nsig && !(err && *(volatile unsigned*)err)) {{
       __threadfence();
       for (int s = 0; s < t.nsig; ++s) asm volatile("red.release.gpu.global.add.u32 [%0], 1;" :: "l"(ev + sig_ev[t.sig_off + s]) : "memory");
     }}
@@ -190,12 +213,20 @@ extern "C" __attribute__((visibility("default"))) int {name}_launch(const void* 
   static int ready[64];
   int dev = 0; cudaGetDevice(&dev);
   if (!ready[dev]) {{ cudaFuncSetAttribute({name}, cudaFuncAttributeMaxDynamicSharedMemorySize, {smem}); ready[dev] = 1; }}
-  cudaMemsetAsync(ev, 0, sizeof(unsigned) * (n_ev > 0 ? n_ev : 1), (cudaStream_t)stream);
-  cudaMemsetAsync(qhead, 0, sizeof(unsigned), (cudaStream_t)stream);
+  if (n_ev) cudaMemsetAsync(ev, 0, sizeof(unsigned) * n_ev, (cudaStream_t)stream);
+  if (sched) cudaMemsetAsync(qhead, 0, sizeof(unsigned), (cudaStream_t)stream);
   {name}<<<grid, {nt}, {smem}, (cudaStream_t)stream>>>((const AkTask*)tasks, (const int*)wait_ev, (const int*)wait_need,
       (const int*)sig_ev, (unsigned*)ev, (const int*)list, (const int*)list_off, (const void* const*)args, (unsigned*)err,
       sched, (const int*)order, n_tasks, (unsigned*)qhead, delay_ns, (const unsigned* const*)rem_word, (const unsigned*)rem_val);
   return (int)cudaGetLastError();
+}}
+extern "C" __attribute__((visibility("default"))) int {name}_occupancy() {{
+  // CTAs of the program kernel one SM holds at once: the grid must not exceed SMs x this (in-kernel waits need every
+  // CTA co-resident)
+  int n = 0;
+  cudaFuncSetAttribute({name}, cudaFuncAttributeMaxDynamicSharedMemorySize, {smem});
+  if (cudaOccupancyMaxActiveBlocksPerMultiprocessor(&n, {name}, {nt}, {smem}) != cudaSuccess) return -1;
+  return n;
 }}
 extern "C" __attribute__((visibility("default"))) int {name}_param_sizes(int* out) {{
 {chr(10).join(f"  out[{i}] = (int)sizeof(b{i}::AkP);" for i in range(nb))}
@@ -220,11 +251,16 @@ class ProgramKernel:
         import ctypes
 
         from autokernel.codegen.build import compile_so
+        from autokernel.search.program import affine_schedule
         bindings = bindings or [({}, {}, {})] * len(prog.bodies)
+        import torch
         spec = [(b.spec if hasattr(b, "spec") else (b.P,) + tuple(bd)) for b, bd in zip(prog.bodies, bindings)]
-        src0, _, _ = program_source(spec, "akp")
+        sms = torch.cuda.get_device_properties(torch.cuda.current_device()).multi_processor_count
+        min_blocks = -(-len(prog.lists) // sms)
+        steps = affine_schedule(prog)
+        src0, _, _ = program_source(spec, "akp", min_blocks, steps)
         self.name = "akp_" + hashlib.sha1(src0.encode()).hexdigest()[:12]
-        src, ems, smem = program_source(spec, self.name)
+        src, ems, smem = program_source(spec, self.name, min_blocks, steps)
         os.makedirs(GEN, exist_ok=True)
         path = os.path.join(GEN, f"{self.name}.cu")
         if not os.path.exists(path):
@@ -245,6 +281,11 @@ class ProgramKernel:
         self.pack.restype = ctypes.c_int
         self.prog, self.ems, self.smem, self.L, self.ct = prog, ems, smem, L, ctypes
         self.tables = None
+        self.occupancy = getattr(L, f"{self.name}_occupancy")()
+        if self.occupancy * sms < len(prog.lists):
+            # a task spins on events other CTAs signal: a CTA left waiting for a slot would never be scheduled
+            raise RuntimeError(f"{self.name}: grid {len(prog.lists)} exceeds the co-resident CTAs "
+                               f"({self.occupancy} per SM x {sms} SMs)")
 
     def _tables(self, device):
         import torch

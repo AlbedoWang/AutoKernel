@@ -1,32 +1,17 @@
-"""Switches of the search space.  FULL is the whole space; BASE turns off the mesh-level serial loops and the general
-generator (the space without ring / streamed ops, with consecutive fusion windows); every switch can be turned off on
-its own (ablations)."""
-from __future__ import annotations
+"""The search space.  There is one: every part of it is always on -- the mesh-level MILP over tilings, residency and
+transfer realizations (including serial / ring loops and every capability row), graph-level algebraic rewrites
+(mesh/saturate.py), kernel-level rewrite variants (kernel/rewrite.py), fusion windows searched by the general kernel
+generator, L2 prefetch of resident tensors, persistent programs, and subgraph clustering.  Only the bounds below
+shape it; they are fixed constants, not parameters (AutoKernel/CLAUDE.md, hard constraints 1 and 3)."""
 
-from dataclasses import dataclass
-
-
-@dataclass(frozen=True)
-class Space:
-    serial: bool = True                    # mesh-level serial loops (ring / streamed ops)
-    serial_chunks: tuple = (1, 2, 4)
-    step_movers: tuple = ("ce", "nccl")    # who fetches a serial op's visiting blocks
-    serial_routes: tuple = ("owner", "neighbor")
-    merge_sites: tuple = ("collective", "owner_acc", "carry")
-    prune_serial: bool = True              # skip a serial candidate whose compute alone is not below the best non-serial
-                                           # price of the op plus the transfers its steps absorb (sound under the model)
-    general_engine: bool = True            # every legal kernel plan is executable by the general generator
-    windows: str = "consecutive"           # consecutive (runs of ops in segment order) | convex (search/windows.py)
-    max_window_ops: int = 8                # None: unbounded
-    max_window_dots: int = 2               # MMA contractions per fusion window (None: unbounded -- the kernel-level
-                                           # enumeration grows with every contraction; graph-level rewrites, not one
-                                           # fused expression, carry the multi-contraction algebra such as absorption)
-    caps_off: tuple = ()                   # capability rows turned off, by mode (search/caps.py: mc, mcrs, mcst, rfold, ...)
-    rewrites: bool = True                  # graph-level rewrites (mesh/egraph.py: contraction order, direct sums, static
-                                           # distribution and residents); off: the specification's own cuts only
-    max_region_factors: int = 6            # connected sum-product regions for graph-level extraction
-    max_intermediate_ratio: int = 64       # intermediate bytes / largest leaf bytes in that region
-
-
-BASE = Space(serial=False, general_engine=False)
-FULL = Space()
+MAX_WINDOW_OPS = 8              # expressions per convex fusion window (search/windows.py)
+MAX_WINDOW_DOTS = 2             # MMA contractions per fusion window: the kernel-level enumeration grows with every
+                                # contraction; graph-level rewrites, not one fused expression, carry multi-contraction
+                                # algebra such as absorption
+MAX_REGION_FACTORS = 6          # factors of a connected sum-product region of the graph-level e-graph
+MAX_INTERMEDIATE_RATIO = 64     # an e-graph intermediate's bytes over the largest factor of its region
+D_MAX = 3                       # segments an asynchronous transfer may be issued ahead of its consumer
+STEP_MOVERS = ("ce", "nccl")    # who fetches a serial op's visiting blocks
+SERIAL_ROUTES = ("owner", "neighbor")
+MERGE_SITES = ("collective", "owner_acc", "carry")
+REALIZATIONS = ("lib", "async", "stream_lib", "push_lib")   # library transfers, async windows, chunked-library overlap

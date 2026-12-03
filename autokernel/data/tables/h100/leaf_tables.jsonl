@@ -1,92 +1,668 @@
-{"probe": "device", "name": "NVIDIA H100 80GB HBM3", "sms": 132, "l2": 52428800, "mem": 85019590656, "cc": "9.0"}
-{"probe": "gemm", "lib": "cublas", "M": 16, "N": 5120, "K": 8192, "graph_ms": 0.02967360019683838, "cold_ms": 0.04265600070357323, "tflops": 45.23135956192482}
-{"probe": "gemm", "lib": "cublas", "M": 64, "N": 5120, "K": 8192, "graph_ms": 0.030150399208068848, "cold_ms": 0.04320000112056732, "tflops": 178.06427977786862}
-{"probe": "gemm", "lib": "cublas", "M": 128, "N": 5120, "K": 8192, "graph_ms": 0.032828800678253174, "cold_ms": 0.047680001705884933, "tflops": 327.07311927824406}
-{"probe": "gemm", "lib": "cublas", "M": 256, "N": 5120, "K": 8192, "graph_ms": 0.03752127885818481, "cold_ms": 0.052352000027894974, "tflops": 572.3375410834518}
-{"probe": "gemm", "lib": "cublas", "M": 512, "N": 5120, "K": 8192, "graph_ms": 0.06016319990158081, "cold_ms": 0.07062400132417679, "tflops": 713.8861136086527}
-{"probe": "gemm", "lib": "cublas", "M": 1024, "N": 5120, "K": 8192, "graph_ms": 0.10798079967498779, "cold_ms": 0.11270400136709213, "tflops": 795.5057397106623}
-{"probe": "gemm", "lib": "cublas", "M": 2048, "N": 5120, "K": 8192, "graph_ms": 0.21456639766693114, "cold_ms": 0.2168319970369339, "tflops": 800.6784552848814}
-{"probe": "gemm", "lib": "cublas", "M": 4096, "N": 5120, "K": 8192, "graph_ms": 0.42904319763183596, "cold_ms": 0.4288640022277832, "tflops": 800.845662107065}
-{"probe": "gemm", "lib": "cublas", "M": 8192, "N": 5120, "K": 8192, "graph_ms": 0.8536800384521485, "cold_ms": 0.8580160140991211, "tflops": 804.9793088825041}
-{"probe": "gemm", "lib": "cublas", "M": 16384, "N": 5120, "K": 8192, "graph_ms": 1.8494976043701172, "cold_ms": 1.8703999519348145, "tflops": 743.1150662063579}
-{"probe": "gemm", "lib": "cublas", "M": 16, "N": 14336, "K": 8192, "graph_ms": 0.07999040126800537, "cold_ms": 0.09433600306510925, "tflops": 46.981841876359816}
-{"probe": "gemm", "lib": "cublas", "M": 64, "N": 14336, "K": 8192, "graph_ms": 0.08109312057495117, "cold_ms": 0.09427200257778168, "tflops": 185.37189627702338}
-{"probe": "gemm", "lib": "cublas", "M": 128, "N": 14336, "K": 8192, "graph_ms": 0.08307456016540528, "cold_ms": 0.09430400282144547, "tflops": 361.9010562576516}
-{"probe": "gemm", "lib": "cublas", "M": 256, "N": 14336, "K": 8192, "graph_ms": 0.09006720185279846, "cold_ms": 0.10070399940013885, "tflops": 667.6075297895105}
-{"probe": "gemm", "lib": "cublas", "M": 512, "N": 14336, "K": 8192, "graph_ms": 0.16656320095062255, "cold_ms": 0.17747199535369873, "tflops": 722.0027208990217}
-{"probe": "gemm", "lib": "cublas", "M": 1024, "N": 14336, "K": 8192, "graph_ms": 0.31341440677642823, "cold_ms": 0.32016000151634216, "tflops": 767.4126121061556}
-{"probe": "gemm", "lib": "cublas", "M": 2048, "N": 14336, "K": 8192, "graph_ms": 0.5978015899658203, "cold_ms": 0.6018239855766296, "tflops": 804.6755733444998}
-{"probe": "gemm", "lib": "cublas", "M": 4096, "N": 14336, "K": 8192, "graph_ms": 1.2988127708435058, "cold_ms": 1.3089599609375, "tflops": 740.7323795247162}
-{"probe": "gemm", "lib": "cublas", "M": 8192, "N": 14336, "K": 8192, "graph_ms": 2.574511909484863, "cold_ms": 2.6018240451812744, "tflops": 747.3825782351903}
-{"probe": "gemm", "lib": "cublas", "M": 16384, "N": 14336, "K": 8192, "graph_ms": 5.677215957641602, "cold_ms": 5.311744213104248, "tflops": 677.8482139711726}
-{"probe": "gemm", "lib": "cublas", "M": 16, "N": 8192, "K": 4096, "graph_ms": 0.025858559608459473, "cold_ms": 0.03830400109291077, "tflops": 41.523651752386534}
-{"probe": "gemm", "lib": "cublas", "M": 64, "N": 8192, "K": 4096, "graph_ms": 0.026696960926055908, "cold_ms": 0.038816001266241074, "tflops": 160.87851002576718}
-{"probe": "gemm", "lib": "cublas", "M": 128, "N": 8192, "K": 4096, "graph_ms": 0.0274835205078125, "cold_ms": 0.038784001022577286, "tflops": 312.54855394374295}
-{"probe": "gemm", "lib": "cublas", "M": 256, "N": 8192, "K": 4096, "graph_ms": 0.030474240779876708, "cold_ms": 0.04412800073623657, "tflops": 563.750523207276}
-{"probe": "gemm", "lib": "cublas", "M": 512, "N": 8192, "K": 4096, "graph_ms": 0.04679999947547912, "cold_ms": 0.054048001766204834, "tflops": 734.1824519891885}
-{"probe": "gemm", "lib": "cublas", "M": 1024, "N": 8192, "K": 4096, "graph_ms": 0.08960000276565552, "cold_ms": 0.0982080027461052, "tflops": 766.958422040817}
-{"probe": "gemm", "lib": "cublas", "M": 2048, "N": 8192, "K": 4096, "graph_ms": 0.17694400548934935, "cold_ms": 0.18515199422836304, "tflops": 776.7369857594456}
-{"probe": "gemm", "lib": "cublas", "M": 4096, "N": 8192, "K": 4096, "graph_ms": 0.34764800071716306, "cold_ms": 0.3529599905014038, "tflops": 790.6788083836362}
-{"probe": "gemm", "lib": "cublas", "M": 8192, "N": 8192, "K": 4096, "graph_ms": 0.7865600109100341, "cold_ms": 0.7988160252571106, "tflops": 698.936897709742}
-{"probe": "gemm", "lib": "cublas", "M": 16384, "N": 8192, "K": 4096, "graph_ms": 1.565244770050049, "cold_ms": 1.5883519649505615, "tflops": 702.4534748906032}
-{"probe": "gemm", "lib": "cublas", "M": 16, "N": 8192, "K": 14336, "graph_ms": 0.08049023628234864, "cold_ms": 0.09388799965381622, "tflops": 46.69009009760036}
-{"probe": "gemm", "lib": "cublas", "M": 64, "N": 8192, "K": 14336, "graph_ms": 0.0810028839111328, "cold_ms": 0.09478399902582169, "tflops": 185.57839931343472}
-{"probe": "gemm", "lib": "cublas", "M": 128, "N": 8192, "K": 14336, "graph_ms": 0.08263551712036132, "cold_ms": 0.095551997423172, "tflops": 363.82383894578504}
-{"probe": "gemm", "lib": "cublas", "M": 256, "N": 8192, "K": 14336, "graph_ms": 0.08802559971809387, "cold_ms": 0.10096000134944916, "tflops": 683.091536286804}
-{"probe": "gemm", "lib": "cublas", "M": 512, "N": 8192, "K": 14336, "graph_ms": 0.15176639556884766, "cold_ms": 0.15945599973201752, "tflops": 792.395996737271}
-{"probe": "gemm", "lib": "cublas", "M": 1024, "N": 8192, "K": 14336, "graph_ms": 0.29840641021728515, "cold_ms": 0.31200000643730164, "tflops": 806.0087194536682}
-{"probe": "gemm", "lib": "cublas", "M": 2048, "N": 8192, "K": 14336, "graph_ms": 0.6087135791778564, "cold_ms": 0.6460800170898438, "tflops": 790.2507083901423}
-{"probe": "gemm", "lib": "cublas", "M": 4096, "N": 8192, "K": 14336, "graph_ms": 1.2525823593139649, "cold_ms": 1.29094398021698, "tflops": 768.0713903961764}
-{"probe": "gemm", "lib": "cublas", "M": 8192, "N": 8192, "K": 14336, "graph_ms": 2.6004480361938476, "cold_ms": 2.8549439907073975, "tflops": 739.9283976557671}
-{"probe": "gemm", "lib": "cublas", "M": 16384, "N": 8192, "K": 14336, "graph_ms": 5.846473693847656, "cold_ms": 5.536128044128418, "tflops": 658.2242388716504}
-{"probe": "gemm", "lib": "cublas", "M": 16, "N": 2560, "K": 8192, "graph_ms": 0.016636159420013428, "cold_ms": 0.028736000880599022, "tflops": 40.33915659600347}
-{"probe": "gemm", "lib": "cublas", "M": 64, "N": 2560, "K": 8192, "graph_ms": 0.020291841030120848, "cold_ms": 0.030079999938607216, "tflops": 132.28738368368803}
-{"probe": "gemm", "lib": "cublas", "M": 128, "N": 2560, "K": 8192, "graph_ms": 0.01843135952949524, "cold_ms": 0.032255999743938446, "tflops": 291.2812324781897}
-{"probe": "gemm", "lib": "cublas", "M": 256, "N": 2560, "K": 8192, "graph_ms": 0.024028160572052003, "cold_ms": 0.039423998445272446, "tflops": 446.8680907888167}
-{"probe": "gemm", "lib": "cublas", "M": 512, "N": 2560, "K": 8192, "graph_ms": 0.033895039558410646, "cold_ms": 0.04620800167322159, "tflops": 633.5687097515505}
-{"probe": "gemm", "lib": "cublas", "M": 1024, "N": 2560, "K": 8192, "graph_ms": 0.05922880172729492, "cold_ms": 0.06572800129652023, "tflops": 725.1484363595883}
-{"probe": "gemm", "lib": "cublas", "M": 2048, "N": 2560, "K": 8192, "graph_ms": 0.10723520517349243, "cold_ms": 0.11372800171375275, "tflops": 801.036802988591}
-{"probe": "gemm", "lib": "cublas", "M": 4096, "N": 2560, "K": 8192, "graph_ms": 0.21268799304962158, "cold_ms": 0.21663999557495117, "tflops": 807.7498375750727}
-{"probe": "gemm", "lib": "cublas", "M": 8192, "N": 2560, "K": 8192, "graph_ms": 0.4320256233215332, "cold_ms": 0.4482559859752655, "tflops": 795.317141234188}
-{"probe": "gemm", "lib": "cublas", "M": 16384, "N": 2560, "K": 8192, "graph_ms": 0.8551136016845703, "cold_ms": 0.9181119799613953, "tflops": 803.6297937563255}
-{"probe": "gemm", "lib": "cublas", "M": 16, "N": 7168, "K": 8192, "graph_ms": 0.04129727840423584, "cold_ms": 0.05503999814391136, "tflops": 45.50053331861373}
-{"probe": "gemm", "lib": "cublas", "M": 64, "N": 7168, "K": 8192, "graph_ms": 0.042087039947509765, "cold_ms": 0.0551999993622303, "tflops": 178.58687086034243}
-{"probe": "gemm", "lib": "cublas", "M": 128, "N": 7168, "K": 8192, "graph_ms": 0.04226624011993408, "cold_ms": 0.05516799911856651, "tflops": 355.6593984547553}
-{"probe": "gemm", "lib": "cublas", "M": 256, "N": 7168, "K": 8192, "graph_ms": 0.0469049596786499, "cold_ms": 0.06035200133919716, "tflops": 640.9721120746387}
-{"probe": "gemm", "lib": "cublas", "M": 512, "N": 7168, "K": 8192, "graph_ms": 0.08318719863891602, "cold_ms": 0.09196799993515015, "tflops": 722.8220582952849}
-{"probe": "gemm", "lib": "cublas", "M": 1024, "N": 7168, "K": 8192, "graph_ms": 0.16452159881591796, "cold_ms": 0.17308799922466278, "tflops": 730.9622879519729}
-{"probe": "gemm", "lib": "cublas", "M": 2048, "N": 7168, "K": 8192, "graph_ms": 0.3441375970840454, "cold_ms": 0.3378559947013855, "tflops": 698.9011680617406}
-{"probe": "gemm", "lib": "cublas", "M": 4096, "N": 7168, "K": 8192, "graph_ms": 0.5965663909912109, "cold_ms": 0.6551679968833923, "tflops": 806.3416652633505}
-{"probe": "gemm", "lib": "cublas", "M": 8192, "N": 7168, "K": 8192, "graph_ms": 1.2786080360412597, "cold_ms": 1.2951680421829224, "tflops": 752.4375314288692}
-{"probe": "gemm", "lib": "cublas", "M": 16384, "N": 7168, "K": 8192, "graph_ms": 2.6120416641235353, "cold_ms": 2.67792010307312, "tflops": 736.6442025164413}
-{"probe": "gemm", "lib": "cublas", "M": 16, "N": 4096, "K": 4096, "graph_ms": 0.010276479721069336, "cold_ms": 0.026048000901937485, "tflops": 52.242686851148186}
-{"probe": "gemm", "lib": "cublas", "M": 64, "N": 4096, "K": 4096, "graph_ms": 0.010664960145950317, "cold_ms": 0.02393599972128868, "tflops": 201.35880665390383}
-{"probe": "gemm", "lib": "cublas", "M": 128, "N": 4096, "K": 4096, "graph_ms": 0.015486719608306885, "cold_ms": 0.02473600022494793, "tflops": 277.3322824090024}
-{"probe": "gemm", "lib": "cublas", "M": 256, "N": 4096, "K": 4096, "graph_ms": 0.01873855948448181, "cold_ms": 0.030368000268936157, "tflops": 458.4095484561493}
-{"probe": "gemm", "lib": "cublas", "M": 512, "N": 4096, "K": 4096, "graph_ms": 0.024577279090881348, "cold_ms": 0.033952001482248306, "tflops": 699.0142855306578}
-{"probe": "gemm", "lib": "cublas", "M": 1024, "N": 4096, "K": 4096, "graph_ms": 0.04576959908008575, "cold_ms": 0.050335999578237534, "tflops": 750.7109316793174}
-{"probe": "gemm", "lib": "cublas", "M": 2048, "N": 4096, "K": 4096, "graph_ms": 0.08853440284729004, "cold_ms": 0.09516800194978714, "tflops": 776.1895322717868}
-{"probe": "gemm", "lib": "cublas", "M": 4096, "N": 4096, "K": 4096, "graph_ms": 0.17609280347824097, "cold_ms": 0.1820479929447174, "tflops": 780.4915973694674}
-{"probe": "gemm", "lib": "cublas", "M": 8192, "N": 4096, "K": 4096, "graph_ms": 0.34933440685272216, "cold_ms": 0.3587839901447296, "tflops": 786.8618193680742}
-{"probe": "gemm", "lib": "cublas", "M": 16384, "N": 4096, "K": 4096, "graph_ms": 0.7561471939086915, "cold_ms": 0.780351996421814, "tflops": 727.0486729524064}
-{"probe": "rmsnorm", "M": 1, "H": 8192, "graph_ms": 0.002375680059194565, "cold_ms": 0.007552000228315592, "bytes": 65536}
-{"probe": "rmsnorm", "M": 8, "H": 8192, "graph_ms": 0.002462719976902008, "cold_ms": 0.007584000006318092, "bytes": 524288}
-{"probe": "rmsnorm", "M": 32, "H": 8192, "graph_ms": 0.0025491198897361757, "cold_ms": 0.00854399986565113, "bytes": 2097152}
-{"probe": "rmsnorm", "M": 128, "H": 8192, "graph_ms": 0.0031679999828338624, "cold_ms": 0.009664000011980534, "bytes": 8388608}
-{"probe": "rmsnorm", "M": 512, "H": 8192, "graph_ms": 0.00868607997894287, "cold_ms": 0.018880000337958336, "bytes": 33554432}
-{"probe": "rmsnorm", "M": 1024, "H": 8192, "graph_ms": 0.02492288112640381, "cold_ms": 0.029440000653266907, "bytes": 67108864}
-{"probe": "rmsnorm", "M": 2048, "H": 8192, "graph_ms": 0.04749055862426758, "cold_ms": 0.05164799839258194, "bytes": 134217728}
-{"probe": "rmsnorm", "M": 4096, "H": 8192, "graph_ms": 0.0926796817779541, "cold_ms": 0.09724800288677216, "bytes": 268435456}
-{"probe": "rmsnorm", "M": 8192, "H": 8192, "graph_ms": 0.18392383575439453, "cold_ms": 0.1881919950246811, "bytes": 536870912}
-{"probe": "rmsnorm", "M": 16384, "H": 8192, "graph_ms": 0.3656582260131836, "cold_ms": 0.37084800004959106, "bytes": 1073741824}
-{"probe": "rmsnorm", "M": 1, "H": 4096, "graph_ms": 0.0019257600605487825, "cold_ms": 0.007040000054985285, "bytes": 32768}
-{"probe": "rmsnorm", "M": 8, "H": 4096, "graph_ms": 0.0020102399587631227, "cold_ms": 0.007071999832987785, "bytes": 262144}
-{"probe": "rmsnorm", "M": 32, "H": 4096, "graph_ms": 0.002030079960823059, "cold_ms": 0.007199999876320362, "bytes": 1048576}
-{"probe": "rmsnorm", "M": 128, "H": 4096, "graph_ms": 0.002462719976902008, "cold_ms": 0.008063999935984612, "bytes": 4194304}
-{"probe": "rmsnorm", "M": 512, "H": 4096, "graph_ms": 0.004415999948978424, "cold_ms": 0.01196799986064434, "bytes": 16777216}
-{"probe": "rmsnorm", "M": 1024, "H": 4096, "graph_ms": 0.00722815990447998, "cold_ms": 0.016831999644637108, "bytes": 33554432}
-{"probe": "rmsnorm", "M": 2048, "H": 4096, "graph_ms": 0.024398078918457033, "cold_ms": 0.02879999950528145, "bytes": 67108864}
-{"probe": "rmsnorm", "M": 4096, "H": 4096, "graph_ms": 0.04775231838226318, "cold_ms": 0.052480001002550125, "bytes": 134217728}
-{"probe": "rmsnorm", "M": 8192, "H": 4096, "graph_ms": 0.09296895980834961, "cold_ms": 0.09769599884748459, "bytes": 268435456}
-{"probe": "rmsnorm", "M": 16384, "H": 4096, "graph_ms": 0.18473472595214843, "cold_ms": 0.18956799805164337, "bytes": 536870912}
+{"probe": "device", "name": "NVIDIA H100 80GB HBM3", "sms": 132, "l2": 52428800, "mem": 85031190528, "cc": "9.0"}
+{"probe": "gemm", "lib": "cublas", "M": 16, "N": 5120, "K": 8192, "graph_ms": 0.03017535924911499, "cold_ms": 0.044544000178575516, "tflops": 44.47924775044276}
+{"probe": "gemm", "lib": "cublas", "M": 64, "N": 5120, "K": 8192, "graph_ms": 0.030446720123291016, "cold_ms": 0.04399999976158142, "tflops": 176.33127963406034}
+{"probe": "gemm", "lib": "cublas", "M": 128, "N": 5120, "K": 8192, "graph_ms": 0.031955199241638185, "cold_ms": 0.04819199815392494, "tflops": 336.0147486112043}
+{"probe": "gemm", "lib": "cublas", "M": 256, "N": 5120, "K": 8192, "graph_ms": 0.037224960327148435, "cold_ms": 0.05318399891257286, "tflops": 576.8934685563182}
+{"probe": "gemm", "lib": "cublas", "M": 512, "N": 5120, "K": 8192, "graph_ms": 0.058950400352478026, "cold_ms": 0.0687360018491745, "tflops": 728.5730496009189}
+{"probe": "gemm", "lib": "cublas", "M": 1024, "N": 5120, "K": 8192, "graph_ms": 0.10794240236282349, "cold_ms": 0.11446399986743927, "tflops": 795.7887173130459}
+{"probe": "gemm", "lib": "cublas", "M": 2048, "N": 5120, "K": 8192, "graph_ms": 0.21397759914398193, "cold_ms": 0.2184319943189621, "tflops": 802.8816685825115}
+{"probe": "gemm", "lib": "cublas", "M": 4096, "N": 5120, "K": 8192, "graph_ms": 0.42974081039428713, "cold_ms": 0.4585599899291992, "tflops": 799.5456223130158}
+{"probe": "gemm", "lib": "cublas", "M": 8192, "N": 5120, "K": 8192, "graph_ms": 0.8853311538696289, "cold_ms": 0.9266560077667236, "tflops": 776.2008197230956}
+{"probe": "gemm", "lib": "cublas", "M": 16384, "N": 5120, "K": 8192, "graph_ms": 1.86779842376709, "cold_ms": 1.8870079517364502, "tflops": 735.8339728909543}
+{"probe": "gemm", "lib": "cublas", "M": 16, "N": 14336, "K": 8192, "graph_ms": 0.0915724754333496, "cold_ms": 0.100832000374794, "tflops": 41.039584943133974}
+{"probe": "gemm", "lib": "cublas", "M": 64, "N": 14336, "K": 8192, "graph_ms": 0.08085887908935546, "cold_ms": 0.0944959968328476, "tflops": 185.90890333006007}
+{"probe": "gemm", "lib": "cublas", "M": 128, "N": 14336, "K": 8192, "graph_ms": 0.08297727584838867, "cold_ms": 0.09593600034713745, "tflops": 362.32535672697463}
+{"probe": "gemm", "lib": "cublas", "M": 256, "N": 14336, "K": 8192, "graph_ms": 0.0898688018321991, "cold_ms": 0.10124800354242325, "tflops": 669.0813821716736}
+{"probe": "gemm", "lib": "cublas", "M": 512, "N": 14336, "K": 8192, "graph_ms": 0.16588480472564698, "cold_ms": 0.1764799952507019, "tflops": 724.9553959260687}
+{"probe": "gemm", "lib": "cublas", "M": 1024, "N": 14336, "K": 8192, "graph_ms": 0.31278719902038576, "cold_ms": 0.3178560137748718, "tflops": 768.951444717929}
+{"probe": "gemm", "lib": "cublas", "M": 2048, "N": 14336, "K": 8192, "graph_ms": 0.6237343788146973, "cold_ms": 0.6650879979133606, "tflops": 771.2198549423057}
+{"probe": "gemm", "lib": "cublas", "M": 4096, "N": 14336, "K": 8192, "graph_ms": 1.298089599609375, "cold_ms": 1.3091520071029663, "tflops": 741.1450446822081}
+{"probe": "gemm", "lib": "cublas", "M": 8192, "N": 14336, "K": 8192, "graph_ms": 2.5871679306030275, "cold_ms": 2.6053760051727295, "tflops": 743.7264994852933}
+{"probe": "gemm", "lib": "cublas", "M": 16384, "N": 14336, "K": 8192, "graph_ms": 5.507987213134766, "cold_ms": 5.328512191772461, "tflops": 698.6745880671388}
+{"probe": "gemm", "lib": "cublas", "M": 16, "N": 8192, "K": 4096, "graph_ms": 0.02571455955505371, "cold_ms": 0.03903999924659729, "tflops": 41.756181812142934}
+{"probe": "gemm", "lib": "cublas", "M": 64, "N": 8192, "K": 4096, "graph_ms": 0.026317439079284667, "cold_ms": 0.03868800029158592, "tflops": 163.19852714623406}
+{"probe": "gemm", "lib": "cublas", "M": 128, "N": 8192, "K": 4096, "graph_ms": 0.026516480445861815, "cold_ms": 0.03868800029158592, "tflops": 323.9470113515971}
+{"probe": "gemm", "lib": "cublas", "M": 256, "N": 8192, "K": 4096, "graph_ms": 0.029246718883514405, "cold_ms": 0.044096000492572784, "tflops": 587.4118478871089}
+{"probe": "gemm", "lib": "cublas", "M": 512, "N": 8192, "K": 4096, "graph_ms": 0.04713920056819916, "cold_ms": 0.05612799897789955, "tflops": 728.899471222251}
+{"probe": "gemm", "lib": "cublas", "M": 1024, "N": 8192, "K": 4096, "graph_ms": 0.08978559970855712, "cold_ms": 0.0992640033364296, "tflops": 765.3730326362191}
+{"probe": "gemm", "lib": "cublas", "M": 2048, "N": 8192, "K": 4096, "graph_ms": 0.1776703953742981, "cold_ms": 0.18646399676799774, "tflops": 773.5613644718776}
+{"probe": "gemm", "lib": "cublas", "M": 4096, "N": 8192, "K": 4096, "graph_ms": 0.3478368043899536, "cold_ms": 0.37062400579452515, "tflops": 790.2496328014769}
+{"probe": "gemm", "lib": "cublas", "M": 8192, "N": 8192, "K": 4096, "graph_ms": 0.7662079811096192, "cold_ms": 0.7866880297660828, "tflops": 717.5020718158612}
+{"probe": "gemm", "lib": "cublas", "M": 16384, "N": 8192, "K": 4096, "graph_ms": 1.5560128211975097, "cold_ms": 1.5934079885482788, "tflops": 706.6211876903521}
+{"probe": "gemm", "lib": "cublas", "M": 16, "N": 8192, "K": 14336, "graph_ms": 0.07953216075897217, "cold_ms": 0.09340800344944, "tflops": 47.25253718919038}
+{"probe": "gemm", "lib": "cublas", "M": 64, "N": 8192, "K": 14336, "graph_ms": 0.08031167984008789, "cold_ms": 0.09344000369310379, "tflops": 187.17558350082632}
+{"probe": "gemm", "lib": "cublas", "M": 128, "N": 8192, "K": 14336, "graph_ms": 0.08115648269653321, "cold_ms": 0.09430400282144547, "tflops": 370.4543380030476}
+{"probe": "gemm", "lib": "cublas", "M": 256, "N": 8192, "K": 14336, "graph_ms": 0.08782079815864563, "cold_ms": 0.10080000013113022, "tflops": 684.6845326476969}
+{"probe": "gemm", "lib": "cublas", "M": 512, "N": 8192, "K": 14336, "graph_ms": 0.1515776038169861, "cold_ms": 0.1613440066576004, "tflops": 793.382935603073}
+{"probe": "gemm", "lib": "cublas", "M": 1024, "N": 8192, "K": 14336, "graph_ms": 0.2977184057235718, "cold_ms": 0.30243200063705444, "tflops": 807.8713440354724}
+{"probe": "gemm", "lib": "cublas", "M": 2048, "N": 8192, "K": 14336, "graph_ms": 0.6304224014282227, "cold_ms": 0.6482239961624146, "tflops": 763.0381408754062}
+{"probe": "gemm", "lib": "cublas", "M": 4096, "N": 8192, "K": 14336, "graph_ms": 1.2852191925048828, "cold_ms": 1.3249280452728271, "tflops": 748.5669992438623}
+{"probe": "gemm", "lib": "cublas", "M": 8192, "N": 8192, "K": 14336, "graph_ms": 2.924998474121094, "cold_ms": 2.840895891189575, "tflops": 657.8278127772935}
+{"probe": "gemm", "lib": "cublas", "M": 16384, "N": 8192, "K": 14336, "graph_ms": 5.682854461669922, "cold_ms": 5.423776149749756, "tflops": 677.1756558560836}
+{"probe": "gemm", "lib": "cublas", "M": 16, "N": 2560, "K": 8192, "graph_ms": 0.017270400524139404, "cold_ms": 0.03017600066959858, "tflops": 38.85773459984309}
+{"probe": "gemm", "lib": "cublas", "M": 64, "N": 2560, "K": 8192, "graph_ms": 0.02059135913848877, "cold_ms": 0.03062400035560131, "tflops": 130.36315582406033}
+{"probe": "gemm", "lib": "cublas", "M": 128, "N": 2560, "K": 8192, "graph_ms": 0.018472959995269777, "cold_ms": 0.03254399821162224, "tflops": 290.6252772362806}
+{"probe": "gemm", "lib": "cublas", "M": 256, "N": 2560, "K": 8192, "graph_ms": 0.024070401191711426, "cold_ms": 0.040192000567913055, "tflops": 446.0838917673462}
+{"probe": "gemm", "lib": "cublas", "M": 512, "N": 2560, "K": 8192, "graph_ms": 0.034414079189300534, "cold_ms": 0.04614400118589401, "tflops": 624.0131070157067}
+{"probe": "gemm", "lib": "cublas", "M": 1024, "N": 2560, "K": 8192, "graph_ms": 0.05793280005455017, "cold_ms": 0.0647680014371872, "tflops": 741.3705693416874}
+{"probe": "gemm", "lib": "cublas", "M": 2048, "N": 2560, "K": 8192, "graph_ms": 0.10742720365524291, "cold_ms": 0.11459200084209442, "tflops": 799.6051558380831}
+{"probe": "gemm", "lib": "cublas", "M": 4096, "N": 2560, "K": 8192, "graph_ms": 0.21236159801483154, "cold_ms": 0.21731199324131012, "tflops": 808.9913310409419}
+{"probe": "gemm", "lib": "cublas", "M": 8192, "N": 2560, "K": 8192, "graph_ms": 0.4264224052429199, "cold_ms": 0.4439679980278015, "tflops": 805.7676600840497}
+{"probe": "gemm", "lib": "cublas", "M": 16384, "N": 2560, "K": 8192, "graph_ms": 0.9187552452087402, "cold_ms": 0.9274880290031433, "tflops": 747.9628235525014}
+{"probe": "gemm", "lib": "cublas", "M": 16, "N": 7168, "K": 8192, "graph_ms": 0.04214079856872559, "cold_ms": 0.055743999779224396, "tflops": 44.58976231633443}
+{"probe": "gemm", "lib": "cublas", "M": 64, "N": 7168, "K": 8192, "graph_ms": 0.04248000144958496, "cold_ms": 0.055904000997543335, "tflops": 176.93485196605224}
+{"probe": "gemm", "lib": "cublas", "M": 128, "N": 7168, "K": 8192, "graph_ms": 0.04227583885192871, "cold_ms": 0.055615998804569244, "tflops": 355.5786459649207}
+{"probe": "gemm", "lib": "cublas", "M": 256, "N": 7168, "K": 8192, "graph_ms": 0.04688896179199219, "cold_ms": 0.06054399907588959, "tflops": 641.1908031867436}
+{"probe": "gemm", "lib": "cublas", "M": 512, "N": 7168, "K": 8192, "graph_ms": 0.08370879888534546, "cold_ms": 0.09375999867916107, "tflops": 718.318061478321}
+{"probe": "gemm", "lib": "cublas", "M": 1024, "N": 7168, "K": 8192, "graph_ms": 0.16459840536117554, "cold_ms": 0.1743360012769699, "tflops": 730.6211990578979}
+{"probe": "gemm", "lib": "cublas", "M": 2048, "N": 7168, "K": 8192, "graph_ms": 0.340665602684021, "cold_ms": 0.3507840037345886, "tflops": 706.0242263410693}
+{"probe": "gemm", "lib": "cublas", "M": 4096, "N": 7168, "K": 8192, "graph_ms": 0.6172544002532959, "cold_ms": 0.6294400095939636, "tflops": 779.3161732903036}
+{"probe": "gemm", "lib": "cublas", "M": 8192, "N": 7168, "K": 8192, "graph_ms": 1.3065183639526368, "cold_ms": 1.313472032546997, "tflops": 736.3636829362442}
+{"probe": "gemm", "lib": "cublas", "M": 16384, "N": 7168, "K": 8192, "graph_ms": 2.7192415237426757, "cold_ms": 2.846303939819336, "tflops": 707.6036945624709}
+{"probe": "gemm", "lib": "cublas", "M": 16, "N": 4096, "K": 4096, "graph_ms": 0.011198079586029053, "cold_ms": 0.026528000831604004, "tflops": 47.94312345036472}
+{"probe": "gemm", "lib": "cublas", "M": 64, "N": 4096, "K": 4096, "graph_ms": 0.010895999670028687, "cold_ms": 0.02489599958062172, "tflops": 197.08918071161673}
+{"probe": "gemm", "lib": "cublas", "M": 128, "N": 4096, "K": 4096, "graph_ms": 0.015431040525436401, "cold_ms": 0.026079999282956123, "tflops": 278.3329671722533}
+{"probe": "gemm", "lib": "cublas", "M": 256, "N": 4096, "K": 4096, "graph_ms": 0.01648319959640503, "cold_ms": 0.029888000339269638, "tflops": 521.1327170893118}
+{"probe": "gemm", "lib": "cublas", "M": 512, "N": 4096, "K": 4096, "graph_ms": 0.024778881072998048, "cold_ms": 0.03407999873161316, "tflops": 693.3270769325087}
+{"probe": "gemm", "lib": "cublas", "M": 1024, "N": 4096, "K": 4096, "graph_ms": 0.047270399332046506, "cold_ms": 0.052352000027894974, "tflops": 726.8764142786953}
+{"probe": "gemm", "lib": "cublas", "M": 2048, "N": 4096, "K": 4096, "graph_ms": 0.08998720049858093, "cold_ms": 0.09910400211811066, "tflops": 763.6583464676588}
+{"probe": "gemm", "lib": "cublas", "M": 4096, "N": 4096, "K": 4096, "graph_ms": 0.17684799432754517, "cold_ms": 0.18249599635601044, "tflops": 777.1586779629823}
+{"probe": "gemm", "lib": "cublas", "M": 8192, "N": 4096, "K": 4096, "graph_ms": 0.3470112085342407, "cold_ms": 0.35737600922584534, "tflops": 792.1297646409508}
+{"probe": "gemm", "lib": "cublas", "M": 16384, "N": 4096, "K": 4096, "graph_ms": 0.7484576225280761, "cold_ms": 0.8153280019760132, "tflops": 734.5182911372882}
+{"probe": "rmsnorm", "M": 1, "H": 8192, "graph_ms": 0.012758400440216065, "cold_ms": 0.023840000852942467, "bytes": 65536}
+{"probe": "rmsnorm", "M": 8, "H": 8192, "graph_ms": 0.013895679712295533, "cold_ms": 0.025119999423623085, "bytes": 524288}
+{"probe": "rmsnorm", "M": 32, "H": 8192, "graph_ms": 0.013131519556045532, "cold_ms": 0.02208000048995018, "bytes": 2097152}
+{"probe": "rmsnorm", "M": 128, "H": 8192, "graph_ms": 0.014220800399780274, "cold_ms": 0.026176000013947487, "bytes": 8388608}
+{"probe": "rmsnorm", "M": 512, "H": 8192, "graph_ms": 0.027574400901794433, "cold_ms": 0.03446400165557861, "bytes": 33554432}
+{"probe": "rmsnorm", "M": 1024, "H": 8192, "graph_ms": 0.04322048187255859, "cold_ms": 0.0504320003092289, "bytes": 67108864}
+{"probe": "rmsnorm", "M": 2048, "H": 8192, "graph_ms": 0.0880025577545166, "cold_ms": 0.09459199756383896, "bytes": 134217728}
+{"probe": "rmsnorm", "M": 4096, "H": 8192, "graph_ms": 0.18743104934692384, "cold_ms": 0.19580799341201782, "bytes": 268435456}
+{"probe": "rmsnorm", "M": 8192, "H": 8192, "graph_ms": 0.3644230270385742, "cold_ms": 0.37145599722862244, "bytes": 536870912}
+{"probe": "rmsnorm", "M": 16384, "H": 8192, "graph_ms": 0.7212723541259766, "cold_ms": 0.7300159931182861, "bytes": 1073741824}
+{"probe": "rmsnorm", "M": 1, "H": 4096, "graph_ms": 0.007830399870872497, "cold_ms": 0.016448000445961952, "bytes": 32768}
+{"probe": "rmsnorm", "M": 8, "H": 4096, "graph_ms": 0.008403840065002442, "cold_ms": 0.017696000635623932, "bytes": 262144}
+{"probe": "rmsnorm", "M": 32, "H": 4096, "graph_ms": 0.008718720078468323, "cold_ms": 0.01651199907064438, "bytes": 1048576}
+{"probe": "rmsnorm", "M": 128, "H": 4096, "graph_ms": 0.0097734397649765, "cold_ms": 0.020287999883294106, "bytes": 4194304}
+{"probe": "rmsnorm", "M": 512, "H": 4096, "graph_ms": 0.012092800140380859, "cold_ms": 0.023231999948620796, "bytes": 16777216}
+{"probe": "rmsnorm", "M": 1024, "H": 4096, "graph_ms": 0.02293312072753906, "cold_ms": 0.031936001032590866, "bytes": 33554432}
+{"probe": "rmsnorm", "M": 2048, "H": 4096, "graph_ms": 0.040298237800598144, "cold_ms": 0.04608000069856644, "bytes": 67108864}
+{"probe": "rmsnorm", "M": 4096, "H": 4096, "graph_ms": 0.08481023788452148, "cold_ms": 0.09270399808883667, "bytes": 134217728}
+{"probe": "rmsnorm", "M": 8192, "H": 4096, "graph_ms": 0.17121408462524415, "cold_ms": 0.17878399789333344, "bytes": 268435456}
+{"probe": "rmsnorm", "M": 16384, "H": 4096, "graph_ms": 0.34448894500732424, "cold_ms": 0.3498559892177582, "bytes": 536870912}
 {"probe": "done"}
+{"probe":"gemm","lib":"cublas","M":1,"N":128,"K":1024,"graph_ms":0.004037519991397858,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":128,"K":1024,"graph_ms":0.0034485599398612976,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":128,"K":2048,"graph_ms":0.004962559938430786,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":128,"K":2048,"graph_ms":0.004491359889507294,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":128,"K":4096,"graph_ms":0.006036800146102905,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":128,"K":4096,"graph_ms":0.005433279871940613,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":128,"K":8192,"graph_ms":0.006593919992446899,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":128,"K":8192,"graph_ms":0.005932160019874573,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":256,"K":1024,"graph_ms":0.004256959855556488,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":256,"K":1024,"graph_ms":0.003651359975337982,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":256,"K":2048,"graph_ms":0.005294079780578613,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":256,"K":2048,"graph_ms":0.004830720126628876,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":256,"K":4096,"graph_ms":0.006379520297050476,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":256,"K":4096,"graph_ms":0.005765119791030884,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":256,"K":8192,"graph_ms":0.006963199973106384,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":256,"K":8192,"graph_ms":0.0060902398824691775,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":512,"K":1024,"graph_ms":0.0043472000956535336,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":512,"K":1024,"graph_ms":0.003824000060558319,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":512,"K":2048,"graph_ms":0.005445759892463684,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":512,"K":2048,"graph_ms":0.0049996799230575565,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":512,"K":4096,"graph_ms":0.006785280108451843,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":512,"K":4096,"graph_ms":0.0058419197797775265,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":512,"K":8192,"graph_ms":0.008174769007242642,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":512,"K":8192,"graph_ms":0.0064196924750621505,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":768,"K":1024,"graph_ms":0.0040687762979251235,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":768,"K":1024,"graph_ms":0.0037038806659072192,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":768,"K":2048,"graph_ms":0.005518117809996885,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":768,"K":2048,"graph_ms":0.004932705970371471,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":768,"K":4096,"graph_ms":0.007410823422319749,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":768,"K":4096,"graph_ms":0.006083764574107002,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":768,"K":8192,"graph_ms":0.009759999811649323,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":768,"K":8192,"graph_ms":0.007715555528799693,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":1024,"K":1024,"graph_ms":0.004145280122756958,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":1024,"K":1024,"graph_ms":0.003580799996852875,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":1024,"K":2048,"graph_ms":0.005656319856643677,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":1024,"K":2048,"graph_ms":0.005026559829711914,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":1024,"K":4096,"graph_ms":0.007960615249780508,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":1024,"K":4096,"graph_ms":0.006257230845781473,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":1024,"K":8192,"graph_ms":0.01082799956202507,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":1024,"K":8192,"graph_ms":0.00812000036239624,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":1536,"K":1024,"graph_ms":0.004457411958890802,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":1536,"K":1024,"graph_ms":0.0036216470248558942,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":1536,"K":2048,"graph_ms":0.005927529405145084,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":1536,"K":2048,"graph_ms":0.005131294183871325,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":1536,"K":4096,"graph_ms":0.009422221945391761,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":1536,"K":4096,"graph_ms":0.007359999749395583,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":1536,"K":8192,"graph_ms":0.013807999901473522,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":1536,"K":8192,"graph_ms":0.010180000215768814,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":2048,"K":1024,"graph_ms":0.004750080108642578,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":2048,"K":1024,"graph_ms":0.0037376001477241517,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":2048,"K":2048,"graph_ms":0.006407384689037616,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":2048,"K":2048,"graph_ms":0.00526276918557974,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":2048,"K":4096,"graph_ms":0.010859999805688858,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":2048,"K":4096,"graph_ms":0.007903999648988247,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":2048,"K":8192,"graph_ms":0.01616399921476841,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":2048,"K":8192,"graph_ms":0.010747999884188175,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":4096,"K":1024,"graph_ms":0.005919999801195585,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":4096,"K":1024,"graph_ms":0.004278153754197634,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":4096,"K":2048,"graph_ms":0.009176000021398067,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":4096,"K":2048,"graph_ms":0.006500000134110451,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":4096,"K":4096,"graph_ms":0.016359999775886536,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":4096,"K":4096,"graph_ms":0.011272000148892403,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":4096,"K":8192,"graph_ms":0.027507999911904335,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":4096,"K":8192,"graph_ms":0.027615999802947044,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":128,"K":1024,"graph_ms":0.004042080044746399,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":128,"K":1024,"graph_ms":0.0034466400742530824,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":128,"K":2048,"graph_ms":0.004966560006141663,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":128,"K":2048,"graph_ms":0.004483999907970429,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":128,"K":4096,"graph_ms":0.006030399799346924,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":128,"K":4096,"graph_ms":0.005443519949913025,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":128,"K":8192,"graph_ms":0.006475520133972168,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":128,"K":8192,"graph_ms":0.005868160128593445,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":256,"K":1024,"graph_ms":0.00426256000995636,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":256,"K":1024,"graph_ms":0.0036480000615119936,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":256,"K":2048,"graph_ms":0.005294719934463501,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":256,"K":2048,"graph_ms":0.004819520115852356,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":256,"K":4096,"graph_ms":0.006395519971847534,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":256,"K":4096,"graph_ms":0.005754879713058472,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":256,"K":8192,"graph_ms":0.006996480226516724,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":256,"K":8192,"graph_ms":0.006087679862976075,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":512,"K":1024,"graph_ms":0.004353600144386291,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":512,"K":1024,"graph_ms":0.0038307198882102968,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":512,"K":2048,"graph_ms":0.00542464017868042,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":512,"K":2048,"graph_ms":0.00494271993637085,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":512,"K":4096,"graph_ms":0.006789119839668274,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":512,"K":4096,"graph_ms":0.005877760052680969,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":512,"K":8192,"graph_ms":0.008174769007242642,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":512,"K":8192,"graph_ms":0.0065083079613172095,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":768,"K":1024,"graph_ms":0.004060656721912213,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":768,"K":1024,"graph_ms":0.003697671552202595,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":768,"K":2048,"graph_ms":0.005532235345419715,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":768,"K":2048,"graph_ms":0.004937411669422598,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":768,"K":4096,"graph_ms":0.007467294440549963,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":768,"K":4096,"graph_ms":0.006098823512301725,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":768,"K":8192,"graph_ms":0.00980622238583035,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":768,"K":8192,"graph_ms":0.0075697774688402815,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":1024,"K":1024,"graph_ms":0.004147840142250061,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":1024,"K":1024,"graph_ms":0.0035596799850463865,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":1024,"K":2048,"graph_ms":0.005670400261878967,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":1024,"K":2048,"graph_ms":0.005059840083122253,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":1024,"K":4096,"graph_ms":0.007975384593009949,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":1024,"K":4096,"graph_ms":0.006291692073528583,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":1024,"K":8192,"graph_ms":0.011008000001311302,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":1024,"K":8192,"graph_ms":0.008100000210106373,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":1536,"K":1024,"graph_ms":0.004431058817050036,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":1536,"K":1024,"graph_ms":0.0036527058657477886,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":1536,"K":2048,"graph_ms":0.005987764719654532,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":1536,"K":2048,"graph_ms":0.0051915294983807736,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":1536,"K":4096,"graph_ms":0.009500444763236575,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":1536,"K":4096,"graph_ms":0.007345777418878343,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":1536,"K":8192,"graph_ms":0.013832000084221363,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":1536,"K":8192,"graph_ms":0.010052000172436237,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":2048,"K":1024,"graph_ms":0.004752640128135682,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":2048,"K":1024,"graph_ms":0.003726080060005188,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":2048,"K":2048,"graph_ms":0.006377846002578735,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":2048,"K":2048,"graph_ms":0.005243076727940486,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":2048,"K":4096,"graph_ms":0.010940000414848328,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":2048,"K":4096,"graph_ms":0.0078039998188614845,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":2048,"K":8192,"graph_ms":0.01627199910581112,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":2048,"K":8192,"graph_ms":0.010883999988436699,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":4096,"K":1024,"graph_ms":0.005779692186759069,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":4096,"K":1024,"graph_ms":0.004192000111708274,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":4096,"K":2048,"graph_ms":0.009031999856233597,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":4096,"K":2048,"graph_ms":0.00609199982136488,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":4096,"K":4096,"graph_ms":0.016440000385046005,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":4096,"K":4096,"graph_ms":0.010227999649941921,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":4096,"K":8192,"graph_ms":0.027620000764727592,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":4096,"K":8192,"graph_ms":0.02747200056910515,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":128,"K":1024,"graph_ms":0.004042479991912842,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":128,"K":1024,"graph_ms":0.003453679978847504,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":128,"K":2048,"graph_ms":0.004969600141048431,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":128,"K":2048,"graph_ms":0.004490399956703186,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":128,"K":4096,"graph_ms":0.006070399880409241,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":128,"K":4096,"graph_ms":0.005468479990959167,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":128,"K":8192,"graph_ms":0.00652351975440979,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":128,"K":8192,"graph_ms":0.005860480070114135,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":256,"K":1024,"graph_ms":0.004259679913520813,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":256,"K":1024,"graph_ms":0.003638879954814911,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":256,"K":2048,"graph_ms":0.00528223991394043,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":256,"K":2048,"graph_ms":0.00482015997171402,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":256,"K":4096,"graph_ms":0.00630016028881073,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":256,"K":4096,"graph_ms":0.005679360032081604,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":256,"K":8192,"graph_ms":0.007105280160903931,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":256,"K":8192,"graph_ms":0.006193919777870178,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":512,"K":1024,"graph_ms":0.004348799884319306,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":512,"K":1024,"graph_ms":0.003731200098991394,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":512,"K":2048,"graph_ms":0.005411840081214905,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":512,"K":2048,"graph_ms":0.0049721598625183105,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":512,"K":4096,"graph_ms":0.006904320120811463,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":512,"K":4096,"graph_ms":0.005985280275344848,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":512,"K":8192,"graph_ms":0.008238769494570218,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":512,"K":8192,"graph_ms":0.006515692059810345,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":768,"K":1024,"graph_ms":0.004063044911000266,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":768,"K":1024,"graph_ms":0.0035037611847493185,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":768,"K":2048,"graph_ms":0.005560470416265375,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":768,"K":2048,"graph_ms":0.004946823505794301,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":768,"K":4096,"graph_ms":0.007476705838652218,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":768,"K":4096,"graph_ms":0.006172235397731557,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":768,"K":8192,"graph_ms":0.009749333063761393,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":768,"K":8192,"graph_ms":0.007416889071464539,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":1024,"K":1024,"graph_ms":0.0041446399688720706,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":1024,"K":1024,"graph_ms":0.003543039858341217,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":1024,"K":2048,"graph_ms":0.005693439841270447,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":1024,"K":2048,"graph_ms":0.005025280117988587,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":1024,"K":4096,"graph_ms":0.00804676917883066,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":1024,"K":4096,"graph_ms":0.006289230516323676,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":1024,"K":8192,"graph_ms":0.010859999805688858,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":1024,"K":8192,"graph_ms":0.0078039998188614845,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":1536,"K":1024,"graph_ms":0.004473411861587973,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":1536,"K":1024,"graph_ms":0.003602823571247213,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":1536,"K":2048,"graph_ms":0.005959529210539425,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":1536,"K":2048,"graph_ms":0.005199058967478135,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":1536,"K":4096,"graph_ms":0.009504000345865885,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":1536,"K":4096,"graph_ms":0.007089777953094906,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":1536,"K":8192,"graph_ms":0.013712000101804733,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":1536,"K":8192,"graph_ms":0.009775999933481216,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":2048,"K":1024,"graph_ms":0.004733439981937409,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":2048,"K":1024,"graph_ms":0.0037158399820327757,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":2048,"K":2048,"graph_ms":0.006515692059810345,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":2048,"K":2048,"graph_ms":0.005282461643218994,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":2048,"K":4096,"graph_ms":0.010835999622941017,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":2048,"K":4096,"graph_ms":0.007571999914944172,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":2048,"K":8192,"graph_ms":0.016171999275684357,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":2048,"K":8192,"graph_ms":0.010103999637067318,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":4096,"K":1024,"graph_ms":0.005772307515144348,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":4096,"K":1024,"graph_ms":0.004219076954401457,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":4096,"K":2048,"graph_ms":0.008976000361144543,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":4096,"K":2048,"graph_ms":0.005884000100195408,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":4096,"K":4096,"graph_ms":0.016184000298380852,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":4096,"K":4096,"graph_ms":0.010215999558568,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":4096,"K":8192,"graph_ms":0.027672000229358673,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":4096,"K":8192,"graph_ms":0.027752000838518143,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":128,"K":1024,"graph_ms":0.004062240123748779,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":128,"K":1024,"graph_ms":0.0034521600604057313,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":128,"K":2048,"graph_ms":0.004977920055389404,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":128,"K":2048,"graph_ms":0.0044995200634002685,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":128,"K":4096,"graph_ms":0.006088320016860962,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":128,"K":4096,"graph_ms":0.005485439896583557,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":128,"K":8192,"graph_ms":0.006505600214004517,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":128,"K":8192,"graph_ms":0.005852800011634827,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":256,"K":1024,"graph_ms":0.004253599941730499,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":256,"K":1024,"graph_ms":0.003628799915313721,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":256,"K":2048,"graph_ms":0.0052847999334335325,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":256,"K":2048,"graph_ms":0.004821439981460571,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":256,"K":4096,"graph_ms":0.006404479742050171,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":256,"K":4096,"graph_ms":0.005790719985961914,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":256,"K":8192,"graph_ms":0.007141119837760925,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":256,"K":8192,"graph_ms":0.006215680241584778,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":512,"K":1024,"graph_ms":0.00434143990278244,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":512,"K":1024,"graph_ms":0.0036425599455833435,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":512,"K":2048,"graph_ms":0.00542527973651886,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":512,"K":2048,"graph_ms":0.004889599978923798,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":512,"K":4096,"graph_ms":0.006885120272636413,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":512,"K":4096,"graph_ms":0.005999360084533691,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":512,"K":8192,"graph_ms":0.008260922936292795,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":512,"K":8192,"graph_ms":0.006456615260014167,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":768,"K":1024,"graph_ms":0.004063522192969251,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":768,"K":1024,"graph_ms":0.0035214328498982673,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":768,"K":2048,"graph_ms":0.005547294283614439,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":768,"K":2048,"graph_ms":0.004946823505794301,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":768,"K":4096,"graph_ms":0.007410823422319749,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":768,"K":4096,"graph_ms":0.006040470565066618,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":768,"K":8192,"graph_ms":0.009738666315873465,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":768,"K":8192,"graph_ms":0.007128888534175025,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":1024,"K":1024,"graph_ms":0.004156799912452698,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":1024,"K":1024,"graph_ms":0.0035763201117515564,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":1024,"K":2048,"graph_ms":0.005697280168533325,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":1024,"K":2048,"graph_ms":0.0050137597322463985,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":1024,"K":4096,"graph_ms":0.008022153606781593,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":1024,"K":4096,"graph_ms":0.006220307487707872,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":1024,"K":8192,"graph_ms":0.010940000414848328,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":1024,"K":8192,"graph_ms":0.007451999932527542,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":1536,"K":1024,"graph_ms":0.0044592943261651434,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":1536,"K":1024,"graph_ms":0.003650823498473448,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":1536,"K":2048,"graph_ms":0.006019764525048873,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":1536,"K":2048,"graph_ms":0.005118117612950942,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":1536,"K":4096,"graph_ms":0.009383111364311643,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":1536,"K":4096,"graph_ms":0.006769777586062749,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":1536,"K":8192,"graph_ms":0.013903999701142311,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":1536,"K":8192,"graph_ms":0.008907999843358994,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":2048,"K":1024,"graph_ms":0.004802559912204743,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":2048,"K":1024,"graph_ms":0.0037068799138069153,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":2048,"K":2048,"graph_ms":0.00643938435957982,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":2048,"K":2048,"graph_ms":0.005257846071169927,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":2048,"K":4096,"graph_ms":0.010703999549150467,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":2048,"K":4096,"graph_ms":0.0075079998932778835,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":2048,"K":8192,"graph_ms":0.016179999336600304,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":2048,"K":8192,"graph_ms":0.0094200000166893,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":4096,"K":1024,"graph_ms":0.0057821537439639754,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":4096,"K":1024,"graph_ms":0.004068923111145313,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":4096,"K":2048,"graph_ms":0.00877199973911047,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":4096,"K":2048,"graph_ms":0.005716000217944384,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":4096,"K":4096,"graph_ms":0.016332000494003296,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":4096,"K":4096,"graph_ms":0.009436000138521194,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":4096,"K":8192,"graph_ms":0.027899999171495438,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":4096,"K":8192,"graph_ms":0.027796000242233276,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":128,"K":1024,"graph_ms":0.00413103997707367,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":128,"K":1024,"graph_ms":0.0035122400522232056,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":128,"K":2048,"graph_ms":0.005077279806137085,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":128,"K":2048,"graph_ms":0.00459087997674942,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":128,"K":4096,"graph_ms":0.006184319853782654,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":128,"K":4096,"graph_ms":0.005591999888420105,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":128,"K":8192,"graph_ms":0.006730880141258239,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":128,"K":8192,"graph_ms":0.006085119843482971,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":256,"K":1024,"graph_ms":0.004297919869422913,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":256,"K":1024,"graph_ms":0.0036212798953056337,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":256,"K":2048,"graph_ms":0.005363519787788391,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":256,"K":2048,"graph_ms":0.004826880097389221,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":256,"K":4096,"graph_ms":0.006540799736976624,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":256,"K":4096,"graph_ms":0.005889279842376709,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":256,"K":8192,"graph_ms":0.00720255970954895,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":256,"K":8192,"graph_ms":0.006350079774856568,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":512,"K":1024,"graph_ms":0.004356800019741059,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":512,"K":1024,"graph_ms":0.0036550399661064146,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":512,"K":2048,"graph_ms":0.005478399991989136,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":512,"K":2048,"graph_ms":0.004903039932250977,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":512,"K":4096,"graph_ms":0.007002879977226257,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":512,"K":4096,"graph_ms":0.006115840077400208,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":512,"K":8192,"graph_ms":0.00848246136536965,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":512,"K":8192,"graph_ms":0.006683076803500836,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":768,"K":1024,"graph_ms":0.004096477778989877,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":768,"K":1024,"graph_ms":0.0035429254396637873,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":768,"K":2048,"graph_ms":0.005538823411745184,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":768,"K":2048,"graph_ms":0.004970352877588833,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":768,"K":4096,"graph_ms":0.007561411927728092,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":768,"K":4096,"graph_ms":0.006230588344966664,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":768,"K":8192,"graph_ms":0.009923555784755282,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":768,"K":8192,"graph_ms":0.00720000018676122,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":1024,"K":1024,"graph_ms":0.004203520119190216,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":1024,"K":1024,"graph_ms":0.0035859200358390807,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":1024,"K":2048,"graph_ms":0.00567296028137207,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":1024,"K":2048,"graph_ms":0.005050879716873169,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":1024,"K":4096,"graph_ms":0.0081649233515446,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":1024,"K":4096,"graph_ms":0.006363076659349294,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":1024,"K":8192,"graph_ms":0.011048000305891037,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":1024,"K":8192,"graph_ms":0.0074720000848174095,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":1536,"K":1024,"graph_ms":0.00447247045881608,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":1536,"K":1024,"graph_ms":0.0036602353348451503,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":1536,"K":2048,"graph_ms":0.006006588392397936,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":1536,"K":2048,"graph_ms":0.005187764763832092,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":1536,"K":4096,"graph_ms":0.00958577791849772,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":1536,"K":4096,"graph_ms":0.007050666544172499,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":1536,"K":8192,"graph_ms":0.01397200021892786,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":1536,"K":8192,"graph_ms":0.009176000021398067,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":2048,"K":1024,"graph_ms":0.004756479859352112,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":2048,"K":1024,"graph_ms":0.0037248000502586366,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":2048,"K":2048,"graph_ms":0.006436922802374913,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":2048,"K":2048,"graph_ms":0.0052923078720386214,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":2048,"K":4096,"graph_ms":0.010843999683856964,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":2048,"K":4096,"graph_ms":0.00748400017619133,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":2048,"K":8192,"graph_ms":0.016516000032424927,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":2048,"K":8192,"graph_ms":0.010103999637067318,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":4096,"K":1024,"graph_ms":0.0057673844007345345,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":4096,"K":1024,"graph_ms":0.0041649229824543,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":4096,"K":2048,"graph_ms":0.008932000026106834,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":4096,"K":2048,"graph_ms":0.00559200020506978,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":4096,"K":4096,"graph_ms":0.016599999740719795,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":4096,"K":4096,"graph_ms":0.009503999724984169,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":4096,"K":8192,"graph_ms":0.028392000123858452,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":4096,"K":8192,"graph_ms":0.028356000781059265,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":128,"K":1024,"graph_ms":0.004220640063285827,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":128,"K":1024,"graph_ms":0.003595440089702606,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":128,"K":2048,"graph_ms":0.005325440168380737,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":128,"K":2048,"graph_ms":0.004776960015296936,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":128,"K":4096,"graph_ms":0.006331200003623963,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":128,"K":4096,"graph_ms":0.00571008026599884,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":128,"K":8192,"graph_ms":0.006839680075645446,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":128,"K":8192,"graph_ms":0.006160640120506287,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":256,"K":1024,"graph_ms":0.004309279918670654,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":256,"K":1024,"graph_ms":0.0036198401451110838,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":256,"K":2048,"graph_ms":0.005376960039138794,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":256,"K":2048,"graph_ms":0.004828160107135773,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":256,"K":4096,"graph_ms":0.006618880033493042,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":256,"K":4096,"graph_ms":0.005949440002441406,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":256,"K":8192,"graph_ms":0.007336959838867187,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":256,"K":8192,"graph_ms":0.006388480067253113,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":512,"K":1024,"graph_ms":0.004376960098743439,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":512,"K":1024,"graph_ms":0.003675520122051239,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":512,"K":2048,"graph_ms":0.005479040145874023,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":512,"K":2048,"graph_ms":0.004915840029716492,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":512,"K":4096,"graph_ms":0.007045120000839233,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":512,"K":4096,"graph_ms":0.006103039979934693,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":512,"K":8192,"graph_ms":0.008408615222344032,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":512,"K":8192,"graph_ms":0.006771692289755895,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":768,"K":1024,"graph_ms":0.0041060296457205245,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":768,"K":1024,"graph_ms":0.0035524775287998256,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":768,"K":2048,"graph_ms":0.005569882252637078,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":768,"K":2048,"graph_ms":0.004992941284880918,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":768,"K":4096,"graph_ms":0.007631059078609242,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":768,"K":4096,"graph_ms":0.006373646943008199,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":768,"K":8192,"graph_ms":0.00999111102686988,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":768,"K":8192,"graph_ms":0.007381333245171441,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":1024,"K":1024,"graph_ms":0.004202879965305328,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":1024,"K":1024,"graph_ms":0.0035872000455856325,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":1024,"K":2048,"graph_ms":0.00569599986076355,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":1024,"K":2048,"graph_ms":0.005044479966163635,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":1024,"K":4096,"graph_ms":0.008305230965981117,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":1024,"K":4096,"graph_ms":0.0064812308320632344,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":1024,"K":8192,"graph_ms":0.01107999961823225,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":1024,"K":8192,"graph_ms":0.00784400012344122,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":1536,"K":1024,"graph_ms":0.004506353069754208,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":1536,"K":1024,"graph_ms":0.0037091764457085554,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":1536,"K":2048,"graph_ms":0.006023529259597554,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":1536,"K":2048,"graph_ms":0.005217882201952093,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":1536,"K":4096,"graph_ms":0.009731555150614845,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":1536,"K":4096,"graph_ms":0.007096889118353526,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":1536,"K":8192,"graph_ms":0.014072000049054623,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":1536,"K":8192,"graph_ms":0.009523999877274036,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":2048,"K":1024,"graph_ms":0.004802559912204743,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":2048,"K":1024,"graph_ms":0.0037990400195121767,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":2048,"K":2048,"graph_ms":0.006520615174220159,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":2048,"K":2048,"graph_ms":0.005346461557424986,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":2048,"K":4096,"graph_ms":0.010967999696731567,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":2048,"K":4096,"graph_ms":0.00774399982765317,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":2048,"K":8192,"graph_ms":0.0167239997535944,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":2048,"K":8192,"graph_ms":0.01064400002360344,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":4096,"K":1024,"graph_ms":0.005789538415578695,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":4096,"K":1024,"graph_ms":0.00417230765406902,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":4096,"K":2048,"graph_ms":0.009039999917149544,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":4096,"K":2048,"graph_ms":0.005791999865323305,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":4096,"K":4096,"graph_ms":0.014932000078260899,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":4096,"K":4096,"graph_ms":0.00873200036585331,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":4096,"K":8192,"graph_ms":0.028915999457240105,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":4096,"K":8192,"graph_ms":0.02898400090634823,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":128,"K":512,"graph_ms":0.0030546799302101136,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":128,"K":512,"graph_ms":0.0027190399169921874,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":128,"K":1792,"graph_ms":0.0046616594864291394,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":128,"K":1792,"graph_ms":0.004194655012355621,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":256,"K":512,"graph_ms":0.003076319992542267,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":256,"K":512,"graph_ms":0.0027393600344657897,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":256,"K":1792,"graph_ms":0.004930782836416493,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":256,"K":1792,"graph_ms":0.004489182389300802,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":512,"K":512,"graph_ms":0.0031697601079940796,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":512,"K":512,"graph_ms":0.0028932800889015196,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":512,"K":1792,"graph_ms":0.005061516987866369,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":512,"K":1792,"graph_ms":0.004628413710100898,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":768,"K":512,"graph_ms":0.0031758807043531048,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":768,"K":512,"graph_ms":0.0027820894967264206,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":768,"K":1792,"graph_ms":0.005189743561622424,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":768,"K":1792,"graph_ms":0.004594051303007664,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":1024,"K":512,"graph_ms":0.0032044801115989683,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":1024,"K":512,"graph_ms":0.002785600125789642,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":1024,"K":1792,"graph_ms":0.00534068972899996,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":1024,"K":1792,"graph_ms":0.0046753102335436595,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":1536,"K":512,"graph_ms":0.0033447164208141728,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":1536,"K":512,"graph_ms":0.002838447690010071,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":1536,"K":1792,"graph_ms":0.00560160018503666,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":1536,"K":1792,"graph_ms":0.0048016000539064406,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":2048,"K":512,"graph_ms":0.003511039912700653,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":2048,"K":512,"graph_ms":0.002871040105819702,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":2048,"K":1792,"graph_ms":0.006030933558940887,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":2048,"K":1792,"graph_ms":0.004949333270390829,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":4096,"K":512,"graph_ms":0.004258559942245483,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":4096,"K":512,"graph_ms":0.0031859201192855837,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":4096,"K":1792,"graph_ms":0.008248000405728817,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":1,"N":4096,"K":1792,"graph_ms":0.0061039999127388,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":128,"K":512,"graph_ms":0.003050679862499237,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":128,"K":512,"graph_ms":0.0028023600578308107,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":128,"K":1792,"graph_ms":0.004664314365803415,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":128,"K":1792,"graph_ms":0.004195912696388611,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":256,"K":512,"graph_ms":0.0030752798914909364,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":256,"K":512,"graph_ms":0.0027937600016593933,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":256,"K":1792,"graph_ms":0.004939686733743419,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":256,"K":1792,"graph_ms":0.004480278491973877,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":512,"K":512,"graph_ms":0.0031670400500297545,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":512,"K":512,"graph_ms":0.002858400046825409,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":512,"K":1792,"graph_ms":0.005058206874748756,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":512,"K":1792,"graph_ms":0.0046146208869999854,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":768,"K":512,"graph_ms":0.003178029807645883,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":768,"K":512,"graph_ms":0.0027756417420373033,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":768,"K":1792,"graph_ms":0.005194666676032238,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":768,"K":1792,"graph_ms":0.004600615455554082,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":1024,"K":512,"graph_ms":0.0031993600726127626,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":1024,"K":512,"graph_ms":0.002789439857006073,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":1024,"K":1792,"graph_ms":0.005298758375233617,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":1024,"K":1792,"graph_ms":0.004677517146899782,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":1536,"K":512,"graph_ms":0.003339462760669082,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":1536,"K":512,"graph_ms":0.002825074676257461,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":1536,"K":1792,"graph_ms":0.00565119981765747,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":1536,"K":1792,"graph_ms":0.004766400158405304,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":2048,"K":512,"graph_ms":0.00350847989320755,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":2048,"K":512,"graph_ms":0.0028787198662757873,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":2048,"K":1792,"graph_ms":0.006022400160630544,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":2048,"K":1792,"graph_ms":0.004872533182303111,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":4096,"K":512,"graph_ms":0.004262399971485138,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":4096,"K":512,"graph_ms":0.0031641599535942077,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":4096,"K":1792,"graph_ms":0.008263999596238136,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":2,"N":4096,"K":1792,"graph_ms":0.005667999852448702,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":128,"K":512,"graph_ms":0.003050239980220795,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":128,"K":512,"graph_ms":0.0027768000960350036,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":128,"K":1792,"graph_ms":0.004662777138589251,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":128,"K":1792,"graph_ms":0.004196611294059254,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":256,"K":512,"graph_ms":0.0030796799063682557,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":256,"K":512,"graph_ms":0.0028116801381111146,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":256,"K":1792,"graph_ms":0.004932730612547501,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":256,"K":1792,"graph_ms":0.004492243476535963,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":512,"K":512,"graph_ms":0.0031670400500297545,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":512,"K":512,"graph_ms":0.002820799946784973,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":512,"K":1792,"graph_ms":0.005051034277883069,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":512,"K":1792,"graph_ms":0.004598068779912488,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":768,"K":512,"graph_ms":0.0031880596235616884,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":768,"K":512,"graph_ms":0.002775880605427187,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":768,"K":1792,"graph_ms":0.005180718042911627,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":768,"K":1792,"graph_ms":0.004606358897991669,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":1024,"K":512,"graph_ms":0.0032150399684906005,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":1024,"K":512,"graph_ms":0.0027852800488471986,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":1024,"K":1792,"graph_ms":0.005309792942014234,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":1024,"K":1792,"graph_ms":0.004645517160152567,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":1536,"K":512,"graph_ms":0.0033408954961976008,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":1536,"K":512,"graph_ms":0.0028317612943364614,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":1536,"K":1792,"graph_ms":0.005623999983072281,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":1536,"K":1792,"graph_ms":0.004766400158405304,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":2048,"K":512,"graph_ms":0.0035366401076316833,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":2048,"K":512,"graph_ms":0.0028659200668334963,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":2048,"K":1792,"graph_ms":0.006054399907588959,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":2048,"K":1792,"graph_ms":0.004878933231035869,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":4096,"K":512,"graph_ms":0.004267520010471344,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":4096,"K":512,"graph_ms":0.003110400140285492,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":4096,"K":1792,"graph_ms":0.008179999887943268,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":4,"N":4096,"K":1792,"graph_ms":0.0056039998307824135,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":128,"K":512,"graph_ms":0.002984040081501007,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":128,"K":512,"graph_ms":0.002617439925670624,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":128,"K":1792,"graph_ms":0.0046711613517661284,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":128,"K":1792,"graph_ms":0.0042086287877445136,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":256,"K":512,"graph_ms":0.0030818399786949158,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":256,"K":512,"graph_ms":0.0028096801042556763,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":256,"K":1792,"graph_ms":0.0049330089403235395,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":256,"K":1792,"graph_ms":0.004485843492590863,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":512,"K":512,"graph_ms":0.0031396800279617307,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":512,"K":512,"graph_ms":0.002744320034980774,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":512,"K":1792,"graph_ms":0.005072551554646985,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":512,"K":1792,"graph_ms":0.004541241403283744,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":768,"K":512,"graph_ms":0.0031863880246432857,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":768,"K":512,"graph_ms":0.002776358109801563,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":768,"K":1792,"graph_ms":0.005185641157321441,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":768,"K":1792,"graph_ms":0.004592410264871059,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":1024,"K":512,"graph_ms":0.0032153600454330445,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":1024,"K":512,"graph_ms":0.0027961599826812743,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":1024,"K":1792,"graph_ms":0.0053307588758139774,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":1024,"K":1792,"graph_ms":0.004665379380357677,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":1536,"K":512,"graph_ms":0.0033442389164397967,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":1536,"K":512,"graph_ms":0.0028417911102522667,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":1536,"K":1792,"graph_ms":0.00565119981765747,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":1536,"K":1792,"graph_ms":0.004806400090456009,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":2048,"K":512,"graph_ms":0.0035302400588989257,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":2048,"K":512,"graph_ms":0.002861439883708954,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":2048,"K":1792,"graph_ms":0.006007466713587443,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":2048,"K":1792,"graph_ms":0.0048767998814582825,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":4096,"K":512,"graph_ms":0.00427264004945755,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":4096,"K":512,"graph_ms":0.003119359910488129,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":4096,"K":1792,"graph_ms":0.008303999900817871,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":8,"N":4096,"K":1792,"graph_ms":0.005396000109612942,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":128,"K":512,"graph_ms":0.0030366000533103943,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":128,"K":512,"graph_ms":0.002659200131893158,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":128,"K":1792,"graph_ms":0.004771912462326116,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":128,"K":1792,"graph_ms":0.00428255025996912,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":256,"K":512,"graph_ms":0.003134399950504303,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":256,"K":512,"graph_ms":0.0027323201298713683,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":256,"K":1792,"graph_ms":0.005001739315364672,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":256,"K":1792,"graph_ms":0.00447026076524154,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":512,"K":512,"graph_ms":0.003176479935646057,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":512,"K":512,"graph_ms":0.0027670401334762575,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":512,"K":1792,"graph_ms":0.005106207111786152,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":512,"K":1792,"graph_ms":0.004555586083181973,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":768,"K":512,"graph_ms":0.0032174329259502354,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":768,"K":512,"graph_ms":0.00279832842634685,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":768,"K":1792,"graph_ms":0.005190564271731255,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":768,"K":1792,"graph_ms":0.0046186664929756755,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":1024,"K":512,"graph_ms":0.0032460799813270567,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":1024,"K":512,"graph_ms":0.0028166401386260985,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":1024,"K":1792,"graph_ms":0.005309792942014234,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":1024,"K":1792,"graph_ms":0.004679724060255906,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":1536,"K":512,"graph_ms":0.0033662090105796927,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":1536,"K":512,"graph_ms":0.002850387968234162,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":1536,"K":1792,"graph_ms":0.005644800141453743,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":1536,"K":1792,"graph_ms":0.004795200005173683,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":2048,"K":512,"graph_ms":0.0035712000727653502,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":2048,"K":512,"graph_ms":0.0028915199637413024,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":2048,"K":1792,"graph_ms":0.006009600063165029,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":2048,"K":1792,"graph_ms":0.0049109334746996565,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":4096,"K":512,"graph_ms":0.0042982399463653564,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":4096,"K":512,"graph_ms":0.0031564798951148987,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":4096,"K":1792,"graph_ms":0.0083600003272295,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":16,"N":4096,"K":1792,"graph_ms":0.005336000118404627,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":128,"K":512,"graph_ms":0.003083600103855133,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":128,"K":512,"graph_ms":0.00271012008190155,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":128,"K":1792,"graph_ms":0.00494462902368937,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":128,"K":1792,"graph_ms":0.004431091541806684,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":256,"K":512,"graph_ms":0.003137679994106293,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":256,"K":512,"graph_ms":0.002732720077037811,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":256,"K":1792,"graph_ms":0.005013982627702796,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":256,"K":1792,"graph_ms":0.004486400148142939,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":512,"K":512,"graph_ms":0.0031884801387786865,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":512,"K":512,"graph_ms":0.002767679989337921,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":512,"K":1792,"graph_ms":0.0051271725317527505,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":512,"K":1792,"graph_ms":0.00455227597006436,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":768,"K":512,"graph_ms":0.003216238831406209,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":768,"K":512,"graph_ms":0.0027940297749505113,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":768,"K":1792,"graph_ms":0.005214359133671491,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":768,"K":1792,"graph_ms":0.004619487203084505,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":1024,"K":512,"graph_ms":0.0032473599910736086,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":1024,"K":512,"graph_ms":0.0028089600801467895,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":1024,"K":1792,"graph_ms":0.005319724309033361,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":1024,"K":1792,"graph_ms":0.00466096555364543,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":1536,"K":512,"graph_ms":0.0033943879960188226,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":1536,"K":512,"graph_ms":0.002896716345602007,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":1536,"K":1792,"graph_ms":0.005684800073504448,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":1536,"K":1792,"graph_ms":0.004825599864125252,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":2048,"K":512,"graph_ms":0.003588480055332184,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":2048,"K":512,"graph_ms":0.0029555198550224302,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":2048,"K":1792,"graph_ms":0.006080000102519989,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":2048,"K":1792,"graph_ms":0.005043200155099233,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":4096,"K":512,"graph_ms":0.004296959936618805,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":4096,"K":512,"graph_ms":0.003199999928474426,"weight_residency":"warm","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":4096,"K":1792,"graph_ms":0.008364000357687473,"weight_residency":"rotation","b_layout":"NK_transpose"}
+{"probe":"gemm","lib":"cublas","M":32,"N":4096,"K":1792,"graph_ms":0.005487999878823757,"weight_residency":"warm","b_layout":"NK_transpose"}

@@ -17,8 +17,12 @@ def _read_roots(data):
 def graph_to_json(g):
     from autokernel.search.export import layout_to_json
     ex = g.extraction
+    init = (getattr(g, "meta", None) or {}).get("int_init", {})
+    init = {t: init[t] for t in g.inputs if t in init}
     return dict(
         name=g.name, mesh=g.mesh.dims,
+        **({"numerics_version": g.numerics_version} if g.numerics_version else {}),
+        **({"int_init": init} if init else {}),
         axes=[dict(name=a.name, size=a.size, parts=a.parts, flags=sorted(a.flags), sum_of=a.sum_of) for a in g.axes.values()],
         tensors=[asdict(t) for t in g.tensors.values()],
         params=[dict(param=p.param, resident=layout_to_json(p.resident), flat=p.flat, master_dtype=p.master_dtype,
@@ -38,8 +42,16 @@ def graph_from_json(base, data):
     if tuple(tuple(d) for d in data["mesh"]) != base.mesh.dims:
         raise ValueError("constructed extraction graph has a different mesh")
     g = Graph(data["name"], base.mesh)
+    g.numerics_version = data.get("numerics_version", 0)
+    if g.numerics_version not in (0, 1):
+        raise ValueError(f"unsupported numeric semantics version {g.numerics_version}")
     if hasattr(base, "meta"):
         g.meta = base.meta
+    if "int_init" in data:
+        meta = getattr(g, "meta", None) or {}
+        g.meta = dict(meta, int_init={**meta.get("int_init", {}), **data["int_init"]})
+    if hasattr(base, "step_inputs"):
+        g.step_inputs = base.step_inputs
     g.axes = {a["name"]: Axis(a["name"], a["size"], tuple(a["parts"]), frozenset(a["flags"]), tuple(a["sum_of"]))
               for a in data["axes"]}
     g.tensors = {t["name"]: Tensor(t["name"], tuple(t["axes"]), t["dtype"], t["role"]) for t in data["tensors"]}

@@ -283,12 +283,27 @@ def _check_library_folds(g, op, sp, site):
                 raise Illegal(f"{op.name}: {o} is not a bare sum over {ax} (needs a generated kernel)")
 
 
+def _prune_neighbor_fetches(fetch, sp):
+    """Keep a masked step's input only if a later hop needs it."""
+    needed = set()
+    for rank, step in sorted(fetch, key=lambda pair: pair[1], reverse=True):
+        pieces = fetch[rank, step]
+        if (rank, step) in sp.skip:
+            pieces = [p for p in pieces if (rank, step, p.tensor) in needed]
+            fetch[rank, step] = pieces
+        # The first transfer reads from the home shard. Every later hop reads the
+        # previous holder's copy of the same chunk, received one rotation earlier.
+        if step >= 2 * sp.chunks:
+            needed.update((p.src[0], step - sp.chunks, p.tensor) for p in pieces)
+
+
 def derive_program(g: Graph, op, tl: Tiling = None, real=None, sp: StepPlan = None) -> StepProgram:
     """the step program of a serial tiling under its step realization: per rank and step the visiting blocks fetched
     (from the owner or the previous holder) and the rule-3 partials delivered (to the block owner or the next unit)"""
+    from autokernel.mesh.frag import LAMPORT_IMPLS
     from autokernel.mesh.transfer import Transfer, derive_transfer
     if isinstance(op, Transfer):
-        if tl is not None or sp is not None or real is None or real.kind not in ("ident", "lib", "async", "lamport_ag"):
+        if tl is not None or sp is not None or real is None or real.kind not in ("ident", "lib", "async", *LAMPORT_IMPLS):
             raise Illegal("ordinary transfer program requires its selected transfer realization")
         tr = op
         steps = {}
@@ -296,10 +311,12 @@ def derive_program(g: Graph, op, tl: Tiling = None, real=None, sp: StepPlan = No
         mover = "nccl" if group else "ce"
         # An alias owns no copy, including when its rows are assigned by a routing index.
         alias = real.kind == "ident" and tr.pattern == "identity"
-        lamport = real.kind == "lamport_ag"
+        lamport = real.kind in LAMPORT_IMPLS
         if lamport:
-            if tr.pattern != "all_gather":
-                raise Illegal(f"{tr.tensor}: Lamport exchange requires an all-gather")
+            lse = bool(tr.merge_dims) and tr.merge == "lse"
+            if not {"lamport_ag": tr.pattern == "all_gather", "lamport_a2a": tr.pattern == "all_to_all",
+                    "lamport_merge": lse}[real.kind]:
+                raise Illegal(f"{tr.tensor}: {real.kind} does not realize {tr.pattern}")
             mover = "kernel_store"
         stat = None
         if tr.merge_dims and tr.merge == "lse":
@@ -322,14 +339,18 @@ def derive_program(g: Graph, op, tl: Tiling = None, real=None, sp: StepPlan = No
             if stat is not None:
                 stats = []
                 for piece in fetch:
-                    region = tuple((a, ranges) for a, ranges in piece.region if a in g.tensors[stat].axes)
+                    # in the statistic's own axis order (it may differ from the value's, partial.stat_dims)
+                    region = tuple((a, dict(piece.region)[a]) for a in g.tensors[stat].axes)
                     stats.append(Piece(stat, piece.src, rank, nbytes(g, stat, region), "lse", region, mover))
                 fetch.extend(stats)
             steps[rank] = (Step(0, tuple(fetch)),)
         return StepProgram("exchange", 1, steps, tensor=tr.tensor, group=group)
     sp = sp or derive_steps(g, op, tl)
     route, site = real.route, real.merge_site or "collective"
-    if route not in ("owner", "neighbor") or (route == "neighbor" and (sp.chunks != 1 or not sp.arrive)):
+    # The inbound slots retain each chunk until its next hop (s + chunks).
+    # Multi-chunk neighbor schedules here use the ordinary per-rank state and no traveling output.
+    if route not in ("owner", "neighbor") or (route == "neighbor" and
+            (not sp.arrive or (sp.chunks != 1 and site == "carry"))):
         raise Illegal(f"{op.name}: unsupported serial route {route} with {sp.chunks} chunks and inputs {sp.arrive}")
     if site not in ("collective", "owner_acc", "carry"):
         raise Illegal(f"{op.name}: unsupported serial merge site {site}")
@@ -346,6 +367,8 @@ def derive_program(g: Graph, op, tl: Tiling = None, real=None, sp: StepPlan = No
                         or sources[0].src not in g.mesh.group(r, sp.along)):
                     raise Illegal(f"{op.name} {t} step {s}: rank {r} needs one source for the entire visiting block")
                 fetch.setdefault((r, s), []).append(Piece(t, (sources[0].src,), r, nbytes(g, t, region), region=region))
+    if route == "neighbor" and site == "collective" and sp.skip:
+        _prune_neighbor_fetches(fetch, sp)
     partial = [o for o, rr in sp.out_rule.items() if rr == "partial"]
     block = {}
     if partial and site in ("owner_acc", "carry"):

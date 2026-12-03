@@ -4,11 +4,11 @@ from __future__ import annotations
 import math
 
 from autokernel.mesh.ir import Illegal, Unsupported
-from autokernel.kernel.expr import Binary, Concat, Const, Mask, Restrict, Tensor, Unary, exp, inv, log, neg, rmax, rsqrt, rsum, sigmoid, tanh
+from autokernel.kernel.expr import Cast, FLOAT_DTYPES, Binary, Concat, Const, Mask, Restrict, Tensor, Unary, exp, inv, log, neg, rmax, rsqrt, rsum, sigmoid, tanh
 
 EPS = 1e-6
 ADAM = dict(lr=1e-3, betas=(0.9, 0.95), eps=1e-8)
-_POINTWISE_UNARY = ("exp", "log", "sqrt", "rsqrt", "sigmoid", "tanh")
+_POINTWISE_UNARY = ("exp", "log", "sqrt", "rsqrt", "sigmoid", "tanh", "relu", "erf", "cos", "sin")
 
 def _leaf_axes(g, t, op=None):
     ren = op.spec.get("rename", {}).get(t, {}) if op is not None else {}
@@ -52,6 +52,9 @@ def _rename_op_tensors(op, names):
             spec[field] = {name(t): v for t, v in spec[field].items()}
     if "stats" in spec:
         spec["stats"] = tuple(map(name, spec["stats"]))
+    if "expr" in spec:              # (fn expr: the stored expression's tensor leaves)
+        spec["expr"] = dict(spec["expr"], nodes=[dict(n, name=name(n["name"])) if n["k"] == "T" else n
+                                                for n in spec["expr"]["nodes"]])
     return replace(op, inputs=tuple(map(name, op.inputs)), outputs=tuple(map(name, op.outputs)),
                    linear_in=tuple(map(name, op.linear_in)), spec=spec, roots=roots, stats=stats)
 
@@ -80,15 +83,27 @@ def _tensor_sum_inputs(op):
     return tuple(inputs)
 
 
+def accepts_sum_partial(g, op, t):
+    """An explicit conversion is a reduction boundary, including when loaded from a plan."""
+    from autokernel.kernel.expr import walk
+    if any(isinstance(node, Cast) for node in walk(op.roots.values())):
+        return False
+    if g.numerics_version:
+        return op.kind == "elementwise" and op.spec.get("fn") in ("copy", "restrict") and all(
+            g.tensors[o].dtype == g.tensors[t].dtype for o in op.outputs)
+    return True
+
+
 def linear_inputs(g, op):
     """Inputs that can carry deferred sum partials, jointly for tensor sums and individually otherwise."""
     from autokernel.kernel.expr import Reduce, children, walk
     additive = _tensor_sum_inputs(op)
     if additive:
-        return tuple(name for name in op.inputs if name in additive and not g.tensors[name].dtype.startswith("int"))
+        return tuple(name for name in op.inputs if name in additive and not g.tensors[name].dtype.startswith("int")
+                     and accepts_sum_partial(g, op, name))
     out = []
     for name in op.inputs:
-        if g.tensors[name].dtype.startswith("int"):
+        if g.tensors[name].dtype.startswith("int") or not accepts_sum_partial(g, op, name):
             continue
         degree = {}
         for node in walk(op.roots.values()):
@@ -122,10 +137,19 @@ def linear_inputs(g, op):
     return tuple(out)
 
 
+def _points_of_size_one(g, op, e):
+    """e, whose Concat components missing from their values (point components, kernel/expr) have size 1"""
+    from autokernel.kernel.expr import axes_of, walk
+    for node in walk(e):
+        if isinstance(node, Concat) and any(p not in axes_of(x) and g.axes[p].size != 1 for p, x in node.parts):
+            raise Illegal(f"{op.name}: a concat component of size > 1 that its value does not carry")
+    return e
+
+
 def expr_of(g, op):
     """Return output roots and statistics in global named axes, including optimizer-state outputs."""
-    if op.kind in ("grouped_einsum", "gather", "scatter"):
-        return {}, {}              # indexed/ragged leaves retain their existing declared contract
+    if op.kind in ("grouped_einsum", "gather", "scatter", "local_map") or op.spec.get("position_mask"):
+        return {}, {}              # indexed/ragged leaves and opaque local functions retain their declared contract
     sizes = {a: ax.size for a, ax in g.axes.items() if not ax.parts}
     args = {t: Tensor(t, _leaf_axes(g, t, op)) for t in op.inputs}
     env, st = {}, {}
@@ -177,9 +201,17 @@ def expr_of(g, op):
             c = rsum(r, gd * xx) * Const(1.0 / sizes[r])
             env[op.outputs[0]] = rstd * gd - xx * (rstd * rstd * rstd) * c
             return env, st
+        # a row normalization over a product axis (a traced q / k norm across the heads, stored as one dimension):
+        # the mean over all its parts
+        parts = g.axes[r].parts if r in g.axes and g.axes[r].parts else (r,)
+
+        def rsum_all(e):
+            for p in parts:
+                e = rsum(p, e)
+            return e
         if fn == "rmsnorm":
-            E = sizes[r]
-            rstd = rsqrt(rsum(r, x * x) * Const(1.0 / E) + Const(EPS))
+            E = math.prod(sizes[p] for p in parts)
+            rstd = rsqrt(rsum_all(x * x) * Const(1.0 / E) + Const(float(op.spec.get("eps", EPS))))
             y = x * rstd
             if len(op.inputs) > 1:
                 y = y * args[op.inputs[1]]
@@ -187,6 +219,18 @@ def expr_of(g, op):
             if len(op.outputs) > 1:
                 env[op.outputs[1]] = rstd
                 st[op.outputs[1]] = rstd
+        elif fn == "layernorm":
+            # y = (x - mean) rstd [* gain] [+ bias], mean = sum_r x / E, rstd = 1 / sqrt(sum_r (x - mean)^2 / E + eps);
+            # the inputs after x: the gain if spec gain, then the bias if spec bias
+            E = math.prod(sizes[p] for p in parts)
+            xc = x - rsum_all(x) * Const(1.0 / E)
+            y = xc * rsqrt(rsum_all(xc * xc) * Const(1.0 / E) + Const(float(op.spec.get("eps", EPS))))
+            rest = [args[t] for t in op.inputs[1:]]
+            if op.spec.get("gain"):
+                y = y * rest.pop(0)
+            if op.spec.get("bias"):
+                y = y + rest.pop(0)
+            env[op.outputs[0]] = y
         else:
             raise Illegal(f"rowwise {fn} not lowered")
     elif op.kind == "elementwise" and op.spec.get("fn") == "adam":
@@ -221,7 +265,7 @@ def expr_of(g, op):
             parts = g.axes[axis].sum_of
             if not parts or len(parts) != len(a):
                 raise Illegal(f"{op.name}: concat inputs must match the declared direct-sum components")
-            e = Concat(axis, tuple(zip(parts, a)))
+            e = _points_of_size_one(g, op, Concat(axis, tuple(zip(parts, a))))
         elif fn == "restrict":
             axis, part = op.spec["axis"], op.spec["part"]
             parts = g.axes[axis].sum_of
@@ -244,13 +288,32 @@ def expr_of(g, op):
         elif fn == "neg":
             e = neg(a[0])
         elif fn == "copy":
-            e = a[0]
+            src, dst = (g.tensors[t].dtype for t in (op.inputs[0], op.outputs[0]))
+            e = Cast(a[0], src, dst) if g.numerics_version and src != dst and src in FLOAT_DTYPES and dst in FLOAT_DTYPES else a[0]
         elif fn == "silu":
             e = Unary("silu", a[0])
         elif fn == "silu_mul":
             e = Unary("silu", a[0]) * a[1]
         elif fn == "scale":
             e = a[0] * Const(op.spec.get("c", 1.0))
+        elif fn == "addc":
+            e = a[0] + Const(float(op.spec["c"]))
+        elif fn == "gelu":
+            # tanh: 0.5 x (1 + tanh(sqrt(2 / pi) (x + 0.044715 x^3))); none: 0.5 x (1 + erf(x / sqrt(2)))
+            x = a[0]
+            if op.spec.get("approximate", "none") == "tanh":
+                t = tanh(Const(math.sqrt(2.0 / math.pi)) * (x + Const(0.044715) * (x * x * x)))
+            else:
+                t = Unary("erf", x * Const(1.0 / math.sqrt(2.0)))
+            e = Const(0.5) * x * (Const(1.0) + t)
+        elif fn == "expr":
+            # a chain of elementwise ops as one (workloads/aten.py canonicalization): its expression over the inputs'
+            # leaf axes, as kernel/expr.to_json wrote it
+            from autokernel.kernel.expr import from_json, walk
+            e = from_json(op.spec["expr"])[0]
+            if any(isinstance(n, Tensor) and n.name not in op.inputs for n in walk(e)):
+                raise Illegal(f"{op.name}: expression reads a tensor that is not an input")
+            e = _points_of_size_one(g, op, e)
         elif fn == "mul":
             e = a[0]
             for b in a[1:]:
@@ -333,8 +396,12 @@ def expr_of(g, op):
         if op.spec.get("causal", False):
             s_ = Mask(s_, qax, kax)
         P = exp(s_ - L)
-        dP = rsum(d, do * v)
-        D = rsum(d, do * o_)
+        # the value head dimension: V's axes that the scores do not carry (d itself when V shares the q.k head
+        # dimension; MLA's value width v when it differs)
+        p_axes = (set(qa) | set(ka)) - {d}
+        vd = [a for a in _leaf_axes(g, op.inputs[2], op) if a not in p_axes]
+        dP = rsum_many(vd, do * v)
+        D = rsum_many(vd, do * o_)
         dS = P * (dP - D)
         extra = [a for a in qa if a not in ka and a != qax]
         dq_t, dk_t, dv_t = op.outputs

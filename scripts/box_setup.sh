@@ -13,7 +13,7 @@ command -v uv || curl -LsSf https://astral.sh/uv/install.sh | sh
 PY=~/ak_env/bin/python
 TORCH_INDEX=${TORCH_INDEX:-https://download.pytorch.org/whl/cu132}
 $PY -c "import torch" 2>/dev/null || uv pip install --python $PY torch --index-url $TORCH_INDEX
-uv pip install --python $PY numpy ninja packaging setuptools wheel psutil
+uv pip install --python $PY numpy ninja packaging setuptools wheel psutil pytest
 $PY -c "import flashinfer" 2>/dev/null || uv pip install --python $PY flashinfer-python
 [ -d ~/cutlass ] || git clone -q --depth 1 --branch v3.9.2 https://github.com/NVIDIA/cutlass.git ~/cutlass
 $PY -c "import torch, flashinfer; print('ENV', torch.__version__, torch.version.cuda, flashinfer.__version__, torch.cuda.device_count(), torch.backends.cudnn.version())"
@@ -32,5 +32,6 @@ if ! $PY -c "import flash_attn_interface" 2>/dev/null; then
   done
   $PY -m pip install --no-build-isolation -v . > ~/fa3_build.log 2>&1 && echo FA3_DONE || echo FA3_FAILED
 fi
-$PY -c "import flash_attn_interface; print('FA3 ok')" && echo FA3_OK
+cd ~                                  # (in hopper/ the source flash_attn_3/, without _C, shadows the installed package)
+$PY -c "import flash_attn_interface; print('FA3 ok')" && echo FA3_OK || echo FA3_FAILED
 echo SETUP_DONE

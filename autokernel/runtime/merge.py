@@ -1,7 +1,8 @@
 """Host execution of contract merges with declared scratch and named-axis state fields.
 
-Normalized library outputs are lifted to raw fields, folded and finalized. Older serial plans without a saved
-contract retain their Triton merge leaf for (B,H,S,D) outputs and (B,H,S,1) log-normalizers.
+Normalized library outputs are lifted to raw fields, folded and finalized: on CUDA operands the fused kernel covers
+(_device_merge) by one kernel printed from codegen/fold.py, otherwise by the host backend. Older serial plans without a
+saved contract retain their Triton merge leaf for (B,H,S,D) outputs and (B,H,S,1) log-normalizers.
 """
 from __future__ import annotations
 
@@ -161,13 +162,172 @@ def merge_fields(contract, left, right, axes, workspace):
         left[a.name].add_(right[a.name])
 
 
+_VALUE_TYPES = {torch.float32: 0, torch.bfloat16: 1, torch.float16: 2}
+_MAX_ROW_DIMS = 8
+_MERGE_KERNELS = {}
+
+
+def _merge_source(g, name):
+    """CUDA source of the normalized merge for exponential base g, its fold expressions printed by codegen/fold.py.
+    Per statistic element: both finalized leaves lifted to raw fields (max = the statistic in g's units, denominator 1,
+    every field 0 where its max is -inf), merged, finalized (value / denominator, max + log denominator; -inf when the
+    denominator is 0) -- the host backend's steps.  A warp (or one thread, lanes = 1) per statistic element."""
+    import math
+    from autokernel.codegen.fold import guard_expr, merge_max_stmts, merge_sum_stmt
+    lift = f" * (float){1 / math.log(2.0)!r}" if g == "exp2" else ""
+    drop = f" * (float){math.log(2.0)!r}" if g == "exp2" else ""
+    merge_max = "\n  ".join(merge_max_stmts("m", "mr", "sl", "sr", g))
+    return f"""#include <cuda_bf16.h>
+#include <cuda_fp16.h>
+#include <math.h>
+
+struct AkMerge {{
+  float* lacc; const float* l; float* oacc; const void* o;
+  long long rows, inner, inner_acc, inner_val;
+  int lanes, nd;
+  long long size[{_MAX_ROW_DIMS}], st[4][{_MAX_ROW_DIMS}];   // per row dim: size, strides of lacc, l, oacc, o
+}};
+
+template <typename V>
+__global__ void __launch_bounds__(256) {name}_k(const __grid_constant__ AkMerge a) {{
+  const long long t = (long long)blockIdx.x * blockDim.x + threadIdx.x, r = t / a.lanes;
+  const int lane = (int)(t % a.lanes);
+  if (r >= a.rows) return;
+  long long rem = r, off[4] = {{0, 0, 0, 0}};
+  for (int d = a.nd - 1; d >= 0; --d) {{
+    const long long c = rem % a.size[d];
+    rem /= a.size[d];
+    for (int k = 0; k < 4; ++k) off[k] += c * a.st[k][d];
+  }}
+  const float ml = a.lacc[off[0]]{lift}, mr = a.l[off[1]]{lift};
+  float m = ml, sl, sr;
+  {merge_max}
+  float s = {guard_expr("1.f", "ml")}, sv = {guard_expr("1.f", "mr")};
+  {merge_sum_stmt("s", "sv", "sl", "sr")}
+  float* oa = a.oacc + off[2];
+  const V* ob = (const V*)a.o + off[3];
+  for (long long q = lane; q < a.inner; q += a.lanes) {{
+    float v = {guard_expr("oa[q * a.inner_acc]", "ml")}, w = {guard_expr("static_cast<float>(ob[q * a.inner_val])", "mr")};
+    {merge_sum_stmt("v", "w", "sl", "sr")}
+    oa[q * a.inner_acc] = v / (s == 0.f ? 1.f : s);
+  }}
+  if (a.lanes > 1) __syncwarp();
+  if (lane == 0) a.lacc[off[0]] = s == 0.f ? -INFINITY : m{drop} + logf(s);
+}}
+
+extern "C" __attribute__((visibility("default"))) int {name}_launch(const unsigned long long* ptrs, const long long* geom,
+                                                                   int vtype, unsigned long long stream) {{
+  AkMerge a;
+  a.lacc = (float*)ptrs[0]; a.l = (const float*)ptrs[1]; a.oacc = (float*)ptrs[2]; a.o = (const void*)ptrs[3];
+  a.rows = geom[0]; a.inner = geom[1]; a.inner_acc = geom[2]; a.inner_val = geom[3];
+  a.lanes = (int)geom[4]; a.nd = (int)geom[5];
+  if (a.nd > {_MAX_ROW_DIMS}) return (int)cudaErrorInvalidValue;
+  for (int d = 0; d < a.nd; ++d) {{
+    a.size[d] = geom[6 + 5 * d];
+    for (int k = 0; k < 4; ++k) a.st[k][d] = geom[7 + 5 * d + k];
+  }}
+  const long long threads = a.rows * a.lanes;
+  if (threads == 0) return 0;
+  const dim3 grid((unsigned)((threads + 255) / 256));
+  const cudaStream_t s = (cudaStream_t)stream;
+  if (vtype == 0) {name}_k<float><<<grid, 256, 0, s>>>(a);
+  else if (vtype == 1) {name}_k<__nv_bfloat16><<<grid, 256, 0, s>>>(a);
+  else if (vtype == 2) {name}_k<__half><<<grid, 256, 0, s>>>(a);
+  else return (int)cudaErrorInvalidValue;
+  return (int)cudaGetLastError();
+}}
+"""
+
+
+def _merge_kernel(g):
+    """the launch entry of the normalized merge for base g, built once per process (codegen/build.compile_so)"""
+    launch = _MERGE_KERNELS.get(g)
+    if launch is None:
+        import ctypes
+        import hashlib
+        import os
+        from autokernel.codegen.build import compile_so
+        from autokernel.codegen.locations import GEN
+        name = f"ak_merge_{g}"
+        src = _merge_source(g, name)
+        os.makedirs(GEN, exist_ok=True)
+        path = os.path.join(GEN, f"{name}_{hashlib.sha1(src.encode()).hexdigest()[:12]}.cu")
+        if not os.path.exists(path):
+            tmp = f"{path}.{os.getpid()}.tmp"          # ranks write the same source at once
+            with open(tmp, "w") as out:
+                out.write(src)
+            os.replace(tmp, path)
+        launch = getattr(ctypes.CDLL(compile_so(path)), f"{name}_launch")
+        launch.argtypes = [ctypes.POINTER(ctypes.c_ulonglong), ctypes.POINTER(ctypes.c_longlong), ctypes.c_int,
+                           ctypes.c_ulonglong]
+        launch.restype = ctypes.c_int
+        _MERGE_KERNELS[g] = launch
+    return launch
+
+
+def _collapse(dims):
+    """(size, strides) dims without size-1 dims, a dim folded into its outer neighbour where every stride is row-major"""
+    out = []
+    for n, strides in dims:
+        if n == 1:
+            continue
+        if out and all(a == b * n for a, b in zip(out[-1][1], strides)):
+            out[-1] = (out[-1][0] * n, strides)
+        else:
+            out.append((n, strides))
+    return out
+
+
+def _device_merge(g, l_acc, l, o_acc=None, o=None, pos=()):
+    """The normalized merge (o_acc, l_acc) <- (o, l) as one fused kernel.  It covers CUDA operands on one sm_90 device (the
+    target of codegen/build.compile_so) with fp32 statistics and accumulator, a fp32 / bf16 / fp16 value broadcastable to
+    the accumulator, statistic dim i the value's dim pos[i] (equal sizes), the value's remaining dims collapsing to at most
+    one and at most _MAX_ROW_DIMS collapsed statistic dims, and no broadcast (stride-0) dim in a written operand.  False
+    (nothing written) otherwise: the host backend runs."""
+    import ctypes
+    import math
+    written, read = ((l_acc,), (l,)) if o_acc is None else ((l_acc, o_acc), (l, o))
+    if (not l_acc.is_cuda or torch.cuda.get_device_capability(l_acc.device) != (9, 0)
+            or any(t.device != l_acc.device for t in (*written, *read))
+            or any(t.dtype != torch.float32 for t in (*written, l)) or (o is not None and o.dtype not in _VALUE_TYPES)
+            or any(st == 0 and n > 1 for t in written for n, st in zip(t.shape, t.stride()))):
+        return False
+    l = l.expand(l_acc.shape)
+    if o_acc is None:
+        rows = [(n, (l_acc.stride(i), l.stride(i), 0, 0)) for i, n in enumerate(l_acc.shape)]
+        inner = []
+    else:
+        if (len(pos) != l_acc.dim() or len(set(pos)) != len(pos)
+                or [o_acc.shape[p] if 0 <= p < o_acc.dim() else None for p in pos] != list(l_acc.shape)):
+            return False
+        o = o.expand(o_acc.shape)
+        rows = [(n, (l_acc.stride(i), l.stride(i), o_acc.stride(p), o.stride(p)))
+                for i, (n, p) in enumerate(zip(l_acc.shape, pos))]
+        inner = _collapse([(n, (o_acc.stride(d), o.stride(d))) for d, n in enumerate(o_acc.shape) if d not in pos])
+    rows = _collapse(rows)
+    if len(rows) > _MAX_ROW_DIMS or len(inner) > 1:
+        return False
+    n_inner = 0 if o_acc is None else inner[0][0] if inner else 1
+    geom = [math.prod(n for n, _ in rows), n_inner, *(inner[0][1] if inner else (0, 0)), 32 if n_inner >= 32 else 1,
+            len(rows), *(x for n, strides in rows for x in (n, *strides))]
+    ptrs = [l_acc.data_ptr(), l.data_ptr(), 0 if o_acc is None else o_acc.data_ptr(), 0 if o is None else o.data_ptr()]
+    rc = _merge_kernel(g)((ctypes.c_ulonglong * 4)(*ptrs), (ctypes.c_longlong * len(geom))(*geom),
+                          0 if o is None else _VALUE_TYPES[o.dtype], torch.cuda.current_stream().cuda_stream)
+    if rc:
+        raise RuntimeError(f"fused normalized merge launch returned {rc}")
+    return True
+
+
 def _normalized_merge(contract, l_acc, l, workspace, o_acc=None, o=None, pos=()):
-    """Lift finalized leaves to raw contract fields, merge, then finalize back to their public outputs."""
+    """Lift finalized leaves to raw contract fields, merge, then finalize back to their public outputs: the fused kernel
+    where _device_merge covers the operands, else the host backend below (same semantics)."""
     import math
     from autokernel.codegen.fold import normalized_fields
     maximum, denominator, value = normalized_fields(contract)
     if (value is not None) != (o_acc is not None):
         raise ValueError("normalized merge operands differ from the contract's value fields")
+    if _device_merge(denominator.g, l_acc, l, o_acc, o, pos):
+        return
     state = _scratch(workspace, "merge:state", l_acc.shape, l_acc, torch.float32).copy_(l_acc)
     total = _scratch(workspace, "merge:s", l_acc.shape, l_acc, torch.float32).fill_(1)
     incoming = _scratch(workspace, "merge:input", l_acc.shape, l_acc, torch.float32).copy_(l)
@@ -227,8 +387,8 @@ def lse_couple_(o_acc, l_acc, o, l, pos, workspace=None, contract=None):
     total.masked_fill_(empty, 1)
     a.div_(total)
     b.div_(total)
-    shape = [o_acc.shape[d] if d in pos else 1 for d in range(o_acc.dim())]
-    o_acc.mul_(a.reshape(shape))
-    value.copy_(o).nan_to_num_().mul_(b.reshape(shape))
+    dims = tuple(range(o_acc.dim()))
+    o_acc.mul_(_align(a, tuple(pos), dims))
+    value.copy_(o).nan_to_num_().mul_(_align(b, tuple(pos), dims))
     o_acc.add_(value)
     l_acc.copy_(m).add_(total.log_()).masked_fill_(empty, -float("inf"))

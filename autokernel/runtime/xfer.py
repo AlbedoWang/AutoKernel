@@ -15,9 +15,29 @@ import torch.distributed as dist
 
 from autokernel.mesh.ir import Graph, Layout
 from autokernel.mesh.regions import full, owned
-from autokernel.runtime.merge import _scratch, lse_couple_, lse_fold_
+from autokernel.runtime.merge import _align, _scratch, lse_couple_, lse_fold_
 
 _PG = {}
+
+
+def prefetch_l2(it, source):
+    import ctypes
+    import os
+
+    launch = it.gen.get("l2_prefetch")
+    if launch is None:
+        from autokernel.codegen.build import compile_so
+        from autokernel.codegen.locations import SKEL
+
+        launch = ctypes.CDLL(compile_so(os.path.join(SKEL, "ak_l2_prefetch.cu"))).ak_l2_prefetch
+        launch.argtypes = [ctypes.c_uint64] * 3
+        launch.restype = ctypes.c_int
+        it.gen["l2_prefetch"] = launch
+    if not source.is_contiguous():
+        raise ValueError("L2 prefetch requires a contiguous local buffer")
+    rc = launch(source.data_ptr(), source.numel() * source.element_size(), torch.cuda.current_stream().cuda_stream)
+    if rc:
+        raise RuntimeError(f"ak_l2_prefetch returned {rc}")
 
 
 def groups(mesh, rank):
@@ -66,6 +86,18 @@ class RegionCopy:
             o.copy_(v)
         return out
 
+    def view_into(self, x):
+        """the part of x (holding `tile`) that `sub` occupies when it is one contiguous block of sub's shape -- a
+        destination its producer can write in place instead of a dense value put() would copy; else None"""
+        if any(len(rs) != 1 for rs in self.runs):
+            return None
+        v = x
+        for d, ((t_off, ln, s_off),) in enumerate(self.runs):
+            if s_off != 0 or ln != self.shape[d]:
+                return None
+            v = v.narrow(d, t_off, ln)
+        return v if v.is_contiguous() else None
+
     def put(self, x, val, add=False, workspace=None, contract=None):
         """write (add: accumulate; add="lse": log-sum-exp fold) the dense `val` of `sub` into x (which holds `tile`)"""
         for combo in itertools.product(*self.runs):
@@ -99,10 +131,11 @@ def take_region(g, t, x, tile, sub):
 
 
 # ----------------------------------------------------------------------------------------------- transfers
-class _LamportGather:
-    """Bind the one-shot kernel and its persistent exchange workspace."""
+class _LamportExchange:
+    """Bind a one-shot Lamport kernel (all-gather lam_ag, all-to-all lam_a2a, lse merge lam_merge) and its persistent
+    exchange workspace."""
 
-    def __init__(self, it, task, desc):
+    def __init__(self, it, task, desc, impl):
         import ctypes
         import os
 
@@ -114,38 +147,58 @@ class _LamportGather:
         lib = it.gen.get("lam_ag")
         if lib is None:
             from autokernel.codegen.build import compile_so
-            from autokernel.codegen.skeletons.gemm import SKEL
+            from autokernel.codegen.locations import SKEL
             lib = ctypes.CDLL(compile_so(os.path.join(SKEL, "ak_lamport_ag.cu")))
             U_, I_, LL = ctypes.c_ulonglong, ctypes.c_int, ctypes.c_longlong
             lib.ak_lamport_ag.argtypes = [U_, U_, U_, U_, U_, U_, LL, LL, I_, I_, I_, U_]
-            lib.ak_lamport_ag.restype = I_
+            lib.ak_lamport_a2a.argtypes = [U_, U_, U_, U_, U_, U_, LL, LL, LL, LL, LL, LL, LL, I_, I_, I_, U_]
+            lib.ak_lamport_merge.argtypes = [U_, U_, U_, U_, U_, U_, U_, U_, U_, LL, LL, LL, LL, LL, U_, I_, I_, I_, U_]
+            for name in ("ak_lamport_ag", "ak_lamport_a2a", "ak_lamport_merge"):
+                getattr(lib, name).restype = I_
             lib.ak_set_device(it.rank)
             it.gen["lam_ag"] = lib
-        slots, peers, metadata = (a["workspace"][key] for key in ("slots", "peers", "meta"))
-        lb, plb, meta = it.buf[slots], it.buf[peers], it.buf[metadata]
+        ws = a["workspace"]
+        lb, plb, meta = it.buf[ws["slots"]], it.buf[ws["peers"]], it.buf[ws["meta"]]
         lb.view(torch.int16).fill_(-32768)
         for j in range(it.world):
-            plb[j] = lb.data_ptr() if j == it.rank else it.peer_buf[slots][j].data_ptr()
+            plb[j] = lb.data_ptr() if j == it.rank else it.peer_buf[ws["slots"]][j].data_ptr()
+        workspace = [lb.data_ptr()]
+        if impl == "lam_merge":
+            stat = it.buf[a["lse_src"]]
+            if tuple(stat.shape) != desc["stat_shape"] or stat.dtype != torch.float32 or not stat.is_contiguous():
+                raise ValueError(f"{task.id}: Lamport merge requires its constructed contiguous fp32 statistic")
+            llb, pllb = it.buf[ws["lslots"]], it.buf[ws["lpeers"]]
+            llb.view(torch.int32).fill_(-2 ** 31)          # the fp32 sentinel -0.0
+            for j in range(it.world):
+                pllb[j] = llb.data_ptr() if j == it.rank else it.peer_buf[ws["lslots"]][j].data_ptr()
+            workspace.append(llb.data_ptr())
+            workspace += [plb.data_ptr(), pllb.data_ptr()]
+            self.rows = (ctypes.c_longlong * 10)(*desc["rows"])
+            self.geometry = (desc["n"], desc["v"], *desc["src"], ctypes.addressof(self.rows))
+        else:
+            workspace.append(plb.data_ptr())
+            self.geometry = ((desc["outer"], desc["inner"]) if impl == "lam_ag" else (desc["n"], *desc["src"], *desc["dst"]))
         meta.zero_()
         meta[0], meta[1] = it.rank, it.world
         torch.cuda.synchronize()
         dist.barrier()
-        self.launch = lib.ak_lamport_ag
-        self.workspace = (lb.data_ptr(), plb.data_ptr(), it.symm.err.data_ptr(), meta.data_ptr())
-        self.geometry = (desc["outer"], desc["inner"], it.world, desc["grid"], desc["unroll"])
+        self.name = {"lam_ag": "ak_lamport_ag", "lam_a2a": "ak_lamport_a2a", "lam_merge": "ak_lamport_merge"}[impl]
+        self.launch, self.merge = getattr(lib, self.name), impl == "lam_merge"
+        self.workspace = (*workspace, it.symm.err.data_ptr(), meta.data_ptr())
+        self.shape = (it.world, desc["grid"], desc["unroll"])
 
-    def run(self, src, dst):
-        rc = self.launch(src.data_ptr(), dst.data_ptr(), *self.workspace, *self.geometry,
-                         torch.cuda.current_stream().cuda_stream)
+    def run(self, src, dst, lsrc=None):
+        ptrs = (src.data_ptr(), lsrc.data_ptr(), dst.data_ptr()) if self.merge else (src.data_ptr(), dst.data_ptr())
+        rc = self.launch(*ptrs, *self.workspace, *self.geometry, *self.shape, torch.cuda.current_stream().cuda_stream)
         if rc != 0:
-            raise RuntimeError(f"ak_lamport_ag returned {rc}")
+            raise RuntimeError(f"{self.name} returned {rc}")
 
 
 class XferExec:
     """Bind a rank's constructed collective/copy program and its arena workspaces."""
 
     def __init__(self, g: Graph, tr, rank: int, *, spec=None, workspace=None, contract=None):
-        from autokernel.mesh.transfer import execution_spec
+        from autokernel.mesh.transfer import _rank_block_all_to_all, execution_spec
         spec = execution_spec(g, tr, rank) if spec is None else spec
         self.g, self.tr, self.rank, self.workspace = g, tr, rank, workspace
         self.contract = contract
@@ -153,11 +206,18 @@ class XferExec:
         self.pg = groups(g.mesh, rank)[self.G] if self.G else None
         self.embed_off, self.merge, self.lse = spec["embed_off"], spec["merge"], spec["lse"]
         self.couple, self.lib = spec["couple"], spec["lib"]
+        self.rank_blocks = _rank_block_all_to_all(g, tr) if self.lib else None
         self.own = tuple(RegionCopy(spec=rc) for rc in spec["own"]) if spec["own"] else None
         self.parts = tuple(RegionCopy(spec=rc) for rc in spec.get("parts", ()))
         for name in ("send", "recv", "lsend", "lrecv"):
             setattr(self, name, tuple(tuple(RegionCopy(spec=rc) for rc in ps) for ps in spec.get(name, ())))
             setattr(self, name + "_n", list(spec.get(name + "_n", ())))
+        if self.rank_blocks is not None and not self.rank_blocks[2] and workspace is not None:
+            # Non-contiguous sources use the region-wise path with disjoint parts of the same arena buffer.
+            storage = workspace["exchange"].view(-1)
+            send_n, recv_n = sum(self.send_n), sum(self.recv_n)
+            self.workspace = dict(workspace, send=storage.narrow(0, 0, send_n),
+                                  recv=storage.narrow(0, send_n, recv_n))
         if self.couple:
             self.pos, self.broadcast_stat = tuple(spec["pos"]), spec["broadcast_stat"]
             self.acc_shape, self.stat_shape = tuple(spec["acc_shape"]), tuple(spec["stat_shape"])
@@ -179,6 +239,31 @@ class XferExec:
         dist.all_to_all_single(received, packed, recv_n, send_n, group=self.pg)
         return received
 
+    def _exchange_rank_blocks(self, src, dst):
+        send_dim, recv_dim, direct_recv = self.rank_blocks
+        world = len(self.grp)
+        if not direct_recv:
+            if not src.is_contiguous():
+                return False
+            blocks = dst.unflatten(recv_dim, (world, dst.shape[recv_dim] // world)).movedim(recv_dim, 0)
+            wire = _scratch(self.workspace, "exchange", blocks.shape, src)
+            # Match the split-size protocol even if another rank packs a strided input.
+            sizes = [src.numel() // world] * world
+            dist.all_to_all_single(wire.view(-1), src.view(-1), sizes, sizes, group=self.pg)
+            blocks.copy_(wire)
+            return True
+        # Present all destinations, including the local rank, as one strided view.
+        blocks = src.unflatten(send_dim, (world, src.shape[send_dim] // world)).movedim(send_dim, 0)
+        packed = _scratch(self.workspace, "send", blocks.shape, src)
+        packed.copy_(blocks)
+        # Standalone callers can pass an arbitrary destination view. Compiled
+        # transfers bind a dense arena buffer here.
+        wire = dst if dst.is_contiguous() else torch.empty_like(dst, memory_format=torch.contiguous_format)
+        dist.all_to_all_single(wire.view(-1), packed.view(-1), group=self.pg)
+        if wire is not dst:
+            dst.copy_(wire)
+        return True
+
     def run(self, src, dst, lsrc=None):
         tr = self.tr
         if self.embed_off:
@@ -191,23 +276,36 @@ class XferExec:
         if tr.pattern in ("identity", "slice", "embed") or not self.G:
             self.own[0].take(src, out=dst)
             return
+        if self.rank_blocks is not None and self._exchange_rank_blocks(src, dst):
+            return
         if self.lib and tr.pattern == "all_reduce":
             dst.copy_(src)
             dist.all_reduce(dst, op=dist.ReduceOp.MAX if tr.merge == "max" else dist.ReduceOp.SUM, group=self.pg)
             return
         if self.lib and tr.pattern == "all_gather":
-            tmp = _scratch(self.workspace, "exchange", (len(self.grp), *src.shape), src)
             if not src.is_contiguous():
                 src = _scratch(self.workspace, "source", src.shape, src).copy_(src)
+            blocks = _rank_blocks(self.parts, dst, src.shape)
+            if blocks is not None:
+                # the rank parts are dst's consecutive leading blocks: gather in place (no re-pack, as lib_time prices it)
+                dist.all_gather_into_tensor(blocks, src, group=self.pg)
+                return
+            tmp = _scratch(self.workspace, "exchange", (len(self.grp), *src.shape), src)
             dist.all_gather_into_tensor(tmp, src, group=self.pg)
             for j, rc in enumerate(self.parts):
                 rc.put(dst, tmp[j])
             return
         if self.lib and tr.pattern == "reduce_scatter":
+            op = dist.ReduceOp.MAX if tr.merge == "max" else dist.ReduceOp.SUM
+            blocks = _rank_blocks(self.parts, src, dst.shape)
+            if blocks is not None:
+                # the rank parts are src's consecutive leading blocks: scatter from it directly (no re-pack)
+                dist.reduce_scatter_tensor(dst, blocks, op=op, group=self.pg)
+                return
             chunks = _scratch(self.workspace, "exchange", (len(self.grp), *dst.shape), src)
             for j, rc in enumerate(self.parts):
                 rc.take(src, out=chunks[j])
-            dist.reduce_scatter_tensor(dst, chunks, op=dist.ReduceOp.MAX if tr.merge == "max" else dist.ReduceOp.SUM, group=self.pg)
+            dist.reduce_scatter_tensor(dst, chunks, op=op, group=self.pg)
             return
         rbuf = self._exchange(src, self.send, self.send_n, self.recv_n)
         mode = tr.merge if self.merge else False
@@ -240,8 +338,7 @@ class XferExec:
 
         def put(runs, ov, lv):
             if self.broadcast_stat:
-                shape = [ov.shape[d] if d in self.pos else 1 for d in range(ov.dim())]
-                lv = lv.reshape(shape).expand(ov.shape)
+                lv = _align(lv, self.pos, tuple(range(ov.dim()))).expand(ov.shape)
             couple_put(runs, pos, oacc, lacc, ov, lv, self.workspace, self.contract)
         if self.own is not None:
             put(self.own[1].runs, self._take("own", self.own[0], src), self._take("lown", self.lown, lsrc))
@@ -259,6 +356,19 @@ def _numel(shape):
     for s in shape:
         n *= s
     return n
+
+
+def _rank_blocks(parts, x, shape):
+    """x viewed as (len(parts), *shape) when part j is the j-th consecutive contiguous block of x -- the rank-block
+    layout a library all-gather writes / reduce-scatter reads -- else None"""
+    n = _numel(shape)
+    if not x.is_contiguous() or len(parts) * n != x.numel():
+        return None
+    for j, rc in enumerate(parts):
+        v = rc.view_into(x)
+        if v is None or v.numel() != n or v.data_ptr() != x.data_ptr() + j * n * x.element_size():
+            return None
+    return x.view(len(parts), *shape)
 
 
 def local_tile_nd(g: Graph, t: str, fullt: torch.Tensor, lay: Layout, rank: int):

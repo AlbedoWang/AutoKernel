@@ -4,7 +4,7 @@ import math
 
 import torch
 
-from autokernel.kernel.expr import Binary, Concat, Const, Mask, Reduce, Restrict, Tensor, Unary, mul_factors
+from autokernel.kernel.expr import Cast, Binary, Concat, Const, Mask, Reduce, Restrict, Tensor, Unary, mul_factors
 
 
 TORCH_DT = {"bf16": torch.bfloat16, "fp16": torch.float16, "fp32": torch.float32, "int32": torch.int32, "int64": torch.int64}
@@ -21,6 +21,7 @@ def evaluate(g, root, values, output_axes, device="cuda"):
 
 def _evaluate(g, root, read, output_axes, device="cuda"):
     """Evaluate named axes in torch, using einsum for contractions and the caller's operand values."""
+    from autokernel.runtime.lib import _split
     cache, tensors = {}, {}
 
     def align(value, axes, order):
@@ -34,12 +35,11 @@ def _evaluate(g, root, read, output_axes, device="cuda"):
             return cache[node.id]
         if isinstance(node, Tensor):
             if node.name not in tensors:
-                tensor = g.tensors[node.name]
                 value = read(node.name).to(device)
                 if value.is_floating_point():
                     value = value.float()
-                storage = tuple(p for a in tensor.axes for p in g.leaf_axes(a))
-                tensors[node.name] = value.reshape(tuple(g.axes[a].size for a in storage))
+                # leaf sizes from the value itself: a library leaf evaluates a unit's tile, smaller than declared
+                tensors[node.name] = _split(g, node.name, value)
             value, axes = tensors[node.name], node.axes
         elif isinstance(node, Const):
             value, axes = torch.tensor(node.value, dtype=torch.float32, device=device), ()
@@ -72,6 +72,9 @@ def _evaluate(g, root, read, output_axes, device="cuda"):
             value = {"add": torch.add, "sub": torch.sub, "mul": torch.mul, "div": torch.div, "eq": torch.eq}[node.op](a, b)
             if node.op == "eq":
                 value = value.float()
+        elif isinstance(node, Cast):
+            value, axes = rec(node.x)
+            value = value.to(TORCH_DT[node.dst_dtype]).float()
         elif isinstance(node, Unary):
             value, axes = rec(node.x)
             fn = {"inv": torch.reciprocal, "neg": torch.neg, "silu": torch.nn.functional.silu}.get(node.fn)
@@ -82,7 +85,8 @@ def _evaluate(g, root, read, output_axes, device="cuda"):
                 value, ax = rec(child)
                 ax = tuple(node.axis if a == part else a for a in ax)
                 pieces.append((value, ax))
-            axes = tuple(dict.fromkeys(a for _, ax in pieces for a in ax))
+            # (a point component's value lacks the axis: aligned, it is one index of it)
+            axes = tuple(dict.fromkeys((*(a for _, ax in pieces for a in ax), node.axis)))
             pieces = [align(value, ax, axes) for value, ax in pieces]
             shape = [max(value.shape[i] for value in pieces) for i in range(len(axes))]
             pieces = [value.expand([value.shape[i] if axes[i] == node.axis else size for i, size in enumerate(shape)])
@@ -90,8 +94,12 @@ def _evaluate(g, root, read, output_axes, device="cuda"):
             value = torch.cat(pieces, dim=axes.index(node.axis))
         elif isinstance(node, Restrict):
             value, axes = rec(node.x)
-            value = value.narrow(axes.index(node.axis), node.offset, g.axes[node.part].size)
-            axes = tuple(node.part if a == node.axis else a for a in axes)
+            if node.part is None:                  # (a point read: index offset, the axis dropped)
+                value = value.select(axes.index(node.axis), node.offset)
+                axes = tuple(a for a in axes if a != node.axis)
+            else:
+                value = value.narrow(axes.index(node.axis), node.offset, g.axes[node.part].size)
+                axes = tuple(node.part if a == node.axis else a for a in axes)
         elif isinstance(node, Mask):
             value, ax = rec(node.x)
             axes = tuple(dict.fromkeys((*ax, node.row_axis, node.col_axis)))

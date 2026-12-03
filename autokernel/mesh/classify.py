@@ -1,9 +1,10 @@
 """Structural library matches. Stored expressions remain authoritative for unmatched/generated operations."""
 from __future__ import annotations
 
+import weakref
 from dataclasses import dataclass, replace
 
-from autokernel.kernel.expr import (Binary, Concat, Const, Mask, Reduce, Restrict, Tensor, Unary,
+from autokernel.kernel.expr import (Binary, Cast, Concat, Const, Mask, Reduce, Restrict, Tensor, Unary,
                                    add_terms, axes_of, canon, mul_factors, struct_key, walk)
 from autokernel.mesh.ir import Illegal
 from autokernel.mesh.semantics import _POINTWISE_UNARY, _leaf_axes, expr_of
@@ -260,8 +261,8 @@ def _attention_bwd(g, op, roots, rename):
             return None
         if source in rename:
             bindings[grad_name] = rename[source]
-    head = g.axes.get("h")
-    gqa = bool(head and (set(q.axes) - set(k.axes)).intersection(head.parts))
+    # (as the forward's: a query axis no key carries that is a part of a composite axis -- the query-head group)
+    gqa = bool((set(q.axes) - set(k.axes)) & {a for axis in g.axes.values() for a in axis.parts})
     spec = dict(rename=bindings, query_axis=qaxis, key_axis=kaxis, scale=scale, causal=mask is not None, gqa=gqa)
     if _matches(g, op, "attention_bwd", inputs, spec):
         return Match("attention_bwd", inputs, spec,
@@ -419,6 +420,8 @@ def _rowwise(g, op, roots, rename):
                 return None
         if op.stats:
             spec["stats"] = tuple(op.stats)
+        if "eps" in op.spec:
+            spec["eps"] = op.spec["eps"]
     if _matches(g, op, "rowwise", inputs, spec):
         return Match("rowwise", inputs, spec, {"reduce_axis": axis})
     return None
@@ -539,10 +542,36 @@ def _mul_gradient(g, op, roots, reads, rename):
     return None
 
 
+_MEMO = weakref.WeakKeyDictionary()           # graph -> {op_key: (roots, stats, match)}
+
+
+def op_key(op):
+    """What an op's classification and library price read: its fields, its expressions by identity (a memo entry keeps
+    them alive, so an identity is never reused while the entry exists)."""
+    return (op.name, op.kind, op.inputs, op.outputs, op.iter_axes, op.contract_axes, op.linear_in, op.phase,
+            repr(op.spec), id(op.roots), id(op.stats))
+
+
 def classify(g, op):
-    """Return an exact library match, or None when only expression code generation can execute the op."""
+    """Return an exact library match, or None when only expression code generation can execute the op.  Memoized per
+    graph: pricing asks for the same op's match once per (window, tiling, boundary) candidate."""
+    memo = _MEMO.get(g)
+    if memo is None:
+        memo = _MEMO[g] = {}
+    key = op_key(op)
+    hit = memo.get(key)
+    if hit is not None and hit[0] is op.roots and hit[1] is op.stats:
+        return hit[2]
+    match = _classify(g, op)
+    memo[key] = (op.roots, op.stats, match)
+    return match
+
+
+def _classify(g, op):
     if not op.roots:
-        return Match(op.kind, op.inputs, dict(op.spec), {}) if op.kind in ("grouped_einsum", "gather", "scatter") else None
+        return (Match(op.kind, op.inputs, dict(op.spec), {})
+                if op.kind in ("grouped_einsum", "gather", "scatter", "local_map")
+                or (op.kind == "attention" and op.spec.get("position_mask")) else None)
     names = tuple(op.roots)
     roots = dict(zip(names, canon(list(op.roots.values()))))
     read = _reads(g, roots.values())
@@ -610,6 +639,10 @@ def classify(g, op):
                 factors = sorted(factors, key=lambda x: first not in x.axes)
             inputs = tuple(x.name for x in factors)
             spec = dict(rename=rename)
+            # the library GEMM multiplies operands of one dtype (an fp32 statistic times a bf16 tensor, e.g. a
+            # rewritten rmsnorm backward term, has no library leaf; the fn-tagged contractions above cast for themselves)
+            if len({g.tensors[i].dtype for i in inputs if i in g.tensors}) > 1:
+                return None
             if _matches(g, op, "einsum", inputs, spec):
                 axes = axes_of(root)
                 roles = dict(axes=output_axes, contract=op.contract_axes)
@@ -622,7 +655,9 @@ def classify(g, op):
                     roles["natural"] = bool(contracted and left and a == left + contracted and output_axes[:len(left)] == left)
                 return Match("einsum", inputs, spec, roles)
         inputs, spec = None, None
-        if isinstance(root, Concat) and all(isinstance(x, Tensor) for _, x in root.parts):
+        if isinstance(root, Cast) and isinstance(root.x, Tensor):
+            inputs, spec = (root.x.name,), dict(fn="copy")
+        elif isinstance(root, Concat) and all(isinstance(x, Tensor) for _, x in root.parts):
             inputs, spec = tuple(x.name for _, x in root.parts), dict(fn="concat", axis=root.axis)
         elif isinstance(root, Restrict) and isinstance(root.x, Tensor):
             inputs, spec = (root.x.name,), dict(fn="restrict", axis=root.axis, part=root.part)

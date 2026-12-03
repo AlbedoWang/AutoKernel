@@ -16,7 +16,7 @@ import hashlib
 import math
 
 from autokernel.mesh.ir import Graph, Illegal, Unsupported, layout_of
-from autokernel.kernel.expr import Tensor, exp, inv, replace, rmax, rsum, walk
+from autokernel.kernel.expr import Cast, Tensor, exp, inv, replace, rmax, rsum, walk
 from autokernel.mesh.semantics import ADAM, EPS, _leaf_axes, _read_views, rsum_many
 from autokernel.kernel.kir import BoundaryTensor, KernelGraph
 
@@ -27,7 +27,12 @@ def out_axes(g: Graph, kg, name):
     """Logical axes in output storage order, or -- for an optimizer-state pseudo tensor
     <w>:<state>_out written in place -- the axes of its state input"""
     if name in g.tensors:
-        return _leaf_axes(g, name, g.producer(name))
+        producer = g.producer(name)
+        axes = _leaf_axes(g, name, producer)
+        if kg.point_stores and producer is not None and producer.kind == "scatter":
+            axis = g.tensors[name].axes[producer.spec["dim"]]
+            return tuple(a for a in axes if a != axis)
+        return axes
     return tuple(kg.inputs[name[:-len("_out")]].axes)
 
 
@@ -51,7 +56,7 @@ def lower_grouped(g: Graph, op, tiling) -> KernelGraph:
       weight grad   dW[x, a, b] = sum_r A[x, r, a] B[x, r, b]           (contraction over the ragged axis)
     The operands' boundary tensors are the grouped views of the op's tensors (mode "grouped"); the scatter of the
     pair rows into the expert-sorted buffer and the store back to pair order belong to the kernel task
-    (codegen/skeletons/grouped.py); kg.grouped carries what that task needs."""
+    (runtime/grouped.py); kg.grouped carries what that task needs."""
     from autokernel.mesh.ir import local_size
     L = lambda a: local_size(g, op, tiling, a)          # noqa: E731
     tok, ex, tk = op.spec["token_axis"], op.spec["expert_axis"], op.spec.get("topk_axis")
@@ -105,6 +110,86 @@ def lower_grouped(g: Graph, op, tiling) -> KernelGraph:
     return KernelGraph(key, {a: sizes[a] for a in order}, order, inputs, {o: e}, {}, dtypes, (op.name,), meta)
 
 
+def _graph_index(g):
+    """(readers by value source, the graph outputs' sources) of g, built once per graph (re-built if ops or tensors
+    were added)"""
+    from autokernel.mesh.egraph import value_sources
+
+    key = (len(g.ops), len(g.tensors))
+    idx = g.__dict__.get("_lower_index")
+    if idx is None or idx[0] != key:
+        readers = {}
+        for op in g.ops:
+            for t in op.inputs:
+                for source in value_sources(g, t):
+                    readers.setdefault(source, set()).add(op.name)
+        outputs = {source for t in g.outputs for source in value_sources(g, t)}
+        idx = g.__dict__["_lower_index"] = (key, readers, outputs)
+    return idx[1], idx[2]
+
+
+def _excluded(g, in_cluster):
+    """ops outside the cluster that never run with it: an e-graph alternative producing a class the cluster
+    produces, and the pure optional producers feeding only such ops"""
+    from autokernel.mesh.egraph import value_sources
+
+    ex = g.extraction
+    if ex is None:
+        return set()
+    selected = {c for name in in_cluster for c in ex.outputs.get(name, ())}
+    competing = [op for op in g.ops if op.name not in in_cluster and selected.intersection(ex.outputs.get(op.name, ()))]
+    excluded = {op.name for op in competing}
+    if competing:
+        readers, _ = _graph_index(g)
+        aliases = getattr(g, "recompute_aliases", {})
+        visible = set(g.outputs) | ex.required | set(aliases) | set(aliases.values())
+        visible.update(t for saved in g.saved.values() for t in saved)
+        visible.update(n.name for n in walk(g.definitions.values()) if isinstance(n, Tensor))
+        protected = {source for t in visible for source in value_sources(g, t)}
+        # A pure optional producer feeding only excluded ops cannot require a window output.
+        while competing:
+            for t in competing.pop().inputs:
+                for source in value_sources(g, t):
+                    parent = g.producer(source)
+                    if (parent is not None and parent.name not in in_cluster and parent.name not in excluded
+                            and parent.name in ex.outputs
+                            and parent.phase != "opt" and not parent.spec.get("inplace")
+                            and set(parent.roots) == set(parent.outputs)
+                            and all(g.tensors[o].role == "act" and o not in protected
+                                    and readers.get(o, set()) <= excluded for o in parent.outputs)):
+                        excluded.add(parent.name)
+                        competing.append(parent)
+    return excluded
+
+
+def is_point_store(op):
+    return (op.kind == "scatter" and op.spec.get("fn") == "index_copy"
+            and op.spec.get("point") and op.spec.get("inplace"))
+
+
+def point_store(g, op, tiling):
+    """A scalar index_copy_ on an exclusively owned input, with the indexed axis local in full."""
+    if not is_point_store(op) or tiling.mesh_serial:
+        raise Unsupported(f"{op.name}: generated store requires an in-place point index_copy")
+    state, index, value = op.inputs
+    out, = op.outputs
+    x, i, v, y = (g.tensors[t] for t in (state, index, value, out))
+    dim = op.spec["dim"]
+    axis = x.axes[dim]
+    row = tuple(a for a in _leaf_axes(g, state) if a != axis)
+    src, dst = layout_of(g, state, tiling, "in"), layout_of(g, out, tiling, "out")
+    if (state not in g.inputs or state in g.outputs or out not in g.outputs or g.consumers(state) != [op]
+            or src.per_unit != dst.per_unit
+            or any(s.kind != "R" and (s.kind != "S" or axis in g.leaf_axes(s.axis)) for _, s in src.per_unit)
+            or x.axes != y.axes or x.dtype not in ("bf16", "fp16", "fp32") or x.dtype != y.dtype or x.dtype != v.dtype
+            or i.dtype != "int64" or i.axes or g.axes[axis].parts or len(set(_leaf_axes(g, state))) != len(row) + 1
+            or row != _leaf_axes(g, value)):
+        raise Unsupported(f"{op.name}: input, index, payload or alias geometry is unsupported")
+    from autokernel.mesh.ir import local_size
+    inner = math.prod(local_size(g, op, tiling, a) for d in x.axes[dim + 1:] for a in g.leaf_axes(d))
+    return state, index, out, axis, inner
+
+
 def lower(g: Graph, ops, tilings, stats=True, boundary_modes=None) -> KernelGraph:
     """ops: names of consecutive mesh-graph ops (one cluster); tilings: op -> mesh Tiling (for local sizes and the
     boundary layout strings)."""
@@ -112,6 +197,17 @@ def lower(g: Graph, ops, tilings, stats=True, boundary_modes=None) -> KernelGrap
     from autokernel.mesh.egraph import _rename_free, _rename_free_many, value_sources, window_sources
     opl = [g.op_by_name(n) for n in ops]
     bindings = window_sources(g, ops)
+    points = {}
+    indexed = [op for op in opl if op.kind == "scatter"]
+    if indexed:
+        read_sources = {bindings.get(t, t) for op in opl for t in op.inputs}
+        if boundary_modes or any(op.kind in ("einsum", "attention") for op in opl):
+            raise Unsupported("point stores require a local non-contraction window")
+        if any(o in read_sources for op in indexed for o in op.outputs):
+            raise Unsupported("point store outputs cannot feed a member of the same window")
+        points = {op.name: point_store(g, op, tilings[op.name]) for op in indexed}
+    if any(op.kind == "local_map" for op in opl):
+        raise Illegal("a local_map op runs its library function only (no generated kernel)")
     if any(op.kind == "grouped_einsum" for op in opl):
         if len(opl) != 1:
             raise Illegal("a grouped (expert) contraction is its own kernel window")
@@ -123,15 +219,19 @@ def lower(g: Graph, ops, tilings, stats=True, boundary_modes=None) -> KernelGrap
     sizes = local_sizes(g, ops, tilings)
     origins = {}
     env = {}                       # mesh-graph tensor name -> Expr
+    stored_roots = {}
     env_axes = {}                  # axes of that expression in storage order
     inputs = {}
     dtypes = {}
     st = {}
     extra_out = {}                 # kernel outputs that are not graph tensors (optimizer state written in place)
     for oi, op in enumerate(opl):
+        point = points.get(op.name)
         dtypes.update({t: g.tensors[t].dtype for t in op.inputs + op.outputs})
         read_views = _read_views(g, op)
         for t in op.inputs:
+            if point is not None and t == point[0]:
+                continue  # the output pointer aliases this input; the kernel does not read the old state
             source = bindings.get(t, t)
             if source in env:
                 env[t] = env[source]
@@ -144,12 +244,20 @@ def lower(g: Graph, ops, tilings, stats=True, boundary_modes=None) -> KernelGrap
             axes = views[0] if views else _leaf_axes(g, t, op)
             lay = str(layout_of(g, t, tilings[op.name], "in")) if op.name in tilings else ""
             mode = boundary_modes.get(t, "mat")
+            dtype = g.tensors[t].dtype
             env_axes[t] = _leaf_axes(g, t)
             if str(mode).startswith("rfold:"):
                 env[t] = _peer_fold(g, t, env_axes[t], mode.split(":", 1)[1], lay, inputs, sizes, dtypes)
                 continue
-            inputs[t] = BoundaryTensor(t, axes, g.tensors[t].dtype, lay, mode)
-            env[t] = Tensor(t, env_axes[t])
+            inputs[t] = BoundaryTensor(t, axes, dtype, lay, mode)
+            value = Tensor(t, env_axes[t])
+            # Round the fused FP32 sum at the declared tensor boundary before arithmetic consumes it.
+            if g.numerics_version and dtype in ("bf16", "fp16") and mode in ("lamport", "rread"):
+                value = Cast(value, "fp32", dtype)
+            env[t] = value
+        if point is not None:
+            stored_roots[point[2]] = env[op.inputs[2]]
+            continue
         if not op.roots:
             raise Unsupported(f"{op.name}: indexed leaf has no dense expression")
         replacements = {}
@@ -170,7 +278,12 @@ def lower(g: Graph, ops, tilings, stats=True, boundary_modes=None) -> KernelGrap
         roots = dict(zip(op.roots, replace(list(op.roots.values()), replacements)))
         for name, root in roots.items():
             if name in g.tensors:
-                env[name] = root
+                stored_roots[name] = root
+                dtype = g.tensors[name].dtype
+                env[name] = Cast(root, "fp32", dtype) if (
+                    g.numerics_version and dtype in ("bf16", "fp16")
+                    and not (isinstance(root, Cast) and root.dst_dtype == dtype)
+                ) else root
                 env_axes[name] = _leaf_axes(g, name, op)
             else:
                 extra_out[name] = root
@@ -179,14 +292,12 @@ def lower(g: Graph, ops, tilings, stats=True, boundary_modes=None) -> KernelGrap
     # exported = written by the kernel: a graph output, consumed by an op outside the cluster (forward
     # consumers and backward ones alike), or dead (consumed nowhere; statistics only when `stats`)
     in_cluster = set(ops)
-    selected_classes = {c for name in ops for c in g.extraction.outputs.get(name, ())} if g.extraction else set()
-    outside = [o2 for o2 in g.ops if o2.name not in in_cluster and not
-               (g.extraction and selected_classes.intersection(g.extraction.outputs.get(o2.name, ())))]
-    consumed_outside = {source for o2 in outside for i in o2.inputs for source in value_sources(g, i)}
+    gone = in_cluster | _excluded(g, in_cluster)
+    readers, graph_outputs = _graph_index(g)
+    consumed_outside = {o for op in opl for o in op.outputs if readers.get(o, set()) - gone}
     consumed_outside |= {original for alias, original in getattr(g, "recompute_aliases", {}).items()
-                         if alias in consumed_outside}
-    consumed_anywhere = {source for o2 in g.ops for i in o2.inputs for source in value_sources(g, i)}
-    graph_outputs = {source for t in g.outputs for source in value_sources(g, t)}
+                         if readers.get(alias, set()) - gone}
+    consumed_anywhere = {o for op in opl for o in op.outputs if o in readers}
     outputs = {}
     stats_out = {}
     for op in opl:
@@ -195,7 +306,7 @@ def lower(g: Graph, ops, tilings, stats=True, boundary_modes=None) -> KernelGrap
             exported = o in graph_outputs or o in consumed_outside or (dead and (o not in st or stats))
             if not exported:
                 continue
-            (stats_out if o in st else outputs)[o] = env[o]
+            (stats_out if o in st else outputs)[o] = stored_roots[o]
     # an output left partial over a mesh dim with an lse merge (attention over a sharded k) is merged with its
     # statistic's parts (runtime/xfer coupled merge): the statistic is written too
     from autokernel.mesh.partial import coupled_stat
@@ -210,7 +321,7 @@ def lower(g: Graph, ops, tilings, stats=True, boundary_modes=None) -> KernelGrap
     outputs.update(extra_out)
     # A latent dimension can be the score contraction and the value/output dimension of one attention.
     # Give its bound use a separate kernel axis while keeping every occurrence of the score (including LSE) shared.
-    from autokernel.kernel.expr import axes_of
+    from autokernel.kernel.expr import Concat, axes_of
     roots = [*outputs.values(), *stats_out.values()]
     free = set().union(*(axes_of(root) for root in roots))
     scoped = _rename_free_many(roots, {}, sizes, origins, "fold", avoid=free)
@@ -218,16 +329,23 @@ def lower(g: Graph, ops, tilings, stats=True, boundary_modes=None) -> KernelGrap
     stats_out = dict(zip(stats_out, scoped[len(outputs):]))
     order = _axis_order(g, opl)
     order.extend(a for a in origins if a not in order)
-    # Direct-sum components and per-read views can use axes absent from the window's ports.
+    # Direct-sum components and per-read views can use axes absent from the window's ports (a point component of a
+    # concat appears in no expression's axes, only as the component).
     cache = {}
-    expression_axes = {a for node in walk(scoped) for a in axes_of(node, cache)}
+    expression_axes = set()
+    for node in walk(scoped):
+        expression_axes |= axes_of(node, cache)
+        if isinstance(node, Concat):
+            expression_axes.update(p for p, _ in node.parts)
     order.extend(a for a in sizes if a in expression_axes and a not in order)
     if PEER_AXIS in sizes:                             # a peer-folded input: the peer axis leads the iteration order
         order = [PEER_AXIS] + [a for a in order if a != PEER_AXIS]
     key = hashlib.sha1(("|".join(ops) + json_sizes(sizes)).encode()).hexdigest()[:12]
     folds = {a: origins[a] for a in order if a.startswith("_fold") and a in origins}
     return KernelGraph(key, {a: sizes[a] for a in order}, order, inputs, outputs, stats_out, dtypes, tuple(ops),
-                       origins=folds)
+                       origins=folds, numerics_version=g.numerics_version,
+                       point_stores={out: (index, axis, inner) for _, index, out, axis, inner in points.values()},
+                       world=g.mesh.world)
 
 
 PEER_AXIS = "_p"                   # the axis over the mesh's ranks of a peer-folded input (one copy per rank)

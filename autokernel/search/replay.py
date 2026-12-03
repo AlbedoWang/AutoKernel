@@ -7,13 +7,17 @@ from autokernel.mesh.frag import frag_from_json
 from autokernel.mesh.ir import Illegal
 
 
+SOLVER_REL_TOL = 1e-5             # replay vs the solver's continuous rows (Gurobi feasibility tolerance)
 PROTOCOL_TASKS = ("barrier", "flag_reset")
 
 
 def replay(program, problem, sol, mem_model):
     from autokernel.runtime.alloc import PEER_SPACES, _ceil, allocate
     from autokernel.search.mesh_problem import _stream_copies, _stream_fragment, evaluate
+    from autokernel.search.prefetch import audit_prices
     from dataclasses import replace
+
+    audit_prices(problem, set(sol["pick"].values()))
 
     def identity(frag):
         return replace(frag, key=frag.key[:5] if frag.kind == "xfer" else frag.key,
@@ -62,6 +66,9 @@ def replay(program, problem, sol, mem_model):
         c = problem.cands[i]
         if c.frag is not None:
             check_placement(c.frag, c.seg, c.seg, "sm")
+    prefetched = [problem.prefetch[key][0][j] for key, j in sol.get("prefetch", ())]
+    for f in prefetched:
+        check_placement(f, f.place.seg, f.place._first_issue, "comm")
     selected = set(sol["real"].values()) - {None}
     stream_copies = _stream_copies(problem, set(sol["pick"].values()), selected)
     for i in selected:
@@ -93,10 +100,14 @@ def replay(program, problem, sol, mem_model):
     from autokernel.mesh.frag import Place
 
     def unplaced(frag):            # placement is checked above; an absorbed edge is placed with its kernel
-        return replace(frag, key=frag.key[:5] if frag.kind == "xfer" else frag.key, place=Place(0, (0,), ()),
+        key = frag.key[:5] if frag.kind == "xfer" else frag.key
+        if frag.body.impl == "edge":
+            # ... and takes its consumers' phase there (search/export: a backward push edge is keyed "bwd")
+            key = (key[0], *key[2:])
+        return replace(frag, key=key, place=Place(0, (0,), ()),
                        buffers=tuple(replace(b, live=("run",)) for b in frag.buffers)).digest
 
-    chosen = set()
+    chosen = {unplaced(f) for f in prefetched}
     for i in set(sol["pick"].values()):
         c = problem.cands[i]
         for f in (c.frag, *getattr(c, "edges", ())):
@@ -120,14 +131,20 @@ def replay(program, problem, sol, mem_model):
     if nseg != len(problem.seq) or any(len(sol[field]) != nseg for field in ("comp", "comm", "mem", "t")):
         raise Illegal("assembled segments differ from the solver's segment ledger")
     total, detail = evaluate(problem, sol["pick"], sol["res"], sol["real"], sol["keep"], sol["recompute"],
-                             mem_model=mem_model, return_detail=True, strict=True)
-    for field, absolute in (("comp", 1e-10), ("comm", 1e-10), ("mem", 1.0)):
+                             mem_model=mem_model, return_detail=True, strict=True, prefetch=sol.get("prefetch", ()))
+    # the solver's continuous segment rows are exact only to its feasibility tolerance (seen: 2.3e-6 relative on a
+    # 330 MB memory row after binaries are rounded); a missing or extra row is orders of magnitude larger
+    fields = (("comp", 1e-10), ("comm", 1e-10), ("mem", 1.0)) + ((("hbm", 1e-10),) if "hbm" in sol else ())
+    for field, absolute in fields:
         for seg, (actual, expected) in enumerate(zip(detail[field], sol[field])):
-            if not math.isclose(actual, expected, rel_tol=1e-7, abs_tol=absolute):
+            if not math.isclose(actual, expected, rel_tol=SOLVER_REL_TOL, abs_tol=absolute):
                 raise Illegal(f"segment {seg}: assembled {field} {actual} differs from solver {expected}")
-    if not math.isclose(total, sol["obj"], rel_tol=1e-6, abs_tol=1e-9):
+    if not math.isclose(total, sol["obj"], rel_tol=SOLVER_REL_TOL, abs_tol=1e-9):
         raise Illegal(f"assembled time {total} differs from solver objective {sol['obj']}")
-    for seg, actual in enumerate(map(max, zip(detail["comp"], detail["comm"]))):
+    times = [detail["comp"], detail["comm"]]
+    if "hbm" in detail:
+        times.append(detail["hbm"])
+    for seg, actual in enumerate(map(max, *times)):
         if not math.isclose(actual, sol["t"][seg], rel_tol=1e-6, abs_tol=1e-9):
             raise Illegal(f"segment {seg}: assembled time {actual} differs from solver {sol['t'][seg]}")
     changes = [0] * (nseg + 1)

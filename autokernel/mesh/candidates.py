@@ -17,6 +17,9 @@ def axis_candidates(g: Graph, op: Op, u: str):
     """(axis, Dist) choices of one unit dim for `op`: None (replicated) plus every legal split"""
     f = g.mesh.size(u)
     out = [(None, None)]
+    if "shard_axes" in op.spec:
+        # an opaque local function (a local_map): only the axes it declares it can run sharded on, in blocks
+        return out + [(a, BLOCK) for a in op.spec["shard_axes"] if g.axes[a].size % f == 0]
     meta = getattr(g, "meta", None) or {}
     routing = routing_meta(g)
     tok = routing[0] if routing is not None else None

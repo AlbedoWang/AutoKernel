@@ -10,8 +10,8 @@ _CACHE = {}
 
 
 def load(name=None):
-    """(Machine, LeafTable) for a machine name (default $AK_MACHINE, else h200x2), cached"""
-    name = name or os.environ.get("AK_MACHINE", "h200x2")
+    """(Machine, LeafTable) for a machine name (default $AK_MACHINE, else h100x8), cached"""
+    name = name or os.environ.get("AK_MACHINE", "h100x8")
     if name not in _CACHE:
         m = hw.Machine.load(name if os.path.isabs(name) else paths.machine_json(name))
         path = paths.table(paths.host(name), "leaf_tables")

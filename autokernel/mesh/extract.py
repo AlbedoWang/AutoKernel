@@ -30,6 +30,10 @@ def _op(g, name, roots, stats, phase, template=None):
     if template is not None and set(template.inputs) == set(inputs):
         inputs = template.inputs
     kind, spec = (None, {}) if template is None else (template.kind, dict(template.spec))
+    if spec.get("fn") == "expr":
+        # a composite elementwise op (workloads/aten.py) is its expression: the node's, over the extracted classes
+        from autokernel.kernel.expr import to_json
+        spec["expr"] = to_json(list(roots.values()))
     rename.update((output, view) for output, view in spec.get("rename", {}).items() if output in roots)
     spec["rename"] = rename
     op = Op(name, kind, inputs, tuple(roots), axes, contract, spec, (), phase, roots, stats)
@@ -197,20 +201,28 @@ def _order(g):
     g.ops = ordered
 
 
-def expand(g, space):
-    if g.extraction is not None or not space.rewrites:
+def expand(g):
+    """The graph of g's e-graph (mesh/saturate.py): every class a tensor, every node an operation, the choice among
+    them left to the MILP (g.extraction).  Under numeric semantics v1 the rewrites keep every declared rounding point
+    (saturate.EGraph._rounds), and the extracted graph keeps the version, so its operations lower, run and are checked
+    under the same semantics."""
+    if g.extraction is not None:
         return g
-    eg = saturate(g, space)
+    eg = saturate(g)
     if not eg.roots:
         return g
     out = Graph(g.name, g.mesh)
+    out.numerics_version = g.numerics_version
     out.axes, out.tensors, out.params = dict(g.axes), dict(g.tensors), dict(g.params)
     out.inputs, out.outputs = list(g.inputs), list(g.outputs)
     out.definitions = dict(g.definitions)
     if hasattr(g, "meta"):
         out.meta = g.meta
+    if hasattr(g, "step_inputs"):
+        out.step_inputs = g.step_inputs
     for axis, origin in eg.axis_origins.items():
         out.axes[axis] = replace(g.axes[origin], name=axis, size=eg.sizes[axis])
+    out.axes.update(eg.new_axes)
 
     # A class a fixed op (the optimizer, an indexed leaf) reads keeps the graph tensor's storage (composite axes
     # included) when its axes are the tensor's leaf axes in order: the fixed op then reads the class itself -- the
@@ -309,6 +321,8 @@ def expand(g, space):
         if tensor not in eg.roots:
             continue
         cls = eg.roots[tensor]
+        if direct.get(cls) == tensor:
+            continue                       # a fixed operation already writes this output
         name = "export_" + tensor
         producer = g.producer(tensor)
         if producer is None:

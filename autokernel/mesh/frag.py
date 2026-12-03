@@ -7,6 +7,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field, fields, replace
 import hashlib
 import json
+import weakref
 from functools import wraps
 
 from autokernel.mesh.ir import Illegal, Layout, Unsupported, alloc_bytes
@@ -65,7 +66,11 @@ class Frag:
     env: tuple
     digest: str = field(init=False)
 
-    def __post_init__(self):
+    def __getattr__(self, name):
+        """The digest is computed on first read (most constructed candidates never read it; every dataclasses.replace
+        would otherwise encode the whole fragment again).  The value and encoding are those of an eager digest."""
+        if name != "digest":
+            raise AttributeError(name)
         data = {f.name: getattr(self, f.name) for f in fields(self) if f.name != "digest"}
         if self.steps is not None:
             data["steps"] = _program_to_json(self.steps)
@@ -74,7 +79,9 @@ class Frag:
                 return sorted(value)
             return asdict(value)
         encoded = json.dumps(data, sort_keys=True, separators=(",", ":"), default=encode)
-        object.__setattr__(self, "digest", hashlib.sha256(encoded.encode()).hexdigest())
+        digest = hashlib.sha256(encoded.encode()).hexdigest()
+        object.__setattr__(self, "digest", digest)
+        return digest
 
 
 def _runtime_buffers(construct):
@@ -83,7 +90,10 @@ def _runtime_buffers(construct):
     def build(g, *args, **kwargs):
         frag = construct(g, *args, **kwargs)
         call = dict(frag.body.args)
-        peer = any(b.space in ("symm", "mc", "flags") for b in frag.buffers)
+        # copy-engine movers read / write peers' memory (their inputs become symmetric at lowering): the fragment
+        # synchronizes with peers like one that owns a symmetric buffer
+        ce = bool(call.get("ce") or call.get("ce_push"))
+        peer = ce or any(b.space in ("symm", "mc", "flags") for b in frag.buffers)
         if not peer and frag.body.impl != "program" and not (frag.body.impl == "gen" and call["spec"].get("kind") == "general"):
             return frag
         from autokernel.mesh.ir import DTYPE_BYTES
@@ -93,13 +103,17 @@ def _runtime_buffers(construct):
         barriers = ["context:barrier"] if peer else []
         if frag.body.impl == "edge" and frag.steps.source == "gather" and g.tensors[frag.ins[0].tensor].role != "input":
             barriers.append("barrier")
-        if call.get("ce") or call.get("ce_push"):
+        if ce:
             barriers.append("barrier")
         barriers.extend(f"mcbar:{p.tensor}" for p in frag.outs if p.mode == "mcst")
         for prefix in barriers:
             declarations.extend(((f"{prefix}:flags", (g.mesh.world,), "int32", "flags"),
                                  (f"{prefix}:peers", (g.mesh.world,), "int64", "local"),
                                  (f"{prefix}:counter", (1,), "int32", "local")))
+        have = {b.name for b in frag.buffers}                 # (nested constructors: declared once)
+        declarations = [d for d in declarations if d[0] not in have]
+        if not declarations:
+            return frag
         call["allocations"] = tuple(call.get("allocations", ())) + tuple(declarations)
         call["shared"] = tuple(call.get("shared", ())) + tuple((name, ("runtime",)) for name, *_ in declarations
                                                                if name.startswith("context:"))
@@ -109,30 +123,103 @@ def _runtime_buffers(construct):
     return build
 
 
+_XFER_PROGRAMS = weakref.WeakKeyDictionary()   # graph -> {(transfer, realization class): [program, execution, allocations]}
+_SERIAL_PROGRAMS = weakref.WeakKeyDictionary()  # graph -> {(op, serial tiling, step realization): step program}
+
+
+def _transfer_program(g, tr, real, with_execution=False):
+    """(exchange program, per-rank execution specs, scratch allocations) of a block transfer, memoized per graph.  The
+    search constructs one transfer fragment per realization and placement candidate; the program depends only on the
+    transfer and the realization class (mesh/steps.derive_program: an identity alias, a Lamport kernel's stores, or a
+    library / async exchange), and the specs only on the transfer and its program."""
+    import math
+    from autokernel.mesh.steps import derive_program
+    from autokernel.mesh.transfer import execution_spec
+    memo = _XFER_PROGRAMS.get(g)
+    if memo is None:
+        memo = _XFER_PROGRAMS[g] = {}
+    cls = real.kind if real.kind in LAMPORT_IMPLS or real.kind == "ident" else "lib"
+    hit = memo.get((tr, cls))
+    if hit is None:
+        hit = memo[(tr, cls)] = [derive_program(g, tr, real=real), None, None]
+    if with_execution and hit[1] is None:
+        execution = tuple(execution_spec(g, tr, rank, program=hit[0]) for rank in range(g.mesh.world))
+        sizes = {}
+        for spec in execution:
+            for name, shape, dtype in spec["allocations"]:
+                sizes[name, dtype] = max(sizes.get((name, dtype), 0), math.prod(shape))
+        hit[2] = tuple((name, (size,), dtype, "local") for (name, dtype), size in sorted(sizes.items()))
+        hit[1] = tuple(json.loads(json.dumps(execution)))
+    return tuple(hit)
+
+
+PREFETCH_MIN_BYTES = 256 * 1024
+
+
+def prefetch_bytes(g, layout, machine):
+    """Return the per-rank reservation for a resident layout eligible for L2 prefetch."""
+    if "hbm_l2_prefetch" not in machine.movers or layout.partial:
+        return 0
+    t = layout.tensor
+    while t not in g.params and t not in g.inputs:
+        op = g.producer(t)
+        if op is None or not op.spec.get("inplace"):
+            return 0
+        t = op.inputs[0]
+    nbytes = alloc_bytes(g, layout)
+    return nbytes if PREFETCH_MIN_BYTES <= nbytes <= int(machine.gpu.l2_usable_frac * machine.gpu.l2_bytes) else 0
+
+
 @_runtime_buffers
-def xfer_frag(g, tensor, src, dst, real, p_seg, cons_segs, phases, periodic=False, phase=None,
-              routing=None, index_source=None):
+def xfer_frag(g, tensor, src, dst, real, p_seg, cons_segs, phases, phase=None, routing=None, index_source=None, *,
+              machine=None):
     """Construct a block transfer, its per-rank copy program and declared buffers without executor state."""
-    if real.kind not in ("ident", "lib", "async", "lamport_ag"):
+    if real.kind == "prefetch":
+        first, last = min(cons_segs), max(cons_segs)
+        nbytes = prefetch_bytes(g, src, machine) if machine is not None else 0
+        if not nbytes or src != dst or src.tensor != tensor or real.deferred or real.depth < 1:
+            raise Illegal(f"{tensor}: invalid L2 prefetch boundary")
+        if p_seg >= 0 and first - real.depth <= p_seg:
+            raise Illegal(f"{tensor}: L2 prefetch requires the source before issue")
+        place = xfer_place(p_seg, first, last, real, phases)
+        if not place.issue:
+            raise Illegal(f"{tensor}: L2 prefetch must issue before its consumer")
+        key = (tensor, phase or phases[first], str(src), str(dst),
+               (real.kind, real.depth, real.chunks, real.deferred, real.sync), p_seg, first, last)
+        port = Port(tensor, src)
+        return Frag("xfer", key, place, (port,), (port,), LibCall("prefetch", (("stream", "comm"),)),
+                    None, (BufferSpec("l2", nbytes, "l2", ("xfer",)),), frozenset(),
+                    (("mesh", g.mesh.dims), ("dtype", g.tensors[tensor].dtype),
+                     ("l2_budget", int(machine.gpu.l2_usable_frac * machine.gpu.l2_bytes))))
+    if real.kind not in ("ident", "lib", "async", *LAMPORT_IMPLS):
         raise Illegal(f"{tensor}: {real.kind} requires an edge program")
     tr = derive_transfer(g, tensor, src, dst)
     if tr.merge_dims and tr.merge not in ("", "sum", "max", "lse"):
         raise Illegal(f"{tensor}: unsupported transfer merge {tr.merge}")
     first, last = min(cons_segs), max(cons_segs)
-    place = xfer_place(p_seg, first, last, real, phases, periodic)
+    place = xfer_place(p_seg, first, last, real, phases)
     if tr.pattern in ("dispatch", "combine"):
         if index_source is None or real.kind not in ("lib", "async"):
             raise Illegal(f"{tensor}: {tr.pattern} requires a declared index source and a collective")
         return _routed_frag(g, tr, place, real, p_seg, first, last, phases, phase, routing, index_source)
-    from autokernel.mesh.steps import derive_program
-    steps = derive_program(g, tr, real=real)
-    if real.kind == "lamport_ag":
-        body, buffers = _lamport_gather(g, tr)
+    steps = _transfer_program(g, tr, real)[0]
+    if real.kind in LAMPORT_IMPLS:
+        ins = (Port(src.tensor, src),)
+        if real.kind == "lamport_merge":
+            try:
+                stat = _statistic_layout(g, src.tensor, src)
+                pos = stat_dims(g, tensor, stat.tensor) if stat is not None else ()
+            except NotImplementedError as error:
+                raise Illegal(str(error)) from error
+            body, buffers = _lamport_merge(g, tr, stat, pos)
+            ins += (Port(stat.tensor, stat),)
+        else:
+            body, buffers = (_lamport_gather if real.kind == "lamport_ag" else _lamport_a2a)(g, tr)
         key = (tensor, phase or phases[first], str(src), str(dst),
                (real.kind, real.depth, real.chunks, real.deferred, real.sync), p_seg, first, last)
-        frag = Frag("xfer", key, place, (Port(src.tensor, src),), (Port(tensor, dst),), body, steps, buffers,
+        frag = Frag("xfer", key, place, ins, (Port(tensor, dst),), body, steps, buffers,
                     frozenset(), (("mesh", g.mesh.dims), ("dtype", g.tensors[tensor].dtype)))
-        return _output_stat_transfer(g, frag, phases, periodic)
+        return _output_stat_transfer(g, frag, phases)
     ins = [Port(src.tensor, src)]
     args = [("transfer", tr), ("stream", "comm" if real.kind == "async" else "sm")]
     # Checking an aliased output still reads the original producer's statistic.
@@ -149,18 +236,19 @@ def xfer_frag(g, tensor, src, dst, real, p_seg, cons_segs, phases, periodic=Fals
             raise Illegal(str(error)) from error
         producer = g.producer(src.tensor)
         if producer is not None and tr.merge_axis:
-            from autokernel.mesh.partial import partial_contract
+            from autokernel.mesh.partial import _prefix_statistics, partial_contract
             from autokernel.codegen.fold import normalized_fields
             contract = partial_contract(g, producer, src.tensor, tr.merge_axis)
-            if contract is None:
-                raise Illegal(f"{tensor}: normalized merge has no expression contract")
-            try:
-                _, _, value = normalized_fields(contract)
-            except ValueError as error:
-                raise Illegal(f"{tensor}: {error}") from error
-            if (value is not None) != (stat_layout is not None):
-                raise Illegal(f"{tensor}: normalized merge fields differ from its statistic ports")
-            args.append(("merge_contract", _contract_to_json(contract)))
+            if contract is not None:
+                try:
+                    _, _, value = normalized_fields(contract)
+                except ValueError as error:
+                    raise Illegal(f"{tensor}: {error}") from error
+                if (value is not None) != (stat_layout is not None):
+                    raise Illegal(f"{tensor}: normalized merge fields differ from its statistic ports")
+                args.append(("merge_contract", _contract_to_json(contract)))
+            elif tr.merge_axis != producer.spec.get("key_axis") or not _prefix_statistics(g, producer):
+                raise Illegal(f"{tensor}: normalized merge has no expression or prefix contract")
     buffers = () if tr.identity else (BufferSpec("dst", alloc_bytes(g, dst), "local", ("xfer",)),)
     materialized = real.kind in ("lib", "async")
     if tr.identity and (tr.pattern == "slice" or tr.embed or (materialized and src.per_unit != dst.per_unit)):
@@ -185,15 +273,8 @@ def xfer_frag(g, tensor, src, dst, real, p_seg, cons_segs, phases, periodic=Fals
         import math
         from autokernel.mesh.ir import DTYPE_BYTES
         from autokernel.mesh.shapes import tile_shape
-        from autokernel.mesh.transfer import execution_spec
         from autokernel.runtime.alloc import _ceil
-        execution = tuple(execution_spec(g, tr, rank, program=steps) for rank in range(g.mesh.world))
-        sizes = {}
-        for spec in execution:
-            for name, shape, dtype in spec["allocations"]:
-                sizes[name, dtype] = max(sizes.get((name, dtype), 0), math.prod(shape))
-        allocations = tuple((name, (size,), dtype, "local") for (name, dtype), size in sorted(sizes.items()))
-        execution = tuple(json.loads(json.dumps(execution)))
+        _, execution, allocations = _transfer_program(g, tr, real, with_execution=True)
         dest = ("dst", tile_shape(g, dst), g.tensors[tensor].dtype, "local")
         args += [("execution", execution), ("allocations", (dest, *allocations))]
         lifetime = ("seg", min((*place.issue, place.seg)), max((*place.issue, place.seg)))
@@ -204,10 +285,10 @@ def xfer_frag(g, tensor, src, dst, real, p_seg, cons_segs, phases, periodic=Fals
     frag = Frag("xfer", key, place, tuple(ins), (Port(tensor, dst),),
                 LibCall("xfer", tuple(args), (tr.merge, tr.merge_axis)), steps, buffers, frozenset(),
                 (("mesh", g.mesh.dims), ("dtype", g.tensors[tensor].dtype)))
-    return _output_stat_transfer(g, frag, phases, periodic)
+    return _output_stat_transfer(g, frag, phases)
 
 
-def _output_stat_transfer(g, frag, phases, periodic):
+def _output_stat_transfer(g, frag, phases):
     """Retain a normalized terminal value's companion when its ownership also changes."""
     t, phase, _, _, real, p_seg, first, last = frag.key
     if t not in g.outputs or last != len(phases) - 1:
@@ -227,8 +308,8 @@ def _output_stat_transfer(g, frag, phases, periodic):
 
     from autokernel.mesh.schedule import Realization
     # A Lamport value transfer is blocking, as is its FP32 statistic's library transfer.
-    mover = Realization("lib") if real[0] == "lamport_ag" else Realization(*real)
-    member = xfer_frag(g, dst.tensor, src, dst, mover, p_seg, (first, last), phases, periodic, phase)
+    mover = Realization("lib") if real[0] in LAMPORT_IMPLS else Realization(*real)
+    member = xfer_frag(g, dst.tensor, src, dst, mover, p_seg, (first, last), phases, phase)
     if member.place != frag.place or not any(b.name == "dst" for b in member.buffers):
         raise Illegal(f"{t}: companion statistic must materialize with the value transfer")
     port = Port(src.tensor, src)
@@ -337,14 +418,14 @@ def _routed_frag(g, tr, place, real, p_seg, first, last, phases, phase, routing,
 
 
 LAMPORT_AG_MAX_SHARD = 8 << 20       # existing one-shot exchange envelope: <= 528 CTAs x 256 threads x 4 vectors
+# the one-shot Lamport exchanges (codegen/skel/ak_lamport_ag.cu): realization kind -> fragment implementation
+LAMPORT_IMPLS = {"lamport_ag": "lam_ag", "lamport_a2a": "lam_a2a", "lamport_merge": "lam_merge"}
 
 
 def _lamport_gather(g, tr):
     """The existing one-shot kernel's exact launch geometry and persistent allocation declarations."""
     import math
-    from autokernel.mesh.ir import DTYPE_BYTES
     from autokernel.mesh.shapes import axis_dim, tile_shape
-    from autokernel.runtime.alloc import _ceil
     t, W = tr.tensor, g.mesh.world
     if tr.pattern != "all_gather" or len(g.mesh.dims) != 1 or W not in (2, 4, 8) or g.tensors[t].dtype != "bf16" \
             or set(tr.group) != set(g.mesh.names):
@@ -358,31 +439,120 @@ def _lamport_gather(g, tr):
     n = outer * inner
     if inner % 8 or n < 1 or 2 * n > LAMPORT_AG_MAX_SHARD or math.prod(dest) != W * n:
         raise Illegal(f"{t}: Lamport gather requires aligned 16-byte vectors within its shard limit")
-    n8 = n // 8
+    grid, unroll = _lamport_launch(t, n // 8, 4)
+    allocations = (("dst", dest, "bf16", "local"), ("slots", (3 * W * n,), "bf16", "symm"),
+                   ("peers", (W,), "int64", "local"), ("meta", (4 + grid,), "int32", "local"))
+    call = LibCall("lam_ag", tuple(dict(transfer=tr, stream="sm", allocations=allocations, source_shape=source,
+                                       dim=d, outer=outer, inner=inner, grid=grid, unroll=unroll).items()))
+    return call, _lamport_buffers(allocations)
+
+
+def _lamport_launch(t, n8, max_unroll):
+    """(grid, vectors per thread) of a one-shot exchange kernel over n8 16-byte vectors per piece"""
     grid = max(1, min(-(-n8 // 256), 528))
     unroll = 1
     while grid * 256 * unroll < n8:
         unroll *= 2
-    if unroll > 4:
-        raise Illegal(f"{t}: Lamport gather exceeds its launch shape")
+    if unroll > max_unroll:
+        raise Illegal(f"{t}: Lamport exchange exceeds its launch shape")
+    return grid, unroll
+
+
+def _lamport_buffers(allocations):
+    import math
+    from autokernel.mesh.ir import DTYPE_BYTES
+    from autokernel.runtime.alloc import _ceil
+    return tuple(BufferSpec(name, _ceil(math.prod(shape) * DTYPE_BYTES[dtype]), space,
+                            ("xfer",) if name == "dst" else ("run",)) for name, shape, dtype, space in allocations)
+
+
+def _lamport_mesh(g, tr, what):
+    """the one-shot kernels' common envelope: bf16 over the whole 1-D mesh of 2, 4 or 8 ranks, unrotated block shards"""
+    if len(g.mesh.dims) != 1 or g.mesh.world not in (2, 4, 8) or g.tensors[tr.tensor].dtype != "bf16" \
+            or set(tr.group) != set(g.mesh.names):
+        raise Illegal(f"{tr.tensor}: {what} requires bf16 over a 1-D mesh of 2, 4 or 8 ranks")
+    for lay in (tr.src, tr.dst):
+        st = lay.state(tr.group[0])
+        if st.kind == "S" and (st.dist.kind != "block" or st.dist.rot):
+            raise Illegal(f"{tr.tensor}: {what} requires unrotated block shards")
+
+
+def _piece_side(shape, d, block):
+    """(inner, stride, step) in elements of the pieces that narrow dim d of a row-major tile to `block` entries"""
+    import math
+    after = math.prod(shape[d + 1:])
+    return block * after, shape[d] * after, block * after
+
+
+def _lamport_a2a(g, tr):
+    """One-shot all-to-all (S(a) -> S(b)): piece j of the source tile (rank j's block of b) is pushed into rank j's
+    slots and lands in its block of a for this rank (codegen/skel/ak_lamport_ag.cu ak_lamport_a2a)."""
+    import math
+    from autokernel.mesh.shapes import axis_dim, tile_shape
+    t, W = tr.tensor, g.mesh.world
+    _lamport_mesh(g, tr, "Lamport all-to-all")
+    a, b = tr.src.state(tr.group[0]), tr.dst.state(tr.group[0])
+    if tr.pattern != "all_to_all" or tr.merge_dims or a.kind != "S" or b.kind != "S":
+        raise Illegal(f"{t}: Lamport all-to-all requires an S -> S reshard")
+    source, dest = tile_shape(g, tr.src), tile_shape(g, tr.dst)
+    try:
+        da, db = axis_dim(g, t, a.axis), axis_dim(g, t, b.axis)
+    except KeyError as error:
+        raise Illegal(f"{t}: Lamport all-to-all requires shards of leading storage axes") from error
+    n = math.prod(source) // W
+    src, dst = _piece_side(source, db, dest[db]), _piece_side(dest, da, source[da])
+    if math.prod(dest) != W * n or n * W != math.prod(source) or n % 8 or any(x % 8 for x in (*src, *dst)):
+        raise Illegal(f"{t}: Lamport all-to-all requires aligned 16-byte vectors")
+    grid, unroll = _lamport_launch(t, n // 8, 4)
     allocations = (("dst", dest, "bf16", "local"), ("slots", (3 * W * n,), "bf16", "symm"),
                    ("peers", (W,), "int64", "local"), ("meta", (4 + grid,), "int32", "local"))
-    buffers = tuple(BufferSpec(name, _ceil(math.prod(shape) * DTYPE_BYTES[dtype]), space,
-                               ("xfer",) if name == "dst" else ("run",)) for name, shape, dtype, space in allocations)
-    call = LibCall("lam_ag", tuple(dict(transfer=tr, stream="sm", allocations=allocations, source_shape=source,
-                                       dim=d, outer=outer, inner=inner, grid=grid, unroll=unroll).items()))
-    return call, buffers
+    call = LibCall("lam_a2a", tuple(dict(transfer=tr, stream="sm", allocations=allocations, source_shape=source, n=n,
+                                        src=src, dst=dst, grid=grid, unroll=unroll).items()))
+    return call, _lamport_buffers(allocations)
 
 
-def _template_gemm(g, op, tiling, m, push=False):
-    """Select the template configuration from the same machine table used to price it."""
-    from autokernel.paths import host
-    from autokernel.price.leaf import leaf_key, measured
-    table = measured(host(m.name))
-    key = "tgemm|" + leaf_key(g, op, tiling)
-    cfg = (128, 256, 64, 8, 3) if push else tuple(table.cfg(key) or (128, 256, 64, 8, 3))
-    measured_s = table.t.get(key) if not push or tuple(table.cfg(key) or ()) == cfg else None
-    return LibCall("tgemm_push" if push else "tgemm", (("cfg", cfg), ("nsm", m.gpu.sms), ("measured_s", measured_s)))
+def _lamport_merge(g, tr, stat, pos):
+    """One-shot lse merge of a partial output (P(lse) -> R / S(a)) with its statistic `stat` (layout; the statistic's
+    axes at the value's dims `pos`, in any order): piece j of both -- rank j's rows -- is pushed into rank j's slots,
+    which merges the W pieces into its output (codegen/skel/ak_lamport_ag.cu ak_lamport_merge)."""
+    import math
+    from autokernel.mesh.shapes import axis_dim, dense_strides, tile_shape
+    t, W = tr.tensor, g.mesh.world
+    _lamport_mesh(g, tr, "Lamport merge")
+    if not (tr.merge == "lse" and tr.merge_dims) or stat is None or g.tensors[stat.tensor].dtype != "fp32":
+        raise Illegal(f"{t}: Lamport merge requires an lse partial with its fp32 statistic")
+    value, dest = tile_shape(g, tr.src), tile_shape(g, tr.dst)
+    k = len(pos)
+    if sorted(pos) != list(range(k)) or not 1 <= k <= 4:
+        raise Illegal(f"{t}: Lamport merge requires the statistic over at most 4 leading dims of the value")
+    shard = tr.dst.state(tr.group[0])
+    n, v = math.prod(dest), math.prod(value[k:])
+    if shard.kind == "S":
+        try:
+            d = axis_dim(g, t, shard.axis)
+        except KeyError as error:
+            raise Illegal(f"{t}: Lamport merge requires a shard of a leading storage axis") from error
+        if d >= k:
+            raise Illegal(f"{t}: Lamport merge requires its output sharded along a statistic axis")
+        src = _piece_side(value, d, dest[d])
+    elif shard.kind == "R":
+        d, src = None, (n, n, 0)
+    else:
+        raise Illegal(f"{t}: Lamport merge requires a replicated or sharded output")
+    lstr = dense_strides(tile_shape(g, stat))
+    lstride = [lstr[pos.index(i)] for i in range(k)]
+    lstep = 0 if d is None else dest[d] * lstride[d]
+    if n * (1 if d is None else W) != math.prod(value) or n % 8 or v % 8 or any(x % 8 for x in src):
+        raise Illegal(f"{t}: Lamport merge requires aligned 16-byte vectors")
+    grid, unroll = _lamport_launch(t, n // 8, 2)
+    allocations = (("dst", dest, "bf16", "local"), ("slots", (3 * W * n,), "bf16", "symm"),
+                   ("lslots", (3 * W * (n // v),), "fp32", "symm"), ("peers", (W,), "int64", "local"),
+                   ("lpeers", (W,), "int64", "local"), ("meta", (4 + grid,), "int32", "local"))
+    rows = (k, *dest[:k], *(1,) * (4 - k), *lstride, *(0,) * (4 - k), lstep)
+    call = LibCall("lam_merge", tuple(dict(transfer=tr, stream="sm", allocations=allocations, source_shape=value,
+                                          stat_shape=tile_shape(g, stat), lse_pos=tuple(pos), n=n, v=v, src=src, rows=rows,
+                                          grid=grid, unroll=unroll).items()))
+    return call, _lamport_buffers(allocations)
 
 
 @_runtime_buffers
@@ -391,12 +561,11 @@ def op_frag(g, ops, tilings, edges, impl=None):
 
     Consumer bindings extend output lifetimes. Shared workspaces retain the runtime cache owner.
     """
-    import os
     from autokernel.mesh.ir import layout_of
     from autokernel.mesh.schedule import order
     from autokernel.mesh.shapes import tile_shape
-    from autokernel.runtime.dispatch import (_causal_geometry, attention_leaf, leaf_dispatch, library_binding, library_op,
-                                           softmax_attention_leaf)
+    from autokernel.runtime.dispatch import (PREFIX_ATTN_IMPLS, _causal_geometry, attention_leaf, leaf_dispatch,
+                                           library_binding, library_op, softmax_attention_leaf)
     if isinstance(impl, LibCall) and impl.impl == "program":
         import math
         from autokernel.codegen.program import _SpecEm, _param_size
@@ -437,8 +606,8 @@ def op_frag(g, ops, tilings, edges, impl=None):
         bodies = [SpecBody(f.key[0], dict(f.body.args)["spec"], tuple(p.tensor for p in f.ins), tuple(p.tensor for p in f.outs))
                   for f in members]
         prog = program_from_json(args["program"], bodies)
-        if prog.sched != "queue" or not 0 < len(prog.lists) <= dict(members[0].env)["sms"]:
-            raise Illegal("persistent program requires a queue schedule within its declared SM count")
+        if prog.sched not in ("queue", "static") or not 0 < len(prog.lists) <= dict(members[0].env)["sms"]:
+            raise Illegal("persistent program requires a schedule within its declared SM count")
         tables = program_tables(prog)
         allocations = [(f"program:{k}", (max(1, len(v)),), "int64" if k == "rw" else "int32", "local")
                        for k, v in tables.items()]
@@ -452,7 +621,7 @@ def op_frag(g, ops, tilings, edges, impl=None):
                     LibCall("program", tuple(args.items())), None, tuple(buffers), frozenset(), members[0].env)
     if isinstance(impl, LibCall) and impl.impl == "gen":
         import math
-        from autokernel.codegen.adapters import in_kernel_waits
+        from autokernel.codegen.modes import in_kernel_waits
         from autokernel.kernel.lower_ops import _leaf_axes
         from autokernel.search.windows import window_anchor
         args = dict(impl.args)
@@ -468,16 +637,27 @@ def op_frag(g, ops, tilings, edges, impl=None):
         anchor = window_anchor(g, ops, seq)
         seg = seq.index(anchor)
         outputs = tuple((p.tensor, tile_shape(g, p.layout), g.tensors[p.tensor].dtype) for p in outs)
-        buffers = tuple(BufferSpec(p.tensor, alloc_bytes(g, p.layout), "symm" if p.mode == "mcst" else "local",
-                                   ("seg", seg, seg)) for p in outs if g.op_by_name(anchor).phase != "opt")
         spec = args["spec"] = json.loads(json.dumps(args["spec"]))
+        aliases, points = {}, {}
+        for n in ops:
+            op = g.op_by_name(n)
+            if op.kind != "scatter":
+                continue
+            from autokernel.kernel.lower_ops import point_store
+            state, index, out, axis, inner = point_store(g, op, tilings[n])
+            if (edges or state not in {p.tensor for p in ins} or index not in spec["inputs"]
+                    or out not in spec["outputs"] or out not in {p.tensor for p in outs}):
+                raise Illegal(f"{n}: generated indexed store does not bind its original state")
+            aliases[out] = state
+            points[out] = [index, axis, inner]
+        if spec.get("point_stores", {}) != points:
+            raise Illegal("generated indexed store metadata disagrees with its graph")
+        if aliases:
+            args["output_aliases"] = tuple(aliases.items())
+        buffers = tuple(BufferSpec(p.tensor, alloc_bytes(g, p.layout), "symm" if p.mode == "mcst" else "local",
+                                   ("seg", seg, seg)) for p in outs
+                        if g.op_by_name(anchor).phase != "opt" and p.tensor not in aliases)
         storage = {p.tensor: ("dense",) for p in ins if p.mode == "mat"}
-        if spec.get("kind") == "ew":
-            storage = {name: ("view", tuple(spec["shapes"][name])) for name in storage}
-        elif spec.get("kind") == "skinny":
-            rows = {spec["A"]: len(spec["ma"]), **{name: len(spec["ma"]) for name in spec.get("afields", ())}}
-            rows.update((name, 1 if lay == "kn" else len(spec["na"])) for name, lay in zip(spec["Bs"], spec["blay"]))
-            storage.update((name, ("rows", nrow)) for name, nrow in rows.items() if name in storage)
         args["input_storage"] = tuple(storage.items())
         allocations = []
         shared = []
@@ -542,39 +722,6 @@ def op_frag(g, ops, tilings, edges, impl=None):
                 raise Illegal("indexed contraction exceeds the runtime group table or row range")
             packed = ((spec["A"], spec["M"]), (spec["B"], spec["N"])) if spec["a_mmajor"] else ((spec["X"], spec["K"]),)
             allocations.extend((f"grouped:rows:{name}", (rows, feat), "bf16", "local") for name, feat in dict(packed).items())
-        elif spec.get("kind") in ("skinny", "decode"):
-            if spec["kind"] == "skinny":
-                from autokernel.codegen.skeletons.skinny import ws_floats
-            else:
-                from autokernel.codegen.skeletons.decode import ws_floats
-            n = ws_floats(spec)
-            if n:
-                allocations = [("workspace:ws", (n,), "fp32", "local")]
-        elif spec.get("kind", "gemm") == "gemm" and int(spec.get("split", 1) or 1) > 1:
-            from autokernel.codegen.skeletons.gemm import _cache_key
-            split = int(spec["split"])
-            allocations = [("workspace:ws", (split * spec["M"] * spec["N"],), "fp32", "local")]
-            shared = [("workspace:ws", ("gemm", _cache_key(spec), spec["M"], spec["N"], split))]
-        elif spec.get("kind") == "ew":
-            from autokernel.codegen.skeletons.ew import _cache_key
-            owner = ("ew", _cache_key(spec))
-            words = len(spec["names"]) + 5 + sum(max(0, len(spec["shapes"][n]) - 1) for n in spec["names"]
-                                                if spec["io"][n] == "in" and n not in spec["rread"])
-            allocations = [("workspace:args", (words,), "int64", "local")]
-            allocations.extend((f"peer:{i}", (g.mesh.world,), "int64", "local")
-                               for i, name in enumerate(spec["names"]) if name in spec["rread"])
-            if spec.get("lamport"):
-                n = math.prod(spec["shapes"][spec["lamport"][0]])
-                allocations += [("lamport:slots", (3 * g.mesh.world * n,), "bf16", "symm"),
-                                ("lamport:peers", (g.mesh.world,), "int64", "local"),
-                                ("lamport:meta", (4 + 132 * 8,), "int32", "local")]
-            if spec.get("mode") == "col":
-                allocations.append(("workspace:ws", (spec["col"]["ws_floats"],), "fp32", "local"))
-                shared.append(("workspace:ws", owner))
-            if any(p.mode in ("rread", "mc", "mcrs") for p in ins):
-                allocations.append(("workspace:meta", (2,), "int32", "local"))
-                allocations.append(("workspace:flag_peers", (g.mesh.world,), "int64", "local"))
-                shared.append(("workspace:meta", owner))
         if g.op_by_name(anchor).phase == "opt":
             weight = g.op_by_name(anchor).inputs[0]
             layout = next(p.layout for p in ins if p.tensor == weight)
@@ -635,7 +782,7 @@ def op_frag(g, ops, tilings, edges, impl=None):
                 staged[p.tensor] = desc
         if staged:
             args["staged"] = staged
-        waits = in_kernel_waits(spec.get("kind", "gemm"), spec)
+        waits = in_kernel_waits(spec)
         if spec.get("cluster_m", 1) > 1 and spec.get("persistent"):
             sms = args["sms"] - (args["wait_reserve"] if waits else 0)
             if sms < spec["cluster_m"]:
@@ -644,63 +791,38 @@ def op_frag(g, ops, tilings, edges, impl=None):
         return Frag("op", tuple(ops), Place(seg, (seg,), (seg,)), ins, outs,
                     LibCall("gen", tuple(args.items()), tuple(contracts.items())), None, buffers, waits,
                     (("mesh", g.mesh.dims), ("sms", args["sms"]), ("wait_reserve", args["wait_reserve"])))
-    template = isinstance(impl, LibCall) and impl.impl in ("tgemm", "tgemm_push")
-    if len(ops) != 1 or (edges and not template):
+    if len(ops) != 1 or edges:
         raise Illegal("ordinary library fragment requires one op without absorbed edges")
     op = library_op(g, g.op_by_name(ops[0]))
     tiling = tilings[op.name]
+    if op.spec.get("position_mask"):
+        chosen = leaf_dispatch(g, op, tiling)
+        if chosen not in PREFIX_ATTN_IMPLS or impl not in (None, chosen):
+            raise Illegal(f"{op.name}: dynamic-position attention has a reference path but no priced kernel")
     if tiling.mesh_serial:
         raise Illegal(f"{op.name}: serial work requires its step program")
     seg = order(g).index(op.name)
     ins = tuple(Port(t, layout_of(g, t, tiling, "in"), edges.get(t, "mat")) for t in op.inputs)
     outs = tuple(Port(t, layout_of(g, t, tiling, "out"), edges.get(t, "mat")) for t in op.outputs)
     outputs = tuple((p.tensor, tile_shape(g, p.layout), g.tensors[p.tensor].dtype) for p in outs)
-    buffers = tuple(BufferSpec(p.tensor, alloc_bytes(g, p.layout), "local", ("seg", seg, seg)) for p in outs
+    inplace = op.kind == "scatter" and op.spec.get("inplace", False)
+    if inplace:
+        src, dst = ins[0], outs[0]
+        if (src.tensor not in g.inputs or src.tensor in g.outputs or dst.tensor not in g.outputs
+                or g.consumers(src.tensor) != [g.op_by_name(op.name)]
+                or src.layout.per_unit != dst.layout.per_unit
+                or g.tensors[src.tensor].axes != g.tensors[dst.tensor].axes
+                or g.tensors[src.tensor].dtype != g.tensors[dst.tensor].dtype):
+            raise Illegal(f"{op.name}: in-place scatter must preserve an exclusively consumed input shard")
+    buffers = tuple(BufferSpec(p.tensor, 0 if inplace else alloc_bytes(g, p.layout), "local", ("seg", seg, seg)) for p in outs
                     if op.phase != "opt")
-    if template:
-        import math
-        from autokernel.kernel.lower_ops import _leaf_axes, local_sizes
-        from autokernel.search.caps import gemm_natural
-        push = impl.impl == "tgemm_push"
-        boundary = op.outputs[0] if push else op.inputs[0]
-        if not gemm_natural(g, op) or len(outs) != 1 or set(edges) != {boundary}:
-            raise Illegal(f"{op.name}: template requires a natural GEMM and one row boundary")
-        mode = edges[boundary]
-        if (mode != "push" if push else not mode.startswith("stream:") or not mode[7:].isdigit() or int(mode[7:]) < 1):
-            raise Illegal(f"{op.name}: invalid template boundary mode {mode}")
-        if any(g.tensors[p.tensor].dtype != "bf16" for p in (*ins, *outs)):
-            raise Illegal(f"{op.name}: TMA template requires bf16 operands and output")
-        aa, ba, oa = (_leaf_axes(g, t, op) for t in (*op.inputs, op.outputs[0]))
-        ma, ka, na = (tuple(a for a in aa if a not in ba), tuple(a for a in aa if a in ba and a not in oa),
-                      tuple(a for a in ba if a not in aa))
-        if aa != ma + ka or oa != ma + na or ba not in (ka + na, na + ka):
-            raise Illegal(f"{op.name}: template operands require contiguous M, N and K axis groups")
-        sizes = local_sizes(g, ops, tilings)
-        M, N, K = (math.prod(sizes[a] for a in axes) for axes in (ma, na, ka))
-        args = dict(impl.args)
-        cfg = args["cfg"]
-        if len(cfg) != 5 or any(v <= 0 for v in cfg):
-            raise Illegal(f"{op.name}: invalid template configuration {cfg}")
-        if push and cfg != (128, 256, 64, 8, 3):
-            raise Illegal(f"{op.name}: counting template requires its 128 x 256 configuration")
-        bm = cfg[0]
-        chunks = 1 if push else int(mode[7:])
-        source = tile_shape(g, ins[0].layout)
-        if M % g.mesh.world or (M // g.mesh.world) % (bm * chunks):
-            raise Illegal(f"{op.name}: row chunks must contain whole {bm}-row template tiles")
-        shapes = tuple((p.tensor, tile_shape(g, p.layout)) for p in ins)
-        if math.prod(shapes[0][1]) != M * K or math.prod(shapes[1][1]) != K * N or math.prod(outputs[0][1]) != M * N:
-            raise Illegal(f"{op.name}: template matrix geometry differs from its ports")
-        contract = (KernelContract("tmpl", g.tensors[boundary].axes, "progress", bm, cfg[1], shape=(M, N)) if push else
-                    KernelContract("tmpl", g.tensors[boundary].axes, "staged", bm // math.gcd(bm, M // source[0])))
-        args.update(op=op.name, tiling=tiling, outputs=outputs, inputs=shapes, M=M, N=N, K=K, b_transpose=ba == na + ka,
-                    t_per_block=M // g.mesh.world // bm, ch_t=M // g.mesh.world // bm // chunks,
-                    spec=library_binding(op))
-        return Frag("op", (op.name,), Place(seg, (seg,), (seg,)), ins, outs,
-                    LibCall(impl.impl, tuple(args.items()), tuple(asdict(contract).items())), None, buffers,
-                    frozenset() if push else frozenset((op.inputs[0],)), (("mesh", g.mesh.dims), ("sms", args["nsm"])))
     args = dict(op=op.name, tiling=tiling, outputs=outputs,
                 spec=library_binding(op))
+    if attention_leaf(op):
+        from autokernel.runtime.dispatch import library_attention_views
+        reason = library_attention_views(g, op)
+        if reason:
+            raise Illegal(f"{op.name}: no library attention view ({reason})")
     geometry = _causal_geometry(g, op, tiling) if attention_leaf(op) else None
     if geometry == "cp_ranges":
         from autokernel.mesh.regions import owned
@@ -763,48 +885,7 @@ def op_frag(g, ops, tilings, edges, impl=None):
                          for name, shape, _, space in allocations)
     return Frag("op", (op.name,), Place(seg, (seg,), (seg,)), ins, outs,
                 LibCall(impl or leaf_dispatch(g, op, tiling), tuple(args.items())),
-                None, buffers, frozenset(), (("mesh", g.mesh.dims), ("lib_only", os.environ.get("AK_LIB_ONLY") == "1")))
-
-
-def _template_rowwise(g, base, edge, residuals=(), covered=()):
-    """Bind the RMSNorm template to the partial, residuals and gain that it actually reads."""
-    import math
-    from autokernel.mesh.ir import DTYPE_BYTES
-    from autokernel.mesh.shapes import tile_shape
-    from autokernel.runtime.alloc import _ceil
-    from autokernel.runtime.dispatch import library_op
-
-    op = library_op(g, g.op_by_name(base.key[0]))
-    source, = edge.outs
-    axes = g.tensors[op.inputs[0]].axes
-    shape = tile_shape(g, source.layout)
-    if (op.kind != "rowwise" or op.spec.get("fn") != "rmsnorm" or not axes
-            or op.spec.get("reduce_axis") != axes[-1] or source.mode != "rread"
-            or not 1 <= len(base.ins) <= 2 or not 1 <= len(base.outs) <= 2):
-        raise Illegal(f"{op.name}: peer template requires last-axis RMSNorm")
-    if (shape != tile_shape(g, base.ins[0].layout) or any(g.tensors[p.tensor].axes != axes
-            or g.tensors[p.tensor].dtype != "bf16" or tile_shape(g, p.layout) != shape
-            for p in (source, *residuals, base.outs[0]))):
-        raise Illegal(f"{op.name}: peer partials, residuals and output must share the BF16 row layout")
-    gain = base.ins[1] if len(base.ins) == 2 else None
-    if gain is not None and (tile_shape(g, gain.layout) != shape[-1:] or gain.tensor == source.tensor):
-        raise Illegal(f"{op.name}: peer template requires a separate contiguous gain vector")
-    stat = base.outs[1] if len(base.outs) == 2 else None
-    if stat is not None and (g.tensors[stat.tensor].dtype != "fp32" or tile_shape(g, stat.layout) != shape[:-1]):
-        raise Illegal(f"{op.name}: peer template requires one FP32 statistic per row")
-    sync = dict(edge.body.args)["sync"]
-    allocations = (("workspace:flag_peers", (g.mesh.world,), "int64", "local"),) if sync == "kernel" else ()
-    if stat is None:
-        allocations += (("workspace:rstd", shape[:-1], "fp32", "local"),)
-    buffers = tuple(BufferSpec(n, _ceil(math.prod(s) * DTYPE_BYTES[d]), space,
-                               ("run",) if n == "workspace:flag_peers" else ("seg", base.place.seg, base.place.seg))
-                    for n, s, d, space in allocations)
-    args = dict(base.body.args, allocations=allocations, partial=source.tensor, residuals=tuple(p.tensor for p in residuals),
-                gain=gain.tensor if gain else None, value=base.outs[0].tensor, stat=stat.tensor if stat else None,
-                N=shape[-1], eps=op.spec.get("eps", 1e-6), sync=sync)
-    ins = tuple(dict.fromkeys((source, *base.ins[1:], *residuals)))
-    return replace(base, key=(*base.key, *covered), ins=ins, buffers=base.buffers + buffers,
-                   body=LibCall("trowwise", tuple(args.items()), edge.body.contract), waits=frozenset((source.tensor,)))
+                None, buffers, frozenset(), (("mesh", g.mesh.dims),))
 
 
 def _peer_edge(g, tensor, src, dst, real, chunks, contract):
@@ -883,6 +964,7 @@ def _with_gather_source_copy(g, frag):
     return replace(frag, steps=replace(frag.steps, steps=steps))
 
 
+@_runtime_buffers
 def edge_program(g, tensor, src, dst, real, chunks, contract):
     """Construct absorbed transfers. Placement is bound when their consumers are selected.
 
@@ -953,13 +1035,17 @@ def edge_program(g, tensor, src, dst, real, chunks, contract):
            (real.kind, real.depth, real.chunks, real.deferred, real.sync), -1, 0, 0)
     if pull:
         allocations = (("source", source, dtype, "symm"),)
-        from autokernel.mesh.egraph import value_sources
-        if any(g.producer(v) is not None for v in (src.tensor, *value_sources(g, src.tensor))):
-            # a source produced in this step: the consumer's loads wait for every owner's producer (lower.fused_peer)
+        from autokernel.mesh.egraph import produced_in_step
+        if produced_in_step(g, src.tensor):
+            # a source produced in this step: the consumer's loads wait for every owner's producer (lower._bind_peer)
             allocations += (("barrier:flags", (g.mesh.world,), "int32", "flags"),
                             ("barrier:peers", (g.mesh.world,), "int64", "local"),
                             ("barrier:counter", (1,), "int32", "local"))
-        buffers = tuple(BufferSpec(n, _ceil(math.prod(shape) * DTYPE_BYTES[d]), space, ("xfer",))
+        # the barrier's peer table (written once, at its first call) and arrival counter carry over between steps:
+        # live for the run, as a kernel's barrier workspace -- with the transfer's lifetime the arena hands their bytes
+        # to other buffers and the next step's barrier reads a clobbered table
+        buffers = tuple(BufferSpec(n, _ceil(math.prod(shape) * DTYPE_BYTES[d]), space,
+                                   ("run",) if n.startswith("barrier:") else ("xfer",))
                         for n, shape, d, space in allocations)
         args = dict(transfer=tr, allocations=allocations, block_rows=rows)
         # Each consumer has its own tile contract. The edge binds only the common storage and ownership.
@@ -1189,7 +1275,6 @@ def serial_frag(g, op, tiling, step_real, mover):
 def _serial_base(g, op, tiling, step_real, mover, impl):
     """Bind the regions and movers shared by regional library and generated work."""
     import math
-    import os
     from autokernel.mesh.ir import DTYPE_BYTES, layout_of
     from autokernel.mesh.schedule import order
     from autokernel.mesh.serial import _serial_state
@@ -1197,7 +1282,12 @@ def _serial_base(g, op, tiling, step_real, mover, impl):
     from autokernel.mesh.steps import derive_program
     if not tiling.mesh_serial:
         raise Illegal(f"{op.name}: serial fragment requires a serial tiling")
-    program = derive_program(g, op, tiling, step_real)
+    memo = _SERIAL_PROGRAMS.get(g)
+    if memo is None:
+        memo = _SERIAL_PROGRAMS[g] = {}
+    program = memo.get((op.name, tiling, step_real))
+    if program is None:        # (each mover's candidate binds its own pieces from it: mesh/frag._serial_work)
+        program = memo[(op.name, tiling, step_real)] = derive_program(g, op, tiling, step_real)
     args = _serial_state(g, op, tiling, step_real, program, mover)
     seg = order(g).index(op.name)
     ins = tuple(Port(t, program.plan.ins_first[t]) for t in op.inputs)
@@ -1213,7 +1303,7 @@ def _serial_base(g, op, tiling, step_real, mover, impl):
     args.update(op=op.name, tiling=tiling, step_real=step_real, mover=mover, outputs=outputs)
     frag = Frag("op", (op.name,), Place(seg, (seg,), (seg,)), ins, outs, LibCall(impl, tuple(args.items())),
                 program, tuple(buffers), frozenset(),
-                (("mesh", g.mesh.dims), ("lib_only", os.environ.get("AK_LIB_ONLY") == "1")))
+                (("mesh", g.mesh.dims),))
     return _serial_work(g, frag, op)
 
 
@@ -1408,7 +1498,7 @@ def _program_from_json(data):
                        data["tensor"], tuple(data["group"]), data["chunks"])
 
 
-_XFER_BODIES = ("xfer", "edge", "lam_ag", "routed")
+_XFER_BODIES = ("xfer", "edge", "routed", "prefetch", *LAMPORT_IMPLS.values())
 
 
 def frag_to_json(frag):
@@ -1421,9 +1511,9 @@ def frag_to_json(frag):
     args = dict(frag.body.args)
     if "members" in args:
         args["members"] = [frag_to_json(f) for f in args["members"]]
-    if frag.kind == "xfer":
+    if frag.kind == "xfer" and frag.body.impl != "prefetch":
         args["transfer"] = transfer_to_json(args["transfer"])
-    else:
+    elif frag.kind == "op":
         if frag.body.impl in ("gen", "program"):
             args["tilings"] = [(n, tiling_to_json(t)) for n, t in args["tilings"]]
         else:

@@ -1,8 +1,8 @@
 """Measure a machine's NVLink multicast movers (price/hw.py movers mc_reduce, mc_store) and write them into the machine
 model as (bytes, seconds) tables.
 
-The movers are timed with the instructions the elementwise generator emits (codegen/skeletons/ew.py ak_mc_ld8 /
-ak_mc_st16) in a full-grid kernel, every rank at once (the slowest rank):
+The movers are timed with the multimem instructions the general engine's movers use (codegen/rt/ak_rt.cuh
+multimem_load_bf16x8 / multimem_store16) in a full-grid kernel, every rank at once (the slowest rank):
   mc_reduce(n)  every rank reduce-loads n bytes through the multicast address (multimem.ld_reduce ... acc::f32 bf16x2:
                 the switch sums every rank's copy) into a local buffer -- the one-shot read (all rows) and the
                 reduce-scatter half (own rows) both move n bytes per rank

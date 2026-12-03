@@ -397,6 +397,20 @@ class SerialExec:
         if rc:
             raise RuntimeError(f"{self.op.name}: carried kernel launch returned {rc}")
 
+    def _accumulate_in_place(self, step, bound, x):
+        """a step of a GEMM-shaped library einsum whose one output is plain-sum accumulated: cuBLAS adds the step's
+        product into the fp32 accumulator itself (beta = 1, the step price of price/serial._library_compute) instead
+        of writing it into the zeroed work buffer and adding that.  False: not such a step (the general path runs)"""
+        if self.merge_contract is not None or bound.kind != "einsum" or len(bound.outputs) != 1:
+            return False
+        o = bound.outputs[0]
+        if o not in self.accs or o not in step.work.state:
+            return False
+        shape = self.work_values[step.s][o].shape
+        if self.acc[o].numel() != math.prod(shape):
+            return False
+        return lib.gemm_acc32(self.g, bound, x, self.acc[o].view(shape))
+
     def compute(self, step, ins):
         """Run the step's frozen regional leaf, binding any carried state to its ports."""
         s = step.s
@@ -407,19 +421,34 @@ class SerialExec:
             self._run_carried(step, leaf, x)
             return
         bound = self.library_members[step.work.frag]
+        if self._accumulate_in_place(step, bound, x):
+            return
         regions = {t: self.in_region(t, s) for t in bound.inputs}
         regions.update({o: self.val_region(o, s) for o in bound.outputs})
-        vals = lib._run_bound_op(self.g, bound, x, self.work_values[s],
-                                 meta=dict(impl=leaf.body.impl, lib_only=dict(leaf.env)["lib_only"], regions=regions,
+        # a stored (or collectively merged) value whose step region is one contiguous block of the output is written
+        # there by the library call itself, not into the work buffer and copied after
+        work = dict(self.work_values[s])
+        placed = {}
+        for o in (*self.stores, *(self.partials if self.site == "collective" else ())):
+            if o in work and o in outs:
+                v = self.rc_out[(s, o)].view_into(outs[o])
+                if v is not None and v.dtype == work[o].dtype:
+                    work[o] = placed[o] = v.view(work[o].shape)
+        vals = lib._run_bound_op(self.g, bound, x, work,
+                                 meta=dict(impl=leaf.body.impl, regions=regions,
                                            merge_contract=self.merge_contract, workspace=self.merge_workspace))
+
+        def put(o):
+            if o not in placed or vals[o].data_ptr() != placed[o].data_ptr():
+                self.rc_out[(s, o)].put(outs[o], vals[o])
         for o in self.stores:
-            self.rc_out[(s, o)].put(outs[o], vals[o])
+            put(o)
         local_state = {o: self.acc[o] for o in step.work.state if o in self.accs}
         if local_state:
             merge_outputs(self.g, bound, local_state, vals, self.merge_contract, self.merge_workspace)
         if self.site == "collective":
             for o in self.partials:
-                self.rc_out[(s, o)].put(outs[o], vals[o])
+                put(o)
         elif self.site == "owner_acc":
             pack = self.pack_v[self._output_slot(step)]
             for o in step.work.state:

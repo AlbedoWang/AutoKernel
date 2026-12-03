@@ -50,6 +50,8 @@ class Mover:
     occupies: str = "sm"        # contention class: sm | ce | none
     duplex: float = 1.0         # aggregate bidirectional / unidirectional throughput
     table: tuple = ()           # ((bytes, seconds), ...) sorted by bytes
+    run: float = 0.0            # bytes: accesses in contiguous runs shorter than this cost run / bytes more (0: none)
+    landing: tuple = ()         # ((bytes, fraction), ...): an L2 prefetch's share of the cold -> warm read gap
 
     def time(self, nbytes, inflight=math.inf, bidir=False):
         if nbytes <= 0:
@@ -97,6 +99,7 @@ class GPULevel:
     regs_sm: int
     l2_bytes: int
     hbm_bytes: int
+    l2_usable_frac: float       # the share of l2_bytes a re-read working set stays resident in (autokernel/probes/l2.py)
     compute: dict               # FLOP/s or op/s: tc (bf16 dense), ew (fp32 elementwise), sfu
     iter_latency: float         # s, serial loop-iteration floor inside a CTA
     launch: dict                # s: eager (per launch, host-bound), graph (per node), event_hop
@@ -138,7 +141,8 @@ class Machine:
             name=d["name"], world=d["world"], gpu=GPULevel(**d["gpu"]),
             memories={k: BWCurve(**v) for k, v in d["memories"].items()},
             movers={k: Mover(name=k, curve=BWCurve(**v.pop("curve")),
-                             table=tuple(tuple(x) for x in v.pop("table", ())), **v)
+                             table=tuple(tuple(x) for x in v.pop("table", ())),
+                             landing=tuple(tuple(x) for x in v.pop("landing", ())), **v)
                     for k, v in d["movers"].items()},
             syncs={k: SyncPrim(kind=k, **v) for k, v in d["syncs"].items()},
             contention=d.get("contention", {}), cta_concurrency=d.get("cta_concurrency", {}), host=d.get("host", {}),
@@ -155,6 +159,7 @@ class Machine:
             e = asdict(v)
             e.pop("name")
             e["table"] = [list(x) for x in v.table]
+            e["landing"] = [list(x) for x in v.landing]
             d["movers"][k] = e
         for k, v in self.syncs.items():
             e = asdict(v)

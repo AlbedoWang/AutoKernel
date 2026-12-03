@@ -1,6 +1,5 @@
 {
  "name": "sm90",
- "note": "Hopper (H100/H200) per-CTA limits and instruction shapes used by v5/feasible.py and v5/cost.py; machine-measured quantities (bandwidth curves, tc rate, launch, cta_rate) come from v3/machine/<machine>.json",
  "smem_per_cta_max": 232448,
  "barrier_bytes": 1024,
  "regs_sm": 65536,
@@ -21,16 +20,23 @@
   "swizzle_bytes": 128,
   "gmem_stride_align": 16
  },
- "smem_bw_bytes_per_clk_sm": 128,
- "l2_tma_bw": 10000000000000.0,
- "l2_tma_bw_note": "seed: TMA bulk L2->SMEM bandwidth; the machine json l2 curve (5 TB/s) is an ld/st probe, cuBLAS 1024x5120x8192 in 119 us implies >= 8.5 TB/s. To be probed in CP3/CP4.",
- "clock_hz": 1755000000.0,
+ "smem_bw_bytes_per_clk_sm": 127.98187122841269,
+ "l2_tma_bw": 10198298621589.615,
+ "l2_tma_bw_note": "autokernel/probes/l2.py tma_bw_k: cp.async.bulk.tensor.2d (SW128 box 64 bf16 x 64 rows = 8 KiB, 2 stages, mbarrier complete_tx), one issuing thread per CTA, 4 CTAs per SM, 16 MiB L2-resident source; best median over 1/2/4 CTAs per SM x 8/16/32 KiB x 2/4 stages; plain cp.async.bulk best 9.032e+12; one issuing thread completes at most ~1 copy per 0.25-0.4 us, so the GPU rate needs several issuers per SM; `python l2.py run l2.so out/l2_r5 --reps 5`; 2026-12-02; runs l2_r3..r5: 1.014e13..1.020e13 (l2_r2 one-off 1.443e13 at 4 CTA x 8 KiB x 4 stages, not reproduced)",
+ "clock_hz": 1707806715.7554543,
  "mma_eff": {
-  "256": 0.95,
-  "192": 0.93,
-  "128": 0.9,
-  "64": 0.75
+  "8": 0.2222222222222222,
+  "16": 0.4,
+  "32": 0.6666666666666666,
+  "64": 1.0,
+  "96": 1.0,
+  "128": 1.0,
+  "192": 1.0,
+  "256": 1.0
  },
- "pingpong_overlap": 0.6,
- "epilogue_slab_cols": 64
+ "epilogue_slab_cols": 64,
+ "mma_eff_note": "per-clock WGMMA throughput by instruction N relative to N >= 64 (autokernel/probes/compute.py wgmma_k, identical in both runs); the sustained ratios additionally carry the power-capped clock, already in gpu.compute.tc: {'8': 0.2386, '16': 0.4295, '32': 0.7159, '64': 1.0, '96': 0.9848, '128': 0.9229, '192': 0.9855, '256': 0.985}",
+ "clock_hz_note": "autokernel/probes/compute.py: median clock64 / %globaltimer per CTA during the gpu.compute.tc configuration (N 64, 1 WG); non-tensor-core probes run at 1.830 GHz, WGMMA N >= 64 at 1.51-1.77 GHz (SW power capping counter advanced 21.9 s during the 25 s run); `python compute.py compute.so out/compute_r2 --reps 5 --target-ms 60 --warm-s 5`; 2026-12-02; repeat compute_r1 1.768e+09",
+ "smem_bw_bytes_per_clk_sm_note": "autokernel/probes/compute.py smem_k: one 1024-thread CTA per SM, conflict-free ld.volatile.shared.v4, bytes / CTA clock64 delta (st.shared.v4 and ld.shared.b32 also 128.0); `python compute.py compute.so out/compute_r2 --reps 5 --target-ms 60 --warm-s 5`; 2026-12-02",
+ "note": "per-CTA limits and instruction shapes; measured rates: autokernel/probes (notes per key)"
 }

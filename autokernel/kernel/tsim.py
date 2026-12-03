@@ -156,6 +156,9 @@ class _Run:
                         v = xs[0] / xs[1]
                     elif fn == "eq":
                         v = (xs[0] == xs[1]).astype(dt)
+                    elif fn.startswith("cast_"):
+                        from autokernel.kernel.refeval import round_float
+                        v = round_float(xs[0], fn.removeprefix("cast_"))
                     else:
                         v = _unary(fn, xs[0])
                 vals[o.name] = np.asarray(v, dtype=dt)

@@ -87,6 +87,8 @@ def assignment_to_json(asg: Assignment):
         **({"frags": [frag_to_json(f) for f in asg.frags]} if asg.frags else {}),
         **({"segments": list(asg.segments)} if asg.segments else {}),
         **({"graph": asg.graph} if asg.graph is not None else {}),
+        **({"numerics_version": asg.graph["numerics_version"]}
+           if asg.graph and asg.graph.get("numerics_version") else {}),
         **({"step_real": {op: dict(route=r.route, merge_site=r.merge_site, mover=getattr(r, "mover", "ce"),
                                    **({"prog_key": r.prog_key, "pred_us": r.pred_us} if getattr(r, "prog_key", "") else {}))
                           for op, r in asg.step_real.items()}} if getattr(asg, "step_real", None) else {}),
@@ -120,6 +122,17 @@ def assignment_from_solution(p, sol) -> Assignment:
     """The MILP's picks as an Assignment. Realizations retain phase and input mode in Transfer.key;
     materialized and absorbed consumers of the same tensor/layout require separate transfers."""
     g = p.g
+    if getattr(p, "repeated", None) is not None:
+        from autokernel.search.repeated import CandidateOccurrence, TransferOccurrence
+
+        for ci in set(sol["pick"].values()):
+            c = p.cands[ci]
+            if isinstance(c, CandidateOccurrence):
+                p.cands[ci] = c.materialize()
+        for xi in set(sol["real"].values()) - {None}:
+            xf = p.xfers[xi]
+            if isinstance(xf, TransferOccurrence):
+                p.xfers[xi] = xf.materialize()
     tilings, folded = {}, set(p.by_op) - sol["pick"].keys()
     for op, ci in sol["pick"].items():
         if g.op_by_name(op).phase == "opt":
@@ -167,14 +180,15 @@ def assignment_from_solution(p, sol) -> Assignment:
         pk = prod.name if prod else (f"param:{t}" if t in g.params else "input")
         keep.add((pk, t, dsts))
     asg = Assignment(tilings, resident, dict(p.fixed_inputs), real, keep, set(sol.get("recompute", ())))
-    if g.extraction is not None:
+    if g.extraction is not None or g.numerics_version:
         from autokernel.mesh.serialize import graph_to_json
         asg.graph = graph_to_json(g)
     asg.modes = {op: dict(p.cands[ci].modes) for op, ci in sol["pick"].items()}
     from dataclasses import replace
-    from autokernel.search.mesh_problem import _selected_lifetimes, _stream_copies, _stream_fragment
+    from autokernel.search.mesh_problem import _selected_lifetimes, _stream_copies, _stream_fragment, produced_lifetimes
     ends = _selected_lifetimes(p, sol["real"], sol.get("keep", ()))
     chosen = set(sol["pick"].values())
+    produced = produced_lifetimes(p, chosen, ends)
     stream_copies = _stream_copies(p, chosen, set(sol["real"].values()) - {None})
     frags = []
     for key, xi in sol["real"].items():
@@ -210,13 +224,17 @@ def assignment_from_solution(p, sol) -> Assignment:
                      for s in need["segs"]]
             if not uses or (t in g.outputs and t not in getattr(p, "output_layouts", {})):
                 uses.append((len(p.seq) - 1 if t in g.outputs else c.seg, g.op_by_name(c.op).phase))
-            first, last = min(s for s, _ in uses), max(s for s, _ in uses)
+            # the delivered rows and their source live as the produced allocation the solver charged (its readers:
+            # consumers of this layout and transfers reading it -- not the consumers of a layout another transfer made)
+            first = min(s for s, _ in uses)
+            last = max(first, produced.get(t, c.seg))
             phases = {ph for _, ph in uses}
             phase = next(iter(phases)) if len(phases) == 1 else "mixed"
             real = Realization(*f.key[4])
             from autokernel.mesh.placement import xfer_place
             frags.append(replace(f, key=(t, phase, *f.key[2:5], c.seg, first, last),
                                  place=xfer_place(c.seg, first, last, real, p.phase_of_seg)))
+    frags.extend(p.prefetch[key][0][j] for key, j in sol.get("prefetch", ()))
     asg.frags = tuple(frags) + tuple(p.cands[i].frag for i in sorted(set(sol["pick"].values())) if p.cands[i].frag is not None)
     asg.segments = tuple(dict(idx=i, op=n, phase=p.phase_of_seg[i]) for i, n in enumerate(p.seq))
     asg.output_layouts = dict(getattr(p, "output_layouts", {}))
@@ -234,21 +252,12 @@ def assignment_from_solution(p, sol) -> Assignment:
 # ------------------------------------------------------------------------------------------ generated kernels
 def from_solution(p, sol):
     """the MILP's picks as an executable plan: the Assignment plus one record per chosen generated kernel"""
-    from autokernel.codegen.skeletons.gemm import spec_from_plan
     from autokernel.search.providers import _plan_storage
     g = p.g
     asg = assignment_from_solution(p, sol)
     kernels = []
     for ci in sorted(set(sol["pick"].values())):
         c = p.cands[ci]
-        if getattr(c, "provider", "lib") == "mirage":     # a Mirage µGraph kernel (search/mirage.py): its tuned spec
-            e = c.kernel
-            kernels.append(dict(ops=list(c.window), anchor=p.seq[c.seg], seg=c.seg, ins={t: layout_to_json(l) for t, l in c.ins.items()},
-                                outs={t: layout_to_json(l) for t, l in c.outs.items()}, modes={}, spec=dict(e.codegen[1]),
-                                pred_us=c.time * 1e6, analytic_us=c.time * 1e6, analytic_body_us=c.time * 1e6, plan="mirage",
-                                variant="mirage", measure_key=e.measure_key, family=list(e.family_key), alts=[], provider="mirage"))
-            asg.folded -= set(c.window)
-            continue
         if c.frag is not None and c.frag.body.impl == "program":
             asg.folded -= set(c.window)
             continue
@@ -276,35 +285,14 @@ def from_solution(p, sol):
             spec = dict(c.frag.body.args)["spec"]
         elif cg is not None:
             spec = _codegen_record(e.plan.kg, c.window, *cg)
-        elif nd == 2:
-            from autokernel.codegen.skeletons.attn import AttnError, attn_spec
-            from autokernel.codegen.skeletons.decode import decode_spec
-            from autokernel.codegen.skeletons.gemm import dual_spec_from_plan
-            storage = _plan_storage(g, e, outs + list(e.plan.kg.inputs))
-            try:
-                try:
-                    spec = decode_spec(e.plan, storage)
-                    spec.pop("head_stride", None)
-                except AttnError:
-                    spec = attn_spec(e.plan, storage)
-                    spec["kind"] = "attn"
-            except AttnError:
-                spec = dual_spec_from_plan(e.plan, _plan_storage(g, e, outs))
-                spec["hooks"] = 1 if any(v.startswith("stream:") for v in c.modes.values()) else 0
-        elif nd == 1:
-            spec = spec_from_plan(e.plan, _plan_storage(g, e, outs)[outs[0]])
-            spec["kind"] = "gemm"
-            spec["hooks"] = 1 if any(v.startswith("stream:") for v in c.modes.values()) else 0
-            spec["fields"] = [list(f) for f in spec["fields"]]
-            for k in ("m_axes", "n_axes", "k_axes"):
-                spec[k] = list(spec[k])
         else:
-            from autokernel.codegen.skeletons.ew import ew_spec
-            from autokernel.search.providers import ew_modes
-            esp = ew_spec(e.plan.kg, _plan_storage(g, e, outs), world=g.mesh.world, **ew_modes(c.modes))
-            if not (esp["mc"] or esp["mcst"]):
-                del esp["mc"], esp["mcst"]
-            spec = _ew_record(e.plan.kg, esp, c.window)
+            # no provider spec on the entry (an analysis-only run): the general engine (the hand-written skeletons are
+            # retired, PLAN_redesign 5.2)
+            from autokernel.search.providers import general_codegen_spec
+            gs = general_codegen_spec(g, c.kappa, e) if getattr(c, "kappa", None) is not None else None
+            if gs is None:
+                raise ValueError(f"{c.window}: no general-engine kernel for this window")
+            spec = _codegen_record(e.plan.kg, c.window, *gs)
         from autokernel.kernel.cost import MODEL_REV
         from autokernel.search.providers import GEN_REV
         alts = [dict(spec=_codegen_record(e.plan.kg, c.window, kind, sp_), measure_key=skey, analytic_body_us=an * 1e6, family=fam,
@@ -328,13 +316,21 @@ def rename_tensors(obj, ren):
     The copy keeps expression ids and sharing."""
     import copy
     import enum
+
+    from autokernel.mesh.frag import Frag
+    from autokernel.mesh.steps import Work
     obj = copy.deepcopy(obj)
-    done = {}
+    done, digests, works = {}, [], []
 
     def walk(x):
         if isinstance(x, str):
             if x.startswith("rfold:"):
                 return "rfold:" + ren.get(x[6:], x[6:])
+            if x.startswith("mcbar:"):
+                # a multicast store's barrier buffers (mesh/frag.py: mcbar:<tensor>:flags | peers | counter) follow
+                # their tensor (runtime/lower.py looks them up by the renamed output)
+                t, sep, field = x[6:].partition(":")
+                return "mcbar:" + ren.get(t, t) + sep + field
             return ren.get(x, x)
         if x is None or isinstance(x, (int, float, bool, bytes)):
             return x
@@ -364,11 +360,21 @@ def rename_tensors(obj, ren):
             return x
         if hasattr(x, "__dict__") and not isinstance(x, type) and not callable(x):
             done[id(x)] = x
+            if isinstance(x, Frag):
+                # (computed on first read, of the names before the renaming)
+                digests.append((vars(x).pop("digest", None), x))
+            elif isinstance(x, Work):
+                works.append(x)
             for a, v in list(vars(x).items()):          # every string renamed exactly once (maps may chain: a->b, b->c)
                 object.__setattr__(x, a, walk(v))
             return x
         return x
-    return walk(obj)
+    obj = walk(obj)
+    if works:                                           # a step's work names its fragment by digest: the renamed one's
+        renamed = {before: frag.digest for before, frag in digests if before is not None}
+        for work in works:
+            object.__setattr__(work, "frag", renamed.get(work.frag, work.frag))
+    return obj
 
 
 def _renamed(e):
@@ -396,6 +402,9 @@ def plan_to_json(asg):
 
 
 def plan_from_json(d):
+    version = d.get("numerics_version", 0)
+    if version not in (0, 1) or version != (d.get("graph") or {}).get("numerics_version", 0):
+        raise ValueError(f"incompatible plan numerics version {version}")
     asg = assignment_from_json(d)
     asg.kernels = d.get("kernels", [])
     asg.programs = d.get("programs", [])
@@ -404,48 +413,7 @@ def plan_from_json(d):
 
 def _codegen_record(kg, window, kind, spec):
     """JSON record of a generator spec (the provider's (kind, spec))"""
-    if kind == "ew":
-        return _ew_record(spec.get("kg", kg), dict(spec["esp"]), window)
     sp = dict(spec)
     sp["kind"] = kind
     sp.pop("head_stride", None)
-    if kind == "gemm":
-        sp["fields"] = [list(f) for f in sp["fields"]]
-        for k in ("m_axes", "n_axes", "k_axes"):
-            sp[k] = list(sp[k])
     return sp
-
-
-def _ew_record(kg, esp, window):
-    """generated elementwise / row / column kernel record; a kernel with remote-read inputs also carries its body
-    (the same kernel reading those inputs locally) -- what a measurement times, the hook formula adds the reads"""
-    import hashlib
-
-    from autokernel.codegen.skeletons.ew import source
-    fn = "ew_" + hashlib.sha1(("+".join(window) + repr(sorted((k, str(v)) for k, v in esp.items()))).encode()).hexdigest()[:10]
-    src, names = source(kg, esp, fn)
-    # in-kernel waits: one co-resident wave (the launcher clamps)
-    remote = bool(esp["rread"] or esp.get("lamport") or esp.get("mc") or esp.get("mcst"))
-    spec = dict(kind="ew", fn=fn, src=src, names=list(names), mode=esp["mode"], grid_hint=_ew_grid(esp), col=esp.get("col"),
-                rread=list(esp["rread"]), lamport=list(esp.get("lamport") or []), cap=remote)
-    if esp.get("mc") or esp.get("mcst"):
-        spec["mc"], spec["mcst"] = list(esp.get("mc") or []), list(esp.get("mcst") or [])
-    if remote:
-        spec["body_fn"] = fn + "_b"
-        spec["body_src"], _ = source(kg, dict(esp, rread=[], lamport=[], mc=[], mcst=[], cap=True), spec["body_fn"])
-    spec["shapes"] = {n: [esp["sizes"].get(a, kg.axes[a]) for a in t["axes"]] for n, t in esp["tensors"].items()}
-    spec["dtypes"] = {n: t["dtype"] for n, t in esp["tensors"].items()}
-    spec["io"] = {n: t["io"] for n, t in esp["tensors"].items()}
-    return spec
-
-
-def _ew_grid(esp):
-    import math
-    from autokernel.codegen.skeletons.ew import THREADS, VEC
-    if esp["mode"] in ("ew", "col"):
-        n = math.prod(esp["sizes"][a] for a in esp["space"]) // VEC
-        return max(1, min(-(-n // THREADS), 132 * 8))
-    kept = [a for a in esp["space"] if a != esp["r"]]
-    rows = max(1, min(math.prod(esp["sizes"][a] for a in kept) if kept else 1, 132 * 8))
-    from autokernel.codegen.skeletons.ew import LAM_SPREAD_GRID, lam_spread
-    return max(rows, LAM_SPREAD_GRID) if lam_spread(esp) else rows

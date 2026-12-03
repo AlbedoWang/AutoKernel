@@ -16,11 +16,13 @@ from autokernel.mesh.frag import _serial_base, _serial_library, carry_frag
 from autokernel.mesh.ledger import serial_scratch
 from autokernel.mesh.serial import carried_spec
 from autokernel.price.leaf import op_time
-from autokernel.price.serial import serial_time
+from autokernel.price.serial import _causal_step_uses_shape, serial_time
+from autokernel.runtime.dispatch import _cp_flash_fits
 from autokernel.search.real import Real
+from autokernel.search.space import MERGE_SITES, SERIAL_ROUTES, STEP_MOVERS
 
 
-def serial_candidates(g: Graph, op, tl, seg, m, tab, space, cal=1.0, best_plain=None, absorbed=0.0):
+def serial_candidates(g: Graph, op, tl, seg, m, tab, best_plain=None, absorbed=0.0):
     """[(Cand fields dict)] for one serial tiling; best_plain: the op's cheapest non-serial library price (the prune
     reference, with `absorbed`: the transfers its steps replace)"""
     try:
@@ -31,18 +33,18 @@ def serial_candidates(g: Graph, op, tl, seg, m, tab, space, cal=1.0, best_plain=
         leaf, impl = _serial_library(g, op)
     except Unsupported:
         leaf, impl = op, None
-        if not space.general_engine:
-            return [], 0
     prune_lib = False
-    if impl is not None and space.prune_serial and best_plain is not None:
-        lb = op_time(g, op, tl.base(), m, tab) * cal
+    # A gathered leaf's estimate is not a lower bound on independently priced causal rectangles.
+    regional_causal = impl is not None and _causal_step_uses_shape(g, leaf, sp, impl)
+    if impl is not None and best_plain is not None and not regional_causal:
+        # sound under the model: the op's base candidate plus the transfers the steps absorb is no dearer
+        lb = op_time(g, op, tl.base(), m, tab)
         prune_lib = lb >= best_plain + absorbed
-        if prune_lib and not space.general_engine:
-            return [], 1
     has_partial = any(r == "partial" for r in sp.out_rule.values())
-    sites = tuple(space.merge_sites) if has_partial else ("collective",)
-    routes = tuple(space.serial_routes)
-    movers = tuple(space.step_movers) if (sp.arrive or has_partial) else ("ce",)
+    sites = MERGE_SITES if has_partial else ("collective",)
+    routes = SERIAL_ROUTES
+    movers = STEP_MOVERS if (sp.arrive or has_partial) else ("ce",)
+    flash = impl == "cudnn" and regional_causal and _cp_flash_fits(g, leaf, tl.base(), m.name)
     out, carried = [], {}
     for site in sites:
         library = impl is not None and not prune_lib
@@ -51,8 +53,6 @@ def serial_candidates(g: Graph, op, tl, seg, m, tab, space, cal=1.0, best_plain=
                 _check_library_folds(g, leaf, sp, site)
             except Illegal:
                 library = False
-        if not library and not space.general_engine:
-            continue
         for route in routes:
             for mv in movers:
                 real = Real(mv, "step", route, site if has_partial else "")
@@ -62,36 +62,39 @@ def serial_candidates(g: Graph, op, tl, seg, m, tab, space, cal=1.0, best_plain=
                 except Illegal:
                     continue
                 choices = [(frag, None, None, None)] if library else []
-                if space.general_engine and not dict(frag.env)["lib_only"]:
-                    try:
-                        if site not in carried:
-                            carried[site] = carried_spec(g, op, frag, m)
-                        variant = carried[site]
-                        if variant is not None:
-                            gen, compute, finish = carry_frag(g, frag, variant, m)
-                            key = variant.spec["fn"] if variant.finalize is None else (variant.spec["fn"], variant.finalize["fn"])
-                            choices.append((gen, compute, key, finish))
-                    except Illegal:
-                        pass
+                if library and flash:
+                    alternate = _serial_base(g, leaf, tl, StepReal(route, site), mv, "flash")
+                    choices.append((alternate, None, None, None))
+                try:
+                    if site not in carried:
+                        carried[site] = carried_spec(g, op, frag, m)
+                    variant = carried[site]
+                    if variant is not None:
+                        gen, compute, finish = carry_frag(g, frag, variant, m)
+                        key = variant.spec["fn"] if variant.finalize is None else (variant.spec["fn"], variant.finalize["fn"])
+                        choices.append((gen, compute, key, finish))
+                except Illegal:
+                    pass
                 for chosen, compute, body_key, finish in choices:
                     B = dict(chosen.body.args)["B"]
                     try:
                         t, link, _ = serial_time(g, op, tl, chosen.steps.plan, real, m, tab, B=B,
-                                                 program=chosen.steps, compute=compute, body_key=body_key, finish=finish)
+                                                 program=chosen.steps, compute=compute, body_key=body_key, finish=finish,
+                                                 ranks=dict(chosen.body.args).get("ranks"), impl=chosen.body.impl)
                     except Illegal:
                         continue
                     ins, outs = ({p.tensor: p.layout for p in ports} for ports in (chosen.ins, chosen.outs))
-                    out.append(dict(time=t * (cal if compute is None else 1.0), link=link, ins=ins, outs=outs, frag=chosen,
+                    out.append(dict(time=t, link=link, ins=ins, outs=outs, frag=chosen,
                                     out_bytes={o: alloc_bytes(g, lay) for o, lay in outs.items()},
                                     steps=chosen.steps.plan, step_real=StepReal(route, site), step_mover=mv,
                                     mem=sum(serial_scratch(chosen).values()),
-                                    prog_key=_key(g, op, tl, chosen.steps, real, route, site, B, body_key)))
+                                    prog_key=_key(g, op, tl, chosen.steps, real, route, site, B, body_key, chosen.body.impl)))
     return out, int(prune_lib and not out)
 
 
-def _key(g, op, tl, P, real, route, site, B, body_key=None):
+def _key(g, op, tl, P, real, route, site, B, body_key=None, impl=None):
     """the measured-price key of a serial candidate's program (price/serial.serial_key, the movers it runs with)"""
     from autokernel.price.serial import serial_key
     cm = "sm_copy" if real.mover == "sm_copy" else "ce"
     return serial_key(g, op, tl, P, "nccl" if (real.mover == "nccl" or route == "neighbor") else cm,
-                      "nccl" if (real.mover == "nccl" or site == "carry") else cm, B, body_key)
+                      "nccl" if (real.mover == "nccl" or site == "carry") else cm, B, body_key, impl)

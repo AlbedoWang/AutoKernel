@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import math
 
-from autokernel.codegen.fold import guard_expr, scale_expr
+from autokernel.codegen.fold import g_fn, guard_expr, scale_expr
 from autokernel.codegen.mma_sync import staged_waits
 from autokernel.codegen.wgmma import ORDER_BYTES, emit_order
 
@@ -41,6 +41,13 @@ def _match_stage(program, shapes, uses, index):
         return None
     batch = set(q.axes) & set(k.axes) - {rd}
     ma = set(q.axes) - batch - {rd}
+    qbatch = set()
+    if len(ma) > 1:
+        # grouped-query attention: the query heads sharing one KV head are a second query-only axis; tiled to one
+        # per CTA it is a fixed coordinate there, like a batch axis (its grid offset addresses it)
+        wide = {a for a in ma if program.ext[a] != 1}
+        if len(wide) == 1:
+            qbatch, ma = ma - wide, wide
     if len(ma) != 1 or set(k.axes) - batch != {rd, rk} or any(program.ext[a] != 1 for a in batch):
         return None
     row, = ma
@@ -57,7 +64,7 @@ def _match_stage(program, shapes, uses, index):
     if len(na) != 1 or set(v.axes) & set(qk.out.axes) != batch | {rk}:
         return None
     col, = na
-    row_axes = batch | {row}
+    row_axes = batch | qbatch | {row}
     score_axes = row_axes | {rk}
     if (set(qk.out.axes) != score_axes or set(p.axes) != score_axes or set(pv.out.axes) != row_axes | {col}
             or any(st.attr.get("mover", "direct") not in ("direct", "staged") or program.kg.inputs[st.attr["tensor"]].dtype != "bf16"
@@ -80,8 +87,10 @@ def _match_stage(program, shapes, uses, index):
             st = by_name.get(value.name)
             if st is None:
                 return False
+            # an elementwise value over a subset of the score axes (a row-state expression such as neg(max): the
+            # sub/add normal forms of the same shift) is evaluated per score element from its broadcast operands
             if st.op != "CONST" and (st.op != "EW" or st.attr["fn"] in ("concat", "restrict")
-                                     or set(value.axes) != score_axes):
+                                     or not set(value.axes) <= score_axes):
                 return False
             found.add(index[id(st)])
             return all(visit(arg) for arg in st.args)
@@ -122,7 +131,7 @@ def _match_stage(program, shapes, uses, index):
     M, K, D, N = program.ext[row], stage.tile, shapes[q.name][rd], program.ext[col]
     return dict(start=index[id(body[0])], end=index[id(body[-1])] + 1,
                 stage_bytes=2 * K * (D + N), M=M, K=K, D=D, N=N, row=row, col=col, rd=rd, rk=rk,
-                batch=tuple(a for a in q.axes if a in batch),
+                batch=tuple(a for a in q.axes if a in batch | qbatch),
                 loads=tuple(index[id(by_name[x.name])] for x in (q, k, v)), waits=tuple(awaits.items()),
                 qk=index[id(qk)], pv=index[id(pv)], score=score.name, prob=p.name, scores=scores, probs=probs,
                 acc=index[id(acc)], **row_state)
@@ -138,7 +147,7 @@ def _aligned_feature(load, feature, pitch):
     return load.attr["axes"][-1] == feature and pitch % 8 == 0 and offset % 8 == 0
 
 
-def match(program, flat, shapes, uses, index, threads):
+def match(program, flat, shapes, uses, index, threads, cap=8):
     s = _match_stage(program, shapes, uses, index)
     if s is None:
         return None
@@ -154,7 +163,7 @@ def match(program, flat, shapes, uses, index, threads):
                     regs=(48 if "max" in s else 44) + K // 2 + K // 4 + N // 2)
     if alternating:
         return None
-    depth = program.stages[0].pipeline
+    depth = min(program.stages[0].pipeline, cap)
     warps = min(threads // 32, K // 16)
     if not 0 < M <= 16 or not 2 <= depth <= 8 or not warps or K % (16 * warps):
         return None
@@ -171,7 +180,7 @@ def match(program, flat, shapes, uses, index, threads):
                 regs=44 + 2 * row_fields + D // 4 + K // (2 * warps) + N // 2)
 
 
-def with_tma(selected, program, flat):
+def with_tma(selected, program, flat, cap=8):
     if selected is None:
         return None
     s, stage, sizes = selected, program.stages[0], program.kg.axes
@@ -192,7 +201,7 @@ def with_tma(selected, program, flat):
             return None
         maps.append(dict(tensor=st.attr["tensor"], dims=dims, row=row, feature=feature,
                          middle=middle, leading=leading, rows=rows, width=width))
-    depth = min(stage.pipeline, stage.extent // stage.tile)
+    depth = min(stage.pipeline, cap, stage.extent // stage.tile)
     # SX is already 128-byte aligned. Reserve the maximum padding to a SW128 origin.
     scratch = TMA_ALIGNMENT - 128 + 2 * s["M"] * s["D"] + depth * s["stage_bytes"] + 8 * (depth + 1)
     scratch += s.get("order_bytes", 0)
@@ -226,7 +235,9 @@ def _emit_expression(em, flat, ctx, ids, target, seeds, j):
     return result
 
 
-def _emit_update(em, selected, flat, ctx, slots, score, store_probability, coordinates, g, b):
+def _emit_update(em, selected, flat, ctx, slots, score, store_probability, coordinates, g, b, masked=True):
+    """masked: the scores can be -inf on a whole row (the -inf guards of the rescale and the probabilities); without a
+    mask a row's maximum is finite after its first tile, and g(-inf - m) = 0 rescales the empty initial state"""
     coupled = "max" in selected
     if coupled:
         em.emit("float partial_max[2] = {-INFINITY, -INFINITY};", b)
@@ -243,7 +254,7 @@ def _emit_update(em, selected, flat, ctx, slots, score, store_probability, coord
         em.emit("float m = fmaxf(partial_max[r], __shfl_xor_sync(0xffffffff, partial_max[r], 1));", b + 1)
         em.emit("m = fmaxf(m, __shfl_xor_sync(0xffffffff, m, 2));", b + 1)
         em.emit("m = fmaxf(maximum[r], m);", b + 1)
-        em.emit(f"alpha[r] = {scale_expr('maximum[r]', 'm', g)};", b + 1)
+        em.emit(f"alpha[r] = {scale_expr('maximum[r]', 'm', g) if masked else g_fn(g) + '(maximum[r] - m)'};", b + 1)
         em.emit("maximum[r] = m; total[r] *= alpha[r];", b + 1)
         em.emit("}", b)
         em.emit("float partial_sum[2] = {0.f, 0.f};", b)
@@ -255,7 +266,7 @@ def _emit_update(em, selected, flat, ctx, slots, score, store_probability, coord
         em.emit("const int r = (i / 2) & 1;", b + 1)
         refs[flat[selected["max"]].out.name] = "maximum[r]"
     val = _emit_expression(em, flat, ctx, selected["probs"], selected["prob"], refs, b + 1)
-    probability = guard_expr(val, "maximum[r]") if coupled else val
+    probability = guard_expr(val, "maximum[r]") if coupled and masked else val
     em.emit(f"const float p_i = {probability};", b + 1)
     if coupled:
         em.emit("partial_sum[r] += p_i;", b + 1)
@@ -267,6 +278,19 @@ def _emit_update(em, selected, flat, ctx, slots, score, store_probability, coord
         em.emit("float s = partial_sum[r] + __shfl_xor_sync(0xffffffff, partial_sum[r], 1);", b + 1)
         em.emit("total[r] += s + __shfl_xor_sync(0xffffffff, s, 2);", b + 1)
         em.emit("}", b)
+
+
+def _masked(stage):
+    """whether a stage's scores can be -inf on a whole row (a mask in its statements): only then can a row's maximum
+    stay -inf through a tile, and its output need re-zeroing after the P.V product (0 * a masked value)"""
+    def walk(stmts):
+        for st in stmts:
+            if st.op == "EW" and st.attr.get("fn") == "mask":
+                return True
+            if st.op == "LOOP" and walk(st.attr["stage"].pre + st.attr["stage"].body + st.attr["stage"].post):
+                return True
+        return False
+    return walk(stage.pre + stage.body + stage.post)
 
 
 def emit_stage(em, selected, stage, outer, start, ind):
@@ -430,7 +454,7 @@ def emit_stage(em, selected, stage, outer, start, ind):
     if order_bytes:
         em.emit("order.arrive();", b)
     _emit_update(em, selected, flat, ctx, "size(scores)", "scores(i)", "prob(i) = Elem(p_i);",
-                 lambda j: coords("cqk", rk, "i", j), g, b)
+                 lambda j: coords("cqk", rk, "i", j), g, b, masked=_masked(stage))
     if coupled:
         em.emit("#pragma unroll", b)
         em.emit("for (int i = 0; i < size(output); ++i) output(i) *= alpha[(i / 2) & 1];", b)
@@ -440,7 +464,7 @@ def emit_stage(em, selected, stage, outer, start, ind):
     em.emit("ak::gmma_tile<false>(pv, prob, vb, output);", b)
     if order_bytes:
         em.emit("order.arrive();", b)
-    if coupled:
+    if coupled and _masked(stage):
         em.emit("#pragma unroll", b)
         em.emit("for (int i = 0; i < size(output); ++i) if (maximum[(i / 2) & 1] == -INFINITY) output(i) = 0.f;", b)
     em.sync(b)
@@ -531,6 +555,13 @@ def emit_warp_stage(em, selected, stage, outer, start, ind):
     em.emit("return *reinterpret_cast<const uint32_t*>(&v);", j + 1)
     em.emit("};", j)
     wait(q_load, outer, j)
+    # each A-fragment register holds two neighbouring Q elements along the contraction axis: one 32-bit load when
+    # that axis is the storage's innermost (an even extent and offset keep the pair 4-byte aligned), else the two
+    # elements' raw bits (bf16 in, bf16 out: no float round trip)
+    qst = flat[q_load]
+    qphys = _storage_sizes(qst, em.sizes)
+    paired = (qst.attr["axes"][-1] == rd and qphys[rd] % 2 == 0
+              and (qst.attr.get("part") != rd or qst.attr.get("offset", 0) % 2 == 0))
     em.emit("uint32_t qa[DS / 16][4];", j)
     em.emit("#pragma unroll", j)
     em.emit("for (int d = 0; d < DS / 16; ++d) {", j)
@@ -540,7 +571,8 @@ def emit_warp_stage(em, selected, stage, outer, start, ind):
     em.emit("qa[d][e] = 0u;", j + 2)
     em.emit(f"if (r < {M}) {{", j + 2)
     em.emit(f"const auto* q = {address(q_load, outer, {row: 'r', rd: 'x'})};", j + 3)
-    em.emit("qa[d][e] = pack(__bfloat162float(q[0]), __bfloat162float(q[1]));", j + 3)
+    em.emit("qa[d][e] = *reinterpret_cast<const uint32_t*>(q);" if paired else
+            "qa[d][e] = (uint32_t)__bfloat16_as_ushort(q[0]) | ((uint32_t)__bfloat16_as_ushort(q[1]) << 16);", j + 3)
     em.emit("}", j + 2)
     em.emit("}", j + 1)
     em.emit("}", j)
@@ -563,15 +595,43 @@ def emit_warp_stage(em, selected, stage, outer, start, ind):
     em.emit("auto slot = [&](int tile) {", j)
     em.emit(f"return SX + (tile % {depth} * NW + warp) * (2 * KW * (DS + VS));", j + 1)
     em.emit("};", j)
+    # K and V rows are whole 16-byte chunks from an aligned base (match: _aligned_feature): unconditional copies after
+    # one uniform check of the bases (a misaligned binding traps instead of reading wrong data)
+    bases = " | ".join(f"(uintptr_t)p.in[{em.inputs.index(flat[i].attr['tensor'])}]" for i in (k_load, v_load))
+    em.emit(f"if (({bases}) & 15u) __trap();", j)
+    movers = ((k_load, rd, D, "slot(tile)"), (v_load, col, N, "slot(tile) + 2 * KW * DS"))
+    # a lane copies the same 16-byte column of every (32 / chunks)-th row: its source address is the tile-0 base plus
+    # a row offset; the base is formed once (no 64-bit address arithmetic per copy), the tile's rows added per copy
+    hoisted = rotation is None and all(32 % (w // 8) == 0 and kw * (w // 8) % 32 == 0 for _, _, w, _ in movers)
+    if hoisted:
+        ctx0 = type(outer)(dict(outer.chunk, **{rk: K}), dict(outer.loopvar, **{rk: f"q0_{rk}"}))
+        em.emit(f"const long long q0_{rk} = {start};", j)
+        for n, (i, feature, width, _) in enumerate(movers):
+            per = width // 8
+            st = flat[i]
+            physical = _storage_sizes(st, em.sizes)
+            axes = st.attr["axes"]
+            stride = math.prod(physical[a] for a in axes[axes.index(rk) + 1:])
+            em.emit(f"const __nv_bfloat16* const kv{n} = "
+                    f"{address(i, ctx0, {rk: f'warp * KW + lane / {per}', feature: f'8 * (lane % {per})'})};", j)
+            em.emit(f"constexpr long long KV{n} = {stride}LL;", j)
     em.emit("auto load = [&](int tile) {", j)
     em.emit(position(), j + 1)
-    for i, feature, width, dst in ((k_load, rd, "DS", "slot(tile)"),
-                                   (v_load, col, "VS", "slot(tile) + 2 * KW * DS")):
+    for n, (i, feature, width, dst) in enumerate(movers):
         wait(i, ctx, j + 1)
+        if hoisted:
+            per = width // 8
+            em.emit("#pragma unroll", j + 1)
+            em.emit(f"for (int it = 0; it < {kw * per // 32}; ++it) {{", j + 1)
+            em.emit(f"const int r = it * {32 // per} + lane / {per}, x = lane % {per};", j + 2)
+            em.emit(f"ak_cp16a({dst} + ak_swz<{per}>(r, x), "
+                    f"kv{n} + ((long long)tile * {K} + it * {32 // per}) * KV{n});", j + 2)
+            em.emit("}", j + 1)
+            continue
         em.emit(f"for (int e = lane; e < KW * ({width} / 8); e += 32) {{", j + 1)
         em.emit(f"const int r = e / ({width} / 8), x = e % ({width} / 8);", j + 2)
         src = address(i, ctx, {rk: "warp * KW + r", feature: "8 * x"})
-        em.emit(f"ak_cp16({dst} + ak_swz<{width} / 8>(r, x), {src}, true);", j + 2)
+        em.emit(f"ak_cp16a({dst} + ak_swz<{width} / 8>(r, x), {src});", j + 2)
         em.emit("}", j + 1)
     em.emit("};", j)
     commit = 'asm volatile("cp.async.commit_group;" ::: "memory");'
@@ -600,7 +660,7 @@ def emit_warp_stage(em, selected, stage, outer, start, ind):
     em.emit("}", b + 1)
     em.emit("}", b)
     _emit_update(em, selected, flat, ctx, "KW / 2", "score[i / 4][i & 3]",
-                 "score[i / 4][i & 3] = p_i;", score_coords, g, b)
+                 "score[i / 4][i & 3] = p_i;", score_coords, g, b, masked=_masked(stage))
     if coupled:
         em.emit("#pragma unroll", b)
         em.emit("for (int n = 0; n < VS / 8; ++n) {", b)
@@ -620,7 +680,7 @@ def emit_warp_stage(em, selected, stage, outer, start, ind):
     em.emit("ak_mma(output[2 * n + 1], a, vb[2], vb[3]);", b + 2)
     em.emit("}", b + 1)
     em.emit("}", b)
-    if coupled:
+    if coupled and _masked(stage):
         em.emit("#pragma unroll", b)
         em.emit("for (int i = 0; i < VS / 2; ++i) {", b)
         em.emit("if (maximum[(i / 2) & 1] == -INFINITY) output[i / 4][i & 3] = 0.f;", b + 1)

@@ -185,11 +185,32 @@ def backward(g: Graph, seeds=None, optimizer="adam") -> Graph:
                 g.op(f"d{op.name}", "elementwise", (dY, a, b), (da, db), spec=dict(fn=fn + "_bwd"), phase="bwd")
                 add_contrib(a, da)
                 add_contrib(b, db)
+            elif fn == "concat":
+                # Y = concat_axis(A_1, ..., A_n) over a direct sum axis = (+) part_i: dA_i = restrict_part_i(dY),
+                # summed over the axes of Y that A_i is broadcast along (e.g. a key part shared by all heads)
+                axis = op.spec["axis"]
+                out_axes = g.tensors[main_out].axes
+                for index, (t, part) in enumerate(zip(op.inputs, g.axes[axis].sum_of)):
+                    if g.tensors[t].role == "state":
+                        continue
+                    da = grad_tensor(t, op, index)
+                    piece_axes = tuple(part if a == axis else a for a in out_axes)
+                    extra = tuple(a for a in piece_axes if a not in g.tensors[t].axes)
+                    if not extra:
+                        g.op(f"d{op.name}_{t}", "elementwise", (dY,), (da,),
+                             spec=dict(fn="restrict", axis=axis, part=part), phase="bwd")
+                    else:
+                        piece = f"{da}_{part}"
+                        g.tensor(piece, piece_axes, g.tensors[t].dtype)
+                        g.op(f"d{op.name}_{t}_{part}", "elementwise", (dY,), (piece,),
+                             spec=dict(fn="restrict", axis=axis, part=part), phase="bwd")
+                        g.op(f"d{op.name}_{t}", "einsum", (piece,), (da,), contract=extra, phase="bwd")
+                    add_contrib(t, da)
             else:
                 raise NotImplementedError(fn)
-        elif rule == "attention" and (op.spec.get("score_parts") or op.spec.get("softcap")
+        elif rule == "attention" and (op.spec.get("position_mask") or op.spec.get("score_parts") or op.spec.get("softcap")
                                        or op.spec.get("norm", "softmax") != "softmax"):
-            raise NotImplementedError(f"{op.name}: backward of an attention variant (score parts / softcap / sigmoid)")
+            raise NotImplementedError(f"{op.name}: backward of an attention variant")
         elif rule == "attention":
             q, k, v = op.inputs
             o, lse = op.outputs
@@ -250,6 +271,11 @@ def backward(g: Graph, seeds=None, optimizer="adam") -> Graph:
     for t in list(g.params) + list(g.inputs):
         if t in contrib:
             grad_of(t)
+    # a differentiable graph input's gradient is a result of the step: what precedes this graph (the previous layer of
+    # a stack, the embedding) consumes it -- an output, not dead code the extraction may drop
+    for t in list(g.inputs):
+        if t in contrib and contrib[t][0] not in g.outputs:
+            g.outputs.append(contrib[t][0])
     # saved tensors: forward tensors read by backward ops
     fwd_tensors = {t for o in fwd_ops for t in o.inputs + o.outputs}
     for o in g.ops:

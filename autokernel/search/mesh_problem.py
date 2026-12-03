@@ -20,11 +20,13 @@ Segment rows (one segment per op, fixed canonical order):
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
+from functools import cache
 
 from autokernel.mesh import candidates as C
 from autokernel.mesh.ir import Graph, Illegal, Layout, S, Tiling, alloc_bytes, bytes_local, layout_of, replicated
 from autokernel.mesh.egraph import optional_ops, optional_residents, value_sources
-from autokernel.price.leaf import EW_EFF, contention, op_time
+from autokernel.price.leaf_tables import stream_time
+from autokernel.price.leaf import _cp_flash_time, _unread_statistic_saving, contention, leaf_key, measured, op_time
 from autokernel.price.transfer import local_view_time, transfer_time
 from autokernel.price.frag import _cost
 
@@ -32,12 +34,13 @@ from autokernel.search.caps import STREAM_CHUNKS, caps, edge_layout, legal, limi
 from autokernel.price.steps import edge_time
 from autokernel.mesh.transfer import Transfer as BlockTransfer, derive_transfer
 from autokernel.mesh.placement import Place, xfer_place
-from autokernel.mesh.frag import Frag, KernelContract, Port, _step_work, _template_gemm, _template_rowwise, edge_program, op_frag, xfer_frag
-from autokernel.mesh.ledger import (live_segments, op_scratch, optimizer_reserve, resident_allocation_bytes, serial_scratch,
-                                    workspace_groups)
+from autokernel.mesh.frag import LAMPORT_IMPLS, Frag, KernelContract, _step_work, edge_program, op_frag, xfer_frag
+from autokernel.mesh.ledger import (live_segments, op_scratch, optimizer_reserve, peer_outputs, resident_allocation_bytes,
+                                    serial_scratch, workspace_groups)
 from autokernel.mesh.schedule import (BLOCKING_KINDS, MEM_MODEL, Realization, _checked_statistics, _output_phase,
                                      checked_tensors, opt_tiling, order)
 from autokernel.runtime.alloc import _ceil
+from autokernel.runtime.dispatch import SKIPS_UNREAD_STATISTIC, _cp_flash_fits, capable_impls
 
 PHASES = ("fwd", "bwd", "opt")
 
@@ -56,6 +59,7 @@ class Cand:
     cover_tilings: dict = field(default_factory=dict)   # other ops this cluster candidate covers -> their Tiling
     frag: Frag | None = None
     edges: tuple[Frag, ...] = ()      # absorbed inputs and mandatory producer deliveries
+    prefetched: tuple[str, ...] = ()  # original inputs assumed resident in L2
 
     def in_key(self, t):
         return str(self.ins[t]) + (f"|{self.modes[t]}" if t in self.modes else "")
@@ -63,7 +67,8 @@ class Cand:
     @property
     def name(self):
         md = ",".join(f"{t}:{v}" for t, v in self.modes.items())
-        return f"{self.op}|{self.tiling.describe()}" + (f"|{md}" if md else "")
+        warm = "|l2:" + ",".join(self.prefetched) if self.prefetched else ""
+        return f"{self.op}|{self.tiling.describe()}" + (f"|{md}" if md else "") + warm
 
 
 @dataclass(frozen=True)
@@ -124,10 +129,10 @@ class Problem:
     g: Graph
     seq: list
     pos: dict
-    cands: list                       # Cand
+    cands: list                       # Cand or a repeated occurrence
     by_op: dict                       # op -> [cand index]
     resident: dict                    # w -> [Layout]
-    xfers: list                       # Xfer
+    xfers: list                       # Xfer or a repeated occurrence
     needs: dict                       # (t, phase, str(dst)) -> dict(consumers=[cand idx], dst=Layout)
     phase_of_seg: list
     nfwd: int
@@ -148,51 +153,106 @@ def _phase(op):
 STEP_OVERHEAD = 4e-6          # CUDA-graph replay launch floor per step (graph-timed harness), same for every plan
 
 
-def load_calib(m):
-    import json
-    import os
-    host = m.name.split("x")[0] if hasattr(m, "name") else "h200"
-    from autokernel.paths import calib
-    path = calib(host)                                  # per-op library calibration ratios (none on h100)
-    if os.path.exists(path):
-        return {k: v["ratio"] for k, v in json.load(open(path)).items()}
-    return {}
+def _unused_statistics(g, output_layouts):
+    """op -> its statistic output port that has no graph reader (port liveness), including alternative producers.
+    Whether the op's selected library implementation can skip producing it is that implementation's capability
+    (runtime/dispatch.SKIPS_UNREAD_STATISTIC)."""
+    from autokernel.kernel.expr import Tensor, walk
+
+    stats = {}
+    for op in g.ops:
+        ports = tuple(op.stats) or tuple(op.spec.get("stats", ()))
+        if len(ports) == 1 and ports[0] in op.outputs:
+            stats[op.name] = ports[0]
+    if not stats:
+        return {}
+    referenced = set(g.outputs) | set(checked_tensors(g)) | set(output_layouts or ())
+    referenced.update(t for op in g.ops for t in op.inputs)
+    referenced.update(t for saved in g.saved.values() for t in saved)
+    referenced.update(node.name for node in walk(g.definitions.values()) if isinstance(node, Tensor))
+    aliases = getattr(g, "recompute_aliases", {})
+    referenced.update(aliases)
+    referenced.update(aliases.values())
+    if g.extraction is not None:
+        referenced.update(g.extraction.required)
+    referenced.update(source for t in tuple(referenced) for source in value_sources(g, t))
+    return {op: stat for op, stat in stats.items() if stat not in referenced}
 
 
-def build(g: Graph, m, tab, mem_cap=float("inf"), d_max=3, realizations=("lib", "async"), input_layouts=None,
-          allow_recompute=False, mem_model=MEM_MODEL, tiling_filter=None, calib=None, output_layouts=None,
-          extra_candidates=None, extra_xfer=None, space=None, resident_filter=None, periodic=False):
+def library_class_key(repeated, unused_stats, n):
+    """the class of op n's library candidates: ops of one class take their candidates from its first op's"""
+    return repeated.window_key((n,), serial=True), unused_stats.get(n) is not None
+
+
+def _library_candidates(g, op, tl, unused_stat, fixed_inputs, pos, cands, by_op, realizations, m, tab, mem_cap):
+    """Append op's library candidates under the tilings tl to cands / by_op: per mesh tiling its default
+    implementation, the flash variant, every other capable implementation and the edge candidates; then the serial
+    candidates.  unused_stat: its statistic output no one reads (_unused_statistics), None when it has none."""
+    n = op.name
+    serial_tl = [t for t in tl if t.mesh_serial]
+    tl = [t for t in tl if not t.mesh_serial]
+    for t in tl:
+        try:
+            frag = op_frag(g, (n,), {n: t}, {})
+            ins = {p.tensor: p.layout for p in frag.ins}
+            outs = {p.tensor: p.layout for p in frag.outs}
+            if op.kind == "scatter" and op.spec.get("inplace"):
+                state = op.inputs[0]
+                if ins[state] != fixed_inputs[state]:
+                    continue
+        except Illegal:
+            continue                       # e.g. sharding a non-leading part of a composite axis of an operand
+        tm = 0.0 if op.phase == "opt" else op_time(g, op, t, m, tab)
+        if (unused_stat in outs and frag.body.impl in SKIPS_UNREAD_STATISTIC
+                and not any(state.kind == "P" and state.merge == "lse"
+                            for layout in outs.values() for _, state in layout.per_unit)):
+            tm -= _unread_statistic_saving(g, op, t, outs[unused_stat], m)
+        if op.phase == "opt":
+            # its measured leaf (the measurement loop's rows, as every library op) when there is one, else the
+            # bandwidth model of the fused update
+            tm = measured(m.name.split("x")[0] if hasattr(m, "name") else "h100").t.get(leaf_key(g, op, t))
+            if tm is None:
+                n_el = bytes_local(g, ins[op.inputs[0]]) // g.tensors[op.inputs[0]].esize
+                tm = stream_time(m, n_el * 32) + 2 * m.launch("graph")
+        output_bytes = {b.name: b.bytes for b in frag.buffers} if op.phase != "opt" else {o: alloc_bytes(g, l) for o, l in outs.items()}
+        c = Cand(n, t, pos[n], tm, ins, outs, output_bytes)
+        c.frag = frag
+        by_op.setdefault(n, []).append(len(cands))
+        cands.append(c)
+        if (frag.body.impl in ("cudnn", "cp_cudnn") and op.spec.get("causal")
+                and "regions" not in dict(frag.body.args) and _cp_flash_fits(g, op, t, m.name)):
+            flash = replace(frag, body=replace(frag.body, impl="flash"))
+            # Same boundary and buffer contract, with its own library execution price.
+            by_op[n].append(len(cands))
+            cands.append(replace(c, time=_cp_flash_time(g, op, t, flash, m), frag=flash))
+        if op.phase != "opt":
+            # every other library implementation able to run the op: same boundary and buffers, its own price
+            # (the default's adjustments above carried over)
+            adjust = op_time(g, op, t, m, tab) - tm
+            for other in capable_impls(g, op, t)[1:]:
+                alt = replace(frag, body=replace(frag.body, impl=other))
+                by_op[n].append(len(cands))
+                cands.append(replace(c, time=op_time(g, op, t, m, tab, impl=other) - adjust, frag=alt))
+        _add_edge_cands(g, op, t, c, pos, cands, by_op, realizations, m, tab)
+    if serial_tl:
+        _add_serial(g, op, serial_tl, pos, cands, by_op, m, tab, mem_cap)
+
+
+def build(g: Graph, m, tab, mem_cap=float("inf"), input_layouts=None, mem_model=MEM_MODEL, output_layouts=None,
+          extra_candidates=None, extra_xfer=None, repeated=None, fold=None):
     """extra_candidates(g, cands, by_op, pos, fixed_inputs) may append multi-op candidates (fusion windows)
     after the per-op candidates and before needs / transfers are derived from all candidates.
+    fold (search/fold.Fold): only the ops of its built blocks get candidates, only the parameters they read a layout.
     extra_xfer(g, tensor, reshard, src, dst, m) -> [(Realization, seconds)] adds further blocking realizations of a
     plain transfer (e.g. the one-shot Lamport all-gather).
-    space: search/space.Space (default BASE: no serial loops).  Transfers are block-level transfers (mesh/transfer.py),
-    priced per realization by price/transfer.py (on a 1-D mesh equal to the per-dim reshard prices)."""
-    from autokernel.search.space import BASE
+    The space is search/space.py's, whole.  Transfers are block-level transfers (mesh/transfer.py), priced per
+    realization by price/transfer.py (on a 1-D mesh equal to the per-dim reshard prices)."""
     from autokernel.mesh.ir import check_mesh
     from autokernel.mesh.extract import expand as extract
-    space = space or BASE
-    g = extract(g, space)
-    if allow_recompute:
-        from autokernel.mesh.recompute import expand
-        g = expand(g)
+    from autokernel.search.space import D_MAX, REALIZATIONS
+    d_max, realizations = D_MAX, REALIZATIONS
+    g = extract(g)
     check_mesh(g.mesh)
-    calib = load_calib(m) if calib is None else calib
-    # regime of the whole graph (latency regime below 100 us): a rough library-only estimate decides whether the
-    # latency-regime family ratios ("<fam>-lat") apply
-    pre = 0.0
-    for op0 in g.ops:
-        if op0.phase == "opt" or op0.name in optional_ops(g):
-            continue
-        try:
-            pre += min(op_time(g, op0, t0_, m, tab) for t0_ in C.tilings(g, op0)[:3])
-        except Exception:  # noqa: BLE001
-            pass
-    lat_regime = pre < 100e-6
-    def cal(fam):
-        if lat_regime and (fam + "-lat") in calib:
-            return calib[fam + "-lat"]
-        return calib.get(fam, 1.0)
     seq = order(g)
     pos = {n: i for i, n in enumerate(seq)}
     nfwd = sum(1 for o in g.ops if o.phase == "fwd")
@@ -200,61 +260,63 @@ def build(g: Graph, m, tab, mem_cap=float("inf"), d_max=3, realizations=("lib", 
     gamma, scale = contention(m)
     fixed_inputs = {t: (input_layouts or {}).get(t, replicated(g, t)) for t in g.inputs}
     # resident layouts
-    resident = {w: C.resident_layouts(g, w) for w in g.params}
-    if resident_filter is not None:                     # e.g. 1/N parameter memory (sharded over every mesh dim)
-        resident = {w: [lay for lay in lays if resident_filter(w, lay)] or lays for w, lays in resident.items()}
+    if repeated is not None:
+        resident = repeated.resident
+    else:
+        resident = {w: C.resident_layouts(g, w) for w in g.params}
+    if fold is not None:
+        resident = fold.residents(g, resident)
     # cluster candidates (per op); optimizer ops: one candidate per resident layout of their parameter
     cands, by_op = [], {}
+    library_classes = {}
+    unused_stats = _unused_statistics(g, output_layouts)
     for n in seq:
+        if fold is not None and not fold.built(pos[n]):
+            continue
         op = g.op_by_name(n)
+        unused_stat = unused_stats.get(n)
+        key = library_class_key(repeated, unused_stats, n) if repeated is not None else None
+        if key in library_classes:
+            from autokernel.search.repeated import CandidateOccurrence
+
+            rep, indices = library_classes[key]
+            names = repeated.binding((rep,), (n,))
+            if names is not None:
+                by_op.setdefault(n, []).extend(range(len(cands), len(cands) + len(indices)))
+                cands.extend(CandidateOccurrence(cands[i], names, pos[n]) for i in indices)
+                continue
+        start = len(cands)
         if op.phase == "opt":
             tl = [opt_tiling(g, op, lay) for lay in resident[op.inputs[0]]]
+        elif repeated is None:
+            tl = C.tilings(g, op, serial=True)
         else:
-            tl = C.tilings(g, op, serial=space.serial)
-            if tiling_filter:
-                tl = [t for t in tl if tiling_filter(op, t)]
-        serial_tl = [t for t in tl if t.mesh_serial]
-        tl = [t for t in tl if not t.mesh_serial]
-        for t in tl:
-            try:
-                frag = op_frag(g, (n,), {n: t}, {})
-                ins = {p.tensor: p.layout for p in frag.ins}
-                outs = {p.tensor: p.layout for p in frag.outs}
-            except Illegal:
-                continue                       # e.g. sharding a non-leading part of a composite axis of an operand
-            tm = 0.0 if op.phase == "opt" else op_time(g, op, t, m, tab)
-            if op.phase == "opt":
-                n_el = bytes_local(g, ins[op.inputs[0]]) // g.tensors[op.inputs[0]].esize
-                tm = n_el * 32 / (m.memories["hbm"].peak * 0.8) + 2 * m.launch("graph")
-            output_bytes = {b.name: b.bytes for b in frag.buffers} if op.phase != "opt" else {o: alloc_bytes(g, l) for o, l in outs.items()}
-            c = Cand(n, t, pos[n], tm * cal("lib"), ins, outs, output_bytes)
-            c.frag = frag
-            by_op.setdefault(n, []).append(len(cands))
-            cands.append(c)
-            _add_edge_cands(g, op, t, c, pos, cands, by_op, fixed_inputs, realizations, m, tab, tm, cal, space.caps_off)
-        if serial_tl:
-            _add_serial(g, op, serial_tl, pos, cands, by_op, m, tab, space, cal("lib"), mem_cap)
+            tl = repeated.tilings(n, serial=True)
+        _library_candidates(g, op, tl, unused_stat, fixed_inputs, pos, cands, by_op, realizations, m, tab, mem_cap)
+        if key is not None and all(not c.cover_tilings and c.frag.steps is None for c in cands[start:]):
+            indices = range(start, len(cands))
+            library_classes[key] = n, indices
+            for i in indices:
+                cands[i].repeat_key = i
     if extra_candidates is not None:
         extra_candidates(g, cands, by_op, pos, fixed_inputs)
     for n in seq:
         by_op.setdefault(n, [])                 # an op with no executable candidate makes coverage infeasible
     pr = Problem(g, seq, pos, cands, by_op, resident, [], {}, phase_of_seg, nfwd, gamma, scale, mem_cap,
-                 0.0, d_max, allow_recompute, set(), fixed_inputs)
-    pr.periodic = periodic
+                 0.0, d_max, False, set(), fixed_inputs)
+    pr.repeated = repeated
+    pr.fold = fold
     pr.output_layouts = dict(output_layouts or {})
     pr._transfer_args = (m, realizations, extra_xfer)
+    from autokernel.search import prefetch
+    if prefetch.enabled(m):
+        prefetch.extend(pr, m, tab)
     _refresh_transfers(pr)
     return pr
 
 
-def _refresh_transfers(p):
-    """Rebuild boundary choices after adding ordinary coverage columns, including persistent programs."""
-    g, seq, pos, cands, by_op = p.g, p.seq, p.pos, p.cands, p.by_op
-    resident, fixed_inputs = p.resident, p.fixed_inputs
-    phase_of_seg, nfwd, d_max = p.phase_of_seg, p.nfwd, p.d_max
-    periodic, output_layouts = p.periodic, p.output_layouts
-    m, realizations, extra_xfer = p._transfer_args
-    # needs: (tensor, phase, dst) with consumer candidates
+def _needs(g, seq, cands, phase_of_seg, output_layouts):
+    """(tensor, phase, dst) -> its consumer candidates and their segments"""
     needs = {}
     for ci, c in enumerate(cands):
         ph = phase_of_seg[c.seg]
@@ -270,7 +332,23 @@ def _refresh_transfers(p):
         d = needs.setdefault(key, dict(consumers=[], dst=lay, segs=[], mode=None))
         d["forced"] = True
         d["segs"].append(len(seq) - 1)
+    return needs
+
+
+def _refresh_transfers(p):
+    """Rebuild boundary choices after adding ordinary coverage columns, including persistent programs."""
+    g, seq, pos, cands, by_op = p.g, p.seq, p.pos, p.cands, p.by_op
+    resident, fixed_inputs = p.resident, p.fixed_inputs
+    phase_of_seg, d_max = p.phase_of_seg, p.d_max
+    output_layouts = p.output_layouts
+    m, realizations, extra_xfer = p._transfer_args
+    repeated = getattr(p, "repeated", None)
+    needs = _needs(g, seq, cands, phase_of_seg, output_layouts)
+    fold = getattr(p, "fold", None)
+    if fold is not None:
+        needs = {key: d for key, d in needs.items() if fold.keeps(repeated, key[0], d["segs"], d_max)}
     # transfers: for every need, every possible source layout x realization
+    @cache
     def sources(t):
         choices = []
         for name in value_sources(g, t):
@@ -285,12 +363,16 @@ def _refresh_transfers(p):
 
     # Free views may read a materialization before or after its ordinary consumers. Enumerate those landing
     # points too; the selected dependency, rather than every possible view, determines the retained lifetime.
-    views = {}
+    views, incoming = {}, {}
+    by_tensor_phase = {}
+    for key, d in needs.items():
+        if not d.get("mode"):
+            by_tensor_phase.setdefault(key[:2], []).append((key, d))
     for key, d in needs.items():
         if d.get("mode"):
             continue
-        for source, sd in needs.items():
-            if source[:2] != key[:2] or source == key or sd.get("mode"):
+        for source, sd in by_tensor_phase[key[:2]]:
+            if source == key:
                 continue
             try:
                 tr = derive_transfer(g, key[0], sd["dst"], d["dst"])
@@ -298,19 +380,42 @@ def _refresh_transfers(p):
                 continue
             if tr.pattern in ("slice", "embed"):
                 views.setdefault(source, []).append((key, tr))
+                incoming.setdefault(key, []).append((source, tr))
 
+    landing_cache = {}
     def landing_points(key):
+        if key in landing_cache:
+            return landing_cache[key]
         points = set(needs[key]["segs"])
         for child, _ in views.get(key, ()):
             points.update(landing_points(child))
+        landing_cache[key] = points
         return points
 
     xfers = []
-    saved = set()
-    for (t, ph, nk), d in needs.items():
+    saved, transfer_classes = set(), {}
+    transfer_keys, need_keys, need_classes = {}, {}, {}
+    if repeated is not None:
+        candidate_classes = [getattr(c, "repeat_key", i) for i, c in enumerate(cands)]
+        activations = {key: (True, frozenset()) if d.get("forced") else
+                       (False, frozenset(candidate_classes[i] for i in d["consumers"]))
+                       for key, d in needs.items()}
+
+    @cache
+    def source_guard(layout, seg):
+        t = layout.tensor
+        if t in resident:
+            i = resident[t].index(layout)
+            return "resident", repeated.resident_class(t, resident[t]), i
+        prod = g.producer(t)
+        if prod is None:
+            return "fixed", fixed_inputs.get(t) == layout
+        return "produced", frozenset(candidate_classes[i] for i in by_op.get(prod.name, ())
+                                     if cands[i].seg == seg and cands[i].outs.get(t) == layout)
+
+    def choices(key, d, origins, lands, c_last):
+        t, ph, nk = key
         dst = d["dst"]
-        c_first, c_last = min(d["segs"]), max(d["segs"])
-        lands = sorted(s for s in landing_points((t, ph, nk)) if s <= c_last)
         if d.get("mode"):
             # an input absorbed by its consumer's kernel (capability row of the mode, search/caps.py): one fused
             # transfer per producer layout that is the row's source over every mesh dim; its cost is in the consumer
@@ -318,12 +423,17 @@ def _refresh_transfers(p):
             cap = mode_cap(kind)
             hook = {"rread": "peer_sum", "mc": "mc_reduce", "mcrs": "mc_reduce",
                     "rfold": "peer_axis", "lamport": "lamport"}.get(kind)
-            for src, p_seg in sources(t):
-                edges = [f for ci in d["consumers"] for f in cands[ci].edges
-                         if f.steps.source == "gather" and f.outs[0].tensor == t and f.outs[0].mode == d["mode"]]
-                edge = edges[0] if edges else None
-                if any(f != edge for f in edges):
-                    raise Illegal(f"{t}: consumers disagree on their shared gather construction")
+            edges = [f for ci in d["consumers"] for f in cands[ci].edges
+                     if f.steps.source == "gather" and f.outs[0].tensor == t and f.outs[0].mode == d["mode"]]
+            edge = edges[0] if edges else None
+
+            def identity(f):
+                # what fixes a gather construction (its step program is derived from them); comparing the fragments'
+                # digests would encode every consumer's program
+                return f.key, f.ins, f.outs, f.body, f.buffers, f.waits
+            if edge is not None and any(f is not edge and identity(f) != identity(edge) for f in edges):
+                raise Illegal(f"{t}: consumers disagree on their shared gather construction")
+            for src, p_seg in origins:
                 if kind == "peer" and edge is None:
                     continue
                 if edge is not None and src.per_unit != edge.ins[0].layout.per_unit:
@@ -355,18 +465,18 @@ def _refresh_transfers(p):
                                    body=replace(edge.body, args=tuple(args.items())))
                 for land in lands:
                     if p_seg <= land:
-                        place = xfer_place(p_seg, land, c_last, real, phase_of_seg, periodic)
+                        place = xfer_place(p_seg, land, c_last, real, phase_of_seg)
                         frag = replace(edge, key=(t, ph, *edge.key[2:5], p_seg, land, c_last), place=place) if edge else None
                         xfers.append(Xfer(ph, real, 0.0, 0, c_last, p_seg,
                                           place, rs, desc, False, nk, frag))
-            continue
+            return
         producers = [g.producer(source) for source in value_sources(g, t)]
         if ph != "fwd" and any(prod is not None and prod.phase == "fwd" for prod in producers):
             saved.add(t)
         # landing segments: one set of transfers per distinct consumer segment -- the MILP (search/milp.py, "land")
         # makes the chosen one land by the earliest *chosen* consumer, not the earliest candidate consumer (a fused
         # window anchored early would otherwise pull every other consumer's transfer forward)
-        for src, p_seg in sources(t):
+        for src, p_seg in origins:
             try:
                 rs = derive_transfer(g, t, src, dst)
                 tm = transfer_time(g, rs, m)
@@ -376,31 +486,77 @@ def _refresh_transfers(p):
                 if p_seg > land:
                     continue
                 if rs.identity:
-                    _view_xfers(xfers, g, rs, ph, p_seg, land, c_last, phase_of_seg, periodic, m,
+                    _view_xfers(xfers, g, rs, ph, p_seg, land, c_last, phase_of_seg, m,
                                 materialize=d.get("forced", False))
                     continue
                 _plain_xfers(xfers, g, t, ph, src, dst, rs, tm, land, c_last, p_seg, realizations, d_max, phase_of_seg,
-                             periodic, nfwd, seq, extra_xfer, m, sources)
-    # Second hop: a local view or copy of another need's layout of the same tensor and phase.
-    for source, children in views.items():
-        t, ph, _ = source
+                             seq, extra_xfer, m, sources)
+        # Second hop: a local view or copy of another need's layout of the same tensor and phase.
         p_seg = pos[g.producer(t).name] if g.producer(t) is not None else -1
-        for key, rs in children:
-            c_last = max(needs[key]["segs"])
-            for c_first in sorted(s for s in landing_points(key) if s <= c_last):
-                _view_xfers(xfers, g, rs, ph, p_seg, c_first, c_last, phase_of_seg, periodic, m, via_need=True,
-                            materialize=needs[key].get("forced", False))
+        for _, rs in incoming.get(key, ()):
+            for land in lands:
+                _view_xfers(xfers, g, rs, ph, p_seg, land, c_last, phase_of_seg, m, via_need=True,
+                            materialize=d.get("forced", False))
+
+    for key, d in needs.items():
+        t, ph, nk = key
+        first, last = min(d["segs"]), max(d["segs"])
+        lands = tuple(sorted(s for s in landing_points(key) if s <= last))
+        origins = sources(t)
+        signature = None
+        if repeated is not None:
+            mode = d.get("mode") or ""
+            layouts = [d["dst"], *(lay for lay, _ in origins), *(rs.src for _, rs in incoming.get(key, ()))]
+            coupled = any(st.merge == "lse" or st.dist is not None and st.dist.kind == "routed"
+                          for lay in layouts for _, st in lay.per_unit)
+            # Gather contracts and coupled statistics need additional ports: keep those instances independent.
+            if not coupled and not mode.startswith(("stream", "slib", "peer", "rfold:")):
+                p_seg = pos[g.producer(t).name] if g.producer(t) is not None else -1
+                relative = lambda s: None if s < 0 else s - first  # noqa: E731
+                signature = (repeated.tensor_role(t), repeated.tensor_keys[t],
+                             tuple(repeated.tensor_keys[s] for s in value_sources(g, t)), ph, nk, bool(d.get("forced")),
+                             last - first, tuple(s - first for s in lands),
+                             tuple((str(lay), relative(s)) for lay, s in origins),
+                             tuple((tag[2], relative(p_seg)) for tag, _ in incoming.get(key, ())),
+                             min(first, d_max))
+        # A new class constructs its transfer domain once. The instances retain their own placement and physical ports.
+        start = len(xfers)
+        if signature in transfer_classes:
+            offset, indices = transfer_classes[signature]
+            from autokernel.search.repeated import TransferOccurrence
+
+            # the template's tensor and its value sources (a resident, the producers of a class) map to this need's,
+            # in the extraction's order (equal source keys: the signature)
+            for i in indices:
+                t0 = xfers[i].tensor
+                names = {t0: t, **dict(zip(value_sources(g, t0), value_sources(g, t), strict=True))}
+                xfers.append(TransferOccurrence(xfers[i], key, first - offset, names))
+        else:
+            choices(key, d, origins, lands, last)
+            if signature is not None:
+                transfer_classes[signature] = first, range(start, len(xfers))
+        if signature is not None:
+            guards = (tuple(source_guard(lay, seg) for lay, seg in origins),
+                      tuple(activations[tag] for tag, _ in incoming.get(key, ())))
+            representative, index = need_classes.setdefault((signature, activations[key], guards), (key, start))
+            if representative != key:
+                need_keys[key] = representative
+                # With one choice, satisfy forces y == need. Multiple choices can differ across real
+                # segments even when their sources match, e.g. because of wait conflicts or live memory.
+                if len(xfers) - start == 1:
+                    transfer_keys[start] = index
     p.needs, p.xfers, p.saved_tensors = needs, xfers, saved
+    p.repeated_needs, p.repeated_transfers = need_keys, transfer_keys
 
 
-def _view_xfers(xfers, g, tr, phase, p_seg, first, last, phases, periodic, m, via_need=False, materialize=False):
+def _view_xfers(xfers, g, tr, phase, p_seg, first, last, phases, m, via_need=False, materialize=False):
     kinds = ("ident",)
     if tr.pattern == "slice" or tr.embed or (materialize and tr.src.per_unit != tr.dst.per_unit):
         kinds = ("lib",) if materialize else ("ident", "lib")
     for kind in kinds:
         real = Realization(kind)
         try:
-            frag = xfer_frag(g, tr.tensor, tr.src, tr.dst, real, p_seg, (first, last), phases, periodic, phase)
+            frag = xfer_frag(g, tr.tensor, tr.src, tr.dst, real, p_seg, (first, last), phases, phase)
         except Illegal:
             continue
         if via_need:
@@ -439,7 +595,7 @@ def _stream_groups(p):
 
 def _stream_copy_time(p, xf):
     machine = p._transfer_args[0]
-    return 2 * bytes_local(p.g, xf.src) / (machine.memories["hbm"].peak * EW_EFF) + machine.launch("graph")
+    return stream_time(machine, 2 * bytes_local(p.g, xf.src)) + machine.launch("graph")
 
 
 def _stream_copies(p, candidates, transfers):
@@ -522,13 +678,31 @@ def _selected_lifetimes(p, real, keep):
     return ends
 
 
+def produced_lifetimes(p, chosen_cands, ends):
+    """tensor -> the last segment of its produced allocation: its producer's segment, every selected transfer's read of
+    it (an identity's whole lifetime, another transfer's source read; a retained forward value used by a backward
+    clone's logical port included), the end of the step for a checked output or statistic.  ends: _selected_lifetimes"""
+    g = p.g
+    last = {t: p.cands[ci].seg for ci in chosen_cands if g.op_by_name(p.cands[ci].op).phase != "opt"
+            for t in p.cands[ci].outs}
+    for xi, end in ends.items():
+        xf = p.xfers[xi]
+        sources = [l.tensor for j, l in enumerate(xf.sources) if not (xf.via_need and j == 0)]
+        end = end if xf.real.kind == "ident" else xf._source_read_end
+        for source in sources:
+            if g.producer(source) is None:
+                continue
+            last[source] = max(last.get(source, -1), end)
+    checked = checked_tensors(g)
+    requested = getattr(p, "output_layouts", {})
+    stats = {t for ci in chosen_cands for t in _checked_statistics(g, checked, requested, p.cands[ci].outs)}
+    last.update({t: len(p.seq) - 1 for t in checked | stats})
+    return last
+
+
 def async_segments(p, xf):
     """(segments an async transfer's time is spread over, segments its destination buffer lives in): issued depth
-    segments before its first consumer (prefetch) or after its producer (deferred).  A periodic layer problem
-    (tools/solve_model.py) lets a weight prefetch start before the layer -- the segments before 0 wrap onto the layer's
-    own forward tail, standing for the next layer's prefetch issued there -- and a weight gradient's deferred transfer
-    run on past the layer's backward -- the segments after it wrap onto the layer's own backward head, standing for the
-    previous layer's gradient transfer running into this layer's backward"""
+    segments before its first consumer (prefetch) or after its producer (deferred)"""
     return list(xf.place.issue), list(xf.place.live)
 
 
@@ -538,8 +712,8 @@ def _candidate_waits(c):
     if getattr(c, "provider", "lib") == "gen":
         cg = getattr(c.kernel, "codegen", None)
         if cg is not None:
-            from autokernel.codegen.adapters import in_kernel_waits
-            return in_kernel_waits(*cg)
+            from autokernel.codegen.modes import in_kernel_waits
+            return in_kernel_waits(dict(cg[1], kind=cg[0]))
         # Analysis-only candidates can still use an elementwise emitter's peer epoch barrier.
         # Peer-axis folds only have a KProg emitter with a host-issued barrier.
         from autokernel.kernel.kir import INKERNEL_WAIT_HOOKS
@@ -557,6 +731,17 @@ def wait_conflicts(p):
             for i, issue in spans:
                 if c.seg in issue:
                     yield ci, i
+
+
+def wait_groups(p):
+    """wait_conflicts by segment: [(candidates waiting in segment s, NCCL transfers issuing in s)], every candidate of
+    a group conflicting with every transfer of it"""
+    spans = [(i, async_segments(p, xf)[0]) for i, xf in enumerate(p.xfers) if xf.real.kind == "async"]
+    by_seg = {}
+    for ci, c in enumerate(p.cands):
+        if _candidate_waits(c):
+            by_seg.setdefault(c.seg, []).append(ci)
+    return [(cs, [i for i, issue in spans if s in issue]) for s, cs in sorted(by_seg.items())]
 
 
 def _serial_owner_identity(xf):
@@ -622,6 +807,16 @@ def _serial_peer_allocations(p, candidates, by_need, keep):
 
 def input_storage_conflicts(p, keep):
     """Incompatible constructed consumers and selected view paths; copies start a new dense allocation."""
+    rejected, uses = input_storage_rejections(p, keep)
+    for ci, group in uses:
+        for guards in rejected[group]:
+            yield ci, guards
+
+
+def input_storage_rejections(p, keep):
+    """input_storage_conflicts grouped: (rejected, uses) -- rejected: group (need key, tile shape, input contract) -> the
+    guards of the need's view paths the contract rejects; uses: (candidate, group) for every constructed input, in
+    candidate order.  Candidate ci conflicts with every path of each of its groups."""
     from autokernel.mesh.shapes import accepts_storage, dense_strides, tile_shape
     by_need = {}
     for i, xf in enumerate(p.xfers):
@@ -657,32 +852,40 @@ def input_storage_conflicts(p, keep):
         memo[key] = result
         return result
 
+    rejected, uses = {}, []
     for ci, c in enumerate(p.cands):
         if c.frag is None:
             continue
         for name, contract in dict(c.frag.body.args).get("input_storage", ()):
-            shape = tile_shape(p.g, c.ins[name])
             key = (name, p.phase_of_seg[c.seg], c.in_key(name))
-            for guards, strides in states(key):
-                if any(not accepts_storage(shape, s, contract) for s in strides):
-                    yield ci, guards
+            shape = tuple(tile_shape(p.g, c.ins[name]))
+            group = (key, shape, repr(contract))
+            if group not in rejected:
+                accepts = {}
+                for _, strides in states(key):
+                    for s in strides:
+                        if s not in accepts:
+                            accepts[s] = accepts_storage(shape, s, contract)
+                rejected[group] = [guards for guards, strides in states(key) if not all(accepts[s] for s in strides)]
+            uses.append((ci, group))
+    return rejected, uses
 
 
 def evaluate(p: Problem, pick: dict, res: dict, real: dict, keep=(), recompute=(), mem_model=MEM_MODEL,
-             return_detail=False, strict=False):
+             return_detail=False, strict=False, *, prefetch=()):
     """time of a complete assignment under the problem's semantics, or None if inconsistent / over the cap
     (strict=True raises Infeasible with the reason instead).
     pick: op -> cand index; res: w -> resident index; real: (t, phase, dst str) -> Xfer index (transfers chosen
     for every need that is active); keep: set of (t, dst str) kept from fwd for bwd."""
     try:
-        return _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail)
+        return _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail, prefetch)
     except Infeasible:
         if strict:
             raise
         return None
 
 
-def _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail):
+def _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail, prefetch):
     def fail(msg):
         raise Infeasible(msg)
     g = p.g
@@ -825,6 +1028,7 @@ def _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail):
         duration, _ = _cost(x)
         if x.real.kind in BLOCKING_KINDS:
             comp[x.place.seg] += duration
+            comm[x.place.seg] += duration          # it also occupies the link (search/milp.py)
         else:
             issue, _ = async_segments(p, x)
             for s in issue:
@@ -846,21 +1050,7 @@ def _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail):
             live = range(S_) if xi in peer_allocations else set(x.place.live) | set(range(x.c_first, ends[xi] + 1))
             for s in live:
                 mem[s] += _ceil(x.bytes_dst)
-    # Physical sources, including a retained forward value used by a backward clone's logical port.
-    last = {t: p.cands[ci].seg for ci in chosen_cands if g.op_by_name(p.cands[ci].op).phase != "opt"
-            for t in p.cands[ci].outs}
-    for xi, end in ends.items():
-        xf = p.xfers[xi]
-        sources = [l.tensor for j, l in enumerate(xf.sources) if not (xf.via_need and j == 0)]
-        end = end if xf.real.kind == "ident" else xf._source_read_end
-        for source in sources:
-            if g.producer(source) is None:
-                continue
-            last[source] = max(last.get(source, -1), end)
-    checked = checked_tensors(g)
-    requested = getattr(p, "output_layouts", {})
-    stats = {t for ci in chosen_cands for t in _checked_statistics(g, checked, requested, p.cands[ci].outs)}
-    last.update({t: S_ - 1 for t in checked | stats})
+    last = produced_lifetimes(p, chosen_cands, ends)
     for t, s1 in last.items():
         prod = g.producer(t)
         c = chosen.get(prod.name)
@@ -869,7 +1059,7 @@ def _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail):
         if t not in c.outs:
             continue                                       # folded into a cluster: never materialized
         b = _ceil(c.out_bytes[t])
-        live = range(S_) if (c.outs[t], c.seg) in peer_allocations else range(c.seg, s1 + 1)
+        live = range(S_) if (c.outs[t], c.seg) in peer_allocations or t in peer_outputs(c.frag) else range(c.seg, s1 + 1)
         for s in live:
             mem[s] += b
     for t in recompute:
@@ -881,129 +1071,72 @@ def _evaluate(p, pick, res, real, keep, recompute, mem_model, return_detail):
     if any(x > p.mem_cap * (1 + 1e-9) for x in mem):
         fail(f"memory {max(mem) / 1e9:.2f} GB over cap")
     # The MILP includes length-one intervals, so every segment is bounded by both compute and communication.
-    t_tot = sum(max(comp[s], comm[s]) for s in range(S_)) + STEP_OVERHEAD      # + one CUDA-graph launch per step
+    detail = dict(comp=comp, comm=comm, mem=mem)
+    if getattr(p, "prefetch", None):
+        from autokernel.search.prefetch import account
+        hbm, l2 = account(p, prefetch, chosen_cands)
+        detail.update(hbm=hbm, l2=l2)
+        t_tot = sum(map(max, comp, comm, hbm)) + STEP_OVERHEAD
+    else:
+        t_tot = sum(map(max, comp, comm)) + STEP_OVERHEAD
     if return_detail:
-        return t_tot, dict(comp=comp, comm=comm, mem=mem)
+        return t_tot, detail
     return t_tot
 
 
-CAL_KEY = {"slib": "slib", "plib": "plib", "stream": "tgemm", "push": "push", "rread": "rread"}
-
-
-def _add_edge_cands(g, op, t, c, pos, cands, by_op, fixed_inputs, realizations, m, tab, tm, cal, caps_off=()):
-    """the candidates of op under tiling t whose library / template kernel absorbs a boundary transfer: one per
+def _add_edge_cands(g, op, t, c, pos, cands, by_op, realizations, m, tab):
+    """the candidates of op under tiling t whose library kernel absorbs a boundary transfer: one per library
     capability row (search/caps.py) whose pattern the edge has over every mesh dim and whose implementation limit
-    admits op, and chunk count.  Order (MILP tie-breaking): all-reduce rows, reduce-scatter rows (template, then the
-    library chunk counts), all-gather rows (per chunk count: template, library)"""
+    admits op, and chunk count.  Order (MILP tie-breaking): reduce-scatter rows, then all-gather rows (per chunk
+    count)"""
     if op.phase == "opt":
         return
-    from autokernel.kernel.expr import Tensor as Read, add_terms
     from autokernel.runtime.dispatch import _saved_library_op
 
     op = _saved_library_op(g, op, c.frag)
     n = op.name
-    rows = [k for k in caps(impl=("lib", "tmpl"), gates=realizations) if legal(k) and k.mode not in caps_off]
+    rows = [k for k in caps(impl="lib", gates=realizations) if legal(k)]
 
     def add(cand):
         by_op[n].append(len(cands))
         cands.append(cand)
-    for cap in [k for k in rows if k.pattern == "all_reduce" and k.impl == "tmpl"]:
-        t0 = op.inputs[0]
-        src = edge_layout(g, cap, t0, c.ins[t0])
-        if src is None or limit_op(g, cap, op, t0):
-            continue
-        try:
-            real = Realization(cap.realization)
-            contract = KernelContract("tmpl", g.tensors[t0].axes, "peer_sum")
-            edge = edge_program(g, t0, src, c.ins[t0], real, 1, contract)
-            frag = _template_rowwise(g, c.frag, edge)
-        except Illegal:
-            continue
-        tf, link = edge_time(g, cap, op, t, t0, src, c.ins[t0], 1, m, tab, tm, frag=edge)
-        add(Cand(n, t, pos[n], tf * cal(CAL_KEY[cap.mode]), dict(c.ins), dict(c.outs), dict(c.out_bytes),
-                 {t0: cap.mode}, link, frag=frag, edges=(edge,)))
-        # Fold an add of one partial input and replicated residuals into the same template.
-        prod = g.producer(t0)
-        if (prod is None or prod.phase != op.phase or t0 not in prod.roots
-                or len(prod.outputs) != 1 or t0 in g.outputs or len(g.consumers(t0)) != 1 or prod.name not in by_op
-                or any(i not in fixed_inputs for i in prod.inputs)):
-            continue
-        terms = add_terms(prod.roots[t0])
-        if (len(terms) < 2 or any(not isinstance(term, Read) or term.name not in fixed_inputs
-                                 or term.axes != tuple(a for ax in g.tensors[term.name].axes for a in g.leaf_axes(ax))
-                                 for term in terms)):
-            continue
-        names = tuple(term.name for term in terms)
-        if set(names) != set(prod.inputs):
-            continue
-        partials = [i for i in names if source_matches(g, cap, i, fixed_inputs[i])]
-        if len(partials) != 1:
-            continue
-        pt = partials[0]
-        residuals = tuple(Port(i, fixed_inputs[i]) for i in names if i != pt)
-        if any(any(st.kind != "R" for _, st in p.layout.per_unit) for p in residuals):
-            continue
-        try:
-            dst = replace(c.ins[t0], tensor=pt)
-            folded_edge = edge_program(g, pt, fixed_inputs[pt], dst, real, 1, contract)
-            folded = _template_rowwise(g, c.frag, folded_edge, residuals, covered=(prod.name,))
-        except Illegal:
-            continue
-        read_time = sum(bytes_local(g, p.layout) for p in residuals) / (m.memories["hbm"].peak * EW_EFF)
-        tf, link = edge_time(g, cap, op, t, pt, fixed_inputs[pt], dst, 1, m, tab, tm + read_time,
-                             static_src=False, frag=folded_edge)
-        tcl = Tiling("mesh", prod.name, (), accept_partial=tuple((u, pt) for u in g.mesh.names))
-        by_op[prod.name].append(len(cands))
-        add(Cand(n, t, pos[n], tf * cal(CAL_KEY[cap.mode]), {p.tensor: p.layout for p in folded.ins}, dict(c.outs),
-                 dict(c.out_bytes), {pt: cap.mode}, link, {prod.name: tcl}, folded, (folded_edge,)))
-    rs = sorted((k for k in rows if k.pattern == "reduce_scatter"), key=lambda k: k.impl != "tmpl")
+    rs = [k for k in rows if k.pattern == "reduce_scatter"]
     for cap in rs:
         o = op.outputs[0]
         lay2 = edge_layout(g, cap, o, c.outs[o])
         if lay2 is None or limit_op(g, cap, op, o):
             continue
         for ch in (STREAM_CHUNKS if cap.chunked else (1,)):
-            contract = KernelContract(cap.impl, g.tensors[o].axes, "rows" if cap.impl == "lib" else "progress",
-                                      1 if cap.impl == "lib" else 128, 1 if cap.impl == "lib" else 256)
-            kernel = c.frag if cap.impl == "lib" else None
+            contract = KernelContract(cap.impl, g.tensors[o].axes, "rows", 1, 1)
             try:
-                if cap.impl == "tmpl":
-                    kernel = op_frag(g, (n,), {n: t}, {o: cap.mode_str(ch)}, _template_gemm(g, op, t, m, push=True))
-                    contract = KernelContract(**dict(kernel.body.contract))
                 edge = edge_program(g, o, c.outs[o], lay2, Realization(cap.realization, chunks=ch), ch, contract)
-                if cap.impl == "lib":
-                    kernel = _step_work(g, kernel, edge)
+                kernel = _step_work(g, c.frag, edge)
             except Illegal:
                 continue
-            tp_, link = edge_time(g, cap, op, t, o, lay2, c.outs[o], ch, m, tab, tm, frag=edge, kernel=kernel)
+            tp_, link = edge_time(g, cap, op, t, o, lay2, c.outs[o], ch, m, tab, frag=edge)
             local = sum(b.bytes for b in edge.buffers if b.space == "local")
-            add(Cand(n, t, pos[n], tp_ * cal(CAL_KEY[cap.mode]), dict(c.ins), {o: lay2}, {o: local},
+            add(Cand(n, t, pos[n], tp_, dict(c.ins), {o: lay2}, {o: local},
                      {o: cap.mode_str(ch)}, link, frag=kernel, edges=(edge,)))
-    ag = sorted((k for k in rows if k.pattern == "all_gather"), key=lambda k: k.impl != "tmpl")
+    ag = [k for k in rows if k.pattern == "all_gather"]
     t0 = op.inputs[0]
     usable = [k for k in ag if edge_layout(g, k, t0, c.ins[t0]) is not None and not limit_op(g, k, op, t0)]
     for ch in STREAM_CHUNKS:
         for cap in usable:
             src = edge_layout(g, cap, t0, c.ins[t0])
-            kernel = c.frag if cap.impl == "lib" else None
             try:
                 contract = KernelContract("lib", g.tensors[t0].axes, "rows")
-                if cap.impl == "tmpl":
-                    kernel = op_frag(g, (op.name,), {op.name: t}, {t0: cap.mode_str(ch)}, _template_gemm(g, op, t, m))
-                    contract = KernelContract(**dict(kernel.body.contract))
                 edge = edge_program(g, t0, src, c.ins[t0], Realization(cap.realization, chunks=ch), ch, contract)
-                if cap.impl == "lib":
-                    kernel = _step_work(g, kernel, edge)
+                kernel = _step_work(g, c.frag, edge)
             except Illegal:
                 continue
-            tf, link = edge_time(g, cap, op, t, t0, src, c.ins[t0], ch, m, tab, tm, frag=edge, kernel=kernel)
-            add(Cand(n, t, pos[n], tf * cal(CAL_KEY[cap.mode]), dict(c.ins), dict(c.outs), dict(c.out_bytes),
+            tf, link = edge_time(g, cap, op, t, t0, src, c.ins[t0], ch, m, tab, frag=edge)
+            add(Cand(n, t, pos[n], tf, dict(c.ins), dict(c.outs), dict(c.out_bytes),
                      {t0: cap.mode_str(ch)}, link, frag=kernel, edges=(edge,)))
 
 
 
-def _plain_xfers(xfers, g, t, ph, src, dst, rs, tm, c_first, c_last, p_seg, realizations, d_max, phase_of_seg, periodic,
-                 nfwd, seq, extra_xfer, m, sources):
+def _plain_xfers(xfers, g, t, ph, src, dst, rs, tm, c_first, c_last, p_seg, realizations, d_max, phase_of_seg, seq,
+                 extra_xfer, m, sources):
     """the library / async (every depth) / extra blocking realizations of one transfer landing by segment c_first"""
     routing, indices = None, (None,)
     if rs.pattern in ("dispatch", "combine"):
@@ -1016,14 +1149,14 @@ def _plain_xfers(xfers, g, t, ph, src, dst, rs, tm, c_first, c_last, p_seg, real
         indices = ((src, p_seg),) if src == index else sources(index.tensor)
 
     def add(real, time):
-        place = xfer_place(p_seg, c_first, c_last, real, phase_of_seg, periodic)
+        place = xfer_place(p_seg, c_first, c_last, real, phase_of_seg)
         for index_source in indices:
             frag, duration = None, time
             if index_source is not None and index_source[1] > min((*place.issue, place.seg)):
                 continue
-            if real.kind in ("lib", "async", "lamport_ag") or routing is not None:
+            if real.kind in ("lib", "async", *LAMPORT_IMPLS) or routing is not None:
                 try:
-                    frag = xfer_frag(g, t, src, dst, real, p_seg, (c_first, c_last), phase_of_seg, periodic, ph,
+                    frag = xfer_frag(g, t, src, dst, real, p_seg, (c_first, c_last), phase_of_seg, ph,
                                      routing=routing, index_source=index_source)
                 except Illegal:
                     continue
@@ -1045,17 +1178,11 @@ def _plain_xfers(xfers, g, t, ph, src, dst, rs, tm, c_first, c_last, p_seg, real
             deferred = ph == "opt"
             for dd in range(1, d_max + 1):
                 if deferred:
-                    nb = sum(1 for ph_ in phase_of_seg if ph_ != "opt")
-                    wraps = periodic and nfwd <= p_seg < nb and p_seg + dd >= nb
-                    if wraps and p_seg + dd - nb >= nb - nfwd:
+                    if p_seg < 0 or p_seg + dd >= len(seq) - 1:
                         continue
-                    if p_seg < 0 or (p_seg + dd >= len(seq) - 1 and not wraps):
-                        continue              # (periodic: a gradient issued into the next layer's backward --
-                                              #  async_segments wraps it onto this layer's backward head)
                 else:
-                    if c_first - dd < 0 and not (periodic and t in g.params and ph == "fwd" and dd <= nfwd):
-                        continue              # (periodic: a layer's weight prefetch issued in the previous
-                                              #  layer's forward tail -- async_segments wraps it)
+                    if c_first - dd < 0:
+                        continue
                     if p_seg >= 0 and c_first - dd <= p_seg:
                         continue              # the source is not produced yet
                 add(Realization("async", dd, deferred=deferred), tm)
@@ -1063,17 +1190,24 @@ def _plain_xfers(xfers, g, t, ph, src, dst, rs, tm, c_first, c_last, p_seg, real
         for real, tm2 in extra_xfer(g, t, rs, src, dst, m):
             add(real, tm2)
 
-def _add_serial(g, op, serial_tl, pos, cands, by_op, m, tab, space, cal, mem_cap):
-    """candidates of an op's serial tilings (search/serial_cands.py); pruned against the op's cheapest non-serial
-    library candidate plus the transfers its steps can absorb (gathers of the visiting inputs, the reduction of its
-    partial outputs) -- sound under the model, and only without a memory cap"""
+def _add_serial(g, op, serial_tl, pos, cands, by_op, m, tab, mem_cap):
+    """candidates of an op's serial tilings (search/serial_cands.py); a serial tiling is pruned against the non-serial
+    candidate of its own base tiling (the same boundary layouts) plus the transfers its steps can absorb (gathers of the
+    visiting inputs, the reduction of its partial outputs): that candidate with those transfers replaces it at no more
+    cost -- sound under the model, and only without a memory cap.  (Not the op's cheapest non-serial candidate over all
+    tilings: one in other layouts needs transfers of its own -- the all-to-alls of a head-sharded attention, which a ring
+    over the sequence avoids -- and pruning against its compute alone removed every ring of Wan's self-attention.)"""
     from autokernel.mesh.ir import layout_of as _lo
     from autokernel.search.serial_cands import serial_candidates
     n = op.name
-    plain = [cands[i].time for i in by_op.get(n, []) if not cands[i].modes]
-    best = min(plain) if plain and mem_cap == float("inf") else None
+    plain = {}
+    for i in by_op.get(n, []):
+        if not cands[i].modes:
+            key = cands[i].tiling.describe()
+            plain[key] = min(plain.get(key, float("inf")), cands[i].time)
     from autokernel.mesh.steps import derive_steps as _ds
     for t in serial_tl:
+        best = plain.get(t.base().describe()) if mem_cap == float("inf") else None
         absorbed = 0.0
         if best is not None:
             try:
@@ -1094,7 +1228,7 @@ def _add_serial(g, op, serial_tl, pos, cands, by_op, m, tab, space, cal, mem_cap
                         absorbed += transfer_time(g, derive_transfer(g, o, lp, lo), m)
                     except Illegal:
                         pass
-        ds, _ = serial_candidates(g, op, t, pos[n], m, tab, space, cal, best, absorbed)
+        ds, _ = serial_candidates(g, op, t, pos[n], m, tab, best, absorbed)
         ds = _pareto(ds)
         for d in ds:
             c = Cand(n, t, pos[n], d["time"], d["ins"], d["outs"], d["out_bytes"], {}, d["link"])

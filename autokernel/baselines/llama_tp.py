@@ -12,16 +12,17 @@ motivation experiment) with its kernel table replaced:
 Plans (--plan): tp = Megatron tensor parallel (fused QKV and w1|w3 column-parallel, wo / w2 row-parallel + all-reduce,
 vocab-parallel embedding + all-reduce, vocab-parallel LM head); tp_kvseq (decode only) = tp linear layers with the KV
 cache split by sequence (q / new k, v all-gathered, partial attention with log-sum-exp, all-to-all to the head owners).
-The logits stay vocab-sharded (no gather: cheaper than the replicated logits of our graphs -- in the baseline's favour).
-Decode: tokens [B] at position N-1 over a KV cache of N positions; prefill: B x S tokens, causal, logits of every token.
---check: the same step with plain torch kernels (SDPA, torch rms_norm, NCCL) on the same weights: relative L2 of the logits.
+Decode: one token per request updates position N-1, reads the updated cache and returns the final hidden state.
+Prefill: B x S tokens, causal, vocabulary-sharded logits. --check compares the same step with plain Torch kernels.
 usage: torchrun --nproc_per_node=8 -m autokernel.baselines.llama_tp --model 8b --mode decode --batch 8 --ctx 8192 \
-           [--plan tp] [--ar nccl] [--check] [--out bl_llama.jsonl]"""
+           [--plan tp] [--ar nccl] [--check] [--kernels best] [--out bl_llama.jsonl]
+--kernels plain: time the step on the plain torch kernel table of --check (torch SDPA, torch rms_norm, cuBLAS, NCCL) --
+the framework-native-kernels baseline strength (Mirage's end-to-end baseline), same plan, weights and CUDA graph."""
 import argparse
 import json
 import os
-import statistics
 import time
+from types import SimpleNamespace
 
 import torch
 import torch.distributed as dist
@@ -200,7 +201,14 @@ def make_decode(cfg, plan, M, n, rank, B, ctx, K, fi_wrappers):
     lpos = pos - owner * n_ctx if plan == "tp_kvseq" else pos
     slot = (torch.arange(B, device="cuda") * ppr * PAGE + lpos)           # flat cache row of position pos per request
     posv = torch.full((B,), pos, device="cuda", dtype=torch.int64)
+    inv = THETA ** (-torch.arange(0, D, 2, device="cuda", dtype=torch.float32) / D)
+    angles = torch.arange(ctx, device="cuda", dtype=torch.float32)[:, None] * inv
+    cos, sin = angles.cos(), angles.sin()
     lo = rank * (VOCAB // n)
+
+    def rotate(x, c, s):
+        a, b = x.float().chunk(2, dim=-1)
+        return torch.cat((a * c - b * s, b * c + a * s), dim=-1).to(x.dtype)
 
     def attend(q, kc, vc, l):
         if isinstance(K, Best):
@@ -227,7 +235,8 @@ def make_decode(cfg, plan, M, n, rank, B, ctx, K, fi_wrappers):
         for l, Lw in enumerate(M.layers):
             qkv = K.mm(x, Lw["wqkv"])
             q, k, v = qkv.split([hq * D, hk * D, hk * D], -1)
-            q, k = rope(q.reshape(B, hq, D), posv, D), rope(k.reshape(B, hk, D), posv, D)
+            c, s = cos.index_select(0, posv)[:, None], sin.index_select(0, posv)[:, None]
+            q, k = rotate(q.reshape(B, hq, D), c, s), rotate(k.reshape(B, hk, D), c, s)
             v = v.reshape(B, hk, D)
             if plan == "tp":
                 Lw["kc"].view(-1, hk, D).index_copy_(0, slot, k)
@@ -255,7 +264,7 @@ def make_decode(cfg, plan, M, n, rank, B, ctx, K, fi_wrappers):
             x = K.add_rmsnorm(y, res, Lw["g2"])
             z = K.ar(K.mm(K.silu_mul(K.mm(x, Lw["w13"])), Lw["w2"]))
             x = K.add_rmsnorm(z, res, M.layers[l + 1]["g1"] if l + 1 < len(M.layers) else M.gf)
-        return K.mm(x, M.lm)                                                   # [B, V/n] vocab-sharded logits
+        return x                                                               # [B, E], as in vLLM bench forward
     return step
 
 
@@ -304,6 +313,8 @@ def decode_wrapper(cfg, plan, B, ctx, n):
 
 
 def timed(fn, iters=20, trials=7):
+    from autokernel.runtime.harness import time_graph
+
     with torch.no_grad():
         for _ in range(3):
             fn()
@@ -320,19 +331,9 @@ def timed(fn, iters=20, trials=7):
             fn()
         torch.cuda.synchronize()
         res = []
-        for _ in range(trials):
-            dist.barrier()
-            torch.cuda.synchronize()
-            a, b = torch.cuda.Event(enable_timing=True), torch.cuda.Event(enable_timing=True)
-            a.record()
-            for _ in range(iters):
-                g.replay()
-            b.record()
-            b.synchronize()
-            t = torch.tensor([a.elapsed_time(b) / iters], device="cuda", dtype=torch.float64)
-            dist.all_reduce(t, op=dist.ReduceOp.MAX)
-            res.append(t.item())
-    return statistics.median(res), res
+        replay = SimpleNamespace(plan=SimpleNamespace(pred_us=0), replay=g.replay)
+        stats = time_graph(replay, n_replays=iters, trials=trials, warm=3, samples=res)
+    return stats["ms"], res
 
 
 def main():
@@ -345,15 +346,16 @@ def main():
     ap.add_argument("--plan", default="tp", choices=["tp", "tp_kvseq"])
     ap.add_argument("--ar", default="nccl", choices=["nccl", "oneshot", "twoshot", "multimem"])
     ap.add_argument("--check", action="store_true")
+    ap.add_argument("--kernels", default="best", choices=["best", "plain"])
     ap.add_argument("--out", default="")
     args = ap.parse_args()
     rank, n = int(os.environ["RANK"]), int(os.environ["WORLD_SIZE"])
     torch.cuda.set_device(int(os.environ.get("LOCAL_RANK", rank)))
     dist.init_process_group("nccl", device_id=torch.device("cuda", torch.cuda.current_device()))
     cfg = MODELS[args.model]
-    wl = (f"l{args.model}_decode_model_B{args.batch}_N{args.ctx}" if args.mode == "decode"
+    wl = (f"l{args.model}_decode_full_model_B{args.batch}_N{args.ctx}" if args.mode == "decode"
           else f"l{args.model}_prefill_model_T{args.batch * args.seq}")
-    rec = dict(impl="best_kernels_tp", workload=wl, model=args.model, mode=args.mode, batch=args.batch, ctx=args.ctx,
+    rec = dict(impl=f"{args.kernels}_kernels_tp", workload=wl, model=args.model, mode=args.mode, batch=args.batch, ctx=args.ctx,
                seq=args.seq, plan=args.plan, ar=args.ar, world=n)
     t0 = time.time()
     try:
@@ -364,9 +366,9 @@ def main():
         tokens = torch.randint(0, VOCAB, shape, generator=g, device="cuda")
         M = Model(cfg, args.plan, args.mode, args.batch, args.ctx, rank, n)
         ar = AllReduce(args.ar, n)
-        K = Best(ar)
+        K = Best(ar) if args.kernels == "best" else Plain(ar)
         if args.mode == "decode":
-            w = decode_wrapper(cfg, args.plan, args.batch, args.ctx, n)
+            w = decode_wrapper(cfg, args.plan, args.batch, args.ctx, n) if args.kernels == "best" else None
             step = make_decode(cfg, args.plan, M, n, rank, args.batch, args.ctx, K, w)
         else:
             step = make_prefill(cfg, M, n, rank, args.batch, args.seq, K)
