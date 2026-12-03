@@ -90,8 +90,8 @@ def structure(g, input_layouts=None, output_layouts=None):
 
 def build(g, m, tab, input_layouts=None, output_layouts=None, mem_cap=float("inf"), verbose=False):
     """The problem of graph g on machine m over the whole space (search/space.py): the graph-level rewrites of the
-    e-graph, every convex fusion window priced by the general kernel generator with its kernel-level rewrite variants,
-    the per-op library candidates and transfer realizations, L2 prefetch, and subgraph clustering of the repeated
+    e-graph, every contraction-free convex fusion window priced by the general kernel generator with its kernel-level
+    rewrite variants, the per-op library candidates and transfer realizations, and subgraph clustering of the repeated
     structure.  mem_cap: per-GPU bytes; without a cap a generated window whose lower bound is not below its members'
     library price is pruned (sound only without a cap)."""
     t_start = time.time()
@@ -196,9 +196,6 @@ def build(g, m, tab, input_layouts=None, output_layouts=None, mem_cap=float("inf
             print(st.describe())
     p = P4.build(g, m, tab, mem_cap=mem_cap, input_layouts=input_layouts, output_layouts=output_layouts,
                  extra_candidates=extra, extra_xfer=lamport_ag_xfers, repeated=clusters, fold=fold)
-    # persistent programs: chains of generated windows on one GPU as one kernel (search/program.py)
-    from autokernel.search.program import add_local_program_columns
-    add_local_program_columns(p, m)
     st.secs_build = time.time() - t_start
     p.search_stats = st
     p.gamma_at = _class_gamma(g, m, p)

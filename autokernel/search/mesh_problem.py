@@ -308,9 +308,6 @@ def build(g: Graph, m, tab, mem_cap=float("inf"), input_layouts=None, mem_model=
     pr.fold = fold
     pr.output_layouts = dict(output_layouts or {})
     pr._transfer_args = (m, realizations, extra_xfer)
-    from autokernel.search import prefetch
-    if prefetch.enabled(m):
-        prefetch.extend(pr, m, tab)
     _refresh_transfers(pr)
     return pr
 

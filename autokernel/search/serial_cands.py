@@ -18,6 +18,7 @@ from autokernel.mesh.serial import carried_spec
 from autokernel.price.leaf import op_time
 from autokernel.price.serial import _causal_step_uses_shape, serial_time
 from autokernel.runtime.dispatch import _cp_flash_fits
+from autokernel.search.boundary import _n_dots
 from autokernel.search.real import Real
 from autokernel.search.space import MERGE_SITES, SERIAL_ROUTES, STEP_MOVERS
 
@@ -67,7 +68,8 @@ def serial_candidates(g: Graph, op, tl, seg, m, tab, best_plain=None, absorbed=0
                     choices.append((alternate, None, None, None))
                 try:
                     if site not in carried:
-                        carried[site] = carried_spec(g, op, frag, m)
+                        # a step body with a contraction runs as its library kernel: no carried generated body
+                        carried[site] = None if _n_dots(g, op) else carried_spec(g, op, frag, m)
                     variant = carried[site]
                     if variant is not None:
                         gen, compute, finish = carry_frag(g, frag, variant, m)
