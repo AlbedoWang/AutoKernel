@@ -68,27 +68,6 @@ _UNARY = {"exp", "log", "sqrt", "rsqrt", "sigmoid", "tanh", "relu", "erf", "cos"
 _FACTORY = {"arange", "zeros", "ones", "full", "empty", "scalar_tensor", "triu_indices", "tril_indices"}
 
 
-@torch.library.custom_op("autokernel::stream", mutates_args=())
-def stream(x: torch.Tensor, sides: list[torch.Tensor]) -> torch.Tensor:
-    """the boundary of a model's repeated layers (Stream): x the residual stream entering them, sides the other tensors
-    each layer reads (DiT's conditioning)"""
-    return x.clone()
-
-
-@stream.register_fake
-def _(x, sides):
-    return torch.empty_like(x)
-
-
-class Stream(torch.nn.Module):
-    """stands for a model's list of repeated layers when its ends are traced (trace part='head' | 'tail'): the call a
-    layer receives -- the stream first, then its other tensor arguments"""
-    def forward(self, x, *args, **kwargs):
-        # (an argument may be a tuple of tensors: a DiT block's rotary tables)
-        sides = [a for a in torch.utils._pytree.tree_leaves((args, kwargs)) if isinstance(a, torch.Tensor)]
-        return torch.ops.autokernel.stream(x, sides)
-
-
 class _Leaf:
     """one axis class: union-find over unified leaves; a refined leaf stands for its parts (row-major); comps: a
     direct-sum axis's components (a cat's output, a chunk of an activation: mesh/ir Axis.sum_of)"""
@@ -260,10 +239,6 @@ def _is_int(t):
     return t.dtype in (torch.int64, torch.int32, torch.int16, torch.uint8, torch.bool)
 
 
-class _Cut(Exception):
-    """an axis that must be one leaf is several: the trace stops, and is repeated with the views that made it cut"""
-
-
 class _Tracer:
     def __init__(self, ep, names, act_dtype, cuts, preserve_float_casts=False):
         self.ep, self.names, self.act_dtype, self.cuts = ep, names or {}, act_dtype, cuts
@@ -273,7 +248,6 @@ class _Tracer:
         self.recs, self.prod = [], {}
         self.linear = {}            # graph tensor -> (x, weight, bias, output-feature dimension) of a linear's output
         self.ew = {}                # graph tensor -> (fn, operand values, spec) of an elementwise op's output
-        self.split_sides = {}       # head part: side index -> pieces the layers read it in (build_graph)
         self.sources = {}           # input / parameter tensor -> ("input", argument index) | ("param", name, rows) | ...
         self.lead = {}              # input / parameter tensor -> index of its first dimension of size > 1
         self.src_dims = {}          # input / parameter tensor -> the source's index of each of its stored dimensions
@@ -282,13 +256,14 @@ class _Tracer:
         self.pieces = {}            # (tensor, leaf, sizes) -> the tensors of its pieces (pieces_of)
         self.consts = {}            # constant parameter tensor -> value
         self.view_touch = {}        # view node -> leaves it split or merged
-        self.atomic = []            # dimensions that must be one leaf
+        self.atomic = []            # (dimension that must be one leaf, program position of the node requiring it)
+        self.walking = 0            # the program position of the node being walked
+        self.pending_cut = False    # a required one-leaf dimension was not one leaf (one_axis): this walk is retraced
         self.flags = []             # (leaf, flag) applied at emission
         self.int_range = {}         # integer input -> the exclusive bound of its values (the rows it indexes)
         self.index_reads = {}
         self.mutations = {}
         self.outputs = []
-        self.marker = None          # (stream value, side values, ops before it) at the Stream of a traced model's ends
         self.pos = {}               # fx node -> its position in the program
         self.input_dtypes = {}      # argument index -> dtype of a floating input other than act_dtype (an fp32 state)
         self.phase = "fwd"          # of the node being walked (a joint graph: bwd for what its loss does not read)
@@ -365,6 +340,7 @@ class _Tracer:
         forward = self.forward_nodes()
         self.flat = forward is not None
         for n in self.ep.graph.nodes:
+            self.walking = self.pos[n]
             if forward is not None:
                 self.phase = "fwd" if n in forward else "bwd"
             if n.op == "placeholder":
@@ -410,8 +386,8 @@ class _Tracer:
     def output_pieces(self, n, v):
         """a module output: v, or -- when the trace cut one of its axes into pieces (split_sizes: GatedDeltaNet's new
         conv state across q / k / v channels) -- [(piece, (its dimension in the output, start, end))], so the uncut
-        producers are not computed for it (a traced model's ends keep their outputs whole)"""
-        if self.marker is not None or not isinstance(v, _V):
+        producers are not computed for it"""
+        if not isinstance(v, _V):
             return v
         for dim, d in enumerate(v.dims):
             x = _find(_expand(d)[0]) if d is not None and len(_expand(d)) == 1 else None
@@ -1024,7 +1000,7 @@ class _Tracer:
         self.rec("elementwise", [src], [y], fn="expr", expr=_Window(src, x, part, offset))
         self.flags.append((x, INNER))
         if part is not None:
-            self.atomic.append((part,))
+            self.atomic.append(((part,), self.walking))
             self.flags.append((part, INNER))
         self.remake[y] = (lambda us: self.window(n, us[0], x, part, offset), [v])
         return _V(y, [(read(d) or None) if d is not None else None for d in v.dims], v.dtype, bcast=v.bcast)
@@ -1326,11 +1302,14 @@ class _Tracer:
 
     # ---------------------------------------------------------------------------------------------- rows
     def one_axis(self, n, d):
-        """a dimension that must be one leaf (attention, row reduction): otherwise the trace is cut and repeated"""
-        self.atomic.append(d)
+        """a dimension that must be one leaf (attention, row reduction): otherwise the trace is cut and repeated.  The
+        walk goes on with a fresh leaf in its place (pending_cut), so one walk finds what every reader requires: each
+        repeated layer then materializes its own views in the same retrace (trace)"""
+        self.atomic.append((d, self.walking))
         leaves = _expand(d)
         if len(leaves) != 1:
-            raise _Cut(n.name)
+            self.pending_cut = True
+            return _Leaf(math.prod(x.size for x in leaves), f"{n.name}_cut")
         return leaves[0]
 
     def reduction(self, n, fn, v, dim, keepdim):
@@ -1564,7 +1543,7 @@ class _Tracer:
         s, kk = _find(fwd.spec["query_axis"]), _find(fwd.spec["key_axis"])
         held = set(_expand([x for d in self.tensors[ins[1]]["dims"] for x in d]))
         extra = [x for x in _expand([x for d in self.tensors[ins[0]]["dims"] for x in d]) if x not in held and x is not s]
-        self.atomic += [(x,) for x in extra]
+        self.atomic += [((x,), self.walking) for x in extra]
         # (each gradient stored as its operand is: the library leaf writes it in the operand's shape)
         dq, dk, dv = (_V(self.fresh(self.tensors[t]["dims"], x.dtype, base=base), x.dims, x.dtype,
                          bcast=frozenset(y for d in x.dims if d is not None for y in d if y in x.bcast))
@@ -1646,32 +1625,6 @@ class _Tracer:
         self.rec("attention", [qt, kt, vt, *positions], [o.tensor, lse], contract=[kk], **spec)
         return o, _V(lse, [None if d is None or set(_expand(d)) <= set(_expand(list(q.bcast))) else d for d in q.dims[:-1]],
                      "fp32")
-
-    def op_stream(self, n, args, kwargs):
-        """the boundary between a model's ends and its layers: each dimension of the stream and of the sides is one
-        axis, as a layer graph's inputs are (its own trace), so the parts' boundary tensors agree"""
-        sides = []
-        for j, v in enumerate(args[1]):
-            k = self.split_sides.get(j)
-            if k:
-                # the layers read this side in k pieces along its first dimension (their inputs are its rows): the
-                # pieces are the boundary tensors
-                sides += self.split(n, v, next(i for i, d in enumerate(v.dims) if d is not None), k, keep=True)
-            else:
-                sides.append(v)
-        ends = []
-        for v in [args[0], *sides]:
-            t = self.tensor_of(v)
-            if [_expand(d) for d in self.stored(v)] != [_expand(d) for d in self.tensors[t]["dims"]]:
-                # stored in another order than the layers read it (a patchify's channel-first output): a copy in the
-                # layers' order is the boundary tensor
-                y = self.out(v.dims, v.dtype, "copy", v.bcast)
-                self.rec("elementwise", [t], [y.tensor], fn="copy")
-                v = y
-            ends.append(v)
-        self.marker = (ends[0], ends[1:], len(self.recs))
-        self.atomic += [d for v in ends for d in self.stored(v)]
-        return ends[0]
 
     # ---------------------------------------------------------------------------------------------- embeddings
     def op_embedding(self, n, args, kwargs):
@@ -2026,25 +1979,14 @@ def _joint(ep, loss):
 
 
 def trace(module, args, kwargs=None, *, mesh=(("u", 8),), names=None, act_dtype="bf16", name=None, input_names=None,
-          output_names=None, layer=False, int_ranges=None, part=None, boundary=None, split_sides=None,
-          input_dtypes=None, preserve_float_casts=False, joint_loss=None):
+          output_names=None, int_ranges=None, input_dtypes=None, preserve_float_casts=False, joint_loss=None):
     """module(*args) as a Graph over `mesh`.  The module may live on the meta device (shapes only; an integer buffer
     must have its values).
       names        {argument index or placeholder name: axis names of its dimensions} (None entries: generated)
       input_names  {argument index: graph tensor name}; output_names {output index: graph tensor name}
-      layer        the graph is one layer of a periodic stack (search/periodic.stitch): every other op / tensor name
-                   ends in the layer token _0 and carries no other '_<digits>' token
       int_ranges   {argument index: exclusive bound of an integer argument's values} (tools/run's random inputs)
       input_dtypes {argument index: dtype} of a floating argument other than act_dtype ("fp32": a recurrent state kept
                    in fp32); what it reaches is fp32 (_Tracer.wide) until a cast to a 16-bit float
-      part         'head' | 'tail': the module's repeated layers replaced by a Stream, the graph of what precedes it
-                   (its outputs: the stream and the sides) or of what follows it (its inputs: those and any other tensor
-                   the head computed)
-      boundary     with part: [(graph tensor name, axis names, {axis: flags})] of the stream and each side, in the
-                   Stream's order: the layer graph's names of their stored axes and the flags it gives them (CAUSAL
-                   from its attention); a side in split_sides is k entries, its pieces; an axis the layer stores as a
-                   product (a strided slice refined it) is (name, ((part name, size), ...)), refined so in the end
-      split_sides  with part: {side index: k}: the layers read that side in k row pieces of its first dimension
       joint_loss   the index of the module's scalar loss output: the graph is one training step -- the forward (phase
                    fwd), the backward AOTAutograd derives from it (bwd: the loss's gradient of every parameter) and an
                    Adam update of every parameter (opt, mesh/semantics.ADAM); its outputs are the module's"""
@@ -2058,34 +2000,36 @@ def trace(module, args, kwargs=None, *, mesh=(("u", 8),), names=None, act_dtype=
     cuts = set()
     while True:
         tr = _Tracer(ep, names, act_dtype, cuts, preserve_float_casts)
-        tr.split_sides = split_sides or {}
         tr.input_dtypes = input_dtypes or {}
         try:
             tr.run()
             # (a view after an attention may still have split or merged its axes)
-            if all(len(_expand(d)) == 1 for d in tr.atomic):
+            if not tr.pending_cut and all(len(_expand(d)) == 1 for d, _ in tr.atomic):
                 break
-        except _Cut:
-            pass
-        # a view that made such an axis several leaves is materialized: the last one (in program order, the nearest to
-        # the reader) whose touched leaves hold all of the axis's -- else the last that touched any of them
+        except Exception:
+            if not tr.pending_cut:
+                raise
+            # (past a stand-in leaf the walk may fail: what it found so far is cut)
+        # a view that made such an axis several leaves is materialized, for each reader that requires the axis: of the
+        # views not yet materialized, the nearest before that reader (in program order) whose touched leaves hold all
+        # of the axis's, else the nearest before it that touched any of them; none before it: the last in the program
+        # that does.  (Readers of repeated layers share leaves through what the layers share, e.g. a model's rotary
+        # tables: each layer's reader then materializes its own layer's view, and the layers stay alike.)
         found = set()
-        for d in tr.atomic:
+        at = {n.name: i for n, i in tr.pos.items()}
+        views = [(v, set(_expand(list(touched)))) for v, touched in reversed(tr.view_touch.items()) if v not in cuts]
+        for d, reader in tr.atomic:
             leaves = set(_expand(d))
             if len(leaves) > 1:
-                views = [(v, set(_expand(list(touched)))) for v, touched in reversed(tr.view_touch.items())]
-                found |= {next((v for v, touched in views if leaves <= touched),
-                               next((v for v, touched in views if leaves & touched), None))}
+                before = [(v, touched) for v, touched in views if at.get(v, -1) < reader]
+                found.add(next((v for pool in (before, views) for test in (leaves.issubset, leaves.intersection)
+                                for v, touched in pool if test(touched)), None))
         found.discard(None)
         if not found - cuts:
             raise Unsupported("an attention or row axis is split or merged by no view this trace can materialize")
         cuts |= found
-    if part is not None and tr.marker is None:
-        raise Unsupported("part: the module has no Stream in place of its layers")
-    g = _emit(tr, mesh, name or type(module).__name__, input_names or {}, output_names or {}, layer,
-              int_ranges or {}, part, boundary or [])
-    if part is None and not layer:
-        g = _share_axes(g)
+    g = _share_axes(_emit(tr, mesh, name or type(module).__name__, input_names or {}, output_names or {},
+                          int_ranges or {}))
     return g if preserve_float_casts else _merge_chains(g)
 
 
@@ -2096,16 +2040,16 @@ def _separate_contractions(tr):
     library operand has one view of its tensor).  Contractions of one activation over the same axis (the time
     projection's row pieces, tracer.split) share that copy and so that axis: identical copies, and a kernel fusing
     several of them contracts one axis, not one independent axis per piece"""
-    recs, cut = [], tr.marker[2] if tr.marker else None
-    shared = {}                         # (activation, contracted leaf, before the cut) -> (fresh leaf, its copy)
-    for i, r in enumerate(tr.recs):
+    recs = []
+    shared = {}                         # (activation, contracted leaf) -> (fresh leaf, its copy)
+    for r in tr.recs:
         if r.kind == "einsum":
             free = {_find(x) for t in r.outs for d in tr.tensors[t]["dims"] for x in _expand(d)}
             for leaf in [x for x in dict.fromkeys(_find(y) for y in _expand(r.contract)) if x in free]:
                 def hits_of(t):
                     return [j for j, d in enumerate(tr.tensors[t]["dims"]) if any(_find(x) is leaf for x in _expand(d))]
                 acts = [t for t in r.ins if hits_of(t) and tr.tensors[t]["role"] != "param"]
-                key = (acts[0], leaf, cut is not None and i < cut) if len(acts) == 1 else None
+                key = (acts[0], leaf) if len(acts) == 1 else None
                 fresh, copy = shared.get(key, (None, None))
                 if fresh is None:
                     fresh = _Leaf(leaf.size, leaf.hint + "_c", leaf.rank)
@@ -2130,8 +2074,6 @@ def _separate_contractions(tr):
                                   spec=dict(fn="copy", rename={t: {leaf: fresh}}), phase=r.phase)
                         recs.append(cp)
                         tr.prod[c] = cp
-                        if cut is not None and i < cut:
-                            cut += 1
                         if key is not None:
                             shared[key] = (fresh, c)
                         ins.append(c)
@@ -2139,8 +2081,6 @@ def _separate_contractions(tr):
                 r.contract = [fresh if _find(x) is leaf else x for x in _expand(r.contract)]
         recs.append(r)
     tr.recs = recs
-    if tr.marker:
-        tr.marker = (tr.marker[0], tr.marker[1], cut)
 
 
 def _split_row_norms(tr):
@@ -2148,8 +2088,8 @@ def _split_row_norms(tr):
     (square) as one rowwise sum per axis, in fp32, then the elementwise normalization -- the same function; one-axis
     norms keep the rowwise layernorm / rmsnorm leaf"""
     from autokernel.mesh.semantics import EPS
-    recs, cut = [], tr.marker[2] if tr.marker else None
-    for i, r in enumerate(tr.recs):
+    recs = []
+    for r in tr.recs:
         if "reduce_leaves" not in r.spec:
             recs.append(r)
             continue
@@ -2215,17 +2155,13 @@ def _split_row_norms(tr):
         new.append(fin)
         tr.prod[y] = fin
         recs += new
-        if cut is not None and i < cut:
-            cut += len(new) - 1
     tr.recs = recs
-    if tr.marker:
-        tr.marker = (tr.marker[0], tr.marker[1], cut)
 
 
-def _integer_zero_aliases(tr, cut, visible):
+def _integer_zero_aliases(tr, visible):
     """Replace internal additions of scalar integer zero with their other operand."""
     aliases = {}
-    for r in tr.recs[cut:]:
+    for r in tr.recs:
         r.ins[:] = [aliases.get(t, t) for t in r.ins]
         if r.kind != "elementwise" or r.spec != {"fn": "add"} or len(r.ins) != 2 or len(r.outs) != 1:
             continue
@@ -2242,14 +2178,14 @@ def _integer_zero_aliases(tr, cut, visible):
     return aliases
 
 
-def _fold_index_copy_views(tr, cut, order):
+def _fold_index_copy_views(tr):
     """Let a point index_copy split product dimensions without materializing its source view."""
-    for r in tr.recs[cut:]:
+    for r in tr.recs:
         if r.kind != "scatter" or r.spec["fn"] != "index_copy" or not r.spec["point"]:
             continue
         state, _, value = r.ins
         copy = tr.prod.get(value)
-        if copy is None or order[value] < cut or copy.kind != "elementwise" or copy.spec != {"fn": "copy"}:
+        if copy is None or copy.kind != "elementwise" or copy.spec != {"fn": "copy"}:
             continue
         source, = copy.ins
         if source in tr.mutations or tr.tensors[source]["dtype"] != tr.tensors[value]["dtype"]:
@@ -2271,58 +2207,14 @@ def _fold_index_copy_views(tr, cut, order):
         r.ins[2] = source
 
 
-def _emit(tr, mesh, name, input_names, output_names, layer, int_ranges, part, boundary):
+def _emit(tr, mesh, name, input_names, output_names, int_ranges):
     _split_row_norms(tr)
     g = Graph(name, Mesh(tuple(mesh)))
     g.numerics_version = int(tr.preserve_float_casts)
     for leaf, flag in tr.flags:
         for x in _expand([leaf]):
             x.flags.add(flag)
-    cut = 0
-    fixed = {}
-    if part is not None:
-        x, sides, _ = tr.marker
-        ends = [x] + sides
-        named = {}
-        for (tname, axes, flags), v in zip(boundary, ends):
-            fixed[tr.tensor_of(v)] = tname
-            for d, a in zip(tr.stored(v), axes):
-                if isinstance(a, tuple):
-                    parts = [_Leaf(size, p) for p, size in a[1]]
-                    _unify(list(d), parts)
-                    pairs = [(p, x) for (p, _), x in zip(a[1], parts)]
-                else:
-                    pairs = [(a, leaf) for leaf in _expand(d)]
-                for a, leaf in pairs:
-                    # one layer axis, one axis: the layer graph unified them (an end may never combine the two tensors)
-                    if a in named:
-                        _union(named[a], leaf)
-                    named[a] = leaf
-                    leaf = _find(leaf)
-                    leaf.hint, leaf.rank = a, 4
-                    leaf.flags |= set(flags.get(a, ()))
     _separate_contractions(tr)
-    if part is not None:
-        cut = tr.marker[2]
-        # tensors the head computes and the tail reads besides the boundary (DiT's / Wan's timestep embedding in the
-        # final layer): head outputs and tail inputs under one name
-        at = {o: i for i, r in enumerate(tr.recs) for o in r.outs}
-        live_all, need = set(), [v.tensor for v in tr.outputs if isinstance(v, _V) and v.tensor is not None]
-        while need:
-            t = need.pop()
-            if t not in live_all:
-                live_all.add(t)
-                if t in tr.prod:
-                    need += tr.prod[t].ins
-        bound = {v.tensor for v in ends}
-        crossing = sorted({t for i, r in enumerate(tr.recs) if i >= cut and any(o in live_all for o in r.outs)
-                           for t in r.ins if at.get(t, cut) < cut and t not in bound})
-        for t in crossing:
-            fixed[t] = "end_" + re.sub(r"_(\d+)(?=_|$)", r"\1", t)
-        if part == "head":
-            tr.outputs = ends + [_V(t, list(tr.tensors[t]["dims"]), tr.tensors[t]["dtype"]) for t in crossing]
-            cut = 0
-    order = {o: i for i, r in enumerate(tr.recs) for o in r.outs}
     outputs, module = [], []                     # graph outputs; per module output, its tensor or [(piece, rows)]
     for entry in tr.outputs:
         pieces = []
@@ -2333,9 +2225,6 @@ def _emit(tr, mesh, name, input_names, output_names, layer, int_ranges, part, bo
                 # the module returns
                 y = tr.fresh(stored, v.dtype, base="out")
                 tr.rec("elementwise", [v.tensor], [y], fn="copy")
-                order[y] = len(tr.recs) - 1
-                if v.tensor in fixed:
-                    fixed[y] = fixed.pop(v.tensor)
                 outputs.append(y)
             else:
                 outputs.append(v.tensor)
@@ -2345,37 +2234,28 @@ def _emit(tr, mesh, name, input_names, output_names, layer, int_ranges, part, bo
         tr.tensors[module[i]]["role"] = "grad"
     if any(t not in outputs for t in tr.mutations.values()):
         raise Unsupported("an in-place indexed update must directly return its updated state")
-    aliases = _integer_zero_aliases(tr, cut, set(outputs) | fixed.keys())
-    _fold_index_copy_views(tr, cut, order)
-    # what the graph computes: back from its outputs; a tail stops at the Stream (what precedes it is an input)
-    live, need, entering = set(), list(outputs), set()
+    aliases = _integer_zero_aliases(tr, set(outputs))
+    _fold_index_copy_views(tr)
+    # what the graph computes: back from its outputs
+    live, need = set(), list(outputs)
     while need:
         t = need.pop()
         if t in live:
             continue
         live.add(t)
         r = tr.prod.get(t)
-        if r is not None and order[t] >= cut:
+        if r is not None:
             need += r.ins + r.outs
-        elif r is not None:
-            entering.add(t)
-    for t in entering:
-        tr.tensors[t]["role"] = "input"
-        tr.sources[t] = ("input", None, None)
-    # graph names: the given input / output / boundary names; the others without '_<digits>' tokens, and in a layer
-    # graph each with the layer token _0 (search/periodic.layer_rename maps it to _l)
-    fixed.update({t: input_names[s[1]] for t, s in tr.sources.items()
-                  if s[0] == "input" and s[1] in input_names and not s[2]})
-    # an input read in row pieces: piece i is <its name>p<i> (a head part produces them under these names)
+    # graph names: the given input / output names; the others without '_<digits>' tokens
+    fixed = {t: input_names[s[1]] for t, s in tr.sources.items()
+             if s[0] == "input" and s[1] in input_names and not s[2]}
+    # an input read in row pieces: piece i is <its name>p<i>
     fixed.update({t: f"{input_names[s[1]]}p{s[2][1] // (s[2][2] - s[2][1])}" for t, s in tr.sources.items()
                   if s[0] == "input" and s[1] in input_names and s[2]})
     fixed.update({t: output_names[i] for i, t in enumerate(module) if i in output_names and isinstance(t, str)})
 
     def plain(x):
-        x = re.sub(r"_(\d+)(?=_|$)", r"\1", x)
-        if part is not None:
-            x = part + x                         # (a head's and a tail's names stay distinct in one model)
-        return x + "_0" if layer else x
+        return re.sub(r"_(\d+)(?=_|$)", r"\1", x)
     tn = {t: fixed.get(t) or plain(t) for t in tr.tensors}
     if len(set(tn[t] for t in live)) != len(live):
         raise Unsupported("two graph tensors would share a name")
@@ -2385,10 +2265,6 @@ def _emit(tr, mesh, name, input_names, output_names, layer, int_ranges, part, bo
         x = _find(x)
         if x not in names:
             base = cand = re.sub(r"_(\d+)(?=_|$)", r"\1", _sanitize(x.hint))
-            if part is not None and x.rank < 4:
-                # an end's own axis (not a boundary axis, which the layer graph names): prefixed like the end's tensor
-                # names, so the parts of one model never define one axis name two ways (search/periodic.stitch)
-                base = cand = part + base
             i = 1
             while cand in g.axes:
                 cand, i = f"{base}x{i}", i + 1
@@ -2412,11 +2288,11 @@ def _emit(tr, mesh, name, input_names, output_names, layer, int_ranges, part, bo
             g.axis(pname, 0, parts=parts)
         return pname
 
-    # the boundary tensors' axes first: they take their given names
+    # the named tensors' axes first
     for t in [t for t in tr.tensors if t in fixed and t in live]:
         for d in tr.tensors[t]["dims"]:
             axis(d)
-    recs = [r for i, r in enumerate(tr.recs) if i >= cut and any(o in live for o in r.outs)]
+    recs = [r for r in tr.recs if any(o in live for o in r.outs)]
     sources, consts, int_init = {}, {}, {}
     for t, info in tr.tensors.items():
         if t not in live:
@@ -2529,62 +2405,6 @@ def _merge_chains(g):
     return h
 
 
-def compose(parts, mesh, name):
-    """one Graph of several (graph, rename, module path) parts -- a model's head, its layers, its tail
-    (search/periodic.layer_rename / end_rename map each part's op / tensor names into the model's; the module path
-    prefixes its parameters' state-dict names): tensors of the same name are one tensor (the stream between parts); an
-    axis of a part that another part defines differently is renamed for that part"""
-    from dataclasses import replace
-    g = Graph(name, Mesh(tuple(mesh)))
-    meta = dict(torch=dict(sources={}, consts={}, outputs=[]), int_init={})
-    produced = set()
-    for k, (p, ren, path) in enumerate(parts):
-        g.numerics_version = max(g.numerics_version, p.numerics_version)
-        amap = {}
-        for a, ax in p.axes.items():
-            key = lambda x: (x.size, tuple(amap.get(q, q) for q in x.parts), x.flags, tuple(amap.get(q, q) for q in x.sum_of))  # noqa: E731
-            b = a
-            while b in g.axes and key(g.axes[b]) != key(ax):
-                b = f"{b}q{k}"
-            amap[a] = b
-            if b not in g.axes:
-                g.axes[b] = replace(ax, name=b, parts=tuple(amap[q] for q in ax.parts),
-                                    sum_of=tuple(amap[q] for q in ax.sum_of))
-        for t, ten in p.tensors.items():
-            nt = ren(t)
-            if nt in g.tensors:
-                continue
-            axes = tuple(amap[a] for a in ten.axes)
-            role = ten.role
-            if t in p.params:
-                g.param(nt, axes, dtype=ten.dtype)
-            else:
-                g.tensor(nt, axes, dtype=ten.dtype, role=role)
-        for o in p.ops:
-            spec = _rename_spec(o.spec, ren, amap)
-            g.op(ren(o.name), o.kind, tuple(map(ren, o.inputs)), tuple(map(ren, o.outputs)),
-                 contract=tuple(amap[a] for a in o.contract_axes), spec=spec, phase=o.phase)
-            produced.update(map(ren, o.outputs))
-        pm = getattr(p, "meta", None) or {}
-        meta["int_init"].update({ren(t): v for t, v in pm.get("int_init", {}).items()})
-        meta["torch"]["consts"].update({ren(t): v for t, v in pm.get("torch", {}).get("consts", {}).items()})
-        for t, (kind, src, rows) in pm.get("torch", {}).get("sources", {}).items():
-            if kind == "param":
-                meta["torch"]["sources"][ren(t)] = (kind, path + src, rows)
-            elif kind == "arange" or src is not None:          # (a part's boundary inputs have no source)
-                meta["torch"]["sources"].setdefault(ren(t), (kind, src, rows))
-        if k == len(parts) - 1:
-            meta["torch"]["outputs"] = g.outputs = [ren(t) for t in p.outputs]
-    # a stream tensor produced by one part and read by the next is not an input of the model
-    for t in produced:
-        meta["torch"]["sources"].pop(t, None)
-        if t in g.inputs:
-            g.inputs.remove(t)
-            g.tensors[t] = replace(g.tensors[t], role="act")
-    g.meta = meta
-    return g
-
-
 def _share_axes(g):
     """a module traced whole (a training step's joint graph: every layer's forward and backward in one trace): leaf axes
     of one structural role that no op iterates together become one axis, as the layers of a model traced layer by layer
@@ -2624,7 +2444,11 @@ def _share_axes(g):
     # (an axis with its components: the ops of all of them)
     together = {a: {i for x in (a, *g.axes[a].sum_of) for i, _, _ in occ[x]} for a in leaves}
     groups, amap = {}, {}
-    for a in sorted((a for a in leaves if together[a] and a not in component), key=lambda a: min(together[a])):
+    # (an axis no op iterates -- one an op's spec names only, e.g. a decode attention's size-1 query axis -- shares no
+    # op with any other: it joins the first group of its colour, after the axes ops iterate, in declaration order)
+    declared = {a: i for i, a in enumerate(g.axes)}
+    for a in sorted((a for a in leaves if a not in component),
+                    key=lambda a: (min(together[a], default=len(g.ops)), declared[a])):
         for members in groups.setdefault(colour[a], []):
             if all(not together[a] & together[b] for b in members):
                 members.append(a)

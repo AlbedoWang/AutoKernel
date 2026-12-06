@@ -116,46 +116,83 @@ class RepeatedGraph:
                 None if param is None else (str(param.resident), param.flat, param.master_dtype, param.opt_states,
                                             param.bucket))
 
-    def _regions(self, seq):
+    def _writers(self, t):
+        """the ops writing value t, in order: its producer; an e-graph class's: the producer of each of its sources
+        (empty when a source has none -- an input, a parameter)"""
         g = self.g
+        sources = value_sources(g, t)
+        producers = tuple(g.producer(s) for s in sources)
+        return producers if all(producers) else ()
+
+    def _grow(self, seeds, roles):
+        """the instances of the group seeded by `seeds` (ops of one key) and their port bindings: the seeds, then in
+        lock step the writers of each input port (through an e-graph class, the writer of each of its sources) while
+        the instances' ops share a key, are unclaimed (`roles`, this group) and bind port by port"""
+        g = self.g
+        maps, revs = [{} for _ in seeds], [{} for _ in seeds]
+        claimed, instances, pending, seedset = set(), [], [seeds], set(seeds)
+        while pending:
+            peers = pending.pop()
+            if len(set(peers)) != len(peers) or any(n in roles or n in claimed for n in peers):
+                continue
+            if instances and seedset.intersection(peers):
+                continue
+            if len({self.op_keys[n] for n in peers}) != 1:
+                continue
+            added, ok = [], True
+            for m, r, n in zip(maps, revs, peers):
+                for a, b in zip(self.ports[peers[0]], self.ports[n]):
+                    if m.get(a, b) != b or r.get(b, a) != a:
+                        ok = False
+                        break
+                    if a not in m:
+                        m[a], r[b] = b, a
+                        added.append((m, r, a, b))
+                if not ok:
+                    break
+            if not ok:
+                for m, r, a, b in added:
+                    del m[a], r[b]
+                continue
+            claimed.update(peers)
+            instances.append(peers)
+            for ports in zip(*(g.op_by_name(n).inputs for n in peers)):
+                writers = [self._writers(t) for t in ports]
+                if not writers[0] or len({len(w) for w in writers}) != 1:
+                    continue
+                for k, producers in enumerate(zip(*writers)):
+                    written = [value_sources(g, t)[k] for t in ports]
+                    if len({op.outputs.index(t) for op, t in zip(producers, written)}) == 1:
+                        pending.append(tuple(op.name for op in producers))
+        return instances, maps
+
+    def _regions(self, seq):
+        """isomorphic regions of the graph (cf. autoparallel's get_identical_regions): ops bucketed by their key alone
+        (not by their writers: the first of repeated layers reads the model's head, the others the layer before);
+        each bucket of at least two unclaimed ops grows a group (_grow), and the group covering the most ops is taken
+        first (among equal ones the latest in the order), its ops claimed, until no bucket grows one.  Taking the
+        largest first is what keeps two branches of one instance (two residual adds of a layer, its q and k paths)
+        from being paired as instances: a layer-wide group claims them before their own buckets are taken."""
         buckets = defaultdict(list)
         for name in seq:
-            op = g.op_by_name(name)
-            parent_roles = tuple(self.op_keys[p.name] if (p := g.producer(t)) else None for t in op.inputs)
-            buckets[(self.op_keys[name], parent_roles)].append(name)
-        roles, maps = {}, []
-        groups = sorted(buckets.values(), key=lambda names: self.pos[names[0]], reverse=True)
-        for group in groups:
-            seeds = tuple(n for n in group if n not in roles)
-            if len(seeds) < 2:
-                continue
-            claimed, bindings, inverse = set(), [{} for _ in seeds], [{} for _ in seeds]
-            pending = [seeds]
-            instances = []
-            while pending:
-                peers = pending.pop()
-                if len(set(peers)) != len(peers) or any(n in roles or n in claimed for n in peers):
+            buckets[self.op_keys[name]].append(name)
+        roles, maps, trials = {}, [], {}
+        while True:
+            best = None
+            for key, names in buckets.items():
+                seeds = tuple(n for n in names if n not in roles)
+                if len(seeds) < 2:
                     continue
-                if instances and any(n in seeds for n in peers):
-                    continue
-                if len({self.op_keys[n] for n in peers}) != 1:
-                    continue
-                ops = tuple(g.op_by_name(n) for n in peers)
-                trial = [m.copy() for m in bindings]
-                rev = [m.copy() for m in inverse]
-                if not all(_bind(m, r, a, b)
-                           for m, r, op in zip(trial, rev, ops)
-                           for a, b in zip(self.ports[ops[0].name], self.ports[op.name])):
-                    continue
-                bindings, inverse = trial, rev
-                claimed.update(peers)
-                instances.append(peers)
-                for ports in zip(*(op.inputs for op in ops)):
-                    producers = tuple(g.producer(t) for t in ports)
-                    if all(producers) and len({op.outputs.index(t) for op, t in zip(producers, ports)}) == 1:
-                        pending.append(tuple(op.name for op in producers))
-            if not instances:
-                continue
+                trial = trials.get(key)
+                if trial is None or trial[0] != seeds or any(n in roles for peers in trial[1] for n in peers):
+                    trial = trials[key] = (seeds, *self._grow(seeds, roles))
+                if trial[1]:
+                    rank = (sum(map(len, trial[1])), self.pos[seeds[0]])
+                    if best is None or rank > best[0]:
+                        best = rank, key
+            if best is None:
+                break
+            _, instances, bindings = trials.pop(best[1])
             for peers in instances:
                 for idx, n in enumerate(peers):
                     roles[n] = peers[0], idx
