@@ -45,6 +45,44 @@ class _Prefill(nn.Module):
         return self.causal_lm(input_ids=ids, use_cache=False).logits
 
 
+class _Layer(nn.Module):
+    """one decoder layer of a prefill from position 0 without a cache, called as LlamaModel.forward calls it: the
+    positions and the causal mask it builds, the rotary tables (cos, sin) its rotary module computed"""
+
+    def __init__(self, layer, config):
+        super().__init__()
+        self.layer, self.config = layer, config
+
+    def forward(self, x, cos, sin):
+        from transformers.masking_utils import create_causal_mask
+
+        positions = torch.arange(x.shape[1], device=x.device).unsqueeze(0)
+        mask = create_causal_mask(config=self.config, inputs_embeds=x, attention_mask=None, past_key_values=None,
+                                  position_ids=positions)
+        return self.layer(x, attention_mask=mask, position_ids=positions, past_key_values=None, use_cache=False,
+                          position_embeddings=(cos, sin))
+
+
+def build_layer(config, batch, mesh, numerics_version):
+    """the first decoder layer of the prefill (build prefill=True) traced alone from LlamaDecoderLayer.forward: the
+    hidden state X0 [b, s, e] and the rotary tables cos / sin in, X1 out"""
+    config, batch = dict(CONFIG, **(config or {})), batch or BATCH
+    from transformers import LlamaConfig, LlamaModel
+
+    context = config["max_position_embeddings"]
+    cfg = LlamaConfig(**dict(config, num_hidden_layers=1))
+    cfg._attn_implementation = "sdpa"
+    with torch.device("cpu"), torch.no_grad():
+        model = LlamaModel(cfg).bfloat16().eval()
+        x = torch.empty((batch, context, cfg.hidden_size), dtype=torch.bfloat16)
+        cos, sin = model.rotary_emb(x, torch.arange(context).unsqueeze(0))
+        g = trace(_Layer(model.layers[0], cfg), (x, cos, sin), names={0: ("b", "s", "e")},
+                  input_names={0: "X0", 1: "cos", 2: "sin"}, output_names={0: "X1"}, mesh=mesh,
+                  preserve_float_casts=True, name="llama_prefill_layer")
+    g.numerics_version = min(g.numerics_version, numerics_version)
+    return g
+
+
 def build(config, batch, layers, ends, mesh, numerics_version, prefill=False):
     """the whole model -- its embedding, every decoder layer and its final norm (and, for a prefill, the LM head) --
     traced in one piece from the upstream module's forward; its repeated layers are found by subgraph clustering

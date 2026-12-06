@@ -9,11 +9,36 @@ machines without gurobipy).
                          the head (patchify, timestep / text embeddings, rotary tables), L blocks and the tail
                          (output norm, projection, unpatchify)
   torch / llama_train    one training step of TorchTitan's Llama3 (workloads/titan_train.py): forward, backward and
-                         Adam over one document of `seq` tokens (batch 1), the flavor's first L layers"""
+                         Adam over one document of `seq` tokens (batch 1), the flavor's first L layers
+"ends": {} (neither head nor tail) traces one layer alone, forward only -- llama_prefill: its first decoder layer
+(llama_torch.build_layer), llama_train: the flavor's first block (titan_train.build_layer) -- under a
+context-parallel contract: every input and output holding the sequence axis is block-sharded over it."""
 import importlib
 
 MODELS = ("llama_decode", "llama_prefill", "wan_t2v", "llama_train")
 _BUILDERS = {"llama_decode": "llama_torch", "llama_prefill": "llama_torch", "wan_t2v": "wan_torch"}
+SEQ_AXIS = "s"                  # the name both layer builders give the sequence dimension of X0
+
+
+def _layer(d, mesh, numerics_version):
+    """the graph of one layer traced alone ("ends": {}) and its sequence-sharded inputs and outputs"""
+    from autokernel.mesh.ir import Unsupported, sharded
+    if d.get("L", 1) != 1:
+        raise Unsupported("a layer traced alone: L 1")
+    if d["model"] == "llama_prefill":
+        from autokernel.workloads import llama_torch
+        g = llama_torch.build_layer(d.get("config"), d.get("batch"), mesh, numerics_version)
+    elif d["model"] == "llama_train":
+        if d.get("batch", 1) != 1:
+            raise Unsupported("llama_train: one document (batch 1)")
+        from autokernel.workloads import titan_train
+        g = titan_train.build_layer(d.get("flavor"), d.get("seq"), mesh, numerics_version)
+    else:
+        raise Unsupported(f"{d['model']}: no layer traced alone")
+    (unit, _), = mesh
+    io = [{t: sharded(g, t, unit, SEQ_AXIS) for t in ts if SEQ_AXIS in g.tensors[t].axes}
+          for ts in (g.inputs, g.outputs)]
+    return g, io
 
 
 def _ends_inputs(g, inl, mesh):
@@ -32,6 +57,10 @@ def workload(d, *, numerics_version=1):
     if len(dims) != 1:
         raise Unsupported("only one-dimensional meshes are supported")
     mesh = (("u", int(dims[0])),)
+    ends = d.get("ends")
+    if ends is not None and not (ends.get("head") or ends.get("tail")):
+        g, (inl, outl) = _layer(d, mesh, numerics_version)
+        return g, dict(input_layouts=_ends_inputs(g, inl, mesh), output_layouts=outl)
     if d["model"] == "llama_train":
         if d.get("batch", 1) != 1:
             raise Unsupported("llama_train: one document per step (batch 1)")
