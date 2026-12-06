@@ -1,0 +1,76 @@
+{
+ "mesh": "2x4",
+ "S": 32768,
+ "ops": 64,
+ "windows": 51,
+ "totals": {
+  "C2": {
+   "ops": 43,
+   "cands": 21020,
+   "needs": 711,
+   "src_dst_pairs": 17390,
+   "legal_pairs": 14525,
+   "xfers_first_hop": 66183,
+   "xfers_views": 3344,
+   "xfers": 69527,
+   "reader_rows": 42910,
+   "landing_rows": 18683,
+   "residents": 60
+  },
+  "C3": {
+   "ops": 21,
+   "cands": 10027,
+   "needs": 319,
+   "src_dst_pairs": 7704,
+   "legal_pairs": 5348,
+   "xfers_first_hop": 15217,
+   "xfers_views": 1104,
+   "xfers": 16321,
+   "reader_rows": 17947,
+   "landing_rows": 7377,
+   "residents": 40
+  },
+  "C4": {
+   "ops": 64,
+   "cands": 31047,
+   "needs": 1029,
+   "src_dst_pairs": 25332,
+   "legal_pairs": 20059,
+   "xfers_first_hop": 82275,
+   "xfers_views": 4448,
+   "xfers": 86723,
+   "reader_rows": 60857,
+   "landing_rows": 26060,
+   "residents": 100
+  }
+ },
+ "secs": {
+  "trace_extract": 6.5960047245025635,
+  "ops": 120.66655921936035,
+  "total": 141.29266166687012
+ }
+}
+	Command being timed: "timeout 600 /home/kaijian/ak_solve_env/bin/python -u -P source/proto/ir_study/ir_0/space_count.py 32768 2x4 /home/kaijian/aksolve/ir-study-20261206/ir_0/count_2x4_32k.json"
+	User time (seconds): 142.15
+	System time (seconds): 1.63
+	Percent of CPU this job got: 99%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 2:23.81
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 4286848
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 0
+	Minor (reclaiming a frame) page faults: 1919729
+	Voluntary context switches: 196
+	Involuntary context switches: 460
+	Swaps: 0
+	File system inputs: 0
+	File system outputs: 1000
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0
+exit 0

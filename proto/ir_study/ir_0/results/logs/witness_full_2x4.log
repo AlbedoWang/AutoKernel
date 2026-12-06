@@ -1,0 +1,53 @@
+== full 2x4: declared ops 44 of 64; s=s (32768) s_k=s_k h=k_proj_weight00 (8) f=gate_proj_weight0 (14336); GEMMs ['einsum9', 'einsum10', 'einsum11', 'einsum27', 'einsum38', 'einsum40', 'einsum42']; axes {'prod7': (4096, ('k_proj_weight00', 'q_proj_weight001', 'q_proj_weight01')), 'k_proj_weight00q_proj_weight01': (1024, ('k_proj_weight00', 'q_proj_weight01')), 'k_proj_weight00v_proj_weight01': (1024, ('k_proj_weight00', 'v_proj_weight01')), 'prod11': (4096, ('k_proj_weight00', 'q_proj_weight001', 'v_proj_weight01')), 'prod13': (4096, ('k_proj_weight00', 'q_proj_weight001', 'q_proj_weight01')), 'k_proj_weight00q_proj_weight001': (32, ('k_proj_weight00', 'q_proj_weight001')), 'k_proj_weight00q_proj_weight001slice2': (2048, ('k_proj_weight00', 'q_proj_weight001', 'slice2')), 'k_proj_weight00q_proj_weight001slice3': (2048, ('k_proj_weight00', 'q_proj_weight001', 'slice3')), 'k_proj_weight00slice4': (512, ('k_proj_weight00', 'slice4')), 'k_proj_weight00slice5': (512, ('k_proj_weight00', 'slice5')), '_m07d031c202_1': (1, ()), '_m07d031c202_2': (1, ()), '_m14af83c258_0': (1, ()), '_m14af83c258_1': (1, ()), '_m14af83c258_w': (2, ())}
+C2 Ulysses          OK  transfers {'identity': 44, 'all_to_all': 4}  key tilings {'einsum9': 'a->s,b->s', 'einsum10': 'a->s,b->s', 'einsum11': 'a->s,b->s', 'attention26': 'a->k_proj_weight00,b->k_proj_weight00', 'einsum27': 'a->s,b->s'}
+C2 ring block       OK  transfers {'identity': 48}  key tilings {'einsum9': 'a->s,b->s', 'einsum10': 'a->s,b->s', 'einsum11': 'a->s,b->s', 'attention26': 'a->s,b->s ser s_k/abx1', 'einsum27': 'a->s,b->s'}
+C2 ring zigzag      OK  transfers {'identity': 44, 'permute': 4}  key tilings {'einsum9': 'a->s,b->s', 'einsum10': 'a->s,b->s', 'einsum11': 'a->s,b->s', 'attention26': 'a->s[zigzag],b->s[zigzag] ser s_k[zigzag]/abx1', 'einsum27': 'a->s,b->s'}
+C2 AG-KV            OK  transfers {'identity': 46, 'all_gather': 2}  key tilings {'einsum9': 'a->s,b->s', 'einsum10': 'a->s,b->s', 'einsum11': 'a->s,b->s', 'attention26': 'a->s,b->s', 'einsum27': 'a->s,b->s'}
+C2 pass-Q           OK  transfers {'identity': 48}  key tilings {'einsum9': 'a->s,b->s', 'einsum10': 'a->s,b->s', 'einsum11': 'a->s,b->s', 'attention26': 'a->s_k,b->s_k ser s/abx1 [owner_acc]', 'einsum27': 'a->s,b->s'}
+C2 USP              OK  transfers {'identity': 44, 'all_to_all': 4}  key tilings {'einsum9': 'a->s,b->s', 'einsum10': 'a->s,b->s', 'einsum11': 'a->s,b->s', 'attention26': 'a->s,b->k_proj_weight00 ser s_k/ax1', 'einsum27': 'a->s,b->s'}
+C2 USP swapped      OK  transfers {'identity': 44, 'general': 4}  key tilings {'einsum9': 'a->s,b->s', 'einsum10': 'a->s,b->s', 'einsum11': 'a->s,b->s', 'attention26': 'a->k_proj_weight00,b->s ser s_k/bx1', 'einsum27': 'a->s,b->s'}
+C2 TP+SP            OK  transfers {'identity': 36, 'all_gather': 7, 'slice': 4, 'reduce_scatter': 1}  key tilings {'einsum9': 'a->k_proj_weight00,b->k_proj_weight00', 'einsum10': 'a->k_proj_weight00,b->k_proj_weight00', 'einsum11': 'a->k_proj_weight00,b->k_proj_weight00', 'attention26': 'a->k_proj_weight00,b->k_proj_weight00', 'einsum27': 'a->k_proj_weight00,b->k_proj_weight00'}
+C2 async TP         OK  transfers {'identity': 40, 'slice': 4, 'all_gather': 4}  key tilings {'einsum9': 'a->k_proj_weight00,b->k_proj_weight00 ser s/abx1', 'einsum10': 'a->k_proj_weight00,b->k_proj_weight00 ser s/abx1', 'einsum11': 'a->k_proj_weight00,b->k_proj_weight00 ser s/abx1', 'attention26': 'a->k_proj_weight00,b->k_proj_weight00', 'einsum27': 'a->k_proj_weight00,b->k_proj_weight00 ser s/abx1 [owner_acc]'}
+C2 FSDP             OK  transfers {'identity': 41, 'all_gather': 7}  key tilings {'einsum9': 'a->s,b->s', 'einsum10': 'a->s,b->s', 'einsum11': 'a->s,b->s', 'attention26': 'a->s,b->s', 'einsum27': 'a->s,b->s'}
+C2 MERCURY          OK  transfers {'identity': 36, 'all_gather': 7, 'slice': 4, 'reduce_scatter': 1}  key tilings {'einsum9': 'a->s,b->k_proj_weight00 ser e/ax1', 'einsum10': 'a->s,b->k_proj_weight00 ser e/ax1', 'einsum11': 'a->s,b->k_proj_weight00 ser e/ax1', 'attention26': 'a->s,b->k_proj_weight00 ser s_k/ax1', 'einsum27': 'a->s,b->k_proj_weight00'}
+C2 MERCURY swapped  OK  transfers {'identity': 36, 'general': 8, 'slice': 4}  key tilings {'einsum9': 'a->k_proj_weight00,b->s ser e/bx1', 'einsum10': 'a->k_proj_weight00,b->s ser e/bx1', 'einsum11': 'a->k_proj_weight00,b->s ser e/bx1', 'attention26': 'a->k_proj_weight00,b->s ser s_k/bx1', 'einsum27': 'a->k_proj_weight00,b->s'}
+C3 SP               OK  transfers {'identity': 24}  key tilings {'einsum38': 'a->s,b->s', 'einsum40': 'a->s,b->s', 'einsum42': 'a->s,b->s'}
+C3 TP+SP            OK  transfers {'identity': 18, 'all_gather': 2, 'slice': 3, 'reduce_scatter': 1}  key tilings {'einsum38': 'a->gate_proj_weight0,b->gate_proj_weight0', 'einsum40': 'a->gate_proj_weight0,b->gate_proj_weight0', 'einsum42': 'a->gate_proj_weight0,b->gate_proj_weight0'}
+C3 async TP         OK  transfers {'identity': 21, 'slice': 3}  key tilings {'einsum38': 'a->gate_proj_weight0,b->gate_proj_weight0 ser s/abx1', 'einsum40': 'a->gate_proj_weight0,b->gate_proj_weight0 ser s/abx1', 'einsum42': 'a->gate_proj_weight0,b->gate_proj_weight0 ser s/abx1 [owner_acc]'}
+C3 FSDP             OK  transfers {'identity': 20, 'all_gather': 4}  key tilings {'einsum38': 'a->s,b->s', 'einsum40': 'a->s,b->s', 'einsum42': 'a->s,b->s'}
+C4 Ulysses          OK  transfers {'identity': 67, 'all_to_all': 4}  key tilings {'einsum9': 'a->s,b->s', 'einsum10': 'a->s,b->s', 'einsum11': 'a->s,b->s', 'attention26': 'a->k_proj_weight00,b->k_proj_weight00', 'einsum27': 'a->s,b->s', 'einsum38': 'a->s,b->s', 'einsum40': 'a->s,b->s', 'einsum42': 'a->s,b->s'}
+C4 ring block       OK  transfers {'identity': 71}  key tilings {'einsum9': 'a->s,b->s', 'einsum10': 'a->s,b->s', 'einsum11': 'a->s,b->s', 'attention26': 'a->s,b->s ser s_k/abx1', 'einsum27': 'a->s,b->s', 'einsum38': 'a->s,b->s', 'einsum40': 'a->s,b->s', 'einsum42': 'a->s,b->s'}
+C4 ring zigzag      OK  transfers {'identity': 67, 'permute': 4}  key tilings {'einsum9': 'a->s,b->s', 'einsum10': 'a->s,b->s', 'einsum11': 'a->s,b->s', 'attention26': 'a->s[zigzag],b->s[zigzag] ser s_k[zigzag]/abx1', 'einsum27': 'a->s,b->s', 'einsum38': 'a->s,b->s', 'einsum40': 'a->s,b->s', 'einsum42': 'a->s,b->s'}
+C4 AG-KV            OK  transfers {'identity': 69, 'all_gather': 2}  key tilings {'einsum9': 'a->s,b->s', 'einsum10': 'a->s,b->s', 'einsum11': 'a->s,b->s', 'attention26': 'a->s,b->s', 'einsum27': 'a->s,b->s', 'einsum38': 'a->s,b->s', 'einsum40': 'a->s,b->s', 'einsum42': 'a->s,b->s'}
+C4 pass-Q           OK  transfers {'identity': 71}  key tilings {'einsum9': 'a->s,b->s', 'einsum10': 'a->s,b->s', 'einsum11': 'a->s,b->s', 'attention26': 'a->s_k,b->s_k ser s/abx1 [owner_acc]', 'einsum27': 'a->s,b->s', 'einsum38': 'a->s,b->s', 'einsum40': 'a->s,b->s', 'einsum42': 'a->s,b->s'}
+C4 USP              OK  transfers {'identity': 67, 'all_to_all': 4}  key tilings {'einsum9': 'a->s,b->s', 'einsum10': 'a->s,b->s', 'einsum11': 'a->s,b->s', 'attention26': 'a->s,b->k_proj_weight00 ser s_k/ax1', 'einsum27': 'a->s,b->s', 'einsum38': 'a->s,b->s', 'einsum40': 'a->s,b->s', 'einsum42': 'a->s,b->s'}
+C4 USP swapped      OK  transfers {'identity': 67, 'general': 4}  key tilings {'einsum9': 'a->s,b->s', 'einsum10': 'a->s,b->s', 'einsum11': 'a->s,b->s', 'attention26': 'a->k_proj_weight00,b->s ser s_k/bx1', 'einsum27': 'a->s,b->s', 'einsum38': 'a->s,b->s', 'einsum40': 'a->s,b->s', 'einsum42': 'a->s,b->s'}
+C4 TP+SP            OK  transfers {'identity': 53, 'all_gather': 9, 'slice': 7, 'reduce_scatter': 2}  key tilings {'einsum9': 'a->k_proj_weight00,b->k_proj_weight00', 'einsum10': 'a->k_proj_weight00,b->k_proj_weight00', 'einsum11': 'a->k_proj_weight00,b->k_proj_weight00', 'attention26': 'a->k_proj_weight00,b->k_proj_weight00', 'einsum27': 'a->k_proj_weight00,b->k_proj_weight00', 'einsum38': 'a->gate_proj_weight0,b->gate_proj_weight0', 'einsum40': 'a->gate_proj_weight0,b->gate_proj_weight0', 'einsum42': 'a->gate_proj_weight0,b->gate_proj_weight0'}
+C4 async TP         OK  transfers {'identity': 60, 'slice': 7, 'all_gather': 4}  key tilings {'einsum9': 'a->k_proj_weight00,b->k_proj_weight00 ser s/abx1', 'einsum10': 'a->k_proj_weight00,b->k_proj_weight00 ser s/abx1', 'einsum11': 'a->k_proj_weight00,b->k_proj_weight00 ser s/abx1', 'attention26': 'a->k_proj_weight00,b->k_proj_weight00', 'einsum27': 'a->k_proj_weight00,b->k_proj_weight00 ser s/abx1 [owner_acc]', 'einsum38': 'a->gate_proj_weight0,b->gate_proj_weight0 ser s/abx1', 'einsum40': 'a->gate_proj_weight0,b->gate_proj_weight0 ser s/abx1', 'einsum42': 'a->gate_proj_weight0,b->gate_proj_weight0 ser s/abx1 [owner_acc]'}
+C4 FSDP             OK  transfers {'identity': 60, 'all_gather': 11}  key tilings {'einsum9': 'a->s,b->s', 'einsum10': 'a->s,b->s', 'einsum11': 'a->s,b->s', 'attention26': 'a->s,b->s', 'einsum27': 'a->s,b->s', 'einsum38': 'a->s,b->s', 'einsum40': 'a->s,b->s', 'einsum42': 'a->s,b->s'}
+C4 MERCURY          OK  transfers {'identity': 59, 'all_gather': 7, 'slice': 4, 'reduce_scatter': 1}  key tilings {'einsum9': 'a->s,b->k_proj_weight00 ser e/ax1', 'einsum10': 'a->s,b->k_proj_weight00 ser e/ax1', 'einsum11': 'a->s,b->k_proj_weight00 ser e/ax1', 'attention26': 'a->s,b->k_proj_weight00 ser s_k/ax1', 'einsum27': 'a->s,b->k_proj_weight00', 'einsum38': 'a->s,b->s', 'einsum40': 'a->s,b->s', 'einsum42': 'a->s,b->s'}
+C4 MERCURY swapped  OK  transfers {'identity': 59, 'general': 8, 'slice': 4}  key tilings {'einsum9': 'a->k_proj_weight00,b->s ser e/bx1', 'einsum10': 'a->k_proj_weight00,b->s ser e/bx1', 'einsum11': 'a->k_proj_weight00,b->s ser e/bx1', 'attention26': 'a->k_proj_weight00,b->s ser s_k/bx1', 'einsum27': 'a->k_proj_weight00,b->s', 'einsum38': 'a->s,b->s', 'einsum40': 'a->s,b->s', 'einsum42': 'a->s,b->s'}
+	Command being timed: "timeout 600 /home/kaijian/ak_solve_env/bin/python -u -P source/proto/ir_study/ir_0/catalog_witness.py full 2x4"
+	User time (seconds): 18.46
+	System time (seconds): 1.19
+	Percent of CPU this job got: 99%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:19.67
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 4286976
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 0
+	Minor (reclaiming a frame) page faults: 1460985
+	Voluntary context switches: 196
+	Involuntary context switches: 288
+	Swaps: 0
+	File system inputs: 0
+	File system outputs: 48
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0
+exit 0

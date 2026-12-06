@@ -1,0 +1,76 @@
+{
+ "mesh": "flat8",
+ "S": 32768,
+ "ops": 64,
+ "windows": 122,
+ "totals": {
+  "C2": {
+   "ops": 43,
+   "cands": 3361,
+   "needs": 275,
+   "src_dst_pairs": 1630,
+   "legal_pairs": 1047,
+   "xfers_first_hop": 6189,
+   "xfers_views": 528,
+   "xfers": 6717,
+   "reader_rows": 6578,
+   "landing_rows": 3459,
+   "residents": 18
+  },
+  "C3": {
+   "ops": 21,
+   "cands": 1967,
+   "needs": 157,
+   "src_dst_pairs": 1030,
+   "legal_pairs": 546,
+   "xfers_first_hop": 3004,
+   "xfers_views": 272,
+   "xfers": 3276,
+   "reader_rows": 3399,
+   "landing_rows": 1744,
+   "residents": 14
+  },
+  "C4": {
+   "ops": 64,
+   "cands": 5455,
+   "needs": 431,
+   "src_dst_pairs": 2870,
+   "legal_pairs": 1719,
+   "xfers_first_hop": 11629,
+   "xfers_views": 872,
+   "xfers": 12501,
+   "reader_rows": 10248,
+   "landing_rows": 5535,
+   "residents": 32
+  }
+ },
+ "secs": {
+  "trace_extract": 6.831209182739258,
+  "ops": 24.356783390045166,
+  "total": 32.40786528587341
+ }
+}
+	Command being timed: "timeout 600 /home/kaijian/ak_solve_env/bin/python -u -P source/proto/ir_study/ir_0/space_count.py 32768 flat8 /home/kaijian/aksolve/ir-study-20261206/ir_0/count_flat8_32k_anchorwin.json /home/kaijian/aksolve/layer-headroom-20261206/free/llama_prefill_32768.json"
+	User time (seconds): 32.53
+	System time (seconds): 1.42
+	Percent of CPU this job got: 99%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:33.98
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 4288488
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 0
+	Minor (reclaiming a frame) page faults: 1618557
+	Voluntary context switches: 203
+	Involuntary context switches: 360
+	Swaps: 0
+	File system inputs: 0
+	File system outputs: 360
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0
+exit 0
