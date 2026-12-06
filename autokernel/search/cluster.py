@@ -1,9 +1,21 @@
-"""Folding a run of equivalent blocks of the repeated structure (search/repeated.py): the problem is built on the
-blocks at the two ends of the run and one representative between them, priced for every block it stands for, and the
-solution is expanded onto the whole graph."""
+"""Subgraph clustering as meta-pytorch/autoparallel does it (optimize_sharding: decision variables for the root region
+only, no rows for linked nodes, a row joining a linked node to an unlinked one resolved onto the root's variables, the
+root's cost times its copies, the solution copied to the linked nodes), for a problem whose rows are per segment of a
+schedule (search/milp.py: a segment's time is the max of its compute and its link time; transfers are issued up to
+D_MAX segments ahead; memory is per segment).
+
+Blocks are the instances of the graph's repeated regions (search/repeated.py: found from the graph's structure alone),
+joined across regions by the tensors between them, and placed in the order as parts with steps (Run).  Within a run:
+  generic blocks  every block within `reach` of it is in the run and regular (the run's block signature): its decisions
+                  are the representative's (Twins) and its rows are the representative's rows (weight)
+  owners          the other blocks of the run (near its ends, near an irregular block): built, rows of their own
+  representative  the first generic block: built, its rows stand for every generic block
+  carriers        the ops of a generic block that put a term on a segment priced on its own or join a relation an owned
+                  object reads: built, their decisions the representative's, no rows of their own
+Ops outside every run are built and own their rows.  The solution is expanded onto every block (expand)."""
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from copy import copy
 from dataclasses import dataclass, replace
 
@@ -11,39 +23,35 @@ from autokernel.kernel.expr import Tensor, walk
 from autokernel.mesh.egraph import optional_ops, optional_residents, value_sources
 from autokernel.mesh.ir import Illegal
 
-MIN_RUN = 5     # the first block, the representative, a halo on each side of the blocks it stands for, the last block
-TRIM = 2        # blocks fold.find may leave out at each end of a run of the order that does not fold whole
-
 
 @dataclass(frozen=True)
 class Run:
-    """`count` equivalent blocks, every op of a block covered by the same columns as the op at its position in the
-    others.  A block is an interval of segments per part: part (start, length, step) holds segments start + i * step
-    .. + length - 1 of block i (a negative step: the blocks run backwards in the order, as a backward pass runs the
-    layers).  One part is a run of consecutive blocks; several are one block structure of the graph whose blocks the
-    order splits -- a layer's forward, backward and update; a layer's work the order hoists.  Block 1 is the
-    representative of blocks 2 .. count - 2; of those, `halo` blocks on each side (beside the neighbours whose rows
-    read them) are built, and the rest are not."""
+    """`count` blocks of one structure.  A block is an interval of segments per part: part (start, length, step) holds
+    segments start + i * step .. + length - 1 of block i (a negative step: the blocks run backwards in the order, as a
+    backward pass runs the layers).  `owners` are the blocks with rows of their own, `rep` the representative of the
+    others (the generic blocks); `reach` the blocks an object of a block can touch (a transfer issued ahead, a tensor
+    read in another block, a window across blocks)."""
     parts: tuple
     count: int
-    halo: int = 1
+    owners: frozenset = frozenset()
+    rep: int = 0
+    reach: int = 1
+
+    @property
+    def generic(self):
+        return [i for i in range(self.count) if i not in self.owners]
 
     @property
     def stands_for(self):
-        return self.count - 2                 # the representative itself and blocks 2 .. count - 2
+        return self.count - len(self.owners)
 
     @property
     def start(self):
-        return min(self.segments(0)[0], self.segments(self.count - 1)[0])
+        return min(min(self.segments(i)) for i in range(self.count))
 
     @property
     def period(self):
         return sum(length for _, length, _ in self.parts)
-
-    @property
-    def after(self):
-        """the first segment after every segment of the blocks stood for"""
-        return max(max(self.segments(i)) for i in range(1, self.count - 1)) + 1
 
     def at(self, s):
         """(block, part) of segment s, None outside the run"""
@@ -70,11 +78,12 @@ class Run:
 
 
 class Fold:
-    """The runs of an order to fold."""
+    """The runs of an order and the ops of their generic blocks that are built (carriers)."""
 
-    def __init__(self, runs, seq):
+    def __init__(self, runs, seq, carriers=frozenset()):
         self.runs, self.seq = tuple(runs), tuple(seq)
         self.pos = {n: s for s, n in enumerate(self.seq)}
+        self.carriers = frozenset(carriers)
 
     def place(self, s):
         """(run, block index) of segment s, None outside every run"""
@@ -84,17 +93,21 @@ class Fold:
                 return run, i
         return None
 
-    def weight(self, s):
-        """the real segments that segment s is priced for: 0 for a block its run's representative stands for"""
+    def owned(self, s):
+        """segment s has rows of its own: outside every run, in an owner block or in the representative"""
         at = self.place(s)
-        if at is None:
+        return at is None or at[1] in at[0].owners or at[1] == at[0].rep
+
+    def weight(self, s):
+        """the real segments that segment s is priced for: the generic blocks for the representative's, 0 for another
+        generic block's (its rows are the representative's)"""
+        at = self.place(s)
+        if at is None or at[1] in at[0].owners:
             return 1
-        run, i = at
-        return run.stands_for if i == 1 else int(i in (0, run.count - 1))
+        return at[0].stands_for if at[1] == at[0].rep else 0
 
     def built(self, s):
-        at = self.place(s)
-        return at is None or not 2 + at[0].halo <= at[1] <= at[0].count - 2 - at[0].halo
+        return self.owned(s) or s in self.carriers
 
     def move(self, s, d):
         """segment s, d blocks on in its run (Run.move); None outside every run"""
@@ -102,22 +115,21 @@ class Fold:
         return None if at is None else at[0].move(s, d)
 
     def role(self, s):
-        """(run, "rep") for a segment of a representative block, (run, "halo") for one of a block it stands for, else
-        None.  s: an object's home segment (None: an object of no block)"""
+        """(run, "rep") for a segment of a representative, (run, "linked") for one of another generic block, else None.
+        s: an object's home segment (None: an object of no block)"""
         at = self.place(s) if s is not None else None
-        if at is None or not 1 <= at[1] <= at[0].count - 2:
+        if at is None or at[1] in at[0].owners:
             return None
-        return at[0], "rep" if at[1] == 1 else "halo"
+        return at[0], "rep" if at[1] == at[0].rep else "linked"
 
-    def spread(self, values, ramps=None):
-        """the built problem's per-segment values as every real segment's: a block the representative stands for takes
-        the representative's, plus the ramp of the run's part per block of distance (ramps: (run, part) -> value)"""
+    def spread(self, values):
+        """the built problem's per-segment values as every real segment's: a generic block takes the representative's"""
         out = list(values)
         for run in self.runs:
-            for s in run.segments(1):
-                ramp = (ramps or {}).get((run, run.at(s)[1]), 0.0)
-                for i in range(2, run.count - 1):
-                    out[run.move(s, i - 1)] = values[s] + (i - 1) * ramp
+            for s in run.segments(run.rep):
+                for i in run.generic:
+                    if i != run.rep:
+                        out[run.move(s, i - run.rep)] = values[s]
         return out
 
     def residents(self, g, resident):
@@ -126,21 +138,24 @@ class Fold:
         return {w: lays for w, lays in resident.items()
                 if not users.get(w) or any(self.built(self.pos[n]) for n in users[w])}
 
-    def keeps(self, clusters, t, segs, d_max):
-        """A need on tensor t with consumers at `segs` is built when its writers are built -- and, written in a block
-        its representative stands for, its readers too: the readers that are not built of a tensor written elsewhere
-        are those of the representative block again -- and a priced segment can see it: an op of one writes or reads
-        t, or a consumer lies within d_max segments after one (a transfer is issued up to d_max segments ahead)."""
-        g = clusters.g
+    def keeps(self, clusters, key, segs, d_max):
+        """A need (key: tensor, phase, layout) with consumers at `segs` is built when its writers are built -- and,
+        written in a generic block, its readers too: the readers that are not built of a tensor written there are the
+        representative's again -- and an owned segment can see it: an op of one writes or reads it, a consumer lies
+        within d_max segments after one (a transfer issued up to d_max segments ahead), or a writer within d_max
+        segments before one (an optimizer-phase transfer issued up to d_max segments after its producer)."""
+        g, t = clusters.g, key[0]
         writers = [self.pos[g.producer(v).name] for v in value_sources(g, t) if g.producer(v) is not None]
         users = [self.pos[n] for n, _ in clusters.users.get(t, ())]
         if not all(map(self.built, writers)):
             return False
-        if any(self.role(s) is not None and self.role(s)[1] == "halo" for s in writers) \
+        if any(self.role(s) is not None and self.role(s)[1] == "linked" for s in writers) \
                 and not all(map(self.built, users)):
             return False
-        return (any(self.weight(s) for s in writers + users)
-                or any(self.weight(max(0, s - k)) for s in segs for k in range(d_max + 1)))
+        return (any(map(self.owned, writers + users))
+                or any(self.owned(max(0, s - k)) for s in segs for k in range(d_max + 1))
+                or (key[1] == "opt" and any(self.owned(min(len(self.seq) - 1, s + k))
+                                            for s in writers for k in range(d_max + 1))))
 
 
 def readers(g):
@@ -163,28 +178,140 @@ def readers(g):
     return out
 
 
-def find(clusters, seq, groups, library_key, d_max, notes=None):
-    """The runs of seq to fold, None when there is none.  clusters: the RepeatedGraph; groups: the occurrence groups of
-    every fusion window (RepeatedGraph.windows), one class of columns each; library_key(op): the class of an op's
-    library candidates; d_max: the segments a transfer may be issued ahead of its consumer.  notes: a list that
-    receives why a run of equivalent blocks is not folded.
+def _instances(clusters, pos):
+    """[[ops of instance i, in the order of the region's first instance] per instance] per region"""
+    out = []
+    for maps in clusters.region_maps:
+        ops = [n for n in maps[0] if n in pos]
+        out.append([[m[n] for n in ops] for m in maps])
+    return out
 
-    A block structure is a period P and an interval of seq whose op at s has the role of the op at s + P.  Two of its
-    blocks are equivalent when the ops at each position have the same library class and are members, at the same
-    index, of windows of the same classes: a window class fixes its members' relative positions and the roles of what
-    reads and writes its ports, so equal blocks have the same columns over their ops, the windows that reach into
-    their neighbours included.  A run is folded when what a priced block needs stays within the built blocks: no
-    window joins a priced op and an unbuilt one; a tensor written in a block the representative stands for is read
-    within that block and its two neighbours, and one read there is written in the reader's block or a neighbour of
-    it, or outside the run (a tensor every block reads: the blocks' binding maps it onto itself)."""
+
+def _blocks(clusters, pos, notes):
+    """op -> its block index: the instances of the regions with the most common instance count (by the ops they
+    cover), joined by the tensors between them -- region B's instance j is block a * j + c of the largest region when
+    most tensors between them pass between such blocks and all within a neighbour of it (a layer's output is the next
+    layer's input; a layer's backward runs the layers backwards: a = -1)"""
+    regions = _instances(clusters, pos)
+    if not regions:
+        return {}, 0
+    cover = Counter()
+    for inst in regions:
+        cover[len(inst)] += len(inst) * len(inst[0])
+    count = max(cover, key=lambda n: (cover[n], n))
+    chosen = [inst for inst in regions if len(inst) == count]
+    chosen.sort(key=lambda inst: -len(inst[0]))
     g = clusters.g
-    role = [clusters.roles[n][0] for n in seq]
-    where = defaultdict(list)
-    for s, r in enumerate(role):
-        where[r].append(s)
-    # a window's place in a block's signature: its members' roles and instances relative to its first (its class in
-    # `groups` also fixes the members' distance in the order, which differs between blocks for a window across parts
-    # of different steps -- a hoisted piece of a layer joined with the layer)
+    where = {}
+    for k, inst in enumerate(chosen):
+        for i, ops in enumerate(inst):
+            for n in ops:
+                where[n] = (k, i)
+    pairs = defaultdict(set)
+    for t in g.tensors:
+        writers = [where.get(g.producer(v).name) for v in value_sources(g, t) if g.producer(v) is not None]
+        for w in writers:
+            for n, _ in clusters.users.get(t, ()):
+                r = where.get(n)
+                if w is not None and r is not None and r[0] != w[0]:
+                    pairs[w[0], r[0]].add((w[1], r[1]))
+                    pairs[r[0], w[0]].add((r[1], w[1]))
+    maps, stack = {0: (1, 0)}, [0]                    # region -> (a, c): its instance j is block a * j + c
+    while stack:
+        x = stack.pop()
+        ax, cx = maps[x]
+        for y in range(len(chosen)):
+            if y in maps or not pairs.get((x, y)):
+                continue
+            for a in (1, -1):
+                offsets = [j - a * i for i, j in pairs[x, y]]          # (y's instance j = a * x's i + c)
+                c = max(set(offsets), key=lambda v: (offsets.count(v), -abs(v)))
+                if all(abs(v - c) <= 1 for v in offsets):
+                    # x's instance i is block ax * i + cx; y's j = a i + c -> i = a (j - c) -> block ax a (j - c) + cx
+                    maps[y] = (ax * a, cx - ax * a * c)
+                    stack.append(y)
+                    break
+    for k, inst in enumerate(chosen):
+        if k not in maps:
+            notes.append(f"a region of {count} instances x {len(inst[0])} ops is joined to no block by its tensors")
+    # the blocks every joined region has an instance of (a region shifted by one block -- the next layer's first ops
+    # joined with this layer's -- covers one block fewer at an end): the others are outside the blocks
+    lo = max(min(c, a * (count - 1) + c) for a, c in maps.values())
+    hi = min(max(c, a * (count - 1) + c) for a, c in maps.values())
+    block = {}
+    for k, (a, c) in maps.items():
+        for j, ops in enumerate(chosen[k]):
+            b = a * j + c
+            if lo <= b <= hi:
+                block.update((n, b - lo) for n in ops)
+    return block, hi - lo + 1
+
+
+def _placement(block, count, pos, notes):
+    """the Run parts of the blocks: within each block its ops in the order, the k-th op of every block one role; the
+    longest stretch of blocks first .. last in which each role moves by one step from block to block; the parts cut
+    where that step changes or where an op does not follow the one before it in every block of the stretch ->
+    ([(start, length, step)] with starts in block `first`, first, last), None without two such blocks"""
+    members = defaultdict(list)
+    for n, b in block.items():
+        members[b].append(n)
+    for b in members:
+        members[b].sort(key=pos.get)
+    if len({len(members[b]) for b in range(count)}) != 1:
+        notes.append(f"blocks of different sizes {sorted({len(members[b]) for b in range(count)})}")
+        return None
+    at = [[pos[n] for n in members[b]] for b in range(count)]
+    steps = [tuple(y - x for x, y in zip(at[b], at[b + 1])) for b in range(count - 1)]
+    first, last, i = 0, 0, 0
+    while i < len(steps):
+        j = i
+        while j + 1 < len(steps) and steps[j + 1] == steps[i]:
+            j += 1
+        if j + 1 - i > last - first:
+            first, last = i, j + 1
+        i = j + 1
+    if last == first:
+        return None
+    if (first, last) != (0, count - 1):
+        notes.append(f"blocks {first} .. {last} of {count} are placed periodically; the others are outside the run")
+    step, parts, k = steps[first], [], 0
+    while k < len(step):
+        m = k
+        while (m + 1 < len(step) and step[m + 1] == step[k]
+               and all(at[b][m + 1] == at[b][m] + 1 for b in range(first, last + 1))):
+            m += 1
+        parts.append((at[first][k], m - k + 1, step[k]))
+        k = m + 1
+    return parts, first, last
+
+
+def find(clusters, seq, groups, library_key, d_max, notes=None):
+    """The runs of seq, None when there is none.  clusters: the RepeatedGraph; groups: the occurrence groups of every
+    fusion window (RepeatedGraph.windows); library_key(op): the class of an op's library candidates; d_max: the segments
+    a transfer may be issued ahead of its consumer.  notes: a list that receives why blocks are not a run.
+
+    A block's signature is, per op, its library class and the shapes of the window classes it is a member of; the
+    run's most common signature is regular.  The reach is the largest block distance an object can span: a tensor
+    written in one block and read in another, a window across blocks, a transfer issued d_max segments from its
+    consumer (d_max // |step| + 1 blocks in a part of step `step`).  A block is generic when every block within the
+    reach is in the run and regular; the first generic block is the representative; the others of the run are owners."""
+    notes = notes if notes is not None else []
+    g = clusters.g
+    pos = {n: s for s, n in enumerate(seq)}
+    block, count = _blocks(clusters, pos, notes)
+    if count < 2:
+        return None
+    # every role's instances numbered by block: the regions number their instances by their seeds' order, which runs
+    # backwards for a backward pass; the window shapes, fusion edges and proposals (search/fusion.py) compare those
+    # numbers across regions
+    for n, b in block.items():
+        clusters.roles[n] = (clusters.roles[n][0], b)
+    placed = _placement(block, count, pos, notes)
+    if placed is None:
+        notes.append("the blocks are not placed periodically in the order")
+        return None
+    parts, first, last = placed
+    run = Run(tuple(parts), last - first + 1)          # (the stretch's blocks from 0: the part starts are block first's)
     cover = defaultdict(list)
     for group in groups:
         for w, _ in group:
@@ -193,175 +320,76 @@ def find(clusters, seq, groups, library_key, d_max, notes=None):
             for i, n in enumerate(w.ops):
                 cover[n].append((shape, i))
 
-    def signature(a, period):
-        return tuple((library_key(n), tuple(sorted(cover.get(n, ())))) for n in seq[a:a + period])
-
-    runs, a, S = [], 0, len(seq)
-    while a < S:
-        # the nearest later op of the same role whose distance repeats the whole block at a
-        period = next((s - a for s in where[role[a]]
-                       if s > a and 2 * (s - a) <= S - a and role[a:s] == role[s:2 * s - a]), None)
-        if period is None:
-            a += 1
-            continue
-        end = a + period                               # seq[a:end] repeats `period` later
-        while end + period < S and role[end] == role[end + period]:
-            end += 1
-        starts = range(a, end + 1, period)             # the whole blocks of seq[a:end + period]
-        blocks = [seq[s:s + period] for s in starts]
-        same = [signature(s, period) for s in starts]
-        first = 0
-        for i in range(1, len(starts) + 1):
-            if (i < len(starts) and same[i] == same[first]
-                    and clusters.binding(blocks[i - 1], blocks[i]) is not None):
-                continue
-            if i - first >= MIN_RUN:
-                runs.append(Run(((starts[first], period, period),), i - first))
-            first = i
-        a = starts[-1] + period
-    runs = _merge(clusters, seq, runs, d_max, notes)
-    folded = Fold(runs, seq)
-    pos = folded.pos
-    kept = []
-
-    def check(run):
-        """why the run is not folded, None when it is"""
-        alone = Fold((run,), seq)
-        if len(run.parts) == 1 and run.period <= d_max:
-            return f"its blocks of {run.period} segments are not longer than the issue window {d_max}"
-        if run.count < max(MIN_RUN, 2 * run.halo + 3):
-            return f"its {run.count} blocks hold no block beyond a halo of {run.halo}"
-        if min(s for i in range(1, run.count - 1) for s in run.segments(i)) < d_max:
-            # (a transfer issued d_max segments ahead of a block's segment: the representative's options are the
-            # blocks' own only when no window of theirs is cut by the start of the step)
-            return f"a block the representative stands for lies within {d_max} segments of the step's start"
-        for group in groups:
-            for w, _ in group:
-                at = [pos[n] for n in w.ops]
-                if any(alone.weight(s) for s in at) and not all(alone.built(s) for s in at):
-                    return f"window {w.ops} joins a priced op and an unbuilt one"
-
-        def stood(at):
-            return at is not None and 2 <= at[1] <= run.count - 2
-        for t in g.tensors:
-            writers = [alone.place(pos[g.producer(v).name]) for v in value_sources(g, t) if g.producer(v) is not None]
-            users = [alone.place(pos[n]) for n, _ in clusters.users.get(t, ())]
-            if any(map(stood, writers)):
-                far = None in writers + users or any(abs(a[1] - w[1]) > 1 for w in writers for a in writers + users)
-            else:                                      # (written in a priced block or outside the run, or an input)
-                far = any(stood(u) and w is not None and abs(u[1] - w[1]) > 1 for u in users for w in writers)
-            if far:
-                return f"tensor {t} of a block the representative stands for is read or written beyond its neighbours"
+    def signature(i):
+        return tuple((library_key(seq[s]), tuple(sorted(cover.get(seq[s], ())))) for s in run.segments(i))
+    sigs = [signature(i) for i in range(run.count)]
+    regular = Counter(sigs).most_common(1)[0][0]
+    irregular = {i for i, sig in enumerate(sigs) if sig != regular}
+    reach = max(1, max(d_max // abs(step) + 1 for _, _, step in run.parts))
+    fold0 = Fold((run,), seq)
+    for t in g.tensors:
+        writers = [fold0.place(pos[g.producer(v).name]) for v in value_sources(g, t) if g.producer(v) is not None]
+        for n, _ in clusters.users.get(t, ()):
+            u = fold0.place(pos[n])
+            for w in writers:
+                if u is not None and w is not None:
+                    reach = max(reach, abs(u[1] - w[1]))
+    for group in groups:
+        for w, _ in group:
+            at = [fold0.place(pos[n]) for n in w.ops]
+            if all(a is not None for a in at):
+                reach = max(reach, max(a[1] for a in at) - min(a[1] for a in at))
+    owners = frozenset(i for i in range(run.count)
+                       if i - reach < 0 or i + reach >= run.count or any(abs(i - j) <= reach for j in irregular))
+    generic = [i for i in range(run.count) if i not in owners]
+    if not generic:
+        notes.append(f"run of {run.count} blocks (reach {reach}, irregular {sorted(irregular)}): no generic block")
         return None
-    for run in folded.runs:
-        # the order's periodicity bounds a run, not what its blocks exchange: a block at either end may join the
-        # run's pattern and still read or write beyond its neighbours -- the run without up to TRIM blocks at each end
-        whys = []
-        for front, back in sorted(((f, b) for f in range(TRIM + 1) for b in range(TRIM + 1)), key=sum):
-            if run.count - front - back < MIN_RUN:
-                continue
-            trimmed = _trimmed(run, front, back)
-            why = check(trimmed)
-            if why is None:
-                kept.append(trimmed)
-                break
-            whys.append(why)
-        else:
-            if notes is not None:
-                notes.append(f"run of {run.count} blocks at segment {run.start} not folded: {whys[0] if whys else ''}")
-    return Fold(kept, seq) if kept else None
+    run = replace(run, owners=owners, rep=generic[0], reach=reach)
+    folded = Fold((run,), seq)
+    return Fold((run,), seq, _carriers(clusters, folded, groups, d_max))
 
 
-def _trimmed(run, front, back):
-    """the run without its first `front` and last `back` blocks"""
-    if not front and not back:
-        return run
-    parts = tuple((start + front * step, length, step) for start, length, step in run.parts)
-    return replace(run, parts=parts, count=run.count - front - back)
+def _carriers(clusters, fold, groups, d_max):
+    """the ops of generic blocks (other than the representative) to build, within the reach of an owner block or the
+    representative (further ones touch no owned segment, and their rows are the representative's): an endpoint of a
+    tensor one of whose endpoints is owned (its writers, its readers -- through a class or a derived resident); one
+    within d_max segments after an owned segment (its transfers may be issued there) or before one (an
+    optimizer-phase transfer issued after its producer), with the endpoints of what it reads or writes; and every op of
+    a window occurrence holding one of those (the occurrence is the class's candidate there)"""
+    g, seq, pos = clusters.g, fold.seq, fold.pos
+    users = readers(g)
+    near = set()
+    for run in fold.runs:
+        owned = sorted(run.owners | {run.rep})
+        near |= {(id(run), i) for i in run.generic if i != run.rep and min(abs(i - j) for j in owned) <= run.reach}
 
+    def linked(n):
+        at = fold.place(pos[n])
+        return at is not None and (id(at[0]), at[1]) in near
 
-def _merge(clusters, seq, runs, d_max, notes=None):
-    """runs of one block structure as one run of several parts.  Two runs are of one structure when the tensors
-    between them pass from block i of one to block j = i + c, or j = c - i, of the other, one c for most and within a
-    neighbour of it for all (a layer's forward writes what its backward reads, its input the previous layer's; a
-    hoisted piece of a layer's work writes what the layer reads); the blocks of the
-    merged run are those every run has, and consecutive ones must bind as a whole.  A part whose blocks are not longer
-    than the issue window d_max widens the halo: what a transfer issued from the representative's segments reaches is
-    built."""
-    import math
-    g = clusters.g
-    pos = {n: s for s, n in enumerate(seq)}
-    where = {}
-    for x, run in enumerate(runs):
-        for i in range(run.count):
-            for s in run.segments(i):
-                where[s] = (x, i)
-    pairs = defaultdict(set)
-    for t in g.tensors:                                # (a value and its sources: a class its readers read)
-        writers = [where.get(pos.get(g.producer(v).name)) for v in value_sources(g, t) if g.producer(v) is not None]
-        readers = [where.get(pos.get(n)) for n, _ in clusters.users.get(t, ())]
-        for w in writers:
-            for r in readers if w is not None else ():
-                if r is not None and r[0] != w[0]:
-                    pairs[w[0], r[0]].add((w[1], r[1]))
-    links = defaultdict(list)                          # run -> [(other run, a, c)]: other's block = a * block + c
-    for (x, y), ij in sorted(pairs.items()):
-        if x > y:
-            continue                                   # (one link per pair of runs, both ways)
-        both = ij | {(i, j) for j, i in pairs.get((y, x), ())}
-        for a in (1, -1):
-            # the shift most tensors take; the others within a neighbour of it (the fold's locality checks the rest)
-            offsets = [j - a * i for i, j in both]
-            c = max(set(offsets), key=lambda v: (offsets.count(v), -abs(v)))
-            if all(abs(v - c) <= 1 for v in offsets):
-                links[x].append((y, a, c))
-                links[y].append((x, a, -a * c))        # (i = a * j - a * c)
-                break
-        else:
-            if notes is not None:
-                notes.append(f"runs at segments {runs[x].start} and {runs[y].start} exchange tensors between blocks "
-                             f"no shift or reflection relates")
-    seen, out = set(), []
-    for base in sorted(range(len(runs)), key=lambda x: runs[x].start):
-        if base in seen:
+    def endpoints(t):
+        return ({g.producer(v).name for v in value_sources(g, t) if g.producer(v) is not None} | users.get(t, set()))
+    out = set()
+    for t in g.tensors:
+        ends = endpoints(t)
+        if any(fold.owned(pos[n]) for n in ends):
+            out |= {n for n in ends if linked(n)}
+    S = len(seq)
+    for s, n in enumerate(seq):
+        if not linked(n):
             continue
-        maps, stack = {base: (1, 0)}, [base]          # run -> (a, c): its block for the base's block i: a * i + c
-        while stack:
-            x = stack.pop()
-            ax, cx = maps[x]
-            for y, a, c in links[x]:
-                m = (a * ax, a * cx + c)
-                if y not in maps:
-                    maps[y] = m
-                    stack.append(y)
-                elif maps[y] != m:
-                    maps = {base: (1, 0)}
-                    stack = []
-                    break
-        seen.update(maps)
-        if len(maps) == 1:
-            out.append(runs[base])
-            continue
-        lo = max(min((0 - c) * a, (runs[y].count - 1 - c) * a) for y, (a, c) in maps.items())
-        hi = min(max((0 - c) * a, (runs[y].count - 1 - c) * a) for y, (a, c) in maps.items())
-        parts = []
-        for y in sorted(maps, key=lambda y: runs[y].start):
-            a, c = maps[y]
-            (start, length, step), = runs[y].parts
-            parts.append((start + (a * lo + c) * step, length, a * step))
-        merged = Run(tuple(parts), hi - lo + 1)
-        if merged.count < MIN_RUN or any(
-                clusters.binding(tuple(seq[s] for s in merged.segments(i)),
-                                 tuple(seq[s] for s in merged.segments(i + 1))) is None
-                for i in range(merged.count - 1)):
-            if notes is not None:
-                notes.append(f"runs at segments {[runs[y].start for y in maps]} are not one structure of "
-                             f"{merged.count} equivalent blocks")
-            out.extend(runs[y] for y in maps)
-            continue
-        halo = max(1, max(d_max // abs(step) + 1 for _, _, step in parts))
-        out.append(replace(merged, halo=halo))
-    return out
+        if any(fold.owned(s - k) for k in range(1, d_max + 1) if s - k >= 0) \
+                or any(fold.owned(s + k) for k in range(1, d_max + 1) if s + k < S):
+            op = g.op_by_name(n)
+            out.add(n)
+            for t in (*op.inputs, *op.outputs):
+                out |= {m for m in endpoints(t) if linked(m)}
+    for group in groups:
+        for w, _ in group:
+            if any(n in out for n in w.ops):
+                out |= {n for n in w.ops if linked(n)}
+    return frozenset(pos[n] for n in out)
 
 
 class _Moved:
@@ -465,10 +493,10 @@ def _homes(p):
 class Twins:
     """The decisions of a folded problem that are one decision: per family of variables ("x" candidates, "need",
     "y" transfers, "prefetch" options, "use" / "mat" of the extraction), member -> the member that stands for it.
-    Two objects of a run are the same when, moved onto the representative block, they have the same ops and tensors,
-    segments and description.  An object of a block the representative stands for is one decision with the same object
-    of the representative block, which must exist (its rows are the representative's); so is a need the representative
-    block reads from the block before it, with the same need the next block reads from the representative."""
+    Two objects of a run are equivalent when, moved onto the representative block, they have the same ops and tensors,
+    segments and description; equivalent objects are one decision (subgraph clustering's semantics).  An object of a
+    generic block (a carrier) has an equivalent object in the representative, which stands for it: otherwise the
+    block's neighbourhood is not what the representative's is (Illegal)."""
 
     def __init__(self, p):
         fold, g, S = p.fold, p.g, len(p.seq)
@@ -480,7 +508,7 @@ class Twins:
         def to_rep(s):
             """blocks from home segment s to the representative block, None outside every run"""
             at = fold.place(s) if s is not None else None
-            return None if at is None else 1 - at[1]
+            return None if at is None else at[0].rep - at[1]
 
         def seg(s, d):
             return s if s < 0 else "end" if s == S - 1 else _moved_seg(fold, s, d)
@@ -546,38 +574,15 @@ class Twins:
         for family, member, at, key in entries:
             if key is not None:
                 groups[family, key].append((member, at))
-
-        def crossing(family, member, at):
-            """a need (or a transfer of one) written in the first block of a run and read in its representative
-            block: what the representative reads from the block before it is what every block it stands for reads"""
-            where = fold.place(at)
-            if family not in ("need", "y") or where is None or where[1] != 0:
-                return False
-            key = member if family == "need" else p.xfers[member].need_key()
-            if key not in read_by_rep:
-                read_by_rep[key] = any(fold.place(s) == (where[0], 1) for s in set(p.needs[key]["segs"]))
-            return read_by_rep[key]
-
-        def reaching(family, member, at):
-            """a transfer or a prefetch of the first or the last block of a run that is placed in a block the
-            representative stands for: that block's rows are the representative's, so what runs in it is what the
-            block next to the representative places in the representative block"""
-            if family not in ("y", "prefetch") or fold.role(at) is not None:
-                return False
-            place = p.xfers[member].place if family == "y" else p.prefetch[member[0]][0][member[1]].place
-            return any(s >= 0 and fold.role(s) is not None for s in (place.seg, *place.issue))
-        read_by_rep = {}
-        lead = {}
         for (family, key), group in groups.items():
-            lead[family, key] = rep = next((m for m, at in group if at_role(at, "rep")), None)
+            lead = next((m for m, at in group if at_role(at, "rep")), group[0][0])
             for member, at in group:
-                if rep is not None and member != rep and (at_role(at, "halo") or crossing(family, member, at)
-                                                          or reaching(family, member, at)):
-                    self.same[family][member] = rep
+                if member != lead:
+                    self.same[family][member] = lead
         for family, member, at, key in entries:
-            if (at_role(at, "halo") or reaching(family, member, at)) and (key is None or lead[family, key] is None):
-                raise Illegal(f"fold: {family} {member}, of or placed in a block the representative stands for, has "
-                              f"no twin in the representative block")
+            if at_role(at, "linked") and (key is None or not any(at_role(a, "rep") for _, a in groups[family, key])):
+                raise Illegal(f"fold: {family} {member} of a generic block has no equivalent in the representative "
+                              f"(the generic blocks' neighbourhood differs from the representative's)")
 
     def classes(self, family, keys, classes):
         """`classes` (key -> the key that stands for it; a key alone stands for itself) with this fold's ties: key ->
@@ -633,11 +638,15 @@ def expand(p, sol):
         r = fold.role(s)
         if r is None or r[1] != "rep":
             return []
-        return [(r[0], i - 1) for i in range(2, r[0].count - 1)]
+        return [(r[0], i - r[0].rep) for i in r[0].generic if i != r[0].rep]
 
-    def halo(s):
+    def linked(s):
         r = fold.role(s)
-        return r is not None and r[1] == "halo"
+        return r is not None and r[1] == "linked"
+
+    def offset(s):
+        """blocks from the representative to the generic block of segment s (0 elsewhere)"""
+        return fold.place(s)[1] - fold.place(s)[0].rep if linked(s) else 0
     built = {}
 
     def real(ci):
@@ -658,8 +667,7 @@ def expand(p, sol):
     cands, service, at, pick = [], [], {}, {}          # the view's columns; real ops of a column -> its index
     warm = []                                           # (view index, built index, segments moved) of a warm column
     for n in seq:
-        r = fold.role(pos[n])
-        d = fold.place(pos[n])[1] - 1 if r is not None and r[1] == "halo" else 0
+        d = offset(pos[n])
         ci = sol["pick"].get(seq[fold.move(pos[n], -d)] if d else n)
         if ci is None:
             continue
@@ -681,8 +689,7 @@ def expand(p, sol):
         service.append(p.hbm_service[p._prefetch_cold[ci]])
     res = {}
     for w in p.repeated.resident:
-        r = fold.role(home(w))
-        d = fold.place(home(w))[1] - 1 if r is not None and r[1] == "halo" else 0
+        d = offset(home(w)) if home(w) is not None else 0
         j = sol["res"].get(moved.tensor(w, -d))
         if j is not None:
             res[w] = j
@@ -692,7 +699,7 @@ def expand(p, sol):
                 + [n for n, _ in p.repeated.users.get(t, ())])
     xfers, chosen = [], {}
     for key, xi in sol["real"].items():
-        if xi is None or halo(home(key[0])):
+        if xi is None or linked(home(key[0])):
             continue                                   # (a block stood for: moved from the representative below)
         x = p.xfers[xi]
         x = x.materialize() if isinstance(x, TransferOccurrence) else x
@@ -721,7 +728,7 @@ def expand(p, sol):
                                  frag=None if x.frag is None else _moved_frag(x.frag, names, seg)))
     prefetch, fetched = {}, []
     for (layout, s), j in sol.get("prefetch", ()):
-        if halo(home(layout.tensor)):
+        if linked(home(layout.tensor)):
             continue
         frag = p.prefetch[layout, s][0][j]
         prefetch[layout, s] = ((frag,), [])

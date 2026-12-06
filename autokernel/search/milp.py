@@ -2,13 +2,14 @@
 microseconds and gigabytes."""
 from __future__ import annotations
 
+import bisect
 import itertools
 
 from autokernel.search.solver import GRB, gp
 
 EXACT_REDUCTIONS = True     # biclique serial-input rows, minimal input-storage paths (tests switch them off to compare)
 
-from autokernel.mesh.ir import alloc_bytes
+from autokernel.mesh.ir import Illegal, alloc_bytes
 from autokernel.mesh.egraph import optional_ops, optional_residents, value_sources
 from autokernel.mesh.ledger import (live_segments, op_scratch, optimizer_reserve, peer_outputs, resident_allocation_bytes,
                                     serial_scratch, workspace_groups)
@@ -222,15 +223,19 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
         m.Params.PoolSearchMode = 2
         m.Params.PoolSolutions = pool
     repeats = getattr(p, "repeated", None)
-    # A fold (search/fold.py) prices one representative block for every block it stands for: `priced` is the number of
-    # real segments a segment is priced for (0: a block stood for, whose rows are the representative's), `twins` the
-    # decisions of those blocks that are the representative's
+    # Subgraph clustering (search/cluster.py) prices the representative block for every generic block: `priced` is the
+    # number of real segments a segment is priced for (0: a generic block's, whose rows are the representative's),
+    # `twins` the decisions that are one decision.  Rows are the owned objects' (owner blocks, the representative, ops
+    # outside the runs): an object of another generic block (a carrier) only puts its terms on priced segments.
     fold = getattr(p, "fold", None)
     twins = None
     if fold is not None:
-        from autokernel.search.fold import Twins
+        from autokernel.search.cluster import Twins
         twins = Twins(p)
     priced = [fold.weight(s) if fold is not None else 1 for s in range(S_)]
+
+    def owned_need(d):
+        return fold is None or d.get("forced") or any(fold.owned(s_) for s_ in d["segs"])
     alias = twins.same if twins is not None else dict(use={}, mat={}, prefetch={})
     xfer_home = twins.xfer_home if twins is not None else [None] * len(p.xfers)
 
@@ -294,7 +299,8 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
         source = aliases.get(t, t)
         if source in step_inputs:
             continue
-        if ph == "bwd" and (source, "fwd", d) in p.needs and (source, "fwd", d) in moving:
+        if ph == "bwd" and (source, "fwd", d) in p.needs and (source, "fwd", d) in moving \
+                and owned_need(p.needs[t, ph, d]):
             keep[(t, d)] = m.addVar(vtype=GRB.BINARY, name=f"keep[{t},{d}]")
     ts = [m.addVar(lb=0.0, name=f"t[{s}]") if priced[s] else None for s in range(S_)]
     comp = [gp.LinExpr() for _ in range(S_)]
@@ -302,76 +308,54 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
     input_bytes = sum(_ceil(alloc_bytes(g, lay)) for lay in p.fixed_inputs.values())
     mem = _Rows(S_, input_bytes * GB) if lazy_mem else [gp.LinExpr(input_bytes * GB) for _ in range(S_)]
 
-    ramp = ({(run, m): (_Acc() if lazy_mem else gp.LinExpr()) for run in fold.runs for m in range(len(run.parts))}
-            if fold is not None else {})
-    priced_ranges = list(_runs([s for s in range(S_) if priced[s]]))
+    # memory rows: the owned segments', and those of the generic blocks where a generic block's memory, piecewise linear in
+    # its index (an object of every generic block alive there one block more or less), can peak: the first and last
+    # generic blocks and those within the reach of them (lives span at most the reach, or reach an end of the step)
+    rowed = set(range(S_))
+    if fold is not None:
+        rowed = {s for s in range(S_) if fold.owned(s)}
+        for run in fold.runs:
+            gen = run.generic
+            ends = {i for k in range(run.reach + 1) for i in (gen[0] + k, gen[-1] - k)} & set(gen)
+            rowed.update(s for i in ends for s in run.segments(i))
+    rowed = sorted(rowed)
 
     def put(a, b, term, sign=1.0):
-        """term in the memory rows of segments a..b"""
+        """term in the memory of segments a..b (only the rowed ones hold a row when the rows are built now)"""
         if lazy_mem:
             mem.add(a, b, term, sign)
             return
-        for s_ in range(a, b + 1):
+        for s_ in rowed[bisect.bisect_left(rowed, a):bisect.bisect_right(rowed, b)]:
             if sign > 0:
                 mem[s_] += term
             else:
                 mem[s_] -= term
 
+    def moved(s_, run, d):
+        """segment s_ of an object of the representative, d blocks on (a segment outside the run stays)"""
+        if run.at(s_) is None:
+            return s_
+        t_ = run.move(s_, d)
+        if t_ is None:
+            raise Illegal(f"fold: a life at segment {s_} reaches past its run {d} blocks on")
+        return t_
+
     def span(a, b, term, sign=1.0, home=None):
-        """put(), for an object whose home segment is `home`.  Under a fold an object of a representative block is
-        also the same object of every block the representative stands for.  One that lives the whole step is counted
-        for all of them.  One that lives to the end of the step is alive after the blocks stood for in all of them, and
-        in the k-th of those blocks k more times than in the representative (the run's ramp).  One that lives from the
-        start of the step is alive up to the representative's end in all of them, and k fewer times in the k-th.  Of
-        an object of a block stood for, those lives are the representative's: only what it holds between is its own."""
+        """put(), for an object whose home segment is `home`.  Under a fold an object of the representative is also the
+        same object of every generic block, d blocks on: each lives from the representative's first segment moved d
+        blocks to its last moved d blocks (a segment outside the run stays: a life to the end of the step).  An object
+        of another generic block (a carrier) is one of those, counted with the representative's."""
         if a > b:
             return
         role = fold.role(home) if fold is not None else None
-        if role is None or (a > 0 and b < S_ - 1):
+        if role is None:
             put(a, b, term, sign)
             return
         run, kind = role
-        if kind == "halo":
+        if kind == "linked":
             return
-        if a == 0 and b == S_ - 1:
-            put(a, b, term * run.stands_for, sign)
-            return
-        if len(run.parts) > 1:
-            stood_lives(run, a, b, term, sign)
-            return
-        put(a, b, term, sign)
-        if b == S_ - 1:
-            put(run.after, b, term * (run.stands_for - 1), sign)
-        else:
-            put(0, run.segments(1)[-1], term * (run.stands_for - 1), sign)
-        if (sign > 0) == (b == S_ - 1):
-            ramp[run, 0] += term
-        else:
-            ramp[run, 0] -= term
-
-    def stood_lives(run, a, b, term, sign):
-        """span() of an object of the representative block of a run of several parts: its own life, and in every
-        priced segment that of each block stood for (the object d blocks on lives from a, to b, d blocks on in their
-        parts); the rows of a block stood for are the representative's plus, per block of distance, the change one
-        block on makes to how many of the objects of all blocks live there, in each part"""
-        def life(d):
-            lo = run.move(a, d) if a > 0 else 0
-            hi = run.move(b, d) if b < S_ - 1 else S_ - 1
-            return (lo if lo is not None else a), (hi if hi is not None else b)
-        put(a, b, term, sign)
-        for d in range(1, run.count - 2):
-            lo, hi = life(d)
-            for x, y in priced_ranges:
-                x, y = max(x, lo), min(y, hi)
-                if x <= y:
-                    put(x, y, term, sign)
-        lives = [life(d) for d in range(-1, run.count - 1)]
-        for m, (start, _, step) in enumerate(run.parts):
-            s1 = start + step                          # (the first segment of the representative's part m)
-            s2 = run.move(s1, 1)
-            change = sum(lo <= s2 <= hi for lo, hi in lives) - sum(lo <= s1 <= hi for lo, hi in lives)
-            if change:
-                ramp[run, m] += change * sign * term
+        for i in run.generic:
+            put(moved(a, run, i - run.rep), moved(b, run, i - run.rep), term, sign)
 
     def spans_of(segments, term, home=None):
         for a, b in _runs(segments):
@@ -425,8 +409,8 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
             makers = [op for op, outputs in extraction.outputs.items() if c in outputs]
             if fold is not None and (any(op not in use for op in makers)
                                      or extraction.residents.get(c, None) not in (None, *mat)
-                                     or (c in around and not any(fold.built(p.pos[op]) for op in around[c]))):
-                continue                   # (a class of a block that is not built)
+                                     or (c in around and not any(fold.owned(p.pos[op]) for op in around[c]))):
+                continue                   # (a class of a block that is not built, or of a carrier: not owned)
             available[c] = gp.quicksum(use[op] for op in makers)
             if c in extraction.leaves:
                 available[c] += 1
@@ -450,17 +434,19 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
         for c, w in extraction.residents.items():
             if c in mandatory or w not in mat:
                 continue
-            readers = [use[op] for op, inputs in extraction.inputs.items() if c in inputs and op in use]
-            m.addConstr(mat[w] <= gp.quicksum(readers), name=f"resident_read[{c}]")
+            readers = [op for op, inputs in extraction.inputs.items() if c in inputs and op in use]
+            if fold is not None and not any(fold.owned(p.pos[op]) for op in readers):
+                continue                   # (a carrier's: the representative's row)
+            m.addConstr(mat[w] <= gp.quicksum(use[op] for op in readers), name=f"resident_read[{c}]")
     for i, c in enumerate(p.cands):
         compute, link = _cost(c)
         comp[c.seg] += compute * US * x[i]
         if link:
             comm[c.seg] += link * US * x[i]
         if getattr(c, "mem", 0) and (c.frag is None or c.frag.steps is None):
-            mem[c.seg] += c.mem * GB * x[i]                  # a serial op's staging buffers
+            span(c.seg, c.seg, c.mem * GB * x[i], home=c.seg)  # a serial op's staging buffers
         for s, b in op_scratch(c.frag, S_).items():          # a library leaf's declared work / merge scratch
-            mem[s] += b * GB * x[i]
+            span(s, s, b * GB * x[i], home=c.seg)
     fz = getattr(p, "fusion", None)
     fused_vars = None
     if fz is not None:
@@ -580,6 +566,8 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
                 m.addConstr(gp.quicksum(x[i] for i in ii) == z[w, j])
     # --- needs
     for k, d in p.needs.items():
+        if not owned_need(d):
+            continue                       # (a carrier's need: the representative's rows)
         readers = [x[ci] for ci in d["consumers"]]
         for reader in readers:
             row([reader], "<=", [need[k]])
@@ -593,13 +581,15 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
         if "|stream" in d or "|slib" in d:
             groups.setdefault((t, ph), []).append((t, ph, d))
     for ks in groups.values():
-        if len(ks) > 1:
+        if len(ks) > 1 and any(owned_need(p.needs[k]) for k in ks):
             m.addConstr(gp.quicksum(need[k] for k in ks) <= 1)
     # --- transfers: exactly one way to satisfy an active need
     by_need = {}
     for i, xf in enumerate(p.xfers):
         by_need.setdefault(xf.need_key(), []).append(i)
     for k in p.needs:
+        if not owned_need(p.needs[k]):
+            continue
         terms = [y[i] for i in by_need.get(k, [])]
         if k[1] == "bwd" and (k[0], k[2]) in keep:
             terms.append(keep[(k[0], k[2])])
@@ -610,7 +600,7 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
     for k, d in p.needs.items():
         ii = by_need.get(k, [])
         segs = sorted(set(d["segs"]))
-        if len(segs) < 2 or not ii:
+        if len(segs) < 2 or not ii or not owned_need(d):
             continue
         kv = keep.get((k[0], k[2])) if k[1] == "bwd" else None
         for s in segs[:-1]:
@@ -667,7 +657,7 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
         role = fold.role(xfer_home[i]) if fold is not None else None
         if role is None or p.xfers[i].c_first != S_ - 1:
             return 1
-        return role[0].stands_for if role[1] == "rep" else 0
+        return role[0].stands_for if role[1] == "rep" else 0     # (a carrier's: the representative pays it)
 
     for group, aliased in _stream_groups(p):
         prior = [x[i] for i in aliased]
@@ -746,9 +736,11 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
 
     # --- transfer source availability (channelling) and costs
     for i, xf in enumerate(p.xfers):
-        if xf.tensor in reuse and not xf.via_need and xf.src.tensor in extraction.sources[aliases[xf.tensor]]:
+        owned = xf.need_key() not in p.needs or owned_need(p.needs[xf.need_key()])
+        if owned and xf.tensor in reuse and not xf.via_need \
+                and xf.src.tensor in extraction.sources[aliases[xf.tensor]]:
             m.addConstr(y[i] <= reuse[xf.tensor])
-        for j, source in enumerate(xf.sources):
+        for j, source in enumerate(xf.sources if owned else ()):
             t = source.tensor
             if xf.via_need and j == 0:
                 row([y[i]], "<=", [need[(t, xf.phase, str(source))]])
@@ -812,7 +804,8 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
             spans_of(xf.place.live, b * y[i], home=xfer_home[i])
             charge_retention(b, xf.place.live, retained[i], xf.c_first, xf.phase, promotion, xfer_home[i])
     for w, readers in primary_reads.items():
-        if w not in alias["mat"]:          # (a block stood for: the representative's row)
+        role = fold.role(twins.home(w)) if fold is not None else None
+        if role is None or role[1] != "linked":          # (a carrier's: the representative's row)
             m.addConstr(mat[w] <= gp.quicksum(readers), name=f"resident_read[{w}]")
     # A produced allocation exists at its production and while a selected reader still needs that physical
     # layout. Optional clones, coupled statistics and identity views use these same rows.
@@ -833,7 +826,7 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
                 owner = mcombine("and", [x[ci], promotion])
                 span(0, c.seg - 1, b * owner, home=c.seg)
                 spans = [*spans, (promotion, S_ - 1)]
-            mem[c.seg] += b * x[ci]
+            span(c.seg, c.seg, b * x[ci], home=c.seg)
             end = S_ - 1 if t in pinned else max((s for _, s in spans), default=c.seg)
             if t in pinned:
                 span(c.seg + 1, end, b * x[ci], home=c.seg)
@@ -848,7 +841,7 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
             else:
                 for s in range(c.seg + 1, end + 1):
                     live = mcombine("and", [x[ci], mcombine("or", [v for v, last in spans if last >= s])])
-                    mem[s] += b * live
+                    span(s, s, b * live, home=c.seg)
             fwd = g.producer(t).phase == "fwd"
             readers = [v for v, last in spans if last >= p.nfwd] if fwd else []
             if readers:
@@ -908,15 +901,8 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
             acc = acc + comm[b_]
             m.addConstr(gp.quicksum(ts[s] for s in range(a, b_ + 1)) >= acc, name=f"comm[{a},{b_}]")
     if p.mem_cap < float("inf") and not lazy_mem:
-        for s in range(S_):
-            if not priced[s]:
-                continue
+        for s in rowed:
             m.addConstr(mem[s] <= p.mem_cap * GB, name=f"mem[{s}]")
-            role = fold.role(s) if fold is not None else None
-            if role is not None:           # the last block the representative stands for: the run's whole ramp
-                part = role[0].at(s)[1]
-                m.addConstr(mem[s] + (role[0].stands_for - 1) * ramp[role[0], part] <= p.mem_cap * GB,
-                            name=f"mem_end[{s}]")
     # x[ci] + y[xi] <= 1 for every waiting candidate and NCCL transfer of one segment; a larger segment through one
     # variable w: x[ci] <= w, y[xi] + w <= 1 (the same feasible plans and LP relaxation, |cs| + |xs| rows for |cs| x |xs|)
     p.slot_rows = 0
@@ -985,8 +971,7 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
                       [_evaluate_deferred(e, x_of, memo) / GB for e in mem])
         sol["persist"] = _evaluate_deferred(persist, x_of, memo) / GB
         if fold is not None:
-            sol["t"] = fold.spread(sol["t"])
-            sol["mem"] = fold.spread(sol["mem"], {run: _evaluate_deferred(r, x_of, memo) / GB for run, r in ramp.items()})
+            sol["t"] = fold.spread(sol["t"])     # (memory is every real segment's already: span)
         if lazy_mem and p.mem_cap < float("inf") and number == 0 and any(
                 v > p.mem_cap * (1 + 1e-9) for v in sol["mem"]):
             # the relaxation's optimum is over the cap: the capped model, in full
@@ -1010,7 +995,7 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
             continue
         whole = p                                      # the problem the solution's indices are of
         if fold is not None:
-            from autokernel.search.fold import expand
+            from autokernel.search.cluster import expand
             for field in ("comp", "comm", "hbm"):
                 if field in sol:
                     sol[field] = fold.spread(sol[field])

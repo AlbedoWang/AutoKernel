@@ -79,7 +79,7 @@ def _solve(args):
     print(f"pred {sol['obj'] * 1e6:.1f} us  bound {(sol.get('bound') or sol['obj']) * 1e6:.1f} us  "
           f"build and solve {build_s:.1f}s  "
           f"milp {sol['secs']:.1f}s  {sol['nvars']} variables  {sol['ncons']} constraints")
-    whole = p.solved                 # the problem the solution selects from: p, or its expansion (search/fold.py)
+    whole = p.solved                 # the problem the solution selects from: p, or its expansion (search/cluster.py)
     print(describe(whole, sol))
     asg = export.from_solution(whole, sol)
     d = export.plan_to_json(asg)

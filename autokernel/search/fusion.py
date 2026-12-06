@@ -5,7 +5,7 @@ search/windows.single_op_windows).  Two such ops of one phase can share a kernel
 
   flow      producer -> consumer of a tensor
   sibling   two readers of one non-parameter value, neither a descendant of the other, in one block of the fold
-            (search/fold.py) or both outside its runs: a kernel joining the independent work of several repeated
+            (search/cluster.py) or both outside its runs: a kernel joining the independent work of several repeated
             blocks would give each block other windows, and the plan is periodic in the blocks
 
 An edge can be fused only in a layout both endpoints' chosen candidates agree on (the tensor as the producer writes

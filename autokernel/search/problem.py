@@ -57,8 +57,8 @@ class Structure:
     sources: Sources
     windows: list
     groups: list                       # [(window, names of its class's first window -> its own)] per window class
-    fold: object                       # search/fold.Fold, None without a run of equivalent blocks to fold
-    notes: list                        # why a run of equivalent blocks is not folded
+    fold: object                       # search/cluster.Fold, None without a run of repeated blocks
+    notes: list                        # why repeated blocks are not a run
     secs: float
 
 
@@ -68,7 +68,7 @@ def structure(g, input_layouts=None, output_layouts=None, fused=()):
     formed (search/fusion.search)."""
     from autokernel.mesh.extract import _bind_output_aliases, expand as extract
     from autokernel.mesh.ir import replicated
-    from autokernel.search import fold
+    from autokernel.search import cluster
     from autokernel.search.boundary import _exported, _n_dots, _window
     from autokernel.search.repeated import RepeatedGraph
     from autokernel.search.space import D_MAX, MAX_WINDOW_DOTS
@@ -90,7 +90,7 @@ def structure(g, input_layouts=None, output_layouts=None, fused=()):
     folded, notes = None, []
     if clusters is not None:
         unused = P4._unused_statistics(g, output_layouts)
-        folded = fold.find(clusters, seq, groups, lambda n: P4.library_class_key(clusters, unused, n), D_MAX, notes)
+        folded = cluster.find(clusters, seq, groups, lambda n: P4.library_class_key(clusters, unused, n), D_MAX, notes)
     return Structure(g, seq, fixed, clusters, src, ws, groups, folded, notes, time.time() - t0)
 
 
@@ -110,11 +110,13 @@ def build(g, m, tab, input_layouts=None, output_layouts=None, mem_cap=float("inf
     g, seq, clusters, fold = parts.g, parts.seq, parts.clusters, parts.fold
     if verbose:
         for run in (fold.runs if fold is not None else ()):
-            print(f"fold: {run.count} blocks of {run.period} segments from segment {run.start} in parts "
-                  f"{[(start, length, step) for start, length, step in run.parts]}, halo {run.halo}, the second priced for "
-                  f"{run.stands_for}; {sum(map(fold.built, range(len(seq))))} of {len(seq)} segments built")
+            print(f"cluster: {run.count} blocks of {run.period} segments from segment {run.start} in parts "
+                  f"{[(start, length, step) for start, length, step in run.parts]}, reach {run.reach}, owners "
+                  f"{sorted(run.owners)}, representative {run.rep} priced for {run.stands_for}; "
+                  f"{sum(map(fold.owned, range(len(seq))))} of {len(seq)} segments owned, "
+                  f"{len(fold.carriers)} carrier ops")
         for note in parts.notes:
-            print("fold:", note)
+            print("cluster:", note)
     st = SearchStats()
     st.eclasses, st.enodes = getattr(g, "_extraction_counts", (0, 0))
 

@@ -7,7 +7,8 @@ from copy import copy
 from dataclasses import replace
 from functools import cached_property
 
-from autokernel.kernel.expr import Tensor, replace as replace_expr, struct_key, to_json, walk
+from autokernel.kernel.expr import (Binary, Cast, Concat, Const, Mask, Reduce, Restrict, Tensor, Unary,
+                                    replace as replace_expr, struct_key, walk)
 from autokernel.mesh import candidates as C
 from autokernel.mesh.egraph import value_sources
 from autokernel.mesh.partial import _prefix_statistics
@@ -28,6 +29,44 @@ def _name(value, names):
 
 def _packed(*items):
     return json.dumps(items, sort_keys=True, separators=(",", ":"), default=str)
+
+
+def _canonical(e, names, memo):
+    """a key of expression e, equal for expressions that differ only in the order of the terms of a product or a sum
+    (mul, add: commutative and associative) and in the names `names` maps: two ops computing the same function key
+    alike whichever order their terms were built in"""
+    if e.id in memo:
+        return memo[e.id]
+    if isinstance(e, Tensor):
+        k = ("T", names.get(e.name, e.name), e.axes)
+    elif isinstance(e, Binary) and e.op in ("mul", "add"):
+        terms, stack = [], [e]
+        while stack:
+            x = stack.pop()
+            if isinstance(x, Binary) and x.op == e.op:
+                stack += [x.a, x.b]
+            else:
+                terms.append(_canonical(x, names, memo))
+        k = ("B", e.op, tuple(sorted(terms, key=repr)))
+    elif isinstance(e, Binary):
+        k = ("B", e.op, _canonical(e.a, names, memo), _canonical(e.b, names, memo))
+    elif isinstance(e, Const):
+        k = ("C", repr(e.value))
+    elif isinstance(e, Unary):
+        k = ("U", e.fn, _canonical(e.x, names, memo))
+    elif isinstance(e, Cast):
+        k = ("CAST", e.src_dtype, e.dst_dtype, _canonical(e.x, names, memo))
+    elif isinstance(e, Mask):
+        k = ("M", e.row_axis, e.col_axis, e.row_map, e.col_map, e.window, _canonical(e.x, names, memo))
+    elif isinstance(e, Concat):
+        k = ("CAT", e.axis, tuple((a, _canonical(x, names, memo)) for a, x in e.parts))
+    elif isinstance(e, Restrict):
+        k = ("AT", e.axis, e.part, e.offset, _canonical(e.x, names, memo))
+    else:
+        assert isinstance(e, Reduce), type(e)
+        k = ("R", e.op, e.axis, _canonical(e.x, names, memo))
+    memo[e.id] = k
+    return k
 
 
 def _bind(mapping, reverse, source, target):
@@ -65,12 +104,16 @@ class RepeatedGraph:
             reads = {**names, **{n.name: f"{names[w]}:{s}" for n in walk(op.roots.values())
                                  if isinstance(n, Tensor) and ":" in n.name
                                  for w, s in [n.name.rsplit(":", 1)] if w in names}}
+            # (the iteration space is a set, and an expression is keyed up to the order of commutative terms: an
+            # e-graph node keeps the term order of the first of its equal expressions to be built)
+            memo = {}
             self.op_keys[op.name] = _packed(
-                op.kind, op.phase, op.iter_axes, op.contract_axes,
+                op.kind, op.phase, sorted(op.iter_axes), sorted(op.contract_axes),
                 tuple(names[t] for t in op.inputs), tuple(names[t] for t in op.outputs),
                 _name(op.linear_in, names), self._companion_pairs(names),
                 [(names[t], self.tensor_keys[t]) for t in names],
-                _name(op.spec, names), _name(tuple(op.stats), names), _name(to_json(list(op.roots.values())), reads),
+                _name({k: v for k, v in op.spec.items() if k != "expr"}, names), _name(tuple(op.stats), names),
+                [_canonical(r, reads, memo) for r in op.roots.values()],
             )
         self.roles, self.region_maps = self._regions(seq)
         self._tiles, self._tile_specs = {}, {}

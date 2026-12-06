@@ -242,7 +242,7 @@ def build(g: Graph, m, tab, mem_cap=float("inf"), input_layouts=None, mem_model=
           extra_candidates=None, extra_xfer=None, repeated=None, fold=None):
     """extra_candidates(g, cands, by_op, pos, fixed_inputs) may append multi-op candidates (fusion windows)
     after the per-op candidates and before needs / transfers are derived from all candidates.
-    fold (search/fold.Fold): only the ops of its built blocks get candidates, only the parameters they read a layout.
+    fold (search/cluster.Fold): only its built ops get candidates, only the parameters they read a layout.
     extra_xfer(g, tensor, reshard, src, dst, m) -> [(Realization, seconds)] adds further blocking realizations of a
     plain transfer (e.g. the one-shot Lamport all-gather).
     The space is search/space.py's, whole.  Transfers are block-level transfers (mesh/transfer.py), priced per
@@ -343,7 +343,10 @@ def _refresh_transfers(p):
     needs = _needs(g, seq, cands, phase_of_seg, output_layouts)
     fold = getattr(p, "fold", None)
     if fold is not None:
-        needs = {key: d for key, d in needs.items() if fold.keeps(repeated, key[0], d["segs"], d_max)}
+        kept = {key for key, d in needs.items() if fold.keeps(repeated, key, d["segs"], d_max)}
+        # (a backward need's forward one with it: the pair is what a keep reads)
+        kept |= {(t, "fwd", d) for t, ph, d in kept if ph == "bwd" and (t, "fwd", d) in needs}
+        needs = {key: d for key, d in needs.items() if key in kept}
     # transfers: for every need, every possible source layout x realization
     @cache
     def sources(t):
