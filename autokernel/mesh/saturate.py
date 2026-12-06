@@ -92,7 +92,6 @@ class EGraph:
         self._sig_memo, self._axes_cache = {}, {}
         self._sig_memo_chains = {}
         self._node_chain_keys = {}         # node key with reduction runs order-free -> the node first made for it
-        self._serial = itertools.count()
         self.new_axes = {}                 # axes a rule introduces (R2 merge: the direct sum and its components)
 
     # ------------------------------------------------------------------------------------------ identities
@@ -295,7 +294,7 @@ class EGraph:
         if v is None:
             return Tensor(t, tuple(axes))
         expr, names = v
-        return _rename_free(expr, dict(zip(names, axes)), self.sizes, self.axis_origins, f"v{next(self._serial)}")
+        return _rename_free(expr, dict(zip(names, axes)), self.sizes, self.axis_origins, "v")
 
     def inline(self, root):
         reads = {n.id: self.value(n.name, n.axes) for n in walk(root)
@@ -322,7 +321,7 @@ class EGraph:
         free = free or [a for a in self.sizes if a in axes_of(expr, cache)]
         names = self._storage_names(free)
         storage = tuple(names[a] for a in free)
-        reference = _rename_free(expr, names, self.sizes, self.axis_origins, f"s{next(self._serial)}")
+        reference = _rename_free(expr, names, self.sizes, self.axis_origins, "s")
         cls = self._class(reference, storage, dtype)
         inverse = {b: a for a, b in names.items()}
         read = Tensor(cls, tuple(inverse[b] for b in self.classes[cls].axes))
@@ -351,7 +350,7 @@ class EGraph:
             return
         self._expanded.add(key)
         alternatives = [expr]
-        ns = f"sum{next(self._serial)}"
+        ns = "sum"
         for alternative in (direct_sum(self.g, expr, self.sizes, self.axis_origins, ns),
                             distribute_static(self.g, expr)):
             if self._signature(alternative) != key[1]:
@@ -399,7 +398,7 @@ class EGraph:
 
     def _to_storage(self, cls, names, root):
         return _rename_free(root, {a: b for a, b in names.items() if a != b}, self.sizes, self.axis_origins,
-                            f"n{next(self._serial)}")
+                            "n")
 
     def _cuts(self, cls, names, expr, dtype):
         root = canon(expr)
@@ -408,7 +407,7 @@ class EGraph:
             reads = [term if isinstance(term, Const) else self.region(term, dtype) for term in add_terms(root)]
             self._node(cls, self._to_storage(cls, names, add_chain(reads)))
             return
-        sp = to_sp(root, self.sizes, f"r{next(self._serial)}")
+        sp = to_sp(root, self.sizes, "r")
         self._record_axes(sp.sizes, sp.origins)
         scale = math.prod(f.value for f in sp.factors if isinstance(f, Const))
         factors = [f for f in sp.factors if not isinstance(f, Const)]
@@ -442,7 +441,7 @@ class EGraph:
         out = []
         for expr in self._pullouts.get(cls, ()):
             view = dict(zip(self.classes[cls].axes, self.tensor_read(factor.name, factor.axes).axes))
-            out.append(_rename_free(expr, view, self.sizes, self.axis_origins, f"p{next(self._serial)}"))
+            out.append(_rename_free(expr, view, self.sizes, self.axis_origins, "p"))
         return out
 
     def _factor_read(self, f, dtype):
@@ -509,7 +508,7 @@ class EGraph:
                     order = [a for a in self.sizes if a in free]
                     target_names = self._storage_names(order)
                     reference = _rename_free(self._subset([factors[i] for i in ids], contracted, dtype), target_names,
-                                             self.sizes, self.axis_origins, f"s{next(self._serial)}")
+                                             self.sizes, self.axis_origins, "s")
                     target = self._class(reference, tuple(target_names[a] for a in order), dtype)
                 made = False
                 left = (mask - 1) & mask
@@ -555,7 +554,7 @@ class EGraph:
                 self._vals[(self.phase, t)] = (expr, names)
             free = list(names)
             mapping = self._storage_names(free)
-            reference = _rename_free(expr, mapping, self.sizes, self.axis_origins, f"s{next(self._serial)}")
+            reference = _rename_free(expr, mapping, self.sizes, self.axis_origins, "s")
             cls = self._class(reference, tuple(mapping[a] for a in free), g.tensors[t].dtype)
             self._bind(t, cls, tuple(mapping[a] for a in free))
             # the declared cut first: it keeps the op's name
@@ -603,7 +602,7 @@ class EGraph:
         out_cls, out_names = outputs[out_t], self._view_names(out_t, op)
         # the inlined score (one sum over every score part) and its direct-sum terms
         dots = add_chain([Reduce("sum", axis, self.inline(q) * self.inline(k)) for q, k, axis in parts])
-        dots = canon(direct_sum(self.g, canon(dots), self.sizes, self.axis_origins, f"att{next(self._serial)}"))
+        dots = canon(direct_sum(self.g, canon(dots), self.sizes, self.axis_origins, "att"))
         term_choices = []
         for term in add_terms(dots):
             choices = self._score_cuts(term, kaxis, inner)
@@ -618,7 +617,7 @@ class EGraph:
                 ref_o, _ = _attention_root(dots, kv_read, kaxis, norm, bias, scale, cap, mask)
                 free = [a for a in self.sizes if a in axes_of(ref_o)]
                 names = self._storage_names(free)
-                reference = _rename_free(ref_o, names, self.sizes, self.axis_origins, f"s{next(self._serial)}")
+                reference = _rename_free(ref_o, names, self.sizes, self.axis_origins, "s")
                 target = self._class(reference, tuple(names[a] for a in free), inner)
                 inverse = {b: a for a, b in names.items()}
                 inner_read = Tensor(target, tuple(inverse[b] for b in self.classes[target].axes))
@@ -646,7 +645,7 @@ class EGraph:
 
     def _score_cuts(self, term, kaxis, dtype):
         """Each split of one score term's factors into a query side and a key side, as sum_c Q[.., c] K[.., c]."""
-        sp = to_sp(canon(term), self.sizes, f"q{next(self._serial)}")
+        sp = to_sp(canon(term), self.sizes, "q")
         self._record_axes(sp.sizes, sp.origins)
         if any(isinstance(f, Const) for f in sp.factors) or len(sp.factors) > MAX_REGION_FACTORS:
             return []
@@ -696,7 +695,7 @@ class EGraph:
         out = [(self.region(root, dtype), None)]
         if isinstance(root, Tensor) or (isinstance(root, Binary) and root.op == "add"):
             return out
-        sp = to_sp(root, self.sizes, f"v{next(self._serial)}")
+        sp = to_sp(root, self.sizes, "v")
         self._record_axes(sp.sizes, sp.origins)
         factors = list(sp.factors)
         if any(isinstance(f, Const) for f in factors) or len(factors) > MAX_REGION_FACTORS:

@@ -293,7 +293,7 @@ def build(g: Graph, m, tab, mem_cap=float("inf"), input_layouts=None, mem_model=
         else:
             tl = repeated.tilings(n, serial=True)
         _library_candidates(g, op, tl, unused_stat, fixed_inputs, pos, cands, by_op, realizations, m, tab, mem_cap)
-        if key is not None and all(not c.cover_tilings and c.frag.steps is None for c in cands[start:]):
+        if key is not None and all(not c.cover_tilings for c in cands[start:]):
             indices = range(start, len(cands))
             library_classes[key] = n, indices
             for i in indices:

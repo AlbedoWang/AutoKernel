@@ -296,7 +296,11 @@ def _indexed_rowwise(g, root, output_axes):
         return None
     value, a, b = indexed
     indices = (a, b)
-    table_ids = [t for t in indices if t.axes == (root.axis,) and g.tensors[t.name].axes == (root.axis,)]
+    # the reduced axis' row ids: a declared arange (distinct values, so an index matches one row -- a lookup; tokens
+    # along a reduced token axis repeat, and their sum is the gradient _indexed_gradient matches)
+    init = (getattr(g, "meta", None) or {}).get("int_init") or {}
+    table_ids = [t for t in indices if t.axes == (root.axis,) and g.tensors[t.name].axes == (root.axis,)
+                 and init.get(t.name) == "arange"]
     if len(table_ids) != 1:
         return None
     ids, = table_ids

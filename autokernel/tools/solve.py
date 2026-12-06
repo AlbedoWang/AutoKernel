@@ -10,8 +10,8 @@ import os
 import time
 
 from autokernel.price import machine as PM
-from autokernel.search import export, milp
-from autokernel.search.problem import build, describe
+from autokernel.search import export, fusion
+from autokernel.search.problem import describe
 from autokernel.workloads.registry import MODELS, model_workload, workload
 
 
@@ -54,29 +54,30 @@ def _solve(args):
 
     def build_solve(mem_cap):
         t0 = time.time()
-        p = build(g, m, tab, mem_cap=mem_cap, verbose=True, **kw)
+        p, sol, rounds = fusion.search(g, m, tab, args.time_limit, args.threads, mem_cap=mem_cap, verbose=True, **kw)
         t1 = time.time()
         print(f"built {len(p.seq)} segments  {len(p.cands)} candidates  {len(p.xfers)} transfers  "
-              f"build {t1 - t0:.1f}s" + ("  clustered" if p.repeated is not None else ""), flush=True)
-        sol = milp.solve(p, time_limit=args.time_limit, threads=args.threads)
+              f"{len(rounds)} fusion rounds  build and solve {t1 - t0:.1f}s"
+              + ("  clustered" if p.repeated is not None else ""), flush=True)
         if sol is None:
             why = {"infeasible": "MILP infeasible",
                    "time_limit": f"no feasible solution within --time_limit {args.time_limit:g} s"}.get(
                 getattr(p, "milp_status", ""), f"MILP {getattr(p, 'milp_status', 'without a solution')}")
             raise SystemExit(f"no feasible plan ({why})")
-        return p, sol, t1 - t0
+        return p, sol, t1 - t0, rounds
 
     # Memory: the uncapped problem first (its generated windows pruned against their library price, sound only
     # without a cap); its optimum is the capped optimum when it fits the cap, else the capped problem is solved.
-    p, sol, build_s = build_solve(float("inf"))
+    p, sol, build_s, rounds = build_solve(float("inf"))
     peak = max(sol["mem"])
     memory = f"uncapped plan within the cap (peak {peak / 1e9:.2f} GB of {cap / 1e9:.2f})"
     if peak > cap * (1 + 1e-9):
         memory = f"uncapped plan over the cap (peak {peak / 1e9:.2f} GB of {cap / 1e9:.2f}): capped problem"
-        p, sol, build_s = build_solve(cap)
+        p, sol, build_s, rounds = build_solve(cap)
     print("memory:", memory, flush=True)
     print(p.search_stats.describe())
-    print(f"pred {sol['obj'] * 1e6:.1f} us  bound {(sol.get('bound') or sol['obj']) * 1e6:.1f} us  build {build_s:.1f}s  "
+    print(f"pred {sol['obj'] * 1e6:.1f} us  bound {(sol.get('bound') or sol['obj']) * 1e6:.1f} us  "
+          f"build and solve {build_s:.1f}s  "
           f"milp {sol['secs']:.1f}s  {sol['nvars']} variables  {sol['ncons']} constraints")
     whole = p.solved                 # the problem the solution selects from: p, or its expansion (search/fold.py)
     print(describe(whole, sol))
@@ -91,7 +92,8 @@ def _solve(args):
              search_stats=dict(windows=st.windows, pairs=st.pairs, kappas=st.kappas, pruned_lb=st.pruned_lb,
                                priced=st.priced, added=st.added, eclasses=st.eclasses, enodes=st.enodes,
                                n_cands=len(p.cands), clustered=p.repeated is not None, build_s=build_s,
-                               milp_s=sol["secs"]))
+                               milp_s=sol["secs"], fusion_rounds=rounds,
+                               fused_windows=sol.get("fused_windows", [])))
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
     with open(args.out, "w") as f:
         json.dump(d, f, indent=1, default=str)

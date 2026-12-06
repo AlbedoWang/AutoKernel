@@ -239,6 +239,74 @@ def _pointwise_regions(g, names):
     return {n: frozenset(groups[region]) for n, region in assignment.items() if len(groups[region]) > 1}
 
 
+def single_op_windows(g, seq=None, max_dots=None):
+    """one window per lowerable op (an expression, a SOLO kind or a point store; not an optimizer op), the unit fusion
+    by edges (search/fusion.py) joins: the ops convex_windows grows from, less the e-graph alternatives no window holds
+    (_dominated) and the export copies of producers with other readers (_export_copies)"""
+    seq = seq or order(g)
+    every = [n for n in seq if g.op_by_name(n).phase != "opt"
+             and (g.op_by_name(n).roots or g.op_by_name(n).kind in SOLO or is_point_store(g.op_by_name(n)))]
+    _, alone = _export_copies(g, every)
+    dropped = _dominated(g, every) | alone
+    out = []
+    for n in every:
+        op = g.op_by_name(n)
+        dots = _n_dots(g, op)
+        if n in dropped or (max_dots is not None and dots > max_dots):
+            continue
+        exp = _exported(g, (n,))
+        if exp is not None:
+            out.append(_window(g, [op], exp, dots))
+    return out
+
+
+def window_regions(g, seq=None):
+    """op -> its pointwise region, the unit convex_windows counts once against the cap (over the same ops: per phase,
+    every lowerable op but the dropped e-graph alternatives and export copies)"""
+    seq = seq or order(g)
+    every = [n for n in seq if g.op_by_name(n).phase != "opt"
+             and (g.op_by_name(n).roots or g.op_by_name(n).kind in SOLO or is_point_store(g.op_by_name(n)))]
+    _, alone = _export_copies(g, every)
+    dropped = _dominated(g, every) | alone
+    out = {}
+    for phase in dict.fromkeys(g.op_by_name(n).phase for n in every):
+        out.update(_pointwise_regions(g, [n for n in every if n not in dropped and g.op_by_name(n).phase == phase]))
+    return out
+
+
+def window_checker(g, seq=None):
+    """the conditions convex_windows puts on one set of ops, for windows formed otherwise (search/fusion.propose):
+    one producer per class among the members, connected, no member beyond a weight contraction's axes, not cyclic
+    under any extraction (without extraction: convex and placeable at one segment), and lowered to one kernel.
+    Returns legal(names in segment order) -> bool"""
+    seq = seq or order(g)
+    pos = {n: i for i, n in enumerate(seq)}
+    owner = ({p: c for c, ps in g.extraction.sources.items() for p in ps} if g.extraction is not None else {})
+    ix = _extraction_index(g, owner) if owner else None
+    spans, outs = _contraction_spans(g, seq)
+    desc, succ = {}, {}
+    for phase in dict.fromkeys(g.op_by_name(n).phase for n in seq):
+        names = [n for n in seq if g.op_by_name(n).phase == phase]
+        succ[phase] = _dag(g, names)
+        desc[phase] = _descendants(succ[phase])
+
+    def legal(names):
+        ops = [g.op_by_name(n) for n in names]
+        s = frozenset(names)
+        made = [owner.get(t, t) for x in ops for t in x.outputs]
+        if len(made) != len(set(made)) or not _connected(g, ops) or not _within_contractions(s, spans, outs):
+            return False
+        if owner:
+            if _taint(s, ix)[3]:
+                return False
+        else:
+            phase = ops[0].phase
+            if not (convex(s, desc[phase], succ[phase]) and placeable(g, s, pos, seq)):
+                return False
+        return _exported(g, tuple(names)) is not None
+    return legal
+
+
 def convex_windows(g, seq=None, max_ops=None, max_dots=None, workers=None):
     """workers (default
     $AK_PRICE_WORKERS, 1): forked processes, each growing the windows from a contiguous run of the start ops.  The sets

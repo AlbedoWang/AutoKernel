@@ -644,6 +644,10 @@ def prim_time(g: Graph, rs: Reshard, p: Prim, m, real="lib") -> float:
 
 
 def _leading_axis(g, t):
+    """the leaf axis a library collective shards t along (its leading one); None for a scalar (no axis to shard: a loss
+    summed over its tokens, merged by an all-reduce)"""
+    if not g.tensors[t].axes:
+        return None
     a = g.tensors[t].axes[0]
     return g.axes[a].parts[0] if g.axes[a].parts else a
 

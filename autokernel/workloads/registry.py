@@ -1,9 +1,19 @@
 """Workload graphs of plan JSONs, traced from the models' upstream code (no solver imports: tools/run.py executes on
 machines without gurobipy).
   torch / llama_decode   one decode step of Hugging Face LlamaModel (workloads/llama_torch.py): the head (embedding,
-                         rotary tables), L decoder layers with their KV caches and the tail (final norm)"""
+                         rotary tables), L decoder layers with their KV caches and the tail (final norm)
+  torch / llama_prefill  one prefill of Hugging Face LlamaForCausalLM (workloads/llama_torch.py): a whole context window
+                         (config max_position_embeddings tokens per sequence) from position 0 without a cache, the LM
+                         head at every position, logits held sharded over the vocabulary
+  torch / wan_t2v        one denoising-step forward of diffusers' WanTransformer3DModel, batch 1 (workloads/wan_torch.py):
+                         the head (patchify, timestep / text embeddings, rotary tables), L blocks and the tail
+                         (output norm, projection, unpatchify)
+  torch / llama_train    one training step of TorchTitan's Llama3 (workloads/titan_train.py): forward, backward and
+                         Adam over one document of `seq` tokens (batch 1), the flavor's first L layers"""
+import importlib
 
-MODELS = ("llama_decode",)
+MODELS = ("llama_decode", "llama_prefill", "wan_t2v", "llama_train")
+_BUILDERS = {"llama_decode": "llama_torch", "llama_prefill": "llama_torch", "wan_t2v": "wan_torch"}
 
 
 def _ends_inputs(g, inl, mesh):
@@ -13,7 +23,8 @@ def _ends_inputs(g, inl, mesh):
 
 
 def workload(d, *, numerics_version=1):
-    """d: {"kind": "torch", "model": one of MODELS, "mesh": [n] (or "world": n), "L", "batch", "ends", "config"}"""
+    """d: {"kind": "torch", "model": one of MODELS, "mesh": [n] (or "world": n), "L", "batch", "ends", "config"};
+    llama_train: {"flavor", "L", "seq"} (batch 1)"""
     from autokernel.mesh.ir import Unsupported
     if d.get("kind") != "torch" or d.get("model") not in MODELS:
         raise Unsupported(f"workload {d!r}: only models traced from their upstream code are supported: {MODELS}")
@@ -21,9 +32,18 @@ def workload(d, *, numerics_version=1):
     if len(dims) != 1:
         raise Unsupported("only one-dimensional meshes are supported")
     mesh = (("u", int(dims[0])),)
-    from autokernel.workloads.llama_torch import build, io_layouts
-    g = build(d.get("config"), d.get("batch"), d.get("L", 1), d.get("ends") or {}, mesh, numerics_version)
-    inl, outl = io_layouts(g, mesh)
+    if d["model"] == "llama_train":
+        if d.get("batch", 1) != 1:
+            raise Unsupported("llama_train: one document per step (batch 1)")
+        from autokernel.workloads import titan_train
+        g = titan_train.build(d.get("flavor"), d.get("L"), d.get("seq"), mesh, numerics_version)
+        inl, outl = titan_train.io_layouts(g, mesh)
+        return g, dict(input_layouts=_ends_inputs(g, inl, mesh), output_layouts=outl)
+    builder = importlib.import_module(f"autokernel.workloads.{_BUILDERS[d['model']]}")
+    extra = dict(prefill=True) if d["model"] == "llama_prefill" else {}
+    g = builder.build(d.get("config"), d.get("batch"), d.get("L", 1), d.get("ends") or {}, mesh, numerics_version,
+                      **extra)
+    inl, outl = builder.io_layouts(g, mesh)
     return g, dict(input_layouts=_ends_inputs(g, inl, mesh), output_layouts=outl)
 
 
@@ -32,8 +52,11 @@ def model_workload(model, mesh, batch=None):
     from autokernel.mesh.ir import Unsupported
     if model not in MODELS:
         raise Unsupported(f"{model}: only models traced from their upstream code are supported: {MODELS}")
-    from autokernel.workloads.llama_torch import BATCH, LAYERS
-    return dict(kind="torch", model=model, batch=batch or BATCH, L=LAYERS, mesh=[int(mesh)],
+    if model == "llama_train":
+        from autokernel.workloads.titan_train import FLAVOR, SEQ
+        return dict(kind="torch", model=model, flavor=FLAVOR, seq=SEQ, batch=batch or 1, mesh=[int(mesh)])
+    builder = importlib.import_module(f"autokernel.workloads.{_BUILDERS[model]}")
+    return dict(kind="torch", model=model, batch=batch or builder.BATCH, L=builder.LAYERS, mesh=[int(mesh)],
                 ends=dict(head=True, tail=True))
 
 

@@ -1,6 +1,6 @@
 """T6: the only entry (tools/solve.py -> workloads/registry.py -> search/problem.build) refuses what subgraph clustering
-does not cover -- a training graph, a mesh of more than one dimension, a model not traced from its upstream code --
-with an explicit error, before any search.  CPU; the traced HF Llama decode graph at small sizes."""
+does not cover -- a mesh of more than one dimension, a model not traced from its upstream code -- with an explicit
+error, before any search.  CPU; the traced HF Llama decode graph at small sizes."""
 import subprocess
 import sys
 
@@ -29,23 +29,6 @@ def test_a_model_not_traced_from_upstream_code_is_refused(d):
     if "kind" not in d:
         with pytest.raises(Unsupported, match="upstream code"):
             model_workload(d["model"], 8)
-
-
-def test_a_training_graph_is_refused():
-    """the traced model with its last op relabelled as a backward op: the only constructor of training graphs
-    (mesh/autodiff.backward) cannot differentiate the traced model (no rule for rsqrt), so the guard is tested on the
-    one property it reads, an op's phase"""
-    import copy
-
-    from autokernel.price import machine as PM
-    from autokernel.search.problem import build
-
-    g, kw = workload(small())
-    trained = copy.deepcopy(g)
-    trained.ops[-1].phase = "bwd"
-    m, tab = PM.load("h100x8")
-    with pytest.raises(Unsupported, match="inference graphs on one-dimensional meshes"):
-        build(trained, m, tab, **kw)
 
 
 def test_the_solver_entry_takes_no_space_switches():

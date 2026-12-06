@@ -231,7 +231,9 @@ class Sources:
                     continue
                 out[str(lay)] = lay
                 st = [(u, s) for u, s in lay.per_unit if s.kind != "R"]
-                if len(st) == len(g.mesh.dims) and all(s.kind == "P" and s.merge == "sum" for _, s in st):
+                # (a scalar -- a loss summed over its tokens -- has no rows to push)
+                if (g.tensors[t].axes and len(st) == len(g.mesh.dims)
+                        and all(s.kind == "P" and s.merge == "sum" for _, s in st)):
                     lead = g.tensors[t].axes[0]
                     if not g.axes[lead].parts:
                         l2 = lay

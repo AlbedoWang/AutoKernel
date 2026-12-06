@@ -12,31 +12,61 @@ from autokernel.mesh.egraph import optional_ops, optional_residents, value_sourc
 from autokernel.mesh.ir import Illegal
 
 MIN_RUN = 5     # the first block, the representative, a halo on each side of the blocks it stands for, the last block
+TRIM = 2        # blocks fold.find may leave out at each end of a run of the order that does not fold whole
 
 
 @dataclass(frozen=True)
 class Run:
-    """`count` consecutive blocks of `period` segments from segment `start`, every op of a block covered by the same
-    columns as the op at its position in the others.  Block 1 is the representative of blocks 2 .. count - 2; of those,
-    blocks 2 and count - 2 (the halo) are built, beside the neighbours whose rows read them, and the rest are not."""
-    start: int
-    period: int
+    """`count` equivalent blocks, every op of a block covered by the same columns as the op at its position in the
+    others.  A block is an interval of segments per part: part (start, length, step) holds segments start + i * step
+    .. + length - 1 of block i (a negative step: the blocks run backwards in the order, as a backward pass runs the
+    layers).  One part is a run of consecutive blocks; several are one block structure of the graph whose blocks the
+    order splits -- a layer's forward, backward and update; a layer's work the order hoists.  Block 1 is the
+    representative of blocks 2 .. count - 2; of those, `halo` blocks on each side (beside the neighbours whose rows
+    read them) are built, and the rest are not."""
+    parts: tuple
     count: int
+    halo: int = 1
 
     @property
     def stands_for(self):
         return self.count - 2                 # the representative itself and blocks 2 .. count - 2
 
     @property
+    def start(self):
+        return min(self.segments(0)[0], self.segments(self.count - 1)[0])
+
+    @property
+    def period(self):
+        return sum(length for _, length, _ in self.parts)
+
+    @property
     def after(self):
-        return self.start + (self.count - 1) * self.period      # the first segment after the blocks stood for
+        """the first segment after every segment of the blocks stood for"""
+        return max(max(self.segments(i)) for i in range(1, self.count - 1)) + 1
+
+    def at(self, s):
+        """(block, part) of segment s, None outside the run"""
+        for m, (start, length, step) in enumerate(self.parts):
+            base = start if step > 0 else start + (self.count - 1) * step
+            q, r = divmod(s - base, abs(step))
+            if 0 <= q < self.count and r < length:
+                return (q if step > 0 else self.count - 1 - q), m
+        return None
 
     def block(self, s):
-        i = (s - self.start) // self.period
-        return i if 0 <= i < self.count else None
+        a = self.at(s)
+        return None if a is None else a[0]
 
     def segments(self, i):
-        return range(self.start + i * self.period, self.start + (i + 1) * self.period)
+        return [start + i * step + k for start, length, step in self.parts for k in range(length)]
+
+    def move(self, s, d):
+        """segment s, d blocks on in its part; None outside the run or past its ends"""
+        a = self.at(s)
+        if a is None or not 0 <= a[0] + d < self.count:
+            return None
+        return s + d * self.parts[a[1]][2]
 
 
 class Fold:
@@ -64,7 +94,12 @@ class Fold:
 
     def built(self, s):
         at = self.place(s)
-        return at is None or not 3 <= at[1] <= at[0].count - 3
+        return at is None or not 2 + at[0].halo <= at[1] <= at[0].count - 2 - at[0].halo
+
+    def move(self, s, d):
+        """segment s, d blocks on in its run (Run.move); None outside every run"""
+        at = self.place(s)
+        return None if at is None else at[0].move(s, d)
 
     def role(self, s):
         """(run, "rep") for a segment of a representative block, (run, "halo") for one of a block it stands for, else
@@ -76,13 +111,13 @@ class Fold:
 
     def spread(self, values, ramps=None):
         """the built problem's per-segment values as every real segment's: a block the representative stands for takes
-        the representative's, plus its run's ramp per block of distance (ramps: run -> value)"""
+        the representative's, plus the ramp of the run's part per block of distance (ramps: (run, part) -> value)"""
         out = list(values)
         for run in self.runs:
-            ramp = (ramps or {}).get(run, 0.0)
-            for i in range(2, run.count - 1):
-                for s in run.segments(1):
-                    out[s + (i - 1) * run.period] = values[s] + (i - 1) * ramp
+            for s in run.segments(1):
+                ramp = (ramps or {}).get((run, run.at(s)[1]), 0.0)
+                for i in range(2, run.count - 1):
+                    out[run.move(s, i - 1)] = values[s] + (i - 1) * ramp
         return out
 
     def residents(self, g, resident):
@@ -147,11 +182,16 @@ def find(clusters, seq, groups, library_key, d_max, notes=None):
     where = defaultdict(list)
     for s, r in enumerate(role):
         where[r].append(s)
+    # a window's place in a block's signature: its members' roles and instances relative to its first (its class in
+    # `groups` also fixes the members' distance in the order, which differs between blocks for a window across parts
+    # of different steps -- a hoisted piece of a layer joined with the layer)
     cover = defaultdict(list)
-    for gid, group in enumerate(groups):
+    for group in groups:
         for w, _ in group:
+            keys = [clusters.roles[n] for n in w.ops]
+            shape = tuple((r, i - keys[0][1]) for r, i in keys)
             for i, n in enumerate(w.ops):
-                cover[n].append((gid, i))
+                cover[n].append((shape, i))
 
     def signature(a, period):
         return tuple((library_key(n), tuple(sorted(cover.get(n, ())))) for n in seq[a:a + period])
@@ -176,28 +216,34 @@ def find(clusters, seq, groups, library_key, d_max, notes=None):
                     and clusters.binding(blocks[i - 1], blocks[i]) is not None):
                 continue
             if i - first >= MIN_RUN:
-                runs.append(Run(starts[first], period, i - first))
+                runs.append(Run(((starts[first], period, period),), i - first))
             first = i
         a = starts[-1] + period
+    runs = _merge(clusters, seq, runs, d_max, notes)
     folded = Fold(runs, seq)
     pos = folded.pos
     kept = []
-    for run in folded.runs:
+
+    def check(run):
+        """why the run is not folded, None when it is"""
         alone = Fold((run,), seq)
-        why = None
-        if run.period <= d_max:
-            why = f"its blocks of {run.period} segments are not longer than the issue window {d_max}"
-        for group in groups if why is None else ():
+        if len(run.parts) == 1 and run.period <= d_max:
+            return f"its blocks of {run.period} segments are not longer than the issue window {d_max}"
+        if run.count < max(MIN_RUN, 2 * run.halo + 3):
+            return f"its {run.count} blocks hold no block beyond a halo of {run.halo}"
+        if min(s for i in range(1, run.count - 1) for s in run.segments(i)) < d_max:
+            # (a transfer issued d_max segments ahead of a block's segment: the representative's options are the
+            # blocks' own only when no window of theirs is cut by the start of the step)
+            return f"a block the representative stands for lies within {d_max} segments of the step's start"
+        for group in groups:
             for w, _ in group:
                 at = [pos[n] for n in w.ops]
                 if any(alone.weight(s) for s in at) and not all(alone.built(s) for s in at):
-                    why = f"window {w.ops} joins a priced op and an unbuilt one"
-                    break
-            if why is not None:
-                break
+                    return f"window {w.ops} joins a priced op and an unbuilt one"
+
         def stood(at):
             return at is not None and 2 <= at[1] <= run.count - 2
-        for t in g.tensors if why is None else ():
+        for t in g.tensors:
             writers = [alone.place(pos[g.producer(v).name]) for v in value_sources(g, t) if g.producer(v) is not None]
             users = [alone.place(pos[n]) for n, _ in clusters.users.get(t, ())]
             if any(map(stood, writers)):
@@ -205,22 +251,126 @@ def find(clusters, seq, groups, library_key, d_max, notes=None):
             else:                                      # (written in a priced block or outside the run, or an input)
                 far = any(stood(u) and w is not None and abs(u[1] - w[1]) > 1 for u in users for w in writers)
             if far:
-                why = f"tensor {t} of a block the representative stands for is read or written beyond its neighbours"
+                return f"tensor {t} of a block the representative stands for is read or written beyond its neighbours"
+        return None
+    for run in folded.runs:
+        # the order's periodicity bounds a run, not what its blocks exchange: a block at either end may join the
+        # run's pattern and still read or write beyond its neighbours -- the run without up to TRIM blocks at each end
+        whys = []
+        for front, back in sorted(((f, b) for f in range(TRIM + 1) for b in range(TRIM + 1)), key=sum):
+            if run.count - front - back < MIN_RUN:
+                continue
+            trimmed = _trimmed(run, front, back)
+            why = check(trimmed)
+            if why is None:
+                kept.append(trimmed)
                 break
-        if why is None:
-            kept.append(run)
-        elif notes is not None:
-            notes.append(f"run of {run.count} blocks at segment {run.start} not folded: {why}")
+            whys.append(why)
+        else:
+            if notes is not None:
+                notes.append(f"run of {run.count} blocks at segment {run.start} not folded: {whys[0] if whys else ''}")
     return Fold(kept, seq) if kept else None
 
 
+def _trimmed(run, front, back):
+    """the run without its first `front` and last `back` blocks"""
+    if not front and not back:
+        return run
+    parts = tuple((start + front * step, length, step) for start, length, step in run.parts)
+    return replace(run, parts=parts, count=run.count - front - back)
+
+
+def _merge(clusters, seq, runs, d_max, notes=None):
+    """runs of one block structure as one run of several parts.  Two runs are of one structure when the tensors
+    between them pass from block i of one to block j = i + c, or j = c - i, of the other, one c for most and within a
+    neighbour of it for all (a layer's forward writes what its backward reads, its input the previous layer's; a
+    hoisted piece of a layer's work writes what the layer reads); the blocks of the
+    merged run are those every run has, and consecutive ones must bind as a whole.  A part whose blocks are not longer
+    than the issue window d_max widens the halo: what a transfer issued from the representative's segments reaches is
+    built."""
+    import math
+    g = clusters.g
+    pos = {n: s for s, n in enumerate(seq)}
+    where = {}
+    for x, run in enumerate(runs):
+        for i in range(run.count):
+            for s in run.segments(i):
+                where[s] = (x, i)
+    pairs = defaultdict(set)
+    for t in g.tensors:                                # (a value and its sources: a class its readers read)
+        writers = [where.get(pos.get(g.producer(v).name)) for v in value_sources(g, t) if g.producer(v) is not None]
+        readers = [where.get(pos.get(n)) for n, _ in clusters.users.get(t, ())]
+        for w in writers:
+            for r in readers if w is not None else ():
+                if r is not None and r[0] != w[0]:
+                    pairs[w[0], r[0]].add((w[1], r[1]))
+    links = defaultdict(list)                          # run -> [(other run, a, c)]: other's block = a * block + c
+    for (x, y), ij in sorted(pairs.items()):
+        if x > y:
+            continue                                   # (one link per pair of runs, both ways)
+        both = ij | {(i, j) for j, i in pairs.get((y, x), ())}
+        for a in (1, -1):
+            # the shift most tensors take; the others within a neighbour of it (the fold's locality checks the rest)
+            offsets = [j - a * i for i, j in both]
+            c = max(set(offsets), key=lambda v: (offsets.count(v), -abs(v)))
+            if all(abs(v - c) <= 1 for v in offsets):
+                links[x].append((y, a, c))
+                links[y].append((x, a, -a * c))        # (i = a * j - a * c)
+                break
+        else:
+            if notes is not None:
+                notes.append(f"runs at segments {runs[x].start} and {runs[y].start} exchange tensors between blocks "
+                             f"no shift or reflection relates")
+    seen, out = set(), []
+    for base in sorted(range(len(runs)), key=lambda x: runs[x].start):
+        if base in seen:
+            continue
+        maps, stack = {base: (1, 0)}, [base]          # run -> (a, c): its block for the base's block i: a * i + c
+        while stack:
+            x = stack.pop()
+            ax, cx = maps[x]
+            for y, a, c in links[x]:
+                m = (a * ax, a * cx + c)
+                if y not in maps:
+                    maps[y] = m
+                    stack.append(y)
+                elif maps[y] != m:
+                    maps = {base: (1, 0)}
+                    stack = []
+                    break
+        seen.update(maps)
+        if len(maps) == 1:
+            out.append(runs[base])
+            continue
+        lo = max(min((0 - c) * a, (runs[y].count - 1 - c) * a) for y, (a, c) in maps.items())
+        hi = min(max((0 - c) * a, (runs[y].count - 1 - c) * a) for y, (a, c) in maps.items())
+        parts = []
+        for y in sorted(maps, key=lambda y: runs[y].start):
+            a, c = maps[y]
+            (start, length, step), = runs[y].parts
+            parts.append((start + (a * lo + c) * step, length, a * step))
+        merged = Run(tuple(parts), hi - lo + 1)
+        if merged.count < MIN_RUN or any(
+                clusters.binding(tuple(seq[s] for s in merged.segments(i)),
+                                 tuple(seq[s] for s in merged.segments(i + 1))) is None
+                for i in range(merged.count - 1)):
+            if notes is not None:
+                notes.append(f"runs at segments {[runs[y].start for y in maps]} are not one structure of "
+                             f"{merged.count} equivalent blocks")
+            out.extend(runs[y] for y in maps)
+            continue
+        halo = max(1, max(d_max // abs(step) + 1 for _, _, step in parts))
+        out.append(replace(merged, halo=halo))
+    return out
+
+
 class _Moved:
-    """Names of the graph moved by whole segments of the order: an op by its position; a tensor through the ports of
+    """Names of the graph moved by whole blocks of a run: an op by its position in its part; a tensor through the ports of
     the op that writes it or of its first reader (RepeatedGraph.binding: a tensor every block reads moves onto
     itself); a class's value source and a tensor a derived resident's definition reads by their index."""
 
     def __init__(self, clusters, fold):
-        self.clusters, self.g, self.seq, self.pos = clusters, clusters.g, fold.seq, fold.pos
+        self.clusters, self.g, self.seq, self.pos, self.fold = clusters, clusters.g, fold.seq, fold.pos, fold
         self.source_of, self.read_by, self.reads = {}, {}, {}
         extraction = getattr(self.g, "extraction", None)
         for cls, sources in (extraction.sources.items() if extraction is not None else ()):
@@ -234,11 +384,14 @@ class _Moved:
         self._ports, self._tensors = {}, {}
 
     def op(self, n, d):
-        s = self.pos[n] + d
-        return self.seq[s] if 0 <= s < len(self.seq) else None
+        """op n, d blocks on (Fold.move); None outside every run or past its ends"""
+        if not d:
+            return n
+        s = self.fold.move(self.pos[n], d)
+        return None if s is None else self.seq[s]
 
     def ports(self, n, d):
-        """the names of op n and its ports -> those of the op d segments on, None when the two do not bind"""
+        """the names of op n and its ports -> those of the op d blocks on, None when the two do not bind"""
         key = n, d
         if key not in self._ports:
             m = self.op(n, d)
@@ -277,6 +430,12 @@ class _Moved:
             reads = self.reads.get(self.tensor(derived, d), ())
             return reads[k] if k < len(reads) else None
         return None
+
+
+def _moved_seg(fold, s, d):
+    """segment s, d blocks on in its run; itself outside every run or past the run's ends"""
+    m = fold.move(s, d) if d else s
+    return s if m is None else m
 
 
 def _window(c):
@@ -319,12 +478,12 @@ class Twins:
         entries = []                                    # (family, member, home segment, key or None)
 
         def to_rep(s):
-            """segments from home segment s to its place in the representative block, None outside every run"""
+            """blocks from home segment s to the representative block, None outside every run"""
             at = fold.place(s) if s is not None else None
-            return None if at is None else (1 - at[1]) * at[0].period
+            return None if at is None else 1 - at[1]
 
         def seg(s, d):
-            return s if s < 0 else "end" if s == S - 1 else s + d
+            return s if s < 0 else "end" if s == S - 1 else _moved_seg(fold, s, d)
 
         seen = defaultdict(int)
 
@@ -343,7 +502,7 @@ class Twins:
             ins, outs = list(c.ins), list(c.outs)
             tiling = c.tiling
             join("x", ci, c.seg, (
-                tuple(moved.op(n, d) for n in _window(c)), c.seg + d, getattr(c, "provider", "lib"),
+                tuple(moved.op(n, d) for n in _window(c)), _moved_seg(fold, c.seg, d), getattr(c, "provider", "lib"),
                 c.frag.body.impl if c.frag is not None else "", tiling.level, tiling.map, repr(tiling.serial),
                 tuple((u, ins.index(t)) for u, t in tiling.accept_partial if t in ins),
                 tuple(str(c.ins[t]) + c.modes.get(t, "") for t in ins),
@@ -370,7 +529,7 @@ class Twins:
             d = to_rep(at)
             for j in range(len(options) if d is not None else 0):
                 join("prefetch", ((layout, s), j), at,
-                     (moved.tensor(layout.tensor, d), str(layout), s + d, j, len(options)))
+                     (moved.tensor(layout.tensor, d), str(layout), _moved_seg(fold, s, d), j, len(options)))
         for n in sorted(optional_ops(g)):
             d = to_rep(fold.pos[n])
             if d is not None and p.by_op.get(n):
@@ -470,11 +629,11 @@ def expand(p, sol):
     moved, home = _Moved(p.repeated, fold), _homes(p)
 
     def stood(s):
-        """[(run, segments moved)] of the blocks that the block of home segment s stands for"""
+        """[(run, blocks moved)] of the blocks that the block of home segment s stands for"""
         r = fold.role(s)
         if r is None or r[1] != "rep":
             return []
-        return [(r[0], (i - 1) * r[0].period) for i in range(2, r[0].count - 1)]
+        return [(r[0], i - 1) for i in range(2, r[0].count - 1)]
 
     def halo(s):
         r = fold.role(s)
@@ -494,14 +653,14 @@ def expand(p, sol):
             return c
         names = moved.names(_window(c), d)
         if names is None:
-            raise Illegal(f"fold: candidate {_window(c)} does not bind {d} segments on")
-        return CandidateOccurrence(c, names, c.seg + d).materialize()
+            raise Illegal(f"fold: candidate {_window(c)} does not bind {d} blocks on")
+        return CandidateOccurrence(c, names, _moved_seg(fold, c.seg, d)).materialize()
     cands, service, at, pick = [], [], {}, {}          # the view's columns; real ops of a column -> its index
     warm = []                                           # (view index, built index, segments moved) of a warm column
     for n in seq:
         r = fold.role(pos[n])
-        d = (fold.place(pos[n])[1] - 1) * r[0].period if r is not None and r[1] == "halo" else 0
-        ci = sol["pick"].get(seq[pos[n] - d])
+        d = fold.place(pos[n])[1] - 1 if r is not None and r[1] == "halo" else 0
+        ci = sol["pick"].get(seq[fold.move(pos[n], -d)] if d else n)
         if ci is None:
             continue
         ops = tuple(moved.op(o, d) for o in _window(p.cands[ci]))
@@ -523,7 +682,7 @@ def expand(p, sol):
     res = {}
     for w in p.repeated.resident:
         r = fold.role(home(w))
-        d = (fold.place(home(w))[1] - 1) * r[0].period if r is not None and r[1] == "halo" else 0
+        d = fold.place(home(w))[1] - 1 if r is not None and r[1] == "halo" else 0
         j = sol["res"].get(moved.tensor(w, -d))
         if j is not None:
             res[w] = j
@@ -541,7 +700,9 @@ def expand(p, sol):
         xfers.append(x)
         for run, d in stood(home(key[0])):
             def seg(s, d=d, run=run):
-                return s if s < 0 or s >= run.after else s + d
+                # (a segment outside the run, or of the blocks after those stood for, stays: a landing at the end of
+                # the step)
+                return s if s < 0 or run.move(s, d) is None else run.move(s, d)
             t = moved.tensor(x.tensor, d)
             names = {}
             for n in around(x.tensor):                 # (the ports of the ops that write and read it: its companions)
@@ -549,7 +710,7 @@ def expand(p, sol):
             names.update((lay.tensor, moved.tensor(lay.tensor, d)) for lay in (x.src, x.dst, *x.sources))
             names.update(zip(value_sources(g, x.tensor), value_sources(g, t) if t is not None else ()))
             if t is None or None in names.values():
-                raise Illegal(f"fold: transfer {x.name} does not bind {d} segments on")
+                raise Illegal(f"fold: transfer {x.name} does not bind {d} blocks on")
             src, dst = (replace(lay, tensor=names[lay.tensor]) for lay in (x.src, x.dst))
             live = x.place.live
             place = Place(seg(x.place.seg), tuple(map(seg, x.place.issue)),
@@ -569,8 +730,9 @@ def expand(p, sol):
             t = moved.tensor(layout.tensor, d)
             if t is None:
                 raise Illegal(f"fold: prefetch of {layout.tensor} does not bind {d} segments on")
-            key = replace(layout, tensor=t), s + d
-            prefetch[key] = ((_moved_frag(frag, {layout.tensor: t}, lambda q, d=d: q if q < 0 else q + d),), [])
+            key = replace(layout, tensor=t), _moved_seg(fold, s, d)
+            prefetch[key] = ((_moved_frag(frag, {layout.tensor: t},
+                                          lambda q, d=d: q if q < 0 else _moved_seg(fold, q, d)),), [])
             fetched.append((key, 0))
     view = copy(p)
     view.cands, view.xfers, view.needs, view.resident = cands, xfers, needs, p.repeated.resident

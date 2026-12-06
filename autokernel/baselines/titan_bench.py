@@ -11,7 +11,11 @@ TorchTitan's Qwen3 q/k norm kept (two small row ops per layer that our graph doe
 
 Knobs (--knobs JSON): tls_fix (true: _share_spmd_tls), dp_shard (-1 = rest), tp, sp, cp, cp_style ("ulysses": head all-to-all | "allgather": all-gather
 K / V, flex attention only), ep, async_tp, attn ("varlen" | "flex" | "sdpa"), remat
-("default" | "full" | "none"), compile, cuda_graphs, reshard ("default" | "always" | "never"), reduce ("float32").
+("default" | "full" | "none"), compile, cuda_graphs, reshard ("default" | "always" | "never"), reduce ("float32");
+the step our llama_train workload traces (workloads/titan_train.py): flavor (llama3_8b: TorchTitan's Llama3 flavor,
+default "8B"), layers (the flavor's first `layers`; default all), rope ("complex": the flavor's | "cossin": TorchTitan's
+CosSinRoPE as titan_train), clip (false: no gradient clipping -- a clipper that returns a zero norm, TorchTitan's
+gradient_clipper extension point), lr, weight_decay (AdamW; defaults 3e-4, 0.1).
 usage: torchrun --nproc_per_node=8 -m autokernel.baselines.titan_bench --model llama3_8b --batch 8 --seq 1024 \
            --knobs '{"tp": 2}' --out bl_titan.jsonl"""
 import argparse
@@ -26,7 +30,8 @@ import torch.distributed as dist
 
 DEFAULT = dict(dp_shard=-1, tp=1, sp=True, cp=1, cp_style="ulysses", ep=1, async_tp=False,
                attn=os.environ.get("TITAN_ATTN", "varlen"),   # varlen: FA3 (flash_attn_interface) on Hopper; flex otherwise
-               remat="default", compile=True, cuda_graphs=True, reshard="default", reduce="float32", tls_fix=True)
+               remat="default", compile=True, cuda_graphs=True, reshard="default", reduce="float32", tls_fix=True,
+               flavor="8B", layers=None, rope="complex", clip=True, lr=3e-4, weight_decay=0.1)
 VOCAB = {"llama3_8b": 128256, "qwen3_30b_a3b": 151936}
 WORKLOAD = {"llama3_8b": "l8b_train_model_T8192", "qwen3_30b_a3b": "qwen3moe_train_model_M16384"}
 
@@ -45,8 +50,31 @@ def _share_spmd_tls():
             setattr(mod, name, types.SimpleNamespace(**vars(old)))
 
 
-def model_config(name, seq, par, attn, qwen_kv):
+def _no_clip():
+    """a TorchTitan gradient clipper that does not clip (knob clip false): the pre-clip norm it returns, which the
+    optimizer only checks for finiteness, is zero"""
+    from dataclasses import dataclass
+
+    from torchtitan.components.optim.optim import GradientClipper
+
+    class NoClip(GradientClipper):
+        @dataclass(kw_only=True, slots=True)
+        class Config(GradientClipper.Config):
+            pass
+
+        def clip_grad_norm_(self, parameters, max_norm, *, parallelism_context):
+            return torch.zeros((), device=torch.device("cuda", torch.cuda.current_device()))
+    return NoClip
+
+
+def model_config(name, seq, par, attn, qwen_kv, k=None):
     if name == "llama3_8b":
+        k = k or DEFAULT
+        if k["rope"] == "cossin" or k["layers"] is not None or k["flavor"] != "8B":
+            if k["rope"] != "cossin":
+                raise ValueError("flavor / layers knobs: with rope cossin (workloads/titan_train.model_config)")
+            from autokernel.workloads.titan_train import model_config as train_config
+            return train_config(k["flavor"], seq, k["layers"], parallelism=par, attn_backend=attn, traced=False)
         from torchtitan.models.llama3.flavors import build_model_config
         return build_model_config("8B", parallelism=par, seq_len=seq, attn_backend=attn)
     if name == "qwen3_30b_a3b":
@@ -78,6 +106,8 @@ def main():
     torch.cuda.set_device(int(os.environ.get("LOCAL_RANK", rank)))
     rec = dict(impl="torchtitan", workload=WORKLOAD[args.model], model=args.model, batch=args.batch, seq=args.seq,
                knobs=k, world=world)
+    if k["rope"] == "cossin":            # (the step of our llama_train workload: its own label)
+        rec["workload"] = f"llama_train {k['flavor']} L{k['layers'] or 'all'} S{args.seq} B{args.batch}"
     t0 = time.time()
     try:
         if k["tls_fix"]:
@@ -98,7 +128,8 @@ def main():
         if args.batch % dp:
             raise ValueError(f"batch {args.batch} not divisible by the data-parallel degree {dp}")
         b = args.batch // dp
-        mc = model_config(args.model, args.seq, par, k["attn"], args.qwen_kv)
+        mc = model_config(args.model, args.seq, par, k["attn"], args.qwen_kv, k)
+        vocab = mc.vocab_size
         if k["async_tp"] and k["tp"] > 1:
             from torchtitan.config.transform import AsyncTensorParallelTransform
             mc = AsyncTensorParallelTransform(enable_sequence_parallel=k["sp"], disable_inplace_wgrad_accum=True).transform(mc)
@@ -112,16 +143,17 @@ def main():
         if not k["compile"]:
             mc.local_compile_regions = []
         remat = {"default": DefaultActivationRematConfig(), "full": FullActivationRematConfig(), "none": None}[k["remat"]]
+        clip = {} if k["clip"] else dict(gradient_clipper=_no_clip().Config())
         ecfg = TrainingEngine.Config(
             optim=Optim.Config(
-                optimizer=OptimizersContainer.Config(optimizers=[AdamW.Config(pattern=".*", lr=3e-4, betas=(0.9, 0.95),
-                                                                              eps=1e-8, weight_decay=0.1)]),
-                lr_scheduler=LRSchedulersContainer.Config(warmup_steps=0, decay_ratio=0.0), max_norm=1.0),
+                optimizer=OptimizersContainer.Config(optimizers=[AdamW.Config(pattern=".*", lr=k["lr"], betas=(0.9, 0.95),
+                                                                              eps=1e-8, weight_decay=k["weight_decay"])]),
+                lr_scheduler=LRSchedulersContainer.Config(warmup_steps=0, decay_ratio=0.0), max_norm=1.0, **clip),
             training=TrainingConfig(num_tokens_per_microbatch_per_dp_rank=b * args.seq, max_context_length=args.seq,
                                     steps=100000, dtype="float32", mixed_precision_param="bfloat16",
                                     mixed_precision_reduce=k["reduce"], disable_cuda_graphs=not k["cuda_graphs"]),
             parallelism=par, activation_remat=remat,
-            loss=CrossEntropyLoss.Config(global_vocab_size=VOCAB[args.model]))
+            loss=CrossEntropyLoss.Config(global_vocab_size=vocab))
         out_dir = tempfile.mkdtemp(prefix="titan_bench_")
         engine = ecfg.build(model_config=mc, max_num_documents=b, output_dir=out_dir)
         engine.initialize(hf_assets_path=out_dir)
@@ -129,7 +161,7 @@ def main():
         dp_rank = pc.get_mesh("dp").get_local_rank() if pc.dp_enabled else 0
         dev = torch.device("cuda", torch.cuda.current_device())
         gen = torch.Generator(device=dev).manual_seed(0)
-        tokens = torch.randint(0, VOCAB[args.model], (args.batch, args.seq + 1), generator=gen, device=dev)
+        tokens = torch.randint(0, vocab, (args.batch, args.seq + 1), generator=gen, device=dev)
         rows = tokens[dp_rank * b:(dp_rank + 1) * b]
         cnt = torch.tensor(b * args.seq, device=dev)
         gcnt = torch.tensor(float(args.batch * args.seq), device=dev)

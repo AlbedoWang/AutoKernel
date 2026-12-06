@@ -25,6 +25,8 @@ The ATen ops and what they become:
   cat of distinct one-axis dimensions    elementwise concat over a direct-sum axis (an input one wide: a point component)
   slice (step 1) of one axis             a Restrict (kernel/expr) of the axis at its start over a fresh part axis of the
                                          slice's length (one position: a point read); a slice of the whole axis relabels
+  slice o::s (every s-th position)       the axis refined into (size / s, s), the inner part read at o (a point read)
+  unbind / select of an activation axis  point reads of the axis
   select of a size-1 dimension           relabels
   conv1d: depthwise, stride 1, no pad    per tap, the input's window (a Restrict) times the weight's column (a point read)
   chunk / split / unbind of a linear's   the linear split into one per piece, each with its rows of the weight (and bias)
@@ -32,7 +34,9 @@ The ATen ops and what they become:
   split_with_sizes, uneven, of one axis  pieces on their own axes, pushed back through elementwise ops, windows and concats
                                          to linears (weight rows) and inputs / parameters (their rows): separate tensors
   copy_ of a whole tensor (in place)     the values are SSA: the tensor's traced views are rebound to the written value
-  new_empty, then copy_ into slices      the concat of the written values, once the slices cover one dimension of it
+  new_empty / empty_like, then copy_     the concat of the written values, once the slices cover one dimension of it;
+  into slices                            writes of every s-th position from offsets 0 .. s-1: their interleave (a concat
+                                         of point components over an s-wide axis, merged into the dimension by a view)
   zeros_like                             a constant parameter of zeros
   factory ops, ops of constants only     evaluated here; a constant tensor enters as a parameter with its value
 Others raise Unsupported naming the op.
@@ -50,6 +54,7 @@ from dataclasses import dataclass, field
 from itertools import accumulate
 
 import torch
+from torch.export.graph_signature import OutputKind
 from torch.multiprocessing.reductions import StorageWeakRef
 
 from autokernel.mesh.ir import CAUSAL, INNER, Graph, Mesh, Unsupported
@@ -79,7 +84,8 @@ class Stream(torch.nn.Module):
     """stands for a model's list of repeated layers when its ends are traced (trace part='head' | 'tail'): the call a
     layer receives -- the stream first, then its other tensor arguments"""
     def forward(self, x, *args, **kwargs):
-        sides = [a for a in (*args, *kwargs.values()) if isinstance(a, torch.Tensor)]
+        # (an argument may be a tuple of tensors: a DiT block's rotary tables)
+        sides = [a for a in torch.utils._pytree.tree_leaves((args, kwargs)) if isinstance(a, torch.Tensor)]
         return torch.ops.autokernel.stream(x, sides)
 
 
@@ -219,6 +225,21 @@ class _Hole:
 
 
 @dataclass
+class _Unsummed:
+    """the gradient of an attention operand read along broadcast leaves (GQA's repeated K / V heads), which the trace
+    holds per broadcast position: `value`'s tensor is its sum over value.bcast, and that sum is all the trace may take
+    of it"""
+    value: _V
+
+
+@dataclass
+class _Padded:
+    """zero-extended slices of one dimension (slice_backward): (dimension, start, end) -> the value there, zero
+    elsewhere; it has a value once sums of such slices cover the dimension (their concatenation)"""
+    places: dict
+
+
+@dataclass
 class _Rec:
     """an op to emit; leaves in it resolve to axis names at emission"""
     name: str
@@ -227,6 +248,7 @@ class _Rec:
     outs: list
     contract: list = field(default_factory=list)
     spec: dict = field(default_factory=dict)
+    phase: str = "fwd"
 
 
 def _sanitize(s):
@@ -269,6 +291,10 @@ class _Tracer:
         self.marker = None          # (stream value, side values, ops before it) at the Stream of a traced model's ends
         self.pos = {}               # fx node -> its position in the program
         self.input_dtypes = {}      # argument index -> dtype of a floating input other than act_dtype (an fp32 state)
+        self.phase = "fwd"          # of the node being walked (a joint graph: bwd for what its loss does not read)
+        self.flat = False           # a joint graph: an op's output is stored one axis per leaf of its view (out)
+        self.grads = []             # a joint graph: (output index, parameter tensor) of every parameter's gradient
+        self.varlen = {}            # packed-document attention output -> its (Q, K, V) views (op_varlen_attn)
         self.n = 0
 
     # ---------------------------------------------------------------------------------------------- values
@@ -315,12 +341,16 @@ class _Tracer:
         return self.act_dtype
 
     def out(self, dims, dtype, base, bcast=frozenset()):
+        """an op's output.  A joint graph flattens the batch dimensions around every matrix product (matmul's
+        decomposition: view, mm, view), and a product axis is sharded only by its leading part: there the output is
+        stored one axis per leaf of its view (the same storage), so each stays an axis of its own"""
         v = _V(None, dims, dtype, bcast=bcast)
-        v.tensor = self.fresh(self.stored(v), dtype, base=base)
+        stored = self.stored(v)
+        v.tensor = self.fresh([(x,) for d in stored for x in d] if self.flat else stored, dtype, base=base)
         return v
 
     def rec(self, kind, ins, outs, contract=(), **spec):
-        r = _Rec(f"{kind}{len(self.recs)}", kind, list(ins), list(outs), list(contract), spec)
+        r = _Rec(f"{kind}{len(self.recs)}", kind, list(ins), list(outs), list(contract), spec, self.phase)
         self.recs.append(r)
         for o in outs:
             self.prod[o] = r
@@ -332,7 +362,11 @@ class _Tracer:
         params = {**sig.inputs_to_parameters, **sig.inputs_to_buffers}
         user = list(sig.user_inputs)
         self.pos = {n: i for i, n in enumerate(self.ep.graph.nodes)}
+        forward = self.forward_nodes()
+        self.flat = forward is not None
         for n in self.ep.graph.nodes:
+            if forward is not None:
+                self.phase = "fwd" if n in forward else "bwd"
             if n.op == "placeholder":
                 self.placeholder(n, params, user)
             elif n.op == "call_function":
@@ -342,6 +376,36 @@ class _Tracer:
                                 for a in n.args[0]]
                 if any(isinstance(value, _PositionLE) for value in self.outputs):
                     raise Unsupported("exporting a position predicate as a dense tensor")
+                self.gradients(params)
+
+    def forward_nodes(self):
+        """a joint graph's forward: the nodes its loss output is computed from (None: not a joint graph)"""
+        loss = {s.arg.name for s in self.ep.graph_signature.output_specs if s.kind == OutputKind.LOSS_OUTPUT}
+        if not loss:
+            return None
+        seen, need = set(), [n for n in self.ep.graph.nodes if n.name in loss]
+        while need:
+            n = need.pop()
+            if n not in seen:
+                seen.add(n)
+                need += n.all_input_nodes
+        return seen
+
+    def gradients(self, params):
+        """a joint graph's gradient outputs: each has its parameter's axes, and is stored as the parameter is when it
+        holds the same leaves in the same order (the product of a flattened view: the same storage)"""
+        at = {params[n.name]: self.vals[n] for n in self.ep.graph.nodes if n.op == "placeholder" and n.name in params}
+        for i, (spec, v) in enumerate(zip(self.ep.graph_signature.output_specs, self.outputs)):
+            if spec.kind != OutputKind.GRADIENT_TO_PARAMETER:
+                continue
+            w = at[spec.target]
+            for a, b in zip(v.dims, w.dims):
+                if a is not None:
+                    _unify(a, b)
+            own, stored = self.tensors[v.tensor]["dims"], self.stored(v)
+            if _expand([x for d in own for x in d]) == _expand([x for d in stored for x in d]):
+                self.tensors[v.tensor]["dims"] = stored
+            self.grads.append((i, w.tensor))
 
     def output_pieces(self, n, v):
         """a module output: v, or -- when the trace cut one of its axes into pieces (split_sizes: GatedDeltaNet's new
@@ -418,11 +482,17 @@ class _Tracer:
         args, kwargs = self.arg(n.args), {k: self.arg(v) for k, v in n.kwargs.items()}
         flat = [x for a in (*args, *kwargs.values()) for x in (a if isinstance(a, (list, tuple)) else [a])]
         if any(isinstance(v, _PositionLE) for v in flat) and name not in {
-            "expand", "expand_as", "scaled_dot_product_attention",
+            "expand", "expand_as", "scaled_dot_product_attention", "where", "_scaled_dot_product_flash_attention_for_cpu",
+            "_scaled_dot_product_flash_attention_for_cpu_backward",
         }:
-            raise Unsupported(f"{n.name}: applying {t} to a position predicate")
-        if any(isinstance(v, (_Empty, _Hole)) for v in flat) and name not in {"slice", "copy_"}:
+            self.vals[n] = self.same_predicate(n, name, flat)
+            return
+        if any(isinstance(v, (_Empty, _Hole)) for v in flat) and name not in {"slice", "copy_", "fill"}:
             raise Unsupported(f"{n.name}: applying {t} to an uninitialized tensor")
+        if any(isinstance(v, _Unsummed) for v in flat) and name not in _VIEWS | {"sum"}:
+            raise Unsupported(f"{n.name}: applying {t} to a broadcast operand's gradient before its sum")
+        if any(isinstance(v, _Padded) for v in flat) and name != "add":
+            raise Unsupported(f"{n.name}: applying {t} to a zero-extended slice")
         values = [x for x in flat if isinstance(x, _V)]
         if t == torch.ops.aten.le.Tensor:
             k, q = args
@@ -431,7 +501,8 @@ class _Tracer:
                     and all(d is None for d in (*k.dims[:-2], *q.dims[:-2]))):
                 self.vals[n] = _PositionLE(k, q)
                 return
-        if name in _FACTORY or (values and all(x.const is not None for x in values)):
+        if name in _FACTORY or (values and all(x.const is not None for x in values)
+                                and not any(isinstance(x, _PositionLE) for x in flat)):
             self.vals[n] = self.fold(n)
             return
         if name in _VIEWS:
@@ -449,6 +520,22 @@ class _Tracer:
         if handler is None:
             raise Unsupported(f"ATen op {t} has no lowering to the named-axis IR")
         self.vals[n] = handler(n, args, kwargs)
+
+    def same_predicate(self, n, name, operands):
+        """the position predicate an op leaves unchanged: an assertion on it, a cast of it to bool, or its conjunction
+        with constants true everywhere (p & True = p) that broadcast it over no new query or key coordinates"""
+        preds = [v for v in operands if isinstance(v, _PositionLE)]
+        others = [v for v in operands if isinstance(v, _V)]
+        val = n.meta.get("val")
+        if len(preds) == 1 and (name in _IDENTITY or (name in _CASTS and val.dtype == torch.bool)):
+            return preds[0]
+        if (len(preds) == 1 and name in ("__and__", "bitwise_and", "logical_and")
+                and all(v.const is not None and v.const.dtype == torch.bool and bool(v.const.all()) for v in others)
+                and len(preds) + len(others) == len(n.args)):
+            arg, = (a for a in n.args if isinstance(self.vals.get(a), _PositionLE))
+            if val.shape[-2:] == arg.meta["val"].shape[-2:]:
+                return preds[0]
+        raise Unsupported(f"{n.name}: applying {n.target} to a position predicate")
 
     def fold(self, n):
         """an op of constants only, evaluated: its result is a constant value"""
@@ -517,6 +604,8 @@ class _Tracer:
     def op_view(self, n, args, kwargs):
         v = args[0]
         shape = [int(s) for s in n.meta["val"].shape]
+        if isinstance(v, _Unsummed):
+            return _Unsummed(self.regroup(n.name, v.value, shape))
         if n.name in self.cuts:
             return self.materialize(n, v, shape)
         return self.regroup(n.name, v, shape)
@@ -857,8 +946,20 @@ class _Tracer:
             raise Unsupported(f"{n.name}: a split of an activation along other than one axis in equal parts")
         x = _find(leaves[0])
         size = x.size // pieces
+        if size == 1 and x.comps is None:
+            # single positions (a fused projection's q / k / v or gate / up, a part of its output features): each a
+            # point read of the axis (window), the dimension kept with size 1 or dropped
+            out = []
+            for i in range(pieces):
+                w = self.window(n, v, x, None, i)
+                out.append(w if keep else _V(w.tensor, w.dims[:dim] + w.dims[dim + 1:], w.dtype, bcast=w.bcast))
+            return out
         if not keep and size != 1 or keep and size == 1:
             raise Unsupported(f"{n.name}: a split of an activation into single rows")
+        if size == 1:
+            # single rows (unbind, select): point reads of the axis, the dimension dropped
+            return [_V(w.tensor, w.dims[:dim] + w.dims[dim + 1:], w.dtype, bcast=w.bcast)
+                    for w in (self.window(n, v, x, None, i) for i in range(pieces))]
         if x.comps is None:
             x.comps = tuple(_Leaf(size, f"{x.hint}c{i}", x.rank) for i in range(pieces))
             self.flags += [(c, INNER) for c in x.comps]
@@ -883,7 +984,9 @@ class _Tracer:
 
     def op_slice(self, n, args, kwargs):
         """x[.., start:end, ..] (step 1): the whole dimension relabels; a sub-range of one axis is a window (Restrict at
-        start over a fresh part axis; one position: a point read, the dimension of size 1)"""
+        start over a fresh part axis; one position: a point read, the dimension of size 1).  x[.., o::s, ..] (every s-th
+        position from an offset o < s, s dividing the size): the dimension refined into (size / s, s), the inner axis
+        read at o (a point read)"""
         v = args[0]
         shape = n.args[0].meta["val"].shape
         dim = (args[1] if len(args) > 1 else kwargs.get("dim", 0)) % len(shape)
@@ -891,12 +994,16 @@ class _Tracer:
         bound = [args[i] if len(args) > i else kwargs.get(k, d) for i, k, d in ((2, "start", None), (3, "end", None),
                                                                                   (4, "step", 1))]
         start, end, step = slice(*bound).indices(size)
-        if step != 1 or end <= start:
-            raise Unsupported(f"{n.name}: a slice with a step or of no position")
+        if end <= start or step != 1 and (size % step or start >= step or len(range(start, end, step)) != size // step):
+            raise Unsupported(f"{n.name}: a slice of no position, or with a step other than every step-th position")
         if isinstance(v, _Empty):
-            return _Hole(n.args[0], (dim, start, end))
+            return _Hole(n.args[0], (dim, start, end, step))
         if isinstance(v, _Hole):
             raise Unsupported(f"{n.name}: a slice of a slice of an uninitialized tensor")
+        if step != 1:
+            inner = _Leaf(step, f"{n.name}i")
+            _unify(list(v.dims[dim]), [_Leaf(size // step, f"{n.name}o"), inner])
+            return self.window(n, v, _find(inner), None, start)
         if end - start == size:
             return v
         part = _Leaf(end - start, n.name) if end - start > 1 else None
@@ -946,8 +1053,30 @@ class _Tracer:
         if len(leaves) != 1:
             raise Unsupported(f"{n.name}: an uneven split of a dimension that is not one axis")
         x = _find(leaves[0])
+        if not self.carries(v.tensor, x):
+            # (x is an inner part of what produced it -- a fused projection's q / k / v interleaved per KV group within
+            # its output features: no producer cuts it) each piece a window of x at its offset, as a slice
+            starts = [sum(sizes[:i]) for i in range(len(sizes))]
+            return [self.window(n, v, x, _Leaf(s, f"{n.name}p{i}") if s > 1 else None, a)
+                    for i, (a, s) in enumerate(zip(starts, sizes))]
         self.cut.setdefault((x, tuple(sizes)), [_Leaf(s, f"{x.hint}s{i}", x.rank) for i, s in enumerate(sizes)])
         return [self.piece(n, v, x, sizes, i) for i in range(len(sizes))]
+
+    def carries(self, t, x):
+        """whether pieces_of can cut tensor t along its axis x: x is the output features of the linear producing t
+        (and so a dimension of its weight), a dimension of an input / parameter t, or carried through the elementwise
+        op, window or concat producing t by every operand storing it"""
+        at = any([_find(z) for z in _expand(d)] == [x] for d in self.tensors[t]["dims"])
+        if t in self.linear:
+            xin, wt, bt, feat = self.linear[t]
+            return [_find(z) for z in _expand(feat)] == [x] and self.carries(wt, x) and (bt is None or self.carries(bt, x))
+        if self.sources.get(t, ("",))[0] in ("input", "param"):
+            return at
+        if t in self.ew or t in self.remake:
+            vals = self.ew[t][1] if t in self.ew else self.remake[t][1]
+            return all(self.carries(self.tensor_of(u), x) for u in vals
+                       if any(_find(z) is x for d in self.stored(u) for z in _expand(d)))
+        return False
 
     def piece(self, n, u, x, sizes, i):
         """piece i of value u cut along its axis x (split_sizes): u's view of the piece tensor, x read as the piece's axis"""
@@ -1048,7 +1177,32 @@ class _Tracer:
         return self.elementwise(n, "div", [a, b])
 
     def op_add(self, n, args, kwargs):
+        if any(isinstance(a, _Padded) for a in args[:2]):
+            return self.padded_sum(n, *args[:2])
         return self.binary(n, "add", args[0], args[1], kwargs.get("alpha", 1))
+
+    def op_slice_backward(self, n, args, kwargs):
+        """a slice's gradient: the value at [start, end) of a dimension of zeros (step 1); the whole dimension: itself"""
+        v, shape, dim = args[0], args[1], args[2] % len(args[1])
+        start, end, step = slice(*args[3:6]).indices(shape[dim])
+        if step != 1:
+            raise Unsupported(f"{n.name}: the gradient of a slice with a step")
+        return v if end - start == shape[dim] else _Padded({(dim, start, end): v})
+
+    def padded_sum(self, n, a, b):
+        """the sum of zero-extended slices of one dimension that do not overlap (a rotation's two halves): once they
+        cover the dimension, their concatenation in position order"""
+        if not (isinstance(a, _Padded) and isinstance(b, _Padded)):
+            raise Unsupported(f"{n.name}: a zero-extended slice added to a dense tensor")
+        places = {**a.places, **b.places}
+        order = sorted(places)
+        dim = order[0][0]
+        if (len(places) != len(a.places) + len(b.places) or any(d != dim for d, _, _ in order)
+                or any(s < e for (_, _, e), (_, s, _) in zip(order, order[1:]))):
+            raise Unsupported(f"{n.name}: a sum of zero-extended slices that overlap or lie along several dimensions")
+        if [s for _, s, _ in order] == [0, *(e for _, _, e in order)][:-1] and order[-1][2] == n.meta["val"].shape[dim]:
+            return self.cat(n, [places[k] for k in order], dim)
+        return _Padded(places)
 
     def op_sub(self, n, args, kwargs):
         return self.binary(n, "sub", args[0], args[1], kwargs.get("alpha", 1))
@@ -1064,12 +1218,38 @@ class _Tracer:
 
     def op_pow(self, n, args, kwargs):
         v, p = args[0], args[1]
-        fns = {2: None, 0.5: "sqrt", -0.5: "rsqrt", 1: "copy"}
-        if p not in fns:
+        fns = {0.5: "sqrt", -0.5: "rsqrt"}
+        if p in fns:
+            return self.elementwise(n, fns[p], [v])
+        if p != int(p) or p < 1:
             raise Unsupported(f"{n.name}: pow {p}")
-        if p == 1:
-            return v
-        return self.elementwise(n, "mul", [v, v]) if p == 2 else self.elementwise(n, fns[p], [v])
+        y = v
+        for _ in range(int(p) - 1):                      # (a positive integer power: its products)
+            y = self.elementwise(n, "mul", [y, v])
+        return y
+
+    def filled(self, n, c):
+        """a tensor of one value (ones_like, a filled empty_like): that scalar constant, which its readers broadcast"""
+        val = n.meta["val"]
+        value = torch.full((), c, dtype=val.dtype)
+        return _V(None, [None] * val.dim(), self.constant_dtype(value), const=value)
+
+    def op_ones_like(self, n, args, kwargs):
+        return self.filled(n, 1)
+
+    def op_empty_like(self, n, args, kwargs):
+        return _Empty()
+
+    def op_fill(self, n, args, kwargs):
+        return self.filled(n, args[1])
+
+    def op_where(self, n, args, kwargs):
+        """where(p, 0, -inf) of a position predicate: the same mask in its additive form"""
+        p, a, b = args
+        if not (isinstance(p, _PositionLE) and all(isinstance(x, _V) and x.const is not None and x.const.numel() == 1
+                                                   for x in (a, b)) and float(a.const) == 0 and float(b.const) == -math.inf):
+            raise Unsupported(f"{n.name}: where other than a position predicate's additive mask (0 / -inf)")
+        return p
 
     def op_unary(self, n, args, kwargs):
         name = n.target._overloadpacket.__name__
@@ -1172,8 +1352,32 @@ class _Tracer:
             raise Unsupported(f"{n.name}: a reduction over other than one dimension")
         return dims[0], keep
 
+    def contraction(self, n, v, dims, keepdim):
+        """the sum of v over several dimensions: the one-operand einsum contracting their axes"""
+        drop = {d % len(v.dims) for d in dims}
+        leaves = _expand([x for d in drop if v.dims[d] is not None for x in v.dims[d]])
+        if set(leaves) & set(_expand(list(v.bcast))):
+            raise Unsupported(f"{n.name}: a sum over a broadcast dimension")
+        kept = [None if i in drop else d for i, d in enumerate(v.dims) if keepdim or i not in drop]
+        y = self.out(kept, v.dtype, "sum", v.bcast)
+        self.rec("einsum", [self.tensor_of(v)], [y.tensor], contract=leaves)
+        return y
+
     def op_sum(self, n, args, kwargs):
-        return self.reduction(n, "sum", args[0], *self.reduce_dim(n, args, kwargs))
+        """over one dimension: the rowwise sum; over several: the one-operand einsum; of a broadcast operand's gradient
+        (_Unsummed) over the broadcast: its tensor, which holds that sum"""
+        v = args[0]
+        dims = args[1] if len(args) > 1 else kwargs.get("dim")
+        keep = args[2] if len(args) > 2 else kwargs.get("keepdim", False)
+        if isinstance(v, _Unsummed):
+            u = v.value
+            drop = {d % len(u.dims) for d in dims or ()}
+            if set(_expand([x for d in drop if u.dims[d] is not None for x in u.dims[d]])) != set(_expand(list(u.bcast))):
+                raise Unsupported(f"{n.name}: a sum of a broadcast operand's gradient over other than the broadcast")
+            return _V(u.tensor, [None if i in drop else d for i, d in enumerate(u.dims) if keep or i not in drop], u.dtype)
+        if dims is not None and len(dims) > 1:
+            return self.contraction(n, v, dims, keep)
+        return self.reduction(n, "sum", v, *self.reduce_dim(n, args, kwargs))
 
     def op_mean(self, n, args, kwargs):
         d, keep = self.reduce_dim(n, args, kwargs)
@@ -1187,6 +1391,47 @@ class _Tracer:
         v, d = args[0], args[1]
         e = self.elementwise(n, "exp", [self.elementwise(n, "sub", [v, self.reduction(n, "max", v, d, True)])])
         return self.elementwise(n, "div", [e, self.reduction(n, "sum", e, d, True)])
+
+    def op_log_softmax(self, n, args, kwargs):
+        v, d = args[0], args[1]
+        return self.elementwise(n, "sub", [v, self.reduction(n, "logsumexp", v, d, True)])
+
+    def op_log_softmax_backward_data(self, n, args, kwargs):
+        """y = log_softmax(x):  dx = dy - exp(y) sum(dy) along the dimension"""
+        dy, y, d = args[0], args[1], args[2]
+        total = self.elementwise(n, "mul", [self.elementwise(n, "exp", [y]), self.reduction(n, "sum", dy, d, True)])
+        return self.elementwise(n, "sub", [dy, total])
+
+    def nll(self, n, x, target, weight, reduction):
+        """the mean negative log-likelihood's operands: no class weights, every target a class (int_init declares the
+        labels' range over the classes: ignore_index is never hit).  Returns the class axis and the token count"""
+        if weight is not None or reduction != 1:
+            raise Unsupported(f"{n.name}: nll_loss with class weights or a reduction other than the mean")
+        for a, b in zip(x.dims[:-1], target.dims):
+            if a is not None:
+                _unify(a, b)
+        r = self.one_axis(n, x.dims[-1])
+        self.int_range[self.tensor_of(target)] = r.size
+        return r, math.prod(y.size for d in target.dims if d is not None for y in _expand(d))
+
+    def op_nll_loss_forward(self, n, args, kwargs):
+        """loss = -(1 / N) sum_t logp[t, target[t]]: the rowwise pick of every token's entry, the one-operand einsum
+        over the tokens, a scale; and the total weight N"""
+        x, target = args[0], args[1]
+        r, N = self.nll(n, x, target, *args[2:4])
+        picked = self.out(list(x.dims[:-1]), x.dtype, "pick", x.bcast)
+        self.rec("rowwise", [self.tensor_of(x), self.tensor_of(target), self.row_ids(r)], [picked.tensor], contract=[r],
+                 fn="pick", reduce_axis=r)
+        loss = self.scalar(n, "mul", self.contraction(n, picked, range(len(picked.dims)), False), -1.0 / N)
+        return loss, _V(None, [], "fp32", const=torch.tensor(float(N)))
+
+    def op_nll_loss_backward(self, n, args, kwargs):
+        """d loss / d logp[t, v] = -(1 / N) (target[t] == v) d loss: pick_bwd of the loss's gradient, a scale"""
+        grad, x, target = args[0], args[1], args[2]
+        r, N = self.nll(n, x, target, *args[3:5])
+        y = self.out(list(x.dims), x.dtype, "nll", x.bcast)
+        self.rec("elementwise", [self.row_ids(r), self.tensor_of(target), self.tensor_of(grad)], [y.tensor], fn="pick_bwd")
+        return self.scalar(n, "mul", y, -1.0 / N)
 
     def norm(self, n, fn, x, extra, **spec):
         """a row normalization over the last dimension: the output keeps every dimension.  The dimension need not stay
@@ -1230,11 +1475,112 @@ class _Tracer:
 
     # ---------------------------------------------------------------------------------------------- attention
     def op_scaled_dot_product_attention(self, n, args, kwargs):
-        q, k, v = args[0], args[1], args[2]
         mask = args[3] if len(args) > 3 else kwargs.get("attn_mask")
         dropout = args[4] if len(args) > 4 else kwargs.get("dropout_p", 0.0)
         causal = args[5] if len(args) > 5 else kwargs.get("is_causal", False)
         scale = kwargs.get("scale", args[6] if len(args) > 6 else None)
+        return self.attention(n, *args[:3], mask, dropout, causal, scale)[0]
+
+    def op_scaled_dot_product_flash_attention_for_cpu(self, n, args, kwargs):
+        """the attention as a joint graph has it (the kernel scaled_dot_product_attention dispatches to): (O, its lse)"""
+        dropout = args[3] if len(args) > 3 else kwargs.get("dropout_p", 0.0)
+        causal = args[4] if len(args) > 4 else kwargs.get("is_causal", False)
+        return self.attention(n, *args[:3], kwargs.get("attn_mask"), dropout, causal, kwargs.get("scale"))
+
+    def op_scaled_dot_product_flash_attention_for_cpu_backward(self, n, args, kwargs):
+        """the backward of the attention that computed `o` (its operands, mask and scale are that op's): attention_bwd,
+        Q K V O dO L -> dQ dK dV.  dK / dV are summed over the query leaves K / V do not store (GQA's repeated heads,
+        read along a broadcast), where the trace holds them per repeated head and sums next (_Unsummed)"""
+        return self.attention_backward(n, *args[:6], args[6])
+
+    def op_varlen_attn(self, n, args, kwargs):
+        """torch.nn.attention.varlen's packed-document attention over tokens [T, H, D] (TorchTitan's language models).
+        One document spanning every token (cu_seq_q = cu_seq_k = [0, T], constants) is the attention over the token
+        axis: causal for the window (-1, 0) or is_causal, full for (-1, -1).  Under enable_gqa, K / V with Hk < Hq heads
+        serve query head h from KV head h // (Hq / Hk): read along a broadcast leaf of size Hq / Hk after their head
+        leaf, as repeat_interleave.  Returns (O [T, H, D], its lse [H, T], the rng state)"""
+        q, k, v, cq, ck = args[:5]
+        get = lambda i, key, default=None: args[i] if len(args) > i else kwargs.get(key, default)   # noqa: E731
+        causal = self.window_causal(n, get(7, "is_causal", False), get(9, "window_size"))
+        self.one_document(n, q, cq, ck)
+        views = [_V(x.tensor, [x.dims[1], x.dims[0], x.dims[2]], x.dtype, x.const, x.bcast) for x in (q, k, v)]
+        hq, hk = (math.prod(y.size for y in _expand(x.dims[0])) if x.dims[0] is not None else 1 for x in views[:2])
+        if hq != hk:
+            if not get(10, "enable_gqa", False) or hq % hk:
+                raise Unsupported(f"{n.name}: K / V with {hk} heads for {hq} query heads without enable_gqa")
+            for i in (1, 2):
+                x = views[i]
+                rep = _Leaf(hq // hk, f"{n.name}r{i}")
+                views[i] = _V(x.tensor, [(*(x.dims[0] or ()), rep), *x.dims[1:]], x.dtype, x.const, x.bcast | {rep})
+        o, lse = self.attention(n, *views, None, 0.0, causal, get(8, "scale"))
+        self.varlen[o.tensor] = views
+        rng = _V(None, [None], "int64", const=torch.zeros(2, dtype=torch.int64))
+        return _V(o.tensor, [o.dims[1], o.dims[0], o.dims[2]], o.dtype, bcast=o.bcast), lse, rng
+
+    def op_varlen_attn_backward(self, n, args, kwargs):
+        """the backward of a packed-document attention of this trace (op_varlen_attn): attention_bwd on the forward's
+        views; dK / dV come back with K / V's own heads (summed over each KV head's query group)"""
+        do, q, k, v, o, lse, cq, ck = args[:8]
+        get = lambda i, key, default=None: args[i] if len(args) > i else kwargs.get(key, default)   # noqa: E731
+        self.window_causal(n, get(10, "is_causal", False), get(13, "window_size"))
+        self.one_document(n, q, cq, ck)
+        views = self.varlen.get(o.tensor)
+        if views is None:
+            raise Unsupported(f"{n.name}: the backward of a packed-document attention this trace did not compute")
+        perm = lambda x: _V(x.tensor, [x.dims[1], x.dims[0], x.dims[2]], x.dtype, x.const, x.bcast)    # noqa: E731
+        grads = self.attention_backward(n, perm(do), *views, perm(o), lse, 0.0)
+        out = []
+        for gr in grads:
+            u = gr.value if isinstance(gr, _Unsummed) else gr
+            dims = [tuple(y for y in d if y not in u.bcast) or None if d is not None else None for d in u.dims]
+            out.append(_V(u.tensor, [dims[1], dims[0], dims[2]], u.dtype))
+        return tuple(out)
+
+    def window_causal(self, n, causal, window):
+        """causal of a packed-document attention: is_causal, or the window (-1, 0); (-1, -1) / none: full"""
+        window = tuple(window) if window is not None else (-1, -1)
+        if window not in ((-1, -1), (-1, 0)):
+            raise Unsupported(f"{n.name}: a sliding-window attention ({window})")
+        return bool(causal) or window == (-1, 0)
+
+    def one_document(self, n, q, cq, ck):
+        """the cumulative document boundaries of a packed-document attention: constants [0, T] for queries and keys"""
+        tokens = math.prod(y.size for y in _expand(q.dims[0])) if q.dims[0] is not None else 1
+        for c in (cq, ck if ck is not None else cq):
+            if not (isinstance(c, _V) and c.const is not None
+                    and torch.equal(c.const.reshape(-1).long(), torch.tensor([0, tokens]))):
+                raise Unsupported(f"{n.name}: a packed attention over other than one document of every token")
+
+    def attention_backward(self, n, do, q, k, v, o, lse, dropout):
+        fwd = self.prod.get(o.tensor)
+        ins = [self.tensor_of(x) for x in (q, k, v)]
+        if (fwd is None or fwd.kind != "attention" or fwd.ins != ins or fwd.outs[1] != lse.tensor or dropout
+                or set(_expand(list(k.bcast))) != set(_expand(list(v.bcast)))):
+            raise Unsupported(f"{n.name}: the backward of other than a softmax attention of this trace (without a "
+                              "position mask or dropout, K and V broadcast alike)")
+        for a, b in zip(do.dims, o.dims):
+            if a is not None:
+                _unify(a, b)
+        s, kk = _find(fwd.spec["query_axis"]), _find(fwd.spec["key_axis"])
+        held = set(_expand([x for d in self.tensors[ins[1]]["dims"] for x in d]))
+        extra = [x for x in _expand([x for d in self.tensors[ins[0]]["dims"] for x in d]) if x not in held and x is not s]
+        self.atomic += [(x,) for x in extra]
+        # (each gradient stored as its operand is: the library leaf writes it in the operand's shape)
+        dq, dk, dv = (_V(self.fresh(self.tensors[t]["dims"], x.dtype, base=base), x.dims, x.dtype,
+                         bcast=frozenset(y for d in x.dims if d is not None for y in d if y in x.bcast))
+                      for x, t, base in zip((q, k, v), ins, ("dq", "dk", "dv")))
+        dot = self.tensor_of(do)
+        rename = dict(fwd.spec["rename"])
+        rename.update({grad: rename[t] for grad, t in zip((dq.tensor, dk.tensor, dv.tensor, dot), (*ins, o.tensor))
+                       if t in rename})
+        spec = {key: fwd.spec[key] for key in ("causal", "query_axis", "key_axis", "gqa", "scale") if key in fwd.spec}
+        # (each output's contraction -- dQ over the keys, dK / dV over the queries and the extra query leaves -- is in the
+        # op's expression, mesh/semantics: no contract_of)
+        self.rec("attention_bwd", [*ins, o.tensor, dot, lse.tensor], [dq.tensor, dk.tensor, dv.tensor],
+                 contract=[kk, s, *extra], rename=rename, **spec)
+        return dq, *(_Unsummed(x) if x.bcast else x for x in (dk, dv))
+
+    def attention(self, n, q, k, v, mask, dropout, causal, scale):
         if dropout or (mask is not None and (causal or not isinstance(mask, _PositionLE))):
             raise Unsupported(f"{n.name}: attention with an explicit mask or dropout")
         kk, d, dv = (self.one_axis(n, x) for x in (k.dims[-2], q.dims[-1], v.dims[-1]))
@@ -1298,7 +1644,8 @@ class _Tracer:
             if key_start is not None:
                 spec["shard_axes"].append(kk)
         self.rec("attention", [qt, kt, vt, *positions], [o.tensor, lse], contract=[kk], **spec)
-        return o
+        return o, _V(lse, [None if d is None or set(_expand(d)) <= set(_expand(list(q.bcast))) else d for d in q.dims[:-1]],
+                     "fp32")
 
     def op_stream(self, n, args, kwargs):
         """the boundary between a model's ends and its layers: each dimension of the stream and of the sides is one
@@ -1332,16 +1679,40 @@ class _Tracer:
         over the table's rows (int_init)"""
         w, idx = args[0], args[1]
         voc = _expand(w.dims[0])[0]
+        ids = self.row_ids(voc)
+        it = self.tensor_of(idx)
+        self.int_range[it] = voc.size
+        y = self.out(list(idx.dims) + [w.dims[1]], self.act_dtype, "emb")
+        self.rec("rowwise", [self.tensor_of(w, "w"), it, ids], [y.tensor], contract=[voc], fn="embed", reduce_axis=voc)
+        return y
+
+    def row_ids(self, voc):
+        """the arange input holding the ids of axis voc's rows (one per such axis: vid, vid2, ...)"""
         ids = next((t for t, (k, a, _) in self.sources.items() if k == "arange" and _find(a) is _find(voc)), None)
         if ids is None:
             ids = "vid" + (str(sum(k == "arange" for k, _, _ in self.sources.values()) + 1)
                            if any(k == "arange" for k, _, _ in self.sources.values()) else "")
             self.tensors[ids] = dict(dims=[(voc,)], dtype="int32", role="input")
             self.sources[ids] = ("arange", voc, None)
+        return ids
+
+    def op_embedding_dense_backward(self, n, args, kwargs):
+        """the gradient of the table an embedding of these indices read (the one of that many rows): dW[v, e] =
+        sum_t grad[t, e] (index[t] == v), the einsum embed_dw"""
+        grad, idx, rows, pad, by_freq = args[:5]
         it = self.tensor_of(idx)
-        self.int_range[it] = voc.size
-        y = self.out(list(idx.dims) + [w.dims[1]], self.act_dtype, "emb")
-        self.rec("rowwise", [self.tensor_of(w, "w"), it, ids], [y.tensor], contract=[voc], fn="embed", reduce_axis=voc)
+        vocs = {_find(r.spec["reduce_axis"]) for r in self.recs if r.kind == "rowwise" and r.spec.get("fn") == "embed"
+                and r.ins[1] == it and _find(r.spec["reduce_axis"]).size == rows}
+        if len(vocs) != 1 or pad >= 0 or by_freq:
+            raise Unsupported(f"{n.name}: the gradient of other than one embedding of these indices (without a padding "
+                              "row or frequency scaling)")
+        voc, = vocs
+        for a, b in zip(grad.dims, idx.dims):
+            if a is not None:
+                _unify(a, b)
+        y = self.out([(voc,), grad.dims[-1]], grad.dtype, "dw")
+        self.rec("einsum", [self.tensor_of(grad), it, self.row_ids(voc)], [y.tensor],
+                 contract=[x for d in idx.dims if d is not None for x in d], fn="embed_dw")
         return y
 
     def op_embedding_bag(self, n, args, kwargs):
@@ -1587,20 +1958,41 @@ class _Tracer:
     def op_new_empty(self, n, args, kwargs):
         return _Empty()
 
+    op_empty_like = op_new_empty
+
     def fill(self, n, hole, src):
-        """One write into a slice of an uninitialized tensor.  When the writes cover the sliced dimension, the tensor is
-        their concatenation in position order; a tensor left partly unwritten keeps no value, so reading it is an error."""
+        """One write into a slice of an uninitialized tensor (a floating value in another precision: a copy into the
+        tensor's, as copy_).  When the writes cover the sliced dimension, the tensor is their concatenation in position
+        order -- or, for writes of every s-th position from the offsets 0 .. s-1, their interleave: the dimension as
+        (positions, s), the s-wide axis a concat of the writes as point components, merged into the dimension by a view
+        (cut, so materialized, when the dimension must be one axis); a tensor left partly unwritten keeps no value, so
+        reading it is an error."""
         whole = n.args[0].args[0].meta["val"]
         writes = self.vals[hole.base].writes
-        dim, start, end = hole.place
+        dim, start, end, step = hole.place
+        if (isinstance(src, _V) and self.preserve_float_casts and not _is_int(whole)
+                and src.dtype != self.storage_dtype(whole)):
+            src = self.elementwise(n, "copy", [src], dtype=self.storage_dtype(whole))
         if (not isinstance(src, _V) or src.dtype != self.storage_dtype(whole) or len(src.dims) != whole.dim()
-                or any(d != dim or start < e and s < end for d, s, e in writes)):
+                or any(d != dim or st != step or (start < e and s < end if step == 1 else s == start)
+                       for d, s, e, st in writes)):
             raise Unsupported(f"{n.name}: a write into an uninitialized tensor that is not one slice of one dimension, "
                               "written once with a value of the tensor's rank and dtype")
         writes[hole.place] = src
         order = sorted(writes)
-        if [s for _, s, _ in order] == [0, *(e for _, _, e in order)][:-1] and order[-1][2] == whole.shape[dim]:
+        if step == 1 and [s for _, s, _, _ in order] == [0, *(e for _, _, e, _ in order)][:-1] \
+                and order[-1][2] == whole.shape[dim]:
             self.vals[hole.base] = self.cat(n, [writes[k] for k in order], dim)
+        elif step != 1 and [s for _, s, _, _ in order] == list(range(step)):
+            y = self.cat(n, [_V(w.tensor, w.dims[:dim + 1] + [None] + w.dims[dim + 1:], w.dtype, bcast=w.bcast)
+                             for w in (writes[k] for k in order)], dim + 1)
+            merged = (*_expand(y.dims[dim]), *y.dims[dim + 1])
+            v = _V(y.tensor, y.dims[:dim] + [merged] + y.dims[dim + 2:], y.dtype, bcast=y.bcast)
+            if n.name in self.cuts:
+                v = self.materialize(n, v, list(whole.shape))
+            else:
+                self.view_touch[n.name] = set(merged)
+            self.vals[hole.base] = v
         return hole
 
     def rebind_storage(self, n, dst, value):
@@ -1620,9 +2012,22 @@ class _Tracer:
                 raise Unsupported(f"{n.name}: {m.name}, a view of part of the written tensor, is read after the write")
 
 
+def _joint(ep, loss):
+    """the exported program's joint forward-backward graph (AOTAutograd) with no decomposition table, so an attention
+    and its backward stay one op each (torch.export.experimental._export_forward_backward builds the same program with
+    the core ATen table, which splits the attention's forward)"""
+    from torch.export.experimental import _copy_graph_module_and_signature, _remove_detach_pass
+    from torch.export.exported_program import _decompose_exported_program
+    joint = _decompose_exported_program(ep, cia_to_decomp={}, python_decomp_table={}, joint_loss_index=loss,
+                                        decompose_custom_triton_ops=False)
+    gm, signature = _copy_graph_module_and_signature(joint)
+    _remove_detach_pass(gm, signature)
+    return joint._update(gm, signature)
+
+
 def trace(module, args, kwargs=None, *, mesh=(("u", 8),), names=None, act_dtype="bf16", name=None, input_names=None,
           output_names=None, layer=False, int_ranges=None, part=None, boundary=None, split_sides=None,
-          input_dtypes=None, preserve_float_casts=False):
+          input_dtypes=None, preserve_float_casts=False, joint_loss=None):
     """module(*args) as a Graph over `mesh`.  The module may live on the meta device (shapes only; an integer buffer
     must have its values).
       names        {argument index or placeholder name: axis names of its dimensions} (None entries: generated)
@@ -1637,10 +2042,19 @@ def trace(module, args, kwargs=None, *, mesh=(("u", 8),), names=None, act_dtype=
                    the head computed)
       boundary     with part: [(graph tensor name, axis names, {axis: flags})] of the stream and each side, in the
                    Stream's order: the layer graph's names of their stored axes and the flags it gives them (CAUSAL
-                   from its attention); a side in split_sides is k entries, its pieces
-      split_sides  with part: {side index: k}: the layers read that side in k row pieces of its first dimension"""
-    module.eval()
+                   from its attention); a side in split_sides is k entries, its pieces; an axis the layer stores as a
+                   product (a strided slice refined it) is (name, ((part name, size), ...)), refined so in the end
+      split_sides  with part: {side index: k}: the layers read that side in k row pieces of its first dimension
+      joint_loss   the index of the module's scalar loss output: the graph is one training step -- the forward (phase
+                   fwd), the backward AOTAutograd derives from it (bwd: the loss's gradient of every parameter) and an
+                   Adam update of every parameter (opt, mesh/semantics.ADAM); its outputs are the module's"""
+    if joint_loss is not None and not preserve_float_casts:
+        raise Unsupported("a joint graph is traced with preserve_float_casts (_merge_chains merges forward ops only)")
+    if joint_loss is None:
+        module.eval()
     ep = torch.export.export(module, tuple(args), kwargs=kwargs or {}, strict=False)
+    if joint_loss is not None:
+        ep = _joint(ep, joint_loss)
     cuts = set()
     while True:
         tr = _Tracer(ep, names, act_dtype, cuts, preserve_float_casts)
@@ -1653,12 +2067,15 @@ def trace(module, args, kwargs=None, *, mesh=(("u", 8),), names=None, act_dtype=
                 break
         except _Cut:
             pass
-        # the first view (in program order) that split or merged leaves of such an axis is materialized
+        # a view that made such an axis several leaves is materialized: the last one (in program order, the nearest to
+        # the reader) whose touched leaves hold all of the axis's -- else the last that touched any of them
         found = set()
         for d in tr.atomic:
             leaves = set(_expand(d))
             if len(leaves) > 1:
-                found |= {next((v for v, touched in tr.view_touch.items() if leaves & set(_expand(list(touched)))), None)}
+                views = [(v, set(_expand(list(touched)))) for v, touched in reversed(tr.view_touch.items())]
+                found |= {next((v for v, touched in views if leaves <= touched),
+                               next((v for v, touched in views if leaves & touched), None))}
         found.discard(None)
         if not found - cuts:
             raise Unsupported("an attention or row axis is split or merged by no view this trace can materialize")
@@ -1667,6 +2084,8 @@ def trace(module, args, kwargs=None, *, mesh=(("u", 8),), names=None, act_dtype=
         raise Unsupported("part: the module has no Stream in place of its layers")
     g = _emit(tr, mesh, name or type(module).__name__, input_names or {}, output_names or {}, layer,
               int_ranges or {}, part, boundary or [])
+    if part is None and not layer:
+        g = _share_axes(g)
     return g if preserve_float_casts else _merge_chains(g)
 
 
@@ -1708,7 +2127,7 @@ def _separate_contractions(tr):
                         c = tr.fresh([tuple(fresh if _find(x) is leaf else x for x in _expand(d)) for d in dims],
                                      tr.tensors[t]["dtype"], base="view")
                         cp = _Rec(f"elementwise{len(tr.recs) + len(recs)}c", "elementwise", [t], [c],
-                                  spec=dict(fn="copy", rename={t: {leaf: fresh}}))
+                                  spec=dict(fn="copy", rename={t: {leaf: fresh}}), phase=r.phase)
                         recs.append(cp)
                         tr.prod[c] = cp
                         if cut is not None and i < cut:
@@ -1756,7 +2175,7 @@ def _split_row_norms(tr):
 
         def op(kind, ins, out_dims, dtype, base, **spec):
             t = tr.fresh(out_dims, dtype, base=base)
-            rec = _Rec(f"{r.name}{base}{len(new)}", kind, list(ins), [t], list(spec.pop("contract", [])), spec)
+            rec = _Rec(f"{r.name}{base}{len(new)}", kind, list(ins), [t], list(spec.pop("contract", [])), spec, r.phase)
             new.append(rec)
             tr.prod[t] = rec
             return t
@@ -1788,11 +2207,11 @@ def _split_row_norms(tr):
             cur = op("elementwise", [cur, gain], dims, dt, "gain", fn="mul") if bias is not None else cur
         # the last op writes the norm's own output tensor
         if bias is not None:
-            fin = _Rec(f"{r.name}fin", "elementwise", [cur, bias], [y], [], dict(fn="add"))
+            fin = _Rec(f"{r.name}fin", "elementwise", [cur, bias], [y], [], dict(fn="add"), r.phase)
         elif gain is not None:
-            fin = _Rec(f"{r.name}fin", "elementwise", [cur, gain], [y], [], dict(fn="mul"))
+            fin = _Rec(f"{r.name}fin", "elementwise", [cur, gain], [y], [], dict(fn="mul"), r.phase)
         else:
-            fin = _Rec(f"{r.name}fin", "elementwise", [xc, rstd], [y], [], dict(fn="mul"))
+            fin = _Rec(f"{r.name}fin", "elementwise", [xc, rstd], [y], [], dict(fn="mul"), r.phase)
         new.append(fin)
         tr.prod[y] = fin
         recs += new
@@ -1868,7 +2287,13 @@ def _emit(tr, mesh, name, input_names, output_names, layer, int_ranges, part, bo
         for (tname, axes, flags), v in zip(boundary, ends):
             fixed[tr.tensor_of(v)] = tname
             for d, a in zip(tr.stored(v), axes):
-                for leaf in _expand(d):
+                if isinstance(a, tuple):
+                    parts = [_Leaf(size, p) for p, size in a[1]]
+                    _unify(list(d), parts)
+                    pairs = [(p, x) for (p, _), x in zip(a[1], parts)]
+                else:
+                    pairs = [(a, leaf) for leaf in _expand(d)]
+                for a, leaf in pairs:
                     # one layer axis, one axis: the layer graph unified them (an end may never combine the two tensors)
                     if a in named:
                         _union(named[a], leaf)
@@ -1916,6 +2341,8 @@ def _emit(tr, mesh, name, input_names, output_names, layer, int_ranges, part, bo
                 outputs.append(v.tensor)
             pieces.append((outputs[-1], rows))
         module.append(pieces if isinstance(entry, list) else outputs[-1])
+    for i, _ in tr.grads:
+        tr.tensors[module[i]]["role"] = "grad"
     if any(t not in outputs for t in tr.mutations.values()):
         raise Unsupported("an in-place indexed update must directly return its updated state")
     aliases = _integer_zero_aliases(tr, cut, set(outputs) | fixed.keys())
@@ -2033,7 +2460,18 @@ def _emit(tr, mesh, name, input_names, output_names, layer, int_ranges, part, bo
         if "fn" in r.spec:
             spec["fn"] = r.spec["fn"]
         g.op(plain(r.name), r.kind, tuple(tn[t] for t in r.ins), tuple(tn[t] for t in r.outs),
-             contract=tuple(dict.fromkeys(nm(x) for x in _expand(r.contract))), spec=spec)
+             contract=tuple(dict.fromkeys(nm(x) for x in _expand(r.contract))), spec=spec, phase=r.phase)
+    if tr.grads:
+        # a training step (as mesh/autodiff.py builds one): what the backward reads of the forward is saved, and every
+        # parameter's gradient ends in its optimizer op, not in an output
+        forward = {t for o in g.ops if o.phase == "fwd" for t in o.inputs + o.outputs}
+        g.saved = {o.name: tuple(t for t in o.inputs if t in forward) for o in g.ops if o.phase == "bwd"}
+        for i, w in tr.grads:
+            g.tensor(tn[w] + "_next", g.tensors[tn[w]].axes, g.tensors[tn[w]].dtype, "param")
+            g.op(f"opt_{tn[w]}", "elementwise", (tn[w], tn[module[i]]), (tn[w] + "_next",), spec=dict(fn="adam"),
+                 phase="opt")
+        ends = {module[i] for i, _ in tr.grads}
+        outputs, module = ([t for t in ts if t not in ends] for ts in (outputs, module))
     g.outputs = [tn[t] for t in outputs]
     module = [tn[t] if isinstance(t, str) else [(tn[p], rows) for p, rows in t] for t in module]
     g.meta = dict(torch=dict(sources=sources, consts=consts, outputs=module), int_init=int_init)
@@ -2145,6 +2583,92 @@ def compose(parts, mesh, name):
             g.tensors[t] = replace(g.tensors[t], role="act")
     g.meta = meta
     return g
+
+
+def _share_axes(g):
+    """a module traced whole (a training step's joint graph: every layer's forward and backward in one trace): leaf axes
+    of one structural role that no op iterates together become one axis, as the layers of a model traced layer by layer
+    and composed share theirs (compose).  No op's iteration space loses an axis, so the graph computes the same function;
+    repeated layers then carry the same axis names, which subgraph clustering (search/repeated.py) compares.
+    The role: colour refinement (one-dimensional Weisfeiler-Leman) -- an axis starts from its size and flags; an op's
+    colour is its kind, phase, fn, port dtypes and the colours of the axes it reads and writes at each port (in the op's
+    own view) and contracts; an axis's colour is refined by the multiset of (op colour, port, dimension) of its
+    occurrences, until the number of colours stops growing.  Within a colour, axes are taken in order of first
+    occurrence, each joining the first group none of whose members shares an op with it.  A direct sum joins with its
+    components (in order; neither it nor they may share an op with the group's), which follow it."""
+    from autokernel.mesh.semantics import _leaf_axes
+    ids = {}
+
+    def intern(key):
+        return ids.setdefault(key, len(ids))
+    leaves = [a for a, ax in g.axes.items() if not ax.parts]
+    component = {c for ax in g.axes.values() for c in ax.sum_of}
+    views = [[(t, _leaf_axes(g, t, op)) for t in (*op.inputs, *op.outputs)] for op in g.ops]
+    occ = {a: [] for a in leaves}
+    for i, ports in enumerate(views):
+        for j, (_, axes) in enumerate(ports):
+            for d, a in enumerate(axes):
+                occ[a].append((i, j, d))
+    colour = {a: intern(("axis", g.axes[a].size, tuple(sorted(g.axes[a].flags)),
+                         tuple(g.axes[c].size for c in g.axes[a].sum_of))) for a in leaves}
+    while True:
+        ops = [intern((op.kind, op.phase, op.spec.get("fn"), tuple(g.tensors[t].dtype for t, _ in ports),
+                       tuple(tuple(colour[a] for a in axes) for _, axes in ports),
+                       tuple(colour[a] for a in op.contract_axes if a in colour), len(op.inputs)))
+               for op, ports in zip(g.ops, views)]
+        new = {a: intern((colour[a], tuple(sorted((ops[i], j, d) for i, j, d in occ[a])))) for a in leaves}
+        done = len(set(new.values())) == len(set(colour.values()))
+        colour = new
+        if done:
+            break
+    # (an axis with its components: the ops of all of them)
+    together = {a: {i for x in (a, *g.axes[a].sum_of) for i, _, _ in occ[x]} for a in leaves}
+    groups, amap = {}, {}
+    for a in sorted((a for a in leaves if together[a] and a not in component), key=lambda a: min(together[a])):
+        for members in groups.setdefault(colour[a], []):
+            if all(not together[a] & together[b] for b in members):
+                members.append(a)
+                amap[a] = members[0]
+                amap.update(zip(g.axes[a].sum_of, g.axes[members[0]].sum_of))
+                break
+        else:
+            groups[colour[a]].append([a])
+    if not amap:
+        return g
+    # (an op spec names tensors as the keys of its "rename" and "contract_of" maps, axes elsewhere: an axis renamed
+    # there would rename a tensor of its name too)
+    keyed = {t for op in g.ops for field in ("rename", "contract_of") for t in (op.spec.get(field) or {})}
+    if set(amap) & keyed:
+        raise Unsupported(f"axes {sorted(set(amap) & keyed)} share the name of a tensor an op's spec names")
+    h = Graph(g.name, g.mesh)
+    h.numerics_version = g.numerics_version
+    by_parts = {}
+    for a, ax in g.axes.items():
+        if a in amap:
+            continue
+        if ax.parts:
+            parts = tuple(amap.get(p, p) for p in ax.parts)
+            if parts in by_parts:
+                amap[a] = by_parts[parts]
+                continue
+            by_parts[parts] = a
+            h.axis(a, 0, parts=parts, flags=tuple(ax.flags))
+        else:
+            h.axis(a, ax.size, flags=tuple(ax.flags), sum_of=tuple(amap.get(c, c) for c in ax.sum_of))
+    for t, x in g.tensors.items():
+        axes = tuple(amap.get(a, a) for a in x.axes)
+        if t in g.params:
+            h.param(t, axes, dtype=x.dtype)
+        else:
+            h.tensor(t, axes, x.dtype, x.role)
+    for op in g.ops:
+        new = h.op(op.name, op.kind, op.inputs, op.outputs, contract=tuple(amap.get(a, a) for a in op.contract_axes),
+                   spec=_rename_spec(op.spec, lambda t: t, amap), phase=op.phase)
+        if len(set(new.iter_axes)) != len(set(op.iter_axes)):
+            raise AssertionError(f"{op.name}: sharing axes merged two of its axes")
+    h.inputs, h.outputs = list(g.inputs), list(g.outputs)
+    h.saved, h.meta = dict(g.saved), g.meta
+    return h
 
 
 def _rename_spec(spec, ren, amap):

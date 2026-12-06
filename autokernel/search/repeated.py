@@ -61,12 +61,16 @@ class RepeatedGraph:
         self.op_keys = {}
         for op in g.ops:
             names = {t: f"port{i}" for i, t in enumerate(self.ports[op.name])}
+            # an optimizer's state (mesh/semantics: <weight>:master, :m, :v, :step) is named after its weight's port
+            reads = {**names, **{n.name: f"{names[w]}:{s}" for n in walk(op.roots.values())
+                                 if isinstance(n, Tensor) and ":" in n.name
+                                 for w, s in [n.name.rsplit(":", 1)] if w in names}}
             self.op_keys[op.name] = _packed(
                 op.kind, op.phase, op.iter_axes, op.contract_axes,
                 tuple(names[t] for t in op.inputs), tuple(names[t] for t in op.outputs),
                 _name(op.linear_in, names), self._companion_pairs(names),
                 [(names[t], self.tensor_keys[t]) for t in names],
-                _name(op.spec, names), _name(tuple(op.stats), names), _name(to_json(list(op.roots.values())), names),
+                _name(op.spec, names), _name(tuple(op.stats), names), _name(to_json(list(op.roots.values())), reads),
             )
         self.roles, self.region_maps = self._regions(seq)
         self._tiles, self._tile_specs = {}, {}
@@ -304,7 +308,12 @@ class CandidateOccurrence:
     @cached_property
     def frag(self):
         f = self.template.frag
-        return None if f is None else _op_place(_ledger_fragment(f, self.names), self.seg)
+        if f is None:
+            return None
+        # (a serial program: the whole fragment in this occurrence's names -- its plan names the tensors it fetches,
+        # its body how it moves them)
+        view = rename_tensors(f, self.names) if f.steps is not None else _ledger_fragment(f, self.names)
+        return _op_place(view, self.seg)
 
     def in_key(self, t):
         return str(self.ins[t]) + (f"|{self.modes[t]}" if t in self.modes else "")

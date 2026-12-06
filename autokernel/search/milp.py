@@ -302,7 +302,9 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
     input_bytes = sum(_ceil(alloc_bytes(g, lay)) for lay in p.fixed_inputs.values())
     mem = _Rows(S_, input_bytes * GB) if lazy_mem else [gp.LinExpr(input_bytes * GB) for _ in range(S_)]
 
-    ramp = {run: (_Acc() if lazy_mem else gp.LinExpr()) for run in fold.runs} if fold is not None else {}
+    ramp = ({(run, m): (_Acc() if lazy_mem else gp.LinExpr()) for run in fold.runs for m in range(len(run.parts))}
+            if fold is not None else {})
+    priced_ranges = list(_runs([s for s in range(S_) if priced[s]]))
 
     def put(a, b, term, sign=1.0):
         """term in the memory rows of segments a..b"""
@@ -334,15 +336,42 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
         if a == 0 and b == S_ - 1:
             put(a, b, term * run.stands_for, sign)
             return
+        if len(run.parts) > 1:
+            stood_lives(run, a, b, term, sign)
+            return
         put(a, b, term, sign)
         if b == S_ - 1:
             put(run.after, b, term * (run.stands_for - 1), sign)
         else:
-            put(0, run.segments(1).stop - 1, term * (run.stands_for - 1), sign)
+            put(0, run.segments(1)[-1], term * (run.stands_for - 1), sign)
         if (sign > 0) == (b == S_ - 1):
-            ramp[run] += term
+            ramp[run, 0] += term
         else:
-            ramp[run] -= term
+            ramp[run, 0] -= term
+
+    def stood_lives(run, a, b, term, sign):
+        """span() of an object of the representative block of a run of several parts: its own life, and in every
+        priced segment that of each block stood for (the object d blocks on lives from a, to b, d blocks on in their
+        parts); the rows of a block stood for are the representative's plus, per block of distance, the change one
+        block on makes to how many of the objects of all blocks live there, in each part"""
+        def life(d):
+            lo = run.move(a, d) if a > 0 else 0
+            hi = run.move(b, d) if b < S_ - 1 else S_ - 1
+            return (lo if lo is not None else a), (hi if hi is not None else b)
+        put(a, b, term, sign)
+        for d in range(1, run.count - 2):
+            lo, hi = life(d)
+            for x, y in priced_ranges:
+                x, y = max(x, lo), min(y, hi)
+                if x <= y:
+                    put(x, y, term, sign)
+        lives = [life(d) for d in range(-1, run.count - 1)]
+        for m, (start, _, step) in enumerate(run.parts):
+            s1 = start + step                          # (the first segment of the representative's part m)
+            s2 = run.move(s1, 1)
+            change = sum(lo <= s2 <= hi for lo, hi in lives) - sum(lo <= s1 <= hi for lo, hi in lives)
+            if change:
+                ramp[run, m] += change * sign * term
 
     def spans_of(segments, term, home=None):
         for a, b in _runs(segments):
@@ -432,6 +461,11 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
             mem[c.seg] += c.mem * GB * x[i]                  # a serial op's staging buffers
         for s, b in op_scratch(c.frag, S_).items():          # a library leaf's declared work / merge scratch
             mem[s] += b * GB * x[i]
+    fz = getattr(p, "fusion", None)
+    fused_vars = None
+    if fz is not None:
+        from autokernel.search.fusion import add_rows
+        fused_vars = add_rows(fz, p, m, x, comp, GRB, gp, US)
     scratch = [(i, serial_scratch(c.frag)) for i, c in enumerate(p.cands) if c.frag is not None and c.frag.steps is not None]
     for space in ("local", "symm", "flags"):
         if any(b[space] for _, b in scratch):
@@ -880,7 +914,9 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
             m.addConstr(mem[s] <= p.mem_cap * GB, name=f"mem[{s}]")
             role = fold.role(s) if fold is not None else None
             if role is not None:           # the last block the representative stands for: the run's whole ramp
-                m.addConstr(mem[s] + (role[0].stands_for - 1) * ramp[role[0]] <= p.mem_cap * GB, name=f"mem_end[{s}]")
+                part = role[0].at(s)[1]
+                m.addConstr(mem[s] + (role[0].stands_for - 1) * ramp[role[0], part] <= p.mem_cap * GB,
+                            name=f"mem_end[{s}]")
     # x[ci] + y[xi] <= 1 for every waiting candidate and NCCL transfer of one segment; a larger segment through one
     # variable w: x[ci] <= w, y[xi] + w <= 1 (the same feasible plans and LP relaxation, |cs| + |xs| rows for |cs| x |xs|)
     p.slot_rows = 0
@@ -962,6 +998,16 @@ def solve(p, time_limit=120.0, verbose=False, gap=1e-4, mem_model=MEM_MODEL, poo
             sol["prefetch"] = [key for key, v in prefetch_vars.items() if v.Xn > 0.5]
             sol["hbm"] = [value(e) / US for e in hbm]
         sol["programs"] = [j for j, pc in enumerate(getattr(p, "programs", ())) if x[pc.candidate].Xn > 0.5]
+        if fused_vars is not None:
+            # a proposal round (search/fusion.py): the fused edges, each with its roofline saving; the solution is
+            # not a plan (its fused kernels are not built yet), so it is neither assembled nor replayed
+            sol["fused_edges"] = {}
+            for (e, lay), v in fused_vars["f"].items():
+                if v.Xn > 0.5:
+                    sol["fused_edges"][e] = sol["fused_edges"].get(e, 0.0) + fz.options[e][lay][0] / fz.bandwidth
+            if best is None:
+                best, p.solved = sol, p
+            continue
         whole = p                                      # the problem the solution's indices are of
         if fold is not None:
             from autokernel.search.fold import expand

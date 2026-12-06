@@ -62,15 +62,17 @@ class Structure:
     secs: float
 
 
-def structure(g, input_layouts=None, output_layouts=None):
-    """What build prices, before any price: the graph over the e-graph's rewrites, its repeated structure, every convex
-    fusion window in its class of occurrences, and the fold of the equivalent blocks."""
+def structure(g, input_layouts=None, output_layouts=None, fused=()):
+    """What build prices, before any price: the graph over the e-graph's rewrites, its repeated structure, and the
+    windows in their classes of occurrences -- one per op, plus the fused windows (op names) earlier proposal rounds
+    formed (search/fusion.search)."""
     from autokernel.mesh.extract import _bind_output_aliases, expand as extract
     from autokernel.mesh.ir import replicated
     from autokernel.search import fold
+    from autokernel.search.boundary import _exported, _n_dots, _window
     from autokernel.search.repeated import RepeatedGraph
-    from autokernel.search.space import D_MAX, MAX_WINDOW_DOTS, MAX_WINDOW_OPS
-    from autokernel.search.windows import convex_windows
+    from autokernel.search.space import D_MAX, MAX_WINDOW_DOTS
+    from autokernel.search.windows import single_op_windows
     t0 = time.time()
     g = _bind_output_aliases(extract(g), output_layouts)
     seq = order(g)
@@ -79,7 +81,11 @@ def structure(g, input_layouts=None, output_layouts=None):
     if not clusters.region_maps:
         clusters = None
     src = Sources(g, fixed, domain=clusters.tilings if clusters is not None else None)
-    ws = convex_windows(g, seq, max_ops=MAX_WINDOW_OPS, max_dots=MAX_WINDOW_DOTS)
+    # fusion is decided per edge (search/fusion.py): a window per op, plus the windows proposal rounds formed
+    ws = single_op_windows(g, seq, max_dots=MAX_WINDOW_DOTS)
+    for names in fused:
+        ops = [g.op_by_name(n) for n in names]
+        ws.append(_window(g, ops, _exported(g, tuple(names)), sum(_n_dots(g, op) for op in ops)))
     groups = list(clusters.windows(ws, src)) if clusters is not None else [[(w, {})] for w in ws]
     folded, notes = None, []
     if clusters is not None:
@@ -88,7 +94,7 @@ def structure(g, input_layouts=None, output_layouts=None):
     return Structure(g, seq, fixed, clusters, src, ws, groups, folded, notes, time.time() - t0)
 
 
-def build(g, m, tab, input_layouts=None, output_layouts=None, mem_cap=float("inf"), verbose=False):
+def build(g, m, tab, input_layouts=None, output_layouts=None, mem_cap=float("inf"), verbose=False, fused=()):
     """The problem of graph g on machine m over the whole space (search/space.py): the graph-level rewrites of the
     e-graph, every contraction-free convex fusion window priced by the general kernel generator with its kernel-level
     rewrite variants, the per-op library candidates and transfer realizations, and subgraph clustering of the repeated
@@ -96,15 +102,16 @@ def build(g, m, tab, input_layouts=None, output_layouts=None, mem_cap=float("inf
     library price is pruned (sound only without a cap)."""
     t_start = time.time()
     from autokernel.mesh.ir import Illegal, Unsupported
-    if len(g.mesh.dims) != 1 or any(op.phase != "fwd" for op in g.ops):
-        raise Unsupported("the search covers inference graphs on one-dimensional meshes: subgraph clustering "
-                          "(search/repeated.py) covers no other")
+    if len(g.mesh.dims) != 1:
+        raise Unsupported("the search covers one-dimensional meshes: subgraph clustering (search/repeated.py) covers "
+                          "no other")
     gen = GenProvider(m)
-    parts = structure(g, input_layouts, output_layouts)
+    parts = structure(g, input_layouts, output_layouts, fused)
     g, seq, clusters, fold = parts.g, parts.seq, parts.clusters, parts.fold
     if verbose:
         for run in (fold.runs if fold is not None else ()):
-            print(f"fold: {run.count} blocks of {run.period} segments from segment {run.start}, the second priced for "
+            print(f"fold: {run.count} blocks of {run.period} segments from segment {run.start} in parts "
+                  f"{[(start, length, step) for start, length, step in run.parts]}, halo {run.halo}, the second priced for "
                   f"{run.stands_for}; {sum(map(fold.built, range(len(seq))))} of {len(seq)} segments built")
         for note in parts.notes:
             print("fold:", note)
@@ -122,6 +129,14 @@ def build(g, m, tab, input_layouts=None, output_layouts=None, mem_cap=float("inf
         # AK_PRICE_WORKERS processes share, and the candidates are appended in the enumeration order either way
         raw = []                                        # ("cand", Cand) | ("gen", w, tl, seg, k)
         for group in parts.groups:
+            if fold is not None and not all(fold.built(pos[o]) for o in group[0][0].ops):
+                # a class whose first window lies in a block the representative stands for: another of its windows
+                # in a built block leads it (its own twin in the representative's block stands for it), else none
+                lead = next((occ for occ, _ in group if all(fold.built(pos[o]) for o in occ.ops)), None)
+                if lead is None:
+                    continue
+                group = [(lead, {})] + [(occ, clusters.binding(lead.ops, occ.ops)) for occ, _ in group
+                                        if occ is not lead]
             w = group[0][0]
             seg = pos[window_anchor(g, w.ops, seq)]
             for tl in joint_tilings(g, w, domain=domain):
@@ -138,7 +153,8 @@ def build(g, m, tab, input_layouts=None, output_layouts=None, mem_cap=float("inf
                 jobs.append(r)
                 continue
             lb, ref = next(bounds)
-            if mem_cap == float("inf") and lb >= ref:
+            # (a window of one op is kept: it is the unit fusion edges join, search/fusion.py)
+            if mem_cap == float("inf") and lb >= ref and len(r[1].ops) > 1:
                 st.pruned_lb += 1
                 continue
             jobs.append(r + (lb, ref))
@@ -196,6 +212,10 @@ def build(g, m, tab, input_layouts=None, output_layouts=None, mem_cap=float("inf
             print(st.describe())
     p = P4.build(g, m, tab, mem_cap=mem_cap, input_layouts=input_layouts, output_layouts=output_layouts,
                  extra_candidates=extra, extra_xfer=lamport_ag_xfers, repeated=clusters, fold=fold)
+    from autokernel.search import fusion
+    p.fusion = fusion.plan(g, p, gen, m)
+    if verbose:
+        print("fusion:", p.fusion.stats)
     st.secs_build = time.time() - t_start
     p.search_stats = st
     p.gamma_at = _class_gamma(g, m, p)

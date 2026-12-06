@@ -8,6 +8,26 @@ from autokernel.kernel.expr import (Binary, Concat, Mask, Reduce, Restrict, Tens
                                    mul_chain, mul_factors, rebuild, struct_key, walk)
 
 
+def _axes_in(roots):
+    """every axis name an expression uses (free or bound): the free axes of all its subexpressions"""
+    cache = {}
+    return {a for node in walk(list(roots)) for a in axes_of(node, cache)}
+
+
+def _fresh_name(namespace, axis, sizes, origins, taken):
+    """a new binder for `axis`, named by the rewrite (namespace), the axis it stands for and the first index whose name
+    the rewritten expression does not use (taken) -- the same name for the same binder of isomorphic regions, which
+    subgraph clustering compares by name.  The name determines the axis it stands for, so another region's binder of
+    that name stands for the same axis (one size, one origin): binders are local to their expressions"""
+    origin = origins.get(axis, axis)
+    name = next(n for n in (f"_{namespace}_{origin}_{k}" for k in itertools.count()) if n not in taken)
+    if sizes.get(name, sizes[axis]) != sizes[axis]:
+        raise ValueError(f"binder {name} of {axis} ({sizes[axis]}) has another size ({sizes[name]})")
+    taken.add(name)
+    sizes[name], origins[name] = sizes[axis], origin
+    return name
+
+
 @dataclass(frozen=True)
 class SP:
     factors: tuple
@@ -37,13 +57,10 @@ def to_sp(root, sizes, namespace="r"):
 
     collect(root)
     free = axes_of(root)
+    taken = _axes_in([root])
 
     def fresh(axis):
-        name = f"_{namespace}_{next(serial)}"
-        while name in sizes:
-            name = f"_{namespace}_{next(serial)}"
-        sizes[name], origins[name] = sizes[axis], origins.get(axis, axis)
-        return name
+        return _fresh_name(namespace, axis, sizes, origins, taken)
 
     memo = {}
 
@@ -115,14 +132,10 @@ def is_static(g, root):
 
 def direct_sum(g, root, sizes, origins, namespace):
     """R2: rewrite contractions and complete partitions of direct-sum axes."""
-    serial = itertools.count()
+    taken = _axes_in([root])
 
     def fresh(part):
-        name = f"_{namespace}_{next(serial)}"
-        while name in sizes:
-            name = f"_{namespace}_{next(serial)}"
-        sizes[name], origins[name] = sizes[part], origins.get(part, part)
-        return name
+        return _fresh_name(namespace, part, sizes, origins, taken)
 
     def restrict(node, axis, part, offset):
         if axis not in axes_of(node):
@@ -392,7 +405,8 @@ def _rename_free_many(roots, mapping, sizes, origins, namespace, avoid=()):
         return roots
     if len({mapping.get(a, a) for a in free}) != len(free):
         raise ValueError("tensor read identifies distinct free axes")
-    memo, renamed, serial, free_cache = {}, {}, itertools.count(), {}
+    memo, renamed, free_cache = {}, {}, {}
+    taken = _axes_in(roots) | set(avoid) | set(mapping.values())
 
     def binder(axis, ren, reserved=()):
         local = {a: b for a, b in ren.items() if a != axis}
@@ -400,11 +414,7 @@ def _rename_free_many(roots, mapping, sizes, origins, namespace, avoid=()):
         if axis in local.values() or axis in avoid or axis in reserved:
             scope = (axis, tuple(sorted(local.items())))
             if scope not in renamed:
-                name = f"_{namespace}_{next(serial)}"
-                while name in sizes:
-                    name = f"_{namespace}_{next(serial)}"
-                sizes[name], origins[name] = sizes[axis], origins.get(axis, axis)
-                renamed[scope] = name
+                renamed[scope] = _fresh_name(namespace, axis, sizes, origins, taken)
             name = renamed[scope]
         return name, {**local, axis: name}
 
