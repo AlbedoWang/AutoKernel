@@ -1,0 +1,19 @@
+e-graph {'classes': 1651, 'made': 922, 'need': 729, 'nodes': 37211, 'fetch_nodes': 33829, 'hold_nodes': 2218, 'leaf_nodes': 90, 'op_nodes': 1074, 'child_rows': 37736}
+ilp {'vars': 37211, 'rows': 37762, 'objective': 15028288.0, 'chosen': 33}
+check ok True {'X1': 2.4044722274851746e-16} family None
+  N_e47a9a097d4f65b4: u:s
+  einsum38: u:gate_proj_weight0,s
+  einsum40: u:gate_proj_weight0,s
+  einsum42: u:gate_proj_weight0,s
+  elementwise29: u:s
+  elementwise33: u:s
+  elementwise34: u:s
+  elementwise35: u:s
+  elementwise36: u:s
+  elementwise37: u:s
+  elementwise39: u:gate_proj_weight0,s
+  elementwise41: u:gate_proj_weight0,s
+  elementwise43: u:s
+  move E_000050_05892dcffc all-gather over u
+  move E_000058_c1d64fc1aa reduce-scatter over u
+wall 31.58 s, maxrss 2074028 KB

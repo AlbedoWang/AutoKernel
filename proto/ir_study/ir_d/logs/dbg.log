@@ -1,0 +1,82 @@
+program mercury on (('a', 2), ('b', 4))
+  loop (('t0', 2), ('t1', 2)): attention26
+  elementwise0: s=[a:2 b.1:2 b.0:2]
+  elementwise1: s=[a:2 b.1:2 b.0:2]
+  rowwise2: s=[a:2 b.1:2 b.0:2]
+  elementwise3: s=[a:2 b.1:2 b.0:2]
+  elementwise4: s=[a:2 b.1:2 b.0:2]
+  elementwise5: s=[a:2 b.1:2 b.0:2]
+  elementwise6: s=[a:2 b.1:2 b.0:2]
+  elementwise7: s=[a:2 b.1:2 b.0:2]
+  elementwise8: s=[a:2 b.1:2 b.0:2]
+  einsum9: s=[a:2 b.1:2 b.0:2]
+  einsum10: s=[a:2 b.1:2 b.0:2]
+  einsum11: s=[a:2 b.1:2 b.0:2]
+  elementwise12: s=[a:2 b.1:2 b.0:2]
+  elementwise13: s=[a:2 b.1:2 b.0:2]
+  elementwise14: s=[a:2 b.1:2 b.0:2]
+  elementwise15: s=[a:2 b.1:2 b.0:2]
+  elementwise16: s=[a:2 b.1:2 b.0:2]
+  elementwise17: s=[a:2 b.1:2 b.0:2]
+  elementwise18: s=[a:2 b.1:2 b.0:2]
+  elementwise19: s=[a:2 b.1:2 b.0:2]
+  elementwise20: s=[a:2 b.1:2 b.0:2]
+  elementwise21: s=[a:2 b.1:2 b.0:2]
+  elementwise22: s=[a:2 b.1:2 b.0:2]
+  elementwise23: s=[a:2 b.1:2 b.0:2]
+  elementwise24: s=[a:2 b.1:2 b.0:2]
+  elementwise25: s=[a:2 b.1:2 b.0:2]
+  einsum27: s=[a:2 b.1:2 b.0:2]
+  elementwise28: s=[a:2 b.1:2 b.0:2]
+  attention26: k_proj_weight00=[a:2 b.1:2] s=[t0~b.1:2 t1~b.0:2] s_k=[b.0:2]
+  via ('E_000025_6c96e97e24', 'attention26'): hoist
+  via E_000033_3be83ed69a: chain
+  via E_000034_2874772cb5: chain
+ERR E_000033_3be83ed69aBox(ranges=(('s', ((0, 32),)),)): no partial pieces holding all of it to reduce for dev 0
+Compute(dev=0, op='attention26', region=Box(ranges=(('k_proj_weight00', ((0, 2),)), ('s', ((0, 64),)), ('s_k', ((0, 128),)))), step=16, kernel='k27')
+Compute(dev=2, op='attention26', region=Box(ranges=(('k_proj_weight00', ((2, 4),)), ('s', ((128, 192),)), ('s_k', ((0, 128),)))), step=16, kernel='k27')
+Compute(dev=3, op='attention26', region=Box(ranges=(('k_proj_weight00', ((2, 4),)), ('s', ((192, 256),)), ('s_k', ((128, 256),)))), step=16, kernel='k27')
+Compute(dev=4, op='attention26', region=Box(ranges=(('k_proj_weight00', ((4, 6),)), ('s', ((0, 64),)), ('s_k', ((0, 128),)))), step=16, kernel='k27')
+Compute(dev=6, op='attention26', region=Box(ranges=(('k_proj_weight00', ((6, 8),)), ('s', ((128, 192),)), ('s_k', ((0, 128),)))), step=16, kernel='k27')
+Compute(dev=7, op='attention26', region=Box(ranges=(('k_proj_weight00', ((6, 8),)), ('s', ((192, 256),)), ('s_k', ((128, 256),)))), step=16, kernel='k27')
+Merge(dev=0, tensor='E_000033_3be83ed69a', box=Box(ranges=(('k_proj_weight00', ((0, 2),)), ('s', ((0, 64),)))), step=17, kernel='k28')
+Move(tensor='E_000033_3be83ed69a', box=Box(ranges=(('k_proj_weight00', ((2, 4),)), ('s', ((128, 192),)))), src=2, dst=3, step=17, via='p2p', coverage=Box(ranges=(('s_k', ((0, 128),)),)))
+Move(tensor='E_000033_3be83ed69a', box=Box(ranges=(('k_proj_weight00', ((2, 4),)), ('s', ((192, 256),)))), src=3, dst=2, step=17, via='p2p', coverage=Box(ranges=(('s_k', ((128, 256),)),)))
+Merge(dev=4, tensor='E_000033_3be83ed69a', box=Box(ranges=(('k_proj_weight00', ((4, 6),)), ('s', ((0, 64),)))), step=17, kernel='k28')
+Move(tensor='E_000033_3be83ed69a', box=Box(ranges=(('k_proj_weight00', ((6, 8),)), ('s', ((128, 192),)))), src=6, dst=7, step=17, via='p2p', coverage=Box(ranges=(('s_k', ((0, 128),)),)))
+Move(tensor='E_000033_3be83ed69a', box=Box(ranges=(('k_proj_weight00', ((6, 8),)), ('s', ((192, 256),)))), src=7, dst=6, step=17, via='p2p', coverage=Box(ranges=(('s_k', ((128, 256),)),)))
+Compute(dev=0, op='attention26', region=Box(ranges=(('k_proj_weight00', ((0, 2),)), ('s', ((64, 128),)), ('s_k', ((0, 128),)))), step=17, kernel='k30')
+Compute(dev=2, op='attention26', region=Box(ranges=(('k_proj_weight00', ((2, 4),)), ('s', ((192, 256),)), ('s_k', ((0, 128),)))), step=17, kernel='k28')
+Compute(dev=3, op='attention26', region=Box(ranges=(('k_proj_weight00', ((2, 4),)), ('s', ((128, 192),)), ('s_k', ((128, 256),)))), step=17, kernel='k28')
+Compute(dev=4, op='attention26', region=Box(ranges=(('k_proj_weight00', ((4, 6),)), ('s', ((64, 128),)), ('s_k', ((0, 128),)))), step=17, kernel='k30')
+Compute(dev=6, op='attention26', region=Box(ranges=(('k_proj_weight00', ((6, 8),)), ('s', ((192, 256),)), ('s_k', ((0, 128),)))), step=17, kernel='k28')
+Compute(dev=7, op='attention26', region=Box(ranges=(('k_proj_weight00', ((6, 8),)), ('s', ((128, 192),)), ('s_k', ((128, 256),)))), step=17, kernel='k28')
+Merge(dev=0, tensor='E_000033_3be83ed69a', box=Box(ranges=(('k_proj_weight00', ((0, 2),)), ('s', ((64, 128),)))), step=18, kernel='k31')
+Merge(dev=2, tensor='E_000033_3be83ed69a', box=Box(ranges=(('k_proj_weight00', ((2, 4),)), ('s', ((192, 256),)))), step=18, kernel='k29')
+Merge(dev=3, tensor='E_000033_3be83ed69a', box=Box(ranges=(('k_proj_weight00', ((2, 4),)), ('s', ((128, 192),)))), step=18, kernel='k29')
+Merge(dev=4, tensor='E_000033_3be83ed69a', box=Box(ranges=(('k_proj_weight00', ((4, 6),)), ('s', ((64, 128),)))), step=18, kernel='k31')
+Merge(dev=6, tensor='E_000033_3be83ed69a', box=Box(ranges=(('k_proj_weight00', ((6, 8),)), ('s', ((192, 256),)))), step=18, kernel='k29')
+Merge(dev=7, tensor='E_000033_3be83ed69a', box=Box(ranges=(('k_proj_weight00', ((6, 8),)), ('s', ((128, 192),)))), step=18, kernel='k29')
+Compute(dev=0, op='attention26', region=Box(ranges=(('k_proj_weight00', ((0, 2),)), ('s', ((128, 192),)), ('s_k', ((0, 128),)))), step=18, kernel='k33')
+Compute(dev=1, op='attention26', region=Box(ranges=(('k_proj_weight00', ((0, 2),)), ('s', ((192, 256),)), ('s_k', ((128, 256),)))), step=16, kernel='k27')
+Compute(dev=2, op='attention26', region=Box(ranges=(('k_proj_weight00', ((2, 4),)), ('s', ((0, 64),)), ('s_k', ((0, 128),)))), step=18, kernel='k31')
+Compute(dev=4, op='attention26', region=Box(ranges=(('k_proj_weight00', ((4, 6),)), ('s', ((128, 192),)), ('s_k', ((0, 128),)))), step=18, kernel='k33')
+Compute(dev=5, op='attention26', region=Box(ranges=(('k_proj_weight00', ((4, 6),)), ('s', ((192, 256),)), ('s_k', ((128, 256),)))), step=16, kernel='k27')
+Compute(dev=6, op='attention26', region=Box(ranges=(('k_proj_weight00', ((6, 8),)), ('s', ((0, 64),)), ('s_k', ((0, 128),)))), step=18, kernel='k31')
+Move(tensor='E_000033_3be83ed69a', box=Box(ranges=(('k_proj_weight00', ((0, 2),)), ('s', ((128, 192),)))), src=0, dst=1, step=19, via='p2p', coverage=Box(ranges=(('s_k', ((0, 128),)),)))
+Move(tensor='E_000033_3be83ed69a', box=Box(ranges=(('k_proj_weight00', ((0, 2),)), ('s', ((192, 256),)))), src=1, dst=0, step=17, via='p2p', coverage=Box(ranges=(('s_k', ((128, 256),)),)))
+Merge(dev=2, tensor='E_000033_3be83ed69a', box=Box(ranges=(('k_proj_weight00', ((2, 4),)), ('s', ((0, 64),)))), step=19, kernel='k32')
+Move(tensor='E_000033_3be83ed69a', box=Box(ranges=(('k_proj_weight00', ((4, 6),)), ('s', ((128, 192),)))), src=4, dst=5, step=19, via='p2p', coverage=Box(ranges=(('s_k', ((0, 128),)),)))
+Move(tensor='E_000033_3be83ed69a', box=Box(ranges=(('k_proj_weight00', ((4, 6),)), ('s', ((192, 256),)))), src=5, dst=4, step=17, via='p2p', coverage=Box(ranges=(('s_k', ((128, 256),)),)))
+Merge(dev=6, tensor='E_000033_3be83ed69a', box=Box(ranges=(('k_proj_weight00', ((6, 8),)), ('s', ((0, 64),)))), step=19, kernel='k32')
+Compute(dev=0, op='attention26', region=Box(ranges=(('k_proj_weight00', ((0, 2),)), ('s', ((192, 256),)), ('s_k', ((0, 128),)))), step=19, kernel='k34')
+Compute(dev=1, op='attention26', region=Box(ranges=(('k_proj_weight00', ((0, 2),)), ('s', ((128, 192),)), ('s_k', ((128, 256),)))), step=17, kernel='k28')
+Compute(dev=2, op='attention26', region=Box(ranges=(('k_proj_weight00', ((2, 4),)), ('s', ((64, 128),)), ('s_k', ((0, 128),)))), step=19, kernel='k34')
+Compute(dev=4, op='attention26', region=Box(ranges=(('k_proj_weight00', ((4, 6),)), ('s', ((192, 256),)), ('s_k', ((0, 128),)))), step=19, kernel='k34')
+Compute(dev=5, op='attention26', region=Box(ranges=(('k_proj_weight00', ((4, 6),)), ('s', ((128, 192),)), ('s_k', ((128, 256),)))), step=17, kernel='k28')
+Compute(dev=6, op='attention26', region=Box(ranges=(('k_proj_weight00', ((6, 8),)), ('s', ((64, 128),)), ('s_k', ((0, 128),)))), step=19, kernel='k34')
+Merge(dev=0, tensor='E_000033_3be83ed69a', box=Box(ranges=(('k_proj_weight00', ((0, 2),)), ('s', ((192, 256),)))), step=20, kernel='k35')
+Merge(dev=2, tensor='E_000033_3be83ed69a', box=Box(ranges=(('k_proj_weight00', ((2, 4),)), ('s', ((64, 128),)))), step=20, kernel='k35')
+Merge(dev=4, tensor='E_000033_3be83ed69a', box=Box(ranges=(('k_proj_weight00', ((4, 6),)), ('s', ((192, 256),)))), step=20, kernel='k35')
+Merge(dev=6, tensor='E_000033_3be83ed69a', box=Box(ranges=(('k_proj_weight00', ((6, 8),)), ('s', ((64, 128),)))), step=20, kernel='k35')
+exit 0

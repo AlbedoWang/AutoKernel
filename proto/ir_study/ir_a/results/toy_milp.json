@@ -1,0 +1,16 @@
+{
+ "ops": [
+  "elementwise32",
+  "elementwise33",
+  "elementwise34"
+ ],
+ "classes": {
+  "elementwise32": 4,
+  "elementwise33": 4,
+  "elementwise34": 4
+ },
+ "brute_force": 184,
+ "pool": 184,
+ "vars": 95,
+ "rows": 64
+}

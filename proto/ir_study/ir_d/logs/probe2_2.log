@@ -1,0 +1,53 @@
+OK   C2 ring {'zigzag': True} ring 2.242756565959589e-16 {} perms []
+OK   C2 ring {'carried': True} ring 2.2789706800673703e-16 {}  [(frozenset({'attention26'}), True, False, True)]
+OK   C2 passq {'zigzag': True} passq 2.242756565959589e-16 {} perms []
+OK   C2 agkv {'zigzag': True} agkv 2.1271000749458006e-16 {} perms []
+OK   C2 fsdp+ring {'zigzag': True} fsdp+ring 2.242756565959589e-16 {} perms []
+OK   C2 asynctp {'chunks': 4} asynctp 3.4019677915429814e-16 {}  []
+OK   C2 domino {'chunks': 4} domino 3.418456020101055e-16 {}  []
+OK   C3 asynctp {'chunks': 4} asynctp 3.0055902843564684e-16 {}  []
+OK   C3 domino {'chunks': 4} domino 3.55791983382093e-16 {}  []
+OK   C4 ring|tpsp {'zigzag': True} ring|tpsp 3.0055902843564684e-16 {} perms []
+OK   C4 asynctp|asynctp {'chunks': 4} asynctp|asynctp 3.5694937072889833e-16 {}  []
+OK   C4 domino-layer {'chunks': 4} domino-layer 3.5694937072889833e-16 {}  []
+OK   C4 ring|domino {} ring|domino 3.55791983382093e-16 {}  []
+OK   C4 fsdp+ring|domino {} fsdp+ring|domino 3.55791983382093e-16 {}  []
+OK   C4 domino|domino {} domino|domino 3.5694937072889833e-16 {}  []
+OK   C2 mercury None 2.1271000749458006e-16 {}
+   same signature as catalog's Mercury plan: True
+       attention26: a:k_proj_weight00 b:s_k  loop s shift b
+       move E_000015_6cfdfc5809 all-to-all over ab
+       move E_000025_6c96e97e24 all-to-all over ab
+       move E_000032_7869ead788 all-to-all over ab
+       move E_000033_3be83ed69a all-to-all over ab
+       move E_000033_3be83ed69a partial-rotation over b
+       shared ['mv:E_000033_3be83ed69a:partial-rotation', 'op:attention26']
+OK   C4 mercury None 1.0777384839270438e-16 {}
+       attention26: a:k_proj_weight00 b:s_k  loop s shift b
+       move E_000015_6cfdfc5809 all-to-all over ab
+       move E_000025_6c96e97e24 all-to-all over ab
+       move E_000032_7869ead788 all-to-all over ab
+       move E_000033_3be83ed69a all-to-all over ab
+       move E_000033_3be83ed69a partial-rotation over b
+       shared ['mv:E_000033_3be83ed69a:partial-rotation', 'op:attention26']
+OK   C3 tp-mlp-loop None 3.0055902843564684e-16 {}
+       move E_000058_c1d64fc1aa reduce-scatter over ab
+       shared ['mv:E_000050_05892dcffc:all-gather', 'mv:E_000058_c1d64fc1aa:reduce-scatter', 'op:einsum38', 'op:einsum40', 'op:einsum42', 'op:elementwise39', 'op:elementwise41']
+OK   C3 fsdp-stream-mlp None 0.0 {}
+       shared ['mv:layer_mlp_down_proj_weight:all-gather', 'mv:layer_mlp_gate_proj_weight:all-gather', 'mv:layer_mlp_up_proj_weight:all-gather', 'op:einsum38', 'op:einsum40', 'op:einsum42', 'op:elementwise39', 'op:elementwise41']
+OK   C4 tp-mlp-loop None 3.0055902843564684e-16 {}
+       attention26: a:k_proj_weight00 b:k_proj_weight00
+       move E_000015_6cfdfc5809 all-to-all over ab
+       move E_000025_6c96e97e24 all-to-all over ab
+       move E_000032_7869ead788 all-to-all over ab
+       move E_000033_3be83ed69a all-to-all over ab
+       move E_000058_c1d64fc1aa reduce-scatter over ab
+       shared ['mv:E_000050_05892dcffc:all-gather', 'mv:E_000058_c1d64fc1aa:reduce-scatter', 'op:einsum38', 'op:einsum40', 'op:einsum42', 'op:elementwise39', 'op:elementwise41']
+OK   C4 fsdp-stream-mlp None 6.011180568712937e-17 {}
+       attention26: a:k_proj_weight00 b:k_proj_weight00
+       move E_000015_6cfdfc5809 all-to-all over ab
+       move E_000025_6c96e97e24 all-to-all over ab
+       move E_000032_7869ead788 all-to-all over ab
+       move E_000033_3be83ed69a all-to-all over ab
+       shared ['mv:layer_mlp_down_proj_weight:all-gather', 'mv:layer_mlp_gate_proj_weight:all-gather', 'mv:layer_mlp_up_proj_weight:all-gather', 'op:einsum38', 'op:einsum40', 'op:einsum42', 'op:elementwise39', 'op:elementwise41']
+exit 0

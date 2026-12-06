@@ -1,0 +1,18 @@
+============================= test session starts ==============================
+platform linux -- Python 3.11.14, pytest-9.2.0, pluggy-1.7.0 -- /home/kaijian/ak_solve_env/bin/python
+rootdir: /home/kaijian/aksolve/ir-study-20261206/ir_a/source
+configfile: pytest.ini
+plugins: anyio-4.16.0, xdist-3.8.0
+created: 3/3 workers
+3 workers [3 items]
+
+scheduling tests via LoadScheduling
+
+proto/ir_study/ir_a/test_programs.py::test_mlp_compositions[mesh1] 
+proto/ir_study/ir_a/test_programs.py::test_mlp_compositions[mesh2] 
+proto/ir_study/ir_a/test_programs.py::test_mlp_compositions[mesh0] 
+[gw2] [ 33%] PASSED proto/ir_study/ir_a/test_programs.py::test_mlp_compositions[mesh2] 
+[gw0] [ 66%] PASSED proto/ir_study/ir_a/test_programs.py::test_mlp_compositions[mesh0] 
+[gw1] [100%] PASSED proto/ir_study/ir_a/test_programs.py::test_mlp_compositions[mesh1] 
+
+============================== 3 passed in 6.12s ===============================

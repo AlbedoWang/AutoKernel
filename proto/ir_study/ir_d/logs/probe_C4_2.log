@@ -1,0 +1,77 @@
+OK   ulysses|sp {} family ulysses|sp err 6.011180568712937e-17 {} 5.9s
+OK   ulysses|fsdp {} family ulysses|fsdp err 6.011180568712937e-17 {} 0.9s
+OK   ulysses|tpsp {} family ulysses|tpsp err 3.0055902843564684e-16 {} 0.8s
+OK   ulysses|asynctp {} family ulysses|asynctp err 3.0055902843564684e-16 {} 1.0s
+OK   ulysses|domino {} family ulysses|domino err 3.55791983382093e-16 {} 0.9s
+OK   fsdp+ulysses|sp {} family fsdp+ulysses|sp err 6.011180568712937e-17 {} 0.9s
+OK   fsdp+ulysses|fsdp {} family fsdp+ulysses|fsdp err 6.011180568712937e-17 {} 0.9s
+OK   fsdp+ulysses|tpsp {} family fsdp+ulysses|tpsp err 3.0055902843564684e-16 {} 0.9s
+OK   fsdp+ulysses|asynctp {} family fsdp+ulysses|asynctp err 3.0055902843564684e-16 {} 0.9s
+OK   fsdp+ulysses|domino {} family fsdp+ulysses|domino err 3.55791983382093e-16 {} 1.0s
+OK   ring|sp {} family ring|sp err 1.0777384839270438e-16 {} 0.9s
+OK   ring|fsdp {} family ring|fsdp err 1.0777384839270438e-16 {} 0.9s
+OK   ring|tpsp {} family ring|tpsp err 3.0055902843564684e-16 {} 0.9s
+OK   ring|asynctp {} family ring|asynctp err 3.0055902843564684e-16 {} 0.9s
+OK   ring|domino {} family ring|domino err 3.55791983382093e-16 {} 0.9s
+OK   fsdp+ring|sp {} family fsdp+ring|sp err 1.0777384839270438e-16 {} 1.1s
+OK   fsdp+ring|fsdp {} family fsdp+ring|fsdp err 1.0777384839270438e-16 {} 1.0s
+OK   fsdp+ring|tpsp {} family fsdp+ring|tpsp err 3.0055902843564684e-16 {} 0.9s
+OK   fsdp+ring|asynctp {} family fsdp+ring|asynctp err 3.0055902843564684e-16 {} 0.9s
+OK   fsdp+ring|domino {} family fsdp+ring|domino err 3.55791983382093e-16 {} 1.0s
+OK   agkv|sp {} family agkv|sp err 6.011180568712937e-17 {} 0.8s
+OK   agkv|fsdp {} family agkv|fsdp err 6.011180568712937e-17 {} 1.0s
+OK   agkv|tpsp {} family agkv|tpsp err 3.0055902843564684e-16 {} 0.8s
+OK   agkv|asynctp {} family agkv|asynctp err 3.0055902843564684e-16 {} 0.8s
+OK   agkv|domino {} family agkv|domino err 3.55791983382093e-16 {} 0.8s
+OK   fsdp+agkv|sp {} family fsdp+agkv|sp err 6.011180568712937e-17 {} 0.8s
+OK   fsdp+agkv|fsdp {} family fsdp+agkv|fsdp err 6.011180568712937e-17 {} 0.8s
+OK   fsdp+agkv|tpsp {} family fsdp+agkv|tpsp err 3.0055902843564684e-16 {} 0.8s
+OK   fsdp+agkv|asynctp {} family fsdp+agkv|asynctp err 3.0055902843564684e-16 {} 1.0s
+OK   fsdp+agkv|domino {} family fsdp+agkv|domino err 3.55791983382093e-16 {} 0.9s
+OK   passq|sp {} family passq|sp err 1.0777384839270438e-16 {} 0.9s
+OK   passq|fsdp {} family passq|fsdp err 1.0777384839270438e-16 {} 0.9s
+OK   passq|tpsp {} family passq|tpsp err 3.0055902843564684e-16 {} 0.9s
+OK   passq|asynctp {} family passq|asynctp err 3.0055902843564684e-16 {} 0.9s
+OK   passq|domino {} family passq|domino err 3.55791983382093e-16 {} 1.1s
+OK   fsdp+passq|sp {} family fsdp+passq|sp err 1.0777384839270438e-16 {} 0.9s
+OK   fsdp+passq|fsdp {} family fsdp+passq|fsdp err 1.0777384839270438e-16 {} 1.0s
+OK   fsdp+passq|tpsp {} family fsdp+passq|tpsp err 3.0055902843564684e-16 {} 0.9s
+OK   fsdp+passq|asynctp {} family fsdp+passq|asynctp err 3.0055902843564684e-16 {} 1.0s
+OK   fsdp+passq|domino {} family fsdp+passq|domino err 3.55791983382093e-16 {} 1.1s
+OK   usp|sp {'head_dim': 'a'} family usp|sp err 1.2022361137425873e-16 {} 1.0s
+OK   usp|sp {'head_dim': 'b'} family usp|sp err 1.0777384839270438e-16 {} 0.9s
+OK   usp|fsdp {'head_dim': 'a'} family usp|fsdp err 1.2022361137425873e-16 {} 1.1s
+OK   usp|fsdp {'head_dim': 'b'} family usp|fsdp err 1.0777384839270438e-16 {} 0.9s
+OK   usp|tpsp {'head_dim': 'a'} family usp|tpsp err 3.0055902843564684e-16 {} 1.0s
+OK   usp|tpsp {'head_dim': 'b'} family usp|tpsp err 3.0055902843564684e-16 {} 0.9s
+OK   usp|asynctp {'head_dim': 'a'} family usp|asynctp err 3.0055902843564684e-16 {} 1.1s
+OK   usp|asynctp {'head_dim': 'b'} family usp|asynctp err 3.0055902843564684e-16 {} 0.9s
+OK   usp|domino {'head_dim': 'a'} family usp|domino err 3.55791983382093e-16 {} 1.2s
+OK   usp|domino {'head_dim': 'b'} family usp|domino err 3.55791983382093e-16 {} 0.9s
+OK   fsdp+usp|sp {'head_dim': 'a'} family fsdp+usp|sp err 1.2022361137425873e-16 {} 1.1s
+OK   fsdp+usp|sp {'head_dim': 'b'} family fsdp+usp|sp err 1.0777384839270438e-16 {} 0.9s
+OK   fsdp+usp|fsdp {'head_dim': 'a'} family fsdp+usp|fsdp err 1.2022361137425873e-16 {} 1.1s
+OK   fsdp+usp|fsdp {'head_dim': 'b'} family fsdp+usp|fsdp err 1.0777384839270438e-16 {} 1.0s
+OK   fsdp+usp|tpsp {'head_dim': 'a'} family fsdp+usp|tpsp err 3.0055902843564684e-16 {} 1.3s
+OK   fsdp+usp|tpsp {'head_dim': 'b'} family fsdp+usp|tpsp err 3.0055902843564684e-16 {} 0.9s
+OK   fsdp+usp|asynctp {'head_dim': 'a'} family fsdp+usp|asynctp err 3.0055902843564684e-16 {} 1.1s
+OK   fsdp+usp|asynctp {'head_dim': 'b'} family fsdp+usp|asynctp err 3.0055902843564684e-16 {} 0.9s
+OK   fsdp+usp|domino {'head_dim': 'a'} family fsdp+usp|domino err 3.55791983382093e-16 {} 1.1s
+OK   fsdp+usp|domino {'head_dim': 'b'} family fsdp+usp|domino err 3.55791983382093e-16 {} 1.1s
+OK   tpsp|sp {} family tpsp|sp err 1.2022361137425873e-16 {} 0.8s
+OK   tpsp|fsdp {} family tpsp|fsdp err 1.2022361137425873e-16 {} 0.8s
+OK   tpsp|tpsp {} family tpsp|tpsp err 3.5694937072889833e-16 {} 0.8s
+OK   tpsp|asynctp {} family tpsp|asynctp err 3.5694937072889833e-16 {} 0.8s
+OK   tpsp|domino {} family tpsp|domino err 3.5694937072889833e-16 {} 0.9s
+OK   asynctp|sp {} family asynctp|sp err 1.2022361137425873e-16 {} 0.9s
+OK   asynctp|fsdp {} family asynctp|fsdp err 1.2022361137425873e-16 {} 1.0s
+OK   asynctp|tpsp {} family asynctp|tpsp err 3.5694937072889833e-16 {} 0.8s
+OK   asynctp|asynctp {} family asynctp|asynctp err 3.5694937072889833e-16 {} 0.8s
+OK   asynctp|domino {} family asynctp|domino err 3.5694937072889833e-16 {} 0.9s
+OK   domino|sp {} family domino|sp err 1.2022361137425873e-16 {} 0.9s
+OK   domino|fsdp {} family domino|fsdp err 1.2022361137425873e-16 {} 1.1s
+OK   domino|tpsp {} family domino|tpsp err 3.5694937072889833e-16 {} 0.9s
+OK   domino|asynctp {} family domino|asynctp err 3.5694937072889833e-16 {} 0.9s
+OK   domino|domino {} family domino|domino err 3.5694937072889833e-16 {} 0.9s
+OK   domino-layer {} family domino-layer err 3.5694937072889833e-16 {} 0.9s
+exit 0

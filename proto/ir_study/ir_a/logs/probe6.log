@@ -1,0 +1,54 @@
+Sched(split=(('s', (4,)), ('s_k', (2,))), mesh=(('u', (('s_k', 0), ('s', 0))),), time=(), shift=())
+EXC einsum27 on 1 at None: E_000033_3be83ed69aBox(ranges=(('s', ((32, 64),)),)) not present
+Compute(dev=0, op='attention26', region=Box(ranges=(('s', ((0, 64),)), ('s_k', ((0, 64),)))), step=27, kernel='k27')
+Merge(dev=0, tensor='E_000033_3be83ed69a', box=Box(ranges=(('s', ((0, 64),)),)), step=27, kernel='k27')
+Compute(dev=1, op='attention26', region=Box(ranges=(('s', ((64, 128),)), ('s_k', ((0, 128),)))), step=27, kernel='k27')
+Merge(dev=1, tensor='E_000033_3be83ed69a', box=Box(ranges=(('s', ((64, 128),)),)), step=27, kernel='k27')
+Compute(dev=2, op='attention26', region=Box(ranges=(('s', ((128, 192),)), ('s_k', ((0, 128),)))), step=27, kernel='k27')
+Compute(dev=3, op='attention26', region=Box(ranges=(('s', ((192, 256),)), ('s_k', ((0, 128),)))), step=27, kernel='k27')
+Compute(dev=6, op='attention26', region=Box(ranges=(('s', ((128, 192),)), ('s_k', ((128, 192),)))), step=27, kernel='k27')
+Compute(dev=7, op='attention26', region=Box(ranges=(('s', ((192, 256),)), ('s_k', ((128, 256),)))), step=27, kernel='k27')
+Move(tensor='E_000033_3be83ed69a', box=Box(ranges=(('s', ((128, 160),)),)), src=2, dst=4, step=28, via='p2p', coverage=Box(ranges=(('s_k', ((0, 128),)),)))
+Move(tensor='E_000033_3be83ed69a', box=Box(ranges=(('s', ((128, 160),)),)), src=6, dst=4, step=28, via='p2p', coverage=Box(ranges=(('s_k', ((128, 192),)),)))
+Move(tensor='E_000033_3be83ed69a', box=Box(ranges=(('s', ((160, 192),)),)), src=2, dst=5, step=28, via='p2p', coverage=Box(ranges=(('s_k', ((0, 128),)),)))
+Move(tensor='E_000033_3be83ed69a', box=Box(ranges=(('s', ((160, 192),)),)), src=6, dst=5, step=28, via='p2p', coverage=Box(ranges=(('s_k', ((128, 192),)),)))
+Move(tensor='E_000033_3be83ed69a', box=Box(ranges=(('s', ((192, 224),)),)), src=3, dst=6, step=28, via='p2p', coverage=Box(ranges=(('s_k', ((0, 128),)),)))
+Move(tensor='E_000033_3be83ed69a', box=Box(ranges=(('s', ((192, 224),)),)), src=7, dst=6, step=28, via='p2p', coverage=Box(ranges=(('s_k', ((128, 256),)),)))
+Move(tensor='E_000033_3be83ed69a', box=Box(ranges=(('s', ((224, 256),)),)), src=3, dst=7, step=28, via='p2p', coverage=Box(ranges=(('s_k', ((0, 128),)),)))
+Merge(dev=4, tensor='E_000033_3be83ed69a', box=Box(ranges=(('s', ((128, 160),)),)), step=29, kernel='k27')
+Merge(dev=5, tensor='E_000033_3be83ed69a', box=Box(ranges=(('s', ((160, 192),)),)), step=29, kernel='k27')
+Merge(dev=6, tensor='E_000033_3be83ed69a', box=Box(ranges=(('s', ((192, 224),)),)), step=29, kernel='k28')
+Merge(dev=7, tensor='E_000033_3be83ed69a', box=Box(ranges=(('s', ((224, 256),)),)), step=29, kernel='k28')
+0 [(Box(ranges=(('s', ((0, 64),)),)), Box(ranges=(('s_k', ((0, 64),)),)), True, [Box(ranges=(('s', ((0, 64),)),))]), (Box(ranges=(('s', ((0, 64),)),)), None, True, [])]
+1 [(Box(ranges=(('s', ((64, 128),)),)), Box(ranges=(('s_k', ((0, 128),)),)), True, [Box(ranges=(('s', ((64, 128),)),))]), (Box(ranges=(('s', ((64, 128),)),)), None, True, [])]
+2 [(Box(ranges=(('s', ((128, 192),)),)), Box(ranges=(('s_k', ((0, 128),)),)), True, [Box(ranges=(('s', ((128, 160),)),)), Box(ranges=(('s', ((160, 192),)),))])]
+3 [(Box(ranges=(('s', ((192, 256),)),)), Box(ranges=(('s_k', ((0, 128),)),)), True, [Box(ranges=(('s', ((192, 224),)),)), Box(ranges=(('s', ((224, 256),)),))])]
+4 [(Box(ranges=(('s', ((128, 160),)),)), Box(ranges=(('s_k', ((0, 128),)),)), False, [Box(ranges=(('s', ((128, 160),)),))]), (Box(ranges=(('s', ((128, 160),)),)), Box(ranges=(('s_k', ((128, 192),)),)), False, [Box(ranges=(('s', ((128, 160),)),))]), (Box(ranges=(('s', ((128, 160),)),)), None, True, [])]
+5 [(Box(ranges=(('s', ((160, 192),)),)), Box(ranges=(('s_k', ((0, 128),)),)), False, [Box(ranges=(('s', ((160, 192),)),))]), (Box(ranges=(('s', ((160, 192),)),)), Box(ranges=(('s_k', ((128, 192),)),)), False, [Box(ranges=(('s', ((160, 192),)),))]), (Box(ranges=(('s', ((160, 192),)),)), None, True, [])]
+6 [(Box(ranges=(('s', ((128, 192),)),)), Box(ranges=(('s_k', ((128, 192),)),)), True, [Box(ranges=(('s', ((128, 160),)),)), Box(ranges=(('s', ((160, 192),)),))]), (Box(ranges=(('s', ((192, 224),)),)), Box(ranges=(('s_k', ((0, 128),)),)), False, [Box(ranges=(('s', ((192, 224),)),))]), (Box(ranges=(('s', ((192, 224),)),)), Box(ranges=(('s_k', ((128, 256),)),)), False, [Box(ranges=(('s', ((192, 224),)),))]), (Box(ranges=(('s', ((192, 224),)),)), None, True, [])]
+7 [(Box(ranges=(('s', ((192, 256),)),)), Box(ranges=(('s_k', ((128, 256),)),)), True, [Box(ranges=(('s', ((224, 256),)),)), Box(ranges=(('s', ((192, 224),)),))]), (Box(ranges=(('s', ((224, 256),)),)), Box(ranges=(('s_k', ((0, 128),)),)), False, [Box(ranges=(('s', ((224, 256),)),))]), (Box(ranges=(('s', ((224, 256),)),)), None, True, [])]
+sent [(2, 'E_000033_3be83ed69a', Box(ranges=(('s', ((128, 160),)),))), (6, 'E_000033_3be83ed69a', Box(ranges=(('s', ((128, 160),)),))), (2, 'E_000033_3be83ed69a', Box(ranges=(('s', ((160, 192),)),))), (6, 'E_000033_3be83ed69a', Box(ranges=(('s', ((160, 192),)),))), (3, 'E_000033_3be83ed69a', Box(ranges=(('s', ((192, 224),)),))), (7, 'E_000033_3be83ed69a', Box(ranges=(('s', ((192, 224),)),))), (3, 'E_000033_3be83ed69a', Box(ranges=(('s', ((224, 256),)),)))]
+	Command being timed: "timeout 600 /home/kaijian/ak_solve_env/bin/python -u -P /home/kaijian/aksolve/ir-study-20261206/ir_a/probes/probe6.py"
+	User time (seconds): 2.84
+	System time (seconds): 0.27
+	Percent of CPU this job got: 99%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:03.13
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 556032
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 0
+	Minor (reclaiming a frame) page faults: 179225
+	Voluntary context switches: 196
+	Involuntary context switches: 241
+	Swaps: 0
+	File system inputs: 0
+	File system outputs: 24
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0
+exit 0

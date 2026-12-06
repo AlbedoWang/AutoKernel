@@ -1,0 +1,12 @@
+ops ['elementwise29', 'elementwise30', 'rowwise31', 'elementwise32']
+(('u', 8),) 0 types [9, 9, 9, 4] edges 3 brute 16.957338923 milp 16.957338923 match vars 278 rows 277 brute 0.0s
+(('u', 8),) 1 types [9, 9, 9, 4] edges 3 brute 8.999139424 milp 8.999139424 match vars 278 rows 277 brute 0.0s
+(('u', 8),) 2 types [9, 9, 9, 4] edges 3 brute 7.673432287 milp 7.673432287 match vars 278 rows 277 brute 0.0s
+(('u', 8),) 3 types [9, 9, 9, 4] edges 3 brute 15.270436224 milp 15.270436224 match vars 278 rows 277 brute 0.0s
+(('u', 8),) 4 types [9, 9, 9, 4] edges 3 brute 10.77237911 milp 10.77237911 match vars 278 rows 277 brute 0.0s
+(('a', 2), ('b', 4)) 0 types [9, 9, 9, 4] edges 3 brute 16.471395099 milp 16.471395099 match vars 278 rows 277 brute 0.0s
+(('a', 2), ('b', 4)) 1 types [9, 9, 9, 4] edges 3 brute 9.148720102 milp 9.148720102 match vars 278 rows 277 brute 0.0s
+(('a', 2), ('b', 4)) 2 types [9, 9, 9, 4] edges 3 brute 8.38283777 milp 8.38283777 match vars 278 rows 277 brute 0.0s
+(('a', 2), ('b', 4)) 3 types [9, 9, 9, 4] edges 3 brute 15.583209727 milp 15.583209727 match vars 278 rows 277 brute 0.0s
+(('a', 2), ('b', 4)) 4 types [9, 9, 9, 4] edges 3 brute 10.972503917 milp 10.972503917 match vars 278 rows 277 brute 0.0s
+exit 0

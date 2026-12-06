@@ -1,0 +1,4 @@
+(('u', 8),) op entries 3122 outside op_signatures 0 catalog attention signatures 5 other (mercury/compositions) not in catalog 2
+(('a', 2), ('b', 4)) op entries 4045 outside op_signatures 0 catalog attention signatures 7 other (mercury/compositions) not in catalog 1
+(('a', 4), ('b', 2)) op entries 4045 outside op_signatures 0 catalog attention signatures 7 other (mercury/compositions) not in catalog 1
+exit 0

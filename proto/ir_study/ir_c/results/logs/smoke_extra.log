@@ -1,0 +1,654 @@
+BAD C2 (('u', 8),) mercury None 2.1271000749458006e-16 {} {'tasks': 388, 'moves': 144, 'kernels': 244, 'bytes_moved': 466944} 1.4s
+   mercury signature equal: True
+BAD C2 (('a', 2), ('b', 4)) mercury None 2.1271000749458006e-16 {} {'tasks': 412, 'moves': 148, 'kernels': 264, 'bytes_moved': 466944} 1.4s
+   mercury signature equal: True
+BAD C2 (('a', 4), ('b', 2)) mercury None 2.1271000749458006e-16 {} {'tasks': 388, 'moves': 144, 'kernels': 244, 'bytes_moved': 466944} 1.5s
+   mercury signature equal: True
+BAD C4 (('u', 8),) mercury None 1.0777384839270438e-16 {} {'tasks': 508, 'moves': 144, 'kernels': 364, 'bytes_moved': 466944} 4.8s
+   mercury signature equal: True
+BAD C4 (('a', 2), ('b', 4)) mercury None 1.0777384839270438e-16 {} {'tasks': 532, 'moves': 148, 'kernels': 384, 'bytes_moved': 466944} 6.8s
+   mercury signature equal: True
+BAD C4 (('a', 4), ('b', 2)) mercury None 1.0777384839270438e-16 {} {'tasks': 508, 'moves': 144, 'kernels': 364, 'bytes_moved': 466944} 7.1s
+   mercury signature equal: True
+OK  C2 (('u', 8),) ring{'zigzag': True} ring 2.242756565959589e-16 {} {'tasks': 512, 'moves': 168, 'kernels': 344, 'bytes_moved': 695296} 0.8s
+OK  C2 (('a', 2), ('b', 4)) ring{'zigzag': True} ring 2.242756565959589e-16 {} {'tasks': 512, 'moves': 168, 'kernels': 344, 'bytes_moved': 695296} 0.8s
+OK  C2 (('a', 4), ('b', 2)) ring{'zigzag': True} ring 2.242756565959589e-16 {} {'tasks': 512, 'moves': 168, 'kernels': 344, 'bytes_moved': 695296} 1.0s
+OK  C2 (('u', 8),) ring{'carried': True} ring 2.2789706800673703e-16 {} {'tasks': 401, 'moves': 112, 'kernels': 232, 'bytes_moved': 458752} 0.7s
+OK  C2 (('a', 2), ('b', 4)) ring{'carried': True} ring 2.2789706800673703e-16 {} {'tasks': 401, 'moves': 112, 'kernels': 232, 'bytes_moved': 458752} 0.7s
+OK  C2 (('a', 4), ('b', 2)) ring{'carried': True} ring 2.2789706800673703e-16 {} {'tasks': 401, 'moves': 112, 'kernels': 232, 'bytes_moved': 458752} 0.7s
+OK  C2 (('u', 8),) passq{'zigzag': True} passq 2.242756565959589e-16 {} {'tasks': 472, 'moves': 168, 'kernels': 304, 'bytes_moved': 2071552} 0.9s
+OK  C2 (('a', 2), ('b', 4)) passq{'zigzag': True} passq 2.242756565959589e-16 {} {'tasks': 472, 'moves': 168, 'kernels': 304, 'bytes_moved': 2071552} 0.9s
+OK  C2 (('a', 4), ('b', 2)) passq{'zigzag': True} passq 2.242756565959589e-16 {} {'tasks': 472, 'moves': 168, 'kernels': 304, 'bytes_moved': 2071552} 0.9s
+OK  C2 (('u', 8),) agkv{'zigzag': True} agkv 2.1271000749458006e-16 {} {'tasks': 407, 'moves': 168, 'kernels': 239, 'bytes_moved': 580608} 0.8s
+OK  C2 (('a', 2), ('b', 4)) agkv{'zigzag': True} agkv 2.1271000749458006e-16 {} {'tasks': 407, 'moves': 168, 'kernels': 239, 'bytes_moved': 580608} 0.8s
+OK  C2 (('a', 4), ('b', 2)) agkv{'zigzag': True} agkv 2.1271000749458006e-16 {} {'tasks': 407, 'moves': 168, 'kernels': 239, 'bytes_moved': 580608} 0.8s
+OK  C2 (('u', 8),) fsdp+ring{'zigzag': True} fsdp+ring 2.242756565959589e-16 {} {'tasks': 792, 'moves': 448, 'kernels': 344, 'bytes_moved': 2992640} 0.9s
+OK  C2 (('a', 2), ('b', 4)) fsdp+ring{'zigzag': True} fsdp+ring 2.242756565959589e-16 {} {'tasks': 792, 'moves': 448, 'kernels': 344, 'bytes_moved': 2992640} 0.9s
+OK  C2 (('a', 4), ('b', 2)) fsdp+ring{'zigzag': True} fsdp+ring 2.242756565959589e-16 {} {'tasks': 792, 'moves': 448, 'kernels': 344, 'bytes_moved': 2992640} 1.1s
+OK  C2 (('u', 8),) asynctp{'chunks': 4} asynctp 3.4019677915429814e-16 {} {'tasks': 920, 'moves': 560, 'kernels': 360, 'bytes_moved': 1892352} 0.8s
+OK  C2 (('a', 2), ('b', 4)) asynctp{'chunks': 4} asynctp 3.4019677915429814e-16 {} {'tasks': 920, 'moves': 560, 'kernels': 360, 'bytes_moved': 1892352} 0.8s
+OK  C2 (('a', 4), ('b', 2)) asynctp{'chunks': 4} asynctp 3.4019677915429814e-16 {} {'tasks': 920, 'moves': 560, 'kernels': 360, 'bytes_moved': 1892352} 0.8s
+OK  C2 (('u', 8),) domino{'chunks': 4} domino 3.418456020101055e-16 {} {'tasks': 1180, 'moves': 224, 'kernels': 956, 'bytes_moved': 2809856} 0.9s
+OK  C2 (('a', 2), ('b', 4)) domino{'chunks': 4} domino 3.418456020101055e-16 {} {'tasks': 1180, 'moves': 224, 'kernels': 956, 'bytes_moved': 2809856} 1.1s
+OK  C2 (('a', 4), ('b', 2)) domino{'chunks': 4} domino 3.418456020101055e-16 {} {'tasks': 1180, 'moves': 224, 'kernels': 956, 'bytes_moved': 2809856} 0.9s
+OK  C3 (('u', 8),) asynctp{'chunks': 4} asynctp 3.0055902843564684e-16 {} {'tasks': 672, 'moves': 448, 'kernels': 224, 'bytes_moved': 1835008} 0.7s
+OK  C3 (('a', 2), ('b', 4)) asynctp{'chunks': 4} asynctp 3.0055902843564684e-16 {} {'tasks': 672, 'moves': 448, 'kernels': 224, 'bytes_moved': 1835008} 0.7s
+OK  C3 (('a', 4), ('b', 2)) asynctp{'chunks': 4} asynctp 3.0055902843564684e-16 {} {'tasks': 672, 'moves': 448, 'kernels': 224, 'bytes_moved': 1835008} 0.7s
+OK  C3 (('u', 8),) domino{'chunks': 4} domino 3.55791983382093e-16 {} {'tasks': 596, 'moves': 112, 'kernels': 484, 'bytes_moved': 2752512} 0.6s
+OK  C3 (('a', 2), ('b', 4)) domino{'chunks': 4} domino 3.55791983382093e-16 {} {'tasks': 596, 'moves': 112, 'kernels': 484, 'bytes_moved': 2752512} 0.6s
+OK  C3 (('a', 4), ('b', 2)) domino{'chunks': 4} domino 3.55791983382093e-16 {} {'tasks': 596, 'moves': 112, 'kernels': 484, 'bytes_moved': 2752512} 0.8s
+OK  C4 (('u', 8),) ring|tpsp{'zigzag': True} ring|tpsp 3.0055902843564684e-16 {} {'tasks': 752, 'moves': 280, 'kernels': 472, 'bytes_moved': 2530304} 1.0s
+OK  C4 (('a', 2), ('b', 4)) ring|tpsp{'zigzag': True} ring|tpsp 3.0055902843564684e-16 {} {'tasks': 752, 'moves': 280, 'kernels': 472, 'bytes_moved': 2530304} 1.0s
+OK  C4 (('a', 4), ('b', 2)) ring|tpsp{'zigzag': True} ring|tpsp 3.0055902843564684e-16 {} {'tasks': 752, 'moves': 280, 'kernels': 472, 'bytes_moved': 2530304} 1.0s
+OK  C4 (('u', 8),) asynctp|asynctp{'chunks': 4} asynctp|asynctp 3.5694937072889833e-16 {} {'tasks': 1592, 'moves': 1008, 'kernels': 584, 'bytes_moved': 3727360} 1.1s
+OK  C4 (('a', 2), ('b', 4)) asynctp|asynctp{'chunks': 4} asynctp|asynctp 3.5694937072889833e-16 {} {'tasks': 1592, 'moves': 1008, 'kernels': 584, 'bytes_moved': 3727360} 1.3s
+OK  C4 (('a', 4), ('b', 2)) asynctp|asynctp{'chunks': 4} asynctp|asynctp 3.5694937072889833e-16 {} {'tasks': 1592, 'moves': 1008, 'kernels': 584, 'bytes_moved': 3727360} 1.1s
+OK  C4 (('u', 8),) domino-layer{'chunks': 4} domino-layer 3.5694937072889833e-16 {} {'tasks': 1720, 'moves': 280, 'kernels': 1440, 'bytes_moved': 4644864} 1.1s
+OK  C4 (('a', 2), ('b', 4)) domino-layer{'chunks': 4} domino-layer 3.5694937072889833e-16 {} {'tasks': 1720, 'moves': 280, 'kernels': 1440, 'bytes_moved': 4644864} 1.3s
+OK  C4 (('a', 4), ('b', 2)) domino-layer{'chunks': 4} domino-layer 3.5694937072889833e-16 {} {'tasks': 1720, 'moves': 280, 'kernels': 1440, 'bytes_moved': 4644864} 1.1s
+OK  C2 (('a', 2), ('b', 4)) heads_x_agkv None 2.1271000749458006e-16 {} {'tasks': 342, 'moves': 98, 'kernels': 244, 'bytes_moved': 372736} 0.7s
+  attention26: a:k_proj_weight00 b:s
+  einsum10: a:s b:s
+  einsum11: a:s b:s
+  einsum27: a:s b:s
+  einsum9: a:s b:s
+  elementwise0: a:s b:s
+  elementwise1: a:s b:s
+  elementwise12: a:s b:s
+  elementwise13: a:s b:s
+  elementwise14: a:s b:s
+  elementwise15: a:s b:s
+  elementwise16: a:s b:s
+  elementwise17: a:s b:s
+  elementwise18: a:s b:s
+  elementwise19: a:s b:s
+  elementwise20: a:s b:s
+  elementwise21: a:s b:s
+  elementwise22: a:s b:s
+  elementwise23: a:s b:s
+  elementwise24: a:s b:s
+  elementwise25: a:s b:s
+  elementwise28: a:s b:s
+  elementwise3: a:s b:s
+  elementwise4: a:s b:s
+  elementwise5: a:s b:s
+  elementwise6: a:s b:s
+  elementwise7: a:s b:s
+  elementwise8: a:s b:s
+  rowwise2: a:s b:s
+  move E_000015_6cfdfc5809 all-to-all over ab
+  move E_000025_6c96e97e24 all-to-all over ab
+  move E_000032_7869ead788 all-to-all over ab
+  move E_000033_3be83ed69a reduce-scatter over ab
+  perm E_000033_3be83ed69a over ab
+OK  C2 (('a', 4), ('b', 2)) heads_x_agkv None 2.1271000749458006e-16 {} {'tasks': 388, 'moves': 140, 'kernels': 248, 'bytes_moved': 315392} 0.7s
+  attention26: a:k_proj_weight00 b:s
+  einsum10: a:s b:s
+  einsum11: a:s b:s
+  einsum27: a:s b:s
+  einsum9: a:s b:s
+  elementwise0: a:s b:s
+  elementwise1: a:s b:s
+  elementwise12: a:s b:s
+  elementwise13: a:s b:s
+  elementwise14: a:s b:s
+  elementwise15: a:s b:s
+  elementwise16: a:s b:s
+  elementwise17: a:s b:s
+  elementwise18: a:s b:s
+  elementwise19: a:s b:s
+  elementwise20: a:s b:s
+  elementwise21: a:s b:s
+  elementwise22: a:s b:s
+  elementwise23: a:s b:s
+  elementwise24: a:s b:s
+  elementwise25: a:s b:s
+  elementwise28: a:s b:s
+  elementwise3: a:s b:s
+  elementwise4: a:s b:s
+  elementwise5: a:s b:s
+  elementwise6: a:s b:s
+  elementwise7: a:s b:s
+  elementwise8: a:s b:s
+  rowwise2: a:s b:s
+  move E_000015_6cfdfc5809 all-to-all over ab
+  move E_000025_6c96e97e24 all-to-all over ab
+  move E_000032_7869ead788 all-to-all over ab
+  move E_000033_3be83ed69a reduce-scatter over ab
+  perm E_000033_3be83ed69a over ab
+OK  C4 (('a', 2), ('b', 4)) heads_x_agkv None 6.011180568712937e-17 {} {'tasks': 462, 'moves': 98, 'kernels': 364, 'bytes_moved': 372736} 0.9s
+  attention26: a:k_proj_weight00 b:s
+  einsum10: a:s b:s
+  einsum11: a:s b:s
+  einsum27: a:s b:s
+  einsum38: a:s b:s
+  einsum40: a:s b:s
+  einsum42: a:s b:s
+  einsum9: a:s b:s
+  elementwise0: a:s b:s
+  elementwise1: a:s b:s
+  elementwise12: a:s b:s
+  elementwise13: a:s b:s
+  elementwise14: a:s b:s
+  elementwise15: a:s b:s
+  elementwise16: a:s b:s
+  elementwise17: a:s b:s
+  elementwise18: a:s b:s
+  elementwise19: a:s b:s
+  elementwise20: a:s b:s
+  elementwise21: a:s b:s
+  elementwise22: a:s b:s
+  elementwise23: a:s b:s
+  elementwise24: a:s b:s
+  elementwise25: a:s b:s
+  elementwise28: a:s b:s
+  elementwise29: a:s b:s
+  elementwise3: a:s b:s
+  elementwise30: a:s b:s
+  elementwise32: a:s b:s
+  elementwise33: a:s b:s
+  elementwise34: a:s b:s
+  elementwise35: a:s b:s
+  elementwise36: a:s b:s
+  elementwise37: a:s b:s
+  elementwise39: a:s b:s
+  elementwise4: a:s b:s
+  elementwise41: a:s b:s
+  elementwise43: a:s b:s
+  elementwise5: a:s b:s
+  elementwise6: a:s b:s
+  elementwise7: a:s b:s
+  elementwise8: a:s b:s
+  rowwise2: a:s b:s
+  rowwise31: a:s b:s
+  move E_000015_6cfdfc5809 all-to-all over ab
+  move E_000025_6c96e97e24 all-to-all over ab
+  move E_000032_7869ead788 all-to-all over ab
+  move E_000033_3be83ed69a reduce-scatter over ab
+  perm E_000033_3be83ed69a over ab
+OK  C4 (('a', 4), ('b', 2)) heads_x_agkv None 6.011180568712937e-17 {} {'tasks': 508, 'moves': 140, 'kernels': 368, 'bytes_moved': 315392} 0.9s
+  attention26: a:k_proj_weight00 b:s
+  einsum10: a:s b:s
+  einsum11: a:s b:s
+  einsum27: a:s b:s
+  einsum38: a:s b:s
+  einsum40: a:s b:s
+  einsum42: a:s b:s
+  einsum9: a:s b:s
+  elementwise0: a:s b:s
+  elementwise1: a:s b:s
+  elementwise12: a:s b:s
+  elementwise13: a:s b:s
+  elementwise14: a:s b:s
+  elementwise15: a:s b:s
+  elementwise16: a:s b:s
+  elementwise17: a:s b:s
+  elementwise18: a:s b:s
+  elementwise19: a:s b:s
+  elementwise20: a:s b:s
+  elementwise21: a:s b:s
+  elementwise22: a:s b:s
+  elementwise23: a:s b:s
+  elementwise24: a:s b:s
+  elementwise25: a:s b:s
+  elementwise28: a:s b:s
+  elementwise29: a:s b:s
+  elementwise3: a:s b:s
+  elementwise30: a:s b:s
+  elementwise32: a:s b:s
+  elementwise33: a:s b:s
+  elementwise34: a:s b:s
+  elementwise35: a:s b:s
+  elementwise36: a:s b:s
+  elementwise37: a:s b:s
+  elementwise39: a:s b:s
+  elementwise4: a:s b:s
+  elementwise41: a:s b:s
+  elementwise43: a:s b:s
+  elementwise5: a:s b:s
+  elementwise6: a:s b:s
+  elementwise7: a:s b:s
+  elementwise8: a:s b:s
+  rowwise2: a:s b:s
+  rowwise31: a:s b:s
+  move E_000015_6cfdfc5809 all-to-all over ab
+  move E_000025_6c96e97e24 all-to-all over ab
+  move E_000032_7869ead788 all-to-all over ab
+  move E_000033_3be83ed69a reduce-scatter over ab
+  perm E_000033_3be83ed69a over ab
+OK  C3 (('a', 2), ('b', 4)) tp_x_sp None 0.0 {} {'tasks': 156, 'moves': 28, 'kernels': 128, 'bytes_moved': 458752} 0.5s
+  einsum38: a:gate_proj_weight0 b:s
+  einsum40: a:gate_proj_weight0 b:s
+  einsum42: a:gate_proj_weight0 b:s
+  elementwise29: a:s b:s
+  elementwise30: a:s b:s
+  elementwise32: a:s b:s
+  elementwise33: a:s b:s
+  elementwise34: a:s b:s
+  elementwise35: a:s b:s
+  elementwise36: a:s b:s
+  elementwise37: a:s b:s
+  elementwise39: a:gate_proj_weight0 b:s
+  elementwise41: a:gate_proj_weight0 b:s
+  elementwise43: a:s b:s
+  rowwise31: a:s b:s
+  move E_000050_05892dcffc all-gather over ab
+  move E_000058_c1d64fc1aa reduce-scatter over ab
+OK  C3 (('a', 4), ('b', 2)) tp_x_sp None 2.291255451092283e-16 {} {'tasks': 184, 'moves': 56, 'kernels': 128, 'bytes_moved': 917504} 0.5s
+  einsum38: a:gate_proj_weight0 b:s
+  einsum40: a:gate_proj_weight0 b:s
+  einsum42: a:gate_proj_weight0 b:s
+  elementwise29: a:s b:s
+  elementwise30: a:s b:s
+  elementwise32: a:s b:s
+  elementwise33: a:s b:s
+  elementwise34: a:s b:s
+  elementwise35: a:s b:s
+  elementwise36: a:s b:s
+  elementwise37: a:s b:s
+  elementwise39: a:gate_proj_weight0 b:s
+  elementwise41: a:gate_proj_weight0 b:s
+  elementwise43: a:s b:s
+  rowwise31: a:s b:s
+  move E_000050_05892dcffc all-gather over ab
+  move E_000058_c1d64fc1aa reduce-scatter over ab
+OK  C4 (('a', 2), ('b', 4)) tp_x_sp None 1.2022361137425873e-16 {} {'tasks': 482, 'moves': 108, 'kernels': 374, 'bytes_moved': 1030144} 0.8s
+  attention26: a:k_proj_weight00 b:s
+  einsum10: a:k_proj_weight00 b:s
+  einsum11: a:k_proj_weight00 b:s
+  einsum27: a:k_proj_weight00 b:s
+  einsum38: a:gate_proj_weight0 b:s
+  einsum40: a:gate_proj_weight0 b:s
+  einsum42: a:gate_proj_weight0 b:s
+  einsum9: a:k_proj_weight00 b:s
+  elementwise0: a:s b:s
+  elementwise1: a:s b:s
+  elementwise12: a:k_proj_weight00 b:s
+  elementwise13: a:k_proj_weight00 b:s
+  elementwise14: a:k_proj_weight00 b:s
+  elementwise15: a:k_proj_weight00 b:s
+  elementwise16: a:k_proj_weight00 b:s
+  elementwise17: a:k_proj_weight00 b:s
+  elementwise18: a:k_proj_weight00 b:s
+  elementwise19: a:k_proj_weight00 b:s
+  elementwise20: a:k_proj_weight00 b:s
+  elementwise21: a:k_proj_weight00 b:s
+  elementwise22: a:k_proj_weight00 b:s
+  elementwise23: a:k_proj_weight00 b:s
+  elementwise24: a:k_proj_weight00 b:s
+  elementwise25: a:k_proj_weight00 b:s
+  elementwise28: a:s b:s
+  elementwise29: a:s b:s
+  elementwise3: a:s b:s
+  elementwise30: a:s b:s
+  elementwise32: a:s b:s
+  elementwise33: a:s b:s
+  elementwise34: a:s b:s
+  elementwise35: a:s b:s
+  elementwise36: a:s b:s
+  elementwise37: a:s b:s
+  elementwise39: a:gate_proj_weight0 b:s
+  elementwise4: a:s b:s
+  elementwise41: a:gate_proj_weight0 b:s
+  elementwise43: a:s b:s
+  elementwise5: a:s b:s
+  elementwise6: a:s b:s
+  elementwise7: a:s b:s
+  elementwise8: a:s b:s
+  rowwise2: a:s b:s
+  rowwise31: a:s b:s
+  move E_000009_a57a6cf6eb all-gather over ab
+  move E_000015_6cfdfc5809 all-gather over b
+  move E_000032_7869ead788 all-gather over b
+  move E_000039_0ae1fc8bd0 reduce-scatter over ab
+  move E_000050_05892dcffc all-gather over ab
+  move E_000058_c1d64fc1aa reduce-scatter over ab
+  move cos all-gather over ab
+  move sin all-gather over ab
+OK  C4 (('a', 4), ('b', 2)) tp_x_sp None 2.379662471525989e-16 {} {'tasks': 548, 'moves': 176, 'kernels': 372, 'bytes_moved': 1896448} 1.0s
+  attention26: a:k_proj_weight00 b:s
+  einsum10: a:k_proj_weight00 b:s
+  einsum11: a:k_proj_weight00 b:s
+  einsum27: a:k_proj_weight00 b:s
+  einsum38: a:gate_proj_weight0 b:s
+  einsum40: a:gate_proj_weight0 b:s
+  einsum42: a:gate_proj_weight0 b:s
+  einsum9: a:k_proj_weight00 b:s
+  elementwise0: a:s b:s
+  elementwise1: a:s b:s
+  elementwise12: a:k_proj_weight00 b:s
+  elementwise13: a:k_proj_weight00 b:s
+  elementwise14: a:k_proj_weight00 b:s
+  elementwise15: a:k_proj_weight00 b:s
+  elementwise16: a:k_proj_weight00 b:s
+  elementwise17: a:k_proj_weight00 b:s
+  elementwise18: a:k_proj_weight00 b:s
+  elementwise19: a:k_proj_weight00 b:s
+  elementwise20: a:k_proj_weight00 b:s
+  elementwise21: a:k_proj_weight00 b:s
+  elementwise22: a:k_proj_weight00 b:s
+  elementwise23: a:k_proj_weight00 b:s
+  elementwise24: a:k_proj_weight00 b:s
+  elementwise25: a:k_proj_weight00 b:s
+  elementwise28: a:s b:s
+  elementwise29: a:s b:s
+  elementwise3: a:s b:s
+  elementwise30: a:s b:s
+  elementwise32: a:s b:s
+  elementwise33: a:s b:s
+  elementwise34: a:s b:s
+  elementwise35: a:s b:s
+  elementwise36: a:s b:s
+  elementwise37: a:s b:s
+  elementwise39: a:gate_proj_weight0 b:s
+  elementwise4: a:s b:s
+  elementwise41: a:gate_proj_weight0 b:s
+  elementwise43: a:s b:s
+  elementwise5: a:s b:s
+  elementwise6: a:s b:s
+  elementwise7: a:s b:s
+  elementwise8: a:s b:s
+  rowwise2: a:s b:s
+  rowwise31: a:s b:s
+  move E_000009_a57a6cf6eb all-gather over ab
+  move E_000015_6cfdfc5809 all-gather over b
+  move E_000032_7869ead788 all-gather over b
+  move E_000039_0ae1fc8bd0 reduce-scatter over ab
+  move E_000050_05892dcffc all-gather over ab
+  move E_000058_c1d64fc1aa reduce-scatter over ab
+  move cos all-gather over ab
+  move sin all-gather over ab
+OK  C2 (('u', 8),) head_chunked_ulysses None 2.2789706800673703e-16 {} {'tasks': 656, 'moves': 336, 'kernels': 320, 'bytes_moved': 286720} 0.7s
+  attention26: u:k_proj_weight00  loop q_proj_weight001
+  einsum10: u:s
+  einsum11: u:s
+  einsum27: u:s  loop q_proj_weight001
+  einsum9: u:s  loop q_proj_weight001
+  elementwise0: u:s
+  elementwise1: u:s
+  elementwise12: u:s  loop q_proj_weight001
+  elementwise13: u:s  loop q_proj_weight001
+  elementwise14: u:s  loop q_proj_weight001
+  elementwise15: u:s  loop q_proj_weight001
+  elementwise16: u:s  loop q_proj_weight001
+  elementwise17: u:s  loop q_proj_weight001
+  elementwise18: u:s  loop q_proj_weight001
+  elementwise19: u:s
+  elementwise20: u:s
+  elementwise21: u:s
+  elementwise22: u:s
+  elementwise23: u:s
+  elementwise24: u:s
+  elementwise25: u:s
+  elementwise28: u:s
+  elementwise3: u:s
+  elementwise4: u:s
+  elementwise5: u:s
+  elementwise6: u:s
+  elementwise7: u:s
+  elementwise8: u:s
+  rowwise2: u:s
+  move E_000015_6cfdfc5809 all-to-all over u
+  move E_000025_6c96e97e24 all-to-all over u
+  move E_000032_7869ead788 all-to-all over u
+  move E_000033_3be83ed69a all-to-all over u
+  shared ['mv:E_000025_6c96e97e24:all-to-all', 'mv:E_000033_3be83ed69a:all-to-all', 'op:attention26', 'op:einsum27', 'op:einsum9', 'op:elementwise12', 'op:elementwise13', 'op:elementwise14', 'op:elementwise15', 'op:elementwise16', 'op:elementwise17', 'op:elementwise18']
+OK  C3 (('u', 8),) cm_asynctp None 3.0055902843564684e-16 {} {'tasks': 520, 'moves': 176, 'kernels': 344, 'bytes_moved': 2883584} 0.6s
+  einsum38: u:gate_proj_weight0  loop s shift u
+  einsum40: u:gate_proj_weight0  loop s shift u
+  einsum42: u:gate_proj_weight0  loop s shift u
+  elementwise29: u:s
+  elementwise30: u:s
+  elementwise32: u:s
+  elementwise33: u:s
+  elementwise34: u:s
+  elementwise35: u:s
+  elementwise36: u:s
+  elementwise37: u:s
+  elementwise39: u:gate_proj_weight0
+  elementwise41: u:gate_proj_weight0
+  elementwise43: u:s
+  rowwise31: u:s
+  move E_000050_05892dcffc rotation over u
+  move E_000058_c1d64fc1aa all-gather over u
+  move E_000058_c1d64fc1aa partial-rotation over u
+  shared ['mv:E_000050_05892dcffc:rotation', 'op:einsum38', 'op:einsum40']
+  shared ['mv:E_000058_c1d64fc1aa:partial-rotation', 'op:einsum42']
+OK  C2 (('u', 8),) ring_merged_qkv None 2.2789706800673703e-16 {} {'tasks': 409, 'moves': 112, 'kernels': 297, 'bytes_moved': 458752} 0.7s
+  N_021fc70f5c177251: u:s
+  N_3f552169db969a04: u:s
+  N_ca39c76b5ce0432b: u:s
+  N_eb19498bd1f3796c: u:s
+  attention26: u:s  loop s_k shift u
+  einsum27: u:s
+  elementwise0: u:s
+  elementwise1: u:s
+  elementwise12: u:s
+  elementwise13: u:s
+  elementwise14: u:s
+  elementwise15: u:s
+  elementwise16: u:s
+  elementwise17: u:s
+  elementwise18: u:s
+  elementwise19: u:s
+  elementwise20: u:s
+  elementwise21: u:s
+  elementwise22: u:s
+  elementwise23: u:s
+  elementwise24: u:s
+  elementwise25: u:s
+  elementwise28: u:s
+  elementwise3: u:s
+  elementwise4: u:s
+  elementwise5: u:s
+  elementwise6: u:s
+  elementwise7: u:s
+  elementwise8: u:s
+  rowwise2: u:s
+  move E_000015_6cfdfc5809 rotation over u
+  move E_000032_7869ead788 rotation over u
+  shared ['mv:E_000015_6cfdfc5809:rotation', 'mv:E_000032_7869ead788:rotation', 'op:attention26']
+OK  C2 (('a', 2), ('b', 4)) head_chunked_ulysses None 2.2789706800673703e-16 {} {'tasks': 656, 'moves': 336, 'kernels': 320, 'bytes_moved': 286720} 0.7s
+  attention26: a:k_proj_weight00 b:k_proj_weight00  loop q_proj_weight001
+  einsum10: a:s b:s
+  einsum11: a:s b:s
+  einsum27: a:s b:s  loop q_proj_weight001
+  einsum9: a:s b:s  loop q_proj_weight001
+  elementwise0: a:s b:s
+  elementwise1: a:s b:s
+  elementwise12: a:s b:s  loop q_proj_weight001
+  elementwise13: a:s b:s  loop q_proj_weight001
+  elementwise14: a:s b:s  loop q_proj_weight001
+  elementwise15: a:s b:s  loop q_proj_weight001
+  elementwise16: a:s b:s  loop q_proj_weight001
+  elementwise17: a:s b:s  loop q_proj_weight001
+  elementwise18: a:s b:s  loop q_proj_weight001
+  elementwise19: a:s b:s
+  elementwise20: a:s b:s
+  elementwise21: a:s b:s
+  elementwise22: a:s b:s
+  elementwise23: a:s b:s
+  elementwise24: a:s b:s
+  elementwise25: a:s b:s
+  elementwise28: a:s b:s
+  elementwise3: a:s b:s
+  elementwise4: a:s b:s
+  elementwise5: a:s b:s
+  elementwise6: a:s b:s
+  elementwise7: a:s b:s
+  elementwise8: a:s b:s
+  rowwise2: a:s b:s
+  move E_000015_6cfdfc5809 all-to-all over ab
+  move E_000025_6c96e97e24 all-to-all over ab
+  move E_000032_7869ead788 all-to-all over ab
+  move E_000033_3be83ed69a all-to-all over ab
+  shared ['mv:E_000025_6c96e97e24:all-to-all', 'mv:E_000033_3be83ed69a:all-to-all', 'op:attention26', 'op:einsum27', 'op:einsum9', 'op:elementwise12', 'op:elementwise13', 'op:elementwise14', 'op:elementwise15', 'op:elementwise16', 'op:elementwise17', 'op:elementwise18']
+OK  C3 (('a', 2), ('b', 4)) cm_asynctp None 3.0055902843564684e-16 {} {'tasks': 520, 'moves': 176, 'kernels': 344, 'bytes_moved': 2883584} 0.6s
+  einsum38: a:gate_proj_weight0 b:gate_proj_weight0  loop s shift ab
+  einsum40: a:gate_proj_weight0 b:gate_proj_weight0  loop s shift ab
+  einsum42: a:gate_proj_weight0 b:gate_proj_weight0  loop s shift ab
+  elementwise29: a:s b:s
+  elementwise30: a:s b:s
+  elementwise32: a:s b:s
+  elementwise33: a:s b:s
+  elementwise34: a:s b:s
+  elementwise35: a:s b:s
+  elementwise36: a:s b:s
+  elementwise37: a:s b:s
+  elementwise39: a:gate_proj_weight0 b:gate_proj_weight0
+  elementwise41: a:gate_proj_weight0 b:gate_proj_weight0
+  elementwise43: a:s b:s
+  rowwise31: a:s b:s
+  move E_000050_05892dcffc rotation over ab
+  move E_000058_c1d64fc1aa all-gather over ab
+  move E_000058_c1d64fc1aa partial-rotation over ab
+  shared ['mv:E_000050_05892dcffc:rotation', 'op:einsum38', 'op:einsum40']
+  shared ['mv:E_000058_c1d64fc1aa:partial-rotation', 'op:einsum42']
+OK  C2 (('a', 2), ('b', 4)) ring_merged_qkv None 2.2789706800673703e-16 {} {'tasks': 409, 'moves': 112, 'kernels': 297, 'bytes_moved': 458752} 0.7s
+  N_021fc70f5c177251: a:s b:s
+  N_3f552169db969a04: a:s b:s
+  N_ca39c76b5ce0432b: a:s b:s
+  N_eb19498bd1f3796c: a:s b:s
+  attention26: a:s b:s  loop s_k shift ab
+  einsum27: a:s b:s
+  elementwise0: a:s b:s
+  elementwise1: a:s b:s
+  elementwise12: a:s b:s
+  elementwise13: a:s b:s
+  elementwise14: a:s b:s
+  elementwise15: a:s b:s
+  elementwise16: a:s b:s
+  elementwise17: a:s b:s
+  elementwise18: a:s b:s
+  elementwise19: a:s b:s
+  elementwise20: a:s b:s
+  elementwise21: a:s b:s
+  elementwise22: a:s b:s
+  elementwise23: a:s b:s
+  elementwise24: a:s b:s
+  elementwise25: a:s b:s
+  elementwise28: a:s b:s
+  elementwise3: a:s b:s
+  elementwise4: a:s b:s
+  elementwise5: a:s b:s
+  elementwise6: a:s b:s
+  elementwise7: a:s b:s
+  elementwise8: a:s b:s
+  rowwise2: a:s b:s
+  move E_000015_6cfdfc5809 rotation over ab
+  move E_000032_7869ead788 rotation over ab
+  shared ['mv:E_000015_6cfdfc5809:rotation', 'mv:E_000032_7869ead788:rotation', 'op:attention26']
+OK  C2 (('a', 4), ('b', 2)) head_chunked_ulysses None 2.2789706800673703e-16 {} {'tasks': 656, 'moves': 336, 'kernels': 320, 'bytes_moved': 286720} 0.7s
+  attention26: a:k_proj_weight00 b:k_proj_weight00  loop q_proj_weight001
+  einsum10: a:s b:s
+  einsum11: a:s b:s
+  einsum27: a:s b:s  loop q_proj_weight001
+  einsum9: a:s b:s  loop q_proj_weight001
+  elementwise0: a:s b:s
+  elementwise1: a:s b:s
+  elementwise12: a:s b:s  loop q_proj_weight001
+  elementwise13: a:s b:s  loop q_proj_weight001
+  elementwise14: a:s b:s  loop q_proj_weight001
+  elementwise15: a:s b:s  loop q_proj_weight001
+  elementwise16: a:s b:s  loop q_proj_weight001
+  elementwise17: a:s b:s  loop q_proj_weight001
+  elementwise18: a:s b:s  loop q_proj_weight001
+  elementwise19: a:s b:s
+  elementwise20: a:s b:s
+  elementwise21: a:s b:s
+  elementwise22: a:s b:s
+  elementwise23: a:s b:s
+  elementwise24: a:s b:s
+  elementwise25: a:s b:s
+  elementwise28: a:s b:s
+  elementwise3: a:s b:s
+  elementwise4: a:s b:s
+  elementwise5: a:s b:s
+  elementwise6: a:s b:s
+  elementwise7: a:s b:s
+  elementwise8: a:s b:s
+  rowwise2: a:s b:s
+  move E_000015_6cfdfc5809 all-to-all over ab
+  move E_000025_6c96e97e24 all-to-all over ab
+  move E_000032_7869ead788 all-to-all over ab
+  move E_000033_3be83ed69a all-to-all over ab
+  shared ['mv:E_000025_6c96e97e24:all-to-all', 'mv:E_000033_3be83ed69a:all-to-all', 'op:attention26', 'op:einsum27', 'op:einsum9', 'op:elementwise12', 'op:elementwise13', 'op:elementwise14', 'op:elementwise15', 'op:elementwise16', 'op:elementwise17', 'op:elementwise18']
+OK  C3 (('a', 4), ('b', 2)) cm_asynctp None 3.0055902843564684e-16 {} {'tasks': 520, 'moves': 176, 'kernels': 344, 'bytes_moved': 2883584} 0.6s
+  einsum38: a:gate_proj_weight0 b:gate_proj_weight0  loop s shift ab
+  einsum40: a:gate_proj_weight0 b:gate_proj_weight0  loop s shift ab
+  einsum42: a:gate_proj_weight0 b:gate_proj_weight0  loop s shift ab
+  elementwise29: a:s b:s
+  elementwise30: a:s b:s
+  elementwise32: a:s b:s
+  elementwise33: a:s b:s
+  elementwise34: a:s b:s
+  elementwise35: a:s b:s
+  elementwise36: a:s b:s
+  elementwise37: a:s b:s
+  elementwise39: a:gate_proj_weight0 b:gate_proj_weight0
+  elementwise41: a:gate_proj_weight0 b:gate_proj_weight0
+  elementwise43: a:s b:s
+  rowwise31: a:s b:s
+  move E_000050_05892dcffc rotation over ab
+  move E_000058_c1d64fc1aa all-gather over ab
+  move E_000058_c1d64fc1aa partial-rotation over ab
+  shared ['mv:E_000050_05892dcffc:rotation', 'op:einsum38', 'op:einsum40']
+  shared ['mv:E_000058_c1d64fc1aa:partial-rotation', 'op:einsum42']
+OK  C2 (('a', 4), ('b', 2)) ring_merged_qkv None 2.2789706800673703e-16 {} {'tasks': 409, 'moves': 112, 'kernels': 297, 'bytes_moved': 458752} 0.9s
+  N_021fc70f5c177251: a:s b:s
+  N_3f552169db969a04: a:s b:s
+  N_ca39c76b5ce0432b: a:s b:s
+  N_eb19498bd1f3796c: a:s b:s
+  attention26: a:s b:s  loop s_k shift ab
+  einsum27: a:s b:s
+  elementwise0: a:s b:s
+  elementwise1: a:s b:s
+  elementwise12: a:s b:s
+  elementwise13: a:s b:s
+  elementwise14: a:s b:s
+  elementwise15: a:s b:s
+  elementwise16: a:s b:s
+  elementwise17: a:s b:s
+  elementwise18: a:s b:s
+  elementwise19: a:s b:s
+  elementwise20: a:s b:s
+  elementwise21: a:s b:s
+  elementwise22: a:s b:s
+  elementwise23: a:s b:s
+  elementwise24: a:s b:s
+  elementwise25: a:s b:s
+  elementwise28: a:s b:s
+  elementwise3: a:s b:s
+  elementwise4: a:s b:s
+  elementwise5: a:s b:s
+  elementwise6: a:s b:s
+  elementwise7: a:s b:s
+  elementwise8: a:s b:s
+  rowwise2: a:s b:s
+  move E_000015_6cfdfc5809 rotation over ab
+  move E_000032_7869ead788 rotation over ab
+  shared ['mv:E_000015_6cfdfc5809:rotation', 'mv:E_000032_7869ead788:rotation', 'op:attention26']
+	Command being timed: "timeout 600 /home/kaijian/ak_solve_env/bin/python -u -P ../smoke_extra.py"
+	User time (seconds): 62.82
+	System time (seconds): 7.97
+	Percent of CPU this job got: 99%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 1:10.82
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 1579480
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 0
+	Minor (reclaiming a frame) page faults: 1823780
+	Voluntary context switches: 199
+	Involuntary context switches: 390
+	Swaps: 0
+	File system inputs: 0
+	File system outputs: 88
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0
+exit 0

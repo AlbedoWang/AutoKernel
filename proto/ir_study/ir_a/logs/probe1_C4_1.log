@@ -1,0 +1,101 @@
+catalog 5.123258113861084
+ulysses|sp {} ok family ulysses|sp err 6.011180568712937e-17 {} t 0.8
+ulysses|fsdp {} ok family ulysses|fsdp err 6.011180568712937e-17 {} t 0.8
+ulysses|tpsp {} ok family ulysses|tpsp err 3.0055902843564684e-16 {} t 0.8
+ulysses|asynctp {} ok family ulysses|asynctp err 3.0055902843564684e-16 {} t 0.9
+ulysses|domino {} ok family ulysses|domino err 3.55791983382093e-16 {} t 0.9
+fsdp+ulysses|sp {} ok family fsdp+ulysses|sp err 6.011180568712937e-17 {} t 0.8
+fsdp+ulysses|fsdp {} ok family fsdp+ulysses|fsdp err 6.011180568712937e-17 {} t 0.9
+fsdp+ulysses|tpsp {} ok family fsdp+ulysses|tpsp err 3.0055902843564684e-16 {} t 0.9
+fsdp+ulysses|asynctp {} ok family fsdp+ulysses|asynctp err 3.0055902843564684e-16 {} t 0.9
+fsdp+ulysses|domino {} ok family fsdp+ulysses|domino err 3.55791983382093e-16 {} t 1.1
+ring|sp {} ok family ring|sp err 1.0777384839270438e-16 {} t 0.9
+ring|fsdp {} ok family ring|fsdp err 1.0777384839270438e-16 {} t 1.0
+ring|tpsp {} ok family ring|tpsp err 3.0055902843564684e-16 {} t 0.9
+ring|asynctp {} ok family ring|asynctp err 3.0055902843564684e-16 {} t 0.9
+ring|domino {} ok family ring|domino err 3.55791983382093e-16 {} t 1.0
+fsdp+ring|sp {} ok family fsdp+ring|sp err 1.0777384839270438e-16 {} t 1.0
+fsdp+ring|fsdp {} ok family fsdp+ring|fsdp err 1.0777384839270438e-16 {} t 1.1
+fsdp+ring|tpsp {} ok family fsdp+ring|tpsp err 3.0055902843564684e-16 {} t 1.0
+fsdp+ring|asynctp {} ok family fsdp+ring|asynctp err 3.0055902843564684e-16 {} t 1.0
+fsdp+ring|domino {} ok family fsdp+ring|domino err 3.55791983382093e-16 {} t 1.0
+agkv|sp {} ok family agkv|sp err 6.011180568712937e-17 {} t 0.9
+agkv|fsdp {} ok family agkv|fsdp err 6.011180568712937e-17 {} t 0.9
+agkv|tpsp {} ok family agkv|tpsp err 3.0055902843564684e-16 {} t 0.9
+agkv|asynctp {} ok family agkv|asynctp err 3.0055902843564684e-16 {} t 1.0
+agkv|domino {} ok family agkv|domino err 3.55791983382093e-16 {} t 0.9
+fsdp+agkv|sp {} ok family fsdp+agkv|sp err 6.011180568712937e-17 {} t 0.9
+fsdp+agkv|fsdp {} ok family fsdp+agkv|fsdp err 6.011180568712937e-17 {} t 0.9
+fsdp+agkv|tpsp {} ok family fsdp+agkv|tpsp err 3.0055902843564684e-16 {} t 0.9
+fsdp+agkv|asynctp {} ok family fsdp+agkv|asynctp err 3.0055902843564684e-16 {} t 0.9
+fsdp+agkv|domino {} ok family fsdp+agkv|domino err 3.55791983382093e-16 {} t 0.9
+passq|sp {} ok family passq|sp err 1.0777384839270438e-16 {} t 1.1
+passq|fsdp {} ok family passq|fsdp err 1.0777384839270438e-16 {} t 0.9
+passq|tpsp {} ok family passq|tpsp err 3.0055902843564684e-16 {} t 0.9
+passq|asynctp {} ok family passq|asynctp err 3.0055902843564684e-16 {} t 0.9
+passq|domino {} ok family passq|domino err 3.55791983382093e-16 {} t 1.0
+fsdp+passq|sp {} ok family fsdp+passq|sp err 1.0777384839270438e-16 {} t 1.0
+fsdp+passq|fsdp {} ok family fsdp+passq|fsdp err 1.0777384839270438e-16 {} t 1.2
+fsdp+passq|tpsp {} ok family fsdp+passq|tpsp err 3.0055902843564684e-16 {} t 1.0
+fsdp+passq|asynctp {} ok family fsdp+passq|asynctp err 3.0055902843564684e-16 {} t 1.0
+fsdp+passq|domino {} ok family fsdp+passq|domino err 3.55791983382093e-16 {} t 1.0
+usp|sp {'head_dim': 'a'} ok family usp|sp err 9.611059816039217e-17 {} t 1.0
+usp|sp {'head_dim': 'b'} ok family usp|sp err 1.0777384839270438e-16 {} t 1.0
+usp|fsdp {'head_dim': 'a'} ok family usp|fsdp err 9.611059816039217e-17 {} t 1.1
+usp|fsdp {'head_dim': 'b'} ok family usp|fsdp err 1.0777384839270438e-16 {} t 1.2
+usp|tpsp {'head_dim': 'a'} ok family usp|tpsp err 3.0055902843564684e-16 {} t 1.0
+usp|tpsp {'head_dim': 'b'} ok family usp|tpsp err 3.0055902843564684e-16 {} t 1.0
+usp|asynctp {'head_dim': 'a'} ok family usp|asynctp err 3.0055902843564684e-16 {} t 1.0
+usp|asynctp {'head_dim': 'b'} ok family usp|asynctp err 3.0055902843564684e-16 {} t 1.0
+usp|domino {'head_dim': 'a'} ok family usp|domino err 3.55791983382093e-16 {} t 1.0
+usp|domino {'head_dim': 'b'} ok family usp|domino err 3.55791983382093e-16 {} t 1.0
+fsdp+usp|sp {'head_dim': 'a'} ok family fsdp+usp|sp err 9.611059816039217e-17 {} t 1.2
+fsdp+usp|sp {'head_dim': 'b'} ok family fsdp+usp|sp err 1.0777384839270438e-16 {} t 1.0
+fsdp+usp|fsdp {'head_dim': 'a'} ok family fsdp+usp|fsdp err 9.611059816039217e-17 {} t 1.1
+fsdp+usp|fsdp {'head_dim': 'b'} ok family fsdp+usp|fsdp err 1.0777384839270438e-16 {} t 1.1
+fsdp+usp|tpsp {'head_dim': 'a'} ok family fsdp+usp|tpsp err 3.0055902843564684e-16 {} t 1.0
+fsdp+usp|tpsp {'head_dim': 'b'} ok family fsdp+usp|tpsp err 3.0055902843564684e-16 {} t 1.1
+fsdp+usp|asynctp {'head_dim': 'a'} ok family fsdp+usp|asynctp err 3.0055902843564684e-16 {} t 1.2
+fsdp+usp|asynctp {'head_dim': 'b'} ok family fsdp+usp|asynctp err 3.0055902843564684e-16 {} t 1.0
+fsdp+usp|domino {'head_dim': 'a'} ok family fsdp+usp|domino err 3.55791983382093e-16 {} t 1.1
+fsdp+usp|domino {'head_dim': 'b'} ok family fsdp+usp|domino err 3.55791983382093e-16 {} t 1.1
+tpsp|sp {} ok family tpsp|sp err 1.2022361137425873e-16 {} t 0.9
+tpsp|fsdp {} ok family tpsp|fsdp err 1.2022361137425873e-16 {} t 1.1
+tpsp|tpsp {} ok family tpsp|tpsp err 3.5694937072889833e-16 {} t 0.9
+tpsp|asynctp {} ok family tpsp|asynctp err 3.5694937072889833e-16 {} t 0.9
+tpsp|domino {} ok family tpsp|domino err 3.5694937072889833e-16 {} t 0.9
+asynctp|sp {} ok family asynctp|sp err 1.2022361137425873e-16 {} t 0.8
+asynctp|fsdp {} ok family asynctp|fsdp err 1.2022361137425873e-16 {} t 0.9
+asynctp|tpsp {} ok family asynctp|tpsp err 3.5694937072889833e-16 {} t 0.9
+asynctp|asynctp {} ok family asynctp|asynctp err 3.5694937072889833e-16 {} t 0.9
+asynctp|domino {} ok family asynctp|domino err 3.5694937072889833e-16 {} t 1.1
+domino|sp {} ok family domino|sp err 1.2022361137425873e-16 {} t 1.0
+domino|fsdp {} ok family domino|fsdp err 1.2022361137425873e-16 {} t 1.0
+domino|tpsp {} ok family domino|tpsp err 3.5694937072889833e-16 {} t 1.0
+domino|asynctp {} ok family domino|asynctp err 3.5694937072889833e-16 {} t 0.9
+domino|domino {} ok family domino|domino err 3.5694937072889833e-16 {} t 1.1
+domino-layer {} ok family domino-layer err 3.5694937072889833e-16 {} t 0.9
+	Command being timed: "timeout 600 /home/kaijian/ak_solve_env/bin/python -u -P /home/kaijian/aksolve/ir-study-20261206/ir_a/probes/probe1.py C4 1"
+	User time (seconds): 67.85
+	System time (seconds): 14.15
+	Percent of CPU this job got: 99%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 1:22.05
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 1475236
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 0
+	Minor (reclaiming a frame) page faults: 4372648
+	Voluntary context switches: 199
+	Involuntary context switches: 402
+	Swaps: 0
+	File system inputs: 0
+	File system outputs: 128
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0
+exit 0

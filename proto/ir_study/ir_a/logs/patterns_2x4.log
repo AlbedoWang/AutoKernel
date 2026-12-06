@@ -1,0 +1,56 @@
+{
+ "mesh": [
+  [
+   "a",
+   2
+  ],
+  [
+   "b",
+   4
+  ]
+ ],
+ "classes": 1975,
+ "seconds": 222.0,
+ "status": {
+  "ok:None": 1964,
+  "ok:ulysses": 1,
+  "ok:agkv": 1,
+  "ok:passq": 4,
+  "ok:usp": 1,
+  "ok:ring": 4
+ },
+ "ok": 1975,
+ "catalog_families": {
+  "ulysses": 1,
+  "agkv": 1,
+  "passq": 4,
+  "usp": 1,
+  "ring": 4
+ },
+ "distinct_new_signatures": 1647,
+ "illegal_reasons": {}
+}
+	Command being timed: "timeout 600 /home/kaijian/ak_solve_env/bin/python -u -P /home/kaijian/aksolve/ir-study-20261206/ir_a/source/proto/ir_study/ir_a/patterns.py 1 8 /home/kaijian/aksolve/ir-study-20261206/ir_a/results/patterns_2x4.json"
+	User time (seconds): 1564.72
+	System time (seconds): 206.12
+	Percent of CPU this job got: 782%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 3:46.21
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 3480072
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 0
+	Minor (reclaiming a frame) page faults: 42492559
+	Voluntary context switches: 3323
+	Involuntary context switches: 3966
+	Swaps: 0
+	File system inputs: 0
+	File system outputs: 720
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0
+exit 0

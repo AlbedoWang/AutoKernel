@@ -1,0 +1,4 @@
+C2 43 7.308156490325928 {'s': 32768, 'e': 4096, 'k_proj_weight00': 8, 'q_proj_weight001': 4, 'gate_proj_weight0': 14336}
+C3 21 7.308357000350952 {'s': 32768, 'e': 4096, 'k_proj_weight00': 8, 'q_proj_weight001': 4, 'gate_proj_weight0': 14336}
+C4 64 7.308522462844849 {'s': 32768, 'e': 4096, 'k_proj_weight00': 8, 'q_proj_weight001': 4, 'gate_proj_weight0': 14336}
+exit 0

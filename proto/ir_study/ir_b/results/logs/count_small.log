@@ -1,0 +1,13 @@
+small (('u', 8),) C2: G'=256 log10 programs=269.2 signatures>=58.5 (G'=choice: 48.0) x(frames)=456302 x(sig)=2734 y(classes)=208255 [7.9s]
+small (('u', 8),) C3: G'=16 log10 programs=127.1 signatures>=23.8 (G'=choice: 20.6) x(frames)=132056 x(sig)=601 y(classes)=9180 [1.5s]
+small (('u', 8),) C4: G'=4096 log10 programs=396.8 signatures>=82.3 (G'=choice: 68.7) x(frames)=588358 x(sig)=3335 y(classes)=218685 [7.6s]
+small (('a', 2), ('b', 4)) C2: G'=256 log10 programs=267.7 signatures>=81.5 (G'=choice: 67.0) x(frames)=418090 x(sig)=16980 y(classes)=8639381 [6.5s]
+small (('a', 2), ('b', 4)) C3: G'=16 log10 programs=126.2 signatures>=33.7 (G'=choice: 29.3) x(frames)=117364 x(sig)=3038 y(classes)=201879 [1.5s]
+small (('a', 2), ('b', 4)) C4: G'=4096 log10 programs=394.5 signatures>=115.2 (G'=choice: 96.3) x(frames)=535454 x(sig)=20018 y(classes)=8863310 [7.7s]
+small (('a', 4), ('b', 2)) C2: G'=256 log10 programs=267.7 signatures>=81.5 (G'=choice: 67.0) x(frames)=418090 x(sig)=16980 y(classes)=8639381 [6.4s]
+small (('a', 4), ('b', 2)) C3: G'=16 log10 programs=126.2 signatures>=33.7 (G'=choice: 29.3) x(frames)=117364 x(sig)=3038 y(classes)=201879 [1.3s]
+small (('a', 4), ('b', 2)) C4: G'=4096 log10 programs=394.5 signatures>=115.2 (G'=choice: 96.3) x(frames)=535454 x(sig)=20018 y(classes)=8863310 [7.8s]
+(('u', 8),) attention26: frames 73565 sig 427 log10K 9.82 einsum9: frames 73565 sig 427 log10K 9.26 einsum27: frames 69245 sig 405 log10K 9.27 einsum42: frames 27060 sig 122 log10K 8.67 elementwise0: frames 5728 sig 25 log10K 6.65 elementwise3: frames 374 sig 4 log10K 4.60
+(('a', 2), ('b', 4)) attention26: frames 68560 sig 3044 log10K 9.79 einsum9: frames 68560 sig 3044 log10K 9.24 einsum27: frames 64504 sig 2871 log10K 9.25 einsum42: frames 24408 sig 700 log10K 8.64 elementwise0: frames 4988 sig 105 log10K 6.60 elementwise3: frames 292 sig 8 log10K 4.51
+(('a', 4), ('b', 2)) attention26: frames 68560 sig 3044 log10K 9.79 einsum9: frames 68560 sig 3044 log10K 9.24 einsum27: frames 64504 sig 2871 log10K 9.25 einsum42: frames 24408 sig 700 log10K 8.64 elementwise0: frames 4988 sig 105 log10K 6.60 elementwise3: frames 292 sig 8 log10K 4.51
+exit 0

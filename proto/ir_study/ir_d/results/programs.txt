@@ -1,0 +1,106 @@
+== C2 ring {'zigzag': True}
+program ring on (('u', 8),)
+  loop (('t0', 8),): attention26
+  einsum9: s=[u.2:2 u.1:2 u.0:2]z
+  einsum27: s=[u.2:2 u.1:2 u.0:2]z
+  elementwise28: s=[u.2:2 u.1:2 u.0:2]z
+  attention26: s=[u.2:2 u.1:2 u.0:2]z s_k=[t0~u.2.u.1.u.0:8]z
+== C2 usp {'head_dim': 'a'}
+program usp on (('a', 2), ('b', 4))
+  loop (('t0', 4),): attention26
+  einsum9: s=[a:2 b.1:2 b.0:2]
+  einsum27: s=[a:2 b.1:2 b.0:2]
+  elementwise28: s=[a:2 b.1:2 b.0:2]
+  attention26: k_proj_weight00=[a:2] s=[*:2 b.1:2 b.0:2] s_k=[*:2 t0~b.1.b.0:4]
+== C2 passq {}
+program passq on (('u', 8),)
+  loop (('t0', 8),): attention26
+  einsum9: s=[u.2:2 u.1:2 u.0:2]
+  einsum27: s=[u.2:2 u.1:2 u.0:2]
+  elementwise28: s=[u.2:2 u.1:2 u.0:2]
+  attention26: s=[t0~u.2.u.1.u.0:8] s_k=[u.2:2 u.1:2 u.0:2]
+  via E_000033_3be83ed69a: drain
+  via E_000034_2874772cb5: drain
+== C2 mercury {}
+program mercury on (('a', 2), ('b', 4))
+  loop (('t0', 2), ('t1', 2)): attention26
+  einsum9: s=[a:2 b.1:2 b.0:2]
+  einsum27: s=[a:2 b.1:2 b.0:2]
+  elementwise28: s=[a:2 b.1:2 b.0:2]
+  attention26: k_proj_weight00=[a:2 b.1:2] s=[t0~b.1:2 t1~b.0:2] s_k=[b.0:2]
+  via ('E_000025_6c96e97e24', 'attention26'): hoist
+  via E_000033_3be83ed69a: chain
+  via E_000034_2874772cb5: chain
+== C2 mercury {}
+program mercury on (('a', 4), ('b', 2))
+  loop (('t0', 2),): attention26
+  einsum9: s=[a.1:2 a.0:2 b:2]
+  einsum27: s=[a.1:2 a.0:2 b:2]
+  elementwise28: s=[a.1:2 a.0:2 b:2]
+  attention26: k_proj_weight00=[a.1:2 a.0:2] s=[t0~b:2] s_k=[b:2]
+  via ('E_000025_6c96e97e24', 'attention26'): hoist
+  via E_000033_3be83ed69a: chain
+  via E_000034_2874772cb5: chain
+== C3 asynctp {}
+program asynctp on (('a', 2), ('b', 4))
+  loop (('t0', 2),): einsum38 einsum40
+  loop (('t1', 2),): einsum42
+  elementwise37: s=[a:2 b.1:2 b.0:2]
+  einsum38: gate_proj_weight0=[a:2 b.1:2 b.0:2] s=[*:8 t0:2]
+  einsum40: gate_proj_weight0=[a:2 b.1:2 b.0:2] s=[*:8 t0:2]
+  elementwise39: gate_proj_weight0=[a:2 b.1:2 b.0:2]
+  elementwise41: gate_proj_weight0=[a:2 b.1:2 b.0:2]
+  einsum42: gate_proj_weight0=[a:2 b.1:2 b.0:2] s=[*:8 t1:2]
+  via E_000058_c1d64fc1aa: drain
+== C3 domino {}
+program domino on (('u', 8),)
+  loop (('t0', 2),): elementwise29 elementwise30 rowwise31 elementwise32 elementwise33 elementwise34 elementwise35 elementwise36 elementwise37 einsum38 einsum40 elementwise39 elementwise41 einsum42 elementwise43
+  elementwise37: s=[t0:2]
+  einsum38: gate_proj_weight0=[u.2:2 u.1:2 u.0:2] s=[t0:2]
+  einsum40: gate_proj_weight0=[u.2:2 u.1:2 u.0:2] s=[t0:2]
+  elementwise39: gate_proj_weight0=[u.2:2 u.1:2 u.0:2] s=[t0:2]
+  elementwise41: gate_proj_weight0=[u.2:2 u.1:2 u.0:2] s=[t0:2]
+  einsum42: gate_proj_weight0=[u.2:2 u.1:2 u.0:2] s=[t0:2]
+== C2 flat-usp {}
+program flat-usp on (('u', 8),)
+  loop (('t0', 2),): attention26
+  einsum9: s=[u.2:2 u.1:2 u.0:2]
+  attention26: k_proj_weight00=[u.2:2 u.1:2] s=[*:2 *:2 u.0:2] s_k=[*:2 *:2 t0~u.0:2]
+  einsum27: s=[u.2:2 u.1:2 u.0:2]
+  elementwise28: s=[u.2:2 u.1:2 u.0:2]
+== C3 tp-mlp-loop {}
+program tp-mlp-loop on (('a', 2), ('b', 4))
+  loop (('t0', 2),): einsum38 einsum40 elementwise39 elementwise41 einsum42
+  elementwise37: s=[a:2 b.1:2 b.0:2]
+  einsum38: gate_proj_weight0=[a:2 b.1:2 b.0:2] s=[*:8 t0:2]
+  einsum40: gate_proj_weight0=[a:2 b.1:2 b.0:2] s=[*:8 t0:2]
+  elementwise39: gate_proj_weight0=[a:2 b.1:2 b.0:2] s=[*:8 t0:2]
+  elementwise41: gate_proj_weight0=[a:2 b.1:2 b.0:2] s=[*:8 t0:2]
+  einsum42: gate_proj_weight0=[a:2 b.1:2 b.0:2] s=[*:8 t0:2]
+  via E_000058_c1d64fc1aa: drain
+== C3 fsdp-stream-mlp {}
+program fsdp-stream-mlp on (('u', 8),)
+  loop (('t0', 2),): einsum38 einsum40 elementwise39 elementwise41 einsum42
+  elementwise37: s=[u.2:2 u.1:2 u.0:2]
+  einsum38: gate_proj_weight0=[t0:2] s=[u.2:2 u.1:2 u.0:2]
+  einsum40: gate_proj_weight0=[t0:2] s=[u.2:2 u.1:2 u.0:2]
+  elementwise39: gate_proj_weight0=[t0:2] s=[u.2:2 u.1:2 u.0:2]
+  elementwise41: gate_proj_weight0=[t0:2] s=[u.2:2 u.1:2 u.0:2]
+  einsum42: gate_proj_weight0=[t0:2] s=[u.2:2 u.1:2 u.0:2]
+  resident layer_mlp_gate_proj_weight: e=[u.2:2 u.1:2 u.0:2]
+== C4 ring|domino {}
+program ring|domino on (('u', 8),)
+  loop (('t0', 8),): attention26
+  loop (('t1', 2),): elementwise29 elementwise30 rowwise31 elementwise32 elementwise33 elementwise34 elementwise35 elementwise36 elementwise37 einsum38 einsum40 elementwise39 elementwise41 einsum42 elementwise43
+  einsum9: s=[u.2:2 u.1:2 u.0:2]
+  einsum27: s=[u.2:2 u.1:2 u.0:2]
+  elementwise28: s=[u.2:2 u.1:2 u.0:2]
+  attention26: s=[u.2:2 u.1:2 u.0:2] s_k=[t0~u.2.u.1.u.0:8]
+  elementwise37: s=[t1:2]
+  einsum38: gate_proj_weight0=[u.2:2 u.1:2 u.0:2] s=[t1:2]
+  einsum40: gate_proj_weight0=[u.2:2 u.1:2 u.0:2] s=[t1:2]
+  elementwise39: gate_proj_weight0=[u.2:2 u.1:2 u.0:2] s=[t1:2]
+  elementwise41: gate_proj_weight0=[u.2:2 u.1:2 u.0:2] s=[t1:2]
+  einsum42: gate_proj_weight0=[u.2:2 u.1:2 u.0:2] s=[t1:2]
+  fence before elementwise29
+exit 0

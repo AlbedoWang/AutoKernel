@@ -1,0 +1,18 @@
+ulysses {}: ok=True family=ulysses error=2.1e-16 lower=0.033s
+fsdp+ulysses {}: ok=True family=fsdp+ulysses error=2.1e-16 lower=0.045s
+ring {}: ok=True family=ring error=2.2e-16 lower=0.044s
+fsdp+ring {}: ok=True family=fsdp+ring error=2.2e-16 lower=0.055s
+agkv {}: ok=True family=agkv error=2.1e-16 lower=0.024s
+fsdp+agkv {}: ok=True family=fsdp+agkv error=2.1e-16 lower=0.036s
+passq {}: ok=True family=passq error=2.3e-16 lower=0.043s
+fsdp+passq {}: ok=True family=fsdp+passq error=2.3e-16 lower=0.054s
+tpsp {}: ok=True family=tpsp error=3.4e-16 lower=0.035s
+asynctp {}: ok=True family=asynctp error=3.4e-16 lower=0.042s
+domino {}: ok=True family=domino error=3.4e-16 lower=0.072s
+mercury {}: ok=True family=None error=2.1e-16 lower=0.032s
+collective-matmul {}: ok=True family=None error=3.4e-16 lower=0.090s
+usp-on-flat {}: ok=True family=None error=2.2e-16 lower=0.076s
+passq-carry {}: ok=True family=None error=2.3e-16 lower=0.042s
+tpsp-merged-qkv {}: ok=True family=None error=3.4e-16 lower=0.177s
+C2 (('u', 8),): 16 plans, max error 3.4e-16, lower() median 0.044s max 0.177s, edges (tensor, reader) of G' = 35
+exit 0

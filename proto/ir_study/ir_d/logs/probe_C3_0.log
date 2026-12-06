@@ -1,0 +1,6 @@
+OK   sp {} family sp err 0.0 {} 0.8s
+OK   fsdp {} family fsdp err 0.0 {} 0.6s
+OK   tpsp {} family tpsp err 3.0055902843564684e-16 {} 0.5s
+OK   asynctp {} family asynctp err 3.0055902843564684e-16 {} 0.6s
+OK   domino {} family domino err 3.55791983382093e-16 {} 0.6s
+exit 0

@@ -1,0 +1,148 @@
+bringing up nodes...
+bringing up nodes...
+
+......................................F.........F............FFF...      [100%]
+=================================== FAILURES ===================================
+________________________ test_mercury_hybrid[mesh1-C2] _________________________
+[gw5] linux -- Python 3.11.14 /home/kaijian/ak_solve_env/bin/python
+
+cn = 'C2', mesh = (('a', 2), ('b', 4))
+
+    @pytest.mark.parametrize("cn", ["C2", "C4"])
+    @pytest.mark.parametrize("mesh", MESHES)
+    def test_mercury_hybrid(cn, mesh):
+        cs = case(cn)
+        plan, problems = _run(cs, mesh, C.MERCURY_HYBRID)
+        assert not problems and C.family(cs, plan) is None
+>       assert signature(cs, plan).key == signature(cs, C.generate(cs, mesh, C.MERCURY_HYBRID)).key
+E       AssertionError: assert ((('attention...set({'b'}))})) == ((('attention...set({'b'}))}))
+E         
+E         At index 1 diff: frozenset({frozenset({'mv:E_000015_6cfdfc5809:all-to-all', 'mv:E_000032_7869ead788:all-to-all', 'mv:E_000033_3be83ed69a:partial-rotation', 'op:attention26'})}) != frozenset({frozenset({'op:attention26', 'mv:E_000033_3be83ed69a:partial-rotation'})})
+E         Use -v to get more diff
+
+proto/ir_study/ir_b/test_ir_b.py:65: AssertionError
+________________________ test_mercury_hybrid[mesh1-C4] _________________________
+[gw1] linux -- Python 3.11.14 /home/kaijian/ak_solve_env/bin/python
+
+cn = 'C4', mesh = (('a', 2), ('b', 4))
+
+    @pytest.mark.parametrize("cn", ["C2", "C4"])
+    @pytest.mark.parametrize("mesh", MESHES)
+    def test_mercury_hybrid(cn, mesh):
+        cs = case(cn)
+        plan, problems = _run(cs, mesh, C.MERCURY_HYBRID)
+        assert not problems and C.family(cs, plan) is None
+>       assert signature(cs, plan).key == signature(cs, C.generate(cs, mesh, C.MERCURY_HYBRID)).key
+E       AssertionError: assert ((('attention...set({'b'}))})) == ((('attention...set({'b'}))}))
+E         
+E         At index 1 diff: frozenset({frozenset({'mv:E_000015_6cfdfc5809:all-to-all', 'mv:E_000032_7869ead788:all-to-all', 'mv:E_000033_3be83ed69a:partial-rotation', 'op:attention26'})}) != frozenset({frozenset({'op:attention26', 'mv:E_000033_3be83ed69a:partial-rotation'})})
+E         Use -v to get more diff
+
+proto/ir_study/ir_b/test_ir_b.py:65: AssertionError
+_____________ test_frame_projection_is_the_signature_entry[mesh2] ______________
+[gw7] linux -- Python 3.11.14 /home/kaijian/ak_solve_env/bin/python
+
+mesh = (('a', 4), ('b', 2))
+
+    @pytest.mark.parametrize("mesh", MESHES)
+    def test_frame_projection_is_the_signature_entry(mesh):
+        """random frames of three ops of C2 (others as in agkv): the lowered plan passes check and the op's signature
+        entry is the frame's projection"""
+        cs = case("C2")
+        rng = random.Random(0)
+        bad = []
+        for op in ("attention26", "einsum27", "elementwise0"):
+            for fr in rng.sample(list(S.frames(cs.g, op, mesh)), 12):
+                prog = program(cs, mesh, "agkv")
+                prog.ops[op] = next(S.completions(cs.g, op, mesh, fr))
+                plan = lower(cs, prog)
+                r = check(cs, plan)
+                entry = {o: (b, lp) for o, b, lp in signature(cs, plan).ops}[op]
+                if not r.ok or entry != S.projection(cs.g, op, mesh, fr):
+                    bad.append((op, fr, r.violations, entry))
+>       assert not bad
+E       AssertionError: assert not [('attention26', (((2, 2), (2,)), {('a', 0): 's', ('a', 1): 's_k', ('b', 0): 's'}, (('k_proj_weight00', 4, ()), ('s', ...b', frozenset({'s'}))), frozenset({('k_proj_weight00', frozenset({'a', 'b'})), ('s_k', frozenset({'a', 'b'}))}))), ...]
+
+proto/ir_study/ir_b/test_ir_b.py:102: AssertionError
+_____________ test_frame_projection_is_the_signature_entry[mesh1] ______________
+[gw1] linux -- Python 3.11.14 /home/kaijian/ak_solve_env/bin/python
+
+mesh = (('a', 2), ('b', 4))
+
+    @pytest.mark.parametrize("mesh", MESHES)
+    def test_frame_projection_is_the_signature_entry(mesh):
+        """random frames of three ops of C2 (others as in agkv): the lowered plan passes check and the op's signature
+        entry is the frame's projection"""
+        cs = case("C2")
+        rng = random.Random(0)
+        bad = []
+        for op in ("attention26", "einsum27", "elementwise0"):
+            for fr in rng.sample(list(S.frames(cs.g, op, mesh)), 12):
+                prog = program(cs, mesh, "agkv")
+                prog.ops[op] = next(S.completions(cs.g, op, mesh, fr))
+                plan = lower(cs, prog)
+                r = check(cs, plan)
+                entry = {o: (b, lp) for o, b, lp in signature(cs, plan).ops}[op]
+                if not r.ok or entry != S.projection(cs.g, op, mesh, fr):
+                    bad.append((op, fr, r.violations, entry))
+>       assert not bad
+E       AssertionError: assert not [('attention26', (((2,), (2, 2)), {('a', 0): 's', ('b', 0): 's_k', ('b', 1): 's'}, (('k_proj_weight00', 4, ()), ('s', ..._proj_weight001'})), ('b', frozenset({'k_proj_weight00', 's_k'}))), frozenset({('s_k', frozenset({'a', 'b'}))}))), ...]
+
+proto/ir_study/ir_b/test_ir_b.py:102: AssertionError
+_____________ test_frame_projection_is_the_signature_entry[mesh0] ______________
+[gw2] linux -- Python 3.11.14 /home/kaijian/ak_solve_env/bin/python
+
+mesh = (('u', 8),)
+
+    @pytest.mark.parametrize("mesh", MESHES)
+    def test_frame_projection_is_the_signature_entry(mesh):
+        """random frames of three ops of C2 (others as in agkv): the lowered plan passes check and the op's signature
+        entry is the frame's projection"""
+        cs = case("C2")
+        rng = random.Random(0)
+        bad = []
+        for op in ("attention26", "einsum27", "elementwise0"):
+            for fr in rng.sample(list(S.frames(cs.g, op, mesh)), 12):
+                prog = program(cs, mesh, "agkv")
+                prog.ops[op] = next(S.completions(cs.g, op, mesh, fr))
+                plan = lower(cs, prog)
+                r = check(cs, plan)
+                entry = {o: (b, lp) for o, b, lp in signature(cs, plan).ops}[op]
+                if not r.ok or entry != S.projection(cs.g, op, mesh, fr):
+                    bad.append((op, fr, r.violations, entry))
+>       assert not bad
+E       AssertionError: assert not [('attention26', (((2, 2, 2),), {('u', 0): 'q_proj_weight001', ('u', 1): 'q_proj_weight001', ('u', 2): 's_k'}, (('s', ...eight00', 'q_proj_weight001'})),), frozenset({('e', frozenset({'u'})), ('q_proj_weight001', frozenset({'u'}))}))), ...]
+
+proto/ir_study/ir_b/test_ir_b.py:102: AssertionError
+=========================== short test summary info ============================
+FAILED proto/ir_study/ir_b/test_ir_b.py::test_mercury_hybrid[mesh1-C2] - Asse...
+FAILED proto/ir_study/ir_b/test_ir_b.py::test_mercury_hybrid[mesh1-C4] - Asse...
+FAILED proto/ir_study/ir_b/test_ir_b.py::test_frame_projection_is_the_signature_entry[mesh2]
+FAILED proto/ir_study/ir_b/test_ir_b.py::test_frame_projection_is_the_signature_entry[mesh1]
+FAILED proto/ir_study/ir_b/test_ir_b.py::test_frame_projection_is_the_signature_entry[mesh0]
+5 failed, 62 passed in 142.19s (0:02:22)
+Command exited with non-zero status 1
+	Command being timed: "timeout 600 /home/kaijian/ak_solve_env/bin/python -P -m pytest -p no:cacheprovider -n 8 -q proto/ir_study/ir_b/test_ir_b.py"
+	User time (seconds): 460.13
+	System time (seconds): 67.81
+	Percent of CPU this job got: 370%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 2:22.34
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 1741176
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 4
+	Minor (reclaiming a frame) page faults: 19473938
+	Voluntary context switches: 3049
+	Involuntary context switches: 3130
+	Swaps: 0
+	File system inputs: 872
+	File system outputs: 184
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 1
+exit 1

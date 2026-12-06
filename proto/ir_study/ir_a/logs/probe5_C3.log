@@ -1,0 +1,69 @@
+(('u', 8),) elementwise29 axes=['s', 'e'] N=264269 sig=31 t=0.00
+(('u', 8),) elementwise30 axes=['s', 'e'] N=264269 sig=31 t=0.00
+(('u', 8),) rowwise31 axes=['s', 'e'] N=264269 sig=31 t=0.00
+(('u', 8),) elementwise32 axes=['s'] N=1127 sig=5 t=0.00 enum=1127 enum_sig=5 not_in_space=0 t_enum=0.01
+(('u', 8),) elementwise33 axes=['s'] N=1127 sig=5 t=0.00 enum=1127 enum_sig=5 not_in_space=0 t_enum=0.01
+(('u', 8),) elementwise34 axes=['s'] N=1127 sig=5 t=0.00 enum=1127 enum_sig=5 not_in_space=0 t_enum=0.01
+(('u', 8),) elementwise35 axes=['s', 'e'] N=264269 sig=31 t=0.00
+(('u', 8),) elementwise36 axes=['s', 'e'] N=264269 sig=31 t=0.00
+(('u', 8),) elementwise37 axes=['s', 'e'] N=264269 sig=31 t=0.00
+(('u', 8),) einsum38 axes=['s', 'e', 'gate_proj_weight0'] N=1918959 sig=121 t=0.01
+(('u', 8),) einsum40 axes=['s', 'e', 'gate_proj_weight0'] N=1918959 sig=121 t=0.01
+(('u', 8),) elementwise39 axes=['s', 'gate_proj_weight0'] N=276921 sig=31 t=0.00
+(('u', 8),) elementwise41 axes=['s', 'gate_proj_weight0'] N=276921 sig=31 t=0.00
+(('u', 8),) einsum42 axes=['s', 'gate_proj_weight0', 'e'] N=1918959 sig=121 t=0.01
+(('u', 8),) elementwise43 axes=['s', 'e'] N=264269 sig=31 t=0.00
+(('a', 2), ('b', 4)) elementwise29 axes=['s', 'e'] N=611345 sig=157 t=0.00
+(('a', 2), ('b', 4)) elementwise30 axes=['s', 'e'] N=611345 sig=157 t=0.00
+(('a', 2), ('b', 4)) rowwise31 axes=['s', 'e'] N=611345 sig=157 t=0.00
+(('a', 2), ('b', 4)) elementwise32 axes=['s'] N=8651 sig=13 t=0.00 enum=8651 enum_sig=13 not_in_space=0 t_enum=0.06
+(('a', 2), ('b', 4)) elementwise33 axes=['s'] N=8651 sig=13 t=0.00 enum=8651 enum_sig=13 not_in_space=0 t_enum=0.06
+(('a', 2), ('b', 4)) elementwise34 axes=['s'] N=8651 sig=13 t=0.00 enum=8651 enum_sig=13 not_in_space=0 t_enum=0.06
+(('a', 2), ('b', 4)) elementwise35 axes=['s', 'e'] N=611345 sig=157 t=0.00
+(('a', 2), ('b', 4)) elementwise36 axes=['s', 'e'] N=611345 sig=157 t=0.00
+(('a', 2), ('b', 4)) elementwise37 axes=['s', 'e'] N=611345 sig=157 t=0.00
+(('a', 2), ('b', 4)) einsum38 axes=['s', 'e', 'gate_proj_weight0'] N=4450141 sig=898 t=0.02
+(('a', 2), ('b', 4)) einsum40 axes=['s', 'e', 'gate_proj_weight0'] N=4450141 sig=898 t=0.02
+(('a', 2), ('b', 4)) elementwise39 axes=['s', 'gate_proj_weight0'] N=612209 sig=157 t=0.00
+(('a', 2), ('b', 4)) elementwise41 axes=['s', 'gate_proj_weight0'] N=612209 sig=157 t=0.00
+(('a', 2), ('b', 4)) einsum42 axes=['s', 'gate_proj_weight0', 'e'] N=4450141 sig=898 t=0.02
+(('a', 2), ('b', 4)) elementwise43 axes=['s', 'e'] N=611345 sig=157 t=0.00
+(('a', 4), ('b', 2)) elementwise29 axes=['s', 'e'] N=611345 sig=157 t=0.00
+(('a', 4), ('b', 2)) elementwise30 axes=['s', 'e'] N=611345 sig=157 t=0.00
+(('a', 4), ('b', 2)) rowwise31 axes=['s', 'e'] N=611345 sig=157 t=0.00
+(('a', 4), ('b', 2)) elementwise32 axes=['s'] N=8651 sig=13 t=0.00 enum=8651 enum_sig=13 not_in_space=0 t_enum=0.06
+(('a', 4), ('b', 2)) elementwise33 axes=['s'] N=8651 sig=13 t=0.00 enum=8651 enum_sig=13 not_in_space=0 t_enum=0.06
+(('a', 4), ('b', 2)) elementwise34 axes=['s'] N=8651 sig=13 t=0.00 enum=8651 enum_sig=13 not_in_space=0 t_enum=0.06
+(('a', 4), ('b', 2)) elementwise35 axes=['s', 'e'] N=611345 sig=157 t=0.00
+(('a', 4), ('b', 2)) elementwise36 axes=['s', 'e'] N=611345 sig=157 t=0.00
+(('a', 4), ('b', 2)) elementwise37 axes=['s', 'e'] N=611345 sig=157 t=0.00
+(('a', 4), ('b', 2)) einsum38 axes=['s', 'e', 'gate_proj_weight0'] N=4450141 sig=898 t=0.02
+(('a', 4), ('b', 2)) einsum40 axes=['s', 'e', 'gate_proj_weight0'] N=4450141 sig=898 t=0.02
+(('a', 4), ('b', 2)) elementwise39 axes=['s', 'gate_proj_weight0'] N=612209 sig=157 t=0.00
+(('a', 4), ('b', 2)) elementwise41 axes=['s', 'gate_proj_weight0'] N=612209 sig=157 t=0.00
+(('a', 4), ('b', 2)) einsum42 axes=['s', 'gate_proj_weight0', 'e'] N=4450141 sig=898 t=0.02
+(('a', 4), ('b', 2)) elementwise43 axes=['s', 'e'] N=611345 sig=157 t=0.15
+	Command being timed: "timeout 600 /home/kaijian/ak_solve_env/bin/python -u -P /home/kaijian/aksolve/ir-study-20261206/ir_a/probes/probe5.py C3 200000"
+	User time (seconds): 3.49
+	System time (seconds): 0.24
+	Percent of CPU this job got: 99%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:03.75
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 552960
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 0
+	Minor (reclaiming a frame) page faults: 139413
+	Voluntary context switches: 196
+	Involuntary context switches: 227
+	Swaps: 0
+	File system inputs: 0
+	File system outputs: 16
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0
+exit 0

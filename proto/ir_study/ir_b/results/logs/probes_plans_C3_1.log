@@ -1,0 +1,9 @@
+sp {}: ok=True family=sp error=0.0e+00 lower=0.010s
+fsdp {}: ok=True family=fsdp error=0.0e+00 lower=0.018s
+tpsp {}: ok=True family=tpsp error=3.0e-16 lower=0.018s
+asynctp {}: ok=True family=asynctp error=3.0e-16 lower=0.020s
+domino {}: ok=True family=domino error=3.6e-16 lower=0.037s
+collective-matmul {}: ok=True family=None error=3.6e-16 lower=0.047s
+tpsp-merged-qkv {}: ok=True family=None error=3.0e-16 lower=0.015s
+C3 (('a', 2), ('b', 4)): 7 plans, max error 3.6e-16, lower() median 0.018s max 0.047s, edges (tensor, reader) of G' = 16
+exit 0

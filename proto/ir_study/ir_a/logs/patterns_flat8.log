@@ -1,0 +1,50 @@
+{
+ "mesh": [
+  [
+   "u",
+   8
+  ]
+ ],
+ "classes": 202,
+ "seconds": 23.9,
+ "status": {
+  "ok:None": 196,
+  "ok:ulysses": 1,
+  "ok:agkv": 1,
+  "ok:passq": 2,
+  "ok:ring": 2
+ },
+ "ok": 202,
+ "catalog_families": {
+  "ulysses": 1,
+  "agkv": 1,
+  "passq": 2,
+  "ring": 2
+ },
+ "distinct_new_signatures": 165,
+ "illegal_reasons": {}
+}
+	Command being timed: "timeout 600 /home/kaijian/ak_solve_env/bin/python -u -P /home/kaijian/aksolve/ir-study-20261206/ir_a/source/proto/ir_study/ir_a/patterns.py 0 8 /home/kaijian/aksolve/ir-study-20261206/ir_a/results/patterns_flat8.json"
+	User time (seconds): 159.42
+	System time (seconds): 28.27
+	Percent of CPU this job got: 681%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:27.52
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 3353700
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 0
+	Minor (reclaiming a frame) page faults: 7879172
+	Voluntary context switches: 547
+	Involuntary context switches: 613
+	Swaps: 0
+	File system inputs: 0
+	File system outputs: 88
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0
+exit 0

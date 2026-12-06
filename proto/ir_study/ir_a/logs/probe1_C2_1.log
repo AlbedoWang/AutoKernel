@@ -1,0 +1,40 @@
+catalog 0.740211009979248
+ulysses {} ok family ulysses err 2.1271000749458006e-16 {} t 0.7
+fsdp+ulysses {} ok family fsdp+ulysses err 2.1271000749458006e-16 {} t 0.9
+ring {} ok family ring err 2.242756565959589e-16 {} t 0.8
+fsdp+ring {} ok family fsdp+ring err 2.242756565959589e-16 {} t 0.8
+agkv {} ok family agkv err 2.1271000749458006e-16 {} t 0.7
+fsdp+agkv {} ok family fsdp+agkv err 2.1271000749458006e-16 {} t 0.8
+passq {} ok family passq err 2.242756565959589e-16 {} t 0.8
+fsdp+passq {} ok family fsdp+passq err 2.242756565959589e-16 {} t 0.8
+usp {'head_dim': 'a'} ok family usp err 2.242756565959589e-16 {} t 0.9
+usp {'head_dim': 'b'} ok family usp err 2.1271000749458006e-16 {} t 0.8
+fsdp+usp {'head_dim': 'a'} ok family fsdp+usp err 2.242756565959589e-16 {} t 0.9
+fsdp+usp {'head_dim': 'b'} ok family fsdp+usp err 2.1271000749458006e-16 {} t 1.2
+tpsp {} ok family tpsp err 3.4019677915429814e-16 {} t 0.7
+asynctp {} ok family asynctp err 3.4019677915429814e-16 {} t 0.7
+domino {} ok family domino err 3.418456020101055e-16 {} t 0.8
+	Command being timed: "timeout 600 /home/kaijian/ak_solve_env/bin/python -u -P /home/kaijian/aksolve/ir-study-20261206/ir_a/probes/probe1.py C2 1"
+	User time (seconds): 13.82
+	System time (seconds): 2.63
+	Percent of CPU this job got: 99%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:16.48
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 1572132
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 0
+	Minor (reclaiming a frame) page faults: 975233
+	Voluntary context switches: 195
+	Involuntary context switches: 269
+	Swaps: 0
+	File system inputs: 0
+	File system outputs: 40
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0
+exit 0

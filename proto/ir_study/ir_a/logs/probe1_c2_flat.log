@@ -1,0 +1,58 @@
+catalog 0.549689769744873
+ulysses {} ok family ulysses err 2.1271000749458006e-16 {} t 0.7
+fsdp+ulysses {} ok family fsdp+ulysses err 2.1271000749458006e-16 {} t 0.7
+ring {} ok family ring err 2.242756565959589e-16 {} t 0.7
+fsdp+ring {} ok family fsdp+ring err 2.242756565959589e-16 {} t 0.9
+agkv {} ok family agkv err 2.1271000749458006e-16 {} t 0.7
+fsdp+agkv {} ok family fsdp+agkv err 2.1271000749458006e-16 {} t 0.7
+passq {} ok family passq err 2.2789706800673703e-16 {} t 0.7
+fsdp+passq {} ok family fsdp+passq err 2.2789706800673703e-16 {} t 0.8
+tpsp {} ok family tpsp err 3.4019677915429814e-16 {} t 0.7
+asynctp {} ok family asynctp err 3.4019677915429814e-16 {} t 0.7
+Traceback (most recent call last):
+  File "/home/kaijian/aksolve/ir-study-20261206/ir_a/source/proto/ir_study/ir_a/ir.py", line 163, in lower
+    return _Lowering(p).run()
+           ^^^^^^^^^^^^^^^^^^
+  File "/home/kaijian/aksolve/ir-study-20261206/ir_a/source/proto/ir_study/ir_a/ir.py", line 362, in run
+    self.step(op, it)
+  File "/home/kaijian/aksolve/ir-study-20261206/ir_a/source/proto/ir_study/ir_a/ir.py", line 398, in step
+    step = b.compute(d, op, r, kernel=self.kid(d, it), fetch=False)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/kaijian/aksolve/ir-study-20261206/ir_a/source/proto/ir_study/common/builders.py", line 376, in compute
+    raise ValueError(f"{op} on {dev} at {at}: {t}{need} not present")
+ValueError: elementwise28 on 0 at None: E_000039_0ae1fc8bd0Box(ranges=(('s', ((0, 128),)),)) not present
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/home/kaijian/aksolve/ir-study-20261206/ir_a/probes/probe1.py", line 17, in <module>
+    plan = lower(P.family_program(cs, mesh, name, **v))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/kaijian/aksolve/ir-study-20261206/ir_a/source/proto/ir_study/ir_a/ir.py", line 167, in lower
+    raise Illegal(f"dependence: {e}") from e
+proto.ir_study.ir_a.ir.Illegal: dependence: elementwise28 on 0 at None: E_000039_0ae1fc8bd0Box(ranges=(('s', ((0, 128),)),)) not present
+domino EXC dependence: elementwise28 on 0 at None: E_000039_0ae1fc8bd0Box(ranges=(('s', ((0, 128),)),)) not present
+	Command being timed: "timeout 600 /home/kaijian/ak_solve_env/bin/python -u -P /home/kaijian/aksolve/ir-study-20261206/ir_a/probes/probe1.py C2 0"
+	User time (seconds): 9.32
+	System time (seconds): 1.52
+	Percent of CPU this job got: 99%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:10.86
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 1383504
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 0
+	Minor (reclaiming a frame) page faults: 511979
+	Voluntary context switches: 196
+	Involuntary context switches: 251
+	Swaps: 0
+	File system inputs: 0
+	File system outputs: 24
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0
+exit 0

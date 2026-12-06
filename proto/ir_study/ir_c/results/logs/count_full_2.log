@@ -1,0 +1,91 @@
+elementwise0             x=2 skel=     723 closed=     723 cores=2.170e+04 fam=8.592e+04 sig=   105 sigclosed=   105 0.05s
+elementwise1             x=2 skel=     723 closed=     723 cores=2.170e+04 fam=8.592e+04 sig=   105 sigclosed=   105 0.21s
+rowwise2                 x=2 skel=     723 closed=     723 cores=2.170e+04 fam=1.711e+05 sig=   105 sigclosed=   105 0.04s
+N_56fae3cde2bf6b2d       x=2 skel=     723 closed=     723 cores=2.170e+04 fam=1.711e+05 sig=   105 sigclosed=   105 0.04s
+elementwise3             x=1 skel=      28 closed=      28 cores=2.170e+02 fam=7.930e+02 sig=     8 sigclosed=     8 0.0s
+N_92ae7728d96dcc27       x=2 skel=     723 closed=     723 cores=2.170e+04 fam=1.711e+05 sig=   105 sigclosed=   105 0.04s
+elementwise4             x=1 skel=      28 closed=      28 cores=2.170e+02 fam=7.930e+02 sig=     8 sigclosed=     8 0.0s
+elementwise5             x=1 skel=      28 closed=      28 cores=2.170e+02 fam=7.930e+02 sig=     8 sigclosed=     8 0.0s
+elementwise6             x=2 skel=     723 closed=     723 cores=2.170e+04 fam=1.952e+05 sig=   105 sigclosed=   105 0.05s
+elementwise7             x=2 skel=     723 closed=     723 cores=2.170e+04 fam=8.592e+04 sig=   105 sigclosed=   105 0.05s
+elementwise8             x=2 skel=     723 closed=     723 cores=2.170e+04 fam=1.952e+05 sig=   105 sigclosed=   105 0.05s
+einsum9                  x=4 skel=   31746 closed=   40213 cores=2.324e+06 fam=4.156e+07 sig=  3128 sigclosed=  3581 2.77s
+einsum10                 x=3 skel=    7009 closed=    7678 cores=4.019e+05 fam=7.244e+06 sig=   802 sigclosed=   811 0.52s
+einsum11                 x=3 skel=    7009 closed=    7678 cores=4.019e+05 fam=7.244e+06 sig=   802 sigclosed=   811 0.66s
+N_341b8c6262d96002       x=2 skel=     558 closed=     723 cores=3.881e+03 fam=6.055e+04 sig=   100 sigclosed=   105 0.05s
+N_495bc03a5c7ff837       x=3 skel=    7009 closed=    7678 cores=4.019e+05 fam=7.244e+06 sig=   802 sigclosed=   811 0.66s
+N_198be656ab87fee1       x=3 skel=    4915 closed=    7678 cores=1.056e+05 fam=4.493e+05 sig=   636 sigclosed=   811 0.33s
+elementwise12            x=3 skel=    4915 closed=    7678 cores=1.056e+05 fam=9.903e+05 sig=   636 sigclosed=   811 0.39s
+elementwise13            x=3 skel=    4915 closed=    7678 cores=1.056e+05 fam=4.206e+05 sig=   636 sigclosed=   811 0.46s
+elementwise14            x=3 skel=    4915 closed=    7678 cores=1.056e+05 fam=4.206e+05 sig=   636 sigclosed=   811 0.33s
+elementwise15            x=3 skel=    4915 closed=    7678 cores=1.056e+05 fam=4.206e+05 sig=   636 sigclosed=   811 0.46s
+elementwise16            x=3 skel=    4915 closed=    7678 cores=1.056e+05 fam=8.405e+05 sig=   636 sigclosed=   811 0.4s
+elementwise17            x=3 skel=    4915 closed=    7678 cores=1.056e+05 fam=9.903e+05 sig=   636 sigclosed=   811 0.53s
+N_4e2a840ae8183b0d       x=3 skel=    4915 closed=    7678 cores=1.056e+05 fam=9.903e+05 sig=   636 sigclosed=   811 0.45s
+elementwise18            x=3 skel=    4915 closed=    7678 cores=1.056e+05 fam=8.405e+05 sig=   636 sigclosed=   811 0.53s
+N_c596653bf81321ff       x=3 skel=    4915 closed=    7678 cores=1.056e+05 fam=4.206e+05 sig=   636 sigclosed=   811 0.47s
+N_d78855208acf673c       x=3 skel=    4915 closed=    7678 cores=1.056e+05 fam=4.206e+05 sig=   636 sigclosed=   811 0.33s
+N_2fe3819e5421310c       x=2 skel=     558 closed=     723 cores=7.741e+03 fam=3.037e+04 sig=   100 sigclosed=   105 0.04s
+elementwise19            x=2 skel=     558 closed=     723 cores=7.741e+03 fam=6.953e+04 sig=   100 sigclosed=   105 0.04s
+elementwise20            x=2 skel=     558 closed=     723 cores=7.741e+03 fam=3.037e+04 sig=   100 sigclosed=   105 0.04s
+elementwise21            x=2 skel=     558 closed=     723 cores=7.741e+03 fam=3.037e+04 sig=   100 sigclosed=   105 0.04s
+elementwise22            x=2 skel=     558 closed=     723 cores=7.741e+03 fam=3.037e+04 sig=   100 sigclosed=   105 0.04s
+elementwise23            x=2 skel=     558 closed=     723 cores=7.741e+03 fam=6.054e+04 sig=   100 sigclosed=   105 0.04s
+elementwise24            x=2 skel=     558 closed=     723 cores=7.741e+03 fam=6.953e+04 sig=   100 sigclosed=   105 0.04s
+N_a65972f9e24a1bd4       x=2 skel=     558 closed=     723 cores=7.741e+03 fam=6.953e+04 sig=   100 sigclosed=   105 0.05s
+elementwise25            x=2 skel=     558 closed=     723 cores=7.741e+03 fam=6.054e+04 sig=   100 sigclosed=   105 0.17s
+N_360273ee13b7b493       x=2 skel=     558 closed=     723 cores=7.741e+03 fam=3.037e+04 sig=   100 sigclosed=   105 0.04s
+N_6112a2ae8027ad8c       x=2 skel=     558 closed=     723 cores=7.741e+03 fam=3.037e+04 sig=   100 sigclosed=   105 0.04s
+N_7164b12cc712908a       x=2 skel=     558 closed=     723 cores=7.741e+03 fam=3.037e+04 sig=   100 sigclosed=   105 0.04s
+attention26              x=4 skel=   31746 closed=   40213 cores=4.542e+06 fam=1.890e+08 sig=  1815 sigclosed=  3581 71.98s
+N_9fdea020d212f989       x=4 skel=   31746 closed=   40213 cores=4.542e+06 fam=9.424e+08 sig=  1815 sigclosed=  3581 76.09s
+einsum27                 x=4 skel=   31746 closed=   40213 cores=2.324e+06 fam=4.051e+07 sig=  3128 sigclosed=  3581 2.79s
+elementwise28            x=2 skel=     723 closed=     723 cores=2.170e+04 fam=1.716e+05 sig=   105 sigclosed=   105 0.06s
+elementwise29            x=2 skel=     723 closed=     723 cores=2.170e+04 fam=8.592e+04 sig=   105 sigclosed=   105 0.05s
+elementwise30            x=2 skel=     723 closed=     723 cores=2.170e+04 fam=8.592e+04 sig=   105 sigclosed=   105 0.05s
+rowwise31                x=2 skel=     723 closed=     723 cores=2.170e+04 fam=1.711e+05 sig=   105 sigclosed=   105 0.04s
+N_fa0a668618c73eda       x=2 skel=     723 closed=     723 cores=2.170e+04 fam=1.711e+05 sig=   105 sigclosed=   105 0.04s
+elementwise32            x=1 skel=      28 closed=      28 cores=2.170e+02 fam=7.930e+02 sig=     8 sigclosed=     8 0.0s
+N_b34a33125df2c0b2       x=2 skel=     723 closed=     723 cores=2.170e+04 fam=1.711e+05 sig=   105 sigclosed=   105 0.04s
+elementwise33            x=1 skel=      28 closed=      28 cores=2.170e+02 fam=7.930e+02 sig=     8 sigclosed=     8 0.0s
+elementwise34            x=1 skel=      28 closed=      28 cores=2.170e+02 fam=7.930e+02 sig=     8 sigclosed=     8 0.0s
+elementwise35            x=2 skel=     723 closed=     723 cores=2.170e+04 fam=1.952e+05 sig=   105 sigclosed=   105 0.05s
+elementwise36            x=2 skel=     723 closed=     723 cores=2.170e+04 fam=8.592e+04 sig=   105 sigclosed=   105 0.05s
+elementwise37            x=2 skel=     723 closed=     723 cores=2.170e+04 fam=1.952e+05 sig=   105 sigclosed=   105 0.05s
+einsum38                 x=3 skel=    7678 closed=    7678 cores=7.696e+05 fam=1.376e+07 sig=   811 sigclosed=   811 0.72s
+einsum40                 x=3 skel=    7678 closed=    7678 cores=7.696e+05 fam=1.376e+07 sig=   811 sigclosed=   811 0.56s
+N_93292fa66e728843       x=2 skel=     723 closed=     723 cores=1.090e+04 fam=8.617e+04 sig=   105 sigclosed=   105 0.06s
+N_c78ecfe97ec482bc       x=3 skel=    7678 closed=    7678 cores=7.696e+05 fam=1.376e+07 sig=   811 sigclosed=   811 0.71s
+N_eac6a96c7ca50365       x=2 skel=     723 closed=     723 cores=2.170e+04 fam=8.592e+04 sig=   105 sigclosed=   105 0.05s
+elementwise39            x=2 skel=     723 closed=     723 cores=2.170e+04 fam=8.592e+04 sig=   105 sigclosed=   105 0.05s
+N_6000e43ed8ac36dc       x=2 skel=     723 closed=     723 cores=2.170e+04 fam=8.592e+04 sig=   105 sigclosed=   105 0.05s
+elementwise41            x=2 skel=     723 closed=     723 cores=2.170e+04 fam=1.716e+05 sig=   105 sigclosed=   105 0.05s
+einsum42                 x=3 skel=    7678 closed=    7678 cores=7.696e+05 fam=1.376e+07 sig=   811 sigclosed=   811 0.7s
+elementwise43            x=2 skel=     723 closed=     723 cores=2.170e+04 fam=1.716e+05 sig=   105 sigclosed=   105 0.06s
+C2 {"log10_families": 238.0, "log10_signatures": 100.1, "ops": 43, "optional": 22, "weights": {"layer_input_layernorm_weight": 5, "layer_self_attn_q_proj_weight": 16, "layer_self_attn_k_proj_weight": 10, "layer_self_attn_v_proj_weight": 10, "layer_self_attn_o_proj_weight": 16, "resident_E_000061_43b1f35eb0": 10}, "edges": 85, "family_vars": 1244338281, "cores": 16390325, "skeleton_vars": 215921, "pairs": 3174380751, "rows": 782311, "pairs_layout": 67926, "rows_layout": 4220, "pairs_time": 72541227, "rows_time": 137522, "pairs_aligned": 21786639, "pipe_vars": 720, "naive_vars": 4418719119, "naive_rows": 782610, "factored_vars": 38244977, "factored_rows": 142041, "skeleton_level_vars": 284654, "skeleton_level_rows": 5959}
+C3 {"log10_families": 113.2, "log10_signatures": 42.7, "ops": 21, "optional": 10, "weights": {"layer_post_attention_layernorm_weight": 5, "layer_mlp_gate_proj_weight": 10, "layer_mlp_up_proj_weight": 10, "layer_mlp_down_proj_weight": 10, "resident_E_000063_bf32dd1c79": 10}, "edges": 35, "family_vars": 56909021, "cores": 3372265, "skeleton_vars": 40918, "pairs": 80761929, "rows": 137276, "pairs_layout": 8944, "rows_layout": 1117, "pairs_time": 5274519, "rows_time": 37416, "pairs_aligned": 1610708, "pipe_vars": 212, "naive_vars": 137670993, "naive_rows": 137409, "factored_vars": 4991960, "factored_rows": 38666, "skeleton_level_vars": 50117, "skeleton_level_rows": 1674}
+C4 {"log10_families": 351.3, "log10_signatures": 142.8, "ops": 64, "optional": 32, "weights": {"layer_input_layernorm_weight": 5, "layer_self_attn_q_proj_weight": 16, "layer_self_attn_k_proj_weight": 10, "layer_self_attn_v_proj_weight": 10, "layer_self_attn_o_proj_weight": 16, "layer_post_attention_layernorm_weight": 5, "layer_mlp_gate_proj_weight": 10, "layer_mlp_up_proj_weight": 10, "layer_mlp_down_proj_weight": 10, "resident_E_000061_43b1f35eb0": 10, "resident_E_000063_bf32dd1c79": 10}, "edges": 120, "family_vars": 1301247302, "cores": 19762590, "skeleton_vars": 256839, "pairs": 3257209044, "rows": 921031, "pairs_layout": 77290, "rows_layout": 5365, "pairs_time": 77915918, "rows_time": 175254, "pairs_aligned": 23430579, "pipe_vars": 952, "naive_vars": 4558456475, "naive_rows": 921463, "factored_vars": 43270588, "factored_rows": 181051, "skeleton_level_vars": 335210, "skeleton_level_rows": 7701}
+	Command being timed: "timeout 600 /home/kaijian/ak_solve_env/bin/python -u -P proto/ir_study/ir_c/count.py full 2 /home/kaijian/aksolve/ir-study-20261206/ir_c/results/count_full_2.json"
+	User time (seconds): 171.83
+	System time (seconds): 1.16
+	Percent of CPU this job got: 99%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 2:53.03
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 4289876
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 0
+	Minor (reclaiming a frame) page faults: 1513745
+	Voluntary context switches: 196
+	Involuntary context switches: 503
+	Swaps: 0
+	File system inputs: 0
+	File system outputs: 128
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0
+exit 0

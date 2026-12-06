@@ -1,0 +1,33 @@
+C2 flat8: ops 29 edges 35 sumN 1.047e+07 sumSigma 1445 log10 programs 201.2 signatures 63.1 G' x512 nest cand full 10^42.3 class 1.540e+15 linear nest vars 1.962e+06 edge pairs full 7.571e+12 | MILP class x 1445 z 1.540e+15 y 179556 vars 1.540e+15 rows 1.830e+05 (1.0 s)
+C2 2x4: ops 29 edges 35 sumN 3.549e+07 sumSigma 11169 log10 programs 215.7 signatures 83.5 G' x512 nest cand full 10^47.6 class 1.461e+22 linear nest vars 7.388e+07 edge pairs full 9.531e+13 | MILP class x 11169 z 1.461e+22 y 9083475 vars 1.461e+22 rows 9.105e+06 (3.1 s)
+C2 4x2: ops 29 edges 35 sumN 3.549e+07 sumSigma 11169 log10 programs 215.7 signatures 83.5 G' x512 nest cand full 10^47.6 class 1.461e+22 linear nest vars 7.388e+07 edge pairs full 9.531e+13 | MILP class x 11169 z 1.461e+22 y 9083475 vars 1.461e+22 rows 9.105e+06 (3.2 s)
+C3 flat8: ops 15 edges 16 sumN 8.785e+06 sumSigma 429 log10 programs 104.8 signatures 29.4 G' x16 nest cand full 10^43.3 class 2.563e+12 linear nest vars 2.222e+05 edge pairs full 4.229e+12 | MILP class x 429 z 2.563e+12 y 16416 vars 2.563e+12 rows 1.725e+04 (0.2 s)
+C3 2x4: ops 15 edges 16 sumN 1.890e+07 sumSigma 2295 log10 programs 110.4 signatures 38.2 G' x16 nest cand full 10^47.1 class 6.939e+17 linear nest vars 2.722e+06 edge pairs full 1.864e+13 | MILP class x 2295 z 6.939e+17 y 299088 vars 6.939e+17 rows 3.025e+05 (0.6 s)
+C3 4x2: ops 15 edges 16 sumN 1.890e+07 sumSigma 2295 log10 programs 110.4 signatures 38.2 G' x16 nest cand full 10^47.1 class 6.939e+17 linear nest vars 2.722e+06 edge pairs full 1.864e+13 | MILP class x 2295 z 6.939e+17 y 299088 vars 6.939e+17 rows 3.025e+05 (0.6 s)
+C4 flat8: ops 44 edges 53 sumN 1.925e+07 sumSigma 1874 log10 programs 306.3 signatures 93.4 G' x8192 nest cand full 10^43.3 class 1.546e+15 linear nest vars 2.656e+06 edge pairs full 1.198e+13 | MILP class x 1874 z 1.546e+15 y 198372 vars 1.546e+15 rows 2.028e+05 (1.1 s)
+C4 2x4: ops 44 edges 53 sumN 5.439e+07 sumSigma 13464 log10 programs 326.4 signatures 122.6 G' x8192 nest cand full 10^47.8 class 1.461e+22 linear nest vars 9.171e+07 edge pairs full 1.147e+14 | MILP class x 13464 z 1.461e+22 y 9420963 vars 1.461e+22 rows 9.447e+06 (3.8 s)
+C4 4x2: ops 44 edges 53 sumN 5.439e+07 sumSigma 13464 log10 programs 326.4 signatures 122.6 G' x8192 nest cand full 10^47.8 class 1.461e+22 linear nest vars 9.171e+07 edge pairs full 1.147e+14 | MILP class x 13464 z 1.461e+22 y 9420963 vars 1.461e+22 rows 9.447e+06 (3.7 s)
+	Command being timed: "timeout 600 /home/kaijian/ak_solve_env/bin/python -u -P /home/kaijian/aksolve/ir-study-20261206/ir_a/source/proto/ir_study/ir_a/count.py full /home/kaijian/aksolve/ir-study-20261206/ir_a/results/count_full.json"
+	User time (seconds): 24.35
+	System time (seconds): 1.29
+	Percent of CPU this job got: 99%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:25.67
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 4286976
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 0
+	Minor (reclaiming a frame) page faults: 1512818
+	Voluntary context switches: 196
+	Involuntary context switches: 314
+	Swaps: 0
+	File system inputs: 0
+	File system outputs: 128
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0
+exit 0

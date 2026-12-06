@@ -1,0 +1,190 @@
+OK  C2 (('a', 2), ('b', 4)) heads_x_agkv None 2.1271000749458006e-16 {} {'tasks': 336, 'moves': 98, 'kernels': 238, 'bytes_moved': 372736} 1.4s
+  attention26: a:k_proj_weight00 b:s
+  einsum10: a:s b:s
+  einsum11: a:s b:s
+  einsum27: a:s b:s
+  einsum9: a:s b:s
+  elementwise0: a:s b:s
+  elementwise1: a:s b:s
+  elementwise12: a:s b:s
+  elementwise13: a:s b:s
+  elementwise14: a:s b:s
+  elementwise15: a:s b:s
+  elementwise16: a:s b:s
+  elementwise17: a:s b:s
+  elementwise18: a:s b:s
+  elementwise19: a:s b:s
+  elementwise20: a:s b:s
+  elementwise21: a:s b:s
+  elementwise22: a:s b:s
+  elementwise23: a:s b:s
+  elementwise24: a:s b:s
+  elementwise25: a:s b:s
+  elementwise28: a:s b:s
+  elementwise3: a:s b:s
+  elementwise4: a:s b:s
+  elementwise5: a:s b:s
+  elementwise6: a:s b:s
+  elementwise7: a:s b:s
+  elementwise8: a:s b:s
+  rowwise2: a:s b:s
+  move E_000015_6cfdfc5809 all-to-all over ab
+  move E_000025_6c96e97e24 all-to-all over ab
+  move E_000032_7869ead788 all-to-all over ab
+  move E_000033_3be83ed69a all-to-all over ab
+OK  C2 (('a', 4), ('b', 2)) heads_x_agkv None 2.1271000749458006e-16 {} {'tasks': 376, 'moves': 140, 'kernels': 236, 'bytes_moved': 315392} 1.4s
+  attention26: a:k_proj_weight00 b:s
+  einsum10: a:s b:s
+  einsum11: a:s b:s
+  einsum27: a:s b:s
+  einsum9: a:s b:s
+  elementwise0: a:s b:s
+  elementwise1: a:s b:s
+  elementwise12: a:s b:s
+  elementwise13: a:s b:s
+  elementwise14: a:s b:s
+  elementwise15: a:s b:s
+  elementwise16: a:s b:s
+  elementwise17: a:s b:s
+  elementwise18: a:s b:s
+  elementwise19: a:s b:s
+  elementwise20: a:s b:s
+  elementwise21: a:s b:s
+  elementwise22: a:s b:s
+  elementwise23: a:s b:s
+  elementwise24: a:s b:s
+  elementwise25: a:s b:s
+  elementwise28: a:s b:s
+  elementwise3: a:s b:s
+  elementwise4: a:s b:s
+  elementwise5: a:s b:s
+  elementwise6: a:s b:s
+  elementwise7: a:s b:s
+  elementwise8: a:s b:s
+  rowwise2: a:s b:s
+  move E_000015_6cfdfc5809 all-to-all over ab
+  move E_000025_6c96e97e24 all-to-all over ab
+  move E_000032_7869ead788 all-to-all over ab
+  move E_000033_3be83ed69a all-to-all over ab
+OK  C4 (('a', 2), ('b', 4)) heads_x_agkv None 6.011180568712937e-17 {} {'tasks': 456, 'moves': 98, 'kernels': 358, 'bytes_moved': 372736} 6.0s
+  attention26: a:k_proj_weight00 b:s
+  einsum10: a:s b:s
+  einsum11: a:s b:s
+  einsum27: a:s b:s
+  einsum38: a:s b:s
+  einsum40: a:s b:s
+  einsum42: a:s b:s
+  einsum9: a:s b:s
+  elementwise0: a:s b:s
+  elementwise1: a:s b:s
+  elementwise12: a:s b:s
+  elementwise13: a:s b:s
+  elementwise14: a:s b:s
+  elementwise15: a:s b:s
+  elementwise16: a:s b:s
+  elementwise17: a:s b:s
+  elementwise18: a:s b:s
+  elementwise19: a:s b:s
+  elementwise20: a:s b:s
+  elementwise21: a:s b:s
+  elementwise22: a:s b:s
+  elementwise23: a:s b:s
+  elementwise24: a:s b:s
+  elementwise25: a:s b:s
+  elementwise28: a:s b:s
+  elementwise29: a:s b:s
+  elementwise3: a:s b:s
+  elementwise30: a:s b:s
+  elementwise32: a:s b:s
+  elementwise33: a:s b:s
+  elementwise34: a:s b:s
+  elementwise35: a:s b:s
+  elementwise36: a:s b:s
+  elementwise37: a:s b:s
+  elementwise39: a:s b:s
+  elementwise4: a:s b:s
+  elementwise41: a:s b:s
+  elementwise43: a:s b:s
+  elementwise5: a:s b:s
+  elementwise6: a:s b:s
+  elementwise7: a:s b:s
+  elementwise8: a:s b:s
+  rowwise2: a:s b:s
+  rowwise31: a:s b:s
+  move E_000015_6cfdfc5809 all-to-all over ab
+  move E_000025_6c96e97e24 all-to-all over ab
+  move E_000032_7869ead788 all-to-all over ab
+  move E_000033_3be83ed69a all-to-all over ab
+OK  C4 (('a', 4), ('b', 2)) heads_x_agkv None 6.011180568712937e-17 {} {'tasks': 496, 'moves': 140, 'kernels': 356, 'bytes_moved': 315392} 5.9s
+  attention26: a:k_proj_weight00 b:s
+  einsum10: a:s b:s
+  einsum11: a:s b:s
+  einsum27: a:s b:s
+  einsum38: a:s b:s
+  einsum40: a:s b:s
+  einsum42: a:s b:s
+  einsum9: a:s b:s
+  elementwise0: a:s b:s
+  elementwise1: a:s b:s
+  elementwise12: a:s b:s
+  elementwise13: a:s b:s
+  elementwise14: a:s b:s
+  elementwise15: a:s b:s
+  elementwise16: a:s b:s
+  elementwise17: a:s b:s
+  elementwise18: a:s b:s
+  elementwise19: a:s b:s
+  elementwise20: a:s b:s
+  elementwise21: a:s b:s
+  elementwise22: a:s b:s
+  elementwise23: a:s b:s
+  elementwise24: a:s b:s
+  elementwise25: a:s b:s
+  elementwise28: a:s b:s
+  elementwise29: a:s b:s
+  elementwise3: a:s b:s
+  elementwise30: a:s b:s
+  elementwise32: a:s b:s
+  elementwise33: a:s b:s
+  elementwise34: a:s b:s
+  elementwise35: a:s b:s
+  elementwise36: a:s b:s
+  elementwise37: a:s b:s
+  elementwise39: a:s b:s
+  elementwise4: a:s b:s
+  elementwise41: a:s b:s
+  elementwise43: a:s b:s
+  elementwise5: a:s b:s
+  elementwise6: a:s b:s
+  elementwise7: a:s b:s
+  elementwise8: a:s b:s
+  rowwise2: a:s b:s
+  rowwise31: a:s b:s
+  move E_000015_6cfdfc5809 all-to-all over ab
+  move E_000025_6c96e97e24 all-to-all over ab
+  move E_000032_7869ead788 all-to-all over ab
+  move E_000033_3be83ed69a all-to-all over ab
+	Command being timed: "timeout 600 /home/kaijian/ak_solve_env/bin/python -u -P ../smoke_extra.py heads_x"
+	User time (seconds): 16.78
+	System time (seconds): 0.92
+	Percent of CPU this job got: 99%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:17.73
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 1383096
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 0
+	Minor (reclaiming a frame) page faults: 384105
+	Voluntary context switches: 198
+	Involuntary context switches: 258
+	Swaps: 0
+	File system inputs: 0
+	File system outputs: 24
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0
+exit 0
