@@ -188,10 +188,11 @@ def _instances(clusters, pos):
 
 
 def _blocks(clusters, pos, notes):
-    """op -> its block index: the instances of the regions with the most common instance count (by the ops they
-    cover), joined by the tensors between them -- region B's instance j is block a * j + c of the largest region when
-    most tensors between them pass between such blocks and all within a neighbour of it (a layer's output is the next
-    layer's input; a layer's backward runs the layers backwards: a = -1)"""
+    """op -> its block index: the blocks are the instances of the largest region with the most common instance count N
+    (by the ops they cover); a region of at least N instances joins them by the tensors between them -- its instance j
+    is block a * j + c when most tensors between them pass between such blocks and all within a neighbour of it (a
+    layer's output is the next layer's input; a layer's backward runs the layers backwards: a = -1; a region with one
+    more instance than layers, the last in the model's tail, keeps that one outside the blocks)"""
     regions = _instances(clusters, pos)
     if not regions:
         return {}, 0
@@ -199,8 +200,8 @@ def _blocks(clusters, pos, notes):
     for inst in regions:
         cover[len(inst)] += len(inst) * len(inst[0])
     count = max(cover, key=lambda n: (cover[n], n))
-    chosen = [inst for inst in regions if len(inst) == count]
-    chosen.sort(key=lambda inst: -len(inst[0]))
+    chosen = [inst for inst in regions if len(inst) >= count]
+    chosen.sort(key=lambda inst: (len(inst) != count, -len(inst[0])))
     g = clusters.g
     where = {}
     for k, inst in enumerate(chosen):
@@ -231,37 +232,73 @@ def _blocks(clusters, pos, notes):
                     maps[y] = (ax * a, cx - ax * a * c)
                     stack.append(y)
                     break
-    for k, inst in enumerate(chosen):
-        if k not in maps:
-            notes.append(f"a region of {count} instances x {len(inst[0])} ops is joined to no block by its tensors")
     # the blocks every joined region has an instance of (a region shifted by one block -- the next layer's first ops
     # joined with this layer's -- covers one block fewer at an end): the others are outside the blocks
-    lo = max(min(c, a * (count - 1) + c) for a, c in maps.values())
-    hi = min(max(c, a * (count - 1) + c) for a, c in maps.values())
+    lo = max(min(c, a * (len(chosen[k]) - 1) + c) for k, (a, c) in maps.items())
+    hi = min(max(c, a * (len(chosen[k]) - 1) + c) for k, (a, c) in maps.items())
+    lo, hi = max(lo, 0), min(hi, count - 1)
     block = {}
     for k, (a, c) in maps.items():
         for j, ops in enumerate(chosen[k]):
             b = a * j + c
             if lo <= b <= hi:
                 block.update((n, b - lo) for n in ops)
+    # a region of m instances per block (two branches of a layer alike): each instance in the block it exchanges the
+    # most tensors with; when every block gets m, the instances of one rank in their blocks are one role -- its
+    # representative the rank's op in the first block, a real op of the role
+    for inst in regions:
+        if any(n in block for n in inst[0]) or len(inst) < 2 * (hi - lo + 1):
+            continue
+        home = []
+        for ops in inst:
+            near = Counter()
+            for n in ops:
+                op = g.op_by_name(n)
+                for t in (*op.inputs, *op.outputs):
+                    for v in value_sources(g, t):
+                        w = g.producer(v)
+                        if w is not None and w.name in block:
+                            near[block[w.name]] += 1
+                    for u, _ in clusters.users.get(t, ()):
+                        if u in block:
+                            near[block[u]] += 1
+            home.append(near.most_common(1)[0][0] if near else None)
+        per = Counter(b for b in home if b is not None)
+        m = len(inst) // (hi - lo + 1)
+        if set(per) != set(range(hi - lo + 1)) or set(per.values()) != {m}:
+            continue
+        ranks = defaultdict(list)
+        for ops, b in zip(inst, home):
+            if b is not None:
+                ranks[b].append(ops)
+        for b, members in ranks.items():
+            members.sort(key=lambda ops: pos[ops[0]])
+        for r in range(m):
+            reps = ranks[0][r]
+            for b in range(hi - lo + 1):
+                for n, rep in zip(ranks[b][r], reps):
+                    block[n] = b
+                    clusters.roles[n] = (rep, b)
+    for k, inst in enumerate(chosen):
+        if k not in maps and not any(n in block for ops in inst for n in ops):
+            notes.append(f"a region of {len(inst)} instances x {len(inst[0])} ops is joined to no block by its tensors")
     return block, hi - lo + 1
 
 
-def _placement(block, count, pos, notes):
-    """the Run parts of the blocks: within each block its ops in the order, the k-th op of every block one role; the
-    longest stretch of blocks first .. last in which each role moves by one step from block to block; the parts cut
-    where that step changes or where an op does not follow the one before it in every block of the stretch ->
-    ([(start, length, step)] with starts in block `first`, first, last), None without two such blocks"""
-    members = defaultdict(list)
+def _placement(block, roles, count, pos, notes):
+    """the Run parts of the blocks: every role (roles: op -> (role, block)) has one op per block; the longest stretch of
+    blocks first .. last in which each role moves by one step from block to block; the parts are the roles in the order
+    of block `first`, cut where that step changes or where a role's op does not follow the one before it in every block
+    of the stretch -> ([(start, length, step)] with starts in block `first`, first, last), None without two such
+    blocks"""
+    at = defaultdict(dict)                             # role -> block -> position
     for n, b in block.items():
-        members[b].append(n)
-    for b in members:
-        members[b].sort(key=pos.get)
-    if len({len(members[b]) for b in range(count)}) != 1:
-        notes.append(f"blocks of different sizes {sorted({len(members[b]) for b in range(count)})}")
+        at[roles[n][0]][b] = pos[n]
+    if any(len(blocks) != count for blocks in at.values()):
+        notes.append("a role is not in every block once")
         return None
-    at = [[pos[n] for n in members[b]] for b in range(count)]
-    steps = [tuple(y - x for x, y in zip(at[b], at[b + 1])) for b in range(count - 1)]
+    order = sorted(at, key=lambda r: at[r][0])
+    steps = [tuple(at[r][b + 1] - at[r][b] for r in order) for b in range(count - 1)]
     first, last, i = 0, 0, 0
     while i < len(steps):
         j = i
@@ -274,13 +311,15 @@ def _placement(block, count, pos, notes):
         return None
     if (first, last) != (0, count - 1):
         notes.append(f"blocks {first} .. {last} of {count} are placed periodically; the others are outside the run")
-    step, parts, k = steps[first], [], 0
-    while k < len(step):
+    order = sorted(order, key=lambda r: at[r][first])
+    step = [at[r][first + 1] - at[r][first] for r in order]
+    parts, k = [], 0
+    while k < len(order):
         m = k
-        while (m + 1 < len(step) and step[m + 1] == step[k]
-               and all(at[b][m + 1] == at[b][m] + 1 for b in range(first, last + 1))):
+        while (m + 1 < len(order) and step[m + 1] == step[k]
+               and all(at[order[m + 1]][b] == at[order[m]][b] + 1 for b in range(first, last + 1))):
             m += 1
-        parts.append((at[first][k], m - k + 1, step[k]))
+        parts.append((at[order[k]][first], m - k + 1, step[k]))
         k = m + 1
     return parts, first, last
 
@@ -306,7 +345,7 @@ def find(clusters, seq, groups, library_key, d_max, notes=None):
     # numbers across regions
     for n, b in block.items():
         clusters.roles[n] = (clusters.roles[n][0], b)
-    placed = _placement(block, count, pos, notes)
+    placed = _placement(block, clusters.roles, count, pos, notes)
     if placed is None:
         notes.append("the blocks are not placed periodically in the order")
         return None
@@ -446,6 +485,14 @@ class _Moved:
             names = self.ports(n, d)
             if names is not None and t in names:
                 return names[t]
+        sources = value_sources(self.g, t)
+        if writer is None and sources != (t,):
+            # an e-graph class none of whose readers moves (they lie outside the runs): the class of its moved sources
+            moved = [self.tensor(v, d) for v in sources]
+            if None not in moved and moved[0] in self.source_of:
+                cls = self.source_of[moved[0]][0]
+                if tuple(value_sources(self.g, cls)) == tuple(moved):
+                    return cls
         if ops:
             return None
         if t in self.source_of:

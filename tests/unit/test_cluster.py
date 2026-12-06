@@ -100,11 +100,16 @@ def test_renaming_every_name_changes_no_clustering(decode8):
     assert layout(s1) == layout(s2)
 
 
-@pytest.mark.parametrize("model, depths", [(decode, (8, 16)), (wan, (8, 12)), (train, (12, 16))])
+@pytest.mark.parametrize("model, depths", [(decode, (8, 16)), (wan, (8, 12)), (train, (20, 24))])
 def test_the_clustered_problem_does_not_grow_with_depth(model, depths):
     """T2: at two depths the clustered problem has the same owners and carriers, the same candidates, transfers and
-    needs (their providers, sizes and prices), the representative priced for every generic block"""
+    needs (their providers, sizes and prices), the representative priced for every generic block, and every object of
+    a generic block equivalent to one of the representative (search/cluster.Twins).  (The depths leave
+    more than twice the reach of generic blocks: carriers lie within the reach of an owned block; the training step's
+    reach is 4, from its gathers hoisted one segment apart)"""
     def summary(p):
+        from autokernel.search.cluster import Twins
+        Twins(p)                # (every object of a generic block has its equivalent in the representative)
         run, = p.fold.runs
         cands = Counter((getattr(c, "provider", "lib"), len(getattr(c, "window", (c.op,))), round(c.time, 15),
                          round(c.link, 15)) for c in p.cands)
