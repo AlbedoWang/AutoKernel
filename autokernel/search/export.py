@@ -403,7 +403,7 @@ def plan_to_json(asg):
 
 def plan_from_json(d):
     version = d.get("numerics_version", 0)
-    if version not in (0, 1) or version != (d.get("graph") or {}).get("numerics_version", 0):
+    if version not in (0, 1, 2) or version != (d.get("graph") or {}).get("numerics_version", 0):
         raise ValueError(f"incompatible plan numerics version {version}")
     asg = assignment_from_json(d)
     asg.kernels = d.get("kernels", [])

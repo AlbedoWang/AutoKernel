@@ -288,8 +288,10 @@ def expr_of(g, op):
         elif fn == "neg":
             e = neg(a[0])
         elif fn == "copy":
+            # numerics v1: a conversion between floats rounds (a Cast); v2: a storage format, the identity (its rounding
+            # points are the graph's inputs, parameters and outputs at their dtypes)
             src, dst = (g.tensors[t].dtype for t in (op.inputs[0], op.outputs[0]))
-            e = Cast(a[0], src, dst) if g.numerics_version and src != dst and src in FLOAT_DTYPES and dst in FLOAT_DTYPES else a[0]
+            e = Cast(a[0], src, dst) if g.numerics_version == 1 and src != dst and src in FLOAT_DTYPES and dst in FLOAT_DTYPES else a[0]
         elif fn == "silu":
             e = Unary("silu", a[0])
         elif fn == "silu_mul":

@@ -43,7 +43,7 @@ def graph_from_json(base, data):
         raise ValueError("constructed extraction graph has a different mesh")
     g = Graph(data["name"], base.mesh)
     g.numerics_version = data.get("numerics_version", 0)
-    if g.numerics_version not in (0, 1):
+    if g.numerics_version not in (0, 1, 2):
         raise ValueError(f"unsupported numeric semantics version {g.numerics_version}")
     if hasattr(base, "meta"):
         g.meta = base.meta

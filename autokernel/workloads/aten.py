@@ -266,6 +266,7 @@ class _Tracer:
         self.outputs = []
         self.pos = {}               # fx node -> its position in the program
         self.input_dtypes = {}      # argument index -> dtype of a floating input other than act_dtype (an fp32 state)
+        self.numerics_version = 0   # the graph's numeric semantics (trace numerics_version)
         self.phase = "fwd"          # of the node being walked (a joint graph: bwd for what its loss does not read)
         self.flat = False           # a joint graph: an op's output is stored one axis per leaf of its view (out)
         self.grads = []             # a joint graph: (output index, parameter tensor) of every parameter's gradient
@@ -549,6 +550,9 @@ class _Tracer:
                     raise Unsupported(f"{n.name}: integer cast from int64 to {val.dtype}")
                 return v
             return _V(v.tensor, v.dims, "int32", v.const, v.bcast)
+        if self.numerics_version == 2 and torch.finfo(val.dtype).bits < 16:
+            raise Unsupported(f"{n.name}: a cast to {val.dtype}, narrower than 16 bits (a numerics v2 rounding point "
+                              "the graph's dtypes cannot hold)")
         if self.preserve_float_casts and val.dtype in (torch.float32, torch.bfloat16, torch.float16):
             dtype = self.storage_dtype(val)
             if v.dtype == dtype:
@@ -1577,8 +1581,8 @@ class _Tracer:
                 if (q.dims[-2] is not None and keys.numel() == queries.numel() and torch.equal(keys, queries)
                         and bool((keys[1:] > keys[:-1]).all())):
                     causal, mask = True, None
-                elif int(keys.max()) <= int(queries.min()) and q.dims[-2] is not None:
-                    mask = None
+                elif int(keys.max()) <= int(queries.min()):
+                    mask = None                 # every key at or before every query: all visible
             if mask is not None:
                 if kp.const is not None and kp.const.numel() and s.size == 1:
                     keys = kp.const.reshape(-1).to(torch.int64)
@@ -1979,9 +1983,13 @@ def _joint(ep, loss):
 
 
 def trace(module, args, kwargs=None, *, mesh=(("u", 8),), names=None, act_dtype="bf16", name=None, input_names=None,
-          output_names=None, int_ranges=None, input_dtypes=None, preserve_float_casts=False, joint_loss=None):
+          output_names=None, int_ranges=None, input_dtypes=None, preserve_float_casts=False, numerics_version=1,
+          joint_loss=None):
     """module(*args) as a Graph over `mesh`.  The module may live on the meta device (shapes only; an integer buffer
     must have its values).
+      numerics_version  with preserve_float_casts, the graph's numeric semantics (mesh/semantics): a cast between 16-
+                   and 32-bit floats is a rounding point under 1, a storage format under 2 (whose rounding points are
+                   the inputs, parameters and outputs at their dtypes; a narrower cast is refused); without, 0
       names        {argument index or placeholder name: axis names of its dimensions} (None entries: generated)
       input_names  {argument index: graph tensor name}; output_names {output index: graph tensor name}
       int_ranges   {argument index: exclusive bound of an integer argument's values} (tools/run's random inputs)
@@ -1992,6 +2000,8 @@ def trace(module, args, kwargs=None, *, mesh=(("u", 8),), names=None, act_dtype=
                    Adam update of every parameter (opt, mesh/semantics.ADAM); its outputs are the module's"""
     if joint_loss is not None and not preserve_float_casts:
         raise Unsupported("a joint graph is traced with preserve_float_casts (_merge_chains merges forward ops only)")
+    if numerics_version not in (0, 1, 2):
+        raise Unsupported(f"unsupported numeric semantics version {numerics_version}")
     if joint_loss is None:
         module.eval()
     ep = torch.export.export(module, tuple(args), kwargs=kwargs or {}, strict=False)
@@ -2001,6 +2011,7 @@ def trace(module, args, kwargs=None, *, mesh=(("u", 8),), names=None, act_dtype=
     while True:
         tr = _Tracer(ep, names, act_dtype, cuts, preserve_float_casts)
         tr.input_dtypes = input_dtypes or {}
+        tr.numerics_version = numerics_version if preserve_float_casts else 0
         try:
             tr.run()
             # (a view after an attention may still have split or merged its axes)
@@ -2210,7 +2221,7 @@ def _fold_index_copy_views(tr):
 def _emit(tr, mesh, name, input_names, output_names, int_ranges):
     _split_row_norms(tr)
     g = Graph(name, Mesh(tuple(mesh)))
-    g.numerics_version = int(tr.preserve_float_casts)
+    g.numerics_version = tr.numerics_version
     for leaf, flag in tr.flags:
         for x in _expand([leaf]):
             x.flags.add(flag)

@@ -2,7 +2,9 @@
 computing task checked on its own.  One eager step; around each task that computes ops (a library op, a generated
 kernel or kernel program, a serial / step program) every rank's buffers of the task's inputs (before it) and outputs
 (after it) are assembled into global tensors (partials merged over their group). Rank 0 runs the task's ops
-on those inputs with library or torch references and compares the outputs. Typed plans use the declared dtypes. Memory is
+on those inputs with library or torch references and compares the outputs. Typed plans use the declared dtypes (numerics
+v1); numerics v2 plans an fp64 reference without them (the library ops on fp64 operands; the norms compute in fp32),
+each task output within V2_TOL relative L2 of it (block level; tools/run checks the whole plan).  Memory is
 one task's global tensors, not the step's; errors do not accumulate through the layers (each op starts from what the
 plan computed).  The transfers between tasks are checked too ("edge" rows): an input assembled before a task is compared
 with the value its producing task's output assembled to (a fixed sample of the global tensor), a parameter or step input
@@ -26,6 +28,7 @@ import torch
 import torch.distributed as dist
 
 CHECKED_KINDS = ("op", "kernel", "steps")
+V2_TOL = 1e-2           # numerics v2: relative L2 of a task output vs the fp64 reference from the task's own operands
 
 
 def _device_barrier():
@@ -140,9 +143,9 @@ def _reference_op(g, op, operands):
             shape = tuple(g.axes[a].size for a in g.tensors[name].axes)
             outputs[name] = _evaluate(g, op.roots[name], operands.__getitem__, axes).reshape(shape)
         return {name: value.to(TORCH_DT[g.tensors[name].dtype]) for name, value in outputs.items()} if (
-            g.numerics_version) else outputs
+            g.numerics_version == 1) else outputs
     dst = None
-    if g.numerics_version:
+    if g.numerics_version == 1:
         device = next(iter(operands.values())).device
         dst = {n: torch.empty(tuple(g.axes[a].size for a in g.tensors[n].axes),
                               dtype=TORCH_DT[g.tensors[n].dtype], device=device) for n in op.outputs}
@@ -456,9 +459,10 @@ def main():
                     rows.append(dict(task=t.id, ops=names, error=f"inputs not held by the task: {missing}"))
                     return
                 a_ = {i: env[i] for i in op.inputs}
-                if not g.numerics_version:
-                    if sum(4 * v.numel() for v in a_.values()) < 0.4 * _avail():
-                        a_ = {i: v.float() if v.is_floating_point() else v for i, v in a_.items()}
+                if g.numerics_version != 1:
+                    wide = torch.float64 if g.numerics_version == 2 else torch.float32
+                    if sum(wide.itemsize * v.numel() for v in a_.values()) < 0.4 * _avail():
+                        a_ = {i: v.to(wide) if v.is_floating_point() else v for i, v in a_.items()}
                     else:
                         ref_lowp[0] += 1
                 part = _reference_op(gr, op, a_)
@@ -511,7 +515,7 @@ def main():
             finally:
                 lib._REF[0] = False
         for tn, rel in res.items():
-            tol = max(args.tol, 2.0 * drift.get(tn, 0.0))
+            tol = V2_TOL if g.numerics_version == 2 else max(args.tol, 2.0 * drift.get(tn, 0.0))
             row = dict(task=t.id, kind=t.kind, ops=names, tensor=tn, rel=rel, ok=rel < tol)
             if sl is not None and tn in cut:
                 row["slice"] = list(sl)
@@ -533,7 +537,8 @@ def main():
         edg = [r for r in rows if r.get("kind") == "edge"]
         nchk = len(opr)
         worst = max((r["rel"] for r in opr), default=0.0)
-        tolerance = str(args.tol) if g.numerics_version else f"max({args.tol}, 2 x the op's bf16 drift)"
+        tolerance = {0: f"max({args.tol}, 2 x the op's bf16 drift)", 1: str(args.tol),
+                     2: f"{V2_TOL} vs fp64, transfers {args.tol}"}[g.numerics_version]
         print(f"checked {nchk} outputs of {len({r['task'] for r in opr})} tasks; worst rel {worst:.3e}; "
               f"{len(edg)} transfers, worst rel {max((r['rel'] for r in edg), default=0.0):.3e}; "
               f"{len(bad)} failed or errored (tol {tolerance}); not checked {skipped}; "
