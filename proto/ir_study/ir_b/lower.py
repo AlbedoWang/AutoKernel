@@ -14,7 +14,8 @@ merges  a split contraction leaves partial pieces; they fold by the op's merge a
         owner) or along the time order of the contributions ("carry": accumulate in place, or pass to the next
         contributor).  Pieces that only ever meet pieces of the same device fold as they appear; pieces sent from other
         devices fold when a reader needs the values (devices run ASAP, so a later group may deliver an earlier step).
-params  a parameter starts where its readers need it, or block-sharded along one axis over all devices (then gathered).
+params  a parameter -- or the resident parameter G' takes for a class (a derived resident, e.g. a precomputed weight
+        product) -- starts where its readers need it, or block-sharded along one axis over all devices (then gathered).
 """
 from __future__ import annotations
 
@@ -172,21 +173,24 @@ class _Lower:
         return b.plan
 
     def place_params(self):
+        """every parameter read, and every resident parameter G' takes for a class read (placed by the parameter's
+        name, held as the class): where its readers need it, or block-sharded along Program.params' axis"""
         g, b, W = self.g, self.b, self.b.mesh.world
         for t in dict.fromkeys(t for op in self.order for t in g.op_by_name(op).inputs):
-            if t not in self.case.params:
+            w = t if t in self.case.params else self.choice.get(t)
+            if w not in self.case.params:
                 continue
-            axis = self.prog.params.get(t)
+            axis = self.prog.params.get(w)
             if axis is not None:
                 for r in range(W):
-                    b.place(t, r, make_box(g, {axis: block(r, W, g.axes[axis].size)}))
+                    b.place(w, r, make_box(g, {axis: block(r, W, g.axes[axis].size)}))
                 continue
             per = defaultdict(list)
             for d, box in self.needs[t]:
                 per[d].append(box)
             for d in sorted(per):
                 for box in _union(g, per[d]):
-                    b.place(t, d, box)
+                    b.place(w, d, box)
 
     def group(self, gi, op, key, its):
         g, b, m = self.g, self.b, self.prog.ops[op]

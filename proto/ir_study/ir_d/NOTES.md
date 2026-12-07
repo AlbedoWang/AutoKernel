@@ -338,3 +338,186 @@ and merges partial sources at the receiver over 1-D / 2-D meshes; not verified f
 | prototype LOC | 1,277 (+ 211 tests) |
 | unit tests | 89 / 89 (`$D/logs/pytest_all.log`) |
 | main risks | the type set explodes (1.8e6 types for the attention, 4.2e11 transfer pairs for C4): the typed MILP cannot be built without factored pricing or column generation; loop overlap priced by a relaxation; plan counts dominated by knobs with one signature (orders, positions, rank layouts); the lowering's schedule (fences, lockstep, one-ahead streaming) is part of the semantics and changes signatures; runtime lacks multi-op loops and sub-dim groups |
+
+## 11. egraph-v2 co-work (phase 3, 2026-12-07)
+
+Sections 1-10 are phase 1 (old e-graph, tree `prototype/ir-study`).  This section: worktree `AutoKernel/egraph-v2`,
+branch `prototype/egraph-v2`, HEAD 3db47ae, new e-graph (`autokernel/mesh/{saturate,network,trees,pack}.py`) and the
+P3 common layer (C5-C7, MLA families, `catalog.through`, resident choices).  `common/` and `autokernel/` untouched; my
+changes are in `proto/ir_study/ir_d/` only: `lower.py`, `catalog_programs.py`, `space.py`, `test_space.py`, new
+`test_egraph_v2.py` (`ir.py`, `milp_toy.py`, `test_programs.py` unchanged).  Diff against the phase-1 source:
+`$P/results/ir_d_phase3_vs_phase1.diff`.  Runs: pro6000 CPU, README §5 environment with `$SRC` =
+`~/aksolve/egraph-v2/ir_d/source` (rsync of the worktree without .git); `$P` = `/home/kaijian/aksolve/egraph-v2/ir_d`
+(logs, results; scratch probes `$P/*.py`).
+
+### 11.1 Existing tests on the new tree; resident-choice lowering
+
+- Rerun first, unchanged code: **89 / 89 passed** in 141.9 s on 8 workers (`$P/logs/t0_pytest.log`).  No program
+  needed adapting: every phase-1 program runs under `case.choice` (the specification's ops), so none used the removed
+  split-score / RoPE-hoist alternatives.
+- Resident G' (known gap, NOTES_catalog.md 8.4): `computed()` called `op_by_name` on a resident.  Fix
+  (`lower.py:31-42`): a class whose choice is not an op of the case (its resident parameter) stops the walk.
+  `place_params` now maps a class G' takes as resident to its parameter (`lower.py` `self.resident`, from the
+  Builder's resident map) and places it under the parameter's name, in its `Program.resident` type if given, else
+  where its first reader needs it (the Builder holds it as the class).
+- `catalog_programs.program(case, mesh, name, choice=None)`: roles under G' (`catalog.roles(case, choice)`),
+  `Program.choice` = the roles' G'; `<family>[absorb]` = G' through `catalog.through(case, catalog.absorbed(case))`;
+  K / V inputs found by view (`catalog._view`: the decode cache holds the key axis natively); new parts `aglatent`
+  (agkv with the per-head K / V ops typed replicated), decode `tp` (model axes, rest replicated), `dpattn` (token axis,
+  the ops writing a case output replicated), `dp` (= sp); compositions `splitkv|tp`, `hybrid-splitkv|tp` (11.2 d).
+  Roles still come from the catalog and only this evaluation module reads it; the space generator does not.
+
+### 11.2 The four execution forms
+
+| form | D as is? | how (types / placements / realizations) | evidence |
+|---|---|---|---|
+| (a) absorbed MLA attention | **yes** | G' through the absorbed attention; its type binds heads (tpsp / tp) or tokens (agkv, dpattn) or a rotating key phase (ring).  K / V (the latent and k_pe) carry no head axis, so the typing rule (`ir.py:161` `tensor_type`: factors on axes outside t leave t replicated) makes them Replicate along the head factors -- the latent all-gathered, never per head.  k = v: one tensor read at two slots under one view, one projected type.  The latent inside the attention is `_att_kv_a_layernorm_weight0`, flag inner (`$P/logs/dump_C5_C7.log`: line `axis _att_kv_a_layernorm_weight0 size=64 flags=['inner']`): T1 (`ir.py:182`) never splits it | `test_form_a_absorbed_families` 9 / 9 (C5 3, C6 15, C7 4 families per mesh), each its own family |
+| (b) packed projections | **partly** | As is: G' through the packed product with its packed weight taken as resident -- MLA's q_a (+) kv_a sequence-sharded (C5 agkv), Llama's gate (+) up tensor-parallel over the axis shared outside the sum (C3 tpsp), each the catalog generator's plan under that G'.  Not as is: a split of the direct-sum output axis component by component (column-parallel q_a (+) kv_a): **T1** -- the packed axis is inner (`pack.py:67-68` creates the components and the sum with flag INNER); lowering raises `T1 _pkc9d50ee2c5 is inner (addressed by offset): not splittable` (`$P/logs/probe_forms.log`).  Extension and cost: 11.3 | `test_form_b_packed_projection` 3 / 3, `test_form_b_column_split_is_forbidden` 1 / 1 |
+| (c) derived residents | **yes** | G' takes W_UQ W_UK and W_UV W_O (resident classes all of whose producers contract) as residents, read by the alternatives that consume them; `Program.resident` places each (parameter -> type over the class's leaf axes, mesh factors only); default: where the first reader needs it | `test_form_c_derived_residents` 3 / 3: C5 tpsp and C7 tp\|tp (products split over heads) equal the catalog generator's plans under that G'; C5 agkv with both products typed `{heads: all factors}` -> all-gathered (moves of both classes), check ok |
+| (d) key-axis partials of a multi-part score | **yes** | The key axis bound to (i) a phase skewed by the ring factors (ring[absorb]: partials folded on the device every phase), (ii) mesh factors (split-KV: Partial over the factors, realization `after`: the readers reduce), (iii) a mesh factor with a shifted query phase and `chain` (Mercury analogue), (iv) with queries on a skewed phase and `drain` (pass-Q).  The two score parts' contract axes (`cat21`, `_att_*`) are inner, never split; the key-axis partial of the output is one online-softmax state (check's `partial_contract`), so D needs nothing per score part | `test_form_d_key_partials` 3 / 3: C5 passq[absorb] = catalog pass-Q plan under that G' (partials moved and merged); C7 `splitkv[absorb]\|tp` (key over all factors: all-reduce of the partial) and `hybrid-splitkv[absorb]\|tp` (heads on a, b.1; keys on b.0: reduce-scatter of the partial over b on 2x4), no family; ring[absorb] in (a) |
+
+Programs and signatures of (b)-(d) and the Mercury analogue on 2x4: `$P/logs/probe_forms.log` (e.g. Mercury analogue:
+`N_4bf326a8df601140: q_b_proj_weight00=[a:2 b.1:2] s=[t0~b.1:2 t1~b.0:2] s_k=[b.0:2]`, loop `((t0,2),(t1,2))`, Q hoisted,
+outputs chained; signature: the latent and k_pe all-gathered, q~ / q_pe all-to-all, the output's partial-rotation
+over b shared with the attention loop).
+
+Note on (b)'s sizes: the trace splits kv_a_proj's weight into the latent part and the rope part, so the packed axis is
+the direct sum of three components, 1536 (+) 512 (+) 64 at full size (128 (+) 64 (+) 8 small), not two.
+
+### 11.3 (b): the primitive D would need, and its growth
+
+Primitive: **componentwise split of a direct sum**.  A Split on an axis X = c_1 (+) ... (+) c_m (an inner axis with
+`sum_of`) cuts every component in the same proportion: block i of B = U_j (o_j + block(i, B, |c_j|)), o_j =
+|c_1| + ... + |c_{j-1}|.  Rules: T1' -- an inner axis may be split iff it is a direct sum the op does not contract
+(a contracted sum, e.g. the naive attention's score axis cat2, has no merge: the score is complete before the
+softmax); T3' -- B divides every |c_j| (i.e. gcd_j |c_j|); a component axis c_j the op also iterates (the members'
+`Restrict`, the packed weight's `Concat`) takes block i of c_j.  Typing unchanged otherwise (a tensor carrying X gets the
+componentwise Shard).  Not implemented: the approved plan asks for the rule, the primitive and the growth for a form D
+cannot write; it would touch `ir.intervals` / `region` (component offsets) and `type_errors` (T1', T3').
+
+Growth (formula).  For op o let S_o = the direct sums o iterates and does not contract whose components' gcd g_X is
+even.  The per-op count is the formula of 4.1 over A_o U S_o with the divisibility indicator of X in S_o taken on
+g_X; tensor types and resident placements likewise (a packed weight's sum becomes a placement axis).  Implemented as
+`space.py` `splittable(..., sums=True)`, `size()` (the gcd), `sum_split_growth()`; compact layouts on both sides
+(rank layouts are not generated for the extension).  Substitution, full size (`$P/logs/space_summary.log`):
+
+| case | sum of compact \|T_o\| (as is -> with) | transfer pairs | log10 (type + resident terms of the plan count) | ops changed, by direct sum |
+|---|---|---|---|---|
+| C2 | 2,659,943 -> 7,187,646 | 2.24e11 -> 2.54e12 | 161.4 -> 177.9 (+16.6) | head_dim `q_proj_weight01` = 64 (+) 64: 14 ops, 978,527 -> 4,687,100; 5 more ops carry it and the QKV pack 4 (+) 1 (+) 1 (gcd 1: the pack itself not split), 182,722 -> 1,001,852 |
+| C3 | 1,060,668 -> 1,060,668 | 3.66e10 -> 3.66e10 | 90.4 -> 90.4 | none (gate (+) up are point components, gcd 1) |
+| C4 | 3,720,611 -> 8,248,314 | 2.62e11 -> 2.57e12 | 251.7 -> 268.3 (+16.6) | as C2 |
+| C5 | 5,962,054 -> 8,883,666 | 6.79e11 -> 1.22e12 | 334.5 -> 364.6 (+30.0) | q_a (+) kv_a pack 1536 (+) 512 (+) 64: 5 ops, 29,159 -> 274,330; RoPE dim 32 (+) 32: 14 ops, 216,994 -> 1,559,048; kv_b output K (+) V 128 (+) 128: 5 ops, 266,905 -> 1,287,678; Q / K concat nope (+) rope 128 (+) 64: 2 ops, 53,188 -> 366,802 |
+| C6 | 7,022,722 -> 9,944,334 | 7.17e11 -> 1.26e12 | 424.9 -> 455.0 (+30.0) | as C5 |
+| C7 | 4,637,042 -> 6,897,431 | 5.12e11 -> 1.18e12 | 402.5 -> 439.5 (+36.9) | pack: 5 ops, 7,812 -> 100,757; RoPE dim: 15 ops, 65,646 -> 607,374; kv_b: 5 ops, 477,312 -> 1,804,418; concat: 2 ops, 76,184 -> 374,794 |
+
+The rule is general (any direct sum, hard constraint 3), so most of the growth is not the packing: on C5 the pack's
+five ops account for 245,171 of the 2,921,612 added types (8.4 %); the RoPE halves, kv_b's K (+) V and the Q / K
+concat for the rest.
+
+What still blocks a column-parallel packed projection after the extension, outside D: `common/check.py:434-443`
+(`_unevaluable`) reports "unsupported" for any region cutting an axis a Concat / Restrict addresses by offset, so the
+members (`Restrict` over `_pk_j`) cannot run on their column block, and a checkable plan would have to redistribute the
+packed product to sequence blocks before the members.  Proposed fix (common owner): evaluate a Restrict / Concat over
+a region whose cut of the sum axis is the offset image of its cut of the component axis.
+
+### 11.4 MLA catalog coverage (task 2)
+
+Every family of `catalog.families(case, mesh)`, naive and absorbed, written as an IR-D program, lowered, `check` ok
+and `family` = its name:
+
+| case | flat 8 | 2x4 | 4x2 | of which absorbed |
+|---|---|---|---|---|
+| C5 | 8 / 8 | 8 / 8 | 8 / 8 | tpsp, agkv, ring[absorb] |
+| C6 | 40 / 40 | 40 / 40 | 40 / 40 | 15 (3 x 5 MLP families) |
+| C7 | 8 / 8 | 8 / 8 | 8 / 8 | tp, dpattn[absorb] x tp, dp |
+
+168 / 168 plans; failures: none.  Max output error (fp64, v2 tolerance 1e-9): C5 1.4e-14, C6 1.7e-14, C7 5.2e-15
+(`$P/logs/coverage_C5_C7.log`, `$P/logs/coverage_C6.log`, probe `$P/probe_mla.py`).  Tests:
+`test_mla_naive_families` 9 / 9 (34 families per mesh), `test_form_a_absorbed_families` 9 / 9 (22 per mesh).
+
+Mercury analogue on the absorbed form (`program(case, mesh, MERCURY_HYBRID, choice=through(case, absorbed(case)))`: the
+phase-1 Mercury program unchanged, under the absorbed G'): C5 and C6 x three meshes, `check` ok, family None, and
+its signature equals the catalog generator's Mercury plan under the same G' (`test_mercury_analogue_on_the_absorbed_form`
+6 / 6).  The head factors replicate the latent within a head group (K / V have no head axis); the key halves sit on
+the pair factor (b.0 on 2x4, two phase levels; b on 4x2; u.0 on flat).  The decode analogue (no query loop to shift):
+`hybrid-splitkv` above, heads x a key split with the partial reduce-scattered in pairs.
+
+Random programs of the generated space under the absorbed G' (every op G' computes a random type, one level, its own
+loop): C5 and C7 x three meshes x 3 seeds, all `check` ok (`test_random_programs_under_the_absorbed_choice` 6 / 6).
+
+### 11.5 Space and complexity (task 3)
+
+Formula changes against sections 4-7 (`space.py:report`): G' ranges over the case's alternatives **and** over the
+resident of a class that has one (the resident placed in one of its ρ_c types instead of the class's producer):
+residents term += Σ_c log10(ρ_c + 1); a resident is one more source of every read of its class (transfer pairs
++= Σ_{reads of c} ρ_c λ_in); producers of a resident class count as optional; "use" binaries per optional op and per
+resident class.  `report(..., spec=True)`: G' fixed to the specification's ops (the space without the e-graph's
+rewrites).  Command (one process per case, full size):
+
+    cd $P && python -P source/proto/ir_study/ir_d/space.py results/space_<case>.json <case>    # README §5 env
+
+(`main` now takes case names and reports full size only; section 9's command produced the phase-1 JSON with
+the earlier `main`); wall 0:19-4:06, max RSS 8.1 GB per case (`$P/logs/space_C{2..7}.log`); JSON `$P/results/space_C{2..7}.json`; summary
+`$P/logs/space_summary.log` (`$P/summarize.py`).  Mesh-independent except signatures.  Full size; the specification's
+G' alone in parentheses:
+
+| | C2 | C3 | C4 | C5 | C6 | C7 |
+|---|---|---|---|---|---|---|
+| ops n / edges \|E\| | 34 (29) / 62 (46) | 19 (15) / 31 (22) | 53 (44) / 93 (68) | 74 (55) / 150 (80) | 93 (70) / 181 (102) | 100 (72) / 215 (108) |
+| e-graph alternatives (ops) / resident classes | 5 / 1 | 4 / 1 | 9 / 2 | 19 / 6 | 23 / 7 | 28 / 7 |
+| Σ_o \|T_o\| (op types = x variables) | 5.92e6 (5.54e6) | 2.22e6 (1.68e6) | 8.14e6 (7.23e6) | 1.36e7 (4.47e6) | 1.58e7 (6.15e6) | 1.16e7 (3.13e6) |
+| log10 plans | 245.6 (206.6) | 135.1 (104.3) | 381.5 (311.8) | 524.4 (361.3) | 660.4 (466.4) | 664.6 (432.7) |
+| of which types / loops / fences / residents / kernels / realizations | 159.4 / 23.6 / 9.9 / 10.3 / 12.7 / 29.6 | 86.9 / 13.1 / 5.4 / 8.0 / 7.0 / 14.8 | 246.3 / 37.0 / 15.7 / 18.3 / 20.0 / 44.4 | 327.4 / 51.8 / 22.0 / 23.7 / 28.0 / 71.6 | 414.3 / 65.1 / 27.7 / 31.6 / 35.3 / 86.4 | 392.6 / 70.1 / 29.8 / 31.6 / 38.0 / 102.6 |
+| log10 signatures flat / 2-D | 79.6 / 102.3 | 40.1 / 51.7 | 120.0 / 154.3 | 152.8 / 195.6 | 193.2 / 247.6 | 216.9 / 277.7 |
+| attention op-signatures flat / 2-D (per attention op) | 445 / 3,490 | - | 445 / 3,490 | 125 / 811 (5 attention ops) | 125 / 811 (5) | 125 / 811 (7) |
+| compute price shapes | 5,150 | 2,368 | 7,518 | 9,949 (5,162) | 12,317 (6,953) | 15,318 (6,795) |
+| need types | 1.64e6 | 6.80e5 | 2.32e6 | 3.34e6 (1.54e6) | 4.02e6 (2.07e6) | 3.35e6 (1.21e6) |
+| transfer pairs (= y variables = source rows) | 2.24e11 (2.13e11) | 3.66e10 (2.34e10) | 2.62e11 (2.38e11) | 6.79e11 (8.26e10) | 7.17e11 (1.07e11) | 5.12e11 (7.28e10) |
+| loop candidates v / in-loop edge terms w | 3,570 / 8,008 | 1,140 / 1,239 | 8,586 / 30,488 | 16,650 (9,240) / 83,004 (29,815) | 26,226 (14,910) / 184,610 (63,013) | 30,300 (15,768) / 247,590 (68,256) |
+| log10 kernel groupings | 12.7 | 7.0 | 20.0 | 28.0 (20.7) | 35.3 (26.5) | 38.0 (27.2) |
+| MILP variables ≈ rows | 2.24e11 | 3.66e10 | 2.62e11 | 6.79e11 (8.26e10) | 7.17e11 (1.07e11) | 5.12e11 (7.28e10) |
+| factored z / y (7.2 a) | 345 / 3,219 | 174 / 1,383 | 519 / 4,602 | 663 / 6,408 | 837 / 7,791 | 942 / 10,125 |
+
+Phase 1 (old e-graph, old formula: no resident sources): C2 43 ops, log10 plans 311.5, signatures 102.7 / 131.9,
+pairs 3.80e11; C3 21, 146.9, 44.5 / 57.2, 3.80e10; C4 64, 459.3, 147.4 / 189.3, 4.20e11 (section 4.2, 6).  The new
+e-graph shrinks Llama: 9 fewer alternatives on C4 (no split score, no RoPE hoist), log10 plans 459.3 -> 381.5.
+
+Formulas (unchanged from 7.1, n = ops, E = edges): variables = Σ_o |T_o| + Σ_{(o,t)} λ_in + Σ_{e} λ_src λ_in
++ 6 n(n+1)/2 + Σ_e #intervals ⊇ e + n + (#optional + #residents); rows = n + 2 Σ λ_in + Σ_e λ_src λ_in + 8n
++ 3 n(n+1)/2 + (Σ_e #intervals ⊇ e + |E|) + n + n(n+1)/2.  The transfer pairs dominate both.
+
+Effect of the larger G' (whole space minus the specification's G'):
+
+| | C4 (Llama) | C5 | C6 | C7 |
+|---|---|---|---|---|
+| ops / edges | +9 / +25 | +19 / +70 | +23 / +79 | +28 / +107 |
+| Σ_o \|T_o\| | x1.13 | x3.04 | x2.57 | x3.69 |
+| log10 plans | +69.7 | +163.1 (types 92.9, loops 13.4, fences 5.7, residents 10.4, kernels 7.3, realizations 33.4) | +194.0 | +231.9 |
+| transfer pairs, variables, rows | x1.10 | x8.2 | x6.7 | x7.0 |
+
+Where the added pairs come from (`$P/logs/pairs_breakdown.log`, `$P/pairs_breakdown.py`): edges read by an
+alternative op (the alternative attentions with five inputs each, the 4-axis absorbed / precomputed einsums) carry
+77.5 % of C5's pairs (51 edges), 75.0 % of C6's, 80.2 % of C7's; edges from an alternative producer to a
+specification reader 10.3 / 10.0 / 5.5 %; resident sources < 0.01 % (a resident's placements are mesh-only, no phase);
+the specification's own edges 12.2 / 15.0 / 14.2 % (C4: 90.7 %).  So the larger G' costs D mostly through the
+quadratic transfer table of the alternatives' reads, not through the residents.
+
+### 11.6 Test commands and counts
+
+    cd ~/aksolve/egraph-v2/ir_d && SRC=$PWD/source && PYTHONPATH=$SRC:$HOME/aksolve/pylib_dit:$HOME/aksolve/pylib_titan:$HOME/aksolve/pylib_tf \
+    PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 AK_MACHINE=h100x8 OMP_NUM_THREADS=1 CUDA_VISIBLE_DEVICES= \
+    ~/ak_solve_env/bin/python -P -m pytest -v -p no:cacheprovider -n 8 source/proto/ir_study/ir_d/
+
+Final code (sha256 of `cat ir_d/*.py` = `e3b82f8ec5d04b91` on the Mac and in `$SRC`, `$P/logs/final_source_sha.txt`):
+**129 / 129 passed** in 164.5 s, 8 workers, max RSS 3.3 GB (`$P/logs/pytest_final.log`): test_programs.py 71,
+test_space.py 18 (the 89 of phase 1), test_egraph_v2.py 40 (MLA naive families 9, form (a) 9, form (b) 3 + 1, form
+(c) 3, form (d) 3, Mercury analogue 6, random programs 6; alone: 40 passed in 72.1 s, `$P/logs/t1_egraph_v2.log`).
+
+LOC (non-blank, non-comment): lower.py 336 -> 340, catalog_programs.py 217 -> 257, space.py 354 -> 401, test_space.py
+unchanged count 108 (signature of `_random_program`), new test_egraph_v2.py 157; ir.py 219 and milp_toy.py 151
+unchanged.
+
+Not verified: the extension of 11.3 (not implemented; its count is the 4.1 formula with the added axes, not checked
+against a generator); full-size instances only counted; no price, no solve; the members' column split (blocked in
+check); runtime support for the new forms (as section 8: split-KV and Mercury need partial reduction / chaining over
+sub-dim groups, unverified).

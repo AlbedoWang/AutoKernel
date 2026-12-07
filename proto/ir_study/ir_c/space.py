@@ -29,13 +29,21 @@ LOCALS = (2, 4, 8)
 MAX_TIME = 2
 
 
-def splittable(g, op):
-    return [a for a in op.iter_axes if not g.axes[a].has("inner")]
+def splittable(g, op, sums=False):
+    """the axes a digit may split: non-inner iteration axes; `sums`: also the direct-sum output axes of an einsum (the
+    component-digit extension, NOTES.md 11.2: a digit cuts every component in proportional blocks)"""
+    return [a for a in op.iter_axes if not g.axes[a].has("inner") or sums and op.kind == "einsum"
+            and g.axes[a].sum_of and a not in op.contract_axes]
 
 
 def two_adic(n):
     """the largest power of two dividing n"""
     return n & -n
+
+
+def cap(g, a):
+    """the largest power of two the digits on axis a may multiply to: of its size, of each component of a sum"""
+    return min(two_adic(g.axes[c].size) for c in g.axes[a].sum_of or (a,))
 
 
 def dim_options(X, n):
@@ -57,16 +65,16 @@ def time_options(X, spatial):
     return out
 
 
-def skeletons(g, op, mesh):
-    """every legal (spatial + time digits) tuple of op on mesh (no local digit, no zigzag)"""
-    X = splittable(g, op)
-    cap = {a: two_adic(g.axes[a].size) for a in X}
+def skeletons(g, op, mesh, sums=False):
+    """every legal (spatial + time digits) tuple of op on mesh (no local digit, no zigzag); `sums`: splittable's"""
+    X = splittable(g, op, sums)
+    top = {a: cap(g, a) for a in X}
     for combo in itertools.product(*(dim_options(X, n) for _, n in mesh)):
         spatial = tuple(Digit(a, e, u) for (u, _), ch in zip(mesh, combo) for a, e in ch)
         used = {a: 1 for a in X}
         for d in spatial:
             used[d.axis] *= d.n
-        if any(cap[a] % used[a] for a in X):
+        if any(top[a] % used[a] for a in X):
             continue
         opts = time_options(X, spatial)
         for k in range(MAX_TIME + 1):
@@ -74,7 +82,7 @@ def skeletons(g, op, mesh):
                 u2 = dict(used)
                 for a, n, _ in ts:
                     u2[a] *= n
-                if any(cap[a] % u2[a] for a in X):
+                if any(top[a] % u2[a] for a in X):
                     continue
                 yield spatial + tuple(Digit(a, n, TIME[i], shift=q) for i, (a, n, q) in enumerate(ts))
 
@@ -166,7 +174,7 @@ def contains(case, mesh, fam):
         return False
     keep = [i for i in range(len(fam.digits)) if i not in loc]
     sk = tuple(Digit(d.axis, d.n, d.role, tuple(keep.index(j) for j in d.shift)) for d in (fam.digits[i] for i in keep))
-    key = (fam.op, tuple(mesh))
+    key = (case.model, case.size, fam.op, tuple(mesh))      # op names repeat across the traced models
     if key not in _SKELETONS:
         _SKELETONS[key] = {canon(x) for x in skeletons(g, op, mesh)}
     if canon(sk) not in _SKELETONS[key]:

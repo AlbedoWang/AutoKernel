@@ -1,0 +1,24 @@
+C5 mercury naive: ok=True err=3.3e-16 fam=None outside=[] {} ref_ok=True same_sig=True 3.5s
+C5 mercury absorbed: ok=True err=1.4e-14 fam=None outside=[] {} ref_ok=True same_sig=True 4.1s
+C6 mercury naive: ok=True err=3.8e-16 fam=None outside=[] {} ref_ok=True same_sig=True 5.7s
+C6 mercury absorbed: ok=True err=1.7e-14 fam=None outside=[] {} ref_ok=True same_sig=True 3.8s
+C7 mercury absorbed (decode): ok=True err=5.3e-15 fam=None outside=['elementwise0', 'elementwise1', 'rowwise2', 'elementwise3', 'elementwise4', 'elementwise5', 'elementwise6', 'elementwise7', 'elementwise8', 'einsum9', 'einsum23', 'einsum24', 'elementwise10', 'elementwise11', 'rowwise12', 'elementwise13', 'elementwise14', 'elementwise15', 'elementwise16', 'elementwise17', 'elementwise18', 'einsum19', 'elementwise20', 'elementwise21', 'elementwise34', 'elementwise35', 'elementwise36', 'elementwise37', 'elementwise38', 'elementwise39', 'elementwise40', 'elementwise25', 'elementwise26', 'rowwise27', 'elementwise28', 'elementwise29', 'elementwise30', 'elementwise31', 'elementwise32', 'elementwise33', 'elementwise41', 'elementwise42', 'elementwise43', 'elementwise44', 'elementwise45', 'elementwise46', 'elementwise47', 'elementwise57', 'elementwise59', 'elementwise61', 'elementwise62', 'elementwise63', 'elementwise64', 'elementwise66', 'einsum67', 'einsum69', 'elementwise68', 'elementwise70'] {} 1.6s
+C2 tpsp packed N_15e1ec5aedc1dd6d: ok=True err=3.4e-16 fam=None outside=['elementwise13', 'elementwise14', 'elementwise15', 'elementwise16', 'elementwise17', 'elementwise18', 'elementwise20', 'elementwise21', 'elementwise25'] {} 3.0s
+  packed vs tpsp: moves equal True shared equal True []
+C5 column_split: ok=True err=3.6e-16 fam=None outside=[] {} 0.9s
+packed split: C1 einsum24: kv_a_proj_with_mqa_weight0s1 is not a non-inner iteration axis
+C5 tpsp[absorb] precomputed: ok=True err=1.4e-14 fam=None outside=[] {} 3.0s
+   residents in inputs: ['resident_E_000070_7b7113e659', 'resident_E_000074_aa3cf37d6f']
+C5 tpsp[absorb] precomputed heads-sharded: ok=True err=1.4e-14 fam=None outside=[] {} 1.4s
+C5 agkv[absorb] precomputed: ok=True err=1.4e-14 fam=None outside=[] {} 1.6s
+   residents in inputs: ['resident_E_000070_7b7113e659', 'resident_E_000074_aa3cf37d6f']
+C5 agkv[absorb] precomputed heads-sharded: ok=True err=1.4e-14 fam=None outside=[] {} 1.7s
+C7 tp[absorb]|tp precomputed: ok=True err=5.6e-15 fam=None outside=['elementwise70'] {} 2.0s
+   residents in inputs: ['resident_E_000072_dfbb0797ef', 'resident_E_000077_dc962b221a']
+C7 tp[absorb]|tp precomputed heads-sharded: ok=True err=5.6e-15 fam=None outside=['elementwise70'] {} 0.2s
+C7 dpattn[absorb]|tp precomputed: ok=True err=5.5e-15 fam=None outside=['elementwise0', 'elementwise1', 'rowwise2', 'elementwise3', 'elementwise4', 'elementwise5', 'elementwise6', 'elementwise7', 'elementwise8', 'einsum9', 'einsum23', 'einsum24', 'elementwise10', 'elementwise11', 'rowwise12', 'elementwise13', 'elementwise14', 'elementwise15', 'elementwise16', 'elementwise17', 'elementwise18', 'einsum19', 'elementwise21', 'elementwise34', 'elementwise35', 'elementwise36', 'elementwise37', 'elementwise38', 'elementwise39', 'elementwise40', 'elementwise25', 'elementwise26', 'rowwise27', 'elementwise28', 'elementwise29', 'elementwise30', 'elementwise31', 'elementwise32', 'elementwise33', 'elementwise41', 'elementwise42', 'elementwise43', 'elementwise44', 'elementwise45', 'elementwise46', 'elementwise47', 'elementwise57', 'elementwise70'] {} 0.3s
+   residents in inputs: ['resident_E_000072_dfbb0797ef', 'resident_E_000077_dc962b221a']
+C7 dpattn[absorb]|tp precomputed heads-sharded: ok=True err=5.5e-15 fam=None outside=['elementwise0', 'elementwise1', 'rowwise2', 'elementwise3', 'elementwise4', 'elementwise5', 'elementwise6', 'elementwise7', 'elementwise8', 'einsum9', 'einsum23', 'einsum24', 'elementwise10', 'elementwise11', 'rowwise12', 'elementwise13', 'elementwise14', 'elementwise15', 'elementwise16', 'elementwise17', 'elementwise18', 'einsum19', 'elementwise21', 'elementwise34', 'elementwise35', 'elementwise36', 'elementwise37', 'elementwise38', 'elementwise39', 'elementwise40', 'elementwise25', 'elementwise26', 'rowwise27', 'elementwise28', 'elementwise29', 'elementwise30', 'elementwise31', 'elementwise32', 'elementwise33', 'elementwise41', 'elementwise42', 'elementwise43', 'elementwise44', 'elementwise45', 'elementwise46', 'elementwise47', 'elementwise57', 'elementwise70'] {} 0.3s
+C5 passq[absorb]: ok=True err=1.4e-14 fam=None outside=[] {} 1.4s
+C7 split_kv absorbed: ok=True err=5.4e-15 fam=None outside=['elementwise70'] {} 0.2s
+C7 split_kv naive: ok=True err=7.1e-16 fam=None outside=['elementwise70'] {} 1.3s

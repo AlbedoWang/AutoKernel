@@ -8,7 +8,7 @@ binary digits of the device rank, most significant first; a mesh dim of size 2^k
 over a sub-run of a dim's atoms splits that dim (Mercury's H01 x KV0).
 
 Nodes and the classes they denote (a class = what every device holds, per step of its time levels):
-  leaf     a boundary input or parameter at its initial placement
+  leaf     a boundary input or parameter at its initial placement (a class G' takes as a resident parameter too)
   op       an op over the blocks of a Tiling: one Compute per device and step, fully masked blocks skipped
   out      the stream of one output of an op node (values, or partials where a contract axis is split or clipped)
   collect  stream -> value: 'local' folds on the device what it can; 'reduce' moves, after every step, the partial
@@ -118,11 +118,24 @@ class Tiling:
             sizes = [p.size for p in parts]
             n = math.prod(sizes)
             idx = [sum(x * math.prod(sizes[i + 1:]) for i, x in enumerate(c)) for c in itertools.product(*digits)]
-            out[axis] = merge_ivs(iv for i in idx for iv in block(i, n, g.axes[axis].size, zz))
+            out[axis] = merge_ivs(iv for i in idx for iv in _block(g, axis, i, n, zz))
         return out
 
     def box(self, g, d, nbits, tau=()):
         return make_box(g, self.ranges(g, d, tau, nbits))
+
+
+def _block(g, axis, i, n, zz):
+    """block i of n of an axis; a direct sum (Axis.sum_of) is cut component by component: block i of every component
+    (NOTES.md section 11.2: the extension for packed projections)"""
+    ax = g.axes[axis]
+    if not ax.sum_of:
+        return block(i, n, ax.size, zz)
+    out, off = [], 0
+    for c in ax.sum_of:
+        out += [(off + lo, off + hi) for lo, hi in block(i, n, g.axes[c].size, zz)]
+        off += g.axes[c].size
+    return out
 
 
 def steps_of(levels):
@@ -156,7 +169,8 @@ class Node:
     levels: tuple
     table: dict                     # (tau, dev) -> Box, or None (op: a fully masked block; reads: nothing needed)
     kids: tuple = ()
-    arg: object = None              # op: (op name, Choice); out: the op's output; collect: mode; rotate: (level, atoms)
+    arg: object = None              # op: (op name, Choice); out: the op's output; collect: mode;
+                                    # rotate: (level, atoms); leaf: the parameter placed (None: a boundary input)
     partial: bool = False           # out / collect: holds partial pieces
 
 
@@ -205,10 +219,11 @@ def _union(g, boxes):
 
 
 def program(case, mesh, choose, weights=None, choice=None, supply=None, name=""):
-    """the extracted term of a program.  choose: op -> Choice for every computed op; weights: param -> Tiling over its
-    leaf axes (default: the union of the blocks its readers use); supply: (op, input) -> 'value' | 'rotate' |
-    'resident' overriding the default supply of an input: the producer's stream when the reader has its time levels
-    (shared loop), else the value -- held when it covers the need, fetched otherwise"""
+    """the extracted term of a program.  choose: op -> Choice for every computed op; weights: param (or a class G' takes
+    as a resident parameter) -> Tiling over its leaf axes (default: the union of the blocks its readers use); supply:
+    (op, input) -> 'value' | 'rotate' | 'resident' overriding the default supply of an input: the producer's stream
+    when the reader has its time levels (shared loop), else the value -- held when it covers the need, fetched
+    otherwise"""
     g, nbits, W = case.g, len(atoms(mesh)), math.prod(n for _, n in mesh)
     choice = {**case.choice, **(choice or {})}
     supply = supply or {}
@@ -222,7 +237,8 @@ def program(case, mesh, choose, weights=None, choice=None, supply=None, name="")
     inputs, contract = case.io(mesh)
     for x, places in inputs.items():
         values[x] = Node("leaf", x, (), {((), d): b for d, b in places})
-    for w in case.params:
+    static = {w: w for w in case.params} | {c: w for c, w in choice.items() if w in case.params}
+    for w, param in static.items():         # parameters, and the classes G' takes as resident parameters
         need = {}
         for o in ops:
             op = g.op_by_name(o)
@@ -233,7 +249,7 @@ def program(case, mesh, choose, weights=None, choice=None, supply=None, name="")
         if need:
             pl = (weights or {}).get(w)
             values[w] = Node("leaf", w, (), {((), d): pl.box(g, d, nbits) if pl else _union(g, bs)
-                                             for d, bs in need.items()})
+                                             for d, bs in need.items()}, arg=param)
 
     def provide(x, need, levels, mode, shift=None):
         p = streams.get(x)
@@ -276,7 +292,8 @@ def program(case, mesh, choose, weights=None, choice=None, supply=None, name="")
             streams[c] = st
             values[c] = _collect(g, op, y, st, ch, W, nbits)
     roots = [provide(x, {((), d): b for d, b in contract[x]}, (), "value") for x in case.outputs]
-    return Term(case, tuple(mesh), roots, {c: n for c, n in choice.items() if len(case.alternatives.get(c, ())) > 1},
+    return Term(case, tuple(mesh), roots, {c: n for c, n in choice.items()
+                                           if len(case.alternatives.get(c, ())) > 1 or n not in case.ops},
                 name, dict(weights or {}))
 
 
@@ -340,9 +357,9 @@ class Lowering:
         return self.b.plan
 
     def _leaf(self, n):
-        if n.tensor in self.case.params:
+        if n.arg is not None:               # a parameter (held as its class when G' takes it as a resident)
             for (_, d), box in n.table.items():
-                self.b.place(n.tensor, d, box)
+                self.b.place(n.arg, d, box)
         self.done[id(n)] = {d: 0 for d in range(self.W)}
 
     def _complete(self, src, dev=None):
@@ -356,11 +373,13 @@ class Lowering:
         src, = n.kids
         old, ready = self.b.floor, {}
         self.b.floor = max(old, self._complete(src))
-        for tau in steps_of(n.levels):          # devices served in rank order (a later one may copy folded values)
-            for d in range(self.W):
-                b = n.table.get((tau, d))
-                if b is not None:
-                    ready[d] = max(ready.get(d, 0), self.b.fetch(n.tensor, {d: b})[d])
+        for tau in steps_of(n.levels):
+            need = {d: n.table[(tau, d)] for d in range(self.W) if n.table.get((tau, d)) is not None}
+            # an untimed fetch is one collective for all devices (Builder.fetch); inside a time loop the devices are
+            # served in rank order, a later one copying values an earlier one folded (the catalog's Domino)
+            for part in ([need] if not n.levels else [{d: b} for d, b in need.items()]):
+                for d, r in self.b.fetch(n.tensor, part).items():
+                    ready[d] = max(ready.get(d, 0), r)
         self.b.floor = old
         self.done[id(n)] = ready
 

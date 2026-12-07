@@ -20,6 +20,7 @@ import itertools
 import math
 from functools import lru_cache
 
+from proto.ir_study.common.cases import leaves
 from proto.ir_study.ir_e.tile import Part, Tiling, atoms
 
 MIN_AXIS = 4                # IR-0's candidate axis size (mesh/candidates.py:13)
@@ -37,10 +38,35 @@ def twos(n):
     return (n & -n).bit_length() - 1
 
 
-def _axis_info(g, op):
+def _sum_budget(g, a):
+    """rule S: the binary budget of direct-sum axis a (that of its smallest component) when every component has
+    >= MIN_AXIS elements, else None"""
+    ax = g.axes[a]
+    if ax.sum_of and all(g.axes[c].size >= MIN_AXIS for c in ax.sum_of):
+        return min(twos(g.axes[c].size) for c in ax.sum_of)
+    return None
+
+
+def sum_axes(g, op):
+    """rule S, the extension for packed projections (NOTES.md section 11.2; counted, never generated): the direct-sum
+    axes of op's outputs that op does not contract and whose components all have >= MIN_AXIS elements -> their binary
+    budget (a part over such an axis cuts every component, tile._block)"""
+    return {a: b for y in op.outputs for a in leaves(g, y) if a not in op.contract_axes
+            for b in [_sum_budget(g, a)] if b is not None}
+
+
+def _with_sums(X, budget, extra):
+    extra = {a: b for a, b in extra.items() if a not in X}
+    return X + tuple(extra), {**budget, **extra}
+
+
+def _axis_info(g, op, rule_s=False):
     X = candidates(g, op)
     causal = {a for a in X if g.axes[a].has("causal")}
-    return X, causal, {a: twos(g.axes[a].size) for a in X}
+    budget = {a: twos(g.axes[a].size) for a in X}
+    if rule_s:
+        X, budget = _with_sums(X, budget, sum_axes(g, op))
+    return X, causal, budget
 
 
 def _levels(X, sigma, nbits, levels=MAX_LEVELS, relaxed=False):
@@ -98,14 +124,14 @@ def count_space(X, causal, budget, nbits, levels=MAX_LEVELS, locals_=LOCALS, rel
     return total
 
 
-def count_tilings(g, op, nbits, levels=MAX_LEVELS, locals_=LOCALS, where=None):
-    """|T_o|: the op nodes of op in the bounded space"""
-    return count_space(*_axis_info(g, op), nbits, levels, locals_, where=where)
+def count_tilings(g, op, nbits, levels=MAX_LEVELS, locals_=LOCALS, where=None, rule_s=False):
+    """|T_o|: the op nodes of op in the bounded space (rule_s: with rule S's axes)"""
+    return count_space(*_axis_info(g, op, rule_s), nbits, levels, locals_, where=where)
 
 
-def tilings(g, op, nbits, levels=MAX_LEVELS, locals_=LOCALS):
+def tilings(g, op, nbits, levels=MAX_LEVELS, locals_=LOCALS, rule_s=False):
     """every op node (canonical Tiling) of op in the bounded space, explicitly"""
-    X, causal, budget = _axis_info(g, op)
+    X, causal, budget = _axis_info(g, op, rule_s)
     for sigma in itertools.product((None, *X), repeat=nbits):
         for spec in _levels(X, sigma, nbits, levels):
             per = [list(_axis_chains(a, sigma, spec, a in causal, budget[a], locals_)) for a in X]
@@ -167,9 +193,9 @@ def canonical(T):
     return Tiling(tuple(sorted(chains)))
 
 
-def in_space(g, op, T, nbits):
+def in_space(g, op, T, nbits, rule_s=False):
     """T (canonical) is an op node of op in the bounded space: the grammar of `tilings`, checked directly"""
-    return _grammar(*_axis_info(g, op), T, nbits)
+    return _grammar(*_axis_info(g, op, rule_s), T, nbits)
 
 
 def placement_in_space(g, axes, P, nbits):
@@ -279,21 +305,24 @@ def collect_modes(g, op, T, y, nbits, placements):
     return out
 
 
-def tensor_axes(g, axes):
-    """(candidate axes, causal ones, binary budgets) of a tensor's leaf axes"""
+def tensor_axes(g, axes, rule_s=False):
+    """(candidate axes, causal ones, binary budgets) of a tensor's leaf axes (rule_s: with its rule-S axes)"""
     X = tuple(a for a in axes if not g.axes[a].has("inner") and g.axes[a].size >= MIN_AXIS)
-    return X, {a for a in X if g.axes[a].has("causal")}, {a: twos(g.axes[a].size) for a in X}
+    budget = {a: twos(g.axes[a].size) for a in X}
+    if rule_s:
+        X, budget = _with_sums(X, budget, {a: b for a in axes for b in [_sum_budget(g, a)] if b is not None})
+    return X, {a for a in X if g.axes[a].has("causal")}, budget
 
 
-def count_placements(g, axes, nbits, locals_=LOCALS):
+def count_placements(g, axes, nbits, locals_=LOCALS, rule_s=False):
     """|P(t)|: value placements of a tensor over its leaf axes (the grammar without time levels)"""
-    return count_space(*tensor_axes(g, axes), nbits, 0, locals_)
+    return count_space(*tensor_axes(g, axes, rule_s), nbits, 0, locals_)
 
 
-def count_streams(g, axes, nbits, levels=MAX_LEVELS, locals_=LOCALS):
+def count_streams(g, axes, nbits, levels=MAX_LEVELS, locals_=LOCALS, rule_s=False):
     """an upper bound on the stream (per-step need) classes of a tensor: tilings over its own leaf axes whose
     rotations may use any atom not bound to the rotated axis (a reader binds those atoms to axes the tensor lacks)"""
-    return count_space(*tensor_axes(g, axes), nbits, levels, locals_, relaxed=True)
+    return count_space(*tensor_axes(g, axes, rule_s), nbits, levels, locals_, relaxed=True)
 
 
 # ----------------------------------------------------------------------------------------------- signatures
@@ -307,9 +336,9 @@ def sig_key(T, mesh):
     return bind, loops
 
 
-def count_sigs(g, op, mesh):
+def count_sigs(g, op, mesh, rule_s=False):
     """distinct signature parts of op over its op nodes: atom assignments x time specs (chains do not enter)"""
-    X, _, _ = _axis_info(g, op)
+    X, _, _ = _axis_info(g, op, rule_s)
     nbits = len(atoms(mesh))
     dims = atoms(mesh)
     out = set()

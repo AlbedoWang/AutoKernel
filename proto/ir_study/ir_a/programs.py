@@ -9,14 +9,18 @@ USP's query rows); time(...) binds sub-axes to the nest's time levels; shift(x, 
 """
 from __future__ import annotations
 
+import math
+
 from proto.ir_study.common import catalog as C
-from proto.ir_study.ir_a.ir import Program, Sched, computed
+from proto.ir_study.common.builders import Builder
+from proto.ir_study.common.cases import WORLD, leaves
+from proto.ir_study.ir_a.ir import Program, Sched, components, computed, sum_split
 
 
 class _Layouts:
-    def __init__(self, case, mesh):
+    def __init__(self, case, mesh, choice=None):
         self.case, self.g, self.mesh = case, case.g, tuple(tuple(d) for d in mesh)
-        self.R = C.roles(case)
+        self.R = C.roles(case, choice)
         self.sizes = [n for _, n in self.mesh]
 
     def op(self, name):
@@ -78,8 +82,11 @@ def _attention(L, ops, kind, fsdp=False, head_dim=None, carried=False):
     n = len(sizes)
     if kind == "ulysses":
         sched[att] = L.sched(L.over(h))
-    elif kind == "agkv":
+    elif kind in ("agkv", "aglatent"):
         sched[att] = L.sched(L.over(s))
+        if kind == "aglatent":          # the per-head K / V ops replicated over every key: only the latent moves
+            side = C._kv_side(C._Ctx(Builder(L.case, L.mesh, "", L.R.choice), R), ops)
+            sched.update({op: Sched() for op in side})
     elif kind == "ring":
         sched[att] = L.sched(L.over(s), ({k: sizes}, {}), time=[(k, i) for i in range(n)],
                              shift={(k, i): (s, i) for i in range(n)})
@@ -128,12 +135,15 @@ def _chunks(L, op, base):
 
 
 def _tp(L, ops, kind):
-    sched = {op: L.tp(op, seq=kind != "domino") for op in ops}
+    """tpsp / asynctp / domino / tp (the decode step's TP: no token sharding, no loop)"""
+    sched = {op: L.tp(op, seq=kind not in ("domino", "tp")) for op in ops}
     p = Program(L.case, L.mesh, sched)
     if kind == "domino":
         for op in ops:
             sched[op] = _chunks(L, op, sched[op])
             p.at[op] = ops[0]
+    elif kind == "tp":                  # the row projections' partials all-reduced: folded on every reader
+        p.write.update({(op, L.case.class_of[L.op(op).outputs[0]]): (0, "home") for op in ops if L.gemm(op) == "row"})
     elif kind == "asynctp":
         params = L.case.params
         for op in ops:
@@ -149,19 +159,27 @@ def _tp(L, ops, kind):
 
 
 def _block(L, ops, name, **knobs):
-    if name in C.TP_FAMILIES:
+    if name in C.TP_FAMILIES or name == "tp":
         return _tp(L, ops, name)
-    if name in ("sp", "fsdp"):
+    if name in ("sp", "fsdp", "dp"):
         return Program(L.case, L.mesh, {op: L.sched(L.sp(op)) for op in ops},
                        weights=L.weights(ops) if name == "fsdp" else {})
+    if name == "dpattn":                # token-parallel, except the ops writing a case output held replicated
+        outs = set(L.case.outputs)
+        return Program(L.case, L.mesh, {op: Sched() if outs & {L.case.class_of[t] for t in L.op(op).outputs}
+                                        else L.sched(L.sp(op)) for op in ops})
     fsdp, _, kind = name.rpartition("+")
     return _attention(L, ops, kind, fsdp=fsdp == "fsdp", **knobs)
 
 
-def family_program(case, mesh, name, **knobs):
-    """the IR-A program of catalog family `name` (or MERCURY_HYBRID) on case x mesh; knobs as catalog.families /
-    catalog.generate (head_dim for usp, carried for ring)"""
-    L = _Layouts(case, mesh)
+def family_program(case, mesh, name, choice=None, **knobs):
+    """the IR-A program of catalog family `name` (or MERCURY_HYBRID) on case x mesh, under G' = case.choice overridden
+    by `choice` (`name` with ABSORB: G' through the absorbed attention, as catalog.generate); knobs as
+    catalog.families / catalog.generate (head_dim for usp, carried for ring)"""
+    full = name
+    if C.ABSORB in name:
+        choice, name = {**C.through(case, C.absorbed(case)), **(choice or {})}, name.replace(C.ABSORB, "")
+    L = _Layouts(case, mesh, choice)
     R = L.R
     if name == "domino-layer":
         p = _tp(L, R.attn + R.mlp, "domino")
@@ -173,7 +191,7 @@ def family_program(case, mesh, name, **knobs):
                     _block(L, R.mlp, m)])
     else:
         p = _block(L, R.attn or R.mlp, name, **knobs)
-    p.name = f"ir_a:{name}"
+    p.name, p.choice = f"ir_a:{full}", dict(L.R.choice)
     return p
 
 
@@ -256,3 +274,79 @@ def rewritten_sp(case, mesh):
     choice = {c: next(n for n in ns if n != case.choice[c]) for c, ns in case.alternatives.items() if len(ns) > 1}
     ops = computed(case, {**case.choice, **choice})
     return Program(case, L.mesh, {op: L.sched(L.sp(op)) for op in ops}, choice=choice, name="ir_a:sp+rewrite")
+
+
+# ----------------------------------------------------------------------------------------------- egraph-v2 forms
+def packed_projection(case):
+    """(op, axis, weight class): the first packed projection -- an einsum reading a packed weight (a class with a
+    resident parameter) -- with a direct-sum output axis every component of which the world divides (MLA's
+    q_a (+) kv_a: no axis shared outside the sum)"""
+    g, res = case.g, case.g.extraction.residents
+    op, axis = next((n, a) for n in case.ops for a in g.op_by_name(n).iter_axes if g.op_by_name(n).kind == "einsum"
+                    and set(g.op_by_name(n).inputs) & set(res) and sum_split(g, g.op_by_name(n), a)
+                    and math.gcd(*components(g, a)) % WORLD == 0)
+    w, = [t for t in g.op_by_name(op).inputs if t in res]
+    return op, axis, w
+
+
+def packed(case, mesh, resident=True):
+    """(b) agkv (MLP block sp) with G' through the packed projection: that projection column-parallel component by
+    component over all devices (`sumsplit`, its input all-gathered), the components restricted out of it
+    sequence-sharded (an all-to-all); the packed weight taken as its resident parameter (placed where read), or
+    computed replicated"""
+    op, axis, w = packed_projection(case)
+    choice = {**C.through(case, op), **({w: case.g.extraction.residents[w]} if resident else {})}
+    p = family_program(case, mesh, "agkv|sp" if C.roles(case).mlp else "agkv", choice=choice)
+    L = _Layouts(case, mesh, choice)
+    p.sched[op] = L.sched(L.over(axis))
+    p.name = f"ir_a:packed{'+resident' if resident else ''}"
+    return p
+
+
+def products(case):
+    """the precomputed weight products: resident classes all of whose producers are contractions (W_UQ W_UK,
+    W_UV W_O), as catalog.through defines them"""
+    g = case.g
+    return {c for c in g.extraction.residents if c in case.alternatives
+            and all(g.op_by_name(n).contract_axes for n in case.alternatives[c])}
+
+
+def derived(case, mesh, name, shard=False):
+    """(c) family `name` under G' through the absorbed attention with every precomputed weight product taken as its
+    resident parameter and read through the alternative that reads it; the residents start where their readers use
+    them, or (shard, FSDP-style) block-sharded over all devices along their first non-inner axis that is not a model
+    axis and the world divides, gathered for the readers (IR A's `weights`)"""
+    g, res, prods = case.g, case.g.extraction.residents, products(case)
+    choice = C.through(case, C.absorbed(case))
+    for n in case.ops:
+        read = set(g.op_by_name(n).inputs) & prods
+        if read:
+            choice.update({case.class_of[x]: n for x in g.op_by_name(n).outputs})
+            choice.update({t: res[t] for t in read})
+    p = family_program(case, mesh, name, choice=choice)
+    if shard:
+        model = C.roles(case, choice).model
+        p.weights.update({res[c]: next(a for a in leaves(g, c) if a not in model and not g.axes[a].has("inner")
+                                        and g.axes[a].size % WORLD == 0) for c in prods})
+    p.name = f"ir_a:{name}+derived{'+shard' if shard else ''}"
+    return p
+
+
+def splitkv(case, mesh, head_dim=None, loop=False):
+    """(d) the decode step under G' through the absorbed attention (k = v = the written latent cache): every op
+    replicated but the attention, whose cache key axis splits over all dims -- or over the dim other than `head_dim`,
+    the heads over `head_dim` (flash-decoding x TP); its partials reduced into its replicated readers.  loop: the
+    heads over all dims and the keys a 2-step time loop on every device (partials folded locally each step)"""
+    choice = C.through(case, C.absorbed(case))
+    L = _Layouts(case, mesh, choice)
+    R = L.R
+    p = Program(case, L.mesh, {op: Sched() for op in R.attn + R.mlp}, choice=dict(R.choice),
+                name=f"ir_a:splitkv{'-loop' if loop else ''}{'-' + head_dim if head_dim else ''}")
+    if loop:
+        p.sched[R.attention] = L.sched(L.over(R.heads[0]), ({R.key: (2,)}, {}), time=[(R.key, 0)])
+    elif head_dim:
+        other = tuple(u for u, _ in L.mesh if u != head_dim)
+        p.sched[R.attention] = L.sched(L.over(R.heads[0], dims=(head_dim,)), L.over(R.key, dims=other))
+    else:
+        p.sched[R.attention] = L.sched(L.over(R.key))
+    return p

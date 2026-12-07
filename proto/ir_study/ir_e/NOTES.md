@@ -54,10 +54,12 @@ Children first; every task through common/builders.Builder.  Op node: per step, 
 the predecessor at the loop's step tau - 1), then one Compute per device at the earliest step its inputs and the op's
 previous block allow, then the step's collect actions (folds, partial moves) -- interleaved, because check folds every
 partial piece of the box present at a step (emitting all folds after all computes double-folded the ring, an early
-bug).  Fetch node: per step, devices served in rank order (tile.py:359): a later device copies values an earlier one
-already folded, so a fetch of partials to replicated needs is a reduce to the first device plus a broadcast; this is
-what the catalog's Domino does (its `compute` fetches per device), and it is what the signature reads as an
-all-reduce (an all-devices direct reduction of one chunk is read as `reduce`: found while matching Domino).
+bug).  Fetch node (`_fetch`): without a time level, one collective for all devices (Builder.fetch, as the catalog's
+`spmd`: a fetch of partials to replicated needs is an all-reduce); inside a time loop, per step, devices served in
+rank order: a later device copies values an earlier one already folded, so a fetch of partials to replicated needs is
+a reduce to the first device plus a broadcast; this is what the catalog's Domino does (its `compute` fetches per
+device; found while matching Domino).  (Phase 1 served every fetch in rank order; the untimed case changed in phase 3
+to match the catalog's decode TP, section 11.1.)
 Hold: nothing.  Reading a value: the consumer's step is floored at the value's completion step.
 
 ### 1.4 The distribution rewrites (rules.py)
@@ -331,3 +333,229 @@ Needed by the plans of this IR, against the current runtime (autokernel/runtime)
 | prototype LOC | 1,124 lines (838 code) + programs.py 263 (evaluation) + tests 238 |
 | unit tests | 79 / 79 passed (test_programs 63, test_rules 14, test_egraph 2) |
 | main risks | the space explodes (op nodes 10^4.5x IR-0's, supply nodes quadratic per tensor: the full-bound e-graph cannot be built or priced); the objective that matters (makespan with overlap) is not additive, so extraction loses its structure; signature-level family matching depends on lowering conventions |
+
+## 11. egraph-v2 co-work (phase 3, 2026-12-07)
+
+Worktree AutoKernel/egraph-v2, branch prototype/egraph-v2 (HEAD 3db47ae), brief `proto/ir_study/BRIEF_phase3.md`.
+`common/` and `autokernel/` imported only.  Python on pro6000 only: remote copy `~/aksolve/egraph-v2/ir_e/source`
+(rsync of the worktree without .git), README section 5 env line, <= 8 threads.  Raw logs, JSON and the probe outputs:
+pro6000 `~/aksolve/egraph-v2/ir_e/results/` (probe scripts in `~/aksolve/egraph-v2/ir_e/probes/`), copied to
+`results/v2/` here.  Changes in this directory (diff against HEAD's copies): tile.py +36 / -17, rules.py +47 / -18,
+count.py +59 / -29, programs.py +162 / -67, test_rules.py (one test adapted, one helper factored out), test_egraph_v2.py
+new (169 lines), this section.
+
+### 11.1 Task 0: the phase-1 tests on the new tree
+
+First rerun, unchanged code (`task0_rerun.log`, 141 s, `-n 8`): **4 failed, 75 passed**.
+- `test_rewrite_is_a_family_plus_g_prime` x 3 meshes: the program took "the other einsum / attention producer of a
+  class" as G'; the new e-graph keeps no such alternative on C2 (C2's only alternatives are the QKV packing members:
+  a restrict and two point reads, `probe_spmd.log`), so G' = G and the plan was `ulysses`.  Adapted: G' through the
+  packed QKV einsum (`catalog.through`), the new e-graph's only rewrite of the Llama attention block (programs.py:283).
+- `test_spmd_subspace_is_ir0s_map_count`: 215 != 261.  261 was IR-0's map count on the old e-graph's C4 (64 ops); the
+  new C4 has 53.  IR-0's own enumerator (`autokernel.mesh.candidates.tilings`, no serial loops) on the same graph gives
+  215, equal op by op to IR E's SPMD sub-space (`probe_spmd.log`).  Adapted: the test now compares with IR-0's
+  enumerator live, op by op (test_rules.py).
+Resident-choice G' (the brief's known A / D failure): IR E's `program` made leaves only for parameters read by name,
+so a class G' takes as a resident parameter had no node (KeyError in `provide` before the Builder is reached), and
+`Term.choice` dropped a resident choice on a single-producer class.  Fixed: such a class gets a leaf (default
+placement: the union of its readers' blocks; `Node.arg` = the parameter, which the lowering places, tile.py:240, :359)
+and the choice is kept (tile.py:296).  Tested on common/test_mla.py's resident cases (C3 sp / tpsp, C7 tp|tp /
+dpattn|dp x 3 meshes, `test_resident_choice_is_lowered`).
+Two further changes the MLA programs needed (C2-C4 plans unchanged: the phase-1 tests pass, below):
+- programs.py takes model axes and GEMM kinds from `catalog.roles(case, choice)` (R.model) instead of its own rule
+  "every non-inner axis but sequence / key / hidden" (on MLA that rule also took the q-lora and latent ranks, which a
+  norm reduces), the K / V inputs by view (the decode cache holds the key axis natively), and runs a family under a G'.
+- Lowering of an untimed fetch node: one collective for all devices (Builder.fetch, the catalog's `spmd`) instead of
+  devices served one by one in rank order; the rank-order convention stays inside time loops (Domino, section 1.3).
+  Without it the decode TP families lowered the o_proj / down_proj partial as a reduce to device 0 plus copies, whose
+  signature has an extra all-gather next to the catalog's all-reduce: C7 6 of 8 families per mesh had no family
+  (`smoke_families_C7.log`; `probes/sigdiff.py C7 0 tp|tp`, terminal output not kept: `moves only IR E:
+  [(E_000075..., all-gather, u), (E_000096..., all-gather, u)]`, ops and shared loops identical).
+After the changes the three phase-1 files pass: **79 / 79** (`test_phase1.log`, 147 s, `-n 4`).
+
+### 11.2 Task 1: the four execution forms
+
+| form | IR E | program (programs.py) | evidence (test_egraph_v2.py, small instance, 3 meshes) |
+|---|---|---|---|
+| (a) absorbed MLA attention: two score parts, k = v = latent, K / V without heads, latent never split inside | **as is** | the absorbed families as family terms under G' = `through(absorbed)`: tpsp / agkv / ring[absorb] (C5, C6), tp / dpattn[absorb] (C7) | `test_mla_families_as_programs` (each its own family, check ok, error <= 1.7e-14); `test_form_a_latent_never_split_inside_the_attention` |
+| (b) packed projection, direct-sum output axis split component by component | **with extension S** | `packed_term`: tpsp[absorb] (C5) / tp[absorb]\|tp (C7) with G' through the packed q_a (+) kv_a (+) k_pe einsum, the packed weight resident, the einsum split over `_pk` on all atoms, its members and everything up to the first op with a model axis whole (column-parallel latent projections, members all-gathered) | `test_form_b_packed_projection_split_by_component`: check ok; every device holds 1/8 of each component of the packed weight; the packed op node is outside the generated space and inside it with rule S |
+| (c) derived residents (W_UQ W_UK, W_UV W_O) | **as is** (after the task-0 resident fix) | `resident_product_term`: both weight products taken as resident parameters, read by their reader alternatives (q_a' W_UQK, O_lat W_UVO), placed in head blocks under TP | `test_form_c_derived_residents`: check ok, both residents in Plan.inputs, no Compute makes them |
+| (d) key-axis partials of a multi-part score attention | **as is** | ring[absorb] (latent and k_pe rotate, partials folded on the device: collect local), pass-Q (collect reduce: moved to the query block's owner), Mercury (collect chain: passed to the partner), C7 `splitkv_term` (the cache split over all atoms, partials reduced into the readers by a fetch), C7 Mercury (batch chunks shifted along the key-half atom, chain) | `test_form_d_key_partials_of_the_multipart_attention`: check ok, partials merged (and moved where the form moves them) |
+
+(a) needs nothing new: an op node is a tiling of the attention's iteration axes, and a K / V input without the head
+axis is projected by the region (builders.project), so a head-split attention needs the whole latent on every device
+(broadcast over heads) and a key-split one needs a key block of it.  The axes the absorbed attention's K / V carry
+besides the key and token axes are the e-graph's INNER copies (`_att_kv_a_layernorm_weight0`, `_att_r`, and the rope
+part `cat21`, NOTES_egraph_v2.md 2.6), and `rules.candidates` (rules.py:32-33) never splits an INNER axis: no op node
+of the space splits the latent inside the attention.  k = v: the latent class is read at two slots and needs one
+supply node (`dict.fromkeys(op.inputs)`), as check reads it once.
+
+(b) is not in the space as is, for two reasons:
+- `rules.candidates` (rules.py:32-33) drops INNER axes, and every direct-sum axis is INNER by construction
+  (autokernel/mesh/ir.py:405-409: `Graph.axis(..., sum_of=...)` adds INNER);
+- a part cuts an axis into equal contiguous blocks (phase-1 `Tiling.ranges`): 200 / 8 = 25 elements per device
+  straddle the components 128 | 64 | 8 (full size 2112 / 8 = 264 against 1536 | 512 | 64), so no chain gives every
+  device 1/8 of each component.
+Extension S (the primitive): a part on a direct-sum axis cuts every component (block i of n of the axis = the union
+over components c of offset(c) + block i of n of c: `tile._block`, tile.py:128, 11 lines, inert unless a chain is on
+a direct-sum axis), and **rule S** for the generator: a direct-sum axis of an op's output that the op does not
+contract and whose components all have >= MIN_AXIS elements is a candidate, with the binary budget of its smallest
+component, min_c v2(|c|) (`rules.sum_axes`, rules.py:41-61; tensor placements likewise, `tensor_axes(rule_s=True)`).
+Rule S is counted, not generated (`rule_s=True` only in count.py, the grammar check and the enumeration test).  It is
+a graph rule, not a packing rule: on the cases it also admits the RoPE halves (Llama's q / k head_dim 64 (+) 64, MLA's
+k_pe 32 (+) 32), MLA's nope (+) v of kv_b_proj (128 (+) 128) and nope (+) rope of q (128 (+) 64).  check cannot
+evaluate a region that cuts an axis a Concat / Restrict addresses by offset (NOTES_check.md, limitation 3), so of
+these only the packed einsum's split (no offset node in its expression) was lowered; the member restrictions are
+computed whole.
+Growth, by the formula of section 4.1 with X_o^S = X_o + S_o (S_o = rule-S axes of o, budget beta = min_c v2(|c|),
+z = 0) and, for tensors, P^S(t) over leaf axes + their rule-S axes (count.py `egraph+S`, full size,
+`count_v2_full.json` `ops_S`, `probe_rule_s.log`):
+
+| case | ops with a rule-S axis | their op nodes (full bounds) | e.g. | case op nodes | log10 plans <= | log10 sigs <= flat / 2-D |
+|---|---|---|---|---|---|---|
+| C2, C4 | 14 of 34 / 14 of 53 (q / k head_dim) | 2.42e7 -> 1.85e8 | q_proj 11,263,450 -> 58,717,161 | C4 1.09e8 -> 2.70e8 | C4 397.4 -> 416.7 | C4 85.9 -> 94.4 / 123.0 -> 133.3 |
+| C3 | 0 | - | - | unchanged | unchanged | unchanged |
+| C5 (C6 the same ops) | 16 of 74 | 1.37e7 -> 1.17e8 | packed einsum 618,146 -> 7,951,398; packed concat 4,348 -> 279,360; kv_b_proj 8,153,347 -> 47,196,832 | 2.69e8 -> 3.72e8 | 554.6 -> 580.0 | 104.4 -> 116.1 / 150.3 -> 166.1 |
+| C7 | 17 of 100 | 1.84e7 -> 9.98e7 | packed einsum 88,043 -> 1,965,486 | 2.05e8 -> 2.86e8 | 668.1 -> 701.7 | 151.5 -> 163.7 / 216.7 -> 232.9 |
+
+Restricting rule S to the packed axes only (components of different weights) would need to recognize which concat a
+direct sum came from (sibling packing vs RoPE): pattern matching, so not proposed.
+
+(c) and (d) need nothing new beyond the task-0 fix: a derived resident is a leaf of its class at a placement (the same
+node kind as a weight), and key-axis partials are the attention op node's partial outputs, collected locally, reduced
+to a placement or chained, and folded by the online-softmax contract check derives for multi-part scores.
+
+### 11.3 Task 2: MLA catalog coverage
+
+Every family of `catalog.families` written as an IR-E program (`family_term`), lowered, passing check (V1-V4, error
+<= 1e-9 under numerics v2; observed <= 1.7e-14) and classified as its own family (`test_mla_families_as_programs`):
+
+| case | flat 8 | 2x4 | 4x2 | families |
+|---|---|---|---|---|
+| C5 | 8 / 8 | 8 / 8 | 8 / 8 | tpsp, ulysses, agkv, ring, aglatent; tpsp / agkv / ring[absorb] |
+| C6 | 40 / 40 | 40 / 40 | 40 / 40 | the 8 above x sp, fsdp, tpsp, asynctp, domino |
+| C7 | 8 / 8 | 8 / 8 | 8 / 8 | {tp, dpattn} x {tp, dp}, naive and absorbed |
+
+No failure on the final code.  Before the fetch-lowering change (11.1) C7 had 2 / 8 per mesh (only the `dpattn|dp`
+pair matched; the other six passed check with family None).  aglatent needed its own reading of the per-head K / V
+ops (`_kv_side`, catalog's definition) computed whole; everything else is the Llama programs under the MLA roles.
+
+Mercury analogue (`test_mercury_on_the_absorbed_form`): IR E's Mercury program (4 head blocks x 2 key halves, the
+query chunks shifted along the pair atom, partials chained to the partner) under G' = `through(absorbed)` on C5 / C6 x
+3 meshes: check ok (error 1.4e-14), family None, and **signature key equal to the catalog's control**
+`generate(case, mesh, MERCURY_HYBRID, choice=through(case, absorbed(case)))`; the naive form likewise.  On the
+absorbed form the head level no longer splits K / V (no head axis): every head block needs the latent's key half, as
+the catalog's reading (NOTES_catalog.md 8.3) says.  On C7 IR E's program (batch chunks shifted, the cache's key halves
+over the pair atom, chain collect: flash-decoding with partial passing) passes check on 3 meshes (`test_form_d`); the
+catalog's control generator fails there (`smoke_forms.log`: `ValueError: N_3d29... on 0 at 28: Kc_0 Box(b (4, 8), k
+(0, 4)) not present`): `_att_mercury` cuts the key axis by `c.S`, the token axis's size (common/catalog.py:375), which
+on the decode step is the batch (8), not the cache (64); proposed fix in common: `block(kv0, 2,
+g.axes[R.key].size)` there and in its query prefetch (catalog.py:379), and fetch each step's K / V in the loop.
+
+### 11.4 Task 3: space and complexity
+
+Formulas: sections 4.1-4.2 and 6-7 unchanged, plus the new e-graph's G' (count.py):
+- resident alternatives: Res = classes made by the case's ops that have a resident parameter (packed weights, the
+  restricted W_UQ / W_UK / W_UV, the weight products); each adds |P(c)| leaf nodes and makes its producers optional:
+  leaves = sum_w |P(w)| + |inputs| + sum_{c in Res} |P(c)|; log10 N_plans <= ... + sum_{c in Res} log10 |P(c)|;
+- G' rows: |Alt| = classes with two or more producers or a resident (one producer row each);
+- spec = the case restricted to the ops the specification computes (G' = G), egraph = every alternative.
+
+Substitution, full size (S = 32768 prefill, batch 8 x cache 8192 decode), flat mesh where mesh-independent
+(`count_v2_full.md`, `count_v2_full.json`; small instance `count_v2_small.md`):
+
+| case | G' | ops / alt classes / Res | op nodes | collect | supply <= | vars <= | rows <= | log10 plans <= | log10 sigs <= flat / 2-D |
+|---|---|---|---|---|---|---|---|---|---|
+| C4 phase 1 (old e-graph) | egraph | 64 / 13 / - | 1.37e8 | 9.47e10 | 2.40e14 | 2.40e14 | 2.40e14 | 476.2 | 106.2 / 151.7 |
+| C2 | spec / egraph | 29 / 0 / 0 -> 34 / 4 / 1 | 6.43e7 -> 6.90e7 | 4.70e10 -> 4.83e10 | 1.20e14 -> 1.23e14 | same as supply | same | 215.0 -> 251.0 | 49.8 -> 57.8 / 70.8 -> 82.5 |
+| C3 | spec / egraph | 15 -> 19 / 3 / 1 | 3.02e7 -> 3.99e7 | 1.18e10 -> 1.57e10 | 3.30e13 -> 5.14e13 | | | 114.4 -> 146.4 | 21.4 -> 28.0 / 31.1 -> 40.6 |
+| C4 | spec / egraph | 44 -> 53 / 7 / 2 | 9.45e7 -> 1.09e8 | 5.88e10 -> 6.40e10 | 1.53e14 -> 1.75e14 | | | 329.4 -> 397.4 | 71.2 -> 85.9 / 101.9 -> 123.0 |
+| C5 | spec / egraph | 55 -> 74 / 15 / 6 | 7.69e7 -> 2.69e8 | 3.52e10 -> 1.97e11 | 1.05e14 -> 1.29e15 | | | 377.1 -> 554.6 | 70.8 -> 104.4 / 103.5 -> 150.3 |
+| C6 | spec / egraph | 70 -> 93 / 18 / 7 | 1.07e8 -> 3.09e8 | 4.70e10 -> 2.13e11 | 1.38e14 -> 1.34e15 | | | 491.5 -> 701.0 | 92.3 -> 132.4 / 134.6 -> 190.9 |
+| C7 | spec / egraph | 72 -> 100 / 20 / 7 | 4.38e7 -> 2.05e8 | 1.32e10 -> 1.40e11 | 8.92e13 -> 7.14e14 | | | 424.9 -> 668.1 | 98.5 -> 151.5 / 142.9 -> 216.7 |
+
+(vars = nodes and rows are within 1 % of the supply bound at the full bounds: the quadratic supply term dominates, as
+in phase 1.)  The toy bound (no time level, no local part), the one an extraction could be built at:
+
+| case | spec: op nodes / vars <= / rows <= | egraph | egraph + S |
+|---|---|---|---|
+| C4 | 2,993 / 629,184 / 631,270 | 3,479 / 662,946 / 665,277 | 4,477 / 1.32e6 / 1.32e6 |
+| C5 | 2,419 / 314,980 / 316,387 | 4,026 / 511,967 / 516,396 | 4,780 / 793,352 / 798,393 |
+| C6 | 3,181 / 420,801 / 422,621 | 5,008 / 634,600 / 639,550 | 5,762 / 915,985 / 921,547 |
+| C7 | 2,125 / 237,671 / 238,922 | 3,830 / 433,575 / 437,272 | 4,429 / 616,488 / 620,709 |
+
+IR-0 anchor (Llama C4 flat 32K): 17,588 variables, 84,370 constraints.  The C5-C7 toy bounds are 25-36x its
+variables, like C4's (38x).
+
+Effect of the larger G' (egraph against spec).  On Llama it is small (C4: op nodes x1.15, log10 plans +68): the
+packings add 9 ops on the existing axes.  On MLA it dominates the case: op nodes x3.5 (C5), x2.9 (C6), x4.7 (C7);
+supply x12 / x10 / x8; log10 plans +178 / +210 / +243; log10 signatures +34 / +40 / +53 (flat).  Where it comes
+from:
+- the new e-graph's alternatives move the latent rank (kv_lora, 512 at full size) out of the attention, where it is an
+  INNER copy, into einsums where it is a free, non-inner axis: the readers of the weight products, O_lat W_UVO over
+  (heads, s, latent, e) and q_a' W_UQK over (s, q_lora, heads, latent), have 4 candidate axes and 47,324,966 /
+  47,324,866 op nodes each, 3x the attention (15,704,098; C5 full); in C7 the whole-key absorption W_UQK Kc over
+  (heads, r, q_lora, b, k) has 5 and 68,041,856 (`probe_big.log`) -- the tree NOTES_egraph_v2.md section 8.1 flags as
+  kept only by its cut bytes;
+- each new intermediate tensor (q~ and O_lat over (s, heads, latent), the packed output, the weight products: 9 new
+  tensors in C5) brings its placements and stream classes, and the supply nodes are quadratic per tensor (section 6);
+- 6-7 resident classes add leaf alternatives (C5 leaves 1,934 -> 5,643).
+IR E prices nothing per G' choice: an alternative is just more op nodes and classes in the same extraction ILP (one G'
+row per class with alternatives), so the cost of the larger G' is exactly these counts, linear in the alternatives'
+op nodes and quadratic in their new tensors' classes.
+
+### 11.5 How IR E's distribution e-graph composes with the algebraic e-graph: two layers, one ILP
+
+IR E already is the product of two layers: an e-class of IR E is (algebraic class of `Case.g`, per-device and per-step
+placement), and its op nodes are (algebraic e-node, tiling).  The new e-graph is layer 1 (saturation, contraction
+trees, eps-Pareto pruning, packing, direct-sum split -- all on values, independent of placement); IR E's distribution
+e-graph is layer 2, built over layer 1's extracted graph without re-running its rules; one extraction ILP covers both
+(the G' row "one producer per algebraic class" plus IR E's rows).  Why not one saturated e-graph:
+- the algebraic rewrites commute with distribution: none of them needs a placement to apply, so saturating them
+  inside the distributed e-graph would produce the same product, once per placement of every class (each layer-1
+  rewrite re-applied up to |V(t)| + |S(t)| times per class: X0 has 658 placements and <= 1,033,624 stream classes at
+  full size, section 6);
+- sharing survives the product: two producers of one class share all its value / need classes and all supply nodes
+  of its readers; only new intermediate tensors add classes (C5: 9 tensors, 11.4);
+- the layers touch at three points, each handled by data, not by a cross-layer rewrite: the packed direct sum (layer
+  1's `sum_of` read by rule S's tilings), a derived resident (a layer-1 static class whose initial placement is a
+  layer-2 leaf), and the absorbed attention's INNER latent copy (layer 1's naming decides what layer 2 may split).
+The cost of two layers: layer 1's pruning is placement-blind.  Its features (FLOPs, bytes, launches, cut bytes) stand
+in for communication with one scalar, so a tree it prunes can be the best under some placement, and a tree it keeps
+for its cut bytes can be useless (the decode's whole-key absorption: the largest op-node count of C7).  Pruning
+inside one e-graph would need per-placement features, i.e. layer 2's op nodes priced before pruning (up to
+47,324,966 per alternative op in C5, 68,041,856 in C7): more expensive than what it prunes.  So: two layers, layer-1
+pruning before layer-2 expansion, and the pruning list (NOTES_egraph_v2.md section 6) is the place to audit what
+layer 2 never sees.
+
+### 11.6 Blockers in common/ (not edited; proposed fixes)
+
+- `catalog._att_mercury` on the decode step (11.3): the key axis cut by the token axis's size; fix as stated there.
+- check cannot evaluate a region that cuts a Concat / Restrict offset axis (NOTES_check.md limitation 3): rule S's
+  splits of the RoPE halves and of the member restrictions are representable in IR E but not checkable; fix: evaluate
+  a Restrict / Concat over the intersection of the region with each part (offset arithmetic in `_unevaluable`'s
+  callers).  Not needed for the programs above.
+
+### 11.7 Tests, commands, files
+
+```
+rsync -a --delete --exclude .git --exclude __pycache__ <worktree>/ "pro6000:aksolve/egraph-v2/ir_e/source/"
+# pro6000, in ~/aksolve/egraph-v2/ir_e/source, README section 5 env line:
+python -P -m pytest -n 8 -v -p no:cacheprovider -rs proto/ir_study/ir_e/test_programs.py \
+  proto/ir_study/ir_e/test_rules.py proto/ir_study/ir_e/test_egraph.py proto/ir_study/ir_e/test_egraph_v2.py
+python -P proto/ir_study/ir_e/count.py full results/count_v2_full.json C2 C3 C4 C5 C6 C7     # 75 s; small 52 s
+```
+
+Result on the final code (`test_final.log`, `-n 8`, 153 s): **145 passed** -- test_egraph_v2 66 (families 9, Mercury
+6, form a 2, form b 6, form c 6, form d 15, in-space 9, rule-S enumeration 1, resident lowering 12), test_programs 63,
+test_rules 14, test_egraph 2.  Phase-1 numbers of sections 3-7 are for the old e-graph and are not recomputed except
+where 11.4 says so (the C2-C4 rows there are the new e-graph's).
+
+Prototype (tile.py, rules.py, egraph.py, count.py): 1,203 lines, 888 code lines (phase 1: 1,124 / 838); programs.py
+358 / 260 (evaluation); tests 415 lines (test_egraph_v2.py 169).
+
+Files in `results/v2/` (from pro6000 `~/aksolve/egraph-v2/ir_e/results/`): `task0_rerun.log` (first rerun),
+`test_phase1.log`, `test_final.log`, `smoke_forms.log` and `smoke_families_C{5,6,7}.log` (development runs, before the
+fetch-lowering change), `probe_cases.log` (C5 / C7 ops, axes, alternatives), `probe_spmd.log`, `probe_rule_s.log`,
+`probe_big.log`, `count_v2_{small,full}.{json,log,md}`.
+

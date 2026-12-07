@@ -6,6 +6,7 @@ use them; nothing here is used by the space generator (space.py).
 from __future__ import annotations
 
 from proto.ir_study.common import catalog as C
+from proto.ir_study.common.builders import Builder
 from proto.ir_study.ir_c.ir import LOCAL, Digit, Family, Program
 
 
@@ -15,18 +16,24 @@ def over(mesh, axis, zigzag=False, role=None):
 
 
 class Writer:
-    def __init__(self, case, mesh):
+    def __init__(self, case, mesh, choice=None):
         self.case, self.g, self.mesh = case, case.g, tuple(tuple(d) for d in mesh)
-        self.R = C.roles(case)
+        self.R = C.roles(case, choice)
         self.W = 1
         for _, n in self.mesh:
             self.W *= n
+        o = self.g.op_by_name(self.R.attention) if self.R.attention else None
+        renamed = o is not None and any(ren.get(self.R.seq) == self.R.key for ren in o.spec.get("rename", {}).values())
+        self.alias = self.R.key if renamed else None    # as catalog._Ctx: the key axis when the attention renames seq
 
     def iterates(self, op, axis):
         return axis in self.g.op_by_name(op).iter_axes
 
     def sp(self, op, zigzag=False):
-        return over(self.mesh, self.R.seq, zigzag) if self.iterates(op, self.R.seq) else ()
+        """sequence-sharded: the token axis, or the key axis of an op that iterates the sequence only as keys"""
+        a = self.R.seq if self.iterates(op, self.R.seq) else self.alias if self.alias and self.iterates(op, self.alias) \
+            else None
+        return over(self.mesh, a, zigzag) if a else ()
 
     def model(self, op):
         return C._model_axes(self.R, self.g, op)
@@ -41,8 +48,9 @@ class Writer:
         return C._gemm_kind(self.R, self.g, op, self.case.params)
 
     def kv(self):
+        """the attention's inputs whose view holds the key axis (renamed, or natively: a decode cache)"""
         o = self.g.op_by_name(self.R.attention)
-        return [t for t in dict.fromkeys(o.inputs) if self.R.key in set(o.spec.get("rename", {}).get(t, {}).values())]
+        return [t for t in dict.fromkeys(o.inputs) if self.R.key in C._view(self.g, o, t)]
 
     def q(self):
         return [t for t in dict.fromkeys(self.g.op_by_name(self.R.attention).inputs) if t not in self.kv()]
@@ -61,7 +69,7 @@ def attention(w, kind, zigzag=False, carried=False, head_dim=None):
     heads = R.heads[0]
     if kind == "ulysses":
         return Family(att, over(mesh, heads))
-    if kind == "agkv":
+    if kind in ("agkv", "aglatent"):
         return Family(att, w.sp(att, zigzag))
     if kind == "ring":
         s = over(mesh, R.seq, zigzag)
@@ -106,8 +114,11 @@ def mercury_digits(w):
 
 
 def attention_block(w, ops, kind, fsdp=False, zigzag=False, carried=False, head_dim=None):
-    fams = [attention(w, kind, zigzag, carried, head_dim) if op == w.R.attention else Family(op, w.sp(op, zigzag))
-            for op in ops]
+    """every op but the attention sequence-sharded; aglatent: the ops with a head axis that reach the attention only
+    through its K / V (catalog._kv_side) replicated -- K / V recomputed from the gathered latent"""
+    side = C._kv_side(C._Ctx(Builder(w.case, w.mesh, "roles", w.R.choice), w.R), ops) if kind == "aglatent" else ()
+    fams = [attention(w, kind, zigzag, carried, head_dim) if op == w.R.attention else
+            Family(op, () if op in side else w.sp(op, zigzag)) for op in ops]
     return fams, w.fsdp(ops) if fsdp else ()
 
 
@@ -132,23 +143,43 @@ def sp_block(w, ops, fsdp=False):
     return [Family(op, w.sp(op)) for op in ops], w.fsdp(ops) if fsdp else ()
 
 
+def tp_block(w, ops):
+    """TP without token sharding (decode): ops with model axes split over them, every other op replicated"""
+    return [Family(op, w.tp(op, sp=False)) for op in ops], ()
+
+
+def dp_attention(w, ops):
+    """every op token-sharded except the ops writing a case output (the cache writes): replicated, from their
+    gathered inputs, so the caches stay where the contract holds them"""
+    outs = set(w.case.outputs)
+    return [Family(op, () if outs & {w.case.class_of[t] for t in w.g.op_by_name(op).outputs} else w.sp(op))
+            for op in ops], ()
+
+
+TP_BLOCKS = dict(tpsp=tpsp, asynctp=asynctp, domino=domino, tp=tp_block, dpattn=dp_attention)
+
+
 def block_program(w, ops, name, knobs):
-    if name in ("tpsp", "asynctp", "domino"):
-        return dict(tpsp=tpsp, asynctp=asynctp, domino=domino)[name](w, ops, **{k: v for k, v in knobs.items()
-                                                                              if k == "chunks"})
-    if name in ("sp", "fsdp"):
+    if name in TP_BLOCKS:
+        return TP_BLOCKS[name](w, ops, **{k: v for k, v in knobs.items() if k == "chunks"})
+    if name in ("sp", "fsdp", "dp"):
         return sp_block(w, ops, fsdp=name == "fsdp")
     fsdp, _, kind = name.rpartition("+")
     return attention_block(w, ops, kind, fsdp=fsdp == "fsdp", **{k: v for k, v in knobs.items() if k != "chunks"})
 
 
-def program(case, mesh, name, **knobs):
-    """the IR C program of catalog family `name` (or MERCURY_HYBRID) with the catalog generator's knobs"""
-    w = Writer(case, mesh)
+def program(case, mesh, name, choice=None, **knobs):
+    """the IR C program of catalog family `name` (or MERCURY_HYBRID) with the catalog generator's knobs, under G' =
+    case.choice overridden by `choice`; `name` with catalog.ABSORB: G' through the absorbed attention, as
+    catalog.generate"""
+    if C.ABSORB in name:
+        choice, name = {**C.through(case, C.absorbed(case)), **(choice or {})}, name.replace(C.ABSORB, "")
+    w = Writer(case, mesh, choice)
     R = w.R
+    pick = tuple(sorted(R.choice.items())) if choice else ()
     if name == "domino-layer":
         fams, params = domino(w, R.attn + R.mlp, **knobs)
-        return Program(tuple(fams), params)
+        return Program(tuple(fams), params, choice=pick)
     if name == C.MERCURY_HYBRID:
         parts = [(R.attn, C.MERCURY_HYBRID), (R.mlp, "sp")]
     elif "|" in name:
@@ -163,7 +194,7 @@ def program(case, mesh, name, **knobs):
         params += p
         if k:
             fences.append(ops[0])
-    return Program(tuple(fams), tuple(params), fences=tuple(fences))
+    return Program(tuple(fams), tuple(params), choice=pick, fences=tuple(fences))
 
 
 # ----------------------------------------------------------------------------------------------- outside the catalog
@@ -245,3 +276,48 @@ def ring_merged_qkv(case, mesh):
     base = {f.op: f for f in program(case, mesh, "ring").families}
     ops = computed(case, {**case.choice, **choice})
     return Program(tuple(base.get(op, Family(op, w.sp(op))) for op in ops), choice=tuple(sorted(choice.items())))
+
+
+# ----------------------------------------------------------------------------------------------- e-graph v2 forms
+def precomputed(case, choice):
+    """G' `choice` with every class that has a producer reading a precomputed weight product (a resident class all of
+    whose producers contract: catalog.through's rule) taken through that producer, the product as its resident"""
+    g, res = case.g, case.g.extraction.residents
+    product = {c for c in res if c in case.alternatives and all(g.op_by_name(n).contract_axes
+                                                                 for n in case.alternatives[c])}
+    out = dict(choice)
+    for c, ns in case.alternatives.items():
+        for n in ns:
+            hit = product & set(g.op_by_name(n).inputs)
+            if hit:
+                out[c] = n
+                out.update((p, res[p]) for p in hit)
+    return out
+
+
+def column_split(case, mesh):
+    """TP+SP where every projection of the hidden axis (an einsum contracting it with a parameter) is split over its
+    non-inner output axes other than the token axis, each projection in its own blocks (replicated when it has none)"""
+    w = Writer(case, mesh)
+    fams = []
+    for f in tpsp(w, w.R.attn or w.R.mlp)[0]:
+        o = w.g.op_by_name(f.op)
+        if o.kind == "einsum" and w.R.hidden in o.contract_axes and set(o.inputs) & set(case.params):
+            cols = [a for a in o.iter_axes if a not in o.contract_axes and a != w.R.seq
+                    and not w.g.axes[a].has("inner")]
+            f = Family(f.op, over(w.mesh, cols[0]) if cols else ())
+        fams.append(f)
+    return Program(tuple(fams))
+
+
+def split_kv(case, mesh, choice=None):
+    """decode: the attention split over its key axis (the cache) along the last mesh dim and over its heads along the
+    others (flat mesh: keys over all of it), every other op as `tp`; the attention's partials folded where they are
+    read (flash-decoding across devices)"""
+    w = Writer(case, mesh, choice)
+    *rest, (u, n) = w.mesh
+    att = Family(w.R.attention, tuple(Digit(w.R.heads[0], k, v) for v, k in rest) + (Digit(w.R.key, n, u),))
+    fams = [att if f.op == w.R.attention else f for f in tp_block(w, w.R.attn)[0]]
+    fams += tp_block(w, w.R.mlp)[0]
+    return Program(tuple(fams), choice=tuple(sorted(w.R.choice.items())) if choice else (),
+                   fences=(w.R.mlp[0],) if w.R.mlp else ())

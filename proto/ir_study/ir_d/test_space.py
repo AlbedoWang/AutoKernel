@@ -80,13 +80,13 @@ def test_catalog_programs_inside_the_generated_space(mesh):
     assert seen and not outside
 
 
-def _random_program(cs, mesh, seed, levels):
-    """every computed op a random type of the generated space (a random factor assignment, then a random type of it);
-    an op that binds a phase is a loop of its own"""
-    g, rnd = cs.g, random.Random(seed)
+def _random_program(cs, mesh, seed, levels, choice=None):
+    """every op G' (case.choice overridden by `choice`) computes a random type of the generated space (a random factor
+    assignment, then a random type of it); an op that binds a phase is a loop of its own"""
+    g, rnd, choice = cs.g, random.Random(seed), choice or {}
     F = list(mesh_factors(mesh))
     types, loops = {}, []
-    for o in computed(cs, {}):
+    for o in computed(cs, choice):
         cand = []
         while not cand:
             sigma = tuple(rnd.choice((None, *S.splittable(g, o))) for _ in F)
@@ -98,7 +98,7 @@ def _random_program(cs, mesh, seed, levels):
                     for a, s in t.items()}
         if sizes:
             loops.append(Loop(tuple((ren[p], sizes[p]) for p in sorted(sizes)), (o,)))
-    return Program(cs.name, mesh, types, tuple(loops), name=f"random{seed}")
+    return Program(cs.name, mesh, types, tuple(loops), choice=choice, name=f"random{seed}")
 
 
 @pytest.mark.parametrize("cn,levels", [("C2", 1), ("C3", 2), ("C4", 1)])

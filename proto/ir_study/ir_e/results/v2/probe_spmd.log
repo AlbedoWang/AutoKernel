@@ -1,0 +1,5 @@
+mesh ('u',) [8] ops 53
+totals ir0 deferred / plain / ir_e spmd [215, 215, 215]
+C2 alt E_000012_656e21735b [('einsum9', 'einsum', None), ('N_da3da89101ae7540', 'elementwise', 'restrict')] spec einsum9
+C2 alt E_000014_88fe6b8903 [('einsum10', 'einsum', None), ('N_bc9c007f13657bb6', 'elementwise', 'expr')] spec einsum10
+C2 alt E_000016_a47205c856 [('einsum11', 'einsum', None), ('N_d9eff3cccee2830b', 'elementwise', 'expr')] spec einsum11

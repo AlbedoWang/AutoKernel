@@ -9,7 +9,9 @@ Per op o (A_o = its iteration axes without the `inner` flag; nothing else about 
   gap       per axis at most one kernel sub-axis (factor in F) placed before one of its bound sub-axes (a cyclic
             layout: USP's query rows); a kernel sub-axis after the last bound one is the remainder itself
   shift     every time sub-axis: unshifted or shifted by one mesh sub-axis
-  legality  the product of an axis's factors divides its size
+  legality  the product of an axis's factors divides its size (a direct sum's: every component's)
+  sums      (bound flag, extension `sumsplit`, NOTES.md section 10.2) also the direct-sum output axes the op does not
+            address by offset, split component by component
 Graph level: G' (one producer per class with alternatives), compute_at (nests), read levels, write modes, weight
 placement (count.py).
 """
@@ -19,7 +21,7 @@ import itertools
 import math
 from collections import Counter
 
-from proto.ir_study.ir_a.ir import Sched
+from proto.ir_study.ir_a.ir import Sched, components, sum_split
 
 
 def factors(mesh):
@@ -31,15 +33,20 @@ def joins(size, F):
     return [(size,)] * (size in F) + [(x, y) for x in F for y in F if x * y == size]
 
 
-def split_axes(g, op):
-    return [a for a in g.op_by_name(op).iter_axes if not g.axes[a].has("inner")]
+def split_axes(g, op, sums=False):
+    o = g.op_by_name(op)
+    return [a for a in o.iter_axes if not g.axes[a].has("inner") or sums and sum_split(g, o, a)]
 
 
-def structures(g, mesh, op, first=None):
+def divides(g, a, p):
+    return all(n % p == 0 for n in components(g, a))
+
+
+def structures(g, mesh, op, first=None, sums=False):
     """(slots, assignment): slots = [("mesh", u, k, f) | ("time", level, f)], assignment = the axis of every slot
     (distinct axes inside one join; the product per axis divides its size).  first: only those whose time level 1
     has that extent (the schedules that can join a nest of that trip count)"""
-    F, axes = factors(mesh), split_axes(g, op)
+    F, axes = factors(mesh), split_axes(g, op, sums)
     for jn in itertools.product(*([()] + joins(n, F) for _, n in mesh)):
         for nt in range(3):
             for T in itertools.product(F, repeat=nt):
@@ -54,32 +61,32 @@ def structures(g, mesh, op, first=None):
                     prod = Counter()
                     for s, a in zip(slots, assign):
                         prod[a] = prod[a] * s[-1] if a in prod else s[-1]
-                    if all(g.axes[a].size % p == 0 for a, p in prod.items()):
+                    if all(divides(g, a, p) for a, p in prod.items()):
                         yield slots, assign
 
 
-def count(g, mesh, op, first=None):
+def count(g, mesh, op, first=None, sums=False):
     """the number of schedules of op (closed form over the structures):
     N_o = sum_{structures} prod_a k_a! (1 + k_a * #{x in F: x * P_a | |a|}) * (1 + m)^{#time levels}
     (k_a, P_a: number and product of the slots on axis a; m: number of mesh slots)"""
     F, total = factors(mesh), 0
-    for slots, assign in structures(g, mesh, op, first):
+    for slots, assign in structures(g, mesh, op, first, sums):
         per = Counter(assign)
         prod = Counter()
         for s, a in zip(slots, assign):
             prod[a] = prod[a] * s[-1] if a in prod else s[-1]
         w = 1
         for a, k in per.items():
-            w *= math.factorial(k) * (1 + k * sum(g.axes[a].size % (x * prod[a]) == 0 for x in F))
+            w *= math.factorial(k) * (1 + k * sum(divides(g, a, x * prod[a]) for x in F))
         m = sum(s[0] == "mesh" for s in slots)
         total += w * (1 + m) ** sum(s[0] == "time" for s in slots)
     return total
 
 
-def schedules(g, mesh, op):
+def schedules(g, mesh, op, sums=False):
     """every schedule of op in the bounded space, as Sched"""
     F = factors(mesh)
-    for slots, assign in structures(g, mesh, op):
+    for slots, assign in structures(g, mesh, op, sums=sums):
         by_axis = {}
         for i, a in enumerate(assign):
             by_axis.setdefault(a, []).append(i)
@@ -90,7 +97,7 @@ def schedules(g, mesh, op):
                 p = math.prod(slots[i][-1] for i in idx)
                 opts.append((a, order, None))
                 for pos in range(len(order)):
-                    opts += [(a, order, (pos, x)) for x in F if g.axes[a].size % (x * p) == 0]
+                    opts += [(a, order, (pos, x)) for x in F if divides(g, a, x * p)]
             options.append(opts)
         for choice in itertools.product(*options):
             split, sub = {}, {}
@@ -122,12 +129,12 @@ def op_signature(mesh, s):
     return bind, frozenset((a, frozenset(d)) for a, d in loops.items())
 
 
-def signature_classes(g, mesh, op, first=None):
+def signature_classes(g, mesh, op, first=None, sums=False):
     """the distinct op_signature values of op's schedules -> a representative schedule of each (natural sub-axis
     order, no gap, a shift from the first mesh sub-axis on the chosen dim), from the structures (orders and gaps do
     not enter; shifts enter through the dim of their source)"""
     out = {}
-    for slots, assign in structures(g, mesh, op, first):
+    for slots, assign in structures(g, mesh, op, first, sums):
         dims = sorted({s[1] for s in slots if s[0] == "mesh"})
         bind = tuple((u, frozenset(a for s, a in zip(slots, assign) if s[0] == "mesh" and s[1] == u))
                      for u, _ in mesh)
@@ -157,9 +164,9 @@ def _natural(slots, assign, shift_dims):
     return Sched.of(split, mesh, time, {x: mesh[d][0] for x, d in zip(time, shift_dims) if d})
 
 
-def in_space(g, mesh, op, s):
+def in_space(g, mesh, op, s, sums=False):
     """whether schedule s is one the generator emits (the bounds of the module docstring)"""
-    F, axes = factors(mesh), split_axes(g, op)
+    F, axes = factors(mesh), split_axes(g, op, sums)
     split = dict(s.split)
     bound = [x for _, xs in s.mesh for x in xs] + list(s.time)
     if any(a not in axes or any(f not in F for f in fs) for a, fs in split.items()) or len(s.time) > 2:

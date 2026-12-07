@@ -1,0 +1,55 @@
+C2 einsum9 einsum {'q_proj_weight01': ([64, 64], 6)} full 11263450 -> 58717161
+C2 einsum10 einsum {'q_proj_weight01': ([64, 64], 6)} full 4047645 -> 28783920
+C2 N_8c451512c3fac5b1 elementwise {'q_proj_weight01': ([64, 64], 6)} full 88043 -> 1965486
+C2 N_58339041333edf12 einsum {'q_proj_weight01': ([64, 64], 6)} full 4047645 -> 28783920
+C2 N_e37dc4fd2e752ff7 elementwise {'q_proj_weight01': ([64, 64], 6)} full 176000 -> 3861499
+C2 elementwise12 elementwise {'q_proj_weight01': ([64, 64], 6)} full 931519 -> 10929014
+C2 elementwise16 elementwise {'q_proj_weight01': ([64, 64], 6)} full 931519 -> 10929014
+C2 elementwise17 elementwise {'q_proj_weight01': ([64, 64], 6)} full 931519 -> 10929014
+C2 elementwise18 elementwise {'q_proj_weight01': ([64, 64], 6)} full 931519 -> 10929014
+C2 N_f6d55425964ea5b1 elementwise {'q_proj_weight01': ([64, 64], 6)} full 176000 -> 3861499
+C2 elementwise19 elementwise {'q_proj_weight01': ([64, 64], 6)} full 176000 -> 3861499
+C2 elementwise23 elementwise {'q_proj_weight01': ([64, 64], 6)} full 176000 -> 3861499
+C2 elementwise24 elementwise {'q_proj_weight01': ([64, 64], 6)} full 176000 -> 3861499
+C2 elementwise25 elementwise {'q_proj_weight01': ([64, 64], 6)} full 176000 -> 3861499
+C2 ops with rule-S axes 14 of 34 8.7s
+C3 ops with rule-S axes 0 of 19 0.0s
+C5 einsum24 einsum {'kv_a_proj_with_mqa_weight0s1': ([32, 32], 5)} full 618146 -> 7312811
+C5 N_850d20b887b6211a elementwise {'_pka08a09b821': ([1536, 512, 64], 6)} full 4348 -> 279360
+C5 N_b7b0b0fe5817b055 einsum {'_pka08a09b821': ([1536, 512, 64], 6)} full 618146 -> 7951398
+C5 elementwise21 elementwise {'kv_a_proj_with_mqa_weight0s1': ([32, 32], 5)} full 602796 -> 7263397
+C5 elementwise34 elementwise {'kv_a_proj_with_mqa_weight0s1': ([32, 32], 5)} full 602796 -> 7263397
+C5 elementwise38 elementwise {'kv_a_proj_with_mqa_weight0s1': ([32, 32], 5)} full 602796 -> 7263397
+C5 elementwise39 elementwise {'kv_a_proj_with_mqa_weight0s1': ([32, 32], 5)} full 602796 -> 7263397
+C5 elementwise40 elementwise {'kv_a_proj_with_mqa_weight0s1': ([32, 32], 5)} full 602796 -> 7263397
+C5 elementwise48 elementwise {'cat2': ([128, 64], 6)} full 602796 -> 7901832
+C5 einsum49 einsum {'kv_b_proj_weight01': ([128, 128], 7)} full 8153347 -> 47196832
+C5 N_f3ac7fc419b0bed7 elementwise {'kv_a_proj_with_mqa_weight0s1': ([32, 32], 5)} full 8695 -> 458006
+C5 elementwise41 elementwise {'kv_a_proj_with_mqa_weight0s1': ([32, 32], 5)} full 8695 -> 458006
+C5 elementwise45 elementwise {'kv_a_proj_with_mqa_weight0s1': ([32, 32], 5)} full 8695 -> 458006
+C5 elementwise46 elementwise {'kv_a_proj_with_mqa_weight0s1': ([32, 32], 5)} full 8695 -> 458006
+C5 elementwise47 elementwise {'kv_a_proj_with_mqa_weight0s1': ([32, 32], 5)} full 8695 -> 458006
+C5 elementwise52 elementwise {'cat2': ([128, 64], 6)} full 602796 -> 7901832
+C5 ops with rule-S axes 16 of 74 10.1s
+C7 einsum24 einsum {'p': ([32, 32], 5)} full 88043 -> 1746083
+C7 N_f4437e48093158ff elementwise {'_pka08a09b821': ([1536, 512, 64], 6)} full 4348 -> 279360
+C7 N_45a5574186f62a60 einsum {'_pka08a09b821': ([1536, 512, 64], 6)} full 88043 -> 1965486
+C7 elementwise21 elementwise {'p': ([32, 32], 5)} full 82321 -> 1724417
+C7 elementwise34 elementwise {'p': ([32, 32], 5)} full 82321 -> 1724417
+C7 elementwise38 elementwise {'p': ([32, 32], 5)} full 82321 -> 1724417
+C7 elementwise39 elementwise {'p': ([32, 32], 5)} full 82321 -> 1724417
+C7 elementwise40 elementwise {'p': ([32, 32], 5)} full 82321 -> 1724417
+C7 elementwise50 elementwise {'cat2': ([128, 64], 6)} full 82321 -> 1943668
+C7 einsum51 einsum {'kv_b_proj_weight01': ([128, 128], 7)} full 15627763 -> 67897130
+C7 N_7596268ada8a53aa elementwise {'p': ([32, 32], 5)} full 86 -> 48597
+C7 elementwise41 elementwise {'p': ([32, 32], 5)} full 86 -> 48597
+C7 elementwise45 elementwise {'p': ([32, 32], 5)} full 86 -> 48597
+C7 elementwise46 elementwise {'p': ([32, 32], 5)} full 86 -> 48597
+C7 elementwise47 elementwise {'p': ([32, 32], 5)} full 86 -> 48597
+C7 scatter49 scatter {'p': ([32, 32], 5)} full 88043 -> 1746083
+C7 elementwise54 elementwise {'cat2': ([128, 64], 6)} full 2046026 -> 15311637
+C7 ops with rule-S axes 17 of 100 9.9s
+
+real	0m29.396s
+user	0m24.955s
+sys	0m4.386s

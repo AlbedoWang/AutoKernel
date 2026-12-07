@@ -1,18 +1,21 @@
-"""Evaluation side: the catalog families (common/catalog.py), the Mercury hybrid and uncatalogued compositions written
-as IR-B programs.  Roles (attention op, head / model axes, column / row projections) come from common/catalog.roles,
-as the catalog's own generators take them; the space generator (space.py) never uses this module.
+"""Evaluation side: the catalog families (common/catalog.py: Llama and MLA, naive and [absorb]), the Mercury hybrid and
+uncatalogued compositions written as IR-B programs, and the G' helpers of the e-graph v2 forms (packed: the packed
+product and its members; precomputed: the precomputed weight products taken as residents).  Roles (attention op,
+head / model axes, column / row projections) come from common/catalog.roles, as the catalog's own generators take
+them; the space generator (space.py) never uses this module.
 
 Every program below is a choice of IR-B primitives per op (digits on mesh / time / local, skews, folds, merge site,
-fetch level, kernel carry), a nest (shared level-1 loops) and parameter starts; test_ir_b.py checks that each op's
-map is a member of the bounded space space.op_maps enumerates.
+fetch level, kernel carry), a nest (shared level-1 loops) and parameter starts; test_ir_b.py and test_egraph_v2.py
+check that each op's map is a member of the bounded space space.py enumerates.
 """
 from __future__ import annotations
 
 from proto.ir_study.common import catalog as C
+from proto.ir_study.common.builders import Builder
 from proto.ir_study.ir_b.ir import LOCAL, MESH, TIME, AxisMap, Digit, OpMap, Program
 from proto.ir_study.ir_b.lower import computed
 
-UNCATALOGUED = ("collective-matmul", "usp-on-flat", "passq-carry", "tpsp-merged-qkv")
+UNCATALOGUED = ("collective-matmul", "usp-on-flat", "passq-carry", "tpsp-merged-qkv", "splitkv")
 
 
 def _whole(mesh):
@@ -68,11 +71,12 @@ class _W:
         ds = ([Digit(2, (LOCAL,))] if zigzag else []) + _over(self.mesh)
         return _opmap(self.mesh, {self.R.seq: AxisMap(tuple(ds), zigzag)})
 
-    def tp(self, op, time=None):
-        """model axes over all dims (tensor parallel), else sequence-sharded; time: digits added to the sequence axis"""
+    def tp(self, op, time=None, sp=True):
+        """model axes over all dims (tensor parallel), else sequence-sharded (sp) or replicated; time: digits added to
+        the sequence axis"""
         m = _model(self.cs, self.R, op)
         if not m:
-            return self.seq(op)
+            return self.seq(op) if sp else _opmap(self.mesh, {})
         return _opmap(self.mesh, _split(self.cs, m, self.mesh, {self.R.seq: time} if time else None))
 
     def weights(self, ops, fsdp):
@@ -84,12 +88,14 @@ class _W:
 def _attention(w, ops, kind, zigzag=False, carried=False, head_dim=None):
     R, mesh, W = w.R, w.mesh, w.W
     att = R.attention
-    out = {op: w.seq(op, zigzag) for op in ops if op != att}
+    # aglatent: the per-head K / V ops (catalog._kv_side) replicated over every key, from the gathered latent
+    side = C._kv_side(C._Ctx(Builder(w.cs, mesh, kind, R.choice), R), ops) if kind == "aglatent" else set()
+    out = {op: _opmap(mesh, {}) if op in side else w.seq(op, zigzag) for op in ops if op != att}
     s, k = R.seq, R.key
     fold = [Digit(2, (LOCAL,))] if zigzag else []
     if kind == "ulysses":
         out[att] = _opmap(mesh, _split(w.cs, list(R.heads), mesh))
-    elif kind == "agkv":
+    elif kind in ("agkv", "aglatent"):
         out[att] = w.seq(att, zigzag)
     elif kind == "ring":
         out[att] = _opmap(mesh, {s: AxisMap(tuple(fold + _over(mesh)), zigzag),
@@ -128,10 +134,13 @@ def _attention(w, ops, kind, zigzag=False, carried=False, head_dim=None):
 def _block(w, ops, name, knobs):
     """(maps, nest, params) of family `name` over the ops of one block"""
     R, g = w.R, w.g
-    if name in ("sp", "fsdp"):
+    if name in ("sp", "fsdp", "dp"):
         return {op: w.seq(op) for op in ops}, (), w.weights(ops, name == "fsdp")
-    if name == "tpsp":
-        return {op: w.tp(op) for op in ops}, (), {}
+    if name in ("tpsp", "tp"):
+        return {op: w.tp(op, sp=name == "tpsp") for op in ops}, (), {}
+    if name == "dpattn":                # token-parallel; an op writing a case output (the cache writes) replicated
+        outs = set(w.cs.outputs)
+        return {op: _opmap(w.mesh, {}) if C._made(w.cs, op) & outs else w.seq(op) for op in ops}, (), {}
     chunks = knobs.get("chunks", 2)
     if name == "asynctp":
         maps, nest, done = {op: w.tp(op) for op in ops}, [], set()
@@ -160,10 +169,15 @@ def _block(w, ops, name, knobs):
     return _attention(w, ops, kind, **knobs), (), w.weights(ops, fsdp == "fsdp")
 
 
-def program(cs, mesh, name, **knobs):
-    """the IR-B program of catalog family `name` (or MERCURY_HYBRID, or an UNCATALOGUED composition)"""
+def program(cs, mesh, name, choice=None, **knobs):
+    """the IR-B program of catalog family `name` (or MERCURY_HYBRID, or an UNCATALOGUED composition) under G' =
+    Case.choice overridden by `choice`; `name` with catalog.ABSORB: G' through the absorbed attention (as
+    catalog.generate)"""
     mesh = tuple(tuple(d) for d in mesh)
-    R = C.roles(cs)
+    if C.ABSORB in name:
+        choice = {**C.through(cs, C.absorbed(cs)), **(choice or {})}
+        name = name.replace(C.ABSORB, "")
+    R = C.roles(cs, choice)
     w = _W(cs, mesh, R)
     if name in UNCATALOGUED:
         return _uncatalogued(w, name)
@@ -187,10 +201,40 @@ def program(cs, mesh, name, **knobs):
 
 
 def uncatalogued(cs, mesh):
-    """the UNCATALOGUED compositions that apply to the case and mesh"""
+    """the UNCATALOGUED compositions of the Llama cases that apply to the case and mesh (splitkv is the decode step's,
+    run as `splitkv[absorb]`)"""
     att = C.roles(cs).attention is not None
     return [n for n in UNCATALOGUED if (att or n not in ("usp-on-flat", "passq-carry"))
-            and (n != "usp-on-flat" or len(mesh) == 1)]
+            and (n != "usp-on-flat" or len(mesh) == 1) and n != "splitkv"]
+
+
+def packed(cs):
+    """(the packed product: an einsum outside the specification's G' iterating a direct-sum axis it does not contract,
+    that axis, the G' through its members: every class one of whose alternatives reads the product)"""
+    g, R = cs.g, C.roles(cs)
+    op, axis = next((n, a) for n in cs.ops for a in g.op_by_name(n).iter_axes
+                    if n not in R.attn + R.mlp and g.op_by_name(n).kind == "einsum" and g.axes[a].sum_of
+                    and a not in g.op_by_name(n).contract_axes)
+    made = cs.class_of[g.op_by_name(op).outputs[0]]
+    members = {c: n for c, ns in cs.alternatives.items() for n in ns if made in g.op_by_name(n).inputs}
+    return op, axis, members
+
+
+def precomputed(cs, choice):
+    """G' `choice` (class -> op) with every precomputed weight product a needed class can read taken as its resident
+    parameter: a resident class made by a contraction (catalog.through's definition: the static-precomputation
+    rewrite) and the alternative reading it"""
+    g, res = cs.g, cs.g.extraction.residents
+    product = {c for c in res
+               if c in cs.alternatives and all(g.op_by_name(n).contract_axes for n in cs.alternatives[c])}
+    pick = {**cs.choice, **choice}
+    need = {t for op in computed(cs, pick) for t in g.op_by_name(op).inputs}
+    for c in sorted(need & set(cs.alternatives)):
+        alt = [n for n in cs.alternatives[c] if product & set(g.op_by_name(n).inputs)]
+        if alt:
+            pick[c] = alt[0]
+            pick.update((p, res[p]) for p in product & set(g.op_by_name(alt[0]).inputs))
+    return pick
 
 
 def _uncatalogued(w, name):
@@ -229,4 +273,10 @@ def _uncatalogued(w, name):
         choice = {**R.choice, **rewrite}
         maps = {op: w.tp(op) for op in computed(cs, {**cs.choice, **choice})}
         return Program(cs.name, mesh, maps, choice, (), {}, f"ir_b:{name}")
+    if name == "splitkv":
+        # decode (flash-decoding across devices): the attention split over its key axis (the cache) over every mesh
+        # digit, its key-axis partials folded at the readers; every other op as in tp|tp
+        maps = {op: w.tp(op, sp=False) for op in ops}
+        maps[R.attention] = _opmap(mesh, {R.key: _over(mesh)})
+        return Program(cs.name, mesh, maps, dict(R.choice), (), {}, f"ir_b:{name}")
     raise ValueError(name)

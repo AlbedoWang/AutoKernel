@@ -13,13 +13,19 @@ A program (NOTES.md section 1):
              from the device that used it in the previous iteration (rotation), else from the devices that created
              it (gather), or as partials folded on the reader (reduction).
   write      (op, tensor) -> (level, "home" | "next"): when a partial output moves -- after every iteration of
-             `level`, to its first reader's layout ("home") or to the device computing the same output box in the
-             next iteration ("next": partial rotation).  Default (0, "home"): left to the reader.
-  weights    param -> None (resident where its readers use it) | axis (block-sharded over all devices along it).
+             `level` (0: once, after the op's last iteration), to its first reader's layout, folded at every reader
+             box ("home": a reduce-scatter, or an all-reduce when the boxes are equal) or to the device computing the
+             same output box in the next iteration ("next", level >= 1: partial rotation).  Default (no entry): left
+             to the reader (folded once per distinct box, then copied).
+  weights    param -> None (resident where its readers use it) | axis (block-sharded over all devices along it);
+             a class G' takes as its resident parameter is placed the same way, under the parameter's name.
   kernel     anchor -> "op" | "iter" | "nest": the kernel boundary at each op, around each iteration, around the nest.
-  choice     G': class -> op (case.choice by default).
+  choice     G': class -> op or the class's resident parameter (case.choice by default).
 A reduction loop accumulates: a device folds the partial pieces it holds for an output box whenever two meet or one
 is complete.  A causal op iterates the triangle: a region's keys are clipped to its last query, an empty one skipped.
+A direct-sum axis (an INNER concatenation of components) splits component by component -- every component cut by
+the same factors, block j = the union of every component's block j -- where it is an output axis of the op and the
+op's expression does not address it by offset (NOTES.md section 10.2, extension `sumsplit`).
 """
 from __future__ import annotations
 
@@ -27,10 +33,12 @@ import itertools
 import math
 from dataclasses import dataclass, field
 
+from autokernel.kernel.expr import walk
 from autokernel.mesh.ir import Mesh
 from proto.ir_study.common.builders import (Builder, cov_boxes, covers, cut_ivs, intersect, ivs, make_box, merge_ivs,
                                             project)
 from proto.ir_study.common.cases import leaves
+from proto.ir_study.common.check import _offset_axes
 
 BIG = 1 << 30
 
@@ -88,6 +96,27 @@ def intervals(exts, fixed):
     return merge_ivs(out)
 
 
+def components(g, axis):
+    """the sizes a split of `axis` cuts alike: a direct sum's components (storage order), else the axis itself"""
+    return [g.axes[c].size for c in g.axes[axis].sum_of or (axis,)]
+
+
+def sum_split(g, o, axis):
+    """the extension `sumsplit`: a direct-sum output axis of op o that o's expression does not address by offset"""
+    return (bool(g.axes[axis].sum_of) and axis not in o.contract_axes
+            and axis not in _offset_axes(walk(list(o.roots.values()))))
+
+
+def axis_intervals(g, sched, axis, fixed):
+    """the indices of `axis` whose sub-axis digits equal fixed[j]; a direct sum: every component split alike, at its
+    storage offset"""
+    fs, out, off = dict(sched.split).get(axis, ()), [], 0
+    for n in components(g, axis):
+        out += [(off + lo, off + hi) for lo, hi in intervals(tuple(fs) + (n // math.prod(fs),), fixed)]
+        off += n
+    return merge_ivs(out)
+
+
 def region(g, mesh, op, sched, dev, it, clip=True):
     """op's region (a Box over its iteration axes) on device `dev` at time iteration `it` (one index per level); with
     `clip`, a causal op's keys cut at its last query, None when nothing is left (fully masked)"""
@@ -101,8 +130,7 @@ def region(g, mesh, op, sched, dev, it, clip=True):
     sh = dict(sched.shift)
     for t, (a, j) in zip(it, sched.time):
         val[(a, j)] = (t + val.get(sh.get((a, j)), 0)) % extents(g, sched, a)[j]
-    ranges = {a: intervals(extents(g, sched, a), {j: v for (b, j), v in val.items() if b == a})
-              for a, _ in sched.split}
+    ranges = {a: axis_intervals(g, sched, a, {j: v for (b, j), v in val.items() if b == a}) for a, _ in sched.split}
     sp = g.op_by_name(op).spec
     if clip and sp.get("causal"):
         q, k = sp["query_axis"], sp["key_axis"]
@@ -122,10 +150,10 @@ def validate(g, mesh, op, s):
     for a, fs in split.items():
         if a not in o.iter_axes:
             raise Illegal(f"split: {a} is not an iteration axis of {op}")
-        if g.axes[a].has("inner"):
+        if g.axes[a].has("inner") and not sum_split(g, o, a):
             raise Illegal(f"split: {a} is an inner axis (addressed by offset / kept whole in a kernel)")
-        if any(f < 2 for f in fs) or g.axes[a].size % math.prod(fs):
-            raise Illegal(f"split: factors {fs} of {a} ({g.axes[a].size})")
+        if any(f < 2 for f in fs) or any(n % math.prod(fs) for n in components(g, a)):
+            raise Illegal(f"split: factors {fs} of {a} ({components(g, a)})")
     subs = [x for _, xs in s.mesh for x in xs] + list(s.time)
     if len(set(subs)) != len(subs):
         raise Illegal(f"bind: a sub-axis of {op} bound twice")
@@ -145,11 +173,11 @@ def validate(g, mesh, op, s):
 
 # ----------------------------------------------------------------------------------------------- lowering
 def computed(case, choice):
-    """the ops G' computes for the case outputs, in case order"""
+    """the ops G' computes for the case outputs, in case order (a class taken as its resident parameter is an input)"""
     need, seen, keep = list(case.outputs), set(), set()
     while need:
         t = need.pop()
-        if t in seen or t not in choice:
+        if t in seen or choice.get(t) not in case.ops:
             continue
         seen.add(t)
         keep.add(choice[t])
@@ -177,7 +205,7 @@ class _Lowering:
             if op not in p.sched:
                 raise Illegal(f"program: no schedule for {op}")
             validate(self.g, self.mesh, op, p.sched[op])
-        alt = {c: self.choice[c] for c, ns in p.case.alternatives.items() if len(ns) > 1 and c in self.choice}
+        alt = {c: n for c, n in self.choice.items() if len(p.case.alternatives.get(c, ())) > 1 or n not in p.case.ops}
         self.b = Builder(p.case, self.mesh.dims, p.name, alt)
         self.made = {self.case.class_of[o]: op for op in self.ops for o in self.g.op_by_name(op).outputs}
         self.readers = {}
@@ -407,18 +435,23 @@ class _Lowering:
         return b.plan
 
     def place_weights(self):
+        """every parameter read, and every class G' takes as its resident parameter w (placed as w, held as the
+        class): where its readers use it, or block-sharded over all devices along weights[w]"""
         b, g = self.b, self.g
-        for w in dict.fromkeys(t for op in self.ops for t in g.op_by_name(op).inputs if t in self.case.params):
+        res = {c: w for c, w in g.extraction.residents.items() if self.choice.get(c) == w}
+        for t in dict.fromkeys(t for op in self.ops for t in g.op_by_name(op).inputs
+                               if t in self.case.params or t in res):
+            w = res.get(t, t)
             axis = self.p.weights.get(w)
             for d in b.devices:
                 if axis is not None:
                     n = g.axes[axis].size
                     b.place(w, d, make_box(g, {axis: ((d * n // b.mesh.world, (d + 1) * n // b.mesh.world),)}))
                     continue
-                boxes = [x for op in self.readers[w] if (x := self.need(op, w, d, ())) is not None]
+                boxes = [x for op in self.readers[t] if (x := self.need(op, t, d, ())) is not None]
                 if boxes:
                     b.place(w, d, make_box(g, {a: merge_ivs(iv for x in boxes for iv in ivs(g, x, a))
-                                               for a in leaves(g, w)}))
+                                               for a in leaves(g, t)}))
 
     def step(self, op, it):
         """op's iteration `it` on every device: its reads at this level, the computes, folds, partial moves"""
@@ -446,10 +479,12 @@ class _Lowering:
                     self.fold(d, cls, box, kern, step)
                     self.pending.setdefault((op, cls), set()).add((d, box))
         for out, cls in b.written(op):
-            lvl, mode = self.p.write.get((op, cls), (0, "home"))
-            if not 0 <= lvl <= self.depth(op) or mode not in ("home", "next"):
+            if (op, cls) not in self.p.write:
+                continue
+            lvl, mode = self.p.write[(op, cls)]
+            if not 0 <= lvl <= self.depth(op) or mode not in ("home", "next") or mode == "next" and not lvl:
                 raise Illegal(f"communicate: write ({lvl}, {mode}) of {cls} by {op}")
-            if not lvl or not all(x == n - 1 for x, n in zip(it[lvl:], self.nests[self.nest][1][lvl:])):
+            if not all(x == n - 1 for x, n in zip(it[lvl:], self.nests[self.nest][1][lvl:])):
                 continue
             boxes = sorted(self.pending.pop((op, cls), ()), key=str)
             if cls not in self.live:

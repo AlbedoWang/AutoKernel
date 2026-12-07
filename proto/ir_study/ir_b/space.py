@@ -12,6 +12,7 @@ from __future__ import annotations
 import itertools
 import math
 
+from autokernel.kernel.expr import Concat, Restrict, walk
 from proto.ir_study.ir_b.ir import LOCAL, MESH, TIME, AxisMap, Digit, OpMap, mesh_problems
 
 FACTORS = {2: ((2,),), 4: ((4,), (2, 2)), 8: ((8,), (2, 4), (4, 2), (2, 2, 2))}    # mesh digits, parts {2, 4, 8}
@@ -19,14 +20,32 @@ CHUNKS = (2, 4)                 # an unskewed time digit (chunk loop)
 LOCALS = (2, 4)                 # a local digit (several blocks per device per step)
 
 
-def eligible(g, op):
-    return [a for a in g.op_by_name(op).iter_axes if not g.axes[a].has("inner") and g.axes[a].size > 1]
+def divisor(g, a):
+    """what an axis' block count must divide: its size; for a direct-sum axis split component by component (the
+    proposed sum-split, NOTES.md section 10) every component's size"""
+    ax = g.axes[a]
+    return math.gcd(*(g.axes[p].size for p in ax.sum_of)) if ax.sum_of else ax.size
 
 
-def frames(g, op, mesh):
+def sum_axes(g, op):
+    """the direct-sum axes sum-split would add to E_o: iterated and not contracted by an op whose expression addresses
+    no axis by offset (no Concat / Restrict), components with a common divisor > 1"""
+    o = g.op_by_name(op)
+    if any(isinstance(n, (Concat, Restrict)) for n in walk(list(o.roots.values()))):
+        return []
+    return [a for a in o.iter_axes if g.axes[a].sum_of and a not in o.contract_axes and divisor(g, a) > 1]
+
+
+def eligible(g, op, sums=False):
+    """E_o: the splittable axes (non-INNER, size > 1); sums: also sum_axes"""
+    return [a for a in g.op_by_name(op).iter_axes if not g.axes[a].has("inner") and g.axes[a].size > 1] + \
+        (sum_axes(g, op) if sums else [])
+
+
+def frames(g, op, mesh, sums=False):
     """-> (mesh digit sizes per dim, {(dim, k): axis}, levels ((axis, size, skew), ...)) of every admissible frame"""
     o = g.op_by_name(op)
-    E = eligible(g, op)
+    E = eligible(g, op, sums)
     for facts in itertools.product(*(FACTORS[n] for _, n in mesh)):
         refs = [((u, k), s) for (u, _), ds in zip(mesh, facts) for k, s in enumerate(ds)]
         for assign in itertools.product([None, *E], repeat=len(refs)):
@@ -42,7 +61,7 @@ def frames(g, op, mesh):
                     prod[a] *= size[r]
                 for a, s, _ in levels:
                     prod[a] *= s
-                if any(g.axes[a].size % p for a, p in prod.items()):
+                if any(divisor(g, a) % p for a, p in prod.items()):
                     continue
                 if replicated and any(prod[a] > 1 for a in o.contract_axes if a in prod):
                     continue
@@ -61,37 +80,38 @@ def _axis_options(ks, kt, causal, free):
     return out
 
 
-def completion_count(g, op, mesh, frame):
+def completion_count(g, op, mesh, frame, sums=False):
     """the number of Theta_o of a frame (what completions() enumerates)"""
     o = g.op_by_name(op)
     facts, placed, levels = frame
     size = {(u, k): s for (u, _), ds in zip(mesh, facts) for k, s in enumerate(ds)}
     replicated = len(placed) < len(size)
     n = 1
-    for a in eligible(g, op):
+    for a in eligible(g, op, sums):
         if a in o.contract_axes and replicated:
             continue                    # frames() left it unsplit; no local digit either
         ks = sum(1 for b in placed.values() if b == a)
         kt = sum(1 for b, _, _ in levels if b == a)
         p = math.prod([size[r] for r, b in placed.items() if b == a] + [s for b, s, _ in levels if b == a])
-        n *= _axis_options(ks, kt, g.axes[a].has("causal"), g.axes[a].size // p)
+        n *= _axis_options(ks, kt, g.axes[a].has("causal"), divisor(g, a) // p)
     return n
 
 
-def frame_count(g, op, mesh, frame):
+def frame_count(g, op, mesh, frame, sums=False):
     """the number of OpMaps of a frame: Theta_o completions x merge sites x fetch levels x carried launch levels"""
     o = g.op_by_name(op)
     _, placed, levels = frame
     split = any(a in o.contract_axes for a in placed.values()) or any(a in o.contract_axes for a, _, _ in levels)
     L = len(levels)
-    return completion_count(g, op, mesh, frame) * (2 if split and L else 1) * (L + 1) ** len(set(o.inputs)) * 2 ** L
+    knobs = (2 if split and L else 1) * (L + 1) ** len(set(o.inputs)) * 2 ** L
+    return completion_count(g, op, mesh, frame, sums) * knobs
 
 
-def op_count(g, op, mesh):
+def op_count(g, op, mesh, sums=False):
     """(K_o, frames, distinct signature entries of the op)"""
     K, nf, sigs = 0, 0, set()
-    for fr in frames(g, op, mesh):
-        K += frame_count(g, op, mesh, fr)
+    for fr in frames(g, op, mesh, sums):
+        K += frame_count(g, op, mesh, fr, sums)
         nf += 1
         sigs.add(projection(g, op, mesh, fr))
     return K, nf, sigs

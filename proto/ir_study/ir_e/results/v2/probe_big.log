@@ -1,0 +1,5 @@
+N_547caea6fda51f5b einsum ['q_b_proj_weight00:128*', 's:32768*', 'kv_a_layernorm_weight0:512*', 'e:7168*'] contract ('q_b_proj_weight00', 'kv_a_layernorm_weight0') in ['E_000073_3d07c1c746', 'E_000074_2b8a81eadb'] resident inputs ['E_000074_2b8a81eadb']
+N_7194d5081b013916 einsum ['s:32768*', 'q_a_proj_weight0:1536*', 'q_b_proj_weight00:128*', 'kv_a_layernorm_weight0:512*'] contract ('q_a_proj_weight0',) in ['E_000022_dc899db26a', 'E_000070_920f301c5f'] resident inputs ['E_000070_920f301c5f']
+attention53 attention ['s_k:32768*', 'q_b_proj_weight00:128*', 'kv_b_proj_weight01c1:128', 's:32768*', 'cat2:192'] contract ('cat2', 's_k') in ['E_000059_d81360caf2', 'E_000066_a7cb353c49', 'E_000065_9405ddcacb'] resident inputs []
+N_2ea0fe7b9020e212 einsum ['q_b_proj_weight00:128*', 'r:512*', 'q_a_proj_weight0:1536*', 'b:8*', 'k:8192*'] contract ('r',) in ['E_000072_0c0f77d558', 'Kc_0'] resident inputs ['E_000072_0c0f77d558']
+einsum51 einsum ['b:8*', 'k:8192*', 'r:512*', 'q_b_proj_weight00:128*', 'kv_b_proj_weight01:256'] contract ('r',) in ['Kc_0', 'layer_self_attn_kv_b_proj_weight'] resident inputs []

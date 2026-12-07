@@ -26,6 +26,7 @@ from functools import lru_cache
 
 from proto.ir_study.common.cases import leaves
 from proto.ir_study.ir_d.ir import Factor, Split, mesh_factors, normalize
+from proto.ir_study.ir_d.lower import computed
 
 CHUNKS = (2, 4)
 LEVELS = 2
@@ -33,8 +34,19 @@ POSITIONS = ("major", "minor")
 PHASES = ("p1", "p2")
 
 
-def splittable(g, op):
-    return tuple(a for a in g.op_by_name(op).iter_axes if not g.axes[a].has("inner"))
+def splittable(g, op, sums=False):
+    """the axes a type of op may split: not inner.  sums: also a direct sum op does not contract whose components all
+    split in two, split component by component (the extension of NOTES.md 11.3; counted by the formulas only, not
+    generated)"""
+    o = g.op_by_name(op)
+    return tuple(a for a in o.iter_axes if not g.axes[a].has("inner")
+                 or sums and g.axes[a].sum_of and a not in o.contract_axes and size(g, a) % 2 == 0)
+
+
+def size(g, a):
+    """the size the split must divide: a direct sum is split component by component, so the gcd of its components"""
+    x = g.axes[a]
+    return math.gcd(*(g.axes[p].size for p in x.sum_of)) if x.sum_of else x.size
 
 
 def causal_key(g, op):
@@ -228,29 +240,30 @@ def _compositions(n, k):
             yield js
 
 
-def op_count(g, op, nf, levels=LEVELS):
-    axes = splittable(g, op)
-    return count_types({a: g.axes[a].size for a in axes}, {a for a in axes if g.axes[a].has("causal")}, nf, levels,
+def op_count(g, op, nf, levels=LEVELS, sums=False):
+    axes = splittable(g, op, sums)
+    return count_types({a: size(g, a) for a in axes}, {a for a in axes if g.axes[a].has("causal")}, nf, levels,
                        key=causal_key(g, op))
 
 
-def tensor_count(g, op, t, nf, output=False):
+def tensor_count(g, op, t, nf, output=False, sums=False):
     """the distinct projections of op's types onto tensor t (an input under op's renames, or an output with its
     partial part: the contract axes of t): types over those axes of op, other factors free to skew if op has axes
     outside them"""
     o = g.op_by_name(op)
     ren = o.spec.get("rename", {}).get(t, {})
     mine = {ren.get(x, x) for x in leaves(g, t)} | (set(o.out_contract(t)) if output else set())
-    axes = [a for a in splittable(g, op) if a in mine]
+    axes = [a for a in splittable(g, op, sums) if a in mine]
     key = causal_key(g, op)
-    return count_types({a: g.axes[a].size for a in axes}, {a for a in axes if g.axes[a].has("causal")}, nf,
-                       outside=bool(set(splittable(g, op)) - set(axes)), key=key if key in axes else None)
+    return count_types({a: size(g, a) for a in axes}, {a for a in axes if g.axes[a].has("causal")}, nf,
+                       outside=bool(set(splittable(g, op, sums)) - set(axes)), key=key if key in axes else None)
 
 
-def resident_count(g, w, nf):
-    """placements a parameter may start in: mesh factors only (no phase)"""
-    axes = [a for a in leaves(g, w) if not g.axes[a].has("inner")]
-    return count_types({a: g.axes[a].size for a in axes}, set(), nf, levels=0)
+def resident_count(g, w, nf, sums=False):
+    """placements a parameter (or a resident class) may start in: mesh factors only (no phase)"""
+    axes = [a for a in leaves(g, w)
+            if not g.axes[a].has("inner") or sums and g.axes[a].sum_of and size(g, a) % 2 == 0]
+    return count_types({a: size(g, a) for a in axes}, set(), nf, levels=0)
 
 
 # ----------------------------------------------------------------------------------------------- signatures
@@ -329,52 +342,84 @@ def windows(n, cap=8):
     return K[n]
 
 
-def edges(case):
-    """(producer or None, consumer, tensor) for every read of an op of the case: producers = the class's alternatives"""
-    g, out = case.g, []
-    prods = {}
-    for op in case.ops:
+def edges(case, ops, residents=()):
+    """(producer or None, consumer, tensor) for every read of an op of `ops`: producers = the class's producers among
+    `ops`; None = a boundary input or parameter, or the resident parameter of a class in `residents` (one more
+    source of it)"""
+    g, prods, out = case.g, {}, []
+    for op in ops:
         for t in g.op_by_name(op).outputs:
             prods.setdefault(case.class_of[t], []).append((op, t))
-    for op in case.ops:
+    for op in ops:
         for t in dict.fromkeys(g.op_by_name(op).inputs):
-            for p in prods.get(t, [None]):
+            for p in prods.get(t, [None]) + ([None] if t in residents and t in prods else []):
                 out.append((p, op, t))
     return out
 
 
-def report(case, mesh):
-    """the numbers of NOTES.md sections 4-7 for one case and mesh"""
+def report(case, mesh, spec=False):
+    """the numbers of NOTES.md sections 4-7 for one case and mesh.  G' ranges over the case's alternatives and, for a
+    class with a resident parameter, the resident (placed in one of its resident types) instead of its producer.
+    spec: G' fixed to the specification's cut (the ops case.choice computes; no alternative, no resident) -- the
+    space without the e-graph's rewrites"""
     g, nf = case.g, len(mesh_factors(mesh))
-    n, E = len(case.ops), edges(case)
-    optional = {op for c, ops in case.alternatives.items() if len(ops) > 1 for op in ops}
-    T = {op: enum_count(g, op) for op in case.ops}
-    T_compact = {op: op_count(g, op, nf) for op in case.ops}
-    sig = {op: len(op_signatures(g, op, mesh)) for op in case.ops}
+    ops = computed(case, {}) if spec else case.ops
+    residents = () if spec else {c for c in g.extraction.residents if c in case.alternatives}
+    n, E = len(ops), edges(case, ops, residents)
+    optional = set() if spec else {op for c, ps in case.alternatives.items() if len(ps) > 1 or c in residents
+                                   for op in ps}
+    T = {op: enum_count(g, op) for op in ops}
+    T_compact = {op: op_count(g, op, nf) for op in ops}
+    sig = {op: len(op_signatures(g, op, mesh)) for op in ops}
     lam_in = {(op, t): tensor_count(g, op, t, nf) for _, op, t in E}
     lam_out = {p: tensor_count(g, p[0], p[1], nf, output=True) for p, _, _ in E if p is not None}
-    rho = {t: resident_count(g, t, nf) for _, _, t in E if t in case.params}
+    rho = {t: resident_count(g, t, nf) for _, _, t in E if t in case.params or t in residents}
     pairs = sum((lam_out[p] if p else rho.get(t, 1)) * lam_in[(op, t)] for p, op, t in E)
     loops, log = loop_structures(n), math.log10
-    plan_terms = dict(types=sum(log(T[o] + (o in optional)) for o in case.ops), loops=log(loops),
-                      fences=(n - 1) * log(2), residents=sum(log(r) for r in rho.values()), kernels=log(windows(n)),
-                      realizations=len(E) * log(3))
+    plan_terms = dict(types=sum(log(T[o] + (o in optional)) for o in ops), loops=log(loops),
+                      fences=(n - 1) * log(2), residents=sum(log(r + (t in residents)) for t, r in rho.items()),
+                      kernels=log(windows(n)), realizations=len(E) * log(3))
     intervals = n * (n + 1) // 2
-    inside = sum(_containing(case, p, op) for p, op, _ in E if p is not None)
+    inside = sum(_containing(ops, p, op) for p, op, _ in E if p is not None)
     need = sum(lam_in.values())
-    var = dict(x=sum(T.values()), need=need, y=pairs, v=2 * 3 * intervals, w=inside, t=n, use=len(optional))
+    var = dict(x=sum(T.values()), need=need, y=pairs, v=2 * 3 * intervals, w=inside, t=n,
+               use=len(optional) + len(residents))
     width = {(op, t): len([a for a in splittable(g, op) if a in _axes_of(g, op, t)]) for _, op, t in E}
-    factored = dict(z=sum(nf * (len(splittable(g, o)) + 1) for o in case.ops),
+    factored = dict(z=sum(nf * (len(splittable(g, o)) + 1) for o in ops),
                     y=sum(nf * (width[(op, t)] + 2) ** 2 for _, op, t in E))
     rows = dict(cover=n, reader=need, satisfy=need, source=pairs, level=2 * n, phase=2 * 3 * n, nest=3 * intervals,
                 volume=inside + len(E), comp=n, comm=intervals)
-    return dict(case=case.name, mesh=mesh, ops=n, optional=len(optional), edges=len(E), types=T,
-                types_compact=T_compact, signatures=sig,
+    return dict(case=case.name, mesh=mesh, spec=spec, ops=n, optional=len(optional), residents=len(residents),
+                edges=len(E), types=T, types_compact=T_compact, signatures=sig,
                 log10_plans=sum(plan_terms.values()), plan_terms=plan_terms,
-                log10_signatures=sum(log(sig[o] + (o in optional)) for o in case.ops) + log(loops),
+                log10_signatures=sum(log(sig[o] + (o in optional)) for o in ops) + log(loops),
                 loop_structures=loops, need_types=need, transfer_pairs=pairs, intervals=intervals,
-                price_shapes={o: block_shapes(g, o, nf) for o in case.ops}, factored=factored,
+                price_shapes={o: block_shapes(g, o, nf) for o in ops}, factored=factored,
                 vars=var, rows=rows, n_vars=sum(var.values()), n_rows=sum(rows.values()))
+
+
+def sum_split_growth(case, nf=3):
+    """the componentwise split of direct sums (NOTES.md 11.3) on the full space of report(): per op the compact type
+    count without / with it (ops it changes), and without / with it the sum of compact type counts, the transfer pairs
+    and the log10 of the type and resident terms of the plan count"""
+    g = case.g
+    residents = {c for c in g.extraction.residents if c in case.alternatives}
+    E = edges(case, case.ops, residents)
+    optional = {op for c, ps in case.alternatives.items() if len(ps) > 1 or c in residents for op in ps}
+    out = {}
+    for sums in (False, True):
+        T = {op: op_count(g, op, nf, sums=sums) for op in case.ops}
+        lam_in = {(op, t): tensor_count(g, op, t, nf, sums=sums) for _, op, t in E}
+        lam_out = {p: tensor_count(g, p[0], p[1], nf, output=True, sums=sums) for p, _, _ in E if p is not None}
+        rho = {t: resident_count(g, t, nf, sums) for _, _, t in E if t in case.params or t in residents}
+        out[sums] = dict(types=T, total=sum(T.values()),
+                         pairs=sum((lam_out[p] if p else rho.get(t, 1)) * lam_in[(op, t)] for p, op, t in E),
+                         log10=sum(math.log10(T[o] + (o in optional)) for o in case.ops)
+                         + sum(math.log10(r + (t in residents)) for t, r in rho.items()))
+    changed = {o: (out[False]["types"][o], out[True]["types"][o]) for o in case.ops
+               if out[False]["types"][o] != out[True]["types"][o]}
+    return dict(case=case.name, changed=changed,
+                **{k: (out[False][k], out[True][k]) for k in ("total", "pairs", "log10")})
 
 
 def _axes_of(g, op, t):
@@ -382,10 +427,10 @@ def _axes_of(g, op, t):
     return {ren.get(x, x) for x in leaves(g, t)}
 
 
-def _containing(case, p, op):
-    """intervals of the canonical order (case.ops) containing both ends of an edge"""
-    i, j = sorted((case.ops.index(p[0]), case.ops.index(op)))
-    return (i + 1) * (len(case.ops) - j)
+def _containing(ops, p, op):
+    """intervals of the canonical order (`ops`) containing both ends of an edge"""
+    i, j = sorted((ops.index(p[0]), ops.index(op)))
+    return (i + 1) * (len(ops) - j)
 
 
 def attention_signatures(case, mesh):
@@ -394,30 +439,36 @@ def attention_signatures(case, mesh):
     return Counter({o: len(op_signatures(g, o, mesh)) for o in att})
 
 
-def main(out):
-    """the substituted numbers for {small, full} x {C2, C3, C4} x MESHES, as JSON to `out` and a table on stdout"""
+def main(out, names):
+    """the substituted numbers at full size for the cases `names` x MESHES -- the whole space and the specification's
+    G' alone -- and the growth of the direct-sum extension, as JSON to `out` and a table on stdout"""
     import json
 
     from proto.ir_study.common.cases import MESHES, case
     rows = []
-    for size in ("small", "full"):
-        for name in ("C2", "C3", "C4"):
-            cs = case(name, size)
-            for mesh in MESHES:
-                r = report(cs, mesh)
-                att = attention_signatures(cs, mesh)
-                r.update(size=size, mesh=[list(d) for d in mesh], attention_signatures=dict(att))
+    for name in names:
+        cs = case(name, "full")
+        for mesh in MESHES:
+            att = attention_signatures(cs, mesh)
+            for spec in (False, True):
+                r = report(cs, mesh, spec)
+                r.update(size="full", mesh=[list(d) for d in mesh], attention_signatures=dict(att))
                 rows.append(r)
-                print(f"{size:5s} {name} {str(mesh):22s} ops={r['ops']:2d} types={sum(r['types'].values()):>9,d} "
-                      f"compact={sum(r['types_compact'].values()):>9,d} shapes={sum(r['price_shapes'].values()):,d} "
-                      f"factored z={r['factored']['z']} y={r['factored']['y']} "
-                      f"log10plans={r['log10_plans']:.1f} log10sig={r['log10_signatures']:.1f} "
-                      f"need={r['need_types']:,d} pairs={r['transfer_pairs']:.3e} vars={r['n_vars']:.3e} "
-                      f"rows={r['n_rows']:.3e} attention_sigs={dict(att)}", flush=True)
+                print(f"{name} {str(mesh):22s} spec={spec!s:5s} ops={r['ops']:3d} edges={r['edges']:3d} "
+                      f"types={sum(r['types'].values()):>10,d} compact={sum(r['types_compact'].values()):>10,d} "
+                      f"shapes={sum(r['price_shapes'].values()):,d} factored z={r['factored']['z']} "
+                      f"y={r['factored']['y']} log10plans={r['log10_plans']:.1f} "
+                      f"terms={ {k: round(v, 1) for k, v in r['plan_terms'].items()} } "
+                      f"log10sig={r['log10_signatures']:.1f} need={r['need_types']:,d} pairs={r['transfer_pairs']:.3e} "
+                      f"vars={r['n_vars']:.3e} rows={r['n_rows']:.3e} attention_sigs={dict(att)}", flush=True)
+        growth = sum_split_growth(cs)
+        rows.append(dict(growth=growth))
+        print(f"{name} direct-sum split: total compact types {growth['total']}, transfer pairs {growth['pairs']}, "
+              f"log10 type+resident terms {growth['log10']}, changed ops {growth['changed']}", flush=True)
     with open(out, "w") as f:
         json.dump(rows, f, indent=1, default=str)
 
 
 if __name__ == "__main__":
     import sys
-    main(sys.argv[1])
+    main(sys.argv[1], sys.argv[2:])

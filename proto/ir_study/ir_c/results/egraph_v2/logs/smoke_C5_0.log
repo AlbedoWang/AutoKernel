@@ -1,0 +1,8 @@
+C5 tpsp ok err=3.6e-16 fam= tpsp OK {} 1.4s
+C5 ulysses ok err=0.0e+00 fam= ulysses OK {} 1.0s
+C5 agkv ok err=0.0e+00 fam= agkv OK {} 1.0s
+C5 ring ok err=3.3e-16 fam= ring OK {} 1.2s
+C5 aglatent ok err=0.0e+00 fam= aglatent OK {} 1.2s
+C5 tpsp[absorb] ok err=1.4e-14 fam= tpsp[absorb] OK {} 1.3s
+C5 agkv[absorb] ok err=1.4e-14 fam= agkv[absorb] OK {} 1.5s
+C5 ring[absorb] ok err=1.4e-14 fam= ring[absorb] OK {} 1.5s

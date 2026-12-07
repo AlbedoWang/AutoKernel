@@ -29,11 +29,12 @@ class LoweringError(ValueError):
 
 
 def computed(case, choice):
-    """the ops G' (case.choice overridden by `choice`) computes for the case outputs, in case order"""
+    """the ops G' (case.choice overridden by `choice`; a class may take its resident parameter, which no op computes)
+    computes for the case outputs, in case order"""
     pick, need, seen, keep = {**case.choice, **choice}, list(case.outputs), set(), set()
     while need:
         t = need.pop()
-        if t in seen or t not in pick:
+        if t in seen or pick.get(t) not in case.ops:
             continue
         seen.add(t)
         keep.add(pick[t])
@@ -57,6 +58,7 @@ class _Lower:
         choice = {c: n for c, n in case.choice.items() if len(case.alternatives.get(c, ())) > 1}
         self.b = Builder(case, self.mesh, prog.name, {**choice, **prog.choice})
         self.coords = Coords(self.mesh)
+        self.resident = {c: w for w, c in self.b.resident.items()}     # class -> its chosen resident parameter
         self.ops = computed(case, prog.choice)
         self.types = {o: normalize(self.mesh, prog.types.get(o, {})) for o in self.ops}
         self.loop_of = {o: lp for lp in prog.loops for o in lp.members}
@@ -114,13 +116,15 @@ class _Lower:
         return self.b.plan
 
     def place_params(self):
-        """every parameter starts in its resident type, by default where its first reader needs it"""
+        """every parameter starts in its resident type, by default where its first reader needs it; a class G' takes
+        as its resident parameter is placed under the parameter's name (the Builder holds it as the class)"""
         g, b = self.g, self.b
         for o in self.ops:
             op = g.op_by_name(o)
             lp = self.loop_of.get(o)
             pts = phase_points(lp) if lp else [{}]
-            for w in dict.fromkeys(op.inputs):
+            for t in dict.fromkeys(op.inputs):
+                w = self.resident.get(t, t)
                 if w not in self.case.params or w in b.plan.inputs:
                     continue
                 typ = normalize(self.mesh, self.prog.resident[w]) if w in self.prog.resident else None
@@ -128,7 +132,7 @@ class _Lower:
                     if typ is not None:
                         box = make_box(g, {a: intervals(s, g.axes[a].size, self.coords, d, {}) for a, s in typ.items()})
                     else:
-                        box = hull(g, [project(g, op, self.region(o, d, ph), w) for ph in pts])
+                        box = hull(g, [project(g, op, self.region(o, d, ph), t) for ph in pts])
                     b.place(w, d, box)
 
     def run_op(self, o):

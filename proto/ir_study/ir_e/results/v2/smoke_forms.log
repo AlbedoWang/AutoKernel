@@ -1,0 +1,88 @@
+== C5 (('u', 8),)
+  mercury[absorb]: ok=True err=1.4e-14 fam=None ctl=True moves=172 2.7s 
+  mercury naive: ok=True err=3.3e-16 fam=None ctl=True moves=130 1.5s 
+  passq[absorb]: ok=True err=1.4e-14 fam=None ctl=None moves=140 1.5s 
+  packed tpsp[absorb]: ok=True err=1.4e-14 fam=None ctl=None moves=280 1.3s 
+  products tpsp[absorb]: ok=True err=1.4e-14 fam=None ctl=None moves=336 1.5s 
+== C5 (('a', 2), ('b', 4))
+  mercury[absorb]: ok=True err=1.4e-14 fam=None ctl=True moves=176 2.6s 
+  mercury naive: ok=True err=3.3e-16 fam=None ctl=True moves=134 1.2s 
+  passq[absorb]: ok=True err=1.4e-14 fam=None ctl=None moves=140 1.5s 
+  packed tpsp[absorb]: ok=True err=1.4e-14 fam=None ctl=None moves=280 1.5s 
+  products tpsp[absorb]: ok=True err=1.4e-14 fam=None ctl=None moves=336 1.5s 
+== C5 (('a', 4), ('b', 2))
+  mercury[absorb]: ok=True err=1.4e-14 fam=None ctl=True moves=172 2.5s 
+  mercury naive: ok=True err=3.3e-16 fam=None ctl=True moves=130 1.2s 
+  passq[absorb]: ok=True err=1.4e-14 fam=None ctl=None moves=140 1.5s 
+  packed tpsp[absorb]: ok=True err=1.4e-14 fam=None ctl=None moves=280 1.3s 
+  products tpsp[absorb]: ok=True err=1.4e-14 fam=None ctl=None moves=336 1.5s 
+== C7 (('u', 8),)
+  mercury[absorb]: EXC ValueError: N_3d29baf179db38bd on 0 at 28: Kc_0Box(ranges=(('b', ((4, 8),)), ('k', ((0, 4),)))) not present
+Traceback (most recent call last):
+  File "/home/kaijian/aksolve/egraph-v2/ir_e/probes/smoke.py", line 18, in run
+    same = None if control is None else signature(cs, plan).key == signature(cs, control()).key
+                                                                                 ^^^^^^^^^
+  File "/home/kaijian/aksolve/egraph-v2/ir_e/probes/smoke.py", line 47, in <lambda>
+    lambda: C.generate(cs, mesh, C.MERCURY_HYBRID, choice=th))
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/kaijian/aksolve/egraph-v2/ir_e/source/proto/ir_study/common/catalog.py", line 605, in generate
+    _run(c, ops, part, knobs)
+  File "/home/kaijian/aksolve/egraph-v2/ir_e/source/proto/ir_study/common/catalog.py", line 506, in _run
+    _attention_block(c, ops, kind, fsdp=fsdp == "fsdp", **knobs)
+  File "/home/kaijian/aksolve/egraph-v2/ir_e/source/proto/ir_study/common/catalog.py", line 405, in _attention_block
+    _ATTENTION[kind](c, zigzag=zigzag, **knobs)
+  File "/home/kaijian/aksolve/egraph-v2/ir_e/source/proto/ir_study/common/catalog.py", line 382, in _att_mercury
+    done = {d: _attend(c, d, region(d, i), x + i) for d in b.devices}
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ValueError: N_3d29baf179db38bd on 0 at 28: Kc_0Box(ranges=(('b', ((4, 8),)), ('k', ((0, 4),)))) not present
+  splitkv tp[absorb]|tp: ok=True err=5.3e-15 fam=None ctl=None moves=196 0.2s 
+  packed tp[absorb]|tp: ok=True err=5.1e-15 fam=None ctl=None moves=84 0.2s 
+  products tp[absorb]|tp: ok=True err=5.6e-15 fam=None ctl=None moves=28 0.2s 
+== C7 (('a', 2), ('b', 4))
+  mercury[absorb]: EXC ValueError: N_3d29baf179db38bd on 0 at 28: Kc_0Box(ranges=(('b', ((2, 4),)), ('k', ((0, 4),)))) not present
+Traceback (most recent call last):
+  File "/home/kaijian/aksolve/egraph-v2/ir_e/probes/smoke.py", line 18, in run
+    same = None if control is None else signature(cs, plan).key == signature(cs, control()).key
+                                                                                 ^^^^^^^^^
+  File "/home/kaijian/aksolve/egraph-v2/ir_e/probes/smoke.py", line 47, in <lambda>
+    lambda: C.generate(cs, mesh, C.MERCURY_HYBRID, choice=th))
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/kaijian/aksolve/egraph-v2/ir_e/source/proto/ir_study/common/catalog.py", line 605, in generate
+    _run(c, ops, part, knobs)
+  File "/home/kaijian/aksolve/egraph-v2/ir_e/source/proto/ir_study/common/catalog.py", line 506, in _run
+    _attention_block(c, ops, kind, fsdp=fsdp == "fsdp", **knobs)
+  File "/home/kaijian/aksolve/egraph-v2/ir_e/source/proto/ir_study/common/catalog.py", line 405, in _attention_block
+    _ATTENTION[kind](c, zigzag=zigzag, **knobs)
+  File "/home/kaijian/aksolve/egraph-v2/ir_e/source/proto/ir_study/common/catalog.py", line 382, in _att_mercury
+    done = {d: _attend(c, d, region(d, i), x + i) for d in b.devices}
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ValueError: N_3d29baf179db38bd on 0 at 28: Kc_0Box(ranges=(('b', ((2, 4),)), ('k', ((0, 4),)))) not present
+  splitkv tp[absorb]|tp: ok=True err=5.3e-15 fam=None ctl=None moves=196 0.2s 
+  packed tp[absorb]|tp: ok=True err=5.1e-15 fam=None ctl=None moves=84 0.2s 
+  products tp[absorb]|tp: ok=True err=5.6e-15 fam=None ctl=None moves=28 0.2s 
+== C7 (('a', 4), ('b', 2))
+  mercury[absorb]: EXC ValueError: N_3d29baf179db38bd on 0 at 28: Kc_0Box(ranges=(('b', ((4, 8),)), ('k', ((0, 4),)))) not present
+Traceback (most recent call last):
+  File "/home/kaijian/aksolve/egraph-v2/ir_e/probes/smoke.py", line 18, in run
+    same = None if control is None else signature(cs, plan).key == signature(cs, control()).key
+                                                                                 ^^^^^^^^^
+  File "/home/kaijian/aksolve/egraph-v2/ir_e/probes/smoke.py", line 47, in <lambda>
+    lambda: C.generate(cs, mesh, C.MERCURY_HYBRID, choice=th))
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/kaijian/aksolve/egraph-v2/ir_e/source/proto/ir_study/common/catalog.py", line 605, in generate
+    _run(c, ops, part, knobs)
+  File "/home/kaijian/aksolve/egraph-v2/ir_e/source/proto/ir_study/common/catalog.py", line 506, in _run
+    _attention_block(c, ops, kind, fsdp=fsdp == "fsdp", **knobs)
+  File "/home/kaijian/aksolve/egraph-v2/ir_e/source/proto/ir_study/common/catalog.py", line 405, in _attention_block
+    _ATTENTION[kind](c, zigzag=zigzag, **knobs)
+  File "/home/kaijian/aksolve/egraph-v2/ir_e/source/proto/ir_study/common/catalog.py", line 382, in _att_mercury
+    done = {d: _attend(c, d, region(d, i), x + i) for d in b.devices}
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ValueError: N_3d29baf179db38bd on 0 at 28: Kc_0Box(ranges=(('b', ((4, 8),)), ('k', ((0, 4),)))) not present
+  splitkv tp[absorb]|tp: ok=True err=5.3e-15 fam=None ctl=None moves=196 0.4s 
+  packed tp[absorb]|tp: ok=True err=5.1e-15 fam=None ctl=None moves=84 0.2s 
+  products tp[absorb]|tp: ok=True err=5.6e-15 fam=None ctl=None moves=28 0.2s 
+
+real	0m33.725s
+user	0m27.971s
+sys	0m5.716s

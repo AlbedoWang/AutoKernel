@@ -1,20 +1,21 @@
-"""The catalog families, the Mercury hybrid and three uncatalogued compositions written as IR-D programs (evaluation
-only, NOTES.md section 3).  Roles (attention op, head axes, sequence / key / hidden axes, model axes, column / row
-projections) come from common.catalog, as the catalog's own generators derive them from the graph; the space generator
-(space.py) never reads this module.  Each program states types, loops, residents and realizations only; the lowering
-derives every move."""
+"""The catalog families (Llama; MLA naive and absorbed), the Mercury hybrid and uncatalogued compositions written as
+IR-D programs (evaluation only, NOTES.md sections 3 and 11).  Roles (attention op, head axes, sequence / key / hidden
+axes, model axes, column / row projections) come from common.catalog under the program's G', as the catalog's own
+generators derive them from the graph; the space generator (space.py) never reads this module.  Each program states
+types, loops, residents and realizations only; the lowering derives every move."""
 from __future__ import annotations
 
 from proto.ir_study.common import catalog as C
 from proto.ir_study.ir_d.ir import Factor, Loop, Program, Split, mesh_factors
 
 COMPOSITIONS = ("flat-usp", "tp-mlp-loop", "fsdp-stream-mlp")
+DECODE_COMPOSITIONS = ("splitkv|tp", "hybrid-splitkv|tp")
 
 
 class _P:
-    def __init__(self, case, mesh):
+    def __init__(self, case, mesh, choice=None):
         self.case, self.g, self.mesh = case, case.g, mesh
-        self.R = C.roles(case)
+        self.R = C.roles(case, choice)
         self.mf = tuple(mesh_factors(mesh))
         self.types, self.loops, self.resident, self.via, self.kernels, self.carried = {}, [], {}, {}, {}, set()
         self.fences = set()
@@ -48,25 +49,29 @@ class _P:
         m = C._model_axes(self.R, self.g, op)
         return self.spread(m, self.mf) if m else (self.sp(op) if seq else {})
 
+    def weights(self, op):
+        """the parameters op reads: parameters, and the resident parameter of a class G' takes as resident"""
+        res = {c: w for c, w in self.g.extraction.residents.items() if self.R.choice.get(c) == w}
+        return [res.get(t, t) for t in self.g.op_by_name(op).inputs if res.get(t, t) in self.case.params]
+
     def fsdp(self, ops):
         for op in ops:
-            for w in self.g.op_by_name(op).inputs:
-                if w in self.case.params:
-                    self.resident[w] = {self.R.hidden: self.all()}
+            for w in self.weights(op):
+                self.resident[w] = {self.R.hidden: self.all()}
 
     def loop(self, phases, members):
         self.loops.append(Loop(tuple(phases), tuple(members)))
 
     def program(self, name):
         return Program(self.case.name, self.mesh, self.types, tuple(self.loops), self.resident, self.via, self.kernels,
-                       frozenset(self.carried), {}, name, frozenset(self.fences))
+                       frozenset(self.carried), self.R.choice, name, frozenset(self.fences))
 
 
 # ----------------------------------------------------------------------------------------------- attention
 def _io(P):
     """(query-side inputs, key-side inputs, output classes) of the attention"""
     o = P.g.op_by_name(P.R.attention)
-    kv = [t for t in dict.fromkeys(o.inputs) if P.R.key in set(o.spec.get("rename", {}).get(t, {}).values())]
+    kv = [t for t in dict.fromkeys(o.inputs) if P.R.key in C._view(P.g, o, t)]
     return [t for t in dict.fromkeys(o.inputs) if t not in kv], kv, [P.case.class_of[t] for t in o.outputs]
 
 
@@ -91,7 +96,7 @@ def _attention(P, kind, zigzag=False, carried=False, head_dim=None):
     q_in, _, outs = _io(P)
     if kind == "ulysses":
         P.types[att] = P.spread(R.heads, P.mf)
-    elif kind == "agkv":
+    elif kind in ("agkv", "aglatent"):
         P.types[att] = {R.seq: P.all(zigzag)}
     elif kind in ("ring", "usp"):
         ring = dims if kind == "ring" else tuple(u for u in dims if u != head_dim)
@@ -130,10 +135,24 @@ def _mercury(P, q_in, outs):
     P.via.update({c: "chain" for c in outs})
 
 
+def _kv_side(P, ops):
+    """the ops carrying a head axis whose outputs reach the attention only through its key / value inputs (the per-head
+    K / V computed from the latent: aglatent computes them replicated over every key)"""
+    g, R, (_, kv, _) = P.g, P.R, _io(P)
+    side = set()
+    for x in reversed(ops):
+        made = {P.case.class_of[t] for t in g.op_by_name(x).outputs}
+        uses = [(y, t) for y in ops for t in g.op_by_name(y).inputs if t in made]
+        if x != R.attention and uses and all(y in side or y == R.attention and t in kv for y, t in uses):
+            side.add(x)
+    return {x for x in side if set(R.heads) & set(g.op_by_name(x).iter_axes)}
+
+
 def _attention_block(P, ops, kind, fsdp=False, zigzag=False, **knobs):
+    side = _kv_side(P, ops) if kind == "aglatent" else set()
     for op in ops:
         if op != P.R.attention:
-            P.types[op] = P.sp(op, zigzag)
+            P.types[op] = {} if op in side else P.sp(op, zigzag)
     if fsdp:
         P.fsdp(ops)
     _attention(P, kind, zigzag=zigzag, **knobs)
@@ -181,6 +200,20 @@ def _domino(P, ops, chunks=2, **_):
     P.loop([(t, chunks)], ops)
 
 
+def _tp(P, ops, **_):
+    """TP without token sharding (a decode step): model axes split, every other op replicated"""
+    for op in ops:
+        P.types[op] = P.tp(op, seq=False)
+
+
+def _dpattn(P, ops, **_):
+    """every op token-sharded except the ops writing a case output (the cache writes), replicated"""
+    outs = set(P.case.outputs)
+    for op in ops:
+        made = {P.case.class_of[t] for t in P.g.op_by_name(op).outputs}
+        P.types[op] = {} if made & outs else P.sp(op)
+
+
 def _sp(P, ops, fsdp=False, **_):
     for op in ops:
         P.types[op] = P.sp(op)
@@ -188,10 +221,13 @@ def _sp(P, ops, fsdp=False, **_):
         P.fsdp(ops)
 
 
+_TP = dict(tpsp=_tpsp, asynctp=_asynctp, domino=_domino, tp=_tp, dpattn=_dpattn)
+
+
 def _part(P, ops, name, knobs):
-    if name in ("tpsp", "asynctp", "domino"):
-        dict(tpsp=_tpsp, asynctp=_asynctp, domino=_domino)[name](P, ops, **knobs)
-    elif name in ("sp", "fsdp"):
+    if name in _TP:
+        _TP[name](P, ops, **knobs)
+    elif name in ("sp", "fsdp", "dp"):
         _sp(P, ops, fsdp=name == "fsdp")
     else:
         fsdp, _, kind = name.rpartition("+")
@@ -221,10 +257,14 @@ def _mlp_loop(P, ops, stream_weights):
     P.loop([(t, 2)], members)
 
 
-def program(case, mesh, name, **knobs):
-    """the IR-D program of catalog family `name` (knobs as catalog.generate), of MERCURY_HYBRID, or of a composition"""
+def program(case, mesh, name, choice=None, **knobs):
+    """the IR-D program of catalog family `name` (knobs as catalog.generate), of MERCURY_HYBRID, or of a composition,
+    under G' = case.choice overridden by `choice`; `name` with catalog.ABSORB: G' through the absorbed attention"""
     mesh = tuple(tuple(d) for d in mesh)
-    P = _P(case, mesh)
+    full = name
+    if C.ABSORB in name:
+        choice, name = {**C.through(case, C.absorbed(case)), **(choice or {})}, name.replace(C.ABSORB, "")
+    P = _P(case, mesh, choice)
     R = P.R
     if name == "domino-layer":
         _domino(P, R.attn + R.mlp, **knobs)
@@ -238,6 +278,18 @@ def program(case, mesh, name, **knobs):
         P.types[R.attention] = {**P.spread(R.heads, P.mf[:2]), R.seq: q, R.key: k}
         P.loop([("t0", 2)], [R.attention])
         _sp(P, R.mlp)
+    elif name in DECODE_COMPOSITIONS:
+        # the attention over the cache's key axis (a split-KV decode): on every factor with the rest of the block
+        # replicated, or on the minor factor with its heads on the two major ones and the rest of the block TP; its
+        # partials reduced by their readers; the MLP block TP after a fence
+        if name.startswith("hybrid"):
+            _tp(P, R.attn)
+            P.types[R.attention] = {**P.spread(R.heads, P.mf[:2]), R.key: Split((Factor(2, P.mf[2]),))}
+        else:
+            P.types.update({op: {} for op in R.attn})
+            P.types[R.attention] = {R.key: P.all()}
+        P.fences.add(R.mlp[0])
+        _tp(P, R.mlp)
     elif name in ("tp-mlp-loop", "fsdp-stream-mlp"):
         if R.attn:
             _attention_block(P, R.attn, "ulysses")
@@ -254,4 +306,4 @@ def program(case, mesh, name, **knobs):
             if k:                               # the catalog's products: the MLP block after a barrier
                 P.fences.add(ops[0])
             _part(P, list(ops), part, knobs)
-    return P.program(name)
+    return P.program(full)

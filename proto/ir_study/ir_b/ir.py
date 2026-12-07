@@ -83,8 +83,9 @@ class Program:
     ops: dict                   # computed op -> OpMap
     choice: dict = field(default_factory=dict)      # G': class -> op (overrides Case.choice)
     nest: tuple = ()            # tuples of ops (contiguous in topological order) sharing their level-1 time loop
-    params: dict = field(default_factory=dict)      # parameter -> None (starts where its readers need it) | axis
-                                                    # (block-sharded along it over all devices in rank order)
+    params: dict = field(default_factory=dict)      # parameter (or resident parameter G' takes) -> None (starts
+                                                    # where its readers need it) | axis (block-sharded along it over
+                                                    # all devices in rank order)
     name: str = ""
 
 

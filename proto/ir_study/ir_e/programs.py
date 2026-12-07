@@ -1,28 +1,19 @@
-"""The catalog families, the Mercury hybrid and three compositions outside the catalog, written as IR-E programs
-(evaluation only: the space generator, rules.py, never imports this module).  Roles (attention op, sequence / key /
-hidden / head axes) come from the graph through common.catalog.roles, as the catalog's own definitions do."""
+"""The catalog families, the Mercury hybrid and compositions outside the catalog, written as IR-E programs (evaluation
+only: the space generator, rules.py, never imports this module).  Roles (attention op, sequence / key / hidden / head
+/ model axes, GEMM kinds) come from the graph under G' through common.catalog, as the catalog's own definitions do;
+an `[absorb]` family runs under G' = catalog.through(the absorbed attention).  The programs of the four execution forms
+of the new e-graph (NOTES.md section 11): packed_term (b), resident_product_term (c), splitkv_term (d); (a) and the
+ring / pass-Q / Mercury partials of (d) are family terms under the absorbed G'."""
 from __future__ import annotations
 
-from proto.ir_study.common.catalog import roles
+from proto.ir_study.common import catalog as C
 from proto.ir_study.common.cases import leaves
+from proto.ir_study.ir_e.rules import sum_axes
 from proto.ir_study.ir_e.tile import Choice, Tiling, atoms, computed, loc, m, program, t
 
 
-def _model_axes(R, g, op):
-    o = g.op_by_name(op)
-    axes = [a for a in o.iter_axes if not g.axes[a].has("inner") and a not in (R.seq, R.key, R.hidden)]
-    return sorted(axes, key=lambda a: (R.heads.index(a) if a in R.heads else len(R.heads), o.iter_axes.index(a)))
-
-
-def _gemm(R, case, op):
-    """'column' | 'row' | None: an einsum reading a parameter that produces / contracts its model axes"""
-    o = case.g.op_by_name(op)
-    ma = _model_axes(R, case.g, op)
-    if o.kind != "einsum" or not ma or not any(x in case.params for x in o.inputs):
-        return None
-    if set(ma) <= set(o.contract_axes):
-        return "row"
-    return "column" if not set(ma) & set(o.contract_axes) else None
+def _made(case, op):
+    return {case.class_of[y] for y in case.g.op_by_name(op).outputs}
 
 
 def _strided(ats, local, part):
@@ -51,24 +42,33 @@ def _strided(ats, local, part):
 
 
 class _Spec:
-    def __init__(self, case, mesh):
-        self.case, self.mesh, self.g, self.R = case, tuple(mesh), case.g, roles(case)
+    def __init__(self, case, mesh, choice=None):
+        self.case, self.mesh, self.g = case, tuple(mesh), case.g
+        self.choice = dict(choice or {})
+        self.R = C.roles(case, self.choice)
         self.A = tuple(range(len(atoms(mesh))))
         self.choose, self.supply, self.weights = {}, {}, {}
+        att = self.g.op_by_name(self.R.attention) if self.R.attention else None
+        renamed = att is not None and any(ren.get(self.R.seq) == self.R.key
+                                          for ren in att.spec.get("rename", {}).values())
+        self.alias = self.R.key if renamed else None     # the key axis when the attention reads the sequence as keys
 
     def dims(self, u):
         return tuple(k for k, x in enumerate(atoms(self.mesh)) if x == u)
 
-    def has(self, op, axis):
-        return axis in self.g.op_by_name(op).iter_axes
+    def seq(self, op):
+        """the op's token axis, or the key axis of an op that iterates the sequence only as keys (None: neither)"""
+        axes = self.g.op_by_name(op).iter_axes
+        return self.R.seq if self.R.seq in axes else self.alias if self.alias in axes else None
 
     def sp(self, op, zigzag=False):
-        R = self.R
-        return Tiling.of(zigzag=(R.seq,) if zigzag else (), **({R.seq: [m(*self.A)]} if self.has(op, R.seq) else {}))
+        a = self.seq(op)
+        return Tiling.of(zigzag=(a,) if zigzag and a else (), **({a: [m(*self.A)]} if a else {}))
 
     def tp(self, op, extra=None, sp=True):
-        ma = _model_axes(self.R, self.g, op)
-        chains = {ma[0]: [m(*self.A)]} if ma else ({self.R.seq: [m(*self.A)]} if sp else {})
+        ma = C._model_axes(self.R, self.g, op)
+        a = self.seq(op)
+        chains = {ma[0]: [m(*self.A)]} if ma else ({a: [m(*self.A)]} if sp and a else {})
         return Tiling.of(**chains, **(extra or {}))
 
     def fsdp(self, ops):
@@ -78,15 +78,32 @@ class _Spec:
                     self.weights[w] = Tiling.of(**{self.R.hidden: [m(*self.A)]})
 
     def term(self, name):
-        return program(self.case, self.mesh, self.choose, self.weights, supply=self.supply, name=name)
+        return program(self.case, self.mesh, self.choose, self.weights, self.choice, self.supply, name)
+
+
+def _kv(s):
+    """the attention's inputs holding its key axis (in their view): K, V (the latent, k_pe, a cache)"""
+    att = s.g.op_by_name(s.R.attention)
+    return [x for x in dict.fromkeys(att.inputs) if s.R.key in C._view(s.g, att, x)]
+
+
+def _kv_side(s):
+    """the attention block's ops carrying a head axis whose outputs reach the attention only through its K / V inputs
+    (the per-head K / V computed from the latent): the definition of catalog._kv_side"""
+    g, R, kv, side = s.g, s.R, set(_kv(s)), set()
+    for x in reversed(R.attn):
+        made = _made(s.case, x)
+        uses = [(y, u) for y in R.attn for u in g.op_by_name(y).inputs if u in made]
+        if x != R.attention and uses and all(y in side or y == R.attention and u in kv for y, u in uses):
+            side.add(x)
+    return {x for x in side if set(R.heads) & set(g.op_by_name(x).iter_axes)}
 
 
 def _attention(s, kind, zigzag=False, carried=False, head_dim=None):
-    R, A, g = s.R, s.A, s.g
+    R, A = s.R, s.A
     att = R.attention
-    o = g.op_by_name(att)
-    kv = [x for x in dict.fromkeys(o.inputs) if R.key in set(o.spec.get("rename", {}).get(x, {}).values())]
-    q = [x for x in dict.fromkeys(o.inputs) if x not in kv]
+    kv = _kv(s)
+    q = [x for x in dict.fromkeys(s.g.op_by_name(att).inputs) if x not in kv]
     zz = (R.seq, R.key) if zigzag else ()
     n = 1 << len(A)
     if kind == "ulysses":
@@ -116,13 +133,19 @@ def _attention(s, kind, zigzag=False, carried=False, head_dim=None):
 
 
 def _attention_block(s, kind, **knobs):
+    """every op of the attention block sequence-sharded, the attention as `kind`; aglatent: agkv with the per-head
+    K / V ops computed whole from the gathered latent"""
     fsdp, _, kind = kind.rpartition("+")
     zigzag = knobs.get("zigzag", False)
+    side = _kv_side(s) if kind == "aglatent" else set()
     for op in s.R.attn:
-        s.choose[op] = Choice(s.sp(op, zigzag))
-    s.choose[s.R.attention] = _attention(s, kind, **knobs)
+        s.choose[op] = Choice(Tiling() if op in side else s.sp(op, zigzag))
+    s.choose[s.R.attention] = _attention(s, "agkv" if kind == "aglatent" else kind, **knobs)
     if fsdp:
         s.fsdp(s.R.attn)
+
+
+TENSOR_KINDS = ("tpsp", "asynctp", "domino", "sp", "fsdp", "tp", "dpattn", "dp")
 
 
 def _tensor_block(s, ops, kind, chunks=2):
@@ -130,8 +153,12 @@ def _tensor_block(s, ops, kind, chunks=2):
     for op in ops:
         if kind == "tpsp":
             s.choose[op] = Choice(s.tp(op))
+        elif kind == "tp":                  # no token sharding: the ops without a model axis whole
+            s.choose[op] = Choice(s.tp(op, sp=False))
+        elif kind == "dpattn":              # token-sharded but the ops writing a case output (held replicated)
+            s.choose[op] = Choice(Tiling() if _made(s.case, op) & set(s.case.outputs) else s.sp(op))
         elif kind == "asynctp":
-            gk = _gemm(R, s.case, op)
+            gk = C._gemm_kind(R, s.g, op, s.case.params)
             if gk is None:
                 s.choose[op] = Choice(s.tp(op))
             else:
@@ -139,7 +166,7 @@ def _tensor_block(s, ops, kind, chunks=2):
                 s.choose[op] = Choice(T, ("reduce", Tiling.of(**{R.seq: [m(*s.A)]})) if gk == "row" else ("local",))
         elif kind == "domino":
             s.choose[op] = Choice(s.tp(op, {R.seq: [t(chunks)]}, sp=False))
-        elif kind in ("sp", "fsdp"):
+        elif kind in ("sp", "fsdp", "dp"):
             s.choose[op] = Choice(s.sp(op))
         else:
             raise ValueError(kind)
@@ -147,29 +174,44 @@ def _tensor_block(s, ops, kind, chunks=2):
         s.fsdp(ops)
 
 
-def family_term(case, mesh, name, **knobs):
-    """the IR-E program of catalog family `name` (or 'mercury') on case x mesh"""
-    s = _Spec(case, mesh)
+def _spec(case, mesh, name, choice=None):
+    """(the program under G' -- through the absorbed attention for an [absorb] family, then `choice` --, the family
+    name without the suffix)"""
+    if C.ABSORB in name:
+        choice = {**C.through(case, C.absorbed(case)), **(choice or {})}
+        name = name.replace(C.ABSORB, "")
+    return _Spec(case, mesh, choice), name
+
+
+def _fill(s, name, knobs):
+    """the op nodes and supplies of family `name` (or 'mercury')"""
     R = s.R
     if name == "domino-layer":
         _tensor_block(s, R.attn + R.mlp, "domino", knobs.get("chunks", 2))
-        return s.term(name)
+        return
     if "|" in name or name == "mercury" and R.mlp:
         a, mm = name.split("|") if "|" in name else ("mercury", "sp")
         parts = [(R.attn, a), (R.mlp, mm)]
     else:
         parts = [(R.attn or R.mlp, name)]
     for ops, part in parts:
-        if part in ("tpsp", "asynctp", "domino", "sp", "fsdp"):
+        if part in TENSOR_KINDS:
             _tensor_block(s, ops, part, knobs.get("chunks", 2))
         else:
             _attention_block(s, part, **{k: v for k, v in knobs.items() if k != "chunks"})
     if R.attn and R.mlp:            # the MLP block reads the attention block's output as a value (no shared loop)
-        made = {case.class_of[y] for op in R.attn for y in case.g.op_by_name(op).outputs}
+        made = set().union(*(_made(s.case, op) for op in R.attn))
         for op in R.mlp:
-            for x in case.g.op_by_name(op).inputs:
+            for x in s.g.op_by_name(op).inputs:
                 if x in made:
                     s.supply.setdefault((op, x), "value")
+
+
+def family_term(case, mesh, name, choice=None, **knobs):
+    """the IR-E program of catalog family `name` (or 'mercury') on case x mesh, under G' = case.choice overridden by
+    the absorbed G' (an [absorb] name) and `choice`"""
+    s, base = _spec(case, mesh, name, choice)
+    _fill(s, base, knobs)
     return s.term(name)
 
 
@@ -182,7 +224,7 @@ def collective_matmul_term(case, mesh):
     R, A = s.R, s.A
     n = 1 << len(A)
     for op in R.mlp:
-        gk = _gemm(R, case, op)
+        gk = C._gemm_kind(R, case.g, op, case.params)
         if gk is None:
             s.choose[op] = Choice(s.tp(op))
         else:
@@ -201,10 +243,8 @@ def flat_usp_term(case, mesh):
     R, A = s.R, s.A
     for op in R.attn:
         s.choose[op] = Choice(s.sp(op))
-    att = s.g.op_by_name(R.attention)
-    kv = [x for x in dict.fromkeys(att.inputs) if R.key in set(att.spec.get("rename", {}).get(x, {}).values())]
     H = A[:2]
-    s.supply.update({(R.attention, x): "rotate" for x in kv})
+    s.supply.update({(R.attention, x): "rotate" for x in _kv(s)})
     s.choose[R.attention] = Choice(Tiling.of(**{R.heads[0]: [m(*H)], R.seq: _strided(A, H, lambda r: m(*r)),
                                                 R.key: _strided(A, H, lambda r: t(1 << len(r), 0, tuple(r)))}))
     return s.term("flat-usp")
@@ -231,8 +271,8 @@ def usp_passq_term(case, mesh):
     for op in R.attn:
         s.choose[op] = Choice(s.sp(op))
     H = s.dims(s.mesh[1][0]) if len(s.mesh) == 2 else A[:2]
-    att = s.g.op_by_name(R.attention)
-    s.supply.update({(R.attention, x): "rotate" for x in dict.fromkeys(att.inputs) if x not in _kv(s)})
+    s.supply.update({(R.attention, x): "rotate" for x in dict.fromkeys(s.g.op_by_name(R.attention).inputs)
+                     if x not in _kv(s)})
     owner = _strided(A, H, lambda r: m(*r))
     s.choose[R.attention] = Choice(Tiling.of(**{R.heads[0]: [m(*H)], R.key: owner,
                                                 R.seq: _strided(A, H, lambda r: t(1 << len(r), 0, tuple(r)))}),
@@ -241,23 +281,78 @@ def usp_passq_term(case, mesh):
 
 
 def rewritten_ulysses_term(case, mesh):
-    """C2: Ulysses over another member of the algebraic e-graph (case.alternatives): the sum of squares as a
-    contraction and the attention over the rotary halves -- the same distribution, a different G' (family + rewrite)"""
-    s = _Spec(case, mesh)
-    g, R = s.g, s.R
-    choice = {}
-    for c, alts in case.alternatives.items():
-        other = [o for o in alts if o != case.choice.get(c) and g.op_by_name(o).kind in ("einsum", "attention")]
-        if other:
-            choice[c] = other[0]
-    full = {**case.choice, **choice}
-    for op in computed(case, full):
-        o = g.op_by_name(op)
-        seq = R.seq if R.seq in o.iter_axes else R.key          # the rotary key halves iterate over the keys
-        s.choose[op] = Choice(Tiling.of(**{R.heads[0] if o.kind == "attention" else seq: [m(*s.A)]}))
-    return program(case, s.mesh, s.choose, choice=choice, name="ulysses+rewrite")
+    """C2: Ulysses over another member of the algebraic e-graph -- the packed QKV projection, the einsum the
+    specification does not compute (the new e-graph's only rewrite of the Llama attention block): the same
+    distribution, a different G' (family + rewrite)"""
+    spec = computed(case, case.choice)
+    packed = next(n for n in case.ops if n not in spec and case.g.op_by_name(n).kind == "einsum")
+    s = _Spec(case, mesh, C.through(case, packed))
+    for op in s.R.attn:
+        s.choose[op] = Choice(s.sp(op))
+    s.choose[s.R.attention] = _attention(s, "ulysses")
+    return s.term("ulysses+rewrite")
 
 
-def _kv(s):
-    att = s.g.op_by_name(s.R.attention)
-    return [x for x in dict.fromkeys(att.inputs) if s.R.key in set(att.spec.get("rename", {}).get(x, {}).values())]
+# ----------------------------------------------------------------------------------------------- the e-graph v2 forms
+def packed_einsum(case):
+    """(the packed projection, its direct-sum axis): an einsum reading a class with a resident parameter (sibling
+    packing's concatenated weight) whose output has a rule-S axis (MLA: q_a (+) kv_a (+) k_pe)"""
+    g, res = case.g, case.g.extraction.residents
+    return next((n, a) for n in case.ops for a in sum_axes(g, g.op_by_name(n))
+                if g.op_by_name(n).kind == "einsum" and any(x in res for x in g.op_by_name(n).inputs))
+
+
+def packed_term(case, mesh, name):
+    """form (b): family `name` with G' through the packed projection P (P, the member restrictions reading it, the
+    packed weight as its resident parameter), P split over its direct-sum axis component by component on all atoms
+    (proportional blocks per component, tile._block), and every op downstream of P up to the first op with a model axis
+    computed whole (the members all-gathered: column-parallel latent projections)"""
+    g = case.g
+    P, a = packed_einsum(case)
+    o = g.op_by_name(P)
+    out = case.class_of[o.outputs[0]]
+    over = {out: P, **{case.class_of[g.op_by_name(n).outputs[0]]: n for n in case.ops
+                       if out in g.op_by_name(n).inputs}}
+    over.update({x: g.extraction.residents[x] for x in o.inputs if x in g.extraction.residents})
+    s, base = _spec(case, mesh, name, over)
+    _fill(s, base, {})
+    s.choose[P] = Choice(Tiling.of(**{a: [m(*s.A)]}))
+    made = _made(case, P)
+    for op in s.R.attn + s.R.mlp:
+        if made & set(g.op_by_name(op).inputs) and not C._model_axes(s.R, g, op):
+            s.choose[op] = Choice(Tiling())
+            made |= _made(case, op)
+    return s.term(name + "+packed")
+
+
+def products(case):
+    """the classes with a resident parameter made by a contraction: the weight products the e-graph precomputes
+    (static precomputation: W_UQ W_UK, W_UV W_O), as catalog.through defines them"""
+    g = case.g
+    return [c for c in g.extraction.residents
+            if c in case.alternatives and all(g.op_by_name(n).contract_axes for n in case.alternatives[c])]
+
+
+def resident_product_term(case, mesh, name):
+    """form (c): family `name` with every weight product taken as its resident parameter and read by its reader
+    alternative (an einsum reading it); the resident starts where its reader's op node uses it"""
+    g, res = case.g, case.g.extraction.residents
+    over = {}
+    for p in products(case):
+        for n in case.ops:
+            if p in g.op_by_name(n).inputs:
+                over[case.class_of[g.op_by_name(n).outputs[0]]] = n
+        over[p] = res[p]
+    s, base = _spec(case, mesh, name, over)
+    _fill(s, base, {})
+    return s.term(name + "+products")
+
+
+def splitkv_term(case, mesh, name):
+    """form (d) on the decode step: family `name` with the attention split over its key axis (the cache) on all atoms
+    instead: every device attends its block of the cache, the partials (online-softmax state over the keys of a
+    multi-part score) reduced into the attention's readers (flash-decoding)"""
+    s, base = _spec(case, mesh, name)
+    _fill(s, base, {})
+    s.choose[s.R.attention] = Choice(Tiling.of(**{s.R.key: [m(*s.A)]}))
+    return s.term(name + "+splitkv")

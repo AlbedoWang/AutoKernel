@@ -484,3 +484,264 @@ proto/ir_study/common/ unchanged, git diff empty).
 | prototype LOC | 1,368 (ir 208, lower 273, space 286, programs 247, count 151, tests 203) |
 | unit tests | 91 / 91 passed (results/logs/final_test_*.log) |
 | main risks | edge pricing with time structure (naive pairing infeasible; factoring makes timing a relaxation exactly where C adds overlap); knob blow-up (55-77x layouts per skeleton, 55-66x rules per layout) needs dominance pruning; per-edge prices not additive for multi-consumer tensors (needs need / landing variables, not designed); signature fragility (causal fill, interval-overlap `shared`, catalog C4 needs a fence); small instance only |
+
+## 11. egraph-v2 co-work (phase 3, BRIEF_phase3.md)
+
+Worktree AutoKernel/egraph-v2, branch prototype/egraph-v2 (HEAD 3db47ae + uncommitted `proto/`), `common/` and
+`autokernel/` not edited.  Python on pro6000 only, from `~/aksolve/egraph-v2/ir_c/source` (rsync of the worktree,
+.git excluded), README §5 env line, at most 8 processes of one thread.  Results copied to `results/egraph_v2/` (§11.7).
+Sections 1-10 describe the phase-1 IR and still hold; this section adds what the new e-graph needs.
+
+### 11.0 Summary
+
+| form | IR C | evidence |
+|---|---|---|
+| (a) absorbed MLA attention (two score parts, k = v = latent, K / V without heads, latent never split) | expressible as is | test_absorbed_attention 6/6; the absorbed catalog families (C5 3, C6 15, C7 4 per mesh) |
+| (b) packed projection, direct-sum axis split per component | as is when the members share an axis outside the sum (Llama QKV, gate/up: split that axis); **no** for MLA's q_a (+) kv_a (no shared axis): C1 forbids a digit on the direct-sum axis (flagged INNER by mesh/pack.py:68) -- with extension X = component digit: log10 signature entries +1.7 (C5, C6 flat) / +2.4-2.5 (2-D), skeletons +16% / +21% (C5) | test_packed_projection_split_on_its_shared_axis 6/6, test_packed_direct_sum_split_is_illegal 3/3; §11.2 |
+| (c) derived residents (W_UQ·W_UK, W_UV·W_O chosen through G', placed by the IR) | expressible as is | test_derived_residents 24/24 |
+| (d) key-axis partials of a multi-part score attention (ring / split-KV over the latent) | expressible as is | test_key_partials_prefill 3/3, test_key_partials_decode 6/6 |
+
+MLA coverage (k/N per mesh, the same on flat 8, 2x4, 4x2): C5 8/8, C6 40/40, C7 2/8 exact + 6/8 that differ from the
+catalog plan only in the all-reduce implementation (§11.3).  Mercury hybrid on MLA: naive and absorbed, C5 / C6 x three
+meshes, check OK, no family, signature equal to the reference generator's (12/12).
+
+### 11.1 Task 0: the existing tests on the new tree
+
+`test_ir_c.py` unchanged: 91 passed in 150.7 s (pro6000 `logs/task0_baseline.log`, copied to
+`results/egraph_v2/logs/task0_baseline.log`).  No program needed adapting: none of IR C's programs used the removed
+alternatives (the split-score attention over the RoPE halves, the RoPE hoist).  `ring_merged_qkv` (programs.py:261)
+takes "a class whose alternative slices one tensor an einsum makes"; on the new e-graph those are the packing members
+(restricts of the packed QKV product), so the test now exercises the packed QKV with its resident packed weight and
+still passes.  Resident-choice lowering needed no fix: `place_params` (lower.py:149) places a class G' takes as its
+resident by the parameter's name (where read, or by Program.params digits).
+
+Fixed in my own code: `space.contains` cached the generated skeletons by (op name, mesh) (space.py:177); op names repeat
+across the traced models (Llama's and DeepSeek's `elementwise0` differ), so a process that checks C5 then C7 got wrong
+membership answers.  Key now (model, size, op, mesh).  Phase-1 numbers are unaffected (one model per process).
+
+### 11.2 Task 1: the four execution forms
+
+Programs (programs.py): `program(case, mesh, name, choice=None)` now takes a G' (`choice`) and the catalog's
+`[absorb]` suffix (G' = catalog.through(case, catalog.absorbed(case)), as catalog.generate); `Writer` derives roles
+under that G' and splits the key axis of an op that iterates the sequence only as keys (as catalog._Ctx.sp).  New
+blocks: `aglatent` (the ops catalog._kv_side names computed replicated: no digit), `tp_block` (decode TP), 
+`dp_attention` (decode DP attention, cache writes replicated), `dp` (= sp).  New programs: `precomputed`
+(programs.py:282), `column_split` (:298), `split_kv` (:313).
+
+**(a) Absorbed attention: as is.**  The absorbed op (C5 `N_4bf326a8df601140`, C7 `N_3d29baf179db38bd`) reads the
+latent at both the key and the value slot (k = v one class, read once: lower.py:122 `dict.fromkeys`), K / V carry no
+head axis, and its contract axes other than the key (`_att_<latent>`, the rope part `cat21`) are INNER, so C1 forbids a
+digit on them: every task of a head-split family (tpsp[absorb], tp[absorb]) reads the whole latent of its keys, i.e.
+K / V are broadcast over the head blocks by the derived gathers.  test_absorbed_attention (C5 tpsp[absorb], C7
+tp[absorb]|tp x three meshes) asserts the e-graph form (score_parts, k = v, no head axis on K / V), check OK, no
+Compute of the absorbed op restricting a non-key contract axis, and `Illegal C1` for a digit on the latent.
+
+**(b) Packed projections.**
+- Members sharing an axis outside the direct sum (the new e-graph keeps shared axes outside: NOTES_egraph_v2 §2.5):
+  as is.  Llama's packed QKV (`_pk` = 4 (+) 1 (+) 1 query groups / K / V, KV-head axis shared) and packed gate / up
+  (`_pk` = 1 (+) 1, intermediate axis shared) under TP+SP split the shared axis; with G' through the packed product
+  and its packed weight as the resident (started where read), C2 / C3 x three meshes pass check and their moves and
+  shared loops equal the tpsp plan's (the family plus a rewrite).
+- MLA's packed q_a (+) kv_a (`_pk` = 128 (+) 64 (+) 8 small, 1536 (+) 512 (+) 64 full: the e-graph splits kv_a into the
+  latent and k_pe weights before packing) has no axis outside the sum other than the tokens: **not expressible**.
+  Rule: C1 (ir.py:93) admits digits only on non-inner axes, and mesh/pack.py:67-68 flags the sum and its components
+  INNER (although the members' own axes q_lora and the latent are not); and IR C's block math (ir.py:153-170) cuts an
+  axis contiguously, not per component.  test_packed_direct_sum_split_is_illegal asserts the shape (only the token
+  axis is a non-inner free axis) and `Illegal C1`.  What IR C can do instead: the unpacked G' with each projection
+  column-split in its own blocks (`column_split`: q_a over q_lora, kv_a over the latent, the 8-wide rope projection
+  replicated: its axis is the INNER sum of the RoPE halves) passes check on three meshes -- per-component blocks exist
+  only when the components are separate ops, so packing and the column split exclude each other.
+- Extension X (proposed, not implemented): the **component digit** -- a digit on a direct-sum free axis of an einsum
+  cuts every component c_j into n blocks, block i = U_j (off_j + [i |c_j| / n, (i + 1) |c_j| / n)); C2 per component
+  (every |c_j| divisible by the digit product); C1 admits such axes.  Lowering is unchanged otherwise (boxes may hold
+  several intervals); by code reading of check._unevaluable (not run), check would accept a cut of the packed product's
+  `_pk` (its expression reads the packed weight by name, no Concat), but not of the member restricts (they address `_pk` by offset: NOTES_check limitation 3), which then
+  follow with token digits or replicated.  Alternative on the e-graph side: pack.py inherits INNER from the members'
+  axes, so the packed sum is non-inner and C1 stays as is (only the block math changes).
+- Growth with X (measured: space.splittable(..., sums=True) and the per-component power-of-two cap `space.cap`
+  (space.py:32-46), enumerated by count.py; full size): per op x_o -> x_o + s_o, s_o = its admissible direct-sum free
+  axes, skeletons N_sk(x_o + s_o, M) and signature entries sigma(x_o + s_o, M) (§2.1 closed forms; enumeration applies
+  the cap).  Ops that gain an axis: MLA the packed q_a / kv_a product (x 2 -> 3: skeletons 255 -> 1,857 flat, 723 ->
+  7,677 2-D; entries 25 -> 106, 105 -> 811), the k_pe projection (its RoPE-half sum), kv_b_proj (K-nope (+) V per
+  head); Llama the Q / K projections and the packed QKV product (head_dim is the direct sum of the RoPE halves) -- the
+  general rule also admits those head_dim columns.  Per case (results/egraph_v2/count_full_<mesh>_<group>.json,
+  `log10_signatures_sum`, `skeleton_vars_sum`):
+
+  | case | flat 8: log10 entries / skeletons | 2x4 (= 4x2): log10 entries / skeletons |
+  |---|---|---|
+  | C2 | 52.4 -> 53.8 / 30,754 -> 51,439 | 77.5 -> 79.3 / 161,953 -> 314,505 |
+  | C3 | 26.7 -> 26.7 / 10,534 -> 10,534 (gate / up: point components) | 38.6 / 39,472 unchanged |
+  | C4 | 79.2 -> 80.5 / 41,288 -> 61,973 | 116.1 -> 117.9 / 201,425 -> 353,977 |
+  | C5 | 99.0 -> 100.7 / 51,899 -> 60,390 | 142.1 -> 144.5 / 222,907 -> 269,333 |
+  | C6 | 125.8 -> 127.5 / 62,433 -> 70,924 | 180.7 -> 183.2 / 262,379 -> 308,805 |
+  | C7 | 138.6 -> 140.2 / 100,767 -> 115,830 | 205.4 -> 207.7 / 526,759 -> 638,719 |
+
+**(c) Derived residents: as is.**  `precomputed(case, choice)` (programs.py:282): every class with a producer reading a
+precomputed weight product (a resident class all of whose producers contract: catalog.through's rule) takes that
+producer, the product its resident.  On G' = through(absorbed): q~ = q_a' (W_UQ·W_UK) and the O projection
+O_lat (W_UV·W_O), both products residents (C5 `resident_E_000070`, `resident_E_000074`; C7 `..._E_000072`,
+`..._E_000077`).  Placement is the program's: where read (the TP head blocks under tpsp / tp, whole under agkv /
+dpattn) or by Program.params (block-sharded over heads; the readers that need more gather it).
+test_derived_residents: C5 tpsp[absorb], agkv[absorb], C7 tp[absorb]|tp, dpattn[absorb]|tp x {where read, heads-sharded}
+x three meshes = 24: check OK, inside the space, Plan.inputs holds both residents as placed, no op computes a product.
+
+**(d) Key-axis partials of multi-part score attentions: as is.**  A digit on the key axis leaves the online-softmax
+state partial; the merge rule folds it.  C5: ring[absorb] (key time digit shifted by the token digits, the latent and
+k_pe relayed, `chain`: folded on the device) and pass-Q[absorb] (query time digit shifted by key digits, q~ / q_pe
+relayed, `consumer`: partials moved to the query block's owner; no MLA pass-Q family in the catalog).  C7: `split_kv`
+(the cache's key axis over the last mesh dim, heads over the others; `consumer`: partials moved to the readers' head
+blocks and folded) on the absorbed attention and on the naive split-score one (`N_d94b7ad078f6260c` small), and the
+Mercury schedule on the absorbed decode attention (heads x key halves, the batch rows as the shifted loop, `chain`
+partial passing).  test_key_partials_prefill 3/3, test_key_partials_decode 6/6: check OK, partials merged (and moved
+where stated), inside the space.
+
+### 11.3 Task 2: MLA catalog coverage and the Mercury analogue
+
+test_mla_catalog_families (C5 / C6 / C7 x three meshes): every family x variant of `catalog.families`, naive and
+absorbed, as an IR C program, inside the generated space, lowered, check OK (tol 1e-9; observed <= 1.7e-14 over
+the 222 development lowerings in `logs/smoke_*.log`, `logs/forms_*.log`), op entries == space.op_entry.
+
+| case | families per mesh | `family` == name | differs only in the all-reduce implementation |
+|---|---|---|---|
+| C5 | 8 (5 naive + 3 absorbed) | 8 | 0 |
+| C6 | 40 (25 + 15) | 40 | 0 |
+| C7 | 8 (4 + 4) | 2 (dpattn\|dp, dpattn[absorb]\|dp) | 6 (every family with a `tp` part) |
+
+Why C7's six differ (pro6000 `logs/c7_tp_diff.log`, all 18 = 6 x 3 meshes): a decode TP row projection (o_proj,
+down_proj) leaves a partial that every device reads whole.  IR C's `consumer` merge folds each needed box once, at its
+first reader, and the other readers gather the values (reduce + broadcast: 28 moves for tp|tp on the flat mesh); the
+catalog's `_tp` fetches for all devices at once, so Builder.reduce sends every piece to every reader (direct all-reduce:
+112 moves).  The signature classifies the single-receiver reduce as `all-reduce` (signature.py:271: one completed box is
+"all identical") and the broadcast as an extra `all-gather`; its RS + AG recombination (signature.py:282) does not
+cover it.  The test asserts the exact difference: same op entries and shared loops, the catalog's moves a subset, every
+extra move an all-gather of a tensor both plans all-reduce over the same dims.  Two remedies: (i) common:
+recombine a reduce completed on one receiver + an all-gather from it over the same dims into all-reduce (the
+signature's own "implementation does not enter" rule); (ii) IR C: a third merge rule `every` (each reader folds every
+piece) -- growth: per op with a partial live output the rule count x 3/2, log10 families +0.8 (C3) to +4.9 (C7)
+(count.py `log10_families_every`; signatures unchanged).  Phase-1 Domino matched only because its chunked reduce
+completes several boxes on one device (reduce-scatter + all-gather, recombined).
+
+Mercury hybrid (test_mercury_hybrid_mla, 12/12): `program(case, mesh, MERCURY_HYBRID, choice)` on C5 / C6, naive and
+under G' = through(absorbed), three meshes: inside the space, check OK, no family, signature key == the reference
+generator's (`catalog.generate(..., MERCURY_HYBRID, choice=...)`).  On the absorbed form the head level no longer
+splits K / V (no head axis): the hoisted latent key half is replicated in each head group.  Decode (C7): the same
+program applies with the batch rows as the shifted loop (the decode attention's row axis is the batch), heads x key
+halves with partial passing; it passes check, no family, inside the space (test_key_partials_decode).  The reference
+generator has no valid decode plan: `_att_mercury` sizes the key halves by the token axis (catalog.py:375 with
+`self.S` from catalog.py:158) -- right for prefill (s_k = s), wrong for decode (token b = 8, keys k = 64 small) (code
+reading; not run).
+
+### 11.4 Task 3: space and complexity, C5-C7 next to C2-C4
+
+count.py now takes a group (`llama` C2-C4, `mla_prefill` C5-C6, `mla_decode` C7; per-op rows from the group's whole
+case) and reports every total twice: G' over the whole e-graph (alternatives as optional ops, +1 each as IR-0; residents
+as weight sources) and G' = the specification alone (`spec`).  The difference is the larger G''s share.  Formulas
+(§2.1, §6.1, unchanged): log10 #families = sum_o log10(F_o + [optional]) + sum_w log10 P_w; signatures sum_o
+log10(sigma_o + [optional]); skeleton-level MILP variables = sum_o S_o + sum_e L_p L_c + P + 2O + 1, rows = O + sum_e
+(L_p + L_c) + 2P + 2E + 2O (+ W x engines resource rows); factored and naive as §6.1.  Full size (DeepSeek-V3 widths,
+prefill 32K, decode batch 8 at an 8,192 cache; Llama 32K), new e-graph, run on pro6000 in 2:05 for all nine
+(group x mesh) jobs (`logs/count_full_<mesh>_<group>.log`).  2x4 and 4x2 give equal numbers except log10 signatures of
+C5 / C6 (+0.1 on 4x2: causal entries).
+
+| case | mesh | G' | O (optional) | E | log10 fam / sig | sum S_o (skeletons) | layouts | sum L_p L_c | P | skeleton-level vars / rows | factored vars / rows | naive vars / rows |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| C2 | flat | e-graph | 34 (8) | 62 | 163.6 / 52.4 | 30,754 | 1.47e6 | 5,956 | 482 | 37,261 / 2,317 | 2.94e6 / 37,092 | 1.04e8 / 110,984 |
+| C2 | flat | spec | 29 | 46 | 140.6 / 45.0 | 28,399 | 1.38e6 | 4,858 | 362 | 33,678 / 1,759 | 2.72e6 / 29,272 | 9.87e7 / 90,258 |
+| C3 | flat | e-graph | 19 (6) | 31 | 91.7 / 26.7 | 10,534 | 7.40e5 | 1,537 | 188 | 12,298 / 929 | 1.02e6 / 15,007 | 1.91e7 / 35,757 |
+| C3 | flat | spec | 15 | 22 | 71.3 / 20.5 | 7,911 | 5.58e5 | 999 | 128 | 9,069 / 637 | 7.30e5 / 9,872 | 1.35e7 / 23,513 |
+| C4 | flat | e-graph | 53 (14) | 93 | 255.3 / 79.2 | 41,288 | 2.21e6 | 7,577 | 690 | 49,662 / 3,298 | 3.96e6 / 52,279 | 1.23e8 / 147,249 |
+| C4 | flat | spec | 44 | 68 | 211.9 / 65.4 | 36,310 | 1.94e6 | 5,941 | 510 | 42,850 / 2,448 | 3.46e6 / 39,324 | 1.12e8 / 114,279 |
+| C5 | flat | e-graph | 74 (25) | 150 | 348.4 / 99.0 | 51,899 | 5.63e6 | 9,365 | 905 | 62,318 / 4,513 | 9.49e6 / 88,194 | 4.35e8 / 236,631 |
+| C5 | flat | spec | 55 | 80 | 240.2 / 67.8 | 19,787 | 1.38e6 | 3,168 | 474 | 23,540 / 2,219 | 2.00e6 / 27,436 | 4.31e7 / 65,997 |
+| C6 | flat | e-graph | 93 (31) | 181 | 440.2 / 125.8 | 62,433 | 6.37e6 | 10,986 | 1,113 | 74,719 / 5,494 | 1.05e7 / 103,381 | 4.54e8 / 272,896 |
+| C6 | flat | spec | 70 | 102 | 311.4 / 88.2 | 27,698 | 1.93e6 | 4,251 | 622 | 32,712 / 2,908 | 2.74e6 / 37,488 | 5.68e7 / 90,018 |
+| C7 | flat | e-graph | 100 (37) | 215 | 418.8 / 138.6 | 100,767 | 4.52e6 | 21,131 | 1,535 | 123,634 / 7,606 | 1.23e7 / 151,787 | 6.18e8 / 484,887 |
+| C7 | flat | spec | 72 | 108 | 268.3 / 89.3 | 33,613 | 9.03e5 | 5,847 | 672 | 40,277 / 3,195 | 2.18e6 / 39,566 | 8.73e7 / 110,753 |
+| C2 | 2-D | e-graph | 34 (8) | 62 | 186.4 / 77.5 | 161,953 | 1.14e7 | 41,274 | 482 | 203,778 / 4,058 | 2.33e7 / 95,868 | 2.04e9 / 510,792 |
+| C2 | 2-D | spec | 29 | 46 | 160.3 / 66.5 | 152,712 | 1.09e7 | 35,104 | 362 | 188,237 / 3,114 | 2.21e7 / 76,678 | 1.99e9 / 428,270 |
+| C3 | 2-D | e-graph | 19 (6) | 31 | 102.8 / 38.6 | 39,472 | 3.33e6 | 8,398 | 188 | 48,097 / 1,520 | 4.91e6 / 37,322 | 1.35e8 / 131,983 |
+| C3 | 2-D | spec | 15 | 22 | 79.8 / 29.6 | 29,625 | 2.50e6 | 5,408 | 128 | 35,192 / 1,030 | 3.48e6 / 24,367 | 9.10e7 / 86,369 |
+| C4 | 2-D | e-graph | 53 (14) | 93 | 289.2 / 116.1 | 201,425 | 1.47e7 | 50,092 | 690 | 252,314 / 5,646 | 2.83e7 / 133,534 | 2.18e9 / 644,219 |
+| C4 | 2-D | spec | 44 | 68 | 240.1 / 96.2 | 182,337 | 1.34e7 | 40,932 | 510 | 223,868 / 4,212 | 2.56e7 / 101,389 | 2.08e9 / 516,083 |
+| C5 | 2-D | e-graph | 74 (25) | 150 | 389.3 / 142.1 | 222,907 | 3.45e7 | 59,069 | 905 | 283,030 / 7,681 | 6.30e7 / 224,938 | 3.96e9 / 974,213 |
+| C5 | 2-D | spec | 55 | 80 | 267.5 / 98.3 | 70,375 | 6.07e6 | 16,618 | 474 | 87,578 / 3,437 | 9.91e6 / 64,782 | 3.05e8 / 232,739 |
+| C6 | 2-D | e-graph | 93 (31) | 181 | 492.1 / 180.7 | 262,379 | 3.78e7 | 67,887 | 1,113 | 331,566 / 9,269 | 6.80e7 / 262,604 | 4.10e9 / 1.11e6 |
+| C6 | 2-D | spec | 70 | 102 | 347.3 / 127.9 | 100,000 | 8.57e6 | 22,446 | 622 | 123,209 / 4,535 | 1.34e7 / 89,493 | 3.98e8 / 320,552 |
+| C7 | 2-D | e-graph | 100 (37) | 215 | 478.0 / 205.4 | 526,759 | 4.26e7 | 143,339 | 1,535 | 671,834 / 13,446 | 9.46e7 / 388,445 | 1.15e10 / 2.20e6 |
+| C7 | 2-D | spec | 72 | 108 | 307.1 / 134.5 | 145,163 | 5.70e6 | 34,036 | 672 | 180,016 / 5,105 | 1.29e7 / 96,050 | 1.41e9 / 448,135 |
+
+(Substitution check, C6 flat e-graph: 62,433 + 10,986 + 1,113 + 2·93 + 1 = 74,719 variables; 93 + 2,627 (sum_e (L_p +
+L_c), `rows_layout`) + 2·1,113 + 2·181 + 2·93 = 5,494 rows.)
+
+Objects to price per case are the columns sum S_o (skeletons: per slot and device a block shape, library table for
+contractions), layouts, sum L_p L_c (edge layout pairs: bytes per (src, dst) by box intersection), P (pipeline
+entries); the JSONs also hold aligned time-class pairs (`pairs_aligned`: C6 flat 4.14e6, C7 2-D 5.18e7) and naive
+full-time pairs (`pairs`: C7 2-D 1.06e10).
+
+The larger G', explicitly (e-graph / spec):
+- Llama (new e-graph: QKV and gate / up packings only, 9 alternatives on C4): C4 flat skeletons x1.14, skeleton-level
+  variables x1.16 (42,850 -> 49,662), log10 signatures +13.8.  Against phase 1 (old e-graph, 64 ops, 32 optional): C4
+  flat 97.5 -> 79.2 log10 signatures, 64,027 -> 49,662 variables, 4,464 -> 3,298 rows (§2.2, §6.1).
+- MLA: the alternatives are contractions over four or five non-inner axes (q_lora and the latent are splittable,
+  heads, tokens / cache): C5 flat skeletons x2.6 (19,787 -> 51,899), variables x2.6, rows x2.0, log10 signatures +31.2;
+  C6 x2.3 variables, +37.6; C7 x3.1 (40,277 -> 123,634), +49.3; on 2-D x3.2 (C5), x2.7 (C6), x3.7 (C7: 180,016 ->
+  671,834).  The 23 alternative ops of C6 hold 162,379 of its 262,379 2-D skeletons, led by q_a' (W_UQ·W_UK) and
+  O_lat (W_UV·W_O) (40,213 each); C7's 28 hold 381,596 of 526,759, led by the "whole-key absorption" W_UQ·W_UK·Kc
+  (x = 5, 137,565 = 26% of C7; the tree NOTES_egraph_v2 §8 item 1 says survives only on cut bytes)
+  (`results/egraph_v2/logs/alternatives_full_2x4.log`).
+- Against IR-0's anchor (Llama C4 32K flat, old e-graph: 17,588 variables, 84,370 rows): C's skeleton-level encoding is
+  2.8x the variables for C4 now (49,662), 4.2x for C6 (74,719), 7.0x for C7 (123,634) on flat; rows stay below
+  (3,298 / 5,494 / 7,606 core rows + resource rows).  Nonlinearity, big-M (2 indicator rows per pipeline entry: 2P =
+  2,226 on C6, 3,070 on C7), decomposability: as §6.2-6.3.
+
+### 11.5 What blocks / proposed fixes outside ir_c (not edited)
+
+1. common/signature.py:271, :282: a partial reduced into one receiver and then all-gathered from it over the same dims
+   reads as {all-reduce, all-gather}, not all-reduce (§11.3).  Fix: recombine it like reduce-scatter + all-gather.
+2. common/catalog.py:375: `_att_mercury` sizes key halves with the token axis (catalog.py:158), so it has no valid
+   decode plan.  Fix: `g.axes[R.key].size` for the key block.
+3. autokernel/mesh/pack.py:67-68: packed sums and components are INNER even when the members' axes are not, which
+   hides MLA's column split.  Fix: inherit INNER from the members' axes (then only IR C's block math needs the
+   component digit).
+4. common/check.py (NOTES_check limitation 3): a region cutting an axis a Restrict addresses by offset is unsupported,
+   so with the component digit the packed product's members could not take component blocks themselves.
+
+### 11.6 Tests
+
+`proto/ir_study/ir_c/test_egraph_v2.py`, 69 tests (small instance, README §5 env, `-n 8`):
+
+| test | what | count |
+|---|---|---|
+| test_mla_catalog_families[case-mesh] | §11.3 table | 9 |
+| test_mercury_hybrid_mla | C5 / C6 x naive / absorbed x 3 meshes | 12 |
+| test_absorbed_attention | (a) C5 tpsp[absorb], C7 tp[absorb]\|tp x 3 meshes | 6 |
+| test_packed_projection_split_on_its_shared_axis | (b) C2 / C3 x 3 meshes | 6 |
+| test_packed_direct_sum_split_is_illegal | (b) C5: Illegal C1, column_split passes | 3 |
+| test_derived_residents | (c) 4 programs x {where read, heads-sharded} x 3 meshes | 24 |
+| test_key_partials_prefill | (d) C5 ring[absorb], pass-Q[absorb] x 3 meshes | 3 |
+| test_key_partials_decode | (d) C7 split-KV x {absorbed, naive split-score} x 3 meshes (+ Mercury decode on absorbed) | 6 |
+
+```
+cd ~/aksolve/egraph-v2/ir_c/source && SRC=$PWD && PYTHONPATH=$SRC:$HOME/aksolve/pylib_dit:$HOME/aksolve/pylib_titan:$HOME/aksolve/pylib_tf \
+PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 AK_MACHINE=h100x8 OMP_NUM_THREADS=1 CUDA_VISIBLE_DEVICES= \
+~/ak_solve_env/bin/python -P -m pytest -n 8 -v -p no:cacheprovider proto/ir_study/ir_c/test_egraph_v2.py proto/ir_study/ir_c/test_ir_c.py
+python -P proto/ir_study/ir_c/count.py full {0|1|2} OUT.json {llama|mla_prefill|mla_decode}   # same env, one thread each
+```
+
+Result on the final code (sha256 of `ir_c/*.py` concatenated: a7814d4b1c59bb40, same locally and remote): `160 passed
+in 261.37s` (69 new + 91 phase-1; Python 3.11.14, pytest 9.2.0, xdist 3.8.0; `logs/final_tests.log`).
+
+### 11.7 Code and evidence
+
+Code changes (this directory only): programs.py 247 -> 323 lines (MLA blocks, G' / [absorb] in `program`, the e-graph
+v2 programs), space.py 286 -> 294 (`splittable(sums)`, `cap`, the cache key), count.py 151 -> 174 (groups, spec-only
+totals, extension counts), test_egraph_v2.py 207 (new); ir.py and lower.py unchanged; 1,682 lines in all.
+
+Evidence (`results/egraph_v2/`; remote originals `~/aksolve/egraph-v2/ir_c/{logs,results}`):
+- counts: `count_full_<mesh index>_<group>.json` (mesh index into cases.MESHES), logs `logs/count_full_*.log`;
+- tests: `logs/task0_baseline.log` (91 / 91 before any change), `logs/final_tests.log`;
+- C7 all-reduce difference: `logs/c7_tp_diff.log`; alternative ops by skeletons: `logs/alternatives_full_2x4.log`;
+- development runs (every MLA family and form, errors, families): `logs/smoke_*.log`, `logs/forms_*.log`; they predate
+  the space.contains cache fix (§11.1), so their `outside=` lists for C7 / C2 are that collision, not results;
+- structure dumps of C6 / C7 (ops, axes with flags and direct sums, alternatives, through(absorbed)):
+  `logs/explore_C6.log`, `logs/explore_C7.log` (development probes, kept remote: `~/aksolve/egraph-v2/ir_c/*.py`).
