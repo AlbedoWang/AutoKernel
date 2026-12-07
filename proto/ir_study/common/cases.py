@@ -1,14 +1,21 @@
-"""The cases of the IR study (README section 2): cuts of the HF Llama-3-8B prefill decoder layer traced alone.
+"""The cases of the IR study (README section 2): cuts of one decoder layer traced alone through the system registry
+(workloads/registry.workload, "ends": {}): the HF Llama-3-8B prefill layer (C2-C4) and the HF DeepSeek-V3 layer 0 (MLA
+attention, dense MLP) in a prefill (C5, C6) and in a fixed-position decode step over a full latent cache (C7).
 
 `g` is the graph search/problem.structure builds over the e-graph (mesh/extract.expand): every value is a class (the
 tensor name ops read), every e-node an op writing its class through its own output tensor; several producers of one
 class are alternatives.  A layer output bound to its class's producers (extract._bind_output_aliases: X1) names the
 class.
 
-The cut, by graph structure only.  The producer of the layer output reads the residual stream R and the branch that
-starts from R: R is the operand of that producer from which another of its operands is reachable.  C2 = every op R
-depends on (every alternative), C4 = every op the layer output depends on, C3 = C4 - C2.  A case's inputs are the
-classes its ops read and do not produce, parameters excepted; its outputs are R (C2) or the layer output (C3, C4).
+The cut, by graph structure only.  The residual stream R: among the layer outputs, the one whose producer reads an
+operand from which another of its operands is reachable (the residual sum and the branch that starts from it); R is
+that operand.  "above" = every op R depends on (every alternative), "whole" = every op some layer output depends on,
+"below" = whole - above.  A case's inputs are the classes its ops read and do not produce, parameters excepted; its
+outputs are R (above) or the layer outputs (below, whole).
+
+The I/O contract is the registry's: the axis its layouts shard the layer's inputs and outputs over (the sequence axis
+of the prefills; none for the decode step, whose hidden state and caches are replicated) is block-sharded over all
+devices in rank order on every boundary tensor holding it; any other boundary tensor is replicated.
 """
 from __future__ import annotations
 
@@ -20,10 +27,21 @@ from proto.ir_study.common.plan import Box
 
 MESHES = ((("u", 8),), (("a", 2), ("b", 4)), (("a", 4), ("b", 2)))
 WORLD = 8
-SEQ = "s"                       # workloads/registry.SEQ_AXIS: the sequence axis of the layer's inputs and output
-CONFIGS = {"small": dict(hidden_size=256, num_attention_heads=32, num_key_value_heads=8, intermediate_size=512,
-                         max_position_embeddings=256),
-           "full": dict(max_position_embeddings=32768)}
+SEQ = "s"                       # workloads/registry.SEQ_AXIS: the sequence axis of the prefill layers
+CASES = {"C2": ("llama_prefill", "above"), "C3": ("llama_prefill", "below"), "C4": ("llama_prefill", "whole"),
+         "C5": ("deepseek_v3_prefill", "above"), "C6": ("deepseek_v3_prefill", "whole"),
+         "C7": ("deepseek_v3_decode", "whole")}
+# small: the same upstream modules at reduced widths (head counts divisible by 8; the MLA latent, rope and head
+# dimensions scaled down); full: the models' dimensions, prefill 32768 tokens, decode batch 8 at an 8192-token cache
+_MLA = dict(hidden_size=256, num_attention_heads=32, num_key_value_heads=32, q_lora_rank=64, kv_lora_rank=32,
+            qk_rope_head_dim=16, qk_nope_head_dim=32, v_head_dim=32, intermediate_size=512)
+CONFIGS = {"llama_prefill": {"small": dict(hidden_size=256, num_attention_heads=32, num_key_value_heads=8,
+                                           intermediate_size=512, max_position_embeddings=256),
+                             "full": dict(max_position_embeddings=32768)},
+           "deepseek_v3_prefill": {"small": dict(_MLA, max_position_embeddings=256),
+                                   "full": dict(max_position_embeddings=32768)},
+           "deepseek_v3_decode": {"small": dict(_MLA, max_position_embeddings=64), "full": {}}}
+BATCH = {"llama_prefill": 1, "deepseek_v3_prefill": 1, "deepseek_v3_decode": 8}
 
 
 @dataclass(frozen=True, eq=False)
@@ -40,17 +58,19 @@ class Case:
     outputs: tuple
     params: tuple               # the parameters the ops read, and the resident parameters of the case's classes
     traced_names: dict          # boundary tensor -> the traced graph's tensor holding its value
+    model: str                  # the registry model traced
+    sharded: str | None         # the axis the registry's I/O contract shards (None: every boundary tensor replicated)
 
     def io(self, mesh):
-        """(inputs, outputs), tensor -> [(dev, Box)]: a boundary tensor holding the sequence axis block-sharded over all
-        devices in rank order, any other replicated"""
+        """(inputs, outputs), tensor -> [(dev, Box)]: a boundary tensor holding the contract axis block-sharded over it
+        on all devices in rank order, any other replicated"""
         world = math.prod(n for _, n in mesh)
 
         def place(t):
-            if SEQ not in leaves(self.g, t):
+            if self.sharded not in leaves(self.g, t):
                 return [(r, Box()) for r in range(world)]
-            n = self.g.axes[SEQ].size
-            return [(r, Box.of(**{SEQ: [(r * n // world, (r + 1) * n // world)]})) for r in range(world)]
+            n = self.g.axes[self.sharded].size
+            return [(r, Box.of(**{self.sharded: [(r * n // world, (r + 1) * n // world)]})) for r in range(world)]
         return {t: place(t) for t in self.inputs}, {t: place(t) for t in self.outputs}
 
 
@@ -60,12 +80,13 @@ def leaves(g, t):
 
 
 def case(name, size="small"):
-    g0, g = _layer(size)
+    model, part = CASES[name]
+    g0, g, sharded = _layer(model, size)
     class_of, producers = _classes(g)
     r = _residual(g, producers)
     above = _upstream(g, producers, r)[0]
-    whole = _upstream(g, producers, g.outputs[0])[0]
-    members = {"C2": above, "C3": whole - above, "C4": whole}[name]
+    whole = set().union(*(_upstream(g, producers, o)[0] for o in g.outputs))
+    members = {"above": above, "below": whole - above, "whole": whole}[part]
     ops = tuple(op.name for op in g.ops if op.name in members)
     made = {class_of[t]: None for n in ops for t in g.op_by_name(n).outputs}
     read = {t: None for n in ops for t in g.op_by_name(n).inputs}
@@ -77,21 +98,27 @@ def case(name, size="small"):
         if len(pick) == 1:
             choice[c] = pick[0]
     params = [t for t in read if t in g.params] + [ex.residents[c] for c in (*made, *read) if c in ex.residents]
-    outputs = (r,) if name == "C2" else tuple(g.outputs)
+    outputs = (r,) if part == "above" else tuple(g.outputs)
     inputs = tuple(t for t in read if t not in made and t not in g.params)
     traced_r = _residual(g0, _classes(g0)[1])
     return Case(name, size, g0, g, ops, alternatives, choice,
                 {t: class_of[t] for n in ops for t in g.op_by_name(n).outputs}, inputs, outputs,
-                tuple(dict.fromkeys(params)), {t: traced_r if t == r else t for t in (*inputs, *outputs)})
+                tuple(dict.fromkeys(params)), {t: traced_r if t == r else t for t in (*inputs, *outputs)},
+                model, sharded)
 
 
 @lru_cache(maxsize=None)
-def _layer(size):
+def _layer(model, size):
+    """(the traced layer, the extracted graph, the axis the registry's I/O layouts shard or None)"""
     from autokernel.search.problem import structure
     from autokernel.workloads.registry import workload
-    g0, kw = workload(dict(kind="torch", model="llama_prefill", L=1, batch=1, mesh=[WORLD], ends={},
-                           config=CONFIGS[size]))
-    return g0, structure(g0, kw["input_layouts"], kw["output_layouts"]).g
+    g0, kw = workload(dict(kind="torch", model=model, L=1, batch=BATCH[model], mesh=[WORLD], ends={},
+                           config=CONFIGS[model][size]))
+    layouts = (*kw["input_layouts"].values(), *kw["output_layouts"].values())
+    axes = {s.axis for lay in layouts for _, s in lay.per_unit if s.kind == "S"}
+    if len(axes) > 1:
+        raise ValueError(f"{model}: the I/O contract shards several axes {sorted(axes)}")
+    return g0, structure(g0, kw["input_layouts"], kw["output_layouts"]).g, next(iter(axes), None)
 
 
 def _classes(g):
@@ -124,8 +151,12 @@ def _upstream(g, producers, t):
 
 
 def _residual(g, producers):
-    """the operand of the layer output's producer from which another of its operands is reachable"""
-    top, = producers[g.outputs[0]]
-    reads = tuple(dict.fromkeys(g.op_by_name(top).inputs))
-    r, = (t for t in reads if any(u != t and t in _upstream(g, producers, u)[1] for u in reads))
+    """the operand of a layer output's producer from which another of its operands is reachable (one layer output
+    has such a producer)"""
+    found = []
+    for out in g.outputs:
+        top, = producers[out]
+        reads = tuple(dict.fromkeys(g.op_by_name(top).inputs))
+        found += [t for t in reads if any(u != t and t in _upstream(g, producers, u)[1] for u in reads)]
+    r, = found
     return r

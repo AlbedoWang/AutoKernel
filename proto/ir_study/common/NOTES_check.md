@@ -122,3 +122,39 @@ follow every query skipped, each step's partials merged per query chunk); tensor
 V1, wrong output placement -> V4, a partial over two non-sum contract axes -> unsupported, the ring with its partly
 masked diagonal blocks also skipped -> never complete (V2).  Not verified: the full-size instance is only traced and
 compared structurally, never executed.
+
+## MLA cases C5-C7 and the check additions (P3, 2026-12-06)
+
+Cases (cases.py): `CASES` maps a name to (registry model, part); `_layer(model, size)` traces through
+`registry.workload` (batch 1 for the prefills, 8 for the decode step) and also returns the axis the registry's I/O
+layouts shard (`Case.sharded`: "s" for the prefills, None for the decode step).  `io()` shards that axis on every
+boundary tensor holding it and replicates the rest (unchanged for C2-C4).  The residual cut looks at every layer output
+and requires exactly one whose producer reads R and a branch from it (C7: X1; the cache writes read no such pair).
+New fields: `Case.model`, `Case.sharded`.  Small configs: README section 2.
+
+| case | inputs | outputs | traced ops | extracted ops | classes made | with alternatives | params (resident) |
+|---|---|---|---|---|---|---|---|
+| C5 | X0, cos, sin | E_000073_352be78bf5 (traced `add59`) | 55 | 79 | 62 | 19 | 9 (0) |
+| C6 | X0, cos, sin | X1 | 70 | 104 | 80 | 26 | 14 (1) |
+| C7 | X0, Kcbefore_0, cos, sin, Vcbefore_0 | X1, Kc_0, Vc_0 | 72 | 106 | 81 | 27 | 15 (1) |
+
+(C7's parameters include `const0`, the cache slot, int64, a constant of the trace.)  Small and full instances have the
+same structure (test_mla `test_small_stands_for_full`).
+
+check.py:
+- Tolerance by numerics version: `TOL = {1: 1e-6, 2: 1e-9}`, `Report.tol` from `case.traced.numerics_version`.  v2
+  graphs hold no Cast (the trace drops intermediate storage casts), so the fp64 reference and the plan evaluate the same
+  expressions; observed errors on the MLA plans <= 7.7e-16.
+- The decode cache write (`scatter`, fn index_copy, in place, point): evaluated over any region of its iteration axes
+  as the state with the slot along its `dim` axis that the index names replaced by the source, on the region's global
+  positions (`_index_copy`, the semantics of runtime/lib._run_scatter).  The reference evaluates it the same way and
+  keeps the trace's constants (`g.meta["torch"]["consts"]`: the slot) instead of drawing them.  Any other op without an
+  expression stays "unsupported" (the reference raises for it).
+- Attention with two score parts: the e-graph's split-score alternatives (C2 N_b6e0..., C5 N_f57a...) need no change;
+  their partials over the key axis are held in the online-softmax contract `partial_contract` derives (max, sum, sum)
+  and fold as for the single-score attention (tested: ring and pass-Q on C2 and C5).
+- k = v (the absorbed form as classify._attention builds it: the latent at both the key and the value slot, one view):
+  `dict.fromkeys(op.inputs)` already reads it once; nothing else needed.  Not exercised (no such op in the current
+  e-graph).  One tensor read under two different views by one op stays unsupported (reported), as before.
+
+Validation: see NOTES_catalog.md section 8.

@@ -192,3 +192,112 @@ contraction reported), chunks 2 -> 4 (asynctp, domino on C2 / C3, asynctp|asynct
 (4) the Mercury plan on C2 / C4 x three meshes passes check and has no family; (5) the section 2 definitions read off
 the signatures of C2 (attention families) and C2 / C3 (tensor-parallel, sp, fsdp).  Not verified: the full-size
 instance (no plan generated), any cost.
+
+## 8. MLA families, structural roles, resident choices (P3, 2026-12-06)
+
+### 8.1 Roles (catalog.roles(case, choice=None), under G')
+
+| role | rule |
+|---|---|
+| stream | the case input whose leaf axes are those of the case's first output (the residual stream) |
+| hidden | the stream axis some computed op contracts |
+| seq (token axis) | the other stream axis: `s` in a prefill, the batch `b` in the decode step |
+| attention, key | the computed op with a key axis in its spec; that axis |
+| heads | the attention output's non-inner axes that its query input carries and it does not contract, stream axes excepted |
+| model (new field `Roles.model`) | non-inner axes some computed op contracts and only einsums reading a parameter (or a resident) contract: heads, the MLP inner axis; not the MLA latent rank or q-lora rank (an RMSNorm reduces them), not key / token / hidden |
+
+`_model_axes(R, g, op)` = the op's iteration axes in `R.model` (same signature as before).  K / V inputs: the
+attention's inputs whose view (rename applied) holds the key axis (also inputs that hold the key axis natively: the
+decode cache, the e-graph's split-score parts).  "Sequence-sharded" also splits the key axis of an op that iterates the
+sequence only as keys (the split-score alternatives' K parts).  Regression: every generator plan of C2-C4 (families x
+variants x meshes, test_catalog's knob variants, Mercury: 309 plans), the roles, the model axes and the GEMM kinds are
+identical to the base code (pro6000 `~/aksolve/egraph-v2/p3common/{dump_base,dump_new}.log`, compare output in the
+same run).
+
+### 8.2 Families (naive = the declared attention; definitions checked by test_mla on the signatures)
+
+| family | case | definition |
+|---|---|---|
+| `tpsp` | C5 | TP over heads, the latent replicated: ops with a head axis split over heads, every other op sequence-sharded; the column projections' inputs (the normed query latent, the KV latent) and the rotated k_pe all-gathered; o_proj's partial reduce-scattered (Llama's tpsp rule with the model axes above) |
+| `ulysses` | C5 | as Llama: all-to-all of Q, K, V (per head, naive) and of the output |
+| `agkv` | C5 | as Llama: per-head K / V all-gathered |
+| `ring` | C5 | as Llama: per-head K / V rotate |
+| `aglatent` | C5 | the latent all-gathered, K / V recomputed locally: the ops with a head axis whose outputs reach the attention only through K / V (kv_b_proj, its K / V restricts, the K concat) computed replicated over every key; the attention over the device's query block; only the latent and k_pe move |
+| `A\|M` | C6 | A in the five above x M in sp, fsdp, tpsp, asynctp, domino (25) |
+| `tp` (attention part) | C7 | TP without token sharding: ops with a head axis split over heads, every other op replicated (the cache writes too: the caches never move); o_proj's partial all-reduced |
+| `dpattn` (attention part) | C7 | every op batch-parallel except the ops writing a case output (the cache writes), computed replicated from their all-gathered sources (the new latent and k_pe rows), so the caches stay replicated as the contract states |
+| `tp` / `dp` (MLP part) | C7 | TP with all-reduce / batch-parallel with X1 all-gathered at the end |
+| `A\|M` | C7 | {tp, dpattn} x {tp, dp} (4) |
+
+Counts per mesh: C5 5, C6 25, C7 4 (the same on the three meshes).  `generate` now ends every plan by fetching each case
+output to its contract (a no-op for C2-C4: the 309 plans above are unchanged; it all-gathers X1 after a `dp` MLP).
+
+Absorbed families (`<family>[absorb]`; prefill: tpsp, agkv, ring; decode: tp, dpattn, and their C6 / C7 products):
+the same generators under G' = `through(case, absorbed(case))`.  `absorbed(case)`: an op with a key axis, other than the
+specification's attention, none of whose K / V inputs carries a head axis (k = v = the latent).  `through(case, op)`:
+case.choice, except every class one of whose producers depends on `op` takes the first such producer (case order).
+With the absorbed attention, agkv all-gathers the latent and k_pe, ring rotates them, tpsp splits heads with the latent
+replicated: the "AG / ring over the latent" and "absorbed TP" families.  Today `absorbed` finds nothing (the current
+e-graph has no absorbed alternative: test_mla `test_absorbed_families` skips 9 cases with that reason) and
+`generate(..., "x[absorb]")` raises ValueError; families() lists them only when present.  Unverified until the new
+e-graph lands: these generators, and whether the new absorbed op has the shape assumed above (inputs q, latent, latent,
+q_pe, k_pe with one view of the latent).
+
+Family plus rewrite: `generate(case, mesh, name, choice=...)` runs a family under another G' (family() returns None:
+op names are part of the signature), e.g. the ring and pass-Q over the split-score attention.
+
+### 8.3 Mercury analogue on MLA
+
+The control stays Llama's (C2 / C4).  On MLA the same schedule applies to the naive form unchanged (heads over 4 blocks x
+key halves with partial passing): on C5 / C6 x three meshes it passes check (error <= 6.8e-16) and has no family
+(pro6000 `~/aksolve/egraph-v2/p3common/stats.log`).  On the absorbed form the head level no longer splits K / V (they
+have no head axis): the analogue is head blocks over q with the latent replicated in a head group x the shifted
+key-half CP over the latent; generatable once the absorbed alternative exists.  On the decode step (one query token)
+there is no query loop to shift; the closest analogue is a split over the cache with partial passing (flash-decoding),
+not a catalog family.
+
+### 8.4 Resident choices (builders.py, signature.py)
+
+A class G' takes as its resident parameter is an input: `Builder.place(resident_param, ...)` records Plan.inputs under
+the parameter and holds the piece as the class; a resident nobody placed starts where it is read (`fetch` places each
+reader's box on the reader, under the parameter's name).  Placing the class name itself (IR C's place_params, which
+then renames Plan.inputs) behaves as before.  The signature replay holds a chosen resident's input pieces as its class.
+`catalog._computed` / `roles` accept a resident choice.  Negative control: with the base builders.py the 15 resident
+tests fail (`ValueError: ... no partial pieces holding all of it to reduce`).  IR-side: IR A (`ir_a/ir.py`
+`computed`, op_by_name of the choice) and IR D (`ir_d/lower.py` `computed`) still call op_by_name on a resident choice
+(KeyError before the Builder is reached); IR B and IR E skip non-op choices and now get the resident placed by the
+Builder (not run with a resident G': no such program exists in B / E).  IR C unchanged (its resident test passes).
+
+### 8.5 plan.py: insufficient for MLA (proposed fix only; plan.py unchanged)
+
+- In-place writes.  The cache write is in place (spec inplace), but a plan has no aliasing: V3 counts the cache before
+  and after the write as two full buffers on every device holding both (C7: Kcbefore_0 and Kc_0, Vcbefore_0 and Vc_0),
+  overstating peak memory by one cache.  Fix: an optional per-op output alias (the output reuses input 0's storage;
+  the input's piece ends at that Compute), used by V3 only.
+
+### 8.6 Validation (pro6000, CPU)
+
+Source: the worktree (prototype/egraph-v2-common, base 5264b4c, the changes of this section in proto/ir_study/common
+and README section 2) rsynced to `~/aksolve/egraph-v2/p3common/source`.
+
+```
+cd ~/aksolve/egraph-v2/p3common/source && SRC=$PWD && \
+PYTHONPATH=$SRC:$HOME/aksolve/pylib_dit:$HOME/aksolve/pylib_titan:$HOME/aksolve/pylib_tf PYTHONDONTWRITEBYTECODE=1 \
+PYTHONHASHSEED=0 AK_MACHINE=h100x8 OMP_NUM_THREADS=1 CUDA_VISIBLE_DEVICES= ~/ak_solve_env/bin/python -P -m pytest -n 8 \
+-v -p no:cacheprovider -rs proto/ir_study/common/test_check.py proto/ir_study/common/test_catalog.py \
+proto/ir_study/common/test_mla.py
+```
+
+Python 3.11.14, numpy 2.4.6, torch 2.15.0+cpu, transformers 5.22.2.  Result: `139 passed, 9 skipped in 207.82s`
+(test_check 18 / 18 and test_catalog 69 / 69, unchanged; test_mla 52 passed, 9 skipped: the absorbed families).  Log:
+pro6000 `~/aksolve/egraph-v2/p3common/final_tests.log`.  Base (7391ee1, before these changes): the same two old
+files `87 passed in 154.82s` (`base_tests.log`).  IR prototypes against the new common layer: IR A 41 / 41
+(`ir_a.log`), IR C catalog / Mercury / resident-rewrite tests 18 / 18 (`ir_c_subset.log`); B, D, E not rerun.
+
+test_mla: small = full structure (C5-C7); one-device plans under v2 (tol 1e-9); C7's contract replicated; the cache
+writes split over the key axis on 8 devices (only the last block holds the slot) then gathered; ring and pass-Q over the
+split-score attention on C2 / C5 (key-axis partials merged on the device and at the query owner; no family); resident
+choices placed where read (C3 sp / tpsp, C7 tp|tp / dpattn|dp, three meshes) and placed by name block-sharded then
+all-gathered (C3); every MLA family's plan passes check and is its own family, signatures distinct (C5-C7 x three
+meshes); roles; the section 8.2 definitions read off the signatures (C5, C7).  Not verified: the absorbed families, the
+full-size instances beyond structure, any cost.

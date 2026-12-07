@@ -6,18 +6,24 @@ catalog family whose set holds the plan's signature, or None (a candidate new pa
 family: it is the positive control (NOTES_catalog.md section 3).
 
 Generators state where and when work runs; builders.Builder derives the direct moves (gathers, reductions), and ring
-patterns write their forwarding and partial passing out.  Ops play roles derived from the graph, not from names: the
-attention op (kind attention), its head axes (the non-inner axes of its output other than the query and key axes, major
-first), the sequence axis (registry.SEQ_AXIS), the hidden axis (the other axis of the block's sequence input), and an op's
-model axes (its non-inner iteration axes other than those three: heads or the MLP's inner axis), which tensor parallelism
-splits.  The layer splits into an attention block and an MLP block at the first tensor after the attention that alone
-separates the rest of the graph from the inputs.
+patterns write their forwarding and partial passing out.  Ops play roles derived from the graph under G', not from
+names: the stream (the case input with the leaf axes of its first output: the residual stream), the hidden axis (the
+stream axis some op contracts), the token axis `seq` (the other stream axis: the sequence of a prefill, the batch of a
+decode step), the attention op (an op with a key axis), its key axis, its head axes (the non-inner axes of its output
+that its query carries and it does not contract, stream axes excepted, major first), and the model axes tensor
+parallelism splits (non-inner axes that some op contracts and only einsums reading a parameter do: heads, the MLP's
+inner axis; not a latent rank a norm reduces).  The layer splits into an attention block and an MLP block at the first
+tensor after the attention that alone separates the rest of the graph from the inputs.
+
+Families per model (NOTES_catalog.md section 2): the Llama prefill families; on the DeepSeek-V3 (MLA) prefill the TP,
+Ulysses, all-gather-KV, ring and latent all-gather families on the naive (declared) attention; on its decode step TP and
+DP attention x TP and DP MLP.  `<family>[absorb]` is the family with G' through the absorbed attention (k = v = the
+latent, K / V without a head axis), cataloged only when the e-graph has that alternative.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
 
-from autokernel.workloads.registry import SEQ_AXIS
 from proto.ir_study.common.builders import (Builder, block, chunk_of, coverage, make_box, masked, merge_ivs, project,
                                             split)
 from proto.ir_study.common.cases import leaves
@@ -26,6 +32,11 @@ from proto.ir_study.common.signature import signature
 ATTENTION_FAMILIES = ("ulysses", "ring", "agkv", "passq", "usp")      # with every other op sequence-sharded
 TP_FAMILIES = ("tpsp", "asynctp", "domino")
 MLP_FAMILIES = ("sp", "fsdp") + TP_FAMILIES
+MLA_FAMILIES = ("tpsp", "ulysses", "agkv", "ring", "aglatent")        # MLA prefill attention block, naive attention
+DECODE_FAMILIES = ("tp", "dpattn")                                    # decode attention block
+DECODE_MLP_FAMILIES = ("tp", "dp")
+ABSORBED = {"deepseek_v3_prefill": ("tpsp", "agkv", "ring"), "deepseek_v3_decode": ("tp", "dpattn")}
+ABSORB = "[absorb]"
 MERCURY_HYBRID = "mercury"
 
 
@@ -40,19 +51,26 @@ class Roles:
     key: str | None
     hidden: str
     heads: tuple
+    model: frozenset      # the axes tensor parallelism splits
 
 
-def _computed(case):
-    """the ops case.choice computes to produce the case outputs, in case order"""
+def _computed(case, choice):
+    """the ops G' (`choice`: class -> op or resident parameter) computes to produce the case outputs, in case order"""
     need, seen, keep = list(case.outputs), set(), set()
     while need:
         t = need.pop()
-        if t in seen or t not in case.choice:
+        if t in seen or choice.get(t) not in case.ops:
             continue
         seen.add(t)
-        keep.add(case.choice[t])
-        need.extend(case.g.op_by_name(case.choice[t]).inputs)
+        keep.add(choice[t])
+        need.extend(case.g.op_by_name(choice[t]).inputs)
     return tuple(o for o in case.ops if o in keep)
+
+
+def _view(g, op, t):
+    """op's names of t's leaf axes (op.spec["rename"])"""
+    ren = op.spec.get("rename", {}).get(t, {})
+    return tuple(ren.get(a, a) for a in leaves(g, t))
 
 
 def _made(case, op):
@@ -82,26 +100,39 @@ def _blocks(case, ops, attention):
     return ops, ()
 
 
-def roles(case):
+def roles(case, choice=None):
+    """the roles under G' = case.choice overridden by `choice`"""
     g = case.g
-    choice = {c: n for c, n in case.choice.items() if len(case.alternatives.get(c, ())) > 1}
-    ops = _computed(case)
-    att = [o for o in ops if g.op_by_name(o).kind == "attention"]
+    pick = {**case.choice, **(choice or {})}
+    choice = {c: n for c, n in pick.items() if len(case.alternatives.get(c, ())) > 1 or n not in case.ops}
+    ops = _computed(case, pick)
+    out0 = set(leaves(g, case.outputs[0]))
+    stream = leaves(g, next(t for t in case.inputs if set(leaves(g, t)) == out0))
+    static = set(case.params) | {c for c, n in choice.items() if n not in case.ops}
+    by = {}                                     # axis -> whether each op contracting it is an einsum reading a weight
+    for n in ops:
+        o = g.op_by_name(n)
+        for a in o.contract_axes:
+            by.setdefault(a, set()).add(o.kind == "einsum" and any(t in static for t in o.inputs))
+    hidden, = [a for a in stream if a in by]
+    seq, = [a for a in stream if a != hidden]
+    model = frozenset(a for a, w in by.items() if w == {True} and not g.axes[a].has("inner"))
+    att = [n for n in ops if g.op_by_name(n).spec.get("key_axis")]
     attention = att[0] if att else None
-    key = g.op_by_name(attention).spec.get("key_axis") if attention else None
-    seq_in = next(t for t in case.inputs if SEQ_AXIS in leaves(g, t))
-    hidden, = [a for a in leaves(g, seq_in) if a != SEQ_AXIS]
-    heads = ()
+    key, heads = None, ()
     if attention:
-        out = g.op_by_name(attention).outputs[0]
-        heads = tuple(a for a in leaves(g, out) if a not in (SEQ_AXIS, key) and not g.axes[a].has("inner"))
+        o = g.op_by_name(attention)
+        key = o.spec["key_axis"]
+        q = _view(g, o, o.inputs[0])
+        heads = tuple(a for a in leaves(g, o.outputs[0]) if a in q and a not in o.contract_axes and a not in stream
+                      and not g.axes[a].has("inner"))
     attn, mlp = _blocks(case, ops, attention)
-    return Roles(choice, attn, mlp, attention, SEQ_AXIS, key, hidden, heads)
+    return Roles(choice, attn, mlp, attention, seq, key, hidden, heads, model)
 
 
 def _model_axes(R, g, op):
     o = g.op_by_name(op)
-    axes = [a for a in o.iter_axes if not g.axes[a].has("inner") and a not in (R.seq, R.key, R.hidden)]
+    axes = [a for a in o.iter_axes if a in R.model]
     return sorted(axes, key=lambda a: (R.heads.index(a) if a in R.heads else len(R.heads), o.iter_axes.index(a)))
 
 
@@ -122,12 +153,18 @@ class _Ctx:
         self.b, self.R, self.g = b, R, b.g
         self.W = b.mesh.world
         self.S = self.g.axes[R.seq].size
+        o = self.g.op_by_name(R.attention) if R.attention else None
+        renamed = o is not None and any(ren.get(R.seq) == R.key for ren in o.spec.get("rename", {}).values())
+        self.alias = R.key if renamed else None      # the key axis when the attention reads the sequence as keys
 
     def blk(self, dev, zigzag=False):
         return block(dev, self.W, self.S, zigzag)
 
     def sp(self, op, dev, zigzag=False):
-        return {self.R.seq: self.blk(dev, zigzag)} if self.R.seq in self.g.op_by_name(op).iter_axes else {}
+        """sequence-sharded: the token axis split, or the key axis of an op that iterates the sequence only as keys"""
+        axes = self.g.op_by_name(op).iter_axes
+        a = self.R.seq if self.R.seq in axes else self.alias if self.alias in axes else None
+        return {a: self.blk(dev, zigzag)} if a else {}
 
     def heads(self, i, n):
         return split([(a, self.g.axes[a].size) for a in self.R.heads], i, n)
@@ -169,7 +206,20 @@ class _Ctx:
 # ----------------------------------------------------------------------------------------------- attention
 def _kv_inputs(c):
     o = c.g.op_by_name(c.R.attention)
-    return [t for t in dict.fromkeys(o.inputs) if c.R.key in set(o.spec.get("rename", {}).get(t, {}).values())]
+    return [t for t in dict.fromkeys(o.inputs) if c.R.key in _view(c.g, o, t)]
+
+
+def _kv_side(c, ops):
+    """the ops of `ops` carrying a head axis whose outputs reach the attention only through its key / value inputs
+    (the per-head K / V computation from the latent)"""
+    g, R, kv = c.g, c.R, set(_kv_inputs(c))
+    side = set()
+    for x in reversed(ops):
+        made = _made(c.b.case, x)
+        uses = [(y, t) for y in ops for t in g.op_by_name(y).inputs if t in made]
+        if x != R.attention and uses and all(y in side or y == R.attention and t in kv for y, t in uses):
+            side.add(x)
+    return {x for x in side if set(R.heads) & set(g.op_by_name(x).iter_axes)}
 
 
 def _start(c, region):
@@ -336,13 +386,16 @@ def _att_mercury(c, **_):
 
 
 _ATTENTION = dict(ulysses=_att_ulysses, ring=_att_ring, agkv=_att_agkv, passq=_att_passq, usp=_att_usp,
-                  mercury=_att_mercury)
+                  mercury=_att_mercury, aglatent=_att_agkv)
 
 
 def _attention_block(c, ops, kind, fsdp=False, zigzag=False, **knobs):
-    """every op but the attention sequence-sharded (zigzag: in zigzag order, the block output back to block order)"""
+    """every op but the attention sequence-sharded (zigzag: in zigzag order, the block output back to block order);
+    aglatent: the per-head K / V ops computed replicated over every key from the gathered latent"""
+    side = _kv_side(c, ops) if kind == "aglatent" else set()
+
     def region(op, dev):
-        return c.sp(op, dev, zigzag)
+        return {} if op in side else c.sp(op, dev, zigzag)
     c.place_weights(ops, region, fsdp)
     i = ops.index(c.R.attention)
     c.spmd(ops[:i], region)
@@ -417,13 +470,33 @@ def _sp_block(c, ops, fsdp=False, **_):
     c.spmd(ops, c.sp)
 
 
-_TP = dict(tpsp=_tpsp, asynctp=_asynctp, domino=_domino)
+def _tp(c, ops, **_):
+    """TP without token sharding: ops with model axes split over them, every other op replicated; a row projection's
+    partial all-reduced into its replicated reader"""
+    def region(op, dev):
+        return c.tp(op, dev, sp=False)
+    c.place_weights(ops, region, False)
+    c.spmd(ops, region)
+
+
+def _dp_attention(c, ops, **_):
+    """every op token-sharded (a decode step: batch-parallel attention) except the ops writing a case output the
+    contract holds replicated (the cache writes), computed replicated from their gathered inputs"""
+    outs = set(c.b.case.outputs)
+
+    def region(op, dev):
+        return {} if _made(c.b.case, op) & outs else c.sp(op, dev)
+    c.place_weights(ops, region, False)
+    c.spmd(ops, region)
+
+
+_TP = dict(tpsp=_tpsp, asynctp=_asynctp, domino=_domino, tp=_tp, dpattn=_dp_attention)
 
 
 def _run(c, ops, name, knobs):
     if name in _TP:
         _TP[name](c, ops, **knobs)
-    elif name in ("sp", "fsdp"):
+    elif name in ("sp", "fsdp", "dp"):
         _sp_block(c, ops, fsdp=name == "fsdp")
     else:
         fsdp, _, kind = name.rpartition("+")
@@ -434,30 +507,73 @@ def _run(c, ops, name, knobs):
 def families(case, mesh):
     """family name -> the generator knobs of each signature in its set (several only for USP: the head dim)"""
     R = roles(case)
-    two_d = len(mesh) == 2
+    decode = case.model == "deepseek_v3_decode"
     attn = {}
-    for a in ATTENTION_FAMILIES:
-        if a == "usp" and not two_d:
-            continue
-        variants = [dict(head_dim=u) for u, _ in mesh] if a == "usp" else [{}]
-        attn[a] = attn["fsdp+" + a] = variants
-    attn.update({t: [{}] for t in TP_FAMILIES})
-    mlp = {m: [{}] for m in MLP_FAMILIES}
+    if case.model == "llama_prefill":
+        for a in ATTENTION_FAMILIES:
+            if a == "usp" and len(mesh) != 2:
+                continue
+            variants = [dict(head_dim=u) for u, _ in mesh] if a == "usp" else [{}]
+            attn[a] = attn["fsdp+" + a] = variants
+        attn.update({t: [{}] for t in TP_FAMILIES})
+    else:
+        attn = {a: [{}] for a in (DECODE_FAMILIES if decode else MLA_FAMILIES)}
+    if absorbed(case) is not None:
+        attn.update({a + ABSORB: [{}] for a in ABSORBED[case.model]})
+    mlp = {m: [{}] for m in (DECODE_MLP_FAMILIES if decode else MLP_FAMILIES)}
     if not R.mlp:
         return attn
     if not R.attn:
         return mlp
     out = {f"{a}|{m}": [dict(**va, **vm) for va in attn[a] for vm in mlp[m]] for a in attn for m in mlp}
-    out["domino-layer"] = [{}]
+    if case.model == "llama_prefill":
+        out["domino-layer"] = [{}]
     return out
 
 
-def generate(case, mesh, name, **knobs):
-    """the instance plan of family `name` (or MERCURY_HYBRID) on `case` and `mesh`.  Knobs: zigzag, carried (ring
-    family: one kernel carrying the state across the ring steps), chunks (asynctp, domino), head_dim (usp)."""
+def absorbed(case):
+    """the absorbed attention among the case's ops, or None: an op with a key axis, other than the specification's
+    attention, none of whose key / value inputs carries a head axis of the specification's attention (k = v = the
+    latent: the absorbed MLA form)"""
+    g, R = case.g, roles(case)
+    for n in case.ops:
+        o = g.op_by_name(n)
+        key = o.spec.get("key_axis")
+        if key and n != R.attention:
+            kv = [t for t in dict.fromkeys(o.inputs) if key in _view(g, o, t)]
+            if kv and not any(set(R.heads) & set(_view(g, o, t)) for t in kv):
+                return n
+    return None
+
+
+def through(case, target):
+    """G' computing op `target`: case.choice, except that every class one of whose producers depends on `target`
+    (through any alternative) takes the first such producer in case order"""
+    g, dep, pick = case.g, set(), {}
+    for n in case.ops:                                      # topological order
+        o = g.op_by_name(n)
+        if n == target or any(p in dep for t in o.inputs for p in case.alternatives.get(t, ())):
+            dep.add(n)
+            for out in o.outputs:
+                pick.setdefault(case.class_of[out], n)
+    return {**case.choice, **pick}
+
+
+def generate(case, mesh, name, choice=None, **knobs):
+    """the instance plan of family `name` (or MERCURY_HYBRID) on `case` and `mesh`, under G' = case.choice
+    overridden by `choice` (a family plus a rewrite when it differs).  `name` with ABSORB: G' through the absorbed
+    attention.  Knobs: zigzag, carried (ring family: one kernel carrying the state across the ring steps), chunks
+    (asynctp, domino), head_dim (usp).  Every case output ends where the contract holds it."""
     mesh = tuple(tuple(d) for d in mesh)
-    R = roles(case)
-    b = Builder(case, mesh, name, R.choice)
+    full = name
+    if ABSORB in name:
+        att = absorbed(case)
+        if att is None:
+            raise ValueError(f"{case.name}: the e-graph has no absorbed attention (an attention alternative whose "
+                             f"key / value inputs carry no head axis)")
+        choice, name = {**through(case, att), **(choice or {})}, name.replace(ABSORB, "")
+    R = roles(case, choice)
+    b = Builder(case, mesh, full, R.choice)
     c = _Ctx(b, R)
     if name == "domino-layer":
         _domino(c, R.attn + R.mlp, **knobs)
@@ -475,6 +591,8 @@ def generate(case, mesh, name, **knobs):
         if k:
             b.barrier()
         _run(c, ops, part, knobs)
+    for t, places in case.io(mesh)[1].items():
+        b.fetch(t, dict(places))
     return b.plan
 
 

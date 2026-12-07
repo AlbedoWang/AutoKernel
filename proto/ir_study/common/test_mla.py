@@ -1,0 +1,279 @@
+"""The DeepSeek-V3 (MLA) cases C5-C7 on the small instance (the structure test also builds the full one): cases.py,
+check.py under numerics v2 (tolerance 1e-9 against the fp64 reference), the decode step's cache write, the split-score
+attention's key-axis partials, resident-choice lowering through builders.Builder, and the MLA families of catalog.py
+(every generator's plan passes check and is its own family; the definitions of NOTES_catalog.md read off the
+signatures).  Families on the absorbed attention are skipped until the e-graph has that alternative."""
+import pytest
+
+from proto.ir_study.common import catalog as C
+from proto.ir_study.common.builders import Builder, block, make_box
+from proto.ir_study.common.cases import MESHES, case, leaves
+from proto.ir_study.common.check import TOL, check
+from proto.ir_study.common.plan import Merge, Move
+from proto.ir_study.common.signature import signature
+from proto.ir_study.common.test_check import _form, _one_device
+
+MLA = ("C5", "C6", "C7")
+GRID = [(c, m) for c in MLA for m in MESHES]
+NO_ABSORB = "the e-graph has no absorbed attention alternative yet (the e-graph replacement is not merged)"
+
+
+def _read_params(cs, ops):
+    return list(dict.fromkeys(t for op in ops for t in cs.g.op_by_name(op).inputs if t in cs.params))
+
+
+def _ok(cs, plan, name):
+    r = check(cs, plan)
+    f = C.family(cs, plan)
+    return [] if r.ok and f == name else [(name, f, r.error, {k: v[:2] for k, v in r.violations.items()})]
+
+
+@pytest.mark.parametrize("name", MLA)
+def test_small_stands_for_full(name):
+    assert _form(case(name)) == _form(case(name, "full"))
+
+
+@pytest.mark.parametrize("name", MLA)
+def test_one_device_under_numerics_v2(name):
+    cs = case(name)
+    rep = check(cs, _one_device(cs))
+    assert cs.traced.numerics_version == 2 and rep.tol == TOL[2]
+    assert rep.ok, rep
+
+
+def test_decode_contract_is_replicated():
+    """C7: the registry's decode contract -- hidden state and caches replicated in and out"""
+    cs = case("C7")
+    ins, outs = cs.io(MESHES[0])
+    assert cs.sharded is None and set(outs) == {"X1", "Kc_0", "Vc_0"}
+    assert all(not b.ranges for ps in (*ins.values(), *outs.values()) for _, b in ps)
+
+
+def test_decode_cache_write_split_over_keys():
+    """C7 on the flat mesh: every op replicated except the cache writes (point index_copy at the cache's last slot),
+    each device writing its block of the key axis (only the last block holds the slot); the written caches are
+    gathered where the rest of the layer and the contract need them"""
+    cs = case("C7")
+    g, mesh = cs.g, MESHES[0]
+    R = C.roles(cs)
+    b = Builder(cs, mesh, "cache write over keys", R.choice)
+    writes = [op for op in R.attn + R.mlp if g.op_by_name(op).kind == "scatter"]
+    assert len(writes) == 2
+    for w in _read_params(cs, R.attn + R.mlp):
+        for d in b.devices:
+            b.place(w, d, make_box(g, {}))
+    for op in R.attn + R.mlp:
+        for d in b.devices:
+            b.compute(d, op, {R.key: block(d, 8, g.axes[R.key].size)} if op in writes else {})
+    for t, places in cs.io(mesh)[1].items():
+        b.fetch(t, dict(places))
+    rep = check(cs, b.plan)
+    assert rep.ok, rep
+
+
+def _split_score(cs):
+    """the attention alternative with several score parts (spec score_parts) of the specification's attention"""
+    R = C.roles(cs)
+    out = cs.class_of[cs.g.op_by_name(R.attention).outputs[0]]
+    split, = (n for n in cs.alternatives[out] if cs.g.op_by_name(n).spec.get("score_parts"))
+    return split
+
+
+@pytest.mark.parametrize("cn", ["C2", "C5"])
+@pytest.mark.parametrize("name", ["ring", "passq"])
+def test_split_score_attention_key_partials(cn, name):
+    """G' through the attention with two score parts (nope / rope, or the rotary halves): its partials over the key
+    axis folded by the online-softmax contract (ring: merged on the device; pass-Q: moved to the query owner and
+    merged there); a family plus a rewrite, so no family"""
+    cs = case(cn)
+    split = _split_score(cs)
+    plan = C.generate(cs, MESHES[0], name, choice=C.through(cs, split))
+    made = {cs.class_of[t] for t in cs.g.op_by_name(split).outputs}
+    assert any(t.op == split for t in plan.tasks if hasattr(t, "op"))
+    assert any(isinstance(t, Merge) and t.tensor in made for t in plan.tasks)
+    assert name == "ring" or any(isinstance(t, Move) and t.coverage is not None and t.tensor in made
+                                 for t in plan.tasks)
+    rep = check(cs, plan)
+    assert rep.ok, rep
+    assert C.family(cs, plan) is None
+
+
+def _packed(cs):
+    """(an einsum the specification does not compute reading a class that has a resident parameter, that class)"""
+    g, res, R = cs.g, cs.g.extraction.residents, C.roles(cs)
+    for n in cs.ops:
+        o = g.op_by_name(n)
+        hit = [t for t in o.inputs if t in res]
+        if o.kind == "einsum" and hit and n not in R.attn + R.mlp:
+            return n, hit[0]
+    raise AssertionError("no einsum alternative reads a resident class")
+
+
+@pytest.mark.parametrize("cn,name", [("C3", "sp"), ("C3", "tpsp"), ("C7", "tp|tp"), ("C7", "dpattn|dp")])
+@pytest.mark.parametrize("mesh", MESHES)
+def test_resident_choice_starts_where_read(cn, name, mesh):
+    """G' through the packed gate / up projection with its packed weight taken as the resident parameter: the generator
+    places nothing for it, the Builder places the resident where it is read (Plan.inputs names the parameter); no op
+    computes the packed weight"""
+    cs = case(cn)
+    op, cls = _packed(cs)
+    w = cs.g.extraction.residents[cls]
+    plan = C.generate(cs, mesh, name, choice={**C.through(cs, op), cls: w})
+    computes = [t.op for t in plan.tasks if hasattr(t, "op")]
+    assert w in plan.inputs and cls not in plan.inputs and op in computes
+    assert not any(cs.class_of[x] == cls for n in computes for x in cs.g.op_by_name(n).outputs)
+    rep = check(cs, plan)
+    assert rep.ok, rep
+
+
+@pytest.mark.parametrize("mesh", MESHES)
+def test_resident_placed_by_name_is_gathered(mesh):
+    """C3, every op sequence-sharded under the packed G'; the packed weight placed by its parameter's name, block-sharded
+    over the devices along the hidden axis: the Builder holds it as its class and all-gathers it for its reader"""
+    cs = case("C3")
+    g = cs.g
+    op, cls = _packed(cs)
+    w = g.extraction.residents[cls]
+    choice = {**C.through(cs, op), cls: w}
+    R = C.roles(cs, choice)
+    b = Builder(cs, mesh, "packed fsdp", R.choice)
+    n = g.axes[R.hidden].size
+    for d in b.devices:
+        b.place(w, d, make_box(g, {R.hidden: block(d, 8, n)}))
+    for t in _read_params(cs, R.mlp):
+        for d in b.devices:
+            b.place(t, d, make_box(g, {}))
+    for x in R.mlp:
+        for d in b.devices:
+            b.compute(d, x, {R.seq: block(d, 8, g.axes[R.seq].size)} if R.seq in g.op_by_name(x).iter_axes else {})
+    rep = check(cs, b.plan)
+    assert rep.ok, rep
+    moved = {t.tensor for t in b.plan.tasks if hasattr(t, "src")}
+    assert cls in moved and set(b.plan.inputs[w]) == {(d, make_box(g, {R.hidden: block(d, 8, n)})) for d in b.devices}
+
+
+@pytest.mark.parametrize("cn,mesh", GRID)
+def test_generators_pass_and_are_their_family(cn, mesh):
+    cs = case(cn)
+    bad = []
+    for name, variants in C.families(cs, mesh).items():
+        for v in variants:
+            bad += _ok(cs, C.generate(cs, mesh, name, **v), name)
+    assert not bad
+
+
+@pytest.mark.parametrize("cn,mesh", GRID)
+def test_families_have_distinct_signatures(cn, mesh):
+    owner = {}
+    for name, keys in C.catalog(case(cn), mesh).items():
+        for k in keys:
+            assert owner.setdefault(k, name) == name, (name, owner[k])
+
+
+@pytest.mark.parametrize("cn,mesh", GRID)
+def test_absorbed_families(cn, mesh):
+    """the absorbed families (G' through the absorbed attention) pass check and are their family"""
+    cs = case(cn)
+    if C.absorbed(cs) is None:
+        pytest.skip(NO_ABSORB)
+    names = [n for n in C.families(cs, mesh) if C.ABSORB in n]
+    assert names
+    bad = []
+    for name in names:
+        bad += _ok(cs, C.generate(cs, mesh, name), name)
+    assert not bad
+
+
+def test_roles_are_structural():
+    """C5 / C7: the token axis is the stream axis no op contracts (the sequence, the batch); one head axis, which tensor
+    parallelism splits; not the latent rank r (a norm reduces it) nor the key, token or hidden axes"""
+    for cn, seq, key in (("C5", "s", "s_k"), ("C7", "b", "k")):
+        R = C.roles(case(cn))
+        assert (R.seq, R.key, R.hidden) == (seq, key, "e")
+        assert len(R.heads) == 1 and set(R.heads) <= R.model
+        assert not R.model & {seq, key, "e", "r"}
+
+
+# ----------------------------------------------------------------------------------------------- definitions
+def _parts(cs, mesh, name):
+    sig = signature(cs, C.generate(cs, mesh, name))
+    ops = {op: (dict(bind), dict(loops)) for op, bind, loops in sig.ops}
+    moves = {(t, k): d for t, k, d in sig.moves}
+    return ops, moves, sig.shared
+
+
+def _roles(cs):
+    R = C.roles(cs)
+    o = cs.g.op_by_name(R.attention)
+    kv = [t for t in dict.fromkeys(o.inputs) if R.key in C._view(cs.g, o, t)]
+    q = [t for t in dict.fromkeys(o.inputs) if t not in kv]
+    return R, q, kv, cs.class_of[o.outputs[0]]
+
+
+def _gemms(cs, R, ops, kind):
+    return [op for op in ops if C._gemm_kind(R, cs.g, op, cs.params) == kind]
+
+
+@pytest.mark.parametrize("mesh", MESHES)
+def test_mla_prefill_definitions(mesh):
+    """C5: tpsp (heads, the column projections' inputs -- the query latent and the KV latent -- all-gathered, the
+    output projection's partial reduce-scattered), ulysses, agkv, ring as for Llama; aglatent: the attention over its
+    query block, K / V never moved, only tensors without a head axis moved (all-gathered over all dims), and every op
+    with a head axis that reads a gathered tensor unbound (K / V recomputed replicated from the latent)"""
+    cs = case("C5")
+    g = cs.g
+    R, q, kv, out = _roles(cs)
+    dims = frozenset(u for u, _ in mesh)
+    att, heads, seq = R.attention, set(R.heads), R.seq
+    row = {cs.class_of[g.op_by_name(op).outputs[0]] for op in _gemms(cs, R, R.attn, "row")}
+    col_in = {t for op in _gemms(cs, R, R.attn, "column") for t in g.op_by_name(op).inputs if t not in cs.params}
+
+    ops, moves, _ = _parts(cs, mesh, "tpsp")
+    assert set().union(*ops[att][0].values()) <= heads and not ops[att][1]
+    assert col_in and all(moves[(t, "all-gather")] == dims for t in col_in)
+    assert all(moves[(t, "reduce-scatter")] == dims for t in row)
+
+    ops, moves, _ = _parts(cs, mesh, "ulysses")
+    assert all(moves[(t, "all-to-all")] == dims for t in (*q, *kv, out))
+
+    ops, moves, _ = _parts(cs, mesh, "agkv")
+    assert set(ops[att][0].values()) == {frozenset({seq})} and all(moves[(t, "all-gather")] == dims for t in kv)
+
+    ops, moves, shared = _parts(cs, mesh, "ring")
+    assert ops[att][1] == {R.key: dims} and all(moves[(t, "rotation")] == dims for t in kv)
+
+    ops, moves, _ = _parts(cs, mesh, "aglatent")
+    assert set(ops[att][0].values()) == {frozenset({seq})} and not ops[att][1]
+    gathered = {t for t, k in moves}
+    assert gathered and not gathered & set(kv) and all(k == "all-gather" and d == dims for (_, k), d in moves.items())
+    assert not any(heads & set(leaves(g, t)) for t in gathered)
+    readers = [op for op in R.attn if heads & set(g.op_by_name(op).iter_axes) and gathered & set(g.op_by_name(op).inputs)]
+    assert readers and all(not any(ops[op][0].values()) for op in readers)
+
+
+@pytest.mark.parametrize("mesh", MESHES)
+def test_mla_decode_definitions(mesh):
+    """C7: tp|tp -- the attention over heads, the cache writes unbound (replicated), the caches never moved, the row
+    projections' partials all-reduced; dpattn|tp -- the attention over the batch, the cache writes unbound with their
+    sources all-gathered, the caches never moved, the attention block's output all-gathered for the MLP"""
+    cs = case("C7")
+    g = cs.g
+    R, q, kv, out = _roles(cs)
+    dims = frozenset(u for u, _ in mesh)
+    att, heads = R.attention, set(R.heads)
+    writes = [op for op in R.attn if g.op_by_name(op).kind == "scatter"]
+    caches = {t for op in writes for t in (g.op_by_name(op).inputs[0], *g.op_by_name(op).outputs)}
+    row = {cs.class_of[g.op_by_name(op).outputs[0]] for op in _gemms(cs, R, R.attn + R.mlp, "row")}
+    residual, = {t for op in R.mlp for t in g.op_by_name(op).inputs} & {cs.class_of[t] for op in R.attn
+                                                                          for t in g.op_by_name(op).outputs}
+
+    ops, moves, _ = _parts(cs, mesh, "tp|tp")
+    assert set().union(*ops[att][0].values()) <= heads and all(not any(ops[w][0].values()) for w in writes)
+    assert not {t for t, _ in moves} & caches and len(row) == 2
+    assert all(moves[(t, "all-reduce")] == dims for t in row)
+
+    ops, moves, _ = _parts(cs, mesh, "dpattn|tp")
+    assert set(ops[att][0].values()) == {frozenset({R.seq})} and all(not any(ops[w][0].values()) for w in writes)
+    assert not {t for t, _ in moves} & caches
+    assert all(moves[(t, "all-gather")] == dims for w in writes for t in g.op_by_name(w).inputs[2:])
+    assert moves[(residual, "all-gather")] == dims

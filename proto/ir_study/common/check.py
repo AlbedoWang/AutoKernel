@@ -14,7 +14,10 @@ Beyond plan.py (NOTES_check.md):
   (its state is then the sum over the covered contributions); otherwise a partial covers part of one contract axis;
 - the contributions a mask removes (plan.py: masked contributions) are those of a mask whose removed positions every
   reduce over its column axis folds as its identity, removed for every row of the piece's box; a Compute still
-  writes values only when its region spans the contract axes, so a mask-complete partial becomes values in a Merge.
+  writes values only when its region spans the contract axes, so a mask-complete partial becomes values in a Merge;
+- an op without an expression is evaluated only when it is an in-place point index_copy (a cache write at one
+  position, runtime/lib._run_scatter): the state over the region with the slot the index names replaced by the source;
+- the tolerance follows the case's numerics: v1 keeps its declared rounding points (Casts) in fp64, v2 has none.
 """
 from __future__ import annotations
 
@@ -27,7 +30,7 @@ import numpy as np
 
 from autokernel.kernel.expr import (Concat, Mask, Reduce, Restrict, Tensor as Read, Unary, add_terms, axes_of,
                                    mul_factors, refs, struct_key, walk)
-from autokernel.kernel.refeval import random_env, rel_err, result
+from autokernel.kernel.refeval import align, random_env, rel_err, result
 from autokernel.mesh.ir import Illegal
 from autokernel.mesh.partial import op_kernel_graph, partial_contract, root_of
 from autokernel.mesh.regions import elems, index, intersect, local_positions, subset
@@ -37,7 +40,8 @@ from autokernel.mesh.sim import OpEnv, finalize, fold, put, shape_of, take
 from proto.ir_study.common.cases import leaves
 from proto.ir_study.common.plan import Box, Compute, Merge, Move
 
-TOL = 1e-6          # fp64 keeps the declared rounding points (numerics v1 casts): a reordered sum may cross one
+# by numerics version: fp64 keeps v1's declared rounding points (Casts), which a reordered sum may cross; v2 has none
+TOL = {1: 1e-6, 2: 1e-9}
 
 
 @dataclass
@@ -46,10 +50,11 @@ class Report:
     peak_bytes: dict = field(default_factory=dict)   # V3 (bookkeeping): device -> peak resident bytes
     error: dict = field(default_factory=dict)        # output -> max relative error against the reference
     counts: dict = field(default_factory=dict)       # tasks, kernels, moves, bytes_moved
+    tol: float = TOL[1]                              # the error bound of `ok` (the case's numerics)
 
     @property
     def ok(self):
-        return not self.violations and all(e <= TOL for e in self.error.values())
+        return not self.violations and all(e <= self.tol for e in self.error.values())
 
 
 @dataclass(eq=False)
@@ -84,7 +89,8 @@ class _Run:
         self.tensors = set(case.class_of.values()) | {t for n in case.ops for t in self.g.op_by_name(n).inputs}
         self.report = Report(counts=dict(tasks=len(plan.tasks), moves=sum(isinstance(t, Move) for t in plan.tasks),
                                          kernels=len({(t.dev, t.kernel) for t in plan.tasks
-                                                      if isinstance(t, (Compute, Merge))}), bytes_moved=0))
+                                                      if isinstance(t, (Compute, Merge))}), bytes_moved=0),
+                             tol=TOL[case.traced.numerics_version])
 
     def run(self):
         if self.plan.case != self.case.name:
@@ -250,9 +256,9 @@ class _Run:
             return self.bad("plan", f"{what}: not an op of {self.case.name}")
         op = g.op_by_name(task.op)
         kg = op_kernel_graph(g, op)
-        if kg is None:
+        if kg is None and not _point_write(op):
             return self.bad("unsupported", f"{what}: the op has no expression to evaluate")
-        region = self.region(task.region, kg.order, what)
+        region = self.region(task.region, kg.order if kg is not None else op.iter_axes, what)
         if region is None or not self.device(task.dev, what):
             return
         why = _unevaluable(g, op, region)
@@ -267,6 +273,10 @@ class _Run:
             data[t] = self.gather(task.dev, t, need)
             if data[t] is None:
                 return self.bad("V2", f"{what}: reads {t} {need}, not held as values")
+        if kg is None:
+            (o, c), = zip(op.outputs, classes)
+            v = _index_copy(g, op, data, {a: index(r) for a, r in region})
+            return self.add(task.dev, _Piece(c, _project(g, op, o, region), None, v, self.step))
         axes, spans = _order(kg, op), dict(region)
         ev = _env(g, op, axes, data, {a: index(spans.get(a, ((0, g.axes[a].size),))) for a in axes})
         for o, c in zip(op.outputs, classes):
@@ -433,6 +443,23 @@ def _unevaluable(g, op, region):
     return f"the region cuts {cut}, which a concatenation / restriction addresses by offset" if cut else None
 
 
+def _point_write(op):
+    return op.kind == "scatter" and op.spec.get("fn") == "index_copy" and op.spec.get("point")
+
+
+def _index_copy(g, op, data, pos):
+    """an in-place point index_copy over a region: its state (input 0) with the slot along its `dim` axis that the
+    index (input 1, one position) names replaced by the source (input 2, without that axis) -- runtime/lib._run_scatter.
+    data: each input over the region's projection in its leaf order; pos: the region's global indices per axis"""
+    state, index_t, src = op.inputs
+    axes = leaves(g, state)
+    slot = g.tensors[state].axes[op.spec["dim"]]
+    shape = [1] * len(axes)
+    shape[axes.index(slot)] = -1
+    at = pos[slot] == int(np.asarray(data[index_t]).reshape(-1)[0])
+    return np.where(at.reshape(shape), align(data[src], leaves(g, src), axes), data[state])
+
+
 def _cover(g, region):
     """the contributions a region over contract axes covers: a bool array over the axes' full ranges"""
     out = np.zeros([g.axes[a].size for a, _ in region], bool)
@@ -538,16 +565,23 @@ def _values(case):
     """tensor -> leaf-form array of the case's boundary tensors and parameters: the traced layer's inputs and
     parameters drawn by kernel.refeval.random_env (seed 0), the layer evaluated op by op on them (the reference; it is
     mesh.sim.reference's loop, which itself stops at the rotary halves: OpEnv() sizes only the axes of its inputs),
-    a resident parameter's definition evaluated on the parameters"""
+    a resident parameter's definition evaluated on the parameters; the trace's constants (a cache write's position)
+    keep their values"""
     g0, g = case.traced, case.g
     vals = random_env({t: g0.tensors[t].axes for t in (*g0.inputs, *g0.params)},
                       {a: x.size for a, x in g0.axes.items()})
+    vals.update((t, np.asarray(x)) for t, x in g0.meta.get("torch", {}).get("consts", {}).items())
     for n in order(g0):
         op = g0.op_by_name(n)
         kg = op_kernel_graph(g0, op)
+        data = {t: vals[t].reshape(_shape(g0, t)) for t in op.inputs}
+        if kg is None:
+            if not _point_write(op):
+                raise ValueError(f"{case.model}: the reference cannot evaluate {op.name} (no expression)")
+            vals[op.outputs[0]] = _index_copy(g0, op, data, {a: np.arange(g0.axes[a].size) for a in op.iter_axes})
+            continue
         axes = _order(kg, op)
-        ev = _env(g0, op, axes, {t: vals[t].reshape(_shape(g0, t)) for t in op.inputs},
-                  {a: np.arange(g0.axes[a].size) for a in axes})
+        ev = _env(g0, op, axes, data, {a: np.arange(g0.axes[a].size) for a in axes})
         vals.update((o, ev.to_storage(o, ev.eval(root_of(kg, o)), root_of(kg, o))) for o in op.outputs)
     out = {t: vals[case.traced_names.get(t, t)].reshape(_shape(g, t))
            for t in (*case.inputs, *case.outputs, *case.params) if t not in g.definitions}

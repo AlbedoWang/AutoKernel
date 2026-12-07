@@ -24,7 +24,7 @@ def _form(c):
     for name in c.ops:
         op = g.op_by_name(name)
         ops.append((n(name), op.kind, tuple(map(n, op.inputs)), tuple(map(n, op.outputs)), op.iter_axes,
-                    op.contract_axes, [(n(t), sorted(v.items())) for t, v in op.spec["rename"].items()],
+                    op.contract_axes, [(n(t), sorted(v.items())) for t, v in op.spec.get("rename", {}).items()],
                     tuple(map(n, op.stats))))
         tensors.update((n(t), (g.tensors[t].axes, g.tensors[t].dtype)) for t in (*op.inputs, *op.outputs))
     return (ops, tensors, {a: (x.parts, x.flags, x.sum_of) for a, x in g.axes.items()},
