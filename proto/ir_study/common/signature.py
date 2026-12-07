@@ -139,9 +139,10 @@ class _Replay:
         self.vmoves = defaultdict(list)       # t -> [(src, dst, box, step, forwarded)]
         self.pmoves = defaultdict(list)       # t -> [(src, dst, box, step)]
         self.merges = defaultdict(list)       # t -> [(dev, box, step, complete)]
+        resident = {w: c for c, w in g.extraction.residents.items() if self.choice.get(c) == w}   # held as its class
         for t, places in plan.inputs.items():
             for dev, box in places:
-                self._add(dev, t, make_box(g, dict(box.ranges)), None, True, frozenset((dev,)))
+                self._add(dev, resident.get(t, t), make_box(g, dict(box.ranges)), None, True, frozenset((dev,)))
         steps = defaultdict(list)
         for task in plan.tasks:
             steps[task.step].append(task)

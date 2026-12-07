@@ -63,9 +63,24 @@ only; keeping the head counts keeps every head-parallel tiling legal under MIN_A
   sum the MLP block reads).
 - C3 MLP block: post-attention RMSNorm -> gate / up -> SiLU * up -> down -> residual add (input: that residual sum).
 - C4 the whole layer.
-Meshes: flat 8 `((u, 8),)`, `((a, 2), (b, 4))`, `((a, 4), (b, 2))`.  The I/O contract on every mesh: the sequence axis
-block-sharded over all 8 devices in rank order (device r holds tokens [r*S/8, (r+1)*S/8)); weights: an IR may choose
-where they start (state it in Plan.inputs).
+
+MLA cases (added with the e-graph v2 work): the HF DeepSeek-V3 layer 0 (MLA attention, dense MLP; numerics v2) traced
+alone through the registry (`deepseek_v3_prefill` / `deepseek_v3_decode`, `ends={}`).  Full size: DeepSeek-V3's
+dimensions, prefill S = 32768 (batch 1), decode batch 8 at an 8192-token cache.  Small instance: the same builder with
+hidden 256, 32 heads, q_lora_rank 64, kv_lora_rank 32, rope 16, nope 32, v 32, intermediate 512; prefill S = 256,
+decode batch 8 at a 64-token cache.
+- C5 prefill attention block (the same cut as C2): input RMSNorm -> q_a / kv_a projections, their RMSNorms, RoPE ->
+  q_b / kv_b projections -> attention -> O projection -> residual add.
+- C6 the whole prefill layer.
+- C7 the whole decode layer at the cache's last position: X0, cos, sin and the cache before the step (Kcbefore_0 the
+  normalized latents, Vcbefore_0 the rotated positional keys) in; X1 and the cache after the step's write (Kc_0, Vc_0)
+  out.
+
+Meshes: flat 8 `((u, 8),)`, `((a, 2), (b, 4))`, `((a, 4), (b, 2))`.  The I/O contract on every mesh is the registry's:
+the axis its layouts shard (the sequence axis of the prefills) block-sharded over all 8 devices in rank order on every
+boundary tensor holding it (device r holds tokens [r*S/8, (r+1)*S/8)), any other boundary tensor replicated (C7: every
+input and output, as DeepSeek's TP deployment holds them); weights: an IR may choose where they start (state it in
+Plan.inputs).
 
 ## 3. Common layer (`common/`, frozen before the IR agents start)
 
@@ -78,7 +93,7 @@ where they start (state it in Plan.inputs).
   `class_of` (op output tensor -> class), `traced_names` (boundary tensor -> traced tensor, for the reference),
   `inputs` / `outputs` (the case's boundary tensors; params listed separately in `params`), `leaves(g, t)` (the leaf
   axes of a Box of t), and
-  `io(mesh)` -> (inputs: tensor -> [(dev, Box)], outputs: tensor -> [(dev, Box)]) for the sequence-sharded contract;
+  `io(mesh)` -> (inputs: tensor -> [(dev, Box)], outputs: tensor -> [(dev, Box)]) for the registry's contract (section 2);
   `MESHES` = the three meshes.
 - `check.py`: `check(case, plan) -> Report` executes the plan on the small instance with numpy (reusing
   autokernel.mesh.sim's OpEnv / raw_state / fold / finalize, mesh.partial.partial_contract,

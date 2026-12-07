@@ -10,8 +10,10 @@ device holds, so that a caller states where and when work runs and the Builder d
   compute(...)      fetches every input it lacks (gather, or reduce when only partials exist), then computes as early as
                     its inputs allow (one block of an op per device and step: a chunked op becomes a time loop)
 Explicit move / merge / compute(at=...) are for patterns whose moves are not direct (rings: forwarding, partial passing).
-Pieces are named by class (case.class_of of an op's output), as plans name them (NOTES_check.md).  Nothing here names an
-op, an axis or a parallelism pattern.
+Pieces are named by class (case.class_of of an op's output), as plans name them (NOTES_check.md).  A class G' takes as
+its resident parameter (plan.py: Plan.choice) is an input: Plan.inputs names the parameter, pieces and reads the class;
+a caller places it by the parameter's name, else it starts where it is read.  Nothing here names an op, an axis or a
+parallelism pattern.
 """
 from __future__ import annotations
 
@@ -199,6 +201,8 @@ class Builder:
         self.last = {}                         # (op or tensor, dev) -> last step (chunks of one op / stream serialize)
         self.launches = defaultdict(int)
         self.floor = 0
+        pick = {**case.choice, **self.plan.choice}
+        self.resident = {w: c for c, w in self.g.extraction.residents.items() if pick.get(c) == w}   # param -> class
         inputs, outputs = case.io(mesh)
         for t, places in inputs.items():
             for dev, box in places:
@@ -210,10 +214,11 @@ class Builder:
         return range(self.mesh.world)
 
     def place(self, t, dev, box):
-        """t[box] resident on dev before the plan starts (Plan.inputs)"""
+        """t[box] resident on dev before the plan starts (Plan.inputs; a resident parameter G' takes is held as its
+        class, over the class's leaf axes)"""
         box = make_box(self.g, dict(box.ranges))
         self.plan.inputs.setdefault(t, []).append((dev, box))
-        self.held[(dev, t)].append(_Piece(box, 0, None, True))
+        self.held[(dev, self.resident.get(t, t))].append(_Piece(box, 0, None, True))
 
     def written(self, op):
         """(output tensor, class) of every output of op"""
@@ -260,6 +265,11 @@ class Builder:
         when values cover the needs, else a reduction of the partials.  -> dev -> ready"""
         out = {d: self.present(d, t, b) for d, b in need.items()}
         lack = {d: b for d, b in need.items() if out[d] is None}
+        w = next((w for w, c in self.resident.items() if c == t), None)
+        if lack and w is not None and not any(self.held[(d, t)] for d in self.devices):
+            for d, b in lack.items():           # a resident parameter nobody placed starts where it is read
+                self.place(w, d, b)
+            return {d: self.present(d, t, b) for d, b in need.items()}
         if lack:
             values = [p.box for d in self.devices for p in self.held[(d, t)] if p.cov is None and p.origin]
             if all(covers(self.g, values + [p.box for p in self.held[(d, t)] if p.cov is None], b)
