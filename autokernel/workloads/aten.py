@@ -550,9 +550,6 @@ class _Tracer:
                     raise Unsupported(f"{n.name}: integer cast from int64 to {val.dtype}")
                 return v
             return _V(v.tensor, v.dims, "int32", v.const, v.bcast)
-        if self.numerics_version == 2 and torch.finfo(val.dtype).bits < 16:
-            raise Unsupported(f"{n.name}: a cast to {val.dtype}, narrower than 16 bits (a numerics v2 rounding point "
-                              "the graph's dtypes cannot hold)")
         if self.preserve_float_casts and val.dtype in (torch.float32, torch.bfloat16, torch.float16):
             dtype = self.storage_dtype(val)
             if v.dtype == dtype:
@@ -1989,7 +1986,7 @@ def trace(module, args, kwargs=None, *, mesh=(("u", 8),), names=None, act_dtype=
     must have its values).
       numerics_version  with preserve_float_casts, the graph's numeric semantics (mesh/semantics): a cast between 16-
                    and 32-bit floats is a rounding point under 1, a storage format under 2 (whose rounding points are
-                   the inputs, parameters and outputs at their dtypes; a narrower cast is refused); without, 0
+                   the inputs, parameters and outputs at their dtypes); without, 0
       names        {argument index or placeholder name: axis names of its dimensions} (None entries: generated)
       input_names  {argument index: graph tensor name}; output_names {output index: graph tensor name}
       int_ranges   {argument index: exclusive bound of an integer argument's values} (tools/run's random inputs)
