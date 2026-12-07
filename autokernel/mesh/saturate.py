@@ -4,8 +4,9 @@ mesh/pack.py) and the direct-sum split of an attention's score (C4).
 
 Every graph tensor has a class, and every op keeps its own expression as a node of its output's class (the declared
 cut, named after the op).  An op is multilinear when its expression is a product of reads and constants under sums,
-direct sums and restrictions, with no product of two non-static operands outside a sum (an elementwise product of
-activations is opaque, TASO-style).  Its output is inlined into the region of its consumer when that consumer is
+direct sums and restrictions, with no product of two tensors outside a sum: an elementwise product is a region
+boundary -- of two activations opaque, TASO-style; by a static tensor (a norm gain) fused into its producer's kernel
+anyway, so folding it into a weight would only add residents and alternatives.  Its output is inlined into the region of its consumer when that consumer is
 multilinear too (or an attention reading it as an operand), it is the only reader (or its readers restrict it to
 disjoint ranges), they run in the same phase, neither it nor its reader is a plain copy (a v2 float conversion), it is
 not a graph output, and -- under numeric semantics v1 -- its store is not a rounding point (a bf16 / fp16 store of an
@@ -278,8 +279,8 @@ class EGraph:
             return False
         root, = op.roots.values()
 
-        def dynamic(node):
-            return any(isinstance(n, Tensor) and n.name not in self._static for n in walk(node))
+        def reads(node):
+            return any(isinstance(n, Tensor) for n in walk(node))
 
         def ok(node, summed):
             if isinstance(node, (Tensor, Const)):
@@ -293,7 +294,7 @@ class EGraph:
             if isinstance(node, Concat):
                 return all(ok(x, summed) for _, x in node.parts)
             if isinstance(node, Binary) and node.op == "mul":
-                return (summed or not (dynamic(node.a) and dynamic(node.b))) and ok(node.a, summed) and ok(node.b, summed)
+                return (summed or not (reads(node.a) and reads(node.b))) and ok(node.a, summed) and ok(node.b, summed)
             return False
         return ok(root, False)
 
