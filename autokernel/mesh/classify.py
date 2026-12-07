@@ -159,9 +159,10 @@ def _attention(g, op, roots, rename):
     queries = set.intersection(*(set(q.axes) - set(k.axes) - head_parts for q, k, _ in parts))
     if mask is not None:
         queries &= {mask.row_axis}
-    if len(queries) != 1:
+    # a query that iterates no query-position axis is one query position (a decode step); a mask needs a query axis
+    if len(queries) > 1 or (not queries and mask is not None):
         return None
-    qaxis = next(iter(queries))
+    qaxis = next(iter(queries), None)
     q, k, _ = parts[0]
     inputs = [q.name, k.name, value.name]
     score_parts = []

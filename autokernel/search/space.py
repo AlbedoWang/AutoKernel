@@ -9,8 +9,6 @@ the bounds below shape it; they are fixed constants, not parameters."""
 MAX_WINDOW_OPS = 8              # expressions per convex fusion window (search/windows.py)
 MAX_WINDOW_DOTS = 0             # MMA contractions per fusion window, a window of one op included: a contraction is a
                                 # library kernel, so only contraction-free windows are generated
-MAX_REGION_FACTORS = 6          # factors of a connected sum-product region of the graph-level e-graph
-MAX_INTERMEDIATE_RATIO = 64     # an e-graph intermediate's bytes over the largest factor of its region
 D_MAX = 3                       # segments an asynchronous transfer may be issued ahead of its consumer
 STEP_MOVERS = ("ce", "nccl")    # who fetches a serial op's visiting blocks
 SERIAL_ROUTES = ("owner", "neighbor")
