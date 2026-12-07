@@ -1,11 +1,11 @@
-"""Multilinear equivalences and connected-subset contraction choices for graph extraction."""
+"""The e-graph's records (classes, nodes, the extraction the MILP chooses from), the queries of an extracted graph, and
+the capture-free renaming of expressions that move between scopes; the e-graph itself is built by mesh/saturate.py."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 import itertools
 
-from autokernel.kernel.expr import (Binary, Concat, Mask, Reduce, Restrict, Tensor, Unary, add_chain, axes_of, children,
-                                   mul_chain, mul_factors, rebuild, struct_key, walk)
+from autokernel.kernel.expr import Concat, Mask, Reduce, Restrict, Tensor, axes_of, children, rebuild, walk
 
 
 def _axes_in(roots):
@@ -26,84 +26,6 @@ def _fresh_name(namespace, axis, sizes, origins, taken):
     taken.add(name)
     sizes[name], origins[name] = sizes[axis], origin
     return name
-
-
-@dataclass(frozen=True)
-class SP:
-    factors: tuple
-    bound: tuple
-    sizes: dict
-    root: object
-    origins: dict
-    folds: tuple = ()                 # (factor index, coupled axes); these factors stay inside their closing contraction
-
-
-def to_sp(root, sizes, namespace="r"):
-    """Flatten one product region, renaming only bindings that would collide when moved to its front.
-
-    Nonlinear atoms keep their own binders. In particular, a row max and its dependent sums must retain the
-    common fold axis used by contract derivation; they are not unrelated lexical bindings of this region.
-    """
-    sizes = dict(sizes)
-    serial, origins, bindings = itertools.count(), {}, {}
-
-    def collect(node):
-        if isinstance(node, Reduce) and node.op == "sum":
-            bindings[node.axis] = bindings.get(node.axis, 0) + 1
-            collect(node.x)
-        elif isinstance(node, Binary) and node.op == "mul":
-            collect(node.a)
-            collect(node.b)
-
-    collect(root)
-    free = axes_of(root)
-    taken = _axes_in([root])
-
-    def fresh(axis):
-        return _fresh_name(namespace, axis, sizes, origins, taken)
-
-    memo = {}
-
-    def scoped(node, ren, product=True):
-        key = (node.id, tuple(sorted(ren.items())))
-        if not product and key in memo:
-            return memo[key]
-        if isinstance(node, Tensor):
-            value = Tensor(node.name, tuple(ren.get(a, a) for a in node.axes))
-        elif isinstance(node, Reduce):
-            flatten = product and node.op == "sum"
-            outer = {a: b for a, b in ren.items() if a != node.axis}
-            collision = node.axis in outer.values() or (flatten and
-                        (node.axis in free or bindings[node.axis] > 1))
-            axis = fresh(node.axis) if collision else node.axis
-            value = Reduce(node.op, axis, scoped(node.x, {**outer, node.axis: axis}, flatten))
-        elif isinstance(node, Mask):
-            value = Mask(scoped(node.x, ren, False), ren.get(node.row_axis, node.row_axis), ren.get(node.col_axis, node.col_axis),
-                         node.row_map, node.col_map, node.window)
-        elif isinstance(node, (Concat, Restrict)):
-            value = _rename_free(node, ren, sizes, origins, namespace)
-        else:
-            flatten = product and isinstance(node, Binary) and node.op == "mul"
-            value = rebuild(node, [scoped(x, ren, flatten) for x in children(node)])
-        if not product:
-            memo[key] = value
-        return value
-
-    root = scoped(root, {})
-    factors, bound = [], []
-
-    def product(node):
-        if isinstance(node, Reduce) and node.op == "sum":
-            bound.append(node.axis)
-            product(node.x)
-        elif isinstance(node, Binary) and node.op == "mul":
-            product(node.a)
-            product(node.b)
-        else:
-            factors.append(node)
-
-    product(root)
-    return SP(tuple(factors), tuple(bound), sizes, root, origins)
 
 
 def is_static(g, root):
@@ -130,139 +52,6 @@ def is_static(g, root):
     return static(root)
 
 
-def direct_sum(g, root, sizes, origins, namespace):
-    """R2: rewrite contractions and complete partitions of direct-sum axes."""
-    taken = _axes_in([root])
-
-    def fresh(part):
-        return _fresh_name(namespace, part, sizes, origins, taken)
-
-    def restrict(node, axis, part, offset):
-        if axis not in axes_of(node):
-            return node
-        if isinstance(node, Concat) and node.axis == axis:
-            base = 0
-            for component, value in node.parts:
-                width = sizes[component]
-                if part is None and base <= offset < base + width:
-                    # a point read of the component holding the index (a point component: its value itself)
-                    return restrict(value, component, None, offset - base) if component in axes_of(value) else value
-                if part is not None and base == offset and width == sizes[part]:
-                    return _rename_free(value, {component: part}, sizes, origins, namespace)
-                base += width
-        if isinstance(node, (Binary, Unary)):
-            return rebuild(node, [restrict(x, axis, part, offset) for x in children(node)])
-        if isinstance(node, Reduce) and node.axis != part:
-            operand = restrict(node.x, axis, part, offset)
-            if node.axis in axes_of(operand):
-                return Reduce(node.op, node.axis, operand)
-        # Keep the restriction outside a reduction when moving it would lose or capture an axis.
-        return Restrict(node, axis, part, offset)
-
-    memo = {}
-    for node in walk(root):
-        value = rebuild(node, [memo[x.id] for x in children(node)])
-        if isinstance(value, Reduce) and value.op == "sum":
-            axis = g.axes.get(origins.get(value.axis, value.axis))
-            if axis is not None and axis.sum_of:
-                free = axes_of(value.x)
-                offset, terms = 0, []
-                for part in axis.sum_of:
-                    bound = fresh(part) if part in free else part
-                    terms.append(Reduce("sum", bound, restrict(value.x, value.axis, bound, offset)))
-                    offset += sizes[part]
-                value = add_chain(terms)
-        elif (isinstance(value, Restrict) and isinstance(value.x, (Binary, Unary, Reduce, Concat))
-              and value.offset + (1 if value.part is None else sizes[value.part]) <= sizes[value.axis]):
-            # A masked normalizer needs its mask visible to the kernel's empty-row handling.
-            if isinstance(value.x, Concat) or not any(isinstance(n, Mask) for n in walk(value.x)):
-                piece = restrict(value.x, value.axis, value.part, value.offset)
-                if axes_of(piece) == axes_of(value):
-                    value = piece
-        elif isinstance(value, Concat):
-            first = value.parts[0][1]
-            if isinstance(first, Restrict):
-                source_key = struct_key(first.x)
-                offset = 0
-                for part, piece in value.parts:
-                    if (not isinstance(piece, Restrict) or piece.axis != value.axis or
-                            piece.part != part or piece.offset != offset or
-                            struct_key(piece.x) != source_key):
-                        break
-                    offset += sizes[part]
-                else:
-                    if offset == sizes[value.axis]:
-                        memo[node.id] = first.x
-                        continue
-            contractions, products = [], []
-            for _, part in value.parts:
-                bound = []
-                while isinstance(part, Reduce) and part.op == "sum":
-                    bound.append(part.axis)
-                    part = part.x
-                contractions.append(tuple(bound))
-                products.append(mul_factors(part))
-            if contractions[0] and len(set(contractions)) == 1:
-                part_axes = {a for a, _ in value.parts}
-                shared = next((factor for factor in products[0] if not axes_of(factor) & part_axes and
-                               all(any(struct_key(x) == struct_key(factor) for x in product) for product in products[1:])), None)
-                if shared is not None:
-                    rest = []
-                    for (part, _), product in zip(value.parts, products):
-                        i = next(i for i, x in enumerate(product) if struct_key(x) == struct_key(shared))
-                        rest.append((part, mul_chain(product[:i] + product[i + 1:])))
-                    bound = contractions[0]
-                    if value.axis in bound:
-                        # Leave the concatenated output axis free when moving the sums over it.
-                        axis = fresh(value.axis)
-                        parts, operands = zip(*rest)
-                        shared, *operands = _rename_free_many([shared, *operands], {value.axis: axis},
-                                                            sizes, origins, namespace)
-                        rest = tuple(zip(parts, operands))
-                        bound = tuple(axis if a == value.axis else a for a in bound)
-                    value = shared * Concat(value.axis, rest)
-                    for axis in reversed(bound):
-                        value = Reduce("sum", axis, value)
-        memo[node.id] = value
-    return memo[root.id]
-
-
-def distribute_static(g, root, static=None):
-    """R3: distribute only a sum whose leaves are static in this training/inference step."""
-    static = static or (lambda value: is_static(g, value))
-    def common(a, b):
-        left, right = mul_factors(a), mul_factors(b)
-        for i, factor in enumerate(left):
-            for j, other in enumerate(right):
-                if struct_key(factor) != struct_key(other):
-                    continue
-                la, rb = mul_chain(left[:i] + left[i + 1:]), mul_chain(right[:j] + right[j + 1:])
-                if static(la) and static(rb):
-                    return factor, la, rb
-        return None
-
-    memo = {}
-    for node in walk(root):
-        value = rebuild(node, [memo[x.id] for x in children(node)])
-        if isinstance(value, Binary) and value.op == "mul":
-            for side, other in ((value.a, value.b), (value.b, value.a)):
-                if isinstance(side, Binary) and side.op in ("add", "sub") and static(side):
-                    value = Binary(side.op, other * side.a, other * side.b)
-                    break
-        elif isinstance(value, Reduce) and value.op == "sum" and isinstance(value.x, Binary) and value.x.op in ("add", "sub"):
-            if common(value.x.a, value.x.b) is not None:
-                value = Binary(value.x.op, Reduce("sum", value.axis, value.x.a), Reduce("sum", value.axis, value.x.b))
-        elif isinstance(value, Binary) and value.op in ("add", "sub"):
-            a, b = value.a, value.b
-            if isinstance(a, Reduce) and isinstance(b, Reduce) and a.op == b.op == "sum" and a.axis == b.axis:
-                shared = common(a.x, b.x)
-                if shared is not None:
-                    factor, left, right = shared
-                    value = Reduce("sum", a.axis, factor * Binary(value.op, left, right))
-        memo[node.id] = value
-    return memo[root.id]
-
-
 @dataclass(frozen=True)
 class ENode:
     name: str
@@ -270,6 +59,7 @@ class ENode:
     inputs: tuple
     root: object
     stats: tuple = ()                 # (statistic e-class, local expression), emitted with the coupled value
+    views: tuple = ()                 # (class axis, root axis): the root writes its class under this view
 
 
 @dataclass
@@ -277,7 +67,8 @@ class EClass:
     name: str
     axes: tuple
     dtype: str
-    reference: object
+    reference: object                 # its value over graph tensors (a static class's resident definition); None for
+                                      # a non-static class a rewrite derives
     static: bool
     nodes: list = field(default_factory=list)
 

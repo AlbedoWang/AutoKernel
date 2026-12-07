@@ -11,7 +11,8 @@ from autokernel.mesh.ir import Graph, Illegal, Layout, Op, ParamStorage, R, Tens
 from autokernel.mesh.semantics import _leaf_axes, _rename_op_tensors, linear_inputs
 
 
-def _op(g, name, roots, stats, phase, template=None):
+def _op(g, name, roots, stats, phase, template=None, written=None):
+    """written: output -> {storage axis: root axis} of an e-graph node writing its class under a view"""
     reads = [n for n in walk(roots.values()) if isinstance(n, Read)]
     inputs = tuple(dict.fromkeys(n.name for n in reads))
     axes = tuple(dict.fromkeys(a for n in walk(roots.values()) for a in
@@ -30,10 +31,15 @@ def _op(g, name, roots, stats, phase, template=None):
     if template is not None and set(template.inputs) == set(inputs):
         inputs = template.inputs
     kind, spec = (None, {}) if template is None else (template.kind, dict(template.spec))
+    if template is None and len(roots) == 1 and not stats and not any(isinstance(n, Reduce) for n in walk(roots.values())):
+        # a contraction-free e-graph node (a point read of a packed product) is a composite elementwise op, as the
+        # importer's (workloads/aten.py): classify matches it as such when no library pattern does
+        kind, spec = "elementwise", {"fn": "expr"}
     if spec.get("fn") == "expr":
         # a composite elementwise op (workloads/aten.py) is its expression: the node's, over the extracted classes
         from autokernel.kernel.expr import to_json
         spec["expr"] = to_json(list(roots.values()))
+    rename.update(written or {})
     rename.update((output, view) for output, view in spec.get("rename", {}).items() if output in roots)
     spec["rename"] = rename
     op = Op(name, kind, inputs, tuple(roots), axes, contract, spec, (), phase, roots, stats)
@@ -203,9 +209,9 @@ def _order(g):
 
 def expand(g):
     """The graph of g's e-graph (mesh/saturate.py): every class a tensor, every node an operation, the choice among
-    them left to the MILP (g.extraction).  Under numeric semantics v1 the rewrites keep every declared rounding point
-    (saturate.EGraph._rounds), and the extracted graph keeps the version, so its operations lower, run and are checked
-    under the same semantics."""
+    them left to the MILP (g.extraction).  Under numeric semantics v1 no region crosses a declared rounding point
+    (mesh/saturate.py), and the extracted graph keeps the version, so its operations lower, run and are checked under
+    the same semantics."""
     if g.extraction is not None:
         return g
     eg = saturate(g)
@@ -310,7 +316,8 @@ def expand(g):
         if node.out in eg.statistics:
             stats[physical[node.out]] = node.root
         template = eg.templates.get(name)
-        op = _op(out, name, roots, stats, eg.phases[name], template)
+        op = _op(out, name, roots, stats, eg.phases[name], template,
+                 {physical[node.out]: dict(node.views)} if node.views else None)
         out.ops.append(op)
         if template is not None and template.name == name:
             declared.add(name)                 # the specification's own cut (it keeps the op's name)
