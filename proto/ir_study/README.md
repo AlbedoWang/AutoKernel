@@ -67,8 +67,8 @@ only; keeping the head counts keeps every head-parallel tiling legal under MIN_A
 MLA cases (added with the e-graph v2 work): the HF DeepSeek-V3 layer 0 (MLA attention, dense MLP; numerics v2) traced
 alone through the registry (`deepseek_v3_prefill` / `deepseek_v3_decode`, `ends={}`).  Full size: DeepSeek-V3's
 dimensions, prefill S = 32768 (batch 1), decode batch 8 at an 8192-token cache.  Small instance: the same builder with
-hidden 256, 32 heads, q_lora_rank 64, kv_lora_rank 32, rope 16, nope 32, v 32, intermediate 512; prefill S = 256,
-decode batch 8 at a 64-token cache.
+hidden 256, 32 heads, q_lora_rank 128, kv_lora_rank 64, rope 8, nope 16, v 16, intermediate 512 (widths that keep the
+e-graph's full-size eps-Pareto outcome: common/NOTES_check.md); prefill S = 256, decode batch 8 at a 64-token cache.
 - C5 prefill attention block (the same cut as C2): input RMSNorm -> q_a / kv_a projections, their RMSNorms, RoPE ->
   q_b / kv_b projections -> attention -> O projection -> residual add.
 - C6 the whole prefill layer.

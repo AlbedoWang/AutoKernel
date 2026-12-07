@@ -13,21 +13,24 @@ KEY = "s_k"                 # the attention's key axis (the traced graph's name 
 
 
 def _form(c):
-    """the case with every name the e-graph generates (classes, e-nodes, their tensors: content hashes that depend
-    on the sizes) replaced by its index of first appearance"""
-    keep = set(c.traced.tensors) | {op.name for op in c.traced.ops}
+    """the case with every name the e-graph generates (classes, e-nodes, their tensors, its axes: content hashes that
+    depend on the sizes, e.g. a packed weight's direct-sum axis) replaced by its index of first appearance"""
+    keep = set(c.traced.tensors) | {op.name for op in c.traced.ops} | set(c.traced.axes)
     ids = {}
 
     def n(x):
         return x if x in keep else ids.setdefault(x, f"#{len(ids)}")
+
+    def ns(xs):
+        return tuple(map(n, xs))
     g, ops, tensors = c.g, [], {}
     for name in c.ops:
         op = g.op_by_name(name)
-        ops.append((n(name), op.kind, tuple(map(n, op.inputs)), tuple(map(n, op.outputs)), op.iter_axes,
-                    op.contract_axes, [(n(t), sorted(v.items())) for t, v in op.spec.get("rename", {}).items()],
-                    tuple(map(n, op.stats))))
-        tensors.update((n(t), (g.tensors[t].axes, g.tensors[t].dtype)) for t in (*op.inputs, *op.outputs))
-    return (ops, tensors, {a: (x.parts, x.flags, x.sum_of) for a, x in g.axes.items()},
+        ops.append((n(name), op.kind, ns(op.inputs), ns(op.outputs), ns(op.iter_axes), ns(op.contract_axes),
+                    [(n(t), sorted((n(a), n(b)) for a, b in v.items())) for t, v in op.spec.get("rename", {}).items()],
+                    ns(op.stats)))
+        tensors.update((n(t), (ns(g.tensors[t].axes), g.tensors[t].dtype)) for t in (*op.inputs, *op.outputs))
+    return (ops, tensors, {n(a): (ns(x.parts), x.flags, ns(x.sum_of)) for a, x in g.axes.items()},
             {n(k): tuple(map(n, v)) for k, v in c.alternatives.items()}, {n(k): n(v) for k, v in c.choice.items()},
             tuple(map(n, c.inputs)), tuple(map(n, c.outputs)), tuple(map(n, c.params)))
 

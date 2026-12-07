@@ -134,27 +134,50 @@ New fields: `Case.model`, `Case.sharded`.  Small configs: README section 2.
 
 | case | inputs | outputs | traced ops | extracted ops | classes made | with alternatives | params (resident) |
 |---|---|---|---|---|---|---|---|
-| C5 | X0, cos, sin | E_000073_352be78bf5 (traced `add59`) | 55 | 79 | 62 | 19 | 9 (0) |
-| C6 | X0, cos, sin | X1 | 70 | 104 | 80 | 26 | 14 (1) |
-| C7 | X0, Kcbefore_0, cos, sin, Vcbefore_0 | X1, Kc_0, Vc_0 | 72 | 106 | 81 | 27 | 15 (1) |
+| C5 | X0, cos, sin | R (the traced residual sum) | 55 | 74 | 65 | 9 | 15 (6) |
+| C6 | X0, cos, sin | X1 | 70 | 93 | 82 | 11 | 20 (7) |
+| C7 | X0, cos, sin, Kcbefore_0, Vcbefore_0 | X1, Kc_0, Vc_0 | 72 | 100 | 85 | 13 | 21 (7) |
 
-(C7's parameters include `const0`, the cache slot, int64, a constant of the trace.)  Small and full instances have the
-same structure (test_mla `test_small_stands_for_full`).
+(New e-graph, small config below; pro6000 `~/aksolve/egraph-v2/p3common/stats2.log`.  C7's parameters include
+`const0`, the cache slot, int64, a constant of the trace.)  Small and full instances have the same form (test_mla
+`test_small_stands_for_full`).
+
+Small vs full under the new e-graph (merged 2026-12-07).  Its eps-Pareto choice keeps a contraction tree only when no
+other tree beats it in every feature (FLOPs, bytes, launches, cut, unmatched), so which trees survive depends on the
+widths.  With the first small config (q_lora 64, kv_lora 32, nope = v = 32) small and full differed (pro6000
+`~/aksolve/egraph-v2/p3common/pareto_{prefill,decode}_current.log`, `pareto2_{prefill,decode}.log`):
+- the production query absorption q~ = q_nope W_UK is absent in small: per token and head it costs nope (q_lora +
+  kv_lora) = 3072 FLOPs against q_lora kv_lora = 2048 for q_a' (W_UQ W_UK) (precomputed), which also launches once and
+  materializes nothing (full: 262144 < 786432 FLOPs, so both survive); the subset DP drops such a dominated
+  subtree without listing it;
+- the production value side (O_lat W_UV, then o_proj) is removed in small by W_UV W_O: v (kv_lora + hidden) = 9216 >
+  kv_lora hidden = 8192 FLOPs per token and head (full: 983040 < 3670016);
+- so C5 had 16 alternatives (full 19), C6 20 (23), C7 23 (28); the first differing op is the full instance's q~ einsum.
+The config now used keeps both orderings (16 (128 + 64) = 3072 < 8192; 16 (64 + 256) = 5120 < 16384) and nope, v <
+kv_lora: the removed-tree lists of small and full are identical (prefill 5, decode 3; `pareto_{prefill,decode}_A.log`),
+the classes with alternatives are the same (20 / 22), and C5 / C6 / C7 have the same form (19 / 23 / 28 alternatives).
+A second config at 1/8 of every DeepSeek-V3 width (hidden 896, q_lora 192, intermediate 2304) gives the same result
+(`pareto2_*.log`, config B); the cheaper one is used.  The only name that differs is the packed q_a / kv_a weight's
+direct-sum axis (`_pk<sha256 of the component sizes>`, mesh/pack.py:62), so test_check._form now also replaces the axis
+names the e-graph generates by their index of first appearance (as it did for classes and tensors); C2-C4 compare as
+before.
 
 check.py:
 - Tolerance by numerics version: `TOL = {1: 1e-6, 2: 1e-9}`, `Report.tol` from `case.traced.numerics_version`.  v2
   graphs hold no Cast (the trace drops intermediate storage casts), so the fp64 reference and the plan evaluate the same
-  expressions; observed errors on the MLA plans <= 7.7e-16.
+  expressions; observed errors on the MLA plans <= 1.4e-14.
 - The decode cache write (`scatter`, fn index_copy, in place, point): evaluated over any region of its iteration axes
   as the state with the slot along its `dim` axis that the index names replaced by the source, on the region's global
   positions (`_index_copy`, the semantics of runtime/lib._run_scatter).  The reference evaluates it the same way and
   keeps the trace's constants (`g.meta["torch"]["consts"]`: the slot) instead of drawing them.  Any other op without an
   expression stays "unsupported" (the reference raises for it).
-- Attention with two score parts: the e-graph's split-score alternatives (C2 N_b6e0..., C5 N_f57a...) need no change;
-  their partials over the key axis are held in the online-softmax contract `partial_contract` derives (max, sum, sum)
-  and fold as for the single-score attention (tested: ring and pass-Q on C2 and C5).
-- k = v (the absorbed form as classify._attention builds it: the latent at both the key and the value slot, one view):
-  `dict.fromkeys(op.inputs)` already reads it once; nothing else needed.  Not exercised (no such op in the current
-  e-graph).  One tensor read under two different views by one op stays unsupported (reported), as before.
+- Attention with several score parts (the new e-graph's direct-sum split of the MLA score into nope and rope parts,
+  naive or absorbed; Llama has none since RoPE's q / k are leaves): no change needed; their partials over the key axis
+  are held in the online-softmax contract `partial_contract` derives and fold as for one score part.  Tested on every
+  such attention of C5 (ring, pass-Q) and C7 (key split over 8 devices, partials reduced into the readers).
+- k = v (the absorbed attention reads the latent at both the key and the value slot under one view):
+  `dict.fromkeys(op.inputs)` reads it once; nothing else needed.  One tensor read under two different views by one op
+  stays unsupported (reported); the new e-graph does not produce one (it names the score and value axes of one source
+  alike, NOTES_egraph_v2.md 2.6).
 
 Validation: see NOTES_catalog.md section 8.

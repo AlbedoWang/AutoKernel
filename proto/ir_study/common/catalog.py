@@ -109,6 +109,9 @@ def roles(case, choice=None):
     out0 = set(leaves(g, case.outputs[0]))
     stream = leaves(g, next(t for t in case.inputs if set(leaves(g, t)) == out0))
     static = set(case.params) | {c for c, n in choice.items() if n not in case.ops}
+    for n in ops:                               # weights: parameters, residents and what G' computes from them alone
+        if all(t in static for t in g.op_by_name(n).inputs):
+            static |= _made(case, n)
     by = {}                                     # axis -> whether each op contracting it is an einsum reading a weight
     for n in ops:
         o = g.op_by_name(n)
@@ -547,16 +550,25 @@ def absorbed(case):
 
 
 def through(case, target):
-    """G' computing op `target`: case.choice, except that every class one of whose producers depends on `target`
-    (through any alternative) takes the first such producer in case order"""
-    g, dep, pick = case.g, set(), {}
+    """G' computing op `target`, otherwise as close to the specification as the e-graph allows: a class one of whose
+    producers depends on `target` (through any alternative) takes its specification producer when that one does, else
+    the first that does (case order); a class the specification does not produce takes its first producer that reads
+    no precomputed weight product (a resident class made by a contraction: the separate static-precomputation rewrite)
+    """
+    g, dep, out = case.g, set(), dict(case.choice)
     for n in case.ops:                                      # topological order
-        o = g.op_by_name(n)
-        if n == target or any(p in dep for t in o.inputs for p in case.alternatives.get(t, ())):
+        if n == target or any(p in dep for t in g.op_by_name(n).inputs for p in case.alternatives.get(t, ())):
             dep.add(n)
-            for out in o.outputs:
-                pick.setdefault(case.class_of[out], n)
-    return {**case.choice, **pick}
+    product = {c for c in g.extraction.residents
+               if c in case.alternatives and all(g.op_by_name(n).contract_axes for n in case.alternatives[c])}
+    for c, ns in case.alternatives.items():
+        hit = [n for n in ns if n in dep]
+        if hit:
+            out[c] = case.choice[c] if case.choice.get(c) in hit else hit[0]
+        elif c not in out:
+            plain = [n for n in ns if not product & set(g.op_by_name(n).inputs)]
+            out[c] = (plain or ns)[0]
+    return out
 
 
 def generate(case, mesh, name, choice=None, **knobs):

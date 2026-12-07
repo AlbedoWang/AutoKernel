@@ -1,8 +1,8 @@
 """The DeepSeek-V3 (MLA) cases C5-C7 on the small instance (the structure test also builds the full one): cases.py,
-check.py under numerics v2 (tolerance 1e-9 against the fp64 reference), the decode step's cache write, the split-score
-attention's key-axis partials, resident-choice lowering through builders.Builder, and the MLA families of catalog.py
-(every generator's plan passes check and is its own family; the definitions of NOTES_catalog.md read off the
-signatures).  Families on the absorbed attention are skipped until the e-graph has that alternative."""
+check.py under numerics v2 (tolerance 1e-9 against the fp64 reference), the decode step's cache write, the key-axis
+partials of the attentions with several score parts (the absorbed one included), resident-choice lowering through
+builders.Builder, and the MLA families of catalog.py, naive and absorbed (every generator's plan passes check and is
+its own family; the definitions of NOTES_catalog.md read off the signatures)."""
 import pytest
 
 from proto.ir_study.common import catalog as C
@@ -15,7 +15,7 @@ from proto.ir_study.common.test_check import _form, _one_device
 
 MLA = ("C5", "C6", "C7")
 GRID = [(c, m) for c in MLA for m in MESHES]
-NO_ABSORB = "the e-graph has no absorbed attention alternative yet (the e-graph replacement is not merged)"
+NO_ABSORB = "the e-graph has no absorbed attention alternative (k = v without a head axis)"
 
 
 def _read_params(cs, ops):
@@ -71,31 +71,59 @@ def test_decode_cache_write_split_over_keys():
     assert rep.ok, rep
 
 
-def _split_score(cs):
-    """the attention alternative with several score parts (spec score_parts) of the specification's attention"""
-    R = C.roles(cs)
-    out = cs.class_of[cs.g.op_by_name(R.attention).outputs[0]]
-    split, = (n for n in cs.alternatives[out] if cs.g.op_by_name(n).spec.get("score_parts"))
-    return split
+def _multipart(cs):
+    """the case's attention ops with several score parts (spec score_parts): the e-graph's direct-sum split of the MLA
+    score into nope and rope parts, naive or absorbed.  Llama has none: a score is split only where a component is a
+    network, and RoPE's q / k are leaves."""
+    ops = [n for n in cs.ops if cs.g.op_by_name(n).spec.get("score_parts")]
+    assert C.absorbed(cs) in ops
+    return ops
 
 
-@pytest.mark.parametrize("cn", ["C2", "C5"])
+def _partials(cs, plan, att):
+    """(merged, moved): the plan folds partials of att's outputs in a Merge / moves such partials between devices"""
+    made = {cs.class_of[t] for t in cs.g.op_by_name(att).outputs}
+    return (any(isinstance(t, Merge) and t.tensor in made for t in plan.tasks),
+            any(isinstance(t, Move) and t.coverage is not None and t.tensor in made for t in plan.tasks))
+
+
 @pytest.mark.parametrize("name", ["ring", "passq"])
-def test_split_score_attention_key_partials(cn, name):
-    """G' through the attention with two score parts (nope / rope, or the rotary halves): its partials over the key
-    axis folded by the online-softmax contract (ring: merged on the device; pass-Q: moved to the query owner and
-    merged there); a family plus a rewrite, so no family"""
-    cs = case(cn)
-    split = _split_score(cs)
-    plan = C.generate(cs, MESHES[0], name, choice=C.through(cs, split))
-    made = {cs.class_of[t] for t in cs.g.op_by_name(split).outputs}
-    assert any(t.op == split for t in plan.tasks if hasattr(t, "op"))
-    assert any(isinstance(t, Merge) and t.tensor in made for t in plan.tasks)
-    assert name == "ring" or any(isinstance(t, Move) and t.coverage is not None and t.tensor in made
-                                 for t in plan.tasks)
-    rep = check(cs, plan)
-    assert rep.ok, rep
-    assert C.family(cs, plan) is None
+def test_multipart_attention_key_partials_prefill(name):
+    """C5, G' through each attention with several score parts: its partials over the key axis folded by the
+    online-softmax contract -- ring: merged on the device; pass-Q: moved to the query block's owner and merged there"""
+    cs = case("C5")
+    bad = []
+    for att in _multipart(cs):
+        plan = C.generate(cs, MESHES[0], name, choice=C.through(cs, att))
+        merged, moved = _partials(cs, plan, att)
+        rep = check(cs, plan)
+        if not (rep.ok and merged and (moved or name == "ring")):
+            bad.append((att, merged, moved, rep))
+    assert not bad
+
+
+def test_multipart_attention_key_partials_decode():
+    """C7, G' through each attention with several score parts: every op replicated but the attention, split over the
+    cache's key axis on 8 devices; its partials reduced into its replicated readers (moved, folded by the contract)"""
+    cs = case("C7")
+    g, mesh, bad = cs.g, MESHES[0], []
+    for att in _multipart(cs):
+        R = C.roles(cs, C.through(cs, att))
+        assert R.attention == att
+        b = Builder(cs, mesh, f"{att} over keys", R.choice)
+        for w in _read_params(cs, R.attn + R.mlp):
+            for d in b.devices:
+                b.place(w, d, make_box(g, {}))
+        for op in R.attn + R.mlp:
+            for d in b.devices:
+                b.compute(d, op, {R.key: block(d, 8, g.axes[R.key].size)} if op == att else {})
+        for t, places in cs.io(mesh)[1].items():
+            b.fetch(t, dict(places))
+        merged, moved = _partials(cs, b.plan, att)
+        rep = check(cs, b.plan)
+        if not (rep.ok and merged and moved):
+            bad.append((att, merged, moved, rep))
+    assert not bad
 
 
 def _packed(cs):
@@ -277,3 +305,39 @@ def test_mla_decode_definitions(mesh):
     assert not {t for t, _ in moves} & caches
     assert all(moves[(t, "all-gather")] == dims for w in writes for t in g.op_by_name(w).inputs[2:])
     assert moves[(residual, "all-gather")] == dims
+
+
+@pytest.mark.parametrize("mesh", MESHES)
+def test_absorbed_definitions(mesh):
+    """the absorbed families: K / V of the absorbed attention are the latent and k_pe (no head axis).  C5 tpsp[absorb]
+    -- the attention over heads, K / V all-gathered (the latent replicated), the output projection's partial
+    reduce-scattered; agkv[absorb] -- the attention over its query block, K / V all-gathered; ring[absorb] -- K / V
+    rotate.  C7 tp[absorb]|tp -- the attention over heads, the caches never moved; dpattn[absorb]|tp -- over the batch"""
+    dims = frozenset(u for u, _ in mesh)
+    cs = case("C5")
+    R = C.roles(cs, C.through(cs, C.absorbed(cs)))
+    o = cs.g.op_by_name(R.attention)
+    kv = [t for t in dict.fromkeys(o.inputs) if R.key in C._view(cs.g, o, t)]
+    assert kv and not any(set(R.heads) & set(leaves(cs.g, t)) for t in kv)
+    row = {cs.class_of[cs.g.op_by_name(op).outputs[0]] for op in _gemms(cs, R, R.attn, "row")}
+    ops, moves, _ = _parts(cs, mesh, "tpsp" + C.ABSORB)
+    bound = set().union(*ops[R.attention][0].values())
+    assert bound and bound <= set(R.heads) and not ops[R.attention][1]
+    assert all(moves[(t, "all-gather")] == dims for t in kv) and row
+    assert all(moves[(t, "reduce-scatter")] == dims for t in row)
+    ops, moves, _ = _parts(cs, mesh, "agkv" + C.ABSORB)
+    assert set(ops[R.attention][0].values()) == {frozenset({R.seq})} and not ops[R.attention][1]
+    assert all(moves[(t, "all-gather")] == dims for t in kv)
+    ops, moves, _ = _parts(cs, mesh, "ring" + C.ABSORB)
+    assert ops[R.attention][1] == {R.key: dims} and all(moves[(t, "rotation")] == dims for t in kv)
+
+    cs = case("C7")
+    R = C.roles(cs, C.through(cs, C.absorbed(cs)))
+    g = cs.g
+    caches = {t for op in R.attn if g.op_by_name(op).kind == "scatter"
+              for t in (g.op_by_name(op).inputs[0], *g.op_by_name(op).outputs)}
+    ops, moves, _ = _parts(cs, mesh, f"tp{C.ABSORB}|tp")
+    bound = set().union(*ops[R.attention][0].values())
+    assert bound and bound <= set(R.heads) and not {t for t, _ in moves} & caches
+    ops, moves, _ = _parts(cs, mesh, f"dpattn{C.ABSORB}|tp")
+    assert set(ops[R.attention][0].values()) == {frozenset({R.seq})} and not {t for t, _ in moves} & caches

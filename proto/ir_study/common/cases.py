@@ -31,10 +31,13 @@ SEQ = "s"                       # workloads/registry.SEQ_AXIS: the sequence axis
 CASES = {"C2": ("llama_prefill", "above"), "C3": ("llama_prefill", "below"), "C4": ("llama_prefill", "whole"),
          "C5": ("deepseek_v3_prefill", "above"), "C6": ("deepseek_v3_prefill", "whole"),
          "C7": ("deepseek_v3_decode", "whole")}
-# small: the same upstream modules at reduced widths (head counts divisible by 8; the MLA latent, rope and head
-# dimensions scaled down); full: the models' dimensions, prefill 32768 tokens, decode batch 8 at an 8192-token cache
-_MLA = dict(hidden_size=256, num_attention_heads=32, num_key_value_heads=32, q_lora_rank=64, kv_lora_rank=32,
-            qk_rope_head_dim=16, qk_nope_head_dim=32, v_head_dim=32, intermediate_size=512)
+# small: the same upstream modules at reduced widths (head counts divisible by 8); the MLA widths keep the orderings
+# the e-graph's eps-Pareto choice depends on at full size (nope (q_lora + kv_lora) < q_lora kv_lora: q_nope W_UK beats
+# W_UQ W_UK in FLOPs; v (kv_lora + hidden) < kv_lora hidden: O_lat W_UV then o_proj beats W_UV W_O; nope, v < kv_lora),
+# so small and full have the same alternatives (NOTES_check.md).  full: the models' dimensions, prefill 32768 tokens,
+# decode batch 8 at an 8192-token cache
+_MLA = dict(hidden_size=256, num_attention_heads=32, num_key_value_heads=32, q_lora_rank=128, kv_lora_rank=64,
+            qk_rope_head_dim=8, qk_nope_head_dim=16, v_head_dim=16, intermediate_size=512)
 CONFIGS = {"llama_prefill": {"small": dict(hidden_size=256, num_attention_heads=32, num_key_value_heads=8,
                                            intermediate_size=512, max_position_embeddings=256),
                              "full": dict(max_position_embeddings=32768)},
