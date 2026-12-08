@@ -430,7 +430,8 @@ class Builder:
 def prune(options):
     """drop an option another one dominates in the factored model: the same keys and slot-tail classes (cm), the same
     time class, reads, writes and tasks when fusable (fusion), every loop entry of it held by the other, and <= on
-    every device's span, compute-stream busy, one-sided busy, first and last task, and on its merge tails.  Per group
+    every device's span, compute-stream busy, one-sided busy, first and last task, on its merge tails and on its slot
+    count (an option with more slots never dominates one with fewer: _vector).  Per group
     the options in order of (vector sum, more loop entries first, listing order): an option is dropped when a kept one
     dominates it (dominance is transitive, and a dominator sorts first), so equal options keep the first listed."""
     groups = defaultdict(list)
@@ -470,11 +471,14 @@ def prune_quadratic(options):
 
 
 def _vector(r):
+    """what dominance compares (<= everywhere): span, busy, first and last task per device, one-sided busy, merge
+    tails, and the slot count (more time splits bring launches and waits the one-sided terms do not see)"""
     world = len(r.time)
     engines = ("compute", "copy")
-    return tuple(r.span) + tuple(r.dur(d) for d in range(world)) + tuple(r.task(d, 0) for d in range(world)) + \
-        tuple(r.task(d, -1) for d in range(world)) + tuple(r.extra.get((e, d), 0.0) for e in engines
-                                                          for d in range(world)) + \
+    return (math.prod(d.n for _, d in timed(r.fam.digits)),) + tuple(r.span) + \
+        tuple(r.dur(d) for d in range(world)) + tuple(r.task(d, 0) for d in range(world)) + \
+        tuple(r.task(d, -1) for d in range(world)) + \
+        tuple(r.extra.get((e, d), 0.0) for e in engines for d in range(world)) + \
         tuple(r.tail[c] for c in sorted(r.tail))
 
 
@@ -713,6 +717,24 @@ class FMILP(MILP):
 
     def maxdur(self, op):
         return max((max(o.span) * US for o in self.space.options[op]), default=0.0)
+
+    def _local_ce(self, S, pos):
+        """an option's one-sided CE seconds (relay forwards, chain passing): from its op's position to its own (a
+        relay's forwards end before its last task) or, when it chains an output, to that class's latest reader (a
+        chain's last pass can end after the producer's last task, before a reader of the values starts); a chained
+        class no op reads (a case output) is left out"""
+        out = defaultdict(list)
+        for op in S.case.ops:
+            for r, o in enumerate(S.options[op]):
+                chained = [t for t in o.keys if o.keys[t][1:2] == (MERGED,)]
+                ends = [pos[c] for t in chained for c in S.readers(t)]
+                if chained and not ends:
+                    continue
+                end = max(ends, default=pos[op])
+                for (eng, d), sec in o.extra.items():
+                    if eng == "copy" and sec > 0:
+                        out[pos[op], end, d].append((sec * US, self.x[op, r]))
+        return out
 
     def _extra_engines(self):
         S = self.space

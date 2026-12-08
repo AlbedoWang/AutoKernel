@@ -1815,6 +1815,11 @@ cm_asynctp (2.583), Mercury (1.157 against its resolved program), passq (1.04-1.
 (the producer side of a partial output priced by its untimed representative, §12.3).  Per this round's rule the rule
 is not changed here; the options are in §12.4.
 
+**D, part 4 (§12.12, on db5963b): CE interval lower bounds (shared timeline) and slots-aware dominance; T3 32
+passed, c_experts all <= 1; solved with the starts (optimal within 1% in 429 s) and without (time limit, gap 1.4%):
+neither re-ranked pool beats 2.065 ms (2.256 / 2.276 ms, searched plans); Spearman 0.50 / -0.12; the CE rows leave
+the root bound and the CE-heavy MILP / S1 (0.61-0.87) where D3 had them.**
+
 **D, part 3 (§12.11, on c278900): the full space solved (expert starts, MIPFocus 1, 600 s, MIPGap 1%): status
 optimal within the gap after 503 s (MILP T 1.900 ms, bound 1.881); the S1 winner is the head-chunked Ulysses start
 itself (S1 2.081 ms), 16 us slower than the 1/N expert baseline 2.065 ms; the new plans the search found are
@@ -2340,3 +2345,77 @@ Pool: 19 solutions -> 18 op-option assignments -> 18 signatures (fewer than 20 t
 Monitor: one plan above 1, rank 2 (the ulysses start with its dominating options, 1.007; within the ~3% the user
 accepts).  The MILP's order inside the pool is the reverse of S1's for the new plans: the lowest MILP T (1.900) is
 13th in S1 (2.557).
+
+### 12.12 D, part 4: CE interval rows, slots-aware dominance, solves with and without starts (`step3/d4/`)
+
+On db5963b.  Wall time 33 min (T3, c_experts and the re-pricing in parallel, then the build, then the two solves one
+after the other).
+
+**CE interval lower bounds (milp.py, shared by the exact and the factored MILP).**  S_b >= S_a for adjacent ops in
+stream order (33 rows: the CP3c stream rows did not imply it when a pair interleaves).  Per device d and ops in stream
+order: prefix rows F_k >= the CE seconds on d of every transfer ending by F_k; interval rows F_k - S_j >= the CE seconds
+on d of every transfer starting no earlier than S_j and ending by F_k (j < k).  A pair's transfer (its ("copy", d) busy,
+as S1 attributes it) starts no earlier than its producer's S (a case input or 1/N weight start: prefix rows only) and is
+counted as ending by the F of its need class's latest reader in stream order (a need class shared by several readers
+ends by the first chosen one's F, which is <= the latest one's; the latest is the valid choice without a variable).
+One-sided CE: a relay's forwards end before its op's last task (interval [o, o]); a chain's passing -- the exact
+encoding's Space.own and the factored option's one-sided CE of a chained output -- can end after the producer's last
+task but before a reader of the values starts, so it is counted from the producer to the latest reader of its class
+(the request said [o, o]; that premise fails for a chain's last pass); a chained class no op reads (a case output) is
+left out (its passing ends by T).  One continuous variable per (start op, end op, device) with one defining row; the
+contract's fetches end by T and are not in these rows.  Added on the full space: 448 variables, 5,161 rows (33
+monotone, 448 defining with 1,046,653 nonzeros, 256 prefix and 4,424 interval rows with 78,944 nonzeros).
+
+**Validity.**  T3 32 passed (`d4/t3.log`); 27 lines identical to CP3c, 5 tighter: asynctp chunks 4 0.926 -> 0.969,
+cm_asynctp 0.779 -> 0.998, random seeds 0 / 1 / 2 0.716 / 0.755 / 0.866 -> 0.805 / 0.898 / 0.873; no MILP > S1.
+c_experts (`d4/c_experts.log`): every program <= 1.00 in both columns (largest 0.997); changes against round 3: domino
+chunks 4 5.812 -> 6.502 ms, cm_asynctp 4.154 -> 4.191, split_kv 14.999 -> 14.997 (within MIPGap 1e-4).
+
+**Slots-aware dominance (factored.py).**  The slot count is the first component of the dominance vector, so an option
+with more slots never dominates one with fewer.  Re-priced with 16 processes (`d4/price.log`: 284.5 s, the same
+skeletons, options before dominance, keys and pairs as §12.10): 64,080 options after dominance (62,633 before the fix).
+MIP starts (`d4/build.log`): every expert's own options survive except Mercury's attention (option 19938 dominates it,
+with no more slots), so 24 of 25 starts map without substitution; every fixed start is feasible and <= 1 against its
+1/N S1 (largest 0.986); against the start's own program only Mercury is above 1 (1.025, the substitution case).  The
+head-chunked Ulysses start now stands for the expert program itself (MILP 2.034, S1 2.065).  Model: 232,789 variables,
+64,609 binary, 337,566 rows, 17,969,922 nonzeros, 0 general constraints; build 76.6 s.
+
+**The two solves** (`d4/starts/`, `d4/nostart/`; D3's settings, the control without NumStart):
+
+| | D3 (§12.11) | D4 with the 25 starts | D4 control, no starts |
+|---|---|---|---|
+| S1 rank-1 plan of the re-ranked pool | 2.081 ms (the head-chunked start) | 2.256 ms (searched) | 2.276 ms (searched) |
+| beats 2.065? | no | no | no |
+| Spearman(MILP T, S1), re-ranked plans | 0.127 (18) | 0.502 (20) | -0.118 (15 priced) |
+| MILP / S1 of the searched plans | 0.74-0.85 | 0.658-0.855 | 0.607-0.871 |
+| root bound / root LP seconds / root done at | 1823.52 us / 30.8 / 150 s | 1823.66 / 47.0 / 187 s | 1823.56 / 56.4 / 121 s |
+| starts processed / became incumbents | 25 / 2 | 25 / 2 (2.115 at 1.5 s, 2.034 at 31.0 s) | - |
+| first incumbent / first below 2.034 | 1.3 s / 152.9 s | 1.5 s / 193.5 s | 64.3 s (8.21 ms) / 130.1 s |
+| final T / bound / gap / nodes / status | 1.9004 / 1.8815 / 0.996% / 9,335 / optimal | 1.9021 / 1.8832 / 0.995% / 1,333 / optimal | 1.9038 / 1.8772 / 1.40% / 152 / time limit |
+| solve seconds | 503 | 429 | 600 |
+| MaxMemUsed / peak RSS | 5.58 GB / 7.02 GiB | 5.73 GB / 6.87 GiB | 7.08 GB / 7.01 GiB |
+| pool / assignments / signatures | 19 / 18 / 18 | 26 / 25 / 24 | 19 / 16 / 16 |
+
+With the starts, the starts themselves fall out of the re-rank: the 20 lowest MILP T of the 24 signatures are all
+searched plans (MILP 1.902-2.000 ms), so the head-chunked start (MILP 2.034, S1 2.065) and the ulysses start (2.115 /
+2.161) are not re-priced by the S1 step; the best S1 plan the run holds is still the head-chunked start, i.e. the
+baseline.  The CE interval rows did not raise the root bound (+0.1 us) nor the MILP / S1 of the CE-heavy plans: their
+S1 time is copy-engine waiting (wait comm 0.22-0.77 ms on the critical device), which busy sums per interval do not
+see either.  The control's first heuristic plan (MILP 8.211 ms) fails S1: "kernel k2 on device 0: 4 tasks with a
+contraction, a merge or several blocks of one op" (a fused group S1 rejects; reported, not diagnosed).  T4 on both
+S1 winners: ok.
+
+S1 winners: with starts (pool 6, MILP 1.917, S1 2.256: compute 1.890, CE 0.743, wait comm 0.306, wait devices 0.045
+ms, 28 launches): RMSNorm chain sequence/8 fused; Q projection sequence/8 with the Q weight relayed over KV heads/8 in
+t0 (a collective-matmul ring on the weight); K / V projections sequence/4 x KV heads/2; Q RoPE sequence/8 x KV heads/2
+in t0, fused; K RoPE sequence/8, fused; attention KV heads/4 x sequence/2 (zigzag) with KV heads/2 in t0, V hoisted; O
+projection sequence/8 with e/2 in t0 and e/4 in t1; residual add sequence/8.  Control (pool 0, MILP 1.904, S1 2.276):
+the same Q projection relay; K / V projections sequence/8 x KV heads/2 in t0; both RoPE chains sequence/2 x KV
+heads/4, fused; attention sequence/2 (zigzag) x KV heads/4; the same O projection.
+
+Top tables: `d4/starts/d4_solve.log`, `d4/nostart/d4_solve.log` (20 and 15 + 1 rows, every column of §12.11; flags:
+none above 1 in either).
+
+Code changes against db5963b: `milp.py` (`_ce_intervals`, `_local_ce` hook, `_lin`), `factored.py` (`_local_ce`, the
+slot count in `_vector`), `results/search/step3/d2_build.py` (records the CE row counts), new
+`results/search/step3/d4_solve.py` (d3_solve.py + the no-start control + Spearman + the CE counts).

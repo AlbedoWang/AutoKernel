@@ -73,7 +73,8 @@ def main(path, baseline, out, limit):
                 nonzeros=M.NumNZs, general_constraints=M.NumGenConstrs, sos=M.NumSOS, quadratic=M.NumQConstrs,
                 x=len(mi.x), y=len(mi.y), f=len(mi.f), pipe=len(mi.pipe), tg=len(mi.tg),
                 w=len({id(v) for v in mi.w.values()} - {id(v) for v in mi.y.values()}),
-                overlap_binaries=len(mi.streams), load_seconds=t_load, build_seconds=t_build)
+                overlap_binaries=len(mi.streams), load_seconds=t_load, build_seconds=t_build,
+                **getattr(mi, "ce_stats", {}))
     print("MILP", json.dumps(size), flush=True)
     best = {(p["program"], json.dumps(p["knobs"], sort_keys=True)): p for p in json.load(open(baseline))["programs"]}
     builders, rows, starts = {}, [], {}

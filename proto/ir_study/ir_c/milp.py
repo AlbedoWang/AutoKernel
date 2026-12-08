@@ -45,6 +45,16 @@ linear rows only (big-M with a tight M per edge, no indicator); search.py re-ran
                 <= |S| - 1 on the 2-cores of the candidate graph: S1 saves (kernel size - 1) launches)
   T             T >= F_o; T >= every device's compute-stream sum (options + NCCL + folds - savings) and copy-engine
                 sum (CE).  Times in microseconds (US).
+  CE intervals  S monotone in stream order (S_b >= S_a for adjacent a, b: a's first task precedes b's on the stream);
+                per device d and ops in stream order, prefix rows F_k >= the CE seconds on d of every transfer ending
+                by F_k, and interval rows F_k - S_j >= the CE seconds on d of every transfer that starts no earlier than
+                S_j and ends by F_k (j < k).  A pair's transfer starts no earlier than its producer's S (a case input
+                or weight start: in prefix rows only) and ends by the F of its need class's latest reader in stream
+                order (F_c <= F_k for c <= k on every device's stream in S1); a chain producer's own passing ends by
+                the latest reader of its class; an option's one-sided CE (factored.FMILP) as that class says.  The CE
+                seconds per (start op, end op, device) are one variable each (one defining row over its y / x
+                terms), so the interval rows sum a few variables.  The contract's fetches end by T, not by an F: not
+                in these rows.
   objective     fixed mode (T3): T, then the savings; search mode: T.  Pool: PoolIgnore on every variable but the op
                 options and G' (Gurobi still lists solutions equal in all the others: NOTES_search.md section 10)
 """
@@ -109,12 +119,74 @@ class MILP:
         self._extra_engines()
         for (eng, d), e in self.engine.items():
             m.addConstr(self.T >= e, name=f"engine[{eng},{d}]")
+        self._ce_intervals(S)
         if fused is None:
             m.setObjective(self.T, GRB.MINIMIZE)
         else:                       # T3: T first, then the savings the fixed fusion allows (terms at their values)
             m.ModelSense = GRB.MINIMIZE
             m.setObjectiveN(self.T, 0, priority=1)
             m.setObjectiveN(-gp.quicksum(self.sav.values()), 1, priority=0)
+
+    def _ce_intervals(self, S):
+        """the CE interval rows (module docstring); self.ce_stats: what they add"""
+        m, ops = self.m, list(S.case.ops)
+        pos = {op: k for k, op in enumerate(ops)}
+        stats = dict(mono_rows=0, ce_vars=0, def_rows=0, def_nonzeros=0, prefix_rows=0, interval_rows=0,
+                     interval_nonzeros=0)
+        for a, b in zip(ops, ops[1:]):
+            m.addConstr(self.Sv[b] >= self.Sv[a], name=f"smono[{a},{b}]")
+            stats["mono_rows"] += 1
+        terms = defaultdict(list)           # (start position, end position, device) -> [(coefficient, variable)]
+        for (t, i, j), pr in S.pairs.items():
+            users = S.need[t][j]
+            if users[0][0] == CONTRACT:
+                continue
+            src = S.prod[t][i][0]
+            a = pos[src[1]] if src[0] == "op" else -1
+            b = max(pos[u[1]] for u in users)
+            for (eng, d), sec in pr.busy.items():
+                if eng == "copy" and sec > 0:
+                    terms[a, b, d].append((sec * US, self.y[t, i, j]))
+        for (t, i), own in S.own.items():
+            readers = [pos[c] for c in S.readers(t)]
+            if not readers:
+                continue
+            src = S.prod[t][i][0]
+            a = pos[src[1]] if src[0] == "op" else -1
+            for (eng, d), sec in own.items():
+                if eng == "copy" and sec > 0:
+                    sel = self.sel(t, i)
+                    terms[a, max(readers), d] += [(sec * US * c, v) for c, v in _lin(sel)]
+        for key, items in self._local_ce(S, pos).items():
+            terms[key] += items
+        V = {}
+        for key, items in terms.items():
+            v = V[key] = m.addVar(name=f"ce[{key[0]},{key[1]},{key[2]}]")
+            m.addConstr(v == gp.LinExpr([c for c, _ in items], [x for _, x in items]))
+            stats["ce_vars"] += 1
+            stats["def_rows"] += 1
+            stats["def_nonzeros"] += len(items) + 1
+        for d in range(self.world):
+            mine = [(a, b, v) for (a, b, dd), v in V.items() if dd == d]
+            for k, op in enumerate(ops):
+                ins = [v for a, b, v in mine if b <= k]
+                if ins:
+                    m.addConstr(self.Fv[op] >= gp.quicksum(ins), name=f"ceprefix[{op},{d}]")
+                    stats["prefix_rows"] += 1
+                    stats["interval_nonzeros"] += len(ins) + 1
+                for jj in range(k):
+                    sub = [v for a, b, v in mine if a >= jj and b <= k]
+                    if sub:
+                        m.addConstr(self.Fv[op] - self.Sv[ops[jj]] >= gp.quicksum(sub),
+                                    name=f"ceinterval[{ops[jj]},{op},{d}]")
+                        stats["interval_rows"] += 1
+                        stats["interval_nonzeros"] += len(sub) + 2
+        self.ce_stats = stats
+
+    def _local_ce(self, S, pos):
+        """(start position, end position, device) -> [(coefficient, variable)] of one-sided CE terms (none here;
+        factored.FMILP's)"""
+        return {}
 
     def _extra_engines(self):
         """engine terms beyond the options' compute and the pairs' transfers (none here; factored.FMILP's one-sided
@@ -383,6 +455,15 @@ def _lags(pr, readers):
     blocking = bool(readers) and all(d in last for d in readers)
     return (min(last[d] for d in readers) if blocking else None, min(first.values(), default=0.0),
             max((v for (e, _), v in pr.tail.items() if e in pr.latest), default=0.0))
+
+
+def _lin(e):
+    """[(coefficient, variable)] of a linear expression or a variable (a constant 1: none)"""
+    if isinstance(e, (int, float)):
+        return []
+    if isinstance(e, gp.Var):
+        return [(1.0, e)]
+    return [(e.getCoeff(k), e.getVar(k)) for k in range(e.size())]
 
 
 def candidates(S):

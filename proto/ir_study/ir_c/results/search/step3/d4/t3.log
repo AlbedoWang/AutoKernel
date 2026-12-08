@@ -1,0 +1,179 @@
+date: 2026-12-08T22:37:48+00:00
+host: yuke-team
+python: Python 3.11.14
+gurobipy: (13, 0, 3)
+worktree HEAD: f3b179b (prototype/ir-c-search) + uncommitted files below
+sha256:
+02cd260eb20e4210c828f87c02439131326373453403b615c4e481655e260d06  proto/ir_study/ir_c/count.py
+f00600b6331701decbd719b192f32c81cb867cfe38e380db24bbde4429346a25  proto/ir_study/ir_c/experts.py
+26177addea76c4bd6a032ee74f35077cb2b75268c91fcd74df7886bc20428c2a  proto/ir_study/ir_c/factored.py
+2a7150090364900d79f57d1c019b730d2c37070c2058109f3d378cc4c40cc92f  proto/ir_study/ir_c/ir.py
+7add9a2c08e6753973f662aaf260f5d3edeb4f9e54f40621badedbd8a9a13f85  proto/ir_study/ir_c/lower.py
+9eccd30ec621a792c031050789274deb08307e553c33d2be92b699465a10c319  proto/ir_study/ir_c/milp.py
+b1c3312e1bffa5ab250ffb08aae6832cdd8854eaf24c7600f076098ad915b12e  proto/ir_study/ir_c/price.py
+867b7983a2369472d1e89fcef52e10fe1f737d51ef2764e728a3f847e9c3c3ef  proto/ir_study/ir_c/programs.py
+42a28e4bc826af2de54ec7486d64d1aba712b176c6a31122fd56c91e1138bc24  proto/ir_study/ir_c/search.py
+840110ab0c5a46b3c1a5950ed9e9efccdef896d1d57979a99582544a7c65e910  proto/ir_study/ir_c/space.py
+5f595cbbc2620a89bf8d1ebae7a6c8febdb8a9f9922a197331f55d03d1c2ac2d  proto/ir_study/ir_c/test_egraph_v2.py
+7ead5f0fcb865ea35504ba6694d3c879680f9aebc56c955bf184869b3acc834b  proto/ir_study/ir_c/test_ir_c.py
+e03fc8254ebaeeb7aae39b1ee8079efb524c7ea29c29078d7d2063e1a9838171  proto/ir_study/ir_c/test_search.py
+046d16bffb2ccf01658d28340eb2cbdfb9bc4ddd16f8c8141530cb4ece68d3ab  proto/ir_study/ir_c/results/search/step3/a_rank.py
+1b5d35f85ba67c2b6ba714ad6ac5697e22275b2164acc8e5cbe1f9c62284d2ba  proto/ir_study/ir_c/results/search/step3/b_baseline.py
+36624956dc782235f6494bd4f34e7cf5bc27014fd7b59e102f66f2b6b4ca8b11  proto/ir_study/ir_c/results/search/step3/c_diagnose.py
+d712f46fe67a753b45d8feb8f2c4f412bbffa9df21b640fcb1d9aebb55770a61  proto/ir_study/ir_c/results/search/step3/c_experts.py
+07c8caa24ac97a6cf0008a5fb3bb7fa702e252991a33069f6ce8178c734ea2eb  proto/ir_study/ir_c/results/search/step3/d2_build.py
+17637556d2954012fbbd6755683fa9612f146c43d0ccac7c403406458a4c0e0c  proto/ir_study/ir_c/results/search/step3/d2_identity.py
+44efc04e73200ce84f7a250a2313e86fef39f20ab14de4017a5fd209d940c8f0  proto/ir_study/ir_c/results/search/step3/d2_price.py
+f5a59a7450d7f15f617bef2240827d5caa549a1d2a5f39c06917a0f798691d48  proto/ir_study/ir_c/results/search/step3/d3_solve.py
+38722e97a4109893a9f7213fa1fc3fb2529e7044eefb4ad88678936e2b48c35f  proto/ir_study/ir_c/results/search/step3/d4_solve.py
+42ec692e546a1216a09800bf3f4021620873f6c6a9ef0f801eee498c0e22cb94  proto/ir_study/ir_c/results/search/step3/d_estimate.py
+d6e54957ad8a0db3292162fb57297764eb396f3c3f19815f07399a1b4ab3914b  proto/ir_study/common/cost.py
+env: PYTHONPATH=$PWD:$HOME/aksolve/pylib_dit:$HOME/aksolve/pylib_titan:$HOME/aksolve/pylib_tf PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 AK_MACHINE=h100x8 OMP_NUM_THREADS=1 CUDA_VISIBLE_DEVICES=
+command: timeout 3000 /home/kaijian/ak_solve_env/bin/python -P -m pytest -v -s -p no:cacheprovider proto/ir_study/ir_c/test_search.py
+----
+============================= test session starts ==============================
+platform linux -- Python 3.11.14, pytest-9.2.0, pluggy-1.7.0 -- /home/kaijian/ak_solve_env/bin/python
+rootdir: /home/kaijian/aksolve/ir-c-search/step3/source
+configfile: pytest.ini
+plugins: anyio-4.16.0, xdist-3.8.0
+collecting ... collected 32 items
+
+proto/ir_study/ir_c/test_search.py::test_fixed_program_terms_equal_s1[ulysses {}] Set parameter WLSAccessID
+Set parameter WLSSecret
+Set parameter LicenseID to value 2887054
+Academic license 2887054 - for non-commercial use only - registered to kw___@rice.edu
+Set parameter Threads to value 4
+
+T3 ulysses {}: MILP 2.341 ms, S1 2.431 ms, ratio 0.963, fused edges 0, interleaved edges 0, classes whose transfer terms are reported, MILP - S1 per (engine, device) where they differ: none
+PASSED
+proto/ir_study/ir_c/test_search.py::test_fixed_program_terms_equal_s1[ulysses {} fused] Set parameter Threads to value 4
+Set parameter Threads to value 4
+
+T3 ulysses {} fused: MILP 2.057 ms, S1 2.102 ms, ratio 0.978, fused edges 21, interleaved edges 0, classes whose transfer terms are reported, MILP - S1 per (engine, device) where they differ: none
+PASSED
+proto/ir_study/ir_c/test_search.py::test_fixed_program_terms_equal_s1[fsdp+ulysses {}] Set parameter Threads to value 4
+
+T3 fsdp+ulysses {}: MILP 2.341 ms, S1 2.444 ms, ratio 0.958, fused edges 0, interleaved edges 0, classes whose transfer terms are reported, MILP - S1 per (engine, device) where they differ: none
+PASSED
+proto/ir_study/ir_c/test_search.py::test_fixed_program_terms_equal_s1[ring {}] Set parameter Threads to value 4
+
+T3 ring {}: MILP 4.284 ms, S1 4.284 ms, ratio 1.000, fused edges 0, interleaved edges 1, classes whose transfer terms are reported, MILP - S1 per (engine, device) where they differ: none
+PASSED
+proto/ir_study/ir_c/test_search.py::test_fixed_program_terms_equal_s1[ring {'zigzag': True}] Set parameter Threads to value 4
+
+T3 ring {'zigzag': True}: MILP 3.377 ms, S1 3.572 ms, ratio 0.945, fused edges 0, interleaved edges 1, classes whose transfer terms are reported, MILP - S1 per (engine, device) where they differ: none
+PASSED
+proto/ir_study/ir_c/test_search.py::test_fixed_program_terms_equal_s1[ring {'zigzag': True} fused] Set parameter Threads to value 4
+Set parameter Threads to value 4
+
+T3 ring {'zigzag': True} fused: MILP 3.063 ms, S1 3.257 ms, ratio 0.940, fused edges 21, interleaved edges 1, classes whose transfer terms are reported, MILP - S1 per (engine, device) where they differ: none
+PASSED
+proto/ir_study/ir_c/test_search.py::test_fixed_program_terms_equal_s1[fsdp+ring {}] Set parameter Threads to value 4
+
+T3 fsdp+ring {}: MILP 4.298 ms, S1 4.298 ms, ratio 1.000, fused edges 0, interleaved edges 1, classes whose transfer terms are reported, MILP - S1 per (engine, device) where they differ: none
+PASSED
+proto/ir_study/ir_c/test_search.py::test_fixed_program_terms_equal_s1[fsdp+ring {'zigzag': True}] Set parameter Threads to value 4
+
+T3 fsdp+ring {'zigzag': True}: MILP 3.391 ms, S1 3.572 ms, ratio 0.949, fused edges 0, interleaved edges 1, classes whose transfer terms are reported, MILP - S1 per (engine, device) where they differ: none
+PASSED
+proto/ir_study/ir_c/test_search.py::test_fixed_program_terms_equal_s1[agkv {}] Set parameter Threads to value 4
+
+T3 agkv {}: MILP 3.264 ms, S1 3.448 ms, ratio 0.947, fused edges 0, interleaved edges 1, classes whose transfer terms are reported, MILP - S1 per (engine, device) where they differ: none
+PASSED
+proto/ir_study/ir_c/test_search.py::test_fixed_program_terms_equal_s1[agkv {'zigzag': True}] Set parameter Threads to value 4
+
+T3 agkv {'zigzag': True}: MILP 2.517 ms, S1 2.566 ms, ratio 0.981, fused edges 0, interleaved edges 1, classes whose transfer terms are reported, MILP - S1 per (engine, device) where they differ: none
+PASSED
+proto/ir_study/ir_c/test_search.py::test_fixed_program_terms_equal_s1[agkv {'zigzag': True} fused] Set parameter Threads to value 4
+Set parameter Threads to value 4
+
+T3 agkv {'zigzag': True} fused: MILP 2.202 ms, S1 2.348 ms, ratio 0.938, fused edges 21, interleaved edges 1, classes whose transfer terms are reported, MILP - S1 per (engine, device) where they differ: none
+PASSED
+proto/ir_study/ir_c/test_search.py::test_fixed_program_terms_equal_s1[fsdp+agkv {}] Set parameter Threads to value 4
+
+T3 fsdp+agkv {}: MILP 3.278 ms, S1 3.462 ms, ratio 0.947, fused edges 0, interleaved edges 1, classes whose transfer terms are reported, MILP - S1 per (engine, device) where they differ: none
+PASSED
+proto/ir_study/ir_c/test_search.py::test_fixed_program_terms_equal_s1[fsdp+agkv {'zigzag': True}] Set parameter Threads to value 4
+
+T3 fsdp+agkv {'zigzag': True}: MILP 2.517 ms, S1 2.566 ms, ratio 0.981, fused edges 0, interleaved edges 1, classes whose transfer terms are reported, MILP - S1 per (engine, device) where they differ: none
+PASSED
+proto/ir_study/ir_c/test_search.py::test_fixed_program_terms_equal_s1[passq {}] Set parameter Threads to value 4
+
+T3 passq {}: MILP 3.960 ms, S1 4.174 ms, ratio 0.949, fused edges 0, interleaved edges 1, classes whose transfer terms are reported, MILP - S1 per (engine, device) where they differ: none
+PASSED
+proto/ir_study/ir_c/test_search.py::test_fixed_program_terms_equal_s1[passq {'zigzag': True}] Set parameter Threads to value 4
+
+T3 passq {'zigzag': True}: MILP 3.382 ms, S1 3.639 ms, ratio 0.929, fused edges 0, interleaved edges 1, classes whose transfer terms are reported, MILP - S1 per (engine, device) where they differ: none
+PASSED
+proto/ir_study/ir_c/test_search.py::test_fixed_program_terms_equal_s1[fsdp+passq {}] Set parameter Threads to value 4
+
+T3 fsdp+passq {}: MILP 3.960 ms, S1 4.187 ms, ratio 0.946, fused edges 0, interleaved edges 1, classes whose transfer terms are reported, MILP - S1 per (engine, device) where they differ: none
+PASSED
+proto/ir_study/ir_c/test_search.py::test_fixed_program_terms_equal_s1[fsdp+passq {'zigzag': True}] Set parameter Threads to value 4
+
+T3 fsdp+passq {'zigzag': True}: MILP 3.382 ms, S1 3.639 ms, ratio 0.929, fused edges 0, interleaved edges 1, classes whose transfer terms are reported, MILP - S1 per (engine, device) where they differ: none
+PASSED
+proto/ir_study/ir_c/test_search.py::test_fixed_program_terms_equal_s1[tpsp {}] Set parameter Threads to value 4
+
+T3 tpsp {}: MILP 3.691 ms, S1 3.691 ms, ratio 1.000, fused edges 0, interleaved edges 0, classes whose transfer terms are reported, MILP - S1 per (engine, device) where they differ: none
+PASSED
+proto/ir_study/ir_c/test_search.py::test_fixed_program_terms_equal_s1[tpsp {} fused] Set parameter Threads to value 4
+Set parameter Threads to value 4
+
+T3 tpsp {} fused: MILP 3.376 ms, S1 3.422 ms, ratio 0.987, fused edges 21, interleaved edges 0, classes whose transfer terms are reported, MILP - S1 per (engine, device) where they differ: none
+PASSED
+proto/ir_study/ir_c/test_search.py::test_fixed_program_terms_equal_s1[asynctp {'chunks': 2}] Set parameter Threads to value 4
+
+T3 asynctp {'chunks': 2}: MILP 3.604 ms, S1 3.759 ms, ratio 0.959, fused edges 0, interleaved edges 0, classes whose transfer terms are reported, MILP - S1 per (engine, device) where they differ: none
+PASSED
+proto/ir_study/ir_c/test_search.py::test_fixed_program_terms_equal_s1[asynctp {'chunks': 4}] Set parameter Threads to value 4
+
+T3 asynctp {'chunks': 4}: MILP 3.636 ms, S1 3.752 ms, ratio 0.969, fused edges 0, interleaved edges 0, classes whose transfer terms are reported, MILP - S1 per (engine, device) where they differ: none
+PASSED
+proto/ir_study/ir_c/test_search.py::test_fixed_program_terms_equal_s1[domino {'chunks': 2}] Set parameter Threads to value 4
+
+T3 domino {'chunks': 2}: MILP 8.139 ms, S1 11.452 ms, ratio 0.711, fused edges 0, interleaved edges 35, classes whose transfer terms are reported, MILP - S1 per (engine, device) where they differ: none
+PASSED
+proto/ir_study/ir_c/test_search.py::test_fixed_program_terms_equal_s1[domino {'chunks': 4}] Set parameter Threads to value 4
+
+T3 domino {'chunks': 4}: MILP 7.420 ms, S1 9.377 ms, ratio 0.791, fused edges 0, interleaved edges 35, classes whose transfer terms are reported, MILP - S1 per (engine, device) where they differ: none
+PASSED
+proto/ir_study/ir_c/test_search.py::test_fixed_program_terms_equal_s1[mercury {}] Set parameter Threads to value 4
+
+T3 mercury {}: MILP 3.151 ms, S1 3.231 ms, ratio 0.975, fused edges 0, interleaved edges 1, classes whose transfer terms are reported, MILP - S1 per (engine, device) where they differ: none
+PASSED
+proto/ir_study/ir_c/test_search.py::test_fixed_program_terms_equal_s1[head_chunked_ulysses {}] Set parameter Threads to value 4
+
+T3 head_chunked_ulysses {}: MILP 2.270 ms, S1 2.351 ms, ratio 0.966, fused edges 0, interleaved edges 11, classes whose transfer terms are reported, MILP - S1 per (engine, device) where they differ: none
+PASSED
+proto/ir_study/ir_c/test_search.py::test_fixed_program_terms_equal_s1[cm_asynctp {}] Set parameter Threads to value 4
+
+T3 cm_asynctp {}: MILP 4.908 ms, S1 4.917 ms, ratio 0.998, fused edges 0, interleaved edges 0, classes whose transfer terms are reported, MILP - S1 per (engine, device) where they differ: E_000010_e962e10dd9 max +63.5 us, min +63.5 us
+PASSED
+proto/ir_study/ir_c/test_search.py::test_fixed_program_terms_equal_s1[ring_merged_qkv {}] Set parameter Threads to value 4
+
+T3 ring_merged_qkv {}: MILP 4.349 ms, S1 4.349 ms, ratio 1.000, fused edges 0, interleaved edges 1, classes whose transfer terms are reported, MILP - S1 per (engine, device) where they differ: none
+PASSED
+proto/ir_study/ir_c/test_search.py::test_fixed_program_terms_equal_s1[column_split {}] Set parameter Threads to value 4
+
+T3 column_split {}: MILP 3.691 ms, S1 3.691 ms, ratio 1.000, fused edges 0, interleaved edges 0, classes whose transfer terms are reported, MILP - S1 per (engine, device) where they differ: none
+PASSED
+proto/ir_study/ir_c/test_search.py::test_fixed_program_terms_equal_s1[split_kv {}] Set parameter Threads to value 4
+
+T3 split_kv {}: MILP 17.531 ms, S1 17.625 ms, ratio 0.995, fused edges 0, interleaved edges 0, classes whose transfer terms are reported, MILP - S1 per (engine, device) where they differ: none
+PASSED
+proto/ir_study/ir_c/test_search.py::test_fixed_program_terms_equal_s1[random seed=0] Set parameter Threads to value 4
+
+T3 random seed=0: MILP 15.295 ms, S1 18.992 ms, ratio 0.805, fused edges 0, interleaved edges 7, classes whose transfer terms are all reported (random program), MILP - S1 per (engine, device) where they differ: E_000010_e962e10dd9 max +284.7 us, min +142.4 us; E_000012_eea84b6db5 max +29.9 us, min +15.0 us; E_000014_f8349551b8 max +29.9 us, min +15.0 us; E_000032_bc7535f15b max +0.8 us, min +0.8 us; cos max +13.1 us, min +6.6 us
+PASSED
+proto/ir_study/ir_c/test_search.py::test_fixed_program_terms_equal_s1[random seed=1] Set parameter Threads to value 4
+
+T3 random seed=1: MILP 6.581 ms, S1 7.332 ms, ratio 0.898, fused edges 0, interleaved edges 12, classes whose transfer terms are all reported (random program), MILP - S1 per (engine, device) where they differ: E_000010_e962e10dd9 max +297.1 us, min +297.1 us; E_000012_eea84b6db5 max +26.2 us, min +26.2 us; E_000014_f8349551b8 max +5.6 us, min +5.6 us; cos max +6.6 us, min +6.6 us; sin max +7.4 us, min +7.4 us
+PASSED
+proto/ir_study/ir_c/test_search.py::test_fixed_program_terms_equal_s1[random seed=2] Set parameter Threads to value 4
+
+T3 random seed=2: MILP 7.885 ms, S1 9.029 ms, ratio 0.873, fused edges 0, interleaved edges 5, classes whose transfer terms are all reported (random program), MILP - S1 per (engine, device) where they differ: E_000010_e962e10dd9 max +104.8 us, min +78.6 us; cos max +26.3 us, min +19.7 us; sin max +7.4 us, min +0.8 us
+PASSED
+
+======================== 32 passed in 257.38s (0:04:17) ========================
+exit: 0
