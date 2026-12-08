@@ -1,0 +1,119 @@
+Tue Dec  8 05:07:19 AM UTC 2026
+Python 3.11.14
+d6e54957ad8a0db3292162fb57297764eb396f3c3f19815f07399a1b4ab3914b  proto/ir_study/common/cost.py
+afcfc9fb9afc252107fda9546370f97bb59bb572821b3639256434c33bfa13c6  proto/ir_study/common/test_cost.py
+ff46e3a4d171ee13cc6c07304be7b2650e1f7c1ccc29ce321edfa8d9a1e35bb2  proto/ir_study/common/noncausal.py
+71a0fc3c7e1cc1c96e9431c1f2b1ff8682dd44682bb6f671f2542d765a9a1a14  proto/ir_study/common/test_noncausal.py
+29df6bb117c6974341c3c71f8e3757ea771a632b605e1e9a864841112bbfb30b  proto/ir_study/ir_c/experts.py
+cmd: python -P -m pytest -v -s -p no:cacheprovider proto/ir_study/common/test_cost.py proto/ir_study/common/test_noncausal.py
+============================= test session starts ==============================
+platform linux -- Python 3.11.14, pytest-9.2.0, pluggy-1.7.0 -- /home/kaijian/ak_solve_env/bin/python
+rootdir: /home/kaijian/aksolve/ir-c-search/cp1/source
+configfile: pytest.ini
+plugins: anyio-4.16.0, xdist-3.8.0
+collecting ... collected 35 items
+
+proto/ir_study/common/test_cost.py::test_spmd_blocks_equal_ir0[C2-ulysses] C2 ulysses attention26 dev 0: S1 1.2598 ms, IR-0 op_time 1.2224 ms (model)
+C2 ulysses attention26 dev 1: S1 1.2598 ms, IR-0 op_time 1.2224 ms (model)
+C2 ulysses attention26 dev 2: S1 1.2598 ms, IR-0 op_time 1.2224 ms (model)
+C2 ulysses attention26 dev 3: S1 1.2598 ms, IR-0 op_time 1.2224 ms (model)
+C2 ulysses attention26 dev 4: S1 1.2598 ms, IR-0 op_time 1.2224 ms (model)
+C2 ulysses attention26 dev 5: S1 1.2598 ms, IR-0 op_time 1.2224 ms (model)
+C2 ulysses attention26 dev 6: S1 1.2598 ms, IR-0 op_time 1.2224 ms (model)
+C2 ulysses attention26 dev 7: S1 1.2598 ms, IR-0 op_time 1.2224 ms (model)
+PASSED
+proto/ir_study/common/test_cost.py::test_spmd_blocks_equal_ir0[C2-agkv] PASSED
+proto/ir_study/common/test_cost.py::test_spmd_blocks_equal_ir0[C2-tpsp] C2 tpsp attention26 dev 0: S1 1.2598 ms, IR-0 op_time 1.2224 ms (model)
+C2 tpsp attention26 dev 1: S1 1.2598 ms, IR-0 op_time 1.2224 ms (model)
+C2 tpsp attention26 dev 2: S1 1.2598 ms, IR-0 op_time 1.2224 ms (model)
+C2 tpsp attention26 dev 3: S1 1.2598 ms, IR-0 op_time 1.2224 ms (model)
+C2 tpsp attention26 dev 4: S1 1.2598 ms, IR-0 op_time 1.2224 ms (model)
+C2 tpsp attention26 dev 5: S1 1.2598 ms, IR-0 op_time 1.2224 ms (model)
+C2 tpsp attention26 dev 6: S1 1.2598 ms, IR-0 op_time 1.2224 ms (model)
+C2 tpsp attention26 dev 7: S1 1.2598 ms, IR-0 op_time 1.2224 ms (model)
+PASSED
+proto/ir_study/common/test_cost.py::test_spmd_blocks_equal_ir0[C5-ulysses] C5 ulysses attention53 dev 0: S1 6.2548 ms, IR-0 op_time 6.0681 ms (model)
+C5 ulysses attention53 dev 1: S1 6.2548 ms, IR-0 op_time 6.0681 ms (model)
+C5 ulysses attention53 dev 2: S1 6.2548 ms, IR-0 op_time 6.0681 ms (model)
+C5 ulysses attention53 dev 3: S1 6.2548 ms, IR-0 op_time 6.0681 ms (model)
+C5 ulysses attention53 dev 4: S1 6.2548 ms, IR-0 op_time 6.0681 ms (model)
+C5 ulysses attention53 dev 5: S1 6.2548 ms, IR-0 op_time 6.0681 ms (model)
+C5 ulysses attention53 dev 6: S1 6.2548 ms, IR-0 op_time 6.0681 ms (model)
+C5 ulysses attention53 dev 7: S1 6.2548 ms, IR-0 op_time 6.0681 ms (model)
+PASSED
+proto/ir_study/common/test_cost.py::test_spmd_blocks_equal_ir0[C5-tpsp] C5 tpsp attention53 dev 0: S1 6.2548 ms, IR-0 op_time 6.0681 ms (model)
+C5 tpsp attention53 dev 1: S1 6.2548 ms, IR-0 op_time 6.0681 ms (model)
+C5 tpsp attention53 dev 2: S1 6.2548 ms, IR-0 op_time 6.0681 ms (model)
+C5 tpsp attention53 dev 3: S1 6.2548 ms, IR-0 op_time 6.0681 ms (model)
+C5 tpsp attention53 dev 4: S1 6.2548 ms, IR-0 op_time 6.0681 ms (model)
+C5 tpsp attention53 dev 5: S1 6.2548 ms, IR-0 op_time 6.0681 ms (model)
+C5 tpsp attention53 dev 6: S1 6.2548 ms, IR-0 op_time 6.0681 ms (model)
+C5 tpsp attention53 dev 7: S1 6.2548 ms, IR-0 op_time 6.0681 ms (model)
+PASSED
+proto/ir_study/common/test_cost.py::test_spmd_blocks_equal_ir0[C5-tpsp[absorb]] C5 tpsp[absorb] N_9d65473e956e3366 dev 0: S1 20.6688 ms, IR-0 op_time 20.6680 ms (model)
+C5 tpsp[absorb] N_9d65473e956e3366 dev 1: S1 20.6688 ms, IR-0 op_time 20.6680 ms (model)
+C5 tpsp[absorb] N_9d65473e956e3366 dev 2: S1 20.6688 ms, IR-0 op_time 20.6680 ms (model)
+C5 tpsp[absorb] N_9d65473e956e3366 dev 3: S1 20.6688 ms, IR-0 op_time 20.6680 ms (model)
+C5 tpsp[absorb] N_9d65473e956e3366 dev 4: S1 20.6688 ms, IR-0 op_time 20.6680 ms (model)
+C5 tpsp[absorb] N_9d65473e956e3366 dev 5: S1 20.6688 ms, IR-0 op_time 20.6680 ms (model)
+C5 tpsp[absorb] N_9d65473e956e3366 dev 6: S1 20.6688 ms, IR-0 op_time 20.6680 ms (model)
+C5 tpsp[absorb] N_9d65473e956e3366 dev 7: S1 20.6688 ms, IR-0 op_time 20.6680 ms (model)
+PASSED
+proto/ir_study/common/test_cost.py::test_spmd_blocks_equal_ir0[C5-agkv[absorb]] PASSED
+proto/ir_study/common/test_cost.py::test_piece_compute_plus_regional_terms[C2] PASSED
+proto/ir_study/common/test_cost.py::test_piece_compute_plus_regional_terms[C5] PASSED
+proto/ir_study/common/test_cost.py::test_ring_steps_equal_ir0[C2] C2 ring device 0: S1 182.4 us (values) vs IR-0 regional step + fold 313.3 us (model)
+C2 ring: S1 fold per step 71.38 us = IR-0's (model)
+PASSED
+proto/ir_study/common/test_cost.py::test_ring_steps_equal_ir0[C5] C5 ring device 0: S1 868.1 us (values) vs IR-0 regional step + fold 1376.4 us (model)
+C5 ring: S1 fold per step 277.27 us = IR-0's (model)
+PASSED
+proto/ir_study/common/test_cost.py::test_score_part_ring_fold_equals_ir0 PASSED
+proto/ir_study/common/test_cost.py::test_move_groups_equal_ir0 E_000025_b83ee34f0e all-to-all: NCCL 152.8 us, CE 104.7 us, chosen ce (model)
+E_000032_bc7535f15b all-to-all: NCCL 53.7 us, CE 46.0 us, chosen ce (model)
+E_000016_9d1ba5c6be all-to-all: NCCL 53.7 us, CE 46.0 us, chosen ce (model)
+E_000033_23ac967bde all-to-all: NCCL 152.8 us, CE 104.7 us, chosen ce (model)
+E_000032_bc7535f15b all-gather: NCCL 259.9 us, CE 183.4 us, chosen ce (model)
+E_000016_9d1ba5c6be all-gather: NCCL 211.9 us, CE 183.4 us, chosen ce (model)
+E_000036_a1684ef83d reduce-scatter: NCCL 723.6 us, CE 655.7 us + IR-0 merge pass 93.6 us, chosen nccl:reduce-scatter (model)
+PASSED
+proto/ir_study/common/test_cost.py::test_timeline_semantics[C2-mesh0-ulysses-knobs0] C2 {'u': 8} ulysses: makespan 2.431 ms (model) on device 0: compute 2.186 ms, merge 0.000 ms, nccl 0.000 ms, idle 0.244 ms, wait_comm 0.244 ms, wait_devices 0.000 ms, ce 0.301 ms, 29 launches; peak 0.24 GiB, weights 0.078 GiB
+PASSED
+proto/ir_study/common/test_cost.py::test_timeline_semantics[C2-mesh1-ring-knobs1] C2 {'u': 8} ring: makespan 4.284 ms (model) on device 7: compute 3.784 ms, merge 0.500 ms, nccl 0.000 ms, idle 0.000 ms, wait_comm 0.000 ms, wait_devices 0.000 ms, ce 0.378 ms, 43 launches; peak 0.30 GiB, weights 0.078 GiB
+PASSED
+proto/ir_study/common/test_cost.py::test_timeline_semantics[C2-mesh2-agkv-knobs2] C2 {'u': 8} agkv: makespan 3.448 ms (model) on device 7: compute 3.264 ms, merge 0.000 ms, nccl 0.000 ms, idle 0.183 ms, wait_comm 0.183 ms, wait_devices 0.000 ms, ce 0.367 ms, 29 launches; peak 0.31 GiB, weights 0.078 GiB
+PASSED
+proto/ir_study/common/test_cost.py::test_timeline_semantics[C2-mesh3-mercury-knobs3] C2 {'u': 8} mercury: makespan 3.231 ms (model) on device 5: compute 1.630 ms, merge 0.000 ms, nccl 0.000 ms, idle 1.601 ms, wait_comm 0.305 ms, wait_devices 1.296 ms, ce 0.344 ms, 29 launches; peak 0.31 GiB, weights 0.078 GiB
+PASSED
+proto/ir_study/common/test_cost.py::test_timeline_semantics[C2-mesh4-tpsp-knobs4] C2 {'u': 8} tpsp: makespan 3.691 ms (model) on device 0: compute 2.311 ms, merge 0.000 ms, nccl 0.724 ms, idle 0.656 ms, wait_comm 0.656 ms, wait_devices 0.000 ms, ce 0.748 ms, 31 launches; peak 0.54 GiB, weights 0.010 GiB
+PASSED
+proto/ir_study/common/test_cost.py::test_timeline_semantics[C2-mesh5-usp-knobs5] C2 {'a': 2, 'b': 4} usp: makespan 3.431 ms (model) on device 3: compute 3.113 ms, merge 0.214 ms, nccl 0.000 ms, idle 0.104 ms, wait_comm 0.104 ms, wait_devices 0.000 ms, ce 0.293 ms, 35 launches; peak 0.31 GiB, weights 0.078 GiB
+PASSED
+proto/ir_study/common/test_cost.py::test_timeline_semantics[C5-mesh6-tpsp-knobs6] C5 {'u': 8} tpsp: makespan 11.521 ms (model) on device 0: compute 10.020 ms, merge 0.000 ms, nccl 1.244 ms, idle 0.257 ms, wait_comm 0.257 ms, wait_devices 0.000 ms, ce 0.478 ms, 57 launches; peak 1.01 GiB, weights 0.068 GiB
+PASSED
+proto/ir_study/common/test_cost.py::test_timeline_semantics[C5-mesh7-ring-knobs7] C5 {'u': 8} ring: makespan 19.189 ms (model) on device 7: compute 17.248 ms, merge 1.941 ms, nccl 0.000 ms, idle 0.000 ms, wait_comm 0.000 ms, wait_devices 0.000 ms, ce 6.361 ms, 69 launches; peak 1.72 GiB, weights 0.349 GiB
+PASSED
+proto/ir_study/common/test_cost.py::test_timeline_semantics[C5-mesh8-agkv[absorb]-knobs8] C5 {'u': 8} agkv[absorb]: makespan 42.249 ms (model) on device 7: compute 42.249 ms, merge 0.000 ms, nccl 0.000 ms, idle 0.000 ms, wait_comm 0.000 ms, wait_devices 0.000 ms, ce 0.142 ms, 54 launches; peak 2.02 GiB, weights 0.349 GiB
+PASSED
+proto/ir_study/common/test_cost.py::test_group_kernel_saves_the_fusion_savings C2 agkv, 9 ops in one kernel per device: makespan 3.4478 -> 3.2661 ms, savings 181.69 us (model)
+PASSED
+proto/ir_study/common/test_noncausal.py::test_transform_is_complete[C2] PASSED
+proto/ir_study/common/test_noncausal.py::test_transform_is_complete[C5] PASSED
+proto/ir_study/common/test_noncausal.py::test_catalog_programs_check[C2-mesh0] C2 {'u': 8}: 14 programs check OK, 6 zigzag variants illegal; catalog generators that cannot build the non-causal case: ['domino']
+PASSED
+proto/ir_study/common/test_noncausal.py::test_catalog_programs_check[C2-mesh1] C2 {'a': 2, 'b': 4}: 18 programs check OK, 6 zigzag variants illegal; catalog generators that cannot build the non-causal case: ['domino']
+PASSED
+proto/ir_study/common/test_noncausal.py::test_catalog_programs_check[C2-mesh2] C2 {'a': 4, 'b': 2}: 18 programs check OK, 6 zigzag variants illegal; catalog generators that cannot build the non-causal case: ['domino']
+PASSED
+proto/ir_study/common/test_noncausal.py::test_catalog_programs_check[C5-mesh3] C5 {'u': 8}: 14 programs check OK, 5 zigzag variants illegal; catalog generators that cannot build the non-causal case: []
+PASSED
+proto/ir_study/common/test_noncausal.py::test_catalog_programs_check[C5-mesh4] C5 {'a': 2, 'b': 4}: 14 programs check OK, 5 zigzag variants illegal; catalog generators that cannot build the non-causal case: []
+PASSED
+proto/ir_study/common/test_noncausal.py::test_catalog_programs_check[C5-mesh5] C5 {'a': 4, 'b': 2}: 14 programs check OK, 5 zigzag variants illegal; catalog generators that cannot build the non-causal case: []
+PASSED
+proto/ir_study/common/test_noncausal.py::test_noncausal_attention_block_equals_op_time[C2-ulysses] PASSED
+proto/ir_study/common/test_noncausal.py::test_noncausal_attention_block_equals_op_time[C2-agkv] PASSED
+proto/ir_study/common/test_noncausal.py::test_noncausal_attention_block_equals_op_time[C5-ulysses] PASSED
+proto/ir_study/common/test_noncausal.py::test_noncausal_attention_block_equals_op_time[C5-agkv[absorb]] PASSED
+
+======================== 35 passed in 124.58s (0:02:04) ========================

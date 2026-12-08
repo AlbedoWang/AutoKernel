@@ -1,0 +1,91 @@
+Tue Dec  8 04:35:08 AM UTC 2026
+Python 3.11.14
+47bad577c2a92f07a32c7e865897fb977f1817d09a60f72c2e72c6cb321c191a  proto/ir_study/common/cost.py
+bc640458459afe569e2a0f605c9f758b8a0d0f95e406521bfa89d80c1f057f4d  proto/ir_study/common/test_cost.py
+cmd: python -P -m pytest -v -s -p no:cacheprovider proto/ir_study/common/test_cost.py
+============================= test session starts ==============================
+platform linux -- Python 3.11.14, pytest-9.2.0, pluggy-1.7.0 -- /home/kaijian/ak_solve_env/bin/python
+rootdir: /home/kaijian/aksolve/ir-c-search/cp1/source
+configfile: pytest.ini
+plugins: anyio-4.16.0, xdist-3.8.0
+collecting ... collected 20 items
+
+proto/ir_study/common/test_cost.py::test_spmd_blocks_equal_ir0[C2-ulysses] C2 ulysses attention26 dev 0: S1 1.3193 ms, IR-0 op_time 1.2224 ms (model)
+C2 ulysses attention26 dev 1: S1 1.3193 ms, IR-0 op_time 1.2224 ms (model)
+C2 ulysses attention26 dev 2: S1 1.3193 ms, IR-0 op_time 1.2224 ms (model)
+C2 ulysses attention26 dev 3: S1 1.3193 ms, IR-0 op_time 1.2224 ms (model)
+C2 ulysses attention26 dev 4: S1 1.3193 ms, IR-0 op_time 1.2224 ms (model)
+C2 ulysses attention26 dev 5: S1 1.3193 ms, IR-0 op_time 1.2224 ms (model)
+C2 ulysses attention26 dev 6: S1 1.3193 ms, IR-0 op_time 1.2224 ms (model)
+C2 ulysses attention26 dev 7: S1 1.3193 ms, IR-0 op_time 1.2224 ms (model)
+PASSED
+proto/ir_study/common/test_cost.py::test_spmd_blocks_equal_ir0[C2-agkv] PASSED
+proto/ir_study/common/test_cost.py::test_spmd_blocks_equal_ir0[C2-tpsp] C2 tpsp attention26 dev 0: S1 1.3193 ms, IR-0 op_time 1.2224 ms (model)
+C2 tpsp attention26 dev 1: S1 1.3193 ms, IR-0 op_time 1.2224 ms (model)
+C2 tpsp attention26 dev 2: S1 1.3193 ms, IR-0 op_time 1.2224 ms (model)
+C2 tpsp attention26 dev 3: S1 1.3193 ms, IR-0 op_time 1.2224 ms (model)
+C2 tpsp attention26 dev 4: S1 1.3193 ms, IR-0 op_time 1.2224 ms (model)
+C2 tpsp attention26 dev 5: S1 1.3193 ms, IR-0 op_time 1.2224 ms (model)
+C2 tpsp attention26 dev 6: S1 1.3193 ms, IR-0 op_time 1.2224 ms (model)
+C2 tpsp attention26 dev 7: S1 1.3193 ms, IR-0 op_time 1.2224 ms (model)
+PASSED
+proto/ir_study/common/test_cost.py::test_spmd_blocks_equal_ir0[C5-ulysses] C5 ulysses attention53 dev 0: S1 6.4859 ms, IR-0 op_time 6.0681 ms (model)
+C5 ulysses attention53 dev 1: S1 6.4859 ms, IR-0 op_time 6.0681 ms (model)
+C5 ulysses attention53 dev 2: S1 6.4859 ms, IR-0 op_time 6.0681 ms (model)
+C5 ulysses attention53 dev 3: S1 6.4859 ms, IR-0 op_time 6.0681 ms (model)
+C5 ulysses attention53 dev 4: S1 6.4859 ms, IR-0 op_time 6.0681 ms (model)
+C5 ulysses attention53 dev 5: S1 6.4859 ms, IR-0 op_time 6.0681 ms (model)
+C5 ulysses attention53 dev 6: S1 6.4859 ms, IR-0 op_time 6.0681 ms (model)
+C5 ulysses attention53 dev 7: S1 6.4859 ms, IR-0 op_time 6.0681 ms (model)
+PASSED
+proto/ir_study/common/test_cost.py::test_spmd_blocks_equal_ir0[C5-tpsp] C5 tpsp attention53 dev 0: S1 6.4859 ms, IR-0 op_time 6.0681 ms (model)
+C5 tpsp attention53 dev 1: S1 6.4859 ms, IR-0 op_time 6.0681 ms (model)
+C5 tpsp attention53 dev 2: S1 6.4859 ms, IR-0 op_time 6.0681 ms (model)
+C5 tpsp attention53 dev 3: S1 6.4859 ms, IR-0 op_time 6.0681 ms (model)
+C5 tpsp attention53 dev 4: S1 6.4859 ms, IR-0 op_time 6.0681 ms (model)
+C5 tpsp attention53 dev 5: S1 6.4859 ms, IR-0 op_time 6.0681 ms (model)
+C5 tpsp attention53 dev 6: S1 6.4859 ms, IR-0 op_time 6.0681 ms (model)
+C5 tpsp attention53 dev 7: S1 6.4859 ms, IR-0 op_time 6.0681 ms (model)
+PASSED
+proto/ir_study/common/test_cost.py::test_spmd_blocks_equal_ir0[C5-tpsp[absorb]] C5 tpsp[absorb] N_9d65473e956e3366 dev 0: S1 20.6688 ms, IR-0 op_time 20.6680 ms (model)
+C5 tpsp[absorb] N_9d65473e956e3366 dev 1: S1 20.6688 ms, IR-0 op_time 20.6680 ms (model)
+C5 tpsp[absorb] N_9d65473e956e3366 dev 2: S1 20.6688 ms, IR-0 op_time 20.6680 ms (model)
+C5 tpsp[absorb] N_9d65473e956e3366 dev 3: S1 20.6688 ms, IR-0 op_time 20.6680 ms (model)
+C5 tpsp[absorb] N_9d65473e956e3366 dev 4: S1 20.6688 ms, IR-0 op_time 20.6680 ms (model)
+C5 tpsp[absorb] N_9d65473e956e3366 dev 5: S1 20.6688 ms, IR-0 op_time 20.6680 ms (model)
+C5 tpsp[absorb] N_9d65473e956e3366 dev 6: S1 20.6688 ms, IR-0 op_time 20.6680 ms (model)
+C5 tpsp[absorb] N_9d65473e956e3366 dev 7: S1 20.6688 ms, IR-0 op_time 20.6680 ms (model)
+PASSED
+proto/ir_study/common/test_cost.py::test_spmd_blocks_equal_ir0[C5-agkv[absorb]] PASSED
+proto/ir_study/common/test_cost.py::test_ring_steps_equal_ir0[C2] PASSED
+proto/ir_study/common/test_cost.py::test_ring_steps_equal_ir0[C5] PASSED
+proto/ir_study/common/test_cost.py::test_move_groups_equal_ir0 E_000025_b83ee34f0e all-to-all: NCCL 152.8 us, CE 104.7 us, chosen ce (model)
+E_000032_bc7535f15b all-to-all: NCCL 53.7 us, CE 46.0 us, chosen ce (model)
+E_000016_9d1ba5c6be all-to-all: NCCL 53.7 us, CE 46.0 us, chosen ce (model)
+E_000033_23ac967bde all-to-all: NCCL 152.8 us, CE 104.7 us, chosen ce (model)
+E_000032_bc7535f15b all-gather: NCCL 259.9 us, CE 183.4 us, chosen ce (model)
+E_000016_9d1ba5c6be all-gather: NCCL 211.9 us, CE 183.4 us, chosen ce (model)
+E_000036_a1684ef83d reduce-scatter: NCCL 723.6 us, CE 655.7 us + IR-0 merge pass 93.6 us, chosen nccl:reduce-scatter (model)
+PASSED
+proto/ir_study/common/test_cost.py::test_timeline_semantics[C2-mesh0-ulysses-knobs0] C2 {'u': 8} ulysses: makespan 2.490 ms (model) on device 0: compute 2.246 ms, merge 0.000 ms, nccl 0.000 ms, idle 0.244 ms, ce 0.301 ms, 29 launches; peak 0.24 GiB, weights 0.078 GiB
+PASSED
+proto/ir_study/common/test_cost.py::test_timeline_semantics[C2-mesh1-ring-knobs1] C2 {'u': 8} ring: makespan 3.961 ms (model) on device 7: compute 3.784 ms, merge 0.176 ms, nccl 0.000 ms, idle -0.000 ms, ce 0.378 ms, 43 launches; peak 0.30 GiB, weights 0.078 GiB
+PASSED
+proto/ir_study/common/test_cost.py::test_timeline_semantics[C2-mesh2-agkv-knobs2] C2 {'u': 8} agkv: makespan 3.567 ms (model) on device 7: compute 3.384 ms, merge 0.000 ms, nccl 0.000 ms, idle 0.183 ms, ce 0.367 ms, 29 launches; peak 0.31 GiB, weights 0.078 GiB
+PASSED
+proto/ir_study/common/test_cost.py::test_timeline_semantics[C2-mesh3-mercury-knobs3] C2 {'u': 8} mercury: makespan 3.267 ms (model) on device 5: compute 1.630 ms, merge 0.000 ms, nccl 0.000 ms, idle 1.637 ms, ce 0.344 ms, 29 launches; peak 0.31 GiB, weights 0.078 GiB
+PASSED
+proto/ir_study/common/test_cost.py::test_timeline_semantics[C2-mesh4-tpsp-knobs4] C2 {'u': 8} tpsp: makespan 3.750 ms (model) on device 0: compute 2.371 ms, merge 0.000 ms, nccl 0.724 ms, idle 0.656 ms, ce 0.748 ms, 31 launches; peak 0.54 GiB, weights 0.010 GiB
+PASSED
+proto/ir_study/common/test_cost.py::test_timeline_semantics[C2-mesh5-usp-knobs5] C2 {'a': 2, 'b': 4} usp: makespan 3.292 ms (model) on device 3: compute 3.113 ms, merge 0.075 ms, nccl 0.000 ms, idle 0.104 ms, ce 0.293 ms, 35 launches; peak 0.31 GiB, weights 0.078 GiB
+PASSED
+proto/ir_study/common/test_cost.py::test_timeline_semantics[C5-mesh6-tpsp-knobs6] C5 {'u': 8} tpsp: makespan 11.752 ms (model) on device 0: compute 10.251 ms, merge 0.000 ms, nccl 1.244 ms, idle 0.257 ms, ce 0.478 ms, 57 launches; peak 1.01 GiB, weights 0.068 GiB
+PASSED
+proto/ir_study/common/test_cost.py::test_timeline_semantics[C5-mesh7-ring-knobs7] C5 {'u': 8} ring: makespan 17.903 ms (model) on device 7: compute 17.248 ms, merge 0.655 ms, nccl 0.000 ms, idle 0.000 ms, ce 6.361 ms, 69 launches; peak 1.72 GiB, weights 0.349 GiB
+PASSED
+proto/ir_study/common/test_cost.py::test_timeline_semantics[C5-mesh8-agkv[absorb]-knobs8] C5 {'u': 8} agkv[absorb]: makespan 42.249 ms (model) on device 7: compute 42.249 ms, merge 0.000 ms, nccl 0.000 ms, idle 0.000 ms, ce 0.142 ms, 54 launches; peak 2.02 GiB, weights 0.349 GiB
+PASSED
+proto/ir_study/common/test_cost.py::test_group_kernel_saves_the_fusion_savings C2 agkv, 9 ops in one kernel per device: makespan 3.5674 -> 3.3857 ms, savings 181.69 us (model)
+PASSED
+
+============================= 20 passed in 18.62s ==============================

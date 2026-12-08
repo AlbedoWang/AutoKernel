@@ -1,0 +1,21 @@
+d6e54957ad8a0db3292162fb57297764eb396f3c3f19815f07399a1b4ab3914b  proto/ir_study/common/cost.py
+"""Move groups of the C2 flat-8 preview programs as S1 classifies and realizes them (model values)."""
+from collections import Counter
+from proto.ir_study.common import catalog as C
+from proto.ir_study.common.cases import MESHES, case
+from proto.ir_study.common.cost import Blocks, price
+from proto.ir_study.ir_c.lower import lower
+from proto.ir_study.ir_c.programs import program
+from autokernel.price.machine import load
+m, tab = load("h100x8")
+cs = case("C2", "full")
+blocks = Blocks(cs, m, tab)
+for name in ("ulysses", "agkv", "ring", C.MERCURY_HYBRID, "tpsp"):
+    r = price(cs, lower(cs, MESHES[0], program(cs, MESHES[0], name)), m, tab, blocks)
+    print(name, dict(Counter((grp.tensor, grp.kind, grp.chosen, grp.n) for grp in r.groups)))
+----- run:
+ulysses {('E_000025_b83ee34f0e', 'all-to-all', 'ce', 8): 1, ('E_000032_bc7535f15b', 'all-to-all', 'ce', 8): 1, ('E_000016_9d1ba5c6be', 'all-to-all', 'ce', 8): 1, ('E_000033_23ac967bde', 'all-to-all', 'ce', 8): 1}
+agkv {('E_000032_bc7535f15b', 'all-gather', 'ce', 8): 1, ('E_000016_9d1ba5c6be', 'all-gather', 'ce', 8): 1}
+ring {('E_000032_bc7535f15b', 'rotation', 'ce', 8): 7, ('E_000016_9d1ba5c6be', 'rotation', 'ce', 8): 7}
+mercury {('E_000025_b83ee34f0e', 'all-to-all', 'ce', 8): 1, ('E_000032_bc7535f15b', 'p2p', 'ce', 8): 1, ('E_000016_9d1ba5c6be', 'p2p', 'ce', 8): 1, ('E_000033_23ac967bde', 'p2p', 'ce', 2): 4, ('E_000033_23ac967bde', 'all-gather', 'ce', 8): 1}
+tpsp {('E_000010_e962e10dd9', 'all-gather', 'ce', 8): 1, ('cos', 'all-gather', 'ce', 8): 1, ('sin', 'all-gather', 'ce', 8): 1, ('E_000036_a1684ef83d', 'reduce-scatter', 'nccl:reduce-scatter', 8): 1}
