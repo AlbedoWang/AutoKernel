@@ -45,10 +45,8 @@ linear rows only (big-M with a tight M per edge, no indicator); search.py re-ran
                 <= |S| - 1 on the 2-cores of the candidate graph: S1 saves (kernel size - 1) launches)
   T             T >= F_o; T >= every device's compute-stream sum (options + NCCL + folds - savings) and copy-engine
                 sum (CE).  Times in microseconds (US).
-  objective     fixed mode (T3): T, then the savings; search mode: T + CE x CE_max + EPS x the chosen transfers' busy
-                (tie-breakers, ~0.5 us each: among equal T, the smaller largest copy-engine busy over devices, CE_max >=
-                every device's CE sum, then less traffic).  Pool: PoolIgnore on every variable but the op options
-                and G' (Gurobi still lists solutions equal in all the others: NOTES_search.md section 10)
+  objective     fixed mode (T3): T, then the savings; search mode: T.  Pool: PoolIgnore on every variable but the op
+                options and G' (Gurobi still lists solutions equal in all the others: NOTES_search.md section 10)
 """
 from __future__ import annotations
 
@@ -64,8 +62,6 @@ from proto.ir_study.ir_c.ir import Program
 from proto.ir_study.ir_c.price import CONTRACT, Space
 
 US = 1e6                        # every time in microseconds: seconds sit at Gurobi's 1e-6 feasibility tolerance
-EPS = 1e-4                      # search mode: T + EPS x the chosen transfers' busy seconds (ties go to less traffic)
-CE = 1e-3                       # search mode: + CE x the largest copy-engine busy over devices (a tie-breaker)
 
 
 class MILP:
@@ -113,13 +109,8 @@ class MILP:
         self._extra_engines()
         for (eng, d), e in self.engine.items():
             m.addConstr(self.T >= e, name=f"engine[{eng},{d}]")
-        self.comm = gp.quicksum(s * US * self.y[t, i, j] for (t, i, j), pr in S.pairs.items() for s in pr.busy.values())
-        self.comm += gp.quicksum(s * US * self.sel(t, i) for (t, i), own in S.own.items() for s in own.values())
         if fused is None:
-            self.ce_max = m.addVar(name="CE_max")
-            for d in devs:
-                m.addConstr(self.ce_max >= self.engine["copy", d], name=f"ce_max[{d}]")
-            m.setObjective(self.T + CE * self.ce_max + EPS * self.comm, GRB.MINIMIZE)
+            m.setObjective(self.T, GRB.MINIMIZE)
         else:                       # T3: T first, then the savings the fixed fusion allows (terms at their values)
             m.ModelSense = GRB.MINIMIZE
             m.setObjectiveN(self.T, 0, priority=1)

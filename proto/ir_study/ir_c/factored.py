@@ -11,7 +11,9 @@ route per input (kernel own), local digits and zigzag resolved at pricing:
     the fewest knobs), applied to every skeleton with those spatial digits.
   Layout keys (below) see neither local digits nor zigzag beyond the resolved variant's footprint.
 Producer key of an output class: the untimed representative's interface -- the option's resolved digits without time
-digits (the per-device union of its blocks), its merge rule when a piece is partial (price._prod_key on it).
+digits (the per-device union of its blocks), its merge rule when a piece is partial (price._prod_key on it).  A timed
+partial output (the option has slots > 1 and the output is partial, merge chain or consumer) instead: its merge is the
+producer's own (below), and its key is the per-device value pieces the merge leaves (MERGED).
 Need key of an input: per device the hull of the boxes the option fetches from the producer over all its slots -- the
 clipped blocks (stream), the nominal ones (hoist), the first step of the relayed time digit (relay; the later steps
 come from the reader's own devices).  Readers with one need key share the transfer, as in the exact encoding.
@@ -23,13 +25,20 @@ priced by S1.  The time structure is not crossed in y:
     axes) both hold, <= the x of each side holding it, at most one per edge; with it the edge's blocking lag L is
     replaced by L / n after the producer's first task and after its last (the first and last chunk's transfer), the
     rest of the transfer overlaps; the transfer's busy time is unchanged;
-  - one-sided terms (relay routes, and folds of partials over time on one device): priced on the option alone by S1 on
-    a mini plan of its family with every input on every device and, when its live outputs are partial over time only,
-    fetched to the device's own value boxes: its per-device span (compute, waits for the relay's forwards, folds) and
-    the busy seconds beyond its compute per (engine, device) (forwards, folds).
+  - one-sided terms (relay routes, and timed partial outputs): priced on the option alone by S1 on a mini plan of its
+    timed family with every input on every device and each timed partial output merged by its own rule -- chain: as
+    the lowering passes it; consumer: every value box folded at its first contributor (slot order, rank on ties), the
+    rule's site when that device is the box's reader -- : its per-device span (the end of its last compute task:
+    compute and the waits for the relay's forwards and for folds between its tasks), the busy seconds beyond its
+    compute per (engine, device) (forwards, every slot's merge moves and folds: the full merge cost), and per timed
+    partial output its tail: one merge step after the last slot (a fold and the moves it waits on, at the step's block
+    size: the smallest such step, so the row stays a lower bound; the merge's total seconds / slots when the plan
+    has no fold).  The tail is the merge's only part in the blocking rows (S_c >= F_p + tail + the y transfer, the
+    tail and contract rows); the earlier steps overlap the producer's compute.  The y pair of a MERGED key places the
+    values where the merge leaves them and fetches the need boxes (the value transfer only).
 Fusion (f) needs both ends' options in one time class (the same time digits) besides a fusable layout pair.
-Timeline (FMILP): CP3c's op-level rows (linear, tight M, no indicators) with the pairs' lags (Pair.latest rule) and the
-pipe credit; objective T + CE x CE_max + EPS x traffic (milp.py).
+Timeline (FMILP): CP3c's op-level rows (linear, tight M, no indicators) with the pairs' lags (Pair.latest rule), the
+producers' merge tails and the pipe credit; objective T (milp.py).
 """
 from __future__ import annotations
 
@@ -42,7 +51,7 @@ import gurobipy as gp
 from gurobipy import GRB
 
 from autokernel.mesh.ir import Illegal, Mesh
-from proto.ir_study.common.builders import project
+from proto.ir_study.common.builders import coverage, project
 from proto.ir_study.common.cost import Blocks, nbytes, price
 from proto.ir_study.common.signature import CONTRACTING
 from proto.ir_study.ir_c import space as SP
@@ -54,6 +63,7 @@ from proto.ir_study.ir_c.milp import MILP, US
 from proto.ir_study.ir_c.price import CONTRACT, INPUT, Pair, Space, _Pair, _longest, _prod_key, _runs, _topological
 
 NEED = "need"
+MERGED = "merged"
 
 
 @dataclass
@@ -68,8 +78,9 @@ class FOption:
     loops: dict                 # tensor -> loop entries (tensor axis, extent, shifted): outputs, stream inputs
     tclass: tuple               # its time digits (fusion joins options of one time class)
     rep: dict                   # output class -> the untimed representative family its producer key is priced with
-    span: tuple                 # per device: seconds from its start to its last task's end alone (one-sided)
-    extra: dict                 # (engine, device) -> one-sided busy seconds beyond its compute (forwards, folds)
+    span: tuple                 # per device: seconds from its start to its last compute task's end alone
+    extra: dict                 # (engine, device) -> one-sided busy seconds beyond its compute (forwards, merges)
+    tail: dict                  # timed partial output class -> its merge tail seconds (module docstring)
 
     def dur(self, d):
         """compute-stream busy on d: its compute and its one-sided compute-stream launches"""
@@ -166,36 +177,79 @@ def _need_boxes(g, o, slots, t, route, digits, world):
 
 
 class _Solo(_Pair):
-    """one family alone: every input on every device, its outputs unread or fetched to `own` (class -> per device
-    box)"""
+    """one family alone: every input on every device; the output classes in `merged` merged by the family's rule
+    (chain: as lowered; consumer: fetched to `own`, class -> per device box or None), the others unread"""
 
-    def __init__(self, case, mesh, fam, own):
+    def __init__(self, case, mesh, fam, merged, own):
         outs = [case.class_of[x] for x in case.g.op_by_name(fam.op).outputs]
         super().__init__(case, mesh, outs[0], [fam], (), {c: fam.op for c in outs}, False, fam.op)
-        self.readers = {c: [] for c in own}         # outputs not fetched stay unread (no merge)
+        self.readers = {c: [] for c in merged}
         self.contract = {c: [(d, x) for d, x in enumerate(boxes) if x is not None] for c, boxes in own.items()}
 
 
-def solo(case, mesh, fam, blocks, own):
-    """(span per device, {(engine, device): busy beyond its compute}) of fam alone (module docstring)"""
-    low = _Solo(case, mesh, fam, own)
+def first_sites(case, M, fam, out):
+    """per device the hull of the value boxes of output `out` whose first contribution (slot order, rank on ties, per
+    replica group) it computes, or None"""
+    g = case.g
+    o = g.op_by_name(fam.op)
+    first = {}
+    for _, per in instantiate(g, M, fam):
+        for d in sorted(per):
+            reg = per[d][1]
+            if reg is None or coverage(g, o, out, reg) is None:
+                continue
+            rep = tuple(M.coord(d, u) for u in M.names if not any(x.role == u for x in fam.digits))
+            first.setdefault((project(g, o, reg, out), rep), d)
+    boxes = defaultdict(list)
+    for (v, _), d in first.items():
+        boxes[d].append(v)
+    return tuple(hull(g, boxes[d]) if boxes[d] else None for d in range(M.world))
+
+
+def lowered(case, mesh, fam, merged, own):
+    """(the solo plan, class -> per device the value pieces its merge leaves) of fam (_Solo)"""
+    low = _Solo(case, mesh, fam, merged, own)
     plan = low.run()
+    world = Mesh(tuple(mesh)).world
+    held = {c: tuple(tuple(sorted((p.box for p in low.b.held[(d, c)] if p.cov is None), key=lambda b: b.ranges))
+                     for d in range(world)) for c in merged}
+    return plan, held
+
+
+def solo(case, mesh, plan, blocks, merged, slots):
+    """(span, extra, tails) of a solo plan: per device the end of its last compute task; {(engine, device): busy
+    beyond its compute}; per merged class its merge tail (module docstring)"""
     rep = price(case, plan, blocks.m, blocks.tab, blocks)
     world = Mesh(tuple(mesh)).world
     comp = defaultdict(float)
     span = [0.0] * world
     for nd in rep.nodes:
-        for eng, d in nd.res:
-            span[d] = max(span[d], nd.finish)
         if nd.kind == "compute":
-            comp[nd.res[0][1]] += nd.dur
+            d = nd.res[0][1]
+            comp[d] += nd.dur
+            span[d] = max(span[d], nd.finish)
     extra = {}
     for d in range(world):
         for eng in ("compute", "copy"):
             v = rep.busy[d][eng] - (comp[d] if eng == "compute" else 0.0)
             if v > 1e-12:
                 extra[eng, d] = v
-    return tuple(span), extra
+    tails = {}
+    for c in merged:
+        mine = [k for k, nd in enumerate(rep.nodes) if nd.kind != "compute"
+                and all(plan.tasks[i].tensor == c for i in nd.tasks)]
+        xfer = {k for k in mine if rep.nodes[k].kind in ("ce", "nccl")}
+        steps = [rep.nodes[k].dur + max((rep.nodes[q].dur for q in rep.nodes[k].deps if q in xfer), default=0.0)
+                 for k in mine if rep.nodes[k].kind == "merge"]
+        if steps:
+            tails[c] = min(steps)
+        else:
+            per = defaultdict(float)
+            for k in mine:
+                for _, d in rep.nodes[k].res:
+                    per[d] += rep.nodes[k].dur
+            tails[c] = max(per.values(), default=0.0) / slots
+    return tuple(span), extra, tails
 
 
 class Builder:
@@ -208,7 +262,7 @@ class Builder:
         self.world = self.M.world
         self.var = variants(case, mesh, op, blocks)
         self.live = [case.class_of[x] for x in SP.live_outputs(case, self.o)]
-        self.reps, self.solos = {}, {}
+        self.reps, self.solos, self.plans = {}, {}, {}
         self.seconds = defaultdict(float)
 
     def resolve(self, sk):
@@ -262,13 +316,16 @@ class Builder:
             for t in ins:
                 keys[t] = need[t, routes.get(t, "stream")]
                 loops[t] = in_loops[t, routes.get(t, "stream")]
+            span, extra, tails, held = self.one_sided(fam, digits, time_, len(slots))
             for out_ in o.outputs:
                 c = case.class_of[out_]
-                rep[c] = self.rep(digits, merge)
-                keys[c] = self.prod_key(rep[c], out_)
-            span, extra = self.one_sided(fam, digits, time_)
+                if c in held:
+                    rep[c], keys[c] = None, (self.op, MERGED, held[c])
+                else:
+                    rep[c] = self.rep(digits, merge)
+                    keys[c] = self.prod_key(rep[c], out_)
             out.append(FOption(fam, time_, keys, reads_, writes, tasks, o.kind not in CONTRACTING, loops, tclass,
-                               rep, span, extra))
+                               rep, span, extra, tails))
         return out
 
     def rep(self, digits, merge):
@@ -284,9 +341,10 @@ class Builder:
             self.reps[fam, out] = _prod_key(self.case, self.M, fam, self.o, slots, out)
         return self.reps[fam, out]
 
-    def count(self, sk):
+    def count(self, sk, lower=True):
         """without pricing: (options, {class: producer keys}, {input: need keys}, one-sided plan keys) of skeleton sk
-        (the keys `options` gives its options)"""
+        (the keys `options` gives its options; a merged class's key needs the solo plan's lowering, not its price;
+        lower=False: its solo plan key stands for it)"""
         g, o, case, world = self.g, self.o, self.case, self.world
         digits = self.resolve(sk)
         slots = instantiate(g, self.M, Family(self.op, digits))
@@ -295,52 +353,58 @@ class Builder:
         need = {t: {(NEED, (_need_boxes(g, o, slots, t, r, digits, world),), ()) for r in rs}
                 for t, rs in routes.items()}
         merges = SP.MERGES if SP.partial(case, o, digits) else ("consumer",)
-        prod = {case.class_of[x]: {self.prod_key(self.rep(digits, mg), x) for mg in merges} for x in o.outputs}
-        n = len(merges)
-        for rs in routes.values():
-            n *= len(rs)
-        solos = set()
+        prod = defaultdict(set)
+        n, solos = 0, set()
         for mg in merges:
             for rs in itertools.product(*routes.values()):
+                n += 1
                 fam = Family(self.op, digits, mg, "own", tuple((t, r) for t, r in zip(ins, rs) if r != "stream"))
-                k = self.solo_key(fam, digits)
+                k = self.solo_key(fam, digits, len(slots))
+                held = {}
                 if k is not None:
                     solos.add(k)
-        return n, prod, need, solos
+                    held = self.lower_solo(k)[1] if lower else {c: ("solo", k) for c in k[3]}
+                for x in o.outputs:
+                    c = case.class_of[x]
+                    prod[c].add((self.op, MERGED, held[c]) if c in held else self.prod_key(self.rep(digits, mg), x))
+        return n, dict(prod), need, solos
 
-    def solo_key(self, fam, digits):
-        """the one-sided plan's memo key of a family, None when it needs none (one_sided)"""
-        o = self.o
-        relay = any(r == "relay" for _, r in fam.routes)
-        contract = {x: set(o.out_contract(x)) for x in SP.live_outputs(self.case, o)}
-        temporal = any(d.axis in contract[x] for _, d in timed(digits) for x in contract)
-        spatial = any(d.axis in contract[x] for d in digits if is_spatial(d) for x in contract)
-        folds = temporal and not spatial
-        if not relay and not folds:
+    def merged(self, digits, slots):
+        """the live output classes a family with these digits merges as timed partial outputs (slots > 1)"""
+        if slots < 2:
+            return ()
+        return tuple(self.case.class_of[x] for x in SP.live_outputs(self.case, self.o)
+                     if any(d.axis in self.o.out_contract(x) for d in digits))
+
+    def solo_key(self, fam, digits, slots):
+        """the one-sided plan's memo key of a family -- (digits, merge, relayed inputs, merged classes) -- None when it
+        needs none (no relay, no timed partial output)"""
+        merged = self.merged(digits, slots)
+        relay = tuple(sorted(t for t, r in fam.routes if r == "relay"))
+        if not relay and not merged:
             return None
-        return digits, fam.merge if folds else None, tuple(sorted(t for t, r in fam.routes if r == "relay"))
+        return digits, fam.merge if merged else "consumer", relay, merged
 
-    def one_sided(self, fam, digits, time_):
-        """(span, extra): the solo plan's when the family relays an input or folds partials over time on one device
-        (live outputs partial over its time digits only); else its compute"""
-        g, o = self.g, self.o
-        key = self.solo_key(fam, digits)
+    def lower_solo(self, key):
+        """(plan, held) of a solo plan key, memoized"""
+        if key not in self.plans:
+            digits, merge, relay, merged = key
+            fam = Family(self.op, digits, merge, "own", tuple((t, "relay") for t in relay))
+            own = {c: first_sites(self.case, self.M, fam, x) for x in self.o.outputs
+                   for c in [self.case.class_of[x]] if c in merged} if merge == "consumer" else {}
+            self.plans[key] = lowered(self.case, self.mesh, fam, merged, own)
+        return self.plans[key]
+
+    def one_sided(self, fam, digits, time_, slots):
+        """(span, extra, tails, held): the solo plan's when the family relays an input or has a timed partial output;
+        else its compute and nothing else"""
+        key = self.solo_key(fam, digits, slots)
         if key is None:
-            return tuple(sum(ts) for ts in time_), {}
-        folds = key[1] is not None
-        contract = {x: set(o.out_contract(x)) for x in SP.live_outputs(self.case, o)}
+            return tuple(sum(ts) for ts in time_), {}, {}, {}
         if key not in self.solos:
             t0 = time.time()
-            own = {}
-            if folds:
-                slots = instantiate(g, self.M, fam)
-                for x in contract:
-                    own[self.case.class_of[x]] = tuple(
-                        hull(g, [project(g, o, per[d][1], x) for _, per in slots if per[d][1] is not None])
-                        for d in range(self.world))
-            solo_fam = Family(self.op, digits, key[1] or "consumer", "own",
-                              tuple((t, "relay") for t in key[2]))
-            self.solos[key] = solo(self.case, self.mesh, solo_fam, self.blocks, own)
+            plan, held = self.lower_solo(key)
+            self.solos[key] = solo(self.case, self.mesh, plan, self.blocks, key[3], slots) + (held,)
             self.seconds["solo"] += time.time() - t0
         return self.solos[key]
 
@@ -369,16 +433,20 @@ def _vector(r):
     engines = ("compute", "copy")
     return tuple(r.span) + tuple(r.dur(d) for d in range(world)) + tuple(r.task(d, 0) for d in range(world)) + \
         tuple(r.task(d, -1) for d in range(world)) + tuple(r.extra.get((e, d), 0.0) for e in engines
-                                                          for d in range(world))
+                                                          for d in range(world)) + \
+        tuple(r.tail[c] for c in sorted(r.tail))
 
 
 # ----------------------------------------------------------------------------------------------- pairs
-def need_pair(case, mesh, t, blocks, producer=None, placement=None, need=None):
+def need_pair(case, mesh, t, blocks, producer=None, placement=None, need=None, held=None):
     """the Pair of class t from `producer` (a representative Family; None: the case input, or the weight start
-    `placement` (weight, digits)) to the need boxes `need` (per device; None: the case output contract)"""
+    `placement` (weight, digits), or `held` (op, per device the value pieces a merge leaves there)) to the need boxes
+    `need` (per device; None: the case output contract)"""
     fams, params, choice = ([producer] if producer is not None else []), (), {}
     if producer is not None:
         choice[t] = producer.op
+    elif held is not None:
+        choice[t] = held[0]
     elif placement is not None:
         w, digits = placement
         if w != t:
@@ -386,6 +454,10 @@ def need_pair(case, mesh, t, blocks, producer=None, placement=None, need=None):
         if digits is not None:
             params = ((w, digits),)
     low = _Pair(case, mesh, t, fams, params, choice, need is None, producer and producer.op)
+    if held is not None:
+        for d, boxes in enumerate(held[1]):
+            for box in boxes:
+                low.b.place(t, d, box)
     if need is not None:
         low.contract = {t: [(d, x) for d, x in enumerate(need) if x is not None]}
     plan = low.run()
@@ -487,10 +559,12 @@ class FSpace(Space):
 
     def _price(self, t, i, j):
         (pk, pn, pr), (ck, cn, cr) = self.prod[t][i][0], self.need[t][j][0]
-        producer = self.options[pn][pr].rep[t][0] if pk == "op" else None
+        merged = pk == "op" and i[1] == MERGED
+        producer = self.options[pn][pr].rep[t][0] if pk == "op" and not merged else None
         placement = (pn, self.placements[pn][pr]) if pk == "place" else None
         need = None if ck == CONTRACT else j[1][0]
-        return need_pair(self.case, self.mesh, t, self.blocks, producer, placement, need)
+        return need_pair(self.case, self.mesh, t, self.blocks, producer, placement, need,
+                         (pn, i[2]) if merged else None)
 
     def fusable(self, t, i, j):
         """the pair moves nothing, both ends are contraction-free options writing / reading values, device for device
@@ -547,6 +621,10 @@ class FMILP(MILP):
     def edge(self, t, p, c):
         return self.edges[t, p, c]
 
+    def merge_tail(self, S, t, p):
+        """the merge tail of class t on producer p's chosen option (0 unless it is a timed partial output), us"""
+        return gp.quicksum(self.x[p, r] * o.tail[t] * US for r, o in enumerate(S.options[p]) if o.tail.get(t))
+
     def _precedence(self, S):
         cs, m = S.case, self.m
         self.overlaps, self.edges, self.pipe = {}, {}, {}
@@ -560,7 +638,7 @@ class FMILP(MILP):
                             self.w[t, c, i, j] * US * self.lags(t, i, j, _need_devices(j, self.world))[0]
                             for i, j in ps))
                     elif c == t:
-                        m.addConstr(self.T >= self.Fv[p] + gp.quicksum(
+                        m.addConstr(self.T >= self.Fv[p] + self.merge_tail(S, t, p) + gp.quicksum(
                             self.y[t, i, j] * US * self.lags(t, i, j, range(self.world))[1]
                             for i, j in self.pairs(t, p, c)))
                     else:
@@ -570,9 +648,11 @@ class FMILP(MILP):
         m = self.m
         ps = self.pairs(t, p, c)
         lag = {k: self.lags(t, *k, _need_devices(k[1], self.world)) for k in ps}
+        merge = self.merge_tail(S, t, p)
         last = gp.quicksum(self.w[t, c, i, j] * US * lag[i, j][0] for i, j in ps)
         tail = gp.quicksum(self.w[t, c, i, j] * US * lag[i, j][1] for i, j in ps)
-        big = max([0.0] + [US * v for v in lag.values() for v in v])
+        big = max([0.0] + [US * v for v in lag.values() for v in v]) + \
+            max([0.0] + [o.tail.get(t, 0.0) * US for o in S.options[p]])
         M = self.maxdur(p) + self.maxdur(c) + big
         unused = (1 - self.use[p]) + (1 - self.use[c])
         holds = [defaultdict(list), defaultdict(list)]
@@ -589,11 +669,12 @@ class FMILP(MILP):
         credit = gp.quicksum(pipes.values())
         if pipes:
             m.addConstr(credit <= 1)
-        m.addConstr(self.Sv[c] >= self.Fv[p] + last - M * (credit + unused), name=f"block[{t},{c}]")
-        m.addConstr(self.Fv[c] >= self.Fv[p] + tail + self.task(c, -1) - M * (credit + unused))
+        m.addConstr(self.Sv[c] >= self.Fv[p] + merge + last - M * (credit + unused), name=f"block[{t},{c}]")
+        m.addConstr(self.Fv[c] >= self.Fv[p] + merge + tail + self.task(c, -1) - M * (credit + unused))
         for (_, n, _), v in pipes.items():
             m.addConstr(self.Sv[c] >= self.Sv[p] + self.task(p, 0) + last * (1.0 / n) - M * (1 - v + unused))
-            m.addConstr(self.Fv[c] >= self.Fv[p] + tail * (1.0 / n) + self.task(c, -1) - M * (1 - v + unused))
+            m.addConstr(self.Fv[c] >= self.Fv[p] + merge + tail * (1.0 / n) + self.task(c, -1)
+                        - M * (1 - v + unused))
         self.edges[t, p, c] = (credit, last, last, tail, M)
         self.overlaps[t, p, c] = (credit, self.task(c, -1))
 

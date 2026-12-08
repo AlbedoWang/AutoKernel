@@ -17,7 +17,8 @@ usage (README section 5 environment, from the worktree root):
   python -P proto/ir_study/ir_c/search.py run CASE MESH_INDEX OUT_DIR SPACE [LIMIT_SECONDS]
 SPACE: "experts" = the union, per op, of the families of every evaluation program of experts.py (the catalog families
 with their knobs, Mercury, the programs outside the catalog) with kernel own, and of their weight placements (plus
-"where read"): a restricted space, stated as such, not the generated one.
+"where read"): a restricted space, stated as such, not the generated one; "factored" = the whole generated space in
+the skeleton-level factored encoding (factored.py; 1/N weight starts).
 """
 from __future__ import annotations
 
@@ -41,6 +42,7 @@ from proto.ir_study.common.cost import Blocks, price
 from proto.ir_study.common.signature import signature
 from proto.ir_study.ir_c import experts as E
 from proto.ir_study.ir_c import space as SP
+from proto.ir_study.ir_c.factored import FMILP, FSpace
 from proto.ir_study.ir_c.ir import MERGES, Family, instantiate, timed
 from proto.ir_study.ir_c.lower import lower
 from proto.ir_study.ir_c.milp import MILP, US
@@ -198,14 +200,18 @@ def run(cs, mesh, out_dir, space, limit):
     m, tab = load("h100x8")
     os.makedirs(out_dir, exist_ok=True)
     tag = f"{cs.name}_{'x'.join(str(n) for _, n in mesh)}_{space}"
-    if space != "experts":
-        raise ValueError(f"space {space}: only 'experts' (the full generated space: see `sizes`)")
-    fams, places, names = experts_space(cs, mesh)
     t0 = time.time()
-    sp = Space(cs, mesh, fams, places, m, tab)
+    if space == "experts":
+        fams, places, names = experts_space(cs, mesh)
+        sp = Space(cs, mesh, fams, places, m, tab)
+    elif space == "factored":
+        names = []
+        sp = FSpace(cs, mesh, m, tab)
+    else:
+        raise ValueError(f"space {space}: 'experts' or 'factored' (the exact full space: see `sizes`)")
     t_price = time.time() - t0
     t0 = time.time()
-    mi = MILP(sp)
+    mi = (FMILP if space == "factored" else MILP)(sp)
     mi.m.update()
     t_build = time.time() - t0
     t0 = time.time()
@@ -222,17 +228,17 @@ def run(cs, mesh, out_dir, space, limit):
     for k in range(n):
         prog = mi.program(k)
         mi.m.Params.SolutionNumber = k
-        T, obj = mi.T.Xn / US, mi.m.PoolObjVal / US
+        obj = mi.T.Xn / US
         plan = lower(cs, mesh, prog)
         sig = signature(cs, plan)
-        pool.append(T)
+        pool.append(obj)
         options.add(tuple(sorted(key for key, v in mi.x.items() if v.Xn > 0.5)))
         if sig not in best or obj < best[sig][0]:
-            best[sig] = (obj, T, k, prog, plan)
+            best[sig] = (obj, k, prog, plan)
     cat = catalog_sigs(cs, mesh)
     rows = []
-    for sig, (obj, T, k, prog, plan) in sorted(best.items(), key=lambda kv: kv[1][0])[:TOP]:
-        row = dict(pool_index=k, milp=T, objective=obj, label=label(cs, plan, sig, cat), program=program_json(prog),
+    for sig, (obj, k, prog, plan) in sorted(best.items(), key=lambda kv: kv[1][0])[:TOP]:
+        row = dict(pool_index=k, milp=obj, label=label(cs, plan, sig, cat), program=program_json(prog),
                    signature=sig.describe())
         try:
             r = price(cs, plan, m, tab, sp.blocks)
@@ -250,7 +256,7 @@ def run(cs, mesh, out_dir, space, limit):
                   pairs=len(sp.pairs),
                   counts=dict(x=len(mi.x), need=sum(len(v) for v in sp.need.values()), y=len(mi.y), f=len(mi.f),
                               w=len({id(v) for v in mi.w.values()} - {id(v) for v in mi.y.values()}),
-                              overlap_binaries=len(mi.streams)),
+                              overlap_binaries=len(mi.streams), pipe=len(getattr(mi, "pipe", {}))),
                   variables=mi.m.NumVars, binaries=mi.m.NumBinVars, rows=mi.m.NumConstrs,
                   general_constraints=mi.m.NumGenConstrs, seconds=dict(price=t_price, options=sp.option_seconds,
                                                                        pairs=sp.pair_seconds, build=t_build,
@@ -289,22 +295,20 @@ def table(res):
              f"variables ({res['binaries']} binary), {res['rows']} rows + {res['general_constraints']} indicators; "
              f"price {res['seconds']['price']:.1f} s, build {res['seconds']['build']:.1f} s, solve "
              f"{res['seconds']['solve']:.1f} s ({res['solver']}), status {res['status']}, T {res['T'] * 1e3:.3f} ms, "
-             f"objective (T + CE x CE_max + EPS traffic) {res['objective'] * 1e3:.4f} ms, "
              f"bound {res['bound'] * 1e3:.3f} ms, "
              f"gap {res['gap']:.2%}; "
              f"pool {res['pool']} (T "
              f"{res['pool_objectives'][0] * 1e3:.3f}-{res['pool_objectives'][1] * 1e3:.3f} ms, {res['pool_options']} "
              f"distinct op-option assignments) -> {res['deduped']} signatures; T4 (small instance check) "
              f"ok={res['t4']['ok']} error={res['t4']['error']}",
-             "", "| S1 rank | MILP T ms | objective ms | S1 ms | MILP / S1 | label | compute | merge | NCCL | CE | "
-             "wait comm | wait devices | launches | weights GiB | peak GiB |", "|" + "---|" * 15]
+             "", "| S1 rank | MILP ms | S1 ms | MILP / S1 | label | compute | merge | NCCL | CE | wait comm | wait "
+             "devices | launches | weights GiB | peak GiB |", "|" + "---|" * 14]
     for k, r in enumerate(res["rows_"], 1):
         if r["s1"] is None:
-            lines.append(f"| - | {r['milp'] * 1e3:.3f} | {r['objective'] * 1e3:.4f} | n/a | | {r['label']} | "
-                         f"{r['error'][:80]} |")
+            lines.append(f"| - | {r['milp'] * 1e3:.3f} | n/a | | {r['label']} | {r['error'][:80]} |")
             continue
         b = r["breakdown"]
-        lines.append(f"| {k} | {r['milp'] * 1e3:.3f} | {r['objective'] * 1e3:.4f} | {r['s1'] * 1e3:.3f} | "
+        lines.append(f"| {k} | {r['milp'] * 1e3:.3f} | {r['s1'] * 1e3:.3f} | "
                      f"{r['milp'] / r['s1']:.3f}{' (> 1)' if r['milp'] > r['s1'] else ''} | "
                      f"{r['label']} | " + " | ".join(f"{b[x] * 1e3:.3f}" for x in ("compute", "merge", "nccl", "ce",
                                                                                    "wait_comm", "wait_devices"))

@@ -25,7 +25,7 @@ def main(labels):
     m, tab = load("h100x8")
     blocks = Blocks(cs, m, tab)
     for label, knobs, make in E.programs(cs, MESH):
-        if label not in labels or knobs:
+        if label not in labels:
             continue
         prog, edges = fuse(cs, MESH, make(), m, tab, blocks)
         fams = {f.op: [replace(f, digits=strip(f.digits), kernel="own")] for f in prog.families}
@@ -37,7 +37,7 @@ def main(labels):
         res = mi.program()
         plan = lower(cs, MESH, res)
         rep = price(cs, plan, m, tab, blocks)
-        print(f"\n{label}: MILP {mi.T.X / US * 1e3:.3f} ms, S1 of the resolved program {rep.makespan * 1e3:.3f} ms")
+        print(f"\n{label} {knobs}: MILP {mi.T.X / US * 1e3:.3f} ms, S1 of the resolved program {rep.makespan * 1e3:.3f} ms")
         for f in res.families:
             if not f.op.startswith("elementwise") and not f.op.startswith("rowwise"):
                 print(f"  family {f.op}: {[(d.axis, d.n, d.role, d.shift, d.zigzag) for d in f.digits]} merge "
@@ -60,13 +60,16 @@ def main(labels):
             print(f"  engine {eng} {d}: MILP {e.getValue():.1f} us, S1 {rep.busy[d][eng] * US:.1f} us")
         for (t, p, c), (credit, last, _, tail, M) in mi.edges.items():
             if c in ("einsum27", "elementwise28"):
+                o = fs.options[p][0]
                 for i, j in mi.pairs(t, p, c):
                     pr = fs.pairs[t, i, j]
                     lag = mi.lags(t, i, j, range(mi.world))
-                    print(f"  edge {t[:12]} {p} -> {c}: pipe credit {credit.getValue():.0f}, pair lags (blocking, "
-                          f"tail) {lag[0] * US:.1f} / {lag[1] * US:.1f} us, busy max "
-                          f"{max(pr.busy.values(), default=0) * US:.1f} us, own (chain passing) "
-                          f"{max(pr.own.values(), default=0) * US:.1f} us; producer key merge {i[1]}")
+                    held = f", values held per device {[len(b) for b in i[2]]}" if i[1] == "merged" else ""
+                    print(f"  edge {t[:12]} {p} -> {c}: pipe credit {credit.getValue():.0f}, producer merge tail "
+                          f"{o.tail.get(t, 0.0) * US:.1f} us, pair lags (blocking, tail) {lag[0] * US:.1f} / "
+                          f"{lag[1] * US:.1f} us, pair busy max {max(pr.busy.values(), default=0) * US:.1f} us, own "
+                          f"(chain passing) {max(pr.own.values(), default=0) * US:.1f} us; producer key "
+                          f"{i[1]}{held}")
 
 
 if __name__ == "__main__":

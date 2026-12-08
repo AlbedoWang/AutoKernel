@@ -1815,7 +1815,12 @@ cm_asynctp (2.583), Mercury (1.157 against its resolved program), passq (1.04-1.
 (the producer side of a partial output priced by its untimed representative, §12.3).  Per this round's rule the rule
 is not changed here; the options are in §12.4.
 
-### 12.1 A: the CE tie-breaker (`results/search/step3/a/`)
+**Second round (§12.7, on a100e10): stopped again before D.**  The user's decisions: the CE tie-breaker and the EPS
+traffic term removed (search objective min T), the merge tail rule for timed partial outputs.  cm_asynctp and every
+passq variant now pass (0.914, 0.812-0.979); Mercury's resolved program stays above 1 (1.062) and asynctp chunks 2 / 4
+rise to 1.978 / 1.963, from the fold site I chose for consumer merges and the step I measured as the tail (§12.7).
+
+### 12.1 A: the CE tie-breaker (`results/search/step3/a/`; removed in the second round, §12.7)
 
 Search mode: objective T + 1e-3 x CE_max + EPS x traffic, CE_max >= every device's copy-engine busy sum (8 rows, one
 continuous variable, us); fixed mode (T3) unchanged.  search.run now dedupes and ranks the pool by that objective
@@ -1986,3 +1991,90 @@ Tests: T3 (`tests/t3.log`) 32 passed, every T3 line identical to CP3c's; test_ir
   in results.
 - The factored encoding has run only with x fixed (the 25 programs); no search over its space, no pool, no sizes.
 - A: one run; Gurobi times are single measurements on a shared machine.
+
+### 12.7 Second round: min-T objective, the merge tail rule, the check (stopped before D)
+
+On a100e10 (step 3 partial).  Evidence: `results/search/step3/c2/` (`c_experts.log`, `c_diagnose.log`),
+`results/search/step3/tests/t3_min_t.log`; `version.txt` covers both rounds.
+
+**Objective.**  milp.py search mode is min T: CE_max, its 8 rows and the EPS traffic term are gone (no other use); fixed
+mode unchanged.  search.run dedupes and picks the top 20 by T again, then re-ranks by S1; its table lost the objective
+column.  The search mode is on T3's path (the four "fused" programs' free MILP): T3 32 passed
+(`tests/t3_min_t.log`), every T3 line identical to CP3c's.
+
+**The merge tail rule (factored.py, as implemented).**  For an option with slots > 1 whose live output is partial (a
+digit on one of its contract axes), merge chain or consumer:
+- its one-sided plan is the timed family alone (every input on every device) with that output merged by the family's
+  rule: chain as lowered (a device folds its contributions to a value block as they come and passes the folded block,
+  at its slot's block size, to the next contributor); consumer with every value box fetched at its first contributor
+  (slot order, rank on ties, per replica group) -- my choice: the rule needs a fold site that does not depend on the
+  reader, and this is the lowering's site when that device is the box's reader;
+- (b) busy: everything beyond its compute in that plan per (engine, device), every slot's moves and folds, on the
+  engines S1 put them (a term in x[o, r] only);
+- (a) tail: the smallest merge step in that plan, a fold of the class plus the longest move it depends on (my reading
+  of "one step's merge or transfer at the 1/slots block size, plus that step's fold"); the class's merge seconds / slots
+  when the plan has no fold;
+- its producer key is (op, merged, the value pieces each device holds after the merge), and y prices only the value
+  transfer from those pieces to the need boxes (still a spatial pair); the rows read S_c >= F_p + tail + the pair's
+  lag, likewise the tail and contract rows; F_p ends at the producer's last compute task (every one-sided span now
+  ends there; the merge after it is the tail);
+- chain passing is per value block of the timed family, no longer the untimed representative's whole partial tensor.
+
+**Check** (`c2/c_experts.log`; previous = `c/c_experts.log`, first round; MILP ms, MILP / S1 of the program as written,
+MILP / S1 of the resolved program):
+
+| program | MILP previous / now | MILP / S1 program previous / now | MILP / S1 resolved previous / now |
+|---|---|---|---|
+| ulysses, fsdp+ulysses | 2.057 / 2.057, 2.115 / 2.115 | 0.978, 0.979 (both) | 0.978, 0.979 (both) |
+| ring, ring zigzag | 2.938 / 2.938 | 0.740, 0.902 (both) | 0.984 (both) |
+| fsdp+ring, zigzag | 2.997 / 2.997 | 0.744, 0.904 (both) | 0.984 (both) |
+| agkv, agkv zigzag | 2.153 / 2.153 | 0.667, 0.917 (both) | 0.926 (both) |
+| fsdp+agkv, zigzag | 2.212 / 2.212 | 0.673, 0.919 (both) | 0.927 (both) |
+| passq, passq zigzag | 4.179 / 3.252 | 1.083 / 0.843, 1.257 / 0.978 | 1.044 / 0.812 |
+| fsdp+passq, zigzag | 4.238 / 3.310 | 1.082 / 0.845, 1.253 / 0.979 | 1.043 / 0.815 |
+| tpsp, column_split | 3.376 / 3.376 | 0.987 (both) | 0.987 (both) |
+| **asynctp chunks 2** | 3.379 / 6.903 | 0.968 / **1.978** | 0.942 / **1.925** |
+| **asynctp chunks 4** | 3.356 / 6.839 | 0.963 / **1.963** | 0.965 / **1.967** |
+| domino chunks 2 | 7.419 / 7.443 | 0.750 / 0.752 | 0.750 / 0.752 |
+| domino chunks 4 | 5.812 / 7.170 | 0.733 / 0.904 | 0.733 / 0.904 |
+| **mercury** | 2.783 / 2.554 | 0.959 / 0.880 | 1.157 / **1.062** |
+| head_chunked_ulysses | 1.979 / 1.979 | 0.990 (both) | 0.990 (both) |
+| cm_asynctp | 12.005 / 4.248 | 2.583 / 0.914 | 2.583 / 0.914 |
+| ring_merged_qkv | 2.923 / 2.923 | 0.735 (both) | 0.967 (both) |
+| split_kv | 14.999 / 14.999 | 0.934 (both) | 0.997 (both) |
+
+Pass condition: cm_asynctp (0.914) and every passq variant (0.812-0.979) pass; Mercury resolved (1.062) and asynctp
+(chunks 2 and 4, a program that passed in the first round) do not.  Stopped; the rule is not changed.
+
+**Why** (`c2/c_diagnose.log`):
+- asynctp: the row projection (KV-heads/8 spatial, so partial; sequence chunks 2 / 4 in time, unshifted; merge
+  consumer).  All 8 partials of a chunk are computed in the same slot, so every value box's first contributor is device
+  0 (rank tie): the one-sided plan folds the whole output there (values held per device [2, 0, ..., 0] / [4, 0, ...]).
+  Device 0's one-sided busy: 3,217.5 / 3,256.2 us on the compute stream (folds) and 5,090.1 / 5,142.0 us on its copy
+  engine, so T >= its copy-engine sum 5,837.8 / 5,889.7 us against S1's 1,403.5 us; the tail (the smallest step, 7
+  pieces into device 0) is 4,153.8 / 2,099.5 us.  In S1 the pieces go to the reader's (the residual add's) sequence
+  blocks on all 8 devices.  Cause: the fold site I chose for consumer merges.
+- Mercury (resolved: attention KV-heads/4 x s_k/2 zigzag spatial, query chunks s/2 shifted in time, merge chain):
+  tail 236.0 us (the smallest fold plus the move it waits on) plus the value transfer to the O projection 78.6 / 104.8
+  us (blocking / tail lag).  MILP: attention F 2,000.0 us, O projection S 2,340.8 us; S1: 2,037.1 -> 2,135.7 us, a gap
+  of 98.6 us.  A chain passes a device's folded block after that device's last contribution, which for every device but
+  the last ends before the attention's last task: the step's move lies before the last slot ends, so fold + move is
+  not a lower bound on what follows F_p here.  Cause: my reading of the step (fold + the move it waits on).
+
+**Options (nothing changed).**
+1. Consumer-merge site: a reader-independent site that spreads the folds, e.g. each value box split evenly over its
+   partial holders (reduce-scatter semantics) with y gathering the values from there; or keep the reader's sites
+   through the y pair (untimed representative -> need) for the busy and take only the tail from the timed plan.
+2. Tail: in the one-sided plan, the time from the producer's last compute task to the end of the class's last merge
+   (what the plan shows after the last slot), instead of the smallest fold plus its move.
+
+D (cost estimate, full space) not started.
+
+Code changes against a100e10:
+
+| file | change |
+|---|---|
+| `ir_c/milp.py` | search objective T (CE_max, its rows, CE, EPS and the traffic expression removed) |
+| `ir_c/search.py` | pool deduped and ranked by T; table without the objective column; `run ... factored` (FSpace / FMILP over the whole space; not run) |
+| `ir_c/factored.py` | the merge tail rule (`merged`, `solo_key`, `lower_solo`, `first_sites`, `lowered`, `solo` returning tails, MERGED producer keys, `need_pair(held=)`, FMILP.merge_tail in the block / tail / contract rows, tails in dominance); `count(lower=False)` for D's counting |
+| `results/search/step3/c_diagnose.py` | prints the merge tail and the held value layout per edge; every knob variant of a label |
