@@ -1815,6 +1815,11 @@ cm_asynctp (2.583), Mercury (1.157 against its resolved program), passq (1.04-1.
 (the producer side of a partial output priced by its untimed representative, §12.3).  Per this round's rule the rule
 is not changed here; the options are in §12.4.
 
+**D, part 3 (§12.11, on c278900): the full space solved (expert starts, MIPFocus 1, 600 s, MIPGap 1%): status
+optimal within the gap after 503 s (MILP T 1.900 ms, bound 1.881); the S1 winner is the head-chunked Ulysses start
+itself (S1 2.081 ms), 16 us slower than the 1/N expert baseline 2.065 ms; the new plans the search found are
+0.20-0.65 ms slower than the baseline in S1.**
+
 **D, part 2 (§12.10, on fc82c0e): the full space priced with 16 processes in 4.8 min (62,633 options, 113,099
 pairs) and its MILP built (230,894 variables, 63,162 binary, 328,720 rows, 0 general constraints); MIP starts from all
 25 applicable 1/N experts are feasible; not solved.**
@@ -2263,3 +2268,75 @@ decision; planned: MIP starts from the experts, MIPGap 0.02, TimeLimit 3600).
 Code changes against fc82c0e: `factored.py` (`procs`, `_W`, `_options_task`, `_pair_task`, `_args`, `phase` timings,
 `keep_raw`, the skyline `prune` and `prune_quadratic`, `save` / `load`); new `results/search/step3/d2_identity.py`,
 `d2_price.py`, `d2_build.py`.
+
+### 12.11 D, part 3: the full-space solve (`results/search/step3/d3/`)
+
+On c278900, the user's settings: the priced space from the pickle, FMILP search mode (min T) rebuilt (load 9.5 s,
+build 69.6 s; the §12.10 sizes), the 25 1/N expert starts of `d2/d2_build.json` as Gurobi multi-starts (NumStart 25;
+per start every x, the residents, the weight starts, the fused edges), MIPFocus 1, PoolSearchMode 0, PoolSolutions 200,
+TimeLimit 600, MIPGap 0.01, Threads 8 (`d3_solve.py`, `d3_solve.log`, `C2_8_factored_gurobi.log`,
+`C2_8_factored.json`).  Wall time 10.3 min (start to end of the post-processing).
+
+**1. Does the S1 rank-1 plan beat the 1/N expert baseline (head-chunked Ulysses + fusion, 2.065 ms)?  No.**  The S1
+winner is the head-chunked Ulysses start itself (pool 17, MILP 2.034 ms, S1 2.081 ms, "outside"): 15.95 us (0.77%)
+slower than the baseline's 2.0648 ms, because its start replaced the expert's Q / K / V projection options by the kept
+options that dominate them in the factored model (§12.10) -- einsum9 sequence/8 x (KV heads/2 in t0, query heads/2 in
+t1), einsum10 / 11 sequence/8 x KV heads/2 in t0 -- which S1 prices with 4 more launches (19 vs 15 on the critical
+device) and 16 us more communication wait; every other component is equal (compute 1.890, merge 0.059, NCCL 0.014, CE
+0.707 ms; weights 0.010 GiB, peak 0.24 GiB).  The plan per op (the log lists it): RMSNorm chain sequence/8 fused into
+one kernel; Q projection as above; Q RoPE chain sequence/8 x query heads/2 in t0, fused; K RoPE chain sequence/8, fused;
+attention KV heads/8 x query heads/2 in t0; O projection sequence/8 x query heads/2 in t0, merge chain; residual add
+sequence/8; weights: RMSNorm e/8, q / k / v KV heads/8, o e/8.  T4 on it: ok (error 2.3e-16).  The plans the search
+found below the starts (MILP 1.900-1.975 ms) are all worse in S1 (2.264-2.717 ms, MILP / S1 0.74-0.85): their copy
+engines are busy 0.77-1.20 ms and wait 0.35-0.64 ms for communication, which the MILP's busy sums do not see as
+queueing.
+
+**2. Root LP and memory.**  Deterministic concurrent LP (primal simplex, dual simplex, barrier), solved by barrier (58
+iterations, then crossover 0.67 s): root relaxation 1823.522 us, 33,440 iterations, 30.82 s as Gurobi reports it; the
+root finished at 150 s elapsed, after 32.5 s of MIP-start processing and 45.2 s of presolve (presolved: 179,755 rows,
+221,685 columns, 11.6 M nonzeros, 54,939 binary).  Gurobi MaxMemUsed 5.58 GB (MemUsed 2.23 GB at the end); process
+peak RSS 7.02 GiB (space, model and post-processing).
+
+**3. Trajectory.**  Starts: all 25 processed in 32.5 s; two became incumbents -- start 0 (ulysses, 2.115 ms at 1.3 s)
+and start 20 (head-chunked Ulysses, 2.034 ms at 27.3 s); for the other 23 Gurobi printed "did not produce a new
+incumbent solution" (all 25 are feasible, §12.10, and none is below 2.034).  Incumbent / bound over time (ms):
+
+| runtime s | event |
+|---|---|
+| 1.3 / 27.3 | start 0: 2.115; start 20: 2.034 (the expected starting incumbent) |
+| 150 | root bound 1.8235 |
+| 152.9, 154.9 | 2.0286, 1.9753 (first improvements over the starts, from the root heuristics) |
+| 200.7, 236.2 | 1.9645, 1.9601 (bound 1.8586 -> 1.8704) |
+| 248.1-248.3 | 1.9482, 1.9365, 1.9253, 1.9201, 1.9191 |
+| 263.3-279.7 | 1.9169 ... 1.9048 (bound 1.8740; branching from 280 s) |
+| 482.7 | 1.9004 (bound 1.8807) |
+| 503.0 | stop: gap 0.996% <= MIPGap 1%, status 2, 9,335 nodes, 2,365,948 simplex iterations |
+
+Pool: 19 solutions -> 18 op-option assignments -> 18 signatures (fewer than 20 to re-rank).
+
+**4. Top 18 after the S1 re-rank** (ms; breakdown on the critical device):
+
+| S1 rank | MILP T | S1 | MILP / S1 | label | compute | merge | NCCL | CE | wait comm | wait devices | launches | weights GiB | peak GiB |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 2.034 | 2.081 | 0.977 | outside | 1.890 | 0.059 | 0.014 | 0.707 | 0.117 | 0.000 | 19 | 0.010 | 0.24 |
+| 2 | 2.115 | 2.100 | **1.007** | outside | 1.872 | 0.000 | 0.014 | 0.603 | 0.209 | 0.005 | 18 | 0.010 | 0.24 |
+| 3 | 1.915 | 2.264 | 0.846 | outside | 1.899 | 0.000 | 0.014 | 0.774 | 0.351 | 0.000 | 20 | 0.010 | 0.22 |
+| 4 | 1.912 | 2.264 | 0.844 | outside | 1.899 | 0.000 | 0.014 | 0.771 | 0.351 | 0.000 | 26 | 0.010 | 0.20 |
+| 5 | 1.917 | 2.355 | 0.814 | outside | 1.903 | 0.000 | 0.014 | 0.893 | 0.438 | 0.000 | 20 | 0.010 | 0.24 |
+| 6 | 1.905 | 2.358 | 0.808 | outside | 1.892 | 0.000 | 0.014 | 0.858 | 0.439 | 0.013 | 28 | 0.010 | 0.19 |
+| 7 | 1.919 | 2.397 | 0.800 | outside | 1.905 | 0.000 | 0.014 | 0.950 | 0.478 | 0.000 | 20 | 0.010 | 0.25 |
+| 8 | 1.920 | 2.405 | 0.799 | outside | 1.907 | 0.000 | 0.195 | 0.647 | 0.259 | 0.043 | 26 | 0.010 | 0.23 |
+| 9 | 1.907 | 2.425 | 0.786 | outside | 1.894 | 0.000 | 0.014 | 0.936 | 0.517 | 0.000 | 36 | 0.010 | 0.20 |
+| 10 | 1.906 | 2.427 | 0.785 | outside | 1.893 | 0.000 | 0.014 | 0.916 | 0.521 | 0.000 | 35 | 0.010 | 0.20 |
+| 11 | 1.960 | 2.458 | 0.797 | outside | 1.888 | 0.200 | 0.014 | 1.044 | 0.357 | 0.000 | 25 | 0.010 | 0.26 |
+| 12 | 1.975 | 2.478 | 0.797 | outside | 1.885 | 0.224 | 0.014 | 0.974 | 0.355 | 0.000 | 30 | 0.010 | 0.26 |
+| 13 | 1.900 | 2.557 | 0.743 | outside | 1.887 | 0.000 | 0.014 | 0.993 | 0.615 | 0.042 | 26 | 0.010 | 0.21 |
+| 14 | 1.925 | 2.559 | 0.752 | outside | 1.912 | 0.000 | 0.014 | 1.111 | 0.611 | 0.021 | 26 | 0.010 | 0.23 |
+| 15 | 1.965 | 2.570 | 0.764 | outside | 1.892 | 0.200 | 0.014 | 1.022 | 0.464 | 0.000 | 26 | 0.010 | 0.26 |
+| 16 | 1.936 | 2.582 | 0.750 | outside | 1.893 | 0.000 | 0.014 | 0.923 | 0.595 | 0.080 | 22 | 0.010 | 0.23 |
+| 17 | 1.948 | 2.619 | 0.744 | outside | 1.885 | 0.000 | 0.014 | 0.916 | 0.640 | 0.079 | 20 | 0.010 | 0.24 |
+| 18 | 2.029 | 2.717 | 0.747 | outside | 1.885 | 0.224 | 0.014 | 1.204 | 0.594 | 0.000 | 32 | 0.010 | 0.26 |
+
+Monitor: one plan above 1, rank 2 (the ulysses start with its dominating options, 1.007; within the ~3% the user
+accepts).  The MILP's order inside the pool is the reverse of S1's for the new plans: the lowest MILP T (1.900) is
+13th in S1 (2.557).
