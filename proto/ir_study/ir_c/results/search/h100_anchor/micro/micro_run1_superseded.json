@@ -1,0 +1,4137 @@
+{
+ "attention": [
+  {
+   "plan": "a",
+   "task": 752,
+   "device": 0,
+   "q_heads": 2,
+   "kv_heads": 1,
+   "pieces": [
+    [
+     32768,
+     32768,
+     true
+    ]
+   ],
+   "cuts_sequence": false,
+   "partial": false,
+   "leaf_ms": 0.9559935569763184,
+   "cudnn_pieces_ms": [
+    0.9646080017089844
+   ],
+   "fa3_pieces_ms": [
+    0.691487979888916
+   ],
+   "s1_block_ms": 0.6331961947487962,
+   "s1_pieces_ms": [
+    0.6164785909461152
+   ]
+  },
+  {
+   "plan": "d",
+   "task": 600,
+   "device": 0,
+   "q_heads": 4,
+   "kv_heads": 1,
+   "pieces": [
+    [
+     32768,
+     32768,
+     true
+    ]
+   ],
+   "cuts_sequence": false,
+   "partial": false,
+   "leaf_ms": 1.711782455444336,
+   "cudnn_pieces_ms": [
+    1.7453760147094726
+   ],
+   "fa3_pieces_ms": [
+    1.417683219909668
+   ],
+   "s1_block_ms": 1.259751300516825,
+   "s1_pieces_ms": [
+    1.2321301418904806
+   ]
+  },
+  {
+   "plan": "e",
+   "task": 586,
+   "device": 0,
+   "q_heads": 32,
+   "kv_heads": 8,
+   "pieces": [
+    [
+     2048,
+     2048,
+     true
+    ],
+    [
+     2048,
+     30720,
+     false
+    ],
+    [
+     2048,
+     2048,
+     true
+    ]
+   ],
+   "cuts_sequence": true,
+   "partial": false,
+   "leaf_ms": 1.6984703063964843,
+   "cudnn_pieces_ms": [
+    0.0821183979511261,
+    1.4568384170532227,
+    0.09096320271492005
+   ],
+   "fa3_pieces_ms": [
+    0.06042240262031555,
+    1.3518336296081543,
+    0.065830397605896
+   ],
+   "s1_block_ms": 1.261405380520325,
+   "s1_pieces_ms": [
+    0.039322875330414404,
+    1.1551384712331516,
+    0.039322875330414404
+   ]
+  },
+  {
+   "plan": "f",
+   "task": 474,
+   "device": 0,
+   "q_heads": 32,
+   "kv_heads": 8,
+   "pieces": [
+    [
+     2048,
+     2048,
+     true
+    ],
+    [
+     2048,
+     2048,
+     false
+    ],
+    [
+     2048,
+     2048,
+     true
+    ]
+   ],
+   "cuts_sequence": true,
+   "partial": true,
+   "leaf_ms": 0.3755584001541138,
+   "cudnn_pieces_ms": [
+    0.08232319951057435,
+    0.1098688006401062,
+    0.08267520070075988
+   ],
+   "fa3_pieces_ms": [
+    0.06088320016860962,
+    0.09933440089225769,
+    0.06093440055847168
+   ],
+   "s1_block_ms": 0.2772938481389688,
+   "s1_pieces_ms": [
+    0.039322875330414404,
+    0.07778113541717677,
+    0.039322875330414404
+   ]
+  },
+  {
+   "plan": "f",
+   "task": 498,
+   "device": 0,
+   "q_heads": 32,
+   "kv_heads": 8,
+   "pieces": [
+    [
+     2048,
+     4096,
+     false
+    ]
+   ],
+   "cuts_sequence": true,
+   "partial": true,
+   "leaf_ms": 0.2517888069152832,
+   "cudnn_pieces_ms": [
+    0.20517120361328126
+   ],
+   "fa3_pieces_ms": [
+    0.18707200288772582
+   ],
+   "s1_block_ms": 0.20241028581768025,
+   "s1_pieces_ms": [
+    0.15473523083260354
+   ]
+  },
+  {
+   "plan": "g",
+   "task": 544,
+   "device": 0,
+   "q_heads": 8,
+   "kv_heads": 2,
+   "pieces": [
+    [
+     16384,
+     16384,
+     true
+    ]
+   ],
+   "cuts_sequence": true,
+   "partial": true,
+   "leaf_ms": 0.9546496391296386,
+   "cudnn_pieces_ms": [
+    0.9032256126403808
+   ],
+   "fa3_pieces_ms": [
+    0.7017407894134522
+   ],
+   "s1_block_ms": 0.6441185371934107,
+   "s1_pieces_ms": [
+    0.6164973785670662
+   ]
+  },
+  {
+   "plan": "g",
+   "task": 560,
+   "device": 0,
+   "q_heads": 8,
+   "kv_heads": 2,
+   "pieces": [
+    [
+     16384,
+     16384,
+     false
+    ]
+   ],
+   "cuts_sequence": true,
+   "partial": true,
+   "leaf_ms": 1.563468837738037,
+   "cudnn_pieces_ms": [
+    1.5594816207885742
+   ],
+   "fa3_pieces_ms": [
+    1.4376768112182616
+   ],
+   "s1_block_ms": 1.2971597267802415,
+   "s1_pieces_ms": [
+    1.2320925666485785
+   ]
+  },
+  {
+   "plan": "e",
+   "task": 587,
+   "device": 1,
+   "q_heads": 32,
+   "kv_heads": 8,
+   "pieces": [
+    [
+     2048,
+     2048,
+     false
+    ],
+    [
+     2048,
+     2048,
+     true
+    ],
+    [
+     2048,
+     28672,
+     false
+    ],
+    [
+     2048,
+     2048,
+     true
+    ]
+   ],
+   "cuts_sequence": true,
+   "partial": true,
+   "leaf_ms": 1.6935359954833984,
+   "cudnn_pieces_ms": [
+    0.10871679782867431,
+    0.08112639784812928,
+    1.3805248260498046,
+    0.0906495988368988
+   ],
+   "fa3_pieces_ms": [
+    0.09928320050239563,
+    0.060134398937225345,
+    1.236518383026123,
+    0.06581119894981384
+   ],
+   "s1_block_ms": 1.262232420522075,
+   "s1_pieces_ms": [
+    0.07778113541717677,
+    0.039322875330414404,
+    1.0781843758177247,
+    0.039322875330414404
+   ]
+  },
+  {
+   "plan": "f",
+   "task": 499,
+   "device": 1,
+   "q_heads": 32,
+   "kv_heads": 8,
+   "pieces": [
+    [
+     2048,
+     2048,
+     false
+    ],
+    [
+     2048,
+     2048,
+     false
+    ]
+   ],
+   "cuts_sequence": true,
+   "partial": true,
+   "leaf_ms": 0.2906816005706787,
+   "cudnn_pieces_ms": [
+    0.10949120521545411,
+    0.11105279922485352
+   ],
+   "fa3_pieces_ms": [
+    0.10020480155944825,
+    0.10092159509658813
+   ],
+   "s1_block_ms": 0.24520073859718347,
+   "s1_pieces_ms": [
+    0.07778113541717677,
+    0.07778113541717677
+   ]
+  },
+  {
+   "plan": "e",
+   "task": 588,
+   "device": 2,
+   "q_heads": 32,
+   "kv_heads": 8,
+   "pieces": [
+    [
+     2048,
+     4096,
+     false
+    ],
+    [
+     2048,
+     2048,
+     true
+    ],
+    [
+     2048,
+     26624,
+     false
+    ],
+    [
+     2048,
+     2048,
+     true
+    ]
+   ],
+   "cuts_sequence": true,
+   "partial": true,
+   "leaf_ms": 1.6930624008178712,
+   "cudnn_pieces_ms": [
+    0.20731520652770996,
+    0.08124160170555114,
+    1.281439971923828,
+    0.09122560024261475
+   ],
+   "fa3_pieces_ms": [
+    0.19013760089874268,
+    0.06053760051727295,
+    1.1666560173034668,
+    0.06570240259170532
+   ],
+   "s1_block_ms": 1.262232420522075,
+   "s1_pieces_ms": [
+    0.15473523083260354,
+    0.039322875330414404,
+    1.0012302804022981,
+    0.039322875330414404
+   ]
+  },
+  {
+   "plan": "e",
+   "task": 589,
+   "device": 3,
+   "q_heads": 32,
+   "kv_heads": 8,
+   "pieces": [
+    [
+     2048,
+     6144,
+     false
+    ],
+    [
+     2048,
+     2048,
+     true
+    ],
+    [
+     2048,
+     24576,
+     false
+    ],
+    [
+     2048,
+     2048,
+     true
+    ]
+   ],
+   "cuts_sequence": true,
+   "partial": true,
+   "leaf_ms": 1.6934080123901367,
+   "cudnn_pieces_ms": [
+    0.30329599380493166,
+    0.08079360127449035,
+    1.1904383659362794,
+    0.08604800105094909
+   ],
+   "fa3_pieces_ms": [
+    0.270630407333374,
+    0.05998079776763916,
+    1.0590335845947265,
+    0.06565120220184326
+   ],
+   "s1_block_ms": 1.2622324205220747,
+   "s1_pieces_ms": [
+    0.23168932624803032,
+    0.039322875330414404,
+    0.9242761849868713,
+    0.039322875330414404
+   ]
+  },
+  {
+   "plan": "e",
+   "task": 590,
+   "device": 4,
+   "q_heads": 32,
+   "kv_heads": 8,
+   "pieces": [
+    [
+     2048,
+     8192,
+     false
+    ],
+    [
+     2048,
+     2048,
+     true
+    ],
+    [
+     2048,
+     22528,
+     false
+    ],
+    [
+     2048,
+     2048,
+     true
+    ]
+   ],
+   "cuts_sequence": true,
+   "partial": true,
+   "leaf_ms": 1.6938560485839844,
+   "cudnn_pieces_ms": [
+    0.4003583908081055,
+    0.08095999956130981,
+    1.087007999420166,
+    0.08244479894638061
+   ],
+   "fa3_pieces_ms": [
+    0.36038401126861574,
+    0.059680002927780154,
+    0.9621376037597656,
+    0.06101120114326477
+   ],
+   "s1_block_ms": 1.2622324205220747,
+   "s1_pieces_ms": [
+    0.3086434216634571,
+    0.039322875330414404,
+    0.8473220895714445,
+    0.039322875330414404
+   ]
+  },
+  {
+   "plan": "e",
+   "task": 591,
+   "device": 5,
+   "q_heads": 32,
+   "kv_heads": 8,
+   "pieces": [
+    [
+     2048,
+     10240,
+     false
+    ],
+    [
+     2048,
+     2048,
+     true
+    ],
+    [
+     2048,
+     20480,
+     false
+    ],
+    [
+     2048,
+     2048,
+     true
+    ]
+   ],
+   "cuts_sequence": true,
+   "partial": true,
+   "leaf_ms": 1.694041633605957,
+   "cudnn_pieces_ms": [
+    0.49779200553894043,
+    0.08034560084342957,
+    0.9903424263000489,
+    0.08465279936790467
+   ],
+   "fa3_pieces_ms": [
+    0.45053439140319823,
+    0.05985280275344849,
+    0.8876223564147949,
+    0.06234239935874939
+   ],
+   "s1_block_ms": 1.2622324205220747,
+   "s1_pieces_ms": [
+    0.38559751707888384,
+    0.039322875330414404,
+    0.7703679941560178,
+    0.039322875330414404
+   ]
+  },
+  {
+   "plan": "e",
+   "task": 592,
+   "device": 6,
+   "q_heads": 32,
+   "kv_heads": 8,
+   "pieces": [
+    [
+     2048,
+     12288,
+     false
+    ],
+    [
+     2048,
+     2048,
+     true
+    ],
+    [
+     2048,
+     18432,
+     false
+    ],
+    [
+     2048,
+     2048,
+     true
+    ]
+   ],
+   "cuts_sequence": true,
+   "partial": true,
+   "leaf_ms": 1.6938304901123047,
+   "cudnn_pieces_ms": [
+    0.5938560009002686,
+    0.08077440261840821,
+    0.8869376182556152,
+    0.09292160272598267
+   ],
+   "fa3_pieces_ms": [
+    0.529753589630127,
+    0.06039680242538452,
+    0.7973120212554932,
+    0.06727039813995361
+   ],
+   "s1_block_ms": 1.2622324205220747,
+   "s1_pieces_ms": [
+    0.4625516124943106,
+    0.039322875330414404,
+    0.6934138987405909,
+    0.039322875330414404
+   ]
+  },
+  {
+   "plan": "e",
+   "task": 593,
+   "device": 7,
+   "q_heads": 32,
+   "kv_heads": 8,
+   "pieces": [
+    [
+     4096,
+     14336,
+     false
+    ],
+    [
+     4096,
+     4096,
+     true
+    ]
+   ],
+   "cuts_sequence": true,
+   "partial": true,
+   "leaf_ms": 1.6811519622802735,
+   "cudnn_pieces_ms": [
+    1.3697343826293946,
+    0.25605120658874514
+   ],
+   "fa3_pieces_ms": [
+    1.2297663688659668,
+    0.19768960475921632
+   ],
+   "s1_block_ms": 1.2605783405185749,
+   "s1_pieces_ms": [
+    1.0781843758177247,
+    0.1547728060745056
+   ]
+  },
+  {
+   "plan": "f",
+   "task": 481,
+   "device": 7,
+   "q_heads": 32,
+   "kv_heads": 8,
+   "pieces": [
+    [
+     4096,
+     4096,
+     true
+    ]
+   ],
+   "cuts_sequence": true,
+   "partial": true,
+   "leaf_ms": 0.32152318954467773,
+   "cudnn_pieces_ms": [
+    0.2536832094192505
+   ],
+   "fa3_pieces_ms": [
+    0.1973312020301819
+   ],
+   "s1_block_ms": 0.24194388634581152,
+   "s1_pieces_ms": [
+    0.1547728060745056
+   ]
+  },
+  {
+   "plan": "f",
+   "task": 505,
+   "device": 7,
+   "q_heads": 32,
+   "kv_heads": 8,
+   "pieces": [
+    [
+     4096,
+     2048,
+     false
+    ]
+   ],
+   "cuts_sequence": true,
+   "partial": true,
+   "leaf_ms": 0.26720640659332273,
+   "cudnn_pieces_ms": [
+    0.21186559200286864
+   ],
+   "fa3_pieces_ms": [
+    0.19459199905395508
+   ],
+   "s1_block_ms": 0.2198023909642666,
+   "s1_pieces_ms": [
+    0.15473523083260354
+   ]
+  }
+ ],
+ "ce_groups": [
+  {
+   "plan": "a",
+   "group": 1,
+   "tensor": "layer_self_attn_q_proj_weight",
+   "step": 0,
+   "kind": "all-gather",
+   "moves": 28,
+   "bytes_per_move": [
+    2097152
+   ],
+   "s1_ce_ms": 0.037381590110492795,
+   "table_sum_ms": 0.037381590110492795,
+   "measured_ms": 0.08711679875850677,
+   "plan_order_ms": 0.09905279576778411,
+   "contiguous_same_bytes_ms": 0.08530559837818145,
+   "ce_ops_per_rank": [
+    3,
+    3,
+    3,
+    3,
+    4,
+    4,
+    4,
+    4
+   ],
+   "ce_2d_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "plan": "a",
+   "group": 2,
+   "tensor": "layer_self_attn_q_proj_weight",
+   "step": 1,
+   "kind": "all-gather",
+   "moves": 28,
+   "bytes_per_move": [
+    2097152
+   ],
+   "s1_ce_ms": 0.037381590110492795,
+   "table_sum_ms": 0.037381590110492795,
+   "measured_ms": 0.08787840083241462,
+   "plan_order_ms": 0.10793599560856819,
+   "contiguous_same_bytes_ms": 0.08815360143780708,
+   "ce_ops_per_rank": [
+    3,
+    3,
+    3,
+    3,
+    4,
+    4,
+    4,
+    4
+   ],
+   "ce_2d_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "plan": "a",
+   "group": 3,
+   "tensor": "layer_self_attn_q_proj_weight",
+   "step": 2,
+   "kind": "all-gather",
+   "moves": 28,
+   "bytes_per_move": [
+    2097152
+   ],
+   "s1_ce_ms": 0.037381590110492795,
+   "table_sum_ms": 0.037381590110492795,
+   "measured_ms": 0.09002880081534385,
+   "plan_order_ms": 0.10110079869627953,
+   "contiguous_same_bytes_ms": 0.08505599722266197,
+   "ce_ops_per_rank": [
+    4,
+    4,
+    4,
+    4,
+    3,
+    3,
+    3,
+    3
+   ],
+   "ce_2d_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "plan": "a",
+   "group": 4,
+   "tensor": "layer_self_attn_q_proj_weight",
+   "step": 3,
+   "kind": "all-gather",
+   "moves": 28,
+   "bytes_per_move": [
+    2097152
+   ],
+   "s1_ce_ms": 0.037381590110492795,
+   "table_sum_ms": 0.037381590110492795,
+   "measured_ms": 0.08995199874043465,
+   "plan_order_ms": 0.10806400254368782,
+   "contiguous_same_bytes_ms": 0.08984959796071053,
+   "ce_ops_per_rank": [
+    4,
+    4,
+    4,
+    4,
+    3,
+    3,
+    3,
+    3
+   ],
+   "ce_2d_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "plan": "a",
+   "group": 5,
+   "tensor": "layer_self_attn_k_proj_weight",
+   "step": 0,
+   "kind": "all-gather",
+   "moves": 28,
+   "bytes_per_move": [
+    1048576
+   ],
+   "s1_ce_ms": 0.02628326565010576,
+   "table_sum_ms": 0.02628326565010576,
+   "measured_ms": 0.045702402293682096,
+   "plan_order_ms": 0.051065598428249356,
+   "contiguous_same_bytes_ms": 0.046137599647045134,
+   "ce_ops_per_rank": [
+    3,
+    3,
+    3,
+    3,
+    4,
+    4,
+    4,
+    4
+   ],
+   "ce_2d_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "plan": "a",
+   "group": 6,
+   "tensor": "layer_self_attn_k_proj_weight",
+   "step": 1,
+   "kind": "all-gather",
+   "moves": 28,
+   "bytes_per_move": [
+    1048576
+   ],
+   "s1_ce_ms": 0.02628326565010576,
+   "table_sum_ms": 0.02628326565010576,
+   "measured_ms": 0.04677119851112366,
+   "plan_order_ms": 0.052256000041961674,
+   "contiguous_same_bytes_ms": 0.04586880207061768,
+   "ce_ops_per_rank": [
+    4,
+    4,
+    4,
+    4,
+    3,
+    3,
+    3,
+    3
+   ],
+   "ce_2d_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "plan": "a",
+   "group": 7,
+   "tensor": "layer_self_attn_v_proj_weight",
+   "step": 0,
+   "kind": "all-gather",
+   "moves": 28,
+   "bytes_per_move": [
+    1048576
+   ],
+   "s1_ce_ms": 0.02628326565010576,
+   "table_sum_ms": 0.02628326565010576,
+   "measured_ms": 0.04595840200781822,
+   "plan_order_ms": 0.049926402419805525,
+   "contiguous_same_bytes_ms": 0.04622079953551292,
+   "ce_ops_per_rank": [
+    3,
+    3,
+    3,
+    3,
+    4,
+    4,
+    4,
+    4
+   ],
+   "ce_2d_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "plan": "a",
+   "group": 8,
+   "tensor": "layer_self_attn_v_proj_weight",
+   "step": 1,
+   "kind": "all-gather",
+   "moves": 28,
+   "bytes_per_move": [
+    1048576
+   ],
+   "s1_ce_ms": 0.02628326565010576,
+   "table_sum_ms": 0.02628326565010576,
+   "measured_ms": 0.04663680046796799,
+   "plan_order_ms": 0.052300797402858736,
+   "contiguous_same_bytes_ms": 0.04558080285787582,
+   "ce_ops_per_rank": [
+    4,
+    4,
+    4,
+    4,
+    3,
+    3,
+    3,
+    3
+   ],
+   "ce_2d_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "plan": "a",
+   "group": 9,
+   "tensor": "E_000025_b83ee34f0e",
+   "step": 17,
+   "kind": "all-to-all",
+   "moves": 56,
+   "bytes_per_move": [
+    2097152
+   ],
+   "s1_ce_ms": 0.06541778269336239,
+   "table_sum_ms": 0.06541778269336239,
+   "measured_ms": 0.08065280094742776,
+   "plan_order_ms": 0.14532479420304298,
+   "contiguous_same_bytes_ms": 0.07802240028977395,
+   "ce_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ],
+   "ce_2d_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ]
+  },
+  {
+   "plan": "a",
+   "group": 10,
+   "tensor": "E_000032_bc7535f15b",
+   "step": 16,
+   "kind": "all-to-all",
+   "moves": 56,
+   "bytes_per_move": [
+    1048576
+   ],
+   "s1_ce_ms": 0.04599571488768507,
+   "table_sum_ms": 0.045995714887685085,
+   "measured_ms": 0.05498239994049072,
+   "plan_order_ms": 0.07699840068817139,
+   "contiguous_same_bytes_ms": 0.05553280115127564,
+   "ce_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ],
+   "ce_2d_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "plan": "a",
+   "group": 11,
+   "tensor": "E_000016_9d1ba5c6be",
+   "step": 11,
+   "kind": "all-to-all",
+   "moves": 56,
+   "bytes_per_move": [
+    1048576
+   ],
+   "s1_ce_ms": 0.04599571488768507,
+   "table_sum_ms": 0.045995714887685085,
+   "measured_ms": 0.05665279999375343,
+   "plan_order_ms": 0.07746559754014015,
+   "contiguous_same_bytes_ms": 0.056095997244119636,
+   "ce_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ],
+   "ce_2d_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ]
+  },
+  {
+   "plan": "a",
+   "group": 12,
+   "tensor": "E_000025_b83ee34f0e",
+   "step": 18,
+   "kind": "all-to-all",
+   "moves": 56,
+   "bytes_per_move": [
+    2097152
+   ],
+   "s1_ce_ms": 0.06541778269336239,
+   "table_sum_ms": 0.06541778269336239,
+   "measured_ms": 0.07964159995317459,
+   "plan_order_ms": 0.14561280161142348,
+   "contiguous_same_bytes_ms": 0.08119679838418961,
+   "ce_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ],
+   "ce_2d_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ]
+  },
+  {
+   "plan": "a",
+   "group": 13,
+   "tensor": "E_000033_23ac967bde",
+   "step": 19,
+   "kind": "all-to-all",
+   "moves": 56,
+   "bytes_per_move": [
+    2097152
+   ],
+   "s1_ce_ms": 0.06541778269336239,
+   "table_sum_ms": 0.06541778269336239,
+   "measured_ms": 0.08126080110669136,
+   "plan_order_ms": 0.14656640365719795,
+   "contiguous_same_bytes_ms": 0.07845119908452035,
+   "ce_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ],
+   "ce_2d_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ]
+  },
+  {
+   "plan": "a",
+   "group": 14,
+   "tensor": "layer_self_attn_o_proj_weight",
+   "step": 0,
+   "kind": "all-gather",
+   "moves": 56,
+   "bytes_per_move": [
+    2097152
+   ],
+   "s1_ce_ms": 0.06541778269336239,
+   "table_sum_ms": 0.06541778269336239,
+   "measured_ms": 0.22988158836960793,
+   "plan_order_ms": 0.25896960869431496,
+   "contiguous_same_bytes_ms": 0.07843199744820595,
+   "ce_ops_per_rank": [
+    56,
+    56,
+    56,
+    56,
+    56,
+    56,
+    56,
+    56
+   ],
+   "ce_2d_ops_per_rank": [
+    56,
+    56,
+    56,
+    56,
+    56,
+    56,
+    56,
+    56
+   ]
+  },
+  {
+   "plan": "a",
+   "group": 15,
+   "tensor": "E_000033_23ac967bde",
+   "step": 20,
+   "kind": "all-to-all",
+   "moves": 56,
+   "bytes_per_move": [
+    2097152
+   ],
+   "s1_ce_ms": 0.06541778269336239,
+   "table_sum_ms": 0.06541778269336239,
+   "measured_ms": 0.0806528002023697,
+   "plan_order_ms": 0.14601599872112275,
+   "contiguous_same_bytes_ms": 0.08003199994564057,
+   "ce_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ],
+   "ce_2d_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ]
+  },
+  {
+   "plan": "a",
+   "group": 16,
+   "tensor": "layer_self_attn_o_proj_weight",
+   "step": 1,
+   "kind": "all-gather",
+   "moves": 56,
+   "bytes_per_move": [
+    2097152
+   ],
+   "s1_ce_ms": 0.06541778269336239,
+   "table_sum_ms": 0.06541778269336239,
+   "measured_ms": 0.2293887972831726,
+   "plan_order_ms": 0.2615872025489807,
+   "contiguous_same_bytes_ms": 0.07710080146789551,
+   "ce_ops_per_rank": [
+    56,
+    56,
+    56,
+    56,
+    56,
+    56,
+    56,
+    56
+   ],
+   "ce_2d_ops_per_rank": [
+    56,
+    56,
+    56,
+    56,
+    56,
+    56,
+    56,
+    56
+   ]
+  },
+  {
+   "plan": "b",
+   "group": 1,
+   "tensor": "layer_self_attn_q_proj_weight",
+   "step": 0,
+   "kind": "all-gather",
+   "moves": 56,
+   "bytes_per_move": [
+    2097152
+   ],
+   "s1_ce_ms": 0.06541778269336239,
+   "table_sum_ms": 0.06541778269336239,
+   "measured_ms": 0.07783040255308152,
+   "plan_order_ms": 0.14625919908285143,
+   "contiguous_same_bytes_ms": 0.0819200024008751,
+   "ce_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ],
+   "ce_2d_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "plan": "b",
+   "group": 2,
+   "tensor": "layer_self_attn_q_proj_weight",
+   "step": 1,
+   "kind": "all-gather",
+   "moves": 56,
+   "bytes_per_move": [
+    2097152
+   ],
+   "s1_ce_ms": 0.06541778269336239,
+   "table_sum_ms": 0.06541778269336239,
+   "measured_ms": 0.07964160144329072,
+   "plan_order_ms": 0.14440320432186127,
+   "contiguous_same_bytes_ms": 0.08327679932117463,
+   "ce_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ],
+   "ce_2d_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "plan": "b",
+   "group": 3,
+   "tensor": "layer_self_attn_k_proj_weight",
+   "step": 0,
+   "kind": "all-gather",
+   "moves": 56,
+   "bytes_per_move": [
+    1048576
+   ],
+   "s1_ce_ms": 0.04599571488768507,
+   "table_sum_ms": 0.045995714887685085,
+   "measured_ms": 0.05544959828257561,
+   "plan_order_ms": 0.07604479715228081,
+   "contiguous_same_bytes_ms": 0.05558400079607964,
+   "ce_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ],
+   "ce_2d_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "plan": "b",
+   "group": 4,
+   "tensor": "layer_self_attn_v_proj_weight",
+   "step": 0,
+   "kind": "all-gather",
+   "moves": 56,
+   "bytes_per_move": [
+    1048576
+   ],
+   "s1_ce_ms": 0.04599571488768507,
+   "table_sum_ms": 0.045995714887685085,
+   "measured_ms": 0.054636800289154054,
+   "plan_order_ms": 0.07873280048370362,
+   "contiguous_same_bytes_ms": 0.055315202474594115,
+   "ce_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ],
+   "ce_2d_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "plan": "b",
+   "group": 5,
+   "tensor": "E_000014_f8349551b8",
+   "step": 10,
+   "kind": "all-to-all",
+   "moves": 56,
+   "bytes_per_move": [
+    1048576
+   ],
+   "s1_ce_ms": 0.04599571488768507,
+   "table_sum_ms": 0.045995714887685085,
+   "measured_ms": 0.05612159967422486,
+   "plan_order_ms": 0.07801600098609925,
+   "contiguous_same_bytes_ms": 0.05548160076141357,
+   "ce_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ],
+   "ce_2d_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ]
+  },
+  {
+   "plan": "b",
+   "group": 6,
+   "tensor": "cos",
+   "step": 0,
+   "kind": "all-gather",
+   "moves": 56,
+   "bytes_per_move": [
+    1048576
+   ],
+   "s1_ce_ms": 0.04599571488768507,
+   "table_sum_ms": 0.045995714887685085,
+   "measured_ms": 0.05580160096287728,
+   "plan_order_ms": 0.07643519714474678,
+   "contiguous_same_bytes_ms": 0.05598080232739449,
+   "ce_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ],
+   "ce_2d_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "plan": "b",
+   "group": 7,
+   "tensor": "sin",
+   "step": 0,
+   "kind": "all-gather",
+   "moves": 56,
+   "bytes_per_move": [
+    1048576
+   ],
+   "s1_ce_ms": 0.04599571488768507,
+   "table_sum_ms": 0.045995714887685085,
+   "measured_ms": 0.055129602551460266,
+   "plan_order_ms": 0.07530880272388459,
+   "contiguous_same_bytes_ms": 0.05575040280818939,
+   "ce_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ],
+   "ce_2d_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "plan": "b",
+   "group": 8,
+   "tensor": "E_000025_b83ee34f0e",
+   "step": 15,
+   "kind": "all-to-all",
+   "moves": 56,
+   "bytes_per_move": [
+    2097152
+   ],
+   "s1_ce_ms": 0.06541778269336239,
+   "table_sum_ms": 0.06541778269336239,
+   "measured_ms": 0.08205440193414688,
+   "plan_order_ms": 0.14523520022630693,
+   "contiguous_same_bytes_ms": 0.07726720124483108,
+   "ce_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ],
+   "ce_2d_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ]
+  },
+  {
+   "plan": "b",
+   "group": 9,
+   "tensor": "E_000016_9d1ba5c6be",
+   "step": 10,
+   "kind": "all-to-all",
+   "moves": 56,
+   "bytes_per_move": [
+    1048576
+   ],
+   "s1_ce_ms": 0.04599571488768507,
+   "table_sum_ms": 0.045995714887685085,
+   "measured_ms": 0.0563711978495121,
+   "plan_order_ms": 0.07873919978737831,
+   "contiguous_same_bytes_ms": 0.05447039976716042,
+   "ce_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ],
+   "ce_2d_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ]
+  },
+  {
+   "plan": "b",
+   "group": 10,
+   "tensor": "E_000025_b83ee34f0e",
+   "step": 16,
+   "kind": "all-to-all",
+   "moves": 56,
+   "bytes_per_move": [
+    2097152
+   ],
+   "s1_ce_ms": 0.06541778269336239,
+   "table_sum_ms": 0.06541778269336239,
+   "measured_ms": 0.08096000328660012,
+   "plan_order_ms": 0.144831994920969,
+   "contiguous_same_bytes_ms": 0.07939840331673623,
+   "ce_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ],
+   "ce_2d_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ]
+  },
+  {
+   "plan": "b",
+   "group": 11,
+   "tensor": "E_000033_23ac967bde",
+   "step": 17,
+   "kind": "all-to-all",
+   "moves": 56,
+   "bytes_per_move": [
+    2097152
+   ],
+   "s1_ce_ms": 0.06541778269336239,
+   "table_sum_ms": 0.06541778269336239,
+   "measured_ms": 0.08348160088062287,
+   "plan_order_ms": 0.14593279659748076,
+   "contiguous_same_bytes_ms": 0.07936640083789825,
+   "ce_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ],
+   "ce_2d_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ]
+  },
+  {
+   "plan": "b",
+   "group": 12,
+   "tensor": "layer_self_attn_o_proj_weight",
+   "step": 0,
+   "kind": "all-gather",
+   "moves": 56,
+   "bytes_per_move": [
+    2097152
+   ],
+   "s1_ce_ms": 0.06541778269336239,
+   "table_sum_ms": 0.06541778269336239,
+   "measured_ms": 0.2309120111167431,
+   "plan_order_ms": 0.2602431945502758,
+   "contiguous_same_bytes_ms": 0.07951999828219414,
+   "ce_ops_per_rank": [
+    56,
+    56,
+    56,
+    56,
+    56,
+    56,
+    56,
+    56
+   ],
+   "ce_2d_ops_per_rank": [
+    56,
+    56,
+    56,
+    56,
+    56,
+    56,
+    56,
+    56
+   ]
+  },
+  {
+   "plan": "b",
+   "group": 13,
+   "tensor": "E_000033_23ac967bde",
+   "step": 18,
+   "kind": "all-to-all",
+   "moves": 56,
+   "bytes_per_move": [
+    2097152
+   ],
+   "s1_ce_ms": 0.06541778269336239,
+   "table_sum_ms": 0.06541778269336239,
+   "measured_ms": 0.08116480186581612,
+   "plan_order_ms": 0.14870400503277778,
+   "contiguous_same_bytes_ms": 0.0767615981400013,
+   "ce_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ],
+   "ce_2d_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ]
+  },
+  {
+   "plan": "b",
+   "group": 14,
+   "tensor": "layer_self_attn_o_proj_weight",
+   "step": 1,
+   "kind": "all-gather",
+   "moves": 56,
+   "bytes_per_move": [
+    2097152
+   ],
+   "s1_ce_ms": 0.06541778269336239,
+   "table_sum_ms": 0.06541778269336239,
+   "measured_ms": 0.23079680278897285,
+   "plan_order_ms": 0.2617087967693806,
+   "contiguous_same_bytes_ms": 0.07751680091023445,
+   "ce_ops_per_rank": [
+    56,
+    56,
+    56,
+    56,
+    56,
+    56,
+    56,
+    56
+   ],
+   "ce_2d_ops_per_rank": [
+    56,
+    56,
+    56,
+    56,
+    56,
+    56,
+    56,
+    56
+   ]
+  },
+  {
+   "plan": "c",
+   "group": 1,
+   "tensor": "layer_self_attn_q_proj_weight",
+   "step": 0,
+   "kind": "all-gather",
+   "moves": 56,
+   "bytes_per_move": [
+    2097152
+   ],
+   "s1_ce_ms": 0.06541778269336239,
+   "table_sum_ms": 0.06541778269336239,
+   "measured_ms": 0.07812480032444001,
+   "plan_order_ms": 0.1455680042505264,
+   "contiguous_same_bytes_ms": 0.07761919796466828,
+   "ce_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ],
+   "ce_2d_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "plan": "c",
+   "group": 2,
+   "tensor": "layer_self_attn_q_proj_weight",
+   "step": 1,
+   "kind": "all-gather",
+   "moves": 56,
+   "bytes_per_move": [
+    2097152
+   ],
+   "s1_ce_ms": 0.06541778269336239,
+   "table_sum_ms": 0.06541778269336239,
+   "measured_ms": 0.07867519930005074,
+   "plan_order_ms": 0.151014394313097,
+   "contiguous_same_bytes_ms": 0.07821440175175666,
+   "ce_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ],
+   "ce_2d_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "plan": "c",
+   "group": 3,
+   "tensor": "layer_self_attn_k_proj_weight",
+   "step": 0,
+   "kind": "all-gather",
+   "moves": 56,
+   "bytes_per_move": [
+    1048576
+   ],
+   "s1_ce_ms": 0.04599571488768507,
+   "table_sum_ms": 0.045995714887685085,
+   "measured_ms": 0.056710398197174064,
+   "plan_order_ms": 0.07717120051383972,
+   "contiguous_same_bytes_ms": 0.05672959685325622,
+   "ce_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ],
+   "ce_2d_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "plan": "c",
+   "group": 4,
+   "tensor": "layer_self_attn_v_proj_weight",
+   "step": 0,
+   "kind": "all-gather",
+   "moves": 56,
+   "bytes_per_move": [
+    1048576
+   ],
+   "s1_ce_ms": 0.04599571488768507,
+   "table_sum_ms": 0.045995714887685085,
+   "measured_ms": 0.056063999980688096,
+   "plan_order_ms": 0.07941119894385337,
+   "contiguous_same_bytes_ms": 0.055372800678014755,
+   "ce_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ],
+   "ce_2d_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "plan": "c",
+   "group": 5,
+   "tensor": "E_000025_b83ee34f0e",
+   "step": 15,
+   "kind": "all-to-all",
+   "moves": 56,
+   "bytes_per_move": [
+    2097152
+   ],
+   "s1_ce_ms": 0.06541778269336239,
+   "table_sum_ms": 0.06541778269336239,
+   "measured_ms": 0.08432639837265014,
+   "plan_order_ms": 0.1465087950229645,
+   "contiguous_same_bytes_ms": 0.07931519746780395,
+   "ce_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ],
+   "ce_2d_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ]
+  },
+  {
+   "plan": "c",
+   "group": 6,
+   "tensor": "E_000032_bc7535f15b",
+   "step": 15,
+   "kind": "all-to-all",
+   "moves": 56,
+   "bytes_per_move": [
+    1048576
+   ],
+   "s1_ce_ms": 0.04599571488768507,
+   "table_sum_ms": 0.045995714887685085,
+   "measured_ms": 0.056915199011564256,
+   "plan_order_ms": 0.07616000100970267,
+   "contiguous_same_bytes_ms": 0.056454401463270194,
+   "ce_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ],
+   "ce_2d_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "plan": "c",
+   "group": 7,
+   "tensor": "E_000016_9d1ba5c6be",
+   "step": 10,
+   "kind": "all-to-all",
+   "moves": 56,
+   "bytes_per_move": [
+    1048576
+   ],
+   "s1_ce_ms": 0.04599571488768507,
+   "table_sum_ms": 0.045995714887685085,
+   "measured_ms": 0.05801600068807602,
+   "plan_order_ms": 0.07652479857206346,
+   "contiguous_same_bytes_ms": 0.055315200984477994,
+   "ce_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ],
+   "ce_2d_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ]
+  },
+  {
+   "plan": "c",
+   "group": 8,
+   "tensor": "E_000025_b83ee34f0e",
+   "step": 16,
+   "kind": "all-to-all",
+   "moves": 56,
+   "bytes_per_move": [
+    2097152
+   ],
+   "s1_ce_ms": 0.06541778269336239,
+   "table_sum_ms": 0.06541778269336239,
+   "measured_ms": 0.07824000269174576,
+   "plan_order_ms": 0.1467328026890755,
+   "contiguous_same_bytes_ms": 0.0792256012558937,
+   "ce_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ],
+   "ce_2d_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ]
+  },
+  {
+   "plan": "c",
+   "group": 9,
+   "tensor": "E_000033_23ac967bde",
+   "step": 17,
+   "kind": "all-to-all",
+   "moves": 56,
+   "bytes_per_move": [
+    2097152
+   ],
+   "s1_ce_ms": 0.06541778269336239,
+   "table_sum_ms": 0.06541778269336239,
+   "measured_ms": 0.08052480071783065,
+   "plan_order_ms": 0.15211520045995713,
+   "contiguous_same_bytes_ms": 0.07826559990644455,
+   "ce_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ],
+   "ce_2d_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ]
+  },
+  {
+   "plan": "c",
+   "group": 10,
+   "tensor": "layer_self_attn_o_proj_weight",
+   "step": 0,
+   "kind": "all-gather",
+   "moves": 56,
+   "bytes_per_move": [
+    2097152
+   ],
+   "s1_ce_ms": 0.06541778269336239,
+   "table_sum_ms": 0.06541778269336239,
+   "measured_ms": 0.2301887959241867,
+   "plan_order_ms": 0.26183681190013885,
+   "contiguous_same_bytes_ms": 0.07989759743213654,
+   "ce_ops_per_rank": [
+    56,
+    56,
+    56,
+    56,
+    56,
+    56,
+    56,
+    56
+   ],
+   "ce_2d_ops_per_rank": [
+    56,
+    56,
+    56,
+    56,
+    56,
+    56,
+    56,
+    56
+   ]
+  },
+  {
+   "plan": "c",
+   "group": 11,
+   "tensor": "E_000033_23ac967bde",
+   "step": 18,
+   "kind": "all-to-all",
+   "moves": 56,
+   "bytes_per_move": [
+    2097152
+   ],
+   "s1_ce_ms": 0.06541778269336239,
+   "table_sum_ms": 0.06541778269336239,
+   "measured_ms": 0.08549119904637337,
+   "plan_order_ms": 0.14879360273480416,
+   "contiguous_same_bytes_ms": 0.07990399673581124,
+   "ce_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ],
+   "ce_2d_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ]
+  },
+  {
+   "plan": "c",
+   "group": 12,
+   "tensor": "layer_self_attn_o_proj_weight",
+   "step": 1,
+   "kind": "all-gather",
+   "moves": 56,
+   "bytes_per_move": [
+    2097152
+   ],
+   "s1_ce_ms": 0.06541778269336239,
+   "table_sum_ms": 0.06541778269336239,
+   "measured_ms": 0.22937599793076516,
+   "plan_order_ms": 0.26051839962601664,
+   "contiguous_same_bytes_ms": 0.0806719996035099,
+   "ce_ops_per_rank": [
+    56,
+    56,
+    56,
+    56,
+    56,
+    56,
+    56,
+    56
+   ],
+   "ce_2d_ops_per_rank": [
+    56,
+    56,
+    56,
+    56,
+    56,
+    56,
+    56,
+    56
+   ]
+  },
+  {
+   "plan": "d",
+   "group": 1,
+   "tensor": "layer_self_attn_q_proj_weight",
+   "step": 0,
+   "kind": "all-gather",
+   "moves": 56,
+   "bytes_per_move": [
+    4194304
+   ],
+   "s1_ce_ms": 0.10471230869296011,
+   "table_sum_ms": 0.10471230869296012,
+   "measured_ms": 0.12031359598040581,
+   "plan_order_ms": 0.2902015917003155,
+   "contiguous_same_bytes_ms": 0.11691520139575004,
+   "ce_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ],
+   "ce_2d_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "plan": "d",
+   "group": 2,
+   "tensor": "layer_self_attn_k_proj_weight",
+   "step": 0,
+   "kind": "all-gather",
+   "moves": 56,
+   "bytes_per_move": [
+    1048576
+   ],
+   "s1_ce_ms": 0.04599571488768507,
+   "table_sum_ms": 0.045995714887685085,
+   "measured_ms": 0.055321598798036574,
+   "plan_order_ms": 0.07723519876599312,
+   "contiguous_same_bytes_ms": 0.05559039786458016,
+   "ce_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ],
+   "ce_2d_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "plan": "d",
+   "group": 3,
+   "tensor": "layer_self_attn_v_proj_weight",
+   "step": 0,
+   "kind": "all-gather",
+   "moves": 56,
+   "bytes_per_move": [
+    1048576
+   ],
+   "s1_ce_ms": 0.04599571488768507,
+   "table_sum_ms": 0.045995714887685085,
+   "measured_ms": 0.05485439822077751,
+   "plan_order_ms": 0.07962880060076713,
+   "contiguous_same_bytes_ms": 0.05675520226359367,
+   "ce_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ],
+   "ce_2d_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "plan": "d",
+   "group": 4,
+   "tensor": "E_000025_b83ee34f0e",
+   "step": 15,
+   "kind": "all-to-all",
+   "moves": 56,
+   "bytes_per_move": [
+    4194304
+   ],
+   "s1_ce_ms": 0.10471230869296011,
+   "table_sum_ms": 0.10471230869296012,
+   "measured_ms": 0.12226559817790986,
+   "plan_order_ms": 0.2935488075017929,
+   "contiguous_same_bytes_ms": 0.12099840342998505,
+   "ce_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ],
+   "ce_2d_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ]
+  },
+  {
+   "plan": "d",
+   "group": 5,
+   "tensor": "E_000032_bc7535f15b",
+   "step": 15,
+   "kind": "all-to-all",
+   "moves": 56,
+   "bytes_per_move": [
+    1048576
+   ],
+   "s1_ce_ms": 0.04599571488768507,
+   "table_sum_ms": 0.045995714887685085,
+   "measured_ms": 0.05665279850363731,
+   "plan_order_ms": 0.0782463990151882,
+   "contiguous_same_bytes_ms": 0.055219199508428574,
+   "ce_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ],
+   "ce_2d_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "plan": "d",
+   "group": 6,
+   "tensor": "E_000016_9d1ba5c6be",
+   "step": 10,
+   "kind": "all-to-all",
+   "moves": 56,
+   "bytes_per_move": [
+    1048576
+   ],
+   "s1_ce_ms": 0.04599571488768507,
+   "table_sum_ms": 0.045995714887685085,
+   "measured_ms": 0.057900797575712204,
+   "plan_order_ms": 0.08085120245814323,
+   "contiguous_same_bytes_ms": 0.05594239756464958,
+   "ce_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ],
+   "ce_2d_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ]
+  },
+  {
+   "plan": "d",
+   "group": 7,
+   "tensor": "E_000033_23ac967bde",
+   "step": 17,
+   "kind": "all-to-all",
+   "moves": 56,
+   "bytes_per_move": [
+    4194304
+   ],
+   "s1_ce_ms": 0.10471230869296011,
+   "table_sum_ms": 0.10471230869296012,
+   "measured_ms": 0.12356480509042742,
+   "plan_order_ms": 0.29082240015268324,
+   "contiguous_same_bytes_ms": 0.11657600551843644,
+   "ce_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ],
+   "ce_2d_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ]
+  },
+  {
+   "plan": "d",
+   "group": 8,
+   "tensor": "layer_self_attn_o_proj_weight",
+   "step": 0,
+   "kind": "all-gather",
+   "moves": 56,
+   "bytes_per_move": [
+    4194304
+   ],
+   "s1_ce_ms": 0.10471230869296011,
+   "table_sum_ms": 0.10471230869296012,
+   "measured_ms": 0.11649919524788856,
+   "plan_order_ms": 0.29530879035592084,
+   "contiguous_same_bytes_ms": 0.11679999604821205,
+   "ce_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ],
+   "ce_2d_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "plan": "e",
+   "group": 0,
+   "tensor": "X0",
+   "step": 0,
+   "kind": "p2p",
+   "moves": 14,
+   "bytes_per_move": [
+    16777216
+   ],
+   "s1_ce_ms": 0.09738678249461527,
+   "table_sum_ms": 0.09738678249461527,
+   "measured_ms": 0.18835200518369677,
+   "plan_order_ms": 0.19044479578733445,
+   "contiguous_same_bytes_ms": 0.19050879925489428,
+   "ce_ops_per_rank": [
+    1,
+    2,
+    2,
+    2,
+    2,
+    1,
+    2,
+    2
+   ],
+   "ce_2d_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "plan": "e",
+   "group": 2,
+   "tensor": "layer_self_attn_q_proj_weight",
+   "step": 0,
+   "kind": "all-gather",
+   "moves": 56,
+   "bytes_per_move": [
+    4194304
+   ],
+   "s1_ce_ms": 0.10471230869296011,
+   "table_sum_ms": 0.10471230869296012,
+   "measured_ms": 0.11792640015482903,
+   "plan_order_ms": 0.28403840586543083,
+   "contiguous_same_bytes_ms": 0.11609600111842155,
+   "ce_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ],
+   "ce_2d_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "plan": "e",
+   "group": 3,
+   "tensor": "layer_self_attn_k_proj_weight",
+   "step": 0,
+   "kind": "all-gather",
+   "moves": 56,
+   "bytes_per_move": [
+    1048576
+   ],
+   "s1_ce_ms": 0.04599571488768507,
+   "table_sum_ms": 0.045995714887685085,
+   "measured_ms": 0.05527679994702339,
+   "plan_order_ms": 0.07834879830479621,
+   "contiguous_same_bytes_ms": 0.0555391974747181,
+   "ce_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ],
+   "ce_2d_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "plan": "e",
+   "group": 4,
+   "tensor": "layer_self_attn_v_proj_weight",
+   "step": 0,
+   "kind": "all-gather",
+   "moves": 56,
+   "bytes_per_move": [
+    1048576
+   ],
+   "s1_ce_ms": 0.04599571488768507,
+   "table_sum_ms": 0.045995714887685085,
+   "measured_ms": 0.055628801882266994,
+   "plan_order_ms": 0.0774527981877327,
+   "contiguous_same_bytes_ms": 0.056019200384616843,
+   "ce_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ],
+   "ce_2d_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "plan": "e",
+   "group": 5,
+   "tensor": "cos",
+   "step": 0,
+   "kind": "p2p",
+   "moves": 14,
+   "bytes_per_move": [
+    524288
+   ],
+   "s1_ce_ms": 0.010586826398125382,
+   "table_sum_ms": 0.010586826398125382,
+   "measured_ms": 0.020051199197769168,
+   "plan_order_ms": 0.019500800967216493,
+   "contiguous_same_bytes_ms": 0.019046398997306827,
+   "ce_ops_per_rank": [
+    1,
+    2,
+    2,
+    2,
+    2,
+    1,
+    2,
+    2
+   ],
+   "ce_2d_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "plan": "e",
+   "group": 6,
+   "tensor": "sin",
+   "step": 0,
+   "kind": "p2p",
+   "moves": 14,
+   "bytes_per_move": [
+    524288
+   ],
+   "s1_ce_ms": 0.010586826398125382,
+   "table_sum_ms": 0.010586826398125382,
+   "measured_ms": 0.02003840133547783,
+   "plan_order_ms": 0.020134400576353073,
+   "contiguous_same_bytes_ms": 0.01987839862704277,
+   "ce_ops_per_rank": [
+    1,
+    2,
+    2,
+    2,
+    2,
+    1,
+    2,
+    2
+   ],
+   "ce_2d_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "plan": "e",
+   "group": 7,
+   "tensor": "E_000032_bc7535f15b",
+   "step": 16,
+   "kind": "p2p",
+   "moves": 56,
+   "bytes_per_move": [
+    4194304,
+    8388608
+   ],
+   "s1_ce_ms": 0.1834164967844565,
+   "table_sum_ms": 0.18341649678445648,
+   "measured_ms": 0.26041600033640866,
+   "plan_order_ms": 0.42675840184092523,
+   "contiguous_same_bytes_ms": 0.24585599228739738,
+   "ce_ops_per_rank": [
+    13,
+    12,
+    11,
+    10,
+    9,
+    8,
+    7,
+    7
+   ],
+   "ce_2d_ops_per_rank": [
+    13,
+    12,
+    11,
+    10,
+    9,
+    8,
+    7,
+    7
+   ]
+  },
+  {
+   "plan": "e",
+   "group": 8,
+   "tensor": "E_000016_9d1ba5c6be",
+   "step": 11,
+   "kind": "p2p",
+   "moves": 56,
+   "bytes_per_move": [
+    4194304,
+    8388608
+   ],
+   "s1_ce_ms": 0.1834164967844565,
+   "table_sum_ms": 0.18341649678445648,
+   "measured_ms": 0.2584064044058323,
+   "plan_order_ms": 0.41507199183106425,
+   "contiguous_same_bytes_ms": 0.24625919237732888,
+   "ce_ops_per_rank": [
+    13,
+    12,
+    11,
+    10,
+    9,
+    8,
+    7,
+    7
+   ],
+   "ce_2d_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "plan": "e",
+   "group": 9,
+   "tensor": "layer_self_attn_o_proj_weight",
+   "step": 0,
+   "kind": "all-gather",
+   "moves": 56,
+   "bytes_per_move": [
+    4194304
+   ],
+   "s1_ce_ms": 0.10471230869296011,
+   "table_sum_ms": 0.10471230869296012,
+   "measured_ms": 0.11922559663653373,
+   "plan_order_ms": 0.2865535967051983,
+   "contiguous_same_bytes_ms": 0.11920000240206718,
+   "ce_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ],
+   "ce_2d_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "plan": "e",
+   "group": 10,
+   "tensor": "E_000037_75497336de",
+   "step": 20,
+   "kind": "p2p",
+   "moves": 14,
+   "bytes_per_move": [
+    16777216
+   ],
+   "s1_ce_ms": 0.09738678249461527,
+   "table_sum_ms": 0.09738678249461527,
+   "measured_ms": 0.18724480569362642,
+   "plan_order_ms": 0.18753280341625214,
+   "contiguous_same_bytes_ms": 0.18762240111827852,
+   "ce_ops_per_rank": [
+    1,
+    2,
+    2,
+    2,
+    2,
+    1,
+    2,
+    2
+   ],
+   "ce_2d_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "plan": "f",
+   "group": 0,
+   "tensor": "X0",
+   "step": 0,
+   "kind": "p2p",
+   "moves": 14,
+   "bytes_per_move": [
+    16777216
+   ],
+   "s1_ce_ms": 0.09738678249461527,
+   "table_sum_ms": 0.09738678249461527,
+   "measured_ms": 0.18779519498348238,
+   "plan_order_ms": 0.19061120450496674,
+   "contiguous_same_bytes_ms": 0.18880639970302582,
+   "ce_ops_per_rank": [
+    1,
+    2,
+    2,
+    2,
+    2,
+    1,
+    2,
+    2
+   ],
+   "ce_2d_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "plan": "f",
+   "group": 2,
+   "tensor": "layer_self_attn_q_proj_weight",
+   "step": 0,
+   "kind": "all-gather",
+   "moves": 56,
+   "bytes_per_move": [
+    4194304
+   ],
+   "s1_ce_ms": 0.10471230869296011,
+   "table_sum_ms": 0.10471230869296012,
+   "measured_ms": 0.11971200332045555,
+   "plan_order_ms": 0.28711039647459985,
+   "contiguous_same_bytes_ms": 0.11916800364851952,
+   "ce_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ],
+   "ce_2d_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "plan": "f",
+   "group": 3,
+   "tensor": "layer_self_attn_k_proj_weight",
+   "step": 0,
+   "kind": "all-gather",
+   "moves": 56,
+   "bytes_per_move": [
+    1048576
+   ],
+   "s1_ce_ms": 0.04599571488768507,
+   "table_sum_ms": 0.045995714887685085,
+   "measured_ms": 0.05652480199933052,
+   "plan_order_ms": 0.07655040100216866,
+   "contiguous_same_bytes_ms": 0.05502719953656197,
+   "ce_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ],
+   "ce_2d_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "plan": "f",
+   "group": 4,
+   "tensor": "layer_self_attn_v_proj_weight",
+   "step": 0,
+   "kind": "all-gather",
+   "moves": 56,
+   "bytes_per_move": [
+    1048576
+   ],
+   "s1_ce_ms": 0.04599571488768507,
+   "table_sum_ms": 0.045995714887685085,
+   "measured_ms": 0.05500160083174706,
+   "plan_order_ms": 0.07787519916892052,
+   "contiguous_same_bytes_ms": 0.055296000093221664,
+   "ce_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ],
+   "ce_2d_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "plan": "f",
+   "group": 5,
+   "tensor": "cos",
+   "step": 0,
+   "kind": "p2p",
+   "moves": 14,
+   "bytes_per_move": [
+    524288
+   ],
+   "s1_ce_ms": 0.010586826398125382,
+   "table_sum_ms": 0.010586826398125382,
+   "measured_ms": 0.020339200645685195,
+   "plan_order_ms": 0.01956479921936989,
+   "contiguous_same_bytes_ms": 0.01926400139927864,
+   "ce_ops_per_rank": [
+    1,
+    2,
+    2,
+    2,
+    2,
+    1,
+    2,
+    2
+   ],
+   "ce_2d_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "plan": "f",
+   "group": 6,
+   "tensor": "sin",
+   "step": 0,
+   "kind": "p2p",
+   "moves": 14,
+   "bytes_per_move": [
+    524288
+   ],
+   "s1_ce_ms": 0.010586826398125382,
+   "table_sum_ms": 0.010586826398125382,
+   "measured_ms": 0.0196416012942791,
+   "plan_order_ms": 0.0204415999352932,
+   "contiguous_same_bytes_ms": 0.020332800596952437,
+   "ce_ops_per_rank": [
+    1,
+    2,
+    2,
+    2,
+    2,
+    1,
+    2,
+    2
+   ],
+   "ce_2d_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "plan": "f",
+   "group": 7,
+   "tensor": "E_000032_bc7535f15b",
+   "step": 16,
+   "kind": "rotation",
+   "moves": 8,
+   "bytes_per_move": [
+    8388608
+   ],
+   "s1_ce_ms": 0.02702939668524378,
+   "table_sum_ms": 0.026202356683493782,
+   "measured_ms": 0.03666560053825378,
+   "plan_order_ms": 0.03763200044631958,
+   "contiguous_same_bytes_ms": 0.03749119937419891,
+   "ce_ops_per_rank": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "ce_2d_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "plan": "f",
+   "group": 8,
+   "tensor": "E_000016_9d1ba5c6be",
+   "step": 16,
+   "kind": "rotation",
+   "moves": 8,
+   "bytes_per_move": [
+    8388608
+   ],
+   "s1_ce_ms": 0.02702939668524378,
+   "table_sum_ms": 0.026202356683493782,
+   "measured_ms": 0.03713279888033867,
+   "plan_order_ms": 0.036351998895406724,
+   "contiguous_same_bytes_ms": 0.03637120053172112,
+   "ce_ops_per_rank": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "ce_2d_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "plan": "f",
+   "group": 9,
+   "tensor": "E_000032_bc7535f15b",
+   "step": 17,
+   "kind": "rotation",
+   "moves": 8,
+   "bytes_per_move": [
+    8388608
+   ],
+   "s1_ce_ms": 0.02702939668524378,
+   "table_sum_ms": 0.026202356683493782,
+   "measured_ms": 0.036351998895406724,
+   "plan_order_ms": 0.037030401080846785,
+   "contiguous_same_bytes_ms": 0.036844801157712936,
+   "ce_ops_per_rank": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "ce_2d_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "plan": "f",
+   "group": 10,
+   "tensor": "E_000016_9d1ba5c6be",
+   "step": 17,
+   "kind": "rotation",
+   "moves": 8,
+   "bytes_per_move": [
+    8388608
+   ],
+   "s1_ce_ms": 0.02702939668524378,
+   "table_sum_ms": 0.026202356683493782,
+   "measured_ms": 0.037670399993658066,
+   "plan_order_ms": 0.037279998511075975,
+   "contiguous_same_bytes_ms": 0.03682559952139854,
+   "ce_ops_per_rank": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "ce_2d_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "plan": "f",
+   "group": 11,
+   "tensor": "E_000032_bc7535f15b",
+   "step": 18,
+   "kind": "rotation",
+   "moves": 8,
+   "bytes_per_move": [
+    8388608
+   ],
+   "s1_ce_ms": 0.02702939668524378,
+   "table_sum_ms": 0.026202356683493782,
+   "measured_ms": 0.036825601011514664,
+   "plan_order_ms": 0.036684799939394,
+   "contiguous_same_bytes_ms": 0.03709440007805824,
+   "ce_ops_per_rank": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "ce_2d_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "plan": "f",
+   "group": 12,
+   "tensor": "E_000016_9d1ba5c6be",
+   "step": 18,
+   "kind": "rotation",
+   "moves": 8,
+   "bytes_per_move": [
+    8388608
+   ],
+   "s1_ce_ms": 0.02702939668524378,
+   "table_sum_ms": 0.026202356683493782,
+   "measured_ms": 0.03695359975099564,
+   "plan_order_ms": 0.037299199402332305,
+   "contiguous_same_bytes_ms": 0.03681279867887497,
+   "ce_ops_per_rank": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "ce_2d_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "plan": "f",
+   "group": 13,
+   "tensor": "E_000032_bc7535f15b",
+   "step": 19,
+   "kind": "rotation",
+   "moves": 8,
+   "bytes_per_move": [
+    8388608
+   ],
+   "s1_ce_ms": 0.02702939668524378,
+   "table_sum_ms": 0.026202356683493782,
+   "measured_ms": 0.03744639903306961,
+   "plan_order_ms": 0.03633279949426651,
+   "contiguous_same_bytes_ms": 0.038310401141643524,
+   "ce_ops_per_rank": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "ce_2d_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "plan": "f",
+   "group": 14,
+   "tensor": "E_000016_9d1ba5c6be",
+   "step": 19,
+   "kind": "rotation",
+   "moves": 8,
+   "bytes_per_move": [
+    8388608
+   ],
+   "s1_ce_ms": 0.02702939668524378,
+   "table_sum_ms": 0.026202356683493782,
+   "measured_ms": 0.036812799423933035,
+   "plan_order_ms": 0.036844801157712936,
+   "contiguous_same_bytes_ms": 0.03736959919333458,
+   "ce_ops_per_rank": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "ce_2d_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "plan": "f",
+   "group": 15,
+   "tensor": "E_000032_bc7535f15b",
+   "step": 20,
+   "kind": "rotation",
+   "moves": 8,
+   "bytes_per_move": [
+    8388608
+   ],
+   "s1_ce_ms": 0.02702939668524378,
+   "table_sum_ms": 0.026202356683493782,
+   "measured_ms": 0.0370111994445324,
+   "plan_order_ms": 0.0356160007417202,
+   "contiguous_same_bytes_ms": 0.03660159930586815,
+   "ce_ops_per_rank": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "ce_2d_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "plan": "f",
+   "group": 16,
+   "tensor": "E_000016_9d1ba5c6be",
+   "step": 20,
+   "kind": "rotation",
+   "moves": 8,
+   "bytes_per_move": [
+    8388608
+   ],
+   "s1_ce_ms": 0.02702939668524378,
+   "table_sum_ms": 0.026202356683493782,
+   "measured_ms": 0.03792639821767807,
+   "plan_order_ms": 0.0376703992486,
+   "contiguous_same_bytes_ms": 0.03699839860200882,
+   "ce_ops_per_rank": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "ce_2d_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "plan": "f",
+   "group": 17,
+   "tensor": "E_000032_bc7535f15b",
+   "step": 21,
+   "kind": "rotation",
+   "moves": 8,
+   "bytes_per_move": [
+    8388608
+   ],
+   "s1_ce_ms": 0.02702939668524378,
+   "table_sum_ms": 0.026202356683493782,
+   "measured_ms": 0.038022400438785554,
+   "plan_order_ms": 0.036851198971271516,
+   "contiguous_same_bytes_ms": 0.03724160045385361,
+   "ce_ops_per_rank": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "ce_2d_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "plan": "f",
+   "group": 18,
+   "tensor": "E_000016_9d1ba5c6be",
+   "step": 21,
+   "kind": "rotation",
+   "moves": 8,
+   "bytes_per_move": [
+    8388608
+   ],
+   "s1_ce_ms": 0.02702939668524378,
+   "table_sum_ms": 0.026202356683493782,
+   "measured_ms": 0.036800000071525577,
+   "plan_order_ms": 0.03712640106678009,
+   "contiguous_same_bytes_ms": 0.036735999584198,
+   "ce_ops_per_rank": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "ce_2d_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "plan": "f",
+   "group": 19,
+   "tensor": "E_000032_bc7535f15b",
+   "step": 22,
+   "kind": "rotation",
+   "moves": 8,
+   "bytes_per_move": [
+    8388608
+   ],
+   "s1_ce_ms": 0.02702939668524378,
+   "table_sum_ms": 0.026202356683493782,
+   "measured_ms": 0.03806720077991486,
+   "plan_order_ms": 0.038022398948669434,
+   "contiguous_same_bytes_ms": 0.03678079843521118,
+   "ce_ops_per_rank": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "ce_2d_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "plan": "f",
+   "group": 20,
+   "tensor": "E_000016_9d1ba5c6be",
+   "step": 22,
+   "kind": "rotation",
+   "moves": 8,
+   "bytes_per_move": [
+    8388608
+   ],
+   "s1_ce_ms": 0.02702939668524378,
+   "table_sum_ms": 0.026202356683493782,
+   "measured_ms": 0.037695998698472975,
+   "plan_order_ms": 0.03760640099644661,
+   "contiguous_same_bytes_ms": 0.03743360117077828,
+   "ce_ops_per_rank": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "ce_2d_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "plan": "f",
+   "group": 21,
+   "tensor": "layer_self_attn_o_proj_weight",
+   "step": 0,
+   "kind": "all-gather",
+   "moves": 56,
+   "bytes_per_move": [
+    4194304
+   ],
+   "s1_ce_ms": 0.10471230869296011,
+   "table_sum_ms": 0.10471230869296012,
+   "measured_ms": 0.1229184001684189,
+   "plan_order_ms": 0.2916672080755234,
+   "contiguous_same_bytes_ms": 0.11797760426998138,
+   "ce_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ],
+   "ce_2d_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "plan": "f",
+   "group": 22,
+   "tensor": "E_000037_75497336de",
+   "step": 27,
+   "kind": "p2p",
+   "moves": 14,
+   "bytes_per_move": [
+    16777216
+   ],
+   "s1_ce_ms": 0.09738678249461527,
+   "table_sum_ms": 0.09738678249461527,
+   "measured_ms": 0.1895104005932808,
+   "plan_order_ms": 0.19002879410982132,
+   "contiguous_same_bytes_ms": 0.18729600459337237,
+   "ce_ops_per_rank": [
+    1,
+    2,
+    2,
+    2,
+    2,
+    1,
+    2,
+    2
+   ],
+   "ce_2d_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "plan": "g",
+   "group": 1,
+   "tensor": "layer_self_attn_q_proj_weight",
+   "step": 0,
+   "kind": "all-gather",
+   "moves": 56,
+   "bytes_per_move": [
+    4194304
+   ],
+   "s1_ce_ms": 0.10471230869296011,
+   "table_sum_ms": 0.10471230869296012,
+   "measured_ms": 0.12048000022768973,
+   "plan_order_ms": 0.2833663932979107,
+   "contiguous_same_bytes_ms": 0.1194112055003643,
+   "ce_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ],
+   "ce_2d_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "plan": "g",
+   "group": 2,
+   "tensor": "layer_self_attn_k_proj_weight",
+   "step": 0,
+   "kind": "all-gather",
+   "moves": 56,
+   "bytes_per_move": [
+    1048576
+   ],
+   "s1_ce_ms": 0.04599571488768507,
+   "table_sum_ms": 0.045995714887685085,
+   "measured_ms": 0.05484799891710281,
+   "plan_order_ms": 0.0775936022400856,
+   "contiguous_same_bytes_ms": 0.055104000866413115,
+   "ce_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ],
+   "ce_2d_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "plan": "g",
+   "group": 3,
+   "tensor": "layer_self_attn_v_proj_weight",
+   "step": 0,
+   "kind": "all-gather",
+   "moves": 56,
+   "bytes_per_move": [
+    1048576
+   ],
+   "s1_ce_ms": 0.04599571488768507,
+   "table_sum_ms": 0.045995714887685085,
+   "measured_ms": 0.054732798039913176,
+   "plan_order_ms": 0.07751040309667588,
+   "contiguous_same_bytes_ms": 0.0563199982047081,
+   "ce_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ],
+   "ce_2d_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "plan": "g",
+   "group": 4,
+   "tensor": "E_000025_b83ee34f0e",
+   "step": 15,
+   "kind": "all-to-all",
+   "moves": 56,
+   "bytes_per_move": [
+    8388608
+   ],
+   "s1_ce_ms": 0.1834164967844565,
+   "table_sum_ms": 0.18341649678445648,
+   "measured_ms": 0.24222719445824623,
+   "plan_order_ms": 0.5719679810106755,
+   "contiguous_same_bytes_ms": 0.19570560231804848,
+   "ce_ops_per_rank": [
+    14,
+    13,
+    14,
+    13,
+    14,
+    12,
+    14,
+    12
+   ],
+   "ce_2d_ops_per_rank": [
+    14,
+    12,
+    14,
+    12,
+    14,
+    10,
+    14,
+    10
+   ]
+  },
+  {
+   "plan": "g",
+   "group": 5,
+   "tensor": "E_000032_bc7535f15b",
+   "step": 15,
+   "kind": "p2p",
+   "moves": 28,
+   "bytes_per_move": [
+    2097152
+   ],
+   "s1_ce_ms": 0.037381590110492795,
+   "table_sum_ms": 0.037381590110492795,
+   "measured_ms": 0.06698879748582841,
+   "plan_order_ms": 0.07134080082178117,
+   "contiguous_same_bytes_ms": 0.0680319979786873,
+   "ce_ops_per_rank": [
+    3,
+    4,
+    3,
+    4,
+    4,
+    3,
+    4,
+    3
+   ],
+   "ce_2d_ops_per_rank": [
+    3,
+    4,
+    3,
+    4,
+    4,
+    3,
+    4,
+    3
+   ]
+  },
+  {
+   "plan": "g",
+   "group": 6,
+   "tensor": "E_000016_9d1ba5c6be",
+   "step": 10,
+   "kind": "p2p",
+   "moves": 28,
+   "bytes_per_move": [
+    2097152
+   ],
+   "s1_ce_ms": 0.037381590110492795,
+   "table_sum_ms": 0.037381590110492795,
+   "measured_ms": 0.06842880174517632,
+   "plan_order_ms": 0.07316480204463005,
+   "contiguous_same_bytes_ms": 0.06737279817461968,
+   "ce_ops_per_rank": [
+    3,
+    4,
+    3,
+    4,
+    4,
+    3,
+    4,
+    3
+   ],
+   "ce_2d_ops_per_rank": [
+    3,
+    4,
+    3,
+    4,
+    4,
+    3,
+    4,
+    3
+   ]
+  },
+  {
+   "plan": "g",
+   "group": 7,
+   "tensor": "E_000033_23ac967bde",
+   "step": 17,
+   "kind": "p2p",
+   "moves": 1,
+   "bytes_per_move": [
+    67633152
+   ],
+   "s1_ce_ms": 0.18645440293190993,
+   "table_sum_ms": 0.18504867662506266,
+   "measured_ms": 0.17968000397086142,
+   "plan_order_ms": 0.1802112005650997,
+   "contiguous_same_bytes_ms": 0.18026880249381064,
+   "ce_ops_per_rank": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "ce_2d_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "plan": "g",
+   "group": 8,
+   "tensor": "E_000033_23ac967bde",
+   "step": 17,
+   "kind": "p2p",
+   "moves": 1,
+   "bytes_per_move": [
+    67633152
+   ],
+   "s1_ce_ms": 0.18645440293190993,
+   "table_sum_ms": 0.18504867662506266,
+   "measured_ms": 0.18113920018076896,
+   "plan_order_ms": 0.18059520050883293,
+   "contiguous_same_bytes_ms": 0.18050560280680655,
+   "ce_ops_per_rank": [
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "ce_2d_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "plan": "g",
+   "group": 9,
+   "tensor": "E_000033_23ac967bde",
+   "step": 17,
+   "kind": "p2p",
+   "moves": 1,
+   "bytes_per_move": [
+    67633152
+   ],
+   "s1_ce_ms": 0.18645440293190993,
+   "table_sum_ms": 0.18504867662506266,
+   "measured_ms": 0.18024960085749625,
+   "plan_order_ms": 0.18029439970850944,
+   "contiguous_same_bytes_ms": 0.18049920126795768,
+   "ce_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0
+   ],
+   "ce_2d_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "plan": "g",
+   "group": 10,
+   "tensor": "E_000033_23ac967bde",
+   "step": 17,
+   "kind": "p2p",
+   "moves": 1,
+   "bytes_per_move": [
+    67633152
+   ],
+   "s1_ce_ms": 0.18645440293190993,
+   "table_sum_ms": 0.18504867662506266,
+   "measured_ms": 0.18028159961104392,
+   "plan_order_ms": 0.18044800385832785,
+   "contiguous_same_bytes_ms": 0.18152960166335105,
+   "ce_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0
+   ],
+   "ce_2d_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "plan": "g",
+   "group": 11,
+   "tensor": "E_000033_23ac967bde",
+   "step": 19,
+   "kind": "all-gather",
+   "moves": 28,
+   "bytes_per_move": [
+    8388608
+   ],
+   "s1_ce_ms": 0.10480942673397513,
+   "table_sum_ms": 0.10480942673397513,
+   "measured_ms": 0.18358400240540504,
+   "plan_order_ms": 0.41244801655411717,
+   "contiguous_same_bytes_ms": 0.17479039803147314,
+   "ce_ops_per_rank": [
+    6,
+    8,
+    6,
+    8,
+    6,
+    8,
+    6,
+    8
+   ],
+   "ce_2d_ops_per_rank": [
+    6,
+    8,
+    6,
+    8,
+    6,
+    8,
+    6,
+    8
+   ]
+  },
+  {
+   "plan": "g",
+   "group": 12,
+   "tensor": "layer_self_attn_o_proj_weight",
+   "step": 0,
+   "kind": "all-gather",
+   "moves": 56,
+   "bytes_per_move": [
+    4194304
+   ],
+   "s1_ce_ms": 0.10471230869296011,
+   "table_sum_ms": 0.10471230869296012,
+   "measured_ms": 0.11898240298032761,
+   "plan_order_ms": 0.2874751970171928,
+   "contiguous_same_bytes_ms": 0.11662719696760178,
+   "ce_ops_per_rank": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ],
+   "ce_2d_ops_per_rank": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  }
+ ],
+ "nccl": [
+  {
+   "kind": "all-gather",
+   "bytes": 8192,
+   "measured_ms": 0.013382400572299957,
+   "s1_table_ms": 0.014957439899444577,
+   "timer": "graph"
+  },
+  {
+   "kind": "all-gather",
+   "bytes": 8388608,
+   "measured_ms": 0.04746879935264588,
+   "s1_table_ms": 0.04786559939384457,
+   "timer": "graph"
+  },
+  {
+   "kind": "all-gather",
+   "bytes": 16777216,
+   "measured_ms": 0.06878079771995545,
+   "s1_table_ms": 0.07064319849014285,
+   "timer": "graph"
+  },
+  {
+   "kind": "all-gather",
+   "bytes": 33554432,
+   "measured_ms": 0.12969599962234496,
+   "s1_table_ms": 0.13081599473953237,
+   "timer": "graph"
+  },
+  {
+   "kind": "all-gather",
+   "bytes": 67108864,
+   "measured_ms": 0.21210238933563233,
+   "s1_table_ms": 0.2118848085403444,
+   "timer": "graph"
+  },
+  {
+   "kind": "all-to-all",
+   "bytes": 8192,
+   "measured_ms": 0.009548799693584442,
+   "s1_table_ms": 0.011081600189208993,
+   "timer": "graph"
+  },
+  {
+   "kind": "all-to-all",
+   "bytes": 8388608,
+   "measured_ms": 0.04373759925365448,
+   "s1_table_ms": 0.04567680060863498,
+   "timer": "graph"
+  },
+  {
+   "kind": "all-to-all",
+   "bytes": 16777216,
+   "measured_ms": 0.0756608009338379,
+   "s1_table_ms": 0.0769984006881714,
+   "timer": "graph"
+  },
+  {
+   "kind": "all-to-all",
+   "bytes": 33554432,
+   "measured_ms": 0.12696319818496704,
+   "s1_table_ms": 0.12766720056533806,
+   "timer": "graph"
+  },
+  {
+   "kind": "all-to-all",
+   "bytes": 67108864,
+   "measured_ms": 0.21755518913269042,
+   "s1_table_ms": 0.21781759262084943,
+   "timer": "graph"
+  },
+  {
+   "kind": "rotation",
+   "bytes": 8388608,
+   "measured_ms": 0.1384703993797302,
+   "s1_table_ms": 0.050510874619864046,
+   "timer": "eager"
+  }
+ ],
+ "concurrency": {
+  "gemm_ms": 0.17834399938583373,
+  "nccl_all_to_all": {
+   "solo_ms": 0.1353119969367981,
+   "gemm_slowdown": 1.2261157806793441,
+   "interferer_slowdown": 1.1788814226459772,
+   "s1_convention": "serialized on the compute stream"
+  },
+  "ce_pulls": {
+   "solo_ms": 0.5767295837402344,
+   "gemm_slowdown": 1.0222042876816466,
+   "interferer_slowdown": 0.313031277821653,
+   "s1_convention": "fully parallel (no slowdown)"
+  }
+ }
+}

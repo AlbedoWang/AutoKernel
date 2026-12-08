@@ -1,0 +1,915 @@
+"""H100 anchor calibration, step 2: one harness that executes every lowered plan (plans.py JSON) task by task on the 8
+GPUs, checks its output against the single-GPU reference of the traced layer, and times CUDA-graph replays.
+
+What runs (per device, mirroring S1's timeline, common/cost.py):
+  queues   S1's nodes, from the plan JSON: a device's compute / merge / NCCL nodes on its compute stream and the CE nodes
+           into it (one per move group and receiver) on its copy stream, each queue in S1's (step, plan position) order;
+           every plan task is in exactly one node and runs once
+  deps     the creators of the pieces a task reads, from a replay of the plan's step semantics (common/plan.py) done here;
+           checked equal to S1's node dependences before anything runs.  Same stream: stream order; the other stream of
+           the device: a CUDA event; another device: a flag word in symmetric memory (runtime/sync.write_value into the
+           consumer's flags after the creator, wait_value before the consumer)
+  compute  the op's library leaf (runtime/lib) on the block: einsum / elementwise / rowwise on a copy of the graph sliced to
+           the block's extents (common/cost.Blocks._tiling, as S1 prices them); attention on the full graph with the
+           runtime's choice for the block: the batched cuDNN call (lib._attention_batched, unread statistic omitted) when
+           the block cuts neither sequence axis, else the regional leaf (lib._attention_region: a cuDNN call per causal
+           piece, LSE merges) into an fp32 state
+  moves    S1's realization per group: "ce" = receiver-issued copies from the peer's symmetric buffer on its copy stream:
+           a box contiguous on both sides one copy_ (cudaMemcpyAsync, as runtime/serial_exec's CE fetch), a strided box one
+           cuMemcpy2DAsync per regular 2-D block (still the copy engine; copy_ of a strided view would run an SM kernel);
+           "nccl:all-to-all" = one all_to_all_single over the group on the compute stream (send buffer packed, received
+           blocks unpacked)
+  merges   LSE partials folded into S1's accumulator piece by runtime/merge.lse_merge, sum partials added; a complete
+           result written as values in the tensor's dtype
+Buffers: per (device, tensor) value tiles: dense, storage order with composite axes split into their leaf axes, one per
+group of overlapping boxes the device holds or reads; along an axis cut into several intervals the intervals are ordered so
+that the most timed accesses are one run, each in increasing order.  An access still several runs goes through a dense
+temporary (layout copies, counted).  A partial piece: a dense buffer of its own.  All in one symmetric arena per device
+(the same size on every rank, shared by the plans of a run).
+Iteration: fork the copy stream, every node, join, zero the own flag words, runtime/symm.KernBarrier (no device overwrites
+a buffer a peer still reads in the previous replay); the empty iteration (join + reset + barrier) is timed on its own.
+Timing: runtime/harness.time_graph (CUDA graph, 3 warm replays, trials of n back-to-back replays, slowest rank).
+usage: torchrun --nproc_per_node=8 -m proto.ir_study.h100_anchor.execute OUT.jsonl PLAN.json [...] [--replays N]
+       [--trials T] [--profile] [--no-check]   (unset LD_LIBRARY_PATH; AK_MACHINE=h100x8; PYTHONHASHSEED=0)"""
+from __future__ import annotations
+
+import argparse
+import ctypes
+import itertools
+import json
+import math
+import os
+import sys
+import time
+from collections import Counter, defaultdict
+from dataclasses import dataclass, field
+
+import torch
+import torch.distributed as dist
+
+from proto.ir_study.common.builders import cov_boxes, coverage, covers, intersect, ivs, make_box, merge_ivs, needed, \
+    project, union_cov
+from proto.ir_study.common.cases import leaves
+from proto.ir_study.common.plan import Compute, Merge, Move
+
+ALIGN = 256
+
+
+# ----------------------------------------------------------------------------------------------- the replay
+@dataclass(eq=False)
+class Piece:
+    dev: int
+    tensor: str
+    box: object
+    cov: frozenset | None             # None: values
+    maker: int | None                 # task index (None: a plan input)
+    received: bool = False
+    folded: list = field(default_factory=list)
+    buf: list | None = None           # partials: [Tile] of its state fields; a merge result: its accumulator's
+
+
+def _canon(g, cov):
+    return None if cov is None else frozenset(make_box(g, dict(b.ranges)) for b in cov_boxes(cov))
+
+
+class Replay:
+    """the plan's step semantics (common/plan.py; the rules of cost._Run.replay): the pieces every task reads and writes.
+    reads[i] = [(piece, box)], writes[i] = [piece] (a compute's in op.outputs order)"""
+
+    def __init__(self, case, plan):
+        self.case, self.g, self.plan = case, case.g, plan
+        g = self.g
+        self.choice = {**case.choice, **plan.choice}
+        self.resident = {w: c for c, w in g.extraction.residents.items() if self.choice.get(c) == w}
+        self.held = defaultdict(list)
+        self.reads, self.writes = defaultdict(list), defaultdict(list)
+        for t, places in plan.inputs.items():
+            tt = self.resident.get(t, t)
+            for dev, box in places:
+                self.held[(dev, tt)].append(Piece(dev, tt, make_box(g, dict(box.ranges)), None, None))
+        by = defaultdict(list)
+        for i, t in enumerate(plan.tasks):
+            by[t.step].append(i)
+        for s in sorted(by):
+            arriving = [self.move(i) for i in by[s] if isinstance(plan.tasks[i], Move)]
+            for i in by[s]:
+                if isinstance(plan.tasks[i], Compute):
+                    self.compute(i)
+                elif isinstance(plan.tasks[i], Merge):
+                    self.merge(i)
+            for p in arriving:
+                self.held[(p.dev, p.tensor)].append(p)
+
+    def producer(self, t):
+        op = self.g.op_by_name(self.choice[t])
+        return op, next(o for o in op.outputs if self.case.class_of[o] == t)
+
+    def values(self, dev, t, box):
+        got = [p for p in self.held[(dev, t)] if p.cov is None and intersect(self.g, p.box, box) is not None]
+        if not covers(self.g, [p.box for p in got], box):
+            raise ValueError(f"{t}{box} not held as values on {dev}")
+        return got
+
+    def compute(self, i):
+        g, c = self.g, self.plan.tasks[i]
+        op = g.op_by_name(c.op)
+        for t in dict.fromkeys(op.inputs):
+            need = project(g, op, c.region, t)
+            self.reads[i] += [(p, need) for p in self.values(c.dev, t, need)]
+        for out in op.outputs:
+            p = Piece(c.dev, self.case.class_of[out], project(g, op, c.region, out),
+                      _canon(g, coverage(g, op, out, c.region)), i)
+            self.held[(c.dev, p.tensor)].append(p)
+            self.writes[i].append(p)
+
+    def move(self, i):
+        g, mv = self.g, self.plan.tasks[i]
+        box, cov = make_box(g, dict(mv.box.ranges)), _canon(g, mv.coverage)
+        if cov is None:
+            got = self.values(mv.src, mv.tensor, box)
+        else:
+            got = [p for p in self.held[(mv.src, mv.tensor)] if p.cov == cov and covers(g, [p.box], box)][:1]
+            if not got:
+                raise ValueError(f"task {i}: partial {mv.tensor}{box} not on {mv.src}")
+        self.reads[i] += [(p, box) for p in got]
+        p = Piece(mv.dst, mv.tensor, box, cov, i, received=True)
+        self.writes[i].append(p)
+        return p
+
+    def merge(self, i):
+        g, mg = self.g, self.plan.tasks[i]
+        box = make_box(g, dict(mg.box.ranges))
+        parts = [p for p in self.held[(mg.dev, mg.tensor)] if p.cov is not None and covers(g, [p.box], box)
+                 and not any(intersect(g, f, box) for f in p.folded)]
+        if not parts:
+            raise ValueError(f"task {i}: no partials of {mg.tensor}{box} on {mg.dev}")
+        for p in parts:
+            p.folded.append(box)
+        self.reads[i] += [(p, box) for p in parts]
+        op, out = self.producer(mg.tensor)
+        covs = [b for p in parts for b in p.cov]
+        cov = None if covers(g, covs, needed(g, op, out, box)) else _canon(g, union_cov(g, covs))
+        p = Piece(mg.dev, mg.tensor, box, cov, i)
+        self.held[(mg.dev, mg.tensor)].append(p)
+        self.writes[i].append(p)
+
+    def base(self, i):
+        """the accumulator of merge i: its first own piece (cost._Run.merge), else the first piece"""
+        parts = [p for p, _ in self.reads[i]]
+        return next((p for p in parts if not p.received), parts[0])
+
+
+# ----------------------------------------------------------------------------------------------- buffers
+def axis_map(src, dst, iv):
+    """[(src position, dst position, length)] of the global intervals iv on one axis, held by two buffers whose physical
+    orders of that axis are the atom lists src and dst; consecutive pieces continuing on both sides merge"""
+    cuts = sorted({v for at in (src, dst) for lo, hi in at for v in (lo, hi)} | {v for lo, hi in iv for v in (lo, hi)})
+
+    def pos(atoms, x):
+        off = 0
+        for lo, hi in atoms:
+            if lo <= x < hi:
+                return off + x - lo
+            off += hi - lo
+        raise KeyError(x)
+    out = []
+    for a, b in zip(cuts, cuts[1:]):
+        if any(lo <= a and b <= hi for lo, hi in iv):
+            ps, pd = pos(src, a), pos(dst, a)
+            if out and out[-1][0] + out[-1][2] == ps and out[-1][1] + out[-1][2] == pd:
+                out[-1] = (out[-1][0], out[-1][1], out[-1][2] + b - a)
+            else:
+                out.append((ps, pd, b - a))
+    return out
+
+
+@dataclass
+class Tile:
+    """a dense buffer of one tensor on one device: per leaf axis (storage order) its atoms in physical order"""
+    tensor: str
+    axes: tuple
+    atoms: tuple
+    dtype: torch.dtype
+    offset: int = 0
+
+    @property
+    def shape(self):
+        return tuple(sum(hi - lo for lo, hi in a) for a in self.atoms)
+
+    @property
+    def nbytes(self):
+        return math.prod(self.shape) * torch.tensor([], dtype=self.dtype).element_size()
+
+    def holds(self, g, box):
+        return all(covers(g, [make_box(g, {x: merge_ivs(a)})], make_box(g, {x: ivs(g, box, x)}))
+                   for x, a in zip(self.axes, self.atoms))
+
+
+def _order_atoms(n, accesses):
+    """an order of n atoms (sorted intervals) keeping the most accesses (atom index sets) contiguous and increasing;
+    exhaustive for up to 7 atoms, else sorted"""
+    if n > 7:
+        return list(range(n))
+    best, score = list(range(n)), -1
+    for perm in itertools.permutations(range(n)):
+        at = {a: k for k, a in enumerate(perm)}
+        ok = sum(1 for acc in accesses if [at[a] for a in sorted(acc)] == list(range(at[min(acc)], at[min(acc)] + len(acc))))
+        if ok > score:
+            best, score = list(perm), ok
+    return best
+
+
+class Layout:
+    """every device's value tiles and partial buffers (the same on every rank), with their arena offsets"""
+
+    def __init__(self, case, plan, rp, dtypes):
+        self.g, g = case.g, case.g
+        acc = defaultdict(list)            # (dev, tensor) -> [(box, timed)]
+        for t, places in plan.inputs.items():
+            for dev, box in places:
+                acc[(dev, rp.resident.get(t, t))].append((make_box(g, dict(box.ranges)), False))
+        for i in range(len(plan.tasks)):
+            for p, box in rp.reads[i]:
+                if p.cov is None:
+                    acc[(p.dev, p.tensor)].append((box, True))
+            for p in rp.writes[i]:
+                if p.cov is None:
+                    acc[(p.dev, p.tensor)].append((p.box, True))
+        for t, places in plan.outputs.items():
+            for dev, box in places:
+                acc[(dev, t)].append((make_box(g, dict(box.ranges)), False))
+        self.tiles = defaultdict(list)
+        for (dev, t), lst in acc.items():
+            parent = list(range(len(lst)))
+
+            def find(x):
+                while parent[x] != x:
+                    x = parent[x]
+                return x
+            for a in range(len(lst)):
+                for b in range(a):
+                    if intersect(g, lst[a][0], lst[b][0]) is not None:
+                        parent[find(a)] = find(b)
+            groups = defaultdict(list)
+            for a in range(len(lst)):
+                groups[find(a)].append(lst[a])
+            for grp in groups.values():
+                atoms = []
+                for x in leaves(g, t):
+                    hull = merge_ivs(iv for box, _ in grp for iv in ivs(g, box, x))
+                    pts = sorted({v for box, _ in grp for iv in ivs(g, box, x) for v in iv})
+                    cut = [(a, b) for a, b in zip(pts, pts[1:]) if any(lo <= a and b <= hi for lo, hi in hull)]
+                    timed = [frozenset(k for k, (a, b) in enumerate(cut) if any(lo <= a and b <= hi
+                                                                            for lo, hi in ivs(g, box, x)))
+                             for box, tm in grp if tm]
+                    seq = []
+                    for k in _order_atoms(len(cut), timed):
+                        a, b = cut[k]
+                        if seq and seq[-1][1] == a:
+                            seq[-1] = (seq[-1][0], b)
+                        else:
+                            seq.append((a, b))
+                    atoms.append(tuple(seq))
+                self.tiles[(dev, t)].append(Tile(t, leaves(g, t), tuple(atoms), dtypes[t]))
+        self.size = defaultdict(int)
+        for key in sorted(self.tiles):
+            for tl in self.tiles[key]:
+                tl.offset = self.alloc(key[0], tl.nbytes)
+
+    def alloc(self, dev, n):
+        off = self.size[dev]
+        self.size[dev] += -(-n // ALIGN) * ALIGN
+        return off
+
+    def tile(self, dev, t, box):
+        hit = [tl for tl in self.tiles[(dev, t)] if tl.holds(self.g, box)]
+        if len(hit) != 1:
+            raise KeyError(f"{t}{box}: {len(hit)} tiles of device {dev} hold it")
+        return hit[0]
+
+    def state(self, piece, fields):
+        """dense buffers of a partial piece's state fields [(tensor, dtype)] over its box, adjacent in the arena"""
+        out = []
+        for t, dt in fields:
+            tl = Tile(t, leaves(self.g, t), tuple(ivs(self.g, piece.box, x) for x in leaves(self.g, t)), dt)
+            tl.offset = self.alloc(piece.dev, tl.nbytes)
+            out.append(tl)
+        return out
+
+
+# ----------------------------------------------------------------------------------------------- copy engine 2-D
+class _M2D(ctypes.Structure):
+    _fields_ = [("srcXInBytes", ctypes.c_size_t), ("srcY", ctypes.c_size_t), ("srcMemoryType", ctypes.c_int),
+                ("srcHost", ctypes.c_void_p), ("srcDevice", ctypes.c_uint64), ("srcArray", ctypes.c_void_p),
+                ("srcPitch", ctypes.c_size_t), ("dstXInBytes", ctypes.c_size_t), ("dstY", ctypes.c_size_t),
+                ("dstMemoryType", ctypes.c_int), ("dstHost", ctypes.c_void_p), ("dstDevice", ctypes.c_uint64),
+                ("dstArray", ctypes.c_void_p), ("dstPitch", ctypes.c_size_t), ("WidthInBytes", ctypes.c_size_t),
+                ("Height", ctypes.c_size_t)]
+
+
+_CU = []
+
+
+def memcpy2d(dst, dpitch, src, spitch, width, height):
+    """cuMemcpy2DAsync_v2 on the current stream (device memory on both sides; src may be a peer's mapped buffer)"""
+    if not _CU:
+        lib = ctypes.CDLL("libcuda.so.1")
+        lib.cuMemcpy2DAsync_v2.argtypes = [ctypes.POINTER(_M2D), ctypes.c_void_p]
+        lib.cuMemcpy2DAsync_v2.restype = ctypes.c_int
+        _CU.append(lib)
+    d = _M2D(srcMemoryType=2, srcDevice=src, srcPitch=spitch, dstMemoryType=2, dstDevice=dst, dstPitch=dpitch,
+             WidthInBytes=width, Height=height)
+    rc = _CU[0].cuMemcpy2DAsync_v2(ctypes.byref(d), ctypes.c_void_p(torch.cuda.current_stream().cuda_stream))
+    if rc:
+        raise RuntimeError(f"cuMemcpy2DAsync rc={rc} (width {width}, height {height}, pitches {spitch} / {dpitch})")
+
+
+def ce_blocks(dst, src):
+    """the 2-D copies moving the strided view src into dst (same shape): [(dst ptr, dst pitch, src ptr, src pitch,
+    width bytes, height)] -- the innermost run contiguous on both sides as the width, the longest remaining dimension as
+    the rows (the fewest copies), one copy per index of the other dimensions"""
+    es = dst.element_size()
+    dims = [k for k in range(dst.dim()) if dst.shape[k] > 1]
+    width, k = es, len(dims) - 1
+    while k >= 0 and dst.stride(dims[k]) * es == width and src.stride(dims[k]) * es == width:
+        width *= dst.shape[dims[k]]
+        k -= 1
+    rest = dims[:k + 1]
+    rows = max(rest, key=lambda d: dst.shape[d]) if rest else None
+    outer = [d for d in rest if d != rows]
+    out = []
+    for idx in itertools.product(*(range(dst.shape[d]) for d in outer)):
+        doff = sum(i * dst.stride(d) for i, d in zip(idx, outer)) * es
+        soff = sum(i * src.stride(d) for i, d in zip(idx, outer)) * es
+        if rows is None:
+            out.append((dst.data_ptr() + doff, width, src.data_ptr() + soff, width, width, 1))
+        else:
+            out.append((dst.data_ptr() + doff, dst.stride(rows) * es, src.data_ptr() + soff, src.stride(rows) * es,
+                        width, dst.shape[rows]))
+    return out
+
+
+# ----------------------------------------------------------------------------------------------- the executor
+class Executor:
+    def __init__(self, case, plan, s1, blocks, rank, world):
+        from autokernel.runtime.expression import TORCH_DT
+        self.case, self.g, self.plan, self.s1, self.blocks = case, case.g, plan, s1, blocks
+        self.rank, self.world = rank, world
+        g = self.g
+        self.rp = Replay(case, plan)
+        self.dtypes = {t: TORCH_DT[g.tensors[t].dtype] for t in g.tensors}
+        self.L = Layout(case, plan, self.rp, self.dtypes)
+        self.stats = Counter()
+        self.plan_order = False             # CE moves of a node in plan order instead of staggered (ce_order)
+        for i, tk in enumerate(plan.tasks):        # partial buffers, plan order (the same offsets on every rank)
+            for p in self.rp.writes[i]:
+                if p.cov is None:
+                    continue
+                if isinstance(tk, Merge):           # folded in place into the accumulator
+                    p.buf = self.rp.base(i).buf
+                    continue
+                op, out = self.rp.producer(p.tensor)
+                if out in op.stats:                 # the attention's statistic: a field of its output's state
+                    continue
+                if self.blocks._lse(op, out, p.cov):
+                    stat = next(o for o in op.outputs if o in op.stats)
+                    p.buf = self.L.state(p, [(p.tensor, torch.float32), (case.class_of[stat], torch.float32)])
+                else:
+                    p.buf = self.L.state(p, [(p.tensor, self.dtypes[p.tensor])])
+        self.check_deps()
+
+    # ---- buffers
+    def bind(self, arena, peer_arena, symm):
+        self.arena, self.peer_arena, self.symm = arena, peer_arena, symm
+
+    def tensor(self, tl, dev):
+        base = self.arena if dev == self.rank else self.peer_arena[dev]
+        return base.narrow(0, tl.offset, tl.nbytes).view(tl.dtype).view(tl.shape)
+
+    def maps(self, tl, box, dense=False):
+        """per axis the axis_map of box between tile tl and box's dense sorted order (dense: box -> tile)"""
+        g = self.g
+        return [axis_map(ivs(g, box, x), at, ivs(g, box, x)) if dense else axis_map(at, ivs(g, box, x), ivs(g, box, x))
+                for x, at in zip(tl.axes, tl.atoms)]
+
+    def view(self, tl, dev, box):
+        """box of tile tl on dev as one strided view in the box's sorted order, or None"""
+        mp = self.maps(tl, box)
+        if any(len(m) != 1 for m in mp):
+            return None
+        v = self.tensor(tl, dev)
+        for k, ((p, _, n),) in enumerate(mp):
+            v = v.narrow(k, p, n)
+        return v
+
+    def read(self, tl, dev, box):
+        """box of tile tl: a view, or a dense temporary filled by layout copies"""
+        v = self.view(tl, dev, box)
+        if v is not None:
+            return v
+        mp = self.maps(tl, box)
+        out = torch.empty([sum(n for _, _, n in m) for m in mp], dtype=tl.dtype, device="cuda")
+        src = self.tensor(tl, dev)
+        for combo in itertools.product(*mp):
+            s, o = src, out
+            for k, (ps, pd, n) in enumerate(combo):
+                s, o = s.narrow(k, ps, n), o.narrow(k, pd, n)
+            o.copy_(s)
+            self.stats["layout_copies"] += 1
+        return out
+
+    def write(self, tl, box, value):
+        """value (dense, box's sorted order) into tile tl of this device"""
+        dst = self.tensor(tl, self.rank)
+        for combo in itertools.product(*self.maps(tl, box, dense=True)):
+            s, o = value, dst
+            for k, (ps, pd, n) in enumerate(combo):
+                s, o = s.narrow(k, ps, n), o.narrow(k, pd, n)
+            o.copy_(s)
+            self.stats["layout_copies"] += 1
+
+    def storage(self, g, t, x):
+        """a leaf-shaped view as tensor t's storage shape on graph g (composite leaf dims merged): (tensor, copied)"""
+        shp, k = [], 0
+        for a in g.tensors[t].axes:
+            n = len(g.axes[a].parts) or 1
+            shp.append(math.prod(x.shape[k:k + n]))
+            k += n
+        try:
+            return x.view(shp), False
+        except RuntimeError:
+            return x.reshape(shp), True
+
+    # ---- dependences: the replay against S1's nodes
+    def check_deps(self):
+        nodes = self.s1["nodes"]
+        self.node_of = {i: k for k, nd in enumerate(nodes) for i in nd["tasks"]}
+        if sorted(self.node_of) != list(range(len(self.plan.tasks))) or \
+                sum(len(nd["tasks"]) for nd in nodes) != len(self.plan.tasks):
+            raise ValueError("S1's nodes do not hold every plan task exactly once")
+        mine = defaultdict(set)
+        for i in range(len(self.plan.tasks)):
+            k = self.node_of[i]
+            for p, _ in self.rp.reads[i]:
+                if p.maker is not None and self.node_of[p.maker] != k:
+                    mine[k].add(self.node_of[p.maker])
+        bad = [k for k, nd in enumerate(nodes) if set(nd["deps"]) != mine[k]]
+        if bad:
+            nd = nodes[bad[0]]
+            raise ValueError(f"{len(bad)} nodes' dependences differ from S1's, e.g. node {bad[0]} {nd['name']}: "
+                             f"S1 {sorted(nd['deps'])}, replay {sorted(mine[bad[0]])}")
+        self.deps = mine
+
+    # ---- this rank's schedule
+    def build(self, symm):
+        nodes, r = self.s1["nodes"], self.rank
+        self.where = {k: tuple(nd["res"][0])[::-1] for k, nd in enumerate(nodes) if nd["kind"] != "nccl"}
+        q = {e: sorted((k for k, nd in enumerate(nodes) if [e, r] in nd["res"]), key=lambda k: nodes[k]["order"])
+             for e in ("compute", "copy")}
+        self.consumers = defaultdict(set)   # creator node -> other devices with a node waiting for it
+        for k, nd in enumerate(nodes):
+            if nd["kind"] == "nccl":
+                continue
+            for p in self.deps[k]:
+                if nodes[p]["kind"] != "nccl" and self.where[p][0] != self.where[k][0]:
+                    self.consumers[p].add(self.where[k][0])
+        per_dev, self.flag_of = Counter(), {}
+        for p in sorted(self.consumers):
+            for dev in sorted(self.consumers[p]):
+                self.flag_of[(dev, p)] = per_dev[dev]
+                per_dev[dev] += 1
+        self.nflags = max(per_dev.values(), default=0) + 1
+        self.flags, self.peer_flags = symm.flags(self.nflags)
+        self.events = {k: torch.cuda.Event() for e in q for k in q[e]}
+        self.engine = {k: e for e in q for k in q[e]}
+        pos, issued, order = {e: 0 for e in q}, set(), []
+        while any(pos[e] < len(q[e]) for e in q):
+            ready = []
+            for e in q:
+                if pos[e] < len(q[e]):
+                    k = q[e][pos[e]]
+                    if all(p in issued for p in self.deps[k] if self.local(p) and self.engine[p] != e):
+                        ready.append((nodes[k]["start"], nodes[k]["order"], e, k))
+            if not ready:
+                raise ValueError("the two queues of this device wait for each other")
+            _, _, e, k = min(ready)
+            order.append((e, k))
+            issued.add(k)
+            pos[e] += 1
+        self.order = order
+        self.copy_stream = torch.cuda.Stream()
+
+    def local(self, p):
+        nd = self.s1["nodes"][p]
+        return ["compute", self.rank] in nd["res"] if nd["kind"] == "nccl" else self.where[p][0] == self.rank
+
+    # ---- one iteration
+    def iteration(self, nvtx=False):
+        """nvtx: an NVTX range per node (eager profiling: kernels attributed to S1's nodes)"""
+        from autokernel.runtime.sync import wait_value, write_value
+        nodes = self.s1["nodes"]
+        comp = torch.cuda.current_stream()
+        streams = {"compute": comp, "copy": self.copy_stream}
+        streams["copy"].wait_stream(comp)
+        for e, k in self.order:
+            st = streams[e]
+            with torch.cuda.stream(st):
+                for p in sorted(self.deps[k]):
+                    if self.local(p):
+                        if self.engine[p] != e:
+                            st.wait_event(self.events[p])
+                    elif nodes[k]["kind"] != "nccl" and nodes[p]["kind"] != "nccl":
+                        wait_value(self.flags, self.flag_of[(self.rank, p)], 1)
+                if nvtx:
+                    torch.cuda.nvtx.range_push(f"node {k}")
+                self.run_node(k)
+                if nvtx:
+                    torch.cuda.nvtx.range_pop()
+                self.events[k].record(st)
+                for dev in sorted(self.consumers.get(k, ())):
+                    write_value(self.peer_flags[dev], self.flag_of[(dev, k)], 1)
+        comp.wait_stream(streams["copy"])
+        self.flags.zero_()
+        self.symm.barrier()
+
+    def empty(self):
+        comp = torch.cuda.current_stream()
+        self.copy_stream.wait_stream(comp)
+        comp.wait_stream(self.copy_stream)
+        self.flags.zero_()
+        self.symm.barrier()
+
+    def run_node(self, k):
+        nd = self.s1["nodes"][k]
+        if nd["kind"] == "compute":
+            for i in nd["tasks"]:
+                self.compute(i)
+        elif nd["kind"] == "merge":
+            for i in nd["tasks"]:
+                self.merge(i)
+        elif nd["kind"] == "ce":
+            for i in self.ce_order(nd["tasks"]):
+                self.ce(i)
+        elif nd["kind"] == "nccl":
+            grp = next(gr for gr in self.s1["groups"] if gr["moves"][0] in nd["tasks"])
+            if grp["chosen"] != "nccl:all-to-all":
+                raise NotImplementedError(f"NCCL realization {grp['chosen']}")
+            self.all_to_all(grp, [self.plan.tasks[i] for i in nd["tasks"]])
+        else:
+            raise ValueError(nd["kind"])
+
+    # ---- tasks
+    def compute(self, i):
+        from autokernel.runtime import lib
+        from autokernel.runtime.dispatch import dispatch, library_op
+        g, c = self.g, self.plan.tasks[i]
+        op = g.op_by_name(c.op)
+        dev = self.rank
+        if op.kind == "attention":
+            gm = g
+        else:
+            ext = {a: sum(hi - lo for lo, hi in ivs(g, c.region, a)) for a in op.iter_axes}
+            gm, tiling = self.blocks._tiling(op, ext)
+            if tiling.map:
+                raise NotImplementedError(f"{op.name}: operands read one axis under several extents")
+        ins = {}
+        for t in dict.fromkeys(op.inputs):
+            need = project(g, op, c.region, t)
+            x = self.read(self.L.tile(dev, t, need), dev, need)
+            if op.kind == "attention":
+                ins[t] = x
+            else:
+                ins[t], copied = self.storage(gm, t, x)
+                self.stats["leaf_input_reshape_copies"] += copied
+        outs, after = {}, []
+        writes = dict(zip(op.outputs, self.rp.writes[i]))
+        partial = any(p.cov is not None for p in writes.values())
+        for o, p in writes.items():
+            if p.cov is not None:
+                if o in op.stats:
+                    continue
+                fields = self.fields(p)
+                outs[o] = self.tensor(fields[0], dev)
+                if len(fields) > 1:
+                    outs[next(x for x in op.outputs if x in op.stats)] = self.tensor(fields[1], dev)
+                continue
+            if o in op.stats:
+                continue                            # the attention's unread statistic (C2: no reader)
+            tl = self.L.tile(dev, p.tensor, p.box)
+            v = self.view(tl, dev, p.box)
+            if v is not None:
+                sv, copied = self.storage(gm, o, v) if op.kind != "attention" else (v, False)
+                if not copied:
+                    outs[o] = sv
+                    continue
+            after.append((o, tl, p.box, v))
+        lop = library_op(gm, gm.op_by_name(op.name))
+        if op.kind != "attention":
+            res = lib._run_bound_op(gm, lop, ins, outs)
+        elif all(ivs(g, c.region, op.spec[a]) == ((0, g.axes[op.spec[a]].size),) for a in ("query_axis", "key_axis")):
+            res = lib._run_bound_op(g, lop, ins, outs, meta=dict(impl=dispatch(g, op), omit_lse=True))
+        else:
+            if not partial:                         # a complete regional block: fp32 work state, then the values
+                for o in op.outputs:
+                    shape = [sum(hi - lo for lo, hi in ivs(g, project(g, op, c.region, o), x)) for x in leaves(g, o)]
+                    if o in outs:
+                        after.append((o, self.L.tile(dev, writes[o].tensor, writes[o].box), writes[o].box, outs[o]))
+                    outs[o] = torch.empty(shape, dtype=torch.float32, device="cuda")
+                after = [a for a in after if a[0] not in op.stats]
+            if any(g.axes[ax].parts for t in op.inputs for ax in g.tensors[t].axes):
+                raise NotImplementedError(f"{op.name}: regional attention over a composite axis")
+            regions = {t: tuple((ax, ivs(g, project(g, op, c.region, t), ax)) for ax in g.tensors[t].axes)
+                       for t in op.inputs}
+            res = lib._run_bound_op(g, lop, ins, outs, meta=dict(impl=dispatch(g, op), regions=regions,
+                                                                 workspace=None, merge_contract=None))
+        for o, tl, box, v in after:
+            val = res[o]
+            if v is not None:
+                v.copy_(val.reshape(v.shape))
+                self.stats["output_copies"] += 1
+            else:
+                self.write(tl, box, val.reshape([sum(n for _, _, n in m) for m in self.maps(tl, box)]))
+
+    def fields(self, p):
+        return p.buf
+
+    def merge(self, i):
+        from autokernel.runtime import lib
+        from autokernel.runtime.merge import lse_merge
+        g, mg = self.g, self.plan.tasks[i]
+        dev = self.rank
+        parts = [p for p, _ in self.rp.reads[i]]
+        base = self.rp.base(i)
+        box = make_box(g, dict(mg.box.ranges))
+        out, = self.rp.writes[i]
+        op, o_name = self.rp.producer(mg.tensor)
+        acc = [self.view(tl, dev, box) for tl in base.buf]
+        if len(base.buf) == 2:                      # online-softmax states
+            stat = next(o for o in op.outputs if o in op.stats)
+            o4, l4 = lib._to4(g, op, o_name, acc[0]), lib._to4(g, op, stat, acc[1]).unsqueeze(-1)
+            for p in parts:
+                if p is not base:
+                    po, pl = (self.view(tl, dev, box) for tl in p.buf)
+                    lse_merge(o4, l4, lib._to4(g, op, o_name, po), lib._to4(g, op, stat, pl).unsqueeze(-1))
+            result = acc[0]
+        else:
+            others = [self.view(p.buf[0], dev, box) for p in parts if p is not base]
+            if out.cov is None and len(others) == 1:
+                tl = self.L.tile(dev, out.tensor, box)
+                dst = self.view(tl, dev, box)
+                if dst is not None:
+                    torch.add(acc[0], others[0], out=dst)
+                    return
+            for x in others:
+                acc[0].add_(x)
+            result = acc[0]
+        if out.cov is None:
+            tl = self.L.tile(dev, out.tensor, box)
+            dst = self.view(tl, dev, box)
+            if dst is None:
+                self.write(tl, box, result.to(tl.dtype))
+            else:
+                dst.copy_(result)
+
+    def ce_order(self, moves):
+        """a receiver's moves of one CE node (S1 prices their sum; the plan leaves their order open), staggered by
+        source: receiver r pulls from r + 1, r + 2, ... (mod W), so that at any time each source serves one receiver.
+        Plan order (sources in rank order on every receiver) makes all receivers pull from one source at once
+        (micro.py's ce groups measure both)"""
+        if self.plan_order:
+            return list(moves)
+        return sorted(moves, key=lambda i: ((self.plan.tasks[i].src - self.rank) % self.world, i))
+
+    def ce(self, i):
+        """move i into this device, on its copy stream: from the source's buffer (a peer view) into this device's"""
+        mv = self.plan.tasks[i]
+        (src_p, box), = self.rp.reads[i][:1]
+        dst_p, = self.rp.writes[i]
+        if mv.coverage is None:
+            pairs = [(self.L.tile(mv.src, mv.tensor, box), self.L.tile(mv.dst, mv.tensor, box))]
+        else:
+            fs, fd = src_p.buf, dst_p.buf
+            g = self.g
+            whole = all(tl.atoms == tuple(ivs(g, box, x) for x in tl.axes) for tl in fs + fd)
+            adjacent = all(b.offset == a.offset + a.nbytes for side in (fs, fd) for a, b in zip(side, side[1:]))
+            if whole and adjacent:                  # the whole state: one contiguous copy
+                n = sum(tl.nbytes for tl in fs)
+                self.arena.narrow(0, fd[0].offset, n).copy_(self.peer_arena[mv.src].narrow(0, fs[0].offset, n))
+                self.stats["ce_ops"] += 1
+                return
+            pairs = list(zip(fs, fd))
+        g = self.g
+        for ts, td in pairs:
+            mp = [axis_map(a, b, ivs(g, box, x)) for x, a, b in zip(ts.axes, ts.atoms, td.atoms)]
+            for combo in itertools.product(*mp):
+                s, d = self.tensor(ts, mv.src), self.tensor(td, self.rank)
+                for k, (ps, pd, n) in enumerate(combo):
+                    s, d = s.narrow(k, ps, n), d.narrow(k, pd, n)
+                if s.is_contiguous() and d.is_contiguous():
+                    d.copy_(s)
+                    self.stats["ce_ops"] += 1
+                    continue
+                for dp, dpitch, sp, spitch, w, h in ce_blocks(d, s):
+                    memcpy2d(dp, dpitch, sp, spitch, w, h)
+                    self.stats["ce_ops"] += 1
+                    self.stats["ce_2d_ops"] += h > 1
+
+    def all_to_all(self, grp, tasks):
+        """S1's nccl:all-to-all: every member sends every other member its box (equal bytes); one all_to_all_single over
+        the world, the send buffer packed in rank order, the received blocks unpacked into this device's tiles"""
+        r, g = self.rank, self.g
+        if grp["members"] != list(range(self.world)):
+            raise NotImplementedError("an all-to-all over a subgroup")
+        send = {mv.dst: mv for mv in tasks if mv.src == r}
+        recv = {mv.src: mv for mv in tasks if mv.dst == r}
+        t = tasks[0].tensor
+        sizes = {math.prod(sum(hi - lo for lo, hi in ivs(g, mv.box, x)) for x in leaves(g, t)) for mv in tasks}
+        blk, = sizes
+        sbuf = torch.zeros(self.world * blk, dtype=self.dtypes[t], device="cuda")
+        rbuf = torch.empty_like(sbuf)
+        for d, mv in send.items():
+            sbuf.narrow(0, d * blk, blk).copy_(self.read(self.L.tile(r, t, mv.box), r, mv.box).reshape(-1))
+        dist.all_to_all_single(rbuf, sbuf)
+        for s, mv in recv.items():
+            tl = self.L.tile(r, t, mv.box)
+            val = rbuf.narrow(0, s * blk, blk).view([sum(n for _, _, n in m) for m in self.maps(tl, mv.box)])
+            v = self.view(tl, r, mv.box)
+            if v is not None:
+                v.copy_(val)
+            else:
+                self.write(tl, mv.box, val)
+
+    # ---- data in and out
+    def place_inputs(self, values):
+        g, r = self.g, self.rank
+        for t, places in self.plan.inputs.items():
+            tt = self.rp.resident.get(t, t)
+            for dev, box in places:
+                if dev != r:
+                    continue
+                box = make_box(g, dict(box.ranges))
+                x = values[t].reshape([g.axes[a].size for a in leaves(g, tt)])
+                for k, a in enumerate(leaves(g, tt)):
+                    x = torch.cat([x.narrow(k, lo, hi - lo) for lo, hi in ivs(g, box, a)], dim=k)
+                tl = self.L.tile(r, tt, box)
+                self.write(tl, box, x.to(device="cuda", dtype=tl.dtype))
+
+    def output(self, t, box):
+        return self.read(self.L.tile(self.rank, t, box), self.rank, box)
+
+
+# ----------------------------------------------------------------------------------------------- driver
+class _Timed:
+    """what runtime/harness.time_graph replays"""
+
+    def __init__(self, graph, pred_us):
+        self.graph = graph
+        self.plan = type("P", (), {"pred_us": pred_us})()
+
+    def replay(self):
+        self.graph.replay()
+
+
+def capture(fn):
+    s = torch.cuda.Stream()
+    s.wait_stream(torch.cuda.current_stream())
+    gr = torch.cuda.CUDAGraph()
+    with torch.cuda.graph(gr, stream=s):
+        fn()
+    torch.cuda.current_stream().wait_stream(s)
+    torch.cuda.synchronize()
+    return gr
+
+
+def rel_error(x, ref):
+    x, ref = x.float(), ref.float()
+    return float((x - ref).norm() / (ref.norm() + 1e-30))
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("out")
+    ap.add_argument("plans", nargs="+")
+    ap.add_argument("--replays", type=int, default=20)
+    ap.add_argument("--trials", type=int, default=7)
+    ap.add_argument("--profile", action="store_true", help="5 replays inside cudaProfilerStart / Stop (nsys), no timing")
+    ap.add_argument("--no-check", action="store_true")
+    args = ap.parse_args()
+    rank, world = int(os.environ["RANK"]), int(os.environ["WORLD_SIZE"])
+    torch.cuda.set_device(int(os.environ.get("LOCAL_RANK", rank)))
+    from autokernel.runtime.nccl_env import configure_nccl
+    configure_nccl()
+    dist.init_process_group("nccl", device_id=torch.device("cuda", torch.cuda.current_device()))
+    from autokernel.price.machine import load as machine
+    from autokernel.runtime import harness, lib
+    from autokernel.runtime.sync import Symm
+    from proto.ir_study.common.cases import case
+    from proto.ir_study.common.cost import Blocks
+    from proto.ir_study.h100_anchor.plans import load
+    torch.set_grad_enabled(False)
+    cs = case("C2", "full")
+    m, tab = machine("h100x8")
+    blocks = Blocks(cs, m, tab)
+    out_name, = cs.outputs
+    t0 = time.time()
+    loaded = [(p, *load(p)) for p in args.plans]
+    exs = [Executor(cs, plan, s1, blocks, rank, world) for _, plan, s1, _ in loaded]
+    size = max(max(ex.L.size.values()) for ex in exs)
+    symm = Symm()
+    arena, peer_arena = symm.tensor((size,), torch.uint8)
+    for ex in exs:
+        ex.bind(arena, peer_arena, symm)
+    if rank == 0:
+        print(f"{len(exs)} plans: replay + layout {time.time() - t0:.1f} s; arena {size / 2**30:.2f} GiB", flush=True)
+    values = harness.seeded_values(cs.traced, seed=0)
+    ref = None
+    if rank == 0 and not args.no_check:
+        t0 = time.time()
+        r32 = lib.reference(cs.traced, values, dtype=torch.float32)
+        ref = r32[cs.traced_names[out_name]].float().cpu()
+        del r32
+        r16 = lib.reference(cs.traced, values, dtype=torch.bfloat16)
+        ref16 = r16[cs.traced_names[out_name]].float().cpu()
+        del r16
+        torch.cuda.empty_cache()
+        print(f"reference {time.time() - t0:.1f} s; bf16 reference vs fp32 reference: {rel_error(ref16, ref):.3e}",
+              flush=True)
+    dist.barrier()
+    for (path, plan, s1, rec), ex in zip(loaded, exs):
+        t0 = time.time()
+        ex.build(symm)
+        arena.zero_()
+        ex.place_inputs(values)
+        torch.cuda.synchronize()
+        dist.barrier()
+        row = dict(label=rec["label"], name=rec["name"], plan=os.path.basename(path), s1_ms=s1["makespan"] * 1e3,
+                   arena_GiB=size / 2**30, flag_words=ex.nflags, nodes_here=len(ex.order), build_s=time.time() - t0)
+        ex.stats.clear()
+        ex.iteration()
+        torch.cuda.synchronize()
+        row["stats_rank0_iteration"] = dict(ex.stats)
+        err = ex.symm.check_err()
+
+        def check():
+            parts = [(box, ex.output(out_name, make_box(cs.g, dict(box.ranges))).float().cpu())
+                     for dev, box in plan.outputs[out_name] if dev == rank]
+            got = [None] * world if rank == 0 else None
+            dist.gather_object(parts, got, dst=0)
+            if rank != 0:
+                return None
+            full = torch.empty_like(ref)
+            for lst in got:
+                for box, x in lst:
+                    idx = []
+                    for a in leaves(cs.g, out_name):
+                        (lo, hi), = ivs(cs.g, box, a)
+                        idx.append(slice(lo, hi))
+                    full[tuple(idx)] = x.reshape(full[tuple(idx)].shape)
+            return rel_error(full, ref)
+        if not args.no_check:
+            row["rel_err_eager"] = check()
+        gr = capture(ex.iteration)
+        gr.replay()
+        torch.cuda.synchronize()
+        if not args.no_check:
+            row["rel_err_graph"] = check()
+        if args.profile:
+            # inside the profiler range: 2 eager iterations with an NVTX range per S1 node (kernels per node), then 5
+            # graph replays (the timeline); each separated by a barrier
+            torch.cuda.synchronize()
+            dist.barrier()
+            torch.cuda.cudart().cudaProfilerStart()
+            for _ in range(2):
+                ex.iteration(nvtx=True)
+                torch.cuda.synchronize()
+                dist.barrier()
+            torch.cuda.nvtx.range_push("graph replays")
+            for _ in range(5):
+                gr.replay()
+            torch.cuda.synchronize()
+            torch.cuda.nvtx.range_pop()
+            torch.cuda.cudart().cudaProfilerStop()
+            dist.barrier()
+        else:
+            samples = []
+            row.update(harness.time_graph(_Timed(gr, s1["makespan"] * 1e6), n_replays=args.replays,
+                                          trials=args.trials, warm=3, samples=samples))
+            row["samples_ms"] = samples
+            ge = capture(ex.empty)
+            row["empty"] = harness.time_graph(_Timed(ge, 10.0), n_replays=args.replays, trials=args.trials, warm=3)
+            del ge
+        row["err"] = bool(err or ex.symm.check_err())
+        if rank == 0:
+            print(json.dumps({k: v for k, v in row.items() if k != "samples_ms"}), flush=True)
+            with open(args.out, "a") as f:
+                f.write(json.dumps(row) + "\n")
+        del gr
+        torch.cuda.synchronize()
+        dist.barrier()
+    sys.stdout.flush()
+    torch.cuda.cudart().cudaProfilerStop()
+    os._exit(0)
+
+
+if __name__ == "__main__":
+    main()

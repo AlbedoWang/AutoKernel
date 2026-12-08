@@ -1,0 +1,104 @@
+date: 2026-12-08T23:23:18Z
+host: ip-172-31-60-147
+--- version (local worktree, recorded before the sync):
+date: 2026-12-08T23:18:29Z
+git rev-parse HEAD: c08db05a7f7f32b78537b9f4da6ced67a3857d41
+branch: prototype/ir-c-search
+git status --short:
+?? proto/ir_study/h100_anchor/
+?? proto/ir_study/ir_c/results/search/h100_anchor/
+git diff --stat HEAD (tracked files):
+--- sha256 on this machine:
+458b9738787123a76c18d66cd809e2f506a4ae8d12682d1fa56482b0baf88604  proto/ir_study/h100_anchor/execute.py
+10031aa8e0f37b1fcd360b55e1d7ec3c4accb2c7d881700361d23cefa78ab839  proto/ir_study/h100_anchor/micro.py
+37202cdb92aa11be7ae32d9a6736bc458d7675cbcf071204baf6af30b82092ff  proto/ir_study/h100_anchor/nsys_split.py
+25fdab354408535fc99ad0b7d2ce36802630458df50da7c7fe6fdf81dcc6a70c  proto/ir_study/h100_anchor/plans.py
+9c52d1fdf26b3e8144fd0d4549fb04f8142642140b4a2b0c5594b7131b47153f  proto/ir_study/h100_anchor/run.sh
+d6e54957ad8a0db3292162fb57297764eb396f3c3f19815f07399a1b4ab3914b  proto/ir_study/common/cost.py
+93d5c249da393f955d94dd447e24af4041cd088dc4f2a6583d06d708bf491328  proto/ir_study/common/plan.py
+373680fa3a427c51c83e1afeffdf0f4c0b64fa96cb123a84abc8ff07a63239d2  proto/ir_study/common/builders.py
+3d9c7abd5c85586dc32b8f68f5cafb83250ac4efca1393a734a520f40300639b  proto/ir_study/common/cases.py
+128bf0349a040088a57df6f0247ad3eaa3d60aec3180fd3b9c48f49b9b4ff70f  proto/ir_study/common/catalog.py
+7add9a2c08e6753973f662aaf260f5d3edeb4f9e54f40621badedbd8a9a13f85  proto/ir_study/ir_c/lower.py
+2a7150090364900d79f57d1c019b730d2c37070c2058109f3d378cc4c40cc92f  proto/ir_study/ir_c/ir.py
+867b7983a2369472d1e89fcef52e10fe1f737d51ef2764e728a3f847e9c3c3ef  proto/ir_study/ir_c/programs.py
+840110ab0c5a46b3c1a5950ed9e9efccdef896d1d57979a99582544a7c65e910  proto/ir_study/ir_c/space.py
+8f3aa592b26ee410cfad3d976429e005609de8877c621a1683e4a5be2c0e3857  autokernel/runtime/lib.py
+5014c42f2d647523152647384752813ff4b60c5a703099a51eb567153c870c1e  autokernel/runtime/merge.py
+9c03f4bb202bfb061db42be8db6203cb939f768ed93ce95ecb967320f674471f  autokernel/runtime/sync.py
+fe1c47571b79d87fe0cc63a5146c4220a863d88a87602b561989ccd7f4c5989c  autokernel/runtime/symm.py
+bda478d86934f94dde3bce7ffa82620f3365ab3eeef3324a9cb29b8206337116  autokernel/runtime/harness.py
+db8cfa2f8d74526bb26af8cc0b46fca6bc479a109bf5826be5a9ec329506c2ef  autokernel/runtime/dispatch.py
+62709e3eb535294b3ca468ff77838611e3cfc3760b1fd03c55cd93bcceec03e1  autokernel/runtime/nccl_env.py
+2acff4c515366cd6365b709da7578cc0b1bfcfff080179e8b9e44ac20db3a580  autokernel/price/leaf.py
+ecbeac65d25a677a62bd3b4f24c0d4685ba41708981b0b324592ea30a5dc03f5  autokernel/price/transfer.py
+7608c04d909fd135a90377d2fe62a25ffb4363692e0730acd1e5fb617274f984  autokernel/price/steps.py
+4c187fef96ed3ef480466dd59ead1832d95a7d2dbbd6b4ff9d77ed2680e67876  autokernel/price/serial.py
+7e2aa042dcf8d72bb8a8aec6390d3a641b3a46bfddc93697a1698791b90596bd  autokernel/data/machines/h100x8.json
+6c891f8d2d8e4f0b1b8284f4a23fe1eb6f6a3d8d4c6da6d3c3f9429588b1d75f  autokernel/data/subgroups/h100x8.jsonl
+--- env:
+AK_MACHINE=h100x8
+LD_LIBRARY_PATH=/home/ubuntu/ak_env/lib/python3.12/site-packages/nvidia/cudnn/lib
+PYTHONHASHSEED=0
+python: /home/ubuntu/ak_env/bin/python 3.12.3
+torch 2.15.0+cu132 cuda 13.2 cudnn 92600 nccl (2, 30, 7)
+0, NVIDIA H100 80GB HBM3, 620.70.10, 1980 MHz, 0 MiB, 0 %
+1, NVIDIA H100 80GB HBM3, 620.70.10, 1980 MHz, 0 MiB, 0 %
+2, NVIDIA H100 80GB HBM3, 620.70.10, 1980 MHz, 0 MiB, 0 %
+3, NVIDIA H100 80GB HBM3, 620.70.10, 1980 MHz, 0 MiB, 0 %
+4, NVIDIA H100 80GB HBM3, 620.70.10, 1980 MHz, 0 MiB, 0 %
+5, NVIDIA H100 80GB HBM3, 620.70.10, 1980 MHz, 0 MiB, 0 %
+6, NVIDIA H100 80GB HBM3, 620.70.10, 1980 MHz, 0 MiB, 0 %
+7, NVIDIA H100 80GB HBM3, 620.70.10, 1980 MHz, 0 MiB, 0 %
+--- command: nsys profile -t cuda,nvtx --cuda-graph-trace=node --capture-range=cudaProfilerApi --capture-range-end=stop -f true -o proto/ir_study/ir_c/results/search/h100_anchor/nsys/c_head_chunked_ulysses torchrun --nproc_per_node=8 -m proto.ir_study.h100_anchor.execute proto/ir_study/ir_c/results/search/h100_anchor/nsys/profile_runs.jsonl proto/ir_study/ir_c/results/search/h100_anchor/plans/c_head_chunked_ulysses.json --profile --no-check
+---
+WARNING: The version of the system or its configuration does not allow enabling CPU profiling:
+- CPU IP/backtrace sampling will be disabled.
+- CPU context switch tracing will be disabled.
+Try the 'nsys status --environment' command to learn more.
+
+W1208 23:23:26.945000 20520 torch/distributed/run.py:982] 
+W1208 23:23:26.945000 20520 torch/distributed/run.py:982] *****************************************
+W1208 23:23:26.945000 20520 torch/distributed/run.py:982] Setting OMP_NUM_THREADS environment variable for each process to be 1 in default, to avoid your system being overloaded, please further tune the variable for optimal performance in your application as needed. 
+W1208 23:23:26.945000 20520 torch/distributed/run.py:982] *****************************************
+/home/ubuntu/ak/autokernel/runtime/symm.py:67: FutureWarning: `enable_symm_mem_for_group` is deprecated. There is no need to call this function anymore.
+  sm.enable_symm_mem_for_group(group_name)
+/home/ubuntu/ak/autokernel/runtime/symm.py:67: FutureWarning: `enable_symm_mem_for_group` is deprecated. There is no need to call this function anymore.
+  sm.enable_symm_mem_for_group(group_name)
+/home/ubuntu/ak/autokernel/runtime/symm.py:67: FutureWarning: `enable_symm_mem_for_group` is deprecated. There is no need to call this function anymore.
+  sm.enable_symm_mem_for_group(group_name)
+/home/ubuntu/ak/autokernel/runtime/symm.py:67: FutureWarning: `enable_symm_mem_for_group` is deprecated. There is no need to call this function anymore.
+  sm.enable_symm_mem_for_group(group_name)
+/home/ubuntu/ak/autokernel/runtime/symm.py:67: FutureWarning: `enable_symm_mem_for_group` is deprecated. There is no need to call this function anymore.
+  sm.enable_symm_mem_for_group(group_name)
+/home/ubuntu/ak/autokernel/runtime/symm.py:67: FutureWarning: `enable_symm_mem_for_group` is deprecated. There is no need to call this function anymore.
+  sm.enable_symm_mem_for_group(group_name)
+/home/ubuntu/ak/autokernel/runtime/symm.py:67: FutureWarning: `enable_symm_mem_for_group` is deprecated. There is no need to call this function anymore.
+  sm.enable_symm_mem_for_group(group_name)
+/home/ubuntu/ak/autokernel/runtime/symm.py:67: FutureWarning: `enable_symm_mem_for_group` is deprecated. There is no need to call this function anymore.
+  sm.enable_symm_mem_for_group(group_name)
+1 plans: replay + layout 2.1 s; arena 1.33 GiB
+/home/ubuntu/ak_env/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+/home/ubuntu/ak_env/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+/home/ubuntu/ak_env/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+/home/ubuntu/ak_env/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+/home/ubuntu/ak_env/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+/home/ubuntu/ak_env/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+/home/ubuntu/ak_env/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+/home/ubuntu/ak_env/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+Capture range started in the application.
+Capture range ended in the application.
+Generating '/tmp/nsys-ubuntu/nsys-report-9190.qdstrm'
+[1/1] [0%                          ] c_head_chunked_ulysses.nsys-repProcessing events...
+[1/1] [0%                          ] c_head_chunked_ulysses.nsys-rep[1/1] [1%                          ] c_head_chunked_ulysses.nsys-rep[1/1] [2%                          ] c_head_chunked_ulysses.nsys-rep[1/1] [5%                          ] c_head_chunked_ulysses.nsys-rep[1/1] [6%                          ] c_head_chunked_ulysses.nsys-rep[1/1] [10%                         ] c_head_chunked_ulysses.nsys-rep[1/1] [=17%                        ] c_head_chunked_ulysses.nsys-rep[1/1] [==19%                       ] c_head_chunked_ulysses.nsys-rep[1/1] [==20%                       ] c_head_chunked_ulysses.nsys-rep[1/1] [===================80%      ] c_head_chunked_ulysses.nsys-rep[1/1] [===================81%      ] c_head_chunked_ulysses.nsys-rep[1/1] [====================85%     ] c_head_chunked_ulysses.nsys-rep[1/1] [=======================96%  ] c_head_chunked_ulysses.nsys-rep[1/1] [========================98% ] c_head_chunked_ulysses.nsys-rep[1/1] [========================100%] c_head_chunked_ulysses.nsys-rep[1/1] [========================100%] c_head_chunked_ulysses.nsys-rep
+{"label": "c", "name": "head_chunked_ulysses", "plan": "c_head_chunked_ulysses.json", "s1_ms": 2.364302494129585, "arena_GiB": 1.3267288208007812, "flag_words": 43, "nodes_here": 53, "build_s": 0.1276381015777588, "stats_rank0_iteration": {"leaf_input_reshape_copies": 4, "ce_ops": 182, "ce_2d_ops": 147}, "err": false}
+Generated:
+	/home/ubuntu/ak/proto/ir_study/ir_c/results/search/h100_anchor/nsys/c_head_chunked_ulysses.nsys-rep

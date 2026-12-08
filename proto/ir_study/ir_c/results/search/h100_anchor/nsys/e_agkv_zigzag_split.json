@@ -1,0 +1,4866 @@
+{
+ "plan": "e agkv_zigzag",
+ "s1_makespan_ms": 2.5660636826980574,
+ "s1_critical": 7,
+ "s1_breakdown": {
+  "compute": 0.002187046580922621,
+  "merge": 0.0,
+  "nccl": 1.3755199313163763e-05,
+  "idle": 0.0003652619024622724,
+  "wait_comm": 0.00028573067436902676,
+  "wait_devices": 7.953122809324599e-05,
+  "ce": 0.0007267878823326918,
+  "fused": 0.0,
+  "kernels": 31,
+  "launch": 2.563824005424976e-05
+ },
+ "graph": {
+  "0": {
+   "wall": 3.9494909999999996,
+   "sm_busy": 3.041629,
+   "local_copies": 0.066623,
+   "ce_busy": 1.125105,
+   "ce_bytes": 225443840,
+   "ce_overlap_sm": 0.717208,
+   "copies": 58,
+   "gemm": 0.42617099999999997,
+   "attention": 1.654062,
+   "other": 0.86959,
+   "merge": 0.07971,
+   "nccl": 0.014079999999999999,
+   "barrier": 0.089151,
+   "idle": 0.841622,
+   "iterations": 4
+  },
+  "1": {
+   "wall": 3.9488779999999997,
+   "sm_busy": 3.108145,
+   "local_copies": 0.067648,
+   "ce_busy": 1.325049,
+   "ce_bytes": 251658240,
+   "ce_overlap_sm": 0.7189099999999999,
+   "copies": 60,
+   "gemm": 0.433117,
+   "attention": 1.686137,
+   "other": 0.8702679999999999,
+   "merge": 0.106496,
+   "nccl": 0.012447999999999999,
+   "barrier": 0.016672,
+   "idle": 0.774717,
+   "iterations": 4
+  },
+  "2": {
+   "wall": 3.949249,
+   "sm_busy": 3.089543,
+   "local_copies": 0.06704,
+   "ce_busy": 1.252789,
+   "ce_bytes": 243269632,
+   "ce_overlap_sm": 0.675353,
+   "copies": 58,
+   "gemm": 0.431261,
+   "attention": 1.671412,
+   "other": 0.872761,
+   "merge": 0.105471,
+   "nccl": 0.009792,
+   "barrier": 0.07699099999999999,
+   "idle": 0.792986,
+   "iterations": 4
+  },
+  "3": {
+   "wall": 3.9493289999999996,
+   "sm_busy": 3.120209,
+   "local_copies": 0.067968,
+   "ce_busy": 1.180251,
+   "ce_bytes": 234881024,
+   "ce_overlap_sm": 0.645436,
+   "copies": 56,
+   "gemm": 0.435774,
+   "attention": 1.687898,
+   "other": 0.8738199999999999,
+   "merge": 0.106016,
+   "nccl": 0.017887999999999998,
+   "barrier": 0.064512,
+   "idle": 0.76432,
+   "iterations": 4
+  },
+  "4": {
+   "wall": 3.949363,
+   "sm_busy": 3.101436,
+   "local_copies": 0.06623799999999999,
+   "ce_busy": 1.03058,
+   "ce_bytes": 226492416,
+   "ce_overlap_sm": 0.614201,
+   "copies": 54,
+   "gemm": 0.434747,
+   "attention": 1.680972,
+   "other": 0.874451,
+   "merge": 0.10627099999999999,
+   "nccl": 0.010784,
+   "barrier": 0.06496,
+   "idle": 0.77513,
+   "iterations": 4
+  },
+  "5": {
+   "wall": 3.9493139999999998,
+   "sm_busy": 3.094985,
+   "local_copies": 0.067102,
+   "ce_busy": 0.926744,
+   "ce_bytes": 183500800,
+   "ce_overlap_sm": 0.629467,
+   "copies": 48,
+   "gemm": 0.43494099999999997,
+   "attention": 1.680373,
+   "other": 0.862651,
+   "merge": 0.10742099999999999,
+   "nccl": 0.010336,
+   "barrier": 0.124799,
+   "idle": 0.7875139999999999,
+   "iterations": 4
+  },
+  "6": {
+   "wall": 3.9496629999999997,
+   "sm_busy": 3.099175,
+   "local_copies": 0.0664,
+   "ce_busy": 1.121108,
+   "ce_bytes": 209715200,
+   "ce_overlap_sm": 0.576059,
+   "copies": 50,
+   "gemm": 0.43257199999999996,
+   "attention": 1.6706729999999999,
+   "other": 0.8734,
+   "merge": 0.107136,
+   "nccl": 0.018047999999999998,
+   "barrier": 0.009856,
+   "idle": 0.78572,
+   "iterations": 4
+  },
+  "7": {
+   "wall": 3.949454,
+   "sm_busy": 3.0840479999999997,
+   "local_copies": 0.061183999999999995,
+   "ce_busy": 1.063419,
+   "ce_bytes": 201326592,
+   "ce_overlap_sm": 0.577373,
+   "copies": 50,
+   "gemm": 0.432702,
+   "attention": 1.661945,
+   "other": 0.86566,
+   "merge": 0.11138999999999999,
+   "nccl": 0.015295999999999999,
+   "barrier": 0.020319999999999998,
+   "idle": 0.806843,
+   "iterations": 4
+  }
+ },
+ "eager": {
+  "0": {
+   "compute:elementwise": {
+    "n": 23,
+    "s1": 0.0004591790099054892,
+    "gpu": 0.000747993,
+    "kernel": 0.0007218810000000001,
+    "memcpy": 2.6112e-05,
+    "memset": 0.0
+   },
+   "compute:rowwise": {
+    "n": 1,
+    "s1": 2.5169244679693528e-05,
+    "gpu": 3.4144000000000004e-05,
+    "kernel": 3.2928e-05,
+    "memcpy": 1.216e-06,
+    "memset": 0.0
+   },
+   "compute:einsum": {
+    "n": 4,
+    "s1": 0.0004421199858188633,
+    "gpu": 0.000499004,
+    "kernel": 0.000472156,
+    "memcpy": 2.5376000000000002e-05,
+    "memset": 1.472e-06
+   },
+   "compute:attention": {
+    "n": 1,
+    "s1": 0.0012614053805203248,
+    "gpu": 0.00178782,
+    "kernel": 0.0017638200000000001,
+    "memcpy": 0.0,
+    "memset": 2.4e-05
+   },
+   "ce": {
+    "n": 10,
+    "s1": 0.000776222649622944,
+    "gpu": 0.0007552279999999998,
+    "kernel": 0.0,
+    "memcpy": 0.0007552279999999998,
+    "memset": 0.0
+   },
+   "nccl": {
+    "n": 1,
+    "s1": 1.3755199313163763e-05,
+    "gpu": 0.000316925,
+    "kernel": 0.00030086100000000003,
+    "memcpy": 1.4912e-05,
+    "memset": 1.1520000000000002e-06
+   }
+  },
+  "1": {
+   "compute:elementwise": {
+    "n": 23,
+    "s1": 0.0004591790099054892,
+    "gpu": 0.0007522830000000001,
+    "kernel": 0.0007261390000000001,
+    "memcpy": 2.6144000000000002e-05,
+    "memset": 0.0
+   },
+   "compute:rowwise": {
+    "n": 1,
+    "s1": 2.5169244679693528e-05,
+    "gpu": 3.3728e-05,
+    "kernel": 3.2544e-05,
+    "memcpy": 1.184e-06,
+    "memset": 0.0
+   },
+   "compute:einsum": {
+    "n": 4,
+    "s1": 0.0004421199858188633,
+    "gpu": 0.0005039020000000001,
+    "kernel": 0.00047785400000000005,
+    "memcpy": 2.4192e-05,
+    "memset": 1.856e-06
+   },
+   "compute:attention": {
+    "n": 1,
+    "s1": 0.001262232420522075,
+    "gpu": 0.001813591,
+    "kernel": 0.0017887270000000002,
+    "memcpy": 0.0,
+    "memset": 2.4864e-05
+   },
+   "merge": {
+    "n": 1,
+    "s1": 0.0,
+    "gpu": 3.4944e-05,
+    "kernel": 3.4944e-05,
+    "memcpy": 0.0,
+    "memset": 0.0
+   },
+   "ce": {
+    "n": 10,
+    "s1": 0.0008617093476324,
+    "gpu": 0.00115382,
+    "kernel": 0.0,
+    "memcpy": 0.00115382,
+    "memset": 0.0
+   },
+   "nccl": {
+    "n": 1,
+    "s1": 1.3755199313163763e-05,
+    "gpu": 0.00013388700000000001,
+    "kernel": 0.000117472,
+    "memcpy": 1.5264e-05,
+    "memset": 1.151e-06
+   }
+  },
+  "2": {
+   "compute:elementwise": {
+    "n": 23,
+    "s1": 0.0004591790099054892,
+    "gpu": 0.0007504600000000001,
+    "kernel": 0.0007242840000000002,
+    "memcpy": 2.6176e-05,
+    "memset": 0.0
+   },
+   "compute:rowwise": {
+    "n": 1,
+    "s1": 2.5169244679693528e-05,
+    "gpu": 3.44e-05,
+    "kernel": 3.3216e-05,
+    "memcpy": 1.184e-06,
+    "memset": 0.0
+   },
+   "compute:einsum": {
+    "n": 4,
+    "s1": 0.0004421199858188633,
+    "gpu": 0.000503196,
+    "kernel": 0.00047724400000000004,
+    "memcpy": 2.4128e-05,
+    "memset": 1.8240000000000002e-06
+   },
+   "compute:attention": {
+    "n": 1,
+    "s1": 0.001262232420522075,
+    "gpu": 0.001798834,
+    "kernel": 0.0017739070000000001,
+    "memcpy": 0.0,
+    "memset": 2.4927e-05
+   },
+   "merge": {
+    "n": 1,
+    "s1": 0.0,
+    "gpu": 3.5584000000000004e-05,
+    "kernel": 3.5584000000000004e-05,
+    "memcpy": 0.0,
+    "memset": 0.0
+   },
+   "ce": {
+    "n": 10,
+    "s1": 0.0008392224367491154,
+    "gpu": 0.001156121,
+    "kernel": 0.0,
+    "memcpy": 0.001156121,
+    "memset": 0.0
+   },
+   "nccl": {
+    "n": 1,
+    "s1": 1.3755199313163763e-05,
+    "gpu": 5.9296e-05,
+    "kernel": 4.2816000000000005e-05,
+    "memcpy": 1.5328e-05,
+    "memset": 1.1520000000000002e-06
+   }
+  },
+  "3": {
+   "compute:elementwise": {
+    "n": 23,
+    "s1": 0.0004591790099054892,
+    "gpu": 0.0007528610000000003,
+    "kernel": 0.0007269740000000001,
+    "memcpy": 2.5886999999999998e-05,
+    "memset": 0.0
+   },
+   "compute:rowwise": {
+    "n": 1,
+    "s1": 2.5169244679693528e-05,
+    "gpu": 3.536e-05,
+    "kernel": 3.4208e-05,
+    "memcpy": 1.1520000000000002e-06,
+    "memset": 0.0
+   },
+   "compute:einsum": {
+    "n": 4,
+    "s1": 0.0004421199858188633,
+    "gpu": 0.000503262,
+    "kernel": 0.00047731000000000005,
+    "memcpy": 2.4064e-05,
+    "memset": 1.8880000000000002e-06
+   },
+   "compute:attention": {
+    "n": 1,
+    "s1": 0.0012622324205220747,
+    "gpu": 0.0018204410000000001,
+    "kernel": 0.001795481,
+    "memcpy": 0.0,
+    "memset": 2.496e-05
+   },
+   "merge": {
+    "n": 1,
+    "s1": 0.0,
+    "gpu": 3.5104e-05,
+    "kernel": 3.5104e-05,
+    "memcpy": 0.0,
+    "memset": 0.0
+   },
+   "ce": {
+    "n": 10,
+    "s1": 0.0008167355258658307,
+    "gpu": 0.001107867,
+    "kernel": 0.0,
+    "memcpy": 0.001107867,
+    "memset": 0.0
+   },
+   "nccl": {
+    "n": 1,
+    "s1": 1.3755199313163763e-05,
+    "gpu": 2.4160000000000002e-05,
+    "kernel": 6.912e-06,
+    "memcpy": 1.6096e-05,
+    "memset": 1.1520000000000002e-06
+   }
+  },
+  "4": {
+   "compute:elementwise": {
+    "n": 23,
+    "s1": 0.0004591790099054892,
+    "gpu": 0.0007504509999999999,
+    "kernel": 0.0007243399999999999,
+    "memcpy": 2.6111e-05,
+    "memset": 0.0
+   },
+   "compute:rowwise": {
+    "n": 1,
+    "s1": 2.5169244679693528e-05,
+    "gpu": 3.4624e-05,
+    "kernel": 3.3472e-05,
+    "memcpy": 1.1520000000000002e-06,
+    "memset": 0.0
+   },
+   "compute:einsum": {
+    "n": 4,
+    "s1": 0.0004421199858188633,
+    "gpu": 0.0005054020000000001,
+    "kernel": 0.00047919400000000006,
+    "memcpy": 2.4288000000000002e-05,
+    "memset": 1.9200000000000003e-06
+   },
+   "compute:attention": {
+    "n": 1,
+    "s1": 0.0012622324205220747,
+    "gpu": 0.0018135470000000002,
+    "kernel": 0.0017885230000000002,
+    "memcpy": 0.0,
+    "memset": 2.5024000000000003e-05
+   },
+   "merge": {
+    "n": 1,
+    "s1": 0.0,
+    "gpu": 3.5168e-05,
+    "kernel": 3.5168e-05,
+    "memcpy": 0.0,
+    "memset": 0.0
+   },
+   "ce": {
+    "n": 10,
+    "s1": 0.0007942486149825459,
+    "gpu": 0.000859609,
+    "kernel": 0.0,
+    "memcpy": 0.000859609,
+    "memset": 0.0
+   },
+   "nccl": {
+    "n": 1,
+    "s1": 1.3755199313163763e-05,
+    "gpu": 0.00010729500000000001,
+    "kernel": 9.071900000000001e-05,
+    "memcpy": 1.5424e-05,
+    "memset": 1.1520000000000002e-06
+   }
+  },
+  "5": {
+   "compute:elementwise": {
+    "n": 23,
+    "s1": 0.0004591790099054892,
+    "gpu": 0.0007490160000000001,
+    "kernel": 0.000722808,
+    "memcpy": 2.6208000000000007e-05,
+    "memset": 0.0
+   },
+   "compute:rowwise": {
+    "n": 1,
+    "s1": 2.5169244679693528e-05,
+    "gpu": 3.4464e-05,
+    "kernel": 3.3216e-05,
+    "memcpy": 1.2480000000000002e-06,
+    "memset": 0.0
+   },
+   "compute:einsum": {
+    "n": 4,
+    "s1": 0.0004421199858188633,
+    "gpu": 0.0005056920000000001,
+    "kernel": 0.000479325,
+    "memcpy": 2.4447e-05,
+    "memset": 1.9200000000000003e-06
+   },
+   "compute:attention": {
+    "n": 1,
+    "s1": 0.0012622324205220747,
+    "gpu": 0.00181093,
+    "kernel": 0.0017851070000000002,
+    "memcpy": 0.0,
+    "memset": 2.5823e-05
+   },
+   "merge": {
+    "n": 1,
+    "s1": 0.0,
+    "gpu": 3.5999000000000005e-05,
+    "kernel": 3.5999000000000005e-05,
+    "memcpy": 0.0,
+    "memset": 0.0
+   },
+   "ce": {
+    "n": 10,
+    "s1": 0.0006637880952065206,
+    "gpu": 0.000710747,
+    "kernel": 0.0,
+    "memcpy": 0.000710747,
+    "memset": 0.0
+   },
+   "nccl": {
+    "n": 1,
+    "s1": 1.3755199313163763e-05,
+    "gpu": 0.00030479700000000004,
+    "kernel": 0.000288285,
+    "memcpy": 1.5328e-05,
+    "memset": 1.184e-06
+   }
+  },
+  "6": {
+   "compute:elementwise": {
+    "n": 23,
+    "s1": 0.0004591790099054892,
+    "gpu": 0.0007513530000000001,
+    "kernel": 0.000725209,
+    "memcpy": 2.6144000000000002e-05,
+    "memset": 0.0
+   },
+   "compute:rowwise": {
+    "n": 1,
+    "s1": 2.5169244679693528e-05,
+    "gpu": 3.4784000000000004e-05,
+    "kernel": 3.3600000000000004e-05,
+    "memcpy": 1.184e-06,
+    "memset": 0.0
+   },
+   "compute:einsum": {
+    "n": 4,
+    "s1": 0.0004421199858188633,
+    "gpu": 0.000503259,
+    "kernel": 0.00047759500000000004,
+    "memcpy": 2.3776e-05,
+    "memset": 1.8880000000000002e-06
+   },
+   "compute:attention": {
+    "n": 1,
+    "s1": 0.0012622324205220747,
+    "gpu": 0.001801297,
+    "kernel": 0.0017757290000000002,
+    "memcpy": 0.0,
+    "memset": 2.5568000000000003e-05
+   },
+   "merge": {
+    "n": 1,
+    "s1": 0.0,
+    "gpu": 3.5296e-05,
+    "kernel": 3.5296e-05,
+    "memcpy": 0.0,
+    "memset": 0.0
+   },
+   "ce": {
+    "n": 10,
+    "s1": 0.0007492747932159766,
+    "gpu": 0.0008882460000000001,
+    "kernel": 0.0,
+    "memcpy": 0.0008882460000000001,
+    "memset": 0.0
+   },
+   "nccl": {
+    "n": 1,
+    "s1": 1.3755199313163763e-05,
+    "gpu": 7.488e-05,
+    "kernel": 5.8976000000000006e-05,
+    "memcpy": 1.4784000000000001e-05,
+    "memset": 1.12e-06
+   }
+  },
+  "7": {
+   "compute:elementwise": {
+    "n": 23,
+    "s1": 0.0004591790099054892,
+    "gpu": 0.0007496900000000001,
+    "kernel": 0.0007238990000000001,
+    "memcpy": 2.5791000000000004e-05,
+    "memset": 0.0
+   },
+   "compute:rowwise": {
+    "n": 1,
+    "s1": 2.5169244679693528e-05,
+    "gpu": 3.3888000000000005e-05,
+    "kernel": 3.2704000000000004e-05,
+    "memcpy": 1.184e-06,
+    "memset": 0.0
+   },
+   "compute:einsum": {
+    "n": 4,
+    "s1": 0.0004421199858188633,
+    "gpu": 0.000499485,
+    "kernel": 0.00047868500000000007,
+    "memcpy": 1.8912e-05,
+    "memset": 1.8880000000000002e-06
+   },
+   "compute:attention": {
+    "n": 1,
+    "s1": 0.001260578340518575,
+    "gpu": 0.001798712,
+    "kernel": 0.0017712880000000002,
+    "memcpy": 0.0,
+    "memset": 2.7424e-05
+   },
+   "merge": {
+    "n": 1,
+    "s1": 0.0,
+    "gpu": 3.616e-05,
+    "kernel": 3.616e-05,
+    "memcpy": 0.0,
+    "memset": 0.0
+   },
+   "ce": {
+    "n": 10,
+    "s1": 0.0007267878823326918,
+    "gpu": 0.0007995780000000001,
+    "kernel": 0.0,
+    "memcpy": 0.0007995780000000001,
+    "memset": 0.0
+   },
+   "nccl": {
+    "n": 1,
+    "s1": 1.3755199313163763e-05,
+    "gpu": 9.6768e-05,
+    "kernel": 8.032e-05,
+    "memcpy": 1.5264e-05,
+    "memset": 1.184e-06
+   }
+  }
+ },
+ "nodes": [
+  {
+   "device": 0,
+   "node": 0,
+   "name": "compute elementwise0 @0",
+   "s1_us": 36.70299798250197,
+   "kernel_us": 34.432,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    35.104,
+    34.432
+   ]
+  },
+  {
+   "device": 0,
+   "node": 8,
+   "name": "compute elementwise1 @0",
+   "s1_us": 48.004269599914494,
+   "kernel_us": 46.304,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    46.175000000000004,
+    46.304
+   ]
+  },
+  {
+   "device": 0,
+   "node": 16,
+   "name": "compute rowwise2 @0",
+   "s1_us": 25.169244679693527,
+   "kernel_us": 32.928,
+   "memcpy_us": 1.216,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    35.168,
+    34.144
+   ]
+  },
+  {
+   "device": 0,
+   "node": 24,
+   "name": "compute elementwise3 @0",
+   "s1_us": 2.6919990777969383,
+   "kernel_us": 1.216,
+   "memcpy_us": 1.1520000000000001,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    2.368,
+    2.368
+   ]
+  },
+  {
+   "device": 0,
+   "node": 32,
+   "name": "compute elementwise4 @0",
+   "s1_us": 2.6919990777969383,
+   "kernel_us": 1.248,
+   "memcpy_us": 1.1520000000000001,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    2.56,
+    2.4
+   ]
+  },
+  {
+   "device": 0,
+   "node": 40,
+   "name": "compute elementwise5 @0",
+   "s1_us": 2.6919990777969383,
+   "kernel_us": 1.28,
+   "memcpy_us": 1.1520000000000001,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    2.4,
+    2.432
+   ]
+  },
+  {
+   "device": 0,
+   "node": 48,
+   "name": "compute elementwise6 @0",
+   "s1_us": 48.00987748583009,
+   "kernel_us": 56.415,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    56.255,
+    56.415
+   ]
+  },
+  {
+   "device": 0,
+   "node": 56,
+   "name": "compute elementwise7 @0",
+   "s1_us": 36.70299798250197,
+   "kernel_us": 32.544000000000004,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    32.64,
+    32.544000000000004
+   ]
+  },
+  {
+   "device": 0,
+   "node": 64,
+   "name": "compute elementwise8 @0",
+   "s1_us": 25.166401244462644,
+   "kernel_us": 47.36,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    47.264,
+    47.36
+   ]
+  },
+  {
+   "device": 0,
+   "node": 72,
+   "name": "compute einsum9 @0",
+   "s1_us": 176.8479943275453,
+   "kernel_us": 171.422,
+   "memcpy_us": 0.0,
+   "memset_us": 0.736,
+   "all_iterations_us": [
+    171.998,
+    172.15800000000002
+   ]
+  },
+  {
+   "device": 0,
+   "node": 80,
+   "name": "compute einsum10 @0",
+   "s1_us": 44.21199858188633,
+   "kernel_us": 42.464,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    42.431,
+    42.464
+   ]
+  },
+  {
+   "device": 0,
+   "node": 88,
+   "name": "compute einsum11 @0",
+   "s1_us": 44.21199858188633,
+   "kernel_us": 42.4,
+   "memcpy_us": 5.792,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    48.255,
+    48.192
+   ]
+  },
+  {
+   "device": 0,
+   "node": 96,
+   "name": "compute elementwise12 @0",
+   "s1_us": 25.527399163063315,
+   "kernel_us": 51.392,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    50.847,
+    51.392
+   ]
+  },
+  {
+   "device": 0,
+   "node": 104,
+   "name": "compute elementwise13 @0",
+   "s1_us": 19.487158248299068,
+   "kernel_us": 59.808,
+   "memcpy_us": 8.512,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    69.086,
+    68.32000000000001
+   ]
+  },
+  {
+   "device": 0,
+   "node": 112,
+   "name": "compute elementwise14 @0",
+   "s1_us": 19.487158248299068,
+   "kernel_us": 63.616,
+   "memcpy_us": 8.608,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    71.935,
+    72.224
+   ]
+  },
+  {
+   "device": 0,
+   "node": 120,
+   "name": "compute elementwise15 @0",
+   "s1_us": 13.77360224723818,
+   "kernel_us": 33.28,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    33.344,
+    33.28
+   ]
+  },
+  {
+   "device": 0,
+   "node": 128,
+   "name": "compute elementwise16 @0",
+   "s1_us": 25.163557794358987,
+   "kernel_us": 74.751,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    74.783,
+    74.751
+   ]
+  },
+  {
+   "device": 0,
+   "node": 136,
+   "name": "compute elementwise17 @0",
+   "s1_us": 25.527399163063315,
+   "kernel_us": 47.679,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    47.808,
+    47.679
+   ]
+  },
+  {
+   "device": 0,
+   "node": 144,
+   "name": "compute elementwise18 @0",
+   "s1_us": 36.70299798250197,
+   "kernel_us": 33.855000000000004,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    33.184,
+    33.855000000000004
+   ]
+  },
+  {
+   "device": 0,
+   "node": 152,
+   "name": "compute elementwise19 @0",
+   "s1_us": 8.402098637882142,
+   "kernel_us": 14.879,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    14.912,
+    14.879
+   ]
+  },
+  {
+   "device": 0,
+   "node": 160,
+   "name": "compute elementwise20 @0",
+   "s1_us": 6.593599915504447,
+   "kernel_us": 12.32,
+   "memcpy_us": 2.7520000000000002,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    15.008000000000001,
+    15.072000000000001
+   ]
+  },
+  {
+   "device": 0,
+   "node": 168,
+   "name": "compute elementwise21 @0",
+   "s1_us": 6.593599915504447,
+   "kernel_us": 13.312000000000001,
+   "memcpy_us": 2.7840000000000003,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    17.504,
+    16.096
+   ]
+  },
+  {
+   "device": 0,
+   "node": 176,
+   "name": "compute elementwise22 @0",
+   "s1_us": 5.176803469657896,
+   "kernel_us": 10.176,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    10.399000000000001,
+    10.176
+   ]
+  },
+  {
+   "device": 0,
+   "node": 184,
+   "name": "compute elementwise23 @0",
+   "s1_us": 8.025595545768732,
+   "kernel_us": 16.384,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    16.896,
+    16.384
+   ]
+  },
+  {
+   "device": 0,
+   "node": 192,
+   "name": "compute elementwise24 @0",
+   "s1_us": 8.402098637882142,
+   "kernel_us": 13.6,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    13.536,
+    13.6
+   ]
+  },
+  {
+   "device": 0,
+   "node": 200,
+   "name": "compute elementwise25 @0",
+   "s1_us": 10.950401425361626,
+   "kernel_us": 21.695,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    21.791,
+    21.695
+   ]
+  },
+  {
+   "device": 0,
+   "node": 208,
+   "name": "compute attention26 @0",
+   "s1_us": 1261.4053805203248,
+   "kernel_us": 1763.82,
+   "memcpy_us": 0.0,
+   "memset_us": 24.0,
+   "all_iterations_us": [
+    1794.316,
+    1787.82
+   ]
+  },
+  {
+   "device": 0,
+   "node": 223,
+   "name": "compute einsum27 @0",
+   "s1_us": 176.8479943275453,
+   "kernel_us": 215.87,
+   "memcpy_us": 19.584,
+   "memset_us": 0.736,
+   "all_iterations_us": [
+    236.477,
+    236.19
+   ]
+  },
+  {
+   "device": 0,
+   "node": 231,
+   "name": "compute elementwise28 @0",
+   "s1_us": 36.70299798250197,
+   "kernel_us": 34.335,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    37.696,
+    34.335
+   ]
+  },
+  {
+   "device": 0,
+   "node": 239,
+   "name": "ce X0 ->0",
+   "s1_us": 48.69339124730763,
+   "kernel_us": 0.0,
+   "memcpy_us": 51.008,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    45.983000000000004,
+    51.008
+   ]
+  },
+  {
+   "device": 0,
+   "node": 247,
+   "name": "nccl:all-to-all layer_input_layernorm_weight",
+   "s1_us": 13.755199313163763,
+   "kernel_us": 300.861,
+   "memcpy_us": 14.912,
+   "memset_us": 1.1520000000000001,
+   "all_iterations_us": [
+    900.8530000000001,
+    316.925
+   ]
+  },
+  {
+   "device": 0,
+   "node": 248,
+   "name": "ce layer_self_attn_q_proj_weight ->0",
+   "s1_us": 104.71230869296011,
+   "kernel_us": 0.0,
+   "memcpy_us": 97.34400000000001,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    95.292,
+    97.34400000000001
+   ]
+  },
+  {
+   "device": 0,
+   "node": 256,
+   "name": "ce layer_self_attn_k_proj_weight ->0",
+   "s1_us": 45.99571488768507,
+   "kernel_us": 0.0,
+   "memcpy_us": 36.672000000000004,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    37.472,
+    36.672000000000004
+   ]
+  },
+  {
+   "device": 0,
+   "node": 264,
+   "name": "ce layer_self_attn_v_proj_weight ->0",
+   "s1_us": 45.99571488768507,
+   "kernel_us": 0.0,
+   "memcpy_us": 37.856,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    36.96,
+    37.856
+   ]
+  },
+  {
+   "device": 0,
+   "node": 272,
+   "name": "ce cos ->0",
+   "s1_us": 5.293413199062691,
+   "kernel_us": 0.0,
+   "memcpy_us": 4.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    3.904,
+    4.0
+   ]
+  },
+  {
+   "device": 0,
+   "node": 280,
+   "name": "ce sin ->0",
+   "s1_us": 5.293413199062691,
+   "kernel_us": 0.0,
+   "memcpy_us": 4.064,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    4.032,
+    4.064
+   ]
+  },
+  {
+   "device": 0,
+   "node": 288,
+   "name": "ce E_000032_bc7535f15b ->0",
+   "s1_us": 183.4164967844565,
+   "kernel_us": 0.0,
+   "memcpy_us": 192.895,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    246.525,
+    192.895
+   ]
+  },
+  {
+   "device": 0,
+   "node": 296,
+   "name": "ce E_000016_9d1ba5c6be ->0",
+   "s1_us": 183.4164967844565,
+   "kernel_us": 0.0,
+   "memcpy_us": 188.03,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    188.028,
+    188.03
+   ]
+  },
+  {
+   "device": 0,
+   "node": 304,
+   "name": "ce layer_self_attn_o_proj_weight ->0",
+   "s1_us": 104.71230869296011,
+   "kernel_us": 0.0,
+   "memcpy_us": 95.071,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    95.104,
+    95.071
+   ]
+  },
+  {
+   "device": 0,
+   "node": 312,
+   "name": "ce E_000037_75497336de ->0",
+   "s1_us": 48.69339124730763,
+   "kernel_us": 0.0,
+   "memcpy_us": 48.288000000000004,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    61.28,
+    48.288000000000004
+   ]
+  },
+  {
+   "device": 1,
+   "node": 1,
+   "name": "compute elementwise0 @1",
+   "s1_us": 36.70299798250197,
+   "kernel_us": 33.119,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    33.888,
+    33.119
+   ]
+  },
+  {
+   "device": 1,
+   "node": 9,
+   "name": "compute elementwise1 @1",
+   "s1_us": 48.004269599914494,
+   "kernel_us": 46.624,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    48.063,
+    46.624
+   ]
+  },
+  {
+   "device": 1,
+   "node": 17,
+   "name": "compute rowwise2 @1",
+   "s1_us": 25.169244679693527,
+   "kernel_us": 32.544000000000004,
+   "memcpy_us": 1.184,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    34.336,
+    33.728
+   ]
+  },
+  {
+   "device": 1,
+   "node": 25,
+   "name": "compute elementwise3 @1",
+   "s1_us": 2.6919990777969383,
+   "kernel_us": 1.216,
+   "memcpy_us": 1.12,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    2.336,
+    2.336
+   ]
+  },
+  {
+   "device": 1,
+   "node": 33,
+   "name": "compute elementwise4 @1",
+   "s1_us": 2.6919990777969383,
+   "kernel_us": 1.216,
+   "memcpy_us": 1.312,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    2.3040000000000003,
+    2.528
+   ]
+  },
+  {
+   "device": 1,
+   "node": 41,
+   "name": "compute elementwise5 @1",
+   "s1_us": 2.6919990777969383,
+   "kernel_us": 1.6640000000000001,
+   "memcpy_us": 1.12,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    2.432,
+    2.7840000000000003
+   ]
+  },
+  {
+   "device": 1,
+   "node": 49,
+   "name": "compute elementwise6 @1",
+   "s1_us": 48.00987748583009,
+   "kernel_us": 57.248000000000005,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    56.928000000000004,
+    57.248000000000005
+   ]
+  },
+  {
+   "device": 1,
+   "node": 57,
+   "name": "compute elementwise7 @1",
+   "s1_us": 36.70299798250197,
+   "kernel_us": 33.536,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    33.312,
+    33.536
+   ]
+  },
+  {
+   "device": 1,
+   "node": 65,
+   "name": "compute elementwise8 @1",
+   "s1_us": 25.166401244462644,
+   "kernel_us": 47.328,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    47.968,
+    47.328
+   ]
+  },
+  {
+   "device": 1,
+   "node": 73,
+   "name": "compute einsum9 @1",
+   "s1_us": 176.8479943275453,
+   "kernel_us": 174.367,
+   "memcpy_us": 0.0,
+   "memset_us": 1.056,
+   "all_iterations_us": [
+    175.103,
+    175.423
+   ]
+  },
+  {
+   "device": 1,
+   "node": 81,
+   "name": "compute einsum10 @1",
+   "s1_us": 44.21199858188633,
+   "kernel_us": 42.912,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    42.847,
+    42.912
+   ]
+  },
+  {
+   "device": 1,
+   "node": 89,
+   "name": "compute einsum11 @1",
+   "s1_us": 44.21199858188633,
+   "kernel_us": 43.072,
+   "memcpy_us": 5.792,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    48.863,
+    48.864000000000004
+   ]
+  },
+  {
+   "device": 1,
+   "node": 97,
+   "name": "compute elementwise12 @1",
+   "s1_us": 25.527399163063315,
+   "kernel_us": 51.584,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    51.392,
+    51.584
+   ]
+  },
+  {
+   "device": 1,
+   "node": 105,
+   "name": "compute elementwise13 @1",
+   "s1_us": 19.487158248299068,
+   "kernel_us": 61.311,
+   "memcpy_us": 8.512,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    70.752,
+    69.82300000000001
+   ]
+  },
+  {
+   "device": 1,
+   "node": 113,
+   "name": "compute elementwise14 @1",
+   "s1_us": 19.487158248299068,
+   "kernel_us": 62.624,
+   "memcpy_us": 8.576,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    73.12,
+    71.2
+   ]
+  },
+  {
+   "device": 1,
+   "node": 121,
+   "name": "compute elementwise15 @1",
+   "s1_us": 13.77360224723818,
+   "kernel_us": 33.408,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    32.64,
+    33.408
+   ]
+  },
+  {
+   "device": 1,
+   "node": 129,
+   "name": "compute elementwise16 @1",
+   "s1_us": 25.163557794358987,
+   "kernel_us": 74.655,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    75.071,
+    74.655
+   ]
+  },
+  {
+   "device": 1,
+   "node": 137,
+   "name": "compute elementwise17 @1",
+   "s1_us": 25.527399163063315,
+   "kernel_us": 47.423,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    47.584,
+    47.423
+   ]
+  },
+  {
+   "device": 1,
+   "node": 145,
+   "name": "compute elementwise18 @1",
+   "s1_us": 36.70299798250197,
+   "kernel_us": 33.12,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    34.496,
+    33.12
+   ]
+  },
+  {
+   "device": 1,
+   "node": 153,
+   "name": "compute elementwise19 @1",
+   "s1_us": 8.402098637882142,
+   "kernel_us": 15.136000000000001,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    16.032,
+    15.136000000000001
+   ]
+  },
+  {
+   "device": 1,
+   "node": 161,
+   "name": "compute elementwise20 @1",
+   "s1_us": 6.593599915504447,
+   "kernel_us": 13.343,
+   "memcpy_us": 2.72,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    15.231,
+    16.063
+   ]
+  },
+  {
+   "device": 1,
+   "node": 169,
+   "name": "compute elementwise21 @1",
+   "s1_us": 6.593599915504447,
+   "kernel_us": 13.408,
+   "memcpy_us": 2.7840000000000003,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    16.8,
+    16.192
+   ]
+  },
+  {
+   "device": 1,
+   "node": 177,
+   "name": "compute elementwise22 @1",
+   "s1_us": 5.176803469657896,
+   "kernel_us": 10.24,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    10.24,
+    10.24
+   ]
+  },
+  {
+   "device": 1,
+   "node": 185,
+   "name": "compute elementwise23 @1",
+   "s1_us": 8.025595545768732,
+   "kernel_us": 16.576,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    17.056,
+    16.576
+   ]
+  },
+  {
+   "device": 1,
+   "node": 193,
+   "name": "compute elementwise24 @1",
+   "s1_us": 8.402098637882142,
+   "kernel_us": 13.632,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    13.568,
+    13.632
+   ]
+  },
+  {
+   "device": 1,
+   "node": 201,
+   "name": "compute elementwise25 @1",
+   "s1_us": 10.950401425361626,
+   "kernel_us": 21.28,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    21.568,
+    21.28
+   ]
+  },
+  {
+   "device": 1,
+   "node": 209,
+   "name": "compute attention26 @1",
+   "s1_us": 1262.232420522075,
+   "kernel_us": 1788.727,
+   "memcpy_us": 0.0,
+   "memset_us": 24.864,
+   "all_iterations_us": [
+    1814.391,
+    1813.5910000000001
+   ]
+  },
+  {
+   "device": 1,
+   "node": 216,
+   "name": "merge E_000033_23ac967bde @1",
+   "s1_us": 0.0,
+   "kernel_us": 34.944,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    36.416000000000004,
+    34.944
+   ]
+  },
+  {
+   "device": 1,
+   "node": 224,
+   "name": "compute einsum27 @1",
+   "s1_us": 176.8479943275453,
+   "kernel_us": 217.50300000000001,
+   "memcpy_us": 18.400000000000002,
+   "memset_us": 0.8,
+   "all_iterations_us": [
+    237.183,
+    236.703
+   ]
+  },
+  {
+   "device": 1,
+   "node": 232,
+   "name": "compute elementwise28 @1",
+   "s1_us": 36.70299798250197,
+   "kernel_us": 36.448,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    35.136,
+    36.448
+   ]
+  },
+  {
+   "device": 1,
+   "node": 240,
+   "name": "ce X0 ->1",
+   "s1_us": 97.38678249461526,
+   "kernel_us": 0.0,
+   "memcpy_us": 97.47200000000001,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    280.415,
+    97.47200000000001
+   ]
+  },
+  {
+   "device": 1,
+   "node": 247,
+   "name": "nccl:all-to-all layer_input_layernorm_weight",
+   "s1_us": 13.755199313163763,
+   "kernel_us": 117.47200000000001,
+   "memcpy_us": 15.264000000000001,
+   "memset_us": 1.151,
+   "all_iterations_us": [
+    4171.117,
+    133.887
+   ]
+  },
+  {
+   "device": 1,
+   "node": 249,
+   "name": "ce layer_self_attn_q_proj_weight ->1",
+   "s1_us": 104.71230869296011,
+   "kernel_us": 0.0,
+   "memcpy_us": 97.311,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    94.528,
+    97.311
+   ]
+  },
+  {
+   "device": 1,
+   "node": 257,
+   "name": "ce layer_self_attn_k_proj_weight ->1",
+   "s1_us": 45.99571488768507,
+   "kernel_us": 0.0,
+   "memcpy_us": 38.368,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    45.727000000000004,
+    38.368
+   ]
+  },
+  {
+   "device": 1,
+   "node": 265,
+   "name": "ce layer_self_attn_v_proj_weight ->1",
+   "s1_us": 45.99571488768507,
+   "kernel_us": 0.0,
+   "memcpy_us": 37.504,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    36.928,
+    37.504
+   ]
+  },
+  {
+   "device": 1,
+   "node": 273,
+   "name": "ce cos ->1",
+   "s1_us": 10.586826398125382,
+   "kernel_us": 0.0,
+   "memcpy_us": 8.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    7.904,
+    8.0
+   ]
+  },
+  {
+   "device": 1,
+   "node": 281,
+   "name": "ce sin ->1",
+   "s1_us": 10.586826398125382,
+   "kernel_us": 0.0,
+   "memcpy_us": 10.592,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    7.84,
+    10.592
+   ]
+  },
+  {
+   "device": 1,
+   "node": 289,
+   "name": "ce E_000032_bc7535f15b ->1",
+   "s1_us": 172.17304134281414,
+   "kernel_us": 0.0,
+   "memcpy_us": 241.695,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    241.567,
+    241.695
+   ]
+  },
+  {
+   "device": 1,
+   "node": 297,
+   "name": "ce E_000016_9d1ba5c6be ->1",
+   "s1_us": 172.17304134281414,
+   "kernel_us": 0.0,
+   "memcpy_us": 322.111,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    246.591,
+    322.111
+   ]
+  },
+  {
+   "device": 1,
+   "node": 305,
+   "name": "ce layer_self_attn_o_proj_weight ->1",
+   "s1_us": 104.71230869296011,
+   "kernel_us": 0.0,
+   "memcpy_us": 135.968,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    95.039,
+    135.968
+   ]
+  },
+  {
+   "device": 1,
+   "node": 313,
+   "name": "ce E_000037_75497336de ->1",
+   "s1_us": 97.38678249461526,
+   "kernel_us": 0.0,
+   "memcpy_us": 164.799,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    135.199,
+    164.799
+   ]
+  },
+  {
+   "device": 2,
+   "node": 2,
+   "name": "compute elementwise0 @2",
+   "s1_us": 36.70299798250197,
+   "kernel_us": 33.408,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    33.76,
+    33.408
+   ]
+  },
+  {
+   "device": 2,
+   "node": 10,
+   "name": "compute elementwise1 @2",
+   "s1_us": 48.004269599914494,
+   "kernel_us": 46.975,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    47.744,
+    46.975
+   ]
+  },
+  {
+   "device": 2,
+   "node": 18,
+   "name": "compute rowwise2 @2",
+   "s1_us": 25.169244679693527,
+   "kernel_us": 33.216,
+   "memcpy_us": 1.184,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    34.303,
+    34.4
+   ]
+  },
+  {
+   "device": 2,
+   "node": 26,
+   "name": "compute elementwise3 @2",
+   "s1_us": 2.6919990777969383,
+   "kernel_us": 1.216,
+   "memcpy_us": 1.1520000000000001,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    2.368,
+    2.368
+   ]
+  },
+  {
+   "device": 2,
+   "node": 34,
+   "name": "compute elementwise4 @2",
+   "s1_us": 2.6919990777969383,
+   "kernel_us": 1.216,
+   "memcpy_us": 1.1520000000000001,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    2.432,
+    2.368
+   ]
+  },
+  {
+   "device": 2,
+   "node": 42,
+   "name": "compute elementwise5 @2",
+   "s1_us": 2.6919990777969383,
+   "kernel_us": 1.728,
+   "memcpy_us": 1.1520000000000001,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    2.56,
+    2.88
+   ]
+  },
+  {
+   "device": 2,
+   "node": 50,
+   "name": "compute elementwise6 @2",
+   "s1_us": 48.00987748583009,
+   "kernel_us": 56.319,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    56.96,
+    56.319
+   ]
+  },
+  {
+   "device": 2,
+   "node": 58,
+   "name": "compute elementwise7 @2",
+   "s1_us": 36.70299798250197,
+   "kernel_us": 32.64,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    32.64,
+    32.64
+   ]
+  },
+  {
+   "device": 2,
+   "node": 66,
+   "name": "compute elementwise8 @2",
+   "s1_us": 25.166401244462644,
+   "kernel_us": 48.384,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    47.552,
+    48.384
+   ]
+  },
+  {
+   "device": 2,
+   "node": 74,
+   "name": "compute einsum9 @2",
+   "s1_us": 176.8479943275453,
+   "kernel_us": 173.34300000000002,
+   "memcpy_us": 0.0,
+   "memset_us": 1.056,
+   "all_iterations_us": [
+    173.854,
+    174.399
+   ]
+  },
+  {
+   "device": 2,
+   "node": 82,
+   "name": "compute einsum10 @2",
+   "s1_us": 44.21199858188633,
+   "kernel_us": 43.552,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    43.712,
+    43.552
+   ]
+  },
+  {
+   "device": 2,
+   "node": 90,
+   "name": "compute einsum11 @2",
+   "s1_us": 44.21199858188633,
+   "kernel_us": 43.807,
+   "memcpy_us": 5.856,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    49.632,
+    49.663000000000004
+   ]
+  },
+  {
+   "device": 2,
+   "node": 98,
+   "name": "compute elementwise12 @2",
+   "s1_us": 25.527399163063315,
+   "kernel_us": 51.071,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    51.2,
+    51.071
+   ]
+  },
+  {
+   "device": 2,
+   "node": 106,
+   "name": "compute elementwise13 @2",
+   "s1_us": 19.487158248299068,
+   "kernel_us": 59.871,
+   "memcpy_us": 8.608,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    71.328,
+    68.479
+   ]
+  },
+  {
+   "device": 2,
+   "node": 114,
+   "name": "compute elementwise14 @2",
+   "s1_us": 19.487158248299068,
+   "kernel_us": 63.968,
+   "memcpy_us": 8.512,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    72.255,
+    72.48
+   ]
+  },
+  {
+   "device": 2,
+   "node": 122,
+   "name": "compute elementwise15 @2",
+   "s1_us": 13.77360224723818,
+   "kernel_us": 33.184,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    33.696,
+    33.184
+   ]
+  },
+  {
+   "device": 2,
+   "node": 130,
+   "name": "compute elementwise16 @2",
+   "s1_us": 25.163557794358987,
+   "kernel_us": 74.88,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    74.911,
+    74.88
+   ]
+  },
+  {
+   "device": 2,
+   "node": 138,
+   "name": "compute elementwise17 @2",
+   "s1_us": 25.527399163063315,
+   "kernel_us": 47.808,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    47.776,
+    47.808
+   ]
+  },
+  {
+   "device": 2,
+   "node": 146,
+   "name": "compute elementwise18 @2",
+   "s1_us": 36.70299798250197,
+   "kernel_us": 33.44,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    33.791000000000004,
+    33.44
+   ]
+  },
+  {
+   "device": 2,
+   "node": 154,
+   "name": "compute elementwise19 @2",
+   "s1_us": 8.402098637882142,
+   "kernel_us": 15.136000000000001,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    15.872,
+    15.136000000000001
+   ]
+  },
+  {
+   "device": 2,
+   "node": 162,
+   "name": "compute elementwise20 @2",
+   "s1_us": 6.593599915504447,
+   "kernel_us": 12.576,
+   "memcpy_us": 2.7840000000000003,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    15.456,
+    15.36
+   ]
+  },
+  {
+   "device": 2,
+   "node": 170,
+   "name": "compute elementwise21 @2",
+   "s1_us": 6.593599915504447,
+   "kernel_us": 13.504,
+   "memcpy_us": 2.816,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    16.672,
+    16.32
+   ]
+  },
+  {
+   "device": 2,
+   "node": 178,
+   "name": "compute elementwise22 @2",
+   "s1_us": 5.176803469657896,
+   "kernel_us": 10.24,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    9.888,
+    10.24
+   ]
+  },
+  {
+   "device": 2,
+   "node": 186,
+   "name": "compute elementwise23 @2",
+   "s1_us": 8.025595545768732,
+   "kernel_us": 16.864,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    16.832,
+    16.864
+   ]
+  },
+  {
+   "device": 2,
+   "node": 194,
+   "name": "compute elementwise24 @2",
+   "s1_us": 8.402098637882142,
+   "kernel_us": 13.728,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    13.472,
+    13.728
+   ]
+  },
+  {
+   "device": 2,
+   "node": 202,
+   "name": "compute elementwise25 @2",
+   "s1_us": 10.950401425361626,
+   "kernel_us": 21.12,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    21.568,
+    21.12
+   ]
+  },
+  {
+   "device": 2,
+   "node": 210,
+   "name": "compute attention26 @2",
+   "s1_us": 1262.232420522075,
+   "kernel_us": 1773.907,
+   "memcpy_us": 0.0,
+   "memset_us": 24.927,
+   "all_iterations_us": [
+    1801.809,
+    1798.834
+   ]
+  },
+  {
+   "device": 2,
+   "node": 217,
+   "name": "merge E_000033_23ac967bde @2",
+   "s1_us": 0.0,
+   "kernel_us": 35.584,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    36.160000000000004,
+    35.584
+   ]
+  },
+  {
+   "device": 2,
+   "node": 225,
+   "name": "compute einsum27 @2",
+   "s1_us": 176.8479943275453,
+   "kernel_us": 216.542,
+   "memcpy_us": 18.272000000000002,
+   "memset_us": 0.768,
+   "all_iterations_us": [
+    236.542,
+    235.582
+   ]
+  },
+  {
+   "device": 2,
+   "node": 233,
+   "name": "compute elementwise28 @2",
+   "s1_us": 36.70299798250197,
+   "kernel_us": 35.008,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    34.816,
+    35.008
+   ]
+  },
+  {
+   "device": 2,
+   "node": 241,
+   "name": "ce X0 ->2",
+   "s1_us": 97.38678249461526,
+   "kernel_us": 0.0,
+   "memcpy_us": 169.886,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    186.655,
+    169.886
+   ]
+  },
+  {
+   "device": 2,
+   "node": 247,
+   "name": "nccl:all-to-all layer_input_layernorm_weight",
+   "s1_us": 13.755199313163763,
+   "kernel_us": 42.816,
+   "memcpy_us": 15.328000000000001,
+   "memset_us": 1.1520000000000001,
+   "all_iterations_us": [
+    4174.911,
+    59.296
+   ]
+  },
+  {
+   "device": 2,
+   "node": 250,
+   "name": "ce layer_self_attn_q_proj_weight ->2",
+   "s1_us": 104.71230869296011,
+   "kernel_us": 0.0,
+   "memcpy_us": 98.976,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    94.944,
+    98.976
+   ]
+  },
+  {
+   "device": 2,
+   "node": 258,
+   "name": "ce layer_self_attn_k_proj_weight ->2",
+   "s1_us": 45.99571488768507,
+   "kernel_us": 0.0,
+   "memcpy_us": 39.904,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    41.919000000000004,
+    39.904
+   ]
+  },
+  {
+   "device": 2,
+   "node": 266,
+   "name": "ce layer_self_attn_v_proj_weight ->2",
+   "s1_us": 45.99571488768507,
+   "kernel_us": 0.0,
+   "memcpy_us": 37.664,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    37.152,
+    37.664
+   ]
+  },
+  {
+   "device": 2,
+   "node": 274,
+   "name": "ce cos ->2",
+   "s1_us": 10.586826398125382,
+   "kernel_us": 0.0,
+   "memcpy_us": 7.968,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    7.968,
+    7.968
+   ]
+  },
+  {
+   "device": 2,
+   "node": 282,
+   "name": "ce sin ->2",
+   "s1_us": 10.586826398125382,
+   "kernel_us": 0.0,
+   "memcpy_us": 8.032,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    8.192,
+    8.032
+   ]
+  },
+  {
+   "device": 2,
+   "node": 290,
+   "name": "ce E_000032_bc7535f15b ->2",
+   "s1_us": 160.92958590117183,
+   "kernel_us": 0.0,
+   "memcpy_us": 231.678,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    168.127,
+    231.678
+   ]
+  },
+  {
+   "device": 2,
+   "node": 298,
+   "name": "ce E_000016_9d1ba5c6be ->2",
+   "s1_us": 160.92958590117183,
+   "kernel_us": 0.0,
+   "memcpy_us": 294.334,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    197.022,
+    294.334
+   ]
+  },
+  {
+   "device": 2,
+   "node": 306,
+   "name": "ce layer_self_attn_o_proj_weight ->2",
+   "s1_us": 104.71230869296011,
+   "kernel_us": 0.0,
+   "memcpy_us": 132.48,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    95.584,
+    132.48
+   ]
+  },
+  {
+   "device": 2,
+   "node": 314,
+   "name": "ce E_000037_75497336de ->2",
+   "s1_us": 97.38678249461526,
+   "kernel_us": 0.0,
+   "memcpy_us": 135.199,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    92.06400000000001,
+    135.199
+   ]
+  },
+  {
+   "device": 3,
+   "node": 3,
+   "name": "compute elementwise0 @3",
+   "s1_us": 36.70299798250197,
+   "kernel_us": 33.376,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    34.048,
+    33.376
+   ]
+  },
+  {
+   "device": 3,
+   "node": 11,
+   "name": "compute elementwise1 @3",
+   "s1_us": 48.004269599914494,
+   "kernel_us": 46.848,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    45.92,
+    46.848
+   ]
+  },
+  {
+   "device": 3,
+   "node": 19,
+   "name": "compute rowwise2 @3",
+   "s1_us": 25.169244679693527,
+   "kernel_us": 34.208,
+   "memcpy_us": 1.1520000000000001,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    34.784,
+    35.36
+   ]
+  },
+  {
+   "device": 3,
+   "node": 27,
+   "name": "compute elementwise3 @3",
+   "s1_us": 2.6919990777969383,
+   "kernel_us": 1.28,
+   "memcpy_us": 1.088,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    2.464,
+    2.368
+   ]
+  },
+  {
+   "device": 3,
+   "node": 35,
+   "name": "compute elementwise4 @3",
+   "s1_us": 2.6919990777969383,
+   "kernel_us": 1.28,
+   "memcpy_us": 1.088,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    2.527,
+    2.368
+   ]
+  },
+  {
+   "device": 3,
+   "node": 43,
+   "name": "compute elementwise5 @3",
+   "s1_us": 2.6919990777969383,
+   "kernel_us": 1.3760000000000001,
+   "memcpy_us": 1.088,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    2.464,
+    2.464
+   ]
+  },
+  {
+   "device": 3,
+   "node": 51,
+   "name": "compute elementwise6 @3",
+   "s1_us": 48.00987748583009,
+   "kernel_us": 56.607,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    56.384,
+    56.607
+   ]
+  },
+  {
+   "device": 3,
+   "node": 59,
+   "name": "compute elementwise7 @3",
+   "s1_us": 36.70299798250197,
+   "kernel_us": 33.632,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    32.288000000000004,
+    33.632
+   ]
+  },
+  {
+   "device": 3,
+   "node": 67,
+   "name": "compute elementwise8 @3",
+   "s1_us": 25.166401244462644,
+   "kernel_us": 47.456,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    47.424,
+    47.456
+   ]
+  },
+  {
+   "device": 3,
+   "node": 75,
+   "name": "compute einsum9 @3",
+   "s1_us": 176.8479943275453,
+   "kernel_us": 174.751,
+   "memcpy_us": 0.0,
+   "memset_us": 1.1520000000000001,
+   "all_iterations_us": [
+    175.935,
+    175.903
+   ]
+  },
+  {
+   "device": 3,
+   "node": 83,
+   "name": "compute einsum10 @3",
+   "s1_us": 44.21199858188633,
+   "kernel_us": 42.464,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    42.495,
+    42.464
+   ]
+  },
+  {
+   "device": 3,
+   "node": 91,
+   "name": "compute einsum11 @3",
+   "s1_us": 44.21199858188633,
+   "kernel_us": 42.72,
+   "memcpy_us": 5.76,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    50.016,
+    48.480000000000004
+   ]
+  },
+  {
+   "device": 3,
+   "node": 99,
+   "name": "compute elementwise12 @3",
+   "s1_us": 25.527399163063315,
+   "kernel_us": 50.975,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    51.359,
+    50.975
+   ]
+  },
+  {
+   "device": 3,
+   "node": 107,
+   "name": "compute elementwise13 @3",
+   "s1_us": 19.487158248299068,
+   "kernel_us": 60.832,
+   "memcpy_us": 8.544,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    69.888,
+    69.376
+   ]
+  },
+  {
+   "device": 3,
+   "node": 115,
+   "name": "compute elementwise14 @3",
+   "s1_us": 19.487158248299068,
+   "kernel_us": 62.784,
+   "memcpy_us": 8.576,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    71.135,
+    71.36
+   ]
+  },
+  {
+   "device": 3,
+   "node": 123,
+   "name": "compute elementwise15 @3",
+   "s1_us": 13.77360224723818,
+   "kernel_us": 33.664,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    34.816,
+    33.664
+   ]
+  },
+  {
+   "device": 3,
+   "node": 131,
+   "name": "compute elementwise16 @3",
+   "s1_us": 25.163557794358987,
+   "kernel_us": 75.36,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    75.744,
+    75.36
+   ]
+  },
+  {
+   "device": 3,
+   "node": 139,
+   "name": "compute elementwise17 @3",
+   "s1_us": 25.527399163063315,
+   "kernel_us": 47.584,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    47.904,
+    47.584
+   ]
+  },
+  {
+   "device": 3,
+   "node": 147,
+   "name": "compute elementwise18 @3",
+   "s1_us": 36.70299798250197,
+   "kernel_us": 32.992,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    34.432,
+    32.992
+   ]
+  },
+  {
+   "device": 3,
+   "node": 155,
+   "name": "compute elementwise19 @3",
+   "s1_us": 8.402098637882142,
+   "kernel_us": 15.488,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    15.264000000000001,
+    15.488
+   ]
+  },
+  {
+   "device": 3,
+   "node": 163,
+   "name": "compute elementwise20 @3",
+   "s1_us": 6.593599915504447,
+   "kernel_us": 12.416,
+   "memcpy_us": 2.7840000000000003,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    15.072000000000001,
+    15.200000000000001
+   ]
+  },
+  {
+   "device": 3,
+   "node": 171,
+   "name": "compute elementwise21 @3",
+   "s1_us": 6.593599915504447,
+   "kernel_us": 13.312000000000001,
+   "memcpy_us": 2.719,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    16.224,
+    16.031
+   ]
+  },
+  {
+   "device": 3,
+   "node": 179,
+   "name": "compute elementwise22 @3",
+   "s1_us": 5.176803469657896,
+   "kernel_us": 10.304,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    10.24,
+    10.304
+   ]
+  },
+  {
+   "device": 3,
+   "node": 187,
+   "name": "compute elementwise23 @3",
+   "s1_us": 8.025595545768732,
+   "kernel_us": 16.576,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    16.48,
+    16.576
+   ]
+  },
+  {
+   "device": 3,
+   "node": 195,
+   "name": "compute elementwise24 @3",
+   "s1_us": 8.402098637882142,
+   "kernel_us": 13.536,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    13.472,
+    13.536
+   ]
+  },
+  {
+   "device": 3,
+   "node": 203,
+   "name": "compute elementwise25 @3",
+   "s1_us": 10.950401425361626,
+   "kernel_us": 21.312,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    21.312,
+    21.312
+   ]
+  },
+  {
+   "device": 3,
+   "node": 211,
+   "name": "compute attention26 @3",
+   "s1_us": 1262.2324205220748,
+   "kernel_us": 1795.481,
+   "memcpy_us": 0.0,
+   "memset_us": 24.96,
+   "all_iterations_us": [
+    1819.577,
+    1820.441
+   ]
+  },
+  {
+   "device": 3,
+   "node": 218,
+   "name": "merge E_000033_23ac967bde @3",
+   "s1_us": 0.0,
+   "kernel_us": 35.104,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    35.84,
+    35.104
+   ]
+  },
+  {
+   "device": 3,
+   "node": 226,
+   "name": "compute einsum27 @3",
+   "s1_us": 176.8479943275453,
+   "kernel_us": 217.375,
+   "memcpy_us": 18.304000000000002,
+   "memset_us": 0.736,
+   "all_iterations_us": [
+    240.383,
+    236.415
+   ]
+  },
+  {
+   "device": 3,
+   "node": 234,
+   "name": "compute elementwise28 @3",
+   "s1_us": 36.70299798250197,
+   "kernel_us": 37.984,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    35.168,
+    37.984
+   ]
+  },
+  {
+   "device": 3,
+   "node": 242,
+   "name": "ce X0 ->3",
+   "s1_us": 97.38678249461526,
+   "kernel_us": 0.0,
+   "memcpy_us": 167.072,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    91.071,
+    167.072
+   ]
+  },
+  {
+   "device": 3,
+   "node": 247,
+   "name": "nccl:all-to-all layer_input_layernorm_weight",
+   "s1_us": 13.755199313163763,
+   "kernel_us": 6.912,
+   "memcpy_us": 16.096,
+   "memset_us": 1.1520000000000001,
+   "all_iterations_us": [
+    23.136,
+    24.16
+   ]
+  },
+  {
+   "device": 3,
+   "node": 251,
+   "name": "ce layer_self_attn_q_proj_weight ->3",
+   "s1_us": 104.71230869296011,
+   "kernel_us": 0.0,
+   "memcpy_us": 97.375,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    97.792,
+    97.375
+   ]
+  },
+  {
+   "device": 3,
+   "node": 259,
+   "name": "ce layer_self_attn_k_proj_weight ->3",
+   "s1_us": 45.99571488768507,
+   "kernel_us": 0.0,
+   "memcpy_us": 39.36,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    36.800000000000004,
+    39.36
+   ]
+  },
+  {
+   "device": 3,
+   "node": 267,
+   "name": "ce layer_self_attn_v_proj_weight ->3",
+   "s1_us": 45.99571488768507,
+   "kernel_us": 0.0,
+   "memcpy_us": 38.016,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    36.736000000000004,
+    38.016
+   ]
+  },
+  {
+   "device": 3,
+   "node": 275,
+   "name": "ce cos ->3",
+   "s1_us": 10.586826398125382,
+   "kernel_us": 0.0,
+   "memcpy_us": 7.904,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    8.0,
+    7.904
+   ]
+  },
+  {
+   "device": 3,
+   "node": 283,
+   "name": "ce sin ->3",
+   "s1_us": 10.586826398125382,
+   "kernel_us": 0.0,
+   "memcpy_us": 8.512,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    8.0,
+    8.512
+   ]
+  },
+  {
+   "device": 3,
+   "node": 291,
+   "name": "ce E_000032_bc7535f15b ->3",
+   "s1_us": 149.68613045952947,
+   "kernel_us": 0.0,
+   "memcpy_us": 180.543,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    152.799,
+    180.543
+   ]
+  },
+  {
+   "device": 3,
+   "node": 299,
+   "name": "ce E_000016_9d1ba5c6be ->3",
+   "s1_us": 149.68613045952947,
+   "kernel_us": 0.0,
+   "memcpy_us": 299.039,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    152.38400000000001,
+    299.039
+   ]
+  },
+  {
+   "device": 3,
+   "node": 307,
+   "name": "ce layer_self_attn_o_proj_weight ->3",
+   "s1_us": 104.71230869296011,
+   "kernel_us": 0.0,
+   "memcpy_us": 97.407,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    95.104,
+    97.407
+   ]
+  },
+  {
+   "device": 3,
+   "node": 315,
+   "name": "ce E_000037_75497336de ->3",
+   "s1_us": 97.38678249461526,
+   "kernel_us": 0.0,
+   "memcpy_us": 172.639,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    91.712,
+    172.639
+   ]
+  },
+  {
+   "device": 4,
+   "node": 4,
+   "name": "compute elementwise0 @4",
+   "s1_us": 36.70299798250197,
+   "kernel_us": 32.959,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    33.952,
+    32.959
+   ]
+  },
+  {
+   "device": 4,
+   "node": 12,
+   "name": "compute elementwise1 @4",
+   "s1_us": 48.004269599914494,
+   "kernel_us": 47.071,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    47.647,
+    47.071
+   ]
+  },
+  {
+   "device": 4,
+   "node": 20,
+   "name": "compute rowwise2 @4",
+   "s1_us": 25.169244679693527,
+   "kernel_us": 33.472,
+   "memcpy_us": 1.1520000000000001,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    34.112,
+    34.624
+   ]
+  },
+  {
+   "device": 4,
+   "node": 28,
+   "name": "compute elementwise3 @4",
+   "s1_us": 2.6919990777969383,
+   "kernel_us": 1.312,
+   "memcpy_us": 1.1520000000000001,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    2.368,
+    2.464
+   ]
+  },
+  {
+   "device": 4,
+   "node": 36,
+   "name": "compute elementwise4 @4",
+   "s1_us": 2.6919990777969383,
+   "kernel_us": 1.312,
+   "memcpy_us": 1.12,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    2.4,
+    2.432
+   ]
+  },
+  {
+   "device": 4,
+   "node": 44,
+   "name": "compute elementwise5 @4",
+   "s1_us": 2.6919990777969383,
+   "kernel_us": 1.3760000000000001,
+   "memcpy_us": 1.12,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    2.4,
+    2.496
+   ]
+  },
+  {
+   "device": 4,
+   "node": 52,
+   "name": "compute elementwise6 @4",
+   "s1_us": 48.00987748583009,
+   "kernel_us": 55.935,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    57.472,
+    55.935
+   ]
+  },
+  {
+   "device": 4,
+   "node": 60,
+   "name": "compute elementwise7 @4",
+   "s1_us": 36.70299798250197,
+   "kernel_us": 32.767,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    33.343,
+    32.767
+   ]
+  },
+  {
+   "device": 4,
+   "node": 68,
+   "name": "compute elementwise8 @4",
+   "s1_us": 25.166401244462644,
+   "kernel_us": 47.519,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    47.391,
+    47.519
+   ]
+  },
+  {
+   "device": 4,
+   "node": 76,
+   "name": "compute einsum9 @4",
+   "s1_us": 176.8479943275453,
+   "kernel_us": 174.494,
+   "memcpy_us": 0.0,
+   "memset_us": 1.184,
+   "all_iterations_us": [
+    175.39000000000001,
+    175.678
+   ]
+  },
+  {
+   "device": 4,
+   "node": 84,
+   "name": "compute einsum10 @4",
+   "s1_us": 44.21199858188633,
+   "kernel_us": 42.848,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    42.975,
+    42.848
+   ]
+  },
+  {
+   "device": 4,
+   "node": 92,
+   "name": "compute einsum11 @4",
+   "s1_us": 44.21199858188633,
+   "kernel_us": 42.975,
+   "memcpy_us": 5.92,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    50.911,
+    48.895
+   ]
+  },
+  {
+   "device": 4,
+   "node": 100,
+   "name": "compute elementwise12 @4",
+   "s1_us": 25.527399163063315,
+   "kernel_us": 51.135,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    51.775,
+    51.135
+   ]
+  },
+  {
+   "device": 4,
+   "node": 108,
+   "name": "compute elementwise13 @4",
+   "s1_us": 19.487158248299068,
+   "kernel_us": 60.703,
+   "memcpy_us": 8.671,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    68.863,
+    69.374
+   ]
+  },
+  {
+   "device": 4,
+   "node": 116,
+   "name": "compute elementwise14 @4",
+   "s1_us": 19.487158248299068,
+   "kernel_us": 63.134,
+   "memcpy_us": 8.576,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    73.022,
+    71.71000000000001
+   ]
+  },
+  {
+   "device": 4,
+   "node": 124,
+   "name": "compute elementwise15 @4",
+   "s1_us": 13.77360224723818,
+   "kernel_us": 33.664,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    33.504,
+    33.664
+   ]
+  },
+  {
+   "device": 4,
+   "node": 132,
+   "name": "compute elementwise16 @4",
+   "s1_us": 25.163557794358987,
+   "kernel_us": 75.135,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    75.327,
+    75.135
+   ]
+  },
+  {
+   "device": 4,
+   "node": 140,
+   "name": "compute elementwise17 @4",
+   "s1_us": 25.527399163063315,
+   "kernel_us": 47.263,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    47.359,
+    47.263
+   ]
+  },
+  {
+   "device": 4,
+   "node": 148,
+   "name": "compute elementwise18 @4",
+   "s1_us": 36.70299798250197,
+   "kernel_us": 33.856,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    34.399,
+    33.856
+   ]
+  },
+  {
+   "device": 4,
+   "node": 156,
+   "name": "compute elementwise19 @4",
+   "s1_us": 8.402098637882142,
+   "kernel_us": 15.040000000000001,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    14.975,
+    15.040000000000001
+   ]
+  },
+  {
+   "device": 4,
+   "node": 164,
+   "name": "compute elementwise20 @4",
+   "s1_us": 6.593599915504447,
+   "kernel_us": 13.280000000000001,
+   "memcpy_us": 2.688,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    15.072000000000001,
+    15.968
+   ]
+  },
+  {
+   "device": 4,
+   "node": 172,
+   "name": "compute elementwise21 @4",
+   "s1_us": 6.593599915504447,
+   "kernel_us": 13.568,
+   "memcpy_us": 2.7840000000000003,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    16.448,
+    16.352
+   ]
+  },
+  {
+   "device": 4,
+   "node": 180,
+   "name": "compute elementwise22 @4",
+   "s1_us": 5.176803469657896,
+   "kernel_us": 10.176,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    10.112,
+    10.176
+   ]
+  },
+  {
+   "device": 4,
+   "node": 188,
+   "name": "compute elementwise23 @4",
+   "s1_us": 8.025595545768732,
+   "kernel_us": 16.415,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    16.864,
+    16.415
+   ]
+  },
+  {
+   "device": 4,
+   "node": 196,
+   "name": "compute elementwise24 @4",
+   "s1_us": 8.402098637882142,
+   "kernel_us": 13.344,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    13.376,
+    13.344
+   ]
+  },
+  {
+   "device": 4,
+   "node": 204,
+   "name": "compute elementwise25 @4",
+   "s1_us": 10.950401425361626,
+   "kernel_us": 21.536,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    22.016000000000002,
+    21.536
+   ]
+  },
+  {
+   "device": 4,
+   "node": 212,
+   "name": "compute attention26 @4",
+   "s1_us": 1262.2324205220748,
+   "kernel_us": 1788.5230000000001,
+   "memcpy_us": 0.0,
+   "memset_us": 25.024,
+   "all_iterations_us": [
+    1817.163,
+    1813.547
+   ]
+  },
+  {
+   "device": 4,
+   "node": 219,
+   "name": "merge E_000033_23ac967bde @4",
+   "s1_us": 0.0,
+   "kernel_us": 35.168,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    35.071,
+    35.168
+   ]
+  },
+  {
+   "device": 4,
+   "node": 227,
+   "name": "compute einsum27 @4",
+   "s1_us": 176.8479943275453,
+   "kernel_us": 218.877,
+   "memcpy_us": 18.368000000000002,
+   "memset_us": 0.736,
+   "all_iterations_us": [
+    239.83700000000002,
+    237.981
+   ]
+  },
+  {
+   "device": 4,
+   "node": 235,
+   "name": "compute elementwise28 @4",
+   "s1_us": 36.70299798250197,
+   "kernel_us": 35.84,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    35.136,
+    35.84
+   ]
+  },
+  {
+   "device": 4,
+   "node": 243,
+   "name": "ce X0 ->4",
+   "s1_us": 97.38678249461526,
+   "kernel_us": 0.0,
+   "memcpy_us": 97.919,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    196.76500000000001,
+    97.919
+   ]
+  },
+  {
+   "device": 4,
+   "node": 247,
+   "name": "nccl:all-to-all layer_input_layernorm_weight",
+   "s1_us": 13.755199313163763,
+   "kernel_us": 90.71900000000001,
+   "memcpy_us": 15.424,
+   "memset_us": 1.1520000000000001,
+   "all_iterations_us": [
+    4155.409,
+    107.295
+   ]
+  },
+  {
+   "device": 4,
+   "node": 252,
+   "name": "ce layer_self_attn_q_proj_weight ->4",
+   "s1_us": 104.71230869296011,
+   "kernel_us": 0.0,
+   "memcpy_us": 99.232,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    95.19800000000001,
+    99.232
+   ]
+  },
+  {
+   "device": 4,
+   "node": 260,
+   "name": "ce layer_self_attn_k_proj_weight ->4",
+   "s1_us": 45.99571488768507,
+   "kernel_us": 0.0,
+   "memcpy_us": 39.551,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    41.855000000000004,
+    39.551
+   ]
+  },
+  {
+   "device": 4,
+   "node": 268,
+   "name": "ce layer_self_attn_v_proj_weight ->4",
+   "s1_us": 45.99571488768507,
+   "kernel_us": 0.0,
+   "memcpy_us": 38.24,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    36.832,
+    38.24
+   ]
+  },
+  {
+   "device": 4,
+   "node": 276,
+   "name": "ce cos ->4",
+   "s1_us": 10.586826398125382,
+   "kernel_us": 0.0,
+   "memcpy_us": 8.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    7.84,
+    8.0
+   ]
+  },
+  {
+   "device": 4,
+   "node": 284,
+   "name": "ce sin ->4",
+   "s1_us": 10.586826398125382,
+   "kernel_us": 0.0,
+   "memcpy_us": 8.032,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    8.16,
+    8.032
+   ]
+  },
+  {
+   "device": 4,
+   "node": 292,
+   "name": "ce E_000032_bc7535f15b ->4",
+   "s1_us": 138.44267501788715,
+   "kernel_us": 0.0,
+   "memcpy_us": 158.238,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    154.01500000000001,
+    158.238
+   ]
+  },
+  {
+   "device": 4,
+   "node": 300,
+   "name": "ce E_000016_9d1ba5c6be ->4",
+   "s1_us": 138.44267501788715,
+   "kernel_us": 0.0,
+   "memcpy_us": 145.151,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    141.055,
+    145.151
+   ]
+  },
+  {
+   "device": 4,
+   "node": 308,
+   "name": "ce layer_self_attn_o_proj_weight ->4",
+   "s1_us": 104.71230869296011,
+   "kernel_us": 0.0,
+   "memcpy_us": 98.4,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    98.685,
+    98.4
+   ]
+  },
+  {
+   "device": 4,
+   "node": 316,
+   "name": "ce E_000037_75497336de ->4",
+   "s1_us": 97.38678249461526,
+   "kernel_us": 0.0,
+   "memcpy_us": 166.846,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    91.935,
+    166.846
+   ]
+  },
+  {
+   "device": 5,
+   "node": 5,
+   "name": "compute elementwise0 @5",
+   "s1_us": 36.70299798250197,
+   "kernel_us": 33.152,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    33.344,
+    33.152
+   ]
+  },
+  {
+   "device": 5,
+   "node": 13,
+   "name": "compute elementwise1 @5",
+   "s1_us": 48.004269599914494,
+   "kernel_us": 46.656,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    47.616,
+    46.656
+   ]
+  },
+  {
+   "device": 5,
+   "node": 21,
+   "name": "compute rowwise2 @5",
+   "s1_us": 25.169244679693527,
+   "kernel_us": 33.216,
+   "memcpy_us": 1.248,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    34.912,
+    34.464
+   ]
+  },
+  {
+   "device": 5,
+   "node": 29,
+   "name": "compute elementwise3 @5",
+   "s1_us": 2.6919990777969383,
+   "kernel_us": 1.216,
+   "memcpy_us": 1.1520000000000001,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    2.336,
+    2.368
+   ]
+  },
+  {
+   "device": 5,
+   "node": 37,
+   "name": "compute elementwise4 @5",
+   "s1_us": 2.6919990777969383,
+   "kernel_us": 1.248,
+   "memcpy_us": 1.12,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    2.367,
+    2.368
+   ]
+  },
+  {
+   "device": 5,
+   "node": 45,
+   "name": "compute elementwise5 @5",
+   "s1_us": 2.6919990777969383,
+   "kernel_us": 1.76,
+   "memcpy_us": 1.1520000000000001,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    2.464,
+    2.912
+   ]
+  },
+  {
+   "device": 5,
+   "node": 53,
+   "name": "compute elementwise6 @5",
+   "s1_us": 48.00987748583009,
+   "kernel_us": 57.279,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    56.768,
+    57.279
+   ]
+  },
+  {
+   "device": 5,
+   "node": 61,
+   "name": "compute elementwise7 @5",
+   "s1_us": 36.70299798250197,
+   "kernel_us": 32.288000000000004,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    33.28,
+    32.288000000000004
+   ]
+  },
+  {
+   "device": 5,
+   "node": 69,
+   "name": "compute elementwise8 @5",
+   "s1_us": 25.166401244462644,
+   "kernel_us": 48.064,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    48.128,
+    48.064
+   ]
+  },
+  {
+   "device": 5,
+   "node": 77,
+   "name": "compute einsum9 @5",
+   "s1_us": 176.8479943275453,
+   "kernel_us": 174.943,
+   "memcpy_us": 0.0,
+   "memset_us": 1.1520000000000001,
+   "all_iterations_us": [
+    175.743,
+    176.095
+   ]
+  },
+  {
+   "device": 5,
+   "node": 85,
+   "name": "compute einsum10 @5",
+   "s1_us": 44.21199858188633,
+   "kernel_us": 43.2,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    43.136,
+    43.2
+   ]
+  },
+  {
+   "device": 5,
+   "node": 93,
+   "name": "compute einsum11 @5",
+   "s1_us": 44.21199858188633,
+   "kernel_us": 43.391,
+   "memcpy_us": 5.696,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    50.24,
+    49.087
+   ]
+  },
+  {
+   "device": 5,
+   "node": 101,
+   "name": "compute elementwise12 @5",
+   "s1_us": 25.527399163063315,
+   "kernel_us": 51.2,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    51.456,
+    51.2
+   ]
+  },
+  {
+   "device": 5,
+   "node": 109,
+   "name": "compute elementwise13 @5",
+   "s1_us": 19.487158248299068,
+   "kernel_us": 61.375,
+   "memcpy_us": 8.608,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    69.47200000000001,
+    69.983
+   ]
+  },
+  {
+   "device": 5,
+   "node": 117,
+   "name": "compute elementwise14 @5",
+   "s1_us": 19.487158248299068,
+   "kernel_us": 62.783,
+   "memcpy_us": 8.608,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    72.512,
+    71.391
+   ]
+  },
+  {
+   "device": 5,
+   "node": 125,
+   "name": "compute elementwise15 @5",
+   "s1_us": 13.77360224723818,
+   "kernel_us": 32.639,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    33.376,
+    32.639
+   ]
+  },
+  {
+   "device": 5,
+   "node": 133,
+   "name": "compute elementwise16 @5",
+   "s1_us": 25.163557794358987,
+   "kernel_us": 74.71900000000001,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    75.455,
+    74.71900000000001
+   ]
+  },
+  {
+   "device": 5,
+   "node": 141,
+   "name": "compute elementwise17 @5",
+   "s1_us": 25.527399163063315,
+   "kernel_us": 47.903,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    47.36,
+    47.903
+   ]
+  },
+  {
+   "device": 5,
+   "node": 149,
+   "name": "compute elementwise18 @5",
+   "s1_us": 36.70299798250197,
+   "kernel_us": 32.799,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    33.792,
+    32.799
+   ]
+  },
+  {
+   "device": 5,
+   "node": 157,
+   "name": "compute elementwise19 @5",
+   "s1_us": 8.402098637882142,
+   "kernel_us": 15.040000000000001,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    14.88,
+    15.040000000000001
+   ]
+  },
+  {
+   "device": 5,
+   "node": 165,
+   "name": "compute elementwise20 @5",
+   "s1_us": 6.593599915504447,
+   "kernel_us": 12.448,
+   "memcpy_us": 2.7520000000000002,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    15.328000000000001,
+    15.200000000000001
+   ]
+  },
+  {
+   "device": 5,
+   "node": 173,
+   "name": "compute elementwise21 @5",
+   "s1_us": 6.593599915504447,
+   "kernel_us": 13.376,
+   "memcpy_us": 2.816,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    16.352,
+    16.192
+   ]
+  },
+  {
+   "device": 5,
+   "node": 181,
+   "name": "compute elementwise22 @5",
+   "s1_us": 5.176803469657896,
+   "kernel_us": 10.24,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    10.304,
+    10.24
+   ]
+  },
+  {
+   "device": 5,
+   "node": 189,
+   "name": "compute elementwise23 @5",
+   "s1_us": 8.025595545768732,
+   "kernel_us": 16.48,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    16.703,
+    16.48
+   ]
+  },
+  {
+   "device": 5,
+   "node": 197,
+   "name": "compute elementwise24 @5",
+   "s1_us": 8.402098637882142,
+   "kernel_us": 13.824,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    13.6,
+    13.824
+   ]
+  },
+  {
+   "device": 5,
+   "node": 205,
+   "name": "compute elementwise25 @5",
+   "s1_us": 10.950401425361626,
+   "kernel_us": 21.183,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    21.152,
+    21.183
+   ]
+  },
+  {
+   "device": 5,
+   "node": 213,
+   "name": "compute attention26 @5",
+   "s1_us": 1262.2324205220748,
+   "kernel_us": 1785.107,
+   "memcpy_us": 0.0,
+   "memset_us": 25.823,
+   "all_iterations_us": [
+    1817.6200000000001,
+    1810.93
+   ]
+  },
+  {
+   "device": 5,
+   "node": 220,
+   "name": "merge E_000033_23ac967bde @5",
+   "s1_us": 0.0,
+   "kernel_us": 35.999,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    35.359,
+    35.999
+   ]
+  },
+  {
+   "device": 5,
+   "node": 228,
+   "name": "compute einsum27 @5",
+   "s1_us": 176.8479943275453,
+   "kernel_us": 217.791,
+   "memcpy_us": 18.751,
+   "memset_us": 0.768,
+   "all_iterations_us": [
+    242.71800000000002,
+    237.31
+   ]
+  },
+  {
+   "device": 5,
+   "node": 236,
+   "name": "compute elementwise28 @5",
+   "s1_us": 36.70299798250197,
+   "kernel_us": 35.136,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    35.583,
+    35.136
+   ]
+  },
+  {
+   "device": 5,
+   "node": 244,
+   "name": "ce X0 ->5",
+   "s1_us": 48.69339124730763,
+   "kernel_us": 0.0,
+   "memcpy_us": 48.031,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    45.472,
+    48.031
+   ]
+  },
+  {
+   "device": 5,
+   "node": 247,
+   "name": "nccl:all-to-all layer_input_layernorm_weight",
+   "s1_us": 13.755199313163763,
+   "kernel_us": 288.285,
+   "memcpy_us": 15.328000000000001,
+   "memset_us": 1.184,
+   "all_iterations_us": [
+    944.665,
+    304.797
+   ]
+  },
+  {
+   "device": 5,
+   "node": 253,
+   "name": "ce layer_self_attn_q_proj_weight ->5",
+   "s1_us": 104.71230869296011,
+   "kernel_us": 0.0,
+   "memcpy_us": 137.247,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    95.744,
+    137.247
+   ]
+  },
+  {
+   "device": 5,
+   "node": 261,
+   "name": "ce layer_self_attn_k_proj_weight ->5",
+   "s1_us": 45.99571488768507,
+   "kernel_us": 0.0,
+   "memcpy_us": 39.488,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    38.688,
+    39.488
+   ]
+  },
+  {
+   "device": 5,
+   "node": 269,
+   "name": "ce layer_self_attn_v_proj_weight ->5",
+   "s1_us": 45.99571488768507,
+   "kernel_us": 0.0,
+   "memcpy_us": 38.176,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    39.263,
+    38.176
+   ]
+  },
+  {
+   "device": 5,
+   "node": 277,
+   "name": "ce cos ->5",
+   "s1_us": 5.293413199062691,
+   "kernel_us": 0.0,
+   "memcpy_us": 3.968,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    4.0,
+    3.968
+   ]
+  },
+  {
+   "device": 5,
+   "node": 285,
+   "name": "ce sin ->5",
+   "s1_us": 5.293413199062691,
+   "kernel_us": 0.0,
+   "memcpy_us": 4.064,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    3.936,
+    4.064
+   ]
+  },
+  {
+   "device": 5,
+   "node": 293,
+   "name": "ce E_000032_bc7535f15b ->5",
+   "s1_us": 127.19921957624479,
+   "kernel_us": 0.0,
+   "memcpy_us": 126.911,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    138.94400000000002,
+    126.911
+   ]
+  },
+  {
+   "device": 5,
+   "node": 301,
+   "name": "ce E_000016_9d1ba5c6be ->5",
+   "s1_us": 127.19921957624479,
+   "kernel_us": 0.0,
+   "memcpy_us": 128.287,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    123.007,
+    128.287
+   ]
+  },
+  {
+   "device": 5,
+   "node": 309,
+   "name": "ce layer_self_attn_o_proj_weight ->5",
+   "s1_us": 104.71230869296011,
+   "kernel_us": 0.0,
+   "memcpy_us": 98.944,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    95.583,
+    98.944
+   ]
+  },
+  {
+   "device": 5,
+   "node": 317,
+   "name": "ce E_000037_75497336de ->5",
+   "s1_us": 48.69339124730763,
+   "kernel_us": 0.0,
+   "memcpy_us": 85.631,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    45.44,
+    85.631
+   ]
+  },
+  {
+   "device": 6,
+   "node": 6,
+   "name": "compute elementwise0 @6",
+   "s1_us": 36.70299798250197,
+   "kernel_us": 34.144,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    34.911,
+    34.144
+   ]
+  },
+  {
+   "device": 6,
+   "node": 14,
+   "name": "compute elementwise1 @6",
+   "s1_us": 48.004269599914494,
+   "kernel_us": 47.488,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    46.304,
+    47.488
+   ]
+  },
+  {
+   "device": 6,
+   "node": 22,
+   "name": "compute rowwise2 @6",
+   "s1_us": 25.169244679693527,
+   "kernel_us": 33.6,
+   "memcpy_us": 1.184,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    35.456,
+    34.784
+   ]
+  },
+  {
+   "device": 6,
+   "node": 30,
+   "name": "compute elementwise3 @6",
+   "s1_us": 2.6919990777969383,
+   "kernel_us": 1.216,
+   "memcpy_us": 1.12,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    2.432,
+    2.336
+   ]
+  },
+  {
+   "device": 6,
+   "node": 38,
+   "name": "compute elementwise4 @6",
+   "s1_us": 2.6919990777969383,
+   "kernel_us": 1.248,
+   "memcpy_us": 1.12,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    2.528,
+    2.368
+   ]
+  },
+  {
+   "device": 6,
+   "node": 46,
+   "name": "compute elementwise5 @6",
+   "s1_us": 2.6919990777969383,
+   "kernel_us": 1.6640000000000001,
+   "memcpy_us": 1.28,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    2.4,
+    2.944
+   ]
+  },
+  {
+   "device": 6,
+   "node": 54,
+   "name": "compute elementwise6 @6",
+   "s1_us": 48.00987748583009,
+   "kernel_us": 56.928000000000004,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    56.160000000000004,
+    56.928000000000004
+   ]
+  },
+  {
+   "device": 6,
+   "node": 62,
+   "name": "compute elementwise7 @6",
+   "s1_us": 36.70299798250197,
+   "kernel_us": 33.791000000000004,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    32.863,
+    33.791000000000004
+   ]
+  },
+  {
+   "device": 6,
+   "node": 70,
+   "name": "compute elementwise8 @6",
+   "s1_us": 25.166401244462644,
+   "kernel_us": 47.296,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    47.168,
+    47.296
+   ]
+  },
+  {
+   "device": 6,
+   "node": 78,
+   "name": "compute einsum9 @6",
+   "s1_us": 176.8479943275453,
+   "kernel_us": 173.31,
+   "memcpy_us": 0.0,
+   "memset_us": 1.1520000000000001,
+   "all_iterations_us": [
+    174.494,
+    174.46200000000002
+   ]
+  },
+  {
+   "device": 6,
+   "node": 86,
+   "name": "compute einsum10 @6",
+   "s1_us": 44.21199858188633,
+   "kernel_us": 43.616,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    43.552,
+    43.616
+   ]
+  },
+  {
+   "device": 6,
+   "node": 94,
+   "name": "compute einsum11 @6",
+   "s1_us": 44.21199858188633,
+   "kernel_us": 43.615,
+   "memcpy_us": 5.6000000000000005,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    51.007,
+    49.215
+   ]
+  },
+  {
+   "device": 6,
+   "node": 102,
+   "name": "compute elementwise12 @6",
+   "s1_us": 25.527399163063315,
+   "kernel_us": 51.456,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    51.584,
+    51.456
+   ]
+  },
+  {
+   "device": 6,
+   "node": 110,
+   "name": "compute elementwise13 @6",
+   "s1_us": 19.487158248299068,
+   "kernel_us": 60.863,
+   "memcpy_us": 8.736,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    70.175,
+    69.599
+   ]
+  },
+  {
+   "device": 6,
+   "node": 118,
+   "name": "compute elementwise14 @6",
+   "s1_us": 19.487158248299068,
+   "kernel_us": 62.847,
+   "memcpy_us": 8.512,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    71.583,
+    71.359
+   ]
+  },
+  {
+   "device": 6,
+   "node": 126,
+   "name": "compute elementwise15 @6",
+   "s1_us": 13.77360224723818,
+   "kernel_us": 33.567,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    35.136,
+    33.567
+   ]
+  },
+  {
+   "device": 6,
+   "node": 134,
+   "name": "compute elementwise16 @6",
+   "s1_us": 25.163557794358987,
+   "kernel_us": 74.304,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    75.615,
+    74.304
+   ]
+  },
+  {
+   "device": 6,
+   "node": 142,
+   "name": "compute elementwise17 @6",
+   "s1_us": 25.527399163063315,
+   "kernel_us": 47.2,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    47.743,
+    47.2
+   ]
+  },
+  {
+   "device": 6,
+   "node": 150,
+   "name": "compute elementwise18 @6",
+   "s1_us": 36.70299798250197,
+   "kernel_us": 33.151,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    33.792,
+    33.151
+   ]
+  },
+  {
+   "device": 6,
+   "node": 158,
+   "name": "compute elementwise19 @6",
+   "s1_us": 8.402098637882142,
+   "kernel_us": 14.975,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    15.168000000000001,
+    14.975
+   ]
+  },
+  {
+   "device": 6,
+   "node": 166,
+   "name": "compute elementwise20 @6",
+   "s1_us": 6.593599915504447,
+   "kernel_us": 12.607000000000001,
+   "memcpy_us": 2.72,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    15.040000000000001,
+    15.327
+   ]
+  },
+  {
+   "device": 6,
+   "node": 174,
+   "name": "compute elementwise21 @6",
+   "s1_us": 6.593599915504447,
+   "kernel_us": 13.504,
+   "memcpy_us": 2.656,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    16.448,
+    16.16
+   ]
+  },
+  {
+   "device": 6,
+   "node": 182,
+   "name": "compute elementwise22 @6",
+   "s1_us": 5.176803469657896,
+   "kernel_us": 10.432,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    10.496,
+    10.432
+   ]
+  },
+  {
+   "device": 6,
+   "node": 190,
+   "name": "compute elementwise23 @6",
+   "s1_us": 8.025595545768732,
+   "kernel_us": 16.768,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    16.895,
+    16.768
+   ]
+  },
+  {
+   "device": 6,
+   "node": 198,
+   "name": "compute elementwise24 @6",
+   "s1_us": 8.402098637882142,
+   "kernel_us": 13.664,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    14.016,
+    13.664
+   ]
+  },
+  {
+   "device": 6,
+   "node": 206,
+   "name": "compute elementwise25 @6",
+   "s1_us": 10.950401425361626,
+   "kernel_us": 21.568,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    21.248,
+    21.568
+   ]
+  },
+  {
+   "device": 6,
+   "node": 214,
+   "name": "compute attention26 @6",
+   "s1_us": 1262.2324205220748,
+   "kernel_us": 1775.729,
+   "memcpy_us": 0.0,
+   "memset_us": 25.568,
+   "all_iterations_us": [
+    1805.296,
+    1801.297
+   ]
+  },
+  {
+   "device": 6,
+   "node": 221,
+   "name": "merge E_000033_23ac967bde @6",
+   "s1_us": 0.0,
+   "kernel_us": 35.296,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    35.328,
+    35.296
+   ]
+  },
+  {
+   "device": 6,
+   "node": 229,
+   "name": "compute einsum27 @6",
+   "s1_us": 176.8479943275453,
+   "kernel_us": 217.054,
+   "memcpy_us": 18.176000000000002,
+   "memset_us": 0.736,
+   "all_iterations_us": [
+    237.118,
+    235.966
+   ]
+  },
+  {
+   "device": 6,
+   "node": 237,
+   "name": "compute elementwise28 @6",
+   "s1_us": 36.70299798250197,
+   "kernel_us": 34.528,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    34.912,
+    34.528
+   ]
+  },
+  {
+   "device": 6,
+   "node": 245,
+   "name": "ce X0 ->6",
+   "s1_us": 97.38678249461526,
+   "kernel_us": 0.0,
+   "memcpy_us": 170.047,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    355.421,
+    170.047
+   ]
+  },
+  {
+   "device": 6,
+   "node": 247,
+   "name": "nccl:all-to-all layer_input_layernorm_weight",
+   "s1_us": 13.755199313163763,
+   "kernel_us": 58.976,
+   "memcpy_us": 14.784,
+   "memset_us": 1.12,
+   "all_iterations_us": [
+    4463.771,
+    74.88
+   ]
+  },
+  {
+   "device": 6,
+   "node": 254,
+   "name": "ce layer_self_attn_q_proj_weight ->6",
+   "s1_us": 104.71230869296011,
+   "kernel_us": 0.0,
+   "memcpy_us": 140.99,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    98.559,
+    140.99
+   ]
+  },
+  {
+   "device": 6,
+   "node": 262,
+   "name": "ce layer_self_attn_k_proj_weight ->6",
+   "s1_us": 45.99571488768507,
+   "kernel_us": 0.0,
+   "memcpy_us": 38.688,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    45.248,
+    38.688
+   ]
+  },
+  {
+   "device": 6,
+   "node": 270,
+   "name": "ce layer_self_attn_v_proj_weight ->6",
+   "s1_us": 45.99571488768507,
+   "kernel_us": 0.0,
+   "memcpy_us": 38.622,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    36.351,
+    38.622
+   ]
+  },
+  {
+   "device": 6,
+   "node": 278,
+   "name": "ce cos ->6",
+   "s1_us": 10.586826398125382,
+   "kernel_us": 0.0,
+   "memcpy_us": 7.872,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    7.968,
+    7.872
+   ]
+  },
+  {
+   "device": 6,
+   "node": 286,
+   "name": "ce sin ->6",
+   "s1_us": 10.586826398125382,
+   "kernel_us": 0.0,
+   "memcpy_us": 8.352,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    8.0,
+    8.352
+   ]
+  },
+  {
+   "device": 6,
+   "node": 294,
+   "name": "ce E_000032_bc7535f15b ->6",
+   "s1_us": 115.95576413460245,
+   "kernel_us": 0.0,
+   "memcpy_us": 112.735,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    134.751,
+    112.735
+   ]
+  },
+  {
+   "device": 6,
+   "node": 302,
+   "name": "ce E_000016_9d1ba5c6be ->6",
+   "s1_us": 115.95576413460245,
+   "kernel_us": 0.0,
+   "memcpy_us": 111.711,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    129.919,
+    111.711
+   ]
+  },
+  {
+   "device": 6,
+   "node": 310,
+   "name": "ce layer_self_attn_o_proj_weight ->6",
+   "s1_us": 104.71230869296011,
+   "kernel_us": 0.0,
+   "memcpy_us": 99.10300000000001,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    95.808,
+    99.10300000000001
+   ]
+  },
+  {
+   "device": 6,
+   "node": 318,
+   "name": "ce E_000037_75497336de ->6",
+   "s1_us": 97.38678249461526,
+   "kernel_us": 0.0,
+   "memcpy_us": 160.126,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    130.815,
+    160.126
+   ]
+  },
+  {
+   "device": 7,
+   "node": 7,
+   "name": "compute elementwise0 @7",
+   "s1_us": 36.70299798250197,
+   "kernel_us": 34.656,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    34.144,
+    34.656
+   ]
+  },
+  {
+   "device": 7,
+   "node": 15,
+   "name": "compute elementwise1 @7",
+   "s1_us": 48.004269599914494,
+   "kernel_us": 47.551,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    47.328,
+    47.551
+   ]
+  },
+  {
+   "device": 7,
+   "node": 23,
+   "name": "compute rowwise2 @7",
+   "s1_us": 25.169244679693527,
+   "kernel_us": 32.704,
+   "memcpy_us": 1.184,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    34.336,
+    33.888
+   ]
+  },
+  {
+   "device": 7,
+   "node": 31,
+   "name": "compute elementwise3 @7",
+   "s1_us": 2.6919990777969383,
+   "kernel_us": 1.184,
+   "memcpy_us": 1.12,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    2.592,
+    2.3040000000000003
+   ]
+  },
+  {
+   "device": 7,
+   "node": 39,
+   "name": "compute elementwise4 @7",
+   "s1_us": 2.6919990777969383,
+   "kernel_us": 1.408,
+   "memcpy_us": 1.1520000000000001,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    2.368,
+    2.56
+   ]
+  },
+  {
+   "device": 7,
+   "node": 47,
+   "name": "compute elementwise5 @7",
+   "s1_us": 2.6919990777969383,
+   "kernel_us": 1.248,
+   "memcpy_us": 1.12,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    2.432,
+    2.368
+   ]
+  },
+  {
+   "device": 7,
+   "node": 55,
+   "name": "compute elementwise6 @7",
+   "s1_us": 48.00987748583009,
+   "kernel_us": 57.055,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    56.448,
+    57.055
+   ]
+  },
+  {
+   "device": 7,
+   "node": 63,
+   "name": "compute elementwise7 @7",
+   "s1_us": 36.70299798250197,
+   "kernel_us": 32.576,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    32.512,
+    32.576
+   ]
+  },
+  {
+   "device": 7,
+   "node": 71,
+   "name": "compute elementwise8 @7",
+   "s1_us": 25.166401244462644,
+   "kernel_us": 47.648,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    47.776,
+    47.648
+   ]
+  },
+  {
+   "device": 7,
+   "node": 79,
+   "name": "compute einsum9 @7",
+   "s1_us": 176.8479943275453,
+   "kernel_us": 173.599,
+   "memcpy_us": 0.0,
+   "memset_us": 1.1520000000000001,
+   "all_iterations_us": [
+    177.183,
+    174.751
+   ]
+  },
+  {
+   "device": 7,
+   "node": 87,
+   "name": "compute einsum10 @7",
+   "s1_us": 44.21199858188633,
+   "kernel_us": 43.103,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    43.679,
+    43.103
+   ]
+  },
+  {
+   "device": 7,
+   "node": 95,
+   "name": "compute einsum11 @7",
+   "s1_us": 44.21199858188633,
+   "kernel_us": 43.168,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    43.2,
+    43.168
+   ]
+  },
+  {
+   "device": 7,
+   "node": 103,
+   "name": "compute elementwise12 @7",
+   "s1_us": 25.527399163063315,
+   "kernel_us": 50.528,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    50.496,
+    50.528
+   ]
+  },
+  {
+   "device": 7,
+   "node": 111,
+   "name": "compute elementwise13 @7",
+   "s1_us": 19.487158248299068,
+   "kernel_us": 61.088,
+   "memcpy_us": 8.512,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    70.59100000000001,
+    69.60000000000001
+   ]
+  },
+  {
+   "device": 7,
+   "node": 119,
+   "name": "compute elementwise14 @7",
+   "s1_us": 19.487158248299068,
+   "kernel_us": 63.584,
+   "memcpy_us": 8.447000000000001,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    72.639,
+    72.031
+   ]
+  },
+  {
+   "device": 7,
+   "node": 127,
+   "name": "compute elementwise15 @7",
+   "s1_us": 13.77360224723818,
+   "kernel_us": 35.808,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    35.072,
+    35.808
+   ]
+  },
+  {
+   "device": 7,
+   "node": 135,
+   "name": "compute elementwise16 @7",
+   "s1_us": 25.163557794358987,
+   "kernel_us": 74.752,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    74.943,
+    74.752
+   ]
+  },
+  {
+   "device": 7,
+   "node": 143,
+   "name": "compute elementwise17 @7",
+   "s1_us": 25.527399163063315,
+   "kernel_us": 47.488,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    47.552,
+    47.488
+   ]
+  },
+  {
+   "device": 7,
+   "node": 151,
+   "name": "compute elementwise18 @7",
+   "s1_us": 36.70299798250197,
+   "kernel_us": 33.92,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    34.336,
+    33.92
+   ]
+  },
+  {
+   "device": 7,
+   "node": 159,
+   "name": "compute elementwise19 @7",
+   "s1_us": 8.402098637882142,
+   "kernel_us": 15.200000000000001,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    15.168000000000001,
+    15.200000000000001
+   ]
+  },
+  {
+   "device": 7,
+   "node": 167,
+   "name": "compute elementwise20 @7",
+   "s1_us": 6.593599915504447,
+   "kernel_us": 12.415000000000001,
+   "memcpy_us": 2.72,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    15.36,
+    15.135
+   ]
+  },
+  {
+   "device": 7,
+   "node": 175,
+   "name": "compute elementwise21 @7",
+   "s1_us": 6.593599915504447,
+   "kernel_us": 14.432,
+   "memcpy_us": 2.72,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    16.32,
+    17.152
+   ]
+  },
+  {
+   "device": 7,
+   "node": 183,
+   "name": "compute elementwise22 @7",
+   "s1_us": 5.176803469657896,
+   "kernel_us": 10.208,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    10.048,
+    10.208
+   ]
+  },
+  {
+   "device": 7,
+   "node": 191,
+   "name": "compute elementwise23 @7",
+   "s1_us": 8.025595545768732,
+   "kernel_us": 16.896,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    16.448,
+    16.896
+   ]
+  },
+  {
+   "device": 7,
+   "node": 199,
+   "name": "compute elementwise24 @7",
+   "s1_us": 8.402098637882142,
+   "kernel_us": 13.504,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    13.504,
+    13.504
+   ]
+  },
+  {
+   "device": 7,
+   "node": 207,
+   "name": "compute elementwise25 @7",
+   "s1_us": 10.950401425361626,
+   "kernel_us": 15.967,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    16.224,
+    15.967
+   ]
+  },
+  {
+   "device": 7,
+   "node": 215,
+   "name": "compute attention26 @7",
+   "s1_us": 1260.578340518575,
+   "kernel_us": 1771.288,
+   "memcpy_us": 0.0,
+   "memset_us": 27.424,
+   "all_iterations_us": [
+    1795.768,
+    1798.712
+   ]
+  },
+  {
+   "device": 7,
+   "node": 222,
+   "name": "merge E_000033_23ac967bde @7",
+   "s1_us": 0.0,
+   "kernel_us": 36.160000000000004,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    35.808,
+    36.160000000000004
+   ]
+  },
+  {
+   "device": 7,
+   "node": 230,
+   "name": "compute einsum27 @7",
+   "s1_us": 176.8479943275453,
+   "kernel_us": 218.815,
+   "memcpy_us": 18.912,
+   "memset_us": 0.736,
+   "all_iterations_us": [
+    236.83100000000002,
+    238.463
+   ]
+  },
+  {
+   "device": 7,
+   "node": 238,
+   "name": "compute elementwise28 @7",
+   "s1_us": 36.70299798250197,
+   "kernel_us": 34.783,
+   "memcpy_us": 0.0,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    35.808,
+    34.783
+   ]
+  },
+  {
+   "device": 7,
+   "node": 246,
+   "name": "ce X0 ->7",
+   "s1_us": 97.38678249461526,
+   "kernel_us": 0.0,
+   "memcpy_us": 175.711,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    187.36,
+    175.711
+   ]
+  },
+  {
+   "device": 7,
+   "node": 247,
+   "name": "nccl:all-to-all layer_input_layernorm_weight",
+   "s1_us": 13.755199313163763,
+   "kernel_us": 80.32000000000001,
+   "memcpy_us": 15.264000000000001,
+   "memset_us": 1.184,
+   "all_iterations_us": [
+    4204.237,
+    96.768
+   ]
+  },
+  {
+   "device": 7,
+   "node": 255,
+   "name": "ce layer_self_attn_q_proj_weight ->7",
+   "s1_us": 104.71230869296011,
+   "kernel_us": 0.0,
+   "memcpy_us": 98.398,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    99.038,
+    98.398
+   ]
+  },
+  {
+   "device": 7,
+   "node": 263,
+   "name": "ce layer_self_attn_k_proj_weight ->7",
+   "s1_us": 45.99571488768507,
+   "kernel_us": 0.0,
+   "memcpy_us": 39.456,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    45.6,
+    39.456
+   ]
+  },
+  {
+   "device": 7,
+   "node": 271,
+   "name": "ce layer_self_attn_v_proj_weight ->7",
+   "s1_us": 45.99571488768507,
+   "kernel_us": 0.0,
+   "memcpy_us": 39.072,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    41.216,
+    39.072
+   ]
+  },
+  {
+   "device": 7,
+   "node": 279,
+   "name": "ce cos ->7",
+   "s1_us": 10.586826398125382,
+   "kernel_us": 0.0,
+   "memcpy_us": 8.192,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    8.064,
+    8.192
+   ]
+  },
+  {
+   "device": 7,
+   "node": 287,
+   "name": "ce sin ->7",
+   "s1_us": 10.586826398125382,
+   "kernel_us": 0.0,
+   "memcpy_us": 8.032,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    8.096,
+    8.032
+   ]
+  },
+  {
+   "device": 7,
+   "node": 295,
+   "name": "ce E_000032_bc7535f15b ->7",
+   "s1_us": 104.71230869296011,
+   "kernel_us": 0.0,
+   "memcpy_us": 114.97500000000001,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    131.519,
+    114.97500000000001
+   ]
+  },
+  {
+   "device": 7,
+   "node": 303,
+   "name": "ce E_000016_9d1ba5c6be ->7",
+   "s1_us": 104.71230869296011,
+   "kernel_us": 0.0,
+   "memcpy_us": 128.287,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    136.447,
+    128.287
+   ]
+  },
+  {
+   "device": 7,
+   "node": 311,
+   "name": "ce layer_self_attn_o_proj_weight ->7",
+   "s1_us": 104.71230869296011,
+   "kernel_us": 0.0,
+   "memcpy_us": 97.152,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    95.743,
+    97.152
+   ]
+  },
+  {
+   "device": 7,
+   "node": 319,
+   "name": "ce E_000037_75497336de ->7",
+   "s1_us": 97.38678249461526,
+   "kernel_us": 0.0,
+   "memcpy_us": 90.303,
+   "memset_us": 0.0,
+   "all_iterations_us": [
+    91.199,
+    90.303
+   ]
+  }
+ ]
+}

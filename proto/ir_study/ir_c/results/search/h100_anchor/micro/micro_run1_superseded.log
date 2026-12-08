@@ -1,0 +1,97 @@
+date: 2026-12-08T23:30:48Z
+host: ip-172-31-60-147
+--- version (local worktree, recorded before the sync):
+date: 2026-12-08T23:18:29Z
+git rev-parse HEAD: c08db05a7f7f32b78537b9f4da6ced67a3857d41
+branch: prototype/ir-c-search
+git status --short:
+?? proto/ir_study/h100_anchor/
+?? proto/ir_study/ir_c/results/search/h100_anchor/
+git diff --stat HEAD (tracked files):
+--- sha256 on this machine:
+458b9738787123a76c18d66cd809e2f506a4ae8d12682d1fa56482b0baf88604  proto/ir_study/h100_anchor/execute.py
+10031aa8e0f37b1fcd360b55e1d7ec3c4accb2c7d881700361d23cefa78ab839  proto/ir_study/h100_anchor/micro.py
+37202cdb92aa11be7ae32d9a6736bc458d7675cbcf071204baf6af30b82092ff  proto/ir_study/h100_anchor/nsys_split.py
+25fdab354408535fc99ad0b7d2ce36802630458df50da7c7fe6fdf81dcc6a70c  proto/ir_study/h100_anchor/plans.py
+9c52d1fdf26b3e8144fd0d4549fb04f8142642140b4a2b0c5594b7131b47153f  proto/ir_study/h100_anchor/run.sh
+d6e54957ad8a0db3292162fb57297764eb396f3c3f19815f07399a1b4ab3914b  proto/ir_study/common/cost.py
+93d5c249da393f955d94dd447e24af4041cd088dc4f2a6583d06d708bf491328  proto/ir_study/common/plan.py
+373680fa3a427c51c83e1afeffdf0f4c0b64fa96cb123a84abc8ff07a63239d2  proto/ir_study/common/builders.py
+3d9c7abd5c85586dc32b8f68f5cafb83250ac4efca1393a734a520f40300639b  proto/ir_study/common/cases.py
+128bf0349a040088a57df6f0247ad3eaa3d60aec3180fd3b9c48f49b9b4ff70f  proto/ir_study/common/catalog.py
+7add9a2c08e6753973f662aaf260f5d3edeb4f9e54f40621badedbd8a9a13f85  proto/ir_study/ir_c/lower.py
+2a7150090364900d79f57d1c019b730d2c37070c2058109f3d378cc4c40cc92f  proto/ir_study/ir_c/ir.py
+867b7983a2369472d1e89fcef52e10fe1f737d51ef2764e728a3f847e9c3c3ef  proto/ir_study/ir_c/programs.py
+840110ab0c5a46b3c1a5950ed9e9efccdef896d1d57979a99582544a7c65e910  proto/ir_study/ir_c/space.py
+8f3aa592b26ee410cfad3d976429e005609de8877c621a1683e4a5be2c0e3857  autokernel/runtime/lib.py
+5014c42f2d647523152647384752813ff4b60c5a703099a51eb567153c870c1e  autokernel/runtime/merge.py
+9c03f4bb202bfb061db42be8db6203cb939f768ed93ce95ecb967320f674471f  autokernel/runtime/sync.py
+fe1c47571b79d87fe0cc63a5146c4220a863d88a87602b561989ccd7f4c5989c  autokernel/runtime/symm.py
+bda478d86934f94dde3bce7ffa82620f3365ab3eeef3324a9cb29b8206337116  autokernel/runtime/harness.py
+db8cfa2f8d74526bb26af8cc0b46fca6bc479a109bf5826be5a9ec329506c2ef  autokernel/runtime/dispatch.py
+62709e3eb535294b3ca468ff77838611e3cfc3760b1fd03c55cd93bcceec03e1  autokernel/runtime/nccl_env.py
+2acff4c515366cd6365b709da7578cc0b1bfcfff080179e8b9e44ac20db3a580  autokernel/price/leaf.py
+ecbeac65d25a677a62bd3b4f24c0d4685ba41708981b0b324592ea30a5dc03f5  autokernel/price/transfer.py
+7608c04d909fd135a90377d2fe62a25ffb4363692e0730acd1e5fb617274f984  autokernel/price/steps.py
+4c187fef96ed3ef480466dd59ead1832d95a7d2dbbd6b4ff9d77ed2680e67876  autokernel/price/serial.py
+7e2aa042dcf8d72bb8a8aec6390d3a641b3a46bfddc93697a1698791b90596bd  autokernel/data/machines/h100x8.json
+6c891f8d2d8e4f0b1b8284f4a23fe1eb6f6a3d8d4c6da6d3c3f9429588b1d75f  autokernel/data/subgroups/h100x8.jsonl
+--- env:
+AK_MACHINE=h100x8
+PYTHONHASHSEED=0
+python: /home/ubuntu/ak_env/bin/python 3.12.3
+torch 2.15.0+cu132 cuda 13.2 cudnn 92600 nccl (2, 30, 7)
+0, NVIDIA H100 80GB HBM3, 620.70.10, 1980 MHz, 0 MiB, 0 %
+1, NVIDIA H100 80GB HBM3, 620.70.10, 1980 MHz, 0 MiB, 0 %
+2, NVIDIA H100 80GB HBM3, 620.70.10, 1980 MHz, 0 MiB, 0 %
+3, NVIDIA H100 80GB HBM3, 620.70.10, 1980 MHz, 0 MiB, 0 %
+4, NVIDIA H100 80GB HBM3, 620.70.10, 1980 MHz, 0 MiB, 0 %
+5, NVIDIA H100 80GB HBM3, 620.70.10, 1980 MHz, 0 MiB, 0 %
+6, NVIDIA H100 80GB HBM3, 620.70.10, 1980 MHz, 0 MiB, 0 %
+7, NVIDIA H100 80GB HBM3, 620.70.10, 1980 MHz, 0 MiB, 0 %
+--- command: torchrun --nproc_per_node=8 -m proto.ir_study.h100_anchor.micro proto/ir_study/ir_c/results/search/h100_anchor/micro/micro.json proto/ir_study/ir_c/results/search/h100_anchor/plans/a_d3_winner.json proto/ir_study/ir_c/results/search/h100_anchor/plans/b_cp3c_k_rope_after_a2a.json proto/ir_study/ir_c/results/search/h100_anchor/plans/c_head_chunked_ulysses.json proto/ir_study/ir_c/results/search/h100_anchor/plans/d_ulysses.json proto/ir_study/ir_c/results/search/h100_anchor/plans/e_agkv_zigzag.json proto/ir_study/ir_c/results/search/h100_anchor/plans/f_ring_zigzag.json proto/ir_study/ir_c/results/search/h100_anchor/plans/g_mercury.json
+---
+W1208 23:30:53.937000 27156 torch/distributed/run.py:982] 
+W1208 23:30:53.937000 27156 torch/distributed/run.py:982] *****************************************
+W1208 23:30:53.937000 27156 torch/distributed/run.py:982] Setting OMP_NUM_THREADS environment variable for each process to be 1 in default, to avoid your system being overloaded, please further tune the variable for optimal performance in your application as needed. 
+W1208 23:30:53.937000 27156 torch/distributed/run.py:982] *****************************************
+/home/ubuntu/ak/autokernel/runtime/symm.py:67: FutureWarning: `enable_symm_mem_for_group` is deprecated. There is no need to call this function anymore.
+  sm.enable_symm_mem_for_group(group_name)
+/home/ubuntu/ak/autokernel/runtime/symm.py:67: FutureWarning: `enable_symm_mem_for_group` is deprecated. There is no need to call this function anymore.
+  sm.enable_symm_mem_for_group(group_name)
+/home/ubuntu/ak/autokernel/runtime/symm.py:67: FutureWarning: `enable_symm_mem_for_group` is deprecated. There is no need to call this function anymore.
+  sm.enable_symm_mem_for_group(group_name)
+/home/ubuntu/ak/autokernel/runtime/symm.py:67: FutureWarning: `enable_symm_mem_for_group` is deprecated. There is no need to call this function anymore.
+  sm.enable_symm_mem_for_group(group_name)
+/home/ubuntu/ak/autokernel/runtime/symm.py:67: FutureWarning: `enable_symm_mem_for_group` is deprecated. There is no need to call this function anymore.
+  sm.enable_symm_mem_for_group(group_name)
+/home/ubuntu/ak/autokernel/runtime/symm.py:67: FutureWarning: `enable_symm_mem_for_group` is deprecated. There is no need to call this function anymore.
+  sm.enable_symm_mem_for_group(group_name)
+/home/ubuntu/ak/autokernel/runtime/symm.py:67: FutureWarning: `enable_symm_mem_for_group` is deprecated. There is no need to call this function anymore.
+  sm.enable_symm_mem_for_group(group_name)
+/home/ubuntu/ak/autokernel/runtime/symm.py:67: FutureWarning: `enable_symm_mem_for_group` is deprecated. There is no need to call this function anymore.
+  sm.enable_symm_mem_for_group(group_name)
+/home/ubuntu/ak_env/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+/home/ubuntu/ak_env/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+/home/ubuntu/ak_env/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+/home/ubuntu/ak_env/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+/home/ubuntu/ak_env/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+/home/ubuntu/ak_env/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+/home/ubuntu/ak_env/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+/home/ubuntu/ak_env/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+attention: 2 s
+[{"plan": "a", "task": 752, "device": 0, "q_heads": 2, "kv_heads": 1, "pieces": [[32768, 32768, true]], "cuts_sequence": false, "partial": false, "leaf_ms": 0.9559935569763184, "cudnn_pieces_ms": [0.9646080017089844], "fa3_pieces_ms": [0.691487979888916], "s1_block_ms": 0.6331961947487962, "s1_pieces_ms": [0.6164785909461152]}, {"plan": "d", "task": 600, "device": 0, "q_heads": 4, "kv_heads": 1, "pieces": [[32768, 32768, true]], "cuts_sequence": false, "partial": false, "leaf_ms": 1.711782455444336, "cudnn_pieces_ms": [1.7453760147094726], "fa3_pieces_ms": [1.417683219909668], "s1_block_ms": 1.259751300516825, "s1_pieces_ms": [1.2321301418904806]}, {"plan": "e", "task": 586, "device": 0, "q_heads": 32, "kv_heads": 8, "pieces": [[2048, 2048, true], [2048, 30720, false], [2048, 2048, true]], "cuts_sequence": true, "partial": false, "leaf_ms": 1.6984703063964843, "cudnn_pieces_ms": [0.0821183979511261, 1.4568384170532227, 0.09096320271492005], "fa3_pieces_ms": [0.06042240262031555, 1.3518336296081543, 0.065830397605896], "s1_block_ms": 1.261405380520325, "s1_pieces_ms": [0.039322875330414404, 1.1551384712331516, 0.039322875330414404]}, {"plan": "f", "task": 474, "device": 0, "q_heads": 32, "kv_heads": 8, "pieces": [[2048, 2048, true], [2048, 2048, false], [2048, 2048, true]], "cuts_sequence": true, "partial": true, "leaf_ms": 0.3755584001541138, "cudnn_pieces_ms": [0.08232319951057435, 0.1098688006401062, 0.08267520070075988], "fa3_pieces_ms": [0.06088320016860962, 0.09933440089225769, 0.06093440055847168], "s1_block_ms": 0.2772938481389688, "s1_pieces_ms": [0.039322875330414404, 0.07778113541717677, 0.039322875330414404]}, {"plan": "f", "task": 498, "device": 0, "q_heads": 32, "kv_heads": 8, "pieces": [[2048, 4096, false]], "cuts_sequence": true, "partial": true, "leaf_ms": 0.2517888069152832, "cudnn_pieces_ms": [0.20517120361328126], "fa3_pieces_ms": [0.18707200288772582], "s1_block_ms": 0.20241028581768025, "s1_pieces_ms": [0.15473523083260354]}, {"plan": "g", "task": 544, "device": 0, "q_heads": 8, "kv_heads": 2, "pieces": [[16384, 16384, true]], "cuts_sequence": true, "partial": true, "leaf_ms": 0.9546496391296386, "cudnn_pieces_ms": [0.9032256126403808], "fa3_pieces_ms": [0.7017407894134522], "s1_block_ms": 0.6441185371934107, "s1_pieces_ms": [0.6164973785670662]}, {"plan": "g", "task": 560, "device": 0, "q_heads": 8, "kv_heads": 2, "pieces": [[16384, 16384, false]], "cuts_sequence": true, "partial": true, "leaf_ms": 1.563468837738037, "cudnn_pieces_ms": [1.5594816207885742], "fa3_pieces_ms": [1.4376768112182616], "s1_block_ms": 1.2971597267802415, "s1_pieces_ms": [1.2320925666485785]}, {"plan": "e", "task": 587, "device": 1, "q_heads": 32, "kv_heads": 8, "pieces": [[2048, 2048, false], [2048, 2048, true], [2048, 28672, false], [2048, 2048, true]], "cuts_sequence": true, "partial": true, "leaf_ms": 1.6935359954833984, "cudnn_pieces_ms": [0.10871679782867431, 0.08112639784812928, 1.3805248260498046, 0.0906495988368988], "fa3_pieces_ms": [0.0992
+ce_groups: 3 s
+[{"plan": "a", "group": 1, "tensor": "layer_self_attn_q_proj_weight", "step": 0, "kind": "all-gather", "moves": 28, "bytes_per_move": [2097152], "s1_ce_ms": 0.037381590110492795, "table_sum_ms": 0.037381590110492795, "measured_ms": 0.08711679875850677, "plan_order_ms": 0.09905279576778411, "contiguous_same_bytes_ms": 0.08530559837818145, "ce_ops_per_rank": [3, 3, 3, 3, 4, 4, 4, 4], "ce_2d_ops_per_rank": [0, 0, 0, 0, 0, 0, 0, 0]}, {"plan": "a", "group": 2, "tensor": "layer_self_attn_q_proj_weight", "step": 1, "kind": "all-gather", "moves": 28, "bytes_per_move": [2097152], "s1_ce_ms": 0.037381590110492795, "table_sum_ms": 0.037381590110492795, "measured_ms": 0.08787840083241462, "plan_order_ms": 0.10793599560856819, "contiguous_same_bytes_ms": 0.08815360143780708, "ce_ops_per_rank": [3, 3, 3, 3, 4, 4, 4, 4], "ce_2d_ops_per_rank": [0, 0, 0, 0, 0, 0, 0, 0]}, {"plan": "a", "group": 3, "tensor": "layer_self_attn_q_proj_weight", "step": 2, "kind": "all-gather", "moves": 28, "bytes_per_move": [2097152], "s1_ce_ms": 0.037381590110492795, "table_sum_ms": 0.037381590110492795, "measured_ms": 0.09002880081534385, "plan_order_ms": 0.10110079869627953, "contiguous_same_bytes_ms": 0.08505599722266197, "ce_ops_per_rank": [4, 4, 4, 4, 3, 3, 3, 3], "ce_2d_ops_per_rank": [0, 0, 0, 0, 0, 0, 0, 0]}, {"plan": "a", "group": 4, "tensor": "layer_self_attn_q_proj_weight", "step": 3, "kind": "all-gather", "moves": 28, "bytes_per_move": [2097152], "s1_ce_ms": 0.037381590110492795, "table_sum_ms": 0.037381590110492795, "measured_ms": 0.08995199874043465, "plan_order_ms": 0.10806400254368782, "contiguous_same_bytes_ms": 0.08984959796071053, "ce_ops_per_rank": [4, 4, 4, 4, 3, 3, 3, 3], "ce_2d_ops_per_rank": [0, 0, 0, 0, 0, 0, 0, 0]}, {"plan": "a", "group": 5, "tensor": "layer_self_attn_k_proj_weight", "step": 0, "kind": "all-gather", "moves": 28, "bytes_per_move": [1048576], "s1_ce_ms": 0.02628326565010576, "table_sum_ms": 0.02628326565010576, "measured_ms": 0.045702402293682096, "plan_order_ms": 0.051065598428249356, "contiguous_same_bytes_ms": 0.046137599647045134, "ce_ops_per_rank": [3, 3, 3, 3, 4, 4, 4, 4], "ce_2d_ops_per_rank": [0, 0, 0, 0, 0, 0, 0, 0]}, {"plan": "a", "group": 6, "tensor": "layer_self_attn_k_proj_weight", "step": 1, "kind": "all-gather", "moves": 28, "bytes_per_move": [1048576], "s1_ce_ms": 0.02628326565010576, "table_sum_ms": 0.02628326565010576, "measured_ms": 0.04677119851112366, "plan_order_ms": 0.052256000041961674, "contiguous_same_bytes_ms": 0.04586880207061768, "ce_ops_per_rank": [4, 4, 4, 4, 3, 3, 3, 3], "ce_2d_ops_per_rank": [0, 0, 0, 0, 0, 0, 0, 0]}, {"plan": "a", "group": 7, "tensor": "layer_self_attn_v_proj_weight", "step": 0, "kind": "all-gather", "moves": 28, "bytes_per_move": [1048576], "s1_ce_ms": 0.02628326565010576, "table_sum_ms": 0.02628326565010576, "measured_ms": 0.04595840200781822, "plan_order_ms": 0.049926402419805525, "contiguous_same_bytes_ms": 0.04622079953551292, "ce_ops_per_rank": [3, 3, 3, 3, 4, 4, 4, 4], "ce_2d_ops_per_ran
+nccl: 8 s
+[{"kind": "all-gather", "bytes": 8192, "measured_ms": 0.013382400572299957, "s1_table_ms": 0.014957439899444577, "timer": "graph"}, {"kind": "all-gather", "bytes": 8388608, "measured_ms": 0.04746879935264588, "s1_table_ms": 0.04786559939384457, "timer": "graph"}, {"kind": "all-gather", "bytes": 16777216, "measured_ms": 0.06878079771995545, "s1_table_ms": 0.07064319849014285, "timer": "graph"}, {"kind": "all-gather", "bytes": 33554432, "measured_ms": 0.12969599962234496, "s1_table_ms": 0.13081599473953237, "timer": "graph"}, {"kind": "all-gather", "bytes": 67108864, "measured_ms": 0.21210238933563233, "s1_table_ms": 0.2118848085403444, "timer": "graph"}, {"kind": "all-to-all", "bytes": 8192, "measured_ms": 0.009548799693584442, "s1_table_ms": 0.011081600189208993, "timer": "graph"}, {"kind": "all-to-all", "bytes": 8388608, "measured_ms": 0.04373759925365448, "s1_table_ms": 0.04567680060863498, "timer": "graph"}, {"kind": "all-to-all", "bytes": 16777216, "measured_ms": 0.0756608009338379, "s1_table_ms": 0.0769984006881714, "timer": "graph"}, {"kind": "all-to-all", "bytes": 33554432, "measured_ms": 0.12696319818496704, "s1_table_ms": 0.12766720056533806, "timer": "graph"}, {"kind": "all-to-all", "bytes": 67108864, "measured_ms": 0.21755518913269042, "s1_table_ms": 0.21781759262084943, "timer": "graph"}, {"kind": "rotation", "bytes": 8388608, "measured_ms": 0.1384703993797302, "s1_table_ms": 0.050510874619864046, "timer": "eager"}]
+concurrency: 2 s
+{"gemm_ms": 0.17834399938583373, "nccl_all_to_all": {"solo_ms": 0.1353119969367981, "gemm_slowdown": 1.2261157806793441, "interferer_slowdown": 1.1788814226459772, "s1_convention": "serialized on the compute stream"}, "ce_pulls": {"solo_ms": 0.5767295837402344, "gemm_slowdown": 1.0222042876816466, "interferer_slowdown": 0.313031277821653, "s1_convention": "fully parallel (no slowdown)"}}
