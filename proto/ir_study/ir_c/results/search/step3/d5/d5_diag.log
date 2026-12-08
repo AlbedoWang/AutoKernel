@@ -1,0 +1,314 @@
+date: 2026-12-08T23:14:27+00:00
+host: yuke-team
+python: Python 3.11.14
+gurobipy: (13, 0, 3)
+worktree HEAD: f3b179b (prototype/ir-c-search) + uncommitted files below
+sha256:
+02cd260eb20e4210c828f87c02439131326373453403b615c4e481655e260d06  proto/ir_study/ir_c/count.py
+f00600b6331701decbd719b192f32c81cb867cfe38e380db24bbde4429346a25  proto/ir_study/ir_c/experts.py
+26177addea76c4bd6a032ee74f35077cb2b75268c91fcd74df7886bc20428c2a  proto/ir_study/ir_c/factored.py
+2a7150090364900d79f57d1c019b730d2c37070c2058109f3d378cc4c40cc92f  proto/ir_study/ir_c/ir.py
+7add9a2c08e6753973f662aaf260f5d3edeb4f9e54f40621badedbd8a9a13f85  proto/ir_study/ir_c/lower.py
+9eccd30ec621a792c031050789274deb08307e553c33d2be92b699465a10c319  proto/ir_study/ir_c/milp.py
+b1c3312e1bffa5ab250ffb08aae6832cdd8854eaf24c7600f076098ad915b12e  proto/ir_study/ir_c/price.py
+867b7983a2369472d1e89fcef52e10fe1f737d51ef2764e728a3f847e9c3c3ef  proto/ir_study/ir_c/programs.py
+42a28e4bc826af2de54ec7486d64d1aba712b176c6a31122fd56c91e1138bc24  proto/ir_study/ir_c/search.py
+840110ab0c5a46b3c1a5950ed9e9efccdef896d1d57979a99582544a7c65e910  proto/ir_study/ir_c/space.py
+5f595cbbc2620a89bf8d1ebae7a6c8febdb8a9f9922a197331f55d03d1c2ac2d  proto/ir_study/ir_c/test_egraph_v2.py
+7ead5f0fcb865ea35504ba6694d3c879680f9aebc56c955bf184869b3acc834b  proto/ir_study/ir_c/test_ir_c.py
+e03fc8254ebaeeb7aae39b1ee8079efb524c7ea29c29078d7d2063e1a9838171  proto/ir_study/ir_c/test_search.py
+046d16bffb2ccf01658d28340eb2cbdfb9bc4ddd16f8c8141530cb4ece68d3ab  proto/ir_study/ir_c/results/search/step3/a_rank.py
+1b5d35f85ba67c2b6ba714ad6ac5697e22275b2164acc8e5cbe1f9c62284d2ba  proto/ir_study/ir_c/results/search/step3/b_baseline.py
+36624956dc782235f6494bd4f34e7cf5bc27014fd7b59e102f66f2b6b4ca8b11  proto/ir_study/ir_c/results/search/step3/c_diagnose.py
+d712f46fe67a753b45d8feb8f2c4f412bbffa9df21b640fcb1d9aebb55770a61  proto/ir_study/ir_c/results/search/step3/c_experts.py
+07c8caa24ac97a6cf0008a5fb3bb7fa702e252991a33069f6ce8178c734ea2eb  proto/ir_study/ir_c/results/search/step3/d2_build.py
+17637556d2954012fbbd6755683fa9612f146c43d0ccac7c403406458a4c0e0c  proto/ir_study/ir_c/results/search/step3/d2_identity.py
+44efc04e73200ce84f7a250a2313e86fef39f20ab14de4017a5fd209d940c8f0  proto/ir_study/ir_c/results/search/step3/d2_price.py
+f5a59a7450d7f15f617bef2240827d5caa549a1d2a5f39c06917a0f798691d48  proto/ir_study/ir_c/results/search/step3/d3_solve.py
+38722e97a4109893a9f7213fa1fc3fb2529e7044eefb4ad88678936e2b48c35f  proto/ir_study/ir_c/results/search/step3/d4_solve.py
+e1f568803016ca4f6cf576b16d203964972c072993c9848c9d55302fabd70978  proto/ir_study/ir_c/results/search/step3/d5_diag.py
+42ec692e546a1216a09800bf3f4021620873f6c6a9ef0f801eee498c0e22cb94  proto/ir_study/ir_c/results/search/step3/d_estimate.py
+d6e54957ad8a0db3292162fb57297764eb396f3c3f19815f07399a1b4ab3914b  proto/ir_study/common/cost.py
+env: PYTHONPATH=$PWD:$HOME/aksolve/pylib_dit:$HOME/aksolve/pylib_titan:$HOME/aksolve/pylib_tf PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 AK_MACHINE=h100x8 OMP_NUM_THREADS=1 CUDA_VISIBLE_DEVICES=
+command: timeout 1500 /home/kaijian/ak_solve_env/bin/python -P proto/ir_study/ir_c/results/search/step3/d5_diag.py /home/kaijian/aksolve/ir-c-search/step3/d4/space_C2_8.pkl ../out/d5in/d3.json ../out/d5in/d4s.json ../out/d5in/d4n.json
+----
+Set parameter WLSAccessID
+Set parameter WLSSecret
+Set parameter LicenseID to value 2887054
+Academic license 2887054 - for non-commercial use only - registered to kw___@rice.edu
+Set parameter Threads to value 8
+
+## A d4/starts S1 rank 1: MILP 1.917 ms (search), S1 2.256 ms, critical device 1, breakdown wait comm 306.2 us, wait devices 45.2 us, CE 743.0 us
+critical path seconds per class (us): compute / merge on the critical device 213.6, (i) dependency latency 289.8, (iii) other devices 1519.4, (ii) CE queueing 232.9
+critical path, latest first (node: kind, what, devices, start-finish us, class):
+  201: compute elementwise28 [1] 2219.0-2255.7 (36.7) compute / merge on the critical device
+  193: compute einsum27 [1] 2196.9-2219.0 (22.1) compute / merge on the critical device
+  185: compute einsum27 [1] 2174.8-2196.9 (22.1) compute / merge on the critical device
+  177: compute einsum27 [1] 2152.6-2174.8 (22.1) compute / merge on the critical device
+  169: compute einsum27 [1] 2130.5-2152.6 (22.1) compute / merge on the critical device
+  161: compute einsum27 [1] 2108.4-2130.5 (22.1) compute / merge on the critical device
+  153: compute einsum27 [1] 2086.3-2108.4 (22.1) compute / merge on the critical device
+  145: compute einsum27 [1] 2064.2-2086.3 (22.1) compute / merge on the critical device
+  137: compute einsum27 [1] 2042.1-2064.2 (22.1) compute / merge on the critical device
+  338: ce E_000033_23ac967bde [1] 1922.4-2042.1 (119.7) (i) dependency latency; feeds [('einsum27', 0.002042119706770834), ('einsum27', 0.002064225706061777)] (op, start s); order (27, 716)
+  128: compute attention26 [4] 1287.6-1922.4 (634.9) (iii) other devices
+  116: compute attention26 [4] 652.7-1287.6 (634.9) (iii) other devices
+  309: ce E_000025_b83ee34f0e [4] 592.9-652.7 (59.8) (i) dependency latency; feeds [('attention26', 0.0006527479473314298)] (op, start s); order (24, 546)
+  102: compute elementwise12 [6] 555.6-592.9 (37.3) (iii) other devices
+  94: compute elementwise12 [6] 518.4-555.6 (37.3) (iii) other devices
+  70: compute einsum9 [6] 496.3-518.4 (22.1) (iii) other devices
+  62: compute einsum9 [6] 474.2-496.3 (22.1) (iii) other devices
+  54: compute einsum9 [6] 452.0-474.2 (22.1) (iii) other devices
+  46: compute einsum9 [6] 429.9-452.0 (22.1) (iii) other devices
+  238: ce layer_self_attn_q_proj_weigh [6] 414.2-429.9 (15.8) (i) dependency latency; feeds [('einsum9', 0.0004299426612444661)] (op, start s); order (13, 189)
+  303: ce E_000016_9d1ba5c6be [6] 354.3-414.2 (59.8) (ii) CE queueing; feeds [('attention26', 0.0006377890460895784), ('attention26', 0.0012726393208418747)] (op, start s); order (12, 525)
+  83: compute einsum11 [3] 310.9-354.3 (43.4) (iii) other devices
+  75: compute einsum10 [3] 267.6-310.9 (43.4) (iii) other devices
+  268: ce E_000010_e962e10dd9 [3] 173.1-267.6 (94.5) (i) dependency latency; feeds [('einsum10', 0.00026756831289989863), ('einsum11', 0.00031094471396667876)] (op, start s); order (10, 251)
+  211: ce layer_self_attn_q_proj_weigh [3] 157.3-173.1 (15.8) (ii) CE queueing; feeds [('einsum9', 0.00017306478123677304)] (op, start s); order (10, 138)
+  397: ce layer_self_attn_o_proj_weigh [3] 142.3-157.3 (15.0) (ii) CE queueing; feeds [('einsum27', 0.0021652898193202327)] (op, start s); order (7, 874)
+  390: ce layer_self_attn_o_proj_weigh [3] 127.4-142.3 (15.0) (ii) CE queueing; feeds [('einsum27', 0.0021431838200292896)] (op, start s); order (6, 859)
+  383: ce layer_self_attn_o_proj_weigh [3] 112.4-127.4 (15.0) (ii) CE queueing; feeds [('einsum27', 0.0021210778207383465)] (op, start s); order (5, 844)
+  376: ce layer_self_attn_o_proj_weigh [3] 97.4-112.4 (15.0) (ii) CE queueing; feeds [('einsum27', 0.0020989718214474034)] (op, start s); order (4, 829)
+  361: ce layer_self_attn_o_proj_weigh [3] 82.5-97.4 (15.0) (ii) CE queueing; feeds [('einsum27', 0.0020547598228655172)] (op, start s); order (2, 798)
+  354: ce layer_self_attn_o_proj_weigh [3] 67.5-82.5 (15.0) (ii) CE queueing; feeds [('einsum27', 0.002032653823574574)] (op, start s); order (1, 783)
+  347: ce layer_self_attn_o_proj_weigh [3] 52.6-67.5 (15.0) (ii) CE queueing; feeds [('einsum27', 0.002010547824283631)] (op, start s); order (0, 768)
+  284: ce layer_self_attn_v_proj_weigh [3] 26.3-52.6 (26.3) (ii) CE queueing; feeds [('einsum11', 0.00031094471396667876)] (op, start s); order (0, 302)
+  276: ce layer_self_attn_k_proj_weigh [3] 0.0-26.3 (26.3) (ii) CE queueing; feeds [('einsum10', 0.00026756831289989863)] (op, start s); order (0, 266)
+copy-engine queue of device 1: 24 launches, busy 743.0 us; in plan order (tensor, start-finish us, first consumer):
+  layer_self_attn_k_proj_weigh 0.0-26.3 order (0, 259) feeds [('einsum10', 0.00026756831289989863)]
+  layer_self_attn_v_proj_weigh 26.3-52.6 order (0, 295) feeds [('einsum11', 0.00031094471396667876)]
+  layer_self_attn_o_proj_weigh 52.6-67.5 order (0, 766) feeds [('einsum27', 0.002042119706770834)]
+  layer_self_attn_o_proj_weigh 67.5-82.5 order (2, 797) feeds [('einsum27', 0.00208633170535272)]
+  layer_self_attn_o_proj_weigh 82.5-97.4 order (3, 812) feeds [('einsum27', 0.002108437704643663)]
+  layer_self_attn_o_proj_weigh 97.4-112.4 order (4, 827) feeds [('einsum27', 0.0021305437039346063)]
+  layer_self_attn_o_proj_weigh 112.4-127.4 order (5, 842) feeds [('einsum27', 0.0021526497032255494)]
+  layer_self_attn_o_proj_weigh 127.4-142.3 order (6, 857) feeds [('einsum27', 0.0021747557025164925)]
+  layer_self_attn_o_proj_weigh 142.3-157.3 order (7, 872) feeds [('einsum27', 0.0021968617018074356)]
+  layer_self_attn_q_proj_weigh 157.3-173.1 order (10, 136) feeds [('einsum9', 0.00017306478123677304)]
+  E_000010_e962e10dd9 173.1-267.6 order (10, 249) feeds [('einsum10', 0.00026756831289989863)]
+  layer_self_attn_q_proj_weigh 267.6-283.4 order (11, 152) feeds [('einsum9', 0.0003543211150334589)]
+  layer_self_attn_q_proj_weigh 283.4-299.1 order (12, 168) feeds [('einsum9', 0.00037642711432440203)]
+  E_000014_f8349551b8 299.1-314.9 order (12, 441) feeds [('elementwise19', 0.0003985331136153452)]
+  E_000016_9d1ba5c6be 354.3-414.2 order (12, 507) feeds [('attention26', 0.0006091550473061954)]
+  layer_self_attn_q_proj_weigh 414.2-429.9 order (13, 184) feeds [('einsum9', 0.0004299426612444661)]
+  layer_self_attn_q_proj_weigh 429.9-445.7 order (14, 200) feeds [('einsum9', 0.0004520486605354092)]
+  layer_self_attn_q_proj_weigh 445.7-461.5 order (15, 216) feeds [('einsum9', 0.00047415465982635237)]
+  layer_self_attn_q_proj_weigh 461.5-477.3 order (16, 232) feeds [('einsum9', 0.0004962606591172956)]
+  E_000032_bc7535f15b 477.3-510.2 order (18, 567) feeds [('attention26', 0.0006091550473061954)]
+  E_000032_bc7535f15b 510.2-543.0 order (19, 656) feeds [('attention26', 0.0012431782820567416)]
+  E_000025_b83ee34f0e 549.3-609.2 order (24, 535) feeds [('attention26', 0.0006091550473061954)]
+  E_000025_b83ee34f0e 609.2-669.0 order (25, 624) feeds [('attention26', 0.0012431782820567416)]
+  E_000033_23ac967bde 1922.4-2042.1 order (27, 716) feeds [('einsum27', 0.002042119706770834)]
+counterfactual (CE queues in need order): S1 2.136 ms (was 2.256), wait comm 192.5 us (was 306.2), wait devices 38.9 us, critical device 1
+D4 MILP with this x fixed: status 2, T 1.917 ms; mapping notes -
+CE rows on device 1: 585, tight 3 [('ceinterval[N_8c451512c3fac5b1,N_58339041333edf12,1]', 0.0), ('ceinterval[N_58339041333edf12,N_e37dc4fd2e752ff7,1]', 0.0), ('ceinterval[N_8c451512c3fac5b1,N_e37dc4fd2e752ff7,1]', 0.0)]; smallest nonzero slacks (us): ceinterval[elementwise22,elementwise23,1] 2.5, ceinterval[elementwise23,elementwise24,1] 3.0, ceinterval[rowwise2,elementwise3,1] 4.3, ceinterval[elementwise5,elementwise6,1] 4.4
+  MILP pair of E_000010_e962e10dd9 (blocking lag, tail lag, CE busy on 1; us): [(94.5, 94.5, 94.5)]
+  MILP pair of E_000016_9d1ba5c6be (blocking lag, tail lag, CE busy on 1; us): [(44.9, 59.8, 59.8)]
+  MILP pair of E_000025_b83ee34f0e (blocking lag, tail lag, CE busy on 1; us): [(78.6, 104.8, 104.8)]
+  MILP pair of E_000033_23ac967bde (blocking lag, tail lag, CE busy on 1; us): [(0.0, 104.8, 104.8)]
+  MILP pair of layer_self_attn_k_proj_weigh (blocking lag, tail lag, CE busy on 1; us): [(19.7, 26.3, 26.3)]
+  MILP pair of layer_self_attn_o_proj_weigh (blocking lag, tail lag, CE busy on 1; us): [(104.7, 104.7, 104.7)]
+  MILP pair of layer_self_attn_q_proj_weigh (blocking lag, tail lag, CE busy on 1; us): -
+  MILP pair of layer_self_attn_v_proj_weigh (blocking lag, tail lag, CE busy on 1; us): [(19.7, 26.3, 26.3)]
+  F of the ops (us): einsum9 222, einsum10 266, einsum11 309, attention26 1704, einsum27 1880
+
+## B d4/nostart S1 rank 1: MILP 1.904 ms (search), S1 2.276 ms, critical device 2, breakdown wait comm 379.6 us, wait devices 5.5 us, CE 711.2 us
+critical path seconds per class (us): compute / merge on the critical device 322.2, (i) dependency latency 275.7, (iii) other devices 1349.0, (ii) CE queueing 329.6
+critical path, latest first (node: kind, what, devices, start-finish us, class):
+  198: compute elementwise28 [2] 2239.7-2276.4 (36.7) compute / merge on the critical device
+  190: compute einsum27 [2] 2217.6-2239.7 (22.1) compute / merge on the critical device
+  182: compute einsum27 [2] 2195.5-2217.6 (22.1) compute / merge on the critical device
+  174: compute einsum27 [2] 2173.4-2195.5 (22.1) compute / merge on the critical device
+  166: compute einsum27 [2] 2151.3-2173.4 (22.1) compute / merge on the critical device
+  158: compute einsum27 [2] 2129.2-2151.3 (22.1) compute / merge on the critical device
+  150: compute einsum27 [2] 2107.1-2129.2 (22.1) compute / merge on the critical device
+  142: compute einsum27 [2] 2085.0-2107.1 (22.1) compute / merge on the critical device
+  134: compute einsum27 [2] 2062.9-2085.0 (22.1) compute / merge on the critical device
+  351: ce E_000033_23ac967bde [2] 1958.1-2062.9 (104.8) (i) dependency latency; feeds [('einsum27', 0.0020628839443174005), ('einsum27', 0.0020849899436083436)] (op, start s); order (26, 708)
+  130: merge E_000033_23ac967bde [6] 1958.1-1958.1 (0.0) (iii) other devices
+  126: compute attention26 [6] 697.5-1958.1 (1260.6) (iii) other devices
+  330: ce E_000025_b83ee34f0e [6] 648.0-697.5 (49.5) (i) dependency latency; feeds [('attention26', 0.0006974961770648508)] (op, start s); order (24, 630)
+  106: compute elementwise12 [2] 583.5-648.0 (64.4) compute / merge on the critical device
+  295: ce E_000012_eea84b6db5 [2] 493.8-583.5 (89.8) (i) dependency latency; feeds [('elementwise12', 0.0005835438979036913)] (op, start s); order (18, 404)
+  67: compute einsum9 [3] 471.7-493.8 (22.1) (iii) other devices
+  59: compute einsum9 [3] 449.6-471.7 (22.1) (iii) other devices
+  51: compute einsum9 [3] 427.5-449.6 (22.1) (iii) other devices
+  43: compute einsum9 [3] 405.4-427.5 (22.1) (iii) other devices
+  231: ce layer_self_attn_q_proj_weigh [3] 389.6-405.4 (15.8) (i) dependency latency; feeds [('einsum9', 0.00040536649328881)] (op, start s); order (13, 186)
+  344: ce E_000016_9d1ba5c6be [3] 324.2-389.6 (65.4) (ii) CE queueing; feeds [('attention26', 0.0006881507795372275)] (op, start s); order (12, 661)
+  320: ce E_000014_f8349551b8 [3] 296.1-324.2 (28.0) (ii) CE queueing; feeds [('elementwise19', 0.00036244457464180605)] (op, start s); order (12, 553)
+  82: compute einsum10 [2] 274.0-296.1 (22.1) compute / merge on the critical device
+  18: compute einsum9 [2] 251.9-274.0 (22.1) compute / merge on the critical device
+  206: ce layer_self_attn_q_proj_weigh [2] 236.1-251.9 (15.8) (i) dependency latency; feeds [('einsum9', 0.00025191457818709033)] (op, start s); order (10, 137)
+  408: ce layer_self_attn_o_proj_weigh [2] 221.2-236.1 (15.0) (ii) CE queueing; feeds [('einsum27', 0.002217625939354002)] (op, start s); order (7, 837)
+  401: ce layer_self_attn_o_proj_weigh [2] 206.2-221.2 (15.0) (ii) CE queueing; feeds [('einsum27', 0.002195519940063059)] (op, start s); order (6, 822)
+  394: ce layer_self_attn_o_proj_weigh [2] 191.3-206.2 (15.0) (ii) CE queueing; feeds [('einsum27', 0.002173413940772116)] (op, start s); order (5, 807)
+  387: ce layer_self_attn_o_proj_weigh [2] 176.3-191.3 (15.0) (ii) CE queueing; feeds [('einsum27', 0.002151307941481173)] (op, start s); order (4, 792)
+  380: ce layer_self_attn_o_proj_weigh [2] 161.3-176.3 (15.0) (ii) CE queueing; feeds [('einsum27', 0.0021292019421902298)] (op, start s); order (3, 777)
+  365: ce layer_self_attn_o_proj_weigh [2] 146.4-161.3 (15.0) (ii) CE queueing; feeds [('einsum27', 0.0020849899436083436)] (op, start s); order (1, 746)
+  287: ce layer_self_attn_v_proj_weigh [2] 120.1-146.4 (26.3) (ii) CE queueing; feeds [('einsum11', 0.0002961265767689766)] (op, start s); order (1, 364)
+  271: ce layer_self_attn_k_proj_weigh [2] 93.8-120.1 (26.3) (ii) CE queueing; feeds [('einsum10', 0.0002740205774780335)] (op, start s); order (1, 292)
+  358: ce layer_self_attn_o_proj_weigh [2] 78.8-93.8 (15.0) (ii) CE queueing; feeds [('einsum27', 0.0020628839443174005)] (op, start s); order (0, 731)
+  311: ce sin [2] 59.1-78.8 (19.7) (ii) CE queueing; feeds [('elementwise19', 0.00036244457464180605), ('elementwise12', 0.0005835438979036913)] (op, start s); order (0, 470)
+  303: ce cos [2] 39.4-59.1 (19.7) (ii) CE queueing; feeds [('elementwise19', 0.00036244457464180605), ('elementwise12', 0.0005835438979036913)] (op, start s); order (0, 446)
+  279: ce layer_self_attn_v_proj_weigh [2] 19.7-39.4 (19.7) (ii) CE queueing; feeds [('einsum11', 0.00010410813523732172)] (op, start s); order (0, 326)
+  263: ce layer_self_attn_k_proj_weigh [2] 0.0-19.7 (19.7) (ii) CE queueing; feeds [('einsum10', 8.200213594637856e-05)] (op, start s); order (0, 254)
+copy-engine queue of device 2: 26 launches, busy 711.2 us; in plan order (tensor, start-finish us, first consumer):
+  layer_self_attn_k_proj_weigh 0.0-19.7 order (0, 254) feeds [('einsum10', 8.200213594637856e-05)]
+  layer_self_attn_v_proj_weigh 19.7-39.4 order (0, 326) feeds [('einsum11', 0.00010410813523732172)]
+  cos 39.4-59.1 order (0, 446) feeds [('elementwise19', 0.00036244457464180605)]
+  sin 59.1-78.8 order (0, 470) feeds [('elementwise19', 0.00036244457464180605)]
+  layer_self_attn_o_proj_weigh 78.8-93.8 order (0, 731) feeds [('einsum27', 0.0020628839443174005)]
+  layer_self_attn_k_proj_weigh 93.8-120.1 order (1, 292) feeds [('einsum10', 0.0002740205774780335)]
+  layer_self_attn_v_proj_weigh 120.1-146.4 order (1, 364) feeds [('einsum11', 0.0002961265767689766)]
+  layer_self_attn_o_proj_weigh 146.4-161.3 order (1, 746) feeds [('einsum27', 0.0020849899436083436)]
+  layer_self_attn_o_proj_weigh 161.3-176.3 order (3, 777) feeds [('einsum27', 0.0021292019421902298)]
+  layer_self_attn_o_proj_weigh 176.3-191.3 order (4, 792) feeds [('einsum27', 0.002151307941481173)]
+  layer_self_attn_o_proj_weigh 191.3-206.2 order (5, 807) feeds [('einsum27', 0.002173413940772116)]
+  layer_self_attn_o_proj_weigh 206.2-221.2 order (6, 822) feeds [('einsum27', 0.002195519940063059)]
+  layer_self_attn_o_proj_weigh 221.2-236.1 order (7, 837) feeds [('einsum27', 0.002217625939354002)]
+  layer_self_attn_q_proj_weigh 236.1-251.9 order (10, 137) feeds [('einsum9', 0.00025191457818709033)]
+  layer_self_attn_q_proj_weigh 251.9-267.7 order (11, 153) feeds [('einsum9', 0.00031823257605991976)]
+  layer_self_attn_q_proj_weigh 267.7-283.5 order (12, 169) feeds [('einsum9', 0.0003403385753508629)]
+  E_000014_f8349551b8 296.1-324.2 order (12, 550) feeds [('elementwise19', 0.00036244457464180605)]
+  E_000016_9d1ba5c6be 324.2-389.6 order (12, 654) feeds [('attention26', 0.0006911761190175089)]
+  layer_self_attn_q_proj_weigh 389.6-405.4 order (13, 185) feeds [('einsum9', 0.00040536649328881)]
+  layer_self_attn_q_proj_weigh 405.4-421.2 order (14, 201) feeds [('einsum9', 0.00042747249257975317)]
+  layer_self_attn_q_proj_weigh 421.2-436.9 order (15, 217) feeds [('einsum9', 0.0004495784918706963)]
+  layer_self_attn_q_proj_weigh 436.9-452.7 order (16, 233) feeds [('einsum9', 0.00047168449116163946)]
+  E_000012_eea84b6db5 493.8-583.5 order (18, 404) feeds [('elementwise12', 0.0005835438979036913)]
+  E_000032_bc7535f15b 583.5-610.6 order (18, 634) feeds [('attention26', 0.0006911761190175089)]
+  E_000025_b83ee34f0e 641.7-691.2 order (24, 626) feeds [('attention26', 0.0006911761190175089)]
+  E_000033_23ac967bde 1958.1-2062.9 order (26, 708) feeds [('einsum27', 0.0020628839443174005)]
+counterfactual (CE queues in need order): S1 2.163 ms (was 2.276), wait comm 262.8 us (was 379.6), wait devices 10.2 us, critical device 6
+D4 MILP with this x fixed: status 2, T 1.904 ms; mapping notes -
+CE rows on device 2: 585, tight 3 [('ceinterval[N_58339041333edf12,N_e37dc4fd2e752ff7,2]', 0.0), ('ceinterval[N_8c451512c3fac5b1,N_58339041333edf12,2]', 0.0), ('ceinterval[N_8c451512c3fac5b1,N_e37dc4fd2e752ff7,2]', 0.0)]; smallest nonzero slacks (us): ceinterval[elementwise22,elementwise23,2] 2.5, ceinterval[elementwise15,elementwise16,2] 3.6, ceinterval[elementwise23,elementwise24,2] 4.1, ceinterval[rowwise2,elementwise3,2] 4.3
+  MILP pair of E_000012_eea84b6db5 (blocking lag, tail lag, CE busy on 2; us): [(78.6, 78.6, 78.6)]
+  MILP pair of E_000014_f8349551b8 (blocking lag, tail lag, CE busy on 2; us): [(28.0, 28.0, 28.0)]
+  MILP pair of E_000016_9d1ba5c6be (blocking lag, tail lag, CE busy on 2; us): [(46.7, 65.4, 65.4)]
+  MILP pair of E_000025_b83ee34f0e (blocking lag, tail lag, CE busy on 2; us): [(49.5, 49.5, 49.5)]
+  MILP pair of E_000033_23ac967bde (blocking lag, tail lag, CE busy on 2; us): [(0.0, 104.8, 104.8)]
+  MILP pair of cos (blocking lag, tail lag, CE busy on 2; us): [(19.7, 19.7, 19.7)]
+  MILP pair of layer_self_attn_k_proj_weigh (blocking lag, tail lag, CE busy on 2; us): [(46.0, 46.0, 46.0)]
+  MILP pair of layer_self_attn_o_proj_weigh (blocking lag, tail lag, CE busy on 2; us): [(104.7, 104.7, 104.7)]
+  MILP pair of layer_self_attn_q_proj_weigh (blocking lag, tail lag, CE busy on 2; us): -
+  MILP pair of layer_self_attn_v_proj_weigh (blocking lag, tail lag, CE busy on 2; us): [(46.0, 46.0, 46.0)]
+  MILP pair of sin (blocking lag, tail lag, CE busy on 2; us): [(19.7, 19.7, 19.7)]
+  F of the ops (us): einsum9 222, einsum10 266, einsum11 311, attention26 1690, einsum27 1867
+
+## C D3 MILP-best: MILP 1.900 ms (search), S1 2.557 ms, critical device 1, breakdown wait comm 615.2 us, wait devices 41.9 us, CE 993.2 us
+critical path seconds per class (us): compute / merge on the critical device 213.6, (i) dependency latency 324.5, (iii) other devices 1474.6, (ii) CE queueing 544.9
+critical path, latest first (node: kind, what, devices, start-finish us, class):
+  189: compute elementwise28 [1] 2520.8-2557.5 (36.7) compute / merge on the critical device
+  181: compute einsum27 [1] 2498.7-2520.8 (22.1) compute / merge on the critical device
+  173: compute einsum27 [1] 2476.6-2498.7 (22.1) compute / merge on the critical device
+  165: compute einsum27 [1] 2454.5-2476.6 (22.1) compute / merge on the critical device
+  157: compute einsum27 [1] 2432.4-2454.5 (22.1) compute / merge on the critical device
+  149: compute einsum27 [1] 2410.3-2432.4 (22.1) compute / merge on the critical device
+  141: compute einsum27 [1] 2388.2-2410.3 (22.1) compute / merge on the critical device
+  133: compute einsum27 [1] 2366.0-2388.2 (22.1) compute / merge on the critical device
+  125: compute einsum27 [1] 2343.9-2366.0 (22.1) compute / merge on the critical device
+  358: ce E_000033_23ac967bde [1] 2239.1-2343.9 (104.8) (i) dependency latency; feeds [('einsum27', 0.0023439397732887813), ('einsum27', 0.0023660457725797244)] (op, start s); order (27, 704)
+  116: compute attention26 [4] 977.7-2239.1 (1261.4) (iii) other devices
+  337: ce E_000025_b83ee34f0e [4] 928.2-977.7 (49.5) (i) dependency latency; feeds [('attention26', 0.0009777249660344813)] (op, start s); order (25, 652)
+  101: compute elementwise12 [5] 890.2-928.2 (38.0) (iii) other devices
+  306: ce E_000012_eea84b6db5 [5] 830.4-890.2 (59.8) (i) dependency latency; feeds [('elementwise12', 0.0008902054510426864)] (op, start s); order (19, 486)
+  346: ce E_000032_bc7535f15b [5] 803.3-830.4 (27.0) (ii) CE queueing; feeds [('attention26', 0.0009665765950852155)] (op, start s); order (18, 661)
+  282: ce E_000012_eea84b6db5 [5] 773.4-803.3 (29.9) (ii) CE queueing; feeds [('elementwise12', 0.0008033404493900368)] (op, start s); order (18, 374)
+  68: compute einsum9 [4] 751.3-773.4 (22.1) (iii) other devices
+  60: compute einsum9 [4] 729.2-751.3 (22.1) (iii) other devices
+  52: compute einsum9 [4] 707.1-729.2 (22.1) (iii) other devices
+  44: compute einsum9 [4] 685.0-707.1 (22.1) (iii) other devices
+  224: ce layer_self_attn_q_proj_weigh [4] 669.2-685.0 (15.8) (i) dependency latency; feeds [('einsum9', 0.0006849986497425611)] (op, start s); order (13, 187)
+  353: ce E_000016_9d1ba5c6be [4] 609.4-669.2 (59.8) (ii) CE queueing; feeds [('attention26', 0.0009777249660344813)] (op, start s); order (12, 676)
+  83: compute einsum11 [3] 566.0-609.4 (43.4) (iii) other devices
+  75: compute einsum10 [3] 522.6-566.0 (43.4) (iii) other devices
+  256: ce E_000010_e962e10dd9 [3] 428.1-522.6 (94.5) (i) dependency latency; feeds [('einsum10', 0.0005226243013979938), ('einsum11', 0.0005660007024647738)] (op, start s); order (10, 251)
+  199: ce layer_self_attn_q_proj_weigh [3] 412.3-428.1 (15.8) (ii) CE queueing; feeds [('einsum9', 0.0004281207697348681)] (op, start s); order (10, 138)
+  424: ce layer_self_attn_o_proj_weigh [3] 375.3-412.3 (37.1) (ii) CE queueing; feeds [('einsum27', 0.002460504000690873)] (op, start s); order (7, 1198)
+  416: ce layer_self_attn_o_proj_weigh [3] 338.2-375.3 (37.1) (ii) CE queueing; feeds [('einsum27', 0.00243839800139993)] (op, start s); order (6, 1134)
+  408: ce layer_self_attn_o_proj_weigh [3] 301.2-338.2 (37.1) (ii) CE queueing; feeds [('einsum27', 0.002416292002108987)] (op, start s); order (5, 1070)
+  400: ce layer_self_attn_o_proj_weigh [3] 264.1-301.2 (37.1) (ii) CE queueing; feeds [('einsum27', 0.002394186002818044)] (op, start s); order (4, 1006)
+  392: ce layer_self_attn_o_proj_weigh [3] 227.1-264.1 (37.1) (ii) CE queueing; feeds [('einsum27', 0.002372080003527101)] (op, start s); order (3, 942)
+  384: ce layer_self_attn_o_proj_weigh [3] 190.0-227.1 (37.1) (ii) CE queueing; feeds [('einsum27', 0.0023499740042361578)] (op, start s); order (2, 878)
+  376: ce layer_self_attn_o_proj_weigh [3] 153.0-190.0 (37.1) (ii) CE queueing; feeds [('einsum27', 0.0023278680049452147)] (op, start s); order (1, 814)
+  320: ce sin [3] 139.8-153.0 (13.1) (ii) CE queueing; feeds [('elementwise19', 0.0006535891021134403), ('elementwise12', 0.0008640981788515693)] (op, start s); order (1, 515)
+  312: ce cos [3] 126.7-139.8 (13.1) (ii) CE queueing; feeds [('elementwise19', 0.0006535891021134403), ('elementwise12', 0.0008640981788515693)] (op, start s); order (1, 501)
+  368: ce layer_self_attn_o_proj_weigh [3] 89.6-126.7 (37.1) (ii) CE queueing; feeds [('einsum27', 0.0023057620056542716)] (op, start s); order (0, 750)
+  296: ce sin [3] 76.5-89.6 (13.1) (ii) CE queueing; feeds [('elementwise19', 0.0006535891021134403), ('elementwise12', 0.0007772331771989197)] (op, start s); order (0, 403)
+  288: ce cos [3] 63.3-76.5 (13.1) (ii) CE queueing; feeds [('elementwise19', 0.0006535891021134403), ('elementwise12', 0.0007772331771989197)] (op, start s); order (0, 389)
+  272: ce layer_self_attn_v_proj_weigh [3] 26.3-63.3 (37.1) (ii) CE queueing; feeds [('einsum11', 0.0005660007024647738)] (op, start s); order (0, 313)
+  264: ce layer_self_attn_k_proj_weigh [3] 0.0-26.3 (26.3) (ii) CE queueing; feeds [('einsum10', 0.0005226243013979938)] (op, start s); order (0, 266)
+copy-engine queue of device 1: 29 launches, busy 993.2 us; in plan order (tensor, start-finish us, first consumer):
+  layer_self_attn_k_proj_weigh 0.0-26.3 order (0, 259) feeds [('einsum10', 0.0005226243013979938)]
+  layer_self_attn_v_proj_weigh 26.3-63.3 order (0, 299) feeds [('einsum11', 0.0005660007024647738)]
+  cos 63.3-76.5 order (0, 385) feeds [('elementwise19', 0.0006535891021134403)]
+  sin 76.5-89.6 order (0, 399) feeds [('elementwise19', 0.0006535891021134403)]
+  layer_self_attn_o_proj_weigh 89.6-126.7 order (0, 736) feeds [('einsum27', 0.0023439397732887813)]
+  cos 126.7-139.8 order (1, 498) feeds [('elementwise19', 0.0006535891021134403)]
+  sin 139.8-153.0 order (1, 512) feeds [('elementwise19', 0.0006535891021134403)]
+  layer_self_attn_o_proj_weigh 153.0-190.0 order (1, 800) feeds [('einsum27', 0.0023660457725797244)]
+  layer_self_attn_o_proj_weigh 190.0-227.1 order (2, 864) feeds [('einsum27', 0.0023881517718706675)]
+  layer_self_attn_o_proj_weigh 227.1-264.1 order (3, 928) feeds [('einsum27', 0.0024102577711616105)]
+  layer_self_attn_o_proj_weigh 264.1-301.2 order (4, 992) feeds [('einsum27', 0.0024323637704525536)]
+  layer_self_attn_o_proj_weigh 301.2-338.2 order (5, 1056) feeds [('einsum27', 0.0024544697697434967)]
+  layer_self_attn_o_proj_weigh 338.2-375.3 order (6, 1120) feeds [('einsum27', 0.00247657576903444)]
+  layer_self_attn_o_proj_weigh 375.3-412.3 order (7, 1184) feeds [('einsum27', 0.002498681768325383)]
+  layer_self_attn_q_proj_weigh 412.3-428.1 order (10, 136) feeds [('einsum9', 0.0004281207697348681)]
+  E_000010_e962e10dd9 428.1-522.6 order (10, 249) feeds [('einsum10', 0.0005226243013979938)]
+  layer_self_attn_q_proj_weigh 522.6-538.4 order (11, 152) feeds [('einsum9', 0.0006093771035315539)]
+  layer_self_attn_q_proj_weigh 538.4-554.2 order (12, 168) feeds [('einsum9', 0.0006314831028224971)]
+  E_000014_f8349551b8 566.0-595.9 order (12, 581) feeds [('elementwise19', 0.0006535891021134403)]
+  E_000016_9d1ba5c6be 609.4-654.3 order (12, 667) feeds [('attention26', 0.0009366587926015128)]
+  layer_self_attn_q_proj_weigh 654.3-670.0 order (13, 184) feeds [('einsum9', 0.0006803758762460444)]
+  layer_self_attn_q_proj_weigh 670.0-685.8 order (14, 200) feeds [('einsum9', 0.0007024818755369876)]
+  layer_self_attn_q_proj_weigh 685.8-701.6 order (15, 216) feeds [('einsum9', 0.0007245878748279308)]
+  layer_self_attn_q_proj_weigh 716.6-732.4 order (16, 232) feeds [('einsum9', 0.000746693874118874)]
+  E_000012_eea84b6db5 732.4-792.2 order (18, 358) feeds [('elementwise12', 0.0007921920784407712)]
+  E_000032_bc7535f15b 792.2-819.2 order (18, 657) feeds [('attention26', 0.0009366587926015128)]
+  E_000012_eea84b6db5 819.2-879.1 order (19, 472) feeds [('elementwise12', 0.0008790570800934208)]
+  E_000025_b83ee34f0e 887.1-936.7 order (25, 649) feeds [('attention26', 0.0009366587926015128)]
+  E_000033_23ac967bde 2239.1-2343.9 order (27, 704) feeds [('einsum27', 0.0023439397732887813)]
+counterfactual (CE queues in need order): S1 2.317 ms (was 2.557), wait comm 392.9 us (was 615.2), wait devices 23.6 us, critical device 1
+D4 MILP with this x fixed: status 2, T 1.961 ms; mapping notes -
+CE rows on device 1: 585, tight 6 [('ceinterval[N_58339041333edf12,N_e37dc4fd2e752ff7,1]', 0.0), ('ceinterval[N_8c451512c3fac5b1,N_58339041333edf12,1]', 0.0), ('ceprefix[elementwise21,1]', 0.0), ('ceprefix[elementwise24,1]', 0.0), ('ceprefix[elementwise14,1]', 0.0), ('ceinterval[N_8c451512c3fac5b1,N_e37dc4fd2e752ff7,1]', 0.0)]; smallest nonzero slacks (us): ceprefix[elementwise22,1] 1.6, ceprefix[elementwise23,1] 2.5, ceinterval[elementwise22,elementwise23,1] 2.5, ceprefix[elementwise15,1] 3.5
+  MILP pair of E_000010_e962e10dd9 (blocking lag, tail lag, CE busy on 1; us): [(94.5, 94.5, 94.5)]
+  MILP pair of E_000012_eea84b6db5 (blocking lag, tail lag, CE busy on 1; us): [(78.6, 104.8, 104.8)]
+  MILP pair of E_000016_9d1ba5c6be (blocking lag, tail lag, CE busy on 1; us): [(29.9, 59.8, 44.9)]
+  MILP pair of E_000025_b83ee34f0e (blocking lag, tail lag, CE busy on 1; us): [(49.5, 49.5, 49.5)]
+  MILP pair of E_000032_bc7535f15b (blocking lag, tail lag, CE busy on 1; us): [(27.0, 27.0, 27.0)]
+  MILP pair of E_000033_23ac967bde (blocking lag, tail lag, CE busy on 1; us): [(0.0, 104.8, 104.8)]
+  MILP pair of cos (blocking lag, tail lag, CE busy on 1; us): [(19.7, 26.3, 26.3)]
+  MILP pair of layer_self_attn_k_proj_weigh (blocking lag, tail lag, CE busy on 1; us): [(19.7, 26.3, 26.3)]
+  MILP pair of layer_self_attn_o_proj_weigh (blocking lag, tail lag, CE busy on 1; us): [(104.7, 104.7, 104.7)]
+  MILP pair of layer_self_attn_q_proj_weigh (blocking lag, tail lag, CE busy on 1; us): -
+  MILP pair of layer_self_attn_v_proj_weigh (blocking lag, tail lag, CE busy on 1; us): [(37.1, 37.1, 37.1)]
+  MILP pair of sin (blocking lag, tail lag, CE busy on 1; us): [(19.7, 26.3, 26.3)]
+  F of the ops (us): einsum9 222, einsum10 266, einsum11 309, attention26 1748, einsum27 1925
+
+## D d4/nostart rejected plan (MILP 8.211 ms): kernel k2 on device 0: 4 tasks with a contraction, a merge or several blocks of one op (carried state is off)
+  kernel k2 on device 0: Compute elementwise0 step 2; Compute elementwise1 step 3; Compute rowwise2 step 4; Merge E_000003_c5719bad6e step 5
+  fused group group:elementwise0:
+    elementwise0 (elementwise) digits [('e', 4, 'u'), ('s', 2, 'u'), ('e', 2, 't0'), ('e', 2, 't1')] merge consumer reduced axes per output {'elementwise0_E_000001_746c3f9e28': []}
+    elementwise1 (elementwise) digits [('e', 4, 'u'), ('s', 2, 'u'), ('e', 2, 't0'), ('e', 2, 't1')] merge consumer reduced axes per output {'elementwise1_E_000002_38af317caf': []}
+    rowwise2 (rowwise) digits [('e', 4, 'u'), ('s', 2, 'u'), ('e', 2, 't0'), ('e', 2, 't1')] merge chain reduced axes per output {'rowwise2_E_000003_c5719bad6e': ['e']}
+  fused group group:elementwise3:
+    elementwise3 (elementwise) digits [('s', 8, 'u'), ('s', 4, 't0'), ('s', 4, 't1')] merge consumer reduced axes per output {'elementwise3_E_000004_6bb85a1d90': []}
+    elementwise4 (elementwise) digits [('s', 8, 'u'), ('s', 4, 't0'), ('s', 4, 't1')] merge consumer reduced axes per output {'elementwise4_E_000005_f29b367d10': []}
+    elementwise5 (elementwise) digits [('s', 8, 'u'), ('s', 4, 't0'), ('s', 4, 't1')] merge consumer reduced axes per output {'elementwise5_E_000006_0d46517a1c': []}
+  fused group group:elementwise16:
+    elementwise16 (elementwise) digits [('s', 4, 'u'), ('q_proj_weight001', 2, 'u'), ('k_proj_weight00', 8, 't0'), ('s', 2, 't1')] merge consumer reduced axes per output {'elementwise16_E_000022_496e8f68ac': []}
+    elementwise17 (elementwise) digits [('s', 4, 'u'), ('q_proj_weight001', 2, 'u'), ('k_proj_weight00', 8, 't0'), ('s', 2, 't1')] merge consumer reduced axes per output {'elementwise17_E_000024_31ac0ef628': []}
+    elementwise18 (elementwise) digits [('s', 4, 'u'), ('q_proj_weight001', 2, 'u'), ('k_proj_weight00', 8, 't0'), ('s', 2, 't1')] merge consumer reduced axes per output {'elementwise18_E_000025_b83ee34f0e': []}
+  fused group group:N_f6d55425964ea5b1:
+    N_f6d55425964ea5b1 (elementwise) digits [('k_proj_weight00', 4, 'u'), ('s', 2, 'u'), ('k_proj_weight00', 2, 't0'), ('s', 4, 't1')] merge consumer reduced axes per output {'N_f6d55425964ea5b1_E_000014_f8349551b8': []}
+    elementwise19 (elementwise) digits [('k_proj_weight00', 4, 'u'), ('s', 2, 'u'), ('k_proj_weight00', 2, 't0'), ('s', 4, 't1')] merge consumer reduced axes per output {'elementwise19_E_000026_f0c545681f': []}
+    elementwise20 (elementwise) digits [('k_proj_weight00', 4, 'u'), ('s', 2, 'u'), ('k_proj_weight00', 2, 't0'), ('s', 4, 't1')] merge consumer reduced axes per output {'elementwise20_E_000027_568d75a1b2': []}
+    elementwise21 (elementwise) digits [('k_proj_weight00', 4, 'u'), ('s', 2, 'u'), ('k_proj_weight00', 2, 't0'), ('s', 4, 't1')] merge consumer reduced axes per output {'elementwise21_E_000028_9dde613a8d': []}
+    elementwise22 (elementwise) digits [('k_proj_weight00', 4, 'u'), ('s', 2, 'u'), ('k_proj_weight00', 2, 't0'), ('s', 4, 't1')] merge consumer reduced axes per output {'elementwise22_E_000029_2bde709577': []}
+  fused group group:elementwise23:
+    elementwise23 (elementwise) digits [('s', 4, 'u'), ('k_proj_weight00', 2, 'u'), ('s', 2, 't0'), ('s', 2, 't1')] merge consumer reduced axes per output {'elementwise23_E_000030_81ccb58072': []}
+    elementwise24 (elementwise) digits [('s', 4, 'u'), ('k_proj_weight00', 2, 'u'), ('s', 2, 't0'), ('s', 2, 't1')] merge consumer reduced axes per output {'elementwise24_E_000031_bdb8f28810': []}
+    elementwise25 (elementwise) digits [('s', 4, 'u'), ('k_proj_weight00', 2, 'u'), ('s', 2, 't0'), ('s', 2, 't1')] merge consumer reduced axes per output {'elementwise25_E_000032_bc7535f15b': []}
+exit: 0

@@ -1815,6 +1815,11 @@ cm_asynctp (2.583), Mercury (1.157 against its resolved program), passq (1.04-1.
 (the producer side of a partial output priced by its untimed representative, §12.3).  Per this round's rule the rule
 is not changed here; the options are in §12.4.
 
+**D, part 5 (§12.13, on f318bd6, diagnosis only): the searched plans' wait is about one third CE issue order (a
+need-ordered CE queue gives 2.136 / 2.163 / 2.317 ms instead of 2.256 / 2.276 / 2.557) and two thirds path latency the
+pair lags under-state (attention output: blocking lag 0 vs 105-120 us in S1); the CE rows are not what binds late; the
+rejected fused plan has a rowwise op with a chained partial output inside a fused group (its Merge joins the kernel).**
+
 **D, part 4 (§12.12, on db5963b): CE interval lower bounds (shared timeline) and slots-aware dominance; T3 32
 passed, c_experts all <= 1; solved with the starts (optimal within 1% in 429 s) and without (time limit, gap 1.4%):
 neither re-ranked pool beats 2.065 ms (2.256 / 2.276 ms, searched plans); Spearman 0.50 / -0.12; the CE rows leave
@@ -2419,3 +2424,63 @@ none above 1 in either).
 Code changes against db5963b: `milp.py` (`_ce_intervals`, `_local_ce` hook, `_lin`), `factored.py` (`_local_ce`, the
 slot count in `_vector`), `results/search/step3/d2_build.py` (records the CE row counts), new
 `results/search/step3/d4_solve.py` (d3_solve.py + the no-start control + Spearman + the CE counts).
+
+### 12.13 D, part 5 (diagnosis only): where the searched plans' communication wait comes from (`step3/d5/`)
+
+On f318bd6, nothing changed in rules, MILP rows or S1.  `d5_diag.py` (`d5/d5_diag.log`): plans A = d4/starts S1
+rank 1, B = d4/nostart S1 rank 1, C = D3's MILP-best plan; each lowered and priced by S1, its critical path traced from
+the critical device's last launch back along Node.after, a counterfactual S1 with every copy-engine queue in need order
+(a subclass of cost._Run in the script), and its x (with its weight starts, residents and fused edges) fixed in the D4
+factored MILP.
+
+**1. Critical path per class** (us; they sum to the S1 makespan):
+
+| plan | MILP T | S1 | compute / merge on the critical device | (i) transfer latency on the path | (ii) CE queueing | (iii) other devices |
+|---|---|---|---|---|---|---|
+| A | 1.917 ms | 2.256 ms | 213.6 | 289.8 | 232.9 | 1,519.4 |
+| B | 1.904 | 2.276 | 322.2 | 275.7 | 329.6 | 1,349.0 |
+| C | 1.900 (D3; 1.961 in the D4 model) | 2.557 | 213.6 | 324.5 | 544.9 | 1,474.6 |
+
+- (ii) is the transfers a needed transfer waited behind in its receiving device's CE queue.  In all three it is mostly
+  the O projection's weight gathers (A: 7 x 15.0 us on device 3, needed by einsum27 at 2,010-2,165 us; C: 8 x 37.1 us),
+  then the k / v weight gathers and cos / sin, sitting in front of the Q projection's weight and of E_000010 (the
+  normalized input to the K / V projections, needed at 267-310 us in A).  They are first because S1 runs a CE queue in
+  the plan's (step, position) order and the lowering puts a move at the first step its source exists (Builder runs
+  every task at its earliest dataflow step): a 1/N weight exists at step 0, so its gather is issued at steps 0-7
+  whatever its reader's step (einsum27 runs at step 27); E_000010 at step 10, E_000016 (V) at step 12 in front of the Q
+  weight at step 13 on device 6 in A.
+- (i) on the path against the MILP's pair lag for that class: E_000010 94.5 us in S1, 94.5 in the MILP (equal); Q
+  (E_000025) 59.8 / 49.5 in S1, 78.6 / 49.5 blocking lag in the MILP (covered); the attention output to the O
+  projection (E_000033) 119.7 / 104.8 / 104.8 us on the path in S1, a blocking lag of 0.0 in the MILP (its tail lag is
+  104.8): the pair's blocking lag is the minimum over reader devices and some reader device holds its rows already, so
+  the MILP lets the O projection start right after the attention, while S1's critical device waits the full transfer.
+- (iii) is mostly the attention on another device (A: 2 x 634.9 us on device 4 from 652.7 us; B: 1,260.6 us on
+  device 6; C: 1,261.4 us on device 4) whose start was itself pushed by the CE queueing on that device's path (the Q
+  projection's inputs above); the MILP's attention ends at 1,704 / 1,690 / 1,748 us against S1's 1,922 / 1,958 / 2,239.
+
+**2. Counterfactual and the CE rows.**  With every CE queue ordered by its transfers' need (the first launch on the
+receiving device that depends on it; weight gathers therefore by their first reader): A 2.256 -> 2.136 ms (wait comm
+306.2 -> 192.5 us), B 2.276 -> 2.163 (379.6 -> 262.8), C 2.557 -> 2.317 (615.2 -> 392.9): 113-240 us of the
+makespan and 31-37% of the wait go; S1 stays 11-18% above the MILP (2.136 vs 1.917, 2.163 vs 1.904, 2.317 vs 1.961).
+The CE rows in the MILP solution (S1's critical device, 585 rows each; `d5_diag.log`): tight are 3 / 3 / 6 -- the
+intervals between the unused merged-QKV alternatives (both sides 0) and, in C, the prefix rows of three ops of the
+RoPE chains (elementwise14, 21, 24: the cumulative CE of the early gathers binds there); the next smallest slacks,
+1.6-4.3 us, are on short intervals of adjacent early ops (not separated here into intervals with and without CE
+inside); the intervals that end at the last op are slack
+by 1,429 / 1,440 / 1,483 us (`d5_diag_first_run.log`, whose slack column lists the largest slacks, not the smallest as
+its label says).  Each device's CE busy (743 / 711 / 993 us) is well below the windows that set the makespan.  So the
+late queueing is not a CE capacity limit the MILP lacks: about a third of the wait is the issue order (the lowering
+issues a move at the first step its source exists, and S1 serves a CE queue in plan order), and the rest is latency
+on the path that the MILP's pair lags under-state (the min-over-readers blocking lag of the attention output, 0 vs
+105-120 us) and its knock-on delays on the other devices' attention.
+
+**3. The rejected plan** (d4/nostart, MILP 8.211 ms): S1's kernel k2 on device 0 holds Compute elementwise0 (step 2),
+elementwise1 (3), rowwise2 (4) and a Merge of E_000003 (5).  The fused group group:elementwise0 has elementwise0,
+elementwise1 and rowwise2 with digits e/4 (mesh) x s/2 (mesh) x e/2 (t0) x e/2 (t1); rowwise2 reduces e, which the
+digits split, so its output is partial, merged by chain, and lower.chain emits the chain's folds as Merge tasks in the
+family's kernel (`self.kernel(fam, dev, k)`) -- a fused group's kernel.  S1's rule (cost._Run.kernels): a kernel of
+several tasks may hold only Computes of contraction-free ops, one block per op; a Merge in it is rejected.  The fusion
+candidates (Space.fusable, which FSpace inherits) check that both ends' ops are contraction-free by kind (rowwise is not
+in CONTRACTING) and that the producer's output is not partial, not the consumer's: a contraction-free op that reduces
+over a split axis (a rowwise with a partial output) can join a group, and its own merge then lands in the group's
+kernel.  Not fixed.
