@@ -1,0 +1,113 @@
+date: 2026-12-08T19:35:16+00:00
+host: yuke-team
+python: Python 3.11.14
+gurobipy: (13, 0, 3)
+worktree HEAD: f3b179b (prototype/ir-c-search) + uncommitted files below
+sha256:
+02cd260eb20e4210c828f87c02439131326373453403b615c4e481655e260d06  proto/ir_study/ir_c/count.py
+f00600b6331701decbd719b192f32c81cb867cfe38e380db24bbde4429346a25  proto/ir_study/ir_c/experts.py
+2565e698beba5181c2b46d7a0dc81de0ef9eeb40a47eaf1af50def9d4096ec0e  proto/ir_study/ir_c/factored.py
+2a7150090364900d79f57d1c019b730d2c37070c2058109f3d378cc4c40cc92f  proto/ir_study/ir_c/ir.py
+7add9a2c08e6753973f662aaf260f5d3edeb4f9e54f40621badedbd8a9a13f85  proto/ir_study/ir_c/lower.py
+1ed3fcfbb0fa39f446c4818111836aac6c5430d150a0ec8223b6ce433cfee8db  proto/ir_study/ir_c/milp.py
+b1c3312e1bffa5ab250ffb08aae6832cdd8854eaf24c7600f076098ad915b12e  proto/ir_study/ir_c/price.py
+867b7983a2369472d1e89fcef52e10fe1f737d51ef2764e728a3f847e9c3c3ef  proto/ir_study/ir_c/programs.py
+372b1d62cf5dc7ad5fc6b3e6d6562eddf8da2b04e47523ab800df66070b83273  proto/ir_study/ir_c/search.py
+840110ab0c5a46b3c1a5950ed9e9efccdef896d1d57979a99582544a7c65e910  proto/ir_study/ir_c/space.py
+5f595cbbc2620a89bf8d1ebae7a6c8febdb8a9f9922a197331f55d03d1c2ac2d  proto/ir_study/ir_c/test_egraph_v2.py
+7ead5f0fcb865ea35504ba6694d3c879680f9aebc56c955bf184869b3acc834b  proto/ir_study/ir_c/test_ir_c.py
+e03fc8254ebaeeb7aae39b1ee8079efb524c7ea29c29078d7d2063e1a9838171  proto/ir_study/ir_c/test_search.py
+046d16bffb2ccf01658d28340eb2cbdfb9bc4ddd16f8c8141530cb4ece68d3ab  proto/ir_study/ir_c/results/search/step3/a_rank.py
+1b5d35f85ba67c2b6ba714ad6ac5697e22275b2164acc8e5cbe1f9c62284d2ba  proto/ir_study/ir_c/results/search/step3/b_baseline.py
+f2b175df39d5e05e7413b4887dbaf02360c7fd1dbef41e16678c883b17f23b06  proto/ir_study/ir_c/results/search/step3/c_diagnose.py
+d712f46fe67a753b45d8feb8f2c4f412bbffa9df21b640fcb1d9aebb55770a61  proto/ir_study/ir_c/results/search/step3/c_experts.py
+a77b44c819c99123fcc82aae3c3ffc3c806342bd81214cfa26d8beb1c4089ef2  proto/ir_study/ir_c/results/search/step3/d_estimate.py
+d6e54957ad8a0db3292162fb57297764eb396f3c3f19815f07399a1b4ab3914b  proto/ir_study/common/cost.py
+env: PYTHONPATH=$PWD:$HOME/aksolve/pylib_dit:$HOME/aksolve/pylib_titan:$HOME/aksolve/pylib_tf PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 AK_MACHINE=h100x8 OMP_NUM_THREADS=1 CUDA_VISIBLE_DEVICES=
+command: timeout 3000 /home/kaijian/ak_solve_env/bin/python -P proto/ir_study/ir_c/results/search/step3/c_experts.py ../final/c/c_experts.json
+----
+Set parameter WLSAccessID
+Set parameter WLSSecret
+Set parameter LicenseID to value 2887054
+Academic license 2887054 - for non-commercial use only - registered to kw___@rice.edu
+Set parameter Threads to value 4
+| ulysses {} | 21 | 2.057 | 2.102 | 0.978 | 2.102 | 0.978 | 0 | - |
+Set parameter Threads to value 4
+| fsdp+ulysses {} | 21 | 2.115 | 2.161 | 0.979 | 2.161 | 0.979 | 0 | - |
+Set parameter Threads to value 4
+| ring {} | 21 | 2.938 | 3.969 | 0.740 | 2.987 | 0.984 | 0 | attention26 |
+Set parameter Threads to value 4
+| ring {'zigzag': True} | 21 | 2.938 | 3.257 | 0.902 | 2.987 | 0.984 | 0 | attention26, einsum10, einsum11, einsum27, einsum9, elementwise0, elementwise1, elementwise12, elementwise13, elementwise14, elementwise15, elementwise16, elementwise17, elementwise18, elementwise19, elementwise20, elementwise21, elementwise22, elementwise23, elementwise24, elementwise25, elementwise28, elementwise3, elementwise4, elementwise5, elementwise6, elementwise7, elementwise8, rowwise2 |
+Set parameter Threads to value 4
+| fsdp+ring {} | 21 | 2.997 | 4.028 | 0.744 | 3.045 | 0.984 | 0 | attention26 |
+Set parameter Threads to value 4
+| fsdp+ring {'zigzag': True} | 21 | 2.997 | 3.316 | 0.904 | 3.045 | 0.984 | 0 | attention26, einsum10, einsum11, einsum27, einsum9, elementwise0, elementwise1, elementwise12, elementwise13, elementwise14, elementwise15, elementwise16, elementwise17, elementwise18, elementwise19, elementwise20, elementwise21, elementwise22, elementwise23, elementwise24, elementwise25, elementwise28, elementwise3, elementwise4, elementwise5, elementwise6, elementwise7, elementwise8, rowwise2 |
+Set parameter Threads to value 4
+| agkv {} | 21 | 2.153 | 3.230 | 0.667 | 2.326 | 0.926 | 0 | attention26 |
+Set parameter Threads to value 4
+| agkv {'zigzag': True} | 21 | 2.153 | 2.348 | 0.917 | 2.326 | 0.926 | 0 | einsum10, einsum11, einsum27, einsum9, elementwise0, elementwise1, elementwise12, elementwise13, elementwise14, elementwise15, elementwise16, elementwise17, elementwise18, elementwise19, elementwise20, elementwise21, elementwise22, elementwise23, elementwise24, elementwise25, elementwise28, elementwise3, elementwise4, elementwise5, elementwise6, elementwise7, elementwise8, rowwise2 |
+Set parameter Threads to value 4
+| fsdp+agkv {} | 21 | 2.212 | 3.288 | 0.673 | 2.385 | 0.927 | 0 | attention26 |
+Set parameter Threads to value 4
+| fsdp+agkv {'zigzag': True} | 21 | 2.212 | 2.407 | 0.919 | 2.385 | 0.927 | 0 | einsum10, einsum11, einsum27, einsum9, elementwise0, elementwise1, elementwise12, elementwise13, elementwise14, elementwise15, elementwise16, elementwise17, elementwise18, elementwise19, elementwise20, elementwise21, elementwise22, elementwise23, elementwise24, elementwise25, elementwise28, elementwise3, elementwise4, elementwise5, elementwise6, elementwise7, elementwise8, rowwise2 |
+Set parameter Threads to value 4
+| passq {} | 21 | 4.179 | 3.859 | 1.083 (> 1) | 4.003 | 1.044 (> 1) | 0 | attention26 |
+Set parameter Threads to value 4
+| passq {'zigzag': True} | 21 | 4.179 | 3.324 | 1.257 (> 1) | 4.003 | 1.044 (> 1) | 0 | attention26, einsum10, einsum11, einsum27, einsum9, elementwise0, elementwise1, elementwise12, elementwise13, elementwise14, elementwise15, elementwise16, elementwise17, elementwise18, elementwise19, elementwise20, elementwise21, elementwise22, elementwise23, elementwise24, elementwise25, elementwise28, elementwise3, elementwise4, elementwise5, elementwise6, elementwise7, elementwise8, rowwise2 |
+Set parameter Threads to value 4
+| fsdp+passq {} | 21 | 4.238 | 3.917 | 1.082 (> 1) | 4.062 | 1.043 (> 1) | 0 | attention26 |
+Set parameter Threads to value 4
+| fsdp+passq {'zigzag': True} | 21 | 4.238 | 3.383 | 1.253 (> 1) | 4.062 | 1.043 (> 1) | 0 | attention26, einsum10, einsum11, einsum27, einsum9, elementwise0, elementwise1, elementwise12, elementwise13, elementwise14, elementwise15, elementwise16, elementwise17, elementwise18, elementwise19, elementwise20, elementwise21, elementwise22, elementwise23, elementwise24, elementwise25, elementwise28, elementwise3, elementwise4, elementwise5, elementwise6, elementwise7, elementwise8, rowwise2 |
+Set parameter Threads to value 4
+| tpsp {} | 21 | 3.376 | 3.422 | 0.987 | 3.422 | 0.987 | 0 | - |
+Set parameter Threads to value 4
+| asynctp {'chunks': 2} | 21 | 3.379 | 3.490 | 0.968 | 3.586 | 0.942 | 0 | einsum10, einsum11, einsum27, einsum9 |
+Set parameter Threads to value 4
+| asynctp {'chunks': 4} | 21 | 3.356 | 3.483 | 0.963 | 3.477 | 0.965 | 0 | einsum10, einsum11, einsum27, einsum9 |
+Set parameter Threads to value 4
+| domino {'chunks': 2} | 21 | 7.419 | 9.898 | 0.750 | 9.898 | 0.750 | 19 | - |
+Set parameter Threads to value 4
+| domino {'chunks': 4} | 21 | 5.812 | 7.929 | 0.733 | 7.929 | 0.733 | 16 | - |
+Set parameter Threads to value 4
+| mercury {} | 21 | 2.783 | 2.903 | 0.959 | 2.404 | 1.157 (> 1) | 0 | attention26 |
+Set parameter Threads to value 4
+| head_chunked_ulysses {} | 21 | 1.979 | 1.999 | 0.990 | 1.999 | 0.990 | 7 | - |
+Set parameter Threads to value 4
+| cm_asynctp {} | 21 | 12.005 | 4.648 | 2.583 (> 1) | 4.648 | 2.583 (> 1) | 0 | - |
+Set parameter Threads to value 4
+| ring_merged_qkv {} | 27 | 2.923 | 3.978 | 0.735 | 3.024 | 0.967 | 0 | attention26 |
+Set parameter Threads to value 4
+| column_split {} | 21 | 3.376 | 3.422 | 0.987 | 3.422 | 0.987 | 0 | - |
+Set parameter Threads to value 4
+| split_kv {} | 21 | 14.999 | 16.066 | 0.934 | 15.043 | 0.997 | 0 | attention26 |
+
+| program | fused edges | MILP ms | S1 program ms | MILP / S1 | S1 resolved ms | MILP / S1 resolved | pipes | resolved families differ in |
+|---|---|---|---|---|---|---|---|---|
+| ulysses {} | 21 | 2.057 | 2.102 | 0.978 | 2.102 | 0.978 | 0 | - |
+| fsdp+ulysses {} | 21 | 2.115 | 2.161 | 0.979 | 2.161 | 0.979 | 0 | - |
+| ring {} | 21 | 2.938 | 3.969 | 0.740 | 2.987 | 0.984 | 0 | attention26 |
+| ring {'zigzag': True} | 21 | 2.938 | 3.257 | 0.902 | 2.987 | 0.984 | 0 | attention26, einsum10, einsum11, einsum27, einsum9, elementwise0, elementwise1, elementwise12, elementwise13, elementwise14, elementwise15, elementwise16, elementwise17, elementwise18, elementwise19, elementwise20, elementwise21, elementwise22, elementwise23, elementwise24, elementwise25, elementwise28, elementwise3, elementwise4, elementwise5, elementwise6, elementwise7, elementwise8, rowwise2 |
+| fsdp+ring {} | 21 | 2.997 | 4.028 | 0.744 | 3.045 | 0.984 | 0 | attention26 |
+| fsdp+ring {'zigzag': True} | 21 | 2.997 | 3.316 | 0.904 | 3.045 | 0.984 | 0 | attention26, einsum10, einsum11, einsum27, einsum9, elementwise0, elementwise1, elementwise12, elementwise13, elementwise14, elementwise15, elementwise16, elementwise17, elementwise18, elementwise19, elementwise20, elementwise21, elementwise22, elementwise23, elementwise24, elementwise25, elementwise28, elementwise3, elementwise4, elementwise5, elementwise6, elementwise7, elementwise8, rowwise2 |
+| agkv {} | 21 | 2.153 | 3.230 | 0.667 | 2.326 | 0.926 | 0 | attention26 |
+| agkv {'zigzag': True} | 21 | 2.153 | 2.348 | 0.917 | 2.326 | 0.926 | 0 | einsum10, einsum11, einsum27, einsum9, elementwise0, elementwise1, elementwise12, elementwise13, elementwise14, elementwise15, elementwise16, elementwise17, elementwise18, elementwise19, elementwise20, elementwise21, elementwise22, elementwise23, elementwise24, elementwise25, elementwise28, elementwise3, elementwise4, elementwise5, elementwise6, elementwise7, elementwise8, rowwise2 |
+| fsdp+agkv {} | 21 | 2.212 | 3.288 | 0.673 | 2.385 | 0.927 | 0 | attention26 |
+| fsdp+agkv {'zigzag': True} | 21 | 2.212 | 2.407 | 0.919 | 2.385 | 0.927 | 0 | einsum10, einsum11, einsum27, einsum9, elementwise0, elementwise1, elementwise12, elementwise13, elementwise14, elementwise15, elementwise16, elementwise17, elementwise18, elementwise19, elementwise20, elementwise21, elementwise22, elementwise23, elementwise24, elementwise25, elementwise28, elementwise3, elementwise4, elementwise5, elementwise6, elementwise7, elementwise8, rowwise2 |
+| passq {} | 21 | 4.179 | 3.859 | 1.083 (> 1) | 4.003 | 1.044 (> 1) | 0 | attention26 |
+| passq {'zigzag': True} | 21 | 4.179 | 3.324 | 1.257 (> 1) | 4.003 | 1.044 (> 1) | 0 | attention26, einsum10, einsum11, einsum27, einsum9, elementwise0, elementwise1, elementwise12, elementwise13, elementwise14, elementwise15, elementwise16, elementwise17, elementwise18, elementwise19, elementwise20, elementwise21, elementwise22, elementwise23, elementwise24, elementwise25, elementwise28, elementwise3, elementwise4, elementwise5, elementwise6, elementwise7, elementwise8, rowwise2 |
+| fsdp+passq {} | 21 | 4.238 | 3.917 | 1.082 (> 1) | 4.062 | 1.043 (> 1) | 0 | attention26 |
+| fsdp+passq {'zigzag': True} | 21 | 4.238 | 3.383 | 1.253 (> 1) | 4.062 | 1.043 (> 1) | 0 | attention26, einsum10, einsum11, einsum27, einsum9, elementwise0, elementwise1, elementwise12, elementwise13, elementwise14, elementwise15, elementwise16, elementwise17, elementwise18, elementwise19, elementwise20, elementwise21, elementwise22, elementwise23, elementwise24, elementwise25, elementwise28, elementwise3, elementwise4, elementwise5, elementwise6, elementwise7, elementwise8, rowwise2 |
+| tpsp {} | 21 | 3.376 | 3.422 | 0.987 | 3.422 | 0.987 | 0 | - |
+| asynctp {'chunks': 2} | 21 | 3.379 | 3.490 | 0.968 | 3.586 | 0.942 | 0 | einsum10, einsum11, einsum27, einsum9 |
+| asynctp {'chunks': 4} | 21 | 3.356 | 3.483 | 0.963 | 3.477 | 0.965 | 0 | einsum10, einsum11, einsum27, einsum9 |
+| domino {'chunks': 2} | 21 | 7.419 | 9.898 | 0.750 | 9.898 | 0.750 | 19 | - |
+| domino {'chunks': 4} | 21 | 5.812 | 7.929 | 0.733 | 7.929 | 0.733 | 16 | - |
+| mercury {} | 21 | 2.783 | 2.903 | 0.959 | 2.404 | 1.157 (> 1) | 0 | attention26 |
+| heads_x_agkv {} | ValueError: not enough values to unpack (expected 2, got 1) |
+| tp_x_sp {} | ValueError: not enough values to unpack (expected 2, got 1) |
+| head_chunked_ulysses {} | 21 | 1.979 | 1.999 | 0.990 | 1.999 | 0.990 | 7 | - |
+| cm_asynctp {} | 21 | 12.005 | 4.648 | 2.583 (> 1) | 4.648 | 2.583 (> 1) | 0 | - |
+| ring_merged_qkv {} | 27 | 2.923 | 3.978 | 0.735 | 3.024 | 0.967 | 0 | attention26 |
+| column_split {} | 21 | 3.376 | 3.422 | 0.987 | 3.422 | 0.987 | 0 | - |
+| split_kv {} | 21 | 14.999 | 16.066 | 0.934 | 15.043 | 0.997 | 0 | attention26 |
+exit: 0

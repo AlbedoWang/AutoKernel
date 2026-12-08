@@ -1,0 +1,118 @@
+"""Step 3 item B: the fair expert baseline under the 1/N weight rule (C2 full, flat 8, h100x8 model values).  Every
+evaluation program of experts.py (catalog families with their knobs, Mercury, the programs outside the catalog), fused
+as NOTES_search.md section 10.3 (milp.fuse), then every combination of 1/N start placements (space.param_options) of
+the weights it reads (model weights read by its computed ops, and the resident weights its G' takes) set as its
+params, lowered and priced by S1; per program the best combination by S1, next to the section 10.3 value (fused,
+weights as the program placed them: where read, or FSDP's hidden-axis shards).
+usage: python -P b_baseline.py OUT.json CP3B_CP2_FUSED_C2_8.json [PROCESSES]  (README section 5 environment)"""
+import itertools
+import json
+import sys
+import time
+from dataclasses import replace
+from multiprocessing import Pool
+
+from autokernel.mesh.ir import Illegal
+from autokernel.price.machine import load
+from proto.ir_study.common.cases import MESHES, case
+from proto.ir_study.common.cost import Blocks, price
+from proto.ir_study.ir_c import experts as E
+from proto.ir_study.ir_c import space as SP
+from proto.ir_study.ir_c.lower import computed, lower
+from proto.ir_study.ir_c.milp import fuse
+
+MESH = MESHES[0]
+_ENV = {}
+
+
+def env():
+    if not _ENV:
+        cs = case("C2", "full")
+        m, tab = load("h100x8")
+        _ENV.update(cs=cs, m=m, tab=tab, blocks=Blocks(cs, m, tab))
+    return _ENV
+
+
+def weights(cs, prog):
+    """the weights the program's lowering places (lower.place_params): model weights its computed ops read, and the
+    resident weights its G' takes for a class some computed op reads"""
+    choice = {**cs.choice, **dict(prog.choice)}
+    read = {t for op in computed(cs, choice) for t in cs.g.op_by_name(op).inputs}
+    out = [w for w in cs.params if w in read]
+    out += [n for c, n in choice.items() if n in cs.params and c in read and n not in out]
+    return out
+
+
+def task(args):
+    k, label, knobs, combo = args
+    e = env()
+    cs = e["cs"]
+    make = next(mk for lb, kn, mk in E.programs(cs, MESH) if lb == label and kn == knobs)
+    fused, edges = fuse(cs, MESH, make(), e["m"], e["tab"], e["blocks"])
+    prog = replace(fused, params=combo)
+    t0 = time.time()
+    try:
+        r = price(cs, lower(cs, MESH, prog), e["m"], e["tab"], e["blocks"])
+        return dict(k=k, makespan=r.makespan, breakdown=r.breakdown, fused_edges=len(edges),
+                    seconds=time.time() - t0)
+    except (Illegal, ValueError, IndexError) as ex:
+        return dict(k=k, error=f"{type(ex).__name__}: {ex}"[:200])
+
+
+def main(out, ref_path, procs=8):
+    e = env()
+    cs = e["cs"]
+    ref = {(r["program"], json.dumps(r["knobs"], sort_keys=True)): r for r in json.load(open(ref_path))["rows"]}
+    jobs, progs = [], []
+    for label, knobs, make in E.programs(cs, MESH):
+        try:
+            prog = make()
+            lower(cs, MESH, prog)
+        except (Illegal, ValueError, IndexError) as ex:
+            progs.append(dict(program=label, knobs=knobs, applicable=False, error=f"{type(ex).__name__}: {ex}"[:200]))
+            continue
+        ws = weights(cs, prog)
+        opts = [[(w, d) for d in SP.param_options(cs.g, w, MESH)] for w in ws]
+        combos = list(itertools.product(*opts))
+        progs.append(dict(program=label, knobs=knobs, applicable=True, weights=ws, own_params=[
+            [w, [list(map(str, (x.axis, x.n, x.role))) for x in d]] for w, d in prog.params], combos=len(combos)))
+        for combo in combos:
+            jobs.append((len(jobs), label, knobs, tuple(combo)))
+    t0 = time.time()
+    with Pool(procs) as pool:
+        res = {r["k"]: r for r in pool.imap_unordered(task, jobs)}
+    wall = time.time() - t0
+    lines = ["| program | knobs | weights (1/N options each) | combinations | best 1/N S1 ms | best placement | "
+             "section 10.3 S1 ms (fused, own weights) | change |", "|" + "---|" * 8]
+    for p in progs:
+        if not p["applicable"]:
+            lines.append(f"| {p['program']} | {p['knobs']} | not applicable: {p['error'][:80]} |")
+            continue
+        mine = [(res[j[0]], j) for j in jobs if j[1] == p["program"] and j[2] == p["knobs"]]
+        ok = [(r, j) for r, j in mine if "makespan" in r]
+        p["results"] = [dict(params=[[w, [x.axis for x in d]] for w, d in j[3]], **{k: v for k, v in r.items()
+                                                                                    if k != "k"}) for r, j in mine]
+        r0 = ref.get((p["program"], json.dumps(p["knobs"], sort_keys=True)))
+        base = r0["makespan"] if r0 and r0.get("applicable") else None
+        if not ok:
+            lines.append(f"| {p['program']} | {p['knobs']} | {len(p['weights'])} | {p['combos']} | none priced | | "
+                         f"{base and f'{base * 1e3:.3f}'} | |")
+            continue
+        best, j = min(ok, key=lambda rj: rj[0]["makespan"])
+        p["best"] = dict(makespan=best["makespan"], params=[[w, [x.axis for x in d]] for w, d in j[3]],
+                         breakdown=best["breakdown"])
+        place = ", ".join(f"{w.replace('layer_self_attn_', '').replace('layer_', '')}:{'/'.join(x.axis for x in d)}"
+                          for w, d in j[3])
+        lines.append(f"| {p['program']} | {p['knobs'] or '-'} | {len(p['weights'])} | {p['combos']} | "
+                     f"{best['makespan'] * 1e3:.3f} | {place} | {base * 1e3:.3f} | "
+                     f"{(best['makespan'] - base) * 1e3:+.3f} |" if base else
+                     f"| {p['program']} | {p['knobs'] or '-'} | {len(p['weights'])} | {p['combos']} | "
+                     f"{best['makespan'] * 1e3:.3f} | {place} | n/a | |")
+    json.dump(dict(case="C2", mesh=MESH, jobs=len(jobs), wall_seconds=wall, processes=procs, programs=progs),
+              open(out, "w"), indent=1, default=str)
+    print(f"{len(jobs)} lowered + priced plans in {wall:.0f} s on {procs} processes\n")
+    print("\n".join(lines))
+
+
+if __name__ == "__main__":
+    main(sys.argv[1], sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else 8)

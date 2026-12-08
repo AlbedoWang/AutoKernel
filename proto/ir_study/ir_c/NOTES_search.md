@@ -1,4 +1,4 @@
-# IR C search: design and report (CP1 = S1 pricer + T1 / T2 with the review fixes; CP2 = S2 expert table; CP2b = the non-causal ablation; CP3 = S3 MILP on C2 flat 8; CP3b = fusion fix + fused baseline + serial-stream MILP; CP3c = op-level big-M MILP)
+# IR C search: design and report (CP1 = S1 pricer + T1 / T2 with the review fixes; CP2 = S2 expert table; CP2b = the non-causal ablation; CP3 = S3 MILP on C2 flat 8; CP3b = fusion fix + fused baseline + serial-stream MILP; CP3c = op-level big-M MILP; step 3 = CE tie-breaker, 1/N weights, factored encoding)
 
 Plan: `/Users/wangkaijian/.claude/plans/prancy-juggling-bentley.md` (S1, S2, T1, T2).  Worktree `AutoKernel/ir-c-search`,
 branch `prototype/ir-c-search` at d1c3e6a; no existing file edited (`git status`: only the new files below).  Python ran
@@ -1799,3 +1799,190 @@ without the loop.
 - `named.py` was run twice (the second adds the family listing; same MILP / S1 values); the kept `named.log` is the
   second.  The first-rule logs ran a milp.py that is not kept (sha256 f1e31551... in their headers; its `_lags` and
   contract row are quoted in §11.3).
+
+## 12. Step 3: CE tie-breaker, 1/N weights, the factored encoding (stopped before D)
+
+The main session's step-3 request (items A-D, in order; the CE tie-breaker as revised to 1e-3 x CE_max).  Worktree
+`AutoKernel/ir-c-search`, HEAD f3b179b (CP3c) + the uncommitted changes below; pro6000 only
+(`~/aksolve/ir-c-search/step3/source`, README §5 environment, Gurobi 13.0.3, at most 8 threads in total, no GPU; the
+1/N baseline used 8 processes).  S1 (`common/cost.py`) and lower.py unchanged.  **Every time is a model value**
+(h100x8 library tables and models).  Evidence: `results/search/step3/` (every log starts with date, host, Python,
+gurobipy, HEAD and the sha256 of every ir_c module, the step-3 evidence scripts and cost.py, then the command;
+`version.txt`).
+
+**Stopped after C, D not started**: the factored encoding with x fixed to the evaluation programs shows MILP > S1 on
+cm_asynctp (2.583), Mercury (1.157 against its resolved program), passq (1.04-1.26), and the cause is a rule I chose
+(the producer side of a partial output priced by its untimed representative, §12.3).  Per this round's rule the rule
+is not changed here; the options are in §12.4.
+
+### 12.1 A: the CE tie-breaker (`results/search/step3/a/`)
+
+Search mode: objective T + 1e-3 x CE_max + EPS x traffic, CE_max >= every device's copy-engine busy sum (8 rows, one
+continuous variable, us); fixed mode (T3) unchanged.  search.run now dedupes and ranks the pool by that objective
+(`PoolObjVal`; CP3c ranked by T alone, which would leave the tie-breaker no say in which 20 plans S1 re-ranks) and
+reports T and the objective per row.  The CP3c sandbox rerun once, nothing else changed (`run_C2_8_experts.log`):
+
+| | CP3c | A |
+|---|---|---|
+| variables / binaries / rows / indicators | 2,873 / 224 / 5,032 / 0 | 2,874 / 224 / 5,040 / 0 |
+| root bound; nodes; Gurobi runtime | 1919.949 us; 7,975; 3.60 s | 1920.327 us; 10,536; 4.37 s |
+| T; objective | 1.9542 ms; 1.954598 (T + EPS traffic) | 1.9542 ms; 1.955044 |
+| pool T band; distinct assignments; signatures | 1.9542-1.9573; 37; 88 | 1.9542-1.9573; 37; 96 |
+| top 20: S1 range; S1 1.955 plans | 1.955-2.061; ranks 1-3 | 1.955-2.114; ranks 1-4 |
+| Spearman (objective, S1) in the top 20 (`a_rank.log`) | undefined (objective constant) | -0.047 |
+| T4 | ok | ok |
+
+`a_rank.log` lists both top 20s (T, objective to 1e-4 us, S1, the critical device's CE busy and wait comm).  The
+weakness the main session expected is there: the objective does not order S1 inside the top 20.  The lowest objective
+(1955.0439 us) is shared by S1 rank 1 (1.955 ms) and rank 7 (1.964 ms), both with 445.7 us of CE on the critical
+device; ranks 14-20 enter with T 0.076 us above the optimum and 419.5-546.8 us of CE on the critical device but wait
+79-152 us for communication in S1 (2.043-2.114 ms).  CE busy sums do not see the queueing (which transfer waits
+behind which), so a smaller CE_max can come with longer waits.  The 1.955 ms plans stay first (ranks 1-4, MILP / S1
+1.000); every re-ranked plan has MILP / S1 <= 1.000 (monitor: none above 1).  The weight was not tuned.
+
+### 12.2 B: 1/N weights (`space.py`, `results/search/step3/b/`)
+
+`space.param_options` now returns only 1/N starts: per mesh dim one digit of its size on a non-inner axis of the
+weight, so the extents multiply to the device count; no replicated start, no "where read" (None).  factored.FSpace
+takes it as its placements by default and `search.experts_space(..., one_n=True)` for the exact space, for model
+weights and derived residents alike (lower.place_params places both by name).  On C2 flat 8: the RMSNorm weight e/8;
+q, k, v projections KV-heads/8 or e/8; o projection e/8 or KV-heads/8; the merged-QKV resident KV-heads/8 or e/8.
+The experts space under the rule was not run (no sandbox was asked).
+
+Fair baseline (`b_baseline.py`, `b_baseline.log`): every evaluation program fused as §10.3, then every combination of
+1/N starts of the weights it reads (16 per program, 4 for ring + merged QKV), lowered and priced; 388 plans in 14 s on
+8 processes.  Best combination per program next to §10.3 (fused, the program's own starts):
+
+| program | best 1/N S1 ms | §10.3 ms | change |
+|---|---|---|---|
+| head_chunked_ulysses | 2.065 | 1.999 | +0.065 |
+| ulysses / fsdp+ulysses | 2.161 / 2.161 | 2.102 / 2.161 | +0.059 / 0 |
+| agkv zigzag / fsdp+agkv zigzag | 2.407 / 2.407 | 2.348 / 2.407 | +0.059 / 0 |
+| mercury | 2.961 | 2.903 | +0.059 |
+| agkv / fsdp+agkv | 3.288 / 3.288 | 3.230 / 3.288 | +0.059 / 0 |
+| ring zigzag / fsdp+ring zigzag | 3.316 / 3.316 | 3.257 / 3.316 | +0.059 / 0 |
+| passq zigzag / fsdp+passq zigzag | 3.383 / 3.383 | 3.324 / 3.383 | +0.059 / 0 |
+| tpsp, column_split | 3.422 | 3.422 | 0 |
+| asynctp chunks 2 / 4 | 3.490 / 3.483 | 3.490 / 3.483 | 0 |
+| passq / fsdp+passq | 3.917 / 3.917 | 3.859 / 3.917 | +0.059 / 0 |
+| ring / fsdp+ring | 4.028 / 4.028 | 3.969 / 4.028 | +0.059 / 0 |
+| ring_merged_qkv | 4.076 | 3.978 | +0.098 |
+| cm_asynctp | 4.648 | 4.648 | 0 |
+| domino chunks 4 / 2 | 7.929 / 9.898 | 7.929 / 9.898 | 0 |
+| split_kv | 16.066 | 16.066 | 0 |
+
+(heads_x_agkv and tp_x_sp do not apply on flat 8, as in CP2.)  The 1/N rule costs the sequence-parallel programs the
+weights' gather (+59 us; FSDP already paid it), and nothing to the tensor-parallel ones (their weights are read
+sharded).  The 1/N expert baseline on C2 flat 8 is head-chunked Ulysses + fusion, 2.065 ms (q, k, v projections
+KV-heads/8, o projection and RMSNorm weight e/8).
+
+### 12.3 C: the factored encoding (`ir_c/factored.py`, `results/search/step3/c_experts.log`, `c_diagnose.log`)
+
+Implemented as the factored.py docstring states; the rules, in short:
+- **x** per (skeleton, merge rule, route per input), kernel own.  Local digits and zigzag resolved at pricing: every op
+  but the causal attention keeps the plain skeleton (cost.Blocks keys a non-causal block by its extents, so local
+  digits and zigzag never change its compute: dominance); the attention takes, per spatial digit tuple, the local /
+  zigzag variant on its causal axes whose untimed family has the least compute on the busiest device (then the least
+  total, then the fewest knobs), applied to every skeleton with those spatial digits.  Kernel: own (carry has been out
+  of the search since CP3; fusion is f).  Dominance among options with equal keys (and, for fusable ops, equal time
+  class, reads, writes, tasks): every loop entry held by the other and <= on span, busy, one-sided busy, first and last
+  task per device.
+- **y** per (producer key, need key) only.  Producer key: the untimed representative's interface (the resolved digits
+  without time digits, the merge rule when partial).  Need key: per device the hull of the boxes the option fetches
+  over all its slots (clipped for stream, nominal for hoist, the relay's first step for relay).  Priced by S1 on a mini
+  plan of the representative producer (or the input, or a weight start) and a fetch of the need boxes.
+- **Time structure, chosen per route**: a relay's forwards are one-sided (they move between the reader's own devices):
+  priced on the option by S1 on its family alone with every input present (its span with the forwards' waits, their
+  copy-engine busy); folds of partials over time on one device also one-sided (the same plan with the output fetched to
+  the device's own value boxes); a stream edge gets a pipe credit, pipe[e, l] per shared loop entry l = (tensor axis,
+  extent, shifted) of a producer option and a reader option, <= the x of each side, at most one per edge, replacing
+  the blocking lag L by L / n after the producer's first task and after its last (busy unchanged).  I chose the pipe
+  credit for stream edges because their overlap needs both ends' loops; the one-sided terms for relays and on-device
+  folds because they involve one option only.
+- **Timeline and objective**: CP3c's op-level rows (no indicators, tight M = max span of p + max span of c + the
+  edge's largest lag), lags by the Pair.latest rule from the need pairs (blocking lag min over reader devices of max
+  over the latest producer devices, 0 where nothing lands), A's objective, B's weights.  Fusion: a fusable layout pair
+  and both ends' options in one time class (tg[e, k] <= the x of each side, f <= sum_k tg).
+- **Sizes**: the user's 37,261 variables are count.py's skeleton-level formula on C2 flat with G' over the new
+  e-graph (NOTES.md §11.4: 30,754 skeletons + 5,956 layout pairs + 482 pipe entries + 2 x 34 + 1; x per skeleton, its
+  rules not in x); NOTES.md §6.1's 50,970 is the same formula on phase 1's old e-graph (43 ops, 22 optional),
+  superseded; §9.5's 257,750 is x per (skeleton, merge, routes) with kernel own -- the x this implementation
+  enumerates before dominance (routes stay in x because the one-sided relay term and the pipe eligibility hang on
+  them).  Its y keys are
+  finer than count.py's layouts (causal clipping and the route's boxes are in the need key, the resolved variant in the
+  producer key), so its exact y count comes from D's counting pass, which was not run.
+
+Fixed-program check (`c_experts.log`; x fixed to each program's options, the program's weights and fusion, FMILP in
+fixed mode; S1 of the program as written and of the program the factored options stand for, `resolved`):
+
+| program | MILP ms | S1 program | MILP / S1 | S1 resolved | MILP / S1 resolved | pipe credits |
+|---|---|---|---|---|---|---|
+| ulysses / fsdp+ulysses | 2.057 / 2.115 | 2.102 / 2.161 | 0.978 / 0.979 | same | same | 0 |
+| ring, ring zigzag | 2.938 | 3.969, 3.257 | 0.740, 0.902 | 2.987 | 0.984 | 0 |
+| fsdp+ring, zigzag | 2.997 | 4.028, 3.316 | 0.744, 0.904 | 3.045 | 0.984 | 0 |
+| agkv, agkv zigzag | 2.153 | 3.230, 2.348 | 0.667, 0.917 | 2.326 | 0.926 | 0 |
+| fsdp+agkv, zigzag | 2.212 | 3.288, 2.407 | 0.673, 0.919 | 2.385 | 0.927 | 0 |
+| **passq, passq zigzag** | 4.179 | 3.859, 3.324 | **1.083, 1.257** | 4.003 | **1.044** | 0 |
+| **fsdp+passq, zigzag** | 4.238 | 3.917, 3.383 | **1.082, 1.253** | 4.062 | **1.043** | 0 |
+| tpsp, column_split | 3.376 | 3.422 | 0.987 | 3.422 | 0.987 | 0 |
+| asynctp chunks 2 / 4 | 3.379 / 3.356 | 3.490 / 3.483 | 0.968 / 0.963 | 3.586 / 3.477 | 0.942 / 0.965 | 0 |
+| domino chunks 2 / 4 | 7.419 / 5.812 | 9.898 / 7.929 | 0.750 / 0.733 | same | same | 19 / 16 |
+| **mercury** | 2.783 | 2.903 | 0.959 | 2.404 | **1.157** | 0 |
+| head_chunked_ulysses | 1.979 | 1.999 | 0.990 | 1.999 | 0.990 | 7 |
+| **cm_asynctp** | 12.005 | 4.648 | **2.583** | 4.648 | **2.583** | 0 |
+| ring_merged_qkv | 2.923 | 3.978 | 0.735 | 3.024 | 0.967 | 0 |
+| split_kv | 14.999 | 16.066 | 0.934 | 15.043 | 0.997 | 0 |
+
+"Resolved" differs from the program where the program has zigzag or local digits on ops other than the attention
+(stripped), or the attention's variant differs from the rule's pick: the resolved attention of ring / agkv / Mercury /
+ring_merged_qkv / split_kv is better balanced than the catalog's and S1 confirms it (ring 3.969 -> 2.987 ms, agkv 3.230
+-> 2.326, Mercury 2.903 -> 2.404; block producers, the permutation priced in S1).
+
+**Why MILP > S1** (`c_diagnose.log`; per op MILP S / F against S1 first start / last end, the edge pairs):
+- cm_asynctp: the O projection (heads/8 spatially, partial; sequence/8 shifted in time; merge chain) -> the residual
+  add.  Its producer key's representative is the untimed family: a chain over 8 devices of the whole partial output
+  (blocking lag 8,262 us, chain passing 723 us), where the timed chain passes chunk by chunk during the O projection
+  (S1: the add starts 666 us after the O projection's last task).  MILP 12.005 vs 4.648 ms.
+- Mercury: the attention (merge chain, s_k/2 spatial, query chunks shifted in time) -> the O projection: the untimed
+  chain's lag 542.8 / 569.0 us (passing 369.2 us) against 98.6 us in S1 between the attention's end and the O
+  projection's start.
+- passq: the attention (s_k/8 zigzag spatial, merge consumer, query chunks in time with Q relayed) -> the O projection:
+  the untimed consumer merge ships every partial piece after the attention (tail lag 1,646 us); in S1 the pieces of
+  each slot move during the attention and the O projection starts 791 us before the attention ends.
+The rule "a producer key and its pair are priced with the untimed representative" is invalid for a partial output
+merged while the producer's time digits are still running (a chain merge, or consumer-merge pieces produced over time
+on the output's axes): the merge's overlap with the producer is lost and, for chains, its passing is priced on the
+whole tensor.  The rest is within the expected bias of the approximation: MILP / S1 0.926-0.997 on the resolved
+programs otherwise; domino (0.73-0.75) stays loose as in the exact model.
+
+### 12.4 Options for the main session (nothing changed here)
+
+1. Price a partial output's merge one-sidedly on the producer option, as the exact encoding already does for chain
+   passing (Space.own): the timed family's own plan with the output's merge emitted gives its span and busy; its
+   producer key becomes the per-device value boxes the merge leaves; y prices fetches from those boxes.  Exact for
+   chains (the passing does not depend on the reader); for consumer merges the fold site depends on the reader's need,
+   so it would fold at the producer's own value layout first (a choice to state).
+2. Keep the producer's time digits on the output's axes in the producer key when the output is partial (crosses that
+   part of the time structure into y on the producer side only; more pairs, sized by D's count).
+3. Leave partial outputs as they are and rely on the S1 re-rank (the error is an over-estimate, so such plans are
+   ranked too low, never too high: a search could miss Mercury-like plans).
+
+### 12.5 Code changes (git diff against f3b179b)
+
+| file | change |
+|---|---|
+| `ir_c/milp.py` | search objective T + CE x CE_max + EPS x traffic (CE = 1e-3, CE_max >= every device's CE sum); `_extra_engines` hook (no-op; FMILP adds one-sided busy); fixed mode unchanged |
+| `ir_c/search.py` | pool deduped and ranked by the objective (PoolObjVal), rows report T and the objective, MILP / S1 > 1 flagged; `experts_space(one_n=True)` |
+| `ir_c/space.py` | `param_options`: 1/N starts only |
+| `ir_c/factored.py` (new) | FOption, resolution rules, Builder (options, representatives, one-sided plans, `count`), `prune`, `need_pair`, FSpace, FMILP |
+| `results/search/step3/a_rank.py`, `b_baseline.py`, `c_experts.py`, `c_diagnose.py` | evidence scripts |
+
+Tests: T3 (`tests/t3.log`) 32 passed, every T3 line identical to CP3c's; test_ir_c's tests that read
+`param_options` (catalog families, knobs, Mercury hybrid, outside the catalog; `tests/test_ir_c_space.log`): 65 passed.
+
+### 12.6 Not done / not verified
+
+- D (cost estimate, full run): not started (the stop above).  A sampled estimator was written and not run; it is not
+  in results.
+- The factored encoding has run only with x fixed (the 25 programs); no search over its space, no pool, no sizes.
+- A: one run; Gurobi times are single measurements on a shared machine.

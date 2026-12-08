@@ -120,8 +120,9 @@ def _sample(cs, o, mesh, rng):
 
 
 # ----------------------------------------------------------------------------------------------- run
-def experts_space(cs, mesh):
-    """op -> families, weight -> placements of the evaluation programs (kernel own; "where read" always offered)"""
+def experts_space(cs, mesh, one_n=False):
+    """op -> families, weight -> placements of the evaluation programs (kernel own; "where read" always offered);
+    one_n: every weight's placements are space.param_options' 1/N starts instead (the 1/N rule)"""
     fams, places = defaultdict(list), {w: [None] for w in cs.params}
     names = []
     for label, knobs, make in E.programs(cs, mesh):
@@ -138,6 +139,8 @@ def experts_space(cs, mesh):
         for w, d in prog.params:
             if d not in places[w]:
                 places[w].append(d)
+    if one_n:
+        places = {w: SP.param_options(cs.g, w, mesh) for w in cs.params}
     return dict(fams), places, names
 
 
@@ -219,17 +222,17 @@ def run(cs, mesh, out_dir, space, limit):
     for k in range(n):
         prog = mi.program(k)
         mi.m.Params.SolutionNumber = k
-        obj = mi.T.Xn / US
+        T, obj = mi.T.Xn / US, mi.m.PoolObjVal / US
         plan = lower(cs, mesh, prog)
         sig = signature(cs, plan)
-        pool.append(obj)
+        pool.append(T)
         options.add(tuple(sorted(key for key, v in mi.x.items() if v.Xn > 0.5)))
         if sig not in best or obj < best[sig][0]:
-            best[sig] = (obj, k, prog, plan)
+            best[sig] = (obj, T, k, prog, plan)
     cat = catalog_sigs(cs, mesh)
     rows = []
-    for sig, (obj, k, prog, plan) in sorted(best.items(), key=lambda kv: kv[1][0])[:TOP]:
-        row = dict(pool_index=k, milp=obj, label=label(cs, plan, sig, cat), program=program_json(prog),
+    for sig, (obj, T, k, prog, plan) in sorted(best.items(), key=lambda kv: kv[1][0])[:TOP]:
+        row = dict(pool_index=k, milp=T, objective=obj, label=label(cs, plan, sig, cat), program=program_json(prog),
                    signature=sig.describe())
         try:
             r = price(cs, plan, m, tab, sp.blocks)
@@ -286,20 +289,23 @@ def table(res):
              f"variables ({res['binaries']} binary), {res['rows']} rows + {res['general_constraints']} indicators; "
              f"price {res['seconds']['price']:.1f} s, build {res['seconds']['build']:.1f} s, solve "
              f"{res['seconds']['solve']:.1f} s ({res['solver']}), status {res['status']}, T {res['T'] * 1e3:.3f} ms, "
-             f"objective (T + EPS traffic) {res['objective'] * 1e3:.3f} ms, bound {res['bound'] * 1e3:.3f} ms, "
+             f"objective (T + CE x CE_max + EPS traffic) {res['objective'] * 1e3:.4f} ms, "
+             f"bound {res['bound'] * 1e3:.3f} ms, "
              f"gap {res['gap']:.2%}; "
              f"pool {res['pool']} (T "
              f"{res['pool_objectives'][0] * 1e3:.3f}-{res['pool_objectives'][1] * 1e3:.3f} ms, {res['pool_options']} "
              f"distinct op-option assignments) -> {res['deduped']} signatures; T4 (small instance check) "
              f"ok={res['t4']['ok']} error={res['t4']['error']}",
-             "", "| S1 rank | MILP ms | S1 ms | MILP / S1 | label | compute | merge | NCCL | CE | wait comm | wait "
-             "devices | launches | weights GiB | peak GiB |", "|" + "---|" * 14]
+             "", "| S1 rank | MILP T ms | objective ms | S1 ms | MILP / S1 | label | compute | merge | NCCL | CE | "
+             "wait comm | wait devices | launches | weights GiB | peak GiB |", "|" + "---|" * 15]
     for k, r in enumerate(res["rows_"], 1):
         if r["s1"] is None:
-            lines.append(f"| - | {r['milp'] * 1e3:.3f} | n/a | | {r['label']} | {r['error'][:80]} |")
+            lines.append(f"| - | {r['milp'] * 1e3:.3f} | {r['objective'] * 1e3:.4f} | n/a | | {r['label']} | "
+                         f"{r['error'][:80]} |")
             continue
         b = r["breakdown"]
-        lines.append(f"| {k} | {r['milp'] * 1e3:.3f} | {r['s1'] * 1e3:.3f} | {r['milp'] / r['s1']:.3f} | "
+        lines.append(f"| {k} | {r['milp'] * 1e3:.3f} | {r['objective'] * 1e3:.4f} | {r['s1'] * 1e3:.3f} | "
+                     f"{r['milp'] / r['s1']:.3f}{' (> 1)' if r['milp'] > r['s1'] else ''} | "
                      f"{r['label']} | " + " | ".join(f"{b[x] * 1e3:.3f}" for x in ("compute", "merge", "nccl", "ce",
                                                                                    "wait_comm", "wait_devices"))
                      + f" | {b['kernels']} | {r['weight_bytes'] / 2**30:.3f} | {r['peak_bytes'] / 2**30:.2f} |")
