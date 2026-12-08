@@ -1,0 +1,1270 @@
+{
+ "case": "C2",
+ "variant": "noncausal",
+ "fused": true,
+ "mesh": [
+  [
+   "a",
+   4
+  ],
+  [
+   "b",
+   2
+  ]
+ ],
+ "machine": "h100x8",
+ "sha256": {
+  "common/cost.py": "d6e54957ad8a0db3292162fb57297764eb396f3c3f19815f07399a1b4ab3914b",
+  "common/noncausal.py": "ff46e3a4d171ee13cc6c07304be7b2650e1f7c1ccc29ce321edfa8d9a1e35bb2",
+  "ir_c/experts.py": "f00600b6331701decbd719b192f32c81cb867cfe38e380db24bbde4429346a25",
+  "ir_c/lower.py": "7add9a2c08e6753973f662aaf260f5d3edeb4f9e54f40621badedbd8a9a13f85",
+  "ir_c/price.py": "e7225269e3023807ba36c5f1964b8e7c43613864b3fc5cdae43432409595654c",
+  "ir_c/milp.py": "03f82ddaf77135f44962d9ee0d5beafe0e27d1512938c11386ada80342f8718b"
+ },
+ "generators_failed": [
+  "domino"
+ ],
+ "rows": [
+  {
+   "program": "ulysses",
+   "knobs": {},
+   "applicable": true,
+   "family": "ulysses",
+   "tasks": 456,
+   "makespan": 0.0033336151526554086,
+   "critical": 0,
+   "breakdown": {
+    "compute": 0.0031027629315388884,
+    "merge": 0.0,
+    "nccl": 0.0,
+    "idle": 0.0002308522211165202,
+    "wait_comm": 0.00023085222111652058,
+    "wait_devices": 0.0,
+    "ce": 0.0003014160471612904,
+    "fused": 0.00031468456078690885,
+    "kernels": 9,
+    "launch": 7.443360015749931e-06
+   },
+   "weight_bytes": [
+    83894272,
+    83894272,
+    83894272,
+    83894272,
+    83894272,
+    83894272,
+    83894272,
+    83894272
+   ],
+   "peak_bytes": [
+    261103616,
+    261103616,
+    261103616,
+    261103616,
+    261103616,
+    261103616,
+    261103616,
+    261103616
+   ],
+   "moves": {
+    "all-to-all ce": 4
+   },
+   "fused_edges": 21,
+   "price_seconds": 0.02652907371520996
+  },
+  {
+   "program": "fsdp+ulysses",
+   "knobs": {},
+   "applicable": true,
+   "family": "fsdp+ulysses",
+   "tasks": 736,
+   "makespan": 0.0033921865240060974,
+   "critical": 0,
+   "breakdown": {
+    "compute": 0.0031027629315388884,
+    "merge": 0.0,
+    "nccl": 1.3755199313163763e-05,
+    "idle": 0.0002756683931540451,
+    "wait_comm": 0.0002756683931540453,
+    "wait_devices": 0.0,
+    "ce": 0.0006028320943225808,
+    "fused": 0.00031468456078690885,
+    "kernels": 10,
+    "launch": 8.270400017499924e-06
+   },
+   "weight_bytes": [
+    10486784,
+    10486784,
+    10486784,
+    10486784,
+    10486784,
+    10486784,
+    10486784,
+    10486784
+   ],
+   "peak_bytes": [
+    253779968,
+    253779968,
+    253779968,
+    253779968,
+    253779968,
+    253779968,
+    253779968,
+    253779968
+   ],
+   "moves": {
+    "all-gather nccl:all-to-all": 1,
+    "all-gather ce": 4,
+    "all-to-all ce": 4
+   },
+   "fused_edges": 21,
+   "price_seconds": 0.03696751594543457
+  },
+  {
+   "program": "ring",
+   "knobs": {},
+   "applicable": true,
+   "family": "ring",
+   "tasks": 456,
+   "makespan": 0.004226690329920388,
+   "critical": 0,
+   "breakdown": {
+    "compute": 0.00330190032193555,
+    "merge": 0.0009247900079848385,
+    "nccl": 0.0,
+    "idle": 0.0,
+    "wait_comm": 0.0,
+    "wait_devices": 0.0,
+    "ce": 0.00037841155359341275,
+    "fused": 0.00031468456078690885,
+    "kernels": 23,
+    "launch": 1.9021920040249823e-05
+   },
+   "weight_bytes": [
+    83894272,
+    83894272,
+    83894272,
+    83894272,
+    83894272,
+    83894272,
+    83894272,
+    83894272
+   ],
+   "peak_bytes": [
+    321396736,
+    321396736,
+    321396736,
+    321396736,
+    321396736,
+    321396736,
+    321396736,
+    321396736
+   ],
+   "moves": {
+    "rotation ce": 14
+   },
+   "fused_edges": 21,
+   "price_seconds": 0.036917686462402344
+  },
+  {
+   "program": "ring",
+   "knobs": {
+    "zigzag": true
+   },
+   "applicable": false,
+   "error": "Illegal: C2 elementwise0: zigzag only on the first digit of a causal axis (s)"
+  },
+  {
+   "program": "fsdp+ring",
+   "knobs": {},
+   "applicable": true,
+   "family": "fsdp+ring",
+   "tasks": 736,
+   "makespan": 0.004285261701271076,
+   "critical": 0,
+   "breakdown": {
+    "compute": 0.00330190032193555,
+    "merge": 0.0009247900079848385,
+    "nccl": 1.3755199313163763e-05,
+    "idle": 4.481617203752446e-05,
+    "wait_comm": 4.481617203752471e-05,
+    "wait_devices": 0.0,
+    "ce": 0.0006798276007547032,
+    "fused": 0.00031468456078690885,
+    "kernels": 24,
+    "launch": 1.9848960041999817e-05
+   },
+   "weight_bytes": [
+    10486784,
+    10486784,
+    10486784,
+    10486784,
+    10486784,
+    10486784,
+    10486784,
+    10486784
+   ],
+   "peak_bytes": [
+    277349376,
+    277349376,
+    277349376,
+    277349376,
+    277349376,
+    277349376,
+    277349376,
+    277349376
+   ],
+   "moves": {
+    "all-gather nccl:all-to-all": 1,
+    "all-gather ce": 4,
+    "rotation ce": 14
+   },
+   "fused_edges": 21,
+   "price_seconds": 0.04722261428833008
+  },
+  {
+   "program": "fsdp+ring",
+   "knobs": {
+    "zigzag": true
+   },
+   "applicable": false,
+   "error": "Illegal: C2 elementwise0: zigzag only on the first digit of a causal axis (s)"
+  },
+  {
+   "program": "agkv",
+   "knobs": {},
+   "applicable": true,
+   "family": "agkv",
+   "tasks": 344,
+   "makespan": 0.0033827761666343006,
+   "critical": 0,
+   "breakdown": {
+    "compute": 0.0031027629315388884,
+    "merge": 0.0,
+    "nccl": 0.0,
+    "idle": 0.0002800132350954123,
+    "wait_comm": 0.00028001323509541256,
+    "wait_devices": 0.0,
+    "ce": 0.000366832993568913,
+    "fused": 0.00031468456078690885,
+    "kernels": 9,
+    "launch": 7.443360015749931e-06
+   },
+   "weight_bytes": [
+    83894272,
+    83894272,
+    83894272,
+    83894272,
+    83894272,
+    83894272,
+    83894272,
+    83894272
+   ],
+   "peak_bytes": [
+    321396736,
+    321396736,
+    321396736,
+    321396736,
+    321396736,
+    321396736,
+    321396736,
+    321396736
+   ],
+   "moves": {
+    "all-gather ce": 2
+   },
+   "fused_edges": 21,
+   "price_seconds": 0.0177462100982666
+  },
+  {
+   "program": "agkv",
+   "knobs": {
+    "zigzag": true
+   },
+   "applicable": false,
+   "error": "Illegal: C2 elementwise0: zigzag only on the first digit of a causal axis (s)"
+  },
+  {
+   "program": "fsdp+agkv",
+   "knobs": {},
+   "applicable": true,
+   "family": "fsdp+agkv",
+   "tasks": 624,
+   "makespan": 0.0034413475379849894,
+   "critical": 0,
+   "breakdown": {
+    "compute": 0.0031027629315388884,
+    "merge": 0.0,
+    "nccl": 1.3755199313163763e-05,
+    "idle": 0.0003248294071329372,
+    "wait_comm": 0.0003248294071329373,
+    "wait_devices": 0.0,
+    "ce": 0.0006682490407302034,
+    "fused": 0.00031468456078690885,
+    "kernels": 10,
+    "launch": 8.270400017499924e-06
+   },
+   "weight_bytes": [
+    10486784,
+    10486784,
+    10486784,
+    10486784,
+    10486784,
+    10486784,
+    10486784,
+    10486784
+   ],
+   "peak_bytes": [
+    277349376,
+    277349376,
+    277349376,
+    277349376,
+    277349376,
+    277349376,
+    277349376,
+    277349376
+   ],
+   "moves": {
+    "all-gather nccl:all-to-all": 1,
+    "all-gather ce": 6
+   },
+   "fused_edges": 21,
+   "price_seconds": 0.027662277221679688
+  },
+  {
+   "program": "fsdp+agkv",
+   "knobs": {
+    "zigzag": true
+   },
+   "applicable": false,
+   "error": "Illegal: C2 elementwise0: zigzag only on the first digit of a causal axis (s)"
+  },
+  {
+   "program": "passq",
+   "knobs": {},
+   "applicable": true,
+   "family": "passq",
+   "tasks": 416,
+   "makespan": 0.003642953858839471,
+   "critical": 0,
+   "breakdown": {
+    "compute": 0.00330190032193555,
+    "merge": 0.0003410535369039211,
+    "nccl": 0.0,
+    "idle": 0.0,
+    "wait_comm": 0.0,
+    "wait_devices": 0.0,
+    "ce": 0.0019724948221774984,
+    "fused": 0.00031468456078690885,
+    "kernels": 18,
+    "launch": 1.4886720031499862e-05
+   },
+   "weight_bytes": [
+    83894272,
+    83894272,
+    83894272,
+    83894272,
+    83894272,
+    83894272,
+    83894272,
+    83894272
+   ],
+   "peak_bytes": [
+    472391680,
+    472391680,
+    472391680,
+    472391680,
+    472391680,
+    472391680,
+    472391680,
+    472391680
+   ],
+   "moves": {
+    "rotation ce": 19
+   },
+   "fused_edges": 21,
+   "price_seconds": 0.03211855888366699
+  },
+  {
+   "program": "passq",
+   "knobs": {
+    "zigzag": true
+   },
+   "applicable": false,
+   "error": "Illegal: C2 elementwise0: zigzag only on the first digit of a causal axis (s)"
+  },
+  {
+   "program": "fsdp+passq",
+   "knobs": {},
+   "applicable": true,
+   "family": "fsdp+passq",
+   "tasks": 696,
+   "makespan": 0.0037015252301901592,
+   "critical": 0,
+   "breakdown": {
+    "compute": 0.00330190032193555,
+    "merge": 0.0003410535369039211,
+    "nccl": 1.3755199313163763e-05,
+    "idle": 4.481617203752446e-05,
+    "wait_comm": 4.481617203752471e-05,
+    "wait_devices": 0.0,
+    "ce": 0.0022739108693387885,
+    "fused": 0.00031468456078690885,
+    "kernels": 19,
+    "launch": 1.5713760033249854e-05
+   },
+   "weight_bytes": [
+    10486784,
+    10486784,
+    10486784,
+    10486784,
+    10486784,
+    10486784,
+    10486784,
+    10486784
+   ],
+   "peak_bytes": [
+    428344320,
+    428344320,
+    428344320,
+    428344320,
+    428344320,
+    428344320,
+    428344320,
+    428344320
+   ],
+   "moves": {
+    "all-gather nccl:all-to-all": 1,
+    "all-gather ce": 4,
+    "rotation ce": 19
+   },
+   "fused_edges": 21,
+   "price_seconds": 0.0428767204284668
+  },
+  {
+   "program": "fsdp+passq",
+   "knobs": {
+    "zigzag": true
+   },
+   "applicable": false,
+   "error": "Illegal: C2 elementwise0: zigzag only on the first digit of a causal axis (s)"
+  },
+  {
+   "program": "usp",
+   "knobs": {
+    "head_dim": "a"
+   },
+   "applicable": true,
+   "family": "usp",
+   "tasks": 360,
+   "makespan": 0.003424006209977279,
+   "critical": 0,
+   "breakdown": {
+    "compute": 0.0031312111301669827,
+    "merge": 0.00013211285828354833,
+    "nccl": 0.0,
+    "idle": 0.000160682221526748,
+    "wait_comm": 0.000160682221526748,
+    "wait_devices": 0.0,
+    "ce": 0.00026734531863718944,
+    "fused": 0.00031468456078690885,
+    "kernels": 11,
+    "launch": 9.097440019249916e-06
+   },
+   "weight_bytes": [
+    83894272,
+    83894272,
+    83894272,
+    83894272,
+    83894272,
+    83894272,
+    83894272,
+    83894272
+   ],
+   "peak_bytes": [
+    262676480,
+    262676480,
+    262676480,
+    262676480,
+    262676480,
+    262676480,
+    262676480,
+    262676480
+   ],
+   "moves": {
+    "all-to-all ce": 8,
+    "rotation ce": 8
+   },
+   "fused_edges": 21,
+   "price_seconds": 0.02558159828186035
+  },
+  {
+   "program": "usp",
+   "knobs": {
+    "head_dim": "b"
+   },
+   "applicable": true,
+   "family": "usp",
+   "tasks": 360,
+   "makespan": 0.0036747047948584486,
+   "critical": 0,
+   "breakdown": {
+    "compute": 0.0031881075274231715,
+    "merge": 0.000396338574850645,
+    "nccl": 0.0,
+    "idle": 9.025869258463218e-05,
+    "wait_comm": 9.025869258463224e-05,
+    "wait_devices": 0.0,
+    "ce": 0.00029278912509678076,
+    "fused": 0.00031468456078690885,
+    "kernels": 15,
+    "launch": 1.2405600026249885e-05
+   },
+   "weight_bytes": [
+    83894272,
+    83894272,
+    83894272,
+    83894272,
+    83894272,
+    83894272,
+    83894272,
+    83894272
+   ],
+   "peak_bytes": [
+    338173952,
+    338173952,
+    338173952,
+    338173952,
+    338173952,
+    338173952,
+    338173952,
+    338173952
+   ],
+   "moves": {
+    "rotation ce": 28
+   },
+   "fused_edges": 21,
+   "price_seconds": 0.0286102294921875
+  },
+  {
+   "program": "fsdp+usp",
+   "knobs": {
+    "head_dim": "a"
+   },
+   "applicable": true,
+   "family": "fsdp+usp",
+   "tasks": 640,
+   "makespan": 0.0034825775813279677,
+   "critical": 0,
+   "breakdown": {
+    "compute": 0.0031312111301669827,
+    "merge": 0.00013211285828354833,
+    "nccl": 1.3755199313163763e-05,
+    "idle": 0.0002054983935642729,
+    "wait_comm": 0.00020549839356427275,
+    "wait_devices": 0.0,
+    "ce": 0.0005687613657984797,
+    "fused": 0.00031468456078690885,
+    "kernels": 12,
+    "launch": 9.924480020999908e-06
+   },
+   "weight_bytes": [
+    10486784,
+    10486784,
+    10486784,
+    10486784,
+    10486784,
+    10486784,
+    10486784,
+    10486784
+   ],
+   "peak_bytes": [
+    253779968,
+    253779968,
+    253779968,
+    253779968,
+    253779968,
+    253779968,
+    253779968,
+    253779968
+   ],
+   "moves": {
+    "all-gather nccl:all-to-all": 1,
+    "all-gather ce": 4,
+    "all-to-all ce": 8,
+    "rotation ce": 8
+   },
+   "fused_edges": 21,
+   "price_seconds": 0.17545390129089355
+  },
+  {
+   "program": "fsdp+usp",
+   "knobs": {
+    "head_dim": "b"
+   },
+   "applicable": true,
+   "family": "fsdp+usp",
+   "tasks": 640,
+   "makespan": 0.003733276166209137,
+   "critical": 0,
+   "breakdown": {
+    "compute": 0.0031881075274231715,
+    "merge": 0.000396338574850645,
+    "nccl": 1.3755199313163763e-05,
+    "idle": 0.00013507486462215664,
+    "wait_comm": 0.00013507486462215694,
+    "wait_devices": 0.0,
+    "ce": 0.0005942051722580711,
+    "fused": 0.00031468456078690885,
+    "kernels": 16,
+    "launch": 1.3232640027999877e-05
+   },
+   "weight_bytes": [
+    10486784,
+    10486784,
+    10486784,
+    10486784,
+    10486784,
+    10486784,
+    10486784,
+    10486784
+   ],
+   "peak_bytes": [
+    294126592,
+    294126592,
+    294126592,
+    294126592,
+    294126592,
+    294126592,
+    294126592,
+    294126592
+   ],
+   "moves": {
+    "all-gather nccl:all-to-all": 1,
+    "all-gather ce": 4,
+    "rotation ce": 28
+   },
+   "fused_edges": 21,
+   "price_seconds": 0.038376808166503906
+  },
+  {
+   "program": "tpsp",
+   "knobs": {},
+   "applicable": true,
+   "family": "tpsp",
+   "tasks": 464,
+   "makespan": 0.00465303920883226,
+   "critical": 0,
+   "breakdown": {
+    "compute": 0.003227888459248292,
+    "merge": 0.0,
+    "nccl": 0.0007235648155212404,
+    "idle": 0.0007015859340627276,
+    "wait_comm": 0.0007015859340627276,
+    "wait_devices": 0.0,
+    "ce": 0.0007477268714049991,
+    "fused": 0.00031468456078690885,
+    "kernels": 11,
+    "launch": 9.097440019249916e-06
+   },
+   "weight_bytes": [
+    10493952,
+    10493952,
+    10493952,
+    10493952,
+    10493952,
+    10493952,
+    10493952,
+    10493952
+   ],
+   "peak_bytes": [
+    583016448,
+    583016448,
+    583016448,
+    583016448,
+    583016448,
+    583016448,
+    583016448,
+    583016448
+   ],
+   "moves": {
+    "all-gather ce": 3,
+    "reduce-scatter nccl:reduce-scatter": 1
+   },
+   "fused_edges": 21,
+   "price_seconds": 0.0244596004486084
+  },
+  {
+   "program": "asynctp",
+   "knobs": {
+    "chunks": 2
+   },
+   "applicable": true,
+   "family": "asynctp",
+   "tasks": 616,
+   "makespan": 0.004721083676824897,
+   "critical": 0,
+   "breakdown": {
+    "compute": 0.003230226257206791,
+    "merge": 0.0,
+    "nccl": 0.0009494452205571256,
+    "idle": 0.000541412199060981,
+    "wait_comm": 0.0005414121990609808,
+    "wait_devices": 0.0,
+    "ce": 0.000773698907237677,
+    "fused": 0.00031468456078690885,
+    "kernels": 17,
+    "launch": 1.405968002974987e-05
+   },
+   "weight_bytes": [
+    10493952,
+    10493952,
+    10493952,
+    10493952,
+    10493952,
+    10493952,
+    10493952,
+    10493952
+   ],
+   "peak_bytes": [
+    566239232,
+    566239232,
+    566239232,
+    566239232,
+    566239232,
+    566239232,
+    566239232,
+    566239232
+   ],
+   "moves": {
+    "all-gather ce": 4,
+    "reduce-scatter nccl:reduce-scatter": 2
+   },
+   "fused_edges": 21,
+   "price_seconds": 0.03845691680908203
+  },
+  {
+   "program": "asynctp",
+   "knobs": {
+    "chunks": 4
+   },
+   "applicable": true,
+   "family": "asynctp",
+   "tasks": 920,
+   "makespan": 0.004714660615494517,
+   "critical": 0,
+   "breakdown": {
+    "compute": 0.003207684250393992,
+    "merge": 0.0,
+    "nccl": 0.000999978637695313,
+    "idle": 0.0005069977274052119,
+    "wait_comm": 0.0005069977274052126,
+    "wait_devices": 0.0,
+    "ce": 0.0008256574169131961,
+    "fused": 0.00031468456078690885,
+    "kernels": 29,
+    "launch": 2.3984160050749776e-05
+   },
+   "weight_bytes": [
+    10493952,
+    10493952,
+    10493952,
+    10493952,
+    10493952,
+    10493952,
+    10493952,
+    10493952
+   ],
+   "peak_bytes": [
+    574627840,
+    574627840,
+    574627840,
+    574627840,
+    574627840,
+    574627840,
+    574627840,
+    574627840
+   ],
+   "moves": {
+    "all-gather ce": 6,
+    "reduce-scatter nccl:reduce-scatter": 4
+   },
+   "fused_edges": 21,
+   "price_seconds": 0.07111549377441406
+  },
+  {
+   "program": "domino",
+   "knobs": {
+    "chunks": 2
+   },
+   "applicable": true,
+   "family": null,
+   "tasks": 662,
+   "makespan": 0.011128861172881662,
+   "critical": 1,
+   "breakdown": {
+    "compute": 0.0037259293496036522,
+    "merge": 0.0,
+    "nccl": 0.0,
+    "idle": 0.00740293182327801,
+    "wait_comm": 0.004185384165939856,
+    "wait_devices": 0.003217547657338154,
+    "ce": 0.0014748787356121894,
+    "fused": 0.0015567470627860763,
+    "kernels": 18,
+    "launch": 1.4886720031499862e-05
+   },
+   "weight_bytes": [
+    10493952,
+    10493952,
+    10493952,
+    10493952,
+    10493952,
+    10493952,
+    10493952,
+    10493952
+   ],
+   "peak_bytes": [
+    2562727936,
+    1369513984,
+    1369513984,
+    1369513984,
+    1369513984,
+    1369513984,
+    1369513984,
+    1369513984
+   ],
+   "moves": {
+    "all-gather ce": 6,
+    "p2p ce": 4
+   },
+   "fused_edges": 21,
+   "price_seconds": 0.040184974670410156
+  },
+  {
+   "program": "domino",
+   "knobs": {
+    "chunks": 4
+   },
+   "applicable": true,
+   "family": null,
+   "tasks": 1156,
+   "makespan": 0.008851713985188416,
+   "critical": 1,
+   "breakdown": {
+    "compute": 0.0038029659049285372,
+    "merge": 0.0,
+    "nccl": 0.0,
+    "idle": 0.005048748080259879,
+    "wait_comm": 0.0018359614402822739,
+    "wait_devices": 0.003212786639977606,
+    "ce": 0.0014822986726952966,
+    "fused": 0.0015898286628560762,
+    "kernels": 36,
+    "launch": 2.9773440062999723e-05
+   },
+   "weight_bytes": [
+    10493952,
+    10493952,
+    10493952,
+    10493952,
+    10493952,
+    10493952,
+    10493952,
+    10493952
+   ],
+   "peak_bytes": [
+    1631592448,
+    1101176832,
+    1101176832,
+    1101176832,
+    1101176832,
+    1101176832,
+    1101176832,
+    1101176832
+   ],
+   "moves": {
+    "all-gather ce": 12,
+    "p2p ce": 8
+   },
+   "fused_edges": 21,
+   "price_seconds": 0.07213926315307617
+  },
+  {
+   "program": "mercury",
+   "knobs": {},
+   "applicable": true,
+   "family": null,
+   "tasks": 396,
+   "makespan": 0.00348097246648224,
+   "critical": 0,
+   "breakdown": {
+    "compute": 0.0031312111301669827,
+    "merge": 4.872193384341729e-05,
+    "nccl": 0.0,
+    "idle": 0.00030103940247184005,
+    "wait_comm": 0.00029169400494421664,
+    "wait_devices": 9.345397527623246e-06,
+    "ce": 0.0005315797516178308,
+    "fused": 0.00031468456078690885,
+    "kernels": 11,
+    "launch": 9.097440019249916e-06
+   },
+   "weight_bytes": [
+    83894272,
+    83894272,
+    83894272,
+    83894272,
+    83894272,
+    83894272,
+    83894272,
+    83894272
+   ],
+   "peak_bytes": [
+    283648000,
+    296230912,
+    283648000,
+    296230912,
+    296230912,
+    283648000,
+    296230912,
+    283648000
+   ],
+   "moves": {
+    "all-to-all ce": 1,
+    "p2p ce": 3,
+    "rotation ce": 4
+   },
+   "fused_edges": 21,
+   "price_seconds": 0.02535700798034668
+  },
+  {
+   "program": "heads_x_agkv",
+   "knobs": {},
+   "applicable": true,
+   "family": null,
+   "tasks": 400,
+   "makespan": 0.0033563975919200626,
+   "critical": 1,
+   "breakdown": {
+    "compute": 0.0031027629315388884,
+    "merge": 0.0,
+    "nccl": 0.0,
+    "idle": 0.0002536346603811742,
+    "wait_comm": 0.00025363466038117436,
+    "wait_devices": 0.0,
+    "ce": 0.00034045441885467503,
+    "fused": 0.00031468456078690885,
+    "kernels": 9,
+    "launch": 7.443360015749931e-06
+   },
+   "weight_bytes": [
+    83894272,
+    83894272,
+    83894272,
+    83894272,
+    83894272,
+    83894272,
+    83894272,
+    83894272
+   ],
+   "peak_bytes": [
+    268443648,
+    268443648,
+    268443648,
+    268443648,
+    268443648,
+    268443648,
+    268443648,
+    268443648
+   ],
+   "moves": {
+    "p2p ce": 2,
+    "all-to-all ce": 2
+   },
+   "fused_edges": 21,
+   "price_seconds": 0.02367091178894043
+  },
+  {
+   "program": "tp_x_sp",
+   "knobs": {},
+   "applicable": true,
+   "family": null,
+   "tasks": 368,
+   "makespan": 0.004096508053355448,
+   "critical": 1,
+   "breakdown": {
+    "compute": 0.0031352777783486808,
+    "merge": 0.00017836335107257912,
+    "nccl": 0.0,
+    "idle": 0.0007828669239341884,
+    "wait_comm": 0.0007558375272489446,
+    "wait_devices": 2.702939668524371e-05,
+    "ce": 0.0008560372579617038,
+    "fused": 0.00031468456078690885,
+    "kernels": 10,
+    "launch": 8.270400017499924e-06
+   },
+   "weight_bytes": [
+    20979712,
+    20979712,
+    20979712,
+    20979712,
+    20979712,
+    20979712,
+    20979712,
+    20979712
+   ],
+   "peak_bytes": [
+    325066752,
+    325066752,
+    325066752,
+    325066752,
+    325066752,
+    325066752,
+    325066752,
+    325066752
+   ],
+   "moves": {
+    "all-gather ce": 3,
+    "rotation ce": 8,
+    "p2p ce": 1
+   },
+   "fused_edges": 21,
+   "price_seconds": 0.02191758155822754
+  },
+  {
+   "program": "head_chunked_ulysses",
+   "knobs": {},
+   "applicable": true,
+   "family": null,
+   "tasks": 656,
+   "makespan": 0.0032307250519626224,
+   "critical": 0,
+   "breakdown": {
+    "compute": 0.003121698057159026,
+    "merge": 5.9454450357526374e-05,
+    "nccl": 0.0,
+    "idle": 4.9572544446070156e-05,
+    "wait_comm": 4.957254444607032e-05,
+    "wait_devices": 0.0,
+    "ce": 0.00035366256054881974,
+    "fused": 0.00031964680079740883,
+    "kernels": 14,
+    "launch": 1.1578560024499893e-05
+   },
+   "weight_bytes": [
+    83894272,
+    83894272,
+    83894272,
+    83894272,
+    83894272,
+    83894272,
+    83894272,
+    83894272
+   ],
+   "peak_bytes": [
+    261103616,
+    261103616,
+    261103616,
+    261103616,
+    261103616,
+    261103616,
+    261103616,
+    261103616
+   ],
+   "moves": {
+    "all-to-all ce": 6
+   },
+   "fused_edges": 21,
+   "price_seconds": 0.0468442440032959
+  },
+  {
+   "program": "cm_asynctp",
+   "knobs": {},
+   "applicable": true,
+   "family": null,
+   "tasks": 856,
+   "makespan": 0.005879048050188091,
+   "critical": 0,
+   "breakdown": {
+    "compute": 0.0032237202223488392,
+    "merge": 0.0004161811525026846,
+    "nccl": 0.0,
+    "idle": 0.002239146675336567,
+    "wait_comm": 0.00223914667533657,
+    "wait_devices": 0.0,
+    "ce": 0.0027690750360663896,
+    "fused": 0.00031468456078690885,
+    "kernels": 44,
+    "launch": 3.6389760076999665e-05
+   },
+   "weight_bytes": [
+    10493952,
+    10493952,
+    10493952,
+    10493952,
+    10493952,
+    10493952,
+    10493952,
+    10493952
+   ],
+   "peak_bytes": [
+    306192384,
+    306192384,
+    306192384,
+    306192384,
+    306192384,
+    306192384,
+    306192384,
+    306192384
+   ],
+   "moves": {
+    "rotation ce": 15,
+    "all-gather ce": 2
+   },
+   "fused_edges": 21,
+   "price_seconds": 0.06081366539001465
+  },
+  {
+   "program": "ring_merged_qkv",
+   "knobs": {},
+   "applicable": true,
+   "family": null,
+   "tasks": 464,
+   "makespan": 0.00423554087780836,
+   "critical": 0,
+   "breakdown": {
+    "compute": 0.0033107508698235226,
+    "merge": 0.0009247900079848385,
+    "nccl": 0.0,
+    "idle": -8.673617379884035e-19,
+    "wait_comm": 0.0,
+    "wait_devices": 0.0,
+    "ce": 0.00037841155359341275,
+    "fused": 0.0003710360771903578,
+    "kernels": 22,
+    "launch": 1.8194880038499832e-05
+   },
+   "weight_bytes": [
+    83894272,
+    83894272,
+    83894272,
+    83894272,
+    83894272,
+    83894272,
+    83894272,
+    83894272
+   ],
+   "peak_bytes": [
+    321396736,
+    321396736,
+    321396736,
+    321396736,
+    321396736,
+    321396736,
+    321396736,
+    321396736
+   ],
+   "moves": {
+    "rotation ce": 14
+   },
+   "fused_edges": 27,
+   "price_seconds": 0.03733992576599121
+  },
+  {
+   "program": "column_split",
+   "knobs": {},
+   "applicable": true,
+   "family": "tpsp",
+   "tasks": 464,
+   "makespan": 0.00465303920883226,
+   "critical": 0,
+   "breakdown": {
+    "compute": 0.003227888459248292,
+    "merge": 0.0,
+    "nccl": 0.0007235648155212404,
+    "idle": 0.0007015859340627276,
+    "wait_comm": 0.0007015859340627276,
+    "wait_devices": 0.0,
+    "ce": 0.0007477268714049991,
+    "fused": 0.00031468456078690885,
+    "kernels": 11,
+    "launch": 9.097440019249916e-06
+   },
+   "weight_bytes": [
+    10493952,
+    10493952,
+    10493952,
+    10493952,
+    10493952,
+    10493952,
+    10493952,
+    10493952
+   ],
+   "peak_bytes": [
+    583016448,
+    583016448,
+    583016448,
+    583016448,
+    583016448,
+    583016448,
+    583016448,
+    583016448
+   ],
+   "moves": {
+    "all-gather ce": 3,
+    "reduce-scatter nccl:reduce-scatter": 1
+   },
+   "fused_edges": 21,
+   "price_seconds": 0.024295330047607422
+  },
+  {
+   "program": "split_kv",
+   "knobs": {},
+   "applicable": true,
+   "family": null,
+   "tasks": 455,
+   "makespan": 0.01365436033843157,
+   "critical": 1,
+   "breakdown": {
+    "compute": 0.003696138690879361,
+    "merge": 4.872193384341729e-05,
+    "nccl": 0.0,
+    "idle": 0.009909499713708792,
+    "wait_comm": 0.006711176934980405,
+    "wait_devices": 0.0031983227787283873,
+    "ce": 0.0017845256402692913,
+    "fused": 0.0015402062627510764,
+    "kernels": 10,
+    "launch": 8.270400017499924e-06
+   },
+   "weight_bytes": [
+    10493952,
+    10493952,
+    10493952,
+    10493952,
+    10493952,
+    10493952,
+    10493952,
+    10493952
+   ],
+   "peak_bytes": [
+    2696945664,
+    1369579520,
+    1369579520,
+    1369579520,
+    1369579520,
+    1369579520,
+    1369579520,
+    1369579520
+   ],
+   "moves": {
+    "all-gather ce": 3,
+    "rotation ce": 16,
+    "p2p ce": 2
+   },
+   "fused_edges": 21,
+   "price_seconds": 0.023975372314453125
+  }
+ ]
+}

@@ -1,4 +1,4 @@
-# IR C search: design and report (CP1 = S1 pricer + T1 / T2 with the review fixes; CP2 = S2 expert table; CP2b = the non-causal ablation; CP3 = S3 MILP on C2 flat 8)
+# IR C search: design and report (CP1 = S1 pricer + T1 / T2 with the review fixes; CP2 = S2 expert table; CP2b = the non-causal ablation; CP3 = S3 MILP on C2 flat 8; CP3b = fusion fix + fused baseline + serial-stream MILP)
 
 Plan: `/Users/wangkaijian/.claude/plans/prancy-juggling-bentley.md` (S1, S2, T1, T2).  Worktree `AutoKernel/ir-c-search`,
 branch `prototype/ir-c-search` at d1c3e6a; no existing file edited (`git status`: only the new files below).  Python ran
@@ -998,3 +998,576 @@ model's lower bound beyond the 32 tested programs (it holds on all of them; devi
 break it); C5 and the 2-D meshes (CP4); memory (no constraint, as planned; weights and peak reported per plan).
 Development runs (scratch scripts, not kept) found the microsecond scaling (§9.3 item 7) and the chain attribution
 (§9.3 item 3); their effects are in the final logs only through the fixed code.
+
+## 10. CP3b: fusion fixed and in the baseline, the MILP with a serial compute stream (steps 1-2; step 3 not started)
+
+The main session's CP3 follow-up (steps 1-3).  Worktree `AutoKernel/ir-c-search`, HEAD 5638584 + the uncommitted
+changes below; pro6000 only (`~/aksolve/ir-c-search/cp3b/source`, README §5 environment, Gurobi 13.0.3, <= 8 threads,
+no GPU).  **Every time is a model value** (h100x8 library tables and models).  Evidence: `results/search/cp3b/` (every
+log starts with date, host, Python, gurobipy, HEAD and the sha256 of price / milp / search / test_search / lower /
+experts.py, the two evidence scripts and cost.py, then the command; `version.txt`).
+
+### 10.1 Outcome
+
+1. **Step 1(a), fusion cycles: fixed.**  lower.py emits a fused group ("group:" kernels) as one unit, slot by slot:
+   every member's external inputs fetched first, every member task of a (device, slot) placed no earlier than the last
+   of them is present.  S1 orders a kernel by its first task's step, so before the fix a kernel placed at its producer's
+   step could wait for a launch queued behind it (CP3 §9.8).  20 random programs x 2 fusion rules: no cycle
+   (`fusion_cycles.log`; CP3: seed 0 cyclic).
+2. **Step 1(b), the fused baseline.**  Every expert program with every fusable contraction-free edge fused (`milp.fuse`:
+   the search-mode MILP's rule) on C2 / C5 x 3 meshes, causal and non-causal: §10.3.  Best C2 (all meshes):
+   head-chunked Ulysses + fusion 1.999 ms (was 2.351), ulysses + fusion 2.102 (2.431); best C5: cm_asynctp + fusion
+   10.356 ms (ulysses was best unfused, 11.069).
+3. **Step 2, the serial compute stream: the 1.873 ms plateau is gone, but the stated acceptance test is not met --
+   stopped before step 3.**  T3 still passes on all 32 programs (MILP <= S1 everywhere) and the relaxation is much
+   tighter (ulysses 0.908 -> 0.963, ulysses + fusion 0.923 -> 0.978, zigzag AG-KV 0.853 -> 1.000, TP+SP 0.922 ->
+   1.000, Mercury 0.903 -> 0.975).  In the 177-option sandbox the S1 re-rank's first plan is 1.999 ms (MILP / S1
+   0.980): heads-split attention and O projection looping over the query heads in 2 chunks, all three chains fused --
+   the same S1 time as the best fused baseline (head-chunked Ulysses + fusion).  Ulysses + fusion (S1 2.102) is NOT in
+   the pool: the MILP ranks it (2.057) behind every pool plan (1.959-1.964) and S1 behind 17 of the 20 re-ranked plans
+   (1.999-2.090 ms), so the criterion "ulysses + fusion in the top 5 after the re-rank" fails because better plans of
+   the same head-parallel family exist in the sandbox, not because the relaxation hides it (details §10.4).  Pool
+   diversity: the pool is still 200 solutions over 23 op-option assignments (§10.4); step 3 was not started.
+4. **Fused random programs also pass the small-instance check** now that search.translate renames a program's classes
+   and e-graph alternatives (they carry shape hashes): 19 of 20 seeds ok (error <= 5.8e-14); seed 13's digits do not
+   divide the small sequence (C2: 256 into 4 x 8 x 4 x 4).
+
+### 10.2 Code changes (git diff against 5638584)
+
+| file | change |
+|---|---|
+| `ir_c/lower.py` | `run` emits units (`units()`: an op, or the members of one fused group, every unit after the units making its inputs); `emit(ops)` slot-interleaves a group: external fetches (`fetch`), the floor `inputs_ready`, every member task at max(floor, `earliest`); an unfused program emits exactly as before (`test_ir_c.py` 91 / 91; T3's unfused S1 values equal CP3's) |
+| `ir_c/price.py` | `Pair`: per (producer device e, reader device d) dependences between the two families' first / last tasks in the mini plan, with the least gaps they force (longest chain of launch durations, `_longest` / `_lag`), and per device whether they interleave; replaces CP3's single lag and pipelinable flag; `Option.task`; `Space(..., blocks)` reuses a memo |
+| `ir_c/milp.py` | per-device S / F; precedence rows per (edge, e, d) gated by the pairs they hold for; each device's compute stream in the lowering's op order with the NCCL / fold time of a consumer's inputs from its predecessor, relaxed to a capacity row where the pair interleaves; search objective T + 1e-4 x the chosen transfers' busy time; PoolIgnore on every variable but the op options and G'; `op_graph`, `grouped`, `fuse` (step 1(b)) |
+| `ir_c/experts.py` | `run OUT VARIANT fused` (every program through `milp.fuse`; S1 failures recorded, not raised), a "fused edges" column, `compare` labels its two sides from the JSONs |
+| `ir_c/search.py` | `translate` (a program's class / alternative names at the small size: classes and e-graph alternatives carry shape hashes; CP3's T4 passed only because its program had no routes), pool statistics (T range, distinct op-option assignments), T reported apart from the objective |
+| `ir_c/test_search.py` | the four fused programs in addition to (not instead of) their unfused versions; the tail rows checked |
+| `results/search/cp3b/fusion_cycles.py`, `pool_ties.py` | evidence scripts |
+
+### 10.3 Step 1(b): the fused expert baseline (`experts_*_fused.log`, `cp2_fused/`, `cp2b_fused/`, `compare_*.log`)
+
+| variant | case | mesh | best no fusion (CP2) | best with fusion | ulysses: no fusion -> fusion | Mercury: no fusion -> fusion |
+|---|---|---|---|---|---|---|
+| causal | C2 | 8 | head_chunked_ulysses 2.351 | head_chunked_ulysses 1.999 | 2.431 -> 2.102 | 3.231 -> 2.903 |
+| causal | C2 | 2x4 | head_chunked_ulysses 2.351 | head_chunked_ulysses 1.999 | 2.431 -> 2.102 | 3.223 -> 2.895 |
+| causal | C2 | 4x2 | head_chunked_ulysses 2.351 | head_chunked_ulysses 1.999 | 2.431 -> 2.102 | 3.231 -> 2.903 |
+| causal | C5 | 8 | ulysses 11.069 | cm_asynctp 10.356 | 11.069 -> 10.705 | 15.169 -> 14.805 |
+| causal | C5 | 2x4 | ulysses 11.069 | cm_asynctp 10.356 | 11.069 -> 10.705 | 15.092 -> 14.728 |
+| causal | C5 | 4x2 | ulysses 11.069 | cm_asynctp 10.356 | 11.069 -> 10.705 | 15.169 -> 14.805 |
+| non-causal | C2 | 8 | head_chunked_ulysses 3.582 | head_chunked_ulysses 3.231 | 3.662 -> 3.334 | 3.809 -> 3.481 |
+| non-causal | C2 | 2x4 | head_chunked_ulysses 3.582 | head_chunked_ulysses 3.231 | 3.662 -> 3.334 | 3.825 -> 3.497 |
+| non-causal | C2 | 4x2 | head_chunked_ulysses 3.582 | head_chunked_ulysses 3.231 | 3.662 -> 3.334 | 3.809 -> 3.481 |
+| non-causal | C5 | 8 | ulysses 17.225 | cm_asynctp 16.512 | 17.225 -> 16.861 | 18.107 -> 17.743 |
+| non-causal | C5 | 2x4 | ulysses 17.225 | cm_asynctp 16.512 | 17.225 -> 16.861 | 18.121 -> 17.758 |
+| non-causal | C5 | 4x2 | ulysses 17.225 | cm_asynctp 16.512 | 17.225 -> 16.861 | 18.107 -> 17.743 |
+
+The full per-program tables (fused) follow in §10.6; `compare_causal.log` / `compare_noncausal.log` give every
+program's no-fusion vs fusion makespan and rank.  Fused edges per program: C2 21 (RMSNorm 9 ops, both RoPE chains 7
+ops each), ring + merged QKV 27 (the merged projection's slices too); C5 42-46, ring + merged QKV 51.
+
+### 10.4 Step 2: the serial compute stream
+
+Model (milp.py docstring): S[o, d] / F[o, d] per device; per edge (t, p, c) and device pair (e, d) the rows
+S[c, d] >= F[p, e] + lag (the reader's first task on d waits for the producer's last on e), S[c, d] >= S[p, e] +
+first(p, e) + lag (it waits only for the producer's first task), F[c, d] >= F[p, e] + lag + last(c, d) (the reader's
+last task waits for the producer's last: a relay's forwards, a ring's steps), each gated by the chosen pair; lags are
+the longest chains of launch durations between the two tasks in the pair's mini plan (a time no schedule shortens).
+Each device's compute stream in the lowering's op order: S[b, d] >= F[a, d] + the NCCL / fold time on d of b's inputs
+from a, or, where the chosen pair interleaves a and b on d, F[b, d] >= S[a, d] + dur(a, d) + dur(b, d) + that time.
+
+Three corrections found by T3 / the sandbox on the way (dev logs not kept; their effect is in the final logs):
+(1) a reader's dependence on a collective comes through the other devices' producer tasks, so lags are per (e, d),
+not per device (with per-device lags ulysses read 2.186 ms = its compute sum); (2) the tail row must carry the chain
+of forwards (before it, the sandbox's first pick was a collective-matmul Q projection relaying E_000010 in 8 steps
+of 94.5 us of copy engine against ~21 us of compute per step: MILP 1.947 / S1 2.474 ms, 0.787); (3) a fused op's
+first / last task time less its fusion savings (the raw time made fused programs' MILP exceed S1: ulysses + fusion
+2.298 > 2.102).
+
+T3 (`tests.log`, 32 passed), MILP / S1 per program before (CP3, `results/search/cp3/tests.log`) and after:
+
+| program | S1 ms | MILP ms CP3 | MILP / S1 CP3 | MILP ms now | MILP / S1 now |
+|---|---|---|---|---|---|
+| ulysses {} | 2.431 | 2.208 | 0.908 | 2.341 | 0.963 |
+| ulysses {} fused | 2.102 | 1.940 | 0.923 | 2.057 | 0.978 |
+| fsdp+ulysses {} | 2.444 | 2.208 | 0.903 | 2.341 | 0.958 |
+| ring {} | 4.284 | 4.284 | 1.000 | 4.284 | 1.000 |
+| ring {'zigzag': True} | 3.572 | 3.377 | 0.945 | 3.377 | 0.945 |
+| ring {'zigzag': True} fused | 3.257 | 3.063 | 0.940 | 3.063 | 0.940 |
+| fsdp+ring {} | 4.298 | 4.298 | 1.000 | 4.298 | 1.000 |
+| fsdp+ring {'zigzag': True} | 3.572 | 3.391 | 0.949 | 3.391 | 0.949 |
+| agkv {} | 3.448 | 3.264 | 0.947 | 3.448 | 1.000 |
+| agkv {'zigzag': True} | 2.566 | 2.189 | 0.853 | 2.566 | 1.000 |
+| agkv {'zigzag': True} fused | 2.348 | 1.879 | 0.800 | 2.252 | 0.959 |
+| fsdp+agkv {} | 3.462 | 3.278 | 0.947 | 3.448 | 0.996 |
+| fsdp+agkv {'zigzag': True} | 2.566 | 2.202 | 0.858 | 2.566 | 1.000 |
+| passq {} | 4.174 | 3.725 | 0.892 | 3.960 | 0.949 |
+| passq {'zigzag': True} | 3.639 | 3.236 | 0.889 | 3.431 | 0.943 |
+| fsdp+passq {} | 4.187 | 3.739 | 0.893 | 3.960 | 0.946 |
+| fsdp+passq {'zigzag': True} | 3.639 | 3.250 | 0.893 | 3.431 | 0.943 |
+| tpsp {} | 3.691 | 3.401 | 0.922 | 3.691 | 1.000 |
+| tpsp {} fused | 3.422 | 3.133 | 0.915 | 3.376 | 0.987 |
+| asynctp {'chunks': 2} | 3.759 | 3.263 | 0.868 | 3.604 | 0.959 |
+| asynctp {'chunks': 4} | 3.752 | 3.291 | 0.877 | 3.475 | 0.926 |
+| domino {'chunks': 2} | 11.452 | 8.444 | 0.737 | 8.851 | 0.773 |
+| domino {'chunks': 4} | 9.377 | 7.420 | 0.791 | 7.420 | 0.791 |
+| mercury {} | 3.231 | 2.916 | 0.903 | 3.151 | 0.975 |
+| head_chunked_ulysses {} | 2.351 | 2.270 | 0.966 | 2.316 | 0.985 |
+| cm_asynctp {} | 4.917 | 2.833 | 0.576 | 2.968 | 0.604 |
+| ring_merged_qkv {} | 4.349 | 4.349 | 1.000 | 4.349 | 1.000 |
+| column_split {} | 3.691 | 3.401 | 0.922 | 3.691 | 1.000 |
+| split_kv {} | 17.625 | 16.212 | 0.920 | 17.531 | 0.995 |
+| random seed=0 | 18.992 | 13.760 | 0.725 | 13.748 | 0.724 |
+| random seed=1 | 7.332 | 5.539 | 0.755 | 5.771 | 0.787 |
+| random seed=2 | 9.029 | 7.071 | 0.783 | 7.985 | 0.884 |
+
+Sandbox (`run_C2_8_experts.log`, `C2_8_experts.json`; the 177-option experts space of CP3 §9.6):
+
+`C2 {'u': 8} space=experts: 177 options (177 after dominance), 1193 pairs, {'x': 177, 'need': 223, 'y': 1193, 'f': 27, 'w': 508, 'gates': 2481}, 5830 variables (2705 binary), 7291 rows + 6824 indicators; price 18.3 s, build 2.5 s, solve 245.2 s, status 2, T 1.959 ms, objective (T + EPS traffic) 1.959 ms, bound 1.959 ms, gap 0.00%; pool 200 (T 1.959-1.964 ms, 23 distinct op-option assignments) -> 63 signatures; T4 (small instance check) ok=True error={'E_000037_aa75ce0ac1': 2.2789706800673703e-16}`
+
+| S1 rank | MILP ms | S1 ms | MILP / S1 | label | compute | merge | NCCL | CE | wait comm | wait devices | launches | weights GiB | peak GiB |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 1.959 | 1.999 | 0.980 | outside | 1.900 | 0.059 | 0.000 | 0.420 | 0.039 | 0.000 | 13 | 0.078 | 0.27 |
+| 2 | 1.959 | 1.999 | 0.980 | outside | 1.900 | 0.059 | 0.000 | 0.466 | 0.039 | 0.000 | 13 | 0.071 | 0.26 |
+| 3 | 1.959 | 1.999 | 0.980 | outside | 1.900 | 0.059 | 0.000 | 0.512 | 0.039 | 0.000 | 13 | 0.064 | 0.25 |
+| 4 | 1.959 | 1.999 | 0.980 | outside | 1.900 | 0.059 | 0.000 | 0.550 | 0.039 | 0.000 | 13 | 0.051 | 0.27 |
+| 5 | 1.959 | 2.021 | 0.969 | outside | 1.900 | 0.059 | 0.000 | 0.446 | 0.062 | 0.000 | 14 | 0.078 | 0.27 |
+| 6 | 1.959 | 2.021 | 0.969 | outside | 1.900 | 0.059 | 0.000 | 0.492 | 0.062 | 0.000 | 14 | 0.071 | 0.27 |
+| 7 | 1.959 | 2.021 | 0.969 | outside | 1.900 | 0.059 | 0.000 | 0.538 | 0.062 | 0.000 | 14 | 0.064 | 0.26 |
+| 8 | 1.959 | 2.024 | 0.967 | outside | 1.900 | 0.059 | 0.000 | 0.576 | 0.065 | 0.000 | 14 | 0.051 | 0.27 |
+| 9 | 1.959 | 2.044 | 0.958 | outside | 1.900 | 0.059 | 0.000 | 0.596 | 0.085 | 0.000 | 13 | 0.044 | 0.26 |
+| 10 | 1.960 | 2.052 | 0.955 | outside | 1.916 | 0.000 | 0.000 | 0.420 | 0.130 | 0.007 | 13 | 0.078 | 0.27 |
+| 11 | 1.960 | 2.052 | 0.955 | outside | 1.916 | 0.000 | 0.000 | 0.466 | 0.130 | 0.007 | 13 | 0.071 | 0.27 |
+| 12 | 1.960 | 2.052 | 0.955 | outside | 1.916 | 0.000 | 0.000 | 0.512 | 0.130 | 0.007 | 13 | 0.064 | 0.26 |
+| 13 | 1.960 | 2.052 | 0.955 | outside | 1.916 | 0.000 | 0.000 | 0.524 | 0.130 | 0.007 | 13 | 0.051 | 0.27 |
+| 14 | 1.960 | 2.066 | 0.949 | outside | 1.916 | 0.000 | 0.014 | 0.420 | 0.130 | 0.007 | 14 | 0.078 | 0.27 |
+| 15 | 1.960 | 2.066 | 0.949 | outside | 1.916 | 0.000 | 0.014 | 0.466 | 0.130 | 0.007 | 14 | 0.071 | 0.27 |
+| 16 | 1.959 | 2.070 | 0.946 | outside | 1.900 | 0.059 | 0.000 | 0.622 | 0.111 | 0.000 | 14 | 0.044 | 0.27 |
+| 17 | 1.959 | 2.090 | 0.937 | outside | 1.900 | 0.059 | 0.000 | 0.642 | 0.131 | 0.000 | 13 | 0.037 | 0.25 |
+| 18 | 1.959 | 2.103 | 0.931 | outside | 1.900 | 0.059 | 0.000 | 0.694 | 0.143 | 0.000 | 13 | 0.044 | 0.28 |
+| 19 | 1.959 | 2.116 | 0.925 | outside | 1.900 | 0.059 | 0.000 | 0.668 | 0.157 | 0.000 | 14 | 0.037 | 0.26 |
+| 20 | 1.959 | 2.168 | 0.903 | outside | 1.900 | 0.059 | 0.000 | 0.720 | 0.209 | 0.000 | 14 | 0.044 | 0.27 |
+
+Pool diversity: the traffic term makes the MILP keep the placement with less traffic among equal T; PoolIgnore on
+every variable but the op options and G' was meant to make pool solutions distinct in the op options.  It does not:
+`pool_ties.log` (186 variables not ignored) shows pool solutions equal in every one of them -- Gurobi 13.0.3 keeps
+them as separate pool entries -- and 200 entries hold 23 distinct op-option assignments (16 in
+`pool_ties_without_ignore.log`, a development run where the attribute was not applied: indices read before update).
+The 20 re-ranked plans are all head-parallel attention (Ulysses) variants -- attention with or without the
+query-head loop, Q projection with or without it -- and differ otherwise in weight placements (k / v / o projection
+weights started sharded): equal T in the MILP, 0 to 0.10 ms more in S1 for the first plan's op options (1.999 ->
+2.044 / 2.090 / 2.103 ms), through copy-engine queueing.  The working alternative is no-good cuts on the op options
+over repeated solves (one solve ~4 min here); not done, as the acceptance stop applies.
+
+Why the stated test fails: ulysses + fusion (MILP 2.057, S1 2.102) is behind every pool plan in the MILP (pool T
+1.959-1.964 ms) and behind 17 of the 20 re-ranked plans in S1 (1.999-2.090 ms); the S1 order differs from the MILP
+order inside the pool's 5 us band (copy-engine queueing the MILP does not model).  Reaching ulysses + fusion would need
+the pool to extend about 98 us above the optimum.
+
+### 10.5 Not done / not verified
+
+- Step 3 (the skeleton-level encoding over the full space): not started (acceptance stop).  Its x alone would be the
+  257,750 skeleton-level families of §9.5 with this per-device-pair precedence, which costs 245 s to solve with 177
+  options; a sampled estimate comes first if it is started.
+- The lower-bound property is verified on the 32 T3 programs; the fixed stream order (case order) is S1's only when
+  S1's steps follow it (interleaving by step between independent ops is not modelled).
+- cm_asynctp (0.604) and domino (0.77-0.79) stay loose: copy-engine queueing and chunk interleaving across many ops.
+
+### 10.6 Fused tables (`experts_causal_fused.log`, `experts_noncausal_fused.log`)
+
+#### causal
+
+##### C2 {'u': 8} (causal, fused; catalog generators that cannot build it: none)
+
+| rank | program | knobs | family | makespan | compute | merge | NCCL | CE | wait comm | wait devices | launches | fused edges | weights | peak |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | head_chunked_ulysses | - | outside | 1.999 | 1.890 | 0.059 | 0.000 | 0.354 | 0.050 | 0.000 | 14 | 21 | 0.078 | 0.24 |
+| 2 | ulysses | - | ulysses | 2.102 | 1.872 | 0.000 | 0.000 | 0.301 | 0.231 | 0.000 | 9 | 21 | 0.078 | 0.24 |
+| 3 | fsdp+ulysses | - | fsdp+ulysses | 2.161 | 1.872 | 0.000 | 0.014 | 0.603 | 0.276 | 0.000 | 10 | 21 | 0.010 | 0.24 |
+| 4 | agkv | zigzag=True | agkv | 2.348 | 1.872 | 0.000 | 0.000 | 0.425 | 0.317 | 0.158 | 10 | 21 | 0.078 | 0.35 |
+| 5 | fsdp+agkv | zigzag=True | fsdp+agkv | 2.407 | 1.872 | 0.000 | 0.014 | 0.727 | 0.362 | 0.158 | 11 | 21 | 0.010 | 0.31 |
+| 6 | mercury | - | outside | 2.903 | 1.315 | 0.000 | 0.000 | 0.344 | 0.292 | 1.296 | 9 | 21 | 0.078 | 0.31 |
+| 7 | agkv | - | agkv | 3.230 | 2.950 | 0.000 | 0.000 | 0.367 | 0.280 | 0.000 | 9 | 21 | 0.078 | 0.31 |
+| 8 | ring | zigzag=True | ring | 3.257 | 2.563 | 0.500 | 0.000 | 0.594 | 0.195 | 0.000 | 23 | 21 | 0.078 | 0.33 |
+| 9 | fsdp+agkv | - | fsdp+agkv | 3.288 | 2.950 | 0.000 | 0.014 | 0.668 | 0.325 | 0.000 | 10 | 21 | 0.010 | 0.27 |
+| 10 | fsdp+ring | zigzag=True | fsdp+ring | 3.316 | 2.563 | 0.500 | 0.014 | 0.896 | 0.240 | 0.000 | 24 | 21 | 0.010 | 0.29 |
+| 11 | passq | zigzag=True | passq | 3.324 | 2.580 | 0.341 | 0.000 | 2.188 | 0.403 | 0.000 | 18 | 21 | 0.078 | 0.47 |
+| 12 | fsdp+passq | zigzag=True | fsdp+passq | 3.383 | 2.580 | 0.341 | 0.014 | 2.490 | 0.448 | 0.000 | 19 | 21 | 0.010 | 0.43 |
+| 13 | tpsp | - | tpsp | 3.422 | 1.997 | 0.000 | 0.724 | 0.748 | 0.702 | 0.000 | 11 | 21 | 0.010 | 0.54 |
+| 14 | column_split | - | tpsp | 3.422 | 1.997 | 0.000 | 0.724 | 0.748 | 0.702 | 0.000 | 11 | 21 | 0.010 | 0.54 |
+| 15 | asynctp | chunks=4 | asynctp | 3.483 | 1.976 | 0.000 | 1.000 | 0.826 | 0.507 | 0.000 | 29 | 21 | 0.010 | 0.54 |
+| 16 | asynctp | chunks=2 | asynctp | 3.490 | 1.999 | 0.000 | 0.949 | 0.774 | 0.541 | 0.000 | 17 | 21 | 0.010 | 0.53 |
+| 17 | passq | - | passq | 3.859 | 3.096 | 0.049 | 0.000 | 0.848 | 0.186 | 0.528 | 16 | 21 | 0.078 | 0.39 |
+| 18 | fsdp+passq | - | fsdp+passq | 3.917 | 3.096 | 0.049 | 0.014 | 1.149 | 0.231 | 0.528 | 17 | 21 | 0.010 | 0.35 |
+| 19 | ring | - | ring | 3.969 | 3.470 | 0.500 | 0.000 | 0.378 | 0.000 | 0.000 | 23 | 21 | 0.078 | 0.30 |
+| 20 | ring_merged_qkv | - | outside | 3.978 | 3.479 | 0.500 | 0.000 | 0.378 | 0.000 | 0.000 | 22 | 27 | 0.078 | 0.30 |
+| 21 | fsdp+ring | - | fsdp+ring | 4.028 | 3.470 | 0.500 | 0.014 | 0.680 | 0.045 | 0.000 | 24 | 21 | 0.010 | 0.26 |
+| 22 | cm_asynctp | - | outside | 4.648 | 1.992 | 0.416 | 0.000 | 2.769 | 2.239 | 0.000 | 44 | 21 | 0.010 | 0.29 |
+| 23 | domino | chunks=4 | domino | 7.929 | 2.574 | 0.000 | 0.000 | 1.482 | 2.099 | 3.256 | 39 | 21 | 0.010 | 1.52 |
+| 24 | domino | chunks=2 | domino | 9.898 | 2.496 | 0.000 | 0.000 | 1.475 | 4.185 | 3.218 | 19 | 21 | 0.010 | 2.39 |
+| 25 | split_kv | - | outside | 16.066 | 3.741 | 0.341 | 0.000 | 3.524 | 8.421 | 3.563 | 10 | 21 | 0.010 | 2.51 |
+| n/a | heads_x_agkv | - | not applicable: ValueError: not enough values to unpack (expected 2, got 1) |
+| n/a | tp_x_sp | - | not applicable: ValueError: not enough values to unpack (expected 2, got 1) |
+
+##### C2 {'a': 2, 'b': 4} (causal, fused; catalog generators that cannot build it: none)
+
+| rank | program | knobs | family | makespan | compute | merge | NCCL | CE | wait comm | wait devices | launches | fused edges | weights | peak |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | head_chunked_ulysses | - | outside | 1.999 | 1.890 | 0.059 | 0.000 | 0.354 | 0.050 | 0.000 | 14 | 21 | 0.078 | 0.24 |
+| 2 | ulysses | - | ulysses | 2.102 | 1.872 | 0.000 | 0.000 | 0.301 | 0.231 | 0.000 | 9 | 21 | 0.078 | 0.24 |
+| 3 | fsdp+ulysses | - | fsdp+ulysses | 2.161 | 1.872 | 0.000 | 0.014 | 0.603 | 0.276 | 0.000 | 10 | 21 | 0.010 | 0.24 |
+| 4 | agkv | zigzag=True | agkv | 2.348 | 1.872 | 0.000 | 0.000 | 0.425 | 0.317 | 0.158 | 10 | 21 | 0.078 | 0.35 |
+| 5 | fsdp+agkv | zigzag=True | fsdp+agkv | 2.407 | 1.872 | 0.000 | 0.014 | 0.727 | 0.362 | 0.158 | 11 | 21 | 0.010 | 0.31 |
+| 6 | usp | head_dim=b | usp | 2.845 | 2.613 | 0.071 | 0.000 | 0.267 | 0.161 | 0.000 | 11 | 21 | 0.078 | 0.24 |
+| 7 | mercury | - | outside | 2.895 | 1.355 | 0.026 | 0.000 | 0.459 | 0.301 | 1.214 | 11 | 21 | 0.078 | 0.26 |
+| 8 | fsdp+usp | head_dim=b | fsdp+usp | 2.903 | 2.613 | 0.071 | 0.014 | 0.569 | 0.205 | 0.000 | 12 | 21 | 0.010 | 0.24 |
+| 9 | usp | head_dim=a | usp | 3.103 | 2.798 | 0.214 | 0.000 | 0.293 | 0.090 | 0.000 | 15 | 21 | 0.078 | 0.31 |
+| 10 | heads_x_agkv | - | outside | 3.113 | 2.180 | 0.000 | 0.000 | 0.374 | 0.287 | 0.646 | 10 | 21 | 0.078 | 0.26 |
+| 11 | fsdp+usp | head_dim=a | fsdp+usp | 3.161 | 2.798 | 0.214 | 0.014 | 0.594 | 0.135 | 0.000 | 16 | 21 | 0.010 | 0.27 |
+| 12 | agkv | - | agkv | 3.230 | 2.950 | 0.000 | 0.000 | 0.367 | 0.280 | 0.000 | 9 | 21 | 0.078 | 0.31 |
+| 13 | ring | zigzag=True | ring | 3.257 | 2.563 | 0.500 | 0.000 | 0.594 | 0.195 | 0.000 | 23 | 21 | 0.078 | 0.33 |
+| 14 | fsdp+agkv | - | fsdp+agkv | 3.288 | 2.950 | 0.000 | 0.014 | 0.668 | 0.325 | 0.000 | 10 | 21 | 0.010 | 0.27 |
+| 15 | tp_x_sp | - | outside | 3.302 | 2.173 | 0.059 | 0.000 | 0.506 | 0.427 | 0.642 | 11 | 21 | 0.039 | 0.23 |
+| 16 | fsdp+ring | zigzag=True | fsdp+ring | 3.316 | 2.563 | 0.500 | 0.014 | 0.896 | 0.240 | 0.000 | 24 | 21 | 0.010 | 0.29 |
+| 17 | passq | zigzag=True | passq | 3.324 | 2.580 | 0.341 | 0.000 | 2.188 | 0.403 | 0.000 | 18 | 21 | 0.078 | 0.47 |
+| 18 | fsdp+passq | zigzag=True | fsdp+passq | 3.383 | 2.580 | 0.341 | 0.014 | 2.490 | 0.448 | 0.000 | 19 | 21 | 0.010 | 0.43 |
+| 19 | tpsp | - | tpsp | 3.422 | 1.997 | 0.000 | 0.724 | 0.748 | 0.702 | 0.000 | 11 | 21 | 0.010 | 0.54 |
+| 20 | column_split | - | tpsp | 3.422 | 1.997 | 0.000 | 0.724 | 0.748 | 0.702 | 0.000 | 11 | 21 | 0.010 | 0.54 |
+| 21 | asynctp | chunks=4 | asynctp | 3.483 | 1.976 | 0.000 | 1.000 | 0.826 | 0.507 | 0.000 | 29 | 21 | 0.010 | 0.54 |
+| 22 | asynctp | chunks=2 | asynctp | 3.490 | 1.999 | 0.000 | 0.949 | 0.774 | 0.541 | 0.000 | 17 | 21 | 0.010 | 0.53 |
+| 23 | passq | - | passq | 3.859 | 3.096 | 0.049 | 0.000 | 0.848 | 0.186 | 0.528 | 16 | 21 | 0.078 | 0.39 |
+| 24 | fsdp+passq | - | fsdp+passq | 3.917 | 3.096 | 0.049 | 0.014 | 1.149 | 0.231 | 0.528 | 17 | 21 | 0.010 | 0.35 |
+| 25 | ring | - | ring | 3.969 | 3.470 | 0.500 | 0.000 | 0.378 | 0.000 | 0.000 | 23 | 21 | 0.078 | 0.30 |
+| 26 | ring_merged_qkv | - | outside | 3.978 | 3.479 | 0.500 | 0.000 | 0.378 | 0.000 | 0.000 | 22 | 27 | 0.078 | 0.30 |
+| 27 | fsdp+ring | - | fsdp+ring | 4.028 | 3.470 | 0.500 | 0.014 | 0.680 | 0.045 | 0.000 | 24 | 21 | 0.010 | 0.26 |
+| 28 | cm_asynctp | - | outside | 4.648 | 1.992 | 0.416 | 0.000 | 2.769 | 2.239 | 0.000 | 44 | 21 | 0.010 | 0.29 |
+| 29 | domino | chunks=4 | domino | 7.929 | 2.574 | 0.000 | 0.000 | 1.482 | 2.099 | 3.256 | 39 | 21 | 0.010 | 1.52 |
+| 30 | domino | chunks=2 | domino | 9.898 | 2.496 | 0.000 | 0.000 | 1.475 | 4.185 | 3.218 | 19 | 21 | 0.010 | 2.39 |
+| 31 | split_kv | - | outside | 14.296 | 2.996 | 0.146 | 0.000 | 2.368 | 7.282 | 3.871 | 10 | 21 | 0.010 | 2.51 |
+
+##### C2 {'a': 4, 'b': 2} (causal, fused; catalog generators that cannot build it: none)
+
+| rank | program | knobs | family | makespan | compute | merge | NCCL | CE | wait comm | wait devices | launches | fused edges | weights | peak |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | head_chunked_ulysses | - | outside | 1.999 | 1.890 | 0.059 | 0.000 | 0.354 | 0.050 | 0.000 | 14 | 21 | 0.078 | 0.24 |
+| 2 | ulysses | - | ulysses | 2.102 | 1.872 | 0.000 | 0.000 | 0.301 | 0.231 | 0.000 | 9 | 21 | 0.078 | 0.24 |
+| 3 | fsdp+ulysses | - | fsdp+ulysses | 2.161 | 1.872 | 0.000 | 0.014 | 0.603 | 0.276 | 0.000 | 10 | 21 | 0.010 | 0.24 |
+| 4 | agkv | zigzag=True | agkv | 2.348 | 1.872 | 0.000 | 0.000 | 0.425 | 0.317 | 0.158 | 10 | 21 | 0.078 | 0.35 |
+| 5 | fsdp+agkv | zigzag=True | fsdp+agkv | 2.407 | 1.872 | 0.000 | 0.014 | 0.727 | 0.362 | 0.158 | 11 | 21 | 0.010 | 0.31 |
+| 6 | usp | head_dim=a | usp | 2.636 | 2.404 | 0.071 | 0.000 | 0.267 | 0.161 | 0.000 | 11 | 21 | 0.078 | 0.24 |
+| 7 | fsdp+usp | head_dim=a | fsdp+usp | 2.694 | 2.404 | 0.071 | 0.014 | 0.569 | 0.205 | 0.000 | 12 | 21 | 0.010 | 0.24 |
+| 8 | heads_x_agkv | - | outside | 2.742 | 1.256 | 0.000 | 0.000 | 0.284 | 0.222 | 1.263 | 10 | 21 | 0.078 | 0.26 |
+| 9 | mercury | - | outside | 2.903 | 1.315 | 0.000 | 0.000 | 0.344 | 0.292 | 1.296 | 9 | 21 | 0.078 | 0.31 |
+| 10 | agkv | - | agkv | 3.230 | 2.950 | 0.000 | 0.000 | 0.367 | 0.280 | 0.000 | 9 | 21 | 0.078 | 0.31 |
+| 11 | ring | zigzag=True | ring | 3.257 | 2.563 | 0.500 | 0.000 | 0.594 | 0.195 | 0.000 | 23 | 21 | 0.078 | 0.33 |
+| 12 | fsdp+agkv | - | fsdp+agkv | 3.288 | 2.950 | 0.000 | 0.014 | 0.668 | 0.325 | 0.000 | 10 | 21 | 0.010 | 0.27 |
+| 13 | fsdp+ring | zigzag=True | fsdp+ring | 3.316 | 2.563 | 0.500 | 0.014 | 0.896 | 0.240 | 0.000 | 24 | 21 | 0.010 | 0.29 |
+| 14 | passq | zigzag=True | passq | 3.324 | 2.580 | 0.341 | 0.000 | 2.188 | 0.403 | 0.000 | 18 | 21 | 0.078 | 0.47 |
+| 15 | usp | head_dim=b | usp | 3.357 | 3.052 | 0.214 | 0.000 | 0.293 | 0.090 | 0.000 | 15 | 21 | 0.078 | 0.31 |
+| 16 | fsdp+passq | zigzag=True | fsdp+passq | 3.383 | 2.580 | 0.341 | 0.014 | 2.490 | 0.448 | 0.000 | 19 | 21 | 0.010 | 0.43 |
+| 17 | fsdp+usp | head_dim=b | fsdp+usp | 3.415 | 3.052 | 0.214 | 0.014 | 0.594 | 0.135 | 0.000 | 16 | 21 | 0.010 | 0.27 |
+| 18 | tpsp | - | tpsp | 3.422 | 1.997 | 0.000 | 0.724 | 0.748 | 0.702 | 0.000 | 11 | 21 | 0.010 | 0.54 |
+| 19 | column_split | - | tpsp | 3.422 | 1.997 | 0.000 | 0.724 | 0.748 | 0.702 | 0.000 | 11 | 21 | 0.010 | 0.54 |
+| 20 | tp_x_sp | - | outside | 3.481 | 1.288 | 0.178 | 0.000 | 0.802 | 0.756 | 1.258 | 11 | 21 | 0.020 | 0.33 |
+| 21 | asynctp | chunks=4 | asynctp | 3.483 | 1.976 | 0.000 | 1.000 | 0.826 | 0.507 | 0.000 | 29 | 21 | 0.010 | 0.54 |
+| 22 | asynctp | chunks=2 | asynctp | 3.490 | 1.999 | 0.000 | 0.949 | 0.774 | 0.541 | 0.000 | 17 | 21 | 0.010 | 0.53 |
+| 23 | passq | - | passq | 3.859 | 3.096 | 0.049 | 0.000 | 0.848 | 0.186 | 0.528 | 16 | 21 | 0.078 | 0.39 |
+| 24 | fsdp+passq | - | fsdp+passq | 3.917 | 3.096 | 0.049 | 0.014 | 1.149 | 0.231 | 0.528 | 17 | 21 | 0.010 | 0.35 |
+| 25 | ring | - | ring | 3.969 | 3.470 | 0.500 | 0.000 | 0.378 | 0.000 | 0.000 | 23 | 21 | 0.078 | 0.30 |
+| 26 | ring_merged_qkv | - | outside | 3.978 | 3.479 | 0.500 | 0.000 | 0.378 | 0.000 | 0.000 | 22 | 27 | 0.078 | 0.30 |
+| 27 | fsdp+ring | - | fsdp+ring | 4.028 | 3.470 | 0.500 | 0.014 | 0.680 | 0.045 | 0.000 | 24 | 21 | 0.010 | 0.26 |
+| 28 | cm_asynctp | - | outside | 4.648 | 1.992 | 0.416 | 0.000 | 2.769 | 2.239 | 0.000 | 44 | 21 | 0.010 | 0.29 |
+| 29 | domino | chunks=4 | domino | 7.929 | 2.574 | 0.000 | 0.000 | 1.482 | 2.099 | 3.256 | 39 | 21 | 0.010 | 1.52 |
+| 30 | domino | chunks=2 | domino | 9.898 | 2.496 | 0.000 | 0.000 | 1.475 | 4.185 | 3.218 | 19 | 21 | 0.010 | 2.39 |
+| 31 | split_kv | - | outside | 13.159 | 1.908 | 0.049 | 0.000 | 1.785 | 6.711 | 4.490 | 10 | 21 | 0.010 | 2.51 |
+
+##### C5 {'u': 8} (causal, fused; catalog generators that cannot build it: none)
+
+| rank | program | knobs | family | makespan | compute | merge | NCCL | CE | wait comm | wait devices | launches | fused edges | weights | peak |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | cm_asynctp | - | outside | 10.356 | 8.983 | 0.715 | 0.000 | 1.785 | 0.659 | 0.000 | 43 | 45 | 0.068 | 1.01 |
+| 2 | tpsp | - | tpsp | 10.631 | 9.088 | 0.000 | 1.244 | 0.478 | 0.299 | 0.000 | 17 | 45 | 0.068 | 1.01 |
+| 3 | ulysses | - | ulysses | 10.705 | 9.027 | 0.000 | 0.000 | 1.678 | 1.678 | 0.000 | 14 | 46 | 0.349 | 1.47 |
+| 4 | column_split | - | outside | 12.013 | 9.383 | 0.000 | 1.244 | 1.699 | 1.386 | 0.000 | 17 | 45 | 0.044 | 0.99 |
+| 5 | aglatent | zigzag=True | aglatent | 12.772 | 12.442 | 0.000 | 0.000 | 0.491 | 0.330 | 0.000 | 16 | 45 | 0.349 | 4.78 |
+| 6 | ring | zigzag=True | ring | 13.818 | 11.547 | 1.941 | 0.000 | 6.710 | 0.330 | 0.000 | 28 | 46 | 0.349 | 1.77 |
+| 7 | mercury | - | outside | 14.805 | 6.180 | 0.000 | 0.000 | 2.042 | 2.042 | 6.583 | 14 | 46 | 0.349 | 1.64 |
+| 8 | agkv | zigzag=True | agkv | 15.708 | 9.027 | 0.000 | 0.000 | 3.550 | 3.530 | 3.150 | 15 | 46 | 0.349 | 3.31 |
+| 9 | aglatent | - | aglatent | 17.827 | 17.827 | 0.000 | 0.000 | 0.142 | 0.000 | 0.000 | 15 | 45 | 0.349 | 4.72 |
+| 10 | ring | - | ring | 18.256 | 16.315 | 1.941 | 0.000 | 6.361 | 0.000 | 0.000 | 28 | 46 | 0.349 | 1.72 |
+| 11 | ring_merged_qkv | - | outside | 18.257 | 16.316 | 1.941 | 0.000 | 6.361 | 0.000 | 0.000 | 26 | 51 | 0.349 | 1.72 |
+| 12 | agkv | - | agkv | 20.764 | 14.414 | 0.000 | 0.000 | 6.350 | 6.350 | 0.000 | 14 | 46 | 0.349 | 3.28 |
+| 13 | agkv[absorb] | zigzag=True | agkv[absorb] | 23.751 | 23.461 | 0.000 | 0.000 | 0.485 | 0.291 | 0.000 | 18 | 42 | 0.349 | 2.07 |
+| 14 | tpsp[absorb] | - | tpsp[absorb] | 25.015 | 23.472 | 0.000 | 1.244 | 0.478 | 0.299 | 0.000 | 19 | 42 | 0.068 | 1.23 |
+| 15 | tpsp[absorb] | precomputed=where read | outside | 29.680 | 28.136 | 0.000 | 1.244 | 0.478 | 0.299 | 0.000 | 15 | 42 | 0.170 | 1.33 |
+| 16 | tpsp[absorb] | precomputed=heads-sharded | outside | 29.680 | 28.136 | 0.000 | 1.244 | 0.478 | 0.299 | 0.000 | 15 | 42 | 0.170 | 1.33 |
+| 17 | ring[absorb] | zigzag=True | ring[absorb] | 37.875 | 23.471 | 14.114 | 0.000 | 0.503 | 0.291 | 0.000 | 31 | 42 | 0.349 | 3.05 |
+| 18 | mercury[absorb] | - | outside | 38.864 | 13.128 | 0.000 | 0.000 | 4.401 | 4.340 | 21.397 | 17 | 42 | 0.349 | 3.42 |
+| 19 | agkv[absorb] | - | agkv[absorb] | 41.539 | 41.539 | 0.000 | 0.000 | 0.142 | 0.000 | 0.000 | 17 | 42 | 0.349 | 2.02 |
+| 20 | agkv[absorb] | precomputed=where read | outside | 45.919 | 45.919 | 0.000 | 0.000 | 0.142 | 0.000 | 0.000 | 13 | 42 | 1.161 | 2.81 |
+| 21 | split_kv | - | outside | 46.761 | 17.128 | 1.311 | 0.000 | 12.252 | 21.021 | 7.301 | 15 | 46 | 0.068 | 4.44 |
+| 22 | agkv[absorb] | precomputed=heads-sharded | outside | 46.870 | 45.919 | 0.000 | 0.000 | 2.870 | 0.950 | 0.000 | 13 | 42 | 0.231 | 2.65 |
+| 23 | ring[absorb] | - | ring[absorb] | 55.658 | 41.544 | 14.114 | 0.000 | 0.153 | 0.000 | 0.000 | 31 | 42 | 0.349 | 2.99 |
+| n/a | heads_x_agkv | - | not applicable: ValueError: not enough values to unpack (expected 2, got 1) |
+| n/a | tp_x_sp | - | not applicable: ValueError: not enough values to unpack (expected 2, got 1) |
+| n/a | head_chunked_ulysses | - | not applicable: IndexError: tuple index out of range |
+
+##### C5 {'a': 2, 'b': 4} (causal, fused; catalog generators that cannot build it: none)
+
+| rank | program | knobs | family | makespan | compute | merge | NCCL | CE | wait comm | wait devices | launches | fused edges | weights | peak |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | cm_asynctp | - | outside | 10.356 | 8.983 | 0.715 | 0.000 | 1.785 | 0.659 | 0.000 | 43 | 45 | 0.068 | 1.01 |
+| 2 | tpsp | - | tpsp | 10.631 | 9.088 | 0.000 | 1.244 | 0.478 | 0.299 | 0.000 | 17 | 45 | 0.068 | 1.01 |
+| 3 | ulysses | - | ulysses | 10.705 | 9.027 | 0.000 | 0.000 | 1.678 | 1.678 | 0.000 | 14 | 46 | 0.349 | 1.47 |
+| 4 | column_split | - | outside | 12.013 | 9.383 | 0.000 | 1.244 | 1.699 | 1.386 | 0.000 | 17 | 45 | 0.044 | 0.99 |
+| 5 | aglatent | zigzag=True | aglatent | 12.772 | 12.442 | 0.000 | 0.000 | 0.491 | 0.330 | 0.000 | 16 | 45 | 0.349 | 4.78 |
+| 6 | ring | zigzag=True | ring | 13.818 | 11.547 | 1.941 | 0.000 | 6.710 | 0.330 | 0.000 | 28 | 46 | 0.349 | 1.77 |
+| 7 | mercury | - | outside | 14.728 | 6.305 | 0.095 | 0.000 | 2.645 | 2.275 | 6.053 | 16 | 46 | 0.349 | 1.56 |
+| 8 | agkv | zigzag=True | agkv | 15.708 | 9.027 | 0.000 | 0.000 | 3.550 | 3.530 | 3.150 | 15 | 46 | 0.349 | 3.31 |
+| 9 | tp_x_sp | - | outside | 16.712 | 10.570 | 0.102 | 0.000 | 2.273 | 2.055 | 3.985 | 17 | 45 | 0.188 | 1.87 |
+| 10 | heads_x_agkv | - | outside | 17.760 | 10.567 | 0.000 | 0.000 | 3.658 | 3.658 | 3.535 | 15 | 46 | 0.349 | 2.22 |
+| 11 | aglatent | - | aglatent | 17.827 | 17.827 | 0.000 | 0.000 | 0.142 | 0.000 | 0.000 | 15 | 45 | 0.349 | 4.72 |
+| 12 | ring | - | ring | 18.256 | 16.315 | 1.941 | 0.000 | 6.361 | 0.000 | 0.000 | 28 | 46 | 0.349 | 1.72 |
+| 13 | ring_merged_qkv | - | outside | 18.257 | 16.316 | 1.941 | 0.000 | 6.361 | 0.000 | 0.000 | 26 | 51 | 0.349 | 1.72 |
+| 14 | agkv | - | agkv | 20.764 | 14.414 | 0.000 | 0.000 | 6.350 | 6.350 | 0.000 | 14 | 46 | 0.349 | 3.28 |
+| 15 | agkv[absorb] | zigzag=True | agkv[absorb] | 23.751 | 23.461 | 0.000 | 0.000 | 0.485 | 0.291 | 0.000 | 18 | 42 | 0.349 | 2.07 |
+| 16 | tpsp[absorb] | - | tpsp[absorb] | 25.015 | 23.472 | 0.000 | 1.244 | 0.478 | 0.299 | 0.000 | 19 | 42 | 0.068 | 1.23 |
+| 17 | tpsp[absorb] | precomputed=where read | outside | 29.680 | 28.136 | 0.000 | 1.244 | 0.478 | 0.299 | 0.000 | 15 | 42 | 0.170 | 1.33 |
+| 18 | tpsp[absorb] | precomputed=heads-sharded | outside | 29.680 | 28.136 | 0.000 | 1.244 | 0.478 | 0.299 | 0.000 | 15 | 42 | 0.170 | 1.33 |
+| 19 | ring[absorb] | zigzag=True | ring[absorb] | 37.875 | 23.471 | 14.114 | 0.000 | 0.503 | 0.291 | 0.000 | 31 | 42 | 0.349 | 3.05 |
+| 20 | mercury[absorb] | - | outside | 38.503 | 13.129 | 0.367 | 0.000 | 5.871 | 5.788 | 19.218 | 19 | 42 | 0.349 | 2.70 |
+| 21 | split_kv | - | outside | 38.796 | 13.677 | 0.562 | 0.000 | 6.997 | 15.766 | 8.792 | 15 | 46 | 0.068 | 4.44 |
+| 22 | agkv[absorb] | - | agkv[absorb] | 41.539 | 41.539 | 0.000 | 0.000 | 0.142 | 0.000 | 0.000 | 17 | 42 | 0.349 | 2.02 |
+| 23 | agkv[absorb] | precomputed=where read | outside | 45.919 | 45.919 | 0.000 | 0.000 | 0.142 | 0.000 | 0.000 | 13 | 42 | 1.161 | 2.81 |
+| 24 | agkv[absorb] | precomputed=heads-sharded | outside | 46.870 | 45.919 | 0.000 | 0.000 | 2.870 | 0.950 | 0.000 | 13 | 42 | 0.231 | 2.65 |
+| 25 | ring[absorb] | - | ring[absorb] | 55.658 | 41.544 | 14.114 | 0.000 | 0.153 | 0.000 | 0.000 | 31 | 42 | 0.349 | 2.99 |
+| n/a | head_chunked_ulysses | - | not applicable: IndexError: tuple index out of range |
+
+##### C5 {'a': 4, 'b': 2} (causal, fused; catalog generators that cannot build it: none)
+
+| rank | program | knobs | family | makespan | compute | merge | NCCL | CE | wait comm | wait devices | launches | fused edges | weights | peak |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | cm_asynctp | - | outside | 10.356 | 8.983 | 0.715 | 0.000 | 1.785 | 0.659 | 0.000 | 43 | 45 | 0.068 | 1.01 |
+| 2 | tpsp | - | tpsp | 10.631 | 9.088 | 0.000 | 1.244 | 0.478 | 0.299 | 0.000 | 17 | 45 | 0.068 | 1.01 |
+| 3 | ulysses | - | ulysses | 10.705 | 9.027 | 0.000 | 0.000 | 1.678 | 1.678 | 0.000 | 14 | 46 | 0.349 | 1.47 |
+| 4 | column_split | - | outside | 12.013 | 9.383 | 0.000 | 1.244 | 1.699 | 1.386 | 0.000 | 17 | 45 | 0.044 | 0.99 |
+| 5 | aglatent | zigzag=True | aglatent | 12.772 | 12.442 | 0.000 | 0.000 | 0.491 | 0.330 | 0.000 | 16 | 45 | 0.349 | 4.78 |
+| 6 | ring | zigzag=True | ring | 13.818 | 11.547 | 1.941 | 0.000 | 6.710 | 0.330 | 0.000 | 28 | 46 | 0.349 | 1.77 |
+| 7 | tp_x_sp | - | outside | 14.078 | 6.059 | 0.306 | 0.000 | 0.918 | 0.816 | 6.897 | 17 | 45 | 0.108 | 1.16 |
+| 8 | heads_x_agkv | - | outside | 14.661 | 5.948 | 0.000 | 0.000 | 1.859 | 1.859 | 6.854 | 15 | 46 | 0.349 | 1.72 |
+| 9 | mercury | - | outside | 14.805 | 6.180 | 0.000 | 0.000 | 2.042 | 2.042 | 6.583 | 14 | 46 | 0.349 | 1.64 |
+| 10 | agkv | zigzag=True | agkv | 15.708 | 9.027 | 0.000 | 0.000 | 3.550 | 3.530 | 3.150 | 15 | 46 | 0.349 | 3.31 |
+| 11 | aglatent | - | aglatent | 17.827 | 17.827 | 0.000 | 0.000 | 0.142 | 0.000 | 0.000 | 15 | 45 | 0.349 | 4.72 |
+| 12 | ring | - | ring | 18.256 | 16.315 | 1.941 | 0.000 | 6.361 | 0.000 | 0.000 | 28 | 46 | 0.349 | 1.72 |
+| 13 | ring_merged_qkv | - | outside | 18.257 | 16.316 | 1.941 | 0.000 | 6.361 | 0.000 | 0.000 | 26 | 51 | 0.349 | 1.72 |
+| 14 | agkv | - | agkv | 20.764 | 14.414 | 0.000 | 0.000 | 6.350 | 6.350 | 0.000 | 14 | 46 | 0.349 | 3.28 |
+| 15 | agkv[absorb] | zigzag=True | agkv[absorb] | 23.751 | 23.461 | 0.000 | 0.000 | 0.485 | 0.291 | 0.000 | 18 | 42 | 0.349 | 2.07 |
+| 16 | tpsp[absorb] | - | tpsp[absorb] | 25.015 | 23.472 | 0.000 | 1.244 | 0.478 | 0.299 | 0.000 | 19 | 42 | 0.068 | 1.23 |
+| 17 | tpsp[absorb] | precomputed=where read | outside | 29.680 | 28.136 | 0.000 | 1.244 | 0.478 | 0.299 | 0.000 | 15 | 42 | 0.170 | 1.33 |
+| 18 | tpsp[absorb] | precomputed=heads-sharded | outside | 29.680 | 28.136 | 0.000 | 1.244 | 0.478 | 0.299 | 0.000 | 15 | 42 | 0.170 | 1.33 |
+| 19 | split_kv | - | outside | 33.639 | 8.510 | 0.187 | 0.000 | 4.204 | 12.973 | 11.970 | 15 | 46 | 0.068 | 4.44 |
+| 20 | ring[absorb] | zigzag=True | ring[absorb] | 37.875 | 23.471 | 14.114 | 0.000 | 0.503 | 0.291 | 0.000 | 31 | 42 | 0.349 | 3.05 |
+| 21 | mercury[absorb] | - | outside | 38.864 | 13.128 | 0.000 | 0.000 | 4.401 | 4.340 | 21.397 | 17 | 42 | 0.349 | 3.42 |
+| 22 | agkv[absorb] | - | agkv[absorb] | 41.539 | 41.539 | 0.000 | 0.000 | 0.142 | 0.000 | 0.000 | 17 | 42 | 0.349 | 2.02 |
+| 23 | agkv[absorb] | precomputed=where read | outside | 45.919 | 45.919 | 0.000 | 0.000 | 0.142 | 0.000 | 0.000 | 13 | 42 | 1.161 | 2.81 |
+| 24 | agkv[absorb] | precomputed=heads-sharded | outside | 46.870 | 45.919 | 0.000 | 0.000 | 2.870 | 0.950 | 0.000 | 13 | 42 | 0.231 | 2.65 |
+| 25 | ring[absorb] | - | ring[absorb] | 55.658 | 41.544 | 14.114 | 0.000 | 0.153 | 0.000 | 0.000 | 31 | 42 | 0.349 | 2.99 |
+| n/a | head_chunked_ulysses | - | not applicable: IndexError: tuple index out of range |
+
+#### non-causal
+
+##### C2 {'u': 8} (noncausal, fused; catalog generators that cannot build it: domino)
+
+| rank | program | knobs | family | makespan | compute | merge | NCCL | CE | wait comm | wait devices | launches | fused edges | weights | peak |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | head_chunked_ulysses | - | outside | 3.231 | 3.122 | 0.059 | 0.000 | 0.354 | 0.050 | 0.000 | 14 | 21 | 0.078 | 0.24 |
+| 2 | ulysses | - | ulysses | 3.334 | 3.103 | 0.000 | 0.000 | 0.301 | 0.231 | 0.000 | 9 | 21 | 0.078 | 0.24 |
+| 3 | agkv | - | agkv | 3.383 | 3.103 | 0.000 | 0.000 | 0.367 | 0.280 | 0.000 | 9 | 21 | 0.078 | 0.30 |
+| 4 | fsdp+ulysses | - | fsdp+ulysses | 3.392 | 3.103 | 0.000 | 0.014 | 0.603 | 0.276 | 0.000 | 10 | 21 | 0.010 | 0.24 |
+| 5 | fsdp+agkv | - | fsdp+agkv | 3.441 | 3.103 | 0.000 | 0.014 | 0.668 | 0.325 | 0.000 | 10 | 21 | 0.010 | 0.26 |
+| 6 | mercury | - | outside | 3.481 | 3.131 | 0.049 | 0.000 | 0.532 | 0.292 | 0.009 | 11 | 21 | 0.078 | 0.28 |
+| 7 | passq | - | passq | 3.643 | 3.302 | 0.341 | 0.000 | 1.972 | 0.000 | 0.000 | 18 | 21 | 0.078 | 0.44 |
+| 8 | fsdp+passq | - | fsdp+passq | 3.702 | 3.302 | 0.341 | 0.014 | 2.274 | 0.045 | 0.000 | 19 | 21 | 0.010 | 0.40 |
+| 9 | ring | - | ring | 4.227 | 3.302 | 0.925 | 0.000 | 0.378 | 0.000 | 0.000 | 23 | 21 | 0.078 | 0.30 |
+| 10 | ring_merged_qkv | - | outside | 4.236 | 3.311 | 0.925 | 0.000 | 0.378 | 0.000 | 0.000 | 22 | 27 | 0.078 | 0.30 |
+| 11 | fsdp+ring | - | fsdp+ring | 4.285 | 3.302 | 0.925 | 0.014 | 0.680 | 0.045 | 0.000 | 24 | 21 | 0.010 | 0.26 |
+| 12 | tpsp | - | tpsp | 4.653 | 3.228 | 0.000 | 0.724 | 0.748 | 0.702 | 0.000 | 11 | 21 | 0.010 | 0.54 |
+| 13 | column_split | - | tpsp | 4.653 | 3.228 | 0.000 | 0.724 | 0.748 | 0.702 | 0.000 | 11 | 21 | 0.010 | 0.54 |
+| 14 | asynctp | chunks=4 | asynctp | 4.715 | 3.208 | 0.000 | 1.000 | 0.826 | 0.507 | 0.000 | 29 | 21 | 0.010 | 0.54 |
+| 15 | asynctp | chunks=2 | asynctp | 4.721 | 3.230 | 0.000 | 0.949 | 0.774 | 0.541 | 0.000 | 17 | 21 | 0.010 | 0.53 |
+| 16 | cm_asynctp | - | outside | 5.879 | 3.224 | 0.416 | 0.000 | 2.769 | 2.239 | 0.000 | 44 | 21 | 0.010 | 0.29 |
+| 17 | domino | chunks=4 | outside | 8.852 | 3.803 | 0.000 | 0.000 | 1.482 | 1.836 | 3.213 | 36 | 21 | 0.010 | 1.52 |
+| 18 | domino | chunks=2 | outside | 11.129 | 3.726 | 0.000 | 0.000 | 1.475 | 4.185 | 3.218 | 18 | 21 | 0.010 | 2.39 |
+| 19 | split_kv | - | outside | 15.756 | 3.796 | 0.341 | 0.000 | 3.524 | 8.421 | 3.198 | 10 | 21 | 0.010 | 2.51 |
+| n/a | ring | zigzag=True | not applicable: Illegal: C2 elementwise0: zigzag only on the first digit of a causal axis (s) |
+| n/a | fsdp+ring | zigzag=True | not applicable: Illegal: C2 elementwise0: zigzag only on the first digit of a causal axis (s) |
+| n/a | agkv | zigzag=True | not applicable: Illegal: C2 elementwise0: zigzag only on the first digit of a causal axis (s) |
+| n/a | fsdp+agkv | zigzag=True | not applicable: Illegal: C2 elementwise0: zigzag only on the first digit of a causal axis (s) |
+| n/a | passq | zigzag=True | not applicable: Illegal: C2 elementwise0: zigzag only on the first digit of a causal axis (s) |
+| n/a | fsdp+passq | zigzag=True | not applicable: Illegal: C2 elementwise0: zigzag only on the first digit of a causal axis (s) |
+| n/a | heads_x_agkv | - | not applicable: ValueError: not enough values to unpack (expected 2, got 1) |
+| n/a | tp_x_sp | - | not applicable: ValueError: not enough values to unpack (expected 2, got 1) |
+
+##### C2 {'a': 2, 'b': 4} (noncausal, fused; catalog generators that cannot build it: domino)
+
+| rank | program | knobs | family | makespan | compute | merge | NCCL | CE | wait comm | wait devices | launches | fused edges | weights | peak |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | head_chunked_ulysses | - | outside | 3.231 | 3.122 | 0.059 | 0.000 | 0.354 | 0.050 | 0.000 | 14 | 21 | 0.078 | 0.24 |
+| 2 | ulysses | - | ulysses | 3.334 | 3.103 | 0.000 | 0.000 | 0.301 | 0.231 | 0.000 | 9 | 21 | 0.078 | 0.24 |
+| 3 | agkv | - | agkv | 3.383 | 3.103 | 0.000 | 0.000 | 0.367 | 0.280 | 0.000 | 9 | 21 | 0.078 | 0.30 |
+| 4 | fsdp+ulysses | - | fsdp+ulysses | 3.392 | 3.103 | 0.000 | 0.014 | 0.603 | 0.276 | 0.000 | 10 | 21 | 0.010 | 0.24 |
+| 5 | heads_x_agkv | - | outside | 3.420 | 3.103 | 0.000 | 0.000 | 0.404 | 0.317 | 0.000 | 9 | 21 | 0.078 | 0.26 |
+| 6 | usp | head_dim=b | usp | 3.424 | 3.131 | 0.132 | 0.000 | 0.267 | 0.161 | 0.000 | 11 | 21 | 0.078 | 0.24 |
+| 7 | fsdp+agkv | - | fsdp+agkv | 3.441 | 3.103 | 0.000 | 0.014 | 0.668 | 0.325 | 0.000 | 10 | 21 | 0.010 | 0.26 |
+| 8 | fsdp+usp | head_dim=b | fsdp+usp | 3.483 | 3.131 | 0.132 | 0.014 | 0.569 | 0.205 | 0.000 | 12 | 21 | 0.010 | 0.24 |
+| 9 | mercury | - | outside | 3.497 | 3.144 | 0.051 | 0.000 | 0.536 | 0.292 | 0.009 | 14 | 21 | 0.078 | 0.26 |
+| 10 | tp_x_sp | - | outside | 3.609 | 3.096 | 0.059 | 0.000 | 0.558 | 0.453 | 0.000 | 10 | 21 | 0.039 | 0.22 |
+| 11 | passq | - | passq | 3.643 | 3.302 | 0.341 | 0.000 | 1.972 | 0.000 | 0.000 | 18 | 21 | 0.078 | 0.44 |
+| 12 | usp | head_dim=a | usp | 3.675 | 3.188 | 0.396 | 0.000 | 0.293 | 0.090 | 0.000 | 15 | 21 | 0.078 | 0.31 |
+| 13 | fsdp+passq | - | fsdp+passq | 3.702 | 3.302 | 0.341 | 0.014 | 2.274 | 0.045 | 0.000 | 19 | 21 | 0.010 | 0.40 |
+| 14 | fsdp+usp | head_dim=a | fsdp+usp | 3.733 | 3.188 | 0.396 | 0.014 | 0.594 | 0.135 | 0.000 | 16 | 21 | 0.010 | 0.27 |
+| 15 | ring | - | ring | 4.227 | 3.302 | 0.925 | 0.000 | 0.378 | 0.000 | 0.000 | 23 | 21 | 0.078 | 0.30 |
+| 16 | ring_merged_qkv | - | outside | 4.236 | 3.311 | 0.925 | 0.000 | 0.378 | 0.000 | 0.000 | 22 | 27 | 0.078 | 0.30 |
+| 17 | fsdp+ring | - | fsdp+ring | 4.285 | 3.302 | 0.925 | 0.014 | 0.680 | 0.045 | 0.000 | 24 | 21 | 0.010 | 0.26 |
+| 18 | tpsp | - | tpsp | 4.653 | 3.228 | 0.000 | 0.724 | 0.748 | 0.702 | 0.000 | 11 | 21 | 0.010 | 0.54 |
+| 19 | column_split | - | tpsp | 4.653 | 3.228 | 0.000 | 0.724 | 0.748 | 0.702 | 0.000 | 11 | 21 | 0.010 | 0.54 |
+| 20 | asynctp | chunks=4 | asynctp | 4.715 | 3.208 | 0.000 | 1.000 | 0.826 | 0.507 | 0.000 | 29 | 21 | 0.010 | 0.54 |
+| 21 | asynctp | chunks=2 | asynctp | 4.721 | 3.230 | 0.000 | 0.949 | 0.774 | 0.541 | 0.000 | 17 | 21 | 0.010 | 0.53 |
+| 22 | cm_asynctp | - | outside | 5.879 | 3.224 | 0.416 | 0.000 | 2.769 | 2.239 | 0.000 | 44 | 21 | 0.010 | 0.29 |
+| 23 | domino | chunks=4 | outside | 8.852 | 3.803 | 0.000 | 0.000 | 1.482 | 1.836 | 3.213 | 36 | 21 | 0.010 | 1.52 |
+| 24 | domino | chunks=2 | outside | 11.129 | 3.726 | 0.000 | 0.000 | 1.475 | 4.185 | 3.218 | 18 | 21 | 0.010 | 2.39 |
+| 25 | split_kv | - | outside | 14.369 | 3.742 | 0.146 | 0.000 | 2.368 | 7.282 | 3.198 | 10 | 21 | 0.010 | 2.51 |
+| n/a | ring | zigzag=True | not applicable: Illegal: C2 elementwise0: zigzag only on the first digit of a causal axis (s) |
+| n/a | fsdp+ring | zigzag=True | not applicable: Illegal: C2 elementwise0: zigzag only on the first digit of a causal axis (s) |
+| n/a | agkv | zigzag=True | not applicable: Illegal: C2 elementwise0: zigzag only on the first digit of a causal axis (s) |
+| n/a | fsdp+agkv | zigzag=True | not applicable: Illegal: C2 elementwise0: zigzag only on the first digit of a causal axis (s) |
+| n/a | passq | zigzag=True | not applicable: Illegal: C2 elementwise0: zigzag only on the first digit of a causal axis (s) |
+| n/a | fsdp+passq | zigzag=True | not applicable: Illegal: C2 elementwise0: zigzag only on the first digit of a causal axis (s) |
+
+##### C2 {'a': 4, 'b': 2} (noncausal, fused; catalog generators that cannot build it: domino)
+
+| rank | program | knobs | family | makespan | compute | merge | NCCL | CE | wait comm | wait devices | launches | fused edges | weights | peak |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | head_chunked_ulysses | - | outside | 3.231 | 3.122 | 0.059 | 0.000 | 0.354 | 0.050 | 0.000 | 14 | 21 | 0.078 | 0.24 |
+| 2 | ulysses | - | ulysses | 3.334 | 3.103 | 0.000 | 0.000 | 0.301 | 0.231 | 0.000 | 9 | 21 | 0.078 | 0.24 |
+| 3 | heads_x_agkv | - | outside | 3.356 | 3.103 | 0.000 | 0.000 | 0.340 | 0.254 | 0.000 | 9 | 21 | 0.078 | 0.25 |
+| 4 | agkv | - | agkv | 3.383 | 3.103 | 0.000 | 0.000 | 0.367 | 0.280 | 0.000 | 9 | 21 | 0.078 | 0.30 |
+| 5 | fsdp+ulysses | - | fsdp+ulysses | 3.392 | 3.103 | 0.000 | 0.014 | 0.603 | 0.276 | 0.000 | 10 | 21 | 0.010 | 0.24 |
+| 6 | usp | head_dim=a | usp | 3.424 | 3.131 | 0.132 | 0.000 | 0.267 | 0.161 | 0.000 | 11 | 21 | 0.078 | 0.24 |
+| 7 | fsdp+agkv | - | fsdp+agkv | 3.441 | 3.103 | 0.000 | 0.014 | 0.668 | 0.325 | 0.000 | 10 | 21 | 0.010 | 0.26 |
+| 8 | mercury | - | outside | 3.481 | 3.131 | 0.049 | 0.000 | 0.532 | 0.292 | 0.009 | 11 | 21 | 0.078 | 0.28 |
+| 9 | fsdp+usp | head_dim=a | fsdp+usp | 3.483 | 3.131 | 0.132 | 0.014 | 0.569 | 0.205 | 0.000 | 12 | 21 | 0.010 | 0.24 |
+| 10 | passq | - | passq | 3.643 | 3.302 | 0.341 | 0.000 | 1.972 | 0.000 | 0.000 | 18 | 21 | 0.078 | 0.44 |
+| 11 | usp | head_dim=b | usp | 3.675 | 3.188 | 0.396 | 0.000 | 0.293 | 0.090 | 0.000 | 15 | 21 | 0.078 | 0.31 |
+| 12 | fsdp+passq | - | fsdp+passq | 3.702 | 3.302 | 0.341 | 0.014 | 2.274 | 0.045 | 0.000 | 19 | 21 | 0.010 | 0.40 |
+| 13 | fsdp+usp | head_dim=b | fsdp+usp | 3.733 | 3.188 | 0.396 | 0.014 | 0.594 | 0.135 | 0.000 | 16 | 21 | 0.010 | 0.27 |
+| 14 | tp_x_sp | - | outside | 4.097 | 3.135 | 0.178 | 0.000 | 0.856 | 0.756 | 0.027 | 10 | 21 | 0.020 | 0.30 |
+| 15 | ring | - | ring | 4.227 | 3.302 | 0.925 | 0.000 | 0.378 | 0.000 | 0.000 | 23 | 21 | 0.078 | 0.30 |
+| 16 | ring_merged_qkv | - | outside | 4.236 | 3.311 | 0.925 | 0.000 | 0.378 | 0.000 | 0.000 | 22 | 27 | 0.078 | 0.30 |
+| 17 | fsdp+ring | - | fsdp+ring | 4.285 | 3.302 | 0.925 | 0.014 | 0.680 | 0.045 | 0.000 | 24 | 21 | 0.010 | 0.26 |
+| 18 | tpsp | - | tpsp | 4.653 | 3.228 | 0.000 | 0.724 | 0.748 | 0.702 | 0.000 | 11 | 21 | 0.010 | 0.54 |
+| 19 | column_split | - | tpsp | 4.653 | 3.228 | 0.000 | 0.724 | 0.748 | 0.702 | 0.000 | 11 | 21 | 0.010 | 0.54 |
+| 20 | asynctp | chunks=4 | asynctp | 4.715 | 3.208 | 0.000 | 1.000 | 0.826 | 0.507 | 0.000 | 29 | 21 | 0.010 | 0.54 |
+| 21 | asynctp | chunks=2 | asynctp | 4.721 | 3.230 | 0.000 | 0.949 | 0.774 | 0.541 | 0.000 | 17 | 21 | 0.010 | 0.53 |
+| 22 | cm_asynctp | - | outside | 5.879 | 3.224 | 0.416 | 0.000 | 2.769 | 2.239 | 0.000 | 44 | 21 | 0.010 | 0.29 |
+| 23 | domino | chunks=4 | outside | 8.852 | 3.803 | 0.000 | 0.000 | 1.482 | 1.836 | 3.213 | 36 | 21 | 0.010 | 1.52 |
+| 24 | domino | chunks=2 | outside | 11.129 | 3.726 | 0.000 | 0.000 | 1.475 | 4.185 | 3.218 | 18 | 21 | 0.010 | 2.39 |
+| 25 | split_kv | - | outside | 13.654 | 3.696 | 0.049 | 0.000 | 1.785 | 6.711 | 3.198 | 10 | 21 | 0.010 | 2.51 |
+| n/a | ring | zigzag=True | not applicable: Illegal: C2 elementwise0: zigzag only on the first digit of a causal axis (s) |
+| n/a | fsdp+ring | zigzag=True | not applicable: Illegal: C2 elementwise0: zigzag only on the first digit of a causal axis (s) |
+| n/a | agkv | zigzag=True | not applicable: Illegal: C2 elementwise0: zigzag only on the first digit of a causal axis (s) |
+| n/a | fsdp+agkv | zigzag=True | not applicable: Illegal: C2 elementwise0: zigzag only on the first digit of a causal axis (s) |
+| n/a | passq | zigzag=True | not applicable: Illegal: C2 elementwise0: zigzag only on the first digit of a causal axis (s) |
+| n/a | fsdp+passq | zigzag=True | not applicable: Illegal: C2 elementwise0: zigzag only on the first digit of a causal axis (s) |
+
+##### C5 {'u': 8} (noncausal, fused; catalog generators that cannot build it: none)
+
+| rank | program | knobs | family | makespan | compute | merge | NCCL | CE | wait comm | wait devices | launches | fused edges | weights | peak |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | cm_asynctp | - | outside | 16.512 | 15.139 | 0.715 | 0.000 | 1.785 | 0.659 | 0.000 | 43 | 45 | 0.068 | 1.01 |
+| 2 | tpsp | - | tpsp | 16.787 | 15.244 | 0.000 | 1.244 | 0.478 | 0.299 | 0.000 | 17 | 45 | 0.068 | 1.01 |
+| 3 | ulysses | - | ulysses | 16.861 | 15.183 | 0.000 | 0.000 | 1.678 | 1.678 | 0.000 | 14 | 46 | 0.349 | 1.47 |
+| 4 | mercury | - | outside | 17.743 | 15.281 | 0.187 | 0.000 | 2.778 | 2.042 | 0.232 | 16 | 46 | 0.349 | 1.59 |
+| 5 | column_split | - | outside | 18.169 | 15.539 | 0.000 | 1.244 | 1.699 | 1.386 | 0.000 | 17 | 45 | 0.044 | 0.99 |
+| 6 | aglatent | - | aglatent | 18.596 | 18.596 | 0.000 | 0.000 | 0.142 | 0.000 | 0.000 | 15 | 45 | 0.349 | 4.72 |
+| 7 | ring | - | ring | 19.479 | 15.871 | 3.607 | 0.000 | 6.361 | 0.000 | 0.000 | 28 | 46 | 0.349 | 1.72 |
+| 8 | ring_merged_qkv | - | outside | 19.479 | 15.872 | 3.607 | 0.000 | 6.361 | 0.000 | 0.000 | 26 | 51 | 0.349 | 1.72 |
+| 9 | agkv | - | agkv | 21.532 | 15.183 | 0.000 | 0.000 | 6.350 | 6.350 | 0.000 | 14 | 46 | 0.349 | 3.28 |
+| 10 | agkv[absorb] | - | agkv[absorb] | 43.759 | 43.759 | 0.000 | 0.000 | 0.142 | 0.000 | 0.000 | 17 | 42 | 0.349 | 1.52 |
+| 11 | tpsp[absorb] | - | tpsp[absorb] | 45.311 | 43.768 | 0.000 | 1.244 | 0.478 | 0.299 | 0.000 | 19 | 42 | 0.068 | 1.23 |
+| 12 | split_kv | - | outside | 45.641 | 17.729 | 1.311 | 0.000 | 12.252 | 21.021 | 5.581 | 15 | 46 | 0.068 | 4.44 |
+| 13 | agkv[absorb] | precomputed=where read | outside | 48.140 | 48.140 | 0.000 | 0.000 | 0.142 | 0.000 | 0.000 | 13 | 42 | 1.161 | 2.32 |
+| 14 | agkv[absorb] | precomputed=heads-sharded | outside | 49.090 | 48.140 | 0.000 | 0.000 | 2.870 | 0.950 | 0.000 | 13 | 42 | 0.231 | 2.15 |
+| 15 | mercury[absorb] | - | outside | 49.202 | 44.130 | 0.732 | 0.000 | 7.296 | 4.340 | 0.000 | 19 | 42 | 0.349 | 2.92 |
+| 16 | tpsp[absorb] | precomputed=where read | outside | 49.976 | 48.433 | 0.000 | 1.244 | 0.478 | 0.299 | 0.000 | 15 | 42 | 0.170 | 1.33 |
+| 17 | tpsp[absorb] | precomputed=heads-sharded | outside | 49.976 | 48.433 | 0.000 | 1.244 | 0.478 | 0.299 | 0.000 | 15 | 42 | 0.170 | 1.33 |
+| 18 | ring[absorb] | - | ring[absorb] | 60.469 | 46.355 | 14.114 | 0.000 | 0.153 | 0.000 | 0.000 | 31 | 42 | 0.349 | 2.99 |
+| n/a | agkv | zigzag=True | not applicable: Illegal: C2 elementwise0: zigzag only on the first digit of a causal axis (s) |
+| n/a | ring | zigzag=True | not applicable: Illegal: C2 elementwise0: zigzag only on the first digit of a causal axis (s) |
+| n/a | aglatent | zigzag=True | not applicable: Illegal: C2 elementwise0: zigzag only on the first digit of a causal axis (s) |
+| n/a | agkv[absorb] | zigzag=True | not applicable: Illegal: C2 elementwise0: zigzag only on the first digit of a causal axis (s) |
+| n/a | ring[absorb] | zigzag=True | not applicable: Illegal: C2 elementwise0: zigzag only on the first digit of a causal axis (s) |
+| n/a | heads_x_agkv | - | not applicable: ValueError: not enough values to unpack (expected 2, got 1) |
+| n/a | tp_x_sp | - | not applicable: ValueError: not enough values to unpack (expected 2, got 1) |
+| n/a | head_chunked_ulysses | - | not applicable: IndexError: tuple index out of range |
+
+##### C5 {'a': 2, 'b': 4} (noncausal, fused; catalog generators that cannot build it: none)
+
+| rank | program | knobs | family | makespan | compute | merge | NCCL | CE | wait comm | wait devices | launches | fused edges | weights | peak |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | cm_asynctp | - | outside | 16.512 | 15.139 | 0.715 | 0.000 | 1.785 | 0.659 | 0.000 | 43 | 45 | 0.068 | 1.01 |
+| 2 | tpsp | - | tpsp | 16.787 | 15.244 | 0.000 | 1.244 | 0.478 | 0.299 | 0.000 | 17 | 45 | 0.068 | 1.01 |
+| 3 | ulysses | - | ulysses | 16.861 | 15.183 | 0.000 | 0.000 | 1.678 | 1.678 | 0.000 | 14 | 46 | 0.349 | 1.47 |
+| 4 | mercury | - | outside | 17.758 | 15.293 | 0.190 | 0.000 | 2.782 | 2.042 | 0.232 | 19 | 46 | 0.349 | 1.56 |
+| 5 | column_split | - | outside | 18.169 | 15.539 | 0.000 | 1.244 | 1.699 | 1.386 | 0.000 | 17 | 45 | 0.044 | 0.99 |
+| 6 | tp_x_sp | - | outside | 18.250 | 15.187 | 0.102 | 0.000 | 3.180 | 2.962 | 0.000 | 16 | 45 | 0.188 | 1.87 |
+| 7 | aglatent | - | aglatent | 18.596 | 18.596 | 0.000 | 0.000 | 0.142 | 0.000 | 0.000 | 15 | 45 | 0.349 | 4.72 |
+| 8 | heads_x_agkv | - | outside | 19.298 | 15.183 | 0.000 | 0.000 | 4.115 | 4.115 | 0.000 | 14 | 46 | 0.349 | 2.22 |
+| 9 | ring | - | ring | 19.479 | 15.871 | 3.607 | 0.000 | 6.361 | 0.000 | 0.000 | 28 | 46 | 0.349 | 1.72 |
+| 10 | ring_merged_qkv | - | outside | 19.479 | 15.872 | 3.607 | 0.000 | 6.361 | 0.000 | 0.000 | 26 | 51 | 0.349 | 1.72 |
+| 11 | agkv | - | agkv | 21.532 | 15.183 | 0.000 | 0.000 | 6.350 | 6.350 | 0.000 | 14 | 46 | 0.349 | 3.28 |
+| 12 | split_kv | - | outside | 39.317 | 17.409 | 0.562 | 0.000 | 6.997 | 15.766 | 5.581 | 15 | 46 | 0.068 | 4.44 |
+| 13 | agkv[absorb] | - | agkv[absorb] | 43.759 | 43.759 | 0.000 | 0.000 | 0.142 | 0.000 | 0.000 | 17 | 42 | 0.349 | 1.52 |
+| 14 | tpsp[absorb] | - | tpsp[absorb] | 45.311 | 43.768 | 0.000 | 1.244 | 0.478 | 0.299 | 0.000 | 19 | 42 | 0.068 | 1.23 |
+| 15 | agkv[absorb] | precomputed=where read | outside | 48.140 | 48.140 | 0.000 | 0.000 | 0.142 | 0.000 | 0.000 | 13 | 42 | 1.161 | 2.32 |
+| 16 | agkv[absorb] | precomputed=heads-sharded | outside | 49.090 | 48.140 | 0.000 | 0.000 | 2.870 | 0.950 | 0.000 | 13 | 42 | 0.231 | 2.15 |
+| 17 | mercury[absorb] | - | outside | 49.218 | 44.143 | 0.735 | 0.000 | 7.300 | 4.340 | 0.000 | 22 | 42 | 0.349 | 2.45 |
+| 18 | tpsp[absorb] | precomputed=where read | outside | 49.976 | 48.433 | 0.000 | 1.244 | 0.478 | 0.299 | 0.000 | 15 | 42 | 0.170 | 1.33 |
+| 19 | tpsp[absorb] | precomputed=heads-sharded | outside | 49.976 | 48.433 | 0.000 | 1.244 | 0.478 | 0.299 | 0.000 | 15 | 42 | 0.170 | 1.33 |
+| 20 | ring[absorb] | - | ring[absorb] | 60.469 | 46.355 | 14.114 | 0.000 | 0.153 | 0.000 | 0.000 | 31 | 42 | 0.349 | 2.99 |
+| n/a | agkv | zigzag=True | not applicable: Illegal: C2 elementwise0: zigzag only on the first digit of a causal axis (s) |
+| n/a | ring | zigzag=True | not applicable: Illegal: C2 elementwise0: zigzag only on the first digit of a causal axis (s) |
+| n/a | aglatent | zigzag=True | not applicable: Illegal: C2 elementwise0: zigzag only on the first digit of a causal axis (s) |
+| n/a | agkv[absorb] | zigzag=True | not applicable: Illegal: C2 elementwise0: zigzag only on the first digit of a causal axis (s) |
+| n/a | ring[absorb] | zigzag=True | not applicable: Illegal: C2 elementwise0: zigzag only on the first digit of a causal axis (s) |
+| n/a | head_chunked_ulysses | - | not applicable: IndexError: tuple index out of range |
+
+##### C5 {'a': 4, 'b': 2} (noncausal, fused; catalog generators that cannot build it: none)
+
+| rank | program | knobs | family | makespan | compute | merge | NCCL | CE | wait comm | wait devices | launches | fused edges | weights | peak |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | cm_asynctp | - | outside | 16.512 | 15.139 | 0.715 | 0.000 | 1.785 | 0.659 | 0.000 | 43 | 45 | 0.068 | 1.01 |
+| 2 | tpsp | - | tpsp | 16.787 | 15.244 | 0.000 | 1.244 | 0.478 | 0.299 | 0.000 | 17 | 45 | 0.068 | 1.01 |
+| 3 | ulysses | - | ulysses | 16.861 | 15.183 | 0.000 | 0.000 | 1.678 | 1.678 | 0.000 | 14 | 46 | 0.349 | 1.47 |
+| 4 | tp_x_sp | - | outside | 17.156 | 15.293 | 0.306 | 0.000 | 1.826 | 1.514 | 0.043 | 16 | 45 | 0.108 | 1.16 |
+| 5 | heads_x_agkv | - | outside | 17.738 | 15.183 | 0.000 | 0.000 | 2.556 | 2.556 | 0.000 | 14 | 46 | 0.349 | 1.72 |
+| 6 | mercury | - | outside | 17.743 | 15.281 | 0.187 | 0.000 | 2.778 | 2.042 | 0.232 | 16 | 46 | 0.349 | 1.59 |
+| 7 | column_split | - | outside | 18.169 | 15.539 | 0.000 | 1.244 | 1.699 | 1.386 | 0.000 | 17 | 45 | 0.044 | 0.99 |
+| 8 | aglatent | - | aglatent | 18.596 | 18.596 | 0.000 | 0.000 | 0.142 | 0.000 | 0.000 | 15 | 45 | 0.349 | 4.72 |
+| 9 | ring | - | ring | 19.479 | 15.871 | 3.607 | 0.000 | 6.361 | 0.000 | 0.000 | 28 | 46 | 0.349 | 1.72 |
+| 10 | ring_merged_qkv | - | outside | 19.479 | 15.872 | 3.607 | 0.000 | 6.361 | 0.000 | 0.000 | 26 | 51 | 0.349 | 1.72 |
+| 11 | agkv | - | agkv | 21.532 | 15.183 | 0.000 | 0.000 | 6.350 | 6.350 | 0.000 | 14 | 46 | 0.349 | 3.28 |
+| 12 | split_kv | - | outside | 36.061 | 17.320 | 0.187 | 0.000 | 4.204 | 12.973 | 5.581 | 15 | 46 | 0.068 | 4.44 |
+| 13 | agkv[absorb] | - | agkv[absorb] | 43.759 | 43.759 | 0.000 | 0.000 | 0.142 | 0.000 | 0.000 | 17 | 42 | 0.349 | 1.52 |
+| 14 | tpsp[absorb] | - | tpsp[absorb] | 45.311 | 43.768 | 0.000 | 1.244 | 0.478 | 0.299 | 0.000 | 19 | 42 | 0.068 | 1.23 |
+| 15 | agkv[absorb] | precomputed=where read | outside | 48.140 | 48.140 | 0.000 | 0.000 | 0.142 | 0.000 | 0.000 | 13 | 42 | 1.161 | 2.32 |
+| 16 | agkv[absorb] | precomputed=heads-sharded | outside | 49.090 | 48.140 | 0.000 | 0.000 | 2.870 | 0.950 | 0.000 | 13 | 42 | 0.231 | 2.15 |
+| 17 | mercury[absorb] | - | outside | 49.202 | 44.130 | 0.732 | 0.000 | 7.296 | 4.340 | 0.000 | 19 | 42 | 0.349 | 2.92 |
+| 18 | tpsp[absorb] | precomputed=where read | outside | 49.976 | 48.433 | 0.000 | 1.244 | 0.478 | 0.299 | 0.000 | 15 | 42 | 0.170 | 1.33 |
+| 19 | tpsp[absorb] | precomputed=heads-sharded | outside | 49.976 | 48.433 | 0.000 | 1.244 | 0.478 | 0.299 | 0.000 | 15 | 42 | 0.170 | 1.33 |
+| 20 | ring[absorb] | - | ring[absorb] | 60.469 | 46.355 | 14.114 | 0.000 | 0.153 | 0.000 | 0.000 | 31 | 42 | 0.349 | 2.99 |
+| n/a | agkv | zigzag=True | not applicable: Illegal: C2 elementwise0: zigzag only on the first digit of a causal axis (s) |
+| n/a | ring | zigzag=True | not applicable: Illegal: C2 elementwise0: zigzag only on the first digit of a causal axis (s) |
+| n/a | aglatent | zigzag=True | not applicable: Illegal: C2 elementwise0: zigzag only on the first digit of a causal axis (s) |
+| n/a | agkv[absorb] | zigzag=True | not applicable: Illegal: C2 elementwise0: zigzag only on the first digit of a causal axis (s) |
+| n/a | ring[absorb] | zigzag=True | not applicable: Illegal: C2 elementwise0: zigzag only on the first digit of a causal axis (s) |
+| n/a | head_chunked_ulysses | - | not applicable: IndexError: tuple index out of range |

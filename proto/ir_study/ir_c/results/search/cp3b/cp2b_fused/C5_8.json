@@ -1,0 +1,931 @@
+{
+ "case": "C5",
+ "variant": "noncausal",
+ "fused": true,
+ "mesh": [
+  [
+   "u",
+   8
+  ]
+ ],
+ "machine": "h100x8",
+ "sha256": {
+  "common/cost.py": "d6e54957ad8a0db3292162fb57297764eb396f3c3f19815f07399a1b4ab3914b",
+  "common/noncausal.py": "ff46e3a4d171ee13cc6c07304be7b2650e1f7c1ccc29ce321edfa8d9a1e35bb2",
+  "ir_c/experts.py": "f00600b6331701decbd719b192f32c81cb867cfe38e380db24bbde4429346a25",
+  "ir_c/lower.py": "7add9a2c08e6753973f662aaf260f5d3edeb4f9e54f40621badedbd8a9a13f85",
+  "ir_c/price.py": "e7225269e3023807ba36c5f1964b8e7c43613864b3fc5cdae43432409595654c",
+  "ir_c/milp.py": "03f82ddaf77135f44962d9ee0d5beafe0e27d1512938c11386ada80342f8718b"
+ },
+ "generators_failed": [],
+ "rows": [
+  {
+   "program": "tpsp",
+   "knobs": {},
+   "applicable": true,
+   "family": "tpsp",
+   "tasks": 784,
+   "makespan": 0.01678717286867672,
+   "critical": 0,
+   "breakdown": {
+    "compute": 0.015243924195575107,
+    "merge": 0.0,
+    "nccl": 0.0012440606560176603,
+    "idle": 0.0002991880170839546,
+    "wait_comm": 0.00029918801708395695,
+    "wait_devices": 0.0,
+    "ce": 0.0004780081105637947,
+    "fused": 0.0009317861195444726,
+    "kernels": 17,
+    "launch": 1.405968002974987e-05
+   },
+   "weight_bytes": [
+    73287680,
+    73287680,
+    73287680,
+    73287680,
+    73287680,
+    73287680,
+    73287680,
+    73287680
+   ],
+   "peak_bytes": [
+    1084114944,
+    1084114944,
+    1084114944,
+    1084114944,
+    1084114944,
+    1084114944,
+    1084114944,
+    1084114944
+   ],
+   "moves": {
+    "all-gather ce": 5,
+    "reduce-scatter nccl:reduce-scatter": 1
+   },
+   "fused_edges": 45,
+   "price_seconds": 0.03623485565185547
+  },
+  {
+   "program": "ulysses",
+   "knobs": {},
+   "applicable": true,
+   "family": "ulysses",
+   "tasks": 664,
+   "makespan": 0.016861081154864076,
+   "critical": 0,
+   "breakdown": {
+    "compute": 0.01518278499360691,
+    "merge": 0.0,
+    "nccl": 0.0,
+    "idle": 0.0016782961612571666,
+    "wait_comm": 0.001678296161257169,
+    "wait_devices": 0.0,
+    "ce": 0.0016782961612571696,
+    "fused": 0.0009329550185237223,
+    "kernels": 14,
+    "launch": 1.1578560024499893e-05
+   },
+   "weight_bytes": [
+    374228992,
+    374228992,
+    374228992,
+    374228992,
+    374228992,
+    374228992,
+    374228992,
+    374228992
+   ],
+   "peak_bytes": [
+    1576945664,
+    1576945664,
+    1576945664,
+    1576945664,
+    1576945664,
+    1576945664,
+    1576945664,
+    1576945664
+   ],
+   "moves": {
+    "all-to-all ce": 4
+   },
+   "fused_edges": 46,
+   "price_seconds": 0.03621792793273926
+  },
+  {
+   "program": "agkv",
+   "knobs": {},
+   "applicable": true,
+   "family": "agkv",
+   "tasks": 552,
+   "makespan": 0.021532378968046263,
+   "critical": 0,
+   "breakdown": {
+    "compute": 0.01518278499360691,
+    "merge": 0.0,
+    "nccl": 0.0,
+    "idle": 0.006349593974439353,
+    "wait_comm": 0.006349593974439354,
+    "wait_devices": 0.0,
+    "ce": 0.006349593974439354,
+    "fused": 0.0009329550185237223,
+    "kernels": 14,
+    "launch": 1.1578560024499893e-05
+   },
+   "weight_bytes": [
+    374228992,
+    374228992,
+    374228992,
+    374228992,
+    374228992,
+    374228992,
+    374228992,
+    374228992
+   ],
+   "peak_bytes": [
+    3521005568,
+    3521005568,
+    3521005568,
+    3521005568,
+    3521005568,
+    3521005568,
+    3521005568,
+    3521005568
+   ],
+   "moves": {
+    "all-gather ce": 2
+   },
+   "fused_edges": 46,
+   "price_seconds": 0.17325282096862793
+  },
+  {
+   "program": "agkv",
+   "knobs": {
+    "zigzag": true
+   },
+   "applicable": false,
+   "error": "Illegal: C2 elementwise0: zigzag only on the first digit of a causal axis (s)"
+  },
+  {
+   "program": "ring",
+   "knobs": {},
+   "applicable": true,
+   "family": "ring",
+   "tasks": 664,
+   "makespan": 0.0194785236851914,
+   "critical": 0,
+   "breakdown": {
+    "compute": 0.015871092637159977,
+    "merge": 0.0036074310480314247,
+    "nccl": 0.0,
+    "idle": 0.0,
+    "wait_comm": 0.0,
+    "wait_devices": 0.0,
+    "ce": 0.006361172534463853,
+    "fused": 0.0009329550185237223,
+    "kernels": 28,
+    "launch": 2.3157120048999786e-05
+   },
+   "weight_bytes": [
+    374228992,
+    374228992,
+    374228992,
+    374228992,
+    374228992,
+    374228992,
+    374228992,
+    374228992
+   ],
+   "peak_bytes": [
+    1845381120,
+    1845381120,
+    1845381120,
+    1845381120,
+    1845381120,
+    1845381120,
+    1845381120,
+    1845381120
+   ],
+   "moves": {
+    "rotation ce": 14
+   },
+   "fused_edges": 46,
+   "price_seconds": 0.04631185531616211
+  },
+  {
+   "program": "ring",
+   "knobs": {
+    "zigzag": true
+   },
+   "applicable": false,
+   "error": "Illegal: C2 elementwise0: zigzag only on the first digit of a causal axis (s)"
+  },
+  {
+   "program": "aglatent",
+   "knobs": {},
+   "applicable": true,
+   "family": "aglatent",
+   "tasks": 552,
+   "makespan": 0.018595608570838106,
+   "critical": 0,
+   "breakdown": {
+    "compute": 0.018595608570838106,
+    "merge": 0.0,
+    "nccl": 0.0,
+    "idle": 0.0,
+    "wait_comm": 0.0,
+    "wait_devices": 0.0,
+    "ce": 0.00014176620108639893,
+    "fused": 0.0015443974072239003,
+    "kernels": 15,
+    "launch": 1.2405600026249885e-05
+   },
+   "weight_bytes": [
+    374228992,
+    374228992,
+    374228992,
+    374228992,
+    374228992,
+    374228992,
+    374228992,
+    374228992
+   ],
+   "peak_bytes": [
+    5068703744,
+    5068703744,
+    5068703744,
+    5068703744,
+    5068703744,
+    5068703744,
+    5068703744,
+    5068703744
+   ],
+   "moves": {
+    "all-gather ce": 2
+   },
+   "fused_edges": 45,
+   "price_seconds": 0.02736186981201172
+  },
+  {
+   "program": "aglatent",
+   "knobs": {
+    "zigzag": true
+   },
+   "applicable": false,
+   "error": "Illegal: C2 elementwise0: zigzag only on the first digit of a causal axis (s)"
+  },
+  {
+   "program": "tpsp[absorb]",
+   "knobs": {},
+   "applicable": true,
+   "family": "tpsp[absorb]",
+   "tasks": 776,
+   "makespan": 0.04531121897534371,
+   "critical": 0,
+   "breakdown": {
+    "compute": 0.043767970302242096,
+    "merge": 0.0,
+    "nccl": 0.0012440606560176603,
+    "idle": 0.00029918801708395115,
+    "wait_comm": 0.00029918801708395695,
+    "wait_devices": 0.0,
+    "ce": 0.0004780081105637947,
+    "fused": 0.0007105152539394271,
+    "kernels": 19,
+    "launch": 1.5713760033249854e-05
+   },
+   "weight_bytes": [
+    73287680,
+    73287680,
+    73287680,
+    73287680,
+    73287680,
+    73287680,
+    73287680,
+    73287680
+   ],
+   "peak_bytes": [
+    1315850240,
+    1315850240,
+    1315850240,
+    1315850240,
+    1315850240,
+    1315850240,
+    1315850240,
+    1315850240
+   ],
+   "moves": {
+    "all-gather ce": 5,
+    "reduce-scatter nccl:reduce-scatter": 1
+   },
+   "fused_edges": 42,
+   "price_seconds": 0.035767316818237305
+  },
+  {
+   "program": "agkv[absorb]",
+   "knobs": {},
+   "applicable": true,
+   "family": "agkv[absorb]",
+   "tasks": 544,
+   "makespan": 0.04375925548785685,
+   "critical": 0,
+   "breakdown": {
+    "compute": 0.04375925548785685,
+    "merge": 0.0,
+    "nccl": 0.0,
+    "idle": 0.0,
+    "wait_comm": 0.0,
+    "wait_devices": 0.0,
+    "ce": 0.00014176620108639893,
+    "fused": 0.0007105152539394271,
+    "kernels": 17,
+    "launch": 1.405968002974987e-05
+   },
+   "weight_bytes": [
+    374228992,
+    374228992,
+    374228992,
+    374228992,
+    374228992,
+    374228992,
+    374228992,
+    374228992
+   ],
+   "peak_bytes": [
+    1631471616,
+    1631471616,
+    1631471616,
+    1631471616,
+    1631471616,
+    1631471616,
+    1631471616,
+    1631471616
+   ],
+   "moves": {
+    "all-gather ce": 2
+   },
+   "fused_edges": 42,
+   "price_seconds": 0.026107311248779297
+  },
+  {
+   "program": "agkv[absorb]",
+   "knobs": {
+    "zigzag": true
+   },
+   "applicable": false,
+   "error": "Illegal: C2 elementwise0: zigzag only on the first digit of a causal axis (s)"
+  },
+  {
+   "program": "ring[absorb]",
+   "knobs": {},
+   "applicable": true,
+   "family": "ring[absorb]",
+   "tasks": 656,
+   "makespan": 0.06046852640561962,
+   "critical": 0,
+   "breakdown": {
+    "compute": 0.046354546396148784,
+    "merge": 0.014113980009470839,
+    "nccl": 0.0,
+    "idle": 0.0,
+    "wait_comm": 0.0,
+    "wait_devices": 0.0,
+    "ce": 0.00015334476111089883,
+    "fused": 0.0007105152539394271,
+    "kernels": 31,
+    "launch": 2.563824005424976e-05
+   },
+   "weight_bytes": [
+    374228992,
+    374228992,
+    374228992,
+    374228992,
+    374228992,
+    374228992,
+    374228992,
+    374228992
+   ],
+   "peak_bytes": [
+    3213772800,
+    3213772800,
+    3213772800,
+    3213772800,
+    3213772800,
+    3213772800,
+    3213772800,
+    3213772800
+   ],
+   "moves": {
+    "rotation ce": 14
+   },
+   "fused_edges": 42,
+   "price_seconds": 0.04700613021850586
+  },
+  {
+   "program": "ring[absorb]",
+   "knobs": {
+    "zigzag": true
+   },
+   "applicable": false,
+   "error": "Illegal: C2 elementwise0: zigzag only on the first digit of a causal axis (s)"
+  },
+  {
+   "program": "mercury",
+   "knobs": {},
+   "applicable": true,
+   "family": null,
+   "tasks": 604,
+   "makespan": 0.01774304229177477,
+   "critical": 0,
+   "breakdown": {
+    "compute": 0.015281114656971632,
+    "merge": 0.00018725886814093643,
+    "nccl": 0.0,
+    "idle": 0.002274668766662203,
+    "wait_comm": 0.0020423325628761728,
+    "wait_devices": 0.00023233620378602937,
+    "ce": 0.002777847326571634,
+    "fused": 0.0009329550185237223,
+    "kernels": 16,
+    "launch": 1.3232640027999877e-05
+   },
+   "weight_bytes": [
+    374228992,
+    374228992,
+    374228992,
+    374228992,
+    374228992,
+    374228992,
+    374228992,
+    374228992
+   ],
+   "peak_bytes": [
+    1711163392,
+    1526614016,
+    1711163392,
+    1526614016,
+    1526614016,
+    1711163392,
+    1526614016,
+    1711163392
+   ],
+   "moves": {
+    "all-to-all ce": 1,
+    "p2p ce": 3,
+    "rotation ce": 4
+   },
+   "fused_edges": 46,
+   "price_seconds": 0.03464174270629883
+  },
+  {
+   "program": "mercury[absorb]",
+   "knobs": {},
+   "applicable": true,
+   "family": null,
+   "tasks": 652,
+   "makespan": 0.049202026017432135,
+   "critical": 0,
+   "breakdown": {
+    "compute": 0.044130011331898554,
+    "merge": 0.0007318256936628799,
+    "nccl": 0.0,
+    "idle": 0.0043401889918706985,
+    "wait_comm": 0.0043401889918707,
+    "wait_devices": 0.0,
+    "ce": 0.007295656590065382,
+    "fused": 0.0007105152539394271,
+    "kernels": 19,
+    "launch": 1.5713760033249854e-05
+   },
+   "weight_bytes": [
+    374228992,
+    374228992,
+    374228992,
+    374228992,
+    374228992,
+    374228992,
+    374228992,
+    374228992
+   ],
+   "peak_bytes": [
+    2686339072,
+    3139323904,
+    2686339072,
+    3139323904,
+    3139323904,
+    2686339072,
+    3139323904,
+    2686339072
+   ],
+   "moves": {
+    "all-to-all ce": 2,
+    "all-gather ce": 2,
+    "rotation ce": 4,
+    "p2p ce": 1
+   },
+   "fused_edges": 42,
+   "price_seconds": 0.037226200103759766
+  },
+  {
+   "program": "tpsp[absorb]",
+   "knobs": {
+    "precomputed": "where read"
+   },
+   "applicable": true,
+   "family": null,
+   "tasks": 744,
+   "makespan": 0.04997608173775882,
+   "critical": 0,
+   "breakdown": {
+    "compute": 0.0484328330646572,
+    "merge": 0.0,
+    "nccl": 0.0012440606560176603,
+    "idle": 0.0002991880170839581,
+    "wait_comm": 0.00029918801708395695,
+    "wait_devices": 0.0,
+    "ce": 0.0004780081105637947,
+    "fused": 0.0007105152539394271,
+    "kernels": 15,
+    "launch": 1.2405600026249885e-05
+   },
+   "weight_bytes": [
+    182339584,
+    182339584,
+    182339584,
+    182339584,
+    182339584,
+    182339584,
+    182339584,
+    182339584
+   ],
+   "peak_bytes": [
+    1422804992,
+    1422804992,
+    1422804992,
+    1422804992,
+    1422804992,
+    1422804992,
+    1422804992,
+    1422804992
+   ],
+   "moves": {
+    "all-gather ce": 5,
+    "reduce-scatter nccl:reduce-scatter": 1
+   },
+   "fused_edges": 42,
+   "price_seconds": 0.03452777862548828
+  },
+  {
+   "program": "tpsp[absorb]",
+   "knobs": {
+    "precomputed": "heads-sharded"
+   },
+   "applicable": true,
+   "family": null,
+   "tasks": 744,
+   "makespan": 0.04997608173775882,
+   "critical": 0,
+   "breakdown": {
+    "compute": 0.0484328330646572,
+    "merge": 0.0,
+    "nccl": 0.0012440606560176603,
+    "idle": 0.0002991880170839581,
+    "wait_comm": 0.00029918801708395695,
+    "wait_devices": 0.0,
+    "ce": 0.0004780081105637947,
+    "fused": 0.0007105152539394271,
+    "kernels": 15,
+    "launch": 1.2405600026249885e-05
+   },
+   "weight_bytes": [
+    182339584,
+    182339584,
+    182339584,
+    182339584,
+    182339584,
+    182339584,
+    182339584,
+    182339584
+   ],
+   "peak_bytes": [
+    1422804992,
+    1422804992,
+    1422804992,
+    1422804992,
+    1422804992,
+    1422804992,
+    1422804992,
+    1422804992
+   ],
+   "moves": {
+    "all-gather ce": 5,
+    "reduce-scatter nccl:reduce-scatter": 1
+   },
+   "fused_edges": 42,
+   "price_seconds": 0.03464031219482422
+  },
+  {
+   "program": "agkv[absorb]",
+   "knobs": {
+    "precomputed": "where read"
+   },
+   "applicable": true,
+   "family": null,
+   "tasks": 512,
+   "makespan": 0.04813991833574277,
+   "critical": 0,
+   "breakdown": {
+    "compute": 0.04813991833574277,
+    "merge": 0.0,
+    "nccl": 0.0,
+    "idle": 0.0,
+    "wait_comm": 0.0,
+    "wait_devices": 0.0,
+    "ce": 0.00014176620108639893,
+    "fused": 0.0007105152539394271,
+    "kernels": 13,
+    "launch": 1.07515200227499e-05
+   },
+   "weight_bytes": [
+    1246644224,
+    1246644224,
+    1246644224,
+    1246644224,
+    1246644224,
+    1246644224,
+    1246644224,
+    1246644224
+   ],
+   "peak_bytes": [
+    2487109632,
+    2487109632,
+    2487109632,
+    2487109632,
+    2487109632,
+    2487109632,
+    2487109632,
+    2487109632
+   ],
+   "moves": {
+    "all-gather ce": 2
+   },
+   "fused_edges": 42,
+   "price_seconds": 0.024835824966430664
+  },
+  {
+   "program": "agkv[absorb]",
+   "knobs": {
+    "precomputed": "heads-sharded"
+   },
+   "applicable": true,
+   "family": null,
+   "tasks": 624,
+   "makespan": 0.04909008198236207,
+   "critical": 0,
+   "breakdown": {
+    "compute": 0.04813991833574277,
+    "merge": 0.0,
+    "nccl": 0.0,
+    "idle": 0.0009501636466192967,
+    "wait_comm": 0.0009501636466192973,
+    "wait_devices": 0.0,
+    "ce": 0.0028702093400549585,
+    "fused": 0.0007105152539394271,
+    "kernels": 13,
+    "launch": 1.07515200227499e-05
+   },
+   "weight_bytes": [
+    248399872,
+    248399872,
+    248399872,
+    248399872,
+    248399872,
+    248399872,
+    248399872,
+    248399872
+   ],
+   "peak_bytes": [
+    2310948864,
+    2310948864,
+    2310948864,
+    2310948864,
+    2310948864,
+    2310948864,
+    2310948864,
+    2310948864
+   ],
+   "moves": {
+    "all-gather ce": 4
+   },
+   "fused_edges": 42,
+   "price_seconds": 0.2614264488220215
+  },
+  {
+   "program": "heads_x_agkv",
+   "knobs": {},
+   "applicable": false,
+   "error": "ValueError: not enough values to unpack (expected 2, got 1)"
+  },
+  {
+   "program": "tp_x_sp",
+   "knobs": {},
+   "applicable": false,
+   "error": "ValueError: not enough values to unpack (expected 2, got 1)"
+  },
+  {
+   "program": "head_chunked_ulysses",
+   "knobs": {},
+   "applicable": false,
+   "error": "IndexError: tuple index out of range"
+  },
+  {
+   "program": "cm_asynctp",
+   "knobs": {},
+   "applicable": true,
+   "family": null,
+   "tasks": 1008,
+   "makespan": 0.0165119811718796,
+   "critical": 0,
+   "breakdown": {
+    "compute": 0.015138693479704247,
+    "merge": 0.0007146536693678196,
+    "nccl": 0.0,
+    "idle": 0.0006586340228075319,
+    "wait_comm": 0.000658634022807528,
+    "wait_devices": 0.0,
+    "ce": 0.001785413632261667,
+    "fused": 0.0009317861195444726,
+    "kernels": 43,
+    "launch": 3.556272007524967e-05
+   },
+   "weight_bytes": [
+    73287680,
+    73287680,
+    73287680,
+    73287680,
+    73287680,
+    73287680,
+    73287680,
+    73287680
+   ],
+   "peak_bytes": [
+    1084114944,
+    1084114944,
+    1084114944,
+    1084114944,
+    1084114944,
+    1084114944,
+    1084114944,
+    1084114944
+   ],
+   "moves": {
+    "rotation ce": 22,
+    "all-gather ce": 3
+   },
+   "fused_edges": 45,
+   "price_seconds": 0.06001710891723633
+  },
+  {
+   "program": "ring_merged_qkv",
+   "knobs": {},
+   "applicable": true,
+   "family": null,
+   "tasks": 672,
+   "makespan": 0.019479462383107,
+   "critical": 0,
+   "breakdown": {
+    "compute": 0.015872031335075577,
+    "merge": 0.0036074310480314247,
+    "nccl": 0.0,
+    "idle": 0.0,
+    "wait_comm": 0.0,
+    "wait_devices": 0.0,
+    "ce": 0.006361172534463853,
+    "fused": 0.0009470593437639614,
+    "kernels": 26,
+    "launch": 2.15030400454998e-05
+   },
+   "weight_bytes": [
+    374228992,
+    374228992,
+    374228992,
+    374228992,
+    374228992,
+    374228992,
+    374228992,
+    374228992
+   ],
+   "peak_bytes": [
+    1845381120,
+    1845381120,
+    1845381120,
+    1845381120,
+    1845381120,
+    1845381120,
+    1845381120,
+    1845381120
+   ],
+   "moves": {
+    "rotation ce": 14
+   },
+   "fused_edges": 51,
+   "price_seconds": 0.045758962631225586
+  },
+  {
+   "program": "column_split",
+   "knobs": {},
+   "applicable": true,
+   "family": null,
+   "tasks": 952,
+   "makespan": 0.0181692436623079,
+   "critical": 0,
+   "breakdown": {
+    "compute": 0.015539013400044085,
+    "merge": 0.0,
+    "nccl": 0.0012440606560176603,
+    "idle": 0.0013861696062461536,
+    "wait_comm": 0.0013861696062461577,
+    "wait_devices": 0.0,
+    "ce": 0.0016987668360639733,
+    "fused": 0.0009317861195444726,
+    "kernels": 17,
+    "launch": 1.405968002974987e-05
+   },
+   "weight_bytes": [
+    47597568,
+    47597568,
+    47597568,
+    47597568,
+    47597568,
+    47597568,
+    47597568,
+    47597568
+   ],
+   "peak_bytes": [
+    1058424832,
+    1058424832,
+    1058424832,
+    1058424832,
+    1058424832,
+    1058424832,
+    1058424832,
+    1058424832
+   ],
+   "moves": {
+    "all-gather ce": 6,
+    "all-to-all ce": 2,
+    "reduce-scatter nccl:reduce-scatter": 1
+   },
+   "fused_edges": 45,
+   "price_seconds": 0.04672741889953613
+  },
+  {
+   "program": "split_kv",
+   "knobs": {},
+   "applicable": true,
+   "family": null,
+   "tasks": 855,
+   "makespan": 0.045641213319551094,
+   "critical": 1,
+   "breakdown": {
+    "compute": 0.017729169614605016,
+    "merge": 0.001310812076986555,
+    "nccl": 0.0,
+    "idle": 0.026601231627959524,
+    "wait_comm": 0.02102051098150442,
+    "wait_devices": 0.005580720646455109,
+    "ce": 0.012251932576669297,
+    "fused": 0.003703764763530821,
+    "kernels": 15,
+    "launch": 1.2405600026249885e-05
+   },
+   "weight_bytes": [
+    73287680,
+    73287680,
+    73287680,
+    73287680,
+    73287680,
+    73287680,
+    73287680,
+    73287680
+   ],
+   "peak_bytes": [
+    4771956736,
+    3874375680,
+    3874375680,
+    3874375680,
+    3874375680,
+    3874375680,
+    3874375680,
+    3874375680
+   ],
+   "moves": {
+    "all-gather ce": 4,
+    "all-to-all ce": 3,
+    "p2p ce": 2
+   },
+   "fused_edges": 46,
+   "price_seconds": 0.040456533432006836
+  }
+ ]
+}

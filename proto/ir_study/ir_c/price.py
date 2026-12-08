@@ -18,9 +18,8 @@ a weight's start placement) and one consumer family with need j (or the case out
 rules (_Lowering.emit) with every other input on every device, priced by S1 (cost.price).  Read off it: the seconds of
 t's transfer and fold launches per (engine, device) -- S1's realization and engine (NCCL on the compute stream, CE on
 the receiver's copy engine), folds on the compute stream; a chain producer's own partial passing and folds apart
-(`own`: they do not depend on the reader) --, the lag (how long after the producer tasks it depends on finish the
-consumer's first task can start: min over devices), whether the consumer starts before the producer's last task
-finishes (pipelinable), and whether t moves or folds at all.
+(`own`: they do not depend on the reader) --, per device the dependences between the two families' first and last tasks
+there with the least gaps they force (Pair), and whether t moves or folds at all.
 """
 from __future__ import annotations
 
@@ -53,25 +52,33 @@ class Option:
     def dur(self, d):
         return sum(self.time[d])
 
-    @property
-    def first(self):
-        """the shortest first task over devices"""
-        return min(next(x for x in ts if x) for ts in self.time if any(ts))
-
-    @property
-    def last(self):
-        """the shortest last task over devices"""
-        return min(next(x for x in reversed(ts) if x) for ts in self.time if any(ts))
+    def task(self, d, which):
+        """seconds of its first (0) or last (-1) task on device d (0 when it has none there)"""
+        ts = [x for x in self.time[d] if x]
+        return ts[which] if ts else 0.0
 
 
 @dataclass
 class Pair:
+    """the dependences between the two families' tasks in the mini plan, with the least gaps they force (the longest
+    chain of launch durations between the two tasks, a time no schedule shortens); keys (producer device e, reader
+    device d):
+      after_last   the reader's first task on d depends on the producer's last task on e: their least gap (a case input
+                   or weight, keys (d, d): the least start of the reader's first task on d; the contract, keys (e, e):
+                   the least time from the producer's last task on e to the end of the fetches it feeds)
+      after_first  the reader's first task on d depends on the producer's first task on e: their least gap
+      tail         the reader's last task on d depends on the producer's last task on e: their least gap (a relay's
+                   forwards, a ring's steps)
+    and per device d, inter: the reader's first task on d starts before the producer's last task on d ends (they
+    interleave on d's compute stream)"""
     busy: dict                  # (engine, device) -> seconds of t's transfer and fold launches
-    lag: float
-    pipelinable: bool
     moves: bool                 # t moves or is folded
     own: dict                   # a chain producer: (engine, device) -> seconds of its partial passing and folds, which
                                 # do not depend on the readers (lower.chain): the producer class's, not the pair's
+    after_last: dict
+    after_first: dict
+    tail: dict
+    inter: tuple
 
 
 def option(case, mesh, fam, blocks):
@@ -156,19 +163,19 @@ class _Pair(_Lowering):
                     for d in self.b.devices:
                         self.b.place(x, d, Box())
 
-    def emit(self, op):
-        super().emit(op)
-        if op == self.producer:
+    def emit(self, ops):
+        super().emit(ops)
+        if self.producer in ops:
             self.boundary = len(self.b.plan.tasks)
 
 
 class Space:
     """the priced space of `case` on `mesh` over `families` (op -> [Family], kernel own) and `placements` (weight ->
-    [None or digits], space.param_options' form), on the machine (m, tab)"""
+    [None or digits], space.param_options' form), on the machine (m, tab); blocks: a Blocks of them to reuse"""
 
-    def __init__(self, case, mesh, families, placements, m, tab):
+    def __init__(self, case, mesh, families, placements, m, tab, blocks=None):
         self.case, self.g, self.mesh = case, case.g, tuple(tuple(d) for d in mesh)
-        self.m, self.tab, self.blocks = m, tab, Blocks(case, m, tab)
+        self.m, self.tab, self.blocks = m, tab, blocks or Blocks(case, m, tab)
         t0 = time.time()
         self.options = {}
         self.unpruned = {}
@@ -250,10 +257,10 @@ def pair(case, mesh, t, blocks, producer=None, consumer=None, placement=None):
     plan = low.run()
     rep = price(case, plan, blocks.m, blocks.tab, blocks)
     chain = low.boundary if producer is not None and producer.merge == "chain" else 0
-    return _read(rep, plan, t, producer and producer.op, consumer and consumer.op, chain)
+    return _read(rep, plan, t, producer and producer.op, consumer and consumer.op, chain, Mesh(mesh).world)
 
 
-def _read(rep, plan, t, producer, consumer, chain):
+def _read(rep, plan, t, producer, consumer, chain, world):
     """chain: the tasks before this index are a chain producer's own (its partial passing and folds)"""
     nodes, tasks = rep.nodes, plan.tasks
     xfer = [k for k, nd in enumerate(nodes) if nd.kind != "compute" and all(tasks[i].tensor == t for i in nd.tasks)]
@@ -261,31 +268,67 @@ def _read(rep, plan, t, producer, consumer, chain):
     for k in xfer:
         for res in nodes[k].res:
             (own if max(nodes[k].tasks) < chain else busy)[res] += nodes[k].dur
+    order = _topological(nodes)
+    P, C = _runs(nodes, tasks, producer, world), _runs(nodes, tasks, consumer, world)
+    devs = range(world)
+    none = ({}, (False,) * world)
+    if consumer is None:                                    # the contract: T >= F[p, e] + its fetches after p
+        after = {}
+        for e in devs:
+            if P[e]:
+                D = _longest(nodes, order, P[e][-1])
+                after[e, e] = max([D[k] for k in xfer if k in D], default=0.0)
+        return Pair(dict(busy), bool(xfer), dict(own), after, {}, *none)
+    if producer is None:                                    # a case input or a weight: there at time 0
+        D = _longest(nodes, order, None)
+        after = {(d, d): _lag(nodes, D, C[d][0]) for d in devs if C[d]}
+        return Pair(dict(busy), bool(xfer), dict(own), {k: v for k, v in after.items() if v is not None}, {}, *none)
+    last = {e: _longest(nodes, order, P[e][-1]) for e in devs if P[e]}
+    first = {e: _longest(nodes, order, P[e][0]) for e in devs if P[e]}
 
-    def runs(op):
-        return [k for k, nd in enumerate(nodes) if nd.kind == "compute" and any(
-            isinstance(tasks[i], Compute) and tasks[i].op == op for i in nd.tasks)]
-    P = set(runs(producer)) if producer else set()
-    end = max((nodes[k].finish for k in P), default=0.0)
-    if consumer is None:                                    # the contract: its fetches after the producer
-        lag = max([nodes[k].finish for k in xfer], default=end) - end
-        return Pair(dict(busy), max(lag, 0.0), False, bool(xfer), dict(own))
-    first = {}
-    for k in runs(consumer):
-        d = nodes[k].res[0][1]
-        if d not in first or nodes[k].order < nodes[first[d]].order:
-            first[d] = k
+    def gaps(D, which):
+        out = {(e, d): _lag(nodes, D[e], C[d][which]) for e in D for d in devs if C[d]}
+        return {k: v for k, v in out.items() if v is not None}
+    return Pair(dict(busy), bool(xfer), dict(own), gaps(last, 0), gaps(first, 0), gaps(last, -1),
+                tuple(bool(C[d] and P[d]) and nodes[C[d][0]].start < nodes[P[d][-1]].finish for d in devs))
 
-    def ancestors(k):
-        seen, todo = set(), list(nodes[k].deps)
-        while todo:
-            q = todo.pop()
-            if q not in seen:
-                seen.add(q)
-                todo.extend(nodes[q].deps)
-        return seen
-    ready = {d: max((nodes[q].finish for q in ancestors(k) & P), default=None if P else 0.0) for d, k in first.items()}
-    lags = [nodes[k].start - ready[d] for d, k in first.items() if ready[d] is not None]
-    starts = [r for r in ready.values() if r is not None]
-    return Pair(dict(busy), max(min(lags, default=0.0), 0.0), bool(starts) and min(starts) < end, bool(xfer),
-                dict(own))
+
+def _runs(nodes, tasks, op, world):
+    """device -> op's compute launches there, in stream order"""
+    out = [[] for _ in range(world)]
+    for k, nd in enumerate(nodes):
+        if nd.kind == "compute" and any(isinstance(tasks[i], Compute) and tasks[i].op == op for i in nd.tasks):
+            out[nd.res[0][1]].append(k)
+    return [sorted(ks, key=lambda k: nodes[k].order) for ks in out]
+
+
+def _topological(nodes):
+    succ, left = defaultdict(list), [len(nd.deps) for nd in nodes]
+    for k, nd in enumerate(nodes):
+        for q in nd.deps:
+            succ[q].append(k)
+    out = [k for k, n in enumerate(left) if n == 0]
+    for k in out:
+        for s in succ[k]:
+            left[s] -= 1
+            if left[s] == 0:
+                out.append(s)
+    return out
+
+
+def _longest(nodes, order, src):
+    """node -> the longest sum of launch durations along a dependence path from node src (exclusive; None: the plan's
+    start) to it (inclusive), over the nodes such a path reaches"""
+    D = {} if src is None else {src: 0.0}
+    for k in order:
+        prev = [D[q] for q in nodes[k].deps if q in D]
+        if k != src and (prev or src is None):
+            D[k] = max(prev, default=0.0) + nodes[k].dur
+    return D
+
+
+def _lag(nodes, D, k):
+    """the least time between the source of D and the start of node k that the dependences force, or None when k does
+    not depend on it"""
+    prev = [D[q] for q in nodes[k].deps if q in D]
+    return max(prev) if prev else None

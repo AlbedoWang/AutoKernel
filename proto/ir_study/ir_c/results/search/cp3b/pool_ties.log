@@ -1,0 +1,30 @@
+date: 2026-12-08T09:55:50+00:00
+host: yuke-team
+python: Python 3.11.14
+gurobipy: (13, 0, 3)
+worktree HEAD: 5638584 (prototype/ir-c-search) + uncommitted files below
+sha256:
+e7225269e3023807ba36c5f1964b8e7c43613864b3fc5cdae43432409595654c  proto/ir_study/ir_c/price.py
+03f82ddaf77135f44962d9ee0d5beafe0e27d1512938c11386ada80342f8718b  proto/ir_study/ir_c/milp.py
+0783f513d5188825e8172835544d195555d98b1662727f8e96df222efdec1c5e  proto/ir_study/ir_c/search.py
+b35609a9b43cdf4dfbbc668c161e74a46fa1ea53c90f7e00498edeb14a8153ad  proto/ir_study/ir_c/test_search.py
+7add9a2c08e6753973f662aaf260f5d3edeb4f9e54f40621badedbd8a9a13f85  proto/ir_study/ir_c/lower.py
+f00600b6331701decbd719b192f32c81cb867cfe38e380db24bbde4429346a25  proto/ir_study/ir_c/experts.py
+0875fe8a12bb2285046d0afb233d4d3b35e723e6e691c1817775418e1c9c83ed  proto/ir_study/ir_c/results/search/cp3b/fusion_cycles.py
+99868e5765992bfa2283645e2c1be35dd45018154cff8f25099c1e2c60969f90  proto/ir_study/ir_c/results/search/cp3b/pool_ties.py
+d6e54957ad8a0db3292162fb57297764eb396f3c3f19815f07399a1b4ab3914b  proto/ir_study/common/cost.py
+env: PYTHONPATH=$PWD:$HOME/aksolve/pylib_dit:$HOME/aksolve/pylib_titan:$HOME/aksolve/pylib_tf PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 AK_MACHINE=h100x8 OMP_NUM_THREADS=1 CUDA_VISIBLE_DEVICES=
+command: timeout 3000 /home/kaijian/ak_solve_env/bin/python -P proto/ir_study/ir_c/results/search/cp3b/pool_ties.py
+----
+Set parameter WLSAccessID
+Set parameter WLSSecret
+Set parameter LicenseID to value 2887054
+Academic license 2887054 - for non-commercial use only - registered to kw___@rice.edu
+Set parameter Threads to value 8
+pool 200; variables 5830, not pool-ignored 186 (186 binary)
+distinct op-option assignments 23; pool solutions per assignment [12, 12, 12, 12, 12, 12, 12, 12, 12, 12]
+pool 0 (T 1.9585) vs 2 (T 1.9585): same op options, kept variables differing: []
+pool 1 (T 1.9585) vs 3 (T 1.9585): same op options, kept variables differing: []
+pool 4 (T 1.9585) vs 15 (T 1.9585): same op options, kept variables differing: []
+Warning: environment still referenced so free is deferred (Continue to use WLS)
+exit: 0

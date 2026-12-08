@@ -1,0 +1,33 @@
+CP3b code version (local worktree = the rsynced pro6000 source of every log in this directory)
+date: 2026-12-08T10:01:19Z
+git rev-parse HEAD: 56385849b313d8d7f759fc4a379fc3ca74592bfb
+branch: prototype/ir-c-search
+git status --short:
+ M proto/ir_study/ir_c/experts.py
+ M proto/ir_study/ir_c/lower.py
+ M proto/ir_study/ir_c/milp.py
+ M proto/ir_study/ir_c/price.py
+ M proto/ir_study/ir_c/search.py
+ M proto/ir_study/ir_c/test_search.py
+?? proto/ir_study/ir_c/results/search/cp3b/
+git diff --stat (tracked):
+ proto/ir_study/ir_c/experts.py     |  60 +++++----
+ proto/ir_study/ir_c/lower.py       | 114 ++++++++++++----
+ proto/ir_study/ir_c/milp.py        | 266 +++++++++++++++++++++++++++----------
+ proto/ir_study/ir_c/price.py       | 143 +++++++++++++-------
+ proto/ir_study/ir_c/search.py      |  46 +++++--
+ proto/ir_study/ir_c/test_search.py |  15 ++-
+ 6 files changed, 454 insertions(+), 190 deletions(-)
+sha256:
+e7225269e3023807ba36c5f1964b8e7c43613864b3fc5cdae43432409595654c  proto/ir_study/ir_c/price.py
+03f82ddaf77135f44962d9ee0d5beafe0e27d1512938c11386ada80342f8718b  proto/ir_study/ir_c/milp.py
+0783f513d5188825e8172835544d195555d98b1662727f8e96df222efdec1c5e  proto/ir_study/ir_c/search.py
+b35609a9b43cdf4dfbbc668c161e74a46fa1ea53c90f7e00498edeb14a8153ad  proto/ir_study/ir_c/test_search.py
+7add9a2c08e6753973f662aaf260f5d3edeb4f9e54f40621badedbd8a9a13f85  proto/ir_study/ir_c/lower.py
+f00600b6331701decbd719b192f32c81cb867cfe38e380db24bbde4429346a25  proto/ir_study/ir_c/experts.py
+0875fe8a12bb2285046d0afb233d4d3b35e723e6e691c1817775418e1c9c83ed  proto/ir_study/ir_c/results/search/cp3b/fusion_cycles.py
+99868e5765992bfa2283645e2c1be35dd45018154cff8f25099c1e2c60969f90  proto/ir_study/ir_c/results/search/cp3b/pool_ties.py
+d6e54957ad8a0db3292162fb57297764eb396f3c3f19815f07399a1b4ab3914b  proto/ir_study/common/cost.py
+machine: pro6000, CPU only (CUDA_VISIBLE_DEVICES empty); prices from autokernel.price.machine.load('h100x8'): model values
+python 3.11.14 (~/ak_solve_env), gurobipy 13.0.3, WLS license ~/gurobi.lic
+note: pool_ties_without_ignore.log is a development run of pool_ties.py on an earlier milp.py (its header gives that hash)

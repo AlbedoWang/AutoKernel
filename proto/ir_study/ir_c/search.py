@@ -163,6 +163,25 @@ def label(cs, plan, sig, cat):
     return "outside"
 
 
+def translate(prog, src, dst):
+    """prog, written for case `src`, with the names of case `dst` (the same cut at another size): classes and e-graph
+    alternatives carry shape hashes, so ops are matched by position in the case order (same kind and arity), tensors by
+    op and input / output position, resident weights by their class; axes and the model's weights keep their names"""
+    name = {}
+    for x, y in zip(src.ops, dst.ops):
+        a, b = src.g.op_by_name(x), dst.g.op_by_name(y)
+        if (a.kind, len(a.inputs), len(a.outputs)) != (b.kind, len(b.inputs), len(b.outputs)):
+            raise ValueError(f"{src.name}: op {x} has no counterpart in the {dst.size} case ({y})")
+        name[x] = y
+        name.update(zip(a.inputs, b.inputs))
+        name.update((src.class_of[u], dst.class_of[v]) for u, v in zip(a.outputs, b.outputs))
+    name.update((w, dst.g.extraction.residents[name[c]]) for c, w in src.g.extraction.residents.items() if c in name)
+    fams = tuple(replace(f, op=name[f.op], routes=tuple((name[t], r) for t, r in f.routes)) for f in prog.families)
+    return replace(prog, families=fams, params=tuple((name.get(w, w), d) for w, d in prog.params),
+                   choice=tuple((name[c], name.get(n, n)) for c, n in prog.choice),
+                   fences=tuple(name[op] for op in prog.fences))
+
+
 def program_json(prog):
     return dict(families=[asdict(f) for f in prog.families], params=[[w, [asdict(d) for d in ds]]
                                                                       for w, ds in prog.params],
@@ -186,14 +205,15 @@ def run(cs, mesh, out_dir, space, limit):
     t0 = time.time()
     n = mi.solve(limit, pool=POOL, log=os.path.join(out_dir, f"{tag}_gurobi.log"))
     t_solve = time.time() - t0
-    best, pool = {}, []
+    best, pool, options = {}, [], set()
     for k in range(n):
         prog = mi.program(k)
         mi.m.Params.SolutionNumber = k
-        obj = mi.m.PoolObjVal / US
+        obj = mi.T.Xn / US
         plan = lower(cs, mesh, prog)
         sig = signature(cs, plan)
         pool.append(obj)
+        options.add(tuple(sorted(key for key, v in mi.x.items() if v.Xn > 0.5)))
         if sig not in best or obj < best[sig][0]:
             best[sig] = (obj, k, prog, plan)
     cat = catalog_sigs(cs, mesh)
@@ -211,18 +231,21 @@ def run(cs, mesh, out_dir, space, limit):
     rows.sort(key=lambda r: (r["s1"] is None, r["s1"] or 0.0))
     small = case(cs.name, "small")
     chosen = rows[0]
-    rep = check(small, lower(small, mesh, mi.program(chosen["pool_index"])))
+    rep = check(small, lower(small, mesh, translate(mi.program(chosen["pool_index"]), cs, small)))
     result = dict(case=cs.name, mesh=mesh, space=space, programs=[f"{a} {b}" for a, b in names],
                   options_before=sp.unpruned, options_after={op: len(v) for op, v in sp.options.items()},
-                  pairs=len(sp.pairs), counts=dict(x=len(mi.x), need=sum(len(v) for v in sp.need.values()),
-                                                   y=len(mi.y), w=len({id(v) for v in mi.w.values()} - {
-                                                       id(v) for v in mi.y.values()}), f=len(mi.f), pipe=len(mi.pipe)),
+                  pairs=len(sp.pairs),
+                  counts=dict(x=len(mi.x), need=sum(len(v) for v in sp.need.values()), y=len(mi.y), f=len(mi.f),
+                              w=len({id(v) for v in mi.w.values()} - {id(v) for v in mi.y.values()}),
+                              gates=len(mi.gates)),
                   variables=mi.m.NumVars, binaries=mi.m.NumBinVars, rows=mi.m.NumConstrs,
                   general_constraints=mi.m.NumGenConstrs, seconds=dict(price=t_price, options=sp.option_seconds,
                                                                        pairs=sp.pair_seconds, build=t_build,
                                                                        solve=t_solve),
                   status=mi.m.Status, objective=mi.m.ObjVal / US, bound=mi.m.ObjBound / US, gap=mi.m.MIPGap,
-                  pool=len(pool), deduped=len(best), rows_=rows,
+                  T=mi.T.X / US,
+                  pool=len(pool), pool_objectives=[min(pool), max(pool)], pool_options=len(options),
+                  deduped=len(best), rows_=rows,
                   t4=dict(ok=rep.ok, violations={k: v[:3] for k, v in rep.violations.items()}, error=rep.error,
                           counts=rep.counts))
     with open(os.path.join(out_dir, f"{tag}.json"), "w") as f:
@@ -237,9 +260,12 @@ def table(res):
              f"{res['variables']} "
              f"variables ({res['binaries']} binary), {res['rows']} rows + {res['general_constraints']} indicators; "
              f"price {res['seconds']['price']:.1f} s, build {res['seconds']['build']:.1f} s, solve "
-             f"{res['seconds']['solve']:.1f} s, status {res['status']}, objective {res['objective'] * 1e3:.3f} ms, "
-             f"bound {res['bound'] * 1e3:.3f} ms, gap {res['gap']:.2%}; pool {res['pool']} -> {res['deduped']} "
-             f"signatures; T4 (small instance check) ok={res['t4']['ok']} error={res['t4']['error']}",
+             f"{res['seconds']['solve']:.1f} s, status {res['status']}, T {res['T'] * 1e3:.3f} ms, objective (T + "
+             f"EPS traffic) {res['objective'] * 1e3:.3f} ms, bound {res['bound'] * 1e3:.3f} ms, gap {res['gap']:.2%}; "
+             f"pool {res['pool']} (T "
+             f"{res['pool_objectives'][0] * 1e3:.3f}-{res['pool_objectives'][1] * 1e3:.3f} ms, {res['pool_options']} "
+             f"distinct op-option assignments) -> {res['deduped']} signatures; T4 (small instance check) "
+             f"ok={res['t4']['ok']} error={res['t4']['error']}",
              "", "| S1 rank | MILP ms | S1 ms | MILP / S1 | label | compute | merge | NCCL | CE | wait comm | wait "
              "devices | launches | weights GiB | peak GiB |", "|" + "---|" * 14]
     for k, r in enumerate(res["rows_"], 1):

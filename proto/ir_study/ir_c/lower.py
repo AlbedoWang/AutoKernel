@@ -1,7 +1,9 @@
 """Lowering of an IR C program to common.plan.Plan (NOTES.md section 1.3).
 
 Every family is instantiated (ir.instantiate), then emitted through common.builders.Builder family by family in
-topological order, slot by slot.  The communication tasks of every edge are derived, never written:
+topological order, slot by slot; the families of one fused group ("group:<name>" kernels) together, slot by slot, every
+member task of a (device, slot) placed after the last external input of the group's slot is present.  The
+communication tasks of every edge are derived, never written:
   route of a consumer input  stream  per slot, the computed tasks' needs fetched in one collective step from the
                                      devices that created the values (gather)
                              hoist   before the first slot, the union of every slot's block need
@@ -114,41 +116,95 @@ class _Lowering:
     # ---- emission
     def run(self):
         self.place_params()
-        for op in self.order:
-            self.emit(op)
+        for ops in self.units():
+            self.emit(ops)
         for t, places in self.contract.items():
             self.b.fetch(t, {d: x for d, x in places})
         return self.b.plan
 
-    def emit(self, op):
-        """op's family: its input fetches, tasks, relays and merges, slot by slot"""
+    def units(self):
+        """the families in emission order: an op alone, or the members of one fused group ("group:<name>" kernels) as
+        one unit; every unit after the units making its inputs, else in case order"""
+        unit = {op: self.fams[op].kernel if self.fams[op].kernel.startswith("group:") else op for op in self.order}
+        members = defaultdict(list)
+        for op in self.order:
+            members[unit[op]].append(op)
+        after = {u: {unit[p] for op in ops for t in self.g.op_by_name(op).inputs
+                     for p in [self.choice.get(t)] if p in unit and unit[p] != u} for u, ops in members.items()}
+        out, done = [], set()
+        while len(out) < len(members):
+            u = next((u for u in members if u not in done and after[u] <= done), None)
+            if u is None:
+                raise Illegal(f"C9 fused groups read each other's outputs: {sorted(set(members) - done)}")
+            out.append(members[u])
+            done.add(u)
+        return out
+
+    def emit(self, ops):
+        """the families `ops` -- one op, or the members of one fused group -- slot by slot: input fetches, tasks, relays
+        and merges.  A group's tasks of one (device, slot) share a launch; every one of them runs no earlier than the
+        last external input of any member is present (S1 runs a device's launches in (first step, position) order, so a
+        launch placed at its producer's step would wait for work queued behind it)"""
         g, b = self.g, self.b
-        fam, o = self.fams[op], g.op_by_name(op)
-        if op in self.prog.fences:
+        if any(op in self.prog.fences for op in ops):
             b.barrier()
-        ins = list(dict.fromkeys(o.inputs))
-        for t in ins:
-            if fam.route(t) == "hoist":
-                need = {d: hull(g, self.direct(op, t, d)) for d in b.devices}
-                b.fetch(t, {d: x for d, x in need.items() if x is not None})
-        for k, (tau, per) in enumerate(self.tasks[op]):
-            for t in ins:
-                if fam.route(t) == "stream":
-                    need = {d: project(g, o, reg, t) for d, (_, reg) in per.items() if reg is not None}
-                elif fam.route(t) == "relay" and tau[TIME.index(relay_digit(g, fam, t)[1].role)] == 0:
-                    need = {d: project(g, o, nominal, t) for d, (nominal, _) in per.items()}
-                else:
-                    continue
-                if need:
-                    b.fetch(t, need)
-            steps = {d: b.compute(d, op, reg, fetch=False, kernel=self.kernel(fam, d, k))
-                     for d, (_, reg) in per.items() if reg is not None}
-            for t in ins:
-                if fam.route(t) == "relay":
-                    self.forward(fam, o, t, k, tau, per, steps)
-            for out in o.outputs:
-                self.merge(fam, o, out, k, per, steps)
+        made = {self.case.class_of[t] for op in ops for t in g.op_by_name(op).outputs}
+        ext = {op: [t for t in dict.fromkeys(g.op_by_name(op).inputs) if t not in made] for op in ops}
+        for op in ops:
+            for t in ext[op]:
+                if self.fams[op].route(t) == "hoist":
+                    need = {d: hull(g, self.direct(op, t, d)) for d in b.devices}
+                    b.fetch(t, {d: x for d, x in need.items() if x is not None})
+        slots = {len(self.tasks[op]) for op in ops}
+        if len(slots) > 1:
+            raise Illegal(f"C9 fused group {ops}: different slot counts {sorted(slots)}")
+        for k in range(slots.pop()):
+            for op in ops:
+                self.fetch(op, ext[op], k)
+            floor = self.inputs_ready(ops, ext, k) if len(ops) > 1 else {}
+            steps = {}
+            for op in ops:
+                fam, per = self.fams[op], self.tasks[op][k][1]
+                steps[op] = {d: b.compute(d, op, reg, fetch=False, kernel=self.kernel(fam, d, k),
+                                          at=max(floor[d], self.earliest(op, reg, d)) if floor else None)
+                             for d, (_, reg) in per.items() if reg is not None}
+            for op in ops:
+                fam, o, (tau, per) = self.fams[op], g.op_by_name(op), self.tasks[op][k]
+                for t in ext[op]:
+                    if fam.route(t) == "relay":
+                        self.forward(fam, o, t, k, tau, per, steps[op])
+                for out in o.outputs:
+                    self.merge(fam, o, out, k, per, steps[op])
         self.sweep()
+
+    def fetch(self, op, ins, k):
+        """slot k's fetches of op's inputs `ins` (stream; relay at the first step of its time digit)"""
+        g, fam, o, (tau, per) = self.g, self.fams[op], self.g.op_by_name(op), self.tasks[op][k]
+        for t in ins:
+            if fam.route(t) == "stream":
+                need = {d: project(g, o, reg, t) for d, (_, reg) in per.items() if reg is not None}
+            elif fam.route(t) == "relay" and tau[TIME.index(relay_digit(g, fam, t)[1].role)] == 0:
+                need = {d: project(g, o, nominal, t) for d, (nominal, _) in per.items()}
+            else:
+                continue
+            if need:
+                self.b.fetch(t, need)
+
+    def inputs_ready(self, ops, ext, k):
+        """device -> the step from which every external input of slot k's tasks of the group `ops` is present"""
+        out = defaultdict(int)
+        for op in ops:
+            o = self.g.op_by_name(op)
+            for d, (_, reg) in self.tasks[op][k][1].items():
+                if reg is not None:
+                    out[d] = max([out[d]] + [self.b.present(d, t, project(self.g, o, reg, t)) for t in ext[op]])
+        return out
+
+    def earliest(self, op, region, dev):
+        """the step Builder.compute gives op's task over region on dev: inputs present, the op's previous block run"""
+        o, b = self.g.op_by_name(op), self.b
+        return max([b.floor, b.last.get((op, dev), -1) + 1] +
+                   [b.present(dev, t, project(self.g, o, region, t)) for t in dict.fromkeys(o.inputs)])
 
     def place_params(self):
         g, b, mesh = self.g, self.b, self.mesh
