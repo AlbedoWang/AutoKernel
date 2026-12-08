@@ -1,0 +1,133 @@
+date: 2026-12-08T06:45:20+00:00
+host: yuke-team
+python: Python 3.11.14
+gurobipy: (13, 0, 3)
+worktree HEAD: 760d195 (prototype/ir-c-search) + uncommitted files below
+sha256:
+f3792c9f39aded4ab92a5222817fe90f50c939c0f14e3508f100c5a79b79cbe1  proto/ir_study/ir_c/price.py
+bdf510200ab41e1d23865b735e5e6156a1ac0f01cab4b1786e58723c9929e146  proto/ir_study/ir_c/milp.py
+01ad79ce77426864bdd1f66ac7dc3b416b1cecf3ec1f046eb90866959f7f8ba4  proto/ir_study/ir_c/search.py
+e85a13cb57e052c39755796deed76bf0f9a0be4b735d322547dd353efc6ca43e  proto/ir_study/ir_c/test_search.py
+e0a92f643dcd680448ab2179e1c095973af81adf829bc72bb2a5c22ee17a97b0  proto/ir_study/ir_c/lower.py
+d6e54957ad8a0db3292162fb57297764eb396f3c3f19815f07399a1b4ab3914b  proto/ir_study/common/cost.py
+env: PYTHONPATH=$PWD:$HOME/aksolve/pylib_dit:$HOME/aksolve/pylib_titan:$HOME/aksolve/pylib_tf PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 AK_MACHINE=h100x8 OMP_NUM_THREADS=1 CUDA_VISIBLE_DEVICES=
+command: timeout 3000 /home/kaijian/ak_solve_env/bin/python -P proto/ir_study/ir_c/search.py run C2 0 ../out experts 1800
+----
+Set parameter WLSAccessID
+Set parameter WLSSecret
+Set parameter LicenseID to value 2887054
+Academic license 2887054 - for non-commercial use only - registered to kw___@rice.edu
+Set parameter Threads to value 8
+Set parameter TimeLimit to value 1800
+Set parameter LogFile to value "../out/C2_8_experts_gurobi.log"
+Set parameter PoolSearchMode to value 2
+Set parameter PoolSolutions to value 200
+Gurobi Optimizer version 13.0.3 build v13.0.3rc0 (linux64 - "Ubuntu 24.04.5 LTS")
+
+CPU model: AMD EPYC 9455 48-Core Processor, instruction set [SSE2|AVX|AVX2|AVX512]
+Thread count: 96 physical cores, 192 logical processors, using up to 8 threads
+
+Non-default parameters:
+TimeLimit  1800
+Threads  8
+PoolSolutions  200
+PoolSearchMode  2
+
+Academic license 2887054 - for non-commercial use only - registered to kw___@rice.edu
+Optimize a model with 4447 rows, 2948 columns and 23542 nonzeros (Min)
+Model fingerprint: 0x8b4cb59c
+Model has 1 linear objective coefficients
+Model has 118 simple general constraints
+  118 INDICATOR
+Variable types: 2649 continuous, 299 integer (299 binary)
+Coefficient statistics:
+  Matrix range     [5e-03, 5e+03]
+  Objective range  [1e+00, 1e+00]
+  Bounds range     [1e+00, 1e+00]
+  RHS range        [1e+00, 7e+00]
+  GenCon coe range [1e+00, 8e+03]
+
+Presolve removed 828 rows and 114 columns
+Presolve time: 0.02s
+Presolved: 3619 rows, 2834 columns, 17994 nonzeros
+Presolved model has 118 SOS constraint(s)
+Variable types: 2553 continuous, 281 integer (281 binary)
+Found heuristic solution: objective 5342.7935505
+Found heuristic solution: objective 3730.0298830
+Found heuristic solution: objective 2843.9608142
+
+Root relaxation: objective 1.864194e+03, 1887 iterations, 0.02 seconds (0.04 work units)
+
+    Nodes    |    Current Node    |     Objective Bounds      |     Work
+ Expl Unexpl |  Obj  Depth IntInf | Incumbent    BestBd   Gap | It/Node Time
+
+     0     0 1864.19387    0   85 2843.96081 1864.19387  34.5%     -    0s
+H    0     0                    2122.1599883 1864.19387  12.2%     -    0s
+H    0     0                    2083.0323592 1864.19387  10.5%     -    0s
+     0     0 1867.36555    0   36 2083.03236 1867.36555  10.4%     -    0s
+H    0     0                    2034.3389679 1867.36555  8.21%     -    0s
+     0     0 1867.36555    0   30 2034.33897 1867.36555  8.21%     -    0s
+     0     0 1867.36555    0   30 2034.33897 1867.36555  8.21%     -    0s
+     0     2 1867.36555    0   30 2034.33897 1867.36555  8.21%     -    0s
+H   15    20                    2027.8087876 1867.36555  7.91%  45.4    0s
+H   59    66                    2024.6506548 1867.36555  7.77%  85.3    0s
+H  103   106                    1988.3267059 1867.36555  6.08%  95.9    0s
+H  105   106                    1921.2330292 1867.36555  2.80%  95.8    0s
+H  222   222                    1908.5398645 1867.36555  2.16%  95.3    0s
+H  227   222                    1894.8150905 1867.36555  1.45%  95.6    0s
+*  412   408              35    1885.8836246 1867.36555  0.98%   109    0s
+H  417   408                    1883.2568277 1867.36555  0.84%   108    0s
+H  478   463                    1875.7886987 1867.36555  0.45%   112    0s
+H 1217  1091                    1873.1890601 1869.84667  0.18%  98.0    0s
+H 1220  1100                    1873.1890601 1869.84667  0.18%  98.1    0s
+
+Optimal solution found at node 2584 - now completing solution pool...
+
+    Nodes    |    Current Node    |      Pool Obj. Bounds     |     Work
+             |                    |   Worst                   |
+ Expl Unexpl |  Obj  Depth IntInf | Incumbent    BestBd   Gap | It/Node Time
+
+  2584   581     cutoff   49      2084.98734 1873.18906  10.2%  92.2    2s
+
+Cutting planes:
+  Learned: 48
+  Gomory: 31
+  Implied bound: 73
+  Flow cover: 1
+  RLT: 1
+  Relax-and-lift: 3
+  BQP: 1
+
+Explored 8468 nodes (300046 simplex iterations) in 3.09 seconds (6.99 work units)
+Thread count was 8 (of 192 available processors)
+
+Solution count 200: 1873.19 1873.19 1873.19 ... 1873.19
+No other solutions better than 1873.19
+
+Optimal solution found (tolerance 1.00e-04)
+Best objective 1.873189060130e+03, best bound 1.873189060130e+03, gap 0.0000%
+C2 {'u': 8} space=experts: 177 options (177 after dominance), 1193 pairs, {'x': 177, 'need': 223, 'y': 1193, 'w': 508, 'f': 27, 'pipe': 36}, 2948 variables (299 binary), 4447 rows + 118 indicators; price 18.3 s, build 0.4 s, solve 3.1 s, status 2, objective 1.873 ms, bound 1.873 ms, gap 0.00%; pool 200 -> 28 signatures; T4 (small instance check) ok=True error={'E_000037_aa75ce0ac1': 2.1271000749458006e-16}
+
+| S1 rank | MILP ms | S1 ms | MILP / S1 | label | compute | merge | NCCL | CE | wait comm | wait devices | launches | weights GiB | peak GiB |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 1.873 | 2.238 | 0.837 | outside | 1.872 | 0.000 | 0.000 | 0.434 | 0.259 | 0.106 | 11 | 0.078 | 0.33 |
+| 2 | 1.873 | 2.238 | 0.837 | outside | 1.872 | 0.000 | 0.000 | 0.526 | 0.259 | 0.106 | 11 | 0.064 | 0.32 |
+| 3 | 1.873 | 2.238 | 0.837 | outside | 1.872 | 0.000 | 0.000 | 0.480 | 0.259 | 0.106 | 11 | 0.071 | 0.32 |
+| 4 | 1.873 | 2.238 | 0.837 | outside | 1.872 | 0.000 | 0.000 | 0.480 | 0.259 | 0.106 | 11 | 0.071 | 0.32 |
+| 5 | 1.873 | 2.251 | 0.832 | outside | 1.872 | 0.000 | 0.000 | 0.584 | 0.244 | 0.134 | 10 | 0.071 | 0.32 |
+| 6 | 1.873 | 2.251 | 0.832 | outside | 1.872 | 0.000 | 0.000 | 0.630 | 0.244 | 0.134 | 10 | 0.064 | 0.32 |
+| 7 | 1.873 | 2.251 | 0.832 | outside | 1.872 | 0.000 | 0.000 | 0.584 | 0.244 | 0.134 | 10 | 0.071 | 0.32 |
+| 8 | 1.873 | 2.251 | 0.832 | outside | 1.872 | 0.000 | 0.000 | 0.643 | 0.244 | 0.134 | 10 | 0.051 | 0.33 |
+| 9 | 1.873 | 2.282 | 0.821 | agkv | 1.872 | 0.000 | 0.000 | 0.538 | 0.288 | 0.122 | 10 | 0.078 | 0.32 |
+| 10 | 1.873 | 2.284 | 0.820 | outside | 1.872 | 0.000 | 0.000 | 0.689 | 0.290 | 0.122 | 10 | 0.044 | 0.32 |
+| 11 | 1.873 | 2.284 | 0.820 | outside | 1.872 | 0.000 | 0.000 | 0.689 | 0.290 | 0.122 | 10 | 0.044 | 0.32 |
+| 12 | 1.873 | 2.330 | 0.804 | outside | 1.872 | 0.000 | 0.000 | 0.735 | 0.336 | 0.122 | 10 | 0.037 | 0.32 |
+| 13 | 1.873 | 2.406 | 0.779 | outside | 1.872 | 0.000 | 0.000 | 0.657 | 0.429 | 0.104 | 10 | 0.051 | 0.30 |
+| 14 | 1.873 | 2.406 | 0.779 | outside | 1.872 | 0.000 | 0.000 | 0.703 | 0.429 | 0.104 | 10 | 0.044 | 0.30 |
+| 15 | 1.873 | 2.406 | 0.779 | outside | 1.872 | 0.000 | 0.000 | 0.749 | 0.429 | 0.104 | 10 | 0.037 | 0.29 |
+| 16 | 1.873 | 2.406 | 0.779 | outside | 1.872 | 0.000 | 0.000 | 0.703 | 0.429 | 0.104 | 10 | 0.044 | 0.29 |
+| 17 | 1.873 | 2.408 | 0.778 | outside | 1.872 | 0.000 | 0.000 | 0.762 | 0.431 | 0.104 | 10 | 0.023 | 0.30 |
+| 18 | 1.873 | 2.454 | 0.763 | outside | 1.872 | 0.000 | 0.000 | 0.808 | 0.477 | 0.104 | 10 | 0.017 | 0.30 |
+| 19 | 1.873 | 2.454 | 0.763 | outside | 1.872 | 0.000 | 0.000 | 0.808 | 0.477 | 0.104 | 10 | 0.017 | 0.29 |
+| 20 | 1.873 | 2.500 | 0.749 | outside | 1.872 | 0.000 | 0.000 | 0.854 | 0.523 | 0.104 | 10 | 0.010 | 0.29 |
+exit: 0

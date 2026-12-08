@@ -1,0 +1,27 @@
+CP3 code version (local worktree = the rsynced pro6000 source of every log in this directory)
+date: 2026-12-08T06:48:22Z
+git rev-parse HEAD: 760d19591d7b7b2ecd819dd10838dcfbc9f60f2b
+branch: prototype/ir-c-search
+git status --short:
+ M proto/ir_study/ir_c/NOTES_search.md
+ M proto/ir_study/ir_c/lower.py
+?? proto/ir_study/ir_c/milp.py
+?? proto/ir_study/ir_c/price.py
+?? proto/ir_study/ir_c/results/search/cp3/
+?? proto/ir_study/ir_c/search.py
+?? proto/ir_study/ir_c/test_search.py
+git diff --stat (tracked):
+ proto/ir_study/ir_c/NOTES_search.md | 214 +++++++++++++++++++++++++++++++++++-
+ proto/ir_study/ir_c/lower.py        |  62 ++++++-----
+ 2 files changed, 246 insertions(+), 30 deletions(-)
+sha256:
+f3792c9f39aded4ab92a5222817fe90f50c939c0f14e3508f100c5a79b79cbe1  proto/ir_study/ir_c/price.py
+bdf510200ab41e1d23865b735e5e6156a1ac0f01cab4b1786e58723c9929e146  proto/ir_study/ir_c/milp.py
+01ad79ce77426864bdd1f66ac7dc3b416b1cecf3ec1f046eb90866959f7f8ba4  proto/ir_study/ir_c/search.py
+e85a13cb57e052c39755796deed76bf0f9a0be4b735d322547dd353efc6ca43e  proto/ir_study/ir_c/test_search.py
+e0a92f643dcd680448ab2179e1c095973af81adf829bc72bb2a5c22ee17a97b0  proto/ir_study/ir_c/lower.py
+d6e54957ad8a0db3292162fb57297764eb396f3c3f19815f07399a1b4ab3914b  proto/ir_study/common/cost.py
+dee8580c057bb2429749694a8179f0a33c286ddd72266165c90abc800d4cdffd  proto/ir_study/ir_c/results/search/cp3/evidence.py
+933cc5106338c52e15beca703dbbc96ece6b73e7be509c6d286b6a46ed955580  proto/ir_study/ir_c/results/search/cp3/pool_depth.py
+machine: pro6000, CPU only (CUDA_VISIBLE_DEVICES empty); prices from autokernel.price.machine.load('h100x8'): model values
+python 3.11.14 (~/ak_solve_env), gurobipy 13.0.3, WLS license ~/gurobi.lic

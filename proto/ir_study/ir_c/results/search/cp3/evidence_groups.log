@@ -1,0 +1,77 @@
+date: 2026-12-08T06:25:10+00:00
+host: yuke-team
+python: Python 3.11.14
+gurobipy: (13, 0, 3)
+worktree HEAD: 760d195 (prototype/ir-c-search) + uncommitted files below
+sha256:
+f3792c9f39aded4ab92a5222817fe90f50c939c0f14e3508f100c5a79b79cbe1  proto/ir_study/ir_c/price.py
+bdf510200ab41e1d23865b735e5e6156a1ac0f01cab4b1786e58723c9929e146  proto/ir_study/ir_c/milp.py
+01ad79ce77426864bdd1f66ac7dc3b416b1cecf3ec1f046eb90866959f7f8ba4  proto/ir_study/ir_c/search.py
+e85a13cb57e052c39755796deed76bf0f9a0be4b735d322547dd353efc6ca43e  proto/ir_study/ir_c/test_search.py
+e0a92f643dcd680448ab2179e1c095973af81adf829bc72bb2a5c22ee17a97b0  proto/ir_study/ir_c/lower.py
+d6e54957ad8a0db3292162fb57297764eb396f3c3f19815f07399a1b4ab3914b  proto/ir_study/common/cost.py
+env: PYTHONPATH=$PWD:$HOME/aksolve/pylib_dit:$HOME/aksolve/pylib_titan:$HOME/aksolve/pylib_tf PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 AK_MACHINE=h100x8 OMP_NUM_THREADS=1 CUDA_VISIBLE_DEVICES=
+command: timeout 3000 /home/kaijian/ak_solve_env/bin/python -P proto/ir_study/ir_c/results/search/cp3/evidence.py groups
+----
+
+cm_asynctp, class E_000010_e962e10dd9
+  full plan step 9 rotation -> ce 274.44 us, members (0, 1, 2, 3, 4, 5, 6, 7), moves 24, options ce 274.44, nccl:rotation 349.77, nccl:all-gather 734.14
+  full plan step 10 rotation -> ce 274.44 us, members (0, 1, 2, 3, 4, 5, 6, 7), moves 24, options ce 274.44, nccl:rotation 349.77, nccl:all-gather 918.56
+  full plan step 11 rotation -> ce 274.44 us, members (0, 1, 2, 3, 4, 5, 6, 7), moves 24, options ce 274.44, nccl:rotation 349.77, nccl:all-gather 918.56
+  full plan step 12 rotation -> ce 274.44 us, members (0, 1, 2, 3, 4, 5, 6, 7), moves 24, options ce 274.44, nccl:rotation 349.77, nccl:all-gather 918.56
+  full plan step 13 rotation -> ce 274.44 us, members (0, 1, 2, 3, 4, 5, 6, 7), moves 24, options ce 274.44, nccl:rotation 349.77, nccl:all-gather 918.56
+  full plan step 14 rotation -> ce 274.44 us, members (0, 1, 2, 3, 4, 5, 6, 7), moves 24, options ce 274.44, nccl:rotation 349.77, nccl:all-gather 918.56
+  full plan step 15 rotation -> ce 274.44 us, members (0, 1, 2, 3, 4, 5, 6, 7), moves 24, options ce 274.44, nccl:rotation 349.77, nccl:all-gather 918.56
+  pair elementwise8 -> einsum9 step 1 rotation -> ce 94.50 us, members (0, 1, 2, 3, 4, 5, 6, 7), moves 8, options ce 94.50, nccl:rotation 141.51, nccl:all-gather 734.14
+  pair elementwise8 -> einsum9 step 2 rotation -> ce 94.50 us, members (0, 1, 2, 3, 4, 5, 6, 7), moves 8, options ce 94.50, nccl:rotation 141.51, nccl:all-gather 918.56
+  pair elementwise8 -> einsum9 step 3 rotation -> ce 94.50 us, members (0, 1, 2, 3, 4, 5, 6, 7), moves 8, options ce 94.50, nccl:rotation 141.51, nccl:all-gather 918.56
+  pair elementwise8 -> einsum9 step 4 rotation -> ce 94.50 us, members (0, 1, 2, 3, 4, 5, 6, 7), moves 8, options ce 94.50, nccl:rotation 141.51, nccl:all-gather 918.56
+  pair elementwise8 -> einsum9 step 5 rotation -> ce 94.50 us, members (0, 1, 2, 3, 4, 5, 6, 7), moves 8, options ce 94.50, nccl:rotation 141.51, nccl:all-gather 918.56
+  pair elementwise8 -> einsum9 step 6 rotation -> ce 94.50 us, members (0, 1, 2, 3, 4, 5, 6, 7), moves 8, options ce 94.50, nccl:rotation 141.51, nccl:all-gather 918.56
+  pair elementwise8 -> einsum9 step 7 rotation -> ce 94.50 us, members (0, 1, 2, 3, 4, 5, 6, 7), moves 8, options ce 94.50, nccl:rotation 141.51, nccl:all-gather 918.56
+  pair elementwise8 -> einsum10 step 1 rotation -> ce 94.50 us, members (0, 1, 2, 3, 4, 5, 6, 7), moves 8, options ce 94.50, nccl:rotation 141.51, nccl:all-gather 734.14
+  pair elementwise8 -> einsum10 step 2 rotation -> ce 94.50 us, members (0, 1, 2, 3, 4, 5, 6, 7), moves 8, options ce 94.50, nccl:rotation 141.51, nccl:all-gather 918.56
+  pair elementwise8 -> einsum10 step 3 rotation -> ce 94.50 us, members (0, 1, 2, 3, 4, 5, 6, 7), moves 8, options ce 94.50, nccl:rotation 141.51, nccl:all-gather 918.56
+  pair elementwise8 -> einsum10 step 4 rotation -> ce 94.50 us, members (0, 1, 2, 3, 4, 5, 6, 7), moves 8, options ce 94.50, nccl:rotation 141.51, nccl:all-gather 918.56
+  pair elementwise8 -> einsum10 step 5 rotation -> ce 94.50 us, members (0, 1, 2, 3, 4, 5, 6, 7), moves 8, options ce 94.50, nccl:rotation 141.51, nccl:all-gather 918.56
+  pair elementwise8 -> einsum10 step 6 rotation -> ce 94.50 us, members (0, 1, 2, 3, 4, 5, 6, 7), moves 8, options ce 94.50, nccl:rotation 141.51, nccl:all-gather 918.56
+  pair elementwise8 -> einsum10 step 7 rotation -> ce 94.50 us, members (0, 1, 2, 3, 4, 5, 6, 7), moves 8, options ce 94.50, nccl:rotation 141.51, nccl:all-gather 918.56
+  pair elementwise8 -> einsum11 step 1 rotation -> ce 94.50 us, members (0, 1, 2, 3, 4, 5, 6, 7), moves 8, options ce 94.50, nccl:rotation 141.51, nccl:all-gather 734.14
+  pair elementwise8 -> einsum11 step 2 rotation -> ce 94.50 us, members (0, 1, 2, 3, 4, 5, 6, 7), moves 8, options ce 94.50, nccl:rotation 141.51, nccl:all-gather 918.56
+  pair elementwise8 -> einsum11 step 3 rotation -> ce 94.50 us, members (0, 1, 2, 3, 4, 5, 6, 7), moves 8, options ce 94.50, nccl:rotation 141.51, nccl:all-gather 918.56
+  pair elementwise8 -> einsum11 step 4 rotation -> ce 94.50 us, members (0, 1, 2, 3, 4, 5, 6, 7), moves 8, options ce 94.50, nccl:rotation 141.51, nccl:all-gather 918.56
+  pair elementwise8 -> einsum11 step 5 rotation -> ce 94.50 us, members (0, 1, 2, 3, 4, 5, 6, 7), moves 8, options ce 94.50, nccl:rotation 141.51, nccl:all-gather 918.56
+  pair elementwise8 -> einsum11 step 6 rotation -> ce 94.50 us, members (0, 1, 2, 3, 4, 5, 6, 7), moves 8, options ce 94.50, nccl:rotation 141.51, nccl:all-gather 918.56
+  pair elementwise8 -> einsum11 step 7 rotation -> ce 94.50 us, members (0, 1, 2, 3, 4, 5, 6, 7), moves 8, options ce 94.50, nccl:rotation 141.51, nccl:all-gather 918.56
+
+random seed=0, class E_000032_bc7535f15b
+  full plan step 56 all-gather -> ce 52.57 us, members (0, 1, 2, 3, 4, 5, 6, 7), moves 56, options ce 52.57, nccl:all-gather 259.89
+  full plan step 86 p2p -> ce 26.20 us, members (0, 1), moves 1, options ce 26.20
+  full plan step 87 all-gather -> ce 26.20 us, members (0, 1, 2, 3), moves 3, options ce 26.20, nccl:all-gather 141.40
+  full plan step 87 rotation -> ce 27.03 us, members (4, 5, 6, 7), moves 4, options ce 27.03, nccl:rotation 54.30, nccl:all-gather 141.40
+  full plan step 88 all-gather -> ce 52.57 us, members (0, 1, 2, 3, 4, 5, 6, 7), moves 56, options ce 52.57, nccl:all-gather 259.89
+  full plan step 89 rotation -> ce 27.03 us, members (0, 1, 2, 3), moves 4, options ce 27.03, nccl:rotation 54.30, nccl:all-gather 141.40
+  full plan step 89 rotation -> ce 49.52 us, members (4, 5, 6, 7), moves 5, options ce 49.52, nccl:rotation 88.92
+  full plan step 90 rotation -> ce 27.03 us, members (0, 1, 2, 3), moves 4, options ce 27.03, nccl:rotation 54.30, nccl:all-gather 141.40
+  full plan step 90 rotation -> ce 27.03 us, members (4, 5, 6, 7), moves 4, options ce 27.03, nccl:rotation 54.30, nccl:all-gather 141.40
+  full plan step 91 rotation -> ce 27.03 us, members (0, 1, 2, 3), moves 4, options ce 27.03, nccl:rotation 54.30, nccl:all-gather 141.40
+  full plan step 91 rotation -> ce 27.03 us, members (4, 5, 6, 7), moves 4, options ce 27.03, nccl:rotation 54.30, nccl:all-gather 141.40
+  full plan step 92 rotation -> ce 27.03 us, members (0, 1, 2, 3), moves 4, options ce 27.03, nccl:rotation 54.30, nccl:all-gather 141.40
+  full plan step 92 rotation -> ce 27.03 us, members (4, 5, 6, 7), moves 4, options ce 27.03, nccl:rotation 54.30, nccl:all-gather 141.40
+  full plan step 93 rotation -> ce 27.03 us, members (0, 1, 2, 3), moves 4, options ce 27.03, nccl:rotation 54.30, nccl:all-gather 141.40
+  full plan step 93 all-gather -> ce 26.20 us, members (4, 5, 6, 7), moves 3, options ce 26.20, nccl:all-gather 141.40
+  pair elementwise25 -> attention26 step 2 all-gather -> ce 52.57 us, members (0, 1, 2, 3, 4, 5, 6, 7), moves 56, options ce 52.57, nccl:all-gather 259.89
+  pair elementwise25 -> attention26 step 3 rotation -> ce 27.03 us, members (0, 1, 2, 3), moves 4, options ce 27.03, nccl:rotation 54.30, nccl:all-gather 141.40
+  pair elementwise25 -> attention26 step 3 rotation -> ce 27.03 us, members (4, 5, 6, 7), moves 4, options ce 27.03, nccl:rotation 54.30, nccl:all-gather 141.40
+  pair elementwise25 -> attention26 step 4 all-gather -> ce 52.57 us, members (0, 1, 2, 3, 4, 5, 6, 7), moves 56, options ce 52.57, nccl:all-gather 259.89
+  pair elementwise25 -> attention26 step 5 rotation -> ce 27.03 us, members (0, 1, 2, 3), moves 4, options ce 27.03, nccl:rotation 54.30, nccl:all-gather 141.40
+  pair elementwise25 -> attention26 step 5 rotation -> ce 49.52 us, members (4, 5, 6, 7), moves 5, options ce 49.52, nccl:rotation 88.92
+  pair elementwise25 -> attention26 step 6 rotation -> ce 27.03 us, members (0, 1, 2, 3), moves 4, options ce 27.03, nccl:rotation 54.30, nccl:all-gather 141.40
+  pair elementwise25 -> attention26 step 6 rotation -> ce 27.03 us, members (4, 5, 6, 7), moves 4, options ce 27.03, nccl:rotation 54.30, nccl:all-gather 141.40
+  pair elementwise25 -> attention26 step 7 rotation -> ce 27.03 us, members (0, 1, 2, 3), moves 4, options ce 27.03, nccl:rotation 54.30, nccl:all-gather 141.40
+  pair elementwise25 -> attention26 step 7 rotation -> ce 27.03 us, members (4, 5, 6, 7), moves 4, options ce 27.03, nccl:rotation 54.30, nccl:all-gather 141.40
+  pair elementwise25 -> attention26 step 8 rotation -> ce 27.03 us, members (0, 1, 2, 3), moves 4, options ce 27.03, nccl:rotation 54.30, nccl:all-gather 141.40
+  pair elementwise25 -> attention26 step 8 rotation -> ce 27.03 us, members (4, 5, 6, 7), moves 4, options ce 27.03, nccl:rotation 54.30, nccl:all-gather 141.40
+  pair elementwise25 -> attention26 step 9 rotation -> ce 27.03 us, members (0, 1, 2, 3), moves 4, options ce 27.03, nccl:rotation 54.30, nccl:all-gather 141.40
+  pair elementwise25 -> attention26 step 9 all-gather -> ce 26.20 us, members (4, 5, 6, 7), moves 3, options ce 26.20, nccl:all-gather 141.40
+exit: 0

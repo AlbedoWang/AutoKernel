@@ -113,38 +113,42 @@ class _Lowering:
 
     # ---- emission
     def run(self):
-        g, b = self.g, self.b
         self.place_params()
         for op in self.order:
-            fam, o = self.fams[op], g.op_by_name(op)
-            if op in self.prog.fences:
-                b.barrier()
-            ins = list(dict.fromkeys(o.inputs))
-            for t in ins:
-                if fam.route(t) == "hoist":
-                    need = {d: hull(g, self.direct(op, t, d)) for d in b.devices}
-                    b.fetch(t, {d: x for d, x in need.items() if x is not None})
-            for k, (tau, per) in enumerate(self.tasks[op]):
-                for t in ins:
-                    if fam.route(t) == "stream":
-                        need = {d: project(g, o, reg, t) for d, (_, reg) in per.items() if reg is not None}
-                    elif fam.route(t) == "relay" and tau[TIME.index(relay_digit(g, fam, t)[1].role)] == 0:
-                        need = {d: project(g, o, nominal, t) for d, (nominal, _) in per.items()}
-                    else:
-                        continue
-                    if need:
-                        b.fetch(t, need)
-                steps = {d: b.compute(d, op, reg, fetch=False, kernel=self.kernel(fam, d, k))
-                         for d, (_, reg) in per.items() if reg is not None}
-                for t in ins:
-                    if fam.route(t) == "relay":
-                        self.forward(fam, o, t, k, tau, per, steps)
-                for out in o.outputs:
-                    self.merge(fam, o, out, k, per, steps)
-            self.sweep()
+            self.emit(op)
         for t, places in self.contract.items():
-            b.fetch(t, {d: x for d, x in places})
-        return b.plan
+            self.b.fetch(t, {d: x for d, x in places})
+        return self.b.plan
+
+    def emit(self, op):
+        """op's family: its input fetches, tasks, relays and merges, slot by slot"""
+        g, b = self.g, self.b
+        fam, o = self.fams[op], g.op_by_name(op)
+        if op in self.prog.fences:
+            b.barrier()
+        ins = list(dict.fromkeys(o.inputs))
+        for t in ins:
+            if fam.route(t) == "hoist":
+                need = {d: hull(g, self.direct(op, t, d)) for d in b.devices}
+                b.fetch(t, {d: x for d, x in need.items() if x is not None})
+        for k, (tau, per) in enumerate(self.tasks[op]):
+            for t in ins:
+                if fam.route(t) == "stream":
+                    need = {d: project(g, o, reg, t) for d, (_, reg) in per.items() if reg is not None}
+                elif fam.route(t) == "relay" and tau[TIME.index(relay_digit(g, fam, t)[1].role)] == 0:
+                    need = {d: project(g, o, nominal, t) for d, (nominal, _) in per.items()}
+                else:
+                    continue
+                if need:
+                    b.fetch(t, need)
+            steps = {d: b.compute(d, op, reg, fetch=False, kernel=self.kernel(fam, d, k))
+                     for d, (_, reg) in per.items() if reg is not None}
+            for t in ins:
+                if fam.route(t) == "relay":
+                    self.forward(fam, o, t, k, tau, per, steps)
+            for out in o.outputs:
+                self.merge(fam, o, out, k, per, steps)
+        self.sweep()
 
     def place_params(self):
         g, b, mesh = self.g, self.b, self.mesh

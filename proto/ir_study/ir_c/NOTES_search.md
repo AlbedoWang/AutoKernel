@@ -1,4 +1,4 @@
-# IR C search: design and report (CP1 = S1 pricer + T1 / T2 with the review fixes; CP2 = S2 expert table; CP2b = the non-causal ablation)
+# IR C search: design and report (CP1 = S1 pricer + T1 / T2 with the review fixes; CP2 = S2 expert table; CP2b = the non-causal ablation; CP3 = S3 MILP on C2 flat 8)
 
 Plan: `/Users/wangkaijian/.claude/plans/prancy-juggling-bentley.md` (S1, S2, T1, T2).  Worktree `AutoKernel/ir-c-search`,
 branch `prototype/ir-c-search` at d1c3e6a; no existing file edited (`git status`: only the new files below).  Python ran
@@ -786,3 +786,215 @@ priced in one variant only: agkv {"zigzag": true}; agkv[absorb] {"zigzag": true}
 | ring[absorb] | - | ring[absorb] | 56.368 | 20 | 61.179 | 20 | +0 |
 
 priced in one variant only: agkv {"zigzag": true}; agkv[absorb] {"zigzag": true}; aglatent {"zigzag": true}; ring {"zigzag": true}; ring[absorb] {"zigzag": true}
+
+## 9. CP3: the MILP (S3) on C2, flat mesh of 8
+
+Plan S3 (including the user's review points).  Worktree `AutoKernel/ir-c-search`, branch `prototype/ir-c-search`, HEAD
+760d195 + the uncommitted files below.  Python and Gurobi 13.0.3 only on pro6000 (`~/aksolve/ir-c-search/cp3/source`,
+rsync of the worktree without .git; README §5 environment line; the WLS license is `~/gurobi.lic`, which gurobipy
+reads by default), Gurobi at most 8 threads (4 in the tests), no GPU.  **Every time is a model value** (h100x8 library
+tables and models), for ranking plans.
+
+### 9.1 Outcome
+
+1. **The exact encoding is far too large; the search over the generated space was not run (stop rule).**  On the
+   skeleton subspace alone (no local digit, no zigzag: 30,754 of the 1,469,162 digit tuples) the exact interface classes
+   give 141,251,440 (producer class, need class) pairs; pricing them takes ~4.89e6 CPU-s (~57 CPU-days) at the sampled
+   per-class pair times (median 0.026 s; §9.5).  Options for the main session in §9.7; nothing was approximated.
+2. **The encoding is exact on the evaluation programs.**  T3: 32 / 32 tests pass (§9.4): with x fixed to each of the
+   25 evaluation programs of CP2 (4 of them again with the fusion a search-mode MILP chooses, 21 fused edges), every
+   op's compute per device, the fusion savings per device, every class's transfer and fold seconds per (engine, device)
+   and every device's compute-stream / copy-engine sums equal S1's (rel 1e-7), except one class of cm_asynctp (S1
+   groups three readers' same-step relays into one group: +63.5 us per device in the MILP); MILP <= S1 on all 32
+   (ratio 0.576-1.000); every pipelined edge satisfies F_c >= F_p + last_c.  Random programs: compute, savings, bound
+   and pipelining hold; their multi-reader classes are over-counted by the MILP (up to +297 us per device).
+3. **Pipeline check on a restricted, stated space** (the union of the 25 evaluation programs' families: 177 options,
+   1,193 pairs; not the CP3 search): pricing + build + solve in 22 s, MIP gap 0; pool 200 -> 28 signatures; S1 re-rank
+   best 2.238 ms ("outside": zigzag AG-KV attention, Q projection looping over the query heads in 2 chunks, RMSNorm
+   and both RoPE chains fused), T4 check on the small instance OK.  But the MILP objective is flat at the top: all 200
+   pool solutions have the same objective (1.873 ms; 5,000 pool solutions span 1.8732-1.8749 ms with only 149 distinct
+   option assignments), so ulysses with the same fusion (MILP 1.940 ms, S1 2.102 ms, T3) never enters the pool although
+   S1 ranks it best.  §9.6.
+4. **The MILP's fusion admits kernel groups S1 cannot schedule** on random programs (S1's in-order compute stream; a
+   fused kernel queued at its producer's step waits for a later input of its consumer); the post-lowering check the
+   plan specifies catches them (§9.8).
+
+### 9.2 Code
+
+| file | lines (code, no blank / comment / docstring) | role |
+|---|---|---|
+| `ir_c/price.py` | 291 (215) | options (exact interface keys, per device per slot block prices, dominance), pairs (mini plans emitted by lower.py, priced by S1), `Space` |
+| `ir_c/milp.py` | 364 (301) | the Gurobi model (x, use / mat / avail, z, need, y, w, pipe, f, savings, S / F / T, resources), fixed-fusion mode, pool solution -> `Program` |
+| `ir_c/search.py` | 266 (220) | `sizes` (exact encoding size, sampled pricing time), `run` (build, solve with pool, lower, dedupe, S1 re-rank, labels, T4) |
+| `ir_c/test_search.py` | 178 (133) | T3 |
+| `ir_c/results/search/cp3/evidence.py`, `pool_depth.py` | 75 (54), 30 (24) | evidence scripts of §9.4 / §9.6 / §9.8 |
+| `ir_c/lower.py` (edited) | +33 / -29 | `_Lowering.run`'s per-family body moved verbatim into `emit(op)`, so the pair mini plans (`price._Pair`, a subclass) emit with the same code; no behavior change: T3's S1 makespans of the CP2 programs equal the §8.1 table (e.g. ulysses 2.431, mercury 3.231, domino chunks=2 11.452 ms) and `test_ir_c.py` passes 91 / 91 (`results/search/cp3/test_ir_c.log`) |
+
+### 9.3 Decisions that differ from the plan's wording (reasons)
+
+1. **Option = a Family with kernel own** (digits incl. local digits and zigzag, routes, merge rule), not a digit tuple
+   with the route on the pair.  A merge rule must be one per output across all readers' pairs, a route one per (reader,
+   input); with them in the option every pair price is linear in x.  Size: 17,910,643 families vs 1,469,162 digit tuples
+   on C2 flat (§9.5) -- the pairs dominate either way.
+2. **Interface classes are the exact instantiated footprints** (per slot per device the boxes written / fetched, with
+   coverage, replica, merge rule, route, relay successors), not `count.interface`: that key omits zigzag, a digit's
+   position in its dim's mixed radix and the extents of off-axis time digits, so it does not determine the moves.
+   Consequence: block and zigzag variants have different interfaces and both stay (dominance prunes only identical
+   footprints: 0 of 177 options on the experts space).
+3. **Pair prices from mini plans**: the producer family (or the case input / a weight placement) and one reader's
+   family (or the output contract) emitted by lower.py's own `emit`, every other input on every device, priced by
+   `cost.price`.  Busy per (engine, device) = S1's realization and engine attribution; lag = how long after the
+   producer tasks it depends on finish the reader's first task starts (min over devices); pipelinable = the reader
+   starts before the producer's last task finishes.  A chain producer's own partial passing and folds do not depend on
+   the reader: counted once per selected producer class (`Space.own`), not per pair.  Relay needs are per reader
+   (lower.forward moves per reader; no sharing).
+4. **pipe per (class, producer, reader)**, = the w of the pairs the mini plan shows pipelining (exact per pair), instead
+   of one per aligned loop entry; forcing pipe = 1 when allowed loses nothing (the pipelined rows are implied by the
+   non-pipelined one) and keeps equal-T copies out of the pool.  slot_p = the producer's shortest first task, slot_c =
+   the reader's shortest last task over devices (the average is not a lower bound under the causal mask).
+5. **w[t, c, i, j]** (the pair reader c sees) for the precedence rows; y (shared by readers with one need class)
+   carries the transfer cost once.  Rows of an optional op are Gurobi indicators on its use (they vanish when unused).
+6. **Fusion**: f maximal in search mode (savings only lower T; equal-T fusion variants would fill the pool); S1 saves
+   (kernel size - 1) launches per kernel, so the launch saving runs over a spanning forest of the fused edges
+   (continuous l <= f, sum of l inside every vertex set S of the candidate graph's 2-core <= |S| - 1).
+7. **Times in microseconds**, as IR-0's milp.py (`US`): in seconds a launch (8.27e-7 s) is below Gurobi's 1e-6
+   feasibility tolerance (a development run saved a launch on every cycle edge with l = 0).
+
+### 9.4 T3 (`ir_c/test_search.py`, `results/search/cp3/tests.log`)
+
+`python -P -m pytest -v -s -p no:cacheprovider proto/ir_study/ir_c/test_search.py`: **32 passed** in 4:17 (C2 full,
+flat 8; the README §5 environment).  Per program: the space holds only its options (kernel own) and its weight
+placements; the fixed-fusion MILP (T first, then the savings the fixed fusion allows) is compared with S1 on the lowered
+plan.
+
+| programs | asserted | result |
+|---|---|---|
+| 25 evaluation programs of CP2 (catalog families with knobs, Mercury, head-chunked Ulysses, cm_asynctp, ring + merged QKV, column split, split_kv; heads x AG-KV and TP x SP do not apply on flat 8) | compute per (op, device), savings per device, transfers per (class, engine, device), engine sums per device all == S1 (rel 1e-7); MILP <= S1; F_c >= F_p + last_c on pipelined edges | pass; excluded by rule: cm_asynctp's E_000010 (three relaying readers' same-step moves = one S1 group: MILP +63.5 us per device on the copy engines) |
+| ulysses, zigzag ring, zigzag AG-KV, TP+SP again with the fusion a search-mode MILP chooses (21 edges: RMSNorm 9 ops, both RoPE chains 7 ops each) | the same, fused kernels schedulable | pass; MILP / S1 ms: 1.940 / 2.102, 3.063 / 3.257, 1.879 / 2.348, 3.133 / 3.422 |
+| 3 random programs (`space.sample_program`, seeds 0-2, kernel own) | compute, savings, MILP <= S1, pipelined rows; transfers reported | pass; MILP over-counts multi-reader classes (seed 0: E_000010 +142 to +285 us, seed 1: +297 us, seed 2: +79 to +105 us per device; E_000012 / E_000014 / cos / sin smaller) |
+
+MILP / S1 per program (the relaxation gap; every program in the log): ring, fsdp+ring, ring_merged_qkv 1.000; ulysses
+0.908 (2.208 / 2.431 ms); head-chunked Ulysses 0.966; Mercury 0.903; zigzag AG-KV 0.853; TP+SP 0.922; domino
+0.737-0.791; cm_asynctp 0.576; random 0.725-0.783.  Where the gap comes from: the critical path sees one edge at a time,
+the resource rows see the busy sums, neither sees the copy engine serializing Q, K and V's all-to-alls in front of the
+attention (ulysses: S1 wait_comm 0.244 ms) or a device waiting for a partner (Mercury: wait_devices 1.296 ms).
+
+Where the pairwise model is not exact (all found by T3; evidence `results/search/cp3/evidence_groups.log`):
+- readers of one class with different need classes: lower.py lets a later reader reuse what an earlier one fetched
+  (Builder.fetch checks presence); the MILP prices each need class in full (the plan's IR-0 need / satisfy shares
+  identical needs only);
+- S1 groups the moves of one class by plan step: several readers' same-step moves become one group (cm_asynctp: 7
+  rotations of 274.44 us vs 3 x 7 of 94.50 us per device), and a relay forwards at its reader's per-device dataflow
+  step, which the other edges of the full plan shift (random seed 0, E_000032: device 0 one step early splits a 4-move
+  rotation of 27.03 us into a 1-move p2p and a 3-move all-gather of 26.20 us each).
+
+### 9.5 The exact encoding's size on C2 flat 8 (`search.py sizes`, `results/search/cp3/sizes_C2_8.{json,log}`)
+
+| quantity | value | how |
+|---|---|---|
+| ops (G' over the whole e-graph) / skeletons / digit tuples (cores) | 34 / 30,754 / 1,469,162 | enumerated (= count.py, NOTES.md §11.4) |
+| options = families with kernel own | 17,910,643 | per skeleton `space.multiplicity`, carry removed |
+| options at skeleton level (x if local digits and zigzag were resolved at pricing) | 257,750 | same, skeletons only |
+| need classes, skeleton level (exact keys, every route) | 76,626 | every skeleton instantiated, keys hashed |
+| (producer class, need class) pairs, skeleton level | **141,251,440** (largest: attention output -> O projection 9,721 x 8,041 = 78.2e6) | product per class, weight placements and case inputs included |
+| option pricing (all 17.9e6 families share 1.47e6 digit tuples' prices) | ~4,338 CPU-s | 20 sampled families per op x their op's tuple count |
+| pair pricing, skeleton-level pairs only | ~4.89e6 CPU-s (~57 CPU-days) | 20 sampled pairs per class (median 0.026 s, 5-296 ms) x pairs |
+
+The pairs of the full space are more (local digits and zigzag multiply the classes: x29 tuples per skeleton on
+2-axis ops).  Dominance is no help: equal keys mean equal footprints, hence equal blocks (§9.3 item 2).  count.py's
+skeleton-level estimate the plan quotes (37,261 variables, NOTES.md §11.4) is option B of §9.7: time summed out of y,
+local digits and zigzag resolved at pricing; the exact encoding is about four orders of magnitude larger.
+
+### 9.6 Pipeline check on the experts space (`search.py run C2 0 OUT experts 1800`; `results/search/cp3/C2_8_experts.{json,log}`, `_gurobi.log`)
+
+Restricted on purpose (stated in the JSON and here): per op the families of the 25 evaluation programs (kernel own),
+per weight their placements plus "where read".  It exercises build, solve, pool, dedupe, S1 re-rank and T4 on real
+prices; it is not the CP3 search and its best plan is not a CP3 result.
+
+| item | value |
+|---|---|
+| options before / after dominance | 177 / 177 |
+| pairs; x / need / y / w / f / pipe | 1,193; 177 / 223 / 1,193 / 508 / 27 / 36 |
+| variables (binary) / rows + indicators | 2,948 (299) / 4,447 + 118 |
+| pricing (options + pairs) / build / solve | 18.3 s / 0.4 s / 3.1 s (8 threads) |
+| status / objective / bound / gap | optimal / 1.873 ms / 1.873 ms / 0.00% |
+| pool / distinct signatures | 200 / 28 (all 200 at the optimum) |
+| chosen plan (best S1 of the 20) | 2.238 ms, "outside" (einsum9 loops over the query heads; otherwise zigzag AG-KV), weights 0.078 GiB, peak 0.33 GiB per device |
+| T4 (chosen program on the small instance, common.check) | ok: V1-V4 clean, error 2.1e-16 (367 tasks, 120 moves, 87 kernels) |
+
+Top 20 after dedupe, re-ranked by S1 (ms; MILP 1.873 for all; compute / merge / NCCL / CE / wait comm / wait devices
+on the critical device):
+
+| S1 rank | MILP ms | S1 ms | MILP / S1 | label | compute | merge | NCCL | CE | wait comm | wait devices | launches | weights GiB | peak GiB |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 1.873 | 2.238 | 0.837 | outside | 1.872 | 0.000 | 0.000 | 0.434 | 0.259 | 0.106 | 11 | 0.078 | 0.33 |
+| 2 | 1.873 | 2.238 | 0.837 | outside | 1.872 | 0.000 | 0.000 | 0.526 | 0.259 | 0.106 | 11 | 0.064 | 0.32 |
+| 3 | 1.873 | 2.238 | 0.837 | outside | 1.872 | 0.000 | 0.000 | 0.480 | 0.259 | 0.106 | 11 | 0.071 | 0.32 |
+| 4 | 1.873 | 2.238 | 0.837 | outside | 1.872 | 0.000 | 0.000 | 0.480 | 0.259 | 0.106 | 11 | 0.071 | 0.32 |
+| 5 | 1.873 | 2.251 | 0.832 | outside | 1.872 | 0.000 | 0.000 | 0.584 | 0.244 | 0.134 | 10 | 0.071 | 0.32 |
+| 6 | 1.873 | 2.251 | 0.832 | outside | 1.872 | 0.000 | 0.000 | 0.630 | 0.244 | 0.134 | 10 | 0.064 | 0.32 |
+| 7 | 1.873 | 2.251 | 0.832 | outside | 1.872 | 0.000 | 0.000 | 0.584 | 0.244 | 0.134 | 10 | 0.071 | 0.32 |
+| 8 | 1.873 | 2.251 | 0.832 | outside | 1.872 | 0.000 | 0.000 | 0.643 | 0.244 | 0.134 | 10 | 0.051 | 0.33 |
+| 9 | 1.873 | 2.282 | 0.821 | agkv | 1.872 | 0.000 | 0.000 | 0.538 | 0.288 | 0.122 | 10 | 0.078 | 0.32 |
+| 10 | 1.873 | 2.284 | 0.820 | outside | 1.872 | 0.000 | 0.000 | 0.689 | 0.290 | 0.122 | 10 | 0.044 | 0.32 |
+| 11 | 1.873 | 2.284 | 0.820 | outside | 1.872 | 0.000 | 0.000 | 0.689 | 0.290 | 0.122 | 10 | 0.044 | 0.32 |
+| 12 | 1.873 | 2.330 | 0.804 | outside | 1.872 | 0.000 | 0.000 | 0.735 | 0.336 | 0.122 | 10 | 0.037 | 0.32 |
+| 13 | 1.873 | 2.406 | 0.779 | outside | 1.872 | 0.000 | 0.000 | 0.657 | 0.429 | 0.104 | 10 | 0.051 | 0.30 |
+| 14 | 1.873 | 2.406 | 0.779 | outside | 1.872 | 0.000 | 0.000 | 0.703 | 0.429 | 0.104 | 10 | 0.044 | 0.30 |
+| 15 | 1.873 | 2.406 | 0.779 | outside | 1.872 | 0.000 | 0.000 | 0.749 | 0.429 | 0.104 | 10 | 0.037 | 0.29 |
+| 16 | 1.873 | 2.406 | 0.779 | outside | 1.872 | 0.000 | 0.000 | 0.703 | 0.429 | 0.104 | 10 | 0.044 | 0.29 |
+| 17 | 1.873 | 2.408 | 0.778 | outside | 1.872 | 0.000 | 0.000 | 0.762 | 0.431 | 0.104 | 10 | 0.023 | 0.30 |
+| 18 | 1.873 | 2.454 | 0.763 | outside | 1.872 | 0.000 | 0.000 | 0.808 | 0.477 | 0.104 | 10 | 0.017 | 0.30 |
+| 19 | 1.873 | 2.454 | 0.763 | outside | 1.872 | 0.000 | 0.000 | 0.808 | 0.477 | 0.104 | 10 | 0.017 | 0.29 |
+| 20 | 1.873 | 2.500 | 0.749 | outside | 1.872 | 0.000 | 0.000 | 0.854 | 0.523 | 0.104 | 10 | 0.010 | 0.29 |
+
+Flat objective: `pool_depth.py` (`results/search/cp3/pool_depth.log`) asks for 5,000 pool solutions: they span
+1.8732-1.8749 ms (2,894 at the optimum), with only 149 distinct option assignments (the rest differ in weight
+placements and other choices off the critical path), and none has the Ulysses attention.  So the pool of 200 cannot
+reach ulysses + fusion (MILP 1.940 ms, S1 2.102 ms: the best S1 value of this CP, from T3), and the S1 re-rank only
+orders plans the relaxation already ties.
+
+Comparison with CP2 (C2 flat 8, §8.1; no fusion there): best expert head-chunked Ulysses 2.351 ms (outside), ulysses
+2.431 ms.  With the RMSNorm / RoPE fusion the MILP adds (21 fused edges; 315.5 us of compute-stream time saved per
+device), ulysses reaches 2.102 ms (T3) and the experts-space pick 2.238 ms: both below CP2's best.  split_kv (17.625 ms
+in CP2) is a decode program priced on prefill (its families are among the experts-space options; none is chosen).
+
+### 9.7 Options for the main session (nothing approximated here)
+
+| option | what changes | size on C2 flat 8 | known cost |
+|---|---|---|---|
+| A. local digits resolved at pricing (the plan's example) | x per skeleton x zigzag (best local by compute) | x 257,750; pairs still 1.41e8 (the slot structure, not local digits, makes the pairs) | not enough alone |
+| B. skeleton-level encoding of NOTES.md §6.1 | A + y per spatial layout pair (time summed out) + pipe per loop entry | 37,261 variables (count.py); 5,956 layout pairs x ~0.03 s (~3 min) | a pair's per-slot fetch structure and the zigzag / radix detail priced by a representative; T3's equality then holds only for untimed families |
+| C. exact pairs priced lazily (column generation) | the MILP over a growing option set, new options from local moves of the incumbent (one digit / route / zigzag), their pairs priced exactly | starts at the experts space (177 options, 1,193 pairs, 22 s) | heuristic neighbourhood: the space reached is what the moves reach |
+| D. pool diversity (independent of A-C) | a secondary objective (e.g. total transfer time) or no-good cuts on x, so equal-T placement variants do not fill the pool | - | §9.6: 5,000 pool solutions without the Ulysses attention |
+| E. a tighter relaxation (independent) | copy-engine / compute-stream order on the critical path (e.g. per-device S / F with the busy of the edges in front of a reader) | +8x time variables | §9.4: the gap is mostly the serialized all-to-alls and partner waits |
+
+### 9.8 Fusion and S1's kernel cycles (`results/search/cp3/evidence_cycles.log`)
+
+The MILP's fusion rows (fusable pairs only, convexity along other paths) keep the op graph acyclic, but S1 runs a
+device's launches in order of (step, plan position) and a fused kernel takes its first task's step: when the consumer
+of a fused edge also reads a class produced on the same device at a later step, the kernel waits for a launch queued
+behind it.  Random programs (seeds 0-5) with the fusion a search-mode MILP over their own options chooses: seed 0
+(2 fused edges) is not schedulable ("the plan's launches wait for each other in a cycle (1114 unscheduled)"); seeds
+1-5 (0-2 fused edges) schedule.  The catalog programs' fusions (RMSNorm, RoPE chains) schedule (T3).  The plan's
+post-lowering check catches these (search.py reports such a plan as not schedulable); the MILP does not prevent them.
+
+### 9.9 Reproduction, versions, not verified
+
+Commands (pro6000, from `~/aksolve/ir-c-search/cp3/source`, README §5 environment; each log starts with date, host,
+Python, gurobipy, HEAD, sha256 of price.py / milp.py / search.py / test_search.py / lower.py / cost.py and the command):
+```
+python -P -m pytest -v -s -p no:cacheprovider proto/ir_study/ir_c/test_search.py          # T3, ~4 min
+python -P -m pytest -q -p no:cacheprovider proto/ir_study/ir_c/test_ir_c.py                # lower.py refactor, ~6 min
+python -P proto/ir_study/ir_c/search.py sizes C2 0 OUT.json 20                             # §9.5, ~6 min, 1 thread
+python -P proto/ir_study/ir_c/search.py run C2 0 OUT_DIR experts 1800                      # §9.6, ~1 min + lowering
+python -P proto/ir_study/ir_c/results/search/cp3/evidence.py {groups|cycles}               # §9.4, §9.8
+python -P proto/ir_study/ir_c/results/search/cp3/pool_depth.py                             # §9.6
+```
+`results/search/cp3/version.txt`: HEAD, `git status --short`, sha256 of every new or edited file.
+
+Not verified: no GPU (model values only); the MILP over the generated space (not run, §9.1); the per-op S / F time
+model's lower bound beyond the 32 tested programs (it holds on all of them; device skew or unaligned pipelines could
+break it); C5 and the 2-D meshes (CP4); memory (no constraint, as planned; weights and peak reported per plan).
+Development runs (scratch scripts, not kept) found the microsecond scaling (§9.3 item 7) and the chain attribution
+(§9.3 item 3); their effects are in the final logs only through the fixed code.
