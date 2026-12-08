@@ -51,6 +51,8 @@ from __future__ import annotations
 
 import itertools
 import math
+import multiprocessing
+import pickle
 import time
 from collections import defaultdict
 from dataclasses import dataclass, replace
@@ -428,7 +430,29 @@ class Builder:
 def prune(options):
     """drop an option another one dominates in the factored model: the same keys and slot-tail classes (cm), the same
     time class, reads, writes and tasks when fusable (fusion), every loop entry of it held by the other, and <= on
-    every device's span, compute-stream busy, one-sided busy, first and last task, and on its merge tails"""
+    every device's span, compute-stream busy, one-sided busy, first and last task, and on its merge tails.  Per group
+    the options in order of (vector sum, more loop entries first, listing order): an option is dropped when a kept one
+    dominates it (dominance is transitive, and a dominator sorts first), so equal options keep the first listed."""
+    groups = defaultdict(list)
+    for k, r in enumerate(options):
+        groups[(tuple(sorted((str(t), r.keys[t]) for t in r.keys)), tuple(sorted(r.cm.items())),
+                (r.tclass, tuple(sorted(r.reads.items())), tuple(sorted(r.writes.items())), r.tasks)
+                if r.fusable else ())].append(k)
+    keep = set()
+    for ks in groups.values():
+        vec = {k: _vector(options[k]) for k in ks}
+        kept = []
+        for k in sorted(ks, key=lambda k: (sum(vec[k]), -sum(len(v) for v in options[k].loops.values()), k)):
+            r = options[k]
+            if not any(all(r.loops[t] <= options[h].loops[t] for t in r.loops)
+                       and all(a <= b for a, b in zip(vec[h], vec[k])) for h in kept):
+                kept.append(k)
+        keep.update(kept)
+    return [options[k] for k in sorted(keep)]
+
+
+def prune_quadratic(options):
+    """prune by comparing every pair of a group (the definition; d2_identity.py checks prune against it)"""
     groups = defaultdict(list)
     for r in options:
         groups[(tuple(sorted((str(t), r.keys[t]) for t in r.keys)), tuple(sorted(r.cm.items())),
@@ -532,36 +556,86 @@ def _read(rep, plan, t, producer, chain, world, need):
 
 
 # ----------------------------------------------------------------------------------------------- the space
+_W = {}                         # a pricing worker's state: case, mesh, blocks, builders (set before the pool forks)
+
+
+def _options_task(args):
+    """a worker's options of op over a chunk of skeletons (representatives' slots dropped: only the family is read
+    later) and its seconds"""
+    op, sks = args
+    t0 = time.time()
+    b = _W["builders"].get(op) or _W["builders"].setdefault(op, Builder(_W["case"], _W["mesh"], op, _W["blocks"]))
+    out = [o for sk in sks for o in b.options(sk)]
+    for o in out:
+        o.rep = {c: None if v is None else (v[0], None) for c, v in o.rep.items()}
+    return out, time.time() - t0
+
+
+def _pair_task(args):
+    t, producer, placement, need, held = args
+    return need_pair(_W["case"], _W["mesh"], t, _W["blocks"], producer, placement, need, held)
+
+
 class FSpace(Space):
     """the factored priced space of `case` on `mesh` (module docstring).  families: op -> [skeleton-level Family
     (digits without local digits and zigzag, merge, routes)] to price only those (fixed-program checks); None: every
     skeleton with every rule.  sample: per op the fraction of skeletons kept (a random sample, cost estimates).
-    placements: weight -> [digits] (default: space.param_options, the 1/N rule)"""
+    placements: weight -> [digits] (default: space.param_options, the 1/N rule).  procs > 1: options (chunks of an op's
+    skeletons) and pairs priced by that many forked worker processes, in the order one process would (the same
+    space); keep_raw: keep every op's options before dominance (`raw`)"""
 
     def __init__(self, case, mesh, m, tab, families=None, placements=None, blocks=None, sample=None, rng=None,
-                 pairs=True):
+                 pairs=True, procs=1, keep_raw=False, chunk=16):
         self.case, self.g, self.mesh = case, case.g, tuple(tuple(d) for d in mesh)
         self.m, self.tab, self.blocks = m, tab, blocks or Blocks(case, m, tab)
+        self.phase = {}
         t0 = time.time()
         self.options, self.unpruned, self.builders, self.op_seconds, self.skeletons = {}, {}, {}, {}, {}
-        for op in case.ops:
-            t1 = time.time()
-            b = self.builders[op] = Builder(case, mesh, op, self.blocks)
-            rs = []
-            if families is not None:
-                for f in families.get(op, ()):
-                    rs += b.options(f.digits, [(f.merge, tuple((t, f.route(t)) for t in
-                                                               dict.fromkeys(self.g.op_by_name(op).inputs)))])
-            else:
-                sks = list(SP.skeletons(self.g, self.g.op_by_name(op), mesh))
+        self.raw = {} if keep_raw else None
+        pool = None
+        if procs > 1:
+            _W.clear()
+            _W.update(case=case, mesh=self.mesh, blocks=self.blocks, builders={})
+            pool = multiprocessing.get_context("fork").Pool(procs)
+        sks = {}
+        if families is None:
+            for op in case.ops:
+                sks[op] = list(SP.skeletons(self.g, self.g.op_by_name(op), mesh))
                 if sample is not None:
-                    sks = rng.sample(sks, max(1, round(len(sks) * sample)))
-                self.skeletons[op] = len(sks)
-                for sk in sks:
-                    rs += b.options(sk)
-            self.unpruned[op] = len(rs)
-            self.options[op] = prune(rs) if families is None else rs
-            self.op_seconds[op] = time.time() - t1
+                    sks[op] = rng.sample(sks[op], max(1, round(len(sks[op]) * sample)))
+                self.skeletons[op] = len(sks[op])
+        self.phase["enumerate"] = time.time() - t0
+        t1 = time.time()
+        raw = {}
+        if pool is not None and families is None:
+            tasks = [(op, sks[op][k:k + chunk]) for op in case.ops for k in range(0, len(sks[op]), chunk)]
+            for op in case.ops:
+                raw[op], self.op_seconds[op] = [], 0.0
+            for (op, _), (out, secs) in zip(tasks, pool.imap(_options_task, tasks)):
+                raw[op] += out
+                self.op_seconds[op] += secs
+        else:
+            for op in case.ops:
+                t2 = time.time()
+                b = self.builders[op] = Builder(case, mesh, op, self.blocks)
+                rs = []
+                if families is not None:
+                    for f in families.get(op, ()):
+                        rs += b.options(f.digits, [(f.merge, tuple((t, f.route(t)) for t in
+                                                                   dict.fromkeys(self.g.op_by_name(op).inputs)))])
+                else:
+                    for sk in sks[op]:
+                        rs += b.options(sk)
+                raw[op] = rs
+                self.op_seconds[op] = time.time() - t2
+        self.phase["options"] = time.time() - t1
+        t1 = time.time()
+        for op in case.ops:
+            self.unpruned[op] = len(raw[op])
+            self.options[op] = prune(raw[op]) if families is None else raw[op]
+        if keep_raw:
+            self.raw = raw
+        self.phase["dominance"] = time.time() - t1
         self.option_seconds = time.time() - t0
         self.placements = placements if placements is not None else {
             w: SP.param_options(self.g, w, mesh) for w in case.params}
@@ -573,25 +647,55 @@ class FSpace(Space):
         self.pairs = {}
         t0 = time.time()
         if pairs:
-            self.price_pairs(list(self.all_pairs()))
-        self.pair_seconds = time.time() - t0
+            self.price_pairs(list(self.all_pairs()), pool)
+        if pool is not None:
+            pool.close()
+            pool.join()
+        self.pair_seconds = self.phase["pairs"] = time.time() - t0
         self.own = {(t, i): pr.own for (t, i, _), pr in self.pairs.items() if pr.own}
 
     def all_pairs(self):
         return ((t, i, j) for t in self.prod for i in self.prod[t] for j in self.need[t])
 
-    def price_pairs(self, keys):
-        for k in keys:
-            self.pairs[k] = self._price(*k)
+    def price_pairs(self, keys, pool=None):
+        if pool is None:
+            for k in keys:
+                self.pairs[k] = self._price(*k)
+            return
+        for k, pr in zip(keys, pool.imap(_pair_task, [self._args(*k) for k in keys], chunksize=64)):
+            self.pairs[k] = pr
 
-    def _price(self, t, i, j):
+    def _args(self, t, i, j):
+        """need_pair's arguments for the pair (t, i, j) after its blocks"""
         (pk, pn, pr), (ck, cn, cr) = self.prod[t][i][0], self.need[t][j][0]
         merged = pk == "op" and i[1] == MERGED
         producer = self.options[pn][pr].rep[t][0] if pk == "op" and not merged else None
         placement = (pn, self.placements[pn][pr]) if pk == "place" else None
         need = None if ck == CONTRACT else j[1][0]
-        return need_pair(self.case, self.mesh, t, self.blocks, producer, placement, need,
-                         (pn, i[2]) if merged else None)
+        return t, producer, placement, need, (pn, i[2]) if merged else None
+
+    def _price(self, t, i, j):
+        t, producer, placement, need, held = self._args(t, i, j)
+        return need_pair(self.case, self.mesh, t, self.blocks, producer, placement, need, held)
+
+    def save(self, path):
+        """the priced space on disk (pickle), without the case, the machine, the memo and the builders"""
+        state = {k: v for k, v in self.__dict__.items() if k not in ("case", "g", "m", "tab", "blocks", "builders",
+                                                                    "raw")}
+        for opts in self.options.values():
+            for o in opts:
+                o.rep = {c: None if v is None else (v[0], None) for c, v in o.rep.items()}
+        with open(path, "wb") as f:
+            pickle.dump(state, f, protocol=pickle.HIGHEST_PROTOCOL)
+
+    @classmethod
+    def load(cls, path, case, m, tab):
+        fs = cls.__new__(cls)
+        with open(path, "rb") as f:
+            fs.__dict__.update(pickle.load(f))
+        fs.case, fs.g, fs.m, fs.tab, fs.blocks = case, case.g, m, tab, Blocks(case, m, tab)
+        fs.builders, fs.raw = {}, None
+        return fs
 
     def fusable(self, t, i, j):
         """the pair moves nothing, both ends are contraction-free options writing / reading values, device for device

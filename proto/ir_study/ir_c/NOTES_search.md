@@ -1815,6 +1815,10 @@ cm_asynctp (2.583), Mercury (1.157 against its resolved program), passq (1.04-1.
 (the producer side of a partial output priced by its untimed representative, §12.3).  Per this round's rule the rule
 is not changed here; the options are in §12.4.
 
+**D, part 2 (§12.10, on fc82c0e): the full space priced with 16 processes in 4.8 min (62,633 options, 113,099
+pairs) and its MILP built (230,894 variables, 63,162 binary, 328,720 rows, 0 general constraints); MIP starts from all
+25 applicable 1/N experts are feasible; not solved.**
+
 **Third round (§12.8-12.9, on cb432af): the check passes, D stopped at its estimate.**  Chain merges keep a one-sided
 term with one local fold as their tail; consumer merges over a mesh dim are back on y with one slot's tail.  Every
 evaluation program is <= 1.00 in both columns; a defect the D sample found (forced fusion across time classes) is
@@ -2187,3 +2191,75 @@ Code changes against cb432af (round 3):
 | `ir_c/factored.py` | merge kinds per output (`Builder.kind`: chain, local, pair); one-sided plans for chains and time-only consumer partials (`own_boxes`, `solo` tails = the smallest fold); consumer merges over a mesh dim on y (`FOption.cm`, `need_pair` records the pair's smallest merge step, FMILP `consumer_merged` / `step` rows per time extent n); the first-contributor site removed; `prune` hashes reads / writes and groups by cm; the forced-fusion row replaced for time classes; per-op pricing times (`op_seconds`, `skeletons`, variants time) |
 | `ir_c/milp.py` | the search-mode maximal-fusion row's handle kept (`self.forced`); nothing else |
 | `results/search/step3/d_estimate.py` | the sampled estimate (new) |
+
+### 12.10 D, part 2: the full space priced (16 processes) and built, not solved (`results/search/step3/d2/`)
+
+On fc82c0e.  The user approved 8-16 pricing processes on pro6000; its load average was 0.15-2.4 before the runs (192
+cores, 1.47 TB of memory available), so 16.  No restriction of the contraction-free ops (the main session's call).
+
+**Parallel pricing (factored.py).**  `FSpace(..., procs=n)`: a forked pool prices options (chunks of 16 skeletons of
+one op, each worker with its own Builder per op; representatives' instantiated slots dropped from the returned
+options, only their family is read later) and pairs (need_pair per pair key), results taken in the order one process
+produces them; dominance and everything after run in the main process.  `prune` is now a skyline per group (options in
+order of vector sum, more loop entries first, listing order; dropped when a kept option dominates: same kept set as the
+pairwise definition, which dominance's transitivity guarantees and the check below confirms; the quadratic one stays as
+`prune_quadratic`).  `save` / `load` pickle the priced space without the case, the machine, the memo and the builders.
+
+**Identity** (`d2_identity.log`; the 2% sample of §12.9, seed 0): procs = 1 (121.4 s) and procs = 16 (14.3 s) give
+5,141 options before dominance, 1,650 after, 9,016 pairs, every option field and every pair field equal (==), and the
+skyline keeps exactly the pairwise definition's options on every op: 0 differences.
+
+**The full space** (`d2_price.log`, `.json`; pickle `~/aksolve/ir-c-search/step3/d2/space_C2_8.pkl` on pro6000, 173 MB):
+
+| quantity | value |
+|---|---|
+| skeletons / options before dominance / after | 30,754 / 257,750 / 62,633 |
+| producer keys: untimed interfaces, weight starts, case input / chained value layouts | 462 / 2,905 |
+| need keys / pairs (exact) | 980 / 113,099 |
+| wall time: enumerate / options / dominance / pairs / save / total | 0.5 / 182.2 / 6.5 / 93.5 / 4.1 / 288.3 s |
+| worker seconds on options (sum over workers) | attention26 1,076, einsum9 601, einsum27 496, N_58339 179, einsum11 175, einsum10 173, others < 15 each |
+| peak RSS | main 4.10 GiB, largest worker 1.78 GiB |
+
+The chained layouts (2,905) sit between §12.9's bounds (311 ... 23,826); pairs per class, largest: the attention output
+62,123 (41 + 810 producer keys x 73 need keys), V 25,920, Q 11,610, the O projection's output 3,479, K 2,240, the
+merged-QKV product 2,191; every other class <= 1,515 (per-class table in the log).
+
+**The MILP, built, not solved** (`d2_build.log`, `.json`; FMILP search mode, objective min T, from the pickle):
+230,894 variables (63,162 binary: x 62,633, f 27, pipe 482, G' and weight starts the rest), 328,720 rows, 16,609,431
+nonzeros, 0 general constraints (no SOS, no quadratic); y 113,099, w 49,931, tg 2,997, no overlap binaries; load 9.5 s,
+build 68.6 s.
+
+**MIP starts from the 1/N experts** (`d2_build.json`, key `starts`: per program the option of every op, the weight
+starts, residents and the fused edges of its fixed solution).  Every program with a 1/N baseline maps (25; heads_x_agkv
+and tp_x_sp do not apply on flat 8, as in CP2).  Where dominance removed an expert's own option (einsum9 / 10 / 11 / 27
+in the sequence-parallel programs, attention26 in Mercury, einsum9 in the TP ones), the start uses a kept option that
+dominates it in the factored model (the log names it).  With x, G' and the weight starts fixed (fusion, pairs and pipes
+free), every fixed model is feasible (status 2, 1.5-2.6 s each); MILP T against S1 of the program at its best 1/N
+starts (`b/b_baseline.log`), and against S1 of the program the start stands for (FMILP.program(), lowered and priced):
+
+| program | MILP T ms | S1 1/N ms | MILP / S1 | S1 of the start's program | MILP / that S1 |
+|---|---|---|---|---|---|
+| ulysses, fsdp+ulysses | 2.115 | 2.161 | 0.979 | 2.100 | **1.007** |
+| ring / zigzag (and fsdp+) | 2.948 | 4.028 / 3.316 | 0.732 / 0.889 | 3.030 | 0.973 |
+| agkv / zigzag (and fsdp+) | 2.163 | 3.288 / 2.407 | 0.658 / 0.899 | 2.342 | 0.923 |
+| passq / zigzag (and fsdp+) | 2.932 | 3.917 / 3.383 | 0.748 / 0.867 | 3.992 | 0.734 |
+| tpsp, column_split | 3.362 | 3.422 | 0.982 | 3.278 | **1.025** |
+| asynctp chunks 2 / 4 | 3.364 / 3.355 | 3.490 / 3.483 | 0.964 / 0.963 | 3.536 / 3.477 | 0.951 / 0.965 |
+| domino chunks 2 / 4 | 7.083 / 5.812 | 9.898 / 7.929 | 0.716 / 0.733 | 8.943 / 7.929 | 0.792 / 0.733 |
+| mercury | 2.399 | 2.961 | 0.810 | 2.327 | **1.031** |
+| head_chunked_ulysses | 2.034 | 2.065 | 0.985 | 2.081 | 0.977 |
+| cm_asynctp | 4.152 | 4.648 | 0.893 | 4.648 | 0.893 |
+| ring_merged_qkv | 2.968 | 4.076 | 0.728 | 3.122 | 0.951 |
+| split_kv | 14.983 | 16.066 | 0.933 | 15.013 | 0.998 |
+
+Every start is <= 1 against its expert's 1/N S1.  Monitor (> 1, not a stop condition here): against the program the
+start stands for, ulysses (1.007), tpsp / column_split (1.025) and Mercury (1.031) -- in each the start's program has a
+dominating option in place of the expert's, and S1 prices that program below the expert (ulysses 2.100 vs 2.161, tpsp
+3.278 vs 3.422, Mercury 2.327 vs 2.961); not diagnosed further.
+
+Wall time of this part: identity 2.5 min, pricing 4.8 min, build and starts 3.0 min.  Not done: the solve (the user's
+decision; planned: MIP starts from the experts, MIPGap 0.02, TimeLimit 3600).
+
+Code changes against fc82c0e: `factored.py` (`procs`, `_W`, `_options_task`, `_pair_task`, `_args`, `phase` timings,
+`keep_raw`, the skyline `prune` and `prune_quadratic`, `save` / `load`); new `results/search/step3/d2_identity.py`,
+`d2_price.py`, `d2_build.py`.
