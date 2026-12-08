@@ -84,3 +84,46 @@ d712f46fe67a753b45d8feb8f2c4f412bbffa9df21b640fcb1d9aebb55770a61  proto/ir_study
 d6e54957ad8a0db3292162fb57297764eb396f3c3f19815f07399a1b4ab3914b  proto/ir_study/common/cost.py
 logs of this round: c2/c_experts.log, c2/c_diagnose.log, tests/t3_min_t.log (their headers' hashes equal the files above)
 the first round's section above describes a/, b/, c/, tests/t3.log, tests/test_ir_c_space.log (HEAD f3b179b then)
+
+== third round (on cb432af; decisions: chain fold tail, consumer merge on y, then D) ==
+date: 2026-12-08T21:23:42Z
+git rev-parse HEAD: cb432af90e14a1b395395f787ee028d0a292cb34
+git status --short:
+ M proto/ir_study/ir_c/NOTES_search.md
+ M proto/ir_study/ir_c/factored.py
+ M proto/ir_study/ir_c/milp.py
+ M proto/ir_study/ir_c/results/search/step3/version.txt
+?? proto/ir_study/ir_c/results/search/step3/c3/
+?? proto/ir_study/ir_c/results/search/step3/d/
+?? proto/ir_study/ir_c/results/search/step3/d_estimate.py
+?? proto/ir_study/ir_c/results/search/step3/tests/t3_round3.log
+git diff --stat (tracked, against HEAD cb432af):
+ proto/ir_study/ir_c/NOTES_search.md                | 109 +++++++++++
+ proto/ir_study/ir_c/factored.py                    | 204 ++++++++++++++-------
+ proto/ir_study/ir_c/milp.py                        |   4 +-
+ .../ir_study/ir_c/results/search/step3/version.txt |  14 ++
+ 4 files changed, 260 insertions(+), 71 deletions(-)
+sha256 (now):
+02cd260eb20e4210c828f87c02439131326373453403b615c4e481655e260d06  proto/ir_study/ir_c/count.py
+f00600b6331701decbd719b192f32c81cb867cfe38e380db24bbde4429346a25  proto/ir_study/ir_c/experts.py
+31095c1f93c9365aedc3e793f87f7d312ec9d25f4a88d1103f1e816c73407e70  proto/ir_study/ir_c/factored.py
+2a7150090364900d79f57d1c019b730d2c37070c2058109f3d378cc4c40cc92f  proto/ir_study/ir_c/ir.py
+7add9a2c08e6753973f662aaf260f5d3edeb4f9e54f40621badedbd8a9a13f85  proto/ir_study/ir_c/lower.py
+50aeebe835e955e44b11d53cfff1173e5934f65985e43121e9afa63bb2564477  proto/ir_study/ir_c/milp.py
+b1c3312e1bffa5ab250ffb08aae6832cdd8854eaf24c7600f076098ad915b12e  proto/ir_study/ir_c/price.py
+867b7983a2369472d1e89fcef52e10fe1f737d51ef2764e728a3f847e9c3c3ef  proto/ir_study/ir_c/programs.py
+42a28e4bc826af2de54ec7486d64d1aba712b176c6a31122fd56c91e1138bc24  proto/ir_study/ir_c/search.py
+840110ab0c5a46b3c1a5950ed9e9efccdef896d1d57979a99582544a7c65e910  proto/ir_study/ir_c/space.py
+5f595cbbc2620a89bf8d1ebae7a6c8febdb8a9f9922a197331f55d03d1c2ac2d  proto/ir_study/ir_c/test_egraph_v2.py
+7ead5f0fcb865ea35504ba6694d3c879680f9aebc56c955bf184869b3acc834b  proto/ir_study/ir_c/test_ir_c.py
+e03fc8254ebaeeb7aae39b1ee8079efb524c7ea29c29078d7d2063e1a9838171  proto/ir_study/ir_c/test_search.py
+046d16bffb2ccf01658d28340eb2cbdfb9bc4ddd16f8c8141530cb4ece68d3ab  proto/ir_study/ir_c/results/search/step3/a_rank.py
+1b5d35f85ba67c2b6ba714ad6ac5697e22275b2164acc8e5cbe1f9c62284d2ba  proto/ir_study/ir_c/results/search/step3/b_baseline.py
+36624956dc782235f6494bd4f34e7cf5bc27014fd7b59e102f66f2b6b4ca8b11  proto/ir_study/ir_c/results/search/step3/c_diagnose.py
+d712f46fe67a753b45d8feb8f2c4f412bbffa9df21b640fcb1d9aebb55770a61  proto/ir_study/ir_c/results/search/step3/c_experts.py
+42ec692e546a1216a09800bf3f4021620873f6c6a9ef0f801eee498c0e22cb94  proto/ir_study/ir_c/results/search/step3/d_estimate.py
+d6e54957ad8a0db3292162fb57297764eb396f3c3f19815f07399a1b4ab3914b  proto/ir_study/common/cost.py
+logs of this round: c3/c_experts.log, c3/c_diagnose.log, d/d_estimate.log (+ .json, _gurobi.log), tests/t3_round3.log:
+  their headers' hashes equal the files above
+d/first_estimate_infeasible_sample/: the first estimate (before the forced-fusion fix and the chained-key bounds;
+  its header lists the code it ran); iis_dev.txt is the output of iis_dev.py (a scratch script, no header) on that code

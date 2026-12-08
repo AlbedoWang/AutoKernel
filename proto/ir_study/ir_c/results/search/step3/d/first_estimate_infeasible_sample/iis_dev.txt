@@ -1,0 +1,8 @@
+status 3
+IIS cover[elementwise5] = 1.0 [('x[elementwise5,0]', 1.0)]
+IIS R17010 > 0.0 [('x[elementwise5,0]', -1.0), ('need[E_000005_f29b367d10,8675]', 1.0)]
+IIS R17012 = 0.0 [('need[E_000005_f29b367d10,8675]', -1.0), ('C14312', 1.0)]
+IIS R17703 > 0.0 [('C14312', -1.0), ("f[('E_000005_f29b367d10', 'elementwise4', 'elementwise5')]", 1.0)]
+IIS tclass[('E_000005_f29b367d10', 'elementwise4', 'elementwise5')] < 0.0 [("f[('E_000005_f29b367d10', 'elementwise4', 'elementwise5')]", 1.0)]
+
+[exited with code 0]

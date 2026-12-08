@@ -1,0 +1,369 @@
+date: 2026-12-08T21:18:16+00:00
+host: yuke-team
+python: Python 3.11.14
+gurobipy: (13, 0, 3)
+worktree HEAD: f3b179b (prototype/ir-c-search) + uncommitted files below
+sha256:
+02cd260eb20e4210c828f87c02439131326373453403b615c4e481655e260d06  proto/ir_study/ir_c/count.py
+f00600b6331701decbd719b192f32c81cb867cfe38e380db24bbde4429346a25  proto/ir_study/ir_c/experts.py
+31095c1f93c9365aedc3e793f87f7d312ec9d25f4a88d1103f1e816c73407e70  proto/ir_study/ir_c/factored.py
+2a7150090364900d79f57d1c019b730d2c37070c2058109f3d378cc4c40cc92f  proto/ir_study/ir_c/ir.py
+7add9a2c08e6753973f662aaf260f5d3edeb4f9e54f40621badedbd8a9a13f85  proto/ir_study/ir_c/lower.py
+50aeebe835e955e44b11d53cfff1173e5934f65985e43121e9afa63bb2564477  proto/ir_study/ir_c/milp.py
+b1c3312e1bffa5ab250ffb08aae6832cdd8854eaf24c7600f076098ad915b12e  proto/ir_study/ir_c/price.py
+867b7983a2369472d1e89fcef52e10fe1f737d51ef2764e728a3f847e9c3c3ef  proto/ir_study/ir_c/programs.py
+42a28e4bc826af2de54ec7486d64d1aba712b176c6a31122fd56c91e1138bc24  proto/ir_study/ir_c/search.py
+840110ab0c5a46b3c1a5950ed9e9efccdef896d1d57979a99582544a7c65e910  proto/ir_study/ir_c/space.py
+5f595cbbc2620a89bf8d1ebae7a6c8febdb8a9f9922a197331f55d03d1c2ac2d  proto/ir_study/ir_c/test_egraph_v2.py
+7ead5f0fcb865ea35504ba6694d3c879680f9aebc56c955bf184869b3acc834b  proto/ir_study/ir_c/test_ir_c.py
+e03fc8254ebaeeb7aae39b1ee8079efb524c7ea29c29078d7d2063e1a9838171  proto/ir_study/ir_c/test_search.py
+046d16bffb2ccf01658d28340eb2cbdfb9bc4ddd16f8c8141530cb4ece68d3ab  proto/ir_study/ir_c/results/search/step3/a_rank.py
+1b5d35f85ba67c2b6ba714ad6ac5697e22275b2164acc8e5cbe1f9c62284d2ba  proto/ir_study/ir_c/results/search/step3/b_baseline.py
+36624956dc782235f6494bd4f34e7cf5bc27014fd7b59e102f66f2b6b4ca8b11  proto/ir_study/ir_c/results/search/step3/c_diagnose.py
+d712f46fe67a753b45d8feb8f2c4f412bbffa9df21b640fcb1d9aebb55770a61  proto/ir_study/ir_c/results/search/step3/c_experts.py
+42ec692e546a1216a09800bf3f4021620873f6c6a9ef0f801eee498c0e22cb94  proto/ir_study/ir_c/results/search/step3/d_estimate.py
+d6e54957ad8a0db3292162fb57297764eb396f3c3f19815f07399a1b4ab3914b  proto/ir_study/common/cost.py
+env: PYTHONPATH=$PWD:$HOME/aksolve/pylib_dit:$HOME/aksolve/pylib_titan:$HOME/aksolve/pylib_tf PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 AK_MACHINE=h100x8 OMP_NUM_THREADS=1 CUDA_VISIBLE_DEVICES=
+command: timeout 3000 /home/kaijian/ak_solve_env/bin/python -P proto/ir_study/ir_c/results/search/step3/c_diagnose.py mercury asynctp passq cm_asynctp
+----
+Set parameter WLSAccessID
+Set parameter WLSSecret
+Set parameter LicenseID to value 2887054
+Academic license 2887054 - for non-commercial use only - registered to kw___@rice.edu
+Set parameter Threads to value 4
+
+passq {}: MILP 2.874 ms, S1 of the resolved program 4.003 ms
+  family einsum9: [('s', 8, 'u', (), False)] merge consumer routes ()
+  family einsum10: [('s', 8, 'u', (), False)] merge consumer routes ()
+  family einsum11: [('s', 8, 'u', (), False)] merge consumer routes ()
+  family attention26: [('s_k', 8, 'u', (), True), ('s', 8, 't0', (0,), False)] merge consumer routes (('E_000025_b83ee34f0e', 'relay'),)
+  family einsum27: [('s', 8, 'u', (), False)] merge consumer routes ()
+  op | MILP S | MILP F | S1 first start | S1 last end | span max | compute max | one-sided extra (us)
+  elementwise0 | 0.0 | 14.8 | 0.0 | 46.1 | 36.7 | 36.7 | -
+  elementwise1 | 14.8 | 18.2 | 0.0 | 46.1 | 48.0 | 48.0 | -
+  rowwise2 | 18.2 | 21.5 | 0.0 | 46.1 | 25.2 | 25.2 | -
+  elementwise3 | 21.5 | 23.7 | 0.0 | 46.1 | 2.7 | 2.7 | -
+  elementwise4 | 23.7 | 25.5 | 0.0 | 46.1 | 2.7 | 2.7 | -
+  elementwise5 | 25.5 | 27.4 | 0.0 | 46.1 | 2.7 | 2.7 | -
+  elementwise6 | 27.4 | 30.0 | 0.0 | 46.1 | 48.0 | 48.0 | -
+  elementwise7 | 30.0 | 33.0 | 0.0 | 46.1 | 36.7 | 36.7 | -
+  elementwise8 | 33.0 | 46.4 | 0.0 | 46.1 | 25.2 | 25.2 | -
+  einsum9 | 46.4 | 223.3 | 46.1 | 223.0 | 176.8 | 176.8 | -
+  einsum10 | 223.3 | 267.5 | 223.0 | 267.2 | 44.2 | 44.2 | -
+  einsum11 | 267.5 | 311.7 | 267.2 | 311.4 | 44.2 | 44.2 | -
+  elementwise12 | 311.7 | 326.3 | 311.4 | 373.7 | 25.5 | 25.5 | -
+  elementwise13 | 326.3 | 340.3 | 311.4 | 373.7 | 19.5 | 19.5 | -
+  elementwise14 | 340.3 | 354.3 | 311.4 | 373.7 | 19.5 | 19.5 | -
+  elementwise15 | 354.3 | 356.3 | 311.4 | 373.7 | 13.8 | 13.8 | -
+  elementwise16 | 356.3 | 358.0 | 311.4 | 373.7 | 25.2 | 25.2 | -
+  elementwise17 | 358.0 | 360.8 | 311.4 | 373.7 | 25.5 | 25.5 | -
+  elementwise18 | 360.8 | 374.0 | 311.4 | 373.7 | 36.7 | 36.7 | -
+  elementwise19 | 374.0 | 379.6 | 373.7 | 398.2 | 8.4 | 8.4 | -
+  elementwise20 | 379.6 | 384.8 | 373.7 | 398.2 | 6.6 | 6.6 | -
+  elementwise21 | 384.8 | 390.1 | 373.7 | 398.2 | 6.6 | 6.6 | -
+  elementwise22 | 390.1 | 391.7 | 373.7 | 398.2 | 5.2 | 5.2 | -
+  elementwise23 | 391.7 | 392.6 | 373.7 | 398.2 | 8.0 | 8.0 | -
+  elementwise24 | 392.6 | 394.7 | 373.7 | 398.2 | 8.4 | 8.4 | -
+  elementwise25 | 394.7 | 398.5 | 373.7 | 398.2 | 11.0 | 11.0 | -
+  attention26 | 413.5 | 2319.2 | 398.2 | 3448.7 | 1905.7 | 1889.1 | {('copy', 0): 651.6, ('copy', 1): 659.0, ('copy', 2): 659.0, ('copy', 3): 655.3, ('copy', 4): 655.3, ('copy', 5): 651.6, ('copy', 6): 651.6, ('copy', 7): 647.9}
+  einsum27 | 2660.2 | 2837.1 | 2657.5 | 3966.6 | 176.8 | 176.8 | -
+  elementwise28 | 2837.1 | 2873.8 | 2834.3 | 4003.3 | 36.7 | 36.7 | -
+  engine compute 0: MILP 2790.9 us, S1 2498.5 us
+  engine compute 1: MILP 2790.9 us, S1 2596.0 us
+  engine compute 2: MILP 2807.9 us, S1 2710.4 us
+  engine compute 3: MILP 2807.9 us, S1 2807.9 us
+  engine compute 4: MILP 2824.9 us, S1 2824.9 us
+  engine compute 5: MILP 2824.9 us, S1 2824.9 us
+  engine compute 6: MILP 2841.9 us, S1 2841.9 us
+  engine compute 7: MILP 2564.4 us, S1 2564.4 us
+  engine copy 0: MILP 1986.7 us, S1 877.9 us
+  engine copy 1: MILP 2024.1 us, S1 1281.6 us
+  engine copy 2: MILP 2024.1 us, S1 1653.6 us
+  engine copy 3: MILP 2020.3 us, S1 2028.2 us
+  engine copy 4: MILP 2020.3 us, S1 2026.5 us
+  engine copy 5: MILP 1986.7 us, S1 1997.5 us
+  engine copy 6: MILP 2016.6 us, S1 2026.5 us
+  engine copy 7: MILP 2012.9 us, S1 2028.2 us
+  edge E_000036_a16 einsum27 -> elementwise28: pipe credit 0, producer merge tail 0.0 us, pair lags (blocking, tail) 0.0 / 0.0 us, pair busy max 0.0 us, own (chain passing) 0.0 us; producer key None
+  edge E_000033_23a attention26 -> einsum27: pipe credit 0, producer merge tail 0.0 us, pair lags (blocking, tail) 341.1 / 1646.2 us, pair busy max 1305.2 us, own (chain passing) 0.0 us; producer key consumer
+Set parameter Threads to value 4
+
+passq {'zigzag': True}: MILP 2.874 ms, S1 of the resolved program 4.003 ms
+  family einsum9: [('s', 8, 'u', (), False)] merge consumer routes ()
+  family einsum10: [('s', 8, 'u', (), False)] merge consumer routes ()
+  family einsum11: [('s', 8, 'u', (), False)] merge consumer routes ()
+  family attention26: [('s_k', 8, 'u', (), True), ('s', 8, 't0', (0,), False)] merge consumer routes (('E_000025_b83ee34f0e', 'relay'),)
+  family einsum27: [('s', 8, 'u', (), False)] merge consumer routes ()
+  op | MILP S | MILP F | S1 first start | S1 last end | span max | compute max | one-sided extra (us)
+  elementwise0 | 0.0 | 14.8 | 0.0 | 46.1 | 36.7 | 36.7 | -
+  elementwise1 | 14.8 | 18.2 | 0.0 | 46.1 | 48.0 | 48.0 | -
+  rowwise2 | 18.2 | 21.5 | 0.0 | 46.1 | 25.2 | 25.2 | -
+  elementwise3 | 21.5 | 23.7 | 0.0 | 46.1 | 2.7 | 2.7 | -
+  elementwise4 | 23.7 | 25.5 | 0.0 | 46.1 | 2.7 | 2.7 | -
+  elementwise5 | 25.5 | 27.4 | 0.0 | 46.1 | 2.7 | 2.7 | -
+  elementwise6 | 27.4 | 30.0 | 0.0 | 46.1 | 48.0 | 48.0 | -
+  elementwise7 | 30.0 | 33.0 | 0.0 | 46.1 | 36.7 | 36.7 | -
+  elementwise8 | 33.0 | 46.4 | 0.0 | 46.1 | 25.2 | 25.2 | -
+  einsum9 | 46.4 | 223.3 | 46.1 | 223.0 | 176.8 | 176.8 | -
+  einsum10 | 223.3 | 267.5 | 223.0 | 267.2 | 44.2 | 44.2 | -
+  einsum11 | 267.5 | 311.7 | 267.2 | 311.4 | 44.2 | 44.2 | -
+  elementwise12 | 311.7 | 326.3 | 311.4 | 373.7 | 25.5 | 25.5 | -
+  elementwise13 | 326.3 | 340.3 | 311.4 | 373.7 | 19.5 | 19.5 | -
+  elementwise14 | 340.3 | 354.3 | 311.4 | 373.7 | 19.5 | 19.5 | -
+  elementwise15 | 354.3 | 356.3 | 311.4 | 373.7 | 13.8 | 13.8 | -
+  elementwise16 | 356.3 | 358.0 | 311.4 | 373.7 | 25.2 | 25.2 | -
+  elementwise17 | 358.0 | 360.8 | 311.4 | 373.7 | 25.5 | 25.5 | -
+  elementwise18 | 360.8 | 374.0 | 311.4 | 373.7 | 36.7 | 36.7 | -
+  elementwise19 | 374.0 | 379.6 | 373.7 | 398.2 | 8.4 | 8.4 | -
+  elementwise20 | 379.6 | 384.8 | 373.7 | 398.2 | 6.6 | 6.6 | -
+  elementwise21 | 384.8 | 390.1 | 373.7 | 398.2 | 6.6 | 6.6 | -
+  elementwise22 | 390.1 | 391.7 | 373.7 | 398.2 | 5.2 | 5.2 | -
+  elementwise23 | 391.7 | 392.6 | 373.7 | 398.2 | 8.0 | 8.0 | -
+  elementwise24 | 392.6 | 394.7 | 373.7 | 398.2 | 8.4 | 8.4 | -
+  elementwise25 | 394.7 | 398.5 | 373.7 | 398.2 | 11.0 | 11.0 | -
+  attention26 | 413.5 | 2319.2 | 398.2 | 3448.7 | 1905.7 | 1889.1 | {('copy', 0): 651.6, ('copy', 1): 659.0, ('copy', 2): 659.0, ('copy', 3): 655.3, ('copy', 4): 655.3, ('copy', 5): 651.6, ('copy', 6): 651.6, ('copy', 7): 647.9}
+  einsum27 | 2660.2 | 2837.1 | 2657.5 | 3966.6 | 176.8 | 176.8 | -
+  elementwise28 | 2837.1 | 2873.8 | 2834.3 | 4003.3 | 36.7 | 36.7 | -
+  engine compute 0: MILP 2790.9 us, S1 2498.5 us
+  engine compute 1: MILP 2790.9 us, S1 2596.0 us
+  engine compute 2: MILP 2807.9 us, S1 2710.4 us
+  engine compute 3: MILP 2807.9 us, S1 2807.9 us
+  engine compute 4: MILP 2824.9 us, S1 2824.9 us
+  engine compute 5: MILP 2824.9 us, S1 2824.9 us
+  engine compute 6: MILP 2841.9 us, S1 2841.9 us
+  engine compute 7: MILP 2564.4 us, S1 2564.4 us
+  engine copy 0: MILP 1986.7 us, S1 877.9 us
+  engine copy 1: MILP 2024.1 us, S1 1281.6 us
+  engine copy 2: MILP 2024.1 us, S1 1653.6 us
+  engine copy 3: MILP 2020.3 us, S1 2028.2 us
+  engine copy 4: MILP 2020.3 us, S1 2026.5 us
+  engine copy 5: MILP 1986.7 us, S1 1997.5 us
+  engine copy 6: MILP 2016.6 us, S1 2026.5 us
+  engine copy 7: MILP 2012.9 us, S1 2028.2 us
+  edge E_000036_a16 einsum27 -> elementwise28: pipe credit 0, producer merge tail 0.0 us, pair lags (blocking, tail) 0.0 / 0.0 us, pair busy max 0.0 us, own (chain passing) 0.0 us; producer key None
+  edge E_000033_23a attention26 -> einsum27: pipe credit 0, producer merge tail 0.0 us, pair lags (blocking, tail) 341.1 / 1646.2 us, pair busy max 1305.2 us, own (chain passing) 0.0 us; producer key consumer
+Set parameter Threads to value 4
+
+asynctp {'chunks': 2}: MILP 3.379 ms, S1 of the resolved program 3.586 ms
+  family einsum9: [('k_proj_weight00', 8, 'u', (), False), ('s', 2, 't0', (), False)] merge consumer routes ()
+  family einsum10: [('k_proj_weight00', 8, 'u', (), False), ('s', 2, 't0', (), False)] merge consumer routes ()
+  family einsum11: [('k_proj_weight00', 8, 'u', (), False), ('s', 2, 't0', (), False)] merge consumer routes ()
+  family attention26: [('k_proj_weight00', 8, 'u', (), False)] merge consumer routes ()
+  family einsum27: [('k_proj_weight00', 8, 'u', (), False), ('s', 2, 't0', (), False)] merge consumer routes ()
+  op | MILP S | MILP F | S1 first start | S1 last end | span max | compute max | one-sided extra (us)
+  elementwise0 | 0.0 | 14.8 | 0.0 | 46.1 | 36.7 | 36.7 | -
+  elementwise1 | 14.8 | 18.2 | 0.0 | 46.1 | 48.0 | 48.0 | -
+  rowwise2 | 18.2 | 21.5 | 0.0 | 46.1 | 25.2 | 25.2 | -
+  elementwise3 | 21.5 | 23.7 | 0.0 | 46.1 | 2.7 | 2.7 | -
+  elementwise4 | 23.7 | 25.6 | 0.0 | 46.1 | 2.7 | 2.7 | -
+  elementwise5 | 25.6 | 27.4 | 0.0 | 46.1 | 2.7 | 2.7 | -
+  elementwise6 | 27.4 | 30.0 | 0.0 | 46.1 | 48.0 | 48.0 | -
+  elementwise7 | 30.0 | 33.1 | 0.0 | 46.1 | 36.7 | 36.7 | -
+  elementwise8 | 33.1 | 46.5 | 0.0 | 46.1 | 25.2 | 25.2 | -
+  einsum9 | 702.2 | 889.3 | 373.0 | 841.3 | 187.1 | 187.1 | -
+  einsum10 | 889.3 | 981.9 | 466.6 | 887.6 | 92.6 | 92.6 | -
+  einsum11 | 981.9 | 1074.5 | 512.9 | 933.9 | 92.6 | 92.6 | -
+  elementwise12 | 1074.5 | 1091.6 | 933.9 | 1001.2 | 28.1 | 28.1 | -
+  elementwise13 | 1091.6 | 1105.7 | 933.9 | 1001.2 | 19.5 | 19.5 | -
+  elementwise14 | 1105.7 | 1119.7 | 933.9 | 1001.2 | 19.5 | 19.5 | -
+  elementwise15 | 1119.7 | 1121.7 | 933.9 | 1001.2 | 13.8 | 13.8 | -
+  elementwise16 | 1121.7 | 1123.3 | 933.9 | 1001.2 | 25.2 | 25.2 | -
+  elementwise17 | 1123.3 | 1128.7 | 933.9 | 1001.2 | 28.1 | 28.1 | -
+  elementwise18 | 1128.7 | 1141.8 | 933.9 | 1001.2 | 36.7 | 36.7 | -
+  elementwise19 | 1141.8 | 1150.1 | 1001.2 | 1030.9 | 11.0 | 11.0 | -
+  elementwise20 | 1150.1 | 1155.3 | 1001.2 | 1030.9 | 6.6 | 6.6 | -
+  elementwise21 | 1155.3 | 1160.5 | 1001.2 | 1030.9 | 6.6 | 6.6 | -
+  elementwise22 | 1160.5 | 1162.1 | 1001.2 | 1030.9 | 5.2 | 5.2 | -
+  elementwise23 | 1162.1 | 1163.0 | 1001.2 | 1030.9 | 8.0 | 8.0 | -
+  elementwise24 | 1163.0 | 1167.7 | 1001.2 | 1030.9 | 11.0 | 11.0 | -
+  elementwise25 | 1167.7 | 1171.5 | 1001.2 | 1030.9 | 11.0 | 11.0 | -
+  attention26 | 1171.5 | 2431.3 | 1030.9 | 2290.6 | 1259.8 | 1259.8 | -
+  einsum27 | 2431.3 | 2618.4 | 2290.6 | 2477.7 | 187.1 | 187.1 | -
+  elementwise28 | 3341.9 | 3378.6 | 3456.1 | 3586.4 | 36.7 | 36.7 | -
+  engine compute 0: MILP 2722.6 us, S1 2415.2 us
+  engine compute 1: MILP 2722.6 us, S1 2415.2 us
+  engine compute 2: MILP 2722.6 us, S1 2415.2 us
+  engine compute 3: MILP 2722.6 us, S1 2415.2 us
+  engine compute 4: MILP 2722.6 us, S1 2415.2 us
+  engine compute 5: MILP 2722.6 us, S1 2415.2 us
+  engine compute 6: MILP 2722.6 us, S1 2415.2 us
+  engine compute 7: MILP 2722.6 us, S1 2415.2 us
+  engine copy 0: MILP 747.7 us, S1 1403.5 us
+  engine copy 1: MILP 747.7 us, S1 1403.5 us
+  engine copy 2: MILP 747.7 us, S1 1403.5 us
+  engine copy 3: MILP 747.7 us, S1 1403.5 us
+  engine copy 4: MILP 747.7 us, S1 1403.5 us
+  engine copy 5: MILP 747.7 us, S1 1403.5 us
+  engine copy 6: MILP 747.7 us, S1 1403.5 us
+  engine copy 7: MILP 747.7 us, S1 1403.5 us
+  edge E_000036_a16 einsum27 -> elementwise28: pipe credit 0, producer merge tail 0.0 us, pair lags (blocking, tail) 723.6 / 723.6 us, pair busy max 723.6 us, own (chain passing) 0.0 us; producer key consumer
+  edge E_000033_23a attention26 -> einsum27: pipe credit 0, producer merge tail 0.0 us, pair lags (blocking, tail) 0.0 / 0.0 us, pair busy max 0.0 us, own (chain passing) 0.0 us; producer key None
+Set parameter Threads to value 4
+
+asynctp {'chunks': 4}: MILP 3.356 ms, S1 of the resolved program 3.477 ms
+  family einsum9: [('k_proj_weight00', 8, 'u', (), False), ('s', 4, 't0', (), False)] merge consumer routes ()
+  family einsum10: [('k_proj_weight00', 8, 'u', (), False), ('s', 4, 't0', (), False)] merge consumer routes ()
+  family einsum11: [('k_proj_weight00', 8, 'u', (), False), ('s', 4, 't0', (), False)] merge consumer routes ()
+  family attention26: [('k_proj_weight00', 8, 'u', (), False)] merge consumer routes ()
+  family einsum27: [('k_proj_weight00', 8, 'u', (), False), ('s', 4, 't0', (), False)] merge consumer routes ()
+  op | MILP S | MILP F | S1 first start | S1 last end | span max | compute max | one-sided extra (us)
+  elementwise0 | 0.0 | 14.8 | 0.0 | 46.1 | 36.7 | 36.7 | -
+  elementwise1 | 14.8 | 18.2 | 0.0 | 46.1 | 48.0 | 48.0 | -
+  rowwise2 | 18.2 | 21.5 | 0.0 | 46.1 | 25.2 | 25.2 | -
+  elementwise3 | 21.5 | 23.7 | 0.0 | 46.1 | 2.7 | 2.7 | -
+  elementwise4 | 23.7 | 25.6 | 0.0 | 46.1 | 2.7 | 2.7 | -
+  elementwise5 | 25.6 | 27.4 | 0.0 | 46.1 | 2.7 | 2.7 | -
+  elementwise6 | 27.4 | 30.0 | 0.0 | 46.1 | 48.0 | 48.0 | -
+  elementwise7 | 30.0 | 33.1 | 0.0 | 46.1 | 36.7 | 36.7 | -
+  elementwise8 | 33.1 | 46.5 | 0.0 | 46.1 | 25.2 | 25.2 | -
+  einsum9 | 702.2 | 875.7 | 185.7 | 791.1 | 173.5 | 173.5 | -
+  einsum10 | 875.7 | 970.6 | 229.0 | 814.8 | 94.9 | 94.9 | -
+  einsum11 | 970.6 | 1065.6 | 252.8 | 838.6 | 94.9 | 94.9 | -
+  elementwise12 | 1065.6 | 1082.7 | 838.6 | 905.9 | 28.1 | 28.1 | -
+  elementwise13 | 1082.7 | 1096.7 | 838.6 | 905.9 | 19.5 | 19.5 | -
+  elementwise14 | 1096.7 | 1110.7 | 838.6 | 905.9 | 19.5 | 19.5 | -
+  elementwise15 | 1110.7 | 1112.7 | 838.6 | 905.9 | 13.8 | 13.8 | -
+  elementwise16 | 1112.7 | 1114.4 | 838.6 | 905.9 | 25.2 | 25.2 | -
+  elementwise17 | 1114.4 | 1119.7 | 838.6 | 905.9 | 28.1 | 28.1 | -
+  elementwise18 | 1119.7 | 1132.9 | 838.6 | 905.9 | 36.7 | 36.7 | -
+  elementwise19 | 1132.9 | 1141.1 | 905.9 | 935.6 | 11.0 | 11.0 | -
+  elementwise20 | 1141.1 | 1146.3 | 905.9 | 935.6 | 6.6 | 6.6 | -
+  elementwise21 | 1146.3 | 1151.6 | 905.9 | 935.6 | 6.6 | 6.6 | -
+  elementwise22 | 1151.6 | 1153.2 | 905.9 | 935.6 | 5.2 | 5.2 | -
+  elementwise23 | 1153.2 | 1154.1 | 905.9 | 935.6 | 8.0 | 8.0 | -
+  elementwise24 | 1154.1 | 1158.7 | 905.9 | 935.6 | 11.0 | 11.0 | -
+  elementwise25 | 1158.7 | 1162.6 | 905.9 | 935.6 | 11.0 | 11.0 | -
+  attention26 | 1162.6 | 2422.3 | 935.6 | 2195.3 | 1259.8 | 1259.8 | -
+  einsum27 | 2422.3 | 2595.8 | 2195.3 | 2368.8 | 173.5 | 173.5 | -
+  elementwise28 | 3319.4 | 3356.1 | 3310.6 | 3477.4 | 36.7 | 36.7 | -
+  engine compute 0: MILP 2700.0 us, S1 2392.6 us
+  engine compute 1: MILP 2700.0 us, S1 2392.6 us
+  engine compute 2: MILP 2700.0 us, S1 2392.6 us
+  engine compute 3: MILP 2700.0 us, S1 2392.6 us
+  engine compute 4: MILP 2700.0 us, S1 2392.6 us
+  engine compute 5: MILP 2700.0 us, S1 2392.6 us
+  engine compute 6: MILP 2700.0 us, S1 2392.6 us
+  engine compute 7: MILP 2700.0 us, S1 2392.6 us
+  engine copy 0: MILP 747.7 us, S1 1403.5 us
+  engine copy 1: MILP 747.7 us, S1 1403.5 us
+  engine copy 2: MILP 747.7 us, S1 1403.5 us
+  engine copy 3: MILP 747.7 us, S1 1403.5 us
+  engine copy 4: MILP 747.7 us, S1 1403.5 us
+  engine copy 5: MILP 747.7 us, S1 1403.5 us
+  engine copy 6: MILP 747.7 us, S1 1403.5 us
+  engine copy 7: MILP 747.7 us, S1 1403.5 us
+  edge E_000036_a16 einsum27 -> elementwise28: pipe credit 0, producer merge tail 0.0 us, pair lags (blocking, tail) 723.6 / 723.6 us, pair busy max 723.6 us, own (chain passing) 0.0 us; producer key consumer
+  edge E_000033_23a attention26 -> einsum27: pipe credit 0, producer merge tail 0.0 us, pair lags (blocking, tail) 0.0 / 0.0 us, pair busy max 0.0 us, own (chain passing) 0.0 us; producer key None
+Set parameter Threads to value 4
+
+mercury {}: MILP 2.367 ms, S1 of the resolved program 2.404 ms
+  family einsum9: [('s', 8, 'u', (), False)] merge consumer routes ()
+  family einsum10: [('s', 8, 'u', (), False)] merge consumer routes ()
+  family einsum11: [('s', 8, 'u', (), False)] merge consumer routes ()
+  family attention26: [('k_proj_weight00', 4, 'u', (), False), ('s_k', 2, 'u', (), True), ('s', 2, 't0', (1,), False)] merge chain routes (('E_000025_b83ee34f0e', 'hoist'), ('E_000032_bc7535f15b', 'hoist'), ('E_000016_9d1ba5c6be', 'hoist'))
+  family einsum27: [('s', 8, 'u', (), False)] merge consumer routes ()
+  op | MILP S | MILP F | S1 first start | S1 last end | span max | compute max | one-sided extra (us)
+  elementwise0 | 0.0 | 14.8 | 0.0 | 46.1 | 36.7 | 36.7 | -
+  elementwise1 | 14.8 | 18.2 | 0.0 | 46.1 | 48.0 | 48.0 | -
+  rowwise2 | 18.2 | 21.5 | 0.0 | 46.1 | 25.2 | 25.2 | -
+  elementwise3 | 21.5 | 23.6 | 0.0 | 46.1 | 2.7 | 2.7 | -
+  elementwise4 | 23.6 | 25.5 | 0.0 | 46.1 | 2.7 | 2.7 | -
+  elementwise5 | 25.5 | 27.3 | 0.0 | 46.1 | 2.7 | 2.7 | -
+  elementwise6 | 27.3 | 29.9 | 0.0 | 46.1 | 48.0 | 48.0 | -
+  elementwise7 | 29.9 | 33.0 | 0.0 | 46.1 | 36.7 | 36.7 | -
+  elementwise8 | 33.0 | 46.4 | 0.0 | 46.1 | 25.2 | 25.2 | -
+  einsum9 | 46.4 | 223.2 | 46.1 | 223.0 | 176.8 | 176.8 | -
+  einsum10 | 223.2 | 267.4 | 223.0 | 267.2 | 44.2 | 44.2 | -
+  einsum11 | 267.4 | 311.6 | 267.2 | 311.4 | 44.2 | 44.2 | -
+  elementwise12 | 311.6 | 326.2 | 311.4 | 373.7 | 25.5 | 25.5 | -
+  elementwise13 | 326.2 | 340.3 | 311.4 | 373.7 | 19.5 | 19.5 | -
+  elementwise14 | 340.3 | 354.3 | 311.4 | 373.7 | 19.5 | 19.5 | -
+  elementwise15 | 354.3 | 356.3 | 311.4 | 373.7 | 13.8 | 13.8 | -
+  elementwise16 | 356.3 | 357.9 | 311.4 | 373.7 | 25.2 | 25.2 | -
+  elementwise17 | 357.9 | 360.7 | 311.4 | 373.7 | 25.5 | 25.5 | -
+  elementwise18 | 360.7 | 373.9 | 311.4 | 373.7 | 36.7 | 36.7 | -
+  elementwise19 | 373.9 | 379.6 | 373.7 | 398.2 | 8.4 | 8.4 | -
+  elementwise20 | 379.6 | 384.8 | 373.7 | 398.2 | 6.6 | 6.6 | -
+  elementwise21 | 384.8 | 390.0 | 373.7 | 398.2 | 6.6 | 6.6 | -
+  elementwise22 | 390.0 | 391.6 | 373.7 | 398.2 | 5.2 | 5.2 | -
+  elementwise23 | 391.6 | 392.5 | 373.7 | 398.2 | 8.0 | 8.0 | -
+  elementwise24 | 392.5 | 394.6 | 373.7 | 398.2 | 8.4 | 8.4 | -
+  elementwise25 | 525.5 | 529.3 | 373.7 | 398.2 | 11.0 | 11.0 | -
+  attention26 | 557.3 | 2000.0 | 585.1 | 2037.1 | 1442.6 | 1442.6 | {('compute', 0): 48.7, ('compute', 1): 48.7, ('compute', 2): 48.7, ('compute', 3): 48.7, ('compute', 4): 48.7, ('compute', 5): 48.7, ('compute', 6): 48.7, ('compute', 7): 48.7, ('copy', 0): 187.3, ('copy', 1): 187.3, ('copy', 2): 187.3, ('copy', 3): 187.3, ('copy', 4): 187.3, ('copy', 5): 187.3, ('copy', 6): 187.3, ('copy', 7): 187.3}
+  einsum27 | 2153.5 | 2330.3 | 2135.7 | 2367.5 | 176.8 | 176.8 | -
+  elementwise28 | 2330.3 | 2367.0 | 2312.5 | 2404.2 | 36.7 | 36.7 | -
+  engine compute 0: MILP 2103.2 us, S1 2103.2 us
+  engine compute 1: MILP 2074.4 us, S1 2074.4 us
+  engine compute 2: MILP 2103.2 us, S1 2103.2 us
+  engine compute 3: MILP 2074.4 us, S1 2074.4 us
+  engine compute 4: MILP 2103.2 us, S1 2103.2 us
+  engine compute 5: MILP 2074.4 us, S1 2074.4 us
+  engine compute 6: MILP 2103.2 us, S1 2103.2 us
+  engine compute 7: MILP 2074.4 us, S1 2074.4 us
+  engine copy 0: MILP 531.6 us, S1 531.6 us
+  engine copy 1: MILP 524.1 us, S1 524.1 us
+  engine copy 2: MILP 550.3 us, S1 550.3 us
+  engine copy 3: MILP 505.4 us, S1 505.4 us
+  engine copy 4: MILP 524.1 us, S1 524.1 us
+  engine copy 5: MILP 531.6 us, S1 531.6 us
+  engine copy 6: MILP 505.4 us, S1 505.4 us
+  engine copy 7: MILP 550.3 us, S1 550.3 us
+  edge E_000036_a16 einsum27 -> elementwise28: pipe credit 0, producer merge tail 0.0 us, pair lags (blocking, tail) 0.0 / 0.0 us, pair busy max 0.0 us, own (chain passing) 0.0 us; producer key None
+  edge E_000033_23a attention26 -> einsum27: pipe credit 0, producer merge tail 48.7 us, pair lags (blocking, tail) 78.6 / 104.8 us, pair busy max 104.8 us, own (chain passing) 0.0 us; producer key merged, values held per device [1, 1, 1, 1, 1, 1, 1, 1]
+Set parameter Threads to value 4
+
+cm_asynctp {}: MILP 4.154 ms, S1 of the resolved program 4.648 ms
+  family einsum9: [('k_proj_weight00', 8, 'u', (), False), ('s', 8, 't0', (0,), False)] merge consumer routes (('E_000010_e962e10dd9', 'relay'),)
+  family einsum10: [('k_proj_weight00', 8, 'u', (), False), ('s', 8, 't0', (0,), False)] merge consumer routes (('E_000010_e962e10dd9', 'relay'),)
+  family einsum11: [('k_proj_weight00', 8, 'u', (), False), ('s', 8, 't0', (0,), False)] merge consumer routes (('E_000010_e962e10dd9', 'relay'),)
+  family attention26: [('k_proj_weight00', 8, 'u', (), False)] merge consumer routes ()
+  family einsum27: [('k_proj_weight00', 8, 'u', (), False), ('s', 8, 't0', (0,), False)] merge chain routes ()
+  op | MILP S | MILP F | S1 first start | S1 last end | span max | compute max | one-sided extra (us)
+  elementwise0 | 0.0 | 14.8 | 0.0 | 46.1 | 36.7 | 36.7 | -
+  elementwise1 | 14.8 | 18.2 | 0.0 | 46.1 | 48.0 | 48.0 | -
+  rowwise2 | 18.2 | 21.5 | 0.0 | 46.1 | 25.2 | 25.2 | -
+  elementwise3 | 21.5 | 23.8 | 0.0 | 46.1 | 2.7 | 2.7 | -
+  elementwise4 | 23.8 | 25.7 | 0.0 | 46.1 | 2.7 | 2.7 | -
+  elementwise5 | 25.7 | 27.5 | 0.0 | 46.1 | 2.7 | 2.7 | -
+  elementwise6 | 27.5 | 30.1 | 0.0 | 46.1 | 48.0 | 48.0 | -
+  elementwise7 | 30.1 | 33.2 | 0.0 | 46.1 | 36.7 | 36.7 | -
+  elementwise8 | 33.2 | 46.6 | 0.0 | 46.1 | 25.2 | 25.2 | -
+  einsum9 | 46.6 | 730.2 | 46.1 | 2035.2 | 683.6 | 176.8 | {('copy', 0): 661.5, ('copy', 1): 661.5, ('copy', 2): 661.5, ('copy', 3): 661.5, ('copy', 4): 661.5, ('copy', 5): 661.5, ('copy', 6): 661.5, ('copy', 7): 661.5}
+  einsum10 | 730.2 | 1404.2 | 68.2 | 2047.6 | 674.0 | 99.6 | {('copy', 0): 661.5, ('copy', 1): 661.5, ('copy', 2): 661.5, ('copy', 3): 661.5, ('copy', 4): 661.5, ('copy', 5): 661.5, ('copy', 6): 661.5, ('copy', 7): 661.5}
+  einsum11 | 1404.2 | 2078.1 | 80.7 | 2060.1 | 674.0 | 99.6 | {('copy', 0): 661.5, ('copy', 1): 661.5, ('copy', 2): 661.5, ('copy', 3): 661.5, ('copy', 4): 661.5, ('copy', 5): 661.5, ('copy', 6): 661.5, ('copy', 7): 661.5}
+  elementwise12 | 2078.1 | 2095.3 | 2060.1 | 2127.4 | 28.1 | 28.1 | -
+  elementwise13 | 2095.3 | 2109.3 | 2060.1 | 2127.4 | 19.5 | 19.5 | -
+  elementwise14 | 2109.3 | 2123.3 | 2060.1 | 2127.4 | 19.5 | 19.5 | -
+  elementwise15 | 2123.3 | 2125.3 | 2060.1 | 2127.4 | 13.8 | 13.8 | -
+  elementwise16 | 2125.3 | 2126.9 | 2060.1 | 2127.4 | 25.2 | 25.2 | -
+  elementwise17 | 2126.9 | 2132.3 | 2060.1 | 2127.4 | 28.1 | 28.1 | -
+  elementwise18 | 2132.3 | 2145.5 | 2060.1 | 2127.4 | 36.7 | 36.7 | -
+  elementwise19 | 2145.5 | 2153.7 | 2127.4 | 2157.1 | 11.0 | 11.0 | -
+  elementwise20 | 2153.7 | 2158.9 | 2127.4 | 2157.1 | 6.6 | 6.6 | -
+  elementwise21 | 2158.9 | 2164.1 | 2127.4 | 2157.1 | 6.6 | 6.6 | -
+  elementwise22 | 2164.1 | 2165.8 | 2127.4 | 2157.1 | 5.2 | 5.2 | -
+  elementwise23 | 2165.8 | 2166.7 | 2127.4 | 2157.1 | 8.0 | 8.0 | -
+  elementwise24 | 2166.7 | 2171.3 | 2127.4 | 2157.1 | 11.0 | 11.0 | -
+  elementwise25 | 2171.3 | 2175.1 | 2127.4 | 2157.1 | 11.0 | 11.0 | -
+  attention26 | 2175.1 | 3434.9 | 2157.1 | 3416.8 | 1259.8 | 1259.8 | -
+  einsum27 | 3434.9 | 3963.1 | 3416.8 | 3945.0 | 528.2 | 176.8 | {('compute', 0): 416.2, ('compute', 1): 416.2, ('compute', 2): 416.2, ('compute', 3): 416.2, ('compute', 4): 416.2, ('compute', 5): 416.2, ('compute', 6): 416.2, ('compute', 7): 416.2, ('copy', 0): 661.5, ('copy', 1): 661.5, ('copy', 2): 661.5, ('copy', 3): 661.5, ('copy', 4): 661.5, ('copy', 5): 661.5, ('copy', 6): 661.5, ('copy', 7): 661.5}
+  elementwise28 | 4117.0 | 4153.7 | 4611.1 | 4647.8 | 36.7 | 36.7 | -
+  engine compute 0: MILP 2408.7 us, S1 2408.7 us
+  engine compute 1: MILP 2408.7 us, S1 2408.7 us
+  engine compute 2: MILP 2408.7 us, S1 2408.7 us
+  engine compute 3: MILP 2408.7 us, S1 2408.7 us
+  engine compute 4: MILP 2408.7 us, S1 2408.7 us
+  engine compute 5: MILP 2408.7 us, S1 2408.7 us
+  engine compute 6: MILP 2408.7 us, S1 2408.7 us
+  engine compute 7: MILP 2408.7 us, S1 2408.7 us
+  engine copy 0: MILP 2832.6 us, S1 2769.1 us
+  engine copy 1: MILP 2832.6 us, S1 2769.1 us
+  engine copy 2: MILP 2832.6 us, S1 2769.1 us
+  engine copy 3: MILP 2832.6 us, S1 2769.1 us
+  engine copy 4: MILP 2832.6 us, S1 2769.1 us
+  engine copy 5: MILP 2832.6 us, S1 2769.1 us
+  engine copy 6: MILP 2832.6 us, S1 2769.1 us
+  engine copy 7: MILP 2832.6 us, S1 2769.1 us
+  edge E_000036_a16 einsum27 -> elementwise28: pipe credit 0, producer merge tail 59.5 us, pair lags (blocking, tail) 94.5 / 94.5 us, pair busy max 94.5 us, own (chain passing) 0.0 us; producer key merged, values held per device [1, 1, 1, 1, 1, 1, 1, 1]
+  edge E_000033_23a attention26 -> einsum27: pipe credit 0, producer merge tail 0.0 us, pair lags (blocking, tail) 0.0 / 0.0 us, pair busy max 0.0 us, own (chain passing) 0.0 us; producer key None
+exit: 0

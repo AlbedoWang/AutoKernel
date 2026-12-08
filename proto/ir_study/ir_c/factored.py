@@ -12,8 +12,8 @@ route per input (kernel own), local digits and zigzag resolved at pricing:
   Layout keys (below) see neither local digits nor zigzag beyond the resolved variant's footprint.
 Producer key of an output class: the untimed representative's interface -- the option's resolved digits without time
 digits (the per-device union of its blocks), its merge rule when a piece is partial (price._prod_key on it).  A timed
-partial output (the option has slots > 1 and the output is partial, merge chain or consumer) instead: its merge is the
-producer's own (below), and its key is the per-device value pieces the merge leaves (MERGED).
+partial output merged by chain (slots > 1, the output partial, merge chain) instead: its merge is the producer's own
+(below), and its key is the per-device value pieces the chain leaves (MERGED).
 Need key of an input: per device the hull of the boxes the option fetches from the producer over all its slots -- the
 clipped blocks (stream), the nominal ones (hoist), the first step of the relayed time digit (relay; the later steps
 come from the reader's own devices).  Readers with one need key share the transfer, as in the exact encoding.
@@ -25,24 +25,32 @@ priced by S1.  The time structure is not crossed in y:
     axes) both hold, <= the x of each side holding it, at most one per edge; with it the edge's blocking lag L is
     replaced by L / n after the producer's first task and after its last (the first and last chunk's transfer), the
     rest of the transfer overlaps; the transfer's busy time is unchanged;
-  - one-sided terms (relay routes, and timed partial outputs): priced on the option alone by S1 on a mini plan of its
-    timed family with every input on every device and each timed partial output merged by its own rule -- chain: as
-    the lowering passes it; consumer: every value box folded at its first contributor (slot order, rank on ties), the
-    rule's site when that device is the box's reader -- : its per-device span (the end of its last compute task:
-    compute and the waits for the relay's forwards and for folds between its tasks), the busy seconds beyond its
-    compute per (engine, device) (forwards, every slot's merge moves and folds: the full merge cost), and per timed
-    partial output its tail: one merge step after the last slot (a fold and the moves it waits on, at the step's block
-    size: the smallest such step, so the row stays a lower bound; the merge's total seconds / slots when the plan
-    has no fold).  The tail is the merge's only part in the blocking rows (S_c >= F_p + tail + the y transfer, the
-    tail and contract rows); the earlier steps overlap the producer's compute.  The y pair of a MERGED key places the
-    values where the merge leaves them and fetches the need boxes (the value transfer only).
-Fusion (f) needs both ends' options in one time class (the same time digits) besides a fusable layout pair.
+  - one-sided terms (relay routes; chain merges of timed partial outputs; consumer merges of outputs partial over
+    time only): priced on the option alone by S1 on a mini plan of its timed family with every input on every
+    device, a chained output merged as the lowering passes it, a time-only partial output fetched to every device's
+    own value boxes (its folds stay local): its per-device span (the end of its last compute task: compute and the
+    waits for the relay's forwards and for folds between its tasks), the busy seconds beyond its compute per (engine,
+    device) (forwards, every slot's passing and folds: the full merge cost, on S1's engines), and per such output its
+    tail: one step's local fold (the smallest fold of the class, no transfer: a chain's earlier passes leave after
+    their own last contribution and overlap the last device's compute; the merge's seconds / slots when the plan has
+    no fold).  The tail is the merge's part in the blocking rows (S_c >= F_p + tail + the y pair's lag, the tail and
+    contract rows).  The y pair of a MERGED key places the values where the chain leaves them and fetches the need
+    boxes (the value transfer);
+  - a consumer merge of an output partial over a mesh dim stays on y (its producer key the untimed interface): the
+    pair's plan moves every piece to the readers' sites and folds it there, as the lowering does, and its busy is the
+    full cost; with slots > 1 the blocking lag is one slot's tail, the pair's smallest merge step (a fold at a reader
+    and the move it waits on) / n, n the option's time extent on the output's axes (one slot's piece; the pair's lag
+    / n when its plan has no fold): rows per n, selected by the producer's x (no variable).  Its time digits on the
+    contract axes (a partial over time as well) are not priced (the pair's pieces are the untimed ones).
+Fusion (f) needs both ends' options in one time class (the same time digits) besides a fusable layout pair
+(tg[e, k] = both ends in class k, linearized both ways; search mode forces f only on such pairs).
 Timeline (FMILP): CP3c's op-level rows (linear, tight M, no indicators) with the pairs' lags (Pair.latest rule), the
 producers' merge tails and the pipe credit; objective T (milp.py).
 """
 from __future__ import annotations
 
 import itertools
+import math
 import time
 from collections import defaultdict
 from dataclasses import dataclass, replace
@@ -80,7 +88,9 @@ class FOption:
     rep: dict                   # output class -> the untimed representative family its producer key is priced with
     span: tuple                 # per device: seconds from its start to its last compute task's end alone
     extra: dict                 # (engine, device) -> one-sided busy seconds beyond its compute (forwards, merges)
-    tail: dict                  # timed partial output class -> its merge tail seconds (module docstring)
+    tail: dict                  # chained / locally folded output class -> its merge tail seconds (module docstring)
+    cm: dict                    # consumer-merged output class partial over a mesh dim (timed) -> its time extent on
+                                # the output's axes (one slot's piece is 1 / that of the pair's)
 
     def dur(self, d):
         """compute-stream busy on d: its compute and its one-sided compute-stream launches"""
@@ -187,23 +197,13 @@ class _Solo(_Pair):
         self.contract = {c: [(d, x) for d, x in enumerate(boxes) if x is not None] for c, boxes in own.items()}
 
 
-def first_sites(case, M, fam, out):
-    """per device the hull of the value boxes of output `out` whose first contribution (slot order, rank on ties, per
-    replica group) it computes, or None"""
+def own_boxes(case, M, fam, out):
+    """per device the hull of output `out`'s boxes its own tasks compute (or None)"""
     g = case.g
     o = g.op_by_name(fam.op)
-    first = {}
-    for _, per in instantiate(g, M, fam):
-        for d in sorted(per):
-            reg = per[d][1]
-            if reg is None or coverage(g, o, out, reg) is None:
-                continue
-            rep = tuple(M.coord(d, u) for u in M.names if not any(x.role == u for x in fam.digits))
-            first.setdefault((project(g, o, reg, out), rep), d)
-    boxes = defaultdict(list)
-    for (v, _), d in first.items():
-        boxes[d].append(v)
-    return tuple(hull(g, boxes[d]) if boxes[d] else None for d in range(M.world))
+    slots = instantiate(g, M, fam)
+    return tuple(hull(g, [project(g, o, per[d][1], out) for _, per in slots if per[d][1] is not None])
+                 for d in range(M.world))
 
 
 def lowered(case, mesh, fam, merged, own):
@@ -218,7 +218,8 @@ def lowered(case, mesh, fam, merged, own):
 
 def solo(case, mesh, plan, blocks, merged, slots):
     """(span, extra, tails) of a solo plan: per device the end of its last compute task; {(engine, device): busy
-    beyond its compute}; per merged class its merge tail (module docstring)"""
+    beyond its compute}; per merged class its merge tail: one step's local fold (the smallest fold of the class; its
+    merge seconds / slots when the plan has none)"""
     rep = price(case, plan, blocks.m, blocks.tab, blocks)
     world = Mesh(tuple(mesh)).world
     comp = defaultdict(float)
@@ -238,11 +239,9 @@ def solo(case, mesh, plan, blocks, merged, slots):
     for c in merged:
         mine = [k for k, nd in enumerate(rep.nodes) if nd.kind != "compute"
                 and all(plan.tasks[i].tensor == c for i in nd.tasks)]
-        xfer = {k for k in mine if rep.nodes[k].kind in ("ce", "nccl")}
-        steps = [rep.nodes[k].dur + max((rep.nodes[q].dur for q in rep.nodes[k].deps if q in xfer), default=0.0)
-                 for k in mine if rep.nodes[k].kind == "merge"]
-        if steps:
-            tails[c] = min(steps)
+        folds = [rep.nodes[k].dur for k in mine if rep.nodes[k].kind == "merge"]
+        if folds:
+            tails[c] = min(folds)
         else:
             per = defaultdict(float)
             for k in mine:
@@ -260,10 +259,12 @@ class Builder:
         self.o = self.g.op_by_name(op)
         self.M = Mesh(self.mesh)
         self.world = self.M.world
+        self.seconds = defaultdict(float)
+        t0 = time.time()
         self.var = variants(case, mesh, op, blocks)
+        self.seconds["variants"] = time.time() - t0
         self.live = [case.class_of[x] for x in SP.live_outputs(case, self.o)]
         self.reps, self.solos, self.plans = {}, {}, {}
-        self.seconds = defaultdict(float)
 
     def resolve(self, sk):
         """the resolved digits of skeleton sk"""
@@ -317,6 +318,7 @@ class Builder:
                 keys[t] = need[t, routes.get(t, "stream")]
                 loops[t] = in_loops[t, routes.get(t, "stream")]
             span, extra, tails, held = self.one_sided(fam, digits, time_, len(slots))
+            cm = {}
             for out_ in o.outputs:
                 c = case.class_of[out_]
                 if c in held:
@@ -324,8 +326,10 @@ class Builder:
                 else:
                     rep[c] = self.rep(digits, merge)
                     keys[c] = self.prod_key(rep[c], out_)
+                if self.kind(digits, len(slots), merge, out_) == "pair":
+                    cm[c] = math.prod(d.n for _, d in timed(digits) if d.axis in _out_axes(o, out_))
             out.append(FOption(fam, time_, keys, reads_, writes, tasks, o.kind not in CONTRACTING, loops, tclass,
-                               rep, span, extra, tails))
+                               rep, span, extra, tails, cm))
         return out
 
     def rep(self, digits, merge):
@@ -343,7 +347,7 @@ class Builder:
 
     def count(self, sk, lower=True):
         """without pricing: (options, {class: producer keys}, {input: need keys}, one-sided plan keys) of skeleton sk
-        (the keys `options` gives its options; a merged class's key needs the solo plan's lowering, not its price;
+        (the keys `options` gives its options; a chained class's key needs the solo plan's lowering, not its price;
         lower=False: its solo plan key stands for it)"""
         g, o, case, world = self.g, self.o, self.case, self.world
         digits = self.resolve(sk)
@@ -369,54 +373,67 @@ class Builder:
                     prod[c].add((self.op, MERGED, held[c]) if c in held else self.prod_key(self.rep(digits, mg), x))
         return n, dict(prod), need, solos
 
-    def merged(self, digits, slots):
-        """the live output classes a family with these digits merges as timed partial outputs (slots > 1)"""
-        if slots < 2:
-            return ()
-        return tuple(self.case.class_of[x] for x in SP.live_outputs(self.case, self.o)
-                     if any(d.axis in self.o.out_contract(x) for d in digits))
+    def kind(self, digits, slots, merge, out):
+        """how a live output's merge is priced (module docstring): "chain" (one-sided, its values' layout the producer
+        key), "local" (a consumer merge partial over time only: one-sided local folds), "pair" (a consumer merge
+        partial over a mesh dim: on y, one slot's tail), None (not a timed partial output)"""
+        if slots < 2 or out not in SP.live_outputs(self.case, self.o):
+            return None
+        contract = set(self.o.out_contract(out))
+        spatial = any(is_spatial(d) and d.axis in contract for d in digits)
+        temporal = any(d.axis in contract for _, d in timed(digits))
+        if not spatial and not temporal:
+            return None
+        if merge == "chain":
+            return "chain"
+        return "pair" if spatial else "local"
 
     def solo_key(self, fam, digits, slots):
-        """the one-sided plan's memo key of a family -- (digits, merge, relayed inputs, merged classes) -- None when it
-        needs none (no relay, no timed partial output)"""
-        merged = self.merged(digits, slots)
+        """the one-sided plan's memo key of a family -- (digits, merge, relayed inputs, chained classes, locally folded
+        classes) -- None when it needs none"""
+        kinds = {self.case.class_of[x]: self.kind(digits, slots, fam.merge, x) for x in self.o.outputs}
+        chained = tuple(c for c, k in kinds.items() if k == "chain")
+        local = tuple(c for c, k in kinds.items() if k == "local")
         relay = tuple(sorted(t for t, r in fam.routes if r == "relay"))
-        if not relay and not merged:
+        if not relay and not chained and not local:
             return None
-        return digits, fam.merge if merged else "consumer", relay, merged
+        return digits, fam.merge if chained or local else "consumer", relay, chained, local
 
     def lower_solo(self, key):
-        """(plan, held) of a solo plan key, memoized"""
+        """(plan, held) of a solo plan key, memoized: chained classes merged as lowered, locally folded classes
+        fetched to every device's own value boxes"""
         if key not in self.plans:
-            digits, merge, relay, merged = key
+            digits, merge, relay, chained, local = key
             fam = Family(self.op, digits, merge, "own", tuple((t, "relay") for t in relay))
-            own = {c: first_sites(self.case, self.M, fam, x) for x in self.o.outputs
-                   for c in [self.case.class_of[x]] if c in merged} if merge == "consumer" else {}
-            self.plans[key] = lowered(self.case, self.mesh, fam, merged, own)
+            own = {c: own_boxes(self.case, self.M, fam, x) for x in self.o.outputs
+                   for c in [self.case.class_of[x]] if c in local}
+            plan, held = lowered(self.case, self.mesh, fam, chained + local, own)
+            self.plans[key] = plan, {c: v for c, v in held.items() if c in chained}
         return self.plans[key]
 
     def one_sided(self, fam, digits, time_, slots):
-        """(span, extra, tails, held): the solo plan's when the family relays an input or has a timed partial output;
-        else its compute and nothing else"""
+        """(span, extra, tails, held): the solo plan's when the family relays an input or has a chained or locally
+        folded timed partial output; else its compute and nothing else"""
         key = self.solo_key(fam, digits, slots)
         if key is None:
             return tuple(sum(ts) for ts in time_), {}, {}, {}
         if key not in self.solos:
             t0 = time.time()
             plan, held = self.lower_solo(key)
-            self.solos[key] = solo(self.case, self.mesh, plan, self.blocks, key[3], slots) + (held,)
+            self.solos[key] = solo(self.case, self.mesh, plan, self.blocks, key[3] + key[4], slots) + (held,)
             self.seconds["solo"] += time.time() - t0
         return self.solos[key]
 
 
 def prune(options):
-    """drop an option another one dominates in the factored model: the same keys (and time class when fusable,
-    reads / writes / tasks too: fusion savings), every loop entry of it held by the other, and <= on every device's
-    span, compute-stream busy, one-sided busy, first and last task"""
+    """drop an option another one dominates in the factored model: the same keys and slot-tail classes (cm), the same
+    time class, reads, writes and tasks when fusable (fusion), every loop entry of it held by the other, and <= on
+    every device's span, compute-stream busy, one-sided busy, first and last task, and on its merge tails"""
     groups = defaultdict(list)
     for r in options:
-        groups[(tuple(sorted((str(t), r.keys[t]) for t in r.keys)),
-                (r.tclass, r.reads, r.writes, r.tasks) if r.fusable else ())].append(r)
+        groups[(tuple(sorted((str(t), r.keys[t]) for t in r.keys)), tuple(sorted(r.cm.items())),
+                (r.tclass, tuple(sorted(r.reads.items())), tuple(sorted(r.writes.items())), r.tasks)
+                if r.fusable else ())].append(r)
     keep = []
     for rs in groups.values():
         vec = [_vector(r) for r in rs]
@@ -464,7 +481,9 @@ def need_pair(case, mesh, t, blocks, producer=None, placement=None, need=None, h
     world = Mesh(tuple(mesh)).world
     if not plan.tasks:                              # the need is where the input / weight starts: nothing to do
         zero = {(d, d): 0.0 for d in range(world) if need is None or need[d] is not None}
-        return Pair({}, False, {}, zero, dict(zero), dict(zero), frozenset())
+        pr = Pair({}, False, {}, zero, dict(zero), dict(zero), frozenset())
+        pr.step = None
+        return pr
     rep = price(case, plan, blocks.m, blocks.tab, blocks)
     chain = low.boundary if producer is not None and producer.merge == "chain" else 0
     return _read(rep, plan, t, producer and producer.op, chain, world, need)
@@ -504,7 +523,12 @@ def _read(rep, plan, t, producer, chain, world, need):
                 v = [D[k] for k in xfer if k in D and d in lands[k]]
                 if v or d == e:
                     after[e, d] = max(v, default=0.0)
-    return Pair(dict(busy), bool(xfer), dict(own), after, dict(after), dict(after), latest)
+    pr = Pair(dict(busy), bool(xfer), dict(own), after, dict(after), dict(after), latest)
+    folds = [k for k in xfer if nodes[k].kind == "merge" and max(nodes[k].tasks) >= chain]
+    moves = {k for k in xfer if nodes[k].kind in ("ce", "nccl")}
+    pr.step = min((nodes[k].dur + max((nodes[q].dur for q in nodes[k].deps if q in moves), default=0.0)
+                   for k in folds), default=None)
+    return pr
 
 
 # ----------------------------------------------------------------------------------------------- the space
@@ -519,8 +543,9 @@ class FSpace(Space):
         self.case, self.g, self.mesh = case, case.g, tuple(tuple(d) for d in mesh)
         self.m, self.tab, self.blocks = m, tab, blocks or Blocks(case, m, tab)
         t0 = time.time()
-        self.options, self.unpruned, self.builders = {}, {}, {}
+        self.options, self.unpruned, self.builders, self.op_seconds, self.skeletons = {}, {}, {}, {}, {}
         for op in case.ops:
+            t1 = time.time()
             b = self.builders[op] = Builder(case, mesh, op, self.blocks)
             rs = []
             if families is not None:
@@ -531,10 +556,12 @@ class FSpace(Space):
                 sks = list(SP.skeletons(self.g, self.g.op_by_name(op), mesh))
                 if sample is not None:
                     sks = rng.sample(sks, max(1, round(len(sks) * sample)))
+                self.skeletons[op] = len(sks)
                 for sk in sks:
                     rs += b.options(sk)
             self.unpruned[op] = len(rs)
             self.options[op] = prune(rs) if families is None else rs
+            self.op_seconds[op] = time.time() - t1
         self.option_seconds = time.time() - t0
         self.placements = placements if placements is not None else {
             w: SP.param_options(self.g, w, mesh) for w in case.params}
@@ -592,6 +619,7 @@ class FMILP(MILP):
     def _fusion(self, S, fused):
         super()._fusion(S, fused)
         m = self.m
+        m.update()                          # the search-mode rows of milp.MILP are replaced below
         self.tg = {}
         for e in self.cand:
             _, p, c = e
@@ -606,8 +634,13 @@ class FMILP(MILP):
                 v = self.tg[e, k] = m.addVar(ub=1, name=f"tg[{len(self.tg)}]")
                 m.addConstr(v <= gp.quicksum(cls[k][0]))
                 m.addConstr(v <= gp.quicksum(cls[k][1]))
+                m.addConstr(v >= gp.quicksum(cls[k][0]) + gp.quicksum(cls[k][1]) - 1)
                 gs.append(v)
             m.addConstr(self.f[e] <= gp.quicksum(gs), name=f"tclass[{e}]")
+            if e in self.forced:            # search mode fuses a fusable pair only when its ends share a time class
+                row, rhs = self.forced.pop(e)
+                m.remove(row)
+                m.addConstr(self.f[e] >= rhs + gp.quicksum(gs) - 1, name=f"fuse[{e}]")
 
     def lags(self, t, i, j, readers):
         """(blocking lag, tail lag) of a pair in seconds (Pair.latest rule): min over reader devices d of max over the
@@ -620,6 +653,22 @@ class FMILP(MILP):
 
     def edge(self, t, p, c):
         return self.edges[t, p, c]
+
+    def consumer_merged(self, S, t, p):
+        """({n: the x of p's options whose output t is consumer-merged over a mesh dim with slots > 1 and time extent n
+        on the output's axes}, their sum)"""
+        cm = defaultdict(list)
+        for r, o in enumerate(S.options[p]):
+            if o.cm.get(t):
+                cm[o.cm[t]].append(self.x[p, r])
+        out = {n: gp.quicksum(xs) for n, xs in cm.items()}
+        return out, gp.quicksum(out.values())
+
+    def step(self, t, i, j, fallback):
+        """the pair's smallest merge step (a fold at a reader and the move it waits on), seconds; `fallback` (its
+        lag) when its plan has no fold"""
+        v = self.space.pairs[t, i, j].step
+        return fallback if v is None else v
 
     def merge_tail(self, S, t, p):
         """the merge tail of class t on producer p's chosen option (0 unless it is a timed partial output), us"""
@@ -638,9 +687,16 @@ class FMILP(MILP):
                             self.w[t, c, i, j] * US * self.lags(t, i, j, _need_devices(j, self.world))[0]
                             for i, j in ps))
                     elif c == t:
+                        ps = self.pairs(t, p, c)
+                        lag = {k: self.lags(t, *k, range(self.world)) for k in ps}
+                        cm, CM = self.consumer_merged(S, t, p)
+                        M = self.maxdur(p) + max([0.0] + [US * v for v in lag.values() for v in v])
                         m.addConstr(self.T >= self.Fv[p] + self.merge_tail(S, t, p) + gp.quicksum(
-                            self.y[t, i, j] * US * self.lags(t, i, j, range(self.world))[1]
-                            for i, j in self.pairs(t, p, c)))
+                            self.y[t, i, j] * US * lag[i, j][1] for i, j in ps) - M * CM)
+                        for n, X in cm.items():
+                            m.addConstr(self.T >= self.Fv[p] + gp.quicksum(
+                                self.y[t, i, j] * US * self.step(t, i, j, lag[i, j][1]) / n for i, j in ps)
+                                - M * (1 - X))
                     else:
                         self._edge_rows(S, t, p, c)
 
@@ -669,8 +725,16 @@ class FMILP(MILP):
         credit = gp.quicksum(pipes.values())
         if pipes:
             m.addConstr(credit <= 1)
-        m.addConstr(self.Sv[c] >= self.Fv[p] + merge + last - M * (credit + unused), name=f"block[{t},{c}]")
-        m.addConstr(self.Fv[c] >= self.Fv[p] + merge + tail + self.task(c, -1) - M * (credit + unused))
+        cm, CM = self.consumer_merged(S, t, p)
+        m.addConstr(self.Sv[c] >= self.Fv[p] + merge + last - M * (credit + unused + CM), name=f"block[{t},{c}]")
+        m.addConstr(self.Fv[c] >= self.Fv[p] + merge + tail + self.task(c, -1) - M * (credit + unused + CM))
+        for n, X in cm.items():                     # a consumer merge over a mesh dim, timed: one slot's tail
+            m.addConstr(self.Sv[c] >= self.Fv[p] + gp.quicksum(
+                self.w[t, c, i, j] * US * self.step(t, i, j, lag[i, j][0]) / n for i, j in ps)
+                - M * (credit + unused + 1 - X), name=f"slot[{t},{c},{n}]")
+            m.addConstr(self.Fv[c] >= self.Fv[p] + gp.quicksum(
+                self.w[t, c, i, j] * US * self.step(t, i, j, lag[i, j][1]) / n for i, j in ps) + self.task(c, -1)
+                - M * (credit + unused + 1 - X))
         for (_, n, _), v in pipes.items():
             m.addConstr(self.Sv[c] >= self.Sv[p] + self.task(p, 0) + last * (1.0 / n) - M * (1 - v + unused))
             m.addConstr(self.Fv[c] >= self.Fv[p] + merge + tail * (1.0 / n) + self.task(c, -1)

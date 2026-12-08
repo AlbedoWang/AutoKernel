@@ -275,6 +275,7 @@ class MILP:
         hbm, launch = S.m.memories["hbm"].peak / US, S.blocks.launch * US
         cand = self.cand = candidates(S)
         f = self.f = {e: m.addVar(vtype=GRB.BINARY, name=f"f[{e}]") for e in cand}
+        self.forced = {}                # e -> (its search-mode row f >= rhs, rhs)
         fw = {e: gp.quicksum(self.w[e[0], e[2], i, j] for i, j in pairs) for e, pairs in cand.items()}
         out = op_graph(S)
         for e in cand:
@@ -288,7 +289,8 @@ class MILP:
                     m.addConstr(f[e] <= (f[a] if a in f else 0) + relax)
                 free = free and all(a in f for a in q)
             if fused is None and free:
-                m.addConstr(f[e] >= fw[e] - gp.quicksum(1 - f[a] for q in paths for a in q))
+                rhs = fw[e] - gp.quicksum(1 - f[a] for q in paths for a in q)
+                self.forced[e] = (m.addConstr(f[e] >= rhs), rhs)
         if fused is not None:
             for e in cand:
                 f[e].lb = f[e].ub = int(e in fused)

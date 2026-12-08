@@ -1815,6 +1815,12 @@ cm_asynctp (2.583), Mercury (1.157 against its resolved program), passq (1.04-1.
 (the producer side of a partial output priced by its untimed representative, §12.3).  Per this round's rule the rule
 is not changed here; the options are in §12.4.
 
+**Third round (§12.8-12.9, on cb432af): the check passes, D stopped at its estimate.**  Chain merges keep a one-sided
+term with one local fold as their tail; consumer merges over a mesh dim are back on y with one slot's tail.  Every
+evaluation program is <= 1.00 in both columns; a defect the D sample found (forced fusion across time classes) is
+fixed; the sampled estimate of the full space is 55 min ... 3.2 h before the full solve, so the full run was not
+started (§12.9).
+
 **Second round (§12.7, on a100e10): stopped again before D.**  The user's decisions: the CE tie-breaker and the EPS
 traffic term removed (search objective min T), the merge tail rule for timed partial outputs.  cm_asynctp and every
 passq variant now pass (0.914, 0.812-0.979); Mercury's resolved program stays above 1 (1.062) and asynctp chunks 2 / 4
@@ -2078,3 +2084,106 @@ Code changes against a100e10:
 | `ir_c/search.py` | pool deduped and ranked by T; table without the objective column; `run ... factored` (FSpace / FMILP over the whole space; not run) |
 | `ir_c/factored.py` | the merge tail rule (`merged`, `solo_key`, `lower_solo`, `first_sites`, `lowered`, `solo` returning tails, MERGED producer keys, `need_pair(held=)`, FMILP.merge_tail in the block / tail / contract rows, tails in dominance); `count(lower=False)` for D's counting |
 | `results/search/step3/c_diagnose.py` | prints the merge tail and the held value layout per edge; every knob variant of a label |
+
+### 12.8 Third round: chain fold tail, consumer merge back on y, the check passes; D
+
+On cb432af (round 2).  Evidence: `results/search/step3/c3/` (`c_experts.log`, `c_diagnose.log`),
+`results/search/step3/d/`; `version.txt` covers every round.  milp.py and search.py unchanged in this round (T3 not
+rerun).
+
+**Rules (factored.py, the user's decisions as implemented).**
+- Chain merge of a timed partial output (slots > 1, merge chain): still the producer's one-sided term on x (its own
+  plan passes and folds every slot's blocks; that busy, on S1's engines, stays in the engine rows) with its values'
+  layout as the producer key.  Its tail in the block, tail and contract rows is one step's local fold only, the
+  smallest fold of the class in that plan, no transfer.  My reading: the y pair from the chain's value layout to the
+  reader's need keeps its own lag (the value transfer to the reader is not a chain step).
+- Consumer merge of an output partial over a mesh dim: back on the spatial edge y.  Its producer key is the untimed
+  interface again; the pair's plan moves every piece to the readers' sites and folds it there (the busy: every piece and
+  fold).  With slots > 1 its blocking lag is one slot's tail: the pair's smallest merge step (a fold at a reader plus
+  the move it waits on) / n, n the option's time extent on the output's axes (one slot's piece), the pair's lag / n when
+  its plan has no fold (my reading of "the last slot's piece move + fold ... measured in the pair's mini plan").
+  Linear: per n one block row and one tail row (and the contract row) selected by the x of the producer's options
+  with that n, the ordinary rows relaxed by the same x; no variable.  The first-contributor fold site is gone.
+- A consumer merge of an output partial over time only (time digits on its contract axes, no mesh dim there) has no
+  partial in its untimed interface, so y cannot carry its folds: it stays on x as local folds (each device folds its own
+  contributions, the even spread for it), tail = the smallest local fold; the user's fallback, used only here.  A
+  consumer merge partial over a mesh dim and over time: y carries the mesh-dim merge, its folds over time are not priced
+  (an under-estimate; no evaluation program has one).
+
+**Check** (`c3/c_experts.log`; round 2 = `c2/c_experts.log`): every program <= 1.00 in both columns.
+
+| program | MILP ms round 2 / 3 | MILP / S1 program round 2 / 3 | MILP / S1 resolved round 2 / 3 |
+|---|---|---|---|
+| ulysses, fsdp+ulysses | 2.057, 2.115 (both) | 0.978, 0.979 (both) | 0.978, 0.979 (both) |
+| ring, ring zigzag | 2.938 (both) | 0.740, 0.902 (both) | 0.984 (both) |
+| fsdp+ring, zigzag | 2.997 (both) | 0.744, 0.904 (both) | 0.984 (both) |
+| agkv, agkv zigzag | 2.153 (both) | 0.667, 0.917 (both) | 0.926 (both) |
+| fsdp+agkv, zigzag | 2.212 (both) | 0.673, 0.919 (both) | 0.927 (both) |
+| passq, passq zigzag | 3.252 / 2.874 | 0.843 / 0.745, 0.978 / 0.864 | 0.812 / 0.718 |
+| fsdp+passq, zigzag | 3.310 / 2.932 | 0.845 / 0.749, 0.979 / 0.867 | 0.815 / 0.722 |
+| tpsp, column_split | 3.376 (both) | 0.987 (both) | 0.987 (both) |
+| asynctp chunks 2 | 6.903 / 3.379 | 1.978 / 0.968 | 1.925 / 0.942 |
+| asynctp chunks 4 | 6.839 / 3.356 | 1.963 / 0.963 | 1.967 / 0.965 |
+| domino chunks 2 | 7.443 / 7.196 | 0.752 / 0.727 | 0.752 / 0.727 |
+| domino chunks 4 | 7.170 / 5.812 | 0.904 / 0.733 | 0.904 / 0.733 |
+| mercury | 2.554 / 2.367 | 0.880 / 0.815 | 1.062 / 0.985 |
+| head_chunked_ulysses | 1.979 (both) | 0.990 (both) | 0.990 (both) |
+| cm_asynctp | 4.248 / 4.154 | 0.914 / 0.894 | 0.914 / 0.894 |
+| ring_merged_qkv | 2.923 (both) | 0.735 (both) | 0.967 (both) |
+| split_kv | 14.999 (both) | 0.934 (both) | 0.997 (both) |
+
+`c3/c_diagnose.log` (Mercury, asynctp, passq, cm_asynctp): Mercury's chain tail is now 48.7 us (the smallest fold)
+plus the value transfer 78.6 / 104.8 us; cm_asynctp's 59.5 us plus 94.5 us; asynctp's row projection and passq's
+attention are consumer merges on y again (their pairs' whole-tensor lags 723.6 us and 341.1 / 1,646.2 us are what the
+ordinary rows would use; the slot rows divide the pairs' smallest step by 2 / 4 and 8).  The passq ratios fell to
+0.72-0.87 (round 2: 0.81-0.98), a looser bound; not diagnosed further.
+
+**A defect the D sample found (fixed; an implementation error, not a rule).**  The first estimate's sampled MILP was
+infeasible (`d/first_estimate_infeasible_sample/`, IIS in `iis_dev.txt` from `iis_dev.py`): milp.MILP's search mode
+forces f = 1 on an edge whose chosen pair is fusable (CP3b's maximal-fusion row), and FMILP's time-class row allows f =
+1 only when both ends share a time class; with elementwise4 and elementwise5 each sampled to options of different time
+classes on a fusable layout pair, the two rows contradict.  Fix: milp.py keeps the search-mode row's handle
+(`self.forced`); FMILP replaces it by f >= (the same right side) + sum_k tg[e, k] - 1, tg[e, k] linearized both ways (>=
+the x of both ends in class k - 1), so the forced fusion applies only to pairs in one time class.  Fixed mode and the
+exact MILP are unchanged; T3 32 passed after it (`tests/t3_round3.log`, every line identical to CP3c's); c_experts
+rerun after it with identical numbers (`c3/c_experts.log` is that run).
+
+### 12.9 D: the cost estimate (`results/search/step3/d/`) -- over 1 h, stopped
+
+`d_estimate.py` (C2 flat 8, 1/N weights, objective min T; one process, Gurobi 8 threads): sizes counted over every
+skeleton without pricing; a 2% random sample of every op's skeletons (seed 0: 624 skeletons, 5,141 options, 1,650
+after dominance, 9,016 pairs) priced, every pair timed; per op the sample's option seconds x its skeleton ratio, per
+class the mean pair seconds x its pair count.  A chained output's producer key is its values' layout after the chain,
+which needs the plan's lowering: the count bounds it from above by its one-sided plans (23,826) and from below by the
+distinct layouts the sample's plans gave (311), so the pairs and their time come as an interval.
+
+| quantity | value |
+|---|---|
+| skeletons / options before dominance / after (estimated: the sample's kept fraction 1,650 / 5,141) | 30,754 / 257,750 / ~82,700 |
+| one-sided plans (relays, chains, local folds) | 37,798 |
+| producer keys: exact (untimed interfaces, weight starts, input) + chained (bounds) / need keys | 462 + 311...23,826 / 980 |
+| pairs | 22,350 ... 821,591 |
+| counting (every skeleton instantiated) | 96 s |
+| option pricing | 2,669 s (attention26 1,103, einsum27 603, einsum9 455, einsum11 167, einsum10 150, N_58339 137; one-sided plans are 82-97% of those ops' sample time) |
+| pair pricing (mean 7.7 ms per pair in the sample) | 179 ... 8,379 s |
+| build (sample 2.8 s, scaled by options + pairs) | 27 ... 236 s |
+| rough solve: the sample's MILP (15,653 variables, 1,938 binaries, 21,020 rows, 0 indicators) | 300 s limit hit: root bound 2.305 ms, 120,954 nodes, incumbent 2.490 ms, bound 2.429 ms, gap 2.47% |
+| **total** (counting + options + pairs + build + the sample's 300 s solve) | **3,271 ... 11,681 s (55 min ... 3.2 h)** |
+
+The lower end already counts the full space's solve as the sample's 300 s, which is a floor: the 2% sample did not
+close its gap in 300 s and the full model has ~50x its options, so the full run would use its 3,600 s limit, and the
+total is over 1 h at either end.  Stopped; the full space was not run.  Where the time goes and what would change it
+(options for the main session, nothing done):
+1. One-sided plans (37,798 lowerings + S1 prices) are most of the option pricing: they are independent and would run in
+   parallel (e.g. 16 processes on pro6000: ~3 min for options); pairs likewise (16 processes: 11 s ... 9 min).
+2. The chained producer keys: lowering every chained plan (no S1 price) before the pairs fixes their count (between
+   311 and 23,826) and so the pair time (the 2% sample's plans gave 311 distinct layouts).
+3. The solve: the 2% sample's MILP left a 2.5% gap after 300 s; a full-space solve within 3,600 s is not established.
+
+Code changes against cb432af (round 3):
+
+| file | change |
+|---|---|
+| `ir_c/factored.py` | merge kinds per output (`Builder.kind`: chain, local, pair); one-sided plans for chains and time-only consumer partials (`own_boxes`, `solo` tails = the smallest fold); consumer merges over a mesh dim on y (`FOption.cm`, `need_pair` records the pair's smallest merge step, FMILP `consumer_merged` / `step` rows per time extent n); the first-contributor site removed; `prune` hashes reads / writes and groups by cm; the forced-fusion row replaced for time classes; per-op pricing times (`op_seconds`, `skeletons`, variants time) |
+| `ir_c/milp.py` | the search-mode maximal-fusion row's handle kept (`self.forced`); nothing else |
+| `results/search/step3/d_estimate.py` | the sampled estimate (new) |
