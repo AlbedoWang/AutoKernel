@@ -1,6 +1,6 @@
 """S3 of the IR C search plan, part 2: the MILP over a priced space (price.Space), on Gurobi.  Objective min T, a
-relaxation of S1's timeline (per-device dependences, each device's compute stream in a fixed order, per device and
-engine busy sums); search.py re-ranks its pool by S1.
+relaxation of S1's timeline (op-level dependences and compute stream in a fixed order, per device and engine busy sums),
+linear rows only (big-M with a tight M per edge, no indicator); search.py re-ranks its pool by S1.
 
   x[o, r]       binary: op o takes option r; sum_r x = use[o] (1 for an op every G' computes)
   use, mat      G' as IR-0's optional ops (autokernel/search/milp.py:364-441): per class avail = its used producers +
@@ -12,20 +12,29 @@ engine busy sums); search.py re-ranks its pool by S1.
   y[t, i, j]    sum_i y = need[t, j], y <= the selection of producer class i: the transfer and folds priced once
                 (a chain producer's partial passing and folds: once per selected producer class, Space.own)
   w[t, c, i, j] the pair reader c sees (precedence): w <= y, sum_i w = c's options with need class j
-  S, F          per op and device d: the start of its first task there, the end of its last one
-  precedence    per edge (t, p, c), producer device e and reader device d, each row gated by the pairs it holds for
-                (a binary = the sum of their w, or "both ops used" when it holds for all; Pair's fields): the reader's
-                first task on d waits for the producer's last on e: S[c, d] >= F[p, e] + lag; where it waits for no
-                last task (they interleave): S[c, d] >= S[p, e] + first(p, e) + lag when it waits for the producer's
-                first task on e; F[c, d] >= F[p, e] + lag + last(c, d) when the reader's last task waits for the
-                producer's last on e (a relay's forwards, a ring's steps); first / last: that task's time less the
-                op's fusion savings on the device; lags = the least gap the mini plan's dependences force; a case
-                input or weight: S[c, d] >= lag; the contract: T >= F[p, e] + lag
-  stream        per device, the ops in the lowering's order (S1 runs a device's compute stream in (step, plan
-                position) order): S[b, d] >= F[a, d] + in(b, d) for consecutive ops a, b, with in(b, d) the NCCL and
-                fold time on d of b's inputs from a (the collectives occupy the stream); when the chosen pair of a
-                producer a and its reader b interleaves on d, instead F[b, d] >= S[a, d] + dur(a, d) + dur(b, d) +
-                in(b, d) where b's last task waits for a's last
+  S, F          per op: the start of its first task and the end of its last one, the same on every device (a
+                synchronized-op relaxation); F_o >= S_o + dur(o, d) on every device d (dur: the option's time on d less
+                the fusion savings there)
+  pair lags     op-level aggregates of Pair's per (producer device e, reader device d) gaps, measured from the
+                producer devices that finish last (Pair.latest: F_p is their end; all devices when the producer is
+                balanced): a pair is blocking when the reader's first task on every device it runs on waits for the
+                last task of one of them; its lag = min over reader devices d of max over those e (exact for
+                balanced, symmetric plans; a collective's reader waits for every producer, and the min over d keeps
+                the slowest delivery of the fastest reader -- min over all (e, d) would be 0, the reader's own piece);
+                tail lag = max over those e and every d; the contract max over those e; first-task lag min over d of
+                max over every e of after_first (0 when none); a case input or weight min over d
+  precedence    per edge (t, p, c), sums over its pairs of w x the pair's lag: S_c >= S_p + first_p + lag_first and
+                F_c >= F_p + lag_tail + last_c (no gate; first / last: the option's shortest first / last task over
+                devices less its largest possible fusion saving there, linear in x); S_c >= F_p + lag_last - M_e
+                (overlap_e + 1 - use_p + 1 - use_c), overlap_e = the w of the edge's non-blocking pairs (the chosen pair
+                interleaves) and the use terms for an unused alternative (G'); M_e = the largest duration of p plus that
+                of c plus the edge's largest lag (inside an interleaved p sit c's slots and the transfer waits); a case
+                input or weight: S_c >= lag; the contract: T >= F_p + lag
+  stream        the ops in the lowering's order (S1 runs a device's compute stream in (step, plan position) order): for
+                adjacent ops a, b, per device d: S_b >= F_a + in(b, d) - M_ab overlap_ab and F_b >= S_a + dur(a, d) +
+                dur(b, d) + in(b, d) (no gate: a's first task precedes b's on the stream), in(b, d) the NCCL and fold
+                time on d of b's inputs from a; overlap_ab = the edge's overlap (one binary when a feeds b through
+                several edges, none when it does not feed it); M_ab = M_e + the largest in(b, d)
   f[t, p, c]    fusion of a contraction-free edge: only over fusable pairs (Space.fusable); convexity: <= f of every
                 edge on another directed path p -> c (0 when one is not fusable); search mode: = the largest value
                 those rows allow (savings only lower T, and equal-T fusion variants would fill the pool)
@@ -34,9 +43,8 @@ engine busy sums); search.py re-ranks its pool by S1.
                 for every reader c, 0 for a case output; writes / hbm.peak), a launch per consumer task for every
                 edge of a spanning forest of the fused edges (l <= f; sum of l over the edges inside a vertex set S
                 <= |S| - 1 on the 2-cores of the candidate graph: S1 saves (kernel size - 1) launches)
-  T             F[o, d] >= S[o, d] + o's busy on d - its savings on d; T >= F[o, d]; T >= every device's
-                compute-stream sum (options + NCCL + folds - savings) and copy-engine sum (CE).  Times in
-                microseconds (US).
+  T             T >= F_o; T >= every device's compute-stream sum (options + NCCL + folds - savings) and copy-engine
+                sum (CE).  Times in microseconds (US).
   objective     fixed mode (T3): T, then the savings; search mode: T + EPS x the chosen transfers' busy seconds (a
                 secondary term: among equal T, less traffic).  Pool: PoolIgnore on every variable but the op options
                 and G' (Gurobi still lists solutions equal in all the others: NOTES_search.md section 10)
@@ -79,16 +87,15 @@ class MILP:
         for w, ks in S.placements.items():
             m.addConstr(gp.quicksum(self.z[w, k] for k in range(len(ks))) == self.mat.get(w, 1), name=f"place[{w}]")
         self._transfers(S)
-        self.Sv = {(op, d): m.addVar(name=f"S[{op},{d}]") for op in ops for d in devs}
-        self.Fv = {(op, d): m.addVar(name=f"F[{op},{d}]") for op in ops for d in devs}
+        self.Sv = {op: m.addVar(name=f"S[{op}]") for op in ops}
+        self.Fv = {op: m.addVar(name=f"F[{op}]") for op in ops}
         self.T = m.addVar(name="T")
         self.sav = {(op, d): gp.LinExpr() for op in ops for d in devs}
         self._fusion(S, fused)
-        self.gates = {}
         for op in ops:
             for d in devs:
-                m.addConstr(self.Fv[op, d] >= self.Sv[op, d] + self.dur(op, d), name=f"dur[{op},{d}]")
-                m.addConstr(self.T >= self.Fv[op, d])
+                m.addConstr(self.Fv[op] >= self.Sv[op] + self.dur(op, d), name=f"dur[{op},{d}]")
+            m.addConstr(self.T >= self.Fv[op])
         self._precedence(S)
         self._stream(S)
         self.engine = {}
@@ -118,11 +125,15 @@ class MILP:
     def dur(self, op, d):
         return self.busy(op, d) - self.sav[op, d]
 
-    def task(self, op, d, which):
-        """op's first (0) or last (-1) task's time on d, of the chosen option, less op's fusion savings on d (all of
-        them may fall in that task)"""
-        return gp.quicksum(self.x[op, r] * o.task(d, which) * US
-                           for r, o in enumerate(self.space.options[op])) - self.sav[op, d]
+    def task(self, op, which):
+        """op's first (0) or last (-1) task: the chosen option's shortest over devices, less its largest possible
+        fusion saving on that device (linear in x)"""
+        return gp.quicksum(self.x[op, r] * min(max(o.task(d, which) * US - self.smax[op, r, d], 0.0)
+                                               for d in range(self.world) if o.tasks[d])
+                           for r, o in enumerate(self.space.options[op]))
+
+    def maxdur(self, op):
+        return max((o.dur(d) * US for o in self.space.options[op] for d in range(self.world)), default=0.0)
 
     # ---- G'
     def _gprime(self, cs, use):
@@ -191,116 +202,71 @@ class MILP:
         return [j for j in self.space.need[t] if (t, c, j) in self.X]
 
     # ---- time
-    def both(self, p, c):
-        """1 when both ops are used (a binary, or the constant 1)"""
-        a, b = self.use[p], self.use[c]
-        if isinstance(a, int) or isinstance(b, int):
-            return b if isinstance(a, int) else a
-        if (p, c) not in self.gates:
-            v = self.gates[p, c] = self.m.addVar(vtype=GRB.BINARY)
-            self.m.addConstr(v <= a)
-            self.m.addConstr(v <= b)
-            self.m.addConstr(v >= a + b - 1)
-        return self.gates[p, c]
-
-    def gate(self, t, p, c, pairs, hold):
-        """1 when the chosen pair of edge (t, p, c) is among `hold` (of `pairs`): None (never), both(p, c), or a binary
-        equal to the sum of their w"""
-        if not hold:
-            return None
-        if len(hold) == len(pairs):
-            return self.both(p, c) if c != t else self.use[p]
-        key = (t, p, c, frozenset(hold))
-        if key not in self.gates:
-            v = self.gates[key] = self.m.addVar(vtype=GRB.BINARY)
-            self.m.addConstr(v == gp.quicksum(self.w[t, c, i, j] for i, j in hold))
-        return self.gates[key]
-
-    def when(self, gate, expr, value=1):
-        """the row expr >= 0, under gate == value"""
-        if gate is None:
-            return
-        if isinstance(gate, int):
-            if gate == value:
-                self.m.addConstr(expr >= 0)
-        else:
-            self.m.addConstr((gate == value) >> (expr >= 0))
-
     def pairs(self, t, p, c):
         """the (producer class of p, need class of c) pairs of edge (t, p, c)"""
         S = self.space
         return [(i, j) for i, srcs in S.prod[t].items() if srcs[0][1] == p for j in self.needs_of(t, c)]
 
-    def lag(self, t, c, hold, field, key):
-        return gp.quicksum(getattr(self.space.pairs[t, i, j], field)[key] * US * self.w[t, c, i, j] for i, j in hold)
+    def edge(self, t, p, c):
+        """(the overlap of edge (t, p, c): a linear expression in w, the blocking lag, first-task lag and tail lag
+        expressions, M_e)"""
+        S, ps = self.space, self.pairs(t, p, c)
+        lags = {(i, j): _lags(S.pairs[t, i, j], _readers(j, self.world)) for i, j in ps}
+        w = {(i, j): self.w[t, c, i, j] for i, j in ps}
+
+        def total(n):
+            return gp.quicksum(w[k] * US * (lag[n] or 0.0) for k, lag in lags.items())
+        overlap = gp.quicksum(w[k] for k, (last, _, _) in lags.items() if last is None)
+        big = max([0.0] + [US * (v or 0.0) for lag in lags.values() for v in lag])
+        return overlap, total(0), total(1), total(2), self.maxdur(p) + self.maxdur(c) + big
 
     def _precedence(self, S):
-        cs = S.case
-        self.tails = []                     # (gate, p, c, e, d, pairs) of the rows F[c, d] >= F[p, e] + lag + last
+        cs, m = S.case, self.m
+        self.overlaps = {}                  # (t, p, c) -> (overlap expression, last-task expression of c)
         for t in S.prod:
             for c in S.readers(t) + ([t] if t in cs.outputs else []):       # t itself: the case output contract
                 for p in {srcs[0][1] if srcs[0][0] == "op" else None for srcs in S.prod[t].values()}:
-                    self._edge(t, p, c)
-
-    def _edge(self, t, p, c):
-        """the precedence rows of edge (t, p, c): producer device e, reader device d"""
-        S = self.space
-        start = (lambda d: self.T) if c == t else (lambda d: self.Sv[c, d])
-        if p is None:                                       # a case input or a weight: there at time 0
-            ps = [(i, j) for i, srcs in S.prod[t].items() if srcs[0][0] != "op" for j in self.needs_of(t, c)]
-            for e, d in {k for i, j in ps for k in S.pairs[t, i, j].after_last}:
-                hold = [(i, j) for i, j in ps if (e, d) in S.pairs[t, i, j].after_last]
-                self.m.addConstr(start(d) >= self.lag(t, c, hold, "after_last", (e, d)))
-            return
-        ps = self.pairs(t, p, c)
-        for e, d in {k for i, j in ps for k in S.pairs[t, i, j].after_last}:
-            hold = [(i, j) for i, j in ps if (e, d) in S.pairs[t, i, j].after_last]
-            self.when(self.gate(t, p, c, ps, hold),
-                      start(d) - self.Fv[p, e] - self.lag(t, c, hold, "after_last", (e, d)))
-        if c == t:
-            return
-        waits = {(i, j): {d for _, d in S.pairs[t, i, j].after_last} for i, j in ps}
-        for e, d in {k for i, j in ps for k in S.pairs[t, i, j].after_first}:
-            hold = [(i, j) for i, j in ps if (e, d) in S.pairs[t, i, j].after_first and d not in waits[i, j]]
-            self.when(self.gate(t, p, c, ps, hold),
-                      start(d) - self.Sv[p, e] - self.task(p, e, 0) - self.lag(t, c, hold, "after_first", (e, d)))
-        for e, d in {k for i, j in ps for k in S.pairs[t, i, j].tail}:
-            hold = [(i, j) for i, j in ps if (e, d) in S.pairs[t, i, j].tail]
-            g = self.gate(t, p, c, ps, hold)
-            self.when(g, self.Fv[c, d] - self.Fv[p, e] - self.lag(t, c, hold, "tail", (e, d)) - self.task(c, d, -1))
-            if g is not None:
-                self.tails.append((g, p, c, e, d, hold))
+                    if p is None:                           # a case input or a weight: there at time 0
+                        ps = [(i, j) for i, srcs in S.prod[t].items() if srcs[0][0] != "op"
+                              for j in self.needs_of(t, c)]
+                        m.addConstr(self.Sv[c] >= gp.quicksum(
+                            self.w[t, c, i, j] * US * min((S.pairs[t, i, j].after_last.get((d, d), 0.0)
+                                                           for d in _readers(j, self.world)), default=0.0)
+                            for i, j in ps))
+                    elif c == t:
+                        m.addConstr(self.T >= self.Fv[p] + gp.quicksum(
+                            self.y[t, i, j] * US * max((v for (e, _), v in S.pairs[t, i, j].after_last.items()
+                                                        if e in S.pairs[t, i, j].latest), default=0.0)
+                            for i, j in self.pairs(t, p, c)))
+                    else:
+                        overlap, last, first, tail, M = self.edge(t, p, c)
+                        unused = (1 - self.use[p]) + (1 - self.use[c])
+                        m.addConstr(self.Sv[c] >= self.Fv[p] + last - M * (overlap + unused), name=f"block[{t},{c}]")
+                        m.addConstr(self.Sv[c] >= self.Sv[p] + self.task(p, 0) + first)
+                        m.addConstr(self.Fv[c] >= self.Fv[p] + tail + self.task(c, -1))
+                        self.overlaps[t, p, c] = (overlap, self.task(c, -1))
 
     def _stream(self, S):
-        """the compute stream of every device, ops in the lowering's order (module docstring)"""
+        """the compute stream, ops in the lowering's order (module docstring)"""
         m, ops = self.m, list(S.case.ops)
+        self.streams = {}                   # (a, b) -> the overlap binary of a pair joined by several edges
         for a, b in zip(ops, ops[1:]):
-            edges = [t for t in dict.fromkeys(S.g.op_by_name(b).inputs) if t in S.prod and
-                     any(srcs[0][1] == a for srcs in S.prod[t].values())]
-            for d in range(self.world):
-                inflow = gp.quicksum(S.pairs[t, i, j].busy.get(("compute", d), 0.0) * US * self.w[t, b, i, j]
-                                     for t in edges for i, j in self.pairs(t, a, b))
-                hard = self.Sv[b, d] - self.Fv[a, d] - inflow
-                inter = [self.gate(t, a, b, self.pairs(t, a, b), [(i, j) for i, j in self.pairs(t, a, b)
-                                                                    if S.pairs[t, i, j].inter[d]]) for t in edges]
-                inter = [g for g in inter if g is not None]
-                if not inter:
-                    m.addConstr(hard >= 0, name=f"stream[{a},{b},{d}]")
-                    continue
-                g = inter[0] if len(inter) == 1 else self._any(inter)
-                self.when(g, hard, value=0)
+            edges = [t for t in dict.fromkeys(S.g.op_by_name(b).inputs) if (t, a, b) in self.overlaps]
+            inflow = {d: gp.quicksum(S.pairs[t, i, j].busy.get(("compute", d), 0.0) * US * self.w[t, b, i, j]
+                                     for t in edges for i, j in self.pairs(t, a, b)) for d in range(self.world)}
+            big = max([0.0] + [s * US for t in edges for i, j in self.pairs(t, a, b)
+                               for (eng, _), s in S.pairs[t, i, j].busy.items() if eng == "compute"])
+            M = max([self.edge(t, a, b)[-1] for t in edges], default=0.0) + big
+            if len(edges) > 1:
+                overlap = self.streams[a, b] = m.addVar(vtype=GRB.BINARY, name=f"overlap[{a},{b}]")
                 for t in edges:
-                    both = [(i, j) for i, j in self.pairs(t, a, b) if S.pairs[t, i, j].inter[d] and
-                            (d, d) in S.pairs[t, i, j].tail]
-                    self.when(self.gate(t, a, b, self.pairs(t, a, b), both),
-                              self.Fv[b, d] - self.Sv[a, d] - self.dur(a, d) - self.dur(b, d) - inflow)
-
-    def _any(self, gates):
-        v = self.m.addVar(vtype=GRB.BINARY)
-        for g in gates:
-            self.m.addConstr(v >= g)
-        self.m.addConstr(v <= gp.quicksum(gates))
-        return v
+                    m.addConstr(overlap >= self.overlaps[t, a, b][0])
+                m.addConstr(overlap <= gp.quicksum(self.overlaps[t, a, b][0] for t in edges))
+            else:
+                overlap = self.overlaps[edges[0], a, b][0] if edges else 0
+            for d in range(self.world):
+                m.addConstr(self.Sv[b] >= self.Fv[a] + inflow[d] - M * overlap, name=f"stream[{a},{b},{d}]")
+                m.addConstr(self.Fv[b] >= self.Sv[a] + self.dur(a, d) + self.dur(b, d) + inflow[d])
 
     # ---- fusion
     def _fusion(self, S, fused):
@@ -340,6 +306,15 @@ class MILP:
             for c in S.readers(t):
                 m.addConstr(v <= (f[t, p, c] if (t, p, c) in f else 0) + 1 - self.use[c])
         self.saving = {}                # ("read" | "launch", edge, d) / ("write", (t, p), d) -> variable
+        self.smax = defaultdict(float)  # (op, option, d) -> its largest possible saving there (US)
+        for t, p, c in cand:
+            for r, o in enumerate(S.options[c]):
+                for d in range(self.world):
+                    self.smax[c, r, d] += o.reads[t][d] / hbm + o.tasks[d] * launch
+        for t, p in {(t, p) for t, p, _ in cand}:
+            for r, o in enumerate(S.options[p]):
+                for d in range(self.world):
+                    self.smax[p, r, d] += o.writes[t][d] / hbm
         for d in range(self.world):
             for e in cand:
                 t, p, c = e
@@ -359,7 +334,7 @@ class MILP:
                 self.sav[p, d] += sw
 
     # ---- solutions
-    def solve(self, limit, pool=0, log=""):
+    def solve(self, limit, pool=0, log="", callback=None):
         m = self.m
         m.Params.TimeLimit = limit
         m.Params.LogFile = log
@@ -371,7 +346,7 @@ class MILP:
             for v in m.getVars():
                 if v.index not in keep:
                     v.PoolIgnore = 1            # pool solutions differ in op options or G', not in what follows
-        m.optimize()
+        m.optimize(callback)
         return m.SolCount
 
     def program(self, k=None):
@@ -389,6 +364,22 @@ class MILP:
         params = [(w, S.placements[w][k_]) for (w, k_), v in self.z.items()
                   if val(v) > 0.5 and S.placements[w][k_] is not None]
         return Program(tuple(fams), tuple(params), choice=tuple(sorted(choice.items())))
+
+
+def _readers(j, world):
+    """the devices a need class's reader runs tasks on"""
+    return [d for d in range(world) if any(slot[d] is not None for slot in j[1])] if j[0] != CONTRACT else []
+
+
+def _lags(pr, readers):
+    """(blocking lag or None, first-task lag, tail lag) of a pair, op-level (module docstring)"""
+    def per_reader(gaps, src=None):
+        return {d: max(v for (e2, d2), v in gaps.items() if d2 == d and (src is None or e2 in src))
+                for e, d in gaps if src is None or e in src}
+    last, first = per_reader(pr.after_last, pr.latest), per_reader(pr.after_first)
+    blocking = bool(readers) and all(d in last for d in readers)
+    return (min(last[d] for d in readers) if blocking else None, min(first.values(), default=0.0),
+            max((v for (e, _), v in pr.tail.items() if e in pr.latest), default=0.0))
 
 
 def candidates(S):

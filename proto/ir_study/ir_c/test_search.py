@@ -4,8 +4,8 @@ lowered plan:
   - every op's compute seconds per device, the fusion savings per device, every class's transfer and fold seconds per
     (engine, device), and every device's compute-stream and copy-engine sums equal S1's;
   - the MILP objective is <= S1's makespan (the relaxation's lower bound);
-  - every edge satisfies F[c, d] >= F[p, e] + the reader's last task on d in the solution, where the reader's last
-    task on d waits for the producer's last on e;
+  - every interleaved edge (its chosen pair not blocking) satisfies F_c >= F_p + the reader's last task in the
+    solution;
   - a fused program lowers to a kernel graph S1 can schedule (S1 raises on a cycle).
 Programs: every evaluation program of experts.py that lowers on C2 flat (catalog families with their knobs, Mercury,
 the programs outside the catalog; kernel own, carry is off); four of them again with the fusion a search-mode MILP over
@@ -15,7 +15,7 @@ Exactness, per class, holds for the evaluation programs when the readers a class
 no box moved for two readers at one step; such classes are listed, their terms and the engine sums of the devices they
 touch not compared: the pairwise model differs from the lowering there (a later reader reuses what an earlier one
 fetched: Builder.fetch; relays forward per reader and S1 prices same-step moves of one class as one group).  Random
-programs: the compute, savings, bound and tail asserts only; their transfer terms are reported, not compared (S1
+programs: the compute, savings, bound and interleave asserts only; their transfer terms are reported, not compared (S1
 groups a class's moves by plan step, and a relay forwards at its reader's dataflow step on each device, which the other
 edges of the full plan shift: e.g. random seed=0, E_000032, one device a step early splits a rotation in two).
 """
@@ -166,13 +166,12 @@ def compare(env, label, prog, choose_fusion, strict):
             assert e.getValue() / US == pytest.approx(rep.busy[d][eng], rel=REL), f"engine {eng} on {d}"
     T = mi.T.X / US
     assert T <= rep.makespan * (1 + REL), f"{label}: MILP {T} > S1 {rep.makespan}"
-    tails = [(p, c, e, d) for g, p, c, e, d, _ in mi.tails if (g if isinstance(g, int) else g.X) > 0.5]
-    for p, c, e, d in tails:
-        last = mi.task(c, d, -1).getValue() / US
-        assert mi.Fv[c, d].X / US >= mi.Fv[p, e].X / US + last * (1 - REL), f"{p} on {e} -> {c} on {d}"
+    tails = [(p, c, last) for (t, p, c), (overlap, last) in mi.overlaps.items() if overlap.getValue() > 0.5]
+    for p, c, last in tails:
+        assert mi.Fv[c].X >= (mi.Fv[p].X + last.getValue()) * (1 - REL), f"interleaved {p} -> {c}"
     fused = sum(f.X > 0.5 for f in mi.f.values())
     print(f"\nT3 {label}: MILP {T * 1e3:.3f} ms, S1 {rep.makespan * 1e3:.3f} ms, ratio {T / rep.makespan:.3f}, fused "
-          f"edges {fused}, tail rows {len(tails)}, classes whose transfer "
+          f"edges {fused}, interleaved edges {len(tails)}, classes whose transfer "
           f"terms are {'reported' if strict else 'all reported (random program)'}, MILP - S1 per (engine, device) "
           f"where they differ: "
           + ("; ".join(f"{t} max {max(v) * 1e6:+.1f} us, min {min(v) * 1e6:+.1f} us" for t, v in sorted(diffs.items()))

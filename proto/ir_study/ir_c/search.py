@@ -24,10 +24,13 @@ from __future__ import annotations
 import json
 import os
 import random
+import re
 import sys
 import time
 from collections import defaultdict
 from dataclasses import asdict, replace
+
+from gurobipy import GRB
 
 from autokernel.mesh.ir import Illegal, Mesh
 from autokernel.price.machine import load
@@ -203,8 +206,15 @@ def run(cs, mesh, out_dir, space, limit):
     mi.m.update()
     t_build = time.time() - t0
     t0 = time.time()
-    n = mi.solve(limit, pool=POOL, log=os.path.join(out_dir, f"{tag}_gurobi.log"))
+    log = os.path.join(out_dir, f"{tag}_gurobi.log")
+    callback, events = tracker()
+    n = mi.solve(limit, pool=POOL, log=log, callback=callback)
     t_solve = time.time() - t0
+    root = re.search(r"Root relaxation: objective ([-+0-9.eE]+)", open(log).read())
+    found = min((t for t, obj in events["found"] if obj <= mi.m.ObjVal * (1 + 1e-9)), default=None)
+    solver = dict(root_relaxation=float(root.group(1)) / US if root else None, nodes=mi.m.NodeCount,
+                  simplex_iterations=mi.m.IterCount, runtime=mi.m.Runtime, optimum_found=found,
+                  optimum_proved=events["proved"], pool_seconds=mi.m.Runtime - (events["proved"] or mi.m.Runtime))
     best, pool, options = {}, [], set()
     for k in range(n):
         prog = mi.program(k)
@@ -237,11 +247,11 @@ def run(cs, mesh, out_dir, space, limit):
                   pairs=len(sp.pairs),
                   counts=dict(x=len(mi.x), need=sum(len(v) for v in sp.need.values()), y=len(mi.y), f=len(mi.f),
                               w=len({id(v) for v in mi.w.values()} - {id(v) for v in mi.y.values()}),
-                              gates=len(mi.gates)),
+                              overlap_binaries=len(mi.streams)),
                   variables=mi.m.NumVars, binaries=mi.m.NumBinVars, rows=mi.m.NumConstrs,
                   general_constraints=mi.m.NumGenConstrs, seconds=dict(price=t_price, options=sp.option_seconds,
                                                                        pairs=sp.pair_seconds, build=t_build,
-                                                                       solve=t_solve),
+                                                                       solve=t_solve), solver=solver,
                   status=mi.m.Status, objective=mi.m.ObjVal / US, bound=mi.m.ObjBound / US, gap=mi.m.MIPGap,
                   T=mi.T.X / US,
                   pool=len(pool), pool_objectives=[min(pool), max(pool)], pool_options=len(options),
@@ -254,14 +264,30 @@ def run(cs, mesh, out_dir, space, limit):
     return result
 
 
+def tracker():
+    """(a Gurobi callback, its record): when each solution is found (runtime, objective) and when the bound first
+    closes the gap to Gurobi's default MIPGap (1e-4): the optimum proved, the pool still filling"""
+    events = dict(found=[], proved=None)
+
+    def cb(model, where):
+        if where == GRB.Callback.MIPSOL:
+            events["found"].append((model.cbGet(GRB.Callback.RUNTIME), model.cbGet(GRB.Callback.MIPSOL_OBJ)))
+        elif where == GRB.Callback.MIP and events["proved"] is None:
+            best, bound = model.cbGet(GRB.Callback.MIP_OBJBST), model.cbGet(GRB.Callback.MIP_OBJBND)
+            if best < GRB.INFINITY and best - bound <= 1e-4 * abs(best):
+                events["proved"] = model.cbGet(GRB.Callback.RUNTIME)
+    return cb, events
+
+
 def table(res):
     lines = [f"{res['case']} {dict(res['mesh'])} space={res['space']}: {sum(res['options_before'].values())} options "
              f"({sum(res['options_after'].values())} after dominance), {res['pairs']} pairs, {res['counts']}, "
              f"{res['variables']} "
              f"variables ({res['binaries']} binary), {res['rows']} rows + {res['general_constraints']} indicators; "
              f"price {res['seconds']['price']:.1f} s, build {res['seconds']['build']:.1f} s, solve "
-             f"{res['seconds']['solve']:.1f} s, status {res['status']}, T {res['T'] * 1e3:.3f} ms, objective (T + "
-             f"EPS traffic) {res['objective'] * 1e3:.3f} ms, bound {res['bound'] * 1e3:.3f} ms, gap {res['gap']:.2%}; "
+             f"{res['seconds']['solve']:.1f} s ({res['solver']}), status {res['status']}, T {res['T'] * 1e3:.3f} ms, "
+             f"objective (T + EPS traffic) {res['objective'] * 1e3:.3f} ms, bound {res['bound'] * 1e3:.3f} ms, "
+             f"gap {res['gap']:.2%}; "
              f"pool {res['pool']} (T "
              f"{res['pool_objectives'][0] * 1e3:.3f}-{res['pool_objectives'][1] * 1e3:.3f} ms, {res['pool_options']} "
              f"distinct op-option assignments) -> {res['deduped']} signatures; T4 (small instance check) "

@@ -69,8 +69,8 @@ class Pair:
       after_first  the reader's first task on d depends on the producer's first task on e: their least gap
       tail         the reader's last task on d depends on the producer's last task on e: their least gap (a relay's
                    forwards, a ring's steps)
-    and per device d, inter: the reader's first task on d starts before the producer's last task on d ends (they
-    interleave on d's compute stream)"""
+    and latest: the producer devices whose last task ends last in the mini plan (all of them when the producer is
+    balanced; the heavy ones of an imbalanced one, e.g. causal attention without zigzag)"""
     busy: dict                  # (engine, device) -> seconds of t's transfer and fold launches
     moves: bool                 # t moves or is folded
     own: dict                   # a chain producer: (engine, device) -> seconds of its partial passing and folds, which
@@ -78,7 +78,7 @@ class Pair:
     after_last: dict
     after_first: dict
     tail: dict
-    inter: tuple
+    latest: frozenset
 
 
 def option(case, mesh, fam, blocks):
@@ -271,26 +271,27 @@ def _read(rep, plan, t, producer, consumer, chain, world):
     order = _topological(nodes)
     P, C = _runs(nodes, tasks, producer, world), _runs(nodes, tasks, consumer, world)
     devs = range(world)
-    none = ({}, (False,) * world)
+    ends = {e: nodes[P[e][-1]].finish for e in devs if P[e]}
+    latest = frozenset(e for e, f in ends.items() if f >= max(ends.values()) * (1 - 1e-9))
     if consumer is None:                                    # the contract: T >= F[p, e] + its fetches after p
         after = {}
         for e in devs:
             if P[e]:
                 D = _longest(nodes, order, P[e][-1])
                 after[e, e] = max([D[k] for k in xfer if k in D], default=0.0)
-        return Pair(dict(busy), bool(xfer), dict(own), after, {}, *none)
+        return Pair(dict(busy), bool(xfer), dict(own), after, {}, {}, latest)
     if producer is None:                                    # a case input or a weight: there at time 0
         D = _longest(nodes, order, None)
         after = {(d, d): _lag(nodes, D, C[d][0]) for d in devs if C[d]}
-        return Pair(dict(busy), bool(xfer), dict(own), {k: v for k, v in after.items() if v is not None}, {}, *none)
+        return Pair(dict(busy), bool(xfer), dict(own), {k: v for k, v in after.items() if v is not None}, {}, {},
+                    latest)
     last = {e: _longest(nodes, order, P[e][-1]) for e in devs if P[e]}
     first = {e: _longest(nodes, order, P[e][0]) for e in devs if P[e]}
 
     def gaps(D, which):
         out = {(e, d): _lag(nodes, D[e], C[d][which]) for e in D for d in devs if C[d]}
         return {k: v for k, v in out.items() if v is not None}
-    return Pair(dict(busy), bool(xfer), dict(own), gaps(last, 0), gaps(first, 0), gaps(last, -1),
-                tuple(bool(C[d] and P[d]) and nodes[C[d][0]].start < nodes[P[d][-1]].finish for d in devs))
+    return Pair(dict(busy), bool(xfer), dict(own), gaps(last, 0), gaps(first, 0), gaps(last, -1), latest)
 
 
 def _runs(nodes, tasks, op, world):

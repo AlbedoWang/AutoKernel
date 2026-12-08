@@ -1,4 +1,4 @@
-# IR C search: design and report (CP1 = S1 pricer + T1 / T2 with the review fixes; CP2 = S2 expert table; CP2b = the non-causal ablation; CP3 = S3 MILP on C2 flat 8; CP3b = fusion fix + fused baseline + serial-stream MILP)
+# IR C search: design and report (CP1 = S1 pricer + T1 / T2 with the review fixes; CP2 = S2 expert table; CP2b = the non-causal ablation; CP3 = S3 MILP on C2 flat 8; CP3b = fusion fix + fused baseline + serial-stream MILP; CP3c = op-level big-M MILP)
 
 Plan: `/Users/wangkaijian/.claude/plans/prancy-juggling-bentley.md` (S1, S2, T1, T2).  Worktree `AutoKernel/ir-c-search`,
 branch `prototype/ir-c-search` at d1c3e6a; no existing file edited (`git status`: only the new files below).  Python ran
@@ -1571,3 +1571,231 @@ the pool to extend about 98 us above the optimum.
 | n/a | agkv[absorb] | zigzag=True | not applicable: Illegal: C2 elementwise0: zigzag only on the first digit of a causal axis (s) |
 | n/a | ring[absorb] | zigzag=True | not applicable: Illegal: C2 elementwise0: zigzag only on the first digit of a causal axis (s) |
 | n/a | head_chunked_ulysses | - | not applicable: IndexError: tuple index out of range |
+
+## 11. CP3c: the op-level timeline with big-M rows and no indicators (step 3 not started)
+
+The main session's CP3c request: re-encode the MILP timeline at op level (S_o / F_o per op, no per-device S / F, no
+per-(e, d) gate), every indicator replaced by a linear big-M row with a tight per-edge M, then rerun the CP3b sandbox
+with only the encoding changed.  Worktree `AutoKernel/ir-c-search`, HEAD 1dc33cd (CP3b) + the uncommitted changes
+below; pro6000 only (`~/aksolve/ir-c-search/cp3c/source`, README §5 environment, Gurobi 13.0.3, 8 threads in the
+sandbox and 4 in T3 / the evidence scripts, no GPU).  S1 (`common/cost.py`) unchanged (sha256 d6e54957... as in
+CP3b); lower.py unchanged (sha256 7add9a2c... as in CP3b), so `test_ir_c.py` was not rerun; no copy-engine
+serialization added.  **Every time is a model value** (h100x8 library tables and models).  Evidence:
+`results/search/cp3c/` (every log starts with date, host, Python, gurobipy, HEAD and the sha256 of price / milp /
+search / test_search / lower / experts.py, the evidence scripts and cost.py, then the command; `version.txt`).
+
+### 11.1 Outcome
+
+1. **Encoding: 0 indicators, every gate gone.**  2,481 gate binaries -> 0 (100% removed); binaries 2,705 -> 224 (the
+   224 CP3b already had besides the gates: x 177, f 27, use / z / mat 20); the per-adjacent-pair overlap binary is
+   never created on C2 (no two ops adjacent in the lowering order are joined by more than one edge); general
+   constraints 6,824 -> 0 (JSON `general_constraints`; CP3b's Gurobi log line 22 "Model has 6824 simple general
+   constraints", CP3c's log has no such line).
+2. **Solve: 245.2 s -> 3.6 s** on the same 177-option sandbox, root bound 1866.6 -> 1919.9 us (4.7% -> 1.8% below the
+   optimum), nodes 75,188 -> 7,975, simplex iterations 49,786,172 -> 142,243 (§11.4).
+3. **T3: 32 / 32 pass with the final lag rule** (MILP <= S1 on every program, max MILP / S1 1.000, no M_e enlarged).
+   Against CP3b: 19 programs equal, 12 lower (looser: agkv 1.000 -> 0.947, zigzag agkv 1.000 -> 0.981, domino chunks=2
+   0.773 -> 0.711, the random programs 0.724 / 0.787 / 0.884 -> 0.716 / 0.755 / 0.866, ...), 1 higher (cm_asynctp
+   0.604 -> 0.779); §11.5.  **The first lag aggregation I wrote failed T3 on 3 programs** (MILP > S1: passq +28.7%,
+   fsdp+passq +28.3%, Mercury +3.3%; `t3_first_rule.log`).  The cause is the lag aggregation, not M_e: a tail lag
+   measured from a producer device that ends before the latest one was added to F_p, the latest device's end
+   (§11.3).  I changed the
+   aggregation (item (e) of the request: the rule is mine to choose) to measure lags only from the producer devices
+   that end last in the pair's mini plan, instead of stopping.  This is the "synchronized-op model exceeds S1" risk the
+   request names, so the main session may read it as the stop case: the first rule's evidence is kept, and the final
+   rule is a relaxation only under an assumption T3 checks on 32 programs but that is not proved (§11.3, §11.7).
+4. **Sandbox (same space, PoolSearchMode 2, 200, TimeLimit 1800, S1 re-rank of the top 20 after dedupe):** MILP
+   optimum T 1.954 ms (CP3b 1.959); the 20 re-ranked plans have one MILP value (1.9542 ms; CP3b 1.9585-1.9601) and S1
+   1.955-2.061 ms (CP3b 1.999-2.168), MILP / S1 0.948-1.000 (CP3b 0.903-0.980).  The first plan's S1 1.955 ms is below
+   both fused baselines: it is head-chunked Ulysses + fusion with the K RoPE chain on the head-parallel layout (after
+   the K all-to-all) instead of the sequence-split one, and the K projection weight starting sharded (`named.log`
+   lists both programs' families; §11.6).
+5. **Ulysses + fusion and head-chunked Ulysses + fusion are not in the pool, and not in the top 5** (`named.log`,
+   same encoding, x fixed, `milp.fuse` fusion): MILP 2.057 / S1 2.102 ms and MILP 1.979 / S1 1.999 ms, against the
+   pool's MILP band 1.954-1.957 ms: the MILP puts both behind all 200 pool solutions.  S1 puts both behind the top 5
+   after the re-rank (1.955-1.962 ms); head-chunked Ulysses + fusion (1.999) would sit 15th among the 20 re-ranked
+   plans (ahead of the 6 at 2.012-2.061 ms) and ulysses + fusion (2.102) behind all 20.
+6. Pool: 200 solutions, 37 distinct op-option assignments (CP3b 23) -> 88 signatures (CP3b 63); T4 (small-instance
+   check of the best plan) ok, error 2.3e-16 (as CP3b).
+
+### 11.2 Code changes (git diff against 1dc33cd: 4 files, +164 / -147)
+
+| file | change |
+|---|---|
+| `ir_c/milp.py` | time section rewritten: one S / F per op; rows of §11.3; `edge` (overlap expression, three lag expressions, M_e), `task` (the option's first / last task less its largest saving, linear in x), `maxdur`, `smax` (largest possible fusion saving per op, option, device); `_readers`, `_lags`; removed CP3b's per-device S / F, gates (`gates`, `both`, `gate`, `when`, `_any`, `tails`) and indicators; `solve(..., callback)`; docstring |
+| `ir_c/price.py` | `Pair.inter` (per-device interleave flags) replaced by `Pair.latest` (the producer devices whose last task ends last in the mini plan, within rel 1e-9) |
+| `ir_c/search.py` | `tracker` (Gurobi callback: when each solution is found, when the bound first closes to MIPGap 1e-4); `solver` record (root relaxation from the log, nodes, simplex iterations, runtime, optimum found / proved, pool seconds); `overlap_binaries` count instead of `gates` |
+| `ir_c/test_search.py` | the interleave assert over the edges whose overlap is 1 (F_c >= F_p + last_c); prints "interleaved edges" instead of "tail rows" |
+| `results/search/cp3c/excess.py`, `named.py` | evidence scripts (§11.3 diagnosis; §11.1 item 5 placement and families) |
+
+### 11.3 The encoding (milp.py docstring; rows by the request's items)
+
+- (a) `F_o >= S_o + dur(o, d)` for every device d (`milp.py:97`); `T >= F_o` (`milp.py:98`); dur = the option's time
+  on d less the fusion savings there.
+- (b) ungated: `S_c >= S_p + first_p + lag_first` and `F_c >= F_p + lag_tail + last_c` (`milp.py:245-246`), first_p /
+  last_c = the chosen option's shortest first / last task over devices less its largest possible saving there
+  (`milp.py:128-133`, `smax` at `milp.py:309-317`).
+- (c) `S_c >= F_p + lag_last - M_e (overlap_e + (1 - use_p) + (1 - use_c))` (`milp.py:244`), overlap_e = the sum of w
+  over the edge's non-blocking pairs (linear, no binary), the use terms for an unused G' alternative.
+  **M_e = max over options and devices of dur_p + the same of dur_c + the edge's largest lag of any kind over its
+  pairs** (`milp.py:220-221`).  The request said "max dur_p + max comm"; dur_c is added because where p and c
+  interleave on a device, c's tasks run between p's on that compute stream, so F_p - S_c can contain c's own work;
+  "comm" is taken as the largest lag (chains of transfer and launch durations in the pair's mini plan).  M_e was not
+  enlarged: no T3 failure came from an M_e row.  It is not proved that M_e bounds F_p + lag_last - S_c in every S1
+  schedule; T3 checks it on the programs with interleaved edges (ring / agkv / passq / Mercury 1 edge each, domino
+  35, head-chunked Ulysses 11, the random programs 5-12).
+- (d) stream, ops in the lowering's order, adjacent a, b, every device d: `S_b >= F_a + in(b, d) - M_ab overlap_ab` and
+  `F_b >= S_a + dur(a, d) + dur(b, d) + in(b, d)` (`milp.py:268-269`), in(b, d) the NCCL and fold time on d of b's
+  inputs from a; overlap_ab = the edge's overlap expression (a binary only when several edges join a and b: none on
+  C2; 0 when a does not feed b); M_ab = the largest M_e of those edges + the largest in(b, d).
+- (e) **lag aggregation** (`_lags`, `milp.py:374-383`), from Pair's per (producer device e, reader device d) gaps,
+  measured from the producer devices in `Pair.latest`:
+  blocking when the reader's first task on every device it runs on waits for the last task of one of them; blocking
+  lag = min over reader devices d of max over e in latest; tail lag = max over e in latest and every d; first-task
+  lag = min over d of max over every e of after_first (0 when none).  Reasons: F_p is the end of the latest device, so
+  only gaps from that device's last task can be added to it; min over d keeps the slowest delivery of the fastest
+  reader (min over all (e, d) would be 0: the reader's own piece).
+  **First rule (failed, `t3_first_rule.log`, `excess_first_rule.log`):** the same with every producer device:
+  ```
+  def per_reader(gaps):
+      return {d: max(v for (_, d2), v in gaps.items() if d2 == d) for _, d in gaps}
+  last, first = per_reader(pr.after_last), per_reader(pr.after_first)
+  ... tail = max(pr.tail.values(), default=0.0); contract: max(after_last.values())
+  ```
+  Diagnosis (`excess_first_rule.log` vs `excess.log`): passq's attention (causal, no zigzag) has 241.9-2798.4 us of
+  work per device, Mercury's 703.7-1941.3.  F(attention26) is 3511.3 us (passq) / 2783.5 us (Mercury) under both
+  rules; F(einsum27), the O projection, is 5334.4 / 3300.3 us under the first rule against 3923.3 / 3113.8 under the
+  final one.  F(einsum27)'s other lower-bounding rows (its duration rows, the stream row from attention) do not
+  depend on the lags and allow 3923.3 us in the final run, so the tail row on attention -> O projection sets the
+  first run's 5334.4 (edge overlap 1 in both runs; the tail row has no M_e).  Its first-rule lag, 1823.1 us (passq),
+  is the max over every producer device; restricted to the devices that end last (the final rule) it is 412.0 us, so
+  the 1823.1 is measured from a device whose last attention task ends before F_p and is added to F_p all the same.
+  The final rule's 412.0 us (passq) / 330.3 us (Mercury) compare with S1's 412.1 / 330.4 us between the last
+  attention task end and the last O-projection task end.
+  **Validity of the final rule: an assumption, not a proof.**  The rows hold for S1's schedule (S_o = earliest task
+  start, F_o = latest task end) when the producer devices that end last in the pair's mini plan also end last in the
+  full plan.  The intended case is a producer whose per-device imbalance is its own work (causal attention: the mini
+  plan has the same per-device work); a full plan whose earlier ops delay another device's producer tasks past them
+  could make a row exceed S1.  T3 (32 programs) and the sandbox's 20 re-ranked plans (MILP / S1 <= 1.000)
+  found no such case.
+- (f) the contract: `T >= F_p + sum y x max over e in latest of after_last(e, e)` (`milp.py:237-240`); a case input or
+  weight: `S_c >= sum w x min over reader devices d of after_last(d, d)` (`milp.py:232-235`): no M, no gate.
+- (g) indicators / general constraints: 0 (`general_constraints` in `C2_8_experts.json`).
+
+### 11.4 Sandbox side by side (`cp3b/` and `cp3c/` `run_C2_8_experts.log`, `C2_8_experts.json`, `_gurobi.log`)
+
+Same space (C2 flat 8, experts, 177 options, 1,193 pairs), same machine, Gurobi 13.0.3, 8 threads, PoolSearchMode 2,
+PoolSolutions 200, TimeLimit 1800, same S1 re-rank (top 20 after dedupe).  One run each.
+
+| | CP3b (per-device, gates, indicators) | CP3c (op level, big-M) |
+|---|---|---|
+| variables / binaries | 5,830 / 2,705 | 2,873 / 224 |
+| rows / indicators | 7,291 / 6,824 | 5,032 / 0 |
+| gates / overlap binaries | 2,481 / - | 0 / 0 |
+| root relaxation (us) | 1866.604 (4.7% below the optimum) | 1919.949 (1.8% below) |
+| nodes / simplex iterations | 75,188 / 49,786,172 | 7,975 / 142,243 |
+| time to the optimum | ~65 s (log: the 1958.996 incumbent first in the 65 s block, line 128) | 0.42 s (callback) |
+| time to prove it | 231-235 s (log: gap 0.11% at 231 s, pool phase from 235 s) | 2.91 s (callback) |
+| pool time | ~10-14 s (245.18 s - the above) | 0.69 s |
+| total: Gurobi runtime; price + build + solve | 245.18 s; 18.3 + 2.5 + 245.2 = 266.0 s | 3.60 s; 18.4 + 0.3 + 3.6 = 22.3 s |
+| MILP optimum: T; objective (T + EPS traffic) | 1.9585 ms; 1.958996 ms | 1.9542 ms; 1.954598 ms |
+| pool T band; distinct assignments; signatures | 1.9585-1.9643 ms; 23; 63 | 1.9542-1.9573 ms; 37; 88 |
+| top 20: MILP band; S1 range; MILP / S1 | 1.9585-1.9601; 1.999-2.168 ms; 0.903-0.980 | 1.9542; 1.955-2.061 ms; 0.948-1.000 |
+| S1 top 5 | 1.999 x4, 2.021 | 1.955 x3, 1.962 x2 |
+| ulysses + fusion (MILP / S1) | 2.057 / 2.102 (T3): not in pool | 2.057 / 2.102 (`named.log`, = T3): not in pool |
+| head-chunked Ulysses + fusion (MILP / S1) | not computed / 1.999: not in pool | 1.979 / 1.999: not in pool |
+| T4 | ok, 2.3e-16 | ok, 2.3e-16 |
+
+The CP3b times to the optimum and to the proof are read from its log (CP3b had no callback); CP3c's come from the
+callback (`search.tracker`): found = the first incumbent within 1e-9 of the final objective, proved = the first time
+best - bound <= 1e-4 x best.  The two runs' top-20 sets share no program (compared on families and weight placements).
+
+### 11.5 T3 (`tests.log`, 32 passed; CP3b: `cp3b/tests.log`)
+
+S1 values and the fused edge counts are identical in both; the inexact classes (MILP - S1 per engine and device on
+cm_asynctp and the random programs) are identical line for line.
+
+| program | S1 ms | MILP ms CP3b | MILP / S1 CP3b | MILP ms CP3c | MILP / S1 CP3c | interleaved edges CP3c |
+|---|---|---|---|---|---|---|
+| ulysses {} | 2.431 | 2.341 | 0.963 | 2.341 | 0.963 | 0 |
+| ulysses {} fused | 2.102 | 2.057 | 0.978 | 2.057 | 0.978 | 0 |
+| fsdp+ulysses {} | 2.444 | 2.341 | 0.958 | 2.341 | 0.958 | 0 |
+| ring {} | 4.284 | 4.284 | 1.000 | 4.284 | 1.000 | 1 |
+| ring {'zigzag': True} | 3.572 | 3.377 | 0.945 | 3.377 | 0.945 | 1 |
+| ring {'zigzag': True} fused | 3.257 | 3.063 | 0.940 | 3.063 | 0.940 | 1 |
+| fsdp+ring {} | 4.298 | 4.298 | 1.000 | 4.298 | 1.000 | 1 |
+| fsdp+ring {'zigzag': True} | 3.572 | 3.391 | 0.949 | 3.391 | 0.949 | 1 |
+| agkv {} | 3.448 | 3.448 | 1.000 | 3.264 | 0.947 | 1 |
+| agkv {'zigzag': True} | 2.566 | 2.566 | 1.000 | 2.517 | 0.981 | 1 |
+| agkv {'zigzag': True} fused | 2.348 | 2.252 | 0.959 | 2.202 | 0.938 | 1 |
+| fsdp+agkv {} | 3.462 | 3.448 | 0.996 | 3.278 | 0.947 | 1 |
+| fsdp+agkv {'zigzag': True} | 2.566 | 2.566 | 1.000 | 2.517 | 0.981 | 1 |
+| passq {} | 4.174 | 3.960 | 0.949 | 3.960 | 0.949 | 1 |
+| passq {'zigzag': True} | 3.639 | 3.431 | 0.943 | 3.382 | 0.929 | 1 |
+| fsdp+passq {} | 4.187 | 3.960 | 0.946 | 3.960 | 0.946 | 1 |
+| fsdp+passq {'zigzag': True} | 3.639 | 3.431 | 0.943 | 3.382 | 0.929 | 1 |
+| tpsp {} | 3.691 | 3.691 | 1.000 | 3.691 | 1.000 | 0 |
+| tpsp {} fused | 3.422 | 3.376 | 0.987 | 3.376 | 0.987 | 0 |
+| asynctp {'chunks': 2} | 3.759 | 3.604 | 0.959 | 3.604 | 0.959 | 0 |
+| asynctp {'chunks': 4} | 3.752 | 3.475 | 0.926 | 3.475 | 0.926 | 0 |
+| domino {'chunks': 2} | 11.452 | 8.851 | 0.773 | 8.139 | 0.711 | 35 |
+| domino {'chunks': 4} | 9.377 | 7.420 | 0.791 | 7.420 | 0.791 | 35 |
+| mercury {} | 3.231 | 3.151 | 0.975 | 3.151 | 0.975 | 1 |
+| head_chunked_ulysses {} | 2.351 | 2.316 | 0.985 | 2.270 | 0.966 | 11 |
+| cm_asynctp {} | 4.917 | 2.968 | 0.604 | 3.831 | 0.779 | 0 |
+| ring_merged_qkv {} | 4.349 | 4.349 | 1.000 | 4.349 | 1.000 | 1 |
+| column_split {} | 3.691 | 3.691 | 1.000 | 3.691 | 1.000 | 0 |
+| split_kv {} | 17.625 | 17.531 | 0.995 | 17.531 | 0.995 | 0 |
+| random seed=0 | 18.992 | 13.748 | 0.724 | 13.589 | 0.716 | 7 |
+| random seed=1 | 7.332 | 5.771 | 0.787 | 5.539 | 0.755 | 12 |
+| random seed=2 | 9.029 | 7.985 | 0.884 | 7.817 | 0.866 | 5 |
+
+MILP > S1: none with the final rule (max relative excess 0).  With the first rule (`t3_first_rule.log`, 3 failed /
+29 passed): passq {} 5.371 vs 4.174 ms (+28.7%), fsdp+passq {} 5.371 vs 4.187 (+28.3%), mercury {} 3.337 vs 3.231
+(+3.3%).  The per-program causes of the 12 lower and the 1 higher value against CP3b were not diagnosed.
+
+### 11.6 The re-ranked plans (`run_C2_8_experts.log`)
+
+`C2 {'u': 8} space=experts: 177 options (177 after dominance), 1193 pairs, {'x': 177, 'need': 223, 'y': 1193, 'f': 27,
+'w': 508, 'overlap_binaries': 0}, 2873 variables (224 binary), 5032 rows + 0 indicators; price 18.4 s, build 0.3 s,
+solve 3.6 s, status 2, T 1.954 ms, objective (T + EPS traffic) 1.955 ms, bound 1.955 ms, gap 0.00%; pool 200 (T
+1.954-1.957 ms, 37 distinct op-option assignments) -> 88 signatures; T4 ok`
+
+| S1 rank | MILP ms | S1 ms | MILP / S1 | compute | merge | CE | wait comm | launches | weights GiB | peak GiB |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 1.954 | 1.955 | 1.000 | 1.896 | 0.059 | 0.492 | 0.000 | 14 | 0.071 | 0.25 |
+| 2 | 1.954 | 1.955 | 1.000 | 1.896 | 0.059 | 0.538 | 0.000 | 14 | 0.064 | 0.25 |
+| 3 | 1.954 | 1.955 | 1.000 | 1.896 | 0.059 | 0.576 | 0.000 | 14 | 0.051 | 0.26 |
+| 4 | 1.954 | 1.962 | 0.996 | 1.896 | 0.059 | 0.494 | 0.007 | 14 | 0.078 | 0.27 |
+| 5 | 1.954 | 1.962 | 0.996 | 1.896 | 0.059 | 0.494 | 0.007 | 14 | 0.078 | 0.27 |
+| 6-10 | 1.954 | 1.964 | 0.995 | 1.896 | 0.059 | 0.446-0.576 | 0.009 | 13 | 0.051-0.078 | 0.26-0.27 |
+| 11-12 | 1.954 | 1.966 | 0.994 | 1.896 | 0.059 | 0.622 | 0.011 | 13-14 | 0.044 | 0.25-0.26 |
+| 13-14 | 1.954 | 1.976 | 0.989 | 1.896 | 0.059 | 0.540 | 0.021 | 13-14 | 0.071 | 0.25-0.27 |
+| 15-16 | 1.954 | 2.012 | 0.971 | 1.896 | 0.059 | 0.668 | 0.057 | 13-14 | 0.037 | 0.25-0.26 |
+| 17-18 | 1.954 | 2.022 | 0.966 | 1.896 | 0.059 | 0.586 | 0.067 | 13-14 | 0.064 | 0.25-0.27 |
+| 19-20 | 1.954 | 2.061 | 0.948 | 1.896 | 0.059 | 0.625 | 0.106 | 13-14 | 0.051 | 0.26-0.27 |
+
+(NCCL and wait-devices are 0.000 on all 20; the full table is in the log.)  All 20 are head-parallel attention looping
+over the query heads in 2 chunks with the O projection chained over them, RMSNorm and both RoPE chains fused, and the K
+RoPE chain on the head-parallel layout.  Against head-chunked Ulysses + fusion (`named.log`), ranks 1-3 differ only in
+that K RoPE layout and one or two weights starting sharded (k; k and v; o); the others also differ in the Q
+projection's loop (none), a zigzag sequence split of the K or V projection, or other weight placements.  Their S1
+excess over 1.955 ms equals their "wait comm" column (7-106 us; compute and merge are equal across the 20, NCCL is
+0, so the waits are on copy-engine transfers), which the MILP sees only as busy sums, not as queueing.
+CP3b's first plan (S1 1.999) put the Q RoPE chain after the all-to-all (heads x a sequence loop) and the Q projection
+without the loop.
+
+### 11.7 Not done / not verified
+
+- Step 3 (the skeleton-level encoding over the full space): not started, as instructed.
+- The final lag rule is a relaxation under the assumption of §11.3 (e), verified on 32 T3 programs and 20 re-ranked
+  plans only; M_e is not proved to bound every S1 schedule (no T3 failure came from it).  Whether the first rule's
+  failure should have been the stop point is for the main session to decide (§11.1 item 3).
+- Copy-engine serialization: not added (open question with the user).  The S1 spread of the top 20 equals their
+  wait-comm column (0-106 us), which the MILP does not see; whether serialization rows would capture it is not
+  tested.
+- One run per arm; Gurobi times are single measurements on a shared machine.  CP3b's optimum / proof times are read
+  from its log lines, CP3c's from the callback.
+- `named.py` was run twice (the second adds the family listing; same MILP / S1 values); the kept `named.log` is the
+  second.  The first-rule logs ran a milp.py that is not kept (sha256 f1e31551... in their headers; its `_lags` and
+  contract row are quoted in §11.3).

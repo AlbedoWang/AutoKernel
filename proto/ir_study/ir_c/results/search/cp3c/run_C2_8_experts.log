@@ -1,0 +1,139 @@
+date: 2026-12-08T17:48:29+00:00
+host: yuke-team
+python: Python 3.11.14
+gurobipy: (13, 0, 3)
+worktree HEAD: 1dc33cd (prototype/ir-c-search) + uncommitted files below
+sha256:
+b1c3312e1bffa5ab250ffb08aae6832cdd8854eaf24c7600f076098ad915b12e  proto/ir_study/ir_c/price.py
+8efc5c228454acf34ff73bb4ec44e4891e7056557cbeb0e33aff2c9a00456e9a  proto/ir_study/ir_c/milp.py
+c0eb518a29f189d6b5a1c0470522fa1a4bd96be130bb5d9ab63435a1d5d97e57  proto/ir_study/ir_c/search.py
+e03fc8254ebaeeb7aae39b1ee8079efb524c7ea29c29078d7d2063e1a9838171  proto/ir_study/ir_c/test_search.py
+7add9a2c08e6753973f662aaf260f5d3edeb4f9e54f40621badedbd8a9a13f85  proto/ir_study/ir_c/lower.py
+f00600b6331701decbd719b192f32c81cb867cfe38e380db24bbde4429346a25  proto/ir_study/ir_c/experts.py
+4baf9d67379bb3ed14a84c8460e4c6076cbc7ce177b73adf7eb818f7fb86f4f0  proto/ir_study/ir_c/results/search/cp3c/excess.py
+d6e54957ad8a0db3292162fb57297764eb396f3c3f19815f07399a1b4ab3914b  proto/ir_study/common/cost.py
+env: PYTHONPATH=$PWD:$HOME/aksolve/pylib_dit:$HOME/aksolve/pylib_titan:$HOME/aksolve/pylib_tf PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 AK_MACHINE=h100x8 OMP_NUM_THREADS=1 CUDA_VISIBLE_DEVICES=
+command: timeout 3000 /home/kaijian/ak_solve_env/bin/python -P proto/ir_study/ir_c/search.py run C2 0 ../final experts 1800
+----
+Set parameter WLSAccessID
+Set parameter WLSSecret
+Set parameter LicenseID to value 2887054
+Academic license 2887054 - for non-commercial use only - registered to kw___@rice.edu
+Set parameter Threads to value 8
+Set parameter TimeLimit to value 1800
+Set parameter LogFile to value "../final/C2_8_experts_gurobi.log"
+Set parameter PoolSearchMode to value 2
+Set parameter PoolSolutions to value 200
+Gurobi Optimizer version 13.0.3 build v13.0.3rc0 (linux64 - "Ubuntu 24.04.5 LTS")
+
+CPU model: AMD EPYC 9455 48-Core Processor, instruction set [SSE2|AVX|AVX2|AVX512]
+Thread count: 96 physical cores, 192 logical processors, using up to 8 threads
+
+Non-default parameters:
+TimeLimit  1800
+Threads  8
+PoolSolutions  200
+PoolSearchMode  2
+
+Academic license 2887054 - for non-commercial use only - registered to kw___@rice.edu
+Optimize a model with 5032 rows, 2873 columns and 33837 nonzeros (Min)
+Model fingerprint: 0x84a019ff
+Model has 709 linear objective coefficients
+Variable types: 2649 continuous, 224 integer (224 binary)
+Coefficient statistics:
+  Matrix range     [5e-03, 1e+04]
+  Objective range  [7e-03, 2e+00]
+  Bounds range     [1e+00, 1e+00]
+  RHS range        [1e+00, 3e+03]
+
+Presolve removed 1196 rows and 225 columns
+Presolve time: 0.04s
+Presolved: 3836 rows, 2648 columns, 22520 nonzeros
+Variable types: 2426 continuous, 222 integer (222 binary)
+Found heuristic solution: objective 5725.3554098
+Found heuristic solution: objective 3827.5475668
+Found heuristic solution: objective 3181.5603149
+
+Root relaxation: objective 1.919949e+03, 2872 iterations, 0.07 seconds (0.14 work units)
+
+    Nodes    |    Current Node    |     Objective Bounds      |     Work
+ Expl Unexpl |  Obj  Depth IntInf | Incumbent    BestBd   Gap | It/Node Time
+
+     0     0 1919.94904    0   78 3181.56031 1919.94904  39.7%     -    0s
+H    0     0                    3054.8530986 1919.94904  37.2%     -    0s
+H    0     0                    2093.6559377 1919.94904  8.30%     -    0s
+H    0     0                    2073.4275511 1919.94904  7.40%     -    0s
+     0     0 1926.66220    0   64 2073.42755 1926.66220  7.08%     -    0s
+H    0     0                    2025.9495917 1926.67395  4.90%     -    0s
+H    0     0                    2006.1324999 1928.41945  3.87%     -    0s
+     0     0 1928.41945    0   72 2006.13250 1928.41945  3.87%     -    0s
+H    0     0                    1982.0481862 1928.70303  2.69%     -    0s
+     0     0 1928.70303    0   69 1982.04819 1928.70303  2.69%     -    0s
+     0     0 1932.73536    0   78 1982.04819 1932.73536  2.49%     -    0s
+H    0     0                    1958.9958877 1934.82936  1.23%     -    0s
+     0     0 1934.82936    0   70 1958.99589 1934.82936  1.23%     -    0s
+     0     0 1934.82936    0   79 1958.99589 1934.82936  1.23%     -    0s
+     0     0 1941.15788    0   81 1958.99589 1941.15788  0.91%     -    0s
+     0     0 1942.15529    0   83 1958.99589 1942.15529  0.86%     -    0s
+H    0     0                    1958.3223002 1942.15529  0.83%     -    0s
+H    0     0                    1958.2487070 1943.34252  0.76%     -    0s
+     0     0 1943.34252    0   82 1958.24871 1943.34252  0.76%     -    0s
+     0     0 1943.46281    0   83 1958.24871 1943.46281  0.76%     -    0s
+     0     0 1943.46487    0   84 1958.24871 1943.46487  0.75%     -    0s
+H    0     0                    1954.6527290 1944.35090  0.53%     -    0s
+     0     0 1944.35090    0   81 1954.65273 1944.35090  0.53%     -    0s
+H    0     0                    1954.5982084 1944.61622  0.51%     -    0s
+     0     0 1944.61622    0   81 1954.59821 1944.61622  0.51%     -    0s
+     0     0 1944.61622    0   80 1954.59821 1944.61622  0.51%     -    0s
+     0     2 1944.61622    0   80 1954.59821 1944.61622  0.51%     -    0s
+
+Optimal solution found at node 2356 - now completing solution pool...
+
+    Nodes    |    Current Node    |      Pool Obj. Bounds     |     Work
+             |                    |   Worst                   |
+ Expl Unexpl |  Obj  Depth IntInf | Incumbent    BestBd   Gap | It/Node Time
+
+  2356   584 2132.18884   24   25 2295.45235 1954.59821  14.8%  36.1    2s
+
+Cutting planes:
+  Gomory: 2
+  MIR: 3
+  Flow cover: 1
+  RLT: 12
+  BQP: 18
+
+Explored 7975 nodes (142243 simplex iterations) in 3.60 seconds (8.17 work units)
+Thread count was 8 (of 192 available processors)
+
+Solution count 200: 1954.6 1954.6 1954.64 ... 1957.77
+No other solutions better than 1957.77
+
+Optimal solution found (tolerance 1.00e-04)
+Best objective 1.954598208437e+03, best bound 1.954598208437e+03, gap 0.0000%
+
+User-callback calls 19925, time in user-callback 0.01 sec
+C2 {'u': 8} space=experts: 177 options (177 after dominance), 1193 pairs, {'x': 177, 'need': 223, 'y': 1193, 'f': 27, 'w': 508, 'overlap_binaries': 0}, 2873 variables (224 binary), 5032 rows + 0 indicators; price 18.4 s, build 0.3 s, solve 3.6 s ({'root_relaxation': 0.001919949, 'nodes': 7975.0, 'simplex_iterations': 142243.0, 'runtime': 3.5996150970458984, 'optimum_found': 0.4215970039367676, 'optimum_proved': 2.910093069076538, 'pool_seconds': 0.6895220279693604}), status 2, T 1.954 ms, objective (T + EPS traffic) 1.955 ms, bound 1.955 ms, gap 0.00%; pool 200 (T 1.954-1.957 ms, 37 distinct op-option assignments) -> 88 signatures; T4 (small instance check) ok=True error={'E_000037_aa75ce0ac1': 2.2789706800673703e-16}
+
+| S1 rank | MILP ms | S1 ms | MILP / S1 | label | compute | merge | NCCL | CE | wait comm | wait devices | launches | weights GiB | peak GiB |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 1.954 | 1.955 | 1.000 | outside | 1.896 | 0.059 | 0.000 | 0.492 | 0.000 | 0.000 | 14 | 0.071 | 0.25 |
+| 2 | 1.954 | 1.955 | 1.000 | outside | 1.896 | 0.059 | 0.000 | 0.538 | 0.000 | 0.000 | 14 | 0.064 | 0.25 |
+| 3 | 1.954 | 1.955 | 1.000 | outside | 1.896 | 0.059 | 0.000 | 0.576 | 0.000 | 0.000 | 14 | 0.051 | 0.26 |
+| 4 | 1.954 | 1.962 | 0.996 | outside | 1.896 | 0.059 | 0.000 | 0.494 | 0.007 | 0.000 | 14 | 0.078 | 0.27 |
+| 5 | 1.954 | 1.962 | 0.996 | outside | 1.896 | 0.059 | 0.000 | 0.494 | 0.007 | 0.000 | 14 | 0.078 | 0.27 |
+| 6 | 1.954 | 1.964 | 0.995 | outside | 1.896 | 0.059 | 0.000 | 0.446 | 0.009 | 0.000 | 13 | 0.078 | 0.27 |
+| 7 | 1.954 | 1.964 | 0.995 | outside | 1.896 | 0.059 | 0.000 | 0.494 | 0.009 | 0.000 | 13 | 0.078 | 0.26 |
+| 8 | 1.954 | 1.964 | 0.995 | outside | 1.896 | 0.059 | 0.000 | 0.492 | 0.009 | 0.000 | 13 | 0.071 | 0.26 |
+| 9 | 1.954 | 1.964 | 0.995 | outside | 1.896 | 0.059 | 0.000 | 0.538 | 0.009 | 0.000 | 13 | 0.064 | 0.26 |
+| 10 | 1.954 | 1.964 | 0.995 | outside | 1.896 | 0.059 | 0.000 | 0.576 | 0.009 | 0.000 | 13 | 0.051 | 0.27 |
+| 11 | 1.954 | 1.966 | 0.994 | outside | 1.896 | 0.059 | 0.000 | 0.622 | 0.011 | 0.000 | 13 | 0.044 | 0.26 |
+| 12 | 1.954 | 1.966 | 0.994 | outside | 1.896 | 0.059 | 0.000 | 0.622 | 0.011 | 0.000 | 14 | 0.044 | 0.25 |
+| 13 | 1.954 | 1.976 | 0.989 | outside | 1.896 | 0.059 | 0.000 | 0.540 | 0.021 | 0.000 | 13 | 0.071 | 0.25 |
+| 14 | 1.954 | 1.976 | 0.989 | outside | 1.896 | 0.059 | 0.000 | 0.540 | 0.021 | 0.000 | 14 | 0.071 | 0.27 |
+| 15 | 1.954 | 2.012 | 0.971 | outside | 1.896 | 0.059 | 0.000 | 0.668 | 0.057 | 0.000 | 13 | 0.037 | 0.26 |
+| 16 | 1.954 | 2.012 | 0.971 | outside | 1.896 | 0.059 | 0.000 | 0.668 | 0.057 | 0.000 | 14 | 0.037 | 0.25 |
+| 17 | 1.954 | 2.022 | 0.966 | outside | 1.896 | 0.059 | 0.000 | 0.586 | 0.067 | 0.000 | 13 | 0.064 | 0.25 |
+| 18 | 1.954 | 2.022 | 0.966 | outside | 1.896 | 0.059 | 0.000 | 0.586 | 0.067 | 0.000 | 14 | 0.064 | 0.27 |
+| 19 | 1.954 | 2.061 | 0.948 | outside | 1.896 | 0.059 | 0.000 | 0.625 | 0.106 | 0.000 | 13 | 0.051 | 0.26 |
+| 20 | 1.954 | 2.061 | 0.948 | outside | 1.896 | 0.059 | 0.000 | 0.625 | 0.106 | 0.000 | 14 | 0.051 | 0.27 |
+exit: 0
