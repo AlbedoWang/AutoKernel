@@ -12,7 +12,11 @@ calls only, each timed standalone on the machine; no plan is timed here and noth
              graph at the block's extents, inputs in their storage layout at the local shapes, every output into a
              buffer of its layout, run by runtime/lib._run_bound_op with no meta (the runtime's own dispatch on the
              local shapes, then _put into the buffers) -- the leaf op_time prices.  Row: probe "leaf", key =
-             price/leaf.leaf_key on that graph (the key op_time looks up), us per call; same timer as `attention`
+             price/leaf.leaf_key on that graph (the key op_time looks up), us per call; same timer as `attention`.
+             A call with "impl" runs that implementation (runtime/dispatch.capable_impls; meta {"impl"}) and is keyed
+             with it (leaf_key's impl: the row S1's Blocks.leaf_impl reads).
+             --check: no timing; the same call's numerics (check_call) on the call's own extents (sequence axes
+             included: short sequences), inputs seeded per call
   gemm       (1) the legacy leaf_tables.jsonl schema (b_layout absent) at the missing (N, K): cuBLAS bf16
              torch.mm(A[M,K], B[K,N], out=C) timed exactly as autokernel/probes/libtables.py legacy rows (v3_gtime:
              one CUDA graph of 50 calls, 10 when M N K >= 2^34, median of 5 replays); (2) the seven plans' einsum blocks
@@ -27,7 +31,7 @@ calls only, each timed standalone on the machine; no plan is timed here and noth
              from one source at once (receivers 1..k, source 0), and one receiver pulling B bytes from k sources one
              after another (receiver 0, sources 1..k); k = 1..7, B = 1, 4, 16 MiB; slowest rank, barrier subtracted
 usage: torchrun --nproc_per_node=8 -m proto.ir_study.h100_anchor.calib_micro PART OUT.json [ARGS]
-       PART attention ATTN_CALLS.json | leaf NONREGIONAL_CALLS.json | gemm PLAN.json ... | ce2d | fan"""
+       PART attention ATTN_CALLS.json | leaf NONREGIONAL_CALLS.json [--check] | gemm PLAN.json ... | ce2d | fan"""
 from __future__ import annotations
 
 import json
@@ -130,7 +134,60 @@ def attention(path):
 
 
 # ----------------------------------------------------------------------------------------------- GEMM
-def leaf(path, out_path):
+def check_call(gm, lop, ins, outs, meta):
+    """numerics of one leaf call (runtime/lib._run_bound_op with meta, the timed call) against the fp64 math path on
+    the same bf16 inputs, by FlashAttention-3's own test rule (hopper/test_flash_attn.py:256-257, :286 at c3d14b2):
+    max|out - ref| <= 2 max|pt - ref| + fwd_atol, fwd_atol = 2 max|(bf16(ref) + 0.3 - 0.3) - bf16(ref)|, pt the bf16
+    math path (impl sdpa_math_parts: fp32 accumulation, bf16 output; FA3's pt computes in bf16 throughout, so this pt
+    is the stricter); the statistic by FlashInfer's MLA test (tests/attention/test_deepseek_mla.py:195-196 at v0.7.6):
+    |lse - ref| <= 1e-3 + 1e-3 |ref|.  Then the same implementation as the regional leaf (lib._attention_region, the
+    executor's call for a block cutting a sequence axis; fp32 outputs as the executor's work state) on the second half
+    of the queries against every key -- one full and one diagonal piece, LSE-merged -- against the same reference rows"""
+    from autokernel.runtime import lib
+    from autokernel.runtime.dispatch import dispatch
+    from proto.ir_study.h100_anchor.execute import rel_error
+    oo = next(o for o in lop.outputs if o not in lop.stats)
+    so = next((o for o in lop.outputs if o in lop.stats), None)
+    math_path = dict(impl="sdpa_math_parts")
+    lib._run_bound_op(gm, lop, ins, outs, meta=meta)
+    pt = {o: torch.empty_like(x) for o, x in outs.items()}
+    lib._run_bound_op(gm, lop, ins, pt, meta=math_path)
+    ref = {o: torch.empty_like(x, dtype=torch.float64) for o, x in outs.items()}
+    lib._run_bound_op(gm, lop, {t: x.double() for t, x in ins.items()}, ref, meta=math_path)
+
+    def judge(o_val, o_ref, o_pt, lse=None, lse_ref=None):
+        err = lambda x: float((x.double() - o_ref).abs().max())                     # noqa: E731
+        r16 = o_ref.to(o_pt.dtype)
+        res = dict(max_abs=err(o_val), rel=rel_error(o_val, o_ref), pt_max_abs=err(o_pt), pt_rel=rel_error(o_pt, o_ref),
+                   fwd_atol=2 * float(((r16 + 0.3) - 0.3 - r16).abs().max()))
+        res["ok"] = res["max_abs"] <= 2 * res["pt_max_abs"] + res["fwd_atol"]
+        if lse is not None:
+            d = (lse.double() - lse_ref).abs()
+            res.update(lse_max_abs=float(d.max()), lse_ok=bool((d <= 1e-3 + 1e-3 * lse_ref.abs()).all()))
+            res["ok"] = res["ok"] and res["lse_ok"]
+        return res
+
+    out = dict(whole=judge(outs[oo], ref[oo], pt[oo], *((outs[so], ref[so]) if so else ())))
+    qa = lop.spec["query_axis"]
+    names = {t: [lop.spec.get("rename", {}).get(t, {}).get(a, a) for a in gm.tensors[t].axes]
+             for t in (*lop.inputs, *lop.outputs)}
+    if any(gm.axes[a].parts for t in lop.inputs for a in gm.tensors[t].axes):
+        out["regional"] = "not run: a composite input axis (execute.py raises for it)"
+        return out
+    n = gm.axes[qa].size
+    half = lambda t, x: x.narrow(names[t].index(qa), n // 2, n - n // 2) if qa in names[t] else x  # noqa: E731
+    regions = {t: tuple((ax, ((n // 2, n),) if nm == qa else ((0, gm.axes[ax].size),))
+                        for ax, nm in zip(gm.tensors[t].axes, names[t])) for t in lop.inputs}
+    rins = {t: half(t, x).contiguous() for t, x in ins.items()}
+    routs = {o: torch.empty_like(half(o, x), dtype=torch.float32) for o, x in outs.items()}
+    lib._run_bound_op(gm, lop, rins, routs, meta=dict(impl=(meta or {}).get("impl") or dispatch(gm, lop),
+                                                      regions=regions, workspace=None, merge_contract=None))
+    out["regional"] = judge(routs[oo], half(oo, ref[oo]), half(oo, pt[oo]),
+                            *((routs[so], half(so, ref[so])) if so else ()))
+    return out
+
+
+def leaf(path, out_path, check=False):
     from autokernel.mesh.ir import layout_of
     from autokernel.mesh.shapes import tile_shape
     from autokernel.price.leaf import leaf_key
@@ -153,11 +210,15 @@ def leaf(path, out_path):
         torch.cuda.synchronize()
         t0 = time.perf_counter()
         op = bl.g.op_by_name(c["op"])
-        skip = (op.spec["query_axis"], op.spec["key_axis"]) if op.spec.get("causal") else ()
+        skip = (op.spec["query_axis"], op.spec["key_axis"]) if op.spec.get("causal") and not check else ()
         gm, tiling = bl._tiling(op, dict(map(tuple, c["ext"])), skip)
-        key = leaf_key(gm, op, tiling)
+        impl = c.get("impl")
+        key = leaf_key(gm, op, tiling, impl)
         lop = library_op(gm, gm.op_by_name(op.name))
-        row = dict(c, key=key, impl=dispatch(gm, lop))
+        meta = dict(impl=impl) if impl else None
+        row = dict(c, key=key, impl=impl or dispatch(gm, lop))
+        if check:
+            torch.manual_seed(j)
         try:
             def make(t, side):
                 dt = {"bf16": torch.bfloat16, "fp16": torch.float16, "fp32": torch.float32}[gm.tensors[t].dtype]
@@ -166,18 +227,21 @@ def leaf(path, out_path):
                     torch.empty(shape, dtype=dt, device="cuda")
             ins = {t: make(t, "in") for t in dict.fromkeys(lop.inputs)}
             outs = {o: make(o, "out") for o in lop.outputs}
-            fn = lambda: lib._run_bound_op(gm, lop, ins, outs)          # noqa: E731
-            torch.cuda.synchronize()
-            t1 = time.perf_counter()
-            fn()
-            torch.cuda.synchronize()
-            t2 = time.perf_counter()
-            reps = reps_for(fn)
-            t3 = time.perf_counter()
-            samples = [gtime(fn, reps=reps, trials=1) for _ in range(5)]
-            t4 = time.perf_counter()
-            row.update(us=statistics.median(samples) * 1e3, samples_us=[x * 1e3 for x in samples], reps=reps,
-                       wall_s=dict(setup=t1 - t0, first_call=t2 - t1, reps_for=t3 - t2, samples=t4 - t3))
+            if check:
+                row.update(check_call(gm, lop, ins, outs, meta), wall_s=time.perf_counter() - t0)
+            else:
+                fn = lambda: lib._run_bound_op(gm, lop, ins, outs, meta=meta)          # noqa: E731
+                torch.cuda.synchronize()
+                t1 = time.perf_counter()
+                fn()
+                torch.cuda.synchronize()
+                t2 = time.perf_counter()
+                reps = reps_for(fn)
+                t3 = time.perf_counter()
+                samples = [gtime(fn, reps=reps, trials=1) for _ in range(5)]
+                t4 = time.perf_counter()
+                row.update(us=statistics.median(samples) * 1e3, samples_us=[x * 1e3 for x in samples], reps=reps,
+                           wall_s=dict(setup=t1 - t0, first_call=t2 - t1, reps_for=t3 - t2, samples=t4 - t3))
         except Exception as e:  # noqa: BLE001
             torch.cuda.synchronize()
             row.update(error=f"{type(e).__name__}: {str(e)[:300]}")
@@ -341,7 +405,7 @@ def main():
     if part == "attention":
         res = attention(args[0])
     elif part == "leaf":
-        res = leaf(args[0], out_path)
+        res = leaf(args[0], out_path, check="--check" in args[1:])
     elif part == "gemm":
         res = gemm(args)
     elif part == "ce2d":

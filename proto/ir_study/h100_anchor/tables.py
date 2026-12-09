@@ -87,9 +87,9 @@ def staging(att, out):
             f.write(json.dumps(dict(probe="leaf", key=r["key"], us=r["us"], samples_us=r["samples_us"], impl=r["impl"],
                                     reps=r["reps"], source=f"h100_anchor/calib_micro.py {d['part']} ({att})")) + "\n")
     print(f"{out}: {len(seen)} rows from {len(rows)} calls; {len(errors)} calls raised")
-    for r in errors[:20]:
-        print(f"  {r['case']} {r['B']} {r['Hq']} {r['Hkv']} {r['Dqk']} {r['Dv']} {r['rows']} {r['keys']} "
-              f"{r['diagonal']}: {r['error'][:200]}")
+    for r in errors[:20]:                           # (an attention-part call has B ... diagonal, a leaf call op / ext)
+        what = [r[k] for k in ("op", "ext", "impl", "B", "Hq", "Hkv", "Dqk", "Dv", "rows", "keys", "diagonal") if k in r]
+        print(f"  {r['case']} {what}: {r['error'][:200]}")
 
 
 if __name__ == "__main__":

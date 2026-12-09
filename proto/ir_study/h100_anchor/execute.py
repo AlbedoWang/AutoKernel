@@ -11,9 +11,10 @@ What runs (per device, mirroring S1's timeline, common/cost.py):
            consumer's flags after the creator, wait_value before the consumer)
   compute  the op's library leaf (runtime/lib) on the block: einsum / elementwise / rowwise on a copy of the graph sliced to
            the block's extents (common/cost.Blocks._tiling, as S1 prices them); attention on the full graph with the
-           runtime's choice for the block: the batched cuDNN call (lib._attention_batched, unread statistic omitted) when
-           the block cuts neither sequence axis, else the regional leaf (lib._attention_region: a cuDNN call per causal
-           piece, LSE merges) into an fp32 state
+           implementation S1 priced the block with (Executor.impl: common/cost.Blocks.leaf_impl's choice, else the
+           runtime's dispatch): the batched call (lib._attention_batched, unread statistic omitted) when the block cuts
+           neither sequence axis, else the regional leaf (lib._attention_region: a library call per causal piece, LSE
+           merges) into an fp32 state
   moves    S1's realization per group: "ce" = receiver-issued copies from the peer's symmetric buffer on its copy stream:
            a box contiguous on both sides one copy_ (cudaMemcpyAsync, as runtime/serial_exec's CE fetch), a strided box one
            cuMemcpy2DAsync per regular 2-D block (still the copy engine; copy_ of a strided view would run an SM kernel);
@@ -635,9 +636,23 @@ class Executor:
             raise ValueError(nd["kind"])
 
     # ---- tasks
+    def impl(self, op, region):
+        """the library implementation of attention op's block over region: the one S1 priced it with
+        (common/cost.Blocks.leaf_impl for a block priced as one leaf), else the runtime's dispatch default"""
+        from autokernel.runtime.dispatch import dispatch, library_op
+        from proto.ir_study.common.cost import _regional
+        g = self.g
+        causal = bool(op.spec.get("causal"))
+        if not (causal and _regional(g, library_op(g, op))):
+            ext = {a: sum(hi - lo for lo, hi in ivs(g, region, a)) for a in op.iter_axes}
+            chosen, _ = self.blocks.leaf_impl(op, ext, (op.spec["query_axis"], op.spec["key_axis"]) if causal else ())
+            if chosen is not None:
+                return chosen
+        return dispatch(g, op)
+
     def compute(self, i):
         from autokernel.runtime import lib
-        from autokernel.runtime.dispatch import dispatch, library_op
+        from autokernel.runtime.dispatch import library_op
         g, c = self.g, self.plan.tasks[i]
         op = g.op_by_name(c.op)
         dev = self.rank
@@ -683,7 +698,7 @@ class Executor:
         if op.kind != "attention":
             res = lib._run_bound_op(gm, lop, ins, outs)
         elif all(ivs(g, c.region, op.spec[a]) == ((0, g.axes[op.spec[a]].size),) for a in ("query_axis", "key_axis")):
-            res = lib._run_bound_op(g, lop, ins, outs, meta=dict(impl=dispatch(g, op), omit_lse=True))
+            res = lib._run_bound_op(g, lop, ins, outs, meta=dict(impl=self.impl(op, c.region), omit_lse=True))
         else:
             if not partial:                         # a complete regional block: fp32 work state, then the values
                 for o in op.outputs:
@@ -696,7 +711,7 @@ class Executor:
                 raise NotImplementedError(f"{op.name}: regional attention over a composite axis")
             regions = {t: tuple((ax, ivs(g, project(g, op, c.region, t), ax)) for ax in g.tensors[t].axes)
                        for t in op.inputs}
-            res = lib._run_bound_op(g, lop, ins, outs, meta=dict(impl=dispatch(g, op), regions=regions,
+            res = lib._run_bound_op(g, lop, ins, outs, meta=dict(impl=self.impl(op, c.region), regions=regions,
                                                                  workspace=None, merge_contract=None))
         for o, tl, box, v in after:
             val = res[o]
