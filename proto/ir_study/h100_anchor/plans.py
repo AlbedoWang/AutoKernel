@@ -9,11 +9,14 @@ ir_c/lower.py and priced by S1 (common/cost.py), written as JSON the GPU harness
   c-g  head_chunked_ulysses, ulysses, agkv zigzag, ring zigzag, mercury: programs.py as experts.programs makes them,
      with the best 1/N placement results/search/step3/b/b_baseline.json records for them
 Unfused: every "group:<name>" kernel back to "own" (one library launch per task, no per-edge fusion).
+Held-out set (`--held-out`, the calibration's step 4): h fsdp+ulysses, i passq zigzag, j tpsp, k asynctp chunks 4 (with
+their b_baseline.json best 1/N placements), l the D4 search winner (results/search/step3/d4/starts/C2_8_factored.json
+rows_[0], S1 rank 1, its own 1/N starts), unfused alike.
 
 The JSON holds the Plan (tasks in plan order, inputs, outputs, choice) and S1's Report: makespan, the critical device's
 breakdown, every move group with the realization S1 chose (common/cost._group: "ce" or "nccl:<kind>") and every
 timeline node.
-usage: python -P -m proto.ir_study.h100_anchor.plans OUT_DIR   (README section 5 environment)"""
+usage: python -P -m proto.ir_study.h100_anchor.plans OUT_DIR [--held-out]   (README section 5 environment)"""
 from __future__ import annotations
 
 import itertools
@@ -31,6 +34,7 @@ RESULTS = os.path.join(os.path.dirname(__file__), "..", "ir_c", "results", "sear
 D3 = os.path.join(RESULTS, "step3", "d3", "C2_8_factored.json")
 CP3C = os.path.join(RESULTS, "cp3c", "C2_8_experts.json")
 BASELINE = os.path.join(RESULTS, "step3", "b", "b_baseline.json")
+D4 = os.path.join(RESULTS, "step3", "d4", "starts", "C2_8_factored.json")
 # label -> (name, b_baseline (program, knobs) or None, maker); the makers are experts.programs' (no gurobipy import)
 SPECS = {
     "a": ("d3_winner", None),
@@ -40,6 +44,13 @@ SPECS = {
     "e": ("agkv_zigzag", ("agkv", {"zigzag": True})),
     "f": ("ring_zigzag", ("ring", {"zigzag": True})),
     "g": ("mercury", (C.MERCURY_HYBRID, {})),
+}
+HELD_OUT = {
+    "h": ("fsdp_ulysses", ("fsdp+ulysses", {})),
+    "i": ("passq_zigzag", ("passq", {"zigzag": True})),
+    "j": ("tpsp", ("tpsp", {})),
+    "k": ("asynctp_chunks4", ("asynctp", {"chunks": 4})),
+    "l": ("d4_winner", None),
 }
 
 
@@ -116,14 +127,15 @@ def best_one_n(cs, mesh, prog, m, tab, blocks):
     return best[0], rows
 
 
-def programs(cs, mesh, m, tab, blocks):
+def programs(cs, mesh, m, tab, blocks, specs=SPECS):
     """label -> (name, unfused program, how its weight starts were chosen)"""
     base = {(p["program"], json.dumps(p["knobs"], sort_keys=True)): p for p in json.load(open(BASELINE))["programs"]}
     out = {}
-    for label, (name, key) in SPECS.items():
-        if label == "a":
-            prog = unfused(program_from_json(json.load(open(D3))["rows_"][0]["program"]))
-            out[label] = (name, prog, dict(source="d3 rows_[0] params (1/N)"))
+    for label, (name, key) in specs.items():
+        if label in ("a", "l"):
+            src = D3 if label == "a" else D4
+            prog = unfused(program_from_json(json.load(open(src))["rows_"][0]["program"]))
+            out[label] = (name, prog, dict(source=("d3" if label == "a" else "d4/starts") + " rows_[0] params (1/N)"))
         elif label == "b":
             prog = unfused(program_from_json(json.load(open(CP3C))["rows_"][0]["program"]))
             params, rows = best_one_n(cs, mesh, prog, m, tab, blocks)
@@ -202,7 +214,7 @@ def load(path):
     return plan_from(d["plan"]), d["s1"], d
 
 
-def main(out_dir):
+def main(out_dir, held_out=False):
     from autokernel.price.machine import load as machine
     from proto.ir_study.common.cases import MESHES, case
     from proto.ir_study.common.cost import Blocks, price
@@ -213,7 +225,7 @@ def main(out_dir):
     m, tab = machine("h100x8")
     blocks = Blocks(cs, m, tab)
     rows = []
-    for label, (name, prog, how) in programs(cs, mesh, m, tab, blocks).items():
+    for label, (name, prog, how) in programs(cs, mesh, m, tab, blocks, HELD_OUT if held_out else SPECS).items():
         plan = lower(cs, mesh, prog, name)
         r = price(cs, plan, m, tab, blocks)
         if plan_from(plan_json(plan)).tasks != plan.tasks:
@@ -242,4 +254,4 @@ def main(out_dir):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    main(sys.argv[1], "--held-out" in sys.argv[2:])

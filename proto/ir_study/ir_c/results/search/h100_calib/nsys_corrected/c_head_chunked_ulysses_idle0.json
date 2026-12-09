@@ -1,0 +1,805 @@
+{
+ "plan": "c",
+ "device": 0,
+ "iteration": 2,
+ "wall_us": 3759.668,
+ "unmatched": {
+  "0": {
+   "compute": 1,
+   "copy": 0
+  },
+  "1": {
+   "compute": 1,
+   "copy": 0
+  },
+  "2": {
+   "compute": 1,
+   "copy": 0
+  },
+  "3": {
+   "compute": 1,
+   "copy": 0
+  },
+  "4": {
+   "compute": 1,
+   "copy": 0
+  },
+  "5": {
+   "compute": 1,
+   "copy": 0
+  },
+  "6": {
+   "compute": 1,
+   "copy": 0
+  },
+  "7": {
+   "compute": 1,
+   "copy": 0
+  }
+ },
+ "compute": [
+  {
+   "node": 0,
+   "name": "compute elementwise0 @0",
+   "start_us": 4.672,
+   "end_us": 39.487,
+   "gap_us": 4.672,
+   "s1_start_us": 0.0,
+   "bound_by": null,
+   "launches": 1
+  },
+  {
+   "node": 320,
+   "name": "nccl:all-to-all layer_input_layernorm_weight",
+   "start_us": 39.743,
+   "end_us": 72.127,
+   "gap_us": 0.256,
+   "s1_start_us": 36.70299798250197,
+   "bound_by": null,
+   "launches": 16
+  },
+  {
+   "node": 8,
+   "name": "compute elementwise1 @0",
+   "start_us": 72.831,
+   "end_us": 122.046,
+   "gap_us": 0.704,
+   "s1_start_us": 50.458197295665734,
+   "bound_by": {
+    "node": 0,
+    "name": "compute elementwise0 @0",
+    "device": 0,
+    "end_us": 39.487
+   },
+   "launches": 1
+  },
+  {
+   "node": 16,
+   "name": "compute rowwise2 @0",
+   "start_us": 121.918,
+   "end_us": 158.238,
+   "gap_us": -0.128,
+   "s1_start_us": 98.46246689558023,
+   "bound_by": {
+    "node": 8,
+    "name": "compute elementwise1 @0",
+    "device": 0,
+    "end_us": 122.046
+   },
+   "launches": 2
+  },
+  {
+   "node": 24,
+   "name": "compute elementwise3 @0",
+   "start_us": 158.846,
+   "end_us": 161.182,
+   "gap_us": 0.608,
+   "s1_start_us": 123.63171157527377,
+   "bound_by": {
+    "node": 16,
+    "name": "compute rowwise2 @0",
+    "device": 0,
+    "end_us": 158.238
+   },
+   "launches": 2
+  },
+  {
+   "node": 32,
+   "name": "compute elementwise4 @0",
+   "start_us": 161.886,
+   "end_us": 164.254,
+   "gap_us": 0.704,
+   "s1_start_us": 126.32371065307069,
+   "bound_by": {
+    "node": 24,
+    "name": "compute elementwise3 @0",
+    "device": 0,
+    "end_us": 161.182
+   },
+   "launches": 2
+  },
+  {
+   "node": 40,
+   "name": "compute elementwise5 @0",
+   "start_us": 164.99,
+   "end_us": 167.294,
+   "gap_us": 0.736,
+   "s1_start_us": 129.01570973086763,
+   "bound_by": {
+    "node": 32,
+    "name": "compute elementwise4 @0",
+    "device": 0,
+    "end_us": 164.254
+   },
+   "launches": 2
+  },
+  {
+   "node": 48,
+   "name": "compute elementwise6 @0",
+   "start_us": 168.062,
+   "end_us": 227.005,
+   "gap_us": 0.768,
+   "s1_start_us": 131.70770880866453,
+   "bound_by": {
+    "node": 40,
+    "name": "compute elementwise5 @0",
+    "device": 0,
+    "end_us": 167.294
+   },
+   "launches": 1
+  },
+  {
+   "node": 56,
+   "name": "compute elementwise7 @0",
+   "start_us": 226.973,
+   "end_us": 261.885,
+   "gap_us": -0.032,
+   "s1_start_us": 179.71758629449465,
+   "bound_by": {
+    "node": 48,
+    "name": "compute elementwise6 @0",
+    "device": 0,
+    "end_us": 227.005
+   },
+   "launches": 1
+  },
+  {
+   "node": 64,
+   "name": "compute elementwise8 @0",
+   "start_us": 261.853,
+   "end_us": 311.708,
+   "gap_us": -0.032,
+   "s1_start_us": 216.42058427699664,
+   "bound_by": {
+    "node": 56,
+    "name": "compute elementwise7 @0",
+    "device": 0,
+    "end_us": 261.885
+   },
+   "launches": 1
+  },
+  {
+   "node": 72,
+   "name": "compute einsum9 @0",
+   "start_us": 314.172,
+   "end_us": 424.667,
+   "gap_us": 2.464,
+   "s1_start_us": 241.58698552145927,
+   "bound_by": {
+    "node": 64,
+    "name": "compute elementwise8 @0",
+    "device": 0,
+    "end_us": 311.708
+   },
+   "launches": 2
+  },
+  {
+   "node": 88,
+   "name": "compute einsum10 @0",
+   "start_us": 427.099,
+   "end_us": 471.866,
+   "gap_us": 2.432,
+   "s1_start_us": 330.01098268523197,
+   "bound_by": {
+    "node": 64,
+    "name": "compute elementwise8 @0",
+    "device": 0,
+    "end_us": 311.708
+   },
+   "launches": 1
+  },
+  {
+   "node": 96,
+   "name": "compute einsum11 @0",
+   "start_us": 474.458,
+   "end_us": 517.946,
+   "gap_us": 2.592,
+   "s1_start_us": 374.2229812671183,
+   "bound_by": {
+    "node": 64,
+    "name": "compute elementwise8 @0",
+    "device": 0,
+    "end_us": 311.708
+   },
+   "launches": 1
+  },
+  {
+   "node": 80,
+   "name": "compute einsum9 @0",
+   "start_us": 528.186,
+   "end_us": 635.576,
+   "gap_us": 10.24,
+   "s1_start_us": 418.43497984900466,
+   "bound_by": {
+    "node": 329,
+    "name": "ce layer_self_attn_q_proj_weight ->0",
+    "device": 0,
+    "end_us": 461.594
+   },
+   "launches": 2
+  },
+  {
+   "node": 104,
+   "name": "compute elementwise12 @0",
+   "start_us": 635.544,
+   "end_us": 663.448,
+   "gap_us": -0.032,
+   "s1_start_us": 506.8589770127773,
+   "bound_by": {
+    "node": 72,
+    "name": "compute einsum9 @0",
+    "device": 0,
+    "end_us": 424.667
+   },
+   "launches": 1
+  },
+  {
+   "node": 120,
+   "name": "compute elementwise13 @0",
+   "start_us": 663.416,
+   "end_us": 695.192,
+   "gap_us": -0.032,
+   "s1_start_us": 520.9967849409361,
+   "bound_by": {
+    "node": 72,
+    "name": "compute einsum9 @0",
+    "device": 0,
+    "end_us": 424.667
+   },
+   "launches": 3
+  },
+  {
+   "node": 136,
+   "name": "compute elementwise14 @0",
+   "start_us": 695.864,
+   "end_us": 730.199,
+   "gap_us": 0.672,
+   "s1_start_us": 531.9471863662977,
+   "bound_by": {
+    "node": 72,
+    "name": "compute einsum9 @0",
+    "device": 0,
+    "end_us": 424.667
+   },
+   "launches": 3
+  },
+  {
+   "node": 216,
+   "name": "compute elementwise19 @0",
+   "start_us": 730.903,
+   "end_us": 746.039,
+   "gap_us": 0.704,
+   "s1_start_us": 542.8975877916592,
+   "bound_by": {
+    "node": 88,
+    "name": "compute einsum10 @0",
+    "device": 0,
+    "end_us": 471.866
+   },
+   "launches": 1
+  },
+  {
+   "node": 224,
+   "name": "compute elementwise20 @0",
+   "start_us": 746.103,
+   "end_us": 760.855,
+   "gap_us": 0.064,
+   "s1_start_us": 551.2996864295415,
+   "bound_by": {
+    "node": 88,
+    "name": "compute einsum10 @0",
+    "device": 0,
+    "end_us": 471.866
+   },
+   "launches": 3
+  },
+  {
+   "node": 232,
+   "name": "compute elementwise21 @0",
+   "start_us": 761.559,
+   "end_us": 777.847,
+   "gap_us": 0.704,
+   "s1_start_us": 557.8932863450459,
+   "bound_by": {
+    "node": 88,
+    "name": "compute einsum10 @0",
+    "device": 0,
+    "end_us": 471.866
+   },
+   "launches": 3
+  },
+  {
+   "node": 112,
+   "name": "compute elementwise12 @0",
+   "start_us": 778.551,
+   "end_us": 806.774,
+   "gap_us": 0.704,
+   "s1_start_us": 564.4868862605504,
+   "bound_by": {
+    "node": 80,
+    "name": "compute einsum9 @0",
+    "device": 0,
+    "end_us": 635.576
+   },
+   "launches": 1
+  },
+  {
+   "node": 128,
+   "name": "compute elementwise13 @0",
+   "start_us": 806.838,
+   "end_us": 836.63,
+   "gap_us": 0.064,
+   "s1_start_us": 578.6246941887091,
+   "bound_by": {
+    "node": 80,
+    "name": "compute einsum9 @0",
+    "device": 0,
+    "end_us": 635.576
+   },
+   "launches": 3
+  },
+  {
+   "node": 144,
+   "name": "compute elementwise14 @0",
+   "start_us": 837.238,
+   "end_us": 871.702,
+   "gap_us": 0.608,
+   "s1_start_us": 589.5750956140707,
+   "bound_by": {
+    "node": 80,
+    "name": "compute einsum9 @0",
+    "device": 0,
+    "end_us": 635.576
+   },
+   "launches": 3
+  },
+  {
+   "node": 152,
+   "name": "compute elementwise15 @0",
+   "start_us": 872.438,
+   "end_us": 889.557,
+   "gap_us": 0.736,
+   "s1_start_us": 600.5254970394324,
+   "bound_by": {
+    "node": 136,
+    "name": "compute elementwise14 @0",
+    "device": 0,
+    "end_us": 730.199
+   },
+   "launches": 2
+  },
+  {
+   "node": 240,
+   "name": "compute elementwise22 @0",
+   "start_us": 889.493,
+   "end_us": 899.829,
+   "gap_us": -0.064,
+   "s1_start_us": 608.5510925852011,
+   "bound_by": {
+    "node": 232,
+    "name": "compute elementwise21 @0",
+    "device": 0,
+    "end_us": 777.847
+   },
+   "launches": 2
+  },
+  {
+   "node": 160,
+   "name": "compute elementwise15 @0",
+   "start_us": 899.957,
+   "end_us": 916.693,
+   "gap_us": 0.128,
+   "s1_start_us": 613.727896054859,
+   "bound_by": {
+    "node": 144,
+    "name": "compute elementwise14 @0",
+    "device": 0,
+    "end_us": 871.702
+   },
+   "launches": 2
+  },
+  {
+   "node": 168,
+   "name": "compute elementwise16 @0",
+   "start_us": 916.821,
+   "end_us": 956.341,
+   "gap_us": 0.128,
+   "s1_start_us": 621.7534916006277,
+   "bound_by": {
+    "node": 152,
+    "name": "compute elementwise15 @0",
+    "device": 0,
+    "end_us": 889.557
+   },
+   "launches": 1
+  },
+  {
+   "node": 248,
+   "name": "compute elementwise23 @0",
+   "start_us": 956.309,
+   "end_us": 972.98,
+   "gap_us": -0.032,
+   "s1_start_us": 635.527093847866,
+   "bound_by": {
+    "node": 240,
+    "name": "compute elementwise22 @0",
+    "device": 0,
+    "end_us": 899.829
+   },
+   "launches": 1
+  },
+  {
+   "node": 176,
+   "name": "compute elementwise16 @0",
+   "start_us": 972.948,
+   "end_us": 1011.7,
+   "gap_us": -0.032,
+   "s1_start_us": 643.5526893936348,
+   "bound_by": {
+    "node": 160,
+    "name": "compute elementwise15 @0",
+    "device": 0,
+    "end_us": 916.693
+   },
+   "launches": 1
+  },
+  {
+   "node": 184,
+   "name": "compute elementwise17 @0",
+   "start_us": 1011.604,
+   "end_us": 1037.108,
+   "gap_us": -0.096,
+   "s1_start_us": 657.326291640873,
+   "bound_by": {
+    "node": 168,
+    "name": "compute elementwise16 @0",
+    "device": 0,
+    "end_us": 956.341
+   },
+   "launches": 1
+  },
+  {
+   "node": 256,
+   "name": "compute elementwise24 @0",
+   "start_us": 1037.012,
+   "end_us": 1050.515,
+   "gap_us": -0.096,
+   "s1_start_us": 671.4640995690318,
+   "bound_by": {
+    "node": 248,
+    "name": "compute elementwise23 @0",
+    "device": 0,
+    "end_us": 972.98
+   },
+   "launches": 1
+  },
+  {
+   "node": 192,
+   "name": "compute elementwise17 @0",
+   "start_us": 1050.451,
+   "end_us": 1075.123,
+   "gap_us": -0.064,
+   "s1_start_us": 679.8661982069139,
+   "bound_by": {
+    "node": 176,
+    "name": "compute elementwise16 @0",
+    "device": 0,
+    "end_us": 1011.7
+   },
+   "launches": 1
+  },
+  {
+   "node": 200,
+   "name": "compute elementwise18 @0",
+   "start_us": 1075.027,
+   "end_us": 1104.499,
+   "gap_us": -0.096,
+   "s1_start_us": 694.0040061350726,
+   "bound_by": {
+    "node": 184,
+    "name": "compute elementwise17 @0",
+    "device": 0,
+    "end_us": 1037.108
+   },
+   "launches": 1
+  },
+  {
+   "node": 264,
+   "name": "compute elementwise25 @0",
+   "start_us": 1104.403,
+   "end_us": 1119.443,
+   "gap_us": -0.096,
+   "s1_start_us": 713.4911643833717,
+   "bound_by": {
+    "node": 256,
+    "name": "compute elementwise24 @0",
+    "device": 0,
+    "end_us": 1050.515
+   },
+   "launches": 1
+  },
+  {
+   "node": 208,
+   "name": "compute elementwise18 @0",
+   "start_us": 1119.347,
+   "end_us": 1148.402,
+   "gap_us": -0.096,
+   "s1_start_us": 724.4415658087333,
+   "bound_by": {
+    "node": 192,
+    "name": "compute elementwise17 @0",
+    "device": 0,
+    "end_us": 1075.123
+   },
+   "launches": 1
+  },
+  {
+   "node": 272,
+   "name": "compute attention26 @0",
+   "start_us": 1268.369,
+   "end_us": 2262.341,
+   "gap_us": 119.967,
+   "s1_start_us": 824.9046619644191,
+   "bound_by": {
+    "node": 361,
+    "name": "ce E_000032_bc7535f15b ->0",
+    "device": 0,
+    "end_us": 1266.033
+   },
+   "launches": 3
+  },
+  {
+   "node": 280,
+   "name": "compute attention26 @0",
+   "start_us": 2265.957,
+   "end_us": 3264.666,
+   "gap_us": 3.616,
+   "s1_start_us": 1458.1008567132155,
+   "bound_by": {
+    "node": 377,
+    "name": "ce E_000025_b83ee34f0e ->0",
+    "device": 0,
+    "end_us": 1377.136
+   },
+   "launches": 3
+  },
+  {
+   "node": 288,
+   "name": "compute einsum27 @0",
+   "start_us": 3267.514,
+   "end_us": 3432.248,
+   "gap_us": 2.848,
+   "s1_start_us": 2091.2970514620115,
+   "bound_by": {
+    "node": 385,
+    "name": "ce E_000033_23ac967bde ->0",
+    "device": 0,
+    "end_us": 2393.7
+   },
+   "launches": 5
+  },
+  {
+   "node": 296,
+   "name": "compute einsum27 @0",
+   "start_us": 3435.32,
+   "end_us": 3598.582,
+   "gap_us": 3.072,
+   "s1_start_us": 2179.721048625784,
+   "bound_by": {
+    "node": 401,
+    "name": "ce E_000033_23ac967bde ->0",
+    "device": 0,
+    "end_us": 3427.672
+   },
+   "launches": 5
+  },
+  {
+   "node": 304,
+   "name": "merge E_000036_a1684ef83d @0",
+   "start_us": 3598.902,
+   "end_us": 3633.526,
+   "gap_us": 0.32,
+   "s1_start_us": 2268.145045789557,
+   "bound_by": {
+    "node": 296,
+    "name": "compute einsum27 @0",
+    "device": 0,
+    "end_us": 3598.582
+   },
+   "launches": 1
+  },
+  {
+   "node": 312,
+   "name": "compute elementwise28 @0",
+   "start_us": 3633.462,
+   "end_us": 3668.277,
+   "gap_us": -0.064,
+   "s1_start_us": 2327.5994961470838,
+   "bound_by": {
+    "node": 304,
+    "name": "merge E_000036_a1684ef83d @0",
+    "device": 0,
+    "end_us": 3633.526
+   },
+   "launches": 1
+  }
+ ],
+ "copy": [
+  {
+   "node": 321,
+   "name": "ce layer_self_attn_q_proj_weight ->0",
+   "start_us": 13.119,
+   "end_us": 134.11,
+   "ops": 7,
+   "s1_us": 65.4177826933624,
+   "deps": []
+  },
+  {
+   "node": 337,
+   "name": "ce layer_self_attn_k_proj_weight ->0",
+   "start_us": 136.638,
+   "end_us": 202.813,
+   "ops": 7,
+   "s1_us": 45.99571488768507,
+   "deps": []
+  },
+  {
+   "node": 345,
+   "name": "ce layer_self_attn_v_proj_weight ->0",
+   "start_us": 205.821,
+   "end_us": 294.524,
+   "ops": 7,
+   "s1_us": 45.99571488768507,
+   "deps": []
+  },
+  {
+   "node": 393,
+   "name": "ce layer_self_attn_o_proj_weight ->0",
+   "start_us": 297.18,
+   "end_us": 376.539,
+   "ops": 7,
+   "s1_us": 65.4177826933624,
+   "deps": []
+  },
+  {
+   "node": 329,
+   "name": "ce layer_self_attn_q_proj_weight ->0",
+   "start_us": 379.067,
+   "end_us": 461.594,
+   "ops": 7,
+   "s1_us": 65.4177826933624,
+   "deps": []
+  },
+  {
+   "node": 409,
+   "name": "ce layer_self_attn_o_proj_weight ->0",
+   "start_us": 464.186,
+   "end_us": 577.209,
+   "ops": 7,
+   "s1_us": 65.4177826933624,
+   "deps": []
+  },
+  {
+   "node": 369,
+   "name": "ce E_000016_9d1ba5c6be ->0",
+   "start_us": 583.833,
+   "end_us": 644.024,
+   "ops": 7,
+   "s1_us": 45.99571488768507,
+   "deps": [
+    "compute einsum11 @1",
+    "compute einsum11 @2",
+    "compute einsum11 @3",
+    "compute einsum11 @4",
+    "compute einsum11 @5",
+    "compute einsum11 @6",
+    "compute einsum11 @7"
+   ]
+  },
+  {
+   "node": 353,
+   "name": "ce E_000025_b83ee34f0e ->0",
+   "start_us": 1122.163,
+   "end_us": 1204.05,
+   "ops": 7,
+   "s1_us": 65.4177826933624,
+   "deps": [
+    "compute elementwise18 @1",
+    "compute elementwise18 @2",
+    "compute elementwise18 @3",
+    "compute elementwise18 @4",
+    "compute elementwise18 @5",
+    "compute elementwise18 @6",
+    "compute elementwise18 @7"
+   ]
+  },
+  {
+   "node": 361,
+   "name": "ce E_000032_bc7535f15b ->0",
+   "start_us": 1210.066,
+   "end_us": 1266.033,
+   "ops": 7,
+   "s1_us": 45.99571488768507,
+   "deps": [
+    "compute elementwise25 @1",
+    "compute elementwise25 @2",
+    "compute elementwise25 @3",
+    "compute elementwise25 @4",
+    "compute elementwise25 @5",
+    "compute elementwise25 @6",
+    "compute elementwise25 @7"
+   ]
+  },
+  {
+   "node": 377,
+   "name": "ce E_000025_b83ee34f0e ->0",
+   "start_us": 1270.641,
+   "end_us": 1377.136,
+   "ops": 7,
+   "s1_us": 65.4177826933624,
+   "deps": [
+    "compute elementwise18 @1",
+    "compute elementwise18 @2",
+    "compute elementwise18 @3",
+    "compute elementwise18 @4",
+    "compute elementwise18 @5",
+    "compute elementwise18 @6",
+    "compute elementwise18 @7"
+   ]
+  },
+  {
+   "node": 385,
+   "name": "ce E_000033_23ac967bde ->0",
+   "start_us": 2319.365,
+   "end_us": 2393.7,
+   "ops": 7,
+   "s1_us": 65.4177826933624,
+   "deps": [
+    "compute attention26 @1",
+    "compute attention26 @2",
+    "compute attention26 @3",
+    "compute attention26 @4",
+    "compute attention26 @5",
+    "compute attention26 @6",
+    "compute attention26 @7"
+   ]
+  },
+  {
+   "node": 401,
+   "name": "ce E_000033_23ac967bde ->0",
+   "start_us": 3343.705,
+   "end_us": 3427.672,
+   "ops": 7,
+   "s1_us": 65.4177826933624,
+   "deps": [
+    "compute attention26 @1",
+    "compute attention26 @2",
+    "compute attention26 @3",
+    "compute attention26 @4",
+    "compute attention26 @5",
+    "compute attention26 @6",
+    "compute attention26 @7"
+   ]
+  }
+ ]
+}

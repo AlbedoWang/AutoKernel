@@ -1,0 +1,284 @@
+"""H100 calibration step 1: library-op microbenchmarks that become rows of the h100 tables (hard constraint 4: library
+calls only, each timed standalone on the machine; no plan is timed here and nothing is fitted to a plan's timing).
+
+  attention  every call of attn_calls.json (the distinct regional attention library calls S1 prices in the IR C spaces
+             of C2 and C5): q / k / v made in the op's storage layout at the key's local shapes, viewed as the runtime
+             views them (runtime/lib._to4) and passed to runtime/lib.attention_fwd4 with the runtime's dispatch -- the
+             call runtime/lib._attention_region makes per piece (a diagonal piece: causal square; a full piece:
+             non-causal rows x keys) and _attention_batched makes for a whole block.  Row: probe "leaf", key =
+             common/cost.piece_key (price/leaf.leaf_key's format), us per call
+  gemm       (1) the legacy leaf_tables.jsonl schema (b_layout absent) at the missing (N, K): cuBLAS bf16
+             torch.mm(A[M,K], B[K,N], out=C) timed exactly as autokernel/probes/libtables.py legacy rows (v3_gtime:
+             one CUDA graph of 50 calls, 10 when M N K >= 2^34, median of 5 replays); (2) the seven plans' einsum blocks
+             as the harness runs them (execute.Executor.compute on the block's tiles) next to the bare GEMM of the same
+             (M, N, K): what the library leaf adds around the GEMM kernel (not a table row)
+  ce2d       peer_ce_2d.jsonl: per op a copy-engine copy into this device from a peer's symmetric buffer -- contiguous:
+             copy_ (cudaMemcpyAsync), as the harness's contiguous moves; else cuMemcpy2DAsync of rows of `row_bytes` at a
+             pitch of 4 x row_bytes, as the harness's strided moves.  Every rank pulls 7 such copies back to back, one
+             from each other rank, staggered (rank r from r+1, ..., r+7), in one CUDA graph after a barrier kernel;
+             us = (replay - barrier alone) / 7, slowest rank, median of 5 trials of 5 replays
+  fan        validation of the source-contention model with the same copies (contiguous): k receivers pulling B bytes
+             from one source at once (receivers 1..k, source 0), and one receiver pulling B bytes from k sources one
+             after another (receiver 0, sources 1..k); k = 1..7, B = 1, 4, 16 MiB; slowest rank, barrier subtracted
+usage: torchrun --nproc_per_node=8 -m proto.ir_study.h100_anchor.calib_micro PART OUT.json [ARGS]
+       PART attention ATTN_CALLS.json | gemm PLAN.json ... | ce2d | fan"""
+from __future__ import annotations
+
+import json
+import math
+import os
+import statistics
+import sys
+import time
+
+import torch
+import torch.distributed as dist
+
+from autokernel.probes.common import gtime
+
+ROW_BYTES = (256, 512, 1024, 2048, 4096, 16384, 65536, 262144, 1048576)
+SIZES = tuple(1 << k for k in range(12, 27))                 # 4 KiB .. 64 MiB per copy
+GEMM_NK = tuple((n, k) for n in (512, 1024, 2048, 4096) for k in (512, 1024, 2048, 4096) if (n, k) != (4096, 4096))
+GEMM_MS = (16, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384, 32768)
+
+
+def slowest(x):
+    t = torch.tensor([float(x)], device="cuda", dtype=torch.float64)
+    dist.all_reduce(t, op=dist.ReduceOp.MAX)
+    return t.item()
+
+
+def gather(obj):
+    out = [None] * dist.get_world_size()
+    dist.all_gather_object(out, obj)
+    return out
+
+
+def reps_for(fn, target_ms=2.0):
+    fn()
+    torch.cuda.synchronize()
+    a, b = torch.cuda.Event(enable_timing=True), torch.cuda.Event(enable_timing=True)
+    a.record()
+    fn()
+    b.record()
+    b.synchronize()
+    return max(1, min(50, int(target_ms / max(a.elapsed_time(b), 1e-3))))
+
+
+# ----------------------------------------------------------------------------------------------- attention
+def attention(path):
+    from autokernel.price.machine import load as machine
+    from autokernel.runtime import lib
+    from autokernel.runtime.dispatch import dispatch, library_op
+    from proto.ir_study.common.cases import case
+    from proto.ir_study.common.cost import Blocks, piece_key
+    from autokernel.mesh.ir import layout_of
+    from autokernel.mesh.shapes import tile_shape
+    r, W = dist.get_rank(), dist.get_world_size()
+    calls = json.load(open(path))["calls"]
+    m, tab = machine("h100x8")
+    blocks, out = {}, []
+    for j, c in enumerate(calls):
+        if j % W != r:
+            continue
+        if c["case"] not in blocks:
+            blocks[c["case"]] = Blocks(case(c["case"], "full"), m, tab)
+        bl = blocks[c["case"]]
+        g = bl.g
+        op = g.op_by_name(c["op"])
+        qa, ka = op.spec["query_axis"], op.spec["key_axis"]
+        ext = {**{a: n for a, n in c["other"]}, qa: g.axes[qa].size, ka: g.axes[ka].size}
+        gm, tiling = bl._tiling(op, ext, (qa, ka))
+        lop = library_op(g, op)
+        key = piece_key(gm, op, tiling, c["rows"], c["keys"], c["diagonal"])
+        impl = dispatch(g, op)
+        xs = []
+        for t in lop.inputs:
+            shape = list(tile_shape(gm, layout_of(gm, t, tiling, "in")))
+            ren = lop.spec.get("rename", {}).get(t, {})
+            names = [ren.get(a, a) for a in gm.tensors[t].axes]
+            shape = [c["rows"] if a == qa else c["keys"] if a == ka else n for a, n in zip(names, shape)]
+            xs.append(lib._to4(gm, lop, t, torch.randn(shape, device="cuda").to(torch.bfloat16)))
+        row = dict(c, key=key, impl=impl)
+        try:
+            fn = lambda xs=xs, d=c["diagonal"]: lib.attention_fwd4(lop, *xs, d, impl)          # noqa: E731
+            reps = reps_for(fn)
+            samples = [gtime(fn, reps=reps, trials=1) for _ in range(5)]
+            row.update(us=statistics.median(samples) * 1e3, samples_us=[x * 1e3 for x in samples], reps=reps)
+        except Exception as e:  # noqa: BLE001
+            torch.cuda.synchronize()
+            row.update(error=f"{type(e).__name__}: {str(e)[:300]}")
+        out.append(row)
+        del xs
+    return [x for lst in gather(out) for x in lst]
+
+
+# ----------------------------------------------------------------------------------------------- GEMM
+def gemm(plans):
+    from autokernel.probes.libtables import v3_gtime
+    r, W = dist.get_rank(), dist.get_world_size()
+    rows = []
+    jobs = [(n, k, mm) for n, k in GEMM_NK for mm in GEMM_MS]
+    for j, (N, K, M) in enumerate(jobs):
+        if j % W != r:
+            continue
+        A = torch.randn(M, K, device="cuda").to(torch.bfloat16)
+        B = torch.randn(K, N, device="cuda").to(torch.bfloat16)
+        C = torch.empty(M, N, device="cuda", dtype=torch.bfloat16)
+        g_ms, gs = v3_gtime(lambda: torch.mm(A, B, out=C), reps=50 if M * N * K < 2 ** 34 else 10)
+        rows.append(dict(probe="gemm", lib="cublas", M=M, N=N, K=K, graph_ms=g_ms, tflops=2 * M * N * K / g_ms / 1e9,
+                         samples_ms=gs, source="h100_anchor/calib_micro.py gemm (libtables legacy method)"))
+        del A, B, C
+    table = [x for lst in gather(rows) for x in lst]
+    return dict(table=table, leaves=gemm_leaves(plans))
+
+
+def gemm_leaves(plans):
+    """each distinct einsum block of the plans on the device running it, as the harness runs it, and the bare GEMM"""
+    from autokernel.price.machine import load as machine
+    from autokernel.runtime.sync import Symm
+    from proto.ir_study.common.builders import ivs
+    from proto.ir_study.common.cases import case, leaves
+    from proto.ir_study.common.cost import Blocks
+    from proto.ir_study.h100_anchor.execute import Executor
+    from proto.ir_study.h100_anchor.plans import load
+    r, W = dist.get_rank(), dist.get_world_size()
+    cs = case("C2", "full")
+    m, tab = machine("h100x8")
+    bl = Blocks(cs, m, tab)
+    exs = [(Executor(cs, plan, s1, bl, r, W), rec) for plan, s1, rec in (load(p) for p in plans)]
+    symm = Symm()
+    size = max(max(ex.L.size.values()) for ex, _ in exs)
+    arena, peers = symm.tensor((size,), torch.uint8)
+    arena.zero_()
+    seen, out = set(), []
+    for ex, rec in exs:
+        ex.bind(arena, peers, symm)
+        g = ex.g
+        for i, t in enumerate(ex.plan.tasks):
+            if getattr(t, "op", None) is None or g.op_by_name(t.op).kind != "einsum":
+                continue
+            ext = tuple(sorted((a, sum(hi - lo for lo, hi in ivs(g, t.region, a))) for a in g.op_by_name(t.op).iter_axes))
+            if t.dev != r or (t.op, ext) in seen:
+                continue
+            seen.add((t.op, ext))
+            op = g.op_by_name(t.op)
+            e = dict(ext)
+            oax, in0, in1 = (set(leaves(g, x)) for x in (op.outputs[0], op.inputs[0], op.inputs[1]))
+            M = math.prod(e[a] for a in oax if a in in0 and a not in in1)
+            N = math.prod(e[a] for a in oax if a in in1 and a not in in0)
+            K = math.prod(e[a] for a in op.contract_axes)
+            leaf = gtime(lambda i=i, ex=ex: ex.compute(i), reps=5, trials=5)
+            A = torch.randn(M, K, device="cuda").to(torch.bfloat16)
+            B = torch.randn(K, N, device="cuda").to(torch.bfloat16)
+            C = torch.empty(M, N, device="cuda", dtype=torch.bfloat16)
+            bare = gtime(lambda: torch.mm(A, B, out=C), reps=10, trials=5)
+            out.append(dict(plan=rec["label"], task=i, op=t.op, extents=dict(ext), M=M, N=N, K=K, leaf_ms=leaf,
+                            bare_gemm_ms=bare, s1_ms=bl.compute(t.op, t.region) * 1e3))
+            del A, B, C
+    return [x for lst in gather(out) for x in lst]
+
+
+# ----------------------------------------------------------------------------------------------- copy engine
+def _copier(symm, nbytes, row_bytes):
+    """(src symmetric buffer, its peer views, dst, copy(src_peer_view_base, k)) for one copy of nbytes"""
+    from proto.ir_study.h100_anchor.execute import memcpy2d
+    W = dist.get_world_size()
+    span = nbytes if not row_bytes else nbytes * 4                  # pitch 4 x row bytes
+    src, peers = symm.tensor((span,), torch.uint8)
+    dst = torch.empty(span * W, dtype=torch.uint8, device="cuda")
+
+    def copy(j, k):
+        if not row_bytes:
+            dst.narrow(0, k * span, nbytes).copy_(peers[j].narrow(0, 0, nbytes))
+        else:
+            memcpy2d(dst.data_ptr() + k * span, 4 * row_bytes, peers[j].data_ptr(), 4 * row_bytes, row_bytes,
+                     nbytes // row_bytes)
+    return src, peers, dst, copy
+
+
+def ce2d(symm):
+    r, W = dist.get_rank(), dist.get_world_size()
+    bar = slowest(gtime(lambda: symm.barrier(), reps=5, trials=5))
+    rows = []
+    side = torch.cuda.Stream()
+    for row_bytes in (0,) + ROW_BYTES:
+        for nbytes in SIZES:
+            if row_bytes and nbytes < 2 * row_bytes:
+                continue
+            src, peers, dst, copy = _copier(symm, nbytes, row_bytes)
+
+            def run():
+                comp = torch.cuda.current_stream()
+                symm.barrier()
+                side.wait_stream(comp)
+                with torch.cuda.stream(side):
+                    for k in range(1, W):
+                        copy((r + k) % W, k)
+                comp.wait_stream(side)
+            samples = [(slowest(gtime(run, reps=5, trials=1)) - bar) / (W - 1) for _ in range(5)]
+            rows.append(dict(probe="peer_ce_2d", row_bytes=row_bytes, bytes=nbytes, us=statistics.median(samples) * 1e3,
+                             samples_us=[x * 1e3 for x in samples], pitch_bytes=4 * row_bytes, ops=W - 1,
+                             pattern="8 ranks, each 7 copies back to back from r+1..r+7"))
+            del src, peers, dst
+    return rows
+
+
+def fan(symm):
+    r, W = dist.get_rank(), dist.get_world_size()
+    bar = slowest(gtime(lambda: symm.barrier(), reps=5, trials=5))
+    side = torch.cuda.Stream()
+    out = []
+    for nbytes in (1 << 20, 4 << 20, 16 << 20):
+        src, peers, dst, copy = _copier(symm, nbytes, 0)
+        for mode in ("into_one_source", "one_receiver"):
+            for k in range(1, W):
+                def run(k=k, mode=mode):
+                    comp = torch.cuda.current_stream()
+                    symm.barrier()
+                    side.wait_stream(comp)
+                    with torch.cuda.stream(side):
+                        if mode == "into_one_source" and 1 <= r <= k:
+                            copy(0, 0)                  # receivers 1..k pull from rank 0 at once
+                        if mode == "one_receiver" and r == 0:
+                            for j in range(1, k + 1):
+                                copy(j, j)              # receiver 0 pulls from 1..k one after another
+                    comp.wait_stream(side)
+                samples = [slowest(gtime(run, reps=5, trials=1)) - bar for _ in range(5)]
+                out.append(dict(mode=mode, k=k, bytes=nbytes, us=statistics.median(samples) * 1e3,
+                                samples_us=[x * 1e3 for x in samples]))
+        del src, peers, dst
+    return out
+
+
+def main():
+    part, out_path, *args = sys.argv[1:]
+    rank = int(os.environ["RANK"])
+    torch.cuda.set_device(int(os.environ.get("LOCAL_RANK", rank)))
+    from autokernel.runtime.nccl_env import configure_nccl
+    configure_nccl()
+    dist.init_process_group("nccl", device_id=torch.device("cuda", torch.cuda.current_device()))
+    torch.set_grad_enabled(False)
+    from autokernel.runtime.sync import Symm
+    t0 = time.time()
+    if part == "attention":
+        res = attention(args[0])
+    elif part == "gemm":
+        res = gemm(args)
+    elif part == "ce2d":
+        res = ce2d(Symm())
+    elif part == "fan":
+        res = fan(Symm())
+    else:
+        raise SystemExit(f"unknown part {part}")
+    torch.cuda.synchronize()
+    dist.barrier()
+    if rank == 0:
+        json.dump(dict(part=part, seconds=time.time() - t0, rows=res), open(out_path, "w"), indent=1)
+        print(f"{part}: {time.time() - t0:.0f} s, {len(res)} rows", flush=True)
+    sys.stdout.flush()
+    os._exit(0)
+
+
+if __name__ == "__main__":
+    main()

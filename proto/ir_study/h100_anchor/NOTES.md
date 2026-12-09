@@ -261,3 +261,205 @@ elementwise0-8 / rowwise2 1-57 vs 3-48 us, each CE node 0.79-0.92x S1 in the (un
   executors.
 - Run-to-run variance across separate runs: each plan was timed in one run (A/B, no repeat); the spread reported is
   within that run (7 trials).
+
+## 8. Calibration (2026-12-09): library-op tables into S1, harness fixes, re-price, held-out check
+
+Coordinator steps 1-4.  Evidence under `proto/ir_study/ir_c/results/search/h100_calib/` (`R2/`); every log starts with the
+`run.sh` header (date, host, `R2/version.txt` = HEAD 29b5e5e + `git status` + diff stat, sha256 of the files used,
+env, command).  Nothing committed.  The plans are unchanged (`R/plans/*.json`); S1 numbers are model values; measured
+numbers are from the 8xH100 box (one run per timing set, 7 trials x 20 replays, slowest rank, median; p10-p90 in the
+jsonl).  No coefficient is derived from a plan timing: every new number is a standalone library microbenchmark
+(`calib_micro.py`), the plan timings are only the acceptance check.
+
+### 8.1 Outcome
+
+| plan | S1 old | S1 new | measured anchor (909c70d) | measured corrected | measured v2 | v2 / S1 new |
+|---|---|---|---|---|---|---|
+| a d3_winner | 2.342 | 3.342 | 4.139 | 3.762 | 3.704 | 1.11 |
+| b cp3c_k_rope_after_a2a | 2.312 | 3.114 | 3.942 | 3.707 | 3.644 | 1.17 |
+| c head_chunked_ulysses | 2.364 | 3.113 | 3.879 | 3.733 | 3.653 | 1.17 |
+| d ulysses | 2.444 | 3.050 | 3.705 | 3.607 | 3.599 | 1.18 |
+| e agkv_zigzag | 2.566 | 3.294 | 3.915 | 3.862 | 3.862 | 1.17 |
+| f ring_zigzag | 3.572 | 4.255 | 4.792 | 4.785 | 4.775 | 1.12 |
+| g mercury | 3.245 | 4.129 | 4.870 | 4.749 | 4.738 | 1.15 |
+
+ms.  S1 new = frozen S1 in the move realizations the harness executed (`R2/reprice/reprice_anchor.log`); measured
+corrected / v2 = `R2/timing_corrected/`, `R2/timing_v2/` (8.2).
+
+- **Spearman(measured v2, S1 new) = 0.929** (target >= 0.85).  S1 new order d < c < b < e < a < g < f; measured
+  d < b < c < a < e < g < f.  **d first: yes; a, b, c above d: yes.**  Attention pieces priced by the roofline on the
+  seven plans: **0** (`Blocks.fallback`, same log).
+- For reference: Spearman(v2, S1 old) = 0.750; (anchor, S1 old) = 0.393 (section 1).  S1 new with the copy source
+  resource removed (8.5): 0.857, order d < a < c < b < e < g < f (`R2/reprice/reprice_anchor_no_copy_src.log`, a patched
+  copy).  S1 new choosing its own realizations: 0.679 -- it moves some groups the harness ran on the copy engine to NCCL
+  (listed in the log); not measured end to end (8.9).
+- S1 new components on its critical device (compute / merge / NCCL / idle (wait comm, wait devices) / CE busy, ms):
+  a 2.947 / 0.059 / 0.014 / 0.322 (0.322, 0) / 0.888; b 2.937 / 0.059 / 0.014 / 0.104 / 1.003; c 2.932 / 0.059 / 0.014 /
+  0.108 / 0.888; d 2.744 / 0 / 0.014 / 0.292 / 0.722; e 2.771 / 0 / 0.014 / 0.509 (0.492, 0.016) / 0.969; f 3.447 / 0.500 /
+  0.014 / 0.295 (0.243, 0.051) / 1.075; g 1.937 / 0 / 0.014 / 2.178 (0.458, 1.721) / 0.757.  Measured (v2 nsys, S1's
+  critical device; wall / SM busy (GEMM, attention, other) / local copies / idle / barrier / CE busy, ms): a 3.785 / 3.377
+  (0.461, 1.983, 0.931) / 0.101 / 0.308 / 0.056 / 0.908; b 3.726 / 3.294 (0.443, 1.975, 0.865) / 0.107 / 0.329 / 0.050 /
+  0.919; c 3.693 / 3.290 (0.438, 1.971, 0.875) / 0.102 / 0.304 / 0.059 / 0.803; d 3.613 / 3.070 (0.434, 1.792, 0.838) /
+  0.082 / 0.462 / 0.042 / 0.722; e 3.899 / 3.089 (0.434, 1.663, 0.870) / 0.061 / 0.750 / 0.056 / 1.132; f 4.832 / 4.013
+  (0.433, 1.783, 0.887; merge 0.901) / 0.061 / 0.759 / 0.009 / 1.257; g 4.744 / 2.274 (0.436, 0.936, 0.838) / 0.060 / 2.411
+  / 0.005 / 0.814 (`R2/nsys_v2/<plan>_split.{log,json}`).
+- **Held-out (step 4)**, S1 frozen (`R2/freeze.txt`: sha256 of cost.py and the h100 tables), the same harness and method:
+  Spearman on the five 0.900, on all twelve **0.944** (`R2/heldout/spearman.log`).  8.8.
+
+### 8.2 Step 2: the idle on a / b / c is a harness artifact (iii) plus copy-queue order (i); not NCCL (ii)
+
+`idle_trace.py` labels every graph-replay activity with its S1 node and finds, per compute-queue node, the gap before it
+and the dependence that bound it.  Anchor trace, device 0: gaps 475.4 us + barrier 74.5 (c), 761.4 + 93.5 (a), 460.3 +
+26.3 (d) (`R2/step2/<plan>_anchor_idle0.log`).  Causes in c:
+- (iii) every producer with remote consumers wrote 7 peer flags with one `cuStreamWriteValue32` each on the compute
+  stream (3.28 us each, slowest rank; ~24 us per producer, 6 producers), and every CE node waited with 7 single waits
+  (2.85 us each, ~19 us per node) (`R2/memop_probe.log`: batched, 1.37 / 0.92 us per op);
+- (iii) the 2-D copy decomposition did not merge nested dims: the head-chunked o_proj weight gather was 56 copies per
+  group, 354-415 us against S1's 65.4;
+- (i) the FIFO copy queue delays q-weight chunk 2 (gap before einsum9 204.5 us) and the K all-to-all (gap before the
+  attention 151.9 us); (ii) does not apply: the only NCCL op is the small RMSNorm-weight all-to-all.
+Fixes in `execute.py` (all plans use flags and CE, so all seven were re-timed): waits batched per node
+(`cuStreamBatchMemOp`, `mem_ops`), flag writes on a separate signal stream after the node's event (one batched write),
+nested dims merged in `ce_blocks` -> `R2/timing_corrected`, `R2/nsys_corrected`; then tiles grouped by timed accesses
+(the chunked Q / O weight blocks are views: `leaf_input_reshape_copies` 4 -> 0 in a-c) -> `R2/timing_v2`, `R2/nsys_v2`
+(the measurement of record).  v2 device-0 idle: a 0.308, c 0.304, d 0.462 ms; what c still waits for is the attention
+waiting on the Q / K all-to-alls (156.7 us), which S1 prices.  These are corrected measurements, not changes of the plans.
+
+### 8.3 Step 1(a): attention calls
+
+- Enumeration (`attn_calls.py`, pro6000, 48 processes, 2120 s; `R2/attention/attn_calls.log`, calls in
+  `attn_calls.json.gz`): over the IR C spaces (`ir_c/space.py` skeletons with local digits and zigzag, `ir.check_family`)
+  of C2 and C5 on 8, 2x4, 4x2: **57,405 distinct library calls** (C2 37,682, C5 19,723; 195 diagonal, 57,210 full) from
+  5,045 / 31,746 / 31,746 (C2) and 1,858 / 7,678 / 7,678 (C5) skeletons.
+- **Sampled estimate** (`R2/attention/attention_sample.log`): 160 random calls (seed 0; 98 C2, 62 C5) took 36.5 s on the 8
+  GPUs; a run's fixed cost is ~15 s (the 10- and 21-call runs both took 15 s), so ~1.1 s per call per GPU -> **~2.1 h for
+  the full space (3.6 h without subtracting the fixed cost): over 1 h, so it was not measured.**  Measured instead: the
+  21 distinct calls of the seven plans (`R2/attention/attention_plans.*`) and the 4 of the held-out plans not among them
+  (`attention_heldout.*`) -> 25 rows appended to `tables/h100/leaf_measured.jsonl` (`tables.py`).  The 160 sampled rows
+  are kept in `attention_sample.json`, not in the table.
+- C5 (MLA prefill, D_qk 192, D_v 128): `dispatch` picks cuDNN; all 62 sampled C5 calls ran (no error), and
+  `runtime/lib._sdpa_cudnn` at 1 x 16 x 2048 x 192 / 128 has rel. error 2.0e-3 (causal) / 2.3e-3 vs fp32 SDPA
+  (`R2/attention/c5_cudnn_check.log`).  No C5 row is in the table.
+- `cost.py`: each piece = one library call (diagonal piece = causal square leaf of its rows; full piece = non-causal rows
+  x keys leaf; heads / head dims from the block; key format `piece_key` = `leaf_key`), its measured row, else the
+  roofline line (counted).  Kernels the runtime launches separately, kept as `stream_time` terms: regional leaf
+  (`lib._attention_region`): the region clear (3 kernels with cuDNN), per piece the LSE merge (1 kernel; a single
+  non-causal piece: 2 copies), the copy of each live output out of the fp32 state when the block writes values; batched
+  leaf (`lib._attention_batched`, a block cutting neither sequence axis and writing values): the `_put` copy of each live
+  output (an unread statistic is not copied, as `runtime/interp`).
+
+### 8.4 Step 1(b): GEMM
+
+- The chunked projections (N 512 / 1024 / 2048 at K 4096; o_proj K 2048) had no legacy `leaf_tables` row; LeafTable
+  scales the nearest (N, K) row by FLOPs (the `NK_transpose` grid covers only M 1-32).  Added 165 legacy-schema rows
+  (N, K in {512, 1024, 2048, 4096}^2 without (4096, 4096), M 16-32768; `torch.mm` timed as `libtables.v3_gtime`)
+  (`R2/gemm/gemm.{json,log}`).
+- Per call, standalone (`gemm.json` "leaves": `Executor.compute` of the plan task vs bare `torch.mm` of its (M, N, K) vs S1
+  when measured): bare GEMM 0.98-1.14x S1 (N 512: 25.2 vs 22.1 us); the leaves as run 0.91-1.27x the bare GEMM, except
+  **einsum27 (o_proj): +41 us (a, K 2048) / +52 us (d, K 4096) per call over the bare GEMM**: in the eager nsys nodes it is the GEMM + an SM elementwise kernel + a 32 MiB
+  device-to-device copy (d: 219.9 us kernels + 18.5 us memcpy vs S1 176.8; a: 117.5 + 19.3 vs 88.4, twice per device;
+  `R2/nsys_v2/{d_ulysses,a_d3_winner}_split.json` "nodes").
+- Answer to "0.63-0.68 vs 0.50 ms": not the GEMM kernels -- in graph replay the GEMM kernels on the critical device sum
+  to 0.461 / 0.443 / 0.438 ms (a / b / c) vs 0.434 (d) (v2 split), S1 0.442.  The eager excess was launch gaps of the
+  chunk loops plus einsum27's operand / output relayout.  That relayout depends on the operand's storage layout, which
+  the legacy (M, N, K) schema cannot express, so no row was added for it: **proposal, not implemented** (8.9).
+
+### 8.5 Step 1(c): copy engine
+
+- **Table 1** `tables/h100/peer_ce_2d.jsonl` (schema in its header): 125 rows, row bytes {contiguous, 256 B ... 1 MiB} x
+  bytes 4 KiB ... 64 MiB, each a `cuMemcpy2DAsync` (row bytes 0: `copy_`) pulled by every rank from the 7 others,
+  staggered, barrier subtracted (`R2/ce/ce2d.{json,log}`).  Row width hardly matters (every row class within 7% of
+  contiguous from 1 MiB up, within 14% at 64 KiB); contiguous vs the fitted `peer_ce` (bidir) curve: 8.2 vs 6.6 us at 1 MiB, 17.7 vs 15.0 at 4 MiB,
+  51.4 vs 48.7 at 16 MiB, 186.2 vs 183.6 at 64 MiB.  `cost.py`: `ce_copies` cuts a move into the harness's copies (dense
+  storage layout, innermost contiguous run = row, nested dims merged), `ce_time` prices each from the table
+  (`peer_ce` curve when a host has no table); the CE time of a group is per move (`Group.move_s`).
+- **Source contention** (approved): CE node per move on `("copy", dst)` and `("copy_src", src)`.  Validation
+  (`R2/ce/fan.{json,log}`, k = 1..7, 1 / 4 / 16 MiB): one receiver pulling k sources matches the receiver queue (k x t1
+  is 1.01-1.19x measured at k = 2, 4, 7).  k receivers pulling one source at once: a serialized source queue **over-penalizes below 16
+  MiB** -- k = 7: 80.4 vs 23.9 us measured at 1 MiB (3.4x), 121.3 vs 82.5 at 4 MiB (1.47x), 331.3 vs 306.2 at 16 MiB
+  (1.08x).  It is in the frozen S1 (Spearman 0.929; without it 0.857).  **Proposal: replace it by the measured
+  per-fan-out table** (fan.json's "into one source" rows, k x bytes) -- not implemented.
+- **Pull order**: a general rule of the S1 timeline, `cost.py` `_Run.transfers`: one CE node per move, ordered by
+  `(step, group's first task, (src - dst) mod W, plan position)` -- receiver r pulls from r+1, r+2, ... (mod W); the harness
+  issues the same order (`execute.ce_order`).
+
+### 8.6 What changed in code
+
+- `common/cost.py`: 8.3-8.5 (`piece_key`, `_regional_time`, `Blocks._call`, `Blocks.live`, `Blocks.fallback`,
+  `peer_ce_2d`, `ce_copies`, `ce_time`, `Group.move_s`, `copy_src`, pull order), module docstring updated.  **Deviation
+  (not approved): `price(..., realized=None)`**, a new optional argument that prices named move groups in a given
+  realization; used only by `reprice.py` to price the seven plans as executed (their JSONs carry old S1's choices).
+- `autokernel/data/tables/h100/`: `leaf_measured.jsonl` +25 attention rows, `leaf_tables.jsonl` +165 GEMM rows,
+  `peer_ce_2d.jsonl` new.  **Side effects on everything that prices h100 through `price/leaf.py`** (IR-0, and `ir_c/price.py`
+  / `factored.py` / `search.py` through `Blocks` / `price`): (1) `op_time` takes an exact-shape measured row first, so IR-0's
+  price of the whole-sequence 4-head C2 causal leaf is now 1791.74 us (was the roofline, 1222.4); (2)
+  `noncausal_attention_eff` (FLOP-weighted mean over the non-causal attention rows) goes from 1.0 (no such rows before) to
+  0.7721 with the 18 non-causal rows added, so every non-causal attention priced by the roofline is 1.30x slower
+  (`R2/tests/nc_eff.log`).
+- `h100_anchor/`: `execute.py` (8.2 fixes; NCCL all-gather / reduce-scatter for step 4), `plans.py` (`--held-out`),
+  `run.sh` (version file, more sha256), new `idle_trace.py`, `attn_calls.py`, `calib_micro.py`, `tables.py`, `reprice.py`.
+
+### 8.7 Tests (`common/test_cost.py`, pro6000)
+
+HEAD: 23 passed (`R2/tests/test_cost_head.log`).  Now: 17 passed, 6 failed (`R2/tests/test_cost.log`); T2 (timeline
+semantics, fusion savings) all pass, as do `test_piece_compute_plus_regional_terms` and the score-part ring fold.  The six
+T1 failures are the calibrated inputs, shown by switching each back in-process (`R2/tests/t1_diff.{py,log}`): with
+the roofline pieces, all output copies and the `peer_ce` curve, S1 equals HEAD's S1 exactly (rel. diff 0):
+- `test_spmd_blocks_equal_ir0[C2-ulysses, C2-tpsp]`: the measured 4-head leaf (+559.6 us over the roofline) and the
+  unread LSE copy (-2.5 us); the expectation itself moved because IR-0's `op_time` now takes that row (1791.74 us);
+- `[C5-ulysses, C5-tpsp]`: only the unread LSE copy (-3.9 us; C5 has no measured row);
+- `test_ring_steps_equal_ir0[C2]`: measured pieces (worst: device 1 step 0, 409.45 vs 313.32 us); C5 passes;
+- `test_move_groups_equal_ir0`: CE from `peer_ce_2d` (122.6 vs 104.7 us; 57.8 / 56.4 vs 46.0 us).
+The test file was not changed (outside the allowed files); T1's equality with IR-0 no longer holds by design for these
+checks.
+
+### 8.8 Step 4: held-out plans (S1 frozen; `R2/heldout/`)
+
+| plan | S1 ms | measured ms (p10-p90) | measured / S1 | S1 compute / merge / NCCL / CE / wait comm |
+|---|---|---|---|---|
+| h fsdp_ulysses | 3.142 | 3.907 (3.882-3.920) | 1.24 | 2.744 / 0 / 0.217 / 0.492 / 0.181 |
+| i passq_zigzag | 4.133 | 5.829 (5.798-5.940) | 1.41 | 3.467 / 0.341 / 0.109 / 2.520 / 0.216 |
+| j tpsp | 4.396 | 5.356 (5.352-5.359) | 1.22 | 2.890 / 0 / 0.833 / 0.674 / 0.674 |
+| k asynctp_chunks4 | 4.553 | 6.228 (6.216-6.269) | 1.37 | 2.917 / 0 / 1.109 / 0.806 / 0.527 |
+| l d4_winner (C2_8_factored.json) | 3.693 | 4.341 (4.314-4.350) | 1.18 | 3.015 / 0 / 0.014 / 0.824 / 0.630 |
+
+- Plans: `plans.py --held-out` (unfused, 1/N; `R2/heldout/s1_heldout.log`, `plans/`); timing `R2/heldout/timing/` (one
+  run, all five).  Correct: rel. error vs fp32 reference 1.63-1.65e-2 for all twelve plans (bf16 reference vs fp32:
+  2.05e-2).  S1 chose the realizations the harness ran (no override).  h has d's tasks (checked equal) with NCCL
+  all-gathers for the weights.
+- Harness additions: `nccl:all-gather` (one `all_gather_into_tensor`, each source's piece packed, moves unpacked) and
+  `nccl:reduce-scatter` of sum partials (one `reduce_scatter_tensor`, own slot zero; the merges skip the folded pieces).
+  **k ran with 224 layout copies per iteration on rank 0** (the harness's storage tiles, not the plan), so its time
+  includes executor work S1 does not see; Spearman without k: 0.800 on four, 0.927 on eleven.
+- Spearman (measured, S1): five 0.900 (S1 h < l < i < j < k; measured h < l < j < i < k), twelve 0.944 (S1 d < c < b < h
+  < e < a < l < g < i < f < j < k; measured d < b < c < a < e < h < l < g < f < j < i < k).
+
+### 8.9 Not verified / proposals awaiting a decision
+
+- Full-space attention rows (2.1-3.6 h estimated; C5 rows: none).  Pieces outside the twelve plans are still the roofline.
+- GEMM operand relayout (einsum27): options (a) exact-shape rows in `leaf_measured.jsonl` (existing schema; `op_time`
+  already prefers them) for the relayouting leaves; (b) an operand-layout field in `leaf_tables.jsonl` rows.  Needs a
+  decision.
+- Source contention: per-fan-out table instead of the serialized `copy_src` queue (8.5).
+- S1 new's own realization choice (0.679) differs from the executed CE on several groups; whether the NCCL alternative
+  is faster on the box was not measured end to end.
+- No nsys of the held-out plans; i (1.41x) and k (1.37x) were not broken down.  Each timing set is one run.
+
+### 8.10 Review (main session, 2026-12-09)
+
+- **The roofline fallback does not transfer to the search space** (`R2/review/fallback_check.{py,log}`: the roofline
+  line of `cost._piece_compute` re-evaluated on calls already measured, nothing new timed).  On the 160 calls sampled
+  from the full C2 / C5 space (all three meshes; all full pieces), measured / roofline is median 1.57 on C2 (p90 4.53,
+  max 8.46; calls > 100 us: median 1.90) and 1.31 on C5 (p90 2.14, max 4.34); on the twelve plans' full pieces it is
+  1.00-1.04, because `noncausal_attention_eff` (0.772) is the FLOP-weighted mean of exactly those rows.  Diagonal pieces
+  keep eff 1 and measure 1.44-2.21x the roofline.  Wired into the MILP as is, every attention block outside the 25
+  measured calls would be priced 1.3-1.9x (up to 8x) too low, which favors unmeasured decompositions -- the same kind
+  of artifact as the head-chunked winners of D3 / D4.  The full-space rows (8.9) are a precondition for the search,
+  not an option.
+- **The realization choice was measured end to end, by h vs d**: h's plan JSON equals d's except for its name (checked:
+  only `"name"` differs), and h ran S1's own per-group choice (NCCL for several groups) while d ran CE.  Measured
+  3.907 vs 3.599 ms (+8.6%); S1 3.142 vs 3.050 ms.  S1 itself prices its own choice slower than all-CE on b (3.631 vs
+  3.114), c (3.491 vs 3.113) and d: the per-group "faster in isolation" rule picks NCCL, which then sits on the compute
+  stream.  The defect is the isolated choice (the known approximation in the plan), not the NCCL tables.  Held-out
+  therefore holds four new programs plus one realization variant of d.
+- `price(realized=)` is a new keyword (an executed plan's realizations, used by `reprice.py` only); not approved yet.

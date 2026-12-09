@@ -1,0 +1,96 @@
+date: 2026-12-09T01:41:31Z
+host: ip-172-31-60-147
+--- version (local worktree, recorded before the sync):
+date: 2026-12-09T01:27:05Z
+git rev-parse HEAD: 29b5e5e0d3904c7c28720492e1c753648ddf0cce
+branch: prototype/ir-c-search
+git status --short:
+ M autokernel/data/tables/h100/leaf_measured.jsonl
+ M autokernel/data/tables/h100/leaf_tables.jsonl
+ M proto/ir_study/common/cost.py
+ M proto/ir_study/h100_anchor/execute.py
+ M proto/ir_study/h100_anchor/plans.py
+ M proto/ir_study/h100_anchor/run.sh
+?? autokernel/data/tables/h100/peer_ce_2d.jsonl
+?? proto/ir_study/h100_anchor/attn_calls.py
+?? proto/ir_study/h100_anchor/calib_micro.py
+?? proto/ir_study/h100_anchor/idle_trace.py
+?? proto/ir_study/h100_anchor/reprice.py
+?? proto/ir_study/h100_anchor/tables.py
+?? proto/ir_study/ir_c/results/search/h100_calib/
+git diff --stat HEAD (tracked files):
+ autokernel/data/tables/h100/leaf_measured.jsonl |  25 +++
+ autokernel/data/tables/h100/leaf_tables.jsonl   | 165 +++++++++++++++
+ proto/ir_study/common/cost.py                   | 252 +++++++++++++++++++----
+ proto/ir_study/h100_anchor/execute.py           | 254 +++++++++++++++++++-----
+ proto/ir_study/h100_anchor/plans.py             |  30 ++-
+ proto/ir_study/h100_anchor/run.sh               |  12 +-
+ 6 files changed, 638 insertions(+), 100 deletions(-)
+--- sha256 on this machine:
+3a80c98afbae797b6da91bf868d34fddf9d4e9578c4022435b77f32639daaf8e  proto/ir_study/h100_anchor/attn_calls.py
+e4c67d455bcd8a46b7aaaeb9c64f54323a9491e9ac79d796254edc3112eae234  proto/ir_study/h100_anchor/calib_micro.py
+053f4254bf2119528b1ac5dd0fb8d567712de041239eec2bbca566efd671c123  proto/ir_study/h100_anchor/execute.py
+4d4453eee233b56247c9f9f30c1effa13aafa9a2a010c2399d9fcd2d6192c679  proto/ir_study/h100_anchor/idle_trace.py
+1814cddb4225b11fcf6d620efae4f97b3bb7f3b5d68e162de4be1a1be60f71cf  proto/ir_study/h100_anchor/micro.py
+5270777f1a40f9b3a13d0a295aefabc853690513ec60204ea92b4457fbac8f86  proto/ir_study/h100_anchor/nsys_split.py
+9301876c6ec4134e9cc0fe8dbfd7025ee52973438f6c78661484925914a1d323  proto/ir_study/h100_anchor/plans.py
+feffece91cdf48b18b5403e03fcb1c154b6fc6e5a64190d0ef452222a4ad3263  proto/ir_study/h100_anchor/reprice.py
+ed25ea7c8eb6ad2b2bfdecd181829941eda44559700f219192250f3610724d1b  proto/ir_study/h100_anchor/summary.py
+1dee8fb40a8cb27b847d8e252cd66605436df655035d5e24984307572a4db043  proto/ir_study/h100_anchor/tables.py
+5481ed33a1534a84c35df572b900bf636132128c307a1ef860d145c3df0b7c6a  proto/ir_study/h100_anchor/run.sh
+acfd1baf34d9df739db70794397fedb760cc04add1b4c46e8533a63d74425dd9  proto/ir_study/common/cost.py
+93d5c249da393f955d94dd447e24af4041cd088dc4f2a6583d06d708bf491328  proto/ir_study/common/plan.py
+373680fa3a427c51c83e1afeffdf0f4c0b64fa96cb123a84abc8ff07a63239d2  proto/ir_study/common/builders.py
+3d9c7abd5c85586dc32b8f68f5cafb83250ac4efca1393a734a520f40300639b  proto/ir_study/common/cases.py
+128bf0349a040088a57df6f0247ad3eaa3d60aec3180fd3b9c48f49b9b4ff70f  proto/ir_study/common/catalog.py
+7add9a2c08e6753973f662aaf260f5d3edeb4f9e54f40621badedbd8a9a13f85  proto/ir_study/ir_c/lower.py
+2a7150090364900d79f57d1c019b730d2c37070c2058109f3d378cc4c40cc92f  proto/ir_study/ir_c/ir.py
+867b7983a2369472d1e89fcef52e10fe1f737d51ef2764e728a3f847e9c3c3ef  proto/ir_study/ir_c/programs.py
+840110ab0c5a46b3c1a5950ed9e9efccdef896d1d57979a99582544a7c65e910  proto/ir_study/ir_c/space.py
+8f3aa592b26ee410cfad3d976429e005609de8877c621a1683e4a5be2c0e3857  autokernel/runtime/lib.py
+5014c42f2d647523152647384752813ff4b60c5a703099a51eb567153c870c1e  autokernel/runtime/merge.py
+9c03f4bb202bfb061db42be8db6203cb939f768ed93ce95ecb967320f674471f  autokernel/runtime/sync.py
+fe1c47571b79d87fe0cc63a5146c4220a863d88a87602b561989ccd7f4c5989c  autokernel/runtime/symm.py
+bda478d86934f94dde3bce7ffa82620f3365ab3eeef3324a9cb29b8206337116  autokernel/runtime/harness.py
+db8cfa2f8d74526bb26af8cc0b46fca6bc479a109bf5826be5a9ec329506c2ef  autokernel/runtime/dispatch.py
+62709e3eb535294b3ca468ff77838611e3cfc3760b1fd03c55cd93bcceec03e1  autokernel/runtime/nccl_env.py
+2acff4c515366cd6365b709da7578cc0b1bfcfff080179e8b9e44ac20db3a580  autokernel/price/leaf.py
+ecbeac65d25a677a62bd3b4f24c0d4685ba41708981b0b324592ea30a5dc03f5  autokernel/price/transfer.py
+7608c04d909fd135a90377d2fe62a25ffb4363692e0730acd1e5fb617274f984  autokernel/price/steps.py
+4c187fef96ed3ef480466dd59ead1832d95a7d2dbbd6b4ff9d77ed2680e67876  autokernel/price/serial.py
+7e2aa042dcf8d72bb8a8aec6390d3a641b3a46bfddc93697a1698791b90596bd  autokernel/data/machines/h100x8.json
+6c891f8d2d8e4f0b1b8284f4a23fe1eb6f6a3d8d4c6da6d3c3f9429588b1d75f  autokernel/data/subgroups/h100x8.jsonl
+33835ac4f26bc55de0bf9b14e705262c75f248c037530b9e5ab41c2076d2e8e3  autokernel/data/tables/h100/attention_decode.jsonl
+62fe7425d3a6d276c4c099c1c1812b49f26b682b7f897a4f5eb96d1f1b89d767  autokernel/data/tables/h100/copy.jsonl
+68f68c1822920cfbf46dd131bfb53b5c769895d0a420e872d336d0bb541d7c3e  autokernel/data/tables/h100/leaf_measured.jsonl
+72632fa222cd44e1ba77535434aa545ac9f75ee48ce199005d12189033c59248  autokernel/data/tables/h100/leaf_tables.jsonl
+15922def18fb61e8218edfffaabeaedb60540d1499c8f9b78aa371dddf99f8d1  autokernel/data/tables/h100/peer_ce_2d.jsonl
+ea464d14dec459a9b6a75eb5e148c7bece7515b30fe6439613d98f3c86c9a0b2  autokernel/price/leaf_tables.py
+6b9e572badc987cf1f7e5378d700dc58208f9bf37cfd189f8048370cfbe12c26  autokernel/price/hw.py
+9f20e8166f0835369f628e507b419e17678a1a75525f1d64b8acf3d6340ff028  autokernel/price/machine.py
+--- env:
+python: /home/ubuntu/ak_env/bin/python 3.12.3
+torch 2.15.0+cu132 cuda 13.2 cudnn 92600 nccl (2, 30, 7)
+0, NVIDIA H100 80GB HBM3, 620.70.10, 1980 MHz, 0 MiB, 0 %
+1, NVIDIA H100 80GB HBM3, 620.70.10, 1980 MHz, 0 MiB, 0 %
+2, NVIDIA H100 80GB HBM3, 620.70.10, 1980 MHz, 0 MiB, 0 %
+3, NVIDIA H100 80GB HBM3, 620.70.10, 1980 MHz, 0 MiB, 0 %
+4, NVIDIA H100 80GB HBM3, 620.70.10, 1980 MHz, 0 MiB, 0 %
+5, NVIDIA H100 80GB HBM3, 620.70.10, 1980 MHz, 0 MiB, 0 %
+6, NVIDIA H100 80GB HBM3, 620.70.10, 1980 MHz, 0 MiB, 0 %
+7, NVIDIA H100 80GB HBM3, 620.70.10, 1980 MHz, 0 MiB, 0 %
+--- command: python -c 
+import torch
+from autokernel.runtime.lib import _sdpa_cudnn
+torch.manual_seed(0)
+q = torch.randn(1, 16, 2048, 192, device="cuda", dtype=torch.bfloat16)
+k = torch.randn(1, 16, 2048, 192, device="cuda", dtype=torch.bfloat16)
+v = torch.randn(1, 16, 2048, 128, device="cuda", dtype=torch.bfloat16)
+for causal in (True, False):
+    o, l = _sdpa_cudnn(q, k, v, causal, 0.072)
+    ref = torch.nn.functional.scaled_dot_product_attention(q.float(), k.float(), v.float(), is_causal=causal, scale=0.072)
+    print(f"cuDNN (runtime/lib._sdpa_cudnn) D_qk 192 D_v 128 causal={causal}: out {tuple(o.shape)}, rel err vs fp32 SDPA {float((o.float() - ref).norm() / ref.norm()):.2e}")
+
+---
+cuDNN (runtime/lib._sdpa_cudnn) D_qk 192 D_v 128 causal=True: out (1, 16, 2048, 128), rel err vs fp32 SDPA 2.04e-03
+cuDNN (runtime/lib._sdpa_cudnn) D_qk 192 D_v 128 causal=False: out (1, 16, 2048, 128), rel err vs fp32 SDPA 2.25e-03

@@ -13,12 +13,17 @@ Compute (a task: one block of one op; Blocks.compute)
   op_model's attention paths at the block's shape (leaf.py:436-520).
   Causal attention: op_model's x0.5 (leaf.py:441) is wrong for off-diagonal blocks, so the block's visible region is
   cut into diagonal / full pieces (runtime/dispatch.py:125 _attention_interval_pieces); its keys (positional, clipped
-  to the last query) are not cut.  When the attention runs regional library calls (serial.py:56-62): a block writing a
-  partial (a ring step, a key part) is IR-0's regional step, _causal_piece_time (serial.py:65-104: region clear, per
-  piece compute, per piece regional LSE merge); a block complete under the mask writes values in library calls: the
-  per-piece compute lines only (_piece_compute) + the leaf's output copies (leaf.py:318-326).  Score-part forms: the
-  whole leaf's price per visible pair at those heads x the block's visible pairs + a launch per piece
-  (serial.py:124-127).
+  to the last query) are not cut.  When the attention runs regional library calls (serial.py:56-62) the block is priced
+  as the runtime runs it (Blocks._causal): one library call per piece, its measured row in tables/<host>/
+  leaf_measured.jsonl (piece_key: a diagonal piece = a causal square leaf of its rows, a full piece = a non-causal rows
+  x keys leaf, heads and head dims from the block; the H100 rows from h100_anchor/calib_micro.py), else the roofline
+  line (_piece_compute, counted in Blocks.fallback); around the calls only the kernels the runtime launches on its own:
+  a block cutting neither sequence axis and writing values is the batched call (runtime/lib._attention_batched) + the
+  copy of each live output into the plan's buffer (_put; an unread statistic is omitted, runtime/interp); any other
+  block is the regional leaf (runtime/lib._attention_region, _regional_time): region clear (3 kernels with cuDNN), per
+  piece the call + its LSE merge (1 kernel; one non-causal piece alone: 2 copies), and, writing values, the copy of each
+  live output out of the fp32 state.  Score-part forms: the whole leaf's price per visible pair at those heads x the
+  block's visible pairs + a launch per piece (serial.py:124-127).
 Merge
   folds every piece but one (an own piece is the accumulator); a piece an NCCL reduction delivered is already folded.
   Sum partials: the receiving fold of serial.py:348-351 (piece + its fp32 accumulator read and written).  Derived
@@ -40,18 +45,24 @@ Moves
                     all-gather of them covers the group (receivers may need a subset: a causal gather), message n x the
                     box, re-pack unless the boxes are consecutive rank blocks of the tensor's leading axis
                     (transfer.py:149-157)
-    copy engine     always: copy_time (transfer.py:161-180), the busiest receiver's sum of peer_ce.time(b, bidir=True)
-                    (a rotation: piece_time(ce), with its launch)
+    copy engine     always: per move its copies in the tensor's dense storage layout (ce_copies: the innermost
+                    contiguous run as the row, nested axes merged, one 2-D copy per index of the others), each priced
+                    by tables/<host>/peer_ce_2d.jsonl (ce_time; row width x bytes, measured as the harness's copies),
+                    else peer_ce.time(b, bidir=True); a receiver's sum
   NCCL collectives use transfer.mover_time (subgroup tables for n < 8).  The realization is the faster per group,
-  partials counted with the folds they leave to the receivers (an approximation: not chosen jointly with the timeline).
+  partials counted with the folds they leave to the receivers (an approximation: not chosen jointly with the timeline),
+  unless price(realized=) names it (an executed plan's realizations).
 Kernels
   tasks of one device with one kernel id are one launch.  Several: contraction-free computes of distinct ops only (no
   carried state: carry is off), priced as the sum of their prices minus IR-0's fusion savings along flow edges
   (search/fusion.py:12-17, :162-220): per member read of a piece another member wrote, its bytes / hbm.peak; per member
   output whose every reader is in the kernel (not a case output), its bytes / hbm.peak; one launch per joined task.
 Timeline
-  per device a compute stream (computes, merges, NCCL collectives: price/steps.py:81 occupies_sm) and a copy engine (CE
-  copies, into the receiver), each in order of (step, plan list position); a task starts when its resources are free
+  per device a compute stream (computes, merges, NCCL collectives: price/steps.py:81 occupies_sm), a copy engine (CE
+  copies, into the receiver) and a copy source ("copy_src": the CE copies pulled from it, which concurrent receivers
+  share); one CE node per move, on its receiver's copy engine and its source's copy source; each resource in order of
+  (step, plan list position) and, inside a CE move group, staggered by source: receiver r pulls from r+1, r+2, ...
+  (mod W), as the H100 harness issues them; a task starts when its resources are free
   and the tasks that made its inputs present have finished (dependences = the creators of the pieces a task reads,
   replayed with the step semantics of common/plan.py); an NCCL collective starts when every member is ready.  The
   critical device's idle compute stream is split along the chain of predecessors that ended each gap (each finishing
@@ -63,6 +74,7 @@ Bookkeeping (common/plan.py V3): a piece lives from its creation to its last rea
 from __future__ import annotations
 
 import copy
+import itertools
 import math
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
@@ -70,9 +82,10 @@ from functools import partial
 
 from autokernel.mesh.ir import BLOCK, Mesh, Tiling, bytes_local, layout_of, local_size, merge_label_of
 from autokernel.mesh.partial import partial_contract
-from autokernel.price.leaf import _attention_output_copies, attn_waves, noncausal_attention_eff, op_time
+from autokernel.price.hw import _loglog
+from autokernel.price.leaf import _attention_output_copy, attn_waves, leaf_key, measured, noncausal_attention_eff, op_time
 from autokernel.price.leaf_tables import stream_time
-from autokernel.price.serial import _causal_piece_time, visible_pairs
+from autokernel.price.serial import visible_pairs
 from autokernel.price.steps import piece_time
 from autokernel.price.transfer import NCCL_OF, mover_time
 from autokernel.runtime.dispatch import _attention_interval_pieces, attention_roles, dispatch, library_op
@@ -103,6 +116,11 @@ class Blocks:
         self.g, self.m, self.tab = case.g, m, tab
         self.launch = m.launch("graph")
         self._graphs, self._memo = {}, {}                  # (sliced axes, mesh dims) -> graph copy; block -> seconds
+        self.host = m.name.split("x")[0]
+        read = {t for n in case.ops for t in case.g.op_by_name(n).inputs}
+        self.live = {o for n in case.ops for o in case.g.op_by_name(n).outputs
+                     if case.class_of.get(o, o) in read or case.class_of.get(o, o) in case.outputs}
+        self.fallback = Counter()           # (op, head extents, rows, keys, diagonal) -> pieces priced by the roofline
 
     def compute(self, op_name, region):
         """seconds of op over region (a Compute's block)"""
@@ -154,8 +172,13 @@ class Blocks:
         return op_time(gm, op, tiling, self.m, self.tab)
 
     def _causal(self, op, ext, region, rows, cols):
-        """the sequence axes are positional (the pieces carry them): IR-0's per-row / per-key rates are taken with both
-        whole; the output copies of a complete block with its rows"""
+        """the sequence axes are positional (the pieces carry them).  The block runs as the runtime runs it: a block
+        cutting neither sequence axis and writing values is one batched library call (runtime/lib._attention_batched)
+        and its live outputs copied into the plan's buffers (_put; an unread statistic is omitted, runtime/interp
+        _unused_attention_stats); any other block is the regional leaf (lib._attention_region): region clear, per piece
+        a library call and its LSE merge (_regional_time), and, writing values, its live outputs copied out of the fp32
+        state.  Each library call is its measured row (piece_key) when tables/<host>/leaf_measured.jsonl has one, else
+        the roofline line (_piece_compute; counted in self.fallback)"""
         g, m = self.g, self.m
         lop = library_op(g, op)
         flash = dispatch(g, op) == "flash"
@@ -168,10 +191,25 @@ class Blocks:
         gm, tiling = self._tiling(op, ext, (qa, ka))
         complete = all(cov is None or covers(g, cov_boxes(cov), needed(g, op, o, project(g, op, region, o)))
                        for o in op.outputs for cov in [coverage(g, op, o, region)])
-        if not complete:
-            return _causal_piece_time(gm, lop, tiling, m, flash)(pieces, sum(hi - lo for lo, hi in rows))
-        go, to = self._tiling(op, ext, (ka,))
-        return _piece_compute(gm, lop, tiling, m, flash, pieces) + _attention_output_copies(go, lop, to, m)
+        heads = tuple(sorted((a, n) for a, n in ext.items() if a not in (qa, ka)))
+        calls = [self._call(gm, op, lop, tiling, flash, p, heads) for p in pieces]
+        copies = 0.0
+        if complete:
+            go, to = self._tiling(op, ext, (ka,))
+            copies = sum(_attention_output_copy(go, layout_of(go, o, to, "out"), m) for o in op.outputs
+                         if o in self.live)
+        if complete and rows == ((0, g.axes[qa].size),) and cols == ((0, g.axes[ka].size),):
+            return sum(calls) + copies
+        return _regional_time(gm, lop, tiling, m, flash, pieces, sum(hi - lo for lo, hi in rows), calls) + copies
+
+    def _call(self, gm, op, lop, tiling, flash, piece, heads):
+        """seconds of one library call of the block's pieces: its measured row, else the roofline line"""
+        _, n, _, k, diagonal = piece
+        t = measured(self.host).t.get(piece_key(gm, op, tiling, n, k, diagonal))
+        if t is not None:
+            return t
+        self.fallback[(op.name, heads, n, k, bool(diagonal))] += 1
+        return _piece_compute(gm, lop, tiling, self.m, flash, [piece])
 
     def summed(self, op, out, cov):
         """partials of op's output `out` with coverage cov merge by a plain sum"""
@@ -243,6 +281,51 @@ def _piece_compute(g, op, tiling, m, flash, pieces):
     return total
 
 
+def piece_key(g, op, tiling, rows, keys, diagonal):
+    """price/leaf.leaf_key of one library call of a block of attention op (graph g / tiling: the block's head extents,
+    its query and key axes whole): a diagonal piece is a causal square leaf of `rows`, a full piece a non-causal
+    rows x keys leaf -- the key of its row in tables/<host>/leaf_measured.jsonl"""
+    qa, ka = op.spec["query_axis"], op.spec["key_axis"]
+    parts = leaf_key(g, op, tiling).split("|")
+    n_in = len(library_op(g, op).inputs)
+    out = parts[:2] + [str(bool(diagonal))]
+    for part in parts[3:3 + n_in]:
+        shape, dtype, axes = part.split(":")
+        names = axes.split(",")
+        if qa not in names and ka not in names:
+            raise ValueError(f"{op.name}: no sequence axis in the key part {part}")
+        dims = [rows if a == qa else keys if a == ka else int(x) for x, a in zip(shape.split("x"), names)]
+        out.append(f"{'x'.join(map(str, dims))}:{dtype}:{axes}")
+    return "|".join(out + parts[3 + n_in:])
+
+
+def _regional_time(g, op, tiling, m, flash, pieces, total_rows, calls):
+    """IR-0's regional step (price/serial.py:65-104, _causal_piece_time) with each piece's library call priced by
+    `calls`: the region clear (cuDNN: O and LSE zeroed, LSE set to -inf, three kernels; flash: once, when the pieces
+    leave rows empty) and per piece the LSE merge into the state (one kernel; one non-causal piece alone: its value and
+    LSE copied, two kernels) are the kernels runtime/lib._attention_region launches around the calls"""
+    q, _, v = op.inputs
+    instances = math.prod(math.prod(local_size(g, op, tiling, a) for a in axes)
+                          for axes in attention_roles(g, op, q)[1:3])
+    value = math.prod(local_size(g, op, tiling, a) for a in attention_roles(g, op, v)[4])
+    out_bytes = instances * (value * g.tensors[q].esize + 4)
+    work_bytes = instances * (4 * value + 4)            # fp32 O and LSE in the regional workspace
+    launch = m.launch("graph")
+    if not flash:
+        seconds = stream_time(m, total_rows * (work_bytes + 4 * instances)) + 3 * launch
+    elif sum(rows for _, rows, _, _, _ in pieces) != total_rows:
+        seconds = stream_time(m, total_rows * work_bytes) + 2 * launch
+    else:
+        seconds = 0.0
+    for (_, rows, _, _, causal), call in zip(pieces, calls):
+        seconds += call
+        if flash or (len(pieces) == 1 and not causal):
+            seconds += stream_time(m, rows * (out_bytes + work_bytes)) + 2 * launch
+        else:
+            seconds += stream_time(m, rows * (out_bytes + 2 * work_bytes)) + launch
+    return seconds
+
+
 def _regional(g, op):
     """IR-0 prices this causal attention per regional library call by shape (serial.py:56-62 _causal_step_uses_shape;
     its serial-axis condition holds for every block, which cuts both sequence axes)"""
@@ -252,6 +335,86 @@ def _regional(g, op):
 
 
 # ----------------------------------------------------------------------------------------------- moves
+_PEER_CE_2D = {}
+
+
+def peer_ce_2d(host):
+    """tables/<host>/peer_ce_2d.jsonl (see its header): {row bytes (0: contiguous): [(bytes, seconds)]}, or None"""
+    if host not in _PEER_CE_2D:
+        import json
+        import os
+        from autokernel import paths
+        path, tab = paths.table(host, "peer_ce_2d"), None
+        if os.path.exists(path):
+            tab = defaultdict(list)
+            for ln in open(path):
+                if ln.startswith("{"):
+                    r = json.loads(ln)
+                    if r.get("probe") == "peer_ce_2d":
+                        tab[r["row_bytes"]].append((r["bytes"], r["us"] * 1e-6))
+            for v in tab.values():
+                v.sort()
+            tab = dict(tab)
+        _PEER_CE_2D[host] = tab
+    return _PEER_CE_2D[host]
+
+
+def ce_copies(g, t, box):
+    """the copy-engine copies of box of tensor t in the tensor's dense storage layout (leaf axes): [(row bytes,
+    rows)] -- per combination of the box's intervals on axes cut into several, the innermost run it holds
+    contiguously as the row, the outer axes merged where they nest (the inner one whole), the longest of them as the
+    rows, one copy per index of the others (the harness's copy decomposition, h100_anchor/execute.ce_blocks)"""
+    es = g.tensors[t].esize
+    axes = leaves(g, t)
+    sizes = [g.axes[a].size for a in axes]
+    out = []
+    for combo in itertools.product(*(ivs(g, box, a) for a in axes)):
+        ext = [hi - lo for lo, hi in combo]
+        width, j = es, len(axes) - 1
+        while j >= 0 and (j == len(axes) - 1 or ext[j + 1] == sizes[j + 1]):
+            width *= ext[j]
+            j -= 1
+            if ext[j + 1] != sizes[j + 1]:
+                break
+        dims = []
+        for i in range(j + 1):
+            if ext[i] == 1:
+                continue
+            if dims and dims[-1][1] == i - 1 and all(ext[x] == sizes[x] for x in range(i, j + 1)
+                                                      if x > dims[-1][1]) and ext[i] == sizes[i]:
+                dims[-1] = (dims[-1][0] * ext[i], i)
+            else:
+                dims.append((ext[i], i))
+        if not dims:
+            out.append((width, 1))
+            continue
+        rows = max(n for n, _ in dims)
+        out += [(width, rows)] * (math.prod(n for n, _ in dims) // rows)
+    return out
+
+
+def ce_time(m, copies, host):
+    """seconds of a receiver's copy-engine copies [(row bytes, rows)]: per copy the peer_ce_2d table (one row:
+    contiguous; else interpolated in log row bytes between the measured row classes, log-log in bytes), else the
+    machine's peer_ce curve (bidirectional)"""
+    tab = peer_ce_2d(host)
+    total = 0.0
+    for width, rows in copies:
+        nbytes = width * rows
+        if tab is None:
+            total += m.movers["peer_ce"].time(nbytes, bidir=True)
+        elif rows == 1:
+            total += _loglog(tab[0], nbytes)
+        else:
+            ws = sorted(w for w in tab if w > 0)
+            w = min(max(width, ws[0]), ws[-1])
+            hi = next(x for x in ws if x >= w)
+            lo = max(x for x in ws if x <= w)
+            a = 0.0 if hi == lo else (math.log(w) - math.log(lo)) / (math.log(hi) - math.log(lo))
+            total += math.exp((1 - a) * math.log(_loglog(tab[lo], nbytes)) + a * math.log(_loglog(tab[hi], nbytes)))
+    return total
+
+
 @dataclass
 class Group:
     """one connected component of the Moves of one (tensor, step, values or partials)"""
@@ -264,6 +427,7 @@ class Group:
     options: dict                     # "ce" | "nccl:<kind>" -> seconds of the transfer
     ce_into: dict                     # receiver -> seconds of its copies (the "ce" realization)
     chosen: str = ""
+    move_s: dict = field(default_factory=dict)   # plan task index -> seconds of the move's CE copies
 
     @property
     def seconds(self):
@@ -280,9 +444,10 @@ def _rank_blocks(g, t, pieces):
     return all(len(x) == 1 for x in iv) and all(x[0][1] == y[0][0] for x, y in zip(iv, iv[1:]))
 
 
-def _group(g, mesh, m, moves, idx, size, fold, summed):
+def _group(g, mesh, m, moves, idx, size, fold, summed, move_time):
     """the Group of `moves` (plan task indices idx; one component).  size(box): the bytes a move carries; fold(cov,
-    box): the receiving fold of one partial piece; summed: the partials merge by a plain sum"""
+    box): the receiving fold of one partial piece; summed: the partials merge by a plain sum; move_time(move): seconds
+    of the move's copy-engine copies (ce_time)"""
     t, step, partials = moves[0].tensor, moves[0].step, moves[0].coverage is not None
     launch = m.launch("graph")
     members = tuple(sorted({x for mv in moves for x in (mv.src, mv.dst)}))
@@ -290,18 +455,18 @@ def _group(g, mesh, m, moves, idx, size, fold, summed):
     dims = tuple(u for u in mesh.names if any(mesh.coord(mv.src, u) != mesh.coord(mv.dst, u) for mv in moves))
     rank = lambda d: mesh.index_in(d, dims)                     # noqa: E731
     sent, pair = defaultdict(list), defaultdict(list)
-    ce, folds = defaultdict(float), defaultdict(float)
-    for mv in moves:
+    ce, folds, move_s = defaultdict(float), defaultdict(float), {}
+    for i, mv in zip(idx, moves):
         sent[mv.src].append(mv.box)
         pair[(mv.src, mv.dst)].append(mv.box)
-        ce[mv.dst] += m.movers["peer_ce"].time(size(mv.box), bidir=True)
+        move_s[i] = move_time(mv)
+        ce[mv.dst] += move_s[i]
         if partials:
             folds[mv.dst] += fold(mv.coverage, mv.box)
     pair_bytes = {k: sum(size(b) for b in v) for k, v in pair.items()}
     srcs, dsts = Counter(s for s, _ in pair), Counter(d for _, d in pair)
     nccl = {}
     if n > 1 and all(srcs[d] == 1 and dsts[d] == 1 for d in members):
-        ce = {d: piece_time(m, "ce", b) for (_, d), b in pair_bytes.items()}
         nccl["rotation"] = piece_time(m, "nccl", max(pair_bytes.values()), n)
     complete = len(pair) == n * (n - 1)
     if complete and len(set(pair_bytes.values())) == 1:
@@ -336,7 +501,7 @@ def _group(g, mesh, m, moves, idx, size, fold, summed):
         if r == "ce":
             return max(ce[d] + folds[d] for d in ce)
         return options[r] + (0.0 if r in REDUCING else left)
-    return Group(t, step, list(idx), members, n, kind, options, dict(ce), min(options, key=total))
+    return Group(t, step, list(idx), members, n, kind, options, dict(ce), min(options, key=total), move_s)
 
 
 # ----------------------------------------------------------------------------------------------- the plan
@@ -387,8 +552,9 @@ class Report:
 
 
 class _Run:
-    def __init__(self, case, plan, blocks):
+    def __init__(self, case, plan, blocks, realized=None):
         self.case, self.plan, self.g, self.blocks = case, plan, case.g, blocks
+        self.realized = realized or {}
         self.mesh = Mesh(tuple(tuple(d) for d in plan.mesh))
         self.choice = {**case.choice, **plan.choice}
         self.tasks = plan.tasks
@@ -432,20 +598,32 @@ class _Run:
             if isinstance(t, Move):
                 by[(t.tensor, t.step, t.coverage is not None)].append(i)
         groups = []
+        world, m, host = self.mesh.world, self.blocks.m, self.blocks.host
         for (t, step, partials), idx in by.items():
             size, fold, summed = partial(nbytes, g, t), None, None
+            move_time = lambda mv, t=t: ce_time(m, ce_copies(g, t, mv.box), host)          # noqa: E731
             if partials:
                 op, out = self.producer(t)
                 cov = self.tasks[idx[0]].coverage
                 summed = all(self.blocks.summed(op, out, self.tasks[i].coverage) for i in idx)
                 size, fold = partial(self.blocks.state, op, out, cov), partial(self.blocks.fold, op, out, own=False)
+                move_time = lambda mv, size=size: ce_time(m, [(size(mv.box), 1)], host)     # noqa: E731 (one state)
             for comp in _components([(i, self.tasks[i]) for i in idx]):
-                grp = _group(g, self.mesh, self.blocks.m, [self.tasks[i] for i in comp], comp, size, fold, summed)
+                grp = _group(g, self.mesh, m, [self.tasks[i] for i in comp], comp, size, fold, summed, move_time)
+                forced = self.realized.get(tuple(sorted(comp)))
+                if forced is not None:
+                    if forced not in grp.options:
+                        raise ValueError(f"group {t} step {step}: realization {forced} not among {sorted(grp.options)}")
+                    grp.chosen = forced
                 groups.append(grp)
                 if grp.chosen == "ce":
-                    for d in grp.ce_into:
-                        mine = [i for i in comp if self.tasks[i].dst == d]
-                        self.add(f"ce {t} ->{d}", "ce", [("copy", d)], (step, mine[0]), mine)
+                    # one node per move on its receiver's copy engine and its source's ("copy_src": the source's
+                    # NVLink egress, measured to serialize concurrent pulls), staggered by source inside the group:
+                    # receiver r pulls from r+1, r+2, ... (mod W), as the harness issues them
+                    for i in comp:
+                        mv = self.tasks[i]
+                        self.add(f"ce {t} {mv.src}->{mv.dst}", "ce", [("copy", mv.dst), ("copy_src", mv.src)],
+                                 (step, comp[0], (mv.src - mv.dst) % world, i), [i])
                 else:
                     self.add(f"{grp.chosen} {t}", "nccl", [("compute", d) for d in grp.members], (step, comp[0]), comp)
         return groups
@@ -551,7 +729,7 @@ class _Run:
                 node.dur = sum(bl.compute(c.op, c.region) for c in cs) - node.saved
         for grp in self.groups:
             for i in grp.moves:
-                self.nodes[self.node_of[i]].dur = grp.ce_into[self.tasks[i].dst] if grp.chosen == "ce" else grp.seconds
+                self.nodes[self.node_of[i]].dur = grp.move_s[i] if grp.chosen == "ce" else grp.seconds
 
     def fused(self, k):
         """bytes a kernel of several computes does not move: reads of pieces it wrote itself, and writes of pieces
@@ -566,7 +744,7 @@ class _Run:
     def report(self):
         nodes, launch = self.nodes, self.blocks.launch
         world = self.mesh.world
-        busy = {d: {"compute": 0.0, "copy": 0.0} for d in range(world)}
+        busy = {d: {"compute": 0.0, "copy": 0.0, "copy_src": 0.0} for d in range(world)}
         end = {d: 0.0 for d in range(world)}
         for node in nodes:
             for eng, d in node.res:
@@ -656,6 +834,8 @@ def schedule(nodes):
         raise ValueError(f"the plan's launches wait for each other in a cycle ({len(nodes) - done} unscheduled)")
 
 
-def price(case, plan, m, tab, blocks=None) -> Report:
-    """the timeline and bookkeeping of a full-size plan; blocks: a Blocks of (case, m, tab) to reuse its memo"""
-    return _Run(case, plan, blocks or Blocks(case, m, tab)).report()
+def price(case, plan, m, tab, blocks=None, realized=None) -> Report:
+    """the timeline and bookkeeping of a full-size plan; blocks: a Blocks of (case, m, tab) to reuse its memo;
+    realized: {sorted plan task indices of a move group: "ce" | "nccl:<kind>"} -- price those groups in that
+    realization (an executed plan's) instead of the faster one"""
+    return _Run(case, plan, blocks or Blocks(case, m, tab), realized).report()

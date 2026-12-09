@@ -48,7 +48,7 @@ import torch
 import torch.distributed as dist
 
 from proto.ir_study.common.builders import cov_boxes, coverage, covers, intersect, ivs, make_box, merge_ivs, needed, \
-    project, union_cov
+    project, union_box, union_cov
 from proto.ir_study.common.cases import leaves
 from proto.ir_study.common.plan import Compute, Merge, Move
 
@@ -240,30 +240,24 @@ class Layout:
                 acc[(dev, t)].append((make_box(g, dict(box.ranges)), False))
         self.tiles = defaultdict(list)
         for (dev, t), lst in acc.items():
-            parent = list(range(len(lst)))
-
-            def find(x):
-                while parent[x] != x:
-                    x = parent[x]
-                return x
-            for a in range(len(lst)):
-                for b in range(a):
-                    if intersect(g, lst[a][0], lst[b][0]) is not None:
-                        parent[find(a)] = find(b)
-            groups = defaultdict(list)
-            for a in range(len(lst)):
-                groups[find(a)].append(lst[a])
-            for grp in groups.values():
+            # tiles from the timed accesses grouped by overlap; an untimed box (input placement, output check) joins the
+            # grouping only when the timed tiles do not cover it, else it is split across them
+            timed = [b for b, tm in lst if tm]
+            hulls = self._groups(timed)
+            covered = [make_box(g, {x: merge_ivs(iv for b in grp for iv in ivs(g, b, x)) for x in leaves(g, t)})
+                       for grp in hulls]
+            extra = [b for b, tm in lst if not tm and not covers(g, covered, b)]
+            for grp in self._groups(timed + extra):
                 atoms = []
                 for x in leaves(g, t):
-                    hull = merge_ivs(iv for box, _ in grp for iv in ivs(g, box, x))
-                    pts = sorted({v for box, _ in grp for iv in ivs(g, box, x) for v in iv})
+                    hull = merge_ivs(iv for box in grp for iv in ivs(g, box, x))
+                    pts = sorted({v for box in grp for iv in ivs(g, box, x) for v in iv})
                     cut = [(a, b) for a, b in zip(pts, pts[1:]) if any(lo <= a and b <= hi for lo, hi in hull)]
-                    timed = [frozenset(k for k, (a, b) in enumerate(cut) if any(lo <= a and b <= hi
-                                                                            for lo, hi in ivs(g, box, x)))
-                             for box, tm in grp if tm]
+                    acc_sets = [frozenset(k for k, (a, b) in enumerate(cut) if any(lo <= a and b <= hi
+                                                                              for lo, hi in ivs(g, box, x)))
+                                for box in grp if box in timed]
                     seq = []
-                    for k in _order_atoms(len(cut), timed):
+                    for k in _order_atoms(len(cut), acc_sets):
                         a, b = cut[k]
                         if seq and seq[-1][1] == a:
                             seq[-1] = (seq[-1][0], b)
@@ -276,6 +270,23 @@ class Layout:
             for tl in self.tiles[key]:
                 tl.offset = self.alloc(key[0], tl.nbytes)
 
+    def _groups(self, boxes):
+        """the boxes grouped by overlap (connected components)"""
+        parent = list(range(len(boxes)))
+
+        def find(x):
+            while parent[x] != x:
+                x = parent[x]
+            return x
+        for a in range(len(boxes)):
+            for b in range(a):
+                if intersect(self.g, boxes[a], boxes[b]) is not None:
+                    parent[find(a)] = find(b)
+        groups = defaultdict(list)
+        for a in range(len(boxes)):
+            groups[find(a)].append(boxes[a])
+        return list(groups.values())
+
     def alloc(self, dev, n):
         off = self.size[dev]
         self.size[dev] += -(-n // ALIGN) * ALIGN
@@ -286,6 +297,17 @@ class Layout:
         if len(hit) != 1:
             raise KeyError(f"{t}{box}: {len(hit)} tiles of device {dev} hold it")
         return hit[0]
+
+    def meeting(self, dev, t, box):
+        """[(tile, the part of box it holds)] over the tiles of (dev, t) that box meets (untimed placements / checks)"""
+        g, out = self.g, []
+        for tl in self.tiles[(dev, t)]:
+            part = intersect(g, box, make_box(g, {x: merge_ivs(a) for x, a in zip(tl.axes, tl.atoms)}))
+            if part is not None:
+                out.append((tl, part))
+        if not covers(g, [p for _, p in out], box):
+            raise KeyError(f"{t}{box}: the tiles of device {dev} do not hold it")
+        return out
 
     def state(self, piece, fields):
         """dense buffers of a partial piece's state fields [(tensor, dtype)] over its box, adjacent in the arena"""
@@ -313,10 +335,7 @@ _CU = []
 def memcpy2d(dst, dpitch, src, spitch, width, height):
     """cuMemcpy2DAsync_v2 on the current stream (device memory on both sides; src may be a peer's mapped buffer)"""
     if not _CU:
-        lib = ctypes.CDLL("libcuda.so.1")
-        lib.cuMemcpy2DAsync_v2.argtypes = [ctypes.POINTER(_M2D), ctypes.c_void_p]
-        lib.cuMemcpy2DAsync_v2.restype = ctypes.c_int
-        _CU.append(lib)
+        _CU.append(ctypes.CDLL("libcuda.so.1"))
     d = _M2D(srcMemoryType=2, srcDevice=src, srcPitch=spitch, dstMemoryType=2, dstDevice=dst, dstPitch=dpitch,
              WidthInBytes=width, Height=height)
     rc = _CU[0].cuMemcpy2DAsync_v2(ctypes.byref(d), ctypes.c_void_p(torch.cuda.current_stream().cuda_stream))
@@ -326,27 +345,56 @@ def memcpy2d(dst, dpitch, src, spitch, width, height):
 
 def ce_blocks(dst, src):
     """the 2-D copies moving the strided view src into dst (same shape): [(dst ptr, dst pitch, src ptr, src pitch,
-    width bytes, height)] -- the innermost run contiguous on both sides as the width, the longest remaining dimension as
-    the rows (the fewest copies), one copy per index of the other dimensions"""
+    width bytes, height)] -- the innermost run contiguous on both sides as the width; the other dimensions merged
+    wherever both sides nest them (outer stride = inner size x inner stride); the longest merged dimension as the rows
+    (the fewest copies), one copy per index of the others"""
     es = dst.element_size()
     dims = [k for k in range(dst.dim()) if dst.shape[k] > 1]
     width, k = es, len(dims) - 1
     while k >= 0 and dst.stride(dims[k]) * es == width and src.stride(dims[k]) * es == width:
         width *= dst.shape[dims[k]]
         k -= 1
-    rest = dims[:k + 1]
-    rows = max(rest, key=lambda d: dst.shape[d]) if rest else None
-    outer = [d for d in rest if d != rows]
+    rest = []                                           # (size, dst stride, src stride) in bytes, outer to inner
+    for d in dims[:k + 1]:
+        size, ds, ss = dst.shape[d], dst.stride(d) * es, src.stride(d) * es
+        if rest and rest[-1][1] == size * ds and rest[-1][2] == size * ss:
+            rest[-1] = (rest[-1][0] * size, ds, ss)
+        else:
+            rest.append((size, ds, ss))
+    rows = max(range(len(rest)), key=lambda j: rest[j][0]) if rest else None
+    outer = [rest[j] for j in range(len(rest)) if j != rows]
     out = []
-    for idx in itertools.product(*(range(dst.shape[d]) for d in outer)):
-        doff = sum(i * dst.stride(d) for i, d in zip(idx, outer)) * es
-        soff = sum(i * src.stride(d) for i, d in zip(idx, outer)) * es
+    for idx in itertools.product(*(range(n) for n, _, _ in outer)):
+        doff = sum(i * ds for i, (_, ds, _) in zip(idx, outer))
+        soff = sum(i * ss for i, (_, _, ss) in zip(idx, outer))
         if rows is None:
             out.append((dst.data_ptr() + doff, width, src.data_ptr() + soff, width, width, 1))
         else:
-            out.append((dst.data_ptr() + doff, dst.stride(rows) * es, src.data_ptr() + soff, src.stride(rows) * es,
-                        width, dst.shape[rows]))
+            n, ds, ss = rest[rows]
+            out.append((dst.data_ptr() + doff, ds, src.data_ptr() + soff, ss, width, n))
     return out
+
+
+class _MemOp(ctypes.Structure):
+    """CUstreamBatchMemOpParams (48 bytes; the wait-value and write-value members share this layout)"""
+    _fields_ = [("operation", ctypes.c_uint), ("pad", ctypes.c_uint), ("address", ctypes.c_uint64),
+                ("value", ctypes.c_uint64), ("flags", ctypes.c_uint), ("pad2", ctypes.c_uint),
+                ("alias", ctypes.c_uint64), ("rest", ctypes.c_uint64)]
+
+
+WAIT_VALUE_32, WRITE_VALUE_32 = 1, 2                  # CUstreamBatchMemOpType; flags 0: wait >= value, plain write
+
+
+def mem_ops(ops):
+    """the flag waits / writes of runtime/sync (cuStreamWaitValue32 >= v, cuStreamWriteValue32) as one
+    cuStreamBatchMemOp on the current stream: [(operation, address, value)].  In a CUDA graph one op alone costs
+    2.9 us (wait) / 3.3 us (write to a peer), batched 0.9 / 1.4 us per op (results/search/h100_calib/memop_probe.log)"""
+    if not _CU:
+        _CU.append(ctypes.CDLL("libcuda.so.1"))
+    arr = (_MemOp * len(ops))(*(_MemOp(operation=op, address=addr, value=v, flags=0) for op, addr, v in ops))
+    rc = _CU[0].cuStreamBatchMemOp_v2(ctypes.c_void_p(torch.cuda.current_stream().cuda_stream), len(ops), arr, 0)
+    if rc:
+        raise RuntimeError(f"cuStreamBatchMemOp rc={rc}")
 
 
 # ----------------------------------------------------------------------------------------------- the executor
@@ -361,6 +409,7 @@ class Executor:
         self.L = Layout(case, plan, self.rp, self.dtypes)
         self.stats = Counter()
         self.plan_order = False             # CE moves of a node in plan order instead of staggered (ce_order)
+        self.reduced_away = set()           # id of a received partial an NCCL reduction folded into another
         for i, tk in enumerate(plan.tasks):        # partial buffers, plan order (the same offsets on every rank)
             for p in self.rp.writes[i]:
                 if p.cov is None:
@@ -498,6 +547,7 @@ class Executor:
             pos[e] += 1
         self.order = order
         self.copy_stream = torch.cuda.Stream()
+        self.signal_stream = torch.cuda.Stream()
 
     def local(self, p):
         nd = self.s1["nodes"][p]
@@ -505,37 +555,48 @@ class Executor:
 
     # ---- one iteration
     def iteration(self, nvtx=False):
-        """nvtx: an NVTX range per node (eager profiling: kernels attributed to S1's nodes)"""
-        from autokernel.runtime.sync import wait_value, write_value
+        """nvtx: an NVTX range per node (eager profiling: kernels attributed to S1's nodes).  A node's flag waits are one
+        batched mem-op on its stream; its flag writes to the consumers' devices one batched mem-op on the signal stream
+        after the node's event (not on the stream that runs the next node)"""
         nodes = self.s1["nodes"]
         comp = torch.cuda.current_stream()
         streams = {"compute": comp, "copy": self.copy_stream}
         streams["copy"].wait_stream(comp)
+        self.signal_stream.wait_stream(comp)
         for e, k in self.order:
             st = streams[e]
             with torch.cuda.stream(st):
+                waits = []
                 for p in sorted(self.deps[k]):
                     if self.local(p):
                         if self.engine[p] != e:
                             st.wait_event(self.events[p])
                     elif nodes[k]["kind"] != "nccl" and nodes[p]["kind"] != "nccl":
-                        wait_value(self.flags, self.flag_of[(self.rank, p)], 1)
+                        waits.append((WAIT_VALUE_32, self.flags.data_ptr() + 4 * self.flag_of[(self.rank, p)], 1))
+                if waits:
+                    mem_ops(waits)
                 if nvtx:
                     torch.cuda.nvtx.range_push(f"node {k}")
                 self.run_node(k)
                 if nvtx:
                     torch.cuda.nvtx.range_pop()
                 self.events[k].record(st)
-                for dev in sorted(self.consumers.get(k, ())):
-                    write_value(self.peer_flags[dev], self.flag_of[(dev, k)], 1)
+            if self.consumers.get(k):
+                with torch.cuda.stream(self.signal_stream):
+                    self.signal_stream.wait_event(self.events[k])
+                    mem_ops([(WRITE_VALUE_32, self.peer_flags[dev].data_ptr() + 4 * self.flag_of[(dev, k)], 1)
+                             for dev in sorted(self.consumers[k])])
         comp.wait_stream(streams["copy"])
+        comp.wait_stream(self.signal_stream)
         self.flags.zero_()
         self.symm.barrier()
 
     def empty(self):
         comp = torch.cuda.current_stream()
         self.copy_stream.wait_stream(comp)
+        self.signal_stream.wait_stream(comp)
         comp.wait_stream(self.copy_stream)
+        comp.wait_stream(self.signal_stream)
         self.flags.zero_()
         self.symm.barrier()
 
@@ -552,9 +613,16 @@ class Executor:
                 self.ce(i)
         elif nd["kind"] == "nccl":
             grp = next(gr for gr in self.s1["groups"] if gr["moves"][0] in nd["tasks"])
-            if grp["chosen"] != "nccl:all-to-all":
+            if grp["members"] != list(range(self.world)):
+                raise NotImplementedError("an NCCL collective over a subgroup")
+            if grp["chosen"] == "nccl:all-to-all":
+                self.all_to_all(grp, [self.plan.tasks[i] for i in nd["tasks"]])
+            elif grp["chosen"] == "nccl:all-gather":
+                self.all_gather(nd["tasks"])
+            elif grp["chosen"] == "nccl:reduce-scatter":
+                self.reduce_scatter(nd["tasks"])
+            else:
                 raise NotImplementedError(f"NCCL realization {grp['chosen']}")
-            self.all_to_all(grp, [self.plan.tasks[i] for i in nd["tasks"]])
         else:
             raise ValueError(nd["kind"])
 
@@ -638,7 +706,7 @@ class Executor:
         from autokernel.runtime.merge import lse_merge
         g, mg = self.g, self.plan.tasks[i]
         dev = self.rank
-        parts = [p for p, _ in self.rp.reads[i]]
+        parts = [p for p, _ in self.rp.reads[i] if id(p) not in self.reduced_away]
         base = self.rp.base(i)
         box = make_box(g, dict(mg.box.ranges))
         out, = self.rp.writes[i]
@@ -714,6 +782,78 @@ class Executor:
                     self.stats["ce_ops"] += 1
                     self.stats["ce_2d_ops"] += h > 1
 
+    def restrict(self, t, val, outer, inner):
+        """the dense values of box `inner` out of `val`, the dense values of box `outer` (inner within outer)"""
+        g = self.g
+        mp = [axis_map(ivs(g, outer, x), ivs(g, inner, x), ivs(g, inner, x)) for x in leaves(g, t)]
+        if all(len(m) == 1 for m in mp):
+            v = val
+            for k, ((ps, _, n),) in enumerate(mp):
+                v = v.narrow(k, ps, n)
+            return v
+        out = torch.empty([sum(n for _, _, n in m) for m in mp], dtype=val.dtype, device=val.device)
+        for combo in itertools.product(*mp):
+            v, o = val, out
+            for k, (ps, pd, n) in enumerate(combo):
+                v, o = v.narrow(k, ps, n), o.narrow(k, pd, n)
+            o.copy_(v)
+        return out
+
+    def dense_shape(self, t, box):
+        return [sum(hi - lo for lo, hi in ivs(self.g, box, x)) for x in leaves(self.g, t)]
+
+    def all_gather(self, idx):
+        """S1's nccl:all-gather: every source's piece (the union of the boxes it sends: one box, the same bytes for every
+        source) to every member by one all_gather_into_tensor over the world (a rank sending nothing contributes zeros);
+        each move into this device taken from its source's block"""
+        r, g = self.rank, self.g
+        tasks = [self.plan.tasks[i] for i in idx]
+        t = tasks[0].tensor
+        sent = defaultdict(list)
+        for mv in tasks:
+            sent[mv.src].append(mv.box)
+        piece = {s: union_box(g, [make_box(g, dict(b.ranges)) for b in bs]) for s, bs in sent.items()}
+        blk, = {math.prod(self.dense_shape(t, b)) for b in piece.values()}
+        sbuf = torch.zeros(blk, dtype=self.dtypes[t], device="cuda")
+        if r in piece:
+            sbuf.copy_(self.read(self.L.tile(r, t, piece[r]), r, piece[r]).reshape(-1))
+        rbuf = torch.empty(self.world * blk, dtype=self.dtypes[t], device="cuda")
+        dist.all_gather_into_tensor(rbuf, sbuf)
+        for mv in tasks:
+            if mv.dst != r:
+                continue
+            box = make_box(g, dict(mv.box.ranges))
+            val = self.restrict(t, rbuf.narrow(0, mv.src * blk, blk).view(self.dense_shape(t, piece[mv.src])),
+                                piece[mv.src], box)
+            tl = self.L.tile(r, t, box)
+            v = self.view(tl, r, box)
+            if v is not None:
+                v.copy_(val)
+            else:
+                self.write(tl, box, val)
+
+    def reduce_scatter(self, idx):
+        """S1's nccl:reduce-scatter of sum partials: every member sends every other member its partial over that member's
+        box; one reduce_scatter_tensor over the world, this device's own slot zero: the sum of the others' partials
+        over its box lands in the first piece of the group it receives, and the merges skip the group's other pieces
+        it receives (cost.py: a piece an NCCL reduction delivered is already folded)"""
+        r, g = self.rank, self.g
+        tasks = [(i, self.plan.tasks[i]) for i in idx]
+        t = tasks[0][1].tensor
+        blk, = {math.prod(self.dense_shape(t, mv.box)) for _, mv in tasks}
+        sbuf = torch.zeros(self.world * blk, dtype=self.dtypes[t], device="cuda")
+        for i, mv in tasks:
+            if mv.src == r:
+                (src_p, box), = self.rp.reads[i][:1]
+                sbuf.narrow(0, mv.dst * blk, blk).copy_(self.view(src_p.buf[0], r, box).reshape(-1))
+        out = torch.empty(blk, dtype=self.dtypes[t], device="cuda")
+        dist.reduce_scatter_tensor(out, sbuf)
+        mine = sorted(i for i, mv in tasks if mv.dst == r)
+        first, = self.rp.writes[mine[0]]
+        self.view(first.buf[0], r, first.box).copy_(out.view(self.dense_shape(t, first.box)))
+        for i in mine[1:]:
+            self.reduced_away.add(id(self.rp.writes[i][0]))
+
     def all_to_all(self, grp, tasks):
         """S1's nccl:all-to-all: every member sends every other member its box (equal bytes); one all_to_all_single over
         the world, the send buffer packed in rank order, the received blocks unpacked into this device's tiles"""
@@ -747,15 +887,29 @@ class Executor:
             for dev, box in places:
                 if dev != r:
                     continue
-                box = make_box(g, dict(box.ranges))
-                x = values[t].reshape([g.axes[a].size for a in leaves(g, tt)])
-                for k, a in enumerate(leaves(g, tt)):
-                    x = torch.cat([x.narrow(k, lo, hi - lo) for lo, hi in ivs(g, box, a)], dim=k)
-                tl = self.L.tile(r, tt, box)
-                self.write(tl, box, x.to(device="cuda", dtype=tl.dtype))
+                for tl, part in self.L.meeting(r, tt, make_box(g, dict(box.ranges))):
+                    x = values[t].reshape([g.axes[a].size for a in leaves(g, tt)])
+                    for k, a in enumerate(leaves(g, tt)):
+                        x = torch.cat([x.narrow(k, lo, hi - lo) for lo, hi in ivs(g, part, a)], dim=k)
+                    self.write(tl, part, x.to(device="cuda", dtype=tl.dtype))
 
     def output(self, t, box):
-        return self.read(self.L.tile(self.rank, t, box), self.rank, box)
+        """the values t[box] of this device as one dense tensor (several tiles assembled: untimed)"""
+        g = self.g
+        parts = self.L.meeting(self.rank, t, box)
+        if len(parts) == 1 and parts[0][1] == box:
+            return self.read(parts[0][0], self.rank, box)
+        out = torch.empty([sum(hi - lo for lo, hi in ivs(g, box, x)) for x in leaves(g, t)], dtype=parts[0][0].dtype,
+                          device="cuda")
+        for tl, part in parts:
+            val = self.read(tl, self.rank, part)
+            mp = [axis_map(ivs(g, part, x), ivs(g, box, x), ivs(g, part, x)) for x in leaves(g, t)]
+            for combo in itertools.product(*mp):
+                v, o = val, out
+                for k, (ps, pd, n) in enumerate(combo):
+                    v, o = v.narrow(k, ps, n), o.narrow(k, pd, n)
+                o.copy_(v)
+        return out
 
 
 # ----------------------------------------------------------------------------------------------- driver

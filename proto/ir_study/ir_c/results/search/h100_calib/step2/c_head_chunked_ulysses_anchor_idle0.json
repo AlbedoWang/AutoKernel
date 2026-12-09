@@ -1,0 +1,805 @@
+{
+ "plan": "c",
+ "device": 0,
+ "iteration": 2,
+ "wall_us": 4068.434,
+ "unmatched": {
+  "0": {
+   "compute": 1,
+   "copy": 0
+  },
+  "1": {
+   "compute": 1,
+   "copy": 0
+  },
+  "2": {
+   "compute": 1,
+   "copy": 0
+  },
+  "3": {
+   "compute": 1,
+   "copy": 0
+  },
+  "4": {
+   "compute": 1,
+   "copy": 0
+  },
+  "5": {
+   "compute": 1,
+   "copy": 0
+  },
+  "6": {
+   "compute": 1,
+   "copy": 0
+  },
+  "7": {
+   "compute": 1,
+   "copy": 0
+  }
+ },
+ "compute": [
+  {
+   "node": 0,
+   "name": "compute elementwise0 @0",
+   "start_us": 4.8,
+   "end_us": 40.224,
+   "gap_us": 4.8,
+   "s1_start_us": 0.0,
+   "bound_by": null,
+   "launches": 1
+  },
+  {
+   "node": 320,
+   "name": "nccl:all-to-all layer_input_layernorm_weight",
+   "start_us": 40.512,
+   "end_us": 74.047,
+   "gap_us": 0.288,
+   "s1_start_us": 36.70299798250197,
+   "bound_by": null,
+   "launches": 16
+  },
+  {
+   "node": 8,
+   "name": "compute elementwise1 @0",
+   "start_us": 74.719,
+   "end_us": 121.727,
+   "gap_us": 0.672,
+   "s1_start_us": 50.458197295665734,
+   "bound_by": {
+    "node": 0,
+    "name": "compute elementwise0 @0",
+    "device": 0,
+    "end_us": 40.224
+   },
+   "launches": 1
+  },
+  {
+   "node": 16,
+   "name": "compute rowwise2 @0",
+   "start_us": 121.663,
+   "end_us": 159.294,
+   "gap_us": -0.064,
+   "s1_start_us": 98.46246689558023,
+   "bound_by": {
+    "node": 8,
+    "name": "compute elementwise1 @0",
+    "device": 0,
+    "end_us": 121.727
+   },
+   "launches": 2
+  },
+  {
+   "node": 24,
+   "name": "compute elementwise3 @0",
+   "start_us": 159.806,
+   "end_us": 162.558,
+   "gap_us": 0.512,
+   "s1_start_us": 123.63171157527377,
+   "bound_by": {
+    "node": 16,
+    "name": "compute rowwise2 @0",
+    "device": 0,
+    "end_us": 159.294
+   },
+   "launches": 2
+  },
+  {
+   "node": 32,
+   "name": "compute elementwise4 @0",
+   "start_us": 163.006,
+   "end_us": 165.47,
+   "gap_us": 0.448,
+   "s1_start_us": 126.32371065307069,
+   "bound_by": {
+    "node": 24,
+    "name": "compute elementwise3 @0",
+    "device": 0,
+    "end_us": 162.558
+   },
+   "launches": 2
+  },
+  {
+   "node": 40,
+   "name": "compute elementwise5 @0",
+   "start_us": 166.11,
+   "end_us": 168.382,
+   "gap_us": 0.64,
+   "s1_start_us": 129.01570973086763,
+   "bound_by": {
+    "node": 32,
+    "name": "compute elementwise4 @0",
+    "device": 0,
+    "end_us": 165.47
+   },
+   "launches": 2
+  },
+  {
+   "node": 48,
+   "name": "compute elementwise6 @0",
+   "start_us": 169.15,
+   "end_us": 227.422,
+   "gap_us": 0.768,
+   "s1_start_us": 131.70770880866453,
+   "bound_by": {
+    "node": 40,
+    "name": "compute elementwise5 @0",
+    "device": 0,
+    "end_us": 168.382
+   },
+   "launches": 1
+  },
+  {
+   "node": 56,
+   "name": "compute elementwise7 @0",
+   "start_us": 227.39,
+   "end_us": 263.581,
+   "gap_us": -0.032,
+   "s1_start_us": 179.71758629449465,
+   "bound_by": {
+    "node": 48,
+    "name": "compute elementwise6 @0",
+    "device": 0,
+    "end_us": 227.422
+   },
+   "launches": 1
+  },
+  {
+   "node": 64,
+   "name": "compute elementwise8 @0",
+   "start_us": 263.549,
+   "end_us": 311.645,
+   "gap_us": -0.032,
+   "s1_start_us": 216.42058427699664,
+   "bound_by": {
+    "node": 56,
+    "name": "compute elementwise7 @0",
+    "device": 0,
+    "end_us": 263.581
+   },
+   "launches": 1
+  },
+  {
+   "node": 72,
+   "name": "compute einsum9 @0",
+   "start_us": 313.917,
+   "end_us": 423.291,
+   "gap_us": 2.272,
+   "s1_start_us": 241.58698552145927,
+   "bound_by": {
+    "node": 64,
+    "name": "compute elementwise8 @0",
+    "device": 0,
+    "end_us": 311.645
+   },
+   "launches": 2
+  },
+  {
+   "node": 88,
+   "name": "compute einsum10 @0",
+   "start_us": 426.075,
+   "end_us": 470.555,
+   "gap_us": 2.784,
+   "s1_start_us": 330.01098268523197,
+   "bound_by": {
+    "node": 64,
+    "name": "compute elementwise8 @0",
+    "device": 0,
+    "end_us": 311.645
+   },
+   "launches": 1
+  },
+  {
+   "node": 96,
+   "name": "compute einsum11 @0",
+   "start_us": 472.923,
+   "end_us": 515.866,
+   "gap_us": 2.368,
+   "s1_start_us": 374.2229812671183,
+   "bound_by": {
+    "node": 64,
+    "name": "compute elementwise8 @0",
+    "device": 0,
+    "end_us": 311.645
+   },
+   "launches": 1
+  },
+  {
+   "node": 80,
+   "name": "compute einsum9 @0",
+   "start_us": 720.376,
+   "end_us": 829.751,
+   "gap_us": 204.51,
+   "s1_start_us": 418.43497984900466,
+   "bound_by": {
+    "node": 329,
+    "name": "ce layer_self_attn_q_proj_weight ->0",
+    "device": 0,
+    "end_us": 715.288
+   },
+   "launches": 2
+  },
+  {
+   "node": 104,
+   "name": "compute elementwise12 @0",
+   "start_us": 829.719,
+   "end_us": 857.621,
+   "gap_us": -0.032,
+   "s1_start_us": 506.8589770127773,
+   "bound_by": {
+    "node": 72,
+    "name": "compute einsum9 @0",
+    "device": 0,
+    "end_us": 423.291
+   },
+   "launches": 1
+  },
+  {
+   "node": 120,
+   "name": "compute elementwise13 @0",
+   "start_us": 857.622,
+   "end_us": 888.918,
+   "gap_us": 0.001,
+   "s1_start_us": 520.9967849409361,
+   "bound_by": {
+    "node": 72,
+    "name": "compute einsum9 @0",
+    "device": 0,
+    "end_us": 423.291
+   },
+   "launches": 3
+  },
+  {
+   "node": 136,
+   "name": "compute elementwise14 @0",
+   "start_us": 889.206,
+   "end_us": 924.022,
+   "gap_us": 0.288,
+   "s1_start_us": 531.9471863662977,
+   "bound_by": {
+    "node": 72,
+    "name": "compute einsum9 @0",
+    "device": 0,
+    "end_us": 423.291
+   },
+   "launches": 3
+  },
+  {
+   "node": 216,
+   "name": "compute elementwise19 @0",
+   "start_us": 924.758,
+   "end_us": 940.565,
+   "gap_us": 0.736,
+   "s1_start_us": 542.8975877916592,
+   "bound_by": {
+    "node": 88,
+    "name": "compute einsum10 @0",
+    "device": 0,
+    "end_us": 470.555
+   },
+   "launches": 1
+  },
+  {
+   "node": 224,
+   "name": "compute elementwise20 @0",
+   "start_us": 940.597,
+   "end_us": 955.637,
+   "gap_us": 0.032,
+   "s1_start_us": 551.2996864295415,
+   "bound_by": {
+    "node": 88,
+    "name": "compute einsum10 @0",
+    "device": 0,
+    "end_us": 470.555
+   },
+   "launches": 3
+  },
+  {
+   "node": 232,
+   "name": "compute elementwise21 @0",
+   "start_us": 956.341,
+   "end_us": 972.789,
+   "gap_us": 0.704,
+   "s1_start_us": 557.8932863450459,
+   "bound_by": {
+    "node": 88,
+    "name": "compute einsum10 @0",
+    "device": 0,
+    "end_us": 470.555
+   },
+   "launches": 3
+  },
+  {
+   "node": 112,
+   "name": "compute elementwise12 @0",
+   "start_us": 973.493,
+   "end_us": 1001.461,
+   "gap_us": 0.704,
+   "s1_start_us": 564.4868862605504,
+   "bound_by": {
+    "node": 80,
+    "name": "compute einsum9 @0",
+    "device": 0,
+    "end_us": 829.751
+   },
+   "launches": 1
+  },
+  {
+   "node": 128,
+   "name": "compute elementwise13 @0",
+   "start_us": 1001.397,
+   "end_us": 1031.764,
+   "gap_us": -0.064,
+   "s1_start_us": 578.6246941887091,
+   "bound_by": {
+    "node": 80,
+    "name": "compute einsum9 @0",
+    "device": 0,
+    "end_us": 829.751
+   },
+   "launches": 3
+  },
+  {
+   "node": 144,
+   "name": "compute elementwise14 @0",
+   "start_us": 1032.34,
+   "end_us": 1068.084,
+   "gap_us": 0.576,
+   "s1_start_us": 589.5750956140707,
+   "bound_by": {
+    "node": 80,
+    "name": "compute einsum9 @0",
+    "device": 0,
+    "end_us": 829.751
+   },
+   "launches": 3
+  },
+  {
+   "node": 152,
+   "name": "compute elementwise15 @0",
+   "start_us": 1068.82,
+   "end_us": 1085.876,
+   "gap_us": 0.736,
+   "s1_start_us": 600.5254970394324,
+   "bound_by": {
+    "node": 136,
+    "name": "compute elementwise14 @0",
+    "device": 0,
+    "end_us": 924.022
+   },
+   "launches": 2
+  },
+  {
+   "node": 240,
+   "name": "compute elementwise22 @0",
+   "start_us": 1085.972,
+   "end_us": 1096.372,
+   "gap_us": 0.096,
+   "s1_start_us": 608.5510925852011,
+   "bound_by": {
+    "node": 232,
+    "name": "compute elementwise21 @0",
+    "device": 0,
+    "end_us": 972.789
+   },
+   "launches": 2
+  },
+  {
+   "node": 160,
+   "name": "compute elementwise15 @0",
+   "start_us": 1096.5,
+   "end_us": 1113.267,
+   "gap_us": 0.128,
+   "s1_start_us": 613.727896054859,
+   "bound_by": {
+    "node": 144,
+    "name": "compute elementwise14 @0",
+    "device": 0,
+    "end_us": 1068.084
+   },
+   "launches": 2
+  },
+  {
+   "node": 168,
+   "name": "compute elementwise16 @0",
+   "start_us": 1113.363,
+   "end_us": 1153.459,
+   "gap_us": 0.096,
+   "s1_start_us": 621.7534916006277,
+   "bound_by": {
+    "node": 152,
+    "name": "compute elementwise15 @0",
+    "device": 0,
+    "end_us": 1085.876
+   },
+   "launches": 1
+  },
+  {
+   "node": 248,
+   "name": "compute elementwise23 @0",
+   "start_us": 1153.427,
+   "end_us": 1170.099,
+   "gap_us": -0.032,
+   "s1_start_us": 635.527093847866,
+   "bound_by": {
+    "node": 240,
+    "name": "compute elementwise22 @0",
+    "device": 0,
+    "end_us": 1096.372
+   },
+   "launches": 1
+  },
+  {
+   "node": 176,
+   "name": "compute elementwise16 @0",
+   "start_us": 1170.035,
+   "end_us": 1209.074,
+   "gap_us": -0.064,
+   "s1_start_us": 643.5526893936348,
+   "bound_by": {
+    "node": 160,
+    "name": "compute elementwise15 @0",
+    "device": 0,
+    "end_us": 1113.267
+   },
+   "launches": 1
+  },
+  {
+   "node": 184,
+   "name": "compute elementwise17 @0",
+   "start_us": 1208.978,
+   "end_us": 1234.45,
+   "gap_us": -0.096,
+   "s1_start_us": 657.326291640873,
+   "bound_by": {
+    "node": 168,
+    "name": "compute elementwise16 @0",
+    "device": 0,
+    "end_us": 1153.459
+   },
+   "launches": 1
+  },
+  {
+   "node": 256,
+   "name": "compute elementwise24 @0",
+   "start_us": 1234.354,
+   "end_us": 1248.594,
+   "gap_us": -0.096,
+   "s1_start_us": 671.4640995690318,
+   "bound_by": {
+    "node": 248,
+    "name": "compute elementwise23 @0",
+    "device": 0,
+    "end_us": 1170.099
+   },
+   "launches": 1
+  },
+  {
+   "node": 192,
+   "name": "compute elementwise17 @0",
+   "start_us": 1248.306,
+   "end_us": 1273.01,
+   "gap_us": -0.288,
+   "s1_start_us": 679.8661982069139,
+   "bound_by": {
+    "node": 176,
+    "name": "compute elementwise16 @0",
+    "device": 0,
+    "end_us": 1209.074
+   },
+   "launches": 1
+  },
+  {
+   "node": 200,
+   "name": "compute elementwise18 @0",
+   "start_us": 1272.946,
+   "end_us": 1301.489,
+   "gap_us": -0.064,
+   "s1_start_us": 694.0040061350726,
+   "bound_by": {
+    "node": 184,
+    "name": "compute elementwise17 @0",
+    "device": 0,
+    "end_us": 1234.45
+   },
+   "launches": 1
+  },
+  {
+   "node": 264,
+   "name": "compute elementwise25 @0",
+   "start_us": 1325.105,
+   "end_us": 1340.497,
+   "gap_us": 23.616,
+   "s1_start_us": 713.4911643833717,
+   "bound_by": {
+    "node": 256,
+    "name": "compute elementwise24 @0",
+    "device": 0,
+    "end_us": 1248.594
+   },
+   "launches": 1
+  },
+  {
+   "node": 208,
+   "name": "compute elementwise18 @0",
+   "start_us": 1364.273,
+   "end_us": 1392.56,
+   "gap_us": 23.776,
+   "s1_start_us": 724.4415658087333,
+   "bound_by": {
+    "node": 192,
+    "name": "compute elementwise17 @0",
+    "device": 0,
+    "end_us": 1273.01
+   },
+   "launches": 1
+  },
+  {
+   "node": 272,
+   "name": "compute attention26 @0",
+   "start_us": 1544.462,
+   "end_us": 2542.467,
+   "gap_us": 151.902,
+   "s1_start_us": 824.9046619644191,
+   "bound_by": {
+    "node": 361,
+    "name": "ce E_000032_bc7535f15b ->0",
+    "device": 0,
+    "end_us": 1537.839
+   },
+   "launches": 3
+  },
+  {
+   "node": 280,
+   "name": "compute attention26 @0",
+   "start_us": 2566.275,
+   "end_us": 3563.895,
+   "gap_us": 23.808,
+   "s1_start_us": 1458.1008567132155,
+   "bound_by": {
+    "node": 377,
+    "name": "ce E_000025_b83ee34f0e ->0",
+    "device": 0,
+    "end_us": 1635.757
+   },
+   "launches": 3
+  },
+  {
+   "node": 288,
+   "name": "compute einsum27 @0",
+   "start_us": 3588.439,
+   "end_us": 3758.421,
+   "gap_us": 24.544,
+   "s1_start_us": 2091.2970514620115,
+   "bound_by": {
+    "node": 385,
+    "name": "ce E_000033_23ac967bde ->0",
+    "device": 0,
+    "end_us": 2678.626
+   },
+   "launches": 5
+  },
+  {
+   "node": 296,
+   "name": "compute einsum27 @0",
+   "start_us": 3761.461,
+   "end_us": 3923.123,
+   "gap_us": 3.04,
+   "s1_start_us": 2179.721048625784,
+   "bound_by": {
+    "node": 401,
+    "name": "ce E_000033_23ac967bde ->0",
+    "device": 0,
+    "end_us": 3721.782
+   },
+   "launches": 5
+  },
+  {
+   "node": 304,
+   "name": "merge E_000036_a1684ef83d @0",
+   "start_us": 3923.667,
+   "end_us": 3959.123,
+   "gap_us": 0.544,
+   "s1_start_us": 2268.145045789557,
+   "bound_by": {
+    "node": 296,
+    "name": "compute einsum27 @0",
+    "device": 0,
+    "end_us": 3923.123
+   },
+   "launches": 1
+  },
+  {
+   "node": 312,
+   "name": "compute elementwise28 @0",
+   "start_us": 3958.899,
+   "end_us": 3993.907,
+   "gap_us": -0.224,
+   "s1_start_us": 2327.5994961470838,
+   "bound_by": {
+    "node": 304,
+    "name": "merge E_000036_a1684ef83d @0",
+    "device": 0,
+    "end_us": 3959.123
+   },
+   "launches": 1
+  }
+ ],
+ "copy": [
+  {
+   "node": 321,
+   "name": "ce layer_self_attn_q_proj_weight ->0",
+   "start_us": 6.464,
+   "end_us": 130.111,
+   "ops": 7,
+   "s1_us": 65.4177826933624,
+   "deps": []
+  },
+  {
+   "node": 337,
+   "name": "ce layer_self_attn_k_proj_weight ->0",
+   "start_us": 132.799,
+   "end_us": 193.918,
+   "ops": 7,
+   "s1_us": 45.99571488768507,
+   "deps": []
+  },
+  {
+   "node": 345,
+   "name": "ce layer_self_attn_v_proj_weight ->0",
+   "start_us": 196.958,
+   "end_us": 279.549,
+   "ops": 7,
+   "s1_us": 45.99571488768507,
+   "deps": []
+  },
+  {
+   "node": 393,
+   "name": "ce layer_self_attn_o_proj_weight ->0",
+   "start_us": 282.621,
+   "end_us": 636.505,
+   "ops": 56,
+   "s1_us": 65.4177826933624,
+   "deps": []
+  },
+  {
+   "node": 329,
+   "name": "ce layer_self_attn_q_proj_weight ->0",
+   "start_us": 638.841,
+   "end_us": 715.288,
+   "ops": 7,
+   "s1_us": 65.4177826933624,
+   "deps": []
+  },
+  {
+   "node": 409,
+   "name": "ce layer_self_attn_o_proj_weight ->0",
+   "start_us": 717.624,
+   "end_us": 1132.979,
+   "ops": 56,
+   "s1_us": 65.4177826933624,
+   "deps": []
+  },
+  {
+   "node": 369,
+   "name": "ce E_000016_9d1ba5c6be ->0",
+   "start_us": 1151.603,
+   "end_us": 1208.562,
+   "ops": 7,
+   "s1_us": 45.99571488768507,
+   "deps": [
+    "compute einsum11 @1",
+    "compute einsum11 @2",
+    "compute einsum11 @3",
+    "compute einsum11 @4",
+    "compute einsum11 @5",
+    "compute einsum11 @6",
+    "compute einsum11 @7"
+   ]
+  },
+  {
+   "node": 353,
+   "name": "ce E_000025_b83ee34f0e ->0",
+   "start_us": 1372.848,
+   "end_us": 1463.407,
+   "ops": 7,
+   "s1_us": 65.4177826933624,
+   "deps": [
+    "compute elementwise18 @1",
+    "compute elementwise18 @2",
+    "compute elementwise18 @3",
+    "compute elementwise18 @4",
+    "compute elementwise18 @5",
+    "compute elementwise18 @6",
+    "compute elementwise18 @7"
+   ]
+  },
+  {
+   "node": 361,
+   "name": "ce E_000032_bc7535f15b ->0",
+   "start_us": 1482.063,
+   "end_us": 1537.839,
+   "ops": 7,
+   "s1_us": 45.99571488768507,
+   "deps": [
+    "compute elementwise25 @1",
+    "compute elementwise25 @2",
+    "compute elementwise25 @3",
+    "compute elementwise25 @4",
+    "compute elementwise25 @5",
+    "compute elementwise25 @6",
+    "compute elementwise25 @7"
+   ]
+  },
+  {
+   "node": 377,
+   "name": "ce E_000025_b83ee34f0e ->0",
+   "start_us": 1555.342,
+   "end_us": 1635.757,
+   "ops": 7,
+   "s1_us": 65.4177826933624,
+   "deps": [
+    "compute elementwise18 @1",
+    "compute elementwise18 @2",
+    "compute elementwise18 @3",
+    "compute elementwise18 @4",
+    "compute elementwise18 @5",
+    "compute elementwise18 @6",
+    "compute elementwise18 @7"
+   ]
+  },
+  {
+   "node": 385,
+   "name": "ce E_000033_23ac967bde ->0",
+   "start_us": 2603.138,
+   "end_us": 2678.626,
+   "ops": 7,
+   "s1_us": 65.4177826933624,
+   "deps": [
+    "compute attention26 @1",
+    "compute attention26 @2",
+    "compute attention26 @3",
+    "compute attention26 @4",
+    "compute attention26 @5",
+    "compute attention26 @6",
+    "compute attention26 @7"
+   ]
+  },
+  {
+   "node": 401,
+   "name": "ce E_000033_23ac967bde ->0",
+   "start_us": 3639.255,
+   "end_us": 3721.782,
+   "ops": 7,
+   "s1_us": 65.4177826933624,
+   "deps": [
+    "compute attention26 @1",
+    "compute attention26 @2",
+    "compute attention26 @3",
+    "compute attention26 @4",
+    "compute attention26 @5",
+    "compute attention26 @6",
+    "compute attention26 @7"
+   ]
+  }
+ ]
+}

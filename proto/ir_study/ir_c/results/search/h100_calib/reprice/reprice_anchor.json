@@ -1,0 +1,405 @@
+{
+ "rows": [
+  {
+   "label": "a",
+   "name": "d3_winner",
+   "s1_old_ms": 2.3416279293784887,
+   "s1_new_ms": 3.3424441204453856,
+   "s1_new_own_choice_ms": 3.276412745848944,
+   "own_choice_differs": [
+    [
+     "E_000016_9d1ba5c6be",
+     "nccl:all-to-all"
+    ],
+    [
+     "E_000032_bc7535f15b",
+     "nccl:all-to-all"
+    ],
+    [
+     "layer_self_attn_o_proj_weight",
+     "nccl:all-gather"
+    ]
+   ],
+   "measured_ms": 3.7040462493896484,
+   "critical": 0,
+   "breakdown": {
+    "compute": 2.9470550589030524,
+    "merge": 0.059454450357526376,
+    "nccl": 0.013755199313163763,
+    "idle": 0.32217941187164323,
+    "wait_comm": 0.3221794118716436,
+    "wait_devices": 0.0,
+    "ce": 0.8884735971689229,
+    "fused": 0.0,
+    "kernels": 45,
+    "launch": 0.037216800078749654
+   },
+   "busy_critical": {
+    "compute": 3.0202647085737424,
+    "copy": 0.8884735971689229,
+    "copy_src": 0.8884735971689229
+   },
+   "old_breakdown": {
+    "compute": 2.2101169065515083,
+    "merge": 0.059454450357526376,
+    "nccl": 0.013755199313163763,
+    "idle": 0.058301373156290345,
+    "wait_comm": 0.05830137315629045,
+    "wait_devices": 0.0,
+    "ce": 0.7073251210976395,
+    "fused": 0.0,
+    "kernels": 45,
+    "launch": 0.037216800078749654
+   },
+   "roofline_pieces": 0
+  },
+  {
+   "label": "b",
+   "name": "cp3c_k_rope_after_a2a",
+   "s1_old_ms": 2.3124529833914975,
+   "s1_new_ms": 3.1140317930863093,
+   "s1_new_own_choice_ms": 3.631145171812696,
+   "own_choice_differs": [
+    [
+     "E_000014_f8349551b8",
+     "nccl:all-to-all"
+    ],
+    [
+     "E_000016_9d1ba5c6be",
+     "nccl:all-to-all"
+    ],
+    [
+     "cos",
+     "nccl:all-gather"
+    ],
+    [
+     "layer_self_attn_k_proj_weight",
+     "nccl:all-gather"
+    ],
+    [
+     "layer_self_attn_o_proj_weight",
+     "nccl:all-gather"
+    ],
+    [
+     "layer_self_attn_q_proj_weight",
+     "nccl:all-gather"
+    ],
+    [
+     "layer_self_attn_v_proj_weight",
+     "nccl:all-gather"
+    ],
+    [
+     "sin",
+     "nccl:all-gather"
+    ]
+   ],
+   "measured_ms": 3.643939256668091,
+   "critical": 0,
+   "breakdown": {
+    "compute": 2.937237097007461,
+    "merge": 0.059454450357526376,
+    "nccl": 0.013755199313163763,
+    "idle": 0.10358504640815835,
+    "wait_comm": 0.10358504640815917,
+    "wait_devices": 0.0,
+    "ce": 1.0026111945509915,
+    "fused": 0.0,
+    "kernels": 41,
+    "launch": 0.033908640071749686
+   },
+   "busy_critical": {
+    "compute": 3.0104467466781513,
+    "copy": 1.0026111945509915,
+    "copy_src": 1.0026111945509915
+   },
+   "old_breakdown": {
+    "compute": 2.2152135121264678,
+    "merge": 0.059454450357526376,
+    "nccl": 0.013755199313163763,
+    "idle": 0.0240298215943395,
+    "wait_comm": 0.024029821594340042,
+    "wait_devices": 0.0,
+    "ce": 0.7993165508730097,
+    "fused": 0.0,
+    "kernels": 41,
+    "launch": 0.033908640071749686
+   },
+   "roofline_pieces": 0
+  },
+  {
+   "label": "c",
+   "name": "head_chunked_ulysses",
+   "s1_old_ms": 2.364302494129585,
+   "s1_new_ms": 3.113306181714584,
+   "s1_new_own_choice_ms": 3.4910589261602594,
+   "own_choice_differs": [
+    [
+     "E_000016_9d1ba5c6be",
+     "nccl:all-to-all"
+    ],
+    [
+     "E_000032_bc7535f15b",
+     "nccl:all-to-all"
+    ],
+    [
+     "layer_self_attn_k_proj_weight",
+     "nccl:all-gather"
+    ],
+    [
+     "layer_self_attn_o_proj_weight",
+     "nccl:all-gather"
+    ],
+    [
+     "layer_self_attn_q_proj_weight",
+     "nccl:all-gather"
+    ],
+    [
+     "layer_self_attn_v_proj_weight",
+     "nccl:all-gather"
+    ]
+   ],
+   "measured_ms": 3.6531245708465576,
+   "critical": 0,
+   "breakdown": {
+    "compute": 2.9321404914325013,
+    "merge": 0.059454450357526376,
+    "nccl": 0.013755199313163763,
+    "idle": 0.10795604061139248,
+    "wait_comm": 0.10795604061139237,
+    "wait_devices": 0.0,
+    "ce": 0.8884735971689229,
+    "fused": 0.0,
+    "kernels": 41,
+    "launch": 0.033908640071749686
+   },
+   "busy_critical": {
+    "compute": 3.0053501411031918,
+    "copy": 0.8884735971689229,
+    "copy_src": 0.8884735971689229
+   },
+   "old_breakdown": {
+    "compute": 2.2101169065515083,
+    "merge": 0.059454450357526376,
+    "nccl": 0.013755199313163763,
+    "idle": 0.0809759379073868,
+    "wait_comm": 0.08097593790738669,
+    "wait_devices": 0.0,
+    "ce": 0.7073251210976395,
+    "fused": 0.0,
+    "kernels": 41,
+    "launch": 0.033908640071749686
+   },
+   "roofline_pieces": 0
+  },
+  {
+   "label": "d",
+   "name": "ulysses",
+   "s1_old_ms": 2.4444446710822785,
+   "s1_new_ms": 3.050095800658646,
+   "s1_new_own_choice_ms": 3.141782197704497,
+   "own_choice_differs": [
+    [
+     "E_000016_9d1ba5c6be",
+     "nccl:all-to-all"
+    ],
+    [
+     "E_000032_bc7535f15b",
+     "nccl:all-to-all"
+    ],
+    [
+     "layer_self_attn_k_proj_weight",
+     "nccl:all-gather"
+    ],
+    [
+     "layer_self_attn_v_proj_weight",
+     "nccl:all-gather"
+    ]
+   ],
+   "measured_ms": 3.5994529724121094,
+   "critical": 0,
+   "breakdown": {
+    "compute": 2.744385393312159,
+    "merge": 0.0,
+    "nccl": 0.013755199313163763,
+    "idle": 0.29195520803332276,
+    "wait_comm": 0.2919552080333231,
+    "wait_devices": 0.0,
+    "ce": 0.7221248149871824,
+    "fused": 0.0,
+    "kernels": 30,
+    "launch": 0.02481120005249977
+   },
+   "busy_critical": {
+    "compute": 2.758140592625323,
+    "copy": 0.7221248149871824,
+    "copy_src": 0.7221248149871824
+   },
+   "old_breakdown": {
+    "compute": 2.186219540920871,
+    "merge": 0.0,
+    "nccl": 0.013755199313163763,
+    "idle": 0.2444699308482433,
+    "wait_comm": 0.24446993084824342,
+    "wait_devices": 0.0,
+    "ce": 0.6028320943225808,
+    "fused": 0.0,
+    "kernels": 30,
+    "launch": 0.02481120005249977
+   },
+   "roofline_pieces": 0
+  },
+  {
+   "label": "e",
+   "name": "agkv_zigzag",
+   "s1_old_ms": 2.5660636826980574,
+   "s1_new_ms": 3.2938278985132454,
+   "s1_new_own_choice_ms": 3.2938278985132454,
+   "own_choice_differs": [
+    [
+     "layer_self_attn_k_proj_weight",
+     "nccl:all-gather"
+    ],
+    [
+     "layer_self_attn_v_proj_weight",
+     "nccl:all-gather"
+    ]
+   ],
+   "measured_ms": 3.862457752227783,
+   "critical": 3,
+   "breakdown": {
+    "compute": 2.7712717608348583,
+    "merge": 0.0,
+    "nccl": 0.013755199313163763,
+    "idle": 0.5088009383652234,
+    "wait_comm": 0.492452097247002,
+    "wait_devices": 0.016348841118221744,
+    "ce": 0.9688038547658508,
+    "fused": 0.0,
+    "kernels": 31,
+    "launch": 0.02563824005424976
+   },
+   "busy_critical": {
+    "compute": 2.785026960148022,
+    "copy": 0.9688038547658508,
+    "copy_src": 0.9459181855715945
+   },
+   "old_breakdown": {
+    "compute": 2.187046580922621,
+    "merge": 0.0,
+    "nccl": 0.013755199313163763,
+    "idle": 0.3652619024622724,
+    "wait_comm": 0.28573067436902677,
+    "wait_devices": 0.07953122809324599,
+    "ce": 0.7267878823326919,
+    "fused": 0.0,
+    "kernels": 31,
+    "launch": 0.02563824005424976
+   },
+   "roofline_pieces": 0
+  },
+  {
+   "label": "f",
+   "name": "ring_zigzag",
+   "s1_old_ms": 3.571799817401145,
+   "s1_new_ms": 4.255396604787983,
+   "s1_new_own_choice_ms": 4.255396604787983,
+   "own_choice_differs": [
+    [
+     "layer_self_attn_k_proj_weight",
+     "nccl:all-gather"
+    ],
+    [
+     "layer_self_attn_v_proj_weight",
+     "nccl:all-gather"
+    ]
+   ],
+   "measured_ms": 4.7753472328186035,
+   "critical": 3,
+   "breakdown": {
+    "compute": 3.447066006836125,
+    "merge": 0.49964944646811843,
+    "nccl": 0.013755199313163763,
+    "idle": 0.2949259521705765,
+    "wait_comm": 0.24347909358995315,
+    "wait_devices": 0.051446858580623395,
+    "ce": 1.0745788496167907,
+    "fused": 0.0,
+    "kernels": 44,
+    "launch": 0.036389760076999664
+   },
+   "busy_critical": {
+    "compute": 3.9604706526174076,
+    "copy": 1.0745788496167907,
+    "copy_src": 1.0745788496167907
+   },
+   "old_breakdown": {
+    "compute": 2.877376805943796,
+    "merge": 0.49964944646811843,
+    "nccl": 0.013755199313163763,
+    "idle": 0.1810183656760665,
+    "wait_comm": 0.18101836567606672,
+    "wait_devices": 4.3368086899420177e-16,
+    "ce": 0.8957748185401847,
+    "fused": 0.0,
+    "kernels": 44,
+    "launch": 0.036389760076999664
+   },
+   "roofline_pieces": 0
+  },
+  {
+   "label": "g",
+   "name": "mercury",
+   "s1_old_ms": 3.244880749737842,
+   "s1_new_ms": 4.129117286171286,
+   "s1_new_own_choice_ms": 4.224848484958975,
+   "own_choice_differs": [
+    [
+     "layer_self_attn_k_proj_weight",
+     "nccl:all-gather"
+    ],
+    [
+     "layer_self_attn_v_proj_weight",
+     "nccl:all-gather"
+    ]
+   ],
+   "measured_ms": 4.7378435134887695,
+   "critical": 7,
+   "breakdown": {
+    "compute": 1.9372569399513992,
+    "merge": 0.0,
+    "nccl": 0.013755199313163763,
+    "idle": 2.1781051469067227,
+    "wait_comm": 0.45752136356064266,
+    "wait_devices": 1.7205837833460798,
+    "ce": 0.757120914650815,
+    "fused": 0.0,
+    "kernels": 30,
+    "launch": 0.02481120005249977
+   },
+   "busy_critical": {
+    "compute": 1.951012139264563,
+    "copy": 0.757120914650815,
+    "copy_src": 0.8287411751491685
+   },
+   "old_breakdown": {
+    "compute": 1.6301366992424187,
+    "merge": 0.0,
+    "nccl": 0.013755199313163763,
+    "idle": 1.6009888511822592,
+    "wait_comm": 0.3053117146759395,
+    "wait_devices": 1.2956771365063202,
+    "ce": 0.6457143558454611,
+    "fused": 0.0,
+    "kernels": 30,
+    "launch": 0.02481120005249977
+   },
+   "roofline_pieces": 0
+  }
+ ],
+ "spearman_new": 0.9285714285714286,
+ "spearman_old": 0.75,
+ "first_new": "d",
+ "first_measured": "d",
+ "below_new": true,
+ "roofline_pieces": {}
+}

@@ -1,0 +1,17 @@
+date: 2026-12-09T00:58:31Z
+git rev-parse HEAD: 29b5e5e0d3904c7c28720492e1c753648ddf0cce
+branch: prototype/ir-c-search
+git status --short:
+ M proto/ir_study/common/cost.py
+ M proto/ir_study/h100_anchor/execute.py
+ M proto/ir_study/h100_anchor/run.sh
+?? proto/ir_study/h100_anchor/attn_calls.py
+?? proto/ir_study/h100_anchor/calib_micro.py
+?? proto/ir_study/h100_anchor/idle_trace.py
+?? proto/ir_study/h100_anchor/reprice.py
+?? proto/ir_study/ir_c/results/search/h100_calib/
+git diff --stat HEAD (tracked files):
+ proto/ir_study/common/cost.py         | 202 ++++++++++++++++++++++++++++++----
+ proto/ir_study/h100_anchor/execute.py | 166 ++++++++++++++++++++--------
+ proto/ir_study/h100_anchor/run.sh     |  12 +-
+ 3 files changed, 308 insertions(+), 72 deletions(-)

@@ -1,0 +1,754 @@
+{
+ "plans": [
+  "proto/ir_study/ir_c/results/search/h100_anchor/plans/a_d3_winner.json",
+  "proto/ir_study/ir_c/results/search/h100_anchor/plans/b_cp3c_k_rope_after_a2a.json",
+  "proto/ir_study/ir_c/results/search/h100_anchor/plans/c_head_chunked_ulysses.json",
+  "proto/ir_study/ir_c/results/search/h100_anchor/plans/d_ulysses.json",
+  "proto/ir_study/ir_c/results/search/h100_anchor/plans/e_agkv_zigzag.json",
+  "proto/ir_study/ir_c/results/search/h100_anchor/plans/f_ring_zigzag.json",
+  "proto/ir_study/ir_c/results/search/h100_anchor/plans/g_mercury.json"
+ ],
+ "calls": [
+  {
+   "case": "C2",
+   "op": "attention26",
+   "other": [
+    [
+     "k_proj_weight00",
+     1
+    ],
+    [
+     "q_proj_weight001",
+     2
+    ],
+    [
+     "q_proj_weight01",
+     128
+    ],
+    [
+     "v_proj_weight01",
+     128
+    ]
+   ],
+   "B": 1,
+   "Hq": 2,
+   "Hkv": 1,
+   "Dqk": 128,
+   "Dv": 128,
+   "rows": 32768,
+   "keys": 32768,
+   "diagonal": true,
+   "spaces": [
+    "a",
+    "b",
+    "c"
+   ],
+   "complete": true,
+   "partial": false
+  },
+  {
+   "case": "C2",
+   "op": "attention26",
+   "other": [
+    [
+     "k_proj_weight00",
+     8
+    ],
+    [
+     "q_proj_weight001",
+     4
+    ],
+    [
+     "q_proj_weight01",
+     128
+    ],
+    [
+     "v_proj_weight01",
+     128
+    ]
+   ],
+   "B": 8,
+   "Hq": 4,
+   "Hkv": 1,
+   "Dqk": 128,
+   "Dv": 128,
+   "rows": 2048,
+   "keys": 2048,
+   "diagonal": false,
+   "spaces": [
+    "e",
+    "f"
+   ],
+   "complete": true,
+   "partial": true
+  },
+  {
+   "case": "C2",
+   "op": "attention26",
+   "other": [
+    [
+     "k_proj_weight00",
+     8
+    ],
+    [
+     "q_proj_weight001",
+     4
+    ],
+    [
+     "q_proj_weight01",
+     128
+    ],
+    [
+     "v_proj_weight01",
+     128
+    ]
+   ],
+   "B": 8,
+   "Hq": 4,
+   "Hkv": 1,
+   "Dqk": 128,
+   "Dv": 128,
+   "rows": 2048,
+   "keys": 2048,
+   "diagonal": true,
+   "spaces": [
+    "e",
+    "f"
+   ],
+   "complete": true,
+   "partial": true
+  },
+  {
+   "case": "C2",
+   "op": "attention26",
+   "other": [
+    [
+     "k_proj_weight00",
+     8
+    ],
+    [
+     "q_proj_weight001",
+     4
+    ],
+    [
+     "q_proj_weight01",
+     128
+    ],
+    [
+     "v_proj_weight01",
+     128
+    ]
+   ],
+   "B": 8,
+   "Hq": 4,
+   "Hkv": 1,
+   "Dqk": 128,
+   "Dv": 128,
+   "rows": 2048,
+   "keys": 4096,
+   "diagonal": false,
+   "spaces": [
+    "e",
+    "f"
+   ],
+   "complete": true,
+   "partial": true
+  },
+  {
+   "case": "C2",
+   "op": "attention26",
+   "other": [
+    [
+     "k_proj_weight00",
+     8
+    ],
+    [
+     "q_proj_weight001",
+     4
+    ],
+    [
+     "q_proj_weight01",
+     128
+    ],
+    [
+     "v_proj_weight01",
+     128
+    ]
+   ],
+   "B": 8,
+   "Hq": 4,
+   "Hkv": 1,
+   "Dqk": 128,
+   "Dv": 128,
+   "rows": 2048,
+   "keys": 6144,
+   "diagonal": false,
+   "spaces": [
+    "e"
+   ],
+   "complete": true,
+   "partial": false
+  },
+  {
+   "case": "C2",
+   "op": "attention26",
+   "other": [
+    [
+     "k_proj_weight00",
+     8
+    ],
+    [
+     "q_proj_weight001",
+     4
+    ],
+    [
+     "q_proj_weight01",
+     128
+    ],
+    [
+     "v_proj_weight01",
+     128
+    ]
+   ],
+   "B": 8,
+   "Hq": 4,
+   "Hkv": 1,
+   "Dqk": 128,
+   "Dv": 128,
+   "rows": 2048,
+   "keys": 8192,
+   "diagonal": false,
+   "spaces": [
+    "e"
+   ],
+   "complete": true,
+   "partial": false
+  },
+  {
+   "case": "C2",
+   "op": "attention26",
+   "other": [
+    [
+     "k_proj_weight00",
+     8
+    ],
+    [
+     "q_proj_weight001",
+     4
+    ],
+    [
+     "q_proj_weight01",
+     128
+    ],
+    [
+     "v_proj_weight01",
+     128
+    ]
+   ],
+   "B": 8,
+   "Hq": 4,
+   "Hkv": 1,
+   "Dqk": 128,
+   "Dv": 128,
+   "rows": 2048,
+   "keys": 10240,
+   "diagonal": false,
+   "spaces": [
+    "e"
+   ],
+   "complete": true,
+   "partial": false
+  },
+  {
+   "case": "C2",
+   "op": "attention26",
+   "other": [
+    [
+     "k_proj_weight00",
+     8
+    ],
+    [
+     "q_proj_weight001",
+     4
+    ],
+    [
+     "q_proj_weight01",
+     128
+    ],
+    [
+     "v_proj_weight01",
+     128
+    ]
+   ],
+   "B": 8,
+   "Hq": 4,
+   "Hkv": 1,
+   "Dqk": 128,
+   "Dv": 128,
+   "rows": 2048,
+   "keys": 12288,
+   "diagonal": false,
+   "spaces": [
+    "e"
+   ],
+   "complete": true,
+   "partial": false
+  },
+  {
+   "case": "C2",
+   "op": "attention26",
+   "other": [
+    [
+     "k_proj_weight00",
+     8
+    ],
+    [
+     "q_proj_weight001",
+     4
+    ],
+    [
+     "q_proj_weight01",
+     128
+    ],
+    [
+     "v_proj_weight01",
+     128
+    ]
+   ],
+   "B": 8,
+   "Hq": 4,
+   "Hkv": 1,
+   "Dqk": 128,
+   "Dv": 128,
+   "rows": 2048,
+   "keys": 18432,
+   "diagonal": false,
+   "spaces": [
+    "e"
+   ],
+   "complete": true,
+   "partial": false
+  },
+  {
+   "case": "C2",
+   "op": "attention26",
+   "other": [
+    [
+     "k_proj_weight00",
+     8
+    ],
+    [
+     "q_proj_weight001",
+     4
+    ],
+    [
+     "q_proj_weight01",
+     128
+    ],
+    [
+     "v_proj_weight01",
+     128
+    ]
+   ],
+   "B": 8,
+   "Hq": 4,
+   "Hkv": 1,
+   "Dqk": 128,
+   "Dv": 128,
+   "rows": 2048,
+   "keys": 20480,
+   "diagonal": false,
+   "spaces": [
+    "e"
+   ],
+   "complete": true,
+   "partial": false
+  },
+  {
+   "case": "C2",
+   "op": "attention26",
+   "other": [
+    [
+     "k_proj_weight00",
+     8
+    ],
+    [
+     "q_proj_weight001",
+     4
+    ],
+    [
+     "q_proj_weight01",
+     128
+    ],
+    [
+     "v_proj_weight01",
+     128
+    ]
+   ],
+   "B": 8,
+   "Hq": 4,
+   "Hkv": 1,
+   "Dqk": 128,
+   "Dv": 128,
+   "rows": 2048,
+   "keys": 22528,
+   "diagonal": false,
+   "spaces": [
+    "e"
+   ],
+   "complete": true,
+   "partial": false
+  },
+  {
+   "case": "C2",
+   "op": "attention26",
+   "other": [
+    [
+     "k_proj_weight00",
+     8
+    ],
+    [
+     "q_proj_weight001",
+     4
+    ],
+    [
+     "q_proj_weight01",
+     128
+    ],
+    [
+     "v_proj_weight01",
+     128
+    ]
+   ],
+   "B": 8,
+   "Hq": 4,
+   "Hkv": 1,
+   "Dqk": 128,
+   "Dv": 128,
+   "rows": 2048,
+   "keys": 24576,
+   "diagonal": false,
+   "spaces": [
+    "e"
+   ],
+   "complete": true,
+   "partial": false
+  },
+  {
+   "case": "C2",
+   "op": "attention26",
+   "other": [
+    [
+     "k_proj_weight00",
+     8
+    ],
+    [
+     "q_proj_weight001",
+     4
+    ],
+    [
+     "q_proj_weight01",
+     128
+    ],
+    [
+     "v_proj_weight01",
+     128
+    ]
+   ],
+   "B": 8,
+   "Hq": 4,
+   "Hkv": 1,
+   "Dqk": 128,
+   "Dv": 128,
+   "rows": 2048,
+   "keys": 26624,
+   "diagonal": false,
+   "spaces": [
+    "e"
+   ],
+   "complete": true,
+   "partial": false
+  },
+  {
+   "case": "C2",
+   "op": "attention26",
+   "other": [
+    [
+     "k_proj_weight00",
+     8
+    ],
+    [
+     "q_proj_weight001",
+     4
+    ],
+    [
+     "q_proj_weight01",
+     128
+    ],
+    [
+     "v_proj_weight01",
+     128
+    ]
+   ],
+   "B": 8,
+   "Hq": 4,
+   "Hkv": 1,
+   "Dqk": 128,
+   "Dv": 128,
+   "rows": 2048,
+   "keys": 28672,
+   "diagonal": false,
+   "spaces": [
+    "e"
+   ],
+   "complete": true,
+   "partial": false
+  },
+  {
+   "case": "C2",
+   "op": "attention26",
+   "other": [
+    [
+     "k_proj_weight00",
+     8
+    ],
+    [
+     "q_proj_weight001",
+     4
+    ],
+    [
+     "q_proj_weight01",
+     128
+    ],
+    [
+     "v_proj_weight01",
+     128
+    ]
+   ],
+   "B": 8,
+   "Hq": 4,
+   "Hkv": 1,
+   "Dqk": 128,
+   "Dv": 128,
+   "rows": 2048,
+   "keys": 30720,
+   "diagonal": false,
+   "spaces": [
+    "e"
+   ],
+   "complete": true,
+   "partial": false
+  },
+  {
+   "case": "C2",
+   "op": "attention26",
+   "other": [
+    [
+     "k_proj_weight00",
+     8
+    ],
+    [
+     "q_proj_weight001",
+     4
+    ],
+    [
+     "q_proj_weight01",
+     128
+    ],
+    [
+     "v_proj_weight01",
+     128
+    ]
+   ],
+   "B": 8,
+   "Hq": 4,
+   "Hkv": 1,
+   "Dqk": 128,
+   "Dv": 128,
+   "rows": 4096,
+   "keys": 2048,
+   "diagonal": false,
+   "spaces": [
+    "f"
+   ],
+   "complete": false,
+   "partial": true
+  },
+  {
+   "case": "C2",
+   "op": "attention26",
+   "other": [
+    [
+     "k_proj_weight00",
+     8
+    ],
+    [
+     "q_proj_weight001",
+     4
+    ],
+    [
+     "q_proj_weight01",
+     128
+    ],
+    [
+     "v_proj_weight01",
+     128
+    ]
+   ],
+   "B": 8,
+   "Hq": 4,
+   "Hkv": 1,
+   "Dqk": 128,
+   "Dv": 128,
+   "rows": 4096,
+   "keys": 4096,
+   "diagonal": true,
+   "spaces": [
+    "e",
+    "f"
+   ],
+   "complete": true,
+   "partial": true
+  },
+  {
+   "case": "C2",
+   "op": "attention26",
+   "other": [
+    [
+     "k_proj_weight00",
+     8
+    ],
+    [
+     "q_proj_weight001",
+     4
+    ],
+    [
+     "q_proj_weight01",
+     128
+    ],
+    [
+     "v_proj_weight01",
+     128
+    ]
+   ],
+   "B": 8,
+   "Hq": 4,
+   "Hkv": 1,
+   "Dqk": 128,
+   "Dv": 128,
+   "rows": 4096,
+   "keys": 14336,
+   "diagonal": false,
+   "spaces": [
+    "e"
+   ],
+   "complete": true,
+   "partial": false
+  },
+  {
+   "case": "C2",
+   "op": "attention26",
+   "other": [
+    [
+     "k_proj_weight00",
+     2
+    ],
+    [
+     "q_proj_weight001",
+     4
+    ],
+    [
+     "q_proj_weight01",
+     128
+    ],
+    [
+     "v_proj_weight01",
+     128
+    ]
+   ],
+   "B": 2,
+   "Hq": 4,
+   "Hkv": 1,
+   "Dqk": 128,
+   "Dv": 128,
+   "rows": 16384,
+   "keys": 16384,
+   "diagonal": false,
+   "spaces": [
+    "g"
+   ],
+   "complete": false,
+   "partial": true
+  },
+  {
+   "case": "C2",
+   "op": "attention26",
+   "other": [
+    [
+     "k_proj_weight00",
+     2
+    ],
+    [
+     "q_proj_weight001",
+     4
+    ],
+    [
+     "q_proj_weight01",
+     128
+    ],
+    [
+     "v_proj_weight01",
+     128
+    ]
+   ],
+   "B": 2,
+   "Hq": 4,
+   "Hkv": 1,
+   "Dqk": 128,
+   "Dv": 128,
+   "rows": 16384,
+   "keys": 16384,
+   "diagonal": true,
+   "spaces": [
+    "g"
+   ],
+   "complete": true,
+   "partial": true
+  },
+  {
+   "case": "C2",
+   "op": "attention26",
+   "other": [
+    [
+     "k_proj_weight00",
+     1
+    ],
+    [
+     "q_proj_weight001",
+     4
+    ],
+    [
+     "q_proj_weight01",
+     128
+    ],
+    [
+     "v_proj_weight01",
+     128
+    ]
+   ],
+   "B": 1,
+   "Hq": 4,
+   "Hkv": 1,
+   "Dqk": 128,
+   "Dv": 128,
+   "rows": 32768,
+   "keys": 32768,
+   "diagonal": true,
+   "spaces": [
+    "d"
+   ],
+   "complete": true,
+   "partial": false
+  }
+ ]
+}
