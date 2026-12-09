@@ -1,0 +1,124 @@
+date: 2026-12-09T22:37:11Z
+host: MacBook-Air-3.local
+--- command: python3 -I proto/ir_study/h100_anchor/proposal_mla/forms.py (Python 3.14.4)
+---
+git HEAD: fdb21c427b2dde6637a7514c94cc7002ada0feb4
+git status --short: M proto/ir_study/ir_c/milp.py
+ M proto/ir_study/ir_c/results/search/step3/d4_solve.py
+?? proto/ir_study/h100_anchor/proposal_mla/
+?? proto/ir_study/ir_c/results/search/step3/d14/
+?? proto/ir_study/ir_c/results/search/step3/d14_diag.py
+?? proto/ir_study/ir_c/results/search/step3/d14_merge.py
+?? proto/ir_study/ir_c/results/search/step3/d14_pipe.py
+?? proto/ir_study/ir_c/results/search/step3/d14_waits.py
+
+[1] leaf_measured.jsonl: 57440 rows, impl counts {None: 3, 'cudnn': 57405, 'sdpa_math_parts': 32}
+  N_9d65473e956e3366  A score latent+rope / value latent (= key part 1)
+    part-1 width d1=512 (key part 1 has heads: False), part-2 width d2=64 (key part 2 has heads: False), value width dv=512 (value has heads: False, value is key part 1: True); query axis ['s'], head axes ['q_b_proj_weight00']; form:[[3, 4]]:None:softmax
+    head extents h: [1, 2, 4, 8, 16, 32, 64, 128]
+  N_1705ab9181c38fe6  B score latent+rope / value per-head
+    part-1 width d1=512 (key part 1 has heads: False), part-2 width d2=64 (key part 2 has heads: False), value width dv=128 (value has heads: True, value is key part 1: False); query axis ['s'], head axes ['q_b_proj_weight00']; form:[[3, 4]]:None:softmax
+    head extents h: [1, 2, 4, 8, 16, 32, 64, 128]
+  N_32bde52c5310b992  C score per-head nope+rope / value latent
+    part-1 width d1=128 (key part 1 has heads: True), part-2 width d2=64 (key part 2 has heads: False), value width dv=512 (value has heads: False, value is key part 1: False); query axis ['s'], head axes ['q_b_proj_weight00']; form:[[3, 4]]:None:softmax
+    head extents h: [1, 2, 4, 8, 16, 32, 64, 128]
+  N_ff0c413e3c8cba84  D score per-head nope+rope / value per-head (split naive)
+    part-1 width d1=128 (key part 1 has heads: True), part-2 width d2=64 (key part 2 has heads: False), value width dv=128 (value has heads: True, value is key part 1: False); query axis ['s'], head axes ['q_b_proj_weight00']; form:[[3, 4]]:None:softmax
+    head extents h: [1, 2, 4, 8, 16, 32, 64, 128]
+  distinct (op, h): 32; per op {'N_ff0c413e3c8cba84': 8, 'N_9d65473e956e3366': 8, 'N_1705ab9181c38fe6': 8, 'N_32bde52c5310b992': 8}
+  the task's example key -> N_1705ab9181c38fe6: B score latent+rope / value per-head, h=128
+
+[2] nonregional_calls.json (C5 calls of the full enumeration)
+  sample=0 chunks done 11168 of 11168; C5 calls 32, distinct keys 32; equal to the 32 math-path keys: True
+  blocks per op: {'N_1705ab9181c38fe6': 146970842, 'N_32bde52c5310b992': 146962261, 'N_9d65473e956e3366': 146962261, 'N_ff0c413e3c8cba84': 146970842}
+
+[3] FLOPs of one full-sequence causal call (s = s_k = 32768) and the math path's achieved rate
+  h100x8.json gpu.compute.tc = 920.9 TFLOP/s
+  N_9d65473e956e3366 h=  1:     1.17 TFLOP, math path       81.9 ms ->  14.27 TFLOP/s
+  N_9d65473e956e3366 h=  2:     2.34 TFLOP, math path      166.9 ms ->  14.00 TFLOP/s
+  N_9d65473e956e3366 h=  4:     4.67 TFLOP, math path      354.9 ms ->  13.17 TFLOP/s
+  N_9d65473e956e3366 h=  8:     9.35 TFLOP, math path      799.6 ms ->  11.69 TFLOP/s
+  N_9d65473e956e3366 h= 16:    18.69 TFLOP, math path     2012.0 ms ->   9.29 TFLOP/s
+  N_9d65473e956e3366 h= 32:    37.38 TFLOP, math path     5715.5 ms ->   6.54 TFLOP/s
+  N_9d65473e956e3366 h= 64:    74.77 TFLOP, math path    11356.3 ms ->   6.58 TFLOP/s
+  N_9d65473e956e3366 h=128:   149.54 TFLOP, math path    22632.7 ms ->   6.61 TFLOP/s
+  N_1705ab9181c38fe6 h=  1:     0.76 TFLOP, math path       62.3 ms ->  12.14 TFLOP/s
+  N_1705ab9181c38fe6 h=  2:     1.51 TFLOP, math path      127.8 ms ->  11.83 TFLOP/s
+  N_1705ab9181c38fe6 h=  4:     3.02 TFLOP, math path      259.9 ms ->  11.64 TFLOP/s
+  N_1705ab9181c38fe6 h=  8:     6.05 TFLOP, math path      559.5 ms ->  10.81 TFLOP/s
+  N_1705ab9181c38fe6 h= 16:    12.09 TFLOP, math path     1287.4 ms ->   9.39 TFLOP/s
+  N_1705ab9181c38fe6 h= 32:    24.19 TFLOP, math path     3335.7 ms ->   7.25 TFLOP/s
+  N_1705ab9181c38fe6 h= 64:    48.38 TFLOP, math path     6599.7 ms ->   7.33 TFLOP/s
+  N_1705ab9181c38fe6 h=128:    96.76 TFLOP, math path    13068.7 ms ->   7.40 TFLOP/s
+  N_32bde52c5310b992 h=  1:     0.76 TFLOP, math path       64.9 ms ->  11.65 TFLOP/s
+  N_32bde52c5310b992 h=  2:     1.51 TFLOP, math path      131.1 ms ->  11.53 TFLOP/s
+  N_32bde52c5310b992 h=  4:     3.02 TFLOP, math path      280.2 ms ->  10.79 TFLOP/s
+  N_32bde52c5310b992 h=  8:     6.05 TFLOP, math path      637.3 ms ->   9.49 TFLOP/s
+  N_32bde52c5310b992 h= 16:    12.09 TFLOP, math path     1635.9 ms ->   7.39 TFLOP/s
+  N_32bde52c5310b992 h= 32:    24.19 TFLOP, math path     4765.5 ms ->   5.08 TFLOP/s
+  N_32bde52c5310b992 h= 64:    48.38 TFLOP, math path     9473.1 ms ->   5.11 TFLOP/s
+  N_32bde52c5310b992 h=128:    96.76 TFLOP, math path    18918.5 ms ->   5.11 TFLOP/s
+  N_ff0c413e3c8cba84 h=  1:     0.34 TFLOP, math path       45.3 ms ->   7.58 TFLOP/s
+  N_ff0c413e3c8cba84 h=  2:     0.69 TFLOP, math path       92.0 ms ->   7.47 TFLOP/s
+  N_ff0c413e3c8cba84 h=  4:     1.37 TFLOP, math path      185.3 ms ->   7.42 TFLOP/s
+  N_ff0c413e3c8cba84 h=  8:     2.75 TFLOP, math path      397.4 ms ->   6.92 TFLOP/s
+  N_ff0c413e3c8cba84 h= 16:     5.50 TFLOP, math path      911.0 ms ->   6.03 TFLOP/s
+  N_ff0c413e3c8cba84 h= 32:    11.00 TFLOP, math path     2383.7 ms ->   4.61 TFLOP/s
+  N_ff0c413e3c8cba84 h= 64:    21.99 TFLOP, math path     4728.4 ms ->   4.65 TFLOP/s
+  N_ff0c413e3c8cba84 h=128:    43.98 TFLOP, math path     9368.2 ms ->   4.69 TFLOP/s
+  cuDNN rows of the naive attention (attention53: d_qk 192, d_v 128) at s = s_k = 32768, causal:
+    h= 16:    9.429 ms,   5.50 TFLOP ->  583.1 TFLOP/s (attention||True|16x32768x192:bf16:q_b_proj_weight00,s,cat2|16x32768x192:bf16:q_b_proj_weig...)
+    h=  8:    4.810 ms,   2.75 TFLOP ->  571.5 TFLOP/s (attention||True|8x32768x192:bf16:q_b_proj_weight00,s,cat2|8x32768x192:bf16:q_b_proj_weight...)
+    h=  2:    1.345 ms,   0.69 TFLOP ->  510.9 TFLOP/s (attention||True|2x32768x192:bf16:q_b_proj_weight00,s,cat2|2x32768x192:bf16:q_b_proj_weight...)
+    h=  1:    0.760 ms,   0.34 TFLOP ->  451.8 TFLOP/s (attention||True|1x32768x192:bf16:q_b_proj_weight00,s,cat2|1x32768x192:bf16:q_b_proj_weight...)
+    h=  4:    2.505 ms,   1.37 TFLOP ->  548.6 TFLOP/s (attention||True|4x32768x192:bf16:q_b_proj_weight00,s,cat2|4x32768x192:bf16:q_b_proj_weight...)
+    h=128:   73.284 ms,  43.98 TFLOP ->  600.2 TFLOP/s (attention||True|128x32768x192:bf16:q_b_proj_weight00,s,cat2|128x32768x192:bf16:q_b_proj_we...)
+    h= 64:   35.857 ms,  21.99 TFLOP ->  613.3 TFLOP/s (attention||True|64x32768x192:bf16:q_b_proj_weight00,s,cat2|64x32768x192:bf16:q_b_proj_weig...)
+    h= 32:   17.733 ms,  11.00 TFLOP ->  620.0 TFLOP/s (attention||True|32x32768x192:bf16:q_b_proj_weight00,s,cat2|32x32768x192:bf16:q_b_proj_weig...)
+
+[4a] FlashInfer BatchMLAPagedAttentionWrapper fa3/fa2 plan capacity (v0.7.6 _fa_common.py:255-324, scheduler.cuh:1799), form A, causal, q_len = kv_len = 32768, H100 SMs from h100x8.json
+  h=  1: one call: tiles 256, work items 256 (ok); query chunks needed: 1 (work items per chunk [256])
+  h=  2: one call: tiles 512, work items 512 (ok); query chunks needed: 1 (work items per chunk [512])
+  h=  4: one call: tiles 1024, work items 1024 (ok); query chunks needed: 1 (work items per chunk [1024])
+  h=  8: one call: tiles 2048, work items 2048 (ok); query chunks needed: 1 (work items per chunk [2048])
+  h= 16: one call: tiles 4096, work items 4096 (ok); query chunks needed: 1 (work items per chunk [4096])
+  h= 32: one call: tiles 8192, work items 8192 (ok); query chunks needed: 1 (work items per chunk [8192])
+  h= 64: one call: tiles 16384, work items 16384 (ok); query chunks needed: 1 (work items per chunk [16384])
+  h=128: one call: tiles 32768, work items None (REJECTED); query chunks needed: 2 (work items per chunk [16384, 16384])
+
+[4b] FlashMLA dense decode at ba89a34 (csrc/api/dense_decode.cpp:58-76, 88, 162-164), form A, s_q = 32768
+  h=  1: q [1, S, h, 576] concat copy   0.04 GiB; kcache [S/64, 64, 1, 576]  36.0 MiB; out_accum fp32 [(1 + 1), 1, S*h, 512]   0.12 GiB
+  h=  2: q [1, S, h, 576] concat copy   0.07 GiB; kcache [S/64, 64, 1, 576]  36.0 MiB; out_accum fp32 [(1 + 1), 1, S*h, 512]   0.25 GiB
+  h=  4: q [1, S, h, 576] concat copy   0.14 GiB; kcache [S/64, 64, 1, 576]  36.0 MiB; out_accum fp32 [(1 + 1), 1, S*h, 512]   0.50 GiB
+  h=  8: q [1, S, h, 576] concat copy   0.28 GiB; kcache [S/64, 64, 1, 576]  36.0 MiB; out_accum fp32 [(1 + 1), 1, S*h, 512]   1.00 GiB
+  h= 16: q [1, S, h, 576] concat copy   0.56 GiB; kcache [S/64, 64, 1, 576]  36.0 MiB; out_accum fp32 [(1 + 1), 1, S*h, 512]   2.00 GiB
+  h= 32: q [1, S, h, 576] concat copy   1.12 GiB; kcache [S/64, 64, 1, 576]  36.0 MiB; out_accum fp32 [(1 + 1), 1, S*h, 512]   4.00 GiB
+  h= 64: q [1, S, h, 576] concat copy   2.25 GiB; kcache [S/64, 64, 1, 576]  36.0 MiB; out_accum fp32 [(1 + 1), 1, S*h, 512]   8.00 GiB
+  h=128: q [1, S, h, 576] concat copy   4.50 GiB; kcache [S/64, 64, 1, 576]  36.0 MiB; out_accum fp32 [(1 + 1), 1, S*h, 512]  16.00 GiB
+
+[4c] math path key chunk (runtime/lib.py:952-957: fp32, chunk = max(64, min(4096, 2^30 // (4 B H S 4))))
+  h=  1: 2048 keys per chunk -> 16 chunks
+  h=  8: 256 keys per chunk -> 128 chunks
+  h= 32: 64 keys per chunk -> 512 chunks
+  h=128: 64 keys per chunk -> 512 chunks
+
+[4d] form A operand bytes at s = 32768 (bf16), no copies under FA3 qv (strided views)
+  h=  1: q_lat 32.0 MiB, c_kv 32.0 MiB, q_pe 4.0 MiB, k_pe 4.0 MiB, out 32.0 MiB
+  h= 16: q_lat 512.0 MiB, c_kv 32.0 MiB, q_pe 64.0 MiB, k_pe 4.0 MiB, out 512.0 MiB
+  h=128: q_lat 4096.0 MiB, c_kv 32.0 MiB, q_pe 512.0 MiB, k_pe 4.0 MiB, out 4096.0 MiB
+
+[5] harness protocol per row (calib_micro.py:63-72 reps_for, :169-178 leaf; probes/common.py:28-54 gtime)
+  calls per row with t > 2 ms: first call 1 + reps_for 2 + 5 samples x gtime(reps=1, trials=1) (2 warm-up + 1 replay after capture + 1 timed replay) = 23
+  check on a math-path row (N_9d65473e956e3366 h=128): wall 524.1 s / call 22.63 s = 23.2 calls
+  check on a math-path row (N_32bde52c5310b992 h=128): wall 440.3 s / call 18.92 s = 23.3 calls
+  check on a math-path row (N_1705ab9181c38fe6 h=128): wall 304.9 s / call 13.07 s = 23.3 calls
+  theoretical form-A call time at the naive cuDNN row's achieved rate for the same h (an assumption, not a measurement):
+    h=128:    249.2 ms (math path    22632.7 ms)
+    h= 64:    121.9 ms (math path    11356.3 ms)
+    h= 32:     60.3 ms (math path     5715.5 ms)
+    h= 16:     32.1 ms (math path     2012.0 ms)
+    h=  8:     16.4 ms (math path      799.6 ms)
+    h=  4:      8.5 ms (math path      354.9 ms)
+    h=  2:      4.6 ms (math path      166.9 ms)
+    h=  1:      2.6 ms (math path       81.9 ms)
+  per impl, 8 rows over 8 ranks (call j -> rank j mod 8, largest first): max rank 5.7 s, sum 11.4 s of GPU time
