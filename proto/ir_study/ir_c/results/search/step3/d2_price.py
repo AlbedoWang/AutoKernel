@@ -2,7 +2,9 @@
 weight starts), PROCS worker processes, saved to PICKLE for the build and the later solve; no MILP.  Reports exact
 counts (skeletons, options before / after dominance per op; per class producer keys -- untimed interfaces, weight
 starts and the case input; chained value layouts -- need keys and pairs), the wall time per phase (skeleton enumeration,
-options, dominance, pairs, save) and the peak resident memory (this process; the largest worker).
+options, dominance, pairs, save), the peak resident memory (this process; the largest worker) and the attention pieces
+priced by the roofline over everything priced (Blocks.fallback, the workers' included; exit 1 when any).
+
 usage: python -P d2_price.py OUT.json PICKLE PROCS  (README section 5 environment)"""
 import json
 import os
@@ -25,6 +27,7 @@ def main(out, path, procs):
     fs = FSpace(cs, MESH, m, tab, procs=procs)
     t_space = time.time() - t0
     t0 = time.time()
+    fallback = dict(fs.blocks.fallback)
     fs.save(path)
     t_save = time.time() - t0
     per = Counter(k[0] for k in fs.pairs)
@@ -39,6 +42,7 @@ def main(out, path, procs):
     child_kb = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
     res = dict(case="C2", mesh=MESH, procs=procs, pickle=path, pickle_bytes=os.path.getsize(path),
                phases=dict(fs.phase, save=t_save, total=t_space + t_save),
+               roofline_pieces=sum(fallback.values()), roofline_keys={str(k): v for k, v in fallback.items()},
                peak_rss_gib=dict(main=self_kb / 2**20, largest_worker=child_kb / 2**20),
                totals=dict(skeletons=sum(fs.skeletons.values()), options_before=sum(fs.unpruned.values()),
                            options_after=sum(len(v) for v in fs.options.values()),
@@ -49,7 +53,8 @@ def main(out, path, procs):
                              options_after=len(fs.options[op]), worker_seconds=fs.op_seconds[op]) for op in cs.ops},
                classes=classes)
     json.dump(res, open(out, "w"), indent=1)
-    print(json.dumps({k: res[k] for k in ("procs", "pickle_bytes", "phases", "peak_rss_gib", "totals")}, indent=1))
+    print(json.dumps({k: res[k] for k in ("procs", "pickle_bytes", "phases", "peak_rss_gib", "totals",
+                                          "roofline_pieces")}, indent=1))
     print("\n| op | skeletons | options before | after | worker seconds |\n|---|---|---|---|---|")
     for op, r in res["ops"].items():
         print(f"| {op} | {r['skeletons']} | {r['options_before']} | {r['options_after']} | "
@@ -57,6 +62,9 @@ def main(out, path, procs):
     print("\n| class | producer keys | chained layouts | need keys | pairs |\n|---|---|---|---|---|")
     for t, c in sorted(classes.items(), key=lambda kv: -kv[1]["pairs"]):
         print(f"| {t} | {c['producer_keys']} | {c['chained']} | {c['need_keys']} | {c['pairs']} |")
+    print(f"\nattention pieces priced by the roofline (Blocks.fallback, options and pairs): {res['roofline_pieces']}")
+    if res["roofline_pieces"]:
+        sys.exit(1)
 
 
 if __name__ == "__main__":

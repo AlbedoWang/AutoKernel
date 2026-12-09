@@ -1,0 +1,138 @@
+"""Step 3 D, part 6: after the two full-space solves (d4_solve.py with and without the expert starts), the plans to time
+on the H100 box against the anchor's d.  Reads both solves' C2_8_factored.json (rows_: the top 20 by MILP T re-ranked
+by S1) and b_baseline.json (the 25 experts: fused, best 1/N placement), all priced again here by one Blocks:
+  - every expert program at its best 1/N placement, fused (milp.fuse), lowered: its signature and S1;
+  - every re-ranked row's program lowered: its signature, S1, and whether it is an expert's (its signature key equal to
+    one of the 25 experts', or its label a catalog family);
+  - the #1 (the lowest S1 over both runs) and the best row that is no expert's, if different, written UNFUSED (every
+    "group:" kernel back to "own", as h100_anchor/plans.py writes every plan) in the h100_anchor plans format
+    (label, name, program, weights, plan, s1) as LABEL_NAME.json in OUT_DIR, with S1 of the written (unfused) plan;
+  - the anchor's d (its plan JSON as timed) priced by the same code, the reference those plans are timed against.
+Attention pieces priced by the roofline over everything priced here (Blocks.fallback; exit 1 when any).
+usage: python -P d6_plans.py OUT_DIR BASELINE_JSON D_PLAN_JSON SOLVE_JSON ...  (README section 5 environment)"""
+import json
+import os
+import sys
+from dataclasses import replace
+
+from autokernel.mesh.ir import Illegal
+from autokernel.price.machine import load
+from proto.ir_study.common.cases import MESHES, case
+from proto.ir_study.common.cost import Blocks, price
+from proto.ir_study.common.signature import signature
+from proto.ir_study.h100_anchor.plans import load as load_plan
+from proto.ir_study.h100_anchor.plans import plan_json, program_from_json, program_json, report_json, unfused
+from proto.ir_study.ir_c import experts as E
+from proto.ir_study.ir_c.ir import Digit
+from proto.ir_study.ir_c.lower import lower
+from proto.ir_study.ir_c.milp import fuse
+
+MESH = MESHES[0]
+CATALOG_OUTSIDE = "outside"
+
+
+def parts(r):
+    b = r.breakdown
+    return {k: (v * 1e3 if isinstance(v, float) else v) for k, v in b.items()}
+
+
+def main(out_dir, baseline, d_path, solves):
+    os.makedirs(out_dir, exist_ok=True)
+    cs = case("C2", "full")
+    m, tab = load("h100x8")
+    blocks = Blocks(cs, m, tab)
+    best = {(p["program"], json.dumps(p["knobs"], sort_keys=True)): p for p in json.load(open(baseline))["programs"]}
+    experts = {}
+    for label, knobs, make in E.programs(cs, MESH):
+        ref = best.get((label, json.dumps(knobs, sort_keys=True)))
+        if not ref or "best" not in ref:
+            continue
+        params = tuple((w, tuple(Digit(a, n, u) for (u, n), a in zip(MESH, axes))) for w, axes in ref["best"]["params"])
+        prog, _ = fuse(cs, MESH, make(), m, tab, blocks)
+        plan = lower(cs, MESH, replace(prog, params=params))
+        r = price(cs, plan, m, tab, blocks)
+        experts[f"{label} {knobs}"] = dict(key=signature(cs, plan).key, s1=r.makespan, parts=parts(r))
+    rows = []
+    for path in solves:
+        run = os.path.basename(os.path.dirname(path))
+        for k, row in enumerate(json.load(open(path))["rows_"]):
+            if row.get("s1") is None:
+                continue
+            prog = program_from_json(row["program"])
+            plan = lower(cs, MESH, prog)
+            key = signature(cs, plan).key
+            r = price(cs, plan, m, tab, blocks)
+            match = [n for n, e in experts.items() if e["key"] == key]
+            rows.append(dict(run=run, rank=k + 1, pool_index=row["pool_index"], label=row["label"],
+                             signature=row.get("signature"), milp=row["milp"], s1=r.makespan, s1_solve=row["s1"],
+                             expert=match, is_expert=bool(match) or row["label"] != CATALOG_OUTSIDE, prog=prog,
+                             parts=parts(r)))
+    rows.sort(key=lambda x: x["s1"])
+    top = rows[0]
+    other = next((x for x in rows if not x["is_expert"]), None)
+    plan_d, s1_d, rec_d = load_plan(d_path)
+    rd = price(cs, plan_d, m, tab, blocks)
+    best_expert = min(experts.items(), key=lambda kv: kv[1]["s1"])
+    written = []
+    picks = [("m", "d6_winner", top)] + ([("n", "d6_best_outside", other)] if other is not None and other is not top
+                                         else [])
+    for lab, name, x in picks:
+        prog = unfused(x["prog"])
+        try:
+            plan = lower(cs, MESH, prog)
+        except (Illegal, ValueError, IndexError) as e:
+            written.append(dict(label=lab, name=name, error=f"{type(e).__name__}: {e}"[:300]))
+            continue
+        r = price(cs, plan, m, tab, blocks)
+        rec = dict(label=lab, name=name, program=program_json(prog),
+                   weights=dict(source=f"d6 {x['run']} rows_ rank {x['rank']} (pool {x['pool_index']}) params (1/N)"),
+                   plan=plan_json(plan), s1=report_json(r))
+        p = os.path.join(out_dir, f"{lab}_{name}.json")
+        json.dump(rec, open(p, "w"))
+        written.append(dict(label=lab, name=name, path=p, run=x["run"], rank=x["rank"], s1_fused=x["s1"],
+                            s1_unfused=r.makespan, parts_unfused=parts(r), milp=x["milp"], label_catalog=x["label"],
+                            expert=x["expert"]))
+    fallback = sum(blocks.fallback.values())
+    res = dict(experts={n: dict(s1=e["s1"], parts=e["parts"]) for n, e in experts.items()},
+               rows=[{k: v for k, v in x.items() if k != "prog"} for x in rows], written=written,
+               d=dict(path=d_path, s1=rd.makespan, parts=parts(rd), s1_recorded=rec_d["s1"]["makespan"]),
+               best_expert=dict(name=best_expert[0], s1=best_expert[1]["s1"]),
+               winner_beats_best_expert=top["s1"] < best_expert[1]["s1"], roofline_pieces=fallback)
+    json.dump(res, open(os.path.join(out_dir, "d6_plans.json"), "w"), indent=1, default=str)
+    print("| expert (fused, best 1/N) | S1 ms | compute / merge / NCCL / CE / wait comm / wait dev / launches |\n"
+          "|---|---|---|")
+    for n, e in sorted(experts.items(), key=lambda kv: kv[1]["s1"]):
+        q = e["parts"]
+        print(f"| {n} | {e['s1'] * 1e3:.3f} | {q['compute']:.3f} / {q['merge']:.3f} / {q['nccl']:.3f} / "
+              f"{q['ce']:.3f} / {q['wait_comm']:.3f} / {q['wait_devices']:.3f} / {q['kernels']} |")
+    print("\n| run | rank in run | S1 ms (here) | S1 ms (solve) | MILP ms | label | signature | expert's |\n"
+          "|---|---|---|---|---|---|---|---|")
+    for x in rows:
+        whose = ", ".join(x["expert"]) or ("catalog" if x["is_expert"] else "-")
+        print(f"| {x['run']} | {x['rank']} | {x['s1'] * 1e3:.3f} | {x['s1_solve'] * 1e3:.3f} | {x['milp'] * 1e3:.3f} | "
+              f"{x['label']} | {x['signature']} | {whose} |")
+    q = parts(rd)
+    print(f"\nd (anchor plan JSON as timed, unfused): S1 {rd.makespan * 1e3:.3f} ms (recorded in the JSON "
+          f"{rec_d['s1']['makespan'] * 1e3:.3f}); compute {q['compute']:.3f}, merge {q['merge']:.3f}, NCCL "
+          f"{q['nccl']:.3f}, CE {q['ce']:.3f}, wait comm {q['wait_comm']:.3f}, wait dev {q['wait_devices']:.3f}, "
+          f"launches {q['kernels']}")
+    print(f"best expert in S1: {best_expert[0]} {best_expert[1]['s1'] * 1e3:.3f} ms; #1 {top['run']} rank "
+          f"{top['rank']} S1 {top['s1'] * 1e3:.3f} ms beats it: {res['winner_beats_best_expert']}")
+    for w in written:
+        if "error" in w:
+            print(f"{w['label']} {w['name']}: not written: {w['error']}")
+            continue
+        q = w["parts_unfused"]
+        print(f"wrote {w['path']}: {w['run']} rank {w['rank']} ({w['label_catalog']}; expert's: {w['expert'] or '-'}), "
+              f"S1 fused {w['s1_fused'] * 1e3:.3f} ms, as written (unfused) {w['s1_unfused'] * 1e3:.3f} ms: compute "
+              f"{q['compute']:.3f}, merge {q['merge']:.3f}, NCCL {q['nccl']:.3f}, CE {q['ce']:.3f}, wait comm "
+              f"{q['wait_comm']:.3f}, wait dev {q['wait_devices']:.3f}, launches {q['kernels']}")
+    if other is None:
+        print("no re-ranked row outside the expert families")
+    print(f"\nattention pieces priced by the roofline (Blocks.fallback, everything priced here): {fallback}")
+    if fallback:
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:])

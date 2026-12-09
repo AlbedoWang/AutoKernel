@@ -8,8 +8,10 @@ starts and the fused edges); MIPFocus 1, PoolSearchMode 0, PoolSolutions 200, Ti
 8.  A callback records the incumbent and the bound over time.  After the solve: the pool deduped by op-option
 assignment, each lowered and deduped by signature (the best T per signature), the best 20 by MILP T priced by S1 and
 re-ranked, labeled by catalog family (search.label), MILP / S1 > 1 flagged; T4 (search.translate + common.check on the
-small instance) on the S1 winner, whose plan is listed per op.
+small instance) on the S1 winner, whose plan is listed per op.  Each row also carries its signature's short hash (sha1
+of the signature key) and the run the attention pieces S1 took from the roofline (Blocks.fallback; exit 1 when any).
 usage: python -P d4_solve.py PICKLE STARTS_JSON|none OUT_DIR LIMIT  (README section 5 environment)"""
+import hashlib
 import json
 import os
 import re
@@ -122,7 +124,8 @@ def main(path, starts_path, out_dir, limit):
     cat = catalog_sigs(cs, MESH)
     rows = []
     for sig, (T, k, prog, plan) in sorted(best.items(), key=lambda kv: kv[1][0])[:TOP]:
-        row = dict(pool_index=k, milp=T, label=label(cs, plan, sig, cat), program=program_json(prog))
+        row = dict(pool_index=k, milp=T, label=label(cs, plan, sig, cat), program=program_json(prog),
+                   signature=hashlib.sha1(repr(sig.key).encode()).hexdigest()[:10])
         try:
             r = price(cs, plan, m, tab, fs.blocks)
             row.update(s1=r.makespan, breakdown=r.breakdown, weight_bytes=max(r.weight_bytes.values()),
@@ -142,6 +145,7 @@ def main(path, starts_path, out_dir, limit):
                assignments=len(assignments),
                signatures=len(best), post_seconds=t_post,
                peak_rss_gib=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2**20, rows_=rows,
+               roofline_pieces=sum(fs.blocks.fallback.values()),
                t4=dict(ok=rep.ok, violations={k: v[:3] for k, v in rep.violations.items()}, error=rep.error,
                        counts=rep.counts))
     json.dump(res, open(os.path.join(out_dir, "C2_8_factored.json"), "w"), indent=1, default=str)
@@ -151,16 +155,16 @@ def main(path, starts_path, out_dir, limit):
     print("\nincumbents found (runtime s, MILP T ms):", [(round(t, 1), round(o / 1e3, 4)) for t, o in found])
     print("trace (runtime s, incumbent ms, bound ms, nodes):",
           [(round(t, 0), round(b / 1e3, 4), round(d / 1e3, 4), int(n)) for t, b, d, n in trace])
-    print("\n| S1 rank | MILP T ms | S1 ms | MILP / S1 | label | compute | merge | NCCL | CE | wait comm | "
-          "wait devices | launches | weights GiB | peak GiB |\n|" + "---|" * 14)
+    print("\n| S1 rank | MILP T ms | S1 ms | MILP / S1 | signature | label | compute | merge | NCCL | CE | wait comm | "
+          "wait devices | launches | weights GiB | peak GiB |\n|" + "---|" * 15)
     for k, r in enumerate(rows, 1):
         if r["s1"] is None:
-            print(f"| - | {r['milp'] * 1e3:.3f} | n/a | | {r['label']} | {r['error'][:80]} |")
+            print(f"| - | {r['milp'] * 1e3:.3f} | n/a | | {r['signature']} | {r['label']} | {r['error'][:80]} |")
             continue
         b = r["breakdown"]
         flag = " (> 1)" if r["milp"] > r["s1"] else ""
         print(f"| {k} | {r['milp'] * 1e3:.3f} | {r['s1'] * 1e3:.3f} | {r['milp'] / r['s1']:.3f}{flag} | "
-              f"{r['label']} | "
+              f"{r['signature']} | {r['label']} | "
               + " | ".join(f"{b[x] * 1e3:.3f}" for x in ("compute", "merge", "nccl", "ce", "wait_comm", "wait_devices"))
               + f" | {b['kernels']} | {r['weight_bytes'] / 2**30:.3f} | {r['peak_bytes'] / 2**30:.2f} |")
     print(f"\nS1 winner (pool {win['pool_index']}, MILP {win['milp'] * 1e3:.3f} ms, S1 {win['s1'] * 1e3:.3f} ms, "
@@ -168,6 +172,9 @@ def main(path, starts_path, out_dir, limit):
     for f in win["program"]["families"]:
         digits = [(d["axis"], d["n"], d["role"], tuple(d["shift"]), d["zigzag"]) for d in f["digits"]]
         print(f"  {f['op']}: {digits} merge {f['merge']} kernel {f['kernel']} routes {f['routes']}")
+    print(f"\nattention pieces priced by the roofline (Blocks.fallback, the S1 re-rank): {res['roofline_pieces']}")
+    if res["roofline_pieces"]:
+        sys.exit(1)
 
 
 def spearman(a, b):

@@ -54,7 +54,7 @@ import math
 import multiprocessing
 import pickle
 import time
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass, replace
 
 import gurobipy as gp
@@ -566,19 +566,23 @@ _W = {}                         # a pricing worker's state: case, mesh, blocks, 
 
 def _options_task(args):
     """a worker's options of op over a chunk of skeletons (representatives' slots dropped: only the family is read
-    later) and its seconds"""
+    later), its seconds and the attention pieces it priced by the roofline (Blocks.fallback; the parent adds them)"""
     op, sks = args
     t0 = time.time()
+    seen = Counter(_W["blocks"].fallback)
     b = _W["builders"].get(op) or _W["builders"].setdefault(op, Builder(_W["case"], _W["mesh"], op, _W["blocks"]))
     out = [o for sk in sks for o in b.options(sk)]
     for o in out:
         o.rep = {c: None if v is None else (v[0], None) for c, v in o.rep.items()}
-    return out, time.time() - t0
+    return out, time.time() - t0, _W["blocks"].fallback - seen
 
 
 def _pair_task(args):
+    """(the Pair, its roofline attention pieces: Blocks.fallback, which the parent adds)"""
     t, producer, placement, need, held = args
-    return need_pair(_W["case"], _W["mesh"], t, _W["blocks"], producer, placement, need, held)
+    seen = Counter(_W["blocks"].fallback)
+    pr = need_pair(_W["case"], _W["mesh"], t, _W["blocks"], producer, placement, need, held)
+    return pr, _W["blocks"].fallback - seen
 
 
 class FSpace(Space):
@@ -616,9 +620,10 @@ class FSpace(Space):
             tasks = [(op, sks[op][k:k + chunk]) for op in case.ops for k in range(0, len(sks[op]), chunk)]
             for op in case.ops:
                 raw[op], self.op_seconds[op] = [], 0.0
-            for (op, _), (out, secs) in zip(tasks, pool.imap(_options_task, tasks)):
+            for (op, _), (out, secs, fallback) in zip(tasks, pool.imap(_options_task, tasks)):
                 raw[op] += out
                 self.op_seconds[op] += secs
+                self.blocks.fallback.update(fallback)
         else:
             for op in case.ops:
                 t2 = time.time()
@@ -667,8 +672,9 @@ class FSpace(Space):
             for k in keys:
                 self.pairs[k] = self._price(*k)
             return
-        for k, pr in zip(keys, pool.imap(_pair_task, [self._args(*k) for k in keys], chunksize=64)):
+        for k, (pr, fallback) in zip(keys, pool.imap(_pair_task, [self._args(*k) for k in keys], chunksize=64)):
             self.pairs[k] = pr
+            self.blocks.fallback.update(fallback)
 
     def _args(self, t, i, j):
         """need_pair's arguments for the pair (t, i, j) after its blocks"""

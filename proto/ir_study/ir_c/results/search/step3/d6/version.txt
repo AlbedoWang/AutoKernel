@@ -1,0 +1,83 @@
+date: 2026-12-09T03:16:05Z
+git rev-parse HEAD: 317c844667d61469c7d63d50bcf631d0bbd1a551
+branch: prototype/ir-c-search
+this task's changes vs HEAD (full diff: code.diff):
+ proto/ir_study/ir_c/factored.py                       | 18 ++++++++++++------
+ .../ir_study/ir_c/results/search/step3/b_baseline.py  | 18 +++++++++++++-----
+ proto/ir_study/ir_c/results/search/step3/d2_build.py  |  8 +++++++-
+ proto/ir_study/ir_c/results/search/step3/d2_price.py  | 12 ++++++++++--
+ proto/ir_study/ir_c/results/search/step3/d4_solve.py  | 19 +++++++++++++------
+ 5 files changed, 55 insertions(+), 20 deletions(-)
+this task's new files: proto/ir_study/ir_c/results/search/step3/d6_plans.py, proto/ir_study/ir_c/results/search/step3/d6/ (results)
+other uncommitted changes in the worktree (the parallel H100 agent's; synced, not read by these runs):
+ M proto/ir_study/h100_anchor/NOTES.md
+ M proto/ir_study/h100_anchor/calib_micro.py
+ M proto/ir_study/h100_anchor/tables.py
+ M proto/ir_study/ir_c/NOTES_search.md
+ M proto/ir_study/ir_c/results/search/h100_calib/version.txt
+?? proto/ir_study/h100_anchor/nonregional.py
+?? proto/ir_study/h100_anchor/quant_check.py
+?? proto/ir_study/ir_c/results/search/h100_calib/attention/c5_attention_ops.log
+?? proto/ir_study/ir_c/results/search/h100_calib/attention/cases_check.log
+?? proto/ir_study/ir_c/results/search/h100_calib/attention/cases_check.py
+?? proto/ir_study/ir_c/results/search/h100_calib/attention/fallback_space.log
+?? proto/ir_study/ir_c/results/search/h100_calib/attention/fallback_space.py
+?? proto/ir_study/ir_c/results/search/h100_calib/attention/fixed_cost.log
+?? proto/ir_study/ir_c/results/search/h100_calib/attention/nonregional_c5_calls.json
+?? proto/ir_study/ir_c/results/search/h100_calib/attention/nonregional_c5_calls.log
+?? proto/ir_study/ir_c/results/search/h100_calib/attention/nonregional_calls.json
+?? proto/ir_study/ir_c/results/search/h100_calib/attention/nonregional_calls.log
+?? proto/ir_study/ir_c/results/search/h100_calib/attention/nonregional_measure_sample.json
+?? proto/ir_study/ir_c/results/search/h100_calib/attention/nonregional_measure_sample.json.rank0.jsonl
+?? proto/ir_study/ir_c/results/search/h100_calib/attention/nonregional_measure_sample.json.rank1.jsonl
+?? proto/ir_study/ir_c/results/search/h100_calib/attention/nonregional_measure_sample.json.rank2.jsonl
+?? proto/ir_study/ir_c/results/search/h100_calib/attention/nonregional_measure_sample.json.rank3.jsonl
+?? proto/ir_study/ir_c/results/search/h100_calib/attention/nonregional_measure_sample.json.rank4.jsonl
+?? proto/ir_study/ir_c/results/search/h100_calib/attention/nonregional_measure_sample.json.rank5.jsonl
+?? proto/ir_study/ir_c/results/search/h100_calib/attention/nonregional_measure_sample.json.rank6.jsonl
+?? proto/ir_study/ir_c/results/search/h100_calib/attention/nonregional_measure_sample.json.rank7.jsonl
+?? proto/ir_study/ir_c/results/search/h100_calib/attention/nonregional_measure_sample.log
+?? proto/ir_study/ir_c/results/search/h100_calib/attention/nonregional_measure_sample_calls.json
+?? proto/ir_study/ir_c/results/search/h100_calib/attention/nonregional_measure_sample_calls.log
+?? proto/ir_study/ir_c/results/search/h100_calib/attention/nonregional_measure_sample_try1_timeout.log
+?? proto/ir_study/ir_c/results/search/h100_calib/attention/nonregional_sample.json
+?? proto/ir_study/ir_c/results/search/h100_calib/attention/nonregional_sample.log
+?? proto/ir_study/ir_c/results/search/h100_calib/attention/phase_heldout.json
+?? proto/ir_study/ir_c/results/search/h100_calib/attention/phase_heldout.log
+?? proto/ir_study/ir_c/results/search/h100_calib/attention/phase_plans.json
+?? proto/ir_study/ir_c/results/search/h100_calib/attention/phase_plans.log
+?? proto/ir_study/ir_c/results/search/h100_calib/attention/phase_sample.json
+?? proto/ir_study/ir_c/results/search/h100_calib/attention/phase_sample.log
+?? proto/ir_study/ir_c/results/search/h100_calib/attention/quant_calls.json
+?? proto/ir_study/ir_c/results/search/h100_calib/attention/quant_calls.log
+?? proto/ir_study/ir_c/results/search/h100_calib/attention/quant_measured.json
+?? proto/ir_study/ir_c/results/search/h100_calib/attention/quant_measured.log
+?? proto/ir_study/ir_c/results/search/h100_calib/attention/quant_summary.json
+?? proto/ir_study/ir_c/results/search/h100_calib/attention/quant_summary.log
+?? proto/ir_study/ir_c/results/search/h100_calib/attention/space.json.gz
+?? proto/ir_study/ir_c/results/search/h100_calib/attention/space.log
+?? proto/ir_study/ir_c/results/search/h100_calib/attention/space_rows.jsonl
+?? proto/ir_study/ir_c/results/search/h100_calib/attention/space_rows.log
+?? proto/ir_study/ir_c/results/search/h100_calib/realization_retime/
+sha256 (local):
+07cffe7232de58d46c74498ae8d24df98b696bd4775d6de47d1c64043e9091e6  proto/ir_study/ir_c/factored.py
+69c9a5beb91bc32101b38d5350c39f124a6ee492202a9051e1535a13c35de4f9  proto/ir_study/ir_c/results/search/step3/d2_price.py
+3b416861f7218925ef045749ec76da278afe4b133cda6cc87ea06a3c86bdd959  proto/ir_study/ir_c/results/search/step3/d2_build.py
+0157a9ff8a7080af1f3ac5626b92e65a0956732d497b24f1630ff24c266e19ba  proto/ir_study/ir_c/results/search/step3/d4_solve.py
+dd58994282148e73bbea2348dfa8dd5a7a425c3946e0c7da64881b8e334cb791  proto/ir_study/ir_c/results/search/step3/b_baseline.py
+469905a8e772a283df1b500ebbcbf8213c047a30a608266af9b9a074f5aec30d  proto/ir_study/ir_c/results/search/step3/d6_plans.py
+42ec692e546a1216a09800bf3f4021620873f6c6a9ef0f801eee498c0e22cb94  proto/ir_study/ir_c/results/search/step3/d_estimate.py
+17637556d2954012fbbd6755683fa9612f146c43d0ccac7c403406458a4c0e0c  proto/ir_study/ir_c/results/search/step3/d2_identity.py
+7ebac6263a6f4458459c99fcaabce8fd937dca8a33980b7911582d2b44d364f9  proto/ir_study/ir_c/milp.py
+2b2d80d32336bbf5b0b1986af6e27379f5a800a0c0c0c05009679e70c0bd900f  proto/ir_study/ir_c/price.py
+42a28e4bc826af2de54ec7486d64d1aba712b176c6a31122fd56c91e1138bc24  proto/ir_study/ir_c/search.py
+7add9a2c08e6753973f662aaf260f5d3edeb4f9e54f40621badedbd8a9a13f85  proto/ir_study/ir_c/lower.py
+840110ab0c5a46b3c1a5950ed9e9efccdef896d1d57979a99582544a7c65e910  proto/ir_study/ir_c/space.py
+f00600b6331701decbd719b192f32c81cb867cfe38e380db24bbde4429346a25  proto/ir_study/ir_c/experts.py
+05cd4f2c7a32bc11f8a17c634793d14dbe9d5bb0c8bad2243d51ac658a05da6f  proto/ir_study/common/cost.py
+9301876c6ec4134e9cc0fe8dbfd7025ee52973438f6c78661484925914a1d323  proto/ir_study/h100_anchor/plans.py
+33835ac4f26bc55de0bf9b14e705262c75f248c037530b9e5ab41c2076d2e8e3  autokernel/data/tables/h100/attention_decode.jsonl
+62fe7425d3a6d276c4c099c1c1812b49f26b682b7f897a4f5eb96d1f1b89d767  autokernel/data/tables/h100/copy.jsonl
+351e3203e02b69c485609bdc3fe209b3bab4a830ee721f6a9fa4f3e2fdd307b1  autokernel/data/tables/h100/leaf_measured.jsonl
+72632fa222cd44e1ba77535434aa545ac9f75ee48ce199005d12189033c59248  autokernel/data/tables/h100/leaf_tables.jsonl
+15922def18fb61e8218edfffaabeaedb60540d1499c8f9b78aa371dddf99f8d1  autokernel/data/tables/h100/peer_ce_2d.jsonl

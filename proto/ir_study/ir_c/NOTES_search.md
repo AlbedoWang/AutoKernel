@@ -2631,3 +2631,136 @@ first chain (`chain_r.sh`: reprice, summary, test_cost, first T3 / c_experts) ra
 (sha256 d4da3159...; it is not imported by the pricing runs or test_cost); T3, c_experts and t3_realization ran the
 final milp.py (7ebac626...); cost.py is the same in every run (05cd4f2c...).  Remote: pro6000
 `~/aksolve/ir-c-search/step3/{source,base_e4a478a,final/realization}`.
+
+## 14. D6: the C2 flat 8 full search on the committed code and tables (HEAD 317c844; `step3/d6/`)
+
+The coordinator's task (2026-12-09): the full factored space of C2 flat 8 priced again (the attention table of 317c844
+and the CE-first realization of 76397da changed prices; the D4 pickles are not reused), searched with and without the
+25 expert MIP starts (MIPFocus 1, PoolSearchMode 0, PoolSolutions 200, TimeLimit 600, MIPGap 0.01, Threads 8; Gurobi
+on pro6000; options and pairs priced by 16 processes as in D2-D4; CE interval rows and slots-aware dominance on), the
+attention pieces priced by the roofline (Blocks.fallback) asserted 0 over everything priced, and the plans to time
+on the H100 box written in the anchor's format.
+
+### 14.1 Code changes (against 317c844; `d6/code.diff`)
+
+- `factored.py`: the pricing workers (`_options_task`, `_pair_task`) return the attention pieces they priced by the
+  roofline (their Blocks.fallback delta) and `FSpace` adds them to its own `blocks.fallback`; before, a forked worker's
+  count was lost, so the assert could not cover parallel pricing.  Nothing priced changes (`d2_identity.log`: the 2%
+  sample with procs = 1 and 16, 5,141 / 1,653 options, 9,016 pairs, 0 differences).
+- Reporting only, in the step-3 scripts the run uses: `d2_price.py`, `d2_build.py`, `b_baseline.py` (per task, summed
+  over its workers) and `d4_solve.py` print the roofline count of what they priced and exit 1 when it is not 0;
+  `d4_solve.py` also gives each re-ranked row its signature's short hash (sha1 of `Signature.key`).
+- New `d6_plans.py`: the plans to time (14.5).
+
+### 14.2 The sampled estimate (`d6/estimate/`): 32.7 ... 56.9 min, under 1 h, so run
+
+`d_estimate.py` (2% of every op's skeletons, seed 0, one process; `d_estimate.log`): 624 skeletons, 5,141 options,
+1,653 after dominance, 9,016 pairs priced in 56.8 + 73.5 s (8.15 ms per pair; 7.7 in D, the second realization replay
+of pairs with a reducing group); full space by count 30,754 skeletons, 257,750 options, pairs 22,350 ... 821,591 (the
+chained producer keys between 311 and 23,826); one-process estimate options 2,800 s, pairs 188 ... 8,837 s, build 22
+... 190 s; the sample's MILP (16,467 variables, 2,078 binaries) solved to gap 0 in 22.7 s.  `d2_identity.py 16`
+(`d2_identity.log`): the same sample with procs = 1 / 16: options 57.1 / 8.6 s (6.63x), pairs 72.3 / 7.9 s (9.13x).
+`b_baseline.json`: 388 plans lowered and priced in 15 s on 8 processes (0.32 s per plan in one process).
+
+| part (`estimate/total.py`, `total.log`) | seconds |
+|---|---|
+| pricing, 16 processes: options 2,800 / 6.63 + pairs (188 ... 8,837) / 9.13 + dominance (sample 0.11 s x 50) | 449 ... 1,396 |
+| three loads + builds (d2_build, two solves), each 22 ... 190 | 66 ... 571 |
+| 25 fixed start solves at 3 s (an assumption from D2 / D4's 1.5-2.6 s, not sampled) + their S1 | 83 |
+| two solves at TimeLimit | 1,200 |
+| post per solve: 200 pool plans lowered + 20 S1 prices, 0.32 s each; d6_plans ~70 plans | 139 + 22 |
+| **total** | **1,959 ... 3,411 (32.7 ... 56.9 min)** |
+
+### 14.3 The run (`chain_d6.sh`; 02:57-03:15 UTC, 18.4 min; both solves stopped at the 1% gap, not at the limit)
+
+**Pricing** (`price.log`, `price.json`; 16 processes; pickle `~/aksolve/ir-c-search/step3/d6/space_C2_8.pkl`, 187 MB):
+30,754 skeletons, 257,750 options, 62,830 after dominance (D4 64,080), 462 producer keys + 2,905 chained layouts,
+980 need keys, 113,099 pairs (as D2 / D4); wall: enumerate 0.3, options 191.2, dominance 6.5, pairs 101.2, save 4.2,
+total 304.9 s; peak RSS main 4.10 GiB, largest worker 0.82 GiB.  **Roofline attention pieces: 0** (options and pairs,
+the workers' counts included).
+
+**The MILP** (`build.log`, `build.json`): 232,040 variables (63,580 binary: x 62,830, f 27, pipe 482, the rest G',
+weight starts and the realization binaries yr), 335,141 rows, 18,803,674 nonzeros, 0 general constraints; y 113,099,
+w 49,931, tg 2,997; CE interval rows: 33 monotone, 464 CE variables and definitions (1,071,491 nonzeros), 256 prefix
+and 4,448 interval rows; load 9.6 s, build 56.2 s.  **The 25 starts** all map (Mercury's attention option was removed
+by dominance; its start uses option 19335, which dominates it), every fixed model is feasible (2.0-3.3 s each), every
+MILP T <= its expert's 1/N S1 (largest 0.909, head_chunked_ulysses) and <= S1 of the program the start stands for
+(largest 0.934, the ring family);
+roofline pieces of those S1 prices: 0.
+
+**The two solves** (`starts/`, `nostart/`: `d4_solve.log`, `C2_8_factored_gurobi.log`, `C2_8_factored.json`):
+
+| | with the 25 starts | without |
+|---|---|---|
+| starts processed / became incumbents | 25 in 40.6 s / 1 (start 0, ulysses, 2.4454 ms) | - |
+| presolve | 64.5 s | 64.3 s |
+| root LP (concurrent; barrier won) | 2.367677 ms, 33,605 iterations, 58.75 s; barrier finished at 212 s elapsed | 2.367637 ms, 32,279 iterations, 71.3 s; barrier finished at 139 s elapsed |
+| incumbents (s, ms) | 1.7 2.4454; 217.0 2.4416; 218.7 2.4348; 242.5 2.4329; 242.6 2.4327; 243.4 2.4269 | 68.4 10.632; 141.5 2.4635; 141.6 2.4416; 165.3 2.4371; 165.4 2.4327; 166.4 2.4269 |
+| bound trace (s, ms) | 213 2.3677; 233 2.3900; 247 2.3933 | 140 2.3676; 158 2.3866; 170 2.3914 |
+| final T / bound / gap / nodes / status | 2.4269 / 2.4044 / 0.929% / 1 / optimal (gap <= 1%) | 2.4269 / 2.4031 / 0.980% / 1 / optimal (gap <= 1%) |
+| solve seconds | 247.3 | 170.2 |
+| MaxMemUsed / peak RSS | 5.14 GB / 5.74 GiB | 6.99 GB / 6.55 GiB |
+| pool -> assignments -> signatures | 7 -> 7 -> 7 | 6 -> 5 -> 5 (one not priced: S1 rejects the fused group, as §12.13.3) |
+| Spearman(MILP T, S1), re-ranked | -0.545 (7) | 0.632 (4) |
+| T4 on the S1 winner | ok (error 2.1e-16) | ok |
+| roofline pieces of the S1 re-rank | 0 | 0 |
+
+Both reach the same MILP optimum (2.4269 ms, signature f092c56412).
+
+**Top after the S1 re-rank** (both runs; components on the critical device, ms; no MILP / S1 above 1):
+
+| run, S1 rank | signature | label | MILP ms | S1 ms | MILP / S1 | compute / merge / NCCL / CE / wait comm / wait dev | launches |
+|---|---|---|---|---|---|---|---|
+| starts 1 | cf4257abb0 | fsdp+ulysses (= ulysses, the start) | 2.445 | **2.807** | 0.871 | 2.420 / 0 / 0 / 0.753 / 0.386 / 0 | 9 |
+| starts 2 | ab0485dcee | outside | 2.435 | 3.017 | 0.807 | 2.410 / 0 / 0 / 0.753 / 0.607 / 0 | 11 |
+| starts 3 | be76f4fbfd | outside | 2.433 | 3.064 | 0.794 | 2.423 / 0 / 0 / 0.927 / 0.642 / 0 | 12 |
+| starts 4 | 6afde9bf97 | outside | 2.433 | 3.107 | 0.783 | 2.434 / 0 / 0 / 0.970 / 0.672 / 0 | 13 |
+| starts 5 | b6b0add4f7 | outside | 2.433 | 3.107 | 0.783 | 2.419 / 0 / 0 / 0.970 / 0.688 / 0 | 12 |
+| starts 6 = nostart 1 | f092c56412 | outside (the MILP optimum) | 2.427 | 3.148 | 0.771 | 2.423 / 0 / 0 / 0.887 / 0.725 / 0 | 12 |
+| starts 7 = nostart 2 | 359e8398a9 | outside | 2.442 | 3.148 | 0.776 | 2.407 / 0 / 0 / 0.887 / 0.740 / 0 | 11 |
+| nostart 3 | 0b1be1ed15 | outside | 2.433 | 3.190 | 0.763 | 2.434 / 0 / 0 / 0.929 / 0.756 / 0 | 13 |
+| nostart 4 | 01087e7ac4 | outside | 2.463 | 3.208 | 0.768 | 2.421 / 0 / 0 / 0.852 / 0.788 / 0 | 9 |
+
+Fewer than 20 rows: the pools hold 7 and 6 solutions (PoolSearchMode 0 keeps what the solve met; it stopped at the gap).
+
+### 14.4 The experts under the same code; does the #1 beat them?  No: the #1 is the best expert
+
+`b_baseline.log` (fused as §10.3, best 1/N placement each, 388 plans, roofline pieces 0), S1 ms: ulysses / fsdp+ulysses
+**2.807**, head_chunked_ulysses 2.970, agkv zigzag 3.231, mercury 3.858, passq zigzag 3.900, asynctp chunks 4 3.968,
+ring zigzag 4.020, asynctp chunks 2 4.037, tpsp / column_split 4.063, agkv 4.268, passq 4.842, ring 4.865,
+ring_merged_qkv 4.914, cm_asynctp 5.376, domino 4 / 2 12.008 / 13.535, split_kv 21.338 (components per expert:
+`plans/d6_plans.log`).  heads_x_agkv and tp_x_sp do not apply on flat 8.  Under these tables ulysses is the best
+expert (D4, before the H100 calibration: head-chunked Ulysses 2.065 vs ulysses 2.161).
+
+The S1 #1 over both runs is the ulysses start itself (2.807 ms): **it does not beat the best expert, it is it.**  The
+searched plans the MILP prefers (2.427-2.442 ms in the MILP, 3-18 us below the start) are 210-400 us slower in S1, all
+in communication wait (0.607-0.788 vs 0.386 ms; compute 2.407-2.434 vs 2.420): the relaxation under-states the waits,
+as in D5 (§12.13).
+
+The anchor's d (its plan JSON as timed, UNFUSED) priced by the same code: **3.027 ms** (compute 2.735, CE 0.753, wait
+comm 0.292, 29 launches; 3.036 on 76397da, §13.2: the 317c844 attention table) -- the 2.807 above is the fused
+program; d is not fused, so the two differ by the fusion savings and launches, not by the plan.
+
+### 14.5 The plans to time (`plans/`, `d6_plans.py`)
+
+Written in the h100_anchor format (label, name, program, weights, plan, s1), unfused as `h100_anchor/plans.py` writes
+every plan (every "group:" kernel back to "own"):
+- `m_d6_winner.json`: the S1 #1 (starts rank 1).  **It is d**: the same program, params and plan, task for task (736
+  tasks; inputs, outputs and choice equal); S1 as written 3.027 ms = d's.  Timing it again measures d.
+- `n_d6_best_outside.json`: the best re-ranked plan no expert's signature matches and no catalog family labels (starts
+  rank 2, ab0485dcee): ulysses with the Q projection (einsum9) over 2 time steps of KV heads (k_proj_weight00/2 in t0)
+  and the O projection (einsum27) over 2 time steps of e (e/2 in t0); everything else as d.  S1 fused 3.017 ms; **as
+  written (unfused) 3.105 ms** (compute 2.725, CE 0.753, wait comm 0.381, 31 launches) vs d 3.027: S1 predicts it
+  78 us slower than d.
+
+Roofline pieces over everything `d6_plans.py` priced (25 experts, 11 re-ranked rows, d, the two written plans): 0.
+
+### 14.6 Notes
+
+- The run took 18.4 min against the 32.7-56.9 min estimate: both solves stopped at MIPGap 0.01 (247 s, 170 s) where
+  the estimate counted the 600 s limit, and the pairs were at the estimate's lower end (113,099 of 22,350 ... 821,591).
+- The search finds no plan S1 prefers to the experts in this space and these tables; the gap between the MILP's
+  ranking and S1's is the communication wait (14.4), the open item since D5.
+- Code version: HEAD 317c844 plus `d6/code.diff` (`d6/version.txt`: the diff stat and sha256 of every file the runs
+  read; each log's header has the sha256 as found on pro6000, equal to the local ones).  Results on pro6000:
+  `~/aksolve/ir-c-search/step3/final/d6/` (copied here), the pickle `~/aksolve/ir-c-search/step3/d6/space_C2_8.pkl`.

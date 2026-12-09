@@ -1,0 +1,153 @@
+date: 2026-12-09T02:57:08+00:00
+host: yuke-team
+dir: /home/kaijian/aksolve/ir-c-search/step3/source
+python: Python 3.11.14
+gurobipy: (13, 0, 3)
+worktree: HEAD 317c844 (prototype/ir-c-search) + the uncommitted files in d6/version.txt, code.diff
+sha256:
+02cd260eb20e4210c828f87c02439131326373453403b615c4e481655e260d06  proto/ir_study/ir_c/count.py
+f00600b6331701decbd719b192f32c81cb867cfe38e380db24bbde4429346a25  proto/ir_study/ir_c/experts.py
+07cffe7232de58d46c74498ae8d24df98b696bd4775d6de47d1c64043e9091e6  proto/ir_study/ir_c/factored.py
+2a7150090364900d79f57d1c019b730d2c37070c2058109f3d378cc4c40cc92f  proto/ir_study/ir_c/ir.py
+7add9a2c08e6753973f662aaf260f5d3edeb4f9e54f40621badedbd8a9a13f85  proto/ir_study/ir_c/lower.py
+7ebac6263a6f4458459c99fcaabce8fd937dca8a33980b7911582d2b44d364f9  proto/ir_study/ir_c/milp.py
+2b2d80d32336bbf5b0b1986af6e27379f5a800a0c0c0c05009679e70c0bd900f  proto/ir_study/ir_c/price.py
+867b7983a2369472d1e89fcef52e10fe1f737d51ef2764e728a3f847e9c3c3ef  proto/ir_study/ir_c/programs.py
+42a28e4bc826af2de54ec7486d64d1aba712b176c6a31122fd56c91e1138bc24  proto/ir_study/ir_c/search.py
+840110ab0c5a46b3c1a5950ed9e9efccdef896d1d57979a99582544a7c65e910  proto/ir_study/ir_c/space.py
+5f595cbbc2620a89bf8d1ebae7a6c8febdb8a9f9922a197331f55d03d1c2ac2d  proto/ir_study/ir_c/test_egraph_v2.py
+7ead5f0fcb865ea35504ba6694d3c879680f9aebc56c955bf184869b3acc834b  proto/ir_study/ir_c/test_ir_c.py
+4f9665d712ae7d79f8d7d77d16044a68a8e5755e02fa3cddd3c3876e17a28c1d  proto/ir_study/ir_c/test_search.py
+046d16bffb2ccf01658d28340eb2cbdfb9bc4ddd16f8c8141530cb4ece68d3ab  proto/ir_study/ir_c/results/search/step3/a_rank.py
+dd58994282148e73bbea2348dfa8dd5a7a425c3946e0c7da64881b8e334cb791  proto/ir_study/ir_c/results/search/step3/b_baseline.py
+36624956dc782235f6494bd4f34e7cf5bc27014fd7b59e102f66f2b6b4ca8b11  proto/ir_study/ir_c/results/search/step3/c_diagnose.py
+d712f46fe67a753b45d8feb8f2c4f412bbffa9df21b640fcb1d9aebb55770a61  proto/ir_study/ir_c/results/search/step3/c_experts.py
+3b416861f7218925ef045749ec76da278afe4b133cda6cc87ea06a3c86bdd959  proto/ir_study/ir_c/results/search/step3/d2_build.py
+17637556d2954012fbbd6755683fa9612f146c43d0ccac7c403406458a4c0e0c  proto/ir_study/ir_c/results/search/step3/d2_identity.py
+69c9a5beb91bc32101b38d5350c39f124a6ee492202a9051e1535a13c35de4f9  proto/ir_study/ir_c/results/search/step3/d2_price.py
+f5a59a7450d7f15f617bef2240827d5caa549a1d2a5f39c06917a0f798691d48  proto/ir_study/ir_c/results/search/step3/d3_solve.py
+0157a9ff8a7080af1f3ac5626b92e65a0956732d497b24f1630ff24c266e19ba  proto/ir_study/ir_c/results/search/step3/d4_solve.py
+e1f568803016ca4f6cf576b16d203964972c072993c9848c9d55302fabd70978  proto/ir_study/ir_c/results/search/step3/d5_diag.py
+469905a8e772a283df1b500ebbcbf8213c047a30a608266af9b9a074f5aec30d  proto/ir_study/ir_c/results/search/step3/d6_plans.py
+42ec692e546a1216a09800bf3f4021620873f6c6a9ef0f801eee498c0e22cb94  proto/ir_study/ir_c/results/search/step3/d_estimate.py
+05cd4f2c7a32bc11f8a17c634793d14dbe9d5bb0c8bad2243d51ac658a05da6f  proto/ir_study/common/cost.py
+feffece91cdf48b18b5403e03fcb1c154b6fc6e5a64190d0ef452222a4ad3263  proto/ir_study/h100_anchor/reprice.py
+9301876c6ec4134e9cc0fe8dbfd7025ee52973438f6c78661484925914a1d323  proto/ir_study/h100_anchor/plans.py
+ed25ea7c8eb6ad2b2bfdecd181829941eda44559700f219192250f3610724d1b  proto/ir_study/h100_anchor/summary.py
+33835ac4f26bc55de0bf9b14e705262c75f248c037530b9e5ab41c2076d2e8e3  autokernel/data/tables/h100/attention_decode.jsonl
+62fe7425d3a6d276c4c099c1c1812b49f26b682b7f897a4f5eb96d1f1b89d767  autokernel/data/tables/h100/copy.jsonl
+351e3203e02b69c485609bdc3fe209b3bab4a830ee721f6a9fa4f3e2fdd307b1  autokernel/data/tables/h100/leaf_measured.jsonl
+72632fa222cd44e1ba77535434aa545ac9f75ee48ce199005d12189033c59248  autokernel/data/tables/h100/leaf_tables.jsonl
+15922def18fb61e8218edfffaabeaedb60540d1499c8f9b78aa371dddf99f8d1  autokernel/data/tables/h100/peer_ce_2d.jsonl
+7e2aa042dcf8d72bb8a8aec6390d3a641b3a46bfddc93697a1698791b90596bd  autokernel/data/machines/h100x8.json
+env: PYTHONPATH=$PWD:$HOME/aksolve/pylib_dit:$HOME/aksolve/pylib_titan:$HOME/aksolve/pylib_tf PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 AK_MACHINE=h100x8 OMP_NUM_THREADS=1 CUDA_VISIBLE_DEVICES=
+command: timeout 3000 /home/kaijian/ak_solve_env/bin/python -P proto/ir_study/ir_c/results/search/step3/d2_price.py /home/kaijian/aksolve/ir-c-search/step3/final/d6/price.json /home/kaijian/aksolve/ir-c-search/step3/d6/space_C2_8.pkl 16
+----
+{
+ "procs": 16,
+ "pickle_bytes": 186839942,
+ "phases": {
+  "enumerate": 0.3477203845977783,
+  "options": 191.18000173568726,
+  "dominance": 6.469481706619263,
+  "pairs": 101.20070457458496,
+  "save": 4.196069717407227,
+  "total": 304.8679015636444
+ },
+ "peak_rss_gib": {
+  "main": 4.1015625,
+  "largest_worker": 0.8231925964355469
+ },
+ "totals": {
+  "skeletons": 30754,
+  "options_before": 257750,
+  "options_after": 62830,
+  "producer_keys": 462,
+  "chained": 2905,
+  "need_keys": 980,
+  "pairs": 113099
+ },
+ "roofline_pieces": 0
+}
+
+| op | skeletons | options before | after | worker seconds |
+|---|---|---|---|---|
+| elementwise0 | 255 | 503 | 255 | 7.2 |
+| elementwise1 | 255 | 503 | 255 | 3.4 |
+| rowwise2 | 255 | 980 | 496 | 11.2 |
+| elementwise3 | 14 | 26 | 14 | 0.0 |
+| elementwise4 | 14 | 26 | 14 | 0.0 |
+| elementwise5 | 14 | 26 | 14 | 0.0 |
+| elementwise6 | 255 | 1105 | 308 | 1.7 |
+| elementwise7 | 255 | 503 | 255 | 0.6 |
+| elementwise8 | 255 | 1105 | 308 | 1.7 |
+| einsum9 | 5045 | 41941 | 7122 | 622.7 |
+| einsum10 | 1627 | 13985 | 2504 | 181.2 |
+| einsum11 | 1627 | 13985 | 2504 | 184.5 |
+| N_8c451512c3fac5b1 | 182 | 1407 | 182 | 0.9 |
+| N_58339041333edf12 | 1627 | 13985 | 2412 | 183.8 |
+| N_e37dc4fd2e752ff7 | 182 | 357 | 182 | 0.5 |
+| elementwise12 | 987 | 4457 | 1264 | 12.5 |
+| elementwise13 | 987 | 1959 | 987 | 3.1 |
+| elementwise14 | 987 | 1959 | 987 | 3.1 |
+| elementwise15 | 987 | 1959 | 987 | 3.0 |
+| elementwise16 | 987 | 3903 | 987 | 5.9 |
+| elementwise17 | 987 | 4457 | 1264 | 11.8 |
+| elementwise18 | 987 | 3903 | 987 | 4.4 |
+| N_f6d55425964ea5b1 | 182 | 357 | 182 | 0.5 |
+| elementwise19 | 182 | 797 | 227 | 1.9 |
+| elementwise20 | 182 | 357 | 182 | 0.4 |
+| elementwise21 | 182 | 357 | 182 | 0.4 |
+| elementwise22 | 182 | 357 | 182 | 0.4 |
+| elementwise23 | 182 | 707 | 182 | 0.6 |
+| elementwise24 | 182 | 797 | 227 | 1.3 |
+| elementwise25 | 182 | 707 | 182 | 0.6 |
+| N_9f24386e6a30e8ca | 182 | 357 | 182 | 0.5 |
+| attention26 | 5045 | 95471 | 29371 | 1138.3 |
+| einsum27 | 5045 | 43453 | 7188 | 516.0 |
+| elementwise28 | 255 | 999 | 255 | 1.2 |
+
+| class | producer keys | chained layouts | need keys | pairs |
+|---|---|---|---|---|
+| E_000033_23ac967bde | 41 | 810 | 73 | 62123 |
+| E_000016_9d1ba5c6be | 32 | 288 | 81 | 25920 |
+| E_000012_eea84b6db5 | 48 | 726 | 15 | 11610 |
+| E_000036_a1684ef83d | 49 | 448 | 7 | 3479 |
+| E_000014_f8349551b8 | 32 | 288 | 7 | 2240 |
+| E_000058_82eb1655c5 | 25 | 288 | 7 | 2191 |
+| E_000025_b83ee34f0e | 15 | 0 | 101 | 1515 |
+| E_000032_bc7535f15b | 7 | 0 | 81 | 567 |
+| E_000010_e962e10dd9 | 7 | 0 | 71 | 497 |
+| E_000057_87c2a5294a | 9 | 0 | 43 | 387 |
+| E_000018_77d352e22b | 15 | 0 | 15 | 225 |
+| E_000021_6d51dcd3e6 | 15 | 0 | 15 | 225 |
+| E_000022_496e8f68ac | 15 | 0 | 15 | 225 |
+| E_000024_31ac0ef628 | 15 | 0 | 15 | 225 |
+| E_000020_7f9eabc295 | 15 | 0 | 15 | 225 |
+| E_000019_ee26a766da | 15 | 0 | 15 | 225 |
+| layer_self_attn_o_proj_weight | 2 | 0 | 73 | 146 |
+| layer_self_attn_q_proj_weight | 2 | 0 | 73 | 146 |
+| E_000003_c5719bad6e | 12 | 57 | 2 | 138 |
+| layer_self_attn_k_proj_weight | 2 | 0 | 43 | 86 |
+| layer_self_attn_v_proj_weight | 2 | 0 | 43 | 86 |
+| E_000030_81ccb58072 | 7 | 0 | 7 | 49 |
+| E_000002_38af317caf | 7 | 0 | 7 | 49 |
+| E_000008_00f37ea0fd | 7 | 0 | 7 | 49 |
+| E_000031_bdb8f28810 | 7 | 0 | 7 | 49 |
+| E_000007_6a7d9d7e92 | 7 | 0 | 7 | 49 |
+| E_000027_568d75a1b2 | 7 | 0 | 7 | 49 |
+| E_000026_f0c545681f | 7 | 0 | 7 | 49 |
+| E_000001_746c3f9e28 | 7 | 0 | 7 | 49 |
+| E_000028_9dde613a8d | 7 | 0 | 7 | 49 |
+| E_000029_2bde709577 | 7 | 0 | 7 | 49 |
+| E_000006_0d46517a1c | 2 | 0 | 18 | 36 |
+| cos | 1 | 0 | 26 | 26 |
+| sin | 1 | 0 | 26 | 26 |
+| layer_input_layernorm_weight | 1 | 0 | 18 | 18 |
+| X0 | 1 | 0 | 7 | 7 |
+| E_000037_75497336de | 7 | 0 | 1 | 7 |
+| E_000004_6bb85a1d90 | 2 | 0 | 2 | 4 |
+| E_000005_f29b367d10 | 2 | 0 | 2 | 4 |
+
+attention pieces priced by the roofline (Blocks.fallback, options and pairs): 0
+exit: 0

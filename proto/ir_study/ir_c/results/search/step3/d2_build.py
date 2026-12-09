@@ -7,6 +7,7 @@ option dominance removed is replaced by a kept option dominating it (reported) -
 and the weight starts fixed by bounds; that fixed model solved (fusion, pairs, pipes free; LIMIT seconds, 8 threads):
 feasible or not, its T, against S1 of the program at its best 1/N starts (b_baseline) and S1 of the program the
 mapped options stand for (FMILP.program() of the fixed solution, lowered and priced).  Bounds restored after each.
+Also the attention pieces those S1 prices took from the roofline (Blocks.fallback; exit 1 when any).
 usage: python -P d2_build.py PICKLE BASELINE_JSON OUT.json LIMIT  (README section 5 environment)"""
 import json
 import sys
@@ -139,11 +140,16 @@ def main(path, baseline, out, limit):
             v.LB, v.UB = lb, ub
         rows.append(row)
         print(_line(row), flush=True)
-    json.dump(dict(size=size, rows=rows, starts=starts), open(out, "w"), indent=1, default=str)
+    fallback = sum(fs.blocks.fallback.values())
+    json.dump(dict(size=size, rows=rows, starts=starts, roofline_pieces=fallback), open(out, "w"), indent=1,
+              default=str)
     print("\n| program | maps | status | MILP T ms | S1 1/N ms | MILP / S1 | S1 resolved ms | MILP / S1 resolved | "
           "seconds | notes |\n|" + "---|" * 10)
     for r in rows:
         print(_line(r))
+    print(f"\nattention pieces priced by the roofline (Blocks.fallback, the S1 prices above): {fallback}")
+    if fallback:
+        sys.exit(1)
 
 
 def _line(r):

@@ -1,0 +1,405 @@
+diff --git a/proto/ir_study/ir_c/factored.py b/proto/ir_study/ir_c/factored.py
+index b9949a2..39e3bea 100644
+--- a/proto/ir_study/ir_c/factored.py
++++ b/proto/ir_study/ir_c/factored.py
+@@ -54,7 +54,7 @@ import math
+ import multiprocessing
+ import pickle
+ import time
+-from collections import defaultdict
++from collections import Counter, defaultdict
+ from dataclasses import dataclass, replace
+ 
+ import gurobipy as gp
+@@ -566,19 +566,23 @@ _W = {}                         # a pricing worker's state: case, mesh, blocks,
+ 
+ def _options_task(args):
+     """a worker's options of op over a chunk of skeletons (representatives' slots dropped: only the family is read
+-    later) and its seconds"""
++    later), its seconds and the attention pieces it priced by the roofline (Blocks.fallback; the parent adds them)"""
+     op, sks = args
+     t0 = time.time()
++    seen = Counter(_W["blocks"].fallback)
+     b = _W["builders"].get(op) or _W["builders"].setdefault(op, Builder(_W["case"], _W["mesh"], op, _W["blocks"]))
+     out = [o for sk in sks for o in b.options(sk)]
+     for o in out:
+         o.rep = {c: None if v is None else (v[0], None) for c, v in o.rep.items()}
+-    return out, time.time() - t0
++    return out, time.time() - t0, _W["blocks"].fallback - seen
+ 
+ 
+ def _pair_task(args):
++    """(the Pair, its roofline attention pieces: Blocks.fallback, which the parent adds)"""
+     t, producer, placement, need, held = args
+-    return need_pair(_W["case"], _W["mesh"], t, _W["blocks"], producer, placement, need, held)
++    seen = Counter(_W["blocks"].fallback)
++    pr = need_pair(_W["case"], _W["mesh"], t, _W["blocks"], producer, placement, need, held)
++    return pr, _W["blocks"].fallback - seen
+ 
+ 
+ class FSpace(Space):
+@@ -616,9 +620,10 @@ class FSpace(Space):
+             tasks = [(op, sks[op][k:k + chunk]) for op in case.ops for k in range(0, len(sks[op]), chunk)]
+             for op in case.ops:
+                 raw[op], self.op_seconds[op] = [], 0.0
+-            for (op, _), (out, secs) in zip(tasks, pool.imap(_options_task, tasks)):
++            for (op, _), (out, secs, fallback) in zip(tasks, pool.imap(_options_task, tasks)):
+                 raw[op] += out
+                 self.op_seconds[op] += secs
++                self.blocks.fallback.update(fallback)
+         else:
+             for op in case.ops:
+                 t2 = time.time()
+@@ -667,8 +672,9 @@ class FSpace(Space):
+             for k in keys:
+                 self.pairs[k] = self._price(*k)
+             return
+-        for k, pr in zip(keys, pool.imap(_pair_task, [self._args(*k) for k in keys], chunksize=64)):
++        for k, (pr, fallback) in zip(keys, pool.imap(_pair_task, [self._args(*k) for k in keys], chunksize=64)):
+             self.pairs[k] = pr
++            self.blocks.fallback.update(fallback)
+ 
+     def _args(self, t, i, j):
+         """need_pair's arguments for the pair (t, i, j) after its blocks"""
+diff --git a/proto/ir_study/ir_c/results/search/step3/b_baseline.py b/proto/ir_study/ir_c/results/search/step3/b_baseline.py
+index 88e0856..a08e521 100644
+--- a/proto/ir_study/ir_c/results/search/step3/b_baseline.py
++++ b/proto/ir_study/ir_c/results/search/step3/b_baseline.py
+@@ -3,7 +3,8 @@ evaluation program of experts.py (catalog families with their knobs, Mercury, th
+ as NOTES_search.md section 10.3 (milp.fuse), then every combination of 1/N start placements (space.param_options) of
+ the weights it reads (model weights read by its computed ops, and the resident weights its G' takes) set as its
+ params, lowered and priced by S1; per program the best combination by S1, next to the section 10.3 value (fused,
+-weights as the program placed them: where read, or FSDP's hidden-axis shards).
++weights as the program placed them: where read, or FSDP's hidden-axis shards).  Also the attention pieces the S1
++prices took from the roofline (Blocks.fallback, summed over the worker processes; exit 1 when any).
+ usage: python -P b_baseline.py OUT.json CP3B_CP2_FUSED_C2_8.json [PROCESSES]  (README section 5 environment)"""
+ import itertools
+ import json
+@@ -48,15 +49,17 @@ def task(args):
+     e = env()
+     cs = e["cs"]
+     make = next(mk for lb, kn, mk in E.programs(cs, MESH) if lb == label and kn == knobs)
++    seen = sum(e["blocks"].fallback.values())
+     fused, edges = fuse(cs, MESH, make(), e["m"], e["tab"], e["blocks"])
+     prog = replace(fused, params=combo)
+     t0 = time.time()
+     try:
+         r = price(cs, lower(cs, MESH, prog), e["m"], e["tab"], e["blocks"])
+         return dict(k=k, makespan=r.makespan, breakdown=r.breakdown, fused_edges=len(edges),
+-                    seconds=time.time() - t0)
++                    seconds=time.time() - t0, roofline=sum(e["blocks"].fallback.values()) - seen)
+     except (Illegal, ValueError, IndexError) as ex:
+-        return dict(k=k, error=f"{type(ex).__name__}: {ex}"[:200])
++        return dict(k=k, error=f"{type(ex).__name__}: {ex}"[:200],
++                    roofline=sum(e["blocks"].fallback.values()) - seen)
+ 
+ 
+ def main(out, ref_path, procs=8):
+@@ -108,10 +111,15 @@ def main(out, ref_path, procs=8):
+                      f"{(best['makespan'] - base) * 1e3:+.3f} |" if base else
+                      f"| {p['program']} | {p['knobs'] or '-'} | {len(p['weights'])} | {p['combos']} | "
+                      f"{best['makespan'] * 1e3:.3f} | {place} | n/a | |")
+-    json.dump(dict(case="C2", mesh=MESH, jobs=len(jobs), wall_seconds=wall, processes=procs, programs=progs),
+-              open(out, "w"), indent=1, default=str)
++    roofline = sum(r.get("roofline", 0) for r in res.values()) + sum(e["blocks"].fallback.values())
++    json.dump(dict(case="C2", mesh=MESH, jobs=len(jobs), wall_seconds=wall, processes=procs, programs=progs,
++                   roofline_pieces=roofline), open(out, "w"), indent=1, default=str)
+     print(f"{len(jobs)} lowered + priced plans in {wall:.0f} s on {procs} processes\n")
+     print("\n".join(lines))
++    print(f"\nattention pieces priced by the roofline (Blocks.fallback, every worker, fusion pricing included): "
++          f"{roofline}")
++    if roofline:
++        sys.exit(1)
+ 
+ 
+ if __name__ == "__main__":
+diff --git a/proto/ir_study/ir_c/results/search/step3/d2_build.py b/proto/ir_study/ir_c/results/search/step3/d2_build.py
+index d24c790..e31e6b2 100644
+--- a/proto/ir_study/ir_c/results/search/step3/d2_build.py
++++ b/proto/ir_study/ir_c/results/search/step3/d2_build.py
+@@ -7,6 +7,7 @@ option dominance removed is replaced by a kept option dominating it (reported) -
+ and the weight starts fixed by bounds; that fixed model solved (fusion, pairs, pipes free; LIMIT seconds, 8 threads):
+ feasible or not, its T, against S1 of the program at its best 1/N starts (b_baseline) and S1 of the program the
+ mapped options stand for (FMILP.program() of the fixed solution, lowered and priced).  Bounds restored after each.
++Also the attention pieces those S1 prices took from the roofline (Blocks.fallback; exit 1 when any).
+ usage: python -P d2_build.py PICKLE BASELINE_JSON OUT.json LIMIT  (README section 5 environment)"""
+ import json
+ import sys
+@@ -139,11 +140,16 @@ def main(path, baseline, out, limit):
+             v.LB, v.UB = lb, ub
+         rows.append(row)
+         print(_line(row), flush=True)
+-    json.dump(dict(size=size, rows=rows, starts=starts), open(out, "w"), indent=1, default=str)
++    fallback = sum(fs.blocks.fallback.values())
++    json.dump(dict(size=size, rows=rows, starts=starts, roofline_pieces=fallback), open(out, "w"), indent=1,
++              default=str)
+     print("\n| program | maps | status | MILP T ms | S1 1/N ms | MILP / S1 | S1 resolved ms | MILP / S1 resolved | "
+           "seconds | notes |\n|" + "---|" * 10)
+     for r in rows:
+         print(_line(r))
++    print(f"\nattention pieces priced by the roofline (Blocks.fallback, the S1 prices above): {fallback}")
++    if fallback:
++        sys.exit(1)
+ 
+ 
+ def _line(r):
+diff --git a/proto/ir_study/ir_c/results/search/step3/d2_price.py b/proto/ir_study/ir_c/results/search/step3/d2_price.py
+index 14d2e6f..7d2d0b7 100644
+--- a/proto/ir_study/ir_c/results/search/step3/d2_price.py
++++ b/proto/ir_study/ir_c/results/search/step3/d2_price.py
+@@ -2,7 +2,9 @@
+ weight starts), PROCS worker processes, saved to PICKLE for the build and the later solve; no MILP.  Reports exact
+ counts (skeletons, options before / after dominance per op; per class producer keys -- untimed interfaces, weight
+ starts and the case input; chained value layouts -- need keys and pairs), the wall time per phase (skeleton enumeration,
+-options, dominance, pairs, save) and the peak resident memory (this process; the largest worker).
++options, dominance, pairs, save), the peak resident memory (this process; the largest worker) and the attention pieces
++priced by the roofline over everything priced (Blocks.fallback, the workers' included; exit 1 when any).
++
+ usage: python -P d2_price.py OUT.json PICKLE PROCS  (README section 5 environment)"""
+ import json
+ import os
+@@ -25,6 +27,7 @@ def main(out, path, procs):
+     fs = FSpace(cs, MESH, m, tab, procs=procs)
+     t_space = time.time() - t0
+     t0 = time.time()
++    fallback = dict(fs.blocks.fallback)
+     fs.save(path)
+     t_save = time.time() - t0
+     per = Counter(k[0] for k in fs.pairs)
+@@ -39,6 +42,7 @@ def main(out, path, procs):
+     child_kb = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
+     res = dict(case="C2", mesh=MESH, procs=procs, pickle=path, pickle_bytes=os.path.getsize(path),
+                phases=dict(fs.phase, save=t_save, total=t_space + t_save),
++               roofline_pieces=sum(fallback.values()), roofline_keys={str(k): v for k, v in fallback.items()},
+                peak_rss_gib=dict(main=self_kb / 2**20, largest_worker=child_kb / 2**20),
+                totals=dict(skeletons=sum(fs.skeletons.values()), options_before=sum(fs.unpruned.values()),
+                            options_after=sum(len(v) for v in fs.options.values()),
+@@ -49,7 +53,8 @@ def main(out, path, procs):
+                              options_after=len(fs.options[op]), worker_seconds=fs.op_seconds[op]) for op in cs.ops},
+                classes=classes)
+     json.dump(res, open(out, "w"), indent=1)
+-    print(json.dumps({k: res[k] for k in ("procs", "pickle_bytes", "phases", "peak_rss_gib", "totals")}, indent=1))
++    print(json.dumps({k: res[k] for k in ("procs", "pickle_bytes", "phases", "peak_rss_gib", "totals",
++                                          "roofline_pieces")}, indent=1))
+     print("\n| op | skeletons | options before | after | worker seconds |\n|---|---|---|---|---|")
+     for op, r in res["ops"].items():
+         print(f"| {op} | {r['skeletons']} | {r['options_before']} | {r['options_after']} | "
+@@ -57,6 +62,9 @@ def main(out, path, procs):
+     print("\n| class | producer keys | chained layouts | need keys | pairs |\n|---|---|---|---|---|")
+     for t, c in sorted(classes.items(), key=lambda kv: -kv[1]["pairs"]):
+         print(f"| {t} | {c['producer_keys']} | {c['chained']} | {c['need_keys']} | {c['pairs']} |")
++    print(f"\nattention pieces priced by the roofline (Blocks.fallback, options and pairs): {res['roofline_pieces']}")
++    if res["roofline_pieces"]:
++        sys.exit(1)
+ 
+ 
+ if __name__ == "__main__":
+diff --git a/proto/ir_study/ir_c/results/search/step3/d4_solve.py b/proto/ir_study/ir_c/results/search/step3/d4_solve.py
+index abe04ac..b30036a 100644
+--- a/proto/ir_study/ir_c/results/search/step3/d4_solve.py
++++ b/proto/ir_study/ir_c/results/search/step3/d4_solve.py
+@@ -8,8 +8,10 @@ starts and the fused edges); MIPFocus 1, PoolSearchMode 0, PoolSolutions 200, Ti
+ 8.  A callback records the incumbent and the bound over time.  After the solve: the pool deduped by op-option
+ assignment, each lowered and deduped by signature (the best T per signature), the best 20 by MILP T priced by S1 and
+ re-ranked, labeled by catalog family (search.label), MILP / S1 > 1 flagged; T4 (search.translate + common.check on the
+-small instance) on the S1 winner, whose plan is listed per op.
++small instance) on the S1 winner, whose plan is listed per op.  Each row also carries its signature's short hash (sha1
++of the signature key) and the run the attention pieces S1 took from the roofline (Blocks.fallback; exit 1 when any).
+ usage: python -P d4_solve.py PICKLE STARTS_JSON|none OUT_DIR LIMIT  (README section 5 environment)"""
++import hashlib
+ import json
+ import os
+ import re
+@@ -122,7 +124,8 @@ def main(path, starts_path, out_dir, limit):
+     cat = catalog_sigs(cs, MESH)
+     rows = []
+     for sig, (T, k, prog, plan) in sorted(best.items(), key=lambda kv: kv[1][0])[:TOP]:
+-        row = dict(pool_index=k, milp=T, label=label(cs, plan, sig, cat), program=program_json(prog))
++        row = dict(pool_index=k, milp=T, label=label(cs, plan, sig, cat), program=program_json(prog),
++                   signature=hashlib.sha1(repr(sig.key).encode()).hexdigest()[:10])
+         try:
+             r = price(cs, plan, m, tab, fs.blocks)
+             row.update(s1=r.makespan, breakdown=r.breakdown, weight_bytes=max(r.weight_bytes.values()),
+@@ -142,6 +145,7 @@ def main(path, starts_path, out_dir, limit):
+                assignments=len(assignments),
+                signatures=len(best), post_seconds=t_post,
+                peak_rss_gib=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2**20, rows_=rows,
++               roofline_pieces=sum(fs.blocks.fallback.values()),
+                t4=dict(ok=rep.ok, violations={k: v[:3] for k, v in rep.violations.items()}, error=rep.error,
+                        counts=rep.counts))
+     json.dump(res, open(os.path.join(out_dir, "C2_8_factored.json"), "w"), indent=1, default=str)
+@@ -151,16 +155,16 @@ def main(path, starts_path, out_dir, limit):
+     print("\nincumbents found (runtime s, MILP T ms):", [(round(t, 1), round(o / 1e3, 4)) for t, o in found])
+     print("trace (runtime s, incumbent ms, bound ms, nodes):",
+           [(round(t, 0), round(b / 1e3, 4), round(d / 1e3, 4), int(n)) for t, b, d, n in trace])
+-    print("\n| S1 rank | MILP T ms | S1 ms | MILP / S1 | label | compute | merge | NCCL | CE | wait comm | "
+-          "wait devices | launches | weights GiB | peak GiB |\n|" + "---|" * 14)
++    print("\n| S1 rank | MILP T ms | S1 ms | MILP / S1 | signature | label | compute | merge | NCCL | CE | wait comm | "
++          "wait devices | launches | weights GiB | peak GiB |\n|" + "---|" * 15)
+     for k, r in enumerate(rows, 1):
+         if r["s1"] is None:
+-            print(f"| - | {r['milp'] * 1e3:.3f} | n/a | | {r['label']} | {r['error'][:80]} |")
++            print(f"| - | {r['milp'] * 1e3:.3f} | n/a | | {r['signature']} | {r['label']} | {r['error'][:80]} |")
+             continue
+         b = r["breakdown"]
+         flag = " (> 1)" if r["milp"] > r["s1"] else ""
+         print(f"| {k} | {r['milp'] * 1e3:.3f} | {r['s1'] * 1e3:.3f} | {r['milp'] / r['s1']:.3f}{flag} | "
+-              f"{r['label']} | "
++              f"{r['signature']} | {r['label']} | "
+               + " | ".join(f"{b[x] * 1e3:.3f}" for x in ("compute", "merge", "nccl", "ce", "wait_comm", "wait_devices"))
+               + f" | {b['kernels']} | {r['weight_bytes'] / 2**30:.3f} | {r['peak_bytes'] / 2**30:.2f} |")
+     print(f"\nS1 winner (pool {win['pool_index']}, MILP {win['milp'] * 1e3:.3f} ms, S1 {win['s1'] * 1e3:.3f} ms, "
+@@ -168,6 +172,9 @@ def main(path, starts_path, out_dir, limit):
+     for f in win["program"]["families"]:
+         digits = [(d["axis"], d["n"], d["role"], tuple(d["shift"]), d["zigzag"]) for d in f["digits"]]
+         print(f"  {f['op']}: {digits} merge {f['merge']} kernel {f['kernel']} routes {f['routes']}")
++    print(f"\nattention pieces priced by the roofline (Blocks.fallback, the S1 re-rank): {res['roofline_pieces']}")
++    if res["roofline_pieces"]:
++        sys.exit(1)
+ 
+ 
+ def spearman(a, b):
+diff --git a/proto/ir_study/ir_c/results/search/step3/d6_plans.py b/proto/ir_study/ir_c/results/search/step3/d6_plans.py
+new file mode 100644
+index 0000000..f032d31
+--- /dev/null
++++ b/proto/ir_study/ir_c/results/search/step3/d6_plans.py
+@@ -0,0 +1,138 @@
++"""Step 3 D, part 6: after the two full-space solves (d4_solve.py with and without the expert starts), the plans to time
++on the H100 box against the anchor's d.  Reads both solves' C2_8_factored.json (rows_: the top 20 by MILP T re-ranked
++by S1) and b_baseline.json (the 25 experts: fused, best 1/N placement), all priced again here by one Blocks:
++  - every expert program at its best 1/N placement, fused (milp.fuse), lowered: its signature and S1;
++  - every re-ranked row's program lowered: its signature, S1, and whether it is an expert's (its signature key equal to
++    one of the 25 experts', or its label a catalog family);
++  - the #1 (the lowest S1 over both runs) and the best row that is no expert's, if different, written UNFUSED (every
++    "group:" kernel back to "own", as h100_anchor/plans.py writes every plan) in the h100_anchor plans format
++    (label, name, program, weights, plan, s1) as LABEL_NAME.json in OUT_DIR, with S1 of the written (unfused) plan;
++  - the anchor's d (its plan JSON as timed) priced by the same code, the reference those plans are timed against.
++Attention pieces priced by the roofline over everything priced here (Blocks.fallback; exit 1 when any).
++usage: python -P d6_plans.py OUT_DIR BASELINE_JSON D_PLAN_JSON SOLVE_JSON ...  (README section 5 environment)"""
++import json
++import os
++import sys
++from dataclasses import replace
++
++from autokernel.mesh.ir import Illegal
++from autokernel.price.machine import load
++from proto.ir_study.common.cases import MESHES, case
++from proto.ir_study.common.cost import Blocks, price
++from proto.ir_study.common.signature import signature
++from proto.ir_study.h100_anchor.plans import load as load_plan
++from proto.ir_study.h100_anchor.plans import plan_json, program_from_json, program_json, report_json, unfused
++from proto.ir_study.ir_c import experts as E
++from proto.ir_study.ir_c.ir import Digit
++from proto.ir_study.ir_c.lower import lower
++from proto.ir_study.ir_c.milp import fuse
++
++MESH = MESHES[0]
++CATALOG_OUTSIDE = "outside"
++
++
++def parts(r):
++    b = r.breakdown
++    return {k: (v * 1e3 if isinstance(v, float) else v) for k, v in b.items()}
++
++
++def main(out_dir, baseline, d_path, solves):
++    os.makedirs(out_dir, exist_ok=True)
++    cs = case("C2", "full")
++    m, tab = load("h100x8")
++    blocks = Blocks(cs, m, tab)
++    best = {(p["program"], json.dumps(p["knobs"], sort_keys=True)): p for p in json.load(open(baseline))["programs"]}
++    experts = {}
++    for label, knobs, make in E.programs(cs, MESH):
++        ref = best.get((label, json.dumps(knobs, sort_keys=True)))
++        if not ref or "best" not in ref:
++            continue
++        params = tuple((w, tuple(Digit(a, n, u) for (u, n), a in zip(MESH, axes))) for w, axes in ref["best"]["params"])
++        prog, _ = fuse(cs, MESH, make(), m, tab, blocks)
++        plan = lower(cs, MESH, replace(prog, params=params))
++        r = price(cs, plan, m, tab, blocks)
++        experts[f"{label} {knobs}"] = dict(key=signature(cs, plan).key, s1=r.makespan, parts=parts(r))
++    rows = []
++    for path in solves:
++        run = os.path.basename(os.path.dirname(path))
++        for k, row in enumerate(json.load(open(path))["rows_"]):
++            if row.get("s1") is None:
++                continue
++            prog = program_from_json(row["program"])
++            plan = lower(cs, MESH, prog)
++            key = signature(cs, plan).key
++            r = price(cs, plan, m, tab, blocks)
++            match = [n for n, e in experts.items() if e["key"] == key]
++            rows.append(dict(run=run, rank=k + 1, pool_index=row["pool_index"], label=row["label"],
++                             signature=row.get("signature"), milp=row["milp"], s1=r.makespan, s1_solve=row["s1"],
++                             expert=match, is_expert=bool(match) or row["label"] != CATALOG_OUTSIDE, prog=prog,
++                             parts=parts(r)))
++    rows.sort(key=lambda x: x["s1"])
++    top = rows[0]
++    other = next((x for x in rows if not x["is_expert"]), None)
++    plan_d, s1_d, rec_d = load_plan(d_path)
++    rd = price(cs, plan_d, m, tab, blocks)
++    best_expert = min(experts.items(), key=lambda kv: kv[1]["s1"])
++    written = []
++    picks = [("m", "d6_winner", top)] + ([("n", "d6_best_outside", other)] if other is not None and other is not top
++                                         else [])
++    for lab, name, x in picks:
++        prog = unfused(x["prog"])
++        try:
++            plan = lower(cs, MESH, prog)
++        except (Illegal, ValueError, IndexError) as e:
++            written.append(dict(label=lab, name=name, error=f"{type(e).__name__}: {e}"[:300]))
++            continue
++        r = price(cs, plan, m, tab, blocks)
++        rec = dict(label=lab, name=name, program=program_json(prog),
++                   weights=dict(source=f"d6 {x['run']} rows_ rank {x['rank']} (pool {x['pool_index']}) params (1/N)"),
++                   plan=plan_json(plan), s1=report_json(r))
++        p = os.path.join(out_dir, f"{lab}_{name}.json")
++        json.dump(rec, open(p, "w"))
++        written.append(dict(label=lab, name=name, path=p, run=x["run"], rank=x["rank"], s1_fused=x["s1"],
++                            s1_unfused=r.makespan, parts_unfused=parts(r), milp=x["milp"], label_catalog=x["label"],
++                            expert=x["expert"]))
++    fallback = sum(blocks.fallback.values())
++    res = dict(experts={n: dict(s1=e["s1"], parts=e["parts"]) for n, e in experts.items()},
++               rows=[{k: v for k, v in x.items() if k != "prog"} for x in rows], written=written,
++               d=dict(path=d_path, s1=rd.makespan, parts=parts(rd), s1_recorded=rec_d["s1"]["makespan"]),
++               best_expert=dict(name=best_expert[0], s1=best_expert[1]["s1"]),
++               winner_beats_best_expert=top["s1"] < best_expert[1]["s1"], roofline_pieces=fallback)
++    json.dump(res, open(os.path.join(out_dir, "d6_plans.json"), "w"), indent=1, default=str)
++    print("| expert (fused, best 1/N) | S1 ms | compute / merge / NCCL / CE / wait comm / wait dev / launches |\n"
++          "|---|---|---|")
++    for n, e in sorted(experts.items(), key=lambda kv: kv[1]["s1"]):
++        q = e["parts"]
++        print(f"| {n} | {e['s1'] * 1e3:.3f} | {q['compute']:.3f} / {q['merge']:.3f} / {q['nccl']:.3f} / "
++              f"{q['ce']:.3f} / {q['wait_comm']:.3f} / {q['wait_devices']:.3f} / {q['kernels']} |")
++    print("\n| run | rank in run | S1 ms (here) | S1 ms (solve) | MILP ms | label | signature | expert's |\n"
++          "|---|---|---|---|---|---|---|---|")
++    for x in rows:
++        whose = ", ".join(x["expert"]) or ("catalog" if x["is_expert"] else "-")
++        print(f"| {x['run']} | {x['rank']} | {x['s1'] * 1e3:.3f} | {x['s1_solve'] * 1e3:.3f} | {x['milp'] * 1e3:.3f} | "
++              f"{x['label']} | {x['signature']} | {whose} |")
++    q = parts(rd)
++    print(f"\nd (anchor plan JSON as timed, unfused): S1 {rd.makespan * 1e3:.3f} ms (recorded in the JSON "
++          f"{rec_d['s1']['makespan'] * 1e3:.3f}); compute {q['compute']:.3f}, merge {q['merge']:.3f}, NCCL "
++          f"{q['nccl']:.3f}, CE {q['ce']:.3f}, wait comm {q['wait_comm']:.3f}, wait dev {q['wait_devices']:.3f}, "
++          f"launches {q['kernels']}")
++    print(f"best expert in S1: {best_expert[0]} {best_expert[1]['s1'] * 1e3:.3f} ms; #1 {top['run']} rank "
++          f"{top['rank']} S1 {top['s1'] * 1e3:.3f} ms beats it: {res['winner_beats_best_expert']}")
++    for w in written:
++        if "error" in w:
++            print(f"{w['label']} {w['name']}: not written: {w['error']}")
++            continue
++        q = w["parts_unfused"]
++        print(f"wrote {w['path']}: {w['run']} rank {w['rank']} ({w['label_catalog']}; expert's: {w['expert'] or '-'}), "
++              f"S1 fused {w['s1_fused'] * 1e3:.3f} ms, as written (unfused) {w['s1_unfused'] * 1e3:.3f} ms: compute "
++              f"{q['compute']:.3f}, merge {q['merge']:.3f}, NCCL {q['nccl']:.3f}, CE {q['ce']:.3f}, wait comm "
++              f"{q['wait_comm']:.3f}, wait dev {q['wait_devices']:.3f}, launches {q['kernels']}")
++    if other is None:
++        print("no re-ranked row outside the expert families")
++    print(f"\nattention pieces priced by the roofline (Blocks.fallback, everything priced here): {fallback}")
++    if fallback:
++        sys.exit(1)
++
++
++if __name__ == "__main__":
++    main(sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:])

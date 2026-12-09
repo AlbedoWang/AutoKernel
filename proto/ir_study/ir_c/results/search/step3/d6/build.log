@@ -1,0 +1,109 @@
+date: 2026-12-09T03:02:22+00:00
+host: yuke-team
+dir: /home/kaijian/aksolve/ir-c-search/step3/source
+python: Python 3.11.14
+gurobipy: (13, 0, 3)
+worktree: HEAD 317c844 (prototype/ir-c-search) + the uncommitted files in d6/version.txt, code.diff
+sha256:
+02cd260eb20e4210c828f87c02439131326373453403b615c4e481655e260d06  proto/ir_study/ir_c/count.py
+f00600b6331701decbd719b192f32c81cb867cfe38e380db24bbde4429346a25  proto/ir_study/ir_c/experts.py
+07cffe7232de58d46c74498ae8d24df98b696bd4775d6de47d1c64043e9091e6  proto/ir_study/ir_c/factored.py
+2a7150090364900d79f57d1c019b730d2c37070c2058109f3d378cc4c40cc92f  proto/ir_study/ir_c/ir.py
+7add9a2c08e6753973f662aaf260f5d3edeb4f9e54f40621badedbd8a9a13f85  proto/ir_study/ir_c/lower.py
+7ebac6263a6f4458459c99fcaabce8fd937dca8a33980b7911582d2b44d364f9  proto/ir_study/ir_c/milp.py
+2b2d80d32336bbf5b0b1986af6e27379f5a800a0c0c0c05009679e70c0bd900f  proto/ir_study/ir_c/price.py
+867b7983a2369472d1e89fcef52e10fe1f737d51ef2764e728a3f847e9c3c3ef  proto/ir_study/ir_c/programs.py
+42a28e4bc826af2de54ec7486d64d1aba712b176c6a31122fd56c91e1138bc24  proto/ir_study/ir_c/search.py
+840110ab0c5a46b3c1a5950ed9e9efccdef896d1d57979a99582544a7c65e910  proto/ir_study/ir_c/space.py
+5f595cbbc2620a89bf8d1ebae7a6c8febdb8a9f9922a197331f55d03d1c2ac2d  proto/ir_study/ir_c/test_egraph_v2.py
+7ead5f0fcb865ea35504ba6694d3c879680f9aebc56c955bf184869b3acc834b  proto/ir_study/ir_c/test_ir_c.py
+4f9665d712ae7d79f8d7d77d16044a68a8e5755e02fa3cddd3c3876e17a28c1d  proto/ir_study/ir_c/test_search.py
+046d16bffb2ccf01658d28340eb2cbdfb9bc4ddd16f8c8141530cb4ece68d3ab  proto/ir_study/ir_c/results/search/step3/a_rank.py
+dd58994282148e73bbea2348dfa8dd5a7a425c3946e0c7da64881b8e334cb791  proto/ir_study/ir_c/results/search/step3/b_baseline.py
+36624956dc782235f6494bd4f34e7cf5bc27014fd7b59e102f66f2b6b4ca8b11  proto/ir_study/ir_c/results/search/step3/c_diagnose.py
+d712f46fe67a753b45d8feb8f2c4f412bbffa9df21b640fcb1d9aebb55770a61  proto/ir_study/ir_c/results/search/step3/c_experts.py
+3b416861f7218925ef045749ec76da278afe4b133cda6cc87ea06a3c86bdd959  proto/ir_study/ir_c/results/search/step3/d2_build.py
+17637556d2954012fbbd6755683fa9612f146c43d0ccac7c403406458a4c0e0c  proto/ir_study/ir_c/results/search/step3/d2_identity.py
+69c9a5beb91bc32101b38d5350c39f124a6ee492202a9051e1535a13c35de4f9  proto/ir_study/ir_c/results/search/step3/d2_price.py
+f5a59a7450d7f15f617bef2240827d5caa549a1d2a5f39c06917a0f798691d48  proto/ir_study/ir_c/results/search/step3/d3_solve.py
+0157a9ff8a7080af1f3ac5626b92e65a0956732d497b24f1630ff24c266e19ba  proto/ir_study/ir_c/results/search/step3/d4_solve.py
+e1f568803016ca4f6cf576b16d203964972c072993c9848c9d55302fabd70978  proto/ir_study/ir_c/results/search/step3/d5_diag.py
+469905a8e772a283df1b500ebbcbf8213c047a30a608266af9b9a074f5aec30d  proto/ir_study/ir_c/results/search/step3/d6_plans.py
+42ec692e546a1216a09800bf3f4021620873f6c6a9ef0f801eee498c0e22cb94  proto/ir_study/ir_c/results/search/step3/d_estimate.py
+05cd4f2c7a32bc11f8a17c634793d14dbe9d5bb0c8bad2243d51ac658a05da6f  proto/ir_study/common/cost.py
+feffece91cdf48b18b5403e03fcb1c154b6fc6e5a64190d0ef452222a4ad3263  proto/ir_study/h100_anchor/reprice.py
+9301876c6ec4134e9cc0fe8dbfd7025ee52973438f6c78661484925914a1d323  proto/ir_study/h100_anchor/plans.py
+ed25ea7c8eb6ad2b2bfdecd181829941eda44559700f219192250f3610724d1b  proto/ir_study/h100_anchor/summary.py
+33835ac4f26bc55de0bf9b14e705262c75f248c037530b9e5ab41c2076d2e8e3  autokernel/data/tables/h100/attention_decode.jsonl
+62fe7425d3a6d276c4c099c1c1812b49f26b682b7f897a4f5eb96d1f1b89d767  autokernel/data/tables/h100/copy.jsonl
+351e3203e02b69c485609bdc3fe209b3bab4a830ee721f6a9fa4f3e2fdd307b1  autokernel/data/tables/h100/leaf_measured.jsonl
+72632fa222cd44e1ba77535434aa545ac9f75ee48ce199005d12189033c59248  autokernel/data/tables/h100/leaf_tables.jsonl
+15922def18fb61e8218edfffaabeaedb60540d1499c8f9b78aa371dddf99f8d1  autokernel/data/tables/h100/peer_ce_2d.jsonl
+7e2aa042dcf8d72bb8a8aec6390d3a641b3a46bfddc93697a1698791b90596bd  autokernel/data/machines/h100x8.json
+env: PYTHONPATH=$PWD:$HOME/aksolve/pylib_dit:$HOME/aksolve/pylib_titan:$HOME/aksolve/pylib_tf PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 AK_MACHINE=h100x8 OMP_NUM_THREADS=1 CUDA_VISIBLE_DEVICES=
+command: timeout 2400 /home/kaijian/ak_solve_env/bin/python -P proto/ir_study/ir_c/results/search/step3/d2_build.py /home/kaijian/aksolve/ir-c-search/step3/d6/space_C2_8.pkl /home/kaijian/aksolve/ir-c-search/step3/final/d6/b_baseline.json /home/kaijian/aksolve/ir-c-search/step3/final/d6/build.json 120
+----
+Set parameter WLSAccessID
+Set parameter WLSSecret
+Set parameter LicenseID to value 2887054
+Academic license 2887054 - for non-commercial use only - registered to kw___@rice.edu
+Set parameter Threads to value 8
+MILP {"variables": 232040, "binaries": 63580, "integers": 63580, "rows": 335141, "nonzeros": 18803674, "general_constraints": 0, "sos": 0, "quadratic": 0, "x": 62830, "y": 113099, "f": 27, "pipe": 482, "tg": 2997, "w": 49931, "overlap_binaries": 0, "load_seconds": 9.63327169418335, "build_seconds": 56.164148569107056, "mono_rows": 33, "ce_vars": 464, "def_rows": 464, "def_nonzeros": 1071491, "prefix_rows": 256, "interval_rows": 4448, "interval_nonzeros": 81584}
+| ulysses {} | yes | 2 | 2.445 | 2.807 | 0.871 | 2.807 | 0.871 | 2.0 | - |
+| fsdp+ulysses {} | yes | 2 | 2.445 | 2.807 | 0.871 | 2.807 | 0.871 | 3.2 | - |
+| ring {} | yes | 2 | 3.369 | 4.865 | 0.692 | 3.608 | 0.934 | 3.2 | - |
+| ring {'zigzag': True} | yes | 2 | 3.369 | 4.020 | 0.838 | 3.608 | 0.934 | 3.2 | - |
+| fsdp+ring {} | yes | 2 | 3.369 | 4.865 | 0.692 | 3.608 | 0.934 | 3.2 | - |
+| fsdp+ring {'zigzag': True} | yes | 2 | 3.369 | 4.020 | 0.838 | 3.608 | 0.934 | 3.2 | - |
+| agkv {} | yes | 2 | 2.537 | 4.268 | 0.595 | 3.188 | 0.796 | 3.2 | - |
+| agkv {'zigzag': True} | yes | 2 | 2.537 | 3.231 | 0.785 | 3.188 | 0.796 | 3.2 | - |
+| fsdp+agkv {} | yes | 2 | 2.537 | 4.268 | 0.595 | 3.188 | 0.796 | 3.2 | - |
+| fsdp+agkv {'zigzag': True} | yes | 2 | 2.537 | 3.231 | 0.785 | 3.188 | 0.796 | 3.3 | - |
+| passq {} | yes | 2 | 3.372 | 4.842 | 0.696 | 4.898 | 0.688 | 3.2 | - |
+| passq {'zigzag': True} | yes | 2 | 3.372 | 3.900 | 0.865 | 4.898 | 0.688 | 3.2 | - |
+| fsdp+passq {} | yes | 2 | 3.372 | 4.842 | 0.696 | 4.898 | 0.688 | 3.2 | - |
+| fsdp+passq {'zigzag': True} | yes | 2 | 3.372 | 3.900 | 0.865 | 4.898 | 0.688 | 3.2 | - |
+| tpsp {} | yes | 2 | 3.394 | 4.063 | 0.835 | 4.063 | 0.835 | 3.2 | - |
+| asynctp {'chunks': 2} | yes | 2 | 3.305 | 4.037 | 0.819 | 5.394 | 0.613 | 3.2 | - |
+| asynctp {'chunks': 4} | yes | 2 | 3.317 | 3.968 | 0.836 | 7.082 | 0.468 | 3.2 | - |
+| domino {'chunks': 2} | yes | 2 | 6.421 | 13.535 | 0.474 | 13.535 | 0.474 | 3.2 | - |
+| domino {'chunks': 4} | yes | 2 | 6.603 | 12.008 | 0.550 | 12.008 | 0.550 | 2.7 | - |
+| mercury {} | yes | 2 | 2.649 | 3.858 | 0.687 | 3.015 | 0.879 | 3.0 | attention26: its option was removed by dominance; started from option 19335, which dominates it |
+| head_chunked_ulysses {} | yes | 2 | 2.698 | 2.970 | 0.909 | 2.970 | 0.909 | 3.2 | - |
+| cm_asynctp {} | yes | 2 | 4.790 | 5.376 | 0.891 | 5.376 | 0.891 | 2.7 | - |
+| ring_merged_qkv {} | yes | 2 | 3.347 | 4.914 | 0.681 | 3.713 | 0.901 | 2.8 | - |
+| column_split {} | yes | 2 | 3.394 | 4.063 | 0.835 | 4.063 | 0.835 | 2.8 | - |
+| split_kv {} | yes | 2 | 8.943 | 21.338 | 0.419 | 20.084 | 0.445 | 3.3 | - |
+
+| program | maps | status | MILP T ms | S1 1/N ms | MILP / S1 | S1 resolved ms | MILP / S1 resolved | seconds | notes |
+|---|---|---|---|---|---|---|---|---|---|
+| ulysses {} | yes | 2 | 2.445 | 2.807 | 0.871 | 2.807 | 0.871 | 2.0 | - |
+| fsdp+ulysses {} | yes | 2 | 2.445 | 2.807 | 0.871 | 2.807 | 0.871 | 3.2 | - |
+| ring {} | yes | 2 | 3.369 | 4.865 | 0.692 | 3.608 | 0.934 | 3.2 | - |
+| ring {'zigzag': True} | yes | 2 | 3.369 | 4.020 | 0.838 | 3.608 | 0.934 | 3.2 | - |
+| fsdp+ring {} | yes | 2 | 3.369 | 4.865 | 0.692 | 3.608 | 0.934 | 3.2 | - |
+| fsdp+ring {'zigzag': True} | yes | 2 | 3.369 | 4.020 | 0.838 | 3.608 | 0.934 | 3.2 | - |
+| agkv {} | yes | 2 | 2.537 | 4.268 | 0.595 | 3.188 | 0.796 | 3.2 | - |
+| agkv {'zigzag': True} | yes | 2 | 2.537 | 3.231 | 0.785 | 3.188 | 0.796 | 3.2 | - |
+| fsdp+agkv {} | yes | 2 | 2.537 | 4.268 | 0.595 | 3.188 | 0.796 | 3.2 | - |
+| fsdp+agkv {'zigzag': True} | yes | 2 | 2.537 | 3.231 | 0.785 | 3.188 | 0.796 | 3.3 | - |
+| passq {} | yes | 2 | 3.372 | 4.842 | 0.696 | 4.898 | 0.688 | 3.2 | - |
+| passq {'zigzag': True} | yes | 2 | 3.372 | 3.900 | 0.865 | 4.898 | 0.688 | 3.2 | - |
+| fsdp+passq {} | yes | 2 | 3.372 | 4.842 | 0.696 | 4.898 | 0.688 | 3.2 | - |
+| fsdp+passq {'zigzag': True} | yes | 2 | 3.372 | 3.900 | 0.865 | 4.898 | 0.688 | 3.2 | - |
+| tpsp {} | yes | 2 | 3.394 | 4.063 | 0.835 | 4.063 | 0.835 | 3.2 | - |
+| asynctp {'chunks': 2} | yes | 2 | 3.305 | 4.037 | 0.819 | 5.394 | 0.613 | 3.2 | - |
+| asynctp {'chunks': 4} | yes | 2 | 3.317 | 3.968 | 0.836 | 7.082 | 0.468 | 3.2 | - |
+| domino {'chunks': 2} | yes | 2 | 6.421 | 13.535 | 0.474 | 13.535 | 0.474 | 3.2 | - |
+| domino {'chunks': 4} | yes | 2 | 6.603 | 12.008 | 0.550 | 12.008 | 0.550 | 2.7 | - |
+| mercury {} | yes | 2 | 2.649 | 3.858 | 0.687 | 3.015 | 0.879 | 3.0 | attention26: its option was removed by dominance; started from option 19335, which dominates it |
+| heads_x_agkv {} | no | | | | | | | | no 1/N baseline (not applicable on C2 flat 8) |
+| tp_x_sp {} | no | | | | | | | | no 1/N baseline (not applicable on C2 flat 8) |
+| head_chunked_ulysses {} | yes | 2 | 2.698 | 2.970 | 0.909 | 2.970 | 0.909 | 3.2 | - |
+| cm_asynctp {} | yes | 2 | 4.790 | 5.376 | 0.891 | 5.376 | 0.891 | 2.7 | - |
+| ring_merged_qkv {} | yes | 2 | 3.347 | 4.914 | 0.681 | 3.713 | 0.901 | 2.8 | - |
+| column_split {} | yes | 2 | 3.394 | 4.063 | 0.835 | 4.063 | 0.835 | 2.8 | - |
+| split_kv {} | yes | 2 | 8.943 | 21.338 | 0.419 | 20.084 | 0.445 | 3.3 | - |
+
+attention pieces priced by the roofline (Blocks.fallback, the S1 prices above): 0
+exit: 0
