@@ -1,0 +1,16 @@
+{
+ "case": "C2",
+ "pickle": "/home/kaijian/aksolve/ir-c-search/step3/d10/space_C2_8.pkl",
+ "status": 2,
+ "lp_T_us": 2367.6598053606444,
+ "lp_seconds": 82.76432037353516,
+ "load_seconds": 9.686159372329712,
+ "build_seconds": 62.50350093841553,
+ "size": {
+  "variables": 235619,
+  "binaries": 63580,
+  "rows": 345282,
+  "nonzeros": 19605338
+ },
+ "forest": null
+}

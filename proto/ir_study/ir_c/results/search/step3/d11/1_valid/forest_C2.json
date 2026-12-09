@@ -1,0 +1,227 @@
+{
+ "case": "C2",
+ "pickle": "/home/kaijian/aksolve/ir-c-search/step3/d10/space_C2_8.pkl",
+ "instances": 200,
+ "seed": 0,
+ "tol": 1e-09,
+ "edges": 27,
+ "parallel": [],
+ "same_parts_as_d10": true,
+ "parts": [
+  {
+   "ops": [
+    "N_e37dc4fd2e752ff7",
+    "elementwise12",
+    "elementwise13",
+    "elementwise14",
+    "elementwise15",
+    "elementwise16",
+    "elementwise17",
+    "elementwise18"
+   ],
+   "edges": [
+    [
+     "E_000018_77d352e22b",
+     "elementwise12",
+     "elementwise18"
+    ],
+    [
+     "E_000024_31ac0ef628",
+     "elementwise17",
+     "elementwise18"
+    ],
+    [
+     "E_000021_6d51dcd3e6",
+     "elementwise15",
+     "elementwise16"
+    ],
+    [
+     "E_000012_eea84b6db5",
+     "N_e37dc4fd2e752ff7",
+     "elementwise12"
+    ],
+    [
+     "E_000012_eea84b6db5",
+     "N_e37dc4fd2e752ff7",
+     "elementwise13"
+    ],
+    [
+     "E_000012_eea84b6db5",
+     "N_e37dc4fd2e752ff7",
+     "elementwise14"
+    ],
+    [
+     "E_000020_7f9eabc295",
+     "elementwise14",
+     "elementwise15"
+    ],
+    [
+     "E_000019_ee26a766da",
+     "elementwise13",
+     "elementwise16"
+    ],
+    [
+     "E_000022_496e8f68ac",
+     "elementwise16",
+     "elementwise17"
+    ]
+   ],
+   "n_ops": 8,
+   "n_edges": 9,
+   "added_variables": 234,
+   "added_rows": 289,
+   "forest_rows_returns": [
+    234,
+    289
+   ],
+   "old_rows": 11,
+   "worst_new_vs_kruskal": 8.881784197001252e-16,
+   "worst_old_vs_kruskal": 8.881784197001252e-16,
+   "instances_with_a_fused_cycle": 56,
+   "mean_fused": 5.29,
+   "mean_forest": 4.905,
+   "seconds": 0.08260273933410645,
+   "ok": true
+  },
+  {
+   "ops": [
+    "N_f6d55425964ea5b1",
+    "elementwise19",
+    "elementwise20",
+    "elementwise21",
+    "elementwise22",
+    "elementwise23",
+    "elementwise24",
+    "elementwise25"
+   ],
+   "edges": [
+    [
+     "E_000030_81ccb58072",
+     "elementwise23",
+     "elementwise24"
+    ],
+    [
+     "E_000026_f0c545681f",
+     "elementwise19",
+     "elementwise25"
+    ],
+    [
+     "E_000031_bdb8f28810",
+     "elementwise24",
+     "elementwise25"
+    ],
+    [
+     "E_000028_9dde613a8d",
+     "elementwise21",
+     "elementwise22"
+    ],
+    [
+     "E_000029_2bde709577",
+     "elementwise22",
+     "elementwise23"
+    ],
+    [
+     "E_000014_f8349551b8",
+     "N_f6d55425964ea5b1",
+     "elementwise19"
+    ],
+    [
+     "E_000014_f8349551b8",
+     "N_f6d55425964ea5b1",
+     "elementwise20"
+    ],
+    [
+     "E_000014_f8349551b8",
+     "N_f6d55425964ea5b1",
+     "elementwise21"
+    ],
+    [
+     "E_000027_568d75a1b2",
+     "elementwise20",
+     "elementwise23"
+    ]
+   ],
+   "n_ops": 8,
+   "n_edges": 9,
+   "added_variables": 234,
+   "added_rows": 289,
+   "forest_rows_returns": [
+    234,
+    289
+   ],
+   "old_rows": 11,
+   "worst_new_vs_kruskal": 8.881784197001252e-16,
+   "worst_old_vs_kruskal": 8.881784197001252e-16,
+   "instances_with_a_fused_cycle": 73,
+   "mean_fused": 5.655,
+   "mean_forest": 5.125,
+   "seconds": 0.08310413360595703,
+   "ok": true
+  },
+  {
+   "ops": [
+    "elementwise0",
+    "elementwise1",
+    "elementwise3",
+    "elementwise4",
+    "elementwise5",
+    "elementwise6",
+    "rowwise2"
+   ],
+   "edges": [
+    [
+     "E_000002_38af317caf",
+     "elementwise1",
+     "rowwise2"
+    ],
+    [
+     "E_000001_746c3f9e28",
+     "elementwise0",
+     "elementwise1"
+    ],
+    [
+     "E_000001_746c3f9e28",
+     "elementwise0",
+     "elementwise6"
+    ],
+    [
+     "E_000004_6bb85a1d90",
+     "elementwise3",
+     "elementwise4"
+    ],
+    [
+     "E_000005_f29b367d10",
+     "elementwise4",
+     "elementwise5"
+    ],
+    [
+     "E_000003_c5719bad6e",
+     "rowwise2",
+     "elementwise3"
+    ],
+    [
+     "E_000006_0d46517a1c",
+     "elementwise5",
+     "elementwise6"
+    ]
+   ],
+   "n_ops": 7,
+   "n_edges": 7,
+   "added_variables": 168,
+   "added_rows": 210,
+   "forest_rows_returns": [
+    168,
+    210
+   ],
+   "old_rows": 1,
+   "worst_new_vs_kruskal": 8.881784197001252e-16,
+   "worst_old_vs_kruskal": 8.881784197001252e-16,
+   "instances_with_a_fused_cycle": 40,
+   "mean_fused": 4.365,
+   "mean_forest": 4.165,
+   "seconds": 0.06737446784973145,
+   "ok": true
+  }
+ ],
+ "ok": true
+}

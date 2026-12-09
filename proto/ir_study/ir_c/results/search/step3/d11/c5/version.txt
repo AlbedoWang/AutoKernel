@@ -1,0 +1,34 @@
+date: 2026-12-09T20:22:12Z
+git rev-parse HEAD: 00f76695012087f067cf9641604e5e76c2662c86
+branch: prototype/ir-c-search
+this task's changes vs HEAD (full diff: code.diff):
+ proto/ir_study/ir_c/milp.py                        | 79 +++++++++++++++-------
+ .../ir_study/ir_c/results/search/step3/d2_build.py |  3 +-
+ .../ir_study/ir_c/results/search/step3/d4_solve.py |  2 +-
+ .../ir_study/ir_c/results/search/step3/d6_plans.py | 30 ++++----
+ 4 files changed, 76 insertions(+), 38 deletions(-)
+this task's new files: proto/ir_study/ir_c/results/search/step3/d11_forest.py proto/ir_study/ir_c/results/search/step3/d11_rootlp.py , step3/d11/ (results)
+git status --short:
+ M proto/ir_study/ir_c/NOTES_search.md
+ M proto/ir_study/ir_c/milp.py
+ M proto/ir_study/ir_c/results/search/step3/d2_build.py
+ M proto/ir_study/ir_c/results/search/step3/d4_solve.py
+ M proto/ir_study/ir_c/results/search/step3/d6_plans.py
+?? proto/ir_study/ir_c/results/search/step3/d11/
+?? proto/ir_study/ir_c/results/search/step3/d11_forest.py
+?? proto/ir_study/ir_c/results/search/step3/d11_rootlp.py
+sha256 (local):
+0450649dc17a33afd60c72c87dad21a040895b1aba215b03a5c088c1d986891a  proto/ir_study/ir_c/milp.py
+674375012d963586bacf92fb767d0015b7084dccc7b2ee5840c9c1bcc3894144  proto/ir_study/ir_c/factored.py
+a872e540a9a16e3a2cec0d494ec37950234617bf2e1fbb1816943a62507afaf8  proto/ir_study/ir_c/results/search/step3/d11_forest.py
+b0089dcd8ca1a52f8c96461e16c09bccfd47908dae33f0abc7bea33121f3b6c3  proto/ir_study/ir_c/results/search/step3/d11_rootlp.py
+b3adbc135903aee2cfdab776c208a3bae283cf53a250474f45b127eabfada5fc  proto/ir_study/ir_c/results/search/step3/d2_build.py
+ef5474db4d7bb88a45b2cc0b0d4c2fc76cd7bd29e617829012a7945579d3af53  proto/ir_study/ir_c/results/search/step3/d4_solve.py
+61235d6ece666e9aabd50165e2bc9401d79f23220933d74df8ea75159910b314  proto/ir_study/ir_c/results/search/step3/d6_plans.py
+8c61168455392ca56a24f728b90d329bbb69e29c6d9a6dd66423b3cf7fb60954  proto/ir_study/ir_c/lower.py
+05cd4f2c7a32bc11f8a17c634793d14dbe9d5bb0c8bad2243d51ac658a05da6f  proto/ir_study/common/cost.py
+33835ac4f26bc55de0bf9b14e705262c75f248c037530b9e5ab41c2076d2e8e3  autokernel/data/tables/h100/attention_decode.jsonl
+62fe7425d3a6d276c4c099c1c1812b49f26b682b7f897a4f5eb96d1f1b89d767  autokernel/data/tables/h100/copy.jsonl
+7e91b1243767869e956117a5d5a100cc143b6ae07ca3cc921f25d724cd4a94ec  autokernel/data/tables/h100/leaf_measured.jsonl
+72632fa222cd44e1ba77535434aa545ac9f75ee48ce199005d12189033c59248  autokernel/data/tables/h100/leaf_tables.jsonl
+15922def18fb61e8218edfffaabeaedb60540d1499c8f9b78aa371dddf99f8d1  autokernel/data/tables/h100/peer_ce_2d.jsonl

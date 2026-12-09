@@ -76,7 +76,7 @@ def main(path, baseline, out, limit, case_name="C2"):
                 x=len(mi.x), y=len(mi.y), f=len(mi.f), pipe=len(mi.pipe), tg=len(mi.tg),
                 w=len({id(v) for v in mi.w.values()} - {id(v) for v in mi.y.values()}),
                 overlap_binaries=len(mi.streams), load_seconds=t_load, build_seconds=t_build,
-                **getattr(mi, "ce_stats", {}))
+                forest=getattr(mi, "forest_stats", None), **getattr(mi, "ce_stats", {}))
     print("MILP", json.dumps(size), flush=True)
     best = {(p["program"], json.dumps(p["knobs"], sort_keys=True)): p for p in json.load(open(baseline))["programs"]}
     builders, rows, starts = {}, [], {}
@@ -139,6 +139,7 @@ def main(path, baseline, out, limit, case_name="C2"):
                                 f=[list(e) for e, v in mi.f.items() if v.X > 0.5])
         for v, lb, ub in fixed:
             v.LB, v.UB = lb, ub
+        M.update()                      # a bound read before the update returns the fixed value (D11, NOTES 19.3)
         rows.append(row)
         print(_line(row), flush=True)
     fallback = sum(fs.blocks.fallback.values())

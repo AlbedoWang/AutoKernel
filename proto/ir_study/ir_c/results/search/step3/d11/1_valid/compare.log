@@ -1,0 +1,6 @@
+LP relaxation T: new 2367.65980536064 us, old 2367.6598053606444 us, |diff| 4.55e-12 us; size new {'variables': 236255, 'binaries': 63580, 'rows': 346047, 'nonzeros': 19607406}, old {'variables': 235619, 'binaries': 63580, 'rows': 345282, 'nonzeros': 19605338}
+T3 lines: 32 (D10 32), identical: True
+c_experts: 25 programs solved, max |MILP T D11 - D10| 1.00e-04 us
+fixed programs: 34, same order True, max |MILP T D11 - D10| 7.06e-09 us
+  D10 Spearman over 34: as reported 0.8770; MILP T rounded to 1e-6 us 0.8764
+  D11 Spearman over 34: as reported 0.8764; MILP T rounded to 1e-6 us 0.8764

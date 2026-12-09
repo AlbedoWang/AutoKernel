@@ -1,0 +1,421 @@
+{
+ "case": "C5",
+ "pickle": "/home/kaijian/aksolve/ir-c-search/step3/d10/space_C5_8.pkl",
+ "instances": 200,
+ "seed": 0,
+ "tol": 1e-09,
+ "edges": 64,
+ "parallel": [],
+ "same_parts_as_d10": true,
+ "parts": [
+  {
+   "ops": [
+    "N_1705ab9181c38fe6",
+    "N_32bde52c5310b992",
+    "N_9d65473e956e3366",
+    "N_f3ac7fc419b0bed7",
+    "N_ff0c413e3c8cba84",
+    "elementwise20",
+    "elementwise21",
+    "elementwise34",
+    "elementwise35",
+    "elementwise36",
+    "elementwise37",
+    "elementwise38",
+    "elementwise39",
+    "elementwise40",
+    "elementwise41",
+    "elementwise42",
+    "elementwise43",
+    "elementwise44",
+    "elementwise45",
+    "elementwise46",
+    "elementwise47",
+    "elementwise48",
+    "elementwise50",
+    "elementwise52"
+   ],
+   "edges": [
+    [
+     "E_000047_2d983cdccc",
+     "elementwise37",
+     "elementwise38"
+    ],
+    [
+     "E_000032_765fc39181",
+     "N_f3ac7fc419b0bed7",
+     "elementwise41"
+    ],
+    [
+     "E_000032_765fc39181",
+     "N_f3ac7fc419b0bed7",
+     "elementwise42"
+    ],
+    [
+     "E_000032_765fc39181",
+     "N_f3ac7fc419b0bed7",
+     "elementwise43"
+    ],
+    [
+     "E_000044_ba3efa3c8f",
+     "elementwise34",
+     "elementwise40"
+    ],
+    [
+     "E_000058_c2e7c2005a",
+     "elementwise47",
+     "elementwise52"
+    ],
+    [
+     "E_000058_c2e7c2005a",
+     "elementwise47",
+     "N_ff0c413e3c8cba84"
+    ],
+    [
+     "E_000058_c2e7c2005a",
+     "elementwise47",
+     "N_1705ab9181c38fe6"
+    ],
+    [
+     "E_000058_c2e7c2005a",
+     "elementwise47",
+     "N_32bde52c5310b992"
+    ],
+    [
+     "E_000058_c2e7c2005a",
+     "elementwise47",
+     "N_9d65473e956e3366"
+    ],
+    [
+     "E_000045_29e47a0a56",
+     "elementwise35",
+     "elementwise38"
+    ],
+    [
+     "E_000054_671b83a7fa",
+     "elementwise43",
+     "elementwise44"
+    ],
+    [
+     "E_000050_39d35859e2",
+     "elementwise39",
+     "elementwise40"
+    ],
+    [
+     "E_000026_c184d2d148",
+     "elementwise20",
+     "elementwise48"
+    ],
+    [
+     "E_000026_c184d2d148",
+     "elementwise20",
+     "N_ff0c413e3c8cba84"
+    ],
+    [
+     "E_000026_c184d2d148",
+     "elementwise20",
+     "N_32bde52c5310b992"
+    ],
+    [
+     "E_000055_05823cdf82",
+     "elementwise44",
+     "elementwise45"
+    ],
+    [
+     "E_000057_bc1460d9dc",
+     "elementwise46",
+     "elementwise47"
+    ],
+    [
+     "E_000051_a48aefb0b9",
+     "elementwise40",
+     "elementwise48"
+    ],
+    [
+     "E_000051_a48aefb0b9",
+     "elementwise40",
+     "N_ff0c413e3c8cba84"
+    ],
+    [
+     "E_000051_a48aefb0b9",
+     "elementwise40",
+     "N_1705ab9181c38fe6"
+    ],
+    [
+     "E_000051_a48aefb0b9",
+     "elementwise40",
+     "N_32bde52c5310b992"
+    ],
+    [
+     "E_000051_a48aefb0b9",
+     "elementwise40",
+     "N_9d65473e956e3366"
+    ],
+    [
+     "E_000046_39a5e763dd",
+     "elementwise36",
+     "elementwise37"
+    ],
+    [
+     "E_000048_ed9eb19282",
+     "elementwise38",
+     "elementwise39"
+    ],
+    [
+     "E_000028_9e5ed979af",
+     "elementwise21",
+     "elementwise34"
+    ],
+    [
+     "E_000028_9e5ed979af",
+     "elementwise21",
+     "elementwise35"
+    ],
+    [
+     "E_000028_9e5ed979af",
+     "elementwise21",
+     "elementwise36"
+    ],
+    [
+     "E_000052_d698aca87d",
+     "elementwise41",
+     "elementwise47"
+    ],
+    [
+     "E_000053_e1083ffa98",
+     "elementwise42",
+     "elementwise45"
+    ],
+    [
+     "E_000063_156c85af5e",
+     "elementwise50",
+     "elementwise52"
+    ],
+    [
+     "E_000063_156c85af5e",
+     "elementwise50",
+     "N_ff0c413e3c8cba84"
+    ],
+    [
+     "E_000063_156c85af5e",
+     "elementwise50",
+     "N_32bde52c5310b992"
+    ],
+    [
+     "E_000056_802b55bb8e",
+     "elementwise45",
+     "elementwise46"
+    ]
+   ],
+   "n_ops": 24,
+   "n_edges": 34,
+   "added_variables": 2300,
+   "added_rows": 2842,
+   "forest_rows_returns": [
+    2300,
+    2842
+   ],
+   "old_rows": null,
+   "worst_new_vs_kruskal": 5.329070518200751e-15,
+   "worst_old_vs_kruskal": null,
+   "instances_with_a_fused_cycle": 140,
+   "mean_fused": 20.485,
+   "mean_forest": 17.16,
+   "seconds": 3.036363124847412,
+   "ok": true
+  },
+  {
+   "ops": [
+    "elementwise0",
+    "elementwise1",
+    "elementwise3",
+    "elementwise4",
+    "elementwise5",
+    "elementwise6",
+    "rowwise2"
+   ],
+   "edges": [
+    [
+     "E_000002_4e99927522",
+     "elementwise1",
+     "rowwise2"
+    ],
+    [
+     "E_000003_9b9b4e9c14",
+     "rowwise2",
+     "elementwise3"
+    ],
+    [
+     "E_000001_5084e8df8d",
+     "elementwise0",
+     "elementwise1"
+    ],
+    [
+     "E_000001_5084e8df8d",
+     "elementwise0",
+     "elementwise6"
+    ],
+    [
+     "E_000005_f821eb6cc3",
+     "elementwise4",
+     "elementwise5"
+    ],
+    [
+     "E_000004_2c04ffc325",
+     "elementwise3",
+     "elementwise4"
+    ],
+    [
+     "E_000006_531266ad83",
+     "elementwise5",
+     "elementwise6"
+    ]
+   ],
+   "n_ops": 7,
+   "n_edges": 7,
+   "added_variables": 168,
+   "added_rows": 210,
+   "forest_rows_returns": [
+    168,
+    210
+   ],
+   "old_rows": 1,
+   "worst_new_vs_kruskal": 8.881784197001252e-16,
+   "worst_old_vs_kruskal": 8.881784197001252e-16,
+   "instances_with_a_fused_cycle": 25,
+   "mean_fused": 4.17,
+   "mean_forest": 4.045,
+   "seconds": 0.06444883346557617,
+   "ok": true
+  },
+  {
+   "ops": [
+    "elementwise10",
+    "elementwise11",
+    "elementwise13",
+    "elementwise14",
+    "elementwise15",
+    "elementwise16",
+    "rowwise12"
+   ],
+   "edges": [
+    [
+     "E_000015_4ded24d523",
+     "rowwise12",
+     "elementwise13"
+    ],
+    [
+     "E_000018_d98c4a0ef3",
+     "elementwise15",
+     "elementwise16"
+    ],
+    [
+     "E_000013_808ef1f002",
+     "elementwise10",
+     "elementwise11"
+    ],
+    [
+     "E_000013_808ef1f002",
+     "elementwise10",
+     "elementwise16"
+    ],
+    [
+     "E_000017_eb8c4334a6",
+     "elementwise14",
+     "elementwise15"
+    ],
+    [
+     "E_000014_25eb3a498c",
+     "elementwise11",
+     "rowwise12"
+    ],
+    [
+     "E_000016_e9a37489f2",
+     "elementwise13",
+     "elementwise14"
+    ]
+   ],
+   "n_ops": 7,
+   "n_edges": 7,
+   "added_variables": 168,
+   "added_rows": 210,
+   "forest_rows_returns": [
+    168,
+    210
+   ],
+   "old_rows": 1,
+   "worst_new_vs_kruskal": 8.881784197001252e-16,
+   "worst_old_vs_kruskal": 8.881784197001252e-16,
+   "instances_with_a_fused_cycle": 32,
+   "mean_fused": 4.105,
+   "mean_forest": 3.945,
+   "seconds": 0.06978464126586914,
+   "ok": true
+  },
+  {
+   "ops": [
+    "elementwise25",
+    "elementwise26",
+    "elementwise28",
+    "elementwise29",
+    "elementwise30",
+    "elementwise31",
+    "rowwise27"
+   ],
+   "edges": [
+    [
+     "E_000033_a612ba2537",
+     "elementwise25",
+     "elementwise26"
+    ],
+    [
+     "E_000033_a612ba2537",
+     "elementwise25",
+     "elementwise31"
+    ],
+    [
+     "E_000036_217b7d8335",
+     "elementwise28",
+     "elementwise29"
+    ],
+    [
+     "E_000035_dd5d8b0b55",
+     "rowwise27",
+     "elementwise28"
+    ],
+    [
+     "E_000034_e23eceae13",
+     "elementwise26",
+     "rowwise27"
+    ],
+    [
+     "E_000037_951a763f82",
+     "elementwise29",
+     "elementwise30"
+    ],
+    [
+     "E_000038_0da386a7a6",
+     "elementwise30",
+     "elementwise31"
+    ]
+   ],
+   "n_ops": 7,
+   "n_edges": 7,
+   "added_variables": 168,
+   "added_rows": 210,
+   "forest_rows_returns": [
+    168,
+    210
+   ],
+   "old_rows": 1,
+   "worst_new_vs_kruskal": 8.881784197001252e-16,
+   "worst_old_vs_kruskal": 8.881784197001252e-16,
+   "instances_with_a_fused_cycle": 33,
+   "mean_fused": 4.3,
+   "mean_forest": 4.135,
+   "seconds": 0.06739974021911621,
+   "ok": true
+  }
+ ],
+ "ok": true
+}

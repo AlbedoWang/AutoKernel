@@ -49,8 +49,10 @@ linear rows only (big-M with a tight M per edge, no indicator); search.py re-ran
   savings       per device, from both the duration rows and the compute-stream resource rows: a fused read
                 (reads / hbm.peak, <= M f), a write all of whose readers are fused (fall <= f[t, p, c] + 1 - use[c]
                 for every reader c, 0 for a case output; writes / hbm.peak), a launch per consumer task for every
-                edge of a spanning forest of the fused edges (l <= f; sum of l over the edges inside a vertex set S
-                <= |S| - 1 on the 2-cores of the candidate graph: S1 saves (kernel size - 1) launches)
+                edge of a spanning forest of the fused edges (l <= f; l in the forest polytope of every connected
+                part of the 2-core of the candidate graph, by the exact flow formulation of `forest_rows` -- D11,
+                replacing the rows sum of l inside S <= |S| - 1 enumerated over subsets: S1 saves (kernel size - 1)
+                launches)
   T             T >= F_o; T >= every device's compute-stream sum (options + NCCL + folds - savings), copy-engine
                 sum (CE into it) and copy-source sum (CE pulled from it: S1's "copy_src" queue, cost.py).  Times in
                 microseconds (US).
@@ -84,7 +86,6 @@ linear rows only (big-M with a tight M per edge, no indicator); search.py re-ran
 """
 from __future__ import annotations
 
-import itertools
 from collections import defaultdict
 from dataclasses import replace
 
@@ -514,8 +515,10 @@ class MILP:
         ell = {e: m.addVar(ub=1, name=f"l[{e}]") for e in cand}
         for e in cand:
             m.addConstr(ell[e] <= f[e])
-        for S_, E_ in _forest_sets(list(cand)):
-            m.addConstr(gp.quicksum(ell[e] for e in E_) <= len(S_) - 1)
+        self.forest_stats = []          # per 2-core part: its ops, edges and what forest_rows adds
+        for k, (ops_, edges) in enumerate(core_parts(list(cand))):
+            nv, nr = forest_rows(m, ops_, edges, ell, k)
+            self.forest_stats.append(dict(ops=len(ops_), edges=len(edges), variables=nv, rows=nr))
         fall = {}
         for t, p, _ in cand:
             if (t, p) in fall:
@@ -691,20 +694,27 @@ def _paths(out, a, b, memo=None):
     return memo[a]
 
 
-def _forest_sets(edges):
-    """(vertex set S, the edges inside S) for every S of at least two ops inside one connected part of the 2-core of the
-    candidate graph holding at least |S| edges: the rows that keep sum(l) a forest's size"""
-    adj = defaultdict(set)
-    for e in edges:
-        adj[e[1]].add(e[2])
-        adj[e[2]].add(e[1])
-    core = set(adj)
+def core_parts(edges):
+    """the connected parts (ops, edges) of the 2-core of the candidate graph (edges (t, p, c); two edges between one op
+    pair -- two tensors -- count as two): the forest rows of a vertex set S reduce to those of the 2-core of S's edges
+    (an op with at most one edge inside S leaves the row of S, by l <= 1), so the parts carry every forest row"""
+    core = {v for e in edges for v in e[1:]}
     while True:
-        drop = {v for v in core if len(adj[v] & core) < 2}
+        deg = defaultdict(int)
+        for _, a, b in edges:
+            if a in core and b in core:
+                deg[a] += 1
+                deg[b] += 1
+        drop = {v for v in core if deg[v] < 2}
         if not drop:
             break
         core -= drop
-    out, seen = [], set()
+    adj = defaultdict(set)
+    for _, a, b in edges:
+        if a in core and b in core:
+            adj[a].add(b)
+            adj[b].add(a)
+    parts, seen = [], set()
     for v in sorted(core):
         if v in seen:
             continue
@@ -713,13 +723,34 @@ def _forest_sets(edges):
             u = todo.pop()
             if u not in part:
                 part.add(u)
-                todo.extend(adj[u] & core)
+                todo.extend(adj[u])
         seen |= part
-        if len(part) > 16:
-            raise ValueError(f"forest rows over a 2-core part of {len(part)} ops")
-        for n in range(2, len(part) + 1):
-            for S in itertools.combinations(sorted(part), n):
-                inside = [e for e in edges if e[1] in S and e[2] in S]
-                if len(inside) >= n:
-                    out.append((S, inside))
-    return out
+        parts.append((sorted(part), [e for e in edges if e[1] in part and e[2] in part]))
+    return parts
+
+
+def forest_rows(m, ops, edges, ell, tag):
+    """rows keeping ell (edge -> variable) on the edges of one 2-core part H = (ops, edges) inside H's forest polytope,
+    exactly, with continuous variables only.  The forests of H are the restrictions to its edges of the spanning trees
+    of H + r (r a new root joined to every op), and the spanning-tree polytope is the projection of the directed
+    multicommodity-flow formulation (Magnanti and Wolsey, "Optimal trees", Handbooks in OR & MS vol. 7, 1995, section
+    4, P_dmcf): arc variables y >= 0 both ways along every edge and r -> v for every op v, exactly one arc into every
+    op and none into r, and per op k a unit flow g^k from r to k on the arcs, g^k <= y (r's balance follows from the
+    ops'); then ell_e <= the y of e's two arcs.  Returns (variables, rows) added."""
+    arcs = [(a, b) for _, a, b in edges] + [(b, a) for _, a, b in edges] + [(None, v) for v in ops]
+    into, out = defaultdict(list), defaultdict(list)
+    for k, (a, b) in enumerate(arcs):
+        out[a].append(k)
+        into[b].append(k)
+    y = [m.addVar(name=f"fy[{tag},{k}]") for k in range(len(arcs))]
+    for v in ops:
+        m.addConstr(gp.quicksum(y[k] for k in into[v]) == 1, name=f"parent[{tag},{v}]")
+    for r in ops:
+        g = [m.addVar(name=f"fg[{tag},{r},{k}]") for k in range(len(arcs))]
+        for k in range(len(arcs)):
+            m.addConstr(g[k] <= y[k])
+        for v in ops:
+            m.addConstr(gp.quicksum(g[k] for k in into[v]) - gp.quicksum(g[k] for k in out[v]) == int(v == r))
+    for i, e in enumerate(edges):
+        m.addConstr(ell[e] <= y[i] + y[len(edges) + i], name=f"forest[{e}]")
+    return len(arcs) * (1 + len(ops)), len(ops) + len(ops) * len(arcs) + len(ops) ** 2 + len(edges)

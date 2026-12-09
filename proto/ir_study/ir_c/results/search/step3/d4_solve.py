@@ -101,7 +101,7 @@ def main(path, starts_path, out_dir, limit, case_name="C2"):
                   start_lines=start_lines, max_mem_gb=_attr(M, "MaxMemUsed"), mem_gb=_attr(M, "MemUsed"),
                   found=found, trace=trace, load_seconds=t_load, build_seconds=t_build, solve_seconds=t_solve,
                   size=dict(variables=M.NumVars, binaries=M.NumBinVars, rows=M.NumConstrs, nonzeros=M.NumNZs,
-                            general_constraints=M.NumGenConstrs, **mi.ce_stats))
+                            general_constraints=M.NumGenConstrs, forest=mi.forest_stats, **mi.ce_stats))
     print("SOLVER", json.dumps({k: v for k, v in solver.items() if k not in ("found", "trace")}), flush=True)
     t0 = time.time()
     assignments, best = {}, {}

@@ -3506,3 +3506,110 @@ C2: checks 1-4 passed or ran (3' valid on 66 schedules; Fix B closes the pool-12
 c under 1 h after narrowing (52.9 min; pricing then took 1,192 s, not 857); d stopped at the build: the fusion forest
 rows cannot be enumerated over C5's 24-op 2-core part.  Open for the coordinator / user: the forest encoding (18.6 d,
 three options); the absorbed-MLA leaf rows measured only through the math path (18.6 a).
+
+## 19. D11: the forest rows as an exact flow formulation; C5 flat 8 search (2026-12-09; `step3/d11/`)
+
+The coordinator's task: replace the subset-enumerated forest rows (D10 stopped C5 at a 24-op 2-core part) by an exact
+compact extended formulation with continuous variables only, one code path for every part; validate it on the real
+candidate graphs and on the C2 MILP; then build C5 from the D10 pickle (no re-pricing) and search.  Code = HEAD
+00f7669 + the changes below (uncommitted; `d11/<step>/version.txt` + `code.diff`); pro6000, Gurobi 13.0.3; chains in
+`d11/scripts/`.
+
+### 19.1 The encoding
+
+`milp.py`: `_forest_sets` (subset enumeration, refused above 16 ops) removed, with the `itertools` import;
+`core_parts(edges)` returns the connected parts (ops, edges) of the 2-core of the candidate graph (degrees counted per
+edge, so two edges between one op pair would close a cycle -- none exist: 19.2); `forest_rows(m, ops, edges, ell, tag)`
+adds, per part H = (V, E):
+- the root r joined to every v in V: the forests of H are the restrictions to E of the spanning trees of H + r, so the
+  forest polytope of H is the projection of the spanning-tree polytope of H + r;
+- that polytope by the directed multicommodity-flow formulation (Magnanti and Wolsey, "Optimal trees", Handbooks in OR
+  & MS vol. 7, 1995, section 4, P_dmcf; its projection onto the edge variables is the spanning-tree polytope): arc
+  variables y >= 0 for both directions of every e in E and for r -> v, sum of y into v = 1 for v in V (none into r);
+  per k in V a flow g^k >= 0 on the arcs, g^k <= y, balance in - out = [v == k] at every v in V (r's balance
+  follows); x_e = y_ij + y_ji;
+- l_e <= x_e for e in E; l <= f kept; edges outside the 2-core parts unchanged (l <= f only: every forest row of a
+  vertex set S reduces to rows over the 2-core of S's edges, by l <= 1).
+Per part: variables (2|E| + |V|)(1 + |V|), rows |V| + |V|(2|E| + |V|) + |V|^2 + |E|, all continuous.  `self.
+forest_stats` lists them; `d2_build.py` / `d4_solve.py` print them in the MILP size.  Also `d6_plans.py`: with
+`D_PLAN_JSON` `-` the written plans' programs are compared with the best expert's (unfused like them) instead of d.
+
+### 19.2 Validation (`d11/1_valid/`, `d11/scripts/chain_d11a.sh`)
+
+(i) Component level, `d11_forest.py OUT PICKLE CASE 200 0` on the D10 pickles: the candidate graph = `candidates()` of
+the priced space, its parts by `core_parts`, per part 200 random instances (an edge fused with a probability drawn per
+instance from [0.2, 1], w uniform in [0, 1)); LP max sum w l, l <= f, under `forest_rows` (the MILP's code) vs the
+max-weight forest of the fused edges by Kruskal, and on parts of <= 16 ops the same LP under D10's subset rows (copied
+from 00f7669); Gurobi LP, tolerances 1e-9.
+
+| part | ops / edges | added vars / rows | D10 rows | fused cycle | max abs(new - Kruskal) | max abs(old - Kruskal) |
+|---|---|---|---|---|---|---|
+| C2: 0 | 8 / 9 | 234 / 289 | 11 | 56 | 8.9e-16 | 8.9e-16 |
+| C2: 1 | 8 / 9 | 234 / 289 | 11 | 73 | 8.9e-16 | 8.9e-16 |
+| C2: 2 | 7 / 7 | 168 / 210 | 1 | 40 | 8.9e-16 | 8.9e-16 |
+| C5: 0 | 24 / 34 | 2,300 / 2,842 | (2^24 subsets) | 140 | 5.3e-15 | - |
+| C5: 1-3 | 7 / 7 each | 168 / 210 each | 1 each | 25 / 32 / 33 | 8.9e-16 | 8.9e-16 |
+
+Candidate graphs: C2 27 edges over 25 ops, C5 64 over 54; no parallel edges in either; `core_parts` gives D10's parts
+exactly (`forest_C2.log`, `forest_C5.log`).  All 1,400 instances within 1e-9 (largest 5.3e-15).
+
+(ii) The C2 full MILP (the D10 pickle, search mode as d4_solve builds it):
+- LP relaxation (`d11_rootlp.py`, `Model.relax()`, run on the D11 code and on 00f7669 staged at
+  `step3/base_00f7669`): T 2367.65980536064 vs 2367.6598053606444 us (difference 4.6e-12 us); size 236,255 vs 235,619
+  variables (+636 = 234 + 234 + 168), 346,047 vs 345,282 rows (+765 = 788 flow rows - D10's 23 subset rows),
+  19,607,406 vs 19,605,338 nonzeros; LP 92.3 / 82.8 s.
+- T3 (`t3.log`): 32 passed; the 32 printed T3 lines identical to D10's, character for character (`compare.log`).
+- c_experts: largest MILP T difference to D10 1.0e-4 us (about 3e-8 relative, inside Gurobi's tolerances); d8_fixed's
+  34 programs: largest difference 7.1e-9 us.  Its Spearman prints 0.8764 / 0.8269 against D10's 0.8770 / 0.8299: the
+  34 values hold near-ties (six programs at 2653.085801 us in five distinct floats, ~1e-10 apart) whose order is
+  numerical noise; with T rounded to 1e-6 us both give 0.8764 over the 34 (`compare.py`, `compare.log`).  (ii) passes.
+
+### 19.3 C5 flat 8: the build and the expert starts -- stopped (10 absorbed starts infeasible)
+
+Build (`d11/c5/build.log`, `d2_build.py` on the D10 pickle `d10/space_C5_8.pkl`, no re-pricing): 866,687 variables
+(200,137 binary), 1,498,368 rows, 75,339,042 nonzeros; x 198,599, y 348,327, f 64, tg 4,443, w 301,809; forest parts
+24 / 34 (2,300 variables, 2,842 rows) and 3 x 7 / 7 (168 / 210 each); DAG rows: 1,540 ancestor pairs, cap 12,320,
+interval 12,240, prefix 66, (3') 1,452 rows; load 22.9 s, build 205.5 s.
+
+Starts: 26 catalog entries, 23 map (heads_x_agkv, tp_x_sp, head_chunked_ulysses have no flat-8 baseline).  13 are
+feasible, all with MILP <= S1 (largest MILP / S1 0.970 against the 1/N S1, 0.971 against the resolved one): tpsp 13.585
+/ 14.009 ms, ulysses 12.795 / 14.312, cm_asynctp 13.039 / 13.805, column_split 14.524 / 15.458, mercury 13.182 /
+19.651, agkv, ring, aglatent (both), ring_merged_qkv, split_kv.  The 10 absorbed starts (tpsp[absorb] x 3, agkv[absorb]
+x 4, ring[absorb] x 2, mercury[absorb]) are infeasible (status 3), in both builds.
+
+Cause (`c5/diag/infeas.log`, `c5_infeas.py`: tpsp[absorb] alone, IIS in 2 s): the row `cover[elementwise48]` (sum of
+x = use = 1) with every x of elementwise48 fixed to 0.  `FSpace.optional` (factored.py:659, price.py:192) marks an op
+optional when the default choice does not compute it or one of its output classes has two producers; otherwise the
+MILP requires it (use = 1).  `c5/diag/optional.log` (`c5_optional.py`): 49 of C5's 74 ops are required, and every
+absorbed expert leaves out five of them -- elementwise48 (concat of q_nope and the rotated q_pe), einsum49,
+elementwise50, elementwise51, elementwise52 (the naive form's k / v side).  Each is the only producer of its class but
+read only by the naive attention53, which is optional (its class has two producers); the rule does not follow that.
+So the MILP cannot express a plan that runs the absorbed attention without also computing those five ops; the
+absorbed experts' own programs are outside it.  Not changed (a G' semantics change; the coordinator / user decide).
+Proposal, not run: required = the fixpoint from the case outputs over classes with exactly one producer op (no resident,
+not a case input or weight), every other op optional.  Marking an op optional only adds its use binary: the existing
+rows `use[op] <= avail[c]` already pull a producer whenever a reader is used.  `optional` is not used in pricing, so it
+can be recomputed on the saved pickles without re-pricing.  C2 has 8 optional ops and 3 classes with two producers;
+whether its set changes would have to be checked.
+
+A script bug found on the way (fixed): the first build (`c5/build_leak/`) also showed cm_asynctp, ring_merged_qkv,
+column_split and split_kv infeasible.  d2_build.py restores the fixed bounds after each start but the next start
+records the "original" bounds before any update, and gurobipy returns the value as of the last update
+(`c5/diag/lazy_update.log`: after `x.LB = 0` without an update, `x.LB` reads 1.0).  So the weight-placement z fixed by
+an absorbed start stayed fixed for later starts that do not place that weight.  `d2_build.py` now calls `M.update()`
+after restoring; the second build (`c5/build.log`) has those four feasible.  On C2 every start fixes the same variables,
+so D6-D11's C2 builds are not affected.  `d8_fixed.py` / `d10_dags.py` have the same restore pattern (C2 only, same
+fixed sets); not changed.
+
+Build + solve estimate from this build: per d4_solve 228 s load + build, at most 600 s solve (the MIP-start processing
+counts in the TimeLimit: C2 25 starts in 43 s inside 586 s), post <= ~90 s (<= 200 pool plans x 0.34 s + the re-rank);
+two runs ~31 min, d6_plans ~2 min: about 33 min, under 1 h.  Not run: the task requires every expert start feasible.
+
+### 19.4 Where D11 stands
+
+The forest rows: exact flow formulation in, one code path, validated ((i) 1,400 instances on C2's and C5's real parts,
+all within 5.3e-15 of Kruskal and of D10's rows; (ii) C2's LP relaxation equal to 4.6e-12 us, T3 identical, the fixed
+programs identical to 7e-9 us).  C5 builds (867k variables, 75M nonzeros, 228 s) and 13 of 23 expert starts are
+feasible with MILP <= S1; the 10 absorbed ones are not, because G' requires five naive-only ops (19.3).  The search
+(~33 min estimated) is not run.  Open for the coordinator / user: the optional-op rule (proposal in 19.3), or running
+the C5 search with the 13 feasible starts as it stands.
