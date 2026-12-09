@@ -1,0 +1,134 @@
+{
+ "o": {
+  "wait_comm": 6131.369164925057,
+  "split_a": {
+   "a": 383.415579990963,
+   "b": 109.2045638734242,
+   "c": 5308.873599390684,
+   "residual": 329.8754216699867
+  },
+  "split_a_sum": 6131.369164925058,
+  "split_b": {
+   "weights": 471.48441905891974,
+   "b": 5028.120814686437,
+   "a": 631.7639311796997
+  },
+  "split_b_sum": 6131.369164925058,
+  "c_by_tensor": {
+   "layer_self_attn_q_b_proj_weight": 141.60899738893315,
+   "E_000065_9405ddcacb": 2991.118705272674,
+   "E_000066_a7cb353c49": 1927.7975455403407,
+   "E_000067_dcc883cfa0": 248.34835118873673
+  },
+  "c_by_queue": {
+   "queue copy:4": 218.72552047676163,
+   "queue copy_src:3": 1227.2170931748242,
+   "queue copy:7": 371.9226750429108,
+   "queue copy:4,copy_src:3": 186.94491907954216,
+   "queue copy:5,copy_src:3": 186.94491907954216,
+   "queue copy:6,copy_src:3": 186.94491907954216,
+   "queue copy:7,copy_src:3": 186.94491907954216,
+   "queue copy_src:2": 1747.1006068711142,
+   "queue copy:4,copy_src:2": 186.94491907954216,
+   "queue copy:5,copy_src:2": 186.94491907954216,
+   "queue copy:6,copy_src:2": 186.94491907954216,
+   "queue copy:7,copy_src:2": 186.94491907954216,
+   "queue copy_src:7": 150.45303707004325,
+   "queue copy:3,copy_src:7": 97.89531411869348
+  },
+  "c_by_destination": {
+   "into another device": 5166.113466454549,
+   "into d*": 142.76013293613477
+  },
+  "ce": 5617.374967600826,
+  "ce_split": {
+   "weights": 1424.4826470409607,
+   "b": 3711.581426450201,
+   "a": 481.3108941096539
+  },
+  "ce_per_tensor": {
+   "layer_input_layernorm_weight": 30.611199885606766,
+   "layer_self_attn_q_a_proj_weight": 96.35421751687761,
+   "layer_self_attn_kv_a_proj_with_mqa_weights0": 53.92422978149841,
+   "layer_self_attn_kv_a_proj_with_mqa_weights1": 33.886901190198614,
+   "layer_self_attn_q_a_layernorm_weight": 30.611199885606766,
+   "layer_self_attn_q_b_proj_weight": 222.46420978053627,
+   "layer_self_attn_kv_a_layernorm_weight": 30.611199885606766,
+   "layer_self_attn_kv_b_proj_weight": 123.66720512509342,
+   "E_000061_b5c6d00eb3": 591.2700508670579,
+   "E_000059_d81360caf2": 285.5202658722702,
+   "E_000066_a7cb353c49": 1998.641861105891,
+   "E_000065_9405ddcacb": 1121.669514477252,
+   "E_000067_dcc883cfa0": 195.7906282373837,
+   "layer_self_attn_o_proj_weight": 802.352283989936
+  },
+  "pipe_tensors": [
+   "E_000061_b5c6d00eb3",
+   "E_000065_9405ddcacb",
+   "E_000066_a7cb353c49"
+  ],
+  "attention_tensors": [
+   "E_000059_d81360caf2",
+   "E_000065_9405ddcacb",
+   "E_000066_a7cb353c49",
+   "E_000067_dcc883cfa0",
+   "E_000068_9f6530c8de"
+  ]
+ },
+ "ulysses": {
+  "wait_comm": 2020.2410159471306,
+  "split_a": {
+   "a": 887.3979949136365,
+   "b": 0.0,
+   "c": 1044.1942081076288,
+   "residual": 88.64881292586539
+  },
+  "split_a_sum": 2020.2410159471306,
+  "split_b": {
+   "weights": 230.2578103147985,
+   "a": 1789.9832056323323
+  },
+  "split_b_sum": 2020.2410159471308,
+  "c_by_tensor": {
+   "layer_self_attn_q_b_proj_weight": 141.60899738893315,
+   "E_000066_a7cb353c49": 525.657202370946,
+   "E_000065_9405ddcacb": 376.92800834774977
+  },
+  "c_by_queue": {
+   "queue copy:6": 106.87448745021179,
+   "queue copy_src:5": 106.87448745021179,
+   "queue copy:7": 830.4452332072055
+  },
+  "c_by_destination": {
+   "into another device": 1044.1942081076288
+  },
+  "ce": 3009.2448361017828,
+  "ce_split": {
+   "weights": 1219.261630469442,
+   "a": 1789.9832056323407
+  },
+  "ce_per_tensor": {
+   "layer_input_layernorm_weight": 30.611199885606766,
+   "layer_self_attn_q_a_proj_weight": 96.35421751687761,
+   "layer_self_attn_kv_a_proj_with_mqa_weights0": 53.92422978149841,
+   "layer_self_attn_kv_a_proj_with_mqa_weights1": 33.886901190198614,
+   "layer_self_attn_q_a_layernorm_weight": 30.611199885606766,
+   "layer_self_attn_q_b_proj_weight": 222.46420978053627,
+   "layer_self_attn_kv_a_layernorm_weight": 30.611199885606766,
+   "layer_self_attn_kv_b_proj_weight": 123.66720512509342,
+   "E_000059_d81360caf2": 525.6572023709476,
+   "E_000066_a7cb353c49": 525.6572023709476,
+   "E_000065_9405ddcacb": 376.9280083477495,
+   "E_000067_dcc883cfa0": 361.740792542696,
+   "layer_self_attn_o_proj_weight": 597.1312674184175
+  },
+  "pipe_tensors": [],
+  "attention_tensors": [
+   "E_000059_d81360caf2",
+   "E_000065_9405ddcacb",
+   "E_000066_a7cb353c49",
+   "E_000067_dcc883cfa0",
+   "E_000068_9f6530c8de"
+  ]
+ }
+}

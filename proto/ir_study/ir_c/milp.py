@@ -572,19 +572,27 @@ class MILP:
 
     def program(self, k=None):
         """the IR C program of pool solution k (None: the incumbent), fused components as group kernels"""
-        S, cs = self.space, self.space.case
+        S = self.space
         if k is not None:
             self.m.Params.SolutionNumber = k
         val = (lambda v: v if isinstance(v, int) else v.Xn) if k is not None else \
             (lambda v: v if isinstance(v, int) else v.X)
-        fams = grouped([o.fam for op in cs.ops for r, o in enumerate(S.options[op]) if val(self.x[op, r]) > 0.5],
-                       [e for e, v in self.f.items() if val(v) > 0.5])
-        used = {f.op for f in fams}
-        choice = {c: p for c, ps in cs.alternatives.items() for p in ps if p in used and cs.choice.get(c) != p}
-        choice.update((c, w) for c, w in S.residents.items() if val(self.mat[w]) > 0.5)
-        params = [(w, S.placements[w][k_]) for (w, k_), v in self.z.items()
-                  if val(v) > 0.5 and S.placements[w][k_] is not None]
-        return Program(tuple(fams), tuple(params), choice=tuple(sorted(choice.items())))
+        return assemble(S, {op: r for (op, r), v in self.x.items() if val(v) > 0.5},
+                        [e for e, v in self.f.items() if val(v) > 0.5], {w: val(v) for w, v in self.mat.items()},
+                        {w: k_ for (w, k_), v in self.z.items() if val(v) > 0.5})
+
+
+def assemble(S, x, fused, mat, z):
+    """the IR C program of op options x (op -> option index), fused edges (t, p, c), resident choices mat (weight ->
+    0 / 1) and weight starts z (weight -> placement index) in space S: families in case order, fused components as
+    group kernels (MILP.program's, also for a start's values: d4_solve.py)"""
+    cs = S.case
+    fams = grouped([S.options[op][x[op]].fam for op in cs.ops if op in x], list(fused))
+    used = {f.op for f in fams}
+    choice = {c: p for c, ps in cs.alternatives.items() for p in ps if p in used and cs.choice.get(c) != p}
+    choice.update((c, w) for c, w in S.residents.items() if mat.get(w, 0) > 0.5)
+    params = [(w, S.placements[w][k]) for w, k in z.items() if S.placements[w][k] is not None]
+    return Program(tuple(fams), tuple(params), choice=tuple(sorted(choice.items())))
 
 
 def ancestors(S):

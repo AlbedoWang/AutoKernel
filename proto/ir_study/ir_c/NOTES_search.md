@@ -3865,3 +3865,217 @@ choices; residents' producers optional); C2 model and LP identical to D11's; all
 resolved S1 (the two absorbed zigzag starts above their own S1, accepted); D9's pool programs feasible; T4 records
 "not applicable" instead of failing (not exercised in this run: its winner fits the small instance).  The 1,800 s run
 closes the 1% gap at 800 s; its best S1 is tpsp's 14.009 ms, not below cm_asynctp's 13.805 ms.
+
+## 22. D14 (diagnosis only): C5's MILP optimum o (0f4a85e7cd) against ulysses (815de7c4b1) (2026-12-09; `step3/d14/`)
+
+The question: the D13 run's MILP optimum o has MILP T 11.791 ms but S1 17.799 ms; ulysses 12.795 / 14.312 ms.  No
+rule, row or S1 change; the counterfactuals of 22.6 are scratch rows in a fixed model, removed after.  Code = HEAD
+fdb21c4 + this section's changes (`d14/<step>/version.txt`, `code.diff`); pro6000; chains in `d14/scripts/`.  Every
+number below is from the file named with it (paths relative to `step3/d14/`).
+
+Files: `1_diag/` (d14_diag.py: `diag.log`, `diag_o.json`, `diag_ulysses.json`, S1 event timelines `timeline_o.csv`,
+`timeline_ulysses.csv`; d14_waits.py: `waits.log`, `waits.json`, `waits_o.csv`, `waits_ulysses.csv`), `4_pipe/`
+(d14_pipe.py: `pipe.log`, `pipe.json`), `5_cf/` (d14_cf.py: `cf.log`, `cf.json`; `first_run/cf.log` = a first run that
+stopped after CF1 on a script error, same CF1 numbers), `2_merge/` (d14_merge.py), `3_t3/` (T3 after the refactor).
+
+### 22.1 Definitions: S1 (common/cost.py)
+
+- Resources: a CE copy is one node on ("copy", receiver) and ("copy_src", sender) (cost.py:622); a launch is on
+  ("compute", device).  `schedule` (cost.py:802-823) keeps one in-order queue per resource sorted by `Node.order`
+  (cost.py:811); a node starts at the latest finish among its dependences and its queue predecessors, and `Node.after`
+  is the one that finished last (cost.py:823).
+- `busy[d][engine]` = the sum of `dur` of the nodes on (engine, d) (cost.py:744).  d* = the device whose last node
+  finishes last (cost.py:751).
+- compute / merge / nccl = the sums of `dur` of d*'s compute-stream nodes by kind (cost.py:752-753): on d* only.
+- wait_comm / wait_devices (cost.py:756-768): for each launch on d*, the gap from the previous launch's finish to its
+  start is walked back along `Node.after`; the time a CE / NCCL node ran in the gap counts as wait_comm, any other node
+  as wait_devices (cost.py:761); after d*'s last launch, the same walk from the makespan (cost.py:768).  On d* only.
+- ce = busy[d*]["copy"]: every CE copy into d*, overlapped with compute (cost.py:769).
+- The splits of 22.5 classify exactly the walk's links (the same nodes and seconds), so they sum to these numbers.
+
+MILP (for reading 22.4-22.6): dagp / dags count cu, which exist only for readers whose option is "whole-first" (one
+task per device: milp.py:293-295, used at :258); a cu is the minimum over devices of the pair's CE busy into the device
+(milp.py:266); the DAG rows take only "copy" and "compute" busy (milp.py:182, :190), copy_src appears only in
+`engine[copy_src, d]` (T >= the sum, milp.py:148); a pipelined edge's rows are S_c >= S_p + task(p, 0) + last / n and
+F_c >= F_p + merge + tail / n + task(c, -1) (factored.py:899-900), the block row being relaxed by the pipe credit
+(factored.py:889).
+
+### 22.2 Item 1: the fixed-program solves
+
+d14_diag.py fixes each program (x, residents, weight starts, fused edges: d7_diag.fix_program), minimizes T (MIPGap 0),
+then fixes the binaries and minimizes sum(S + F) at that T (one earliest schedule). `diag.log`: ulysses MILP T 12794.6
+us, o 11791.4 us -- the D13 run's values; S1 14311.7 / 17799.3 us, d* = 0 for both. Gates at the solution (`diag_*.json`
+key `gates`): o -- pipe = 1 on E_000065 (elementwise51 -> attention53), E_000061 (einsum49 -> elementwise51) and
+E_000066 (elementwise52 -> attention53), the same three overlap credits, no yr, use 1 on every op the program computes
+(55 ops) and 0 on the 19 unused G' alternatives (`derived.log`), nonzero cu only for weights and E_000067 (186.6);
+ulysses -- no pipe, overlap or yr, nonzero cu including E_000059 525.7, E_000065 376.9, E_000066 525.7, E_000067 361.7.
+The pipe binaries are not unique at o's fixed program: d14_pipe.py's solve of the same program (`pipe.json` T 11791.381)
+pipelines five edges (also E_000063 elementwise50 -> 52 and E_000061 einsum49 -> elementwise50) and has S[attention53] =
+1214.0 against 1370.7 in `diag_o.json` (key `S`).
+
+### 22.3 Item 2: components and structure
+
+| (us; d* = 0) | ulysses S1 | ulysses MILP | o S1 | o MILP |
+|---|---|---|---|---|
+| compute (S1) / compute engine at d* (MILP) | 12291.4 | 12287.3 | 11667.9 | 11663.8 |
+| MILP options busy - fusion savings at d* | - | 13224.4 - 937.1 | - | 12600.5 - 936.7 |
+| merge / NCCL | 0 / 0 | - | 0 / 0 | - |
+| CE into d* (S1 ce) / MILP copy engine at d* | 3009.2 | 3009.2 | 5617.4 | 5429.8 |
+| MILP copy_src engine at d* | - | 3009.2 | - | 4785.7 |
+| wait comm / wait devices (S1) | 2020.2 / 0.0 | - | 6131.4 / 0.0 | - |
+| T - compute engine at d* (MILP idle) | - | 507.3 | - | 127.6 |
+| launches on d* | 14 | - | 35 | - |
+
+(`diag.log`, lines "S1 on d*" and "MILP at d*"; the MILP has no launch count or wait split.)  Derived numbers of
+this section are in `derived.log` (d14_numbers.py, from the saved files): compute S1 - MILP at d* 4.1 us for both; S1
+- MILP T 1517.1 (ulysses) and 6007.9 us (o).
+
+Structure (`diag.log`, "## o against ulysses"): o differs from ulysses on attention53 (heads 2 x s 4 zigzag + heads
+time digit 2, against heads 8), einsum19 / einsum49 (+ heads time digit 2), elementwise50 / 52 (+ heads time digit;
+fused as group:elementwise50), elementwise51 (s 2 x heads 4 + heads time digit), einsum54 (`[s 8, e 8 t0 shifted, e 2
+t1]`, o_proj weight relayed) and the o_proj weight start (heads instead of e); every other op and weight as ulysses.
+
+### 22.4 Item 3: S1's waits on d*, from S1's own timeline
+
+`waits_o.csv` / `waits_ulysses.csv` (one row per waiting launch on d*: the transfer it waited for, its issue time =
+its data-ready time from the timeline, its start, the queueing start - issue, the transfers it queued behind with
+their queue resource and seconds, its duration and finish, the launch's start); the full node timeline in
+`timeline_*.csv` (every node: resources, order, dependences, the dependence that made it ready, its queue predecessor
+per resource, start, finish, duration).  o's waits (`waits.log`): 8 launches; one dominates:
+
+| launch on d* | gap | waited for | issued | started | queued | dur |
+|---|---|---|---|---|---|---|
+| attention53 (launch 128) | 5204.4 (1862.8 -> 7067.2) | ce E_000059 (Q) 7->0 | 1526.0 | 6924.4 | 5398.5 | 142.8 |
+| einsum54 (launch 164) | 373.5 | ce o_proj weight 7->0 | 0.0 | 16599.7 | 16599.7 | 11.3 |
+| einsum19 (launch 48) | 116.1 | ce q_b_proj weight 7->0 | 0.0 | 892.0 | 892.0 | 31.8 |
+| elementwise51 (launch 96) | 109.2 | ce E_000061 3->0 | 807.7 | 1693.4 | 885.7 | 98.5 |
+| einsum54 (launch 156) | 97.9 | ce E_000067 4->0 | 16064.6 | 16064.6 | 0.0 | 97.9 |
+| three weight gathers | 30.6, 27.4, 172.2 | norm, q_a, kv norm weights | 0.0 | | | |
+
+The chains (`waits_o.csv`, column `behind`): attention53's Q copy 7->0 queued on copy_src:7 behind 7->4, which
+queued on copy:4 behind E_000065 copies 3->4, and on through E_000065 / E_000066 copies 3->4..7, 2->3..7, 2->0, 2->1,
+1->7, 0->7 on copy_src:2, copy_src:3 and copy:4-7; einsum54's o_proj weight copy behind o_proj copies on copy_src:7,
+then E_000067 copies; einsum19 behind q_b weight copies on copy_src:7; elementwise51 behind E_000061 3->1 on
+copy_src:3; the weight gathers behind their own copies on copy_src:7 (the 172.2 also behind q_b weight copies).
+
+ulysses (`waits.log`): 5 waiting launches; attention53 (launch 88) 1428.2 us waiting for E_000059 7->0, issued
+1320.7, started 2991.8 (queued 1671.1) behind Q copies to devices 1-6 on copy_src:7 and E_000065 / E_000066 copies on
+copy:6, copy:7, copy_src:5; einsum54 361.7 waiting for E_000067 7->0 (queued 310.1 behind E_000067 copies on
+copy_src:7); three weight gathers 30.6 / 27.4 / 172.2.
+
+MILP lags and rows on these edges (`diag.log` edge lines; `pipe.log`; "room" = right-hand side minus left-hand side of
+the >= row at the fixed solve, i.e. minus Gurobi's Slack):
+- o, Q edge E_000059 elementwise48 -> attention53: pair blocking lag 275.3, per reader 275.3-550.5, tail 550.5, CE
+  busy into d* 275.3; MILP S_c - F_p 515.4; block room 240.1; dagp[attention53] room 1094.7, dags[elementwise48,
+  attention53] room 659.6 -- neither has a nonzero cu term of E_000059 / E_000065 / E_000066 (`diag_o.json` gates.cu
+  holds none of them): attention53's option is not whole-first (`pipe.log`: "whole-first for attention53: False").
+  dagi[elementwise48, attention53, 0] room 9541.7, dagc room 748.0, engine[copy, 0] room 6361.6.
+- ulysses, the same edge: pair lag 525.7 (= CE busy into d*), S_c - F_p 690.0, block room 164.3, dagp[attention53]
+  room 0.0 (tight: S[attention53] 1549.8 held by it, `diag.log` chain), dags[elementwise48, attention53] room 308.5
+  with cs[elementwise48,62] = 525.7 (`diag_ulysses.json`).
+- o, the K / V edges (`pipe.log`, d14_pipe.py's solve): E_000066 elementwise52 -> attention53, n = 2: last 1926.8,
+  tail 1926.8, per-slot lag 963.4; pipe start row tight (S_c 1214.0 = S_p + task(p, 0) + 963.4); finish row room
+  4563.5; dagi[elementwise52, attention53, d] room 8362.9-9188.6; E_000065 elementwise51 -> attention53, n = 2: last
+  1005.7, tail 1824.0, per-slot lag 502.8; pipe start row room 147.6, finish row room 4467.9.
+
+### 22.5 Item 4: the splits, with closure (`waits.log`, `waits.json`)
+
+Split A = the user's classes, each link of the walk classed by the edge whose transfer the launch waited for: (b) the
+waited edge has pipe / overlap 1 (tested first), (a) it is into or out of an attention op, residual otherwise; (c) a
+link of another tensor reached through a queue.  Split B = each link classed by the edge of the transfer that ran.
+
+| us | o: split A | o: split B | ulysses: split A | ulysses: split B |
+|---|---|---|---|---|
+| (a) attention in / out | 383.4 | 631.8 | 887.4 | 1790.0 |
+| (b) pipe / overlap edges | 109.2 | 5028.1 | 0.0 | 0 |
+| (c) cross-edge queue | 5308.9 | - | 1044.2 | - |
+| residual / weights | 329.9 | 471.5 (weights) | 88.6 | 230.3 (weights) |
+| sum (Report 6131.4 / 2020.2) | 6131.4 (closure 9.1e-13) | 6131.4 (9.1e-13) | 2020.2 (0.0) | 2020.2 (2.3e-13) |
+
+o's (c), 5308.9 us: by the tensor that ran E_000065 2991.1, E_000066 1927.8, E_000067 248.3, q_b_proj weight 141.6;
+by destination into another device 5166.1, into d* 142.8; by queue copy_src:2 1747.1, copy_src:3 1227.2, copy:7 371.9,
+copy:4 218.7, the rest on copy:4-7 together with copy_src:2 / 3.  ulysses' (c), 1044.2: E_000066 525.7, E_000065
+376.9, q_b_proj weight 141.6, all into other devices (copy:7 830.4, copy:6 106.9, copy_src:5 106.9).
+
+CE busy into d* (cost.py:769), split by the copied tensor's class (`diag.log` "CE split"; per tensor in `waits.log`):
+o a 481.3 (E_000059 285.5, E_000067 195.8), b 3711.6 (E_000066 1998.6, E_000065 1121.7, E_000061 591.3), weights
+1424.5; sum 5617.4 (closure -1.0e-11).  ulysses a 1790.0 (E_000059 525.7, E_000066 525.7, E_000065 376.9, E_000067
+361.7), weights 1219.3; sum 3009.2 (closure 0).  (CE busy has no queueing class; (c) is a waiting class only.)
+
+### 22.6 Item 5: which class dominates, and what the MILP charges
+
+By the user's classes (split A), (c) dominates o's wait comm: 5308.9 of 6131.4 us, 5166.1 of it transfers into other
+devices -- the K / V tensors of the two pipelined edges into attention53 (E_000065, E_000066), queued on the copy
+sources 2 and 3 and the copy engines of devices 4-7, ahead of the Q copy 7->0 in copy_src:7's queue.  Quantified as
+asked (22.5); its cause in the MILP is not demonstrated (22.7).
+
+What the MILP does not charge, demonstrated (rule 5): in o the attention's inputs are not whole-first, so no cu of
+Q / K / V enters dagp[attention53] or dags[u, attention53] (22.4).  `cf.log` / `cf.json` (d14_cf.py): only that is
+changed in a scratch copy of o's fixed model -- the attention's three input transfers counted in dagp / dags as if
+whole-first (rows added, removed after) -- with three choices of seconds; the prediction is computed from the base
+solution before re-solving (base T 11791.4, S[attention53] 1214.0, F[attention53] 10528.1, dur 8997.4-9125.0):
+
+| counterfactual (seconds counted) | rows | bound on S[attention53] | predicted T rise | T after | rise |
+|---|---|---|---|---|---|
+| CF1: min over devices of the pair's CE (the model's cu rule) | 60 | 2480.4 | 1077.4 | 12868.7 | +1077.4 |
+| CF2: the pair's CE into each device, one row per device | 480 | 4212.5 | 2809.5 | 14600.8 | +2809.5 |
+| CF3: S1's realized CE into each device (timeline_o.csv) | 480 | 4341.2 | 2938.2 | 14729.5 | +2938.2 |
+
+Each rise equals its prediction.  With CF1 alone o's fixed T (12868.7) is 74.2 us above ulysses' (12794.6, whose
+attention is whole-first and unaffected), the order S1 gives.  The input seconds (`cf.log` "input" lines): E_000059
+275.3 / 550.5 per device (S1 285.5 / 571.0), E_000066 1101.0-1926.8 (S1 1142.1-1998.6), E_000065 828.2-1459.2 (S1
+855.5-1495.6); S1's realized seconds are 2.5-3.9% above the pair's (`derived.log`).  Increments (`derived.log`): the
+whole-first exclusion 1077.4 us of T (CF1 - base), the minimum over devices 1732.1 more (CF2 - CF1), the pair's
+seconds against S1's 128.7 more (CF3 - CF2); after CF3, 3069.7 us of o's S1 - MILP gap remain.
+
+Class (b), per pipelined edge (rule 6; `pipe.log`, `derived.log`), into d*:
+
+| edge | n | MILP last / n, tail / n | S1 per plan step into d* (copies, us, start - ready) |
+|---|---|---|---|
+| E_000066 elementwise52 -> attention53 | 2 | 963.4, 963.4 | step 24: 7, 999.3, 621.5; step 25: 7, 999.3, 2587.0 |
+| E_000065 elementwise51 -> attention53 | 2 | 502.8, 912.0 | step 25: 2, 373.9, 1816.4; step 26: 4, 747.8, 3635.2 |
+| E_000061 einsum49 -> elementwise51 | 2 | 281.5, 281.5 | step 22: 3, 295.6, 239.7; step 23: 3, 295.6, 688.6 |
+| E_000061 einsum49 -> elementwise50, E_000063 50 -> 52 | 2 | 0, 0 (no transfer in the pair) | as above / none |
+
+In the MILP's solve the pipe start row of E_000066 is tight (S[attention53] 1214.0 = S_p + task(p, 0) + 963.4) and
+E_000065's has room 147.6; S1's first attention53 launch on d* starts at 7067.2 (`pipe.log`).
+
+### 22.7 Not verified
+
+- UNVERIFIED: that the remaining 3069.8 us after CF3 is the copy-source / copy-engine FIFO across devices (22.5 (c)).
+  No counterfactual was run that charges copy_src or other devices' queues before attention53's start; the
+  coordinator scoped (c) as quantify-only.  Code facts only: copy_src enters only the T >= sum rows (milp.py:148), and
+  the DAG rows only "copy" / "compute" busy (milp.py:182, :190).
+- UNVERIFIED: whether S1's static in-order queues (`Node.order`, cost.py:811) match the H100's issue order for this
+  plan; not measured (no H100).
+
+### 22.8 Item 6: re-rank with every mapped start
+
+`milp.py`: `MILP.program` now builds its program with a new module function `assemble(S, x, fused, mat, z)` (the same
+code, values passed in).  `d4_solve.py`: after the pool, `merge_starts` adds every mapped start of STARTS_JSON (its
+fixed-solve MILP T from d2_build's rows and its x / f / mat / z, through `assemble`), deduped by signature (a pool
+signature keeps the lower MILP T and lists the start); the re-rank takes the pool's top 20 plus every start; T4 runs
+on the winner's program object.  T3 after the refactor: 32 passed, the 32 T3 lines identical to D11's (`3_t3/t3.log`).
+
+Merged C5 table from the saved D13 files (`2_merge/merge.log`, d14_merge.py: the run's 5 pool signatures + the 23
+mapped starts of `d13/3_c5/build.json` -> 19 signatures; nothing solved; each start's S1 here equals d2_build's S1
+resolved, largest difference 0.0 us over 20 starts):
+
+| S1 rank | MILP ms | S1 ms | MILP / S1 | signature | from |
+|---|---|---|---|---|---|
+| 1 | 13.039 | 13.805 | 0.945 | 5fc60ae786 | start: cm_asynctp |
+| 2 | 13.585 | 14.009 | 0.970 | 7a59b3cd31 | pool 5; start: tpsp |
+| 3 | 12.795 | 14.312 | 0.894 | 815de7c4b1 | pool 4; start: ulysses |
+| 4 | 13.182 | 14.740 | 0.894 | 5db72cd4c0 | start: mercury |
+| 5 | 14.524 | 15.458 | 0.940 | e046b9aa8e | start: column_split |
+| 6 | 15.941 | 16.420 | 0.971 | 6f47b5d5b0 | start: aglatent, aglatent zigzag |
+| 7 | 11.791 | 17.799 | 0.662 | 0f4a85e7cd | pool 0 (o) |
+| 8 | 16.432 | 18.140 | 0.906 | a6e9ea3c4c | start: ring_merged_qkv |
+| 9 | 11.977 | 18.419 | 0.650 | 37d9598e40 | pool 3 |
+| 10 | 16.327 | 18.732 | 0.872 | c98c9b88fd | start: ring, ring zigzag |
+| 11 | 11.890 | 18.865 | 0.630 | 9d44f2018d | pool 2 |
+| 12 | 15.001 | 19.956 | 0.752 | 5211d0349e | start: agkv, agkv zigzag |
+| 13 | 49.904 | 51.964 | 0.960 | 8d85d6779f | start: split_kv |
+| 14-19 | 2016.3-2865.4 | 2016.5-2867.3 | 0.999-1.000 | | the absorbed starts |
+
+With the starts merged the S1 #1 is cm_asynctp itself (13.805 ms), ahead of the pool's best (tpsp, 14.009).

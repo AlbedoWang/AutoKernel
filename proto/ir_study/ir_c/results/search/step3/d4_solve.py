@@ -1,16 +1,17 @@
 """Step 3 D, part 4: d3_solve.py with the CE interval rows and the slots-aware dominance (the space priced again), run
 with the expert starts and as a control without them (STARTS_JSON = none); also Spearman's rank correlation of MILP T
-with S1 over the re-ranked plans and the rows / variables / nonzeros the CE interval rows add.  As D3:
-the full C2 flat 8 factored space solved once (the user's settings).  The priced space from the
-pickle (d2_price.py), FMILP in search mode (objective min T) built as d2_build.py does; the 25 1/N expert starts of
-d2_build.json loaded as Gurobi MIP starts (NumStart, StartNumber; per start every x, the G' residents, the weight
-starts and the fused edges); MIPFocus 1, PoolSearchMode 0, PoolSolutions 200, TimeLimit LIMIT, MIPGap 0.01, Threads
-8.  A callback records the incumbent and the bound over time.  After the solve: the pool deduped by op-option
-assignment, each lowered and deduped by signature (the best T per signature), the best 20 by MILP T priced by S1 and
-re-ranked, labeled by catalog family (search.label), MILP / S1 > 1 flagged; T4 (search.translate + common.check on the
-small instance) on the S1 winner, whose plan is listed per op -- when divisibility allows: a winner whose digits do
-not fit the small instance (Illegal from translate / check_family) is recorded as t4 = {applicable: false, reason}
-(D13).  Each row also carries its signature's short hash (sha1 of the signature key) and the run the attention pieces
+with S1 over the re-ranked plans and the rows / variables / nonzeros the CE interval rows add. As D3: the full C2
+flat 8 factored space solved once (the user's settings). The priced space from the pickle (d2_price.py), FMILP in
+search mode (objective min T) built as d2_build.py does; the 25 1/N expert starts of d2_build.json loaded as Gurobi
+MIP starts (NumStart, StartNumber; per start every x, the G' residents, the weight starts and the fused edges);
+MIPFocus 1, PoolSearchMode 0, PoolSolutions 200, TimeLimit LIMIT, MIPGap 0.01, Threads 8. A callback records the
+incumbent and the bound over time. After the solve: the pool deduped by op-option assignment, each lowered and
+deduped by signature (the best T per signature), the best 20 by MILP T -- together with every mapped start of
+STARTS_JSON (its fixed-solve MILP T and values, milp.assemble; deduped by signature: D14) -- priced by S1 and
+re-ranked, labeled by catalog family (search.label), MILP / S1 > 1 flagged; T4 (search.translate + common.check on
+the small instance) on the S1 winner, whose plan is listed per op -- when divisibility allows: a winner whose digits
+do not fit the small instance (Illegal from translate / check_family) is recorded as t4 = {applicable: false, reason}
+(D13). Each row also carries its signature's short hash (sha1 of the signature key) and the run the attention pieces
 S1 took from the roofline (Blocks.fallback; exit 1 when any).
 usage: python -P d4_solve.py PICKLE STARTS_JSON|none OUT_DIR LIMIT [CASE]  (README section 5 environment; CASE default
        C2; the files are CASE_8_factored.json, CASE_8_factored_gurobi.log)"""
@@ -33,7 +34,7 @@ from proto.ir_study.common.signature import signature
 from proto.ir_study.ir_c.factored import FMILP, FSpace
 from proto.ir_study.ir_c.ir import check_family
 from proto.ir_study.ir_c.lower import lower
-from proto.ir_study.ir_c.milp import US
+from proto.ir_study.ir_c.milp import US, assemble
 from proto.ir_study.ir_c.search import catalog_sigs, label, program_json, translate
 
 MESH = MESHES[0]
@@ -123,13 +124,20 @@ def main(path, starts_path, out_dir, limit, case_name="C2"):
             print(f"pool {k}: not lowered: {type(e).__name__}: {e}"[:200], flush=True)
             continue
         sig = signature(cs, plan)
-        if sig not in best or T < best[sig][0]:
-            best[sig] = (T, k, prog, plan)
+        if sig not in best or T < best[sig]["T"]:
+            best[sig] = dict(T=T, k=k, prog=prog, plan=plan, starts=[])
+    pool_top = {sig for sig, _ in sorted(best.items(), key=lambda kv: kv[1]["T"])[:TOP]}
+    if starts_path != "none":
+        merge_starts(cs, fs, starts_path, best)
     cat = catalog_sigs(cs, MESH)
-    rows = []
-    for sig, (T, k, prog, plan) in sorted(best.items(), key=lambda kv: kv[1][0])[:TOP]:
+    rows, progs = [], {}
+    for sig, b in sorted(best.items(), key=lambda kv: kv[1]["T"]):
+        if sig not in pool_top and not b["starts"]:
+            continue
+        T, k, prog, plan = b["T"], b["k"], b["prog"], b["plan"]
         row = dict(pool_index=k, milp=T, label=label(cs, plan, sig, cat), program=program_json(prog),
-                   signature=hashlib.sha1(repr(sig.key).encode()).hexdigest()[:10])
+                   signature=hashlib.sha1(repr(sig.key).encode()).hexdigest()[:10], starts=b["starts"])
+        progs[row["signature"]] = prog
         try:
             r = price(cs, plan, m, tab, fs.blocks)
             row.update(s1=r.makespan, breakdown=r.breakdown, weight_bytes=max(r.weight_bytes.values()),
@@ -143,9 +151,8 @@ def main(path, starts_path, out_dir, limit, case_name="C2"):
     t_post = time.time() - t0
     win = rows[0]
     small = case(cs.name, "small")
-    M.Params.SolutionNumber = win["pool_index"]
     try:                                # T4 when divisibility allows: the winner's digits must fit the small instance
-        prog_small = translate(mi.program(win["pool_index"]), cs, small)
+        prog_small = translate(progs[win["signature"]], cs, small)
         for f in prog_small.families:
             check_family(small.g, dict(Mesh(MESH).dims), f)
     except Illegal as e:
@@ -175,7 +182,7 @@ def main(path, starts_path, out_dir, limit, case_name="C2"):
         b = r["breakdown"]
         flag = " (> 1)" if r["milp"] > r["s1"] else ""
         print(f"| {k} | {r['milp'] * 1e3:.3f} | {r['s1'] * 1e3:.3f} | {r['milp'] / r['s1']:.3f}{flag} | "
-              f"{r['signature']} | {r['label']} | "
+              f"{r['signature']} | {r['label']}{' [start: ' + ', '.join(r['starts']) + ']' if r['starts'] else ''} | "
               + " | ".join(f"{b[x] * 1e3:.3f}" for x in ("compute", "merge", "nccl", "ce", "wait_comm", "wait_devices"))
               + f" | {b['kernels']} | {r['weight_bytes'] / 2**30:.3f} | {r['peak_bytes'] / 2**30:.2f} |")
     print(f"\nS1 winner (pool {win['pool_index']}, MILP {win['milp'] * 1e3:.3f} ms, S1 {win['s1'] * 1e3:.3f} ms, "
@@ -213,6 +220,24 @@ def _attr(M, name):
         return getattr(M, name)
     except Exception:                       # an attribute this Gurobi version does not have
         return None
+
+
+def merge_starts(cs, fs, build, best):
+    """every mapped start of BUILD (d2_build.py's JSON: its fixed-solve MILP T per program and the start's x, f, mat,
+    z) assembled as the MILP would (milp.assemble), lowered and added to best (signature -> dict) -- a signature the
+    pool has keeps the lower MILP T and lists the start, so every start is re-ranked with the pool (D14)"""
+    data = json.load(open(build))
+    milp = {r["program"]: r.get("milp") for r in data["rows"]}
+    for name, st in data["starts"].items():
+        if milp.get(name) is None:
+            continue
+        prog = assemble(fs, st["x"], [tuple(e) for e in st["f"]], st["mat"], st["z"])
+        plan = lower(cs, MESH, prog)
+        sig = signature(cs, plan)
+        b = best.setdefault(sig, dict(T=milp[name], k=None, prog=prog, plan=plan, starts=[]))
+        b["starts"].append(name)
+        if milp[name] < b["T"]:
+            b.update(T=milp[name], k=None, prog=prog, plan=plan)
 
 
 def _t4(t4):
