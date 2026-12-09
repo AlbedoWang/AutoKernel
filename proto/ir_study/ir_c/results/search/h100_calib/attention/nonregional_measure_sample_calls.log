@@ -1,0 +1,6 @@
+date: 2026-12-09T02:38:56Z
+host: MacBook-Air-3.local
+--- command: python3 -c (sample 2 calls per C5 op, 24 random C7 calls, seed 0) from nonregional_calls.json
+---
+sampled 32 Counter({'C7': 24, 'C5': 8}) of 900 Counter({'C7': 868, 'C5': 32})
+2026-12-09T02:53:27Z re-made (same calls, seed 0) in the order: every rank 3 C7 calls then 1 C5 call (calib_micro gives call j to rank j mod 8); the first try timed out in the final gather (nonregional_measure_sample_try1_timeout.log)

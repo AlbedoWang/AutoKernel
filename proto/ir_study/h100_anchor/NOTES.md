@@ -463,3 +463,86 @@ checks.
   stream.  The defect is the isolated choice (the known approximation in the plan), not the NCCL tables.  Held-out
   therefore holds four new programs plus one realization variant of d.
 - `price(realized=)` is a new keyword (an executed plan's realizations, used by `reprice.py` only); not approved yet.
+
+### 8.11 Full-space attention table, step 1 (2026-12-09): the 128-rounding check fails; the exact space is ~11 min
+
+Results under `R2/attention/` (each log with the `run.sh` header: HEAD e4a478a + `git status` / diff stat).  The runs
+from 01:59 (`phase_*`, `fixed_cost`, `cases_check`, `c5_attention_ops`) ran with the other agent's in-progress
+`common/cost.py` (sha256 05cd4f2c...; its diff vs HEAD is in the Moves docstring, `_group`, `_Run`, `schedule` only), not
+in `piece_key`, `Blocks._tiling` or `_regional`, which these runs use; the re-measured calls found their table keys.
+- **Tile-quantization check: fails** (`quant_check.py`; calls `quant_calls.{json,log}`, raw `quant_measured.{json,log}`,
+  summary `quant_summary.{json,log}`).  200 full pieces with rows or keys not a multiple of 128 (seed 0; C2 130, C5 70 of
+  40,892 such calls), each measured exact and rounded up to 128 on the same rank one after the other.  rounded / exact:
+  median 0.972, p10 0.898, p90 1.006, min 0.893, max 1.115; within 3%: 104 / 200.  By subset: C2 keys unaligned: rounded is
+  ~10% faster (keys >= 128: 46 / 46 fail, ratio 0.895-0.954; keys < 128: 33 / 68 fail); C2 rows unaligned with keys aligned:
+  16 / 16 pass (0.998-1.006); C5: 17 / 70 fail in both directions -- rows 32 / 64 -> 128 at small work slower (up to 1.115,
+  e.g. 64 heads, rows 32, keys 800 -> 896: 21.6 -> 24.1 us), long rows with keys 16-64 -> 128 faster (0.939-0.968); C5 rows
+  unaligned with keys aligned: 11 / 12 pass (fail: rows 32 -> 128, keys 896, 1.082).  Not used; no other rounding tried.
+- **Per-call cost** (`calib_micro.py attention` now records per-phase wall time; method of `us` unchanged): over the 160
+  sampled calls, per call 0.085 s mean (setup 0.003, the shape's first call = cuDNN plan build 0.047, reps_for 0.001, the
+  5 graph-timed samples 0.034) (`phase_sample.{json,log}`); a run's fixed cost is loading the cases (C2 10.3 s, C5 14.4 s,
+  imports 1.3 s; `fixed_cost.log`).  The earlier "1.1 s per call" divided the C5 load by the 20 calls per GPU.  Estimate
+  for the exact 57,405 calls on 8 GPUs: 57,405 / 8 x 0.085 s + ~35 s ~= 11 min.  Same method re-measured against the table:
+  the 25 rows' calls (`phase_plans`, `phase_heldout`) 0.978-1.015 of the rows, the 160 sampled 0.972-1.065 (median 0.998).
+- **Whole layers** (`cases_check.{py,log}`, `c5_attention_ops.log`): C4 and C6 have the same regional attention op as C2 /
+  C5 on the same graph object, the same skeletons on all three meshes, and equal calls on 3 sampled skeleton chunks per
+  mesh: no calls outside the C2 / C5 set.  C3 has no attention; C7 (decode) has no regional attention.  Not covered by the
+  regional table: the non-regional attention ops -- C5 / C6's four 5-input causal alternatives (`N_ff0c413e3c8cba84`,
+  `N_1705ab9181c38fe6`, `N_32bde52c5310b992`, `N_9d65473e956e3366`) and C7's seven decode attentions -- which S1 prices by
+  `op_time` (an exact measured row, else op_model).
+
+### 8.12 Full-space attention rows (2026-12-09)
+
+- **Batch** (`R2/attention/space.{log,json.gz}`): all 57,405 calls of `attn_calls.json` at their exact shapes, 8 GPUs,
+  the `phase_*` method; 691 s, 0 errors.  Staged as `R2/attention/space_rows.jsonl` (`tables.py staging`; 57,405 rows,
+  57,405 distinct keys; `space_rows.log`); integrated by the main session in 317c844.
+- **Fallback** (`R2/attention/fallback_space.{py,log}`; a temporary copy on pro6000 with the rows appended to its table):
+  all 57,405 calls through `Blocks._call`: `Blocks.fallback` 0; end to end, 24 sampled skeleton chunks (4 per case and
+  mesh), 4,844,959 blocks priced by `Blocks.compute`: fallback 0 (C2 1,995,013, C5 2,849,946 blocks).
+  `noncausal_attention_eff` (h100): 0.7721 with the 28-row table, 0.7200 with the rows.  The 25 calibration rows (8.3)
+  were all measured again: new / old median 0.9994, min 0.9786, max 1.0137.
+- **Non-regional attention** (`nonregional.py`; `R2/attention/nonregional_calls.{json,log}`, pro6000, 96 processes, all
+  11,168 skeleton chunks, 883 s): op_time calls (op at the block's extents; causal: both sequence axes whole) over the
+  three meshes: C5 / C6's four score-part causal alternatives 32 distinct (8 per op), C7's seven decode attentions 868
+  distinct (124 per op); 900 distinct leaf keys, none with an exact row.  The enumeration's last step (the keys) ran with
+  the 76397da `cost.py` (its `Blocks._tiling` equals e4a478a's).
+- **Non-regional measurement** (`calib_micro.py leaf`: the op on `Blocks._tiling`'s graph at the call's extents, inputs in
+  storage layout, every output into a buffer, `runtime/lib._run_bound_op` with the runtime's own dispatch; same timer as
+  `attention`; `init_process_group` now has a 4 h watchdog and each rank writes its rows as it goes -- the first sample
+  died in the final gather after the 10 min default, `nonregional_measure_sample_try1_timeout.log`).  Sample (32 calls:
+  8 C5, 24 C7; `nonregional_measure_sample.{json,log}`, 564 s): every C7 call raises in the runtime's leaf -- cuDNN SDPA
+  `IndexError` on a 3-D query (attention55: the decode query axis is elided from storage and `_attention_batched` adds it
+  back only for position-masked ops) and `ValueError: not enough values to unpack (expected 4, got 3)` in the score-part
+  path (`sdpa_math_parts` / `flashinfer_mla`): **the runtime does not run C7's decode attentions at these shapes; not
+  measured, nothing added.**  C5's alternatives dispatch to `sdpa_math_parts` (`lib.attention_chunked`, fp32 torch over
+  key chunks): 45 ms (1 query head) to 22.6 s (128 heads) per call.  Estimate for the 32 C5 calls ~13.5 min
+  (`nonregional_c5_calls.log`); measured all 32 (`nonregional_c5.{json,log}`, 712 s, 0 errors; the 8 sampled calls again:
+  0.9988-1.0002 of the sample) -> `R2/attention/nonregional_rows.jsonl` (32 rows, leaf_key keys as op_time looks them up).
+
+### 8.13 Re-timing under the committed realization rule (76397da; `R2/realization_retime/`)
+
+- Plans regenerated by `plans.py` (S1's own choice, no `realized=`) at 76397da (`plans_timed/`, timed) and again at
+  317c844 with the integrated table (`plans/`, the S1 of record); in both, programs and every plan field equal the
+  JSONs timed before (`compare.log`), and the two generations have the same S1 nodes (name, kind, resources, dependences,
+  order, tasks) and realizations (`compare_timed*.log`), so the one timing applies to both.  h not regenerated for
+  timing (generated by `--held-out`, unused).
+- Realization changes vs the earlier timing: every plan's `layer_input_layernorm_weight` group nccl:all-to-all -> ce;
+  i: k / v weight all-gathers NCCL -> ce; j: cos / sin all-gathers NCCL -> ce (its reduce-scatter stays NCCL); k: cos / sin
+  NCCL -> ce and its 4 reduce-scatter groups NCCL -> ce.
+- Timing: one run, all 11 plans, the same 8 GPUs, v2 harness (`timing/timing.{jsonl,log}`; 02:36:31-02:38:24 UTC; the
+  estimate beforehand: earlier 7- and 5-plan runs took ~2 min each).  All correct (rel. error 1.63-1.65e-2).
+- Summary (`summary.{py,log}`): S1 / measured ms -- a 3.400 / 3.742, b 3.171 / 3.667, c 3.126 / 3.642, d 3.027 / 3.640,
+  e 3.301 / 3.865, f 4.227 / 4.759, g 4.078 / 4.762, i 4.107 / 5.821, j 4.278 / 5.199, k 4.183 / 6.009, l 3.710 / 4.381.
+  Spearman: anchor 7 0.929, held-out 4 0.400, all 11 0.891 (without k: 0.927; held-out without k 0.500).  d first in S1
+  and measured (d 3.640 vs c 3.642 ms: within the trial spread, d 3.600-3.656, c 3.607-3.668); a, b, c above d in S1.  k ran
+  with 224 harness layout copies per iteration on rank 0 (8.8).  The held-out misorder is i (S1 4.107, measured 1.42x)
+  and k (1.44x) against j (1.22x).
+- **13-plan run with D6's n and o** (`timing13/timing.{jsonl,log}`, one run 03:20:12-03:22:17 UTC, the same 8 GPUs;
+  `summary13.log`): n = `step3/d6/plans/n_d6_best_outside.json` (D6's best plan outside the experts: d with einsum9 and
+  einsum27 split in two time steps and the k_proj weight start on `e`), o = `o_d6_milp_optimum.json` (the MILP optimum,
+  written unfused: d with the first six RMSNorm-chain ops in two time steps); m (= d) not run.  S1 / measured ms: d 3.027 /
+  3.655 (3.597-3.667), n 3.105 / 3.812 (3.793-3.820), o 3.167 / 3.975 (3.951-3.988): **measured d < n and d < o**, as S1
+  says (S1 +0.078 / +0.140 ms, measured +0.157 / +0.320 ms).  S1 components on the critical device (compute / idle / CE
+  busy): d 2.735 / 0.292 / 0.753, n 2.725 / 0.381 / 0.753, o 2.744 / 0.423 / 0.887.  Spearman in this run: anchor 7 0.964,
+  held-out 4 0.400, the 11 0.918 (without k 0.952), all 13 0.868 (without k 0.867).  The 11 plans in both runs differ by
+  -0.1% to +0.4% (c / d swap places: 3.642 / 3.640 then 3.657 / 3.655 ms).

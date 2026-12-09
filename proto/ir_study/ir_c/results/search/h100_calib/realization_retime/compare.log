@@ -1,0 +1,32 @@
+a d3_winner: program equal True; plan fields equal True []; same move groups True; S1 in the JSON 2.342 -> 3.400 ms; realization changes 1
+    layer_input_layernorm_weight all-gather: nccl:all-to-all -> ce
+b cp3c_k_rope_after_a2a: program equal True; plan fields equal True []; same move groups True; S1 in the JSON 2.312 -> 3.171 ms; realization changes 1
+    layer_input_layernorm_weight all-gather: nccl:all-to-all -> ce
+c head_chunked_ulysses: program equal True; plan fields equal True []; same move groups True; S1 in the JSON 2.364 -> 3.126 ms; realization changes 1
+    layer_input_layernorm_weight all-gather: nccl:all-to-all -> ce
+d ulysses: program equal True; plan fields equal True []; same move groups True; S1 in the JSON 2.444 -> 3.027 ms; realization changes 1
+    layer_input_layernorm_weight all-gather: nccl:all-to-all -> ce
+e agkv_zigzag: program equal True; plan fields equal True []; same move groups True; S1 in the JSON 2.566 -> 3.301 ms; realization changes 1
+    layer_input_layernorm_weight all-gather: nccl:all-to-all -> ce
+f ring_zigzag: program equal True; plan fields equal True []; same move groups True; S1 in the JSON 3.572 -> 4.227 ms; realization changes 1
+    layer_input_layernorm_weight all-gather: nccl:all-to-all -> ce
+g mercury: program equal True; plan fields equal True []; same move groups True; S1 in the JSON 3.245 -> 4.078 ms; realization changes 1
+    layer_input_layernorm_weight all-gather: nccl:all-to-all -> ce
+i passq_zigzag: program equal True; plan fields equal True []; same move groups True; S1 in the JSON 4.133 -> 4.107 ms; realization changes 3
+    layer_input_layernorm_weight all-gather: nccl:all-to-all -> ce
+    layer_self_attn_k_proj_weight all-gather: nccl:all-gather -> ce
+    layer_self_attn_v_proj_weight all-gather: nccl:all-gather -> ce
+j tpsp: program equal True; plan fields equal True []; same move groups True; S1 in the JSON 4.396 -> 4.278 ms; realization changes 3
+    layer_input_layernorm_weight all-gather: nccl:all-to-all -> ce
+    cos all-gather: nccl:all-gather -> ce
+    sin all-gather: nccl:all-gather -> ce
+k asynctp_chunks4: program equal True; plan fields equal True []; same move groups True; S1 in the JSON 4.553 -> 4.183 ms; realization changes 7
+    layer_input_layernorm_weight all-gather: nccl:all-to-all -> ce
+    cos all-gather: nccl:all-gather -> ce
+    sin all-gather: nccl:all-gather -> ce
+    E_000036_a1684ef83d reduce-scatter: nccl:reduce-scatter -> ce
+    E_000036_a1684ef83d reduce-scatter: nccl:reduce-scatter -> ce
+    E_000036_a1684ef83d reduce-scatter: nccl:reduce-scatter -> ce
+    E_000036_a1684ef83d reduce-scatter: nccl:reduce-scatter -> ce
+l d4_winner: program equal True; plan fields equal True []; same move groups True; S1 in the JSON 3.693 -> 3.710 ms; realization changes 1
+    layer_input_layernorm_weight all-gather: nccl:all-to-all -> ce

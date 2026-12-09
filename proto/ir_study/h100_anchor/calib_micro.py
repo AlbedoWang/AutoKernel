@@ -7,6 +7,12 @@ calls only, each timed standalone on the machine; no plan is timed here and noth
              call runtime/lib._attention_region makes per piece (a diagonal piece: causal square; a full piece:
              non-causal rows x keys) and _attention_batched makes for a whole block.  Row: probe "leaf", key =
              common/cost.piece_key (price/leaf.leaf_key's format), us per call
+  leaf       every call of nonregional.py's output (an attention op S1 prices by price/leaf.op_time: C5 / C6's score-part
+             causal alternatives with both sequence axes whole, C7's decode attentions): the op on cost.Blocks._tiling's
+             graph at the block's extents, inputs in their storage layout at the local shapes, every output into a
+             buffer of its layout, run by runtime/lib._run_bound_op with no meta (the runtime's own dispatch on the
+             local shapes, then _put into the buffers) -- the leaf op_time prices.  Row: probe "leaf", key =
+             price/leaf.leaf_key on that graph (the key op_time looks up), us per call; same timer as `attention`
   gemm       (1) the legacy leaf_tables.jsonl schema (b_layout absent) at the missing (N, K): cuBLAS bf16
              torch.mm(A[M,K], B[K,N], out=C) timed exactly as autokernel/probes/libtables.py legacy rows (v3_gtime:
              one CUDA graph of 50 calls, 10 when M N K >= 2^34, median of 5 replays); (2) the seven plans' einsum blocks
@@ -21,7 +27,7 @@ calls only, each timed standalone on the machine; no plan is timed here and noth
              from one source at once (receivers 1..k, source 0), and one receiver pulling B bytes from k sources one
              after another (receiver 0, sources 1..k); k = 1..7, B = 1, 4, 16 MiB; slowest rank, barrier subtracted
 usage: torchrun --nproc_per_node=8 -m proto.ir_study.h100_anchor.calib_micro PART OUT.json [ARGS]
-       PART attention ATTN_CALLS.json | gemm PLAN.json ... | ce2d | fan"""
+       PART attention ATTN_CALLS.json | leaf NONREGIONAL_CALLS.json | gemm PLAN.json ... | ce2d | fan"""
 from __future__ import annotations
 
 import json
@@ -84,6 +90,8 @@ def attention(path):
         if c["case"] not in blocks:
             blocks[c["case"]] = Blocks(case(c["case"], "full"), m, tab)
         bl = blocks[c["case"]]
+        torch.cuda.synchronize()
+        t0 = time.perf_counter()
         g = bl.g
         op = g.op_by_name(c["op"])
         qa, ka = op.spec["query_axis"], op.spec["key_axis"]
@@ -102,9 +110,17 @@ def attention(path):
         row = dict(c, key=key, impl=impl)
         try:
             fn = lambda xs=xs, d=c["diagonal"]: lib.attention_fwd4(lop, *xs, d, impl)          # noqa: E731
+            torch.cuda.synchronize()
+            t1 = time.perf_counter()
+            fn()                                     # the call's first run (the library builds its plan for the shape)
+            torch.cuda.synchronize()
+            t2 = time.perf_counter()
             reps = reps_for(fn)
+            t3 = time.perf_counter()
             samples = [gtime(fn, reps=reps, trials=1) for _ in range(5)]
-            row.update(us=statistics.median(samples) * 1e3, samples_us=[x * 1e3 for x in samples], reps=reps)
+            t4 = time.perf_counter()
+            row.update(us=statistics.median(samples) * 1e3, samples_us=[x * 1e3 for x in samples], reps=reps,
+                       wall_s=dict(setup=t1 - t0, first_call=t2 - t1, reps_for=t3 - t2, samples=t4 - t3))
         except Exception as e:  # noqa: BLE001
             torch.cuda.synchronize()
             row.update(error=f"{type(e).__name__}: {str(e)[:300]}")
@@ -114,6 +130,64 @@ def attention(path):
 
 
 # ----------------------------------------------------------------------------------------------- GEMM
+def leaf(path, out_path):
+    from autokernel.mesh.ir import layout_of
+    from autokernel.mesh.shapes import tile_shape
+    from autokernel.price.leaf import leaf_key
+    from autokernel.price.machine import load as machine
+    from autokernel.runtime import lib
+    from autokernel.runtime.dispatch import dispatch, library_op
+    from proto.ir_study.common.cases import case
+    from proto.ir_study.common.cost import Blocks
+    r, W = dist.get_rank(), dist.get_world_size()
+    calls = json.load(open(path))["calls"]
+    m, tab = machine("h100x8")
+    blocks, out = {}, []
+    partial = open(f"{out_path}.rank{r}.jsonl", "w")         # each row as it is measured (a crash keeps them)
+    for j, c in enumerate(calls):
+        if j % W != r:
+            continue
+        if c["case"] not in blocks:
+            blocks[c["case"]] = Blocks(case(c["case"], "full"), m, tab)
+        bl = blocks[c["case"]]
+        torch.cuda.synchronize()
+        t0 = time.perf_counter()
+        op = bl.g.op_by_name(c["op"])
+        skip = (op.spec["query_axis"], op.spec["key_axis"]) if op.spec.get("causal") else ()
+        gm, tiling = bl._tiling(op, dict(map(tuple, c["ext"])), skip)
+        key = leaf_key(gm, op, tiling)
+        lop = library_op(gm, gm.op_by_name(op.name))
+        row = dict(c, key=key, impl=dispatch(gm, lop))
+        try:
+            def make(t, side):
+                dt = {"bf16": torch.bfloat16, "fp16": torch.float16, "fp32": torch.float32}[gm.tensors[t].dtype]
+                shape = list(tile_shape(gm, layout_of(gm, t, tiling, side)))
+                return (torch.randn(shape, device="cuda") * 0.25).to(dt) if side == "in" else \
+                    torch.empty(shape, dtype=dt, device="cuda")
+            ins = {t: make(t, "in") for t in dict.fromkeys(lop.inputs)}
+            outs = {o: make(o, "out") for o in lop.outputs}
+            fn = lambda: lib._run_bound_op(gm, lop, ins, outs)          # noqa: E731
+            torch.cuda.synchronize()
+            t1 = time.perf_counter()
+            fn()
+            torch.cuda.synchronize()
+            t2 = time.perf_counter()
+            reps = reps_for(fn)
+            t3 = time.perf_counter()
+            samples = [gtime(fn, reps=reps, trials=1) for _ in range(5)]
+            t4 = time.perf_counter()
+            row.update(us=statistics.median(samples) * 1e3, samples_us=[x * 1e3 for x in samples], reps=reps,
+                       wall_s=dict(setup=t1 - t0, first_call=t2 - t1, reps_for=t3 - t2, samples=t4 - t3))
+        except Exception as e:  # noqa: BLE001
+            torch.cuda.synchronize()
+            row.update(error=f"{type(e).__name__}: {str(e)[:300]}")
+        out.append(row)
+        partial.write(json.dumps(row) + "\n")
+        partial.flush()
+        ins = outs = None
+    return [x for lst in gather(out) for x in lst]
+
+
 def gemm(plans):
     from autokernel.probes.libtables import v3_gtime
     r, W = dist.get_rank(), dist.get_world_size()
@@ -257,12 +331,17 @@ def main():
     torch.cuda.set_device(int(os.environ.get("LOCAL_RANK", rank)))
     from autokernel.runtime.nccl_env import configure_nccl
     configure_nccl()
-    dist.init_process_group("nccl", device_id=torch.device("cuda", torch.cuda.current_device()))
+    import datetime
+    # a long watchdog: ranks wait in the final gather while others still time slow calls (no collective in between)
+    dist.init_process_group("nccl", device_id=torch.device("cuda", torch.cuda.current_device()),
+                            timeout=datetime.timedelta(hours=4))
     torch.set_grad_enabled(False)
     from autokernel.runtime.sync import Symm
     t0 = time.time()
     if part == "attention":
         res = attention(args[0])
+    elif part == "leaf":
+        res = leaf(args[0], out_path)
     elif part == "gemm":
         res = gemm(args)
     elif part == "ce2d":

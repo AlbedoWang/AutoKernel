@@ -5,7 +5,10 @@ existing schemas, except peer_ce_2d.jsonl (new, approved; schema in its header):
                        "graph_ms", "tflops", ...} at the (N, K) the table lacked
   peer_ce_2d.jsonl     {"probe": "peer_ce_2d", "row_bytes" (0: contiguous), "bytes", "us", ...}
 A row whose key the table already holds is not added (the earlier measurement stays).
-usage: python -m proto.ir_study.h100_anchor.tables ATTENTION.json GEMM.json CE2D.json"""
+Mode `staging`: the attention rows of a calib_micro output in the leaf_measured.jsonl row format into a separate file
+(one row per key: the first measurement of a key; calls that raised are listed, not written), not into the table.
+usage: python -m proto.ir_study.h100_anchor.tables ATTENTION.json GEMM.json CE2D.json
+       python -m proto.ir_study.h100_anchor.tables staging ATTENTION.json OUT.jsonl"""
 from __future__ import annotations
 
 import json
@@ -70,5 +73,27 @@ def main(att, gemm, ce):
     print(f"peer_ce_2d: {len(rows)} rows")
 
 
+def staging(att, out):
+    d = json.load(open(att))
+    rows, seen, errors = d["rows"], set(), []
+    with open(out, "w") as f:
+        for r in rows:
+            if "us" not in r:
+                errors.append(r)
+                continue
+            if r["key"] in seen:
+                continue
+            seen.add(r["key"])
+            f.write(json.dumps(dict(probe="leaf", key=r["key"], us=r["us"], samples_us=r["samples_us"], impl=r["impl"],
+                                    reps=r["reps"], source=f"h100_anchor/calib_micro.py {d['part']} ({att})")) + "\n")
+    print(f"{out}: {len(seen)} rows from {len(rows)} calls; {len(errors)} calls raised")
+    for r in errors[:20]:
+        print(f"  {r['case']} {r['B']} {r['Hq']} {r['Hkv']} {r['Dqk']} {r['Dv']} {r['rows']} {r['keys']} "
+              f"{r['diagonal']}: {r['error'][:200]}")
+
+
 if __name__ == "__main__":
-    main(*sys.argv[1:4])
+    if sys.argv[1] == "staging":
+        staging(*sys.argv[2:4])
+    else:
+        main(*sys.argv[1:4])

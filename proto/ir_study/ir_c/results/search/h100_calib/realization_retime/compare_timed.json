@@ -1,0 +1,189 @@
+{
+ "a": {
+  "name": "d3_winner",
+  "equal": {
+   "case": true,
+   "mesh": true,
+   "name": true,
+   "choice": true,
+   "inputs": true,
+   "outputs": true,
+   "tasks": true,
+   "program": true
+  },
+  "groups_same_sets": true,
+  "changed": [],
+  "s1_old_ms": 3.3730553203309928,
+  "s1_new_ms": 3.3998073154176622
+ },
+ "b": {
+  "name": "cp3c_k_rope_after_a2a",
+  "equal": {
+   "case": true,
+   "mesh": true,
+   "name": true,
+   "choice": true,
+   "inputs": true,
+   "outputs": true,
+   "tasks": true,
+   "program": true
+  },
+  "groups_same_sets": true,
+  "changed": [],
+  "s1_old_ms": 3.1446429929719164,
+  "s1_new_ms": 3.171394988058586
+ },
+ "c": {
+  "name": "head_chunked_ulysses",
+  "equal": {
+   "case": true,
+   "mesh": true,
+   "name": true,
+   "choice": true,
+   "inputs": true,
+   "outputs": true,
+   "tasks": true,
+   "program": true
+  },
+  "groups_same_sets": true,
+  "changed": [],
+  "s1_old_ms": 3.0995509824014205,
+  "s1_new_ms": 3.12630297748809
+ },
+ "d": {
+  "name": "ulysses",
+  "equal": {
+   "case": true,
+   "mesh": true,
+   "name": true,
+   "choice": true,
+   "inputs": true,
+   "outputs": true,
+   "tasks": true,
+   "program": true
+  },
+  "groups_same_sets": true,
+  "changed": [],
+  "s1_old_ms": 3.0363406013454823,
+  "s1_new_ms": 3.0270925830807123
+ },
+ "e": {
+  "name": "agkv_zigzag",
+  "equal": {
+   "case": true,
+   "mesh": true,
+   "name": true,
+   "choice": true,
+   "inputs": true,
+   "outputs": true,
+   "tasks": true,
+   "program": true
+  },
+  "groups_same_sets": true,
+  "changed": [],
+  "s1_old_ms": 3.2938278985132454,
+  "s1_new_ms": 3.3005174220048876
+ },
+ "f": {
+  "name": "ring_zigzag",
+  "equal": {
+   "case": true,
+   "mesh": true,
+   "name": true,
+   "choice": true,
+   "inputs": true,
+   "outputs": true,
+   "tasks": true,
+   "program": true
+  },
+  "groups_same_sets": true,
+  "changed": [],
+  "s1_old_ms": 4.255396604787983,
+  "s1_new_ms": 4.226848403295128
+ },
+ "g": {
+  "name": "mercury",
+  "equal": {
+   "case": true,
+   "mesh": true,
+   "name": true,
+   "choice": true,
+   "inputs": true,
+   "outputs": true,
+   "tasks": true,
+   "program": true
+  },
+  "groups_same_sets": true,
+  "changed": [],
+  "s1_old_ms": 4.115362086858121,
+  "s1_new_ms": 4.077714064683286
+ },
+ "i": {
+  "name": "passq_zigzag",
+  "equal": {
+   "case": true,
+   "mesh": true,
+   "name": true,
+   "choice": true,
+   "inputs": true,
+   "outputs": true,
+   "tasks": true,
+   "program": true
+  },
+  "groups_same_sets": true,
+  "changed": [],
+  "s1_old_ms": 4.1333104893500865,
+  "s1_new_ms": 4.106927619584215
+ },
+ "j": {
+  "name": "tpsp",
+  "equal": {
+   "case": true,
+   "mesh": true,
+   "name": true,
+   "choice": true,
+   "inputs": true,
+   "outputs": true,
+   "tasks": true,
+   "program": true
+  },
+  "groups_same_sets": true,
+  "changed": [],
+  "s1_old_ms": 4.286899736454351,
+  "s1_new_ms": 4.27765171818958
+ },
+ "k": {
+  "name": "asynctp_chunks4",
+  "equal": {
+   "case": true,
+   "mesh": true,
+   "name": true,
+   "choice": true,
+   "inputs": true,
+   "outputs": true,
+   "tasks": true,
+   "program": true
+  },
+  "groups_same_sets": true,
+  "changed": [],
+  "s1_old_ms": 4.191968103101329,
+  "s1_new_ms": 4.18272008483656
+ },
+ "l": {
+  "name": "d4_winner",
+  "equal": {
+   "case": true,
+   "mesh": true,
+   "name": true,
+   "choice": true,
+   "inputs": true,
+   "outputs": true,
+   "tasks": true,
+   "program": true
+  },
+  "groups_same_sets": true,
+  "changed": [],
+  "s1_old_ms": 3.7239178819371483,
+  "s1_new_ms": 3.709768653205357
+ }
+}

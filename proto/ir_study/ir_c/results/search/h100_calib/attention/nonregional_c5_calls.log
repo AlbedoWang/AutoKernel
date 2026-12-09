@@ -1,0 +1,15 @@
+date: 2026-12-09T03:00:04Z
+host: MacBook-Air-3
+--- command: python3 -c (the 32 C5 calls of nonregional_calls.json, ordered by the product of their extents, largest first: calib_micro gives call j to rank j mod 8)
+---
+32 C5 calls; Counter({'N_1705ab9181c38fe6': 8, 'N_32bde52c5310b992': 8, 'N_ff0c413e3c8cba84': 8, 'N_9d65473e956e3366': 8})
+rank 0 [128, 16, 2, 2] q heads
+rank 1 [128, 64, 2, 32] q heads
+rank 2 [64, 8, 8, 1] q heads
+rank 3 [64, 8, 1, 16] q heads
+rank 4 [32, 32, 1, 8] q heads
+rank 5 [32, 4, 128, 4] q heads
+rank 6 [128, 4, 4, 2] q heads
+rank 7 [16, 16, 64, 1] q heads
+estimate from the sample (wall per q head of each op's largest sampled call): {'N_1705': 2.39, 'N_32bd': 3.47, 'N_9d65': 4.11, 'N_ff0c': 1.72} s per head
+per rank (s): {0: 369, 1: 693, 2: 187, 3: 318, 4: 168, 5: 663, 6: 249, 7: 333} -> run ~ 12.5 min (+ ~1 min fixed)
