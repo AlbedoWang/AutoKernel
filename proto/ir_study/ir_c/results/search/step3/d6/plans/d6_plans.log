@@ -1,9 +1,9 @@
-date: 2026-12-09T03:15:03+00:00
+date: 2026-12-09T03:19:13+00:00
 host: yuke-team
 dir: /home/kaijian/aksolve/ir-c-search/step3/source
 python: Python 3.11.14
 gurobipy: (13, 0, 3)
-worktree: HEAD 317c844 (prototype/ir-c-search) + the uncommitted files in d6/version.txt, code.diff
+worktree: HEAD a592321 (prototype/ir-c-search) + d6_plans.py (d6/plans/version_o.txt)
 sha256:
 02cd260eb20e4210c828f87c02439131326373453403b615c4e481655e260d06  proto/ir_study/ir_c/count.py
 f00600b6331701decbd719b192f32c81cb867cfe38e380db24bbde4429346a25  proto/ir_study/ir_c/experts.py
@@ -28,7 +28,7 @@ d712f46fe67a753b45d8feb8f2c4f412bbffa9df21b640fcb1d9aebb55770a61  proto/ir_study
 f5a59a7450d7f15f617bef2240827d5caa549a1d2a5f39c06917a0f798691d48  proto/ir_study/ir_c/results/search/step3/d3_solve.py
 0157a9ff8a7080af1f3ac5626b92e65a0956732d497b24f1630ff24c266e19ba  proto/ir_study/ir_c/results/search/step3/d4_solve.py
 e1f568803016ca4f6cf576b16d203964972c072993c9848c9d55302fabd70978  proto/ir_study/ir_c/results/search/step3/d5_diag.py
-469905a8e772a283df1b500ebbcbf8213c047a30a608266af9b9a074f5aec30d  proto/ir_study/ir_c/results/search/step3/d6_plans.py
+96780fa3cabe8a9095e07fa931d65653603797781c42bb43c5a104c3b7f88ee1  proto/ir_study/ir_c/results/search/step3/d6_plans.py
 42ec692e546a1216a09800bf3f4021620873f6c6a9ef0f801eee498c0e22cb94  proto/ir_study/ir_c/results/search/step3/d_estimate.py
 05cd4f2c7a32bc11f8a17c634793d14dbe9d5bb0c8bad2243d51ac658a05da6f  proto/ir_study/common/cost.py
 feffece91cdf48b18b5403e03fcb1c154b6fc6e5a64190d0ef452222a4ad3263  proto/ir_study/h100_anchor/reprice.py
@@ -41,7 +41,7 @@ ed25ea7c8eb6ad2b2bfdecd181829941eda44559700f219192250f3610724d1b  proto/ir_study
 15922def18fb61e8218edfffaabeaedb60540d1499c8f9b78aa371dddf99f8d1  autokernel/data/tables/h100/peer_ce_2d.jsonl
 7e2aa042dcf8d72bb8a8aec6390d3a641b3a46bfddc93697a1698791b90596bd  autokernel/data/machines/h100x8.json
 env: PYTHONPATH=$PWD:$HOME/aksolve/pylib_dit:$HOME/aksolve/pylib_titan:$HOME/aksolve/pylib_tf PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 AK_MACHINE=h100x8 OMP_NUM_THREADS=1 CUDA_VISIBLE_DEVICES=
-command: timeout 1800 /home/kaijian/ak_solve_env/bin/python -P proto/ir_study/ir_c/results/search/step3/d6_plans.py /home/kaijian/aksolve/ir-c-search/step3/final/d6/plans /home/kaijian/aksolve/ir-c-search/step3/final/d6/b_baseline.json proto/ir_study/ir_c/results/search/h100_anchor/plans/d_ulysses.json /home/kaijian/aksolve/ir-c-search/step3/final/d6/starts/C2_8_factored.json /home/kaijian/aksolve/ir-c-search/step3/final/d6/nostart/C2_8_factored.json
+command: /home/kaijian/ak_solve_env/bin/python -P proto/ir_study/ir_c/results/search/step3/d6_plans.py /home/kaijian/aksolve/ir-c-search/step3/final/d6/plans /home/kaijian/aksolve/ir-c-search/step3/final/d6/b_baseline.json proto/ir_study/ir_c/results/search/h100_anchor/plans/d_ulysses.json /home/kaijian/aksolve/ir-c-search/step3/final/d6/starts/C2_8_factored.json /home/kaijian/aksolve/ir-c-search/step3/final/d6/nostart/C2_8_factored.json
 ----
 | expert (fused, best 1/N) | S1 ms | compute / merge / NCCL / CE / wait comm / wait dev / launches |
 |---|---|---|
@@ -87,8 +87,25 @@ command: timeout 1800 /home/kaijian/ak_solve_env/bin/python -P proto/ir_study/ir
 
 d (anchor plan JSON as timed, unfused): S1 3.027 ms (recorded in the JSON 2.444); compute 2.735, merge 0.000, NCCL 0.000, CE 0.753, wait comm 0.292, wait dev 0.000, launches 29
 best expert in S1: ulysses {} 2.807 ms; #1 starts rank 1 S1 2.807 ms beats it: False
-wrote /home/kaijian/aksolve/ir-c-search/step3/final/d6/plans/m_d6_winner.json: starts rank 1 (fsdp+ulysses; expert's: ['ulysses {}', 'fsdp+ulysses {}']), S1 fused 2.807 ms, as written (unfused) 3.027 ms: compute 2.735, merge 0.000, NCCL 0.000, CE 0.753, wait comm 0.292, wait dev 0.000, launches 29
-wrote /home/kaijian/aksolve/ir-c-search/step3/final/d6/plans/n_d6_best_outside.json: starts rank 2 (outside; expert's: -), S1 fused 3.017 ms, as written (unfused) 3.105 ms: compute 2.725, merge 0.000, NCCL 0.000, CE 0.753, wait comm 0.381, wait dev 0.000, launches 31
+wrote /home/kaijian/aksolve/ir-c-search/step3/final/d6/plans/m_d6_winner.json: starts rank 1 signature cf4257abb0 (fsdp+ulysses; expert's: ['ulysses {}', 'fsdp+ulysses {}']), MILP 2.445 ms, S1 fused 2.807 ms, as written (unfused) 3.027 ms: compute 2.735, merge 0.000, NCCL 0.000, CE 0.753, wait comm 0.292, wait dev 0.000, launches 29; the same plan as d: True
+      no difference from d's program
+wrote /home/kaijian/aksolve/ir-c-search/step3/final/d6/plans/n_d6_best_outside.json: starts rank 2 signature ab0485dcee (outside; expert's: -), MILP 2.435 ms, S1 fused 3.017 ms, as written (unfused) 3.105 ms: compute 2.725, merge 0.000, NCCL 0.000, CE 0.753, wait comm 0.381, wait dev 0.000, launches 31; the same plan as d: False
+    einsum9: digits [('s', 8, 'u')] -> [('s', 8, 'u'), ('k_proj_weight00', 2, 't0')]
+    einsum27: digits [('s', 8, 'u')] -> [('s', 8, 'u'), ('e', 2, 't0')]
+    weight layer_self_attn_k_proj_weight: ['k_proj_weight00'] -> ['e']
+wrote /home/kaijian/aksolve/ir-c-search/step3/final/d6/plans/o_d6_milp_optimum.json: starts rank 6 signature f092c56412 (outside; expert's: -), MILP 2.427 ms, S1 fused 3.148 ms, as written (unfused) 3.167 ms: compute 2.744, merge 0.000, NCCL 0.000, CE 0.887, wait comm 0.423, wait dev 0.000, launches 40; the same plan as d: False
+    elementwise0: digits [('s', 8, 'u')] -> [('s', 8, 'u'), ('s', 2, 't0')]
+    elementwise1: digits [('s', 8, 'u')] -> [('s', 8, 'u'), ('s', 2, 't0')]
+    rowwise2: digits [('s', 8, 'u')] -> [('s', 8, 'u'), ('s', 2, 't0')]
+    elementwise3: digits [('s', 8, 'u')] -> [('s', 8, 'u'), ('s', 2, 't0')]
+    elementwise4: digits [('s', 8, 'u')] -> [('s', 8, 'u'), ('s', 2, 't0')]
+    elementwise5: digits [('s', 8, 'u')] -> [('s', 8, 'u'), ('s', 2, 't0')]
+    elementwise6: digits [('s', 8, 'u')] -> [('s', 8, 'u'), ('s', 2, 't0')]
+    elementwise7: digits [('s', 8, 'u')] -> [('s', 8, 'u'), ('s', 2, 't0')]
+    elementwise8: digits [('s', 8, 'u')] -> [('s', 8, 'u'), ('s', 2, 't0')]
+    einsum9: digits [('s', 8, 'u')] -> [('s', 8, 'u'), ('k_proj_weight00', 2, 't0')]
+    attention26: digits [('k_proj_weight00', 8, 'u')] -> [('q_proj_weight001', 4, 'u'), ('k_proj_weight00', 2, 'u')]
+    einsum27: digits [('s', 8, 'u')] -> [('s', 8, 'u'), ('e', 2, 't0')]
 
 attention pieces priced by the roofline (Blocks.fallback, everything priced here): 0
 exit: 0

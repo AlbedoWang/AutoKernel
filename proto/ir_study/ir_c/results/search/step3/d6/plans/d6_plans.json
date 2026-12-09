@@ -671,7 +671,10 @@
    "expert": [
     "ulysses {}",
     "fsdp+ulysses {}"
-   ]
+   ],
+   "signature": "cf4257abb0",
+   "diff_vs_d": [],
+   "same_plan_as_d": true
   },
   {
    "label": "n",
@@ -695,7 +698,54 @@
    },
    "milp": 0.002434833090665702,
    "label_catalog": "outside",
-   "expert": []
+   "expert": [],
+   "signature": "ab0485dcee",
+   "diff_vs_d": [
+    "einsum9: digits [('s', 8, 'u')] -> [('s', 8, 'u'), ('k_proj_weight00', 2, 't0')]",
+    "einsum27: digits [('s', 8, 'u')] -> [('s', 8, 'u'), ('e', 2, 't0')]",
+    "weight layer_self_attn_k_proj_weight: ['k_proj_weight00'] -> ['e']"
+   ],
+   "same_plan_as_d": false
+  },
+  {
+   "label": "o",
+   "name": "d6_milp_optimum",
+   "path": "/home/kaijian/aksolve/ir-c-search/step3/final/d6/plans/o_d6_milp_optimum.json",
+   "run": "starts",
+   "rank": 6,
+   "s1_fused": 0.0031477546219196573,
+   "s1_unfused": 0.003167210687962809,
+   "parts_unfused": {
+    "compute": 2.7440440070557925,
+    "merge": 0.0,
+    "nccl": 0.0,
+    "idle": 0.4231666809070161,
+    "wait_comm": 0.4231666809070163,
+    "wait_devices": 0.0,
+    "ce": 0.8869504220783702,
+    "fused": 0.0,
+    "kernels": 40,
+    "launch": 0.033081600069999696
+   },
+   "milp": 0.0024269281718172237,
+   "label_catalog": "outside",
+   "expert": [],
+   "signature": "f092c56412",
+   "diff_vs_d": [
+    "elementwise0: digits [('s', 8, 'u')] -> [('s', 8, 'u'), ('s', 2, 't0')]",
+    "elementwise1: digits [('s', 8, 'u')] -> [('s', 8, 'u'), ('s', 2, 't0')]",
+    "rowwise2: digits [('s', 8, 'u')] -> [('s', 8, 'u'), ('s', 2, 't0')]",
+    "elementwise3: digits [('s', 8, 'u')] -> [('s', 8, 'u'), ('s', 2, 't0')]",
+    "elementwise4: digits [('s', 8, 'u')] -> [('s', 8, 'u'), ('s', 2, 't0')]",
+    "elementwise5: digits [('s', 8, 'u')] -> [('s', 8, 'u'), ('s', 2, 't0')]",
+    "elementwise6: digits [('s', 8, 'u')] -> [('s', 8, 'u'), ('s', 2, 't0')]",
+    "elementwise7: digits [('s', 8, 'u')] -> [('s', 8, 'u'), ('s', 2, 't0')]",
+    "elementwise8: digits [('s', 8, 'u')] -> [('s', 8, 'u'), ('s', 2, 't0')]",
+    "einsum9: digits [('s', 8, 'u')] -> [('s', 8, 'u'), ('k_proj_weight00', 2, 't0')]",
+    "attention26: digits [('k_proj_weight00', 8, 'u')] -> [('q_proj_weight001', 4, 'u'), ('k_proj_weight00', 2, 'u')]",
+    "einsum27: digits [('s', 8, 'u')] -> [('s', 8, 'u'), ('e', 2, 't0')]"
+   ],
+   "same_plan_as_d": false
   }
  ],
  "d": {

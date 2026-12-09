@@ -2749,11 +2749,28 @@ every plan (every "group:" kernel back to "own"):
   tasks; inputs, outputs and choice equal); S1 as written 3.027 ms = d's.  Timing it again measures d.
 - `n_d6_best_outside.json`: the best re-ranked plan no expert's signature matches and no catalog family labels (starts
   rank 2, ab0485dcee): ulysses with the Q projection (einsum9) over 2 time steps of KV heads (k_proj_weight00/2 in t0)
-  and the O projection (einsum27) over 2 time steps of e (e/2 in t0); everything else as d.  S1 fused 3.017 ms; **as
-  written (unfused) 3.105 ms** (compute 2.725, CE 0.753, wait comm 0.381, 31 launches) vs d 3.027: S1 predicts it
-  78 us slower than d.
+  and the O projection (einsum27) over 2 time steps of e (e/2 in t0), and the K projection weight starting e/8
+  instead of KV heads/8 (corrected in the follow-up below: the first version of this note said "everything else as
+  d"); every other op as d.  S1 fused 3.017 ms; **as written (unfused) 3.105 ms** (compute 2.725, CE 0.753, wait comm
+  0.381, 31 launches) vs d 3.027: S1 predicts it 78 us slower than d.
 
 Roofline pieces over everything `d6_plans.py` priced (25 experts, 11 re-ranked rows, d, the two written plans): 0.
+
+**Follow-up (coordinator, after a592321): the MILP optimum written as well**, to time d, n and o in one H100 run and
+check whether S1 (not the MILP) orders them.  `d6_plans.py` now also writes the lowest-MILP-T row of both runs (ties
+by S1) when it is neither m nor n, and prints each written program's differences from d's (per op: digits, merge,
+kernel, routes; weight starts) and whether the plan equals d's (tasks, inputs, outputs, choice, mesh).  Rerun on
+a592321 + that change (`plans/d6_plans.log`, `plans/version_o.txt`; the first run's log, JSON and m / n kept in
+`plans/first_run/`, the rewritten m / n byte-identical to them):
+- `o_d6_milp_optimum.json` (signature f092c56412; starts rank 6 = nostart rank 1; MILP 2.427 ms, S1 fused 3.148):
+  **as written (unfused) 3.167 ms** (compute 2.744, merge 0, NCCL 0, CE 0.887, wait comm 0.423, wait dev 0, 40
+  launches).  Against d: the RMSNorm chain (elementwise0-8 with rowwise2) sequence/8 plus sequence/2 in t0 (two time
+  steps); the Q projection (einsum9) plus KV heads/2 in t0; the attention (attention26) on query heads/4 x KV heads/2
+  (`q_proj_weight001`/4, `k_proj_weight00`/2) instead of KV heads/8; the O projection (einsum27) plus e/2 in t0; the
+  same weight starts as d; every other op as d.
+- The three to time, S1 of the written (unfused) plans: **d 3.027 < n 3.105 < o 3.167 ms**; the MILP (fused
+  programs) orders them the other way: o 2.427 < n 2.435 < ulysses 2.445 ms.
+- Roofline pieces over everything this run priced (the above plus o): 0.
 
 ### 14.6 Notes
 

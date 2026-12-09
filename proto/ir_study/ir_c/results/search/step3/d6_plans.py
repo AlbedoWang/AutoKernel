@@ -4,9 +4,11 @@ by S1) and b_baseline.json (the 25 experts: fused, best 1/N placement), all pric
   - every expert program at its best 1/N placement, fused (milp.fuse), lowered: its signature and S1;
   - every re-ranked row's program lowered: its signature, S1, and whether it is an expert's (its signature key equal to
     one of the 25 experts', or its label a catalog family);
-  - the #1 (the lowest S1 over both runs) and the best row that is no expert's, if different, written UNFUSED (every
-    "group:" kernel back to "own", as h100_anchor/plans.py writes every plan) in the h100_anchor plans format
-    (label, name, program, weights, plan, s1) as LABEL_NAME.json in OUT_DIR, with S1 of the written (unfused) plan;
+  - the #1 (the lowest S1 over both runs), the best row that is no expert's and the MILP optimum (the lowest MILP T
+    over both runs, ties by S1), each once, written UNFUSED (every "group:" kernel back to "own", as
+    h100_anchor/plans.py writes every plan) in the h100_anchor plans format (label, name, program, weights, plan, s1)
+    as LABEL_NAME.json in OUT_DIR, with S1 of the written (unfused) plan and its program's differences from d's (per
+    op: digits, merge, kernel, routes; the weight starts);
   - the anchor's d (its plan JSON as timed) priced by the same code, the reference those plans are timed against.
 Attention pieces priced by the roofline over everything priced here (Blocks.fallback; exit 1 when any).
 usage: python -P d6_plans.py OUT_DIR BASELINE_JSON D_PLAN_JSON SOLVE_JSON ...  (README section 5 environment)"""
@@ -74,8 +76,11 @@ def main(out_dir, baseline, d_path, solves):
     rd = price(cs, plan_d, m, tab, blocks)
     best_expert = min(experts.items(), key=lambda kv: kv[1]["s1"])
     written = []
+    optimum = min(rows, key=lambda x: (x["milp"], x["s1"]))
     picks = [("m", "d6_winner", top)] + ([("n", "d6_best_outside", other)] if other is not None and other is not top
                                          else [])
+    if all(x is not optimum for _, _, x in picks):
+        picks.append(("o", "d6_milp_optimum", optimum))
     for lab, name, x in picks:
         prog = unfused(x["prog"])
         try:
@@ -91,7 +96,10 @@ def main(out_dir, baseline, d_path, solves):
         json.dump(rec, open(p, "w"))
         written.append(dict(label=lab, name=name, path=p, run=x["run"], rank=x["rank"], s1_fused=x["s1"],
                             s1_unfused=r.makespan, parts_unfused=parts(r), milp=x["milp"], label_catalog=x["label"],
-                            expert=x["expert"]))
+                            expert=x["expert"], signature=x["signature"],
+                            diff_vs_d=diff(rec["program"], rec_d["program"]),
+                            same_plan_as_d=all(_json(rec["plan"][k]) == _json(rec_d["plan"][k])
+                                               for k in ("tasks", "inputs", "outputs", "choice", "mesh"))))
     fallback = sum(blocks.fallback.values())
     res = dict(experts={n: dict(s1=e["s1"], parts=e["parts"]) for n, e in experts.items()},
                rows=[{k: v for k, v in x.items() if k != "prog"} for x in rows], written=written,
@@ -123,15 +131,49 @@ def main(out_dir, baseline, d_path, solves):
             print(f"{w['label']} {w['name']}: not written: {w['error']}")
             continue
         q = w["parts_unfused"]
-        print(f"wrote {w['path']}: {w['run']} rank {w['rank']} ({w['label_catalog']}; expert's: {w['expert'] or '-'}), "
-              f"S1 fused {w['s1_fused'] * 1e3:.3f} ms, as written (unfused) {w['s1_unfused'] * 1e3:.3f} ms: compute "
-              f"{q['compute']:.3f}, merge {q['merge']:.3f}, NCCL {q['nccl']:.3f}, CE {q['ce']:.3f}, wait comm "
-              f"{q['wait_comm']:.3f}, wait dev {q['wait_devices']:.3f}, launches {q['kernels']}")
+        print(f"wrote {w['path']}: {w['run']} rank {w['rank']} signature {w['signature']} ({w['label_catalog']}; "
+              f"expert's: {w['expert'] or '-'}), MILP {w['milp'] * 1e3:.3f} ms, S1 fused {w['s1_fused'] * 1e3:.3f} ms, "
+              f"as written (unfused) {w['s1_unfused'] * 1e3:.3f} ms: compute {q['compute']:.3f}, merge "
+              f"{q['merge']:.3f}, NCCL {q['nccl']:.3f}, CE {q['ce']:.3f}, wait comm {q['wait_comm']:.3f}, wait dev "
+              f"{q['wait_devices']:.3f}, launches {q['kernels']}; the same plan as d: {w['same_plan_as_d']}")
+        for line in w["diff_vs_d"] or ["  no difference from d's program"]:
+            print(f"    {line}")
     if other is None:
         print("no re-ranked row outside the expert families")
     print(f"\nattention pieces priced by the roofline (Blocks.fallback, everything priced here): {fallback}")
     if fallback:
         sys.exit(1)
+
+
+def _json(x):
+    """x as written to and read back from JSON (tuples as lists)"""
+    return json.loads(json.dumps(x))
+
+
+def diff(a, b):
+    """[line] per op whose family (digits, merge, kernel, routes) differs between program JSONs a and b, and per
+    weight whose start differs"""
+    def digits(f):
+        return [(x["axis"], x["n"], x["role"]) + ((tuple(x["shift"]),) if x["shift"] else ()) +
+                (("zigzag",) if x["zigzag"] else ()) for x in f["digits"]]
+    a, b = _json(a), _json(b)
+    fb = {f["op"]: f for f in b["families"]}
+    out = []
+    for f in a["families"]:
+        g = fb.get(f["op"])
+        if g is None:
+            out.append(f"{f['op']}: {digits(f)} (not in d)")
+            continue
+        parts = [f"{k} {g[k]} -> {f[k]}" for k in ("merge", "kernel", "routes") if f[k] != g[k]]
+        if f["digits"] != g["digits"]:
+            parts.insert(0, f"digits {digits(g)} -> {digits(f)}")
+        if parts:
+            out.append(f"{f['op']}: " + "; ".join(parts))
+    out += [f"{op}: only in d" for op in fb if op not in {f['op'] for f in a['families']}]
+    pa, pb = dict((w, d) for w, d in a["params"]), dict((w, d) for w, d in b["params"])
+    out += [f"weight {w}: {[x['axis'] for x in pb.get(w, [])]} -> {[x['axis'] for x in pa.get(w, [])]}"
+            for w in sorted(set(pa) | set(pb)) if pa.get(w) != pb.get(w)]
+    return out
 
 
 if __name__ == "__main__":
