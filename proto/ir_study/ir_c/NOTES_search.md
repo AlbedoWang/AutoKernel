@@ -3613,3 +3613,142 @@ programs identical to 7e-9 us).  C5 builds (867k variables, 75M nonzeros, 228 s)
 feasible with MILP <= S1; the 10 absorbed ones are not, because G' requires five naive-only ops (19.3).  The search
 (~33 min estimated) is not run.  Open for the coordinator / user: the optional-op rule (proposal in 19.3), or running
 the C5 search with the 13 feasible starts as it stands.
+
+## 20. D12: the optional ops by a fixed point; C5 flat 8 search (2026-12-09; `step3/d12/`)
+
+The coordinator's task: the optional-op rule of 19.3 as a general graph rule in one place, `optional` recomputed on
+the existing pickles (no re-pricing), checks 1-3 (stop at the first failure), then the C5 search as D11 specified.
+Code = HEAD ddb3da1 + the changes below (uncommitted; `d12/<step>/version.txt` + `code.diff`); pro6000; chains in
+`d12/scripts/`.
+
+### 20.1 The rule
+
+`price.optional_ops(case)`: R = the least fixed point that starts from the producer op of every case output class with
+exactly one producer op and adds the producer op of every input class of an op in R that has exactly one producer op
+and is neither a resident weight (a g.extraction resident whose weight is a case parameter, as `Space.residents`) nor
+a case input; every op outside R is optional.  `Space.__init__` (price.py) and `FSpace.__init__` (factored.py) both
+call it (the old expression and their `computed` imports removed); `FSpace.load` recomputes it on a loaded pickle
+(nothing priced depends on it).  The G' rows (`use[op] <= avail[c]`, `avail[c] <= 1`, `== 1` for an output) are
+unchanged and pull a producer in when a used reader needs it.  milp.py's docstring points at the rule.
+
+### 20.2 Check 1: C2 -- the set changes; T3 and c_experts unchanged
+
+`d12_optional.py` (`1_optional/C2.log`; D11's rule copied as `old_optional`): 34 ops, optional 8 -> 17, none newly
+required; newly optional: elementwise0-8 (the input RMSNorm: copy, mul, sum, scale, addc, rsqrt, mul, copy, mul by
+the weight).  Their output E_000010 is read by einsum9 / 10 / 11, whose classes each have two producer ops (the G'
+alternatives), and by N_58339041333edf12, itself optional (`1_optional/C2_norm_readers.log`), so the fixed point never
+reaches the norm although every choice computes it.  The C2 model (D10 pickle,
+search mode) with the old / new set: 236,255 / 236,264 variables, 63,580 / 63,589 binaries (+9 use), 346,047 / 346,046
+rows, 19,607,406 / 19,612,574 nonzeros.
+- T3 (`1_c2/t3.log`): 32 passed; the 32 T3 lines identical to D11's.
+- c_experts (`1_c2/c_experts.log`): 25 programs, largest MILP T difference to D11 9.1e-12 us; no MILP / S1 > 1 (max
+  0.986 against S1 resolved).
+- For the record (not asked): the C2 LP relaxation (`1_c2/rootlp.log`, d11_rootlp.py) drops from 2367.660 (D11) to
+  2361.931 us: the nine use binaries relax the rows gated by 1 - use.
+
+### 20.3 Check 2: C5 -- the set, the rebuild, the 23 starts
+
+`1_optional/C5.log`: 74 ops, optional 25 -> 73, none newly required.  The 48 newly optional: the three RMSNorm
+chains (elementwise0-8, elementwise10-18, elementwise25-33), einsum19 (q_b projection), elementwise21 (q's rotary
+slice), both RoPE chains (elementwise34-40, elementwise41-47), elementwise48, einsum49, elementwise50, elementwise51,
+elementwise52.  Only elementwise55 (the residual add of the case output) stays required: its input from the o
+projection has two producer ops (einsum54, N_547caea6fda51f5b), so the fixed point stops there.
+
+Rebuild (`2_c5/build.log`, d2_build.py on the D10 pickle, `optional` recomputed at load): 866,735 variables (200,185
+binary; D11 866,687 / 200,137: +48 use), 1,498,365 rows (-3), 75,375,300 nonzeros (+36,258); load 22.5 s, build
+204.4 s.  All 23 starts map and are feasible (status 2):
+
+| expert | MILP ms | S1 1/N ms | MILP / S1 1/N | S1 resolved ms | MILP / S1 resolved |
+|---|---|---|---|---|---|
+| tpsp | 13.585 | 14.009 | 0.970 | 14.009 | 0.970 |
+| ulysses | 12.795 | 14.312 | 0.894 | 14.312 | 0.894 |
+| agkv / zigzag | 15.001 | 26.224 / 19.114 | 0.572 / 0.785 | 19.956 | 0.752 |
+| ring / zigzag | 16.327 | 22.482 / 16.884 | 0.726 / 0.967 | 18.732 | 0.872 |
+| aglatent / zigzag | 15.941 | 23.515 / 16.560 | 0.678 / 0.963 | 16.420 | 0.971 |
+| mercury | 13.182 | 19.651 | 0.671 | 14.740 | 0.894 |
+| cm_asynctp | 13.039 | 13.805 | 0.945 | 13.805 | 0.945 |
+| ring_merged_qkv | 16.432 | 22.431 | 0.733 | 18.140 | 0.906 |
+| column_split | 14.524 | 15.458 | 0.940 | 15.458 | 0.940 |
+| split_kv | 49.904 | 58.906 | 0.847 | 51.964 | 0.960 |
+| tpsp[absorb] | 2016.253 | 2016.458 | 1.000 (0.9999) | 2016.458 | 1.000 |
+| tpsp[absorb] precomputed where read / heads-sharded | 2020.707 | 2021.132 | 1.000 | 2021.132 | 1.000 |
+| agkv[absorb] / zigzag | 2835.963 | 5307.560 / 2832.731 | 0.534 / **1.001** | 2836.720 | 1.000 |
+| agkv[absorb] precomputed where read / heads-sharded | 2840.437 | 5313.142 | 0.535 | 2842.301 | 0.999 |
+| ring[absorb] / zigzag | 2848.656 | 5321.679 / 2846.855 | 0.535 / **1.001** | 2849.394 | 1.000 |
+| mercury[absorb] | 2865.438 | 4295.786 | 0.667 | 2867.283 | 0.999 |
+
+Two starts exceed their expert's own S1: agkv[absorb] zigzag (MILP 2835.963 vs S1 2832.731, +3.2 us) and
+ring[absorb] zigzag (2848.656 vs 2846.855, +1.8 us).  The factored space prices one variant per skeleton -- local digits
+and zigzag resolved to the best-compute variant at pricing (factored.py module docstring; `strip` / `map_family` map an
+expert's family onto that variant) -- so the zigzag experts start from the same options as their non-zigzag
+counterparts (same MILP T, same resolved S1).  Against the S1 of the program the MILP holds (S1 resolved) every start
+has MILP <= S1 (largest 1.000, 2835.963 / 2836.720).  For these two absorbed experts the space's variant is 0.1% slower
+in S1 than the expert's zigzag one (for the naive agkv / ring the zigzag expert is faster still: 19.114 vs 19.956,
+16.884 vs 18.732).  Read as a space-coverage fact, not a relaxation violation; the absorbed forms are 2,000+ ms and
+not in contention (D11: not a blocker), so I went on to checks 3 and 4 and flag it here.
+
+Resident alternatives (the user's add-on; `1_optional/residents.log`, `d12_residents.py C2 C5`): `res` = the classes
+of g.extraction.residents whose weight is a case parameter; optional_ops does not propagate through them.
+- C2: one class, E_000057_87c2a5294a (resident_E_000057_87c2a5294a), producer N_8c451512c3fac5b1: optional.
+- C5: six classes, each with one producer op, all optional: E_000025_13170654c9 (N_3fb1271b204036c5),
+  E_000062_a50b63b984 (N_db64eaf7644a665e), E_000064_83b1f3d7ec (N_719acfa2ea0f2906), E_000070_920f301c5f
+  (N_9b90b3ac687918d8), E_000074_2b8a81eadb (N_9d3dc6430a82ba86), E_000095_649e329a21 (N_850d20b887b6211a).
+No resident's producer is required, so no path to report.  C5 experts that read a resident instead of computing it
+(their choice selects the resident weight, its producer outside their computed set), all feasible with x fixed in
+`2_c5/build.log`: tpsp[absorb] precomputed where read / heads-sharded and agkv[absorb] precomputed where read /
+heads-sharded (E_000070, E_000074; MILP 2020.707 / 2840.437 ms, status 2), and ring_merged_qkv (E_000095; MILP 16.432
+ms, status 2).
+
+### 20.4 Check 3: no legal program lost (`3_legal/`)
+
+`d12_legal.py` on the D10 C2 pickle with the new `optional`: D9's 13 no-start pool programs
+(`d9/c/nostart/diag/pool_programs.json`), each with its x, weight starts and resident choices fixed, fusion free: all
+map, all status 2; MILP T 2.478-2.556 ms, each within 0.001 ms of its D9 pool value except pool 12 (13.008 vs 12.908,
+consistent with D10's time class now forcing f = 0 on its elementwise7 -> 8 edge: `d10/2_price/tclass.log`).  The C5
+experts are the same check in d2_build (20.3: all 23 feasible with x, z and mat fixed).
+
+### 20.5 Check 4: the C5 flat 8 search -- the 600 s limit ends before the root LP; the no-start run stops at T4
+
+`d12/scripts/chain_d12c.sh`: d4_solve.py on the D10 pickle with `2_c5/build.json`'s 23 starts / none, the D9 / D10
+parameters (TimeLimit 600, MIPFocus 1, MIPGap 0.01, Threads 8, PoolSearchMode 0, PoolSolutions 200); run alone.
+
+MILP (both runs): 866,735 variables (200,185 binary), 1,498,365 rows, 75.4 M nonzeros; presolved 716,052 rows,
+839,178 columns, 52.8 M nonzeros; load 22.5 s, build 203.4 s (starts run).
+
+| | C5 starts | C5 no starts |
+|---|---|---|
+| in 600 s | starts 150.5 s, presolve 369.1 s, root LP not started | presolve 366.2 s, root barrier 214.5 s, 0 its |
+| incumbents | tpsp 13.585, ulysses 12.795 ms (from the starts) | two heuristic, both 31.958 ms, at 601 s |
+| T / bound, status | 12.795 / 0.062 ms (gap 99.5%), 9 | 31.958 / 0.062 ms (gap 99.8%), 9 |
+| pool -> assignments -> signatures | 2 -> 2 -> 2 | 2 solutions; not reached |
+| S1 #1 | tpsp's program (7a59b3cd31) 14.009 ms | - |
+| best outside the experts | none (both pool plans are experts') | not re-ranked |
+| pool MILP / S1; Spearman | 0.894-0.970; -1.0 (2 plans) | - |
+| T4 | ok (error 3.6e-16) | Illegal on the small instance (below) |
+| wall | 20:57:59-21:12:14 (14.3 min) | 21:12:14-about 21:27, exit 1 |
+
+The no-start failure (`nostart/d4_solve.log`): d4_solve.py:144 translates the winner onto case("C5", "small") for T4,
+and `check_family` raises `Illegal: C2 elementwise48: q_b_proj_weight00 (32) does not split into [4, 4, 4]`; the run
+writes no JSON (the pool rows, T and S1 of the two heuristic plans are only in the log's SOLVER line: MILP 31.958 ms).
+The chain stopped there, so d6_plans did not run on both runs; I ran it on the starts run alone
+(`plans/d6_plans.log`, same parameters, anchor `-`): best expert in S1 cm_asynctp 13.805 ms; S1 #1 = tpsp's program,
+14.009 ms fused (14.799 as written, unfused): it does not beat cm_asynctp.  Its program against cm_asynctp's (both
+unfused): einsum19, einsum49 and einsum54 drop cm_asynctp's time digit `('s', 8, 't0', (0,))` (and its relay routes;
+einsum54's merge chain -> consumer) -- tpsp is cm_asynctp without the collective-matmul chunking.  o_d12_milp_optimum =
+ulysses's program (MILP 12.795, S1 14.312).  d4_solve's catalog label says "outside" for both (its C5 catalog keys do
+not match the fused expert plans); d6_plans' signature match names them tpsp and ulysses.
+
+What it means: with TimeLimit 600 the C5 search does no search -- the MIP-start processing and presolve take 520-600
+s, and the root LP (barrier on 0.84 M columns, 52.8 M nonzeros) does not finish; the starts run returns the best start
+and the no-start run two heuristic incumbents at MILP 31.958 ms.  Not changed: the time limit is the coordinator's
+parameter, and T4's translation onto the small instance cannot hold splits larger than its axes (a d4_solve.py
+robustness question: report T4 as not applicable instead of failing).
+
+### 20.6 Where D12 stands
+
+Checks 1-3 pass (C2: 9 newly optional ops, T3 and c_experts unchanged; C5: 48 newly optional, all 23 starts feasible,
+MILP <= S1 resolved for all, two absorbed zigzag starts 0.1% above their expert's own S1; no legal C2 pool program
+lost; every resident producer optional).  Check 4 ran but the 600 s limit ends inside presolve / the root LP: no C5
+search result beyond the starts.  Open for the coordinator: the C5 time limit (at least presolve ~370 s + the root LP,
+not measured here), T4 on programs the small instance cannot hold, and the weaker relaxation the rule gives (C2 LP
+2367.660 -> 2361.931 us; C5 73 of 74 ops optional).

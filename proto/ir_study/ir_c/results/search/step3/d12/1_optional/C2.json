@@ -1,0 +1,155 @@
+{
+ "case": "C2",
+ "ops": 34,
+ "optional_before": [
+  "einsum9",
+  "einsum10",
+  "einsum11",
+  "N_8c451512c3fac5b1",
+  "N_58339041333edf12",
+  "N_e37dc4fd2e752ff7",
+  "N_f6d55425964ea5b1",
+  "N_9f24386e6a30e8ca"
+ ],
+ "optional_after": [
+  "elementwise0",
+  "elementwise1",
+  "rowwise2",
+  "elementwise3",
+  "elementwise4",
+  "elementwise5",
+  "elementwise6",
+  "elementwise7",
+  "elementwise8",
+  "einsum9",
+  "einsum10",
+  "einsum11",
+  "N_8c451512c3fac5b1",
+  "N_58339041333edf12",
+  "N_e37dc4fd2e752ff7",
+  "N_f6d55425964ea5b1",
+  "N_9f24386e6a30e8ca"
+ ],
+ "newly_optional": [
+  "elementwise0",
+  "elementwise1",
+  "rowwise2",
+  "elementwise3",
+  "elementwise4",
+  "elementwise5",
+  "elementwise6",
+  "elementwise7",
+  "elementwise8"
+ ],
+ "newly_required": [],
+ "ops_desc": {
+  "elementwise0": {
+   "kind": "elementwise",
+   "fn": "copy",
+   "inputs": [
+    "X0"
+   ],
+   "outputs": [
+    "elementwise0_E_000001_746c3f9e28"
+   ]
+  },
+  "elementwise1": {
+   "kind": "elementwise",
+   "fn": "mul",
+   "inputs": [
+    "E_000001_746c3f9e28",
+    "E_000001_746c3f9e28"
+   ],
+   "outputs": [
+    "elementwise1_E_000002_38af317caf"
+   ]
+  },
+  "rowwise2": {
+   "kind": "rowwise",
+   "fn": "sum",
+   "inputs": [
+    "E_000002_38af317caf"
+   ],
+   "outputs": [
+    "rowwise2_E_000003_c5719bad6e"
+   ]
+  },
+  "elementwise3": {
+   "kind": "elementwise",
+   "fn": "scale",
+   "inputs": [
+    "E_000003_c5719bad6e"
+   ],
+   "outputs": [
+    "elementwise3_E_000004_6bb85a1d90"
+   ]
+  },
+  "elementwise4": {
+   "kind": "elementwise",
+   "fn": "addc",
+   "inputs": [
+    "E_000004_6bb85a1d90"
+   ],
+   "outputs": [
+    "elementwise4_E_000005_f29b367d10"
+   ]
+  },
+  "elementwise5": {
+   "kind": "elementwise",
+   "fn": "rsqrt",
+   "inputs": [
+    "E_000005_f29b367d10"
+   ],
+   "outputs": [
+    "elementwise5_E_000006_0d46517a1c"
+   ]
+  },
+  "elementwise6": {
+   "kind": "elementwise",
+   "fn": "mul",
+   "inputs": [
+    "E_000001_746c3f9e28",
+    "E_000006_0d46517a1c"
+   ],
+   "outputs": [
+    "elementwise6_E_000007_6a7d9d7e92"
+   ]
+  },
+  "elementwise7": {
+   "kind": "elementwise",
+   "fn": "copy",
+   "inputs": [
+    "E_000007_6a7d9d7e92"
+   ],
+   "outputs": [
+    "elementwise7_E_000008_00f37ea0fd"
+   ]
+  },
+  "elementwise8": {
+   "kind": "elementwise",
+   "fn": "mul",
+   "inputs": [
+    "E_000008_00f37ea0fd",
+    "layer_input_layernorm_weight"
+   ],
+   "outputs": [
+    "elementwise8_E_000010_e962e10dd9"
+   ]
+  }
+ },
+ "model_before": {
+  "variables": 236255,
+  "binaries": 63580,
+  "rows": 346047,
+  "nonzeros": 19607406,
+  "build_seconds": 62.47578549385071
+ },
+ "model_after": {
+  "variables": 236264,
+  "binaries": 63589,
+  "rows": 346046,
+  "nonzeros": 19612574,
+  "build_seconds": 61.13166666030884
+ },
+ "binary_names_identical": false
+}

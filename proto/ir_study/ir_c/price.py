@@ -33,7 +33,7 @@ from proto.ir_study.common.cost import Blocks, _Run, nbytes, reducing_units
 from proto.ir_study.common.plan import Box, Compute
 from proto.ir_study.common.signature import CONTRACTING
 from proto.ir_study.ir_c.ir import TIME, Program, instantiate, relay_digit, successor
-from proto.ir_study.ir_c.lower import _Lowering, computed
+from proto.ir_study.ir_c.lower import _Lowering
 
 CONTRACT = "contract"           # the pseudo consumer of a case output: its contract placement
 INPUT = "input"                 # the pseudo producer of a case input: its contract placement
@@ -82,6 +82,28 @@ class Pair:
     latest: frozenset
     nccl: object = None         # the pair with its reducing move groups on their NCCL option (None: it has none); the
                                 # fields above are its all-CE realization (cost.py's CE-first rule; milp.MILP's yr)
+
+
+def optional_ops(case):
+    """the ops G' may leave out: every op but the least fixed point R of the ops that must be computed.  R starts from
+    the producer op of every case output class that has exactly one producer op and adds the producer op of every
+    input class of an op in R that has exactly one producer op and is neither a resident weight (a resident of
+    g.extraction whose weight is a case parameter, as Space.residents) nor a case input (D12, NOTES_search.md section
+    20).  The MILP's rows (use[op] <= avail[c], avail[c] <= 1, == 1 for a case output) pull a producer in when a used
+    reader needs it."""
+    res = {c for c, w in case.g.extraction.residents.items() if w in case.params}
+
+    def sole(c):
+        ps = case.alternatives.get(c, ())
+        return ps[0] if len(ps) == 1 and ps[0] in case.ops else None
+    todo, req = [sole(c) for c in case.outputs], set()
+    while todo:
+        op = todo.pop()
+        if op is None or op in req:
+            continue
+        req.add(op)
+        todo += [sole(c) for c in case.g.op_by_name(op).inputs if c not in res and c not in case.inputs]
+    return {op for op in case.ops if op not in req}
 
 
 def option(case, mesh, fam, blocks):
@@ -188,9 +210,7 @@ class Space:
             self.options[op] = prune(rs)
         self.option_seconds = time.time() - t0
         self.placements = {w: list(ks) for w, ks in placements.items()}
-        base = set(computed(case, case.choice))
-        self.optional = {op for op in case.ops if op not in base or any(
-            len(case.alternatives.get(case.class_of[t], ())) > 1 for t in self.g.op_by_name(op).outputs)}
+        self.optional = optional_ops(case)
         self.residents = {c: w for c, w in self.g.extraction.residents.items() if w in case.params}
         self.prod, self.need = self._classes()
         t0 = time.time()

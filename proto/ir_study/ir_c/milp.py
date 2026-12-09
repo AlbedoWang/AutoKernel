@@ -4,9 +4,9 @@ and engine busy sums),
 linear rows only (big-M with a tight M per edge, no indicator); search.py re-ranks its pool by S1.
 
   x[o, r]       binary: op o takes option r; sum_r x = use[o] (1 for an op every G' computes)
-  use, mat      G' as IR-0's optional ops (autokernel/search/milp.py:364-441): per class avail = its used producers +
-                its resident weight (mat) + 1 for a case input or weight, <= 1, == 1 for a case output; an op's input
-                classes available; a resident only with a reader
+  use, mat      G' (autokernel/search/milp.py:364-441; the optional ops: price.optional_ops, D12): per class avail = its
+                used producers + its resident weight (mat) + 1 for a case input or weight, <= 1, == 1 for a case
+                output; an op's input classes available; a resident only with a reader
   z[w, k]       binary: weight w starts at placement k (sum = 1, = mat for a resident)
   need[t, j]    >= every x of a reader option with need class j, <= their sum (milp.py:569-579): readers with one
                 need class share one transfer

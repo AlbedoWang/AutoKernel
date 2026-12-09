@@ -69,10 +69,10 @@ from proto.ir_study.ir_c import space as SP
 from proto.ir_study.common.plan import Box
 from proto.ir_study.ir_c.ir import (LOCAL, TIME, Digit, Family, check_family, instantiate, is_spatial, reads,
                                     relay_digit, timed)
-from proto.ir_study.ir_c.lower import computed, hull
+from proto.ir_study.ir_c.lower import hull
 from proto.ir_study.ir_c.milp import MILP, US
 from proto.ir_study.ir_c.price import (CONTRACT, INPUT, Pair, Space, _Pair, _prod_key, _runs, _since, _topological,
-                                       realizations)
+                                       optional_ops, realizations)
 
 NEED = "need"
 MERGED = "merged"
@@ -655,9 +655,7 @@ class FSpace(Space):
         self.option_seconds = time.time() - t0
         self.placements = placements if placements is not None else {
             w: SP.param_options(self.g, w, mesh) for w in case.params}
-        base = set(computed(case, case.choice))
-        self.optional = {op for op in case.ops if op not in base or any(
-            len(case.alternatives.get(case.class_of[t], ())) > 1 for t in self.g.op_by_name(op).outputs)}
+        self.optional = optional_ops(case)
         self.residents = {c: w for c, w in self.g.extraction.residents.items() if w in case.params}
         self.prod, self.need = self._classes()
         self.pairs = {}
@@ -712,6 +710,7 @@ class FSpace(Space):
             fs.__dict__.update(pickle.load(f))
         fs.case, fs.g, fs.m, fs.tab, fs.blocks = case, case.g, m, tab, Blocks(case, m, tab)
         fs.builders, fs.raw = {}, None
+        fs.optional = optional_ops(case)  # the rule of this code, not the pickle's (D12: no pricing depends on it)
         return fs
 
     def fusable(self, t, i, j):

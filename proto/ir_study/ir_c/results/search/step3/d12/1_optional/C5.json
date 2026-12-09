@@ -1,0 +1,660 @@
+{
+ "case": "C5",
+ "ops": 74,
+ "optional_before": [
+  "einsum9",
+  "N_3fb1271b204036c5",
+  "einsum23",
+  "einsum24",
+  "N_db64eaf7644a665e",
+  "N_719acfa2ea0f2906",
+  "N_9b90b3ac687918d8",
+  "N_9d3dc6430a82ba86",
+  "N_850d20b887b6211a",
+  "N_b7b0b0fe5817b055",
+  "N_515f80c818bb7a5f",
+  "elementwise20",
+  "N_3155c6ccce41c32a",
+  "N_6e0d9bc3f92ae0ac",
+  "N_7194d5081b013916",
+  "N_58f8cc519a6ce433",
+  "N_f3ac7fc419b0bed7",
+  "attention53",
+  "N_ff0c413e3c8cba84",
+  "N_1705ab9181c38fe6",
+  "N_32bde52c5310b992",
+  "N_9d65473e956e3366",
+  "N_d7151de99701f5fb",
+  "einsum54",
+  "N_547caea6fda51f5b"
+ ],
+ "optional_after": [
+  "elementwise0",
+  "elementwise1",
+  "rowwise2",
+  "elementwise3",
+  "elementwise4",
+  "elementwise5",
+  "elementwise6",
+  "elementwise7",
+  "elementwise8",
+  "einsum9",
+  "N_3fb1271b204036c5",
+  "einsum23",
+  "einsum24",
+  "N_db64eaf7644a665e",
+  "N_719acfa2ea0f2906",
+  "N_9b90b3ac687918d8",
+  "N_9d3dc6430a82ba86",
+  "N_850d20b887b6211a",
+  "N_b7b0b0fe5817b055",
+  "N_515f80c818bb7a5f",
+  "elementwise10",
+  "elementwise11",
+  "rowwise12",
+  "elementwise13",
+  "elementwise14",
+  "elementwise15",
+  "elementwise16",
+  "elementwise17",
+  "elementwise18",
+  "einsum19",
+  "elementwise20",
+  "elementwise21",
+  "elementwise34",
+  "elementwise35",
+  "elementwise36",
+  "elementwise37",
+  "elementwise38",
+  "elementwise39",
+  "elementwise40",
+  "N_3155c6ccce41c32a",
+  "elementwise48",
+  "N_6e0d9bc3f92ae0ac",
+  "N_7194d5081b013916",
+  "N_58f8cc519a6ce433",
+  "elementwise25",
+  "elementwise26",
+  "rowwise27",
+  "elementwise28",
+  "elementwise29",
+  "elementwise30",
+  "elementwise31",
+  "elementwise32",
+  "elementwise33",
+  "einsum49",
+  "elementwise50",
+  "elementwise51",
+  "N_f3ac7fc419b0bed7",
+  "elementwise41",
+  "elementwise42",
+  "elementwise43",
+  "elementwise44",
+  "elementwise45",
+  "elementwise46",
+  "elementwise47",
+  "elementwise52",
+  "attention53",
+  "N_ff0c413e3c8cba84",
+  "N_1705ab9181c38fe6",
+  "N_32bde52c5310b992",
+  "N_9d65473e956e3366",
+  "N_d7151de99701f5fb",
+  "einsum54",
+  "N_547caea6fda51f5b"
+ ],
+ "newly_optional": [
+  "elementwise0",
+  "elementwise1",
+  "rowwise2",
+  "elementwise3",
+  "elementwise4",
+  "elementwise5",
+  "elementwise6",
+  "elementwise7",
+  "elementwise8",
+  "elementwise10",
+  "elementwise11",
+  "rowwise12",
+  "elementwise13",
+  "elementwise14",
+  "elementwise15",
+  "elementwise16",
+  "elementwise17",
+  "elementwise18",
+  "einsum19",
+  "elementwise21",
+  "elementwise34",
+  "elementwise35",
+  "elementwise36",
+  "elementwise37",
+  "elementwise38",
+  "elementwise39",
+  "elementwise40",
+  "elementwise48",
+  "elementwise25",
+  "elementwise26",
+  "rowwise27",
+  "elementwise28",
+  "elementwise29",
+  "elementwise30",
+  "elementwise31",
+  "elementwise32",
+  "elementwise33",
+  "einsum49",
+  "elementwise50",
+  "elementwise51",
+  "elementwise41",
+  "elementwise42",
+  "elementwise43",
+  "elementwise44",
+  "elementwise45",
+  "elementwise46",
+  "elementwise47",
+  "elementwise52"
+ ],
+ "newly_required": [],
+ "ops_desc": {
+  "elementwise0": {
+   "kind": "elementwise",
+   "fn": "copy",
+   "inputs": [
+    "X0"
+   ],
+   "outputs": [
+    "elementwise0_E_000001_5084e8df8d"
+   ]
+  },
+  "elementwise1": {
+   "kind": "elementwise",
+   "fn": "mul",
+   "inputs": [
+    "E_000001_5084e8df8d",
+    "E_000001_5084e8df8d"
+   ],
+   "outputs": [
+    "elementwise1_E_000002_4e99927522"
+   ]
+  },
+  "rowwise2": {
+   "kind": "rowwise",
+   "fn": "sum",
+   "inputs": [
+    "E_000002_4e99927522"
+   ],
+   "outputs": [
+    "rowwise2_E_000003_9b9b4e9c14"
+   ]
+  },
+  "elementwise3": {
+   "kind": "elementwise",
+   "fn": "scale",
+   "inputs": [
+    "E_000003_9b9b4e9c14"
+   ],
+   "outputs": [
+    "elementwise3_E_000004_2c04ffc325"
+   ]
+  },
+  "elementwise4": {
+   "kind": "elementwise",
+   "fn": "addc",
+   "inputs": [
+    "E_000004_2c04ffc325"
+   ],
+   "outputs": [
+    "elementwise4_E_000005_f821eb6cc3"
+   ]
+  },
+  "elementwise5": {
+   "kind": "elementwise",
+   "fn": "rsqrt",
+   "inputs": [
+    "E_000005_f821eb6cc3"
+   ],
+   "outputs": [
+    "elementwise5_E_000006_531266ad83"
+   ]
+  },
+  "elementwise6": {
+   "kind": "elementwise",
+   "fn": "mul",
+   "inputs": [
+    "E_000001_5084e8df8d",
+    "E_000006_531266ad83"
+   ],
+   "outputs": [
+    "elementwise6_E_000007_3ddd74e351"
+   ]
+  },
+  "elementwise7": {
+   "kind": "elementwise",
+   "fn": "copy",
+   "inputs": [
+    "E_000007_3ddd74e351"
+   ],
+   "outputs": [
+    "elementwise7_E_000008_d6a19e0b81"
+   ]
+  },
+  "elementwise8": {
+   "kind": "elementwise",
+   "fn": "mul",
+   "inputs": [
+    "E_000008_d6a19e0b81",
+    "layer_input_layernorm_weight"
+   ],
+   "outputs": [
+    "elementwise8_E_000010_ad4ab675ac"
+   ]
+  },
+  "elementwise10": {
+   "kind": "elementwise",
+   "fn": "copy",
+   "inputs": [
+    "E_000012_7f348033bb"
+   ],
+   "outputs": [
+    "elementwise10_E_000013_808ef1f002"
+   ]
+  },
+  "elementwise11": {
+   "kind": "elementwise",
+   "fn": "mul",
+   "inputs": [
+    "E_000013_808ef1f002",
+    "E_000013_808ef1f002"
+   ],
+   "outputs": [
+    "elementwise11_E_000014_25eb3a498c"
+   ]
+  },
+  "rowwise12": {
+   "kind": "rowwise",
+   "fn": "sum",
+   "inputs": [
+    "E_000014_25eb3a498c"
+   ],
+   "outputs": [
+    "rowwise12_E_000015_4ded24d523"
+   ]
+  },
+  "elementwise13": {
+   "kind": "elementwise",
+   "fn": "scale",
+   "inputs": [
+    "E_000015_4ded24d523"
+   ],
+   "outputs": [
+    "elementwise13_E_000016_e9a37489f2"
+   ]
+  },
+  "elementwise14": {
+   "kind": "elementwise",
+   "fn": "addc",
+   "inputs": [
+    "E_000016_e9a37489f2"
+   ],
+   "outputs": [
+    "elementwise14_E_000017_eb8c4334a6"
+   ]
+  },
+  "elementwise15": {
+   "kind": "elementwise",
+   "fn": "rsqrt",
+   "inputs": [
+    "E_000017_eb8c4334a6"
+   ],
+   "outputs": [
+    "elementwise15_E_000018_d98c4a0ef3"
+   ]
+  },
+  "elementwise16": {
+   "kind": "elementwise",
+   "fn": "mul",
+   "inputs": [
+    "E_000013_808ef1f002",
+    "E_000018_d98c4a0ef3"
+   ],
+   "outputs": [
+    "elementwise16_E_000019_7f635aea10"
+   ]
+  },
+  "elementwise17": {
+   "kind": "elementwise",
+   "fn": "copy",
+   "inputs": [
+    "E_000019_7f635aea10"
+   ],
+   "outputs": [
+    "elementwise17_E_000020_e76cb101fc"
+   ]
+  },
+  "elementwise18": {
+   "kind": "elementwise",
+   "fn": "mul",
+   "inputs": [
+    "E_000020_e76cb101fc",
+    "layer_self_attn_q_a_layernorm_weight"
+   ],
+   "outputs": [
+    "elementwise18_E_000022_dc899db26a"
+   ]
+  },
+  "einsum19": {
+   "kind": "einsum",
+   "fn": "",
+   "inputs": [
+    "E_000022_dc899db26a",
+    "layer_self_attn_q_b_proj_weight"
+   ],
+   "outputs": [
+    "einsum19_E_000024_6c296f5296"
+   ]
+  },
+  "elementwise21": {
+   "kind": "elementwise",
+   "fn": "expr",
+   "inputs": [
+    "E_000024_6c296f5296"
+   ],
+   "outputs": [
+    "elementwise21_E_000028_9e5ed979af"
+   ]
+  },
+  "elementwise34": {
+   "kind": "elementwise",
+   "fn": "mul",
+   "inputs": [
+    "E_000028_9e5ed979af",
+    "cos"
+   ],
+   "outputs": [
+    "elementwise34_E_000044_ba3efa3c8f"
+   ]
+  },
+  "elementwise35": {
+   "kind": "elementwise",
+   "fn": "expr",
+   "inputs": [
+    "E_000028_9e5ed979af"
+   ],
+   "outputs": [
+    "elementwise35_E_000045_29e47a0a56"
+   ]
+  },
+  "elementwise36": {
+   "kind": "elementwise",
+   "fn": "expr",
+   "inputs": [
+    "E_000028_9e5ed979af"
+   ],
+   "outputs": [
+    "elementwise36_E_000046_39a5e763dd"
+   ]
+  },
+  "elementwise37": {
+   "kind": "elementwise",
+   "fn": "neg",
+   "inputs": [
+    "E_000046_39a5e763dd"
+   ],
+   "outputs": [
+    "elementwise37_E_000047_2d983cdccc"
+   ]
+  },
+  "elementwise38": {
+   "kind": "elementwise",
+   "fn": "concat",
+   "inputs": [
+    "E_000047_2d983cdccc",
+    "E_000045_29e47a0a56"
+   ],
+   "outputs": [
+    "elementwise38_E_000048_ed9eb19282"
+   ]
+  },
+  "elementwise39": {
+   "kind": "elementwise",
+   "fn": "mul",
+   "inputs": [
+    "E_000048_ed9eb19282",
+    "sin"
+   ],
+   "outputs": [
+    "elementwise39_E_000050_39d35859e2"
+   ]
+  },
+  "elementwise40": {
+   "kind": "elementwise",
+   "fn": "add",
+   "inputs": [
+    "E_000044_ba3efa3c8f",
+    "E_000050_39d35859e2"
+   ],
+   "outputs": [
+    "elementwise40_E_000051_a48aefb0b9"
+   ]
+  },
+  "elementwise48": {
+   "kind": "elementwise",
+   "fn": "concat",
+   "inputs": [
+    "E_000026_c184d2d148",
+    "E_000051_a48aefb0b9"
+   ],
+   "outputs": [
+    "elementwise48_E_000059_d81360caf2"
+   ]
+  },
+  "elementwise25": {
+   "kind": "elementwise",
+   "fn": "copy",
+   "inputs": [
+    "E_000030_8815b926f2"
+   ],
+   "outputs": [
+    "elementwise25_E_000033_a612ba2537"
+   ]
+  },
+  "elementwise26": {
+   "kind": "elementwise",
+   "fn": "mul",
+   "inputs": [
+    "E_000033_a612ba2537",
+    "E_000033_a612ba2537"
+   ],
+   "outputs": [
+    "elementwise26_E_000034_e23eceae13"
+   ]
+  },
+  "rowwise27": {
+   "kind": "rowwise",
+   "fn": "sum",
+   "inputs": [
+    "E_000034_e23eceae13"
+   ],
+   "outputs": [
+    "rowwise27_E_000035_dd5d8b0b55"
+   ]
+  },
+  "elementwise28": {
+   "kind": "elementwise",
+   "fn": "scale",
+   "inputs": [
+    "E_000035_dd5d8b0b55"
+   ],
+   "outputs": [
+    "elementwise28_E_000036_217b7d8335"
+   ]
+  },
+  "elementwise29": {
+   "kind": "elementwise",
+   "fn": "addc",
+   "inputs": [
+    "E_000036_217b7d8335"
+   ],
+   "outputs": [
+    "elementwise29_E_000037_951a763f82"
+   ]
+  },
+  "elementwise30": {
+   "kind": "elementwise",
+   "fn": "rsqrt",
+   "inputs": [
+    "E_000037_951a763f82"
+   ],
+   "outputs": [
+    "elementwise30_E_000038_0da386a7a6"
+   ]
+  },
+  "elementwise31": {
+   "kind": "elementwise",
+   "fn": "mul",
+   "inputs": [
+    "E_000033_a612ba2537",
+    "E_000038_0da386a7a6"
+   ],
+   "outputs": [
+    "elementwise31_E_000039_9468b22aa1"
+   ]
+  },
+  "elementwise32": {
+   "kind": "elementwise",
+   "fn": "copy",
+   "inputs": [
+    "E_000039_9468b22aa1"
+   ],
+   "outputs": [
+    "elementwise32_E_000040_0cfbcca5e7"
+   ]
+  },
+  "elementwise33": {
+   "kind": "elementwise",
+   "fn": "mul",
+   "inputs": [
+    "E_000040_0cfbcca5e7",
+    "layer_self_attn_kv_a_layernorm_weight"
+   ],
+   "outputs": [
+    "elementwise33_E_000042_2a632d494e"
+   ]
+  },
+  "einsum49": {
+   "kind": "einsum",
+   "fn": "",
+   "inputs": [
+    "E_000042_2a632d494e",
+    "layer_self_attn_kv_b_proj_weight"
+   ],
+   "outputs": [
+    "einsum49_E_000061_b5c6d00eb3"
+   ]
+  },
+  "elementwise50": {
+   "kind": "elementwise",
+   "fn": "restrict",
+   "inputs": [
+    "E_000061_b5c6d00eb3"
+   ],
+   "outputs": [
+    "elementwise50_E_000063_156c85af5e"
+   ]
+  },
+  "elementwise51": {
+   "kind": "elementwise",
+   "fn": "restrict",
+   "inputs": [
+    "E_000061_b5c6d00eb3"
+   ],
+   "outputs": [
+    "elementwise51_E_000065_9405ddcacb"
+   ]
+  },
+  "elementwise41": {
+   "kind": "elementwise",
+   "fn": "mul",
+   "inputs": [
+    "E_000032_765fc39181",
+    "cos"
+   ],
+   "outputs": [
+    "elementwise41_E_000052_d698aca87d"
+   ]
+  },
+  "elementwise42": {
+   "kind": "elementwise",
+   "fn": "expr",
+   "inputs": [
+    "E_000032_765fc39181"
+   ],
+   "outputs": [
+    "elementwise42_E_000053_e1083ffa98"
+   ]
+  },
+  "elementwise43": {
+   "kind": "elementwise",
+   "fn": "expr",
+   "inputs": [
+    "E_000032_765fc39181"
+   ],
+   "outputs": [
+    "elementwise43_E_000054_671b83a7fa"
+   ]
+  },
+  "elementwise44": {
+   "kind": "elementwise",
+   "fn": "neg",
+   "inputs": [
+    "E_000054_671b83a7fa"
+   ],
+   "outputs": [
+    "elementwise44_E_000055_05823cdf82"
+   ]
+  },
+  "elementwise45": {
+   "kind": "elementwise",
+   "fn": "concat",
+   "inputs": [
+    "E_000055_05823cdf82",
+    "E_000053_e1083ffa98"
+   ],
+   "outputs": [
+    "elementwise45_E_000056_802b55bb8e"
+   ]
+  },
+  "elementwise46": {
+   "kind": "elementwise",
+   "fn": "mul",
+   "inputs": [
+    "E_000056_802b55bb8e",
+    "sin"
+   ],
+   "outputs": [
+    "elementwise46_E_000057_bc1460d9dc"
+   ]
+  },
+  "elementwise47": {
+   "kind": "elementwise",
+   "fn": "add",
+   "inputs": [
+    "E_000052_d698aca87d",
+    "E_000057_bc1460d9dc"
+   ],
+   "outputs": [
+    "elementwise47_E_000058_c2e7c2005a"
+   ]
+  },
+  "elementwise52": {
+   "kind": "elementwise",
+   "fn": "concat",
+   "inputs": [
+    "E_000063_156c85af5e",
+    "E_000058_c2e7c2005a"
+   ],
+   "outputs": [
+    "elementwise52_E_000066_a7cb353c49"
+   ]
+  }
+ }
+}
