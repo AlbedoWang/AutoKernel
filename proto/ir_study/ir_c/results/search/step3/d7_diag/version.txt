@@ -1,0 +1,24 @@
+date: 2026-12-09T04:04:05Z
+git rev-parse HEAD: db5ee35acbe66947fac95c7aa8324fd7a8f8e894
+branch: prototype/ir-c-search
+this task's changes vs HEAD: new proto/ir_study/ir_c/results/search/step3/d7_diag.py (full text in code.diff); no tracked file changed by this task
+other uncommitted changes in the worktree (the parallel H100 agent's; synced, not read by this run):
+ M proto/ir_study/h100_anchor/execute.py
+ M proto/ir_study/ir_c/results/search/h100_calib/version.txt
+?? proto/ir_study/ir_c/results/search/h100_calib/i_diag/
+pricing inputs since the D6 run (a592321..HEAD): autokernel/data/tables/h100/leaf_measured.jsonl +32 rows (C5 non-regional attention); cost.py and ir_c/*.py unchanged
+sha256 (local):
+b80de2f9c765ea066113881ef16edbdb04ac58809e6475b17b9d8689915b7168  proto/ir_study/ir_c/results/search/step3/d7_diag.py
+e1f568803016ca4f6cf576b16d203964972c072993c9848c9d55302fabd70978  proto/ir_study/ir_c/results/search/step3/d5_diag.py
+3b416861f7218925ef045749ec76da278afe4b133cda6cc87ea06a3c86bdd959  proto/ir_study/ir_c/results/search/step3/d2_build.py
+07cffe7232de58d46c74498ae8d24df98b696bd4775d6de47d1c64043e9091e6  proto/ir_study/ir_c/factored.py
+7ebac6263a6f4458459c99fcaabce8fd937dca8a33980b7911582d2b44d364f9  proto/ir_study/ir_c/milp.py
+2b2d80d32336bbf5b0b1986af6e27379f5a800a0c0c0c05009679e70c0bd900f  proto/ir_study/ir_c/price.py
+7add9a2c08e6753973f662aaf260f5d3edeb4f9e54f40621badedbd8a9a13f85  proto/ir_study/ir_c/lower.py
+05cd4f2c7a32bc11f8a17c634793d14dbe9d5bb0c8bad2243d51ac658a05da6f  proto/ir_study/common/cost.py
+33835ac4f26bc55de0bf9b14e705262c75f248c037530b9e5ab41c2076d2e8e3  autokernel/data/tables/h100/attention_decode.jsonl
+62fe7425d3a6d276c4c099c1c1812b49f26b682b7f897a4f5eb96d1f1b89d767  autokernel/data/tables/h100/copy.jsonl
+7e91b1243767869e956117a5d5a100cc143b6ae07ca3cc921f25d724cd4a94ec  autokernel/data/tables/h100/leaf_measured.jsonl
+72632fa222cd44e1ba77535434aa545ac9f75ee48ce199005d12189033c59248  autokernel/data/tables/h100/leaf_tables.jsonl
+15922def18fb61e8218edfffaabeaedb60540d1499c8f9b78aa371dddf99f8d1  autokernel/data/tables/h100/peer_ce_2d.jsonl
+note: the first run (first_run/) used d7_diag.py without the pair internals (latest, after_last / after_first at d*, busy); otherwise the same

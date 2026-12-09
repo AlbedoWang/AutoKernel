@@ -2781,3 +2781,121 @@ a592321 + that change (`plans/d6_plans.log`, `plans/version_o.txt`; the first ru
 - Code version: HEAD 317c844 plus `d6/code.diff` (`d6/version.txt`: the diff stat and sha256 of every file the runs
   read; each log's header has the sha256 as found on pro6000, equal to the local ones).  Results on pro6000:
   `~/aksolve/ir-c-search/step3/final/d6/` (copied here), the pickle `~/aksolve/ir-c-search/step3/d6/space_C2_8.pkl`.
+
+## 15. D7 (diagnosis only): where the MILP optimum o gains on ulysses (`step3/d7_diag/`)
+
+The question (user, via the coordinator): the D6 MILP orders o (signature f092c56412) below the ulysses start
+(cf4257abb0), 2.427 vs 2.445 ms, while S1 (fused: 3.148 vs 2.807 ms) and the H100 (unfused: o 3.975 vs d 3.655 ms,
+`h100_calib/realization_retime/summary13.log`) order ulysses first.  Nothing in rules, rows or S1 changed.
+
+Method (`d7_diag.py`, on db5ee35 + that script; `d7_diag.log`, `d7_diag.json`; the first run without the pair
+internals in `first_run/`, every S / F and T identical): both programs as the D6 solves wrote them (fused), lowered and
+priced by S1; their x fixed in the D6 factored MILP (the d6 pickle) as `d5_diag.py` fixes it (weight starts, residents,
+fused edges; MIPGap 0), then every binary fixed at its value, T bounded by its optimum and sum(S + F) minimized (one
+canonical earliest schedule, T unchanged).  The MILP's chain is walked back from the op ending at T along tight rows
+(slack < 1e-4 us); S1's waits on its critical device d* (device 0 for both) are split exactly as
+`cost._Run.report` blames them, each chain node classed as the launch's own transfer, a transfer it queued behind on
+a copy-engine queue (the receiver's "copy" or a source's "copy_src"), or another device.  Both T reproduce the D6
+search (2445.4 / 2426.9 us) and both S1 the D6 re-rank (2806.9 / 3147.8 us).
+
+### 15.1 Components (us)
+
+| | ulysses | o |
+|---|---|---|
+| MILP T | 2445.4 | 2426.9 |
+| MILP per device (all 8 equal): options busy - fusion savings = compute engine | 2735.1 - 315.5 = 2419.6 (slack to T 25.8) | 2744.0 - 317.1 = 2426.9 (**tight**: T = the compute engine) |
+| MILP pair compute-stream terms (folds / NCCL), merge, realization binaries | 0, 0, none selected | 0, 0, none selected |
+| MILP copy / copy_src engines per device | 752.7 / 752.7 | 887.0 / 887.0 |
+| MILP CE prefix / interval rows tight (of 4,704) | 24 | 32 (incl. `ceprefix[elementwise8,d]` = 30.6 on every d) |
+| MILP lags on its chain (block rows) | 8.2 (K into attention) + 17.5 (attention output into O proj) = 25.7 | 17.5 + 17.5 = 35.0 |
+| S1 makespan | 2806.9 | 3147.8 |
+| S1 on d*: compute / merge / NCCL / CE busy / launches | 2420.5 / 0 / 0 / 752.7 / 9 | 2422.7 / 0 / 0 / 887.0 / 12 |
+| S1 idle = wait comm / wait devices | 386.5 = 386.5 / 0 | 725.0 = 725.0 / 0 |
+
+S1's compute on d* and the MILP's compute engine agree within 1-5 us for both; the S1 - MILP gap (ulysses 361.5, o
+720.9 us) is S1's waiting (386.5, 725.0) less the lags the MILP's chain charges (25.7, 35.0), plus o's 30.8 us of
+pipe-overlapped compute (§15.5).
+
+### 15.2 Structure: o against ulysses
+
+Same weight starts (input RMSNorm e/8, q / k / v KV heads/8, o e/8), same kernels and merges, no reducing pair, no
+route.  Different families: the RMSNorm chain (elementwise0-8 with rowwise2, one fused group) sequence/8 plus
+sequence/2 in t0 (two time steps); the Q projection (einsum9) plus KV heads/2 in t0; the attention (attention26) query
+heads/4 x KV heads/2 on the mesh instead of KV heads/8; the O projection (einsum27) plus e/2 in t0.  Everything else
+(K / V projections, both RoPE chains, the residual add) is ulysses's.
+
+### 15.3 The MILP's chain and S1's, op by op (us)
+
+MILP tight chain (both): F[elementwise28] <- dur <- block[E_000036] <- F[einsum27] <- dur <- block[E_000033] (17.5) <-
+F[attention26] <- dur <- block[E_000032] (ulysses 8.2, o 17.5) <- F[elementwise25] <- the RoPE groups (block / stream
+rows, gap 0) <- F[einsum11] <- einsum10 <- einsum9 (stream rows) <- block[E_000010] <- F[elementwise8].  ulysses:
+elementwise0 ... elementwise8 back to back by block rows (F[elementwise8] = 45.3, their spans one after another).  o: the
+RMSNorm chain held by pipe rows (`pipe[...]` = 1: S_c >= S_p + task(p, 0) + last / n), all nine ops start at 0-4.4 and
+F[elementwise8] = 30.6 is held by `ceprefix[elementwise8, d]`: the input RMSNorm weight's CE into every device.
+
+| op | MILP S / F, ulysses | MILP S / F, o | S1 d* first start / last end, ulysses | o | S1 wait before it (own / queued), ulysses | o |
+|---|---|---|---|---|---|---|
+| RMSNorm group (elementwise0-8) | 0 / 45.3 | 0 / 30.6 | 30.6 / 76.8 (busy 46.1, 1 launch) | 30.6 / 92.1 (busy 61.4, 2 launches) | 30.6 (4.4 / 26.2) | 30.6 (4.4 / 26.2) |
+| einsum9 (Q proj) | 45.3 / 222.2 | 30.6 / 202.2 | 154.3 / 331.1 | 92.1 / 602.9 (2 launches) | 77.5 (17.7 / 59.9) | **202.6** (17.7 / 185.0) |
+| einsum10 / einsum11 (K / V proj) | 222.2 / 311.6 | 202.2 / 291.6 | 331.1 / 420.6 | 212.0 / 314.5 | 0 / 0 | **34.2 / 13.0** |
+| RoPE groups (elementwise12-25) | 311.6 / 398.4 | 291.6 / 378.4 | busy 62.3 + 24.6 | busy 62.3 + 24.6 | 0 | 0 |
+| attention26 | 406.7 / 2214.3 | 395.9 / 2201.1 | 663.1 / 2470.8 | 1011.7 / 2816.9 | 155.8 (8.2 / 147.5) | **322.0** (17.5 / 304.5) |
+| einsum27 (O proj) | 2231.8 / 2408.7 | 2218.7 / 2390.2 | 2593.4 / 2770.2 | 2939.5 / 3111.1 | 122.6 (17.5 / 105.1) | 122.6 (17.5 / 105.1) |
+| elementwise28 | 2408.7 / 2445.4 | 2390.2 / 2426.9 | 2770.2 / 2806.9 | 3111.1 / 3147.8 | 0 | 0 |
+
+Where o gains in the MILP (-18.5 us): the RMSNorm chain ends 14.7 earlier (pipe overlap, capped by the weight's CE
+prefix), the Q and O projections split in two time steps are 5.2 shorter each (S1 has the same -5.2: 171.6 vs 176.8 busy),
+the attention 2.5 shorter (S1 the same); against it the K block lag is 9.3 longer (17.5 vs 8.2).
+
+### 15.4 The edges where S1's wait exceeds the MILP's lag (us)
+
+Per edge: S1 wait on d* (own transfer / queued, with the queue), the MILP's idle before the consumer and the lag its
+holding row charges, the selected pair's lags (blocking = min over reader devices of max over Pair.latest; the same
+at d*; tail), its CE busy into d*.  For every on-path pair the lag is the same at every reader (per-reader min = max =
+the blocking lag) and equals ONE piece's copy, while the busy into d* is 7 pieces: `factored._read` (price.py
+`_longest`) measures after_last as the longest sum of durations along a dependence path from the producer's last
+task, which leaves out the copy-engine queues (the receiver's `copy` and the sources' `copy_src`) that serialize the
+7 incoming pieces; the CE interval rows count the busy but let it end by the F of the latest reader (milp.py module
+docstring, "CE intervals"), so under the 1.8 ms attention or a GEMM it binds nowhere.
+
+o (top five by S1 wait - MILP lag):
+
+| edge | S1 wait (own / queued: queue) | MILP idle before c / row / lag charged | pair: blocking, at d*, tail, CE busy into d* | class |
+|---|---|---|---|---|
+| Q E_000025 (elementwise18), K E_000032 (elementwise25), V E_000016 -> attention26 | 322.0 (17.5 / 304.5: E_000025 copy_src 7 105.1; E_000032 copy 7 87.6, copy 6 17.5, copy_src 5 17.5; E_000016 copy 7 76.8) | 17.5 / block[E_000032, attention26] / 17.5 (S_c - F_p of Q 42.1) | 17.5, 17.5, 17.5, 122.6 (Q) | CE FIFO queueing |
+| q_proj weight -> einsum9 | 202.6 (17.7 / 185.0: q weight copy_src 7 70.7, copy 4 35.3; o_proj weight in front: copy_src 3 53.0, copy 4 17.7, copy 7 8.3) | 0 / block[E_000010, einsum9] (the weight row, lag 17.7, not tight) | 17.7, 17.7, 17.7, 123.7 | CE FIFO queueing (the O projection's weight gather queued in front of the Q weight's second half) |
+| attention output E_000033 -> einsum27 | 122.6 (17.5 / 105.1: copy_src 7) | 17.5 / block[E_000033, einsum27] / 17.5 | 17.5, 17.5, 17.5, 122.6 | CE FIFO queueing (same as ulysses) |
+| k_proj weight -> einsum10 | 34.2 (8.2 / 25.9: copy_src 7) | 0 / stream rows | 8.2, 8.2, 8.2, 57.7 | CE FIFO queueing |
+| input RMSNorm weight -> the RMSNorm group | 30.6 (4.4 / 26.2: copy_src 7) | chain end held by ceprefix[elementwise8] = 30.6; elementwise8's weight row lag 4.4 | - | other: S1 launches the fused group once its last input (the weight, read by elementwise8) is there; the MILP's op-level rows let elementwise0-7 run before it.  Plus the pipe overlap: the group's 61.4 us of S1 compute (two launches) overlaps the 30.6 us CE in the MILP |
+
+(v_proj weight -> einsum11: 13.0 vs 0, CE FIFO, copy_src 7 4.8.)
+
+ulysses:
+
+| edge | S1 wait (own / queued) | MILP idle / lag | pair: blocking, at d*, tail, CE busy into d* | class |
+|---|---|---|---|---|
+| K E_000032, Q E_000025 -> attention26 | 155.8 (8.2 / 147.5: E_000025 copy 7 63.0, copy 6 17.5, copy_src 5 17.5; E_000032 copy_src 7 49.5) | 8.2 / block[E_000032, attention26] | 8.2, 8.2, 8.2, 57.7 | CE FIFO queueing |
+| E_000033 -> einsum27 | 122.6 (17.5 / 105.1: copy_src 7) | 17.5 | 17.5, 17.5, 17.5, 122.6 | CE FIFO queueing |
+| q_proj weight -> einsum9 | 77.5 (17.7 / 59.9: copy_src 7) | 0 (weight row lag 17.7 not tight) | 17.7, 17.7, 17.7, 123.7 | CE FIFO queueing |
+| input RMSNorm weight -> the RMSNorm group | 30.6 (4.4 / 26.2: copy_src 7) | 0 (ceprefix 30.6 < F[elementwise8] 45.3, not tight) | - | other (fused-group launch) + CE FIFO |
+
+No min-over-reader-devices case here: every on-path pair has the same lag at every reader (both programs are
+balanced and symmetric).  No pipe row is used on an attention or GEMM edge; the pipe rows act only in o's RMSNorm chain.
+
+### 15.5 The asymmetry that flips the order
+
+S1 - MILP: o 720.9, ulysses 361.5 us; difference 359.4 = (S1 wait - MILP lags on the chain) o 725.0 - 35.0 = 690.0
+against ulysses 386.5 - 25.7 = 360.8 (+329.2) plus the RMSNorm group's compute the pipe rows overlap, o 61.4 - 30.6 =
+30.8 against ulysses 46.1 - 45.3 = 0.8 (+30.0); the rest, 0.2, is rounding.  The +329.2 of CE queueing o has and
+ulysses has not: attention inputs +156.9 (o's query heads/4 x KV heads/2 attention moves Q, K and V into every device
+after the RoPE chains: 887.0 vs 752.7 us CE busy per device), the Q weight +125.1 (o's Q projection in two time steps
+waits a second time, behind the O-projection weight's gather), the K / V weights +34.2 / +13.0; the O projection's
+input (105.1) and the RMSNorm weight (26.2 queued) are the same in both.  All of it is CE FIFO queueing that the
+pair lags (one piece, dependence path only) do not hold before S_c and the CE interval rows let end by the reader's F.
+In the MILP o's changes buy -18.5 us (14.7 of it the pipe overlap of a fused group S1 runs as two serial launches),
+which is far below the 330 us of queueing they add in S1.
+
+Unfused (the H100 plans): S1 d 3.027 (compute 2.735, wait comm 0.292, CE 0.753, 29 launches), o 3.167 (2.744, 0.423,
+0.887, 40) (`d6/plans/d6_plans.log`); unfusing adds compute (no fusion savings, more launches) that hides part of
+o's queueing (wait 0.725 -> 0.423 ms) but not the order; measured 3.655 vs 3.975 ms.  The MILP's numbers are for the
+fused programs only (its T for the unfused ones was not computed).
