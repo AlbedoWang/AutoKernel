@@ -3039,3 +3039,65 @@ einsum9's waits out, and einsum10 / 11 fitted under them).  Not changed (outside
 
 No C2 search.  The full D6 space was not re-priced (16.3: ~5 min estimated).  The stream-row interleaving issue of
 16.5 (asynctp) is open.
+
+## 17. D9, step 1: premise check of the multi-slot stream gate -- the premise does not hold (stopped; `step3/d9/`)
+
+The user's rule for the asynctp T3 failures (§16.5): for adjacent stream ops (a, b) without a data edge, replace the
+strict S_b >= F_a + inflow by two rows relaxed by M multi[a] and M multi[b] (multi[o] = sum of x[o, r] over options
+with slots > 1), on the premise that the lowering interleaves two independent adjacent ops only if both have several
+slots.  Checked before implementing, as asked (on d3e7fdd; nothing changed in the code).
+
+`d9_premise.py` (`premise.log`, `premise.json`): 66 programs -- the 32 of T3 (the four fused ones fused as T3 fuses
+them), the 25 expert starts as D6 priced them, the 9 D6 pool programs (o among them) --, lowered and priced by S1.  For
+every pair of ops adjacent in case.ops order among the ops a plan computes, with no class a writes among b's inputs, on
+every device's S1 compute stream: interleave = a launch of b (holding no task of a) runs before a launch of a (holding
+no task of b), reorder = b's first launch runs before a's first; launches holding tasks of both (one fused kernel) are
+counted apart.  multi[o]: o has more than one compute task on some device.
+
+| multi[a], multi[b] | pairs | interleave | reorder | one fused launch |
+|---|---|---|---|---|
+| 0, 0 | 424 | **27** | **27** | 136 |
+| 0, 1 | 15 | **6** | **6** | 0 |
+| 1, 0 | 28 | **21** | **6** | 0 |
+| 1, 1 | 55 | 37 | 2 | 16 |
+
+So interleaving and reordering also happen with a single-slot op, and with two:
+- (0, 0): the unfused Q and K RoPE chains (elementwise12-18 and 19-25) interleave step by step: in 21 T3 programs and 4
+  pool plans elementwise19 (K chain) starts before elementwise18 (end of the Q chain) on all 8 devices, e.g. T3 ulysses
+  558.6 vs 666.3 us; ring_merged_qkv likewise for elementwise18 -> N_f6d55425964ea5b1, elementwise25 ->
+  N_9f24386e6a30e8ca.  Under the user's rule both rows stay strict there.
+- (1, 0): a single-slot op between the slots of the one before it, the coordinator's example: o's einsum10 (one slot)
+  starts at 212.0 us, inside its 2-slot einsum9 (last launch ends at 602.9); also every D6 pool plan with a 2-slot Q
+  projection, head_chunked_ulysses (expert and T3), random programs (`premise.log`).
+- (0, 1): random programs, e.g. seed 1 einsum9 -> einsum10, 5342.2 vs 5749.2 us.
+
+`d9_premise_dag.py` (`premise_dag.log`): every one of the 522 pairs is independent (b does not depend on a through any
+chain of data edges); the 10 such adjacent pairs of C2 are (einsum9, einsum10), (einsum10, einsum11), (einsum11,
+elementwise12), (elementwise12, elementwise13), (elementwise13, elementwise14), (elementwise18, elementwise19),
+(elementwise19, elementwise20), (elementwise20, elementwise21), (elementwise18, N_f6d55425964ea5b1), (elementwise25,
+N_9f24386e6a30e8ca).  Why (lower.py:203-207, Builder.earliest): a task is placed at max(barrier floor, the op's previous
+block + 1, the step its inputs are present), and S1 runs each stream in (step, plan position) order; an independent
+op's steps come from its own inputs, so its place against its case.ops neighbour depends on depths, slots and moves,
+not on case.ops.  For a dependent pair the step rule does order them: b's first task after a's first, and after a's
+last when a has one slot (the block rows already say so).
+
+The same reordering also undercuts the other rows that read case.ops as the stream order: `smono` (S_b >= S_a; the 27
++ 6 + 6 + 2 reorders) and the CE prefix / interval rows of D4 and D8 (a reader at an earlier position is assumed to
+start before k; S1 runs the K RoPE chain before the Q chain's last ops).
+
+**Proposal (not implemented; for the user's decision), 0 new variables: order rows only along data dependence.**
+1. Stream rows (S_b >= F_a + inflow - M overlap, F_b >= S_a + dur_a + dur_b + inflow) and `smono` only for adjacent pairs
+   with a data edge; for the independent pairs above, none (their order is the lowering's, option-dependent).
+2. Compute capacity without an order: window rows per pair j < k with k a data descendant of j and per device d,
+   S_k - F_j >= sum of dur(o, d) over the ops o with j < o < k in the dependence order (all of them run on d after j's
+   last task and before k's first), relaxed by M (multi[j] + sum of multi[o] over the window), since a pipelined slot
+   can run before F_j or after S_k.  At most 528 rows on C2, terms linear in x.
+3. The CE rows of D4 / D8 indexed by the dependence order: "reader position <= k" becomes "the reader is k or an
+   ancestor of k", "producer position >= j" becomes "the producer is j or a descendant of j", rows only for j an
+   ancestor of k.
+Exact alternative (not recommended): an integer step variable per op (first step; last = first + slots - 1, + a step
+per move) and one order binary per independent adjacent pair (10 on C2) gating the S / F rows -- exact for the step
+rule but adds binaries and needs the moves (y) in the steps.
+Before implementing either, I would check it the way this section did, rows against schedules: map each of the 66 S1
+schedules to S / F (earliest start, latest end per op) and evaluate every order-related row (stream, smono, CE F / S
+rows, the window rows) for violations, old against proposed; then T3, c_experts, ulysses vs o, the sandbox Spearman.
