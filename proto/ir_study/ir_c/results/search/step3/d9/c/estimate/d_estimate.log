@@ -1,0 +1,243 @@
+date: 2026-12-09T06:51:33+00:00
+host: yuke-team
+dir: /home/kaijian/aksolve/ir-c-search/step3/source
+python: Python 3.11.14
+gurobipy: (13, 0, 3)
+worktree: HEAD aa7ebb4 (prototype/ir-c-search); dir source = + the DAG rows, dir base_aa7ebb4 = HEAD (d9/version.txt)
+sha256:
+02cd260eb20e4210c828f87c02439131326373453403b615c4e481655e260d06  proto/ir_study/ir_c/count.py
+f00600b6331701decbd719b192f32c81cb867cfe38e380db24bbde4429346a25  proto/ir_study/ir_c/experts.py
+b45ba872c56351782573cc76ecd29e6fbc6c3dd7850f3645c7bbafe5ed93ea7b  proto/ir_study/ir_c/factored.py
+2a7150090364900d79f57d1c019b730d2c37070c2058109f3d378cc4c40cc92f  proto/ir_study/ir_c/ir.py
+7add9a2c08e6753973f662aaf260f5d3edeb4f9e54f40621badedbd8a9a13f85  proto/ir_study/ir_c/lower.py
+7c1e21b18d75f564a92e80994e76f04a4844464cc965a8053858dfdafaee527f  proto/ir_study/ir_c/milp.py
+6081458d54149311fb874aa8248994b1afd95ab9ec6a8debd5625001478c64ed  proto/ir_study/ir_c/price.py
+867b7983a2369472d1e89fcef52e10fe1f737d51ef2764e728a3f847e9c3c3ef  proto/ir_study/ir_c/programs.py
+42a28e4bc826af2de54ec7486d64d1aba712b176c6a31122fd56c91e1138bc24  proto/ir_study/ir_c/search.py
+840110ab0c5a46b3c1a5950ed9e9efccdef896d1d57979a99582544a7c65e910  proto/ir_study/ir_c/space.py
+5f595cbbc2620a89bf8d1ebae7a6c8febdb8a9f9922a197331f55d03d1c2ac2d  proto/ir_study/ir_c/test_egraph_v2.py
+7ead5f0fcb865ea35504ba6694d3c879680f9aebc56c955bf184869b3acc834b  proto/ir_study/ir_c/test_ir_c.py
+4f9665d712ae7d79f8d7d77d16044a68a8e5755e02fa3cddd3c3876e17a28c1d  proto/ir_study/ir_c/test_search.py
+046d16bffb2ccf01658d28340eb2cbdfb9bc4ddd16f8c8141530cb4ece68d3ab  proto/ir_study/ir_c/results/search/step3/a_rank.py
+dd58994282148e73bbea2348dfa8dd5a7a425c3946e0c7da64881b8e334cb791  proto/ir_study/ir_c/results/search/step3/b_baseline.py
+36624956dc782235f6494bd4f34e7cf5bc27014fd7b59e102f66f2b6b4ca8b11  proto/ir_study/ir_c/results/search/step3/c_diagnose.py
+d712f46fe67a753b45d8feb8f2c4f412bbffa9df21b640fcb1d9aebb55770a61  proto/ir_study/ir_c/results/search/step3/c_experts.py
+3b416861f7218925ef045749ec76da278afe4b133cda6cc87ea06a3c86bdd959  proto/ir_study/ir_c/results/search/step3/d2_build.py
+17637556d2954012fbbd6755683fa9612f146c43d0ccac7c403406458a4c0e0c  proto/ir_study/ir_c/results/search/step3/d2_identity.py
+69c9a5beb91bc32101b38d5350c39f124a6ee492202a9051e1535a13c35de4f9  proto/ir_study/ir_c/results/search/step3/d2_price.py
+f5a59a7450d7f15f617bef2240827d5caa549a1d2a5f39c06917a0f798691d48  proto/ir_study/ir_c/results/search/step3/d3_solve.py
+0157a9ff8a7080af1f3ac5626b92e65a0956732d497b24f1630ff24c266e19ba  proto/ir_study/ir_c/results/search/step3/d4_solve.py
+e1f568803016ca4f6cf576b16d203964972c072993c9848c9d55302fabd70978  proto/ir_study/ir_c/results/search/step3/d5_diag.py
+c2aefff7085f7abfbe6d9ee50d1189ed5efc81a6f1eefb6b18f009a396321cbb  proto/ir_study/ir_c/results/search/step3/d6_plans.py
+b80de2f9c765ea066113881ef16edbdb04ac58809e6475b17b9d8689915b7168  proto/ir_study/ir_c/results/search/step3/d7_diag.py
+2f05bdc4d3946ec6a93cbbf248babedad7ee412a7fe9fa81abdaa87cd69c4f64  proto/ir_study/ir_c/results/search/step3/d8_above.py
+162f16d5f84e8e44449bb9d3979cc2f5d787cadf81447eca4616d2721ea1de03  proto/ir_study/ir_c/results/search/step3/d8_fixed.py
+a385eee33ac22d6bfbee363596474427722daf0932a05e93b837262fa21f4bf4  proto/ir_study/ir_c/results/search/step3/d8_reprice.py
+6b00169ad69d4282a44cd4d822fcc6280aa91d1691aeb9474e2a8644f23f2be2  proto/ir_study/ir_c/results/search/step3/d9_dagc_diag.py
+1ddca5b43a3aba256cb34da0c4d017a4c626f4fc2e61c608b0fbbd43e98570f3  proto/ir_study/ir_c/results/search/step3/d9_premise_dag.py
+b0432dc34a6fc5939a5e363b39986b8587ac4eb93b1b06b7f65246d9a2597a0b  proto/ir_study/ir_c/results/search/step3/d9_premise.py
+5b5c17f81a3901eb5a936bba7552eb116df5bdf7d8d3783b45fcdbb7d13d3df3  proto/ir_study/ir_c/results/search/step3/d9_rows.py
+42ec692e546a1216a09800bf3f4021620873f6c6a9ef0f801eee498c0e22cb94  proto/ir_study/ir_c/results/search/step3/d_estimate.py
+05cd4f2c7a32bc11f8a17c634793d14dbe9d5bb0c8bad2243d51ac658a05da6f  proto/ir_study/common/cost.py
+feffece91cdf48b18b5403e03fcb1c154b6fc6e5a64190d0ef452222a4ad3263  proto/ir_study/h100_anchor/reprice.py
+9301876c6ec4134e9cc0fe8dbfd7025ee52973438f6c78661484925914a1d323  proto/ir_study/h100_anchor/plans.py
+ed25ea7c8eb6ad2b2bfdecd181829941eda44559700f219192250f3610724d1b  proto/ir_study/h100_anchor/summary.py
+33835ac4f26bc55de0bf9b14e705262c75f248c037530b9e5ab41c2076d2e8e3  autokernel/data/tables/h100/attention_decode.jsonl
+62fe7425d3a6d276c4c099c1c1812b49f26b682b7f897a4f5eb96d1f1b89d767  autokernel/data/tables/h100/copy.jsonl
+7e91b1243767869e956117a5d5a100cc143b6ae07ca3cc921f25d724cd4a94ec  autokernel/data/tables/h100/leaf_measured.jsonl
+72632fa222cd44e1ba77535434aa545ac9f75ee48ce199005d12189033c59248  autokernel/data/tables/h100/leaf_tables.jsonl
+15922def18fb61e8218edfffaabeaedb60540d1499c8f9b78aa371dddf99f8d1  autokernel/data/tables/h100/peer_ce_2d.jsonl
+7e2aa042dcf8d72bb8a8aec6390d3a641b3a46bfddc93697a1698791b90596bd  autokernel/data/machines/h100x8.json
+env: PYTHONPATH=$PWD:$HOME/aksolve/pylib_dit:$HOME/aksolve/pylib_titan:$HOME/aksolve/pylib_tf PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 AK_MACHINE=h100x8 OMP_NUM_THREADS=1 CUDA_VISIBLE_DEVICES=
+command: timeout 3600 /home/kaijian/ak_solve_env/bin/python -P proto/ir_study/ir_c/results/search/step3/d_estimate.py /home/kaijian/aksolve/ir-c-search/step3/final/d9/c/estimate/d_estimate.json 0.02 0 60
+----
+elementwise0 {'skeletons': 255, 'options': 503, 'solo_plans': 0, 'count_seconds': 0.5316123962402344}
+elementwise1 {'skeletons': 255, 'options': 503, 'solo_plans': 0, 'count_seconds': 0.3464679718017578}
+rowwise2 {'skeletons': 255, 'options': 980, 'solo_plans': 274, 'count_seconds': 0.3524143695831299}
+elementwise3 {'skeletons': 14, 'options': 26, 'solo_plans': 0, 'count_seconds': 0.009272575378417969}
+elementwise4 {'skeletons': 14, 'options': 26, 'solo_plans': 0, 'count_seconds': 0.009218692779541016}
+elementwise5 {'skeletons': 14, 'options': 26, 'solo_plans': 0, 'count_seconds': 0.00901651382446289}
+elementwise6 {'skeletons': 255, 'options': 1105, 'solo_plans': 53, 'count_seconds': 0.45995092391967773}
+elementwise7 {'skeletons': 255, 'options': 503, 'solo_plans': 0, 'count_seconds': 0.346005916595459}
+elementwise8 {'skeletons': 255, 'options': 1105, 'solo_plans': 53, 'count_seconds': 0.4547741413116455}
+einsum9 {'skeletons': 5045, 'options': 41941, 'solo_plans': 8409, 'count_seconds': 15.422060012817383}
+einsum10 {'skeletons': 1627, 'options': 13985, 'solo_plans': 2760, 'count_seconds': 4.489774465560913}
+einsum11 {'skeletons': 1627, 'options': 13985, 'solo_plans': 2760, 'count_seconds': 4.463094234466553}
+N_8c451512c3fac5b1 {'skeletons': 182, 'options': 1407, 'solo_plans': 0, 'count_seconds': 0.4778554439544678}
+N_58339041333edf12 {'skeletons': 1627, 'options': 13985, 'solo_plans': 2760, 'count_seconds': 4.844479322433472}
+N_e37dc4fd2e752ff7 {'skeletons': 182, 'options': 357, 'solo_plans': 0, 'count_seconds': 0.25534486770629883}
+elementwise12 {'skeletons': 987, 'options': 4457, 'solo_plans': 277, 'count_seconds': 2.3415188789367676}
+elementwise13 {'skeletons': 987, 'options': 1959, 'solo_plans': 0, 'count_seconds': 1.7910828590393066}
+elementwise14 {'skeletons': 987, 'options': 1959, 'solo_plans': 0, 'count_seconds': 1.7880887985229492}
+elementwise15 {'skeletons': 987, 'options': 1959, 'solo_plans': 0, 'count_seconds': 1.9237372875213623}
+elementwise16 {'skeletons': 987, 'options': 3903, 'solo_plans': 0, 'count_seconds': 2.6388325691223145}
+elementwise17 {'skeletons': 987, 'options': 4457, 'solo_plans': 277, 'count_seconds': 2.3310441970825195}
+elementwise18 {'skeletons': 987, 'options': 3903, 'solo_plans': 0, 'count_seconds': 2.785735845565796}
+N_f6d55425964ea5b1 {'skeletons': 182, 'options': 357, 'solo_plans': 0, 'count_seconds': 0.2529468536376953}
+elementwise19 {'skeletons': 182, 'options': 797, 'solo_plans': 45, 'count_seconds': 0.33086061477661133}
+elementwise20 {'skeletons': 182, 'options': 357, 'solo_plans': 0, 'count_seconds': 0.23834967613220215}
+elementwise21 {'skeletons': 182, 'options': 357, 'solo_plans': 0, 'count_seconds': 0.23871994018554688}
+elementwise22 {'skeletons': 182, 'options': 357, 'solo_plans': 0, 'count_seconds': 0.23825693130493164}
+elementwise23 {'skeletons': 182, 'options': 707, 'solo_plans': 0, 'count_seconds': 0.35022664070129395}
+elementwise24 {'skeletons': 182, 'options': 797, 'solo_plans': 45, 'count_seconds': 0.33056068420410156}
+elementwise25 {'skeletons': 182, 'options': 707, 'solo_plans': 0, 'count_seconds': 0.3498077392578125}
+N_9f24386e6a30e8ca {'skeletons': 182, 'options': 357, 'solo_plans': 0, 'count_seconds': 0.252943754196167}
+attention26 {'skeletons': 5045, 'options': 95471, 'solo_plans': 12300, 'count_seconds': 30.343098402023315}
+einsum27 {'skeletons': 5045, 'options': 43453, 'solo_plans': 7785, 'count_seconds': 16.839823961257935}
+elementwise28 {'skeletons': 255, 'options': 999, 'solo_plans': 0, 'count_seconds': 0.5265238285064697}
+Set parameter WLSAccessID
+Set parameter WLSSecret
+Set parameter LicenseID to value 2887054
+Academic license 2887054 - for non-commercial use only - registered to kw___@rice.edu
+Set parameter Threads to value 8
+Set parameter TimeLimit to value 60
+Set parameter LogFile to value "/home/kaijian/aksolve/ir-c-search/step3/final/d9/c/estimate/d_estimate_gurobi.log"
+Gurobi Optimizer version 13.0.3 build v13.0.3rc0 (linux64 - "Ubuntu 24.04.5 LTS")
+
+CPU model: AMD EPYC 9455 48-Core Processor, instruction set [SSE2|AVX|AVX2|AVX512]
+Thread count: 96 physical cores, 192 logical processors, using up to 8 threads
+
+Non-default parameters:
+TimeLimit  60
+Threads  8
+
+Academic license 2887054 - for non-commercial use only - registered to kw___@rice.edu
+Optimize a model with 29352 rows, 17253 columns and 915419 nonzeros (Min)
+Model fingerprint: 0x993212b7
+Model has 1 linear objective coefficients
+Variable types: 15175 continuous, 2078 integer (2078 binary)
+Coefficient statistics:
+  Matrix range     [5e-03, 1e+05]
+  Objective range  [1e+00, 1e+00]
+  Bounds range     [1e+00, 1e+00]
+  RHS range        [1e+00, 3e+05]
+
+Presolve removed 6300 rows and 969 columns
+Presolve time: 1.34s
+Presolved: 23052 rows, 16284 columns, 585343 nonzeros
+Variable types: 13868 continuous, 2416 integer (2383 binary)
+Found heuristic solution: objective 13311.849382
+Found heuristic solution: objective 8504.1068494
+Deterministic concurrent LP optimizer: primal and dual simplex
+Showing primal log only...
+
+Concurrent spin time: 0.00s
+
+Solved with dual simplex
+
+Root relaxation: objective 3.140596e+03, 7403 iterations, 0.61 seconds (1.47 work units)
+
+    Nodes    |    Current Node    |     Objective Bounds      |     Work
+ Expl Unexpl |  Obj  Depth IntInf | Incumbent    BestBd   Gap | It/Node Time
+
+     0     0 3140.59575    0  110 8504.10685 3140.59575  63.1%     -    2s
+     0     0 3140.59611    0  105 8504.10685 3140.59611  63.1%     -    2s
+H    0     0                    4570.6542160 3140.59611  31.3%     -    2s
+H    0     0                    3835.3692178 3140.59611  18.1%     -    2s
+H    0     0                    3768.9443526 3140.59611  16.7%     -    2s
+H    0     0                    3745.1737889 3140.59611  16.1%     -    2s
+H    0     0                    3673.3521813 3140.59611  14.5%     -    3s
+H    0     0                    3594.0501855 3140.59611  12.6%     -    3s
+H    0     0                    3559.6177296 3140.59611  11.8%     -    3s
+H    0     0                    3506.4468481 3140.59611  10.4%     -    3s
+H    0     0                    3483.5626013 3140.59611  9.85%     -    3s
+H    0     0                    3482.1468050 3140.59611  9.81%     -    3s
+H    0     0                    3459.2625581 3140.59611  9.21%     -    3s
+H    0     0                    3435.3230171 3140.59611  8.58%     -    3s
+H    0     0                    3427.4809301 3140.59611  8.37%     -    3s
+H    0     0                    3424.2645116 3140.59611  8.28%     -    3s
+H    0     0                    3422.7381137 3140.59611  8.24%     -    4s
+H    0     0                    3422.5783304 3140.59611  8.24%     -    4s
+     0     0 3169.86145    0  140 3422.57833 3169.86145  7.38%     -    4s
+     0     0 3169.86145    0  105 3422.57833 3169.86145  7.38%     -    6s
+     0     0 3176.34024    0  143 3422.57833 3176.34024  7.19%     -    7s
+H    0     0                    3319.5168302 3176.34346  4.31%     -    7s
+H    0     0                    3316.0561753 3176.34346  4.21%     -    7s
+     0     0 3176.36854    0  147 3316.05618 3176.36854  4.21%     -    8s
+     0     0 3176.37017    0  151 3316.05618 3176.37017  4.21%     -    8s
+     0     0 3188.83207    0  118 3316.05618 3188.83207  3.84%     -    8s
+     0     0 3188.83207    0   89 3316.05618 3188.83207  3.84%     -   10s
+     0     0 3197.52563    0  101 3316.05618 3197.52563  3.57%     -   11s
+     0     0 3198.08359    0   88 3316.05618 3198.08359  3.56%     -   11s
+     0     0 3198.26923    0  106 3316.05618 3198.26923  3.55%     -   11s
+     0     0 3198.27861    0  106 3316.05618 3198.27861  3.55%     -   11s
+     0     0 3200.73466    0  108 3316.05618 3200.73466  3.48%     -   11s
+     0     0 3201.15367    0  103 3316.05618 3201.15367  3.47%     -   11s
+     0     0 3201.15367    0  103 3316.05618 3201.15367  3.47%     -   11s
+     0     0 3202.97301    0  105 3316.05618 3202.97301  3.41%     -   12s
+     0     0 3203.71649    0  104 3316.05618 3203.71649  3.39%     -   12s
+     0     0 3203.71649    0  105 3316.05618 3203.71649  3.39%     -   12s
+     0     0 3203.71649    0  106 3316.05618 3203.71649  3.39%     -   12s
+     0     0 3203.93182    0  116 3316.05618 3203.93182  3.38%     -   12s
+H    0     0                    3316.0561749 3203.93341  3.38%     -   12s
+     0     0 3203.93341    0  117 3316.05617 3203.93341  3.38%     -   12s
+     0     0 3203.93341    0  118 3316.05617 3203.93341  3.38%     -   12s
+     0     0 3204.34204    0  118 3316.05617 3204.34204  3.37%     -   13s
+     0     0 3204.34204    0  118 3316.05617 3204.34204  3.37%     -   13s
+H    0     0                    3314.6050879 3207.40149  3.23%     -   13s
+     0     2 3207.43052    0  117 3314.60509 3207.43052  3.23%     -   14s
+   211   100 3301.55714   17   23 3314.60509 3230.19984  2.55%  92.2   15s
+
+Cutting planes:
+  Gomory: 16
+  Implied bound: 33
+  Clique: 1
+  MIR: 33
+  Flow cover: 25
+  RLT: 22
+  Relax-and-lift: 5
+  BQP: 9
+
+Explored 1102 nodes (89625 simplex iterations) in 17.10 seconds (43.00 work units)
+Thread count was 8 (of 192 available processors)
+
+Solution count 10: 3314.61 3316.06 3316.06 ... 3459.26
+
+Optimal solution found (tolerance 1.00e-04)
+Best objective 3.314605087924e+03, best bound 3.314605087924e+03, gap 0.0000%
+{
+ "totals": {
+  "skeletons": 30754,
+  "options_before_dominance": 257750,
+  "options_after_dominance_est": 82875.07294300721,
+  "pairs": 821591,
+  "pairs_lower": 22350,
+  "solo_plans": 37798,
+  "producer_keys_exact": 462,
+  "chained_upper": 23826,
+  "chained_lower": 311,
+  "need_keys": 980
+ },
+ "estimate_seconds": {
+  "count": 98.36439418792725,
+  "options": 2695.567514331163,
+  "pairs": 8811.143447397804,
+  "pairs_lower": 187.46632618911917,
+  "build": 208.71145775676027,
+  "build_lower": 24.28137331346903,
+  "solve_sample": 17.10121202468872,
+  "total": 11830.888025698345,
+  "total_lower": 3022.780820046367
+ },
+ "sample": {
+  "skeletons": 624,
+  "options_before": 5141,
+  "options_after": 1653,
+  "pairs": 9016,
+  "option_seconds": 54.6398811340332,
+  "pair_seconds": 73.18896484375,
+  "pair_seconds_mean": 0.00811694278162776,
+  "variables": 17253,
+  "binaries": 2078,
+  "rows": 29352,
+  "general_constraints": 0,
+  "build_seconds": 2.4619414806365967,
+  "solve_seconds": 17.10121202468872,
+  "status": 2,
+  "nodes": 1102.0,
+  "T": 0.0033146050879235295,
+  "bound": 0.0033146050879235295,
+  "gap": 0.0
+ }
+}
+exit: 0

@@ -7,13 +7,15 @@ by S1) and b_baseline.json (the 25 experts: fused, best 1/N placement), all pric
   - the #1 (the lowest S1 over both runs), the best row that is no expert's and the MILP optimum (the lowest MILP T
     over both runs, ties by S1), each once, written UNFUSED (every "group:" kernel back to "own", as
     h100_anchor/plans.py writes every plan) in the h100_anchor plans format (label, name, program, weights, plan, s1)
-    as LABEL_NAME.json in OUT_DIR, with S1 of the written (unfused) plan and its program's differences from d's (per
-    op: digits, merge, kernel, routes; the weight starts);
+    as LABEL_NAME.json in OUT_DIR (NAME tagged by the step directory of the first solve JSON, e.g. d6), with S1 of
+    the written (unfused) plan and its program's differences from d's (per op: digits, merge, kernel, routes; the
+    weight starts);
   - the anchor's d (its plan JSON as timed) priced by the same code, the reference those plans are timed against.
 Attention pieces priced by the roofline over everything priced here (Blocks.fallback; exit 1 when any).
 usage: python -P d6_plans.py OUT_DIR BASELINE_JSON D_PLAN_JSON SOLVE_JSON ...  (README section 5 environment)"""
 import json
 import os
+import re
 import sys
 from dataclasses import replace
 
@@ -77,10 +79,11 @@ def main(out_dir, baseline, d_path, solves):
     best_expert = min(experts.items(), key=lambda kv: kv[1]["s1"])
     written = []
     optimum = min(rows, key=lambda x: (x["milp"], x["s1"]))
-    picks = [("m", "d6_winner", top)] + ([("n", "d6_best_outside", other)] if other is not None and other is not top
-                                         else [])
+    tag = next((x for x in reversed(os.path.abspath(solves[0]).split(os.sep)) if re.fullmatch(r"d\d+", x)), "d6")
+    picks = [("m", f"{tag}_winner", top)] + ([("n", f"{tag}_best_outside", other)]
+                                             if other is not None and other is not top else [])
     if all(x is not optimum for _, _, x in picks):
-        picks.append(("o", "d6_milp_optimum", optimum))
+        picks.append(("o", f"{tag}_milp_optimum", optimum))
     for lab, name, x in picks:
         prog = unfused(x["prog"])
         try:
@@ -90,7 +93,8 @@ def main(out_dir, baseline, d_path, solves):
             continue
         r = price(cs, plan, m, tab, blocks)
         rec = dict(label=lab, name=name, program=program_json(prog),
-                   weights=dict(source=f"d6 {x['run']} rows_ rank {x['rank']} (pool {x['pool_index']}) params (1/N)"),
+                   weights=dict(source=f"{tag} {x['run']} rows_ rank {x['rank']} (pool {x['pool_index']}) params "
+                                       f"(1/N)"),
                    plan=plan_json(plan), s1=report_json(r))
         p = os.path.join(out_dir, f"{lab}_{name}.json")
         json.dump(rec, open(p, "w"))

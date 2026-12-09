@@ -3101,3 +3101,213 @@ rule but adds binaries and needs the moves (y) in the steps.
 Before implementing either, I would check it the way this section did, rows against schedules: map each of the 66 S1
 schedules to S / F (earliest start, latest end per op) and evaluate every order-related row (stream, smono, CE F / S
 rows, the window rows) for violations, old against proposed; then T3, c_experts, ulysses vs o, the sandbox Spearman.
+
+### 17.2 The user's DAG formulation: implemented, checked against S1 schedules -- (1) violated (stopped)
+
+Implemented as specified (`milp.py` `ancestors`, `_dag_rows`, `_whole_first_ce`; `_stream` without the no-edge pairs;
+`factored.py` `_one_sided_ce` in place of `_local_ce`; module docstring "stream" and "DAG rows"; uncommitted): deleted
+the stream and capacity rows of adjacent pairs with no data edge, `smono`, D4's F-side CE prefix / interval rows and
+D8's S-side ones; added per (op, device) D = busy - savings, per (producer op, reader ops, device) one copy and one
+compute-stream variable over the pairs (and a chain producer's own passing, an option's one-sided CE keyed by the
+readers its chain passing precedes), and for every u < v: (1) `dagc[u, v, d]`, (3) `dagi[u, v, d]` per device, (2)
+`dagp[v]` with D8's switched u (least CE over devices); rows of an unused G' end relaxed by 1e5 us + the sum of the
+ops' largest durations.
+
+Size on the D8 model (the re-priced D6 pickle, `build/build.log` vs `build/build_d8.log`, same machine and pickle):
+233,455 vs 233,179 variables, 338,589 vs 337,180 rows, **19,326,100 vs 19,009,777 nonzeros**, build 59.8 vs 58.9 s (load
+9.7 s both); 412 comparable pairs u < v, 272 D variables (503,520 nonzeros), 480 group variables (1,084,999), 1,093 u
+(1,424 rows, 197,706), 3,296 capacity rows (37,600), 31 prefix rows (400), 3,256 interval rows (40,856).  The 25 starts
+are feasible and below their S1 (`build/build.log`; ulysses 2.650 ms against D8's 2.763).
+
+**Check a** (`d9_rows.py`, `rows/rows_old.log` on aa7ebb4, `rows/rows_new.log` on the DAG code): the 66 programs (T3's
+32 in the exact encoding; the 25 expert starts and 9 D6 pool programs in the factored D8 model), x fixed and solved
+(T, then the savings), every row of a class evaluated with S / F = S1's earliest launch start / latest launch end per
+op (T = S1's makespan; the switch variables cu at their least value), violated when it misses by > 0.01 us; rows
+touching an op the plan does not compute skipped.
+
+| row class | old: rows / violated / worst us | new: rows / violated / worst us |
+|---|---|---|
+| stream, adjacent pair with a data edge (kept) | 10,104 / 6,056 / -3,777.8 | 10,104 / 6,193 / -3,777.8 |
+| capacity, pair with a data edge (kept) | 10,104 / 0 | 10,104 / 0 |
+| stream, pair without a data edge | 3,168 / 1,984 / -2,598.6 | deleted |
+| capacity, pair without a data edge | 3,168 / 96 / -268.4 | deleted |
+| smono | 1,659 / 7 / -873.7 | deleted |
+| D4 ceprefix / ceinterval | 10,941 / 12 / -127.7; 141,328 / 1,411 / -3,902.0 | deleted |
+| D8 ceprefixS / ceintervalS | 1,305 / 0; 15,748 / 451 / -4,093.7 | deleted |
+| **(1) dagc** | - | **165,432 / 128 / -107.7** |
+| (2) dagp | - | 1,197 / 0 |
+| (3) dagi | - | 106,866 / 0 |
+
+The kept data-edge stream rows miss on 60% of evaluations under this reading: one fused kernel holds several ops, and
+the launch-level S / F gives every op of the group the launch's start and end (D7: ulysses' RMSNorm group is one launch
+30.6-76.8 us holding elementwise0-8), while the MILP lays a group's ops one after another inside it; a fused
+consumer's S then sits before its producer's F.  So this reading is strict for fused groups (it would need the ops'
+sub-intervals in the launch); it is the same in both columns, and the DAG rows below are not in fused groups.
+
+**The (1) violations** (`rows/rows_new.log`, `rows/dagc_diag.log`): all 128 have v = einsum27 (the O projection): 120 in
+the cm_asynctp expert start (u = attention26 and every op of the two RoPE chains, 8 devices each; worst 107.7 us) and 8
+in head_chunked_ulysses (u = attention26, 59.5 us).  No op of a window starts before S_u or ends after F_v, so the
+coordinator's assumption on B(u, v) holds; the excess is v's own work after F_v: D[einsum27] counts its option's
+one-sided compute (FOption.extra: the chain merges of its partial output E_000036), 416.2 us in cm_asynctp (with 253.8
+us of compute) and 59.5 us in head_chunked_ulysses, and S1 runs part of it as merge launches after einsum27's last
+compute launch (F_v): 4 x 59.5 = 237.8 us in cm_asynctp, 1 x 59.5 in head_chunked_ulysses (exactly its miss for u =
+attention26).  The MILP itself charges these merges after F_p on the reader edge (`merge_tail`), consistent with F_v
+being the end of v's last compute task.
+
+Proposed amendment (not implemented; for the user): in (1), split D[o, d] into the compute part (the options' task
+seconds less the savings) and the one-sided part, the latter keyed like the copy one-sided groups by the readers its
+chain passing / merges must precede; count v's compute part always, and an op's one-sided part only when some reader
+of its chained class is in the window (it then ends before that reader starts, inside [S_u, F_v]); v's own merges
+(readers after v) are then left out.  Re-check with `d9_rows.py` before step b.  Not run: step b (T3, c_experts,
+ulysses vs o, Spearman) and step c (the search).
+
+### 17.3 Row (1) revised, the check refined, step b
+
+**(1) revised** (coordinator, 2026-12-09): D[o, d] is now the op's task seconds less the savings (`compute_part`:
+FOption.time, the exact encoding's whole busy); an option's one-sided compute (FMILP `_one_sided_compute`: FOption.extra
+on the compute stream -- chain passes and merges of its partial outputs, folds) is one group per (op, the readers it
+precedes: its chained classes' readers, else all its output classes' readers) and device, counted in dagc[u, v, d] when
+the op is in {u, v} U B(u, v) and one of those readers is too.  Why each counted piece lies in [S_u, F_v] on device d:
+an op's tasks run after S_u (a task of an op descending from u waits for data u produced, after u's first task started;
+u's own tasks after S_u by definition) and end by F_v (v's last task depends on it: the check found no op of a window
+ending after F_v); a counted one-sided piece runs after its op's first task (>= S_u) and before a reader inside the set
+starts (< F_v); a counted compute group's NCCL / folds lie between its producer's first task and a reader's start, both
+inside the set.  v's own merges are read after v, so they are left out (they run after F_v, the end of v's last task,
+and the MILP charges them on the reader edge, `merge_tail`).  Caveat: a non-chained option's one-sided compute is keyed
+by all its output classes' readers, which is loose for a multi-output op whose one-sided work concerns only an output
+read outside the window (none on C2's ops).
+
+Size of the revised model on the D8 model (`rows2/build.log`): 233,511 variables, 338,645 rows, **19,591,586 nonzeros**
+(D8 19,009,777), build 62.3 s (D8 58.9 s), load 9.8 s; 536 group variables (1,345,389 nonzeros), capacity rows 42,696
+nonzeros.
+
+**Check refined** (`d9_rows.py`): gated rows are read with the program's own gate values (pipe, overlap, yr, use at the
+fixed-x solve; the cu switches at their least value under its x); a row touching an op that S1 runs in a fused
+multi-op launch is counted apart ([fused]: S1 gives such an op only the launch's start and end).
+
+| row class (new code, `rows2/rows_new.log`) | rows / violated (unfused) | rows / violated ([fused]) |
+|---|---|---|
+| (1) dagc | 73,736 / **0** | 91,696 / 0 |
+| (2) dagp | 479 / **0** | 718 / 0 |
+| (3) dagi | 23,458 / **0** | 83,408 / 0 |
+| capacity, data edge (kept) | 4,904 / 0 | 5,200 / 0 |
+| stream, data edge (kept) | 4,904 / **1,425** (worst -3,777.8 us) | 5,200 / 4,736 |
+
+The old rows on the same refined check (`rows2/rows_old.log`, aa7ebb4), unfused / [fused]: capacity without a data
+edge 1,920 / 96 (-268.4 us), 1,248 / 0; smono 853 / 7 (-873.7), 806 / 0; D4 ceprefix 4,973 / 12 (-127.7), ceinterval
+32,216 / 1,411 (-3,902.0), 109,112 / 0; D8 ceprefixS 559 / 0, ceintervalS 2,396 / 122 (-4,093.7), 13,352 / 329 (-24.6);
+kept data-edge stream rows 4,904 / 1,424.
+
+A finding about rows we kept (not changed): the data-edge stream rows (S_b >= F_a + in - M overlap) miss on unfused
+ops in 1,425 evaluations.  Worst cases (`rows2/rows_new.json`, `kept_stream_unfused`): T3 ring, fsdp+ring and
+ring_merged_qkv, stream[einsum27, elementwise28, d] on all 8 devices by 3,777.8 us (S1: elementwise28's earliest start
+1,257.4 us, einsum27's latest end 5,035.2 us); the same edge in T3 agkv / fsdp+agkv / passq / fsdp+passq, and
+attention26 -> einsum27 and einsum27 -> elementwise28 in the passq expert starts (16 evaluations each); domino's
+elementwise chains (one edge per adjacent pair, 8 devices each); one in random seed 1.  These are the causal
+attention's device skew (without zigzag the heavy device ends ms after the light ones, whose O projection and residual
+add start early) and domino's chunk pipelines: the row's overlap is 0 there (the pair is blocking), so the synchronized
+S / F of an op cannot satisfy it on a skewed plan.  T3 still holds (the MILP's T stays below S1 on these programs).
+
+**Step b** (DAG code; `b/`):
+- T3 **32 / 32 passed** (`b/t3.log`): asynctp chunks 2 / 4 now 0.953 / 0.963 (D8: 1.022 / 1.034); largest ratio 1.000
+  (ring, fsdp+ring, ring_merged_qkv).
+- c_experts (`b/c_experts.log`): no MILP / S1 above 1 (largest 0.986, split_kv resolved).
+- ulysses vs o, fixed in the D8 model (`b/fixed.log`, re-priced D6 pickle): ulysses MILP 2,650.3 us (S1 - MILP 156.6,
+  0.944), o 2,653.1 (494.7, 0.843): **ulysses < o by 2.8 us** (D8: 2,763.1 vs 2,846.9, by 83.8).  Below ulysses now:
+  pool plan ab0485dcee (n), MILP 2,618.6, S1 3,016.6.
+- Sandbox Spearman(MILP T, S1): **0.863 over 34 / 0.818 over 20 distinct** (D8: 0.886 / 0.859); largest MILP / S1
+  0.984 (D8 0.9997).
+The DAG rows are weaker than D8's case-order rows on these balanced plans (those charged CE from S_j to S_k, e.g. D8's
+S[attention26] >= S[elementwise18] + 180.3; the DAG CE rows end at F_v or start at 0), and valid where those were not.
+
+### 17.4 Step c: the C2 flat 8 search on the DAG code -- stopped at the no-start run's post-processing
+
+Sampled estimate (`c/estimate/`, `total.log` by d6's `estimate/total.py`): 2% sample (seed 0) one process options
+57.3 s, pairs 72.9 s; 16 processes 9.0 / 8.0 s (6.39x / 9.16x); sample MILP 17,253 variables, solved in 17.1 s; total
+**32.7 ... 57.6 min**, under 1 h, so run.  Experts' S1 (`c/b_baseline.log`) as D6 (ulysses / fsdp+ulysses 2.807 ms
+best; roofline pieces 0).
+
+Fresh pricing (`c/price.log`, 16 processes): 302.8 s, 62,830 options after dominance, 113,099 pairs, **roofline
+pieces 0**; the MILP (`c/build.log`) 233,511 variables, 338,645 rows, 19,591,586 nonzeros, build 61.6 s; the 25 starts
+all map and are feasible, none above its S1 (largest MILP / S1: 0.944 against the 1/N S1, ulysses; 0.984 against
+the resolved program's, split_kv; `c/build.log`).
+
+**With the 25 starts** (`c/starts/`): 25 starts in, start 0 (ulysses, 2.6503 ms) the first incumbent; presolve 88.6 s,
+root LP 2.367706 ms (barrier done at 255 s); incumbents 2.6503 (1.8 s) -> 2.6491 (258.7) -> 2.5359 (268.4) -> 2.4887
+(272.1) -> 2.4782 (315.3) -> **2.4742** (356.6); bound 2.4498, gap 0.987%, 27 nodes, 432.8 s, optimal within the gap;
+MaxMemUsed 6.44 GB, peak RSS 6.55 GiB; pool 15 -> 15 assignments -> 13 signatures; T4 on the winner ok; roofline
+pieces 0; Spearman(MILP T, S1) over the 13 = -0.110.
+
+| S1 rank | signature | label | MILP ms | S1 ms | MILP / S1 | compute / NCCL / CE / wait comm / wait dev (ms) | launches |
+|---|---|---|---|---|---|---|---|
+| 1 | cf4257abb0 | fsdp+ulysses (the start = d's program) | 2.650 | **2.807** | 0.944 | 2.420 / 0 / 0.753 / 0.386 / 0 | 9 |
+| 2 | 1746284167 | outside | 2.536 | 3.319 | 0.764 | 2.435 / 0 / 0.932 / 0.881 / 0.004 | 12 |
+| 3 | 137f9fcb0a | outside (the MILP optimum) | 2.474 | 3.389 | 0.730 | 2.463 / 0 / 0.927 / 0.922 / 0.004 | 20 |
+| 4 | cdfa34e2a2 | outside | 2.520 | 3.665 | 0.687 | 2.469 / 0.072 / 1.144 / 1.055 / 0.070 | 25 |
+| 5-13 | | outside | 2.489-2.649 | 4.034-4.665 | 0.533-0.640 | wait comm 1.46-2.20 | 13-32 |
+
+No MILP / S1 above 1.  The S1 #1 is again the ulysses start (d's program, fused); the searched plans the MILP prefers
+(2.474-2.649 ms) are 0.5-1.9 ms slower in S1, all in communication wait: the DAG CE rows (prefix from time 0, intervals
+ending at F_v) let their copy-engine waits overlap compute in the MILP that S1 cannot (D8's S-interval rows had charged
+them from S_j to S_k).
+
+**Without starts** (`c/nostart/`): the solve finished (presolve 88.5 s, root LP 96.2 s, barrier done at 189 s, T
+2.4776 ms, bound 2.4530, gap 0.995%, 41 nodes, 376.0 s), then d4_solve.py's post-processing crashed lowering a pool
+solution: `TypeError: '>' not supported between instances of 'NoneType' and 'int'` in lower.py:206 (Builder.earliest:
+an input box never present on a device), which d4_solve.py does not catch (it skips Illegal, ValueError, IndexError).
+`d9_lower_fail.py` (`c/nostart/lower_fail.log`; the same solve again, same T, deterministic): pool solutions 0-11
+(2.4776-2.5556 ms) lower; pool 12, the first heuristic incumbent (MILP 12.908 ms), does not: a mixed G' -- K
+(E_000014) taken from the merged-QKV path (N_f6d55425964ea5b1) with einsum10 and N_e37dc4fd2e752ff7 unused, einsum9,
+einsum11, N_8c451512c3fac5b1, N_58339041333edf12 used; every computed op's input class is produced (none missing at
+class level), so the lowering misses a box at device level for this mix.  The chain stopped there (`c/STOPPED` on the
+box): the plan JSONs were not written.  Not changed: d4_solve.py's catch, the lowering.
+
+### 17.5 The no-start crash: root cause, the lowering fix, the no-start run again, the plans
+
+Diagnosis (`c/nostart/diag/`, `step3/d9_lower_diag.py`: the same no-start solve, every pool program saved in
+`pool_programs.json`, the failing call's frames read): pool 12 (MILP 12.908 ms) fuses elementwise6, elementwise7 and
+elementwise8 into one kernel (`group:elementwise6`) with digits `[('s', 2, 't0')]`, `[('s', 2, 't0')]` and
+`[('s', 8, 'u'), ('s', 2, 't0')]`.  On device 4, slot 0, elementwise8 reads E_000008 (elementwise7's output) over
+s [16384, 18432) -- the first time half of its s/8 block -- while elementwise7's slot 0 makes s [0, 16384) on every
+device (no spatial digit: its time digit halves the whole s).  The member reads in slot 0 what its producer in the
+group makes in slot 1, so `Builder.present` is None and `earliest` (lower.py:206) compared None with an int.
+
+Two places let it through:
+- the MILP: factored.FMILP fuses an edge when the layout pair is fusable (price.Space.fusable, on the untimed pieces:
+  the replicated producer covers the consumer's s/8 block) and both ends share a time class; the time class
+  (factored.py:302) is the time digits `(axis, n, role, shifted axes)` alone, which are the same here, but what a slot
+  covers also depends on the spatial digits on the same axis before the time digit (s/8 then halves vs halves of the
+  whole s).  Space.fusable's contract ("slot for slot and device for device the consumer's block of t lies inside the
+  producer's") is therefore not what the factored check enforces;
+- the lowering: rule C9 (lower.py:158) checks only that a fused group's members have the same slot count.
+
+Changed (lowering only): `LowerC.earliest` raises `Illegal("C9 fused <op> on <dev>: <class><box> not present when its
+slot runs")` when an input of a fused member is not present, instead of the TypeError; d4_solve.py already skips
+Illegal pool solutions as not lowered.  `test_ir_c.py` on pro6000: 91 passed (`c/nostart2/test_ir_c.log`).  Not
+changed: the MILP's time class.  Proposed fix (not run): key each time digit of `tclass` also by the digits on its axis
+that precede it in the digit list (the block it halves), so fusion needs the same slot partition, not only the same time
+digits.  In this run only pool 12, a heuristic incumbent, hit the hole.
+
+The no-start run again (`c/nostart2/`, `c/chain_d9g.sh`; code = step c's + the lowering check, `nostart2/version.txt`):
+same solve (T 2.4776 ms, bound 2.4530, gap 0.995%, 41 nodes, 365.7 s); pool 13 -> 12 assignments (pool 12: `not
+lowered: Illegal: C9 fused elementwise8 on 4: ...`) -> 11 signatures; T4 ok; roofline pieces 0; Spearman(MILP T, S1)
+over the 11 = 0.173.
+
+| S1 rank | signature | MILP ms | S1 ms | MILP / S1 | CE / wait comm (ms) | launches |
+|---|---|---|---|---|---|---|
+| 1 | 322f33a485 (outside) | 2.498 | 3.229 | 0.774 | 0.973 / 0.730 | 19 |
+| 2 | 310f4d4af3 | 2.498 | 3.262 | 0.766 | 0.972 / 0.763 | 19 |
+| 3 | 6b1ca425e6 | 2.523 | 3.291 | 0.767 | 0.970 / 0.768 | 21 |
+| 4-11 | | 2.478-2.556 | 3.321-4.032 | 0.630-0.750 | wait comm 0.82-1.53 | 16-23 |
+
+Without the starts the search never reaches the ulysses program: its best plan in S1 (3.229 ms) is 15% above d's
+(2.807 ms fused).  322f33a485 is a 2-D attention split, heads 2 x sequence 4 with zigzag (attention26 `[('k_proj_
+weight00', 2, 'u'), ('s', 4, 'u', zigzag)]`); elementwise19-25 split heads 2 x s 4 (elementwise22 heads 8;
+elementwise23 / 24 add a shifted s time digit, 24 relays sin); einsum9 adds `('q_proj_weight001', 2, 't0')`;
+einsum27 and elementwise28 add `('e', 2, 't0')` (n_d9_best_outside.json lists the diff against d).
+
+Plans (`c/plans/`, d6_plans.py on the starts and nostart2 runs; S1 as written = unfused, as the H100 harness times
+them): m_d9_winner = the starts run's S1 #1, the same plan as d (S1 2.807 fused / 3.027 as written); n_d9_best_outside
+= nostart2 #1 322f33a485 (3.229 / 3.229); o_d9_milp_optimum = the starts run's MILP optimum 137f9fcb0a (3.389 / 3.409).
+No searched plan beats d in S1; the C2 search with the DAG rows returns d (with the expert starts) or a plan S1 puts
+15% above it (without).

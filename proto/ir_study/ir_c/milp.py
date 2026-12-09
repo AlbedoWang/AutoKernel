@@ -1,5 +1,6 @@
 """S3 of the IR C search plan, part 2: the MILP over a priced space (price.Space), on Gurobi.  Objective min T, a
-relaxation of S1's timeline (op-level dependences and compute stream in a fixed order, per device and engine busy sums),
+relaxation of S1's timeline (op-level dependences, the compute stream and copy engines along the data DAG, per device
+and engine busy sums),
 linear rows only (big-M with a tight M per edge, no indicator); search.py re-ranks its pool by S1.
 
   x[o, r]       binary: op o takes option r; sum_r x = use[o] (1 for an op every G' computes)
@@ -35,11 +36,13 @@ linear rows only (big-M with a tight M per edge, no indicator); search.py re-ran
                 interleaves) and the use terms for an unused alternative (G'); M_e = the largest duration of p plus that
                 of c plus the edge's largest lag (inside an interleaved p sit c's slots and the transfer waits); a case
                 input or weight: S_c >= lag; the contract: T >= F_p + lag
-  stream        the ops in the lowering's order (S1 runs a device's compute stream in (step, plan position) order): for
-                adjacent ops a, b, per device d: S_b >= F_a + in(b, d) - M_ab overlap_ab and F_b >= S_a + dur(a, d) +
-                dur(b, d) + in(b, d) (no gate: a's first task precedes b's on the stream), in(b, d) the NCCL and fold
-                time on d of b's inputs from a; overlap_ab = the edge's overlap (one binary when a feeds b through
-                several edges, none when it does not feed it); M_ab = M_e + the largest in(b, d)
+  stream        adjacent ops a, b of case.ops that a data edge joins (b reads a class a writes), per device d:
+                S_b >= F_a + in(b, d) - M_ab overlap_ab and F_b >= S_a + dur(a, d) + dur(b, d) + in(b, d), in(b, d)
+                the NCCL and fold time on d of b's inputs from a; overlap_ab = the edge's overlap (one binary when a
+                feeds b through several edges); M_ab = M_e + the largest in(b, d).  Adjacent ops no data edge joins
+                get no row: the lowering places a task at its earliest dataflow step (lower.py Builder.earliest) and
+                S1 runs a stream in (step, position) order, so their order is the program's (D9: 27 single-slot pairs
+                of 66 programs interleave or reorder); the DAG rows below hold the stream's capacity instead
   f[t, p, c]    fusion of a contraction-free edge: only over fusable pairs (Space.fusable); convexity: <= f of every
                 edge on another directed path p -> c (0 when one is not fusable); search mode: = the largest value
                 those rows allow (savings only lower T, and equal-T fusion variants would fill the pool)
@@ -51,37 +54,28 @@ linear rows only (big-M with a tight M per edge, no indicator); search.py re-ran
   T             T >= F_o; T >= every device's compute-stream sum (options + NCCL + folds - savings), copy-engine
                 sum (CE into it) and copy-source sum (CE pulled from it: S1's "copy_src" queue, cost.py).  Times in
                 microseconds (US).
-  CE intervals  S monotone in stream order (S_b >= S_a for adjacent a, b: a's first task precedes b's on the stream);
-                per device d and ops in stream order, prefix rows F_k >= the CE seconds on d of every transfer ending
-                by F_k, and interval rows F_k - S_j >= the CE seconds on d of every transfer that starts no earlier than
-                S_j and ends by F_k (j < k).  A pair's transfer starts no earlier than its producer's S (a case input
-                or weight start: in prefix rows only) and ends by the F of its need class's latest reader in stream
-                order (F_c <= F_k for c <= k on every device's stream in S1); a chain producer's own passing ends by
-                the latest reader of its class; an option's one-sided CE (factored.FMILP) as that class says.  The CE
-                seconds per (start op, end op, device) are one variable each (one defining row over its y / x
-                terms), so the interval rows sum a few variables.  The contract's fetches end by T, not by an F: not
-                in these rows.
-  CE start rows (2026-12-09) the same at the readers' starts, for the transfers a reader's first task needs whole
-                (`_whole_first`: an option with one task per device; factored.FMILP: no time digit on the input's
-                axes -- the pipe credit needs one, so a pipelined edge is never counted, whatever its pipe value).
-                Per pair c = the least over ALL devices of its CE seconds into a device (its y / realization
-                weights).  Per class t, need class j and producer position a (-1: weight start or case input) one
-                continuous u >= 0 with, for every reader op q of j that has such options, u >= sum over the pairs
-                (t, i, j) of producer position a of c y - C (1 - the x of q's whole-first options with need j), C
-                the largest c among them: u is the transfer's c once a whole-first reader of j is chosen, else 0
-                (a need class many reader options share -- the hull key -- has looped and unlooped ones; the x
-                selects).  Prefix rows S_k >= the u whose latest whole-first reader position is <= k, interval rows
-                S_k - S_j >= those whose producer position is >= j as well (j < k), through one sum variable per
-                (a, b).  Valid for S1 (S_o = the earliest start of
-                o over its devices, F_o the latest end, as every row above reads them): take d0 the device where k
-                starts first; a counted transfer (u > 0) has a chosen whole-first reader q at position <= b <= k,
-                which starts on d0 no later than k does, and before it starts every copy of the transfer into d0
-                has ended (the whole box before the first task; none lands on d0 if q does not run there, and then
-                c = 0); d0's copy engine runs one copy at a time from time 0 (interval: not before S_j, since a copy
-                follows its producer's task and S_p >= S_j), so their seconds into d0, each >= c, fit before S_k.  A
-                row per device d with the CE into d itself would hold only if S_k were k's start on d, which the
-                synchronized S is not (it is the earliest; the min-over-readers blocking lag reads it the same way);
-                the least over devices equals it on a balanced plan.
+  DAG rows      (2026-12-09, replacing the case-order S-monotone, CE interval and CE start rows of D4 / D8)
+                u < v iff a chain of data edges leads from u to v (`ancestors`: G' alternatives included); Anc(v) =
+                {o : o < v}; B(u, v) = {o : u < o < v}.  D[o, d] = the op's task seconds - savings (one continuous
+                variable per op and device; its one-sided compute -- FMILP's chain passes and merges of its partial
+                outputs -- apart, per (op, the readers it must precede: its chained classes', else its outputs'));
+                per (producer op, reader ops of the need class) and device one continuous variable for the
+                copy-engine seconds of the pairs (their y / realization weights) and one for their compute-stream
+                seconds (NCCL, folds), a chain producer's own passing likewise, an option's one-sided CE (FMILP)
+                keyed by its op and the readers its chain passing must precede.  For every u < v and device d: (1)
+                F_v - S_u >= sum of D[o, d] over o in {u, v} U B(u, v) + the one-sided compute of an op of that set
+                when one of the readers it precedes is in the set (it ends before that reader starts; v's own merges,
+                read after v, run after F_v, the end of v's last task) + the compute-stream seconds of the groups
+                whose producer and readers are all in that set; (3) F_v - S_u >= the copy seconds into d of
+                the groups whose producer is u or after u and whose readers are v or before v (pipeable edges
+                included); per v (2) S_v >= the u (D8: per class, need class and producer op, switched by the
+                reader's x, the least CE over devices) of the need classes whose whole-first readers are in Anc(v)
+                U {v}.  An unused G' end (use = 0) relaxes its rows by 1e5 us + the sum of the ops' largest
+                durations.  Valid for S1 read as every row reads it (S_o the earliest start over devices, F_o the
+                latest end): (1) and (3) hold when every op of B(u, v) and u end before F_v (v's last task needs
+                them) and run on d's one stream / copy engine inside [S_u, F_v]; (2) when the whole-first readers'
+                inputs into a device end before v's earliest start -- both checked against S1 schedules (D9,
+                NOTES_search.md section 17)
   objective     fixed mode (T3): T, then the savings; search mode: T.  Pool: PoolIgnore on every variable but the op
                 options and G' (Gurobi still lists solutions equal in all the others: NOTES_search.md section 10)
 """
@@ -148,7 +142,7 @@ class MILP:
         self._extra_engines()
         for (eng, d), e in self.engine.items():
             m.addConstr(self.T >= e, name=f"engine[{eng},{d}]")
-        self._ce_intervals(S)
+        self._dag_rows(S)
         if fused is None:
             m.setObjective(self.T, GRB.MINIMIZE)
         else:                       # T3: T first, then the savings the fixed fusion allows (terms at their values)
@@ -156,67 +150,91 @@ class MILP:
             m.setObjectiveN(self.T, 0, priority=1)
             m.setObjectiveN(-gp.quicksum(self.sav.values()), 1, priority=0)
 
-    def _ce_intervals(self, S):
-        """the CE interval rows (module docstring); self.ce_stats: what they add"""
-        m, ops = self.m, list(S.case.ops)
-        pos = {op: k for k, op in enumerate(ops)}
-        stats = dict(mono_rows=0, ce_vars=0, def_rows=0, def_nonzeros=0, prefix_rows=0, interval_rows=0,
+    def _dag_rows(self, S):
+        """the DAG rows (module docstring); self.ce_stats: their sizes"""
+        m, ops, devs = self.m, list(S.case.ops), range(self.world)
+        anc = self.anc = ancestors(S)
+        stats = dict(pairs_dag=0, d_vars=0, d_nonzeros=0, group_vars=0, group_nonzeros=0, u_vars=0, u_rows=0,
+                     u_nonzeros=0, cap_rows=0, cap_nonzeros=0, prefix_rows=0, prefix_nonzeros=0, interval_rows=0,
                      interval_nonzeros=0)
-        for a, b in zip(ops, ops[1:]):
-            m.addConstr(self.Sv[b] >= self.Sv[a], name=f"smono[{a},{b}]")
-            stats["mono_rows"] += 1
-        terms = defaultdict(list)           # (start position, end position, device) -> [(coefficient, variable)]
+        D = self.D = {}
+        for op in ops:
+            for d in devs:
+                v = D[op, d] = m.addVar(lb=-GRB.INFINITY, name=f"D[{op},{d}]")
+                e = gp.LinExpr(self.compute_part(op, d) - self.sav[op, d])
+                m.addConstr(v == e)
+                stats["d_vars"] += 1
+                stats["d_nonzeros"] += e.size() + 1
+        # transfer groups: (producer op, its readers) -> per device the copy / compute-stream terms
+        copy, comp = defaultdict(list), defaultdict(list)
         for (t, i, j) in S.pairs:
             users = S.need[t][j]
-            if users[0][0] == CONTRACT:
-                continue
             src = S.prod[t][i][0]
-            a = pos[src[1]] if src[0] == "op" else -1
-            b = max(pos[u[1]] for u in users)
+            if users[0][0] == CONTRACT or src[0] != "op":
+                continue
+            key = (src[1], frozenset(c for _, c, _ in users))
             for weight, pr in self.variants(t, i, j):
                 for (eng, d), sec in pr.busy.items():
-                    if eng == "copy" and sec > 0:
-                        terms[a, b, d] += [(sec * US * k, v) for k, v in _lin(weight)]
+                    if sec > 0 and eng in ("copy", "compute"):
+                        (copy if eng == "copy" else comp)[key, d] += [(sec * US * k, v) for k, v in _lin(weight)]
         for (t, i), own in S.own.items():
-            readers = [pos[c] for c in S.readers(t)]
-            if not readers:
-                continue
             src = S.prod[t][i][0]
-            a = pos[src[1]] if src[0] == "op" else -1
+            if src[0] != "op" or not S.readers(t):
+                continue
+            key = (src[1], frozenset(S.readers(t)))
             for (eng, d), sec in own.items():
-                if eng == "copy" and sec > 0:
-                    sel = self.sel(t, i)
-                    terms[a, max(readers), d] += [(sec * US * c, v) for c, v in _lin(sel)]
-        for key, items in self._local_ce(S, pos).items():
-            terms[key] += items
-        V = {}
-        for key, items in terms.items():
-            v = V[key] = m.addVar(name=f"ce[{key[0]},{key[1]},{key[2]}]")
-            m.addConstr(v == gp.LinExpr([c for c, _ in items], [x for _, x in items]))
-            stats["ce_vars"] += 1
-            stats["def_rows"] += 1
-            stats["def_nonzeros"] += len(items) + 1
-        for d in range(self.world):
-            mine = [(a, b, v) for (a, b, dd), v in V.items() if dd == d]
-            for k, op in enumerate(ops):
-                ins = [v for a, b, v in mine if b <= k]
-                if ins:
-                    m.addConstr(self.Fv[op] >= gp.quicksum(ins), name=f"ceprefix[{op},{d}]")
-                    stats["prefix_rows"] += 1
-                    stats["interval_nonzeros"] += len(ins) + 1
-                for jj in range(k):
-                    sub = [v for a, b, v in mine if a >= jj and b <= k]
-                    if sub:
-                        m.addConstr(self.Fv[op] - self.Sv[ops[jj]] >= gp.quicksum(sub),
-                                    name=f"ceinterval[{ops[jj]},{op},{d}]")
+                if sec > 0 and eng in ("copy", "compute"):
+                    (copy if eng == "copy" else comp)[key, d] += [(sec * US * c, v) for c, v in _lin(self.sel(t, i))]
+        for (op, ends, d), items in self._one_sided_ce(S).items():
+            copy[(op, frozenset(ends) | {op}), d] += items
+        own_comp = defaultdict(list)        # (op, the readers its one-sided compute precedes), device -> terms
+        for (op, ends, d), items in self._one_sided_compute(S).items():
+            own_comp[(op, frozenset(ends)), d] += items
+        G = {}
+        for kind, terms in (("copy", copy), ("compute", comp), ("own", own_comp)):
+            for (key, d), items in terms.items():
+                v = G[kind, key, d] = m.addVar(name=f"G[{kind},{key[0]},{len(G)}]")
+                m.addConstr(v == gp.LinExpr([c for c, _ in items], [x for _, x in items]))
+                stats["group_vars"] += 1
+                stats["group_nonzeros"] += len(items) + 1
+        P = self._whole_first_ce(S, stats)
+        big = 1e5 + sum(self.maxdur(op) for op in ops)
+
+        def gate(*xs):
+            return gp.quicksum(1 - self.use[x] for x in xs if not isinstance(self.use[x], int))
+        for v in ops:
+            low = anc[v] | {v}
+            sub = [w for W, w in P.items() if W <= low]
+            if sub:
+                e = gp.quicksum(sub) - big * gate(v)
+                m.addConstr(self.Sv[v] >= e, name=f"dagp[{v}]")
+                stats["prefix_rows"] += 1
+                stats["prefix_nonzeros"] += len(sub) + 1
+            for u in sorted(anc[v], key=ops.index):
+                stats["pairs_dag"] += 1
+                omega = {u, v} | {o for o in ops if u in anc[o] and o in anc[v]}
+                cap_groups = [(kind, key, d) for (kind, key, d) in G
+                              if kind == "compute" and key[0] in omega and key[1] <= omega
+                              or kind == "own" and key[0] in omega and key[1] & omega]
+                ce_groups = [(key, d) for (kind, key, d) in G if kind == "copy" and (key[0] == u or u in anc[key[0]])
+                             and key[1] <= low]
+                for d in devs:
+                    terms = [D[o, d] for o in omega] + [G[g] for g in cap_groups if g[2] == d]
+                    m.addConstr(self.Fv[v] - self.Sv[u] >= gp.quicksum(terms) - big * gate(u, v),
+                                name=f"dagc[{u},{v},{d}]")
+                    stats["cap_rows"] += 1
+                    stats["cap_nonzeros"] += len(terms) + 2
+                    terms = [G["copy", key, dd] for key, dd in ce_groups if dd == d]
+                    if terms:
+                        m.addConstr(self.Fv[v] - self.Sv[u] >= gp.quicksum(terms) - big * gate(u, v),
+                                    name=f"dagi[{u},{v},{d}]")
                         stats["interval_rows"] += 1
-                        stats["interval_nonzeros"] += len(sub) + 2
-        self._ce_start_rows(S, pos, stats)
+                        stats["interval_nonzeros"] += len(terms) + 2
         self.ce_stats = stats
 
-    def _ce_start_rows(self, S, pos, stats):
-        """the CE start rows (module docstring)"""
-        m, ops = self.m, list(S.case.ops)
+    def _whole_first_ce(self, S, stats):
+        """W (the whole-first reader ops of a need class) -> the sum of the u of its transfers (module docstring)"""
+        m = self.m
         whole, groups = {}, defaultdict(lambda: [[], 0.0])
         for (t, i, j) in S.pairs:
             users = S.need[t][j]
@@ -231,49 +249,47 @@ class MILP:
             if not whole[t, j]:
                 continue
             src = S.prod[t][i][0]
-            a = pos[src[1]] if src[0] == "op" else -1
-            g = groups[t, j, a]
+            g = groups[t, j, src[1] if src[0] == "op" else None]
             for weight, pr in self.variants(t, i, j):
                 sec = min(pr.busy.get(("copy", d), 0.0) for d in range(self.world)) * US
                 if sec > 0:
                     g[0] += [(sec * k, v) for k, v in _lin(weight)]
                     g[1] = max(g[1], sec)
-        sums = defaultdict(list)            # (start position, end position) -> [u]
-        stats.update(s_u=0, s_u_rows=0, s_vars=0, s_prefix_rows=0, s_interval_rows=0)
-        for (t, j, a), (terms, cap) in groups.items():
+        sums = defaultdict(list)
+        for (t, j, p), (terms, cap) in groups.items():
             if not terms:
                 continue
-            u = m.addVar(name=f"cu[{t},{a},{stats['s_u']}]")
-            stats["s_u"] += 1
+            u = m.addVar(name=f"cu[{t},{stats['u_vars']}]")
+            stats["u_vars"] += 1
             expr = gp.LinExpr([c for c, _ in terms], [x for _, x in terms])
             for xs in whole[t, j].values():
-                m.addConstr(u >= expr - cap * (1 - gp.quicksum(xs)))
-                stats["s_u_rows"] += 1
-            sums[a, max(pos[c] for c in whole[t, j])].append(u)
-        V = {}
-        for key, us in sums.items():
-            v = V[key] = m.addVar(name=f"cs[{key[0]},{key[1]}]")
+                m.addConstr(u >= expr - cap * (1 - gp.quicksum(xs)), name=f"cudef[{t},{stats['u_rows']}]")
+                stats["u_rows"] += 1
+                stats["u_nonzeros"] += len(terms) + len(xs) + 1
+            sums[frozenset(whole[t, j])].append(u)
+        P = {}
+        for W, us in sums.items():
+            v = P[W] = m.addVar(name=f"cs[{len(P)}]")
             m.addConstr(v == gp.quicksum(us))
-        stats["s_vars"] = len(V)
-        for k, op in enumerate(ops):
-            ins = [v for (a, b), v in V.items() if b <= k]
-            if ins:
-                m.addConstr(self.Sv[op] >= gp.quicksum(ins), name=f"ceprefixS[{op}]")
-                stats["s_prefix_rows"] += 1
-            for jj in range(k):
-                sub = [v for (a, b), v in V.items() if a >= jj and b <= k]
-                if sub:
-                    m.addConstr(self.Sv[op] - self.Sv[ops[jj]] >= gp.quicksum(sub), name=f"ceintervalS[{ops[jj]},{op}]")
-                    stats["s_interval_rows"] += 1
+        return P
 
     def _whole_first(self, t, c, r):
         """reader option r of op c needs all of its t boxes at its first task: one task per device"""
         return all(len(x) <= 1 for x in self.space.options[c][r].time)
 
-    def _local_ce(self, S, pos):
-        """(start position, end position, device) -> [(coefficient, variable)] of one-sided CE terms (none here;
+    def _one_sided_ce(self, S):
+        """(op, the ops its one-sided CE must end before, device) -> [(coefficient, variable)] (none here;
         factored.FMILP's)"""
         return {}
+
+    def _one_sided_compute(self, S):
+        """(op, the ops its one-sided compute must end before, device) -> [(coefficient, variable)] (none here: an
+        option's busy is its task seconds; factored.FMILP's)"""
+        return {}
+
+    def compute_part(self, op, d):
+        """op's task seconds on d (us), its one-sided work apart (here: all of busy)"""
+        return self.busy(op, d)
 
     def _extra_engines(self):
         """engine terms beyond the options' compute and the pairs' transfers (none here; factored.FMILP's one-sided
@@ -432,6 +448,8 @@ class MILP:
         self.streams = {}                   # (a, b) -> the overlap binary of a pair joined by several edges
         for a, b in zip(ops, ops[1:]):
             edges = [t for t in dict.fromkeys(S.g.op_by_name(b).inputs) if (t, a, b) in self.overlaps]
+            if not edges:                   # no data edge: no order (the DAG rows hold the stream's capacity)
+                continue
             inflow = {d: gp.quicksum(pr.busy.get(("compute", d), 0.0) * US * weight for t in edges
                                      for i, j in self.pairs(t, a, b) for weight, pr in self.variants(t, i, j, b))
                       for d in range(self.world)}
@@ -445,7 +463,7 @@ class MILP:
                     m.addConstr(overlap >= self.overlaps[t, a, b][0])
                 m.addConstr(overlap <= gp.quicksum(self.overlaps[t, a, b][0] for t in edges))
             else:
-                overlap = self.overlaps[edges[0], a, b][0] if edges else 0
+                overlap = self.overlaps[edges[0], a, b][0]
             for d in range(self.world):
                 m.addConstr(self.Sv[b] >= self.Fv[a] + inflow[d] - M * overlap, name=f"stream[{a},{b},{d}]")
                 m.addConstr(self.Fv[b] >= self.Sv[a] + self.dur(a, d) + self.dur(b, d) + inflow[d])
@@ -548,6 +566,21 @@ class MILP:
         params = [(w, S.placements[w][k_]) for (w, k_), v in self.z.items()
                   if val(v) > 0.5 and S.placements[w][k_] is not None]
         return Program(tuple(fams), tuple(params), choice=tuple(sorted(choice.items())))
+
+
+def ancestors(S):
+    """op -> its data ancestors: u < v iff a chain of data edges leads from u to v (the writers of a class every
+    reader reads, G' alternatives included; case.ops is topological)"""
+    writers = defaultdict(set)
+    for t, prods in S.prod.items():
+        for srcs in prods.values():
+            if srcs[0][0] == "op":
+                writers[t].add(srcs[0][1])
+    out = {}
+    for op in S.case.ops:
+        ps = {w for t in dict.fromkeys(S.g.op_by_name(op).inputs) for w in writers.get(t, ()) if w != op}
+        out[op] = set(ps).union(*(out[p] for p in ps if p in out))
+    return out
 
 
 def _readers(j, world):

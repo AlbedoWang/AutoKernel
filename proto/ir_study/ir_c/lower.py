@@ -201,10 +201,17 @@ class _Lowering:
         return out
 
     def earliest(self, op, region, dev):
-        """the step Builder.compute gives op's task over region on dev: inputs present, the op's previous block run"""
+        """the step Builder.compute gives op's task over region on dev: inputs present, the op's previous block run.
+        Illegal (C9) when an input is not present: a fused member reads in this slot values the group makes later"""
         o, b = self.g.op_by_name(op), self.b
-        return max([b.floor, b.last.get((op, dev), -1) + 1] +
-                   [b.present(dev, t, project(self.g, o, region, t)) for t in dict.fromkeys(o.inputs)])
+        steps = [b.floor, b.last.get((op, dev), -1) + 1]
+        for t in dict.fromkeys(o.inputs):
+            need = project(self.g, o, region, t)
+            r = b.present(dev, t, need)
+            if r is None:
+                raise Illegal(f"C9 fused {op} on {dev}: {t}{need} not present when its slot runs")
+            steps.append(r)
+        return max(steps)
 
     def place_params(self):
         g, b, mesh = self.g, self.b, self.mesh

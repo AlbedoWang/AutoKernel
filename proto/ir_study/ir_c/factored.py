@@ -732,23 +732,39 @@ class FMILP(MILP):
         entries for t; the need key is the hull over its slots)"""
         return not self.space.options[c][r].loops.get(t)
 
-    def _local_ce(self, S, pos):
-        """an option's one-sided CE seconds (relay forwards, chain passing): from its op's position to its own (a
-        relay's forwards end before its last task) or, when it chains an output, to that class's latest reader (a
-        chain's last pass can end after the producer's last task, before a reader of the values starts); a chained
-        class no op reads (a case output) is left out"""
+    def _one_sided_ce(self, S):
+        """an option's one-sided CE seconds (relay forwards, chain passing): within its op's own interval (a relay's
+        forwards end before its last task) or, when it chains an output, before that class's readers start (a chain's
+        last pass can end after the producer's last task); a chained class no op reads (a case output) is left out"""
         out = defaultdict(list)
         for op in S.case.ops:
             for r, o in enumerate(S.options[op]):
                 chained = [t for t in o.keys if o.keys[t][1:2] == (MERGED,)]
-                ends = [pos[c] for t in chained for c in S.readers(t)]
+                ends = frozenset(c for t in chained for c in S.readers(t))
                 if chained and not ends:
                     continue
-                end = max(ends, default=pos[op])
                 for (eng, d), sec in o.extra.items():
                     if eng == "copy" and sec > 0:
-                        out[pos[op], end, d].append((sec * US, self.x[op, r]))
+                        out[op, ends, d].append((sec * US, self.x[op, r]))
         return out
+
+    def _one_sided_compute(self, S):
+        """an option's one-sided compute seconds (chain passes and merges of its partial outputs, folds; FOption.extra)
+        keyed by the readers it must precede: those of its chained classes, else of all its output classes"""
+        out = defaultdict(list)
+        for op in S.case.ops:
+            outs = [S.case.class_of[x] for x in S.g.op_by_name(op).outputs]
+            for r, o in enumerate(S.options[op]):
+                chained = [t for t in o.keys if o.keys[t][1:2] == (MERGED,)]
+                ends = frozenset(c for t in (chained or outs) for c in S.readers(t))
+                for (eng, d), sec in o.extra.items():
+                    if eng == "compute" and sec > 0:
+                        out[op, ends, d].append((sec * US, self.x[op, r]))
+        return out
+
+    def compute_part(self, op, d):
+        """op's task seconds on d (us), without its one-sided compute (FOption.extra)"""
+        return gp.quicksum(self.x[op, r] * sum(o.time[d]) * US for r, o in enumerate(self.space.options[op]))
 
     def _extra_engines(self):
         S = self.space
