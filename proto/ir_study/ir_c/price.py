@@ -85,25 +85,28 @@ class Pair:
 
 
 def optional_ops(case):
-    """the ops G' may leave out: every op but the least fixed point R of the ops that must be computed.  R starts from
-    the producer op of every case output class that has exactly one producer op and adds the producer op of every
-    input class of an op in R that has exactly one producer op and is neither a resident weight (a resident of
-    g.extraction whose weight is a case parameter, as Space.residents) nor a case input (D12, NOTES_search.md section
-    20).  The MILP's rows (use[op] <= avail[c], avail[c] <= 1, == 1 for a case output) pull a producer in when a used
-    reader needs it."""
+    """the ops G' may leave out: every op but the required ones.  An op p is required iff the case outputs cannot be
+    derived without p under the MILP's G' semantics (milp.MILP._gprime): available from the start are the case inputs,
+    the weights and the resident-parameter classes (g.extraction residents whose weight is a case parameter, as
+    Space.residents); a class becomes available when one of its producer ops other than p has all of its input classes
+    available; every case output must become available.  So p is required iff it lies in every derivation -- exact for
+    the use / avail cover rows on the case DAG; one forward pass per op (D13, NOTES_search.md section 21)."""
     res = {c for c, w in case.g.extraction.residents.items() if w in case.params}
+    start = set(case.inputs) | set(case.params) | res
+    ins = {op: set(case.g.op_by_name(op).inputs) for op in case.ops}
 
-    def sole(c):
-        ps = case.alternatives.get(c, ())
-        return ps[0] if len(ps) == 1 and ps[0] in case.ops else None
-    todo, req = [sole(c) for c in case.outputs], set()
-    while todo:
-        op = todo.pop()
-        if op is None or op in req:
-            continue
-        req.add(op)
-        todo += [sole(c) for c in case.g.op_by_name(op).inputs if c not in res and c not in case.inputs]
-    return {op for op in case.ops if op not in req}
+    def derivable(without):
+        avail, grew = set(start), True
+        while grew:
+            grew = False
+            for c, ps in case.alternatives.items():
+                if c not in avail and any(p != without and p in ins and ins[p] <= avail for p in ps):
+                    avail.add(c)
+                    grew = True
+        return set(case.outputs) <= avail
+    if not derivable(None):
+        raise ValueError(f"{case.name}: the case outputs cannot be derived")
+    return {op for op in case.ops if derivable(op)}
 
 
 def option(case, mesh, fam, blocks):

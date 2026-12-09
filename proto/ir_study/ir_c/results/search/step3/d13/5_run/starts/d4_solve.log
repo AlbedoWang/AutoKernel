@@ -1,0 +1,479 @@
+date: 2026-12-09T21:48:17+00:00
+host: yuke-team
+dir: /home/kaijian/aksolve/ir-c-search/step3/source
+python: Python 3.11.14
+gurobipy: (13, 0, 3)
+worktree: HEAD 5cbf47b (prototype/ir-c-search) + the D13 changes (d13/*/version.txt)
+sha256:
+02cd260eb20e4210c828f87c02439131326373453403b615c4e481655e260d06  proto/ir_study/ir_c/count.py
+f00600b6331701decbd719b192f32c81cb867cfe38e380db24bbde4429346a25  proto/ir_study/ir_c/experts.py
+b5fd761171d1727d2c4a5677693958ffe40181ad05b3823965c46c9c54373dbd  proto/ir_study/ir_c/factored.py
+2a7150090364900d79f57d1c019b730d2c37070c2058109f3d378cc4c40cc92f  proto/ir_study/ir_c/ir.py
+8c61168455392ca56a24f728b90d329bbb69e29c6d9a6dd66423b3cf7fb60954  proto/ir_study/ir_c/lower.py
+50da04bc4295020ec56395741050e3e8faa0a0d0dae305815b631d356ecc7749  proto/ir_study/ir_c/milp.py
+585f2ffba06c78b24a259c9c9a8539273fc78ccd68b870932c3d4892c16826b6  proto/ir_study/ir_c/price.py
+867b7983a2369472d1e89fcef52e10fe1f737d51ef2764e728a3f847e9c3c3ef  proto/ir_study/ir_c/programs.py
+42a28e4bc826af2de54ec7486d64d1aba712b176c6a31122fd56c91e1138bc24  proto/ir_study/ir_c/search.py
+840110ab0c5a46b3c1a5950ed9e9efccdef896d1d57979a99582544a7c65e910  proto/ir_study/ir_c/space.py
+5f595cbbc2620a89bf8d1ebae7a6c8febdb8a9f9922a197331f55d03d1c2ac2d  proto/ir_study/ir_c/test_egraph_v2.py
+7ead5f0fcb865ea35504ba6694d3c879680f9aebc56c955bf184869b3acc834b  proto/ir_study/ir_c/test_ir_c.py
+4f9665d712ae7d79f8d7d77d16044a68a8e5755e02fa3cddd3c3876e17a28c1d  proto/ir_study/ir_c/test_search.py
+046d16bffb2ccf01658d28340eb2cbdfb9bc4ddd16f8c8141530cb4ece68d3ab  proto/ir_study/ir_c/results/search/step3/a_rank.py
+177a6c0774bec0fcdc880a3e96cdd3014fe8b86acdf37df7df0bf4f7e29947ae  proto/ir_study/ir_c/results/search/step3/b_baseline.py
+36624956dc782235f6494bd4f34e7cf5bc27014fd7b59e102f66f2b6b4ca8b11  proto/ir_study/ir_c/results/search/step3/c_diagnose.py
+d712f46fe67a753b45d8feb8f2c4f412bbffa9df21b640fcb1d9aebb55770a61  proto/ir_study/ir_c/results/search/step3/c_experts.py
+7358c6a220257546f8e93e46ecd387194e7b6626eccc17f25d5fc6eeaefa91f0  proto/ir_study/ir_c/results/search/step3/d10_cover.py
+f2215a684aca7f9da38e6f83e31afcb56688865e1cdaf584854e2cefd036f748  proto/ir_study/ir_c/results/search/step3/d10_dags.py
+3de8b70883c594b848d818b93b09c9349fb0cb57aff6cef3c312dfaa9f644d85  proto/ir_study/ir_c/results/search/step3/d10_tclass.py
+a872e540a9a16e3a2cec0d494ec37950234617bf2e1fbb1816943a62507afaf8  proto/ir_study/ir_c/results/search/step3/d11_forest.py
+b0089dcd8ca1a52f8c96461e16c09bccfd47908dae33f0abc7bea33121f3b6c3  proto/ir_study/ir_c/results/search/step3/d11_rootlp.py
+e57a161249befce29a1e05fc8e8c6d5155e57d00a996596a8b7e0c4b6138c431  proto/ir_study/ir_c/results/search/step3/d12_legal.py
+0b347b1e2f8597fa9e1c9b3907aa6877efa1b4aefd1f0ec49e44954b558a52dc  proto/ir_study/ir_c/results/search/step3/d12_optional.py
+0bf526975018457ac05113f2b9a3862d09d6181834ca5ecb52c09ad38508adb3  proto/ir_study/ir_c/results/search/step3/d12_residents.py
+2ad651f7fce62a044a469b2da8496ffe81da1267689e32fdbd9a64ce5758b63d  proto/ir_study/ir_c/results/search/step3/d13_required.py
+b3adbc135903aee2cfdab776c208a3bae283cf53a250474f45b127eabfada5fc  proto/ir_study/ir_c/results/search/step3/d2_build.py
+36f953d7a31b15489d11c382f43d11a89d5a424398dae554536215d2f30c4c0c  proto/ir_study/ir_c/results/search/step3/d2_identity.py
+7bd737ba714635a0e310cd971a3ffb113a853346f4c58d6ee6462a21162ac008  proto/ir_study/ir_c/results/search/step3/d2_price.py
+f5a59a7450d7f15f617bef2240827d5caa549a1d2a5f39c06917a0f798691d48  proto/ir_study/ir_c/results/search/step3/d3_solve.py
+f7d41dacddc498c6f174343d4f7cd6acac4c0e0842fd86b2c33a69e26d6e3e31  proto/ir_study/ir_c/results/search/step3/d4_solve.py
+e1f568803016ca4f6cf576b16d203964972c072993c9848c9d55302fabd70978  proto/ir_study/ir_c/results/search/step3/d5_diag.py
+61235d6ece666e9aabd50165e2bc9401d79f23220933d74df8ea75159910b314  proto/ir_study/ir_c/results/search/step3/d6_plans.py
+b80de2f9c765ea066113881ef16edbdb04ac58809e6475b17b9d8689915b7168  proto/ir_study/ir_c/results/search/step3/d7_diag.py
+2f05bdc4d3946ec6a93cbbf248babedad7ee412a7fe9fa81abdaa87cd69c4f64  proto/ir_study/ir_c/results/search/step3/d8_above.py
+162f16d5f84e8e44449bb9d3979cc2f5d787cadf81447eca4616d2721ea1de03  proto/ir_study/ir_c/results/search/step3/d8_fixed.py
+a385eee33ac22d6bfbee363596474427722daf0932a05e93b837262fa21f4bf4  proto/ir_study/ir_c/results/search/step3/d8_reprice.py
+6b00169ad69d4282a44cd4d822fcc6280aa91d1691aeb9474e2a8644f23f2be2  proto/ir_study/ir_c/results/search/step3/d9_dagc_diag.py
+ff2339eb4fa92d981dc35d0406d87314aa1c7ed9231937ad8fd8f3b46eb508be  proto/ir_study/ir_c/results/search/step3/d9_lower_diag.py
+80dc0865c4476af72bf16b98d9a2a5803e3e4b23f5a50e994128097db0002c96  proto/ir_study/ir_c/results/search/step3/d9_lower_fail.py
+1ddca5b43a3aba256cb34da0c4d017a4c626f4fc2e61c608b0fbbd43e98570f3  proto/ir_study/ir_c/results/search/step3/d9_premise_dag.py
+b0432dc34a6fc5939a5e363b39986b8587ac4eb93b1b06b7f65246d9a2597a0b  proto/ir_study/ir_c/results/search/step3/d9_premise.py
+2d67270e28249c4218cc2433bd23aa673888748b97b4aa712dc25e9c28e89603  proto/ir_study/ir_c/results/search/step3/d9_rows.py
+27a4a47444a255ee32fda7dcf3b7b7844bac122b3f5884f06e90634b259865c7  proto/ir_study/ir_c/results/search/step3/d_estimate.py
+05cd4f2c7a32bc11f8a17c634793d14dbe9d5bb0c8bad2243d51ac658a05da6f  proto/ir_study/common/cost.py
+feffece91cdf48b18b5403e03fcb1c154b6fc6e5a64190d0ef452222a4ad3263  proto/ir_study/h100_anchor/reprice.py
+9301876c6ec4134e9cc0fe8dbfd7025ee52973438f6c78661484925914a1d323  proto/ir_study/h100_anchor/plans.py
+ed25ea7c8eb6ad2b2bfdecd181829941eda44559700f219192250f3610724d1b  proto/ir_study/h100_anchor/summary.py
+33835ac4f26bc55de0bf9b14e705262c75f248c037530b9e5ab41c2076d2e8e3  autokernel/data/tables/h100/attention_decode.jsonl
+62fe7425d3a6d276c4c099c1c1812b49f26b682b7f897a4f5eb96d1f1b89d767  autokernel/data/tables/h100/copy.jsonl
+7e91b1243767869e956117a5d5a100cc143b6ae07ca3cc921f25d724cd4a94ec  autokernel/data/tables/h100/leaf_measured.jsonl
+72632fa222cd44e1ba77535434aa545ac9f75ee48ce199005d12189033c59248  autokernel/data/tables/h100/leaf_tables.jsonl
+15922def18fb61e8218edfffaabeaedb60540d1499c8f9b78aa371dddf99f8d1  autokernel/data/tables/h100/peer_ce_2d.jsonl
+7e2aa042dcf8d72bb8a8aec6390d3a641b3a46bfddc93697a1698791b90596bd  autokernel/data/machines/h100x8.json
+env: PYTHONPATH=$PWD:$HOME/aksolve/pylib_dit:$HOME/aksolve/pylib_titan:$HOME/aksolve/pylib_tf PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 AK_MACHINE=h100x8 OMP_NUM_THREADS=1 CUDA_VISIBLE_DEVICES=
+command: timeout 5400 /home/kaijian/ak_solve_env/bin/python -P proto/ir_study/ir_c/results/search/step3/d4_solve.py /home/kaijian/aksolve/ir-c-search/step3/d10/space_C5_8.pkl /home/kaijian/aksolve/ir-c-search/step3/final/d13/3_c5/build.json /home/kaijian/aksolve/ir-c-search/step3/final/d13/5_run/starts 1800 C5
+----
+Set parameter WLSAccessID
+Set parameter WLSSecret
+Set parameter LicenseID to value 2887054
+Academic license 2887054 - for non-commercial use only - registered to kw___@rice.edu
+Set parameter Threads to value 8
+Set parameter LogFile to value "/home/kaijian/aksolve/ir-c-search/step3/final/d13/5_run/starts/C5_8_factored_gurobi.log"
+Set parameter MIPFocus to value 1
+Set parameter PoolSearchMode to value 0
+Set parameter PoolSolutions to value 200
+Set parameter TimeLimit to value 1800
+Set parameter MIPGap to value 0.01
+Set parameter Threads to value 8
+Gurobi Optimizer version 13.0.3 build v13.0.3rc0 (linux64 - "Ubuntu 24.04.5 LTS")
+
+CPU model: AMD EPYC 9455 48-Core Processor, instruction set [SSE2|AVX|AVX2|AVX512]
+Thread count: 96 physical cores, 192 logical processors, using up to 8 threads
+
+Non-default parameters:
+TimeLimit  1800
+MIPGap  0.01
+MIPFocus  1
+Threads  8
+PoolSolutions  200
+
+Academic license 2887054 - for non-commercial use only - registered to kw___@rice.edu
+Optimize a model with 1498368 rows, 866692 columns and 75342297 nonzeros (Min)
+Model fingerprint: 0xbe9110b6
+Model has 1 linear objective coefficients
+Variable types: 666550 continuous, 200142 integer (200142 binary)
+Coefficient statistics:
+  Matrix range     [5e-03, 7e+07]
+  Objective range  [1e+00, 1e+00]
+  Bounds range     [1e+00, 1e+00]
+  RHS range        [1e+00, 1e+08]
+
+Processing user MIP start 0 (of 23): 0 nodes explored in subMIP, total elapsed time 6s
+User MIP start 0 produced solution with objective 13584.7 (7.05s)
+Loaded user MIP start 0 with objective 13584.7
+Processing user MIP start 1 (of 23): 0 nodes explored in subMIP, total elapsed time 12s
+User MIP start 1 produced solution with objective 12794.6 (13.94s)
+Loaded user MIP start 1 with objective 12794.6
+Processing user MIP start 2 (of 23): 0 nodes explored in subMIP, total elapsed time 15s
+Processing user MIP start 2 (of 23): 0 nodes explored in subMIP, total elapsed time 20s
+User MIP start 2 did not produce a new incumbent solution
+Processing user MIP start 3 (of 23): 0 nodes explored in subMIP, total elapsed time 25s
+User MIP start 3 did not produce a new incumbent solution
+Processing user MIP start 4 (of 23): 0 nodes explored in subMIP, total elapsed time 31s
+User MIP start 4 did not produce a new incumbent solution
+Processing user MIP start 5 (of 23): 0 nodes explored in subMIP, total elapsed time 35s
+User MIP start 5 did not produce a new incumbent solution
+Processing user MIP start 6 (of 23): 0 nodes explored in subMIP, total elapsed time 45s
+User MIP start 6 did not produce a new incumbent solution
+Processing user MIP start 7 (of 23): 0 nodes explored in subMIP, total elapsed time 51s
+User MIP start 7 did not produce a new incumbent solution
+Processing user MIP start 8 (of 23): 0 nodes explored in subMIP, total elapsed time 57s
+User MIP start 8 did not produce a new incumbent solution
+Processing user MIP start 9 (of 23): 0 nodes explored in subMIP, total elapsed time 65s
+User MIP start 9 did not produce a new incumbent solution
+Processing user MIP start 10 (of 23): 0 nodes explored in subMIP, total elapsed time 71s
+User MIP start 10 did not produce a new incumbent solution
+Processing user MIP start 11 (of 23): 0 nodes explored in subMIP, total elapsed time 77s
+User MIP start 11 did not produce a new incumbent solution
+Processing user MIP start 12 (of 23): 0 nodes explored in subMIP, total elapsed time 81s
+Processing user MIP start 12 (of 23): 0 nodes explored in subMIP, total elapsed time 85s
+User MIP start 12 did not produce a new incumbent solution
+Processing user MIP start 13 (of 23): 0 nodes explored in subMIP, total elapsed time 90s
+User MIP start 13 did not produce a new incumbent solution
+Processing user MIP start 14 (of 23): 0 nodes explored in subMIP, total elapsed time 97s
+User MIP start 14 did not produce a new incumbent solution
+Processing user MIP start 15 (of 23): 0 nodes explored in subMIP, total elapsed time 100s
+Processing user MIP start 15 (of 23): 0 nodes explored in subMIP, total elapsed time 105s
+User MIP start 15 did not produce a new incumbent solution
+Processing user MIP start 16 (of 23): 0 nodes explored in subMIP, total elapsed time 111s
+User MIP start 16 did not produce a new incumbent solution
+Processing user MIP start 17 (of 23): 0 nodes explored in subMIP, total elapsed time 116s
+User MIP start 17 did not produce a new incumbent solution
+Processing user MIP start 18 (of 23): 0 nodes explored in subMIP, total elapsed time 120s
+User MIP start 18 did not produce a new incumbent solution
+Processing user MIP start 19 (of 23): 0 nodes explored in subMIP, total elapsed time 130s
+User MIP start 19 did not produce a new incumbent solution
+Processing user MIP start 20 (of 23): 0 nodes explored in subMIP, total elapsed time 136s
+User MIP start 20 did not produce a new incumbent solution
+Processing user MIP start 21 (of 23): 0 nodes explored in subMIP, total elapsed time 142s
+User MIP start 21 did not produce a new incumbent solution
+Processing user MIP start 22 (of 23): 0 nodes explored in subMIP, total elapsed time 150s
+User MIP start 22 did not produce a new incumbent solution
+Processed 23 MIP starts in 150.72 seconds (245.63 work units)
+
+Presolve removed 985 rows and 487 columns (presolve time = 6s)...
+Presolve removed 985 rows and 487 columns (presolve time = 19s)...
+Presolve removed 985 rows and 487 columns (presolve time = 20s)...
+Presolve removed 1789 rows and 487 columns (presolve time = 25s)...
+Presolve removed 1789 rows and 487 columns (presolve time = 30s)...
+Presolve removed 1789 rows and 487 columns (presolve time = 35s)...
+Presolve removed 1789 rows and 487 columns (presolve time = 40s)...
+Presolve removed 1789 rows and 487 columns (presolve time = 46s)...
+Presolve removed 1789 rows and 487 columns (presolve time = 50s)...
+Presolve removed 1789 rows and 487 columns (presolve time = 55s)...
+Presolve removed 1789 rows and 487 columns (presolve time = 60s)...
+Presolve removed 1789 rows and 487 columns (presolve time = 65s)...
+Presolve removed 1789 rows and 487 columns (presolve time = 70s)...
+Presolve removed 1789 rows and 487 columns (presolve time = 75s)...
+Presolve removed 2623 rows and 1321 columns (presolve time = 81s)...
+Presolve removed 2623 rows and 1321 columns (presolve time = 85s)...
+Presolve removed 4138 rows and 1321 columns (presolve time = 90s)...
+Presolve removed 4138 rows and 1321 columns (presolve time = 95s)...
+Presolve removed 4138 rows and 1321 columns (presolve time = 100s)...
+Presolve removed 4138 rows and 1321 columns (presolve time = 105s)...
+Presolve removed 4138 rows and 1321 columns (presolve time = 118s)...
+Presolve removed 5770 rows and 1321 columns (presolve time = 121s)...
+Presolve removed 5770 rows and 1321 columns (presolve time = 125s)...
+Presolve removed 5770 rows and 1321 columns (presolve time = 130s)...
+Presolve removed 5770 rows and 1321 columns (presolve time = 135s)...
+Presolve removed 5770 rows and 1321 columns (presolve time = 140s)...
+Presolve removed 5770 rows and 1321 columns (presolve time = 145s)...
+Presolve removed 5770 rows and 1321 columns (presolve time = 150s)...
+Presolve removed 5770 rows and 1321 columns (presolve time = 155s)...
+Presolve removed 5833 rows and 1339 columns (presolve time = 160s)...
+Presolve removed 5839 rows and 1339 columns (presolve time = 165s)...
+Presolve removed 5839 rows and 1384 columns (presolve time = 182s)...
+Presolve removed 5839 rows and 1384 columns (presolve time = 185s)...
+Presolve removed 5839 rows and 1384 columns (presolve time = 190s)...
+Presolve removed 5839 rows and 1384 columns (presolve time = 195s)...
+Presolve removed 5839 rows and 1384 columns (presolve time = 200s)...
+Presolve removed 5839 rows and 1384 columns (presolve time = 205s)...
+Presolve removed 5839 rows and 1384 columns (presolve time = 210s)...
+Presolve removed 5839 rows and 1384 columns (presolve time = 215s)...
+Presolve removed 5839 rows and 1384 columns (presolve time = 221s)...
+Presolve removed 5849 rows and 1385 columns (presolve time = 225s)...
+Presolve removed 5849 rows and 1394 columns (presolve time = 230s)...
+Presolve removed 5849 rows and 1394 columns (presolve time = 235s)...
+Presolve removed 781056 rows and 1394 columns (presolve time = 244s)...
+Presolve removed 781056 rows and 1394 columns (presolve time = 245s)...
+Presolve removed 781072 rows and 1410 columns (presolve time = 251s)...
+Presolve removed 781072 rows and 1410 columns (presolve time = 255s)...
+Presolve removed 781072 rows and 1410 columns (presolve time = 260s)...
+Presolve removed 814061 rows and 44404 columns (presolve time = 266s)...
+Presolve removed 814061 rows and 56950 columns (presolve time = 277s)...
+Presolve removed 815001 rows and 56950 columns (presolve time = 281s)...
+Presolve removed 815001 rows and 60405 columns (presolve time = 285s)...
+Presolve removed 815001 rows and 60405 columns (presolve time = 290s)...
+Presolve removed 815001 rows and 60405 columns (presolve time = 295s)...
+Presolve removed 815001 rows and 60405 columns (presolve time = 300s)...
+Presolve removed 815001 rows and 60405 columns (presolve time = 305s)...
+Presolve removed 815001 rows and 60405 columns (presolve time = 310s)...
+Presolve removed 815324 rows and 60496 columns (presolve time = 315s)...
+Presolve removed 815331 rows and 60728 columns (presolve time = 321s)...
+Presolve removed 815333 rows and 60737 columns (presolve time = 325s)...
+Presolve removed 815333 rows and 60737 columns (presolve time = 330s)...
+Presolve removed 815333 rows and 60737 columns (presolve time = 335s)...
+Presolve removed 815333 rows and 60737 columns (presolve time = 340s)...
+Presolve removed 815333 rows and 60737 columns (presolve time = 345s)...
+Presolve removed 815333 rows and 60737 columns (presolve time = 351s)...
+Presolve removed 815624 rows and 60737 columns (presolve time = 356s)...
+Presolve removed 815624 rows and 60737 columns (presolve time = 360s)...
+Presolve removed 815624 rows and 60742 columns (presolve time = 366s)...
+Presolve removed 782485 rows and 27603 columns
+Presolve time: 368.76s
+Presolved: 715883 rows, 839089 columns, 52751578 nonzeros
+Variable types: 663969 continuous, 175120 integer (175048 binary)
+Deterministic concurrent LP optimizer: primal simplex, dual simplex, and barrier
+Showing barrier log only...
+
+Root barrier log...
+
+Ordering time: 8.81s
+
+Barrier statistics:
+ Dense cols : 1789
+ AA' NZ     : 1.739e+07
+ Factor NZ  : 8.039e+07 (roughly 800 MB of memory)
+ Factor Ops : 2.415e+11 (roughly 1 second per iteration)
+ Threads    : 6
+
+                  Objective                Residual
+Iter       Primal          Dual         Primal    Dual     Compl     Time
+   0   2.43912381e+04 -2.33353150e+07  1.78e+07 1.03e-01  5.97e+03   635s
+   1   2.47595211e+04 -2.25835561e+07  1.23e+07 2.12e+00  4.16e+03   636s
+   2   2.45270761e+04 -2.16270613e+07  8.74e+06 1.46e+00  2.94e+03   637s
+   3   2.23365826e+04 -2.06008792e+07  5.90e+06 9.62e-01  1.99e+03   638s
+   4   1.84217786e+04 -1.93644447e+07  3.26e+06 6.31e-01  1.13e+03   639s
+   5   1.63050169e+04 -1.61636084e+07  1.99e+06 1.18e+00  6.82e+02   640s
+   6   1.48425483e+04 -1.38985672e+07  1.14e+06 2.73e-01  3.99e+02   641s
+   7   1.34799066e+04 -1.04377254e+07  3.94e+05 1.06e+00  1.45e+02   642s
+   8   1.30453822e+04 -7.37044622e+06  1.57e+05 4.36e-01  6.21e+01   643s
+   9   1.28997182e+04 -5.56630532e+06  7.73e+04 2.59e-01  3.40e+01   643s
+  10   1.28438673e+04 -4.23467719e+06  4.38e+04 1.74e-01  2.11e+01   644s
+  11   1.28231546e+04 -2.96367078e+06  3.23e+04 9.00e-02  1.50e+01   645s
+  12   1.28112789e+04 -2.48974577e+06  2.55e+04 7.04e-02  1.21e+01   646s
+  13   1.28004977e+04 -2.37664761e+06  2.02e+04 6.62e-02  1.03e+01   646s
+  14   1.27889906e+04 -1.66658140e+06  1.49e+04 5.14e-02  7.35e+00   647s
+  15   1.27808948e+04 -1.41602515e+06  1.15e+04 4.20e-02  5.92e+00   648s
+  16   1.27751317e+04 -1.12010436e+06  9.26e+03 3.16e-02  4.70e+00   649s
+  17   1.27827154e+04 -6.77571659e+05  5.42e+03 1.63e-02  2.76e+00   650s
+  18   1.27898589e+04 -4.53922146e+05  3.47e+03 1.02e-02  1.79e+00   651s
+  19   1.27909424e+04 -2.93108871e+05  2.50e+03 6.57e-03  1.21e+00   652s
+  20   1.27909424e+04 -2.15141329e+05  2.01e+03 5.06e-03  9.29e-01   653s
+  21   1.27908795e+04 -2.11643034e+05  1.78e+03 4.94e-03  8.66e-01   653s
+  22   1.27908059e+04 -1.42728419e+05  1.01e+03 3.18e-03  5.38e-01   654s
+  23   1.27908069e+04 -1.01049470e+05  6.05e+02 1.95e-03  3.61e-01   655s
+  24   1.27936806e+04 -7.35345527e+04  3.33e+02 1.39e-03  2.45e-01   656s
+  25   1.27943798e+04 -5.63908037e+04  2.25e+02 1.07e-03  1.87e-01   657s
+  26   1.27945397e+04 -3.70115275e+04  1.69e+02 6.23e-04  1.36e-01   658s
+  27   1.27946196e+04 -2.08774428e+04  1.33e+02 3.36e-04  9.61e-02   659s
+  28   1.27946249e+04 -1.38828307e+04  1.03e+02 2.32e-04  7.60e-02   660s
+  29   1.27945764e+04 -7.82147763e+03  7.90e+01 7.79e-05  5.87e-02   660s
+  30   1.27945358e+04 -2.15156383e+03  5.52e+01 1.36e-05  4.20e-02   661s
+  31   1.27944480e+04  8.62909280e+02  2.91e+01 2.40e-06  3.00e-02   662s
+  32   1.27942688e+04  4.21233517e+03  2.35e+01 1.45e-06  2.19e-02   663s
+  33   1.27887291e+04  6.49058937e+03  1.08e+01 8.67e-07  1.46e-02   664s
+  34   1.25965183e+04  6.65339216e+03  9.89e+00 8.39e-07  1.37e-02   665s
+  35   1.23521023e+04  8.03433915e+03  6.31e+00 2.17e-04  9.75e-03   665s
+  36   1.21901457e+04  9.39408991e+03  4.08e+00 2.10e-03  6.31e-03   666s
+  37   1.20945079e+04  9.95313752e+03  3.09e+00 2.63e-03  4.83e-03   667s
+  38   1.20021735e+04  1.01606718e+04  2.25e+00 2.38e-03  4.07e-03   668s
+  39   1.19197453e+04  1.04114202e+04  1.49e+00 2.61e-03  3.26e-03   669s
+  40   1.18732535e+04  1.06358340e+04  1.12e+00 2.59e-03  2.66e-03   670s
+  41   1.18398523e+04  1.09100697e+04  8.95e-01 3.15e-03  2.01e-03   671s
+  42   1.17943872e+04  1.09880742e+04  5.69e-01 3.44e-03  1.70e-03   672s
+  43   1.17669741e+04  1.13086850e+04  3.86e-01 3.48e-03  9.80e-04   672s
+  44   1.17373245e+04  1.14937302e+04  2.15e-01 2.67e-03  5.24e-04   673s
+  45   1.17244178e+04  1.15666359e+04  1.45e-01 2.73e-03  3.42e-04   674s
+  46   1.17152605e+04  1.16142479e+04  9.03e-02 2.29e-03  2.19e-04   675s
+  47   1.17113975e+04  1.16322643e+04  7.17e-02 2.15e-03  1.72e-04   676s
+  48   1.17057053e+04  1.16564892e+04  4.38e-02 2.02e-03  1.07e-04   677s
+  49   1.17038155e+04  1.16602110e+04  3.63e-02 1.88e-03  9.42e-05   677s
+  50   1.17006586e+04  1.16768818e+04  2.28e-02 1.21e-03  5.22e-05   678s
+  51   1.16980311e+04  1.16838686e+04  1.21e-02 5.80e-04  3.08e-05   679s
+  52   1.16976771e+04  1.16871016e+04  1.07e-02 4.40e-04  2.34e-05   680s
+  53   1.16961624e+04  1.16897161e+04  4.87e-03 3.13e-04  1.39e-05   681s
+  54   1.16953240e+04  1.16915618e+04  1.92e-03 2.16e-04  7.90e-06   682s
+  55   1.16950242e+04  1.16929498e+04  8.55e-04 1.20e-04  4.31e-06   683s
+  56   1.16949920e+04  1.16935070e+04  7.49e-04 8.55e-05  3.13e-06   683s
+  57   1.16949638e+04  1.16936166e+04  6.54e-04 7.76e-05  2.83e-06   684s
+  58   1.16948561e+04  1.16941215e+04  3.37e-04 4.17e-05  1.54e-06   685s
+  59   1.16948069e+04  1.16942869e+04  2.11e-04 3.00e-05  1.08e-06   686s
+  60   1.16947973e+04  1.16944091e+04  1.87e-04 2.17e-05  8.18e-07   687s
+  61   1.16947713e+04  1.16944715e+04  1.17e-04 1.75e-05  6.24e-07   688s
+  62   1.16947480e+04  1.16946216e+04  6.44e-05 6.87e-06  2.68e-07   689s
+  63   1.16947390e+04  1.16946796e+04  4.10e-05 2.55e-06  1.29e-07   690s
+  64   1.16947317e+04  1.16946914e+04  2.29e-05 1.80e-06  8.65e-08   691s
+  65   1.16947275e+04  1.16947043e+04  1.25e-05 1.02e-06  4.96e-08   692s
+  66   1.16947254e+04  1.16947094e+04  7.16e-06 7.37e-07  3.37e-08   693s
+  67   1.16947243e+04  1.16947148e+04  4.69e-06 3.90e-07  2.01e-08   694s
+  68   1.16947239e+04  1.16947166e+04  3.78e-06 2.92e-07  1.54e-08   694s
+  69   1.16947231e+04  1.16947184e+04  2.09e-06 1.87e-07  9.92e-09   695s
+  70   1.16947226e+04  1.16947191e+04  1.26e-06 1.55e-07  7.40e-09   696s
+  71   1.16947223e+04  1.16947207e+04  1.83e-06 6.57e-08  3.22e-09   697s
+  72   1.16947220e+04  1.16947212e+04  5.29e-07 4.22e-08  1.80e-09   698s
+  73   1.16947220e+04  1.16947216e+04  2.35e-07 1.75e-08  7.93e-10   699s
+  74   1.16947220e+04  1.16947217e+04  1.92e-07 1.04e-08  4.97e-10   700s
+  75   1.16947220e+04  1.16947218e+04  1.35e-07 6.88e-09  3.29e-10   701s
+  76   1.16947219e+04  1.16947218e+04  9.71e-08 4.47e-09  2.22e-10   702s
+
+Barrier solved model in 76 iterations and 702.08 seconds (1223.40 work units)
+Optimal objective 1.16947219e+04
+
+
+Root crossover log...
+
+  127634 DPushes remaining with DInf 2.2538128e-03               702s
+       0 DPushes remaining with DInf 4.5012983e-04               702s
+
+    4361 PPushes remaining with PInf 1.5186612e-03               702s
+       0 PPushes remaining with PInf 1.3512026e-05               703s
+
+  Push phase complete: Pinf 1.3512026e-05, Dinf 3.7329242e-01    703s
+
+
+Root simplex log...
+
+Iteration    Objective       Primal Inf.    Dual Inf.      Time
+   39258    1.1694722e+04   0.000000e+00   3.732924e-01    703s
+   39622    1.1694722e+04   0.000000e+00   0.000000e+00    703s
+Crossover time: 0.57 seconds (1.58 work units)
+Concurrent spin time: 33.56s (can be avoided by choosing Method=3)
+
+Solved with barrier
+   39622    1.1694722e+04   0.000000e+00   0.000000e+00    703s
+
+Root relaxation: objective 1.169472e+04, 39622 iterations, 82.04 seconds (180.85 work units)
+Total elapsed time = 703.07s (DegenMoves)
+
+    Nodes    |    Current Node    |     Objective Bounds      |     Work
+ Expl Unexpl |  Obj  Depth IntInf | Incumbent    BestBd   Gap | It/Node Time
+
+     0     0 11694.7219    0   90 12794.5605 11694.7219  8.60%     -  711s
+H    0     0                    11976.562920 11694.7219  2.35%     -  730s
+     0     0 11699.2594    0  138 11976.5629 11699.2594  2.32%     -  736s
+     0     0 11699.2594    0   87 11976.5629 11699.2594  2.32%     -  766s
+     0     0 11699.2594    0  161 11976.5629 11699.2594  2.32%     -  770s
+     0     0 11699.2594    0  161 11976.5629 11699.2594  2.32%     -  770s
+     0     0 11699.2594    0  162 11976.5629 11699.2594  2.32%     -  770s
+     0     0 11699.2594    0  144 11976.5629 11699.2594  2.32%     -  771s
+     0     0 11700.2558    0  143 11976.5629 11700.2558  2.31%     -  771s
+     0     0 11701.1713    0  139 11976.5629 11701.1713  2.30%     -  771s
+     0     0 11701.7455    0  115 11976.5629 11701.7455  2.29%     -  771s
+     0     0 11702.3750    0  105 11976.5629 11702.3750  2.29%     -  771s
+     0     0 11702.8603    0  109 11976.5629 11702.8603  2.29%     -  771s
+     0     0 11703.4481    0   79 11976.5629 11703.4481  2.28%     -  771s
+     0     0 11703.4481    0   79 11976.5629 11703.4481  2.28%     -  772s
+     0     0 11703.4535    0   74 11976.5629 11703.4535  2.28%     -  773s
+     0     0 11703.4537    0   74 11976.5629 11703.4537  2.28%     -  774s
+     0     0 11703.4616    0   55 11976.5629 11703.4616  2.28%     -  776s
+     0     0 11703.4717    0   66 11976.5629 11703.4717  2.28%     -  777s
+     0     0 11703.4798    0   62 11976.5629 11703.4798  2.28%     -  777s
+     0     0 11703.4798    0   59 11976.5629 11703.4798  2.28%     -  777s
+     0     0 11703.4826    0   61 11976.5629 11703.4826  2.28%     -  778s
+     0     0 11703.4853    0   59 11976.5629 11703.4853  2.28%     -  779s
+     0     0 11703.4975    0   81 11976.5629 11703.4975  2.28%     -  779s
+     0     0 11703.5076    0   64 11976.5629 11703.5076  2.28%     -  779s
+     0     0 11703.5110    0   61 11976.5629 11703.5110  2.28%     -  779s
+     0     0 11703.5167    0   67 11976.5629 11703.5167  2.28%     -  779s
+     0     0 11703.5281    0   58 11976.5629 11703.5281  2.28%     -  779s
+     0     0 11703.5281    0   58 11976.5629 11703.5281  2.28%     -  779s
+     0     0 11703.5350    0   70 11976.5629 11703.5350  2.28%     -  782s
+     0     0 11703.5350    0   70 11976.5629 11703.5350  2.28%     -  782s
+     0     0 11703.5350    0   68 11976.5629 11703.5350  2.28%     -  782s
+H    0     0                    11890.135798 11703.5350  1.57%     -  790s
+H    0     0                    11791.381032 11703.5350  0.75%     -  793s
+
+Cutting planes:
+  Gomory: 6
+  Cover: 2
+  Implied bound: 11
+  MIR: 10
+  Flow cover: 129
+  RLT: 15
+  Relax-and-lift: 1
+  BQP: 5
+
+Explored 1 nodes (77790 simplex iterations) in 799.63 seconds (1497.65 work units)
+Thread count was 8 (of 192 available processors)
+
+Solution count 6: 11791.4 11791.4 11890.1 ... 13584.7
+
+Optimal solution found (tolerance 1.00e-02)
+Warning: max constraint violation (3.5636e-05) exceeds tolerance
+Warning: max bound violation (8.1873e-05) exceeds tolerance
+Best objective 1.179138103199e+04, best bound 1.170353501078e+04, gap 0.7450%
+
+User-callback calls 58445, time in user-callback 0.09 sec
+SOLVER {"status": 2, "runtime": 799.6844761371613, "nodes": 1.0, "iterations": 77790.0, "objective": 0.011791381031992667, "bound": 0.011703535010779809, "gap": 0.00745001971987094, "sol_count": 6, "root": {"objective": 0.011694719999999999, "iterations": 39622, "seconds": 82.04}, "root_method_lines": ["Deterministic concurrent LP optimizer: primal simplex, dual simplex, and barrier", "Showing barrier log only...", "Root barrier log...", "Barrier statistics:", "Root simplex log...", "Concurrent spin time: 33.56s (can be avoided by choosing Method=3)"], "start_lines": ["Processing user MIP start 0 (of 23): 0 nodes explored in subMIP, total elapsed time 6s", "User MIP start 0 produced solution with objective 13584.7 (7.05s)", "Loaded user MIP start 0 with objective 13584.7", "Processing user MIP start 1 (of 23): 0 nodes explored in subMIP, total elapsed time 12s", "User MIP start 1 produced solution with objective 12794.6 (13.94s)", "Loaded user MIP start 1 with objective 12794.6", "Processing user MIP start 2 (of 23): 0 nodes explored in subMIP, total elapsed time 15s", "Processing user MIP start 2 (of 23): 0 nodes explored in subMIP, total elapsed time 20s", "User MIP start 2 did not produce a new incumbent solution", "Processing user MIP start 3 (of 23): 0 nodes explored in subMIP, total elapsed time 25s", "User MIP start 3 did not produce a new incumbent solution", "Processing user MIP start 4 (of 23): 0 nodes explored in subMIP, total elapsed time 31s", "User MIP start 4 did not produce a new incumbent solution", "Processing user MIP start 5 (of 23): 0 nodes explored in subMIP, total elapsed time 35s", "User MIP start 5 did not produce a new incumbent solution", "Processing user MIP start 6 (of 23): 0 nodes explored in subMIP, total elapsed time 45s", "User MIP start 6 did not produce a new incumbent solution", "Processing user MIP start 7 (of 23): 0 nodes explored in subMIP, total elapsed time 51s", "User MIP start 7 did not produce a new incumbent solution", "Processing user MIP start 8 (of 23): 0 nodes explored in subMIP, total elapsed time 57s", "User MIP start 8 did not produce a new incumbent solution", "Processing user MIP start 9 (of 23): 0 nodes explored in subMIP, total elapsed time 65s", "User MIP start 9 did not produce a new incumbent solution", "Processing user MIP start 10 (of 23): 0 nodes explored in subMIP, total elapsed time 71s", "User MIP start 10 did not produce a new incumbent solution", "Processing user MIP start 11 (of 23): 0 nodes explored in subMIP, total elapsed time 77s", "User MIP start 11 did not produce a new incumbent solution", "Processing user MIP start 12 (of 23): 0 nodes explored in subMIP, total elapsed time 81s", "Processing user MIP start 12 (of 23): 0 nodes explored in subMIP, total elapsed time 85s", "User MIP start 12 did not produce a new incumbent solution", "Processing user MIP start 13 (of 23): 0 nodes explored in subMIP, total elapsed time 90s", "User MIP start 13 did not produce a new incumbent solution", "Processing user MIP start 14 (of 23): 0 nodes explored in subMIP, total elapsed time 97s", "User MIP start 14 did not produce a new incumbent solution", "Processing user MIP start 15 (of 23): 0 nodes explored in subMIP, total elapsed time 100s", "Processing user MIP start 15 (of 23): 0 nodes explored in subMIP, total elapsed time 105s", "User MIP start 15 did not produce a new incumbent solution", "Processing user MIP start 16 (of 23): 0 nodes explored in subMIP, total elapsed time 111s", "User MIP start 16 did not produce a new incumbent solution", "Processing user MIP start 17 (of 23): 0 nodes explored in subMIP, total elapsed time 116s", "User MIP start 17 did not produce a new incumbent solution", "Processing user MIP start 18 (of 23): 0 nodes explored in subMIP, total elapsed time 120s", "User MIP start 18 did not produce a new incumbent solution", "Processing user MIP start 19 (of 23): 0 nodes explored in subMIP, total elapsed time 130s", "User MIP start 19 did not produce a new incumbent solution", "Processing user MIP start 20 (of 23): 0 nodes explored in subMIP, total elapsed time 136s", "User MIP start 20 did not produce a new incumbent solution", "Processing user MIP start 21 (of 23): 0 nodes explored in subMIP, total elapsed time 142s", "User MIP start 21 did not produce a new incumbent solution", "Processing user MIP start 22 (of 23): 0 nodes explored in subMIP, total elapsed time 150s", "User MIP start 22 did not produce a new incumbent solution", "Processed 23 MIP starts in 150.72 seconds (245.63 work units)"], "max_mem_gb": 14.474280672, "mem_gb": 5.185900096, "load_seconds": 22.476848602294922, "build_seconds": 205.21161460876465, "solve_seconds": 799.7550592422485, "size": {"variables": 866692, "binaries": 200142, "rows": 1498368, "nonzeros": 75342297, "general_constraints": 0, "forest": [{"ops": 24, "edges": 34, "variables": 2300, "rows": 2842}, {"ops": 7, "edges": 7, "variables": 168, "rows": 210}, {"ops": 7, "edges": 7, "variables": 168, "rows": 210}, {"ops": 7, "edges": 7, "variables": 168, "rows": 210}], "pairs_dag": 1540, "d_vars": 592, "d_nonzeros": 1590760, "group_vars": 1432, "group_nonzeros": 4549460, "u_vars": 2769, "u_rows": 4415, "u_nonzeros": 886803, "cap_rows": 12320, "cap_nonzeros": 253632, "prefix_rows": 66, "prefix_nonzeros": 1485, "interval_rows": 12240, "interval_nonzeros": 243704, "start_rows": 1452, "start_nonzeros": 19637}}
+pool 6 -> 5 op-option assignments -> 5 signatures; post 9 s; peak RSS 17.53 GiB; T4 ok=True error={'E_000075_d1e499ad96': 3.5762889225037094e-16}; Spearman(MILP T, S1) over the 5 re-ranked plans = -0.7
+
+incumbents found (runtime s, MILP T ms): [(7.1, 13.5847), (7.3, 13.5847), (13.9, 12.7946), (14.2, 12.7946), (730.2, 11.9766), (790.7, 11.8901), (793.6, 11.7914), (799.5, 11.7914)]
+trace (runtime s, incumbent ms, bound ms, nodes): [(621.0, 12.7946, 0.3823, 0), (703.0, 12.7946, 11.6947, 0), (712.0, 12.7946, 11.6947, 0), (736.0, 11.9766, 11.6947, 0), (746.0, 11.9766, 11.6993, 0), (766.0, 11.9766, 11.6993, 0), (771.0, 11.9766, 11.7003, 0), (777.0, 11.9766, 11.7035, 0), (782.0, 11.9766, 11.7035, 0)]
+
+| S1 rank | MILP T ms | S1 ms | MILP / S1 | signature | label | compute | merge | NCCL | CE | wait comm | wait devices | launches | weights GiB | peak GiB |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 13.585 | 14.009 | 0.970 | 7a59b3cd31 | outside | 12.345 | 0.000 | 1.244 | 0.812 | 0.421 | 0.000 | 17 | 0.044 | 0.98 |
+| 2 | 12.795 | 14.312 | 0.894 | 815de7c4b1 | outside | 12.291 | 0.000 | 0.000 | 3.009 | 2.020 | 0.000 | 14 | 0.044 | 1.36 |
+| 3 | 11.791 | 17.799 | 0.662 | 0f4a85e7cd | outside | 11.668 | 0.000 | 0.000 | 5.617 | 6.131 | 0.000 | 35 | 0.044 | 1.80 |
+| 4 | 11.977 | 18.419 | 0.650 | 37d9598e40 | outside | 11.816 | 0.328 | 0.000 | 6.816 | 6.271 | 0.004 | 34 | 0.044 | 1.81 |
+| 5 | 11.890 | 18.865 | 0.630 | 9d44f2018d | outside | 11.733 | 0.328 | 0.000 | 5.969 | 6.588 | 0.216 | 33 | 0.044 | 1.81 |
+
+S1 winner (pool 5, MILP 13.585 ms, S1 14.009 ms, outside); params [['layer_input_layernorm_weight', [{'axis': 'e', 'n': 8, 'role': 'u', 'shift': (), 'zigzag': False}]], ['layer_self_attn_q_a_proj_weight', [{'axis': 'q_a_proj_weight0', 'n': 8, 'role': 'u', 'shift': (), 'zigzag': False}]], ['layer_self_attn_q_b_proj_weight', [{'axis': 'q_b_proj_weight00', 'n': 8, 'role': 'u', 'shift': (), 'zigzag': False}]], ['layer_self_attn_kv_a_proj_with_mqa_weights0', [{'axis': 'e', 'n': 8, 'role': 'u', 'shift': (), 'zigzag': False}]], ['layer_self_attn_kv_a_proj_with_mqa_weights1', [{'axis': 'e', 'n': 8, 'role': 'u', 'shift': (), 'zigzag': False}]], ['layer_self_attn_kv_b_proj_weight', [{'axis': 'q_b_proj_weight00', 'n': 8, 'role': 'u', 'shift': (), 'zigzag': False}]], ['layer_self_attn_o_proj_weight', [{'axis': 'q_b_proj_weight00', 'n': 8, 'role': 'u', 'shift': (), 'zigzag': False}]], ['layer_self_attn_q_a_layernorm_weight', [{'axis': 'q_a_proj_weight0', 'n': 8, 'role': 'u', 'shift': (), 'zigzag': False}]], ['layer_self_attn_kv_a_layernorm_weight', [{'axis': 'kv_a_layernorm_weight0', 'n': 8, 'role': 'u', 'shift': (), 'zigzag': False}]]]; choice []
+  elementwise0: [('s', 8, 'u', (), False)] merge consumer kernel group:elementwise0 routes ()
+  elementwise1: [('s', 8, 'u', (), False)] merge consumer kernel group:elementwise0 routes ()
+  rowwise2: [('s', 8, 'u', (), False)] merge consumer kernel group:elementwise0 routes ()
+  elementwise3: [('s', 8, 'u', (), False)] merge consumer kernel group:elementwise0 routes ()
+  elementwise4: [('s', 8, 'u', (), False)] merge consumer kernel group:elementwise0 routes ()
+  elementwise5: [('s', 8, 'u', (), False)] merge consumer kernel group:elementwise0 routes ()
+  elementwise6: [('s', 8, 'u', (), False)] merge consumer kernel group:elementwise0 routes ()
+  elementwise7: [('s', 8, 'u', (), False)] merge consumer kernel group:elementwise0 routes ()
+  elementwise8: [('s', 8, 'u', (), False)] merge consumer kernel group:elementwise0 routes ()
+  einsum9: [('s', 8, 'u', (), False)] merge consumer kernel own routes ()
+  einsum23: [('s', 8, 'u', (), False)] merge consumer kernel own routes ()
+  einsum24: [('s', 8, 'u', (), False)] merge consumer kernel own routes ()
+  elementwise10: [('s', 8, 'u', (), False)] merge consumer kernel group:elementwise10 routes ()
+  elementwise11: [('s', 8, 'u', (), False)] merge consumer kernel group:elementwise10 routes ()
+  rowwise12: [('s', 8, 'u', (), False)] merge consumer kernel group:elementwise10 routes ()
+  elementwise13: [('s', 8, 'u', (), False)] merge consumer kernel group:elementwise10 routes ()
+  elementwise14: [('s', 8, 'u', (), False)] merge consumer kernel group:elementwise10 routes ()
+  elementwise15: [('s', 8, 'u', (), False)] merge consumer kernel group:elementwise10 routes ()
+  elementwise16: [('s', 8, 'u', (), False)] merge consumer kernel group:elementwise10 routes ()
+  elementwise17: [('s', 8, 'u', (), False)] merge consumer kernel group:elementwise10 routes ()
+  elementwise18: [('s', 8, 'u', (), False)] merge consumer kernel group:elementwise10 routes ()
+  einsum19: [('q_b_proj_weight00', 8, 'u', (), False)] merge consumer kernel own routes ()
+  elementwise20: [('q_b_proj_weight00', 8, 'u', (), False)] merge consumer kernel group:elementwise20 routes ()
+  elementwise21: [('q_b_proj_weight00', 8, 'u', (), False)] merge consumer kernel group:elementwise20 routes ()
+  elementwise34: [('q_b_proj_weight00', 8, 'u', (), False)] merge consumer kernel group:elementwise20 routes ()
+  elementwise35: [('q_b_proj_weight00', 8, 'u', (), False)] merge consumer kernel group:elementwise20 routes ()
+  elementwise36: [('q_b_proj_weight00', 8, 'u', (), False)] merge consumer kernel group:elementwise20 routes ()
+  elementwise37: [('q_b_proj_weight00', 8, 'u', (), False)] merge consumer kernel group:elementwise20 routes ()
+  elementwise38: [('q_b_proj_weight00', 8, 'u', (), False)] merge consumer kernel group:elementwise20 routes ()
+  elementwise39: [('q_b_proj_weight00', 8, 'u', (), False)] merge consumer kernel group:elementwise20 routes ()
+  elementwise40: [('q_b_proj_weight00', 8, 'u', (), False)] merge consumer kernel group:elementwise20 routes ()
+  elementwise48: [('q_b_proj_weight00', 8, 'u', (), False)] merge consumer kernel group:elementwise20 routes ()
+  elementwise25: [('s', 8, 'u', (), False)] merge consumer kernel group:elementwise25 routes ()
+  elementwise26: [('s', 8, 'u', (), False)] merge consumer kernel group:elementwise25 routes ()
+  rowwise27: [('s', 8, 'u', (), False)] merge consumer kernel group:elementwise25 routes ()
+  elementwise28: [('s', 8, 'u', (), False)] merge consumer kernel group:elementwise25 routes ()
+  elementwise29: [('s', 8, 'u', (), False)] merge consumer kernel group:elementwise25 routes ()
+  elementwise30: [('s', 8, 'u', (), False)] merge consumer kernel group:elementwise25 routes ()
+  elementwise31: [('s', 8, 'u', (), False)] merge consumer kernel group:elementwise25 routes ()
+  elementwise32: [('s', 8, 'u', (), False)] merge consumer kernel group:elementwise25 routes ()
+  elementwise33: [('s', 8, 'u', (), False)] merge consumer kernel group:elementwise25 routes ()
+  einsum49: [('q_b_proj_weight00', 8, 'u', (), False)] merge consumer kernel own routes ()
+  elementwise50: [('q_b_proj_weight00', 8, 'u', (), False)] merge consumer kernel group:elementwise50 routes ()
+  elementwise51: [('q_b_proj_weight00', 8, 'u', (), False)] merge consumer kernel own routes ()
+  elementwise41: [('s', 8, 'u', (), False)] merge consumer kernel group:elementwise41 routes ()
+  elementwise42: [('s', 8, 'u', (), False)] merge consumer kernel group:elementwise41 routes ()
+  elementwise43: [('s', 8, 'u', (), False)] merge consumer kernel group:elementwise41 routes ()
+  elementwise44: [('s', 8, 'u', (), False)] merge consumer kernel group:elementwise41 routes ()
+  elementwise45: [('s', 8, 'u', (), False)] merge consumer kernel group:elementwise41 routes ()
+  elementwise46: [('s', 8, 'u', (), False)] merge consumer kernel group:elementwise41 routes ()
+  elementwise47: [('s', 8, 'u', (), False)] merge consumer kernel group:elementwise41 routes ()
+  elementwise52: [('q_b_proj_weight00', 8, 'u', (), False)] merge consumer kernel group:elementwise50 routes ()
+  attention53: [('q_b_proj_weight00', 8, 'u', (), False)] merge consumer kernel own routes ()
+  einsum54: [('q_b_proj_weight00', 8, 'u', (), False)] merge consumer kernel own routes ()
+  elementwise55: [('s', 8, 'u', (), False)] merge consumer kernel own routes ()
+
+attention pieces priced by the roofline (Blocks.fallback, the S1 re-rank): 0
+exit: 0

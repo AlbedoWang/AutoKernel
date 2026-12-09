@@ -1,0 +1,5289 @@
+{
+ "case": "C5",
+ "mesh": [
+  [
+   "u",
+   8
+  ]
+ ],
+ "limit": 1800.0,
+ "starts": 23,
+ "spearman": -0.7,
+ "solver": {
+  "status": 2,
+  "runtime": 799.6844761371613,
+  "nodes": 1.0,
+  "iterations": 77790.0,
+  "objective": 0.011791381031992667,
+  "bound": 0.011703535010779809,
+  "gap": 0.00745001971987094,
+  "sol_count": 6,
+  "root": {
+   "objective": 0.011694719999999999,
+   "iterations": 39622,
+   "seconds": 82.04
+  },
+  "root_method_lines": [
+   "Deterministic concurrent LP optimizer: primal simplex, dual simplex, and barrier",
+   "Showing barrier log only...",
+   "Root barrier log...",
+   "Barrier statistics:",
+   "Root simplex log...",
+   "Concurrent spin time: 33.56s (can be avoided by choosing Method=3)"
+  ],
+  "start_lines": [
+   "Processing user MIP start 0 (of 23): 0 nodes explored in subMIP, total elapsed time 6s",
+   "User MIP start 0 produced solution with objective 13584.7 (7.05s)",
+   "Loaded user MIP start 0 with objective 13584.7",
+   "Processing user MIP start 1 (of 23): 0 nodes explored in subMIP, total elapsed time 12s",
+   "User MIP start 1 produced solution with objective 12794.6 (13.94s)",
+   "Loaded user MIP start 1 with objective 12794.6",
+   "Processing user MIP start 2 (of 23): 0 nodes explored in subMIP, total elapsed time 15s",
+   "Processing user MIP start 2 (of 23): 0 nodes explored in subMIP, total elapsed time 20s",
+   "User MIP start 2 did not produce a new incumbent solution",
+   "Processing user MIP start 3 (of 23): 0 nodes explored in subMIP, total elapsed time 25s",
+   "User MIP start 3 did not produce a new incumbent solution",
+   "Processing user MIP start 4 (of 23): 0 nodes explored in subMIP, total elapsed time 31s",
+   "User MIP start 4 did not produce a new incumbent solution",
+   "Processing user MIP start 5 (of 23): 0 nodes explored in subMIP, total elapsed time 35s",
+   "User MIP start 5 did not produce a new incumbent solution",
+   "Processing user MIP start 6 (of 23): 0 nodes explored in subMIP, total elapsed time 45s",
+   "User MIP start 6 did not produce a new incumbent solution",
+   "Processing user MIP start 7 (of 23): 0 nodes explored in subMIP, total elapsed time 51s",
+   "User MIP start 7 did not produce a new incumbent solution",
+   "Processing user MIP start 8 (of 23): 0 nodes explored in subMIP, total elapsed time 57s",
+   "User MIP start 8 did not produce a new incumbent solution",
+   "Processing user MIP start 9 (of 23): 0 nodes explored in subMIP, total elapsed time 65s",
+   "User MIP start 9 did not produce a new incumbent solution",
+   "Processing user MIP start 10 (of 23): 0 nodes explored in subMIP, total elapsed time 71s",
+   "User MIP start 10 did not produce a new incumbent solution",
+   "Processing user MIP start 11 (of 23): 0 nodes explored in subMIP, total elapsed time 77s",
+   "User MIP start 11 did not produce a new incumbent solution",
+   "Processing user MIP start 12 (of 23): 0 nodes explored in subMIP, total elapsed time 81s",
+   "Processing user MIP start 12 (of 23): 0 nodes explored in subMIP, total elapsed time 85s",
+   "User MIP start 12 did not produce a new incumbent solution",
+   "Processing user MIP start 13 (of 23): 0 nodes explored in subMIP, total elapsed time 90s",
+   "User MIP start 13 did not produce a new incumbent solution",
+   "Processing user MIP start 14 (of 23): 0 nodes explored in subMIP, total elapsed time 97s",
+   "User MIP start 14 did not produce a new incumbent solution",
+   "Processing user MIP start 15 (of 23): 0 nodes explored in subMIP, total elapsed time 100s",
+   "Processing user MIP start 15 (of 23): 0 nodes explored in subMIP, total elapsed time 105s",
+   "User MIP start 15 did not produce a new incumbent solution",
+   "Processing user MIP start 16 (of 23): 0 nodes explored in subMIP, total elapsed time 111s",
+   "User MIP start 16 did not produce a new incumbent solution",
+   "Processing user MIP start 17 (of 23): 0 nodes explored in subMIP, total elapsed time 116s",
+   "User MIP start 17 did not produce a new incumbent solution",
+   "Processing user MIP start 18 (of 23): 0 nodes explored in subMIP, total elapsed time 120s",
+   "User MIP start 18 did not produce a new incumbent solution",
+   "Processing user MIP start 19 (of 23): 0 nodes explored in subMIP, total elapsed time 130s",
+   "User MIP start 19 did not produce a new incumbent solution",
+   "Processing user MIP start 20 (of 23): 0 nodes explored in subMIP, total elapsed time 136s",
+   "User MIP start 20 did not produce a new incumbent solution",
+   "Processing user MIP start 21 (of 23): 0 nodes explored in subMIP, total elapsed time 142s",
+   "User MIP start 21 did not produce a new incumbent solution",
+   "Processing user MIP start 22 (of 23): 0 nodes explored in subMIP, total elapsed time 150s",
+   "User MIP start 22 did not produce a new incumbent solution",
+   "Processed 23 MIP starts in 150.72 seconds (245.63 work units)"
+  ],
+  "max_mem_gb": 14.474280672,
+  "mem_gb": 5.185900096,
+  "found": [
+   [
+    7.0520920753479,
+    13584.74756730042
+   ],
+   [
+    7.319500923156738,
+    13584.74756730042
+   ],
+   [
+    13.935022115707397,
+    12794.560511774824
+   ],
+   [
+    14.208554029464722,
+    12794.560511774824
+   ],
+   [
+    730.2044360637665,
+    11976.562920360637
+   ],
+   [
+    790.7143650054932,
+    11890.135798348703
+   ],
+   [
+    793.6184840202332,
+    11791.381031992667
+   ],
+   [
+    799.5448000431061,
+    11791.381031992667
+   ]
+  ],
+  "trace": [
+   [
+    620.9286410808563,
+    12794.560511774824,
+    382.2508764266967,
+    0.0
+   ],
+   [
+    703.0525169372559,
+    12794.560511774824,
+    11694.721928118914,
+    0.0
+   ],
+   [
+    711.5715880393982,
+    12794.560511774824,
+    11694.721928118915,
+    0.0
+   ],
+   [
+    736.0109980106354,
+    11976.562920360637,
+    11694.721928118915,
+    0.0
+   ],
+   [
+    745.6040570735931,
+    11976.562920360637,
+    11699.25941946859,
+    0.0
+   ],
+   [
+    766.3061339855194,
+    11976.562920360637,
+    11699.25941946859,
+    0.0
+   ],
+   [
+    771.3254549503326,
+    11976.562920360637,
+    11700.25576376422,
+    0.0
+   ],
+   [
+    776.9974739551544,
+    11976.562920360637,
+    11703.461621539709,
+    0.0
+   ],
+   [
+    782.0990149974823,
+    11976.562920360637,
+    11703.528052514843,
+    0.0
+   ]
+  ],
+  "load_seconds": 22.476848602294922,
+  "build_seconds": 205.21161460876465,
+  "solve_seconds": 799.7550592422485,
+  "size": {
+   "variables": 866692,
+   "binaries": 200142,
+   "rows": 1498368,
+   "nonzeros": 75342297,
+   "general_constraints": 0,
+   "forest": [
+    {
+     "ops": 24,
+     "edges": 34,
+     "variables": 2300,
+     "rows": 2842
+    },
+    {
+     "ops": 7,
+     "edges": 7,
+     "variables": 168,
+     "rows": 210
+    },
+    {
+     "ops": 7,
+     "edges": 7,
+     "variables": 168,
+     "rows": 210
+    },
+    {
+     "ops": 7,
+     "edges": 7,
+     "variables": 168,
+     "rows": 210
+    }
+   ],
+   "pairs_dag": 1540,
+   "d_vars": 592,
+   "d_nonzeros": 1590760,
+   "group_vars": 1432,
+   "group_nonzeros": 4549460,
+   "u_vars": 2769,
+   "u_rows": 4415,
+   "u_nonzeros": 886803,
+   "cap_rows": 12320,
+   "cap_nonzeros": 253632,
+   "prefix_rows": 66,
+   "prefix_nonzeros": 1485,
+   "interval_rows": 12240,
+   "interval_nonzeros": 243704,
+   "start_rows": 1452,
+   "start_nonzeros": 19637
+  }
+ },
+ "pool": 6,
+ "assignments": 5,
+ "signatures": 5,
+ "post_seconds": 8.838107824325562,
+ "peak_rss_gib": 17.53049087524414,
+ "rows_": [
+  {
+   "pool_index": 5,
+   "milp": 0.01358474756730042,
+   "label": "outside",
+   "program": {
+    "families": [
+     {
+      "op": "elementwise0",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise0",
+      "routes": []
+     },
+     {
+      "op": "elementwise1",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise0",
+      "routes": []
+     },
+     {
+      "op": "rowwise2",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise0",
+      "routes": []
+     },
+     {
+      "op": "elementwise3",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise0",
+      "routes": []
+     },
+     {
+      "op": "elementwise4",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise0",
+      "routes": []
+     },
+     {
+      "op": "elementwise5",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise0",
+      "routes": []
+     },
+     {
+      "op": "elementwise6",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise0",
+      "routes": []
+     },
+     {
+      "op": "elementwise7",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise0",
+      "routes": []
+     },
+     {
+      "op": "elementwise8",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise0",
+      "routes": []
+     },
+     {
+      "op": "einsum9",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "einsum23",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "einsum24",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "elementwise10",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise10",
+      "routes": []
+     },
+     {
+      "op": "elementwise11",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise10",
+      "routes": []
+     },
+     {
+      "op": "rowwise12",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise10",
+      "routes": []
+     },
+     {
+      "op": "elementwise13",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise10",
+      "routes": []
+     },
+     {
+      "op": "elementwise14",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise10",
+      "routes": []
+     },
+     {
+      "op": "elementwise15",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise10",
+      "routes": []
+     },
+     {
+      "op": "elementwise16",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise10",
+      "routes": []
+     },
+     {
+      "op": "elementwise17",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise10",
+      "routes": []
+     },
+     {
+      "op": "elementwise18",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise10",
+      "routes": []
+     },
+     {
+      "op": "einsum19",
+      "digits": [
+       {
+        "axis": "q_b_proj_weight00",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "elementwise20",
+      "digits": [
+       {
+        "axis": "q_b_proj_weight00",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise20",
+      "routes": []
+     },
+     {
+      "op": "elementwise21",
+      "digits": [
+       {
+        "axis": "q_b_proj_weight00",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise20",
+      "routes": []
+     },
+     {
+      "op": "elementwise34",
+      "digits": [
+       {
+        "axis": "q_b_proj_weight00",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise20",
+      "routes": []
+     },
+     {
+      "op": "elementwise35",
+      "digits": [
+       {
+        "axis": "q_b_proj_weight00",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise20",
+      "routes": []
+     },
+     {
+      "op": "elementwise36",
+      "digits": [
+       {
+        "axis": "q_b_proj_weight00",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise20",
+      "routes": []
+     },
+     {
+      "op": "elementwise37",
+      "digits": [
+       {
+        "axis": "q_b_proj_weight00",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise20",
+      "routes": []
+     },
+     {
+      "op": "elementwise38",
+      "digits": [
+       {
+        "axis": "q_b_proj_weight00",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise20",
+      "routes": []
+     },
+     {
+      "op": "elementwise39",
+      "digits": [
+       {
+        "axis": "q_b_proj_weight00",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise20",
+      "routes": []
+     },
+     {
+      "op": "elementwise40",
+      "digits": [
+       {
+        "axis": "q_b_proj_weight00",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise20",
+      "routes": []
+     },
+     {
+      "op": "elementwise48",
+      "digits": [
+       {
+        "axis": "q_b_proj_weight00",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise20",
+      "routes": []
+     },
+     {
+      "op": "elementwise25",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise25",
+      "routes": []
+     },
+     {
+      "op": "elementwise26",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise25",
+      "routes": []
+     },
+     {
+      "op": "rowwise27",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise25",
+      "routes": []
+     },
+     {
+      "op": "elementwise28",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise25",
+      "routes": []
+     },
+     {
+      "op": "elementwise29",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise25",
+      "routes": []
+     },
+     {
+      "op": "elementwise30",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise25",
+      "routes": []
+     },
+     {
+      "op": "elementwise31",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise25",
+      "routes": []
+     },
+     {
+      "op": "elementwise32",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise25",
+      "routes": []
+     },
+     {
+      "op": "elementwise33",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise25",
+      "routes": []
+     },
+     {
+      "op": "einsum49",
+      "digits": [
+       {
+        "axis": "q_b_proj_weight00",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "elementwise50",
+      "digits": [
+       {
+        "axis": "q_b_proj_weight00",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise50",
+      "routes": []
+     },
+     {
+      "op": "elementwise51",
+      "digits": [
+       {
+        "axis": "q_b_proj_weight00",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "elementwise41",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise41",
+      "routes": []
+     },
+     {
+      "op": "elementwise42",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise41",
+      "routes": []
+     },
+     {
+      "op": "elementwise43",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise41",
+      "routes": []
+     },
+     {
+      "op": "elementwise44",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise41",
+      "routes": []
+     },
+     {
+      "op": "elementwise45",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise41",
+      "routes": []
+     },
+     {
+      "op": "elementwise46",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise41",
+      "routes": []
+     },
+     {
+      "op": "elementwise47",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise41",
+      "routes": []
+     },
+     {
+      "op": "elementwise52",
+      "digits": [
+       {
+        "axis": "q_b_proj_weight00",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise50",
+      "routes": []
+     },
+     {
+      "op": "attention53",
+      "digits": [
+       {
+        "axis": "q_b_proj_weight00",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "einsum54",
+      "digits": [
+       {
+        "axis": "q_b_proj_weight00",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "elementwise55",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     }
+    ],
+    "params": [
+     [
+      "layer_input_layernorm_weight",
+      [
+       {
+        "axis": "e",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ]
+     ],
+     [
+      "layer_self_attn_q_a_proj_weight",
+      [
+       {
+        "axis": "q_a_proj_weight0",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ]
+     ],
+     [
+      "layer_self_attn_q_b_proj_weight",
+      [
+       {
+        "axis": "q_b_proj_weight00",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ]
+     ],
+     [
+      "layer_self_attn_kv_a_proj_with_mqa_weights0",
+      [
+       {
+        "axis": "e",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ]
+     ],
+     [
+      "layer_self_attn_kv_a_proj_with_mqa_weights1",
+      [
+       {
+        "axis": "e",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ]
+     ],
+     [
+      "layer_self_attn_kv_b_proj_weight",
+      [
+       {
+        "axis": "q_b_proj_weight00",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ]
+     ],
+     [
+      "layer_self_attn_o_proj_weight",
+      [
+       {
+        "axis": "q_b_proj_weight00",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ]
+     ],
+     [
+      "layer_self_attn_q_a_layernorm_weight",
+      [
+       {
+        "axis": "q_a_proj_weight0",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ]
+     ],
+     [
+      "layer_self_attn_kv_a_layernorm_weight",
+      [
+       {
+        "axis": "kv_a_layernorm_weight0",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ]
+     ]
+    ],
+    "choice": [],
+    "fences": []
+   },
+   "signature": "7a59b3cd31",
+   "s1": 0.014009496150801012,
+   "breakdown": {
+    "compute": 0.012344822111291516,
+    "merge": 0.0,
+    "nccl": 0.0012440606560176603,
+    "idle": 0.00042061338349183575,
+    "wait_comm": 0.0004206133834918337,
+    "wait_devices": 0.0,
+    "ce": 0.0008124859362280598,
+    "fused": 0.0009317861195444726,
+    "kernels": 17,
+    "launch": 1.405968002974987e-05
+   },
+   "weight_bytes": 46778624,
+   "peak_bytes": 1057605888
+  },
+  {
+   "pool_index": 4,
+   "milp": 0.012794560511774824,
+   "label": "outside",
+   "program": {
+    "families": [
+     {
+      "op": "elementwise0",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise0",
+      "routes": []
+     },
+     {
+      "op": "elementwise1",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise0",
+      "routes": []
+     },
+     {
+      "op": "rowwise2",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise0",
+      "routes": []
+     },
+     {
+      "op": "elementwise3",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise0",
+      "routes": []
+     },
+     {
+      "op": "elementwise4",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise0",
+      "routes": []
+     },
+     {
+      "op": "elementwise5",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise0",
+      "routes": []
+     },
+     {
+      "op": "elementwise6",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise0",
+      "routes": []
+     },
+     {
+      "op": "elementwise7",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise0",
+      "routes": []
+     },
+     {
+      "op": "elementwise8",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise0",
+      "routes": []
+     },
+     {
+      "op": "einsum9",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "einsum23",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "einsum24",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "elementwise10",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise10",
+      "routes": []
+     },
+     {
+      "op": "elementwise11",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise10",
+      "routes": []
+     },
+     {
+      "op": "rowwise12",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise10",
+      "routes": []
+     },
+     {
+      "op": "elementwise13",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise10",
+      "routes": []
+     },
+     {
+      "op": "elementwise14",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise10",
+      "routes": []
+     },
+     {
+      "op": "elementwise15",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise10",
+      "routes": []
+     },
+     {
+      "op": "elementwise16",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise10",
+      "routes": []
+     },
+     {
+      "op": "elementwise17",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise10",
+      "routes": []
+     },
+     {
+      "op": "elementwise18",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise10",
+      "routes": []
+     },
+     {
+      "op": "einsum19",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "elementwise20",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise20",
+      "routes": []
+     },
+     {
+      "op": "elementwise21",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise20",
+      "routes": []
+     },
+     {
+      "op": "elementwise34",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise20",
+      "routes": []
+     },
+     {
+      "op": "elementwise35",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise20",
+      "routes": []
+     },
+     {
+      "op": "elementwise36",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise20",
+      "routes": []
+     },
+     {
+      "op": "elementwise37",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise20",
+      "routes": []
+     },
+     {
+      "op": "elementwise38",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise20",
+      "routes": []
+     },
+     {
+      "op": "elementwise39",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise20",
+      "routes": []
+     },
+     {
+      "op": "elementwise40",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise20",
+      "routes": []
+     },
+     {
+      "op": "elementwise48",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise20",
+      "routes": []
+     },
+     {
+      "op": "elementwise25",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise25",
+      "routes": []
+     },
+     {
+      "op": "elementwise26",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise25",
+      "routes": []
+     },
+     {
+      "op": "rowwise27",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise25",
+      "routes": []
+     },
+     {
+      "op": "elementwise28",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise25",
+      "routes": []
+     },
+     {
+      "op": "elementwise29",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise25",
+      "routes": []
+     },
+     {
+      "op": "elementwise30",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise25",
+      "routes": []
+     },
+     {
+      "op": "elementwise31",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise25",
+      "routes": []
+     },
+     {
+      "op": "elementwise32",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise25",
+      "routes": []
+     },
+     {
+      "op": "elementwise33",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise25",
+      "routes": []
+     },
+     {
+      "op": "einsum49",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "elementwise50",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise41",
+      "routes": []
+     },
+     {
+      "op": "elementwise51",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "elementwise41",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise41",
+      "routes": []
+     },
+     {
+      "op": "elementwise42",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise41",
+      "routes": []
+     },
+     {
+      "op": "elementwise43",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise41",
+      "routes": []
+     },
+     {
+      "op": "elementwise44",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise41",
+      "routes": []
+     },
+     {
+      "op": "elementwise45",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise41",
+      "routes": []
+     },
+     {
+      "op": "elementwise46",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise41",
+      "routes": []
+     },
+     {
+      "op": "elementwise47",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise41",
+      "routes": []
+     },
+     {
+      "op": "elementwise52",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise41",
+      "routes": []
+     },
+     {
+      "op": "attention53",
+      "digits": [
+       {
+        "axis": "q_b_proj_weight00",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "einsum54",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "elementwise55",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     }
+    ],
+    "params": [
+     [
+      "layer_input_layernorm_weight",
+      [
+       {
+        "axis": "e",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ]
+     ],
+     [
+      "layer_self_attn_q_a_proj_weight",
+      [
+       {
+        "axis": "q_a_proj_weight0",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ]
+     ],
+     [
+      "layer_self_attn_q_b_proj_weight",
+      [
+       {
+        "axis": "q_b_proj_weight00",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ]
+     ],
+     [
+      "layer_self_attn_kv_a_proj_with_mqa_weights0",
+      [
+       {
+        "axis": "e",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ]
+     ],
+     [
+      "layer_self_attn_kv_a_proj_with_mqa_weights1",
+      [
+       {
+        "axis": "e",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ]
+     ],
+     [
+      "layer_self_attn_kv_b_proj_weight",
+      [
+       {
+        "axis": "q_b_proj_weight00",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ]
+     ],
+     [
+      "layer_self_attn_o_proj_weight",
+      [
+       {
+        "axis": "e",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ]
+     ],
+     [
+      "layer_self_attn_q_a_layernorm_weight",
+      [
+       {
+        "axis": "q_a_proj_weight0",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ]
+     ],
+     [
+      "layer_self_attn_kv_a_layernorm_weight",
+      [
+       {
+        "axis": "kv_a_layernorm_weight0",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ]
+     ]
+    ],
+    "choice": [],
+    "fences": []
+   },
+   "signature": "815de7c4b1",
+   "s1": 0.014311665340771093,
+   "breakdown": {
+    "compute": 0.012291424324823962,
+    "merge": 0.0,
+    "nccl": 0.0,
+    "idle": 0.0020202410159471315,
+    "wait_comm": 0.0020202410159471306,
+    "wait_devices": 0.0,
+    "ce": 0.0030092448361017828,
+    "fused": 0.0009329550185237223,
+    "kernels": 14,
+    "launch": 1.1578560024499893e-05
+   },
+   "weight_bytes": 46778624,
+   "peak_bytes": 1455016192
+  },
+  {
+   "pool_index": 0,
+   "milp": 0.011791381031992667,
+   "label": "outside",
+   "program": {
+    "families": [
+     {
+      "op": "elementwise0",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise0",
+      "routes": []
+     },
+     {
+      "op": "elementwise1",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise0",
+      "routes": []
+     },
+     {
+      "op": "rowwise2",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise0",
+      "routes": []
+     },
+     {
+      "op": "elementwise3",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise0",
+      "routes": []
+     },
+     {
+      "op": "elementwise4",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise0",
+      "routes": []
+     },
+     {
+      "op": "elementwise5",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise0",
+      "routes": []
+     },
+     {
+      "op": "elementwise6",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise0",
+      "routes": []
+     },
+     {
+      "op": "elementwise7",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise0",
+      "routes": []
+     },
+     {
+      "op": "elementwise8",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise0",
+      "routes": []
+     },
+     {
+      "op": "einsum9",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "einsum23",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "einsum24",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "elementwise10",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise10",
+      "routes": []
+     },
+     {
+      "op": "elementwise11",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise10",
+      "routes": []
+     },
+     {
+      "op": "rowwise12",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise10",
+      "routes": []
+     },
+     {
+      "op": "elementwise13",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise10",
+      "routes": []
+     },
+     {
+      "op": "elementwise14",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise10",
+      "routes": []
+     },
+     {
+      "op": "elementwise15",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise10",
+      "routes": []
+     },
+     {
+      "op": "elementwise16",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise10",
+      "routes": []
+     },
+     {
+      "op": "elementwise17",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise10",
+      "routes": []
+     },
+     {
+      "op": "elementwise18",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise10",
+      "routes": []
+     },
+     {
+      "op": "einsum19",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "q_b_proj_weight00",
+        "n": 2,
+        "role": "t0",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "elementwise20",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise20",
+      "routes": []
+     },
+     {
+      "op": "elementwise21",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise20",
+      "routes": []
+     },
+     {
+      "op": "elementwise34",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise20",
+      "routes": []
+     },
+     {
+      "op": "elementwise35",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise20",
+      "routes": []
+     },
+     {
+      "op": "elementwise36",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise20",
+      "routes": []
+     },
+     {
+      "op": "elementwise37",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise20",
+      "routes": []
+     },
+     {
+      "op": "elementwise38",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise20",
+      "routes": []
+     },
+     {
+      "op": "elementwise39",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise20",
+      "routes": []
+     },
+     {
+      "op": "elementwise40",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise20",
+      "routes": []
+     },
+     {
+      "op": "elementwise48",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise20",
+      "routes": []
+     },
+     {
+      "op": "elementwise25",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise25",
+      "routes": []
+     },
+     {
+      "op": "elementwise26",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise25",
+      "routes": []
+     },
+     {
+      "op": "rowwise27",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise25",
+      "routes": []
+     },
+     {
+      "op": "elementwise28",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise25",
+      "routes": []
+     },
+     {
+      "op": "elementwise29",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise25",
+      "routes": []
+     },
+     {
+      "op": "elementwise30",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise25",
+      "routes": []
+     },
+     {
+      "op": "elementwise31",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise25",
+      "routes": []
+     },
+     {
+      "op": "elementwise32",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise25",
+      "routes": []
+     },
+     {
+      "op": "elementwise33",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise25",
+      "routes": []
+     },
+     {
+      "op": "einsum49",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "q_b_proj_weight00",
+        "n": 2,
+        "role": "t0",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "elementwise50",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "q_b_proj_weight00",
+        "n": 2,
+        "role": "t0",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise50",
+      "routes": []
+     },
+     {
+      "op": "elementwise51",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 2,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "q_b_proj_weight00",
+        "n": 4,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "q_b_proj_weight00",
+        "n": 2,
+        "role": "t0",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "elementwise41",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise41",
+      "routes": []
+     },
+     {
+      "op": "elementwise42",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise41",
+      "routes": []
+     },
+     {
+      "op": "elementwise43",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise41",
+      "routes": []
+     },
+     {
+      "op": "elementwise44",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise41",
+      "routes": []
+     },
+     {
+      "op": "elementwise45",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise41",
+      "routes": []
+     },
+     {
+      "op": "elementwise46",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise41",
+      "routes": []
+     },
+     {
+      "op": "elementwise47",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise41",
+      "routes": []
+     },
+     {
+      "op": "elementwise52",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "q_b_proj_weight00",
+        "n": 2,
+        "role": "t0",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise50",
+      "routes": []
+     },
+     {
+      "op": "attention53",
+      "digits": [
+       {
+        "axis": "q_b_proj_weight00",
+        "n": 2,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "s",
+        "n": 4,
+        "role": "u",
+        "shift": [],
+        "zigzag": true
+       },
+       {
+        "axis": "q_b_proj_weight00",
+        "n": 2,
+        "role": "t0",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "einsum54",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "e",
+        "n": 8,
+        "role": "t0",
+        "shift": [
+         0
+        ],
+        "zigzag": false
+       },
+       {
+        "axis": "e",
+        "n": 2,
+        "role": "t1",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": [
+       [
+        "layer_self_attn_o_proj_weight",
+        "relay"
+       ]
+      ]
+     },
+     {
+      "op": "elementwise55",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     }
+    ],
+    "params": [
+     [
+      "layer_input_layernorm_weight",
+      [
+       {
+        "axis": "e",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ]
+     ],
+     [
+      "layer_self_attn_q_a_proj_weight",
+      [
+       {
+        "axis": "q_a_proj_weight0",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ]
+     ],
+     [
+      "layer_self_attn_q_b_proj_weight",
+      [
+       {
+        "axis": "q_b_proj_weight00",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ]
+     ],
+     [
+      "layer_self_attn_kv_a_proj_with_mqa_weights0",
+      [
+       {
+        "axis": "e",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ]
+     ],
+     [
+      "layer_self_attn_kv_a_proj_with_mqa_weights1",
+      [
+       {
+        "axis": "e",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ]
+     ],
+     [
+      "layer_self_attn_kv_b_proj_weight",
+      [
+       {
+        "axis": "q_b_proj_weight00",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ]
+     ],
+     [
+      "layer_self_attn_o_proj_weight",
+      [
+       {
+        "axis": "q_b_proj_weight00",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ]
+     ],
+     [
+      "layer_self_attn_q_a_layernorm_weight",
+      [
+       {
+        "axis": "q_a_proj_weight0",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ]
+     ],
+     [
+      "layer_self_attn_kv_a_layernorm_weight",
+      [
+       {
+        "axis": "kv_a_layernorm_weight0",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ]
+     ]
+    ],
+    "choice": [],
+    "fences": []
+   },
+   "signature": "0f4a85e7cd",
+   "s1": 0.017799265276751308,
+   "breakdown": {
+    "compute": 0.011667896111826248,
+    "merge": 0.0,
+    "nccl": 0.0,
+    "idle": 0.006131369164925059,
+    "wait_comm": 0.0061313691649250565,
+    "wait_devices": 0.0,
+    "ce": 0.0056173749676008255,
+    "fused": 0.0009326131595462226,
+    "kernels": 35,
+    "launch": 2.8946400061249733e-05
+   },
+   "weight_bytes": 46778624,
+   "peak_bytes": 1932380416
+  },
+  {
+   "pool_index": 3,
+   "milp": 0.011976562920360636,
+   "label": "outside",
+   "program": {
+    "families": [
+     {
+      "op": "elementwise0",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise0",
+      "routes": []
+     },
+     {
+      "op": "elementwise1",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise0",
+      "routes": []
+     },
+     {
+      "op": "rowwise2",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise0",
+      "routes": []
+     },
+     {
+      "op": "elementwise3",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise0",
+      "routes": []
+     },
+     {
+      "op": "elementwise4",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise0",
+      "routes": []
+     },
+     {
+      "op": "elementwise5",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise0",
+      "routes": []
+     },
+     {
+      "op": "elementwise6",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise0",
+      "routes": []
+     },
+     {
+      "op": "elementwise7",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise0",
+      "routes": []
+     },
+     {
+      "op": "elementwise8",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise0",
+      "routes": []
+     },
+     {
+      "op": "einsum9",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "einsum23",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "einsum24",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "elementwise10",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise10",
+      "routes": []
+     },
+     {
+      "op": "elementwise11",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise10",
+      "routes": []
+     },
+     {
+      "op": "rowwise12",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise10",
+      "routes": []
+     },
+     {
+      "op": "elementwise13",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise10",
+      "routes": []
+     },
+     {
+      "op": "elementwise14",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise10",
+      "routes": []
+     },
+     {
+      "op": "elementwise15",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise10",
+      "routes": []
+     },
+     {
+      "op": "elementwise16",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise10",
+      "routes": []
+     },
+     {
+      "op": "elementwise17",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise10",
+      "routes": []
+     },
+     {
+      "op": "elementwise18",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise10",
+      "routes": []
+     },
+     {
+      "op": "einsum19",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "q_b_proj_weight00",
+        "n": 2,
+        "role": "t0",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "elementwise20",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise20",
+      "routes": []
+     },
+     {
+      "op": "elementwise21",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise20",
+      "routes": []
+     },
+     {
+      "op": "elementwise34",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise20",
+      "routes": []
+     },
+     {
+      "op": "elementwise35",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise20",
+      "routes": []
+     },
+     {
+      "op": "elementwise36",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise20",
+      "routes": []
+     },
+     {
+      "op": "elementwise37",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise20",
+      "routes": []
+     },
+     {
+      "op": "elementwise38",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise20",
+      "routes": []
+     },
+     {
+      "op": "elementwise39",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise20",
+      "routes": []
+     },
+     {
+      "op": "elementwise40",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise20",
+      "routes": []
+     },
+     {
+      "op": "elementwise48",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise20",
+      "routes": []
+     },
+     {
+      "op": "elementwise25",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise25",
+      "routes": []
+     },
+     {
+      "op": "elementwise26",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise25",
+      "routes": []
+     },
+     {
+      "op": "rowwise27",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise25",
+      "routes": []
+     },
+     {
+      "op": "elementwise28",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise25",
+      "routes": []
+     },
+     {
+      "op": "elementwise29",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise25",
+      "routes": []
+     },
+     {
+      "op": "elementwise30",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise25",
+      "routes": []
+     },
+     {
+      "op": "elementwise31",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise25",
+      "routes": []
+     },
+     {
+      "op": "elementwise32",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise25",
+      "routes": []
+     },
+     {
+      "op": "elementwise33",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise25",
+      "routes": []
+     },
+     {
+      "op": "einsum49",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "q_b_proj_weight00",
+        "n": 2,
+        "role": "t0",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "elementwise50",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "elementwise51",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 2,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "q_b_proj_weight00",
+        "n": 4,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "q_b_proj_weight00",
+        "n": 2,
+        "role": "t0",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "elementwise41",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise41",
+      "routes": []
+     },
+     {
+      "op": "elementwise42",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise41",
+      "routes": []
+     },
+     {
+      "op": "elementwise43",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise41",
+      "routes": []
+     },
+     {
+      "op": "elementwise44",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise41",
+      "routes": []
+     },
+     {
+      "op": "elementwise45",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise41",
+      "routes": []
+     },
+     {
+      "op": "elementwise46",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise41",
+      "routes": []
+     },
+     {
+      "op": "elementwise47",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise41",
+      "routes": []
+     },
+     {
+      "op": "elementwise52",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "q_b_proj_weight00",
+        "n": 2,
+        "role": "t0",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "attention53",
+      "digits": [
+       {
+        "axis": "q_b_proj_weight00",
+        "n": 2,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "s",
+        "n": 4,
+        "role": "u",
+        "shift": [],
+        "zigzag": true
+       },
+       {
+        "axis": "q_b_proj_weight00",
+        "n": 2,
+        "role": "t0",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "einsum54",
+      "digits": [
+       {
+        "axis": "q_b_proj_weight00",
+        "n": 2,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "e",
+        "n": 4,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "q_b_proj_weight00",
+        "n": 2,
+        "role": "t0",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "s",
+        "n": 2,
+        "role": "t1",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "elementwise55",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     }
+    ],
+    "params": [
+     [
+      "layer_input_layernorm_weight",
+      [
+       {
+        "axis": "e",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ]
+     ],
+     [
+      "layer_self_attn_q_a_proj_weight",
+      [
+       {
+        "axis": "q_a_proj_weight0",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ]
+     ],
+     [
+      "layer_self_attn_q_b_proj_weight",
+      [
+       {
+        "axis": "q_a_proj_weight0",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ]
+     ],
+     [
+      "layer_self_attn_kv_a_proj_with_mqa_weights0",
+      [
+       {
+        "axis": "e",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ]
+     ],
+     [
+      "layer_self_attn_kv_a_proj_with_mqa_weights1",
+      [
+       {
+        "axis": "e",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ]
+     ],
+     [
+      "layer_self_attn_kv_b_proj_weight",
+      [
+       {
+        "axis": "kv_a_layernorm_weight0",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ]
+     ],
+     [
+      "layer_self_attn_o_proj_weight",
+      [
+       {
+        "axis": "q_b_proj_weight00",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ]
+     ],
+     [
+      "layer_self_attn_q_a_layernorm_weight",
+      [
+       {
+        "axis": "q_a_proj_weight0",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ]
+     ],
+     [
+      "layer_self_attn_kv_a_layernorm_weight",
+      [
+       {
+        "axis": "kv_a_layernorm_weight0",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ]
+     ]
+    ],
+    "choice": [],
+    "fences": []
+   },
+   "signature": "37d9598e40",
+   "s1": 0.018419005327669904,
+   "breakdown": {
+    "compute": 0.011816303548349784,
+    "merge": 0.00032811699546342744,
+    "nccl": 0.0,
+    "idle": 0.006274584783856693,
+    "wait_comm": 0.006270888026260531,
+    "wait_devices": 3.6967575961638355e-06,
+    "ce": 0.0068158293505425965,
+    "fused": 0.0008434431813028044,
+    "kernels": 34,
+    "launch": 2.811936005949974e-05
+   },
+   "weight_bytes": 46778624,
+   "peak_bytes": 1941555456
+  },
+  {
+   "pool_index": 2,
+   "milp": 0.011890135798348703,
+   "label": "outside",
+   "program": {
+    "families": [
+     {
+      "op": "elementwise0",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise0",
+      "routes": []
+     },
+     {
+      "op": "elementwise1",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise0",
+      "routes": []
+     },
+     {
+      "op": "rowwise2",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise0",
+      "routes": []
+     },
+     {
+      "op": "elementwise3",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise0",
+      "routes": []
+     },
+     {
+      "op": "elementwise4",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise0",
+      "routes": []
+     },
+     {
+      "op": "elementwise5",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise0",
+      "routes": []
+     },
+     {
+      "op": "elementwise6",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise0",
+      "routes": []
+     },
+     {
+      "op": "elementwise7",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise0",
+      "routes": []
+     },
+     {
+      "op": "elementwise8",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise0",
+      "routes": []
+     },
+     {
+      "op": "einsum9",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "einsum23",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "einsum24",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "elementwise10",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise10",
+      "routes": []
+     },
+     {
+      "op": "elementwise11",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise10",
+      "routes": []
+     },
+     {
+      "op": "rowwise12",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise10",
+      "routes": []
+     },
+     {
+      "op": "elementwise13",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise10",
+      "routes": []
+     },
+     {
+      "op": "elementwise14",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise10",
+      "routes": []
+     },
+     {
+      "op": "elementwise15",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise10",
+      "routes": []
+     },
+     {
+      "op": "elementwise16",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise10",
+      "routes": []
+     },
+     {
+      "op": "elementwise17",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise10",
+      "routes": []
+     },
+     {
+      "op": "elementwise18",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise10",
+      "routes": []
+     },
+     {
+      "op": "einsum19",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "q_b_proj_weight00",
+        "n": 2,
+        "role": "t0",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "elementwise20",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise20",
+      "routes": []
+     },
+     {
+      "op": "elementwise21",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise20",
+      "routes": []
+     },
+     {
+      "op": "elementwise34",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise20",
+      "routes": []
+     },
+     {
+      "op": "elementwise35",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise20",
+      "routes": []
+     },
+     {
+      "op": "elementwise36",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise20",
+      "routes": []
+     },
+     {
+      "op": "elementwise37",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise20",
+      "routes": []
+     },
+     {
+      "op": "elementwise38",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise20",
+      "routes": []
+     },
+     {
+      "op": "elementwise39",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise20",
+      "routes": []
+     },
+     {
+      "op": "elementwise40",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise20",
+      "routes": []
+     },
+     {
+      "op": "elementwise48",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise20",
+      "routes": []
+     },
+     {
+      "op": "elementwise25",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise25",
+      "routes": []
+     },
+     {
+      "op": "elementwise26",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise25",
+      "routes": []
+     },
+     {
+      "op": "rowwise27",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise25",
+      "routes": []
+     },
+     {
+      "op": "elementwise28",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise25",
+      "routes": []
+     },
+     {
+      "op": "elementwise29",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise25",
+      "routes": []
+     },
+     {
+      "op": "elementwise30",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise25",
+      "routes": []
+     },
+     {
+      "op": "elementwise31",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise25",
+      "routes": []
+     },
+     {
+      "op": "elementwise32",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise25",
+      "routes": []
+     },
+     {
+      "op": "elementwise33",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise25",
+      "routes": []
+     },
+     {
+      "op": "einsum49",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "q_b_proj_weight00",
+        "n": 2,
+        "role": "t0",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "elementwise50",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "q_b_proj_weight00",
+        "n": 2,
+        "role": "t0",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise50",
+      "routes": []
+     },
+     {
+      "op": "elementwise51",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 2,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "q_b_proj_weight00",
+        "n": 4,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "q_b_proj_weight00",
+        "n": 2,
+        "role": "t0",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "elementwise41",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise41",
+      "routes": []
+     },
+     {
+      "op": "elementwise42",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise41",
+      "routes": []
+     },
+     {
+      "op": "elementwise43",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise41",
+      "routes": []
+     },
+     {
+      "op": "elementwise44",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise41",
+      "routes": []
+     },
+     {
+      "op": "elementwise45",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise41",
+      "routes": []
+     },
+     {
+      "op": "elementwise46",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise41",
+      "routes": []
+     },
+     {
+      "op": "elementwise47",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise41",
+      "routes": []
+     },
+     {
+      "op": "elementwise52",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "q_b_proj_weight00",
+        "n": 2,
+        "role": "t0",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "group:elementwise50",
+      "routes": []
+     },
+     {
+      "op": "attention53",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 4,
+        "role": "u",
+        "shift": [],
+        "zigzag": true
+       },
+       {
+        "axis": "q_b_proj_weight00",
+        "n": 2,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "q_b_proj_weight00",
+        "n": 2,
+        "role": "t0",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "einsum54",
+      "digits": [
+       {
+        "axis": "q_b_proj_weight00",
+        "n": 2,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "e",
+        "n": 4,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "q_b_proj_weight00",
+        "n": 2,
+        "role": "t0",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "s",
+        "n": 2,
+        "role": "t1",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "elementwise55",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     }
+    ],
+    "params": [
+     [
+      "layer_input_layernorm_weight",
+      [
+       {
+        "axis": "e",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ]
+     ],
+     [
+      "layer_self_attn_q_a_proj_weight",
+      [
+       {
+        "axis": "q_a_proj_weight0",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ]
+     ],
+     [
+      "layer_self_attn_q_b_proj_weight",
+      [
+       {
+        "axis": "q_b_proj_weight00",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ]
+     ],
+     [
+      "layer_self_attn_kv_a_proj_with_mqa_weights0",
+      [
+       {
+        "axis": "e",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ]
+     ],
+     [
+      "layer_self_attn_kv_a_proj_with_mqa_weights1",
+      [
+       {
+        "axis": "e",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ]
+     ],
+     [
+      "layer_self_attn_kv_b_proj_weight",
+      [
+       {
+        "axis": "q_b_proj_weight00",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ]
+     ],
+     [
+      "layer_self_attn_o_proj_weight",
+      [
+       {
+        "axis": "q_b_proj_weight00",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ]
+     ],
+     [
+      "layer_self_attn_q_a_layernorm_weight",
+      [
+       {
+        "axis": "q_a_proj_weight0",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ]
+     ],
+     [
+      "layer_self_attn_kv_a_layernorm_weight",
+      [
+       {
+        "axis": "kv_a_layernorm_weight0",
+        "n": 8,
+        "role": "u",
+        "shift": [],
+        "zigzag": false
+       }
+      ]
+     ]
+    ],
+    "choice": [],
+    "fences": []
+   },
+   "signature": "9d44f2018d",
+   "s1": 0.01886501004125285,
+   "breakdown": {
+    "compute": 0.011732841797151882,
+    "merge": 0.00032811699546342744,
+    "nccl": 0.0,
+    "idle": 0.006804051248637541,
+    "wait_comm": 0.006587961848298918,
+    "wait_devices": 0.000216089400338626,
+    "ce": 0.00596895649817971,
+    "fused": 0.0009326131595462226,
+    "kernels": 33,
+    "launch": 2.729232005774975e-05
+   },
+   "weight_bytes": 46778624,
+   "peak_bytes": 1941555456
+  }
+ ],
+ "roofline_pieces": 0,
+ "t4": {
+  "applicable": true,
+  "ok": true,
+  "violations": {},
+  "error": {
+   "E_000075_d1e499ad96": 3.5762889225037094e-16
+  },
+  "counts": {
+   "tasks": 1120,
+   "moves": 672,
+   "kernels": 128,
+   "bytes_moved": 2414720
+  }
+ }
+}

@@ -3752,3 +3752,116 @@ lost; every resident producer optional).  Check 4 ran but the 600 s limit ends i
 search result beyond the starts.  Open for the coordinator: the C5 time limit (at least presolve ~370 s + the root LP,
 not measured here), T4 on programs the small instance cannot hold, and the weaker relaxation the rule gives (C2 LP
 2367.660 -> 2361.931 us; C5 73 of 74 ops optional).
+
+## 21. D13: the exact required-op rule, T4 "not applicable", a 1,800 s C5 measurement run (2026-12-09; `step3/d13/`)
+
+The coordinator's task: replace D12's fixed point by the exact rule (decision item 3 of 20.6), record T4 as not
+applicable when the winner does not fit the small instance (item 2), and one C5 run with the 23 starts at TimeLimit
+1,800 s to measure the solve (item 1).  Code = HEAD 5cbf47b + the changes below (uncommitted; `d13/<step>/version.txt`
++ `code.diff`); pro6000; chains in `d13/scripts/`.
+
+### 21.1 Changes
+
+- `price.optional_ops(case)`: op p is required iff the case outputs cannot be derived without p under the MILP's G'
+  semantics -- available from the start: the case inputs, the weights, the resident-parameter classes (as
+  `Space.residents`); a class becomes available when one of its producer ops other than p has all its input classes
+  available (repeated to a fixed point); every case output must become available.  One forward pass per op; every
+  other op is optional.  It replaces D12's backward fixed point in the same function (Space, FSpace and FSpace.load
+  call it as in D12).  Raises when the outputs cannot be derived at all.
+- `d4_solve.py`: T4 translates the winner and checks every family with `check_family` on the small instance first;
+  `Illegal` there -> `t4 = {applicable: false, reason}`, the run goes on; otherwise `lower` + `check` as before (no
+  other exception caught).
+
+### 21.2 The required sets (`1_required/`, `d13_required.py ... 1e4 C2 C5`)
+
+| case | ops | optional | required | G' choice assignments | brute force |
+|---|---|---|---|---|---|
+| C2 | 34 | 8 | 26 | 16 | run: 16 valid, intersection of lower.computed == required |
+| C5 | 74 | 30 | 44 | 163,840 | not run (> 10^4) |
+
+The brute force enumerates, per class with two or more producer ops, one of them and, per resident-parameter class,
+its producer or the resident; a choice is valid when every class its computed ops read is available and every case
+output is produced.
+- C2: optional = einsum9, einsum10, einsum11, N_8c451512c3fac5b1, N_58339041333edf12, N_e37dc4fd2e752ff7,
+  N_f6d55425964ea5b1, N_9f24386e6a30e8ca -- exactly D11's 8 (D12's nine RMSNorm ops are required again).
+- C5: optional = D11's 25 + elementwise48, einsum49, elementwise50, elementwise51, elementwise52 (30): einsum9,
+  einsum23, einsum24, elementwise20, attention53, einsum54, the 6 resident-class producers, the G' alternatives (N_...),
+  N_f3ac7fc419b0bed7 and the five naive-only ops.  Required (44): the three RMSNorm chains (elementwise0-8, 10-18,
+  25-33), einsum19, elementwise21, both RoPE chains (34-40, 41-47) and elementwise55.  As expected: the norms
+  required, elementwise48-52 optional, every resident-class producer optional.
+- Residents (`1_required/residents.log`, d12_residents.py again): C2's one class (producer N_8c451512c3fac5b1) and C5's
+  six (N_3fb1271b204036c5, N_db64eaf7644a665e, N_719acfa2ea0f2906, N_9b90b3ac687918d8, N_9d3dc6430a82ba86,
+  N_850d20b887b6211a): every producer optional, so no required path to report.
+
+### 21.3 C2 and C5 models, the starts, the pool programs
+
+- C2 (`2_c2/rootlp.log`, d11_rootlp.py on the D10 pickle): 236,255 variables, 63,580 binaries, 346,047 rows,
+  19,607,406 nonzeros, LP relaxation T 2367.65980536064 us -- the same numbers as D11's (19.2), the LP to the last
+  digit.  The optional set being D11's, no T3 / c_experts rerun.
+- C5 rebuild (`3_c5/build.log`, D10 pickle, `optional` recomputed at load): 866,692 variables (200,142 binary: D11's
+  + the 5 use of elementwise48-52), 1,498,368 rows, 75,342,297 nonzeros; load 22.6 s, build ~204 s.  All 23 starts
+  map, status 2, MILP <= S1 resolved (`3_c5/gate.log`, `d13_gate.py`); every MILP value D12's (20.3) to 2e-8 us.
+  Above the expert's own 1/N S1 (the factored space's one-variant-per-skeleton pricing, accepted): agkv[absorb]
+  zigzag 2835.963 vs 2832.731 ms and ring[absorb] zigzag 2848.656 vs 2846.855 ms.
+- D9's 13 pool programs (`4_legal/legal.log`, d12_legal.py, x / weights / residents fixed): all map, all status 2,
+  MILP T as in D12 (2.478-2.556 ms; pool 12 13.008).
+
+### 21.4 The C5 measurement run: TimeLimit 1,800 s, the 23 starts (`5_run/`)
+
+d4_solve.py on the D10 pickle with `3_c5/build.json`'s starts, LIMIT 1800, MIPFocus 1, MIPGap 0.01, Threads 8,
+PoolSearchMode 0, PoolSolutions 200; alone on the box; 21:48:17-22:05:53 (17.6 min: load 22.5 s, build 205.2 s,
+solve 799.7 s, post 8.8 s), then d6_plans (anchor `-`).  It stopped at the 1% gap, not at the limit.
+
+| phase (Gurobi runtime) | what happened |
+|---|---|
+| 0-151 s | 23 MIP starts processed in 150.7 s; incumbents tpsp 13.585 ms (7.1 s), ulysses 12.795 ms (13.9 s) |
+| 151-520 s | presolve 368.8 s: 715,883 rows, 839,089 columns, 52.75 M nonzeros left (175,048 binary) |
+| 520-703 s | root LP (concurrent, barrier won: 76 its, 635-702 s; crossover 0.6 s); bound 11.6947 ms |
+| 703-782 s | root cuts (Gomory, cover, MIR, flow cover 129, RLT ...): bound 11.6947 -> 11.7035 ms |
+| 730-794 s | heuristic incumbents 11.977 (730 s), 11.890 (791 s), 11.791 ms (794 s) |
+| 800 s | gap 0.745% < MIPGap 1%: status 2, 1 node, 77,790 simplex its; Gurobi 14.5 GB, RSS 17.5 GiB |
+
+Gurobi's root line: "Root relaxation: objective 1.169472e+04, 39622 iterations, 82.04 seconds".  Trace (runtime s,
+incumbent ms, bound ms): (621, 12.795, 0.382), (703, 12.795, 11.695), (736, 11.977, 11.695), (746,
+11.977, 11.699), (771, 11.977, 11.700), (782, 11.977, 11.704); end (800, 11.791, 11.704).
+
+Pool: 6 solutions -> 5 assignments -> 5 signatures, re-ranked by S1; T4 on the winner ok (error 3.6e-16):
+
+| S1 rank | MILP ms | S1 ms | MILP / S1 | signature | expert's | CE / wait comm (ms) | launches |
+|---|---|---|---|---|---|---|---|
+| 1 | 13.585 | 14.009 | 0.970 | 7a59b3cd31 | tpsp | 0.812 / 0.421 | 17 |
+| 2 | 12.795 | 14.312 | 0.894 | 815de7c4b1 | ulysses | 3.009 / 2.020 | 14 |
+| 3 | 11.791 | 17.799 | 0.662 | 0f4a85e7cd | - (the MILP optimum) | 5.617 / 6.131 | 35 |
+| 4 | 11.977 | 18.419 | 0.650 | 37d9598e40 | - | 6.816 / 6.271 | 34 |
+| 5 | 11.890 | 18.865 | 0.630 | 9d44f2018d | - | 5.969 / 6.588 | 33 |
+
+Spearman(MILP T, S1) over the 5 = -0.7.  The S1 #1 is tpsp's program, 14.009 ms: it does not beat cm_asynctp (13.805
+ms).  Its program against cm_asynctp's (d6_plans, both unfused): einsum19, einsum49 and einsum54 drop cm_asynctp's
+`('s', 8, 't0', (0,))` (and its relay routes; einsum54 merge chain -> consumer), as in D12.  The best plan outside the
+experts is the MILP optimum 0f4a85e7cd (n_d13_best_outside.json; S1 17.799 fused / 17.945 written, 29% above
+cm_asynctp). Against cm_asynctp: elementwise20-21, the q RoPE chain (elementwise34-40) and elementwise48 go from heads
+/8 to s/8; einsum19 and einsum49 to s/8 with a heads time digit of 2 in place of cm_asynctp's s time digit;
+elementwise50 and elementwise52 to s/8 with a heads time digit of 2; elementwise51 to s/2 x heads/4 with a heads time
+digit of 2; attention53 to heads 2 x s 4 zigzag with a heads time digit of 2; einsum54 to `[s 8 u, e 8 t0 (shifted), e 2
+t1]` with the o_proj weight relayed. The MILP prices it 1.0 ms below ulysses; S1 puts it 3.5 ms above, from
+communication (CE 5.6 ms, wait comm 6.1 ms against ulysses' 3.0 / 2.0).
+
+### 21.5 What a real C5 search needs, from this run
+
+- Time: load + build 228 s, MIP starts 151 s, presolve 369 s, root LP ~180 s (presolve end to the root bound at 703
+  s), root cuts and heuristics to a 0.75% gap by 800 s.  So about 17-18 min wall per run with the starts at MIPGap
+  1% (measured once); D12's TimeLimit 600 ended in presolve.  A no-start run was not made (as told); D12's no-start
+  presolve took 366 s and found its first incumbent (31.958 ms) only at 601 s, so it needs at least the same 800 s
+  plus whatever the heuristics take to come near 11.8 ms -- not measured.  A tighter gap than 1% or a fuller pool
+  (PoolSearchMode 0 left 6 solutions) would need more branching time; not measured.
+- What limits the result is not the time: at the 1% gap the MILP's best plans are 29-37% above the best expert in
+  S1 (MILP / S1 0.63-0.66 for them against 0.89-0.97 for the experts), the ranking is inverted (Spearman -0.7), and
+  the S1 #1 is a start.  On C5 the MILP undervalues the communication of the plans it prefers, as on C2 (D9-D12).
+
+### 21.6 Where D13 stands
+
+Exact rule in (C2 = D11's 8 optional, brute-force confirmed; C5 30 optional / 44 required, no brute force at 163,840
+choices; residents' producers optional); C2 model and LP identical to D11's; all 23 C5 starts feasible with MILP <=
+resolved S1 (the two absorbed zigzag starts above their own S1, accepted); D9's pool programs feasible; T4 records
+"not applicable" instead of failing (not exercised in this run: its winner fits the small instance).  The 1,800 s run
+closes the 1% gap at 800 s; its best S1 is tpsp's 14.009 ms, not below cm_asynctp's 13.805 ms.

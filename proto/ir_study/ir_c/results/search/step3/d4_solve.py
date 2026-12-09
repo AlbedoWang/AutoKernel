@@ -8,8 +8,10 @@ starts and the fused edges); MIPFocus 1, PoolSearchMode 0, PoolSolutions 200, Ti
 8.  A callback records the incumbent and the bound over time.  After the solve: the pool deduped by op-option
 assignment, each lowered and deduped by signature (the best T per signature), the best 20 by MILP T priced by S1 and
 re-ranked, labeled by catalog family (search.label), MILP / S1 > 1 flagged; T4 (search.translate + common.check on the
-small instance) on the S1 winner, whose plan is listed per op.  Each row also carries its signature's short hash (sha1
-of the signature key) and the run the attention pieces S1 took from the roofline (Blocks.fallback; exit 1 when any).
+small instance) on the S1 winner, whose plan is listed per op -- when divisibility allows: a winner whose digits do
+not fit the small instance (Illegal from translate / check_family) is recorded as t4 = {applicable: false, reason}
+(D13).  Each row also carries its signature's short hash (sha1 of the signature key) and the run the attention pieces
+S1 took from the roofline (Blocks.fallback; exit 1 when any).
 usage: python -P d4_solve.py PICKLE STARTS_JSON|none OUT_DIR LIMIT [CASE]  (README section 5 environment; CASE default
        C2; the files are CASE_8_factored.json, CASE_8_factored_gurobi.log)"""
 import hashlib
@@ -22,13 +24,14 @@ import time
 
 from gurobipy import GRB
 
-from autokernel.mesh.ir import Illegal
+from autokernel.mesh.ir import Illegal, Mesh
 from autokernel.price.machine import load
 from proto.ir_study.common.cases import MESHES, case
 from proto.ir_study.common.check import check
 from proto.ir_study.common.cost import price
 from proto.ir_study.common.signature import signature
 from proto.ir_study.ir_c.factored import FMILP, FSpace
+from proto.ir_study.ir_c.ir import check_family
 from proto.ir_study.ir_c.lower import lower
 from proto.ir_study.ir_c.milp import US
 from proto.ir_study.ir_c.search import catalog_sigs, label, program_json, translate
@@ -141,17 +144,24 @@ def main(path, starts_path, out_dir, limit, case_name="C2"):
     win = rows[0]
     small = case(cs.name, "small")
     M.Params.SolutionNumber = win["pool_index"]
-    rep = check(small, lower(small, MESH, translate(mi.program(win["pool_index"]), cs, small)))
+    try:                                # T4 when divisibility allows: the winner's digits must fit the small instance
+        prog_small = translate(mi.program(win["pool_index"]), cs, small)
+        for f in prog_small.families:
+            check_family(small.g, dict(Mesh(MESH).dims), f)
+    except Illegal as e:
+        t4 = dict(applicable=False, reason=f"{type(e).__name__}: {e}"[:300])
+    else:
+        rep = check(small, lower(small, MESH, prog_small))
+        t4 = dict(applicable=True, ok=rep.ok, violations={k: v[:3] for k, v in rep.violations.items()},
+                  error=rep.error, counts=rep.counts)
     res = dict(case=case_name, mesh=MESH, limit=limit, starts=len(names), spearman=rho, solver=solver, pool=M.SolCount,
                assignments=len(assignments),
                signatures=len(best), post_seconds=t_post,
                peak_rss_gib=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2**20, rows_=rows,
-               roofline_pieces=sum(fs.blocks.fallback.values()),
-               t4=dict(ok=rep.ok, violations={k: v[:3] for k, v in rep.violations.items()}, error=rep.error,
-                       counts=rep.counts))
+               roofline_pieces=sum(fs.blocks.fallback.values()), t4=t4)
     json.dump(res, open(os.path.join(out_dir, f"{case_name}_8_factored.json"), "w"), indent=1, default=str)
     print(f"pool {M.SolCount} -> {len(assignments)} op-option assignments -> {len(best)} signatures; post {t_post:.0f} "
-          f"s; peak RSS {res['peak_rss_gib']:.2f} GiB; T4 ok={rep.ok} error={rep.error}; Spearman(MILP T, S1) over "
+          f"s; peak RSS {res['peak_rss_gib']:.2f} GiB; T4 {_t4(t4)}; Spearman(MILP T, S1) over "
           f"the {len(priced)} re-ranked plans = {rho}")
     print("\nincumbents found (runtime s, MILP T ms):", [(round(t, 1), round(o / 1e3, 4)) for t, o in found])
     print("trace (runtime s, incumbent ms, bound ms, nodes):",
@@ -203,6 +213,10 @@ def _attr(M, name):
         return getattr(M, name)
     except Exception:                       # an attribute this Gurobi version does not have
         return None
+
+
+def _t4(t4):
+    return f"ok={t4['ok']} error={t4['error']}" if t4["applicable"] else f"not applicable ({t4['reason']})"
 
 
 if __name__ == "__main__":

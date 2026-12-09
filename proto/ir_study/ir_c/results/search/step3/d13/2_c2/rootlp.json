@@ -1,0 +1,35 @@
+{
+ "case": "C2",
+ "pickle": "/home/kaijian/aksolve/ir-c-search/step3/d10/space_C2_8.pkl",
+ "status": 2,
+ "lp_T_us": 2367.65980536064,
+ "lp_seconds": 91.35906195640564,
+ "load_seconds": 9.655617475509644,
+ "build_seconds": 62.27791690826416,
+ "size": {
+  "variables": 236255,
+  "binaries": 63580,
+  "rows": 346047,
+  "nonzeros": 19607406
+ },
+ "forest": [
+  {
+   "ops": 8,
+   "edges": 9,
+   "variables": 234,
+   "rows": 289
+  },
+  {
+   "ops": 8,
+   "edges": 9,
+   "variables": 234,
+   "rows": 289
+  },
+  {
+   "ops": 7,
+   "edges": 7,
+   "variables": 168,
+   "rows": 210
+  }
+ ]
+}
