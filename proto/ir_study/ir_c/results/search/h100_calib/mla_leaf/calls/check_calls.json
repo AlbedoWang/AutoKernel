@@ -1,0 +1,275 @@
+{
+ "source": "N_9d65473e956e3366 at short sequences (prepare_calls.py)",
+ "calls": [
+  {
+   "case": "C5",
+   "op": "N_9d65473e956e3366",
+   "impl": "fa3_qv",
+   "ext": [
+    [
+     "_att_kv_a_layernorm_weight0",
+     512
+    ],
+    [
+     "cat21",
+     64
+    ],
+    [
+     "q_b_proj_weight00",
+     128
+    ],
+    [
+     "s",
+     4096
+    ],
+    [
+     "s_k",
+     4096
+    ]
+   ]
+  },
+  {
+   "case": "C5",
+   "op": "N_9d65473e956e3366",
+   "impl": "fa3_qv",
+   "ext": [
+    [
+     "_att_kv_a_layernorm_weight0",
+     512
+    ],
+    [
+     "cat21",
+     64
+    ],
+    [
+     "q_b_proj_weight00",
+     1
+    ],
+    [
+     "s",
+     32768
+    ],
+    [
+     "s_k",
+     32768
+    ]
+   ]
+  },
+  {
+   "case": "C5",
+   "op": "N_9d65473e956e3366",
+   "impl": "fa3_qv",
+   "ext": [
+    [
+     "_att_kv_a_layernorm_weight0",
+     512
+    ],
+    [
+     "cat21",
+     64
+    ],
+    [
+     "q_b_proj_weight00",
+     16
+    ],
+    [
+     "s",
+     4096
+    ],
+    [
+     "s_k",
+     4096
+    ]
+   ]
+  },
+  {
+   "case": "C5",
+   "op": "N_9d65473e956e3366",
+   "impl": "fa3_qv",
+   "ext": [
+    [
+     "_att_kv_a_layernorm_weight0",
+     512
+    ],
+    [
+     "cat21",
+     64
+    ],
+    [
+     "q_b_proj_weight00",
+     128
+    ],
+    [
+     "s",
+     1000
+    ],
+    [
+     "s_k",
+     1000
+    ]
+   ]
+  },
+  {
+   "case": "C5",
+   "op": "N_9d65473e956e3366",
+   "impl": "fa3_qv",
+   "ext": [
+    [
+     "_att_kv_a_layernorm_weight0",
+     512
+    ],
+    [
+     "cat21",
+     64
+    ],
+    [
+     "q_b_proj_weight00",
+     1
+    ],
+    [
+     "s",
+     4096
+    ],
+    [
+     "s_k",
+     4096
+    ]
+   ]
+  },
+  {
+   "case": "C5",
+   "op": "N_9d65473e956e3366",
+   "impl": "fa3_qv",
+   "ext": [
+    [
+     "_att_kv_a_layernorm_weight0",
+     512
+    ],
+    [
+     "cat21",
+     64
+    ],
+    [
+     "q_b_proj_weight00",
+     16
+    ],
+    [
+     "s",
+     1000
+    ],
+    [
+     "s_k",
+     1000
+    ]
+   ]
+  },
+  {
+   "case": "C5",
+   "op": "N_9d65473e956e3366",
+   "impl": "fa3_qv",
+   "ext": [
+    [
+     "_att_kv_a_layernorm_weight0",
+     512
+    ],
+    [
+     "cat21",
+     64
+    ],
+    [
+     "q_b_proj_weight00",
+     128
+    ],
+    [
+     "s",
+     256
+    ],
+    [
+     "s_k",
+     256
+    ]
+   ]
+  },
+  {
+   "case": "C5",
+   "op": "N_9d65473e956e3366",
+   "impl": "fa3_qv",
+   "ext": [
+    [
+     "_att_kv_a_layernorm_weight0",
+     512
+    ],
+    [
+     "cat21",
+     64
+    ],
+    [
+     "q_b_proj_weight00",
+     16
+    ],
+    [
+     "s",
+     256
+    ],
+    [
+     "s_k",
+     256
+    ]
+   ]
+  },
+  {
+   "case": "C5",
+   "op": "N_9d65473e956e3366",
+   "impl": "fa3_qv",
+   "ext": [
+    [
+     "_att_kv_a_layernorm_weight0",
+     512
+    ],
+    [
+     "cat21",
+     64
+    ],
+    [
+     "q_b_proj_weight00",
+     1
+    ],
+    [
+     "s",
+     1000
+    ],
+    [
+     "s_k",
+     1000
+    ]
+   ]
+  },
+  {
+   "case": "C5",
+   "op": "N_9d65473e956e3366",
+   "impl": "fa3_qv",
+   "ext": [
+    [
+     "_att_kv_a_layernorm_weight0",
+     512
+    ],
+    [
+     "cat21",
+     64
+    ],
+    [
+     "q_b_proj_weight00",
+     1
+    ],
+    [
+     "s",
+     256
+    ],
+    [
+     "s_k",
+     256
+    ]
+   ]
+  }
+ ]
+}

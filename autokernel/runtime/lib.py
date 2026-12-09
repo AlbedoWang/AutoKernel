@@ -1001,6 +1001,28 @@ def _fa3_softcap(qh, kh, vh, causal, scale, cap):
     return res[0].transpose(1, 2), _lse4(res[1])
 
 
+def _fa3_qv(qh, vh, parts, causal, scale, q_ranges=None):
+    """FlashAttention-3's qv call (Hopper, flash_attn_interface at c3d14b2: scores softmax_scale * (q . k + qv . v),
+    o = softmax . v, hopper/test_util.py:287-293) for a two-part score whose first key part is the value
+    (runtime/dispatch.fa3_qv_fits): the second part is FA3's (q, k), the first part's query its qv; the K / V head
+    is shared by the query heads as is (MQA / GQA).  Views only: FA3 needs the last dimension contiguous
+    (hopper/flash_api.cpp:726-728, :1037).  Its causal mask is bottom-right (flash_attn_interface.py:832), so with
+    q_ranges -- the queries as runs (local start, global start, length) of global positions -- each run is one call
+    against the keys up to its last position.  (o, lse (B,H,S,1))"""
+    from flash_attn_interface import flash_attn_func
+    (q2, k2), = parts
+    q, k, v, qv = (x.transpose(1, 2) for x in (q2, k2, vh, qh))        # (B, S, H, D)
+
+    def call(q, k, v, qv, causal):
+        out, lse = flash_attn_func(q, k, v, softmax_scale=scale, causal=causal, qv=qv, return_attn_probs=True)
+        return out.transpose(1, 2), _lse4(lse)
+
+    if q_ranges is None:
+        return call(q, k, v, qv, causal)
+    res = [call(q[:, l0:l0 + n], k[:, :g0 + n], v[:, :g0 + n], qv[:, l0:l0 + n], True) for l0, g0, n in q_ranges]
+    return torch.cat([o for o, _ in res], 2), torch.cat([lse for _, lse in res], 2)
+
+
 def _flashinfer_decode(g, op, ins, out, meta):
     """Paged GQA over dense [request, token, feature] cache views with one KV head per request."""
     import flashinfer
@@ -1079,13 +1101,19 @@ def _flashinfer_mla(qh, kh, parts, scale):
     return o.reshape_as(qh), (lse.float() * math.log(2.0)).reshape(batch, heads, rows, 1)
 
 
-def attention_fwd4(op, qh, kh, vh, causal, impl, parts=(), q_pos=None, *, omit_lse=False):
+def attention_fwd4(op, qh, kh, vh, causal, impl, parts=(), q_pos=None, *, omit_lse=False, q_ranges=None):
     """one attention (or a piece of one) on 4-D (B, H, S, D) views under the op's variant and the dispatched
-    implementation (runtime/dispatch.py); returns (o in q's dtype, lse (B,H,S,1) fp32, or None for sigmoid)"""
+    implementation (runtime/dispatch.py); returns (o in q's dtype, lse (B,H,S,1) fp32, or None for sigmoid).
+    q_pos: the queries' global positions (causal; default the last S of the keys); q_ranges: the same positions as
+    runs (local start, global start, length), for an implementation called per run (fa3_qv)"""
     scale = attn_scale(op, qh.shape[-1])
     cap, norm = op.spec.get("softcap"), op.spec.get("norm", "softmax")
     if impl == "flashinfer_mla" and qh.dtype not in (torch.float32, torch.float64) and qh.is_cuda and not _REF[0]:
         return _flashinfer_mla(qh, kh, parts, scale)
+    if impl == "fa3_qv" and qh.dtype not in (torch.float32, torch.float64) and qh.is_cuda and not _REF[0]:
+        if q_pos is not None and q_ranges is None:
+            raise ValueError(f"{op.name}: fa3_qv takes query positions as runs (q_ranges)")
+        return _fa3_qv(qh, vh, parts, causal, scale, q_ranges if q_pos is not None else None)
     # cuDNN and static causal ATen Flash take grouped K/V heads directly.
     native_gqa = ((impl not in ("flash", "fa3_softcap") or (impl == "flash" and causal))
                   and not parts and q_pos is None and not attn_variant(op)
@@ -1384,7 +1412,8 @@ def _attention_region(g, op, ins, out, meta):
     prefix = (impl == "flash" and op.kind == "attention" and op.spec.get("causal") and not attn_variant(op)
               and not op.spec.get("position_mask") and qh.is_cuda and qh.dtype in (torch.bfloat16, torch.float16)
               and not _REF[0])
-    if not prefix and (op.kind != "attention" or impl != "cudnn"):
+    grouped = op.kind == "attention" and impl in ("cudnn", "fa3_qv")      # library calls taking grouped K / V heads
+    if not prefix and not grouped:
         kh, vh = _gqa(qh, kh), _gqa(qh, vh)
     pieces = _attention_pieces(g, op, meta["regions"], prefix=prefix)
     if not out:
@@ -1409,8 +1438,9 @@ def _attention_region(g, op, ins, out, meta):
                 stat = torch.empty((*qh.shape[:3], 1), dtype=torch.float32, device=qh.device)
         if clear and stat is not None:
             stat.fill_(-math.inf)
-        parts = [(_to4(g, op, op.inputs[a], ins[op.inputs[a]]), _gqa(qh, _to4(g, op, op.inputs[b], ins[op.inputs[b]])))
+        parts = [(_to4(g, op, op.inputs[a], ins[op.inputs[a]]), _to4(g, op, op.inputs[b], ins[op.inputs[b]]))
                  for a, b in op.spec.get("score_parts", ())]
+        parts = parts if grouped else [(q, _gqa(qh, k)) for q, k in parts]
         for ro, rn, co, cn, causal in pieces:
             rows, cols = slice(ro, ro + rn), slice(co, co + cn)
             if prefix:
@@ -1500,7 +1530,7 @@ def _attention_batched(g, op, ins, out, meta, res):
                 o_, lse = attention_chunked(qh, _gqa(qh, kh), _gqa(qh, vh), True, scale, q_pos=qp, k_pos=kp)
         elif cp is not None and attn_variant(op):
             q_pos = torch.cat([torch.arange(g0, g0 + ln, device=q.device) for _, g0, ln in cp])
-            o_, lse = attention_fwd4(op, qh, kh, vh, True, impl, parts, q_pos)
+            o_, lse = attention_fwd4(op, qh, kh, vh, True, impl, parts, q_pos, q_ranges=cp)
         elif cp is not None:
             o_, lse = _cp_attention(qh, kh, vh, cp, scale, impl)
         else:

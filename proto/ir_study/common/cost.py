@@ -7,11 +7,12 @@ Compute (a task: one block of one op; Blocks.compute)
   IR-0's price of the op on its block, replicated, on a copy of the graph whose axes have the block's extents
   (tools/check_ops.sliced_graph; a graph axis operands read as several op axes of different extents -- attention keys
   stored on the query axis -- is left whole and those op axes are cut over mesh dims instead: Blocks._tiling):
-  price/leaf.op_time (leaf.py:258-303: an exact measured row of that local shape, else max(op_model, the
-  launch floor)).  So a GEMM is op_model's table at the block's (M, N, K) (leaf.py:402-435), a bandwidth-bound op
-  stream_time of the block's bytes + launches (leaf.py:417, :434, :516-525), a non-causal or decode attention
-  op_model's attention paths at the block's shape (leaf.py:436-520).
-  Causal attention: op_model's x0.5 (leaf.py:441) is wrong for off-diagonal blocks, so the block's visible region is
+  price/leaf.op_time (leaf.py:259-314: an exact measured row of that local shape, else max(op_model, the
+  launch floor); an op several library implementations can run (runtime/dispatch.capable_impls): the cheapest of
+  that price and their own measured rows, Blocks.leaf_impl).  So a GEMM is op_model's table at the block's (M, N, K)
+  (leaf.py:413-446), a bandwidth-bound op stream_time of the block's bytes + launches (leaf.py:428, :445, :527-536), a
+  non-causal or decode attention op_model's attention paths at the block's shape (leaf.py:447-531).
+  Causal attention: op_model's x0.5 (leaf.py:452) is wrong for off-diagonal blocks, so the block's visible region is
   cut into diagonal / full pieces (runtime/dispatch.py:125 _attention_interval_pieces); its keys (positional, clipped
   to the last query) are not cut.  When the attention runs regional library calls (serial.py:56-62) the block is priced
   as the runtime runs it (Blocks._causal): one library call per piece, its measured row in tables/<host>/
@@ -88,12 +89,13 @@ from functools import partial
 from autokernel.mesh.ir import BLOCK, Mesh, Tiling, bytes_local, layout_of, local_size, merge_label_of
 from autokernel.mesh.partial import partial_contract
 from autokernel.price.hw import _loglog
-from autokernel.price.leaf import _attention_output_copy, attn_waves, leaf_key, measured, noncausal_attention_eff, op_time
+from autokernel.price.leaf import (_attention_output_copy, attn_waves, leaf_key, measured, measured_time,
+                                   noncausal_attention_eff, op_time)
 from autokernel.price.leaf_tables import stream_time
 from autokernel.price.serial import visible_pairs
 from autokernel.price.steps import piece_time
 from autokernel.price.transfer import NCCL_OF, mover_time
-from autokernel.runtime.dispatch import _attention_interval_pieces, attention_roles, dispatch, library_op
+from autokernel.runtime.dispatch import _attention_interval_pieces, attention_roles, capable_impls, dispatch, library_op
 from autokernel.tools.check_ops import sliced_graph
 from proto.ir_study.common.builders import (cov_boxes, coverage, covers, intersect, ivs, make_box, needed, project,
                                             union_box, union_cov)
@@ -121,6 +123,7 @@ class Blocks:
         self.g, self.m, self.tab = case.g, m, tab
         self.launch = m.launch("graph")
         self._graphs, self._memo = {}, {}                  # (sliced axes, mesh dims) -> graph copy; block -> seconds
+        self._impls = {}                                   # leaf block -> (implementation other than the default, s)
         self.host = m.name.split("x")[0]
         read = {t for n in case.ops for t in case.g.op_by_name(n).inputs}
         self.live = {o for n in case.ops for o in case.g.op_by_name(n).outputs
@@ -173,8 +176,23 @@ class Blocks:
                                                     tuple((u, a, BLOCK) for (u, _), (a, _) in zip(dims, cuts)))
 
     def _leaf(self, op, ext, skip=()):
-        gm, tiling = self._tiling(op, ext, skip)
-        return op_time(gm, op, tiling, self.m, self.tab)
+        return self.leaf_impl(op, ext, skip)[1]
+
+    def leaf_impl(self, op, ext, skip=()):
+        """(impl, seconds) of op on the block as one library leaf: the cheapest of runtime/dispatch.capable_impls --
+        the dispatch default at price/leaf.op_time (its measured row, else the model), every other implementation only
+        at its own measured row (price/leaf.measured_time); impl None: the dispatch default (also on ties), which the
+        runtime picks where the op runs"""
+        key = (op.name, tuple(sorted(ext.items())), tuple(skip))
+        if key not in self._impls:
+            gm, tiling = self._tiling(op, ext, skip)
+            best = (None, op_time(gm, op, tiling, self.m, self.tab))
+            for impl in capable_impls(gm, op, tiling)[1:]:
+                t = measured_time(gm, op, tiling, self.m, impl)
+                if t is not None and t < best[1]:
+                    best = (impl, t)
+            self._impls[key] = best
+        return self._impls[key]
 
     def _causal(self, op, ext, region, rows, cols):
         """the sequence axes are positional (the pieces carry them).  The block runs as the runtime runs it: a block

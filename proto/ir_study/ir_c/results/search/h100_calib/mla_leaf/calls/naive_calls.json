@@ -1,0 +1,269 @@
+{
+ "source": "attn_calls.json.gz, case C5, rows = keys = 32768, diagonal",
+ "calls": [
+  {
+   "case": "C5",
+   "op": "attention53",
+   "other": [
+    [
+     "cat2",
+     192
+    ],
+    [
+     "kv_b_proj_weight01c1",
+     128
+    ],
+    [
+     "q_b_proj_weight00",
+     128
+    ]
+   ],
+   "B": 128,
+   "Hq": 1,
+   "Hkv": 1,
+   "Dqk": 192,
+   "Dv": 128,
+   "rows": 32768,
+   "keys": 32768,
+   "diagonal": true,
+   "spaces": [
+    "C5|8",
+    "C5|2x4",
+    "C5|4x2"
+   ],
+   "complete": true,
+   "partial": false
+  },
+  {
+   "case": "C5",
+   "op": "attention53",
+   "other": [
+    [
+     "cat2",
+     192
+    ],
+    [
+     "kv_b_proj_weight01c1",
+     128
+    ],
+    [
+     "q_b_proj_weight00",
+     64
+    ]
+   ],
+   "B": 64,
+   "Hq": 1,
+   "Hkv": 1,
+   "Dqk": 192,
+   "Dv": 128,
+   "rows": 32768,
+   "keys": 32768,
+   "diagonal": true,
+   "spaces": [
+    "C5|8",
+    "C5|2x4",
+    "C5|4x2"
+   ],
+   "complete": true,
+   "partial": false
+  },
+  {
+   "case": "C5",
+   "op": "attention53",
+   "other": [
+    [
+     "cat2",
+     192
+    ],
+    [
+     "kv_b_proj_weight01c1",
+     128
+    ],
+    [
+     "q_b_proj_weight00",
+     32
+    ]
+   ],
+   "B": 32,
+   "Hq": 1,
+   "Hkv": 1,
+   "Dqk": 192,
+   "Dv": 128,
+   "rows": 32768,
+   "keys": 32768,
+   "diagonal": true,
+   "spaces": [
+    "C5|8",
+    "C5|2x4",
+    "C5|4x2"
+   ],
+   "complete": true,
+   "partial": false
+  },
+  {
+   "case": "C5",
+   "op": "attention53",
+   "other": [
+    [
+     "cat2",
+     192
+    ],
+    [
+     "kv_b_proj_weight01c1",
+     128
+    ],
+    [
+     "q_b_proj_weight00",
+     16
+    ]
+   ],
+   "B": 16,
+   "Hq": 1,
+   "Hkv": 1,
+   "Dqk": 192,
+   "Dv": 128,
+   "rows": 32768,
+   "keys": 32768,
+   "diagonal": true,
+   "spaces": [
+    "C5|8",
+    "C5|2x4",
+    "C5|4x2"
+   ],
+   "complete": true,
+   "partial": false
+  },
+  {
+   "case": "C5",
+   "op": "attention53",
+   "other": [
+    [
+     "cat2",
+     192
+    ],
+    [
+     "kv_b_proj_weight01c1",
+     128
+    ],
+    [
+     "q_b_proj_weight00",
+     8
+    ]
+   ],
+   "B": 8,
+   "Hq": 1,
+   "Hkv": 1,
+   "Dqk": 192,
+   "Dv": 128,
+   "rows": 32768,
+   "keys": 32768,
+   "diagonal": true,
+   "spaces": [
+    "C5|8",
+    "C5|2x4",
+    "C5|4x2"
+   ],
+   "complete": true,
+   "partial": false
+  },
+  {
+   "case": "C5",
+   "op": "attention53",
+   "other": [
+    [
+     "cat2",
+     192
+    ],
+    [
+     "kv_b_proj_weight01c1",
+     128
+    ],
+    [
+     "q_b_proj_weight00",
+     4
+    ]
+   ],
+   "B": 4,
+   "Hq": 1,
+   "Hkv": 1,
+   "Dqk": 192,
+   "Dv": 128,
+   "rows": 32768,
+   "keys": 32768,
+   "diagonal": true,
+   "spaces": [
+    "C5|8",
+    "C5|2x4",
+    "C5|4x2"
+   ],
+   "complete": true,
+   "partial": false
+  },
+  {
+   "case": "C5",
+   "op": "attention53",
+   "other": [
+    [
+     "cat2",
+     192
+    ],
+    [
+     "kv_b_proj_weight01c1",
+     128
+    ],
+    [
+     "q_b_proj_weight00",
+     2
+    ]
+   ],
+   "B": 2,
+   "Hq": 1,
+   "Hkv": 1,
+   "Dqk": 192,
+   "Dv": 128,
+   "rows": 32768,
+   "keys": 32768,
+   "diagonal": true,
+   "spaces": [
+    "C5|8",
+    "C5|2x4",
+    "C5|4x2"
+   ],
+   "complete": true,
+   "partial": false
+  },
+  {
+   "case": "C5",
+   "op": "attention53",
+   "other": [
+    [
+     "cat2",
+     192
+    ],
+    [
+     "kv_b_proj_weight01c1",
+     128
+    ],
+    [
+     "q_b_proj_weight00",
+     1
+    ]
+   ],
+   "B": 1,
+   "Hq": 1,
+   "Hkv": 1,
+   "Dqk": 192,
+   "Dv": 128,
+   "rows": 32768,
+   "keys": 32768,
+   "diagonal": true,
+   "spaces": [
+    "C5|8",
+    "C5|2x4",
+    "C5|4x2"
+   ],
+   "complete": true,
+   "partial": false
+  }
+ ]
+}

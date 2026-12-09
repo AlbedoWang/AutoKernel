@@ -1,0 +1,35 @@
+date: 2026-12-09T23:12:22Z
+host: MacBook-Air-3.local
+git: 70482808ad7b988cbb51855d089560134a39af80 + working-tree changes (prototype/ir-c-mla-leaf)
+--- command: python3 -I proto/ir_study/ir_c/results/search/h100_calib/mla_leaf/prepare_calls.py (Python 3.14.4)
+---
+fa3_qv_calls.json: 8 calls
+  call 0 (rank 0): {'_att_kv_a_layernorm_weight0': 512, 'cat21': 64, 'q_b_proj_weight00': 128, 's': 32768, 's_k': 32768}
+  call 1 (rank 1): {'_att_kv_a_layernorm_weight0': 512, 'cat21': 64, 'q_b_proj_weight00': 64, 's': 32768, 's_k': 32768}
+  call 2 (rank 2): {'_att_kv_a_layernorm_weight0': 512, 'cat21': 64, 'q_b_proj_weight00': 32, 's': 32768, 's_k': 32768}
+  call 3 (rank 3): {'_att_kv_a_layernorm_weight0': 512, 'cat21': 64, 'q_b_proj_weight00': 16, 's': 32768, 's_k': 32768}
+  call 4 (rank 4): {'_att_kv_a_layernorm_weight0': 512, 'cat21': 64, 'q_b_proj_weight00': 8, 's': 32768, 's_k': 32768}
+  call 5 (rank 5): {'_att_kv_a_layernorm_weight0': 512, 'cat21': 64, 'q_b_proj_weight00': 4, 's': 32768, 's_k': 32768}
+  call 6 (rank 6): {'_att_kv_a_layernorm_weight0': 512, 'cat21': 64, 'q_b_proj_weight00': 2, 's': 32768, 's_k': 32768}
+  call 7 (rank 7): {'_att_kv_a_layernorm_weight0': 512, 'cat21': 64, 'q_b_proj_weight00': 1, 's': 32768, 's_k': 32768}
+check_calls.json: 10 calls
+  call 0 (rank 0): {'_att_kv_a_layernorm_weight0': 512, 'cat21': 64, 'q_b_proj_weight00': 128, 's': 4096, 's_k': 4096}
+  call 1 (rank 1): {'_att_kv_a_layernorm_weight0': 512, 'cat21': 64, 'q_b_proj_weight00': 1, 's': 32768, 's_k': 32768}
+  call 2 (rank 2): {'_att_kv_a_layernorm_weight0': 512, 'cat21': 64, 'q_b_proj_weight00': 16, 's': 4096, 's_k': 4096}
+  call 3 (rank 3): {'_att_kv_a_layernorm_weight0': 512, 'cat21': 64, 'q_b_proj_weight00': 128, 's': 1000, 's_k': 1000}
+  call 4 (rank 4): {'_att_kv_a_layernorm_weight0': 512, 'cat21': 64, 'q_b_proj_weight00': 1, 's': 4096, 's_k': 4096}
+  call 5 (rank 5): {'_att_kv_a_layernorm_weight0': 512, 'cat21': 64, 'q_b_proj_weight00': 16, 's': 1000, 's_k': 1000}
+  call 6 (rank 6): {'_att_kv_a_layernorm_weight0': 512, 'cat21': 64, 'q_b_proj_weight00': 128, 's': 256, 's_k': 256}
+  call 7 (rank 7): {'_att_kv_a_layernorm_weight0': 512, 'cat21': 64, 'q_b_proj_weight00': 16, 's': 256, 's_k': 256}
+  call 8 (rank 0): {'_att_kv_a_layernorm_weight0': 512, 'cat21': 64, 'q_b_proj_weight00': 1, 's': 1000, 's_k': 1000}
+  call 9 (rank 1): {'_att_kv_a_layernorm_weight0': 512, 'cat21': 64, 'q_b_proj_weight00': 1, 's': 256, 's_k': 256}
+naive_calls.json: 8 calls
+  call 0 (rank 0): {'B': 128, 'Hq': 1, 'rows': 32768, 'keys': 32768}
+  call 1 (rank 1): {'B': 64, 'Hq': 1, 'rows': 32768, 'keys': 32768}
+  call 2 (rank 2): {'B': 32, 'Hq': 1, 'rows': 32768, 'keys': 32768}
+  call 3 (rank 3): {'B': 16, 'Hq': 1, 'rows': 32768, 'keys': 32768}
+  call 4 (rank 4): {'B': 8, 'Hq': 1, 'rows': 32768, 'keys': 32768}
+  call 5 (rank 5): {'B': 4, 'Hq': 1, 'rows': 32768, 'keys': 32768}
+  call 6 (rank 6): {'B': 2, 'Hq': 1, 'rows': 32768, 'keys': 32768}
+  call 7 (rank 7): {'B': 1, 'Hq': 1, 'rows': 32768, 'keys': 32768}
+exit: 0

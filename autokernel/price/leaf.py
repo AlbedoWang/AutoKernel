@@ -94,9 +94,10 @@ def op_bytes(g: Graph, op: Op, tiling: Tiling) -> int:
     return tot
 
 
-def leaf_key(g: Graph, op: Op, tiling: Tiling) -> str:
+def leaf_key(g: Graph, op: Op, tiling: Tiling, impl: str | None = None) -> str:
     """shape-based key of a library leaf: kind, fn, per-input local shapes and dtypes (names-free, so
-    measurements transfer between graphs and layers)"""
+    measurements transfer between graphs and layers); impl: the implementation run (runtime/dispatch.capable_impls),
+    default the dispatch default"""
     from autokernel.mesh.ir import layout_of
     from autokernel.mesh.shapes import tile_shape
     from autokernel.runtime.dispatch import _causal_geometry, _indexed_write_shard, library_op
@@ -158,7 +159,7 @@ def leaf_key(g: Graph, op: Op, tiling: Tiling) -> str:
             parts.append(f"form:{list(map(list, sp or ()))}:{cap}:{norm}")
     from autokernel.mesh.ir import local_size
     from autokernel.runtime.dispatch import TAGGED, attention_roles, leaf_dispatch
-    impl = leaf_dispatch(g, op, tiling)
+    impl = impl or leaf_dispatch(g, op, tiling)
     if impl == "aten_flash_prefix":
         key_axis = op.spec["key_axis"]
         if local_size(g, op, tiling, key_axis) == g.axes[key_axis].size:
@@ -287,18 +288,28 @@ def op_time(g: Graph, op: Op, tiling: Tiling, m, tab, *, weight_residency="rotat
     return t
 
 
+def measured_time(g: Graph, op: Op, tiling: Tiling, m, impl=None) -> float | None:
+    """seconds of op under tiling run by impl (default: the dispatch default) from its measured leaf row (leaf_key),
+    plus the statistic writeback a full-capacity prefix capture leaves out; None without a row"""
+    mm = measured(m.name.split("x")[0] if hasattr(m, "name") else "h100")
+    if not mm.t:
+        return None
+    key = leaf_key(g, op, tiling, impl)
+    t = mm.t.get(key)
+    if t is not None and "|full_kv:" in key:
+        from autokernel.mesh.ir import layout_of
+
+        stat, = tuple(op.stats) or tuple(op.spec["stats"])
+        t += _prefix_stat_price(g, layout_of(g, stat, tiling, "out"), m)
+    return t
+
+
 def _op_time(g: Graph, op: Op, tiling: Tiling, m, tab, impl=None) -> float:
     """impl: a library implementation other than the dispatch default (runtime/dispatch.capable_impls)"""
     mm = measured(m.name.split("x")[0] if hasattr(m, "name") else "h100")
-    if mm.t and impl is None:
-        key = leaf_key(g, op, tiling)
-        t = mm.t.get(key)
+    if impl is None:
+        t = measured_time(g, op, tiling, m)
         if t is not None:
-            if "|full_kv:" in key:
-                from autokernel.mesh.ir import layout_of
-
-                stat, = tuple(op.stats) or tuple(op.spec["stats"])
-                t += _prefix_stat_price(g, layout_of(g, stat, tiling, "out"), m)
             return t
     return max(op_model(g, op, tiling, m, tab, impl=impl), mm.launch_floor)
 

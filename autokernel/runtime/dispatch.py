@@ -13,7 +13,7 @@ PREFIX_ATTN_IMPLS = ("aten_flash_prefix", "aten_flash_prefix_paged")
 # library implementations that can skip writing a statistic output no one reads (capability; priced by
 # price/leaf._unread_statistic_saving)
 SKIPS_UNREAD_STATISTIC = PREFIX_ATTN_IMPLS
-TAGGED = ("flashinfer_mla", "fa3_softcap", "torch_chunked", "sdpa_math_parts", *PREFIX_ATTN_IMPLS)
+TAGGED = ("flashinfer_mla", "fa3_softcap", "fa3_qv", "torch_chunked", "sdpa_math_parts", *PREFIX_ATTN_IMPLS)
 
 ATTN_BACKEND = "cudnn"
 
@@ -273,6 +273,27 @@ def flashinfer_mla_fits(ckv, kpe):
     return ckv % 128 == 0 and kpe % 64 == 0 and ckv <= 512
 
 
+def fa3_qv_fits(g, op, machine=None):
+    """whether FlashAttention-3's qv call (flash_attn_interface.flash_attn_func(q, k, v, qv=...): scores q . k + qv . v,
+    the value v) computes `op`: a softmax attention without soft-capping or position operands whose two score parts'
+    first key part is its value (mla_dims), with the widths FA3 takes at hopper/flash_api.cpp (c3d14b2) -- the second
+    part's width (FA3's head dim) at most 64 and the shared key / value width (its value and qv width) in [256, 512]
+    (:782-791, :1028-1031), both multiples of 8 (:854-856) -- all operands bf16 (FA3 takes fp16 too, :715, :788-791;
+    scripts/box_setup.sh builds it without: FLASH_ATTENTION_DISABLE_FP16), on a machine with FA3"""
+    op = library_op(g, op)
+    if op.kind != "attention" or op.spec.get("position_mask"):
+        return False
+    parts, cap, norm = attention_form(op)
+    dtypes = {g.tensors[t].dtype for t in op.inputs}
+    if not parts or cap or norm != "softmax" or dtypes != {"bf16"}:
+        return False
+    dims = mla_dims(g, op)
+    if dims is None or "fa3" not in _libs(machine):
+        return False
+    ckv, kpe = dims
+    return kpe <= 64 and 256 <= ckv <= 512 and ckv % 8 == 0 and kpe % 8 == 0
+
+
 def dispatch(g, op, local_q_rows=None, local_keys=None, causal_cp=False, machine=None):
     """name of the implementation running `op` as a library leaf.
     local_q_rows / local_keys: the op's local query rows and key positions (decode regime detection);
@@ -348,11 +369,13 @@ def _paged_heads_differ(g, op, tiling):
 def capable_impls(g, op, tiling):
     """every library implementation able to run `op` under `tiling` (the dispatch default first): for a decode
     attention over position-masked keys, the ATen Flash call over packed or paged K / V when the paged call's
-    conditions hold"""
+    conditions hold; FlashAttention-3's qv call where it computes the op (fa3_qv_fits)"""
     op = library_op(g, op)
     impl = leaf_dispatch(g, op, tiling)
     if impl == "aten_flash_prefix_paged":
         return (impl, "aten_flash_prefix")
+    if fa3_qv_fits(g, op):
+        return (impl, "fa3_qv")
     return (impl,)
 
 

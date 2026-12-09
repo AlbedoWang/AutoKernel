@@ -27,10 +27,12 @@ if ! $PY -c "import flash_attn_interface" 2>/dev/null; then
   # ninja must be on PATH (else torch's extension build compiles the ~450 instantiations one by one); only what
   # runtime/lib._fa3_softcap calls: bf16, head dim 128, forward, soft-capping
   export PATH=$HOME/ak_env/bin:$PATH MAX_JOBS=${MAX_JOBS:-96}
-  for f in BACKWARD FP16 FP8 SM80 HDIM64 HDIM96 HDIM192 HDIM256 HDIMDIFF64 HDIMDIFF192 LOCAL PAGEDKV SPLIT APPENDKV VARLEN CLUSTER; do
+  for f in BACKWARD FP16 FP8 SM80 HDIM96 HDIM192 HDIM256 HDIMDIFF192 LOCAL PAGEDKV SPLIT APPENDKV VARLEN CLUSTER; do
     export FLASH_ATTENTION_DISABLE_$f=TRUE
   done
+  echo "FA3_COMMIT $(git -C ~/flash-attention log -1 --format="%H %cd")"; echo "FA3_FLAGS $(env | grep FLASH_ATTENTION_DISABLE | sort | tr "\n" " ")"; t0=$(date +%s); date -u +FA3_BUILD_START_%FT%TZ
   $PY -m pip install --no-build-isolation -v . > ~/fa3_build.log 2>&1 && echo FA3_DONE || echo FA3_FAILED
+  echo "FA3_BUILD_SECONDS $(( $(date +%s) - t0 ))"
 fi
 cd ~                                  # (in hopper/ the source flash_attn_3/, without _C, shadows the installed package)
 $PY -c "import flash_attn_interface; print('FA3 ok')" && echo FA3_OK || echo FA3_FAILED

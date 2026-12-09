@@ -1,0 +1,1171 @@
+Using pip 26.3 from /home/ubuntu/ak_env/lib/python3.12/site-packages/pip (python 3.12)
+Processing ./.
+  Preparing metadata (pyproject.toml): started
+  Running command Preparing metadata (pyproject.toml)
+  Submodule 'csrc/cutlass' (https://github.com/NVIDIA/cutlass.git) registered for path '../csrc/cutlass'
+  Cloning into '/home/ubuntu/flash-attention/csrc/cutlass'...
+  Submodule path '../csrc/cutlass': checked out '7127592069c2fe01b041e174ba4345ef9b279671'
+
+
+  torch.__version__  = 2.15.0+cu132
+
+
+  running dist_info
+  creating /tmp/pip-modern-metadata-2r26r5lt/flash_attn_3.egg-info
+  writing /tmp/pip-modern-metadata-2r26r5lt/flash_attn_3.egg-info/PKG-INFO
+  writing dependency_links to /tmp/pip-modern-metadata-2r26r5lt/flash_attn_3.egg-info/dependency_links.txt
+  writing requirements to /tmp/pip-modern-metadata-2r26r5lt/flash_attn_3.egg-info/requires.txt
+  writing top-level names to /tmp/pip-modern-metadata-2r26r5lt/flash_attn_3.egg-info/top_level.txt
+  writing manifest file '/tmp/pip-modern-metadata-2r26r5lt/flash_attn_3.egg-info/SOURCES.txt'
+  reading manifest file '/tmp/pip-modern-metadata-2r26r5lt/flash_attn_3.egg-info/SOURCES.txt'
+  writing manifest file '/tmp/pip-modern-metadata-2r26r5lt/flash_attn_3.egg-info/SOURCES.txt'
+  creating '/tmp/pip-modern-metadata-2r26r5lt/flash_attn_3-3.0.1.dist-info'
+  Preparing metadata (pyproject.toml): finished with status 'done'
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/setuptools/dist.py:759: BuildBackendWarning: License classifiers are deprecated.
+  !!
+  
+          ********************************************************************************
+          Please consider removing the following classifiers in favor of a SPDX license expression:
+  
+          License :: OSI Approved :: Apache Software License
+  
+          See https://packaging.python.org/en/latest/guides/writing-pyproject-toml/#license for details.
+          ********************************************************************************
+  
+  !!
+    self._finalize_license_expression()
+Requirement already satisfied: torch in /home/ubuntu/ak_env/lib/python3.12/site-packages (from flash_attn_3==3.0.1) (2.15.0+cu132)
+Requirement already satisfied: einops in /home/ubuntu/ak_env/lib/python3.12/site-packages (from flash_attn_3==3.0.1) (0.8.2)
+Requirement already satisfied: packaging in /home/ubuntu/ak_env/lib/python3.12/site-packages (from flash_attn_3==3.0.1) (26.4)
+Requirement already satisfied: ninja in /home/ubuntu/ak_env/lib/python3.12/site-packages (from flash_attn_3==3.0.1) (1.13.2)
+Requirement already satisfied: filelock in /home/ubuntu/ak_env/lib/python3.12/site-packages (from torch->flash_attn_3==3.0.1) (4.2.4)
+Requirement already satisfied: typing-extensions>=4.13.0 in /home/ubuntu/ak_env/lib/python3.12/site-packages (from torch->flash_attn_3==3.0.1) (4.16.0)
+Requirement already satisfied: setuptools>=77.0.3 in /home/ubuntu/ak_env/lib/python3.12/site-packages (from torch->flash_attn_3==3.0.1) (78.1.0)
+Requirement already satisfied: sympy>=1.13.3 in /home/ubuntu/ak_env/lib/python3.12/site-packages (from torch->flash_attn_3==3.0.1) (1.14.0)
+Requirement already satisfied: networkx>=2.5.1 in /home/ubuntu/ak_env/lib/python3.12/site-packages (from torch->flash_attn_3==3.0.1) (3.7)
+Requirement already satisfied: jinja2 in /home/ubuntu/ak_env/lib/python3.12/site-packages (from torch->flash_attn_3==3.0.1) (3.1.6)
+Requirement already satisfied: fsspec>=0.8.5 in /home/ubuntu/ak_env/lib/python3.12/site-packages (from torch->flash_attn_3==3.0.1) (2026.9.0)
+Requirement already satisfied: cuda-toolkit==13.2.2 in /home/ubuntu/ak_env/lib/python3.12/site-packages (from cuda-toolkit[cublas,cudart,cufft,cufile,cupti,cusolver,cusparse,nvjitlink,nvrtc,nvtx]==13.2.2; platform_system == "Linux"->torch->flash_attn_3==3.0.1) (13.2.2)
+Requirement already satisfied: cuda-bindings<14,>=13.0.3 in /home/ubuntu/ak_env/lib/python3.12/site-packages (from torch->flash_attn_3==3.0.1) (13.5.1)
+Requirement already satisfied: nvidia-cudnn-cu13==9.26.0.51 in /home/ubuntu/ak_env/lib/python3.12/site-packages (from torch->flash_attn_3==3.0.1) (9.26.0.51)
+Requirement already satisfied: nvidia-cusparselt-cu13==0.8.1 in /home/ubuntu/ak_env/lib/python3.12/site-packages (from torch->flash_attn_3==3.0.1) (0.8.1)
+Requirement already satisfied: nvidia-nccl-cu13==2.30.7 in /home/ubuntu/ak_env/lib/python3.12/site-packages (from torch->flash_attn_3==3.0.1) (2.30.7)
+Requirement already satisfied: nvidia-nvshmem-cu13==3.7.2 in /home/ubuntu/ak_env/lib/python3.12/site-packages (from torch->flash_attn_3==3.0.1) (3.7.2)
+Requirement already satisfied: triton~=3.9.0 in /home/ubuntu/ak_env/lib/python3.12/site-packages (from torch->flash_attn_3==3.0.1) (3.9.0)
+Requirement already satisfied: nvidia-cublas==13.4.1.3.* in /home/ubuntu/ak_env/lib/python3.12/site-packages (from cuda-toolkit[cublas,cudart,cufft,cufile,cupti,cusolver,cusparse,nvjitlink,nvrtc,nvtx]==13.2.2; platform_system == "Linux"->torch->flash_attn_3==3.0.1) (13.4.1.3)
+Requirement already satisfied: nvidia-cuda-nvrtc==13.2.86.* in /home/ubuntu/ak_env/lib/python3.12/site-packages (from cuda-toolkit[cublas,cudart,cufft,cufile,cupti,cusolver,cusparse,nvjitlink,nvrtc,nvtx]==13.2.2; platform_system == "Linux"->torch->flash_attn_3==3.0.1) (13.2.86)
+Requirement already satisfied: nvidia-cuda-runtime==13.2.86.* in /home/ubuntu/ak_env/lib/python3.12/site-packages (from cuda-toolkit[cublas,cudart,cufft,cufile,cupti,cusolver,cusparse,nvjitlink,nvrtc,nvtx]==13.2.2; platform_system == "Linux"->torch->flash_attn_3==3.0.1) (13.2.86)
+Requirement already satisfied: nvidia-cufft==12.2.0.57.* in /home/ubuntu/ak_env/lib/python3.12/site-packages (from cuda-toolkit[cublas,cudart,cufft,cufile,cupti,cusolver,cusparse,nvjitlink,nvrtc,nvtx]==13.2.2; platform_system == "Linux"->torch->flash_attn_3==3.0.1) (12.2.0.57)
+Requirement already satisfied: nvidia-nvjitlink<14,>=13.2.86 in /home/ubuntu/ak_env/lib/python3.12/site-packages (from cuda-toolkit[cublas,cudart,cufft,cufile,cupti,cusolver,cusparse,nvjitlink,nvrtc,nvtx]==13.2.2; platform_system == "Linux"->torch->flash_attn_3==3.0.1) (13.4.92)
+Requirement already satisfied: nvidia-cufile==1.17.1.22.* in /home/ubuntu/ak_env/lib/python3.12/site-packages (from cuda-toolkit[cublas,cudart,cufft,cufile,cupti,cusolver,cusparse,nvjitlink,nvrtc,nvtx]==13.2.2; platform_system == "Linux"->torch->flash_attn_3==3.0.1) (1.17.1.22)
+Requirement already satisfied: nvidia-cuda-cupti==13.2.86.* in /home/ubuntu/ak_env/lib/python3.12/site-packages (from cuda-toolkit[cublas,cudart,cufft,cufile,cupti,cusolver,cusparse,nvjitlink,nvrtc,nvtx]==13.2.2; platform_system == "Linux"->torch->flash_attn_3==3.0.1) (13.2.86)
+Requirement already satisfied: nvidia-cusolver==12.2.0.11.* in /home/ubuntu/ak_env/lib/python3.12/site-packages (from cuda-toolkit[cublas,cudart,cufft,cufile,cupti,cusolver,cusparse,nvjitlink,nvrtc,nvtx]==13.2.2; platform_system == "Linux"->torch->flash_attn_3==3.0.1) (12.2.0.11)
+Requirement already satisfied: nvidia-cusparse==12.7.10.12.* in /home/ubuntu/ak_env/lib/python3.12/site-packages (from cuda-toolkit[cublas,cudart,cufft,cufile,cupti,cusolver,cusparse,nvjitlink,nvrtc,nvtx]==13.2.2; platform_system == "Linux"->torch->flash_attn_3==3.0.1) (12.7.10.12)
+Requirement already satisfied: nvidia-nvtx==13.2.86.* in /home/ubuntu/ak_env/lib/python3.12/site-packages (from cuda-toolkit[cublas,cudart,cufft,cufile,cupti,cusolver,cusparse,nvjitlink,nvrtc,nvtx]==13.2.2; platform_system == "Linux"->torch->flash_attn_3==3.0.1) (13.2.86)
+Requirement already satisfied: nvidia-cuda-cccl in /home/ubuntu/ak_env/lib/python3.12/site-packages (from nvidia-nvshmem-cu13==3.7.2->torch->flash_attn_3==3.0.1) (13.3.4.3.1)
+Requirement already satisfied: cuda-pathfinder>=1.4.2 in /home/ubuntu/ak_env/lib/python3.12/site-packages (from cuda-bindings<14,>=13.0.3->torch->flash_attn_3==3.0.1) (1.8.4)
+Requirement already satisfied: mpmath<1.4,>=1.1.0 in /home/ubuntu/ak_env/lib/python3.12/site-packages (from sympy>=1.13.3->torch->flash_attn_3==3.0.1) (1.3.0)
+Requirement already satisfied: MarkupSafe>=2.0 in /home/ubuntu/ak_env/lib/python3.12/site-packages (from jinja2->torch->flash_attn_3==3.0.1) (3.0.3)
+Building wheels for collected packages: flash_attn_3
+  Building wheel for flash_attn_3 (pyproject.toml): started
+  Running command Building wheel for flash_attn_3 (pyproject.toml)
+
+
+  torch.__version__  = 2.15.0+cu132
+
+
+  running bdist_wheel
+  Guessing wheel URL:  https://github.com/Dao-AILab/flash-attention/releases/download/v3.0.1/flash_attn_3-3.0.1+cu122torch2.15cxx11abiTRUE-cp312-cp312-linux_x86_64.whl
+  Precompiled wheel not found. Building from source...
+  running build
+  running build_py
+  creating build/lib.linux-x86_64-cpython-312
+  copying flash_attn_interface.py -> build/lib.linux-x86_64-cpython-312
+  copying flash_attn_config.py -> build/lib.linux-x86_64-cpython-312
+  creating build/lib.linux-x86_64-cpython-312/flash_attn_3
+  copying flash_attn_3/flash_attn_interface.py -> build/lib.linux-x86_64-cpython-312/flash_attn_3
+  copying flash_attn_3/__init__.py -> build/lib.linux-x86_64-cpython-312/flash_attn_3
+  copying flash_attn_3/flash_attn_config.py -> build/lib.linux-x86_64-cpython-312/flash_attn_3
+  running build_ext
+  W1209 23:06:19.053000 7366 torch/utils/cpp_extension.py:704] The detected CUDA version (13.5) has a minor version mismatch with the version that was used to compile PyTorch (13.2). Most likely this shouldn't be a problem.
+  W1209 23:06:19.054000 7366 torch/utils/cpp_extension.py:714] There are no x86_64-linux-gnu-g++ version bounds defined for CUDA version 13.5
+  building 'flash_attn_3._C' extension
+  creating /home/ubuntu/flash-attention/hopper/build/temp.linux-x86_64-cpython-312
+  creating /home/ubuntu/flash-attention/hopper/build/temp.linux-x86_64-cpython-312/instantiations
+  [1/18] c++ -MMD -MF /home/ubuntu/flash-attention/hopper/build/temp.linux-x86_64-cpython-312/flash_api_stable.o.d -fno-strict-overflow -Wsign-compare -DNDEBUG -g -O2 -Wall -fPIC -I/home/ubuntu/flash-attention/hopper -I/home/ubuntu/flash-attention/csrc/cutlass/include -I/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include -I/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/api/include -I/usr/local/cuda/include -I/home/ubuntu/ak_env/include -I/usr/include/python3.12 -c -c /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp -o /home/ubuntu/flash-attention/hopper/build/temp.linux-x86_64-cpython-312/flash_api_stable.o -O3 -std=c++17 -DPy_LIMITED_API=0x03090000 -DTORCH_TARGET_VERSION=0x0209000000000000 -DFLASHATTENTION_DISABLE_BACKWARD -DFLASHATTENTION_DISABLE_PAGEDKV -DFLASHATTENTION_DISABLE_SPLIT -DFLASHATTENTION_DISABLE_APPENDKV -DFLASHATTENTION_DISABLE_LOCAL -DFLASHATTENTION_DISABLE_FP16 -DFLASHATTENTION_DISABLE_FP8 -DFLASHATTENTION_DISABLE_VARLEN -DFLASHATTENTION_DISABLE_CLUSTER -DFLASHATTENTION_DISABLE_HDIM96 -DFLASHATTENTION_DISABLE_HDIM192 -DFLASHATTENTION_DISABLE_HDIM256 -DFLASHATTENTION_DISABLE_SM8x -DFLASHATTENTION_DISABLE_HDIMDIFF192 -DTORCH_API_INCLUDE_EXTENSION_H -DPy_LIMITED_API=0x030A0000 -DTORCH_EXTENSION_NAME=_C
+  <command-line>: warning: "Py_LIMITED_API" redefined
+  <command-line>: note: this is the location of the previous definition
+  In file included from /home/ubuntu/flash-attention/csrc/cutlass/include/cutlass/integer_subbyte.h:46,
+                   from /home/ubuntu/flash-attention/csrc/cutlass/include/cutlass/numeric_types.h:40,
+                   from /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:7:
+  /home/ubuntu/flash-attention/csrc/cutlass/include/cutlass/platform/platform.h:658:21: warning: ‘long4’ is deprecated: use long4_16a or long4_32a [-Wdeprecated-declarations]
+    658 | struct alignment_of<long4> {
+        |                     ^~~~~
+  In file included from /usr/local/cuda/include/driver_types.h:61,
+                   from /usr/local/cuda/include/builtin_types.h:59,
+                   from /usr/local/cuda/include/cuda_runtime_api.h:150,
+                   from /home/ubuntu/flash-attention/csrc/cutlass/include/cute/util/debug.hpp:38,
+                   from /home/ubuntu/flash-attention/csrc/cutlass/include/cute/config.hpp:159,
+                   from /home/ubuntu/flash-attention/csrc/cutlass/include/cute/util/type_traits.hpp:47,
+                   from /home/ubuntu/flash-attention/csrc/cutlass/include/cutlass/numeric_types.h:37:
+  /usr/local/cuda/include/vector_types.h:535:98: note: declared here
+    535 | typedef __device_builtin__ struct long4 __VECTOR_TYPE_DEPRECATED__("use long4_16a or long4_32a") long4;
+        |                                                                                                  ^~~~~
+  /home/ubuntu/flash-attention/csrc/cutlass/include/cutlass/platform/platform.h:662:21: warning: ‘ulong4’ is deprecated: use ulong4_16a or ulong4_32a [-Wdeprecated-declarations]
+    662 | struct alignment_of<ulong4> {
+        |                     ^~~~~~
+  /usr/local/cuda/include/vector_types.h:536:101: note: declared here
+    536 | typedef __device_builtin__ struct ulong4 __VECTOR_TYPE_DEPRECATED__("use ulong4_16a or ulong4_32a") ulong4;
+        |                                                                                                     ^~~~~~
+  /home/ubuntu/flash-attention/csrc/cutlass/include/cutlass/platform/platform.h:666:21: warning: ‘longlong4’ is deprecated: use longlong4_16a or longlong4_32a [-Wdeprecated-declarations]
+    666 | struct alignment_of<longlong4> {
+        |                     ^~~~~~~~~
+  /usr/local/cuda/include/vector_types.h:553:110: note: declared here
+    553 | typedef __device_builtin__ struct longlong4 __VECTOR_TYPE_DEPRECATED__("use longlong4_16a or longlong4_32a") longlong4;
+        |                                                                                                              ^~~~~~~~~
+  /home/ubuntu/flash-attention/csrc/cutlass/include/cutlass/platform/platform.h:670:21: warning: ‘ulonglong4’ is deprecated: use ulonglong4_16a or ulonglong4_32a [-Wdeprecated-declarations]
+    670 | struct alignment_of<ulonglong4> {
+        |                     ^~~~~~~~~~
+  /usr/local/cuda/include/vector_types.h:554:113: note: declared here
+    554 | typedef __device_builtin__ struct ulonglong4 __VECTOR_TYPE_DEPRECATED__("use ulonglong4_16a or ulonglong4_32a") ulonglong4;
+        |                                                                                                                 ^~~~~~~~~~
+  /home/ubuntu/flash-attention/csrc/cutlass/include/cutlass/platform/platform.h:674:21: warning: ‘double4’ is deprecated: use double4_16a or double4_32a [-Wdeprecated-declarations]
+    674 | struct alignment_of<double4> {
+        |                     ^~~~~~~
+  /usr/local/cuda/include/vector_types.h:564:104: note: declared here
+    564 | typedef __device_builtin__ struct double4 __VECTOR_TYPE_DEPRECATED__("use double4_16a or double4_32a") double4;
+        |                                                                                                        ^~~~~~~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp: In function ‘void boxed_mha_fwd(StableIValue*, uint64_t, uint64_t)’:
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1763:24: warning: ‘T to(StableIValue) [with T = torch::stable::Tensor; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1763 |     auto q = to<Tensor>(stack[0]);
+        |              ~~~~~~~~~~^~~~~~~~~~
+  In file included from /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/tensor_inl.h:9,
+                   from /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/tensor.h:3,
+                   from /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:15:
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1764:24: warning: ‘T to(StableIValue) [with T = torch::stable::Tensor; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1764 |     auto k = to<Tensor>(stack[1]);
+        |              ~~~~~~~~~~^~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1765:24: warning: ‘T to(StableIValue) [with T = torch::stable::Tensor; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1765 |     auto v = to<Tensor>(stack[2]);
+        |              ~~~~~~~~~~^~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1766:43: warning: ‘T to(StableIValue) [with T = std::optional<torch::stable::Tensor>; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1766 |     auto k_new = to<std::optional<Tensor>>(stack[3]);
+        |                  ~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1767:43: warning: ‘T to(StableIValue) [with T = std::optional<torch::stable::Tensor>; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1767 |     auto v_new = to<std::optional<Tensor>>(stack[4]);
+        |                  ~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1768:41: warning: ‘T to(StableIValue) [with T = std::optional<torch::stable::Tensor>; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1768 |     auto q_v = to<std::optional<Tensor>>(stack[5]);
+        |                ~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1769:41: warning: ‘T to(StableIValue) [with T = std::optional<torch::stable::Tensor>; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1769 |     auto out = to<std::optional<Tensor>>(stack[6]);
+        |                ~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1770:50: warning: ‘T to(StableIValue) [with T = std::optional<torch::stable::Tensor>; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1770 |     auto cu_seqlens_q = to<std::optional<Tensor>>(stack[7]);
+        |                         ~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1771:50: warning: ‘T to(StableIValue) [with T = std::optional<torch::stable::Tensor>; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1771 |     auto cu_seqlens_k = to<std::optional<Tensor>>(stack[8]);
+        |                         ~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1772:54: warning: ‘T to(StableIValue) [with T = std::optional<torch::stable::Tensor>; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1772 |     auto cu_seqlens_k_new = to<std::optional<Tensor>>(stack[9]);
+        |                             ~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1773:47: warning: ‘T to(StableIValue) [with T = std::optional<torch::stable::Tensor>; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1773 |     auto seqused_q = to<std::optional<Tensor>>(stack[10]);
+        |                      ~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1774:47: warning: ‘T to(StableIValue) [with T = std::optional<torch::stable::Tensor>; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1774 |     auto seqused_k = to<std::optional<Tensor>>(stack[11]);
+        |                      ~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1775:51: warning: ‘T to(StableIValue) [with T = std::optional<long int>; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1775 |     auto max_seqlen_q = to<std::optional<int64_t>>(stack[12]);
+        |                         ~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1776:51: warning: ‘T to(StableIValue) [with T = std::optional<long int>; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1776 |     auto max_seqlen_k = to<std::optional<int64_t>>(stack[13]);
+        |                         ~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1777:48: warning: ‘T to(StableIValue) [with T = std::optional<torch::stable::Tensor>; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1777 |     auto page_table = to<std::optional<Tensor>>(stack[14]);
+        |                       ~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1778:50: warning: ‘T to(StableIValue) [with T = std::optional<torch::stable::Tensor>; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1778 |     auto kv_batch_idx = to<std::optional<Tensor>>(stack[15]);
+        |                         ~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1779:47: warning: ‘T to(StableIValue) [with T = std::optional<torch::stable::Tensor>; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1779 |     auto leftpad_k = to<std::optional<Tensor>>(stack[16]);
+        |                      ~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1780:48: warning: ‘T to(StableIValue) [with T = std::optional<torch::stable::Tensor>; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1780 |     auto rotary_cos = to<std::optional<Tensor>>(stack[17]);
+        |                       ~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1781:48: warning: ‘T to(StableIValue) [with T = std::optional<torch::stable::Tensor>; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1781 |     auto rotary_sin = to<std::optional<Tensor>>(stack[18]);
+        |                       ~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1782:52: warning: ‘T to(StableIValue) [with T = std::optional<torch::stable::Tensor>; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1782 |     auto seqlens_rotary = to<std::optional<Tensor>>(stack[19]);
+        |                           ~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1783:47: warning: ‘T to(StableIValue) [with T = std::optional<torch::stable::Tensor>; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1783 |     auto q_descale = to<std::optional<Tensor>>(stack[20]);
+        |                      ~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1784:47: warning: ‘T to(StableIValue) [with T = std::optional<torch::stable::Tensor>; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1784 |     auto k_descale = to<std::optional<Tensor>>(stack[21]);
+        |                      ~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1785:47: warning: ‘T to(StableIValue) [with T = std::optional<torch::stable::Tensor>; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1785 |     auto v_descale = to<std::optional<Tensor>>(stack[22]);
+        |                      ~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1786:51: warning: ‘T to(StableIValue) [with T = std::optional<double>; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1786 |     auto softmax_scale = to<std::optional<double>>(stack[23]);
+        |                          ~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1787:30: warning: ‘T to(StableIValue) [with T = bool; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1787 |     auto is_causal = to<bool>(stack[24]);
+        |                      ~~~~~~~~^~~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1788:40: warning: ‘T to(StableIValue) [with T = long int; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1788 |     auto window_size_left = to<int64_t>(stack[25]);
+        |                             ~~~~~~~~~~~^~~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1789:41: warning: ‘T to(StableIValue) [with T = long int; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1789 |     auto window_size_right = to<int64_t>(stack[26]);
+        |                              ~~~~~~~~~~~^~~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1790:39: warning: ‘T to(StableIValue) [with T = long int; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1790 |     auto attention_chunk = to<int64_t>(stack[27]);
+        |                            ~~~~~~~~~~~^~~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1791:30: warning: ‘T to(StableIValue) [with T = double; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1791 |     auto softcap = to<double>(stack[28]);
+        |                    ~~~~~~~~~~^~~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1792:42: warning: ‘T to(StableIValue) [with T = bool; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1792 |     auto is_rotary_interleaved = to<bool>(stack[29]);
+        |                                  ~~~~~~~~^~~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1793:56: warning: ‘T to(StableIValue) [with T = std::optional<torch::stable::Tensor>; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1793 |     auto scheduler_metadata = to<std::optional<Tensor>>(stack[30]);
+        |                               ~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1794:34: warning: ‘T to(StableIValue) [with T = long int; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1794 |     auto num_splits = to<int64_t>(stack[31]);
+        |                       ~~~~~~~~~~~^~~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1795:44: warning: ‘T to(StableIValue) [with T = std::optional<bool>; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1795 |     auto pack_gqa = to<std::optional<bool>>(stack[32]);
+        |                     ~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1796:33: warning: ‘T to(StableIValue) [with T = long int; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1796 |     auto sm_margin = to<int64_t>(stack[33]);
+        |                      ~~~~~~~~~~~^~~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1801:20: warning: ‘StableIValue from(const torch::stable::Tensor&)’ is deprecated: Use torch::stable::detail::from instead. [-Wdeprecated-declarations]
+   1801 |     stack[0] = from(out_);
+        |                ~~~~^~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1038:1: note: declared here
+   1038 | from(const torch::stable::Tensor& val) {
+        | ^~~~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1802:20: warning: ‘StableIValue from(const torch::stable::Tensor&)’ is deprecated: Use torch::stable::detail::from instead. [-Wdeprecated-declarations]
+   1802 |     stack[1] = from(softmax_lse);
+        |                ~~~~^~~~~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1038:1: note: declared here
+   1038 | from(const torch::stable::Tensor& val) {
+        | ^~~~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1803:20: warning: ‘StableIValue from(const torch::stable::Tensor&)’ is deprecated: Use torch::stable::detail::from instead. [-Wdeprecated-declarations]
+   1803 |     stack[2] = from(out_accum);
+        |                ~~~~^~~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1038:1: note: declared here
+   1038 | from(const torch::stable::Tensor& val) {
+        | ^~~~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1804:20: warning: ‘StableIValue from(const torch::stable::Tensor&)’ is deprecated: Use torch::stable::detail::from instead. [-Wdeprecated-declarations]
+   1804 |     stack[3] = from(softmax_lse_accum);
+        |                ~~~~^~~~~~~~~~~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1038:1: note: declared here
+   1038 | from(const torch::stable::Tensor& val) {
+        | ^~~~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp: In function ‘void boxed_mha_bwd(StableIValue*, uint64_t, uint64_t)’:
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1812:27: warning: ‘T to(StableIValue) [with T = torch::stable::Tensor; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1812 |     auto dout = to<Tensor>(stack[0]);
+        |                 ~~~~~~~~~~^~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1813:24: warning: ‘T to(StableIValue) [with T = torch::stable::Tensor; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1813 |     auto q = to<Tensor>(stack[1]);
+        |              ~~~~~~~~~~^~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1814:24: warning: ‘T to(StableIValue) [with T = torch::stable::Tensor; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1814 |     auto k = to<Tensor>(stack[2]);
+        |              ~~~~~~~~~~^~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1815:24: warning: ‘T to(StableIValue) [with T = torch::stable::Tensor; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1815 |     auto v = to<Tensor>(stack[3]);
+        |              ~~~~~~~~~~^~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1816:26: warning: ‘T to(StableIValue) [with T = torch::stable::Tensor; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1816 |     auto out = to<Tensor>(stack[4]);
+        |                ~~~~~~~~~~^~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1817:34: warning: ‘T to(StableIValue) [with T = torch::stable::Tensor; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1817 |     auto softmax_lse = to<Tensor>(stack[5]);
+        |                        ~~~~~~~~~~^~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1818:40: warning: ‘T to(StableIValue) [with T = std::optional<torch::stable::Tensor>; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1818 |     auto dq = to<std::optional<Tensor>>(stack[6]);
+        |               ~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1819:40: warning: ‘T to(StableIValue) [with T = std::optional<torch::stable::Tensor>; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1819 |     auto dk = to<std::optional<Tensor>>(stack[7]);
+        |               ~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1820:40: warning: ‘T to(StableIValue) [with T = std::optional<torch::stable::Tensor>; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1820 |     auto dv = to<std::optional<Tensor>>(stack[8]);
+        |               ~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1821:50: warning: ‘T to(StableIValue) [with T = std::optional<torch::stable::Tensor>; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1821 |     auto cu_seqlens_q = to<std::optional<Tensor>>(stack[9]);
+        |                         ~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1822:50: warning: ‘T to(StableIValue) [with T = std::optional<torch::stable::Tensor>; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1822 |     auto cu_seqlens_k = to<std::optional<Tensor>>(stack[10]);
+        |                         ~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1823:47: warning: ‘T to(StableIValue) [with T = std::optional<torch::stable::Tensor>; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1823 |     auto seqused_q = to<std::optional<Tensor>>(stack[11]);
+        |                      ~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1824:47: warning: ‘T to(StableIValue) [with T = std::optional<torch::stable::Tensor>; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1824 |     auto seqused_k = to<std::optional<Tensor>>(stack[12]);
+        |                      ~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1825:51: warning: ‘T to(StableIValue) [with T = std::optional<long int>; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1825 |     auto max_seqlen_q = to<std::optional<int64_t>>(stack[13]);
+        |                         ~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1826:51: warning: ‘T to(StableIValue) [with T = std::optional<long int>; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1826 |     auto max_seqlen_k = to<std::optional<int64_t>>(stack[14]);
+        |                         ~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1827:51: warning: ‘T to(StableIValue) [with T = std::optional<double>; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1827 |     auto softmax_scale = to<std::optional<double>>(stack[15]);
+        |                          ~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1828:30: warning: ‘T to(StableIValue) [with T = bool; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1828 |     auto is_causal = to<bool>(stack[16]);
+        |                      ~~~~~~~~^~~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1829:40: warning: ‘T to(StableIValue) [with T = long int; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1829 |     auto window_size_left = to<int64_t>(stack[17]);
+        |                             ~~~~~~~~~~~^~~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1830:41: warning: ‘T to(StableIValue) [with T = long int; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1830 |     auto window_size_right = to<int64_t>(stack[18]);
+        |                              ~~~~~~~~~~~^~~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1831:30: warning: ‘T to(StableIValue) [with T = double; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1831 |     auto softcap = to<double>(stack[19]);
+        |                    ~~~~~~~~~~^~~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1832:34: warning: ‘T to(StableIValue) [with T = bool; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1832 |     auto deterministic = to<bool>(stack[20]);
+        |                          ~~~~~~~~^~~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1833:33: warning: ‘T to(StableIValue) [with T = long int; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1833 |     auto sm_margin = to<int64_t>(stack[21]);
+        |                      ~~~~~~~~~~~^~~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1837:20: warning: ‘StableIValue from(const torch::stable::Tensor&)’ is deprecated: Use torch::stable::detail::from instead. [-Wdeprecated-declarations]
+   1837 |     stack[0] = from(softmax_d);
+        |                ~~~~^~~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1038:1: note: declared here
+   1038 | from(const torch::stable::Tensor& val) {
+        | ^~~~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1838:20: warning: ‘StableIValue from(const torch::stable::Tensor&)’ is deprecated: Use torch::stable::detail::from instead. [-Wdeprecated-declarations]
+   1838 |     stack[1] = from(softmax_lse_log2);
+        |                ~~~~^~~~~~~~~~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1038:1: note: declared here
+   1038 | from(const torch::stable::Tensor& val) {
+        | ^~~~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1839:20: warning: ‘StableIValue from(const torch::stable::Tensor&)’ is deprecated: Use torch::stable::detail::from instead. [-Wdeprecated-declarations]
+   1839 |     stack[2] = from(dq_accum);
+        |                ~~~~^~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1038:1: note: declared here
+   1038 | from(const torch::stable::Tensor& val) {
+        | ^~~~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1840:20: warning: ‘StableIValue from(const torch::stable::Tensor&)’ is deprecated: Use torch::stable::detail::from instead. [-Wdeprecated-declarations]
+   1840 |     stack[3] = from(dk_accum);
+        |                ~~~~^~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1038:1: note: declared here
+   1038 | from(const torch::stable::Tensor& val) {
+        | ^~~~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1841:20: warning: ‘StableIValue from(const torch::stable::Tensor&)’ is deprecated: Use torch::stable::detail::from instead. [-Wdeprecated-declarations]
+   1841 |     stack[4] = from(dv_accum);
+        |                ~~~~^~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1038:1: note: declared here
+   1038 | from(const torch::stable::Tensor& val) {
+        | ^~~~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp: In function ‘void boxed_mha_combine(StableIValue*, uint64_t, uint64_t)’:
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1849:34: warning: ‘T to(StableIValue) [with T = torch::stable::Tensor; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1849 |     auto out_partial = to<Tensor>(stack[0]);
+        |                        ~~~~~~~~~~^~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1850:34: warning: ‘T to(StableIValue) [with T = torch::stable::Tensor; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1850 |     auto lse_partial = to<Tensor>(stack[1]);
+        |                        ~~~~~~~~~~^~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1851:41: warning: ‘T to(StableIValue) [with T = std::optional<torch::stable::Tensor>; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1851 |     auto out = to<std::optional<Tensor>>(stack[2]);
+        |                ~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1852:70: warning: ‘T to(StableIValue) [with T = std::optional<c10::ScalarType>; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1852 |     auto out_dtype = to<std::optional<torch::headeronly::ScalarType>>(stack[3]);
+        |                      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1856:20: warning: ‘StableIValue from(const torch::stable::Tensor&)’ is deprecated: Use torch::stable::detail::from instead. [-Wdeprecated-declarations]
+   1856 |     stack[0] = from(out_);
+        |                ~~~~^~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1038:1: note: declared here
+   1038 | from(const torch::stable::Tensor& val) {
+        | ^~~~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1857:20: warning: ‘StableIValue from(const torch::stable::Tensor&)’ is deprecated: Use torch::stable::detail::from instead. [-Wdeprecated-declarations]
+   1857 |     stack[1] = from(softmax_lse);
+        |                ~~~~^~~~~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1038:1: note: declared here
+   1038 | from(const torch::stable::Tensor& val) {
+        | ^~~~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp: In function ‘void boxed_mha_fwd_get_scheduler_metadata(StableIValue*, uint64_t, uint64_t)’:
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1865:34: warning: ‘T to(StableIValue) [with T = long int; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1865 |     auto batch_size = to<int64_t>(stack[0]);
+        |                       ~~~~~~~~~~~^~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1866:36: warning: ‘T to(StableIValue) [with T = long int; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1866 |     auto max_seqlen_q = to<int64_t>(stack[1]);
+        |                         ~~~~~~~~~~~^~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1867:36: warning: ‘T to(StableIValue) [with T = long int; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1867 |     auto max_seqlen_k = to<int64_t>(stack[2]);
+        |                         ~~~~~~~~~~~^~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1868:33: warning: ‘T to(StableIValue) [with T = long int; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1868 |     auto num_heads = to<int64_t>(stack[3]);
+        |                      ~~~~~~~~~~~^~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1869:35: warning: ‘T to(StableIValue) [with T = long int; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1869 |     auto num_heads_k = to<int64_t>(stack[4]);
+        |                        ~~~~~~~~~~~^~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1870:31: warning: ‘T to(StableIValue) [with T = long int; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1870 |     auto headdim = to<int64_t>(stack[5]);
+        |                    ~~~~~~~~~~~^~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1871:33: warning: ‘T to(StableIValue) [with T = long int; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1871 |     auto headdim_v = to<int64_t>(stack[6]);
+        |                      ~~~~~~~~~~~^~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1872:55: warning: ‘T to(StableIValue) [with T = c10::ScalarType; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1872 |     auto qkv_dtype = to<torch::headeronly::ScalarType>(stack[7]);
+        |                      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1873:32: warning: ‘T to(StableIValue) [with T = torch::stable::Tensor; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1873 |     auto seqused_k = to<Tensor>(stack[8]);
+        |                      ~~~~~~~~~~^~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1874:50: warning: ‘T to(StableIValue) [with T = std::optional<torch::stable::Tensor>; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1874 |     auto cu_seqlens_q = to<std::optional<Tensor>>(stack[9]);
+        |                         ~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1875:50: warning: ‘T to(StableIValue) [with T = std::optional<torch::stable::Tensor>; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1875 |     auto cu_seqlens_k = to<std::optional<Tensor>>(stack[10]);
+        |                         ~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1876:54: warning: ‘T to(StableIValue) [with T = std::optional<torch::stable::Tensor>; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1876 |     auto cu_seqlens_k_new = to<std::optional<Tensor>>(stack[11]);
+        |                             ~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1877:47: warning: ‘T to(StableIValue) [with T = std::optional<torch::stable::Tensor>; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1877 |     auto seqused_q = to<std::optional<Tensor>>(stack[12]);
+        |                      ~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1878:47: warning: ‘T to(StableIValue) [with T = std::optional<torch::stable::Tensor>; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1878 |     auto leftpad_k = to<std::optional<Tensor>>(stack[13]);
+        |                      ~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1879:48: warning: ‘T to(StableIValue) [with T = std::optional<long int>; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1879 |     auto page_size = to<std::optional<int64_t>>(stack[14]);
+        |                      ~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1880:40: warning: ‘T to(StableIValue) [with T = long int; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1880 |     auto max_seqlen_k_new = to<int64_t>(stack[15]);
+        |                             ~~~~~~~~~~~^~~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1881:30: warning: ‘T to(StableIValue) [with T = bool; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1881 |     auto is_causal = to<bool>(stack[16]);
+        |                      ~~~~~~~~^~~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1882:40: warning: ‘T to(StableIValue) [with T = long int; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1882 |     auto window_size_left = to<int64_t>(stack[17]);
+        |                             ~~~~~~~~~~~^~~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1883:41: warning: ‘T to(StableIValue) [with T = long int; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1883 |     auto window_size_right = to<int64_t>(stack[18]);
+        |                              ~~~~~~~~~~~^~~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1884:39: warning: ‘T to(StableIValue) [with T = long int; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1884 |     auto attention_chunk = to<int64_t>(stack[19]);
+        |                            ~~~~~~~~~~~^~~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1885:32: warning: ‘T to(StableIValue) [with T = bool; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1885 |     auto has_softcap = to<bool>(stack[20]);
+        |                        ~~~~~~~~^~~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1886:34: warning: ‘T to(StableIValue) [with T = long int; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1886 |     auto num_splits = to<int64_t>(stack[21]);
+        |                       ~~~~~~~~~~~^~~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1887:44: warning: ‘T to(StableIValue) [with T = std::optional<bool>; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1887 |     auto pack_gqa = to<std::optional<bool>>(stack[22]);
+        |                     ~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1888:33: warning: ‘T to(StableIValue) [with T = long int; StableIValue = long unsigned int]’ is deprecated: Use torch::stable::detail::to instead. [-Wdeprecated-declarations]
+   1888 |     auto sm_margin = to<int64_t>(stack[23]);
+        |                      ~~~~~~~~~~~^~~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1046:10: note: declared here
+   1046 | inline T to(StableIValue val) {
+        |          ^~
+  /home/ubuntu/flash-attention/hopper/flash_api_stable.cpp:1892:20: warning: ‘StableIValue from(const torch::stable::Tensor&)’ is deprecated: Use torch::stable::detail::from instead. [-Wdeprecated-declarations]
+   1892 |     stack[0] = from(scheduler_metadata);
+        |                ~~~~^~~~~~~~~~~~~~~~~~~~
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/stable/stableivalue_conversions.h:1038:1: note: declared here
+   1038 | from(const torch::stable::Tensor& val) {
+        | ^~~~
+  [2/18] /usr/local/cuda/bin/nvcc --generate-dependencies-with-compile --dependency-output /home/ubuntu/flash-attention/hopper/build/temp.linux-x86_64-cpython-312/flash_prepare_scheduler.o.d -I/home/ubuntu/flash-attention/hopper -I/home/ubuntu/flash-attention/csrc/cutlass/include -I/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include -I/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/api/include -I/usr/local/cuda/include -I/home/ubuntu/ak_env/include -I/usr/include/python3.12 -c -c /home/ubuntu/flash-attention/hopper/flash_prepare_scheduler.cu -o /home/ubuntu/flash-attention/hopper/build/temp.linux-x86_64-cpython-312/flash_prepare_scheduler.o -D__CUDA_NO_HALF_OPERATORS__ -D__CUDA_NO_HALF_CONVERSIONS__ -D__CUDA_NO_BFLOAT16_CONVERSIONS__ -D__CUDA_NO_HALF2_OPERATORS__ --expt-relaxed-constexpr --compiler-options ''"'"'-fPIC'"'"'' --threads 2 -O3 -std=c++17 --ftemplate-backtrace-limit=0 --use_fast_math --resource-usage -lineinfo -DCUTE_SM90_EXTENDED_MMA_SHAPES_ENABLED -DCUTLASS_ENABLE_GDC_FOR_SM90 -DCUTLASS_DEBUG_TRACE_LEVEL=0 -DNDEBUG -gencode arch=compute_90a,code=sm_90a -DFLASHATTENTION_DISABLE_BACKWARD -DFLASHATTENTION_DISABLE_PAGEDKV -DFLASHATTENTION_DISABLE_SPLIT -DFLASHATTENTION_DISABLE_APPENDKV -DFLASHATTENTION_DISABLE_LOCAL -DFLASHATTENTION_DISABLE_FP16 -DFLASHATTENTION_DISABLE_FP8 -DFLASHATTENTION_DISABLE_VARLEN -DFLASHATTENTION_DISABLE_CLUSTER -DFLASHATTENTION_DISABLE_HDIM96 -DFLASHATTENTION_DISABLE_HDIM192 -DFLASHATTENTION_DISABLE_HDIM256 -DFLASHATTENTION_DISABLE_SM8x -DFLASHATTENTION_DISABLE_HDIMDIFF192 -DTORCH_API_INCLUDE_EXTENSION_H -DPy_LIMITED_API=0x030A0000 -DTORCH_EXTENSION_NAME=_C -gencode arch=compute_80,code=sm_80
+  ptxas info    : 72 bytes gmem, 576 bytes cmem[4]
+  ptxas info    : Compiling entry function '_ZN5flash32prepare_varlen_num_blocks_kernelILi32ELb0EEEviiiPKiS2_S2_S2_S2_S2_iiiiiN7cutlass10FastDivmodES4_PiS5_S5_S5_S5_bbbi' for 'sm_80'
+  ptxas info    : Function properties for _ZN5flash32prepare_varlen_num_blocks_kernelILi32ELb0EEEviiiPKiS2_S2_S2_S2_S2_iiiiiN7cutlass10FastDivmodES4_PiS5_S5_S5_S5_bbbi
+      0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+  ptxas info    : Used 16 registers, used 1 barriers, 4 bytes smem, 512 bytes cmem[0]
+  ptxas info    : Compile time = 417.248 ms
+  ptxas info    : Compiling entry function '_ZN5flash32prepare_varlen_num_blocks_kernelILi16ELb0EEEviiiPKiS2_S2_S2_S2_S2_iiiiiN7cutlass10FastDivmodES4_PiS5_S5_S5_S5_bbbi' for 'sm_80'
+  ptxas info    : Function properties for _ZN5flash32prepare_varlen_num_blocks_kernelILi16ELb0EEEviiiPKiS2_S2_S2_S2_S2_iiiiiN7cutlass10FastDivmodES4_PiS5_S5_S5_S5_bbbi
+      0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+  ptxas info    : Used 16 registers, used 1 barriers, 4 bytes smem, 512 bytes cmem[0]
+  ptxas info    : Compile time = 8.509 ms
+  ptxas info    : Compiling entry function '_ZN5flash32prepare_varlen_num_blocks_kernelILi8ELb0EEEviiiPKiS2_S2_S2_S2_S2_iiiiiN7cutlass10FastDivmodES4_PiS5_S5_S5_S5_bbbi' for 'sm_80'
+  ptxas info    : Function properties for _ZN5flash32prepare_varlen_num_blocks_kernelILi8ELb0EEEviiiPKiS2_S2_S2_S2_S2_iiiiiN7cutlass10FastDivmodES4_PiS5_S5_S5_S5_bbbi
+      0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+  ptxas info    : Used 16 registers, used 1 barriers, 4 bytes smem, 512 bytes cmem[0]
+  ptxas info    : Compile time = 9.046 ms
+  ptxas info    : Compiling entry function '_ZN5flash32prepare_varlen_num_blocks_kernelILi4ELb0EEEviiiPKiS2_S2_S2_S2_S2_iiiiiN7cutlass10FastDivmodES4_PiS5_S5_S5_S5_bbbi' for 'sm_80'
+  ptxas info    : Function properties for _ZN5flash32prepare_varlen_num_blocks_kernelILi4ELb0EEEviiiPKiS2_S2_S2_S2_S2_iiiiiN7cutlass10FastDivmodES4_PiS5_S5_S5_S5_bbbi
+      0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+  ptxas info    : Used 16 registers, used 1 barriers, 4 bytes smem, 512 bytes cmem[0]
+  ptxas info    : Compile time = 8.433 ms
+  ptxas info    : Compiling entry function '_ZN5flash32prepare_varlen_num_blocks_kernelILi2ELb0EEEviiiPKiS2_S2_S2_S2_S2_iiiiiN7cutlass10FastDivmodES4_PiS5_S5_S5_S5_bbbi' for 'sm_80'
+  ptxas info    : Function properties for _ZN5flash32prepare_varlen_num_blocks_kernelILi2ELb0EEEviiiPKiS2_S2_S2_S2_S2_iiiiiN7cutlass10FastDivmodES4_PiS5_S5_S5_S5_bbbi
+      0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+  ptxas info    : Used 16 registers, used 1 barriers, 4 bytes smem, 512 bytes cmem[0]
+  ptxas info    : Compile time = 8.347 ms
+  ptxas info    : Compiling entry function '_ZN5flash32prepare_varlen_num_blocks_kernelILi1ELb0EEEviiiPKiS2_S2_S2_S2_S2_iiiiiN7cutlass10FastDivmodES4_PiS5_S5_S5_S5_bbbi' for 'sm_80'
+  ptxas info    : Function properties for _ZN5flash32prepare_varlen_num_blocks_kernelILi1ELb0EEEviiiPKiS2_S2_S2_S2_S2_iiiiiN7cutlass10FastDivmodES4_PiS5_S5_S5_S5_bbbi
+      0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+  ptxas info    : Used 16 registers, used 1 barriers, 4 bytes smem, 512 bytes cmem[0]
+  ptxas info    : Compile time = 8.360 ms
+  ptxas info    : Compiling entry function '_ZN5flash32prepare_varlen_num_blocks_kernelILi32ELb1EEEviiiPKiS2_S2_S2_S2_S2_iiiiiN7cutlass10FastDivmodES4_PiS5_S5_S5_S5_bbbi' for 'sm_80'
+  ptxas info    : Function properties for _ZN5flash32prepare_varlen_num_blocks_kernelILi32ELb1EEEviiiPKiS2_S2_S2_S2_S2_iiiiiN7cutlass10FastDivmodES4_PiS5_S5_S5_S5_bbbi
+      0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+  ptxas info    : Used 22 registers, used 1 barriers, 16416 bytes smem, 512 bytes cmem[0]
+  ptxas info    : Compile time = 13.275 ms
+  ptxas info    : Compiling entry function '_ZN5flash32prepare_varlen_num_blocks_kernelILi16ELb1EEEviiiPKiS2_S2_S2_S2_S2_iiiiiN7cutlass10FastDivmodES4_PiS5_S5_S5_S5_bbbi' for 'sm_80'
+  ptxas info    : Function properties for _ZN5flash32prepare_varlen_num_blocks_kernelILi16ELb1EEEviiiPKiS2_S2_S2_S2_S2_iiiiiN7cutlass10FastDivmodES4_PiS5_S5_S5_S5_bbbi
+      0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+  ptxas info    : Used 22 registers, used 1 barriers, 8224 bytes smem, 512 bytes cmem[0]
+  ptxas info    : Compile time = 12.617 ms
+  ptxas info    : Compiling entry function '_ZN5flash32prepare_varlen_num_blocks_kernelILi8ELb1EEEviiiPKiS2_S2_S2_S2_S2_iiiiiN7cutlass10FastDivmodES4_PiS5_S5_S5_S5_bbbi' for 'sm_80'
+  ptxas info    : Function properties for _ZN5flash32prepare_varlen_num_blocks_kernelILi8ELb1EEEviiiPKiS2_S2_S2_S2_S2_iiiiiN7cutlass10FastDivmodES4_PiS5_S5_S5_S5_bbbi
+      0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+  ptxas info    : Used 22 registers, used 1 barriers, 4128 bytes smem, 512 bytes cmem[0]
+  ptxas info    : Compile time = 12.694 ms
+  ptxas info    : Compiling entry function '_ZN5flash32prepare_varlen_num_blocks_kernelILi4ELb1EEEviiiPKiS2_S2_S2_S2_S2_iiiiiN7cutlass10FastDivmodES4_PiS5_S5_S5_S5_bbbi' for 'sm_80'
+  ptxas info    : Function properties for _ZN5flash32prepare_varlen_num_blocks_kernelILi4ELb1EEEviiiPKiS2_S2_S2_S2_S2_iiiiiN7cutlass10FastDivmodES4_PiS5_S5_S5_S5_bbbi
+      0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+  ptxas info    : Used 22 registers, used 1 barriers, 2080 bytes smem, 512 bytes cmem[0]
+  ptxas info    : Compile time = 12.614 ms
+  ptxas info    : Compiling entry function '_ZN5flash32prepare_varlen_num_blocks_kernelILi2ELb1EEEviiiPKiS2_S2_S2_S2_S2_iiiiiN7cutlass10FastDivmodES4_PiS5_S5_S5_S5_bbbi' for 'sm_80'
+  ptxas info    : Function properties for _ZN5flash32prepare_varlen_num_blocks_kernelILi2ELb1EEEviiiPKiS2_S2_S2_S2_S2_iiiiiN7cutlass10FastDivmodES4_PiS5_S5_S5_S5_bbbi
+      0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+  ptxas info    : Used 22 registers, used 1 barriers, 1056 bytes smem, 512 bytes cmem[0]
+  ptxas info    : Compile time = 12.654 ms
+  ptxas info    : Compiling entry function '_ZN5flash32prepare_varlen_num_blocks_kernelILi1ELb1EEEviiiPKiS2_S2_S2_S2_S2_iiiiiN7cutlass10FastDivmodES4_PiS5_S5_S5_S5_bbbi' for 'sm_80'
+  ptxas info    : Function properties for _ZN5flash32prepare_varlen_num_blocks_kernelILi1ELb1EEEviiiPKiS2_S2_S2_S2_S2_iiiiiN7cutlass10FastDivmodES4_PiS5_S5_S5_S5_bbbi
+      0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+  ptxas info    : Used 30 registers, used 1 barriers, 544 bytes smem, 512 bytes cmem[0]
+  ptxas info    : Compile time = 18.755 ms
+  ptxas info    : 72 bytes gmem
+  ptxas info    : Compiling entry function '_ZN5flash32prepare_varlen_num_blocks_kernelILi32ELb0EEEviiiPKiS2_S2_S2_S2_S2_iiiiiN7cutlass10FastDivmodES4_PiS5_S5_S5_S5_bbbi' for 'sm_90a'
+  ptxas info    : Function properties for _ZN5flash32prepare_varlen_num_blocks_kernelILi32ELb0EEEviiiPKiS2_S2_S2_S2_S2_iiiiiN7cutlass10FastDivmodES4_PiS5_S5_S5_S5_bbbi
+      0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+  ptxas info    : Used 17 registers, used 1 barriers, 4 bytes smem
+  ptxas info    : Compile time = 827.539 ms
+  ptxas info    : Compiling entry function '_ZN5flash32prepare_varlen_num_blocks_kernelILi16ELb0EEEviiiPKiS2_S2_S2_S2_S2_iiiiiN7cutlass10FastDivmodES4_PiS5_S5_S5_S5_bbbi' for 'sm_90a'
+  ptxas info    : Function properties for _ZN5flash32prepare_varlen_num_blocks_kernelILi16ELb0EEEviiiPKiS2_S2_S2_S2_S2_iiiiiN7cutlass10FastDivmodES4_PiS5_S5_S5_S5_bbbi
+      0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+  ptxas info    : Used 17 registers, used 1 barriers, 4 bytes smem
+  ptxas info    : Compile time = 9.927 ms
+  ptxas info    : Compiling entry function '_ZN5flash32prepare_varlen_num_blocks_kernelILi8ELb0EEEviiiPKiS2_S2_S2_S2_S2_iiiiiN7cutlass10FastDivmodES4_PiS5_S5_S5_S5_bbbi' for 'sm_90a'
+  ptxas info    : Function properties for _ZN5flash32prepare_varlen_num_blocks_kernelILi8ELb0EEEviiiPKiS2_S2_S2_S2_S2_iiiiiN7cutlass10FastDivmodES4_PiS5_S5_S5_S5_bbbi
+      0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+  ptxas info    : Used 17 registers, used 1 barriers, 4 bytes smem
+  ptxas info    : Compile time = 10.083 ms
+  ptxas info    : Compiling entry function '_ZN5flash32prepare_varlen_num_blocks_kernelILi4ELb0EEEviiiPKiS2_S2_S2_S2_S2_iiiiiN7cutlass10FastDivmodES4_PiS5_S5_S5_S5_bbbi' for 'sm_90a'
+  ptxas info    : Function properties for _ZN5flash32prepare_varlen_num_blocks_kernelILi4ELb0EEEviiiPKiS2_S2_S2_S2_S2_iiiiiN7cutlass10FastDivmodES4_PiS5_S5_S5_S5_bbbi
+      0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+  ptxas info    : Used 17 registers, used 1 barriers, 4 bytes smem
+  ptxas info    : Compile time = 9.499 ms
+  ptxas info    : Compiling entry function '_ZN5flash32prepare_varlen_num_blocks_kernelILi2ELb0EEEviiiPKiS2_S2_S2_S2_S2_iiiiiN7cutlass10FastDivmodES4_PiS5_S5_S5_S5_bbbi' for 'sm_90a'
+  ptxas info    : Function properties for _ZN5flash32prepare_varlen_num_blocks_kernelILi2ELb0EEEviiiPKiS2_S2_S2_S2_S2_iiiiiN7cutlass10FastDivmodES4_PiS5_S5_S5_S5_bbbi
+      0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+  ptxas info    : Used 17 registers, used 1 barriers, 4 bytes smem
+  ptxas info    : Compile time = 9.493 ms
+  ptxas info    : Compiling entry function '_ZN5flash32prepare_varlen_num_blocks_kernelILi1ELb0EEEviiiPKiS2_S2_S2_S2_S2_iiiiiN7cutlass10FastDivmodES4_PiS5_S5_S5_S5_bbbi' for 'sm_90a'
+  ptxas info    : Function properties for _ZN5flash32prepare_varlen_num_blocks_kernelILi1ELb0EEEviiiPKiS2_S2_S2_S2_S2_iiiiiN7cutlass10FastDivmodES4_PiS5_S5_S5_S5_bbbi
+      0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+  ptxas info    : Used 17 registers, used 1 barriers, 4 bytes smem
+  ptxas info    : Compile time = 9.530 ms
+  ptxas info    : Compiling entry function '_ZN5flash32prepare_varlen_num_blocks_kernelILi32ELb1EEEviiiPKiS2_S2_S2_S2_S2_iiiiiN7cutlass10FastDivmodES4_PiS5_S5_S5_S5_bbbi' for 'sm_90a'
+  ptxas info    : Function properties for _ZN5flash32prepare_varlen_num_blocks_kernelILi32ELb1EEEviiiPKiS2_S2_S2_S2_S2_iiiiiN7cutlass10FastDivmodES4_PiS5_S5_S5_S5_bbbi
+      0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+  ptxas info    : Used 25 registers, used 1 barriers, 16416 bytes smem
+  ptxas info    : Compile time = 14.626 ms
+  ptxas info    : Compiling entry function '_ZN5flash32prepare_varlen_num_blocks_kernelILi16ELb1EEEviiiPKiS2_S2_S2_S2_S2_iiiiiN7cutlass10FastDivmodES4_PiS5_S5_S5_S5_bbbi' for 'sm_90a'
+  ptxas info    : Function properties for _ZN5flash32prepare_varlen_num_blocks_kernelILi16ELb1EEEviiiPKiS2_S2_S2_S2_S2_iiiiiN7cutlass10FastDivmodES4_PiS5_S5_S5_S5_bbbi
+      0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+  ptxas info    : Used 25 registers, used 1 barriers, 8224 bytes smem
+  ptxas info    : Compile time = 13.810 ms
+  ptxas info    : Compiling entry function '_ZN5flash32prepare_varlen_num_blocks_kernelILi8ELb1EEEviiiPKiS2_S2_S2_S2_S2_iiiiiN7cutlass10FastDivmodES4_PiS5_S5_S5_S5_bbbi' for 'sm_90a'
+  ptxas info    : Function properties for _ZN5flash32prepare_varlen_num_blocks_kernelILi8ELb1EEEviiiPKiS2_S2_S2_S2_S2_iiiiiN7cutlass10FastDivmodES4_PiS5_S5_S5_S5_bbbi
+      0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+  ptxas info    : Used 25 registers, used 1 barriers, 4128 bytes smem
+  ptxas info    : Compile time = 13.844 ms
+  ptxas info    : Compiling entry function '_ZN5flash32prepare_varlen_num_blocks_kernelILi4ELb1EEEviiiPKiS2_S2_S2_S2_S2_iiiiiN7cutlass10FastDivmodES4_PiS5_S5_S5_S5_bbbi' for 'sm_90a'
+  ptxas info    : Function properties for _ZN5flash32prepare_varlen_num_blocks_kernelILi4ELb1EEEviiiPKiS2_S2_S2_S2_S2_iiiiiN7cutlass10FastDivmodES4_PiS5_S5_S5_S5_bbbi
+      0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+  ptxas info    : Used 25 registers, used 1 barriers, 2080 bytes smem
+  ptxas info    : Compile time = 13.871 ms
+  ptxas info    : Compiling entry function '_ZN5flash32prepare_varlen_num_blocks_kernelILi2ELb1EEEviiiPKiS2_S2_S2_S2_S2_iiiiiN7cutlass10FastDivmodES4_PiS5_S5_S5_S5_bbbi' for 'sm_90a'
+  ptxas info    : Function properties for _ZN5flash32prepare_varlen_num_blocks_kernelILi2ELb1EEEviiiPKiS2_S2_S2_S2_S2_iiiiiN7cutlass10FastDivmodES4_PiS5_S5_S5_S5_bbbi
+      0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+  ptxas info    : Used 25 registers, used 1 barriers, 1056 bytes smem
+  ptxas info    : Compile time = 13.860 ms
+  ptxas info    : Compiling entry function '_ZN5flash32prepare_varlen_num_blocks_kernelILi1ELb1EEEviiiPKiS2_S2_S2_S2_S2_iiiiiN7cutlass10FastDivmodES4_PiS5_S5_S5_S5_bbbi' for 'sm_90a'
+  ptxas info    : Function properties for _ZN5flash32prepare_varlen_num_blocks_kernelILi1ELb1EEEviiiPKiS2_S2_S2_S2_S2_iiiiiN7cutlass10FastDivmodES4_PiS5_S5_S5_S5_bbbi
+      0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+  ptxas info    : Used 30 registers, used 1 barriers, 544 bytes smem
+  ptxas info    : Compile time = 21.181 ms
+  [3/18] /usr/local/cuda/bin/nvcc --generate-dependencies-with-compile --dependency-output /home/ubuntu/flash-attention/hopper/build/temp.linux-x86_64-cpython-312/instantiations/flash_fwd_hdim64_bf16_sm90.o.d -I/home/ubuntu/flash-attention/hopper -I/home/ubuntu/flash-attention/csrc/cutlass/include -I/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include -I/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/api/include -I/usr/local/cuda/include -I/home/ubuntu/ak_env/include -I/usr/include/python3.12 -c -c /home/ubuntu/flash-attention/hopper/instantiations/flash_fwd_hdim64_bf16_sm90.cu -o /home/ubuntu/flash-attention/hopper/build/temp.linux-x86_64-cpython-312/instantiations/flash_fwd_hdim64_bf16_sm90.o -D__CUDA_NO_HALF_OPERATORS__ -D__CUDA_NO_HALF_CONVERSIONS__ -D__CUDA_NO_BFLOAT16_CONVERSIONS__ -D__CUDA_NO_HALF2_OPERATORS__ --expt-relaxed-constexpr --compiler-options ''"'"'-fPIC'"'"'' --threads 2 -O3 -std=c++17 --ftemplate-backtrace-limit=0 --use_fast_math --resource-usage -lineinfo -DCUTE_SM90_EXTENDED_MMA_SHAPES_ENABLED -DCUTLASS_ENABLE_GDC_FOR_SM90 -DCUTLASS_DEBUG_TRACE_LEVEL=0 -DNDEBUG -gencode arch=compute_90a,code=sm_90a -DFLASHATTENTION_DISABLE_BACKWARD -DFLASHATTENTION_DISABLE_PAGEDKV -DFLASHATTENTION_DISABLE_SPLIT -DFLASHATTENTION_DISABLE_APPENDKV -DFLASHATTENTION_DISABLE_LOCAL -DFLASHATTENTION_DISABLE_FP16 -DFLASHATTENTION_DISABLE_FP8 -DFLASHATTENTION_DISABLE_VARLEN -DFLASHATTENTION_DISABLE_CLUSTER -DFLASHATTENTION_DISABLE_HDIM96 -DFLASHATTENTION_DISABLE_HDIM192 -DFLASHATTENTION_DISABLE_HDIM256 -DFLASHATTENTION_DISABLE_SM8x -DFLASHATTENTION_DISABLE_HDIMDIFF192 -DTORCH_API_INCLUDE_EXTENSION_H -DPy_LIMITED_API=0x030A0000 -DTORCH_EXTENSION_NAME=_C
+  ptxas info    : 12 bytes gmem
+  ptxas info    : Compiling entry function '_ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi192EEESA_NS7_ILi64EEEEEELi64ENS_10bfloat16_tEfNS_4arch4Sm90ELb0ELb0ELb0ELb0ELb0ELb0ELb0ELb0ELb1ELb0ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_SB_SA_EEES9_SD_SF_Li384ELb0ELb0ELb0ELb0EEENS1_29StaticPersistentTileSchedulerILb0EEEEEEEEEvNT_6ParamsE' for 'sm_90a'
+  ptxas info    : Function properties for _ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi192EEESA_NS7_ILi64EEEEEELi64ENS_10bfloat16_tEfNS_4arch4Sm90ELb0ELb0ELb0ELb0ELb0ELb0ELb0ELb0ELb1ELb0ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_SB_SA_EEES9_SD_SF_Li384ELb0ELb0ELb0ELb0EEENS1_29StaticPersistentTileSchedulerILb0EEEEEEEEEvNT_6ParamsE
+      24 bytes stack frame, 28 bytes spill stores, 28 bytes spill loads
+  ptxas info    : Used 128 registers, used 16 barriers, 24 bytes cumulative stack size
+  ptxas info    : Compile time = 242.470 ms
+  ptxas info    : Compiling entry function '_ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi192EEENS7_ILi128EEENS7_ILi64EEEEEELi64ENS_10bfloat16_tEfNS_4arch4Sm90ELb1ELb0ELb0ELb0ELb0ELb0ELb0ELb1ELb1ELb0ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_SC_SB_EEES9_SE_SG_Li384ELb0ELb0ELb0ELb0EEENS1_30DynamicPersistentTileSchedulerILi384ELi32ELb0ELb0ELb1EEEEEEEEEvNT_6ParamsE' for 'sm_90a'
+  ptxas info    : Function properties for _ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi192EEENS7_ILi128EEENS7_ILi64EEEEEELi64ENS_10bfloat16_tEfNS_4arch4Sm90ELb1ELb0ELb0ELb0ELb0ELb0ELb0ELb1ELb1ELb0ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_SC_SB_EEES9_SE_SG_Li384ELb0ELb0ELb0ELb0EEENS1_30DynamicPersistentTileSchedulerILi384ELi32ELb0ELb0ELb1EEEEEEEEEvNT_6ParamsE
+      0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+  ptxas info    : Used 128 registers, used 16 barriers
+  ptxas info    : Compile time = 217.195 ms
+  [4/18] /usr/local/cuda/bin/nvcc --generate-dependencies-with-compile --dependency-output /home/ubuntu/flash-attention/hopper/build/temp.linux-x86_64-cpython-312/instantiations/flash_fwd_hdim64_bf16_softcap_sm90.o.d -I/home/ubuntu/flash-attention/hopper -I/home/ubuntu/flash-attention/csrc/cutlass/include -I/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include -I/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/api/include -I/usr/local/cuda/include -I/home/ubuntu/ak_env/include -I/usr/include/python3.12 -c -c /home/ubuntu/flash-attention/hopper/instantiations/flash_fwd_hdim64_bf16_softcap_sm90.cu -o /home/ubuntu/flash-attention/hopper/build/temp.linux-x86_64-cpython-312/instantiations/flash_fwd_hdim64_bf16_softcap_sm90.o -D__CUDA_NO_HALF_OPERATORS__ -D__CUDA_NO_HALF_CONVERSIONS__ -D__CUDA_NO_BFLOAT16_CONVERSIONS__ -D__CUDA_NO_HALF2_OPERATORS__ --expt-relaxed-constexpr --compiler-options ''"'"'-fPIC'"'"'' --threads 2 -O3 -std=c++17 --ftemplate-backtrace-limit=0 --use_fast_math --resource-usage -lineinfo -DCUTE_SM90_EXTENDED_MMA_SHAPES_ENABLED -DCUTLASS_ENABLE_GDC_FOR_SM90 -DCUTLASS_DEBUG_TRACE_LEVEL=0 -DNDEBUG -gencode arch=compute_90a,code=sm_90a -DFLASHATTENTION_DISABLE_BACKWARD -DFLASHATTENTION_DISABLE_PAGEDKV -DFLASHATTENTION_DISABLE_SPLIT -DFLASHATTENTION_DISABLE_APPENDKV -DFLASHATTENTION_DISABLE_LOCAL -DFLASHATTENTION_DISABLE_FP16 -DFLASHATTENTION_DISABLE_FP8 -DFLASHATTENTION_DISABLE_VARLEN -DFLASHATTENTION_DISABLE_CLUSTER -DFLASHATTENTION_DISABLE_HDIM96 -DFLASHATTENTION_DISABLE_HDIM192 -DFLASHATTENTION_DISABLE_HDIM256 -DFLASHATTENTION_DISABLE_SM8x -DFLASHATTENTION_DISABLE_HDIMDIFF192 -DTORCH_API_INCLUDE_EXTENSION_H -DPy_LIMITED_API=0x030A0000 -DTORCH_EXTENSION_NAME=_C
+  ptxas info    : 12 bytes gmem
+  ptxas info    : Compiling entry function '_ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi192EEESA_NS7_ILi64EEEEEELi64ENS_10bfloat16_tEfNS_4arch4Sm90ELb0ELb0ELb1ELb0ELb0ELb0ELb0ELb0ELb1ELb0ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_SB_SA_EEES9_SD_SF_Li384ELb0ELb0ELb0ELb0EEENS1_29StaticPersistentTileSchedulerILb0EEEEEEEEEvNT_6ParamsE' for 'sm_90a'
+  ptxas info    : Function properties for _ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi192EEESA_NS7_ILi64EEEEEELi64ENS_10bfloat16_tEfNS_4arch4Sm90ELb0ELb0ELb1ELb0ELb0ELb0ELb0ELb0ELb1ELb0ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_SB_SA_EEES9_SD_SF_Li384ELb0ELb0ELb0ELb0EEENS1_29StaticPersistentTileSchedulerILb0EEEEEEEEEvNT_6ParamsE
+      0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+  ptxas info    : Used 128 registers, used 16 barriers
+  ptxas info    : Compile time = 253.120 ms
+  ptxas info    : Compiling entry function '_ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi192EEENS7_ILi128EEENS7_ILi64EEEEEELi64ENS_10bfloat16_tEfNS_4arch4Sm90ELb1ELb0ELb1ELb0ELb0ELb0ELb0ELb1ELb1ELb0ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_SC_SB_EEES9_SE_SG_Li384ELb0ELb0ELb0ELb0EEENS1_30DynamicPersistentTileSchedulerILi384ELi32ELb0ELb0ELb1EEEEEEEEEvNT_6ParamsE' for 'sm_90a'
+  ptxas info    : Function properties for _ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi192EEENS7_ILi128EEENS7_ILi64EEEEEELi64ENS_10bfloat16_tEfNS_4arch4Sm90ELb1ELb0ELb1ELb0ELb0ELb0ELb0ELb1ELb1ELb0ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_SC_SB_EEES9_SE_SG_Li384ELb0ELb0ELb0ELb0EEENS1_30DynamicPersistentTileSchedulerILi384ELi32ELb0ELb0ELb1EEEEEEEEEvNT_6ParamsE
+      0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+  ptxas info    : Used 128 registers, used 16 barriers
+  ptxas info    : Compile time = 240.001 ms
+  [5/18] /usr/local/cuda/bin/nvcc --generate-dependencies-with-compile --dependency-output /home/ubuntu/flash-attention/hopper/build/temp.linux-x86_64-cpython-312/instantiations/flash_fwd_hdim64_bf16_softcap_packgqa_sm90.o.d -I/home/ubuntu/flash-attention/hopper -I/home/ubuntu/flash-attention/csrc/cutlass/include -I/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include -I/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/api/include -I/usr/local/cuda/include -I/home/ubuntu/ak_env/include -I/usr/include/python3.12 -c -c /home/ubuntu/flash-attention/hopper/instantiations/flash_fwd_hdim64_bf16_softcap_packgqa_sm90.cu -o /home/ubuntu/flash-attention/hopper/build/temp.linux-x86_64-cpython-312/instantiations/flash_fwd_hdim64_bf16_softcap_packgqa_sm90.o -D__CUDA_NO_HALF_OPERATORS__ -D__CUDA_NO_HALF_CONVERSIONS__ -D__CUDA_NO_BFLOAT16_CONVERSIONS__ -D__CUDA_NO_HALF2_OPERATORS__ --expt-relaxed-constexpr --compiler-options ''"'"'-fPIC'"'"'' --threads 2 -O3 -std=c++17 --ftemplate-backtrace-limit=0 --use_fast_math --resource-usage -lineinfo -DCUTE_SM90_EXTENDED_MMA_SHAPES_ENABLED -DCUTLASS_ENABLE_GDC_FOR_SM90 -DCUTLASS_DEBUG_TRACE_LEVEL=0 -DNDEBUG -gencode arch=compute_90a,code=sm_90a -DFLASHATTENTION_DISABLE_BACKWARD -DFLASHATTENTION_DISABLE_PAGEDKV -DFLASHATTENTION_DISABLE_SPLIT -DFLASHATTENTION_DISABLE_APPENDKV -DFLASHATTENTION_DISABLE_LOCAL -DFLASHATTENTION_DISABLE_FP16 -DFLASHATTENTION_DISABLE_FP8 -DFLASHATTENTION_DISABLE_VARLEN -DFLASHATTENTION_DISABLE_CLUSTER -DFLASHATTENTION_DISABLE_HDIM96 -DFLASHATTENTION_DISABLE_HDIM192 -DFLASHATTENTION_DISABLE_HDIM256 -DFLASHATTENTION_DISABLE_SM8x -DFLASHATTENTION_DISABLE_HDIMDIFF192 -DTORCH_API_INCLUDE_EXTENSION_H -DPy_LIMITED_API=0x030A0000 -DTORCH_EXTENSION_NAME=_C
+  ptxas info    : 12 bytes gmem
+  ptxas info    : Compiling entry function '_ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi192EEESA_NS7_ILi64EEEEEELi64ENS_10bfloat16_tEfNS_4arch4Sm90ELb0ELb0ELb1ELb0ELb0ELb0ELb0ELb0ELb1ELb1ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_SB_SA_EEES9_SD_SF_Li384ELb0ELb1ELb0ELb0EEENS1_29StaticPersistentTileSchedulerILb0EEEEEEEEEvNT_6ParamsE' for 'sm_90a'
+  ptxas info    : Function properties for _ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi192EEESA_NS7_ILi64EEEEEELi64ENS_10bfloat16_tEfNS_4arch4Sm90ELb0ELb0ELb1ELb0ELb0ELb0ELb0ELb0ELb1ELb1ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_SB_SA_EEES9_SD_SF_Li384ELb0ELb1ELb0ELb0EEENS1_29StaticPersistentTileSchedulerILb0EEEEEEEEEvNT_6ParamsE
+      32 bytes stack frame, 36 bytes spill stores, 40 bytes spill loads
+  ptxas info    : Used 128 registers, used 16 barriers, 32 bytes cumulative stack size
+  ptxas info    : Compile time = 263.724 ms
+  ptxas info    : Compiling entry function '_ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi192EEENS7_ILi128EEENS7_ILi64EEEEEELi64ENS_10bfloat16_tEfNS_4arch4Sm90ELb1ELb0ELb1ELb0ELb0ELb0ELb0ELb1ELb1ELb1ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_SC_SB_EEES9_SE_SG_Li384ELb0ELb1ELb0ELb0EEENS1_30DynamicPersistentTileSchedulerILi384ELi128ELb0ELb1ELb1EEEEEEEEEvNT_6ParamsE' for 'sm_90a'
+  ptxas info    : Function properties for _ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi192EEENS7_ILi128EEENS7_ILi64EEEEEELi64ENS_10bfloat16_tEfNS_4arch4Sm90ELb1ELb0ELb1ELb0ELb0ELb0ELb0ELb1ELb1ELb1ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_SC_SB_EEES9_SE_SG_Li384ELb0ELb1ELb0ELb0EEENS1_30DynamicPersistentTileSchedulerILi384ELi128ELb0ELb1ELb1EEEEEEEEEvNT_6ParamsE
+      0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+  ptxas info    : Used 128 registers, used 16 barriers
+  ptxas info    : Compile time = 264.835 ms
+  [6/18] /usr/local/cuda/bin/nvcc --generate-dependencies-with-compile --dependency-output /home/ubuntu/flash-attention/hopper/build/temp.linux-x86_64-cpython-312/instantiations/flash_fwd_hdim64_bf16_packgqa_sm90.o.d -I/home/ubuntu/flash-attention/hopper -I/home/ubuntu/flash-attention/csrc/cutlass/include -I/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include -I/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/api/include -I/usr/local/cuda/include -I/home/ubuntu/ak_env/include -I/usr/include/python3.12 -c -c /home/ubuntu/flash-attention/hopper/instantiations/flash_fwd_hdim64_bf16_packgqa_sm90.cu -o /home/ubuntu/flash-attention/hopper/build/temp.linux-x86_64-cpython-312/instantiations/flash_fwd_hdim64_bf16_packgqa_sm90.o -D__CUDA_NO_HALF_OPERATORS__ -D__CUDA_NO_HALF_CONVERSIONS__ -D__CUDA_NO_BFLOAT16_CONVERSIONS__ -D__CUDA_NO_HALF2_OPERATORS__ --expt-relaxed-constexpr --compiler-options ''"'"'-fPIC'"'"'' --threads 2 -O3 -std=c++17 --ftemplate-backtrace-limit=0 --use_fast_math --resource-usage -lineinfo -DCUTE_SM90_EXTENDED_MMA_SHAPES_ENABLED -DCUTLASS_ENABLE_GDC_FOR_SM90 -DCUTLASS_DEBUG_TRACE_LEVEL=0 -DNDEBUG -gencode arch=compute_90a,code=sm_90a -DFLASHATTENTION_DISABLE_BACKWARD -DFLASHATTENTION_DISABLE_PAGEDKV -DFLASHATTENTION_DISABLE_SPLIT -DFLASHATTENTION_DISABLE_APPENDKV -DFLASHATTENTION_DISABLE_LOCAL -DFLASHATTENTION_DISABLE_FP16 -DFLASHATTENTION_DISABLE_FP8 -DFLASHATTENTION_DISABLE_VARLEN -DFLASHATTENTION_DISABLE_CLUSTER -DFLASHATTENTION_DISABLE_HDIM96 -DFLASHATTENTION_DISABLE_HDIM192 -DFLASHATTENTION_DISABLE_HDIM256 -DFLASHATTENTION_DISABLE_SM8x -DFLASHATTENTION_DISABLE_HDIMDIFF192 -DTORCH_API_INCLUDE_EXTENSION_H -DPy_LIMITED_API=0x030A0000 -DTORCH_EXTENSION_NAME=_C
+  ptxas info    : 12 bytes gmem
+  ptxas info    : Compiling entry function '_ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi192EEESA_NS7_ILi64EEEEEELi64ENS_10bfloat16_tEfNS_4arch4Sm90ELb0ELb0ELb0ELb0ELb0ELb0ELb0ELb0ELb1ELb1ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_SB_SA_EEES9_SD_SF_Li384ELb0ELb1ELb0ELb0EEENS1_29StaticPersistentTileSchedulerILb0EEEEEEEEEvNT_6ParamsE' for 'sm_90a'
+  ptxas info    : Function properties for _ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi192EEESA_NS7_ILi64EEEEEELi64ENS_10bfloat16_tEfNS_4arch4Sm90ELb0ELb0ELb0ELb0ELb0ELb0ELb0ELb0ELb1ELb1ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_SB_SA_EEES9_SD_SF_Li384ELb0ELb1ELb0ELb0EEENS1_29StaticPersistentTileSchedulerILb0EEEEEEEEEvNT_6ParamsE
+      24 bytes stack frame, 20 bytes spill stores, 20 bytes spill loads
+  ptxas info    : Used 128 registers, used 16 barriers, 24 bytes cumulative stack size
+  ptxas info    : Compile time = 239.602 ms
+  ptxas info    : Compiling entry function '_ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi192EEENS7_ILi128EEENS7_ILi64EEEEEELi64ENS_10bfloat16_tEfNS_4arch4Sm90ELb1ELb0ELb0ELb0ELb0ELb0ELb0ELb1ELb1ELb1ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_SC_SB_EEES9_SE_SG_Li384ELb0ELb1ELb0ELb0EEENS1_30DynamicPersistentTileSchedulerILi384ELi128ELb0ELb1ELb1EEEEEEEEEvNT_6ParamsE' for 'sm_90a'
+  ptxas info    : Function properties for _ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi192EEENS7_ILi128EEENS7_ILi64EEEEEELi64ENS_10bfloat16_tEfNS_4arch4Sm90ELb1ELb0ELb0ELb0ELb0ELb0ELb0ELb1ELb1ELb1ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_SC_SB_EEES9_SE_SG_Li384ELb0ELb1ELb0ELb0EEENS1_30DynamicPersistentTileSchedulerILi384ELi128ELb0ELb1ELb1EEEEEEEEEvNT_6ParamsE
+      0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+  ptxas info    : Used 128 registers, used 16 barriers
+  ptxas info    : Compile time = 243.075 ms
+  [7/18] /usr/local/cuda/bin/nvcc --generate-dependencies-with-compile --dependency-output /home/ubuntu/flash-attention/hopper/build/temp.linux-x86_64-cpython-312/instantiations/flash_fwd_hdim128_bf16_sm90.o.d -I/home/ubuntu/flash-attention/hopper -I/home/ubuntu/flash-attention/csrc/cutlass/include -I/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include -I/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/api/include -I/usr/local/cuda/include -I/home/ubuntu/ak_env/include -I/usr/include/python3.12 -c -c /home/ubuntu/flash-attention/hopper/instantiations/flash_fwd_hdim128_bf16_sm90.cu -o /home/ubuntu/flash-attention/hopper/build/temp.linux-x86_64-cpython-312/instantiations/flash_fwd_hdim128_bf16_sm90.o -D__CUDA_NO_HALF_OPERATORS__ -D__CUDA_NO_HALF_CONVERSIONS__ -D__CUDA_NO_BFLOAT16_CONVERSIONS__ -D__CUDA_NO_HALF2_OPERATORS__ --expt-relaxed-constexpr --compiler-options ''"'"'-fPIC'"'"'' --threads 2 -O3 -std=c++17 --ftemplate-backtrace-limit=0 --use_fast_math --resource-usage -lineinfo -DCUTE_SM90_EXTENDED_MMA_SHAPES_ENABLED -DCUTLASS_ENABLE_GDC_FOR_SM90 -DCUTLASS_DEBUG_TRACE_LEVEL=0 -DNDEBUG -gencode arch=compute_90a,code=sm_90a -DFLASHATTENTION_DISABLE_BACKWARD -DFLASHATTENTION_DISABLE_PAGEDKV -DFLASHATTENTION_DISABLE_SPLIT -DFLASHATTENTION_DISABLE_APPENDKV -DFLASHATTENTION_DISABLE_LOCAL -DFLASHATTENTION_DISABLE_FP16 -DFLASHATTENTION_DISABLE_FP8 -DFLASHATTENTION_DISABLE_VARLEN -DFLASHATTENTION_DISABLE_CLUSTER -DFLASHATTENTION_DISABLE_HDIM96 -DFLASHATTENTION_DISABLE_HDIM192 -DFLASHATTENTION_DISABLE_HDIM256 -DFLASHATTENTION_DISABLE_SM8x -DFLASHATTENTION_DISABLE_HDIMDIFF192 -DTORCH_API_INCLUDE_EXTENSION_H -DPy_LIMITED_API=0x030A0000 -DTORCH_EXTENSION_NAME=_C
+  ptxas info    : 12 bytes gmem
+  ptxas info    : Compiling entry function '_ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi128EEENS7_ILi176EEESA_EEELi128ENS_10bfloat16_tEfNS_4arch4Sm90ELb0ELb0ELb0ELb0ELb0ELb0ELb0ELb1ELb1ELb0ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_SA_SB_EEES9_SD_SF_Li256ELb0ELb0ELb0ELb0EEENS1_29StaticPersistentTileSchedulerILb0EEEEEEEEEvNT_6ParamsE' for 'sm_90a'
+  ptxas info    : Function properties for _ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi128EEENS7_ILi176EEESA_EEELi128ENS_10bfloat16_tEfNS_4arch4Sm90ELb0ELb0ELb0ELb0ELb0ELb0ELb0ELb1ELb1ELb0ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_SA_SB_EEES9_SD_SF_Li256ELb0ELb0ELb0ELb0EEENS1_29StaticPersistentTileSchedulerILb0EEEEEEEEEvNT_6ParamsE
+      8 bytes stack frame, 12 bytes spill stores, 12 bytes spill loads
+  ptxas info    : Used 168 registers, used 16 barriers, 8 bytes cumulative stack size
+  ptxas info    : Compile time = 352.390 ms
+  ptxas info    : Compiling entry function '_ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi128EEESA_SA_EEELi128ENS_10bfloat16_tEfNS_4arch4Sm90ELb1ELb0ELb0ELb0ELb0ELb0ELb0ELb1ELb1ELb0ELb0ELb0EEENS1_21CollectiveEpilogueFwdISB_S9_SC_SE_Li256ELb0ELb0ELb0ELb0EEENS1_30DynamicPersistentTileSchedulerILi256ELi32ELb0ELb0ELb1EEEEEEEEEvNT_6ParamsE' for 'sm_90a'
+  ptxas info    : Function properties for _ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi128EEESA_SA_EEELi128ENS_10bfloat16_tEfNS_4arch4Sm90ELb1ELb0ELb0ELb0ELb0ELb0ELb0ELb1ELb1ELb0ELb0ELb0EEENS1_21CollectiveEpilogueFwdISB_S9_SC_SE_Li256ELb0ELb0ELb0ELb0EEENS1_30DynamicPersistentTileSchedulerILi256ELi32ELb0ELb0ELb1EEEEEEEEEvNT_6ParamsE
+      0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+  ptxas info    : Used 168 registers, used 16 barriers
+  ptxas info    : Compile time = 364.397 ms
+  [8/18] /usr/local/cuda/bin/nvcc --generate-dependencies-with-compile --dependency-output /home/ubuntu/flash-attention/hopper/build/temp.linux-x86_64-cpython-312/instantiations/flash_fwd_hdim128_bf16_packgqa_sm90.o.d -I/home/ubuntu/flash-attention/hopper -I/home/ubuntu/flash-attention/csrc/cutlass/include -I/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include -I/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/api/include -I/usr/local/cuda/include -I/home/ubuntu/ak_env/include -I/usr/include/python3.12 -c -c /home/ubuntu/flash-attention/hopper/instantiations/flash_fwd_hdim128_bf16_packgqa_sm90.cu -o /home/ubuntu/flash-attention/hopper/build/temp.linux-x86_64-cpython-312/instantiations/flash_fwd_hdim128_bf16_packgqa_sm90.o -D__CUDA_NO_HALF_OPERATORS__ -D__CUDA_NO_HALF_CONVERSIONS__ -D__CUDA_NO_BFLOAT16_CONVERSIONS__ -D__CUDA_NO_HALF2_OPERATORS__ --expt-relaxed-constexpr --compiler-options ''"'"'-fPIC'"'"'' --threads 2 -O3 -std=c++17 --ftemplate-backtrace-limit=0 --use_fast_math --resource-usage -lineinfo -DCUTE_SM90_EXTENDED_MMA_SHAPES_ENABLED -DCUTLASS_ENABLE_GDC_FOR_SM90 -DCUTLASS_DEBUG_TRACE_LEVEL=0 -DNDEBUG -gencode arch=compute_90a,code=sm_90a -DFLASHATTENTION_DISABLE_BACKWARD -DFLASHATTENTION_DISABLE_PAGEDKV -DFLASHATTENTION_DISABLE_SPLIT -DFLASHATTENTION_DISABLE_APPENDKV -DFLASHATTENTION_DISABLE_LOCAL -DFLASHATTENTION_DISABLE_FP16 -DFLASHATTENTION_DISABLE_FP8 -DFLASHATTENTION_DISABLE_VARLEN -DFLASHATTENTION_DISABLE_CLUSTER -DFLASHATTENTION_DISABLE_HDIM96 -DFLASHATTENTION_DISABLE_HDIM192 -DFLASHATTENTION_DISABLE_HDIM256 -DFLASHATTENTION_DISABLE_SM8x -DFLASHATTENTION_DISABLE_HDIMDIFF192 -DTORCH_API_INCLUDE_EXTENSION_H -DPy_LIMITED_API=0x030A0000 -DTORCH_EXTENSION_NAME=_C
+  ptxas info    : 12 bytes gmem
+  ptxas info    : Compiling entry function '_ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi128EEENS7_ILi176EEESA_EEELi128ENS_10bfloat16_tEfNS_4arch4Sm90ELb0ELb0ELb0ELb0ELb0ELb0ELb0ELb1ELb1ELb1ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_SA_SB_EEES9_SD_SF_Li256ELb0ELb1ELb0ELb0EEENS1_29StaticPersistentTileSchedulerILb0EEEEEEEEEvNT_6ParamsE' for 'sm_90a'
+  ptxas info    : Function properties for _ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi128EEENS7_ILi176EEESA_EEELi128ENS_10bfloat16_tEfNS_4arch4Sm90ELb0ELb0ELb0ELb0ELb0ELb0ELb0ELb1ELb1ELb1ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_SA_SB_EEES9_SD_SF_Li256ELb0ELb1ELb0ELb0EEENS1_29StaticPersistentTileSchedulerILb0EEEEEEEEEvNT_6ParamsE
+      16 bytes stack frame, 24 bytes spill stores, 24 bytes spill loads
+  ptxas info    : Used 168 registers, used 16 barriers, 16 bytes cumulative stack size
+  ptxas info    : Compile time = 368.032 ms
+  ptxas info    : Compiling entry function '_ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi128EEESA_SA_EEELi128ENS_10bfloat16_tEfNS_4arch4Sm90ELb1ELb0ELb0ELb0ELb0ELb0ELb0ELb1ELb1ELb1ELb0ELb0EEENS1_21CollectiveEpilogueFwdISB_S9_SC_SE_Li256ELb0ELb1ELb0ELb0EEENS1_30DynamicPersistentTileSchedulerILi256ELi128ELb0ELb1ELb1EEEEEEEEEvNT_6ParamsE' for 'sm_90a'
+  ptxas info    : Function properties for _ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi128EEESA_SA_EEELi128ENS_10bfloat16_tEfNS_4arch4Sm90ELb1ELb0ELb0ELb0ELb0ELb0ELb0ELb1ELb1ELb1ELb0ELb0EEENS1_21CollectiveEpilogueFwdISB_S9_SC_SE_Li256ELb0ELb1ELb0ELb0EEENS1_30DynamicPersistentTileSchedulerILi256ELi128ELb0ELb1ELb1EEEEEEEEEvNT_6ParamsE
+      0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+  ptxas info    : Used 168 registers, used 16 barriers
+  ptxas info    : Compile time = 393.088 ms
+  [9/18] /usr/local/cuda/bin/nvcc --generate-dependencies-with-compile --dependency-output /home/ubuntu/flash-attention/hopper/build/temp.linux-x86_64-cpython-312/instantiations/flash_fwd_hdim128_bf16_softcap_packgqa_sm90.o.d -I/home/ubuntu/flash-attention/hopper -I/home/ubuntu/flash-attention/csrc/cutlass/include -I/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include -I/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/api/include -I/usr/local/cuda/include -I/home/ubuntu/ak_env/include -I/usr/include/python3.12 -c -c /home/ubuntu/flash-attention/hopper/instantiations/flash_fwd_hdim128_bf16_softcap_packgqa_sm90.cu -o /home/ubuntu/flash-attention/hopper/build/temp.linux-x86_64-cpython-312/instantiations/flash_fwd_hdim128_bf16_softcap_packgqa_sm90.o -D__CUDA_NO_HALF_OPERATORS__ -D__CUDA_NO_HALF_CONVERSIONS__ -D__CUDA_NO_BFLOAT16_CONVERSIONS__ -D__CUDA_NO_HALF2_OPERATORS__ --expt-relaxed-constexpr --compiler-options ''"'"'-fPIC'"'"'' --threads 2 -O3 -std=c++17 --ftemplate-backtrace-limit=0 --use_fast_math --resource-usage -lineinfo -DCUTE_SM90_EXTENDED_MMA_SHAPES_ENABLED -DCUTLASS_ENABLE_GDC_FOR_SM90 -DCUTLASS_DEBUG_TRACE_LEVEL=0 -DNDEBUG -gencode arch=compute_90a,code=sm_90a -DFLASHATTENTION_DISABLE_BACKWARD -DFLASHATTENTION_DISABLE_PAGEDKV -DFLASHATTENTION_DISABLE_SPLIT -DFLASHATTENTION_DISABLE_APPENDKV -DFLASHATTENTION_DISABLE_LOCAL -DFLASHATTENTION_DISABLE_FP16 -DFLASHATTENTION_DISABLE_FP8 -DFLASHATTENTION_DISABLE_VARLEN -DFLASHATTENTION_DISABLE_CLUSTER -DFLASHATTENTION_DISABLE_HDIM96 -DFLASHATTENTION_DISABLE_HDIM192 -DFLASHATTENTION_DISABLE_HDIM256 -DFLASHATTENTION_DISABLE_SM8x -DFLASHATTENTION_DISABLE_HDIMDIFF192 -DTORCH_API_INCLUDE_EXTENSION_H -DPy_LIMITED_API=0x030A0000 -DTORCH_EXTENSION_NAME=_C
+  ptxas info    : 12 bytes gmem
+  ptxas info    : Compiling entry function '_ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi128EEENS7_ILi176EEESA_EEELi128ENS_10bfloat16_tEfNS_4arch4Sm90ELb0ELb0ELb1ELb0ELb0ELb0ELb0ELb1ELb1ELb1ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_SA_SB_EEES9_SD_SF_Li256ELb0ELb1ELb0ELb0EEENS1_29StaticPersistentTileSchedulerILb0EEEEEEEEEvNT_6ParamsE' for 'sm_90a'
+  ptxas info    : Function properties for _ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi128EEENS7_ILi176EEESA_EEELi128ENS_10bfloat16_tEfNS_4arch4Sm90ELb0ELb0ELb1ELb0ELb0ELb0ELb0ELb1ELb1ELb1ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_SA_SB_EEES9_SD_SF_Li256ELb0ELb1ELb0ELb0EEENS1_29StaticPersistentTileSchedulerILb0EEEEEEEEEvNT_6ParamsE
+      16 bytes stack frame, 24 bytes spill stores, 24 bytes spill loads
+  ptxas info    : Used 168 registers, used 16 barriers, 16 bytes cumulative stack size
+  ptxas info    : Compile time = 387.893 ms
+  ptxas info    : Compiling entry function '_ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi128EEESA_SA_EEELi128ENS_10bfloat16_tEfNS_4arch4Sm90ELb1ELb0ELb1ELb0ELb0ELb0ELb0ELb1ELb1ELb1ELb0ELb0EEENS1_21CollectiveEpilogueFwdISB_S9_SC_SE_Li256ELb0ELb1ELb0ELb0EEENS1_30DynamicPersistentTileSchedulerILi256ELi128ELb0ELb1ELb1EEEEEEEEEvNT_6ParamsE' for 'sm_90a'
+  ptxas info    : Function properties for _ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi128EEESA_SA_EEELi128ENS_10bfloat16_tEfNS_4arch4Sm90ELb1ELb0ELb1ELb0ELb0ELb0ELb0ELb1ELb1ELb1ELb0ELb0EEENS1_21CollectiveEpilogueFwdISB_S9_SC_SE_Li256ELb0ELb1ELb0ELb0EEENS1_30DynamicPersistentTileSchedulerILi256ELi128ELb0ELb1ELb1EEEEEEEEEvNT_6ParamsE
+      0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+  ptxas info    : Used 168 registers, used 16 barriers
+  ptxas info    : Compile time = 425.969 ms
+  [10/18] /usr/local/cuda/bin/nvcc --generate-dependencies-with-compile --dependency-output /home/ubuntu/flash-attention/hopper/build/temp.linux-x86_64-cpython-312/instantiations/flash_fwd_hdim128_bf16_softcap_sm90.o.d -I/home/ubuntu/flash-attention/hopper -I/home/ubuntu/flash-attention/csrc/cutlass/include -I/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include -I/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/api/include -I/usr/local/cuda/include -I/home/ubuntu/ak_env/include -I/usr/include/python3.12 -c -c /home/ubuntu/flash-attention/hopper/instantiations/flash_fwd_hdim128_bf16_softcap_sm90.cu -o /home/ubuntu/flash-attention/hopper/build/temp.linux-x86_64-cpython-312/instantiations/flash_fwd_hdim128_bf16_softcap_sm90.o -D__CUDA_NO_HALF_OPERATORS__ -D__CUDA_NO_HALF_CONVERSIONS__ -D__CUDA_NO_BFLOAT16_CONVERSIONS__ -D__CUDA_NO_HALF2_OPERATORS__ --expt-relaxed-constexpr --compiler-options ''"'"'-fPIC'"'"'' --threads 2 -O3 -std=c++17 --ftemplate-backtrace-limit=0 --use_fast_math --resource-usage -lineinfo -DCUTE_SM90_EXTENDED_MMA_SHAPES_ENABLED -DCUTLASS_ENABLE_GDC_FOR_SM90 -DCUTLASS_DEBUG_TRACE_LEVEL=0 -DNDEBUG -gencode arch=compute_90a,code=sm_90a -DFLASHATTENTION_DISABLE_BACKWARD -DFLASHATTENTION_DISABLE_PAGEDKV -DFLASHATTENTION_DISABLE_SPLIT -DFLASHATTENTION_DISABLE_APPENDKV -DFLASHATTENTION_DISABLE_LOCAL -DFLASHATTENTION_DISABLE_FP16 -DFLASHATTENTION_DISABLE_FP8 -DFLASHATTENTION_DISABLE_VARLEN -DFLASHATTENTION_DISABLE_CLUSTER -DFLASHATTENTION_DISABLE_HDIM96 -DFLASHATTENTION_DISABLE_HDIM192 -DFLASHATTENTION_DISABLE_HDIM256 -DFLASHATTENTION_DISABLE_SM8x -DFLASHATTENTION_DISABLE_HDIMDIFF192 -DTORCH_API_INCLUDE_EXTENSION_H -DPy_LIMITED_API=0x030A0000 -DTORCH_EXTENSION_NAME=_C
+  ptxas info    : 12 bytes gmem
+  ptxas info    : Compiling entry function '_ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi128EEENS7_ILi176EEESA_EEELi128ENS_10bfloat16_tEfNS_4arch4Sm90ELb0ELb0ELb1ELb0ELb0ELb0ELb0ELb1ELb1ELb0ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_SA_SB_EEES9_SD_SF_Li256ELb0ELb0ELb0ELb0EEENS1_29StaticPersistentTileSchedulerILb0EEEEEEEEEvNT_6ParamsE' for 'sm_90a'
+  ptxas info    : Function properties for _ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi128EEENS7_ILi176EEESA_EEELi128ENS_10bfloat16_tEfNS_4arch4Sm90ELb0ELb0ELb1ELb0ELb0ELb0ELb0ELb1ELb1ELb0ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_SA_SB_EEES9_SD_SF_Li256ELb0ELb0ELb0ELb0EEENS1_29StaticPersistentTileSchedulerILb0EEEEEEEEEvNT_6ParamsE
+      8 bytes stack frame, 12 bytes spill stores, 12 bytes spill loads
+  ptxas info    : Used 168 registers, used 16 barriers, 8 bytes cumulative stack size
+  ptxas info    : Compile time = 356.404 ms
+  ptxas info    : Compiling entry function '_ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi128EEESA_SA_EEELi128ENS_10bfloat16_tEfNS_4arch4Sm90ELb1ELb0ELb1ELb0ELb0ELb0ELb0ELb1ELb1ELb0ELb0ELb0EEENS1_21CollectiveEpilogueFwdISB_S9_SC_SE_Li256ELb0ELb0ELb0ELb0EEENS1_30DynamicPersistentTileSchedulerILi256ELi32ELb0ELb0ELb1EEEEEEEEEvNT_6ParamsE' for 'sm_90a'
+  ptxas info    : Function properties for _ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi128EEESA_SA_EEELi128ENS_10bfloat16_tEfNS_4arch4Sm90ELb1ELb0ELb1ELb0ELb0ELb0ELb0ELb1ELb1ELb0ELb0ELb0EEENS1_21CollectiveEpilogueFwdISB_S9_SC_SE_Li256ELb0ELb0ELb0ELb0EEENS1_30DynamicPersistentTileSchedulerILi256ELi32ELb0ELb0ELb1EEEEEEEEEvNT_6ParamsE
+      0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+  ptxas info    : Used 168 registers, used 16 barriers
+  ptxas info    : Compile time = 375.340 ms
+  [11/18] /usr/local/cuda/bin/nvcc --generate-dependencies-with-compile --dependency-output /home/ubuntu/flash-attention/hopper/build/temp.linux-x86_64-cpython-312/instantiations/flash_fwd_hdim64_256_bf16_sm90.o.d -I/home/ubuntu/flash-attention/hopper -I/home/ubuntu/flash-attention/csrc/cutlass/include -I/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include -I/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/api/include -I/usr/local/cuda/include -I/home/ubuntu/ak_env/include -I/usr/include/python3.12 -c -c /home/ubuntu/flash-attention/hopper/instantiations/flash_fwd_hdim64_256_bf16_sm90.cu -o /home/ubuntu/flash-attention/hopper/build/temp.linux-x86_64-cpython-312/instantiations/flash_fwd_hdim64_256_bf16_sm90.o -D__CUDA_NO_HALF_OPERATORS__ -D__CUDA_NO_HALF_CONVERSIONS__ -D__CUDA_NO_BFLOAT16_CONVERSIONS__ -D__CUDA_NO_HALF2_OPERATORS__ --expt-relaxed-constexpr --compiler-options ''"'"'-fPIC'"'"'' --threads 2 -O3 -std=c++17 --ftemplate-backtrace-limit=0 --use_fast_math --resource-usage -lineinfo -DCUTE_SM90_EXTENDED_MMA_SHAPES_ENABLED -DCUTLASS_ENABLE_GDC_FOR_SM90 -DCUTLASS_DEBUG_TRACE_LEVEL=0 -DNDEBUG -gencode arch=compute_90a,code=sm_90a -DFLASHATTENTION_DISABLE_BACKWARD -DFLASHATTENTION_DISABLE_PAGEDKV -DFLASHATTENTION_DISABLE_SPLIT -DFLASHATTENTION_DISABLE_APPENDKV -DFLASHATTENTION_DISABLE_LOCAL -DFLASHATTENTION_DISABLE_FP16 -DFLASHATTENTION_DISABLE_FP8 -DFLASHATTENTION_DISABLE_VARLEN -DFLASHATTENTION_DISABLE_CLUSTER -DFLASHATTENTION_DISABLE_HDIM96 -DFLASHATTENTION_DISABLE_HDIM192 -DFLASHATTENTION_DISABLE_HDIM256 -DFLASHATTENTION_DISABLE_SM8x -DFLASHATTENTION_DISABLE_HDIMDIFF192 -DTORCH_API_INCLUDE_EXTENSION_H -DPy_LIMITED_API=0x030A0000 -DTORCH_EXTENSION_NAME=_C
+  ptxas info    : 12 bytes gmem
+  ptxas info    : Compiling entry function '_ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi128EEENS7_ILi96EEENS7_ILi64EEEEEELi256ENS_10bfloat16_tEfNS_4arch4Sm90ELb0ELb0ELb0ELb0ELb0ELb0ELb0ELb1ELb0ELb0ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_NS7_ILi256EEESB_EEES9_SE_SG_Li256ELb0ELb0ELb0ELb0EEENS1_29StaticPersistentTileSchedulerILb0EEEEEEEEEvNT_6ParamsE' for 'sm_90a'
+  ptxas info    : Function properties for _ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi128EEENS7_ILi96EEENS7_ILi64EEEEEELi256ENS_10bfloat16_tEfNS_4arch4Sm90ELb0ELb0ELb0ELb0ELb0ELb0ELb0ELb1ELb0ELb0ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_NS7_ILi256EEESB_EEES9_SE_SG_Li256ELb0ELb0ELb0ELb0EEENS1_29StaticPersistentTileSchedulerILb0EEEEEEEEEvNT_6ParamsE
+      0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+  ptxas info    : Used 168 registers, used 16 barriers
+  ptxas info    : Compile time = 299.049 ms
+  ptxas info    : Compiling entry function '_ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi128EEENS7_ILi96EEENS7_ILi64EEEEEELi256ENS_10bfloat16_tEfNS_4arch4Sm90ELb0ELb0ELb0ELb0ELb0ELb0ELb1ELb1ELb0ELb0ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_NS7_ILi256EEESB_EEES9_SE_SG_Li256ELb0ELb0ELb0ELb0EEENS1_29StaticPersistentTileSchedulerILb0EEEEEEEEEvNT_6ParamsE' for 'sm_90a'
+  ptxas info    : Function properties for _ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi128EEENS7_ILi96EEENS7_ILi64EEEEEELi256ENS_10bfloat16_tEfNS_4arch4Sm90ELb0ELb0ELb0ELb0ELb0ELb0ELb1ELb1ELb0ELb0ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_NS7_ILi256EEESB_EEES9_SE_SG_Li256ELb0ELb0ELb0ELb0EEENS1_29StaticPersistentTileSchedulerILb0EEEEEEEEEvNT_6ParamsE
+      0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+  ptxas info    : Used 168 registers, used 16 barriers
+  ptxas info    : Compile time = 421.710 ms
+  ptxas info    : Compiling entry function '_ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi128EEENS7_ILi96EEENS7_ILi64EEEEEELi256ENS_10bfloat16_tEfNS_4arch4Sm90ELb1ELb0ELb0ELb0ELb0ELb0ELb0ELb1ELb0ELb0ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_NS7_ILi256EEESB_EEES9_SE_SG_Li256ELb0ELb0ELb0ELb0EEENS1_30DynamicPersistentTileSchedulerILi256ELi32ELb0ELb0ELb1EEEEEEEEEvNT_6ParamsE' for 'sm_90a'
+  ptxas info    : Function properties for _ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi128EEENS7_ILi96EEENS7_ILi64EEEEEELi256ENS_10bfloat16_tEfNS_4arch4Sm90ELb1ELb0ELb0ELb0ELb0ELb0ELb0ELb1ELb0ELb0ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_NS7_ILi256EEESB_EEES9_SE_SG_Li256ELb0ELb0ELb0ELb0EEENS1_30DynamicPersistentTileSchedulerILi256ELi32ELb0ELb0ELb1EEEEEEEEEvNT_6ParamsE
+      0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+  ptxas info    : Used 168 registers, used 16 barriers
+  ptxas info    : Compile time = 459.250 ms
+  ptxas info    : Compiling entry function '_ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi128EEENS7_ILi96EEENS7_ILi64EEEEEELi256ENS_10bfloat16_tEfNS_4arch4Sm90ELb1ELb0ELb0ELb0ELb0ELb0ELb1ELb1ELb0ELb0ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_NS7_ILi256EEESB_EEES9_SE_SG_Li256ELb0ELb0ELb0ELb0EEENS1_30DynamicPersistentTileSchedulerILi256ELi32ELb0ELb0ELb1EEEEEEEEEvNT_6ParamsE' for 'sm_90a'
+  ptxas info    : Function properties for _ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi128EEENS7_ILi96EEENS7_ILi64EEEEEELi256ENS_10bfloat16_tEfNS_4arch4Sm90ELb1ELb0ELb0ELb0ELb0ELb0ELb1ELb1ELb0ELb0ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_NS7_ILi256EEESB_EEES9_SE_SG_Li256ELb0ELb0ELb0ELb0EEENS1_30DynamicPersistentTileSchedulerILi256ELi32ELb0ELb0ELb1EEEEEEEEEvNT_6ParamsE
+      8 bytes stack frame, 8 bytes spill stores, 8 bytes spill loads
+  ptxas info    : Used 168 registers, used 16 barriers, 8 bytes cumulative stack size
+  ptxas info    : Compile time = 666.299 ms
+  [12/18] /usr/local/cuda/bin/nvcc --generate-dependencies-with-compile --dependency-output /home/ubuntu/flash-attention/hopper/build/temp.linux-x86_64-cpython-312/instantiations/flash_fwd_hdim64_512_bf16_sm90.o.d -I/home/ubuntu/flash-attention/hopper -I/home/ubuntu/flash-attention/csrc/cutlass/include -I/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include -I/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/api/include -I/usr/local/cuda/include -I/home/ubuntu/ak_env/include -I/usr/include/python3.12 -c -c /home/ubuntu/flash-attention/hopper/instantiations/flash_fwd_hdim64_512_bf16_sm90.cu -o /home/ubuntu/flash-attention/hopper/build/temp.linux-x86_64-cpython-312/instantiations/flash_fwd_hdim64_512_bf16_sm90.o -D__CUDA_NO_HALF_OPERATORS__ -D__CUDA_NO_HALF_CONVERSIONS__ -D__CUDA_NO_BFLOAT16_CONVERSIONS__ -D__CUDA_NO_HALF2_OPERATORS__ --expt-relaxed-constexpr --compiler-options ''"'"'-fPIC'"'"'' --threads 2 -O3 -std=c++17 --ftemplate-backtrace-limit=0 --use_fast_math --resource-usage -lineinfo -DCUTE_SM90_EXTENDED_MMA_SHAPES_ENABLED -DCUTLASS_ENABLE_GDC_FOR_SM90 -DCUTLASS_DEBUG_TRACE_LEVEL=0 -DNDEBUG -gencode arch=compute_90a,code=sm_90a -DFLASHATTENTION_DISABLE_BACKWARD -DFLASHATTENTION_DISABLE_PAGEDKV -DFLASHATTENTION_DISABLE_SPLIT -DFLASHATTENTION_DISABLE_APPENDKV -DFLASHATTENTION_DISABLE_LOCAL -DFLASHATTENTION_DISABLE_FP16 -DFLASHATTENTION_DISABLE_FP8 -DFLASHATTENTION_DISABLE_VARLEN -DFLASHATTENTION_DISABLE_CLUSTER -DFLASHATTENTION_DISABLE_HDIM96 -DFLASHATTENTION_DISABLE_HDIM192 -DFLASHATTENTION_DISABLE_HDIM256 -DFLASHATTENTION_DISABLE_SM8x -DFLASHATTENTION_DISABLE_HDIMDIFF192 -DTORCH_API_INCLUDE_EXTENSION_H -DPy_LIMITED_API=0x030A0000 -DTORCH_EXTENSION_NAME=_C
+  ptxas info    : 12 bytes gmem
+  ptxas info    : Compiling entry function '_ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi64EEESA_SA_EEELi512ENS_10bfloat16_tEfNS_4arch4Sm90ELb0ELb0ELb0ELb0ELb0ELb0ELb0ELb0ELb0ELb0ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_NS7_ILi512EEESA_EEES9_SC_SE_Li256ELb0ELb0ELb0ELb0EEENS1_29StaticPersistentTileSchedulerILb0EEEEEEEEEvNT_6ParamsE' for 'sm_90a'
+  ptxas info    : Function properties for _ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi64EEESA_SA_EEELi512ENS_10bfloat16_tEfNS_4arch4Sm90ELb0ELb0ELb0ELb0ELb0ELb0ELb0ELb0ELb0ELb0ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_NS7_ILi512EEESA_EEES9_SC_SE_Li256ELb0ELb0ELb0ELb0EEENS1_29StaticPersistentTileSchedulerILb0EEEEEEEEEvNT_6ParamsE
+      8 bytes stack frame, 4 bytes spill stores, 4 bytes spill loads
+  ptxas info    : Used 168 registers, used 16 barriers, 8 bytes cumulative stack size
+  ptxas info    : Compile time = 357.023 ms
+  ptxas info    : Compiling entry function '_ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi64EEESA_SA_EEELi512ENS_10bfloat16_tEfNS_4arch4Sm90ELb0ELb0ELb0ELb0ELb0ELb0ELb1ELb0ELb0ELb0ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_NS7_ILi512EEESA_EEES9_SC_SE_Li256ELb0ELb0ELb0ELb0EEENS1_29StaticPersistentTileSchedulerILb0EEEEEEEEEvNT_6ParamsE' for 'sm_90a'
+  ptxas info    : Function properties for _ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi64EEESA_SA_EEELi512ENS_10bfloat16_tEfNS_4arch4Sm90ELb0ELb0ELb0ELb0ELb0ELb0ELb1ELb0ELb0ELb0ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_NS7_ILi512EEESA_EEES9_SC_SE_Li256ELb0ELb0ELb0ELb0EEENS1_29StaticPersistentTileSchedulerILb0EEEEEEEEEvNT_6ParamsE
+      0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+  ptxas info    : Used 168 registers, used 16 barriers
+  ptxas info    : Compile time = 514.832 ms
+  ptxas info    : Compiling entry function '_ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi64EEESA_SA_EEELi512ENS_10bfloat16_tEfNS_4arch4Sm90ELb1ELb0ELb0ELb0ELb0ELb0ELb0ELb0ELb0ELb0ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_NS7_ILi512EEESA_EEES9_SC_SE_Li256ELb0ELb0ELb0ELb0EEENS1_30DynamicPersistentTileSchedulerILi256ELi32ELb0ELb0ELb1EEEEEEEEEvNT_6ParamsE' for 'sm_90a'
+  ptxas info    : Function properties for _ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi64EEESA_SA_EEELi512ENS_10bfloat16_tEfNS_4arch4Sm90ELb1ELb0ELb0ELb0ELb0ELb0ELb0ELb0ELb0ELb0ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_NS7_ILi512EEESA_EEES9_SC_SE_Li256ELb0ELb0ELb0ELb0EEENS1_30DynamicPersistentTileSchedulerILi256ELi32ELb0ELb0ELb1EEEEEEEEEvNT_6ParamsE
+      0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+  ptxas info    : Used 168 registers, used 16 barriers
+  ptxas info    : Compile time = 556.653 ms
+  ptxas info    : Compiling entry function '_ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi64EEESA_SA_EEELi512ENS_10bfloat16_tEfNS_4arch4Sm90ELb1ELb0ELb0ELb0ELb0ELb0ELb1ELb0ELb0ELb0ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_NS7_ILi512EEESA_EEES9_SC_SE_Li256ELb0ELb0ELb0ELb0EEENS1_30DynamicPersistentTileSchedulerILi256ELi32ELb0ELb0ELb1EEEEEEEEEvNT_6ParamsE' for 'sm_90a'
+  ptxas info    : Function properties for _ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi64EEESA_SA_EEELi512ENS_10bfloat16_tEfNS_4arch4Sm90ELb1ELb0ELb0ELb0ELb0ELb0ELb1ELb0ELb0ELb0ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_NS7_ILi512EEESA_EEES9_SC_SE_Li256ELb0ELb0ELb0ELb0EEENS1_30DynamicPersistentTileSchedulerILi256ELi32ELb0ELb0ELb1EEEEEEEEEvNT_6ParamsE
+      0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+  ptxas info    : Used 168 registers, used 16 barriers
+  ptxas info    : Compile time = 730.705 ms
+  [13/18] /usr/local/cuda/bin/nvcc --generate-dependencies-with-compile --dependency-output /home/ubuntu/flash-attention/hopper/build/temp.linux-x86_64-cpython-312/instantiations/flash_fwd_hdim64_512_bf16_softcap_sm90.o.d -I/home/ubuntu/flash-attention/hopper -I/home/ubuntu/flash-attention/csrc/cutlass/include -I/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include -I/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/api/include -I/usr/local/cuda/include -I/home/ubuntu/ak_env/include -I/usr/include/python3.12 -c -c /home/ubuntu/flash-attention/hopper/instantiations/flash_fwd_hdim64_512_bf16_softcap_sm90.cu -o /home/ubuntu/flash-attention/hopper/build/temp.linux-x86_64-cpython-312/instantiations/flash_fwd_hdim64_512_bf16_softcap_sm90.o -D__CUDA_NO_HALF_OPERATORS__ -D__CUDA_NO_HALF_CONVERSIONS__ -D__CUDA_NO_BFLOAT16_CONVERSIONS__ -D__CUDA_NO_HALF2_OPERATORS__ --expt-relaxed-constexpr --compiler-options ''"'"'-fPIC'"'"'' --threads 2 -O3 -std=c++17 --ftemplate-backtrace-limit=0 --use_fast_math --resource-usage -lineinfo -DCUTE_SM90_EXTENDED_MMA_SHAPES_ENABLED -DCUTLASS_ENABLE_GDC_FOR_SM90 -DCUTLASS_DEBUG_TRACE_LEVEL=0 -DNDEBUG -gencode arch=compute_90a,code=sm_90a -DFLASHATTENTION_DISABLE_BACKWARD -DFLASHATTENTION_DISABLE_PAGEDKV -DFLASHATTENTION_DISABLE_SPLIT -DFLASHATTENTION_DISABLE_APPENDKV -DFLASHATTENTION_DISABLE_LOCAL -DFLASHATTENTION_DISABLE_FP16 -DFLASHATTENTION_DISABLE_FP8 -DFLASHATTENTION_DISABLE_VARLEN -DFLASHATTENTION_DISABLE_CLUSTER -DFLASHATTENTION_DISABLE_HDIM96 -DFLASHATTENTION_DISABLE_HDIM192 -DFLASHATTENTION_DISABLE_HDIM256 -DFLASHATTENTION_DISABLE_SM8x -DFLASHATTENTION_DISABLE_HDIMDIFF192 -DTORCH_API_INCLUDE_EXTENSION_H -DPy_LIMITED_API=0x030A0000 -DTORCH_EXTENSION_NAME=_C
+  ptxas info    : 12 bytes gmem
+  ptxas info    : Compiling entry function '_ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi64EEESA_SA_EEELi512ENS_10bfloat16_tEfNS_4arch4Sm90ELb0ELb0ELb1ELb0ELb0ELb0ELb0ELb0ELb0ELb0ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_NS7_ILi512EEESA_EEES9_SC_SE_Li256ELb0ELb0ELb0ELb0EEENS1_29StaticPersistentTileSchedulerILb0EEEEEEEEEvNT_6ParamsE' for 'sm_90a'
+  ptxas info    : Function properties for _ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi64EEESA_SA_EEELi512ENS_10bfloat16_tEfNS_4arch4Sm90ELb0ELb0ELb1ELb0ELb0ELb0ELb0ELb0ELb0ELb0ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_NS7_ILi512EEESA_EEES9_SC_SE_Li256ELb0ELb0ELb0ELb0EEENS1_29StaticPersistentTileSchedulerILb0EEEEEEEEEvNT_6ParamsE
+      8 bytes stack frame, 4 bytes spill stores, 4 bytes spill loads
+  ptxas info    : Used 168 registers, used 16 barriers, 8 bytes cumulative stack size
+  ptxas info    : Compile time = 377.827 ms
+  ptxas info    : Compiling entry function '_ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi64EEESA_SA_EEELi512ENS_10bfloat16_tEfNS_4arch4Sm90ELb0ELb0ELb1ELb0ELb0ELb0ELb1ELb0ELb0ELb0ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_NS7_ILi512EEESA_EEES9_SC_SE_Li256ELb0ELb0ELb0ELb0EEENS1_29StaticPersistentTileSchedulerILb0EEEEEEEEEvNT_6ParamsE' for 'sm_90a'
+  ptxas info    : Function properties for _ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi64EEESA_SA_EEELi512ENS_10bfloat16_tEfNS_4arch4Sm90ELb0ELb0ELb1ELb0ELb0ELb0ELb1ELb0ELb0ELb0ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_NS7_ILi512EEESA_EEES9_SC_SE_Li256ELb0ELb0ELb0ELb0EEENS1_29StaticPersistentTileSchedulerILb0EEEEEEEEEvNT_6ParamsE
+      0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+  ptxas info    : Used 168 registers, used 16 barriers
+  ptxas info    : Compile time = 533.762 ms
+  ptxas info    : Compiling entry function '_ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi64EEESA_SA_EEELi512ENS_10bfloat16_tEfNS_4arch4Sm90ELb1ELb0ELb1ELb0ELb0ELb0ELb0ELb0ELb0ELb0ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_NS7_ILi512EEESA_EEES9_SC_SE_Li256ELb0ELb0ELb0ELb0EEENS1_30DynamicPersistentTileSchedulerILi256ELi32ELb0ELb0ELb1EEEEEEEEEvNT_6ParamsE' for 'sm_90a'
+  ptxas info    : Function properties for _ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi64EEESA_SA_EEELi512ENS_10bfloat16_tEfNS_4arch4Sm90ELb1ELb0ELb1ELb0ELb0ELb0ELb0ELb0ELb0ELb0ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_NS7_ILi512EEESA_EEES9_SC_SE_Li256ELb0ELb0ELb0ELb0EEENS1_30DynamicPersistentTileSchedulerILi256ELi32ELb0ELb0ELb1EEEEEEEEEvNT_6ParamsE
+      0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+  ptxas info    : Used 168 registers, used 16 barriers
+  ptxas info    : Compile time = 489.388 ms
+  ptxas info    : Compiling entry function '_ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi64EEESA_SA_EEELi512ENS_10bfloat16_tEfNS_4arch4Sm90ELb1ELb0ELb1ELb0ELb0ELb0ELb1ELb0ELb0ELb0ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_NS7_ILi512EEESA_EEES9_SC_SE_Li256ELb0ELb0ELb0ELb0EEENS1_30DynamicPersistentTileSchedulerILi256ELi32ELb0ELb0ELb1EEEEEEEEEvNT_6ParamsE' for 'sm_90a'
+  ptxas info    : Function properties for _ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi64EEESA_SA_EEELi512ENS_10bfloat16_tEfNS_4arch4Sm90ELb1ELb0ELb1ELb0ELb0ELb0ELb1ELb0ELb0ELb0ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_NS7_ILi512EEESA_EEES9_SC_SE_Li256ELb0ELb0ELb0ELb0EEENS1_30DynamicPersistentTileSchedulerILi256ELi32ELb0ELb0ELb1EEEEEEEEEvNT_6ParamsE
+      0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+  ptxas info    : Used 168 registers, used 16 barriers
+  ptxas info    : Compile time = 751.435 ms
+  [14/18] /usr/local/cuda/bin/nvcc --generate-dependencies-with-compile --dependency-output /home/ubuntu/flash-attention/hopper/build/temp.linux-x86_64-cpython-312/instantiations/flash_fwd_hdim64_256_bf16_softcap_sm90.o.d -I/home/ubuntu/flash-attention/hopper -I/home/ubuntu/flash-attention/csrc/cutlass/include -I/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include -I/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/api/include -I/usr/local/cuda/include -I/home/ubuntu/ak_env/include -I/usr/include/python3.12 -c -c /home/ubuntu/flash-attention/hopper/instantiations/flash_fwd_hdim64_256_bf16_softcap_sm90.cu -o /home/ubuntu/flash-attention/hopper/build/temp.linux-x86_64-cpython-312/instantiations/flash_fwd_hdim64_256_bf16_softcap_sm90.o -D__CUDA_NO_HALF_OPERATORS__ -D__CUDA_NO_HALF_CONVERSIONS__ -D__CUDA_NO_BFLOAT16_CONVERSIONS__ -D__CUDA_NO_HALF2_OPERATORS__ --expt-relaxed-constexpr --compiler-options ''"'"'-fPIC'"'"'' --threads 2 -O3 -std=c++17 --ftemplate-backtrace-limit=0 --use_fast_math --resource-usage -lineinfo -DCUTE_SM90_EXTENDED_MMA_SHAPES_ENABLED -DCUTLASS_ENABLE_GDC_FOR_SM90 -DCUTLASS_DEBUG_TRACE_LEVEL=0 -DNDEBUG -gencode arch=compute_90a,code=sm_90a -DFLASHATTENTION_DISABLE_BACKWARD -DFLASHATTENTION_DISABLE_PAGEDKV -DFLASHATTENTION_DISABLE_SPLIT -DFLASHATTENTION_DISABLE_APPENDKV -DFLASHATTENTION_DISABLE_LOCAL -DFLASHATTENTION_DISABLE_FP16 -DFLASHATTENTION_DISABLE_FP8 -DFLASHATTENTION_DISABLE_VARLEN -DFLASHATTENTION_DISABLE_CLUSTER -DFLASHATTENTION_DISABLE_HDIM96 -DFLASHATTENTION_DISABLE_HDIM192 -DFLASHATTENTION_DISABLE_HDIM256 -DFLASHATTENTION_DISABLE_SM8x -DFLASHATTENTION_DISABLE_HDIMDIFF192 -DTORCH_API_INCLUDE_EXTENSION_H -DPy_LIMITED_API=0x030A0000 -DTORCH_EXTENSION_NAME=_C
+  ptxas info    : 12 bytes gmem
+  ptxas info    : Compiling entry function '_ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi128EEENS7_ILi96EEENS7_ILi64EEEEEELi256ENS_10bfloat16_tEfNS_4arch4Sm90ELb0ELb0ELb1ELb0ELb0ELb0ELb0ELb1ELb0ELb0ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_NS7_ILi256EEESB_EEES9_SE_SG_Li256ELb0ELb0ELb0ELb0EEENS1_29StaticPersistentTileSchedulerILb0EEEEEEEEEvNT_6ParamsE' for 'sm_90a'
+  ptxas info    : Function properties for _ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi128EEENS7_ILi96EEENS7_ILi64EEEEEELi256ENS_10bfloat16_tEfNS_4arch4Sm90ELb0ELb0ELb1ELb0ELb0ELb0ELb0ELb1ELb0ELb0ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_NS7_ILi256EEESB_EEES9_SE_SG_Li256ELb0ELb0ELb0ELb0EEENS1_29StaticPersistentTileSchedulerILb0EEEEEEEEEvNT_6ParamsE
+      0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+  ptxas info    : Used 168 registers, used 16 barriers
+  ptxas info    : Compile time = 314.713 ms
+  ptxas info    : Compiling entry function '_ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi128EEENS7_ILi96EEENS7_ILi64EEEEEELi256ENS_10bfloat16_tEfNS_4arch4Sm90ELb0ELb0ELb1ELb0ELb0ELb0ELb1ELb1ELb0ELb0ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_NS7_ILi256EEESB_EEES9_SE_SG_Li256ELb0ELb0ELb0ELb0EEENS1_29StaticPersistentTileSchedulerILb0EEEEEEEEEvNT_6ParamsE' for 'sm_90a'
+  ptxas info    : Function properties for _ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi128EEENS7_ILi96EEENS7_ILi64EEEEEELi256ENS_10bfloat16_tEfNS_4arch4Sm90ELb0ELb0ELb1ELb0ELb0ELb0ELb1ELb1ELb0ELb0ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_NS7_ILi256EEESB_EEES9_SE_SG_Li256ELb0ELb0ELb0ELb0EEENS1_29StaticPersistentTileSchedulerILb0EEEEEEEEEvNT_6ParamsE
+      0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+  ptxas info    : Used 168 registers, used 16 barriers
+  ptxas info    : Compile time = 423.376 ms
+  ptxas info    : Compiling entry function '_ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi128EEENS7_ILi96EEENS7_ILi64EEEEEELi256ENS_10bfloat16_tEfNS_4arch4Sm90ELb1ELb0ELb1ELb0ELb0ELb0ELb0ELb1ELb0ELb0ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_NS7_ILi256EEESB_EEES9_SE_SG_Li256ELb0ELb0ELb0ELb0EEENS1_30DynamicPersistentTileSchedulerILi256ELi32ELb0ELb0ELb1EEEEEEEEEvNT_6ParamsE' for 'sm_90a'
+  ptxas info    : Function properties for _ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi128EEENS7_ILi96EEENS7_ILi64EEEEEELi256ENS_10bfloat16_tEfNS_4arch4Sm90ELb1ELb0ELb1ELb0ELb0ELb0ELb0ELb1ELb0ELb0ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_NS7_ILi256EEESB_EEES9_SE_SG_Li256ELb0ELb0ELb0ELb0EEENS1_30DynamicPersistentTileSchedulerILi256ELi32ELb0ELb0ELb1EEEEEEEEEvNT_6ParamsE
+      0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+  ptxas info    : Used 168 registers, used 16 barriers
+  ptxas info    : Compile time = 470.525 ms
+  ptxas info    : Compiling entry function '_ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi128EEENS7_ILi96EEENS7_ILi64EEEEEELi256ENS_10bfloat16_tEfNS_4arch4Sm90ELb1ELb0ELb1ELb0ELb0ELb0ELb1ELb1ELb0ELb0ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_NS7_ILi256EEESB_EEES9_SE_SG_Li256ELb0ELb0ELb0ELb0EEENS1_30DynamicPersistentTileSchedulerILi256ELi32ELb0ELb0ELb1EEEEEEEEEvNT_6ParamsE' for 'sm_90a'
+  ptxas info    : Function properties for _ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi128EEENS7_ILi96EEENS7_ILi64EEEEEELi256ENS_10bfloat16_tEfNS_4arch4Sm90ELb1ELb0ELb1ELb0ELb0ELb0ELb1ELb1ELb0ELb0ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_NS7_ILi256EEESB_EEES9_SE_SG_Li256ELb0ELb0ELb0ELb0EEENS1_30DynamicPersistentTileSchedulerILi256ELi32ELb0ELb0ELb1EEEEEEEEEvNT_6ParamsE
+      8 bytes stack frame, 8 bytes spill stores, 8 bytes spill loads
+  ptxas info    : Used 168 registers, used 16 barriers, 8 bytes cumulative stack size
+  ptxas info    : Compile time = 682.217 ms
+  [15/18] /usr/local/cuda/bin/nvcc --generate-dependencies-with-compile --dependency-output /home/ubuntu/flash-attention/hopper/build/temp.linux-x86_64-cpython-312/instantiations/flash_fwd_hdim64_512_bf16_packgqa_sm90.o.d -I/home/ubuntu/flash-attention/hopper -I/home/ubuntu/flash-attention/csrc/cutlass/include -I/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include -I/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/api/include -I/usr/local/cuda/include -I/home/ubuntu/ak_env/include -I/usr/include/python3.12 -c -c /home/ubuntu/flash-attention/hopper/instantiations/flash_fwd_hdim64_512_bf16_packgqa_sm90.cu -o /home/ubuntu/flash-attention/hopper/build/temp.linux-x86_64-cpython-312/instantiations/flash_fwd_hdim64_512_bf16_packgqa_sm90.o -D__CUDA_NO_HALF_OPERATORS__ -D__CUDA_NO_HALF_CONVERSIONS__ -D__CUDA_NO_BFLOAT16_CONVERSIONS__ -D__CUDA_NO_HALF2_OPERATORS__ --expt-relaxed-constexpr --compiler-options ''"'"'-fPIC'"'"'' --threads 2 -O3 -std=c++17 --ftemplate-backtrace-limit=0 --use_fast_math --resource-usage -lineinfo -DCUTE_SM90_EXTENDED_MMA_SHAPES_ENABLED -DCUTLASS_ENABLE_GDC_FOR_SM90 -DCUTLASS_DEBUG_TRACE_LEVEL=0 -DNDEBUG -gencode arch=compute_90a,code=sm_90a -DFLASHATTENTION_DISABLE_BACKWARD -DFLASHATTENTION_DISABLE_PAGEDKV -DFLASHATTENTION_DISABLE_SPLIT -DFLASHATTENTION_DISABLE_APPENDKV -DFLASHATTENTION_DISABLE_LOCAL -DFLASHATTENTION_DISABLE_FP16 -DFLASHATTENTION_DISABLE_FP8 -DFLASHATTENTION_DISABLE_VARLEN -DFLASHATTENTION_DISABLE_CLUSTER -DFLASHATTENTION_DISABLE_HDIM96 -DFLASHATTENTION_DISABLE_HDIM192 -DFLASHATTENTION_DISABLE_HDIM256 -DFLASHATTENTION_DISABLE_SM8x -DFLASHATTENTION_DISABLE_HDIMDIFF192 -DTORCH_API_INCLUDE_EXTENSION_H -DPy_LIMITED_API=0x030A0000 -DTORCH_EXTENSION_NAME=_C
+  ptxas info    : 12 bytes gmem
+  ptxas info    : Compiling entry function '_ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi64EEESA_SA_EEELi512ENS_10bfloat16_tEfNS_4arch4Sm90ELb0ELb0ELb0ELb0ELb0ELb0ELb0ELb0ELb0ELb1ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_NS7_ILi512EEESA_EEES9_SC_SE_Li256ELb0ELb1ELb0ELb0EEENS1_29StaticPersistentTileSchedulerILb0EEEEEEEEEvNT_6ParamsE' for 'sm_90a'
+  ptxas info    : Function properties for _ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi64EEESA_SA_EEELi512ENS_10bfloat16_tEfNS_4arch4Sm90ELb0ELb0ELb0ELb0ELb0ELb0ELb0ELb0ELb0ELb1ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_NS7_ILi512EEESA_EEES9_SC_SE_Li256ELb0ELb1ELb0ELb0EEENS1_29StaticPersistentTileSchedulerILb0EEEEEEEEEvNT_6ParamsE
+      16 bytes stack frame, 20 bytes spill stores, 20 bytes spill loads
+  ptxas info    : Used 168 registers, used 16 barriers, 16 bytes cumulative stack size
+  ptxas info    : Compile time = 384.886 ms
+  ptxas info    : Compiling entry function '_ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi64EEESA_SA_EEELi512ENS_10bfloat16_tEfNS_4arch4Sm90ELb0ELb0ELb0ELb0ELb0ELb0ELb1ELb0ELb0ELb1ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_NS7_ILi512EEESA_EEES9_SC_SE_Li256ELb0ELb1ELb0ELb0EEENS1_29StaticPersistentTileSchedulerILb0EEEEEEEEEvNT_6ParamsE' for 'sm_90a'
+  ptxas info    : Function properties for _ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi64EEESA_SA_EEELi512ENS_10bfloat16_tEfNS_4arch4Sm90ELb0ELb0ELb0ELb0ELb0ELb0ELb1ELb0ELb0ELb1ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_NS7_ILi512EEESA_EEES9_SC_SE_Li256ELb0ELb1ELb0ELb0EEENS1_29StaticPersistentTileSchedulerILb0EEEEEEEEEvNT_6ParamsE
+      32 bytes stack frame, 44 bytes spill stores, 44 bytes spill loads
+  ptxas info    : Used 168 registers, used 16 barriers, 32 bytes cumulative stack size
+  ptxas info    : Compile time = 543.169 ms
+  ptxas info    : Compiling entry function '_ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi64EEESA_SA_EEELi512ENS_10bfloat16_tEfNS_4arch4Sm90ELb1ELb0ELb0ELb0ELb0ELb0ELb0ELb0ELb0ELb1ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_NS7_ILi512EEESA_EEES9_SC_SE_Li256ELb0ELb1ELb0ELb0EEENS1_30DynamicPersistentTileSchedulerILi256ELi128ELb0ELb1ELb1EEEEEEEEEvNT_6ParamsE' for 'sm_90a'
+  ptxas info    : Function properties for _ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi64EEESA_SA_EEELi512ENS_10bfloat16_tEfNS_4arch4Sm90ELb1ELb0ELb0ELb0ELb0ELb0ELb0ELb0ELb0ELb1ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_NS7_ILi512EEESA_EEES9_SC_SE_Li256ELb0ELb1ELb0ELb0EEENS1_30DynamicPersistentTileSchedulerILi256ELi128ELb0ELb1ELb1EEEEEEEEEvNT_6ParamsE
+      0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+  ptxas info    : Used 168 registers, used 16 barriers
+  ptxas info    : Compile time = 486.075 ms
+  ptxas info    : Compiling entry function '_ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi64EEESA_SA_EEELi512ENS_10bfloat16_tEfNS_4arch4Sm90ELb1ELb0ELb0ELb0ELb0ELb0ELb1ELb0ELb0ELb1ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_NS7_ILi512EEESA_EEES9_SC_SE_Li256ELb0ELb1ELb0ELb0EEENS1_30DynamicPersistentTileSchedulerILi256ELi128ELb0ELb1ELb1EEEEEEEEEvNT_6ParamsE' for 'sm_90a'
+  ptxas info    : Function properties for _ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi64EEESA_SA_EEELi512ENS_10bfloat16_tEfNS_4arch4Sm90ELb1ELb0ELb0ELb0ELb0ELb0ELb1ELb0ELb0ELb1ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_NS7_ILi512EEESA_EEES9_SC_SE_Li256ELb0ELb1ELb0ELb0EEENS1_30DynamicPersistentTileSchedulerILi256ELi128ELb0ELb1ELb1EEEEEEEEEvNT_6ParamsE
+      0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+  ptxas info    : Used 168 registers, used 16 barriers
+  ptxas info    : Compile time = 786.960 ms
+  [16/18] /usr/local/cuda/bin/nvcc --generate-dependencies-with-compile --dependency-output /home/ubuntu/flash-attention/hopper/build/temp.linux-x86_64-cpython-312/instantiations/flash_fwd_hdim64_256_bf16_packgqa_sm90.o.d -I/home/ubuntu/flash-attention/hopper -I/home/ubuntu/flash-attention/csrc/cutlass/include -I/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include -I/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/api/include -I/usr/local/cuda/include -I/home/ubuntu/ak_env/include -I/usr/include/python3.12 -c -c /home/ubuntu/flash-attention/hopper/instantiations/flash_fwd_hdim64_256_bf16_packgqa_sm90.cu -o /home/ubuntu/flash-attention/hopper/build/temp.linux-x86_64-cpython-312/instantiations/flash_fwd_hdim64_256_bf16_packgqa_sm90.o -D__CUDA_NO_HALF_OPERATORS__ -D__CUDA_NO_HALF_CONVERSIONS__ -D__CUDA_NO_BFLOAT16_CONVERSIONS__ -D__CUDA_NO_HALF2_OPERATORS__ --expt-relaxed-constexpr --compiler-options ''"'"'-fPIC'"'"'' --threads 2 -O3 -std=c++17 --ftemplate-backtrace-limit=0 --use_fast_math --resource-usage -lineinfo -DCUTE_SM90_EXTENDED_MMA_SHAPES_ENABLED -DCUTLASS_ENABLE_GDC_FOR_SM90 -DCUTLASS_DEBUG_TRACE_LEVEL=0 -DNDEBUG -gencode arch=compute_90a,code=sm_90a -DFLASHATTENTION_DISABLE_BACKWARD -DFLASHATTENTION_DISABLE_PAGEDKV -DFLASHATTENTION_DISABLE_SPLIT -DFLASHATTENTION_DISABLE_APPENDKV -DFLASHATTENTION_DISABLE_LOCAL -DFLASHATTENTION_DISABLE_FP16 -DFLASHATTENTION_DISABLE_FP8 -DFLASHATTENTION_DISABLE_VARLEN -DFLASHATTENTION_DISABLE_CLUSTER -DFLASHATTENTION_DISABLE_HDIM96 -DFLASHATTENTION_DISABLE_HDIM192 -DFLASHATTENTION_DISABLE_HDIM256 -DFLASHATTENTION_DISABLE_SM8x -DFLASHATTENTION_DISABLE_HDIMDIFF192 -DTORCH_API_INCLUDE_EXTENSION_H -DPy_LIMITED_API=0x030A0000 -DTORCH_EXTENSION_NAME=_C
+  ptxas info    : 12 bytes gmem
+  ptxas info    : Compiling entry function '_ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi128EEENS7_ILi96EEENS7_ILi64EEEEEELi256ENS_10bfloat16_tEfNS_4arch4Sm90ELb0ELb0ELb0ELb0ELb0ELb0ELb0ELb1ELb0ELb1ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_NS7_ILi256EEESB_EEES9_SE_SG_Li256ELb0ELb1ELb0ELb0EEENS1_29StaticPersistentTileSchedulerILb0EEEEEEEEEvNT_6ParamsE' for 'sm_90a'
+  ptxas info    : Function properties for _ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi128EEENS7_ILi96EEENS7_ILi64EEEEEELi256ENS_10bfloat16_tEfNS_4arch4Sm90ELb0ELb0ELb0ELb0ELb0ELb0ELb0ELb1ELb0ELb1ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_NS7_ILi256EEESB_EEES9_SE_SG_Li256ELb0ELb1ELb0ELb0EEENS1_29StaticPersistentTileSchedulerILb0EEEEEEEEEvNT_6ParamsE
+      16 bytes stack frame, 16 bytes spill stores, 16 bytes spill loads
+  ptxas info    : Used 168 registers, used 16 barriers, 16 bytes cumulative stack size
+  ptxas info    : Compile time = 358.511 ms
+  ptxas info    : Compiling entry function '_ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi128EEENS7_ILi96EEENS7_ILi64EEEEEELi256ENS_10bfloat16_tEfNS_4arch4Sm90ELb0ELb0ELb0ELb0ELb0ELb0ELb1ELb1ELb0ELb1ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_NS7_ILi256EEESB_EEES9_SE_SG_Li256ELb0ELb1ELb0ELb0EEENS1_29StaticPersistentTileSchedulerILb0EEEEEEEEEvNT_6ParamsE' for 'sm_90a'
+  ptxas info    : Function properties for _ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi128EEENS7_ILi96EEENS7_ILi64EEEEEELi256ENS_10bfloat16_tEfNS_4arch4Sm90ELb0ELb0ELb0ELb0ELb0ELb0ELb1ELb1ELb0ELb1ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_NS7_ILi256EEESB_EEES9_SE_SG_Li256ELb0ELb1ELb0ELb0EEENS1_29StaticPersistentTileSchedulerILb0EEEEEEEEEvNT_6ParamsE
+      16 bytes stack frame, 16 bytes spill stores, 16 bytes spill loads
+  ptxas info    : Used 168 registers, used 16 barriers, 16 bytes cumulative stack size
+  ptxas info    : Compile time = 481.769 ms
+  ptxas info    : Compiling entry function '_ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi128EEENS7_ILi96EEENS7_ILi64EEEEEELi256ENS_10bfloat16_tEfNS_4arch4Sm90ELb1ELb0ELb0ELb0ELb0ELb0ELb0ELb1ELb0ELb1ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_NS7_ILi256EEESB_EEES9_SE_SG_Li256ELb0ELb1ELb0ELb0EEENS1_30DynamicPersistentTileSchedulerILi256ELi128ELb0ELb1ELb1EEEEEEEEEvNT_6ParamsE' for 'sm_90a'
+  ptxas info    : Function properties for _ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi128EEENS7_ILi96EEENS7_ILi64EEEEEELi256ENS_10bfloat16_tEfNS_4arch4Sm90ELb1ELb0ELb0ELb0ELb0ELb0ELb0ELb1ELb0ELb1ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_NS7_ILi256EEESB_EEES9_SE_SG_Li256ELb0ELb1ELb0ELb0EEENS1_30DynamicPersistentTileSchedulerILi256ELi128ELb0ELb1ELb1EEEEEEEEEvNT_6ParamsE
+      0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+  ptxas info    : Used 168 registers, used 16 barriers
+  ptxas info    : Compile time = 500.671 ms
+  ptxas info    : Compiling entry function '_ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi128EEENS7_ILi96EEENS7_ILi64EEEEEELi256ENS_10bfloat16_tEfNS_4arch4Sm90ELb1ELb0ELb0ELb0ELb0ELb0ELb1ELb1ELb0ELb1ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_NS7_ILi256EEESB_EEES9_SE_SG_Li256ELb0ELb1ELb0ELb0EEENS1_30DynamicPersistentTileSchedulerILi256ELi128ELb0ELb1ELb1EEEEEEEEEvNT_6ParamsE' for 'sm_90a'
+  ptxas info    : Function properties for _ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi128EEENS7_ILi96EEENS7_ILi64EEEEEELi256ENS_10bfloat16_tEfNS_4arch4Sm90ELb1ELb0ELb0ELb0ELb0ELb0ELb1ELb1ELb0ELb1ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_NS7_ILi256EEESB_EEES9_SE_SG_Li256ELb0ELb1ELb0ELb0EEENS1_30DynamicPersistentTileSchedulerILi256ELi128ELb0ELb1ELb1EEEEEEEEEvNT_6ParamsE
+      16 bytes stack frame, 24 bytes spill stores, 24 bytes spill loads
+  ptxas info    : Used 168 registers, used 16 barriers, 16 bytes cumulative stack size
+  ptxas info    : Compile time = 733.157 ms
+  [17/18] /usr/local/cuda/bin/nvcc --generate-dependencies-with-compile --dependency-output /home/ubuntu/flash-attention/hopper/build/temp.linux-x86_64-cpython-312/instantiations/flash_fwd_hdim64_512_bf16_softcap_packgqa_sm90.o.d -I/home/ubuntu/flash-attention/hopper -I/home/ubuntu/flash-attention/csrc/cutlass/include -I/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include -I/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/api/include -I/usr/local/cuda/include -I/home/ubuntu/ak_env/include -I/usr/include/python3.12 -c -c /home/ubuntu/flash-attention/hopper/instantiations/flash_fwd_hdim64_512_bf16_softcap_packgqa_sm90.cu -o /home/ubuntu/flash-attention/hopper/build/temp.linux-x86_64-cpython-312/instantiations/flash_fwd_hdim64_512_bf16_softcap_packgqa_sm90.o -D__CUDA_NO_HALF_OPERATORS__ -D__CUDA_NO_HALF_CONVERSIONS__ -D__CUDA_NO_BFLOAT16_CONVERSIONS__ -D__CUDA_NO_HALF2_OPERATORS__ --expt-relaxed-constexpr --compiler-options ''"'"'-fPIC'"'"'' --threads 2 -O3 -std=c++17 --ftemplate-backtrace-limit=0 --use_fast_math --resource-usage -lineinfo -DCUTE_SM90_EXTENDED_MMA_SHAPES_ENABLED -DCUTLASS_ENABLE_GDC_FOR_SM90 -DCUTLASS_DEBUG_TRACE_LEVEL=0 -DNDEBUG -gencode arch=compute_90a,code=sm_90a -DFLASHATTENTION_DISABLE_BACKWARD -DFLASHATTENTION_DISABLE_PAGEDKV -DFLASHATTENTION_DISABLE_SPLIT -DFLASHATTENTION_DISABLE_APPENDKV -DFLASHATTENTION_DISABLE_LOCAL -DFLASHATTENTION_DISABLE_FP16 -DFLASHATTENTION_DISABLE_FP8 -DFLASHATTENTION_DISABLE_VARLEN -DFLASHATTENTION_DISABLE_CLUSTER -DFLASHATTENTION_DISABLE_HDIM96 -DFLASHATTENTION_DISABLE_HDIM192 -DFLASHATTENTION_DISABLE_HDIM256 -DFLASHATTENTION_DISABLE_SM8x -DFLASHATTENTION_DISABLE_HDIMDIFF192 -DTORCH_API_INCLUDE_EXTENSION_H -DPy_LIMITED_API=0x030A0000 -DTORCH_EXTENSION_NAME=_C
+  ptxas info    : 12 bytes gmem
+  ptxas info    : Compiling entry function '_ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi64EEESA_SA_EEELi512ENS_10bfloat16_tEfNS_4arch4Sm90ELb0ELb0ELb1ELb0ELb0ELb0ELb0ELb0ELb0ELb1ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_NS7_ILi512EEESA_EEES9_SC_SE_Li256ELb0ELb1ELb0ELb0EEENS1_29StaticPersistentTileSchedulerILb0EEEEEEEEEvNT_6ParamsE' for 'sm_90a'
+  ptxas info    : Function properties for _ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi64EEESA_SA_EEELi512ENS_10bfloat16_tEfNS_4arch4Sm90ELb0ELb0ELb1ELb0ELb0ELb0ELb0ELb0ELb0ELb1ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_NS7_ILi512EEESA_EEES9_SC_SE_Li256ELb0ELb1ELb0ELb0EEENS1_29StaticPersistentTileSchedulerILb0EEEEEEEEEvNT_6ParamsE
+      16 bytes stack frame, 20 bytes spill stores, 20 bytes spill loads
+  ptxas info    : Used 168 registers, used 16 barriers, 16 bytes cumulative stack size
+  ptxas info    : Compile time = 399.056 ms
+  ptxas info    : Compiling entry function '_ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi64EEESA_SA_EEELi512ENS_10bfloat16_tEfNS_4arch4Sm90ELb0ELb0ELb1ELb0ELb0ELb0ELb1ELb0ELb0ELb1ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_NS7_ILi512EEESA_EEES9_SC_SE_Li256ELb0ELb1ELb0ELb0EEENS1_29StaticPersistentTileSchedulerILb0EEEEEEEEEvNT_6ParamsE' for 'sm_90a'
+  ptxas info    : Function properties for _ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi64EEESA_SA_EEELi512ENS_10bfloat16_tEfNS_4arch4Sm90ELb0ELb0ELb1ELb0ELb0ELb0ELb1ELb0ELb0ELb1ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_NS7_ILi512EEESA_EEES9_SC_SE_Li256ELb0ELb1ELb0ELb0EEENS1_29StaticPersistentTileSchedulerILb0EEEEEEEEEvNT_6ParamsE
+      32 bytes stack frame, 44 bytes spill stores, 44 bytes spill loads
+  ptxas info    : Used 168 registers, used 16 barriers, 32 bytes cumulative stack size
+  ptxas info    : Compile time = 560.175 ms
+  ptxas info    : Compiling entry function '_ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi64EEESA_SA_EEELi512ENS_10bfloat16_tEfNS_4arch4Sm90ELb1ELb0ELb1ELb0ELb0ELb0ELb0ELb0ELb0ELb1ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_NS7_ILi512EEESA_EEES9_SC_SE_Li256ELb0ELb1ELb0ELb0EEENS1_30DynamicPersistentTileSchedulerILi256ELi128ELb0ELb1ELb1EEEEEEEEEvNT_6ParamsE' for 'sm_90a'
+  ptxas info    : Function properties for _ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi64EEESA_SA_EEELi512ENS_10bfloat16_tEfNS_4arch4Sm90ELb1ELb0ELb1ELb0ELb0ELb0ELb0ELb0ELb0ELb1ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_NS7_ILi512EEESA_EEES9_SC_SE_Li256ELb0ELb1ELb0ELb0EEENS1_30DynamicPersistentTileSchedulerILi256ELi128ELb0ELb1ELb1EEEEEEEEEvNT_6ParamsE
+      0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+  ptxas info    : Used 168 registers, used 16 barriers
+  ptxas info    : Compile time = 523.179 ms
+  ptxas info    : Compiling entry function '_ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi64EEESA_SA_EEELi512ENS_10bfloat16_tEfNS_4arch4Sm90ELb1ELb0ELb1ELb0ELb0ELb0ELb1ELb0ELb0ELb1ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_NS7_ILi512EEESA_EEES9_SC_SE_Li256ELb0ELb1ELb0ELb0EEENS1_30DynamicPersistentTileSchedulerILi256ELi128ELb0ELb1ELb1EEEEEEEEEvNT_6ParamsE' for 'sm_90a'
+  ptxas info    : Function properties for _ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi64EEESA_SA_EEELi512ENS_10bfloat16_tEfNS_4arch4Sm90ELb1ELb0ELb1ELb0ELb0ELb0ELb1ELb0ELb0ELb1ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_NS7_ILi512EEESA_EEES9_SC_SE_Li256ELb0ELb1ELb0ELb0EEENS1_30DynamicPersistentTileSchedulerILi256ELi128ELb0ELb1ELb1EEEEEEEEEvNT_6ParamsE
+      0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+  ptxas info    : Used 168 registers, used 16 barriers
+  ptxas info    : Compile time = 824.131 ms
+  [18/18] /usr/local/cuda/bin/nvcc --generate-dependencies-with-compile --dependency-output /home/ubuntu/flash-attention/hopper/build/temp.linux-x86_64-cpython-312/instantiations/flash_fwd_hdim64_256_bf16_softcap_packgqa_sm90.o.d -I/home/ubuntu/flash-attention/hopper -I/home/ubuntu/flash-attention/csrc/cutlass/include -I/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include -I/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/include/torch/csrc/api/include -I/usr/local/cuda/include -I/home/ubuntu/ak_env/include -I/usr/include/python3.12 -c -c /home/ubuntu/flash-attention/hopper/instantiations/flash_fwd_hdim64_256_bf16_softcap_packgqa_sm90.cu -o /home/ubuntu/flash-attention/hopper/build/temp.linux-x86_64-cpython-312/instantiations/flash_fwd_hdim64_256_bf16_softcap_packgqa_sm90.o -D__CUDA_NO_HALF_OPERATORS__ -D__CUDA_NO_HALF_CONVERSIONS__ -D__CUDA_NO_BFLOAT16_CONVERSIONS__ -D__CUDA_NO_HALF2_OPERATORS__ --expt-relaxed-constexpr --compiler-options ''"'"'-fPIC'"'"'' --threads 2 -O3 -std=c++17 --ftemplate-backtrace-limit=0 --use_fast_math --resource-usage -lineinfo -DCUTE_SM90_EXTENDED_MMA_SHAPES_ENABLED -DCUTLASS_ENABLE_GDC_FOR_SM90 -DCUTLASS_DEBUG_TRACE_LEVEL=0 -DNDEBUG -gencode arch=compute_90a,code=sm_90a -DFLASHATTENTION_DISABLE_BACKWARD -DFLASHATTENTION_DISABLE_PAGEDKV -DFLASHATTENTION_DISABLE_SPLIT -DFLASHATTENTION_DISABLE_APPENDKV -DFLASHATTENTION_DISABLE_LOCAL -DFLASHATTENTION_DISABLE_FP16 -DFLASHATTENTION_DISABLE_FP8 -DFLASHATTENTION_DISABLE_VARLEN -DFLASHATTENTION_DISABLE_CLUSTER -DFLASHATTENTION_DISABLE_HDIM96 -DFLASHATTENTION_DISABLE_HDIM192 -DFLASHATTENTION_DISABLE_HDIM256 -DFLASHATTENTION_DISABLE_SM8x -DFLASHATTENTION_DISABLE_HDIMDIFF192 -DTORCH_API_INCLUDE_EXTENSION_H -DPy_LIMITED_API=0x030A0000 -DTORCH_EXTENSION_NAME=_C
+  ptxas info    : 12 bytes gmem
+  ptxas info    : Compiling entry function '_ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi128EEENS7_ILi96EEENS7_ILi64EEEEEELi256ENS_10bfloat16_tEfNS_4arch4Sm90ELb0ELb0ELb1ELb0ELb0ELb0ELb0ELb1ELb0ELb1ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_NS7_ILi256EEESB_EEES9_SE_SG_Li256ELb0ELb1ELb0ELb0EEENS1_29StaticPersistentTileSchedulerILb0EEEEEEEEEvNT_6ParamsE' for 'sm_90a'
+  ptxas info    : Function properties for _ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi128EEENS7_ILi96EEENS7_ILi64EEEEEELi256ENS_10bfloat16_tEfNS_4arch4Sm90ELb0ELb0ELb1ELb0ELb0ELb0ELb0ELb1ELb0ELb1ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_NS7_ILi256EEESB_EEES9_SE_SG_Li256ELb0ELb1ELb0ELb0EEENS1_29StaticPersistentTileSchedulerILb0EEEEEEEEEvNT_6ParamsE
+      16 bytes stack frame, 16 bytes spill stores, 16 bytes spill loads
+  ptxas info    : Used 168 registers, used 16 barriers, 16 bytes cumulative stack size
+  ptxas info    : Compile time = 360.070 ms
+  ptxas info    : Compiling entry function '_ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi128EEENS7_ILi96EEENS7_ILi64EEEEEELi256ENS_10bfloat16_tEfNS_4arch4Sm90ELb0ELb0ELb1ELb0ELb0ELb0ELb1ELb1ELb0ELb1ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_NS7_ILi256EEESB_EEES9_SE_SG_Li256ELb0ELb1ELb0ELb0EEENS1_29StaticPersistentTileSchedulerILb0EEEEEEEEEvNT_6ParamsE' for 'sm_90a'
+  ptxas info    : Function properties for _ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi128EEENS7_ILi96EEENS7_ILi64EEEEEELi256ENS_10bfloat16_tEfNS_4arch4Sm90ELb0ELb0ELb1ELb0ELb0ELb0ELb1ELb1ELb0ELb1ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_NS7_ILi256EEESB_EEES9_SE_SG_Li256ELb0ELb1ELb0ELb0EEENS1_29StaticPersistentTileSchedulerILb0EEEEEEEEEvNT_6ParamsE
+      16 bytes stack frame, 16 bytes spill stores, 16 bytes spill loads
+  ptxas info    : Used 168 registers, used 16 barriers, 16 bytes cumulative stack size
+  ptxas info    : Compile time = 478.840 ms
+  ptxas info    : Compiling entry function '_ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi128EEENS7_ILi96EEENS7_ILi64EEEEEELi256ENS_10bfloat16_tEfNS_4arch4Sm90ELb1ELb0ELb1ELb0ELb0ELb0ELb0ELb1ELb0ELb1ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_NS7_ILi256EEESB_EEES9_SE_SG_Li256ELb0ELb1ELb0ELb0EEENS1_30DynamicPersistentTileSchedulerILi256ELi128ELb0ELb1ELb1EEEEEEEEEvNT_6ParamsE' for 'sm_90a'
+  ptxas info    : Function properties for _ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi128EEENS7_ILi96EEENS7_ILi64EEEEEELi256ENS_10bfloat16_tEfNS_4arch4Sm90ELb1ELb0ELb1ELb0ELb0ELb0ELb0ELb1ELb0ELb1ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_NS7_ILi256EEESB_EEES9_SE_SG_Li256ELb0ELb1ELb0ELb0EEENS1_30DynamicPersistentTileSchedulerILi256ELi128ELb0ELb1ELb1EEEEEEEEEvNT_6ParamsE
+      0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+  ptxas info    : Used 168 registers, used 16 barriers
+  ptxas info    : Compile time = 487.720 ms
+  ptxas info    : Compiling entry function '_ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi128EEENS7_ILi96EEENS7_ILi64EEEEEELi256ENS_10bfloat16_tEfNS_4arch4Sm90ELb1ELb0ELb1ELb0ELb0ELb0ELb1ELb1ELb0ELb1ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_NS7_ILi256EEESB_EEES9_SE_SG_Li256ELb0ELb1ELb0ELb0EEENS1_30DynamicPersistentTileSchedulerILi256ELi128ELb0ELb1ELb1EEEEEEEEEvNT_6ParamsE' for 'sm_90a'
+  ptxas info    : Function properties for _ZN7cutlass13device_kernelIN5flash11enable_sm90INS1_16FlashAttnFwdSm90INS1_25CollectiveMainloopFwdSm90ILi2EN4cute5tupleIJNS5_1CILi1EEES8_S8_EEENS6_IJNS7_ILi128EEENS7_ILi96EEENS7_ILi64EEEEEELi256ENS_10bfloat16_tEfNS_4arch4Sm90ELb1ELb0ELb1ELb0ELb0ELb0ELb1ELb1ELb0ELb1ELb0ELb0EEENS1_21CollectiveEpilogueFwdINS6_IJSA_NS7_ILi256EEESB_EEES9_SE_SG_Li256ELb0ELb1ELb0ELb0EEENS1_30DynamicPersistentTileSchedulerILi256ELi128ELb0ELb1ELb1EEEEEEEEEvNT_6ParamsE
+      16 bytes stack frame, 24 bytes spill stores, 24 bytes spill loads
+  ptxas info    : Used 168 registers, used 16 barriers, 16 bytes cumulative stack size
+  ptxas info    : Compile time = 718.196 ms
+  x86_64-linux-gnu-g++ -fno-strict-overflow -Wsign-compare -DNDEBUG -g -O2 -Wall -shared -Wl,-O1 -Wl,-Bsymbolic-functions /home/ubuntu/flash-attention/hopper/build/temp.linux-x86_64-cpython-312/flash_api_stable.o /home/ubuntu/flash-attention/hopper/build/temp.linux-x86_64-cpython-312/flash_prepare_scheduler.o /home/ubuntu/flash-attention/hopper/build/temp.linux-x86_64-cpython-312/instantiations/flash_fwd_hdim128_bf16_packgqa_sm90.o /home/ubuntu/flash-attention/hopper/build/temp.linux-x86_64-cpython-312/instantiations/flash_fwd_hdim128_bf16_sm90.o /home/ubuntu/flash-attention/hopper/build/temp.linux-x86_64-cpython-312/instantiations/flash_fwd_hdim128_bf16_softcap_packgqa_sm90.o /home/ubuntu/flash-attention/hopper/build/temp.linux-x86_64-cpython-312/instantiations/flash_fwd_hdim128_bf16_softcap_sm90.o /home/ubuntu/flash-attention/hopper/build/temp.linux-x86_64-cpython-312/instantiations/flash_fwd_hdim64_256_bf16_packgqa_sm90.o /home/ubuntu/flash-attention/hopper/build/temp.linux-x86_64-cpython-312/instantiations/flash_fwd_hdim64_256_bf16_sm90.o /home/ubuntu/flash-attention/hopper/build/temp.linux-x86_64-cpython-312/instantiations/flash_fwd_hdim64_256_bf16_softcap_packgqa_sm90.o /home/ubuntu/flash-attention/hopper/build/temp.linux-x86_64-cpython-312/instantiations/flash_fwd_hdim64_256_bf16_softcap_sm90.o /home/ubuntu/flash-attention/hopper/build/temp.linux-x86_64-cpython-312/instantiations/flash_fwd_hdim64_512_bf16_packgqa_sm90.o /home/ubuntu/flash-attention/hopper/build/temp.linux-x86_64-cpython-312/instantiations/flash_fwd_hdim64_512_bf16_sm90.o /home/ubuntu/flash-attention/hopper/build/temp.linux-x86_64-cpython-312/instantiations/flash_fwd_hdim64_512_bf16_softcap_packgqa_sm90.o /home/ubuntu/flash-attention/hopper/build/temp.linux-x86_64-cpython-312/instantiations/flash_fwd_hdim64_512_bf16_softcap_sm90.o /home/ubuntu/flash-attention/hopper/build/temp.linux-x86_64-cpython-312/instantiations/flash_fwd_hdim64_bf16_packgqa_sm90.o /home/ubuntu/flash-attention/hopper/build/temp.linux-x86_64-cpython-312/instantiations/flash_fwd_hdim64_bf16_sm90.o /home/ubuntu/flash-attention/hopper/build/temp.linux-x86_64-cpython-312/instantiations/flash_fwd_hdim64_bf16_softcap_packgqa_sm90.o /home/ubuntu/flash-attention/hopper/build/temp.linux-x86_64-cpython-312/instantiations/flash_fwd_hdim64_bf16_softcap_sm90.o -L/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/lib -L/usr/local/cuda/lib64 -L/usr/lib/x86_64-linux-gnu -lc10 -ltorch -ltorch_cpu -lcudart -lc10_cuda -ltorch_cuda -o build/lib.linux-x86_64-cpython-312/flash_attn_3/_C.abi3.so
+  installing to build/bdist.linux-x86_64/wheel
+  running install
+  running install_lib
+  creating build/bdist.linux-x86_64/wheel
+  copying build/lib.linux-x86_64-cpython-312/flash_attn_interface.py -> build/bdist.linux-x86_64/wheel/.
+  copying build/lib.linux-x86_64-cpython-312/flash_attn_config.py -> build/bdist.linux-x86_64/wheel/.
+  creating build/bdist.linux-x86_64/wheel/flash_attn_3
+  copying build/lib.linux-x86_64-cpython-312/flash_attn_3/_C.abi3.so -> build/bdist.linux-x86_64/wheel/./flash_attn_3
+  copying build/lib.linux-x86_64-cpython-312/flash_attn_3/flash_attn_interface.py -> build/bdist.linux-x86_64/wheel/./flash_attn_3
+  copying build/lib.linux-x86_64-cpython-312/flash_attn_3/__init__.py -> build/bdist.linux-x86_64/wheel/./flash_attn_3
+  copying build/lib.linux-x86_64-cpython-312/flash_attn_3/flash_attn_config.py -> build/bdist.linux-x86_64/wheel/./flash_attn_3
+  running install_egg_info
+  running egg_info
+  creating flash_attn_3.egg-info
+  writing flash_attn_3.egg-info/PKG-INFO
+  writing dependency_links to flash_attn_3.egg-info/dependency_links.txt
+  writing requirements to flash_attn_3.egg-info/requires.txt
+  writing top-level names to flash_attn_3.egg-info/top_level.txt
+  writing manifest file 'flash_attn_3.egg-info/SOURCES.txt'
+  reading manifest file 'flash_attn_3.egg-info/SOURCES.txt'
+  writing manifest file 'flash_attn_3.egg-info/SOURCES.txt'
+  Copying flash_attn_3.egg-info to build/bdist.linux-x86_64/wheel/./flash_attn_3-3.0.1-py3.12.egg-info
+  running install_scripts
+  creating build/bdist.linux-x86_64/wheel/flash_attn_3-3.0.1.dist-info/WHEEL
+  creating '/tmp/pip-ephem-wheel-cache-15awin8j/wheels/f3/41/46/70357917cd92aafe4cdd4f0f94d5de11da01329ec9c9399163/tmp4_81tnfe/.tmp-sr4jqam7/flash_attn_3-3.0.1-cp310-abi3-linux_x86_64.whl' and adding 'build/bdist.linux-x86_64/wheel' to it
+  adding 'flash_attn_config.py'
+  adding 'flash_attn_interface.py'
+  adding 'flash_attn_3/_C.abi3.so'
+  adding 'flash_attn_3/__init__.py'
+  adding 'flash_attn_3/flash_attn_config.py'
+  adding 'flash_attn_3/flash_attn_interface.py'
+  adding 'flash_attn_3-3.0.1.dist-info/METADATA'
+  adding 'flash_attn_3-3.0.1.dist-info/WHEEL'
+  adding 'flash_attn_3-3.0.1.dist-info/top_level.txt'
+  adding 'flash_attn_3-3.0.1.dist-info/RECORD'
+  removing build/bdist.linux-x86_64/wheel
+  Building wheel for flash_attn_3 (pyproject.toml): finished with status 'done'
+  /home/ubuntu/ak_env/lib/python3.12/site-packages/setuptools/dist.py:759: BuildBackendWarning: License classifiers are deprecated.
+  !!
+  
+          ********************************************************************************
+          Please consider removing the following classifiers in favor of a SPDX license expression:
+  
+          License :: OSI Approved :: Apache Software License
+  
+          See https://packaging.python.org/en/latest/guides/writing-pyproject-toml/#license for details.
+          ********************************************************************************
+  
+  !!
+    self._finalize_license_expression()
+  Created wheel for flash_attn_3: filename=flash_attn_3-3.0.1-cp310-abi3-linux_x86_64.whl size=4345771 sha256=4843e4e5934f1521cd68064ba67b09fcdbebbf8d406b867cac49bf06c1973e5b
+  Stored in directory: /tmp/pip-ephem-wheel-cache-15awin8j/wheels/f3/41/46/70357917cd92aafe4cdd4f0f94d5de11da01329ec9c9399163
+Successfully built flash_attn_3
+Installing collected packages: flash_attn_3
+Successfully installed flash_attn_3-3.0.1
