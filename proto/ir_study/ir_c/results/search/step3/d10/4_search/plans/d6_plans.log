@@ -1,0 +1,140 @@
+date: 2026-12-09T19:07:17+00:00
+host: yuke-team
+dir: /home/kaijian/aksolve/ir-c-search/step3/source
+python: Python 3.11.14
+gurobipy: (13, 0, 3)
+worktree: HEAD 4c3bb50 (prototype/ir-c-search) + the D10 changes (d10/*/version.txt)
+sha256:
+02cd260eb20e4210c828f87c02439131326373453403b615c4e481655e260d06  proto/ir_study/ir_c/count.py
+f00600b6331701decbd719b192f32c81cb867cfe38e380db24bbde4429346a25  proto/ir_study/ir_c/experts.py
+674375012d963586bacf92fb767d0015b7084dccc7b2ee5840c9c1bcc3894144  proto/ir_study/ir_c/factored.py
+2a7150090364900d79f57d1c019b730d2c37070c2058109f3d378cc4c40cc92f  proto/ir_study/ir_c/ir.py
+8c61168455392ca56a24f728b90d329bbb69e29c6d9a6dd66423b3cf7fb60954  proto/ir_study/ir_c/lower.py
+43c0c93fe659f9ebf1360af0de9a38169c0ff71a879a1096f223f6f45f9da9d3  proto/ir_study/ir_c/milp.py
+6081458d54149311fb874aa8248994b1afd95ab9ec6a8debd5625001478c64ed  proto/ir_study/ir_c/price.py
+867b7983a2369472d1e89fcef52e10fe1f737d51ef2764e728a3f847e9c3c3ef  proto/ir_study/ir_c/programs.py
+42a28e4bc826af2de54ec7486d64d1aba712b176c6a31122fd56c91e1138bc24  proto/ir_study/ir_c/search.py
+840110ab0c5a46b3c1a5950ed9e9efccdef896d1d57979a99582544a7c65e910  proto/ir_study/ir_c/space.py
+5f595cbbc2620a89bf8d1ebae7a6c8febdb8a9f9922a197331f55d03d1c2ac2d  proto/ir_study/ir_c/test_egraph_v2.py
+7ead5f0fcb865ea35504ba6694d3c879680f9aebc56c955bf184869b3acc834b  proto/ir_study/ir_c/test_ir_c.py
+4f9665d712ae7d79f8d7d77d16044a68a8e5755e02fa3cddd3c3876e17a28c1d  proto/ir_study/ir_c/test_search.py
+046d16bffb2ccf01658d28340eb2cbdfb9bc4ddd16f8c8141530cb4ece68d3ab  proto/ir_study/ir_c/results/search/step3/a_rank.py
+177a6c0774bec0fcdc880a3e96cdd3014fe8b86acdf37df7df0bf4f7e29947ae  proto/ir_study/ir_c/results/search/step3/b_baseline.py
+36624956dc782235f6494bd4f34e7cf5bc27014fd7b59e102f66f2b6b4ca8b11  proto/ir_study/ir_c/results/search/step3/c_diagnose.py
+d712f46fe67a753b45d8feb8f2c4f412bbffa9df21b640fcb1d9aebb55770a61  proto/ir_study/ir_c/results/search/step3/c_experts.py
+7358c6a220257546f8e93e46ecd387194e7b6626eccc17f25d5fc6eeaefa91f0  proto/ir_study/ir_c/results/search/step3/d10_cover.py
+f2215a684aca7f9da38e6f83e31afcb56688865e1cdaf584854e2cefd036f748  proto/ir_study/ir_c/results/search/step3/d10_dags.py
+3de8b70883c594b848d818b93b09c9349fb0cb57aff6cef3c312dfaa9f644d85  proto/ir_study/ir_c/results/search/step3/d10_tclass.py
+a8a9307ce5abcdececb9f63448f9cf5c2cdbe57ade9e54cd8b56b89259d2f7ca  proto/ir_study/ir_c/results/search/step3/d2_build.py
+36f953d7a31b15489d11c382f43d11a89d5a424398dae554536215d2f30c4c0c  proto/ir_study/ir_c/results/search/step3/d2_identity.py
+7bd737ba714635a0e310cd971a3ffb113a853346f4c58d6ee6462a21162ac008  proto/ir_study/ir_c/results/search/step3/d2_price.py
+f5a59a7450d7f15f617bef2240827d5caa549a1d2a5f39c06917a0f798691d48  proto/ir_study/ir_c/results/search/step3/d3_solve.py
+296d8293cc927b455191c169128a6021af560fdca475ce9330ba58b5e8f090d7  proto/ir_study/ir_c/results/search/step3/d4_solve.py
+e1f568803016ca4f6cf576b16d203964972c072993c9848c9d55302fabd70978  proto/ir_study/ir_c/results/search/step3/d5_diag.py
+7d0f0f2a492f0741e0956fd9906452647768a117032a3c2707120fff52bcd48f  proto/ir_study/ir_c/results/search/step3/d6_plans.py
+b80de2f9c765ea066113881ef16edbdb04ac58809e6475b17b9d8689915b7168  proto/ir_study/ir_c/results/search/step3/d7_diag.py
+2f05bdc4d3946ec6a93cbbf248babedad7ee412a7fe9fa81abdaa87cd69c4f64  proto/ir_study/ir_c/results/search/step3/d8_above.py
+162f16d5f84e8e44449bb9d3979cc2f5d787cadf81447eca4616d2721ea1de03  proto/ir_study/ir_c/results/search/step3/d8_fixed.py
+a385eee33ac22d6bfbee363596474427722daf0932a05e93b837262fa21f4bf4  proto/ir_study/ir_c/results/search/step3/d8_reprice.py
+6b00169ad69d4282a44cd4d822fcc6280aa91d1691aeb9474e2a8644f23f2be2  proto/ir_study/ir_c/results/search/step3/d9_dagc_diag.py
+ff2339eb4fa92d981dc35d0406d87314aa1c7ed9231937ad8fd8f3b46eb508be  proto/ir_study/ir_c/results/search/step3/d9_lower_diag.py
+80dc0865c4476af72bf16b98d9a2a5803e3e4b23f5a50e994128097db0002c96  proto/ir_study/ir_c/results/search/step3/d9_lower_fail.py
+1ddca5b43a3aba256cb34da0c4d017a4c626f4fc2e61c608b0fbbd43e98570f3  proto/ir_study/ir_c/results/search/step3/d9_premise_dag.py
+b0432dc34a6fc5939a5e363b39986b8587ac4eb93b1b06b7f65246d9a2597a0b  proto/ir_study/ir_c/results/search/step3/d9_premise.py
+2d67270e28249c4218cc2433bd23aa673888748b97b4aa712dc25e9c28e89603  proto/ir_study/ir_c/results/search/step3/d9_rows.py
+27a4a47444a255ee32fda7dcf3b7b7844bac122b3f5884f06e90634b259865c7  proto/ir_study/ir_c/results/search/step3/d_estimate.py
+05cd4f2c7a32bc11f8a17c634793d14dbe9d5bb0c8bad2243d51ac658a05da6f  proto/ir_study/common/cost.py
+feffece91cdf48b18b5403e03fcb1c154b6fc6e5a64190d0ef452222a4ad3263  proto/ir_study/h100_anchor/reprice.py
+9301876c6ec4134e9cc0fe8dbfd7025ee52973438f6c78661484925914a1d323  proto/ir_study/h100_anchor/plans.py
+ed25ea7c8eb6ad2b2bfdecd181829941eda44559700f219192250f3610724d1b  proto/ir_study/h100_anchor/summary.py
+33835ac4f26bc55de0bf9b14e705262c75f248c037530b9e5ab41c2076d2e8e3  autokernel/data/tables/h100/attention_decode.jsonl
+62fe7425d3a6d276c4c099c1c1812b49f26b682b7f897a4f5eb96d1f1b89d767  autokernel/data/tables/h100/copy.jsonl
+7e91b1243767869e956117a5d5a100cc143b6ae07ca3cc921f25d724cd4a94ec  autokernel/data/tables/h100/leaf_measured.jsonl
+72632fa222cd44e1ba77535434aa545ac9f75ee48ce199005d12189033c59248  autokernel/data/tables/h100/leaf_tables.jsonl
+15922def18fb61e8218edfffaabeaedb60540d1499c8f9b78aa371dddf99f8d1  autokernel/data/tables/h100/peer_ce_2d.jsonl
+7e2aa042dcf8d72bb8a8aec6390d3a641b3a46bfddc93697a1698791b90596bd  autokernel/data/machines/h100x8.json
+env: PYTHONPATH=$PWD:$HOME/aksolve/pylib_dit:$HOME/aksolve/pylib_titan:$HOME/aksolve/pylib_tf PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 AK_MACHINE=h100x8 OMP_NUM_THREADS=1 CUDA_VISIBLE_DEVICES=
+command: timeout 1800 /home/kaijian/ak_solve_env/bin/python -P proto/ir_study/ir_c/results/search/step3/d6_plans.py /home/kaijian/aksolve/ir-c-search/step3/final/d10/4_search/plans /home/kaijian/aksolve/ir-c-search/step3/final/d9/c/b_baseline.json proto/ir_study/ir_c/results/search/h100_anchor/plans/d_ulysses.json /home/kaijian/aksolve/ir-c-search/step3/final/d10/4_search/starts/C2_8_factored.json /home/kaijian/aksolve/ir-c-search/step3/final/d10/4_search/nostart/C2_8_factored.json
+----
+| expert (fused, best 1/N) | S1 ms | compute / merge / NCCL / CE / wait comm / wait dev / launches |
+|---|---|---|
+| ulysses {} | 2.807 | 2.420 / 0.000 / 0.000 / 0.753 / 0.386 / 0.000 / 9 |
+| fsdp+ulysses {} | 2.807 | 2.420 / 0.000 / 0.000 / 0.753 / 0.386 / 0.000 / 9 |
+| head_chunked_ulysses {} | 2.970 | 2.639 / 0.059 / 0.000 / 0.919 / 0.271 / 0.000 / 14 |
+| agkv {'zigzag': True} | 3.231 | 2.450 / 0.000 / 0.000 / 0.999 / 0.751 / 0.030 / 10 |
+| fsdp+agkv {'zigzag': True} | 3.231 | 2.450 / 0.000 / 0.000 / 0.999 / 0.751 / 0.030 / 10 |
+| mercury {} | 3.858 | 1.617 / 0.000 / 0.000 / 0.788 / 0.552 / 1.688 / 9 |
+| passq {'zigzag': True} | 3.900 | 3.127 / 0.341 / 0.000 / 2.666 / 0.433 / 0.000 / 18 |
+| fsdp+passq {'zigzag': True} | 3.900 | 3.127 / 0.341 / 0.000 / 2.666 / 0.433 / 0.000 / 18 |
+| asynctp {'chunks': 4} | 3.968 | 2.593 / 0.466 / 0.000 / 1.759 / 0.909 / 0.000 / 25 |
+| ring {'zigzag': True} | 4.020 | 3.104 / 0.500 / 0.000 / 1.105 / 0.417 / 0.000 / 23 |
+| fsdp+ring {'zigzag': True} | 4.020 | 3.104 / 0.500 / 0.000 / 1.105 / 0.417 / 0.000 / 23 |
+| asynctp {'chunks': 2} | 4.037 | 2.571 / 0.433 / 0.000 / 1.587 / 1.032 / 0.000 / 15 |
+| tpsp {} | 4.063 | 2.566 / 0.000 / 0.724 / 0.820 / 0.774 / 0.000 / 11 |
+| column_split {} | 4.063 | 2.566 / 0.000 / 0.724 / 0.820 / 0.774 / 0.000 / 11 |
+| agkv {} | 4.268 | 3.839 / 0.000 / 0.000 / 0.800 / 0.428 / 0.000 / 9 |
+| fsdp+agkv {} | 4.268 | 3.839 / 0.000 / 0.000 / 0.800 / 0.428 / 0.000 / 9 |
+| passq {} | 4.842 | 3.786 / 0.049 / 0.000 / 1.268 / 0.798 / 0.210 / 16 |
+| fsdp+passq {} | 4.842 | 3.786 / 0.049 / 0.000 / 1.268 / 0.798 / 0.210 / 16 |
+| ring {} | 4.865 | 4.258 / 0.500 / 0.000 / 0.800 / 0.108 / 0.000 / 23 |
+| fsdp+ring {} | 4.865 | 4.258 / 0.500 / 0.000 / 0.800 / 0.108 / 0.000 / 23 |
+| ring_merged_qkv {} | 4.914 | 4.265 / 0.500 / 0.000 / 0.726 / 0.149 / 0.000 / 22 |
+| cm_asynctp {} | 5.376 | 2.635 / 0.416 / 0.000 / 2.937 / 2.325 / 0.000 / 44 |
+| domino {'chunks': 4} | 12.008 | 3.407 / 0.000 / 0.000 / 1.565 / 7.748 / 0.852 / 39 |
+| domino {'chunks': 2} | 13.535 | 3.225 / 0.000 / 0.000 / 1.552 / 8.701 / 1.609 / 19 |
+| split_kv {} | 21.338 | 4.451 / 0.341 / 0.000 / 3.701 / 12.892 / 3.654 / 10 |
+
+| run | rank in run | S1 ms (here) | S1 ms (solve) | MILP ms | label | signature | expert's |
+|---|---|---|---|---|---|---|---|
+| starts | 1 | 2.807 | 2.807 | 2.650 | fsdp+ulysses | cf4257abb0 | ulysses {}, fsdp+ulysses {} |
+| nostart | 1 | 3.090 | 3.090 | 2.490 | outside | fd9cfa37a0 | - |
+| nostart | 2 | 3.206 | 3.206 | 2.481 | outside | 2ee187a023 | - |
+| starts | 2 | 3.222 | 3.222 | 2.486 | outside | 9ef680e504 | - |
+| nostart | 3 | 3.270 | 3.270 | 2.501 | outside | 63d0a2f7a1 | - |
+| nostart | 4 | 3.276 | 3.276 | 2.499 | outside | 6bbff82ef4 | - |
+| nostart | 5 | 3.326 | 3.326 | 2.500 | outside | 76b8faec7b | - |
+| starts | 3 | 3.384 | 3.384 | 2.486 | outside | b53eeb1538 | - |
+| nostart | 6 | 3.501 | 3.501 | 2.608 | outside | 59d728f8eb | - |
+| starts | 4 | 3.511 | 3.511 | 2.516 | outside | 720d61e4e1 | - |
+| starts | 5 | 3.513 | 3.513 | 2.501 | outside | fec66a7ebe | - |
+| nostart | 7 | 3.579 | 3.579 | 2.570 | outside | 72e6209fde | - |
+| nostart | 8 | 3.615 | 3.615 | 2.526 | outside | f0621d771e | - |
+| starts | 6 | 3.684 | 3.684 | 2.640 | outside | abd7214355 | - |
+| starts | 7 | 3.703 | 3.703 | 2.475 | outside | 6b5b594306 | - |
+| starts | 8 | 3.711 | 3.711 | 2.478 | outside | 400be00113 | - |
+| starts | 9 | 3.731 | 3.731 | 2.497 | outside | 61bac0a62e | - |
+| starts | 10 | 3.786 | 3.786 | 2.484 | outside | 683ad9ecfc | - |
+| starts | 11 | 3.813 | 3.813 | 2.484 | outside | 001b0c933b | - |
+| starts | 12 | 3.852 | 3.852 | 2.520 | outside | 11c03f35db | - |
+| starts | 13 | 3.889 | 3.889 | 2.481 | outside | 78e9a45e45 | - |
+| starts | 14 | 3.948 | 3.948 | 2.522 | outside | de5406b8f3 | - |
+| starts | 15 | 3.949 | 3.949 | 2.535 | outside | a272c6b96e | - |
+| nostart | 9 | 25.320 | 25.320 | 12.976 | outside | c832ee80b0 | - |
+
+d (anchor plan JSON as timed, unfused): S1 3.027 ms (recorded in the JSON 2.444); compute 2.735, merge 0.000, NCCL 0.000, CE 0.753, wait comm 0.292, wait dev 0.000, launches 29
+best expert in S1: ulysses {} 2.807 ms; #1 starts rank 1 S1 2.807 ms beats it: False
+wrote /home/kaijian/aksolve/ir-c-search/step3/final/d10/4_search/plans/m_d10_winner.json: starts rank 1 signature cf4257abb0 (fsdp+ulysses; expert's: ['ulysses {}', 'fsdp+ulysses {}']), MILP 2.650 ms, S1 fused 2.807 ms, as written (unfused) 3.027 ms: compute 2.735, merge 0.000, NCCL 0.000, CE 0.753, wait comm 0.292, wait dev 0.000, launches 29; the same plan as d: True
+      no difference from d's program
+wrote /home/kaijian/aksolve/ir-c-search/step3/final/d10/4_search/plans/n_d10_best_outside.json: nostart rank 1 signature fd9cfa37a0 (outside; expert's: -), MILP 2.490 ms, S1 fused 3.090 ms, as written (unfused) 3.109 ms: compute 2.780, merge 0.000, NCCL 0.000, CE 0.853, wait comm 0.323, wait dev 0.006, launches 33; the same plan as d: False
+    einsum9: digits [('s', 8, 'u')] -> [('s', 8, 'u'), ('q_proj_weight001', 2, 't0')]
+    attention26: digits [('k_proj_weight00', 8, 'u')] -> [('k_proj_weight00', 2, 'u'), ('s', 4, 'u', 'zigzag')]
+    einsum27: digits [('s', 8, 'u')] -> [('s', 8, 'u'), ('e', 2, 't0')]
+    elementwise28: digits [('s', 8, 'u')] -> [('s', 8, 'u'), ('e', 2, 't0')]
+wrote /home/kaijian/aksolve/ir-c-search/step3/final/d10/4_search/plans/o_d10_milp_optimum.json: starts rank 7 signature 6b5b594306 (outside; expert's: -), MILP 2.475 ms, S1 fused 3.703 ms, as written (unfused) 3.868 ms: compute 2.784, merge 0.000, NCCL 0.000, CE 1.233, wait comm 1.081, wait dev 0.004, launches 44; the same plan as d: False
+    einsum9: digits [('s', 8, 'u')] -> [('k_proj_weight00', 2, 'u'), ('s', 4, 'u'), ('q_proj_weight001', 2, 't0'), ('s', 2, 't1', (0,))]; routes [] -> [['E_000010_e962e10dd9', 'relay']]
+    einsum10: digits [('s', 8, 'u')] -> [('s', 8, 'u'), ('k_proj_weight00', 2, 't0')]
+    einsum11: digits [('s', 8, 'u')] -> [('s', 8, 'u'), ('k_proj_weight00', 2, 't0')]
+    elementwise12: digits [('s', 8, 'u')] -> [('k_proj_weight00', 2, 'u'), ('s', 4, 'u'), ('s', 2, 't0', (0,))]
+    elementwise13: digits [('s', 8, 'u')] -> [('k_proj_weight00', 2, 'u'), ('s', 4, 'u'), ('s', 2, 't0', (0,))]
+    elementwise14: digits [('s', 8, 'u')] -> [('k_proj_weight00', 2, 'u'), ('s', 4, 'u'), ('s', 2, 't0', (0,))]
+    elementwise15: digits [('s', 8, 'u')] -> [('k_proj_weight00', 2, 'u'), ('s', 4, 'u'), ('s', 2, 't0', (0,))]
+    elementwise16: digits [('s', 8, 'u')] -> [('k_proj_weight00', 2, 'u'), ('s', 4, 'u'), ('s', 2, 't0', (0,))]
+    elementwise17: digits [('s', 8, 'u')] -> [('k_proj_weight00', 2, 'u'), ('s', 4, 'u'), ('s', 2, 't0', (0,))]; routes [] -> [['sin', 'relay']]
+    elementwise18: digits [('s', 8, 'u')] -> [('k_proj_weight00', 2, 'u'), ('s', 4, 'u'), ('s', 2, 't0', (0,))]
+    attention26: digits [('k_proj_weight00', 8, 'u')] -> [('s', 8, 'u', 'zigzag')]
+    einsum27: digits [('s', 8, 'u')] -> [('s', 8, 'u'), ('e', 2, 't0')]
+    elementwise28: digits [('s', 8, 'u')] -> [('s', 8, 'u'), ('e', 2, 't0')]
+    weight layer_self_attn_o_proj_weight: ['e'] -> ['k_proj_weight00']
+
+attention pieces priced by the roofline (Blocks.fallback, everything priced here): 0
+exit: 0

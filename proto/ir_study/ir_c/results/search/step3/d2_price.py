@@ -5,7 +5,7 @@ starts and the case input; chained value layouts -- need keys and pairs), the wa
 options, dominance, pairs, save), the peak resident memory (this process; the largest worker) and the attention pieces
 priced by the roofline over everything priced (Blocks.fallback, the workers' included; exit 1 when any).
 
-usage: python -P d2_price.py OUT.json PICKLE PROCS  (README section 5 environment)"""
+usage: python -P d2_price.py OUT.json PICKLE PROCS [CASE]  (README section 5 environment; CASE default C2)"""
 import json
 import os
 from collections import Counter
@@ -20,8 +20,8 @@ from proto.ir_study.ir_c.factored import MERGED, FSpace
 MESH = MESHES[0]
 
 
-def main(out, path, procs):
-    cs = case("C2", "full")
+def main(out, path, procs, case_name="C2"):
+    cs = case(case_name, "full")
     m, tab = load("h100x8")
     t0 = time.time()
     fs = FSpace(cs, MESH, m, tab, procs=procs)
@@ -40,7 +40,7 @@ def main(out, path, procs):
                           pairs=per[t])
     self_kb = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     child_kb = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
-    res = dict(case="C2", mesh=MESH, procs=procs, pickle=path, pickle_bytes=os.path.getsize(path),
+    res = dict(case=case_name, mesh=MESH, procs=procs, pickle=path, pickle_bytes=os.path.getsize(path),
                phases=dict(fs.phase, save=t_save, total=t_space + t_save),
                roofline_pieces=sum(fallback.values()), roofline_keys={str(k): v for k, v in fallback.items()},
                peak_rss_gib=dict(main=self_kb / 2**20, largest_worker=child_kb / 2**20),
@@ -68,4 +68,4 @@ def main(out, path, procs):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2], int(sys.argv[3]))
+    main(sys.argv[1], sys.argv[2], int(sys.argv[3]), *sys.argv[4:5])

@@ -12,7 +12,8 @@ by S1) and b_baseline.json (the 25 experts: fused, best 1/N placement), all pric
     weight starts);
   - the anchor's d (its plan JSON as timed) priced by the same code, the reference those plans are timed against.
 Attention pieces priced by the roofline over everything priced here (Blocks.fallback; exit 1 when any).
-usage: python -P d6_plans.py OUT_DIR BASELINE_JSON D_PLAN_JSON SOLVE_JSON ...  (README section 5 environment)"""
+usage: python -P d6_plans.py OUT_DIR BASELINE_JSON D_PLAN_JSON|- SOLVE_JSON ...  (README section 5 environment; the case
+       is the solve JSON's; - : no anchor plan to compare with, as on C5)"""
 import json
 import os
 import re
@@ -42,7 +43,7 @@ def parts(r):
 
 def main(out_dir, baseline, d_path, solves):
     os.makedirs(out_dir, exist_ok=True)
-    cs = case("C2", "full")
+    cs = case(json.load(open(solves[0])).get("case", "C2"), "full")
     m, tab = load("h100x8")
     blocks = Blocks(cs, m, tab)
     best = {(p["program"], json.dumps(p["knobs"], sort_keys=True)): p for p in json.load(open(baseline))["programs"]}
@@ -74,8 +75,8 @@ def main(out_dir, baseline, d_path, solves):
     rows.sort(key=lambda x: x["s1"])
     top = rows[0]
     other = next((x for x in rows if not x["is_expert"]), None)
-    plan_d, s1_d, rec_d = load_plan(d_path)
-    rd = price(cs, plan_d, m, tab, blocks)
+    plan_d, rec_d = (load_plan(d_path)[0::2] if d_path != "-" else (None, None))
+    rd = price(cs, plan_d, m, tab, blocks) if plan_d is not None else None
     best_expert = min(experts.items(), key=lambda kv: kv[1]["s1"])
     written = []
     optimum = min(rows, key=lambda x: (x["milp"], x["s1"]))
@@ -101,13 +102,15 @@ def main(out_dir, baseline, d_path, solves):
         written.append(dict(label=lab, name=name, path=p, run=x["run"], rank=x["rank"], s1_fused=x["s1"],
                             s1_unfused=r.makespan, parts_unfused=parts(r), milp=x["milp"], label_catalog=x["label"],
                             expert=x["expert"], signature=x["signature"],
-                            diff_vs_d=diff(rec["program"], rec_d["program"]),
+                            diff_vs_d=diff(rec["program"], rec_d["program"]) if rec_d else None,
                             same_plan_as_d=all(_json(rec["plan"][k]) == _json(rec_d["plan"][k])
-                                               for k in ("tasks", "inputs", "outputs", "choice", "mesh"))))
+                                               for k in ("tasks", "inputs", "outputs", "choice", "mesh"))
+                            if rec_d else None))
     fallback = sum(blocks.fallback.values())
     res = dict(experts={n: dict(s1=e["s1"], parts=e["parts"]) for n, e in experts.items()},
                rows=[{k: v for k, v in x.items() if k != "prog"} for x in rows], written=written,
-               d=dict(path=d_path, s1=rd.makespan, parts=parts(rd), s1_recorded=rec_d["s1"]["makespan"]),
+               d=dict(path=d_path, s1=rd.makespan, parts=parts(rd), s1_recorded=rec_d["s1"]["makespan"]) if rd
+               else None,
                best_expert=dict(name=best_expert[0], s1=best_expert[1]["s1"]),
                winner_beats_best_expert=top["s1"] < best_expert[1]["s1"], roofline_pieces=fallback)
     json.dump(res, open(os.path.join(out_dir, "d6_plans.json"), "w"), indent=1, default=str)
@@ -123,11 +126,12 @@ def main(out_dir, baseline, d_path, solves):
         whose = ", ".join(x["expert"]) or ("catalog" if x["is_expert"] else "-")
         print(f"| {x['run']} | {x['rank']} | {x['s1'] * 1e3:.3f} | {x['s1_solve'] * 1e3:.3f} | {x['milp'] * 1e3:.3f} | "
               f"{x['label']} | {x['signature']} | {whose} |")
-    q = parts(rd)
-    print(f"\nd (anchor plan JSON as timed, unfused): S1 {rd.makespan * 1e3:.3f} ms (recorded in the JSON "
-          f"{rec_d['s1']['makespan'] * 1e3:.3f}); compute {q['compute']:.3f}, merge {q['merge']:.3f}, NCCL "
-          f"{q['nccl']:.3f}, CE {q['ce']:.3f}, wait comm {q['wait_comm']:.3f}, wait dev {q['wait_devices']:.3f}, "
-          f"launches {q['kernels']}")
+    if rd is not None:
+        q = parts(rd)
+        print(f"\nd (anchor plan JSON as timed, unfused): S1 {rd.makespan * 1e3:.3f} ms (recorded in the JSON "
+              f"{rec_d['s1']['makespan'] * 1e3:.3f}); compute {q['compute']:.3f}, merge {q['merge']:.3f}, NCCL "
+              f"{q['nccl']:.3f}, CE {q['ce']:.3f}, wait comm {q['wait_comm']:.3f}, wait dev {q['wait_devices']:.3f}, "
+              f"launches {q['kernels']}")
     print(f"best expert in S1: {best_expert[0]} {best_expert[1]['s1'] * 1e3:.3f} ms; #1 {top['run']} rank "
           f"{top['rank']} S1 {top['s1'] * 1e3:.3f} ms beats it: {res['winner_beats_best_expert']}")
     for w in written:
@@ -140,7 +144,7 @@ def main(out_dir, baseline, d_path, solves):
               f"as written (unfused) {w['s1_unfused'] * 1e3:.3f} ms: compute {q['compute']:.3f}, merge "
               f"{q['merge']:.3f}, NCCL {q['nccl']:.3f}, CE {q['ce']:.3f}, wait comm {q['wait_comm']:.3f}, wait dev "
               f"{q['wait_devices']:.3f}, launches {q['kernels']}; the same plan as d: {w['same_plan_as_d']}")
-        for line in w["diff_vs_d"] or ["  no difference from d's program"]:
+        for line in (w["diff_vs_d"] or ["  no difference from d's program"]) if w["diff_vs_d"] is not None else []:
             print(f"    {line}")
     if other is None:
         print("no re-ranked row outside the expert families")

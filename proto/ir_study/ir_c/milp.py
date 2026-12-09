@@ -70,12 +70,15 @@ linear rows only (big-M with a tight M per edge, no indicator); search.py re-ran
                 the groups whose producer is u or after u and whose readers are v or before v (pipeable edges
                 included); per v (2) S_v >= the u (D8: per class, need class and producer op, switched by the
                 reader's x, the least CE over devices) of the need classes whose whole-first readers are in Anc(v)
-                U {v}.  An unused G' end (use = 0) relaxes its rows by 1e5 us + the sum of the ops' largest
-                durations.  Valid for S1 read as every row reads it (S_o the earliest start over devices, F_o the
-                latest end): (1) and (3) hold when every op of B(u, v) and u end before F_v (v's last task needs
-                them) and run on d's one stream / copy engine inside [S_u, F_v]; (2) when the whole-first readers'
-                inputs into a device end before v's earliest start -- both checked against S1 schedules (D9,
-                NOTES_search.md section 17)
+                U {v}; for every u < v (3') S_v - S_u >= those u whose producer op is u or after u (a weight start or
+                case input never) and whose whole-first readers are in Anc(v) U {v} (2026-12-09, D10: the copies
+                start after the producer's first task, >= S_u, and end before a reader's start, <= S_v; one row, the
+                least over devices, as (2)).  An unused G' end (use = 0) relaxes its rows by 1e5 us + the sum of
+                the ops' largest durations.  Valid for S1 read as every row reads it (S_o the earliest start over
+                devices, F_o the latest end): (1) and (3) hold when every op of B(u, v) and u end before F_v (v's last
+                task needs them) and run on d's one stream / copy engine inside [S_u, F_v]; (2) and (3') when the
+                whole-first readers' inputs into a device end before v's earliest start -- checked against S1
+                schedules (D9 and D10, NOTES_search.md sections 17, 18)
   objective     fixed mode (T3): T, then the savings; search mode: T.  Pool: PoolIgnore on every variable but the op
                 options and G' (Gurobi still lists solutions equal in all the others: NOTES_search.md section 10)
 """
@@ -197,7 +200,8 @@ class MILP:
                 m.addConstr(v == gp.LinExpr([c for c, _ in items], [x for _, x in items]))
                 stats["group_vars"] += 1
                 stats["group_nonzeros"] += len(items) + 1
-        P = self._whole_first_ce(S, stats)
+        P, Q = self._whole_first_ce(S, stats)
+        stats.update(start_rows=0, start_nonzeros=0)
         big = 1e5 + sum(self.maxdur(op) for op in ops)
 
         def gate(*xs):
@@ -212,6 +216,12 @@ class MILP:
                 stats["prefix_nonzeros"] += len(sub) + 1
             for u in sorted(anc[v], key=ops.index):
                 stats["pairs_dag"] += 1
+                sub = [w for (p, W), w in Q.items() if (p == u or u in anc[p]) and W <= low]
+                if sub:
+                    m.addConstr(self.Sv[v] - self.Sv[u] >= gp.quicksum(sub) - big * gate(u, v),
+                                name=f"dags[{u},{v}]")
+                    stats["start_rows"] += 1
+                    stats["start_nonzeros"] += len(sub) + 2
                 omega = {u, v} | {o for o in ops if u in anc[o] and o in anc[v]}
                 cap_groups = [(kind, key, d) for (kind, key, d) in G
                               if kind == "compute" and key[0] in omega and key[1] <= omega
@@ -233,7 +243,8 @@ class MILP:
         self.ce_stats = stats
 
     def _whole_first_ce(self, S, stats):
-        """W (the whole-first reader ops of a need class) -> the sum of the u of its transfers (module docstring)"""
+        """(W -> the sum of the u of the transfers whose whole-first reader ops are W, (producer op, W) -> the same over
+        the transfers from that op; module docstring)"""
         m = self.m
         whole, groups = {}, defaultdict(lambda: [[], 0.0])
         for (t, i, j) in S.pairs:
@@ -255,7 +266,7 @@ class MILP:
                 if sec > 0:
                     g[0] += [(sec * k, v) for k, v in _lin(weight)]
                     g[1] = max(g[1], sec)
-        sums = defaultdict(list)
+        sums, by_producer = defaultdict(list), defaultdict(list)
         for (t, j, p), (terms, cap) in groups.items():
             if not terms:
                 continue
@@ -267,11 +278,16 @@ class MILP:
                 stats["u_rows"] += 1
                 stats["u_nonzeros"] += len(terms) + len(xs) + 1
             sums[frozenset(whole[t, j])].append(u)
-        P = {}
+            if p is not None:
+                by_producer[p, frozenset(whole[t, j])].append(u)
+        P, Q = {}, {}
         for W, us in sums.items():
             v = P[W] = m.addVar(name=f"cs[{len(P)}]")
             m.addConstr(v == gp.quicksum(us))
-        return P
+        for key, us in by_producer.items():
+            v = Q[key] = m.addVar(name=f"cs[{key[0]},{len(Q)}]")
+            m.addConstr(v == gp.quicksum(us))
+        return P, Q
 
     def _whole_first(self, t, c, r):
         """reader option r of op c needs all of its t boxes at its first task: one task per device"""

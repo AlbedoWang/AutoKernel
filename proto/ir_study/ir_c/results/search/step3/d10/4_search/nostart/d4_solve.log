@@ -1,0 +1,383 @@
+date: 2026-12-09T18:58:03+00:00
+host: yuke-team
+dir: /home/kaijian/aksolve/ir-c-search/step3/source
+python: Python 3.11.14
+gurobipy: (13, 0, 3)
+worktree: HEAD 4c3bb50 (prototype/ir-c-search) + the D10 changes (d10/*/version.txt)
+sha256:
+02cd260eb20e4210c828f87c02439131326373453403b615c4e481655e260d06  proto/ir_study/ir_c/count.py
+f00600b6331701decbd719b192f32c81cb867cfe38e380db24bbde4429346a25  proto/ir_study/ir_c/experts.py
+674375012d963586bacf92fb767d0015b7084dccc7b2ee5840c9c1bcc3894144  proto/ir_study/ir_c/factored.py
+2a7150090364900d79f57d1c019b730d2c37070c2058109f3d378cc4c40cc92f  proto/ir_study/ir_c/ir.py
+8c61168455392ca56a24f728b90d329bbb69e29c6d9a6dd66423b3cf7fb60954  proto/ir_study/ir_c/lower.py
+43c0c93fe659f9ebf1360af0de9a38169c0ff71a879a1096f223f6f45f9da9d3  proto/ir_study/ir_c/milp.py
+6081458d54149311fb874aa8248994b1afd95ab9ec6a8debd5625001478c64ed  proto/ir_study/ir_c/price.py
+867b7983a2369472d1e89fcef52e10fe1f737d51ef2764e728a3f847e9c3c3ef  proto/ir_study/ir_c/programs.py
+42a28e4bc826af2de54ec7486d64d1aba712b176c6a31122fd56c91e1138bc24  proto/ir_study/ir_c/search.py
+840110ab0c5a46b3c1a5950ed9e9efccdef896d1d57979a99582544a7c65e910  proto/ir_study/ir_c/space.py
+5f595cbbc2620a89bf8d1ebae7a6c8febdb8a9f9922a197331f55d03d1c2ac2d  proto/ir_study/ir_c/test_egraph_v2.py
+7ead5f0fcb865ea35504ba6694d3c879680f9aebc56c955bf184869b3acc834b  proto/ir_study/ir_c/test_ir_c.py
+4f9665d712ae7d79f8d7d77d16044a68a8e5755e02fa3cddd3c3876e17a28c1d  proto/ir_study/ir_c/test_search.py
+046d16bffb2ccf01658d28340eb2cbdfb9bc4ddd16f8c8141530cb4ece68d3ab  proto/ir_study/ir_c/results/search/step3/a_rank.py
+177a6c0774bec0fcdc880a3e96cdd3014fe8b86acdf37df7df0bf4f7e29947ae  proto/ir_study/ir_c/results/search/step3/b_baseline.py
+36624956dc782235f6494bd4f34e7cf5bc27014fd7b59e102f66f2b6b4ca8b11  proto/ir_study/ir_c/results/search/step3/c_diagnose.py
+d712f46fe67a753b45d8feb8f2c4f412bbffa9df21b640fcb1d9aebb55770a61  proto/ir_study/ir_c/results/search/step3/c_experts.py
+7358c6a220257546f8e93e46ecd387194e7b6626eccc17f25d5fc6eeaefa91f0  proto/ir_study/ir_c/results/search/step3/d10_cover.py
+f2215a684aca7f9da38e6f83e31afcb56688865e1cdaf584854e2cefd036f748  proto/ir_study/ir_c/results/search/step3/d10_dags.py
+3de8b70883c594b848d818b93b09c9349fb0cb57aff6cef3c312dfaa9f644d85  proto/ir_study/ir_c/results/search/step3/d10_tclass.py
+a8a9307ce5abcdececb9f63448f9cf5c2cdbe57ade9e54cd8b56b89259d2f7ca  proto/ir_study/ir_c/results/search/step3/d2_build.py
+36f953d7a31b15489d11c382f43d11a89d5a424398dae554536215d2f30c4c0c  proto/ir_study/ir_c/results/search/step3/d2_identity.py
+7bd737ba714635a0e310cd971a3ffb113a853346f4c58d6ee6462a21162ac008  proto/ir_study/ir_c/results/search/step3/d2_price.py
+f5a59a7450d7f15f617bef2240827d5caa549a1d2a5f39c06917a0f798691d48  proto/ir_study/ir_c/results/search/step3/d3_solve.py
+296d8293cc927b455191c169128a6021af560fdca475ce9330ba58b5e8f090d7  proto/ir_study/ir_c/results/search/step3/d4_solve.py
+e1f568803016ca4f6cf576b16d203964972c072993c9848c9d55302fabd70978  proto/ir_study/ir_c/results/search/step3/d5_diag.py
+7d0f0f2a492f0741e0956fd9906452647768a117032a3c2707120fff52bcd48f  proto/ir_study/ir_c/results/search/step3/d6_plans.py
+b80de2f9c765ea066113881ef16edbdb04ac58809e6475b17b9d8689915b7168  proto/ir_study/ir_c/results/search/step3/d7_diag.py
+2f05bdc4d3946ec6a93cbbf248babedad7ee412a7fe9fa81abdaa87cd69c4f64  proto/ir_study/ir_c/results/search/step3/d8_above.py
+162f16d5f84e8e44449bb9d3979cc2f5d787cadf81447eca4616d2721ea1de03  proto/ir_study/ir_c/results/search/step3/d8_fixed.py
+a385eee33ac22d6bfbee363596474427722daf0932a05e93b837262fa21f4bf4  proto/ir_study/ir_c/results/search/step3/d8_reprice.py
+6b00169ad69d4282a44cd4d822fcc6280aa91d1691aeb9474e2a8644f23f2be2  proto/ir_study/ir_c/results/search/step3/d9_dagc_diag.py
+ff2339eb4fa92d981dc35d0406d87314aa1c7ed9231937ad8fd8f3b46eb508be  proto/ir_study/ir_c/results/search/step3/d9_lower_diag.py
+80dc0865c4476af72bf16b98d9a2a5803e3e4b23f5a50e994128097db0002c96  proto/ir_study/ir_c/results/search/step3/d9_lower_fail.py
+1ddca5b43a3aba256cb34da0c4d017a4c626f4fc2e61c608b0fbbd43e98570f3  proto/ir_study/ir_c/results/search/step3/d9_premise_dag.py
+b0432dc34a6fc5939a5e363b39986b8587ac4eb93b1b06b7f65246d9a2597a0b  proto/ir_study/ir_c/results/search/step3/d9_premise.py
+2d67270e28249c4218cc2433bd23aa673888748b97b4aa712dc25e9c28e89603  proto/ir_study/ir_c/results/search/step3/d9_rows.py
+27a4a47444a255ee32fda7dcf3b7b7844bac122b3f5884f06e90634b259865c7  proto/ir_study/ir_c/results/search/step3/d_estimate.py
+05cd4f2c7a32bc11f8a17c634793d14dbe9d5bb0c8bad2243d51ac658a05da6f  proto/ir_study/common/cost.py
+feffece91cdf48b18b5403e03fcb1c154b6fc6e5a64190d0ef452222a4ad3263  proto/ir_study/h100_anchor/reprice.py
+9301876c6ec4134e9cc0fe8dbfd7025ee52973438f6c78661484925914a1d323  proto/ir_study/h100_anchor/plans.py
+ed25ea7c8eb6ad2b2bfdecd181829941eda44559700f219192250f3610724d1b  proto/ir_study/h100_anchor/summary.py
+33835ac4f26bc55de0bf9b14e705262c75f248c037530b9e5ab41c2076d2e8e3  autokernel/data/tables/h100/attention_decode.jsonl
+62fe7425d3a6d276c4c099c1c1812b49f26b682b7f897a4f5eb96d1f1b89d767  autokernel/data/tables/h100/copy.jsonl
+7e91b1243767869e956117a5d5a100cc143b6ae07ca3cc921f25d724cd4a94ec  autokernel/data/tables/h100/leaf_measured.jsonl
+72632fa222cd44e1ba77535434aa545ac9f75ee48ce199005d12189033c59248  autokernel/data/tables/h100/leaf_tables.jsonl
+15922def18fb61e8218edfffaabeaedb60540d1499c8f9b78aa371dddf99f8d1  autokernel/data/tables/h100/peer_ce_2d.jsonl
+7e2aa042dcf8d72bb8a8aec6390d3a641b3a46bfddc93697a1698791b90596bd  autokernel/data/machines/h100x8.json
+env: PYTHONPATH=$PWD:$HOME/aksolve/pylib_dit:$HOME/aksolve/pylib_titan:$HOME/aksolve/pylib_tf PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 AK_MACHINE=h100x8 OMP_NUM_THREADS=1 CUDA_VISIBLE_DEVICES=
+command: timeout 3000 /home/kaijian/ak_solve_env/bin/python -P proto/ir_study/ir_c/results/search/step3/d4_solve.py /home/kaijian/aksolve/ir-c-search/step3/d10/space_C2_8.pkl none /home/kaijian/aksolve/ir-c-search/step3/final/d10/4_search/nostart 600
+----
+Set parameter WLSAccessID
+Set parameter WLSSecret
+Set parameter LicenseID to value 2887054
+Academic license 2887054 - for non-commercial use only - registered to kw___@rice.edu
+Set parameter Threads to value 8
+Set parameter LogFile to value "/home/kaijian/aksolve/ir-c-search/step3/final/d10/4_search/nostart/C2_8_factored_gurobi.log"
+Set parameter MIPFocus to value 1
+Set parameter PoolSearchMode to value 0
+Set parameter PoolSolutions to value 200
+Set parameter TimeLimit to value 600
+Set parameter MIPGap to value 0.01
+Set parameter Threads to value 8
+Gurobi Optimizer version 13.0.3 build v13.0.3rc0 (linux64 - "Ubuntu 24.04.5 LTS")
+
+CPU model: AMD EPYC 9455 48-Core Processor, instruction set [SSE2|AVX|AVX2|AVX512]
+Thread count: 96 physical cores, 192 logical processors, using up to 8 threads
+
+Non-default parameters:
+TimeLimit  600
+MIPGap  0.01
+MIPFocus  1
+Threads  8
+PoolSolutions  200
+
+Academic license 2887054 - for non-commercial use only - registered to kw___@rice.edu
+Optimize a model with 345282 rows, 235619 columns and 19605338 nonzeros (Min)
+Model fingerprint: 0xfcf18eae
+Model has 1 linear objective coefficients
+Variable types: 172039 continuous, 63580 integer (63580 binary)
+Coefficient statistics:
+  Matrix range     [5e-03, 2e+05]
+  Objective range  [1e+00, 1e+00]
+  Bounds range     [1e+00, 1e+00]
+  RHS range        [1e+00, 3e+05]
+
+Presolve removed 556 rows and 122 columns (presolve time = 5s)...
+Presolve removed 556 rows and 122 columns (presolve time = 10s)...
+Presolve removed 556 rows and 122 columns (presolve time = 15s)...
+Presolve removed 1229 rows and 473 columns (presolve time = 20s)...
+Presolve removed 1301 rows and 473 columns (presolve time = 27s)...
+Presolve removed 2305 rows and 473 columns (presolve time = 30s)...
+Presolve removed 2305 rows and 473 columns (presolve time = 35s)...
+Presolve removed 2323 rows and 487 columns (presolve time = 42s)...
+Presolve removed 2323 rows and 487 columns (presolve time = 45s)...
+Presolve removed 2323 rows and 487 columns (presolve time = 50s)...
+Presolve removed 147270 rows and 503 columns (presolve time = 56s)...
+Presolve removed 147272 rows and 505 columns (presolve time = 60s)...
+Presolve removed 160209 rows and 22070 columns (presolve time = 65s)...
+Presolve removed 160320 rows and 22138 columns (presolve time = 70s)...
+Presolve removed 160331 rows and 22209 columns (presolve time = 75s)...
+Presolve removed 162605 rows and 22209 columns (presolve time = 80s)...
+Presolve removed 162674 rows and 22209 columns (presolve time = 85s)...
+Presolve removed 150318 rows and 9853 columns
+Presolve time: 89.31s
+Presolved: 194964 rows, 225766 columns, 13486729 nonzeros
+Variable types: 170712 continuous, 55054 integer (54994 binary)
+Found heuristic solution: objective 12975.613224
+Deterministic concurrent LP optimizer: primal simplex, dual simplex, and barrier
+Showing barrier log only...
+
+Root barrier log...
+
+Elapsed ordering time = 5s
+Elapsed ordering time = 10s
+Elapsed ordering time = 15s
+Ordering time: 16.99s
+
+Barrier statistics:
+ Dense cols : 49
+ AA' NZ     : 2.560e+07
+ Factor NZ  : 7.704e+07 (roughly 800 MB of memory)
+ Factor Ops : 9.300e+10 (less than 1 second per iteration)
+ Threads    : 6
+
+                  Objective                Residual
+Iter       Primal          Dual         Primal    Dual     Compl     Time
+   0   3.31742570e+04 -1.69106419e+07  5.03e+07 4.39e-02  7.08e+03   120s
+   1   3.39636168e+04 -1.67549077e+07  4.60e+07 1.89e+00  6.48e+03   121s
+   2   3.58010882e+04 -1.64681846e+07  3.50e+07 1.39e+00  4.99e+03   122s
+   3   3.47990125e+04 -1.59148762e+07  2.60e+07 7.80e-01  3.73e+03   123s
+   4   2.57299484e+04 -1.55140926e+07  1.47e+07 6.07e-01  2.14e+03   124s
+   5   1.93078327e+04 -1.43180617e+07  7.03e+06 3.32e-01  1.04e+03   125s
+   6   1.73175858e+04 -1.32061351e+07  4.75e+06 1.93e-01  7.10e+02   126s
+   7   1.46596018e+04 -1.16945340e+07  1.90e+06 7.19e-02  2.91e+02   127s
+   8   1.38068820e+04 -9.49624591e+06  9.91e+05 2.27e-02  1.53e+02   128s
+   9   1.32345213e+04 -7.66543021e+06  3.58e+05 5.26e-03  6.06e+01   128s
+  10   1.30824220e+04 -6.37439980e+06  1.73e+05 6.21e-03  3.29e+01   129s
+  11   1.30112734e+04 -4.69846043e+06  7.80e+04 3.43e-03  1.72e+01   130s
+  12   1.29897970e+04 -2.55735416e+06  4.68e+04 1.63e-13  9.55e+00   130s
+  13   1.29685486e+04 -1.63963022e+06  1.59e+04 9.26e-04  4.45e+00   131s
+  14   1.29568770e+04 -9.67812162e+05  5.71e+03 1.71e-13  2.22e+00   133s
+  15   1.29326284e+04 -6.90447303e+05  3.37e+03 1.61e-13  1.50e+00   133s
+  16   1.28552639e+04 -3.77659004e+05  2.11e+03 1.70e-13  8.57e-01   134s
+  17   1.20633341e+04 -3.33497830e+05  1.72e+03 2.39e-13  7.39e-01   135s
+  18   9.51461531e+03 -2.58269008e+05  1.27e+03 2.33e-13  5.62e-01   136s
+  19   6.26219600e+03 -1.47784592e+05  7.49e+02 5.71e-13  3.22e-01   137s
+  20   4.26703213e+03 -7.44612583e+04  3.65e+02 6.74e-13  1.61e-01   138s
+  21   3.52333999e+03 -4.70581888e+04  2.21e+02 5.79e-13  1.01e-01   139s
+  22   3.25938645e+03 -3.24918989e+04  1.45e+02 5.29e-13  6.98e-02   140s
+  23   3.17396257e+03 -2.71533268e+04  1.02e+02 4.52e-13  5.71e-02   140s
+  24   3.08457636e+03 -1.42752509e+04  6.42e+01 2.05e-13  3.28e-02   141s
+  25   3.05848391e+03 -1.21338597e+04  5.55e+01 1.81e-13  2.86e-02   142s
+  26   3.08184418e+03 -1.17689129e+04  4.92e+01 1.73e-13  2.75e-02   143s
+  27   3.04803558e+03 -6.73198836e+03  3.45e+01 1.89e-06  1.81e-02   144s
+  28   3.00220437e+03 -2.87603991e+03  2.21e+01 7.11e-14  1.09e-02   145s
+  29   2.89903892e+03 -1.45049118e+03  8.61e+00 1.11e-13  7.46e-03   146s
+  30   2.81490820e+03 -1.13839807e+02  6.66e+00 7.57e-14  5.06e-03   147s
+  31   2.75750239e+03  2.04161725e+02  5.32e+00 6.46e-14  4.38e-03   148s
+  32   2.68052051e+03  5.19784926e+02  3.67e+00 8.29e-14  3.64e-03   149s
+  33   2.62217200e+03  1.13204714e+03  2.64e+00 8.30e-14  2.51e-03   150s
+  34   2.57566382e+03  1.57843243e+03  1.96e+00 7.37e-14  1.69e-03   151s
+  35   2.55716820e+03  1.68702197e+03  1.73e+00 5.19e-14  1.48e-03   152s
+  36   2.49437920e+03  1.79256180e+03  9.72e-01 1.59e-13  1.16e-03   152s
+  37   2.48210564e+03  2.02014351e+03  8.49e-01 1.13e-13  7.80e-04   153s
+  38   2.45650962e+03  2.13079637e+03  6.40e-01 5.56e-13  5.53e-04   154s
+  39   2.44501676e+03  2.14472653e+03  5.50e-01 5.81e-13  5.07e-04   155s
+  40   2.42815202e+03  2.21658081e+03  4.21e-01 4.79e-13  3.60e-04   156s
+  41   2.41045299e+03  2.28348962e+03  2.92e-01 1.12e-12  2.19e-04   157s
+  42   2.39224534e+03  2.31072058e+03  1.62e-01 7.39e-14  1.39e-04   158s
+  43   2.38327466e+03  2.33479451e+03  9.99e-02 4.58e-12  8.28e-05   159s
+  44   2.37732837e+03  2.34546291e+03  5.90e-02 2.26e-13  5.40e-05   160s
+  45   2.37534067e+03  2.34973801e+03  4.58e-02 2.07e-13  4.33e-05   160s
+  46   2.37500371e+03  2.35158397e+03  4.34e-02 7.19e-14  3.97e-05   161s
+  47   2.37249462e+03  2.35494271e+03  2.76e-02 7.12e-12  2.94e-05   162s
+  48   2.37118016e+03  2.35828051e+03  1.96e-02 3.81e-12  2.16e-05   163s
+  49   2.37089215e+03  2.36106778e+03  1.80e-02 5.10e-12  1.67e-05   164s
+  50   2.37015102e+03  2.36219649e+03  1.36e-02 3.08e-12  1.34e-05   165s
+  51   2.36973757e+03  2.36306938e+03  1.12e-02 2.22e-12  1.12e-05   166s
+  52   2.36935066e+03  2.36405092e+03  9.04e-03 2.19e-12  8.95e-06   166s
+  53   2.36895415e+03  2.36428451e+03  6.89e-03 1.49e-12  7.80e-06   167s
+  54   2.36848866e+03  2.36528605e+03  4.07e-03 5.58e-12  5.31e-06   169s
+  55   2.36844895e+03  2.36579561e+03  3.87e-03 4.39e-12  4.44e-06   170s
+  56   2.36838314e+03  2.36617610e+03  3.53e-03 5.18e-12  3.72e-06   171s
+  57   2.36808417e+03  2.36675766e+03  1.96e-03 3.67e-12  2.23e-06   172s
+  58   2.36789114e+03  2.36701755e+03  9.63e-04 2.24e-12  1.44e-06   173s
+  59   2.36787077e+03  2.36711728e+03  8.57e-04 1.94e-12  1.25e-06   174s
+  60   2.36787025e+03  2.36711917e+03  8.53e-04 2.02e-12  1.24e-06   175s
+  61   2.36786541e+03  2.36713943e+03  8.27e-04 1.89e-12  1.20e-06   176s
+  62   2.36783431e+03  2.36720341e+03  6.64e-04 5.30e-13  1.04e-06   178s
+  63   2.36778979e+03  2.36739123e+03  4.20e-04 2.46e-13  6.55e-07   179s
+  64   2.36775229e+03  2.36747448e+03  1.88e-04 7.28e-14  4.49e-07   182s
+  65   2.36773400e+03  2.36754648e+03  8.38e-05 4.78e-13  3.01e-07   183s
+  66   2.36771843e+03  2.36763190e+03  3.04e-05 2.26e-13  1.38e-07   186s
+  67   2.36771337e+03  2.36765675e+03  2.81e-05 9.01e-12  9.02e-08   187s
+  68   2.36771313e+03  2.36765940e+03  3.01e-05 9.70e-12  8.55e-08   188s
+  69   2.36771042e+03  2.36768779e+03  1.75e-05 7.42e-11  3.64e-08   189s
+  70   2.36770802e+03  2.36769878e+03  6.87e-06 2.85e-11  1.49e-08   190s
+  71   2.36770748e+03  2.36770097e+03  4.44e-06 5.16e-13  1.05e-08   191s
+  72   2.36770715e+03  2.36770155e+03  1.01e-05 3.14e-13  8.91e-09   192s
+  73   2.36770685e+03  2.36770267e+03  1.10e-05 1.15e-13  6.65e-09   193s
+  74   2.36770653e+03  2.36770401e+03  6.36e-06 3.56e-13  4.02e-09   194s
+  75   2.36770626e+03  2.36770460e+03  2.99e-06 3.27e-13  2.65e-09   196s
+  76   2.36770621e+03  2.36770505e+03  3.07e-06 1.84e-13  1.83e-09   197s
+  77   2.36770612e+03  2.36770538e+03  2.75e-06 1.84e-11  1.18e-09   198s
+  78   2.36770611e+03  2.36770544e+03  2.25e-06 1.17e-11  1.07e-09   199s
+  79   2.36770611e+03  2.36770544e+03  3.05e-06 1.11e-11  1.07e-09   200s
+  80   2.36770611e+03  2.36770580e+03  3.57e-06 1.30e-10  4.75e-10   201s
+  81   2.36770605e+03  2.36770590e+03  2.21e-06 4.85e-11  2.06e-10   202s
+  82   2.36770604e+03  2.36770593e+03  1.97e-06 2.35e-11  1.53e-10   203s
+  83   2.36770601e+03  2.36770594e+03  1.37e-06 4.69e-12  1.01e-10   204s
+  84   2.36770598e+03  2.36770594e+03  7.30e-07 1.44e-11  5.46e-11   205s
+  85   2.36770597e+03  2.36770594e+03  6.41e-07 1.38e-11  4.85e-11   206s
+  86   2.36770597e+03  2.36770594e+03  6.01e-07 1.32e-11  4.53e-11   207s
+  87   2.36770595e+03  2.36770594e+03  2.27e-07 4.17e-13  1.35e-11   208s
+
+Barrier solved model in 87 iterations and 208.03 seconds (394.90 work units)
+Optimal objective 2.36770595e+03
+
+
+Root crossover log...
+
+  173046 DPushes remaining with DInf 6.4619460e-03               208s
+       0 DPushes remaining with DInf 0.0000000e+00               208s
+
+    2249 PPushes remaining with PInf 9.6695313e-05               208s
+       0 PPushes remaining with PInf 0.0000000e+00               209s
+
+  Push phase complete: Pinf 0.0000000e+00, Dinf 1.2781748e-01    209s
+
+
+Root simplex log...
+
+Iteration    Objective       Primal Inf.    Dual Inf.      Time
+   13475    2.3677059e+03   0.000000e+00   1.278175e-01    209s
+   13586    2.3677059e+03   0.000000e+00   0.000000e+00    209s
+Crossover time: 0.68 seconds (1.17 work units)
+Concurrent spin time: 0.00s
+
+Solved with barrier
+   13586    2.3677059e+03   0.000000e+00   0.000000e+00    209s
+
+Root relaxation: objective 2.367706e+03, 13586 iterations, 114.48 seconds (266.87 work units)
+
+    Nodes    |    Current Node    |     Objective Bounds      |     Work
+ Expl Unexpl |  Obj  Depth IntInf | Incumbent    BestBd   Gap | It/Node Time
+
+     0     0 2367.70594    0   84 12975.6132 2367.70594  81.8%     -  213s
+H    0     0                    2607.5660606 2367.70594  9.20%     -  218s
+H    0     0                    2569.5761527 2367.70594  7.86%     -  218s
+H    0     0                    2525.8476952 2367.70594  6.26%     -  218s
+H    0     0                    2500.8725068 2367.70594  5.32%     -  219s
+H    0     0                    2499.7631753 2367.70594  5.28%     -  220s
+H    0     0                    2498.5700518 2367.70594  5.24%     -  220s
+H    0     0                    2490.2525557 2367.70594  4.92%     -  222s
+H    0     0                    2485.8968311 2367.70594  4.75%     -  224s
+     0     0 2391.07400    0   66 2485.89683 2391.07400  3.81%     -  235s
+     0     0 2391.07400    0   78 2485.89683 2391.07400  3.81%     -  266s
+     0     0 2391.07400    0   65 2485.89683 2391.07400  3.81%     -  280s
+H    0     0                    2485.8968308 2391.07400  3.81%     -  284s
+     0     0 2400.09179    0   73 2485.89683 2400.09179  3.45%     -  287s
+     0     0 2401.63139    0  135 2485.89683 2401.63139  3.39%     -  289s
+     0     0 2406.14207    0  134 2485.89683 2406.14207  3.21%     -  289s
+     0     0 2406.14207    0  134 2485.89683 2406.14207  3.21%     -  289s
+     0     0 2407.96166    0  170 2485.89683 2407.96166  3.14%     -  295s
+     0     0 2407.96166    0  136 2485.89683 2407.96166  3.14%     -  314s
+     0     0 2407.96166    0  146 2485.89683 2407.96166  3.14%     -  323s
+     0     0 2407.96166    0  141 2485.89683 2407.96166  3.14%     -  326s
+     0     0 2407.96166    0  139 2485.89683 2407.96166  3.14%     -  327s
+     0     0 2407.96166    0  125 2485.89683 2407.96166  3.14%     -  327s
+     0     0 2407.96166    0  123 2485.89683 2407.96166  3.14%     -  327s
+     0     0 2407.96166    0  130 2485.89683 2407.96166  3.14%     -  328s
+     0     0 2408.20695    0  157 2485.89683 2408.20695  3.13%     -  328s
+     0     0 2408.21409    0  166 2485.89683 2408.21409  3.12%     -  328s
+     0     0 2408.23035    0  160 2485.89683 2408.23035  3.12%     -  329s
+     0     0 2408.23516    0  158 2485.89683 2408.23516  3.12%     -  329s
+     0     0 2408.23516    0  158 2485.89683 2408.23516  3.12%     -  329s
+     0     0 2408.95011    0  127 2485.89683 2408.95011  3.10%     -  332s
+     0     0 2409.03692    0  124 2485.89683 2409.03692  3.09%     -  333s
+     0     0 2409.03816    0  125 2485.89683 2409.03816  3.09%     -  333s
+     0     0 2409.08156    0  118 2485.89683 2409.08156  3.09%     -  336s
+     0     0 2409.15506    0  100 2485.89683 2409.15506  3.09%     -  337s
+     0     0 2409.16178    0   95 2485.89683 2409.16178  3.09%     -  337s
+     0     0 2409.16178    0   95 2485.89683 2409.16178  3.09%     -  337s
+     0     0 2409.16178    0   96 2485.89683 2409.16178  3.09%     -  339s
+     0     0 2409.16178    0   96 2485.89683 2409.16178  3.09%     -  343s
+     0     0 2409.16178    0   96 2485.89683 2409.16178  3.09%     -  343s
+     0     0 2409.16178    0   91 2485.89683 2409.16178  3.09%     -  344s
+H    0     2                    2481.0703202 2409.20027  2.90%     -  352s
+     0     2 2409.20027    0   91 2481.07032 2409.20027  2.90%     -  352s
+     3     2 2409.37245    2  167 2481.07032 2409.36553  2.89%   468  355s
+H    5     4                    2481.0703199 2409.37329  2.89%   800  356s
+    15     8 2456.17624    7   47 2481.07032 2447.17725  1.37%  1615  360s
+    28    11 2447.33090    0   66 2481.07032 2447.33090  1.36%  1312  389s
+    30    12 2447.33090    0   63 2481.07032 2447.33090  1.36%  1224  400s
+    33    14 2447.33090    0  140 2481.07032 2447.33090  1.36%  1113  406s
+    38    18 2447.33090    0  148 2481.07032 2447.33090  1.36%   967  410s
+    49    25 2447.33090    0  171 2481.07032 2447.33090  1.36%   750  416s
+    54    28 2447.33090    0  140 2481.07032 2447.33090  1.36%   680  427s
+    55    29 2447.33090    0  140 2481.07032 2447.33090  1.36%   668  432s
+    60    29 2447.33090   12  179 2481.07032 2447.33090  1.36%  1360  435s
+    72    29 2463.72502   16   81 2481.07032 2447.69174  1.35%  1474  440s
+   108    27 2471.60554   21  178 2481.07032 2453.04971  1.13%  1313  445s
+   175    42     cutoff   26      2481.07032 2454.80581  1.06%  1075  450s
+   314    61 infeasible   32      2481.07032 2455.81433  1.02%   762  455s
+   479    92 2475.50026   46   79 2481.07032 2455.82509  1.02%   600  460s
+
+Cutting planes:
+  Gomory: 1
+  Implied bound: 8
+  MIR: 42
+  Flow cover: 156
+  RLT: 38
+  Relax-and-lift: 8
+  BQP: 29
+
+Explored 563 nodes (391939 simplex iterations) in 462.28 seconds (1095.67 work units)
+Thread count was 8 (of 192 available processors)
+
+Solution count 13: 2481.07 2481.07 2481.07 ... 12975.6
+
+Optimal solution found (tolerance 1.00e-02)
+Best objective 2.481070319915e+03, best bound 2.456323626988e+03, gap 0.9974%
+
+User-callback calls 75090, time in user-callback 0.09 sec
+SOLVER {"status": 2, "runtime": 462.2967698574066, "nodes": 563.0, "iterations": 391939.0, "objective": 0.0024810703199149094, "bound": 0.0024563236269882246, "gap": 0.009974200540810744, "sol_count": 13, "root": {"objective": 0.0023677060000000002, "iterations": 13586, "seconds": 114.48}, "root_method_lines": ["Deterministic concurrent LP optimizer: primal simplex, dual simplex, and barrier", "Showing barrier log only...", "Root barrier log...", "Barrier statistics:", "Root simplex log...", "Concurrent spin time: 0.00s"], "start_lines": [], "max_mem_gb": 7.815626608, "mem_gb": 1.986174192, "load_seconds": 9.728582859039307, "build_seconds": 61.381654262542725, "solve_seconds": 462.2970082759857, "size": {"variables": 235619, "binaries": 63580, "rows": 345282, "nonzeros": 19605338, "general_constraints": 0, "pairs_dag": 412, "d_vars": 272, "d_nonzeros": 503520, "group_vars": 536, "group_nonzeros": 1345389, "u_vars": 1093, "u_rows": 1424, "u_nonzeros": 197706, "cap_rows": 3296, "cap_nonzeros": 42696, "prefix_rows": 31, "prefix_nonzeros": 400, "interval_rows": 3256, "interval_nonzeros": 40856, "start_rows": 381, "start_nonzeros": 3350}}
+pool 13 -> 10 op-option assignments -> 9 signatures; post 7 s; peak RSS 7.24 GiB; T4 ok=True error={'E_000037_aa75ce0ac1': 2.1271000749458006e-16}; Spearman(MILP T, S1) over the 9 re-ranked plans = 0.8666666666666667
+
+incumbents found (runtime s, MILP T ms): [(94.8, 12.9756), (218.3, 2.6076), (218.7, 2.5696), (219.0, 2.5258), (219.8, 2.5009), (220.1, 2.4998), (220.4, 2.4986), (223.0, 2.4903), (224.5, 2.4859), (284.2, 2.4859), (352.3, 2.4811), (356.6, 2.4811), (389.1, 2.4811), (389.1, 2.4811), (462.3, 2.4811)]
+trace (runtime s, incumbent ms, bound ms, nodes): [(91.0, 1e+97, 0.2083, 0), (209.0, 12.9756, 2.3677, 0), (235.0, 2.4859, 2.3677, 0), (244.0, 2.4859, 2.3911, 0), (265.0, 2.4859, 2.3911, 0), (280.0, 2.4859, 2.3911, 0), (286.0, 2.4859, 2.3911, 0), (294.0, 2.4859, 2.4061, 0), (302.0, 2.4859, 2.408, 0), (314.0, 2.4859, 2.408, 0), (322.0, 2.4859, 2.408, 0), (327.0, 2.4859, 2.408, 0), (333.0, 2.4859, 2.409, 0), (340.0, 2.4859, 2.4092, 0), (351.0, 2.4859, 2.4092, 0), (357.0, 2.4811, 2.4094, 5), (362.0, 2.4811, 2.4472, 19), (389.0, 2.4811, 2.4473, 28), (398.0, 2.4811, 2.4473, 29), (403.0, 2.4811, 2.4473, 31), (408.0, 2.4811, 2.4473, 34), (413.0, 2.4811, 2.4473, 43), (419.0, 2.4811, 2.4473, 53), (428.0, 2.4811, 2.4473, 54), (433.0, 2.4811, 2.4473, 55), (438.0, 2.4811, 2.4473, 64), (444.0, 2.4811, 2.4526, 96), (449.0, 2.4811, 2.4548, 151), (455.0, 2.4811, 2.4558, 295), (460.0, 2.4811, 2.4558, 479)]
+
+| S1 rank | MILP T ms | S1 ms | MILP / S1 | signature | label | compute | merge | NCCL | CE | wait comm | wait devices | launches | weights GiB | peak GiB |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 2.490 | 3.090 | 0.806 | fd9cfa37a0 | outside | 2.465 | 0.000 | 0.000 | 0.853 | 0.619 | 0.006 | 13 | 0.010 | 0.24 |
+| 2 | 2.481 | 3.206 | 0.774 | 2ee187a023 | outside | 2.474 | 0.000 | 0.000 | 0.952 | 0.726 | 0.006 | 16 | 0.010 | 0.24 |
+| 3 | 2.501 | 3.270 | 0.765 | 63d0a2f7a1 | outside | 2.496 | 0.000 | 0.000 | 0.987 | 0.757 | 0.018 | 19 | 0.010 | 0.24 |
+| 4 | 2.499 | 3.276 | 0.763 | 6bbff82ef4 | outside | 2.493 | 0.000 | 0.000 | 1.023 | 0.765 | 0.018 | 18 | 0.010 | 0.24 |
+| 5 | 2.500 | 3.326 | 0.752 | 76b8faec7b | outside | 2.494 | 0.000 | 0.000 | 1.026 | 0.813 | 0.018 | 19 | 0.010 | 0.24 |
+| 6 | 2.608 | 3.501 | 0.745 | 59d728f8eb | outside | 2.507 | 0.000 | 0.000 | 1.014 | 0.969 | 0.025 | 21 | 0.010 | 0.24 |
+| 7 | 2.570 | 3.579 | 0.718 | 72e6209fde | outside | 2.492 | 0.000 | 0.000 | 1.088 | 1.083 | 0.005 | 21 | 0.010 | 0.28 |
+| 8 | 2.526 | 3.615 | 0.699 | f0621d771e | outside | 2.495 | 0.000 | 0.000 | 1.084 | 1.096 | 0.024 | 22 | 0.010 | 0.28 |
+| 9 | 12.976 | 25.320 | 0.512 | c832ee80b0 | outside | 6.330 | 0.726 | 0.000 | 8.720 | 15.879 | 2.385 | 257 | 0.010 | 1.61 |
+
+S1 winner (pool 5, MILP 2.490 ms, S1 3.090 ms, outside); params [['layer_input_layernorm_weight', [{'axis': 'e', 'n': 8, 'role': 'u', 'shift': (), 'zigzag': False}]], ['layer_self_attn_q_proj_weight', [{'axis': 'k_proj_weight00', 'n': 8, 'role': 'u', 'shift': (), 'zigzag': False}]], ['layer_self_attn_k_proj_weight', [{'axis': 'k_proj_weight00', 'n': 8, 'role': 'u', 'shift': (), 'zigzag': False}]], ['layer_self_attn_v_proj_weight', [{'axis': 'k_proj_weight00', 'n': 8, 'role': 'u', 'shift': (), 'zigzag': False}]], ['layer_self_attn_o_proj_weight', [{'axis': 'e', 'n': 8, 'role': 'u', 'shift': (), 'zigzag': False}]]]; choice []
+  elementwise0: [('s', 8, 'u', (), False)] merge consumer kernel group:elementwise0 routes ()
+  elementwise1: [('s', 8, 'u', (), False)] merge consumer kernel group:elementwise0 routes ()
+  rowwise2: [('s', 8, 'u', (), False)] merge consumer kernel group:elementwise0 routes ()
+  elementwise3: [('s', 8, 'u', (), False)] merge consumer kernel group:elementwise0 routes ()
+  elementwise4: [('s', 8, 'u', (), False)] merge consumer kernel group:elementwise0 routes ()
+  elementwise5: [('s', 8, 'u', (), False)] merge consumer kernel group:elementwise0 routes ()
+  elementwise6: [('s', 8, 'u', (), False)] merge consumer kernel group:elementwise0 routes ()
+  elementwise7: [('s', 8, 'u', (), False)] merge consumer kernel group:elementwise0 routes ()
+  elementwise8: [('s', 8, 'u', (), False)] merge consumer kernel group:elementwise0 routes ()
+  einsum9: [('s', 8, 'u', (), False), ('q_proj_weight001', 2, 't0', (), False)] merge consumer kernel own routes ()
+  einsum10: [('s', 8, 'u', (), False)] merge consumer kernel own routes ()
+  einsum11: [('s', 8, 'u', (), False)] merge consumer kernel own routes ()
+  elementwise12: [('s', 8, 'u', (), False)] merge consumer kernel group:elementwise12 routes ()
+  elementwise13: [('s', 8, 'u', (), False)] merge consumer kernel group:elementwise12 routes ()
+  elementwise14: [('s', 8, 'u', (), False)] merge consumer kernel group:elementwise12 routes ()
+  elementwise15: [('s', 8, 'u', (), False)] merge consumer kernel group:elementwise12 routes ()
+  elementwise16: [('s', 8, 'u', (), False)] merge consumer kernel group:elementwise12 routes ()
+  elementwise17: [('s', 8, 'u', (), False)] merge consumer kernel group:elementwise12 routes ()
+  elementwise18: [('s', 8, 'u', (), False)] merge consumer kernel group:elementwise12 routes ()
+  elementwise19: [('s', 8, 'u', (), False)] merge consumer kernel group:elementwise19 routes ()
+  elementwise20: [('s', 8, 'u', (), False)] merge consumer kernel group:elementwise19 routes ()
+  elementwise21: [('s', 8, 'u', (), False)] merge consumer kernel group:elementwise19 routes ()
+  elementwise22: [('s', 8, 'u', (), False)] merge consumer kernel group:elementwise19 routes ()
+  elementwise23: [('s', 8, 'u', (), False)] merge consumer kernel group:elementwise19 routes ()
+  elementwise24: [('s', 8, 'u', (), False)] merge consumer kernel group:elementwise19 routes ()
+  elementwise25: [('s', 8, 'u', (), False)] merge consumer kernel group:elementwise19 routes ()
+  attention26: [('k_proj_weight00', 2, 'u', (), False), ('s', 4, 'u', (), True)] merge consumer kernel own routes ()
+  einsum27: [('s', 8, 'u', (), False), ('e', 2, 't0', (), False)] merge consumer kernel own routes ()
+  elementwise28: [('s', 8, 'u', (), False), ('e', 2, 't0', (), False)] merge consumer kernel own routes ()
+
+attention pieces priced by the roofline (Blocks.fallback, the S1 re-rank): 0
+exit: 0

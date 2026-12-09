@@ -8,7 +8,8 @@ and the weight starts fixed by bounds; that fixed model solved (fusion, pairs, p
 feasible or not, its T, against S1 of the program at its best 1/N starts (b_baseline) and S1 of the program the
 mapped options stand for (FMILP.program() of the fixed solution, lowered and priced).  Bounds restored after each.
 Also the attention pieces those S1 prices took from the roofline (Blocks.fallback; exit 1 when any).
-usage: python -P d2_build.py PICKLE BASELINE_JSON OUT.json LIMIT  (README section 5 environment)"""
+usage: python -P d2_build.py PICKLE BASELINE_JSON OUT.json LIMIT [CASE]  (README section 5 environment; CASE default
+       C2)"""
 import json
 import sys
 import time
@@ -59,8 +60,8 @@ def map_family(fs, builders, f):
     return None, f"{f.op}: its option is not among the kept options and none dominates it"
 
 
-def main(path, baseline, out, limit):
-    cs = case("C2", "full")
+def main(path, baseline, out, limit, case_name="C2"):
+    cs = case(case_name, "full")
     m, tab = load("h100x8")
     t0 = time.time()
     fs = FSpace.load(path, cs, m, tab)
@@ -85,7 +86,7 @@ def main(path, baseline, out, limit):
         name = f"{label} {knobs}"
         ref = best.get((label, json.dumps(knobs, sort_keys=True)))
         if not ref or "best" not in ref:
-            rows.append(dict(program=name, mapped=False, why="no 1/N baseline (not applicable on C2 flat 8)"))
+            rows.append(dict(program=name, mapped=False, why=f"no 1/N baseline (not applicable on {case_name} flat 8)"))
             continue
         params = tuple((w, tuple(Digit(a, n, u) for (u, n), a in zip(MESH, axes))) for w, axes in ref["best"]["params"])
         prog, edges = fuse(cs, MESH, make(), m, tab, fs.blocks)
@@ -164,4 +165,4 @@ def _line(r):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2], sys.argv[3], float(sys.argv[4]))
+    main(sys.argv[1], sys.argv[2], sys.argv[3], float(sys.argv[4]), *sys.argv[5:6])

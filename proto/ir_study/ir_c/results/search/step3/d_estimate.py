@@ -1,5 +1,6 @@
 """Step 3 item D: the cost of the factored encoding (factored.py, 1/N weights, objective min T) over the full generated
-space of C2 flat 8, estimated from a random sample (h100x8 model values; one process, Gurobi 8 threads).
+space of a case (CASE, default C2) on the flat mesh of 8, estimated from a random sample (h100x8 model values;
+one process, Gurobi 8 threads).
   sizes (counted, not priced; factored.Builder.count without lowering): per op every skeleton instantiated for its keys:
     options before dominance, producer keys, need keys, one-sided plans; a chained output's key (its values' layout
     after the chain) needs its plan's lowering, so it is bounded: from above by its one-sided plans' count, from below
@@ -11,7 +12,7 @@ space of C2 flat 8, estimated from a random sample (h100x8 model values; one pro
   build: FMILP over the sample, timed, x the ratio of (options after dominance + pairs), the full options after
     dominance taken as the sample's kept fraction x the full count;
   rough solve: the sample's MILP solved (no pool, LIMIT seconds); its time is reported, not extrapolated.
-usage: python -P d_estimate.py OUT.json FRACTION SEED LIMIT  (README section 5 environment)"""
+usage: python -P d_estimate.py OUT.json FRACTION SEED LIMIT [CASE]  (README section 5 environment; CASE default C2)"""
 import json
 import random
 import sys
@@ -28,8 +29,8 @@ from proto.ir_study.ir_c.milp import US
 MESH = MESHES[0]
 
 
-def main(out, frac, seed, limit):
-    cs = case("C2", "full")
+def main(out, frac, seed, limit, case_name="C2"):
+    cs = case(case_name, "full")
     g = cs.g
     m, tab = load("h100x8")
     blocks = Blocks(cs, m, tab)
@@ -100,7 +101,7 @@ def main(out, frac, seed, limit):
                build_lower=t_build * (x_full + y_low) / max(x_s + y_s, 1), solve_sample=t_solve)
     est["total"] = est["count"] + est["options"] + est["pairs"] + est["build"] + t_solve
     est["total_lower"] = est["count"] + est["options"] + est["pairs_lower"] + est["build_lower"] + t_solve
-    res = dict(case="C2", mesh=MESH, fraction=frac, seed=seed, limit=limit,
+    res = dict(case=case_name, mesh=MESH, fraction=frac, seed=seed, limit=limit,
                totals=dict(skeletons=sum(r["skeletons"] for r in ops.values()),
                            options_before_dominance=sum(r["options"] for r in ops.values()),
                            options_after_dominance_est=x_full, pairs=y_full, pairs_lower=y_low,
@@ -123,4 +124,4 @@ def main(out, frac, seed, limit):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], float(sys.argv[2]), int(sys.argv[3]), float(sys.argv[4]))
+    main(sys.argv[1], float(sys.argv[2]), int(sys.argv[3]), float(sys.argv[4]), *sys.argv[5:6])

@@ -10,7 +10,8 @@ is skipped (counted).  A row whose S / F belongs to an op S1 runs inside a fused
 adjacent pairs with and without a data edge; their capacity rows F_b >= S_a + dur(a, d) + dur(b, d) + in(b, d)
 (unnamed: rebuilt from the model's dur and the data edges' compute-stream seconds; with no edge only on the code that
 still has them); `smono`; D4's `ceprefix` /
-`ceinterval`; D8's `ceprefixS` / `ceintervalS`; D9's `dagc` (1), `dagp` (2), `dagi` (3).  A row is violated when it
+`ceinterval`; D8's `ceprefixS` / `ceintervalS`; D9's `dagc` (1), `dagp` (2), `dagi` (3); D10's `dags` (3').  A row
+is violated when it
 misses by more than TOL us.  For every violated D9 row: the program, the row, by how much, and for (1) / (3) the ops of
 its window that start before S_u or end after F_v in S1; for the kept data-edge stream rows violated on unfused ops,
 the worst cases (program, row, us).
@@ -48,7 +49,7 @@ def _module(name):
 D8F = _module("d8_fixed")
 MESH = MESHES[0]
 TOL = 0.01
-CLASSES = ("stream", "smono", "ceprefix", "ceinterval", "ceprefixS", "ceintervalS", "dagc", "dagp", "dagi")
+CLASSES = ("stream", "smono", "ceprefix", "ceinterval", "ceprefixS", "ceintervalS", "dagc", "dagp", "dagi", "dags")
 
 
 def s1_times(rep, plan):
@@ -118,7 +119,7 @@ def evaluate(name, mi, sp, plan, rep, res, viol, kept=None):
     T1 = rep.makespan * US
     sw = least_switches(M)
     ops = list(sp.case.ops)
-    win = re.compile(r"^(dagc|dagi)\[(.*),(.*),(\d+)\]$")
+    win = re.compile(r"^(dagc|dagi)\[(.*),(.*),(\d+)\]$|^(dags)\[(.*),(.*)\]$")
 
     eps = edge_pairs(mi, sp)
 
@@ -158,7 +159,7 @@ def evaluate(name, mi, sp, plan, rep, res, viol, kept=None):
                 rec = dict(program=name, row=c.ConstrName, by=gap, fused=bool(touched & fused))
                 mt = win.match(c.ConstrName)
                 if mt:
-                    u, v = mt.group(2), mt.group(3)
+                    u, v = (mt.group(2), mt.group(3)) if mt.group(1) else (mt.group(6), mt.group(7))
                     omega = [o for o in ops if o in (u, v) or (u in mi.anc[o] and o in mi.anc[v])]
                     rec.update(S_u=S1.get(u), F_v=F1.get(v),
                                early=[(o, S1[o]) for o in omega if o in S1 and S1[o] < S1[u] - TOL],

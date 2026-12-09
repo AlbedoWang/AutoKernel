@@ -10,7 +10,8 @@ assignment, each lowered and deduped by signature (the best T per signature), th
 re-ranked, labeled by catalog family (search.label), MILP / S1 > 1 flagged; T4 (search.translate + common.check on the
 small instance) on the S1 winner, whose plan is listed per op.  Each row also carries its signature's short hash (sha1
 of the signature key) and the run the attention pieces S1 took from the roofline (Blocks.fallback; exit 1 when any).
-usage: python -P d4_solve.py PICKLE STARTS_JSON|none OUT_DIR LIMIT  (README section 5 environment)"""
+usage: python -P d4_solve.py PICKLE STARTS_JSON|none OUT_DIR LIMIT [CASE]  (README section 5 environment; CASE default
+       C2; the files are CASE_8_factored.json, CASE_8_factored_gurobi.log)"""
 import hashlib
 import json
 import os
@@ -36,9 +37,9 @@ MESH = MESHES[0]
 TOP = 20
 
 
-def main(path, starts_path, out_dir, limit):
+def main(path, starts_path, out_dir, limit, case_name="C2"):
     os.makedirs(out_dir, exist_ok=True)
-    cs = case("C2", "full")
+    cs = case(case_name, "full")
     m, tab = load("h100x8")
     t0 = time.time()
     fs = FSpace.load(path, cs, m, tab)
@@ -65,7 +66,7 @@ def main(path, starts_path, out_dir, limit):
         fused = {tuple(e) for e in st["f"]}
         for e, v in mi.f.items():
             v.Start = float(e in fused)
-    log = os.path.join(out_dir, "C2_8_factored_gurobi.log")
+    log = os.path.join(out_dir, f"{case_name}_8_factored_gurobi.log")
     M.Params.LogFile = log
     M.Params.MIPFocus = 1
     M.Params.PoolSearchMode = 0
@@ -141,14 +142,14 @@ def main(path, starts_path, out_dir, limit):
     small = case(cs.name, "small")
     M.Params.SolutionNumber = win["pool_index"]
     rep = check(small, lower(small, MESH, translate(mi.program(win["pool_index"]), cs, small)))
-    res = dict(case="C2", mesh=MESH, limit=limit, starts=len(names), spearman=rho, solver=solver, pool=M.SolCount,
+    res = dict(case=case_name, mesh=MESH, limit=limit, starts=len(names), spearman=rho, solver=solver, pool=M.SolCount,
                assignments=len(assignments),
                signatures=len(best), post_seconds=t_post,
                peak_rss_gib=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2**20, rows_=rows,
                roofline_pieces=sum(fs.blocks.fallback.values()),
                t4=dict(ok=rep.ok, violations={k: v[:3] for k, v in rep.violations.items()}, error=rep.error,
                        counts=rep.counts))
-    json.dump(res, open(os.path.join(out_dir, "C2_8_factored.json"), "w"), indent=1, default=str)
+    json.dump(res, open(os.path.join(out_dir, f"{case_name}_8_factored.json"), "w"), indent=1, default=str)
     print(f"pool {M.SolCount} -> {len(assignments)} op-option assignments -> {len(best)} signatures; post {t_post:.0f} "
           f"s; peak RSS {res['peak_rss_gib']:.2f} GiB; T4 ok={rep.ok} error={rep.error}; Spearman(MILP T, S1) over "
           f"the {len(priced)} re-ranked plans = {rho}")
@@ -205,4 +206,4 @@ def _attr(M, name):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2], sys.argv[3], float(sys.argv[4]))
+    main(sys.argv[1], sys.argv[2], sys.argv[3], float(sys.argv[4]), *sys.argv[5:6])

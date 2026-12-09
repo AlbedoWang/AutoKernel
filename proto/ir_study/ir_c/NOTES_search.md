@@ -3311,3 +3311,198 @@ them): m_d9_winner = the starts run's S1 #1, the same plan as d (S1 2.807 fused 
 = nostart2 #1 322f33a485 (3.229 / 3.229); o_d9_milp_optimum = the starts run's MILP optimum 137f9fcb0a (3.389 / 3.409).
 No searched plan beats d in S1; the C2 search with the DAG rows returns d (with the expert starts) or a plan S1 puts
 15% above it (without).
+
+## 18. D10: row (3'), the finer time class, the C2 confirmation search, C5 flat 8 (2026-12-09; `step3/d10/`)
+
+The coordinator's task: the user's row (3') and a finer fusion time class, checks 1-4 on C2 flat 8 (stop at the first
+failure; no C2 tuning after check 4 whatever it gives), then C5 flat 8 (expert baseline, attention coverage, sampled
+estimate, search).  Code = HEAD 4c3bb50 + the changes below (uncommitted; each `d10/<step>/version.txt` +
+`code.diff`); runs on pro6000 (`~/aksolve/ir-c-search/step3/`, Gurobi 13.0.3, Threads 8), chains in `d10/scripts/`.
+
+### 18.1 Changes
+
+- `milp.py` (Fix A, the user's (3')): `_whole_first_ce` returns, besides the per-W sums of row (2), the same u summed
+  per (producer op, whole-first reader set W) (`cs[<op>,k]`; the u of a weight start or case input -- no producer op
+  -- in none); `_dag_rows` adds for every u < v (u in Anc(v)) one row
+  `dags[u,v]: S_v - S_u >= sum of the (p, W) groups with p == u or u in Anc(p), W <= Anc(v) U {v}` - big * gate(u, v),
+  the u being row (2)'s (whole-first, the least over devices, switched by the reader's x; 0 new binaries).  (3) kept.
+- `factored.py:304` (Fix B, `tclass`): each time digit keyed also by `(n, role)` of the digits before it on its axis
+  in the family's digit list, so `[s 2 t0]` and `[s 8 u, s 2 t0]` are different classes; `prune` / `prune_quadratic`
+  group by it as before.
+- Run scripts parameterized by case (C2 the default, its behaviour unchanged): `d2_price.py`, `d2_build.py`,
+  `d4_solve.py` (output `<CASE>_8_factored.json` / `_gurobi.log`), `d_estimate.py`, `d2_identity.py`,
+  `b_baseline.py` (`-` for no section 10.3 column), `d6_plans.py` (the case from the solve JSON; `D_PLAN_JSON` `-`
+  skips the anchor comparison).  `d9_rows.py` checks the `dags` class too.
+- New: `d10_tclass.py` (time-class regression), `d10_dags.py` (T with and without the `dags` rows at fixed programs),
+  `d10_cover.py` (attention coverage of a case's full option space + the exact pair count).
+- After the runs, docstring only: the `milp.py` DAG-rows paragraph rewrapped (a line was over 120 columns), the
+  `d_estimate.py` / `d10_cover.py` docstrings.
+
+### 18.2 Check 1: (3') against the 66 S1 schedules -- 0 violations
+
+`d9_rows.py` (the `rows2` method of D9: S / F = S1's earliest start / latest end, gates at the programs' values, fused
+launches listed apart) on the D8 re-priced pickle with the D6 build / starts / nostart programs (`1_rows/rows.log`):
+
+| row class | rows evaluated | violated (> 0.01 us) | skipped (unused op) |
+|---|---|---|---|
+| dags | 1851 | 0 | 2733 |
+| dags [fused] | 9992 | 0 | 0 |
+| dagc / dagc [fused] | 73736 / 91696 | 0 / 0 | 29184 / 0 |
+| dagi / dagi [fused] | 23458 / 83408 | 0 / 0 | 25896 / 0 |
+| dagp / dagp [fused] | 479 / 718 | 0 / 0 | 144 / 0 |
+| stream (data edge) / [fused] | 4904 / 5200 | 1425 / 4576 | 0 |
+
+The kept data-edge stream rows are violated as in D9 (worst -3777.8 us, ring's einsum27 -> elementwise28); unchanged
+finding, not part of this task.
+
+### 18.3 Check 2: fresh C2 pricing, build, the 25 starts; Fix B
+
+Pricing (`2_price/price.log`, 16 processes, 301 s): 30,754 skeletons, 257,750 options, 62,830 after dominance, 113,099
+pairs, roofline pieces 0.  Option counts before / after Fix B: 257,750 / 62,830 in D9 step c and here, equal for every
+op (`price.json` ops compared): the dominance group key (`factored.py:445`) also holds the option's need / producer
+keys, which already differ between options whose preceding digits on an axis differ, so the finer class splits no
+group.  What it changes is the fusion encoding: tg variables 2,997 -> 5,071.
+
+Build (`2_price/build.log`): 235,619 variables (63,580 binary), 345,282 rows, 19,605,338 nonzeros (D9: 233,511 /
+338,645 / 19,591,586); the (3') rows: 381 rows, 3,350 nonzeros; build 62.2 s.  25 starts: all map (mercury's
+attention26 starts from the option dominating its own, as before), all status 2; heads_x_agkv / tp_x_sp have no 1/N
+baseline on the flat mesh (as before).
+
+Regression (`2_price/tclass.log`, `d10_tclass.py`): D9 no-start pool 12 mapped onto the new pickle --
+elementwise7 `[s 2 t0]` -> time class `(('s', 2, 't0', (), ()),)`, elementwise8 `[s 8 u, s 2 t0]` -> `(('s', 2, 't0',
+(), ((8, 'u'),)),)`.  With pool 12's x and weight starts fixed and f maximized alone: edge elementwise7 -> elementwise8
+largest f = 0.0 (the `tclass[e]` row f <= sum of its 153 tg terms, which is 0 at that x); elementwise6 ->
+elementwise7 (same digits, same class) largest f = 1.0.
+
+### 18.4 Check 3: step b
+
+- T3 (`3_b/t3.log`): 32 passed.
+- c_experts (sandbox, `3_b/c_experts.log`): no MILP / S1 > 1 (max 0.986 against S1 resolved, 0.973 against the
+  program's S1); against D9 only asynctp changes (chunks 2: 3.447 -> 3.484 ms, chunks 4: 3.464 -> 3.488).
+- Fixed programs on the new pickle (`3_b/fixed.log`, d8_fixed.py): ulysses 2650.3 us (S1 2806.9), o 2653.1 (S1 3147.8)
+  -- both as in D9; Spearman(MILP T, S1) 0.877 over 34 programs, 0.830 over 20 distinct S1 plans (D9 0.863 / 0.818,
+  D8 0.886 / 0.859); MILP / S1 > 1: none (max 0.984).  Against D9 only asynctp chunks 2 / 4 change (3446.0 -> 3482.7,
+  3462.4 -> 3487.3 us).
+- Does (3') bind (`3_b/dags.log`, `d10_dags.py`, each program solved with the rows and with every `dags` row's
+  right-hand side at -1e9)?  It raises T on 2 of 34 programs: asynctp chunks 2 +36.7 us, chunks 4 +25.0 us (tight row
+  `dags[einsum27,elementwise28]`).  At ulysses, o and the 9 pool programs it raises nothing (0.0 us; pool starts 5 / 6
+  have tight `dags` rows that do not change T).
+
+### 18.5 Check 4: the C2 flat 8 search, with and without the 25 starts (`4_search/`)
+
+Same parameters as D9 step c (TimeLimit 600, MIPFocus 1, MIPGap 0.01, Threads 8, PoolSearchMode 0, PoolSolutions 200);
+`d4_solve.py` on the D10 pickle (`d10/space_C2_8.pkl` on pro6000) with `2_price/build.json`'s starts / none, then
+`d6_plans.py` (D9's `c/b_baseline.json`, anchor d_ulysses.json).  Run alone on the box.
+
+| | D10 starts | D10 no starts | D9 starts | D9 no starts (nostart2) |
+|---|---|---|---|---|
+| T / bound, gap | 2.4751 / 2.4513, 0.96% | 2.4811 / 2.4563, 1.00% | 2.4742 / 2.4498, 0.99% | 2.4776 / 2.4530, 1.00% |
+| nodes, seconds | 99, 585.7 | 563, 462.3 | 27, 432.8 | 41, 365.7 |
+| pool -> assignments -> signatures | 16 -> 15 -> 15 | 13 -> 10 -> 9 | 15 -> 15 -> 13 | 13 -> 12 -> 11 |
+| S1 #1 | ulysses (cf4257abb0) 2.807 | fd9cfa37a0 (outside) 3.090 | ulysses 2.807 | 322f33a485 (outside) 3.229 |
+| best outside, S1 ms | 9ef680e504 3.222 | fd9cfa37a0 3.090 | 3.319 | 3.229 |
+| no-start #1 vs d (2.807) | | +10.1% | | +15.0% |
+| pool MILP / S1 | 0.638-0.944 (outside 0.638-0.772) | 0.512-0.806 | 0.533-0.944 | 0.630-0.774 |
+| Spearman(MILP T, S1) over the pool | -0.071 (15) | 0.867 (9) | -0.110 (13) | 0.173 (11) |
+
+The no-start pool's 0.867 includes a heuristic incumbent at MILP 12.976 / S1 25.320 ms (c832ee80b0, 257 launches);
+without it 0.810 over 8 (computed from `nostart/C2_8_factored.json`).  No pool solution failed to lower (D9 nostart2
+pool 12 did; the finer time class removes that fusion).  T4 ok in both runs; roofline pieces 0 everywhere.
+
+Plans (`4_search/plans/`; S1 fused / as written = unfused): m_d10_winner = the starts run's #1, the same program as d
+(2.807 / 3.027); n_d10_best_outside = the no-start #1 fd9cfa37a0 (3.090 / 3.109; compute 2.780, CE 0.853, wait comm
+0.323, 33 launches) -- attention26 heads 2 x s 4 zigzag (`[('k_proj_weight00', 2, 'u'), ('s', 4, 'u', 'zigzag')]`),
+einsum9 + `('q_proj_weight001', 2, 't0')`, einsum27 / elementwise28 + `('e', 2, 't0')`, every other op as d (D9's
+best outside also split elementwise19-25 heads 2 x s 4); o_d10_milp_optimum = the starts run's MILP optimum 6b5b594306
+(MILP 2.475; 3.703 / 3.868).  No searched plan beats d in S1.  Per the task, no further C2 tuning.
+
+### 18.6 C5 flat 8 (`d10/c5/`): case("C5", "full") = deepseek_v3_prefill "above" (the MLA attention block)
+
+**a. Expert baseline** (`c5/b_baseline.log`, `b_baseline.py c5/b_baseline.json - 8 C5`; the calibrated S1 of HEAD,
+872 plans lowered + priced in 37 s on 8 processes; roofline pieces 0).  26 catalog entries, 23 applicable (heads_x_agkv
+and tp_x_sp are 2-D programs; head_chunked_ulysses needs a second head axis, as in section 10).  Best 1/N placement
+each, fused; ms on the critical device:
+
+| expert | S1 ms | compute / merge / NCCL / CE / wait comm / wait devices / launches |
+|---|---|---|
+| cm_asynctp | 13.805 | 12.329 / 0.715 / 0.000 / 2.124 / 0.761 / 0.000 / 43 |
+| tpsp | 14.009 | 12.345 / 0.000 / 1.244 / 0.812 / 0.421 / 0.000 / 17 |
+| ulysses | 14.312 | 12.291 / 0.000 / 0.000 / 3.009 / 2.020 / 0.000 / 14 |
+| column_split | 15.458 | 12.643 / 0.000 / 1.244 / 1.929 / 1.571 / 0.000 / 17 |
+| aglatent zigzag | 16.560 | 15.572 / 0.000 / 0.000 / 1.814 / 0.989 / 0.000 / 16 |
+| ring zigzag | 16.884 | 14.173 / 1.941 / 0.000 / 8.030 / 0.770 / 0.000 / 28 |
+| agkv zigzag | 19.114 | 12.159 / 0.000 / 0.000 / 7.569 / 6.808 / 0.147 / 15 |
+| mercury | 19.651 | 7.865 / 0.000 / 0.000 / 3.575 / 2.399 / 9.388 / 14 |
+| ring_merged_qkv | 22.431 | 20.315 / 1.941 / 0.000 / 7.507 / 0.175 / 0.000 / 26 |
+| ring | 22.482 | 20.311 / 1.941 / 0.000 / 7.571 / 0.230 / 0.000 / 28 |
+| aglatent | 23.515 | 23.055 / 0.000 / 0.000 / 1.386 / 0.460 / 0.000 / 15 |
+| agkv | 26.224 | 19.642 / 0.000 / 0.000 / 7.571 / 6.582 / 0.000 / 14 |
+| split_kv | 58.906 | 20.698 / 1.311 / 0.000 / 12.779 / 28.783 / 8.114 / 15 |
+| tpsp[absorb] (3 variants) | 2016.458-2021.132 | compute 2014.8-2019.5 |
+| agkv[absorb] zigzag / ring[absorb] zigzag | 2832.731 / 2846.855 | compute 2831.9 |
+| mercury[absorb] | 4295.786 | compute 1431.7, wait devices 2858.3 |
+| agkv[absorb] (3 variants) / ring[absorb] | 5307.560-5321.679 | compute 5307.2-5311.6 |
+
+Section 10.3 (before calibration) had cm_asynctp 10.356 / ulysses 10.705 ms (fused) at the top -- the same three lead
+now (cm_asynctp, tpsp, ulysses) at 13.8-14.3 ms.  The absorbed forms are 140-380x the naive ones (section 10: 2-4x).
+Cause (`c5/diag/absorb_nodes.log`, `c5/diag/c5_absorb_nodes.py`): in tpsp[absorb] one launch of the absorbed
+attention `N_9d65473e956e3366` takes 2012.036 ms per device -- the measured row of
+`tables/h100/leaf_measured.jsonl` for its piece (`attention||True|32768x16x512:...|form:[[3, 4]]:None:softmax|impl:
+sdpa_math_parts`, 2,012,035.6 us; tpsp's naive attention53 9.523 ms).  The table measured the two-part-score
+(absorbed MLA) form only through the math path (`impl:sdpa_math_parts`, the 32768 x 32768 scores materialized), so S1
+prices every absorbed prefill form at that.  A table question, not changed here: whether a fused kernel for this form
+should be measured is the user's call.
+
+**b. Attention coverage (hard constraint)** (`c5/cover.log`, `d10_cover.py c5/cover.json C5 16`): the full C5 option
+space priced (FSpace, 16 processes, every op's options; 464 s): 51,899 skeletons, 933,867 options (198,599 after
+dominance), attention pieces priced by the roofline 0 (0 unique shapes) -- the full count, not a sample.  The pairs
+were not priced there; `d2_price.py` counts their pieces and exits 1 when any is a roofline price.  No H100 time needed.
+
+**c. Sampled cost estimate** (`c5/estimate/`): `d_estimate.py ... 0.02 0 60 C5` (2% of every op's skeletons, seed 0,
+one process: 1,046 skeletons, 17,631 options, 4,503 after dominance, 14,460 pairs priced in 120.2 + 167.0 s; sample
+MILP 35,815 variables, solved in 32.3 s), `d2_identity.py 16 C5` (the sample with procs 1 / 16: 288.1 / 33.9 s,
+speedup options 7.34, pairs 10.62; differences 0), D6's `total.py` on `c5/`: 42.4 ... 121.9 min -- the range is the
+pair count's bounds (chained producer keys between 545 and 49,859: pairs 55,317 ... 2,510,363).  Narrowed
+(`narrow.py`, `narrow.log`): `d10_cover.py` again with the exact pair count (`cover_pairs.log`: 348,327 pairs, 7,307
+producer keys, 2,015 need keys; options priced in 465 s on 16 processes, measured over the full space) -> pricing 857 s
+(options 465 measured; pairs 379 = 348,327 x 11.55 ms / 10.62 -- the same rule gave C2's 0.893 ms per pair, measured
+0.893 in `2_price`), each load + build 233 s (C5 sample seconds per option + pair x C2's measured / sample ratio 1.68),
+23 start solves 237 s (C2's 3.3 s mean x the size ratio 3.1), two 600 s solves, post 150 s, plans 30 s: 52.9 min,
+under 1 h, so run.  Not sampled: the start solves' and the builds' scaling (assumed linear in options + pairs).
+
+**d. The search -- stopped at the build** (`d10/scripts/chain_d10g.sh`; started alone on the box).
+
+- Pricing (`c5/price.log`, `d2_price.py ... 16 C5`): 51,899 skeletons, 933,867 options, 198,599 after dominance, 795
+  producer keys (6,512 chained), 2,015 need keys, 348,327 pairs; attention pieces priced by the roofline 0 over options
+  and pairs; 1,192 s (options 428.9, dominance 35.5, pairs 711.2, save 10.4; peak RSS 7.7 GiB main, pickle 497 MB at
+  `~/aksolve/ir-c-search/step3/d10/space_C5_8.pkl` on pro6000).  Against the narrowed estimate: options as measured,
+  pairs 711 s vs 379 (2.04 ms per pair vs the sample's 1.07: the 2% sample's pairs are cheaper than the full space's),
+  pricing 1,192 vs 857 s.
+- Build (`c5/build.log`, `d2_build.py`): fails in `FMILP` -> `milp.MILP._fusion` -> `_forest_sets` (milp.py:694-725):
+  `ValueError: forest rows over a 2-core part of 24 ops`.  The launch saving counts a spanning forest of the fused
+  edges (l <= f; rows sum of l inside S <= |S| - 1 for every vertex set S of a connected 2-core part of the fusion
+  candidate graph), enumerated by subsets and refused above 16 ops.  C5's candidate graph (`c5/diag/core.log`,
+  `c5/diag/c5_core.py`: the build stopped at that call): 64 candidate edges over 54 ops, 2-core 45 ops in four parts --
+  three of 7 ops / 7 edges (RMSNorm chains: elementwise0-6 + rowwise2 = copy, mul, sum, scale, addc, rsqrt, mul; and
+  the two of the same shape) and one of 24 ops / 34 edges: the two RoPE chains (elementwise34-40 on q's rotary part
+  E_000028, elementwise41-47 on k's E_000032; each mul cos, two slices, neg, concat, mul sin, add), the ops that
+  produce their inputs (elementwise20 / 21 slicing q, N_f3ac7fc419b0bed7 restrict) and that read their results: the
+  four attention forms of the G' alternatives (N_1705ab9181c38fe6, N_32bde52c5310b992, N_9d65473e956e3366,
+  N_ff0c413e3c8cba84) and elementwise48 / 50 / 52 (concat / restrict / concat).  2^24 subsets; nothing built, solved
+  or planned for C5 (`c5/STOPPED`; the ops' kinds: `c5/diag/ops.log`).  Not changed (a change of the MILP's
+  fusion encoding; the coordinator / user decide).  Options, none tried:
+  1. the forest polytope's extended formulation (Martin 1991): per part, for every root k and every candidate edge two
+     oriented continuous z (z_k,ij + z_k,ji = l_e; every vertex but k points to at most one neighbour, k to none) --
+     no new binaries, the same LP relaxation as the subset rows, |V| x 2|E| = 1,632 variables for the 24-op part;
+     to be checked on C2 (parts <= 16 ops) against the subset rows (same T at the fixed programs, same LP bound);
+  2. an orientation with potentials (MTZ): 2|E| arc binaries + |V| continuous, smaller, weaker relaxation;
+  3. the subset rows as lazy constraints in a callback (exact, small model; a change to the solve setup and the pool).
+
+### 18.7 Where D10 stands
+
+C2: checks 1-4 passed or ran (3' valid on 66 schedules; Fix B closes the pool-12 hole; step b as D9 except asynctp
++25 / +37 us; the search returns d with the starts and a plan 10.1% above d without -- D9 15.0%).  C5: a and b done
+(the experts on the calibrated S1; coverage 0 missing over the full option space; pairs also 0 roofline in d2_price);
+c under 1 h after narrowing (52.9 min; pricing then took 1,192 s, not 857); d stopped at the build: the fusion forest
+rows cannot be enumerated over C5's 24-op 2-core part.  Open for the coordinator / user: the forest encoding (18.6 d,
+three options); the absorbed-MLA leaf rows measured only through the math path (18.6 a).

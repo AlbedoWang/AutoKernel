@@ -1,0 +1,660 @@
+diff --git a/proto/ir_study/ir_c/factored.py b/proto/ir_study/ir_c/factored.py
+index bf561d2..0e7fab8 100644
+--- a/proto/ir_study/ir_c/factored.py
++++ b/proto/ir_study/ir_c/factored.py
+@@ -42,7 +42,8 @@ priced by S1.  The time structure is not crossed in y:
+     and the move it waits on, scheduled) / n, n the option's time extent on the output's axes (one slot's piece; the
+     pair's lag / n when its plan has no fold): rows per n, selected by the producer's x (no variable).  Its time
+     digits on the contract axes (a partial over time as well) are not priced (the pair's pieces are the untimed ones).
+-Fusion (f) needs both ends' options in one time class (the same time digits) besides a fusable layout pair
++Fusion (f) needs both ends' options in one time class (the same time digits, each over the same block: the digits
++before it on its axis) besides a fusable layout pair
+ (tg[e, k] = both ends in class k, linearized both ways; search mode forces f only on such pairs).
+ Timeline (FMILP): CP3c's op-level rows (linear, tight M, no indicators) with the pairs' lags (Pair.latest rule), the
+ producers' merge tails and the pipe credit; objective T (milp.py).
+@@ -87,7 +88,8 @@ class FOption:
+     tasks: tuple                # per device: tasks
+     fusable: bool               # contraction-free
+     loops: dict                 # tensor -> loop entries (tensor axis, extent, shifted): outputs, stream inputs
+-    tclass: tuple               # its time digits (fusion joins options of one time class)
++    tclass: tuple               # its time digits, each with the digits before it on its axis (the block it splits;
++                                # fusion joins options of one time class)
+     rep: dict                   # output class -> the untimed representative family its producer key is priced with
+     span: tuple                 # per device: seconds from its start to its last compute task's end alone
+     extra: dict                 # (engine, device) -> one-sided busy seconds beyond its compute (forwards, merges)
+@@ -299,7 +301,9 @@ class Builder:
+             out_loops[c] = frozenset((d.axis, d.n, bool(d.shift)) for _, d in timed(digits)
+                                      if d.axis in _out_axes(o, out))
+         tasks = tuple(sum(r is not None for r in rs) for rs in regs)
+-        tclass = tuple((d.axis, d.n, d.role, tuple(digits[j].axis for j in d.shift)) for _, d in timed(digits))
++        tclass = tuple((d.axis, d.n, d.role, tuple(digits[j].axis for j in d.shift),
++                        tuple((digits[k].n, digits[k].role) for k in range(i) if digits[k].axis == d.axis))
++                       for i, d in timed(digits))   # with the block it splits: the digits before it on its axis
+         need, in_loops = {}, {}
+         for t in ins:
+             back = {v: k for k, v in o.spec.get("rename", {}).get(t, {}).items()}
+diff --git a/proto/ir_study/ir_c/milp.py b/proto/ir_study/ir_c/milp.py
+index 435fafa..2ab7134 100644
+--- a/proto/ir_study/ir_c/milp.py
++++ b/proto/ir_study/ir_c/milp.py
+@@ -70,8 +70,11 @@ linear rows only (big-M with a tight M per edge, no indicator); search.py re-ran
+                 the groups whose producer is u or after u and whose readers are v or before v (pipeable edges
+                 included); per v (2) S_v >= the u (D8: per class, need class and producer op, switched by the
+                 reader's x, the least CE over devices) of the need classes whose whole-first readers are in Anc(v)
+-                U {v}.  An unused G' end (use = 0) relaxes its rows by 1e5 us + the sum of the ops' largest
+-                durations.  Valid for S1 read as every row reads it (S_o the earliest start over devices, F_o the
++                U {v}; for every u < v (3') S_v - S_u >= those u whose producer op is u or after u (a weight start or
++                case input never) and whose whole-first readers are in Anc(v) U {v} (2026-12-09, D10: the copies
++                start after the producer's first task, >= S_u, and end before a reader's start, <= S_v; one row, the
++                least over devices, as (2)).  An unused G' end (use = 0) relaxes its rows by 1e5 us + the sum of
++                the ops' largest durations.  Valid for S1 read as every row reads it (S_o the earliest start over devices, F_o the
+                 latest end): (1) and (3) hold when every op of B(u, v) and u end before F_v (v's last task needs
+                 them) and run on d's one stream / copy engine inside [S_u, F_v]; (2) when the whole-first readers'
+                 inputs into a device end before v's earliest start -- both checked against S1 schedules (D9,
+@@ -197,7 +200,8 @@ class MILP:
+                 m.addConstr(v == gp.LinExpr([c for c, _ in items], [x for _, x in items]))
+                 stats["group_vars"] += 1
+                 stats["group_nonzeros"] += len(items) + 1
+-        P = self._whole_first_ce(S, stats)
++        P, Q = self._whole_first_ce(S, stats)
++        stats.update(start_rows=0, start_nonzeros=0)
+         big = 1e5 + sum(self.maxdur(op) for op in ops)
+ 
+         def gate(*xs):
+@@ -212,6 +216,12 @@ class MILP:
+                 stats["prefix_nonzeros"] += len(sub) + 1
+             for u in sorted(anc[v], key=ops.index):
+                 stats["pairs_dag"] += 1
++                sub = [w for (p, W), w in Q.items() if (p == u or u in anc[p]) and W <= low]
++                if sub:
++                    m.addConstr(self.Sv[v] - self.Sv[u] >= gp.quicksum(sub) - big * gate(u, v),
++                                name=f"dags[{u},{v}]")
++                    stats["start_rows"] += 1
++                    stats["start_nonzeros"] += len(sub) + 2
+                 omega = {u, v} | {o for o in ops if u in anc[o] and o in anc[v]}
+                 cap_groups = [(kind, key, d) for (kind, key, d) in G
+                               if kind == "compute" and key[0] in omega and key[1] <= omega
+@@ -233,7 +243,8 @@ class MILP:
+         self.ce_stats = stats
+ 
+     def _whole_first_ce(self, S, stats):
+-        """W (the whole-first reader ops of a need class) -> the sum of the u of its transfers (module docstring)"""
++        """(W -> the sum of the u of the transfers whose whole-first reader ops are W, (producer op, W) -> the same over
++        the transfers from that op; module docstring)"""
+         m = self.m
+         whole, groups = {}, defaultdict(lambda: [[], 0.0])
+         for (t, i, j) in S.pairs:
+@@ -255,7 +266,7 @@ class MILP:
+                 if sec > 0:
+                     g[0] += [(sec * k, v) for k, v in _lin(weight)]
+                     g[1] = max(g[1], sec)
+-        sums = defaultdict(list)
++        sums, by_producer = defaultdict(list), defaultdict(list)
+         for (t, j, p), (terms, cap) in groups.items():
+             if not terms:
+                 continue
+@@ -267,11 +278,16 @@ class MILP:
+                 stats["u_rows"] += 1
+                 stats["u_nonzeros"] += len(terms) + len(xs) + 1
+             sums[frozenset(whole[t, j])].append(u)
+-        P = {}
++            if p is not None:
++                by_producer[p, frozenset(whole[t, j])].append(u)
++        P, Q = {}, {}
+         for W, us in sums.items():
+             v = P[W] = m.addVar(name=f"cs[{len(P)}]")
+             m.addConstr(v == gp.quicksum(us))
+-        return P
++        for key, us in by_producer.items():
++            v = Q[key] = m.addVar(name=f"cs[{key[0]},{len(Q)}]")
++            m.addConstr(v == gp.quicksum(us))
++        return P, Q
+ 
+     def _whole_first(self, t, c, r):
+         """reader option r of op c needs all of its t boxes at its first task: one task per device"""
+diff --git a/proto/ir_study/ir_c/results/search/step3/b_baseline.py b/proto/ir_study/ir_c/results/search/step3/b_baseline.py
+index a08e521..5df0a07 100644
+--- a/proto/ir_study/ir_c/results/search/step3/b_baseline.py
++++ b/proto/ir_study/ir_c/results/search/step3/b_baseline.py
+@@ -5,7 +5,8 @@ the weights it reads (model weights read by its computed ops, and the resident w
+ params, lowered and priced by S1; per program the best combination by S1, next to the section 10.3 value (fused,
+ weights as the program placed them: where read, or FSDP's hidden-axis shards).  Also the attention pieces the S1
+ prices took from the roofline (Blocks.fallback, summed over the worker processes; exit 1 when any).
+-usage: python -P b_baseline.py OUT.json CP3B_CP2_FUSED_C2_8.json [PROCESSES]  (README section 5 environment)"""
++usage: python -P b_baseline.py OUT.json CP3B_CP2_FUSED_C2_8.json|- [PROCESSES [CASE]]  (README section 5 environment;
++       CASE default C2; - : no section 10.3 column)"""
+ import itertools
+ import json
+ import sys
+@@ -24,11 +25,12 @@ from proto.ir_study.ir_c.milp import fuse
+ 
+ MESH = MESHES[0]
+ _ENV = {}
++CASE = ["C2"]                    # the case name (set before the pool forks)
+ 
+ 
+ def env():
+     if not _ENV:
+-        cs = case("C2", "full")
++        cs = case(CASE[0], "full")
+         m, tab = load("h100x8")
+         _ENV.update(cs=cs, m=m, tab=tab, blocks=Blocks(cs, m, tab))
+     return _ENV
+@@ -62,10 +64,12 @@ def task(args):
+                     roofline=sum(e["blocks"].fallback.values()) - seen)
+ 
+ 
+-def main(out, ref_path, procs=8):
++def main(out, ref_path, procs=8, case_name="C2"):
++    CASE[0] = case_name
+     e = env()
+     cs = e["cs"]
+-    ref = {(r["program"], json.dumps(r["knobs"], sort_keys=True)): r for r in json.load(open(ref_path))["rows"]}
++    ref = {(r["program"], json.dumps(r["knobs"], sort_keys=True)): r
++           for r in (json.load(open(ref_path))["rows"] if ref_path != "-" else [])}
+     jobs, progs = [], []
+     for label, knobs, make in E.programs(cs, MESH):
+         try:
+@@ -112,7 +116,7 @@ def main(out, ref_path, procs=8):
+                      f"| {p['program']} | {p['knobs'] or '-'} | {len(p['weights'])} | {p['combos']} | "
+                      f"{best['makespan'] * 1e3:.3f} | {place} | n/a | |")
+     roofline = sum(r.get("roofline", 0) for r in res.values()) + sum(e["blocks"].fallback.values())
+-    json.dump(dict(case="C2", mesh=MESH, jobs=len(jobs), wall_seconds=wall, processes=procs, programs=progs,
++    json.dump(dict(case=case_name, mesh=MESH, jobs=len(jobs), wall_seconds=wall, processes=procs, programs=progs,
+                    roofline_pieces=roofline), open(out, "w"), indent=1, default=str)
+     print(f"{len(jobs)} lowered + priced plans in {wall:.0f} s on {procs} processes\n")
+     print("\n".join(lines))
+@@ -123,4 +127,4 @@ def main(out, ref_path, procs=8):
+ 
+ 
+ if __name__ == "__main__":
+-    main(sys.argv[1], sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else 8)
++    main(sys.argv[1], sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else 8, *sys.argv[4:5])
+diff --git a/proto/ir_study/ir_c/results/search/step3/d2_build.py b/proto/ir_study/ir_c/results/search/step3/d2_build.py
+index e31e6b2..e091060 100644
+--- a/proto/ir_study/ir_c/results/search/step3/d2_build.py
++++ b/proto/ir_study/ir_c/results/search/step3/d2_build.py
+@@ -8,7 +8,8 @@ and the weight starts fixed by bounds; that fixed model solved (fusion, pairs, p
+ feasible or not, its T, against S1 of the program at its best 1/N starts (b_baseline) and S1 of the program the
+ mapped options stand for (FMILP.program() of the fixed solution, lowered and priced).  Bounds restored after each.
+ Also the attention pieces those S1 prices took from the roofline (Blocks.fallback; exit 1 when any).
+-usage: python -P d2_build.py PICKLE BASELINE_JSON OUT.json LIMIT  (README section 5 environment)"""
++usage: python -P d2_build.py PICKLE BASELINE_JSON OUT.json LIMIT [CASE]  (README section 5 environment; CASE default
++       C2)"""
+ import json
+ import sys
+ import time
+@@ -59,8 +60,8 @@ def map_family(fs, builders, f):
+     return None, f"{f.op}: its option is not among the kept options and none dominates it"
+ 
+ 
+-def main(path, baseline, out, limit):
+-    cs = case("C2", "full")
++def main(path, baseline, out, limit, case_name="C2"):
++    cs = case(case_name, "full")
+     m, tab = load("h100x8")
+     t0 = time.time()
+     fs = FSpace.load(path, cs, m, tab)
+@@ -85,7 +86,7 @@ def main(path, baseline, out, limit):
+         name = f"{label} {knobs}"
+         ref = best.get((label, json.dumps(knobs, sort_keys=True)))
+         if not ref or "best" not in ref:
+-            rows.append(dict(program=name, mapped=False, why="no 1/N baseline (not applicable on C2 flat 8)"))
++            rows.append(dict(program=name, mapped=False, why=f"no 1/N baseline (not applicable on {case_name} flat 8)"))
+             continue
+         params = tuple((w, tuple(Digit(a, n, u) for (u, n), a in zip(MESH, axes))) for w, axes in ref["best"]["params"])
+         prog, edges = fuse(cs, MESH, make(), m, tab, fs.blocks)
+@@ -164,4 +165,4 @@ def _line(r):
+ 
+ 
+ if __name__ == "__main__":
+-    main(sys.argv[1], sys.argv[2], sys.argv[3], float(sys.argv[4]))
++    main(sys.argv[1], sys.argv[2], sys.argv[3], float(sys.argv[4]), *sys.argv[5:6])
+diff --git a/proto/ir_study/ir_c/results/search/step3/d2_identity.py b/proto/ir_study/ir_c/results/search/step3/d2_identity.py
+index 8dfc5e8..95c653c 100644
+--- a/proto/ir_study/ir_c/results/search/step3/d2_identity.py
++++ b/proto/ir_study/ir_c/results/search/step3/d2_identity.py
+@@ -4,7 +4,7 @@ options before and after dominance (family, per slot compute, keys, reads, write
+ representative's family, span, one-sided busy, merge tails, slot-tail classes) and every pair (transfer busy, chain
+ passing, lags, latest devices, smallest merge step), with ==.  Also the skyline dominance (factored.prune) against the
+ pairwise definition (factored.prune_quadratic) on the same options: the same kept set.
+-usage: python -P d2_identity.py PROCS  (README section 5 environment)"""
++usage: python -P d2_identity.py PROCS [CASE]  (README section 5 environment; CASE default C2)"""
+ import random
+ import sys
+ import time
+@@ -26,8 +26,8 @@ def same_option(a, b):
+     return bad
+ 
+ 
+-def main(procs):
+-    cs = case("C2", "full")
++def main(procs, case_name="C2"):
++    cs = case(case_name, "full")
+     m, tab = load("h100x8")
+     spaces = {}
+     for n in (1, procs):
+@@ -64,4 +64,4 @@ def main(procs):
+ 
+ 
+ if __name__ == "__main__":
+-    main(int(sys.argv[1]))
++    main(int(sys.argv[1]), *sys.argv[2:3])
+diff --git a/proto/ir_study/ir_c/results/search/step3/d2_price.py b/proto/ir_study/ir_c/results/search/step3/d2_price.py
+index 7d2d0b7..55e7367 100644
+--- a/proto/ir_study/ir_c/results/search/step3/d2_price.py
++++ b/proto/ir_study/ir_c/results/search/step3/d2_price.py
+@@ -5,7 +5,7 @@ starts and the case input; chained value layouts -- need keys and pairs), the wa
+ options, dominance, pairs, save), the peak resident memory (this process; the largest worker) and the attention pieces
+ priced by the roofline over everything priced (Blocks.fallback, the workers' included; exit 1 when any).
+ 
+-usage: python -P d2_price.py OUT.json PICKLE PROCS  (README section 5 environment)"""
++usage: python -P d2_price.py OUT.json PICKLE PROCS [CASE]  (README section 5 environment; CASE default C2)"""
+ import json
+ import os
+ from collections import Counter
+@@ -20,8 +20,8 @@ from proto.ir_study.ir_c.factored import MERGED, FSpace
+ MESH = MESHES[0]
+ 
+ 
+-def main(out, path, procs):
+-    cs = case("C2", "full")
++def main(out, path, procs, case_name="C2"):
++    cs = case(case_name, "full")
+     m, tab = load("h100x8")
+     t0 = time.time()
+     fs = FSpace(cs, MESH, m, tab, procs=procs)
+@@ -40,7 +40,7 @@ def main(out, path, procs):
+                           pairs=per[t])
+     self_kb = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+     child_kb = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
+-    res = dict(case="C2", mesh=MESH, procs=procs, pickle=path, pickle_bytes=os.path.getsize(path),
++    res = dict(case=case_name, mesh=MESH, procs=procs, pickle=path, pickle_bytes=os.path.getsize(path),
+                phases=dict(fs.phase, save=t_save, total=t_space + t_save),
+                roofline_pieces=sum(fallback.values()), roofline_keys={str(k): v for k, v in fallback.items()},
+                peak_rss_gib=dict(main=self_kb / 2**20, largest_worker=child_kb / 2**20),
+@@ -68,4 +68,4 @@ def main(out, path, procs):
+ 
+ 
+ if __name__ == "__main__":
+-    main(sys.argv[1], sys.argv[2], int(sys.argv[3]))
++    main(sys.argv[1], sys.argv[2], int(sys.argv[3]), *sys.argv[4:5])
+diff --git a/proto/ir_study/ir_c/results/search/step3/d4_solve.py b/proto/ir_study/ir_c/results/search/step3/d4_solve.py
+index b30036a..7a5afdb 100644
+--- a/proto/ir_study/ir_c/results/search/step3/d4_solve.py
++++ b/proto/ir_study/ir_c/results/search/step3/d4_solve.py
+@@ -10,7 +10,8 @@ assignment, each lowered and deduped by signature (the best T per signature), th
+ re-ranked, labeled by catalog family (search.label), MILP / S1 > 1 flagged; T4 (search.translate + common.check on the
+ small instance) on the S1 winner, whose plan is listed per op.  Each row also carries its signature's short hash (sha1
+ of the signature key) and the run the attention pieces S1 took from the roofline (Blocks.fallback; exit 1 when any).
+-usage: python -P d4_solve.py PICKLE STARTS_JSON|none OUT_DIR LIMIT  (README section 5 environment)"""
++usage: python -P d4_solve.py PICKLE STARTS_JSON|none OUT_DIR LIMIT [CASE]  (README section 5 environment; CASE default
++       C2; the files are CASE_8_factored.json, CASE_8_factored_gurobi.log)"""
+ import hashlib
+ import json
+ import os
+@@ -36,9 +37,9 @@ MESH = MESHES[0]
+ TOP = 20
+ 
+ 
+-def main(path, starts_path, out_dir, limit):
++def main(path, starts_path, out_dir, limit, case_name="C2"):
+     os.makedirs(out_dir, exist_ok=True)
+-    cs = case("C2", "full")
++    cs = case(case_name, "full")
+     m, tab = load("h100x8")
+     t0 = time.time()
+     fs = FSpace.load(path, cs, m, tab)
+@@ -65,7 +66,7 @@ def main(path, starts_path, out_dir, limit):
+         fused = {tuple(e) for e in st["f"]}
+         for e, v in mi.f.items():
+             v.Start = float(e in fused)
+-    log = os.path.join(out_dir, "C2_8_factored_gurobi.log")
++    log = os.path.join(out_dir, f"{case_name}_8_factored_gurobi.log")
+     M.Params.LogFile = log
+     M.Params.MIPFocus = 1
+     M.Params.PoolSearchMode = 0
+@@ -141,14 +142,14 @@ def main(path, starts_path, out_dir, limit):
+     small = case(cs.name, "small")
+     M.Params.SolutionNumber = win["pool_index"]
+     rep = check(small, lower(small, MESH, translate(mi.program(win["pool_index"]), cs, small)))
+-    res = dict(case="C2", mesh=MESH, limit=limit, starts=len(names), spearman=rho, solver=solver, pool=M.SolCount,
++    res = dict(case=case_name, mesh=MESH, limit=limit, starts=len(names), spearman=rho, solver=solver, pool=M.SolCount,
+                assignments=len(assignments),
+                signatures=len(best), post_seconds=t_post,
+                peak_rss_gib=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2**20, rows_=rows,
+                roofline_pieces=sum(fs.blocks.fallback.values()),
+                t4=dict(ok=rep.ok, violations={k: v[:3] for k, v in rep.violations.items()}, error=rep.error,
+                        counts=rep.counts))
+-    json.dump(res, open(os.path.join(out_dir, "C2_8_factored.json"), "w"), indent=1, default=str)
++    json.dump(res, open(os.path.join(out_dir, f"{case_name}_8_factored.json"), "w"), indent=1, default=str)
+     print(f"pool {M.SolCount} -> {len(assignments)} op-option assignments -> {len(best)} signatures; post {t_post:.0f} "
+           f"s; peak RSS {res['peak_rss_gib']:.2f} GiB; T4 ok={rep.ok} error={rep.error}; Spearman(MILP T, S1) over "
+           f"the {len(priced)} re-ranked plans = {rho}")
+@@ -205,4 +206,4 @@ def _attr(M, name):
+ 
+ 
+ if __name__ == "__main__":
+-    main(sys.argv[1], sys.argv[2], sys.argv[3], float(sys.argv[4]))
++    main(sys.argv[1], sys.argv[2], sys.argv[3], float(sys.argv[4]), *sys.argv[5:6])
+diff --git a/proto/ir_study/ir_c/results/search/step3/d6_plans.py b/proto/ir_study/ir_c/results/search/step3/d6_plans.py
+index f621b0b..1417c7b 100644
+--- a/proto/ir_study/ir_c/results/search/step3/d6_plans.py
++++ b/proto/ir_study/ir_c/results/search/step3/d6_plans.py
+@@ -12,7 +12,8 @@ by S1) and b_baseline.json (the 25 experts: fused, best 1/N placement), all pric
+     weight starts);
+   - the anchor's d (its plan JSON as timed) priced by the same code, the reference those plans are timed against.
+ Attention pieces priced by the roofline over everything priced here (Blocks.fallback; exit 1 when any).
+-usage: python -P d6_plans.py OUT_DIR BASELINE_JSON D_PLAN_JSON SOLVE_JSON ...  (README section 5 environment)"""
++usage: python -P d6_plans.py OUT_DIR BASELINE_JSON D_PLAN_JSON|- SOLVE_JSON ...  (README section 5 environment; the case
++       is the solve JSON's; - : no anchor plan to compare with, as on C5)"""
+ import json
+ import os
+ import re
+@@ -42,7 +43,7 @@ def parts(r):
+ 
+ def main(out_dir, baseline, d_path, solves):
+     os.makedirs(out_dir, exist_ok=True)
+-    cs = case("C2", "full")
++    cs = case(json.load(open(solves[0])).get("case", "C2"), "full")
+     m, tab = load("h100x8")
+     blocks = Blocks(cs, m, tab)
+     best = {(p["program"], json.dumps(p["knobs"], sort_keys=True)): p for p in json.load(open(baseline))["programs"]}
+@@ -74,8 +75,8 @@ def main(out_dir, baseline, d_path, solves):
+     rows.sort(key=lambda x: x["s1"])
+     top = rows[0]
+     other = next((x for x in rows if not x["is_expert"]), None)
+-    plan_d, s1_d, rec_d = load_plan(d_path)
+-    rd = price(cs, plan_d, m, tab, blocks)
++    plan_d, rec_d = (load_plan(d_path)[0::2] if d_path != "-" else (None, None))
++    rd = price(cs, plan_d, m, tab, blocks) if plan_d is not None else None
+     best_expert = min(experts.items(), key=lambda kv: kv[1]["s1"])
+     written = []
+     optimum = min(rows, key=lambda x: (x["milp"], x["s1"]))
+@@ -101,13 +102,15 @@ def main(out_dir, baseline, d_path, solves):
+         written.append(dict(label=lab, name=name, path=p, run=x["run"], rank=x["rank"], s1_fused=x["s1"],
+                             s1_unfused=r.makespan, parts_unfused=parts(r), milp=x["milp"], label_catalog=x["label"],
+                             expert=x["expert"], signature=x["signature"],
+-                            diff_vs_d=diff(rec["program"], rec_d["program"]),
++                            diff_vs_d=diff(rec["program"], rec_d["program"]) if rec_d else None,
+                             same_plan_as_d=all(_json(rec["plan"][k]) == _json(rec_d["plan"][k])
+-                                               for k in ("tasks", "inputs", "outputs", "choice", "mesh"))))
++                                               for k in ("tasks", "inputs", "outputs", "choice", "mesh"))
++                            if rec_d else None))
+     fallback = sum(blocks.fallback.values())
+     res = dict(experts={n: dict(s1=e["s1"], parts=e["parts"]) for n, e in experts.items()},
+                rows=[{k: v for k, v in x.items() if k != "prog"} for x in rows], written=written,
+-               d=dict(path=d_path, s1=rd.makespan, parts=parts(rd), s1_recorded=rec_d["s1"]["makespan"]),
++               d=dict(path=d_path, s1=rd.makespan, parts=parts(rd), s1_recorded=rec_d["s1"]["makespan"]) if rd
++               else None,
+                best_expert=dict(name=best_expert[0], s1=best_expert[1]["s1"]),
+                winner_beats_best_expert=top["s1"] < best_expert[1]["s1"], roofline_pieces=fallback)
+     json.dump(res, open(os.path.join(out_dir, "d6_plans.json"), "w"), indent=1, default=str)
+@@ -123,11 +126,12 @@ def main(out_dir, baseline, d_path, solves):
+         whose = ", ".join(x["expert"]) or ("catalog" if x["is_expert"] else "-")
+         print(f"| {x['run']} | {x['rank']} | {x['s1'] * 1e3:.3f} | {x['s1_solve'] * 1e3:.3f} | {x['milp'] * 1e3:.3f} | "
+               f"{x['label']} | {x['signature']} | {whose} |")
+-    q = parts(rd)
+-    print(f"\nd (anchor plan JSON as timed, unfused): S1 {rd.makespan * 1e3:.3f} ms (recorded in the JSON "
+-          f"{rec_d['s1']['makespan'] * 1e3:.3f}); compute {q['compute']:.3f}, merge {q['merge']:.3f}, NCCL "
+-          f"{q['nccl']:.3f}, CE {q['ce']:.3f}, wait comm {q['wait_comm']:.3f}, wait dev {q['wait_devices']:.3f}, "
+-          f"launches {q['kernels']}")
++    if rd is not None:
++        q = parts(rd)
++        print(f"\nd (anchor plan JSON as timed, unfused): S1 {rd.makespan * 1e3:.3f} ms (recorded in the JSON "
++              f"{rec_d['s1']['makespan'] * 1e3:.3f}); compute {q['compute']:.3f}, merge {q['merge']:.3f}, NCCL "
++              f"{q['nccl']:.3f}, CE {q['ce']:.3f}, wait comm {q['wait_comm']:.3f}, wait dev {q['wait_devices']:.3f}, "
++              f"launches {q['kernels']}")
+     print(f"best expert in S1: {best_expert[0]} {best_expert[1]['s1'] * 1e3:.3f} ms; #1 {top['run']} rank "
+           f"{top['rank']} S1 {top['s1'] * 1e3:.3f} ms beats it: {res['winner_beats_best_expert']}")
+     for w in written:
+@@ -140,7 +144,7 @@ def main(out_dir, baseline, d_path, solves):
+               f"as written (unfused) {w['s1_unfused'] * 1e3:.3f} ms: compute {q['compute']:.3f}, merge "
+               f"{q['merge']:.3f}, NCCL {q['nccl']:.3f}, CE {q['ce']:.3f}, wait comm {q['wait_comm']:.3f}, wait dev "
+               f"{q['wait_devices']:.3f}, launches {q['kernels']}; the same plan as d: {w['same_plan_as_d']}")
+-        for line in w["diff_vs_d"] or ["  no difference from d's program"]:
++        for line in (w["diff_vs_d"] or ["  no difference from d's program"]) if w["diff_vs_d"] is not None else []:
+             print(f"    {line}")
+     if other is None:
+         print("no re-ranked row outside the expert families")
+diff --git a/proto/ir_study/ir_c/results/search/step3/d9_rows.py b/proto/ir_study/ir_c/results/search/step3/d9_rows.py
+index 57361f9..b7ecd32 100644
+--- a/proto/ir_study/ir_c/results/search/step3/d9_rows.py
++++ b/proto/ir_study/ir_c/results/search/step3/d9_rows.py
+@@ -10,7 +10,8 @@ is skipped (counted).  A row whose S / F belongs to an op S1 runs inside a fused
+ adjacent pairs with and without a data edge; their capacity rows F_b >= S_a + dur(a, d) + dur(b, d) + in(b, d)
+ (unnamed: rebuilt from the model's dur and the data edges' compute-stream seconds; with no edge only on the code that
+ still has them); `smono`; D4's `ceprefix` /
+-`ceinterval`; D8's `ceprefixS` / `ceintervalS`; D9's `dagc` (1), `dagp` (2), `dagi` (3).  A row is violated when it
++`ceinterval`; D8's `ceprefixS` / `ceintervalS`; D9's `dagc` (1), `dagp` (2), `dagi` (3); D10's `dags` (3').  A row
++is violated when it
+ misses by more than TOL us.  For every violated D9 row: the program, the row, by how much, and for (1) / (3) the ops of
+ its window that start before S_u or end after F_v in S1; for the kept data-edge stream rows violated on unfused ops,
+ the worst cases (program, row, us).
+@@ -48,7 +49,7 @@ def _module(name):
+ D8F = _module("d8_fixed")
+ MESH = MESHES[0]
+ TOL = 0.01
+-CLASSES = ("stream", "smono", "ceprefix", "ceinterval", "ceprefixS", "ceintervalS", "dagc", "dagp", "dagi")
++CLASSES = ("stream", "smono", "ceprefix", "ceinterval", "ceprefixS", "ceintervalS", "dagc", "dagp", "dagi", "dags")
+ 
+ 
+ def s1_times(rep, plan):
+@@ -118,7 +119,7 @@ def evaluate(name, mi, sp, plan, rep, res, viol, kept=None):
+     T1 = rep.makespan * US
+     sw = least_switches(M)
+     ops = list(sp.case.ops)
+-    win = re.compile(r"^(dagc|dagi)\[(.*),(.*),(\d+)\]$")
++    win = re.compile(r"^(dagc|dagi)\[(.*),(.*),(\d+)\]$|^(dags)\[(.*),(.*)\]$")
+ 
+     eps = edge_pairs(mi, sp)
+ 
+@@ -158,7 +159,7 @@ def evaluate(name, mi, sp, plan, rep, res, viol, kept=None):
+                 rec = dict(program=name, row=c.ConstrName, by=gap, fused=bool(touched & fused))
+                 mt = win.match(c.ConstrName)
+                 if mt:
+-                    u, v = mt.group(2), mt.group(3)
++                    u, v = (mt.group(2), mt.group(3)) if mt.group(1) else (mt.group(6), mt.group(7))
+                     omega = [o for o in ops if o in (u, v) or (u in mi.anc[o] and o in mi.anc[v])]
+                     rec.update(S_u=S1.get(u), F_v=F1.get(v),
+                                early=[(o, S1[o]) for o in omega if o in S1 and S1[o] < S1[u] - TOL],
+diff --git a/proto/ir_study/ir_c/results/search/step3/d_estimate.py b/proto/ir_study/ir_c/results/search/step3/d_estimate.py
+index 6eb31b4..12ef795 100644
+--- a/proto/ir_study/ir_c/results/search/step3/d_estimate.py
++++ b/proto/ir_study/ir_c/results/search/step3/d_estimate.py
+@@ -11,7 +11,7 @@ space of C2 flat 8, estimated from a random sample (h100x8 model values; one pro
+   build: FMILP over the sample, timed, x the ratio of (options after dominance + pairs), the full options after
+     dominance taken as the sample's kept fraction x the full count;
+   rough solve: the sample's MILP solved (no pool, LIMIT seconds); its time is reported, not extrapolated.
+-usage: python -P d_estimate.py OUT.json FRACTION SEED LIMIT  (README section 5 environment)"""
++usage: python -P d_estimate.py OUT.json FRACTION SEED LIMIT [CASE]  (README section 5 environment; CASE default C2)"""
+ import json
+ import random
+ import sys
+@@ -28,8 +28,8 @@ from proto.ir_study.ir_c.milp import US
+ MESH = MESHES[0]
+ 
+ 
+-def main(out, frac, seed, limit):
+-    cs = case("C2", "full")
++def main(out, frac, seed, limit, case_name="C2"):
++    cs = case(case_name, "full")
+     g = cs.g
+     m, tab = load("h100x8")
+     blocks = Blocks(cs, m, tab)
+@@ -100,7 +100,7 @@ def main(out, frac, seed, limit):
+                build_lower=t_build * (x_full + y_low) / max(x_s + y_s, 1), solve_sample=t_solve)
+     est["total"] = est["count"] + est["options"] + est["pairs"] + est["build"] + t_solve
+     est["total_lower"] = est["count"] + est["options"] + est["pairs_lower"] + est["build_lower"] + t_solve
+-    res = dict(case="C2", mesh=MESH, fraction=frac, seed=seed, limit=limit,
++    res = dict(case=case_name, mesh=MESH, fraction=frac, seed=seed, limit=limit,
+                totals=dict(skeletons=sum(r["skeletons"] for r in ops.values()),
+                            options_before_dominance=sum(r["options"] for r in ops.values()),
+                            options_after_dominance_est=x_full, pairs=y_full, pairs_lower=y_low,
+@@ -123,4 +123,4 @@ def main(out, frac, seed, limit):
+ 
+ 
+ if __name__ == "__main__":
+-    main(sys.argv[1], float(sys.argv[2]), int(sys.argv[3]), float(sys.argv[4]))
++    main(sys.argv[1], float(sys.argv[2]), int(sys.argv[3]), float(sys.argv[4]), *sys.argv[5:6])
+diff --git a/proto/ir_study/ir_c/results/search/step3/d10_dags.py b/proto/ir_study/ir_c/results/search/step3/d10_dags.py
+new file mode 100644
+index 0000000..b277820
+--- /dev/null
++++ b/proto/ir_study/ir_c/results/search/step3/d10_dags.py
+@@ -0,0 +1,73 @@
++"""Step 3 D, part 10: does row (3') `dags` bind at the fixed programs, and by how much does it raise their MILP T?  The
++programs of d8_fixed.py (the 25 expert starts of BUILD_JSON, the 9 programs of the D6 pools) fixed in the factored
++model of PICKLE as d8_fixed.py fixes them, each solved twice (MIPGap 0): with every row, and with every `dags` row
++switched off (its right-hand side set to -1e9, restored after); T with and without, the difference, and the `dags`
++rows tight at the first solution.
++usage: python -P d10_dags.py PICKLE BUILD_JSON D6_STARTS_JSON D6_NOSTART_JSON OUT.json
++       (README section 5 environment)"""
++import json
++import os
++import sys
++
++from autokernel.price.machine import load
++from proto.ir_study.common.cases import case
++from proto.ir_study.ir_c.factored import FMILP, FSpace
++
++
++def _module(name):
++    import importlib.util
++    spec = importlib.util.spec_from_file_location(name, os.path.join(os.path.dirname(__file__), f"{name}.py"))
++    mod = importlib.util.module_from_spec(spec)
++    spec.loader.exec_module(mod)
++    return mod
++
++
++D8F = _module("d8_fixed")
++
++
++def main(path, build, starts, nostart, out):
++    cs = case("C2", "full")
++    m, tab = load("h100x8")
++    fs = FSpace.load(path, cs, m, tab)
++    mi = FMILP(fs, threads=8)
++    mi.m.update()
++    M = mi.m
++    M.Params.OutputFlag = 0
++    M.Params.TimeLimit = 120
++    M.Params.MIPGap = 0.0
++    dags = [c for c in M.getConstrs() if c.ConstrName.startswith("dags[")]
++    rhs = {c: c.RHS for c in dags}
++    jobs = [(f"expert {n}", st, None) for n, st in json.load(open(build))["starts"].items()]
++    seen = set()
++    for p, run in ((starts, "starts"), (nostart, "nostart")):
++        for k, row in enumerate(json.load(open(p))["rows_"]):
++            if row.get("s1") is None or row["signature"] in seen:
++                continue
++            seen.add(row["signature"])
++            jobs.append((f"pool {run} {k + 1} {row['signature']}", None, D8F.D5.program(row["program"])))
++    builders, rows = {}, []
++    for name, st, prog in jobs:
++        fixed = D8F.fix_start(mi, fs, cs, st) if st is not None else D8F.D7.fix_program(mi, fs, prog, cs, builders)[2]
++        M.optimize()
++        T1 = mi.T.X if M.SolCount else None
++        tight = sorted(c.ConstrName for c in dags if abs(c.Slack) < 1e-4) if M.SolCount else []
++        for c in dags:
++            c.RHS = -1e9
++        M.optimize()
++        T0 = mi.T.X if M.SolCount else None
++        for c in dags:
++            c.RHS = rhs[c]
++        for v, lb, ub in fixed:
++            v.LB, v.UB = lb, ub
++        rows.append(dict(name=name, T_with=T1, T_without=T0, raise_us=None if None in (T1, T0) else T1 - T0,
++                         tight=tight))
++        print(f"{name}: T with (3') {T1:.1f} us, without {T0:.1f} us, raise {T1 - T0:+.1f} us; dags rows tight "
++              f"{len(tight)} {tight[:4]}", flush=True)
++    json.dump(dict(dags_rows=len(dags), rows=rows), open(out, "w"), indent=1)
++    up = [r for r in rows if r["raise_us"] and r["raise_us"] > 1e-3]
++    print(f"\n{len(dags)} dags rows; (3') raises T on {len(up)} of {len(rows)} programs; largest raise "
++          f"{max((r['raise_us'] for r in rows), default=0.0):.1f} us")
++
++
++if __name__ == "__main__":
++    main(*sys.argv[1:6])
+diff --git a/proto/ir_study/ir_c/results/search/step3/d10_tclass.py b/proto/ir_study/ir_c/results/search/step3/d10_tclass.py
+new file mode 100644
+index 0000000..49ae793
+--- /dev/null
++++ b/proto/ir_study/ir_c/results/search/step3/d10_tclass.py
+@@ -0,0 +1,76 @@
++"""Step 3 D, part 10 (regression for the time-class key, factored.py `tclass`): the D9 no-start pool program 12
++(d9/c/nostart/diag/pool_programs.json: elementwise6 / 7 [s 2 t0] fused with elementwise8 [s 8 u, s 2 t0]) on the
++factored space of PICKLE (priced with the new key): its families mapped to options as d2_build.py maps them, the
++options' time classes for elementwise6, 7, 8, and with that x fixed (its weight starts too) the largest value the
++model lets f take on the edges elementwise6 -> 7 and elementwise7 -> 8 (each maximized alone, everything else free).
++usage: python -P d10_tclass.py PICKLE POOL_PROGRAMS_JSON OUT.json  (README section 5 environment)"""
++import json
++import os
++import sys
++
++from gurobipy import GRB
++
++from autokernel.price.machine import load
++from proto.ir_study.common.cases import case
++from proto.ir_study.ir_c.factored import FMILP, FSpace
++
++
++def _module(name):
++    import importlib.util
++    spec = importlib.util.spec_from_file_location(name, os.path.join(os.path.dirname(__file__), f"{name}.py"))
++    mod = importlib.util.module_from_spec(spec)
++    spec.loader.exec_module(mod)
++    return mod
++
++
++D5 = _module("d5_diag")
++OPS = ("elementwise6", "elementwise7", "elementwise8")
++
++
++def main(path, pool_json, out):
++    cs = case("C2", "full")
++    m, tab = load("h100x8")
++    fs = FSpace.load(path, cs, m, tab)
++    rec = next(r for r in json.load(open(pool_json)) if r["pool"] == 12)
++    prog = D5.program(rec["program"])
++    builders, pick, notes = {}, {}, {}
++    for f in prog.families:
++        r, note = D5.map_family(fs, builders, f)
++        pick[f.op] = r
++        if note:
++            notes[f.op] = note
++    res = dict(milp_ms=rec["milp_ms"], options={}, notes=notes)
++    for op in OPS:
++        f = next(f for f in prog.families if f.op == op)
++        o = fs.options[op][pick[op]]
++        res["options"][op] = dict(digits=[(d.axis, d.n, d.role) for d in f.digits], option=pick[op],
++                                  tclass=[list(map(str, k)) for k in o.tclass], fusable=o.fusable)
++        print(f"{op}: digits {res['options'][op]['digits']}, option {pick[op]}, time class {o.tclass}", flush=True)
++    mi = FMILP(fs, threads=8)
++    mi.m.update()
++    M = mi.m
++    M.Params.OutputFlag = 0
++    for (op, r), v in mi.x.items():
++        v.LB = v.UB = float(pick.get(op) == r)
++    place = {w: fs.placements[w].index(d) for w, d in prog.params if d in fs.placements[w]}
++    for (w, k), v in mi.z.items():
++        if w in place:
++            v.LB = v.UB = float(place[w] == k)
++    res["edges"] = {}
++    for e in mi.f:
++        if (e[1], e[2]) not in (("elementwise6", "elementwise7"), ("elementwise7", "elementwise8")):
++            continue
++        row = M.getConstrByName(f"tclass[{e}]")
++        M.setObjective(mi.f[e], GRB.MAXIMIZE)
++        M.optimize()
++        best = mi.f[e].X if M.SolCount else None
++        terms = M.getRow(row) if row is not None else None
++        common = [M.getRow(row).getVar(k).VarName for k in range(terms.size())] if terms is not None else []
++        res["edges"][str(e)] = dict(status=M.Status, max_f=best, tclass_row=row is not None, row_terms=common)
++        print(f"edge {e}: the tclass row (f <= the tg of the time classes both ends have) holds {len(common) - 1} "
++              f"tg terms; with pool 12's x fixed the largest f is {best} (status {M.Status})", flush=True)
++    json.dump(res, open(out, "w"), indent=1, default=str)
++
++
++if __name__ == "__main__":
++    main(*sys.argv[1:4])

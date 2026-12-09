@@ -1,0 +1,4158 @@
+{
+ "size": {
+  "variables": 235619,
+  "binaries": 63580,
+  "integers": 63580,
+  "rows": 345282,
+  "nonzeros": 19605338,
+  "general_constraints": 0,
+  "sos": 0,
+  "quadratic": 0,
+  "x": 62830,
+  "y": 113099,
+  "f": 27,
+  "pipe": 482,
+  "tg": 5071,
+  "w": 49931,
+  "overlap_binaries": 0,
+  "load_seconds": 9.687419891357422,
+  "build_seconds": 62.164504051208496,
+  "pairs_dag": 412,
+  "d_vars": 272,
+  "d_nonzeros": 503520,
+  "group_vars": 536,
+  "group_nonzeros": 1345389,
+  "u_vars": 1093,
+  "u_rows": 1424,
+  "u_nonzeros": 197706,
+  "cap_rows": 3296,
+  "cap_nonzeros": 42696,
+  "prefix_rows": 31,
+  "prefix_nonzeros": 400,
+  "interval_rows": 3256,
+  "interval_nonzeros": 40856,
+  "start_rows": 381,
+  "start_nonzeros": 3350
+ },
+ "rows": [
+  {
+   "program": "ulysses {}",
+   "mapped": true,
+   "notes": [],
+   "status": 2,
+   "seconds": 2.2725563049316406,
+   "s1_one_n": 0.0028069277802305085,
+   "ops": 29,
+   "computed": 29,
+   "milp": 0.0026502793353437902,
+   "fused": 21,
+   "s1_resolved": 0.0028069277802305085
+  },
+  {
+   "program": "fsdp+ulysses {}",
+   "mapped": true,
+   "notes": [],
+   "status": 2,
+   "seconds": 3.4177112579345703,
+   "s1_one_n": 0.0028069277802305085,
+   "ops": 29,
+   "computed": 29,
+   "milp": 0.0026502793353464812,
+   "fused": 21,
+   "s1_resolved": 0.0028069277802305085
+  },
+  {
+   "program": "ring {}",
+   "mapped": true,
+   "notes": [],
+   "status": 2,
+   "seconds": 3.4280800819396973,
+   "s1_one_n": 0.00486539471476678,
+   "ops": 29,
+   "computed": 29,
+   "milp": 0.0034616644054639204,
+   "fused": 21,
+   "s1_resolved": 0.0036081343719017844
+  },
+  {
+   "program": "ring {'zigzag': True}",
+   "mapped": true,
+   "notes": [],
+   "status": 2,
+   "seconds": 3.443709135055542,
+   "s1_one_n": 0.004020301310176648,
+   "ops": 29,
+   "computed": 29,
+   "milp": 0.0034616644054639204,
+   "fused": 21,
+   "s1_resolved": 0.0036081343719017844
+  },
+  {
+   "program": "fsdp+ring {}",
+   "mapped": true,
+   "notes": [],
+   "status": 2,
+   "seconds": 3.4094715118408203,
+   "s1_one_n": 0.00486539471476678,
+   "ops": 29,
+   "computed": 29,
+   "milp": 0.0034616644054639204,
+   "fused": 21,
+   "s1_resolved": 0.0036081343719017844
+  },
+  {
+   "program": "fsdp+ring {'zigzag': True}",
+   "mapped": true,
+   "notes": [],
+   "status": 2,
+   "seconds": 3.4431896209716797,
+   "s1_one_n": 0.004020301310176648,
+   "ops": 29,
+   "computed": 29,
+   "milp": 0.0034616644054639204,
+   "fused": 21,
+   "s1_resolved": 0.0036081343719017844
+  },
+  {
+   "program": "agkv {}",
+   "mapped": true,
+   "notes": [],
+   "status": 2,
+   "seconds": 3.435657024383545,
+   "s1_one_n": 0.004267640685494597,
+   "ops": 29,
+   "computed": 29,
+   "milp": 0.0027505973270322693,
+   "fused": 21,
+   "s1_resolved": 0.0031877591358464028
+  },
+  {
+   "program": "agkv {'zigzag': True}",
+   "mapped": true,
+   "notes": [],
+   "status": 2,
+   "seconds": 3.4431777000427246,
+   "s1_one_n": 0.0032307423351747417,
+   "ops": 29,
+   "computed": 29,
+   "milp": 0.0027505973270322693,
+   "fused": 21,
+   "s1_resolved": 0.0031877591358464028
+  },
+  {
+   "program": "fsdp+agkv {}",
+   "mapped": true,
+   "notes": [],
+   "status": 2,
+   "seconds": 3.4374237060546875,
+   "s1_one_n": 0.004267640685494597,
+   "ops": 29,
+   "computed": 29,
+   "milp": 0.0027505973270322693,
+   "fused": 21,
+   "s1_resolved": 0.0031877591358464028
+  },
+  {
+   "program": "fsdp+agkv {'zigzag': True}",
+   "mapped": true,
+   "notes": [],
+   "status": 2,
+   "seconds": 3.454993486404419,
+   "s1_one_n": 0.0032307423351747417,
+   "ops": 29,
+   "computed": 29,
+   "milp": 0.0027505973270322693,
+   "fused": 21,
+   "s1_resolved": 0.0031877591358464028
+  },
+  {
+   "program": "passq {}",
+   "mapped": true,
+   "notes": [],
+   "status": 2,
+   "seconds": 3.4402785301208496,
+   "s1_one_n": 0.004842192638988022,
+   "ops": 29,
+   "computed": 29,
+   "milp": 0.0033545030426510723,
+   "fused": 21,
+   "s1_resolved": 0.004898007325582329
+  },
+  {
+   "program": "passq {'zigzag': True}",
+   "mapped": true,
+   "notes": [],
+   "status": 2,
+   "seconds": 3.425058603286743,
+   "s1_one_n": 0.0039003805264657336,
+   "ops": 29,
+   "computed": 29,
+   "milp": 0.0033545030426510723,
+   "fused": 21,
+   "s1_resolved": 0.004898007325582329
+  },
+  {
+   "program": "fsdp+passq {}",
+   "mapped": true,
+   "notes": [],
+   "status": 2,
+   "seconds": 3.450801134109497,
+   "s1_one_n": 0.004842192638988022,
+   "ops": 29,
+   "computed": 29,
+   "milp": 0.0033545030426510723,
+   "fused": 21,
+   "s1_resolved": 0.004898007325582329
+  },
+  {
+   "program": "fsdp+passq {'zigzag': True}",
+   "mapped": true,
+   "notes": [],
+   "status": 2,
+   "seconds": 3.456529378890991,
+   "s1_one_n": 0.0039003805264657336,
+   "ops": 29,
+   "computed": 29,
+   "milp": 0.0033545030426510723,
+   "fused": 21,
+   "s1_resolved": 0.004898007325582329
+  },
+  {
+   "program": "tpsp {}",
+   "mapped": true,
+   "notes": [],
+   "status": 2,
+   "seconds": 3.5001676082611084,
+   "s1_one_n": 0.004062931815738491,
+   "ops": 29,
+   "computed": 29,
+   "milp": 0.0037496360625902045,
+   "fused": 21,
+   "s1_resolved": 0.004062931815738491
+  },
+  {
+   "program": "asynctp {'chunks': 2}",
+   "mapped": true,
+   "notes": [],
+   "status": 2,
+   "seconds": 3.463305711746216,
+   "s1_one_n": 0.0040366234832839775,
+   "ops": 29,
+   "computed": 29,
+   "milp": 0.003482704851386869,
+   "fused": 21,
+   "s1_resolved": 0.005394176495942493
+  },
+  {
+   "program": "asynctp {'chunks': 4}",
+   "mapped": true,
+   "notes": [],
+   "status": 2,
+   "seconds": 3.4393255710601807,
+   "s1_one_n": 0.003968000182385467,
+   "ops": 29,
+   "computed": 29,
+   "milp": 0.0034873128507120045,
+   "fused": 21,
+   "s1_resolved": 0.007082204499136012
+  },
+  {
+   "program": "domino {'chunks': 2}",
+   "mapped": true,
+   "notes": [],
+   "status": 2,
+   "seconds": 3.461761951446533,
+   "s1_one_n": 0.013534718305590882,
+   "ops": 29,
+   "computed": 29,
+   "milp": 0.0070951470386851475,
+   "fused": 21,
+   "s1_resolved": 0.013534718305590882
+  },
+  {
+   "program": "domino {'chunks': 4}",
+   "mapped": true,
+   "notes": [],
+   "status": 2,
+   "seconds": 3.1402859687805176,
+   "s1_one_n": 0.012008033294546623,
+   "ops": 29,
+   "computed": 29,
+   "milp": 0.007276214579196854,
+   "fused": 21,
+   "s1_resolved": 0.012008033294546623
+  },
+  {
+   "program": "mercury {}",
+   "mapped": true,
+   "notes": [
+    "attention26: its option was removed by dominance; started from option 19335, which dominates it"
+   ],
+   "status": 2,
+   "seconds": 3.150019407272339,
+   "s1_one_n": 0.003857549261833082,
+   "ops": 29,
+   "computed": 29,
+   "milp": 0.002925015010228468,
+   "fused": 21,
+   "s1_resolved": 0.0030154399348214724
+  },
+  {
+   "program": "heads_x_agkv {}",
+   "mapped": false,
+   "why": "no 1/N baseline (not applicable on C2 flat 8)"
+  },
+  {
+   "program": "tp_x_sp {}",
+   "mapped": false,
+   "why": "no 1/N baseline (not applicable on C2 flat 8)"
+  },
+  {
+   "program": "head_chunked_ulysses {}",
+   "mapped": true,
+   "notes": [],
+   "status": 2,
+   "seconds": 3.4373819828033447,
+   "s1_one_n": 0.0029695861998682914,
+   "ops": 29,
+   "computed": 29,
+   "milp": 0.0026978730960775356,
+   "fused": 21,
+   "s1_resolved": 0.0029695861998682914
+  },
+  {
+   "program": "cm_asynctp {}",
+   "mapped": true,
+   "notes": [],
+   "status": 2,
+   "seconds": 2.9566879272460938,
+   "s1_one_n": 0.005375615364855349,
+   "ops": 29,
+   "computed": 29,
+   "milp": 0.0033570849057021246,
+   "fused": 21,
+   "s1_resolved": 0.005375615364855349
+  },
+  {
+   "program": "ring_merged_qkv {}",
+   "mapped": true,
+   "notes": [],
+   "status": 2,
+   "seconds": 3.0264902114868164,
+   "s1_one_n": 0.004914146686076235,
+   "ops": 30,
+   "computed": 30,
+   "milp": 0.003595891658663602,
+   "fused": 27,
+   "s1_resolved": 0.003712621974835328
+  },
+  {
+   "program": "column_split {}",
+   "mapped": true,
+   "notes": [],
+   "status": 2,
+   "seconds": 2.9801065921783447,
+   "s1_one_n": 0.004062931815738491,
+   "ops": 29,
+   "computed": 29,
+   "milp": 0.0037496360625902045,
+   "fused": 21,
+   "s1_resolved": 0.004062931815738491
+  },
+  {
+   "program": "split_kv {}",
+   "mapped": true,
+   "notes": [],
+   "status": 2,
+   "seconds": 3.2639386653900146,
+   "s1_one_n": 0.021338232166299074,
+   "ops": 29,
+   "computed": 29,
+   "milp": 0.019759901464386432,
+   "fused": 21,
+   "s1_resolved": 0.020083550640836095
+  }
+ ],
+ "starts": {
+  "ulysses {}": {
+   "x": {
+    "elementwise0": 21,
+    "elementwise1": 21,
+    "rowwise2": 35,
+    "elementwise3": 7,
+    "elementwise4": 7,
+    "elementwise5": 7,
+    "elementwise6": 21,
+    "elementwise7": 21,
+    "elementwise8": 21,
+    "einsum9": 54,
+    "einsum10": 37,
+    "einsum11": 37,
+    "elementwise12": 39,
+    "elementwise13": 39,
+    "elementwise14": 39,
+    "elementwise15": 39,
+    "elementwise16": 67,
+    "elementwise17": 76,
+    "elementwise18": 67,
+    "elementwise19": 20,
+    "elementwise20": 20,
+    "elementwise21": 20,
+    "elementwise22": 20,
+    "elementwise23": 33,
+    "elementwise24": 38,
+    "elementwise25": 33,
+    "attention26": 375,
+    "einsum27": 149,
+    "elementwise28": 21
+   },
+   "z": {
+    "layer_input_layernorm_weight": 0,
+    "layer_self_attn_q_proj_weight": 0,
+    "layer_self_attn_k_proj_weight": 0,
+    "layer_self_attn_v_proj_weight": 0,
+    "layer_self_attn_o_proj_weight": 0
+   },
+   "mat": {
+    "resident_E_000057_87c2a5294a": 0
+   },
+   "f": [
+    [
+     "E_000030_81ccb58072",
+     "elementwise23",
+     "elementwise24"
+    ],
+    [
+     "E_000018_77d352e22b",
+     "elementwise12",
+     "elementwise18"
+    ],
+    [
+     "E_000002_38af317caf",
+     "elementwise1",
+     "rowwise2"
+    ],
+    [
+     "E_000024_31ac0ef628",
+     "elementwise17",
+     "elementwise18"
+    ],
+    [
+     "E_000008_00f37ea0fd",
+     "elementwise7",
+     "elementwise8"
+    ],
+    [
+     "E_000021_6d51dcd3e6",
+     "elementwise15",
+     "elementwise16"
+    ],
+    [
+     "E_000026_f0c545681f",
+     "elementwise19",
+     "elementwise25"
+    ],
+    [
+     "E_000031_bdb8f28810",
+     "elementwise24",
+     "elementwise25"
+    ],
+    [
+     "E_000001_746c3f9e28",
+     "elementwise0",
+     "elementwise1"
+    ],
+    [
+     "E_000001_746c3f9e28",
+     "elementwise0",
+     "elementwise6"
+    ],
+    [
+     "E_000028_9dde613a8d",
+     "elementwise21",
+     "elementwise22"
+    ],
+    [
+     "E_000007_6a7d9d7e92",
+     "elementwise6",
+     "elementwise7"
+    ],
+    [
+     "E_000029_2bde709577",
+     "elementwise22",
+     "elementwise23"
+    ],
+    [
+     "E_000020_7f9eabc295",
+     "elementwise14",
+     "elementwise15"
+    ],
+    [
+     "E_000004_6bb85a1d90",
+     "elementwise3",
+     "elementwise4"
+    ],
+    [
+     "E_000027_568d75a1b2",
+     "elementwise20",
+     "elementwise23"
+    ],
+    [
+     "E_000005_f29b367d10",
+     "elementwise4",
+     "elementwise5"
+    ],
+    [
+     "E_000003_c5719bad6e",
+     "rowwise2",
+     "elementwise3"
+    ],
+    [
+     "E_000006_0d46517a1c",
+     "elementwise5",
+     "elementwise6"
+    ],
+    [
+     "E_000019_ee26a766da",
+     "elementwise13",
+     "elementwise16"
+    ],
+    [
+     "E_000022_496e8f68ac",
+     "elementwise16",
+     "elementwise17"
+    ]
+   ]
+  },
+  "fsdp+ulysses {}": {
+   "x": {
+    "elementwise0": 21,
+    "elementwise1": 21,
+    "rowwise2": 35,
+    "elementwise3": 7,
+    "elementwise4": 7,
+    "elementwise5": 7,
+    "elementwise6": 21,
+    "elementwise7": 21,
+    "elementwise8": 21,
+    "einsum9": 54,
+    "einsum10": 37,
+    "einsum11": 37,
+    "elementwise12": 39,
+    "elementwise13": 39,
+    "elementwise14": 39,
+    "elementwise15": 39,
+    "elementwise16": 67,
+    "elementwise17": 76,
+    "elementwise18": 67,
+    "elementwise19": 20,
+    "elementwise20": 20,
+    "elementwise21": 20,
+    "elementwise22": 20,
+    "elementwise23": 33,
+    "elementwise24": 38,
+    "elementwise25": 33,
+    "attention26": 375,
+    "einsum27": 149,
+    "elementwise28": 21
+   },
+   "z": {
+    "layer_input_layernorm_weight": 0,
+    "layer_self_attn_q_proj_weight": 0,
+    "layer_self_attn_k_proj_weight": 0,
+    "layer_self_attn_v_proj_weight": 0,
+    "layer_self_attn_o_proj_weight": 0
+   },
+   "mat": {
+    "resident_E_000057_87c2a5294a": 0
+   },
+   "f": [
+    [
+     "E_000030_81ccb58072",
+     "elementwise23",
+     "elementwise24"
+    ],
+    [
+     "E_000018_77d352e22b",
+     "elementwise12",
+     "elementwise18"
+    ],
+    [
+     "E_000002_38af317caf",
+     "elementwise1",
+     "rowwise2"
+    ],
+    [
+     "E_000024_31ac0ef628",
+     "elementwise17",
+     "elementwise18"
+    ],
+    [
+     "E_000008_00f37ea0fd",
+     "elementwise7",
+     "elementwise8"
+    ],
+    [
+     "E_000021_6d51dcd3e6",
+     "elementwise15",
+     "elementwise16"
+    ],
+    [
+     "E_000026_f0c545681f",
+     "elementwise19",
+     "elementwise25"
+    ],
+    [
+     "E_000031_bdb8f28810",
+     "elementwise24",
+     "elementwise25"
+    ],
+    [
+     "E_000001_746c3f9e28",
+     "elementwise0",
+     "elementwise1"
+    ],
+    [
+     "E_000001_746c3f9e28",
+     "elementwise0",
+     "elementwise6"
+    ],
+    [
+     "E_000028_9dde613a8d",
+     "elementwise21",
+     "elementwise22"
+    ],
+    [
+     "E_000007_6a7d9d7e92",
+     "elementwise6",
+     "elementwise7"
+    ],
+    [
+     "E_000029_2bde709577",
+     "elementwise22",
+     "elementwise23"
+    ],
+    [
+     "E_000020_7f9eabc295",
+     "elementwise14",
+     "elementwise15"
+    ],
+    [
+     "E_000004_6bb85a1d90",
+     "elementwise3",
+     "elementwise4"
+    ],
+    [
+     "E_000027_568d75a1b2",
+     "elementwise20",
+     "elementwise23"
+    ],
+    [
+     "E_000005_f29b367d10",
+     "elementwise4",
+     "elementwise5"
+    ],
+    [
+     "E_000003_c5719bad6e",
+     "rowwise2",
+     "elementwise3"
+    ],
+    [
+     "E_000006_0d46517a1c",
+     "elementwise5",
+     "elementwise6"
+    ],
+    [
+     "E_000019_ee26a766da",
+     "elementwise13",
+     "elementwise16"
+    ],
+    [
+     "E_000022_496e8f68ac",
+     "elementwise16",
+     "elementwise17"
+    ]
+   ]
+  },
+  "ring {}": {
+   "x": {
+    "elementwise0": 21,
+    "elementwise1": 21,
+    "rowwise2": 35,
+    "elementwise3": 7,
+    "elementwise4": 7,
+    "elementwise5": 7,
+    "elementwise6": 21,
+    "elementwise7": 21,
+    "elementwise8": 21,
+    "einsum9": 54,
+    "einsum10": 37,
+    "einsum11": 37,
+    "elementwise12": 39,
+    "elementwise13": 39,
+    "elementwise14": 39,
+    "elementwise15": 39,
+    "elementwise16": 67,
+    "elementwise17": 76,
+    "elementwise18": 67,
+    "elementwise19": 20,
+    "elementwise20": 20,
+    "elementwise21": 20,
+    "elementwise22": 20,
+    "elementwise23": 33,
+    "elementwise24": 38,
+    "elementwise25": 33,
+    "attention26": 521,
+    "einsum27": 149,
+    "elementwise28": 21
+   },
+   "z": {
+    "layer_input_layernorm_weight": 0,
+    "layer_self_attn_q_proj_weight": 0,
+    "layer_self_attn_k_proj_weight": 0,
+    "layer_self_attn_v_proj_weight": 0,
+    "layer_self_attn_o_proj_weight": 0
+   },
+   "mat": {
+    "resident_E_000057_87c2a5294a": 0
+   },
+   "f": [
+    [
+     "E_000030_81ccb58072",
+     "elementwise23",
+     "elementwise24"
+    ],
+    [
+     "E_000018_77d352e22b",
+     "elementwise12",
+     "elementwise18"
+    ],
+    [
+     "E_000002_38af317caf",
+     "elementwise1",
+     "rowwise2"
+    ],
+    [
+     "E_000024_31ac0ef628",
+     "elementwise17",
+     "elementwise18"
+    ],
+    [
+     "E_000008_00f37ea0fd",
+     "elementwise7",
+     "elementwise8"
+    ],
+    [
+     "E_000021_6d51dcd3e6",
+     "elementwise15",
+     "elementwise16"
+    ],
+    [
+     "E_000026_f0c545681f",
+     "elementwise19",
+     "elementwise25"
+    ],
+    [
+     "E_000031_bdb8f28810",
+     "elementwise24",
+     "elementwise25"
+    ],
+    [
+     "E_000001_746c3f9e28",
+     "elementwise0",
+     "elementwise1"
+    ],
+    [
+     "E_000001_746c3f9e28",
+     "elementwise0",
+     "elementwise6"
+    ],
+    [
+     "E_000028_9dde613a8d",
+     "elementwise21",
+     "elementwise22"
+    ],
+    [
+     "E_000007_6a7d9d7e92",
+     "elementwise6",
+     "elementwise7"
+    ],
+    [
+     "E_000029_2bde709577",
+     "elementwise22",
+     "elementwise23"
+    ],
+    [
+     "E_000020_7f9eabc295",
+     "elementwise14",
+     "elementwise15"
+    ],
+    [
+     "E_000004_6bb85a1d90",
+     "elementwise3",
+     "elementwise4"
+    ],
+    [
+     "E_000027_568d75a1b2",
+     "elementwise20",
+     "elementwise23"
+    ],
+    [
+     "E_000005_f29b367d10",
+     "elementwise4",
+     "elementwise5"
+    ],
+    [
+     "E_000003_c5719bad6e",
+     "rowwise2",
+     "elementwise3"
+    ],
+    [
+     "E_000006_0d46517a1c",
+     "elementwise5",
+     "elementwise6"
+    ],
+    [
+     "E_000019_ee26a766da",
+     "elementwise13",
+     "elementwise16"
+    ],
+    [
+     "E_000022_496e8f68ac",
+     "elementwise16",
+     "elementwise17"
+    ]
+   ]
+  },
+  "ring {'zigzag': True}": {
+   "x": {
+    "elementwise0": 21,
+    "elementwise1": 21,
+    "rowwise2": 35,
+    "elementwise3": 7,
+    "elementwise4": 7,
+    "elementwise5": 7,
+    "elementwise6": 21,
+    "elementwise7": 21,
+    "elementwise8": 21,
+    "einsum9": 54,
+    "einsum10": 37,
+    "einsum11": 37,
+    "elementwise12": 39,
+    "elementwise13": 39,
+    "elementwise14": 39,
+    "elementwise15": 39,
+    "elementwise16": 67,
+    "elementwise17": 76,
+    "elementwise18": 67,
+    "elementwise19": 20,
+    "elementwise20": 20,
+    "elementwise21": 20,
+    "elementwise22": 20,
+    "elementwise23": 33,
+    "elementwise24": 38,
+    "elementwise25": 33,
+    "attention26": 521,
+    "einsum27": 149,
+    "elementwise28": 21
+   },
+   "z": {
+    "layer_input_layernorm_weight": 0,
+    "layer_self_attn_q_proj_weight": 0,
+    "layer_self_attn_k_proj_weight": 0,
+    "layer_self_attn_v_proj_weight": 0,
+    "layer_self_attn_o_proj_weight": 0
+   },
+   "mat": {
+    "resident_E_000057_87c2a5294a": 0
+   },
+   "f": [
+    [
+     "E_000030_81ccb58072",
+     "elementwise23",
+     "elementwise24"
+    ],
+    [
+     "E_000018_77d352e22b",
+     "elementwise12",
+     "elementwise18"
+    ],
+    [
+     "E_000002_38af317caf",
+     "elementwise1",
+     "rowwise2"
+    ],
+    [
+     "E_000024_31ac0ef628",
+     "elementwise17",
+     "elementwise18"
+    ],
+    [
+     "E_000008_00f37ea0fd",
+     "elementwise7",
+     "elementwise8"
+    ],
+    [
+     "E_000021_6d51dcd3e6",
+     "elementwise15",
+     "elementwise16"
+    ],
+    [
+     "E_000026_f0c545681f",
+     "elementwise19",
+     "elementwise25"
+    ],
+    [
+     "E_000031_bdb8f28810",
+     "elementwise24",
+     "elementwise25"
+    ],
+    [
+     "E_000001_746c3f9e28",
+     "elementwise0",
+     "elementwise1"
+    ],
+    [
+     "E_000001_746c3f9e28",
+     "elementwise0",
+     "elementwise6"
+    ],
+    [
+     "E_000028_9dde613a8d",
+     "elementwise21",
+     "elementwise22"
+    ],
+    [
+     "E_000007_6a7d9d7e92",
+     "elementwise6",
+     "elementwise7"
+    ],
+    [
+     "E_000029_2bde709577",
+     "elementwise22",
+     "elementwise23"
+    ],
+    [
+     "E_000020_7f9eabc295",
+     "elementwise14",
+     "elementwise15"
+    ],
+    [
+     "E_000004_6bb85a1d90",
+     "elementwise3",
+     "elementwise4"
+    ],
+    [
+     "E_000027_568d75a1b2",
+     "elementwise20",
+     "elementwise23"
+    ],
+    [
+     "E_000005_f29b367d10",
+     "elementwise4",
+     "elementwise5"
+    ],
+    [
+     "E_000003_c5719bad6e",
+     "rowwise2",
+     "elementwise3"
+    ],
+    [
+     "E_000006_0d46517a1c",
+     "elementwise5",
+     "elementwise6"
+    ],
+    [
+     "E_000019_ee26a766da",
+     "elementwise13",
+     "elementwise16"
+    ],
+    [
+     "E_000022_496e8f68ac",
+     "elementwise16",
+     "elementwise17"
+    ]
+   ]
+  },
+  "fsdp+ring {}": {
+   "x": {
+    "elementwise0": 21,
+    "elementwise1": 21,
+    "rowwise2": 35,
+    "elementwise3": 7,
+    "elementwise4": 7,
+    "elementwise5": 7,
+    "elementwise6": 21,
+    "elementwise7": 21,
+    "elementwise8": 21,
+    "einsum9": 54,
+    "einsum10": 37,
+    "einsum11": 37,
+    "elementwise12": 39,
+    "elementwise13": 39,
+    "elementwise14": 39,
+    "elementwise15": 39,
+    "elementwise16": 67,
+    "elementwise17": 76,
+    "elementwise18": 67,
+    "elementwise19": 20,
+    "elementwise20": 20,
+    "elementwise21": 20,
+    "elementwise22": 20,
+    "elementwise23": 33,
+    "elementwise24": 38,
+    "elementwise25": 33,
+    "attention26": 521,
+    "einsum27": 149,
+    "elementwise28": 21
+   },
+   "z": {
+    "layer_input_layernorm_weight": 0,
+    "layer_self_attn_q_proj_weight": 0,
+    "layer_self_attn_k_proj_weight": 0,
+    "layer_self_attn_v_proj_weight": 0,
+    "layer_self_attn_o_proj_weight": 0
+   },
+   "mat": {
+    "resident_E_000057_87c2a5294a": 0
+   },
+   "f": [
+    [
+     "E_000030_81ccb58072",
+     "elementwise23",
+     "elementwise24"
+    ],
+    [
+     "E_000018_77d352e22b",
+     "elementwise12",
+     "elementwise18"
+    ],
+    [
+     "E_000002_38af317caf",
+     "elementwise1",
+     "rowwise2"
+    ],
+    [
+     "E_000024_31ac0ef628",
+     "elementwise17",
+     "elementwise18"
+    ],
+    [
+     "E_000008_00f37ea0fd",
+     "elementwise7",
+     "elementwise8"
+    ],
+    [
+     "E_000021_6d51dcd3e6",
+     "elementwise15",
+     "elementwise16"
+    ],
+    [
+     "E_000026_f0c545681f",
+     "elementwise19",
+     "elementwise25"
+    ],
+    [
+     "E_000031_bdb8f28810",
+     "elementwise24",
+     "elementwise25"
+    ],
+    [
+     "E_000001_746c3f9e28",
+     "elementwise0",
+     "elementwise1"
+    ],
+    [
+     "E_000001_746c3f9e28",
+     "elementwise0",
+     "elementwise6"
+    ],
+    [
+     "E_000028_9dde613a8d",
+     "elementwise21",
+     "elementwise22"
+    ],
+    [
+     "E_000007_6a7d9d7e92",
+     "elementwise6",
+     "elementwise7"
+    ],
+    [
+     "E_000029_2bde709577",
+     "elementwise22",
+     "elementwise23"
+    ],
+    [
+     "E_000020_7f9eabc295",
+     "elementwise14",
+     "elementwise15"
+    ],
+    [
+     "E_000004_6bb85a1d90",
+     "elementwise3",
+     "elementwise4"
+    ],
+    [
+     "E_000027_568d75a1b2",
+     "elementwise20",
+     "elementwise23"
+    ],
+    [
+     "E_000005_f29b367d10",
+     "elementwise4",
+     "elementwise5"
+    ],
+    [
+     "E_000003_c5719bad6e",
+     "rowwise2",
+     "elementwise3"
+    ],
+    [
+     "E_000006_0d46517a1c",
+     "elementwise5",
+     "elementwise6"
+    ],
+    [
+     "E_000019_ee26a766da",
+     "elementwise13",
+     "elementwise16"
+    ],
+    [
+     "E_000022_496e8f68ac",
+     "elementwise16",
+     "elementwise17"
+    ]
+   ]
+  },
+  "fsdp+ring {'zigzag': True}": {
+   "x": {
+    "elementwise0": 21,
+    "elementwise1": 21,
+    "rowwise2": 35,
+    "elementwise3": 7,
+    "elementwise4": 7,
+    "elementwise5": 7,
+    "elementwise6": 21,
+    "elementwise7": 21,
+    "elementwise8": 21,
+    "einsum9": 54,
+    "einsum10": 37,
+    "einsum11": 37,
+    "elementwise12": 39,
+    "elementwise13": 39,
+    "elementwise14": 39,
+    "elementwise15": 39,
+    "elementwise16": 67,
+    "elementwise17": 76,
+    "elementwise18": 67,
+    "elementwise19": 20,
+    "elementwise20": 20,
+    "elementwise21": 20,
+    "elementwise22": 20,
+    "elementwise23": 33,
+    "elementwise24": 38,
+    "elementwise25": 33,
+    "attention26": 521,
+    "einsum27": 149,
+    "elementwise28": 21
+   },
+   "z": {
+    "layer_input_layernorm_weight": 0,
+    "layer_self_attn_q_proj_weight": 0,
+    "layer_self_attn_k_proj_weight": 0,
+    "layer_self_attn_v_proj_weight": 0,
+    "layer_self_attn_o_proj_weight": 0
+   },
+   "mat": {
+    "resident_E_000057_87c2a5294a": 0
+   },
+   "f": [
+    [
+     "E_000030_81ccb58072",
+     "elementwise23",
+     "elementwise24"
+    ],
+    [
+     "E_000018_77d352e22b",
+     "elementwise12",
+     "elementwise18"
+    ],
+    [
+     "E_000002_38af317caf",
+     "elementwise1",
+     "rowwise2"
+    ],
+    [
+     "E_000024_31ac0ef628",
+     "elementwise17",
+     "elementwise18"
+    ],
+    [
+     "E_000008_00f37ea0fd",
+     "elementwise7",
+     "elementwise8"
+    ],
+    [
+     "E_000021_6d51dcd3e6",
+     "elementwise15",
+     "elementwise16"
+    ],
+    [
+     "E_000026_f0c545681f",
+     "elementwise19",
+     "elementwise25"
+    ],
+    [
+     "E_000031_bdb8f28810",
+     "elementwise24",
+     "elementwise25"
+    ],
+    [
+     "E_000001_746c3f9e28",
+     "elementwise0",
+     "elementwise1"
+    ],
+    [
+     "E_000001_746c3f9e28",
+     "elementwise0",
+     "elementwise6"
+    ],
+    [
+     "E_000028_9dde613a8d",
+     "elementwise21",
+     "elementwise22"
+    ],
+    [
+     "E_000007_6a7d9d7e92",
+     "elementwise6",
+     "elementwise7"
+    ],
+    [
+     "E_000029_2bde709577",
+     "elementwise22",
+     "elementwise23"
+    ],
+    [
+     "E_000020_7f9eabc295",
+     "elementwise14",
+     "elementwise15"
+    ],
+    [
+     "E_000004_6bb85a1d90",
+     "elementwise3",
+     "elementwise4"
+    ],
+    [
+     "E_000027_568d75a1b2",
+     "elementwise20",
+     "elementwise23"
+    ],
+    [
+     "E_000005_f29b367d10",
+     "elementwise4",
+     "elementwise5"
+    ],
+    [
+     "E_000003_c5719bad6e",
+     "rowwise2",
+     "elementwise3"
+    ],
+    [
+     "E_000006_0d46517a1c",
+     "elementwise5",
+     "elementwise6"
+    ],
+    [
+     "E_000019_ee26a766da",
+     "elementwise13",
+     "elementwise16"
+    ],
+    [
+     "E_000022_496e8f68ac",
+     "elementwise16",
+     "elementwise17"
+    ]
+   ]
+  },
+  "agkv {}": {
+   "x": {
+    "elementwise0": 21,
+    "elementwise1": 21,
+    "rowwise2": 35,
+    "elementwise3": 7,
+    "elementwise4": 7,
+    "elementwise5": 7,
+    "elementwise6": 21,
+    "elementwise7": 21,
+    "elementwise8": 21,
+    "einsum9": 54,
+    "einsum10": 37,
+    "einsum11": 37,
+    "elementwise12": 39,
+    "elementwise13": 39,
+    "elementwise14": 39,
+    "elementwise15": 39,
+    "elementwise16": 67,
+    "elementwise17": 76,
+    "elementwise18": 67,
+    "elementwise19": 20,
+    "elementwise20": 20,
+    "elementwise21": 20,
+    "elementwise22": 20,
+    "elementwise23": 33,
+    "elementwise24": 38,
+    "elementwise25": 33,
+    "attention26": 463,
+    "einsum27": 149,
+    "elementwise28": 21
+   },
+   "z": {
+    "layer_input_layernorm_weight": 0,
+    "layer_self_attn_q_proj_weight": 0,
+    "layer_self_attn_k_proj_weight": 0,
+    "layer_self_attn_v_proj_weight": 0,
+    "layer_self_attn_o_proj_weight": 0
+   },
+   "mat": {
+    "resident_E_000057_87c2a5294a": 0
+   },
+   "f": [
+    [
+     "E_000030_81ccb58072",
+     "elementwise23",
+     "elementwise24"
+    ],
+    [
+     "E_000018_77d352e22b",
+     "elementwise12",
+     "elementwise18"
+    ],
+    [
+     "E_000002_38af317caf",
+     "elementwise1",
+     "rowwise2"
+    ],
+    [
+     "E_000024_31ac0ef628",
+     "elementwise17",
+     "elementwise18"
+    ],
+    [
+     "E_000008_00f37ea0fd",
+     "elementwise7",
+     "elementwise8"
+    ],
+    [
+     "E_000021_6d51dcd3e6",
+     "elementwise15",
+     "elementwise16"
+    ],
+    [
+     "E_000026_f0c545681f",
+     "elementwise19",
+     "elementwise25"
+    ],
+    [
+     "E_000031_bdb8f28810",
+     "elementwise24",
+     "elementwise25"
+    ],
+    [
+     "E_000001_746c3f9e28",
+     "elementwise0",
+     "elementwise1"
+    ],
+    [
+     "E_000001_746c3f9e28",
+     "elementwise0",
+     "elementwise6"
+    ],
+    [
+     "E_000028_9dde613a8d",
+     "elementwise21",
+     "elementwise22"
+    ],
+    [
+     "E_000007_6a7d9d7e92",
+     "elementwise6",
+     "elementwise7"
+    ],
+    [
+     "E_000029_2bde709577",
+     "elementwise22",
+     "elementwise23"
+    ],
+    [
+     "E_000020_7f9eabc295",
+     "elementwise14",
+     "elementwise15"
+    ],
+    [
+     "E_000004_6bb85a1d90",
+     "elementwise3",
+     "elementwise4"
+    ],
+    [
+     "E_000027_568d75a1b2",
+     "elementwise20",
+     "elementwise23"
+    ],
+    [
+     "E_000005_f29b367d10",
+     "elementwise4",
+     "elementwise5"
+    ],
+    [
+     "E_000003_c5719bad6e",
+     "rowwise2",
+     "elementwise3"
+    ],
+    [
+     "E_000006_0d46517a1c",
+     "elementwise5",
+     "elementwise6"
+    ],
+    [
+     "E_000019_ee26a766da",
+     "elementwise13",
+     "elementwise16"
+    ],
+    [
+     "E_000022_496e8f68ac",
+     "elementwise16",
+     "elementwise17"
+    ]
+   ]
+  },
+  "agkv {'zigzag': True}": {
+   "x": {
+    "elementwise0": 21,
+    "elementwise1": 21,
+    "rowwise2": 35,
+    "elementwise3": 7,
+    "elementwise4": 7,
+    "elementwise5": 7,
+    "elementwise6": 21,
+    "elementwise7": 21,
+    "elementwise8": 21,
+    "einsum9": 54,
+    "einsum10": 37,
+    "einsum11": 37,
+    "elementwise12": 39,
+    "elementwise13": 39,
+    "elementwise14": 39,
+    "elementwise15": 39,
+    "elementwise16": 67,
+    "elementwise17": 76,
+    "elementwise18": 67,
+    "elementwise19": 20,
+    "elementwise20": 20,
+    "elementwise21": 20,
+    "elementwise22": 20,
+    "elementwise23": 33,
+    "elementwise24": 38,
+    "elementwise25": 33,
+    "attention26": 463,
+    "einsum27": 149,
+    "elementwise28": 21
+   },
+   "z": {
+    "layer_input_layernorm_weight": 0,
+    "layer_self_attn_q_proj_weight": 0,
+    "layer_self_attn_k_proj_weight": 0,
+    "layer_self_attn_v_proj_weight": 0,
+    "layer_self_attn_o_proj_weight": 0
+   },
+   "mat": {
+    "resident_E_000057_87c2a5294a": 0
+   },
+   "f": [
+    [
+     "E_000030_81ccb58072",
+     "elementwise23",
+     "elementwise24"
+    ],
+    [
+     "E_000018_77d352e22b",
+     "elementwise12",
+     "elementwise18"
+    ],
+    [
+     "E_000002_38af317caf",
+     "elementwise1",
+     "rowwise2"
+    ],
+    [
+     "E_000024_31ac0ef628",
+     "elementwise17",
+     "elementwise18"
+    ],
+    [
+     "E_000008_00f37ea0fd",
+     "elementwise7",
+     "elementwise8"
+    ],
+    [
+     "E_000021_6d51dcd3e6",
+     "elementwise15",
+     "elementwise16"
+    ],
+    [
+     "E_000026_f0c545681f",
+     "elementwise19",
+     "elementwise25"
+    ],
+    [
+     "E_000031_bdb8f28810",
+     "elementwise24",
+     "elementwise25"
+    ],
+    [
+     "E_000001_746c3f9e28",
+     "elementwise0",
+     "elementwise1"
+    ],
+    [
+     "E_000001_746c3f9e28",
+     "elementwise0",
+     "elementwise6"
+    ],
+    [
+     "E_000028_9dde613a8d",
+     "elementwise21",
+     "elementwise22"
+    ],
+    [
+     "E_000007_6a7d9d7e92",
+     "elementwise6",
+     "elementwise7"
+    ],
+    [
+     "E_000029_2bde709577",
+     "elementwise22",
+     "elementwise23"
+    ],
+    [
+     "E_000020_7f9eabc295",
+     "elementwise14",
+     "elementwise15"
+    ],
+    [
+     "E_000004_6bb85a1d90",
+     "elementwise3",
+     "elementwise4"
+    ],
+    [
+     "E_000027_568d75a1b2",
+     "elementwise20",
+     "elementwise23"
+    ],
+    [
+     "E_000005_f29b367d10",
+     "elementwise4",
+     "elementwise5"
+    ],
+    [
+     "E_000003_c5719bad6e",
+     "rowwise2",
+     "elementwise3"
+    ],
+    [
+     "E_000006_0d46517a1c",
+     "elementwise5",
+     "elementwise6"
+    ],
+    [
+     "E_000019_ee26a766da",
+     "elementwise13",
+     "elementwise16"
+    ],
+    [
+     "E_000022_496e8f68ac",
+     "elementwise16",
+     "elementwise17"
+    ]
+   ]
+  },
+  "fsdp+agkv {}": {
+   "x": {
+    "elementwise0": 21,
+    "elementwise1": 21,
+    "rowwise2": 35,
+    "elementwise3": 7,
+    "elementwise4": 7,
+    "elementwise5": 7,
+    "elementwise6": 21,
+    "elementwise7": 21,
+    "elementwise8": 21,
+    "einsum9": 54,
+    "einsum10": 37,
+    "einsum11": 37,
+    "elementwise12": 39,
+    "elementwise13": 39,
+    "elementwise14": 39,
+    "elementwise15": 39,
+    "elementwise16": 67,
+    "elementwise17": 76,
+    "elementwise18": 67,
+    "elementwise19": 20,
+    "elementwise20": 20,
+    "elementwise21": 20,
+    "elementwise22": 20,
+    "elementwise23": 33,
+    "elementwise24": 38,
+    "elementwise25": 33,
+    "attention26": 463,
+    "einsum27": 149,
+    "elementwise28": 21
+   },
+   "z": {
+    "layer_input_layernorm_weight": 0,
+    "layer_self_attn_q_proj_weight": 0,
+    "layer_self_attn_k_proj_weight": 0,
+    "layer_self_attn_v_proj_weight": 0,
+    "layer_self_attn_o_proj_weight": 0
+   },
+   "mat": {
+    "resident_E_000057_87c2a5294a": 0
+   },
+   "f": [
+    [
+     "E_000030_81ccb58072",
+     "elementwise23",
+     "elementwise24"
+    ],
+    [
+     "E_000018_77d352e22b",
+     "elementwise12",
+     "elementwise18"
+    ],
+    [
+     "E_000002_38af317caf",
+     "elementwise1",
+     "rowwise2"
+    ],
+    [
+     "E_000024_31ac0ef628",
+     "elementwise17",
+     "elementwise18"
+    ],
+    [
+     "E_000008_00f37ea0fd",
+     "elementwise7",
+     "elementwise8"
+    ],
+    [
+     "E_000021_6d51dcd3e6",
+     "elementwise15",
+     "elementwise16"
+    ],
+    [
+     "E_000026_f0c545681f",
+     "elementwise19",
+     "elementwise25"
+    ],
+    [
+     "E_000031_bdb8f28810",
+     "elementwise24",
+     "elementwise25"
+    ],
+    [
+     "E_000001_746c3f9e28",
+     "elementwise0",
+     "elementwise1"
+    ],
+    [
+     "E_000001_746c3f9e28",
+     "elementwise0",
+     "elementwise6"
+    ],
+    [
+     "E_000028_9dde613a8d",
+     "elementwise21",
+     "elementwise22"
+    ],
+    [
+     "E_000007_6a7d9d7e92",
+     "elementwise6",
+     "elementwise7"
+    ],
+    [
+     "E_000029_2bde709577",
+     "elementwise22",
+     "elementwise23"
+    ],
+    [
+     "E_000020_7f9eabc295",
+     "elementwise14",
+     "elementwise15"
+    ],
+    [
+     "E_000004_6bb85a1d90",
+     "elementwise3",
+     "elementwise4"
+    ],
+    [
+     "E_000027_568d75a1b2",
+     "elementwise20",
+     "elementwise23"
+    ],
+    [
+     "E_000005_f29b367d10",
+     "elementwise4",
+     "elementwise5"
+    ],
+    [
+     "E_000003_c5719bad6e",
+     "rowwise2",
+     "elementwise3"
+    ],
+    [
+     "E_000006_0d46517a1c",
+     "elementwise5",
+     "elementwise6"
+    ],
+    [
+     "E_000019_ee26a766da",
+     "elementwise13",
+     "elementwise16"
+    ],
+    [
+     "E_000022_496e8f68ac",
+     "elementwise16",
+     "elementwise17"
+    ]
+   ]
+  },
+  "fsdp+agkv {'zigzag': True}": {
+   "x": {
+    "elementwise0": 21,
+    "elementwise1": 21,
+    "rowwise2": 35,
+    "elementwise3": 7,
+    "elementwise4": 7,
+    "elementwise5": 7,
+    "elementwise6": 21,
+    "elementwise7": 21,
+    "elementwise8": 21,
+    "einsum9": 54,
+    "einsum10": 37,
+    "einsum11": 37,
+    "elementwise12": 39,
+    "elementwise13": 39,
+    "elementwise14": 39,
+    "elementwise15": 39,
+    "elementwise16": 67,
+    "elementwise17": 76,
+    "elementwise18": 67,
+    "elementwise19": 20,
+    "elementwise20": 20,
+    "elementwise21": 20,
+    "elementwise22": 20,
+    "elementwise23": 33,
+    "elementwise24": 38,
+    "elementwise25": 33,
+    "attention26": 463,
+    "einsum27": 149,
+    "elementwise28": 21
+   },
+   "z": {
+    "layer_input_layernorm_weight": 0,
+    "layer_self_attn_q_proj_weight": 0,
+    "layer_self_attn_k_proj_weight": 0,
+    "layer_self_attn_v_proj_weight": 0,
+    "layer_self_attn_o_proj_weight": 0
+   },
+   "mat": {
+    "resident_E_000057_87c2a5294a": 0
+   },
+   "f": [
+    [
+     "E_000030_81ccb58072",
+     "elementwise23",
+     "elementwise24"
+    ],
+    [
+     "E_000018_77d352e22b",
+     "elementwise12",
+     "elementwise18"
+    ],
+    [
+     "E_000002_38af317caf",
+     "elementwise1",
+     "rowwise2"
+    ],
+    [
+     "E_000024_31ac0ef628",
+     "elementwise17",
+     "elementwise18"
+    ],
+    [
+     "E_000008_00f37ea0fd",
+     "elementwise7",
+     "elementwise8"
+    ],
+    [
+     "E_000021_6d51dcd3e6",
+     "elementwise15",
+     "elementwise16"
+    ],
+    [
+     "E_000026_f0c545681f",
+     "elementwise19",
+     "elementwise25"
+    ],
+    [
+     "E_000031_bdb8f28810",
+     "elementwise24",
+     "elementwise25"
+    ],
+    [
+     "E_000001_746c3f9e28",
+     "elementwise0",
+     "elementwise1"
+    ],
+    [
+     "E_000001_746c3f9e28",
+     "elementwise0",
+     "elementwise6"
+    ],
+    [
+     "E_000028_9dde613a8d",
+     "elementwise21",
+     "elementwise22"
+    ],
+    [
+     "E_000007_6a7d9d7e92",
+     "elementwise6",
+     "elementwise7"
+    ],
+    [
+     "E_000029_2bde709577",
+     "elementwise22",
+     "elementwise23"
+    ],
+    [
+     "E_000020_7f9eabc295",
+     "elementwise14",
+     "elementwise15"
+    ],
+    [
+     "E_000004_6bb85a1d90",
+     "elementwise3",
+     "elementwise4"
+    ],
+    [
+     "E_000027_568d75a1b2",
+     "elementwise20",
+     "elementwise23"
+    ],
+    [
+     "E_000005_f29b367d10",
+     "elementwise4",
+     "elementwise5"
+    ],
+    [
+     "E_000003_c5719bad6e",
+     "rowwise2",
+     "elementwise3"
+    ],
+    [
+     "E_000006_0d46517a1c",
+     "elementwise5",
+     "elementwise6"
+    ],
+    [
+     "E_000019_ee26a766da",
+     "elementwise13",
+     "elementwise16"
+    ],
+    [
+     "E_000022_496e8f68ac",
+     "elementwise16",
+     "elementwise17"
+    ]
+   ]
+  },
+  "passq {}": {
+   "x": {
+    "elementwise0": 21,
+    "elementwise1": 21,
+    "rowwise2": 35,
+    "elementwise3": 7,
+    "elementwise4": 7,
+    "elementwise5": 7,
+    "elementwise6": 21,
+    "elementwise7": 21,
+    "elementwise8": 21,
+    "einsum9": 54,
+    "einsum10": 37,
+    "einsum11": 37,
+    "elementwise12": 39,
+    "elementwise13": 39,
+    "elementwise14": 39,
+    "elementwise15": 39,
+    "elementwise16": 67,
+    "elementwise17": 76,
+    "elementwise18": 67,
+    "elementwise19": 20,
+    "elementwise20": 20,
+    "elementwise21": 20,
+    "elementwise22": 20,
+    "elementwise23": 33,
+    "elementwise24": 38,
+    "elementwise25": 33,
+    "attention26": 93,
+    "einsum27": 149,
+    "elementwise28": 21
+   },
+   "z": {
+    "layer_input_layernorm_weight": 0,
+    "layer_self_attn_q_proj_weight": 0,
+    "layer_self_attn_k_proj_weight": 0,
+    "layer_self_attn_v_proj_weight": 0,
+    "layer_self_attn_o_proj_weight": 0
+   },
+   "mat": {
+    "resident_E_000057_87c2a5294a": 0
+   },
+   "f": [
+    [
+     "E_000030_81ccb58072",
+     "elementwise23",
+     "elementwise24"
+    ],
+    [
+     "E_000018_77d352e22b",
+     "elementwise12",
+     "elementwise18"
+    ],
+    [
+     "E_000002_38af317caf",
+     "elementwise1",
+     "rowwise2"
+    ],
+    [
+     "E_000024_31ac0ef628",
+     "elementwise17",
+     "elementwise18"
+    ],
+    [
+     "E_000008_00f37ea0fd",
+     "elementwise7",
+     "elementwise8"
+    ],
+    [
+     "E_000021_6d51dcd3e6",
+     "elementwise15",
+     "elementwise16"
+    ],
+    [
+     "E_000026_f0c545681f",
+     "elementwise19",
+     "elementwise25"
+    ],
+    [
+     "E_000031_bdb8f28810",
+     "elementwise24",
+     "elementwise25"
+    ],
+    [
+     "E_000001_746c3f9e28",
+     "elementwise0",
+     "elementwise1"
+    ],
+    [
+     "E_000001_746c3f9e28",
+     "elementwise0",
+     "elementwise6"
+    ],
+    [
+     "E_000028_9dde613a8d",
+     "elementwise21",
+     "elementwise22"
+    ],
+    [
+     "E_000007_6a7d9d7e92",
+     "elementwise6",
+     "elementwise7"
+    ],
+    [
+     "E_000029_2bde709577",
+     "elementwise22",
+     "elementwise23"
+    ],
+    [
+     "E_000020_7f9eabc295",
+     "elementwise14",
+     "elementwise15"
+    ],
+    [
+     "E_000004_6bb85a1d90",
+     "elementwise3",
+     "elementwise4"
+    ],
+    [
+     "E_000027_568d75a1b2",
+     "elementwise20",
+     "elementwise23"
+    ],
+    [
+     "E_000005_f29b367d10",
+     "elementwise4",
+     "elementwise5"
+    ],
+    [
+     "E_000003_c5719bad6e",
+     "rowwise2",
+     "elementwise3"
+    ],
+    [
+     "E_000006_0d46517a1c",
+     "elementwise5",
+     "elementwise6"
+    ],
+    [
+     "E_000019_ee26a766da",
+     "elementwise13",
+     "elementwise16"
+    ],
+    [
+     "E_000022_496e8f68ac",
+     "elementwise16",
+     "elementwise17"
+    ]
+   ]
+  },
+  "passq {'zigzag': True}": {
+   "x": {
+    "elementwise0": 21,
+    "elementwise1": 21,
+    "rowwise2": 35,
+    "elementwise3": 7,
+    "elementwise4": 7,
+    "elementwise5": 7,
+    "elementwise6": 21,
+    "elementwise7": 21,
+    "elementwise8": 21,
+    "einsum9": 54,
+    "einsum10": 37,
+    "einsum11": 37,
+    "elementwise12": 39,
+    "elementwise13": 39,
+    "elementwise14": 39,
+    "elementwise15": 39,
+    "elementwise16": 67,
+    "elementwise17": 76,
+    "elementwise18": 67,
+    "elementwise19": 20,
+    "elementwise20": 20,
+    "elementwise21": 20,
+    "elementwise22": 20,
+    "elementwise23": 33,
+    "elementwise24": 38,
+    "elementwise25": 33,
+    "attention26": 93,
+    "einsum27": 149,
+    "elementwise28": 21
+   },
+   "z": {
+    "layer_input_layernorm_weight": 0,
+    "layer_self_attn_q_proj_weight": 0,
+    "layer_self_attn_k_proj_weight": 0,
+    "layer_self_attn_v_proj_weight": 0,
+    "layer_self_attn_o_proj_weight": 0
+   },
+   "mat": {
+    "resident_E_000057_87c2a5294a": 0
+   },
+   "f": [
+    [
+     "E_000030_81ccb58072",
+     "elementwise23",
+     "elementwise24"
+    ],
+    [
+     "E_000018_77d352e22b",
+     "elementwise12",
+     "elementwise18"
+    ],
+    [
+     "E_000002_38af317caf",
+     "elementwise1",
+     "rowwise2"
+    ],
+    [
+     "E_000024_31ac0ef628",
+     "elementwise17",
+     "elementwise18"
+    ],
+    [
+     "E_000008_00f37ea0fd",
+     "elementwise7",
+     "elementwise8"
+    ],
+    [
+     "E_000021_6d51dcd3e6",
+     "elementwise15",
+     "elementwise16"
+    ],
+    [
+     "E_000026_f0c545681f",
+     "elementwise19",
+     "elementwise25"
+    ],
+    [
+     "E_000031_bdb8f28810",
+     "elementwise24",
+     "elementwise25"
+    ],
+    [
+     "E_000001_746c3f9e28",
+     "elementwise0",
+     "elementwise1"
+    ],
+    [
+     "E_000001_746c3f9e28",
+     "elementwise0",
+     "elementwise6"
+    ],
+    [
+     "E_000028_9dde613a8d",
+     "elementwise21",
+     "elementwise22"
+    ],
+    [
+     "E_000007_6a7d9d7e92",
+     "elementwise6",
+     "elementwise7"
+    ],
+    [
+     "E_000029_2bde709577",
+     "elementwise22",
+     "elementwise23"
+    ],
+    [
+     "E_000020_7f9eabc295",
+     "elementwise14",
+     "elementwise15"
+    ],
+    [
+     "E_000004_6bb85a1d90",
+     "elementwise3",
+     "elementwise4"
+    ],
+    [
+     "E_000027_568d75a1b2",
+     "elementwise20",
+     "elementwise23"
+    ],
+    [
+     "E_000005_f29b367d10",
+     "elementwise4",
+     "elementwise5"
+    ],
+    [
+     "E_000003_c5719bad6e",
+     "rowwise2",
+     "elementwise3"
+    ],
+    [
+     "E_000006_0d46517a1c",
+     "elementwise5",
+     "elementwise6"
+    ],
+    [
+     "E_000019_ee26a766da",
+     "elementwise13",
+     "elementwise16"
+    ],
+    [
+     "E_000022_496e8f68ac",
+     "elementwise16",
+     "elementwise17"
+    ]
+   ]
+  },
+  "fsdp+passq {}": {
+   "x": {
+    "elementwise0": 21,
+    "elementwise1": 21,
+    "rowwise2": 35,
+    "elementwise3": 7,
+    "elementwise4": 7,
+    "elementwise5": 7,
+    "elementwise6": 21,
+    "elementwise7": 21,
+    "elementwise8": 21,
+    "einsum9": 54,
+    "einsum10": 37,
+    "einsum11": 37,
+    "elementwise12": 39,
+    "elementwise13": 39,
+    "elementwise14": 39,
+    "elementwise15": 39,
+    "elementwise16": 67,
+    "elementwise17": 76,
+    "elementwise18": 67,
+    "elementwise19": 20,
+    "elementwise20": 20,
+    "elementwise21": 20,
+    "elementwise22": 20,
+    "elementwise23": 33,
+    "elementwise24": 38,
+    "elementwise25": 33,
+    "attention26": 93,
+    "einsum27": 149,
+    "elementwise28": 21
+   },
+   "z": {
+    "layer_input_layernorm_weight": 0,
+    "layer_self_attn_q_proj_weight": 0,
+    "layer_self_attn_k_proj_weight": 0,
+    "layer_self_attn_v_proj_weight": 0,
+    "layer_self_attn_o_proj_weight": 0
+   },
+   "mat": {
+    "resident_E_000057_87c2a5294a": 0
+   },
+   "f": [
+    [
+     "E_000030_81ccb58072",
+     "elementwise23",
+     "elementwise24"
+    ],
+    [
+     "E_000018_77d352e22b",
+     "elementwise12",
+     "elementwise18"
+    ],
+    [
+     "E_000002_38af317caf",
+     "elementwise1",
+     "rowwise2"
+    ],
+    [
+     "E_000024_31ac0ef628",
+     "elementwise17",
+     "elementwise18"
+    ],
+    [
+     "E_000008_00f37ea0fd",
+     "elementwise7",
+     "elementwise8"
+    ],
+    [
+     "E_000021_6d51dcd3e6",
+     "elementwise15",
+     "elementwise16"
+    ],
+    [
+     "E_000026_f0c545681f",
+     "elementwise19",
+     "elementwise25"
+    ],
+    [
+     "E_000031_bdb8f28810",
+     "elementwise24",
+     "elementwise25"
+    ],
+    [
+     "E_000001_746c3f9e28",
+     "elementwise0",
+     "elementwise1"
+    ],
+    [
+     "E_000001_746c3f9e28",
+     "elementwise0",
+     "elementwise6"
+    ],
+    [
+     "E_000028_9dde613a8d",
+     "elementwise21",
+     "elementwise22"
+    ],
+    [
+     "E_000007_6a7d9d7e92",
+     "elementwise6",
+     "elementwise7"
+    ],
+    [
+     "E_000029_2bde709577",
+     "elementwise22",
+     "elementwise23"
+    ],
+    [
+     "E_000020_7f9eabc295",
+     "elementwise14",
+     "elementwise15"
+    ],
+    [
+     "E_000004_6bb85a1d90",
+     "elementwise3",
+     "elementwise4"
+    ],
+    [
+     "E_000027_568d75a1b2",
+     "elementwise20",
+     "elementwise23"
+    ],
+    [
+     "E_000005_f29b367d10",
+     "elementwise4",
+     "elementwise5"
+    ],
+    [
+     "E_000003_c5719bad6e",
+     "rowwise2",
+     "elementwise3"
+    ],
+    [
+     "E_000006_0d46517a1c",
+     "elementwise5",
+     "elementwise6"
+    ],
+    [
+     "E_000019_ee26a766da",
+     "elementwise13",
+     "elementwise16"
+    ],
+    [
+     "E_000022_496e8f68ac",
+     "elementwise16",
+     "elementwise17"
+    ]
+   ]
+  },
+  "fsdp+passq {'zigzag': True}": {
+   "x": {
+    "elementwise0": 21,
+    "elementwise1": 21,
+    "rowwise2": 35,
+    "elementwise3": 7,
+    "elementwise4": 7,
+    "elementwise5": 7,
+    "elementwise6": 21,
+    "elementwise7": 21,
+    "elementwise8": 21,
+    "einsum9": 54,
+    "einsum10": 37,
+    "einsum11": 37,
+    "elementwise12": 39,
+    "elementwise13": 39,
+    "elementwise14": 39,
+    "elementwise15": 39,
+    "elementwise16": 67,
+    "elementwise17": 76,
+    "elementwise18": 67,
+    "elementwise19": 20,
+    "elementwise20": 20,
+    "elementwise21": 20,
+    "elementwise22": 20,
+    "elementwise23": 33,
+    "elementwise24": 38,
+    "elementwise25": 33,
+    "attention26": 93,
+    "einsum27": 149,
+    "elementwise28": 21
+   },
+   "z": {
+    "layer_input_layernorm_weight": 0,
+    "layer_self_attn_q_proj_weight": 0,
+    "layer_self_attn_k_proj_weight": 0,
+    "layer_self_attn_v_proj_weight": 0,
+    "layer_self_attn_o_proj_weight": 0
+   },
+   "mat": {
+    "resident_E_000057_87c2a5294a": 0
+   },
+   "f": [
+    [
+     "E_000030_81ccb58072",
+     "elementwise23",
+     "elementwise24"
+    ],
+    [
+     "E_000018_77d352e22b",
+     "elementwise12",
+     "elementwise18"
+    ],
+    [
+     "E_000002_38af317caf",
+     "elementwise1",
+     "rowwise2"
+    ],
+    [
+     "E_000024_31ac0ef628",
+     "elementwise17",
+     "elementwise18"
+    ],
+    [
+     "E_000008_00f37ea0fd",
+     "elementwise7",
+     "elementwise8"
+    ],
+    [
+     "E_000021_6d51dcd3e6",
+     "elementwise15",
+     "elementwise16"
+    ],
+    [
+     "E_000026_f0c545681f",
+     "elementwise19",
+     "elementwise25"
+    ],
+    [
+     "E_000031_bdb8f28810",
+     "elementwise24",
+     "elementwise25"
+    ],
+    [
+     "E_000001_746c3f9e28",
+     "elementwise0",
+     "elementwise1"
+    ],
+    [
+     "E_000001_746c3f9e28",
+     "elementwise0",
+     "elementwise6"
+    ],
+    [
+     "E_000028_9dde613a8d",
+     "elementwise21",
+     "elementwise22"
+    ],
+    [
+     "E_000007_6a7d9d7e92",
+     "elementwise6",
+     "elementwise7"
+    ],
+    [
+     "E_000029_2bde709577",
+     "elementwise22",
+     "elementwise23"
+    ],
+    [
+     "E_000020_7f9eabc295",
+     "elementwise14",
+     "elementwise15"
+    ],
+    [
+     "E_000004_6bb85a1d90",
+     "elementwise3",
+     "elementwise4"
+    ],
+    [
+     "E_000027_568d75a1b2",
+     "elementwise20",
+     "elementwise23"
+    ],
+    [
+     "E_000005_f29b367d10",
+     "elementwise4",
+     "elementwise5"
+    ],
+    [
+     "E_000003_c5719bad6e",
+     "rowwise2",
+     "elementwise3"
+    ],
+    [
+     "E_000006_0d46517a1c",
+     "elementwise5",
+     "elementwise6"
+    ],
+    [
+     "E_000019_ee26a766da",
+     "elementwise13",
+     "elementwise16"
+    ],
+    [
+     "E_000022_496e8f68ac",
+     "elementwise16",
+     "elementwise17"
+    ]
+   ]
+  },
+  "tpsp {}": {
+   "x": {
+    "elementwise0": 21,
+    "elementwise1": 21,
+    "rowwise2": 35,
+    "elementwise3": 7,
+    "elementwise4": 7,
+    "elementwise5": 7,
+    "elementwise6": 21,
+    "elementwise7": 21,
+    "elementwise8": 21,
+    "einsum9": 308,
+    "einsum10": 221,
+    "einsum11": 221,
+    "elementwise12": 87,
+    "elementwise13": 87,
+    "elementwise14": 87,
+    "elementwise15": 87,
+    "elementwise16": 39,
+    "elementwise17": 39,
+    "elementwise18": 39,
+    "elementwise19": 45,
+    "elementwise20": 45,
+    "elementwise21": 45,
+    "elementwise22": 45,
+    "elementwise23": 20,
+    "elementwise24": 20,
+    "elementwise25": 20,
+    "attention26": 375,
+    "einsum27": 61,
+    "elementwise28": 21
+   },
+   "z": {
+    "layer_input_layernorm_weight": 0,
+    "layer_self_attn_q_proj_weight": 0,
+    "layer_self_attn_k_proj_weight": 0,
+    "layer_self_attn_v_proj_weight": 0,
+    "layer_self_attn_o_proj_weight": 1
+   },
+   "mat": {
+    "resident_E_000057_87c2a5294a": 0
+   },
+   "f": [
+    [
+     "E_000030_81ccb58072",
+     "elementwise23",
+     "elementwise24"
+    ],
+    [
+     "E_000018_77d352e22b",
+     "elementwise12",
+     "elementwise18"
+    ],
+    [
+     "E_000002_38af317caf",
+     "elementwise1",
+     "rowwise2"
+    ],
+    [
+     "E_000024_31ac0ef628",
+     "elementwise17",
+     "elementwise18"
+    ],
+    [
+     "E_000008_00f37ea0fd",
+     "elementwise7",
+     "elementwise8"
+    ],
+    [
+     "E_000021_6d51dcd3e6",
+     "elementwise15",
+     "elementwise16"
+    ],
+    [
+     "E_000026_f0c545681f",
+     "elementwise19",
+     "elementwise25"
+    ],
+    [
+     "E_000031_bdb8f28810",
+     "elementwise24",
+     "elementwise25"
+    ],
+    [
+     "E_000001_746c3f9e28",
+     "elementwise0",
+     "elementwise1"
+    ],
+    [
+     "E_000001_746c3f9e28",
+     "elementwise0",
+     "elementwise6"
+    ],
+    [
+     "E_000028_9dde613a8d",
+     "elementwise21",
+     "elementwise22"
+    ],
+    [
+     "E_000007_6a7d9d7e92",
+     "elementwise6",
+     "elementwise7"
+    ],
+    [
+     "E_000029_2bde709577",
+     "elementwise22",
+     "elementwise23"
+    ],
+    [
+     "E_000020_7f9eabc295",
+     "elementwise14",
+     "elementwise15"
+    ],
+    [
+     "E_000004_6bb85a1d90",
+     "elementwise3",
+     "elementwise4"
+    ],
+    [
+     "E_000027_568d75a1b2",
+     "elementwise20",
+     "elementwise23"
+    ],
+    [
+     "E_000005_f29b367d10",
+     "elementwise4",
+     "elementwise5"
+    ],
+    [
+     "E_000003_c5719bad6e",
+     "rowwise2",
+     "elementwise3"
+    ],
+    [
+     "E_000006_0d46517a1c",
+     "elementwise5",
+     "elementwise6"
+    ],
+    [
+     "E_000019_ee26a766da",
+     "elementwise13",
+     "elementwise16"
+    ],
+    [
+     "E_000022_496e8f68ac",
+     "elementwise16",
+     "elementwise17"
+    ]
+   ]
+  },
+  "asynctp {'chunks': 2}": {
+   "x": {
+    "elementwise0": 21,
+    "elementwise1": 21,
+    "rowwise2": 35,
+    "elementwise3": 7,
+    "elementwise4": 7,
+    "elementwise5": 7,
+    "elementwise6": 21,
+    "elementwise7": 21,
+    "elementwise8": 21,
+    "einsum9": 309,
+    "einsum10": 222,
+    "einsum11": 222,
+    "elementwise12": 87,
+    "elementwise13": 87,
+    "elementwise14": 87,
+    "elementwise15": 87,
+    "elementwise16": 39,
+    "elementwise17": 39,
+    "elementwise18": 39,
+    "elementwise19": 45,
+    "elementwise20": 45,
+    "elementwise21": 45,
+    "elementwise22": 45,
+    "elementwise23": 20,
+    "elementwise24": 20,
+    "elementwise25": 20,
+    "attention26": 375,
+    "einsum27": 67,
+    "elementwise28": 21
+   },
+   "z": {
+    "layer_input_layernorm_weight": 0,
+    "layer_self_attn_q_proj_weight": 0,
+    "layer_self_attn_k_proj_weight": 0,
+    "layer_self_attn_v_proj_weight": 0,
+    "layer_self_attn_o_proj_weight": 1
+   },
+   "mat": {
+    "resident_E_000057_87c2a5294a": 0
+   },
+   "f": [
+    [
+     "E_000030_81ccb58072",
+     "elementwise23",
+     "elementwise24"
+    ],
+    [
+     "E_000018_77d352e22b",
+     "elementwise12",
+     "elementwise18"
+    ],
+    [
+     "E_000002_38af317caf",
+     "elementwise1",
+     "rowwise2"
+    ],
+    [
+     "E_000024_31ac0ef628",
+     "elementwise17",
+     "elementwise18"
+    ],
+    [
+     "E_000008_00f37ea0fd",
+     "elementwise7",
+     "elementwise8"
+    ],
+    [
+     "E_000021_6d51dcd3e6",
+     "elementwise15",
+     "elementwise16"
+    ],
+    [
+     "E_000026_f0c545681f",
+     "elementwise19",
+     "elementwise25"
+    ],
+    [
+     "E_000031_bdb8f28810",
+     "elementwise24",
+     "elementwise25"
+    ],
+    [
+     "E_000001_746c3f9e28",
+     "elementwise0",
+     "elementwise1"
+    ],
+    [
+     "E_000001_746c3f9e28",
+     "elementwise0",
+     "elementwise6"
+    ],
+    [
+     "E_000028_9dde613a8d",
+     "elementwise21",
+     "elementwise22"
+    ],
+    [
+     "E_000007_6a7d9d7e92",
+     "elementwise6",
+     "elementwise7"
+    ],
+    [
+     "E_000029_2bde709577",
+     "elementwise22",
+     "elementwise23"
+    ],
+    [
+     "E_000020_7f9eabc295",
+     "elementwise14",
+     "elementwise15"
+    ],
+    [
+     "E_000004_6bb85a1d90",
+     "elementwise3",
+     "elementwise4"
+    ],
+    [
+     "E_000027_568d75a1b2",
+     "elementwise20",
+     "elementwise23"
+    ],
+    [
+     "E_000005_f29b367d10",
+     "elementwise4",
+     "elementwise5"
+    ],
+    [
+     "E_000003_c5719bad6e",
+     "rowwise2",
+     "elementwise3"
+    ],
+    [
+     "E_000006_0d46517a1c",
+     "elementwise5",
+     "elementwise6"
+    ],
+    [
+     "E_000019_ee26a766da",
+     "elementwise13",
+     "elementwise16"
+    ],
+    [
+     "E_000022_496e8f68ac",
+     "elementwise16",
+     "elementwise17"
+    ]
+   ]
+  },
+  "asynctp {'chunks': 4}": {
+   "x": {
+    "elementwise0": 21,
+    "elementwise1": 21,
+    "rowwise2": 35,
+    "elementwise3": 7,
+    "elementwise4": 7,
+    "elementwise5": 7,
+    "elementwise6": 21,
+    "elementwise7": 21,
+    "elementwise8": 21,
+    "einsum9": 310,
+    "einsum10": 223,
+    "einsum11": 223,
+    "elementwise12": 87,
+    "elementwise13": 87,
+    "elementwise14": 87,
+    "elementwise15": 87,
+    "elementwise16": 39,
+    "elementwise17": 39,
+    "elementwise18": 39,
+    "elementwise19": 45,
+    "elementwise20": 45,
+    "elementwise21": 45,
+    "elementwise22": 45,
+    "elementwise23": 20,
+    "elementwise24": 20,
+    "elementwise25": 20,
+    "attention26": 375,
+    "einsum27": 69,
+    "elementwise28": 21
+   },
+   "z": {
+    "layer_input_layernorm_weight": 0,
+    "layer_self_attn_q_proj_weight": 0,
+    "layer_self_attn_k_proj_weight": 0,
+    "layer_self_attn_v_proj_weight": 0,
+    "layer_self_attn_o_proj_weight": 1
+   },
+   "mat": {
+    "resident_E_000057_87c2a5294a": 0
+   },
+   "f": [
+    [
+     "E_000030_81ccb58072",
+     "elementwise23",
+     "elementwise24"
+    ],
+    [
+     "E_000018_77d352e22b",
+     "elementwise12",
+     "elementwise18"
+    ],
+    [
+     "E_000002_38af317caf",
+     "elementwise1",
+     "rowwise2"
+    ],
+    [
+     "E_000024_31ac0ef628",
+     "elementwise17",
+     "elementwise18"
+    ],
+    [
+     "E_000008_00f37ea0fd",
+     "elementwise7",
+     "elementwise8"
+    ],
+    [
+     "E_000021_6d51dcd3e6",
+     "elementwise15",
+     "elementwise16"
+    ],
+    [
+     "E_000026_f0c545681f",
+     "elementwise19",
+     "elementwise25"
+    ],
+    [
+     "E_000031_bdb8f28810",
+     "elementwise24",
+     "elementwise25"
+    ],
+    [
+     "E_000001_746c3f9e28",
+     "elementwise0",
+     "elementwise1"
+    ],
+    [
+     "E_000001_746c3f9e28",
+     "elementwise0",
+     "elementwise6"
+    ],
+    [
+     "E_000028_9dde613a8d",
+     "elementwise21",
+     "elementwise22"
+    ],
+    [
+     "E_000007_6a7d9d7e92",
+     "elementwise6",
+     "elementwise7"
+    ],
+    [
+     "E_000029_2bde709577",
+     "elementwise22",
+     "elementwise23"
+    ],
+    [
+     "E_000020_7f9eabc295",
+     "elementwise14",
+     "elementwise15"
+    ],
+    [
+     "E_000004_6bb85a1d90",
+     "elementwise3",
+     "elementwise4"
+    ],
+    [
+     "E_000027_568d75a1b2",
+     "elementwise20",
+     "elementwise23"
+    ],
+    [
+     "E_000005_f29b367d10",
+     "elementwise4",
+     "elementwise5"
+    ],
+    [
+     "E_000003_c5719bad6e",
+     "rowwise2",
+     "elementwise3"
+    ],
+    [
+     "E_000006_0d46517a1c",
+     "elementwise5",
+     "elementwise6"
+    ],
+    [
+     "E_000019_ee26a766da",
+     "elementwise13",
+     "elementwise16"
+    ],
+    [
+     "E_000022_496e8f68ac",
+     "elementwise16",
+     "elementwise17"
+    ]
+   ]
+  },
+  "domino {'chunks': 2}": {
+   "x": {
+    "elementwise0": 1,
+    "elementwise1": 1,
+    "rowwise2": 1,
+    "elementwise3": 1,
+    "elementwise4": 1,
+    "elementwise5": 1,
+    "elementwise6": 1,
+    "elementwise7": 1,
+    "elementwise8": 1,
+    "einsum9": 309,
+    "einsum10": 222,
+    "einsum11": 222,
+    "elementwise12": 88,
+    "elementwise13": 88,
+    "elementwise14": 88,
+    "elementwise15": 88,
+    "elementwise16": 42,
+    "elementwise17": 42,
+    "elementwise18": 42,
+    "elementwise19": 46,
+    "elementwise20": 46,
+    "elementwise21": 46,
+    "elementwise22": 46,
+    "elementwise23": 21,
+    "elementwise24": 21,
+    "elementwise25": 21,
+    "attention26": 382,
+    "einsum27": 67,
+    "elementwise28": 1
+   },
+   "z": {
+    "layer_input_layernorm_weight": 0,
+    "layer_self_attn_q_proj_weight": 0,
+    "layer_self_attn_k_proj_weight": 0,
+    "layer_self_attn_v_proj_weight": 0,
+    "layer_self_attn_o_proj_weight": 1
+   },
+   "mat": {
+    "resident_E_000057_87c2a5294a": 0
+   },
+   "f": [
+    [
+     "E_000030_81ccb58072",
+     "elementwise23",
+     "elementwise24"
+    ],
+    [
+     "E_000018_77d352e22b",
+     "elementwise12",
+     "elementwise18"
+    ],
+    [
+     "E_000002_38af317caf",
+     "elementwise1",
+     "rowwise2"
+    ],
+    [
+     "E_000024_31ac0ef628",
+     "elementwise17",
+     "elementwise18"
+    ],
+    [
+     "E_000008_00f37ea0fd",
+     "elementwise7",
+     "elementwise8"
+    ],
+    [
+     "E_000021_6d51dcd3e6",
+     "elementwise15",
+     "elementwise16"
+    ],
+    [
+     "E_000026_f0c545681f",
+     "elementwise19",
+     "elementwise25"
+    ],
+    [
+     "E_000031_bdb8f28810",
+     "elementwise24",
+     "elementwise25"
+    ],
+    [
+     "E_000001_746c3f9e28",
+     "elementwise0",
+     "elementwise1"
+    ],
+    [
+     "E_000001_746c3f9e28",
+     "elementwise0",
+     "elementwise6"
+    ],
+    [
+     "E_000028_9dde613a8d",
+     "elementwise21",
+     "elementwise22"
+    ],
+    [
+     "E_000007_6a7d9d7e92",
+     "elementwise6",
+     "elementwise7"
+    ],
+    [
+     "E_000029_2bde709577",
+     "elementwise22",
+     "elementwise23"
+    ],
+    [
+     "E_000020_7f9eabc295",
+     "elementwise14",
+     "elementwise15"
+    ],
+    [
+     "E_000004_6bb85a1d90",
+     "elementwise3",
+     "elementwise4"
+    ],
+    [
+     "E_000027_568d75a1b2",
+     "elementwise20",
+     "elementwise23"
+    ],
+    [
+     "E_000005_f29b367d10",
+     "elementwise4",
+     "elementwise5"
+    ],
+    [
+     "E_000003_c5719bad6e",
+     "rowwise2",
+     "elementwise3"
+    ],
+    [
+     "E_000006_0d46517a1c",
+     "elementwise5",
+     "elementwise6"
+    ],
+    [
+     "E_000019_ee26a766da",
+     "elementwise13",
+     "elementwise16"
+    ],
+    [
+     "E_000022_496e8f68ac",
+     "elementwise16",
+     "elementwise17"
+    ]
+   ]
+  },
+  "domino {'chunks': 4}": {
+   "x": {
+    "elementwise0": 2,
+    "elementwise1": 2,
+    "rowwise2": 2,
+    "elementwise3": 2,
+    "elementwise4": 2,
+    "elementwise5": 2,
+    "elementwise6": 2,
+    "elementwise7": 2,
+    "elementwise8": 2,
+    "einsum9": 310,
+    "einsum10": 223,
+    "einsum11": 223,
+    "elementwise12": 89,
+    "elementwise13": 89,
+    "elementwise14": 89,
+    "elementwise15": 89,
+    "elementwise16": 43,
+    "elementwise17": 43,
+    "elementwise18": 43,
+    "elementwise19": 47,
+    "elementwise20": 47,
+    "elementwise21": 47,
+    "elementwise22": 47,
+    "elementwise23": 22,
+    "elementwise24": 22,
+    "elementwise25": 22,
+    "attention26": 383,
+    "einsum27": 69,
+    "elementwise28": 2
+   },
+   "z": {
+    "layer_input_layernorm_weight": 0,
+    "layer_self_attn_q_proj_weight": 0,
+    "layer_self_attn_k_proj_weight": 0,
+    "layer_self_attn_v_proj_weight": 0,
+    "layer_self_attn_o_proj_weight": 1
+   },
+   "mat": {
+    "resident_E_000057_87c2a5294a": 0
+   },
+   "f": [
+    [
+     "E_000030_81ccb58072",
+     "elementwise23",
+     "elementwise24"
+    ],
+    [
+     "E_000018_77d352e22b",
+     "elementwise12",
+     "elementwise18"
+    ],
+    [
+     "E_000002_38af317caf",
+     "elementwise1",
+     "rowwise2"
+    ],
+    [
+     "E_000024_31ac0ef628",
+     "elementwise17",
+     "elementwise18"
+    ],
+    [
+     "E_000008_00f37ea0fd",
+     "elementwise7",
+     "elementwise8"
+    ],
+    [
+     "E_000021_6d51dcd3e6",
+     "elementwise15",
+     "elementwise16"
+    ],
+    [
+     "E_000026_f0c545681f",
+     "elementwise19",
+     "elementwise25"
+    ],
+    [
+     "E_000031_bdb8f28810",
+     "elementwise24",
+     "elementwise25"
+    ],
+    [
+     "E_000001_746c3f9e28",
+     "elementwise0",
+     "elementwise1"
+    ],
+    [
+     "E_000001_746c3f9e28",
+     "elementwise0",
+     "elementwise6"
+    ],
+    [
+     "E_000028_9dde613a8d",
+     "elementwise21",
+     "elementwise22"
+    ],
+    [
+     "E_000007_6a7d9d7e92",
+     "elementwise6",
+     "elementwise7"
+    ],
+    [
+     "E_000029_2bde709577",
+     "elementwise22",
+     "elementwise23"
+    ],
+    [
+     "E_000020_7f9eabc295",
+     "elementwise14",
+     "elementwise15"
+    ],
+    [
+     "E_000004_6bb85a1d90",
+     "elementwise3",
+     "elementwise4"
+    ],
+    [
+     "E_000027_568d75a1b2",
+     "elementwise20",
+     "elementwise23"
+    ],
+    [
+     "E_000005_f29b367d10",
+     "elementwise4",
+     "elementwise5"
+    ],
+    [
+     "E_000003_c5719bad6e",
+     "rowwise2",
+     "elementwise3"
+    ],
+    [
+     "E_000006_0d46517a1c",
+     "elementwise5",
+     "elementwise6"
+    ],
+    [
+     "E_000019_ee26a766da",
+     "elementwise13",
+     "elementwise16"
+    ],
+    [
+     "E_000022_496e8f68ac",
+     "elementwise16",
+     "elementwise17"
+    ]
+   ]
+  },
+  "mercury {}": {
+   "x": {
+    "elementwise0": 21,
+    "elementwise1": 21,
+    "rowwise2": 35,
+    "elementwise3": 7,
+    "elementwise4": 7,
+    "elementwise5": 7,
+    "elementwise6": 21,
+    "elementwise7": 21,
+    "elementwise8": 21,
+    "einsum9": 54,
+    "einsum10": 37,
+    "einsum11": 37,
+    "elementwise12": 39,
+    "elementwise13": 39,
+    "elementwise14": 39,
+    "elementwise15": 39,
+    "elementwise16": 67,
+    "elementwise17": 76,
+    "elementwise18": 67,
+    "elementwise19": 20,
+    "elementwise20": 20,
+    "elementwise21": 20,
+    "elementwise22": 20,
+    "elementwise23": 33,
+    "elementwise24": 38,
+    "elementwise25": 33,
+    "attention26": 19335,
+    "einsum27": 149,
+    "elementwise28": 21
+   },
+   "z": {
+    "layer_input_layernorm_weight": 0,
+    "layer_self_attn_q_proj_weight": 0,
+    "layer_self_attn_k_proj_weight": 0,
+    "layer_self_attn_v_proj_weight": 0,
+    "layer_self_attn_o_proj_weight": 0
+   },
+   "mat": {
+    "resident_E_000057_87c2a5294a": 0
+   },
+   "f": [
+    [
+     "E_000030_81ccb58072",
+     "elementwise23",
+     "elementwise24"
+    ],
+    [
+     "E_000018_77d352e22b",
+     "elementwise12",
+     "elementwise18"
+    ],
+    [
+     "E_000002_38af317caf",
+     "elementwise1",
+     "rowwise2"
+    ],
+    [
+     "E_000024_31ac0ef628",
+     "elementwise17",
+     "elementwise18"
+    ],
+    [
+     "E_000008_00f37ea0fd",
+     "elementwise7",
+     "elementwise8"
+    ],
+    [
+     "E_000021_6d51dcd3e6",
+     "elementwise15",
+     "elementwise16"
+    ],
+    [
+     "E_000026_f0c545681f",
+     "elementwise19",
+     "elementwise25"
+    ],
+    [
+     "E_000031_bdb8f28810",
+     "elementwise24",
+     "elementwise25"
+    ],
+    [
+     "E_000001_746c3f9e28",
+     "elementwise0",
+     "elementwise1"
+    ],
+    [
+     "E_000001_746c3f9e28",
+     "elementwise0",
+     "elementwise6"
+    ],
+    [
+     "E_000028_9dde613a8d",
+     "elementwise21",
+     "elementwise22"
+    ],
+    [
+     "E_000007_6a7d9d7e92",
+     "elementwise6",
+     "elementwise7"
+    ],
+    [
+     "E_000029_2bde709577",
+     "elementwise22",
+     "elementwise23"
+    ],
+    [
+     "E_000020_7f9eabc295",
+     "elementwise14",
+     "elementwise15"
+    ],
+    [
+     "E_000004_6bb85a1d90",
+     "elementwise3",
+     "elementwise4"
+    ],
+    [
+     "E_000027_568d75a1b2",
+     "elementwise20",
+     "elementwise23"
+    ],
+    [
+     "E_000005_f29b367d10",
+     "elementwise4",
+     "elementwise5"
+    ],
+    [
+     "E_000003_c5719bad6e",
+     "rowwise2",
+     "elementwise3"
+    ],
+    [
+     "E_000006_0d46517a1c",
+     "elementwise5",
+     "elementwise6"
+    ],
+    [
+     "E_000019_ee26a766da",
+     "elementwise13",
+     "elementwise16"
+    ],
+    [
+     "E_000022_496e8f68ac",
+     "elementwise16",
+     "elementwise17"
+    ]
+   ]
+  },
+  "head_chunked_ulysses {}": {
+   "x": {
+    "elementwise0": 21,
+    "elementwise1": 21,
+    "rowwise2": 35,
+    "elementwise3": 7,
+    "elementwise4": 7,
+    "elementwise5": 7,
+    "elementwise6": 21,
+    "elementwise7": 21,
+    "elementwise8": 21,
+    "einsum9": 63,
+    "einsum10": 37,
+    "einsum11": 37,
+    "elementwise12": 44,
+    "elementwise13": 44,
+    "elementwise14": 44,
+    "elementwise15": 44,
+    "elementwise16": 70,
+    "elementwise17": 79,
+    "elementwise18": 70,
+    "elementwise19": 20,
+    "elementwise20": 20,
+    "elementwise21": 20,
+    "elementwise22": 20,
+    "elementwise23": 33,
+    "elementwise24": 38,
+    "elementwise25": 33,
+    "attention26": 380,
+    "einsum27": 155,
+    "elementwise28": 21
+   },
+   "z": {
+    "layer_input_layernorm_weight": 0,
+    "layer_self_attn_q_proj_weight": 0,
+    "layer_self_attn_k_proj_weight": 0,
+    "layer_self_attn_v_proj_weight": 0,
+    "layer_self_attn_o_proj_weight": 0
+   },
+   "mat": {
+    "resident_E_000057_87c2a5294a": 0
+   },
+   "f": [
+    [
+     "E_000030_81ccb58072",
+     "elementwise23",
+     "elementwise24"
+    ],
+    [
+     "E_000018_77d352e22b",
+     "elementwise12",
+     "elementwise18"
+    ],
+    [
+     "E_000002_38af317caf",
+     "elementwise1",
+     "rowwise2"
+    ],
+    [
+     "E_000024_31ac0ef628",
+     "elementwise17",
+     "elementwise18"
+    ],
+    [
+     "E_000008_00f37ea0fd",
+     "elementwise7",
+     "elementwise8"
+    ],
+    [
+     "E_000021_6d51dcd3e6",
+     "elementwise15",
+     "elementwise16"
+    ],
+    [
+     "E_000026_f0c545681f",
+     "elementwise19",
+     "elementwise25"
+    ],
+    [
+     "E_000031_bdb8f28810",
+     "elementwise24",
+     "elementwise25"
+    ],
+    [
+     "E_000001_746c3f9e28",
+     "elementwise0",
+     "elementwise1"
+    ],
+    [
+     "E_000001_746c3f9e28",
+     "elementwise0",
+     "elementwise6"
+    ],
+    [
+     "E_000028_9dde613a8d",
+     "elementwise21",
+     "elementwise22"
+    ],
+    [
+     "E_000007_6a7d9d7e92",
+     "elementwise6",
+     "elementwise7"
+    ],
+    [
+     "E_000029_2bde709577",
+     "elementwise22",
+     "elementwise23"
+    ],
+    [
+     "E_000020_7f9eabc295",
+     "elementwise14",
+     "elementwise15"
+    ],
+    [
+     "E_000004_6bb85a1d90",
+     "elementwise3",
+     "elementwise4"
+    ],
+    [
+     "E_000027_568d75a1b2",
+     "elementwise20",
+     "elementwise23"
+    ],
+    [
+     "E_000005_f29b367d10",
+     "elementwise4",
+     "elementwise5"
+    ],
+    [
+     "E_000003_c5719bad6e",
+     "rowwise2",
+     "elementwise3"
+    ],
+    [
+     "E_000006_0d46517a1c",
+     "elementwise5",
+     "elementwise6"
+    ],
+    [
+     "E_000019_ee26a766da",
+     "elementwise13",
+     "elementwise16"
+    ],
+    [
+     "E_000022_496e8f68ac",
+     "elementwise16",
+     "elementwise17"
+    ]
+   ]
+  },
+  "cm_asynctp {}": {
+   "x": {
+    "elementwise0": 21,
+    "elementwise1": 21,
+    "rowwise2": 35,
+    "elementwise3": 7,
+    "elementwise4": 7,
+    "elementwise5": 7,
+    "elementwise6": 21,
+    "elementwise7": 21,
+    "elementwise8": 21,
+    "einsum9": 318,
+    "einsum10": 229,
+    "einsum11": 229,
+    "elementwise12": 87,
+    "elementwise13": 87,
+    "elementwise14": 87,
+    "elementwise15": 87,
+    "elementwise16": 39,
+    "elementwise17": 39,
+    "elementwise18": 39,
+    "elementwise19": 45,
+    "elementwise20": 45,
+    "elementwise21": 45,
+    "elementwise22": 45,
+    "elementwise23": 20,
+    "elementwise24": 20,
+    "elementwise25": 20,
+    "attention26": 375,
+    "einsum27": 76,
+    "elementwise28": 21
+   },
+   "z": {
+    "layer_input_layernorm_weight": 0,
+    "layer_self_attn_q_proj_weight": 0,
+    "layer_self_attn_k_proj_weight": 0,
+    "layer_self_attn_v_proj_weight": 0,
+    "layer_self_attn_o_proj_weight": 1
+   },
+   "mat": {
+    "resident_E_000057_87c2a5294a": 0
+   },
+   "f": [
+    [
+     "E_000030_81ccb58072",
+     "elementwise23",
+     "elementwise24"
+    ],
+    [
+     "E_000018_77d352e22b",
+     "elementwise12",
+     "elementwise18"
+    ],
+    [
+     "E_000002_38af317caf",
+     "elementwise1",
+     "rowwise2"
+    ],
+    [
+     "E_000024_31ac0ef628",
+     "elementwise17",
+     "elementwise18"
+    ],
+    [
+     "E_000008_00f37ea0fd",
+     "elementwise7",
+     "elementwise8"
+    ],
+    [
+     "E_000021_6d51dcd3e6",
+     "elementwise15",
+     "elementwise16"
+    ],
+    [
+     "E_000026_f0c545681f",
+     "elementwise19",
+     "elementwise25"
+    ],
+    [
+     "E_000031_bdb8f28810",
+     "elementwise24",
+     "elementwise25"
+    ],
+    [
+     "E_000001_746c3f9e28",
+     "elementwise0",
+     "elementwise1"
+    ],
+    [
+     "E_000001_746c3f9e28",
+     "elementwise0",
+     "elementwise6"
+    ],
+    [
+     "E_000028_9dde613a8d",
+     "elementwise21",
+     "elementwise22"
+    ],
+    [
+     "E_000007_6a7d9d7e92",
+     "elementwise6",
+     "elementwise7"
+    ],
+    [
+     "E_000029_2bde709577",
+     "elementwise22",
+     "elementwise23"
+    ],
+    [
+     "E_000020_7f9eabc295",
+     "elementwise14",
+     "elementwise15"
+    ],
+    [
+     "E_000004_6bb85a1d90",
+     "elementwise3",
+     "elementwise4"
+    ],
+    [
+     "E_000027_568d75a1b2",
+     "elementwise20",
+     "elementwise23"
+    ],
+    [
+     "E_000005_f29b367d10",
+     "elementwise4",
+     "elementwise5"
+    ],
+    [
+     "E_000003_c5719bad6e",
+     "rowwise2",
+     "elementwise3"
+    ],
+    [
+     "E_000006_0d46517a1c",
+     "elementwise5",
+     "elementwise6"
+    ],
+    [
+     "E_000019_ee26a766da",
+     "elementwise13",
+     "elementwise16"
+    ],
+    [
+     "E_000022_496e8f68ac",
+     "elementwise16",
+     "elementwise17"
+    ]
+   ]
+  },
+  "ring_merged_qkv {}": {
+   "x": {
+    "elementwise0": 21,
+    "elementwise1": 21,
+    "rowwise2": 35,
+    "elementwise3": 7,
+    "elementwise4": 7,
+    "elementwise5": 7,
+    "elementwise6": 21,
+    "elementwise7": 21,
+    "elementwise8": 21,
+    "N_58339041333edf12": 38,
+    "N_e37dc4fd2e752ff7": 20,
+    "elementwise12": 39,
+    "elementwise13": 39,
+    "elementwise14": 39,
+    "elementwise15": 39,
+    "elementwise16": 67,
+    "elementwise17": 76,
+    "elementwise18": 67,
+    "N_f6d55425964ea5b1": 20,
+    "elementwise19": 20,
+    "elementwise20": 20,
+    "elementwise21": 20,
+    "elementwise22": 20,
+    "elementwise23": 33,
+    "elementwise24": 38,
+    "elementwise25": 33,
+    "N_9f24386e6a30e8ca": 20,
+    "attention26": 521,
+    "einsum27": 149,
+    "elementwise28": 21
+   },
+   "z": {
+    "layer_input_layernorm_weight": 0,
+    "layer_self_attn_o_proj_weight": 0,
+    "resident_E_000057_87c2a5294a": 0
+   },
+   "mat": {
+    "resident_E_000057_87c2a5294a": 1
+   },
+   "f": [
+    [
+     "E_000030_81ccb58072",
+     "elementwise23",
+     "elementwise24"
+    ],
+    [
+     "E_000018_77d352e22b",
+     "elementwise12",
+     "elementwise18"
+    ],
+    [
+     "E_000002_38af317caf",
+     "elementwise1",
+     "rowwise2"
+    ],
+    [
+     "E_000024_31ac0ef628",
+     "elementwise17",
+     "elementwise18"
+    ],
+    [
+     "E_000008_00f37ea0fd",
+     "elementwise7",
+     "elementwise8"
+    ],
+    [
+     "E_000021_6d51dcd3e6",
+     "elementwise15",
+     "elementwise16"
+    ],
+    [
+     "E_000026_f0c545681f",
+     "elementwise19",
+     "elementwise25"
+    ],
+    [
+     "E_000031_bdb8f28810",
+     "elementwise24",
+     "elementwise25"
+    ],
+    [
+     "E_000012_eea84b6db5",
+     "N_e37dc4fd2e752ff7",
+     "elementwise12"
+    ],
+    [
+     "E_000012_eea84b6db5",
+     "N_e37dc4fd2e752ff7",
+     "elementwise13"
+    ],
+    [
+     "E_000012_eea84b6db5",
+     "N_e37dc4fd2e752ff7",
+     "elementwise14"
+    ],
+    [
+     "E_000001_746c3f9e28",
+     "elementwise0",
+     "elementwise1"
+    ],
+    [
+     "E_000001_746c3f9e28",
+     "elementwise0",
+     "elementwise6"
+    ],
+    [
+     "E_000028_9dde613a8d",
+     "elementwise21",
+     "elementwise22"
+    ],
+    [
+     "E_000007_6a7d9d7e92",
+     "elementwise6",
+     "elementwise7"
+    ],
+    [
+     "E_000029_2bde709577",
+     "elementwise22",
+     "elementwise23"
+    ],
+    [
+     "E_000020_7f9eabc295",
+     "elementwise14",
+     "elementwise15"
+    ],
+    [
+     "E_000004_6bb85a1d90",
+     "elementwise3",
+     "elementwise4"
+    ],
+    [
+     "E_000014_f8349551b8",
+     "N_f6d55425964ea5b1",
+     "elementwise19"
+    ],
+    [
+     "E_000014_f8349551b8",
+     "N_f6d55425964ea5b1",
+     "elementwise20"
+    ],
+    [
+     "E_000014_f8349551b8",
+     "N_f6d55425964ea5b1",
+     "elementwise21"
+    ],
+    [
+     "E_000027_568d75a1b2",
+     "elementwise20",
+     "elementwise23"
+    ],
+    [
+     "E_000005_f29b367d10",
+     "elementwise4",
+     "elementwise5"
+    ],
+    [
+     "E_000003_c5719bad6e",
+     "rowwise2",
+     "elementwise3"
+    ],
+    [
+     "E_000006_0d46517a1c",
+     "elementwise5",
+     "elementwise6"
+    ],
+    [
+     "E_000019_ee26a766da",
+     "elementwise13",
+     "elementwise16"
+    ],
+    [
+     "E_000022_496e8f68ac",
+     "elementwise16",
+     "elementwise17"
+    ]
+   ]
+  },
+  "column_split {}": {
+   "x": {
+    "elementwise0": 21,
+    "elementwise1": 21,
+    "rowwise2": 35,
+    "elementwise3": 7,
+    "elementwise4": 7,
+    "elementwise5": 7,
+    "elementwise6": 21,
+    "elementwise7": 21,
+    "elementwise8": 21,
+    "einsum9": 308,
+    "einsum10": 221,
+    "einsum11": 221,
+    "elementwise12": 87,
+    "elementwise13": 87,
+    "elementwise14": 87,
+    "elementwise15": 87,
+    "elementwise16": 39,
+    "elementwise17": 39,
+    "elementwise18": 39,
+    "elementwise19": 45,
+    "elementwise20": 45,
+    "elementwise21": 45,
+    "elementwise22": 45,
+    "elementwise23": 20,
+    "elementwise24": 20,
+    "elementwise25": 20,
+    "attention26": 375,
+    "einsum27": 61,
+    "elementwise28": 21
+   },
+   "z": {
+    "layer_input_layernorm_weight": 0,
+    "layer_self_attn_q_proj_weight": 0,
+    "layer_self_attn_k_proj_weight": 0,
+    "layer_self_attn_v_proj_weight": 0,
+    "layer_self_attn_o_proj_weight": 1
+   },
+   "mat": {
+    "resident_E_000057_87c2a5294a": 0
+   },
+   "f": [
+    [
+     "E_000030_81ccb58072",
+     "elementwise23",
+     "elementwise24"
+    ],
+    [
+     "E_000018_77d352e22b",
+     "elementwise12",
+     "elementwise18"
+    ],
+    [
+     "E_000002_38af317caf",
+     "elementwise1",
+     "rowwise2"
+    ],
+    [
+     "E_000024_31ac0ef628",
+     "elementwise17",
+     "elementwise18"
+    ],
+    [
+     "E_000008_00f37ea0fd",
+     "elementwise7",
+     "elementwise8"
+    ],
+    [
+     "E_000021_6d51dcd3e6",
+     "elementwise15",
+     "elementwise16"
+    ],
+    [
+     "E_000026_f0c545681f",
+     "elementwise19",
+     "elementwise25"
+    ],
+    [
+     "E_000031_bdb8f28810",
+     "elementwise24",
+     "elementwise25"
+    ],
+    [
+     "E_000001_746c3f9e28",
+     "elementwise0",
+     "elementwise1"
+    ],
+    [
+     "E_000001_746c3f9e28",
+     "elementwise0",
+     "elementwise6"
+    ],
+    [
+     "E_000028_9dde613a8d",
+     "elementwise21",
+     "elementwise22"
+    ],
+    [
+     "E_000007_6a7d9d7e92",
+     "elementwise6",
+     "elementwise7"
+    ],
+    [
+     "E_000029_2bde709577",
+     "elementwise22",
+     "elementwise23"
+    ],
+    [
+     "E_000020_7f9eabc295",
+     "elementwise14",
+     "elementwise15"
+    ],
+    [
+     "E_000004_6bb85a1d90",
+     "elementwise3",
+     "elementwise4"
+    ],
+    [
+     "E_000027_568d75a1b2",
+     "elementwise20",
+     "elementwise23"
+    ],
+    [
+     "E_000005_f29b367d10",
+     "elementwise4",
+     "elementwise5"
+    ],
+    [
+     "E_000003_c5719bad6e",
+     "rowwise2",
+     "elementwise3"
+    ],
+    [
+     "E_000006_0d46517a1c",
+     "elementwise5",
+     "elementwise6"
+    ],
+    [
+     "E_000019_ee26a766da",
+     "elementwise13",
+     "elementwise16"
+    ],
+    [
+     "E_000022_496e8f68ac",
+     "elementwise16",
+     "elementwise17"
+    ]
+   ]
+  },
+  "split_kv {}": {
+   "x": {
+    "elementwise0": 0,
+    "elementwise1": 0,
+    "rowwise2": 0,
+    "elementwise3": 0,
+    "elementwise4": 0,
+    "elementwise5": 0,
+    "elementwise6": 0,
+    "elementwise7": 0,
+    "elementwise8": 0,
+    "einsum9": 308,
+    "einsum10": 221,
+    "einsum11": 221,
+    "elementwise12": 87,
+    "elementwise13": 87,
+    "elementwise14": 87,
+    "elementwise15": 87,
+    "elementwise16": 39,
+    "elementwise17": 39,
+    "elementwise18": 39,
+    "elementwise19": 45,
+    "elementwise20": 45,
+    "elementwise21": 45,
+    "elementwise22": 45,
+    "elementwise23": 20,
+    "elementwise24": 20,
+    "elementwise25": 20,
+    "attention26": 67,
+    "einsum27": 61,
+    "elementwise28": 0
+   },
+   "z": {
+    "layer_input_layernorm_weight": 0,
+    "layer_self_attn_q_proj_weight": 0,
+    "layer_self_attn_k_proj_weight": 0,
+    "layer_self_attn_v_proj_weight": 0,
+    "layer_self_attn_o_proj_weight": 0
+   },
+   "mat": {
+    "resident_E_000057_87c2a5294a": 0
+   },
+   "f": [
+    [
+     "E_000030_81ccb58072",
+     "elementwise23",
+     "elementwise24"
+    ],
+    [
+     "E_000018_77d352e22b",
+     "elementwise12",
+     "elementwise18"
+    ],
+    [
+     "E_000002_38af317caf",
+     "elementwise1",
+     "rowwise2"
+    ],
+    [
+     "E_000024_31ac0ef628",
+     "elementwise17",
+     "elementwise18"
+    ],
+    [
+     "E_000008_00f37ea0fd",
+     "elementwise7",
+     "elementwise8"
+    ],
+    [
+     "E_000021_6d51dcd3e6",
+     "elementwise15",
+     "elementwise16"
+    ],
+    [
+     "E_000026_f0c545681f",
+     "elementwise19",
+     "elementwise25"
+    ],
+    [
+     "E_000031_bdb8f28810",
+     "elementwise24",
+     "elementwise25"
+    ],
+    [
+     "E_000001_746c3f9e28",
+     "elementwise0",
+     "elementwise1"
+    ],
+    [
+     "E_000001_746c3f9e28",
+     "elementwise0",
+     "elementwise6"
+    ],
+    [
+     "E_000028_9dde613a8d",
+     "elementwise21",
+     "elementwise22"
+    ],
+    [
+     "E_000007_6a7d9d7e92",
+     "elementwise6",
+     "elementwise7"
+    ],
+    [
+     "E_000029_2bde709577",
+     "elementwise22",
+     "elementwise23"
+    ],
+    [
+     "E_000020_7f9eabc295",
+     "elementwise14",
+     "elementwise15"
+    ],
+    [
+     "E_000004_6bb85a1d90",
+     "elementwise3",
+     "elementwise4"
+    ],
+    [
+     "E_000027_568d75a1b2",
+     "elementwise20",
+     "elementwise23"
+    ],
+    [
+     "E_000005_f29b367d10",
+     "elementwise4",
+     "elementwise5"
+    ],
+    [
+     "E_000003_c5719bad6e",
+     "rowwise2",
+     "elementwise3"
+    ],
+    [
+     "E_000006_0d46517a1c",
+     "elementwise5",
+     "elementwise6"
+    ],
+    [
+     "E_000019_ee26a766da",
+     "elementwise13",
+     "elementwise16"
+    ],
+    [
+     "E_000022_496e8f68ac",
+     "elementwise16",
+     "elementwise17"
+    ]
+   ]
+  }
+ },
+ "roofline_pieces": 0
+}

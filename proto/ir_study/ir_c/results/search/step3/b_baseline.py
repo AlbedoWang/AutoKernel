@@ -5,7 +5,8 @@ the weights it reads (model weights read by its computed ops, and the resident w
 params, lowered and priced by S1; per program the best combination by S1, next to the section 10.3 value (fused,
 weights as the program placed them: where read, or FSDP's hidden-axis shards).  Also the attention pieces the S1
 prices took from the roofline (Blocks.fallback, summed over the worker processes; exit 1 when any).
-usage: python -P b_baseline.py OUT.json CP3B_CP2_FUSED_C2_8.json [PROCESSES]  (README section 5 environment)"""
+usage: python -P b_baseline.py OUT.json CP3B_CP2_FUSED_C2_8.json|- [PROCESSES [CASE]]  (README section 5 environment;
+       CASE default C2; - : no section 10.3 column)"""
 import itertools
 import json
 import sys
@@ -24,11 +25,12 @@ from proto.ir_study.ir_c.milp import fuse
 
 MESH = MESHES[0]
 _ENV = {}
+CASE = ["C2"]                    # the case name (set before the pool forks)
 
 
 def env():
     if not _ENV:
-        cs = case("C2", "full")
+        cs = case(CASE[0], "full")
         m, tab = load("h100x8")
         _ENV.update(cs=cs, m=m, tab=tab, blocks=Blocks(cs, m, tab))
     return _ENV
@@ -62,10 +64,12 @@ def task(args):
                     roofline=sum(e["blocks"].fallback.values()) - seen)
 
 
-def main(out, ref_path, procs=8):
+def main(out, ref_path, procs=8, case_name="C2"):
+    CASE[0] = case_name
     e = env()
     cs = e["cs"]
-    ref = {(r["program"], json.dumps(r["knobs"], sort_keys=True)): r for r in json.load(open(ref_path))["rows"]}
+    ref = {(r["program"], json.dumps(r["knobs"], sort_keys=True)): r
+           for r in (json.load(open(ref_path))["rows"] if ref_path != "-" else [])}
     jobs, progs = [], []
     for label, knobs, make in E.programs(cs, MESH):
         try:
@@ -112,7 +116,7 @@ def main(out, ref_path, procs=8):
                      f"| {p['program']} | {p['knobs'] or '-'} | {len(p['weights'])} | {p['combos']} | "
                      f"{best['makespan'] * 1e3:.3f} | {place} | n/a | |")
     roofline = sum(r.get("roofline", 0) for r in res.values()) + sum(e["blocks"].fallback.values())
-    json.dump(dict(case="C2", mesh=MESH, jobs=len(jobs), wall_seconds=wall, processes=procs, programs=progs,
+    json.dump(dict(case=case_name, mesh=MESH, jobs=len(jobs), wall_seconds=wall, processes=procs, programs=progs,
                    roofline_pieces=roofline), open(out, "w"), indent=1, default=str)
     print(f"{len(jobs)} lowered + priced plans in {wall:.0f} s on {procs} processes\n")
     print("\n".join(lines))
@@ -123,4 +127,4 @@ def main(out, ref_path, procs=8):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else 8)
+    main(sys.argv[1], sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else 8, *sys.argv[4:5])

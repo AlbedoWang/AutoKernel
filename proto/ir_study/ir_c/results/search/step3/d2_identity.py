@@ -4,7 +4,7 @@ options before and after dominance (family, per slot compute, keys, reads, write
 representative's family, span, one-sided busy, merge tails, slot-tail classes) and every pair (transfer busy, chain
 passing, lags, latest devices, smallest merge step), with ==.  Also the skyline dominance (factored.prune) against the
 pairwise definition (factored.prune_quadratic) on the same options: the same kept set.
-usage: python -P d2_identity.py PROCS  (README section 5 environment)"""
+usage: python -P d2_identity.py PROCS [CASE]  (README section 5 environment; CASE default C2)"""
 import random
 import sys
 import time
@@ -26,8 +26,8 @@ def same_option(a, b):
     return bad
 
 
-def main(procs):
-    cs = case("C2", "full")
+def main(procs, case_name="C2"):
+    cs = case(case_name, "full")
     m, tab = load("h100x8")
     spaces = {}
     for n in (1, procs):
@@ -64,4 +64,4 @@ def main(procs):
 
 
 if __name__ == "__main__":
-    main(int(sys.argv[1]))
+    main(int(sys.argv[1]), *sys.argv[2:3])

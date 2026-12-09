@@ -42,7 +42,8 @@ priced by S1.  The time structure is not crossed in y:
     and the move it waits on, scheduled) / n, n the option's time extent on the output's axes (one slot's piece; the
     pair's lag / n when its plan has no fold): rows per n, selected by the producer's x (no variable).  Its time
     digits on the contract axes (a partial over time as well) are not priced (the pair's pieces are the untimed ones).
-Fusion (f) needs both ends' options in one time class (the same time digits) besides a fusable layout pair
+Fusion (f) needs both ends' options in one time class (the same time digits, each over the same block: the digits
+before it on its axis) besides a fusable layout pair
 (tg[e, k] = both ends in class k, linearized both ways; search mode forces f only on such pairs).
 Timeline (FMILP): CP3c's op-level rows (linear, tight M, no indicators) with the pairs' lags (Pair.latest rule), the
 producers' merge tails and the pipe credit; objective T (milp.py).
@@ -87,7 +88,8 @@ class FOption:
     tasks: tuple                # per device: tasks
     fusable: bool               # contraction-free
     loops: dict                 # tensor -> loop entries (tensor axis, extent, shifted): outputs, stream inputs
-    tclass: tuple               # its time digits (fusion joins options of one time class)
+    tclass: tuple               # its time digits, each with the digits before it on its axis (the block it splits;
+                                # fusion joins options of one time class)
     rep: dict                   # output class -> the untimed representative family its producer key is priced with
     span: tuple                 # per device: seconds from its start to its last compute task's end alone
     extra: dict                 # (engine, device) -> one-sided busy seconds beyond its compute (forwards, merges)
@@ -299,7 +301,9 @@ class Builder:
             out_loops[c] = frozenset((d.axis, d.n, bool(d.shift)) for _, d in timed(digits)
                                      if d.axis in _out_axes(o, out))
         tasks = tuple(sum(r is not None for r in rs) for rs in regs)
-        tclass = tuple((d.axis, d.n, d.role, tuple(digits[j].axis for j in d.shift)) for _, d in timed(digits))
+        tclass = tuple((d.axis, d.n, d.role, tuple(digits[j].axis for j in d.shift),
+                        tuple((digits[k].n, digits[k].role) for k in range(i) if digits[k].axis == d.axis))
+                       for i, d in timed(digits))   # with the block it splits: the digits before it on its axis
         need, in_loops = {}, {}
         for t in ins:
             back = {v: k for k, v in o.spec.get("rename", {}).get(t, {}).items()}

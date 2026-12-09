@@ -1,0 +1,16 @@
+{
+ "pairs_exact": 348327,
+ "options_after": 198599,
+ "options_seconds": 465.2218770980835,
+ "pairs_seconds": 378.70708064069555,
+ "save_seconds": 12.86194352889137,
+ "pricing_seconds": 856.7909012676704,
+ "build_ratio_c2": 1.679868266042049,
+ "load_build_each_seconds": 233.2588032004347,
+ "starts_seconds": 236.75244033986618,
+ "solves_seconds": 1200,
+ "post_seconds": 150,
+ "plans_seconds": 30,
+ "total_seconds": 3173.3197512088404,
+ "total_minutes": 52.88866252014734
+}
