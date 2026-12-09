@@ -4079,3 +4079,93 @@ resolved, largest difference 0.0 us over 20 starts):
 | 14-19 | 2016.3-2865.4 | 2016.5-2867.3 | 0.999-1.000 | | the absorbed starts |
 
 With the starts merged the S1 #1 is cm_asynctp itself (13.805 ms), ahead of the pool's best (tpsp, 14.009).
+
+## 23. D15: the first-slot share in dagp / dags -- stopped at check 1 (2026-12-09; `step3/d15/`)
+
+The user's fix (via the coordinator): replace milp's all-or-nothing `_whole_first` by the reader option's first-slot
+share of each input, zero new binaries; checks 1-5 in order, stop at the first failure.  The user also said: do not
+chase the remaining ~3.07 ms of D14 (cross-device copy_src -> copy FIFO chains) and do not change S1.  Code = HEAD
+7048280 + the change below (uncommitted; `d15/1_rows/version.txt`, `code.diff`); pro6000; chain `d15/scripts/`.
+
+### 23.1 The change
+
+`milp.py`: `_share(t, c, r)` -- 1 when t's route is hoist or no time digit of option r splits t's axes (`ir.reads`,
+the op's names of them); 0 when t is relayed, or a splitting time digit's axis is the op's query or key axis and the
+op is causal (`spec["causal"]`, `spec["query_axis"]`, `spec["key_axis"]`); else 1 / n, n the product of the splitting
+digits' extents.  `_whole_first_ce` -> `_first_ce`: per (tensor, need class) the reader options are grouped by (reader
+op, share) for share > 0, one row per group `u >= share * expr - share * cap * (1 - sum x of the group)` (expr = the
+min over devices of the pairs' CE, as before); a transfer's reader set W (for dagp / dags) = the readers with a
+positive share.  `_whole_first` (milp.py) and FMILP's override (factored.py, "no loop entry for t") removed: one rule
+for the sandbox space and the factored one.  Docstrings updated.  New scripts: `d15_gate.py` (the stop conditions),
+`d15_fixed.py` (check 4b, not reached), `d15_viol.py` (the diagnosis below).
+
+### 23.2 Check 1 fails: 8 violated rows, all unfused, all on T3's random programs
+
+`d15/1_rows/rows.log` (d9_rows.py, the rows2 method of D9 / D10 on the same 66 programs: the D8 re-priced pickle with
+D6's build / starts / no-start JSONs) and `gate.log`:
+
+| class | rows | violated | worst (us) | D10 (`d10/1_rows/rows.log`) |
+|---|---|---|---|---|
+| dagp | 490 | 1 | -9.2 | 479, 0 |
+| dagp [fused] | 718 | 0 | 0 | 718, 0 |
+| dags | 2199 | 7 | -261.6 | 1851, 0 |
+| dags [fused] | 9858 | 0 | 0 | 9992, 0 |
+
+Every other class as in D10 (dagc / dagi 0 violated; the kept data-edge stream rows 1424 / 4592 violated, the D9
+finding).  The chain stopped here (`d15/STOPPED`); T3, c_experts, the Spearman, C5 and the C5 run were not run.
+
+### 23.3 The violations, from S1's timeline (`d15/1_rows/viol.log`, `viol.json`; d15_viol.py)
+
+Per violated row: its nonzero cs terms at d9_rows' least cu values, each cu's tensor with the readers the fixed
+program selects (share, route, time digits), and S1's first task of the row's ops per device against the finish of the
+first CE copy of that tensor into the device.
+
+| program | row (by, us) | charged: tensor, u | reader: share, route, time digits |
+|---|---|---|---|
+| seed=1 | dags[elementwise16, 17] (-261.6) | E_000022, 723.5 | elementwise17: 1, hoist, s 2 t0 + kpw 2 t1 |
+| seed=1 | dags[elementwise7, 8] (-89.9) | E_000008, 151.2 | elementwise8: 1, hoist, s 2 t0 |
+| seed=0 | dags[elementwise8, einsum11] (-73.6) | E_000010, 98.8 | einsum11: 1, hoist, e 2 t0 shifted + s 4 t1 |
+| seed=1 | dags[elementwise6, 8] (-55.3) | E_000008 151.2, E_000007 178.0 | ew8 / ew7: 1, hoist, s 2 t0 / s 4 t0 |
+| seed=0 | dags[elementwise18, attention26] (-22.0) | E_000025, 58.7 | attention26: 1, hoist, s_k 4 t0 sh + kpw 2 t1 |
+| seed=1 | dags[elementwise7, einsum10] (-15.3) | E_000010 40.0, E_000008 151.2 | einsum10: 1/8, stream; ew8: 1, hoist |
+| seed=1 | dags[elementwise24, 25] (-8.7) | E_000031, 17.5 | elementwise25: 1, hoist, kpw 8 t0 shifted + s 2 t1 |
+| seed=2 | dagp[elementwise0] (-9.2) | X0, 21.5 | elementwise0: 1/8, stream, s 4 t0 + e 2 t1 |
+
+(seed = T3's "random seed=k" program; kpw = k_proj_weight00; ew = elementwise; sh = shifted.)
+
+Two patterns, both in S1's own numbers (`viol.log`):
+1. Hoist with a time digit (7 rows): the rule gives share 1 ("the first task needs the whole box"), but S1 starts the
+   reader's first task when the pieces that task reads are present, not the whole hoisted box.  E.g. seed=0: einsum11's
+   first task on device 0 starts at 4893.7 us, before the first CE copy of E_000010 into device 0 finishes (4992.5);
+   attention26 on device 0 at 9986.8, before E_000025's first copy into it (10116.2) -- those first tasks read only
+   local pieces.
+2. A stream reader with share 1 / n (1 row): seed=2, X0 into elementwise0 (share 1/8, s 4 x e 2 time digits):
+   elementwise0's first task on device 0 starts at 12.3 us, when the first CE copy of X0 into device 0 finishes
+   (12.3), while the row charges 21.5 us (1/8 of the least CE over devices).  Why the first slot needs less than 1/8
+   of the transferred seconds is UNVERIFIED (the boxes were not inspected); the likely reason is that part of the
+   first slot's box is already on the device, the CE counting only the remote part, which the slots do not share
+   evenly.
+D10's whole-first rule (share 0 for every reader option with more than one task per device; FMILP: no loop entry for
+t) charged none of these readers and had 0 violations on the same programs.
+
+UNVERIFIED (not run): whether either variant below would pass check 1.
+
+### 23.4 Options (not implemented; the user / coordinator decide)
+
+- (a) Hoist like stream: share by the splitting time digits, 1 only when no time digit splits t.  Would remove
+  pattern 1's "share 1"; pattern 2 (the local overlap) stays, so it alone would not pass check 1.
+- (b) The share from the pieces: per device, the CE seconds of the first slot's remote pieces (the need key's
+  first-slot boxes minus what the device holds), the minimum over devices as the row's term.  Exact for both
+  patterns, but needs per-slot pricing of the pairs (a pricing change and a re-price).
+- (c) Keep D10's whole-first rule (0 violations) and leave o's attention inputs uncharged (D14: +1077.4 us at full
+  share, which D14's CF1 showed is enough to reorder o behind ulysses).
+
+### 23.5 Decision (user, 2026-12-09): rolled back; no more CE-queue rows in the static MILP
+
+The D15 code (milp.py `_share` / `_first_ce`, factored.py; the full diff is `d15/1_rows/code.diff`) is reverted: the
+MILP is D14's (D10 whole-first rule, 0 violations).  The user's reasons: the S1 re-rank over the pool and every mapped
+start (D14, `merge_starts`) already keeps the experts' best (C2: d; C5: cm_asynctp 13.805 ms), so the op-level static
+MILP need not be forced to see the dynamic copy-engine FIFO; if the search should later find plans beyond the experts,
+the direction is a different outer loop (S1-driven local neighbourhood search, or the MILP's skeleton plus no-good cuts
+or a heavy-CE penalty heuristic), not tighter strict lower bounds.  The d15 scripts and results stay as the record of
+the failed rule; d15_gate.py / d15_viol.py / d15_fixed.py need the reverted code to run.

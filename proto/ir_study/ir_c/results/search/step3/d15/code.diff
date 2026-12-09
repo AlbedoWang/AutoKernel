@@ -1,0 +1,393 @@
+diff --git a/proto/ir_study/ir_c/factored.py b/proto/ir_study/ir_c/factored.py
+index d3ac357..b4d8fe6 100644
+--- a/proto/ir_study/ir_c/factored.py
++++ b/proto/ir_study/ir_c/factored.py
+@@ -730,11 +730,6 @@ class FMILP(MILP):
+     def maxdur(self, op):
+         return max((max(o.span) * US for o in self.space.options[op]), default=0.0)
+ 
+-    def _whole_first(self, t, c, r):
+-        """reader option r of op c needs all of its t boxes at its first task: no time digit on t's axes (its loop
+-        entries for t; the need key is the hull over its slots)"""
+-        return not self.space.options[c][r].loops.get(t)
+-
+     def _one_sided_ce(self, S):
+         """an option's one-sided CE seconds (relay forwards, chain passing): within its op's own interval (a relay's
+         forwards end before its last task) or, when it chains an output, before that class's readers start (a chain's
+diff --git a/proto/ir_study/ir_c/milp.py b/proto/ir_study/ir_c/milp.py
+index abcb6c7..12a9d83 100644
+--- a/proto/ir_study/ir_c/milp.py
++++ b/proto/ir_study/ir_c/milp.py
+@@ -71,21 +71,24 @@ linear rows only (big-M with a tight M per edge, no indicator); search.py re-ran
+                 whose producer and readers are all in that set; (3) F_v - S_u >= the copy seconds into d of
+                 the groups whose producer is u or after u and whose readers are v or before v (pipeable edges
+                 included); per v (2) S_v >= the u (D8: per class, need class and producer op, switched by the
+-                reader's x, the least CE over devices) of the need classes whose whole-first readers are in Anc(v)
+-                U {v}; for every u < v (3') S_v - S_u >= those u whose producer op is u or after u (a weight start or
+-                case input never) and whose whole-first readers are in Anc(v) U {v} (2026-12-09, D10: the copies
++                reader's x, the least CE over devices; D15: times the reader option's first-slot share, `_share`: 1
++                when no time digit splits the input or it is hoisted, 1 / n for n equal slots, 0 when relayed or
++                causally clipped) of the need classes whose first-needing readers (share > 0) are in Anc(v) U {v};
++                for every u < v (3') S_v - S_u >= those u whose producer op is u or after u (a weight start or
++                case input never) and whose first-needing readers are in Anc(v) U {v} (2026-12-09, D10: the copies
+                 start after the producer's first task, >= S_u, and end before a reader's start, <= S_v; one row, the
+                 least over devices, as (2)).  An unused G' end (use = 0) relaxes its rows by 1e5 us + the sum of
+                 the ops' largest durations.  Valid for S1 read as every row reads it (S_o the earliest start over
+                 devices, F_o the latest end): (1) and (3) hold when every op of B(u, v) and u end before F_v (v's last
+                 task needs them) and run on d's one stream / copy engine inside [S_u, F_v]; (2) and (3') when the
+-                whole-first readers' inputs into a device end before v's earliest start -- checked against S1
+-                schedules (D9 and D10, NOTES_search.md sections 17, 18)
++                first-needing readers' first-slot shares into a device end before v's earliest start -- checked
++                against S1 schedules (D9, D10 and D15, NOTES_search.md sections 17, 18, 23)
+   objective     fixed mode (T3): T, then the savings; search mode: T.  Pool: PoolIgnore on every variable but the op
+                 options and G' (Gurobi still lists solutions equal in all the others: NOTES_search.md section 10)
+ """
+ from __future__ import annotations
+ 
++import math
+ from collections import defaultdict
+ from dataclasses import replace
+ 
+@@ -93,7 +96,7 @@ import gurobipy as gp
+ from gurobipy import GRB
+ 
+ from autokernel.mesh.ir import Mesh
+-from proto.ir_study.ir_c.ir import Program
++from proto.ir_study.ir_c.ir import Program, reads, timed
+ from proto.ir_study.ir_c.price import CONTRACT, Space
+ 
+ US = 1e6                        # every time in microseconds: seconds sit at Gurobi's 1e-6 feasibility tolerance
+@@ -201,7 +204,7 @@ class MILP:
+                 m.addConstr(v == gp.LinExpr([c for c, _ in items], [x for _, x in items]))
+                 stats["group_vars"] += 1
+                 stats["group_nonzeros"] += len(items) + 1
+-        P, Q = self._whole_first_ce(S, stats)
++        P, Q = self._first_ce(S, stats)
+         stats.update(start_rows=0, start_nonzeros=0)
+         big = 1e5 + sum(self.maxdur(op) for op in ops)
+ 
+@@ -243,9 +246,10 @@ class MILP:
+                         stats["interval_nonzeros"] += len(terms) + 2
+         self.ce_stats = stats
+ 
+-    def _whole_first_ce(self, S, stats):
+-        """(W -> the sum of the u of the transfers whose whole-first reader ops are W, (producer op, W) -> the same over
+-        the transfers from that op; module docstring)"""
++    def _first_ce(self, S, stats):
++        """(W -> the sum of the u of the transfers whose first-needing reader ops are W, (producer op, W) -> the same
++        over the transfers from that op; module docstring).  u >= share x the least CE over devices, switched per group
++        of the reader's options with one first-slot share (_share, D15)"""
+         m = self.m
+         whole, groups = {}, defaultdict(lambda: [[], 0.0])
+         for (t, i, j) in S.pairs:
+@@ -253,10 +257,11 @@ class MILP:
+             if users[0][0] == CONTRACT:
+                 continue
+             if (t, j) not in whole:
+-                q = defaultdict(list)
++                q = defaultdict(list)                   # (reader op, share) -> the reader's options with that share
+                 for _, c, r in users:
+-                    if self._whole_first(t, c, r):
+-                        q[c].append(self.x[c, r])
++                    share = self._share(t, c, r)
++                    if share > 0:
++                        q[c, share].append(self.x[c, r])
+                 whole[t, j] = q
+             if not whole[t, j]:
+                 continue
+@@ -274,13 +279,15 @@ class MILP:
+             u = m.addVar(name=f"cu[{t},{stats['u_vars']}]")
+             stats["u_vars"] += 1
+             expr = gp.LinExpr([c for c, _ in terms], [x for _, x in terms])
+-            for xs in whole[t, j].values():
+-                m.addConstr(u >= expr - cap * (1 - gp.quicksum(xs)), name=f"cudef[{t},{stats['u_rows']}]")
++            for (_, share), xs in whole[t, j].items():
++                m.addConstr(u >= share * expr - share * cap * (1 - gp.quicksum(xs)),
++                            name=f"cudef[{t},{stats['u_rows']}]")
+                 stats["u_rows"] += 1
+                 stats["u_nonzeros"] += len(terms) + len(xs) + 1
+-            sums[frozenset(whole[t, j])].append(u)
++            readers = frozenset(c for c, _ in whole[t, j])
++            sums[readers].append(u)
+             if p is not None:
+-                by_producer[p, frozenset(whole[t, j])].append(u)
++                by_producer[p, readers].append(u)
+         P, Q = {}, {}
+         for W, us in sums.items():
+             v = P[W] = m.addVar(name=f"cs[{len(P)}]")
+@@ -290,9 +297,26 @@ class MILP:
+             m.addConstr(v == gp.quicksum(us))
+         return P, Q
+ 
+-    def _whole_first(self, t, c, r):
+-        """reader option r of op c needs all of its t boxes at its first task: one task per device"""
+-        return all(len(x) <= 1 for x in self.space.options[c][r].time)
++    def _share(self, t, c, r):
++        """the least fraction of input t's box reader option r of op c needs at its first task (D15): 1 when no time
++        digit of the option splits t's axes (ir.reads: the op's names of them) or t is hoisted; 0 when t is relayed (the
++        first slot uses the local block) or a splitting time digit's axis is in the op's causal mask (spec causal,
++        query_axis, key_axis: the first slot's need is clipped); else 1 / n, n the product of the splitting digits'
++        extents (the slots split t's box equally)"""
++        S = self.space
++        op, fam = S.g.op_by_name(c), S.options[c][r].fam
++        route = dict(fam.routes).get(t, "stream")
++        if route == "hoist":
++            return 1.0
++        axes = reads(S.g, op, t)
++        split = [d for _, d in timed(fam.digits) if d.axis in axes]
++        if not split:
++            return 1.0
++        if route == "relay":
++            return 0.0
++        if op.spec.get("causal") and any(d.axis in (op.spec["query_axis"], op.spec["key_axis"]) for d in split):
++            return 0.0
++        return 1.0 / math.prod(d.n for d in split)
+ 
+     def _one_sided_ce(self, S):
+         """(op, the ops its one-sided CE must end before, device) -> [(coefficient, variable)] (none here;
+diff --git a/proto/ir_study/ir_c/results/search/step3/d15_fixed.py b/proto/ir_study/ir_c/results/search/step3/d15_fixed.py
+new file mode 100644
+index 0000000..cab163b
+--- /dev/null
++++ b/proto/ir_study/ir_c/results/search/step3/d15_fixed.py
+@@ -0,0 +1,72 @@
++"""Step 3 D, part 15 (check 4b): the fixed-program MILP T of C5's o (0f4a85e7cd) and ulysses (815de7c4b1) on the
++current code (D15's first-slot share in dagp / dags), each program from RUN_JSON (the D13 run's rows_) fixed as
++d7_diag.fix_program fixes it (x, residents, weight starts, fused edges), T minimized (MIPGap 0); per program the share
++milp._share gives every input of every op whose option has a time digit, with the route, and the value of every
++nonzero cu of a tensor such an op reads.  The values before (D14, on 7048280's whole-first rule) are in
++d14/1_diag/diag.log.
++usage: python -P d15_fixed.py PICKLE RUN_JSON OUT.json  (README section 5 environment)"""
++import json
++import os
++import sys
++
++from autokernel.price.machine import load
++from proto.ir_study.common.cases import case
++from proto.ir_study.ir_c.factored import FMILP, FSpace
++from proto.ir_study.ir_c.ir import timed
++
++
++def _module(name):
++    import importlib.util
++    spec = importlib.util.spec_from_file_location(name, os.path.join(os.path.dirname(__file__), f"{name}.py"))
++    mod = importlib.util.module_from_spec(spec)
++    spec.loader.exec_module(mod)
++    return mod
++
++
++D7 = _module("d7_diag")
++SIG = {"ulysses": "815de7c4b1", "o": "0f4a85e7cd"}
++
++
++def main(path, run, out):
++    cs = case("C5", "full")
++    m, tab = load("h100x8")
++    rows = {n: next(r for r in json.load(open(run))["rows_"] if r["signature"] == s) for n, s in SIG.items()}
++    fs = FSpace.load(path, cs, m, tab)
++    mi = FMILP(fs, threads=8)
++    mi.m.update()
++    M = mi.m
++    M.Params.OutputFlag = 0
++    M.Params.MIPGap = 0.0
++    res = {}
++    for name, row in rows.items():
++        prog = D7.D5.program(row["program"])
++        pick, notes, fixed = D7.fix_program(mi, fs, prog, cs, {})
++        M.optimize()
++        T = mi.T.X
++        shares = []
++        for c, r in pick.items():
++            fam = fs.options[c][r].fam
++            if not timed(fam.digits):
++                continue
++            for t in dict.fromkeys(cs.g.op_by_name(c).inputs):
++                shares.append(dict(op=c, input=t, share=mi._share(t, c, r), route=dict(fam.routes).get(t, "stream"),
++                                   time_digits=[(d.axis, d.n, d.role) for _, d in timed(fam.digits)]))
++        read = {s["input"] for s in shares}
++        cu = {v.VarName: v.X for v in M.getVars() if v.VarName.startswith("cu[") and v.X > 1e-9
++              and v.VarName[3:].rsplit(",", 1)[0] in read}
++        res[name] = dict(signature=row["signature"], status=M.Status, T=T, run_milp=row["milp"] * 1e6, shares=shares,
++                         cu=cu, notes=notes)
++        print(f"## {name} ({row['signature']}): fixed-program T {T:.1f} us (status {M.Status}; the D13 run's MILP "
++              f"{row['milp'] * 1e6:.1f})", flush=True)
++        for s in shares:
++            print(f"  {s['op']} reads {s['input']}: share {s['share']:.4g} (route {s['route']}; time digits "
++                  f"{s['time_digits']})")
++        print(f"  nonzero cu of those inputs: { {k: round(v, 1) for k, v in cu.items()} }", flush=True)
++        for v, lb, ub in fixed:
++            v.LB, v.UB = lb, ub
++        M.update()
++    json.dump(res, open(out, "w"), indent=1, default=str)
++
++
++if __name__ == "__main__":
++    main(*sys.argv[1:4])
+diff --git a/proto/ir_study/ir_c/results/search/step3/d15_gate.py b/proto/ir_study/ir_c/results/search/step3/d15_gate.py
+new file mode 100644
+index 0000000..20c97da
+--- /dev/null
++++ b/proto/ir_study/ir_c/results/search/step3/d15_gate.py
+@@ -0,0 +1,39 @@
++"""Step 3 D, part 15: the stop conditions between the validation steps (reads saved JSON only).
++  rows ROWS_JSON     d9_rows.py's: every dagp / dags class, unfused and fused, 0 violations
++  cexp CEXP_JSON     c_experts.py's: no MILP / S1 > 1 (against the program's S1 and the resolved S1)
++  build BUILD_JSON   d2_build.py's: 23 mapped starts, each status 2 with MILP <= its resolved S1
++usage: python3 d15_gate.py MODE JSON"""
++import json
++import sys
++
++
++def main(mode, path):
++    d = json.load(open(path))
++    if mode == "rows":
++        cls = {k: v for k, v in d["classes"].items() if k.split(" ")[0] in ("dagp", "dags")}
++        for k, v in sorted(cls.items()):
++            print(f"{k}: {v['rows']} rows (skipped {v.get('skipped', 0)}), {v.get('violated', 0)} violated, worst "
++                  f"{v.get('worst', 0.0):.3f}")
++        bad = sum(v.get("violated", 0) for v in cls.values())
++    elif mode == "cexp":
++        rows = [r for r in d["rows"] if r.get("milp") is not None]
++        over = [(r["program"], r["milp"] / r["s1_program"], r["milp"] / r["s1_resolved"]) for r in rows
++                if r["milp"] > r["s1_program"] * (1 + 1e-9) or r["milp"] > r["s1_resolved"] * (1 + 1e-9)]
++        print(f"{len(rows)} programs solved; max MILP / S1 program {max(r['milp'] / r['s1_program'] for r in rows):.4f}"
++              f", resolved {max(r['milp'] / r['s1_resolved'] for r in rows):.4f}; above 1: {over}")
++        bad = len(over)
++    else:
++        rows = [r for r in d["rows"] if r.get("mapped")]
++        bad_rows = [r["program"] for r in rows if r.get("status") != 2 or r.get("milp") is None
++                    or r.get("s1_resolved") is None or r["milp"] > r["s1_resolved"] * (1 + 1e-9)]
++        over = [(r["program"], round(r["milp"] * 1e6, 3), round(r["s1_one_n"] * 1e6, 3)) for r in rows
++                if r.get("milp") and r["milp"] > r["s1_one_n"]]
++        print(f"{len(rows)} mapped starts; failing (status != 2 or MILP > S1 resolved): {bad_rows}")
++        print(f"MILP above the expert's own 1/N S1 (us; one-variant-per-skeleton pricing, accepted): {over}")
++        bad = len(bad_rows) + (len(rows) != 23)
++    print(f"gate {mode}: {'pass' if not bad else 'FAIL'}")
++    sys.exit(1 if bad else 0)
++
++
++if __name__ == "__main__":
++    main(sys.argv[1], sys.argv[2])
+diff --git a/proto/ir_study/ir_c/results/search/step3/d15_viol.py b/proto/ir_study/ir_c/results/search/step3/d15_viol.py
+new file mode 100644
+index 0000000..e4a9b7b
+--- /dev/null
++++ b/proto/ir_study/ir_c/results/search/step3/d15_viol.py
+@@ -0,0 +1,117 @@
++"""Step 3 D, part 15 (the check-1 failure, diagnosis only): for every violated dagp / dags row of ROWS_JSON (d9_rows.py)
++on a T3 program, the program re-solved as d9_rows.py does (test_search.solve), and per row: its nonzero cs terms at the
++cu values d9_rows.least_switches gives; per tensor of those cs, every reader option the fixed program selects (x = 1)
++with its first-slot share (milp._share), its time digits (axis, n, role, shift), the tensor's route; the u and the
++share x min_d CE the row charges; S1's S of the row's ops (d9_rows.s1_times) and, per device, the start of the reader's
++first task against the arrival of the first CE copy of that tensor into the device (S1 nodes).
++usage: python -P d15_viol.py ROWS_JSON OUT.json  (README section 5 environment)"""
++import json
++import os
++import re
++import sys
++from collections import defaultdict
++
++from autokernel.price.machine import load
++from proto.ir_study.common.cases import case
++from proto.ir_study.common.plan import Compute
++from proto.ir_study.ir_c import test_search as TS
++from proto.ir_study.ir_c.ir import timed
++from proto.ir_study.ir_c.milp import US
++from proto.ir_study.ir_c.price import CONTRACT
++
++
++def _module(name):
++    import importlib.util
++    spec = importlib.util.spec_from_file_location(name, os.path.join(os.path.dirname(__file__), f"{name}.py"))
++    mod = importlib.util.module_from_spec(spec)
++    spec.loader.exec_module(mod)
++    return mod
++
++
++R9 = _module("d9_rows")
++
++
++def main(rows_json, out):
++    cs = case("C2", "full")
++    m, tab = load("h100x8")
++    viol = [v for v in json.load(open(rows_json))["violations"] if v["row"].startswith(("dagp", "dags"))
++            and v["program"].startswith("T3 ")]
++    by_prog = defaultdict(list)
++    for v in viol:
++        by_prog[v["program"][3:]].append(v)
++    res = []
++    for label, prog, choose in TS.PROGRAMS:
++        if label not in by_prog:
++            continue
++        sp, mi, prog, plan, rep = TS.solve(cs, m, tab, prog, choose)
++        M = mi.m
++        S1, F1 = R9.s1_times(rep, plan)
++        sw = R9.least_switches(M)
++        cs_t = {}                                   # cs name -> [(cu name, its tensor)]
++        for v in M.getVars():
++            if v.VarName.startswith("cs["):
++                col = M.getCol(v)
++                for k in range(col.size()):
++                    row = M.getRow(col.getConstr(k))
++                    names = [row.getVar(n).VarName for n in range(row.size())]
++                    if all(n == v.VarName or n.startswith("cu[") for n in names):
++                        cs_t[v.VarName] = [(n, n[3:].rsplit(",", 1)[0]) for n in names if n.startswith("cu[")]
++                        break
++        readers = defaultdict(list)                 # tensor -> the selected reader options with their share
++        for (t, i, j) in sp.pairs:
++            users = sp.need[t][j]
++            if users[0][0] == CONTRACT:
++                continue
++            for _, c, r in users:
++                if mi.x[c, r].X > 0.5:
++                    fam = sp.options[c][r].fam
++                    rec = dict(reader=c, option=r, share=mi._share(t, c, r),
++                               route=dict(fam.routes).get(t, "stream"),
++                               time_digits=[(d.axis, d.n, d.role, list(d.shift)) for _, d in timed(fam.digits)])
++                    if rec not in readers[t]:
++                        readers[t].append(rec)
++        first_ce = defaultdict(lambda: None)        # (tensor, device) -> the finish of its first CE copy into it
++        first_task = {}                             # (op, device) -> its first task's start
++        for nd in rep.nodes:
++            if nd.kind == "ce":
++                t = plan.tasks[nd.tasks[0]].tensor
++                d = int(re.search(r"->(\d+)$", nd.name).group(1))
++                f = first_ce[t, d]
++                first_ce[t, d] = nd.finish * US if f is None else min(f, nd.finish * US)
++            elif nd.kind == "compute":
++                for i in nd.tasks:
++                    task = plan.tasks[i]
++                    if isinstance(task, Compute):
++                        d = next(dev for eng, dev in nd.res if eng == "compute")
++                        k = (task.op, d)
++                        first_task[k] = min(first_task.get(k, nd.start * US), nd.start * US)
++        for v in by_prog[label]:
++            c = M.getConstrByName(v["row"])
++            row = M.getRow(c)
++            terms = []
++            for n in range(row.size()):
++                x = row.getVar(n)
++                if x.VarName.startswith("cs[") and abs(sw.get(x.VarName, 0.0)) > 1e-9:
++                    for cu, t in cs_t.get(x.VarName, []):
++                        if sw.get(cu, 0.0) > 1e-9:
++                            terms.append(dict(cs=x.VarName, cu=cu, tensor=t, u=sw[cu], readers=readers.get(t, []),
++                                              first_ce_finish={d: first_ce[t, d] for d in range(mi.world)}))
++            ops = re.match(r"^dag[ps]\[(.*)\]$", v["row"]).group(1).split(",")
++            rec = dict(program=label, row=v["row"], by=v["by"], S1={o: S1.get(o) for o in ops},
++                       first_task={o: {d: first_task.get((o, d)) for d in range(mi.world)} for o in ops}, terms=terms)
++            res.append(rec)
++            print(f"\n## T3 {label}: {v['row']} violated by {v['by']:.1f} us; S1 S: {rec['S1']}", flush=True)
++            for o in ops:
++                ft = {d: round(s, 1) for d, s in rec["first_task"][o].items() if s is not None}
++                print(f"  S1 first task of {o} per device: {ft}")
++            for x in terms:
++                print(f"  {x['cs']} <- {x['cu']} = {x['u']:.1f} (tensor {x['tensor']}); first CE copy into each device "
++                      f"finishes { {d: round(f, 1) for d, f in x['first_ce_finish'].items() if f is not None} }")
++                for r in x["readers"]:
++                    print(f"    reader {r['reader']} option {r['option']}: share {r['share']:.4g}, route {r['route']}, "
++                          f"time digits {r['time_digits']}")
++    json.dump(res, open(out, "w"), indent=1, default=str)
++
++
++if __name__ == "__main__":
++    main(sys.argv[1], sys.argv[2])
