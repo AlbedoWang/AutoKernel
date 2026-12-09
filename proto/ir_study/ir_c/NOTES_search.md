@@ -2899,3 +2899,143 @@ Unfused (the H100 plans): S1 d 3.027 (compute 2.735, wait comm 0.292, CE 0.753, 
 0.887, 40) (`d6/plans/d6_plans.log`); unfusing adds compute (no fusion savings, more launches) that hides part of
 o's queueing (wait 0.725 -> 0.423 ms) but not the order; measured 3.655 vs 3.975 ms.  The MILP's numbers are for the
 fused programs only (its T for the unfused ones was not computed).
+
+## 16. D8: two MILP fixes from D7, fixed-program checks only (`step3/d8_fix/`)
+
+User-approved (coordinator, 2026-12-09), on 09bfaa3.  No C2 search; no new variables or binaries beyond the CE start
+rows' per-(start op, end op) sum variables (continuous, one defining row each, as the D4 CE rows have).
+
+### 16.1 Fix 1: pair lags from the mini plan's schedule (`price.py`, `factored.py`)
+
+`price._longest` (the longest sum of launch durations along a dependence path) became `price._since`: a node's finish
+in S1's schedule of the pair's mini plan (the report's nodes, scheduled by cost.schedule with the receivers' copy
+engines, the sources' copy_src queues and the compute streams) less the finish of the source node, over the same nodes
+(those a dependence path from the source reaches); `price._lag` reads the scheduled start of the reader's task the same
+way.  Every lag is read as before (Pair.latest; after_last per (producer device, reader device); the blocking lag = min
+over reader devices of max over latest; tail; after_first; a weight or case input from the plan's start; the
+contract), only from the schedule; the factored step (a fold and the move it waits on) is the scheduled time from the
+start of the fold's latest-starting move to the fold's end.  A scheduled gap is never below the dependence one, so every
+lag can only grow.  Why: since e4a478a split CE into one node per move, a receiver's 7 incoming copies are 7 nodes on its
+copy engine; the dependence path holds one of them (D7: K 8.2 of 57.7 us, attention output 17.5 of 122.6).
+
+Where this lag can exceed S1 on a full plan (MILP > S1 at a fixed program): the mini plan starts every copy when its
+producer ends on a quiet copy engine, and the MILP charges the lag from F_p, the end of the producers that finish
+last.  (a) Upstream imbalance: when in the full plan some producer devices finish earlier than others (an upstream
+op's skew, a device's longer queue), their copies into d already ran before the last producer ends, so the time from
+the last end to the last arrival is shorter than the mini plan's serialized one; the mini plan's producer is the
+representative option, balanced or as imbalanced as itself, never as skewed as the full plan can make it.  (b) A later
+reader reuses boxes an earlier reader of the same class fetched (Builder.fetch; T3's inexact classes): the full plan
+moves fewer copies than the pair's plan.  T3 and c_experts are the check (16.4).
+
+### 16.2 Fix 2: CE rows at the readers' starts (`milp.py` `_ce_start_rows`, `factored.py` `_whole_first`)
+
+The F-side CE rows of D4 stay.  Added: a pair enters when every reader option of its need class needs the whole need
+box at its first task (`_whole_first`: in FMILP no time digit on the input's axes, i.e. no loop entry for it -- the
+hull need key would otherwise hold later slots' boxes; in the exact MILP one task per device), with coefficient c = the
+least over all devices of its CE seconds into a device (its y / realization weights as the D4 rows); per (producer
+position a, latest reader position b) one sum variable; prefix rows S_k >= sum of c over pairs with b <= k (weight
+starts and the case input included, a = -1), interval rows S_k - S_j >= sum of c over pairs with a >= j and b <= k
+(j < k); 33 prefix and 528 interval rows at most on C2.
+
+Pipelining: the pipe credit needs the reader to hold a loop entry for the input (factored.py `_edge_rows`), which is
+exactly what `_whole_first` excludes, so a pipe-eligible edge is never in these rows (left out, not its first slot's
+part: the pair's busy is not split per slot), and the rows hold for either pipe value.
+
+Validity (S1 read as every MILP row reads it: S_o the earliest start of o over its devices, F_o the latest end): let d0
+be the device where op k starts first (S_k = its start there).  A pair in the rows has its readers at stream positions
+<= b <= k; a reader that runs on d0 launches there no later than k does (stream order; S monotone), and since it needs
+the whole box at its first task, every copy of the pair into d0 has ended before it launches; a pair none of whose
+readers runs on d0 has no copy into d0 and c = 0.  d0's copy engine runs one copy at a time from time 0, so the pairs'
+copies into d0, each pair's >= c, fit before S_k (prefix); a copy follows its producer's task on its source, which
+starts no earlier than S_p >= S_j (interval).  Rows per device with the CE into that device, as the task proposed, would
+need S_k >= k's start on every device, which the synchronized S is not (it is the earliest; the min-over-readers
+blocking lag reads it the same way): on a plan whose devices start k at different times they can exceed S1.  On a
+balanced plan the least over devices is each device's own value, so the two forms coincide (ulysses and o: every pair
+lands the same seconds on all 8 devices, D7).
+
+First version of Fix 2 (kept in `d8_fix/fix2_first_version/`): a pair entered only when every reader option of its need
+class was whole-first.  It moved nothing (`fixed_fix2.log` there: every T as before, 19 sum variables): a need key is
+the hull over the reader's slots, so one need class is shared by looped and unlooped options alike -- for the
+ulysses start, E_000016 / E_000032's class has 451 reader options (386 whole-first), Q's 155 (90), the attention
+output's 186 (61), the q weight's 172 (9), every selected one whole-first (`whole_check.log`).  Hence the version above,
+where the reader's own x selects.
+
+### 16.3 What was re-priced and what it costs
+
+Only the pairs the fixed-program checks can select were re-priced (`d8_reprice.py`): for the 25 expert starts and the
+9 D6 pool programs, every pair whose producer class one of the program's choices selects (an option, a fixed weight
+start or any start of a weight it leaves free, the case input) and whose need class one of its readers has: 113 pairs
+(36-37 per program).  The D6 pickle with those replaced is `~/aksolve/ir-c-search/step3/d8/space_C2_8_reprice.pkl`; the
+others cannot be selected under a fixed x.  HEAD's code re-prices the 113 exactly as the D6 pickle holds them
+(`reprice_before.log`: 0 differ); the fixed code changes 44 (`reprice_after.log`): blocking lag up on 38, equal on 6,
+busy and merge steps unchanged; e.g. K / V 8.2 -> 57.7 us, attention output and Q 17.5 -> 122.6, q / o weight 17.7 ->
+123.7, input RMSNorm weight 4.4 -> 30.6.
+
+Pricing time per pair (the D 2% sample, 9,016 pairs, `d2_identity.py 16`, both trees on pro6000, one after the other):
+one process 72.39 s -> 71.92 s (8.03 -> 7.98 ms per pair), 16 processes 7.88 -> 8.08 s; the 113 pairs above 2.58 ->
+2.56 ms each (`reprice_before.log`, `reprice_after.log`).  Reading the schedule costs nothing measurable: the pair's S1
+report is computed either way and `_since` is one pass over its nodes, as `_longest` was.  Both trees give the same
+space with 1 and 16 processes (0 differences).  Sampled estimate for the full C2 pricing: options unchanged (Fix 1
+touches only the pairs' reading), pairs x 1.025 (the 16-process sample ratio): D6's 191.2 + 101.2 x 1.025 + 11.0 s
+(enumerate, dominance, save) = ~306 s, about D6's measured 304.9 s (`d6/price.log`).
+
+### 16.4 Check 1: ulysses and o fixed in the D6 model, per fix (`fixed_{before,fix1,fix2,both}.log`)
+
+Configurations: before = HEAD code, D6 pickle; fix 1 = HEAD code, re-priced pickle; fix 2 = fixed code, D6 pickle;
+both = fixed code, re-priced pickle (the MILP rows come from the code, the lags from the pickle).  MIPGap 0.  S1 is
+the same in all four (cost.py unchanged): ulysses 2806.9, o 3147.8 us.
+
+| us | before | fix 1 only | fix 2 only | both |
+|---|---|---|---|---|
+| ulysses MILP / S1 - MILP / MILP / S1 | 2445.4 / 361.5 / 0.871 | 2718.6 / 88.4 / 0.969 | 2579.7 / 227.2 / 0.919 | 2763.1 / 43.8 / 0.984 |
+| o MILP / S1 - MILP / MILP / S1 | 2426.9 / 720.8 / 0.771 | 2730.1 / 417.6 / 0.867 | 2663.8 / 484.0 / 0.846 | 2846.9 / 300.8 / 0.904 |
+| MILP(ulysses) < MILP(o)? | no (+18.5) | yes (-11.5) | yes (-84.1) | **yes (-83.8)** |
+| Spearman(MILP T, S1): 34 programs / 20 distinct S1 plans | 0.816 / 0.706 | 0.889 / 0.822 | 0.888 / 0.828 | **0.886 / 0.859** |
+| largest MILP / S1 over the 34 | 0.934 | 0.9997 (Mercury) | 0.942 | 0.9997 (Mercury: 3014.4 vs 3015.4) |
+| model rows / variables | 335,141 / 232,040 | same | 337,180 / 233,179 | same |
+
+Fix 2's rows (both runs): 1,093 u variables with 1,424 defining rows, 46 sum variables, 32 prefix and 537 interval rows.
+
+Tight rows on the canonical chain (from the op ending at T back; `chain` in each JSON):
+- before: S[einsum9] = F[elementwise8] (block E_000010); S[attention26] by block[E_000032] (ulysses 8.2, o 17.5); S[einsum27]
+  by block[E_000033] (17.5); o's RMSNorm chain end by ceprefix[elementwise8] = 30.6 (D7).
+- fix 1: S[einsum9] = 123.7 by the q weight's input row (R326938: the 7 serialized slices); S[attention26] by
+  block[E_000025] (ulysses, 122.6 after F[elementwise18]) / block[E_000032] (o, 122.6); S[einsum27] by block[E_000033]
+  (122.6).
+- fix 2: S[attention26] by ceintervalS[elementwise18, attention26] (ulysses, 180.3 us of CE after S[elementwise18]) /
+  ceintervalS[einsum11, attention26] (o, 370.9 after S[einsum11]: V, K and Q into each device); o's S[elementwise8] =
+  30.6 by ceprefixS[elementwise8] (the RMSNorm weight before the op that reads it).
+- both: S[einsum9] 123.7 (weight row), S[attention26] 619.4 / 710.9 by the same ceintervalS rows, S[einsum27] by
+  block[E_000033] 122.6.  For reference S1 starts the attention at 663.1 / 1011.7 (D7).
+
+Each fix alone already orders ulysses before o; Fix 2 by the larger margin (its rows charge o's 370.9 us of copies into
+a device before the attention, Fix 1 one edge's 122.6).  The rest of o's gap (300.8 us with both) is the CE queueing
+across classes and the queue order S1 serves (D7 15.4: the O weight in front of the Q weight, copy_src queues), which
+no row here holds.
+
+### 16.5 Check 2: T3 and c_experts (fixed code; `t3.log`, `t3_realization.log`, `c_experts.log`)
+
+c_experts: 25 programs, **no MILP / S1 above 1** (largest 0.998, Mercury resolved; 0.995 ulysses).
+
+T3: 30 passed, **2 failed on the bound: asynctp chunks 2 (MILP 4343.9 vs S1 4251.3 us, 1.022) and chunks 4 (4325.1 vs
+4182.7, 1.034)**.  tpsp, tpsp fused and column_split, which failed T3's term equality in §13 (realization
+disagreement), now pass: with the lags in, the MILP chooses the reduce-scatter's NCCL realization as S1 does
+(`t3_realization.log`: yr = 1, every check holds; asynctp's yr = 0 = S1's).  Ratios 1.000 (not above): ring, fsdp+ring,
+tpsp, column_split, ring_merged_qkv.
+
+The edge responsible (`d8_above.py`, `above.log`: T3's own solve, one canonical schedule against S1's per-op earliest
+start / latest end): the MILP's S matches S1's through einsum9 (S 588.0 = S1's first start; F[einsum9] 1037.2 = S1's
+last end, chunks 2), and the first op above S1 is einsum10: MILP S 1037.2 vs S1 677.1 (chunks 4: 1079.9 vs 475.1).
+F[einsum9] is held by the tail row of edge (E_000010, elementwise8 -> einsum9) (F_c >= F_p + tail + last task: gap
+809.4 / 852.0 us -- the pair's scheduled tail, which now holds the waits of einsum9's own chunks on its collective
+transfers), and S[einsum10] by `stream[einsum9, einsum10]` (S_b >= F_a, no data edge between them, so no overlap
+variable), then einsum11 likewise.  In S1 asynctp's lowering interleaves the chunks of einsum9, 10 and 11 (einsum10
+starts at 677.1, inside einsum9's waits); the stream row's serial order does not allow that.  The excess equals einsum10
++ einsum11 stacked after einsum9: 92.6 us (chunks 2), 142.4 (chunks 4).  Fix 1's lag is right here (F[einsum9] equals
+S1's), but it removes the slack that hid the stream row's assumption before (the dependence-only tail left
+einsum9's waits out, and einsum10 / 11 fitted under them).  Not changed (outside the two approved fixes).
+
+### 16.6 Not done
+
+No C2 search.  The full D6 space was not re-priced (16.3: ~5 min estimated).  The stream-row interleaving issue of
+16.5 (asynctp) is open.

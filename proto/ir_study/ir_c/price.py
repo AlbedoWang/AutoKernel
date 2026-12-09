@@ -19,7 +19,7 @@ rules (_Lowering.emit) with every other input on every device, priced by S1 (cos
 t's transfer and fold launches per (engine, device) -- S1's realization and engine (NCCL on the compute stream, CE on
 the receiver's copy engine), folds on the compute stream; a chain producer's own partial passing and folds apart
 (`own`: they do not depend on the reader) --, per device the dependences between the two families' first and last tasks
-there with the least gaps they force (Pair), and whether t moves or folds at all.
+there with their gaps in S1's schedule of the mini plan (Pair), and whether t moves or folds at all.
 """
 from __future__ import annotations
 
@@ -60,14 +60,15 @@ class Option:
 
 @dataclass
 class Pair:
-    """the dependences between the two families' tasks in the mini plan, with the least gaps they force (the longest
-    chain of launch durations between the two tasks, a time no schedule shortens); keys (producer device e, reader
-    device d):
-      after_last   the reader's first task on d depends on the producer's last task on e: their least gap (a case input
-                   or weight, keys (d, d): the least start of the reader's first task on d; the contract, keys (e, e):
-                   the least time from the producer's last task on e to the end of the fetches it feeds)
-      after_first  the reader's first task on d depends on the producer's first task on e: their least gap
-      tail         the reader's last task on d depends on the producer's last task on e: their least gap (a relay's
+    """the dependences between the two families' tasks in the mini plan, with their gaps in S1's list schedule of it
+    (cost.schedule: the dependences and the resources -- the receivers' copy engines, the sources' copy_src queues, the
+    compute streams -- so a receiver's serial copies are in the gap; 2026-12-09, before: the longest chain of launch
+    durations along the dependences, which left the queues out); keys (producer device e, reader device d):
+      after_last   the reader's first task on d depends on the producer's last task on e: their gap (a case input or
+                   weight, keys (d, d): the start of the reader's first task on d; the contract, keys (e, e): the time
+                   from the producer's last task on e to the end of the fetches it feeds)
+      after_first  the reader's first task on d depends on the producer's first task on e: their gap
+      tail         the reader's last task on d depends on the producer's last task on e: their gap (a relay's
                    forwards, a ring's steps)
     and latest: the producer devices whose last task ends last in the mini plan (all of them when the producer is
     balanced; the heavy ones of an imbalanced one, e.g. causal attention without zigzag)"""
@@ -291,16 +292,16 @@ def _read(rep, plan, t, producer, consumer, chain, world):
         after = {}
         for e in devs:
             if P[e]:
-                D = _longest(nodes, order, P[e][-1])
+                D = _since(nodes, order, P[e][-1])
                 after[e, e] = max([D[k] for k in xfer if k in D], default=0.0)
         return Pair(dict(busy), bool(xfer), dict(own), after, {}, {}, latest)
     if producer is None:                                    # a case input or a weight: there at time 0
-        D = _longest(nodes, order, None)
+        D = _since(nodes, order, None)
         after = {(d, d): _lag(nodes, D, C[d][0]) for d in devs if C[d]}
         return Pair(dict(busy), bool(xfer), dict(own), {k: v for k, v in after.items() if v is not None}, {}, {},
                     latest)
-    last = {e: _longest(nodes, order, P[e][-1]) for e in devs if P[e]}
-    first = {e: _longest(nodes, order, P[e][0]) for e in devs if P[e]}
+    last = {e: _since(nodes, order, P[e][-1]) for e in devs if P[e]}
+    first = {e: _since(nodes, order, P[e][0]) for e in devs if P[e]}
 
     def gaps(D, which):
         out = {(e, d): _lag(nodes, D[e], C[d][which]) for e in D for d in devs if C[d]}
@@ -331,19 +332,19 @@ def _topological(nodes):
     return out
 
 
-def _longest(nodes, order, src):
-    """node -> the longest sum of launch durations along a dependence path from node src (exclusive; None: the plan's
-    start) to it (inclusive), over the nodes such a path reaches"""
+def _since(nodes, order, src):
+    """node -> its finish in S1's schedule of the plan (the report's nodes: dependences and resources) less the finish
+    of node src (None: the plan's start, 0), over the nodes a dependence path from src reaches (src exclusive; every
+    node when src is None)"""
+    base = 0.0 if src is None else nodes[src].finish
     D = {} if src is None else {src: 0.0}
     for k in order:
-        prev = [D[q] for q in nodes[k].deps if q in D]
-        if k != src and (prev or src is None):
-            D[k] = max(prev, default=0.0) + nodes[k].dur
+        if k != src and (src is None or any(q in D for q in nodes[k].deps)):
+            D[k] = nodes[k].finish - base
     return D
 
 
 def _lag(nodes, D, k):
-    """the least time between the source of D and the start of node k that the dependences force, or None when k does
-    not depend on it"""
-    prev = [D[q] for q in nodes[k].deps if q in D]
-    return max(prev) if prev else None
+    """the scheduled time from the source of D to the start of node k, or None when k does not depend on it"""
+    prev = [q for q in nodes[k].deps if q in D]
+    return nodes[k].start - (nodes[prev[0]].finish - D[prev[0]]) if prev else None

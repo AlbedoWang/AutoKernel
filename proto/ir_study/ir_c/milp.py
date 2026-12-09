@@ -61,6 +61,27 @@ linear rows only (big-M with a tight M per edge, no indicator); search.py re-ran
                 seconds per (start op, end op, device) are one variable each (one defining row over its y / x
                 terms), so the interval rows sum a few variables.  The contract's fetches end by T, not by an F: not
                 in these rows.
+  CE start rows (2026-12-09) the same at the readers' starts, for the transfers a reader's first task needs whole
+                (`_whole_first`: an option with one task per device; factored.FMILP: no time digit on the input's
+                axes -- the pipe credit needs one, so a pipelined edge is never counted, whatever its pipe value).
+                Per pair c = the least over ALL devices of its CE seconds into a device (its y / realization
+                weights).  Per class t, need class j and producer position a (-1: weight start or case input) one
+                continuous u >= 0 with, for every reader op q of j that has such options, u >= sum over the pairs
+                (t, i, j) of producer position a of c y - C (1 - the x of q's whole-first options with need j), C
+                the largest c among them: u is the transfer's c once a whole-first reader of j is chosen, else 0
+                (a need class many reader options share -- the hull key -- has looped and unlooped ones; the x
+                selects).  Prefix rows S_k >= the u whose latest whole-first reader position is <= k, interval rows
+                S_k - S_j >= those whose producer position is >= j as well (j < k), through one sum variable per
+                (a, b).  Valid for S1 (S_o = the earliest start of
+                o over its devices, F_o the latest end, as every row above reads them): take d0 the device where k
+                starts first; a counted transfer (u > 0) has a chosen whole-first reader q at position <= b <= k,
+                which starts on d0 no later than k does, and before it starts every copy of the transfer into d0
+                has ended (the whole box before the first task; none lands on d0 if q does not run there, and then
+                c = 0); d0's copy engine runs one copy at a time from time 0 (interval: not before S_j, since a copy
+                follows its producer's task and S_p >= S_j), so their seconds into d0, each >= c, fit before S_k.  A
+                row per device d with the CE into d itself would hold only if S_k were k's start on d, which the
+                synchronized S is not (it is the earliest; the min-over-readers blocking lag reads it the same way);
+                the least over devices equals it on a balanced plan.
   objective     fixed mode (T3): T, then the savings; search mode: T.  Pool: PoolIgnore on every variable but the op
                 options and G' (Gurobi still lists solutions equal in all the others: NOTES_search.md section 10)
 """
@@ -190,7 +211,64 @@ class MILP:
                                     name=f"ceinterval[{ops[jj]},{op},{d}]")
                         stats["interval_rows"] += 1
                         stats["interval_nonzeros"] += len(sub) + 2
+        self._ce_start_rows(S, pos, stats)
         self.ce_stats = stats
+
+    def _ce_start_rows(self, S, pos, stats):
+        """the CE start rows (module docstring)"""
+        m, ops = self.m, list(S.case.ops)
+        whole, groups = {}, defaultdict(lambda: [[], 0.0])
+        for (t, i, j) in S.pairs:
+            users = S.need[t][j]
+            if users[0][0] == CONTRACT:
+                continue
+            if (t, j) not in whole:
+                q = defaultdict(list)
+                for _, c, r in users:
+                    if self._whole_first(t, c, r):
+                        q[c].append(self.x[c, r])
+                whole[t, j] = q
+            if not whole[t, j]:
+                continue
+            src = S.prod[t][i][0]
+            a = pos[src[1]] if src[0] == "op" else -1
+            g = groups[t, j, a]
+            for weight, pr in self.variants(t, i, j):
+                sec = min(pr.busy.get(("copy", d), 0.0) for d in range(self.world)) * US
+                if sec > 0:
+                    g[0] += [(sec * k, v) for k, v in _lin(weight)]
+                    g[1] = max(g[1], sec)
+        sums = defaultdict(list)            # (start position, end position) -> [u]
+        stats.update(s_u=0, s_u_rows=0, s_vars=0, s_prefix_rows=0, s_interval_rows=0)
+        for (t, j, a), (terms, cap) in groups.items():
+            if not terms:
+                continue
+            u = m.addVar(name=f"cu[{t},{a},{stats['s_u']}]")
+            stats["s_u"] += 1
+            expr = gp.LinExpr([c for c, _ in terms], [x for _, x in terms])
+            for xs in whole[t, j].values():
+                m.addConstr(u >= expr - cap * (1 - gp.quicksum(xs)))
+                stats["s_u_rows"] += 1
+            sums[a, max(pos[c] for c in whole[t, j])].append(u)
+        V = {}
+        for key, us in sums.items():
+            v = V[key] = m.addVar(name=f"cs[{key[0]},{key[1]}]")
+            m.addConstr(v == gp.quicksum(us))
+        stats["s_vars"] = len(V)
+        for k, op in enumerate(ops):
+            ins = [v for (a, b), v in V.items() if b <= k]
+            if ins:
+                m.addConstr(self.Sv[op] >= gp.quicksum(ins), name=f"ceprefixS[{op}]")
+                stats["s_prefix_rows"] += 1
+            for jj in range(k):
+                sub = [v for (a, b), v in V.items() if a >= jj and b <= k]
+                if sub:
+                    m.addConstr(self.Sv[op] - self.Sv[ops[jj]] >= gp.quicksum(sub), name=f"ceintervalS[{ops[jj]},{op}]")
+                    stats["s_interval_rows"] += 1
+
+    def _whole_first(self, t, c, r):
+        """reader option r of op c needs all of its t boxes at its first task: one task per device"""
+        return all(len(x) <= 1 for x in self.space.options[c][r].time)
 
     def _local_ce(self, S, pos):
         """(start position, end position, device) -> [(coefficient, variable)] of one-sided CE terms (none here;

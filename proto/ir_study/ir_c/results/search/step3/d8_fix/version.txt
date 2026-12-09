@@ -1,0 +1,34 @@
+date: 2026-12-09T05:12:15Z
+git rev-parse HEAD: 09bfaa3cd7e689e9c17c8048aa7b2c0746cf4608
+branch: prototype/ir-c-search
+this task's changes vs HEAD (full diff: code.diff): Fix 1 (price.py, factored.py), Fix 2 (milp.py, factored.py)
+ proto/ir_study/ir_c/factored.py | 25 ++++++++-----
+ proto/ir_study/ir_c/milp.py     | 78 +++++++++++++++++++++++++++++++++++++++++
+ proto/ir_study/ir_c/price.py    | 47 +++++++++++++------------
+ 3 files changed, 118 insertions(+), 32 deletions(-)
+this task's new files: proto/ir_study/ir_c/results/search/step3/d8_reprice.py proto/ir_study/ir_c/results/search/step3/d8_fixed.py proto/ir_study/ir_c/results/search/step3/d8_above.py, proto/ir_study/ir_c/results/search/step3/d8_fix/ (results)
+other uncommitted changes in the worktree (NOTES_search.md: this task's notes, not read by the runs):
+ M proto/ir_study/ir_c/NOTES_search.md
+trees on pro6000: step3/source = HEAD + these changes (after); step3/base_09bfaa3 = git archive HEAD + the two d8 scripts (before)
+sha256 (local):
+6081458d54149311fb874aa8248994b1afd95ab9ec6a8debd5625001478c64ed  proto/ir_study/ir_c/price.py
+a3982ef1c0a545e0d6835573b8115047e5c6454f8811d5f4b6629dcb101321e2  proto/ir_study/ir_c/factored.py
+4c81648f78e99da6fb72b9a73616103431e83976508efed96612b983db851570  proto/ir_study/ir_c/milp.py
+a385eee33ac22d6bfbee363596474427722daf0932a05e93b837262fa21f4bf4  proto/ir_study/ir_c/results/search/step3/d8_reprice.py
+162f16d5f84e8e44449bb9d3979cc2f5d787cadf81447eca4616d2721ea1de03  proto/ir_study/ir_c/results/search/step3/d8_fixed.py
+2f05bdc4d3946ec6a93cbbf248babedad7ee412a7fe9fa81abdaa87cd69c4f64  proto/ir_study/ir_c/results/search/step3/d8_above.py
+b80de2f9c765ea066113881ef16edbdb04ac58809e6475b17b9d8689915b7168  proto/ir_study/ir_c/results/search/step3/d7_diag.py
+e1f568803016ca4f6cf576b16d203964972c072993c9848c9d55302fabd70978  proto/ir_study/ir_c/results/search/step3/d5_diag.py
+17637556d2954012fbbd6755683fa9612f146c43d0ccac7c403406458a4c0e0c  proto/ir_study/ir_c/results/search/step3/d2_identity.py
+d712f46fe67a753b45d8feb8f2c4f412bbffa9df21b640fcb1d9aebb55770a61  proto/ir_study/ir_c/results/search/step3/c_experts.py
+4f9665d712ae7d79f8d7d77d16044a68a8e5755e02fa3cddd3c3876e17a28c1d  proto/ir_study/ir_c/test_search.py
+05cd4f2c7a32bc11f8a17c634793d14dbe9d5bb0c8bad2243d51ac658a05da6f  proto/ir_study/common/cost.py
+33835ac4f26bc55de0bf9b14e705262c75f248c037530b9e5ab41c2076d2e8e3  autokernel/data/tables/h100/attention_decode.jsonl
+62fe7425d3a6d276c4c099c1c1812b49f26b682b7f897a4f5eb96d1f1b89d767  autokernel/data/tables/h100/copy.jsonl
+7e91b1243767869e956117a5d5a100cc143b6ae07ca3cc921f25d724cd4a94ec  autokernel/data/tables/h100/leaf_measured.jsonl
+72632fa222cd44e1ba77535434aa545ac9f75ee48ce199005d12189033c59248  autokernel/data/tables/h100/leaf_tables.jsonl
+15922def18fb61e8218edfffaabeaedb60540d1499c8f9b78aa371dddf99f8d1  autokernel/data/tables/h100/peer_ce_2d.jsonl
+sha256 at HEAD:
+2b2d80d32336bbf5b0b1986af6e27379f5a800a0c0c0c05009679e70c0bd900f  proto/ir_study/ir_c/price.py
+07cffe7232de58d46c74498ae8d24df98b696bd4775d6de47d1c64043e9091e6  proto/ir_study/ir_c/factored.py
+7ebac6263a6f4458459c99fcaabce8fd937dca8a33980b7911582d2b44d364f9  proto/ir_study/ir_c/milp.py

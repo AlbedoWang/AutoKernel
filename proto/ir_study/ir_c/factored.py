@@ -39,9 +39,9 @@ priced by S1.  The time structure is not crossed in y:
   - a consumer merge of an output partial over a mesh dim stays on y (its producer key the untimed interface): the
     pair's plan moves every piece to the readers' sites and folds it there, as the lowering does, and its busy is the
     full cost; with slots > 1 the blocking lag is one slot's tail, the pair's smallest merge step (a fold at a reader
-    and the move it waits on) / n, n the option's time extent on the output's axes (one slot's piece; the pair's lag
-    / n when its plan has no fold): rows per n, selected by the producer's x (no variable).  Its time digits on the
-    contract axes (a partial over time as well) are not priced (the pair's pieces are the untimed ones).
+    and the move it waits on, scheduled) / n, n the option's time extent on the output's axes (one slot's piece; the
+    pair's lag / n when its plan has no fold): rows per n, selected by the producer's x (no variable).  Its time
+    digits on the contract axes (a partial over time as well) are not priced (the pair's pieces are the untimed ones).
 Fusion (f) needs both ends' options in one time class (the same time digits) besides a fusable layout pair
 (tg[e, k] = both ends in class k, linearized both ways; search mode forces f only on such pairs).
 Timeline (FMILP): CP3c's op-level rows (linear, tight M, no indicators) with the pairs' lags (Pair.latest rule), the
@@ -70,7 +70,7 @@ from proto.ir_study.ir_c.ir import (LOCAL, TIME, Digit, Family, check_family, in
                                     relay_digit, timed)
 from proto.ir_study.ir_c.lower import computed, hull
 from proto.ir_study.ir_c.milp import MILP, US
-from proto.ir_study.ir_c.price import (CONTRACT, INPUT, Pair, Space, _Pair, _longest, _prod_key, _runs, _topological,
+from proto.ir_study.ir_c.price import (CONTRACT, INPUT, Pair, Space, _Pair, _prod_key, _runs, _since, _topological,
                                        realizations)
 
 NEED = "need"
@@ -520,8 +520,10 @@ def need_pair(case, mesh, t, blocks, producer=None, placement=None, need=None, h
 
 def _read(rep, plan, t, producer, chain, world, need):
     """after_last (e, d): from the producer's last task on e (the plan's start: a case input or weight, e = d) to the
-    end of the transfers and folds of t landing on d (0 on a reader device none lands on); the contract: keys (e, e),
-    every transfer it feeds; latest: the producer devices ending last"""
+    end of the transfers and folds of t landing on d (0 on a reader device none lands on), in S1's schedule of the mini
+    plan (price._since: the receivers' copy-engine and the sources' copy_src queues in it); the contract: keys (e, e),
+    every transfer it feeds; latest: the producer devices ending last; step: the smallest time from the start of the
+    move a fold waits on (its latest-starting one) to the end of the fold, scheduled alike"""
     nodes, tasks = rep.nodes, plan.tasks
     xfer = [k for k, nd in enumerate(nodes) if nd.kind != "compute" and all(tasks[i].tensor == t for i in nd.tasks)]
     busy, own = defaultdict(float), defaultdict(float)
@@ -537,14 +539,14 @@ def _read(rep, plan, t, producer, chain, world, need):
     readers = [d for d in devs if need is None or need[d] is not None]
     after = {}
     if producer is None:
-        D = _longest(nodes, order, None)
+        D = _since(nodes, order, None)
         for d in readers:
             after[d, d] = max([D[k] for k in xfer if k in D and d in lands[k]], default=0.0)
     else:
         for e in devs:
             if not P[e]:
                 continue
-            D = _longest(nodes, order, P[e][-1])
+            D = _since(nodes, order, P[e][-1])
             if need is None:
                 after[e, e] = max([D[k] for k in xfer if k in D], default=0.0)
                 continue
@@ -555,7 +557,7 @@ def _read(rep, plan, t, producer, chain, world, need):
     pr = Pair(dict(busy), bool(xfer), dict(own), after, dict(after), dict(after), latest)
     folds = [k for k in xfer if nodes[k].kind == "merge" and max(nodes[k].tasks) >= chain]
     moves = {k for k in xfer if nodes[k].kind in ("ce", "nccl")}
-    pr.step = min((nodes[k].dur + max((nodes[q].dur for q in nodes[k].deps if q in moves), default=0.0)
+    pr.step = min((nodes[k].finish - max((nodes[q].start for q in nodes[k].deps if q in moves), default=nodes[k].start)
                    for k in folds), default=None)
     return pr
 
@@ -724,6 +726,11 @@ class FMILP(MILP):
 
     def maxdur(self, op):
         return max((max(o.span) * US for o in self.space.options[op]), default=0.0)
+
+    def _whole_first(self, t, c, r):
+        """reader option r of op c needs all of its t boxes at its first task: no time digit on t's axes (its loop
+        entries for t; the need key is the hull over its slots)"""
+        return not self.space.options[c][r].loops.get(t)
 
     def _local_ce(self, S, pos):
         """an option's one-sided CE seconds (relay forwards, chain passing): from its op's position to its own (a
