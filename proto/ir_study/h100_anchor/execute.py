@@ -408,6 +408,8 @@ class Executor:
         self.dtypes = {t: TORCH_DT[g.tensors[t].dtype] for t in g.tensors}
         self.L = Layout(case, plan, self.rp, self.dtypes)
         self.stats = Counter()
+        self.ce_log = []                    # per CE op of the counted iteration: (node, task, src, row bytes, rows)
+        self._node = None
         self.plan_order = False             # CE moves of a node in plan order instead of staggered (ce_order)
         self.reduced_away = set()           # id of a received partial an NCCL reduction folded into another
         for i, tk in enumerate(plan.tasks):        # partial buffers, plan order (the same offsets on every rank)
@@ -571,10 +573,13 @@ class Executor:
                     if self.local(p):
                         if self.engine[p] != e:
                             st.wait_event(self.events[p])
+                            self.stats["event_waits"] += 1
                     elif nodes[k]["kind"] != "nccl" and nodes[p]["kind"] != "nccl":
                         waits.append((WAIT_VALUE_32, self.flags.data_ptr() + 4 * self.flag_of[(self.rank, p)], 1))
                 if waits:
                     mem_ops(waits)
+                    self.stats["flag_wait_calls"] += 1
+                    self.stats["flag_wait_ops"] += len(waits)
                 if nvtx:
                     torch.cuda.nvtx.range_push(f"node {k}")
                 self.run_node(k)
@@ -586,6 +591,8 @@ class Executor:
                     self.signal_stream.wait_event(self.events[k])
                     mem_ops([(WRITE_VALUE_32, self.peer_flags[dev].data_ptr() + 4 * self.flag_of[(dev, k)], 1)
                              for dev in sorted(self.consumers[k])])
+                    self.stats["flag_write_calls"] += 1
+                    self.stats["flag_write_ops"] += len(self.consumers[k])
         comp.wait_stream(streams["copy"])
         comp.wait_stream(self.signal_stream)
         self.flags.zero_()
@@ -602,6 +609,7 @@ class Executor:
 
     def run_node(self, k):
         nd = self.s1["nodes"][k]
+        self._node = k
         if nd["kind"] == "compute":
             for i in nd["tasks"]:
                 self.compute(i)
@@ -764,6 +772,7 @@ class Executor:
                 n = sum(tl.nbytes for tl in fs)
                 self.arena.narrow(0, fd[0].offset, n).copy_(self.peer_arena[mv.src].narrow(0, fs[0].offset, n))
                 self.stats["ce_ops"] += 1
+                self.ce_log.append((self._node, i, mv.src, n, 1))
                 return
             pairs = list(zip(fs, fd))
         g = self.g
@@ -776,11 +785,13 @@ class Executor:
                 if s.is_contiguous() and d.is_contiguous():
                     d.copy_(s)
                     self.stats["ce_ops"] += 1
+                    self.ce_log.append((self._node, i, mv.src, d.numel() * d.element_size(), 1))
                     continue
                 for dp, dpitch, sp, spitch, w, h in ce_blocks(d, s):
                     memcpy2d(dp, dpitch, sp, spitch, w, h)
                     self.stats["ce_ops"] += 1
                     self.stats["ce_2d_ops"] += h > 1
+                    self.ce_log.append((self._node, i, mv.src, w, h))
 
     def restrict(self, t, val, outer, inner):
         """the dense values of box `inner` out of `val`, the dense values of box `outer` (inner within outer)"""
@@ -999,9 +1010,14 @@ def main():
         row = dict(label=rec["label"], name=rec["name"], plan=os.path.basename(path), s1_ms=s1["makespan"] * 1e3,
                    arena_GiB=size / 2**30, flag_words=ex.nflags, nodes_here=len(ex.order), build_s=time.time() - t0)
         ex.stats.clear()
+        ex.ce_log.clear()
         ex.iteration()
         torch.cuda.synchronize()
         row["stats_rank0_iteration"] = dict(ex.stats)
+        per_rank = [None] * world
+        dist.all_gather_object(per_rank, (dict(ex.stats), list(ex.ce_log)))
+        row["stats_per_rank"] = [x[0] for x in per_rank]
+        row["ce_log_per_rank"] = [x[1] for x in per_rank]          # (node, task, src, row bytes, rows) per CE op
         err = ex.symm.check_err()
 
         def check():

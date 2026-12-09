@@ -546,3 +546,49 @@ in `piece_key`, `Blocks._tiling` or `_regional`, which these runs use; the re-me
   busy): d 2.735 / 0.292 / 0.753, n 2.725 / 0.381 / 0.753, o 2.744 / 0.423 / 0.887.  Spearman in this run: anchor 7 0.964,
   held-out 4 0.400, the 11 0.918 (without k 0.952), all 13 0.868 (without k 0.867).  The 11 plans in both runs differ by
   -0.1% to +0.4% (c / d swap places: 3.642 / 3.640 then 3.657 / 3.655 ms).
+
+### 8.14 Why held-out i is 1.42x S1 (diagnosis only; `R2/i_diag/`)
+
+nsys of i and d (the CE-first JSONs of `realization_retime/plans/`, the timing13 realizations) in the anchor's profile
+mode, one box run 03:56-03:59 UTC (`run_nsys.sh`; estimate beforehand ~5 min from the earlier nsys runs).  Harness
+change for counting only (`execute.py`: per-rank counters of flag waits / writes and event waits, and a log of every CE
+copy issued, in `profile_runs.jsonl`; execution unchanged); `idle_trace.py` refactored (`spans`), same output (checked by
+diff on i's trace).  Analyses run on the Mac on the pulled traces: `cpath.py`, `whatif.py`, `signal_hol.py`,
+`ce_groups.py`, `i_s1_copy_src_wait.log`.
+- **Split** (`i_passq_zigzag_split.log`, `d_ulysses_split.log`; graph replays, S1's critical device): i dev 3 wall 5.817
+  ms, SM busy 4.124 (GEMM 0.440, attention 1.839, other 0.896, LSE merge kernels 0.948), idle 1.651, barrier 0.203, CE busy
+  3.305 (2.215 under SM work) vs S1 compute 3.441 + merge 0.341, idle 0.324, CE 2.666; d dev 0 wall 3.602, SM 3.058, idle
+  0.484, barrier 0.027, CE 0.751 vs S1 2.735 / 0.292 / 0.753.  Eager per node class on i dev 3: attention 2.501 vs S1 2.514,
+  einsum 0.509 / 0.443, elementwise 0.741 / 0.459 (d: 0.765 / 0.459), merge nodes 0.533 / 0.341, CE 2.511 / 2.666.
+- **Attribution** (`*_whatif.log`: S1's own schedule replayed with measured node durations, one component at a time;
+  without `copy_src`, since measured copy durations already carry source sharing): all durations measured 5441 us vs S1
+  4107 and measured 5807; with only CE measured 4802 (+695), only elementwise 4318 (+211), only merge 4227 (+120), only
+  attention 4215 (+108), only einsum 4080 (-27); 366 us of the measured makespan is not node time (waits).  So the extra
+  1.70 ms is mostly **CE (~0.6-0.7 ms)**, then **waits between nodes (~0.37 ms)**, elementwise (~0.2-0.3 ms, the same as
+  d's +0.33 ms in every plan), merges (~0.12-0.15 ms; merge node time 2728 -> 4512 us over all devices, 1.65x), attention
+  (~0.1 ms).  d: all measured 3451 vs measured 3593 (90 us waits), the gap mostly elementwise (+0.33 ms).
+  Critical path (`*_cpath.log`): S1's runs through device 3's compute (attention 2514 us, CE only at the ends); the
+  measured one through the copies -- startup weight gathers on device 2 (512 us before einsum9 vs S1 ~260), then the
+  pass-Q chain 2 -> 1 -> 6 -> 3 of partial-state returns (E_000033, 752 us on the path) and Q forwards (E_000025, 460 us),
+  484 us of waits and 580 us of merges on it.
+- **Hygiene** (`profile_runs.jsonl` per rank; sqlite counts per replay): i has no harness layout copies, reshape copies or
+  output copies (k had 224); CE ops 53-57 per rank, one contiguous copy per plan move (d: 63, 21 of them 2-D); flag waits
+  15-16 ops in 15-16 calls, flag writes 15-16 ops in 15 calls, event waits 55-61 (d: 28 / 28, 28 ops in 4 calls, 63);
+  device-local memcpys 10 per replay, 72.6 MiB, 48 us (d: 10, 104 MiB, 66 us); memsets 35 per replay, 516 MiB, 267 us = the
+  regional leaf's fp32 state clears that S1 prices inside the attention nodes (d: 4, ~0 B).  One harness effect not in
+  the plan (`*_hol.log`): flags go out on one in-order signal stream per device, so 5 of i's 126 remote dependences are
+  signalled 40-108 us after their producer ended (sum 423 us; d: 0).  The largest wait on i's critical path (291 us
+  before `ce E_000033 2->1` on device 1, whose producer's flag the replay of the signal stream puts at the producer's end)
+  is not explained by these counts.
+- **CE groups** (`i_passq_zigzag_ce.log`): into device 3 the copies take 3304 us vs S1 2666 (E_000033 1576 / 1323 us,
+  1.19x; E_000025 914 / 719, 1.27x; X0 1.74x; E_000037 1.64x).  Every copy is one contiguous 64.5 MiB (E_000033) / 32 MiB
+  (E_000025) copy, as S1's `ce_copies` assumes (no strided rows).  The three groups with the longest copy into device 3
+  are E_000033 rotation steps 24, 21, 22 (S1 189.0 us per receiver): measured 194-405 us, 167-349 GB/s vs the table's
+  187.6 us (360 GB/s), with 2.3-6.4 other copies active.  Over all devices, copies >= 16 MiB with no other copy on their
+  source run at 1.05-1.06x the table (n 66) whether or not compute runs beside them; with another copy on the same source
+  1.65x median (up to 2.74x, n 74).  Each source's aggregate outgoing bandwidth stays at the table's (313-334 vs 320 GB/s
+  at the mean copy size).  So concurrent pulls share a source's bandwidth rather than lose it; S1's `copy_src` FIFO gets
+  the total right but expects little sharing here (S1's source-queue waits: E_000025 328 us, E_000033 119 us over 56
+  nodes each, `i_s1_copy_src_wait.log`), and its schedule hides these copies behind compute, whereas on the box they
+  overlap on shared sources, both slow down, and the Q forwards wait behind the partial returns in the receivers' FIFO
+  copy queues -- the copies become the critical path.

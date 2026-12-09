@@ -1,81 +1,11 @@
-date: 2026-12-09T03:20:08Z
-git rev-parse HEAD: a592321a2839c3135ddd7c1792f35a7231a24031
+date: 2026-12-09T03:56:34Z
+git rev-parse HEAD: db5ee35acbe66947fac95c7aa8324fd7a8f8e894
 branch: prototype/ir-c-search
 git status --short:
- M proto/ir_study/h100_anchor/NOTES.md
- M proto/ir_study/h100_anchor/calib_micro.py
- M proto/ir_study/h100_anchor/tables.py
- M proto/ir_study/ir_c/NOTES_search.md
+ M proto/ir_study/h100_anchor/execute.py
  M proto/ir_study/ir_c/results/search/h100_calib/version.txt
- M proto/ir_study/ir_c/results/search/step3/d6/plans/d6_plans.json
- M proto/ir_study/ir_c/results/search/step3/d6/plans/d6_plans.log
- M proto/ir_study/ir_c/results/search/step3/d6_plans.py
-?? proto/ir_study/h100_anchor/nonregional.py
-?? proto/ir_study/h100_anchor/quant_check.py
-?? proto/ir_study/ir_c/results/search/h100_calib/attention/c5_attention_ops.log
-?? proto/ir_study/ir_c/results/search/h100_calib/attention/cases_check.log
-?? proto/ir_study/ir_c/results/search/h100_calib/attention/cases_check.py
-?? proto/ir_study/ir_c/results/search/h100_calib/attention/fallback_space.log
-?? proto/ir_study/ir_c/results/search/h100_calib/attention/fallback_space.py
-?? proto/ir_study/ir_c/results/search/h100_calib/attention/fixed_cost.log
-?? proto/ir_study/ir_c/results/search/h100_calib/attention/nonregional_c5.json
-?? proto/ir_study/ir_c/results/search/h100_calib/attention/nonregional_c5.json.rank0.jsonl
-?? proto/ir_study/ir_c/results/search/h100_calib/attention/nonregional_c5.json.rank1.jsonl
-?? proto/ir_study/ir_c/results/search/h100_calib/attention/nonregional_c5.json.rank2.jsonl
-?? proto/ir_study/ir_c/results/search/h100_calib/attention/nonregional_c5.json.rank3.jsonl
-?? proto/ir_study/ir_c/results/search/h100_calib/attention/nonregional_c5.json.rank4.jsonl
-?? proto/ir_study/ir_c/results/search/h100_calib/attention/nonregional_c5.json.rank5.jsonl
-?? proto/ir_study/ir_c/results/search/h100_calib/attention/nonregional_c5.json.rank6.jsonl
-?? proto/ir_study/ir_c/results/search/h100_calib/attention/nonregional_c5.json.rank7.jsonl
-?? proto/ir_study/ir_c/results/search/h100_calib/attention/nonregional_c5.log
-?? proto/ir_study/ir_c/results/search/h100_calib/attention/nonregional_c5_calls.json
-?? proto/ir_study/ir_c/results/search/h100_calib/attention/nonregional_c5_calls.log
-?? proto/ir_study/ir_c/results/search/h100_calib/attention/nonregional_calls.json
-?? proto/ir_study/ir_c/results/search/h100_calib/attention/nonregional_calls.log
-?? proto/ir_study/ir_c/results/search/h100_calib/attention/nonregional_measure_sample.json
-?? proto/ir_study/ir_c/results/search/h100_calib/attention/nonregional_measure_sample.json.rank0.jsonl
-?? proto/ir_study/ir_c/results/search/h100_calib/attention/nonregional_measure_sample.json.rank1.jsonl
-?? proto/ir_study/ir_c/results/search/h100_calib/attention/nonregional_measure_sample.json.rank2.jsonl
-?? proto/ir_study/ir_c/results/search/h100_calib/attention/nonregional_measure_sample.json.rank3.jsonl
-?? proto/ir_study/ir_c/results/search/h100_calib/attention/nonregional_measure_sample.json.rank4.jsonl
-?? proto/ir_study/ir_c/results/search/h100_calib/attention/nonregional_measure_sample.json.rank5.jsonl
-?? proto/ir_study/ir_c/results/search/h100_calib/attention/nonregional_measure_sample.json.rank6.jsonl
-?? proto/ir_study/ir_c/results/search/h100_calib/attention/nonregional_measure_sample.json.rank7.jsonl
-?? proto/ir_study/ir_c/results/search/h100_calib/attention/nonregional_measure_sample.log
-?? proto/ir_study/ir_c/results/search/h100_calib/attention/nonregional_measure_sample_calls.json
-?? proto/ir_study/ir_c/results/search/h100_calib/attention/nonregional_measure_sample_calls.log
-?? proto/ir_study/ir_c/results/search/h100_calib/attention/nonregional_measure_sample_try1_timeout.log
-?? proto/ir_study/ir_c/results/search/h100_calib/attention/nonregional_rows.jsonl
-?? proto/ir_study/ir_c/results/search/h100_calib/attention/nonregional_rows.log
-?? proto/ir_study/ir_c/results/search/h100_calib/attention/nonregional_sample.json
-?? proto/ir_study/ir_c/results/search/h100_calib/attention/nonregional_sample.log
-?? proto/ir_study/ir_c/results/search/h100_calib/attention/phase_heldout.json
-?? proto/ir_study/ir_c/results/search/h100_calib/attention/phase_heldout.log
-?? proto/ir_study/ir_c/results/search/h100_calib/attention/phase_plans.json
-?? proto/ir_study/ir_c/results/search/h100_calib/attention/phase_plans.log
-?? proto/ir_study/ir_c/results/search/h100_calib/attention/phase_sample.json
-?? proto/ir_study/ir_c/results/search/h100_calib/attention/phase_sample.log
-?? proto/ir_study/ir_c/results/search/h100_calib/attention/quant_calls.json
-?? proto/ir_study/ir_c/results/search/h100_calib/attention/quant_calls.log
-?? proto/ir_study/ir_c/results/search/h100_calib/attention/quant_measured.json
-?? proto/ir_study/ir_c/results/search/h100_calib/attention/quant_measured.log
-?? proto/ir_study/ir_c/results/search/h100_calib/attention/quant_summary.json
-?? proto/ir_study/ir_c/results/search/h100_calib/attention/quant_summary.log
-?? proto/ir_study/ir_c/results/search/h100_calib/attention/space.json.gz
-?? proto/ir_study/ir_c/results/search/h100_calib/attention/space.log
-?? proto/ir_study/ir_c/results/search/h100_calib/attention/space_rows.jsonl
-?? proto/ir_study/ir_c/results/search/h100_calib/attention/space_rows.log
-?? proto/ir_study/ir_c/results/search/h100_calib/realization_retime/
-?? proto/ir_study/ir_c/results/search/step3/d6/plans/first_run/
-?? proto/ir_study/ir_c/results/search/step3/d6/plans/o_d6_milp_optimum.json
-?? proto/ir_study/ir_c/results/search/step3/d6/plans/version_o.txt
+?? proto/ir_study/ir_c/results/search/h100_calib/i_diag/
 git diff --stat HEAD (tracked files):
- proto/ir_study/h100_anchor/NOTES.md                | 74 ++++++++++++++++++
- proto/ir_study/h100_anchor/calib_micro.py          | 85 +++++++++++++++++++-
- proto/ir_study/h100_anchor/tables.py               | 29 ++++++-
- proto/ir_study/ir_c/NOTES_search.md                | 23 +++++-
- .../ir_c/results/search/h100_calib/version.txt     | 91 ++++++++++++++++------
- .../results/search/step3/d6/plans/d6_plans.json    | 54 ++++++++++++-
- .../results/search/step3/d6/plans/d6_plans.log     | 29 +++++--
- .../ir_study/ir_c/results/search/step3/d6_plans.py | 58 ++++++++++++--
- 8 files changed, 397 insertions(+), 46 deletions(-)
+ proto/ir_study/h100_anchor/execute.py              | 16 +++++
+ .../ir_c/results/search/h100_calib/version.txt     | 81 ++--------------------
+ 2 files changed, 20 insertions(+), 77 deletions(-)

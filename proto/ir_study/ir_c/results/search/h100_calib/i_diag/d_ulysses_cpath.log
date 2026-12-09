@@ -1,0 +1,121 @@
+date: 2026-12-09T04:03:05Z
+host: MacBook-Air-3
+date: 2026-12-09T03:56:34Z
+git rev-parse HEAD: db5ee35acbe66947fac95c7aa8324fd7a8f8e894
+branch: prototype/ir-c-search
+--- command: PYTHONPATH=. python3 proto/ir_study/ir_c/results/search/h100_calib/i_diag/cpath.py proto/ir_study/ir_c/results/search/h100_calib/i_diag/d_ulysses.sqlite proto/ir_study/ir_c/results/search/h100_calib/realization_retime/plans/d_ulysses.json 0 proto/ir_study/ir_c/results/search/h100_calib/i_diag/d_ulysses_cpath.json
+---
+plan d device 0: measured wall 3601.5 us, last node ends 3573.1 us (compute elementwise28 @0); S1 makespan 3027.1 us, last node compute elementwise28 @0
+
+critical path by component (us): component | measured | S1 | measured - S1
+  elementwise                                 764.4    448.2   +316.2
+  wait (gap before the node)                  142.1      0.0   +142.1
+  einsum                                      508.2    443.1    +65.1
+  attention                                  1843.1   1807.7    +35.5
+  ce E_000033_23ac967bde                      139.2    122.6    +16.7
+  rowwise                                      37.2     25.2    +12.0
+  ce E_000032_bc7535f15b                       37.7     57.7    -20.1
+  ce E_000025_b83ee34f0e                      102.4    122.6    -20.1
+  total                                      3574.3   3027.1   +547.2
+
+measured path: node (device) | start | length | wait before | bound by
+  compute elementwise0 @2                        (2)     -0.1    33.2     0.0 | -
+  compute elementwise1 @2                        (2)     33.4    47.5     0.3 | compute elementwise0 @2
+  compute rowwise2 @2                            (2)     80.8    37.2     0.0 | compute elementwise1 @2
+  compute elementwise3 @2                        (2)    118.5     2.3     0.6 | compute rowwise2 @2
+  compute elementwise4 @2                        (2)    121.6     2.4     0.8 | compute elementwise3 @2
+  compute elementwise5 @2                        (2)    124.7     2.4     0.7 | compute elementwise4 @2
+  compute elementwise6 @2                        (2)    127.8    62.5     0.7 | compute elementwise5 @2
+  compute elementwise7 @2                        (2)    189.9    35.5     0.0 | compute elementwise6 @2
+  compute elementwise8 @2                        (2)    228.2    49.6     2.8 | compute elementwise7 @2
+  compute einsum9 @2                             (2)    283.9   175.5     6.1 | compute elementwise8 @2
+  compute einsum10 @2                            (2)    462.4    45.1     3.1 | compute einsum9 @2
+  compute einsum11 @2                            (2)    510.7    44.1     3.2 | compute einsum10 @2
+  compute elementwise12 @2                       (2)    555.0    51.6     0.3 | compute einsum11 @2
+  compute elementwise13 @2                       (2)    606.6    71.6     0.0 | compute elementwise12 @2
+  compute elementwise14 @2                       (2)    678.6    71.0     0.5 | compute elementwise13 @2
+  compute elementwise19 @2                       (2)    750.2    16.0     0.6 | compute elementwise14 @2
+  compute elementwise20 @2                       (2)    766.3    15.2     0.1 | compute elementwise19 @2
+  compute elementwise21 @2                       (2)    782.2    16.0     0.7 | compute elementwise20 @2
+  compute elementwise15 @2                       (2)    799.0    33.3     0.7 | compute elementwise21 @2
+  compute elementwise22 @2                       (2)    832.3    10.3     0.0 | compute elementwise15 @2
+  compute elementwise16 @2                       (2)    842.7    75.2     0.1 | compute elementwise22 @2
+  compute elementwise23 @2                       (2)    917.6    16.8     0.0 | compute elementwise16 @2
+  compute elementwise17 @2                       (2)    934.3    48.4     0.0 | compute elementwise23 @2
+  compute elementwise24 @2                       (2)    982.6    13.7     0.0 | compute elementwise17 @2
+  compute elementwise18 @2                       (2)    996.2    53.6     0.0 | compute elementwise24 @2
+  ce E_000025_b83ee34f0e 2->1                    (1)   1062.9    16.0    13.1 | compute elementwise18 @2
+  ce E_000025_b83ee34f0e 3->1                    (1)   1084.3    14.5     5.4 | ce E_000025_b83ee34f0e 2->1
+  ce E_000025_b83ee34f0e 4->1                    (1)   1103.5    15.0     4.7 | ce E_000025_b83ee34f0e 3->1
+  ce E_000025_b83ee34f0e 5->1                    (1)   1123.1    14.2     4.7 | ce E_000025_b83ee34f0e 4->1
+  ce E_000025_b83ee34f0e 6->1                    (1)   1142.0    14.0     4.7 | ce E_000025_b83ee34f0e 5->1
+  ce E_000025_b83ee34f0e 7->1                    (1)   1160.8    14.6     4.8 | ce E_000025_b83ee34f0e 6->1
+  ce E_000025_b83ee34f0e 0->1                    (1)   1180.1    14.2     4.7 | ce E_000025_b83ee34f0e 7->1
+  ce E_000032_bc7535f15b 2->1                    (1)   1198.3     5.8     4.1 | ce E_000025_b83ee34f0e 0->1
+  ce E_000032_bc7535f15b 3->1                    (1)   1208.8     5.6     4.7 | ce E_000032_bc7535f15b 2->1
+  ce E_000032_bc7535f15b 4->1                    (1)   1219.0     5.1     4.6 | ce E_000032_bc7535f15b 3->1
+  ce E_000032_bc7535f15b 5->1                    (1)   1228.8     5.4     4.7 | ce E_000032_bc7535f15b 4->1
+  ce E_000032_bc7535f15b 6->1                    (1)   1239.2     5.3     5.0 | ce E_000032_bc7535f15b 5->1
+  ce E_000032_bc7535f15b 7->1                    (1)   1249.1     5.1     4.6 | ce E_000032_bc7535f15b 6->1
+  ce E_000032_bc7535f15b 0->1                    (1)   1258.9     5.5     4.7 | ce E_000032_bc7535f15b 7->1
+  compute attention26 @1                         (1)   1266.6  1843.1     2.2 | ce E_000032_bc7535f15b 0->1
+  ce E_000033_23ac967bde 1->0                    (0)   3123.8    17.2    14.0 | compute attention26 @1
+  ce E_000033_23ac967bde 2->0                    (0)   3145.7    17.6     4.8 | ce E_000033_23ac967bde 1->0
+  ce E_000033_23ac967bde 3->0                    (0)   3168.2    18.0     4.8 | ce E_000033_23ac967bde 2->0
+  ce E_000033_23ac967bde 4->0                    (0)   3191.4    13.9     5.2 | ce E_000033_23ac967bde 3->0
+  ce E_000033_23ac967bde 5->0                    (0)   3209.2    22.1     4.0 | ce E_000033_23ac967bde 4->0
+  ce E_000033_23ac967bde 6->0                    (0)   3236.1    30.2     4.7 | ce E_000033_23ac967bde 5->0
+  ce E_000033_23ac967bde 7->0                    (0)   3271.0    20.1     4.7 | ce E_000033_23ac967bde 6->0
+  compute einsum27 @0                            (0)   3292.7   243.5     1.6 | ce E_000033_23ac967bde 7->0
+  compute elementwise28 @0                       (0)   3536.8    36.3     0.5 | compute einsum27 @0
+
+S1 path: node (device) | start | length | wait before | bound by
+  compute elementwise0 @1                        (1)      0.0    36.7     0.0 | -
+  compute elementwise1 @1                        (1)     36.7    48.0     0.0 | compute elementwise0 @1
+  compute rowwise2 @1                            (1)     84.7    25.2     0.0 | compute elementwise1 @1
+  compute elementwise3 @1                        (1)    109.9     2.7     0.0 | compute rowwise2 @1
+  compute elementwise4 @1                        (1)    112.6     2.7     0.0 | compute elementwise3 @1
+  compute elementwise5 @1                        (1)    115.3     2.7     0.0 | compute elementwise4 @1
+  compute elementwise6 @1                        (1)    118.0    48.0     0.0 | compute elementwise5 @1
+  compute elementwise7 @1                        (1)    166.0    36.7     0.0 | compute elementwise6 @1
+  compute elementwise8 @1                        (1)    202.7    25.2     0.0 | compute elementwise7 @1
+  compute einsum9 @1                             (1)    227.8   176.8     0.0 | compute elementwise8 @1
+  compute einsum10 @1                            (1)    404.7    44.7     0.0 | compute einsum9 @1
+  compute einsum11 @1                            (1)    449.4    44.7     0.0 | compute einsum10 @1
+  compute elementwise12 @1                       (1)    494.1    25.5     0.0 | compute einsum11 @1
+  compute elementwise13 @1                       (1)    519.6    19.5     0.0 | compute elementwise12 @1
+  compute elementwise14 @1                       (1)    539.1    19.5     0.0 | compute elementwise13 @1
+  compute elementwise19 @1                       (1)    558.6     8.4     0.0 | compute elementwise14 @1
+  compute elementwise20 @1                       (1)    567.0     6.6     0.0 | compute elementwise19 @1
+  compute elementwise21 @1                       (1)    573.6     6.6     0.0 | compute elementwise20 @1
+  compute elementwise15 @1                       (1)    580.2    13.8     0.0 | compute elementwise21 @1
+  compute elementwise22 @1                       (1)    594.0     5.2     0.0 | compute elementwise15 @1
+  compute elementwise16 @1                       (1)    599.2    25.2     0.0 | compute elementwise22 @1
+  compute elementwise23 @1                       (1)    624.3     8.0     0.0 | compute elementwise16 @1
+  compute elementwise17 @1                       (1)    632.3    25.5     0.0 | compute elementwise23 @1
+  compute elementwise24 @1                       (1)    657.9     8.4     0.0 | compute elementwise17 @1
+  compute elementwise18 @1                       (1)    666.3    36.7     0.0 | compute elementwise24 @1
+  ce E_000025_b83ee34f0e 1->0                    (0)    703.0    17.5     0.0 | compute elementwise18 @1
+  ce E_000025_b83ee34f0e 2->0                    (0)    720.5    17.5     0.0 | ce E_000025_b83ee34f0e 1->0
+  ce E_000025_b83ee34f0e 3->0                    (0)    738.0    17.5     0.0 | ce E_000025_b83ee34f0e 2->0
+  ce E_000025_b83ee34f0e 4->0                    (0)    755.5    17.5     0.0 | ce E_000025_b83ee34f0e 3->0
+  ce E_000025_b83ee34f0e 5->0                    (0)    773.0    17.5     0.0 | ce E_000025_b83ee34f0e 4->0
+  ce E_000025_b83ee34f0e 6->0                    (0)    790.5    17.5     0.0 | ce E_000025_b83ee34f0e 5->0
+  ce E_000025_b83ee34f0e 7->0                    (0)    808.0    17.5     0.0 | ce E_000025_b83ee34f0e 6->0
+  ce E_000032_bc7535f15b 7->6                    (6)    825.6     8.2     0.0 | ce E_000025_b83ee34f0e 7->0
+  ce E_000032_bc7535f15b 7->5                    (5)    833.8     8.2     0.0 | ce E_000032_bc7535f15b 7->6
+  ce E_000032_bc7535f15b 7->4                    (4)    842.1     8.2     0.0 | ce E_000032_bc7535f15b 7->5
+  ce E_000032_bc7535f15b 7->3                    (3)    850.3     8.2     0.0 | ce E_000032_bc7535f15b 7->4
+  ce E_000032_bc7535f15b 7->2                    (2)    858.6     8.2     0.0 | ce E_000032_bc7535f15b 7->3
+  ce E_000032_bc7535f15b 7->1                    (1)    866.8     8.2     0.0 | ce E_000032_bc7535f15b 7->2
+  ce E_000032_bc7535f15b 0->1                    (1)    875.1     8.2     0.0 | ce E_000032_bc7535f15b 7->1
+  compute attention26 @1                         (1)    883.3  1807.7     0.0 | ce E_000032_bc7535f15b 0->1
+  ce E_000033_23ac967bde 1->0                    (0)   2691.0    17.5     0.0 | compute attention26 @1
+  ce E_000033_23ac967bde 2->0                    (0)   2708.5    17.5     0.0 | ce E_000033_23ac967bde 1->0
+  ce E_000033_23ac967bde 3->0                    (0)   2726.0    17.5     0.0 | ce E_000033_23ac967bde 2->0
+  ce E_000033_23ac967bde 4->0                    (0)   2743.5    17.5     0.0 | ce E_000033_23ac967bde 3->0
+  ce E_000033_23ac967bde 5->0                    (0)   2761.0    17.5     0.0 | ce E_000033_23ac967bde 4->0
+  ce E_000033_23ac967bde 6->0                    (0)   2778.5    17.5     0.0 | ce E_000033_23ac967bde 5->0
+  ce E_000033_23ac967bde 7->0                    (0)   2796.0    17.5     0.0 | ce E_000033_23ac967bde 6->0
+  compute einsum27 @0                            (0)   2813.5   176.8     0.0 | ce E_000033_23ac967bde 7->0
+  compute elementwise28 @0                       (0)   2990.4    36.7     0.0 | compute einsum27 @0

@@ -20,23 +20,22 @@ from collections import defaultdict
 PTOP = 10
 
 
-def main(db, plan_path, dev, out_path, it=2):
-    dev, it = int(dev), int(it)
-    c = sqlite3.connect(db)
+def spans(c, nodes, it, W=8):
+    """per device of the replay `it`: lo / hi (barrier ends), span = {node: (start, end, [activity names], [activities])}
+    (an activity: (start, end, device, pid, corr, stream, name, (src device, dst device, bytes) of a memcpy else None)),
+    unmatched activities per stream"""
     s = {i: v for i, v in c.execute("select id, value from StringIds")}
-    rec = json.load(open(plan_path))
-    nodes = rec["s1"]["nodes"]
-    W = 8
-    acts = []                                            # (start, end, device, pid, corr, stream, name)
+    acts = []                                            # (start, end, device, pid, corr, stream, name, memcpy info)
     for a, b, d, n, corr, pid in c.execute("select start, end, deviceId, shortName, correlationId, globalPid from "
                                            "CUPTI_ACTIVITY_KIND_KERNEL"):
-        acts.append((a, b, d, pid, corr, "compute", s.get(n, "?")))
-    for a, b, d, nb, corr, pid, kind in c.execute("select start, end, deviceId, bytes, correlationId, globalPid, copyKind "
-                                                  "from CUPTI_ACTIVITY_KIND_MEMCPY"):
-        acts.append((a, b, d, pid, corr, "copy" if kind == PTOP else "compute", f"memcpy {nb >> 10}K"))
+        acts.append((a, b, d, pid, corr, "compute", s.get(n, "?"), None))
+    for a, b, d, nb, corr, pid, kind, sd, dd in c.execute(
+            "select start, end, deviceId, bytes, correlationId, globalPid, copyKind, srcDeviceId, dstDeviceId "
+            "from CUPTI_ACTIVITY_KIND_MEMCPY"):
+        acts.append((a, b, d, pid, corr, "copy" if kind == PTOP else "compute", f"memcpy {nb >> 10}K", (sd, dd, nb)))
     for a, b, d, nb, corr, pid in c.execute("select start, end, deviceId, bytes, correlationId, globalPid from "
                                             "CUPTI_ACTIVITY_KIND_MEMSET"):
-        acts.append((a, b, d, pid, corr, "compute", f"memset {nb}"))
+        acts.append((a, b, d, pid, corr, "compute", f"memset {nb}", None))
     dev_of_pid = {}
     for a in acts:
         dev_of_pid.setdefault(a[3], a[2])
@@ -82,9 +81,18 @@ def main(db, plan_path, dev, out_path, it=2):
             n = count[d][k][-1].get(e, 0) if count[d][k] else 0
             xs = seq[e][pos[e]:pos[e] + n]
             pos[e] += n
-            span[k] = (xs[0][0], xs[-1][1], [x[6] for x in xs]) if xs else None
+            span[k] = (xs[0][0], xs[-1][1], [x[6] for x in xs], xs) if xs else None
         tail = {e: len(seq[e]) - pos[e] for e in seq}
         times[d] = dict(lo=lo, hi=hi, span=span, unmatched=tail)
+    return times
+
+
+def main(db, plan_path, dev, out_path, it=2):
+    dev, it = int(dev), int(it)
+    c = sqlite3.connect(db)
+    rec = json.load(open(plan_path))
+    nodes = rec["s1"]["nodes"]
+    times = spans(c, nodes, it)
     # the compute queue of `dev`: gaps and binding dependences
     lo = times[dev]["lo"]
     rows, prev_end = [], lo
@@ -93,7 +101,7 @@ def main(db, plan_path, dev, out_path, it=2):
         sp = times[dev]["span"].get(k)
         if sp is None:
             continue
-        start, end, names = sp
+        start, end, names, _ = sp
         deps = []
         for p in nodes[k]["deps"]:
             res = nodes[p]["res"]

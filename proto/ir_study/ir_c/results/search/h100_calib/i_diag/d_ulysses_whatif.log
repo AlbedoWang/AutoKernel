@@ -1,0 +1,14 @@
+date: 2026-12-09T04:06:45Z
+host: MacBook-Air-3
+date: 2026-12-09T03:56:34Z
+git rev-parse HEAD: db5ee35acbe66947fac95c7aa8324fd7a8f8e894
+branch: prototype/ir-c-search
+--- command: PYTHONPATH=. python3 proto/ir_study/ir_c/results/search/h100_calib/i_diag/whatif.py proto/ir_study/ir_c/results/search/h100_calib/i_diag/d_ulysses.sqlite proto/ir_study/ir_c/results/search/h100_calib/realization_retime/plans/d_ulysses.json proto/ir_study/ir_c/results/search/h100_calib/i_diag/d_ulysses_whatif.json
+---
+plan d: measured makespan (last node end) 3593.3 us; S1 3027.1 us (S1's schedule replayed here: 3027.1)
+S1's schedule with every node's measured duration: 3502.8 us (without copy_src 3450.9); not explained by node durations: 90.5 us
+per component: node time S1 -> measured (all devices, us) | S1 schedule with only this component measured | with all but this one measured | the same two without copy_src
+  attention      14461.3 ->   14695.2 |   3072.3 |   3457.6 |   3072.3 |   3424.0
+  ce              6021.9 ->    5949.2 |   3061.2 |   3479.2 |   3021.8 |   3475.1
+  einsum          3545.0 ->    4101.9 |   3106.3 |   3430.5 |   3106.3 |   3383.0
+  elementwise     3874.8 ->    6526.8 |   3356.5 |   3181.5 |   3356.3 |   3124.7
