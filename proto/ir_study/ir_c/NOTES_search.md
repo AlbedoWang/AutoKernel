@@ -2484,3 +2484,150 @@ candidates (Space.fusable, which FSpace inherits) check that both ends' ops are 
 in CONTRACTING) and that the producer's output is not partial, not the consumer's: a contraction-free op that reduces
 over a split axis (a rowwise with a partial output) can join a group, and its own merge then lands in the group's
 kernel.  Not fixed.
+
+## 13. CE-first move realization: S1 and the MILP on one option set (2026-12-09; `step3/realization/`)
+
+User-approved rule (coordinator, 2026-12-09), on e4a478a.  Why: on 8xH100 NVSwitch an NCCL collective runs on the
+compute stream and measured slower than the CE moves it replaces (h vs d 3.907 vs 3.599 ms), while S1's per-group
+choice `min(options, key=total)` in isolation took NCCL where it looked cheaper alone (h100_anchor NOTES 8.10).
+
+### 13.1 The rule and the code
+
+- **S1** (`common/cost.py`): `_group` builds every group on `"ce"` (cost.py:501; the isolated `total` and the per-move
+  fold sums it needed are gone).  `price` (cost.py:834): one all-CE replay, then the reducing classes
+  (`reducing_units`, cost.py:856: a group with `nccl:reduce-scatter` or `nccl:all-reduce`; `_group` gives at most one
+  of the two) are tried one at a time on their NCCL option, kept when the full replay's makespan decreases, repeated
+  until no flip helps.  A non-reducing group (all-gather, all-to-all, rotation, p2p) is never flipped.  Its NCCL
+  options stay in `Group.options` (the report, and `realized=`), unused by the search.
+- **Flip unit: one tensor class, not one group** (a deviation from the task's wording).  The MILP prices a class's
+  moves to one reader as one pair with one realization binary, so a per-group S1 choice that splits a class (some
+  chunks NCCL, some CE) is outside the MILP's set and T3's MILP <= S1 at a fixed program would no longer hold by
+  construction.  Effect on the 11 plans (`group_flip.py`, `group_flip.log`): only k has a class with more than one
+  reducing group (E_000036, 4 chunks); per class S1 = 4.192 ms (all CE, 2 replays), per group 4.155 ms (the chunk at
+  step 22 on NCCL, 8 replays).  The others have at most one reducing group per class (same result by construction).
+- **`realized=`** now prices the named groups as given and every other on CE, without the search.
+- **MILP** (`milp.py`; `factored.py` inherits it): `Pair.nccl` (price.py:82) is the pair re-read with its reducing
+  groups on NCCL (`price.realizations`, price.py:266: one more mini-plan replay per pair with a reducing group;
+  `factored.need_pair` uses it, factored.py:517).  Per such pair a binary `yr <= y` (milp.py:271); `variants`
+  (milp.py:308) gives every pair term as (y - yr) x the CE pair + yr x the NCCL pair, a reader's w split the same way
+  (wr = w AND yr, three rows).  Used in the engine sums, the blocking / first / tail lags, the stream inflow and its
+  big-M, the case-input and contract rows, the CE interval rows (exact `milp.py`); in `factored.py` the edge rows,
+  the slot rows and the contract rows (`lags` / `step` take the realization, factored.py:772, 795).  The CE interval
+  rows and the slots-aware dominance of D4 are unchanged.
+- **`copy_src` engine** (milp.py:119): the calibration commit e4a478a made every CE node also hold its source's
+  ("copy_src", src) queue (cost.py:622), which the pairs' busy then carries, but the MILP's engine dict had only
+  compute and copy: every MILP build raised `KeyError: ('copy_src', d)` at e4a478a itself
+  (`c_experts_e4a478a_ulysses.log`, run on `git archive e4a478a`; first runs of this task: `t3_first_run.log`,
+  `c_experts_first_run.log`, all 32 / all programs).  Fixed by one more engine row per device, T >= the copy-source
+  busy sum (S1 serializes that queue, so the row is a valid relaxation; T3 compares it with S1's busy).
+- `test_search.py` `milp_terms` reads the pair terms through `variants` (the T3 term comparison follows yr); no other
+  test changed.
+
+### 13.2 Validation 1: the anchor's seven and the held-out i, j, k, l re-priced (pro6000, model only)
+
+`summary.py` (`summary.log`, `summary.json`): S1 under the new rule, measured = h100_calib timing_v2 (a-g) and
+heldout/timing (i-l), components on the critical device (ms), replays = `_Run`s the flip search built:
+
+| plan | S1 ms | measured ms | compute / merge / NCCL / idle (wait comm, wait dev) / CE busy / launches | replays | reducing classes -> NCCL |
+|---|---|---|---|---|---|
+| a d3_winner | 3.373 | 3.704 | 2.947 / 0.059 / 0.000 / 0.367 (0.367, 0.000) / 0.919 / 44 | 1 | 0 |
+| b cp3c_k_rope_after_a2a | 3.145 | 3.644 | 2.937 / 0.059 / 0.000 / 0.148 (0.148, 0.000) / 1.033 / 40 | 1 | 0 |
+| c head_chunked_ulysses | 3.100 | 3.653 | 2.932 / 0.059 / 0.000 / 0.108 (0.108, 0.000) / 0.919 / 40 | 1 | 0 |
+| d ulysses | 3.036 | 3.599 | 2.744 / 0.000 / 0.000 / 0.292 (0.292, 0.000) / 0.753 / 29 | 1 | 0 |
+| e agkv_zigzag | 3.294 | 3.862 | 2.771 / 0.000 / 0.000 / 0.523 (0.506, 0.016) / 0.999 / 30 | 1 | 0 |
+| f ring_zigzag | 4.255 | 4.775 | 3.447 / 0.500 / 0.000 / 0.309 (0.257, 0.051) / 1.105 / 43 | 1 | 0 |
+| g mercury | 4.115 | 4.738 | 1.937 / 0.000 / 0.000 / 2.178 (0.458, 1.721) / 0.788 / 29 | 1 | 0 |
+| i passq_zigzag | 4.133 | 5.829 | 3.467 / 0.341 / 0.000 / 0.326 (0.326, 0.000) / 2.666 / 38 | 1 | 0 |
+| j tpsp | 4.287 | 5.356 | 2.890 / 0.000 / 0.724 / 0.674 (0.674, 0.000) / 0.820 / 31 | 2 | 1 -> E_000036 reduce-scatter |
+| k asynctp_chunks4 | 4.192 | 6.228 | 2.917 / 0.466 / 0.000 / 0.809 (0.809, 0.000) / 1.759 / 45 | 2 | 1 -> none (stays CE) |
+| l d4_winner | 3.724 | 4.341 | 3.015 / 0.000 / 0.000 / 0.709 (0.674, 0.035) / 0.855 / 51 | 1 | 0 |
+
+- Spearman(measured, S1): seven **0.929** (S1 d < c < b < e < a < g < f; measured d < b < c < a < e < g < f); four
+  **0.400** (S1 l < i < k < j; measured l < j < i < k); eleven **0.909**.  d first among the seven: yes; a, b, c
+  above d: yes.
+- The seven's S1 at the executed realizations (`reprice_anchor.log`, `realized=`) equals R2's
+  (`h100_calib/reprice/reprice_anchor.json`) bit for bit on all seven (makespan and breakdown), and the held-out four
+  at theirs equal their frozen plan-JSON S1 (`reprice_heldout.log`: 4.133 / 4.396 / 4.553 / 3.693; Spearman 0.800).
+  So the rest of S1 is unchanged; the new numbers differ only by realization.
+- Under the new rule the seven differ from their executed realization in one group each: the layer-input RMSNorm
+  weight gather (executed `nccl:all-to-all`, now CE): a +30.6, b +30.6, c -13.8, d -13.8, e 0, f 0, g -13.8 us (l +30.6).  The held-out
+  four differ more and their measurement ran the other realization: i's k / v projection weight gathers and j / k's
+  cos / sin gathers ran on NCCL (all-gather, outside the new space, as h's), and k's four reduce-scatter chunks ran on
+  NCCL where S1 now keeps CE (4.553 -> 4.192 ms: CE busy 1.759 ms, receiver folds 0.466 ms on device 0; the CE
+  realization of k was never measured).  The drop from 0.800 to 0.400 on the four is k moving below j (with k at its
+  executed-realization S1, 4.553, the order is l < i < j < k again).
+  `spearman.py` (h100_calib/heldout) reads the held-out plans' frozen S1, so it cannot price the new rule; the four
+  and the eleven are computed by `summary.py` with the same `summary.spearman`.
+
+### 13.3 `price(realized=)`
+
+S1's own choice does not reproduce the executed realizations (`summary.log`, last block; `reprice_*.log`, "groups it
+realizes otherwise"): every plan's `layer_input_layernorm_weight` (all-gather kind, executed `nccl:all-to-all`, S1 CE);
+i: `layer_self_attn_k_proj_weight`, `layer_self_attn_v_proj_weight` (executed `nccl:all-gather`); j: `cos`, `sin`
+(`nccl:all-gather`); k: `cos`, `sin` and `E_000036_a1684ef83d` (4 chunks, executed `nccl:reduce-scatter`, S1 CE).  The
+first three are non-reducing groups the harness ran on NCCL, outside the new space by the rule.  `realized=` and its
+use in `h100_anchor/reprice.py` are kept (reprice.py unchanged).
+
+### 13.4 Validation 2: T3 (32 programs) and c_experts
+
+**T3** (`t3.log`, after the copy_src fix): **29 passed, 3 failed** (tpsp, tpsp fused, column_split).  The three fail
+T3's transfer-term equality (test_search.py:165), not the bound: at the fixed program the MILP chose E_000036's
+reduce-scatter pair on CE (yr = 0) while S1's whole-plan search moved that class to NCCL, so the MILP's copy-engine
+term (673.7 us on device 4) meets S1's 0.  `t3_realization.py` (`t3_realization.log`; T3's own solve / s1_terms /
+milp_terms / inexact, the checks reported instead of asserted) re-solves each program that has a yr with yr fixed to
+S1's realization:
+
+| program | yr free: MILP / S1 ms (ratio), MILP's yr vs S1 | yr = S1's: MILP ms, ratio, compute / savings / transfer / engine diffs, interleave violations |
+|---|---|---|
+| tpsp {} | 3.686 / 4.287 (0.860), CE vs NCCL | 3.897, 0.909, 0 / 0 / 0 / 0, 0 |
+| tpsp {} fused | 3.383 / 4.042 (0.837), CE vs NCCL | 3.594, 0.889, 0 / 0 / 0 / 0, 0 |
+| column_split {} | 3.686 / 4.287 (0.860), CE vs NCCL | 3.897, 0.909, 0 / 0 / 0 / 0, 0 |
+| asynctp {'chunks': 2} | 3.690 / 4.261 (0.866), CE vs CE | 3.690, 0.866, 0 / 0 / 0 / 0, 0 |
+| asynctp {'chunks': 4} | 3.862 / 4.192 (0.921), CE vs CE | 3.862, 0.921, 0 / 0 / 0 / 0, 0 |
+
+Only these five T3 programs have a pair with a reducing group.  So in S1's realization every T3 check holds on all 32,
+and MILP <= S1 holds on all 32 with yr free (largest ratio 1.000: ring {}, fsdp+ring {}, ring_merged_qkv {}; then
+cm_asynctp 0.987).  The MILP and S1 disagree on the realization of tpsp's reduce-scatter: in the
+relaxation the CE moves and receiver folds of E_000036 cost less than NCCL on the compute stream (3.686 vs 3.897 ms),
+in S1's replay more (the search moved the class to NCCL because that full replay, 4.287 ms, was shorter than the
+all-CE one).  The test was not changed
+beyond `milp_terms`; whether T3 should compare terms in S1's realization (as `t3_realization.py` does) is open (13.6).
+
+**c_experts** (`c_experts.log`, `c_experts.json`): 25 of 27 programs build and solve; **no MILP / S1 above 1**, for
+the program as written or the resolved one (largest 0.972, head_chunked_ulysses).  heads_x_agkv and tp_x_sp raise
+`ValueError: not enough values to unpack`, as in D4 (`d4/c_experts.log`).  The D4 numbers were priced before the H100
+calibration, so the two runs differ in more than the realization rule and are not compared here.
+
+First runs (`t3_first_run.log`, `c_experts_first_run.log`): every program raised `KeyError: ('copy_src', d)`
+(13.1); `c_experts_e4a478a_ulysses.log` shows the same error on unchanged e4a478a.
+
+### 13.5 Validation 3: `common/test_cost.py` against e4a478a
+
+Same environment, same command (`pytest -q -rA`), the e4a478a tree from `git archive` (`test_cost_e4a478a.log`) and
+this change (`test_cost.log`): both 17 passed, 6 failed, the same six (the known T1 failures by design,
+h100_anchor NOTES 8.7), with identical failure messages.  The only output that changed is T2's timeline printout
+(makespan on the critical device): C2 ulysses 3.032 -> 3.036 ms (nccl 0.107 -> 0.000, CE 0.245 -> 0.359), C2 tpsp
+4.383 -> 4.287 (nccl 0.819 -> 0.724), C5 tpsp 11.647 -> 11.527 (nccl 1.364 -> 1.244), C5 agkv[absorb] 42.286 ->
+42.246 (nccl 0.040 -> 0.000).
+
+### 13.6 Open points (for review; nothing started)
+
+1. Flip unit (13.1): per class (implemented, MILP-consistent) vs per group (the wording; k 4.155 vs 4.192 ms).
+2. T3's transfer-term check when the MILP and S1 choose different realizations: proposal -- keep the bound and
+   interleave asserts with yr free, compare the terms with yr fixed to S1's realization (a second solve, as
+   `t3_realization.py`); not done (a test change).
+3. The MILP prefers CE for tpsp's reduce-scatter where S1's replay prefers NCCL (13.4): the relaxation under-states the
+   CE realization's path cost, the same direction as D5's pair-lag finding.
+4. The held-out Spearman under the new rule (0.400 on four) compares S1 in a realization the harness did not run for
+   i, j and k; the anchor's seven are unaffected (0.929).
+5. `common/COST_MODEL.md` section 4.3 still describes the per-group isolated choice (outside the files this task may
+   edit).
+6. Pair pricing now replays each pair with a reducing group twice; the C2 full-search pricing estimate must be
+   re-sampled with this code (the D4 pickles were priced with the old rule).
+
+Code version: HEAD e4a478a plus `realization/code.diff` (`version.txt`: diff stat, sha256 of every file).  Every log
+starts with its own header (date, host, python / gurobipy, sha256 of the code and tables it ran, env, command).  The
+first chain (`chain_r.sh`: reprice, summary, test_cost, first T3 / c_experts) ran milp.py without the copy_src row
+(sha256 d4da3159...; it is not imported by the pricing runs or test_cost); T3, c_experts and t3_realization ran the
+final milp.py (7ebac626...); cost.py is the same in every run (05cd4f2c...).  Remote: pro6000
+`~/aksolve/ir-c-search/step3/{source,base_e4a478a,final/realization}`.

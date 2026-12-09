@@ -1,0 +1,65 @@
+date: 2026-12-09T02:07:06+00:00
+host: yuke-team
+dir: /home/kaijian/aksolve/ir-c-search/step3/source
+python: Python 3.11.14
+gurobipy: (13, 0, 3)
+worktree: HEAD e4a478a (prototype/ir-c-search); step3/source = HEAD + this task's uncommitted files (realization/version.txt, code.diff); step3/base_e4a478a = git archive e4a478a
+sha256:
+02cd260eb20e4210c828f87c02439131326373453403b615c4e481655e260d06  proto/ir_study/ir_c/count.py
+f00600b6331701decbd719b192f32c81cb867cfe38e380db24bbde4429346a25  proto/ir_study/ir_c/experts.py
+de40596ee5a77761aa411b9e6a6d10e1f616a19f456fecf5fcd4e76edfdb6dd4  proto/ir_study/ir_c/factored.py
+2a7150090364900d79f57d1c019b730d2c37070c2058109f3d378cc4c40cc92f  proto/ir_study/ir_c/ir.py
+7add9a2c08e6753973f662aaf260f5d3edeb4f9e54f40621badedbd8a9a13f85  proto/ir_study/ir_c/lower.py
+d4da3159ec18d70ff447a81d9a31fd1187ce993f945720aa1763eb1a76dc4914  proto/ir_study/ir_c/milp.py
+2b2d80d32336bbf5b0b1986af6e27379f5a800a0c0c0c05009679e70c0bd900f  proto/ir_study/ir_c/price.py
+867b7983a2369472d1e89fcef52e10fe1f737d51ef2764e728a3f847e9c3c3ef  proto/ir_study/ir_c/programs.py
+42a28e4bc826af2de54ec7486d64d1aba712b176c6a31122fd56c91e1138bc24  proto/ir_study/ir_c/search.py
+840110ab0c5a46b3c1a5950ed9e9efccdef896d1d57979a99582544a7c65e910  proto/ir_study/ir_c/space.py
+5f595cbbc2620a89bf8d1ebae7a6c8febdb8a9f9922a197331f55d03d1c2ac2d  proto/ir_study/ir_c/test_egraph_v2.py
+7ead5f0fcb865ea35504ba6694d3c879680f9aebc56c955bf184869b3acc834b  proto/ir_study/ir_c/test_ir_c.py
+4f9665d712ae7d79f8d7d77d16044a68a8e5755e02fa3cddd3c3876e17a28c1d  proto/ir_study/ir_c/test_search.py
+f8cfc74c39eac4cfe6830377062ab85a5262c3b78b04e0080c7b35d1eac805ec  proto/ir_study/ir_c/results/search/step3/realization/summary.py
+05cd4f2c7a32bc11f8a17c634793d14dbe9d5bb0c8bad2243d51ac658a05da6f  proto/ir_study/common/cost.py
+afcfc9fb9afc252107fda9546370f97bb59bb572821b3639256434c33bfa13c6  proto/ir_study/common/test_cost.py
+feffece91cdf48b18b5403e03fcb1c154b6fc6e5a64190d0ef452222a4ad3263  proto/ir_study/h100_anchor/reprice.py
+9301876c6ec4134e9cc0fe8dbfd7025ee52973438f6c78661484925914a1d323  proto/ir_study/h100_anchor/plans.py
+ed25ea7c8eb6ad2b2bfdecd181829941eda44559700f219192250f3610724d1b  proto/ir_study/h100_anchor/summary.py
+33835ac4f26bc55de0bf9b14e705262c75f248c037530b9e5ab41c2076d2e8e3  autokernel/data/tables/h100/attention_decode.jsonl
+62fe7425d3a6d276c4c099c1c1812b49f26b682b7f897a4f5eb96d1f1b89d767  autokernel/data/tables/h100/copy.jsonl
+68f68c1822920cfbf46dd131bfb53b5c769895d0a420e872d336d0bb541d7c3e  autokernel/data/tables/h100/leaf_measured.jsonl
+72632fa222cd44e1ba77535434aa545ac9f75ee48ce199005d12189033c59248  autokernel/data/tables/h100/leaf_tables.jsonl
+15922def18fb61e8218edfffaabeaedb60540d1499c8f9b78aa371dddf99f8d1  autokernel/data/tables/h100/peer_ce_2d.jsonl
+7e2aa042dcf8d72bb8a8aec6390d3a641b3a46bfddc93697a1698791b90596bd  autokernel/data/machines/h100x8.json
+env: PYTHONPATH=$PWD:$HOME/aksolve/pylib_dit:$HOME/aksolve/pylib_titan:$HOME/aksolve/pylib_tf PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 AK_MACHINE=h100x8 OMP_NUM_THREADS=1 CUDA_VISIBLE_DEVICES=
+command: timeout 1800 /home/kaijian/ak_solve_env/bin/python -P proto/ir_study/ir_c/results/search/step3/realization/summary.py /home/kaijian/aksolve/ir-c-search/step3/final/realization/summary.json proto/ir_study/ir_c/results/search/h100_calib/timing_v2/timing.jsonl proto/ir_study/ir_c/results/search/h100_calib/heldout/timing/timing.jsonl proto/ir_study/ir_c/results/search/h100_anchor/plans/a_d3_winner.json proto/ir_study/ir_c/results/search/h100_anchor/plans/b_cp3c_k_rope_after_a2a.json proto/ir_study/ir_c/results/search/h100_anchor/plans/c_head_chunked_ulysses.json proto/ir_study/ir_c/results/search/h100_anchor/plans/d_ulysses.json proto/ir_study/ir_c/results/search/h100_anchor/plans/e_agkv_zigzag.json proto/ir_study/ir_c/results/search/h100_anchor/plans/f_ring_zigzag.json proto/ir_study/ir_c/results/search/h100_anchor/plans/g_mercury.json proto/ir_study/ir_c/results/search/h100_calib/heldout/plans/i_passq_zigzag.json proto/ir_study/ir_c/results/search/h100_calib/heldout/plans/j_tpsp.json proto/ir_study/ir_c/results/search/h100_calib/heldout/plans/k_asynctp_chunks4.json proto/ir_study/ir_c/results/search/h100_calib/heldout/plans/l_d4_winner.json
+----
+| plan | S1 ms | measured ms | compute / merge / NCCL / idle (wait comm, wait dev) / CE busy / launches | replays | reducing classes -> NCCL |
+|---|---|---|---|---|---|
+| a d3_winner | 3.373 | 3.704 | 2.947 / 0.059 / 0.000 / 0.367 (0.367, 0.000) / 0.919 / 44 | 1 | 0 -> - |
+| b cp3c_k_rope_after_a2a | 3.145 | 3.644 | 2.937 / 0.059 / 0.000 / 0.148 (0.148, 0.000) / 1.033 / 40 | 1 | 0 -> - |
+| c head_chunked_ulysses | 3.100 | 3.653 | 2.932 / 0.059 / 0.000 / 0.108 (0.108, 0.000) / 0.919 / 40 | 1 | 0 -> - |
+| d ulysses | 3.036 | 3.599 | 2.744 / 0.000 / 0.000 / 0.292 (0.292, 0.000) / 0.753 / 29 | 1 | 0 -> - |
+| e agkv_zigzag | 3.294 | 3.862 | 2.771 / 0.000 / 0.000 / 0.523 (0.506, 0.016) / 0.999 / 30 | 1 | 0 -> - |
+| f ring_zigzag | 4.255 | 4.775 | 3.447 / 0.500 / 0.000 / 0.309 (0.257, 0.051) / 1.105 / 43 | 1 | 0 -> - |
+| g mercury | 4.115 | 4.738 | 1.937 / 0.000 / 0.000 / 2.178 (0.458, 1.721) / 0.788 / 29 | 1 | 0 -> - |
+| i passq_zigzag | 4.133 | 5.829 | 3.467 / 0.341 / 0.000 / 0.326 (0.326, 0.000) / 2.666 / 38 | 1 | 0 -> - |
+| j tpsp | 4.287 | 5.356 | 2.890 / 0.000 / 0.724 / 0.674 (0.674, 0.000) / 0.820 / 31 | 2 | 1 -> [('E_000036_a1684ef83d', 'nccl:reduce-scatter')] |
+| k asynctp_chunks4 | 4.192 | 6.228 | 2.917 / 0.466 / 0.000 / 0.809 (0.809, 0.000) / 1.759 / 45 | 2 | 1 -> - |
+| l d4_winner | 3.724 | 4.341 | 3.015 / 0.000 / 0.000 / 0.709 (0.674, 0.035) / 0.855 / 51 | 1 | 0 -> - |
+seven: Spearman(measured, S1) = 0.929; S1 order d < c < b < e < a < g < f; measured order d < b < c < a < e < g < f
+four: Spearman(measured, S1) = 0.400; S1 order l < i < k < j; measured order l < j < i < k
+eleven: Spearman(measured, S1) = 0.909; S1 order d < c < b < e < a < l < g < i < k < f < j; measured order d < b < c < a < e < l < g < f < j < i < k
+d first among the seven in S1: True; a, b, c above d in S1: True
+groups realized otherwise than the harness executed them (tensor, kind, executed, S1):
+  a: [('layer_input_layernorm_weight', 'all-gather', 'nccl:all-to-all', 'ce')]
+  b: [('layer_input_layernorm_weight', 'all-gather', 'nccl:all-to-all', 'ce')]
+  c: [('layer_input_layernorm_weight', 'all-gather', 'nccl:all-to-all', 'ce')]
+  d: [('layer_input_layernorm_weight', 'all-gather', 'nccl:all-to-all', 'ce')]
+  e: [('layer_input_layernorm_weight', 'all-gather', 'nccl:all-to-all', 'ce')]
+  f: [('layer_input_layernorm_weight', 'all-gather', 'nccl:all-to-all', 'ce')]
+  g: [('layer_input_layernorm_weight', 'all-gather', 'nccl:all-to-all', 'ce')]
+  i: [('layer_input_layernorm_weight', 'all-gather', 'nccl:all-to-all', 'ce'), ('layer_self_attn_k_proj_weight', 'all-gather', 'nccl:all-gather', 'ce'), ('layer_self_attn_v_proj_weight', 'all-gather', 'nccl:all-gather', 'ce')]
+  j: [('cos', 'all-gather', 'nccl:all-gather', 'ce'), ('layer_input_layernorm_weight', 'all-gather', 'nccl:all-to-all', 'ce'), ('sin', 'all-gather', 'nccl:all-gather', 'ce')]
+  k: [('E_000036_a1684ef83d', 'reduce-scatter', 'nccl:reduce-scatter', 'ce'), ('cos', 'all-gather', 'nccl:all-gather', 'ce'), ('layer_input_layernorm_weight', 'all-gather', 'nccl:all-to-all', 'ce'), ('sin', 'all-gather', 'nccl:all-gather', 'ce')]
+  l: [('layer_input_layernorm_weight', 'all-gather', 'nccl:all-to-all', 'ce')]
+exit: 0

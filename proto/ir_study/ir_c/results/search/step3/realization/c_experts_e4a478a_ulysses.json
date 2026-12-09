@@ -1,0 +1,17 @@
+{
+ "case": "C2",
+ "mesh": [
+  [
+   "u",
+   8
+  ]
+ ],
+ "rows": [
+  {
+   "program": "ulysses {}",
+   "fused_edges": 21,
+   "error": "KeyError: ('copy_src', 1)",
+   "seconds": 4.1523168087005615
+  }
+ ]
+}

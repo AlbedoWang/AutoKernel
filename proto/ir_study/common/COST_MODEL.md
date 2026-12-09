@@ -2,6 +2,8 @@
 
 写于 2026-12-08，对应 `prototype/ir-c-search` 分支 HEAD `909c70d`。本文描述 `common/cost.py`（S1）的每一项估算公式、它依赖的 IR-0 定价函数和机器表，最后列出 MILP（S3）怎样近似 S1，以及 8×H100 锚点实测暴露出的偏差。
 
+**2026-12-09 更新：** H100 校准（`e4a478a`）后 attention 按实测 piece 行定价、CE 按 `peer_ce_2d` 表和 `copy_src` 源端队列定价、实现方式改为 CE 优先；§4.3–4.4 已改，§1–§2.5 中屋顶线和 `peer_ce` 曲线的描述只在没有实测行时作为兜底成立，详见 `proto/ir_study/h100_anchor/NOTES.md` §8 和 `ir_c/NOTES_search.md` §13。
+
 除特别注明外，代码路径都相对 `/Users/wangkaijian/YK-Group/Projects/AutoKernel/ir-c-search/`。
 
 ---
@@ -201,16 +203,15 @@ rotation 组的 CE 用 `piece_time(ce)`，含一次 launch。
 
 ### 4.3 选择
 
-每组选 `total` 最小的实现（`cost.py:335-339`）：
+（2026-12-09 起，CE 优先；原来的逐组独立取较快者已删除，H100 上同一程序 NCCL 3.907 ms vs 全 CE 3.599 ms。）
 
-- CE：`max_d (ce_into[d] + folds[d])`；
-- NCCL：`options[r] + max_d folds[d]`；reduce 类集合通信不加 fold，因为它已经在通信里归约了。
-
-**这是逐组独立的选择，不和时间线联合优化。**
+- 非归约组（all-gather、all-to-all、rotation、p2p）：只走 CE。
+- 归约组（有 `nccl:reduce-scatter` / `nccl:all-reduce` 选项）：`price` 先全走 CE 重放一遍，再按张量类逐个试切到 NCCL，整个 plan 的 makespan 变短才保留，重复到没有改进（`cost.py` 的 `price` / `reducing_units`）。单位是张量类，因为 MILP 对一个类送往同一读者的 moves 只有一个实现变量 `yr`，两边的选项集必须相同，MILP ≤ S1 才由构造成立。
+- `price(realized=)`：按给定实现定价被点名的组（复现已执行的 plan），其余走 CE。
 
 ### 4.4 引擎占用
 
-- 选了 CE：每个接收方 d 一个节点，占用 `("copy", d)`，时长 `ce_into[d]`。
+- 选了 CE（校准后）：每个 move 一个节点，占用接收方的 `("copy", dst)` 和源端的 `("copy_src", src)`，时长是该 move 按 `peer_ce_2d` 表定价的 2-D 拷贝；组内按 `(src − dst) mod W` 错开拉取顺序（见 `h100_anchor/NOTES.md` §8.5）。
 - 选了 NCCL：一个节点同时占用所有成员的 `("compute", d)`（`steps.py:81-85`，`occupies_sm("nccl") = True`：NCCL 占用 SM，记在计算流上）。
 
 ---

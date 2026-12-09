@@ -49,9 +49,14 @@ Moves
                     contiguous run as the row, nested axes merged, one 2-D copy per index of the others), each priced
                     by tables/<host>/peer_ce_2d.jsonl (ce_time; row width x bytes, measured as the harness's copies),
                     else peer_ce.time(b, bidir=True); a receiver's sum
-  NCCL collectives use transfer.mover_time (subgroup tables for n < 8).  The realization is the faster per group,
-  partials counted with the folds they leave to the receivers (an approximation: not chosen jointly with the timeline),
-  unless price(realized=) names it (an executed plan's realizations).
+  NCCL collectives use transfer.mover_time (subgroup tables for n < 8).  Realization, CE first (2026-12-09; the H100
+  anchor measured an NCCL collective on the compute stream slower than the CE moves it replaces): a group with no
+  reducing option (not in REDUCING: all-gather, all-to-all, rotation, p2p) runs on the copy engine; a reducing group
+  (sum partials: nccl:reduce-scatter / nccl:all-reduce, which fold what they deliver, vs CE moves and the receivers'
+  folds) is chosen by the whole plan's makespan: every group starts on CE, then the reducing groups of one tensor class
+  at a time move to their NCCL option when the full replay's makespan decreases, repeated until none does (the unit is
+  a class because the MILP prices a class's moves to one reader as one pair: its realizations must contain S1's).
+  price(realized=) prices named groups in a given realization instead (an executed plan's; the others on CE).
 Kernels
   tasks of one device with one kernel id are one launch.  Several: contraction-free computes of distinct ops only (no
   carried state: carry is off), priced as the sum of their prices minus IR-0's fusion savings along flow edges
@@ -444,10 +449,10 @@ def _rank_blocks(g, t, pieces):
     return all(len(x) == 1 for x in iv) and all(x[0][1] == y[0][0] for x, y in zip(iv, iv[1:]))
 
 
-def _group(g, mesh, m, moves, idx, size, fold, summed, move_time):
-    """the Group of `moves` (plan task indices idx; one component).  size(box): the bytes a move carries; fold(cov,
-    box): the receiving fold of one partial piece; summed: the partials merge by a plain sum; move_time(move): seconds
-    of the move's copy-engine copies (ce_time)"""
+def _group(g, mesh, m, moves, idx, size, summed, move_time):
+    """the Group of `moves` (plan task indices idx; one component), on CE (price chooses a reducing group's NCCL
+    option by the whole plan).  size(box): the bytes a move carries; summed: the partials merge by a plain sum;
+    move_time(move): seconds of the move's copy-engine copies (ce_time)"""
     t, step, partials = moves[0].tensor, moves[0].step, moves[0].coverage is not None
     launch = m.launch("graph")
     members = tuple(sorted({x for mv in moves for x in (mv.src, mv.dst)}))
@@ -455,14 +460,12 @@ def _group(g, mesh, m, moves, idx, size, fold, summed, move_time):
     dims = tuple(u for u in mesh.names if any(mesh.coord(mv.src, u) != mesh.coord(mv.dst, u) for mv in moves))
     rank = lambda d: mesh.index_in(d, dims)                     # noqa: E731
     sent, pair = defaultdict(list), defaultdict(list)
-    ce, folds, move_s = defaultdict(float), defaultdict(float), {}
+    ce, move_s = defaultdict(float), {}
     for i, mv in zip(idx, moves):
         sent[mv.src].append(mv.box)
         pair[(mv.src, mv.dst)].append(mv.box)
         move_s[i] = move_time(mv)
         ce[mv.dst] += move_s[i]
-        if partials:
-            folds[mv.dst] += fold(mv.coverage, mv.box)
     pair_bytes = {k: sum(size(b) for b in v) for k, v in pair.items()}
     srcs, dsts = Counter(s for s, _ in pair), Counter(d for _, d in pair)
     nccl = {}
@@ -495,13 +498,7 @@ def _group(g, mesh, m, moves, idx, size, fold, summed, move_time):
         (("all-gather", "all-to-all") if exact else ("all-to-all", "all-gather"))
     kind = next((k for k in kinds if k in nccl), "p2p")
     options = {"ce": max(ce.values()), **{f"nccl:{k}": v for k, v in nccl.items()}}
-    left = max(folds.values(), default=0.0)
-
-    def total(r):
-        if r == "ce":
-            return max(ce[d] + folds[d] for d in ce)
-        return options[r] + (0.0 if r in REDUCING else left)
-    return Group(t, step, list(idx), members, n, kind, options, dict(ce), min(options, key=total), move_s)
+    return Group(t, step, list(idx), members, n, kind, options, dict(ce), "ce", move_s)
 
 
 # ----------------------------------------------------------------------------------------------- the plan
@@ -600,16 +597,16 @@ class _Run:
         groups = []
         world, m, host = self.mesh.world, self.blocks.m, self.blocks.host
         for (t, step, partials), idx in by.items():
-            size, fold, summed = partial(nbytes, g, t), None, None
+            size, summed = partial(nbytes, g, t), None
             move_time = lambda mv, t=t: ce_time(m, ce_copies(g, t, mv.box), host)          # noqa: E731
             if partials:
                 op, out = self.producer(t)
                 cov = self.tasks[idx[0]].coverage
                 summed = all(self.blocks.summed(op, out, self.tasks[i].coverage) for i in idx)
-                size, fold = partial(self.blocks.state, op, out, cov), partial(self.blocks.fold, op, out, own=False)
+                size = partial(self.blocks.state, op, out, cov)
                 move_time = lambda mv, size=size: ce_time(m, [(size(mv.box), 1)], host)     # noqa: E731 (one state)
             for comp in _components([(i, self.tasks[i]) for i in idx]):
-                grp = _group(g, self.mesh, m, [self.tasks[i] for i in comp], comp, size, fold, summed, move_time)
+                grp = _group(g, self.mesh, m, [self.tasks[i] for i in comp], comp, size, summed, move_time)
                 forced = self.realized.get(tuple(sorted(comp)))
                 if forced is not None:
                     if forced not in grp.options:
@@ -835,7 +832,34 @@ def schedule(nodes):
 
 
 def price(case, plan, m, tab, blocks=None, realized=None) -> Report:
-    """the timeline and bookkeeping of a full-size plan; blocks: a Blocks of (case, m, tab) to reuse its memo;
-    realized: {sorted plan task indices of a move group: "ce" | "nccl:<kind>"} -- price those groups in that
-    realization (an executed plan's) instead of the faster one"""
-    return _Run(case, plan, blocks or Blocks(case, m, tab), realized).report()
+    """the timeline and bookkeeping of a full-size plan in its realization (module docstring: CE first, reducing
+    classes moved to NCCL while the whole plan's makespan decreases); blocks: a Blocks of (case, m, tab) to reuse its
+    memo; realized: {sorted plan task indices of a move group: "ce" | "nccl:<kind>"} -- price those groups in that
+    realization (an executed plan's) and every other on CE, without the search"""
+    blocks = blocks or Blocks(case, m, tab)
+    if realized is not None:
+        return _Run(case, plan, blocks, realized).report()
+    best = _Run(case, plan, blocks, {}).report()
+    units = reducing_units(best.groups)
+    chosen, better = {}, True
+    while better:
+        better = False
+        for flip in units.values():
+            if all(chosen.get(k) == r for k, r in flip.items()):
+                continue
+            rep = _Run(case, plan, blocks, {**chosen, **flip}).report()
+            if rep.makespan < best.makespan:
+                best, chosen, better = rep, {**chosen, **flip}, True
+    return best
+
+
+def reducing_units(groups):
+    """tensor class -> {sorted move indices: its reducing option} of the groups with one (a group has at most one:
+    all-reduce needs one box for every receiver, reduce-scatter disjoint boxes)"""
+    out = defaultdict(dict)
+    for grp in groups:
+        for r in REDUCING:
+            if r in grp.options:
+                out[grp.tensor][tuple(sorted(grp.moves))] = r
+                break
+    return dict(out)

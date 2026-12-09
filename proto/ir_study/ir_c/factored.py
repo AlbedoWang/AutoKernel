@@ -70,7 +70,8 @@ from proto.ir_study.ir_c.ir import (LOCAL, TIME, Digit, Family, check_family, in
                                     relay_digit, timed)
 from proto.ir_study.ir_c.lower import computed, hull
 from proto.ir_study.ir_c.milp import MILP, US
-from proto.ir_study.ir_c.price import CONTRACT, INPUT, Pair, Space, _Pair, _longest, _prod_key, _runs, _topological
+from proto.ir_study.ir_c.price import (CONTRACT, INPUT, Pair, Space, _Pair, _longest, _prod_key, _runs, _topological,
+                                       realizations)
 
 NEED = "need"
 MERGED = "merged"
@@ -512,9 +513,9 @@ def need_pair(case, mesh, t, blocks, producer=None, placement=None, need=None, h
         pr = Pair({}, False, {}, zero, dict(zero), dict(zero), frozenset())
         pr.step = None
         return pr
-    rep = price(case, plan, blocks.m, blocks.tab, blocks)
     chain = low.boundary if producer is not None and producer.merge == "chain" else 0
-    return _read(rep, plan, t, producer and producer.op, chain, world, need)
+    return realizations(case, plan, blocks, lambda rep: _read(rep, plan, t, producer and producer.op, chain, world,
+                                                               need))
 
 
 def _read(rep, plan, t, producer, chain, world, need):
@@ -768,10 +769,11 @@ class FMILP(MILP):
                 m.remove(row)
                 m.addConstr(self.f[e] >= rhs + gp.quicksum(gs) - 1, name=f"fuse[{e}]")
 
-    def lags(self, t, i, j, readers):
+    def lags(self, t, i, j, readers, pr=None):
         """(blocking lag, tail lag) of a pair in seconds (Pair.latest rule): min over reader devices d of max over the
-        latest producer devices e of after_last (e, d) (0 where nothing lands); max over those e and every d"""
-        pr = self.space.pairs[t, i, j]
+        latest producer devices e of after_last (e, d) (0 where nothing lands); max over those e and every d; pr: one of
+        its realizations (default: the CE one)"""
+        pr = pr or self.space.pairs[t, i, j]
         src = pr.latest or {e for e, _ in pr.after_last}
         last = min((max((pr.after_last.get((e, d), 0.0) for e in src), default=0.0) for d in readers), default=0.0)
         tail = max((v for (e, _), v in pr.after_last.items() if e in src), default=0.0)
@@ -790,10 +792,10 @@ class FMILP(MILP):
         out = {n: gp.quicksum(xs) for n, xs in cm.items()}
         return out, gp.quicksum(out.values())
 
-    def step(self, t, i, j, fallback):
+    def step(self, t, i, j, fallback, pr=None):
         """the pair's smallest merge step (a fold at a reader and the move it waits on), seconds; `fallback` (its
-        lag) when its plan has no fold"""
-        v = self.space.pairs[t, i, j].step
+        lag) when its plan has no fold; pr: one of its realizations (default: the CE one)"""
+        v = (pr or self.space.pairs[t, i, j]).step
         return fallback if v is None else v
 
     def merge_tail(self, S, t, p):
@@ -810,30 +812,30 @@ class FMILP(MILP):
                         ps = [(i, j) for i, srcs in S.prod[t].items() if srcs[0][0] != "op"
                               for j in self.needs_of(t, c)]
                         m.addConstr(self.Sv[c] >= gp.quicksum(
-                            self.w[t, c, i, j] * US * self.lags(t, i, j, _need_devices(j, self.world))[0]
-                            for i, j in ps))
+                            weight * US * self.lags(t, i, j, _need_devices(j, self.world), pr)[0]
+                            for i, j in ps for weight, pr in self.variants(t, i, j, c)))
                     elif c == t:
-                        ps = self.pairs(t, p, c)
-                        lag = {k: self.lags(t, *k, range(self.world)) for k in ps}
+                        terms = [(weight, pr, self.lags(t, i, j, range(self.world), pr))
+                                 for i, j in self.pairs(t, p, c) for weight, pr in self.variants(t, i, j)]
                         cm, CM = self.consumer_merged(S, t, p)
-                        M = self.maxdur(p) + max([0.0] + [US * v for v in lag.values() for v in v])
+                        M = self.maxdur(p) + max([0.0] + [US * v for _, _, lag in terms for v in lag])
                         m.addConstr(self.T >= self.Fv[p] + self.merge_tail(S, t, p) + gp.quicksum(
-                            self.y[t, i, j] * US * lag[i, j][1] for i, j in ps) - M * CM)
+                            weight * US * lag[1] for weight, _, lag in terms) - M * CM)
                         for n, X in cm.items():
                             m.addConstr(self.T >= self.Fv[p] + gp.quicksum(
-                                self.y[t, i, j] * US * self.step(t, i, j, lag[i, j][1]) / n for i, j in ps)
+                                weight * US * self.step(t, None, None, lag[1], pr) / n for weight, pr, lag in terms)
                                 - M * (1 - X))
                     else:
                         self._edge_rows(S, t, p, c)
 
     def _edge_rows(self, S, t, p, c):
         m = self.m
-        ps = self.pairs(t, p, c)
-        lag = {k: self.lags(t, *k, _need_devices(k[1], self.world)) for k in ps}
+        terms = [(weight, pr, self.lags(t, i, j, _need_devices(j, self.world), pr))
+                 for i, j in self.pairs(t, p, c) for weight, pr in self.variants(t, i, j, c)]
         merge = self.merge_tail(S, t, p)
-        last = gp.quicksum(self.w[t, c, i, j] * US * lag[i, j][0] for i, j in ps)
-        tail = gp.quicksum(self.w[t, c, i, j] * US * lag[i, j][1] for i, j in ps)
-        big = max([0.0] + [US * v for v in lag.values() for v in v]) + \
+        last = gp.quicksum(weight * US * lag[0] for weight, _, lag in terms)
+        tail = gp.quicksum(weight * US * lag[1] for weight, _, lag in terms)
+        big = max([0.0] + [US * v for _, _, lag in terms for v in lag]) + \
             max([0.0] + [o.tail.get(t, 0.0) * US for o in S.options[p]])
         M = self.maxdur(p) + self.maxdur(c) + big
         unused = (1 - self.use[p]) + (1 - self.use[c])
@@ -856,11 +858,11 @@ class FMILP(MILP):
         m.addConstr(self.Fv[c] >= self.Fv[p] + merge + tail + self.task(c, -1) - M * (credit + unused + CM))
         for n, X in cm.items():                     # a consumer merge over a mesh dim, timed: one slot's tail
             m.addConstr(self.Sv[c] >= self.Fv[p] + gp.quicksum(
-                self.w[t, c, i, j] * US * self.step(t, i, j, lag[i, j][0]) / n for i, j in ps)
+                weight * US * self.step(t, None, None, lag[0], pr) / n for weight, pr, lag in terms)
                 - M * (credit + unused + 1 - X), name=f"slot[{t},{c},{n}]")
             m.addConstr(self.Fv[c] >= self.Fv[p] + gp.quicksum(
-                self.w[t, c, i, j] * US * self.step(t, i, j, lag[i, j][1]) / n for i, j in ps) + self.task(c, -1)
-                - M * (credit + unused + 1 - X))
+                weight * US * self.step(t, None, None, lag[1], pr) / n for weight, pr, lag in terms)
+                + self.task(c, -1) - M * (credit + unused + 1 - X))
         for (_, n, _), v in pipes.items():
             m.addConstr(self.Sv[c] >= self.Sv[p] + self.task(p, 0) + last * (1.0 / n) - M * (1 - v + unused))
             m.addConstr(self.Fv[c] >= self.Fv[p] + merge + tail * (1.0 / n) + self.task(c, -1)

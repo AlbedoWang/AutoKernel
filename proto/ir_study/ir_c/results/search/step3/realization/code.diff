@@ -1,0 +1,473 @@
+diff --git a/proto/ir_study/common/cost.py b/proto/ir_study/common/cost.py
+index c6e184f..d3161ed 100644
+--- a/proto/ir_study/common/cost.py
++++ b/proto/ir_study/common/cost.py
+@@ -49,9 +49,14 @@ Moves
+                     contiguous run as the row, nested axes merged, one 2-D copy per index of the others), each priced
+                     by tables/<host>/peer_ce_2d.jsonl (ce_time; row width x bytes, measured as the harness's copies),
+                     else peer_ce.time(b, bidir=True); a receiver's sum
+-  NCCL collectives use transfer.mover_time (subgroup tables for n < 8).  The realization is the faster per group,
+-  partials counted with the folds they leave to the receivers (an approximation: not chosen jointly with the timeline),
+-  unless price(realized=) names it (an executed plan's realizations).
++  NCCL collectives use transfer.mover_time (subgroup tables for n < 8).  Realization, CE first (2026-12-09; the H100
++  anchor measured an NCCL collective on the compute stream slower than the CE moves it replaces): a group with no
++  reducing option (not in REDUCING: all-gather, all-to-all, rotation, p2p) runs on the copy engine; a reducing group
++  (sum partials: nccl:reduce-scatter / nccl:all-reduce, which fold what they deliver, vs CE moves and the receivers'
++  folds) is chosen by the whole plan's makespan: every group starts on CE, then the reducing groups of one tensor class
++  at a time move to their NCCL option when the full replay's makespan decreases, repeated until none does (the unit is
++  a class because the MILP prices a class's moves to one reader as one pair: its realizations must contain S1's).
++  price(realized=) prices named groups in a given realization instead (an executed plan's; the others on CE).
+ Kernels
+   tasks of one device with one kernel id are one launch.  Several: contraction-free computes of distinct ops only (no
+   carried state: carry is off), priced as the sum of their prices minus IR-0's fusion savings along flow edges
+@@ -444,10 +449,10 @@ def _rank_blocks(g, t, pieces):
+     return all(len(x) == 1 for x in iv) and all(x[0][1] == y[0][0] for x, y in zip(iv, iv[1:]))
+ 
+ 
+-def _group(g, mesh, m, moves, idx, size, fold, summed, move_time):
+-    """the Group of `moves` (plan task indices idx; one component).  size(box): the bytes a move carries; fold(cov,
+-    box): the receiving fold of one partial piece; summed: the partials merge by a plain sum; move_time(move): seconds
+-    of the move's copy-engine copies (ce_time)"""
++def _group(g, mesh, m, moves, idx, size, summed, move_time):
++    """the Group of `moves` (plan task indices idx; one component), on CE (price chooses a reducing group's NCCL
++    option by the whole plan).  size(box): the bytes a move carries; summed: the partials merge by a plain sum;
++    move_time(move): seconds of the move's copy-engine copies (ce_time)"""
+     t, step, partials = moves[0].tensor, moves[0].step, moves[0].coverage is not None
+     launch = m.launch("graph")
+     members = tuple(sorted({x for mv in moves for x in (mv.src, mv.dst)}))
+@@ -455,14 +460,12 @@ def _group(g, mesh, m, moves, idx, size, fold, summed, move_time):
+     dims = tuple(u for u in mesh.names if any(mesh.coord(mv.src, u) != mesh.coord(mv.dst, u) for mv in moves))
+     rank = lambda d: mesh.index_in(d, dims)                     # noqa: E731
+     sent, pair = defaultdict(list), defaultdict(list)
+-    ce, folds, move_s = defaultdict(float), defaultdict(float), {}
++    ce, move_s = defaultdict(float), {}
+     for i, mv in zip(idx, moves):
+         sent[mv.src].append(mv.box)
+         pair[(mv.src, mv.dst)].append(mv.box)
+         move_s[i] = move_time(mv)
+         ce[mv.dst] += move_s[i]
+-        if partials:
+-            folds[mv.dst] += fold(mv.coverage, mv.box)
+     pair_bytes = {k: sum(size(b) for b in v) for k, v in pair.items()}
+     srcs, dsts = Counter(s for s, _ in pair), Counter(d for _, d in pair)
+     nccl = {}
+@@ -495,13 +498,7 @@ def _group(g, mesh, m, moves, idx, size, fold, summed, move_time):
+         (("all-gather", "all-to-all") if exact else ("all-to-all", "all-gather"))
+     kind = next((k for k in kinds if k in nccl), "p2p")
+     options = {"ce": max(ce.values()), **{f"nccl:{k}": v for k, v in nccl.items()}}
+-    left = max(folds.values(), default=0.0)
+-
+-    def total(r):
+-        if r == "ce":
+-            return max(ce[d] + folds[d] for d in ce)
+-        return options[r] + (0.0 if r in REDUCING else left)
+-    return Group(t, step, list(idx), members, n, kind, options, dict(ce), min(options, key=total), move_s)
++    return Group(t, step, list(idx), members, n, kind, options, dict(ce), "ce", move_s)
+ 
+ 
+ # ----------------------------------------------------------------------------------------------- the plan
+@@ -600,16 +597,16 @@ class _Run:
+         groups = []
+         world, m, host = self.mesh.world, self.blocks.m, self.blocks.host
+         for (t, step, partials), idx in by.items():
+-            size, fold, summed = partial(nbytes, g, t), None, None
++            size, summed = partial(nbytes, g, t), None
+             move_time = lambda mv, t=t: ce_time(m, ce_copies(g, t, mv.box), host)          # noqa: E731
+             if partials:
+                 op, out = self.producer(t)
+                 cov = self.tasks[idx[0]].coverage
+                 summed = all(self.blocks.summed(op, out, self.tasks[i].coverage) for i in idx)
+-                size, fold = partial(self.blocks.state, op, out, cov), partial(self.blocks.fold, op, out, own=False)
++                size = partial(self.blocks.state, op, out, cov)
+                 move_time = lambda mv, size=size: ce_time(m, [(size(mv.box), 1)], host)     # noqa: E731 (one state)
+             for comp in _components([(i, self.tasks[i]) for i in idx]):
+-                grp = _group(g, self.mesh, m, [self.tasks[i] for i in comp], comp, size, fold, summed, move_time)
++                grp = _group(g, self.mesh, m, [self.tasks[i] for i in comp], comp, size, summed, move_time)
+                 forced = self.realized.get(tuple(sorted(comp)))
+                 if forced is not None:
+                     if forced not in grp.options:
+@@ -835,7 +832,34 @@ def schedule(nodes):
+ 
+ 
+ def price(case, plan, m, tab, blocks=None, realized=None) -> Report:
+-    """the timeline and bookkeeping of a full-size plan; blocks: a Blocks of (case, m, tab) to reuse its memo;
+-    realized: {sorted plan task indices of a move group: "ce" | "nccl:<kind>"} -- price those groups in that
+-    realization (an executed plan's) instead of the faster one"""
+-    return _Run(case, plan, blocks or Blocks(case, m, tab), realized).report()
++    """the timeline and bookkeeping of a full-size plan in its realization (module docstring: CE first, reducing
++    classes moved to NCCL while the whole plan's makespan decreases); blocks: a Blocks of (case, m, tab) to reuse its
++    memo; realized: {sorted plan task indices of a move group: "ce" | "nccl:<kind>"} -- price those groups in that
++    realization (an executed plan's) and every other on CE, without the search"""
++    blocks = blocks or Blocks(case, m, tab)
++    if realized is not None:
++        return _Run(case, plan, blocks, realized).report()
++    best = _Run(case, plan, blocks, {}).report()
++    units = reducing_units(best.groups)
++    chosen, better = {}, True
++    while better:
++        better = False
++        for flip in units.values():
++            if all(chosen.get(k) == r for k, r in flip.items()):
++                continue
++            rep = _Run(case, plan, blocks, {**chosen, **flip}).report()
++            if rep.makespan < best.makespan:
++                best, chosen, better = rep, {**chosen, **flip}, True
++    return best
++
++
++def reducing_units(groups):
++    """tensor class -> {sorted move indices: its reducing option} of the groups with one (a group has at most one:
++    all-reduce needs one box for every receiver, reduce-scatter disjoint boxes)"""
++    out = defaultdict(dict)
++    for grp in groups:
++        for r in REDUCING:
++            if r in grp.options:
++                out[grp.tensor][tuple(sorted(grp.moves))] = r
++                break
++    return dict(out)
+diff --git a/proto/ir_study/ir_c/factored.py b/proto/ir_study/ir_c/factored.py
+index cabc429..b9949a2 100644
+--- a/proto/ir_study/ir_c/factored.py
++++ b/proto/ir_study/ir_c/factored.py
+@@ -70,7 +70,8 @@ from proto.ir_study.ir_c.ir import (LOCAL, TIME, Digit, Family, check_family, in
+                                     relay_digit, timed)
+ from proto.ir_study.ir_c.lower import computed, hull
+ from proto.ir_study.ir_c.milp import MILP, US
+-from proto.ir_study.ir_c.price import CONTRACT, INPUT, Pair, Space, _Pair, _longest, _prod_key, _runs, _topological
++from proto.ir_study.ir_c.price import (CONTRACT, INPUT, Pair, Space, _Pair, _longest, _prod_key, _runs, _topological,
++                                       realizations)
+ 
+ NEED = "need"
+ MERGED = "merged"
+@@ -512,9 +513,9 @@ def need_pair(case, mesh, t, blocks, producer=None, placement=None, need=None, h
+         pr = Pair({}, False, {}, zero, dict(zero), dict(zero), frozenset())
+         pr.step = None
+         return pr
+-    rep = price(case, plan, blocks.m, blocks.tab, blocks)
+     chain = low.boundary if producer is not None and producer.merge == "chain" else 0
+-    return _read(rep, plan, t, producer and producer.op, chain, world, need)
++    return realizations(case, plan, blocks, lambda rep: _read(rep, plan, t, producer and producer.op, chain, world,
++                                                               need))
+ 
+ 
+ def _read(rep, plan, t, producer, chain, world, need):
+@@ -768,10 +769,11 @@ class FMILP(MILP):
+                 m.remove(row)
+                 m.addConstr(self.f[e] >= rhs + gp.quicksum(gs) - 1, name=f"fuse[{e}]")
+ 
+-    def lags(self, t, i, j, readers):
++    def lags(self, t, i, j, readers, pr=None):
+         """(blocking lag, tail lag) of a pair in seconds (Pair.latest rule): min over reader devices d of max over the
+-        latest producer devices e of after_last (e, d) (0 where nothing lands); max over those e and every d"""
+-        pr = self.space.pairs[t, i, j]
++        latest producer devices e of after_last (e, d) (0 where nothing lands); max over those e and every d; pr: one of
++        its realizations (default: the CE one)"""
++        pr = pr or self.space.pairs[t, i, j]
+         src = pr.latest or {e for e, _ in pr.after_last}
+         last = min((max((pr.after_last.get((e, d), 0.0) for e in src), default=0.0) for d in readers), default=0.0)
+         tail = max((v for (e, _), v in pr.after_last.items() if e in src), default=0.0)
+@@ -790,10 +792,10 @@ class FMILP(MILP):
+         out = {n: gp.quicksum(xs) for n, xs in cm.items()}
+         return out, gp.quicksum(out.values())
+ 
+-    def step(self, t, i, j, fallback):
++    def step(self, t, i, j, fallback, pr=None):
+         """the pair's smallest merge step (a fold at a reader and the move it waits on), seconds; `fallback` (its
+-        lag) when its plan has no fold"""
+-        v = self.space.pairs[t, i, j].step
++        lag) when its plan has no fold; pr: one of its realizations (default: the CE one)"""
++        v = (pr or self.space.pairs[t, i, j]).step
+         return fallback if v is None else v
+ 
+     def merge_tail(self, S, t, p):
+@@ -810,30 +812,30 @@ class FMILP(MILP):
+                         ps = [(i, j) for i, srcs in S.prod[t].items() if srcs[0][0] != "op"
+                               for j in self.needs_of(t, c)]
+                         m.addConstr(self.Sv[c] >= gp.quicksum(
+-                            self.w[t, c, i, j] * US * self.lags(t, i, j, _need_devices(j, self.world))[0]
+-                            for i, j in ps))
++                            weight * US * self.lags(t, i, j, _need_devices(j, self.world), pr)[0]
++                            for i, j in ps for weight, pr in self.variants(t, i, j, c)))
+                     elif c == t:
+-                        ps = self.pairs(t, p, c)
+-                        lag = {k: self.lags(t, *k, range(self.world)) for k in ps}
++                        terms = [(weight, pr, self.lags(t, i, j, range(self.world), pr))
++                                 for i, j in self.pairs(t, p, c) for weight, pr in self.variants(t, i, j)]
+                         cm, CM = self.consumer_merged(S, t, p)
+-                        M = self.maxdur(p) + max([0.0] + [US * v for v in lag.values() for v in v])
++                        M = self.maxdur(p) + max([0.0] + [US * v for _, _, lag in terms for v in lag])
+                         m.addConstr(self.T >= self.Fv[p] + self.merge_tail(S, t, p) + gp.quicksum(
+-                            self.y[t, i, j] * US * lag[i, j][1] for i, j in ps) - M * CM)
++                            weight * US * lag[1] for weight, _, lag in terms) - M * CM)
+                         for n, X in cm.items():
+                             m.addConstr(self.T >= self.Fv[p] + gp.quicksum(
+-                                self.y[t, i, j] * US * self.step(t, i, j, lag[i, j][1]) / n for i, j in ps)
++                                weight * US * self.step(t, None, None, lag[1], pr) / n for weight, pr, lag in terms)
+                                 - M * (1 - X))
+                     else:
+                         self._edge_rows(S, t, p, c)
+ 
+     def _edge_rows(self, S, t, p, c):
+         m = self.m
+-        ps = self.pairs(t, p, c)
+-        lag = {k: self.lags(t, *k, _need_devices(k[1], self.world)) for k in ps}
++        terms = [(weight, pr, self.lags(t, i, j, _need_devices(j, self.world), pr))
++                 for i, j in self.pairs(t, p, c) for weight, pr in self.variants(t, i, j, c)]
+         merge = self.merge_tail(S, t, p)
+-        last = gp.quicksum(self.w[t, c, i, j] * US * lag[i, j][0] for i, j in ps)
+-        tail = gp.quicksum(self.w[t, c, i, j] * US * lag[i, j][1] for i, j in ps)
+-        big = max([0.0] + [US * v for v in lag.values() for v in v]) + \
++        last = gp.quicksum(weight * US * lag[0] for weight, _, lag in terms)
++        tail = gp.quicksum(weight * US * lag[1] for weight, _, lag in terms)
++        big = max([0.0] + [US * v for _, _, lag in terms for v in lag]) + \
+             max([0.0] + [o.tail.get(t, 0.0) * US for o in S.options[p]])
+         M = self.maxdur(p) + self.maxdur(c) + big
+         unused = (1 - self.use[p]) + (1 - self.use[c])
+@@ -856,11 +858,11 @@ class FMILP(MILP):
+         m.addConstr(self.Fv[c] >= self.Fv[p] + merge + tail + self.task(c, -1) - M * (credit + unused + CM))
+         for n, X in cm.items():                     # a consumer merge over a mesh dim, timed: one slot's tail
+             m.addConstr(self.Sv[c] >= self.Fv[p] + gp.quicksum(
+-                self.w[t, c, i, j] * US * self.step(t, i, j, lag[i, j][0]) / n for i, j in ps)
++                weight * US * self.step(t, None, None, lag[0], pr) / n for weight, pr, lag in terms)
+                 - M * (credit + unused + 1 - X), name=f"slot[{t},{c},{n}]")
+             m.addConstr(self.Fv[c] >= self.Fv[p] + gp.quicksum(
+-                self.w[t, c, i, j] * US * self.step(t, i, j, lag[i, j][1]) / n for i, j in ps) + self.task(c, -1)
+-                - M * (credit + unused + 1 - X))
++                weight * US * self.step(t, None, None, lag[1], pr) / n for weight, pr, lag in terms)
++                + self.task(c, -1) - M * (credit + unused + 1 - X))
+         for (_, n, _), v in pipes.items():
+             m.addConstr(self.Sv[c] >= self.Sv[p] + self.task(p, 0) + last * (1.0 / n) - M * (1 - v + unused))
+             m.addConstr(self.Fv[c] >= self.Fv[p] + merge + tail * (1.0 / n) + self.task(c, -1)
+diff --git a/proto/ir_study/ir_c/milp.py b/proto/ir_study/ir_c/milp.py
+index 9c1b875..ef0f605 100644
+--- a/proto/ir_study/ir_c/milp.py
++++ b/proto/ir_study/ir_c/milp.py
+@@ -12,6 +12,11 @@ linear rows only (big-M with a tight M per edge, no indicator); search.py re-ran
+   y[t, i, j]    sum_i y = need[t, j], y <= the selection of producer class i: the transfer and folds priced once
+                 (a chain producer's partial passing and folds: once per selected producer class, Space.own)
+   w[t, c, i, j] the pair reader c sees (precedence): w <= y, sum_i w = c's options with need class j
++  yr[t, i, j]   binary, for a pair whose moves include a reducing group (Pair.nccl: priced with those groups on their
++                NCCL option, otherwise every group on CE, cost.py's CE-first rule): yr <= y selects the NCCL
++                realization; every pair term (busy, lags, the compute stream's NCCL time, CE) is (y - yr) x the CE
++                pair's + yr x the NCCL pair's, a reader's w split the same way (wr = w AND yr, linear rows).  S1
++                (cost.price) moves a class's reducing groups to NCCL together, so its realizations are among these
+   S, F          per op: the start of its first task and the end of its last one, the same on every device (a
+                 synchronized-op relaxation); F_o >= S_o + dur(o, d) on every device d (dur: the option's time on d less
+                 the fusion savings there)
+@@ -43,8 +48,9 @@ linear rows only (big-M with a tight M per edge, no indicator); search.py re-ran
+                 for every reader c, 0 for a case output; writes / hbm.peak), a launch per consumer task for every
+                 edge of a spanning forest of the fused edges (l <= f; sum of l over the edges inside a vertex set S
+                 <= |S| - 1 on the 2-cores of the candidate graph: S1 saves (kernel size - 1) launches)
+-  T             T >= F_o; T >= every device's compute-stream sum (options + NCCL + folds - savings) and copy-engine
+-                sum (CE).  Times in microseconds (US).
++  T             T >= F_o; T >= every device's compute-stream sum (options + NCCL + folds - savings), copy-engine
++                sum (CE into it) and copy-source sum (CE pulled from it: S1's "copy_src" queue, cost.py).  Times in
++                microseconds (US).
+   CE intervals  S monotone in stream order (S_b >= S_a for adjacent a, b: a's first task precedes b's on the stream);
+                 per device d and ops in stream order, prefix rows F_k >= the CE seconds on d of every transfer ending
+                 by F_k, and interval rows F_k - S_j >= the CE seconds on d of every transfer that starts no earlier than
+@@ -110,9 +116,11 @@ class MILP:
+         for d in devs:
+             self.engine["compute", d] = gp.quicksum(self.busy(op, d) - self.sav[op, d] for op in ops)
+             self.engine["copy", d] = gp.LinExpr()
+-        for (t, i, j), pr in S.pairs.items():
+-            for (eng, d), s in pr.busy.items():
+-                self.engine[eng, d] += s * US * self.y[t, i, j]
++            self.engine["copy_src", d] = gp.LinExpr()
++        for (t, i, j) in S.pairs:
++            for weight, pr in self.variants(t, i, j):
++                for (eng, d), s in pr.busy.items():
++                    self.engine[eng, d] += s * US * weight
+         for (t, i), own in S.own.items():
+             for (eng, d), s in own.items():
+                 self.engine[eng, d] += s * US * self.sel(t, i)
+@@ -137,16 +145,17 @@ class MILP:
+             m.addConstr(self.Sv[b] >= self.Sv[a], name=f"smono[{a},{b}]")
+             stats["mono_rows"] += 1
+         terms = defaultdict(list)           # (start position, end position, device) -> [(coefficient, variable)]
+-        for (t, i, j), pr in S.pairs.items():
++        for (t, i, j) in S.pairs:
+             users = S.need[t][j]
+             if users[0][0] == CONTRACT:
+                 continue
+             src = S.prod[t][i][0]
+             a = pos[src[1]] if src[0] == "op" else -1
+             b = max(pos[u[1]] for u in users)
+-            for (eng, d), sec in pr.busy.items():
+-                if eng == "copy" and sec > 0:
+-                    terms[a, b, d].append((sec * US, self.y[t, i, j]))
++            for weight, pr in self.variants(t, i, j):
++                for (eng, d), sec in pr.busy.items():
++                    if eng == "copy" and sec > 0:
++                        terms[a, b, d] += [(sec * US * k, v) for k, v in _lin(weight)]
+         for (t, i), own in S.own.items():
+             readers = [pos[c] for c in S.readers(t)]
+             if not readers:
+@@ -242,7 +251,7 @@ class MILP:
+     # ---- need, y, w
+     def _transfers(self, S):
+         m = self.m
+-        self.y, self.w, self.X = {}, {}, {}
++        self.y, self.w, self.X, self.yr, self.wr = {}, {}, {}, {}, {}
+         for t in S.prod:
+             for j, users in S.need[t].items():
+                 if users[0][0] == CONTRACT:
+@@ -258,6 +267,9 @@ class MILP:
+                 for i, v in ys.items():
+                     m.addConstr(v <= self.sel(t, i))
+                     self.y[t, i, j] = v
++                    if S.pairs[t, i, j].nccl is not None:
++                        r = self.yr[t, i, j] = m.addVar(vtype=GRB.BINARY, name=f"yr[{t},{len(self.yr)}]")
++                        m.addConstr(r <= v)
+                 readers = {c for _, c, _ in users}
+                 for c in readers:
+                     X = gp.quicksum(self.x[c, r] for _, c2, r in users if c2 == c) if c != t else 1
+@@ -283,16 +295,33 @@ class MILP:
+     def edge(self, t, p, c):
+         """(the overlap of edge (t, p, c): a linear expression in w, the blocking lag, first-task lag and tail lag
+         expressions, M_e)"""
+-        S, ps = self.space, self.pairs(t, p, c)
+-        lags = {(i, j): _lags(S.pairs[t, i, j], _readers(j, self.world)) for i, j in ps}
+-        w = {(i, j): self.w[t, c, i, j] for i, j in ps}
++        ps = self.pairs(t, p, c)
++        lags = [(weight, _lags(pr, _readers(j, self.world))) for i, j in ps
++                for weight, pr in self.variants(t, i, j, c)]
+ 
+         def total(n):
+-            return gp.quicksum(w[k] * US * (lag[n] or 0.0) for k, lag in lags.items())
+-        overlap = gp.quicksum(w[k] for k, (last, _, _) in lags.items() if last is None)
+-        big = max([0.0] + [US * (v or 0.0) for lag in lags.values() for v in lag])
++            return gp.quicksum(weight * US * (lag[n] or 0.0) for weight, lag in lags)
++        overlap = gp.quicksum(weight for weight, (last, _, _) in lags if last is None)
++        big = max([0.0] + [US * (v or 0.0) for _, lag in lags for v in lag])
+         return overlap, total(0), total(1), total(2), self.maxdur(p) + self.maxdur(c) + big
+ 
++    def variants(self, t, i, j, c=None):
++        """[(linear weight, Pair)] of pair (t, i, j) as the transfer (c None: its y) or as reader c sees it (its w):
++        the CE pair, and with yr the NCCL one (module docstring)"""
++        S = self.space
++        base = self.y[t, i, j] if c is None else self.w[t, c, i, j]
++        r = self.yr.get((t, i, j))
++        if r is None:
++            return [(base, S.pairs[t, i, j])]
++        if base is not self.y[t, i, j]:
++            if (t, c, i, j) not in self.wr:
++                v = self.wr[t, c, i, j] = self.m.addVar(ub=1, name=f"wr[{t},{c},{len(self.wr)}]")
++                self.m.addConstr(v <= base)
++                self.m.addConstr(v <= r)
++                self.m.addConstr(v >= base + r - 1)
++            r = self.wr[t, c, i, j]
++        return [(base - r, S.pairs[t, i, j]), (r, S.pairs[t, i, j].nccl)]
++
+     def _precedence(self, S):
+         cs, m = S.case, self.m
+         self.overlaps = {}                  # (t, p, c) -> (overlap expression, last-task expression of c)
+@@ -303,14 +332,14 @@ class MILP:
+                         ps = [(i, j) for i, srcs in S.prod[t].items() if srcs[0][0] != "op"
+                               for j in self.needs_of(t, c)]
+                         m.addConstr(self.Sv[c] >= gp.quicksum(
+-                            self.w[t, c, i, j] * US * min((S.pairs[t, i, j].after_last.get((d, d), 0.0)
+-                                                           for d in _readers(j, self.world)), default=0.0)
+-                            for i, j in ps))
++                            weight * US * min((pr.after_last.get((d, d), 0.0) for d in _readers(j, self.world)),
++                                              default=0.0)
++                            for i, j in ps for weight, pr in self.variants(t, i, j, c)))
+                     elif c == t:
+                         m.addConstr(self.T >= self.Fv[p] + gp.quicksum(
+-                            self.y[t, i, j] * US * max((v for (e, _), v in S.pairs[t, i, j].after_last.items()
+-                                                        if e in S.pairs[t, i, j].latest), default=0.0)
+-                            for i, j in self.pairs(t, p, c)))
++                            weight * US * max((v for (e, _), v in pr.after_last.items() if e in pr.latest),
++                                              default=0.0)
++                            for i, j in self.pairs(t, p, c) for weight, pr in self.variants(t, i, j)))
+                     else:
+                         overlap, last, first, tail, M = self.edge(t, p, c)
+                         unused = (1 - self.use[p]) + (1 - self.use[c])
+@@ -325,10 +354,12 @@ class MILP:
+         self.streams = {}                   # (a, b) -> the overlap binary of a pair joined by several edges
+         for a, b in zip(ops, ops[1:]):
+             edges = [t for t in dict.fromkeys(S.g.op_by_name(b).inputs) if (t, a, b) in self.overlaps]
+-            inflow = {d: gp.quicksum(S.pairs[t, i, j].busy.get(("compute", d), 0.0) * US * self.w[t, b, i, j]
+-                                     for t in edges for i, j in self.pairs(t, a, b)) for d in range(self.world)}
++            inflow = {d: gp.quicksum(pr.busy.get(("compute", d), 0.0) * US * weight for t in edges
++                                     for i, j in self.pairs(t, a, b) for weight, pr in self.variants(t, i, j, b))
++                      for d in range(self.world)}
+             big = max([0.0] + [s * US for t in edges for i, j in self.pairs(t, a, b)
+-                               for (eng, _), s in S.pairs[t, i, j].busy.items() if eng == "compute"])
++                               for _, pr in self.variants(t, i, j) for (eng, _), s in pr.busy.items()
++                               if eng == "compute"])
+             M = max([self.edge(t, a, b)[-1] for t in edges], default=0.0) + big
+             if len(edges) > 1:
+                 overlap = self.streams[a, b] = m.addVar(vtype=GRB.BINARY, name=f"overlap[{a},{b}]")
+diff --git a/proto/ir_study/ir_c/price.py b/proto/ir_study/ir_c/price.py
+index f114d15..cb8e8ef 100644
+--- a/proto/ir_study/ir_c/price.py
++++ b/proto/ir_study/ir_c/price.py
+@@ -29,7 +29,7 @@ from dataclasses import dataclass
+ 
+ from autokernel.mesh.ir import Mesh
+ from proto.ir_study.common.builders import Builder, coverage, covers, project
+-from proto.ir_study.common.cost import Blocks, nbytes, price
++from proto.ir_study.common.cost import Blocks, _Run, nbytes, reducing_units
+ from proto.ir_study.common.plan import Box, Compute
+ from proto.ir_study.common.signature import CONTRACTING
+ from proto.ir_study.ir_c.ir import TIME, Program, instantiate, relay_digit, successor
+@@ -79,6 +79,8 @@ class Pair:
+     after_first: dict
+     tail: dict
+     latest: frozenset
++    nccl: object = None         # the pair with its reducing move groups on their NCCL option (None: it has none); the
++                                # fields above are its all-CE realization (cost.py's CE-first rule; milp.MILP's yr)
+ 
+ 
+ def option(case, mesh, fam, blocks):
+@@ -255,9 +257,21 @@ def pair(case, mesh, t, blocks, producer=None, consumer=None, placement=None):
+             params = ((w, digits),)
+     low = _Pair(case, mesh, t, fams, params, choice, consumer is None, producer and producer.op)
+     plan = low.run()
+-    rep = price(case, plan, blocks.m, blocks.tab, blocks)
+     chain = low.boundary if producer is not None and producer.merge == "chain" else 0
+-    return _read(rep, plan, t, producer and producer.op, consumer and consumer.op, chain, Mesh(mesh).world)
++    read = lambda rep: _read(rep, plan, t, producer and producer.op, consumer and consumer.op, chain,  # noqa: E731
++                             Mesh(mesh).world)
++    return realizations(case, plan, blocks, read)
++
++
++def realizations(case, plan, blocks, read):
++    """read(report) of a mini plan with every move group on CE, its .nccl read with the plan's reducing groups on
++    their NCCL option (when it has any): the two realizations S1 can give its moves (cost.py, CE first)"""
++    rep = _Run(case, plan, blocks, {}).report()
++    out = read(rep)
++    flip = {k: r for unit in reducing_units(rep.groups).values() for k, r in unit.items()}
++    if flip:
++        out.nccl = read(_Run(case, plan, blocks, flip).report())
++    return out
+ 
+ 
+ def _read(rep, plan, t, producer, consumer, chain, world):
+diff --git a/proto/ir_study/ir_c/test_search.py b/proto/ir_study/ir_c/test_search.py
+index 7715d62..10a7d5c 100644
+--- a/proto/ir_study/ir_c/test_search.py
++++ b/proto/ir_study/ir_c/test_search.py
+@@ -23,6 +23,7 @@ import random
+ from collections import defaultdict
+ from dataclasses import replace
+ 
++import gurobipy as gp
+ import pytest
+ 
+ from autokernel.price.machine import load
+@@ -111,9 +112,10 @@ def milp_terms(sp, mi):
+                 compute[op, d] += mi.x[op, r].X * o.dur(d)
+     for (op, d), e in mi.sav.items():
+         saved[d] += e.getValue() / US
+-    for (t, i, j), pr in sp.pairs.items():
+-        for res, s in pr.busy.items():
+-            xfer[(t,) + res] += s * mi.y[t, i, j].X
++    for (t, i, j) in sp.pairs:
++        for weight, pr in mi.variants(t, i, j):         # the pair's CE / NCCL realization (milp.py yr)
++            for res, s in pr.busy.items():
++                xfer[(t,) + res] += s * gp.LinExpr(weight).getValue()
+     for (t, i), own in sp.own.items():
+         for res, s in own.items():
+             xfer[(t,) + res] += s * mi.sel(t, i).getValue()

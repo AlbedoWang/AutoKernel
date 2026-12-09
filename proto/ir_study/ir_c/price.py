@@ -29,7 +29,7 @@ from dataclasses import dataclass
 
 from autokernel.mesh.ir import Mesh
 from proto.ir_study.common.builders import Builder, coverage, covers, project
-from proto.ir_study.common.cost import Blocks, nbytes, price
+from proto.ir_study.common.cost import Blocks, _Run, nbytes, reducing_units
 from proto.ir_study.common.plan import Box, Compute
 from proto.ir_study.common.signature import CONTRACTING
 from proto.ir_study.ir_c.ir import TIME, Program, instantiate, relay_digit, successor
@@ -79,6 +79,8 @@ class Pair:
     after_first: dict
     tail: dict
     latest: frozenset
+    nccl: object = None         # the pair with its reducing move groups on their NCCL option (None: it has none); the
+                                # fields above are its all-CE realization (cost.py's CE-first rule; milp.MILP's yr)
 
 
 def option(case, mesh, fam, blocks):
@@ -255,9 +257,21 @@ def pair(case, mesh, t, blocks, producer=None, consumer=None, placement=None):
             params = ((w, digits),)
     low = _Pair(case, mesh, t, fams, params, choice, consumer is None, producer and producer.op)
     plan = low.run()
-    rep = price(case, plan, blocks.m, blocks.tab, blocks)
     chain = low.boundary if producer is not None and producer.merge == "chain" else 0
-    return _read(rep, plan, t, producer and producer.op, consumer and consumer.op, chain, Mesh(mesh).world)
+    read = lambda rep: _read(rep, plan, t, producer and producer.op, consumer and consumer.op, chain,  # noqa: E731
+                             Mesh(mesh).world)
+    return realizations(case, plan, blocks, read)
+
+
+def realizations(case, plan, blocks, read):
+    """read(report) of a mini plan with every move group on CE, its .nccl read with the plan's reducing groups on
+    their NCCL option (when it has any): the two realizations S1 can give its moves (cost.py, CE first)"""
+    rep = _Run(case, plan, blocks, {}).report()
+    out = read(rep)
+    flip = {k: r for unit in reducing_units(rep.groups).values() for k, r in unit.items()}
+    if flip:
+        out.nccl = read(_Run(case, plan, blocks, flip).report())
+    return out
 
 
 def _read(rep, plan, t, producer, consumer, chain, world):

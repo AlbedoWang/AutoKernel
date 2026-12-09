@@ -1,0 +1,386 @@
+date: 2026-12-09T02:07:36+00:00
+host: yuke-team
+dir: /home/kaijian/aksolve/ir-c-search/step3/base_e4a478a
+python: Python 3.11.14
+gurobipy: (13, 0, 3)
+worktree: HEAD e4a478a (prototype/ir-c-search); step3/source = HEAD + this task's uncommitted files (realization/version.txt, code.diff); step3/base_e4a478a = git archive e4a478a
+sha256:
+02cd260eb20e4210c828f87c02439131326373453403b615c4e481655e260d06  proto/ir_study/ir_c/count.py
+f00600b6331701decbd719b192f32c81cb867cfe38e380db24bbde4429346a25  proto/ir_study/ir_c/experts.py
+26177addea76c4bd6a032ee74f35077cb2b75268c91fcd74df7886bc20428c2a  proto/ir_study/ir_c/factored.py
+2a7150090364900d79f57d1c019b730d2c37070c2058109f3d378cc4c40cc92f  proto/ir_study/ir_c/ir.py
+7add9a2c08e6753973f662aaf260f5d3edeb4f9e54f40621badedbd8a9a13f85  proto/ir_study/ir_c/lower.py
+9eccd30ec621a792c031050789274deb08307e553c33d2be92b699465a10c319  proto/ir_study/ir_c/milp.py
+b1c3312e1bffa5ab250ffb08aae6832cdd8854eaf24c7600f076098ad915b12e  proto/ir_study/ir_c/price.py
+867b7983a2369472d1e89fcef52e10fe1f737d51ef2764e728a3f847e9c3c3ef  proto/ir_study/ir_c/programs.py
+42a28e4bc826af2de54ec7486d64d1aba712b176c6a31122fd56c91e1138bc24  proto/ir_study/ir_c/search.py
+840110ab0c5a46b3c1a5950ed9e9efccdef896d1d57979a99582544a7c65e910  proto/ir_study/ir_c/space.py
+5f595cbbc2620a89bf8d1ebae7a6c8febdb8a9f9922a197331f55d03d1c2ac2d  proto/ir_study/ir_c/test_egraph_v2.py
+7ead5f0fcb865ea35504ba6694d3c879680f9aebc56c955bf184869b3acc834b  proto/ir_study/ir_c/test_ir_c.py
+e03fc8254ebaeeb7aae39b1ee8079efb524c7ea29c29078d7d2063e1a9838171  proto/ir_study/ir_c/test_search.py
+acfd1baf34d9df739db70794397fedb760cc04add1b4c46e8533a63d74425dd9  proto/ir_study/common/cost.py
+afcfc9fb9afc252107fda9546370f97bb59bb572821b3639256434c33bfa13c6  proto/ir_study/common/test_cost.py
+feffece91cdf48b18b5403e03fcb1c154b6fc6e5a64190d0ef452222a4ad3263  proto/ir_study/h100_anchor/reprice.py
+9301876c6ec4134e9cc0fe8dbfd7025ee52973438f6c78661484925914a1d323  proto/ir_study/h100_anchor/plans.py
+ed25ea7c8eb6ad2b2bfdecd181829941eda44559700f219192250f3610724d1b  proto/ir_study/h100_anchor/summary.py
+33835ac4f26bc55de0bf9b14e705262c75f248c037530b9e5ab41c2076d2e8e3  autokernel/data/tables/h100/attention_decode.jsonl
+62fe7425d3a6d276c4c099c1c1812b49f26b682b7f897a4f5eb96d1f1b89d767  autokernel/data/tables/h100/copy.jsonl
+68f68c1822920cfbf46dd131bfb53b5c769895d0a420e872d336d0bb541d7c3e  autokernel/data/tables/h100/leaf_measured.jsonl
+72632fa222cd44e1ba77535434aa545ac9f75ee48ce199005d12189033c59248  autokernel/data/tables/h100/leaf_tables.jsonl
+15922def18fb61e8218edfffaabeaedb60540d1499c8f9b78aa371dddf99f8d1  autokernel/data/tables/h100/peer_ce_2d.jsonl
+7e2aa042dcf8d72bb8a8aec6390d3a641b3a46bfddc93697a1698791b90596bd  autokernel/data/machines/h100x8.json
+env: PYTHONPATH=$PWD:$HOME/aksolve/pylib_dit:$HOME/aksolve/pylib_titan:$HOME/aksolve/pylib_tf PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 AK_MACHINE=h100x8 OMP_NUM_THREADS=1 CUDA_VISIBLE_DEVICES=
+command: timeout 3000 /home/kaijian/ak_solve_env/bin/python -P -m pytest -q -p no:cacheprovider -rA proto/ir_study/common/test_cost.py
+----
+F.FFF....F..F..........                                                  [100%]
+=================================== FAILURES ===================================
+____________________ test_spmd_blocks_equal_ir0[C2-ulysses] ____________________
+
+name = 'C2', family = 'ulysses'
+machine = (Machine(name='h100x8', world=8, gpu=GPULevel(sms=132, max_ctas_sm=32, max_warps_sm=64, smem_sm=233472, regs_sm=65536,...or L2 (the HBM fit's)"}, profile_id='3e451be773e2'), <autokernel.price.leaf_tables.LeafTable object at 0x76d7ed90a010>)
+
+    @pytest.mark.parametrize("name,family", [("C2", "ulysses"), ("C2", "agkv"), ("C2", "tpsp"), ("C5", "ulysses"),
+                                             ("C5", "tpsp"), ("C5", "tpsp" + C.ABSORB), ("C5", "agkv" + C.ABSORB)])
+    def test_spmd_blocks_equal_ir0(name, family, machine):
+        """complete heads-split causal attention: IR-0's op_time but for its compute term (x0.5 pairs, full waves), which
+        S1 takes per piece (exact visible pairs, attn_waves); the memory term (the same bytes) does not bind"""
+        m, tab = machine
+        cs, prog, plan = _plan(name, FLAT, family)
+        g, blocks = cs.g, Blocks(cs, m, tab)
+        tc, hbm, sms = m.gpu.compute["tc"], m.memories["hbm"].peak, m.gpu.sms
+        fams = {f.op: f for f in prog.families}
+        checked = attention = 0
+        for task in plan.tasks:
+            if not isinstance(task, Compute):
+                continue
+            fam, op = fams[task.op], g.op_by_name(task.op)
+            assert all(d.role == "u" for d in fam.digits), fam            # SPMD on the flat mesh: one spatial digit
+            tiling = Tiling("mesh", op.name, tuple(("u", d.axis, BLOCK) for d in fam.digits))
+            mine, ir0 = blocks.compute(task.op, task.region), op_time(g, op, tiling, m, tab)
+            if not (op.kind == "attention" and op.spec.get("causal")):
+                assert mine == ir0, (task.op, task.dev)
+                checked += 1
+                continue
+            qa, ka = op.spec["query_axis"], op.spec["key_axis"]
+            if {d.axis for d in fam.digits} & {qa, ka}:
+                continue        # a query-sharded causal leaf: IR-0 prices it with its cp_ranges geometry, not shared work
+            lop = library_op(g, op)
+            if len(lop.inputs) == 3:
+                S = g.axes[qa].size
+                inst, score, value = _attention_sizes(g, lop, tiling)
+                exact = 2 * (score + value) * inst * (S * (S + 1) // 2) / (tc * attn_waves(S, inst, sms))
+                half = 2 * (score + value) * S * S * inst * 0.5 / tc                         # leaf.py:441, :452, :509
+                assert min(exact, half) > op_bytes(g, lop, tiling) / hbm
+>               assert mine == pytest.approx(ir0 - half + exact, rel=1e-12), (task.op, task.dev)
+E               AssertionError: ('attention26', 0)
+E               assert 0.0018169075515535142 == 0.00182909264...1128 ± 1.0e-12
+E                 
+E                 comparison failed
+E                 Obtained: 0.0018169075515535142
+E                 Expected: 0.0018290926455661128 ± 1.0e-12
+
+proto/ir_study/common/test_cost.py:97: AssertionError
+------------------------------ Captured log call -------------------------------
+DEBUG    torch.__trace:meta_utils.py:298 
+DEBUG    torch.__trace:meta_utils.py:537 
+DEBUG    torch.__trace:meta_utils.py:2385 
+DEBUG    torch.__trace:meta_utils.py:298 
+DEBUG    torch.__trace:meta_utils.py:537 
+DEBUG    torch.__trace:meta_utils.py:2385 
+DEBUG    torch.__trace:meta_utils.py:298 
+DEBUG    torch.__trace:meta_utils.py:537 
+DEBUG    torch.__trace:meta_utils.py:2385
+_____________________ test_spmd_blocks_equal_ir0[C2-tpsp] ______________________
+
+name = 'C2', family = 'tpsp'
+machine = (Machine(name='h100x8', world=8, gpu=GPULevel(sms=132, max_ctas_sm=32, max_warps_sm=64, smem_sm=233472, regs_sm=65536,...or L2 (the HBM fit's)"}, profile_id='3e451be773e2'), <autokernel.price.leaf_tables.LeafTable object at 0x76d7ed90a010>)
+
+    @pytest.mark.parametrize("name,family", [("C2", "ulysses"), ("C2", "agkv"), ("C2", "tpsp"), ("C5", "ulysses"),
+                                             ("C5", "tpsp"), ("C5", "tpsp" + C.ABSORB), ("C5", "agkv" + C.ABSORB)])
+    def test_spmd_blocks_equal_ir0(name, family, machine):
+        """complete heads-split causal attention: IR-0's op_time but for its compute term (x0.5 pairs, full waves), which
+        S1 takes per piece (exact visible pairs, attn_waves); the memory term (the same bytes) does not bind"""
+        m, tab = machine
+        cs, prog, plan = _plan(name, FLAT, family)
+        g, blocks = cs.g, Blocks(cs, m, tab)
+        tc, hbm, sms = m.gpu.compute["tc"], m.memories["hbm"].peak, m.gpu.sms
+        fams = {f.op: f for f in prog.families}
+        checked = attention = 0
+        for task in plan.tasks:
+            if not isinstance(task, Compute):
+                continue
+            fam, op = fams[task.op], g.op_by_name(task.op)
+            assert all(d.role == "u" for d in fam.digits), fam            # SPMD on the flat mesh: one spatial digit
+            tiling = Tiling("mesh", op.name, tuple(("u", d.axis, BLOCK) for d in fam.digits))
+            mine, ir0 = blocks.compute(task.op, task.region), op_time(g, op, tiling, m, tab)
+            if not (op.kind == "attention" and op.spec.get("causal")):
+                assert mine == ir0, (task.op, task.dev)
+                checked += 1
+                continue
+            qa, ka = op.spec["query_axis"], op.spec["key_axis"]
+            if {d.axis for d in fam.digits} & {qa, ka}:
+                continue        # a query-sharded causal leaf: IR-0 prices it with its cp_ranges geometry, not shared work
+            lop = library_op(g, op)
+            if len(lop.inputs) == 3:
+                S = g.axes[qa].size
+                inst, score, value = _attention_sizes(g, lop, tiling)
+                exact = 2 * (score + value) * inst * (S * (S + 1) // 2) / (tc * attn_waves(S, inst, sms))
+                half = 2 * (score + value) * S * S * inst * 0.5 / tc                         # leaf.py:441, :452, :509
+                assert min(exact, half) > op_bytes(g, lop, tiling) / hbm
+>               assert mine == pytest.approx(ir0 - half + exact, rel=1e-12), (task.op, task.dev)
+E               AssertionError: ('attention26', 0)
+E               assert 0.0018169075515535142 == 0.00182909264...1128 ± 1.0e-12
+E                 
+E                 comparison failed
+E                 Obtained: 0.0018169075515535142
+E                 Expected: 0.0018290926455661128 ± 1.0e-12
+
+proto/ir_study/common/test_cost.py:97: AssertionError
+____________________ test_spmd_blocks_equal_ir0[C5-ulysses] ____________________
+
+name = 'C5', family = 'ulysses'
+machine = (Machine(name='h100x8', world=8, gpu=GPULevel(sms=132, max_ctas_sm=32, max_warps_sm=64, smem_sm=233472, regs_sm=65536,...or L2 (the HBM fit's)"}, profile_id='3e451be773e2'), <autokernel.price.leaf_tables.LeafTable object at 0x76d7ed90a010>)
+
+    @pytest.mark.parametrize("name,family", [("C2", "ulysses"), ("C2", "agkv"), ("C2", "tpsp"), ("C5", "ulysses"),
+                                             ("C5", "tpsp"), ("C5", "tpsp" + C.ABSORB), ("C5", "agkv" + C.ABSORB)])
+    def test_spmd_blocks_equal_ir0(name, family, machine):
+        """complete heads-split causal attention: IR-0's op_time but for its compute term (x0.5 pairs, full waves), which
+        S1 takes per piece (exact visible pairs, attn_waves); the memory term (the same bytes) does not bind"""
+        m, tab = machine
+        cs, prog, plan = _plan(name, FLAT, family)
+        g, blocks = cs.g, Blocks(cs, m, tab)
+        tc, hbm, sms = m.gpu.compute["tc"], m.memories["hbm"].peak, m.gpu.sms
+        fams = {f.op: f for f in prog.families}
+        checked = attention = 0
+        for task in plan.tasks:
+            if not isinstance(task, Compute):
+                continue
+            fam, op = fams[task.op], g.op_by_name(task.op)
+            assert all(d.role == "u" for d in fam.digits), fam            # SPMD on the flat mesh: one spatial digit
+            tiling = Tiling("mesh", op.name, tuple(("u", d.axis, BLOCK) for d in fam.digits))
+            mine, ir0 = blocks.compute(task.op, task.region), op_time(g, op, tiling, m, tab)
+            if not (op.kind == "attention" and op.spec.get("causal")):
+                assert mine == ir0, (task.op, task.dev)
+                checked += 1
+                continue
+            qa, ka = op.spec["query_axis"], op.spec["key_axis"]
+            if {d.axis for d in fam.digits} & {qa, ka}:
+                continue        # a query-sharded causal leaf: IR-0 prices it with its cp_ranges geometry, not shared work
+            lop = library_op(g, op)
+            if len(lop.inputs) == 3:
+                S = g.axes[qa].size
+                inst, score, value = _attention_sizes(g, lop, tiling)
+                exact = 2 * (score + value) * inst * (S * (S + 1) // 2) / (tc * attn_waves(S, inst, sms))
+                half = 2 * (score + value) * S * S * inst * 0.5 / tc                         # leaf.py:441, :452, :509
+                assert min(exact, half) > op_bytes(g, lop, tiling) / hbm
+>               assert mine == pytest.approx(ir0 - half + exact, rel=1e-12), (task.op, task.dev)
+E               AssertionError: ('attention53', 0)
+E               assert 0.006250900370524136 == 0.006254845172808376 ± 1.0e-12
+E                 
+E                 comparison failed
+E                 Obtained: 0.006250900370524136
+E                 Expected: 0.006254845172808376 ± 1.0e-12
+
+proto/ir_study/common/test_cost.py:97: AssertionError
+------------------------------ Captured log call -------------------------------
+DEBUG    torch.__trace:meta_utils.py:298 
+DEBUG    torch.__trace:meta_utils.py:537 
+DEBUG    torch.__trace:meta_utils.py:2385 
+DEBUG    torch.__trace:meta_utils.py:298 
+DEBUG    torch.__trace:meta_utils.py:537 
+DEBUG    torch.__trace:meta_utils.py:2385 
+DEBUG    torch.__trace:meta_utils.py:298 
+DEBUG    torch.__trace:meta_utils.py:537 
+DEBUG    torch.__trace:meta_utils.py:2385
+_____________________ test_spmd_blocks_equal_ir0[C5-tpsp] ______________________
+
+name = 'C5', family = 'tpsp'
+machine = (Machine(name='h100x8', world=8, gpu=GPULevel(sms=132, max_ctas_sm=32, max_warps_sm=64, smem_sm=233472, regs_sm=65536,...or L2 (the HBM fit's)"}, profile_id='3e451be773e2'), <autokernel.price.leaf_tables.LeafTable object at 0x76d7ed90a010>)
+
+    @pytest.mark.parametrize("name,family", [("C2", "ulysses"), ("C2", "agkv"), ("C2", "tpsp"), ("C5", "ulysses"),
+                                             ("C5", "tpsp"), ("C5", "tpsp" + C.ABSORB), ("C5", "agkv" + C.ABSORB)])
+    def test_spmd_blocks_equal_ir0(name, family, machine):
+        """complete heads-split causal attention: IR-0's op_time but for its compute term (x0.5 pairs, full waves), which
+        S1 takes per piece (exact visible pairs, attn_waves); the memory term (the same bytes) does not bind"""
+        m, tab = machine
+        cs, prog, plan = _plan(name, FLAT, family)
+        g, blocks = cs.g, Blocks(cs, m, tab)
+        tc, hbm, sms = m.gpu.compute["tc"], m.memories["hbm"].peak, m.gpu.sms
+        fams = {f.op: f for f in prog.families}
+        checked = attention = 0
+        for task in plan.tasks:
+            if not isinstance(task, Compute):
+                continue
+            fam, op = fams[task.op], g.op_by_name(task.op)
+            assert all(d.role == "u" for d in fam.digits), fam            # SPMD on the flat mesh: one spatial digit
+            tiling = Tiling("mesh", op.name, tuple(("u", d.axis, BLOCK) for d in fam.digits))
+            mine, ir0 = blocks.compute(task.op, task.region), op_time(g, op, tiling, m, tab)
+            if not (op.kind == "attention" and op.spec.get("causal")):
+                assert mine == ir0, (task.op, task.dev)
+                checked += 1
+                continue
+            qa, ka = op.spec["query_axis"], op.spec["key_axis"]
+            if {d.axis for d in fam.digits} & {qa, ka}:
+                continue        # a query-sharded causal leaf: IR-0 prices it with its cp_ranges geometry, not shared work
+            lop = library_op(g, op)
+            if len(lop.inputs) == 3:
+                S = g.axes[qa].size
+                inst, score, value = _attention_sizes(g, lop, tiling)
+                exact = 2 * (score + value) * inst * (S * (S + 1) // 2) / (tc * attn_waves(S, inst, sms))
+                half = 2 * (score + value) * S * S * inst * 0.5 / tc                         # leaf.py:441, :452, :509
+                assert min(exact, half) > op_bytes(g, lop, tiling) / hbm
+>               assert mine == pytest.approx(ir0 - half + exact, rel=1e-12), (task.op, task.dev)
+E               AssertionError: ('attention53', 0)
+E               assert 0.006250900370524136 == 0.006254845172808376 ± 1.0e-12
+E                 
+E                 comparison failed
+E                 Obtained: 0.006250900370524136
+E                 Expected: 0.006254845172808376 ± 1.0e-12
+
+proto/ir_study/common/test_cost.py:97: AssertionError
+________________________ test_ring_steps_equal_ir0[C2] _________________________
+
+name = 'C2'
+machine = (Machine(name='h100x8', world=8, gpu=GPULevel(sms=132, max_ctas_sm=32, max_warps_sm=64, smem_sm=233472, regs_sm=65536,...or L2 (the HBM fit's)"}, profile_id='3e451be773e2'), <autokernel.price.leaf_tables.LeafTable object at 0x76d7ed90a010>)
+
+    @pytest.mark.parametrize("name", ["C2", "C5"])
+    def test_ring_steps_equal_ir0(name, machine):
+        """every ring step writing a partial: S1's step compute + its accumulate fold == IR-0's _library_compute of the
+        serial ring (serial.py:279-354).  S1 folds r times on device r (its first block is the accumulator), IR-0 r + 1
+        times (it also folds the first step into its initial state); device 0's one block is complete under the mask (S1:
+        one library call writing values).  The partial's state bytes == IR-0's state_bytes"""
+        m, tab = machine
+        cs, _, plan = _plan(name, FLAT, "ring")
+        g, blocks = cs.g, Blocks(cs, m, tab)
+        op, lop, ring, sp = _ring(cs)
+        ka = op.spec["key_axis"]
+        prog = derive_program(g, op, ring, StepReal("owner", "collective"), sp)
+        comp = _library_compute(g, op, ring, sp, prog, m, tab)
+        report = price(cs, plan, m, tab, blocks)
+        o = lop.outputs[0]
+        for dev in range(8):
+            computes = sorted((t for t in plan.tasks if isinstance(t, Compute) and t.op == op.name and t.dev == dev),
+                              key=lambda t: t.step)
+            folds = [nd.dur for nd in report.nodes if nd.kind == "merge" and nd.res == (("compute", dev),)]
+            task = computes[0]
+            fold = blocks.fold(lop, o, coverage(g, lop, o, task.region), project(g, lop, task.region, o), own=True)
+            assert len(computes) == dev + 1
+            assert (folds == [0.0]) if dev == 0 else (len(folds) == dev and set(folds) == {fold})
+            ir0 = {st.s: c for st, c in zip(prog.steps[dev], comp[dev])}
+            for task in computes:
+                s, = [s for s in range(sp.T)
+                      if tuple(map(tuple, step_x_ranges(g, sp, dev, s))) == ivs(g, task.region, ka)]
+                mine = blocks.compute(op.name, task.region)
+                if dev:
+>                   assert mine + fold == pytest.approx(ir0[s], rel=1e-12), (dev, s)
+E                   AssertionError: (1, 0)
+E                   assert 0.00040944556951237284 == 0.00031332237...3999 ± 1.0e-12
+E                     
+E                     comparison failed
+E                     Obtained: 0.00040944556951237284
+E                     Expected: 0.0003133223786983999 ± 1.0e-12
+
+proto/ir_study/common/test_cost.py:176: AssertionError
+----------------------------- Captured stdout call -----------------------------
+C2 ring device 0: S1 363.2 us (values) vs IR-0 regional step + fold 313.3 us (model)
+__________________________ test_move_groups_equal_ir0 __________________________
+
+machine = (Machine(name='h100x8', world=8, gpu=GPULevel(sms=132, max_ctas_sm=32, max_warps_sm=64, smem_sm=233472, regs_sm=65536,...or L2 (the HBM fit's)"}, profile_id='3e451be773e2'), <autokernel.price.leaf_tables.LeafTable object at 0x76d7ed90a010>)
+
+    def test_move_groups_equal_ir0(machine):
+        m, tab = machine
+        cs, _, plan = _plan("C2", FLAT, "ulysses")
+        g, R = cs.g, C.roles(cs)
+        report = price(cs, plan, m, tab)
+        att = g.op_by_name(R.attention)
+        out = cs.class_of[att.outputs[0]]
+        for t in dict.fromkeys(att.inputs):
+>           _check_transfer(g, m, _group(report, t, "all-to-all"),
+                            derive_transfer(g, t, sharded(g, t, "u", R.seq), sharded(g, t, "u", R.heads[0])))
+
+proto/ir_study/common/test_cost.py:224: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+g = <autokernel.mesh.ir.Graph object at 0x76d7edeba010>
+m = Machine(name='h100x8', world=8, gpu=GPULevel(sms=132, max_ctas_sm=32, max_warps_sm=64, smem_sm=233472, regs_sm=65536, ..., run2 2026-12-02; p = 3 is the curve's shape exponent, not fitted for L2 (the HBM fit's)"}, profile_id='3e451be773e2')
+grp = Group(tensor='E_000025_b83ee34f0e', step=15, moves=[208, 209, 210, 211, 212, 213, 214, 215, 216, 217, 218, 219, 220, 2...5, 260: 1.7511315111603053e-05, 261: 1.7511315111603053e-05, 262: 1.7511315111603053e-05, 263: 1.7511315111603053e-05})
+tr = Transfer(tensor='E_000025_b83ee34f0e', src=Layout(tensor='E_000025_b83ee34f0e', level='mesh', per_unit=(('u', State(ki...28672),)), ('q_proj_weight01', ((0, 128),))))), pattern='all_to_all', merge_dims=(), merge='', merge_axis='', embed=())
+
+    def _check_transfer(g, m, grp, tr):
+        """the copies only: copy_time's receiver merge pass (transfer.py:178-179) is S1's Merge folds"""
+        nccl, ce = lib_time(g, tr, m), copy_time(g, replace(tr, merge=""), m, "ce")
+>       assert grp.options[f"nccl:{grp.kind}"] == nccl and grp.options["ce"] == ce
+E       assert (0.00015283075835969705 == 0.00015283075835969705 and 0.00012257920578122135 == 0.0001047123086929601)
+
+proto/ir_study/common/test_cost.py:210: AssertionError
+==================================== PASSES ====================================
+_________________ test_spmd_blocks_equal_ir0[C5-tpsp[absorb]] __________________
+----------------------------- Captured stdout call -----------------------------
+C5 tpsp[absorb] N_9d65473e956e3366 dev 0: S1 20.6688 ms, IR-0 op_time 20.6680 ms (model)
+C5 tpsp[absorb] N_9d65473e956e3366 dev 1: S1 20.6688 ms, IR-0 op_time 20.6680 ms (model)
+C5 tpsp[absorb] N_9d65473e956e3366 dev 2: S1 20.6688 ms, IR-0 op_time 20.6680 ms (model)
+C5 tpsp[absorb] N_9d65473e956e3366 dev 3: S1 20.6688 ms, IR-0 op_time 20.6680 ms (model)
+C5 tpsp[absorb] N_9d65473e956e3366 dev 4: S1 20.6688 ms, IR-0 op_time 20.6680 ms (model)
+C5 tpsp[absorb] N_9d65473e956e3366 dev 5: S1 20.6688 ms, IR-0 op_time 20.6680 ms (model)
+C5 tpsp[absorb] N_9d65473e956e3366 dev 6: S1 20.6688 ms, IR-0 op_time 20.6680 ms (model)
+C5 tpsp[absorb] N_9d65473e956e3366 dev 7: S1 20.6688 ms, IR-0 op_time 20.6680 ms (model)
+________________________ test_ring_steps_equal_ir0[C5] _________________________
+----------------------------- Captured stdout call -----------------------------
+C5 ring device 0: S1 1192.7 us (values) vs IR-0 regional step + fold 1376.4 us (model)
+C5 ring: S1 fold per step 277.27 us = IR-0's (model)
+_______________ test_timeline_semantics[C2-mesh0-ulysses-knobs0] _______________
+----------------------------- Captured stdout call -----------------------------
+C2 {'u': 8} ulysses: makespan 3.032 ms (model) on device 0: compute 2.744 ms, merge 0.000 ms, nccl 0.107 ms, idle 0.181 ms, wait_comm 0.181 ms, wait_devices 0.000 ms, ce 0.245 ms, 31 launches; peak 0.24 GiB, weights 0.078 GiB
+________________ test_timeline_semantics[C2-mesh1-ring-knobs1] _________________
+----------------------------- Captured stdout call -----------------------------
+C2 {'u': 8} ring: makespan 5.017 ms (model) on device 7: compute 4.517 ms, merge 0.500 ms, nccl 0.000 ms, idle 0.000 ms, wait_comm 0.000 ms, wait_devices 0.000 ms, ce 0.407 ms, 43 launches; peak 0.30 GiB, weights 0.078 GiB
+________________ test_timeline_semantics[C2-mesh2-agkv-knobs2] _________________
+----------------------------- Captured stdout call -----------------------------
+C2 {'u': 8} agkv: makespan 4.348 ms (model) on device 7: compute 4.142 ms, merge 0.000 ms, nccl 0.000 ms, idle 0.205 ms, wait_comm 0.205 ms, wait_devices 0.000 ms, ce 0.407 ms, 29 launches; peak 0.31 GiB, weights 0.078 GiB
+_______________ test_timeline_semantics[C2-mesh3-mercury-knobs3] _______________
+----------------------------- Captured stdout call -----------------------------
+C2 {'u': 8} mercury: makespan 4.115 ms (model) on device 7: compute 1.937 ms, merge 0.000 ms, nccl 0.000 ms, idle 2.178 ms, wait_comm 0.458 ms, wait_devices 1.721 ms, ce 0.394 ms, 29 launches; peak 0.31 GiB, weights 0.078 GiB
+________________ test_timeline_semantics[C2-mesh4-tpsp-knobs4] _________________
+----------------------------- Captured stdout call -----------------------------
+C2 {'u': 8} tpsp: makespan 4.383 ms (model) on device 0: compute 2.890 ms, merge 0.000 ms, nccl 0.819 ms, idle 0.674 ms, wait_comm 0.674 ms, wait_devices 0.000 ms, ce 0.674 ms, 33 launches; peak 0.54 GiB, weights 0.010 GiB
+_________________ test_timeline_semantics[C2-mesh5-usp-knobs5] _________________
+----------------------------- Captured stdout call -----------------------------
+C2 {'a': 2, 'b': 4} usp: makespan 3.892 ms (model) on device 3: compute 3.568 ms, merge 0.214 ms, nccl 0.000 ms, idle 0.110 ms, wait_comm 0.110 ms, wait_devices 0.000 ms, ce 0.352 ms, 35 launches; peak 0.31 GiB, weights 0.078 GiB
+________________ test_timeline_semantics[C5-mesh6-tpsp-knobs6] _________________
+----------------------------- Captured stdout call -----------------------------
+C5 {'u': 8} tpsp: makespan 11.647 ms (model) on device 0: compute 10.005 ms, merge 0.000 ms, nccl 1.364 ms, idle 0.278 ms, wait_comm 0.278 ms, wait_devices 0.000 ms, ce 0.407 ms, 60 launches; peak 1.01 GiB, weights 0.068 GiB
+________________ test_timeline_semantics[C5-mesh7-ring-knobs7] _________________
+----------------------------- Captured stdout call -----------------------------
+C5 {'u': 8} ring: makespan 22.366 ms (model) on device 7: compute 20.425 ms, merge 1.941 ms, nccl 0.000 ms, idle 0.000 ms, wait_comm 0.000 ms, wait_devices 0.000 ms, ce 6.352 ms, 69 launches; peak 1.72 GiB, weights 0.349 GiB
+____________ test_timeline_semantics[C5-mesh8-agkv[absorb]-knobs8] _____________
+----------------------------- Captured stdout call -----------------------------
+C5 {'u': 8} agkv[absorb]: makespan 42.286 ms (model) on device 7: compute 42.246 ms, merge 0.000 ms, nccl 0.040 ms, idle 0.000 ms, wait_comm 0.000 ms, wait_devices 0.000 ms, ce 0.124 ms, 55 launches; peak 2.02 GiB, weights 0.349 GiB
+__________________ test_group_kernel_saves_the_fusion_savings __________________
+----------------------------- Captured stdout call -----------------------------
+C2 agkv, 9 ops in one kernel per device: makespan 4.3476 -> 4.1660 ms, savings 181.69 us (model)
+=========================== short test summary info ============================
+PASSED proto/ir_study/common/test_cost.py::test_spmd_blocks_equal_ir0[C2-agkv]
+PASSED proto/ir_study/common/test_cost.py::test_spmd_blocks_equal_ir0[C5-tpsp[absorb]]
+PASSED proto/ir_study/common/test_cost.py::test_spmd_blocks_equal_ir0[C5-agkv[absorb]]
+PASSED proto/ir_study/common/test_cost.py::test_piece_compute_plus_regional_terms[C2]
+PASSED proto/ir_study/common/test_cost.py::test_piece_compute_plus_regional_terms[C5]
+PASSED proto/ir_study/common/test_cost.py::test_ring_steps_equal_ir0[C5]
+PASSED proto/ir_study/common/test_cost.py::test_score_part_ring_fold_equals_ir0
+PASSED proto/ir_study/common/test_cost.py::test_timeline_semantics[C2-mesh0-ulysses-knobs0]
+PASSED proto/ir_study/common/test_cost.py::test_timeline_semantics[C2-mesh1-ring-knobs1]
+PASSED proto/ir_study/common/test_cost.py::test_timeline_semantics[C2-mesh2-agkv-knobs2]
+PASSED proto/ir_study/common/test_cost.py::test_timeline_semantics[C2-mesh3-mercury-knobs3]
+PASSED proto/ir_study/common/test_cost.py::test_timeline_semantics[C2-mesh4-tpsp-knobs4]
+PASSED proto/ir_study/common/test_cost.py::test_timeline_semantics[C2-mesh5-usp-knobs5]
+PASSED proto/ir_study/common/test_cost.py::test_timeline_semantics[C5-mesh6-tpsp-knobs6]
+PASSED proto/ir_study/common/test_cost.py::test_timeline_semantics[C5-mesh7-ring-knobs7]
+PASSED proto/ir_study/common/test_cost.py::test_timeline_semantics[C5-mesh8-agkv[absorb]-knobs8]
+PASSED proto/ir_study/common/test_cost.py::test_group_kernel_saves_the_fusion_savings
+FAILED proto/ir_study/common/test_cost.py::test_spmd_blocks_equal_ir0[C2-ulysses]
+FAILED proto/ir_study/common/test_cost.py::test_spmd_blocks_equal_ir0[C2-tpsp]
+FAILED proto/ir_study/common/test_cost.py::test_spmd_blocks_equal_ir0[C5-ulysses]
+FAILED proto/ir_study/common/test_cost.py::test_spmd_blocks_equal_ir0[C5-tpsp]
+FAILED proto/ir_study/common/test_cost.py::test_ring_steps_equal_ir0[C2] - As...
+FAILED proto/ir_study/common/test_cost.py::test_move_groups_equal_ir0 - asser...
+6 failed, 17 passed in 19.10s
+exit: 1

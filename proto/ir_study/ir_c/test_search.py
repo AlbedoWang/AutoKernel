@@ -23,6 +23,7 @@ import random
 from collections import defaultdict
 from dataclasses import replace
 
+import gurobipy as gp
 import pytest
 
 from autokernel.price.machine import load
@@ -111,9 +112,10 @@ def milp_terms(sp, mi):
                 compute[op, d] += mi.x[op, r].X * o.dur(d)
     for (op, d), e in mi.sav.items():
         saved[d] += e.getValue() / US
-    for (t, i, j), pr in sp.pairs.items():
-        for res, s in pr.busy.items():
-            xfer[(t,) + res] += s * mi.y[t, i, j].X
+    for (t, i, j) in sp.pairs:
+        for weight, pr in mi.variants(t, i, j):         # the pair's CE / NCCL realization (milp.py yr)
+            for res, s in pr.busy.items():
+                xfer[(t,) + res] += s * gp.LinExpr(weight).getValue()
     for (t, i), own in sp.own.items():
         for res, s in own.items():
             xfer[(t,) + res] += s * mi.sel(t, i).getValue()

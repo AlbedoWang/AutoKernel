@@ -12,6 +12,11 @@ linear rows only (big-M with a tight M per edge, no indicator); search.py re-ran
   y[t, i, j]    sum_i y = need[t, j], y <= the selection of producer class i: the transfer and folds priced once
                 (a chain producer's partial passing and folds: once per selected producer class, Space.own)
   w[t, c, i, j] the pair reader c sees (precedence): w <= y, sum_i w = c's options with need class j
+  yr[t, i, j]   binary, for a pair whose moves include a reducing group (Pair.nccl: priced with those groups on their
+                NCCL option, otherwise every group on CE, cost.py's CE-first rule): yr <= y selects the NCCL
+                realization; every pair term (busy, lags, the compute stream's NCCL time, CE) is (y - yr) x the CE
+                pair's + yr x the NCCL pair's, a reader's w split the same way (wr = w AND yr, linear rows).  S1
+                (cost.price) moves a class's reducing groups to NCCL together, so its realizations are among these
   S, F          per op: the start of its first task and the end of its last one, the same on every device (a
                 synchronized-op relaxation); F_o >= S_o + dur(o, d) on every device d (dur: the option's time on d less
                 the fusion savings there)
@@ -43,8 +48,9 @@ linear rows only (big-M with a tight M per edge, no indicator); search.py re-ran
                 for every reader c, 0 for a case output; writes / hbm.peak), a launch per consumer task for every
                 edge of a spanning forest of the fused edges (l <= f; sum of l over the edges inside a vertex set S
                 <= |S| - 1 on the 2-cores of the candidate graph: S1 saves (kernel size - 1) launches)
-  T             T >= F_o; T >= every device's compute-stream sum (options + NCCL + folds - savings) and copy-engine
-                sum (CE).  Times in microseconds (US).
+  T             T >= F_o; T >= every device's compute-stream sum (options + NCCL + folds - savings), copy-engine
+                sum (CE into it) and copy-source sum (CE pulled from it: S1's "copy_src" queue, cost.py).  Times in
+                microseconds (US).
   CE intervals  S monotone in stream order (S_b >= S_a for adjacent a, b: a's first task precedes b's on the stream);
                 per device d and ops in stream order, prefix rows F_k >= the CE seconds on d of every transfer ending
                 by F_k, and interval rows F_k - S_j >= the CE seconds on d of every transfer that starts no earlier than
@@ -110,9 +116,11 @@ class MILP:
         for d in devs:
             self.engine["compute", d] = gp.quicksum(self.busy(op, d) - self.sav[op, d] for op in ops)
             self.engine["copy", d] = gp.LinExpr()
-        for (t, i, j), pr in S.pairs.items():
-            for (eng, d), s in pr.busy.items():
-                self.engine[eng, d] += s * US * self.y[t, i, j]
+            self.engine["copy_src", d] = gp.LinExpr()
+        for (t, i, j) in S.pairs:
+            for weight, pr in self.variants(t, i, j):
+                for (eng, d), s in pr.busy.items():
+                    self.engine[eng, d] += s * US * weight
         for (t, i), own in S.own.items():
             for (eng, d), s in own.items():
                 self.engine[eng, d] += s * US * self.sel(t, i)
@@ -137,16 +145,17 @@ class MILP:
             m.addConstr(self.Sv[b] >= self.Sv[a], name=f"smono[{a},{b}]")
             stats["mono_rows"] += 1
         terms = defaultdict(list)           # (start position, end position, device) -> [(coefficient, variable)]
-        for (t, i, j), pr in S.pairs.items():
+        for (t, i, j) in S.pairs:
             users = S.need[t][j]
             if users[0][0] == CONTRACT:
                 continue
             src = S.prod[t][i][0]
             a = pos[src[1]] if src[0] == "op" else -1
             b = max(pos[u[1]] for u in users)
-            for (eng, d), sec in pr.busy.items():
-                if eng == "copy" and sec > 0:
-                    terms[a, b, d].append((sec * US, self.y[t, i, j]))
+            for weight, pr in self.variants(t, i, j):
+                for (eng, d), sec in pr.busy.items():
+                    if eng == "copy" and sec > 0:
+                        terms[a, b, d] += [(sec * US * k, v) for k, v in _lin(weight)]
         for (t, i), own in S.own.items():
             readers = [pos[c] for c in S.readers(t)]
             if not readers:
@@ -242,7 +251,7 @@ class MILP:
     # ---- need, y, w
     def _transfers(self, S):
         m = self.m
-        self.y, self.w, self.X = {}, {}, {}
+        self.y, self.w, self.X, self.yr, self.wr = {}, {}, {}, {}, {}
         for t in S.prod:
             for j, users in S.need[t].items():
                 if users[0][0] == CONTRACT:
@@ -258,6 +267,9 @@ class MILP:
                 for i, v in ys.items():
                     m.addConstr(v <= self.sel(t, i))
                     self.y[t, i, j] = v
+                    if S.pairs[t, i, j].nccl is not None:
+                        r = self.yr[t, i, j] = m.addVar(vtype=GRB.BINARY, name=f"yr[{t},{len(self.yr)}]")
+                        m.addConstr(r <= v)
                 readers = {c for _, c, _ in users}
                 for c in readers:
                     X = gp.quicksum(self.x[c, r] for _, c2, r in users if c2 == c) if c != t else 1
@@ -283,15 +295,32 @@ class MILP:
     def edge(self, t, p, c):
         """(the overlap of edge (t, p, c): a linear expression in w, the blocking lag, first-task lag and tail lag
         expressions, M_e)"""
-        S, ps = self.space, self.pairs(t, p, c)
-        lags = {(i, j): _lags(S.pairs[t, i, j], _readers(j, self.world)) for i, j in ps}
-        w = {(i, j): self.w[t, c, i, j] for i, j in ps}
+        ps = self.pairs(t, p, c)
+        lags = [(weight, _lags(pr, _readers(j, self.world))) for i, j in ps
+                for weight, pr in self.variants(t, i, j, c)]
 
         def total(n):
-            return gp.quicksum(w[k] * US * (lag[n] or 0.0) for k, lag in lags.items())
-        overlap = gp.quicksum(w[k] for k, (last, _, _) in lags.items() if last is None)
-        big = max([0.0] + [US * (v or 0.0) for lag in lags.values() for v in lag])
+            return gp.quicksum(weight * US * (lag[n] or 0.0) for weight, lag in lags)
+        overlap = gp.quicksum(weight for weight, (last, _, _) in lags if last is None)
+        big = max([0.0] + [US * (v or 0.0) for _, lag in lags for v in lag])
         return overlap, total(0), total(1), total(2), self.maxdur(p) + self.maxdur(c) + big
+
+    def variants(self, t, i, j, c=None):
+        """[(linear weight, Pair)] of pair (t, i, j) as the transfer (c None: its y) or as reader c sees it (its w):
+        the CE pair, and with yr the NCCL one (module docstring)"""
+        S = self.space
+        base = self.y[t, i, j] if c is None else self.w[t, c, i, j]
+        r = self.yr.get((t, i, j))
+        if r is None:
+            return [(base, S.pairs[t, i, j])]
+        if base is not self.y[t, i, j]:
+            if (t, c, i, j) not in self.wr:
+                v = self.wr[t, c, i, j] = self.m.addVar(ub=1, name=f"wr[{t},{c},{len(self.wr)}]")
+                self.m.addConstr(v <= base)
+                self.m.addConstr(v <= r)
+                self.m.addConstr(v >= base + r - 1)
+            r = self.wr[t, c, i, j]
+        return [(base - r, S.pairs[t, i, j]), (r, S.pairs[t, i, j].nccl)]
 
     def _precedence(self, S):
         cs, m = S.case, self.m
@@ -303,14 +332,14 @@ class MILP:
                         ps = [(i, j) for i, srcs in S.prod[t].items() if srcs[0][0] != "op"
                               for j in self.needs_of(t, c)]
                         m.addConstr(self.Sv[c] >= gp.quicksum(
-                            self.w[t, c, i, j] * US * min((S.pairs[t, i, j].after_last.get((d, d), 0.0)
-                                                           for d in _readers(j, self.world)), default=0.0)
-                            for i, j in ps))
+                            weight * US * min((pr.after_last.get((d, d), 0.0) for d in _readers(j, self.world)),
+                                              default=0.0)
+                            for i, j in ps for weight, pr in self.variants(t, i, j, c)))
                     elif c == t:
                         m.addConstr(self.T >= self.Fv[p] + gp.quicksum(
-                            self.y[t, i, j] * US * max((v for (e, _), v in S.pairs[t, i, j].after_last.items()
-                                                        if e in S.pairs[t, i, j].latest), default=0.0)
-                            for i, j in self.pairs(t, p, c)))
+                            weight * US * max((v for (e, _), v in pr.after_last.items() if e in pr.latest),
+                                              default=0.0)
+                            for i, j in self.pairs(t, p, c) for weight, pr in self.variants(t, i, j)))
                     else:
                         overlap, last, first, tail, M = self.edge(t, p, c)
                         unused = (1 - self.use[p]) + (1 - self.use[c])
@@ -325,10 +354,12 @@ class MILP:
         self.streams = {}                   # (a, b) -> the overlap binary of a pair joined by several edges
         for a, b in zip(ops, ops[1:]):
             edges = [t for t in dict.fromkeys(S.g.op_by_name(b).inputs) if (t, a, b) in self.overlaps]
-            inflow = {d: gp.quicksum(S.pairs[t, i, j].busy.get(("compute", d), 0.0) * US * self.w[t, b, i, j]
-                                     for t in edges for i, j in self.pairs(t, a, b)) for d in range(self.world)}
+            inflow = {d: gp.quicksum(pr.busy.get(("compute", d), 0.0) * US * weight for t in edges
+                                     for i, j in self.pairs(t, a, b) for weight, pr in self.variants(t, i, j, b))
+                      for d in range(self.world)}
             big = max([0.0] + [s * US for t in edges for i, j in self.pairs(t, a, b)
-                               for (eng, _), s in S.pairs[t, i, j].busy.items() if eng == "compute"])
+                               for _, pr in self.variants(t, i, j) for (eng, _), s in pr.busy.items()
+                               if eng == "compute"])
             M = max([self.edge(t, a, b)[-1] for t in edges], default=0.0) + big
             if len(edges) > 1:
                 overlap = self.streams[a, b] = m.addVar(vtype=GRB.BINARY, name=f"overlap[{a},{b}]")
