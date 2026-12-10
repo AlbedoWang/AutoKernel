@@ -1,0 +1,294 @@
+{
+ "case": "C4",
+ "size": "full",
+ "mesh": "2x4",
+ "seeds": {
+  "expert_signatures": 82,
+  "expert_seconds": 9.626743472879753,
+  "drawn": 4,
+  "expert_hits": 0,
+  "unlowerable": 0,
+  "kept": 4,
+  "seed_signatures": [
+   "3cf8ec1496",
+   "f5efa60d39",
+   "215186be23",
+   "5304227081"
+  ]
+ },
+ "runs": [
+  {
+   "trace": {
+    "case": "C4",
+    "size": "full",
+    "mesh": [
+     [
+      "a",
+      2
+     ],
+     [
+      "b",
+      4
+     ]
+    ],
+    "beam_width": 12,
+    "budget_seconds": 60.0,
+    "procs": 16,
+    "seed": 0,
+    "rounds": [
+     {
+      "round": 1,
+      "best_s1_ms": 12.039696470920365,
+      "evaluations": 200,
+      "m4_evaluations": 0,
+      "illegal_family": 0,
+      "illegal_priced": 0,
+      "seen": 84,
+      "no_target": 57,
+      "by_operator": {
+       "M3_Swap": 88,
+       "M3_Zigzag": 32,
+       "M3_Reanchor": 14,
+       "M1_TimeRoute": 66
+      },
+      "wall_s": 7.669536700937897,
+      "elapsed_s": 17.436017540981993
+     },
+     {
+      "round": 2,
+      "best_s1_ms": 10.765816293537814,
+      "evaluations": 600,
+      "m4_evaluations": 524,
+      "illegal_family": 0,
+      "illegal_priced": 0,
+      "seen": 311,
+      "no_target": 327,
+      "by_operator": {
+       "M3_Zigzag": 76,
+       "M3_Reanchor": 32,
+       "M1_TimeRoute": 217,
+       "M3_Swap": 271,
+       "M2_Propagate": 4
+      },
+      "wall_s": 34.23612392810173,
+      "elapsed_s": 51.672144723823294
+     }
+    ],
+    "init": {
+     "seeds": 4,
+     "illegal_family": 0,
+     "priced": 4,
+     "m4_evaluations": 169,
+     "best_s1_ms": 13.992072051906627,
+     "wall_s": 9.707033979007974
+    },
+    "final": {
+     "m4_evaluations": 0,
+     "wall_s": 0.002931934082880616,
+     "stop": "budget"
+    },
+    "t4": {
+     "applicable": true,
+     "ok": true,
+     "max_error": 1.2022361137425873e-16,
+     "violations": []
+    },
+    "elapsed_s": 53.18201878480613
+   },
+   "candidates": [
+    {
+     "sig": "380e167501",
+     "s1_ms": 10.765816293537814,
+     "t4": {
+      "applicable": true,
+      "ok": true,
+      "max_error": 1.2022361137425873e-16,
+      "violations": []
+     }
+    },
+    {
+     "sig": "9e67391004",
+     "s1_ms": 10.867973589677401,
+     "t4": {
+      "applicable": true,
+      "ok": true,
+      "max_error": 1.2022361137425873e-16,
+      "violations": []
+     }
+    },
+    {
+     "sig": "e0d9c969c7",
+     "s1_ms": 11.027310632092735,
+     "t4": {
+      "applicable": true,
+      "ok": true,
+      "max_error": 3.4149720598409932e-15,
+      "violations": []
+     }
+    },
+    {
+     "sig": "008628b59d",
+     "s1_ms": 11.096027489297402,
+     "t4": {
+      "applicable": true,
+      "ok": true,
+      "max_error": 1.2022361137425873e-16,
+      "violations": []
+     }
+    },
+    {
+     "sig": "404bfc45ad",
+     "s1_ms": 11.31394205251726,
+     "t4": {
+      "applicable": true,
+      "ok": true,
+      "max_error": 3.4149720598409932e-15,
+      "violations": []
+     }
+    },
+    {
+     "sig": "db65ae875d",
+     "s1_ms": 11.350235289726813,
+     "t4": {
+      "applicable": true,
+      "ok": true,
+      "max_error": 3.4149720598409932e-15,
+      "violations": []
+     }
+    },
+    {
+     "sig": "61b2ed2450",
+     "s1_ms": 11.411808012743743,
+     "t4": {
+      "applicable": true,
+      "ok": true,
+      "max_error": 3.4149720598409932e-15,
+      "violations": []
+     }
+    },
+    {
+     "sig": "5d04226480",
+     "s1_ms": 11.413077786353437,
+     "t4": {
+      "applicable": true,
+      "ok": true,
+      "max_error": 1.2022361137425873e-16,
+      "violations": []
+     }
+    },
+    {
+     "sig": "50d6ee3189",
+     "s1_ms": 11.457147842268927,
+     "t4": {
+      "applicable": true,
+      "ok": true,
+      "max_error": 3.138179884324898e-15,
+      "violations": []
+     }
+    },
+    {
+     "sig": "07ec664398",
+     "s1_ms": 11.491472976939443,
+     "t4": {
+      "applicable": true,
+      "ok": true,
+      "max_error": 1.2022361137425873e-16,
+      "violations": []
+     }
+    },
+    {
+     "sig": "bb86287da6",
+     "s1_ms": 11.55773138612676,
+     "t4": {
+      "applicable": true,
+      "ok": true,
+      "max_error": 3.4149720598409932e-15,
+      "violations": []
+     }
+    },
+    {
+     "sig": "c50838143e",
+     "s1_ms": 11.559885351450792,
+     "t4": {
+      "applicable": true,
+      "ok": true,
+      "max_error": 3.4149720598409932e-15,
+      "violations": []
+     }
+    }
+   ],
+   "result": [
+    [
+     "380e167501",
+     10.765816293537814
+    ],
+    [
+     "9e67391004",
+     10.867973589677401
+    ],
+    [
+     "e0d9c969c7",
+     11.027310632092735
+    ],
+    [
+     "008628b59d",
+     11.096027489297402
+    ],
+    [
+     "404bfc45ad",
+     11.31394205251726
+    ],
+    [
+     "db65ae875d",
+     11.350235289726813
+    ],
+    [
+     "61b2ed2450",
+     11.411808012743743
+    ],
+    [
+     "5d04226480",
+     11.413077786353437
+    ],
+    [
+     "50d6ee3189",
+     11.457147842268927
+    ],
+    [
+     "07ec664398",
+     11.491472976939443
+    ],
+    [
+     "bb86287da6",
+     11.55773138612676
+    ],
+    [
+     "c50838143e",
+     11.559885351450792
+    ]
+   ],
+   "rounds": [
+    [
+     12.039696470920365,
+     200,
+     0,
+     0
+    ],
+    [
+     10.765816293537814,
+     600,
+     0,
+     0
+    ]
+   ],
+   "returned_seed_signatures": []
+  }
+ ],
+ "deterministic": true,
+ "seed_programs": [
+  "((Family(op='attention26', digits=(Digit(axis='q_proj_weight001', n=2, role='a', shift=(), zigzag=False), Digit(axis='s', n=2, role='b', shift=(), zigzag=False), Digit(axis='q_proj_weight001', n=2, role='b', shift=(), zigzag=False)), merge='consumer', kernel='own', routes=()), Family(op='einsum10', digits=(Digit(axis='e', n=2, role='a', shift=(), zigzag=False), Digit(axis='e', n=4, role='b', shift=(), zigzag=False)), merge='consumer', kernel='own', routes=()), Family(op='einsum11', digits=(Digit(axis='e', n=2, role='a', shift=(), zigzag=False), Digit(axis='k_proj_weight00', n=2, role='b', shift=(), zigzag=False), Digit(axis='s', n=2, role='b', shift=(), zigzag=False)), merge='consumer', kernel='own', routes=()), Family(op='einsum27', digits=(Digit(axis='e', n=2, role='a', shift=(), zigzag=False), Digit(axis='k_proj_weight00', n=2, role='b', shift=(), zigzag=False), Digit(axis='q_proj_weight001', n=2, role='b', shift=(), zigzag=False)), merge='consumer', kernel='own', routes=()), Family(op='einsum38', digits=(Digit(axis='s', n=2, role='a', shift=(), zigzag=False),), merge='consumer', kernel='own', routes=()), Family(op='einsum40', digits=(Digit(axis='gate_proj_weight0', n=2, role='a', shift=(), zigzag=False), Digit(axis='s', n=2, role='b', shift=(), zigzag=False), Digit(axis='e', n=2, role='b', shift=(), zigzag=False)), merge='consumer', kernel='own', routes=()), Family(op='einsum42', digits=(Digit(axis='s', n=2, role='a', shift=(), zigzag=True), Digit(axis='e', n=4, role='b', shift=(), zigzag=False)), merge='consumer', kernel='own', routes=()), Family(op='einsum9', digits=(Digit(axis='s', n=4, role='b', shift=(), zigzag=True),), merge='consumer', kernel='own', routes=()), Family(op='elementwise28', digits=(Digit(axis='s', n=2, role='b', shift=(), zigzag=True), Digit(axis='e', n=2, role='b', shift=(), zigzag=False)), merge='consumer', kernel='own', routes=()), Family(op='elementwise43', digits=(Digit(axis='e', n=2, role='a', shift=(), zigzag=False), Digit(axis='s', n=4, role='b', shift=(), zigzag=False)), merge='consumer', kernel='own', routes=()), Family(op='grp:elementwise0', digits=(Digit(axis='s', n=2, role='a', shift=(), zigzag=False),), merge='consumer', kernel='own', routes=()), Family(op='grp:elementwise12', digits=(Digit(axis='s', n=2, role='a', shift=(), zigzag=True), Digit(axis='s', n=2, role='b', shift=(), zigzag=False), Digit(axis='k_proj_weight00', n=2, role='b', shift=(), zigzag=False)), merge='consumer', kernel='own', routes=()), Family(op='grp:elementwise19', digits=(Digit(axis='s', n=2, role='a', shift=(), zigzag=False),), merge='consumer', kernel='own', routes=()), Family(op='grp:elementwise29', digits=(Digit(axis='s', n=4, role='b', shift=(), zigzag=True),), merge='consumer', kernel='own', routes=()), Family(op='grp:elementwise39', digits=(Digit(axis='s', n=2, role='a', shift=(), zigzag=False),), merge='consumer', kernel='own', routes=())), (), (), ())",
+  "((Family(op='attention26', digits=(Digit(axis='q_proj_weight001', n=2, role='a', shift=(), zigzag=False), Digit(axis='k_proj_weight00', n=2, role='b', shift=(), zigzag=False), Digit(axis='s_k', n=2, role='b', shift=(), zigzag=True)), merge='consumer', kernel='own', routes=()), Family(op='einsum10', digits=(Digit(axis='e', n=2, role='a', shift=(), zigzag=False), Digit(axis='e', n=2, role='b', shift=(), zigzag=False), Digit(axis='s', n=2, role='b', shift=(), zigzag=True)), merge='consumer', kernel='own', routes=()), Family(op='einsum11', digits=(Digit(axis='e', n=2, role='b', shift=(), zigzag=False), Digit(axis='k_proj_weight00', n=2, role='b', shift=(), zigzag=False)), merge='consumer', kernel='own', routes=()), Family(op='einsum27', digits=(Digit(axis='k_proj_weight00', n=2, role='a', shift=(), zigzag=False), Digit(axis='s', n=2, role='b', shift=(), zigzag=False), Digit(axis='e', n=2, role='b', shift=(), zigzag=False)), merge='consumer', kernel='own', routes=()), Family(op='einsum38', digits=(Digit(axis='e', n=2, role='b', shift=(), zigzag=False), Digit(axis='s', n=2, role='b', shift=(), zigzag=False)), merge='consumer', kernel='own', routes=()), Family(op='einsum40', digits=(Digit(axis='s', n=2, role='a', shift=(), zigzag=True), Digit(axis='s', n=2, role='b', shift=(), zigzag=False), Digit(axis='e', n=2, role='b', shift=(), zigzag=False)), merge='consumer', kernel='own', routes=()), Family(op='einsum42', digits=(Digit(axis='gate_proj_weight0', n=2, role='a', shift=(), zigzag=False), Digit(axis='s', n=2, role='b', shift=(), zigzag=True), Digit(axis='gate_proj_weight0', n=2, role='b', shift=(), zigzag=False)), merge='consumer', kernel='own', routes=()), Family(op='einsum9', digits=(Digit(axis='s', n=2, role='a', shift=(), zigzag=True), Digit(axis='k_proj_weight00', n=2, role='b', shift=(), zigzag=False), Digit(axis='s', n=2, role='b', shift=(), zigzag=False)), merge='consumer', kernel='own', routes=()), Family(op='elementwise28', digits=(Digit(axis='s', n=2, role='b', shift=(), zigzag=False), Digit(axis='e', n=2, role='b', shift=(), zigzag=False)), merge='consumer', kernel='own', routes=()), Family(op='elementwise43', digits=(), merge='consumer', kernel='own', routes=()), Family(op='grp:elementwise0', digits=(Digit(axis='s', n=2, role='a', shift=(), zigzag=True),), merge='consumer', kernel='own', routes=()), Family(op='grp:elementwise12', digits=(Digit(axis='q_proj_weight001', n=2, role='a', shift=(), zigzag=False), Digit(axis='s', n=4, role='b', shift=(), zigzag=True)), merge='consumer', kernel='own', routes=()), Family(op='grp:elementwise19', digits=(Digit(axis='k_proj_weight00', n=2, role='a', shift=(), zigzag=False),), merge='consumer', kernel='own', routes=()), Family(op='grp:elementwise29', digits=(Digit(axis='s', n=4, role='b', shift=(), zigzag=False),), merge='consumer', kernel='own', routes=()), Family(op='grp:elementwise39', digits=(Digit(axis='s', n=2, role='a', shift=(), zigzag=False), Digit(axis='s', n=4, role='b', shift=(), zigzag=False)), merge='consumer', kernel='own', routes=())), (), (), ())",
+  "((Family(op='attention26', digits=(Digit(axis='s', n=2, role='a', shift=(), zigzag=True), Digit(axis='s_k', n=2, role='b', shift=(), zigzag=True), Digit(axis='s', n=2, role='b', shift=(), zigzag=False)), merge='consumer', kernel='own', routes=()), Family(op='einsum10', digits=(Digit(axis='e', n=4, role='b', shift=(), zigzag=False),), merge='consumer', kernel='own', routes=()), Family(op='einsum11', digits=(Digit(axis='k_proj_weight00', n=2, role='a', shift=(), zigzag=False), Digit(axis='e', n=4, role='b', shift=(), zigzag=False)), merge='consumer', kernel='own', routes=()), Family(op='einsum27', digits=(Digit(axis='k_proj_weight00', n=2, role='a', shift=(), zigzag=False), Digit(axis='s', n=2, role='b', shift=(), zigzag=True), Digit(axis='q_proj_weight001', n=2, role='b', shift=(), zigzag=False)), merge='consumer', kernel='own', routes=()), Family(op='einsum38', digits=(Digit(axis='s', n=2, role='a', shift=(), zigzag=True), Digit(axis='gate_proj_weight0', n=4, role='b', shift=(), zigzag=False)), merge='consumer', kernel='own', routes=()), Family(op='einsum40', digits=(Digit(axis='e', n=2, role='a', shift=(), zigzag=False), Digit(axis='s', n=4, role='b', shift=(), zigzag=False)), merge='consumer', kernel='own', routes=()), Family(op='einsum42', digits=(Digit(axis='e', n=2, role='a', shift=(), zigzag=False), Digit(axis='gate_proj_weight0', n=4, role='b', shift=(), zigzag=False)), merge='consumer', kernel='own', routes=()), Family(op='einsum9', digits=(Digit(axis='k_proj_weight00', n=2, role='a', shift=(), zigzag=False), Digit(axis='k_proj_weight00', n=4, role='b', shift=(), zigzag=False)), merge='consumer', kernel='own', routes=()), Family(op='elementwise28', digits=(Digit(axis='e', n=2, role='a', shift=(), zigzag=False), Digit(axis='e', n=2, role='b', shift=(), zigzag=False), Digit(axis='s', n=2, role='b', shift=(), zigzag=False)), merge='consumer', kernel='own', routes=()), Family(op='elementwise43', digits=(Digit(axis='e', n=4, role='b', shift=(), zigzag=False),), merge='consumer', kernel='own', routes=()), Family(op='grp:elementwise0', digits=(Digit(axis='s', n=2, role='a', shift=(), zigzag=False),), merge='consumer', kernel='own', routes=()), Family(op='grp:elementwise12', digits=(), merge='consumer', kernel='own', routes=()), Family(op='grp:elementwise19', digits=(), merge='consumer', kernel='own', routes=()), Family(op='grp:elementwise29', digits=(Digit(axis='s', n=2, role='a', shift=(), zigzag=True),), merge='consumer', kernel='own', routes=()), Family(op='grp:elementwise39', digits=(Digit(axis='gate_proj_weight0', n=4, role='b', shift=(), zigzag=False),), merge='consumer', kernel='own', routes=())), (), (), ())",
+  "((Family(op='attention26', digits=(Digit(axis='s_k', n=2, role='b', shift=(), zigzag=True), Digit(axis='q_proj_weight001', n=2, role='b', shift=(), zigzag=False)), merge='consumer', kernel='own', routes=()), Family(op='einsum10', digits=(Digit(axis='e', n=2, role='a', shift=(), zigzag=False), Digit(axis='k_proj_weight00', n=2, role='b', shift=(), zigzag=False), Digit(axis='s', n=2, role='b', shift=(), zigzag=True)), merge='consumer', kernel='own', routes=()), Family(op='einsum11', digits=(Digit(axis='s', n=2, role='a', shift=(), zigzag=False), Digit(axis='e', n=2, role='b', shift=(), zigzag=False), Digit(axis='k_proj_weight00', n=2, role='b', shift=(), zigzag=False)), merge='consumer', kernel='own', routes=()), Family(op='einsum27', digits=(Digit(axis='q_proj_weight001', n=2, role='a', shift=(), zigzag=False), Digit(axis='q_proj_weight001', n=2, role='b', shift=(), zigzag=False), Digit(axis='s', n=2, role='b', shift=(), zigzag=True)), merge='consumer', kernel='own', routes=()), Family(op='einsum38', digits=(Digit(axis='gate_proj_weight0', n=2, role='a', shift=(), zigzag=False), Digit(axis='gate_proj_weight0', n=2, role='b', shift=(), zigzag=False), Digit(axis='s', n=2, role='b', shift=(), zigzag=True)), merge='consumer', kernel='own', routes=()), Family(op='einsum40', digits=(Digit(axis='s', n=2, role='a', shift=(), zigzag=False), Digit(axis='e', n=2, role='b', shift=(), zigzag=False), Digit(axis='s', n=2, role='b', shift=(), zigzag=False)), merge='consumer', kernel='own', routes=()), Family(op='einsum42', digits=(Digit(axis='s', n=2, role='a', shift=(), zigzag=False), Digit(axis='s', n=2, role='b', shift=(), zigzag=False), Digit(axis='gate_proj_weight0', n=2, role='b', shift=(), zigzag=False)), merge='consumer', kernel='own', routes=()), Family(op='einsum9', digits=(Digit(axis='s', n=2, role='a', shift=(), zigzag=False), Digit(axis='k_proj_weight00', n=2, role='b', shift=(), zigzag=False), Digit(axis='s', n=2, role='b', shift=(), zigzag=False)), merge='consumer', kernel='own', routes=()), Family(op='elementwise28', digits=(Digit(axis='e', n=4, role='b', shift=(), zigzag=False),), merge='consumer', kernel='own', routes=()), Family(op='elementwise43', digits=(Digit(axis='s', n=2, role='a', shift=(), zigzag=False),), merge='consumer', kernel='own', routes=()), Family(op='grp:elementwise0', digits=(Digit(axis='s', n=2, role='a', shift=(), zigzag=False), Digit(axis='s', n=4, role='b', shift=(), zigzag=False)), merge='consumer', kernel='own', routes=()), Family(op='grp:elementwise12', digits=(Digit(axis='k_proj_weight00', n=2, role='a', shift=(), zigzag=False), Digit(axis='s', n=2, role='b', shift=(), zigzag=False), Digit(axis='q_proj_weight001', n=2, role='b', shift=(), zigzag=False)), merge='consumer', kernel='own', routes=()), Family(op='grp:elementwise19', digits=(Digit(axis='k_proj_weight00', n=2, role='a', shift=(), zigzag=False), Digit(axis='k_proj_weight00', n=2, role='b', shift=(), zigzag=False), Digit(axis='s', n=2, role='b', shift=(), zigzag=True)), merge='consumer', kernel='own', routes=()), Family(op='grp:elementwise29', digits=(Digit(axis='s', n=2, role='a', shift=(), zigzag=True), Digit(axis='s', n=4, role='b', shift=(), zigzag=False)), merge='consumer', kernel='own', routes=()), Family(op='grp:elementwise39', digits=(Digit(axis='gate_proj_weight0', n=2, role='a', shift=(), zigzag=False), Digit(axis='s', n=2, role='b', shift=(), zigzag=True), Digit(axis='gate_proj_weight0', n=2, role='b', shift=(), zigzag=False)), merge='consumer', kernel='own', routes=())), (), (), ())"
+ ]
+}
