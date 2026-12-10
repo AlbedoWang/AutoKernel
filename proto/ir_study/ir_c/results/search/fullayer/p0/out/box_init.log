@@ -1,0 +1,398 @@
++ unset LD_LIBRARY_PATH
++ export PATH=/home/ubuntu/.local/bin:/usr/local/cuda-13.5/bin:/usr/local/cuda-13.5/include:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin
++ PATH=/home/ubuntu/.local/bin:/usr/local/cuda-13.5/bin:/usr/local/cuda-13.5/include:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin
++ cd /home/ubuntu
++ date -u +INIT_START_%FT%TZ
+INIT_START_2026-12-10T20:02:48Z
++ command -v uv
++ curl -LsSf https://astral.sh/uv/install.sh
++ sh
+downloading uv 0.13.14 x86_64-unknown-linux-gnu
+installing to /home/ubuntu/.local/bin
+  uv
+  uvx
+everything's installed!
++ '[' -x /home/ubuntu/ak_env/bin/python ']'
++ uv venv /home/ubuntu/ak_env --python /usr/bin/python3.12
+Using CPython 3.12.3 interpreter at: /usr/bin/python3.12
+Creating virtual environment at: ak_env
+Activate with: source ak_env/bin/activate
++ uv pip install --python /home/ubuntu/ak_env/bin/python torch==2.15.0 --index-url https://download.pytorch.org/whl/cu132
+Using Python 3.12.3 environment at: ak_env
+Resolved 29 packages in 3.34s
+Downloading nvidia-cuda-cccl (3.7MiB)
+Downloading nvidia-cuda-runtime (2.2MiB)
+Downloading sympy (6.0MiB)
+Downloading setuptools (1.2MiB)
+Downloading networkx (2.0MiB)
+Downloading nvidia-nvshmem-cu13 (129.1MiB)
+Downloading cuda-bindings (6.8MiB)
+Downloading nvidia-nccl-cu13 (206.0MiB)
+Downloading torch (514.2MiB)
+Downloading nvidia-cusparselt-cu13 (162.3MiB)
+Downloading nvidia-cusolver (217.4MiB)
+Downloading nvidia-cuda-nvrtc (44.8MiB)
+Downloading nvidia-cufft (208.1MiB)
+Downloading nvidia-nvjitlink (40.5MiB)
+Downloading nvidia-cublas (386.1MiB)
+Downloading nvidia-cuda-cupti (11.4MiB)
+Downloading nvidia-cusparse (144.0MiB)
+Downloading nvidia-cufile (1.3MiB)
+ Downloaded setuptools
+ Downloaded nvidia-cuda-runtime
+Downloading nvidia-cudnn-cu13 (495.1MiB)
+Downloading triton (272.4MiB)
+ Downloaded nvidia-cufile
+ Downloaded networkx
+ Downloaded cuda-bindings
+ Downloaded sympy
+ Downloaded nvidia-cuda-cccl
+ Downloaded nvidia-cuda-cupti
+ Downloaded nvidia-cuda-nvrtc
+ Downloaded nvidia-nvjitlink
+ Downloaded nvidia-nccl-cu13
+ Downloaded triton
+ Downloaded nvidia-nvshmem-cu13
+ Downloaded torch
+ Downloaded nvidia-cusparselt-cu13
+ Downloaded nvidia-cufft
+ Downloaded nvidia-cusolver
+ Downloaded nvidia-cusparse
+ Downloaded nvidia-cublas
+ Downloaded nvidia-cudnn-cu13
+Prepared 29 packages in 12.19s
+Installed 29 packages in 452ms
+ + cuda-bindings==13.4.4
+ + cuda-pathfinder==1.8.4
+ + cuda-toolkit==13.2.2
+ + filelock==4.2.4
+ + fsspec==2026.9.0
+ + jinja2==3.1.6
+ + markupsafe==3.0.3
+ + mpmath==1.3.0
+ + networkx==3.7
+ + nvidia-cublas==13.4.1.3
+ + nvidia-cuda-cccl==13.3.4.3.1
+ + nvidia-cuda-cupti==13.2.86
+ + nvidia-cuda-nvrtc==13.2.86
+ + nvidia-cuda-runtime==13.2.86
+ + nvidia-cudnn-cu13==9.26.0.51
+ + nvidia-cufft==12.2.0.57
+ + nvidia-cufile==1.17.1.22
+ + nvidia-cusolver==12.2.0.11
+ + nvidia-cusparse==12.7.10.12
+ + nvidia-cusparselt-cu13==0.8.1
+ + nvidia-nccl-cu13==2.30.7
+ + nvidia-nvjitlink==13.4.92
+ + nvidia-nvshmem-cu13==3.7.2
+ + nvidia-nvtx==13.2.86
+ + setuptools==78.1.0
+ + sympy==1.14.0
+ + torch==2.15.0+cu132
+ + triton==3.9.0
+ + typing-extensions==4.16.0
++ uv pip install --python /home/ubuntu/ak_env/bin/python transformers==5.22.2
+Using Python 3.12.3 environment at: ak_env
+Resolved 31 packages in 244ms
+Downloading tokenizers (3.2MiB)
+Downloading pydantic-core (2.2MiB)
+Downloading pygments (1.2MiB)
+Downloading numpy (15.0MiB)
+Downloading transformers (12.4MiB)
+Downloading hf-xet (4.2MiB)
+ Downloaded pygments
+ Downloaded pydantic-core
+ Downloaded tokenizers
+ Downloaded hf-xet
+ Downloaded numpy
+ Downloaded transformers
+Prepared 28 packages in 463ms
+Installed 28 packages in 82ms
+ + annotated-doc==0.0.7
+ + annotated-types==0.8.0
+ + anyio==4.16.0
+ + click==8.5.1
+ + h11==0.16.0
+ + hf-xet==1.8.2
+ + httpcore2==2.18.1
+ + httpx2==2.18.1
+ + huggingface-hub==2.7.0
+ + idna==3.21
+ + markdown-it-py==4.3.0
+ + mdurl==0.1.2
+ + numpy==2.5.5
+ + packaging==26.4
+ + pydantic==2.14.4
+ + pydantic-core==2.50.5
+ + pygments==2.21.0
+ + pyyaml==6.0.4
+ + regex==2026.12.10
+ + rich==15.0.0
+ + safetensors==0.8.0
+ + shellingham==1.5.4
+ + tokenizers==0.23.3
+ + tqdm==4.70.1
+ + transformers==5.22.2
+ + truststore==0.10.5
+ + typer==0.29.3
+ + typing-inspection==0.4.5
++ '[' -d /home/ubuntu/flash-attention ']'
++ git clone -q https://github.com/Dao-AILab/flash-attention.git /home/ubuntu/flash-attention
++ git -C /home/ubuntu/flash-attention checkout -q c3d14b2d2a112236824c13106848dbfb73d10087
++ bash /home/ubuntu/box_setup.sh
++ unset LD_LIBRARY_PATH
++ export PATH=/home/ubuntu/.local/bin:/home/ubuntu/.local/bin:/usr/local/cuda-13.5/bin:/usr/local/cuda-13.5/include:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin
++ PATH=/home/ubuntu/.local/bin:/home/ubuntu/.local/bin:/usr/local/cuda-13.5/bin:/usr/local/cuda-13.5/include:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin
++ cd /home/ubuntu
++ command -v uv
+/home/ubuntu/.local/bin/uv
++ '[' -x /home/ubuntu/ak_env/bin/python ']'
++ PY=/home/ubuntu/ak_env/bin/python
++ TORCH_INDEX=https://download.pytorch.org/whl/cu132
++ /home/ubuntu/ak_env/bin/python -c 'import torch'
++ uv pip install --python /home/ubuntu/ak_env/bin/python numpy ninja packaging setuptools wheel psutil pytest
+Using Python 3.12.3 environment at: ak_env
+Resolved 10 packages in 86ms
+Prepared 6 packages in 119ms
+Installed 6 packages in 24ms
+ + iniconfig==2.3.1
+ + ninja==1.13.2
+ + pluggy==1.7.0
+ + psutil==7.2.2
+ + pytest==9.2.0
+ + wheel==0.48.0
++ /home/ubuntu/ak_env/bin/python -c 'import flashinfer'
++ uv pip install --python /home/ubuntu/ak_env/bin/python flashinfer-python
+Using Python 3.12.3 environment at: ak_env
+Resolved 56 packages in 750ms
+Downloading cuda-bindings (8.0MiB)
+Downloading nccl4py (3.5MiB)
+Downloading nvidia-cutlass-dsl-libs-cu13 (119.7MiB)
+Downloading nvidia-cudnn-frontend (28.8MiB)
+Downloading nvidia-cutlass-dsl-libs-core (1.9MiB)
+Downloading apache-tvm-ffi (3.4MiB)
+Downloading nvidia-cutlass-dsl-libs-cu12 (119.5MiB)
+Downloading nccl-extensions (25.7MiB)
+Downloading cuda-core (6.9MiB)
+ Downloaded nvidia-cutlass-dsl-libs-core
+ Downloaded nccl4py
+ Downloaded apache-tvm-ffi
+ Downloaded cuda-core
+ Downloaded cuda-bindings
+Downloading flashinfer-python (98.9MiB)
+ Downloaded nccl-extensions
+ Downloaded nvidia-cudnn-frontend
+ Downloaded nvidia-cutlass-dsl-libs-cu12
+ Downloaded nvidia-cutlass-dsl-libs-cu13
+ Downloaded flashinfer-python
+Prepared 22 packages in 15.05s
+Uninstalled 1 package in 1ms
+Installed 22 packages in 778ms
+ + apache-tvm-ffi==0.1.16
+ + certifi==2026.11.20
+ + charset-normalizer==3.5.3
+ - cuda-bindings==13.4.4
+ + cuda-bindings==13.5.1
+ + cuda-core==1.3.1
+ + cuda-python==13.5.1
+ + cuda-tile==1.8.1
+ + einops==0.8.2
+ + flashinfer-python==0.7.7
+ + nccl-extensions==0.3.0
+ + nccl4py==0.7.0
+ + nvidia-cudnn-frontend==1.35.0
+ + nvidia-cutlass-dsl==4.9.0
+ + nvidia-cutlass-dsl-libs-base==4.9.0
+ + nvidia-cutlass-dsl-libs-core==4.9.0
+ + nvidia-cutlass-dsl-libs-cu12==4.9.0
+ + nvidia-cutlass-dsl-libs-cu13==4.9.0
+ + nvidia-ml-py==13.620.70
+ + portalocker==4.4.2
+ + requests==2.34.2
+ + tabulate==0.10.0
+ + urllib3==2.8.0
++ '[' -d /home/ubuntu/cutlass ']'
++ git clone -q --depth 1 --branch v3.9.2 https://github.com/NVIDIA/cutlass.git /home/ubuntu/cutlass
+Note: switching to 'ad7b2f5e84fcfa124cb02b91d5bd26d238c0459e'.
+
+You are in 'detached HEAD' state. You can look around, make experimental
+changes and commit them, and you can discard any commits you make in this
+state without impacting any branches by switching back to a branch.
+
+If you want to create a new branch to retain commits you create, you may
+do so (now or later) by using -c with the switch command. Example:
+
+  git switch -c <new-branch-name>
+
+Or undo this operation with:
+
+  git switch -
+
+Turn off this advice by setting config variable advice.detachedHead to false
+
++ /home/ubuntu/ak_env/bin/python -c 'import torch, flashinfer; print('\''ENV'\'', torch.__version__, torch.version.cuda, flashinfer.__version__, torch.cuda.device_count(), torch.backends.cudnn.version())'
+/home/ubuntu/ak_env/lib/python3.12/site-packages/flashinfer/fused_moe/cute_dsl/blackwell/blockscaled_contiguous_gather_grouped_gemm_act_fusion.py:4156: DSLDeprecationWarning: cutlass.utils.LayoutEnum is deprecated; use cutlass.tensor_utils.LayoutEnum instead. It will be removed in a future release.
+  c_layout: utils.LayoutEnum,
+/home/ubuntu/ak_env/lib/python3.12/site-packages/flashinfer/fused_moe/cute_dsl/blackwell/moe_w4a16_kernel.py:2893: DSLDeprecationWarning: cutlass.utils.LayoutEnum is deprecated; use cutlass.tensor_utils.LayoutEnum instead. It will be removed in a future release.
+  c_layout: utils.LayoutEnum,
+/home/ubuntu/ak_env/lib/python3.12/site-packages/flashinfer/fused_moe/cute_dsl/hopper/utils.py:29: DSLDeprecationWarning: cutlass.utils.LayoutEnum is deprecated; use cutlass.tensor_utils.LayoutEnum instead. It will be removed in a future release.
+  a_layout: utils.LayoutEnum,
+/home/ubuntu/ak_env/lib/python3.12/site-packages/flashinfer/fused_moe/cute_dsl/hopper/utils.py:31: DSLDeprecationWarning: cutlass.utils.LayoutEnum is deprecated; use cutlass.tensor_utils.LayoutEnum instead. It will be removed in a future release.
+  b_layout: utils.LayoutEnum,
+/home/ubuntu/ak_env/lib/python3.12/site-packages/flashinfer/fused_moe/cute_dsl/hopper/utils.py:34: DSLDeprecationWarning: cutlass.utils.LayoutEnum is deprecated; use cutlass.tensor_utils.LayoutEnum instead. It will be removed in a future release.
+  c_layout: utils.LayoutEnum,
+/home/ubuntu/ak_env/lib/python3.12/site-packages/flashinfer/fused_moe/cute_dsl/hopper/contiguous_grouped_gemm_finalize_fusion.py:968: DSLDeprecationWarning: cutlass.utils.LayoutEnum is deprecated; use cutlass.tensor_utils.LayoutEnum instead. It will be removed in a future release.
+  a_layout: utils.LayoutEnum,
+/home/ubuntu/ak_env/lib/python3.12/site-packages/flashinfer/fused_moe/cute_dsl/hopper/contiguous_grouped_gemm_finalize_fusion.py:970: DSLDeprecationWarning: cutlass.utils.LayoutEnum is deprecated; use cutlass.tensor_utils.LayoutEnum instead. It will be removed in a future release.
+  b_layout: utils.LayoutEnum,
+/home/ubuntu/ak_env/lib/python3.12/site-packages/flashinfer/gemm/kernels/grouped_gemm_masked_blackwell.py:447: DSLDeprecationWarning: cutlass.utils.LayoutEnum is deprecated; use cutlass.tensor_utils.LayoutEnum instead. It will be removed in a future release.
+  epi_layout: utils.LayoutEnum,
+/home/ubuntu/ak_env/lib/python3.12/site-packages/flashinfer/gemm/kernels/grouped_gemm_masked_blackwell.py:2690: DSLDeprecationWarning: cutlass.utils.LayoutEnum is deprecated; use cutlass.tensor_utils.LayoutEnum instead. It will be removed in a future release.
+  c_layout: utils.LayoutEnum,
+/home/ubuntu/ak_env/lib/python3.12/site-packages/flashinfer/gemm/kernels/cute_dsl/low_latency_blockscaled_gemm.py:120: DSLDeprecationWarning: cutlass.utils.smem_allocator.get_smem_capacity_in_bytes is deprecated; use cutlass.memory.get_smem_capacity_in_bytes instead. It will be removed in a future release.
+  _SMEM_CAPACITY_BYTES = cutlass.utils.get_smem_capacity_in_bytes("sm_100")
+/home/ubuntu/ak_env/lib/python3.12/site-packages/flashinfer/gemm/kernels/grouped_gemm_masked_rubin.py:218: DSLDeprecationWarning: cutlass.utils.LayoutEnum is deprecated; use cutlass.tensor_utils.LayoutEnum instead. It will be removed in a future release.
+  c_layout: utils.LayoutEnum,
+/home/ubuntu/ak_env/lib/python3.12/site-packages/flashinfer/gdn_kernels/blackwell/gated_delta_net_chunked.py:95: DSLDeprecationWarning: cutlass.utils.TensorMapUpdateMode is deprecated; use cutlass.tensor_utils.TensorMapUpdateMode instead. It will be removed in a future release.
+  from cutlass.utils import TensorMapManager, TensorMapUpdateMode
+/home/ubuntu/ak_env/lib/python3.12/site-packages/flashinfer/gdn_kernels/delta_rule_dsl/collective_store_tma.py:6: DSLDeprecationWarning: cutlass.utils.tensormap_manager.TensorMapUpdateMode is deprecated; use cutlass.tensor_utils.TensorMapUpdateMode instead. It will be removed in a future release.
+  from cutlass.utils.tensormap_manager import TensorMapManager, TensorMapUpdateMode
+/home/ubuntu/ak_env/lib/python3.12/site-packages/flashinfer/gdn_kernels/delta_rule_dsl/delta_rule_sm120.py:9: DSLDeprecationWarning: cutlass.utils.tensormap_manager.TensorMapUpdateMode is deprecated; use cutlass.tensor_utils.TensorMapUpdateMode instead. It will be removed in a future release.
+  from cutlass.utils.tensormap_manager import TensorMapManager, TensorMapUpdateMode
+/home/ubuntu/ak_env/lib/python3.12/site-packages/flashinfer/gdn_kernels/blackwell/gated_delta_net_cp_prefill.py:55: DSLDeprecationWarning: cutlass.utils.TensorMapUpdateMode is deprecated; use cutlass.tensor_utils.TensorMapUpdateMode instead. It will be removed in a future release.
+  from cutlass.utils import TensorMapManager, TensorMapUpdateMode
+/home/ubuntu/ak_env/lib/python3.12/site-packages/flashinfer/cute_dsl/availability.py:136: DSLDeprecationWarning: Arch from arch.py is deprecated. Use Arch from enums.py instead.
+  from cutlass.base_dsl.arch import Arch
+ENV 2.15.0+cu132 13.2 0.7.7 8 92600
++ echo BASE_DONE
+BASE_DONE
++ /home/ubuntu/ak_env/bin/python -c 'import flash_attn_interface'
++ '[' -d /home/ubuntu/flash-attention ']'
++ cd /home/ubuntu/flash-attention/hopper
++ export CUDA_HOME=/usr/local/cuda
++ CUDA_HOME=/usr/local/cuda
++ /home/ubuntu/ak_env/bin/python -m pip --version
++ uv pip install --python /home/ubuntu/ak_env/bin/python pip
+Using Python 3.12.3 environment at: /home/ubuntu/ak_env
+Resolved 1 package in 96ms
+Downloading pip (1.9MiB)
+ Downloaded pip
+Prepared 1 package in 43ms
+Installed 1 package in 42ms
+ + pip==26.3.1
++ export PATH=/home/ubuntu/ak_env/bin:/home/ubuntu/.local/bin:/home/ubuntu/.local/bin:/usr/local/cuda-13.5/bin:/usr/local/cuda-13.5/include:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin MAX_JOBS=96
++ PATH=/home/ubuntu/ak_env/bin:/home/ubuntu/.local/bin:/home/ubuntu/.local/bin:/usr/local/cuda-13.5/bin:/usr/local/cuda-13.5/include:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin
++ MAX_JOBS=96
++ for f in BACKWARD FP16 FP8 SM80 HDIM96 HDIM192 HDIM256 HDIMDIFF192 LOCAL PAGEDKV SPLIT APPENDKV VARLEN CLUSTER
++ export FLASH_ATTENTION_DISABLE_BACKWARD=TRUE
++ FLASH_ATTENTION_DISABLE_BACKWARD=TRUE
++ for f in BACKWARD FP16 FP8 SM80 HDIM96 HDIM192 HDIM256 HDIMDIFF192 LOCAL PAGEDKV SPLIT APPENDKV VARLEN CLUSTER
++ export FLASH_ATTENTION_DISABLE_FP16=TRUE
++ FLASH_ATTENTION_DISABLE_FP16=TRUE
++ for f in BACKWARD FP16 FP8 SM80 HDIM96 HDIM192 HDIM256 HDIMDIFF192 LOCAL PAGEDKV SPLIT APPENDKV VARLEN CLUSTER
++ export FLASH_ATTENTION_DISABLE_FP8=TRUE
++ FLASH_ATTENTION_DISABLE_FP8=TRUE
++ for f in BACKWARD FP16 FP8 SM80 HDIM96 HDIM192 HDIM256 HDIMDIFF192 LOCAL PAGEDKV SPLIT APPENDKV VARLEN CLUSTER
++ export FLASH_ATTENTION_DISABLE_SM80=TRUE
++ FLASH_ATTENTION_DISABLE_SM80=TRUE
++ for f in BACKWARD FP16 FP8 SM80 HDIM96 HDIM192 HDIM256 HDIMDIFF192 LOCAL PAGEDKV SPLIT APPENDKV VARLEN CLUSTER
++ export FLASH_ATTENTION_DISABLE_HDIM96=TRUE
++ FLASH_ATTENTION_DISABLE_HDIM96=TRUE
++ for f in BACKWARD FP16 FP8 SM80 HDIM96 HDIM192 HDIM256 HDIMDIFF192 LOCAL PAGEDKV SPLIT APPENDKV VARLEN CLUSTER
++ export FLASH_ATTENTION_DISABLE_HDIM192=TRUE
++ FLASH_ATTENTION_DISABLE_HDIM192=TRUE
++ for f in BACKWARD FP16 FP8 SM80 HDIM96 HDIM192 HDIM256 HDIMDIFF192 LOCAL PAGEDKV SPLIT APPENDKV VARLEN CLUSTER
++ export FLASH_ATTENTION_DISABLE_HDIM256=TRUE
++ FLASH_ATTENTION_DISABLE_HDIM256=TRUE
++ for f in BACKWARD FP16 FP8 SM80 HDIM96 HDIM192 HDIM256 HDIMDIFF192 LOCAL PAGEDKV SPLIT APPENDKV VARLEN CLUSTER
++ export FLASH_ATTENTION_DISABLE_HDIMDIFF192=TRUE
++ FLASH_ATTENTION_DISABLE_HDIMDIFF192=TRUE
++ for f in BACKWARD FP16 FP8 SM80 HDIM96 HDIM192 HDIM256 HDIMDIFF192 LOCAL PAGEDKV SPLIT APPENDKV VARLEN CLUSTER
++ export FLASH_ATTENTION_DISABLE_LOCAL=TRUE
++ FLASH_ATTENTION_DISABLE_LOCAL=TRUE
++ for f in BACKWARD FP16 FP8 SM80 HDIM96 HDIM192 HDIM256 HDIMDIFF192 LOCAL PAGEDKV SPLIT APPENDKV VARLEN CLUSTER
++ export FLASH_ATTENTION_DISABLE_PAGEDKV=TRUE
++ FLASH_ATTENTION_DISABLE_PAGEDKV=TRUE
++ for f in BACKWARD FP16 FP8 SM80 HDIM96 HDIM192 HDIM256 HDIMDIFF192 LOCAL PAGEDKV SPLIT APPENDKV VARLEN CLUSTER
++ export FLASH_ATTENTION_DISABLE_SPLIT=TRUE
++ FLASH_ATTENTION_DISABLE_SPLIT=TRUE
++ for f in BACKWARD FP16 FP8 SM80 HDIM96 HDIM192 HDIM256 HDIMDIFF192 LOCAL PAGEDKV SPLIT APPENDKV VARLEN CLUSTER
++ export FLASH_ATTENTION_DISABLE_APPENDKV=TRUE
++ FLASH_ATTENTION_DISABLE_APPENDKV=TRUE
++ for f in BACKWARD FP16 FP8 SM80 HDIM96 HDIM192 HDIM256 HDIMDIFF192 LOCAL PAGEDKV SPLIT APPENDKV VARLEN CLUSTER
++ export FLASH_ATTENTION_DISABLE_VARLEN=TRUE
++ FLASH_ATTENTION_DISABLE_VARLEN=TRUE
++ for f in BACKWARD FP16 FP8 SM80 HDIM96 HDIM192 HDIM256 HDIMDIFF192 LOCAL PAGEDKV SPLIT APPENDKV VARLEN CLUSTER
++ export FLASH_ATTENTION_DISABLE_CLUSTER=TRUE
++ FLASH_ATTENTION_DISABLE_CLUSTER=TRUE
+++ git -C /home/ubuntu/flash-attention log -1 '--format=%H %cd'
++ echo 'FA3_COMMIT c3d14b2d2a112236824c13106848dbfb73d10087 Tue Dec 8 20:57:37 2026 -0800'
+FA3_COMMIT c3d14b2d2a112236824c13106848dbfb73d10087 Tue Dec 8 20:57:37 2026 -0800
+++ env
+++ grep FLASH_ATTENTION_DISABLE
+++ sort
+++ tr '\n' ' '
++ echo 'FA3_FLAGS FLASH_ATTENTION_DISABLE_APPENDKV=TRUE FLASH_ATTENTION_DISABLE_BACKWARD=TRUE FLASH_ATTENTION_DISABLE_CLUSTER=TRUE FLASH_ATTENTION_DISABLE_FP16=TRUE FLASH_ATTENTION_DISABLE_FP8=TRUE FLASH_ATTENTION_DISABLE_HDIM192=TRUE FLASH_ATTENTION_DISABLE_HDIM256=TRUE FLASH_ATTENTION_DISABLE_HDIM96=TRUE FLASH_ATTENTION_DISABLE_HDIMDIFF192=TRUE FLASH_ATTENTION_DISABLE_LOCAL=TRUE FLASH_ATTENTION_DISABLE_PAGEDKV=TRUE FLASH_ATTENTION_DISABLE_SM80=TRUE FLASH_ATTENTION_DISABLE_SPLIT=TRUE FLASH_ATTENTION_DISABLE_VARLEN=TRUE '
+FA3_FLAGS FLASH_ATTENTION_DISABLE_APPENDKV=TRUE FLASH_ATTENTION_DISABLE_BACKWARD=TRUE FLASH_ATTENTION_DISABLE_CLUSTER=TRUE FLASH_ATTENTION_DISABLE_FP16=TRUE FLASH_ATTENTION_DISABLE_FP8=TRUE FLASH_ATTENTION_DISABLE_HDIM192=TRUE FLASH_ATTENTION_DISABLE_HDIM256=TRUE FLASH_ATTENTION_DISABLE_HDIM96=TRUE FLASH_ATTENTION_DISABLE_HDIMDIFF192=TRUE FLASH_ATTENTION_DISABLE_LOCAL=TRUE FLASH_ATTENTION_DISABLE_PAGEDKV=TRUE FLASH_ATTENTION_DISABLE_SM80=TRUE FLASH_ATTENTION_DISABLE_SPLIT=TRUE FLASH_ATTENTION_DISABLE_VARLEN=TRUE 
+++ date +%s
++ t0=1796933059
++ date -u +FA3_BUILD_START_%FT%TZ
+FA3_BUILD_START_2026-12-10T20:04:19Z
++ /home/ubuntu/ak_env/bin/python -m pip install --no-build-isolation -v .
++ echo FA3_DONE
+FA3_DONE
+++ date +%s
++ echo 'FA3_BUILD_SECONDS 125'
+FA3_BUILD_SECONDS 125
++ cd /home/ubuntu
++ /home/ubuntu/ak_env/bin/python -c 'import flash_attn_interface; print('\''FA3 ok'\'')'
+FA3 ok
++ echo FA3_OK
+FA3_OK
++ echo SETUP_DONE
+SETUP_DONE
++ /home/ubuntu/ak_env/bin/python -c 'import torch, flashinfer, transformers; print('\''VERSIONS torch'\'', torch.__version__, '\''cuda'\'', torch.version.cuda, '\''cudnn'\'', torch.backends.cudnn.version(), '\''nccl'\'', torch.cuda.nccl.version(), '\''flashinfer'\'', flashinfer.__version__, '\''transformers'\'', transformers.__version__)'
+/home/ubuntu/ak_env/lib/python3.12/site-packages/flashinfer/fused_moe/cute_dsl/blackwell/blockscaled_contiguous_gather_grouped_gemm_act_fusion.py:4156: DSLDeprecationWarning: cutlass.utils.LayoutEnum is deprecated; use cutlass.tensor_utils.LayoutEnum instead. It will be removed in a future release.
+  c_layout: utils.LayoutEnum,
+/home/ubuntu/ak_env/lib/python3.12/site-packages/flashinfer/fused_moe/cute_dsl/blackwell/moe_w4a16_kernel.py:2893: DSLDeprecationWarning: cutlass.utils.LayoutEnum is deprecated; use cutlass.tensor_utils.LayoutEnum instead. It will be removed in a future release.
+  c_layout: utils.LayoutEnum,
+/home/ubuntu/ak_env/lib/python3.12/site-packages/flashinfer/fused_moe/cute_dsl/hopper/utils.py:29: DSLDeprecationWarning: cutlass.utils.LayoutEnum is deprecated; use cutlass.tensor_utils.LayoutEnum instead. It will be removed in a future release.
+  a_layout: utils.LayoutEnum,
+/home/ubuntu/ak_env/lib/python3.12/site-packages/flashinfer/fused_moe/cute_dsl/hopper/utils.py:31: DSLDeprecationWarning: cutlass.utils.LayoutEnum is deprecated; use cutlass.tensor_utils.LayoutEnum instead. It will be removed in a future release.
+  b_layout: utils.LayoutEnum,
+/home/ubuntu/ak_env/lib/python3.12/site-packages/flashinfer/fused_moe/cute_dsl/hopper/utils.py:34: DSLDeprecationWarning: cutlass.utils.LayoutEnum is deprecated; use cutlass.tensor_utils.LayoutEnum instead. It will be removed in a future release.
+  c_layout: utils.LayoutEnum,
+/home/ubuntu/ak_env/lib/python3.12/site-packages/flashinfer/fused_moe/cute_dsl/hopper/contiguous_grouped_gemm_finalize_fusion.py:968: DSLDeprecationWarning: cutlass.utils.LayoutEnum is deprecated; use cutlass.tensor_utils.LayoutEnum instead. It will be removed in a future release.
+  a_layout: utils.LayoutEnum,
+/home/ubuntu/ak_env/lib/python3.12/site-packages/flashinfer/fused_moe/cute_dsl/hopper/contiguous_grouped_gemm_finalize_fusion.py:970: DSLDeprecationWarning: cutlass.utils.LayoutEnum is deprecated; use cutlass.tensor_utils.LayoutEnum instead. It will be removed in a future release.
+  b_layout: utils.LayoutEnum,
+/home/ubuntu/ak_env/lib/python3.12/site-packages/flashinfer/gemm/kernels/grouped_gemm_masked_blackwell.py:447: DSLDeprecationWarning: cutlass.utils.LayoutEnum is deprecated; use cutlass.tensor_utils.LayoutEnum instead. It will be removed in a future release.
+  epi_layout: utils.LayoutEnum,
+/home/ubuntu/ak_env/lib/python3.12/site-packages/flashinfer/gemm/kernels/grouped_gemm_masked_blackwell.py:2690: DSLDeprecationWarning: cutlass.utils.LayoutEnum is deprecated; use cutlass.tensor_utils.LayoutEnum instead. It will be removed in a future release.
+  c_layout: utils.LayoutEnum,
+/home/ubuntu/ak_env/lib/python3.12/site-packages/flashinfer/gemm/kernels/cute_dsl/low_latency_blockscaled_gemm.py:120: DSLDeprecationWarning: cutlass.utils.smem_allocator.get_smem_capacity_in_bytes is deprecated; use cutlass.memory.get_smem_capacity_in_bytes instead. It will be removed in a future release.
+  _SMEM_CAPACITY_BYTES = cutlass.utils.get_smem_capacity_in_bytes("sm_100")
+/home/ubuntu/ak_env/lib/python3.12/site-packages/flashinfer/gemm/kernels/grouped_gemm_masked_rubin.py:218: DSLDeprecationWarning: cutlass.utils.LayoutEnum is deprecated; use cutlass.tensor_utils.LayoutEnum instead. It will be removed in a future release.
+  c_layout: utils.LayoutEnum,
+/home/ubuntu/ak_env/lib/python3.12/site-packages/flashinfer/gdn_kernels/blackwell/gated_delta_net_chunked.py:95: DSLDeprecationWarning: cutlass.utils.TensorMapUpdateMode is deprecated; use cutlass.tensor_utils.TensorMapUpdateMode instead. It will be removed in a future release.
+  from cutlass.utils import TensorMapManager, TensorMapUpdateMode
+/home/ubuntu/ak_env/lib/python3.12/site-packages/flashinfer/gdn_kernels/delta_rule_dsl/collective_store_tma.py:6: DSLDeprecationWarning: cutlass.utils.tensormap_manager.TensorMapUpdateMode is deprecated; use cutlass.tensor_utils.TensorMapUpdateMode instead. It will be removed in a future release.
+  from cutlass.utils.tensormap_manager import TensorMapManager, TensorMapUpdateMode
+/home/ubuntu/ak_env/lib/python3.12/site-packages/flashinfer/gdn_kernels/delta_rule_dsl/delta_rule_sm120.py:9: DSLDeprecationWarning: cutlass.utils.tensormap_manager.TensorMapUpdateMode is deprecated; use cutlass.tensor_utils.TensorMapUpdateMode instead. It will be removed in a future release.
+  from cutlass.utils.tensormap_manager import TensorMapManager, TensorMapUpdateMode
+/home/ubuntu/ak_env/lib/python3.12/site-packages/flashinfer/gdn_kernels/blackwell/gated_delta_net_cp_prefill.py:55: DSLDeprecationWarning: cutlass.utils.TensorMapUpdateMode is deprecated; use cutlass.tensor_utils.TensorMapUpdateMode instead. It will be removed in a future release.
+  from cutlass.utils import TensorMapManager, TensorMapUpdateMode
+/home/ubuntu/ak_env/lib/python3.12/site-packages/flashinfer/cute_dsl/availability.py:136: DSLDeprecationWarning: Arch from arch.py is deprecated. Use Arch from enums.py instead.
+  from cutlass.base_dsl.arch import Arch
+VERSIONS torch 2.15.0+cu132 cuda 13.2 cudnn 92600 nccl (2, 30, 7) flashinfer 0.7.7 transformers 5.22.2
++ nvidia-smi --query-gpu=index,name,driver_version,clocks.max.sm --format=csv,noheader
+0, NVIDIA H100 80GB HBM3, 620.70.10, 1980 MHz
+1, NVIDIA H100 80GB HBM3, 620.70.10, 1980 MHz
+2, NVIDIA H100 80GB HBM3, 620.70.10, 1980 MHz
+3, NVIDIA H100 80GB HBM3, 620.70.10, 1980 MHz
+4, NVIDIA H100 80GB HBM3, 620.70.10, 1980 MHz
+5, NVIDIA H100 80GB HBM3, 620.70.10, 1980 MHz
+6, NVIDIA H100 80GB HBM3, 620.70.10, 1980 MHz
+7, NVIDIA H100 80GB HBM3, 620.70.10, 1980 MHz
++ date -u +INIT_END_%FT%TZ
+INIT_END_2026-12-10T20:06:32Z

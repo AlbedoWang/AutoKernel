@@ -1,0 +1,68 @@
+diff --git a/proto/ir_study/common/cost.py b/proto/ir_study/common/cost.py
+index 3b5bf4f..136abe8 100644
+--- a/proto/ir_study/common/cost.py
++++ b/proto/ir_study/common/cost.py
+@@ -68,7 +68,9 @@ Timeline
+   copies, into the receiver) and a copy source ("copy_src": the CE copies pulled from it, which concurrent receivers
+   share); one CE node per move, on its receiver's copy engine and its source's copy source; each resource in order of
+   (step, plan list position) and, inside a CE move group, staggered by source: receiver r pulls from r+1, r+2, ...
+-  (mod W), as the H100 harness issues them; a task starts when its resources are free
++  (mod W), as the H100 harness issues them -- a CE node in need order first: its key is prefixed by the earliest step
++  of a task reading the piece it delivers (_Run.need_order), so a weight gather, which the lowering emits at step 0, is
++  issued by its first reader's step, not ahead of every activation copy; a task starts when its resources are free
+   and the tasks that made its inputs present have finished (dependences = the creators of the pieces a task reads,
+   replayed with the step semantics of common/plan.py); an NCCL collective starts when every member is ready.  The
+   critical device's idle compute stream is split along the chain of predecessors that ended each gap (each finishing
+@@ -526,7 +528,7 @@ class Node:
+     name: str
+     kind: str                         # compute | merge | nccl | ce
+     res: tuple                        # (("compute" | "copy", device), ...)
+-    order: tuple                      # (step, plan list position)
++    order: tuple                      # (step, plan list position); a CE node: (need step,) + that (_Run.need_order)
+     tasks: list                       # plan task indices
+     deps: set = field(default_factory=set)
+     dur: float = 0.0
+@@ -548,6 +550,7 @@ class _Piece:
+     reduced: bool = False             # delivered by an NCCL reduction (its fold is done)
+     readers: set = field(default_factory=set)
+     folded: list = field(default_factory=list)
++    first: float = math.inf           # the earliest step of a task reading it (_Run.read)
+ 
+ 
+ @dataclass
+@@ -581,6 +584,7 @@ class _Run:
+         self.groups = self.transfers()
+         self.replay()
+         self.durations()
++        self.need_order()
+         schedule(self.nodes)
+ 
+     def producer(self, t):
+@@ -669,6 +673,19 @@ class _Run:
+             if p.tensor in self.plan.outputs and p.cov is None:
+                 p.last = end
+ 
++    def need_order(self):
++        """every CE node's Node.order prefixed by its need: the earliest step of a task -- compute, merge or move on the
++        receiver -- that reads the piece it delivers (the plan's dependence data as the replay reads it: _Run.read
++        records the step per piece); a piece no task reads: the plan's last step + 1.  The original key breaks ties"""
++        end = max((t.step for t in self.tasks), default=0) + 1
++        need = {}
++        for _, p in self.pieces:
++            if p.node is not None and self.nodes[p.node].kind == "ce":
++                need[p.node] = min(need.get(p.node, end), p.first)
++        for k, nd in enumerate(self.nodes):
++            if nd.kind == "ce":
++                nd.order = (need.get(k, end),) + nd.order
++
+     def keep(self, dev, p):
+         self.held[(dev, p.tensor)].append(p)
+         self.pieces.append((dev, p))
+@@ -679,6 +696,7 @@ class _Run:
+         node = self.node_of[i]
+         for p in pieces:
+             p.last = max(p.last, self.tasks[i].step)
++            p.first = min(p.first, self.tasks[i].step)
+             p.readers.add(node)
+             if p.node is not None and p.node != node:
+                 self.nodes[node].deps.add(p.node)
