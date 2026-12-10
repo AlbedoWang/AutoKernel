@@ -1,0 +1,14 @@
+date: 2026-12-10T04:49:32Z
+git rev-parse HEAD: 9dd1e48095b87bb013d42434cd57af55106ebe59
+branch: prototype/ir-c-search
+git status --short:
+ M proto/ir_study/ir_c/price.py
+ M proto/ir_study/ir_c/space.py
+?? proto/ir_study/ir_c/coarsen.py
+?? proto/ir_study/ir_c/lns.py
+?? proto/ir_study/ir_c/results/search/fullayer/m3_prep/
+?? proto/ir_study/ir_c/spatial.py
+git diff --stat HEAD (tracked files):
+ proto/ir_study/ir_c/price.py | 14 ++++++++-----
+ proto/ir_study/ir_c/space.py | 49 ++++++++++++++++++++++++++++++++++++++------
+ 2 files changed, 52 insertions(+), 11 deletions(-)

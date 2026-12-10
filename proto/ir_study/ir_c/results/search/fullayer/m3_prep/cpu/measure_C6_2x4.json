@@ -1,0 +1,5455 @@
+{
+ "case": "C6",
+ "mesh": "2x4",
+ "processes": 16,
+ "seed": 0,
+ "m0b": "/home/kaijian/aksolve/ir-c-search-m3/source/proto/ir_study/ir_c/results/search/fullayer/m3_prep/../m0b_baseline/2_baseline/b_baseline_C6_2x4.json",
+ "setup": {
+  "case_tables_blocks_s": 11.15830144006759,
+  "experts_fused_s": 13.814133581938222
+ },
+ "programs": [
+  {
+   "kind": "expert",
+   "label": "tpsp|sp",
+   "s1_ms": 18.93436480836163,
+   "signature": "98928a3b64",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.11717042489908636,
+    "price": 0.1848309689667076,
+    "signature": 0.03536881017498672,
+    "blame": 0.0012927018105983734
+   },
+   "m0b_ms": 18.93436480836163,
+   "waits": {
+    "wait_comm": 0.0003918102576881882,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "expert",
+   "label": "tpsp|tpsp",
+   "s1_ms": 21.261282403886838,
+   "signature": "dfac2c4caa",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.11520137591287494,
+    "price": 0.26127920602448285,
+    "signature": 0.030715564033016562,
+    "blame": 0.000797211891040206
+   },
+   "m0b_ms": 21.261282403886838,
+   "waits": {
+    "wait_comm": 0.0015396047887484645,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "expert",
+   "label": "tpsp|asynctp",
+   "s1_ms": 20.227434977872562,
+   "signature": "a9d540a64d",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.14444953901693225,
+    "price": 0.34100528596900403,
+    "signature": 0.31449401401914656,
+    "blame": 0.0015069448854774237
+   },
+   "m0b_ms": 20.227434977872562,
+   "waits": {
+    "wait_comm": 0.0012199307920061843,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "expert",
+   "label": "tpsp|domino",
+   "s1_ms": 36.60832413836919,
+   "signature": "3022251db6",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.13121069595217705,
+    "price": 0.1928072099108249,
+    "signature": 0.03811673610471189,
+    "blame": 0.001492816023528576
+   },
+   "m0b_ms": 36.60832413836919,
+   "waits": {
+    "wait_comm": 0.014710510102237602,
+    "wait_devices": 0.0028006119741924816,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     -1.734723475976807e-18,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "expert",
+   "label": "ulysses|sp",
+   "s1_ms": 19.21229084261386,
+   "signature": "80168f41f1",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.11875241296365857,
+    "price": 0.10670721507631242,
+    "signature": 0.04144556890241802,
+    "blame": 0.0014918141532689333
+   },
+   "m0b_ms": 19.21229084261386,
+   "waits": {
+    "wait_comm": 0.0019914378901434854,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     4.336808689942018e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "expert",
+   "label": "ulysses|tpsp",
+   "s1_ms": 21.539208438139067,
+   "signature": "634566d40d",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.11929446505382657,
+    "price": 0.19712306489236653,
+    "signature": 0.04048084607347846,
+    "blame": 0.001419886015355587
+   },
+   "m0b_ms": 21.539208438139067,
+   "waits": {
+    "wait_comm": 0.0031392324212037616,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     -4.336808689942018e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "expert",
+   "label": "ulysses|asynctp",
+   "s1_ms": 20.505361012124794,
+   "signature": "e4b70a073c",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.1476331918966025,
+    "price": 0.22397765703499317,
+    "signature": 0.046663929941132665,
+    "blame": 0.0015850621275603771
+   },
+   "m0b_ms": 20.505361012124794,
+   "waits": {
+    "wait_comm": 0.0028195584244614814,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     -4.336808689942018e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "expert",
+   "label": "ulysses|domino",
+   "s1_ms": 36.886250172621416,
+   "signature": "a5eb86090b",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.13541435706429183,
+    "price": 0.11322592897340655,
+    "signature": 0.04446783987805247,
+    "blame": 0.0016871129628270864
+   },
+   "m0b_ms": 36.886250172621416,
+   "waits": {
+    "wait_comm": 0.0163101377346929,
+    "wait_devices": 0.0028006119741924816,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     3.469446951953614e-18,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "expert",
+   "label": "agkv|sp",
+   "s1_ms": 31.125034141427534,
+   "signature": "6edc0b8b6b",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.10492048598825932,
+    "price": 0.09758667694404721,
+    "signature": 0.03484263992868364,
+    "blame": 0.0012458271812647581
+   },
+   "m0b_ms": 31.125034141427534,
+   "waits": {
+    "wait_comm": 0.0065533395994457865,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     -1.734723475976807e-18,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "expert",
+   "label": "agkv|tpsp",
+   "s1_ms": 33.45195173695274,
+   "signature": "d49f1d266d",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.10352520411834121,
+    "price": 0.17292094696313143,
+    "signature": 0.03335917694494128,
+    "blame": 0.0010752929374575615
+   },
+   "m0b_ms": 33.45195173695274,
+   "waits": {
+    "wait_comm": 0.004839809108245968,
+    "wait_devices": 0.01812543581660049,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     8.673617379884035e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "expert",
+   "label": "agkv|asynctp",
+   "s1_ms": 32.41810431093846,
+   "signature": "73dacc7ae9",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.1314773519989103,
+    "price": 0.20184827991761267,
+    "signature": 0.038689841981977224,
+    "blame": 0.001327709062024951
+   },
+   "m0b_ms": 32.41810431093846,
+   "waits": {
+    "wait_comm": 0.004520135111503679,
+    "wait_devices": 0.01812543581660049,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     8.673617379884035e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "expert",
+   "label": "agkv|domino",
+   "s1_ms": 47.620587740489206,
+   "signature": "985d9b994f",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.12169355293735862,
+    "price": 0.10467431996949017,
+    "signature": 0.03676049807108939,
+    "blame": 0.0015098389703780413
+   },
+   "m0b_ms": 47.620587740489206,
+   "waits": {
+    "wait_comm": 0.02109527102461706,
+    "wait_devices": 0.014379518514477146,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "expert",
+   "label": "ring|sp",
+   "s1_ms": 27.382536514968837,
+   "signature": "64976a7648",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.07125919591635466,
+    "price": 0.0781855380628258,
+    "signature": 0.021644623018801212,
+    "blame": 0.0005631810054183006
+   },
+   "m0b_ms": 27.382536514968837,
+   "waits": {
+    "wait_comm": 0.00020145468451115303,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "expert",
+   "label": "ring|tpsp",
+   "s1_ms": 29.709454110494043,
+   "signature": "d5867ee74b",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.07209368888288736,
+    "price": 0.1314283141400665,
+    "signature": 0.021259414963424206,
+    "blame": 0.0005741368513554335
+   },
+   "m0b_ms": 29.709454110494043,
+   "waits": {
+    "wait_comm": 0.004700863333346378,
+    "wait_devices": 0.014521883965041386,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     8.673617379884035e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "expert",
+   "label": "ring|asynctp",
+   "s1_ms": 28.67560668447976,
+   "signature": "2015abb09c",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.08791226800531149,
+    "price": 0.14745356584899127,
+    "signature": 0.02456058911047876,
+    "blame": 0.0007122959941625595
+   },
+   "m0b_ms": 28.67560668447976,
+   "waits": {
+    "wait_comm": 0.0043811893366040855,
+    "wait_devices": 0.014521883965041386,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     8.673617379884035e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "expert",
+   "label": "ring|domino",
+   "s1_ms": 43.878090114030506,
+   "signature": "d4497aa78e",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.08082416490651667,
+    "price": 0.08220593817532063,
+    "signature": 0.0230252540204674,
+    "blame": 0.0007400438189506531
+   },
+   "m0b_ms": 43.878090114030506,
+   "waits": {
+    "wait_comm": 0.01474338610968243,
+    "wait_devices": 0.01679930829453479,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     -1.734723475976807e-18,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "expert",
+   "label": "aglatent|sp",
+   "s1_ms": 28.823060796696176,
+   "signature": "69ad3988c1",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.06277001113630831,
+    "price": 0.047172597842291,
+    "signature": 0.018621900118887424,
+    "blame": 0.0005017479415982962
+   },
+   "m0b_ms": 28.823060796696176,
+   "waits": {
+    "wait_comm": 0.00034115079792466506,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "expert",
+   "label": "aglatent|tpsp",
+   "s1_ms": 31.149978392221378,
+   "signature": "caa9dde9e1",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.06188586982898414,
+    "price": 0.09115621400997043,
+    "signature": 0.2880313179921359,
+    "blame": 0.0007566481363028288
+   },
+   "m0b_ms": 31.149978392221378,
+   "waits": {
+    "wait_comm": 0.0014889453289849413,
+    "wait_devices": 0.015264110794340402,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     2.168404344971009e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "expert",
+   "label": "aglatent|asynctp",
+   "s1_ms": 30.1161309662071,
+   "signature": "ff1f35e48d",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.07916141604073346,
+    "price": 0.3615200500935316,
+    "signature": 0.022399606881663203,
+    "blame": 0.0008660771418362856
+   },
+   "m0b_ms": 30.1161309662071,
+   "waits": {
+    "wait_comm": 0.001169271332242649,
+    "wait_devices": 0.015264110794340402,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     2.168404344971009e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "expert",
+   "label": "aglatent|domino",
+   "s1_ms": 45.31861439575784,
+   "signature": "994a293f07",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.12253455608151853,
+    "price": 0.06826419103890657,
+    "signature": 0.020723371068015695,
+    "blame": 0.0006775879301130772
+   },
+   "m0b_ms": 45.31861439575784,
+   "waits": {
+    "wait_comm": 0.01488308222309594,
+    "wait_devices": 0.014379518514477146,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     -1.734723475976807e-18,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "expert",
+   "label": "tpsp[absorb]|sp",
+   "s1_ms": 37.56376494454101,
+   "signature": "52abaa2c35",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.06538335396908224,
+    "price": 0.3727868900168687,
+    "signature": 0.020331442821770906,
+    "blame": 0.000603748019784689
+   },
+   "m0b_ms": 37.56376494454101,
+   "waits": {
+    "wait_comm": 0.00038266306068005526,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "expert",
+   "label": "tpsp[absorb]|tpsp",
+   "s1_ms": 39.89068254006623,
+   "signature": "1b7b26b77f",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.1125104590319097,
+    "price": 0.5419900219421834,
+    "signature": 0.019478715024888515,
+    "blame": 0.0005421231035143137
+   },
+   "m0b_ms": 39.89068254006623,
+   "waits": {
+    "wait_comm": 0.0015304575917403558,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "expert",
+   "label": "tpsp[absorb]|asynctp",
+   "s1_ms": 38.85683511405193,
+   "signature": "b614379b05",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.14118621707893908,
+    "price": 0.5985337318852544,
+    "signature": 0.022799434140324593,
+    "blame": 0.0007889119442552328
+   },
+   "m0b_ms": 38.85683511405193,
+   "waits": {
+    "wait_comm": 0.0012107835949980426,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "expert",
+   "label": "tpsp[absorb]|domino",
+   "s1_ms": 55.237724274548604,
+   "signature": "55e4d284c6",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.11658277898095548,
+    "price": 0.10364053281955421,
+    "signature": 0.2889647271949798,
+    "blame": 0.001958804903551936
+   },
+   "m0b_ms": 55.237724274548604,
+   "waits": {
+    "wait_comm": 0.01470136290522949,
+    "wait_devices": 0.002800611974192478,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     -1.734723475976807e-18,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "expert",
+   "label": "agkv[absorb]|sp",
+   "s1_ms": 62.2657579034102,
+   "signature": "9f786de4f3",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.06064965599216521,
+    "price": 0.3205616590566933,
+    "signature": 0.018558823969215155,
+    "blame": 0.0004904719535261393
+   },
+   "m0b_ms": 62.2657579034102,
+   "waits": {
+    "wait_comm": 0.00028614757313964837,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "expert",
+   "label": "agkv[absorb]|tpsp",
+   "s1_ms": 64.5926754989354,
+   "signature": "840574602b",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.09645891119726002,
+    "price": 0.337982322787866,
+    "signature": 0.017944131046533585,
+    "blame": 0.0005248989909887314
+   },
+   "m0b_ms": 64.5926754989354,
+   "waits": {
+    "wait_comm": 0.001433942104199949,
+    "wait_devices": 0.05069855774585179,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     -2.168404344971009e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "expert",
+   "label": "agkv[absorb]|asynctp",
+   "s1_ms": 63.55882807292111,
+   "signature": "f956474542",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.13269541086629033,
+    "price": 0.4794055640231818,
+    "signature": 0.021158186020329595,
+    "blame": 0.0007665809243917465
+   },
+   "m0b_ms": 63.55882807292111,
+   "waits": {
+    "wait_comm": 0.0011142681074576288,
+    "wait_devices": 0.05069855774585179,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     -2.168404344971009e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "expert",
+   "label": "agkv[absorb]|domino",
+   "s1_ms": 78.7613115024719,
+   "signature": "9a0fc92cfa",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.12015490513294935,
+    "price": 0.09883047081530094,
+    "signature": 0.3516638921573758,
+    "blame": 0.000965803861618042
+   },
+   "m0b_ms": 78.7613115024719,
+   "waits": {
+    "wait_comm": 0.01482807899831095,
+    "wait_devices": 0.044854172410496204,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "expert",
+   "label": "ring[absorb]|sp",
+   "s1_ms": 76.38470015289153,
+   "signature": "bdd56594b8",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.08601074200123549,
+    "price": 0.06559864990413189,
+    "signature": 0.30515763792209327,
+    "blame": 0.0010012420825660229
+   },
+   "m0b_ms": 76.38470015289153,
+   "waits": {
+    "wait_comm": 0.00028614757313964837,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "expert",
+   "label": "ring[absorb]|tpsp",
+   "s1_ms": 78.71161774841676,
+   "signature": "d8cbb17764",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.11948101106099784,
+    "price": 0.43719314597547054,
+    "signature": 0.021289414959028363,
+    "blame": 0.000534603139385581
+   },
+   "m0b_ms": 78.71161774841676,
+   "waits": {
+    "wait_comm": 0.001433942104199949,
+    "wait_devices": 0.06481749999533312,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     -2.168404344971009e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "expert",
+   "label": "ring[absorb]|asynctp",
+   "s1_ms": 77.67777032240245,
+   "signature": "f3b5a658db",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.09024946112185717,
+    "price": 0.4120607429649681,
+    "signature": 0.024057419039309025,
+    "blame": 0.0006243158131837845
+   },
+   "m0b_ms": 77.67777032240245,
+   "waits": {
+    "wait_comm": 0.0011142681074576288,
+    "wait_devices": 0.06481749999533312,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     -2.168404344971009e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "expert",
+   "label": "ring[absorb]|domino",
+   "s1_ms": 92.88025375195323,
+   "signature": "687aa56ca7",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.13611444598063827,
+    "price": 0.3952036420814693,
+    "signature": 0.023922292981296778,
+    "blame": 0.0007086019031703472
+   },
+   "m0b_ms": 92.88025375195323,
+   "waits": {
+    "wait_comm": 0.01482807899831095,
+    "wait_devices": 0.0569568318014817,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "expert",
+   "label": "mercury",
+   "s1_ms": 23.961190964287557,
+   "signature": "0421aad3ea",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.31985372910276055,
+    "price": 0.05662149586714804,
+    "signature": 0.02290187613107264,
+    "blame": 0.0005731249693781137
+   },
+   "m0b_ms": 23.961190964287557,
+   "waits": {
+    "wait_comm": 0.002798232884249614,
+    "wait_devices": 0.008434839969863599,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     4.336808689942018e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "expert",
+   "label": "mercury[absorb]",
+   "s1_ms": 55.63735544014374,
+   "signature": "7b605dc931",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.07304343092255294,
+    "price": 0.05680168396793306,
+    "signature": 0.023156743962317705,
+    "blame": 0.0005659961607307196
+   },
+   "m0b_ms": 55.63735544014374,
+   "waits": {
+    "wait_comm": 0.006488918233837932,
+    "wait_devices": 0.026930730925223655,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     -8.673617379884035e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "expert",
+   "label": "tpsp[absorb] {'precomputed': 'where read'}",
+   "s1_ms": 44.39838922247378,
+   "signature": "630eac32af",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.06463819299824536,
+    "price": 0.13665164215490222,
+    "signature": 0.018754452001303434,
+    "blame": 0.0005058830138295889
+   },
+   "m0b_ms": 44.39838922247378,
+   "waits": {
+    "wait_comm": 0.0015396047887484888,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "expert",
+   "label": "agkv[absorb] {'precomputed': 'where read'}",
+   "s1_ms": 68.03270306133322,
+   "signature": "0dc2e3b6d9",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.05846734601072967,
+    "price": 0.04100202000699937,
+    "signature": 0.017468299018219113,
+    "blame": 0.0004640459083020687
+   },
+   "m0b_ms": 68.03270306133322,
+   "waits": {
+    "wait_comm": 0.0013846747071775136,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "expert",
+   "label": "heads_x_agkv",
+   "s1_ms": 27.851224266092526,
+   "signature": "21423200ff",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.06370215979404747,
+    "price": 0.04827564815059304,
+    "signature": 0.02026312006637454,
+    "blame": 0.0004891399294137955
+   },
+   "m0b_ms": 27.851224266092526,
+   "waits": {
+    "wait_comm": 0.0046407708451687325,
+    "wait_devices": 0.004136582832570589,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "expert",
+   "label": "tp_x_sp",
+   "s1_ms": 28.3548582509589,
+   "signature": "a313904e4b",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.06481058895587921,
+    "price": 0.05116506805643439,
+    "signature": 0.018171723000705242,
+    "blame": 0.0004982529208064079
+   },
+   "m0b_ms": 28.3548582509589,
+   "waits": {
+    "wait_comm": 0.004696368659494286,
+    "wait_devices": 0.00462519757884915,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "expert",
+   "label": "cm_asynctp",
+   "s1_ms": 20.577632789028073,
+   "signature": "902c19c09d",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.13523939694277942,
+    "price": 0.08486193814314902,
+    "signature": 0.031507918843999505,
+    "blame": 0.0007296600379049778
+   },
+   "m0b_ms": 20.577632789028073,
+   "waits": {
+    "wait_comm": 0.0014078820545990376,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "expert",
+   "label": "ring_merged_qkv",
+   "s1_ms": 28.46434742859026,
+   "signature": "8a2ad40576",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.06842776597477496,
+    "price": 0.0705853421241045,
+    "signature": 0.019768801983445883,
+    "blame": 0.0004407938104122877
+   },
+   "m0b_ms": 28.46434742859026,
+   "waits": {
+    "wait_comm": 0.0009292690063323057,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "expert",
+   "label": "column_split",
+   "s1_ms": 22.749365140662917,
+   "signature": "44beb5e952",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.07580638793297112,
+    "price": 0.16266363998875022,
+    "signature": 0.022734686033800244,
+    "blame": 0.000651912996545434
+   },
+   "m0b_ms": 22.749365140662917,
+   "waits": {
+    "wait_comm": 0.002718943838848519,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     -8.673617379884035e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "expert",
+   "label": "split_kv",
+   "s1_ms": 79.2398244609264,
+   "signature": "42bd368f93",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.05914783803746104,
+    "price": 0.04706167499534786,
+    "signature": 0.018007077975198627,
+    "blame": 0.0007460119668394327
+   },
+   "m0b_ms": 79.2398244609264,
+   "waits": {
+    "wait_comm": 0.04122203315795858,
+    "wait_devices": 0.015089930221750588,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     6.938893903907228e-18,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "agkv[absorb]|sp: layer_mlp_down_proj_weight -> ['gate_proj_weight0', 'e']",
+   "s1_ms": 62.2657579034102,
+   "signature": "9f786de4f3",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.06379392580129206,
+    "price": 0.04788920911960304,
+    "signature": 0.018740341998636723,
+    "blame": 0.000450467923656106
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.00028614757313964837,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "tpsp|asynctp: merge of einsum69 -> chain",
+   "s1_ms": 27.625578149858704,
+   "signature": "b568caf268",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.08067499985918403,
+    "price": 0.12262507015839219,
+    "signature": 0.02179644093848765,
+    "blame": 0.0006326569709926844
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.0065497459908374946,
+    "wait_devices": 0.002800611974192492,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     8.673617379884035e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "agkv[absorb]|tpsp: layer_self_attn_kv_b_proj_weight -> ['kv_a_layernorm_weight0', 'q_b_proj_weight00']",
+   "s1_ms": 64.59332828900499,
+   "signature": "840574602b",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.06151384091936052,
+    "price": 0.09013602510094643,
+    "signature": 0.01826637308113277,
+    "blame": 0.00045513384975492954
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.0014345948942695288,
+    "wait_devices": 0.05069855774585179,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     2.168404344971009e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "mercury: merge of attention53 -> consumer",
+   "s1_ms": 23.958711124435546,
+   "signature": "01b2d2d575",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.07369852904230356,
+    "price": 0.05535441008396447,
+    "signature": 0.022878813790157437,
+    "blame": 0.0005379470530897379
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.0021769337271797433,
+    "wait_devices": 0.0007138006646806756,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     -4.336808689942018e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "tpsp[absorb] {'precomputed': 'where read'}: layer_mlp_down_proj_weight -> ['gate_proj_weight0', 'e']",
+   "s1_ms": 44.39838922247378,
+   "signature": "e6ea79c903",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.06655169511213899,
+    "price": 0.3634723648428917,
+    "signature": 0.02084410609677434,
+    "blame": 0.0006699678488075733
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.0015396047887484888,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "agkv|tpsp: merge of einsum69 -> chain",
+   "s1_ms": 47.79607984270311,
+   "signature": "16c728b401",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.05928779998794198,
+    "price": 0.04507228918373585,
+    "signature": 0.017462690826505423,
+    "blame": 0.0005468500312417746
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.014847277223558865,
+    "wait_devices": 0.02370615646305562,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     -1.734723475976807e-18,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "tpsp[absorb]|tpsp: merge of einsum54 -> chain",
+   "s1_ms": 54.265421845702186,
+   "signature": "ab6d8f7cff",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.06365888984873891,
+    "price": 0.09086550609208643,
+    "signature": 0.018739820923656225,
+    "blame": 0.0007085211109369993
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.011568536906938839,
+    "wait_devices": 0.00558072064645513,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     -1.734723475976807e-18,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "tpsp[absorb]|asynctp: merge of einsum54 -> chain",
+   "s1_ms": 53.23157441968789,
+   "signature": "e056703598",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.07932376815006137,
+    "price": 0.1027815449051559,
+    "signature": 0.021593912970274687,
+    "blame": 0.000774972140789032
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.011248862910196526,
+    "wait_devices": 0.00558072064645513,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     -1.734723475976807e-18,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "ring[absorb]|sp: layer_self_attn_kv_b_proj_weight -> ['q_b_proj_weight00', 'kv_a_layernorm_weight0']",
+   "s1_ms": 76.38647935153807,
+   "signature": "bdd56594b8",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.07276941603049636,
+    "price": 0.057532093953341246,
+    "signature": 0.021866857074201107,
+    "blame": 0.0004923450760543346
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.00028792677178619375,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "column_split: merge of einsum69 -> chain",
+   "s1_ms": 37.09349324641327,
+   "signature": "8144a30b4a",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.0708552731666714,
+    "price": 0.09889855398796499,
+    "signature": 0.020650679944083095,
+    "blame": 0.0006606949027627707
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.012726411954161417,
+    "wait_devices": 0.0055807206464551125,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     -3.469446951953614e-18,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "tpsp[absorb]|tpsp: merge of einsum69 -> chain",
+   "s1_ms": 54.234810645816594,
+   "signature": "8960bf3814",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.06325666885823011,
+    "price": 0.09105700813233852,
+    "signature": 0.018927628872916102,
+    "blame": 0.0006631191354244947
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.011537925707053252,
+    "wait_devices": 0.00558072064645513,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     -1.734723475976807e-18,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "ring|domino: layer_self_attn_kv_a_proj_with_mqa_weights0 -> ['e', 'kv_a_layernorm_weight0']",
+   "s1_ms": 43.87897958126776,
+   "signature": "d4497aa78e",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.0804107179865241,
+    "price": 0.05838262988254428,
+    "signature": 0.0228600581176579,
+    "blame": 0.000622814055532217
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.014744275576919676,
+    "wait_devices": 0.01679930829453479,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "ring[absorb]|sp: merge of N_9d65473e956e3366 -> consumer",
+   "s1_ms": 76.38470015289153,
+   "signature": "bdd56594b8",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.07155564310960472,
+    "price": 0.05510099185630679,
+    "signature": 0.021028738003224134,
+    "blame": 0.0004871280398219824
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.00028614757313964837,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "mercury: layer_self_attn_kv_b_proj_weight -> ['q_b_proj_weight00', 'kv_a_layernorm_weight0']",
+   "s1_ms": 23.961190964287557,
+   "signature": "0421aad3ea",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.07225541211664677,
+    "price": 0.05572226387448609,
+    "signature": 0.0230469040106982,
+    "blame": 0.0005571329966187477
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.002798232884249614,
+    "wait_devices": 0.008434839969863599,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     4.336808689942018e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "aglatent|domino: layer_mlp_up_proj_weight -> ['gate_proj_weight0', 'e']",
+   "s1_ms": 45.31861439575784,
+   "signature": "c28a6606a2",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.07446457911282778,
+    "price": 0.29769211797975004,
+    "signature": 0.022943161893635988,
+    "blame": 0.0008773619774729013
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.01488308222309594,
+    "wait_devices": 0.014379518514477146,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     -1.734723475976807e-18,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "agkv[absorb] {'precomputed': 'where read'}: layer_self_attn_q_b_proj_weight -> ['q_a_proj_weight0', 'q_a_proj_weight0']",
+   "s1_ms": 68.03558586558849,
+   "signature": "0dc2e3b6d9",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.05850267503410578,
+    "price": 0.04455729201436043,
+    "signature": 0.01756229787133634,
+    "blame": 0.0004748010542243719
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.001387557511432782,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "aglatent|asynctp: merge of einsum69 -> chain",
+   "s1_ms": 37.514274138193244,
+   "signature": "9f1f8736a1",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.07570611988194287,
+    "price": 0.04948199191130698,
+    "signature": 0.25668051512911916,
+    "blame": 0.0008961169514805079
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.006499086531073959,
+    "wait_devices": 0.018064722768532895,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     8.673617379884035e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "tpsp[absorb]|sp: layer_self_attn_kv_b_proj_weight -> ['q_b_proj_weight00', 'kv_a_layernorm_weight0']",
+   "s1_ms": 37.67742252326763,
+   "signature": "451ca8512a",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.0671285258140415,
+    "price": 0.09696399210952222,
+    "signature": 0.2425989869516343,
+    "blame": 0.0009691580198705196
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.0004963206394066732,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "ring[absorb]|asynctp: merge of N_9d65473e956e3366 -> consumer",
+   "s1_ms": 77.67777032240245,
+   "signature": "f3b5a658db",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.08812856394797564,
+    "price": 0.12273893598467112,
+    "signature": 0.024572344962507486,
+    "blame": 0.0006560690235346556
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.0011142681074576288,
+    "wait_devices": 0.06481749999533312,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     -2.168404344971009e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "agkv|tpsp: layer_self_attn_q_a_proj_weight -> ['e', 'e']",
+   "s1_ms": 33.453928727160516,
+   "signature": "d49f1d266d",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.059312213910743594,
+    "price": 0.08902400196529925,
+    "signature": 0.36643539601936936,
+    "blame": 0.0009334490168839693
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.004841786098453741,
+    "wait_devices": 0.018125435816600494,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     8.673617379884035e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "tpsp[absorb] {'precomputed': 'where read'}: layer_mlp_up_proj_weight -> ['e', 'e']",
+   "s1_ms": 44.39838922247378,
+   "signature": "d75b3ecf49",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.06606938410550356,
+    "price": 0.39444054500199854,
+    "signature": 0.020133110927417874,
+    "blame": 0.000542324036359787
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.0015396047887484888,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "ring[absorb]|domino: layer_mlp_up_proj_weight -> ['e', 'gate_proj_weight0']",
+   "s1_ms": 92.88025375195323,
+   "signature": "31b46b79ba",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.08261694107204676,
+    "price": 0.3004538731183857,
+    "signature": 0.02368522877804935,
+    "blame": 0.0007071290165185928
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.01482807899831095,
+    "wait_devices": 0.0569568318014817,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "ulysses|tpsp: merge of einsum69 -> chain",
+   "s1_ms": 35.88333654388941,
+   "signature": "7e05349aa5",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.06728839408606291,
+    "price": 0.04927219403907657,
+    "signature": 0.02200795104727149,
+    "blame": 0.0006633889861404896
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.013146700536516655,
+    "wait_devices": 0.0055807206464551125,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     -1.734723475976807e-18,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "ring|sp: merge of attention53 -> consumer",
+   "s1_ms": 27.382536514968837,
+   "signature": "64976a7648",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.07052446901798248,
+    "price": 0.06742362980730832,
+    "signature": 0.021413175156340003,
+    "blame": 0.0004523198585957289
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.00020145468451115303,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "ulysses|domino: layer_self_attn_q_b_proj_weight -> ['q_b_proj_weight00', 'q_a_proj_weight0']",
+   "s1_ms": 36.89068369267168,
+   "signature": "a5eb86090b",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.07941728690639138,
+    "price": 0.05333973793312907,
+    "signature": 0.024313570000231266,
+    "blame": 0.000703444005921483
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.016314571254743157,
+    "wait_devices": 0.0028006119741924816,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     3.469446951953614e-18,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "ulysses|asynctp: layer_mlp_up_proj_weight -> ['gate_proj_weight0', 'e']",
+   "s1_ms": 20.505361012124794,
+   "signature": "765655b923",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.08898994512856007,
+    "price": 0.346256892895326,
+    "signature": 0.02678336505778134,
+    "blame": 0.000983827980235219
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.0028195584244614814,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     -4.336808689942018e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "tpsp|asynctp: layer_mlp_gate_proj_weight -> ['e', 'e']",
+   "s1_ms": 20.227434977872562,
+   "signature": "e4aa90fa66",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.08746009785681963,
+    "price": 0.4800070992205292,
+    "signature": 0.02514797286130488,
+    "blame": 0.0009215341415256262
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.0012199307920061843,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "heads_x_agkv: layer_self_attn_q_a_proj_weight -> ['e', 'q_a_proj_weight0']",
+   "s1_ms": 27.85324361725765,
+   "signature": "21423200ff",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.06360959308221936,
+    "price": 0.04854540806263685,
+    "signature": 0.01999425096437335,
+    "blame": 0.0006512729451060295
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.004642790196333854,
+    "wait_devices": 0.004136582832570589,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     8.673617379884035e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "agkv|domino: layer_self_attn_kv_b_proj_weight -> ['q_b_proj_weight00', 'kv_a_layernorm_weight0']",
+   "s1_ms": 47.620587740489206,
+   "signature": "985d9b994f",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.07010382297448814,
+    "price": 0.04563889489509165,
+    "signature": 0.020058149006217718,
+    "blame": 0.0006622869987040758
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.02109527102461706,
+    "wait_devices": 0.014379518514477146,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "tpsp[absorb] {'precomputed': 'where read'}: merge of N_547caea6fda51f5b -> chain",
+   "s1_ms": 58.77312852810973,
+   "signature": "959d25a980",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.06250230502337217,
+    "price": 0.08630802994593978,
+    "signature": 0.2538850330747664,
+    "blame": 0.0010897829197347164
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.011577684103946972,
+    "wait_devices": 0.00558072064645513,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     -1.734723475976807e-18,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "aglatent|sp: layer_self_attn_q_a_proj_weight -> ['q_a_proj_weight0', 'e']",
+   "s1_ms": 28.82596724518621,
+   "signature": "69ad3988c1",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.2980852569453418,
+    "price": 0.05115121905691922,
+    "signature": 0.019205169985070825,
+    "blame": 0.00048650591634213924
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.0003440572464147015,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "ulysses|sp: layer_mlp_gate_proj_weight -> ['e', 'gate_proj_weight0']",
+   "s1_ms": 19.21229084261386,
+   "signature": "80168f41f1",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.06929163890890777,
+    "price": 0.25105591607280076,
+    "signature": 0.02275691693648696,
+    "blame": 0.0005976490210741758
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.0019914378901434854,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     4.336808689942018e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "agkv[absorb]|tpsp: merge of einsum69 -> chain",
+   "s1_ms": 78.93680360468568,
+   "signature": "e58095a9c0",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.057763200951740146,
+    "price": 0.03997969999909401,
+    "signature": 0.017006715992465615,
+    "blame": 0.000510490033775568
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.011441410219512796,
+    "wait_devices": 0.05627927839230687,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "tpsp|domino: layer_self_attn_kv_a_proj_with_mqa_weights0 -> ['kv_a_layernorm_weight0', 'kv_a_layernorm_weight0']",
+   "s1_ms": 36.609020956651335,
+   "signature": "3022251db6",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.28168049501255155,
+    "price": 0.09852630412206054,
+    "signature": 0.02108239196240902,
+    "blame": 0.0006419699639081955
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.014711206920519746,
+    "wait_devices": 0.0028006119741924816,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "tpsp[absorb]|tpsp: layer_self_attn_q_a_proj_weight -> ['e', 'e']",
+   "s1_ms": 39.892659530274,
+   "signature": "1b7b26b77f",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.06648056698031723,
+    "price": 0.34582184604369104,
+    "signature": 0.01928025297820568,
+    "blame": 0.0005253900308161974
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.001532434581948128,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     -2.168404344971009e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "mercury: layer_mlp_gate_proj_weight -> ['e', 'gate_proj_weight0']",
+   "s1_ms": 23.961190964287557,
+   "signature": "0421aad3ea",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.0732460180297494,
+    "price": 0.06238642707467079,
+    "signature": 0.2564359789248556,
+    "blame": 0.0009016259573400021
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.002798232884249614,
+    "wait_devices": 0.008434839969863599,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     4.336808689942018e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "agkv[absorb]|sp: layer_mlp_gate_proj_weight -> ['e', 'gate_proj_weight0']",
+   "s1_ms": 62.2657579034102,
+   "signature": "9f786de4f3",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.06383820599876344,
+    "price": 0.05088954092934728,
+    "signature": 0.019096100004389882,
+    "blame": 0.00048289215192198753
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.00028614757313964837,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "tpsp|asynctp: layer_self_attn_kv_a_proj_with_mqa_weights0 -> ['kv_a_layernorm_weight0', 'kv_a_layernorm_weight0']",
+   "s1_ms": 20.22813179615471,
+   "signature": "a9d540a64d",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.281261591007933,
+    "price": 0.2110302629880607,
+    "signature": 0.022194575984030962,
+    "blame": 0.0005854929331690073
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.001220627610288327,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     2.168404344971009e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "ring[absorb]|asynctp: merge of einsum69 -> chain",
+   "s1_ms": 85.07591349438854,
+   "signature": "8a20c63f7d",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.08339773118495941,
+    "price": 0.06189688597805798,
+    "signature": 0.02383897895924747,
+    "blame": 0.0006094148848205805
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.006444083306288943,
+    "wait_devices": 0.06761811196952557,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     -8.673617379884035e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "tpsp[absorb]|asynctp: layer_mlp_gate_proj_weight -> ['e', 'e']",
+   "s1_ms": 38.85683511405193,
+   "signature": "038ae65c6c",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.08600450400263071,
+    "price": 0.2243833530228585,
+    "signature": 0.0240507700946182,
+    "blame": 0.0007060980424284935
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.0012107835949980426,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "agkv|sp: layer_mlp_up_proj_weight -> ['e', 'gate_proj_weight0']",
+   "s1_ms": 31.125034141427534,
+   "signature": "6edc0b8b6b",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.062078434973955154,
+    "price": 0.0436201780103147,
+    "signature": 0.01835127011872828,
+    "blame": 0.0004673500079661608
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.0065533395994457865,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     -1.734723475976807e-18,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "agkv[absorb]|sp: layer_mlp_up_proj_weight -> ['e', 'gate_proj_weight0']",
+   "s1_ms": 62.2657579034102,
+   "signature": "9f786de4f3",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.062256999081000686,
+    "price": 0.0428946150932461,
+    "signature": 0.018507972825318575,
+    "blame": 0.0004377700388431549
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.00028614757313964837,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "split_kv: merge of einsum69 -> chain",
+   "s1_ms": 79.23982446092639,
+   "signature": "42bd368f93",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.059076870093122125,
+    "price": 0.0396451719570905,
+    "signature": 0.01783701404929161,
+    "blame": 0.0007351979147642851
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.03921086452091248,
+    "wait_devices": 0.007591889283501203,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "ring|sp: layer_self_attn_kv_a_proj_with_mqa_weights0 -> ['kv_a_layernorm_weight0', 'kv_a_layernorm_weight0']",
+   "s1_ms": 27.38323333325098,
+   "signature": "64976a7648",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.07226640591397882,
+    "price": 0.07039029616862535,
+    "signature": 0.0219029460567981,
+    "blame": 0.0004931858275085688
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.00020215150279329582,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "tpsp|asynctp: merge of einsum54 -> chain",
+   "s1_ms": 34.60217428350848,
+   "signature": "e45fb8ea14",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.08180488902144134,
+    "price": 0.1040877248160541,
+    "signature": 0.02175497403368354,
+    "blame": 0.0008167889900505543
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.011258010107204657,
+    "wait_devices": 0.0055807206464551055,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     -1.734723475976807e-18,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "aglatent|sp: layer_mlp_up_proj_weight -> ['gate_proj_weight0', 'e']",
+   "s1_ms": 28.823060796696176,
+   "signature": "69ad3988c1",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.06303680711425841,
+    "price": 0.04371685185469687,
+    "signature": 0.018938203109428287,
+    "blame": 0.0004927359987050295
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.00034115079792466506,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "tpsp|sp: layer_self_attn_kv_b_proj_weight -> ['kv_a_layernorm_weight0', 'q_b_proj_weight00']",
+   "s1_ms": 18.938993198394392,
+   "signature": "f0fdf7e8b2",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.06798371695913374,
+    "price": 0.09202211117371917,
+    "signature": 0.020138527965173125,
+    "blame": 0.0005106399767100811
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.0003964386477209505,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     -5.421010862427522e-20,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "agkv[absorb]|asynctp: merge of einsum69 -> chain",
+   "s1_ms": 70.9569712449072,
+   "signature": "c41b68fe5e",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.0739641331601888,
+    "price": 0.05103025399148464,
+    "signature": 0.02044955501332879,
+    "blame": 0.0005810658913105726
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.006444083306288943,
+    "wait_devices": 0.05349916972004423,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     -8.673617379884035e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "agkv[absorb]|tpsp: layer_self_attn_q_b_proj_weight -> ['q_a_proj_weight0', 'q_b_proj_weight00']",
+   "s1_ms": 64.59933949298342,
+   "signature": "840574602b",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.061036327155306935,
+    "price": 0.08932587481103837,
+    "signature": 0.01804022304713726,
+    "blame": 0.00045658601447939873
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.00144060609824796,
+    "wait_devices": 0.05069855774585179,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "tpsp|sp: merge of einsum54 -> chain",
+   "s1_ms": 33.86202987277611,
+   "signature": "14a4b76696",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.0653748419135809,
+    "price": 0.04406795301474631,
+    "signature": 0.019053731113672256,
+    "blame": 0.0006951829418540001
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.010982815331665223,
+    "wait_devices": 0.0055807206464551055,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     -1.734723475976807e-18,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "aglatent|domino: merge of einsum69 -> chain",
+   "s1_ms": 45.48258504305218,
+   "signature": "994a293f07",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.07091618608683348,
+    "price": 0.0486565709579736,
+    "signature": 0.020175809040665627,
+    "blame": 0.0006469970103353262
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.01514575003025534,
+    "wait_devices": 0.016564388297100077,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     -1.734723475976807e-18,
+     -3.469446951953614e-18
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "ulysses|asynctp: merge of einsum69 -> chain",
+   "s1_ms": 27.903504184110933,
+   "signature": "4c03fd13bb",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.08312020101584494,
+    "price": 0.05709186103194952,
+    "signature": 0.23071357794106007,
+    "blame": 0.0009915991686284542
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.008149373623292792,
+    "wait_devices": 0.002800611974192492,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     -1.734723475976807e-18,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "ring[absorb]|sp: layer_self_attn_q_a_proj_weight -> ['e', 'q_a_proj_weight0']",
+   "s1_ms": 76.38671950405664,
+   "signature": "bdd56594b8",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.07146119303070009,
+    "price": 0.05231616599485278,
+    "signature": 0.021855010883882642,
+    "blame": 0.0004857860039919615
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.00028816692430477033,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "agkv|sp: layer_mlp_gate_proj_weight -> ['e', 'e']",
+   "s1_ms": 31.125034141427534,
+   "signature": "6edc0b8b6b",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.060883467085659504,
+    "price": 0.05487016588449478,
+    "signature": 0.020458888029679656,
+    "blame": 0.0006328169256448746
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.0065533395994457865,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     -1.734723475976807e-18,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "split_kv: layer_self_attn_q_a_proj_weight -> ['q_a_proj_weight0', 'e']",
+   "s1_ms": 79.2398244609264,
+   "signature": "42bd368f93",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.0605420998763293,
+    "price": 0.04709169617854059,
+    "signature": 0.01784354285337031,
+    "blame": 0.0007358391303569078
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.04122203315795858,
+    "wait_devices": 0.015089930221750588,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     6.938893903907228e-18,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "agkv[absorb] {'precomputed': 'where read'}: layer_self_attn_q_b_proj_weight -> ['q_a_proj_weight0', 'q_b_proj_weight00']",
+   "s1_ms": 68.03936705538122,
+   "signature": "0dc2e3b6d9",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.05910200602374971,
+    "price": 0.04084599600173533,
+    "signature": 0.017600191058591008,
+    "blame": 0.0004490648861974478
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.0013913387012255247,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "cm_asynctp: layer_mlp_up_proj_weight -> ['e', 'e']",
+   "s1_ms": 20.577632789028073,
+   "signature": "3949ce64d7",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.14464357495307922,
+    "price": 0.08791646314784884,
+    "signature": 0.03255721786990762,
+    "blame": 0.0007393131963908672
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.0014078820545990376,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "tpsp[absorb] {'precomputed': 'where read'}: merge of einsum69 -> chain",
+   "s1_ms": 58.742517328224146,
+   "signature": "072a3df4a1",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.06272153602913022,
+    "price": 0.08891632384620607,
+    "signature": 0.018287822138518095,
+    "blame": 0.00057739089243114
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.011547072904061385,
+    "wait_devices": 0.00558072064645513,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     -1.734723475976807e-18,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "tp_x_sp: merge of einsum54 -> chain",
+   "s1_ms": 28.623656127514483,
+   "signature": "01b41ddec4",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.11020626104436815,
+    "price": 0.09371716296300292,
+    "signature": 0.028058302123099566,
+    "blame": 0.0008427950087934732
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.0030083768156460365,
+    "wait_devices": 0.01504859047416151,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     -4.336808689942018e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "ring_merged_qkv: merge of attention53 -> consumer",
+   "s1_ms": 28.46434742859026,
+   "signature": "8a2ad40576",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.11335450480692089,
+    "price": 0.09385052602738142,
+    "signature": 0.03772186511196196,
+    "blame": 0.0012684280518442392
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.0009292690063323057,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "agkv|asynctp: merge of einsum69 -> chain",
+   "s1_ms": 39.8162474829246,
+   "signature": "cb12e1ef4f",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.1273719349410385,
+    "price": 0.09030548809096217,
+    "signature": 0.03937444998882711,
+    "blame": 0.0016373940743505955
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.009849950310334987,
+    "wait_devices": 0.020926047790792983,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     -1.734723475976807e-18,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "tpsp[absorb]|domino: merge of einsum54 -> chain",
+   "s1_ms": 69.58185238029895,
+   "signature": "4dda34c947",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.4197713991161436,
+    "price": 0.04960334789939225,
+    "signature": 0.0203590109013021,
+    "blame": 0.0007423071656376123
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.02464652392349477,
+    "wait_devices": 0.007646393911058785,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "tpsp|domino: merge of einsum54 -> chain",
+   "s1_ms": 50.95245224411951,
+   "signature": "7977eba880",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.07871528388932347,
+    "price": 0.0513181381393224,
+    "signature": 0.020586902974173427,
+    "blame": 0.0007428380195051432
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.02465567112050285,
+    "wait_devices": 0.007646393911058761,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     3.469446951953614e-18,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "ulysses|domino: merge of einsum69 -> chain",
+   "s1_ms": 37.05022081991576,
+   "signature": "a5eb86090b",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.13428716105408967,
+    "price": 0.09650725708343089,
+    "signature": 0.03944868198595941,
+    "blame": 0.0015088680665940046
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.016572805541852295,
+    "wait_devices": 0.002701914814327421,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     3.469446951953614e-18,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "agkv[absorb]|domino: merge of einsum69 -> chain",
+   "s1_ms": 78.92528214976619,
+   "signature": "9a0fc92cfa",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.12118497584015131,
+    "price": 0.09625998814590275,
+    "signature": 0.023773099994286895,
+    "blame": 0.0011074969079345465
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.015090746805470352,
+    "wait_devices": 0.051998835248611416,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "agkv|tpsp: layer_mlp_gate_proj_weight -> ['e', 'e']",
+   "s1_ms": 33.45195173695274,
+   "signature": "a236b48166",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.10793568892404437,
+    "price": 0.4500927731860429,
+    "signature": 0.020069813821464777,
+    "blame": 0.0005609390791505575
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.004839809108245968,
+    "wait_devices": 0.01812543581660049,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     8.673617379884035e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "agkv[absorb]|sp: layer_mlp_down_proj_weight -> ['gate_proj_weight0', 'gate_proj_weight0']",
+   "s1_ms": 62.2657579034102,
+   "signature": "9f786de4f3",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.10403421195223927,
+    "price": 0.06465130113065243,
+    "signature": 0.02911022398620844,
+    "blame": 0.0013207090087234974
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.00028614757313964837,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "ring[absorb]|sp: layer_mlp_down_proj_weight -> ['gate_proj_weight0', 'gate_proj_weight0']",
+   "s1_ms": 76.38470015289153,
+   "signature": "bdd56594b8",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.12274617585353553,
+    "price": 0.0961787870619446,
+    "signature": 0.0417009680531919,
+    "blame": 0.0016047789249569178
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.00028614757313964837,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "ring|tpsp: merge of einsum69 -> chain",
+   "s1_ms": 44.05358221624441,
+   "signature": "6b660b078b",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.08981222193688154,
+    "price": 0.05562014412134886,
+    "signature": 0.2467979600187391,
+    "blame": 0.0008970098569989204
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.014708331448659271,
+    "wait_devices": 0.020102604611496513,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     -1.734723475976807e-18,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "tpsp|tpsp: layer_self_attn_kv_b_proj_weight -> ['kv_a_layernorm_weight0', 'kv_a_layernorm_weight0']",
+   "s1_ms": 21.274100052750484,
+   "signature": "265f387e82",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.12268073600716889,
+    "price": 0.42163168895058334,
+    "signature": 0.02062937105074525,
+    "blame": 0.0005288240499794483
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.0015524224376121146,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     2.168404344971009e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "split_kv: merge of attention53 -> chain",
+   "s1_ms": 85.88263990741194,
+   "signature": "ca7e83720d",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.10298097785562277,
+    "price": 0.08095886907540262,
+    "signature": 0.03380017098970711,
+    "blame": 0.0019824570044875145
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.04780004056650936,
+    "wait_devices": 0.014976156112231347,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "ring[absorb]|tpsp: merge of N_9d65473e956e3366 -> consumer",
+   "s1_ms": 78.71161774841676,
+   "signature": "d8cbb17764",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.07094553601928055,
+    "price": 0.29899721685796976,
+    "signature": 0.021445798920467496,
+    "blame": 0.0005269220564514399
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.001433942104199949,
+    "wait_devices": 0.06481749999533312,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     -2.168404344971009e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "ulysses|asynctp: layer_self_attn_kv_b_proj_weight -> ['q_b_proj_weight00', 'kv_a_layernorm_weight0']",
+   "s1_ms": 20.505361012124794,
+   "signature": "e4b70a073c",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.08503453410230577,
+    "price": 0.3235801460687071,
+    "signature": 0.027995315846055746,
+    "blame": 0.0011094301007688046
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.0028195584244614814,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     -4.336808689942018e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "column_split: layer_self_attn_o_proj_weight -> ['e', 'q_b_proj_weight00']",
+   "s1_ms": 22.89322758135615,
+   "signature": "a0270c3250",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.13569110608659685,
+    "price": 0.24134808196686208,
+    "signature": 0.02740002889186144,
+    "blame": 0.0012650240678340197
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.002862806279541755,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     -8.673617379884035e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "tpsp[absorb]|sp: merge of einsum54 -> chain",
+   "s1_ms": 52.4914300089555,
+   "signature": "36c92092e7",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.06649069092236459,
+    "price": 0.05031179916113615,
+    "signature": 0.019269887823611498,
+    "blame": 0.0007728391792625189
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.010973668134657067,
+    "wait_devices": 0.00558072064645513,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     -1.734723475976807e-18,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "aglatent|asynctp: layer_mlp_down_proj_weight -> ['e', 'gate_proj_weight0']",
+   "s1_ms": 30.1161309662071,
+   "signature": "a1879d8882",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.11394931003451347,
+    "price": 0.36648013698868454,
+    "signature": 0.022714969934895635,
+    "blame": 0.0006719210650771856
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.001169271332242649,
+    "wait_devices": 0.015264110794340402,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     2.168404344971009e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "ulysses|sp: layer_mlp_down_proj_weight -> ['e', 'gate_proj_weight0']",
+   "s1_ms": 19.21229084261386,
+   "signature": "80168f41f1",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.10409425385296345,
+    "price": 0.33866521902382374,
+    "signature": 0.02505221194587648,
+    "blame": 0.0009456661064177752
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.0019914378901434854,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     4.336808689942018e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "tpsp[absorb]|tpsp: layer_mlp_down_proj_weight -> ['e', 'e']",
+   "s1_ms": 39.89068254006623,
+   "signature": "d8a3aa1246",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.06831754511222243,
+    "price": 0.3646846660412848,
+    "signature": 0.021052260883152485,
+    "blame": 0.0005711531266570091
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.0015304575917403558,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "split_kv: merge of einsum54 -> chain",
+   "s1_ms": 77.97415680603319,
+   "signature": "42bd368f93",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.0673339469358325,
+    "price": 0.28642193297855556,
+    "signature": 0.01863905298523605,
+    "blame": 0.0008143261075019836
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.03995636550306536,
+    "wait_devices": 0.014292684415114158,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     6.938893903907228e-18,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "heads_x_agkv: layer_self_attn_q_a_proj_weight -> ['e', 'e']",
+   "s1_ms": 27.853201256300302,
+   "signature": "21423200ff",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.29366962402127683,
+    "price": 0.049529277021065354,
+    "signature": 0.020161089953035116,
+    "blame": 0.000517458887770772
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.004642747835376504,
+    "wait_devices": 0.004136582832570589,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     8.673617379884035e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "mercury[absorb]: layer_self_attn_q_a_proj_weight -> ['e', 'e']",
+   "s1_ms": 55.63933243035151,
+   "signature": "7b605dc931",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.09887344995513558,
+    "price": 0.28097269497811794,
+    "signature": 0.023280864115804434,
+    "blame": 0.0005922920536249876
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.006490895224045705,
+    "wait_devices": 0.026930730925223655,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     -8.673617379884035e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "mercury: layer_self_attn_q_b_proj_weight -> ['q_b_proj_weight00', 'q_a_proj_weight0']",
+   "s1_ms": 23.96562448433781,
+   "signature": "0421aad3ea",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.08480554004199803,
+    "price": 0.062290424946695566,
+    "signature": 0.029321674024686217,
+    "blame": 0.0011400319635868073
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.0028026664042998684,
+    "wait_devices": 0.008434839969863599,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     -4.336808689942018e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "ring[absorb]|domino: layer_self_attn_kv_b_proj_weight -> ['kv_a_layernorm_weight0', 'q_b_proj_weight00']",
+   "s1_ms": 92.8809065420228,
+   "signature": "687aa56ca7",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.08696913509629667,
+    "price": 0.06955522112548351,
+    "signature": 0.24766472890041769,
+    "blame": 0.0010529330465942621
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.01482873178838053,
+    "wait_devices": 0.05695683180148169,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     -1.734723475976807e-18,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "ring|domino: merge of einsum69 -> chain",
+   "s1_ms": 44.04206076132485,
+   "signature": "d4497aa78e",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.42374330293387175,
+    "price": 0.07289898302406073,
+    "signature": 0.02293442003428936,
+    "blame": 0.0006584320217370987
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.015006053916841823,
+    "wait_devices": 0.019173775585576005,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     -1.734723475976807e-18,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "tpsp|domino: layer_self_attn_kv_b_proj_weight -> ['kv_a_layernorm_weight0', 'q_b_proj_weight00']",
+   "s1_ms": 36.61295252840195,
+   "signature": "48d3bd4b8f",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.07710691005922854,
+    "price": 0.10990311508066952,
+    "signature": 0.023164245998486876,
+    "blame": 0.0007541528902947903
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.014715138492270364,
+    "wait_devices": 0.0028006119741924816,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     -1.734723475976807e-18,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "agkv|tpsp: layer_self_attn_q_b_proj_weight -> ['q_a_proj_weight0', 'q_b_proj_weight00']",
+   "s1_ms": 33.45861573100075,
+   "signature": "d49f1d266d",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.06086747511290014,
+    "price": 0.0879810128826648,
+    "signature": 0.01811722805723548,
+    "blame": 0.00046868203207850456
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.004846473102293979,
+    "wait_devices": 0.01812543581660049,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     8.673617379884035e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "ring[absorb]|tpsp: merge of einsum69 -> chain",
+   "s1_ms": 93.05574585416703,
+   "signature": "6754be9290",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.0731313421856612,
+    "price": 0.06611094088293612,
+    "signature": 0.023016442079097033,
+    "blame": 0.000817309832200408
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.011441410219512796,
+    "wait_devices": 0.0703982206417882,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "ulysses|domino: layer_mlp_down_proj_weight -> ['e', 'e']",
+   "s1_ms": 37.01187141065809,
+   "signature": "d57ba1f1b1",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.08267027395777404,
+    "price": 0.0591603759676218,
+    "signature": 0.02540198201313615,
+    "blame": 0.0007747509516775608
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.016435758972729565,
+    "wait_devices": 0.0028006119741924816,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     3.469446951953614e-18,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "tpsp|asynctp: layer_self_attn_kv_b_proj_weight -> ['kv_a_layernorm_weight0', 'q_b_proj_weight00']",
+   "s1_ms": 20.232063367905326,
+   "signature": "d7a31c2063",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.08873405400663614,
+    "price": 0.4360354379750788,
+    "signature": 0.024035409092903137,
+    "blame": 0.0009396679233759642
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.0012245591820389465,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     2.168404344971009e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "ring[absorb]|domino: merge of N_9d65473e956e3366 -> consumer",
+   "s1_ms": 92.88025375195323,
+   "signature": "687aa56ca7",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.08069914299994707,
+    "price": 0.05911360098980367,
+    "signature": 0.022676416905596852,
+    "blame": 0.0006382949650287628
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.01482807899831095,
+    "wait_devices": 0.0569568318014817,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "ulysses|sp: layer_self_attn_q_a_proj_weight -> ['e', 'q_a_proj_weight0']",
+   "s1_ms": 19.214310193778985,
+   "signature": "80168f41f1",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.07232660916633904,
+    "price": 0.0494163220282644,
+    "signature": 0.02283641486428678,
+    "blame": 0.0005464190617203712
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.0019934572413086073,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     4.336808689942018e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "tpsp|tpsp: merge of einsum69 -> chain",
+   "s1_ms": 35.60541050963718,
+   "signature": "f355323765",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.06668392615392804,
+    "price": 0.09820401296019554,
+    "signature": 0.019846298033371568,
+    "blame": 0.0006071419920772314
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.011547072904061357,
+    "wait_devices": 0.0055807206464551125,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     -1.734723475976807e-18,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "aglatent|sp: layer_self_attn_q_a_proj_weight -> ['e', 'q_a_proj_weight0']",
+   "s1_ms": 28.825080147861296,
+   "signature": "69ad3988c1",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.06465106992982328,
+    "price": 0.24846858996897936,
+    "signature": 0.019542871974408627,
+    "blame": 0.0005261311307549477
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.0003431701490897871,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "tpsp|tpsp: merge of einsum54 -> chain",
+   "s1_ms": 35.636021709522765,
+   "signature": "a4586b8c9d",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.06480081612244248,
+    "price": 0.0923312739469111,
+    "signature": 0.01874652993865311,
+    "blame": 0.000683666905388236
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.011577684103946946,
+    "wait_devices": 0.0055807206464551055,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     -1.734723475976807e-18,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "ring|tpsp: merge of attention53 -> consumer",
+   "s1_ms": 29.709454110494043,
+   "signature": "d5867ee74b",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.0721935760229826,
+    "price": 0.11083581298589706,
+    "signature": 0.0215492220595479,
+    "blame": 0.0005374769680202007
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.004700863333346378,
+    "wait_devices": 0.014521883965041386,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     8.673617379884035e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "cm_asynctp: merge of einsum54 -> consumer",
+   "s1_ms": 19.891138999965158,
+   "signature": "26df941be7",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.13167272903956473,
+    "price": 0.16672654799185693,
+    "signature": 0.03203674382530153,
+    "blame": 0.0012574330903589725
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.0007213882655361255,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "agkv|domino: merge of einsum69 -> chain",
+   "s1_ms": 47.78455838778355,
+   "signature": "985d9b994f",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.06958939787000418,
+    "price": 0.04609887511469424,
+    "signature": 0.01977645279839635,
+    "blame": 0.0006475271657109261
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.018403695512583133,
+    "wait_devices": 0.019518631616293393,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     3.469446951953614e-18,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "tpsp[absorb]|asynctp: layer_self_attn_kv_b_proj_weight -> ['q_b_proj_weight00', 'kv_a_layernorm_weight0']",
+   "s1_ms": 38.97049269277855,
+   "signature": "239946e099",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.08342120400629938,
+    "price": 0.2307231198064983,
+    "signature": 0.02434510411694646,
+    "blame": 0.001001893077045679
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.0013244411737246605,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     2.168404344971009e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "tpsp|tpsp: layer_self_attn_q_b_proj_weight -> ['q_a_proj_weight0', 'q_b_proj_weight00']",
+   "s1_ms": 21.32061356082939,
+   "signature": "fb1a90bf70",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.06750501203350723,
+    "price": 0.3788544749841094,
+    "signature": 0.02062133001163602,
+    "blame": 0.0006064809858798981
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.001598935945691021,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     2.168404344971009e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "ring[absorb]|asynctp: layer_self_attn_kv_b_proj_weight -> ['kv_a_layernorm_weight0', 'kv_a_layernorm_weight0']",
+   "s1_ms": 77.679549521049,
+   "signature": "f3b5a658db",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.08641613810323179,
+    "price": 0.12125743483193219,
+    "signature": 0.02423800714313984,
+    "blame": 0.0005614189431071281
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.0011160473061041741,
+    "wait_devices": 0.06481749999533312,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     2.168404344971009e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "column_split: merge of einsum54 -> chain",
+   "s1_ms": 37.124104446298844,
+   "signature": "9c1d1b6a74",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.07407463504932821,
+    "price": 0.09789490816183388,
+    "signature": 0.022470453986898065,
+    "blame": 0.0009633610025048256
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.012757023154047004,
+    "wait_devices": 0.0055807206464551055,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     -3.469446951953614e-18,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "agkv|sp: layer_mlp_down_proj_weight -> ['e', 'gate_proj_weight0']",
+   "s1_ms": 31.125034141427534,
+   "signature": "6edc0b8b6b",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.06152954185381532,
+    "price": 0.04950461210682988,
+    "signature": 0.018575035966932774,
+    "blame": 0.0004701749421656132
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.0065533395994457865,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     -1.734723475976807e-18,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "tp_x_sp: merge of einsum69 -> chain",
+   "s1_ms": 28.611384521819023,
+   "signature": "922cc8e94d",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.06324229901656508,
+    "price": 0.048315462889149785,
+    "signature": 0.01820956519804895,
+    "blame": 0.000490622827783227
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.004853531269967946,
+    "wait_devices": 0.00462519757884915,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "agkv[absorb]|sp: layer_self_attn_q_b_proj_weight -> ['q_b_proj_weight00', 'q_a_proj_weight0']",
+   "s1_ms": 62.27019142346046,
+   "signature": "9f786de4f3",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.06441527605056763,
+    "price": 0.04248626506887376,
+    "signature": 0.018323581898584962,
+    "blame": 0.00043875095434486866
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.0002905810931899027,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "ring[absorb]|sp: layer_self_attn_kv_a_proj_with_mqa_weights0 -> ['kv_a_layernorm_weight0', 'e']",
+   "s1_ms": 76.3854780782804,
+   "signature": "bdd56594b8",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.07084626983851194,
+    "price": 0.28179112705402076,
+    "signature": 0.02274350798688829,
+    "blame": 0.0005661060567945242
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.00028692549852852277,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "tpsp[absorb]|tpsp: layer_self_attn_kv_a_proj_with_mqa_weights0 -> ['kv_a_layernorm_weight0', 'e']",
+   "s1_ms": 39.89146046545511,
+   "signature": "1b7b26b77f",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.2768325209617615,
+    "price": 0.15455858199857175,
+    "signature": 0.022256911965087056,
+    "blame": 0.0008769719861447811
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.0015312355171292302,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "ring[absorb]|tpsp: layer_self_attn_q_a_proj_weight -> ['e', 'q_a_proj_weight0']",
+   "s1_ms": 78.71363709958187,
+   "signature": "d8cbb17764",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.0716715210583061,
+    "price": 0.32612246996723115,
+    "signature": 0.02300746995024383,
+    "blame": 0.0006134309805929661
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.0014359614553650709,
+    "wait_devices": 0.06481749999533314,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     -2.168404344971009e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "tpsp[absorb] {'precomputed': 'where read'}: resident_E_000070_920f301c5f -> ['q_a_proj_weight0', 'q_a_proj_weight0']",
+   "s1_ms": 44.50533915920905,
+   "signature": "7f98e33c09",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.06660931394435465,
+    "price": 0.14141699206084013,
+    "signature": 0.23744251998141408,
+    "blame": 0.0010498380288481712
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.0016465547254837622,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     2.168404344971009e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "ulysses|tpsp: layer_mlp_down_proj_weight -> ['e', 'e']",
+   "s1_ms": 21.539208438139067,
+   "signature": "7fdea3cb7e",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.07005831110291183,
+    "price": 0.10056812083348632,
+    "signature": 0.02340326295234263,
+    "blame": 0.0005696211010217667
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.0031392324212037616,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     -4.336808689942018e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "column_split: layer_self_attn_q_a_proj_weight -> ['e', 'q_a_proj_weight0']",
+   "s1_ms": 22.777962401543093,
+   "signature": "95d9cb9e9c",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.07591703883372247,
+    "price": 0.37133697303943336,
+    "signature": 0.021898431004956365,
+    "blame": 0.0006148321554064751
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.0027475410997286976,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "mercury[absorb]: layer_mlp_up_proj_weight -> ['e', 'gate_proj_weight0']",
+   "s1_ms": 55.63735544014374,
+   "signature": "7b605dc931",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.07399800908751786,
+    "price": 0.05615617893636227,
+    "signature": 0.024419214110821486,
+    "blame": 0.0007289398927241564
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.006488918233837932,
+    "wait_devices": 0.026930730925223655,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     -8.673617379884035e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "mercury[absorb]: layer_self_attn_o_proj_weight -> ['e', 'q_b_proj_weight00']",
+   "s1_ms": 55.63735544014374,
+   "signature": "7b605dc931",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.07350265118293464,
+    "price": 0.05600603180937469,
+    "signature": 0.024130930192768574,
+    "blame": 0.0006444028113037348
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.006488918233837932,
+    "wait_devices": 0.026930730925223655,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     -8.673617379884035e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "agkv[absorb]|asynctp: layer_self_attn_o_proj_weight -> ['q_b_proj_weight00', 'e']",
+   "s1_ms": 63.55882807292111,
+   "signature": "f956474542",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.07743354793637991,
+    "price": 0.10264224396087229,
+    "signature": 0.02114109299145639,
+    "blame": 0.0005685589276254177
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.0011142681074576288,
+    "wait_devices": 0.05069855774585179,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     -2.168404344971009e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "aglatent|tpsp: merge of einsum69 -> chain",
+   "s1_ms": 45.49410649797175,
+   "signature": "052b951c55",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.06120983394794166,
+    "price": 0.04393550008535385,
+    "signature": 0.018127002054825425,
+    "blame": 0.000586843816563487
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.011496413444297839,
+    "wait_devices": 0.02084483144079553,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     -1.734723475976807e-18,
+     -3.469446951953614e-18
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "heads_x_agkv: layer_mlp_gate_proj_weight -> ['gate_proj_weight0', 'e']",
+   "s1_ms": 27.851224266092526,
+   "signature": "21423200ff",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.0654423541855067,
+    "price": 0.05581758497282863,
+    "signature": 0.023782841861248016,
+    "blame": 0.0009500519372522831
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.0046407708451687325,
+    "wait_devices": 0.004136582832570589,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "agkv[absorb]|sp: layer_self_attn_q_b_proj_weight -> ['q_a_proj_weight0', 'q_a_proj_weight0']",
+   "s1_ms": 62.26864070766547,
+   "signature": "9f786de4f3",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.061841249000281096,
+    "price": 0.04519991297274828,
+    "signature": 0.01919059013016522,
+    "blame": 0.0005902890115976334
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.00028903037739491725,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "tpsp[absorb]|asynctp: layer_mlp_up_proj_weight -> ['e', 'gate_proj_weight0']",
+   "s1_ms": 38.85683511405193,
+   "signature": "4bc96fe2ec",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.08331414591521025,
+    "price": 0.4588777320459485,
+    "signature": 0.023941250052303076,
+    "blame": 0.0010171029716730118
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.0012107835949980426,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "tpsp|sp: layer_self_attn_q_a_proj_weight -> ['e', 'e']",
+   "s1_ms": 18.936341798569405,
+   "signature": "98928a3b64",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.3010823139920831,
+    "price": 0.09343232307583094,
+    "signature": 0.0196141900960356,
+    "blame": 0.0005069850012660027
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.00039378724789596037,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "ulysses|tpsp: layer_mlp_up_proj_weight -> ['e', 'e']",
+   "s1_ms": 21.539208438139067,
+   "signature": "cbf69029c8",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.07351328595541418,
+    "price": 0.3292299269232899,
+    "signature": 0.02396734617650509,
+    "blame": 0.0006056798156350851
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.0031392324212037616,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     -4.336808689942018e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "column_split: layer_mlp_up_proj_weight -> ['gate_proj_weight0', 'e']",
+   "s1_ms": 22.749365140662917,
+   "signature": "c4a707ece8",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.074676119023934,
+    "price": 0.3791196490637958,
+    "signature": 0.02261952799744904,
+    "blame": 0.0006205209065228701
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.002718943838848519,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     -8.673617379884035e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "agkv[absorb]|asynctp: layer_mlp_gate_proj_weight -> ['e', 'gate_proj_weight0']",
+   "s1_ms": 63.55882807292111,
+   "signature": "319acbfadb",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.07764592813327909,
+    "price": 0.10269403597339988,
+    "signature": 0.22824964090250432,
+    "blame": 0.0008304680231958628
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.0011142681074576288,
+    "wait_devices": 0.05069855774585179,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     -2.168404344971009e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "mercury[absorb]: merge of N_9d65473e956e3366 -> consumer",
+   "s1_ms": 57.1456388137433,
+   "signature": "8c73f1c3fe",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.07548398501239717,
+    "price": 0.055921997874975204,
+    "signature": 0.24373312992975116,
+    "blame": 0.0009666150435805321
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.006915925713187277,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     -8.673617379884035e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "agkv[absorb]|domino: layer_self_attn_q_b_proj_weight -> ['q_a_proj_weight0', 'q_a_proj_weight0']",
+   "s1_ms": 78.76419430672716,
+   "signature": "9a0fc92cfa",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.06916939211077988,
+    "price": 0.044797020964324474,
+    "signature": 0.3436257359571755,
+    "blame": 0.0010618260130286217
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.014830961802566218,
+    "wait_devices": 0.044854172410496204,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "ring|asynctp: layer_self_attn_kv_b_proj_weight -> ['q_b_proj_weight00', 'kv_a_layernorm_weight0']",
+   "s1_ms": 28.67560668447976,
+   "signature": "2015abb09c",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.3138943009544164,
+    "price": 0.14166707498952746,
+    "signature": 0.024676667992025614,
+    "blame": 0.0006334378849714994
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.0043811893366040855,
+    "wait_devices": 0.014521883965041386,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     8.673617379884035e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "ulysses|tpsp: layer_self_attn_o_proj_weight -> ['q_b_proj_weight00', 'e']",
+   "s1_ms": 21.539208438139067,
+   "signature": "634566d40d",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.07019034191034734,
+    "price": 0.09896213095635176,
+    "signature": 0.022742877015843987,
+    "blame": 0.0005384581163525581
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.0031392324212037616,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     -4.336808689942018e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "column_split: layer_mlp_gate_proj_weight -> ['e', 'e']",
+   "s1_ms": 22.749365140662917,
+   "signature": "d1bb058f48",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.07834371598437428,
+    "price": 0.36017485498450696,
+    "signature": 0.022570532048121095,
+    "blame": 0.0006154528819024563
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.002718943838848519,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     -8.673617379884035e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "agkv[absorb] {'precomputed': 'where read'}: layer_mlp_up_proj_weight -> ['e', 'gate_proj_weight0']",
+   "s1_ms": 68.03270306133322,
+   "signature": "0dc2e3b6d9",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.05918094399385154,
+    "price": 0.04149964195676148,
+    "signature": 0.01785360719077289,
+    "blame": 0.00046465685591101646
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.0013846747071775136,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "agkv|sp: layer_self_attn_q_a_proj_weight -> ['e', 'q_a_proj_weight0']",
+   "s1_ms": 31.12705349259265,
+   "signature": "6edc0b8b6b",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.06138193001970649,
+    "price": 0.042099684942513704,
+    "signature": 0.018302151933312416,
+    "blame": 0.0004605811554938555
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.0065553589506109075,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     -8.673617379884035e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "cm_asynctp: layer_mlp_down_proj_weight -> ['e', 'gate_proj_weight0']",
+   "s1_ms": 20.577632789028073,
+   "signature": "ac75ddbf51",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.1399099479895085,
+    "price": 0.0834839390590787,
+    "signature": 0.03209291212260723,
+    "blame": 0.000729018822312355
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.0014078820545990376,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "aglatent|sp: layer_self_attn_kv_b_proj_weight -> ['kv_a_layernorm_weight0', 'q_b_proj_weight00']",
+   "s1_ms": 28.823713586765756,
+   "signature": "69ad3988c1",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.06631652195937932,
+    "price": 0.04701772495172918,
+    "signature": 0.01967302104458213,
+    "blame": 0.0005235068965703249
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.00034180358799424586,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "ring|domino: merge of attention53 -> consumer",
+   "s1_ms": 43.878090114030506,
+   "signature": "d4497aa78e",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.08312036120332778,
+    "price": 0.07252865587361157,
+    "signature": 0.02291183895431459,
+    "blame": 0.0006672050803899765
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.01474338610968243,
+    "wait_devices": 0.01679930829453479,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     -1.734723475976807e-18,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "ring[absorb]|sp: layer_self_attn_q_b_proj_weight -> ['q_a_proj_weight0', 'q_a_proj_weight0']",
+   "s1_ms": 76.3875829571468,
+   "signature": "bdd56594b8",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.07053480297327042,
+    "price": 0.05065518990159035,
+    "signature": 0.021298127016052604,
+    "blame": 0.00047145714052021503
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.00028903037739491725,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "aglatent|tpsp: layer_self_attn_q_b_proj_weight -> ['q_a_proj_weight0', 'q_b_proj_weight00']",
+   "s1_ms": 31.156642386269386,
+   "signature": "caa9dde9e1",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.06336723081767559,
+    "price": 0.293887633131817,
+    "signature": 0.018956098007038236,
+    "blame": 0.0004865969531238079
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.0014956093230329526,
+    "wait_devices": 0.015264110794340398,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "ring_merged_qkv: layer_self_attn_q_b_proj_weight -> ['q_a_proj_weight0', 'q_a_proj_weight0']",
+   "s1_ms": 28.467230232845527,
+   "signature": "8a2ad40576",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.06424526404589415,
+    "price": 0.04964493494480848,
+    "signature": 0.019562037894502282,
+    "blame": 0.00041775312274694443
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.0009321518105875746,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     1.0842021724855044e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "aglatent|asynctp: layer_self_attn_o_proj_weight -> ['q_b_proj_weight00', 'q_b_proj_weight00']",
+   "s1_ms": 30.13434863749198,
+   "signature": "ff1f35e48d",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.07859605085104704,
+    "price": 0.10808879905380309,
+    "signature": 0.022196668898686767,
+    "blame": 0.0008424841798841953
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.0011874890035275287,
+    "wait_devices": 0.0152641107943404,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     2.168404344971009e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "ring[absorb]|tpsp: layer_self_attn_kv_b_proj_weight -> ['kv_a_layernorm_weight0', 'q_b_proj_weight00']",
+   "s1_ms": 78.71227053848634,
+   "signature": "d8cbb17764",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.0720155518501997,
+    "price": 0.10388386598788202,
+    "signature": 0.021625936962664127,
+    "blame": 0.0004865070804953575
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.0014345948942695288,
+    "wait_devices": 0.06481749999533311,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     2.168404344971009e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "ring|asynctp: merge of attention53 -> consumer",
+   "s1_ms": 28.67560668447976,
+   "signature": "2015abb09c",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.08707317803055048,
+    "price": 0.34239838481880724,
+    "signature": 0.025352373020723462,
+    "blame": 0.0009809150360524654
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.0043811893366040855,
+    "wait_devices": 0.014521883965041386,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     8.673617379884035e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "tpsp[absorb]|asynctp: merge of einsum69 -> chain",
+   "s1_ms": 46.254978286038074,
+   "signature": "f5b3c6890a",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.07819066592492163,
+    "price": 0.10611134814098477,
+    "signature": 0.023159008007496595,
+    "blame": 0.0007359078153967857
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.006540598793829349,
+    "wait_devices": 0.002800611974192492,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     8.673617379884035e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "ulysses|sp: layer_self_attn_o_proj_weight -> ['q_b_proj_weight00', 'e']",
+   "s1_ms": 19.21229084261386,
+   "signature": "80168f41f1",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.07003016211092472,
+    "price": 0.049915965879336,
+    "signature": 0.022912299958989024,
+    "blame": 0.000537817133590579
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.0019914378901434854,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     4.336808689942018e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "aglatent|asynctp: layer_self_attn_kv_a_proj_with_mqa_weights0 -> ['kv_a_layernorm_weight0', 'kv_a_layernorm_weight0']",
+   "s1_ms": 30.11682778448924,
+   "signature": "ff1f35e48d",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.07882454385980964,
+    "price": 0.307421081000939,
+    "signature": 0.02189570595510304,
+    "blame": 0.0007976430933922529
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.0011699681505247918,
+    "wait_devices": 0.0152641107943404,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "agkv[absorb] {'precomputed': 'where read'}: resident_E_000074_2b8a81eadb -> ['kv_a_layernorm_weight0', 'e']",
+   "s1_ms": 68.04022306942036,
+   "signature": "0dc2e3b6d9",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.0589090408757329,
+    "price": 0.25776444911025465,
+    "signature": 0.017799422843381763,
+    "blame": 0.0005096390377730131
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.0013921947152646709,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "agkv|tpsp: layer_self_attn_o_proj_weight -> ['e', 'q_b_proj_weight00']",
+   "s1_ms": 33.45195173695274,
+   "signature": "d49f1d266d",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.06509305606596172,
+    "price": 0.08924198988825083,
+    "signature": 0.01859411201439798,
+    "blame": 0.0004922749940305948
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.004839809108245968,
+    "wait_devices": 0.01812543581660049,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     8.673617379884035e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "ring[absorb]|domino: layer_mlp_up_proj_weight -> ['gate_proj_weight0', 'e']",
+   "s1_ms": 92.88025375195323,
+   "signature": "e123048817",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.08185265306383371,
+    "price": 0.0558810920920223,
+    "signature": 0.023382793879136443,
+    "blame": 0.0006490801461040974
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.01482807899831095,
+    "wait_devices": 0.0569568318014817,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "cm_asynctp: layer_mlp_gate_proj_weight -> ['e', 'gate_proj_weight0']",
+   "s1_ms": 20.62327539822871,
+   "signature": "d4952ef92b",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.13908168184570968,
+    "price": 0.08119186805561185,
+    "signature": 0.4142206721007824,
+    "blame": 0.002182791940867901
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.0014078820545990376,
+    "wait_devices": 4.564260920063637e-05,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "agkv[absorb] {'precomputed': 'where read'}: layer_mlp_gate_proj_weight -> ['gate_proj_weight0', 'e']",
+   "s1_ms": 68.03270306133322,
+   "signature": "0dc2e3b6d9",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.059868414886295795,
+    "price": 0.044675185112282634,
+    "signature": 0.017820410896092653,
+    "blame": 0.00047316914424300194
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.0013846747071775136,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "aglatent|sp: layer_self_attn_kv_a_proj_with_mqa_weights0 -> ['e', 'kv_a_layernorm_weight0']",
+   "s1_ms": 28.823950263933423,
+   "signature": "69ad3988c1",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.06346647604368627,
+    "price": 0.04378822888247669,
+    "signature": 0.019064797088503838,
+    "blame": 0.00048016803339123726
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.00034204026516191136,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "tpsp[absorb]|tpsp: layer_mlp_gate_proj_weight -> ['e', 'e']",
+   "s1_ms": 39.89068254006623,
+   "signature": "c4d5e57cf5",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.06759878993034363,
+    "price": 0.35039824713021517,
+    "signature": 0.020673051942139864,
+    "blame": 0.000542924040928483
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.0015304575917403558,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "tpsp[absorb]|asynctp: layer_self_attn_q_b_proj_weight -> ['q_b_proj_weight00', 'q_a_proj_weight0']",
+   "s1_ms": 38.89662584582738,
+   "signature": "c9e58187eb",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.08338974020443857,
+    "price": 0.4473244990222156,
+    "signature": 0.022999318782240152,
+    "blame": 0.0008636440616101027
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.0012505743267734828,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     2.168404344971009e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "aglatent|sp: layer_self_attn_o_proj_weight -> ['q_b_proj_weight00', 'q_b_proj_weight00']",
+   "s1_ms": 28.841278467981056,
+   "signature": "69ad3988c1",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.0640664289239794,
+    "price": 0.045844926964491606,
+    "signature": 0.01917117298580706,
+    "blame": 0.0005315379239618778
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.0003593684692095448,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "ring_merged_qkv: resident_E_000097_a2b7ecd749 -> ['e', 'e']",
+   "s1_ms": 28.481859880031593,
+   "signature": "8a2ad40576",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.06494487193413079,
+    "price": 0.04940553708001971,
+    "signature": 0.019429716980084777,
+    "blame": 0.0004190548788756132
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.0009467814577736422,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "agkv|asynctp: layer_mlp_gate_proj_weight -> ['e', 'e']",
+   "s1_ms": 32.41810431093846,
+   "signature": "3b7ebe11ad",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.07972700009122491,
+    "price": 0.10406580590642989,
+    "signature": 0.02238928317092359,
+    "blame": 0.0005526668392121792
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.004520135111503679,
+    "wait_devices": 0.01812543581660049,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     8.673617379884035e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "cm_asynctp: merge of einsum69 -> consumer",
+   "s1_ms": 19.92175019985077,
+   "signature": "6827a7380b",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.13235782808624208,
+    "price": 0.36298357509076595,
+    "signature": 0.029375366866588593,
+    "blame": 0.000742828007787466
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.0007519994654217369,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "aglatent|sp: layer_self_attn_q_b_proj_weight -> ['q_a_proj_weight0', 'q_a_proj_weight0']",
+   "s1_ms": 28.825943600951444,
+   "signature": "69ad3988c1",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.06261592102237046,
+    "price": 0.04267283994704485,
+    "signature": 0.01859877910465002,
+    "blame": 0.00046702008694410324
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.00034403360217993395,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "ring[absorb]|domino: merge of einsum69 -> chain",
+   "s1_ms": 93.04422439924753,
+   "signature": "687aa56ca7",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.0795923660043627,
+    "price": 0.0624272720888257,
+    "signature": 0.02299669594503939,
+    "blame": 0.0006727920845150948
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.015090746805470352,
+    "wait_devices": 0.06611777749809274,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "aglatent|sp: layer_mlp_gate_proj_weight -> ['e', 'e']",
+   "s1_ms": 28.823060796696176,
+   "signature": "69ad3988c1",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.0631391778588295,
+    "price": 0.047959095099940896,
+    "signature": 0.018830196000635624,
+    "blame": 0.0004795968998223543
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.00034115079792466506,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "ring|tpsp: layer_self_attn_o_proj_weight -> ['q_b_proj_weight00', 'e']",
+   "s1_ms": 29.709454110494043,
+   "signature": "d5867ee74b",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.07056750799529254,
+    "price": 0.32813645992428064,
+    "signature": 0.02151223085820675,
+    "blame": 0.0005152560770511627
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.004700863333346378,
+    "wait_devices": 0.014521883965041386,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     8.673617379884035e-19,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "agkv[absorb]|sp: layer_self_attn_kv_b_proj_weight -> ['q_b_proj_weight00', 'kv_a_layernorm_weight0']",
+   "s1_ms": 62.26753710205674,
+   "signature": "9f786de4f3",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.0607339208945632,
+    "price": 0.042120073921978474,
+    "signature": 0.01831942517310381,
+    "blame": 0.00043280282989144325
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.00028792677178619375,
+    "wait_devices": 0.0,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "kind": "move",
+   "label": "tp_x_sp: layer_self_attn_o_proj_weight -> ['q_b_proj_weight00', 'q_b_proj_weight00']",
+   "s1_ms": 28.35796825245298,
+   "signature": "a313904e4b",
+   "illegal": null,
+   "seconds": {
+    "lower": 0.06385199399664998,
+    "price": 0.05240394617430866,
+    "signature": 0.018441953929141164,
+    "blame": 0.0005199420265853405
+   },
+   "m0b_ms": null,
+   "waits": {
+    "wait_comm": 0.0046994786609883665,
+    "wait_devices": 0.00462519757884915,
+    "unattributed": [
+     0.0,
+     0.0
+    ],
+    "closure": [
+     0.0,
+     0.0
+    ]
+   }
+  }
+ ],
+ "runs": {
+  "A": {
+   "programs": 100,
+   "priced": 100,
+   "illegal": 0,
+   "cached": 0,
+   "wall": 2.0272476519457996,
+   "plans_per_s": 49.32796439745172,
+   "parts": {
+    "lower": {
+     "n": 100,
+     "total": 9.174548813141882,
+     "mean": 0.09174548813141882,
+     "p50": 0.0732460180297494,
+     "p90": 0.13523939694277942
+    },
+    "price": {
+     "n": 100,
+     "total": 14.527513024862856,
+     "mean": 0.14527513024862856,
+     "p50": 0.09013602510094643,
+     "p90": 0.3615200500935316
+    },
+    "signature": {
+     "n": 100,
+     "total": 5.220064564840868,
+     "mean": 0.05220064564840868,
+     "p50": 0.021855010883882642,
+     "p90": 0.23071357794106007
+    },
+    "blame": {
+     "n": 100,
+     "total": 0.07443572301417589,
+     "mean": 0.0007443572301417589,
+     "p50": 0.0006560690235346556,
+     "p90": 0.0012458271812647581
+    }
+   },
+   "worker_busy_share": 0.8939633651205677
+  },
+  "B": {
+   "programs": 100,
+   "priced": 100,
+   "illegal": 0,
+   "cached": 0,
+   "wall": 2.09951281407848,
+   "plans_per_s": 47.630097482349534,
+   "parts": {
+    "lower": {
+     "n": 100,
+     "total": 9.657051112502813,
+     "mean": 0.09657051112502814,
+     "p50": 0.07548398501239717,
+     "p90": 0.13235782808624208
+    },
+    "price": {
+     "n": 100,
+     "total": 15.15320387436077,
+     "mean": 0.1515320387436077,
+     "p50": 0.09385052602738142,
+     "p90": 0.36298357509076595
+    },
+    "signature": {
+     "n": 100,
+     "total": 4.094588322099298,
+     "mean": 0.04094588322099298,
+     "p50": 0.022676416905596852,
+     "p90": 0.03772186511196196
+    },
+    "blame": {
+     "n": 100,
+     "total": 0.07500030542723835,
+     "mean": 0.0007500030542723834,
+     "p50": 0.0006382949650287628,
+     "p90": 0.0011094301007688046
+    }
+   },
+   "worker_busy_share": 0.8626954852354038
+  },
+  "A again": {
+   "programs": 100,
+   "priced": 0,
+   "illegal": 0,
+   "cached": 100,
+   "wall": 0.018375442130491138,
+   "plans_per_s": null,
+   "parts": {},
+   "worker_busy_share": 0.0,
+   "all_cached_and_equal": true
+  }
+ },
+ "checks": {
+  "expert_vs_m0b_max_abs_ms": 0.0,
+  "expert_vs_m0b_exact": 42,
+  "experts": 42,
+  "blame_total_not_bitwise_equal": 0,
+  "blame_closure_max_abs_s": 6.938893903907228e-18,
+  "unattributed_max_s": 0.0,
+  "plans_with_wait_devices": 109,
+  "wait_devices_sum_s": 2.444011942960718,
+  "signatures": 110,
+  "best_consistent": true,
+  "memo_all_cached_and_equal": true,
+  "illegal": 0
+ },
+ "hotspots": {
+  "program": "tpsp|sp",
+  "signature": "98928a3b64",
+  "s1_ms": 18.93436480836163,
+  "breakdown": {
+   "compute": 0.017298493894655785,
+   "merge": 0.0,
+   "nccl": 0.0012440606560176603,
+   "idle": 0.00039181025768818267,
+   "wait_comm": 0.0003918102576881882,
+   "wait_devices": 0.0,
+   "ce": 0.002835665688453668,
+   "fused": 0.001364004384033764,
+   "kernels": 22,
+   "launch": 1.8194880038499832e-05
+  },
+  "top": {
+   "edges": [
+    [
+     [
+      "E_000022_dc899db26a",
+      "elementwise18",
+      "einsum19"
+     ],
+     0.0002830469805152593,
+     [
+      0.0002830469805152593,
+      0.0
+     ]
+    ],
+    [
+     [
+      "E_000058_c2e7c2005a",
+      "elementwise47",
+      "elementwise52"
+     ],
+     4.3257600814104085e-05,
+     [
+      4.3257600814104085e-05,
+      0.0
+     ]
+    ]
+   ],
+   "ops": [
+    [
+     "einsum19",
+     0.0002830469805152593
+    ],
+    [
+     "elementwise18",
+     0.0002830469805152593
+    ],
+    [
+     "elementwise47",
+     4.3257600814104085e-05
+    ]
+   ],
+   "weights": [
+    [
+     "layer_input_layernorm_weight",
+     3.0611199885606767e-05,
+     [
+      3.0611199885606767e-05,
+      0.0
+     ]
+    ],
+    [
+     "layer_self_attn_q_a_proj_weight",
+     2.7426413154651785e-05,
+     [
+      2.7426413154651785e-05,
+      0.0
+     ]
+    ],
+    [
+     "layer_self_attn_kv_a_layernorm_weight",
+     7.4680633185662685e-06,
+     [
+      7.4680633185662685e-06,
+      0.0
+     ]
+    ]
+   ]
+  },
+  "blame": {
+   "edges": [
+    [
+     [
+      "E_000022_dc899db26a",
+      "elementwise18",
+      "einsum19"
+     ],
+     [
+      0.0002830469805152593,
+      0.0
+     ]
+    ],
+    [
+     [
+      "E_000058_c2e7c2005a",
+      "elementwise47",
+      "elementwise52"
+     ],
+     [
+      4.3257600814104085e-05,
+      0.0
+     ]
+    ]
+   ],
+   "weights": {
+    "layer_input_layernorm_weight": [
+     3.0611199885606767e-05,
+     0.0
+    ],
+    "layer_self_attn_q_a_proj_weight": [
+     2.7426413154651785e-05,
+     0.0
+    ],
+    "layer_self_attn_kv_a_layernorm_weight": [
+     7.4680633185662685e-06,
+     0.0
+    ]
+   },
+   "unattributed": [
+    0.0,
+    0.0
+   ],
+   "total": [
+    0.0003918102576881882,
+    0.0
+   ],
+   "closure": [
+    0.0,
+    0.0
+   ]
+  }
+ }
+}

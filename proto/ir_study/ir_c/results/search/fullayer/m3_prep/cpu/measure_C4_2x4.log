@@ -1,0 +1,72 @@
+date: 2026-12-10T04:49:37+00:00
+host: yuke-team
+dir: /home/kaijian/aksolve/ir-c-search-m3/source
+python: Python 3.11.14
+nproc: 192; load: 20.80 14.16 8.66
+--- version (local worktree, recorded before the sync):
+date: 2026-12-10T04:49:32Z
+git rev-parse HEAD: 9dd1e48095b87bb013d42434cd57af55106ebe59
+branch: prototype/ir-c-search
+git status --short:
+ M proto/ir_study/ir_c/price.py
+ M proto/ir_study/ir_c/space.py
+?? proto/ir_study/ir_c/coarsen.py
+?? proto/ir_study/ir_c/lns.py
+?? proto/ir_study/ir_c/results/search/fullayer/m3_prep/
+?? proto/ir_study/ir_c/spatial.py
+git diff --stat HEAD (tracked files):
+ proto/ir_study/ir_c/price.py | 14 ++++++++-----
+ proto/ir_study/ir_c/space.py | 49 ++++++++++++++++++++++++++++++++++++++------
+ 2 files changed, 52 insertions(+), 11 deletions(-)
+--- sha256:
+7c4b33eec76cf9cff85342fd61da6643f452d4ea0a0f55ce38aef24c44451189  proto/ir_study/ir_c/results/search/fullayer/m3_prep/m3_measure.py
+cfd0f55a9b89561bf8a92f5af4dc56fae16db275526f7a53b472a6fd5cab5ffc  proto/ir_study/ir_c/lns.py
+bdd1429178a220c29444f720462c58077fa856847e4e09f51b8434eed1266221  proto/ir_study/common/cost.py
+02e19db54eb119e231922aa826a0bf41a865a1a4bd7844e08211d7d71bb32d78  proto/ir_study/common/cases.py
+67a24bab81551f8375bc625a26e1de63f7c7c2b0804e52e79c84997ac6a03653  proto/ir_study/common/signature.py
+93d5c249da393f955d94dd447e24af4041cd088dc4f2a6583d06d708bf491328  proto/ir_study/common/plan.py
+f00600b6331701decbd719b192f32c81cb867cfe38e380db24bbde4429346a25  proto/ir_study/ir_c/experts.py
+1128abbe52d0d524742fe766bf3e2e5d4ec787e48f9979280572e4f3db0cbb86  proto/ir_study/ir_c/programs.py
+8c61168455392ca56a24f728b90d329bbb69e29c6d9a6dd66423b3cf7fb60954  proto/ir_study/ir_c/lower.py
+2a7150090364900d79f57d1c019b730d2c37070c2058109f3d378cc4c40cc92f  proto/ir_study/ir_c/ir.py
+e09fe848af8aaa8c5ab026739b35677edc682a9164d3f93b794cfd25b07af79a  proto/ir_study/ir_c/milp.py
+8d4beb1fb93f32688c85cfdd71309e4b682c97313e75817ececd2e295f06e30d  proto/ir_study/ir_c/space.py
+c8472d7c349ec3943b431a220d42fdc2a9fa5d8bb4f0300fe6451d06aac82a77  proto/ir_study/ir_c/weights.py
+26afcb039a0af38068f8b4ded6fed2da77376d75cf76eaa11a3b2257ea664266  proto/ir_study/ir_c/results/search/fullayer/m0b_baseline/2_baseline/b_baseline_C4_2x4.json
+7c21f44a9d339c4123c5280b5ad55cf5d3cf477ecaaf338da2acdc58422db053  proto/ir_study/ir_c/results/search/fullayer/m0b_baseline/2_baseline/b_baseline_C6_2x4.json
+33835ac4f26bc55de0bf9b14e705262c75f248c037530b9e5ab41c2076d2e8e3  autokernel/data/tables/h100/attention_decode.jsonl
+62fe7425d3a6d276c4c099c1c1812b49f26b682b7f897a4f5eb96d1f1b89d767  autokernel/data/tables/h100/copy.jsonl
+bde45539c96971fe021b62faa4c9ebd5a1bbfc2134ac7af38ba8925527ffd6d7  autokernel/data/tables/h100/leaf_measured.jsonl
+5dff2cc444d81d93a0c077fcb1dbb7662b4f686c80584ff8b17f6e0dfb29e95a  autokernel/data/tables/h100/leaf_tables.jsonl
+15922def18fb61e8218edfffaabeaedb60540d1499c8f9b78aa371dddf99f8d1  autokernel/data/tables/h100/peer_ce_2d.jsonl
+7e2aa042dcf8d72bb8a8aec6390d3a641b3a46bfddc93697a1698791b90596bd  autokernel/data/machines/h100x8.json
+env: PYTHONPATH=$PWD:$HOME/aksolve/pylib_dit:$HOME/aksolve/pylib_titan:$HOME/aksolve/pylib_tf PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 AK_MACHINE=h100x8 OMP_NUM_THREADS=1 CUDA_VISIBLE_DEVICES=
+command: timeout 1800 /home/kaijian/ak_solve_env/bin/python -P proto/ir_study/ir_c/results/search/fullayer/m3_prep/m3_measure.py /home/kaijian/aksolve/ir-c-search-m3/out/measure_C4_2x4.json --case C4 --mesh 2x4 --programs 200 --processes 16
+----
+case C4, mesh 2x4: case + tables + Blocks 7.3 s (each worker builds the same); 84 M0b experts (/home/kaijian/aksolve/ir-c-search-m3/source/proto/ir_study/ir_c/results/search/fullayer/m3_prep/../m0b_baseline/2_baseline/b_baseline_C4_2x4.json) fused at their starts in 19.0 s
+200 distinct programs: 44 experts (of 84 M0b rows), 156 single moves (258 drawn); batch A 100, batch B 100
+batch A: 100 programs, 100 priced by workers (0 illegal), 0 from the memo; wall 1.71 s, 58.5 plans/s; worker busy 0.89 of 16 x wall
+    lower     n  100  total     8.02 s  mean     80.2 ms  p50     69.2 ms  p90    113.2 ms
+    price     n  100  total    12.41 s  mean    124.1 ms  p50     74.3 ms  p90    345.5 ms
+    signature n  100  total     3.95 s  mean     39.5 ms  p50     18.3 ms  p90     31.4 ms
+    blame     n  100  total     0.06 s  mean      0.6 ms  p50      0.6 ms  p90      0.9 ms
+batch B: 100 programs, 100 priced by workers (0 illegal), 0 from the memo; wall 1.45 s, 69.1 plans/s; worker busy 0.86 of 16 x wall
+    lower     n  100  total     7.34 s  mean     73.4 ms  p50     64.7 ms  p90     85.0 ms
+    price     n  100  total     9.60 s  mean     96.0 ms  p50     79.4 ms  p90    229.5 ms
+    signature n  100  total     2.87 s  mean     28.7 ms  p50     18.2 ms  p90     21.9 ms
+    blame     n  100  total     0.05 s  mean      0.5 ms  p50      0.5 ms  p90      0.7 ms
+batch A again: 100 programs, 0 priced by workers (0 illegal), 100 from the memo; wall 0.01 s; worker busy 0.00 of 16 x wall
+
+checks: (1) experts vs M0b S1: 44/44 exactly equal, max |diff| 0.000e+00 ms; (2) blame total == Report wait_comm / wait_devices bitwise on 200/200 priced plans, attributed closure max |.| 3.469e-18 s, unattributed max 0.000e+00 s; 139 plans with wait_devices > 0 (314.663 ms in all); (3) batch A again all cached and equal: True; (4) 120 distinct signatures over 200 priced plans, S1Pool.best consistent: True; illegal 0
+
+hotspots (k 3) of the lowest-S1 expert ulysses|sp (signature 2d93a48c50): S1 4.992 ms; compute 4.502, merge 0.000, nccl 0.000, wait_comm 0.490, wait_devices 0.000 ms; edges 3, weights 3
+    edges   ('E_000033_23ac967bde', 'attention26', 'einsum27'): 0.123 ms (wait_comm 0.123, wait_devices 0.000)
+    edges   ('E_000025_b83ee34f0e', 'elementwise18', 'attention26'): 0.098 ms (wait_comm 0.098, wait_devices 0.000)
+    edges   ('E_000032_bc7535f15b', 'elementwise25', 'attention26'): 0.058 ms (wait_comm 0.058, wait_devices 0.000)
+    ops     attention26: 0.278 ms
+    ops     einsum27: 0.123 ms
+    ops     elementwise18: 0.098 ms
+    weights layer_mlp_gate_proj_weight: 0.105 ms (wait_comm 0.105, wait_devices 0.000)
+    weights layer_self_attn_q_proj_weight: 0.076 ms (wait_comm 0.076, wait_devices 0.000)
+    weights layer_input_layernorm_weight: 0.031 ms (wait_comm 0.031, wait_devices 0.000)
+exit: 0
