@@ -1,0 +1,18 @@
+date: 2026-12-10T07:53:58Z
+git rev-parse HEAD: b320aa733661daaf9f6899ac41deef1a3dbeb902
+branch: prototype/ir-c-search
+git status --short:
+ M proto/ir_study/ir_c/lns.py
+ M proto/ir_study/ir_c/spatial_milp.py
+ M proto/ir_study/ir_c/test_twostage.py
+ M proto/ir_study/ir_c/test_twostage_stage2.py
+?? proto/ir_study/ir_c/results/search/fullayer/m2b/
+?? proto/ir_study/ir_c/results/search/fullayer/m2b_stage1.py
+?? proto/ir_study/ir_c/results/search/fullayer/m2b_ulysses.py
+?? proto/ir_study/ir_c/results/search/fullayer/m3b/
+git diff --stat HEAD (tracked files):
+ proto/ir_study/ir_c/lns.py                  | 144 ++++++++++++++++----
+ proto/ir_study/ir_c/spatial_milp.py         | 203 +++++++++++++++++++++-------
+ proto/ir_study/ir_c/test_twostage.py        |  10 +-
+ proto/ir_study/ir_c/test_twostage_stage2.py |  34 +++++
+ 4 files changed, 317 insertions(+), 74 deletions(-)

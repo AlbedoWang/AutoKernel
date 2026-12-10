@@ -4,6 +4,9 @@ seeds (lns.random_macro_program: SpatialSpace's spatial options; Stage 1's skele
   moves: every program an operator returns has legal member families (ir.check_family) and differs from its input;
     M1_TimeRoute writes time digits on a contracting MacroOp, M2_Propagate carries them to a neighbour, M3_Zigzag
     flips a whole chain; the programs the moves return lower and pass common.check;
+  M5_Fence / M6_BlockReshard (fullayer/m3b): every program they return differs from its input, has legal member
+    families and at most one fence, lowers and passes common.check; one rng seed gives the same moves twice; an M6
+    move changes at most max(REGION_SIZES) MacroOps;
   search: every returned candidate lowers and passes common.check (error <= 1e-9) and T4 on #1 is ok; two runs with
     one seed return the same candidates and the same per-round trace (stopped by the stall rule, budget not
     reached; for time the module's NEIGHBOURS / STALL_ROUNDS lowered and the periodic M4 off: M4 runs at init and on
@@ -88,6 +91,37 @@ def test_moves(env, seeds):
     assert carried
     prog, out = carried[0]
     for p in (base, prog, replace(prog, families=tuple(out.get(f.op, f) for f in prog.families))):
+        assert _checked(cs, unpack(cg, p))
+
+
+def _draws(mv, prog, op, seed, n):
+    """the programs of n draws of operator `op` on prog (its targets uniform), rng seeded"""
+    rng, fams, out = random.Random(seed), {f.op: f for f in prog.families}, []
+    names = [x for x in sorted(fams) if mv.eligible(op, fams, x)]
+    for _ in range(n):
+        name = rng.choice(names)
+        if op == "M5_Fence":
+            out.append(replace(prog, fences=mv.fence(prog, name)))
+            continue
+        new = mv.reshard(fams, name, rng)
+        out.append(new and replace(prog, families=tuple(new.get(f.op, f) for f in prog.families)))
+    return out
+
+
+@pytest.mark.parametrize("op", ["M5_Fence", "M6_BlockReshard"])
+def test_m5_m6(env, seeds, op):
+    cs, cg, m, tab, blocks = env
+    mv, base = lns.Moves(cg, MESH), seeds[0][0]
+    progs = _draws(mv, base, op, 3, 40)
+    assert progs == _draws(mv, base, op, 3, 40)
+    got = [p for p in progs if p is not None]
+    assert got
+    for p in got:
+        assert p != base and len(p.fences) <= 1 and all(mv.legal(f) for f in p.families)
+        if op == "M6_BlockReshard":
+            changed = [f for f, g in zip(p.families, base.families) if f != g]
+            assert 0 < len(changed) <= max(lns.REGION_SIZES)
+    for p in {lns.canonical(p): p for p in got[:4]}.values():
         assert _checked(cs, unpack(cg, p))
 
 

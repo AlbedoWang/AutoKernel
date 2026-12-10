@@ -1,0 +1,44 @@
+{
+ "rows": [
+  [
+   "einsum9",
+   "k_proj_weight00/2@a s/4@bz | time q_proj_weight001/4@t0<1 | routes {'layer_self_attn_q_proj_weight': 'relay'}",
+   "s/2@a s/4@b",
+   "M3_Swap: yes; M1_TimeRoute: yes"
+  ],
+  [
+   "einsum11",
+   "k_proj_weight00/2@a s/4@bz",
+   "s/2@a s/4@b",
+   "M3_Swap: yes"
+  ],
+  [
+   "grp:elementwise12",
+   "k_proj_weight00/2@a s/4@bz",
+   "s/2@a s/4@b",
+   "M3_Reanchor: after einsum9 moves"
+  ],
+  [
+   "attention26",
+   "k_proj_weight00/2@a s/4@bz",
+   "k_proj_weight00/2@a k_proj_weight00/4@b",
+   "M3_Swap: yes"
+  ],
+  [
+   "einsum27",
+   "s/2@a s/4@b | time k_proj_weight00/2@t0 s/2@t1 | merge chain | routes {'layer_self_attn_o_proj_weight': 'hoist'}",
+   "s/2@a s/4@b",
+   "M1_TimeRoute: yes"
+  ],
+  [
+   "einsum42",
+   "s/2@a s/4@b | time e/2@t0<0 e/2@t1 | routes {'layer_mlp_down_proj_weight': 'hoist'}",
+   "s/2@a s/4@b",
+   "M1_TimeRoute: yes"
+  ]
+ ],
+ "weights": [
+  "layer_self_attn_k_proj_weight",
+  "layer_self_attn_v_proj_weight"
+ ]
+}

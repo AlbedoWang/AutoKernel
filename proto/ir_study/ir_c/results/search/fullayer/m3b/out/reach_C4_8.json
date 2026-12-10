@@ -1,0 +1,38 @@
+{
+ "differing": [
+  "attention26",
+  "einsum27",
+  "einsum38",
+  "einsum40",
+  "einsum42",
+  "grp:elementwise12",
+  "grp:elementwise39"
+ ],
+ "moves": 1955,
+ "hits": 0,
+ "fewest_left": 2,
+ "best_move": {
+  "target": "einsum42",
+  "option": [
+   [
+    "s",
+    8,
+    "u",
+    false
+   ]
+  ],
+  "direction": "upstream",
+  "size": 8,
+  "region": [
+   "attention26",
+   "einsum27",
+   "einsum38",
+   "einsum40",
+   "einsum42",
+   "elementwise28",
+   "grp:elementwise29",
+   "grp:elementwise39"
+  ]
+ },
+ "fence_on_target_is_expert": true
+}

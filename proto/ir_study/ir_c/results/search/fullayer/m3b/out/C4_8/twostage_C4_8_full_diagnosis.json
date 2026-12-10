@@ -1,0 +1,53 @@
+{
+ "rows": [
+  [
+   "grp:elementwise0",
+   "s/8@u | time s/2@t0",
+   "s/8@u",
+   "M2_Propagate: NO (no contracting neighbour has time digits in the expert)"
+  ],
+  [
+   "einsum9",
+   "k_proj_weight00/2@u s/4@uz | time s/2@t0",
+   "s/8@u",
+   "M3_Swap: yes; M1_TimeRoute: yes"
+  ],
+  [
+   "einsum11",
+   "k_proj_weight00/2@u s/4@uz",
+   "s/8@u",
+   "M3_Swap: yes"
+  ],
+  [
+   "grp:elementwise12",
+   "k_proj_weight00/2@u s/4@uz",
+   "s/8@u",
+   "M3_Reanchor: after einsum9 moves"
+  ],
+  [
+   "attention26",
+   "k_proj_weight00/2@u s/4@uz",
+   "k_proj_weight00/8@u",
+   "M3_Swap: yes"
+  ],
+  [
+   "einsum27",
+   "s/8@u | time s/4@t0 | routes {'layer_self_attn_o_proj_weight': 'hoist'}",
+   "s/8@u",
+   "M1_TimeRoute: yes"
+  ],
+  [
+   "elementwise28",
+   "s/8@u | time s/4@t0",
+   "s/8@u",
+   "M2_Propagate: NO (no contracting neighbour has time digits in the expert)"
+  ],
+  [
+   "einsum42",
+   "s/8@u | time e/4@t0 | routes {'layer_mlp_down_proj_weight': 'hoist'}",
+   "s/8@u",
+   "M1_TimeRoute: yes"
+  ]
+ ],
+ "weights": []
+}

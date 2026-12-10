@@ -279,12 +279,26 @@ def blame(cs, prog, plan, rep):
     attributed = [sum(v[j] for part in ("edges", "weights") for v in acc[part].values()) + acc["unattributed"][j]
                   for j in (0, 1)]
     want = [rep.breakdown["wait_comm"], rep.breakdown["wait_devices"]]
+    # busy time on d*'s compute stream: an NCCL or merge launch per the edge of the class it moves or folds (its
+    # attribution as a transfer's), a compute launch per op (its duration split evenly over the kernel's ops)
+    busy_edges, busy_ops = defaultdict(float), defaultdict(float)
+    for k in mine:
+        nd = nodes[k]
+        if nd.kind in ("nccl", "merge"):
+            part, key = transfer_key(k, None)
+            busy_edges[key if part == "edges" else (key, None, None)] += nd.dur
+        elif nd.kind == "compute":
+            ops = list(dict.fromkeys(plan.tasks[i].op for i in nd.tasks if isinstance(plan.tasks[i], Compute)))
+            for op in ops:
+                busy_ops[op] += nd.dur / len(ops)
     return dict(edges=dict(acc["edges"]), weights=dict(acc["weights"]), unattributed=acc["unattributed"],
-                total=total, closure=[a - w for a, w in zip(attributed, want)])
+                total=total, closure=[a - w for a, w in zip(attributed, want)], busy_edges=dict(busy_edges),
+                busy_ops=dict(busy_ops))
 
 
 def hotspots(result, k=3):
-    """the top k edges, ops and weights of a priced Result by attributed seconds (wait_comm + wait_devices)"""
+    """the top k edges, ops and weights of a priced Result by attributed seconds (wait_comm + wait_devices); and the
+    top k edges by NCCL / merge busy seconds and ops by compute busy seconds on the critical device (blame's busy)"""
     bl = result.blame
     edges = sorted(((e, sum(v), v) for e, v in bl["edges"].items()), key=lambda x: (-x[1], str(x[0])))
     ops = defaultdict(float)
@@ -292,7 +306,10 @@ def hotspots(result, k=3):
         for op in {p, *(c.split("+") if c else ())} - {None}:
             ops[op] += s
     weights = sorted(((w, sum(v), v) for w, v in bl["weights"].items()), key=lambda x: (-x[1], x[0]))
-    return dict(edges=edges[:k], ops=sorted(ops.items(), key=lambda x: (-x[1], x[0]))[:k], weights=weights[:k])
+    busy_e = sorted(bl.get("busy_edges", {}).items(), key=lambda x: (-x[1], str(x[0])))
+    busy_o = sorted(bl.get("busy_ops", {}).items(), key=lambda x: (-x[1], x[0]))
+    return dict(edges=edges[:k], ops=sorted(ops.items(), key=lambda x: (-x[1], x[0]))[:k], weights=weights[:k],
+                busy_edges=busy_e[:k], busy_ops=busy_o[:k])
 
 
 # ----------------------------------------------------------------------------------------------- Stage 2 search
@@ -302,7 +319,9 @@ HOT = 0.8                       # share of mutations on the hotspot MacroOps
 HOT_K = 3
 STALL_ROUNDS, STALL_REL = 8, 5e-4
 M4_EVERY, FINAL_TOP = 2, 5
-OPERATORS = ("M1_TimeRoute", "M2_Propagate", "M3_Reanchor", "M3_Zigzag", "M3_Swap")
+OPERATORS = ("M1_TimeRoute", "M2_Propagate", "M3_Reanchor", "M3_Zigzag", "M3_Swap",
+             "M5_Fence", "M6_BlockReshard")       # M5 / M6: additions to the user's M1-M4 (fullayer/m3b)
+REGION_SIZES = (2, 4, 8)        # M6: the region's size limit, one drawn per move
 
 
 @dataclass
@@ -320,7 +339,10 @@ def _spatial(fam):
 
 class Moves:
     """the Stage 2 mutation operators on the macro programs of coarse graph cg on mesh: general IR C moves on digits,
-    routes and merges; every family they write passes ir.check_family on every member (else the move is illegal)"""
+    routes, merges and the fence -- the user's M1-M3 (M1_TimeRoute, M2_Propagate, M3_Reanchor / M3_Zigzag /
+    M3_Swap) and two additions (fullayer/m3b): M5_Fence (the program's fence before any MacroOp) and
+    M6_BlockReshard (one MacroOp's other SpatialSpace option carried over a connected region); every family they
+    write passes ir.check_family on every member (else the move is illegal); a fence's legality is lowering's"""
 
     def __init__(self, cg, mesh):
         self.cg, self.case, self.g = cg, cg.case, cg.case.g
@@ -510,6 +532,55 @@ class Moves:
             return None
         return {name: Family(name, rng.choice(opts), "consumer")}
 
+    @staticmethod
+    def fence(prog, name):
+        """M5_Fence: the program's fence before MacroOp `name` (before its first op in case order: coarsen.unpack;
+        lower.py's barrier) set, or removed when it is there; one fence at most (the IR C space's bound, NOTES.md
+        section 1.4), so setting it moves the program's fence"""
+        return () if name in prog.fences else (name,)
+
+    def anchored(self, mc, f, spatial):
+        """MacroOp mc's family f with its spatial digits set to `spatial` (its time digits kept when they remap onto
+        them, routes / merge where still legal); a contracting MacroOp: the SpatialSpace option itself, merge
+        consumer, as M3_Swap"""
+        if mc.is_contracting:
+            return Family(mc.name, spatial, "consumer")
+        return self.family(mc, spatial + (self.remap(tuple(d for _, d in timed(f.digits)), f.digits, spatial) or ()),
+                           like=f)
+
+    def region(self, fams, name, spatial, edges, limit):
+        """M6's region: MacroOp `name` at the spatial digits `spatial` (one of its SpatialSpace options), those digits
+        carried breadth first along `edges` (Moves.down: downstream, Moves.up: upstream; neighbours in name order) to
+        at most `limit` MacroOps: a contracting MacroOp takes the option equal to the carried digits restricted to its
+        axes, a non-contracting one exactly the carried digits when all their axes are its own; one that does not fit
+        is a boundary (not taken, not crossed) -> {MacroOp: family}"""
+        out = {name: self.anchored(self.macro(name), fams[name], spatial)}
+        queue, seen = [(name, spatial)], {name}
+        while queue and len(out) < limit:
+            src, digits = queue.pop(0)
+            for n in sorted(edges[src]):
+                if n in seen or n not in fams or len(out) >= limit:
+                    continue
+                seen.add(n)
+                mc = self.macro(n)
+                sub = tuple(d for d in digits if d.axis in mc.axes)
+                if mc.is_contracting and sub not in self.options(n) or not mc.is_contracting and sub != digits:
+                    continue
+                out[n] = self.anchored(mc, fams[n], sub)
+                queue.append((n, sub))
+        return out
+
+    def reshard(self, fams, name, rng):
+        """M6_BlockReshard: MacroOp `name` to another of its SpatialSpace options, carried over its downstream or
+        upstream region (drawn) of at most a drawn REGION_SIZES MacroOps (Moves.region); "none" when nothing changes"""
+        opts = [o for o in self.options(name) if o != _spatial(fams[name])]
+        if not opts:
+            return None
+        out = self.region(fams, name, rng.choice(opts), self.down if rng.random() < 0.5 else self.up,
+                          rng.choice(REGION_SIZES))
+        out = {n: f for n, f in out.items() if f != fams[n]}
+        return out or None
+
     def eligible(self, op, fams, name):
         mc = self.macro(name)
         if op in ("M1_TimeRoute", "M3_Swap"):
@@ -518,23 +589,36 @@ class Moves:
             return mc.is_contracting and bool(timed(fams[name].digits))
         if op == "M3_Reanchor":
             return not mc.is_contracting and any(x in fams for x in self.up[name] | self.down[name])
+        if op == "M5_Fence":
+            return True
+        if op == "M6_BlockReshard":
+            return any(o != _spatial(fams[name]) for o in self.options(name))
         return self.first_split(fams[name]) is not None
 
     def hot(self, result):
-        """the MacroOps of the top HOT_K blame edges and ops (lns.hotspots, through cg.op_to_macro) and their
-        one-hop neighbours"""
+        """three hotspot lists, each a set of MacroOps (through cg.op_to_macro) with their one-hop neighbours: the
+        top HOT_K blame edges and ops (idle time on the critical device), the top HOT_K edges by NCCL / merge busy
+        time and the top HOT_K ops by compute busy time on its compute stream (lns.hotspots)"""
         if result.blame is None:
-            return set()
+            return []
         hs = hotspots(result, HOT_K)
-        ops = {op for (t, p, c), _, _ in hs["edges"] for op in (p, *(c.split("+") if c else ())) if op}
-        ops |= {op for op, _ in hs["ops"]}
-        core = {self.cg.op_to_macro[op] for op in ops if op in self.cg.op_to_macro}
-        return core | {n for x in core for n in self.up[x] | self.down[x]}
+
+        def macros(ops):
+            core = {self.cg.op_to_macro[op] for op in ops if op in self.cg.op_to_macro}
+            return core | {n for x in core for n in self.up[x] | self.down[x]}
+
+        def edge_ops(edges):
+            return {op for (t, p, c), *_ in edges for op in (p, *(c.split("+") if c else ())) if op}
+        lists = [macros(edge_ops(hs["edges"]) | {op for op, _ in hs["ops"]}),
+                 macros(edge_ops(hs["busy_edges"])), macros({op for op, _ in hs["busy_ops"]})]
+        return [x for x in lists if x]
 
     def mutate(self, prog, hot, rng):
         """one mutation of macro program prog -> (new program or None, operator, status ok / illegal / none): the
-        operator drawn uniformly among those with an eligible MacroOp, its target among the eligible MacroOps in hot
-        with probability HOT, else any; "none": the operator does not apply to it or changes nothing"""
+        operator drawn uniformly among those with an eligible MacroOp; with probability HOT its target drawn from one
+        of the hotspot lists `hot` (Moves.hot; the list drawn uniformly among those holding an eligible MacroOp, then
+        the MacroOp uniformly), else uniformly among all eligible; "none": the operator does not apply to it or
+        changes nothing"""
         fams = {f.op: f for f in prog.families}
         names = {op: [n for n in sorted(fams) if self.eligible(op, fams, n)] for op in OPERATORS}
         ops = [op for op in OPERATORS if names[op]]
@@ -542,10 +626,12 @@ class Moves:
             return None, None, "none"
         op = rng.choice(ops)
         names = names[op]
-        pick = [n for n in names if n in hot]
-        name = rng.choice(pick) if pick and rng.random() < HOT else rng.choice(names)
+        lists = [p for p in ([n for n in names if n in h] for h in hot) if p]
+        name = rng.choice(rng.choice(lists)) if lists and rng.random() < HOT else rng.choice(names)
+        if op == "M5_Fence":
+            return replace(prog, fences=self.fence(prog, name)), op, "ok"
         fn = dict(M1_TimeRoute=self.time_route, M2_Propagate=self.propagate, M3_Reanchor=self.reanchor,
-                  M3_Zigzag=self.zigzag, M3_Swap=self.swap)[op]
+                  M3_Zigzag=self.zigzag, M3_Swap=self.swap, M6_BlockReshard=self.reshard)[op]
         new = fn(fams, name, rng)
         if new is None:
             return None, op, "none"
@@ -607,8 +693,10 @@ def search_stage2(cg, mesh, m, tab, seeds, beam_width=12, budget_seconds=240.0, 
       round   per beam member NEIGHBOURS unseen (canonical macro program) neighbours by Moves.mutate (hotspots of the
               member's own blame), each inheriting the member's weight starts; one batch through the pool; beam =
               the top beam_width of beam + neighbours, one per signature; every M4_EVERY rounds M4 on the beam
-      stop    before a round that would end past budget_seconds (taken as long as the last round), or after
-              STALL_ROUNDS rounds improving the best by < STALL_REL
+      stop    before a round predicted to end past budget_seconds -- its planned neighbours (beam x NEIGHBOURS) x
+              the last round's seconds per neighbour (its wall less its M4), plus, when the round runs M4, the last
+              round M4's wall (before one: the init M4's, scaled by the batches of `procs` it takes: beam vs seeds) --
+              or after STALL_ROUNDS rounds improving the best by < STALL_REL
       finish  M4 on the top FINAL_TOP (memoized descents are not rerun), T4 on #1
     The trace records per round the operators of the generated neighbours and of those that entered the beam, and the
     #1's lineage (the operators from its seed)
@@ -627,11 +715,17 @@ def search_stage2(cg, mesh, m, tab, seeds, beam_width=12, budget_seconds=240.0, 
         t0 = time.perf_counter()
         init, evals = m4(pool, cg, legal)
         beam = _select(init, beam_width)
+        m4_wall = (time.perf_counter() - t0) * math.ceil(beam_width / procs) / max(1, math.ceil(len(legal) / procs))
+        per_plan = None                             # seconds per planned neighbour, the last round's
         trace["init"] = dict(seeds=len(seeds), illegal_family=len(seeds) - len(legal), priced=len(init),
                              m4_evaluations=evals, best_s1_ms=beam[0].s1_ms if beam else None,
                              wall_s=time.perf_counter() - t0)
-        best, stall, r, last = (beam[0].s1_ms if beam else math.inf), 0, 0, 0.0
-        while beam and stall < STALL_ROUNDS and time.perf_counter() - t_start + last <= budget_seconds:
+        best, stall, r = (beam[0].s1_ms if beam else math.inf), 0, 0
+        while beam and stall < STALL_ROUNDS:
+            predicted = 0.0 if per_plan is None else \
+                len(beam) * NEIGHBOURS * per_plan + (m4_wall if (r + 1) % M4_EVERY == 0 else 0.0)
+            if time.perf_counter() - t_start + predicted > budget_seconds:
+                break
             r += 1
             t0 = time.perf_counter()
             mps, starts, status, ops = [], [], defaultdict(int), defaultdict(int)
@@ -660,10 +754,12 @@ def search_stage2(cg, mesh, m, tab, seeds, beam_width=12, budget_seconds=240.0, 
             for c in beam:
                 if canonical(c.macro_prog) in fresh:
                     accepted[origin[canonical(c.macro_prog)][0]] += 1
-            m4_evals = 0
+            m4_evals, t1 = 0, time.perf_counter()
             if r % M4_EVERY == 0:
                 done, m4_evals = m4(pool, cg, beam)
                 beam = _select(done, beam_width)
+                m4_wall = time.perf_counter() - t1
+            per_plan = (t1 - t0) / max(1, len(mps))
             gain = (best - beam[0].s1_ms) / best
             stall = stall + 1 if gain < STALL_REL else 0
             best = min(best, beam[0].s1_ms)
@@ -671,8 +767,8 @@ def search_stage2(cg, mesh, m, tab, seeds, beam_width=12, budget_seconds=240.0, 
                                         illegal_family=status["illegal"], illegal_priced=len(mps) - len(new),
                                         seen=status["seen"], no_target=status["none"], by_operator=dict(ops),
                                         accepted_by_operator=dict(accepted),
-                                        wall_s=time.perf_counter() - t0, elapsed_s=time.perf_counter() - t_start))
-            last = time.perf_counter() - t0
+                                        predicted_s=predicted, wall_s=time.perf_counter() - t0,
+                                        elapsed_s=time.perf_counter() - t_start))
         t0 = time.perf_counter()
         top, evals = m4(pool, cg, beam[:FINAL_TOP])
         beam = _select(top + beam[FINAL_TOP:], beam_width)
