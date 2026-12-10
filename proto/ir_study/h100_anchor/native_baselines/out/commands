@@ -1,0 +1,5 @@
+# on the box, from ~/ak/proto/ir_study/h100_anchor/native_baselines (each command under flock ~/.gpu.lock, see run.sh)
+bash run.sh export           # 4 exports: C4 / C6 x S 1024 / 32768 -> ~/p3_data, out/export_*.log
+bash run.sh ulysses titan    # 16 Ulysses runs, 8 TorchTitan flex runs, 4 TorchTitan varlen runs (FA3 check)
+# local, after rsync of out/:
+python3 summary.py out > out/summary.txt

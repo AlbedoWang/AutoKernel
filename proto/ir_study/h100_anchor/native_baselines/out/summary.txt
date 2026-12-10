@@ -1,0 +1,82 @@
+| baseline | case | S | weights / attn | backend | rel_err | band | pass | attention kernel | collectives | outer CUDA graph | replay rel_err |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| deepspeed_ulysses | C4 | 1024 | fsdp | cudnn | 5.728e-03 | 0.025 | True | cudnn_generated_fort_native_sdpa_sm90_flash_fprop_wgmma_f16_ | FSDP all-gather, all-to-all, all-gather | captured | 5.728e-03 |
+| deepspeed_ulysses | C4 | 1024 | fsdp | default | 5.728e-03 | 0.025 | True | cudnn_generated_fort_native_sdpa_sm90_flash_fprop_wgmma_f16_ | FSDP all-gather, all-to-all, all-gather | captured | 5.728e-03 |
+| deepspeed_ulysses | C4 | 1024 | replicated | cudnn | 5.728e-03 | 0.025 | True | cudnn_generated_fort_native_sdpa_sm90_flash_fprop_wgmma_f16_ | all-to-all | captured | 5.728e-03 |
+| deepspeed_ulysses | C4 | 1024 | replicated | default | 5.728e-03 | 0.025 | True | cudnn_generated_fort_native_sdpa_sm90_flash_fprop_wgmma_f16_ | all-to-all | captured | 5.728e-03 |
+| deepspeed_ulysses | C4 | 32768 | fsdp | cudnn | 3.667e-03 | 0.025 | True | cudnn_generated_fort_native_sdpa_sm90_flash_fprop_wgmma_f16_ | FSDP all-gather, all-to-all, all-gather | captured | 3.667e-03 |
+| deepspeed_ulysses | C4 | 32768 | fsdp | default | 3.667e-03 | 0.025 | True | cudnn_generated_fort_native_sdpa_sm90_flash_fprop_wgmma_f16_ | FSDP all-gather, all-to-all, all-gather | captured | 3.667e-03 |
+| deepspeed_ulysses | C4 | 32768 | replicated | cudnn | 3.667e-03 | 0.025 | True | cudnn_generated_fort_native_sdpa_sm90_flash_fprop_wgmma_f16_ | all-to-all | captured | 3.667e-03 |
+| deepspeed_ulysses | C4 | 32768 | replicated | default | 3.667e-03 | 0.025 | True | cudnn_generated_fort_native_sdpa_sm90_flash_fprop_wgmma_f16_ | all-to-all | captured | 3.667e-03 |
+| torchtitan_async_tp | C4 | 1024 | TP 1/8 | flex | 5.988e-03 | 0.025 | True | triton_tem_fused_flex_attention_0 | symm_mem, reduce-scatter | captured | 5.988e-03 |
+| torchtitan_async_tp | C4 | 32768 | TP 1/8 | flex | 4.076e-03 | 0.025 | True | triton_tem_fused_flex_attention_0 | symm_mem, reduce-scatter | captured | 4.076e-03 |
+| torchtitan_tp_sp | C4 | 1024 | TP 1/8 | flex | 6.240e-03 | 0.025 | True | triton_tem_fused_flex_attention_0 | reduce-scatter | captured | 6.240e-03 |
+| torchtitan_tp_sp | C4 | 32768 | TP 1/8 | flex | 4.226e-03 | 0.025 | True | triton_tem_fused_flex_attention_0 | reduce-scatter | captured | 4.226e-03 |
+| deepspeed_ulysses | C6 | 1024 | fsdp | cudnn | 3.045e-03 | 0.01 | True | cudnn_generated_fort_native_sdpa_sm90_flash_fprop_wgmma_f16_ | FSDP all-gather, all-to-all, all-gather | captured | 3.045e-03 |
+| deepspeed_ulysses | C6 | 1024 | fsdp | default | 3.045e-03 | 0.01 | True | cudnn_generated_fort_native_sdpa_sm90_flash_fprop_wgmma_f16_ | FSDP all-gather, all-to-all, all-gather | captured | 3.045e-03 |
+| deepspeed_ulysses | C6 | 1024 | replicated | cudnn | 3.045e-03 | 0.01 | True | cudnn_generated_fort_native_sdpa_sm90_flash_fprop_wgmma_f16_ | all-to-all | captured | 3.045e-03 |
+| deepspeed_ulysses | C6 | 1024 | replicated | default | 3.045e-03 | 0.01 | True | cudnn_generated_fort_native_sdpa_sm90_flash_fprop_wgmma_f16_ | all-to-all | captured | 3.045e-03 |
+| deepspeed_ulysses | C6 | 32768 | fsdp | cudnn | 3.008e-03 | 0.01 | True | cudnn_generated_fort_native_sdpa_sm90_flash_fprop_wgmma_f16_ | FSDP all-gather, all-to-all, all-gather | captured | 3.008e-03 |
+| deepspeed_ulysses | C6 | 32768 | fsdp | default | 3.008e-03 | 0.01 | True | cudnn_generated_fort_native_sdpa_sm90_flash_fprop_wgmma_f16_ | FSDP all-gather, all-to-all, all-gather | captured | 3.008e-03 |
+| deepspeed_ulysses | C6 | 32768 | replicated | cudnn | 3.008e-03 | 0.01 | True | cudnn_generated_fort_native_sdpa_sm90_flash_fprop_wgmma_f16_ | all-to-all | captured | 3.008e-03 |
+| deepspeed_ulysses | C6 | 32768 | replicated | default | 3.008e-03 | 0.01 | True | cudnn_generated_fort_native_sdpa_sm90_flash_fprop_wgmma_f16_ | all-to-all | captured | 3.008e-03 |
+| torchtitan_async_tp | C6 | 1024 | TP 1/8 | flex | 3.588e-03 | 0.01 | True | triton_tem_fused_flex_attention_0 | symm_mem, reduce-scatter | captured | 3.588e-03 |
+| torchtitan_async_tp | C6 | 32768 | TP 1/8 | flex | 3.513e-03 | 0.01 | True | triton_tem_fused_flex_attention_0 | symm_mem, reduce-scatter | captured | 3.513e-03 |
+| torchtitan_tp_sp | C6 | 1024 | TP 1/8 | flex | 3.748e-03 | 0.01 | True | triton_tem_fused_flex_attention_0 | reduce-scatter | captured | 3.748e-03 |
+| torchtitan_tp_sp | C6 | 32768 | TP 1/8 | flex | 3.678e-03 | 0.01 | True | triton_tem_fused_flex_attention_0 | reduce-scatter | captured | 3.678e-03 |
+
+field table, deepspeed C4 (S = 1024): field | traced HF config | module
+  hidden_size | 4096 | 4096
+  rms_norm_eps | 1e-05 | (1e-05, 1e-05)
+  intermediate_size | 14336 | 14336
+  num_attention_heads | 32 | 32
+  rope_theta (from rotary inv_freq[1]) | 500000.0 | 500000.678
+  rope_type | default | default
+  max_position_embeddings / S | 1024 | 1024
+  softmax scale | None | 0.08838834764831845
+  num_key_value_heads | 8 | 8
+  head_dim | 128 | 128
+
+field table, deepspeed C6 (S = 1024): field | traced HF config | module
+  hidden_size | 7168 | 7168
+  rms_norm_eps | 1e-06 | (1e-06, 1e-06)
+  intermediate_size | 18432 | 18432
+  num_attention_heads | 128 | 128
+  rope_theta (from rotary inv_freq[1]) | 10000.0 | 10000.003
+  rope_type | default | default
+  max_position_embeddings / S | 1024 | 1024
+  softmax scale | None | 0.07216878364870322
+  q_lora_rank | 1536 | 1536
+  kv_lora_rank | 512 | 512
+  qk_nope_head_dim | 128 | 128
+  qk_rope_head_dim | 64 | 64
+  v_head_dim | 128 | 128
+  rope_interleave | False | False
+
+field table, torchtitan C4 (S = 1024): field | traced HF config | module
+  hidden_size | 4096 | 4096
+  rms_norm_eps | 1e-05 | (1e-05, 1e-05)
+  intermediate_size | 14336 | 14336
+  num_attention_heads | 32 | 32
+  rope_theta | 500000.0 | 500000.0
+  rope_type / scaling | default | None
+  max_position_embeddings / S | 1024 | 1024
+  num_key_value_heads | 8 | 8
+  head_dim | 128 | 128
+
+field table, torchtitan C6 (S = 1024): field | traced HF config | module
+  hidden_size | 7168 | 7168
+  rms_norm_eps | 1e-06 | (1e-06, 1e-06)
+  intermediate_size | 18432 | 18432
+  num_attention_heads | 128 | 128
+  rope_theta | 10000.0 | 10000.0
+  rope_type / scaling | default | None
+  max_position_embeddings / S | 1024 | 1024
+  q_lora_rank | 1536 | 1536
+  kv_lora_rank | 512 | 512
+  qk_nope_head_dim | 128 | 128
+  qk_rope_head_dim | 64 | 64
+  v_head_dim | 128 | 128
+  q_a / kv_a norm eps | 1e-06 | (1e-06, 1e-06)
+  softmax scale | 0.07216878364870322 | 0.07216878364870322
+  rope_interleave (HF; TorchTitan RoPE is complex pairs) | False | pairs

@@ -1,0 +1,60 @@
+date: 2026-12-10T21:09:19Z  host: ip-172-31-32-182
+python: /home/ubuntu/ds_env/bin/python (3.12.3 torch 2.15.0+cu132 cuda 13.2 cudnn 92600 nccl (2, 30, 7))
+  deepspeed 0.20.2
+  transformers 5.22.2
+  flash_attn_3 not installed
+  torchtitan not installed
+  triton 3.9.0
+torchtitan commit: 9b8c73318711d204146537dfa411d45ea02daea1 Thu Dec 10 14:01:57 2026 -0500
+sha256 of the code read:
+  7c76ef3de511cdb2b14fc6e2783297748d50f2e8d99fd1ad6ee633708c69b044  proto/ir_study/h100_anchor/native_baselines/export.py
+  a158db1f7b3833e19c0f7a86faff6c46b7d3c2c647f29946a6917f6e1fc19731  proto/ir_study/h100_anchor/native_baselines/gate.py
+  c2a496afef25565e416e0ec1ff0865da14a25c98df5df7e1d01ea197bc2224e9  proto/ir_study/h100_anchor/native_baselines/titan.py
+  13d8cb7e986f2730d3d73260a7e996577f1866ca19e0d9da92ea8c1858d5b749  proto/ir_study/h100_anchor/native_baselines/ulysses.py
+  02e19db54eb119e231922aa826a0bf41a865a1a4bd7844e08211d7d71bb32d78  proto/ir_study/common/cases.py
+  bda478d86934f94dde3bce7ffa82620f3365ab3eeef3324a9cb29b8206337116  autokernel/runtime/harness.py
+  1162188fecf3ecae2d35d1707e8d2bc83136a614941c88ee8699701c75088beb  autokernel/runtime/lib.py
+  41213bdaa542646262d2ab25bb7940db486a85b3d4cc4e8c5cdbd61a3d6cd121  autokernel/workloads/registry.py
+  34e904539900c59d42e273eebbe07a328d9dbfe2484f4de7057edcf698629c35  autokernel/workloads/llama_torch.py
+  179cd255ae8034847944ad88024326e97c0878ab77560d881ec6200a83e49ec8  autokernel/workloads/deepseek_torch.py
+env: PYTHONHASHSEED=0 AK_MACHINE=h100x8 LD_LIBRARY_PATH=unset NCCL_*: 
+command: timeout 2400 /home/ubuntu/ds_env/bin/torchrun --nproc_per_node=8 /home/ubuntu/ak/proto/ir_study/h100_anchor/native_baselines/ulysses.py /home/ubuntu/ak/proto/ir_study/h100_anchor/native_baselines/out/ulysses.jsonl /home/ubuntu/p3_data/C6_32768.pt --weights fsdp --backend default
+----
+W1210 21:09:25.004000 71389 torch/distributed/run.py:982] 
+W1210 21:09:25.004000 71389 torch/distributed/run.py:982] *****************************************
+W1210 21:09:25.004000 71389 torch/distributed/run.py:982] Setting OMP_NUM_THREADS environment variable for each process to be 1 in default, to avoid your system being overloaded, please further tune the variable for optimal performance in your application as needed. 
+W1210 21:09:25.004000 71389 torch/distributed/run.py:982] *****************************************
+/home/ubuntu/ds_env/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+/home/ubuntu/ds_env/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+/home/ubuntu/ds_env/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+/home/ubuntu/ds_env/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+/home/ubuntu/ds_env/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+/home/ubuntu/ds_env/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+/home/ubuntu/ds_env/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+/home/ubuntu/ds_env/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+USDT:2026-12-10 21:09:51 71490:71490 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-12-10 21:09:51 71493:71493 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-12-10 21:09:51 71494:71494 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-12-10 21:09:51 71492:71492 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-12-10 21:09:51 71488:71488 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-12-10 21:09:51 71489:71489 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-12-10 21:09:51 71491:71491 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-12-10 21:09:53 71487:71487 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-12-10 21:09:53 71493:71493 SyncActivityProfilerHandler.cpp:46] profiler_stop
+USDT:2026-12-10 21:09:53 71487:71487 SyncActivityProfilerHandler.cpp:46] profiler_stopUSDT:2026-12-10 21:09:53 71494:71494 SyncActivityProfilerHandler.cpp:46] profiler_stop
+
+USDT:2026-12-10 21:09:53 71492:71492 SyncActivityProfilerHandler.cpp:46] profiler_stop
+USDT:2026-12-10 21:09:53 71490:71490 SyncActivityProfilerHandler.cpp:46] profiler_stop
+USDT:2026-12-10 21:09:53 71491:71491 SyncActivityProfilerHandler.cpp:46] profiler_stopUSDT:2026-12-10 21:09:53 71488:71488 SyncActivityProfilerHandler.cpp:46] profiler_stop
+
+USDT:2026-12-10 21:09:53 71489:71489 SyncActivityProfilerHandler.cpp:46] profiler_stop
+{"baseline": "deepspeed_ulysses", "case": "C6", "seq": 32768, "weights": "fsdp", "backend": "default", "world": 8, "resident_params_per_rank": 72935424, "field_table": [["hidden_size", "7168", "7168"], ["rms_norm_eps", "1e-06", "(1e-06, 1e-06)"], ["intermediate_size", "18432", "18432"], ["num_attention_heads", "128", "128"], ["rope_theta (from rotary inv_freq[1])", "10000.0", "10000.003"], ["rope_type", "default", "default"], ["max_position_embeddings / S", "32768", "32768"], ["softmax scale", "None", "0.07216878364870322"], ["q_lora_rank", "1536", "1536"], ["kv_lora_rank", "512", "512"], ["qk_nope_head_dim", "128", "128"], ["qk_rope_head_dim", "64", "64"], ["v_head_dim", "128", "128"], ["rope_interleave", "False", "False"]], "setup_s": 16.85753560066223, "export_selfcheck_err": 3.3212089078915596e-07, "export_bf16_ref_err": 0.003890157677233219, "rel_err_eager": 0.0030077630653977394, "attention_kernels": ["cudnn_generated_fort_native_sdpa_sm90_flash_fprop_wgmma_f16_knob_1_64x128x192_4x1x1_cga1x1x1_kernel0_0"], "comm_ops": ["FSDP::all_gather", "FSDP::all_gather_copy_out", "_c10d_functional::all_to_all_single", "allGatherSingleImpl", "all_to_all_v_single", "c10d::_allgather_base_", "c10d::alltoall_base_", "fsdp::all_gather_copy_in", "ncclDevKernel_AllGather_RING_LL(ncclDevKernelArgsStorage<4096ul>)", "ncclDevKernel_SendRecv(ncclDevKernelArgsStorage<4096ul>)", "triton_poi_fused__unsafe_view_all_to_all_single_clone_permute_split_with_sizes_transpose_view_7", "triton_poi_fused_all_to_all_single_clone_permute_transpose_view_4", "triton_poi_fused_all_to_all_single_clone_permute_transpose_view_8"], "cuda_graph": "captured", "rel_err_graph": 0.0030077630653977394, "cuda_graph_per_rank": ["captured", "captured", "captured", "captured", "captured", "captured", "captured", "captured"]}
+exit: 0

@@ -1,0 +1,27 @@
+date: 2026-12-10T20:56:49Z  host: ip-172-31-32-182
+python: /home/ubuntu/ak_env/bin/python (3.12.3 torch 2.15.0+cu132 cuda 13.2 cudnn 92600 nccl (2, 30, 7))
+  deepspeed not installed
+  transformers 5.22.2
+  flash_attn_3 3.0.1
+  torchtitan not installed
+  triton 3.9.0
+torchtitan commit: 9b8c73318711d204146537dfa411d45ea02daea1 Thu Dec 10 14:01:57 2026 -0500
+sha256 of the code read:
+  7c76ef3de511cdb2b14fc6e2783297748d50f2e8d99fd1ad6ee633708c69b044  proto/ir_study/h100_anchor/native_baselines/export.py
+  a158db1f7b3833e19c0f7a86faff6c46b7d3c2c647f29946a6917f6e1fc19731  proto/ir_study/h100_anchor/native_baselines/gate.py
+  c2a496afef25565e416e0ec1ff0865da14a25c98df5df7e1d01ea197bc2224e9  proto/ir_study/h100_anchor/native_baselines/titan.py
+  13d8cb7e986f2730d3d73260a7e996577f1866ca19e0d9da92ea8c1858d5b749  proto/ir_study/h100_anchor/native_baselines/ulysses.py
+  02e19db54eb119e231922aa826a0bf41a865a1a4bd7844e08211d7d71bb32d78  proto/ir_study/common/cases.py
+  bda478d86934f94dde3bce7ffa82620f3365ab3eeef3324a9cb29b8206337116  autokernel/runtime/harness.py
+  1162188fecf3ecae2d35d1707e8d2bc83136a614941c88ee8699701c75088beb  autokernel/runtime/lib.py
+  41213bdaa542646262d2ab25bb7940db486a85b3d4cc4e8c5cdbd61a3d6cd121  autokernel/workloads/registry.py
+  34e904539900c59d42e273eebbe07a328d9dbfe2484f4de7057edcf698629c35  autokernel/workloads/llama_torch.py
+  179cd255ae8034847944ad88024326e97c0878ab77560d881ec6200a83e49ec8  autokernel/workloads/deepseek_torch.py
+env: PYTHONHASHSEED=0 AK_MACHINE=h100x8 LD_LIBRARY_PATH=unset NCCL_*: 
+command: timeout 3600 /home/ubuntu/ak_env/bin/python -m proto.ir_study.h100_anchor.native_baselines.export /home/ubuntu/p3_data/C6_32768.pt --case C6 --seq 32768
+----
+C6 S=32768: traced + seeded in 41.0 s
+reference 6.3 s; bf16 reference vs fp32 reference: 3.890e-03
+self-check: upstream layer fp32 (1 GPU) vs fp32 reference: 3.321e-07
+saved /home/ubuntu/p3_data/C6_32768.pt
+exit: 0

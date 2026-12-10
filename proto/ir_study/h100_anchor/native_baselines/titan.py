@@ -1,0 +1,190 @@
+"""P3 baselines: TorchTitan (main, ~/torchtitan) tensor parallel with sequence parallel, synchronous or async, on one
+decoder layer -- C4: the Llama-3 8B flavor's block (torchtitan/models/llama3/flavors.py _8b); C6: the DeepSeek-V3
+671B flavor's layer 0 (dense MLP + MLA, torchtitan/models/deepseek_v3/flavors.py _671b).  The numeric gate only.
+
+Recipe (upstream entry points): the flavor's model config with its first layer only, built on meta under
+ParallelismContext.activate_spmd and parallelized by BaseModel.parallelize (each module's sharding_config: wqkv / w13 /
+wq_b / wkv_b column-parallel, wo / w2 row-parallel, the residual stream sequence-sharded over TP;
+models/common/decoder_sharding.py, models/deepseek_v3/sharding.py) with ParallelismConfig(tensor_parallel_degree=8,
+enable_sequence_parallel=True, data_parallel_shard_degree=1); async TP = config/transform/async_tensor_parallel.py
+AsyncTensorParallelTransform (ColumnParallelLinear -> AsyncColumnParallelLinear: symm_mem fused_all_gather_matmul;
+RowParallelLinear -> AsyncRowParallelLinear: fused_matmul_reduce_scatter).  torch.compile: the model's
+local_compile regions (TorchTitan main compiles named regions, not whole blocks), less "loss" (the trainer's).
+Fields set to the traced Hugging Face config (rule 1; printed with the table): RoPE without scaling at the HF
+rope_theta (the flavors use Llama-3.1 / YaRN scaling), the context length S.
+Weights: the export's HF-named layer weights through the model's own StateDictAdapter.from_hf (Llama: q / k rows
+reverse-permuted to TorchTitan's interleaved RoPE pairs; fused wqkv / w13), each DTensor parameter given its
+local block (compute_local_shape_and_global_offset).  C6 with rope_interleave False in the HF config: the rope rows
+of q_b_proj and kv_a_proj_with_mqa are first put in the interleaved order the adapter's HF checkpoint convention has.
+Attention (inner attention of the flavor's attn_backend):
+  varlen_cudnn    VarlenInnerAttention with sdpa_backends ["CUDNN_ATTENTION"] (matched to execute.py)
+  varlen_default  VarlenInnerAttention as the flavor builds it (priority CUDNN_ATTENTION, FLASH_ATTENTION; FA3
+                  activated)
+  flex            FlexInnerAttention (construction check only when FA3 is not installed; not a P3 backend)
+Input: rank r holds tokens [r S/8, (r+1) S/8) of X0 as [S/8, D] (the residual stream's sequence-parallel layout),
+positions 0..S-1 and the attention metadata the inner attention builds from them; forward under torch.inference_mode.
+usage: torchrun --nproc_per_node=8 titan.py OUT.jsonl EXPORT.pt --mode {tp_sp,async_tp}
+       --attn {varlen_cudnn,varlen_default,flex}   (titan_env; unset LD_LIBRARY_PATH; PYTHONPATH the repo)"""
+import argparse
+import dataclasses
+import json
+import os
+import tempfile
+import time
+
+import torch
+import torch.distributed as dist
+
+from proto.ir_study.h100_anchor.native_baselines.gate import gathered_error, graph_check, profiled_names
+
+
+def model_config(ex, attn, par):
+    """the flavor's config with its first layer, its RoPE and context set to the HF config's, the inner attention set
+    by `attn`; (config, field table rows (field, HF, TorchTitan))"""
+    hf, seq = ex["config"], ex["seq"]
+    backend = "flex" if attn == "flex" else "varlen"
+    if ex["model"] == "llama_prefill":
+        from torchtitan.models.llama3 import flavors
+        cfg = flavors.build_model_config("8B", parallelism=par, seq_len=seq, attn_backend=backend)
+    else:
+        from torchtitan.models.deepseek_v3 import flavors
+        # build_model_config caps the 671B flavor at 16384 tokens (MODEL_FLAVORS); the flavor function itself
+        cfg = flavors._671b(backend, seq_len=seq, parallelism=par)
+    cfg.layers = cfg.layers[:1]
+    cfg.local_compile.regions = [r for r in cfg.local_compile.regions if r != "loss"]
+    att = cfg.layers[0].attention
+    theta = hf["rope_parameters"]["rope_theta"]
+    if hf["rope_parameters"].get("rope_type", "default") != "default":
+        raise SystemExit(f"HF rope_parameters {hf['rope_parameters']}: only the default RoPE is mapped")
+    att.rope = dataclasses.replace(att.rope, theta=theta, scaling=None, max_context_length=seq)
+    inner = att.inner_attention
+    inner = getattr(inner, "inner_attention", inner)     # MLA: MLAAttention.Config wraps the varlen / flex config
+    if attn == "varlen_cudnn":
+        inner.sdpa_backends = ["CUDNN_ATTENTION"]
+    lay = cfg.layers[0]
+    rows = [("hidden_size", hf["hidden_size"], cfg.dim),
+            ("rms_norm_eps", hf["rms_norm_eps"], (lay.attention_norm.eps, lay.ffn_norm.eps)),
+            ("intermediate_size", hf["intermediate_size"], lay.feed_forward.w2.in_features),
+            ("num_attention_heads", hf["num_attention_heads"], att.n_heads),
+            ("rope_theta", theta, att.rope.theta),
+            ("rope_type / scaling", hf["rope_parameters"].get("rope_type", "default"), att.rope.scaling),
+            ("max_position_embeddings / S", seq, att.rope.max_context_length)]
+    if ex["model"] == "llama_prefill":
+        rows += [("num_key_value_heads", hf["num_key_value_heads"], att.n_kv_heads),
+                 ("head_dim", hf["hidden_size"] // hf["num_attention_heads"], att.rope.dim)]
+    else:
+        rows += [(k, hf[k], getattr(att, k)) for k in ("q_lora_rank", "kv_lora_rank", "qk_nope_head_dim",
+                                                         "qk_rope_head_dim", "v_head_dim")]
+        rows += [("q_a / kv_a norm eps", 1e-6, (att.q_norm.eps, att.kv_norm.eps)),
+                 ("softmax scale", (hf["qk_nope_head_dim"] + hf["qk_rope_head_dim"]) ** -0.5, att.softmax_scale),
+                 ("rope_interleave (HF; TorchTitan RoPE is complex pairs)", hf["rope_interleave"], "pairs")]
+    return cfg, rows
+
+
+def interleave_rope_rows(w, heads, rope):
+    """rows [h, ..., rope] of an HF weight in rotate-half order -> interleaved pairs (2i, 2i+1) = (i, i + rope/2)"""
+    w = w.reshape(heads, -1, w.shape[-1])
+    head, tail = w[:, :-rope], w[:, -rope:]
+    tail = tail.reshape(heads, 2, rope // 2, -1).transpose(1, 2).reshape(heads, rope, -1)
+    return torch.cat([head, tail], dim=1).reshape(-1, w.shape[-1])
+
+
+def load(model, cfg, ex):
+    """the export's HF layer weights through the model's StateDictAdapter.from_hf into its (DTensor) parameters"""
+    from torch.distributed.tensor import DTensor
+    from torch.distributed.tensor._utils import compute_local_shape_and_global_offset
+    hf = {f"model.layers.0.{k}": v for k, v in ex["hf"].items()}
+    c = ex["config"]
+    if ex["model"] != "llama_prefill" and not c["rope_interleave"]:
+        q = "model.layers.0.self_attn.q_b_proj.weight"
+        kv = "model.layers.0.self_attn.kv_a_proj_with_mqa.weight"
+        hf[q] = interleave_rope_rows(hf[q], c["num_attention_heads"], c["qk_rope_head_dim"])
+        hf[kv] = interleave_rope_rows(hf[kv], 1, c["qk_rope_head_dim"])
+    tt = type(model).state_dict_adapter_cls(cfg, None).from_hf(hf)
+    params = dict(model.named_parameters())
+    loaded = []
+    with torch.no_grad():
+        for k, full in tt.items():
+            p = params[k]
+            full = full.to(device="cuda", dtype=p.dtype)
+            if tuple(full.shape) != tuple(p.shape):
+                raise ValueError(f"{k}: adapter gives {tuple(full.shape)}, the model has {tuple(p.shape)}")
+            if isinstance(p, DTensor):
+                shape, off = compute_local_shape_and_global_offset(p.shape, p.device_mesh, p.placements)
+                p.to_local().copy_(full[tuple(slice(o, o + n) for o, n in zip(off, shape))])
+            else:
+                p.copy_(full)
+            loaded.append(k)
+    missing = sorted(k for k in params if k.startswith("layers.") and k not in loaded)
+    if missing:
+        raise ValueError(f"layer parameters not loaded: {missing}")
+    return loaded
+
+
+def main(out, path, mode, attn):
+    rank, world = int(os.environ["RANK"]), int(os.environ["WORLD_SIZE"])
+    torch.cuda.set_device(int(os.environ.get("LOCAL_RANK", rank)))
+    dist.init_process_group("nccl", device_id=torch.device("cuda", torch.cuda.current_device()))
+    torch.set_grad_enabled(False)
+    from torchtitan.config.configs import PrecisionConfig
+    from torchtitan.config.parallelism import ParallelismConfig
+    from torchtitan.distributed.parallelism_context import DistributedTopology, ParallelismContext
+    from torchtitan.tools import utils
+    t0 = time.time()
+    ex = torch.load(path, mmap=True, weights_only=True)
+    seq = ex["seq"]
+    n = seq // world
+    par = ParallelismConfig(tensor_parallel_degree=world, data_parallel_shard_degree=1, enable_sequence_parallel=True)
+    ctx = ParallelismContext.from_config(par, DistributedTopology(world_size=world), dump_folder=tempfile.mkdtemp())
+    cfg, table = model_config(ex, attn, par)
+    if mode == "async_tp":
+        from torchtitan.config.transform.async_tensor_parallel import AsyncTensorParallelTransform
+        # inference: no weight gradient to accumulate in place
+        cfg = AsyncTensorParallelTransform(enable_sequence_parallel=True,
+                                           disable_inplace_wgrad_accum=True).transform(cfg)
+    with ctx.activate_spmd(), torch.device("meta"), utils.set_default_dtype(torch.bfloat16):
+        model = cfg.build()
+    model = model.parallelize(parallelism_context=ctx, precision=PrecisionConfig(dtype="bfloat16"), parallelism=par,
+                              local_compile=cfg.local_compile, activation_remat=None, dump_folder=tempfile.mkdtemp())
+    with ctx.activate_spmd():
+        model.to_empty(device="cuda")
+        model.init_weights(buffer_device=None)
+    loaded = load(model, cfg, ex)
+    model.eval()
+    block = model.layers["0"]
+    x = ex["x"][rank * n:(rank + 1) * n].to("cuda", torch.bfloat16).contiguous()
+    positions = torch.arange(seq, device="cuda")
+    with ctx.activate_spmd():
+        meta = cfg.layers[0].attention.inner_attention.build_attention_metadata(positions, max_context_length=seq)
+    resident = sum(p.to_local().numel() if hasattr(p, "to_local") else p.numel() for p in block.parameters())
+
+    def fwd():
+        with ctx.activate_spmd(), torch.inference_mode():
+            return block(x, meta, positions)
+
+    for _ in range(2):
+        y = fwd()
+    torch.cuda.synchronize()
+    row = dict(baseline=f"torchtitan_{mode}", case=ex["case"], seq=seq, attn=attn, world=world,
+               local_compile_regions=list(cfg.local_compile.regions), resident_params_per_rank=resident,
+               loaded=loaded, field_table=[list(map(str, r)) for r in table], setup_s=time.time() - t0,
+               export_selfcheck_err=ex["selfcheck_err"], export_bf16_ref_err=ex["bf16_ref_err"],
+               rel_err_eager=gathered_error(y, ex["ref"], rank, world), **profiled_names(fwd))
+    dist.barrier()
+    row.update(graph_check(fwd, ex["ref"], rank, world))
+    if rank == 0:
+        print(json.dumps(row), flush=True)
+        with open(out, "a") as f:
+            f.write(json.dumps(row) + "\n")
+    dist.barrier()
+    dist.destroy_process_group()
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("out")
+    ap.add_argument("export")
+    ap.add_argument("--mode", required=True, choices=("tp_sp", "async_tp"))
+    ap.add_argument("--attn", required=True, choices=("varlen_cudnn", "varlen_default", "flex"))
+    a = ap.parse_args()
+    main(a.out, a.export, a.mode, a.attn)
