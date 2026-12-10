@@ -1,0 +1,472 @@
+diff --git a/proto/ir_study/ir_c/results/search/step3/b_baseline.py b/proto/ir_study/ir_c/results/search/step3/b_baseline.py
+index eeaebb1..330456c 100644
+--- a/proto/ir_study/ir_c/results/search/step3/b_baseline.py
++++ b/proto/ir_study/ir_c/results/search/step3/b_baseline.py
+@@ -1,13 +1,18 @@
+ """Step 3 item B: the fair expert baseline under the 1/N weight rule (a case at full size on a mesh, h100x8 model
+-values).  Every
+-evaluation program of experts.py (catalog families with their knobs, Mercury, the programs outside the catalog), fused
+-as NOTES_search.md section 10.3 (milp.fuse), then every combination of 1/N start placements (space.param_options) of
+-the weights it reads (model weights read by its computed ops, and the resident weights its G' takes) set as its
+-params, lowered and priced by S1; per program the best combination by S1, next to the section 10.3 value (fused,
+-weights as the program placed them: where read, or FSDP's hidden-axis shards).  Also the attention pieces the S1
+-prices took from the roofline (Blocks.fallback, summed over the worker processes; exit 1 when any).  An error a
+-program's construction, lowering or pricing raises (Illegal, ValueError, IndexError) is recorded with the file:line it
+-was raised at; any other exception stops the run.
++values).  Every evaluation program of experts.py (catalog families with their knobs, Mercury, the programs outside the
++catalog), fused as NOTES_search.md section 10.3 (milp.fuse), its weights (ir_c/weights.program_weights: model weights
++read by its computed ops, and the resident weights its G' takes) started at 1/N placements (space.param_options),
++lowered and priced by S1:
++  full layers (the default): the weight starts by ir_c/weights.weight_coord_descent (aligned init, coordinate descent
++    on S1; the routine Stage 2 uses), per program its S1 at its own placement (fused, weights as the program placed
++    them: where read, or FSDP's hidden-axis shards), at the aligned init and at the descent's end, the passes and S1
++    evaluations; the JSON's weight_start says so;
++  --legacy-sublayer-override (the frozen sub-layers C2 / C5): every combination of the 1/N placements, per program
++    the best by S1 -- the enumeration the past C2 / C5 results were made with, unchanged.
++Next to them the section 10.3 value of REF (fused, own weights), when given.  Also the attention pieces the S1 prices
++took from the roofline (Blocks.fallback, summed over the worker processes; exit 1 when any).  An error a program's
++construction, lowering or pricing raises (Illegal, ValueError, IndexError) is recorded with the file:line it was
++raised at; any other exception stops the run.
+ usage: python -P b_baseline.py OUT.json CP3B_CP2_FUSED_C2_8.json|- [PROCESSES] --case CASE --mesh {8,2x4,4x2}
+        [--legacy-sublayer-override]  (README section 5 environment; - : no section 10.3 column; C2 / C5 frozen without
+        the override, CLAUDE.md)"""
+@@ -26,12 +31,16 @@ from proto.ir_study.common.cases import add_target_args, case, mesh_name, target
+ from proto.ir_study.common.cost import Blocks, price
+ from proto.ir_study.ir_c import experts as E
+ from proto.ir_study.ir_c import space as SP
+-from proto.ir_study.ir_c.lower import computed, lower
++from proto.ir_study.ir_c.lower import lower
+ from proto.ir_study.ir_c.milp import fuse
++from proto.ir_study.ir_c.weights import program_weights as weights
++from proto.ir_study.ir_c.weights import weight_coord_descent
+ 
+ MESH = None                     # the mesh (set by main before the pool forks)
+ _ENV = {}
+ CASE = [None]                   # the case name (set by main before the pool forks)
++WEIGHT_START = ("coordinate-descent local optimum (ir_c/weights.weight_coord_descent, aligned init; same routine as "
++                "Stage 2)")
+ 
+ 
+ def where(ex):
+@@ -48,16 +57,6 @@ def env():
+     return _ENV
+ 
+ 
+-def weights(cs, prog):
+-    """the weights the program's lowering places (lower.place_params): model weights its computed ops read, and the
+-    resident weights its G' takes for a class some computed op reads"""
+-    choice = {**cs.choice, **dict(prog.choice)}
+-    read = {t for op in computed(cs, choice) for t in cs.g.op_by_name(op).inputs}
+-    out = [w for w in cs.params if w in read]
+-    out += [n for c, n in choice.items() if n in cs.params and c in read and n not in out]
+-    return out
+-
+-
+ def task(args):
+     k, label, knobs, combo = args
+     e = env()
+@@ -76,7 +75,36 @@ def task(args):
+                     roofline=sum(e["blocks"].fallback.values()) - seen)
+ 
+ 
+-def main(out, ref_path, procs, case_name, mesh):
++def axes(params):
++    return [[w, [x.axis for x in d]] for w, d in params]
++
++
++def descent(args):
++    """one program: fused, its own placement's S1, then weight_coord_descent from the aligned init"""
++    k, label, knobs = args
++    e = env()
++    cs = e["cs"]
++    make = next(mk for lb, kn, mk in E.programs(cs, MESH) if lb == label and kn == knobs)
++    seen = sum(e["blocks"].fallback.values())
++    t0 = time.time()
++    try:
++        fused, edges = fuse(cs, MESH, make(), e["m"], e["tab"], e["blocks"])
++        own = price(cs, lower(cs, MESH, fused), e["m"], e["tab"], e["blocks"])
++        wc = weight_coord_descent(cs, MESH, fused, e["m"], e["tab"], e["blocks"])
++    except (Illegal, ValueError, IndexError) as ex:
++        return dict(k=k, error=f"{type(ex).__name__}: {ex}"[:200], where=where(ex),
++                    roofline=sum(e["blocks"].fallback.values()) - seen)
++    return dict(k=k, fused_edges=len(edges), fences=list(fused.fences),
++                own=dict(makespan=own.makespan, breakdown=own.breakdown),
++                init=dict(makespan=wc.init_s1, params=axes(wc.init_params),
++                          gather_bytes={w: min(wc.init_gather[w]) for w in wc.order}),
++                best=dict(makespan=wc.s1, params=axes(wc.params), breakdown=wc.breakdown),
++                order=list(wc.order), options=wc.options, gather_bytes_all=wc.init_gather, passes=wc.passes,
++                evaluations=wc.evaluations, trace=list(wc.trace), seconds=time.time() - t0,
++                roofline=sum(e["blocks"].fallback.values()) - seen)
++
++
++def main(out, ref_path, procs, case_name, mesh, legacy=False):
+     global MESH
+     CASE[0], MESH = case_name, mesh
+     e = env()
+@@ -84,6 +112,8 @@ def main(out, ref_path, procs, case_name, mesh):
+     print(f"case {case_name} ({len(cs.ops)} ops), mesh {mesh_name(MESH)}", flush=True)
+     ref = {(r["program"], json.dumps(r["knobs"], sort_keys=True)): r
+            for r in (json.load(open(ref_path))["rows"] if ref_path != "-" else [])}
++    if not legacy:
++        return main_descent(out, ref, procs, case_name, e)
+     jobs, progs = [], []
+     for label, knobs, make in E.programs(cs, MESH):
+         try:
+@@ -144,6 +174,54 @@ def main(out, ref_path, procs, case_name, mesh):
+         sys.exit(1)
+ 
+ 
++def main_descent(out, ref, procs, case_name, e):
++    cs = e["cs"]
++    jobs, progs = [], []
++    for label, knobs, make in E.programs(cs, MESH):
++        try:
++            prog = make()
++            lower(cs, MESH, prog)
++        except (Illegal, ValueError, IndexError) as ex:
++            progs.append(dict(program=label, knobs=knobs, applicable=False, error=f"{type(ex).__name__}: {ex}"[:200],
++                              where=where(ex)))
++            continue
++        progs.append(dict(program=label, knobs=knobs, applicable=True, k=len(jobs)))
++        jobs.append((len(jobs), label, knobs))
++    print(f"{len(progs)} programs, {len(jobs)} applicable; weight starts: {WEIGHT_START}", flush=True)
++    t0 = time.time()
++    with Pool(procs) as pool:
++        res = {r["k"]: r for r in pool.imap_unordered(descent, jobs)}
++    wall = time.time() - t0
++    lines = ["| program | knobs | weights (candidates each) | own S1 ms | aligned init S1 ms | final S1 ms | passes | "
++             "S1 evaluations | final placement | section 10.3 S1 ms (REF) |", "|" + "---|" * 10]
++    for p in progs:
++        if not p["applicable"]:
++            lines.append(f"| {p['program']} | {p['knobs']} | not applicable: {p['error'][:80]} ({p['where']}) |")
++            continue
++        r = res[p.pop("k")]
++        p.update({k: v for k, v in r.items() if k != "k"})
++        if "error" in r:
++            lines.append(f"| {p['program']} | {p['knobs']} | error: {r['error'][:80]} ({r['where']}) |")
++            continue
++        r0 = ref.get((p["program"], json.dumps(p["knobs"], sort_keys=True)))
++        base = f"{r0['makespan'] * 1e3:.3f}" if r0 and r0.get("applicable") else "n/a"
++        place = ", ".join(f"{w.replace('layer_self_attn_', '').replace('layer_', '')}:{'/'.join(a)}"
++                          for w, a in r["best"]["params"])
++        lines.append(f"| {p['program']} | {p['knobs'] or '-'} | {list(r['options'].values())} | "
++                     f"{r['own']['makespan'] * 1e3:.3f} | {r['init']['makespan'] * 1e3:.3f} | "
++                     f"{r['best']['makespan'] * 1e3:.3f} | {r['passes']} | {r['evaluations']} | {place} | {base} |")
++    roofline = sum(r.get("roofline", 0) for r in res.values()) + sum(e["blocks"].fallback.values())
++    json.dump(dict(case=case_name, mesh=mesh_name(MESH), mesh_dims=MESH, weight_start=WEIGHT_START, jobs=len(jobs),
++                   wall_seconds=wall, processes=procs, programs=progs, roofline_pieces=roofline), open(out, "w"),
++              indent=1, default=str)
++    print(f"{len(jobs)} programs' weight starts by coordinate descent in {wall:.0f} s on {procs} processes\n")
++    print("\n".join(lines))
++    print(f"\nattention pieces priced by the roofline (Blocks.fallback, every worker, fusion pricing included): "
++          f"{roofline}")
++    if roofline:
++        sys.exit(1)
++
++
+ if __name__ == "__main__":
+     ap = argparse.ArgumentParser()
+     ap.add_argument("out")
+@@ -151,4 +229,4 @@ if __name__ == "__main__":
+     ap.add_argument("procs", type=int, nargs="?", default=8)
+     add_target_args(ap)
+     args = ap.parse_args()
+-    main(args.out, args.ref, args.procs, *target(args))
++    main(args.out, args.ref, args.procs, *target(args), legacy=args.legacy_sublayer_override)
+diff --git a/proto/ir_study/ir_c/weights.py b/proto/ir_study/ir_c/weights.py
+new file mode 100644
+index 0000000..481352a
+--- /dev/null
++++ b/proto/ir_study/ir_c/weights.py
+@@ -0,0 +1,148 @@
++"""Weight starts of an IR C program: where every weight it reads starts (Program.params), chosen among the 1/N
++placements by coordinate descent on S1 -- one routine shared by the expert baseline (results/search/step3/
++b_baseline.py) and Stage 2 (lns.py, M4_WeightCoord).
++
++  candidates  per weight, space.param_options (the 1/N rule, NOTES_search.md section 12: 1/N of the weight on every
++              device, one digit per mesh dim on a non-inner axis), exactly the set b_baseline enumerated
++              exhaustively before (its legacy path);
++  weights     the weights the program's lowering places (lower.place_params): the model weights its computed ops
++              read, then the resident weights its G' takes for a class a computed op reads (program_weights);
++  aligned init  per weight the candidate with the fewest one-sided gather bytes: summed over the devices, the bytes
++              of what the device fetches of the weight directly over all its readers under the program's families
++              (lower._Lowering.need: the hull of the readers' blocks, the box lowering places a weight at when the
++              program lists no start for it) outside the candidate's block on that device (lower.place_params' box);
++              ties to the lower candidate index.  No pricing model: boxes and common/cost.nbytes only;
++  order       by the case.ops position of the weight's first reader under G' (a computed op reading the class lowering
++              places it under), ties by name;
++  descent     per weight in that order, every other candidate with the rest fixed, priced by the full S1 makespan
++              (common/cost.price of lower.lower); the cheapest is taken when it improves strictly on the current one
++              by more than REL relative, ties among the others to the lower index; a tie with the current keeps it.
++              Passes until one changes nothing.  S1 memoized by the placement (one candidate index per weight); a
++              placement whose lowering or pricing raises (Illegal, ValueError, IndexError) prices as infinity, its
++              error in the trace.
++The result is a local optimum of S1 under single-weight moves; nothing is claimed for moves of two weights at once."""
++from __future__ import annotations
++
++import math
++from dataclasses import dataclass, replace
++
++from autokernel.mesh.ir import Illegal
++from proto.ir_study.common.builders import intersect, make_box
++from proto.ir_study.common.cost import nbytes, price
++from proto.ir_study.ir_c.ir import blocks as digit_blocks
++from proto.ir_study.ir_c.ir import values
++from proto.ir_study.ir_c.lower import _Lowering, computed, lower
++from proto.ir_study.ir_c.space import param_options
++
++REL = 1e-9
++
++
++def program_weights(cs, prog):
++    """the weights the program's lowering places (lower.place_params): model weights its computed ops read, and the
++    resident weights its G' takes for a class some computed op reads"""
++    choice = {**cs.choice, **dict(prog.choice)}
++    read = {t for op in computed(cs, choice) for t in cs.g.op_by_name(op).inputs}
++    out = [w for w in cs.params if w in read]
++    out += [n for c, n in choice.items() if n in cs.params and c in read and n not in out]
++    return out
++
++
++def placed_as(cs, prog, w):
++    """the class lowering places weight w under: w itself, or the class whose G' choice is the resident w"""
++    choice = {**cs.choice, **dict(prog.choice)}
++    return next((c for c, n in choice.items() if n == w and c != w), w)
++
++
++def gather_bytes(cs, mesh, prog, weights, options):
++    """{weight: [one-sided gather bytes of each candidate]}: summed over the devices, the bytes of the device's direct
++    need of the weight (lower._Lowering.need) outside the candidate's block on it"""
++    L, g = _Lowering(cs, mesh, prog, "weights"), cs.g
++    out = {}
++    for w in weights:
++        t = placed_as(cs, prog, w)
++        row = []
++        for digits in options[w]:
++            total = 0
++            for dev in L.b.devices:
++                need = L.need(t, dev)
++                if need is None:
++                    continue
++                held = make_box(g, digit_blocks(g, digits, values(L.mesh, digits, dev)))
++                inside = intersect(g, need, held)
++                total += nbytes(g, t, need) - (nbytes(g, t, inside) if inside is not None else 0)
++            row.append(total)
++        out[w] = row
++    return out
++
++
++def reader_order(cs, prog, weights):
++    """weights by the case.ops position of their first reader under G', ties by name"""
++    choice = {**cs.choice, **dict(prog.choice)}
++    ops = computed(cs, choice)
++    pos = {op: cs.ops.index(op) for op in ops}
++
++    def first(w):
++        t = placed_as(cs, prog, w)
++        return min((pos[op] for op in ops if t in cs.g.op_by_name(op).inputs), default=math.inf)
++    return sorted(weights, key=lambda w: (first(w), w))
++
++
++@dataclass(frozen=True)
++class WeightCoord:
++    params: tuple               # ((weight, digits), ...) the final starts, in the descent order
++    s1: float                   # S1 makespan of the final starts
++    breakdown: dict             # S1's breakdown of the final starts
++    init_params: tuple          # the aligned init
++    init_s1: float
++    init_gather: dict           # weight -> gather bytes of each candidate (the init takes the argmin)
++    order: tuple                # the weights in descent order
++    options: dict               # weight -> number of candidates
++    passes: int                 # passes run, the last one changing nothing
++    evaluations: int            # distinct S1 evaluations (memo misses), the init's included
++    trace: tuple                # per step: pass, weight, candidate S1s, the taken index, S1 before / after
++
++
++def weight_coord_descent(cs, mesh, prog, m, tab, blocks):
++    """the coordinate-descent weight starts of `prog` (its params replaced) on case cs and mesh; S1 on machine m,
++    table tab and Blocks blocks (the caller's: its memo shared)"""
++    mesh = tuple(tuple(d) for d in mesh)
++    weights = program_weights(cs, prog)
++    options = {w: param_options(cs.g, w, mesh) for w in weights}
++    order = tuple(reader_order(cs, prog, weights))
++    gb = gather_bytes(cs, mesh, prog, order, options)
++    memo, errors = {}, {}
++
++    def s1(idx):
++        if idx not in memo:
++            params = tuple((w, options[w][i]) for w, i in zip(order, idx))
++            try:
++                r = price(cs, lower(cs, mesh, replace(prog, params=params)), m, tab, blocks)
++                memo[idx] = (r.makespan, r.breakdown)
++            except (Illegal, ValueError, IndexError) as ex:
++                memo[idx] = (math.inf, None)
++                errors[idx] = f"{type(ex).__name__}: {ex}"[:200]
++        return memo[idx][0]
++
++    cur = tuple(min(range(len(options[w])), key=lambda i: (gb[w][i], i)) for w in order)
++    init, init_s1 = cur, s1(cur)
++    trace, passes, changed = [], 0, True
++    while changed:
++        passes += 1
++        changed = False
++        for j, w in enumerate(order):
++            before = s1(cur)
++            tried = {i: s1(cur[:j] + (i,) + cur[j + 1:]) for i in range(len(options[w]))}
++            best = min((i for i in tried if i != cur[j]), key=lambda i: (tried[i], i), default=None)
++            take = best is not None and (before == math.inf and tried[best] < math.inf
++                                         or before - tried[best] > REL * before)
++            if take:
++                cur = cur[:j] + (best,) + cur[j + 1:]
++                changed = True
++            trace.append(dict(pass_=passes, weight=w, s1=[tried[i] for i in range(len(options[w]))],
++                              errors={i: errors[cur[:j] + (i,) + cur[j + 1:]] for i in tried
++                                      if cur[:j] + (i,) + cur[j + 1:] in errors},
++                              taken=cur[j], before=before, after=s1(cur)))
++    return WeightCoord(params=tuple((w, options[w][i]) for w, i in zip(order, cur)), s1=s1(cur),
++                       breakdown=memo[cur][1], init_params=tuple((w, options[w][i]) for w, i in zip(order, init)),
++                       init_s1=init_s1, init_gather=gb, order=order, options={w: len(options[w]) for w in order},
++                       passes=passes, evaluations=len(memo), trace=tuple(trace))
+diff --git a/proto/ir_study/ir_c/results/search/fullayer/m0b_fence.py b/proto/ir_study/ir_c/results/search/fullayer/m0b_fence.py
+new file mode 100644
+index 0000000..7517873
+--- /dev/null
++++ b/proto/ir_study/ir_c/results/search/fullayer/m0b_fence.py
+@@ -0,0 +1,84 @@
++"""M0b fence check: the TOP programs of BASELINE_JSON (step3/b_baseline.py, coordinate-descent weight starts) by final
++S1, each fused as b_baseline fuses it (milp.fuse) and then with fences=() (no barrier before the MLP block), its weight
++starts by the same ir_c/weights.weight_coord_descent (aligned init, S1 by its own Blocks per process); the strict
++expert baseline of a program is the faster of the fenced (BASELINE_JSON) and the fence-free run.  A program without
++fences is the same program: not run again, marked.  Also the fence-free program (unfused) on the case's small instance
++lowered and executed by common/check.py (values against the reference).  Blocks.fallback summed over the workers.
++usage: python -P m0b_fence.py BASELINE_JSON OUT.json TOP --case CASE --mesh {8,2x4,4x2}  (README section 5
++       environment)"""
++import argparse
++import json
++import os
++import sys
++import time
++from dataclasses import replace
++from multiprocessing import Pool
++
++from proto.ir_study.common.cases import add_target_args, case, mesh_name, target
++from proto.ir_study.common.check import check
++from proto.ir_study.ir_c import experts as E
++from proto.ir_study.ir_c.lower import lower
++from proto.ir_study.ir_c.milp import fuse
++from proto.ir_study.ir_c.weights import weight_coord_descent
++
++sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "step3"))
++import b_baseline as B  # noqa: E402
++
++
++def task(args):
++    label, knobs = args
++    e = B.env()
++    cs, mesh = e["cs"], B.MESH
++    seen = sum(e["blocks"].fallback.values())
++    make = next(mk for lb, kn, mk in E.programs(cs, mesh) if lb == label and kn == knobs)
++    fused, _ = fuse(cs, mesh, make(), e["m"], e["tab"], e["blocks"])
++    out = dict(program=label, knobs=knobs, fences=list(fused.fences))
++    small = case(B.CASE[0])
++    prog = next(mk for lb, kn, mk in E.programs(small, mesh) if lb == label and kn == knobs)()
++    r = check(small, lower(small, mesh, replace(prog, fences=())))
++    out["small_check"] = dict(ok=r.ok, max_error=max(r.error.values()) if r.error else None,
++                              violations=sorted(r.violations))
++    if not fused.fences:
++        return dict(out, same_program=True, roofline=sum(e["blocks"].fallback.values()) - seen)
++    t0 = time.time()
++    wc = weight_coord_descent(cs, mesh, replace(fused, fences=()), e["m"], e["tab"], e["blocks"])
++    return dict(out, same_program=False, init=dict(makespan=wc.init_s1, params=B.axes(wc.init_params)),
++                best=dict(makespan=wc.s1, params=B.axes(wc.params), breakdown=wc.breakdown), passes=wc.passes,
++                evaluations=wc.evaluations, seconds=time.time() - t0,
++                roofline=sum(e["blocks"].fallback.values()) - seen)
++
++
++def main(baseline, out, top, case_name, mesh):
++    B.CASE[0], B.MESH = case_name, mesh
++    cs = B.env()["cs"]
++    print(f"case {case_name} ({len(cs.ops)} ops), mesh {mesh_name(mesh)}", flush=True)
++    d = json.load(open(baseline))
++    assert (d["case"], d["mesh"]) == (case_name, mesh_name(mesh)), (d["case"], d["mesh"])
++    ranked = sorted((p for p in d["programs"] if "best" in p), key=lambda p: p["best"]["makespan"])[:top]
++    with Pool(len(ranked)) as pool:
++        res = pool.map(task, [(p["program"], p["knobs"]) for p in ranked])
++    rows = []
++    for p, r in zip(ranked, res):
++        fenced = p["best"]["makespan"]
++        free = fenced if r["same_program"] else r["best"]["makespan"]
++        strict = min(fenced, free)
++        rows.append(dict(r, fenced_s1=fenced, fence_free_s1=free, strict_s1=strict,
++                         strict_fence="yes" if fenced <= free else "no"))
++        print(f"{p['program']} {p['knobs']}: fenced {fenced * 1e3:.3f} ms, fence-free "
++              f"{free * 1e3:.3f} ms{' (no fence: same program)' if r['same_program'] else ''} -> strict "
++              f"{strict * 1e3:.3f} ms, fence {rows[-1]['strict_fence']}; small-instance check of the fence-free "
++              f"program {r['small_check']}", flush=True)
++    roofline = sum(r["roofline"] for r in res)
++    json.dump(dict(case=case_name, mesh=mesh_name(mesh), baseline=baseline, top=top, rows=rows,
++                   roofline_pieces=roofline), open(out, "w"), indent=1, default=str)
++    print(f"attention pieces priced by the roofline (every worker): {roofline}")
++
++
++if __name__ == "__main__":
++    ap = argparse.ArgumentParser()
++    ap.add_argument("baseline")
++    ap.add_argument("out")
++    ap.add_argument("top", type=int)
++    add_target_args(ap)
++    args = ap.parse_args()
++    main(args.baseline, args.out, args.top, *target(args))
+diff --git a/proto/ir_study/ir_c/results/search/fullayer/m0b_sample.py b/proto/ir_study/ir_c/results/search/fullayer/m0b_sample.py
+new file mode 100644
+index 0000000..4e71d37
+--- /dev/null
++++ b/proto/ir_study/ir_c/results/search/fullayer/m0b_sample.py
+@@ -0,0 +1,47 @@
++"""M0b: the cost of the expert baseline's coordinate descent (step3/b_baseline.descent, one process, the task each pool
++worker runs: fuse, own-placement S1, ir_c/weights.weight_coord_descent) on N programs drawn at random (seed 0) from
++the applicable ones of a case and mesh; per program its wall seconds, passes and S1 evaluations.
++usage: python -P m0b_sample.py N --case CASE --mesh {8,2x4,4x2}  (README section 5 environment)"""
++import argparse
++import os
++import random
++import sys
++import time
++
++from proto.ir_study.common.cases import add_target_args, mesh_name, target
++from proto.ir_study.ir_c import experts as E
++from proto.ir_study.ir_c.lower import lower
++
++sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "step3"))
++import b_baseline as B  # noqa: E402
++
++
++def main(n, case_name, mesh):
++    B.CASE[0], B.MESH = case_name, mesh
++    cs = B.env()["cs"]
++    print(f"case {case_name} ({len(cs.ops)} ops), mesh {mesh_name(mesh)}", flush=True)
++    ok = []
++    for label, knobs, make in E.programs(cs, mesh):
++        try:
++            lower(cs, mesh, make())
++            ok.append((label, knobs))
++        except Exception:                       # noqa: BLE001 -- not applicable
++            continue
++    total = []
++    for label, knobs in random.Random(0).sample(ok, n):
++        t0 = time.time()
++        r = B.descent((0, label, knobs))
++        total.append(time.time() - t0)
++        print(f"{label} {knobs}: {total[-1]:.1f} s, " + (f"passes {r['passes']}, evaluations {r['evaluations']}, own "
++              f"{r['own']['makespan'] * 1e3:.3f}, init {r['init']['makespan'] * 1e3:.3f}, final "
++              f"{r['best']['makespan'] * 1e3:.3f} ms" if "best" in r else f"error {r['error']}"), flush=True)
++    print(f"{n} of {len(ok)} applicable programs: mean {sum(total) / n:.1f} s per program; estimated "
++          f"{sum(total) / n * len(ok):.0f} CPU s for all {len(ok)}")
++
++
++if __name__ == "__main__":
++    ap = argparse.ArgumentParser()
++    ap.add_argument("n", type=int)
++    add_target_args(ap)
++    args = ap.parse_args()
++    main(args.n, *target(args))
