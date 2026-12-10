@@ -1,0 +1,85 @@
+{
+ "case": "C4",
+ "mesh": "2x4",
+ "lam": 0.0,
+ "rows": [
+  {
+   "mode": 0,
+   "seconds": 15.855902910232544,
+   "objective": 4572.157831515413,
+   "bound": 4571.702519426107,
+   "gap": 9.958363339245268e-05,
+   "pool": 9,
+   "distinct": 5,
+   "presolved": [
+    "Presolved: 30333 rows, 96609 columns, 1181994 nonzeros"
+   ],
+   "root": [
+    "Root relaxation: objective 4.511707e+03, 11197 iterations, 3.23 seconds (6.53 work units)"
+   ],
+   "objectives": [
+    4572.157831515413,
+    4572.183280658761,
+    4605.15586770043,
+    4606.067956103924,
+    4650.834619724087
+   ],
+   "start": [
+    "User MIP start produced solution with objective 5054.08 (0.15s)",
+    "Loaded user MIP start with objective 5054.08"
+   ]
+  },
+  {
+   "mode": 1,
+   "seconds": 30.02784752845764,
+   "objective": 4638.749917621657,
+   "bound": 4510.537691905992,
+   "gap": 0.027639391644850988,
+   "pool": 14,
+   "distinct": 5,
+   "presolved": [
+    "Presolved: 30967 rows, 101071 columns, 1263135 nonzeros"
+   ],
+   "root": [
+    "Root relaxation: objective 4.509888e+03, 11552 iterations, 3.63 seconds (7.37 work units)"
+   ],
+   "objectives": [
+    4638.749917621657,
+    4638.769998080882,
+    4656.814182530067,
+    4711.527218659989,
+    4735.406522896243
+   ],
+   "start": [
+    "User MIP start produced solution with objective 5054.08 (0.13s)",
+    "Loaded user MIP start with objective 5054.08"
+   ]
+  },
+  {
+   "mode": 2,
+   "seconds": 31.023293018341064,
+   "objective": 4605.196991364525,
+   "bound": 4511.121320458127,
+   "gap": 0.020428153471568067,
+   "pool": 16,
+   "distinct": 5,
+   "presolved": [
+    "Presolved: 32383 rows, 102938 columns, 1890567 nonzeros"
+   ],
+   "root": [
+    "Root relaxation: objective 4.509915e+03, 21287 iterations, 5.13 seconds (17.58 work units)"
+   ],
+   "objectives": [
+    4605.196991364525,
+    4627.331009790932,
+    4643.356495218719,
+    4656.991728590264,
+    4735.377175240557
+   ],
+   "start": [
+    "User MIP start produced solution with objective 5054.08 (0.13s)",
+    "Loaded user MIP start with objective 5054.08"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,48 @@
+date: 2026-12-10T09:06:49Z
+git rev-parse HEAD: 107fd0a38270eef3f317c346d6e96884570eac75
+branch: prototype/ir-c-search
+this task's changes vs HEAD (full diff: code.diff):
+ proto/ir_study/ir_c/milp.py         |  10 +++-
+ proto/ir_study/ir_c/spatial_milp.py | 112 +++++++++++++++++++++++++++---------
+ 2 files changed, 93 insertions(+), 29 deletions(-)
+this task's new files: proto/ir_study/ir_c/results/search/fullayer/m2c_check.py proto/ir_study/ir_c/results/search/fullayer/m2c_compare.py proto/ir_study/ir_c/results/search/fullayer/m2c_exclusive.py proto/ir_study/ir_c/results/search/fullayer/m2c_fallback.py proto/ir_study/ir_c/results/search/fullayer/m2c_measure.py proto/ir_study/ir_c/results/search/fullayer/m2c_pool.py proto/ir_study/ir_c/results/search/fullayer/m2c_size.py , fullayer/m2c/ (results)
+not this task's (the other agent's M3b, untouched): lns.py, test_twostage_stage2.py, fullayer/m3b
+git status --short:
+ M proto/ir_study/ir_c/lns.py
+ M proto/ir_study/ir_c/milp.py
+ M proto/ir_study/ir_c/results/search/fullayer/m4_prep/box/run_m4.sh
+ M proto/ir_study/ir_c/results/search/twostage/run_twostage.py
+ M proto/ir_study/ir_c/spatial_milp.py
+?? proto/ir_study/ir_c/results/search/fullayer/m2c/
+?? proto/ir_study/ir_c/results/search/fullayer/m2c_check.py
+?? proto/ir_study/ir_c/results/search/fullayer/m2c_compare.py
+?? proto/ir_study/ir_c/results/search/fullayer/m2c_exclusive.py
+?? proto/ir_study/ir_c/results/search/fullayer/m2c_fallback.py
+?? proto/ir_study/ir_c/results/search/fullayer/m2c_measure.py
+?? proto/ir_study/ir_c/results/search/fullayer/m2c_pool.py
+?? proto/ir_study/ir_c/results/search/fullayer/m2c_size.py
+?? proto/ir_study/ir_c/results/search/fullayer/m4_final/
+sha256 (local):
+d12d3a9642c11f6cc7a60b3bc50e2c72f7ad808e6afd39004c30f32c3e1d784a  proto/ir_study/ir_c/spatial_milp.py
+4b81c04664f2f2c3424a1f443370ff697192bfe7b13d090c3a88df707603d914  proto/ir_study/ir_c/milp.py
+20af73dcafddf930b6507f9e55467ae1610f63c8122e3f4ada2edfde5e8f496f  proto/ir_study/ir_c/results/search/fullayer/m2c_check.py
+5119f9705597358e19bcc6bbb1c136e0a0f90936921d146304aa473d84cb3fbe  proto/ir_study/ir_c/results/search/fullayer/m2c_compare.py
+d89c6a02794a4acfa9eaff1a569a75dae485b8f68811120df5dcccace87addfa  proto/ir_study/ir_c/results/search/fullayer/m2c_exclusive.py
+bde8a06f808e8af16745bbbd11fa346893646588fa12f5875181cdeba579e3ff  proto/ir_study/ir_c/results/search/fullayer/m2c_fallback.py
+59c105130933a19c0668cb2dbc2f23c001a1add209836e40980d21df34dad0ee  proto/ir_study/ir_c/results/search/fullayer/m2c_measure.py
+7a1155a5185dc327cfbd8efd38fe9a508c1d4e7f409eeef88eddad789843f76d  proto/ir_study/ir_c/results/search/fullayer/m2c_pool.py
+dcb1399e3feb5fd8a900e7ec595934c2c20d1fe071a39ae18b1007206991206f  proto/ir_study/ir_c/results/search/fullayer/m2c_size.py
+8c61168455392ca56a24f728b90d329bbb69e29c6d9a6dd66423b3cf7fb60954  proto/ir_study/ir_c/lower.py
+2a7150090364900d79f57d1c019b730d2c37070c2058109f3d378cc4c40cc92f  proto/ir_study/ir_c/ir.py
+d8b63b7df50028f793e3fb2b63e4a5d226213c2d790708ca759f04f982132648  proto/ir_study/ir_c/experts.py
+dfeb4234c7f322971fdd4947c25a703c0cb12b8b8200bd8f2020f8c6a53c32a4  proto/ir_study/ir_c/programs.py
+c8472d7c349ec3943b431a220d42fdc2a9fa5d8bb4f0300fe6451d06aac82a77  proto/ir_study/ir_c/weights.py
+bdd1429178a220c29444f720462c58077fa856847e4e09f51b8434eed1266221  proto/ir_study/common/cost.py
+4b81c04664f2f2c3424a1f443370ff697192bfe7b13d090c3a88df707603d914  proto/ir_study/ir_c/milp.py
+d969d5ad15a170daa293c170372dc2e2f9f273bc40709f4a7144b98f75095c68  autokernel/price/leaf.py
+ea464d14dec459a9b6a75eb5e148c7bece7515b30fe6439613d98f3c86c9a0b2  autokernel/price/leaf_tables.py
+33835ac4f26bc55de0bf9b14e705262c75f248c037530b9e5ab41c2076d2e8e3  autokernel/data/tables/h100/attention_decode.jsonl
+62fe7425d3a6d276c4c099c1c1812b49f26b682b7f897a4f5eb96d1f1b89d767  autokernel/data/tables/h100/copy.jsonl
+bde45539c96971fe021b62faa4c9ebd5a1bbfc2134ac7af38ba8925527ffd6d7  autokernel/data/tables/h100/leaf_measured.jsonl
+5dff2cc444d81d93a0c077fcb1dbb7662b4f686c80584ff8b17f6e0dfb29e95a  autokernel/data/tables/h100/leaf_tables.jsonl
+15922def18fb61e8218edfffaabeaedb60540d1499c8f9b78aa371dddf99f8d1  autokernel/data/tables/h100/peer_ce_2d.jsonl

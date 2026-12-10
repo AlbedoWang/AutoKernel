@@ -1,0 +1,455 @@
+{
+ "case": "C6",
+ "mesh": "2x4",
+ "total": {
+  "vars": 275635,
+  "rows": 310131,
+  "nonzeros": 4123088,
+  "binaries": 4485
+ },
+ "build_seconds": 31.636427640914917,
+ "parts": [
+  {
+   "part": "x, use, cover",
+   "vars": 2134,
+   "rows": 47,
+   "nonzeros": 2134,
+   "binaries": 2134
+  },
+  {
+   "part": "G' (_gprime: mat, avail, input, resident)",
+   "vars": 7,
+   "rows": 157,
+   "nonzeros": 201,
+   "binaries": 7
+  },
+  {
+   "part": "z, place",
+   "vars": 72,
+   "rows": 20,
+   "nonzeros": 79,
+   "binaries": 72
+  },
+  {
+   "part": "_transfers (need, y, yr, w)",
+   "vars": 266251,
+   "rows": 277284,
+   "nonzeros": 813087,
+   "binaries": 2272
+  },
+  {
+   "part": "_pair_rows",
+   "vars": 0,
+   "rows": 6990,
+   "nonzeros": 413256,
+   "binaries": 0
+  },
+  {
+   "part": "S, F, T, CE, Comm; dur, T >= F, Comm row",
+   "vars": 97,
+   "rows": 424,
+   "nonzeros": 140353,
+   "binaries": 0
+  },
+  {
+   "part": "_blocking (edge rows; wr vars)",
+   "vars": 2207,
+   "rows": 6747,
+   "nonzeros": 199649,
+   "binaries": 0
+  },
+  {
+   "part": "_dag_rows without cu",
+   "vars": 1104,
+   "rows": 12698,
+   "nonzeros": 1380310,
+   "binaries": 0
+  },
+  {
+   "part": "  of which cu (_whole_first_ce)",
+   "vars": 3763,
+   "rows": 5740,
+   "nonzeros": 185058,
+   "binaries": 0
+  },
+  {
+   "part": "engine rows",
+   "vars": 0,
+   "rows": 24,
+   "nonzeros": 988961,
+   "binaries": 0
+  }
+ ],
+ "detail": {
+  "need": 2726,
+  "y": 125968,
+  "yr": 2272,
+  "w": 135285,
+  "wr": 2207,
+  "G": 728,
+  "dag": {
+   "pairs_dag": 715,
+   "d_vars": 376,
+   "d_nonzeros": 17160,
+   "group_vars": 728,
+   "group_nonzeros": 1196443,
+   "u_vars": 3634,
+   "u_rows": 5611,
+   "u_nonzeros": 178840,
+   "cap_rows": 5720,
+   "cap_nonzeros": 98712,
+   "prefix_rows": 42,
+   "prefix_nonzeros": 917,
+   "interval_rows": 5184,
+   "interval_nonzeros": 63856,
+   "start_rows": 648,
+   "start_nonzeros": 7982
+  }
+ },
+ "per_macro": [
+  {
+   "macro": "grp:elementwise0",
+   "options": 7,
+   "inputs": 2,
+   "pairs_read": 12,
+   "pairs_made": 322
+  },
+  {
+   "macro": "einsum9",
+   "options": 65,
+   "inputs": 2,
+   "pairs_read": 574,
+   "pairs_made": 455
+  },
+  {
+   "macro": "N_3fb1271b204036c5",
+   "options": 15,
+   "inputs": 1,
+   "pairs_read": 60,
+   "pairs_made": 1125
+  },
+  {
+   "macro": "einsum23",
+   "options": 65,
+   "inputs": 2,
+   "pairs_read": 574,
+   "pairs_made": 455
+  },
+  {
+   "macro": "einsum24",
+   "options": 26,
+   "inputs": 2,
+   "pairs_read": 206,
+   "pairs_made": 182
+  },
+  {
+   "macro": "N_db64eaf7644a665e",
+   "options": 15,
+   "inputs": 1,
+   "pairs_read": 60,
+   "pairs_made": 1125
+  },
+  {
+   "macro": "N_719acfa2ea0f2906",
+   "options": 15,
+   "inputs": 1,
+   "pairs_read": 60,
+   "pairs_made": 1125
+  },
+  {
+   "macro": "N_9b90b3ac687918d8",
+   "options": 40,
+   "inputs": 2,
+   "pairs_read": 1026,
+   "pairs_made": 5120
+  },
+  {
+   "macro": "N_9d3dc6430a82ba86",
+   "options": 40,
+   "inputs": 2,
+   "pairs_read": 621,
+   "pairs_made": 5120
+  },
+  {
+   "macro": "N_850d20b887b6211a",
+   "options": 4,
+   "inputs": 3,
+   "pairs_read": 36,
+   "pairs_made": 96
+  },
+  {
+   "macro": "N_b7b0b0fe5817b055",
+   "options": 26,
+   "inputs": 2,
+   "pairs_read": 302,
+   "pairs_made": 182
+  },
+  {
+   "macro": "N_515f80c818bb7a5f",
+   "options": 7,
+   "inputs": 1,
+   "pairs_read": 182,
+   "pairs_made": 49
+  },
+  {
+   "macro": "grp:elementwise10",
+   "options": 7,
+   "inputs": 2,
+   "pairs_read": 509,
+   "pairs_made": 322
+  },
+  {
+   "macro": "einsum19",
+   "options": 65,
+   "inputs": 2,
+   "pairs_read": 574,
+   "pairs_made": 1690
+  },
+  {
+   "macro": "elementwise20",
+   "options": 26,
+   "inputs": 1,
+   "pairs_read": 1690,
+   "pairs_made": 3172
+  },
+  {
+   "macro": "grp:elementwise21",
+   "options": 26,
+   "inputs": 3,
+   "pairs_read": 1720,
+   "pairs_made": 2652
+  },
+  {
+   "macro": "N_3155c6ccce41c32a",
+   "options": 65,
+   "inputs": 2,
+   "pairs_read": 1519,
+   "pairs_made": 7930
+  },
+  {
+   "macro": "elementwise48",
+   "options": 26,
+   "inputs": 2,
+   "pairs_read": 3042,
+   "pairs_made": 2652
+  },
+  {
+   "macro": "N_6e0d9bc3f92ae0ac",
+   "options": 65,
+   "inputs": 2,
+   "pairs_read": 5383,
+   "pairs_made": 6630
+  },
+  {
+   "macro": "N_7194d5081b013916",
+   "options": 130,
+   "inputs": 2,
+   "pairs_read": 6594,
+   "pairs_made": 13260
+  },
+  {
+   "macro": "N_58f8cc519a6ce433",
+   "options": 7,
+   "inputs": 1,
+   "pairs_read": 182,
+   "pairs_made": 49
+  },
+  {
+   "macro": "grp:elementwise25",
+   "options": 7,
+   "inputs": 2,
+   "pairs_read": 509,
+   "pairs_made": 854
+  },
+  {
+   "macro": "einsum49",
+   "options": 65,
+   "inputs": 2,
+   "pairs_read": 574,
+   "pairs_made": 1690
+  },
+  {
+   "macro": "elementwise50",
+   "options": 26,
+   "inputs": 1,
+   "pairs_read": 1690,
+   "pairs_made": 3276
+  },
+  {
+   "macro": "elementwise51",
+   "options": 26,
+   "inputs": 1,
+   "pairs_read": 1690,
+   "pairs_made": 2704
+  },
+  {
+   "macro": "N_f3ac7fc419b0bed7",
+   "options": 7,
+   "inputs": 1,
+   "pairs_read": 182,
+   "pairs_made": 49
+  },
+  {
+   "macro": "grp:elementwise41",
+   "options": 7,
+   "inputs": 3,
+   "pairs_read": 245,
+   "pairs_made": 637
+  },
+  {
+   "macro": "elementwise52",
+   "options": 26,
+   "inputs": 2,
+   "pairs_read": 781,
+   "pairs_made": 2704
+  },
+  {
+   "macro": "attention53",
+   "options": 104,
+   "inputs": 3,
+   "pairs_read": 8060,
+   "pairs_made": 4784
+  },
+  {
+   "macro": "N_ff0c413e3c8cba84",
+   "options": 104,
+   "inputs": 5,
+   "pairs_read": 17881,
+   "pairs_made": 4784
+  },
+  {
+   "macro": "N_1705ab9181c38fe6",
+   "options": 104,
+   "inputs": 5,
+   "pairs_read": 26324,
+   "pairs_made": 4784
+  },
+  {
+   "macro": "N_32bde52c5310b992",
+   "options": 104,
+   "inputs": 5,
+   "pairs_read": 15716,
+   "pairs_made": 10504
+  },
+  {
+   "macro": "N_9d65473e956e3366",
+   "options": 104,
+   "inputs": 4,
+   "pairs_read": 23620,
+   "pairs_made": 10504
+  },
+  {
+   "macro": "N_d7151de99701f5fb",
+   "options": 65,
+   "inputs": 2,
+   "pairs_read": 14717,
+   "pairs_made": 2990
+  },
+  {
+   "macro": "einsum54",
+   "options": 65,
+   "inputs": 2,
+   "pairs_read": 17594,
+   "pairs_made": 1690
+  },
+  {
+   "macro": "N_547caea6fda51f5b",
+   "options": 130,
+   "inputs": 2,
+   "pairs_read": 27280,
+   "pairs_made": 3380
+  },
+  {
+   "macro": "elementwise55",
+   "options": 26,
+   "inputs": 2,
+   "pairs_read": 5096,
+   "pairs_made": 676
+  },
+  {
+   "macro": "grp:elementwise56",
+   "options": 7,
+   "inputs": 2,
+   "pairs_read": 187,
+   "pairs_made": 322
+  },
+  {
+   "macro": "einsum65",
+   "options": 65,
+   "inputs": 2,
+   "pairs_read": 574,
+   "pairs_made": 1690
+  },
+  {
+   "macro": "einsum67",
+   "options": 65,
+   "inputs": 2,
+   "pairs_read": 574,
+   "pairs_made": 1690
+  },
+  {
+   "macro": "N_f31c4ec45cbf1ede",
+   "options": 15,
+   "inputs": 2,
+   "pairs_read": 120,
+   "pairs_made": 945
+  },
+  {
+   "macro": "N_c739a83006884d29",
+   "options": 65,
+   "inputs": 2,
+   "pairs_read": 1519,
+   "pairs_made": 1690
+  },
+  {
+   "macro": "N_e67d8cba5475d709",
+   "options": 26,
+   "inputs": 1,
+   "pairs_read": 1690,
+   "pairs_made": 676
+  },
+  {
+   "macro": "grp:elementwise66",
+   "options": 26,
+   "inputs": 2,
+   "pairs_read": 4732,
+   "pairs_made": 1196
+  },
+  {
+   "macro": "N_bbc0d967d749ce0d",
+   "options": 26,
+   "inputs": 1,
+   "pairs_read": 1690,
+   "pairs_made": 676
+  },
+  {
+   "macro": "einsum69",
+   "options": 65,
+   "inputs": 2,
+   "pairs_read": 1448,
+   "pairs_made": 1690
+  },
+  {
+   "macro": "elementwise70",
+   "options": 26,
+   "inputs": 2,
+   "pairs_read": 2366,
+   "pairs_made": 26
+  }
+ ],
+ "reductions": {
+  "identical_all_needs": 67,
+  "identical_per_need": 13351,
+  "groups_per_need": 112617,
+  "never_coexist": 0,
+  "duplicate_device_rows": {
+   "dur": 294
+  },
+  "device_rows": {
+   "dur": 376,
+   "dagc": 5720,
+   "dagi": 5184,
+   "engine": 24
+  }
+ }
+}

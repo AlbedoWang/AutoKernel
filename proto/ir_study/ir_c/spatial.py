@@ -12,7 +12,8 @@ output folds at its readers) -- priced:
 Pairs (class t, producer key, need key): price.pair -- lower.py's emission of the producer's member family (or the case
 input, or a weight's 1/N start placement, space.param_options) and the reading members' families (a fused group: one
 reader), every other input everywhere, priced by S1 with both realizations of its reducing groups (CE first, then the
-reducing class on NCCL: price.realizations) -- in `procs` processes.  Every attention piece of every price must come
+reducing class on NCCL: price.realizations) -- in `procs` processes, each kept as `compact` (what Stage 1 reads of
+its gaps).  Every attention piece of every price must come
 from a measured row: Blocks.fallback == 0 is asserted on a full-size case (the small instance's attention blocks have
 no rows in tables/h100/leaf_measured.jsonl: its prices test the mechanics only).
 """
@@ -21,7 +22,7 @@ from __future__ import annotations
 import itertools
 import time
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from multiprocessing import Pool
 
 from autokernel.mesh.ir import Illegal, Mesh
@@ -94,11 +95,30 @@ def option(cg, macro, digits, mesh, blocks):
 _W = {}
 
 
+def compact(pr):
+    """the Pair with only what Stage 1 reads of its gaps (spatial_milp: milp._lags, the input and contract rows; M2c,
+    the SpatialSpace's memory): per reader device the largest after_last gap from the latest producer devices and the
+    largest after_first gap, keyed from one latest device; the largest tail gap from the latest devices; a case
+    input's or weight's pair (no producer devices) as it is.  Every quantity those rows take is unchanged"""
+    if pr is None or not pr.latest:
+        return pr if pr is None else replace(pr, nccl=compact(pr.nccl))
+    e0 = min(pr.latest)
+    last, first = {}, {}
+    for (e, d), v in pr.after_last.items():
+        if e in pr.latest:
+            last[e0, d] = max(last.get((e0, d), v), v)
+    for (e, d), v in pr.after_first.items():
+        first[e0, d] = max(first.get((e0, d), v), v)
+    tail = [v for (e, _), v in pr.tail.items() if e in pr.latest]
+    return replace(pr, after_last=last, after_first=first, tail={(e0, e0): max(tail)} if tail else {},
+                   latest=frozenset((e0,)), nccl=compact(pr.nccl))
+
+
 def _work(task):
     cg, mesh, blocks = _W["cg"], _W["mesh"], _W["blocks"]
     key, t, producer, readers, placement = task
     seen = sum(blocks.fallback.values())
-    pr = pair(cg.case, mesh, t, blocks, producer, readers, placement)
+    pr = compact(pair(cg.case, mesh, t, blocks, producer, readers, placement))
     return key, pr, sum(blocks.fallback.values()) - seen
 
 

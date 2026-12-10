@@ -1,0 +1,81 @@
+{
+ "case": "C6",
+ "mesh": "2x4",
+ "lam": 0.0,
+ "rows": [
+  {
+   "mode": 0,
+   "seconds": 19.995062589645386,
+   "objective": 16836.358727491945,
+   "bound": 16834.815472241506,
+   "gap": 9.166205563908498e-05,
+   "pool": 8,
+   "distinct": 5,
+   "presolved": [
+    "Presolved: 46733 rows, 49275 columns, 586593 nonzeros"
+   ],
+   "root": [
+    "Root relaxation: objective 1.677669e+04, 21848 iterations, 3.58 seconds (10.61 work units)"
+   ],
+   "objectives": [
+    16836.358727491945,
+    16839.696689866243,
+    16887.31687483141,
+    17136.42434119987,
+    18140.64863185866
+   ],
+   "start": [
+    "User MIP start produced solution with objective 18140.6 (0.30s)",
+    "Loaded user MIP start with objective 18140.6"
+   ]
+  },
+  {
+   "mode": 1,
+   "seconds": 30.11410641670227,
+   "objective": 18140.64863185866,
+   "bound": 2362.8364492296973,
+   "gap": 0.8697490648112727,
+   "pool": 3,
+   "distinct": 3,
+   "presolved": [
+    "Presolved: 121931 rows, 149779 columns, 2476844 nonzeros"
+   ],
+   "root": [
+    "Root relaxation: time limit, 49208 iterations, 21.34 seconds (70.56 work units)"
+   ],
+   "objectives": [
+    18140.64863185866,
+    278200.64378395525,
+    3601898.991049157
+   ],
+   "start": [
+    "User MIP start produced solution with objective 18140.6 (0.26s)",
+    "Loaded user MIP start with objective 18140.6"
+   ]
+  },
+  {
+   "mode": 2,
+   "seconds": 30.08149528503418,
+   "objective": 18140.64863185866,
+   "bound": 2362.8364492296973,
+   "gap": 0.8697490648112727,
+   "pool": 3,
+   "distinct": 3,
+   "presolved": [
+    "Presolved: 123975 rows, 152538 columns, 3424196 nonzeros"
+   ],
+   "root": [
+    "Root relaxation: time limit, 74582 iterations, 21.74 seconds (72.58 work units)"
+   ],
+   "objectives": [
+    18140.64863185866,
+    278044.2832444674,
+    9504973.361805528
+   ],
+   "start": [
+    "User MIP start produced solution with objective 18140.6 (0.26s)",
+    "Loaded user MIP start with objective 18140.6"
+   ]
+  }
+ ]
+}

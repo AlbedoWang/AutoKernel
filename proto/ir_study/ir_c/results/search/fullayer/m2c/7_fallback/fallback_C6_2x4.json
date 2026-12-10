@@ -1,0 +1,73 @@
+{
+ "case": "C6",
+ "mesh": "2x4",
+ "lam": 1.0,
+ "rows": [
+  {
+   "variant": "as the sweep",
+   "seconds": 30.051361083984375,
+   "objective": 290223.54997959174,
+   "bound": 2485.2812487721244,
+   "gap": 0.9914366658083161,
+   "presolved": [
+    "Presolved: 122041 rows, 149830 columns, 3439383 nonzeros"
+   ],
+   "root": [
+    "Root relaxation: time limit, 62273 iterations, 19.64 seconds (78.38 work units)"
+   ],
+   "start": [
+    "User MIP start did not produce a new incumbent solution",
+    "User MIP start violates constraint R183527 by 1.000000000"
+   ]
+  },
+  {
+   "variant": "PoolIgnore cleared",
+   "seconds": 30.05403208732605,
+   "objective": 290223.54997959174,
+   "bound": 2485.2812487721244,
+   "gap": 0.9914366658083161,
+   "presolved": [
+    "Presolved: 122041 rows, 149830 columns, 3439383 nonzeros"
+   ],
+   "root": [
+    "Root relaxation: time limit, 35298 iterations, 19.55 seconds (71.40 work units)"
+   ],
+   "start": [
+    "User MIP start did not produce a new incumbent solution",
+    "User MIP start violates constraint R183527 by 1.000000000"
+   ]
+  },
+  {
+   "variant": "no MIP start",
+   "seconds": 30.05436658859253,
+   "objective": 290223.54997959174,
+   "bound": 2485.2812487721244,
+   "gap": 0.9914366658083161,
+   "presolved": [
+    "Presolved: 122041 rows, 149830 columns, 3439383 nonzeros"
+   ],
+   "root": [
+    "Root relaxation: time limit, 62515 iterations, 19.92 seconds (79.21 work units)"
+   ],
+   "start": [
+    "No start values specified in MIP start"
+   ]
+  },
+  {
+   "variant": "both",
+   "seconds": 30.057278871536255,
+   "objective": 290223.54997959174,
+   "bound": 2485.2812487721244,
+   "gap": 0.9914366658083161,
+   "presolved": [
+    "Presolved: 122041 rows, 149830 columns, 3439383 nonzeros"
+   ],
+   "root": [
+    "Root relaxation: time limit, 35677 iterations, 19.91 seconds (72.49 work units)"
+   ],
+   "start": [
+    "No start values specified in MIP start"
+   ]
+  }
+ ]
+}

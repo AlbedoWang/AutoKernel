@@ -382,17 +382,23 @@ class MILP:
                         r = self.yr[t, i, j] = m.addVar(vtype=GRB.BINARY, name=f"yr[{t},{len(self.yr)}]")
                         m.addConstr(r <= v)
                 readers = {c for _, c, _ in users}
+                same = len(readers) == 1 or self._view_is_y(t, j, readers)
                 for c in readers:
                     X = gp.quicksum(self.x[c, r] for _, c2, r in users if c2 == c) if c != t else 1
                     self.X[t, c, j] = X
                     for i in S.prod[t]:
-                        if len(readers) == 1:
+                        if same:
                             self.w[t, c, i, j] = self.y[t, i, j]
                         else:
                             self.w[t, c, i, j] = m.addVar(ub=1)
                             m.addConstr(self.w[t, c, i, j] <= self.y[t, i, j])
-                    if len(readers) > 1:
+                    if not same:
                         m.addConstr(gp.quicksum(self.w[t, c, i, j] for i in S.prod[t]) == X)
+
+    def _view_is_y(self, t, j, readers):
+        """the readers of need class j of class t see its transfer y itself (no view variables w); here only a
+        single reader (spatial_milp.SpatialMILP: also readers no G' computes together)"""
+        return False
 
     def needs_of(self, t, c):
         return [j for j in self.space.need[t] if (t, c, j) in self.X]

@@ -1,0 +1,93 @@
+
+Gurobi 13.0.3 (linux64) logging started Thu Dec 10 08:59:01 2026
+
+Set parameter LogFile to value "/home/kaijian/aksolve/ir-c-search/step3/final/fullayer/m2c/7_fallback/grb/C6_2x4_lam1.0_PoolIgnore_cleared.log"
+Set parameter OutputFlag to value 1
+Set parameter LogToConsole to value 0
+Set parameter TimeLimit to value 30
+Gurobi Optimizer version 13.0.3 build v13.0.3rc0 (linux64 - "Ubuntu 24.04.5 LTS")
+
+CPU model: AMD EPYC 9455 48-Core Processor, instruction set [SSE2|AVX|AVX2|AVX512]
+Thread count: 96 physical cores, 192 logical processors, using up to 8 threads
+
+Non-default parameters:
+TimeLimit  30
+Method  3
+LogToConsole  0
+Threads  8
+PoolSolutions  50
+
+Academic license 2887054 - for non-commercial use only - registered to kw___@rice.edu
+Optimize a model with 183529 rows, 153748 columns and 3751588 nonzeros (Min)
+Model fingerprint: 0xb3ac6ee5
+Model has 3 linear objective coefficients
+Variable types: 149263 continuous, 4485 integer (4485 binary)
+Coefficient statistics:
+  Matrix range     [2e-01, 9e+08]
+  Objective range  [1e-03, 1e+00]
+  Bounds range     [1e+00, 1e+00]
+  RHS range        [1e+00, 2e+09]
+Warning: Model contains large matrix coefficients
+Warning: Model contains large rhs
+         Consider reformulating model or setting NumericFocus parameter
+         to avoid numerical issues.
+
+User MIP start did not produce a new incumbent solution
+User MIP start violates constraint R183527 by 1.000000000
+
+Presolve removed 59322 rows and 2099 columns (presolve time = 5s)...
+Presolve removed 61488 rows and 3918 columns
+Presolve time: 8.81s
+Presolved: 122041 rows, 149830 columns, 3439383 nonzeros
+Variable types: 145202 continuous, 4628 integer (4624 binary)
+Found heuristic solution: objective 1.898014e+07
+Found heuristic solution: objective 290223.54998
+Concurrent LP optimizer: primal simplex, dual simplex, and barrier
+Showing barrier log only...
+
+Root barrier log...
+
+Ordering time: 3.16s
+
+Barrier statistics:
+ Dense cols : 304
+ AA' NZ     : 5.548e+06
+ Factor NZ  : 2.244e+07 (roughly 270 MB of memory)
+ Factor Ops : 1.226e+10 (less than 1 second per iteration)
+ Threads    : 6
+
+                  Objective                Residual
+Iter       Primal          Dual         Primal    Dual     Compl     Time
+   0   4.22571336e+09 -2.92753879e+11  6.55e+11 1.27e+01  3.62e+09    15s
+   1   4.22571336e+09 -2.92753879e+11  6.55e+11 1.27e+01  3.62e+09    15s
+   2   4.22571336e+09 -2.92754678e+12  6.55e+11 5.64e-14  3.62e+10    15s
+   3   2.10997668e+09 -2.77440768e+12  4.60e+11 4.27e+04  3.09e+10    16s
+   4   1.54610086e+09 -1.66981513e+12  3.31e+11 1.34e+04  2.27e+10    16s
+   5   1.54610086e+09 -1.66981513e+12  3.31e+11 1.34e+04  2.27e+10    16s
+   6   1.54610086e+09 -1.66981513e+12  3.31e+11 1.34e+04  2.27e+10    16s
+
+Barrier performed 6 iterations in 16.11 seconds (41.41 work units)
+Numerical trouble encountered
+
+Model may be infeasible or unbounded.  Consider using the
+homogeneous algorithm (through parameter 'BarHomogeneous')
+
+
+
+Root relaxation: time limit, 35298 iterations, 19.55 seconds (71.40 work units)
+
+    Nodes    |    Current Node    |     Objective Bounds      |     Work
+ Expl Unexpl |  Obj  Depth IntInf | Incumbent    BestBd   Gap | It/Node Time
+
+     0     0          -    0      290223.550 2485.28125  99.1%     -   30s
+
+Explored 1 nodes (35298 simplex iterations) in 30.04 seconds (97.86 work units)
+Thread count was 8 (of 192 available processors)
+
+Solution count 3: 290224 290224 1.89801e+07 
+
+Time limit reached
+Warning: max constraint violation (2.8324e-06) exceeds tolerance
+Warning: max bound violation (1.2238e-06) exceeds tolerance
+Best objective 2.902235499796e+05, best bound 2.485281248772e+03, gap 99.1437%
+Discarded solution information

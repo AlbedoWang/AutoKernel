@@ -5,10 +5,12 @@ as milp.py reads a price.Space (MacroOps as its ops, producer kinds "macro" as "
                     price.optional_ops' exact rule, lifted to MacroOps -- the members of one are all required or all
                     optional), 1 otherwise
   mat, z            G' (milp.MILP._gprime over the MacroOps' external inputs and exits: cover / avail rows, a
-                    resident only with a reader) and the 1/N weight starts (space.param_options, the 2-D 1/8
+                    resident only with a reader; `_needed`: an optional MacroOp only when a used one reads it -- the
+                    used MacroOps are a G''s ops) and the 1/N weight starts (space.param_options, the 2-D 1/8
                     placements included), sum z = mat (1 for a model weight)
   need, y, yr, w    milp.MILP._transfers and .variants: one transfer per (class, need key), its producer key, the
-                    NCCL realization of a reducing pair (yr), the reader's view (w); plus the product rows of
+                    NCCL realization of a reducing pair (yr), the reader's view (w; y itself when one MacroOp reads
+                    the key or no G' computes two of its readers, `_view_is_y`, M2c); plus the product rows of
                     `_pair_rows` (per reader MacroOp and producer key, its w over its need keys = the producer key's
                     selection when the reader is used)
   S, F              F_o >= S_o + dur(o, d) on every device d (dur: the option's per-device compute net of its
@@ -34,9 +36,10 @@ Not here: milp.py's pipe / stream rows, its time-digit (tg) rows, cross-MacroOp 
 across MacroOps is milp.fuse's, after unpacking).
 
 solve_pareto_skeletons: over the options `dominated` leaves (Stage 1 only), per lambda min T + lambda CE_max +
-1e-3 Comm_sum in one solve with Gurobi's solution pool, started from the static SPMD solution, keeping up to
-k_per_lambda solutions with distinct contracting projections (no-good cuts on those projections -- sum of their x <=
-their count - 1 -- only when the pool has fewer); the solutions deduped (same options and G') and unpacked.  The
+1e-3 Comm_sum in one solve with Gurobi's solution pool (the incumbents met), started from the static SPMD solution,
+keeping up to k_per_lambda solutions with distinct contracting projections (no-good cuts on those projections -- sum
+of their x <= their count - 1 -- when the pool has fewer, only with `fallback`); the solutions deduped (same options
+and G') and unpacked.  The
 static SPMD baseline (Alpa / AutoParallel style, `static_spmd`): one solve with the default G' fixed (no rewrite),
 no zigzag option, one slot (every spatial option), objective the additive sum over the MacroOps of their largest
 per-device compute + over the transfers of their largest busy (engine, device) seconds; also with G' free.
@@ -44,6 +47,7 @@ per-device compute + over the transfers of their largest busy (engine, device) s
 from __future__ import annotations
 
 import time
+from collections import defaultdict
 from dataclasses import dataclass
 from types import SimpleNamespace
 
@@ -51,7 +55,7 @@ import gurobipy as gp
 from gurobipy import GRB
 
 from autokernel.mesh.ir import Mesh
-from proto.ir_study.ir_c.coarsen import unpack
+from proto.ir_study.ir_c.coarsen import _branches, unpack
 from proto.ir_study.ir_c.ir import Family, Program
 from proto.ir_study.ir_c.lower import computed
 from proto.ir_study.ir_c.milp import MILP, US, _lags
@@ -118,9 +122,16 @@ class MacroView:
         for mc in cg.macros:
             for t in mc.inputs:
                 self._readers.setdefault(t, []).append(mc.name)
+        br = _branches(cs)
+        self.branch = {mc.name: frozenset.intersection(*(br[x] for x in mc.ops)) for mc in cg.macros}
 
     def readers(self, t):
         return list(self._readers.get(t, ()))
+
+    def exclusive(self, macros):
+        """no G' computes two of these MacroOps (coarsen._branches lifted: a MacroOp's G' are its members')"""
+        ms = sorted(macros)
+        return all(not (self.branch[a] & self.branch[b]) for k, a in enumerate(ms) for b in ms[k + 1:])
 
 
 def reader_devices(j, world):
@@ -132,13 +143,15 @@ def reader_devices(j, world):
 
 
 class SpatialMILP(MILP):
-    def __init__(self, view, threads=8, additive=False, default_gprime=False, zigzag=True):
+    def __init__(self, view, threads=8, additive=False, default_gprime=False, zigzag=True, exclusive=True, method=3):
         S, cs = view, view.case
         self.space = S
+        self.exclusive_views = exclusive
         m = self.m = gp.Model("stage1")
         m.Params.Threads = threads
         m.Params.OutputFlag = 0
-        m.Params.Method = 2             # barrier root LP: 3-9 s against dual simplex's 4-32 s on C4 2x4 (M2 report)
+        m.Params.Method = method        # root LP: 3 deterministic concurrent (M2c: barrier 53.5 s, dual simplex 2.2
+                                        # s on C6 2x4; barrier 3-9 s, dual simplex 4-32 s on C4 2x4)
         self.world = Mesh(S.mesh).world
         devs = range(self.world)
         ops = list(cs.ops)
@@ -158,6 +171,7 @@ class SpatialMILP(MILP):
             m.addConstr(gp.quicksum(self.x[op, r] for r in range(len(S.options[op]))) == self.use[op],
                         name=f"cover[{op}]")
         self._gprime(cs, self.use)
+        self._needed(S)
         self.z = {(w, k): m.addVar(vtype=GRB.BINARY, name=f"z[{w},{k}]")
                   for w, ks in S.placements.items() for k in range(len(ks))}
         for w, ks in S.placements.items():
@@ -203,6 +217,37 @@ class SpatialMILP(MILP):
         for (eng, d), e in self.engine.items():
             m.addConstr((self.T if eng == "compute" else self.CE) >= e, name=f"engine[{eng},{d}]")
         self.cuts = []
+        m.update()
+        self.engine, self.comm_sum = None, None         # the rows hold them: the Python expressions' memory freed
+                                                        # before a solve (M2c: Stage 1's peak RSS)
+
+    def _needed(self, S):
+        """an optional MacroOp is used only when a used MacroOp reads one of its exits or it makes a case output:
+        use_p <= sum of its readers' use (M2c).  A used MacroOp no used one reads adds only nonnegative terms to
+        every row and blocks its exits' other producers (avail <= 1), so no optimum needs one: the optimum is
+        unchanged, and the used MacroOps are exactly the ops of a G' (lower.computed's), so `_view_is_y`'s
+        exclusive readers (coarsen._branches: no G' computes two of them) are never used together"""
+        cg = S.cg
+        self.need_rows = 0
+        for mc in cg.macros:
+            u = self.use[mc.name]
+            if isinstance(u, int) or any(t in S.case.outputs for t in mc.outputs):
+                continue
+            readers = {c for t in mc.outputs for c in S.readers(t)}
+            self.m.addConstr(u <= gp.quicksum(self.use[c] for c in readers), name=f"needed[{mc.name}]")
+            self.need_rows += 1
+
+    def _view_is_y(self, t, j, readers):
+        """exclusive readers (M2c, lossless): when no G' computes two readers of need class j, at most one is used,
+        and its view w equals y (sum_i w = X_c = need_j, w <= y); an unused reader's rows are relaxed by its use term
+        (edge: M covers every key of it the others may use, `edge`; _pair_rows: the <= row by the number of such
+        keys).  So y stands for the views and the view rows (w <= y, sum_i w = X) go"""
+        return self.exclusive_views and self.space.exclusive(readers)
+
+    def shared_view(self, t, c, j):
+        """c's view of need class j of class t is the y several readers use (`_view_is_y`)"""
+        i = next(iter(self.space.prod[t]))
+        return len({u[1] for u in self.space.need[t][j]}) > 1 and self.w[t, c, i, j] is self.y[t, i, j]
 
     def _pair_rows(self, S):
         """the transfers' product rows: a used reader MacroOp c sees exactly one need key of class t (its option's),
@@ -216,10 +261,12 @@ class SpatialMILP(MILP):
         for t in S.prod:
             for c in S.readers(t):
                 js = self.needs_of(t, c)
+                # an unused c may see several keys others use when its views are y (`_view_is_y`)
+                shared = sum(1 for j in js if self.shared_view(t, c, j))
                 for i in S.prod[t]:
                     total = gp.quicksum(self.w[t, c, i, j] for j in js)
                     sel = self.sel(t, i)
-                    m.addConstr(total <= sel)
+                    m.addConstr(total <= sel + shared * (1 - self.use[c]))
                     m.addConstr(total >= sel - (1 - self.use[c]))
                     self.pair_stats["rows"] += 2
                     self.pair_stats["nonzeros"] += 2 * (len(js) + 2)
@@ -238,15 +285,22 @@ class SpatialMILP(MILP):
         return True
 
     def edge(self, t, p, c):
-        """milp.MILP.edge with the need keys' reader devices (reader_devices)"""
-        ps = self.pairs(t, p, c)
-        lags = [(weight, _lags(pr, reader_devices(j, self.world))) for i, j in ps
-                for weight, pr in self.variants(t, i, j, c)]
+        """milp.MILP.edge with the need keys' reader devices (reader_devices); when c's views of a key are y
+        (`_view_is_y`), an unused c may see one pair per such key at once: M then covers the sum over the keys of
+        their largest lag"""
+        items = [(j, weight, _lags(pr, reader_devices(j, self.world))) for i, j in self.pairs(t, p, c)
+                 for weight, pr in self.variants(t, i, j, c)]
 
         def total(n):
-            return gp.quicksum(weight * US * (lag[n] or 0.0) for weight, lag in lags)
-        overlap = gp.quicksum(weight for weight, (last, _, _) in lags if last is None)
-        big = max([0.0] + [US * (v or 0.0) for _, lag in lags for v in lag])
+            return gp.quicksum(weight * US * (lag[n] or 0.0) for _, weight, lag in items)
+        overlap = gp.quicksum(weight for _, weight, (last, _, _) in items if last is None)
+        big = max([0.0] + [US * (v or 0.0) for _, _, lag in items for v in lag])
+        shared = {j for j, _, _ in items if self.shared_view(t, c, j)}
+        if shared:
+            per = defaultdict(float)
+            for j, _, lag in items:
+                per[j] = max(per[j], max(US * (v or 0.0) for v in lag))
+            big = max(big, sum(per.values()))
         return overlap, total(0), total(1), total(2), self.maxdur(p) + self.maxdur(c) + big
 
     def _blocking(self, S):
@@ -321,13 +375,13 @@ class SpatialMILP(MILP):
         for (w, k), v in self.z.items():
             v.Start = int(z.get(w) == k)
 
-    def pool_run(self, limit, size, k):
-        """one solve with Gurobi's solution pool (PoolSearchMode 2, PoolSolutions `size`, every variable but the
+    def pool_run(self, limit, size, k, mode=2):
+        """one solve with Gurobi's solution pool (PoolSearchMode `mode`, PoolSolutions `size`, every variable but the
         contracting MacroOps' x ignored by the pool: its solutions differ there); -> (up to k records whose
         contracting projections are distinct, best objective first; the solve record; the MIP start's log lines)"""
         m, cg = self.m, self.space.cg
         m.Params.TimeLimit = limit
-        m.Params.PoolSearchMode, m.Params.PoolSolutions = 2, size
+        m.Params.PoolSearchMode, m.Params.PoolSolutions = mode, size
         m.update()
         keep = {v.index for (op, _), v in self.x.items() if cg.macro_by_name[op].is_contracting}
         for v in m.getVars():
@@ -421,13 +475,17 @@ def skeleton_programs(view, sel, mat):
 
 
 def solve_pareto_skeletons(sspace, lambdas=(0.0, 0.25, 0.6, 1.0, 2.0), k_per_lambda=5, time_limit_per_solve=30.0,
-                           threads=8, log=print, pool=50):
+                           threads=8, log=print, pool=50, pool_mode=0, fallback=False):
     """-> (skeletons, static_spmd_baseline, stats).  Over the SpatialSpace with `dominated` options pruned: first the
     static SPMD baselines (`static_spmd`), then per lambda one solve of min T + lambda CE_max + 1e-3 Comm_sum with
-    Gurobi's solution pool (SpatialMILP.pool_run: PoolSearchMode 2, `pool` solutions, distinct in the contracting
-    MacroOps' options), started from the free-G' static SPMD solution (a MIP start), keeping up to k_per_lambda
-    solutions with distinct contracting projections, best objective first; when the pool has fewer, single solves
-    with no-good cuts on the projections found (the previous path) until k_per_lambda or infeasible.  Solutions
+    Gurobi's solution pool (SpatialMILP.pool_run: PoolSearchMode `pool_mode`, `pool` solutions, distinct in the
+    contracting MacroOps' options; mode 0, the incumbents met, M2c: modes 1 / 2 keep presolve from its reductions --
+    C6 2x4 presolved 124k rows / 3.4M nonzeros against 47k / 0.59M -- and the root LP does not end in 30 s), started
+    from the free-G' static SPMD solution (a MIP start), keeping up to k_per_lambda solutions with distinct
+    contracting projections, best objective first; with `fallback`, when the pool has fewer, single solves with
+    no-good cuts on the projections found (the previous path) until k_per_lambda or infeasible -- off by default
+    (M2c: a no-good cut keeps presolve from its reductions as pool modes 1 / 2 do, and on C6 2x4 those solves end at
+    the time limit with their root LP unsolved and a 99% gap).  Solutions
     deduped across lambdas (same options and G') and unpacked.  stats: pruning, model size, every solve's record, the
     MIP start's log lines"""
     t0 = time.time()
@@ -455,14 +513,14 @@ def solve_pareto_skeletons(sspace, lambdas=(0.0, 0.25, 0.6, 1.0, 2.0), k_per_lam
         milp.objective(lam)
         milp.m.reset()
         milp.start(start["sel"], start["mat"], start["z"])
-        recs, rec, lines = milp.pool_run(time_limit_per_solve, pool, k_per_lambda)
+        recs, rec, lines = milp.pool_run(time_limit_per_solve, pool, k_per_lambda, mode=pool_mode)
         rec.update(lam=lam, kind="pool", kept=len(recs), start_log=lines)
         stats["solves"].append(rec)
         log(f"lambda {lam}: pool solve {rec['seconds']:.1f} s, {rec['solutions']} pool solutions, {len(recs)} distinct "
             f"contracting projections; best {rec['objective']}, bound {rec['bound']:.1f}, gap {rec['gap']}; MIP start: "
             f"{lines}")
-        cuts = [milp.cut(r["sel"]) for r in recs]
-        while len(recs) < k_per_lambda:
+        cuts = [milp.cut(r["sel"]) for r in recs] if fallback else []
+        while fallback and len(recs) < k_per_lambda:
             milp.start(start["sel"], start["mat"], start["z"])
             r = milp.run(time_limit_per_solve)
             if r is None:
