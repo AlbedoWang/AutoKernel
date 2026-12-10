@@ -560,7 +560,7 @@ def _select(cands, k):
     return sorted(best.values(), key=lambda c: (c.s1_ms, c.sig_hash))[:k]
 
 
-def _m4(pool, cg, cands_or_progs):
+def m4(pool, cg, cands_or_progs):
     """M4 on macro programs (seeds) or candidates: weight_coord_descent's starts priced through evaluate_macro (its S1
     asserted equal to the descent's); a candidate keeps its own starts when the descent's are not faster ->
     ([Candidate], evaluations)"""
@@ -619,7 +619,7 @@ def search_stage2(cg, mesh, m, tab, seeds, beam_width=12, budget_seconds=240.0, 
         legal = [s for s in seeds if all(mv.legal(f) for f in s.families)]
         seen = {canonical(s) for s in legal}
         t0 = time.perf_counter()
-        init, evals = _m4(pool, cg, legal)
+        init, evals = m4(pool, cg, legal)
         beam = _select(init, beam_width)
         trace["init"] = dict(seeds=len(seeds), illegal_family=len(seeds) - len(legal), priced=len(init),
                              m4_evaluations=evals, best_s1_ms=beam[0].s1_ms if beam else None,
@@ -648,20 +648,20 @@ def search_stage2(cg, mesh, m, tab, seeds, beam_width=12, budget_seconds=240.0, 
             res = pool.evaluate_macro(cg, mps, starts)
             new = [Candidate(mp, x.program, x.signature, x.s1_ms, x) for mp, x in zip(mps, res) if x.illegal is None]
             beam = _select(beam + new, beam_width)
-            m4 = 0
+            m4_evals = 0
             if r % M4_EVERY == 0:
-                done, m4 = _m4(pool, cg, beam)
+                done, m4_evals = m4(pool, cg, beam)
                 beam = _select(done, beam_width)
             gain = (best - beam[0].s1_ms) / best
             stall = stall + 1 if gain < STALL_REL else 0
             best = min(best, beam[0].s1_ms)
-            trace["rounds"].append(dict(round=r, best_s1_ms=best, evaluations=len(mps), m4_evaluations=m4,
+            trace["rounds"].append(dict(round=r, best_s1_ms=best, evaluations=len(mps), m4_evaluations=m4_evals,
                                         illegal_family=status["illegal"], illegal_priced=len(mps) - len(new),
                                         seen=status["seen"], no_target=status["none"], by_operator=dict(ops),
                                         wall_s=time.perf_counter() - t0, elapsed_s=time.perf_counter() - t_start))
             last = time.perf_counter() - t0
         t0 = time.perf_counter()
-        top, evals = _m4(pool, cg, beam[:FINAL_TOP])
+        top, evals = m4(pool, cg, beam[:FINAL_TOP])
         beam = _select(top + beam[FINAL_TOP:], beam_width)
         trace["final"] = dict(m4_evaluations=evals, wall_s=time.perf_counter() - t0,
                               stop="stall" if stall >= STALL_ROUNDS else "budget" if beam else "empty")

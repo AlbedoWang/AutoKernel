@@ -11,7 +11,7 @@ B=proto/ir_study/ir_c/results/search/fullayer/m4_prep
 mkdir -p $O
 date -u +LOCK_ACQUIRED_%FT%TZ >> $O/lock.txt
 unset LD_LIBRARY_PATH
-export PATH=$HOME/ak_env/bin:$PATH PYTHONHASHSEED=0 AK_MACHINE=h100x8 AK_VERSION_FILE=$B/box/version.txt
+export PATH=$HOME/ak_env/bin:$PATH PYTHONHASHSEED=0 AK_MACHINE=h100x8 AK_VERSION_FILE=${AK_VERSION_FILE:-$B/box/version.txt}
 for p in "$@"; do
   n=$(basename $p .json)
   proto/ir_study/h100_anchor/run.sh $O/$n.log timeout 3600 torchrun --nproc_per_node=8 \
