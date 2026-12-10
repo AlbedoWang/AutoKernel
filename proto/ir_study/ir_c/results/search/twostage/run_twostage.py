@@ -26,14 +26,19 @@
   --objective unfused  Stage 2 and every row of (d) priced by the unfused pipeline (lns.S1Pool(fused=False): unpack,
                every kernel own, weight_coord_descent, S1 -- what the H100 anchor executes); recorded in the output.
                The --stage1-json rebuild is still checked against M2's saved (fused) S1 through the fused pipeline
+  --emit-fused  per row two records instead of the one: <case>_<mesh>_<label>_<name>_unfused.json (the default
+               record's plan) and ..._fused.json (the program as milp.fuse grouped it, "group:" kernels kept, its fused
+               S1 timeline; under --objective unfused milp.fuse of the row's program at its starts), each with `fused`
+               false / true (export_plans.records)
 usage (README section 5 environment): python -P run_twostage.py OUT_DIR --case C4|C6 --mesh 2x4|8 [--size full|small]
        [--budget 240] [--procs 16] [--seed 0] [--dev-seeds random] [--dev-n 6] [--stage1-json PATH]
-       [--objective fused|unfused]"""
+       [--objective fused|unfused] [--emit-fused]"""
 import argparse
 import hashlib
 import json
 import os
 import random
+import sys
 import time
 from dataclasses import replace
 
@@ -47,10 +52,12 @@ from proto.ir_study.ir_c import lns
 from proto.ir_study.ir_c.coarsen import coarsen, macro_program, unpack
 from proto.ir_study.ir_c.ir import Family, Program
 from proto.ir_study.ir_c.lower import computed, lower
+from proto.ir_study.ir_c.milp import fuse
 from proto.ir_study.ir_c.space import param_options
 from proto.ir_study.ir_c.spatial import SpatialSpace
 
 M0C = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "fullayer", "m0c", "out")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))         # export_plans (python -P: no script dir)
 PARTS = ("compute", "merge", "nccl", "ce", "wait_comm", "wait_devices")
 
 
@@ -190,7 +197,7 @@ def row_of(label, cand, extra=None):
                 **(extra or {}))
 
 
-def main(out_dir, case_name, mesh, size, budget, procs, seed, dev, dev_n, stage1_json, objective):
+def main(out_dir, case_name, mesh, size, budget, procs, seed, dev, dev_n, stage1_json, objective, emit_fused=False):
     os.makedirs(out_dir, exist_ok=True)
     ms = mesh_name(mesh)
     fused = objective == "fused"
@@ -296,6 +303,17 @@ def main(out_dir, case_name, mesh, size, budget, procs, seed, dev, dev_n, stage1
     for label, name, c in plans:                # written for the full size only (execute.py builds the full case)
         if c is None:
             continue
+        if emit_fused:
+            from export_plans import records, write_pair
+            prog = c.unpacked if fused else replace(fuse(cs, mesh, c.unpacked, m, tab, blocks)[0],
+                                                    params=c.unpacked.params)       # (unfused objective: own kernels)
+            u, f = records(cs, mesh, label, name, prog, m, tab, blocks, "run_twostage.py --emit-fused")
+            if size == "full":
+                write_pair(out_dir, f"{case_name}_{ms}_{label}_{name}", u, f)
+            rec["plans"].append(dict(files=[f"{case_name}_{ms}_{label}_{name}_{x}.json" for x in ("unfused", "fused")],
+                                     label=label, name=name, fused_s1_ms=f["fused_s1_ms"],
+                                     unfused_s1_ms=u["unfused_s1_ms"]))
+            continue
         r = plan_record(cs, mesh, label, name, c, m, tab, blocks, fused)
         path = os.path.join(out_dir, f"{case_name}_{ms}_{label}_{name}.json") if size == "full" else None
         if path:
@@ -357,6 +375,7 @@ if __name__ == "__main__":
     ap.add_argument("--dev-n", type=int, default=6)
     ap.add_argument("--stage1-json", default=None, help="Stage 1's saved output (fullayer/m2/1_stage1/*.json)")
     ap.add_argument("--objective", choices=("fused", "unfused"), default="fused")
+    ap.add_argument("--emit-fused", action="store_true")
     a = ap.parse_args()
     main(a.out_dir, *target(a), a.size, a.budget, a.procs, a.seed, a.dev_seeds is not None, a.dev_n, a.stage1_json,
-         a.objective)
+         a.objective, a.emit_fused)

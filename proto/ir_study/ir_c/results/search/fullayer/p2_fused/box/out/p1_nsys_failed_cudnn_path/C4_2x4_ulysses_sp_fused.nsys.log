@@ -1,0 +1,548 @@
+date: 2026-12-10T20:36:49Z
+host: ip-172-31-32-182
+--- version (local worktree, recorded before the sync):
+date: 2026-12-10T20:36:39Z
+git rev-parse HEAD: 07bc7724e771f926d7348f8407e48a38daa2ea48
+branch: prototype/ir-c-search
+git status --short:
+ M proto/ir_study/h100_anchor/execute.py
+ M proto/ir_study/ir_c/results/search/twostage/m4_final.sh
+ M proto/ir_study/ir_c/results/search/twostage/run_twostage.py
+?? proto/ir_study/h100_anchor/fused_group.py
+?? proto/ir_study/h100_anchor/native_baselines/export.py
+?? proto/ir_study/h100_anchor/native_baselines/gate.py
+?? proto/ir_study/h100_anchor/native_baselines/run.sh
+?? proto/ir_study/h100_anchor/native_baselines/titan.py
+?? proto/ir_study/h100_anchor/native_baselines/ulysses.py
+?? proto/ir_study/ir_c/results/search/fullayer/p2_fused/
+?? proto/ir_study/ir_c/results/search/twostage/export_plans.py
+git diff --stat HEAD (tracked files):
+ proto/ir_study/h100_anchor/execute.py              | 146 +++++++++++++++++++--
+ .../ir_c/results/search/twostage/m4_final.sh       |  15 ++-
+ .../ir_c/results/search/twostage/run_twostage.py   |  25 +++-
+ 3 files changed, 171 insertions(+), 15 deletions(-)
+--- sha256 on this machine:
+3a80c98afbae797b6da91bf868d34fddf9d4e9578c4022435b77f32639daaf8e  proto/ir_study/h100_anchor/attn_calls.py
+2348083aebb7edb5c8fc0f70c8ec0ae8fdd50c4c0775e54d92e0ebfb16e0c3bf  proto/ir_study/h100_anchor/calib_micro.py
+49e21c928ab79157f9d6f6258e1ee7fa90078cd0005986c5b1da67642eb631b7  proto/ir_study/h100_anchor/execute.py
+788d332cd34c31eeefe456505a6b9092586b1674ec2600d14d0737739faec5ec  proto/ir_study/h100_anchor/fused_group.py
+baf9fc0ce30f69070c12ab9ff0073f6cee13125fa86e84bd510f42e7e1d893a3  proto/ir_study/h100_anchor/idle_trace.py
+1814cddb4225b11fcf6d620efae4f97b3bb7f3b5d68e162de4be1a1be60f71cf  proto/ir_study/h100_anchor/micro.py
+652827321bd28c8cef6518589e26c00535aeeddb54867fd111db20f4b05f8b40  proto/ir_study/h100_anchor/mlp_gemm_calls.py
+85cd9b239c4941ce74c49c0c36fbe9edac413b3fba0ca234928e7d85f32f78d9  proto/ir_study/h100_anchor/nonregional.py
+5270777f1a40f9b3a13d0a295aefabc853690513ec60204ea92b4457fbac8f86  proto/ir_study/h100_anchor/nsys_split.py
+2ce599fbffd7efe76b06ffebca5d7d07b91d57fd8acba1900bc72ff4a927b3a4  proto/ir_study/h100_anchor/plans.py
+e6a41fc3fd3fa7ecdec83ffc7948d73c1798d5d1b1fe02198757aa455ea19081  proto/ir_study/h100_anchor/quant_check.py
+feffece91cdf48b18b5403e03fcb1c154b6fc6e5a64190d0ef452222a4ad3263  proto/ir_study/h100_anchor/reprice.py
+ed25ea7c8eb6ad2b2bfdecd181829941eda44559700f219192250f3610724d1b  proto/ir_study/h100_anchor/summary.py
+febf08d698270768bf8a759158a107d1389bd844aa4c56a7744747c937eb6997  proto/ir_study/h100_anchor/tables.py
+5481ed33a1534a84c35df572b900bf636132128c307a1ef860d145c3df0b7c6a  proto/ir_study/h100_anchor/run.sh
+bdd1429178a220c29444f720462c58077fa856847e4e09f51b8434eed1266221  proto/ir_study/common/cost.py
+93d5c249da393f955d94dd447e24af4041cd088dc4f2a6583d06d708bf491328  proto/ir_study/common/plan.py
+373680fa3a427c51c83e1afeffdf0f4c0b64fa96cb123a84abc8ff07a63239d2  proto/ir_study/common/builders.py
+02e19db54eb119e231922aa826a0bf41a865a1a4bd7844e08211d7d71bb32d78  proto/ir_study/common/cases.py
+128bf0349a040088a57df6f0247ad3eaa3d60aec3180fd3b9c48f49b9b4ff70f  proto/ir_study/common/catalog.py
+8c61168455392ca56a24f728b90d329bbb69e29c6d9a6dd66423b3cf7fb60954  proto/ir_study/ir_c/lower.py
+2a7150090364900d79f57d1c019b730d2c37070c2058109f3d378cc4c40cc92f  proto/ir_study/ir_c/ir.py
+dfeb4234c7f322971fdd4947c25a703c0cb12b8b8200bd8f2020f8c6a53c32a4  proto/ir_study/ir_c/programs.py
+8d4beb1fb93f32688c85cfdd71309e4b682c97313e75817ececd2e295f06e30d  proto/ir_study/ir_c/space.py
+1162188fecf3ecae2d35d1707e8d2bc83136a614941c88ee8699701c75088beb  autokernel/runtime/lib.py
+5014c42f2d647523152647384752813ff4b60c5a703099a51eb567153c870c1e  autokernel/runtime/merge.py
+9c03f4bb202bfb061db42be8db6203cb939f768ed93ce95ecb967320f674471f  autokernel/runtime/sync.py
+fe1c47571b79d87fe0cc63a5146c4220a863d88a87602b561989ccd7f4c5989c  autokernel/runtime/symm.py
+bda478d86934f94dde3bce7ffa82620f3365ab3eeef3324a9cb29b8206337116  autokernel/runtime/harness.py
+ff00ec2e6fbea9aca1862ba7f7b60313586277525c325534ffa17ce644d14cfd  autokernel/runtime/dispatch.py
+62709e3eb535294b3ca468ff77838611e3cfc3760b1fd03c55cd93bcceec03e1  autokernel/runtime/nccl_env.py
+d969d5ad15a170daa293c170372dc2e2f9f273bc40709f4a7144b98f75095c68  autokernel/price/leaf.py
+ecbeac65d25a677a62bd3b4f24c0d4685ba41708981b0b324592ea30a5dc03f5  autokernel/price/transfer.py
+7608c04d909fd135a90377d2fe62a25ffb4363692e0730acd1e5fb617274f984  autokernel/price/steps.py
+4c187fef96ed3ef480466dd59ead1832d95a7d2dbbd6b4ff9d77ed2680e67876  autokernel/price/serial.py
+7e2aa042dcf8d72bb8a8aec6390d3a641b3a46bfddc93697a1698791b90596bd  autokernel/data/machines/h100x8.json
+6c891f8d2d8e4f0b1b8284f4a23fe1eb6f6a3d8d4c6da6d3c3f9429588b1d75f  autokernel/data/subgroups/h100x8.jsonl
+33835ac4f26bc55de0bf9b14e705262c75f248c037530b9e5ab41c2076d2e8e3  autokernel/data/tables/h100/attention_decode.jsonl
+62fe7425d3a6d276c4c099c1c1812b49f26b682b7f897a4f5eb96d1f1b89d767  autokernel/data/tables/h100/copy.jsonl
+bde45539c96971fe021b62faa4c9ebd5a1bbfc2134ac7af38ba8925527ffd6d7  autokernel/data/tables/h100/leaf_measured.jsonl
+5dff2cc444d81d93a0c077fcb1dbb7662b4f686c80584ff8b17f6e0dfb29e95a  autokernel/data/tables/h100/leaf_tables.jsonl
+15922def18fb61e8218edfffaabeaedb60540d1499c8f9b78aa371dddf99f8d1  autokernel/data/tables/h100/peer_ce_2d.jsonl
+ea464d14dec459a9b6a75eb5e148c7bece7515b30fe6439613d98f3c86c9a0b2  autokernel/price/leaf_tables.py
+6b9e572badc987cf1f7e5378d700dc58208f9bf37cfd189f8048370cfbe12c26  autokernel/price/hw.py
+9f20e8166f0835369f628e507b419e17678a1a75525f1d64b8acf3d6340ff028  autokernel/price/machine.py
+--- env:
+AK_MACHINE=h100x8
+LD_LIBRARY_PATH=
+PYTHONHASHSEED=0
+python: /home/ubuntu/ak_env/bin/python 3.12.3
+torch 2.15.0+cu132 cuda 13.2 cudnn 92600 nccl (2, 30, 7)
+0, NVIDIA H100 80GB HBM3, 620.70.10, 1980 MHz, 0 MiB, 0 %
+1, NVIDIA H100 80GB HBM3, 620.70.10, 1980 MHz, 0 MiB, 0 %
+2, NVIDIA H100 80GB HBM3, 620.70.10, 1980 MHz, 0 MiB, 0 %
+3, NVIDIA H100 80GB HBM3, 620.70.10, 1980 MHz, 0 MiB, 0 %
+4, NVIDIA H100 80GB HBM3, 620.70.10, 1980 MHz, 0 MiB, 0 %
+5, NVIDIA H100 80GB HBM3, 620.70.10, 1980 MHz, 0 MiB, 0 %
+6, NVIDIA H100 80GB HBM3, 620.70.10, 1980 MHz, 0 MiB, 0 %
+7, NVIDIA H100 80GB HBM3, 620.70.10, 1980 MHz, 0 MiB, 0 %
+--- command: timeout 3600 nsys profile -t cuda,nvtx --cuda-graph-trace=node --capture-range=cudaProfilerApi --capture-range-end=stop -o /home/ubuntu/p2_out/p1_nsys/C4_2x4_ulysses_sp_fused torchrun --nproc_per_node=8 -m proto.ir_study.h100_anchor.execute /home/ubuntu/p2_out/p1_nsys/profile_runs.jsonl proto/ir_study/ir_c/results/search/fullayer/p2_fused/plans/C4_2x4_ulysses_sp_fused.json --profile --no-check
+---
+WARNING: The version of the system or its configuration does not allow enabling CPU profiling:
+- CPU IP/backtrace sampling will be disabled.
+- CPU context switch tracing will be disabled.
+Try the 'nsys status --environment' command to learn more.
+
+W1210 20:37:19.235000 29343 torch/distributed/run.py:982] 
+W1210 20:37:19.235000 29343 torch/distributed/run.py:982] *****************************************
+W1210 20:37:19.235000 29343 torch/distributed/run.py:982] Setting OMP_NUM_THREADS environment variable for each process to be 1 in default, to avoid your system being overloaded, please further tune the variable for optimal performance in your application as needed. 
+W1210 20:37:19.235000 29343 torch/distributed/run.py:982] *****************************************
+/home/ubuntu/ak_p2/autokernel/runtime/symm.py:67: FutureWarning: `enable_symm_mem_for_group` is deprecated. There is no need to call this function anymore.
+  sm.enable_symm_mem_for_group(group_name)
+/home/ubuntu/ak_p2/autokernel/runtime/symm.py:67: FutureWarning: `enable_symm_mem_for_group` is deprecated. There is no need to call this function anymore.
+  sm.enable_symm_mem_for_group(group_name)
+/home/ubuntu/ak_p2/autokernel/runtime/symm.py:67: FutureWarning: `enable_symm_mem_for_group` is deprecated. There is no need to call this function anymore.
+  sm.enable_symm_mem_for_group(group_name)
+/home/ubuntu/ak_p2/autokernel/runtime/symm.py:67: FutureWarning: `enable_symm_mem_for_group` is deprecated. There is no need to call this function anymore.
+  sm.enable_symm_mem_for_group(group_name)
+/home/ubuntu/ak_p2/autokernel/runtime/symm.py:67: FutureWarning: `enable_symm_mem_for_group` is deprecated. There is no need to call this function anymore.
+  sm.enable_symm_mem_for_group(group_name)
+/home/ubuntu/ak_p2/autokernel/runtime/symm.py:67: FutureWarning: `enable_symm_mem_for_group` is deprecated. There is no need to call this function anymore.
+  sm.enable_symm_mem_for_group(group_name)
+/home/ubuntu/ak_p2/autokernel/runtime/symm.py:67: FutureWarning: `enable_symm_mem_for_group` is deprecated. There is no need to call this function anymore.
+  sm.enable_symm_mem_for_group(group_name)
+/home/ubuntu/ak_p2/autokernel/runtime/symm.py:67: FutureWarning: `enable_symm_mem_for_group` is deprecated. There is no need to call this function anymore.
+  sm.enable_symm_mem_for_group(group_name)
+1 plans: replay + layout 2.0 s; arena 1.62 GiB
+/home/ubuntu/ak_env/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+/home/ubuntu/ak_env/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+/home/ubuntu/ak_env/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+/home/ubuntu/ak_env/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+/home/ubuntu/ak_env/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+/home/ubuntu/ak_env/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+/home/ubuntu/ak_env/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+/home/ubuntu/ak_env/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+Unable to load any of {libcudnn_engines_runtime_compiled.so.9.26.0, libcudnn_engines_runtime_compiled.so.9.26, libcudnn_engines_Unable to load any of {libcudnn_engines_runtime_compiled.so.9.26.0, libcudnn_engines_runtime_compiled.so.9.26, libcudnn_engines_runtime_compiled.so.9, libcudnn_engines_runtime_compiled.so}.
+runtime_compiled.so.9, libcudnn_engines_runtime_compiled.so}.
+Unable to load any of {libcudnn_engines_runtime_compiled.so.9.26.0, libcudnn_engines_runtime_compiled.so.9.26, libcudnn_engines_runtime_compiled.so.9, libcudnn_engines_runtime_compiled.so}.
+Unable to load any of {libcudnn_engines_runtime_compiled.so.9.26.0, libcudnn_engines_runtime_compiled.so.9.26, libcudnn_engines_runtime_compiled.so.9, libcudnn_engines_runtime_compiled.so}.
+Unable to load any of {libcudnn_engines_runtime_compiled.so.9.26.0, libcudnn_engines_runtime_compiled.so.9.26, libcudnn_engines_runtime_compiled.so.9, libcudnn_engines_runtime_compiled.so}.
+Unable to load any of {libcudnn_engines_runtime_compiled.so.9.26.0, libcudnn_engines_runtime_compiled.so.9.26, libcudnn_engines_runtime_compiled.so.9, libcudnn_engines_runtime_compiled.so}.
+Unable to load any of {libcudnn_engines_runtime_compiled.so.9.26.0, libcudnn_engines_runtime_compiled.so.9.26, libcudnn_engines_runtime_compiled.so.9, libcudnn_engines_runtime_compiled.so}.
+Unable to load any of {libcudnn_engines_runtime_compiled.so.9.26.0, libcudnn_engines_runtime_compiled.so.9.26, libcudnn_engines_runtime_compiled.so.9, libcudnn_engines_runtime_compiled.so}.
+[rank1]: Traceback (most recent call last):
+[rank1]:   File "/home/ubuntu/ak_p2/autokernel/runtime/lib.py", line 1238, in _sdpa_cudnn
+[rank1]:     out = torch.ops.aten._scaled_dot_product_cudnn_attention(q, k, v, None, True, 0.0, causal, False, scale=scale)
+[rank1]:           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank1]:   File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/_ops.py", line 1350, in __call__
+[rank1]:     return self._op(*args, **kwargs)
+[rank1]:            ^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank1]: RuntimeError: cuDNN Frontend error: CUDNN_BACKEND_TENSOR_DESCRIPTOR cudnnFinalize failedptrDesc->finalize() cudnn_status: CUDNN_STATUS_SUBLIBRARY_LOADING_FAILED
+
+[rank1]: The above exception was the direct cause of the following exception:
+
+[rank1]: Traceback (most recent call last):
+[rank1]:   File "<frozen runpy>", line 198, in _run_module_as_main
+[rank1]:   File "<frozen runpy>", line 88, in _run_code
+[rank1]:   File "/home/ubuntu/ak_p2/proto/ir_study/h100_anchor/execute.py", line 1308, in <module>
+[rank1]:     main()
+[rank1]:   File "/home/ubuntu/ak_p2/proto/ir_study/h100_anchor/execute.py", line 1229, in main
+[rank1]:     ex.iteration()
+[rank1]:   File "/home/ubuntu/ak_p2/proto/ir_study/h100_anchor/execute.py", line 678, in iteration
+[rank1]:     self.run_node(k)
+[rank1]:   File "/home/ubuntu/ak_p2/proto/ir_study/h100_anchor/execute.py", line 710, in run_node
+[rank1]:     self.compute(i)
+[rank1]:   File "/home/ubuntu/ak_p2/proto/ir_study/h100_anchor/execute.py", line 839, in compute
+[rank1]:     res = lib._run_bound_op(g, lop, ins, outs, meta=dict(impl=self.impl(op, c.region), omit_lse=True))
+[rank1]:           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank1]:   File "/home/ubuntu/ak_p2/autokernel/runtime/lib.py", line 270, in _run_bound_op
+[rank1]:     return run(g, op, ins, out or {}, meta, acc)
+[rank1]:            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank1]:   File "/home/ubuntu/ak_p2/autokernel/runtime/lib.py", line 702, in _run_attention
+[rank1]:     return _attention_batched(g, op, ins, out, meta, {})
+[rank1]:            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank1]:   File "/home/ubuntu/ak_p2/autokernel/runtime/lib.py", line 1537, in _attention_batched
+[rank1]:     o_, lse = attention_fwd4(op, qh, kh, vh, causal, impl, parts, omit_lse=(meta or {}).get("omit_lse", False))
+[rank1]:               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank1]:   File "/home/ubuntu/ak_p2/autokernel/runtime/lib.py", line 1134, in attention_fwd4
+[rank1]:     o, lse = _sdpa_cudnn(qh, kh, vh, causal, scale)
+[rank1]:              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank1]:   File "/home/ubuntu/ak_p2/autokernel/runtime/lib.py", line 1240, in _sdpa_cudnn
+[rank1]:     raise type(e)(f"{e} [cudnn sdpa q {tuple(q.shape)} {q.stride()} k {tuple(k.shape)} {k.stride()} "
+[rank1]: RuntimeError: cuDNN Frontend error: CUDNN_BACKEND_TENSOR_DESCRIPTOR cudnnFinalize failedptrDesc->finalize() cudnn_status: CUDNN_STATUS_SUBLIBRARY_LOADING_FAILED [cudnn sdpa q (1, 4, 32768, 128) (16777216, 4194304, 128, 1) k (1, 1, 32768, 128) (4194304, 4194304, 128, 1) v (1, 1, 32768, 128) (33554432, 33554432, 1024, 1)]
+[rank4]: Traceback (most recent call last):
+[rank4]:   File "/home/ubuntu/ak_p2/autokernel/runtime/lib.py", line 1238, in _sdpa_cudnn
+[rank4]:     out = torch.ops.aten._scaled_dot_product_cudnn_attention(q, k, v, None, True, 0.0, causal, False, scale=scale)
+[rank4]:           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank4]:   File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/_ops.py", line 1350, in __call__
+[rank4]:     return self._op(*args, **kwargs)
+[rank4]:            ^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank4]: RuntimeError: cuDNN Frontend error: CUDNN_BACKEND_TENSOR_DESCRIPTOR cudnnFinalize failedptrDesc->finalize() cudnn_status: CUDNN_STATUS_SUBLIBRARY_LOADING_FAILED
+
+[rank4]: The above exception was the direct cause of the following exception:
+
+[rank4]: Traceback (most recent call last):
+[rank4]:   File "<frozen runpy>", line 198, in _run_module_as_main
+[rank4]:   File "<frozen runpy>", line 88, in _run_code
+[rank4]:   File "/home/ubuntu/ak_p2/proto/ir_study/h100_anchor/execute.py", line 1308, in <module>
+[rank4]:     main()
+[rank4]:   File "/home/ubuntu/ak_p2/proto/ir_study/h100_anchor/execute.py", line 1229, in main
+[rank4]:     ex.iteration()
+[rank4]:   File "/home/ubuntu/ak_p2/proto/ir_study/h100_anchor/execute.py", line 678, in iteration
+[rank4]:     self.run_node(k)
+[rank4]:   File "/home/ubuntu/ak_p2/proto/ir_study/h100_anchor/execute.py", line 710, in run_node
+[rank4]:     self.compute(i)
+[rank4]:   File "/home/ubuntu/ak_p2/proto/ir_study/h100_anchor/execute.py", line 839, in compute
+[rank4]:     res = lib._run_bound_op(g, lop, ins, outs, meta=dict(impl=self.impl(op, c.region), omit_lse=True))
+[rank4]:           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank4]:   File "/home/ubuntu/ak_p2/autokernel/runtime/lib.py", line 270, in _run_bound_op
+[rank4]:     return run(g, op, ins, out or {}, meta, acc)
+[rank4]:            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank4]:   File "/home/ubuntu/ak_p2/autokernel/runtime/lib.py", line 702, in _run_attention
+[rank4]:     return _attention_batched(g, op, ins, out, meta, {})
+[rank4]:            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank4]:   File "/home/ubuntu/ak_p2/autokernel/runtime/lib.py", line 1537, in _attention_batched
+[rank4]:     o_, lse = attention_fwd4(op, qh, kh, vh, causal, impl, parts, omit_lse=(meta or {}).get("omit_lse", False))
+[rank4]:               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank4]:   File "/home/ubuntu/ak_p2/autokernel/runtime/lib.py", line 1134, in attention_fwd4
+[rank4]:     o, lse = _sdpa_cudnn(qh, kh, vh, causal, scale)
+[rank4]:              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank4]:   File "/home/ubuntu/ak_p2/autokernel/runtime/lib.py", line 1240, in _sdpa_cudnn
+[rank4]:     raise type(e)(f"{e} [cudnn sdpa q {tuple(q.shape)} {q.stride()} k {tuple(k.shape)} {k.stride()} "
+[rank4]: RuntimeError: cuDNN Frontend error: CUDNN_BACKEND_TENSOR_DESCRIPTOR cudnnFinalize failedptrDesc->finalize() cudnn_status: CUDNN_STATUS_SUBLIBRARY_LOADING_FAILED [cudnn sdpa q (1, 4, 32768, 128) (16777216, 4194304, 128, 1) k (1, 1, 32768, 128) (4194304, 4194304, 128, 1) v (1, 1, 32768, 128) (33554432, 33554432, 1024, 1)]
+[rank7]: Traceback (most recent call last):
+[rank7]:   File "/home/ubuntu/ak_p2/autokernel/runtime/lib.py", line 1238, in _sdpa_cudnn
+[rank7]:     out = torch.ops.aten._scaled_dot_product_cudnn_attention(q, k, v, None, True, 0.0, causal, False, scale=scale)
+[rank7]:           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank7]:   File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/_ops.py", line 1350, in __call__
+[rank7]:     return self._op(*args, **kwargs)
+[rank7]:            ^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank7]: RuntimeError: cuDNN Frontend error: CUDNN_BACKEND_TENSOR_DESCRIPTOR cudnnFinalize failedptrDesc->finalize() cudnn_status: CUDNN_STATUS_SUBLIBRARY_LOADING_FAILED
+
+[rank7]: The above exception was the direct cause of the following exception:
+
+[rank7]: Traceback (most recent call last):
+[rank7]:   File "<frozen runpy>", line 198, in _run_module_as_main
+[rank7]:   File "<frozen runpy>", line 88, in _run_code
+[rank7]:   File "/home/ubuntu/ak_p2/proto/ir_study/h100_anchor/execute.py", line 1308, in <module>
+[rank7]:     main()
+[rank7]:   File "/home/ubuntu/ak_p2/proto/ir_study/h100_anchor/execute.py", line 1229, in main
+[rank7]:     ex.iteration()
+[rank7]:   File "/home/ubuntu/ak_p2/proto/ir_study/h100_anchor/execute.py", line 678, in iteration
+[rank7]:     self.run_node(k)
+[rank7]:   File "/home/ubuntu/ak_p2/proto/ir_study/h100_anchor/execute.py", line 710, in run_node
+[rank7]:     self.compute(i)
+[rank7]:   File "/home/ubuntu/ak_p2/proto/ir_study/h100_anchor/execute.py", line 839, in compute
+[rank7]:     res = lib._run_bound_op(g, lop, ins, outs, meta=dict(impl=self.impl(op, c.region), omit_lse=True))
+[rank7]:           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank7]:   File "/home/ubuntu/ak_p2/autokernel/runtime/lib.py", line 270, in _run_bound_op
+[rank7]:     return run(g, op, ins, out or {}, meta, acc)
+[rank7]:            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank7]:   File "/home/ubuntu/ak_p2/autokernel/runtime/lib.py", line 702, in _run_attention
+[rank7]:     return _attention_batched(g, op, ins, out, meta, {})
+[rank7]:            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank7]:   File "/home/ubuntu/ak_p2/autokernel/runtime/lib.py", line 1537, in _attention_batched
+[rank7]:     o_, lse = attention_fwd4(op, qh, kh, vh, causal, impl, parts, omit_lse=(meta or {}).get("omit_lse", False))
+[rank7]:               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank7]:   File "/home/ubuntu/ak_p2/autokernel/runtime/lib.py", line 1134, in attention_fwd4
+[rank7]:     o, lse = _sdpa_cudnn(qh, kh, vh, causal, scale)
+[rank7]:              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank7]:   File "/home/ubuntu/ak_p2/autokernel/runtime/lib.py", line 1240, in _sdpa_cudnn
+[rank7]:     raise type(e)(f"{e} [cudnn sdpa q {tuple(q.shape)} {q.stride()} k {tuple(k.shape)} {k.stride()} "
+[rank7]: RuntimeError: cuDNN Frontend error: CUDNN_BACKEND_TENSOR_DESCRIPTOR cudnnFinalize failedptrDesc->finalize() cudnn_status: CUDNN_STATUS_SUBLIBRARY_LOADING_FAILED [cudnn sdpa q (1, 4, 32768, 128) (16777216, 4194304, 128, 1) k (1, 1, 32768, 128) (4194304, 4194304, 128, 1) v (1, 1, 32768, 128) (33554432, 33554432, 1024, 1)]
+[rank0]: Traceback (most recent call last):
+[rank0]:   File "/home/ubuntu/ak_p2/autokernel/runtime/lib.py", line 1238, in _sdpa_cudnn
+[rank0]:     out = torch.ops.aten._scaled_dot_product_cudnn_attention(q, k, v, None, True, 0.0, causal, False, scale=scale)
+[rank0]:           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank0]:   File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/_ops.py", line 1350, in __call__
+[rank0]:     return self._op(*args, **kwargs)
+[rank0]:            ^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank0]: RuntimeError: cuDNN Frontend error: CUDNN_BACKEND_TENSOR_DESCRIPTOR cudnnFinalize failedptrDesc->finalize() cudnn_status: CUDNN_STATUS_SUBLIBRARY_LOADING_FAILED
+
+[rank0]: The above exception was the direct cause of the following exception:
+
+[rank0]: Traceback (most recent call last):
+[rank0]:   File "<frozen runpy>", line 198, in _run_module_as_main
+[rank0]:   File "<frozen runpy>", line 88, in _run_code
+[rank0]:   File "/home/ubuntu/ak_p2/proto/ir_study/h100_anchor/execute.py", line 1308, in <module>
+[rank0]:     main()
+[rank0]:   File "/home/ubuntu/ak_p2/proto/ir_study/h100_anchor/execute.py", line 1229, in main
+[rank0]:     ex.iteration()
+[rank0]:   File "/home/ubuntu/ak_p2/proto/ir_study/h100_anchor/execute.py", line 678, in iteration
+[rank0]:     self.run_node(k)
+[rank0]:   File "/home/ubuntu/ak_p2/proto/ir_study/h100_anchor/execute.py", line 710, in run_node
+[rank0]:     self.compute(i)
+[rank0]:   File "/home/ubuntu/ak_p2/proto/ir_study/h100_anchor/execute.py", line 839, in compute
+[rank0]:     res = lib._run_bound_op(g, lop, ins, outs, meta=dict(impl=self.impl(op, c.region), omit_lse=True))
+[rank0]:           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank0]:   File "/home/ubuntu/ak_p2/autokernel/runtime/lib.py", line 270, in _run_bound_op
+[rank0]:     return run(g, op, ins, out or {}, meta, acc)
+[rank0]:            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank0]:   File "/home/ubuntu/ak_p2/autokernel/runtime/lib.py", line 702, in _run_attention
+[rank0]:     return _attention_batched(g, op, ins, out, meta, {})
+[rank0]:            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank0]:   File "/home/ubuntu/ak_p2/autokernel/runtime/lib.py", line 1537, in _attention_batched
+[rank0]:     o_, lse = attention_fwd4(op, qh, kh, vh, causal, impl, parts, omit_lse=(meta or {}).get("omit_lse", False))
+[rank0]:               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank0]:   File "/home/ubuntu/ak_p2/autokernel/runtime/lib.py", line 1134, in attention_fwd4
+[rank0]:     o, lse = _sdpa_cudnn(qh, kh, vh, causal, scale)
+[rank0]:              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank0]:   File "/home/ubuntu/ak_p2/autokernel/runtime/lib.py", line 1240, in _sdpa_cudnn
+[rank0]:     raise type(e)(f"{e} [cudnn sdpa q {tuple(q.shape)} {q.stride()} k {tuple(k.shape)} {k.stride()} "
+[rank0]: RuntimeError: cuDNN Frontend error: CUDNN_BACKEND_TENSOR_DESCRIPTOR cudnnFinalize failedptrDesc->finalize() cudnn_status: CUDNN_STATUS_SUBLIBRARY_LOADING_FAILED [cudnn sdpa q (1, 4, 32768, 128) (16777216, 4194304, 128, 1) k (1, 1, 32768, 128) (4194304, 4194304, 128, 1) v (1, 1, 32768, 128) (33554432, 33554432, 1024, 1)]
+[rank5]: Traceback (most recent call last):
+[rank5]:   File "/home/ubuntu/ak_p2/autokernel/runtime/lib.py", line 1238, in _sdpa_cudnn
+[rank5]:     out = torch.ops.aten._scaled_dot_product_cudnn_attention(q, k, v, None, True, 0.0, causal, False, scale=scale)
+[rank5]:           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank5]:   File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/_ops.py", line 1350, in __call__
+[rank5]:     return self._op(*args, **kwargs)
+[rank5]:            ^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank5]: RuntimeError: cuDNN Frontend error: CUDNN_BACKEND_TENSOR_DESCRIPTOR cudnnFinalize failedptrDesc->finalize() cudnn_status: CUDNN_STATUS_SUBLIBRARY_LOADING_FAILED
+
+[rank5]: The above exception was the direct cause of the following exception:
+
+[rank5]: Traceback (most recent call last):
+[rank5]:   File "<frozen runpy>", line 198, in _run_module_as_main
+[rank5]:   File "<frozen runpy>", line 88, in _run_code
+[rank5]:   File "/home/ubuntu/ak_p2/proto/ir_study/h100_anchor/execute.py", line 1308, in <module>
+[rank5]:     main()
+[rank5]:   File "/home/ubuntu/ak_p2/proto/ir_study/h100_anchor/execute.py", line 1229, in main
+[rank5]:     ex.iteration()
+[rank5]:   File "/home/ubuntu/ak_p2/proto/ir_study/h100_anchor/execute.py", line 678, in iteration
+[rank5]:     self.run_node(k)
+[rank5]:   File "/home/ubuntu/ak_p2/proto/ir_study/h100_anchor/execute.py", line 710, in run_node
+[rank5]:     self.compute(i)
+[rank5]:   File "/home/ubuntu/ak_p2/proto/ir_study/h100_anchor/execute.py", line 839, in compute
+[rank5]:     res = lib._run_bound_op(g, lop, ins, outs, meta=dict(impl=self.impl(op, c.region), omit_lse=True))
+[rank5]:           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank5]:   File "/home/ubuntu/ak_p2/autokernel/runtime/lib.py", line 270, in _run_bound_op
+[rank5]:     return run(g, op, ins, out or {}, meta, acc)
+[rank5]:            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank5]:   File "/home/ubuntu/ak_p2/autokernel/runtime/lib.py", line 702, in _run_attention
+[rank5]:     return _attention_batched(g, op, ins, out, meta, {})
+[rank5]:            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank5]:   File "/home/ubuntu/ak_p2/autokernel/runtime/lib.py", line 1537, in _attention_batched
+[rank5]:     o_, lse = attention_fwd4(op, qh, kh, vh, causal, impl, parts, omit_lse=(meta or {}).get("omit_lse", False))
+[rank5]:               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank5]:   File "/home/ubuntu/ak_p2/autokernel/runtime/lib.py", line 1134, in attention_fwd4
+[rank5]:     o, lse = _sdpa_cudnn(qh, kh, vh, causal, scale)
+[rank5]:              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank5]:   File "/home/ubuntu/ak_p2/autokernel/runtime/lib.py", line 1240, in _sdpa_cudnn
+[rank5]:     raise type(e)(f"{e} [cudnn sdpa q {tuple(q.shape)} {q.stride()} k {tuple(k.shape)} {k.stride()} "
+[rank5]: RuntimeError: cuDNN Frontend error: CUDNN_BACKEND_TENSOR_DESCRIPTOR cudnnFinalize failedptrDesc->finalize() cudnn_status: CUDNN_STATUS_SUBLIBRARY_LOADING_FAILED [cudnn sdpa q (1, 4, 32768, 128) (16777216, 4194304, 128, 1) k (1, 1, 32768, 128) (4194304, 4194304, 128, 1) v (1, 1, 32768, 128) (33554432, 33554432, 1024, 1)]
+[rank6]: Traceback (most recent call last):
+[rank6]:   File "/home/ubuntu/ak_p2/autokernel/runtime/lib.py", line 1238, in _sdpa_cudnn
+[rank6]:     out = torch.ops.aten._scaled_dot_product_cudnn_attention(q, k, v, None, True, 0.0, causal, False, scale=scale)
+[rank6]:           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank6]:   File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/_ops.py", line 1350, in __call__
+[rank6]:     return self._op(*args, **kwargs)
+[rank6]:            ^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank6]: RuntimeError: cuDNN Frontend error: CUDNN_BACKEND_TENSOR_DESCRIPTOR cudnnFinalize failedptrDesc->finalize() cudnn_status: CUDNN_STATUS_SUBLIBRARY_LOADING_FAILED
+
+[rank6]: The above exception was the direct cause of the following exception:
+
+[rank6]: Traceback (most recent call last):
+[rank6]:   File "<frozen runpy>", line 198, in _run_module_as_main
+[rank6]:   File "<frozen runpy>", line 88, in _run_code
+[rank6]:   File "/home/ubuntu/ak_p2/proto/ir_study/h100_anchor/execute.py", line 1308, in <module>
+[rank6]:     main()
+[rank6]:   File "/home/ubuntu/ak_p2/proto/ir_study/h100_anchor/execute.py", line 1229, in main
+[rank6]:     ex.iteration()
+[rank6]:   File "/home/ubuntu/ak_p2/proto/ir_study/h100_anchor/execute.py", line 678, in iteration
+[rank6]:     self.run_node(k)
+[rank6]:   File "/home/ubuntu/ak_p2/proto/ir_study/h100_anchor/execute.py", line 710, in run_node
+[rank6]:     self.compute(i)
+[rank6]:   File "/home/ubuntu/ak_p2/proto/ir_study/h100_anchor/execute.py", line 839, in compute
+[rank6]:     res = lib._run_bound_op(g, lop, ins, outs, meta=dict(impl=self.impl(op, c.region), omit_lse=True))
+[rank6]:           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank6]:   File "/home/ubuntu/ak_p2/autokernel/runtime/lib.py", line 270, in _run_bound_op
+[rank6]:     return run(g, op, ins, out or {}, meta, acc)
+[rank6]:            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank6]:   File "/home/ubuntu/ak_p2/autokernel/runtime/lib.py", line 702, in _run_attention
+[rank6]:     return _attention_batched(g, op, ins, out, meta, {})
+[rank6]:            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank6]:   File "/home/ubuntu/ak_p2/autokernel/runtime/lib.py", line 1537, in _attention_batched
+[rank6]:     o_, lse = attention_fwd4(op, qh, kh, vh, causal, impl, parts, omit_lse=(meta or {}).get("omit_lse", False))
+[rank6]:               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank6]:   File "/home/ubuntu/ak_p2/autokernel/runtime/lib.py", line 1134, in attention_fwd4
+[rank6]:     o, lse = _sdpa_cudnn(qh, kh, vh, causal, scale)
+[rank6]:              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank6]:   File "/home/ubuntu/ak_p2/autokernel/runtime/lib.py", line 1240, in _sdpa_cudnn
+[rank6]:     raise type(e)(f"{e} [cudnn sdpa q {tuple(q.shape)} {q.stride()} k {tuple(k.shape)} {k.stride()} "
+[rank6]: RuntimeError: cuDNN Frontend error: CUDNN_BACKEND_TENSOR_DESCRIPTOR cudnnFinalize failedptrDesc->finalize() cudnn_status: CUDNN_STATUS_SUBLIBRARY_LOADING_FAILED [cudnn sdpa q (1, 4, 32768, 128) (16777216, 4194304, 128, 1) k (1, 1, 32768, 128) (4194304, 4194304, 128, 1) v (1, 1, 32768, 128) (33554432, 33554432, 1024, 1)]
+[rank3]: Traceback (most recent call last):
+[rank3]:   File "/home/ubuntu/ak_p2/autokernel/runtime/lib.py", line 1238, in _sdpa_cudnn
+[rank3]:     out = torch.ops.aten._scaled_dot_product_cudnn_attention(q, k, v, None, True, 0.0, causal, False, scale=scale)
+[rank3]:           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank3]:   File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/_ops.py", line 1350, in __call__
+[rank3]:     return self._op(*args, **kwargs)
+[rank3]:            ^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank3]: RuntimeError: cuDNN Frontend error: CUDNN_BACKEND_TENSOR_DESCRIPTOR cudnnFinalize failedptrDesc->finalize() cudnn_status: CUDNN_STATUS_SUBLIBRARY_LOADING_FAILED
+
+[rank3]: The above exception was the direct cause of the following exception:
+
+[rank3]: Traceback (most recent call last):
+[rank3]:   File "<frozen runpy>", line 198, in _run_module_as_main
+[rank3]:   File "<frozen runpy>", line 88, in _run_code
+[rank3]:   File "/home/ubuntu/ak_p2/proto/ir_study/h100_anchor/execute.py", line 1308, in <module>
+[rank3]:     main()
+[rank3]:   File "/home/ubuntu/ak_p2/proto/ir_study/h100_anchor/execute.py", line 1229, in main
+[rank3]:     ex.iteration()
+[rank3]:   File "/home/ubuntu/ak_p2/proto/ir_study/h100_anchor/execute.py", line 678, in iteration
+[rank3]:     self.run_node(k)
+[rank3]:   File "/home/ubuntu/ak_p2/proto/ir_study/h100_anchor/execute.py", line 710, in run_node
+[rank3]:     self.compute(i)
+[rank3]:   File "/home/ubuntu/ak_p2/proto/ir_study/h100_anchor/execute.py", line 839, in compute
+[rank3]:     res = lib._run_bound_op(g, lop, ins, outs, meta=dict(impl=self.impl(op, c.region), omit_lse=True))
+[rank3]:           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank3]:   File "/home/ubuntu/ak_p2/autokernel/runtime/lib.py", line 270, in _run_bound_op
+[rank3]:     return run(g, op, ins, out or {}, meta, acc)
+[rank3]:            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank3]:   File "/home/ubuntu/ak_p2/autokernel/runtime/lib.py", line 702, in _run_attention
+[rank3]:     return _attention_batched(g, op, ins, out, meta, {})
+[rank3]:            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank3]:   File "/home/ubuntu/ak_p2/autokernel/runtime/lib.py", line 1537, in _attention_batched
+[rank3]:     o_, lse = attention_fwd4(op, qh, kh, vh, causal, impl, parts, omit_lse=(meta or {}).get("omit_lse", False))
+[rank3]:               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank3]:   File "/home/ubuntu/ak_p2/autokernel/runtime/lib.py", line 1134, in attention_fwd4
+[rank3]:     o, lse = _sdpa_cudnn(qh, kh, vh, causal, scale)
+[rank3]:              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank3]:   File "/home/ubuntu/ak_p2/autokernel/runtime/lib.py", line 1240, in _sdpa_cudnn
+[rank3]:     raise type(e)(f"{e} [cudnn sdpa q {tuple(q.shape)} {q.stride()} k {tuple(k.shape)} {k.stride()} "
+[rank3]: RuntimeError: cuDNN Frontend error: CUDNN_BACKEND_TENSOR_DESCRIPTOR cudnnFinalize failedptrDesc->finalize() cudnn_status: CUDNN_STATUS_SUBLIBRARY_LOADING_FAILED [cudnn sdpa q (1, 4, 32768, 128) (16777216, 4194304, 128, 1) k (1, 1, 32768, 128) (4194304, 4194304, 128, 1) v (1, 1, 32768, 128) (33554432, 33554432, 1024, 1)]
+[rank2]: Traceback (most recent call last):
+[rank2]:   File "/home/ubuntu/ak_p2/autokernel/runtime/lib.py", line 1238, in _sdpa_cudnn
+[rank2]:     out = torch.ops.aten._scaled_dot_product_cudnn_attention(q, k, v, None, True, 0.0, causal, False, scale=scale)
+[rank2]:           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank2]:   File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/_ops.py", line 1350, in __call__
+[rank2]:     return self._op(*args, **kwargs)
+[rank2]:            ^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank2]: RuntimeError: cuDNN Frontend error: CUDNN_BACKEND_TENSOR_DESCRIPTOR cudnnFinalize failedptrDesc->finalize() cudnn_status: CUDNN_STATUS_SUBLIBRARY_LOADING_FAILED
+
+[rank2]: The above exception was the direct cause of the following exception:
+
+[rank2]: Traceback (most recent call last):
+[rank2]:   File "<frozen runpy>", line 198, in _run_module_as_main
+[rank2]:   File "<frozen runpy>", line 88, in _run_code
+[rank2]:   File "/home/ubuntu/ak_p2/proto/ir_study/h100_anchor/execute.py", line 1308, in <module>
+[rank2]:     main()
+[rank2]:   File "/home/ubuntu/ak_p2/proto/ir_study/h100_anchor/execute.py", line 1229, in main
+[rank2]:     ex.iteration()
+[rank2]:   File "/home/ubuntu/ak_p2/proto/ir_study/h100_anchor/execute.py", line 678, in iteration
+[rank2]:     self.run_node(k)
+[rank2]:   File "/home/ubuntu/ak_p2/proto/ir_study/h100_anchor/execute.py", line 710, in run_node
+[rank2]:     self.compute(i)
+[rank2]:   File "/home/ubuntu/ak_p2/proto/ir_study/h100_anchor/execute.py", line 839, in compute
+[rank2]:     res = lib._run_bound_op(g, lop, ins, outs, meta=dict(impl=self.impl(op, c.region), omit_lse=True))
+[rank2]:           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank2]:   File "/home/ubuntu/ak_p2/autokernel/runtime/lib.py", line 270, in _run_bound_op
+[rank2]:     return run(g, op, ins, out or {}, meta, acc)
+[rank2]:            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank2]:   File "/home/ubuntu/ak_p2/autokernel/runtime/lib.py", line 702, in _run_attention
+[rank2]:     return _attention_batched(g, op, ins, out, meta, {})
+[rank2]:            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank2]:   File "/home/ubuntu/ak_p2/autokernel/runtime/lib.py", line 1537, in _attention_batched
+[rank2]:     o_, lse = attention_fwd4(op, qh, kh, vh, causal, impl, parts, omit_lse=(meta or {}).get("omit_lse", False))
+[rank2]:               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank2]:   File "/home/ubuntu/ak_p2/autokernel/runtime/lib.py", line 1134, in attention_fwd4
+[rank2]:     o, lse = _sdpa_cudnn(qh, kh, vh, causal, scale)
+[rank2]:              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank2]:   File "/home/ubuntu/ak_p2/autokernel/runtime/lib.py", line 1240, in _sdpa_cudnn
+[rank2]:     raise type(e)(f"{e} [cudnn sdpa q {tuple(q.shape)} {q.stride()} k {tuple(k.shape)} {k.stride()} "
+[rank2]: RuntimeError: cuDNN Frontend error: CUDNN_BACKEND_TENSOR_DESCRIPTOR cudnnFinalize failedptrDesc->finalize() cudnn_status: CUDNN_STATUS_SUBLIBRARY_LOADING_FAILED [cudnn sdpa q (1, 4, 32768, 128) (16777216, 4194304, 128, 1) k (1, 1, 32768, 128) (4194304, 4194304, 128, 1) v (1, 1, 32768, 128) (33554432, 33554432, 1024, 1)]
+W1210 20:38:12.988000 29343 torch/distributed/elastic/multiprocessing/api.py:1028] Sending process 29480 closing signal SIGTERM
+W1210 20:38:12.990000 29343 torch/distributed/elastic/multiprocessing/api.py:1028] Sending process 29481 closing signal SIGTERM
+W1210 20:38:12.990000 29343 torch/distributed/elastic/multiprocessing/api.py:1028] Sending process 29482 closing signal SIGTERM
+W1210 20:38:12.990000 29343 torch/distributed/elastic/multiprocessing/api.py:1028] Sending process 29484 closing signal SIGTERM
+W1210 20:38:12.990000 29343 torch/distributed/elastic/multiprocessing/api.py:1028] Sending process 29485 closing signal SIGTERM
+W1210 20:38:12.990000 29343 torch/distributed/elastic/multiprocessing/api.py:1028] Sending process 29486 closing signal SIGTERM
+W1210 20:38:12.990000 29343 torch/distributed/elastic/multiprocessing/api.py:1028] Sending process 29487 closing signal SIGTERM
+E1210 20:38:14.206000 29343 torch/distributed/elastic/multiprocessing/api.py:1002] failed (exitcode: 1) local_rank: 3 (pid: 29483) of binary: /home/ubuntu/ak_env/bin/python
+Traceback (most recent call last):
+  File "/home/ubuntu/ak_env/bin/torchrun", line 10, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/elastic/multiprocessing/errors/__init__.py", line 384, in wrapper
+    result = f(*args, **kwargs)
+             ^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/run.py", line 1138, in main
+    run(args)
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/run.py", line 1129, in run
+    elastic_launch(
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/launcher/api.py", line 197, in __call__
+    return launch_agent(
+           ^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/launcher/api.py", line 386, in launch_agent
+    raise ChildFailedError(
+torch.distributed.elastic.multiprocessing.errors.ChildFailedError: 
+============================================================
+proto.ir_study.h100_anchor.execute FAILED
+------------------------------------------------------------
+Failures:
+[1]:
+  time      : 2026-12-10_20:38:14
+  host      : ip-172-31-32-182.sa-east-1.compute.internal
+  rank      : 0 (local_rank: 0)
+  exitcode  : 1 (pid: 29480) 
+  error_file: <N/A>
+  traceback : To enable traceback see: https://pytorch.org/docs/stable/elastic/errors.html
+[2]:
+  time      : 2026-12-10_20:38:14
+  host      : ip-172-31-32-182.sa-east-1.compute.internal
+  rank      : 1 (local_rank: 1)
+  exitcode  : 1 (pid: 29481) 
+  error_file: <N/A>
+  traceback : To enable traceback see: https://pytorch.org/docs/stable/elastic/errors.html
+[3]:
+  time      : 2026-12-10_20:38:14
+  host      : ip-172-31-32-182.sa-east-1.compute.internal
+  rank      : 2 (local_rank: 2)
+  exitcode  : 1 (pid: 29482) 
+  error_file: <N/A>
+  traceback : To enable traceback see: https://pytorch.org/docs/stable/elastic/errors.html
+[4]:
+  time      : 2026-12-10_20:38:14
+  host      : ip-172-31-32-182.sa-east-1.compute.internal
+  rank      : 4 (local_rank: 4)
+  exitcode  : 1 (pid: 29484) 
+  error_file: <N/A>
+  traceback : To enable traceback see: https://pytorch.org/docs/stable/elastic/errors.html
+[5]:
+  time      : 2026-12-10_20:38:14
+  host      : ip-172-31-32-182.sa-east-1.compute.internal
+  rank      : 5 (local_rank: 5)
+  exitcode  : 1 (pid: 29485) 
+  error_file: <N/A>
+  traceback : To enable traceback see: https://pytorch.org/docs/stable/elastic/errors.html
+[6]:
+  time      : 2026-12-10_20:38:14
+  host      : ip-172-31-32-182.sa-east-1.compute.internal
+  rank      : 6 (local_rank: 6)
+  exitcode  : 1 (pid: 29486) 
+  error_file: <N/A>
+  traceback : To enable traceback see: https://pytorch.org/docs/stable/elastic/errors.html
+[7]:
+  time      : 2026-12-10_20:38:14
+  host      : ip-172-31-32-182.sa-east-1.compute.internal
+  rank      : 7 (local_rank: 7)
+  exitcode  : 1 (pid: 29487) 
+  error_file: <N/A>
+  traceback : To enable traceback see: https://pytorch.org/docs/stable/elastic/errors.html
+------------------------------------------------------------
+Root Cause (first observed failure):
+[0]:
+  time      : 2026-12-10_20:38:12
+  host      : ip-172-31-32-182.sa-east-1.compute.internal
+  rank      : 3 (local_rank: 3)
+  exitcode  : 1 (pid: 29483) 
+  error_file: <N/A>
+  traceback : To enable traceback see: https://pytorch.org/docs/stable/elastic/errors.html
+============================================================
+Processing events...
+Generated:
+	No reports were generated
+exit: 1
+Exportation error: File not found: '/home/ubuntu/p2_out/p1_nsys/C4_2x4_ulysses_sp_fused.nsys-rep'.

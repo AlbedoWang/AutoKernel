@@ -1,0 +1,23 @@
+/home/ubuntu/ak_p2/autokernel/runtime/symm.py:67: FutureWarning: `enable_symm_mem_for_group` is deprecated. There is no need to call this function anymore.
+  sm.enable_symm_mem_for_group(group_name)
+/home/ubuntu/ak_env/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+[rank4]: Traceback (most recent call last):
+[rank4]:   File "<frozen runpy>", line 198, in _run_module_as_main
+[rank4]:   File "<frozen runpy>", line 88, in _run_code
+[rank4]:   File "/home/ubuntu/ak_p2/proto/ir_study/h100_anchor/execute.py", line 1308, in <module>
+[rank4]:     main()
+[rank4]:   File "/home/ubuntu/ak_p2/proto/ir_study/h100_anchor/execute.py", line 1216, in main
+[rank4]:     warm_s, nfused = ex.warm_fused()
+[rank4]:                      ^^^^^^^^^^^^^^^
+[rank4]:   File "/home/ubuntu/ak_p2/proto/ir_study/h100_anchor/execute.py", line 773, in warm_fused
+[rank4]:     self.fused_compute(k)
+[rank4]:   File "/home/ubuntu/ak_p2/proto/ir_study/h100_anchor/execute.py", line 754, in fused_compute
+[rank4]:     fn, fp = build_fused_callable(self.g, [self.plan.tasks[i] for i in members], ext_in, ext_out, meta, layouts)
+[rank4]:              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank4]:   File "/home/ubuntu/ak_p2/proto/ir_study/h100_anchor/fused_group.py", line 289, in build_fused_callable
+[rank4]:     fn = torch.compile(ns["fused_group"], **COMPILE)
+[rank4]:          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank4]:   File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/__init__.py", line 3290, in compile
+[rank4]:     raise RuntimeError(
+[rank4]: RuntimeError: Either mode or options can be specified, but both can't be specified at the same time.

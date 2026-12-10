@@ -1,0 +1,6 @@
+20:30:42 batch p1_c6_codelog launched (queued on ~/.gpu.lock)
+20:36:14 batch p1_c6_codelog done, pulled back to proto/ir_study/ir_c/results/search/fullayer/p2_fused/box/out/p1_c6_codelog
+LOCK_REQUEST_2026-12-10T20:30:42Z
+LOCK_ACQUIRED_2026-12-10T20:34:08Z
+BATCH_END_2026-12-10T20:35:50Z
+exit: 0

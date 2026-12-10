@@ -1,0 +1,6 @@
+ulysses_sp (fused=True): 40 fused nodes traced on 8 devices; totals: kernels 40, memcpys 0, memsets 0
+  9 ops elementwise0..elementwise8: kernels per launch [1] (all devices); device 0: 1 kernels ['triton_red_fused__to_copy_add_copy__mul_rsqrt_sum_view_0'] [23.1] us (S1 46.1 us), memcpys 0, memsets 0
+  7 ops elementwise12..elementwise18: kernels per launch [1] (all devices); device 0: 1 kernels ['triton_poi_fused__to_copy_add_cat_copy_copy__mul_neg_permute_slice_view_0'] [22.2] us (S1 62.3 us), memcpys 0, memsets 0
+  7 ops elementwise19..elementwise25: kernels per launch [1] (all devices); device 0: 1 kernels ['triton_poi_fused__to_copy_add_cat_copy_copy__mul_neg_permute_slice_view_0'] [10.0] us (S1 24.6 us), memcpys 0, memsets 0
+  10 ops elementwise28..elementwise37: kernels per launch [1] (all devices); device 0: 1 kernels ['triton_red_fused__to_copy_add_copy__mul_rsqrt_sum_view_0'] [44.4] us (S1 71.1 us), memcpys 0, memsets 0
+  2 ops elementwise39..elementwise41: kernels per launch [1] (all devices); device 0: 1 kernels ['triton_poi_fused__to_copy_copy__mul_silu_0'] [133.2] us (S1 126.8 us), memcpys 0, memsets 0

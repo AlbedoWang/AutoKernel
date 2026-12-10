@@ -1,0 +1,1077 @@
+/home/ubuntu/ak_p2/autokernel/runtime/symm.py:67: FutureWarning: `enable_symm_mem_for_group` is deprecated. There is no need to call this function anymore.
+  sm.enable_symm_mem_for_group(group_name)
+/home/ubuntu/ak_env/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] Output code: 
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] # AOT ID: ['0_inference']
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] from ctypes import c_void_p, c_long, c_int
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] import torch
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] import math
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] import random
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] import os
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] import tempfile
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] from math import inf, nan
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] from cmath import nanj
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] from torch._inductor.hooks import run_intermediate_hooks
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] from torch._inductor.utils import maybe_profile
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] from torch._inductor.codegen.memory_planning import _align as align
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] from torch import device, empty_strided
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] from torch._inductor.async_compile import AsyncCompile
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] from torch._inductor.select_algorithm import extern_kernels
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] from torch._C._dynamo.guards import copy_if_misaligned
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] import triton
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] import triton.language as tl
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] from torch._inductor.runtime.triton_heuristics import start_graph, end_graph
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] from torch._C import _cuda_getCurrentRawStream as get_raw_stream
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] 
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] aten = torch.ops.aten
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] inductor_ops = torch.ops.inductor
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] _quantized = torch.ops._quantized
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] assert_size_stride = torch._C._dynamo.guards.assert_size_stride
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] assert_size_stride_grouped = torch._C._dynamo.guards.assert_size_stride_grouped
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] assert_alignment = torch._C._dynamo.guards.assert_alignment
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] empty_strided_cpu = torch._C._dynamo.guards._empty_strided_cpu
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] empty_strided_cpu_pinned = torch._C._dynamo.guards._empty_strided_cpu_pinned
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] empty_strided_cuda = torch._C._dynamo.guards._empty_strided_cuda
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] empty_strided_xpu = torch._C._dynamo.guards._empty_strided_xpu
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] empty_strided_mtia = torch._C._dynamo.guards._empty_strided_mtia
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] reinterpret_tensor = torch._C._dynamo.guards._reinterpret_tensor
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] alloc_from_pool = torch.ops.inductor._alloc_from_pool
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] async_compile = AsyncCompile()
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] empty_strided_p2p = torch._C._distributed_c10d._SymmetricMemory.empty_strided_p2p
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] 
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] 
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] # kernel path: /tmp/torchinductor_ubuntu/5w/c5wtdbaobocwkf2ovbhjbslcubpmgaufd2cmsroko6h2lbyde5e6.py
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] # Topologically Sorted Source Nodes: [v0, v4, v7, v10, v13, v16, v19, v20, to_8, v25, v26, v27, v28, v29], Original ATen: [aten._to_copy, aten.mul, aten.sum, aten.add, aten.rsqrt, aten.view, aten.copy_]
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] # Source node to ATen node mapping:
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] #   to_8 => convert_element_type_1
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] #   v0 => convert_element_type
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] #   v10 => mul_1
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] #   v13 => add
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] #   v16 => rsqrt
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] #   v19 => view
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] #   v20 => mul_2
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] #   v25 => convert_element_type_4
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] #   v26 => convert_element_type_5
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] #   v27 => view_1
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] #   v28 => mul_3
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] #   v29 => convert_element_type_6
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] #   v4 => mul
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] #   v7 => sum_1
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] # Graph fragment:
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] #   %arg0_1 : Tensor "bf16[4096, 4096][4096, 1]cuda:7" = PlaceHolder[target=arg0_1]
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] #   %sum_1 : Tensor "f32[4096][1]cuda:7" = PlaceHolder[target=sum_1]
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] #   %arg1_1 : Tensor "bf16[4096][1]cuda:7" = PlaceHolder[target=arg1_1]
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] #   %convert_element_type_6 : Tensor "bf16[4096, 4096][4096, 1]cuda:7" = PlaceHolder[target=convert_element_type_6]
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] #   %copy_ : Tensor "bf16[4096, 4096][4096, 1]cuda:7" = PlaceHolder[target=copy_]
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] #   %convert_element_type : Tensor "f32[4096, 4096][4096, 1]cuda:7"[num_users=2] = call_function[target=torch.ops.prims.convert_element_type.default](args = (%arg0_1, torch.float32), kwargs = {})
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] #   %mul : Tensor "f32[4096, 4096][4096, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.aten.mul.Tensor](args = (%convert_element_type, %convert_element_type), kwargs = {})
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] #   %sum_1 : Tensor "f32[4096][1]cuda:7"[num_users=1] = call_function[target=torch.ops.aten.sum.dim_IntList](args = (%mul, [1]), kwargs = {})
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] #   %mul_1 : Tensor "f32[4096][1]cuda:7"[num_users=1] = call_function[target=torch.ops.aten.mul.Tensor](args = (%sum_1, 0.000244140625), kwargs = {})
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] #   %add : Tensor "f32[4096][1]cuda:7"[num_users=1] = call_function[target=torch.ops.aten.add.Tensor](args = (%mul_1, 1e-05), kwargs = {})
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] #   %rsqrt : Tensor "f32[4096][1]cuda:7"[num_users=1] = call_function[target=torch.ops.aten.rsqrt.default](args = (%add,), kwargs = {})
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] #   %view : Tensor "f32[4096, 1][1, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.aten.reshape.default](args = (%rsqrt, [4096, 1]), kwargs = {})
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] #   %mul_2 : Tensor "f32[4096, 4096][4096, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.aten.mul.Tensor](args = (%convert_element_type, %view), kwargs = {})
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] #   %convert_element_type_1 : Tensor "bf16[4096, 4096][4096, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.prims.convert_element_type.default](args = (%mul_2, torch.bfloat16), kwargs = {})
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] #   %convert_element_type_4 : Tensor "f32[4096, 4096][4096, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.prims.convert_element_type.default](args = (%convert_element_type_1, torch.float32), kwargs = {})
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] #   %convert_element_type_5 : Tensor "f32[4096][1]cuda:7"[num_users=1] = call_function[target=torch.ops.prims.convert_element_type.default](args = (%arg1_1, torch.float32), kwargs = {})
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] #   %view_1 : Tensor "f32[1, 4096][4096, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.aten.reshape.default](args = (%convert_element_type_5, [1, 4096]), kwargs = {})
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] #   %mul_3 : Tensor "f32[4096, 4096][4096, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.aten.mul.Tensor](args = (%convert_element_type_4, %view_1), kwargs = {})
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] #   %convert_element_type_6 : Tensor "bf16[4096, 4096][4096, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.prims.convert_element_type.default](args = (%mul_3, torch.bfloat16), kwargs = {})
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] #   %copy_ : Tensor "bf16[4096, 4096][4096, 1]cuda:7"[num_users=0] = call_function[target=torch.ops.aten.copy_.default](args = (%arg2_1, %convert_element_type_6), kwargs = {})
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] #   return %sum_1,%convert_element_type_6,%buf2
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] triton_red_fused__to_copy_add_copy__mul_rsqrt_sum_view_0 = async_compile.triton('triton_red_fused__to_copy_add_copy__mul_rsqrt_sum_view_0', '''
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] import triton
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] import triton.language as tl
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] 
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] from torch._inductor.runtime import triton_helpers, triton_heuristics
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] from torch._inductor.runtime.triton_helpers import libdevice, math as tl_math
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] from torch._inductor.runtime.hints import AutotuneHint, ReductionHint, TileHint, DeviceProperties
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] triton_helpers.set_driver_to_gpu()
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] 
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] @triton_heuristics.reduction(
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]     size_hints={'x': 4096, 'r0_': 4096},
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]     reduction_hint=ReductionHint.INNER,
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]     filename=__file__,
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]     triton_meta={'signature': {'in_ptr0': '*bf16', 'in_ptr1': '*bf16', 'out_ptr2': '*bf16', 'xnumel': 'i32', 'r0_numel': 'i32', 'XBLOCK': 'constexpr', 'R0_BLOCK': 'constexpr'}, 'device': DeviceProperties(type='cuda', index=7, multi_processor_count=132, cc=90, major=9, regs_per_multiprocessor=65536, max_threads_per_multi_processor=2048, max_threads_per_block=1024, warp_size=32), 'constants': {}, 'native_matmul': False, 'enable_fp_fusion': True, 'launch_pdl': False, 'disable_ftz': False, 'configs': [{(0,): [['tt.divisibility', 16]], (1,): [['tt.divisibility', 16]], (2,): [['tt.divisibility', 16]], (3,): [['tt.divisibility', 16]], (4,): [['tt.divisibility', 16]]}]},
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]     inductor_meta={'grid_type': 'Grid1D', 'kernel_name': 'triton_red_fused__to_copy_add_copy__mul_rsqrt_sum_view_0', 'mutated_arg_names': ['out_ptr2'], 'optimize_mem': True, 'no_x_dim': False, 'atomic_add_found': False, 'num_load': 3, 'num_store': 1, 'num_reduction': 1, 'autotune_hints': (), 'tiling_scores': {'x': 0, 'r0_': 100671488}, 'add_persistent_rblock': True, 'backend_hash': 'DDD8EFE4F91E6DBDE6C3FDBDD048DC9B299CBBBB88FA9443D937C547C0B89F50', 'assert_indirect_indexing': True, 'autotune_local_cache': True, 'autotune_pointwise': True, 'autotune_remote_cache': None, 'force_disable_caches': False, 'dynamic_scale_rblock': True, 'incremental_autotune': False, 'max_autotune': False, 'max_autotune_pointwise': False, 'min_split_scan_rblock': 256, 'spill_threshold': 16, 'store_cubin': False, 'deterministic': False, 'batch_invariant': False, 'force_filter_reduction_configs': False, 'mix_order_reduction_allow_multi_stages': True, 'dynamic_disable_pipelining': True, 'are_deterministic_algorithms_enabled': False}
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] )
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] @triton.jit
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] def triton_red_fused__to_copy_add_copy__mul_rsqrt_sum_view_0(in_ptr0, in_ptr1, out_ptr2, xnumel, r0_numel, XBLOCK : tl.constexpr, R0_BLOCK : tl.constexpr):
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]     xnumel = 4096
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]     r0_numel = 4096
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]     rnumel = r0_numel
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]     RBLOCK: tl.constexpr = R0_BLOCK
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]     xoffset = tl.program_id(0) * XBLOCK
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]     xindex = xoffset + tl.arange(0, XBLOCK)[:, None]
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]     xmask = tl.full([XBLOCK], True, tl.int1)[:, None]
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]     r0_base = tl.arange(0, R0_BLOCK)[None, :]
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]     rbase = r0_base
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]     x0 = xindex
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]     _tmp4 = tl.full([XBLOCK, R0_BLOCK], 0, tl.float32)
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]     for r0_offset in tl.range(0, r0_numel, R0_BLOCK):
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]         r0_index = r0_offset + r0_base
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]         r0_mask = r0_index < r0_numel
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]         roffset = r0_offset
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]         rindex = r0_index
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]         r0_1 = r0_index
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]         tmp0 = tl.load(in_ptr0 + (r0_1 + 4096*x0), r0_mask, eviction_policy='evict_last', other=0.0).to(tl.float32)
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]         tmp1 = tmp0.to(tl.float32)
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]         tmp2 = tmp1 * tmp1
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]         tmp3 = tl.broadcast_to(tmp2, [XBLOCK, R0_BLOCK])
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]         tmp5 = _tmp4 + tmp3
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]         _tmp4 = tl.where(r0_mask, tmp5, _tmp4)
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]     tmp4 = tl.sum(_tmp4, 1)[:, None]
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]     for r0_offset in tl.range(0, r0_numel, R0_BLOCK):
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]         r0_index = r0_offset + r0_base
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]         r0_mask = r0_index < r0_numel
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]         roffset = r0_offset
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]         rindex = r0_index
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]         r0_1 = r0_index
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]         tmp6 = tl.load(in_ptr0 + (r0_1 + 4096*x0), r0_mask, eviction_policy='evict_first', other=0.0).to(tl.float32)
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]         tmp16 = tl.load(in_ptr1 + (r0_1), r0_mask, eviction_policy='evict_last', other=0.0).to(tl.float32)
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]         tmp7 = tmp6.to(tl.float32)
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]         tmp8 = tl.full([1, 1], 0.000244140625, tl.float32)
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]         tmp9 = tmp4 * tmp8
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]         tmp10 = tl.full([1, 1], 1e-05, tl.float32)
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]         tmp11 = tmp9 + tmp10
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]         tmp12 = libdevice.rsqrt(tmp11)
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]         tmp13 = tmp7 * tmp12
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]         tmp14 = tmp13.to(tl.float32)
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]         tmp15 = tmp14.to(tl.float32)
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]         tmp17 = tmp16.to(tl.float32)
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]         tmp18 = tmp15 * tmp17
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]         tmp19 = tmp18.to(tl.float32)
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]         tl.store(out_ptr2 + (r0_1 + 4096*x0), tmp19, r0_mask)
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] ''', device_str='cuda')
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] 
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] 
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] async_compile.wait(globals())
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] del async_compile
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] 
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] class Runner:
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]     def __init__(self, partitions):
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]         self.partitions = partitions
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] 
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]     def recursively_apply_fns(self, fns):
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]         new_callables = []
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]         for fn, c in zip(fns, self.partitions):
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]             new_callables.append(fn(c))
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]         self.partitions = new_callables
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] 
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]     def call(self, args):
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]         arg0_1, arg1_1, arg2_1 = args
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]         args.clear()
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]         assert_size_stride_grouped((arg0_1, arg1_1, arg2_1), ((4096, 4096), (4096, ), (4096, 4096)), ((4096, 1), (1, ), (4096, 1)), 'input')
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]         with torch.cuda._DeviceGuard(7):
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]             torch.cuda.set_device(7)
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]             arg0_1 = copy_if_misaligned(arg0_1)
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]             arg1_1 = copy_if_misaligned(arg1_1)
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]             # Topologically Sorted Source Nodes: [v0, v4, v7, v10, v13, v16, v19, v20, to_8, v25, v26, v27, v28, v29], Original ATen: [aten._to_copy, aten.mul, aten.sum, aten.add, aten.rsqrt, aten.view, aten.copy_]
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]             raw_stream7 = get_raw_stream(7)
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]             triton_red_fused__to_copy_add_copy__mul_rsqrt_sum_view_0.run(arg0_1, arg1_1, arg2_1, 4096, 4096, stream=raw_stream7)
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]             del arg0_1
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]             del arg1_1
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]             del arg2_1
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]         return ()
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] 
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] runner = Runner(partitions=[])
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] call = runner.call
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] recursively_apply_fns = runner.recursively_apply_fns
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] 
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] 
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] def get_args():
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]     from torch._dynamo.testing import rand_strided
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]     _shared_storage_0 = rand_strided((1257578496,), (1,), device='cuda:7', dtype=torch.bfloat16)
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]     arg0_1 = torch.as_strided(_shared_storage_0, (4096, 4096), (4096, 1))
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]     arg1_1 = torch.as_strided(_shared_storage_0, (4096, ), (1, ))
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]     arg2_1 = torch.as_strided(_shared_storage_0, (4096, 4096), (4096, 1))
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]     return [arg0_1, arg1_1, arg2_1]
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] 
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] 
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] def benchmark_compiled_module(args, times=10, repeat=10):
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]     from torch._inductor.utils import print_performance
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]     fn = lambda: call(list(args))
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]     return print_performance(fn, times=times, repeat=repeat, device='cuda')
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] 
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] 
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] if __name__ == "__main__":
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]     from torch._inductor.wrapper_benchmark import compiled_module_main
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]     args = get_args()
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code]     compiled_module_main('None', lambda times, repeat: benchmark_compiled_module(args, times=times, repeat=repeat))
+[rank7]:V1210 20:27:12.824000 19192 torch/_inductor/graph.py:3166] [1/0] [__output_code] 
+[rank7]:V1210 20:27:12.826000 19192 torch/_inductor/graph.py:3177] [1/0] [__output_code] Output code written to: /tmp/torchinductor_ubuntu/le/clelpjhpo7wi7oqv2sm4lzpp6tlvn2s7ztdf3my7pcd4l7kxjkpa.py
+[rank7]:I1210 20:27:13.083000 19192 torch/_inductor/graph.py:3137] [1/0] [__output_code] Output code written to: /tmp/torchinductor_ubuntu/le/clelpjhpo7wi7oqv2sm4lzpp6tlvn2s7ztdf3my7pcd4l7kxjkpa.py
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] Output code: 
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] # AOT ID: ['1_inference']
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] from ctypes import c_void_p, c_long, c_int
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] import torch
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] import math
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] import random
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] import os
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] import tempfile
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] from math import inf, nan
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] from cmath import nanj
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] from torch._inductor.hooks import run_intermediate_hooks
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] from torch._inductor.utils import maybe_profile
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] from torch._inductor.codegen.memory_planning import _align as align
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] from torch import device, empty_strided
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] from torch._inductor.async_compile import AsyncCompile
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] from torch._inductor.select_algorithm import extern_kernels
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] from torch._C._dynamo.guards import copy_if_misaligned
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] import triton
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] import triton.language as tl
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] from torch._inductor.runtime.triton_heuristics import start_graph, end_graph
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] from torch._C import _cuda_getCurrentRawStream as get_raw_stream
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] 
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] aten = torch.ops.aten
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] inductor_ops = torch.ops.inductor
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] _quantized = torch.ops._quantized
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] assert_size_stride = torch._C._dynamo.guards.assert_size_stride
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] assert_size_stride_grouped = torch._C._dynamo.guards.assert_size_stride_grouped
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] assert_alignment = torch._C._dynamo.guards.assert_alignment
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] empty_strided_cpu = torch._C._dynamo.guards._empty_strided_cpu
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] empty_strided_cpu_pinned = torch._C._dynamo.guards._empty_strided_cpu_pinned
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] empty_strided_cuda = torch._C._dynamo.guards._empty_strided_cuda
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] empty_strided_xpu = torch._C._dynamo.guards._empty_strided_xpu
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] empty_strided_mtia = torch._C._dynamo.guards._empty_strided_mtia
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] reinterpret_tensor = torch._C._dynamo.guards._reinterpret_tensor
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] alloc_from_pool = torch.ops.inductor._alloc_from_pool
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] async_compile = AsyncCompile()
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] empty_strided_p2p = torch._C._distributed_c10d._SymmetricMemory.empty_strided_p2p
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] 
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] 
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] # kernel path: /tmp/torchinductor_ubuntu/dw/cdwmjj555ys2jd2nwpkcasnujtxnqvryws4sbqut6m6hgenqlqmc.py
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] # Topologically Sorted Source Nodes: [v0, v1, v2, v3, v4, v5, v24, v8, v9, v10, v11, v12, v13, v14, v6, v7, v15, v16, v17, v18, v19, v20, v21, v22, v23, v25, v26, v27, copy_], Original ATen: [aten._to_copy, aten.view, aten.mul, aten.permute, aten.slice, aten.neg, aten.cat, aten.add, aten.copy, aten.copy_]
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] # Source node to ATen node mapping:
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] #   copy_ => copy
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] #   v0 => convert_element_type
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] #   v1 => convert_element_type_1
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] #   v10 => convert_element_type_5
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] #   v11 => neg
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] #   v12 => permute_1
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] #   v13 => convert_element_type_6
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] #   v14 => convert_element_type_7
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] #   v15 => convert_element_type_8
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] #   v16 => permute_2
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] #   v17 => cat
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] #   v18 => convert_element_type_9
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] #   v19 => convert_element_type_10
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] #   v2 => view
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] #   v20 => convert_element_type_11
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] #   v21 => view_1
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] #   v22 => mul_1
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] #   v23 => convert_element_type_12
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] #   v24 => convert_element_type_13
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] #   v25 => convert_element_type_14
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] #   v26 => add
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] #   v27 => convert_element_type_15
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] #   v3 => mul
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] #   v4 => permute
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] #   v5 => convert_element_type_2
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] #   v6 => slice_1
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] #   v7 => convert_element_type_3
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] #   v8 => slice_2
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] #   v9 => convert_element_type_4
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] # Graph fragment:
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] #   %arg0_1 : Tensor "bf16[4096, 8, 4, 128][4096, 512, 128, 1]cuda:7" = PlaceHolder[target=arg0_1]
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] #   %arg1_1 : Tensor "bf16[4096, 128][128, 1]cuda:7" = PlaceHolder[target=arg1_1]
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] #   %arg2_1 : Tensor "bf16[4096, 128][128, 1]cuda:7" = PlaceHolder[target=arg2_1]
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] #   %add : Tensor "f32[8, 4, 4096, 128][512, 128, 4096, 1]cuda:7" = PlaceHolder[target=add]
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] #   %copy_ : Tensor "bf16[8, 4, 4096, 128][16777216, 4194304, 128, 1]cuda:7" = PlaceHolder[target=copy_]
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] #   %convert_element_type : Tensor "f32[4096, 8, 4, 128][4096, 512, 128, 1]cuda:7"[num_users=3] = call_function[target=torch.ops.prims.convert_element_type.default](args = (%arg0_1, torch.float32), kwargs = {})
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] #   %convert_element_type_1 : Tensor "f32[4096, 128][128, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.prims.convert_element_type.default](args = (%arg1_1, torch.float32), kwargs = {})
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] #   %view : Tensor "f32[4096, 1, 1, 128][128, 128, 128, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.aten.reshape.default](args = (%convert_element_type_1, [4096, 1, 1, 128]), kwargs = {})
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] #   %mul : Tensor "f32[4096, 8, 4, 128][4096, 512, 128, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.aten.mul.Tensor](args = (%convert_element_type, %view), kwargs = {})
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] #   %permute : Tensor "f32[8, 4, 4096, 128][512, 128, 4096, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.aten.permute.default](args = (%mul, [1, 2, 0, 3]), kwargs = {})
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] #   %convert_element_type_2 : Tensor "bf16[8, 4, 4096, 128][512, 128, 4096, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.prims.convert_element_type.default](args = (%permute, torch.bfloat16), kwargs = {})
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] #   %convert_element_type_13 : Tensor "f32[8, 4, 4096, 128][512, 128, 4096, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.prims.convert_element_type.default](args = (%convert_element_type_2, torch.float32), kwargs = {})
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] #   %slice_2 : Tensor "f32[4096, 8, 4, 64][4096, 512, 128, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.aten.slice.Tensor](args = (%convert_element_type, 3, 64, 128), kwargs = {})
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] #   %convert_element_type_4 : Tensor "bf16[4096, 8, 4, 64][2048, 256, 64, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.prims.convert_element_type.default](args = (%slice_2, torch.bfloat16), kwargs = {})
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] #   %convert_element_type_5 : Tensor "f32[4096, 8, 4, 64][2048, 256, 64, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.prims.convert_element_type.default](args = (%convert_element_type_4, torch.float32), kwargs = {})
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] #   %neg : Tensor "f32[4096, 8, 4, 64][2048, 256, 64, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.aten.neg.default](args = (%convert_element_type_5,), kwargs = {})
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] #   %permute_1 : Tensor "f32[8, 4, 4096, 64][256, 64, 2048, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.aten.permute.default](args = (%neg, [1, 2, 0, 3]), kwargs = {})
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] #   %convert_element_type_6 : Tensor "bf16[8, 4, 4096, 64][256, 64, 2048, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.prims.convert_element_type.default](args = (%permute_1, torch.bfloat16), kwargs = {})
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] #   %convert_element_type_7 : Tensor "f32[8, 4, 4096, 64][256, 64, 2048, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.prims.convert_element_type.default](args = (%convert_element_type_6, torch.float32), kwargs = {})
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] #   %slice_1 : Tensor "f32[4096, 8, 4, 64][4096, 512, 128, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.aten.slice.Tensor](args = (%convert_element_type, 3, 0, 64), kwargs = {})
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] #   %convert_element_type_3 : Tensor "bf16[4096, 8, 4, 64][2048, 256, 64, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.prims.convert_element_type.default](args = (%slice_1, torch.bfloat16), kwargs = {})
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] #   %convert_element_type_8 : Tensor "f32[4096, 8, 4, 64][2048, 256, 64, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.prims.convert_element_type.default](args = (%convert_element_type_3, torch.float32), kwargs = {})
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] #   %permute_2 : Tensor "f32[8, 4, 4096, 64][256, 64, 2048, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.aten.permute.default](args = (%convert_element_type_8, [1, 2, 0, 3]), kwargs = {})
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] #   %cat : Tensor "f32[8, 4, 4096, 128][2097152, 524288, 128, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.aten.cat.default](args = ([%convert_element_type_7, %permute_2], 3), kwargs = {})
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] #   %convert_element_type_9 : Tensor "bf16[8, 4, 4096, 128][2097152, 524288, 128, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.prims.convert_element_type.default](args = (%cat, torch.bfloat16), kwargs = {})
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] #   %convert_element_type_10 : Tensor "f32[8, 4, 4096, 128][2097152, 524288, 128, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.prims.convert_element_type.default](args = (%convert_element_type_9, torch.float32), kwargs = {})
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] #   %convert_element_type_11 : Tensor "f32[4096, 128][128, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.prims.convert_element_type.default](args = (%arg2_1, torch.float32), kwargs = {})
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] #   %view_1 : Tensor "f32[1, 1, 4096, 128][524288, 524288, 128, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.aten.reshape.default](args = (%convert_element_type_11, [1, 1, 4096, 128]), kwargs = {})
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] #   %mul_1 : Tensor "f32[8, 4, 4096, 128][2097152, 524288, 128, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.aten.mul.Tensor](args = (%convert_element_type_10, %view_1), kwargs = {})
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] #   %convert_element_type_12 : Tensor "bf16[8, 4, 4096, 128][2097152, 524288, 128, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.prims.convert_element_type.default](args = (%mul_1, torch.bfloat16), kwargs = {})
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] #   %convert_element_type_14 : Tensor "f32[8, 4, 4096, 128][2097152, 524288, 128, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.prims.convert_element_type.default](args = (%convert_element_type_12, torch.float32), kwargs = {})
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] #   %add : Tensor "f32[8, 4, 4096, 128][512, 128, 4096, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.aten.add.Tensor](args = (%convert_element_type_13, %convert_element_type_14), kwargs = {})
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] #   %convert_element_type_15 : Tensor "bf16[8, 4, 4096, 128][512, 128, 4096, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.prims.convert_element_type.default](args = (%add, torch.bfloat16), kwargs = {})
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] #   %copy : Tensor "bf16[8, 4, 4096, 128][16777216, 4194304, 128, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.aten.copy.default](args = (%arg3_1, %convert_element_type_15), kwargs = {})
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] #   %copy_ : Tensor "bf16[8, 4, 4096, 128][16777216, 4194304, 128, 1]cuda:7"[num_users=0] = call_function[target=torch.ops.aten.copy_.default](args = (%arg3_1, %copy), kwargs = {})
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] #   return %add,%buf1
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] triton_poi_fused__to_copy_add_cat_copy_copy__mul_neg_permute_slice_view_0 = async_compile.triton('triton_poi_fused__to_copy_add_cat_copy_copy__mul_neg_permute_slice_view_0', '''
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] import triton
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] import triton.language as tl
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] 
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] from torch._inductor.runtime import triton_helpers, triton_heuristics
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] from torch._inductor.runtime.triton_helpers import libdevice, math as tl_math
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] from torch._inductor.runtime.hints import AutotuneHint, ReductionHint, TileHint, DeviceProperties
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] triton_helpers.set_driver_to_gpu()
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] 
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] @triton_heuristics.pointwise(
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     size_hints={'x': 16777216}, 
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     filename=__file__,
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     triton_meta={'signature': {'in_ptr0': '*bf16', 'in_ptr1': '*bf16', 'in_ptr2': '*bf16', 'out_ptr1': '*bf16', 'xnumel': 'i32', 'XBLOCK': 'constexpr'}, 'device': DeviceProperties(type='cuda', index=7, multi_processor_count=132, cc=90, major=9, regs_per_multiprocessor=65536, max_threads_per_multi_processor=2048, max_threads_per_block=1024, warp_size=32), 'constants': {}, 'native_matmul': False, 'enable_fp_fusion': True, 'launch_pdl': False, 'disable_ftz': False, 'configs': [{(0,): [['tt.divisibility', 16]], (1,): [['tt.divisibility', 16]], (2,): [['tt.divisibility', 16]], (3,): [['tt.divisibility', 16]], (4,): [['tt.divisibility', 16]]}]},
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     inductor_meta={'grid_type': 'Grid1D', 'kernel_name': 'triton_poi_fused__to_copy_add_cat_copy_copy__mul_neg_permute_slice_view_0', 'mutated_arg_names': ['out_ptr1'], 'optimize_mem': True, 'no_x_dim': False, 'atomic_add_found': False, 'num_load': 5, 'num_store': 1, 'num_reduction': 0, 'autotune_hints': (), 'tiling_scores': {'x': 169869312}, 'backend_hash': 'DDD8EFE4F91E6DBDE6C3FDBDD048DC9B299CBBBB88FA9443D937C547C0B89F50', 'assert_indirect_indexing': True, 'autotune_local_cache': True, 'autotune_pointwise': True, 'autotune_remote_cache': None, 'force_disable_caches': False, 'dynamic_scale_rblock': True, 'incremental_autotune': False, 'max_autotune': False, 'max_autotune_pointwise': False, 'min_split_scan_rblock': 256, 'spill_threshold': 16, 'store_cubin': False, 'deterministic': False, 'batch_invariant': False, 'force_filter_reduction_configs': False, 'mix_order_reduction_allow_multi_stages': True, 'dynamic_disable_pipelining': True, 'are_deterministic_algorithms_enabled': False},
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     min_elem_per_thread=0
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] )
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] @triton.jit
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] def triton_poi_fused__to_copy_add_cat_copy_copy__mul_neg_permute_slice_view_0(in_ptr0, in_ptr1, in_ptr2, out_ptr1, xnumel, XBLOCK : tl.constexpr):
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     xnumel = 16777216
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     xoffset = tl.program_id(0) * XBLOCK
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     xindex = xoffset + tl.arange(0, XBLOCK)[:]
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     xmask = tl.full([XBLOCK], True, tl.int1)[:]
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     x0 = (xindex % 128)
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     x1 = ((xindex // 128) % 4096)
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     x2 = xindex // 524288
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     x3 = (xindex % 524288)
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     tmp0 = tl.load(in_ptr0 + (x0 + 128*x2 + 4096*x1), None).to(tl.float32)
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     tmp2 = tl.load(in_ptr1 + (x3), None, eviction_policy='evict_last').to(tl.float32)
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     tmp35 = tl.load(in_ptr2 + (x3), None, eviction_policy='evict_last').to(tl.float32)
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     tmp1 = tmp0.to(tl.float32)
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     tmp3 = tmp2.to(tl.float32)
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     tmp4 = tmp1 * tmp3
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     tmp5 = tmp4.to(tl.float32)
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     tmp6 = tmp5.to(tl.float32)
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     tmp7 = (x0).to(tl.int32)
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     tmp8 = tl.full([1], 0, tl.int64)
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     tmp9 = tmp7 >= tmp8
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     tmp10 = (x0).to(tl.int64)
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     tmp11 = (tmp10).to(tl.int64)
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     tmp12 = tl.full([1], 64, tl.int64)
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     tmp13 = tmp11 < tmp12
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     tmp14 = tl.load(in_ptr0 + (64 + 128*x2 + 4096*x1 + (x0)), tmp13, eviction_policy='evict_last', other=0.0).to(tl.float32)
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     tmp15 = tmp14.to(tl.float32)
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     tmp16 = tmp15.to(tl.float32)
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     tmp17 = tmp16.to(tl.float32)
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     tmp18 = -tmp17
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     tmp19 = tmp18.to(tl.float32)
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     tmp20 = tmp19.to(tl.float32)
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     tmp21 = tl.full(tmp20.shape, 0.0, tmp20.dtype)
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     tmp22 = tl.where(tmp13, tmp20, tmp21)
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     tmp23 = tmp7 >= tmp12
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     tmp24 = tl.full([1], 128, tl.int64)
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     tmp25 = tmp7 < tmp24
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     tmp26 = tl.load(in_ptr0 + (128*x2 + 4096*x1 + ((-64) + x0)), tmp23, eviction_policy='evict_last', other=0.0).to(tl.float32)
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     tmp27 = tmp26.to(tl.float32)
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     tmp28 = tmp27.to(tl.float32)
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     tmp29 = tmp28.to(tl.float32)
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     tmp30 = tl.full(tmp29.shape, 0.0, tmp29.dtype)
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     tmp31 = tl.where(tmp23, tmp29, tmp30)
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     tmp32 = tl.where(tmp13, tmp22, tmp31)
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     tmp33 = tmp32.to(tl.float32)
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     tmp34 = tmp33.to(tl.float32)
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     tmp36 = tmp35.to(tl.float32)
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     tmp37 = tmp34 * tmp36
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     tmp38 = tmp37.to(tl.float32)
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     tmp39 = tmp38.to(tl.float32)
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     tmp40 = tmp6 + tmp39
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     tmp41 = tmp40.to(tl.float32)
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     tl.store(out_ptr1 + (x3 + 4194304*x2), tmp41, None)
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] ''', device_str='cuda')
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] 
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] 
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] async_compile.wait(globals())
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] del async_compile
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] 
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] class Runner:
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     def __init__(self, partitions):
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]         self.partitions = partitions
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] 
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     def recursively_apply_fns(self, fns):
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]         new_callables = []
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]         for fn, c in zip(fns, self.partitions):
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]             new_callables.append(fn(c))
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]         self.partitions = new_callables
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] 
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     def call(self, args):
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]         arg0_1, arg1_1, arg2_1, arg3_1 = args
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]         args.clear()
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]         assert_size_stride_grouped((arg0_1, arg1_1, arg2_1, arg3_1), ((4096, 8, 4, 128), (4096, 128), (4096, 128), (8, 4, 4096, 128)), ((4096, 512, 128, 1), (128, 1), (128, 1), (16777216, 4194304, 128, 1)), 'input')
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]         with torch.cuda._DeviceGuard(7):
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]             torch.cuda.set_device(7)
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]             arg0_1 = copy_if_misaligned(arg0_1)
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]             arg1_1 = copy_if_misaligned(arg1_1)
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]             arg2_1 = copy_if_misaligned(arg2_1)
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]             # Topologically Sorted Source Nodes: [v0, v1, v2, v3, v4, v5, v24, v8, v9, v10, v11, v12, v13, v14, v6, v7, v15, v16, v17, v18, v19, v20, v21, v22, v23, v25, v26, v27, copy_], Original ATen: [aten._to_copy, aten.view, aten.mul, aten.permute, aten.slice, aten.neg, aten.cat, aten.add, aten.copy, aten.copy_]
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]             raw_stream7 = get_raw_stream(7)
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]             triton_poi_fused__to_copy_add_cat_copy_copy__mul_neg_permute_slice_view_0.run(arg0_1, arg1_1, arg2_1, arg3_1, 16777216, stream=raw_stream7)
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]             del arg0_1
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]             del arg1_1
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]             del arg2_1
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]             del arg3_1
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]         return ()
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] 
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] runner = Runner(partitions=[])
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] call = runner.call
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] recursively_apply_fns = runner.recursively_apply_fns
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] 
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] 
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] def get_args():
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     from torch._dynamo.testing import rand_strided
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     _shared_storage_0 = rand_strided((1257578496,), (1,), device='cuda:7', dtype=torch.bfloat16)
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     arg0_1 = torch.as_strided(_shared_storage_0, (4096, 8, 4, 128), (4096, 512, 128, 1))
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     arg1_1 = torch.as_strided(_shared_storage_0, (4096, 128), (128, 1))
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     arg2_1 = torch.as_strided(_shared_storage_0, (4096, 128), (128, 1))
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     arg3_1 = torch.as_strided(_shared_storage_0, (8, 4, 4096, 128), (16777216, 4194304, 128, 1))
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     return [arg0_1, arg1_1, arg2_1, arg3_1]
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] 
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] 
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] def benchmark_compiled_module(args, times=10, repeat=10):
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     from torch._inductor.utils import print_performance
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     fn = lambda: call(list(args))
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     return print_performance(fn, times=times, repeat=repeat, device='cuda')
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] 
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] 
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] if __name__ == "__main__":
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     from torch._inductor.wrapper_benchmark import compiled_module_main
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     args = get_args()
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code]     compiled_module_main('None', lambda times, repeat: benchmark_compiled_module(args, times=times, repeat=repeat))
+[rank7]:V1210 20:27:13.878000 19192 torch/_inductor/graph.py:3166] [2/0] [__output_code] 
+[rank7]:V1210 20:27:13.879000 19192 torch/_inductor/graph.py:3177] [2/0] [__output_code] Output code written to: /tmp/torchinductor_ubuntu/ux/cuxztuynpfmixhemkgnqt6gniqzzdccmoj3soupb6m2izyos3qt2.py
+[rank7]:I1210 20:27:14.036000 19192 torch/_inductor/graph.py:3137] [2/0] [__output_code] Output code written to: /tmp/torchinductor_ubuntu/ux/cuxztuynpfmixhemkgnqt6gniqzzdccmoj3soupb6m2izyos3qt2.py
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] Output code: 
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] # AOT ID: ['2_inference']
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] from ctypes import c_void_p, c_long, c_int
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] import torch
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] import math
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] import random
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] import os
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] import tempfile
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] from math import inf, nan
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] from cmath import nanj
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] from torch._inductor.hooks import run_intermediate_hooks
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] from torch._inductor.utils import maybe_profile
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] from torch._inductor.codegen.memory_planning import _align as align
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] from torch import device, empty_strided
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] from torch._inductor.async_compile import AsyncCompile
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] from torch._inductor.select_algorithm import extern_kernels
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] from torch._C._dynamo.guards import copy_if_misaligned
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] import triton
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] import triton.language as tl
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] from torch._inductor.runtime.triton_heuristics import start_graph, end_graph
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] from torch._C import _cuda_getCurrentRawStream as get_raw_stream
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] 
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] aten = torch.ops.aten
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] inductor_ops = torch.ops.inductor
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] _quantized = torch.ops._quantized
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] assert_size_stride = torch._C._dynamo.guards.assert_size_stride
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] assert_size_stride_grouped = torch._C._dynamo.guards.assert_size_stride_grouped
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] assert_alignment = torch._C._dynamo.guards.assert_alignment
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] empty_strided_cpu = torch._C._dynamo.guards._empty_strided_cpu
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] empty_strided_cpu_pinned = torch._C._dynamo.guards._empty_strided_cpu_pinned
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] empty_strided_cuda = torch._C._dynamo.guards._empty_strided_cuda
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] empty_strided_xpu = torch._C._dynamo.guards._empty_strided_xpu
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] empty_strided_mtia = torch._C._dynamo.guards._empty_strided_mtia
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] reinterpret_tensor = torch._C._dynamo.guards._reinterpret_tensor
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] alloc_from_pool = torch.ops.inductor._alloc_from_pool
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] async_compile = AsyncCompile()
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] empty_strided_p2p = torch._C._distributed_c10d._SymmetricMemory.empty_strided_p2p
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] 
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] 
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] # kernel path: /tmp/torchinductor_ubuntu/e6/ce6xy2lomq7ina7v7oon37bgfzgeyf6bxyk2gfvjfvk6ollnnnis.py
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] # Topologically Sorted Source Nodes: [v0, v1, v2, v3, v4, v5, v24, v8, v9, v10, v11, v12, v13, v14, v6, v7, v15, v16, v17, v18, v19, v20, v21, v22, v23, v25, v26, v27, copy_], Original ATen: [aten._to_copy, aten.view, aten.mul, aten.permute, aten.slice, aten.neg, aten.cat, aten.add, aten.copy, aten.copy_]
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] # Source node to ATen node mapping:
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] #   copy_ => copy
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] #   v0 => convert_element_type
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] #   v1 => convert_element_type_1
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] #   v10 => convert_element_type_5
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] #   v11 => neg
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] #   v12 => permute_1
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] #   v13 => convert_element_type_6
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] #   v14 => convert_element_type_7
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] #   v15 => convert_element_type_8
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] #   v16 => permute_2
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] #   v17 => cat
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] #   v18 => convert_element_type_9
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] #   v19 => convert_element_type_10
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] #   v2 => view
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] #   v20 => convert_element_type_11
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] #   v21 => view_1
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] #   v22 => mul_1
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] #   v23 => convert_element_type_12
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] #   v24 => convert_element_type_13
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] #   v25 => convert_element_type_14
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] #   v26 => add
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] #   v27 => convert_element_type_15
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] #   v3 => mul
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] #   v4 => permute
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] #   v5 => convert_element_type_2
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] #   v6 => slice_1
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] #   v7 => convert_element_type_3
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] #   v8 => slice_2
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] #   v9 => convert_element_type_4
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] # Graph fragment:
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] #   %arg0_1 : Tensor "bf16[4096, 8, 128][1024, 128, 1]cuda:7" = PlaceHolder[target=arg0_1]
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] #   %arg1_1 : Tensor "bf16[4096, 128][128, 1]cuda:7" = PlaceHolder[target=arg1_1]
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] #   %arg2_1 : Tensor "bf16[4096, 128][128, 1]cuda:7" = PlaceHolder[target=arg2_1]
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] #   %add : Tensor "f32[8, 4096, 128][128, 1024, 1]cuda:7" = PlaceHolder[target=add]
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] #   %copy_ : Tensor "bf16[8, 4096, 128][4194304, 128, 1]cuda:7" = PlaceHolder[target=copy_]
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] #   %convert_element_type : Tensor "f32[4096, 8, 128][1024, 128, 1]cuda:7"[num_users=3] = call_function[target=torch.ops.prims.convert_element_type.default](args = (%arg0_1, torch.float32), kwargs = {})
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] #   %convert_element_type_1 : Tensor "f32[4096, 128][128, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.prims.convert_element_type.default](args = (%arg1_1, torch.float32), kwargs = {})
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] #   %view : Tensor "f32[4096, 1, 128][128, 128, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.aten.reshape.default](args = (%convert_element_type_1, [4096, 1, 128]), kwargs = {})
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] #   %mul : Tensor "f32[4096, 8, 128][1024, 128, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.aten.mul.Tensor](args = (%convert_element_type, %view), kwargs = {})
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] #   %permute : Tensor "f32[8, 4096, 128][128, 1024, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.aten.permute.default](args = (%mul, [1, 0, 2]), kwargs = {})
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] #   %convert_element_type_2 : Tensor "bf16[8, 4096, 128][128, 1024, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.prims.convert_element_type.default](args = (%permute, torch.bfloat16), kwargs = {})
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] #   %convert_element_type_13 : Tensor "f32[8, 4096, 128][128, 1024, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.prims.convert_element_type.default](args = (%convert_element_type_2, torch.float32), kwargs = {})
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] #   %slice_2 : Tensor "f32[4096, 8, 64][1024, 128, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.aten.slice.Tensor](args = (%convert_element_type, 2, 64, 128), kwargs = {})
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] #   %convert_element_type_4 : Tensor "bf16[4096, 8, 64][512, 64, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.prims.convert_element_type.default](args = (%slice_2, torch.bfloat16), kwargs = {})
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] #   %convert_element_type_5 : Tensor "f32[4096, 8, 64][512, 64, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.prims.convert_element_type.default](args = (%convert_element_type_4, torch.float32), kwargs = {})
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] #   %neg : Tensor "f32[4096, 8, 64][512, 64, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.aten.neg.default](args = (%convert_element_type_5,), kwargs = {})
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] #   %permute_1 : Tensor "f32[8, 4096, 64][64, 512, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.aten.permute.default](args = (%neg, [1, 0, 2]), kwargs = {})
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] #   %convert_element_type_6 : Tensor "bf16[8, 4096, 64][64, 512, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.prims.convert_element_type.default](args = (%permute_1, torch.bfloat16), kwargs = {})
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] #   %convert_element_type_7 : Tensor "f32[8, 4096, 64][64, 512, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.prims.convert_element_type.default](args = (%convert_element_type_6, torch.float32), kwargs = {})
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] #   %slice_1 : Tensor "f32[4096, 8, 64][1024, 128, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.aten.slice.Tensor](args = (%convert_element_type, 2, 0, 64), kwargs = {})
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] #   %convert_element_type_3 : Tensor "bf16[4096, 8, 64][512, 64, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.prims.convert_element_type.default](args = (%slice_1, torch.bfloat16), kwargs = {})
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] #   %convert_element_type_8 : Tensor "f32[4096, 8, 64][512, 64, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.prims.convert_element_type.default](args = (%convert_element_type_3, torch.float32), kwargs = {})
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] #   %permute_2 : Tensor "f32[8, 4096, 64][64, 512, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.aten.permute.default](args = (%convert_element_type_8, [1, 0, 2]), kwargs = {})
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] #   %cat : Tensor "f32[8, 4096, 128][524288, 128, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.aten.cat.default](args = ([%convert_element_type_7, %permute_2], 2), kwargs = {})
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] #   %convert_element_type_9 : Tensor "bf16[8, 4096, 128][524288, 128, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.prims.convert_element_type.default](args = (%cat, torch.bfloat16), kwargs = {})
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] #   %convert_element_type_10 : Tensor "f32[8, 4096, 128][524288, 128, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.prims.convert_element_type.default](args = (%convert_element_type_9, torch.float32), kwargs = {})
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] #   %convert_element_type_11 : Tensor "f32[4096, 128][128, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.prims.convert_element_type.default](args = (%arg2_1, torch.float32), kwargs = {})
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] #   %view_1 : Tensor "f32[1, 4096, 128][524288, 128, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.aten.reshape.default](args = (%convert_element_type_11, [1, 4096, 128]), kwargs = {})
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] #   %mul_1 : Tensor "f32[8, 4096, 128][524288, 128, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.aten.mul.Tensor](args = (%convert_element_type_10, %view_1), kwargs = {})
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] #   %convert_element_type_12 : Tensor "bf16[8, 4096, 128][524288, 128, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.prims.convert_element_type.default](args = (%mul_1, torch.bfloat16), kwargs = {})
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] #   %convert_element_type_14 : Tensor "f32[8, 4096, 128][524288, 128, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.prims.convert_element_type.default](args = (%convert_element_type_12, torch.float32), kwargs = {})
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] #   %add : Tensor "f32[8, 4096, 128][128, 1024, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.aten.add.Tensor](args = (%convert_element_type_13, %convert_element_type_14), kwargs = {})
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] #   %convert_element_type_15 : Tensor "bf16[8, 4096, 128][128, 1024, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.prims.convert_element_type.default](args = (%add, torch.bfloat16), kwargs = {})
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] #   %copy : Tensor "bf16[8, 4096, 128][4194304, 128, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.aten.copy.default](args = (%arg3_1, %convert_element_type_15), kwargs = {})
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] #   %copy_ : Tensor "bf16[8, 4096, 128][4194304, 128, 1]cuda:7"[num_users=0] = call_function[target=torch.ops.aten.copy_.default](args = (%arg3_1, %copy), kwargs = {})
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] #   return %add,%buf1
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] triton_poi_fused__to_copy_add_cat_copy_copy__mul_neg_permute_slice_view_0 = async_compile.triton('triton_poi_fused__to_copy_add_cat_copy_copy__mul_neg_permute_slice_view_0', '''
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] import triton
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] import triton.language as tl
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] 
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] from torch._inductor.runtime import triton_helpers, triton_heuristics
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] from torch._inductor.runtime.triton_helpers import libdevice, math as tl_math
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] from torch._inductor.runtime.hints import AutotuneHint, ReductionHint, TileHint, DeviceProperties
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] triton_helpers.set_driver_to_gpu()
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] 
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] @triton_heuristics.pointwise(
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     size_hints={'x': 4194304}, 
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     filename=__file__,
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     triton_meta={'signature': {'in_ptr0': '*bf16', 'in_ptr1': '*bf16', 'in_ptr2': '*bf16', 'out_ptr1': '*bf16', 'xnumel': 'i32', 'XBLOCK': 'constexpr'}, 'device': DeviceProperties(type='cuda', index=7, multi_processor_count=132, cc=90, major=9, regs_per_multiprocessor=65536, max_threads_per_multi_processor=2048, max_threads_per_block=1024, warp_size=32), 'constants': {}, 'native_matmul': False, 'enable_fp_fusion': True, 'launch_pdl': False, 'disable_ftz': False, 'configs': [{(0,): [['tt.divisibility', 16]], (1,): [['tt.divisibility', 16]], (2,): [['tt.divisibility', 16]], (3,): [['tt.divisibility', 16]], (4,): [['tt.divisibility', 16]]}]},
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     inductor_meta={'grid_type': 'Grid1D', 'kernel_name': 'triton_poi_fused__to_copy_add_cat_copy_copy__mul_neg_permute_slice_view_0', 'mutated_arg_names': ['out_ptr1'], 'optimize_mem': True, 'no_x_dim': False, 'atomic_add_found': False, 'num_load': 5, 'num_store': 1, 'num_reduction': 0, 'autotune_hints': (), 'tiling_scores': {'x': 44040192}, 'backend_hash': 'DDD8EFE4F91E6DBDE6C3FDBDD048DC9B299CBBBB88FA9443D937C547C0B89F50', 'assert_indirect_indexing': True, 'autotune_local_cache': True, 'autotune_pointwise': True, 'autotune_remote_cache': None, 'force_disable_caches': False, 'dynamic_scale_rblock': True, 'incremental_autotune': False, 'max_autotune': False, 'max_autotune_pointwise': False, 'min_split_scan_rblock': 256, 'spill_threshold': 16, 'store_cubin': False, 'deterministic': False, 'batch_invariant': False, 'force_filter_reduction_configs': False, 'mix_order_reduction_allow_multi_stages': True, 'dynamic_disable_pipelining': True, 'are_deterministic_algorithms_enabled': False},
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     min_elem_per_thread=0
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] )
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] @triton.jit
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] def triton_poi_fused__to_copy_add_cat_copy_copy__mul_neg_permute_slice_view_0(in_ptr0, in_ptr1, in_ptr2, out_ptr1, xnumel, XBLOCK : tl.constexpr):
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     xnumel = 4194304
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     xoffset = tl.program_id(0) * XBLOCK
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     xindex = xoffset + tl.arange(0, XBLOCK)[:]
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     xmask = tl.full([XBLOCK], True, tl.int1)[:]
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     x0 = (xindex % 128)
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     x1 = ((xindex // 128) % 4096)
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     x2 = xindex // 524288
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     x3 = (xindex % 524288)
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     tmp0 = tl.load(in_ptr0 + (x0 + 128*x2 + 1024*x1), None).to(tl.float32)
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     tmp2 = tl.load(in_ptr1 + (x3), None, eviction_policy='evict_last').to(tl.float32)
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     tmp35 = tl.load(in_ptr2 + (x3), None, eviction_policy='evict_last').to(tl.float32)
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     tmp1 = tmp0.to(tl.float32)
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     tmp3 = tmp2.to(tl.float32)
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     tmp4 = tmp1 * tmp3
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     tmp5 = tmp4.to(tl.float32)
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     tmp6 = tmp5.to(tl.float32)
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     tmp7 = (x0).to(tl.int32)
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     tmp8 = tl.full([1], 0, tl.int64)
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     tmp9 = tmp7 >= tmp8
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     tmp10 = (x0).to(tl.int64)
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     tmp11 = (tmp10).to(tl.int64)
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     tmp12 = tl.full([1], 64, tl.int64)
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     tmp13 = tmp11 < tmp12
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     tmp14 = tl.load(in_ptr0 + (64 + 128*x2 + 1024*x1 + (x0)), tmp13, eviction_policy='evict_last', other=0.0).to(tl.float32)
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     tmp15 = tmp14.to(tl.float32)
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     tmp16 = tmp15.to(tl.float32)
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     tmp17 = tmp16.to(tl.float32)
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     tmp18 = -tmp17
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     tmp19 = tmp18.to(tl.float32)
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     tmp20 = tmp19.to(tl.float32)
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     tmp21 = tl.full(tmp20.shape, 0.0, tmp20.dtype)
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     tmp22 = tl.where(tmp13, tmp20, tmp21)
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     tmp23 = tmp7 >= tmp12
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     tmp24 = tl.full([1], 128, tl.int64)
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     tmp25 = tmp7 < tmp24
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     tmp26 = tl.load(in_ptr0 + (128*x2 + 1024*x1 + ((-64) + x0)), tmp23, eviction_policy='evict_last', other=0.0).to(tl.float32)
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     tmp27 = tmp26.to(tl.float32)
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     tmp28 = tmp27.to(tl.float32)
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     tmp29 = tmp28.to(tl.float32)
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     tmp30 = tl.full(tmp29.shape, 0.0, tmp29.dtype)
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     tmp31 = tl.where(tmp23, tmp29, tmp30)
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     tmp32 = tl.where(tmp13, tmp22, tmp31)
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     tmp33 = tmp32.to(tl.float32)
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     tmp34 = tmp33.to(tl.float32)
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     tmp36 = tmp35.to(tl.float32)
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     tmp37 = tmp34 * tmp36
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     tmp38 = tmp37.to(tl.float32)
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     tmp39 = tmp38.to(tl.float32)
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     tmp40 = tmp6 + tmp39
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     tmp41 = tmp40.to(tl.float32)
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     tl.store(out_ptr1 + (x3 + 4194304*x2), tmp41, None)
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] ''', device_str='cuda')
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] 
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] 
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] async_compile.wait(globals())
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] del async_compile
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] 
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] class Runner:
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     def __init__(self, partitions):
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]         self.partitions = partitions
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] 
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     def recursively_apply_fns(self, fns):
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]         new_callables = []
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]         for fn, c in zip(fns, self.partitions):
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]             new_callables.append(fn(c))
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]         self.partitions = new_callables
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] 
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     def call(self, args):
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]         arg0_1, arg1_1, arg2_1, arg3_1 = args
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]         args.clear()
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]         assert_size_stride_grouped((arg0_1, arg1_1, arg2_1, arg3_1), ((4096, 8, 128), (4096, 128), (4096, 128), (8, 4096, 128)), ((1024, 128, 1), (128, 1), (128, 1), (4194304, 128, 1)), 'input')
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]         with torch.cuda._DeviceGuard(7):
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]             torch.cuda.set_device(7)
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]             arg0_1 = copy_if_misaligned(arg0_1)
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]             arg1_1 = copy_if_misaligned(arg1_1)
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]             arg2_1 = copy_if_misaligned(arg2_1)
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]             # Topologically Sorted Source Nodes: [v0, v1, v2, v3, v4, v5, v24, v8, v9, v10, v11, v12, v13, v14, v6, v7, v15, v16, v17, v18, v19, v20, v21, v22, v23, v25, v26, v27, copy_], Original ATen: [aten._to_copy, aten.view, aten.mul, aten.permute, aten.slice, aten.neg, aten.cat, aten.add, aten.copy, aten.copy_]
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]             raw_stream7 = get_raw_stream(7)
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]             triton_poi_fused__to_copy_add_cat_copy_copy__mul_neg_permute_slice_view_0.run(arg0_1, arg1_1, arg2_1, arg3_1, 4194304, stream=raw_stream7)
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]             del arg0_1
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]             del arg1_1
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]             del arg2_1
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]             del arg3_1
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]         return ()
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] 
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] runner = Runner(partitions=[])
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] call = runner.call
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] recursively_apply_fns = runner.recursively_apply_fns
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] 
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] 
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] def get_args():
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     from torch._dynamo.testing import rand_strided
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     _shared_storage_0 = rand_strided((1257578496,), (1,), device='cuda:7', dtype=torch.bfloat16)
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     arg0_1 = torch.as_strided(_shared_storage_0, (4096, 8, 128), (1024, 128, 1))
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     arg1_1 = torch.as_strided(_shared_storage_0, (4096, 128), (128, 1))
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     arg2_1 = torch.as_strided(_shared_storage_0, (4096, 128), (128, 1))
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     arg3_1 = torch.as_strided(_shared_storage_0, (8, 4096, 128), (4194304, 128, 1))
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     return [arg0_1, arg1_1, arg2_1, arg3_1]
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] 
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] 
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] def benchmark_compiled_module(args, times=10, repeat=10):
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     from torch._inductor.utils import print_performance
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     fn = lambda: call(list(args))
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     return print_performance(fn, times=times, repeat=repeat, device='cuda')
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] 
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] 
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] if __name__ == "__main__":
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     from torch._inductor.wrapper_benchmark import compiled_module_main
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     args = get_args()
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code]     compiled_module_main('None', lambda times, repeat: benchmark_compiled_module(args, times=times, repeat=repeat))
+[rank7]:V1210 20:27:15.110000 19192 torch/_inductor/graph.py:3166] [3/0] [__output_code] 
+[rank7]:V1210 20:27:15.111000 19192 torch/_inductor/graph.py:3177] [3/0] [__output_code] Output code written to: /tmp/torchinductor_ubuntu/az/cazz3fczzjepuyrwsv4h3hw6ttxexdim44e6kjwtuddedvggf32y.py
+[rank7]:I1210 20:27:15.262000 19192 torch/_inductor/graph.py:3137] [3/0] [__output_code] Output code written to: /tmp/torchinductor_ubuntu/az/cazz3fczzjepuyrwsv4h3hw6ttxexdim44e6kjwtuddedvggf32y.py
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] Output code: 
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] # AOT ID: ['3_inference']
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] from ctypes import c_void_p, c_long, c_int
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] import torch
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] import math
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] import random
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] import os
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] import tempfile
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] from math import inf, nan
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] from cmath import nanj
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] from torch._inductor.hooks import run_intermediate_hooks
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] from torch._inductor.utils import maybe_profile
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] from torch._inductor.codegen.memory_planning import _align as align
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] from torch import device, empty_strided
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] from torch._inductor.async_compile import AsyncCompile
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] from torch._inductor.select_algorithm import extern_kernels
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] from torch._C._dynamo.guards import copy_if_misaligned
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] import triton
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] import triton.language as tl
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] from torch._inductor.runtime.triton_heuristics import start_graph, end_graph
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] from torch._C import _cuda_getCurrentRawStream as get_raw_stream
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] 
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] aten = torch.ops.aten
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] inductor_ops = torch.ops.inductor
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] _quantized = torch.ops._quantized
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] assert_size_stride = torch._C._dynamo.guards.assert_size_stride
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] assert_size_stride_grouped = torch._C._dynamo.guards.assert_size_stride_grouped
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] assert_alignment = torch._C._dynamo.guards.assert_alignment
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] empty_strided_cpu = torch._C._dynamo.guards._empty_strided_cpu
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] empty_strided_cpu_pinned = torch._C._dynamo.guards._empty_strided_cpu_pinned
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] empty_strided_cuda = torch._C._dynamo.guards._empty_strided_cuda
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] empty_strided_xpu = torch._C._dynamo.guards._empty_strided_xpu
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] empty_strided_mtia = torch._C._dynamo.guards._empty_strided_mtia
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] reinterpret_tensor = torch._C._dynamo.guards._reinterpret_tensor
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] alloc_from_pool = torch.ops.inductor._alloc_from_pool
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] async_compile = AsyncCompile()
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] empty_strided_p2p = torch._C._distributed_c10d._SymmetricMemory.empty_strided_p2p
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] 
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] 
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] # kernel path: /tmp/torchinductor_ubuntu/ne/cnelynhnxnusxwb3ledajt6syiachwpjryjkoeamnclmmvqhvbvt.py
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] # Topologically Sorted Source Nodes: [v0, v1, v2, v3, v4, v8, v11, v14, v17, v20, v23, v24, to_9, v29, v30, v31, v32, v33], Original ATen: [aten._to_copy, aten.add, aten.mul, aten.sum, aten.rsqrt, aten.view, aten.copy_]
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] # Source node to ATen node mapping:
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] #   to_9 => convert_element_type_4
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] #   v0 => convert_element_type
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] #   v1 => convert_element_type_1
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] #   v11 => sum_1
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] #   v14 => mul_1
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] #   v17 => add_1
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] #   v2 => add
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] #   v20 => rsqrt
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] #   v23 => view
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] #   v24 => mul_2
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] #   v29 => convert_element_type_7
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] #   v3 => convert_element_type_2
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] #   v30 => convert_element_type_8
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] #   v31 => view_1
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] #   v32 => mul_3
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] #   v33 => convert_element_type_9
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] #   v4 => convert_element_type_3
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] #   v8 => mul
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] # Graph fragment:
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] #   %arg0_1 : Tensor "bf16[4096, 4096][4096, 1]cuda:7" = PlaceHolder[target=arg0_1]
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] #   %arg1_1 : Tensor "bf16[4096, 4096][4096, 1]cuda:7" = PlaceHolder[target=arg1_1]
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] #   %sum_1 : Tensor "f32[4096][1]cuda:7" = PlaceHolder[target=sum_1]
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] #   %arg2_1 : Tensor "bf16[4096][1]cuda:7" = PlaceHolder[target=arg2_1]
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] #   %convert_element_type_2 : Tensor "bf16[4096, 4096][4096, 1]cuda:7" = PlaceHolder[target=convert_element_type_2]
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] #   %copy_ : Tensor "bf16[4096, 4096][4096, 1]cuda:7" = PlaceHolder[target=copy_]
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] #   %convert_element_type_9 : Tensor "bf16[4096, 4096][4096, 1]cuda:7" = PlaceHolder[target=convert_element_type_9]
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] #   %copy__1 : Tensor "bf16[4096, 4096][4096, 1]cuda:7" = PlaceHolder[target=copy__1]
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] #   %convert_element_type : Tensor "f32[4096, 4096][4096, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.prims.convert_element_type.default](args = (%arg0_1, torch.float32), kwargs = {})
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] #   %convert_element_type_1 : Tensor "f32[4096, 4096][4096, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.prims.convert_element_type.default](args = (%arg1_1, torch.float32), kwargs = {})
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] #   %add : Tensor "f32[4096, 4096][4096, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.aten.add.Tensor](args = (%convert_element_type, %convert_element_type_1), kwargs = {})
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] #   %convert_element_type_2 : Tensor "bf16[4096, 4096][4096, 1]cuda:7"[num_users=2] = call_function[target=torch.ops.prims.convert_element_type.default](args = (%add, torch.bfloat16), kwargs = {})
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] #   %convert_element_type_3 : Tensor "f32[4096, 4096][4096, 1]cuda:7"[num_users=2] = call_function[target=torch.ops.prims.convert_element_type.default](args = (%convert_element_type_2, torch.float32), kwargs = {})
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] #   %mul : Tensor "f32[4096, 4096][4096, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.aten.mul.Tensor](args = (%convert_element_type_3, %convert_element_type_3), kwargs = {})
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] #   %sum_1 : Tensor "f32[4096][1]cuda:7"[num_users=1] = call_function[target=torch.ops.aten.sum.dim_IntList](args = (%mul, [1]), kwargs = {})
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] #   %mul_1 : Tensor "f32[4096][1]cuda:7"[num_users=1] = call_function[target=torch.ops.aten.mul.Tensor](args = (%sum_1, 0.000244140625), kwargs = {})
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] #   %add_1 : Tensor "f32[4096][1]cuda:7"[num_users=1] = call_function[target=torch.ops.aten.add.Tensor](args = (%mul_1, 1e-05), kwargs = {})
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] #   %rsqrt : Tensor "f32[4096][1]cuda:7"[num_users=1] = call_function[target=torch.ops.aten.rsqrt.default](args = (%add_1,), kwargs = {})
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] #   %view : Tensor "f32[4096, 1][1, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.aten.reshape.default](args = (%rsqrt, [4096, 1]), kwargs = {})
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] #   %mul_2 : Tensor "f32[4096, 4096][4096, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.aten.mul.Tensor](args = (%convert_element_type_3, %view), kwargs = {})
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] #   %convert_element_type_4 : Tensor "bf16[4096, 4096][4096, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.prims.convert_element_type.default](args = (%mul_2, torch.bfloat16), kwargs = {})
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] #   %convert_element_type_7 : Tensor "f32[4096, 4096][4096, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.prims.convert_element_type.default](args = (%convert_element_type_4, torch.float32), kwargs = {})
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] #   %convert_element_type_8 : Tensor "f32[4096][1]cuda:7"[num_users=1] = call_function[target=torch.ops.prims.convert_element_type.default](args = (%arg2_1, torch.float32), kwargs = {})
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] #   %view_1 : Tensor "f32[1, 4096][4096, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.aten.reshape.default](args = (%convert_element_type_8, [1, 4096]), kwargs = {})
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] #   %mul_3 : Tensor "f32[4096, 4096][4096, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.aten.mul.Tensor](args = (%convert_element_type_7, %view_1), kwargs = {})
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] #   %convert_element_type_9 : Tensor "bf16[4096, 4096][4096, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.prims.convert_element_type.default](args = (%mul_3, torch.bfloat16), kwargs = {})
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] #   %copy_ : Tensor "bf16[4096, 4096][4096, 1]cuda:7"[num_users=0] = call_function[target=torch.ops.aten.copy_.default](args = (%arg3_1, %convert_element_type_2), kwargs = {})
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] #   %copy__1 : Tensor "bf16[4096, 4096][4096, 1]cuda:7"[num_users=0] = call_function[target=torch.ops.aten.copy_.default](args = (%arg4_1, %convert_element_type_9), kwargs = {})
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] #   return %sum_1,%convert_element_type_2,%convert_element_type_9,%buf2,%buf4
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] triton_red_fused__to_copy_add_copy__mul_rsqrt_sum_view_0 = async_compile.triton('triton_red_fused__to_copy_add_copy__mul_rsqrt_sum_view_0', '''
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] import triton
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] import triton.language as tl
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] 
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] from torch._inductor.runtime import triton_helpers, triton_heuristics
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] from torch._inductor.runtime.triton_helpers import libdevice, math as tl_math
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] from torch._inductor.runtime.hints import AutotuneHint, ReductionHint, TileHint, DeviceProperties
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] triton_helpers.set_driver_to_gpu()
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] 
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] @triton_heuristics.reduction(
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]     size_hints={'x': 4096, 'r0_': 4096},
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]     reduction_hint=ReductionHint.INNER,
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]     filename=__file__,
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]     triton_meta={'signature': {'in_ptr0': '*bf16', 'in_ptr1': '*bf16', 'in_ptr2': '*bf16', 'out_ptr1': '*bf16', 'out_ptr3': '*bf16', 'out_ptr4': '*bf16', 'xnumel': 'i32', 'r0_numel': 'i32', 'XBLOCK': 'constexpr', 'R0_BLOCK': 'constexpr'}, 'device': DeviceProperties(type='cuda', index=7, multi_processor_count=132, cc=90, major=9, regs_per_multiprocessor=65536, max_threads_per_multi_processor=2048, max_threads_per_block=1024, warp_size=32), 'constants': {}, 'native_matmul': False, 'enable_fp_fusion': True, 'launch_pdl': False, 'disable_ftz': False, 'configs': [{(0,): [['tt.divisibility', 16]], (1,): [['tt.divisibility', 16]], (2,): [['tt.divisibility', 16]], (3,): [['tt.divisibility', 16]], (4,): [['tt.divisibility', 16]], (5,): [['tt.divisibility', 16]], (6,): [['tt.divisibility', 16]], (7,): [['tt.divisibility', 16]]}]},
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]     inductor_meta={'grid_type': 'Grid1D', 'kernel_name': 'triton_red_fused__to_copy_add_copy__mul_rsqrt_sum_view_0', 'mutated_arg_names': ['out_ptr3', 'out_ptr4'], 'optimize_mem': True, 'no_x_dim': False, 'atomic_add_found': False, 'num_load': 6, 'num_store': 3, 'num_reduction': 1, 'autotune_hints': (), 'tiling_scores': {'x': 0, 'r0_': 201334784}, 'add_persistent_rblock': True, 'backend_hash': 'DDD8EFE4F91E6DBDE6C3FDBDD048DC9B299CBBBB88FA9443D937C547C0B89F50', 'assert_indirect_indexing': True, 'autotune_local_cache': True, 'autotune_pointwise': True, 'autotune_remote_cache': None, 'force_disable_caches': False, 'dynamic_scale_rblock': True, 'incremental_autotune': False, 'max_autotune': False, 'max_autotune_pointwise': False, 'min_split_scan_rblock': 256, 'spill_threshold': 16, 'store_cubin': False, 'deterministic': False, 'batch_invariant': False, 'force_filter_reduction_configs': False, 'mix_order_reduction_allow_multi_stages': True, 'dynamic_disable_pipelining': True, 'are_deterministic_algorithms_enabled': False}
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] )
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] @triton.jit
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] def triton_red_fused__to_copy_add_copy__mul_rsqrt_sum_view_0(in_ptr0, in_ptr1, in_ptr2, out_ptr1, out_ptr3, out_ptr4, xnumel, r0_numel, XBLOCK : tl.constexpr, R0_BLOCK : tl.constexpr):
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]     xnumel = 4096
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]     r0_numel = 4096
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]     rnumel = r0_numel
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]     RBLOCK: tl.constexpr = R0_BLOCK
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]     xoffset = tl.program_id(0) * XBLOCK
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]     xindex = xoffset + tl.arange(0, XBLOCK)[:, None]
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]     xmask = tl.full([XBLOCK], True, tl.int1)[:, None]
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]     r0_base = tl.arange(0, R0_BLOCK)[None, :]
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]     rbase = r0_base
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]     x0 = xindex
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]     _tmp9 = tl.full([XBLOCK, R0_BLOCK], 0, tl.float32)
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]     for r0_offset in tl.range(0, r0_numel, R0_BLOCK):
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]         r0_index = r0_offset + r0_base
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]         r0_mask = r0_index < r0_numel
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]         roffset = r0_offset
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]         rindex = r0_index
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]         r0_1 = r0_index
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]         tmp0 = tl.load(in_ptr0 + (r0_1 + 4096*x0), r0_mask, eviction_policy='evict_last', other=0.0).to(tl.float32)
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]         tmp2 = tl.load(in_ptr1 + (r0_1 + 4096*x0), r0_mask, eviction_policy='evict_last', other=0.0).to(tl.float32)
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]         tmp1 = tmp0.to(tl.float32)
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]         tmp3 = tmp2.to(tl.float32)
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]         tmp4 = tmp1 + tmp3
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]         tmp5 = tmp4.to(tl.float32)
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]         tmp6 = tmp5.to(tl.float32)
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]         tmp7 = tmp6 * tmp6
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]         tmp8 = tl.broadcast_to(tmp7, [XBLOCK, R0_BLOCK])
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]         tmp10 = _tmp9 + tmp8
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]         _tmp9 = tl.where(r0_mask, tmp10, _tmp9)
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]         tl.store(out_ptr1 + (r0_1 + 4096*x0), tmp5, r0_mask)
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]     tmp9 = tl.sum(_tmp9, 1)[:, None]
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]     for r0_offset in tl.range(0, r0_numel, R0_BLOCK):
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]         r0_index = r0_offset + r0_base
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]         r0_mask = r0_index < r0_numel
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]         roffset = r0_offset
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]         rindex = r0_index
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]         r0_1 = r0_index
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]         tmp11 = tl.load(in_ptr0 + (r0_1 + 4096*x0), r0_mask, eviction_policy='evict_first', other=0.0).to(tl.float32)
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]         tmp13 = tl.load(in_ptr1 + (r0_1 + 4096*x0), r0_mask, eviction_policy='evict_first', other=0.0).to(tl.float32)
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]         tmp26 = tl.load(in_ptr2 + (r0_1), r0_mask, eviction_policy='evict_last', other=0.0).to(tl.float32)
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]         tl.debug_barrier()
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]         tmp30 = tl.load(out_ptr1 + (r0_1 + 4096*x0), r0_mask, eviction_policy='evict_first', other=0.0).to(tl.float32)
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]         tmp12 = tmp11.to(tl.float32)
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]         tmp14 = tmp13.to(tl.float32)
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]         tmp15 = tmp12 + tmp14
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]         tmp16 = tmp15.to(tl.float32)
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]         tmp17 = tmp16.to(tl.float32)
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]         tmp18 = tl.full([1, 1], 0.000244140625, tl.float32)
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]         tmp19 = tmp9 * tmp18
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]         tmp20 = tl.full([1, 1], 1e-05, tl.float32)
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]         tmp21 = tmp19 + tmp20
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]         tmp22 = libdevice.rsqrt(tmp21)
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]         tmp23 = tmp17 * tmp22
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]         tmp24 = tmp23.to(tl.float32)
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]         tmp25 = tmp24.to(tl.float32)
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]         tmp27 = tmp26.to(tl.float32)
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]         tmp28 = tmp25 * tmp27
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]         tmp29 = tmp28.to(tl.float32)
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]         tl.store(out_ptr3 + (r0_1 + 4096*x0), tmp30, r0_mask)
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]         tl.store(out_ptr4 + (r0_1 + 4096*x0), tmp29, r0_mask)
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] ''', device_str='cuda')
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] 
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] 
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] async_compile.wait(globals())
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] del async_compile
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] 
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] class Runner:
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]     def __init__(self, partitions):
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]         self.partitions = partitions
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] 
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]     def recursively_apply_fns(self, fns):
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]         new_callables = []
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]         for fn, c in zip(fns, self.partitions):
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]             new_callables.append(fn(c))
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]         self.partitions = new_callables
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] 
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]     def call(self, args):
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]         arg0_1, arg1_1, arg2_1, arg3_1, arg4_1 = args
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]         args.clear()
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]         assert_size_stride_grouped((arg0_1, arg1_1, arg2_1, arg3_1, arg4_1), ((4096, 4096), (4096, 4096), (4096, ), (4096, 4096), (4096, 4096)), ((4096, 1), (4096, 1), (1, ), (4096, 1), (4096, 1)), 'input')
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]         with torch.cuda._DeviceGuard(7):
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]             torch.cuda.set_device(7)
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]             arg0_1 = copy_if_misaligned(arg0_1)
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]             arg1_1 = copy_if_misaligned(arg1_1)
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]             arg2_1 = copy_if_misaligned(arg2_1)
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]             buf1 = empty_strided_cuda((4096, 4096), (4096, 1), torch.bfloat16)
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]             # Topologically Sorted Source Nodes: [v0, v1, v2, v3, v4, v8, v11, v14, v17, v20, v23, v24, to_9, v29, v30, v31, v32, v33], Original ATen: [aten._to_copy, aten.add, aten.mul, aten.sum, aten.rsqrt, aten.view, aten.copy_]
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]             raw_stream7 = get_raw_stream(7)
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]             triton_red_fused__to_copy_add_copy__mul_rsqrt_sum_view_0.run(arg0_1, arg1_1, arg2_1, buf1, arg3_1, arg4_1, 4096, 4096, stream=raw_stream7)
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]             del arg0_1
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]             del arg1_1
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]             del arg2_1
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]             del arg3_1
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]             del arg4_1
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]             del buf1
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]         return ()
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] 
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] runner = Runner(partitions=[])
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] call = runner.call
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] recursively_apply_fns = runner.recursively_apply_fns
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] 
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] 
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] def get_args():
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]     from torch._dynamo.testing import rand_strided
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]     _shared_storage_0 = rand_strided((1257578496,), (1,), device='cuda:7', dtype=torch.bfloat16)
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]     arg0_1 = torch.as_strided(_shared_storage_0, (4096, 4096), (4096, 1))
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]     arg1_1 = torch.as_strided(_shared_storage_0, (4096, 4096), (4096, 1))
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]     arg2_1 = torch.as_strided(_shared_storage_0, (4096, ), (1, ))
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]     arg3_1 = torch.as_strided(_shared_storage_0, (4096, 4096), (4096, 1))
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]     arg4_1 = torch.as_strided(_shared_storage_0, (4096, 4096), (4096, 1))
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]     return [arg0_1, arg1_1, arg2_1, arg3_1, arg4_1]
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] 
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] 
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] def benchmark_compiled_module(args, times=10, repeat=10):
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]     from torch._inductor.utils import print_performance
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]     fn = lambda: call(list(args))
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]     return print_performance(fn, times=times, repeat=repeat, device='cuda')
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] 
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] 
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] if __name__ == "__main__":
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]     from torch._inductor.wrapper_benchmark import compiled_module_main
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]     args = get_args()
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code]     compiled_module_main('None', lambda times, repeat: benchmark_compiled_module(args, times=times, repeat=repeat))
+[rank7]:V1210 20:27:15.612000 19192 torch/_inductor/graph.py:3166] [4/0] [__output_code] 
+[rank7]:V1210 20:27:15.614000 19192 torch/_inductor/graph.py:3177] [4/0] [__output_code] Output code written to: /tmp/torchinductor_ubuntu/mu/cmu4b5bggo5f52tno4yzait43n363sbs4hqjseq5wbt3cr2437wj.py
+[rank7]:I1210 20:27:15.887000 19192 torch/_inductor/graph.py:3137] [4/0] [__output_code] Output code written to: /tmp/torchinductor_ubuntu/mu/cmu4b5bggo5f52tno4yzait43n363sbs4hqjseq5wbt3cr2437wj.py
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] Output code: 
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] # AOT ID: ['4_inference']
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] from ctypes import c_void_p, c_long, c_int
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] import torch
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] import math
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] import random
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] import os
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] import tempfile
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] from math import inf, nan
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] from cmath import nanj
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] from torch._inductor.hooks import run_intermediate_hooks
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] from torch._inductor.utils import maybe_profile
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] from torch._inductor.codegen.memory_planning import _align as align
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] from torch import device, empty_strided
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] from torch._inductor.async_compile import AsyncCompile
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] from torch._inductor.select_algorithm import extern_kernels
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] from torch._C._dynamo.guards import copy_if_misaligned
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] import triton
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] import triton.language as tl
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] from torch._inductor.runtime.triton_heuristics import start_graph, end_graph
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] from torch._C import _cuda_getCurrentRawStream as get_raw_stream
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] 
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] aten = torch.ops.aten
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] inductor_ops = torch.ops.inductor
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] _quantized = torch.ops._quantized
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] assert_size_stride = torch._C._dynamo.guards.assert_size_stride
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] assert_size_stride_grouped = torch._C._dynamo.guards.assert_size_stride_grouped
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] assert_alignment = torch._C._dynamo.guards.assert_alignment
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] empty_strided_cpu = torch._C._dynamo.guards._empty_strided_cpu
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] empty_strided_cpu_pinned = torch._C._dynamo.guards._empty_strided_cpu_pinned
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] empty_strided_cuda = torch._C._dynamo.guards._empty_strided_cuda
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] empty_strided_xpu = torch._C._dynamo.guards._empty_strided_xpu
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] empty_strided_mtia = torch._C._dynamo.guards._empty_strided_mtia
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] reinterpret_tensor = torch._C._dynamo.guards._reinterpret_tensor
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] alloc_from_pool = torch.ops.inductor._alloc_from_pool
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] async_compile = AsyncCompile()
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] empty_strided_p2p = torch._C._distributed_c10d._SymmetricMemory.empty_strided_p2p
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] 
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] 
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] # kernel path: /tmp/torchinductor_ubuntu/gm/cgmoizqwie37byh5dc4rotdayg42ii4qkyhcsuk3i6iaxcsep65y.py
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] # Topologically Sorted Source Nodes: [v0, v1, v2, v3, v4, v5, v6], Original ATen: [aten._to_copy, aten.silu, aten.mul, aten.copy_]
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] # Source node to ATen node mapping:
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] #   v0 => convert_element_type
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] #   v1 => add, div, exp, neg
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] #   v2 => convert_element_type_1
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] #   v3 => convert_element_type_2
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] #   v4 => convert_element_type_3
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] #   v5 => mul
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] #   v6 => convert_element_type_4
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] # Graph fragment:
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] #   %arg0_1 : Tensor "bf16[4096, 14336][14336, 1]cuda:7" = PlaceHolder[target=arg0_1]
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] #   %arg1_1 : Tensor "bf16[4096, 14336][14336, 1]cuda:7" = PlaceHolder[target=arg1_1]
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] #   %convert_element_type_4 : Tensor "bf16[4096, 14336][14336, 1]cuda:7" = PlaceHolder[target=convert_element_type_4]
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] #   %copy_ : Tensor "bf16[4096, 14336][14336, 1]cuda:7" = PlaceHolder[target=copy_]
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] #   %convert_element_type : Tensor "f32[4096, 14336][14336, 1]cuda:7"[num_users=2] = call_function[target=torch.ops.prims.convert_element_type.default](args = (%arg0_1, torch.float32), kwargs = {})
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] #   %neg : Tensor "f32[4096, 14336][14336, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.aten.neg.default](args = (%convert_element_type,), kwargs = {})
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] #   %exp : Tensor "f32[4096, 14336][14336, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.aten.exp.default](args = (%neg,), kwargs = {})
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] #   %add : Tensor "f32[4096, 14336][14336, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.aten.add.Tensor](args = (%exp, 1), kwargs = {})
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] #   %div : Tensor "f32[4096, 14336][14336, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.aten.div.Tensor](args = (%convert_element_type, %add), kwargs = {})
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] #   %convert_element_type_1 : Tensor "bf16[4096, 14336][14336, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.prims.convert_element_type.default](args = (%div, torch.bfloat16), kwargs = {})
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] #   %convert_element_type_2 : Tensor "f32[4096, 14336][14336, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.prims.convert_element_type.default](args = (%convert_element_type_1, torch.float32), kwargs = {})
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] #   %convert_element_type_3 : Tensor "f32[4096, 14336][14336, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.prims.convert_element_type.default](args = (%arg1_1, torch.float32), kwargs = {})
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] #   %mul : Tensor "f32[4096, 14336][14336, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.aten.mul.Tensor](args = (%convert_element_type_2, %convert_element_type_3), kwargs = {})
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] #   %convert_element_type_4 : Tensor "bf16[4096, 14336][14336, 1]cuda:7"[num_users=1] = call_function[target=torch.ops.prims.convert_element_type.default](args = (%mul, torch.bfloat16), kwargs = {})
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] #   %copy_ : Tensor "bf16[4096, 14336][14336, 1]cuda:7"[num_users=0] = call_function[target=torch.ops.aten.copy_.default](args = (%arg2_1, %convert_element_type_4), kwargs = {})
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] #   return %convert_element_type_4,%buf1
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] triton_poi_fused__to_copy_copy__mul_silu_0 = async_compile.triton('triton_poi_fused__to_copy_copy__mul_silu_0', '''
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] import triton
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] import triton.language as tl
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] 
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] from torch._inductor.runtime import triton_helpers, triton_heuristics
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] from torch._inductor.runtime.triton_helpers import libdevice, math as tl_math
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] from torch._inductor.runtime.hints import AutotuneHint, ReductionHint, TileHint, DeviceProperties
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] triton_helpers.set_driver_to_gpu()
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] 
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] @triton_heuristics.pointwise(
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code]     size_hints={'x': 67108864}, 
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code]     filename=__file__,
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code]     triton_meta={'signature': {'in_ptr0': '*bf16', 'in_ptr1': '*bf16', 'out_ptr1': '*bf16', 'xnumel': 'i32', 'XBLOCK': 'constexpr'}, 'device': DeviceProperties(type='cuda', index=7, multi_processor_count=132, cc=90, major=9, regs_per_multiprocessor=65536, max_threads_per_multi_processor=2048, max_threads_per_block=1024, warp_size=32), 'constants': {}, 'native_matmul': False, 'enable_fp_fusion': True, 'launch_pdl': False, 'disable_ftz': False, 'configs': [{(0,): [['tt.divisibility', 16]], (1,): [['tt.divisibility', 16]], (2,): [['tt.divisibility', 16]], (3,): [['tt.divisibility', 16]]}]},
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code]     inductor_meta={'grid_type': 'Grid1D', 'kernel_name': 'triton_poi_fused__to_copy_copy__mul_silu_0', 'mutated_arg_names': ['out_ptr1'], 'optimize_mem': True, 'no_x_dim': False, 'atomic_add_found': False, 'num_load': 2, 'num_store': 1, 'num_reduction': 0, 'autotune_hints': (), 'tiling_scores': {'x': 469762048}, 'backend_hash': 'DDD8EFE4F91E6DBDE6C3FDBDD048DC9B299CBBBB88FA9443D937C547C0B89F50', 'assert_indirect_indexing': True, 'autotune_local_cache': True, 'autotune_pointwise': True, 'autotune_remote_cache': None, 'force_disable_caches': False, 'dynamic_scale_rblock': True, 'incremental_autotune': False, 'max_autotune': False, 'max_autotune_pointwise': False, 'min_split_scan_rblock': 256, 'spill_threshold': 16, 'store_cubin': False, 'deterministic': False, 'batch_invariant': False, 'force_filter_reduction_configs': False, 'mix_order_reduction_allow_multi_stages': True, 'dynamic_disable_pipelining': True, 'are_deterministic_algorithms_enabled': False},
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code]     min_elem_per_thread=0
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] )
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] @triton.jit
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] def triton_poi_fused__to_copy_copy__mul_silu_0(in_ptr0, in_ptr1, out_ptr1, xnumel, XBLOCK : tl.constexpr):
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code]     xnumel = 58720256
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code]     xoffset = tl.program_id(0) * XBLOCK
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code]     xindex = xoffset + tl.arange(0, XBLOCK)[:]
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code]     xmask = tl.full([XBLOCK], True, tl.int1)[:]
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code]     x0 = xindex
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code]     tmp0 = tl.load(in_ptr0 + (x0), None).to(tl.float32)
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code]     tmp9 = tl.load(in_ptr1 + (x0), None).to(tl.float32)
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code]     tmp1 = tmp0.to(tl.float32)
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code]     tmp2 = -tmp1
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code]     tmp3 = libdevice.exp(tmp2)
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code]     tmp4 = tl.full([1], 1.0, tl.float32)
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code]     tmp5 = tmp3 + tmp4
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code]     tmp6 = (tmp1 / tmp5)
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code]     tmp7 = tmp6.to(tl.float32)
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code]     tmp8 = tmp7.to(tl.float32)
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code]     tmp10 = tmp9.to(tl.float32)
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code]     tmp11 = tmp8 * tmp10
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code]     tmp12 = tmp11.to(tl.float32)
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code]     tl.store(out_ptr1 + (x0), tmp12, None)
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] ''', device_str='cuda')
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] 
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] 
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] async_compile.wait(globals())
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] del async_compile
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] 
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] class Runner:
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code]     def __init__(self, partitions):
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code]         self.partitions = partitions
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] 
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code]     def recursively_apply_fns(self, fns):
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code]         new_callables = []
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code]         for fn, c in zip(fns, self.partitions):
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code]             new_callables.append(fn(c))
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code]         self.partitions = new_callables
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] 
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code]     def call(self, args):
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code]         arg0_1, arg1_1, arg2_1 = args
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code]         args.clear()
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code]         assert_size_stride_grouped((arg0_1, arg1_1, arg2_1), ((4096, 14336), (4096, 14336), (4096, 14336)), ((14336, 1), (14336, 1), (14336, 1)), 'input')
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code]         with torch.cuda._DeviceGuard(7):
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code]             torch.cuda.set_device(7)
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code]             arg0_1 = copy_if_misaligned(arg0_1)
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code]             arg1_1 = copy_if_misaligned(arg1_1)
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code]             # Topologically Sorted Source Nodes: [v0, v1, v2, v3, v4, v5, v6], Original ATen: [aten._to_copy, aten.silu, aten.mul, aten.copy_]
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code]             raw_stream7 = get_raw_stream(7)
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code]             triton_poi_fused__to_copy_copy__mul_silu_0.run(arg0_1, arg1_1, arg2_1, 58720256, stream=raw_stream7)
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code]             del arg0_1
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code]             del arg1_1
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code]             del arg2_1
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code]         return ()
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] 
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] runner = Runner(partitions=[])
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] call = runner.call
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] recursively_apply_fns = runner.recursively_apply_fns
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] 
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] 
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] def get_args():
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code]     from torch._dynamo.testing import rand_strided
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code]     _shared_storage_0 = rand_strided((1257578496,), (1,), device='cuda:7', dtype=torch.bfloat16)
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code]     arg0_1 = torch.as_strided(_shared_storage_0, (4096, 14336), (14336, 1))
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code]     arg1_1 = torch.as_strided(_shared_storage_0, (4096, 14336), (14336, 1))
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code]     arg2_1 = torch.as_strided(_shared_storage_0, (4096, 14336), (14336, 1))
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code]     return [arg0_1, arg1_1, arg2_1]
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] 
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] 
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] def benchmark_compiled_module(args, times=10, repeat=10):
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code]     from torch._inductor.utils import print_performance
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code]     fn = lambda: call(list(args))
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code]     return print_performance(fn, times=times, repeat=repeat, device='cuda')
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] 
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] 
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] if __name__ == "__main__":
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code]     from torch._inductor.wrapper_benchmark import compiled_module_main
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code]     args = get_args()
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code]     compiled_module_main('None', lambda times, repeat: benchmark_compiled_module(args, times=times, repeat=repeat))
+[rank7]:V1210 20:27:16.128000 19192 torch/_inductor/graph.py:3166] [5/0] [__output_code] 
+[rank7]:V1210 20:27:16.129000 19192 torch/_inductor/graph.py:3177] [5/0] [__output_code] Output code written to: /tmp/torchinductor_ubuntu/tk/ctklmxjo7utp5u65mjx5fcfz4x3ib5w56c2gjlmarlke4jpdo4ap.py
+[rank7]:I1210 20:27:16.307000 19192 torch/_inductor/graph.py:3137] [5/0] [__output_code] Output code written to: /tmp/torchinductor_ubuntu/tk/ctklmxjo7utp5u65mjx5fcfz4x3ib5w56c2gjlmarlke4jpdo4ap.py

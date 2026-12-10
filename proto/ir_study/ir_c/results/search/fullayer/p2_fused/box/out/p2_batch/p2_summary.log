@@ -1,0 +1,40 @@
+bf16 reference vs fp32 reference (batch logs): ['2.116e-02', '4.481e-03']
+
+| plan | S1 unfused | S1 fused | S1 saving | H100 unfused (p10-p90) | H100 fused (p10-p90) | H100 saving | realization | err graph unfused / fused | spin err | fused - unfused | arena GiB unfused / fused |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| C4_2x4_search_1 | 5.201 | 4.810 | 0.390 | 6.236 (6.114-6.759) | 5.388 (5.253-5.413) | 0.848 | 2.17 | 1.682e-02 / 1.682e-02 | False / False | 8.380e-04 | 2.317 / 1.594 |
+| C4_2x4_ulysses_sp | 5.379 | 4.992 | 0.387 | 6.433 (6.313-6.935) | 5.761 (5.569-5.792) | 0.671 | 1.73 | 1.682e-02 / 1.682e-02 | False / False | 8.380e-04 | 2.342 / 1.620 |
+| C4_2x4_tpsp_sp | 6.653 | 6.167 | 0.486 | 7.769 (7.763-7.954) | 6.811 (6.798-7.346) | 0.958 | 1.97 | 1.703e-02 / 1.703e-02 | False / False | 8.713e-04 | 2.428 / 1.706 |
+| C4_2x4_static_spmd_default | 6.354 | 5.936 | 0.418 | 7.502 (7.479-7.512) | 6.622 (6.577-6.651) | 0.880 | 2.10 | 1.683e-02 / 1.683e-02 | False / False | 9.963e-04 | 2.235 / 1.512 |
+| C6_2x4_search_1 | 18.491 | 17.122 | 1.369 | 22.560 (21.691-22.938) | 19.302 (18.851-20.806) | 3.258 | 2.38 | 4.155e-03 / 4.155e-03 | False / False | 1.277e-03 | 4.926 / 3.252 |
+| C6_2x4_tpsp_sp | 20.184 | 18.934 | 1.250 | 23.453 (22.980-24.095) | 20.065 (19.626-21.660) | 3.388 | 2.71 | 4.120e-03 / 4.120e-03 | False / False | 1.282e-03 | 5.323 / 3.649 |
+| C6_2x4_cm_asynctp | 21.846 | 20.578 | 1.268 | 23.756 (23.428-24.472) | 20.498 (20.194-21.711) | 3.257 | 2.57 | 4.279e-03 / 4.278e-03 | False / False | 1.842e-03 | 5.990 / 4.315 |
+| C6_2x4_static_spmd_default | 21.071 | 20.003 | 1.068 | 24.131 (24.037-24.575) | 21.364 (20.997-21.648) | 2.767 | 2.59 | 4.156e-03 / 4.156e-03 | False / False | 1.363e-03 | 5.127 / 3.371 |
+
+fused compile (Dynamo counters): plan | fused nodes per rank | graph breaks | unique graphs per rank | warm s (max rank) | fused launches / layout write-backs (rank 0 iteration)
+  C4_2x4_search_1 | [5, 5, 5, 5, 5, 5, 5, 5] | 0 | [5, 5, 5, 5, 5, 5, 5, 5] | 3.8 | 5 / None
+  C4_2x4_ulysses_sp | [5, 5, 5, 5, 5, 5, 5, 5] | 0 | [5, 5, 5, 5, 5, 5, 5, 5] | 2.5 | 5 / None
+  C4_2x4_tpsp_sp | [5, 5, 5, 5, 5, 5, 5, 5] | 0 | [5, 5, 5, 5, 5, 5, 5, 5] | 3.5 | 5 / None
+  C4_2x4_static_spmd_default | [5, 5, 5, 5, 5, 5, 5, 5] | 0 | [5, 5, 5, 5, 5, 5, 5, 5] | 4.2 | 5 / None
+  C6_2x4_search_1 | [8, 8, 8, 8, 8, 8, 8, 8] | 0 | [8, 8, 8, 8, 8, 8, 8, 8] | 2.7 | 8 / None
+  C6_2x4_tpsp_sp | [8, 8, 8, 8, 8, 8, 8, 8] | 0 | [8, 8, 8, 8, 8, 8, 8, 8] | 2.8 | 8 / None
+  C6_2x4_cm_asynctp | [8, 8, 8, 8, 8, 8, 8, 8] | 0 | [8, 8, 8, 8, 8, 8, 8, 8] | 2.8 | 8 / None
+  C6_2x4_static_spmd_default | [8, 8, 8, 8, 8, 8, 8, 8] | 0 | [8, 8, 8, 8, 8, 8, 8, 8] | 3.0 | 8 / None
+
+per case and arm, every plan against the case's search_1 (median gap other - #1, its p10-p90 interval against #1's: overlap or not)
+  C4 unfused: #1 6.236 (6.114-6.759)
+    C4_2x4_ulysses_sp: 6.433 (6.313-6.935); gap +0.196 ms (+3.1%); intervals overlap
+    C4_2x4_static_spmd_default: 7.502 (7.479-7.512); gap +1.266 ms (+20.3%); intervals disjoint
+    C4_2x4_tpsp_sp: 7.769 (7.763-7.954); gap +1.532 ms (+24.6%); intervals disjoint
+  C4 fused: #1 5.388 (5.253-5.413)
+    C4_2x4_ulysses_sp: 5.761 (5.569-5.792); gap +0.373 ms (+6.9%); intervals disjoint
+    C4_2x4_static_spmd_default: 6.622 (6.577-6.651); gap +1.234 ms (+22.9%); intervals disjoint
+    C4_2x4_tpsp_sp: 6.811 (6.798-7.346); gap +1.422 ms (+26.4%); intervals disjoint
+  C6 unfused: #1 22.560 (21.691-22.938)
+    C6_2x4_tpsp_sp: 23.453 (22.980-24.095); gap +0.893 ms (+4.0%); intervals disjoint
+    C6_2x4_cm_asynctp: 23.756 (23.428-24.472); gap +1.195 ms (+5.3%); intervals disjoint
+    C6_2x4_static_spmd_default: 24.131 (24.037-24.575); gap +1.571 ms (+7.0%); intervals disjoint
+  C6 fused: #1 19.302 (18.851-20.806)
+    C6_2x4_tpsp_sp: 20.065 (19.626-21.660); gap +0.763 ms (+4.0%); intervals overlap
+    C6_2x4_cm_asynctp: 20.498 (20.194-21.711); gap +1.196 ms (+6.2%); intervals overlap
+    C6_2x4_static_spmd_default: 21.364 (20.997-21.648); gap +2.062 ms (+10.7%); intervals disjoint

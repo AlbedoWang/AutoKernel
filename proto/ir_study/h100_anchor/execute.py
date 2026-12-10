@@ -15,6 +15,13 @@ What runs (per device, mirroring S1's timeline, common/cost.py):
            runtime's dispatch): the batched call (lib._attention_batched, unread statistic omitted) when the block cuts
            neither sequence axis, else the regional leaf (lib._attention_region: a library call per causal piece, LSE
            merges) into an fp32 state
+  fused    a compute node of several tasks (S1's launch-group of one "group:" kernel: contraction-free ops, distinct, no
+           partial output; checked when the executor is made) runs as ONE PyTorch Inductor-compiled function
+           (h100_anchor/fused_group.py: the members' expressions resolved when built, mode "default" without inner CUDA
+           graphs, cached by structure and layout): its external inputs read as for a single task, its external outputs
+           written into their arena views by the function; a piece only members read (and no plan output meets) is a
+           local of the function and has no arena tile.  Compiled and run twice per node (warm_fused) before the first
+           iteration, on every rank before the barrier that precedes it
   moves    S1's realization per group: "ce" = receiver-issued copies from the peer's symmetric buffer on its copy stream:
            a box contiguous on both sides one copy_ (cudaMemcpyAsync, as runtime/serial_exec's CE fetch), a strided box one
            cuMemcpy2DAsync per regular 2-D block (still the copy engine; copy_ of a strided view would run an SM kernel);
@@ -27,7 +34,8 @@ Buffers: per (device, tensor) value tiles: dense, storage order with composite a
 group of overlapping boxes the device holds or reads; along an axis cut into several intervals the intervals are ordered so
 that the most timed accesses are one run, each in increasing order.  An access still several runs goes through a dense
 temporary (layout copies, counted).  A partial piece: a dense buffer of its own.  All in one symmetric arena per device
-(the same size on every rank, shared by the plans of a run).
+(the same size on every rank, shared by the plans of a run; arena_plan_GiB: the plan's own size, without the
+group-internal pieces of its fused nodes).
 Iteration: fork the copy stream, every node, join, zero the own flag words, runtime/symm.KernBarrier (no device overwrites
 a buffer a peer still reads in the previous replay); the empty iteration (join + reset + barrier) is timed on its own.
 Timing: runtime/harness.time_graph (CUDA graph, 3 warm replays, trials of n back-to-back replays, slowest rank).
@@ -35,6 +43,8 @@ Case and mesh: every plan JSON's top-level `case` and `mesh` (written by h100_an
 the run scripts' --case / --mesh names): one case and mesh for all the plans of a run, the mesh equal to each Plan's;
 a plan JSON without them (written before the full-layer gate) stops the run.  The sub-layer cases C2 / C5 are frozen
 (CLAUDE.md, Hard Scope Gate): run only with --legacy-sublayer-override.
+A plan JSON pair of one program (plans.py records with one `name`, `fused` false / true, e.g. twostage/export_plans.py)
+in one run: the second's row has the relative difference of the two plans' outputs (graph replay; rank 0).
 usage: torchrun --nproc_per_node=8 -m proto.ir_study.h100_anchor.execute OUT.jsonl PLAN.json [...] [--replays N]
        [--trials T] [--profile] [--no-check] [--legacy-sublayer-override]   (unset LD_LIBRARY_PATH; AK_MACHINE=h100x8;
        PYTHONHASHSEED=0)"""
@@ -58,6 +68,7 @@ from proto.ir_study.common.builders import cov_boxes, coverage, covers, intersec
     project, union_box, union_cov
 from proto.ir_study.common.cases import leaves
 from proto.ir_study.common.plan import Compute, Merge, Move
+from proto.ir_study.common.signature import CONTRACTING
 
 ALIGN = 256
 
@@ -229,7 +240,8 @@ def _order_atoms(n, accesses):
 class Layout:
     """every device's value tiles and partial buffers (the same on every rank), with their arena offsets"""
 
-    def __init__(self, case, plan, rp, dtypes):
+    def __init__(self, case, plan, rp, dtypes, internal=frozenset()):
+        """internal: ids of the group-internal pieces of fused nodes (Executor.fused_groups), given no tile"""
         self.g, g = case.g, case.g
         acc = defaultdict(list)            # (dev, tensor) -> [(box, timed)]
         for t, places in plan.inputs.items():
@@ -237,10 +249,10 @@ class Layout:
                 acc[(dev, rp.resident.get(t, t))].append((make_box(g, dict(box.ranges)), False))
         for i in range(len(plan.tasks)):
             for p, box in rp.reads[i]:
-                if p.cov is None:
+                if p.cov is None and id(p) not in internal:
                     acc[(p.dev, p.tensor)].append((box, True))
             for p in rp.writes[i]:
-                if p.cov is None:
+                if p.cov is None and id(p) not in internal:
                     acc[(p.dev, p.tensor)].append((p.box, True))
         for t, places in plan.outputs.items():
             for dev, box in places:
@@ -428,7 +440,9 @@ class Executor:
         g = self.g
         self.rp = Replay(case, plan)
         self.dtypes = {t: TORCH_DT[g.tensors[t].dtype] for t in g.tensors}
-        self.L = Layout(case, plan, self.rp, self.dtypes)
+        self.fused, internal = self.fused_groups()
+        self.fused_fn = {}                  # node -> its compiled callable (fused_group.build_fused_callable)
+        self.L = Layout(case, plan, self.rp, self.dtypes, internal)
         self.stats = Counter()
         self.ce_log = []                    # per CE op of the counted iteration: (node, task, src, row bytes, rows)
         self._node = None
@@ -453,6 +467,60 @@ class Executor:
         # every member set of the plan's NCCL collectives: its group, made here on every rank in one sorted order
         self.groups = sorted({tuple(sorted(gr["members"])) for gr in s1["groups"] if gr["chosen"].startswith("nccl:")})
         self.pgs = {key: _process_group(key, world) for key in self.groups}
+
+    def fused_groups(self):
+        """S1's compute nodes of several tasks: {node: (members in replay order, external input keys [(tensor, need
+        box)], external output keys [(tensor, box)], per member dict(reads, writes, classes))} and the ids of the
+        group-internal pieces (values pieces every reader of which is a member of their maker's node and that no plan
+        output meets).  Every member: a Compute of a contraction-free op, distinct ops, values outputs (S1's legality
+        of a launch-group, _Run.kernels; a partial output would need an accumulator outside the group)"""
+        g, plan, rp = self.g, self.plan, self.rp
+        readers = defaultdict(set)
+        for i in range(len(plan.tasks)):
+            for p, _ in rp.reads[i]:
+                readers[id(p)].add(i)
+        outs = defaultdict(list)
+        for t, places in plan.outputs.items():
+            for dev, box in places:
+                outs[(dev, t)].append(make_box(g, dict(box.ranges)))
+        fused, internal = {}, set()
+        for k, nd in enumerate(self.s1["nodes"]):
+            if nd["kind"] != "compute" or len(nd["tasks"]) < 2:
+                continue
+            members = sorted(nd["tasks"], key=lambda i: (plan.tasks[i].step, i))
+            mset = set(members)
+            for i in members:
+                c = plan.tasks[i]
+                if not isinstance(c, Compute) or g.op_by_name(c.op).kind in CONTRACTING:
+                    raise NotImplementedError(f"node {nd['name']}: task {i} is not a contraction-free compute")
+                if any(p.cov is not None for p in rp.writes[i]):
+                    raise NotImplementedError(f"node {nd['name']}: task {i} writes a partial")
+            if len({plan.tasks[i].op for i in members}) != len(members):
+                raise NotImplementedError(f"node {nd['name']}: several blocks of one op")
+            for i in members:
+                for p in rp.writes[i]:
+                    if readers[id(p)] <= mset and not any(intersect(g, p.box, b) is not None
+                                                          for b in outs[(p.dev, p.tensor)]):
+                        internal.add(id(p))
+            ext_in, ext_out, meta = [], [], []
+            for i in members:
+                c = plan.tasks[i]
+                op = g.op_by_name(c.op)
+                reads = {}
+                for t in dict.fromkeys(op.inputs):
+                    reads[t] = need = project(g, op, c.region, t)
+                    pieces = [p for p, _ in rp.reads[i] if p.tensor == t]
+                    inner = [p for p in pieces if p.maker in mset]
+                    if inner and len(inner) != len(pieces):
+                        raise NotImplementedError(f"node {nd['name']}: task {i} reads {t} partly from the group")
+                    if not inner and (t, need) not in ext_in:
+                        ext_in.append((t, need))
+                writes = dict(zip(op.outputs, rp.writes[i]))
+                ext_out += [(p.tensor, p.box) for p in writes.values() if id(p) not in internal]
+                meta.append(dict(reads=reads, writes={o: p.box for o, p in writes.items()},
+                                 classes={o: p.tensor for o, p in writes.items()}))
+            fused[k] = (members, ext_in, ext_out, meta)
+        return fused, internal
 
     # ---- buffers
     def bind(self, arena, peer_arena, symm):
@@ -635,7 +703,9 @@ class Executor:
     def run_node(self, k):
         nd = self.s1["nodes"][k]
         self._node = k
-        if nd["kind"] == "compute":
+        if nd["kind"] == "compute" and k in self.fused:
+            self.fused_compute(k)
+        elif nd["kind"] == "compute":
             for i in nd["tasks"]:
                 self.compute(i)
         elif nd["kind"] == "merge":
@@ -662,6 +732,48 @@ class Executor:
             raise ValueError(nd["kind"])
 
     # ---- tasks
+    def fused_compute(self, k):
+        """fused node k: its external inputs read (views, or dense temporaries by layout copies), its external outputs
+        as their arena views (a tile run that is no single view: a dense temporary written back, counted), one call of
+        the node's compiled function (built at the first call, from the layouts of these tensors)"""
+        from proto.ir_study.h100_anchor.fused_group import build_fused_callable
+        dev = self.rank
+        members, ext_in, ext_out, meta = self.fused[k]
+        ins = [self.read(self.L.tile(dev, t, box), dev, box) for t, box in ext_in]
+        outs, after = [], []
+        for t, box in ext_out:
+            tl = self.L.tile(dev, t, box)
+            v = self.view(tl, dev, box)
+            if v is None:
+                v = torch.empty([sum(n for _, _, n in m) for m in self.maps(tl, box)], dtype=tl.dtype, device="cuda")
+                after.append((tl, box, v))
+            outs.append(v)
+        fn = self.fused_fn.get(k)
+        if fn is None:
+            layouts = tuple(tuple((tuple(x.stride()), x.data_ptr() % 16 == 0) for x in xs) for xs in (ins, outs))
+            fn, fp = build_fused_callable(self.g, [self.plan.tasks[i] for i in members], ext_in, ext_out, meta, layouts)
+            for x, (t, shape, dt) in zip(ins + outs, fp.ext_in_specs + fp.ext_out_specs):
+                if tuple(x.shape) != tuple(shape) or str(x.dtype) != dt:
+                    raise ValueError(f"node {k}: {t} is {tuple(x.shape)} {x.dtype}, the function's {shape} {dt}")
+            self.fused_fn[k] = fn
+        fn(ins, outs)
+        self.stats["fused_launches"] += 1
+        for tl, box, v in after:
+            self.write(tl, box, v)
+            self.stats["fused_output_layout_writes"] += 1
+
+    def warm_fused(self):
+        """compile this rank's fused nodes and run each twice, outside any capture, on the arena (every iteration
+        writes the values a node reads before it reads them): (seconds, number of local fused nodes)"""
+        t0, n = time.time(), 0
+        for _, k in self.order:
+            if k in self.fused:
+                n += 1
+                for _ in range(2):
+                    self.fused_compute(k)
+        torch.cuda.synchronize()
+        return time.time() - t0, n
+
     def impl(self, op, region):
         """the library implementation of attention op's block over region: the one S1 priced it with
         (common/cost.Blocks.leaf_impl for a block priced as one leaf), else the runtime's dispatch default"""
@@ -1072,6 +1184,7 @@ def main():
     if Mesh(mesh).world != world:
         raise SystemExit(f"mesh {mesh} has {Mesh(mesh).world} devices; WORLD_SIZE is {world}")
     exs = [Executor(cs, plan, s1, blocks, rank, world) for _, plan, s1, _ in loaded]
+    from torch._dynamo.utils import counters
     size = max(max(ex.L.size.values()) for ex in exs)
     symm = Symm()
     arena, peer_arena = symm.tensor((size,), torch.uint8)
@@ -1093,15 +1206,24 @@ def main():
         print(f"reference {time.time() - t0:.1f} s; bf16 reference vs fp32 reference: {rel_error(ref16, ref):.3e}",
               flush=True)
     dist.barrier()
+    assembled = {}                          # rank 0: (name, fused) -> the plan's output (the last check)
     for (path, plan, s1, rec), ex in zip(loaded, exs):
         t0 = time.time()
         ex.build(symm)
         arena.zero_()
         ex.place_inputs(values)
+        torch.cuda.reset_peak_memory_stats()
+        warm_s, nfused = ex.warm_fused()
         torch.cuda.synchronize()
+        compiled = [None] * world
+        dist.all_gather_object(compiled, dict(fused_nodes=nfused, warm_s=warm_s,
+                                              graph_breaks=sum(counters["graph_break"].values()),
+                                              unique_graphs=counters["stats"]["unique_graphs"]))
         dist.barrier()
-        row = dict(label=rec["label"], name=rec["name"], plan=os.path.basename(path), s1_ms=s1["makespan"] * 1e3,
-                   arena_GiB=size / 2**30, flag_words=ex.nflags, nodes_here=len(ex.order), build_s=time.time() - t0)
+        row = dict(label=rec["label"], name=rec["name"], plan=os.path.basename(path), fused=bool(rec.get("fused")),
+                   s1_ms=s1["makespan"] * 1e3, arena_GiB=size / 2**30,
+                   arena_plan_GiB=max(ex.L.size.values()) / 2**30, flag_words=ex.nflags, nodes_here=len(ex.order),
+                   build_s=time.time() - t0, fused_compile_per_rank=compiled)
         ex.stats.clear()
         ex.ce_log.clear()
         ex.iteration()
@@ -1128,6 +1250,7 @@ def main():
                         (lo, hi), = ivs(cs.g, box, a)
                         idx.append(slice(lo, hi))
                     full[tuple(idx)] = x.reshape(full[tuple(idx)].shape)
+            assembled[(rec["name"], bool(rec.get("fused")))] = full
             return rel_error(full, ref)
         if not args.no_check:
             row["rel_err_eager"] = check()
@@ -1136,6 +1259,12 @@ def main():
         torch.cuda.synchronize()
         if not args.no_check:
             row["rel_err_graph"] = check()
+            other = assembled.get((rec["name"], not rec.get("fused"))) if rank == 0 else None
+            if other is not None:
+                mine = assembled[(rec["name"], bool(rec.get("fused")))]
+                row["rel_diff_vs_pair"] = rel_error(mine, other)
+                row["max_abs_diff_vs_pair"] = float((mine - other).abs().max())
+                row["max_abs_output"] = float(other.abs().max())
         if args.profile:
             # inside the profiler range: 2 eager iterations with an NVTX range per S1 node (kernels per node), then 5
             # graph replays (the timeline); each separated by a barrier
@@ -1162,6 +1291,7 @@ def main():
             row["empty"] = harness.time_graph(_Timed(ge, 10.0), n_replays=args.replays, trials=args.trials, warm=3)
             del ge
         row["err"] = bool(err or ex.symm.check_err())
+        row["max_allocated_GiB_rank0"] = torch.cuda.max_memory_allocated() / 2**30
         if rank == 0:
             print(json.dumps({k: v for k, v in row.items() if k != "samples_ms"}), flush=True)
             with open(args.out, "a") as f:
