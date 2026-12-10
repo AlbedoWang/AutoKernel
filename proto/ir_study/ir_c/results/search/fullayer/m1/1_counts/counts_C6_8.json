@@ -1,0 +1,30 @@
+{
+ "case": "C6",
+ "mesh": "8",
+ "counts": {
+  "small": {
+   "head": 62104,
+   "default": 62104,
+   "all": 62104,
+   "multi": 0,
+   "dropped": 0,
+   "canon_kept": 0,
+   "entry_equal": 0,
+   "equal_ops": 93,
+   "ops": 93,
+   "seconds": 1.0076024532318115
+  },
+  "full": {
+   "head": 62433,
+   "default": 62433,
+   "all": 62433,
+   "multi": 0,
+   "dropped": 0,
+   "canon_kept": 0,
+   "entry_equal": 0,
+   "equal_ops": 93,
+   "ops": 93,
+   "seconds": 1.0368597507476807
+  }
+ }
+}

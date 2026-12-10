@@ -1,0 +1,8290 @@
+{
+ "case": "C6",
+ "size": "small",
+ "mesh": "2x4",
+ "base": "tpsp|sp",
+ "rows": [
+  {
+   "op": "elementwise0",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise0",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ],
+    [
+     "e",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise0",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise0",
+   "digits": [
+    [
+     "e",
+     4,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise0",
+   "digits": [
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise0",
+   "digits": [
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise1",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise1",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ],
+    [
+     "e",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise1",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise1",
+   "digits": [
+    [
+     "e",
+     4,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise1",
+   "digits": [
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise1",
+   "digits": [
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "rowwise2",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "rowwise2",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ],
+    [
+     "e",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "rowwise2",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "rowwise2",
+   "digits": [
+    [
+     "e",
+     4,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "rowwise2",
+   "digits": [
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "rowwise2",
+   "digits": [
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise3",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise4",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise5",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise6",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise6",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ],
+    [
+     "e",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise6",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise6",
+   "digits": [
+    [
+     "e",
+     4,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise6",
+   "digits": [
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise6",
+   "digits": [
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise7",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise7",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ],
+    [
+     "e",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise7",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise7",
+   "digits": [
+    [
+     "e",
+     4,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise7",
+   "digits": [
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise7",
+   "digits": [
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise8",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise8",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ],
+    [
+     "e",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise8",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise8",
+   "digits": [
+    [
+     "e",
+     4,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise8",
+   "digits": [
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise8",
+   "digits": [
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum9",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "einsum9",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ],
+    [
+     "e",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "einsum9",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ],
+    [
+     "q_a_proj_weight0",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "einsum9",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "einsum9",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "q_a_proj_weight0",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "einsum9",
+   "digits": [
+    [
+     "e",
+     4,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum9",
+   "digits": [
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum9",
+   "digits": [
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum9",
+   "digits": [
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ],
+    [
+     "q_a_proj_weight0",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum9",
+   "digits": [
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "q_a_proj_weight0",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum9",
+   "digits": [
+    [
+     "q_a_proj_weight0",
+     4,
+     "b"
+    ],
+    [
+     "q_a_proj_weight0",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum9",
+   "digits": [
+    [
+     "q_a_proj_weight0",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "q_a_proj_weight0",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum9",
+   "digits": [
+    [
+     "q_a_proj_weight0",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "q_a_proj_weight0",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum9",
+   "digits": [
+    [
+     "q_a_proj_weight0",
+     2,
+     "b"
+    ],
+    [
+     "q_a_proj_weight0",
+     2,
+     "a"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum9",
+   "digits": [
+    [
+     "q_a_proj_weight0",
+     2,
+     "b"
+    ],
+    [
+     "q_a_proj_weight0",
+     2,
+     "a"
+    ],
+    [
+     "e",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum23",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "einsum23",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ],
+    [
+     "e",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "einsum23",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ],
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "einsum23",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "einsum23",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "einsum23",
+   "digits": [
+    [
+     "e",
+     4,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum23",
+   "digits": [
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum23",
+   "digits": [
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum23",
+   "digits": [
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ],
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum23",
+   "digits": [
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum23",
+   "digits": [
+    [
+     "kv_a_layernorm_weight0",
+     4,
+     "b"
+    ],
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum23",
+   "digits": [
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum23",
+   "digits": [
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum23",
+   "digits": [
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "b"
+    ],
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "a"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum23",
+   "digits": [
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "b"
+    ],
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "a"
+    ],
+    [
+     "e",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum24",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "einsum24",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ],
+    [
+     "e",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "einsum24",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "einsum24",
+   "digits": [
+    [
+     "e",
+     4,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum24",
+   "digits": [
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum24",
+   "digits": [
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise10",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise10",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ],
+    [
+     "q_a_proj_weight0",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise10",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "q_a_proj_weight0",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise10",
+   "digits": [
+    [
+     "q_a_proj_weight0",
+     4,
+     "b"
+    ],
+    [
+     "q_a_proj_weight0",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise10",
+   "digits": [
+    [
+     "q_a_proj_weight0",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "q_a_proj_weight0",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise10",
+   "digits": [
+    [
+     "q_a_proj_weight0",
+     2,
+     "b"
+    ],
+    [
+     "q_a_proj_weight0",
+     2,
+     "a"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise11",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise11",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ],
+    [
+     "q_a_proj_weight0",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise11",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "q_a_proj_weight0",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise11",
+   "digits": [
+    [
+     "q_a_proj_weight0",
+     4,
+     "b"
+    ],
+    [
+     "q_a_proj_weight0",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise11",
+   "digits": [
+    [
+     "q_a_proj_weight0",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "q_a_proj_weight0",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise11",
+   "digits": [
+    [
+     "q_a_proj_weight0",
+     2,
+     "b"
+    ],
+    [
+     "q_a_proj_weight0",
+     2,
+     "a"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "rowwise12",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "rowwise12",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ],
+    [
+     "q_a_proj_weight0",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "rowwise12",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "q_a_proj_weight0",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "rowwise12",
+   "digits": [
+    [
+     "q_a_proj_weight0",
+     4,
+     "b"
+    ],
+    [
+     "q_a_proj_weight0",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "rowwise12",
+   "digits": [
+    [
+     "q_a_proj_weight0",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "q_a_proj_weight0",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "rowwise12",
+   "digits": [
+    [
+     "q_a_proj_weight0",
+     2,
+     "b"
+    ],
+    [
+     "q_a_proj_weight0",
+     2,
+     "a"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise13",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise14",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise15",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise16",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise16",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ],
+    [
+     "q_a_proj_weight0",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise16",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "q_a_proj_weight0",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise16",
+   "digits": [
+    [
+     "q_a_proj_weight0",
+     4,
+     "b"
+    ],
+    [
+     "q_a_proj_weight0",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise16",
+   "digits": [
+    [
+     "q_a_proj_weight0",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "q_a_proj_weight0",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise16",
+   "digits": [
+    [
+     "q_a_proj_weight0",
+     2,
+     "b"
+    ],
+    [
+     "q_a_proj_weight0",
+     2,
+     "a"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise17",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise17",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ],
+    [
+     "q_a_proj_weight0",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise17",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "q_a_proj_weight0",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise17",
+   "digits": [
+    [
+     "q_a_proj_weight0",
+     4,
+     "b"
+    ],
+    [
+     "q_a_proj_weight0",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise17",
+   "digits": [
+    [
+     "q_a_proj_weight0",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "q_a_proj_weight0",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise17",
+   "digits": [
+    [
+     "q_a_proj_weight0",
+     2,
+     "b"
+    ],
+    [
+     "q_a_proj_weight0",
+     2,
+     "a"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise18",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise18",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ],
+    [
+     "q_a_proj_weight0",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise18",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "q_a_proj_weight0",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise18",
+   "digits": [
+    [
+     "q_a_proj_weight0",
+     4,
+     "b"
+    ],
+    [
+     "q_a_proj_weight0",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise18",
+   "digits": [
+    [
+     "q_a_proj_weight0",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "q_a_proj_weight0",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise18",
+   "digits": [
+    [
+     "q_a_proj_weight0",
+     2,
+     "b"
+    ],
+    [
+     "q_a_proj_weight0",
+     2,
+     "a"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum19",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "einsum19",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ],
+    [
+     "q_a_proj_weight0",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "einsum19",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "einsum19",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "q_a_proj_weight0",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "einsum19",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "einsum19",
+   "digits": [
+    [
+     "q_a_proj_weight0",
+     4,
+     "b"
+    ],
+    [
+     "q_a_proj_weight0",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum19",
+   "digits": [
+    [
+     "q_a_proj_weight0",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "q_a_proj_weight0",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum19",
+   "digits": [
+    [
+     "q_a_proj_weight0",
+     2,
+     "b"
+    ],
+    [
+     "q_a_proj_weight0",
+     2,
+     "a"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum19",
+   "digits": [
+    [
+     "q_a_proj_weight0",
+     2,
+     "b"
+    ],
+    [
+     "q_a_proj_weight0",
+     2,
+     "a"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum19",
+   "digits": [
+    [
+     "q_a_proj_weight0",
+     2,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ],
+    [
+     "q_a_proj_weight0",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum19",
+   "digits": [
+    [
+     "q_b_proj_weight00",
+     4,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "einsum19",
+   "digits": [
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "einsum19",
+   "digits": [
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ],
+    [
+     "q_a_proj_weight0",
+     2,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "einsum19",
+   "digits": [
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "a"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "einsum19",
+   "digits": [
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "a"
+    ],
+    [
+     "q_a_proj_weight0",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise20",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise20",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise20",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise20",
+   "digits": [
+    [
+     "q_b_proj_weight00",
+     4,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise20",
+   "digits": [
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise20",
+   "digits": [
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "a"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise21",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise21",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise21",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise21",
+   "digits": [
+    [
+     "q_b_proj_weight00",
+     4,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise21",
+   "digits": [
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise21",
+   "digits": [
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "a"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise34",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise34",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise34",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise34",
+   "digits": [
+    [
+     "q_b_proj_weight00",
+     4,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise34",
+   "digits": [
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise34",
+   "digits": [
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "a"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise35",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise35",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise35",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise35",
+   "digits": [
+    [
+     "q_b_proj_weight00",
+     4,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise35",
+   "digits": [
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise35",
+   "digits": [
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "a"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise36",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise36",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise36",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise36",
+   "digits": [
+    [
+     "q_b_proj_weight00",
+     4,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise36",
+   "digits": [
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise36",
+   "digits": [
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "a"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise37",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise37",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise37",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise37",
+   "digits": [
+    [
+     "q_b_proj_weight00",
+     4,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise37",
+   "digits": [
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise37",
+   "digits": [
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "a"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise38",
+   "digits": [
+    [
+     "q_b_proj_weight00",
+     4,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise38",
+   "digits": [
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "a"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise38",
+   "digits": [
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise38",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise38",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise38",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise39",
+   "digits": [
+    [
+     "q_b_proj_weight00",
+     4,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise39",
+   "digits": [
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "a"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise39",
+   "digits": [
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise39",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise39",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise39",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise40",
+   "digits": [
+    [
+     "q_b_proj_weight00",
+     4,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise40",
+   "digits": [
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "a"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise40",
+   "digits": [
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise40",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise40",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise40",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise48",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise48",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise48",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise48",
+   "digits": [
+    [
+     "q_b_proj_weight00",
+     4,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise48",
+   "digits": [
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise48",
+   "digits": [
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "a"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise25",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise25",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ],
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise25",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise25",
+   "digits": [
+    [
+     "kv_a_layernorm_weight0",
+     4,
+     "b"
+    ],
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise25",
+   "digits": [
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise25",
+   "digits": [
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "b"
+    ],
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "a"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise26",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise26",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ],
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise26",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise26",
+   "digits": [
+    [
+     "kv_a_layernorm_weight0",
+     4,
+     "b"
+    ],
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise26",
+   "digits": [
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise26",
+   "digits": [
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "b"
+    ],
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "a"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "rowwise27",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "rowwise27",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ],
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "rowwise27",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "rowwise27",
+   "digits": [
+    [
+     "kv_a_layernorm_weight0",
+     4,
+     "b"
+    ],
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "rowwise27",
+   "digits": [
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "rowwise27",
+   "digits": [
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "b"
+    ],
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "a"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise28",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise29",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise30",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise31",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise31",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ],
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise31",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise31",
+   "digits": [
+    [
+     "kv_a_layernorm_weight0",
+     4,
+     "b"
+    ],
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise31",
+   "digits": [
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise31",
+   "digits": [
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "b"
+    ],
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "a"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise32",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise32",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ],
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise32",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise32",
+   "digits": [
+    [
+     "kv_a_layernorm_weight0",
+     4,
+     "b"
+    ],
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise32",
+   "digits": [
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise32",
+   "digits": [
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "b"
+    ],
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "a"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise33",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise33",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ],
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise33",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise33",
+   "digits": [
+    [
+     "kv_a_layernorm_weight0",
+     4,
+     "b"
+    ],
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise33",
+   "digits": [
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise33",
+   "digits": [
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "b"
+    ],
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "a"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum49",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "einsum49",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ],
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "einsum49",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "einsum49",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "einsum49",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "einsum49",
+   "digits": [
+    [
+     "kv_a_layernorm_weight0",
+     4,
+     "b"
+    ],
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum49",
+   "digits": [
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum49",
+   "digits": [
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "b"
+    ],
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "a"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum49",
+   "digits": [
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "b"
+    ],
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "a"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum49",
+   "digits": [
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ],
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum49",
+   "digits": [
+    [
+     "q_b_proj_weight00",
+     4,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "einsum49",
+   "digits": [
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "einsum49",
+   "digits": [
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ],
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "einsum49",
+   "digits": [
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "a"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "einsum49",
+   "digits": [
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "a"
+    ],
+    [
+     "kv_a_layernorm_weight0",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise50",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise50",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise50",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise50",
+   "digits": [
+    [
+     "q_b_proj_weight00",
+     4,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise50",
+   "digits": [
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise50",
+   "digits": [
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "a"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise51",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise51",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise51",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise51",
+   "digits": [
+    [
+     "q_b_proj_weight00",
+     4,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise51",
+   "digits": [
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise51",
+   "digits": [
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "a"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise41",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise42",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise43",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise44",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise45",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise46",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise47",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise52",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise52",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise52",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise52",
+   "digits": [
+    [
+     "q_b_proj_weight00",
+     4,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise52",
+   "digits": [
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise52",
+   "digits": [
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "a"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "attention53",
+   "digits": [
+    [
+     "s_k",
+     4,
+     "b"
+    ],
+    [
+     "s_k",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "attention53",
+   "digits": [
+    [
+     "s_k",
+     2,
+     "b"
+    ],
+    [
+     "s_k",
+     2,
+     "a"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "attention53",
+   "digits": [
+    [
+     "s_k",
+     2,
+     "b"
+    ],
+    [
+     "s_k",
+     2,
+     "a"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "attention53",
+   "digits": [
+    [
+     "s_k",
+     2,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ],
+    [
+     "s_k",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "attention53",
+   "digits": [
+    [
+     "s_k",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "s_k",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "attention53",
+   "digits": [
+    [
+     "q_b_proj_weight00",
+     4,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "attention53",
+   "digits": [
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ],
+    [
+     "s_k",
+     2,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "attention53",
+   "digits": [
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "a"
+    ],
+    [
+     "s_k",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "attention53",
+   "digits": [
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "a"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "attention53",
+   "digits": [
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "attention53",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "attention53",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "s_k",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "attention53",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "attention53",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ],
+    [
+     "s_k",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "attention53",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum54",
+   "digits": [
+    [
+     "q_b_proj_weight00",
+     4,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "einsum54",
+   "digits": [
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "a"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "einsum54",
+   "digits": [
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "a"
+    ],
+    [
+     "e",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "einsum54",
+   "digits": [
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "einsum54",
+   "digits": [
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "einsum54",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "einsum54",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "einsum54",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "einsum54",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ],
+    [
+     "e",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "einsum54",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "einsum54",
+   "digits": [
+    [
+     "e",
+     4,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum54",
+   "digits": [
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum54",
+   "digits": [
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum54",
+   "digits": [
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ],
+    [
+     "q_b_proj_weight00",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum54",
+   "digits": [
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise55",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise55",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ],
+    [
+     "e",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise55",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise55",
+   "digits": [
+    [
+     "e",
+     4,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise55",
+   "digits": [
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise55",
+   "digits": [
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise56",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise56",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ],
+    [
+     "e",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise56",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise56",
+   "digits": [
+    [
+     "e",
+     4,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise56",
+   "digits": [
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise56",
+   "digits": [
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise57",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise57",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ],
+    [
+     "e",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise57",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise57",
+   "digits": [
+    [
+     "e",
+     4,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise57",
+   "digits": [
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise57",
+   "digits": [
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "rowwise58",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "rowwise58",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ],
+    [
+     "e",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "rowwise58",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "rowwise58",
+   "digits": [
+    [
+     "e",
+     4,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "rowwise58",
+   "digits": [
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "rowwise58",
+   "digits": [
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise59",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise60",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise61",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise62",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise62",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ],
+    [
+     "e",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise62",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise62",
+   "digits": [
+    [
+     "e",
+     4,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise62",
+   "digits": [
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise62",
+   "digits": [
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise63",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise63",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ],
+    [
+     "e",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise63",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise63",
+   "digits": [
+    [
+     "e",
+     4,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise63",
+   "digits": [
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise63",
+   "digits": [
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise64",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise64",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ],
+    [
+     "e",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise64",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise64",
+   "digits": [
+    [
+     "e",
+     4,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise64",
+   "digits": [
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise64",
+   "digits": [
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum65",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "einsum65",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ],
+    [
+     "e",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "einsum65",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ],
+    [
+     "gate_proj_weight0",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "einsum65",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "einsum65",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "gate_proj_weight0",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "einsum65",
+   "digits": [
+    [
+     "e",
+     4,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum65",
+   "digits": [
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum65",
+   "digits": [
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum65",
+   "digits": [
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ],
+    [
+     "gate_proj_weight0",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum65",
+   "digits": [
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "gate_proj_weight0",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum65",
+   "digits": [
+    [
+     "gate_proj_weight0",
+     4,
+     "b"
+    ],
+    [
+     "gate_proj_weight0",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum65",
+   "digits": [
+    [
+     "gate_proj_weight0",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "gate_proj_weight0",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum65",
+   "digits": [
+    [
+     "gate_proj_weight0",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "gate_proj_weight0",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum65",
+   "digits": [
+    [
+     "gate_proj_weight0",
+     2,
+     "b"
+    ],
+    [
+     "gate_proj_weight0",
+     2,
+     "a"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum65",
+   "digits": [
+    [
+     "gate_proj_weight0",
+     2,
+     "b"
+    ],
+    [
+     "gate_proj_weight0",
+     2,
+     "a"
+    ],
+    [
+     "e",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum67",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "einsum67",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ],
+    [
+     "e",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "einsum67",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ],
+    [
+     "gate_proj_weight0",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "einsum67",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "einsum67",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "gate_proj_weight0",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "einsum67",
+   "digits": [
+    [
+     "e",
+     4,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum67",
+   "digits": [
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum67",
+   "digits": [
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum67",
+   "digits": [
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ],
+    [
+     "gate_proj_weight0",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum67",
+   "digits": [
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "gate_proj_weight0",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum67",
+   "digits": [
+    [
+     "gate_proj_weight0",
+     4,
+     "b"
+    ],
+    [
+     "gate_proj_weight0",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum67",
+   "digits": [
+    [
+     "gate_proj_weight0",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "gate_proj_weight0",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum67",
+   "digits": [
+    [
+     "gate_proj_weight0",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "gate_proj_weight0",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum67",
+   "digits": [
+    [
+     "gate_proj_weight0",
+     2,
+     "b"
+    ],
+    [
+     "gate_proj_weight0",
+     2,
+     "a"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum67",
+   "digits": [
+    [
+     "gate_proj_weight0",
+     2,
+     "b"
+    ],
+    [
+     "gate_proj_weight0",
+     2,
+     "a"
+    ],
+    [
+     "e",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise66",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise66",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ],
+    [
+     "gate_proj_weight0",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise66",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "gate_proj_weight0",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise66",
+   "digits": [
+    [
+     "gate_proj_weight0",
+     4,
+     "b"
+    ],
+    [
+     "gate_proj_weight0",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise66",
+   "digits": [
+    [
+     "gate_proj_weight0",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "gate_proj_weight0",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise66",
+   "digits": [
+    [
+     "gate_proj_weight0",
+     2,
+     "b"
+    ],
+    [
+     "gate_proj_weight0",
+     2,
+     "a"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise68",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise68",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ],
+    [
+     "gate_proj_weight0",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise68",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "gate_proj_weight0",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise68",
+   "digits": [
+    [
+     "gate_proj_weight0",
+     4,
+     "b"
+    ],
+    [
+     "gate_proj_weight0",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise68",
+   "digits": [
+    [
+     "gate_proj_weight0",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "gate_proj_weight0",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise68",
+   "digits": [
+    [
+     "gate_proj_weight0",
+     2,
+     "b"
+    ],
+    [
+     "gate_proj_weight0",
+     2,
+     "a"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum69",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "einsum69",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ],
+    [
+     "gate_proj_weight0",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "einsum69",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ],
+    [
+     "e",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "einsum69",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "gate_proj_weight0",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "einsum69",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "einsum69",
+   "digits": [
+    [
+     "gate_proj_weight0",
+     4,
+     "b"
+    ],
+    [
+     "gate_proj_weight0",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum69",
+   "digits": [
+    [
+     "gate_proj_weight0",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "gate_proj_weight0",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum69",
+   "digits": [
+    [
+     "gate_proj_weight0",
+     2,
+     "b"
+    ],
+    [
+     "gate_proj_weight0",
+     2,
+     "a"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum69",
+   "digits": [
+    [
+     "gate_proj_weight0",
+     2,
+     "b"
+    ],
+    [
+     "gate_proj_weight0",
+     2,
+     "a"
+    ],
+    [
+     "e",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum69",
+   "digits": [
+    [
+     "gate_proj_weight0",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "gate_proj_weight0",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum69",
+   "digits": [
+    [
+     "e",
+     4,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum69",
+   "digits": [
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum69",
+   "digits": [
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "gate_proj_weight0",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum69",
+   "digits": [
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "einsum69",
+   "digits": [
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ],
+    [
+     "gate_proj_weight0",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise70",
+   "digits": [
+    [
+     "s",
+     4,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise70",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ],
+    [
+     "e",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise70",
+   "digits": [
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": false,
+   "some_kept": false
+  },
+  {
+   "op": "elementwise70",
+   "digits": [
+    [
+     "e",
+     4,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise70",
+   "digits": [
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  },
+  {
+   "op": "elementwise70",
+   "digits": [
+    [
+     "e",
+     2,
+     "b"
+    ],
+    [
+     "e",
+     2,
+     "a"
+    ],
+    [
+     "s",
+     2,
+     "b"
+    ]
+   ],
+   "canonical": true,
+   "some_kept": true
+  }
+ ]
+}

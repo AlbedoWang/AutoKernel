@@ -1,0 +1,2835 @@
+{
+ "case": "C4",
+ "mesh": "2x4",
+ "rows": [
+  {
+   "program": "ring|sp",
+   "knobs": {
+    "zigzag": true
+   },
+   "representable": true,
+   "own": 0.006418716179057231,
+   "macro": 0.006418716179057231,
+   "resolved": 0.006418716179057231,
+   "ce_macro": 0.0019855721675062395,
+   "ce_resolved": 0.0019855721675062395,
+   "ce_own": 0.0019855721675062395,
+   "missing": [],
+   "kept_timed": [
+    "attention26"
+   ],
+   "zigzag_macros": [
+    "attention26",
+    "einsum10",
+    "einsum11",
+    "einsum27",
+    "einsum9",
+    "elementwise28",
+    "grp:elementwise0",
+    "grp:elementwise12",
+    "grp:elementwise19"
+   ],
+   "weights": [
+    [
+     "layer_input_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_q_proj_weight",
+     [
+      "k_proj_weight00",
+      "q_proj_weight001"
+     ]
+    ],
+    [
+     "layer_self_attn_k_proj_weight",
+     [
+      "k_proj_weight00",
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_v_proj_weight",
+     [
+      "k_proj_weight00",
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_o_proj_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_post_attention_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_mlp_gate_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_up_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_down_proj_weight",
+     [
+      "e",
+      "e"
+     ]
+    ]
+   ]
+  },
+  {
+   "program": "ring|fsdp",
+   "knobs": {
+    "zigzag": true
+   },
+   "representable": true,
+   "own": 0.006418716179057231,
+   "macro": 0.006418716179057231,
+   "resolved": 0.006418716179057231,
+   "ce_macro": 0.0019855721675062395,
+   "ce_resolved": 0.0019855721675062395,
+   "ce_own": 0.0019855721675062395,
+   "missing": [],
+   "kept_timed": [
+    "attention26"
+   ],
+   "zigzag_macros": [
+    "attention26",
+    "einsum10",
+    "einsum11",
+    "einsum27",
+    "einsum9",
+    "elementwise28",
+    "grp:elementwise0",
+    "grp:elementwise12",
+    "grp:elementwise19"
+   ],
+   "weights": [
+    [
+     "layer_input_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_q_proj_weight",
+     [
+      "k_proj_weight00",
+      "q_proj_weight001"
+     ]
+    ],
+    [
+     "layer_self_attn_k_proj_weight",
+     [
+      "k_proj_weight00",
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_v_proj_weight",
+     [
+      "k_proj_weight00",
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_o_proj_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_post_attention_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_mlp_gate_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_up_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_down_proj_weight",
+     [
+      "e",
+      "e"
+     ]
+    ]
+   ]
+  },
+  {
+   "program": "ring|tpsp",
+   "knobs": {
+    "zigzag": true
+   },
+   "representable": true,
+   "own": 0.007523491814523613,
+   "macro": 0.007523491814523613,
+   "resolved": 0.007523491814523613,
+   "ce_macro": 0.0016931690275317167,
+   "ce_resolved": 0.0016931690275317167,
+   "ce_own": 0.0016931690275317167,
+   "missing": [],
+   "kept_timed": [
+    "attention26"
+   ],
+   "zigzag_macros": [
+    "attention26",
+    "einsum10",
+    "einsum11",
+    "einsum27",
+    "einsum9",
+    "elementwise28",
+    "grp:elementwise0",
+    "grp:elementwise12",
+    "grp:elementwise19"
+   ],
+   "weights": [
+    [
+     "layer_input_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_q_proj_weight",
+     [
+      "k_proj_weight00",
+      "q_proj_weight001"
+     ]
+    ],
+    [
+     "layer_self_attn_k_proj_weight",
+     [
+      "k_proj_weight00",
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_v_proj_weight",
+     [
+      "k_proj_weight00",
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_o_proj_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_post_attention_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_mlp_gate_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_up_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_down_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ]
+   ]
+  },
+  {
+   "program": "ring|asynctp",
+   "knobs": {
+    "zigzag": true
+   },
+   "representable": true,
+   "own": 0.007090807075576008,
+   "macro": 0.007090807075576008,
+   "resolved": 0.007090807075576008,
+   "ce_macro": 0.002459972258622025,
+   "ce_resolved": 0.002459972258622025,
+   "ce_own": 0.002459972258622025,
+   "missing": [],
+   "kept_timed": [
+    "attention26",
+    "einsum38",
+    "einsum40",
+    "einsum42"
+   ],
+   "zigzag_macros": [
+    "attention26",
+    "einsum10",
+    "einsum11",
+    "einsum27",
+    "einsum9",
+    "elementwise28",
+    "grp:elementwise0",
+    "grp:elementwise12",
+    "grp:elementwise19"
+   ],
+   "weights": [
+    [
+     "layer_input_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_q_proj_weight",
+     [
+      "k_proj_weight00",
+      "q_proj_weight001"
+     ]
+    ],
+    [
+     "layer_self_attn_k_proj_weight",
+     [
+      "k_proj_weight00",
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_v_proj_weight",
+     [
+      "k_proj_weight00",
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_o_proj_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_post_attention_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_mlp_gate_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_up_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_down_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ]
+   ]
+  },
+  {
+   "program": "ring|domino",
+   "knobs": {
+    "zigzag": true
+   },
+   "representable": true,
+   "own": 0.015852471095993345,
+   "macro": 0.015852471095993345,
+   "resolved": 0.015852471095993345,
+   "ce_macro": 0.0024842977254166516,
+   "ce_resolved": 0.0024842977254166516,
+   "ce_own": 0.0024842977254166516,
+   "missing": [],
+   "kept_timed": [
+    "attention26",
+    "grp:elementwise29",
+    "einsum38",
+    "einsum40",
+    "grp:elementwise39",
+    "einsum42",
+    "elementwise43"
+   ],
+   "zigzag_macros": [
+    "attention26",
+    "einsum10",
+    "einsum11",
+    "einsum27",
+    "einsum9",
+    "elementwise28",
+    "grp:elementwise0",
+    "grp:elementwise12",
+    "grp:elementwise19"
+   ],
+   "weights": [
+    [
+     "layer_input_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_q_proj_weight",
+     [
+      "k_proj_weight00",
+      "q_proj_weight001"
+     ]
+    ],
+    [
+     "layer_self_attn_k_proj_weight",
+     [
+      "k_proj_weight00",
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_v_proj_weight",
+     [
+      "k_proj_weight00",
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_o_proj_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_post_attention_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_mlp_gate_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_up_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_down_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ]
+   ]
+  },
+  {
+   "program": "fsdp+ring|sp",
+   "knobs": {
+    "zigzag": true
+   },
+   "representable": true,
+   "own": 0.006418716179057231,
+   "macro": 0.006418716179057231,
+   "resolved": 0.006418716179057231,
+   "ce_macro": 0.0019855721675062395,
+   "ce_resolved": 0.0019855721675062395,
+   "ce_own": 0.0019855721675062395,
+   "missing": [],
+   "kept_timed": [
+    "attention26"
+   ],
+   "zigzag_macros": [
+    "attention26",
+    "einsum10",
+    "einsum11",
+    "einsum27",
+    "einsum9",
+    "elementwise28",
+    "grp:elementwise0",
+    "grp:elementwise12",
+    "grp:elementwise19"
+   ],
+   "weights": [
+    [
+     "layer_input_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_q_proj_weight",
+     [
+      "k_proj_weight00",
+      "q_proj_weight001"
+     ]
+    ],
+    [
+     "layer_self_attn_k_proj_weight",
+     [
+      "k_proj_weight00",
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_v_proj_weight",
+     [
+      "k_proj_weight00",
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_o_proj_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_post_attention_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_mlp_gate_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_up_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_down_proj_weight",
+     [
+      "e",
+      "e"
+     ]
+    ]
+   ]
+  },
+  {
+   "program": "fsdp+ring|fsdp",
+   "knobs": {
+    "zigzag": true
+   },
+   "representable": true,
+   "own": 0.006418716179057231,
+   "macro": 0.006418716179057231,
+   "resolved": 0.006418716179057231,
+   "ce_macro": 0.0019855721675062395,
+   "ce_resolved": 0.0019855721675062395,
+   "ce_own": 0.0019855721675062395,
+   "missing": [],
+   "kept_timed": [
+    "attention26"
+   ],
+   "zigzag_macros": [
+    "attention26",
+    "einsum10",
+    "einsum11",
+    "einsum27",
+    "einsum9",
+    "elementwise28",
+    "grp:elementwise0",
+    "grp:elementwise12",
+    "grp:elementwise19"
+   ],
+   "weights": [
+    [
+     "layer_input_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_q_proj_weight",
+     [
+      "k_proj_weight00",
+      "q_proj_weight001"
+     ]
+    ],
+    [
+     "layer_self_attn_k_proj_weight",
+     [
+      "k_proj_weight00",
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_v_proj_weight",
+     [
+      "k_proj_weight00",
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_o_proj_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_post_attention_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_mlp_gate_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_up_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_down_proj_weight",
+     [
+      "e",
+      "e"
+     ]
+    ]
+   ]
+  },
+  {
+   "program": "fsdp+ring|tpsp",
+   "knobs": {
+    "zigzag": true
+   },
+   "representable": true,
+   "own": 0.007523491814523613,
+   "macro": 0.007523491814523613,
+   "resolved": 0.007523491814523613,
+   "ce_macro": 0.0016931690275317167,
+   "ce_resolved": 0.0016931690275317167,
+   "ce_own": 0.0016931690275317167,
+   "missing": [],
+   "kept_timed": [
+    "attention26"
+   ],
+   "zigzag_macros": [
+    "attention26",
+    "einsum10",
+    "einsum11",
+    "einsum27",
+    "einsum9",
+    "elementwise28",
+    "grp:elementwise0",
+    "grp:elementwise12",
+    "grp:elementwise19"
+   ],
+   "weights": [
+    [
+     "layer_input_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_q_proj_weight",
+     [
+      "k_proj_weight00",
+      "q_proj_weight001"
+     ]
+    ],
+    [
+     "layer_self_attn_k_proj_weight",
+     [
+      "k_proj_weight00",
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_v_proj_weight",
+     [
+      "k_proj_weight00",
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_o_proj_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_post_attention_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_mlp_gate_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_up_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_down_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ]
+   ]
+  },
+  {
+   "program": "fsdp+ring|asynctp",
+   "knobs": {
+    "zigzag": true
+   },
+   "representable": true,
+   "own": 0.007090807075576008,
+   "macro": 0.007090807075576008,
+   "resolved": 0.007090807075576008,
+   "ce_macro": 0.002459972258622025,
+   "ce_resolved": 0.002459972258622025,
+   "ce_own": 0.002459972258622025,
+   "missing": [],
+   "kept_timed": [
+    "attention26",
+    "einsum38",
+    "einsum40",
+    "einsum42"
+   ],
+   "zigzag_macros": [
+    "attention26",
+    "einsum10",
+    "einsum11",
+    "einsum27",
+    "einsum9",
+    "elementwise28",
+    "grp:elementwise0",
+    "grp:elementwise12",
+    "grp:elementwise19"
+   ],
+   "weights": [
+    [
+     "layer_input_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_q_proj_weight",
+     [
+      "k_proj_weight00",
+      "q_proj_weight001"
+     ]
+    ],
+    [
+     "layer_self_attn_k_proj_weight",
+     [
+      "k_proj_weight00",
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_v_proj_weight",
+     [
+      "k_proj_weight00",
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_o_proj_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_post_attention_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_mlp_gate_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_up_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_down_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ]
+   ]
+  },
+  {
+   "program": "fsdp+ring|domino",
+   "knobs": {
+    "zigzag": true
+   },
+   "representable": true,
+   "own": 0.015852471095993345,
+   "macro": 0.015852471095993345,
+   "resolved": 0.015852471095993345,
+   "ce_macro": 0.0024842977254166516,
+   "ce_resolved": 0.0024842977254166516,
+   "ce_own": 0.0024842977254166516,
+   "missing": [],
+   "kept_timed": [
+    "attention26",
+    "grp:elementwise29",
+    "einsum38",
+    "einsum40",
+    "grp:elementwise39",
+    "einsum42",
+    "elementwise43"
+   ],
+   "zigzag_macros": [
+    "attention26",
+    "einsum10",
+    "einsum11",
+    "einsum27",
+    "einsum9",
+    "elementwise28",
+    "grp:elementwise0",
+    "grp:elementwise12",
+    "grp:elementwise19"
+   ],
+   "weights": [
+    [
+     "layer_input_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_q_proj_weight",
+     [
+      "k_proj_weight00",
+      "q_proj_weight001"
+     ]
+    ],
+    [
+     "layer_self_attn_k_proj_weight",
+     [
+      "k_proj_weight00",
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_v_proj_weight",
+     [
+      "k_proj_weight00",
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_o_proj_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_post_attention_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_mlp_gate_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_up_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_down_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ]
+   ]
+  },
+  {
+   "program": "agkv|sp",
+   "knobs": {
+    "zigzag": true
+   },
+   "representable": true,
+   "own": 0.005625378909687875,
+   "macro": 0.005625378909687875,
+   "resolved": 0.005625378909687875,
+   "ce_macro": 0.0019812073670530533,
+   "ce_resolved": 0.0019812073670530533,
+   "ce_own": 0.0019812073670530533,
+   "missing": [],
+   "kept_timed": [],
+   "zigzag_macros": [
+    "attention26",
+    "einsum10",
+    "einsum11",
+    "einsum27",
+    "einsum9",
+    "elementwise28",
+    "grp:elementwise0",
+    "grp:elementwise12",
+    "grp:elementwise19"
+   ],
+   "weights": [
+    [
+     "layer_input_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_q_proj_weight",
+     [
+      "k_proj_weight00",
+      "q_proj_weight001"
+     ]
+    ],
+    [
+     "layer_self_attn_k_proj_weight",
+     [
+      "k_proj_weight00",
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_v_proj_weight",
+     [
+      "k_proj_weight00",
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_o_proj_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_post_attention_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_mlp_gate_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_up_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_down_proj_weight",
+     [
+      "e",
+      "e"
+     ]
+    ]
+   ]
+  },
+  {
+   "program": "agkv|fsdp",
+   "knobs": {
+    "zigzag": true
+   },
+   "representable": true,
+   "own": 0.005625378909687875,
+   "macro": 0.005625378909687875,
+   "resolved": 0.005625378909687875,
+   "ce_macro": 0.0019812073670530533,
+   "ce_resolved": 0.0019812073670530533,
+   "ce_own": 0.0019812073670530533,
+   "missing": [],
+   "kept_timed": [],
+   "zigzag_macros": [
+    "attention26",
+    "einsum10",
+    "einsum11",
+    "einsum27",
+    "einsum9",
+    "elementwise28",
+    "grp:elementwise0",
+    "grp:elementwise12",
+    "grp:elementwise19"
+   ],
+   "weights": [
+    [
+     "layer_input_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_q_proj_weight",
+     [
+      "k_proj_weight00",
+      "q_proj_weight001"
+     ]
+    ],
+    [
+     "layer_self_attn_k_proj_weight",
+     [
+      "k_proj_weight00",
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_v_proj_weight",
+     [
+      "k_proj_weight00",
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_o_proj_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_post_attention_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_mlp_gate_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_up_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_down_proj_weight",
+     [
+      "e",
+      "e"
+     ]
+    ]
+   ]
+  },
+  {
+   "program": "agkv|tpsp",
+   "knobs": {
+    "zigzag": true
+   },
+   "representable": true,
+   "own": 0.006730154545154261,
+   "macro": 0.006730154545154261,
+   "resolved": 0.006730154545154261,
+   "ce_macro": 0.0016888042270785306,
+   "ce_resolved": 0.0016888042270785306,
+   "ce_own": 0.0016888042270785306,
+   "missing": [],
+   "kept_timed": [],
+   "zigzag_macros": [
+    "attention26",
+    "einsum10",
+    "einsum11",
+    "einsum27",
+    "einsum9",
+    "elementwise28",
+    "grp:elementwise0",
+    "grp:elementwise12",
+    "grp:elementwise19"
+   ],
+   "weights": [
+    [
+     "layer_input_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_q_proj_weight",
+     [
+      "k_proj_weight00",
+      "q_proj_weight001"
+     ]
+    ],
+    [
+     "layer_self_attn_k_proj_weight",
+     [
+      "k_proj_weight00",
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_v_proj_weight",
+     [
+      "k_proj_weight00",
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_o_proj_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_post_attention_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_mlp_gate_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_up_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_down_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ]
+   ]
+  },
+  {
+   "program": "agkv|asynctp",
+   "knobs": {
+    "zigzag": true
+   },
+   "representable": true,
+   "own": 0.0062974698062066535,
+   "macro": 0.0062974698062066535,
+   "resolved": 0.0062974698062066535,
+   "ce_macro": 0.002455607458168839,
+   "ce_resolved": 0.002455607458168839,
+   "ce_own": 0.002455607458168839,
+   "missing": [],
+   "kept_timed": [
+    "einsum38",
+    "einsum40",
+    "einsum42"
+   ],
+   "zigzag_macros": [
+    "attention26",
+    "einsum10",
+    "einsum11",
+    "einsum27",
+    "einsum9",
+    "elementwise28",
+    "grp:elementwise0",
+    "grp:elementwise12",
+    "grp:elementwise19"
+   ],
+   "weights": [
+    [
+     "layer_input_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_q_proj_weight",
+     [
+      "k_proj_weight00",
+      "q_proj_weight001"
+     ]
+    ],
+    [
+     "layer_self_attn_k_proj_weight",
+     [
+      "k_proj_weight00",
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_v_proj_weight",
+     [
+      "k_proj_weight00",
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_o_proj_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_post_attention_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_mlp_gate_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_up_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_down_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ]
+   ]
+  },
+  {
+   "program": "agkv|domino",
+   "knobs": {
+    "zigzag": true
+   },
+   "representable": true,
+   "own": 0.015071650964159713,
+   "macro": 0.015071650964159713,
+   "resolved": 0.015071650964159713,
+   "ce_macro": 0.002444674593346485,
+   "ce_resolved": 0.002444674593346485,
+   "ce_own": 0.002444674593346485,
+   "missing": [],
+   "kept_timed": [
+    "grp:elementwise29",
+    "einsum38",
+    "einsum40",
+    "grp:elementwise39",
+    "einsum42",
+    "elementwise43"
+   ],
+   "zigzag_macros": [
+    "attention26",
+    "einsum10",
+    "einsum11",
+    "einsum27",
+    "einsum9",
+    "elementwise28",
+    "grp:elementwise0",
+    "grp:elementwise12",
+    "grp:elementwise19"
+   ],
+   "weights": [
+    [
+     "layer_input_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_q_proj_weight",
+     [
+      "k_proj_weight00",
+      "q_proj_weight001"
+     ]
+    ],
+    [
+     "layer_self_attn_k_proj_weight",
+     [
+      "k_proj_weight00",
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_v_proj_weight",
+     [
+      "k_proj_weight00",
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_o_proj_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_post_attention_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_mlp_gate_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_up_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_down_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ]
+   ]
+  },
+  {
+   "program": "fsdp+agkv|sp",
+   "knobs": {
+    "zigzag": true
+   },
+   "representable": true,
+   "own": 0.005625378909687875,
+   "macro": 0.005625378909687875,
+   "resolved": 0.005625378909687875,
+   "ce_macro": 0.0019812073670530533,
+   "ce_resolved": 0.0019812073670530533,
+   "ce_own": 0.0019812073670530533,
+   "missing": [],
+   "kept_timed": [],
+   "zigzag_macros": [
+    "attention26",
+    "einsum10",
+    "einsum11",
+    "einsum27",
+    "einsum9",
+    "elementwise28",
+    "grp:elementwise0",
+    "grp:elementwise12",
+    "grp:elementwise19"
+   ],
+   "weights": [
+    [
+     "layer_input_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_q_proj_weight",
+     [
+      "k_proj_weight00",
+      "q_proj_weight001"
+     ]
+    ],
+    [
+     "layer_self_attn_k_proj_weight",
+     [
+      "k_proj_weight00",
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_v_proj_weight",
+     [
+      "k_proj_weight00",
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_o_proj_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_post_attention_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_mlp_gate_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_up_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_down_proj_weight",
+     [
+      "e",
+      "e"
+     ]
+    ]
+   ]
+  },
+  {
+   "program": "fsdp+agkv|fsdp",
+   "knobs": {
+    "zigzag": true
+   },
+   "representable": true,
+   "own": 0.005625378909687875,
+   "macro": 0.005625378909687875,
+   "resolved": 0.005625378909687875,
+   "ce_macro": 0.0019812073670530533,
+   "ce_resolved": 0.0019812073670530533,
+   "ce_own": 0.0019812073670530533,
+   "missing": [],
+   "kept_timed": [],
+   "zigzag_macros": [
+    "attention26",
+    "einsum10",
+    "einsum11",
+    "einsum27",
+    "einsum9",
+    "elementwise28",
+    "grp:elementwise0",
+    "grp:elementwise12",
+    "grp:elementwise19"
+   ],
+   "weights": [
+    [
+     "layer_input_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_q_proj_weight",
+     [
+      "k_proj_weight00",
+      "q_proj_weight001"
+     ]
+    ],
+    [
+     "layer_self_attn_k_proj_weight",
+     [
+      "k_proj_weight00",
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_v_proj_weight",
+     [
+      "k_proj_weight00",
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_o_proj_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_post_attention_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_mlp_gate_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_up_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_down_proj_weight",
+     [
+      "e",
+      "e"
+     ]
+    ]
+   ]
+  },
+  {
+   "program": "fsdp+agkv|tpsp",
+   "knobs": {
+    "zigzag": true
+   },
+   "representable": true,
+   "own": 0.006730154545154261,
+   "macro": 0.006730154545154261,
+   "resolved": 0.006730154545154261,
+   "ce_macro": 0.0016888042270785306,
+   "ce_resolved": 0.0016888042270785306,
+   "ce_own": 0.0016888042270785306,
+   "missing": [],
+   "kept_timed": [],
+   "zigzag_macros": [
+    "attention26",
+    "einsum10",
+    "einsum11",
+    "einsum27",
+    "einsum9",
+    "elementwise28",
+    "grp:elementwise0",
+    "grp:elementwise12",
+    "grp:elementwise19"
+   ],
+   "weights": [
+    [
+     "layer_input_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_q_proj_weight",
+     [
+      "k_proj_weight00",
+      "q_proj_weight001"
+     ]
+    ],
+    [
+     "layer_self_attn_k_proj_weight",
+     [
+      "k_proj_weight00",
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_v_proj_weight",
+     [
+      "k_proj_weight00",
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_o_proj_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_post_attention_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_mlp_gate_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_up_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_down_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ]
+   ]
+  },
+  {
+   "program": "fsdp+agkv|asynctp",
+   "knobs": {
+    "zigzag": true
+   },
+   "representable": true,
+   "own": 0.0062974698062066535,
+   "macro": 0.0062974698062066535,
+   "resolved": 0.0062974698062066535,
+   "ce_macro": 0.002455607458168839,
+   "ce_resolved": 0.002455607458168839,
+   "ce_own": 0.002455607458168839,
+   "missing": [],
+   "kept_timed": [
+    "einsum38",
+    "einsum40",
+    "einsum42"
+   ],
+   "zigzag_macros": [
+    "attention26",
+    "einsum10",
+    "einsum11",
+    "einsum27",
+    "einsum9",
+    "elementwise28",
+    "grp:elementwise0",
+    "grp:elementwise12",
+    "grp:elementwise19"
+   ],
+   "weights": [
+    [
+     "layer_input_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_q_proj_weight",
+     [
+      "k_proj_weight00",
+      "q_proj_weight001"
+     ]
+    ],
+    [
+     "layer_self_attn_k_proj_weight",
+     [
+      "k_proj_weight00",
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_v_proj_weight",
+     [
+      "k_proj_weight00",
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_o_proj_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_post_attention_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_mlp_gate_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_up_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_down_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ]
+   ]
+  },
+  {
+   "program": "fsdp+agkv|domino",
+   "knobs": {
+    "zigzag": true
+   },
+   "representable": true,
+   "own": 0.015071650964159713,
+   "macro": 0.015071650964159713,
+   "resolved": 0.015071650964159713,
+   "ce_macro": 0.002444674593346485,
+   "ce_resolved": 0.002444674593346485,
+   "ce_own": 0.002444674593346485,
+   "missing": [],
+   "kept_timed": [
+    "grp:elementwise29",
+    "einsum38",
+    "einsum40",
+    "grp:elementwise39",
+    "einsum42",
+    "elementwise43"
+   ],
+   "zigzag_macros": [
+    "attention26",
+    "einsum10",
+    "einsum11",
+    "einsum27",
+    "einsum9",
+    "elementwise28",
+    "grp:elementwise0",
+    "grp:elementwise12",
+    "grp:elementwise19"
+   ],
+   "weights": [
+    [
+     "layer_input_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_q_proj_weight",
+     [
+      "k_proj_weight00",
+      "q_proj_weight001"
+     ]
+    ],
+    [
+     "layer_self_attn_k_proj_weight",
+     [
+      "k_proj_weight00",
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_v_proj_weight",
+     [
+      "k_proj_weight00",
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_o_proj_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_post_attention_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_mlp_gate_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_up_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_down_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ]
+   ]
+  },
+  {
+   "program": "passq|sp",
+   "knobs": {
+    "zigzag": true
+   },
+   "representable": true,
+   "own": 0.006298795395346317,
+   "macro": 0.006298795395346317,
+   "resolved": 0.006298795395346317,
+   "ce_macro": 0.0035463915241634256,
+   "ce_resolved": 0.0035463915241634256,
+   "ce_own": 0.0035463915241634256,
+   "missing": [],
+   "kept_timed": [
+    "attention26"
+   ],
+   "zigzag_macros": [
+    "attention26",
+    "einsum10",
+    "einsum11",
+    "einsum27",
+    "einsum9",
+    "elementwise28",
+    "grp:elementwise0",
+    "grp:elementwise12",
+    "grp:elementwise19"
+   ],
+   "weights": [
+    [
+     "layer_input_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_q_proj_weight",
+     [
+      "k_proj_weight00",
+      "q_proj_weight001"
+     ]
+    ],
+    [
+     "layer_self_attn_k_proj_weight",
+     [
+      "k_proj_weight00",
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_v_proj_weight",
+     [
+      "k_proj_weight00",
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_o_proj_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_post_attention_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_mlp_gate_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_up_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_down_proj_weight",
+     [
+      "e",
+      "e"
+     ]
+    ]
+   ]
+  },
+  {
+   "program": "passq|fsdp",
+   "knobs": {
+    "zigzag": true
+   },
+   "representable": true,
+   "own": 0.006298795395346317,
+   "macro": 0.006298795395346317,
+   "resolved": 0.006298795395346317,
+   "ce_macro": 0.0035463915241634256,
+   "ce_resolved": 0.0035463915241634256,
+   "ce_own": 0.0035463915241634256,
+   "missing": [],
+   "kept_timed": [
+    "attention26"
+   ],
+   "zigzag_macros": [
+    "attention26",
+    "einsum10",
+    "einsum11",
+    "einsum27",
+    "einsum9",
+    "elementwise28",
+    "grp:elementwise0",
+    "grp:elementwise12",
+    "grp:elementwise19"
+   ],
+   "weights": [
+    [
+     "layer_input_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_q_proj_weight",
+     [
+      "k_proj_weight00",
+      "q_proj_weight001"
+     ]
+    ],
+    [
+     "layer_self_attn_k_proj_weight",
+     [
+      "k_proj_weight00",
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_v_proj_weight",
+     [
+      "k_proj_weight00",
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_o_proj_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_post_attention_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_mlp_gate_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_up_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_down_proj_weight",
+     [
+      "e",
+      "e"
+     ]
+    ]
+   ]
+  },
+  {
+   "program": "passq|tpsp",
+   "knobs": {
+    "zigzag": true
+   },
+   "representable": true,
+   "own": 0.007403571030812698,
+   "macro": 0.007403571030812698,
+   "resolved": 0.007403571030812698,
+   "ce_macro": 0.0032539883841889,
+   "ce_resolved": 0.0032539883841889,
+   "ce_own": 0.0032539883841889,
+   "missing": [],
+   "kept_timed": [
+    "attention26"
+   ],
+   "zigzag_macros": [
+    "attention26",
+    "einsum10",
+    "einsum11",
+    "einsum27",
+    "einsum9",
+    "elementwise28",
+    "grp:elementwise0",
+    "grp:elementwise12",
+    "grp:elementwise19"
+   ],
+   "weights": [
+    [
+     "layer_input_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_q_proj_weight",
+     [
+      "k_proj_weight00",
+      "q_proj_weight001"
+     ]
+    ],
+    [
+     "layer_self_attn_k_proj_weight",
+     [
+      "k_proj_weight00",
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_v_proj_weight",
+     [
+      "k_proj_weight00",
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_o_proj_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_post_attention_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_mlp_gate_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_up_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_down_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ]
+   ]
+  },
+  {
+   "program": "passq|asynctp",
+   "knobs": {
+    "zigzag": true
+   },
+   "representable": true,
+   "own": 0.006970886291865094,
+   "macro": 0.006970886291865094,
+   "resolved": 0.006970886291865094,
+   "ce_macro": 0.004020791615279207,
+   "ce_resolved": 0.004020791615279207,
+   "ce_own": 0.004020791615279207,
+   "missing": [],
+   "kept_timed": [
+    "attention26",
+    "einsum38",
+    "einsum40",
+    "einsum42"
+   ],
+   "zigzag_macros": [
+    "attention26",
+    "einsum10",
+    "einsum11",
+    "einsum27",
+    "einsum9",
+    "elementwise28",
+    "grp:elementwise0",
+    "grp:elementwise12",
+    "grp:elementwise19"
+   ],
+   "weights": [
+    [
+     "layer_input_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_q_proj_weight",
+     [
+      "k_proj_weight00",
+      "q_proj_weight001"
+     ]
+    ],
+    [
+     "layer_self_attn_k_proj_weight",
+     [
+      "k_proj_weight00",
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_v_proj_weight",
+     [
+      "k_proj_weight00",
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_o_proj_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_post_attention_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_mlp_gate_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_up_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_down_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ]
+   ]
+  },
+  {
+   "program": "passq|domino",
+   "knobs": {
+    "zigzag": true
+   },
+   "representable": true,
+   "own": 0.015732550312282434,
+   "macro": 0.015732550312282434,
+   "resolved": 0.015732550312282434,
+   "ce_macro": 0.004045117082073833,
+   "ce_resolved": 0.004045117082073833,
+   "ce_own": 0.004045117082073833,
+   "missing": [],
+   "kept_timed": [
+    "attention26",
+    "grp:elementwise29",
+    "einsum38",
+    "einsum40",
+    "grp:elementwise39",
+    "einsum42",
+    "elementwise43"
+   ],
+   "zigzag_macros": [
+    "attention26",
+    "einsum10",
+    "einsum11",
+    "einsum27",
+    "einsum9",
+    "elementwise28",
+    "grp:elementwise0",
+    "grp:elementwise12",
+    "grp:elementwise19"
+   ],
+   "weights": [
+    [
+     "layer_input_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_q_proj_weight",
+     [
+      "k_proj_weight00",
+      "q_proj_weight001"
+     ]
+    ],
+    [
+     "layer_self_attn_k_proj_weight",
+     [
+      "k_proj_weight00",
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_v_proj_weight",
+     [
+      "k_proj_weight00",
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_o_proj_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_post_attention_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_mlp_gate_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_up_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_down_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ]
+   ]
+  },
+  {
+   "program": "fsdp+passq|sp",
+   "knobs": {
+    "zigzag": true
+   },
+   "representable": true,
+   "own": 0.006298795395346317,
+   "macro": 0.006298795395346317,
+   "resolved": 0.006298795395346317,
+   "ce_macro": 0.0035463915241634256,
+   "ce_resolved": 0.0035463915241634256,
+   "ce_own": 0.0035463915241634256,
+   "missing": [],
+   "kept_timed": [
+    "attention26"
+   ],
+   "zigzag_macros": [
+    "attention26",
+    "einsum10",
+    "einsum11",
+    "einsum27",
+    "einsum9",
+    "elementwise28",
+    "grp:elementwise0",
+    "grp:elementwise12",
+    "grp:elementwise19"
+   ],
+   "weights": [
+    [
+     "layer_input_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_q_proj_weight",
+     [
+      "k_proj_weight00",
+      "q_proj_weight001"
+     ]
+    ],
+    [
+     "layer_self_attn_k_proj_weight",
+     [
+      "k_proj_weight00",
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_v_proj_weight",
+     [
+      "k_proj_weight00",
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_o_proj_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_post_attention_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_mlp_gate_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_up_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_down_proj_weight",
+     [
+      "e",
+      "e"
+     ]
+    ]
+   ]
+  },
+  {
+   "program": "fsdp+passq|fsdp",
+   "knobs": {
+    "zigzag": true
+   },
+   "representable": true,
+   "own": 0.006298795395346317,
+   "macro": 0.006298795395346317,
+   "resolved": 0.006298795395346317,
+   "ce_macro": 0.0035463915241634256,
+   "ce_resolved": 0.0035463915241634256,
+   "ce_own": 0.0035463915241634256,
+   "missing": [],
+   "kept_timed": [
+    "attention26"
+   ],
+   "zigzag_macros": [
+    "attention26",
+    "einsum10",
+    "einsum11",
+    "einsum27",
+    "einsum9",
+    "elementwise28",
+    "grp:elementwise0",
+    "grp:elementwise12",
+    "grp:elementwise19"
+   ],
+   "weights": [
+    [
+     "layer_input_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_q_proj_weight",
+     [
+      "k_proj_weight00",
+      "q_proj_weight001"
+     ]
+    ],
+    [
+     "layer_self_attn_k_proj_weight",
+     [
+      "k_proj_weight00",
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_v_proj_weight",
+     [
+      "k_proj_weight00",
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_o_proj_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_post_attention_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_mlp_gate_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_up_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_down_proj_weight",
+     [
+      "e",
+      "e"
+     ]
+    ]
+   ]
+  },
+  {
+   "program": "fsdp+passq|tpsp",
+   "knobs": {
+    "zigzag": true
+   },
+   "representable": true,
+   "own": 0.007403571030812698,
+   "macro": 0.007403571030812698,
+   "resolved": 0.007403571030812698,
+   "ce_macro": 0.0032539883841889,
+   "ce_resolved": 0.0032539883841889,
+   "ce_own": 0.0032539883841889,
+   "missing": [],
+   "kept_timed": [
+    "attention26"
+   ],
+   "zigzag_macros": [
+    "attention26",
+    "einsum10",
+    "einsum11",
+    "einsum27",
+    "einsum9",
+    "elementwise28",
+    "grp:elementwise0",
+    "grp:elementwise12",
+    "grp:elementwise19"
+   ],
+   "weights": [
+    [
+     "layer_input_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_q_proj_weight",
+     [
+      "k_proj_weight00",
+      "q_proj_weight001"
+     ]
+    ],
+    [
+     "layer_self_attn_k_proj_weight",
+     [
+      "k_proj_weight00",
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_v_proj_weight",
+     [
+      "k_proj_weight00",
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_o_proj_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_post_attention_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_mlp_gate_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_up_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_down_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ]
+   ]
+  },
+  {
+   "program": "fsdp+passq|asynctp",
+   "knobs": {
+    "zigzag": true
+   },
+   "representable": true,
+   "own": 0.006970886291865094,
+   "macro": 0.006970886291865094,
+   "resolved": 0.006970886291865094,
+   "ce_macro": 0.004020791615279207,
+   "ce_resolved": 0.004020791615279207,
+   "ce_own": 0.004020791615279207,
+   "missing": [],
+   "kept_timed": [
+    "attention26",
+    "einsum38",
+    "einsum40",
+    "einsum42"
+   ],
+   "zigzag_macros": [
+    "attention26",
+    "einsum10",
+    "einsum11",
+    "einsum27",
+    "einsum9",
+    "elementwise28",
+    "grp:elementwise0",
+    "grp:elementwise12",
+    "grp:elementwise19"
+   ],
+   "weights": [
+    [
+     "layer_input_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_q_proj_weight",
+     [
+      "k_proj_weight00",
+      "q_proj_weight001"
+     ]
+    ],
+    [
+     "layer_self_attn_k_proj_weight",
+     [
+      "k_proj_weight00",
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_v_proj_weight",
+     [
+      "k_proj_weight00",
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_o_proj_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_post_attention_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_mlp_gate_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_up_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_down_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ]
+   ]
+  },
+  {
+   "program": "fsdp+passq|domino",
+   "knobs": {
+    "zigzag": true
+   },
+   "representable": true,
+   "own": 0.015732550312282434,
+   "macro": 0.015732550312282434,
+   "resolved": 0.015732550312282434,
+   "ce_macro": 0.004045117082073833,
+   "ce_resolved": 0.004045117082073833,
+   "ce_own": 0.004045117082073833,
+   "missing": [],
+   "kept_timed": [
+    "attention26",
+    "grp:elementwise29",
+    "einsum38",
+    "einsum40",
+    "grp:elementwise39",
+    "einsum42",
+    "elementwise43"
+   ],
+   "zigzag_macros": [
+    "attention26",
+    "einsum10",
+    "einsum11",
+    "einsum27",
+    "einsum9",
+    "elementwise28",
+    "grp:elementwise0",
+    "grp:elementwise12",
+    "grp:elementwise19"
+   ],
+   "weights": [
+    [
+     "layer_input_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_q_proj_weight",
+     [
+      "k_proj_weight00",
+      "q_proj_weight001"
+     ]
+    ],
+    [
+     "layer_self_attn_k_proj_weight",
+     [
+      "k_proj_weight00",
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_v_proj_weight",
+     [
+      "k_proj_weight00",
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_o_proj_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_post_attention_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_mlp_gate_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_up_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_down_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ]
+   ]
+  }
+ ],
+ "fallback": 0
+}

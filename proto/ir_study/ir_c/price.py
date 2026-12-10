@@ -269,8 +269,10 @@ class Space:
 
 def pair(case, mesh, t, blocks, producer=None, consumer=None, placement=None):
     """the Pair of class t from `producer` (a Family; None: the case input, or the weight start `placement` (weight,
-    digits or None)) to `consumer` (a Family; None: the case output contract)"""
-    fams, params, choice = [f for f in (producer, consumer) if f is not None], (), {}
+    digits or None)) to `consumer` (a Family, or a tuple of the Families of one fused group reading t -- a MacroOp's
+    members, coarsen.py --, their tasks the reader's; None: the case output contract)"""
+    readers = consumer if isinstance(consumer, tuple) else (consumer,) if consumer is not None else ()
+    fams, params, choice = [f for f in (producer, *readers) if f is not None], (), {}
     if producer is not None:
         choice[t] = producer.op
     elif placement is not None:
@@ -282,7 +284,8 @@ def pair(case, mesh, t, blocks, producer=None, consumer=None, placement=None):
     low = _Pair(case, mesh, t, fams, params, choice, consumer is None, producer and producer.op)
     plan = low.run()
     chain = low.boundary if producer is not None and producer.merge == "chain" else 0
-    read = lambda rep: _read(rep, plan, t, producer and producer.op, consumer and consumer.op, chain,  # noqa: E731
+    reader = frozenset(f.op for f in readers) if readers else None
+    read = lambda rep: _read(rep, plan, t, producer and producer.op, reader, chain,  # noqa: E731
                              Mesh(mesh).world)
     return realizations(case, plan, blocks, read)
 
@@ -333,10 +336,11 @@ def _read(rep, plan, t, producer, consumer, chain, world):
 
 
 def _runs(nodes, tasks, op, world):
-    """device -> op's compute launches there, in stream order"""
+    """device -> the compute launches of op (an op name, or a frozenset of them) there, in stream order"""
+    ops = op if isinstance(op, frozenset) else {op}
     out = [[] for _ in range(world)]
     for k, nd in enumerate(nodes):
-        if nd.kind == "compute" and any(isinstance(tasks[i], Compute) and tasks[i].op == op for i in nd.tasks):
+        if nd.kind == "compute" and any(isinstance(tasks[i], Compute) and tasks[i].op in ops for i in nd.tasks):
             out[nd.res[0][1]].append(k)
     return [sorted(ks, key=lambda k: nodes[k].order) for ks in out]
 

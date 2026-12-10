@@ -8,9 +8,10 @@ non-empty set of the family's spatial digits on other axes (its extent their pro
 NOTES.md 1.2.  Time digits follow the spatial digits of their axis (chunks of the device's block); spatial digits of
 one axis follow mesh order.
 
-`skeletons` enumerates the signature-relevant part (spatial and time digits, divisibility applied); `multiplicity`
-counts the knobs of one skeleton analytically; `cores` / `family_options` enumerate the same space explicitly (every
-object checked by ir.check_family), used to validate the counts on small ops and to sample programs.
+`skeletons` enumerates the signature-relevant part (spatial and time digits, divisibility applied; `spatials` its
+spatial part); `multiplicity` counts the knobs of one skeleton analytically; `cores` / `family_options` enumerate the
+same space explicitly (every object checked by ir.check_family), used to validate the counts on small ops and to sample
+programs.
 """
 from __future__ import annotations
 
@@ -65,9 +66,33 @@ def time_options(X, spatial):
     return out
 
 
-def skeletons(g, op, mesh, sums=False):
-    """every legal (spatial + time digits) tuple of op on mesh (no local digit, no zigzag); `sums`: splittable's"""
-    X = splittable(g, op, sums)
+def orders(spatial, symmetric_dims=True):
+    """the listing orders of the spatial digits of one axis cut by several mesh dims (the axis's block index is their
+    mixed radix in listed order): symmetric_dims, only the canonical one -- each axis's digits in the order of their
+    dims' names, in the positions the axis's digits hold --; otherwise every order of every such axis.  The
+    canonical order is the mesh order when the mesh lists its dims by name (common/cases.MESHES)"""
+    slots = {}
+    for i, d in enumerate(spatial):
+        slots.setdefault(d.axis, []).append(i)
+    multi = [ix for ix in slots.values() if len(ix) > 1]
+    if symmetric_dims:
+        out = list(spatial)
+        for ix in multi:
+            for i, d in zip(ix, sorted((spatial[i] for i in ix), key=lambda d: d.role)):
+                out[i] = d
+        yield tuple(out)
+        return
+    for perm in itertools.product(*(itertools.permutations(ix) for ix in multi)):
+        out = list(spatial)
+        for ix, p in zip(multi, perm):
+            for i, j in zip(ix, p):
+                out[i] = spatial[j]
+        yield tuple(out)
+
+
+def spatials(g, X, mesh, symmetric_dims=True):
+    """every spatial digit tuple over axes X on mesh: per mesh dim one of dim_options, divisibility by cap applied, the
+    digits of an axis cut by several dims in `orders`"""
     top = {a: cap(g, a) for a in X}
     for combo in itertools.product(*(dim_options(X, n) for _, n in mesh)):
         spatial = tuple(Digit(a, e, u) for (u, _), ch in zip(mesh, combo) for a, e in ch)
@@ -76,6 +101,18 @@ def skeletons(g, op, mesh, sums=False):
             used[d.axis] *= d.n
         if any(top[a] % used[a] for a in X):
             continue
+        yield from orders(spatial, symmetric_dims)
+
+
+def skeletons(g, op, mesh, sums=False, symmetric_dims=True):
+    """every legal (spatial + time digits) tuple of op on mesh (no local digit, no zigzag); `sums`: splittable's;
+    symmetric_dims: the spatial digits of an axis several mesh dims cut in one order only (`orders`)"""
+    X = splittable(g, op, sums)
+    top = {a: cap(g, a) for a in X}
+    for spatial in spatials(g, X, mesh, symmetric_dims):
+        used = {a: 1 for a in X}
+        for d in spatial:
+            used[d.axis] *= d.n
         opts = time_options(X, spatial)
         for k in range(MAX_TIME + 1):
             for ts in itertools.product(opts, repeat=k):

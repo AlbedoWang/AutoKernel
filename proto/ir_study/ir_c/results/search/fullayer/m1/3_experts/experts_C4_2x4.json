@@ -1,0 +1,4832 @@
+{
+ "case": "C4",
+ "mesh": "2x4",
+ "baseline": "/home/kaijian/aksolve/ir-c-search/step3/final/fullayer/m0b_baseline/2_baseline/b_baseline_C4_2x4.json",
+ "macros": 24,
+ "rows": [
+  {
+   "program": "ulysses|sp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.004991791656801044,
+   "s1_fused": 0.004991791656801044,
+   "s1_m0b": 0.004991791656801044,
+   "s1_same": 0.004991791656801044,
+   "error_vs_fused": 0.0,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.001748371164556193,
+   "ce_fused": 0.001748371164556193,
+   "groups_only_fuse": [
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 6.011180568712937e-17,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 6.011180568712937e-17,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 6.011180568712937e-17,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "ulysses|fsdp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.004991791656801044,
+   "s1_fused": 0.004991791656801044,
+   "s1_m0b": 0.004991791656801044,
+   "s1_same": 0.004991791656801044,
+   "error_vs_fused": 0.0,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.001748371164556193,
+   "ce_fused": 0.001748371164556193,
+   "groups_only_fuse": [
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 6.011180568712937e-17,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 6.011180568712937e-17,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 6.011180568712937e-17,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "ulysses|tpsp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.006279507084691871,
+   "s1_fused": 0.006267740557410132,
+   "s1_m0b": 0.006267740557410132,
+   "s1_same": 0.006279507084691871,
+   "error_vs_fused": 1.1766527281738964e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0014559680245816707,
+   "ce_fused": 0.0014559680245816707,
+   "groups_only_fuse": [
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "ulysses|asynctp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.005846822345744263,
+   "s1_fused": 0.005835055818462524,
+   "s1_m0b": 0.005835055818462524,
+   "s1_same": 0.005846822345744263,
+   "error_vs_fused": 1.1766527281738964e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.002222771255671979,
+   "ce_fused": 0.002222771255671979,
+   "groups_only_fuse": [
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "ulysses|domino",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.015324355624399339,
+   "s1_fused": 0.015324355624399339,
+   "s1_m0b": 0.015324355624399339,
+   "s1_same": 0.015324355624399339,
+   "error_vs_fused": 0.0,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.002188190196986709,
+   "ce_fused": 0.002188190196986709,
+   "groups_only_fuse": [],
+   "groups_only_macro": [],
+   "formula": [
+    1.0842021724855044e-19,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 3.55791983382093e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 3.55791983382093e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 3.55791983382093e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "fsdp+ulysses|sp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.004991791656801044,
+   "s1_fused": 0.004991791656801044,
+   "s1_m0b": 0.004991791656801044,
+   "s1_same": 0.004991791656801044,
+   "error_vs_fused": 0.0,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.001748371164556193,
+   "ce_fused": 0.001748371164556193,
+   "groups_only_fuse": [
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 6.011180568712937e-17,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 6.011180568712937e-17,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 6.011180568712937e-17,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "fsdp+ulysses|fsdp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.004991791656801044,
+   "s1_fused": 0.004991791656801044,
+   "s1_m0b": 0.004991791656801044,
+   "s1_same": 0.004991791656801044,
+   "error_vs_fused": 0.0,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.001748371164556193,
+   "ce_fused": 0.001748371164556193,
+   "groups_only_fuse": [
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 6.011180568712937e-17,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 6.011180568712937e-17,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 6.011180568712937e-17,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "fsdp+ulysses|tpsp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.006279507084691871,
+   "s1_fused": 0.006267740557410132,
+   "s1_m0b": 0.006267740557410132,
+   "s1_same": 0.006279507084691871,
+   "error_vs_fused": 1.1766527281738964e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0014559680245816707,
+   "ce_fused": 0.0014559680245816707,
+   "groups_only_fuse": [
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "fsdp+ulysses|asynctp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.005846822345744263,
+   "s1_fused": 0.005835055818462524,
+   "s1_m0b": 0.005835055818462524,
+   "s1_same": 0.005846822345744263,
+   "error_vs_fused": 1.1766527281738964e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.002222771255671979,
+   "ce_fused": 0.002222771255671979,
+   "groups_only_fuse": [
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "fsdp+ulysses|domino",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.015324355624399339,
+   "s1_fused": 0.015324355624399339,
+   "s1_m0b": 0.015324355624399339,
+   "s1_same": 0.015324355624399339,
+   "error_vs_fused": 0.0,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.002188190196986709,
+   "ce_fused": 0.002188190196986709,
+   "groups_only_fuse": [],
+   "groups_only_macro": [],
+   "formula": [
+    1.0842021724855044e-19,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 3.55791983382093e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 3.55791983382093e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 3.55791983382093e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "ring|sp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.006957302004723471,
+   "s1_fused": 0.006945535477441732,
+   "s1_m0b": 0.006945535477441732,
+   "s1_same": 0.006957302004723471,
+   "error_vs_fused": 1.1766527281738964e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0017960831612903354,
+   "ce_fused": 0.0017960831612903354,
+   "groups_only_fuse": [
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 1.0777384839270438e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 1.0777384839270438e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 1.0777384839270438e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "ring|fsdp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.006957302004723471,
+   "s1_fused": 0.006945535477441732,
+   "s1_m0b": 0.006945535477441732,
+   "s1_same": 0.006957302004723471,
+   "error_vs_fused": 1.1766527281738964e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0017960831612903354,
+   "ce_fused": 0.0017960831612903354,
+   "groups_only_fuse": [
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 1.0777384839270438e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 1.0777384839270438e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 1.0777384839270438e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "ring|tpsp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.00833797401922814,
+   "s1_fused": 0.0083262074919464,
+   "s1_m0b": 0.0083262074919464,
+   "s1_same": 0.00833797401922814,
+   "error_vs_fused": 1.1766527281738964e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0015036800213158131,
+   "ce_fused": 0.0015036800213158131,
+   "groups_only_fuse": [
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "ring|asynctp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.007905289280280536,
+   "s1_fused": 0.007893522752998795,
+   "s1_m0b": 0.007893522752998795,
+   "s1_same": 0.007905289280280536,
+   "error_vs_fused": 1.1766527281740699e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0022704832524061214,
+   "ce_fused": 0.0022704832524061214,
+   "groups_only_fuse": [
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "ring|domino",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.016678502549882852,
+   "s1_fused": 0.016678502549882852,
+   "s1_m0b": 0.016678502549882852,
+   "s1_same": 0.016678502549882852,
+   "error_vs_fused": 0.0,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0022359021937208515,
+   "ce_fused": 0.0022359021937208515,
+   "groups_only_fuse": [],
+   "groups_only_macro": [],
+   "formula": [
+    1.0842021724855044e-19,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 3.55791983382093e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 3.55791983382093e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 3.55791983382093e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "fsdp+ring|sp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.006957302004723471,
+   "s1_fused": 0.006945535477441732,
+   "s1_m0b": 0.006945535477441732,
+   "s1_same": 0.006957302004723471,
+   "error_vs_fused": 1.1766527281738964e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0017960831612903354,
+   "ce_fused": 0.0017960831612903354,
+   "groups_only_fuse": [
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 1.0777384839270438e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 1.0777384839270438e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 1.0777384839270438e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "fsdp+ring|fsdp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.006957302004723471,
+   "s1_fused": 0.006945535477441732,
+   "s1_m0b": 0.006945535477441732,
+   "s1_same": 0.006957302004723471,
+   "error_vs_fused": 1.1766527281738964e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0017960831612903354,
+   "ce_fused": 0.0017960831612903354,
+   "groups_only_fuse": [
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 1.0777384839270438e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 1.0777384839270438e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 1.0777384839270438e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "fsdp+ring|tpsp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.00833797401922814,
+   "s1_fused": 0.0083262074919464,
+   "s1_m0b": 0.0083262074919464,
+   "s1_same": 0.00833797401922814,
+   "error_vs_fused": 1.1766527281738964e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0015036800213158131,
+   "ce_fused": 0.0015036800213158131,
+   "groups_only_fuse": [
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "fsdp+ring|asynctp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.007905289280280536,
+   "s1_fused": 0.007893522752998795,
+   "s1_m0b": 0.007893522752998795,
+   "s1_same": 0.007905289280280536,
+   "error_vs_fused": 1.1766527281740699e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0022704832524061214,
+   "ce_fused": 0.0022704832524061214,
+   "groups_only_fuse": [
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "fsdp+ring|domino",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.016678502549882852,
+   "s1_fused": 0.016678502549882852,
+   "s1_m0b": 0.016678502549882852,
+   "s1_same": 0.016678502549882852,
+   "error_vs_fused": 0.0,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0022359021937208515,
+   "ce_fused": 0.0022359021937208515,
+   "groups_only_fuse": [],
+   "groups_only_macro": [],
+   "formula": [
+    1.0842021724855044e-19,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 3.55791983382093e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 3.55791983382093e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 3.55791983382093e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "agkv|sp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.0063595479754512884,
+   "s1_fused": 0.0063477814481695495,
+   "s1_m0b": 0.0063477814481695495,
+   "s1_same": 0.0063595479754512884,
+   "error_vs_fused": 1.1766527281738964e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0017960831612903359,
+   "ce_fused": 0.0017960831612903359,
+   "groups_only_fuse": [
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 6.011180568712937e-17,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 6.011180568712937e-17,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 6.011180568712937e-17,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "agkv|fsdp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.0063595479754512884,
+   "s1_fused": 0.0063477814481695495,
+   "s1_m0b": 0.0063477814481695495,
+   "s1_same": 0.0063595479754512884,
+   "error_vs_fused": 1.1766527281738964e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0017960831612903359,
+   "ce_fused": 0.0017960831612903359,
+   "groups_only_fuse": [
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 6.011180568712937e-17,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 6.011180568712937e-17,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 6.011180568712937e-17,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "agkv|tpsp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.007740219989955957,
+   "s1_fused": 0.007728453462674217,
+   "s1_m0b": 0.007728453462674217,
+   "s1_same": 0.007740219989955957,
+   "error_vs_fused": 1.1766527281739832e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0010966720156371601,
+   "ce_fused": 0.0010966720156371601,
+   "groups_only_fuse": [
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "agkv|asynctp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.007307535251008353,
+   "s1_fused": 0.007295768723726613,
+   "s1_m0b": 0.007295768723726613,
+   "s1_same": 0.007307535251008353,
+   "error_vs_fused": 1.1766527281740699e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0018634752467274677,
+   "ce_fused": 0.0018634752467274677,
+   "groups_only_fuse": [
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "agkv|domino",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.01608074852061067,
+   "s1_fused": 0.01608074852061067,
+   "s1_m0b": 0.01608074852061067,
+   "s1_same": 0.01608074852061067,
+   "error_vs_fused": 0.0,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0018870381888534348,
+   "ce_fused": 0.0018870381888534348,
+   "groups_only_fuse": [],
+   "groups_only_macro": [],
+   "formula": [
+    1.0842021724855044e-19,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 3.55791983382093e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 3.55791983382093e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 3.55791983382093e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "fsdp+agkv|sp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.0063595479754512884,
+   "s1_fused": 0.0063477814481695495,
+   "s1_m0b": 0.0063477814481695495,
+   "s1_same": 0.0063595479754512884,
+   "error_vs_fused": 1.1766527281738964e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0017960831612903359,
+   "ce_fused": 0.0017960831612903359,
+   "groups_only_fuse": [
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 6.011180568712937e-17,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 6.011180568712937e-17,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 6.011180568712937e-17,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "fsdp+agkv|fsdp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.0063595479754512884,
+   "s1_fused": 0.0063477814481695495,
+   "s1_m0b": 0.0063477814481695495,
+   "s1_same": 0.0063595479754512884,
+   "error_vs_fused": 1.1766527281738964e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0017960831612903359,
+   "ce_fused": 0.0017960831612903359,
+   "groups_only_fuse": [
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 6.011180568712937e-17,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 6.011180568712937e-17,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 6.011180568712937e-17,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "fsdp+agkv|tpsp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.007740219989955957,
+   "s1_fused": 0.007728453462674217,
+   "s1_m0b": 0.007728453462674217,
+   "s1_same": 0.007740219989955957,
+   "error_vs_fused": 1.1766527281739832e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0010966720156371601,
+   "ce_fused": 0.0010966720156371601,
+   "groups_only_fuse": [
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "fsdp+agkv|asynctp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.007307535251008353,
+   "s1_fused": 0.007295768723726613,
+   "s1_m0b": 0.007295768723726613,
+   "s1_same": 0.007307535251008353,
+   "error_vs_fused": 1.1766527281740699e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0018634752467274677,
+   "ce_fused": 0.0018634752467274677,
+   "groups_only_fuse": [
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "fsdp+agkv|domino",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.01608074852061067,
+   "s1_fused": 0.01608074852061067,
+   "s1_m0b": 0.01608074852061067,
+   "s1_same": 0.01608074852061067,
+   "error_vs_fused": 0.0,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0018870381888534348,
+   "ce_fused": 0.0018870381888534348,
+   "groups_only_fuse": [],
+   "groups_only_macro": [],
+   "formula": [
+    1.0842021724855044e-19,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 3.55791983382093e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 3.55791983382093e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 3.55791983382093e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "passq|sp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.00697833458171514,
+   "s1_fused": 0.006941631583732638,
+   "s1_m0b": 0.006941631583732638,
+   "s1_same": 0.00697833458171514,
+   "error_vs_fused": 3.670299798250176e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0020743423544425247,
+   "ce_fused": 0.0020743423544425247,
+   "groups_only_fuse": [
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 1.0777384839270438e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 1.0777384839270438e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 1.0777384839270438e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "passq|fsdp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.00697833458171514,
+   "s1_fused": 0.006941631583732638,
+   "s1_m0b": 0.006941631583732638,
+   "s1_same": 0.00697833458171514,
+   "error_vs_fused": 3.670299798250176e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0020743423544425247,
+   "ce_fused": 0.0020743423544425247,
+   "groups_only_fuse": [
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 1.0777384839270438e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 1.0777384839270438e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 1.0777384839270438e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "passq|tpsp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.008314771943449381,
+   "s1_fused": 0.00826630241818514,
+   "s1_m0b": 0.00826630241818514,
+   "s1_same": 0.008314771943449381,
+   "error_vs_fused": 4.8469525264240726e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0017819392144680021,
+   "ce_fused": 0.0017819392144680021,
+   "groups_only_fuse": [
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "passq|asynctp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.007882087204501778,
+   "s1_fused": 0.007833617679237535,
+   "s1_m0b": 0.007833617679237535,
+   "s1_same": 0.007882087204501778,
+   "error_vs_fused": 4.846952526424246e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0025487424455583104,
+   "ce_fused": 0.0025487424455583104,
+   "groups_only_fuse": [
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "passq|domino",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.017359620483156847,
+   "s1_fused": 0.017359620483156847,
+   "s1_m0b": 0.017359620483156847,
+   "s1_same": 0.017359620483156847,
+   "error_vs_fused": 0.0,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0027031722736145765,
+   "ce_fused": 0.0027031722736145765,
+   "groups_only_fuse": [],
+   "groups_only_macro": [],
+   "formula": [
+    1.0842021724855044e-19,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 3.55791983382093e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 3.55791983382093e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 3.55791983382093e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "fsdp+passq|sp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.00697833458171514,
+   "s1_fused": 0.006941631583732638,
+   "s1_m0b": 0.006941631583732638,
+   "s1_same": 0.00697833458171514,
+   "error_vs_fused": 3.670299798250176e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0020743423544425247,
+   "ce_fused": 0.0020743423544425247,
+   "groups_only_fuse": [
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 1.0777384839270438e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 1.0777384839270438e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 1.0777384839270438e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "fsdp+passq|fsdp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.00697833458171514,
+   "s1_fused": 0.006941631583732638,
+   "s1_m0b": 0.006941631583732638,
+   "s1_same": 0.00697833458171514,
+   "error_vs_fused": 3.670299798250176e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0020743423544425247,
+   "ce_fused": 0.0020743423544425247,
+   "groups_only_fuse": [
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 1.0777384839270438e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 1.0777384839270438e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 1.0777384839270438e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "fsdp+passq|tpsp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.008314771943449381,
+   "s1_fused": 0.00826630241818514,
+   "s1_m0b": 0.00826630241818514,
+   "s1_same": 0.008314771943449381,
+   "error_vs_fused": 4.8469525264240726e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0017819392144680021,
+   "ce_fused": 0.0017819392144680021,
+   "groups_only_fuse": [
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "fsdp+passq|asynctp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.007882087204501778,
+   "s1_fused": 0.007833617679237535,
+   "s1_m0b": 0.007833617679237535,
+   "s1_same": 0.007882087204501778,
+   "error_vs_fused": 4.846952526424246e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0025487424455583104,
+   "ce_fused": 0.0025487424455583104,
+   "groups_only_fuse": [
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "fsdp+passq|domino",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.017359620483156847,
+   "s1_fused": 0.017359620483156847,
+   "s1_m0b": 0.017359620483156847,
+   "s1_same": 0.017359620483156847,
+   "error_vs_fused": 0.0,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0027031722736145765,
+   "ce_fused": 0.0027031722736145765,
+   "groups_only_fuse": [],
+   "groups_only_macro": [],
+   "formula": [
+    1.0842021724855044e-19,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 3.55791983382093e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 3.55791983382093e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 3.55791983382093e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "usp|sp",
+   "knobs": {
+    "head_dim": "a"
+   },
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.006065414494550707,
+   "s1_fused": 0.006065414494550707,
+   "s1_m0b": 0.006065414494550707,
+   "s1_same": 0.006065414494550707,
+   "error_vs_fused": 0.0,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0017407816723543877,
+   "ce_fused": 0.0017407816723543877,
+   "groups_only_fuse": [
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": null,
+     "error": "StopIteration: "
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 9.611059816039217e-17,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 1.2022361137425873e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "usp|sp",
+   "knobs": {
+    "head_dim": "b"
+   },
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.0057936039720050915,
+   "s1_fused": 0.0057936039720050915,
+   "s1_m0b": 0.0057936039720050915,
+   "s1_same": 0.0057936039720050915,
+   "error_vs_fused": 0.0,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0016949658935113937,
+   "ce_fused": 0.0016949658935113937,
+   "groups_only_fuse": [
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": null,
+     "error": "StopIteration: "
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 1.0777384839270438e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 1.0777384839270438e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "usp|fsdp",
+   "knobs": {
+    "head_dim": "a"
+   },
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.006065414494550707,
+   "s1_fused": 0.006065414494550707,
+   "s1_m0b": 0.006065414494550707,
+   "s1_same": 0.006065414494550707,
+   "error_vs_fused": 0.0,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0017407816723543877,
+   "ce_fused": 0.0017407816723543877,
+   "groups_only_fuse": [
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": null,
+     "error": "StopIteration: "
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 9.611059816039217e-17,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 1.2022361137425873e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "usp|fsdp",
+   "knobs": {
+    "head_dim": "b"
+   },
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.0057936039720050915,
+   "s1_fused": 0.0057936039720050915,
+   "s1_m0b": 0.0057936039720050915,
+   "s1_same": 0.0057936039720050915,
+   "error_vs_fused": 0.0,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0016949658935113937,
+   "ce_fused": 0.0016949658935113937,
+   "groups_only_fuse": [
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": null,
+     "error": "StopIteration: "
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 1.0777384839270438e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 1.0777384839270438e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "usp|tpsp",
+   "knobs": {
+    "head_dim": "a"
+   },
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.007353129922441531,
+   "s1_fused": 0.007341363395159791,
+   "s1_m0b": 0.007341363395159791,
+   "s1_same": 0.007353129922441531,
+   "error_vs_fused": 1.1766527281739832e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0014483785323798654,
+   "ce_fused": 0.0014483785323798654,
+   "groups_only_fuse": [
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": null,
+     "error": "StopIteration: "
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "usp|tpsp",
+   "knobs": {
+    "head_dim": "b"
+   },
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.007081319399895917,
+   "s1_fused": 0.007069552872614177,
+   "s1_m0b": 0.007069552872614177,
+   "s1_same": 0.007081319399895917,
+   "error_vs_fused": 1.1766527281739832e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0014025627535368716,
+   "ce_fused": 0.0014025627535368716,
+   "groups_only_fuse": [
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": null,
+     "error": "StopIteration: "
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "usp|asynctp",
+   "knobs": {
+    "head_dim": "a"
+   },
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.006920445183493927,
+   "s1_fused": 0.006908678656212187,
+   "s1_m0b": 0.006908678656212187,
+   "s1_same": 0.006920445183493927,
+   "error_vs_fused": 1.1766527281740699e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0022151817634701735,
+   "ce_fused": 0.0022151817634701735,
+   "groups_only_fuse": [
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": null,
+     "error": "StopIteration: "
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "usp|asynctp",
+   "knobs": {
+    "head_dim": "b"
+   },
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.0066486346609483105,
+   "s1_fused": 0.0066368681336665715,
+   "s1_m0b": 0.0066368681336665715,
+   "s1_same": 0.0066486346609483105,
+   "error_vs_fused": 1.1766527281738964e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0021693659846271796,
+   "ce_fused": 0.0021693659846271796,
+   "groups_only_fuse": [
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": null,
+     "error": "StopIteration: "
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "usp|domino",
+   "knobs": {
+    "head_dim": "a"
+   },
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.016397978462148993,
+   "s1_fused": 0.016397978462148993,
+   "s1_m0b": 0.016397978462148993,
+   "s1_same": 0.016397978462148993,
+   "error_vs_fused": 0.0,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0021806007047849036,
+   "ce_fused": 0.0021806007047849036,
+   "groups_only_fuse": [],
+   "groups_only_macro": [],
+   "formula": [
+    1.0842021724855044e-19,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": null,
+     "error": "StopIteration: "
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 3.55791983382093e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 3.55791983382093e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "usp|domino",
+   "knobs": {
+    "head_dim": "b"
+   },
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.01591261694729334,
+   "s1_fused": 0.01591261694729334,
+   "s1_m0b": 0.01591261694729334,
+   "s1_same": 0.01591261694729334,
+   "error_vs_fused": 0.0,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0021347849259419098,
+   "ce_fused": 0.0021347849259419098,
+   "groups_only_fuse": [],
+   "groups_only_macro": [],
+   "formula": [
+    1.0842021724855044e-19,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": null,
+     "error": "StopIteration: "
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 3.55791983382093e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 3.55791983382093e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "fsdp+usp|sp",
+   "knobs": {
+    "head_dim": "a"
+   },
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.006065414494550707,
+   "s1_fused": 0.006065414494550707,
+   "s1_m0b": 0.006065414494550707,
+   "s1_same": 0.006065414494550707,
+   "error_vs_fused": 0.0,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0017407816723543877,
+   "ce_fused": 0.0017407816723543877,
+   "groups_only_fuse": [
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": null,
+     "error": "StopIteration: "
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 9.611059816039217e-17,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 1.2022361137425873e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "fsdp+usp|sp",
+   "knobs": {
+    "head_dim": "b"
+   },
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.0057936039720050915,
+   "s1_fused": 0.0057936039720050915,
+   "s1_m0b": 0.0057936039720050915,
+   "s1_same": 0.0057936039720050915,
+   "error_vs_fused": 0.0,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0016949658935113937,
+   "ce_fused": 0.0016949658935113937,
+   "groups_only_fuse": [
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": null,
+     "error": "StopIteration: "
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 1.0777384839270438e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 1.0777384839270438e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "fsdp+usp|fsdp",
+   "knobs": {
+    "head_dim": "a"
+   },
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.006065414494550707,
+   "s1_fused": 0.006065414494550707,
+   "s1_m0b": 0.006065414494550707,
+   "s1_same": 0.006065414494550707,
+   "error_vs_fused": 0.0,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0017407816723543877,
+   "ce_fused": 0.0017407816723543877,
+   "groups_only_fuse": [
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": null,
+     "error": "StopIteration: "
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 9.611059816039217e-17,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 1.2022361137425873e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "fsdp+usp|fsdp",
+   "knobs": {
+    "head_dim": "b"
+   },
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.0057936039720050915,
+   "s1_fused": 0.0057936039720050915,
+   "s1_m0b": 0.0057936039720050915,
+   "s1_same": 0.0057936039720050915,
+   "error_vs_fused": 0.0,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0016949658935113937,
+   "ce_fused": 0.0016949658935113937,
+   "groups_only_fuse": [
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": null,
+     "error": "StopIteration: "
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 1.0777384839270438e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 1.0777384839270438e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "fsdp+usp|tpsp",
+   "knobs": {
+    "head_dim": "a"
+   },
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.007353129922441531,
+   "s1_fused": 0.007341363395159791,
+   "s1_m0b": 0.007341363395159791,
+   "s1_same": 0.007353129922441531,
+   "error_vs_fused": 1.1766527281739832e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0014483785323798654,
+   "ce_fused": 0.0014483785323798654,
+   "groups_only_fuse": [
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": null,
+     "error": "StopIteration: "
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "fsdp+usp|tpsp",
+   "knobs": {
+    "head_dim": "b"
+   },
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.007081319399895917,
+   "s1_fused": 0.007069552872614177,
+   "s1_m0b": 0.007069552872614177,
+   "s1_same": 0.007081319399895917,
+   "error_vs_fused": 1.1766527281739832e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0014025627535368716,
+   "ce_fused": 0.0014025627535368716,
+   "groups_only_fuse": [
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": null,
+     "error": "StopIteration: "
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "fsdp+usp|asynctp",
+   "knobs": {
+    "head_dim": "a"
+   },
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.006920445183493927,
+   "s1_fused": 0.006908678656212187,
+   "s1_m0b": 0.006908678656212187,
+   "s1_same": 0.006920445183493927,
+   "error_vs_fused": 1.1766527281740699e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0022151817634701735,
+   "ce_fused": 0.0022151817634701735,
+   "groups_only_fuse": [
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": null,
+     "error": "StopIteration: "
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "fsdp+usp|asynctp",
+   "knobs": {
+    "head_dim": "b"
+   },
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.0066486346609483105,
+   "s1_fused": 0.0066368681336665715,
+   "s1_m0b": 0.0066368681336665715,
+   "s1_same": 0.0066486346609483105,
+   "error_vs_fused": 1.1766527281738964e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0021693659846271796,
+   "ce_fused": 0.0021693659846271796,
+   "groups_only_fuse": [
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": null,
+     "error": "StopIteration: "
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "fsdp+usp|domino",
+   "knobs": {
+    "head_dim": "a"
+   },
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.016397978462148993,
+   "s1_fused": 0.016397978462148993,
+   "s1_m0b": 0.016397978462148993,
+   "s1_same": 0.016397978462148993,
+   "error_vs_fused": 0.0,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0021806007047849036,
+   "ce_fused": 0.0021806007047849036,
+   "groups_only_fuse": [],
+   "groups_only_macro": [],
+   "formula": [
+    1.0842021724855044e-19,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": null,
+     "error": "StopIteration: "
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 3.55791983382093e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 3.55791983382093e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "fsdp+usp|domino",
+   "knobs": {
+    "head_dim": "b"
+   },
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.01591261694729334,
+   "s1_fused": 0.01591261694729334,
+   "s1_m0b": 0.01591261694729334,
+   "s1_same": 0.01591261694729334,
+   "error_vs_fused": 0.0,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0021347849259419098,
+   "ce_fused": 0.0021347849259419098,
+   "groups_only_fuse": [],
+   "groups_only_macro": [],
+   "formula": [
+    1.0842021724855044e-19,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": null,
+     "error": "StopIteration: "
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 3.55791983382093e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 3.55791983382093e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "tpsp|sp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.006178860572174652,
+   "s1_fused": 0.006167094044892913,
+   "s1_m0b": 0.006167094044892913,
+   "s1_same": 0.006178860572174652,
+   "error_vs_fused": 1.1766527281738964e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.001816537553872514,
+   "ce_fused": 0.001816537553872514,
+   "groups_only_fuse": [
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 1.2022361137425873e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 1.2022361137425873e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 1.2022361137425873e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "tpsp|fsdp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.006178860572174652,
+   "s1_fused": 0.006167094044892913,
+   "s1_m0b": 0.006167094044892913,
+   "s1_same": 0.006178860572174652,
+   "error_vs_fused": 1.1766527281738964e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.001816537553872514,
+   "ce_fused": 0.001816537553872514,
+   "groups_only_fuse": [
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 1.2022361137425873e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 1.2022361137425873e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 1.2022361137425873e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "tpsp|tpsp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.0075595325866793205,
+   "s1_fused": 0.007547766059397581,
+   "s1_m0b": 0.007547766059397581,
+   "s1_same": 0.0075595325866793205,
+   "error_vs_fused": 1.1766527281739832e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0015241344138979917,
+   "ce_fused": 0.0015241344138979917,
+   "groups_only_fuse": [
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 3.5694937072889833e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 3.5694937072889833e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 3.5694937072889833e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "tpsp|asynctp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.007126847847731717,
+   "s1_fused": 0.007115081320449976,
+   "s1_m0b": 0.007115081320449976,
+   "s1_same": 0.007126847847731717,
+   "error_vs_fused": 1.1766527281740699e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0022909376449883,
+   "ce_fused": 0.0022909376449883,
+   "groups_only_fuse": [
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 3.5694937072889833e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 3.5694937072889833e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 3.5694937072889833e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "tpsp|domino",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.016604381126386784,
+   "s1_fused": 0.016604381126386784,
+   "s1_m0b": 0.016604381126386784,
+   "s1_same": 0.016604381126386784,
+   "error_vs_fused": 0.0,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.00225635658630303,
+   "ce_fused": 0.00225635658630303,
+   "groups_only_fuse": [],
+   "groups_only_macro": [],
+   "formula": [
+    1.0842021724855044e-19,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 3.5694937072889833e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 3.5694937072889833e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 3.5694937072889833e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "asynctp|sp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.006193933001935535,
+   "s1_fused": 0.006193933001935535,
+   "s1_m0b": 0.006193933001935535,
+   "s1_same": 0.006193933001935535,
+   "error_vs_fused": 0.0,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.002583340784962824,
+   "ce_fused": 0.002583340784962824,
+   "groups_only_fuse": [
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 1.2022361137425873e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 1.2022361137425873e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 1.2022361137425873e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "asynctp|fsdp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.006193933001935535,
+   "s1_fused": 0.006193933001935535,
+   "s1_m0b": 0.006193933001935535,
+   "s1_same": 0.006193933001935535,
+   "error_vs_fused": 0.0,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.002583340784962824,
+   "ce_fused": 0.002583340784962824,
+   "groups_only_fuse": [
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 1.2022361137425873e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 1.2022361137425873e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 1.2022361137425873e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "asynctp|tpsp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.007521507656158806,
+   "s1_fused": 0.0075097411288770665,
+   "s1_m0b": 0.0075097411288770665,
+   "s1_same": 0.007521507656158806,
+   "error_vs_fused": 1.1766527281739832e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0022909376449882996,
+   "ce_fused": 0.0022909376449882996,
+   "groups_only_fuse": [
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 3.5694937072889833e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 3.5694937072889833e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 3.5694937072889833e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "asynctp|asynctp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.007088822917211203,
+   "s1_fused": 0.007077056389929462,
+   "s1_m0b": 0.007077056389929462,
+   "s1_same": 0.007088822917211203,
+   "error_vs_fused": 1.1766527281740699e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0030577408760786074,
+   "ce_fused": 0.0030577408760786074,
+   "groups_only_fuse": [
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 3.5694937072889833e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 3.5694937072889833e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 3.5694937072889833e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "asynctp|domino",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.016566356195866272,
+   "s1_fused": 0.016566356195866272,
+   "s1_m0b": 0.016566356195866272,
+   "s1_same": 0.016566356195866272,
+   "error_vs_fused": 0.0,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.003023159817393338,
+   "ce_fused": 0.003023159817393338,
+   "groups_only_fuse": [],
+   "groups_only_macro": [],
+   "formula": [
+    1.0842021724855044e-19,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 3.5694937072889833e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 3.5694937072889833e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 3.5694937072889833e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "domino|sp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.01581770913705495,
+   "s1_fused": 0.01581770913705495,
+   "s1_m0b": 0.01581770913705495,
+   "s1_same": 0.01581770913705495,
+   "error_vs_fused": 0.0,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.006942092760707788,
+   "ce_fused": 0.006942092760707788,
+   "groups_only_fuse": [],
+   "groups_only_macro": [],
+   "formula": [
+    1.0842021724855044e-19,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 1.2022361137425873e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 1.2022361137425873e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 1.2022361137425873e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "domino|fsdp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.01581770913705495,
+   "s1_fused": 0.01581770913705495,
+   "s1_m0b": 0.01581770913705495,
+   "s1_same": 0.01581770913705495,
+   "error_vs_fused": 0.0,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.006942092760707788,
+   "ce_fused": 0.006942092760707788,
+   "groups_only_fuse": [],
+   "groups_only_macro": [],
+   "formula": [
+    1.0842021724855044e-19,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 1.2022361137425873e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 1.2022361137425873e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 1.2022361137425873e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "domino|tpsp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.01703081934753531,
+   "s1_fused": 0.01703081934753531,
+   "s1_m0b": 0.01703081934753531,
+   "s1_same": 0.01703081934753531,
+   "error_vs_fused": 0.0,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.006649689620733259,
+   "ce_fused": 0.006649689620733259,
+   "groups_only_fuse": [],
+   "groups_only_macro": [],
+   "formula": [
+    1.0842021724855044e-19,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 3.5694937072889833e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 3.5694937072889833e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 3.5694937072889833e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "domino|asynctp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.016598134608587705,
+   "s1_fused": 0.016598134608587705,
+   "s1_m0b": 0.016598134608587705,
+   "s1_same": 0.016598134608587705,
+   "error_vs_fused": 0.0,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.007416492851823569,
+   "ce_fused": 0.007416492851823569,
+   "groups_only_fuse": [],
+   "groups_only_macro": [],
+   "formula": [
+    1.0842021724855044e-19,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 3.5694937072889833e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 3.5694937072889833e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 3.5694937072889833e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "domino|domino",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.024929163166777422,
+   "s1_fused": 0.024779909395382084,
+   "s1_m0b": 0.024779909395382084,
+   "s1_same": 0.024929163166777422,
+   "error_vs_fused": 0.00014925377139533846,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.002314869949540922,
+   "ce_fused": 0.002314869949540922,
+   "groups_only_fuse": [
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "formula": [
+    1.0842021724855044e-19,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 3.5694937072889833e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 3.5694937072889833e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 3.5694937072889833e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "domino-layer",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.02495977436666303,
+   "s1_fused": 0.024779909395382084,
+   "s1_m0b": 0.024779909395382084,
+   "s1_same": 0.02495977436666303,
+   "error_vs_fused": 0.00017986497128094636,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.002314869949540922,
+   "ce_fused": 0.002314869949540922,
+   "groups_only_fuse": [
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "formula": [
+    1.0842021724855044e-19,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 3.5694937072889833e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 3.5694937072889833e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 3.5694937072889833e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "mercury",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.006041162276775776,
+   "s1_fused": 0.006041162276775776,
+   "s1_m0b": 0.006041162276775776,
+   "s1_same": 0.006041162276775776,
+   "error_vs_fused": 0.0,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0018516949432872563,
+   "ce_fused": 0.0018516949432872563,
+   "groups_only_fuse": [
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 1.0777384839270438e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 1.0777384839270438e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 1.0777384839270438e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "heads_x_agkv",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.006327544635545058,
+   "s1_fused": 0.006327544635545058,
+   "s1_m0b": 0.006327544635545058,
+   "s1_same": 0.006327544635545058,
+   "error_vs_fused": 0.0,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0015279085255649736,
+   "ce_fused": 0.0015279085255649736,
+   "groups_only_fuse": [
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": null,
+     "error": "ValueError: heads_x_agkv: a 2-D mesh program, not applicable on the flat mesh (('u', 8),)"
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 6.011180568712937e-17,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 6.011180568712937e-17,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "tp_x_sp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.007346519067018992,
+   "s1_fused": 0.007334752539737252,
+   "s1_m0b": 0.007334752539737252,
+   "s1_same": 0.007346519067018992,
+   "error_vs_fused": 1.1766527281739832e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0015515437079674631,
+   "ce_fused": 0.0015515437079674631,
+   "groups_only_fuse": [
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": null,
+     "error": "ValueError: tp_x_sp: a 2-D mesh program, not applicable on the flat mesh (('u', 8),)"
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 1.2022361137425873e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 2.379662471525989e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "head_chunked_ulysses",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.005164925220627858,
+   "s1_fused": 0.005164925220627858,
+   "s1_m0b": 0.005164925220627858,
+   "s1_same": 0.005164925220627858,
+   "error_vs_fused": 0.0,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0019114431456286193,
+   "ce_fused": 0.0019114431456286193,
+   "groups_only_fuse": [
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "formula": [
+    1.3552527156068805e-20,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 1.2022361137425873e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 1.2022361137425873e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 1.2022361137425873e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "cm_asynctp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.008675158001990264,
+   "s1_fused": 0.00869400267459413,
+   "s1_m0b": 0.00869400267459413,
+   "s1_same": 0.008675158001990264,
+   "error_vs_fused": -1.8844672603865464e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.005085166690924341,
+   "ce_fused": 0.005085166690924341,
+   "groups_only_fuse": [
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 3.0055902843564684e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "ring_merged_qkv",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.007817085294416638,
+   "s1_fused": 0.00765051186521154,
+   "s1_m0b": 0.00765051186521154,
+   "s1_same": 0.007817085294416638,
+   "error_vs_fused": 0.00016657342920509827,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0016756444242751092,
+   "ce_fused": 0.0016756444242751092,
+   "groups_only_fuse": [
+    [
+     "N_775400a6cd33512f",
+     "N_8e30d1c1b1d32c9e",
+     "elementwise39",
+     "elementwise41"
+    ],
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ],
+    [
+     "N_f6d55425964ea5b1",
+     "elementwise19",
+     "elementwise20",
+     "elementwise21",
+     "elementwise22",
+     "elementwise23",
+     "elementwise24",
+     "elementwise25"
+    ],
+    [
+     "N_e37dc4fd2e752ff7",
+     "elementwise12",
+     "elementwise13",
+     "elementwise14",
+     "elementwise15",
+     "elementwise16",
+     "elementwise17",
+     "elementwise18"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise39",
+     "elementwise41"
+    ],
+    [
+     "elementwise19",
+     "elementwise20",
+     "elementwise21",
+     "elementwise22",
+     "elementwise23",
+     "elementwise24",
+     "elementwise25"
+    ],
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ],
+    [
+     "elementwise12",
+     "elementwise13",
+     "elementwise14",
+     "elementwise15",
+     "elementwise16",
+     "elementwise17",
+     "elementwise18"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 1.0777384839270438e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 1.0777384839270438e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 1.0777384839270438e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "column_split",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.0075595325866793205,
+   "s1_fused": 0.007547766059397581,
+   "s1_m0b": 0.007547766059397581,
+   "s1_same": 0.0075595325866793205,
+   "error_vs_fused": 1.1766527281739832e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0015241344138979917,
+   "ce_fused": 0.0015241344138979917,
+   "groups_only_fuse": [
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 3.5694937072889833e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 3.5694937072889833e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 3.5694937072889833e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "split_kv",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.03540893736510187,
+   "s1_fused": 0.035351205626745805,
+   "s1_m0b": 0.035351205626745805,
+   "s1_same": 0.03540893736510187,
+   "error_vs_fused": 5.773173835606216e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0032300525530108365,
+   "ce_fused": 0.0032300525530108365,
+   "groups_only_fuse": [
+    [
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise29",
+     "elementwise30",
+     "elementwise32",
+     "elementwise33",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "rowwise31"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 3.5694937072889833e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 3.5694937072889833e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 3.5694937072889833e-16,
+     "violations": []
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,4241 @@
+{
+ "case": "C6",
+ "mesh": "2x4",
+ "baseline": "/home/kaijian/aksolve/ir-c-search/step3/final/fullayer/m0b_baseline/2_baseline/b_baseline_C6_2x4.json",
+ "macros": 47,
+ "rows": [
+  {
+   "program": "tpsp|sp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.019175606816708407,
+   "s1_fused": 0.01893436480836163,
+   "s1_m0b": 0.01893436480836163,
+   "s1_same": 0.019175606816708407,
+   "error_vs_fused": 0.00024124200834677728,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.002835665688453668,
+   "ce_fused": 0.002835665688453668,
+   "groups_only_fuse": [
+    [
+     "elementwise55",
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ],
+    [
+     "elementwise20",
+     "elementwise21",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "elementwise38",
+     "elementwise39",
+     "elementwise40",
+     "elementwise48"
+    ],
+    [
+     "elementwise50",
+     "elementwise52"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ],
+    [
+     "elementwise21",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "elementwise38",
+     "elementwise39",
+     "elementwise40"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 7.109128883584238e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 7.109128883584238e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 7.109128883584238e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "tpsp|fsdp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.019175606816708407,
+   "s1_fused": 0.01893436480836163,
+   "s1_m0b": 0.01893436480836163,
+   "s1_same": 0.019175606816708407,
+   "error_vs_fused": 0.00024124200834677728,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.002835665688453668,
+   "ce_fused": 0.002835665688453668,
+   "groups_only_fuse": [
+    [
+     "elementwise55",
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ],
+    [
+     "elementwise20",
+     "elementwise21",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "elementwise38",
+     "elementwise39",
+     "elementwise40",
+     "elementwise48"
+    ],
+    [
+     "elementwise50",
+     "elementwise52"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ],
+    [
+     "elementwise21",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "elementwise38",
+     "elementwise39",
+     "elementwise40"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 7.109128883584238e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 7.109128883584238e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 7.109128883584238e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "tpsp|tpsp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.021502524412233614,
+   "s1_fused": 0.021261282403886837,
+   "s1_m0b": 0.021261282403886837,
+   "s1_same": 0.021502524412233614,
+   "error_vs_fused": 0.00024124200834677728,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0019908916671739457,
+   "ce_fused": 0.0019908916671739457,
+   "groups_only_fuse": [
+    [
+     "elementwise55",
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ],
+    [
+     "elementwise20",
+     "elementwise21",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "elementwise38",
+     "elementwise39",
+     "elementwise40",
+     "elementwise48"
+    ],
+    [
+     "elementwise50",
+     "elementwise52"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ],
+    [
+     "elementwise21",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "elementwise38",
+     "elementwise39",
+     "elementwise40"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 7.313783702267209e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 7.313783702267209e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 7.313783702267209e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "tpsp|asynctp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.02046867698621934,
+   "s1_fused": 0.020227434977872563,
+   "s1_m0b": 0.020227434977872563,
+   "s1_same": 0.02046867698621934,
+   "error_vs_fused": 0.00024124200834677728,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0032316222057873338,
+   "ce_fused": 0.0032316222057873338,
+   "groups_only_fuse": [
+    [
+     "elementwise55",
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ],
+    [
+     "elementwise20",
+     "elementwise21",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "elementwise38",
+     "elementwise39",
+     "elementwise40",
+     "elementwise48"
+    ],
+    [
+     "elementwise50",
+     "elementwise52"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ],
+    [
+     "elementwise21",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "elementwise38",
+     "elementwise39",
+     "elementwise40"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 7.313783702267209e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 7.313783702267209e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 7.313783702267209e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "tpsp|domino",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.03682959500397424,
+   "s1_fused": 0.03660832413836919,
+   "s1_m0b": 0.03660832413836919,
+   "s1_same": 0.03682959500397424,
+   "error_vs_fused": 0.00022127086560504855,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0032628477807934092,
+   "ce_fused": 0.0032628477807934092,
+   "groups_only_fuse": [
+    [
+     "elementwise20",
+     "elementwise21",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "elementwise38",
+     "elementwise39",
+     "elementwise40",
+     "elementwise48"
+    ],
+    [
+     "elementwise50",
+     "elementwise52"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise21",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "elementwise38",
+     "elementwise39",
+     "elementwise40"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 7.313783702267209e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 7.313783702267209e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 7.313783702267209e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "ulysses|sp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.019199287164744623,
+   "s1_fused": 0.01921229084261386,
+   "s1_m0b": 0.01921229084261386,
+   "s1_same": 0.019199287164744623,
+   "error_vs_fused": -1.3003677869237451e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.005032424588327392,
+   "ce_fused": 0.005032424588327392,
+   "groups_only_fuse": [
+    [
+     "elementwise55",
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ],
+    [
+     "elementwise20",
+     "elementwise21",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "elementwise38",
+     "elementwise39",
+     "elementwise40",
+     "elementwise48"
+    ],
+    [
+     "elementwise41",
+     "elementwise42",
+     "elementwise43",
+     "elementwise44",
+     "elementwise45",
+     "elementwise46",
+     "elementwise47",
+     "elementwise50",
+     "elementwise52"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise41",
+     "elementwise42",
+     "elementwise43",
+     "elementwise44",
+     "elementwise45",
+     "elementwise46",
+     "elementwise47"
+    ],
+    [
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ],
+    [
+     "elementwise21",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "elementwise38",
+     "elementwise39",
+     "elementwise40"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 0.0,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 0.0,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 0.0,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "ulysses|fsdp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.019199287164744623,
+   "s1_fused": 0.01921229084261386,
+   "s1_m0b": 0.01921229084261386,
+   "s1_same": 0.019199287164744623,
+   "error_vs_fused": -1.3003677869237451e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.005032424588327392,
+   "ce_fused": 0.005032424588327392,
+   "groups_only_fuse": [
+    [
+     "elementwise55",
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ],
+    [
+     "elementwise20",
+     "elementwise21",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "elementwise38",
+     "elementwise39",
+     "elementwise40",
+     "elementwise48"
+    ],
+    [
+     "elementwise41",
+     "elementwise42",
+     "elementwise43",
+     "elementwise44",
+     "elementwise45",
+     "elementwise46",
+     "elementwise47",
+     "elementwise50",
+     "elementwise52"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise41",
+     "elementwise42",
+     "elementwise43",
+     "elementwise44",
+     "elementwise45",
+     "elementwise46",
+     "elementwise47"
+    ],
+    [
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ],
+    [
+     "elementwise21",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "elementwise38",
+     "elementwise39",
+     "elementwise40"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 0.0,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 0.0,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 0.0,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "ulysses|tpsp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.02152620476026983,
+   "s1_fused": 0.021539208438139067,
+   "s1_m0b": 0.021539208438139067,
+   "s1_same": 0.02152620476026983,
+   "error_vs_fused": -1.3003677869237451e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.004187650567047667,
+   "ce_fused": 0.004187650567047667,
+   "groups_only_fuse": [
+    [
+     "elementwise55",
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ],
+    [
+     "elementwise20",
+     "elementwise21",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "elementwise38",
+     "elementwise39",
+     "elementwise40",
+     "elementwise48"
+    ],
+    [
+     "elementwise41",
+     "elementwise42",
+     "elementwise43",
+     "elementwise44",
+     "elementwise45",
+     "elementwise46",
+     "elementwise47",
+     "elementwise50",
+     "elementwise52"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise41",
+     "elementwise42",
+     "elementwise43",
+     "elementwise44",
+     "elementwise45",
+     "elementwise46",
+     "elementwise47"
+    ],
+    [
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ],
+    [
+     "elementwise21",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "elementwise38",
+     "elementwise39",
+     "elementwise40"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 3.459100341612794e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 3.459100341612794e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 3.459100341612794e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "ulysses|asynctp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.020492357334255557,
+   "s1_fused": 0.020505361012124794,
+   "s1_m0b": 0.020505361012124794,
+   "s1_same": 0.020492357334255557,
+   "error_vs_fused": -1.3003677869237451e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.005428381105661063,
+   "ce_fused": 0.005428381105661063,
+   "groups_only_fuse": [
+    [
+     "elementwise55",
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ],
+    [
+     "elementwise20",
+     "elementwise21",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "elementwise38",
+     "elementwise39",
+     "elementwise40",
+     "elementwise48"
+    ],
+    [
+     "elementwise41",
+     "elementwise42",
+     "elementwise43",
+     "elementwise44",
+     "elementwise45",
+     "elementwise46",
+     "elementwise47",
+     "elementwise50",
+     "elementwise52"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise41",
+     "elementwise42",
+     "elementwise43",
+     "elementwise44",
+     "elementwise45",
+     "elementwise46",
+     "elementwise47"
+    ],
+    [
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ],
+    [
+     "elementwise21",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "elementwise38",
+     "elementwise39",
+     "elementwise40"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 3.459100341612794e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 3.459100341612794e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 3.459100341612794e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "ulysses|domino",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.03685327535201045,
+   "s1_fused": 0.03688625017262142,
+   "s1_m0b": 0.03688625017262142,
+   "s1_same": 0.03685327535201045,
+   "error_vs_fused": -3.297482061096618e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.005459606680667131,
+   "ce_fused": 0.005459606680667131,
+   "groups_only_fuse": [
+    [
+     "elementwise20",
+     "elementwise21",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "elementwise38",
+     "elementwise39",
+     "elementwise40",
+     "elementwise48"
+    ],
+    [
+     "elementwise41",
+     "elementwise42",
+     "elementwise43",
+     "elementwise44",
+     "elementwise45",
+     "elementwise46",
+     "elementwise47",
+     "elementwise50",
+     "elementwise52"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise41",
+     "elementwise42",
+     "elementwise43",
+     "elementwise44",
+     "elementwise45",
+     "elementwise46",
+     "elementwise47"
+    ],
+    [
+     "elementwise21",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "elementwise38",
+     "elementwise39",
+     "elementwise40"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 3.459100341612794e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 3.459100341612794e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 3.459100341612794e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "agkv|sp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.031112030463558295,
+   "s1_fused": 0.031125034141427532,
+   "s1_m0b": 0.031125034141427532,
+   "s1_same": 0.031112030463558295,
+   "error_vs_fused": -1.3003677869237451e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.009594326297629687,
+   "ce_fused": 0.009594326297629687,
+   "groups_only_fuse": [
+    [
+     "elementwise55",
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ],
+    [
+     "elementwise20",
+     "elementwise21",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "elementwise38",
+     "elementwise39",
+     "elementwise40",
+     "elementwise48"
+    ],
+    [
+     "elementwise41",
+     "elementwise42",
+     "elementwise43",
+     "elementwise44",
+     "elementwise45",
+     "elementwise46",
+     "elementwise47",
+     "elementwise50",
+     "elementwise52"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise41",
+     "elementwise42",
+     "elementwise43",
+     "elementwise44",
+     "elementwise45",
+     "elementwise46",
+     "elementwise47"
+    ],
+    [
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ],
+    [
+     "elementwise21",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "elementwise38",
+     "elementwise39",
+     "elementwise40"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 0.0,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 0.0,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 0.0,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "agkv|fsdp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.031112030463558295,
+   "s1_fused": 0.031125034141427532,
+   "s1_m0b": 0.031125034141427532,
+   "s1_same": 0.031112030463558295,
+   "error_vs_fused": -1.3003677869237451e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.009594326297629687,
+   "ce_fused": 0.009594326297629687,
+   "groups_only_fuse": [
+    [
+     "elementwise55",
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ],
+    [
+     "elementwise20",
+     "elementwise21",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "elementwise38",
+     "elementwise39",
+     "elementwise40",
+     "elementwise48"
+    ],
+    [
+     "elementwise41",
+     "elementwise42",
+     "elementwise43",
+     "elementwise44",
+     "elementwise45",
+     "elementwise46",
+     "elementwise47",
+     "elementwise50",
+     "elementwise52"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise41",
+     "elementwise42",
+     "elementwise43",
+     "elementwise44",
+     "elementwise45",
+     "elementwise46",
+     "elementwise47"
+    ],
+    [
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ],
+    [
+     "elementwise21",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "elementwise38",
+     "elementwise39",
+     "elementwise40"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 0.0,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 0.0,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 0.0,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "agkv|tpsp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.033438948059083505,
+   "s1_fused": 0.03345195173695274,
+   "s1_m0b": 0.03345195173695274,
+   "s1_same": 0.033438948059083505,
+   "error_vs_fused": -1.3003677869237451e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.002397667361415328,
+   "ce_fused": 0.002397667361415328,
+   "groups_only_fuse": [
+    [
+     "elementwise55",
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ],
+    [
+     "elementwise20",
+     "elementwise21",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "elementwise38",
+     "elementwise39",
+     "elementwise40",
+     "elementwise48"
+    ],
+    [
+     "elementwise41",
+     "elementwise42",
+     "elementwise43",
+     "elementwise44",
+     "elementwise45",
+     "elementwise46",
+     "elementwise47",
+     "elementwise50",
+     "elementwise52"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise41",
+     "elementwise42",
+     "elementwise43",
+     "elementwise44",
+     "elementwise45",
+     "elementwise46",
+     "elementwise47"
+    ],
+    [
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ],
+    [
+     "elementwise21",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "elementwise38",
+     "elementwise39",
+     "elementwise40"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 3.459100341612794e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 3.459100341612794e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 3.459100341612794e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "agkv|asynctp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.03240510063306922,
+   "s1_fused": 0.03241810431093846,
+   "s1_m0b": 0.03241810431093846,
+   "s1_same": 0.03240510063306922,
+   "error_vs_fused": -1.3003677869237451e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.003638397900028716,
+   "ce_fused": 0.003638397900028716,
+   "groups_only_fuse": [
+    [
+     "elementwise55",
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ],
+    [
+     "elementwise20",
+     "elementwise21",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "elementwise38",
+     "elementwise39",
+     "elementwise40",
+     "elementwise48"
+    ],
+    [
+     "elementwise41",
+     "elementwise42",
+     "elementwise43",
+     "elementwise44",
+     "elementwise45",
+     "elementwise46",
+     "elementwise47",
+     "elementwise50",
+     "elementwise52"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise41",
+     "elementwise42",
+     "elementwise43",
+     "elementwise44",
+     "elementwise45",
+     "elementwise46",
+     "elementwise47"
+    ],
+    [
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ],
+    [
+     "elementwise21",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "elementwise38",
+     "elementwise39",
+     "elementwise40"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 3.459100341612794e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 3.459100341612794e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 3.459100341612794e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "agkv|domino",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.04758761291987823,
+   "s1_fused": 0.047620587740489204,
+   "s1_m0b": 0.047620587740489204,
+   "s1_same": 0.04758761291987823,
+   "error_vs_fused": -3.297482061097312e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.004577035605739737,
+   "ce_fused": 0.004577035605739737,
+   "groups_only_fuse": [
+    [
+     "elementwise20",
+     "elementwise21",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "elementwise38",
+     "elementwise39",
+     "elementwise40",
+     "elementwise48"
+    ],
+    [
+     "elementwise41",
+     "elementwise42",
+     "elementwise43",
+     "elementwise44",
+     "elementwise45",
+     "elementwise46",
+     "elementwise47",
+     "elementwise50",
+     "elementwise52"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise41",
+     "elementwise42",
+     "elementwise43",
+     "elementwise44",
+     "elementwise45",
+     "elementwise46",
+     "elementwise47"
+    ],
+    [
+     "elementwise21",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "elementwise38",
+     "elementwise39",
+     "elementwise40"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 3.459100341612794e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 3.459100341612794e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 3.459100341612794e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "ring|sp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.027624947422294866,
+   "s1_fused": 0.027382536514968837,
+   "s1_m0b": 0.027382536514968837,
+   "s1_same": 0.027624947422294866,
+   "error_vs_fused": 0.00024241090732602874,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.009594326297629683,
+   "ce_fused": 0.009594326297629683,
+   "groups_only_fuse": [
+    [
+     "elementwise55",
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ],
+    [
+     "elementwise20",
+     "elementwise21",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "elementwise38",
+     "elementwise39",
+     "elementwise40",
+     "elementwise48"
+    ],
+    [
+     "elementwise41",
+     "elementwise42",
+     "elementwise43",
+     "elementwise44",
+     "elementwise45",
+     "elementwise46",
+     "elementwise47",
+     "elementwise50",
+     "elementwise52"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise41",
+     "elementwise42",
+     "elementwise43",
+     "elementwise44",
+     "elementwise45",
+     "elementwise46",
+     "elementwise47"
+    ],
+    [
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ],
+    [
+     "elementwise21",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "elementwise38",
+     "elementwise39",
+     "elementwise40"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 5.759336420585476e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 5.759336420585476e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 5.759336420585476e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "ring|fsdp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.027624947422294866,
+   "s1_fused": 0.027382536514968837,
+   "s1_m0b": 0.027382536514968837,
+   "s1_same": 0.027624947422294866,
+   "error_vs_fused": 0.00024241090732602874,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.009594326297629683,
+   "ce_fused": 0.009594326297629683,
+   "groups_only_fuse": [
+    [
+     "elementwise55",
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ],
+    [
+     "elementwise20",
+     "elementwise21",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "elementwise38",
+     "elementwise39",
+     "elementwise40",
+     "elementwise48"
+    ],
+    [
+     "elementwise41",
+     "elementwise42",
+     "elementwise43",
+     "elementwise44",
+     "elementwise45",
+     "elementwise46",
+     "elementwise47",
+     "elementwise50",
+     "elementwise52"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise41",
+     "elementwise42",
+     "elementwise43",
+     "elementwise44",
+     "elementwise45",
+     "elementwise46",
+     "elementwise47"
+    ],
+    [
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ],
+    [
+     "elementwise21",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "elementwise38",
+     "elementwise39",
+     "elementwise40"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 5.759336420585476e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 5.759336420585476e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 5.759336420585476e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "ring|tpsp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.02995186501782007,
+   "s1_fused": 0.029709454110494044,
+   "s1_m0b": 0.029709454110494044,
+   "s1_same": 0.02995186501782007,
+   "error_vs_fused": 0.00024241090732602527,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.008749552276349958,
+   "ce_fused": 0.008749552276349958,
+   "groups_only_fuse": [
+    [
+     "elementwise55",
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ],
+    [
+     "elementwise20",
+     "elementwise21",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "elementwise38",
+     "elementwise39",
+     "elementwise40",
+     "elementwise48"
+    ],
+    [
+     "elementwise41",
+     "elementwise42",
+     "elementwise43",
+     "elementwise44",
+     "elementwise45",
+     "elementwise46",
+     "elementwise47",
+     "elementwise50",
+     "elementwise52"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise41",
+     "elementwise42",
+     "elementwise43",
+     "elementwise44",
+     "elementwise45",
+     "elementwise46",
+     "elementwise47"
+    ],
+    [
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ],
+    [
+     "elementwise21",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "elementwise38",
+     "elementwise39",
+     "elementwise40"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 6.719225824016389e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 6.719225824016389e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 6.719225824016389e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "ring|asynctp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.02891801759180579,
+   "s1_fused": 0.02867560668447976,
+   "s1_m0b": 0.02867560668447976,
+   "s1_same": 0.02891801759180579,
+   "error_vs_fused": 0.00024241090732602874,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.009990282814963359,
+   "ce_fused": 0.009990282814963359,
+   "groups_only_fuse": [
+    [
+     "elementwise55",
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ],
+    [
+     "elementwise20",
+     "elementwise21",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "elementwise38",
+     "elementwise39",
+     "elementwise40",
+     "elementwise48"
+    ],
+    [
+     "elementwise41",
+     "elementwise42",
+     "elementwise43",
+     "elementwise44",
+     "elementwise45",
+     "elementwise46",
+     "elementwise47",
+     "elementwise50",
+     "elementwise52"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise41",
+     "elementwise42",
+     "elementwise43",
+     "elementwise44",
+     "elementwise45",
+     "elementwise46",
+     "elementwise47"
+    ],
+    [
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ],
+    [
+     "elementwise21",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "elementwise38",
+     "elementwise39",
+     "elementwise40"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 6.719225824016389e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 6.719225824016389e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 6.719225824016389e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "ring|domino",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.044100529878614805,
+   "s1_fused": 0.04387809011403051,
+   "s1_m0b": 0.04387809011403051,
+   "s1_same": 0.044100529878614805,
+   "error_vs_fused": 0.00022243976458429654,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.010021508389969425,
+   "ce_fused": 0.010021508389969425,
+   "groups_only_fuse": [
+    [
+     "elementwise20",
+     "elementwise21",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "elementwise38",
+     "elementwise39",
+     "elementwise40",
+     "elementwise48"
+    ],
+    [
+     "elementwise41",
+     "elementwise42",
+     "elementwise43",
+     "elementwise44",
+     "elementwise45",
+     "elementwise46",
+     "elementwise47",
+     "elementwise50",
+     "elementwise52"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise41",
+     "elementwise42",
+     "elementwise43",
+     "elementwise44",
+     "elementwise45",
+     "elementwise46",
+     "elementwise47"
+    ],
+    [
+     "elementwise21",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "elementwise38",
+     "elementwise39",
+     "elementwise40"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 5.759336420585476e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 5.759336420585476e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 5.759336420585476e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "aglatent|sp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.02968293194025859,
+   "s1_fused": 0.028823060796696175,
+   "s1_m0b": 0.028823060796696175,
+   "s1_same": 0.02968293194025859,
+   "error_vs_fused": 0.0008598711435624136,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0034093661886342485,
+   "ce_fused": 0.0034093661886342485,
+   "groups_only_fuse": [
+    [
+     "elementwise55",
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ],
+    [
+     "elementwise20",
+     "elementwise21",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "elementwise38",
+     "elementwise39",
+     "elementwise40",
+     "elementwise48"
+    ],
+    [
+     "elementwise50",
+     "elementwise52"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ],
+    [
+     "elementwise21",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "elementwise38",
+     "elementwise39",
+     "elementwise40"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 0.0,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 0.0,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 0.0,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "aglatent|fsdp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.02968293194025859,
+   "s1_fused": 0.028823060796696175,
+   "s1_m0b": 0.028823060796696175,
+   "s1_same": 0.02968293194025859,
+   "error_vs_fused": 0.0008598711435624136,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0034093661886342485,
+   "ce_fused": 0.0034093661886342485,
+   "groups_only_fuse": [
+    [
+     "elementwise55",
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ],
+    [
+     "elementwise20",
+     "elementwise21",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "elementwise38",
+     "elementwise39",
+     "elementwise40",
+     "elementwise48"
+    ],
+    [
+     "elementwise50",
+     "elementwise52"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ],
+    [
+     "elementwise21",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "elementwise38",
+     "elementwise39",
+     "elementwise40"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 0.0,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 0.0,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 0.0,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "aglatent|tpsp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.0320098495357838,
+   "s1_fused": 0.03114997839222138,
+   "s1_m0b": 0.03114997839222138,
+   "s1_same": 0.0320098495357838,
+   "error_vs_fused": 0.0008598711435624205,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.002564592167354525,
+   "ce_fused": 0.002564592167354525,
+   "groups_only_fuse": [
+    [
+     "elementwise55",
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ],
+    [
+     "elementwise20",
+     "elementwise21",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "elementwise38",
+     "elementwise39",
+     "elementwise40",
+     "elementwise48"
+    ],
+    [
+     "elementwise50",
+     "elementwise52"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ],
+    [
+     "elementwise21",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "elementwise38",
+     "elementwise39",
+     "elementwise40"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 3.459100341612794e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 3.459100341612794e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 3.459100341612794e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "aglatent|asynctp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.030976002109769512,
+   "s1_fused": 0.0301161309662071,
+   "s1_m0b": 0.0301161309662071,
+   "s1_same": 0.030976002109769512,
+   "error_vs_fused": 0.0008598711435624136,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.003805322705967913,
+   "ce_fused": 0.003805322705967913,
+   "groups_only_fuse": [
+    [
+     "elementwise55",
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ],
+    [
+     "elementwise20",
+     "elementwise21",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "elementwise38",
+     "elementwise39",
+     "elementwise40",
+     "elementwise48"
+    ],
+    [
+     "elementwise50",
+     "elementwise52"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ],
+    [
+     "elementwise21",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "elementwise38",
+     "elementwise39",
+     "elementwise40"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 3.459100341612794e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 3.459100341612794e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 3.459100341612794e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "aglatent|domino",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.046158514396578525,
+   "s1_fused": 0.04531861439575784,
+   "s1_m0b": 0.04531861439575784,
+   "s1_same": 0.046158514396578525,
+   "error_vs_fused": 0.0008399000008206814,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0038365482809739884,
+   "ce_fused": 0.0038365482809739884,
+   "groups_only_fuse": [
+    [
+     "elementwise20",
+     "elementwise21",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "elementwise38",
+     "elementwise39",
+     "elementwise40",
+     "elementwise48"
+    ],
+    [
+     "elementwise50",
+     "elementwise52"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise21",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "elementwise38",
+     "elementwise39",
+     "elementwise40"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 3.459100341612794e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 3.459100341612794e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 3.459100341612794e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "tpsp[absorb]|sp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.03758373608728275,
+   "s1_fused": 0.037563764944541014,
+   "s1_m0b": 0.037563764944541014,
+   "s1_same": 0.03758373608728275,
+   "error_vs_fused": 1.997114274173567e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.002835665688453668,
+   "ce_fused": 0.002835665688453668,
+   "groups_only_fuse": [
+    [
+     "elementwise55",
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 1.6222130917982426e-14,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 1.6222130917982426e-14,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 1.6222130917982426e-14,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "tpsp[absorb]|fsdp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.03758373608728275,
+   "s1_fused": 0.037563764944541014,
+   "s1_m0b": 0.037563764944541014,
+   "s1_same": 0.03758373608728275,
+   "error_vs_fused": 1.997114274173567e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.002835665688453668,
+   "ce_fused": 0.002835665688453668,
+   "groups_only_fuse": [
+    [
+     "elementwise55",
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 1.6222130917982426e-14,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 1.6222130917982426e-14,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 1.6222130917982426e-14,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "tpsp[absorb]|tpsp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.03991065368280797,
+   "s1_fused": 0.03989068254006623,
+   "s1_m0b": 0.03989068254006623,
+   "s1_same": 0.03991065368280797,
+   "error_vs_fused": 1.997114274173567e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0019908916671739457,
+   "ce_fused": 0.0019908916671739457,
+   "groups_only_fuse": [
+    [
+     "elementwise55",
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 1.6222130917982426e-14,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 1.6222130917982426e-14,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 1.6222130917982426e-14,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "tpsp[absorb]|asynctp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.03887680625679367,
+   "s1_fused": 0.038856835114051934,
+   "s1_m0b": 0.038856835114051934,
+   "s1_same": 0.03887680625679367,
+   "error_vs_fused": 1.997114274173567e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0032316222057873338,
+   "ce_fused": 0.0032316222057873338,
+   "groups_only_fuse": [
+    [
+     "elementwise55",
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 1.6222130917982426e-14,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 1.6222130917982426e-14,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 1.6222130917982426e-14,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "tpsp[absorb]|domino",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.0552377242745486,
+   "s1_fused": 0.0552377242745486,
+   "s1_m0b": 0.0552377242745486,
+   "s1_same": 0.0552377242745486,
+   "error_vs_fused": 0.0,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0032628477807934092,
+   "ce_fused": 0.0032628477807934092,
+   "groups_only_fuse": [],
+   "groups_only_macro": [],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 1.6270125388153972e-14,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 1.6270125388153972e-14,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 1.6270125388153972e-14,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "agkv[absorb]|sp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.062285729046151934,
+   "s1_fused": 0.0622657579034102,
+   "s1_m0b": 0.0622657579034102,
+   "s1_same": 0.062285729046151934,
+   "error_vs_fused": 1.997114274173567e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.003409366188634249,
+   "ce_fused": 0.003409366188634249,
+   "groups_only_fuse": [
+    [
+     "elementwise55",
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 1.6366114328497063e-14,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 1.6366114328497063e-14,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 1.6366114328497063e-14,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "agkv[absorb]|fsdp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.062285729046151934,
+   "s1_fused": 0.0622657579034102,
+   "s1_m0b": 0.0622657579034102,
+   "s1_same": 0.062285729046151934,
+   "error_vs_fused": 1.997114274173567e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.003409366188634249,
+   "ce_fused": 0.003409366188634249,
+   "groups_only_fuse": [
+    [
+     "elementwise55",
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 1.6366114328497063e-14,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 1.6366114328497063e-14,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 1.6366114328497063e-14,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "agkv[absorb]|tpsp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.06461264664167715,
+   "s1_fused": 0.06459267549893541,
+   "s1_m0b": 0.06459267549893541,
+   "s1_same": 0.06461264664167715,
+   "error_vs_fused": 1.997114274174261e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0023976673614153282,
+   "ce_fused": 0.0023976673614153282,
+   "groups_only_fuse": [
+    [
+     "elementwise55",
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 1.641410879866861e-14,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 1.641410879866861e-14,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 1.641410879866861e-14,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "agkv[absorb]|asynctp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.06357879921566285,
+   "s1_fused": 0.06355882807292111,
+   "s1_m0b": 0.06355882807292111,
+   "s1_same": 0.06357879921566285,
+   "error_vs_fused": 1.997114274174261e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0036383979000287163,
+   "ce_fused": 0.0036383979000287163,
+   "groups_only_fuse": [
+    [
+     "elementwise55",
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 1.641410879866861e-14,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 1.641410879866861e-14,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 1.641410879866861e-14,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "agkv[absorb]|domino",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.0787613115024719,
+   "s1_fused": 0.0787613115024719,
+   "s1_m0b": 0.0787613115024719,
+   "s1_same": 0.0787613115024719,
+   "error_vs_fused": 0.0,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0036934698758832483,
+   "ce_fused": 0.0036934698758832483,
+   "groups_only_fuse": [],
+   "groups_only_macro": [],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 1.641410879866861e-14,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 1.641410879866861e-14,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 1.641410879866861e-14,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "ring[absorb]|sp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.07640467129563326,
+   "s1_fused": 0.07638470015289153,
+   "s1_m0b": 0.07638470015289153,
+   "s1_same": 0.07640467129563326,
+   "error_vs_fused": 1.997114274172873e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.003409366188634249,
+   "ce_fused": 0.003409366188634249,
+   "groups_only_fuse": [
+    [
+     "elementwise55",
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 1.660608667935479e-14,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 1.660608667935479e-14,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 1.660608667935479e-14,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "ring[absorb]|fsdp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.07640467129563326,
+   "s1_fused": 0.07638470015289153,
+   "s1_m0b": 0.07638470015289153,
+   "s1_same": 0.07640467129563326,
+   "error_vs_fused": 1.997114274172873e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.003409366188634249,
+   "ce_fused": 0.003409366188634249,
+   "groups_only_fuse": [
+    [
+     "elementwise55",
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 1.660608667935479e-14,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 1.660608667935479e-14,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 1.660608667935479e-14,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "ring[absorb]|tpsp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.0787315888911585,
+   "s1_fused": 0.07871161774841676,
+   "s1_m0b": 0.07871161774841676,
+   "s1_same": 0.0787315888911585,
+   "error_vs_fused": 1.997114274174261e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0025645921673545253,
+   "ce_fused": 0.0025645921673545253,
+   "groups_only_fuse": [
+    [
+     "elementwise55",
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 1.6654081149526336e-14,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 1.6654081149526336e-14,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 1.6654081149526336e-14,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "ring[absorb]|asynctp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.07769774146514419,
+   "s1_fused": 0.07767777032240246,
+   "s1_m0b": 0.07767777032240246,
+   "s1_same": 0.07769774146514419,
+   "error_vs_fused": 1.997114274172873e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0038053227059679133,
+   "ce_fused": 0.0038053227059679133,
+   "groups_only_fuse": [
+    [
+     "elementwise55",
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 1.6654081149526336e-14,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 1.6654081149526336e-14,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 1.6654081149526336e-14,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "ring[absorb]|domino",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.09288025375195323,
+   "s1_fused": 0.09288025375195323,
+   "s1_m0b": 0.09288025375195323,
+   "s1_same": 0.09288025375195323,
+   "error_vs_fused": 0.0,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0038365482809739893,
+   "ce_fused": 0.0038365482809739893,
+   "groups_only_fuse": [],
+   "groups_only_macro": [],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 1.6654081149526336e-14,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 1.6654081149526336e-14,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 1.6654081149526336e-14,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "mercury",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.023948187286418315,
+   "s1_fused": 0.023961190964287556,
+   "s1_m0b": 0.023961190964287556,
+   "s1_same": 0.023948187286418315,
+   "error_vs_fused": -1.300367786924092e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.005728992308721533,
+   "ce_fused": 0.005728992308721533,
+   "groups_only_fuse": [
+    [
+     "elementwise55",
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ],
+    [
+     "elementwise20",
+     "elementwise21",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "elementwise38",
+     "elementwise39",
+     "elementwise40",
+     "elementwise48"
+    ],
+    [
+     "elementwise41",
+     "elementwise42",
+     "elementwise43",
+     "elementwise44",
+     "elementwise45",
+     "elementwise46",
+     "elementwise47",
+     "elementwise50",
+     "elementwise52"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise41",
+     "elementwise42",
+     "elementwise43",
+     "elementwise44",
+     "elementwise45",
+     "elementwise46",
+     "elementwise47"
+    ],
+    [
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ],
+    [
+     "elementwise21",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "elementwise38",
+     "elementwise39",
+     "elementwise40"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 3.839557613723651e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 3.839557613723651e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 3.839557613723651e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "mercury[absorb]",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.055657326582885476,
+   "s1_fused": 0.05563735544014374,
+   "s1_m0b": 0.05563735544014374,
+   "s1_same": 0.055657326582885476,
+   "error_vs_fused": 1.997114274173567e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.009155332594038279,
+   "ce_fused": 0.009155332594038279,
+   "groups_only_fuse": [
+    [
+     "elementwise55",
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 1.65100977390117e-14,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 1.65100977390117e-14,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 1.65100977390117e-14,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "tpsp[absorb]",
+   "knobs": {
+    "precomputed": "where read"
+   },
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.044418360365215515,
+   "s1_fused": 0.04439838922247378,
+   "s1_m0b": 0.04439838922247378,
+   "s1_same": 0.044418360365215515,
+   "error_vs_fused": 1.997114274173567e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0019908916671739457,
+   "ce_fused": 0.0019908916671739457,
+   "groups_only_fuse": [
+    [
+     "elementwise55",
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 1.6366114328497063e-14,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 1.6366114328497063e-14,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 1.6366114328497063e-14,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "tpsp[absorb]",
+   "knobs": {
+    "precomputed": "heads-sharded"
+   },
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.044418360365215515,
+   "s1_fused": 0.04439838922247378,
+   "s1_m0b": 0.04439838922247378,
+   "s1_same": 0.044418360365215515,
+   "error_vs_fused": 1.997114274173567e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0019908916671739457,
+   "ce_fused": 0.0019908916671739457,
+   "groups_only_fuse": [
+    [
+     "elementwise55",
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 1.6366114328497063e-14,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 1.6366114328497063e-14,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 1.6366114328497063e-14,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "agkv[absorb]",
+   "knobs": {
+    "precomputed": "where read"
+   },
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.06805267420407494,
+   "s1_fused": 0.06803270306133322,
+   "s1_m0b": 0.06803270306133322,
+   "s1_same": 0.06805267420407494,
+   "error_vs_fused": 1.997114274172873e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.005455988695043285,
+   "ce_fused": 0.005455988695043285,
+   "groups_only_fuse": [
+    [
+     "elementwise55",
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 1.617413644781088e-14,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 1.617413644781088e-14,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 1.617413644781088e-14,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "agkv[absorb]",
+   "knobs": {
+    "precomputed": "heads-sharded"
+   },
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.06805267420407494,
+   "s1_fused": 0.06803270306133322,
+   "s1_m0b": 0.06803270306133322,
+   "s1_same": 0.06805267420407494,
+   "error_vs_fused": 1.997114274172873e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.005455988695043285,
+   "ce_fused": 0.005455988695043285,
+   "groups_only_fuse": [
+    [
+     "elementwise55",
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 1.617413644781088e-14,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 1.617413644781088e-14,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 1.617413644781088e-14,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "heads_x_agkv",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.02783822058822329,
+   "s1_fused": 0.027851224266092527,
+   "s1_m0b": 0.027851224266092527,
+   "s1_same": 0.02783822058822329,
+   "error_vs_fused": -1.3003677869237451e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.006943587019730424,
+   "ce_fused": 0.006943587019730424,
+   "groups_only_fuse": [
+    [
+     "elementwise55",
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ],
+    [
+     "elementwise20",
+     "elementwise21",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "elementwise38",
+     "elementwise39",
+     "elementwise40",
+     "elementwise48"
+    ],
+    [
+     "elementwise41",
+     "elementwise42",
+     "elementwise43",
+     "elementwise44",
+     "elementwise45",
+     "elementwise46",
+     "elementwise47",
+     "elementwise50",
+     "elementwise52"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise41",
+     "elementwise42",
+     "elementwise43",
+     "elementwise44",
+     "elementwise45",
+     "elementwise46",
+     "elementwise47"
+    ],
+    [
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ],
+    [
+     "elementwise21",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "elementwise38",
+     "elementwise39",
+     "elementwise40"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": null,
+     "error": "ValueError: heads_x_agkv: a 2-D mesh program, not applicable on the flat mesh (('u', 8),)"
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 0.0,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 0.0,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "tp_x_sp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.02850775732106401,
+   "s1_fused": 0.0283548582509589,
+   "s1_m0b": 0.0283548582509589,
+   "s1_same": 0.02850775732106401,
+   "error_vs_fused": 0.0001528990701051107,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.004527701763838103,
+   "ce_fused": 0.004527701763838103,
+   "groups_only_fuse": [
+    [
+     "elementwise55",
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ],
+    [
+     "elementwise20",
+     "elementwise21",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "elementwise38",
+     "elementwise39",
+     "elementwise40",
+     "elementwise48"
+    ],
+    [
+     "elementwise50",
+     "elementwise52"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ],
+    [
+     "elementwise21",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "elementwise38",
+     "elementwise39",
+     "elementwise40"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": null,
+     "error": "ValueError: tp_x_sp: a 2-D mesh program, not applicable on the flat mesh (('u', 8),)"
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 6.093539043072204e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 7.742417268869064e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "cm_asynctp",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.02078826359748924,
+   "s1_fused": 0.020577632789028074,
+   "s1_m0b": 0.020577632789028074,
+   "s1_same": 0.02078826359748924,
+   "error_vs_fused": 0.00021063080846116591,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.005762216554943428,
+   "ce_fused": 0.005762216554943428,
+   "groups_only_fuse": [
+    [
+     "elementwise55",
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ],
+    [
+     "elementwise20",
+     "elementwise21",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "elementwise38",
+     "elementwise39",
+     "elementwise40",
+     "elementwise48"
+    ],
+    [
+     "elementwise50",
+     "elementwise52"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ],
+    [
+     "elementwise21",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "elementwise38",
+     "elementwise39",
+     "elementwise40"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 7.732140434923821e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 7.732140434923821e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 7.732140434923821e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "ring_merged_qkv",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.0286828834223753,
+   "s1_fused": 0.028464347428590258,
+   "s1_m0b": 0.028464347428590258,
+   "s1_same": 0.0286828834223753,
+   "error_vs_fused": 0.0002185359937850427,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.009485877866611661,
+   "ce_fused": 0.009485877866611661,
+   "groups_only_fuse": [
+    [
+     "N_515f80c818bb7a5f",
+     "elementwise10",
+     "elementwise11",
+     "elementwise13",
+     "elementwise14",
+     "elementwise15",
+     "elementwise16",
+     "elementwise17",
+     "elementwise18",
+     "rowwise12"
+    ],
+    [
+     "elementwise55",
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ],
+    [
+     "N_58f8cc519a6ce433",
+     "elementwise25",
+     "elementwise26",
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise31",
+     "elementwise32",
+     "elementwise33",
+     "rowwise27"
+    ],
+    [
+     "N_f3ac7fc419b0bed7",
+     "elementwise41",
+     "elementwise42",
+     "elementwise43",
+     "elementwise44",
+     "elementwise45",
+     "elementwise46",
+     "elementwise47",
+     "elementwise50",
+     "elementwise52"
+    ],
+    [
+     "elementwise20",
+     "elementwise21",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "elementwise38",
+     "elementwise39",
+     "elementwise40",
+     "elementwise48"
+    ],
+    [
+     "N_bbc0d967d749ce0d",
+     "N_e67d8cba5475d709",
+     "elementwise66",
+     "elementwise68"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise41",
+     "elementwise42",
+     "elementwise43",
+     "elementwise44",
+     "elementwise45",
+     "elementwise46",
+     "elementwise47"
+    ],
+    [
+     "elementwise10",
+     "elementwise11",
+     "elementwise13",
+     "elementwise14",
+     "elementwise15",
+     "elementwise16",
+     "elementwise17",
+     "elementwise18",
+     "rowwise12"
+    ],
+    [
+     "elementwise21",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "elementwise38",
+     "elementwise39",
+     "elementwise40"
+    ],
+    [
+     "elementwise66",
+     "elementwise68"
+    ],
+    [
+     "elementwise25",
+     "elementwise26",
+     "elementwise28",
+     "elementwise29",
+     "elementwise30",
+     "elementwise31",
+     "elementwise32",
+     "elementwise33",
+     "rowwise27"
+    ],
+    [
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 5.759336420585476e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 5.759336420585476e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 5.759336420585476e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "column_split",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.022990607149009693,
+   "s1_fused": 0.022749365140662916,
+   "s1_m0b": 0.022749365140662916,
+   "s1_same": 0.022990607149009693,
+   "error_vs_fused": 0.00024124200834677728,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.0031071580306945125,
+   "ce_fused": 0.0031071580306945125,
+   "groups_only_fuse": [
+    [
+     "elementwise55",
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ],
+    [
+     "elementwise20",
+     "elementwise21",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "elementwise38",
+     "elementwise39",
+     "elementwise40",
+     "elementwise48"
+    ],
+    [
+     "elementwise50",
+     "elementwise52"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ],
+    [
+     "elementwise21",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "elementwise38",
+     "elementwise39",
+     "elementwise40"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 7.313783702267209e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 7.313783702267209e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 7.313783702267209e-16,
+     "violations": []
+    }
+   }
+  },
+  {
+   "program": "split_kv",
+   "knobs": {},
+   "lossless": true,
+   "representable": true,
+   "s1_macro": 0.0793313705376353,
+   "s1_fused": 0.0792398244609264,
+   "s1_m0b": 0.0792398244609264,
+   "s1_same": 0.0793313705376353,
+   "error_vs_fused": 9.154607670890103e-05,
+   "error_vs_same": 0.0,
+   "ce_macro": 0.008647273898904873,
+   "ce_fused": 0.008647273898904873,
+   "groups_only_fuse": [
+    [
+     "elementwise55",
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ],
+    [
+     "elementwise20",
+     "elementwise21",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "elementwise38",
+     "elementwise39",
+     "elementwise40",
+     "elementwise48"
+    ],
+    [
+     "elementwise41",
+     "elementwise42",
+     "elementwise43",
+     "elementwise44",
+     "elementwise45",
+     "elementwise46",
+     "elementwise47",
+     "elementwise50",
+     "elementwise52"
+    ]
+   ],
+   "groups_only_macro": [
+    [
+     "elementwise41",
+     "elementwise42",
+     "elementwise43",
+     "elementwise44",
+     "elementwise45",
+     "elementwise46",
+     "elementwise47"
+    ],
+    [
+     "elementwise56",
+     "elementwise57",
+     "elementwise59",
+     "elementwise60",
+     "elementwise61",
+     "elementwise62",
+     "elementwise63",
+     "elementwise64",
+     "rowwise58"
+    ],
+    [
+     "elementwise21",
+     "elementwise34",
+     "elementwise35",
+     "elementwise36",
+     "elementwise37",
+     "elementwise38",
+     "elementwise39",
+     "elementwise40"
+    ]
+   ],
+   "formula": [
+    0.0,
+    0.0
+   ],
+   "t4": {
+    "8": {
+     "ok": true,
+     "max_error": 7.313783702267209e-16,
+     "violations": []
+    },
+    "2x4": {
+     "ok": true,
+     "max_error": 8.003440618193205e-16,
+     "violations": []
+    },
+    "4x2": {
+     "ok": true,
+     "max_error": 7.313783702267209e-16,
+     "violations": []
+    }
+   }
+  }
+ ]
+}
