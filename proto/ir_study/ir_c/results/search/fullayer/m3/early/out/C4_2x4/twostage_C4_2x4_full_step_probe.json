@@ -1,0 +1,67 @@
+{
+ "differing": [
+  "grp:elementwise19",
+  "einsum38",
+  "einsum40",
+  "grp:elementwise39",
+  "einsum42"
+ ],
+ "rows": [
+  {
+   "variant": "#1",
+   "s1_ms": 5.474660962725248
+  },
+  {
+   "variant": "#1, grp:elementwise19 -> expert's",
+   "s1_ms": 5.439358562881316
+  },
+  {
+   "variant": "#1, einsum38 -> expert's",
+   "s1_ms": 5.666312148260305
+  },
+  {
+   "variant": "#1, einsum40 -> expert's",
+   "s1_ms": 5.764606549429129
+  },
+  {
+   "variant": "#1, grp:elementwise39 -> expert's",
+   "s1_ms": 5.934665304990786
+  },
+  {
+   "variant": "#1, einsum42 -> expert's",
+   "s1_ms": 5.662612373330801
+  },
+  {
+   "variant": "#1, all 5 -> expert's",
+   "s1_ms": 5.846445651720622
+  },
+  {
+   "variant": "#1 + fence",
+   "s1_ms": 5.303722865214614
+  },
+  {
+   "variant": "#1 + fence, grp:elementwise19 -> expert's",
+   "s1_ms": 5.3028872074562425
+  },
+  {
+   "variant": "#1 + fence, einsum38 -> expert's",
+   "s1_ms": 5.326013995162444
+  },
+  {
+   "variant": "#1 + fence, einsum40 -> expert's",
+   "s1_ms": 5.38419534542933
+  },
+  {
+   "variant": "#1 + fence, grp:elementwise39 -> expert's",
+   "s1_ms": 5.763727207480153
+  },
+  {
+   "variant": "#1 + fence, einsum42 -> expert's",
+   "s1_ms": 5.354029824673967
+  },
+  {
+   "variant": "#1 + fence, all 5 -> expert's",
+   "s1_ms": 4.991791656801044
+  }
+ ]
+}

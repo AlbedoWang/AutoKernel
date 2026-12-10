@@ -3,7 +3,12 @@
   (b) Stage 1  spatial_milp.solve_pareto_skeletons(sspace) -> the skeletons (the seeds) and the static SPMD baselines
                (default / free G').  --dev-seeds random (development only, recorded in the output): random non-expert
                macro programs (lns.random_macro_program, none whose lns.own_signature is an expert's) instead of the
-               sweep; the static baselines then from spatial_milp.static_spmd alone
+               sweep; the static baselines then from spatial_milp.static_spmd alone.  --stage1-json PATH: the
+               Stage 1 output saved by fullayer/m2_stage1.py (no solve, spatial_milp not imported): every skeleton's
+               and static baseline's macro program rebuilt from its saved option indices `sel` over this run's
+               SpatialSpace and its saved G' `choice`, as spatial_milp.skeleton_programs builds it; asserted against
+               the saved spatial digits of every MacroOp it lists and, through the pipeline below, its saved S1 (the
+               source path and its sha256 recorded); an entry without `sel` / `choice` stops the run naming it
   (c) Stage 2  lns.search_stage2(seeds = the Stage 1 skeletons only, budget BUDGET s, PROCS processes, seed SEED)
   (d) report   one pipeline for every row -- macro program -> unpack -> milp.fuse -> weights.weight_coord_descent -> S1
                (lns.m4 on a fresh S1Pool) -- and the S1 breakdown (compute / merge / NCCL / CE / wait comm / wait
@@ -19,8 +24,9 @@
                Plan, S1 report) of its program with its weight starts, UNFUSED as every anchor plan
                (h100_anchor/plans.py: kernels back to "own"); the record keeps the fused S1 next to the unfused plan's
 usage (README section 5 environment): python -P run_twostage.py OUT_DIR --case C4|C6 --mesh 2x4|8 [--size full|small]
-       [--budget 240] [--procs 16] [--seed 0] [--dev-seeds random] [--dev-n 6]"""
+       [--budget 240] [--procs 16] [--seed 0] [--dev-seeds random] [--dev-n 6] [--stage1-json PATH]"""
 import argparse
+import hashlib
 import json
 import os
 import random
@@ -35,7 +41,8 @@ from proto.ir_study.h100_anchor.plans import plan_from, plan_json, program_json,
 from proto.ir_study.ir_c import experts as E
 from proto.ir_study.ir_c import lns
 from proto.ir_study.ir_c.coarsen import coarsen, macro_program, unpack
-from proto.ir_study.ir_c.lower import lower
+from proto.ir_study.ir_c.ir import Family, Program
+from proto.ir_study.ir_c.lower import computed, lower
 from proto.ir_study.ir_c.space import param_options
 from proto.ir_study.ir_c.spatial import SpatialSpace
 
@@ -58,6 +65,57 @@ def dev_seeds(cg, mesh, n, m, tab, blocks):
         except (Illegal, ValueError):
             continue
     return out
+
+
+def saved_program(cg, sspace, entry, what):
+    """the macro program of a saved Stage 1 entry (sel, choice), as spatial_milp.skeleton_programs builds it; its
+    families' digits asserted equal to the entry's saved digits ('contracting', 'grouped')"""
+    missing = [k for k in ("sel", "choice") if k not in entry]
+    if missing:
+        raise SystemExit(f"{what}: the saved Stage 1 entry lacks {missing}; not reconstructed")
+    cs = cg.case
+    choice = {c: p for c, p in entry["choice"]}
+    keep = set(computed(cs, {**cs.choice, **choice}))
+    fams = [Family(mc.name, sspace.options[mc.name][entry["sel"][mc.name]].digits,
+                   sspace.options[mc.name][entry["sel"][mc.name]].merge)
+            for mc in cg.macros if mc.name in entry["sel"] and set(mc.ops) <= keep]
+    saved = {**entry.get("contracting", {}), **entry.get("grouped", {})}
+    got = {f.op: [[d.axis, d.n, d.role, d.zigzag] for d in f.digits] for f in fams}
+    bad = [mc for mc, ds in saved.items() if mc in got and got[mc] != [list(x) for x in ds]]
+    if bad or not saved:
+        raise SystemExit(f"{what}: rebuilt digits differ from the saved ones on {bad} (saved {len(saved)})")
+    return Program(tuple(fams), (), tuple(sorted(choice.items()))), len(saved)
+
+
+def load_stage1(path, cg, sspace, procs):
+    """(seeds, static baselines {name: {"macro_program"}}, info) from m2_stage1.py's JSON; every entry priced through
+    lns.m4 and its S1 asserted equal to the saved one"""
+    d = json.load(open(path))
+    seeds, checked = [], 0
+    for k, sk in enumerate(d["skeletons"]):
+        mp, n = saved_program(cg, sspace, sk, f"skeleton {k}")
+        seeds.append(mp)
+        checked += n
+    base = {}
+    for name, b in d["baselines"].items():
+        mp, n = saved_program(cg, sspace, b, f"static baseline {name}")
+        base[name] = dict(macro_program=mp)
+        checked += n
+    progs = seeds + [b["macro_program"] for b in base.values()]
+    pool = lns.S1Pool(cg.case.name, sspace.mesh, procs, size=cg.case.size)
+    try:
+        got = {lns.canonical(c.macro_prog): c.s1_ms for c in lns.m4(pool, cg, progs)[0]}
+    finally:
+        pool.close()
+    want = [sk["s1"] * 1e3 for sk in d["skeletons"]] + [b["s1"] * 1e3 for b in d["baselines"].values()]
+    diff = [abs(got.get(lns.canonical(mp), float("inf")) - w) for mp, w in zip(progs, want)]
+    if max(diff) != 0.0:
+        raise SystemExit(f"{path}: rebuilt programs priced off the saved S1 by up to {max(diff)} ms: {diff}")
+    info = dict(source=os.path.relpath(path), sha256=hashlib.sha256(open(path, "rb").read()).hexdigest(),
+                skeletons=len(seeds), digits_checked=checked, s1_checked=len(diff), s1_max_abs_diff_ms=max(diff),
+                best_skeleton_s1_ms=min(want[:len(seeds)]),
+                saved_baseline_s1_ms={n: b["s1"] * 1e3 for n, b in d["baselines"].items()})
+    return seeds, base, info
 
 
 def m0c_experts(cs_name, ms):
@@ -128,12 +186,13 @@ def row_of(label, cand, extra=None):
                 **(extra or {}))
 
 
-def main(out_dir, case_name, mesh, size, budget, procs, seed, dev, dev_n):
+def main(out_dir, case_name, mesh, size, budget, procs, seed, dev, dev_n, stage1_json):
     os.makedirs(out_dir, exist_ok=True)
     ms = mesh_name(mesh)
     rec = dict(case=case_name, mesh=ms, size=size, budget_seconds=budget, procs=procs, seed=seed,
-               seeds_source="dev: random non-expert macro programs (--dev-seeds random)" if dev else "Stage 1",
-               wall_s={})
+               seeds_source="dev: random non-expert macro programs (--dev-seeds random)" if dev else
+               f"Stage 1, saved: {os.path.relpath(stage1_json)} (m2_stage1.py's skeletons)" if stage1_json else
+               "Stage 1", wall_s={})
     t0 = time.perf_counter()
     cs = case(case_name, size)
     m, tab = load("h100x8")
@@ -146,12 +205,16 @@ def main(out_dir, case_name, mesh, size, budget, procs, seed, dev, dev_n):
     print(f"(a) {case_name} {size} {ms}: {len(cg.macros)} MacroOps, {rec['spatial']['options']} options, "
           f"{len(sspace.pairs)} pairs, Blocks.fallback {sspace.fallback}; {rec['wall_s']['a_build']:.1f} s", flush=True)
     t0 = time.perf_counter()
-    from proto.ir_study.ir_c import spatial_milp as SM          # Stage 1 (M2), imported when used
-    if dev:
+    if stage1_json:                             # Stage 1's saved output: spatial_milp not imported
+        seeds, base, info = load_stage1(stage1_json, cg, sspace, procs)
+        rec["stage1"] = dict(saved=info)
+    elif dev:
+        from proto.ir_study.ir_c import spatial_milp as SM      # Stage 1 (M2), imported when used
         seeds = dev_seeds(cg, mesh, dev_n, m, tab, blocks)
         base = SM.static_spmd(SM.MacroView(sspace))
         rec["stage1"] = dict(skeletons=None, dev_seeds=len(seeds))
     else:
+        from proto.ir_study.ir_c import spatial_milp as SM
         skeletons, base, stats = SM.solve_pareto_skeletons(sspace)
         seeds = [s.macro_program for s in skeletons]
         rec["stage1"] = dict(skeletons=len(skeletons), solves=stats["solves"], build_seconds=stats["build_seconds"],
@@ -205,12 +268,19 @@ def main(out_dir, case_name, mesh, size, budget, procs, seed, dev, dev_n):
     rec["expert_coincidence"] = dict(
         top_macro_program_is_expert=verbatim.get(lns.canonical(replace(top.macro_prog, params=()))),
         seeds_macro_program_is_expert=seeds_verbatim,
-        top_equals_expert_at_m0c_starts=at_starts.get(top.sig_hash), experts_priced_at_m0c_starts=len(at_starts),
+        top_equals_expert_at_m0c_starts=at_starts.get(top.sig_hash), experts_priced_at_m0c_starts=len(priced),
+        expert_signatures_at_m0c_starts=len(at_starts),
         top_own_signature=top_own, top_own_equals_expert=top_own in own, expert_own_signatures=len(own),
         seeds_own_equal_to_expert=sum(s in own for s in seeds_own))
     total = trace["init"]["m4_evaluations"] + sum(r["evaluations"] + r["m4_evaluations"] for r in trace["rounds"]) + \
         trace["final"]["m4_evaluations"]
     rec["evaluations"] = total
+    # the programs compared, for the diagnosis: macro program, weight starts, blame hotspots (k 5)
+    rec["programs"] = {name: dict(macro_program=program_json(c.macro_prog), starts=[[w, [x.axis for x in d]]
+                                                                                  for w, d in c.unpacked.params],
+                                  hotspots=lns.hotspots(c.report, 5), s1_ms=c.s1_ms, signature=c.sig_hash)
+                       for name, c in (("search_1", top), ("expert_best", best_c[0]),
+                                       ("static_default", base_c.get("default", [None])[0])) if c is not None}
     # plan JSONs for M4
     plans = [("a", "searched_1", top), ("b", "static_spmd_default", base_c.get("default", [None])[0]),
              ("c", "expert_best", best_c[0])] + ([("d", "expert_2d", two_c[0])] if two_c else [])
@@ -243,7 +313,8 @@ def report(rec, top):
     print(f"\nexpert coincidence (stated, not hidden): #1's macro program is an expert's: "
           f"{ec['top_macro_program_is_expert'] or 'no'}; #1 signature {top.sig_hash} equals an M0c expert's at its "
           f"M0c starts: {ec['top_equals_expert_at_m0c_starts'] or 'no'} ({ec['experts_priced_at_m0c_starts']} "
-          f"experts priced); #1 own_signature {ec['top_own_signature']} equals an expert's: "
+          f"experts priced, {ec['expert_signatures_at_m0c_starts']} distinct signatures); #1 own_signature "
+          f"{ec['top_own_signature']} equals an expert's: "
           f"{ec['top_own_equals_expert']}; seeds whose macro program is an expert's: "
           f"{ec['seeds_macro_program_is_expert'] or 'none'}; seeds whose own_signature is an expert's: "
           f"{ec['seeds_own_equal_to_expert']}")
@@ -253,7 +324,9 @@ def report(rec, top):
     for r in tr["rounds"]:
         print(f"    round {r['round']:3d}: best {r['best_s1_ms']:.4f} ms, evaluations {r['evaluations']} + M4 "
               f"{r['m4_evaluations']}, illegal {r['illegal_family']} / {r['illegal_priced']}, wall {r['wall_s']:.1f} s,"
-              f" elapsed {r['elapsed_s']:.1f} s")
+              f" elapsed {r['elapsed_s']:.1f} s; generated {r['by_operator']}, entered the beam "
+              f"{r.get('accepted_by_operator')}")
+    print(f"lineage of #1 (operators from its seed): {tr.get('lineage')}")
     print(f"final {json.dumps(tr['final'])}; Stage 2 elapsed {tr['elapsed_s']:.1f} s (budget {rec['budget_seconds']}"
           f" s, predictive stop)")
     print(f"T4 of #1: {json.dumps(tr['t4'])}")
@@ -273,5 +346,6 @@ if __name__ == "__main__":
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--dev-seeds", choices=("random",), default=None, help="development only: random non-expert seeds")
     ap.add_argument("--dev-n", type=int, default=6)
+    ap.add_argument("--stage1-json", default=None, help="Stage 1's saved output (fullayer/m2/1_stage1/*.json)")
     a = ap.parse_args()
-    main(a.out_dir, *target(a), a.size, a.budget, a.procs, a.seed, a.dev_seeds is not None, a.dev_n)
+    main(a.out_dir, *target(a), a.size, a.budget, a.procs, a.seed, a.dev_seeds is not None, a.dev_n, a.stage1_json)

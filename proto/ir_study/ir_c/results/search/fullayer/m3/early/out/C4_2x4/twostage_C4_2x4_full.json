@@ -1,0 +1,1953 @@
+{
+ "case": "C4",
+ "mesh": "2x4",
+ "size": "full",
+ "budget_seconds": 240.0,
+ "procs": 16,
+ "seed": 0,
+ "seeds_source": "Stage 1, saved: proto/ir_study/ir_c/results/search/fullayer/m2/1_stage1/stage1_C4_2x4.json (m2_stage1.py's skeletons)",
+ "wall_s": {
+  "a_build": 56.05671062879264,
+  "b_stage1": 20.673780967015773,
+  "c_stage2": 217.13125707395375,
+  "d_report": 35.425814129877836
+ },
+ "spatial": {
+  "macros": 24,
+  "options": 1249,
+  "pairs": 83676,
+  "fallback": 0
+ },
+ "stage1": {
+  "saved": {
+   "source": "proto/ir_study/ir_c/results/search/fullayer/m2/1_stage1/stage1_C4_2x4.json",
+   "sha256": "e07253e93dae972ad08ec5d9e9f4e9b6a0d3affb849d0dc4fa46c9c96e7d20cb",
+   "skeletons": 20,
+   "digits_checked": 317,
+   "s1_checked": 22,
+   "s1_max_abs_diff_ms": 0.0,
+   "best_skeleton_s1_ms": 5.935821744731895,
+   "saved_baseline_s1_ms": {
+    "default": 5.935821744731895,
+    "free": 5.935821744731895
+   }
+  }
+ },
+ "trace": {
+  "case": "C4",
+  "size": "full",
+  "mesh": [
+   [
+    "a",
+    2
+   ],
+   [
+    "b",
+    4
+   ]
+  ],
+  "beam_width": 12,
+  "budget_seconds": 240.0,
+  "procs": 16,
+  "seed": 0,
+  "rounds": [
+   {
+    "round": 1,
+    "best_s1_ms": 5.880846932896114,
+    "evaluations": 600,
+    "m4_evaluations": 0,
+    "illegal_family": 0,
+    "illegal_priced": 0,
+    "seen": 368,
+    "no_target": 456,
+    "by_operator": {
+     "M3_Swap": 325,
+     "M3_Zigzag": 30,
+     "M1_TimeRoute": 233,
+     "M3_Reanchor": 12
+    },
+    "accepted_by_operator": {
+     "M1_TimeRoute": 8,
+     "M3_Swap": 2,
+     "M3_Reanchor": 1
+    },
+    "wall_s": 21.60680998605676,
+    "elapsed_s": 45.663956843083724
+   },
+   {
+    "round": 2,
+    "best_s1_ms": 5.725431617502223,
+    "evaluations": 600,
+    "m4_evaluations": 509,
+    "illegal_family": 0,
+    "illegal_priced": 0,
+    "seen": 487,
+    "no_target": 491,
+    "by_operator": {
+     "M3_Swap": 322,
+     "M2_Propagate": 14,
+     "M3_Zigzag": 27,
+     "M1_TimeRoute": 226,
+     "M3_Reanchor": 11
+    },
+    "accepted_by_operator": {
+     "M1_TimeRoute": 10,
+     "M3_Swap": 1
+    },
+    "wall_s": 37.634688885184005,
+    "elapsed_s": 83.29866226995364
+   },
+   {
+    "round": 3,
+    "best_s1_ms": 5.701774227657888,
+    "evaluations": 600,
+    "m4_evaluations": 0,
+    "illegal_family": 0,
+    "illegal_priced": 0,
+    "seen": 504,
+    "no_target": 443,
+    "by_operator": {
+     "M1_TimeRoute": 223,
+     "M3_Zigzag": 25,
+     "M3_Swap": 315,
+     "M2_Propagate": 19,
+     "M3_Reanchor": 18
+    },
+    "accepted_by_operator": {
+     "M1_TimeRoute": 6,
+     "M3_Swap": 4,
+     "M3_Reanchor": 1
+    },
+    "wall_s": 24.062891713809222,
+    "elapsed_s": 107.3615569381509
+   },
+   {
+    "round": 4,
+    "best_s1_ms": 5.594750591345038,
+    "evaluations": 600,
+    "m4_evaluations": 489,
+    "illegal_family": 0,
+    "illegal_priced": 0,
+    "seen": 552,
+    "no_target": 488,
+    "by_operator": {
+     "M3_Swap": 321,
+     "M2_Propagate": 20,
+     "M1_TimeRoute": 218,
+     "M3_Zigzag": 22,
+     "M3_Reanchor": 19
+    },
+    "accepted_by_operator": {
+     "M1_TimeRoute": 8,
+     "M3_Swap": 1,
+     "M3_Reanchor": 1
+    },
+    "wall_s": 38.56983568915166,
+    "elapsed_s": 145.93139764410444
+   },
+   {
+    "round": 5,
+    "best_s1_ms": 5.518806817785877,
+    "evaluations": 600,
+    "m4_evaluations": 0,
+    "illegal_family": 0,
+    "illegal_priced": 0,
+    "seen": 622,
+    "no_target": 422,
+    "by_operator": {
+     "M3_Zigzag": 20,
+     "M2_Propagate": 24,
+     "M3_Swap": 315,
+     "M1_TimeRoute": 221,
+     "M3_Reanchor": 20
+    },
+    "accepted_by_operator": {
+     "M1_TimeRoute": 8,
+     "M3_Swap": 2,
+     "M3_Reanchor": 1
+    },
+    "wall_s": 25.09273857390508,
+    "elapsed_s": 171.02413932210766
+   },
+   {
+    "round": 6,
+    "best_s1_ms": 5.474660962725248,
+    "evaluations": 600,
+    "m4_evaluations": 477,
+    "illegal_family": 0,
+    "illegal_priced": 0,
+    "seen": 534,
+    "no_target": 420,
+    "by_operator": {
+     "M3_Swap": 296,
+     "M2_Propagate": 31,
+     "M3_Reanchor": 22,
+     "M3_Zigzag": 21,
+     "M1_TimeRoute": 230
+    },
+    "accepted_by_operator": {
+     "M3_Reanchor": 1,
+     "M1_TimeRoute": 9,
+     "M2_Propagate": 1,
+     "M3_Swap": 1
+    },
+    "wall_s": 44.35994262713939,
+    "elapsed_s": 215.38408824708313
+   }
+  ],
+  "init": {
+   "seeds": 20,
+   "illegal_family": 0,
+   "priced": 20,
+   "m4_evaluations": 819,
+   "best_s1_ms": 5.935821744731895,
+   "wall_s": 23.615464070113376
+  },
+  "final": {
+   "m4_evaluations": 0,
+   "wall_s": 0.0036152759566903114,
+   "stop": "budget"
+  },
+  "t4": {
+   "applicable": true,
+   "ok": true,
+   "max_error": 2.4044722274851746e-16,
+   "violations": []
+  },
+  "lineage": [
+   "M1_TimeRoute",
+   "M1_TimeRoute",
+   "M3_Swap",
+   "M3_Swap",
+   "M3_Swap",
+   "M3_Reanchor"
+  ],
+  "elapsed_s": 216.66931547503918
+ },
+ "rows": [
+  {
+   "label": "search #1 (no expert warm start)",
+   "s1_ms": 5.474660962725248,
+   "signature": "2049cc3afb",
+   "compute": 4.555227552583811,
+   "merge": 0.0,
+   "nccl": 0.3630186767578124,
+   "ce": 1.2217022150809251,
+   "wait_comm": 0.5564147333836231,
+   "wait_devices": 0.0
+  },
+  {
+   "label": "static SPMD (default G')",
+   "s1_ms": 5.935821744731895,
+   "signature": "f14bb35fba",
+   "compute": 4.457017154854939,
+   "merge": 0.0,
+   "nccl": 0.3630186767578124,
+   "ce": 1.1123490665694478,
+   "wait_comm": 1.115785913119142,
+   "wait_devices": 0.0
+  },
+  {
+   "label": "static SPMD (free G')",
+   "s1_ms": 5.935821744731895,
+   "signature": "f14bb35fba",
+   "compute": 4.457017154854939,
+   "merge": 0.0,
+   "nccl": 0.3630186767578124,
+   "ce": 1.1123490665694478,
+   "wait_comm": 1.115785913119142,
+   "wait_devices": 0.0
+  },
+  {
+   "label": "expert best: ulysses|sp (M0c strict #1)",
+   "s1_ms": 4.991791656801044,
+   "signature": "2d93a48c50",
+   "compute": 4.501681576279303,
+   "merge": 0.0,
+   "nccl": 0.0,
+   "ce": 1.748371164556193,
+   "wait_comm": 0.4901100805217408,
+   "wait_devices": 0.0,
+   "m0c_strict_ms": 4.991791656801044
+  },
+  {
+   "label": "2-D expert: usp|sp {\"head_dim\": \"b\"} (M0c strict rank 12)",
+   "s1_ms": 5.793603972005092,
+   "signature": "a690083159",
+   "compute": 3.72386069364091,
+   "merge": 0.0,
+   "nccl": 0.0,
+   "ce": 1.6949658935113936,
+   "wait_comm": 0.662744118318681,
+   "wait_devices": 1.4069991600454996,
+   "m0c_strict_ms": 5.793603972005092
+  }
+ ],
+ "expert_coincidence": {
+  "top_macro_program_is_expert": null,
+  "seeds_macro_program_is_expert": [],
+  "top_equals_expert_at_m0c_starts": null,
+  "experts_priced_at_m0c_starts": 163,
+  "expert_signatures_at_m0c_starts": 43,
+  "top_own_signature": "8041fdaba7",
+  "top_own_equals_expert": false,
+  "expert_own_signatures": 82,
+  "seeds_own_equal_to_expert": 0
+ },
+ "evaluations": 5894,
+ "programs": {
+  "search_1": {
+   "macro_program": {
+    "families": [
+     {
+      "op": "grp:elementwise0",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 2,
+        "role": "a",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "s",
+        "n": 4,
+        "role": "b",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "einsum9",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 2,
+        "role": "a",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "s",
+        "n": 4,
+        "role": "b",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "einsum10",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 2,
+        "role": "a",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "s",
+        "n": 4,
+        "role": "b",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "einsum11",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 2,
+        "role": "a",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "s",
+        "n": 4,
+        "role": "b",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "grp:elementwise12",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 2,
+        "role": "a",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "s",
+        "n": 4,
+        "role": "b",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "grp:elementwise19",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 2,
+        "role": "a",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "s",
+        "n": 2,
+        "role": "b",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "k_proj_weight00",
+        "n": 2,
+        "role": "b",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "attention26",
+      "digits": [
+       {
+        "axis": "k_proj_weight00",
+        "n": 2,
+        "role": "a",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "k_proj_weight00",
+        "n": 4,
+        "role": "b",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "einsum27",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 2,
+        "role": "a",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "s",
+        "n": 4,
+        "role": "b",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "elementwise28",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 2,
+        "role": "a",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "s",
+        "n": 4,
+        "role": "b",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "grp:elementwise29",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 2,
+        "role": "a",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "s",
+        "n": 4,
+        "role": "b",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "einsum38",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 2,
+        "role": "a",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "gate_proj_weight0",
+        "n": 4,
+        "role": "b",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "s",
+        "n": 4,
+        "role": "t0",
+        "shift": [
+         1
+        ],
+        "zigzag": false
+       },
+       {
+        "axis": "gate_proj_weight0",
+        "n": 2,
+        "role": "t1",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": [
+       [
+        "layer_mlp_gate_proj_weight",
+        "hoist"
+       ]
+      ]
+     },
+     {
+      "op": "einsum40",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 2,
+        "role": "a",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "gate_proj_weight0",
+        "n": 4,
+        "role": "b",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "grp:elementwise39",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 2,
+        "role": "a",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "gate_proj_weight0",
+        "n": 4,
+        "role": "b",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "einsum42",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 2,
+        "role": "a",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "gate_proj_weight0",
+        "n": 4,
+        "role": "b",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "elementwise43",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 2,
+        "role": "a",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "s",
+        "n": 4,
+        "role": "b",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     }
+    ],
+    "params": [],
+    "choice": [],
+    "fences": []
+   },
+   "starts": [
+    [
+     "layer_input_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_q_proj_weight",
+     [
+      "k_proj_weight00",
+      "q_proj_weight001"
+     ]
+    ],
+    [
+     "layer_self_attn_k_proj_weight",
+     [
+      "k_proj_weight00",
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_v_proj_weight",
+     [
+      "k_proj_weight00",
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_o_proj_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_post_attention_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_mlp_gate_proj_weight",
+     [
+      "e",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_up_proj_weight",
+     [
+      "e",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_down_proj_weight",
+     [
+      "e",
+      "gate_proj_weight0"
+     ]
+    ]
+   ],
+   "hotspots": {
+    "edges": [
+     [
+      [
+       "E_000025_b83ee34f0e",
+       "elementwise18",
+       "attention26"
+      ],
+      0.00012257920578122132,
+      [
+       0.00012257920578122132,
+       0.0
+      ]
+     ],
+     [
+      [
+       "E_000033_23ac967bde",
+       "attention26",
+       "einsum27"
+      ],
+      0.00012257920578122132,
+      [
+       0.00012257920578122132,
+       0.0
+      ]
+     ],
+     [
+      [
+       "E_000032_bc7535f15b",
+       "elementwise25",
+       "attention26"
+      ],
+      5.8582855654614385e-05,
+      [
+       5.8582855654614385e-05,
+       0.0
+      ]
+     ],
+     [
+      [
+       "E_000016_9d1ba5c6be",
+       "einsum11",
+       "attention26"
+      ],
+      3.107629981720307e-05,
+      [
+       3.107629981720307e-05,
+       0.0
+      ]
+     ],
+     [
+      [
+       "E_000014_f8349551b8",
+       "einsum10",
+       "elementwise19"
+      ],
+      1.7967542686632637e-05,
+      [
+       1.7967542686632637e-05,
+       0.0
+      ]
+     ]
+    ],
+    "ops": [
+     [
+      "attention26",
+      0.0003348175670342601
+     ],
+     [
+      "einsum27",
+      0.00012257920578122132
+     ],
+     [
+      "elementwise18",
+      0.00012257920578122132
+     ],
+     [
+      "elementwise25",
+      5.8582855654614385e-05
+     ],
+     [
+      "einsum11",
+      3.107629981720307e-05
+     ]
+    ],
+    "weights": [
+     [
+      "layer_self_attn_q_proj_weight",
+      7.643826843894971e-05,
+      [
+       7.643826843894971e-05,
+       0.0
+      ]
+     ],
+     [
+      "layer_mlp_up_proj_weight",
+      4.795414689774506e-05,
+      [
+       4.795414689774506e-05,
+       0.0
+      ]
+     ],
+     [
+      "layer_mlp_down_proj_weight",
+      4.729790195609192e-05,
+      [
+       4.729790195609192e-05,
+       0.0
+      ]
+     ],
+     [
+      "layer_input_layernorm_weight",
+      3.0611199885606767e-05,
+      [
+       3.0611199885606767e-05,
+       0.0
+      ]
+     ],
+     [
+      "layer_mlp_gate_proj_weight",
+      1.3281064843369034e-06,
+      [
+       1.3281064843369034e-06,
+       0.0
+      ]
+     ]
+    ]
+   },
+   "s1_ms": 5.474660962725248,
+   "signature": "2049cc3afb"
+  },
+  "expert_best": {
+   "macro_program": {
+    "families": [
+     {
+      "op": "grp:elementwise0",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 2,
+        "role": "a",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "s",
+        "n": 4,
+        "role": "b",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "einsum9",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 2,
+        "role": "a",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "s",
+        "n": 4,
+        "role": "b",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "einsum10",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 2,
+        "role": "a",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "s",
+        "n": 4,
+        "role": "b",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "einsum11",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 2,
+        "role": "a",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "s",
+        "n": 4,
+        "role": "b",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "grp:elementwise12",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 2,
+        "role": "a",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "s",
+        "n": 4,
+        "role": "b",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "grp:elementwise19",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 2,
+        "role": "a",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "s",
+        "n": 4,
+        "role": "b",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "attention26",
+      "digits": [
+       {
+        "axis": "k_proj_weight00",
+        "n": 2,
+        "role": "a",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "k_proj_weight00",
+        "n": 4,
+        "role": "b",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "einsum27",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 2,
+        "role": "a",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "s",
+        "n": 4,
+        "role": "b",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "elementwise28",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 2,
+        "role": "a",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "s",
+        "n": 4,
+        "role": "b",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "grp:elementwise29",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 2,
+        "role": "a",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "s",
+        "n": 4,
+        "role": "b",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "einsum38",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 2,
+        "role": "a",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "s",
+        "n": 4,
+        "role": "b",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "einsum40",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 2,
+        "role": "a",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "s",
+        "n": 4,
+        "role": "b",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "grp:elementwise39",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 2,
+        "role": "a",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "s",
+        "n": 4,
+        "role": "b",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "einsum42",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 2,
+        "role": "a",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "s",
+        "n": 4,
+        "role": "b",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "elementwise43",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 2,
+        "role": "a",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "s",
+        "n": 4,
+        "role": "b",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     }
+    ],
+    "params": [],
+    "choice": [],
+    "fences": [
+     "grp:elementwise29"
+    ]
+   },
+   "starts": [
+    [
+     "layer_input_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_q_proj_weight",
+     [
+      "k_proj_weight00",
+      "q_proj_weight001"
+     ]
+    ],
+    [
+     "layer_self_attn_k_proj_weight",
+     [
+      "k_proj_weight00",
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_v_proj_weight",
+     [
+      "k_proj_weight00",
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_o_proj_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_post_attention_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_mlp_gate_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_up_proj_weight",
+     [
+      "gate_proj_weight0",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_down_proj_weight",
+     [
+      "e",
+      "e"
+     ]
+    ]
+   ],
+   "hotspots": {
+    "edges": [
+     [
+      [
+       "E_000033_23ac967bde",
+       "attention26",
+       "einsum27"
+      ],
+      0.00012257920578122132,
+      [
+       0.00012257920578122132,
+       0.0
+      ]
+     ],
+     [
+      [
+       "E_000025_b83ee34f0e",
+       "elementwise18",
+       "attention26"
+      ],
+      9.801109462413693e-05,
+      [
+       9.801109462413693e-05,
+       0.0
+      ]
+     ],
+     [
+      [
+       "E_000032_bc7535f15b",
+       "elementwise25",
+       "attention26"
+      ],
+      5.7747197896242065e-05,
+      [
+       5.7747197896242065e-05,
+       0.0
+      ]
+     ]
+    ],
+    "ops": [
+     [
+      "attention26",
+      0.0002783374983016003
+     ],
+     [
+      "einsum27",
+      0.00012257920578122132
+     ],
+     [
+      "elementwise18",
+      9.801109462413693e-05
+     ],
+     [
+      "elementwise25",
+      5.7747197896242065e-05
+     ]
+    ],
+    "weights": [
+     [
+      "layer_mlp_gate_proj_weight",
+      0.00010472311389558408,
+      [
+       0.00010472311389558408,
+       0.0
+      ]
+     ],
+     [
+      "layer_self_attn_q_proj_weight",
+      7.643826843894971e-05,
+      [
+       7.643826843894971e-05,
+       0.0
+      ]
+     ],
+     [
+      "layer_input_layernorm_weight",
+      3.0611199885606767e-05,
+      [
+       3.0611199885606767e-05,
+       0.0
+      ]
+     ]
+    ]
+   },
+   "s1_ms": 4.991791656801044,
+   "signature": "2d93a48c50"
+  },
+  "static_default": {
+   "macro_program": {
+    "families": [
+     {
+      "op": "grp:elementwise0",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 2,
+        "role": "a",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "s",
+        "n": 4,
+        "role": "b",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "einsum9",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 2,
+        "role": "a",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "s",
+        "n": 2,
+        "role": "b",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "k_proj_weight00",
+        "n": 2,
+        "role": "b",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "einsum10",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 2,
+        "role": "a",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "s",
+        "n": 2,
+        "role": "b",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "k_proj_weight00",
+        "n": 2,
+        "role": "b",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "einsum11",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 2,
+        "role": "a",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "s",
+        "n": 2,
+        "role": "b",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "k_proj_weight00",
+        "n": 2,
+        "role": "b",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "grp:elementwise12",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 2,
+        "role": "a",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "s",
+        "n": 2,
+        "role": "b",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "k_proj_weight00",
+        "n": 2,
+        "role": "b",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "grp:elementwise19",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 2,
+        "role": "a",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "s",
+        "n": 2,
+        "role": "b",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "k_proj_weight00",
+        "n": 2,
+        "role": "b",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "attention26",
+      "digits": [
+       {
+        "axis": "k_proj_weight00",
+        "n": 2,
+        "role": "a",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "k_proj_weight00",
+        "n": 4,
+        "role": "b",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "einsum27",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 2,
+        "role": "a",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "s",
+        "n": 4,
+        "role": "b",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "elementwise28",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 2,
+        "role": "a",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "s",
+        "n": 4,
+        "role": "b",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "grp:elementwise29",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 2,
+        "role": "a",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "s",
+        "n": 4,
+        "role": "b",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "einsum38",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 2,
+        "role": "a",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "gate_proj_weight0",
+        "n": 4,
+        "role": "b",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "einsum40",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 2,
+        "role": "a",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "gate_proj_weight0",
+        "n": 4,
+        "role": "b",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "grp:elementwise39",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 2,
+        "role": "a",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "gate_proj_weight0",
+        "n": 4,
+        "role": "b",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "einsum42",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 2,
+        "role": "a",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "gate_proj_weight0",
+        "n": 4,
+        "role": "b",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     },
+     {
+      "op": "elementwise43",
+      "digits": [
+       {
+        "axis": "s",
+        "n": 2,
+        "role": "a",
+        "shift": [],
+        "zigzag": false
+       },
+       {
+        "axis": "s",
+        "n": 4,
+        "role": "b",
+        "shift": [],
+        "zigzag": false
+       }
+      ],
+      "merge": "consumer",
+      "kernel": "own",
+      "routes": []
+     }
+    ],
+    "params": [],
+    "choice": [],
+    "fences": []
+   },
+   "starts": [
+    [
+     "layer_input_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_q_proj_weight",
+     [
+      "q_proj_weight001",
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_k_proj_weight",
+     [
+      "k_proj_weight00",
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_v_proj_weight",
+     [
+      "k_proj_weight00",
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_o_proj_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_post_attention_layernorm_weight",
+     [
+      "e",
+      "e"
+     ]
+    ],
+    [
+     "layer_mlp_gate_proj_weight",
+     [
+      "e",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_up_proj_weight",
+     [
+      "e",
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_down_proj_weight",
+     [
+      "e",
+      "gate_proj_weight0"
+     ]
+    ]
+   ],
+   "hotspots": {
+    "edges": [
+     [
+      [
+       "E_000047_fc13bc0c76",
+       "elementwise37",
+       "einsum38"
+      ],
+      0.0002887323467859206,
+      [
+       0.0002887323467859206,
+       0.0
+      ]
+     ],
+     [
+      [
+       "E_000033_23ac967bde",
+       "attention26",
+       "einsum27"
+      ],
+      0.00012257920578122132,
+      [
+       0.00012257920578122132,
+       0.0
+      ]
+     ],
+     [
+      [
+       "E_000025_b83ee34f0e",
+       "elementwise18",
+       "attention26"
+      ],
+      0.0001214241831353545,
+      [
+       0.0001214241831353545,
+       0.0
+      ]
+     ],
+     [
+      [
+       "E_000010_e962e10dd9",
+       "elementwise8",
+       "einsum9"
+      ],
+      9.624411559530676e-05,
+      [
+       9.624411559530676e-05,
+       0.0
+      ]
+     ],
+     [
+      [
+       "E_000032_bc7535f15b",
+       "elementwise25",
+       "attention26"
+      ],
+      4.686628452369151e-05,
+      [
+       4.686628452369151e-05,
+       0.0
+      ]
+     ]
+    ],
+    "ops": [
+     [
+      "attention26",
+      0.00029086967344026733
+     ],
+     [
+      "einsum38",
+      0.0002887323467859206
+     ],
+     [
+      "elementwise37",
+      0.0002887323467859206
+     ],
+     [
+      "einsum27",
+      0.00012257920578122132
+     ],
+     [
+      "elementwise18",
+      0.0001214241831353545
+     ]
+    ],
+    "weights": [
+     [
+      "layer_self_attn_o_proj_weight",
+      0.00012366720512509347,
+      [
+       0.00012366720512509347,
+       0.0
+      ]
+     ],
+     [
+      "layer_mlp_gate_proj_weight",
+      4.795414689774501e-05,
+      [
+       4.795414689774501e-05,
+       0.0
+      ]
+     ],
+     [
+      "layer_mlp_up_proj_weight",
+      4.795414689774501e-05,
+      [
+       4.795414689774501e-05,
+       0.0
+      ]
+     ],
+     [
+      "layer_mlp_down_proj_weight",
+      4.7297901956091864e-05,
+      [
+       4.7297901956091864e-05,
+       0.0
+      ]
+     ],
+     [
+      "layer_self_attn_v_proj_weight",
+      3.968914119260647e-05,
+      [
+       3.968914119260647e-05,
+       0.0
+      ]
+     ]
+    ]
+   },
+   "s1_ms": 5.935821744731895,
+   "signature": "f14bb35fba"
+  }
+ },
+ "plans": [
+  {
+   "file": "C4_2x4_a_searched_1.json",
+   "label": "a",
+   "name": "searched_1",
+   "fused_s1_ms": 5.474660962725248,
+   "unfused_s1_ms": 5.811690037028874
+  },
+  {
+   "file": "C4_2x4_b_static_spmd_default.json",
+   "label": "b",
+   "name": "static_spmd_default",
+   "fused_s1_ms": 5.935821744731895,
+   "unfused_s1_ms": 6.3540399820054825
+  },
+  {
+   "file": "C4_2x4_c_expert_best.json",
+   "label": "c",
+   "name": "expert_best",
+   "fused_s1_ms": 4.991791656801044,
+   "unfused_s1_ms": 5.379182172208977
+  },
+  {
+   "file": "C4_2x4_d_expert_2d.json",
+   "label": "d",
+   "name": "expert_2d",
+   "fused_s1_ms": 5.793603972005092,
+   "unfused_s1_ms": 6.180994487413025
+  }
+ ]
+}

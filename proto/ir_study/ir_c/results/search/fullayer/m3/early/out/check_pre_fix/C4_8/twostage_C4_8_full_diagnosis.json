@@ -1,0 +1,115 @@
+{
+ "rows": [
+  [
+   "einsum9",
+   "s/4@u k_proj_weight00/2@u",
+   "s/8@u",
+   "M3_Swap: yes"
+  ],
+  [
+   "einsum10",
+   "s/4@u k_proj_weight00/2@u",
+   "s/8@u",
+   "M3_Swap: yes"
+  ],
+  [
+   "einsum11",
+   "s/4@u k_proj_weight00/2@u",
+   "s/8@u",
+   "M3_Swap: yes"
+  ],
+  [
+   "N_8c451512c3fac5b1",
+   "absent",
+   "absent",
+   "present in one program only (G')"
+  ],
+  [
+   "N_58339041333edf12",
+   "absent",
+   "absent",
+   "present in one program only (G')"
+  ],
+  [
+   "N_e37dc4fd2e752ff7",
+   "absent",
+   "absent",
+   "present in one program only (G')"
+  ],
+  [
+   "grp:elementwise12",
+   "s/4@u k_proj_weight00/2@u",
+   "s/8@u",
+   "M3_Reanchor: NO (no neighbour has it)"
+  ],
+  [
+   "N_f6d55425964ea5b1",
+   "absent",
+   "absent",
+   "present in one program only (G')"
+  ],
+  [
+   "grp:elementwise19",
+   "s/4@u k_proj_weight00/2@u",
+   "s/8@u",
+   "M3_Reanchor: NO (no neighbour has it)"
+  ],
+  [
+   "N_9f24386e6a30e8ca",
+   "absent",
+   "absent",
+   "present in one program only (G')"
+  ],
+  [
+   "einsum38",
+   "s/4@u gate_proj_weight0/2@u | time gate_proj_weight0/4@t0<0 s/4@t1 | routes {'E_000047_fc13bc0c76': 'hoist', 'layer_mlp_gate_proj_weight': 'relay'}",
+   "s/8@u",
+   "M3_Swap: yes; M1_TimeRoute: yes"
+  ],
+  [
+   "einsum40",
+   "s/4@u gate_proj_weight0/2@u",
+   "s/8@u",
+   "M3_Swap: yes"
+  ],
+  [
+   "N_4b58f501013939c7",
+   "absent",
+   "absent",
+   "present in one program only (G')"
+  ],
+  [
+   "N_e2190bef6584e2a0",
+   "absent",
+   "absent",
+   "present in one program only (G')"
+  ],
+  [
+   "N_775400a6cd33512f",
+   "absent",
+   "absent",
+   "present in one program only (G')"
+  ],
+  [
+   "grp:elementwise39",
+   "s/4@u gate_proj_weight0/2@u",
+   "s/8@u",
+   "M3_Reanchor: after einsum42 moves"
+  ],
+  [
+   "N_8e30d1c1b1d32c9e",
+   "absent",
+   "absent",
+   "present in one program only (G')"
+  ],
+  [
+   "einsum42",
+   "s/4@u gate_proj_weight0/2@u",
+   "s/8@u",
+   "M3_Swap: yes"
+  ]
+ ],
+ "weights": [
+  "layer_mlp_up_proj_weight"
+ ]
+}

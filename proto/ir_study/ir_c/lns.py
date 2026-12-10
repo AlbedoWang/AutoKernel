@@ -326,12 +326,15 @@ class Moves:
         self.cg, self.case, self.g = cg, cg.case, cg.case.g
         self.mesh, self.dims = mesh, dict(mesh)
         self.up, self.down = defaultdict(set), defaultdict(set)
-        made = {t: mc.name for mc in cg.macros for t in mc.outputs}
+        made = defaultdict(set)                     # class -> every MacroOp making it (G' alternatives included)
+        for mc in cg.macros:
+            for t in mc.outputs:
+                made[t].add(mc.name)
         for mc in cg.macros:
             for t in mc.inputs:
-                if t in made:
-                    self.up[mc.name].add(made[t])
-                    self.down[made[t]].add(mc.name)
+                for p in made.get(t, ()):
+                    self.up[mc.name].add(p)
+                    self.down[p].add(mc.name)
         self._options = {}
 
     def macro(self, name):
@@ -607,6 +610,8 @@ def search_stage2(cg, mesh, m, tab, seeds, beam_width=12, budget_seconds=240.0, 
       stop    before a round that would end past budget_seconds (taken as long as the last round), or after
               STALL_ROUNDS rounds improving the best by < STALL_REL
       finish  M4 on the top FINAL_TOP (memoized descents are not rerun), T4 on #1
+    The trace records per round the operators of the generated neighbours and of those that entered the beam, and the
+    #1's lineage (the operators from its seed)
     m and tab are the caller's (the workers load the same h100x8 machine and tables); Blocks.fallback is asserted
     empty in every worker on a full-size case"""
     t_start = time.perf_counter()
@@ -618,6 +623,7 @@ def search_stage2(cg, mesh, m, tab, seeds, beam_width=12, budget_seconds=240.0, 
     try:
         legal = [s for s in seeds if all(mv.legal(f) for f in s.families)]
         seen = {canonical(s) for s in legal}
+        origin = {}                                 # canonical macro program -> (operator, its parent's)
         t0 = time.perf_counter()
         init, evals = m4(pool, cg, legal)
         beam = _select(init, beam_width)
@@ -641,6 +647,7 @@ def search_stage2(cg, mesh, m, tab, seeds, beam_width=12, budget_seconds=240.0, 
                     if st != "ok":
                         continue
                     seen.add(canonical(nb))
+                    origin[canonical(nb)] = (op, canonical(c.macro_prog))
                     mps.append(nb)
                     starts.append(c.unpacked.params)
                     ops[op] += 1
@@ -648,6 +655,11 @@ def search_stage2(cg, mesh, m, tab, seeds, beam_width=12, budget_seconds=240.0, 
             res = pool.evaluate_macro(cg, mps, starts)
             new = [Candidate(mp, x.program, x.signature, x.s1_ms, x) for mp, x in zip(mps, res) if x.illegal is None]
             beam = _select(beam + new, beam_width)
+            fresh = {canonical(mp) for mp in mps}
+            accepted = defaultdict(int)
+            for c in beam:
+                if canonical(c.macro_prog) in fresh:
+                    accepted[origin[canonical(c.macro_prog)][0]] += 1
             m4_evals = 0
             if r % M4_EVERY == 0:
                 done, m4_evals = m4(pool, cg, beam)
@@ -658,6 +670,7 @@ def search_stage2(cg, mesh, m, tab, seeds, beam_width=12, budget_seconds=240.0, 
             trace["rounds"].append(dict(round=r, best_s1_ms=best, evaluations=len(mps), m4_evaluations=m4_evals,
                                         illegal_family=status["illegal"], illegal_priced=len(mps) - len(new),
                                         seen=status["seen"], no_target=status["none"], by_operator=dict(ops),
+                                        accepted_by_operator=dict(accepted),
                                         wall_s=time.perf_counter() - t0, elapsed_s=time.perf_counter() - t_start))
             last = time.perf_counter() - t0
         t0 = time.perf_counter()
@@ -666,6 +679,11 @@ def search_stage2(cg, mesh, m, tab, seeds, beam_width=12, budget_seconds=240.0, 
         trace["final"] = dict(m4_evaluations=evals, wall_s=time.perf_counter() - t0,
                               stop="stall" if stall >= STALL_ROUNDS else "budget" if beam else "empty")
         trace["t4"] = t4(cs, mesh, beam[0].unpacked) if beam else None
+        lineage, k = [], canonical(beam[0].macro_prog) if beam else None
+        while k in origin:
+            lineage.append(origin[k][0])
+            k = origin[k][1]
+        trace["lineage"] = lineage[::-1]                # the #1's moves from its seed, first move first
         trace["elapsed_s"] = time.perf_counter() - t_start
     finally:
         pool.close()

@@ -1,0 +1,572 @@
+diff --git a/proto/ir_study/ir_c/lns.py b/proto/ir_study/ir_c/lns.py
+index fe36a42..b2b8827 100644
+--- a/proto/ir_study/ir_c/lns.py
++++ b/proto/ir_study/ir_c/lns.py
+@@ -326,12 +326,15 @@ class Moves:
+         self.cg, self.case, self.g = cg, cg.case, cg.case.g
+         self.mesh, self.dims = mesh, dict(mesh)
+         self.up, self.down = defaultdict(set), defaultdict(set)
+-        made = {t: mc.name for mc in cg.macros for t in mc.outputs}
++        made = defaultdict(set)                     # class -> every MacroOp making it (G' alternatives included)
++        for mc in cg.macros:
++            for t in mc.outputs:
++                made[t].add(mc.name)
+         for mc in cg.macros:
+             for t in mc.inputs:
+-                if t in made:
+-                    self.up[mc.name].add(made[t])
+-                    self.down[made[t]].add(mc.name)
++                for p in made.get(t, ()):
++                    self.up[mc.name].add(p)
++                    self.down[p].add(mc.name)
+         self._options = {}
+ 
+     def macro(self, name):
+@@ -607,6 +610,8 @@ def search_stage2(cg, mesh, m, tab, seeds, beam_width=12, budget_seconds=240.0,
+       stop    before a round that would end past budget_seconds (taken as long as the last round), or after
+               STALL_ROUNDS rounds improving the best by < STALL_REL
+       finish  M4 on the top FINAL_TOP (memoized descents are not rerun), T4 on #1
++    The trace records per round the operators of the generated neighbours and of those that entered the beam, and the
++    #1's lineage (the operators from its seed)
+     m and tab are the caller's (the workers load the same h100x8 machine and tables); Blocks.fallback is asserted
+     empty in every worker on a full-size case"""
+     t_start = time.perf_counter()
+@@ -618,6 +623,7 @@ def search_stage2(cg, mesh, m, tab, seeds, beam_width=12, budget_seconds=240.0,
+     try:
+         legal = [s for s in seeds if all(mv.legal(f) for f in s.families)]
+         seen = {canonical(s) for s in legal}
++        origin = {}                                 # canonical macro program -> (operator, its parent's)
+         t0 = time.perf_counter()
+         init, evals = m4(pool, cg, legal)
+         beam = _select(init, beam_width)
+@@ -641,6 +647,7 @@ def search_stage2(cg, mesh, m, tab, seeds, beam_width=12, budget_seconds=240.0,
+                     if st != "ok":
+                         continue
+                     seen.add(canonical(nb))
++                    origin[canonical(nb)] = (op, canonical(c.macro_prog))
+                     mps.append(nb)
+                     starts.append(c.unpacked.params)
+                     ops[op] += 1
+@@ -648,6 +655,11 @@ def search_stage2(cg, mesh, m, tab, seeds, beam_width=12, budget_seconds=240.0,
+             res = pool.evaluate_macro(cg, mps, starts)
+             new = [Candidate(mp, x.program, x.signature, x.s1_ms, x) for mp, x in zip(mps, res) if x.illegal is None]
+             beam = _select(beam + new, beam_width)
++            fresh = {canonical(mp) for mp in mps}
++            accepted = defaultdict(int)
++            for c in beam:
++                if canonical(c.macro_prog) in fresh:
++                    accepted[origin[canonical(c.macro_prog)][0]] += 1
+             m4_evals = 0
+             if r % M4_EVERY == 0:
+                 done, m4_evals = m4(pool, cg, beam)
+@@ -658,6 +670,7 @@ def search_stage2(cg, mesh, m, tab, seeds, beam_width=12, budget_seconds=240.0,
+             trace["rounds"].append(dict(round=r, best_s1_ms=best, evaluations=len(mps), m4_evaluations=m4_evals,
+                                         illegal_family=status["illegal"], illegal_priced=len(mps) - len(new),
+                                         seen=status["seen"], no_target=status["none"], by_operator=dict(ops),
++                                        accepted_by_operator=dict(accepted),
+                                         wall_s=time.perf_counter() - t0, elapsed_s=time.perf_counter() - t_start))
+             last = time.perf_counter() - t0
+         t0 = time.perf_counter()
+@@ -666,6 +679,11 @@ def search_stage2(cg, mesh, m, tab, seeds, beam_width=12, budget_seconds=240.0,
+         trace["final"] = dict(m4_evaluations=evals, wall_s=time.perf_counter() - t0,
+                               stop="stall" if stall >= STALL_ROUNDS else "budget" if beam else "empty")
+         trace["t4"] = t4(cs, mesh, beam[0].unpacked) if beam else None
++        lineage, k = [], canonical(beam[0].macro_prog) if beam else None
++        while k in origin:
++            lineage.append(origin[k][0])
++            k = origin[k][1]
++        trace["lineage"] = lineage[::-1]                # the #1's moves from its seed, first move first
+         trace["elapsed_s"] = time.perf_counter() - t_start
+     finally:
+         pool.close()
+diff --git a/proto/ir_study/ir_c/results/search/twostage/run_twostage.py b/proto/ir_study/ir_c/results/search/twostage/run_twostage.py
+index 0ca50c1..8209279 100644
+--- a/proto/ir_study/ir_c/results/search/twostage/run_twostage.py
++++ b/proto/ir_study/ir_c/results/search/twostage/run_twostage.py
+@@ -3,7 +3,12 @@
+   (b) Stage 1  spatial_milp.solve_pareto_skeletons(sspace) -> the skeletons (the seeds) and the static SPMD baselines
+                (default / free G').  --dev-seeds random (development only, recorded in the output): random non-expert
+                macro programs (lns.random_macro_program, none whose lns.own_signature is an expert's) instead of the
+-               sweep; the static baselines then from spatial_milp.static_spmd alone
++               sweep; the static baselines then from spatial_milp.static_spmd alone.  --stage1-json PATH: the
++               Stage 1 output saved by fullayer/m2_stage1.py (no solve, spatial_milp not imported): every skeleton's
++               and static baseline's macro program rebuilt from its saved option indices `sel` over this run's
++               SpatialSpace and its saved G' `choice`, as spatial_milp.skeleton_programs builds it; asserted against
++               the saved spatial digits of every MacroOp it lists and, through the pipeline below, its saved S1 (the
++               source path and its sha256 recorded); an entry without `sel` / `choice` stops the run naming it
+   (c) Stage 2  lns.search_stage2(seeds = the Stage 1 skeletons only, budget BUDGET s, PROCS processes, seed SEED)
+   (d) report   one pipeline for every row -- macro program -> unpack -> milp.fuse -> weights.weight_coord_descent -> S1
+                (lns.m4 on a fresh S1Pool) -- and the S1 breakdown (compute / merge / NCCL / CE / wait comm / wait
+@@ -19,8 +24,9 @@
+                Plan, S1 report) of its program with its weight starts, UNFUSED as every anchor plan
+                (h100_anchor/plans.py: kernels back to "own"); the record keeps the fused S1 next to the unfused plan's
+ usage (README section 5 environment): python -P run_twostage.py OUT_DIR --case C4|C6 --mesh 2x4|8 [--size full|small]
+-       [--budget 240] [--procs 16] [--seed 0] [--dev-seeds random] [--dev-n 6]"""
++       [--budget 240] [--procs 16] [--seed 0] [--dev-seeds random] [--dev-n 6] [--stage1-json PATH]"""
+ import argparse
++import hashlib
+ import json
+ import os
+ import random
+@@ -35,7 +41,8 @@ from proto.ir_study.h100_anchor.plans import plan_from, plan_json, program_json,
+ from proto.ir_study.ir_c import experts as E
+ from proto.ir_study.ir_c import lns
+ from proto.ir_study.ir_c.coarsen import coarsen, macro_program, unpack
+-from proto.ir_study.ir_c.lower import lower
++from proto.ir_study.ir_c.ir import Family, Program
++from proto.ir_study.ir_c.lower import computed, lower
+ from proto.ir_study.ir_c.space import param_options
+ from proto.ir_study.ir_c.spatial import SpatialSpace
+ 
+@@ -60,6 +67,57 @@ def dev_seeds(cg, mesh, n, m, tab, blocks):
+     return out
+ 
+ 
++def saved_program(cg, sspace, entry, what):
++    """the macro program of a saved Stage 1 entry (sel, choice), as spatial_milp.skeleton_programs builds it; its
++    families' digits asserted equal to the entry's saved digits ('contracting', 'grouped')"""
++    missing = [k for k in ("sel", "choice") if k not in entry]
++    if missing:
++        raise SystemExit(f"{what}: the saved Stage 1 entry lacks {missing}; not reconstructed")
++    cs = cg.case
++    choice = {c: p for c, p in entry["choice"]}
++    keep = set(computed(cs, {**cs.choice, **choice}))
++    fams = [Family(mc.name, sspace.options[mc.name][entry["sel"][mc.name]].digits,
++                   sspace.options[mc.name][entry["sel"][mc.name]].merge)
++            for mc in cg.macros if mc.name in entry["sel"] and set(mc.ops) <= keep]
++    saved = {**entry.get("contracting", {}), **entry.get("grouped", {})}
++    got = {f.op: [[d.axis, d.n, d.role, d.zigzag] for d in f.digits] for f in fams}
++    bad = [mc for mc, ds in saved.items() if mc in got and got[mc] != [list(x) for x in ds]]
++    if bad or not saved:
++        raise SystemExit(f"{what}: rebuilt digits differ from the saved ones on {bad} (saved {len(saved)})")
++    return Program(tuple(fams), (), tuple(sorted(choice.items()))), len(saved)
++
++
++def load_stage1(path, cg, sspace, procs):
++    """(seeds, static baselines {name: {"macro_program"}}, info) from m2_stage1.py's JSON; every entry priced through
++    lns.m4 and its S1 asserted equal to the saved one"""
++    d = json.load(open(path))
++    seeds, checked = [], 0
++    for k, sk in enumerate(d["skeletons"]):
++        mp, n = saved_program(cg, sspace, sk, f"skeleton {k}")
++        seeds.append(mp)
++        checked += n
++    base = {}
++    for name, b in d["baselines"].items():
++        mp, n = saved_program(cg, sspace, b, f"static baseline {name}")
++        base[name] = dict(macro_program=mp)
++        checked += n
++    progs = seeds + [b["macro_program"] for b in base.values()]
++    pool = lns.S1Pool(cg.case.name, sspace.mesh, procs, size=cg.case.size)
++    try:
++        got = {lns.canonical(c.macro_prog): c.s1_ms for c in lns.m4(pool, cg, progs)[0]}
++    finally:
++        pool.close()
++    want = [sk["s1"] * 1e3 for sk in d["skeletons"]] + [b["s1"] * 1e3 for b in d["baselines"].values()]
++    diff = [abs(got.get(lns.canonical(mp), float("inf")) - w) for mp, w in zip(progs, want)]
++    if max(diff) != 0.0:
++        raise SystemExit(f"{path}: rebuilt programs priced off the saved S1 by up to {max(diff)} ms: {diff}")
++    info = dict(source=os.path.relpath(path), sha256=hashlib.sha256(open(path, "rb").read()).hexdigest(),
++                skeletons=len(seeds), digits_checked=checked, s1_checked=len(diff), s1_max_abs_diff_ms=max(diff),
++                best_skeleton_s1_ms=min(want[:len(seeds)]),
++                saved_baseline_s1_ms={n: b["s1"] * 1e3 for n, b in d["baselines"].items()})
++    return seeds, base, info
++
++
+ def m0c_experts(cs_name, ms):
+     """M0c's experts with a final S1, by strict S1: (program, knobs, strict S1 ms, fence-free?, final starts as axes)"""
+     t = f"{cs_name}_{ms}"
+@@ -128,12 +186,13 @@ def row_of(label, cand, extra=None):
+                 **(extra or {}))
+ 
+ 
+-def main(out_dir, case_name, mesh, size, budget, procs, seed, dev, dev_n):
++def main(out_dir, case_name, mesh, size, budget, procs, seed, dev, dev_n, stage1_json):
+     os.makedirs(out_dir, exist_ok=True)
+     ms = mesh_name(mesh)
+     rec = dict(case=case_name, mesh=ms, size=size, budget_seconds=budget, procs=procs, seed=seed,
+-               seeds_source="dev: random non-expert macro programs (--dev-seeds random)" if dev else "Stage 1",
+-               wall_s={})
++               seeds_source="dev: random non-expert macro programs (--dev-seeds random)" if dev else
++               f"Stage 1, saved: {os.path.relpath(stage1_json)} (m2_stage1.py's skeletons)" if stage1_json else
++               "Stage 1", wall_s={})
+     t0 = time.perf_counter()
+     cs = case(case_name, size)
+     m, tab = load("h100x8")
+@@ -146,12 +205,16 @@ def main(out_dir, case_name, mesh, size, budget, procs, seed, dev, dev_n):
+     print(f"(a) {case_name} {size} {ms}: {len(cg.macros)} MacroOps, {rec['spatial']['options']} options, "
+           f"{len(sspace.pairs)} pairs, Blocks.fallback {sspace.fallback}; {rec['wall_s']['a_build']:.1f} s", flush=True)
+     t0 = time.perf_counter()
+-    from proto.ir_study.ir_c import spatial_milp as SM          # Stage 1 (M2), imported when used
+-    if dev:
++    if stage1_json:                             # Stage 1's saved output: spatial_milp not imported
++        seeds, base, info = load_stage1(stage1_json, cg, sspace, procs)
++        rec["stage1"] = dict(saved=info)
++    elif dev:
++        from proto.ir_study.ir_c import spatial_milp as SM      # Stage 1 (M2), imported when used
+         seeds = dev_seeds(cg, mesh, dev_n, m, tab, blocks)
+         base = SM.static_spmd(SM.MacroView(sspace))
+         rec["stage1"] = dict(skeletons=None, dev_seeds=len(seeds))
+     else:
++        from proto.ir_study.ir_c import spatial_milp as SM
+         skeletons, base, stats = SM.solve_pareto_skeletons(sspace)
+         seeds = [s.macro_program for s in skeletons]
+         rec["stage1"] = dict(skeletons=len(skeletons), solves=stats["solves"], build_seconds=stats["build_seconds"],
+@@ -205,12 +268,19 @@ def main(out_dir, case_name, mesh, size, budget, procs, seed, dev, dev_n):
+     rec["expert_coincidence"] = dict(
+         top_macro_program_is_expert=verbatim.get(lns.canonical(replace(top.macro_prog, params=()))),
+         seeds_macro_program_is_expert=seeds_verbatim,
+-        top_equals_expert_at_m0c_starts=at_starts.get(top.sig_hash), experts_priced_at_m0c_starts=len(at_starts),
++        top_equals_expert_at_m0c_starts=at_starts.get(top.sig_hash), experts_priced_at_m0c_starts=len(priced),
++        expert_signatures_at_m0c_starts=len(at_starts),
+         top_own_signature=top_own, top_own_equals_expert=top_own in own, expert_own_signatures=len(own),
+         seeds_own_equal_to_expert=sum(s in own for s in seeds_own))
+     total = trace["init"]["m4_evaluations"] + sum(r["evaluations"] + r["m4_evaluations"] for r in trace["rounds"]) + \
+         trace["final"]["m4_evaluations"]
+     rec["evaluations"] = total
++    # the programs compared, for the diagnosis: macro program, weight starts, blame hotspots (k 5)
++    rec["programs"] = {name: dict(macro_program=program_json(c.macro_prog), starts=[[w, [x.axis for x in d]]
++                                                                                  for w, d in c.unpacked.params],
++                                  hotspots=lns.hotspots(c.report, 5), s1_ms=c.s1_ms, signature=c.sig_hash)
++                       for name, c in (("search_1", top), ("expert_best", best_c[0]),
++                                       ("static_default", base_c.get("default", [None])[0])) if c is not None}
+     # plan JSONs for M4
+     plans = [("a", "searched_1", top), ("b", "static_spmd_default", base_c.get("default", [None])[0]),
+              ("c", "expert_best", best_c[0])] + ([("d", "expert_2d", two_c[0])] if two_c else [])
+@@ -243,7 +313,8 @@ def report(rec, top):
+     print(f"\nexpert coincidence (stated, not hidden): #1's macro program is an expert's: "
+           f"{ec['top_macro_program_is_expert'] or 'no'}; #1 signature {top.sig_hash} equals an M0c expert's at its "
+           f"M0c starts: {ec['top_equals_expert_at_m0c_starts'] or 'no'} ({ec['experts_priced_at_m0c_starts']} "
+-          f"experts priced); #1 own_signature {ec['top_own_signature']} equals an expert's: "
++          f"experts priced, {ec['expert_signatures_at_m0c_starts']} distinct signatures); #1 own_signature "
++          f"{ec['top_own_signature']} equals an expert's: "
+           f"{ec['top_own_equals_expert']}; seeds whose macro program is an expert's: "
+           f"{ec['seeds_macro_program_is_expert'] or 'none'}; seeds whose own_signature is an expert's: "
+           f"{ec['seeds_own_equal_to_expert']}")
+@@ -253,7 +324,9 @@ def report(rec, top):
+     for r in tr["rounds"]:
+         print(f"    round {r['round']:3d}: best {r['best_s1_ms']:.4f} ms, evaluations {r['evaluations']} + M4 "
+               f"{r['m4_evaluations']}, illegal {r['illegal_family']} / {r['illegal_priced']}, wall {r['wall_s']:.1f} s,"
+-              f" elapsed {r['elapsed_s']:.1f} s")
++              f" elapsed {r['elapsed_s']:.1f} s; generated {r['by_operator']}, entered the beam "
++              f"{r.get('accepted_by_operator')}")
++    print(f"lineage of #1 (operators from its seed): {tr.get('lineage')}")
+     print(f"final {json.dumps(tr['final'])}; Stage 2 elapsed {tr['elapsed_s']:.1f} s (budget {rec['budget_seconds']}"
+           f" s, predictive stop)")
+     print(f"T4 of #1: {json.dumps(tr['t4'])}")
+@@ -273,5 +346,6 @@ if __name__ == "__main__":
+     ap.add_argument("--seed", type=int, default=0)
+     ap.add_argument("--dev-seeds", choices=("random",), default=None, help="development only: random non-expert seeds")
+     ap.add_argument("--dev-n", type=int, default=6)
++    ap.add_argument("--stage1-json", default=None, help="Stage 1's saved output (fullayer/m2/1_stage1/*.json)")
+     a = ap.parse_args()
+-    main(a.out_dir, *target(a), a.size, a.budget, a.procs, a.seed, a.dev_seeds is not None, a.dev_n)
++    main(a.out_dir, *target(a), a.size, a.budget, a.procs, a.seed, a.dev_seeds is not None, a.dev_n, a.stage1_json)
+diff --git a/proto/ir_study/ir_c/spatial_milp.py b/proto/ir_study/ir_c/spatial_milp.py
+index db28e3c..d9460cc 100644
+--- a/proto/ir_study/ir_c/spatial_milp.py
++++ b/proto/ir_study/ir_c/spatial_milp.py
+@@ -33,12 +33,13 @@ as milp.py reads a price.Space (MacroOps as its ops, producer kinds "macro" as "
+ Not here: milp.py's pipe / stream rows, its time-digit (tg) rows, cross-MacroOp fusion and its forest rows (fusion
+ across MacroOps is milp.fuse's, after unpacking).
+ 
+-solve_pareto_skeletons: per lambda, min T + lambda CE_max + 1e-3 Comm_sum; after each solve a no-good cut on the
+-contracting MacroOps' chosen options (sum of their x <= their count - 1, per lambda); the solutions deduped (same
+-options and G') and unpacked to Programs.  The static SPMD baseline (Alpa / AutoParallel style, `static_spmd`): one
+-solve with the default G' fixed (no rewrite), no zigzag option, one slot (every spatial option), objective the
+-additive sum over the MacroOps of their largest per-device compute + over the transfers of their largest busy
+-(engine, device) seconds; also with G' free.
++solve_pareto_skeletons: over the options `dominated` leaves (Stage 1 only), per lambda min T + lambda CE_max +
++1e-3 Comm_sum in one solve with Gurobi's solution pool, started from the static SPMD solution, keeping up to
++k_per_lambda solutions with distinct contracting projections (no-good cuts on those projections -- sum of their x <=
++their count - 1 -- only when the pool has fewer); the solutions deduped (same options and G') and unpacked.  The
++static SPMD baseline (Alpa / AutoParallel style, `static_spmd`): one solve with the default G' fixed (no rewrite),
++no zigzag option, one slot (every spatial option), objective the additive sum over the MacroOps of their largest
++per-device compute + over the transfers of their largest busy (engine, device) seconds; also with G' free.
+ """
+ from __future__ import annotations
+ 
+@@ -57,10 +58,29 @@ from proto.ir_study.ir_c.milp import MILP, US, _lags
+ from proto.ir_study.ir_c.price import CONTRACT, INPUT
+ 
+ 
++def dominated(options):
++    """the indices of the options another one dominates (Stage 1's lossless pruning): identical producer and need
++    keys, the same merge, per-device dur <= on every device (on equal dur the later index is dropped).  The pairs and
++    every row term of a dominated option are its dominator's, its dur is not smaller: the MILP's optimum over the kept
++    options is the full one's"""
++    out = set()
++    for r, o in enumerate(options):
++        for q, p in enumerate(options):
++            if q == r or q in out:
++                continue
++            if (p.prod_keys == o.prod_keys and p.need_keys == o.need_keys and p.merge == o.merge
++                    and all(a <= b for a, b in zip(p.dur, o.dur)) and (p.dur != o.dur or q < r)):
++                out.add(r)
++                break
++    return out
++
++
+ class MacroView:
+-    """a SpatialSpace as milp.MILP reads a price.Space"""
++    """a SpatialSpace as milp.MILP reads a price.Space; prune: without the options `dominated` drops (Stage 1 only:
++    the SpatialSpace itself keeps every option for Stage 2 and the expert mapping).  Option indices are the view's
++    (self.options); self.original maps them back to the SpatialSpace's"""
+ 
+-    def __init__(self, sp):
++    def __init__(self, sp, prune=False):
+         cg, cs = sp.cg, sp.case
+         self.sp, self.cg = sp, cg
+         made = {}
+@@ -75,15 +95,25 @@ class MacroView:
+                                     params=cs.params, g=g, name=cs.name)
+         self.g = g
+         self.mesh, self.m, self.blocks = sp.mesh, sp.m, sp.blocks
+-        self.options, self.placements, self.residents, self.pairs = sp.options, sp.placements, sp.residents, sp.pairs
++        self.placements, self.residents, self.pairs = sp.placements, sp.residents, sp.pairs
+         self.own = {}
+         self.optional = {mc.name for mc in cg.macros if mc.name not in cg.required}
+-
+-        def kind(k):
+-            return "op" if k == "macro" else k
+-        self.prod = {t: {i: [(kind(k), n, r) for k, n, r in srcs] for i, srcs in ps.items()}
+-                     for t, ps in sp.prod.items()}
+-        self.need = {t: {j: [(kind(k), n, r) for k, n, r in us] for j, us in js.items()} for t, js in sp.need.items()}
++        self.original, self.options = {}, {}
++        for mc, opts in sp.options.items():
++            drop = dominated(opts) if prune else set()
++            self.original[mc] = [r for r in range(len(opts)) if r not in drop]
++            self.options[mc] = [opts[r] for r in self.original[mc]]
++        new = {mc: {r: k for k, r in enumerate(rs)} for mc, rs in self.original.items()}
++
++        def users(us):
++            return [("op", n, new[n][r]) if k == "macro" else (k, n, r) for k, n, r in us
++                    if k != "macro" or r in new[n]]
++        self.prod = {t: {i: users(srcs) for i, srcs in ps.items()} for t, ps in sp.prod.items()}
++        self.need = {t: {j: users(us) for j, us in js.items()} for t, js in sp.need.items()}
++        for t in self.prod:                         # every key keeps a user: a dominated option's keys are its
++            assert all(self.prod[t].values()), t    # dominator's, so the pairs are the same
++        for t in self.need:
++            assert all(self.need[t].values()), t
+         self._readers = {}
+         for mc in cg.macros:
+             for t in mc.inputs:
+@@ -279,6 +309,58 @@ class SpatialMILP(MILP):
+             out.update(comp=sum(v.X for v in self.comp.values()), comm=self.comm.getValue())
+         return out
+ 
++    def start(self, sel, mat, z):
++        """a MIP start: the options, G' and weight starts of a solve record (the rest Gurobi completes)"""
++        for (op, r), v in self.x.items():
++            v.Start = int(sel.get(op) == r)
++        for op, u in self.use.items():
++            if not isinstance(u, int):
++                u.Start = int(op in sel)
++        for w, v in self.mat.items():
++            v.Start = int(mat.get(w, 0) > 0.5)
++        for (w, k), v in self.z.items():
++            v.Start = int(z.get(w) == k)
++
++    def pool_run(self, limit, size, k):
++        """one solve with Gurobi's solution pool (PoolSearchMode 2, PoolSolutions `size`, every variable but the
++        contracting MacroOps' x ignored by the pool: its solutions differ there); -> (up to k records whose
++        contracting projections are distinct, best objective first; the solve record; the MIP start's log lines)"""
++        m, cg = self.m, self.space.cg
++        m.Params.TimeLimit = limit
++        m.Params.PoolSearchMode, m.Params.PoolSolutions = 2, size
++        m.update()
++        keep = {v.index for (op, _), v in self.x.items() if cg.macro_by_name[op].is_contracting}
++        for v in m.getVars():
++            v.PoolIgnore = int(v.index not in keep)
++        lines = []
++
++        def cb(model, where):
++            if where == GRB.Callback.MESSAGE:
++                msg = model.cbGet(GRB.Callback.MSG_STRING)
++                if "start" in msg.lower():
++                    lines.append(msg.strip())
++        m.Params.OutputFlag, m.Params.LogToConsole = 1, 0
++        t0 = time.time()
++        m.optimize(cb)
++        sec = time.time() - t0
++        m.Params.OutputFlag, m.Params.PoolSearchMode = 0, 0
++        rec = dict(seconds=sec, status=m.Status, solutions=m.SolCount, bound=m.ObjBound,
++                   objective=m.ObjVal if m.SolCount else None, gap=m.MIPGap if m.SolCount else None)
++        out, seen = [], set()
++        for n in range(m.SolCount):
++            m.Params.SolutionNumber = n
++            sel = {op: r for (op, r), v in self.x.items() if v.Xn > 0.5}
++            proj = tuple(sorted((op, r) for op, r in sel.items() if cg.macro_by_name[op].is_contracting))
++            if proj in seen:
++                continue
++            seen.add(proj)
++            out.append(dict(sel=sel, mat={w: v.Xn for w, v in self.mat.items()},
++                            z={w: k_ for (w, k_), v in self.z.items() if v.Xn > 0.5}, objective=m.PoolObjVal,
++                            T=self.T.Xn, CE_max=self.CE.Xn, Comm_sum=self.Comm.Xn))
++            if len(out) == k:
++                break
++        return out, rec, lines
++
+     def cut(self, sel):
+         """the no-good cut on the contracting MacroOps' chosen options"""
+         cg = self.space.cg
+@@ -314,7 +396,8 @@ class SpatialMILP(MILP):
+ 
+ @dataclass
+ class Skeleton:
+-    sel: dict                       # MacroOp -> option index
++    sel: dict                       # MacroOp -> option index of the (pruned) view
++    original: dict                  # MacroOp -> option index of the SpatialSpace
+     mat: dict
+     z: dict
+     program: Program                # unpacked (op level), no weight starts
+@@ -331,42 +414,69 @@ def skeleton_programs(view, sel, mat):
+     choice = {c: p for c, ps in cs.alternatives.items() for p in ps if p in used and cs.choice.get(c) != p}
+     choice.update((c, w) for c, w in sp.residents.items() if mat.get(w, 0) > 0.5)
+     keep = set(computed(cs, {**cs.choice, **choice}))
+-    fams = [Family(mc.name, sp.options[mc.name][sel[mc.name]].digits, sp.options[mc.name][sel[mc.name]].merge)
++    fams = [Family(mc.name, view.options[mc.name][sel[mc.name]].digits, view.options[mc.name][sel[mc.name]].merge)
+             for mc in cg.macros if mc.name in sel and set(mc.ops) <= keep]
+     mp = Program(tuple(fams), (), tuple(sorted(choice.items())))
+     return mp, unpack(cg, mp)
+ 
+ 
+ def solve_pareto_skeletons(sspace, lambdas=(0.0, 0.25, 0.6, 1.0, 2.0), k_per_lambda=5, time_limit_per_solve=30.0,
+-                           threads=8, log=print):
+-    """-> (skeletons, static_spmd_baseline, stats): the Stage 1 Pareto sweep and the static SPMD baselines (module
+-    docstring); stats: build / solve seconds and every solve's record"""
+-    view = MacroView(sspace)
++                           threads=8, log=print, pool=50):
++    """-> (skeletons, static_spmd_baseline, stats).  Over the SpatialSpace with `dominated` options pruned: first the
++    static SPMD baselines (`static_spmd`), then per lambda one solve of min T + lambda CE_max + 1e-3 Comm_sum with
++    Gurobi's solution pool (SpatialMILP.pool_run: PoolSearchMode 2, `pool` solutions, distinct in the contracting
++    MacroOps' options), started from the free-G' static SPMD solution (a MIP start), keeping up to k_per_lambda
++    solutions with distinct contracting projections, best objective first; when the pool has fewer, single solves
++    with no-good cuts on the projections found (the previous path) until k_per_lambda or infeasible.  Solutions
++    deduped across lambdas (same options and G') and unpacked.  stats: pruning, model size, every solve's record, the
++    MIP start's log lines"""
++    t0 = time.time()
++    view = MacroView(sspace, prune=True)
++    stats = dict(prune_seconds=time.time() - t0, solves=[],
++                 options_before={mc: len(v) for mc, v in sspace.options.items()},
++                 options_after={mc: len(v) for mc, v in view.options.items()}, pairs=len(sspace.pairs))
++    base = static_spmd(view, threads, time_limit_per_solve, log)
++    start = base["free"]
+     t0 = time.time()
+     milp = SpatialMILP(view, threads)
+-    stats = dict(build_seconds=time.time() - t0, solves=[])
++    milp.m.update()
++    stats.update(build_seconds=time.time() - t0, vars=milp.m.NumVars, binaries=milp.m.NumBinVars,
++                 rows=milp.m.NumConstrs, nonzeros=milp.m.NumNZs)
+     found = {}
++
++    def keep(lam, k, rec):
++        key = (tuple(sorted(rec["sel"].items())), tuple(sorted((w, v > 0.5) for w, v in rec["mat"].items())))
++        if key not in found:
++            mp, prog = skeleton_programs(view, rec["sel"], rec["mat"])
++            orig = {mc: view.original[mc][r] for mc, r in rec["sel"].items()}
++            found[key] = Skeleton(rec["sel"], orig, rec["mat"], rec["z"], prog, mp, [])
++        found[key].found.append((lam, k, {q: v for q, v in rec.items() if q not in ("sel", "mat", "z")}))
+     for lam in lambdas:
+-        milp.m.remove(milp.cuts)
+-        milp.cuts = []
+         milp.objective(lam)
+-        for k in range(k_per_lambda):
+-            rec = milp.run(time_limit_per_solve)
+-            if rec is None:
++        milp.m.reset()
++        milp.start(start["sel"], start["mat"], start["z"])
++        recs, rec, lines = milp.pool_run(time_limit_per_solve, pool, k_per_lambda)
++        rec.update(lam=lam, kind="pool", kept=len(recs), start_log=lines)
++        stats["solves"].append(rec)
++        log(f"lambda {lam}: pool solve {rec['seconds']:.1f} s, {rec['solutions']} pool solutions, {len(recs)} distinct "
++            f"contracting projections; best {rec['objective']}, bound {rec['bound']:.1f}, gap {rec['gap']}; MIP start: "
++            f"{lines}")
++        cuts = [milp.cut(r["sel"]) for r in recs]
++        while len(recs) < k_per_lambda:
++            milp.start(start["sel"], start["mat"], start["z"])
++            r = milp.run(time_limit_per_solve)
++            if r is None:
+                 break
+-            rec.update(lam=lam, rank=k)
+-            stats["solves"].append({q: v for q, v in rec.items() if q not in ("sel", "mat", "z")})
+-            log(f"lambda {lam} #{k}: objective {rec['objective']:.1f} us (bound {rec['bound']:.1f}, gap "
+-                f"{rec['gap']:.3g}), T {rec['T']:.1f}, CE_max {rec['CE_max']:.1f}, Comm_sum {rec['Comm_sum']:.1f}; "
+-                f"{rec['seconds']:.1f} s")
+-            key = (tuple(sorted(rec["sel"].items())), tuple(sorted((w, v > 0.5) for w, v in rec["mat"].items())))
+-            if key not in found:
+-                mp, prog = skeleton_programs(view, rec["sel"], rec["mat"])
+-                found[key] = Skeleton(rec["sel"], rec["mat"], rec["z"], prog, mp, [])
+-            found[key].found.append((lam, k, {q: v for q, v in rec.items() if q not in ("sel", "mat", "z")}))
+-            milp.cut(rec["sel"])
++            stats["solves"].append(dict({q: v for q, v in r.items() if q not in ("sel", "mat", "z")}, lam=lam,
++                                        kind="no-good"))
++            log(f"lambda {lam}: no-good solve {r['seconds']:.1f} s, objective {r['objective']:.1f}, gap {r['gap']:.3g}")
++            recs.append(r)
++            cuts.append(milp.cut(r["sel"]))
++        milp.m.remove(cuts)
++        milp.cuts = []
++        for k, r in enumerate(recs):
++            keep(lam, k, r)
+     stats["sweep_seconds"] = sum(s["seconds"] for s in stats["solves"])
+-    base = static_spmd(view, threads, time_limit_per_solve, log)
+     return list(found.values()), base, stats
+ 
+ 
+@@ -388,17 +498,18 @@ def static_spmd(view, threads=8, limit=30.0, log=print):
+ 
+ 
+ def additive_value(view, sel, mat, z):
+-    """(compute, comm) of the static SPMD objective recomputed from the SpatialSpace alone for options `sel`, G' `mat`
+-    and weight starts `z`: per used MacroOp the largest per-device compute of its option; per class and need key a
+-    chosen reader option has (or the contract), the pair from the chosen producer key -- the producing MacroOp's
+-    option, the weight's start, the case input -- at the smaller of its CE / NCCL largest busy (engine, device)"""
++    """(compute, comm) of the static SPMD objective recomputed from the view's options and the SpatialSpace's pairs
++    alone for options `sel` (the view's indices), G' `mat` and weight starts `z`: per used MacroOp the largest
++    per-device compute of its option; per class and need key a chosen reader option has (or the contract), the pair
++    from the chosen producer key -- the producing MacroOp's option, the weight's start, the case input -- at the
++    smaller of its CE / NCCL largest busy (engine, device)"""
+     sp = view.sp
+-    comp = sum(max(sp.options[op][r].dur) for op, r in sel.items())
++    comp = sum(max(view.options[op][r].dur) for op, r in sel.items())
+     made = {t: op for op in sel for t in sp.cg.macro_by_name[op].outputs}
+     comm = 0.0
+-    for t, js in sp.need.items():
++    for t, js in view.need.items():
+         if t in made:
+-            i = sp.options[made[t]][sel[made[t]]].prod_keys[t]
++            i = view.options[made[t]][sel[made[t]]].prod_keys[t]
+         else:
+             w = sp.residents.get(t, t if t in sp.case.params else None)
+             i = ("place", w, sp.placements[w][z[w]]) if w is not None and w in z else (INPUT, t)
+diff --git a/proto/ir_study/ir_c/test_twostage.py b/proto/ir_study/ir_c/test_twostage.py
+index 56c41b7..d76a9d2 100644
+--- a/proto/ir_study/ir_c/test_twostage.py
++++ b/proto/ir_study/ir_c/test_twostage.py
+@@ -200,8 +200,9 @@ def test_stage1_bounds_s1(cs, cg, flat):
+     skeletons, _, _ = solve_pareto_skeletons(sp, lambdas=(0.0, 1.0), k_per_lambda=2, time_limit_per_solve=20.0,
+                                              log=lambda *_: None)
+     assert skeletons
++    view = MacroView(sp, prune=True)                # solve_pareto_skeletons' view: its option indices
+     for sk in skeletons:
+-        milp = SpatialMILP(MacroView(sp))
++        milp = SpatialMILP(view)
+         milp.fix(sk.sel, sk.mat, sk.z)
+         obj, bound, status = milp.bound(60.0)
+         params = tuple((w, sp.placements[w][k]) for w, k in sk.z.items())
+@@ -209,11 +210,12 @@ def test_stage1_bounds_s1(cs, cg, flat):
+         assert (obj if status == 2 else bound) <= s1 * (1 + 1e-9), (sk.sel, obj, bound, s1)
+ 
+ 
+-def test_static_spmd_objective_is_additive(flat):
++@pytest.mark.parametrize("prune", [False, True])
++def test_static_spmd_objective_is_additive(flat, prune):
+     """the static SPMD baseline's objective (default and free G') equals the additive sum recomputed from the
+     SpatialSpace: per MacroOp its option's largest per-device compute, per needed transfer its pair's largest busy
+-    (engine, device), at the smaller of CE / NCCL"""
+-    view = MacroView(flat)
++    (engine, device), at the smaller of CE / NCCL; the same optimum with and without Stage 1's dominance pruning"""
++    view = MacroView(flat, prune=prune)
+     base = static_spmd(view, log=lambda *_: None)
+     for name, rec in base.items():
+         comp, comm = additive_value(view, rec["sel"], rec["mat"], rec["z"])

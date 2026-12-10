@@ -1,0 +1,54 @@
+[
+ {
+  "variant": "#1 as found",
+  "s1_ms": 5.400351974716159,
+  "signature": "6fab29d3ff",
+  "breakdown": {
+   "compute": 4.561199761514035,
+   "merge": 0.06663478577804252,
+   "nccl": 0.0,
+   "ce": 1.6993584068635954,
+   "wait_comm": 0.7475446575470346,
+   "wait_devices": 0.02497276987704824
+  }
+ },
+ {
+  "variant": "#1 + the expert's fences ['grp:elementwise29']",
+  "s1_ms": 5.317279957500269,
+  "signature": "1ccd5bde61",
+  "breakdown": {
+   "compute": 4.538447384616348,
+   "merge": 0.06663478577804252,
+   "nccl": 0.0,
+   "ce": 1.6427933825856014,
+   "wait_comm": 0.7121977871058796,
+   "wait_devices": 0.0
+  }
+ },
+ {
+  "variant": "expert best (fenced, M0c strict)",
+  "s1_ms": 4.992879656144916,
+  "signature": "9863c39a24",
+  "breakdown": {
+   "compute": 4.501681576279303,
+   "merge": 0.0,
+   "nccl": 0.0,
+   "ce": 1.749459163900065,
+   "wait_comm": 0.4911980798656125,
+   "wait_devices": 0.0
+  }
+ },
+ {
+  "variant": "expert best without its fences",
+  "s1_ms": 5.8518984515176795,
+  "signature": "9863c39a24",
+  "breakdown": {
+   "compute": 4.501681576279303,
+   "merge": 0.0,
+   "nccl": 0.0,
+   "ce": 1.749459163900065,
+   "wait_comm": 1.3502168752383763,
+   "wait_devices": 0.0
+  }
+ }
+]
