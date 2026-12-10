@@ -1,0 +1,139 @@
+date: 2026-12-10T17:52:18+00:00
+host: yuke-team
+dir: /home/kaijian/aksolve/ir-c-search-m3/source
+python: Python 3.11.14
+nproc: 192; load: 3.06 1.87 1.91
+--- version (local worktree, recorded before the sync):
+date: 2026-12-10T17:51:27Z
+git rev-parse HEAD: b43a44719aff97e80c3b88d291c05fddad2bc7f4
+branch: prototype/ir-c-search
+git status --short:
+?? proto/ir_study/ir_c/results/search/fullayer/dissect/
+?? proto/ir_study/ir_c/results/search/fullayer/m4_final/box/out/consolidated/summary_C4_2x4.log
+?? proto/ir_study/ir_c/results/search/fullayer/m4_final/box/out/consolidated/summary_C6_2x4.json
+?? proto/ir_study/ir_c/results/search/fullayer/m4_final/box/out/consolidated/summary_C6_2x4.log
+git diff --stat HEAD (tracked files):
+--- sha256:
+859c848e7a8b0231d18b1f7a62f9e0c60be8ac8c9976420be42ca494e95e7557  proto/ir_study/ir_c/results/search/twostage/m4_summary.py
+48e19ea9c4b4680a48895895dde28e5f7a62ce090f04090a8d6ec5a55491febf  proto/ir_study/ir_c/results/search/twostage/run_twostage.py
+f30244fa618dadf1f56771e7318de1dc2d110a698981486dbce9866dbfce0739  proto/ir_study/ir_c/results/search/fullayer/dissect/header.sh
+41c335114b40b65c2f2457a659e151ba29e38c58e61aa29b3cc64c1dd14de118  proto/ir_study/ir_c/results/search/fullayer/dissect/run.sh
+b797fd4f1d6a91eb5e0c861adef92069b7449a4490cf6e30869d210ced7fc7b0  proto/ir_study/ir_c/results/search/fullayer/dissect/sync.sh
+9224905f03e0423ee7eadfb5acfaa5567c1a51a4f9f4a37d14722d1ea4b269dc  proto/ir_study/ir_c/results/search/fullayer/dissect/ablate.py
+706bf03e016b4917fc61e2bf262a43cc21c8d37724431a1a06aa42984c7238ab  proto/ir_study/ir_c/results/search/fullayer/dissect/ce_order.py
+d7921a72d8e32ed3419f1c20c4de2453869e883f895f0b6eeaae404bff04a484  proto/ir_study/ir_c/results/search/fullayer/dissect/compare.py
+53024f04312886c79cf9247c3cdec261c3214fcbbdd7a1fae7679604eecfff49  proto/ir_study/ir_c/results/search/fullayer/dissect/lib.py
+859f31e534d86109b2e89c8e4d5ccd665734d2f0627a54eca0c25674d7174780  proto/ir_study/ir_c/results/search/fullayer/m3_final/C4_2x4/twostage_C4_2x4_full.json
+bbcdcb8eacd47aa9e66a532767ce27abf224d5eb449e36c2be9cdbbbd1f1eacd  proto/ir_study/ir_c/results/search/fullayer/m3_final/C4_8/twostage_C4_8_full.json
+c351469a0aeb5221a9133eb448a44d094e95b728ee6e641d478a5d56a8dbdd08  proto/ir_study/ir_c/results/search/fullayer/m3_final/C6_2x4/twostage_C6_2x4_full.json
+7ed360939c81e31f016feeb6bf060c05857a5bfd34192f8036c5a8ed821901b6  proto/ir_study/ir_c/results/search/fullayer/m3_final/C6_8/twostage_C6_8_full.json
+e07253e93dae972ad08ec5d9e9f4e9b6a0d3affb849d0dc4fa46c9c96e7d20cb  proto/ir_study/ir_c/results/search/fullayer/m2/1_stage1/stage1_C4_2x4.json
+f61d5457ec7533f9a5ea207d044b8ecc28a18c5c63600238852ff035d97c1988  proto/ir_study/ir_c/results/search/fullayer/m2/1_stage1/stage1_C4_8.json
+52e8072e01d9e9abc34fbb0c05662626bc2ba929da15ecb513f2954af5c65ff0  proto/ir_study/ir_c/results/search/fullayer/m2/1_stage1/stage1_C6_2x4.json
+6a8bd474e340ff43304565f6abdad052c8e6c7d22fc2669899cebec957bbaa7e  proto/ir_study/ir_c/results/search/fullayer/m2/1_stage1/stage1_C6_8.json
+704de98638d4d6a4ae6f1dc7e0f6edbfbbb67830baac9e402b73bc4f9325b831  proto/ir_study/ir_c/coarsen.py
+02cd260eb20e4210c828f87c02439131326373453403b615c4e481655e260d06  proto/ir_study/ir_c/count.py
+d8b63b7df50028f793e3fb2b63e4a5d226213c2d790708ca759f04f982132648  proto/ir_study/ir_c/experts.py
+b5fd761171d1727d2c4a5677693958ffe40181ad05b3823965c46c9c54373dbd  proto/ir_study/ir_c/factored.py
+2a7150090364900d79f57d1c019b730d2c37070c2058109f3d378cc4c40cc92f  proto/ir_study/ir_c/ir.py
+2c5f5865e0dd58341ae897f3b7e8cdd586b62da76dc9432b37e7a872030b1997  proto/ir_study/ir_c/lns.py
+8c61168455392ca56a24f728b90d329bbb69e29c6d9a6dd66423b3cf7fb60954  proto/ir_study/ir_c/lower.py
+4b81c04664f2f2c3424a1f443370ff697192bfe7b13d090c3a88df707603d914  proto/ir_study/ir_c/milp.py
+cb5032eebb8056e124e7f2e42ffeae9addddbbdc53d38d0adf87deecd0e3972c  proto/ir_study/ir_c/price.py
+dfeb4234c7f322971fdd4947c25a703c0cb12b8b8200bd8f2020f8c6a53c32a4  proto/ir_study/ir_c/programs.py
+42a28e4bc826af2de54ec7486d64d1aba712b176c6a31122fd56c91e1138bc24  proto/ir_study/ir_c/search.py
+8d4beb1fb93f32688c85cfdd71309e4b682c97313e75817ececd2e295f06e30d  proto/ir_study/ir_c/space.py
+d12d3a9642c11f6cc7a60b3bc50e2c72f7ad808e6afd39004c30f32c3e1d784a  proto/ir_study/ir_c/spatial_milp.py
+43945f1fa76d1c5dc243421f10b07195eecb72dd890c70568d2e73d3515edf56  proto/ir_study/ir_c/spatial.py
+5f595cbbc2620a89bf8d1ebae7a6c8febdb8a9f9922a197331f55d03d1c2ac2d  proto/ir_study/ir_c/test_egraph_v2.py
+7ead5f0fcb865ea35504ba6694d3c879680f9aebc56c955bf184869b3acc834b  proto/ir_study/ir_c/test_ir_c.py
+4f9665d712ae7d79f8d7d77d16044a68a8e5755e02fa3cddd3c3876e17a28c1d  proto/ir_study/ir_c/test_search.py
+c257fc5e8ce1fb1138b1d5cc7196cdc5859d1345faee7dcbbf627aaf00f0a2e9  proto/ir_study/ir_c/test_twostage.py
+c8472d7c349ec3943b431a220d42fdc2a9fa5d8bb4f0300fe6451d06aac82a77  proto/ir_study/ir_c/weights.py
+bdd1429178a220c29444f720462c58077fa856847e4e09f51b8434eed1266221  proto/ir_study/common/cost.py
+02e19db54eb119e231922aa826a0bf41a865a1a4bd7844e08211d7d71bb32d78  proto/ir_study/common/cases.py
+128bf0349a040088a57df6f0247ad3eaa3d60aec3180fd3b9c48f49b9b4ff70f  proto/ir_study/common/catalog.py
+990a78c073ec41173e71b98682d884841c5ecc2d6a94050954de4fcf666badca  proto/ir_study/common/check.py
+67a24bab81551f8375bc625a26e1de63f7c7c2b0804e52e79c84997ac6a03653  proto/ir_study/common/signature.py
+93d5c249da393f955d94dd447e24af4041cd088dc4f2a6583d06d708bf491328  proto/ir_study/common/plan.py
+33835ac4f26bc55de0bf9b14e705262c75f248c037530b9e5ab41c2076d2e8e3  autokernel/data/tables/h100/attention_decode.jsonl
+62fe7425d3a6d276c4c099c1c1812b49f26b682b7f897a4f5eb96d1f1b89d767  autokernel/data/tables/h100/copy.jsonl
+bde45539c96971fe021b62faa4c9ebd5a1bbfc2134ac7af38ba8925527ffd6d7  autokernel/data/tables/h100/leaf_measured.jsonl
+5dff2cc444d81d93a0c077fcb1dbb7662b4f686c80584ff8b17f6e0dfb29e95a  autokernel/data/tables/h100/leaf_tables.jsonl
+15922def18fb61e8218edfffaabeaedb60540d1499c8f9b78aa371dddf99f8d1  autokernel/data/tables/h100/peer_ce_2d.jsonl
+7e2aa042dcf8d72bb8a8aec6390d3a641b3a46bfddc93697a1698791b90596bd  autokernel/data/machines/h100x8.json
+env: PYTHONPATH=$PWD:$HOME/aksolve/pylib_dit:$HOME/aksolve/pylib_titan:$HOME/aksolve/pylib_tf PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 AK_MACHINE=h100x8 OMP_NUM_THREADS=1 CUDA_VISIBLE_DEVICES=
+command: timeout 1800 /home/kaijian/ak_solve_env/bin/python -P proto/ir_study/ir_c/results/search/fullayer/dissect/compare.py C6_2x4 /home/kaijian/aksolve/ir-c-search-m3/out/dissect/compare_C6_2x4.json
+----
+C6_2x4: #1 S1 17.122 ms (ab6a07a6c5), expert best 18.934 ms (98928a3b64); identical rows marked =
+
+| MacroOp (ops) | block / part | program | spatial | time | routes | merge | fused with | same |
+|---|---|---|---|---|---|---|---|---|
+| grp:elementwise0 (9) | attention/norm | #1 | s/2@a s/4@b | - | - | consumer | - | = |
+| grp:elementwise0 (9) | attention/norm | expert | s/2@a s/4@b | - | - | consumer | - | = |
+| einsum9 (1) | attention/QKV | #1 | s/2@a s/4@b | - | - | consumer | - | = |
+| einsum9 (1) | attention/QKV | expert | s/2@a s/4@b | - | - | consumer | - | = |
+| einsum23 (1) | attention/QKV | #1 | s/2@a s/4@b | kv_a_layernorm_weight0/4@t0 e/2@t1 | {'E_000010_ad4ab675ac': 'hoist', 'layer_self_attn_kv_a_proj_with_mqa_weights0': 'hoist'} | chain | - |  |
+| einsum23 (1) | attention/QKV | expert | s/2@a s/4@b | - | - | consumer | - |  |
+| einsum24 (1) | attention/QKV | #1 | s/2@a s/4@b | - | - | consumer | - | = |
+| einsum24 (1) | attention/QKV | expert | s/2@a s/4@b | - | - | consumer | - | = |
+| grp:elementwise10 (9) | attention/QKV path (RoPE, norms) | #1 | s/2@a s/4@b | - | - | consumer | - | = |
+| grp:elementwise10 (9) | attention/QKV path (RoPE, norms) | expert | s/2@a s/4@b | - | - | consumer | - | = |
+| einsum19 (1) | attention/QKV | #1 | q_b_proj_weight00/2@a q_b_proj_weight00/4@b | - | - | consumer | - | = |
+| einsum19 (1) | attention/QKV | expert | q_b_proj_weight00/2@a q_b_proj_weight00/4@b | - | - | consumer | - | = |
+| elementwise20 (1) | attention/QKV path (RoPE, norms) | #1 | q_b_proj_weight00/2@a q_b_proj_weight00/4@b | - | - | consumer | ['elementwise48', 'grp:elementwise21'] | = |
+| elementwise20 (1) | attention/QKV path (RoPE, norms) | expert | q_b_proj_weight00/2@a q_b_proj_weight00/4@b | - | - | consumer | ['elementwise48', 'grp:elementwise21'] | = |
+| grp:elementwise21 (8) | attention/QKV path (RoPE, norms) | #1 | q_b_proj_weight00/2@a q_b_proj_weight00/4@b | - | - | consumer | ['elementwise20', 'elementwise48'] | = |
+| grp:elementwise21 (8) | attention/QKV path (RoPE, norms) | expert | q_b_proj_weight00/2@a q_b_proj_weight00/4@b | - | - | consumer | ['elementwise20', 'elementwise48'] | = |
+| elementwise48 (1) | attention/QKV path (RoPE, norms) | #1 | q_b_proj_weight00/2@a q_b_proj_weight00/4@b | - | - | consumer | ['elementwise20', 'grp:elementwise21'] | = |
+| elementwise48 (1) | attention/QKV path (RoPE, norms) | expert | q_b_proj_weight00/2@a q_b_proj_weight00/4@b | - | - | consumer | ['elementwise20', 'grp:elementwise21'] | = |
+| grp:elementwise25 (9) | attention/QKV path (RoPE, norms) | #1 | s/2@a s/4@b | - | - | consumer | - | = |
+| grp:elementwise25 (9) | attention/QKV path (RoPE, norms) | expert | s/2@a s/4@b | - | - | consumer | - | = |
+| einsum49 (1) | attention/QKV | #1 | q_b_proj_weight00/2@a q_b_proj_weight00/4@b | - | - | consumer | - | = |
+| einsum49 (1) | attention/QKV | expert | q_b_proj_weight00/2@a q_b_proj_weight00/4@b | - | - | consumer | - | = |
+| elementwise50 (1) | attention/QKV path (RoPE, norms) | #1 | q_b_proj_weight00/2@a q_b_proj_weight00/4@b | - | - | consumer | ['elementwise52'] | = |
+| elementwise50 (1) | attention/QKV path (RoPE, norms) | expert | q_b_proj_weight00/2@a q_b_proj_weight00/4@b | - | - | consumer | ['elementwise52'] | = |
+| elementwise51 (1) | attention/QKV path (RoPE, norms) | #1 | q_b_proj_weight00/2@a q_b_proj_weight00/4@b | - | - | consumer | - | = |
+| elementwise51 (1) | attention/QKV path (RoPE, norms) | expert | q_b_proj_weight00/2@a q_b_proj_weight00/4@b | - | - | consumer | - | = |
+| grp:elementwise41 (7) | attention/QKV path (RoPE, norms) | #1 | s/2@a s/4@b | - | - | consumer | - | = |
+| grp:elementwise41 (7) | attention/QKV path (RoPE, norms) | expert | s/2@a s/4@b | - | - | consumer | - | = |
+| elementwise52 (1) | attention/QKV path (RoPE, norms) | #1 | q_b_proj_weight00/2@a q_b_proj_weight00/4@b | - | - | consumer | ['elementwise50'] | = |
+| elementwise52 (1) | attention/QKV path (RoPE, norms) | expert | q_b_proj_weight00/2@a q_b_proj_weight00/4@b | - | - | consumer | ['elementwise50'] | = |
+| attention53 (1) | attention/attention | #1 | q_b_proj_weight00/2@a q_b_proj_weight00/4@b | s/8@t0<0,1 | {'E_000065_9405ddcacb': 'hoist', 'E_000066_a7cb353c49': 'hoist'} | consumer | - |  |
+| attention53 (1) | attention/attention | expert | q_b_proj_weight00/2@a q_b_proj_weight00/4@b | - | - | consumer | - |  |
+| einsum54 (1) | attention/o_proj | #1 | s/2@a s/4@b | - | - | consumer | - |  |
+| einsum54 (1) | attention/o_proj | expert | q_b_proj_weight00/2@a q_b_proj_weight00/4@b | - | - | consumer | - |  |
+| elementwise55 (1) | attention/residual | #1 | s/2@a s/4@b | - | - | consumer | ['grp:elementwise56'] | = |
+| elementwise55 (1) | attention/residual | expert | s/2@a s/4@b | - | - | consumer | ['grp:elementwise56'] | = |
+| grp:elementwise56 (9) | MLP/norm | #1 | s/2@a s/4@b | - | - | consumer | ['elementwise55'] | = |
+| grp:elementwise56 (9) | MLP/norm | expert | s/2@a s/4@b | - | - | consumer | ['elementwise55'] | = |
+| einsum65 (1) | MLP/MLP | #1 | s/2@a s/2@b gate_proj_weight0/2@b | - | - | consumer | - |  |
+| einsum65 (1) | MLP/MLP | expert | s/2@a s/4@b | - | - | consumer | - |  |
+| einsum67 (1) | MLP/MLP | #1 | s/2@a s/2@b gate_proj_weight0/2@b | - | - | consumer | - |  |
+| einsum67 (1) | MLP/MLP | expert | s/2@a s/4@b | - | - | consumer | - |  |
+| grp:elementwise66 (2) | MLP/MLP | #1 | s/2@a s/2@b gate_proj_weight0/2@b | - | - | consumer | - |  |
+| grp:elementwise66 (2) | MLP/MLP | expert | s/2@a s/4@b | - | - | consumer | - |  |
+| einsum69 (1) | MLP/MLP | #1 | s/2@a s/2@b gate_proj_weight0/2@b | e/2@t0<0 | {'E_000091_8e20c0398b': 'hoist', 'layer_mlp_down_proj_weight': 'relay'} | consumer | - |  |
+| einsum69 (1) | MLP/MLP | expert | s/2@a s/4@b | - | - | consumer | - |  |
+| elementwise70 (1) | MLP/MLP | #1 | s/2@a s/4@b | - | - | consumer | - | = |
+| elementwise70 (1) | MLP/MLP | expert | s/2@a s/4@b | - | - | consumer | - | = |
+
+fence of #1: before MacroOp elementwise52 (op elementwise52, attention/QKV path (RoPE, norms))
+
+fence of expert: before MacroOp grp:elementwise56 (op elementwise56, MLP/norm)
+
+weight starts (axes per mesh dim): weight | #1 | expert | same
+  layer_input_layernorm_weight | ['e', 'e'] | ['e', 'e'] | =
+  layer_mlp_down_proj_weight | ['e', 'e'] | ['e', 'e'] | =
+  layer_mlp_gate_proj_weight | ['e', 'e'] | ['gate_proj_weight0', 'gate_proj_weight0'] | 
+  layer_mlp_up_proj_weight | ['e', 'e'] | ['gate_proj_weight0', 'gate_proj_weight0'] | 
+  layer_post_attention_layernorm_weight | ['e', 'e'] | ['e', 'e'] | =
+  layer_self_attn_kv_a_layernorm_weight | ['kv_a_layernorm_weight0', 'kv_a_layernorm_weight0'] | ['kv_a_layernorm_weight0', 'kv_a_layernorm_weight0'] | =
+  layer_self_attn_kv_a_proj_with_mqa_weights0 | ['e', 'e'] | ['e', 'e'] | =
+  layer_self_attn_kv_a_proj_with_mqa_weights1 | ['e', 'e'] | ['e', 'e'] | =
+  layer_self_attn_kv_b_proj_weight | ['q_b_proj_weight00', 'q_b_proj_weight00'] | ['q_b_proj_weight00', 'q_b_proj_weight00'] | =
+  layer_self_attn_o_proj_weight | ['e', 'e'] | ['q_b_proj_weight00', 'q_b_proj_weight00'] | 
+  layer_self_attn_q_a_layernorm_weight | ['q_a_proj_weight0', 'q_a_proj_weight0'] | ['q_a_proj_weight0', 'q_a_proj_weight0'] | =
+  layer_self_attn_q_a_proj_weight | ['q_a_proj_weight0', 'q_a_proj_weight0'] | ['q_a_proj_weight0', 'q_a_proj_weight0'] | =
+  layer_self_attn_q_b_proj_weight | ['q_b_proj_weight00', 'q_b_proj_weight00'] | ['q_b_proj_weight00', 'q_b_proj_weight00'] | =
+exit: 0

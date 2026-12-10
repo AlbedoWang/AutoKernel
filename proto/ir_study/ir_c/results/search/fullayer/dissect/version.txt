@@ -1,0 +1,9 @@
+date: 2026-12-10T17:51:27Z
+git rev-parse HEAD: b43a44719aff97e80c3b88d291c05fddad2bc7f4
+branch: prototype/ir-c-search
+git status --short:
+?? proto/ir_study/ir_c/results/search/fullayer/dissect/
+?? proto/ir_study/ir_c/results/search/fullayer/m4_final/box/out/consolidated/summary_C4_2x4.log
+?? proto/ir_study/ir_c/results/search/fullayer/m4_final/box/out/consolidated/summary_C6_2x4.json
+?? proto/ir_study/ir_c/results/search/fullayer/m4_final/box/out/consolidated/summary_C6_2x4.log
+git diff --stat HEAD (tracked files):

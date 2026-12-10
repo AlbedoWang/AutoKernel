@@ -1,0 +1,329 @@
+date: 2026-12-10T17:53:44+00:00
+host: yuke-team
+dir: /home/kaijian/aksolve/ir-c-search-m3/source
+python: Python 3.11.14
+nproc: 192; load: 4.38 2.51 2.13
+--- version (local worktree, recorded before the sync):
+date: 2026-12-10T17:51:27Z
+git rev-parse HEAD: b43a44719aff97e80c3b88d291c05fddad2bc7f4
+branch: prototype/ir-c-search
+git status --short:
+?? proto/ir_study/ir_c/results/search/fullayer/dissect/
+?? proto/ir_study/ir_c/results/search/fullayer/m4_final/box/out/consolidated/summary_C4_2x4.log
+?? proto/ir_study/ir_c/results/search/fullayer/m4_final/box/out/consolidated/summary_C6_2x4.json
+?? proto/ir_study/ir_c/results/search/fullayer/m4_final/box/out/consolidated/summary_C6_2x4.log
+git diff --stat HEAD (tracked files):
+--- sha256:
+859c848e7a8b0231d18b1f7a62f9e0c60be8ac8c9976420be42ca494e95e7557  proto/ir_study/ir_c/results/search/twostage/m4_summary.py
+48e19ea9c4b4680a48895895dde28e5f7a62ce090f04090a8d6ec5a55491febf  proto/ir_study/ir_c/results/search/twostage/run_twostage.py
+f30244fa618dadf1f56771e7318de1dc2d110a698981486dbce9866dbfce0739  proto/ir_study/ir_c/results/search/fullayer/dissect/header.sh
+41c335114b40b65c2f2457a659e151ba29e38c58e61aa29b3cc64c1dd14de118  proto/ir_study/ir_c/results/search/fullayer/dissect/run.sh
+b797fd4f1d6a91eb5e0c861adef92069b7449a4490cf6e30869d210ced7fc7b0  proto/ir_study/ir_c/results/search/fullayer/dissect/sync.sh
+9224905f03e0423ee7eadfb5acfaa5567c1a51a4f9f4a37d14722d1ea4b269dc  proto/ir_study/ir_c/results/search/fullayer/dissect/ablate.py
+706bf03e016b4917fc61e2bf262a43cc21c8d37724431a1a06aa42984c7238ab  proto/ir_study/ir_c/results/search/fullayer/dissect/ce_order.py
+d7921a72d8e32ed3419f1c20c4de2453869e883f895f0b6eeaae404bff04a484  proto/ir_study/ir_c/results/search/fullayer/dissect/compare.py
+53024f04312886c79cf9247c3cdec261c3214fcbbdd7a1fae7679604eecfff49  proto/ir_study/ir_c/results/search/fullayer/dissect/lib.py
+859f31e534d86109b2e89c8e4d5ccd665734d2f0627a54eca0c25674d7174780  proto/ir_study/ir_c/results/search/fullayer/m3_final/C4_2x4/twostage_C4_2x4_full.json
+bbcdcb8eacd47aa9e66a532767ce27abf224d5eb449e36c2be9cdbbbd1f1eacd  proto/ir_study/ir_c/results/search/fullayer/m3_final/C4_8/twostage_C4_8_full.json
+c351469a0aeb5221a9133eb448a44d094e95b728ee6e641d478a5d56a8dbdd08  proto/ir_study/ir_c/results/search/fullayer/m3_final/C6_2x4/twostage_C6_2x4_full.json
+7ed360939c81e31f016feeb6bf060c05857a5bfd34192f8036c5a8ed821901b6  proto/ir_study/ir_c/results/search/fullayer/m3_final/C6_8/twostage_C6_8_full.json
+e07253e93dae972ad08ec5d9e9f4e9b6a0d3affb849d0dc4fa46c9c96e7d20cb  proto/ir_study/ir_c/results/search/fullayer/m2/1_stage1/stage1_C4_2x4.json
+f61d5457ec7533f9a5ea207d044b8ecc28a18c5c63600238852ff035d97c1988  proto/ir_study/ir_c/results/search/fullayer/m2/1_stage1/stage1_C4_8.json
+52e8072e01d9e9abc34fbb0c05662626bc2ba929da15ecb513f2954af5c65ff0  proto/ir_study/ir_c/results/search/fullayer/m2/1_stage1/stage1_C6_2x4.json
+6a8bd474e340ff43304565f6abdad052c8e6c7d22fc2669899cebec957bbaa7e  proto/ir_study/ir_c/results/search/fullayer/m2/1_stage1/stage1_C6_8.json
+704de98638d4d6a4ae6f1dc7e0f6edbfbbb67830baac9e402b73bc4f9325b831  proto/ir_study/ir_c/coarsen.py
+02cd260eb20e4210c828f87c02439131326373453403b615c4e481655e260d06  proto/ir_study/ir_c/count.py
+d8b63b7df50028f793e3fb2b63e4a5d226213c2d790708ca759f04f982132648  proto/ir_study/ir_c/experts.py
+b5fd761171d1727d2c4a5677693958ffe40181ad05b3823965c46c9c54373dbd  proto/ir_study/ir_c/factored.py
+2a7150090364900d79f57d1c019b730d2c37070c2058109f3d378cc4c40cc92f  proto/ir_study/ir_c/ir.py
+2c5f5865e0dd58341ae897f3b7e8cdd586b62da76dc9432b37e7a872030b1997  proto/ir_study/ir_c/lns.py
+8c61168455392ca56a24f728b90d329bbb69e29c6d9a6dd66423b3cf7fb60954  proto/ir_study/ir_c/lower.py
+4b81c04664f2f2c3424a1f443370ff697192bfe7b13d090c3a88df707603d914  proto/ir_study/ir_c/milp.py
+cb5032eebb8056e124e7f2e42ffeae9addddbbdc53d38d0adf87deecd0e3972c  proto/ir_study/ir_c/price.py
+dfeb4234c7f322971fdd4947c25a703c0cb12b8b8200bd8f2020f8c6a53c32a4  proto/ir_study/ir_c/programs.py
+42a28e4bc826af2de54ec7486d64d1aba712b176c6a31122fd56c91e1138bc24  proto/ir_study/ir_c/search.py
+8d4beb1fb93f32688c85cfdd71309e4b682c97313e75817ececd2e295f06e30d  proto/ir_study/ir_c/space.py
+d12d3a9642c11f6cc7a60b3bc50e2c72f7ad808e6afd39004c30f32c3e1d784a  proto/ir_study/ir_c/spatial_milp.py
+43945f1fa76d1c5dc243421f10b07195eecb72dd890c70568d2e73d3515edf56  proto/ir_study/ir_c/spatial.py
+5f595cbbc2620a89bf8d1ebae7a6c8febdb8a9f9922a197331f55d03d1c2ac2d  proto/ir_study/ir_c/test_egraph_v2.py
+7ead5f0fcb865ea35504ba6694d3c879680f9aebc56c955bf184869b3acc834b  proto/ir_study/ir_c/test_ir_c.py
+4f9665d712ae7d79f8d7d77d16044a68a8e5755e02fa3cddd3c3876e17a28c1d  proto/ir_study/ir_c/test_search.py
+c257fc5e8ce1fb1138b1d5cc7196cdc5859d1345faee7dcbbf627aaf00f0a2e9  proto/ir_study/ir_c/test_twostage.py
+c8472d7c349ec3943b431a220d42fdc2a9fa5d8bb4f0300fe6451d06aac82a77  proto/ir_study/ir_c/weights.py
+bdd1429178a220c29444f720462c58077fa856847e4e09f51b8434eed1266221  proto/ir_study/common/cost.py
+02e19db54eb119e231922aa826a0bf41a865a1a4bd7844e08211d7d71bb32d78  proto/ir_study/common/cases.py
+128bf0349a040088a57df6f0247ad3eaa3d60aec3180fd3b9c48f49b9b4ff70f  proto/ir_study/common/catalog.py
+990a78c073ec41173e71b98682d884841c5ecc2d6a94050954de4fcf666badca  proto/ir_study/common/check.py
+67a24bab81551f8375bc625a26e1de63f7c7c2b0804e52e79c84997ac6a03653  proto/ir_study/common/signature.py
+93d5c249da393f955d94dd447e24af4041cd088dc4f2a6583d06d708bf491328  proto/ir_study/common/plan.py
+33835ac4f26bc55de0bf9b14e705262c75f248c037530b9e5ab41c2076d2e8e3  autokernel/data/tables/h100/attention_decode.jsonl
+62fe7425d3a6d276c4c099c1c1812b49f26b682b7f897a4f5eb96d1f1b89d767  autokernel/data/tables/h100/copy.jsonl
+bde45539c96971fe021b62faa4c9ebd5a1bbfc2134ac7af38ba8925527ffd6d7  autokernel/data/tables/h100/leaf_measured.jsonl
+5dff2cc444d81d93a0c077fcb1dbb7662b4f686c80584ff8b17f6e0dfb29e95a  autokernel/data/tables/h100/leaf_tables.jsonl
+15922def18fb61e8218edfffaabeaedb60540d1499c8f9b78aa371dddf99f8d1  autokernel/data/tables/h100/peer_ce_2d.jsonl
+7e2aa042dcf8d72bb8a8aec6390d3a641b3a46bfddc93697a1698791b90596bd  autokernel/data/machines/h100x8.json
+env: PYTHONPATH=$PWD:$HOME/aksolve/pylib_dit:$HOME/aksolve/pylib_titan:$HOME/aksolve/pylib_tf PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 AK_MACHINE=h100x8 OMP_NUM_THREADS=1 CUDA_VISIBLE_DEVICES=
+command: timeout 1800 /home/kaijian/ak_solve_env/bin/python -P proto/ir_study/ir_c/results/search/fullayer/dissect/ce_order.py C6_2x4 /home/kaijian/aksolve/ir-c-search-m3/out/dissect/ce_order_C6_2x4.json
+----
+C6_2x4: the #1's fence ['elementwise52'] (first op elementwise52)
+
+## #1: S1 17.122 ms, critical device 3, 63 plan steps; CE busy 3.212, wait comm 0.512, wait devices 0.000 ms
+copy queue into d* in FIFO order: moves | order (step, pos) | ready -> start (queued) -> finish us
+    layer_input_layernorm_weight | [0, 0, 1, 25] | 0.0 -> 0.0 (+0.0) -> 4.4
+    layer_input_layernorm_weight | [0, 0, 2, 26] | 0.0 -> 4.4 (+4.4) -> 8.7
+    layer_input_layernorm_weight | [0, 0, 3, 27] | 0.0 -> 8.7 (+8.7) -> 13.1
+    layer_input_layernorm_weight | [0, 0, 4, 24] | 0.0 -> 13.1 (+13.1) -> 17.5
+    layer_input_layernorm_weight | [0, 0, 5, 21] | 0.0 -> 17.5 (+17.5) -> 21.9
+    layer_input_layernorm_weight | [0, 0, 6, 22] | 0.0 -> 21.9 (+21.9) -> 26.2
+    layer_input_layernorm_weight | [0, 0, 7, 23] | 0.0 -> 26.2 (+26.2) -> 30.6
+    layer_self_attn_q_a_proj_weight | [0, 128, 1, 153] | 0.0 -> 30.6 (+30.6) -> 44.4
+    layer_self_attn_q_a_proj_weight | [0, 128, 2, 154] | 0.0 -> 44.4 (+44.4) -> 58.1
+    layer_self_attn_q_a_proj_weight | [0, 128, 3, 155] | 0.0 -> 58.1 (+58.1) -> 71.9
+    layer_self_attn_q_a_proj_weight | [0, 128, 4, 152] | 0.0 -> 71.9 (+71.9) -> 85.7
+    layer_self_attn_q_a_proj_weight | [0, 128, 5, 149] | 0.0 -> 85.7 (+85.7) -> 99.4
+    layer_self_attn_q_a_proj_weight | [0, 128, 6, 150] | 0.0 -> 99.4 (+99.4) -> 113.2
+    layer_self_attn_q_a_proj_weight | [0, 128, 7, 151] | 0.0 -> 113.2 (+113.2) -> 127.0
+    layer_self_attn_kv_a_proj_with_mqa_weights0 | [0, 192, 1, 217] | 0.0 -> 127.0 (+127.0) -> 134.7
+    layer_self_attn_kv_a_proj_with_mqa_weights0 | [0, 192, 2, 218] | 0.0 -> 134.7 (+134.7) -> 142.4
+    layer_self_attn_kv_a_proj_with_mqa_weights0 | [0, 192, 3, 219] | 0.0 -> 142.4 (+142.4) -> 150.1
+    layer_self_attn_kv_a_proj_with_mqa_weights0 | [0, 192, 4, 216] | 0.0 -> 150.1 (+150.1) -> 157.8
+    layer_self_attn_kv_a_proj_with_mqa_weights0 | [0, 192, 5, 213] | 0.0 -> 157.8 (+157.8) -> 165.5
+    layer_self_attn_kv_a_proj_with_mqa_weights0 | [0, 192, 6, 214] | 0.0 -> 165.5 (+165.5) -> 173.2
+    layer_self_attn_kv_a_proj_with_mqa_weights0 | [0, 192, 7, 215] | 0.0 -> 173.2 (+173.2) -> 180.9
+    layer_self_attn_kv_a_proj_with_mqa_weights1 | [0, 344, 1, 369] | 0.0 -> 180.9 (+180.9) -> 185.7
+    layer_self_attn_kv_a_proj_with_mqa_weights1 | [0, 344, 2, 370] | 0.0 -> 185.7 (+185.7) -> 190.6
+    layer_self_attn_kv_a_proj_with_mqa_weights1 | [0, 344, 3, 371] | 0.0 -> 190.6 (+190.6) -> 195.4
+    layer_self_attn_kv_a_proj_with_mqa_weights1 | [0, 344, 4, 368] | 0.0 -> 195.4 (+195.4) -> 200.3
+    layer_self_attn_kv_a_proj_with_mqa_weights1 | [0, 344, 5, 365] | 0.0 -> 200.3 (+200.3) -> 205.1
+    layer_self_attn_kv_a_proj_with_mqa_weights1 | [0, 344, 6, 366] | 0.0 -> 205.1 (+205.1) -> 209.9
+    layer_self_attn_kv_a_proj_with_mqa_weights1 | [0, 344, 7, 367] | 0.0 -> 209.9 (+209.9) -> 214.8
+    layer_self_attn_q_a_layernorm_weight | [0, 408, 1, 433] | 0.0 -> 214.8 (+214.8) -> 219.1
+    layer_self_attn_q_a_layernorm_weight | [0, 408, 2, 434] | 0.0 -> 219.1 (+219.1) -> 223.5
+    layer_self_attn_q_a_layernorm_weight | [0, 408, 3, 435] | 0.0 -> 223.5 (+223.5) -> 227.9
+    layer_self_attn_q_a_layernorm_weight | [0, 408, 4, 432] | 0.0 -> 227.9 (+227.9) -> 232.3
+    layer_self_attn_q_a_layernorm_weight | [0, 408, 5, 429] | 0.0 -> 232.3 (+232.3) -> 236.6
+    layer_self_attn_q_a_layernorm_weight | [0, 408, 6, 430] | 0.0 -> 236.6 (+236.6) -> 241.0
+    layer_self_attn_q_a_layernorm_weight | [0, 408, 7, 431] | 0.0 -> 241.0 (+241.0) -> 245.4
+    cos | [0, 600, 1, 625] | 0.0 -> 245.4 (+245.4) -> 251.6
+    cos | [0, 600, 2, 626] | 0.0 -> 251.6 (+251.6) -> 257.7
+    cos | [0, 600, 3, 627] | 0.0 -> 257.7 (+257.7) -> 263.9
+    cos | [0, 600, 4, 624] | 0.0 -> 263.9 (+263.9) -> 270.1
+    cos | [0, 600, 5, 621] | 0.0 -> 270.1 (+270.1) -> 276.3
+    cos | [0, 600, 6, 622] | 0.0 -> 276.3 (+276.3) -> 282.5
+    cos | [0, 600, 7, 623] | 0.0 -> 282.5 (+282.5) -> 288.6
+    sin | [0, 656, 1, 681] | 0.0 -> 288.6 (+288.6) -> 294.8
+    sin | [0, 656, 2, 682] | 0.0 -> 294.8 (+294.8) -> 301.0
+    sin | [0, 656, 3, 683] | 0.0 -> 301.0 (+301.0) -> 307.2
+    sin | [0, 656, 4, 680] | 0.0 -> 307.2 (+307.2) -> 313.4
+    sin | [0, 656, 5, 677] | 0.0 -> 313.4 (+313.4) -> 319.5
+    sin | [0, 656, 6, 678] | 0.0 -> 319.5 (+319.5) -> 325.7
+    sin | [0, 656, 7, 679] | 0.0 -> 325.7 (+325.7) -> 331.9
+    layer_self_attn_kv_a_layernorm_weight | [0, 792, 1, 817] | 0.0 -> 331.9 (+331.9) -> 336.3
+    layer_self_attn_kv_a_layernorm_weight | [0, 792, 2, 818] | 0.0 -> 336.3 (+336.3) -> 340.6
+    layer_self_attn_kv_a_layernorm_weight | [0, 792, 3, 819] | 0.0 -> 340.6 (+340.6) -> 345.0
+    layer_self_attn_kv_a_layernorm_weight | [0, 792, 4, 816] | 0.0 -> 345.0 (+345.0) -> 349.4
+    layer_self_attn_kv_a_layernorm_weight | [0, 792, 5, 813] | 0.0 -> 349.4 (+349.4) -> 353.8
+    layer_self_attn_kv_a_layernorm_weight | [0, 792, 6, 814] | 0.0 -> 353.8 (+353.8) -> 358.1
+    layer_self_attn_kv_a_layernorm_weight | [0, 792, 7, 815] | 0.0 -> 358.1 (+358.1) -> 362.5
+    E_000022_dc899db26a | [20, 536, 1, 561] | 333.3 -> 362.5 (+29.2) -> 402.9
+    E_000022_dc899db26a | [20, 536, 2, 562] | 333.3 -> 402.9 (+69.7) -> 443.4
+    E_000022_dc899db26a | [20, 536, 3, 563] | 333.3 -> 443.4 (+110.1) -> 483.8
+    E_000022_dc899db26a | [20, 536, 4, 560] | 333.3 -> 483.8 (+150.5) -> 524.3
+    E_000022_dc899db26a | [20, 536, 5, 557] | 333.3 -> 524.3 (+191.0) -> 564.7
+    E_000022_dc899db26a | [20, 536, 6, 558] | 333.3 -> 564.7 (+231.4) -> 605.1
+    E_000022_dc899db26a | [20, 536, 7, 559] | 333.3 -> 605.1 (+271.8) -> 645.6
+    E_000042_2a632d494e | [28, 920, 1, 945] | 440.6 -> 645.6 (+205.0) -> 663.2
+    E_000042_2a632d494e | [28, 920, 2, 946] | 440.6 -> 663.2 (+222.6) -> 680.9
+    E_000042_2a632d494e | [28, 920, 3, 947] | 440.6 -> 680.9 (+240.3) -> 698.6
+    E_000042_2a632d494e | [28, 920, 4, 944] | 440.6 -> 698.6 (+258.0) -> 716.2
+    E_000042_2a632d494e | [28, 920, 5, 941] | 440.6 -> 716.2 (+275.6) -> 733.9
+    E_000042_2a632d494e | [28, 920, 6, 942] | 440.6 -> 733.9 (+293.3) -> 751.6
+    E_000042_2a632d494e | [28, 920, 7, 943] | 440.6 -> 751.6 (+311.0) -> 769.2
+    E_000058_c2e7c2005a | [31, 1048, 1, 1073] | 346.4 -> 769.2 (+422.8) -> 775.4
+    E_000058_c2e7c2005a | [31, 1048, 2, 1074] | 346.4 -> 775.4 (+429.0) -> 781.6
+    E_000058_c2e7c2005a | [31, 1048, 3, 1075] | 346.4 -> 781.6 (+435.2) -> 787.8
+    E_000058_c2e7c2005a | [31, 1048, 4, 1072] | 346.4 -> 787.8 (+441.3) -> 793.9
+    E_000058_c2e7c2005a | [31, 1048, 5, 1069] | 346.4 -> 793.9 (+447.5) -> 800.1
+    E_000058_c2e7c2005a | [31, 1048, 6, 1070] | 346.4 -> 800.1 (+453.7) -> 806.3
+    E_000058_c2e7c2005a | [31, 1048, 7, 1071] | 346.4 -> 806.3 (+459.9) -> 812.5
+    layer_self_attn_o_proj_weight | [31, 1296, 1, 1321] | 0.0 -> 812.5 (+812.5) -> 897.8
+    layer_self_attn_o_proj_weight | [31, 1296, 2, 1322] | 0.0 -> 897.8 (+897.8) -> 983.1
+    layer_self_attn_o_proj_weight | [31, 1296, 3, 1323] | 0.0 -> 983.1 (+983.1) -> 1068.4
+    layer_self_attn_o_proj_weight | [31, 1296, 4, 1320] | 0.0 -> 1068.4 (+1068.4) -> 1153.7
+    layer_self_attn_o_proj_weight | [31, 1296, 5, 1317] | 0.0 -> 1153.7 (+1153.7) -> 1239.0
+    layer_self_attn_o_proj_weight | [31, 1296, 6, 1318] | 0.0 -> 1239.0 (+1239.0) -> 1324.3
+    layer_self_attn_o_proj_weight | [31, 1296, 7, 1319] | 0.0 -> 1324.3 (+1324.3) -> 1409.6
+    layer_post_attention_layernorm_weight | [31, 1360, 1, 1385] | 0.0 -> 1409.6 (+1409.6) -> 1414.0
+    layer_post_attention_layernorm_weight | [31, 1360, 2, 1386] | 0.0 -> 1414.0 (+1414.0) -> 1418.4
+    layer_post_attention_layernorm_weight | [31, 1360, 3, 1387] | 0.0 -> 1418.4 (+1418.4) -> 1422.7
+    layer_post_attention_layernorm_weight | [31, 1360, 4, 1384] | 0.0 -> 1422.7 (+1422.7) -> 1427.1
+    layer_post_attention_layernorm_weight | [31, 1360, 5, 1381] | 0.0 -> 1427.1 (+1427.1) -> 1431.5
+    layer_post_attention_layernorm_weight | [31, 1360, 6, 1382] | 0.0 -> 1431.5 (+1431.5) -> 1435.9
+    layer_post_attention_layernorm_weight | [31, 1360, 7, 1383] | 0.0 -> 1435.9 (+1435.9) -> 1440.2
+    layer_mlp_gate_proj_weight | [31, 1504, 1, 1529] | 0.0 -> 1440.2 (+1440.2) -> 1492.9
+    layer_mlp_gate_proj_weight | [31, 1504, 2, 1530] | 0.0 -> 1492.9 (+1492.9) -> 1545.5
+    layer_mlp_gate_proj_weight | [31, 1504, 3, 1531] | 0.0 -> 1545.5 (+1545.5) -> 1598.1
+    layer_mlp_gate_proj_weight | [31, 1504, 4, 1528] | 0.0 -> 1598.1 (+1598.1) -> 1650.7
+    layer_mlp_gate_proj_weight | [31, 1504, 5, 1525] | 0.0 -> 1650.7 (+1650.7) -> 1703.3
+    layer_mlp_gate_proj_weight | [31, 1504, 6, 1526] | 0.0 -> 1703.3 (+1703.3) -> 1756.0
+    layer_mlp_gate_proj_weight | [31, 1504, 7, 1527] | 0.0 -> 1756.0 (+1756.0) -> 1808.6
+    layer_mlp_up_proj_weight | [31, 1568, 1, 1593] | 0.0 -> 1808.6 (+1808.6) -> 1861.2
+    layer_mlp_up_proj_weight | [31, 1568, 2, 1594] | 0.0 -> 1861.2 (+1861.2) -> 1913.8
+    layer_mlp_up_proj_weight | [31, 1568, 3, 1595] | 0.0 -> 1913.8 (+1913.8) -> 1966.5
+    layer_mlp_up_proj_weight | [31, 1568, 4, 1592] | 0.0 -> 1966.5 (+1966.5) -> 2019.1
+    layer_mlp_up_proj_weight | [31, 1568, 5, 1589] | 0.0 -> 2019.1 (+2019.1) -> 2071.7
+    layer_mlp_up_proj_weight | [31, 1568, 6, 1590] | 0.0 -> 2071.7 (+2071.7) -> 2124.3
+    layer_mlp_up_proj_weight | [31, 1568, 7, 1591] | 0.0 -> 2124.3 (+2124.3) -> 2177.0
+    layer_mlp_down_proj_weight | [31, 1648, 5, 1657] | 0.0 -> 2177.0 (+2177.0) -> 2228.1
+    layer_mlp_down_proj_weight | [31, 1648, 6, 1658] | 0.0 -> 2228.1 (+2228.1) -> 2279.2
+    layer_mlp_down_proj_weight | [31, 1648, 7, 1659] | 0.0 -> 2279.2 (+2279.2) -> 2330.4
+    E_000067_dcc883cfa0 | [42, 1240, 1, 1265] | 4151.0 -> 4151.0 (+0.0) -> 4202.7
+    E_000067_dcc883cfa0 | [42, 1240, 2, 1266] | 5676.6 -> 5676.6 (+0.0) -> 5728.3
+    E_000067_dcc883cfa0 | [42, 1240, 3, 1267] | 7461.0 -> 7461.0 (+0.0) -> 7512.7
+    E_000067_dcc883cfa0 | [42, 1240, 4, 1264] | 9470.7 -> 9470.7 (+0.0) -> 9522.3
+    E_000067_dcc883cfa0 | [42, 1240, 5, 1261] | 9716.1 -> 9716.1 (+0.0) -> 9767.7
+    E_000067_dcc883cfa0 | [42, 1240, 6, 1262] | 10255.8 -> 10255.8 (+0.0) -> 10307.5
+    E_000067_dcc883cfa0 | [42, 1240, 7, 1263] | 11041.5 -> 11041.5 (+0.0) -> 11093.2
+    E_000085_9de7d2fa1e | [54, 1498, 7, 1499] | 12487.0 -> 12487.0 (+0.0) -> 12650.9
+    layer_mlp_down_proj_weight | [58, 1683, 4, 1687] | 2330.4 -> 12650.9 (+10320.6) -> 12835.9
+    E_000093_445bbbd4eb | [59, 1690, 7, 1690] | 16248.3 -> 16248.3 (+0.0) -> 16333.6
+    E_000093_445bbbd4eb | [60, 1706, 7, 1706] | 16921.8 -> 16921.8 (+0.0) -> 17007.1
+d* launches with a wait > 1 us: what | start | wait | ended by
+    elementwise0 (compute) | 30.6 | 30.6 | layer_input_layernorm_weight (ce)
+    einsum9 (compute) | 127.0 | 27.4 | layer_self_attn_q_a_proj_weight (ce)
+    einsum19 (compute) | 645.6 | 205.0 | E_000022_dc899db26a (ce)
+    einsum54 (compute) | 11093.2 | 51.7 | E_000067_dcc883cfa0 (ce)
+    einsum65 (compute) | 12650.9 | 164.0 | E_000085_9de7d2fa1e (ce)
+    E_000093_445bbbd4eb (merge) | 17007.1 | 33.0 | E_000093_445bbbd4eb (ce)
+
+## #1 without its fence: S1 18.683 ms, critical device 0, 61 plan steps; CE busy 3.212, wait comm 2.073, wait devices 0.000 ms
+copy queue into d* in FIFO order: moves | order (step, pos) | ready -> start (queued) -> finish us
+    layer_input_layernorm_weight | [0, 0, 1, 0] | 0.0 -> 0.0 (+0.0) -> 4.4
+    layer_input_layernorm_weight | [0, 0, 2, 1] | 0.0 -> 4.4 (+4.4) -> 8.7
+    layer_input_layernorm_weight | [0, 0, 3, 2] | 0.0 -> 8.7 (+8.7) -> 13.1
+    layer_input_layernorm_weight | [0, 0, 4, 3] | 0.0 -> 13.1 (+13.1) -> 17.5
+    layer_input_layernorm_weight | [0, 0, 5, 4] | 0.0 -> 17.5 (+17.5) -> 21.9
+    layer_input_layernorm_weight | [0, 0, 6, 5] | 0.0 -> 21.9 (+21.9) -> 26.2
+    layer_input_layernorm_weight | [0, 0, 7, 6] | 0.0 -> 26.2 (+26.2) -> 30.6
+    layer_self_attn_q_a_proj_weight | [0, 128, 1, 128] | 0.0 -> 30.6 (+30.6) -> 44.4
+    layer_self_attn_q_a_proj_weight | [0, 128, 2, 129] | 0.0 -> 44.4 (+44.4) -> 58.1
+    layer_self_attn_q_a_proj_weight | [0, 128, 3, 130] | 0.0 -> 58.1 (+58.1) -> 71.9
+    layer_self_attn_q_a_proj_weight | [0, 128, 4, 131] | 0.0 -> 71.9 (+71.9) -> 85.7
+    layer_self_attn_q_a_proj_weight | [0, 128, 5, 132] | 0.0 -> 85.7 (+85.7) -> 99.4
+    layer_self_attn_q_a_proj_weight | [0, 128, 6, 133] | 0.0 -> 99.4 (+99.4) -> 113.2
+    layer_self_attn_q_a_proj_weight | [0, 128, 7, 134] | 0.0 -> 113.2 (+113.2) -> 127.0
+    layer_self_attn_kv_a_proj_with_mqa_weights0 | [0, 192, 1, 192] | 0.0 -> 127.0 (+127.0) -> 134.7
+    layer_self_attn_kv_a_proj_with_mqa_weights0 | [0, 192, 2, 193] | 0.0 -> 134.7 (+134.7) -> 142.4
+    layer_self_attn_kv_a_proj_with_mqa_weights0 | [0, 192, 3, 194] | 0.0 -> 142.4 (+142.4) -> 150.1
+    layer_self_attn_kv_a_proj_with_mqa_weights0 | [0, 192, 4, 195] | 0.0 -> 150.1 (+150.1) -> 157.8
+    layer_self_attn_kv_a_proj_with_mqa_weights0 | [0, 192, 5, 196] | 0.0 -> 157.8 (+157.8) -> 165.5
+    layer_self_attn_kv_a_proj_with_mqa_weights0 | [0, 192, 6, 197] | 0.0 -> 165.5 (+165.5) -> 173.2
+    layer_self_attn_kv_a_proj_with_mqa_weights0 | [0, 192, 7, 198] | 0.0 -> 173.2 (+173.2) -> 180.9
+    layer_self_attn_kv_a_proj_with_mqa_weights1 | [0, 344, 1, 344] | 0.0 -> 180.9 (+180.9) -> 185.7
+    layer_self_attn_kv_a_proj_with_mqa_weights1 | [0, 344, 2, 345] | 0.0 -> 185.7 (+185.7) -> 190.6
+    layer_self_attn_kv_a_proj_with_mqa_weights1 | [0, 344, 3, 346] | 0.0 -> 190.6 (+190.6) -> 195.4
+    layer_self_attn_kv_a_proj_with_mqa_weights1 | [0, 344, 4, 347] | 0.0 -> 195.4 (+195.4) -> 200.3
+    layer_self_attn_kv_a_proj_with_mqa_weights1 | [0, 344, 5, 348] | 0.0 -> 200.3 (+200.3) -> 205.1
+    layer_self_attn_kv_a_proj_with_mqa_weights1 | [0, 344, 6, 349] | 0.0 -> 205.1 (+205.1) -> 209.9
+    layer_self_attn_kv_a_proj_with_mqa_weights1 | [0, 344, 7, 350] | 0.0 -> 209.9 (+209.9) -> 214.8
+    layer_self_attn_q_a_layernorm_weight | [0, 408, 1, 408] | 0.0 -> 214.8 (+214.8) -> 219.1
+    layer_self_attn_q_a_layernorm_weight | [0, 408, 2, 409] | 0.0 -> 219.1 (+219.1) -> 223.5
+    layer_self_attn_q_a_layernorm_weight | [0, 408, 3, 410] | 0.0 -> 223.5 (+223.5) -> 227.9
+    layer_self_attn_q_a_layernorm_weight | [0, 408, 4, 411] | 0.0 -> 227.9 (+227.9) -> 232.3
+    layer_self_attn_q_a_layernorm_weight | [0, 408, 5, 412] | 0.0 -> 232.3 (+232.3) -> 236.6
+    layer_self_attn_q_a_layernorm_weight | [0, 408, 6, 413] | 0.0 -> 236.6 (+236.6) -> 241.0
+    layer_self_attn_q_a_layernorm_weight | [0, 408, 7, 414] | 0.0 -> 241.0 (+241.0) -> 245.4
+    cos | [0, 600, 1, 600] | 0.0 -> 245.4 (+245.4) -> 251.6
+    cos | [0, 600, 2, 601] | 0.0 -> 251.6 (+251.6) -> 257.7
+    cos | [0, 600, 3, 602] | 0.0 -> 257.7 (+257.7) -> 263.9
+    cos | [0, 600, 4, 603] | 0.0 -> 263.9 (+263.9) -> 270.1
+    cos | [0, 600, 5, 604] | 0.0 -> 270.1 (+270.1) -> 276.3
+    cos | [0, 600, 6, 605] | 0.0 -> 276.3 (+276.3) -> 282.5
+    cos | [0, 600, 7, 606] | 0.0 -> 282.5 (+282.5) -> 288.6
+    sin | [0, 656, 1, 656] | 0.0 -> 288.6 (+288.6) -> 294.8
+    sin | [0, 656, 2, 657] | 0.0 -> 294.8 (+294.8) -> 301.0
+    sin | [0, 656, 3, 658] | 0.0 -> 301.0 (+301.0) -> 307.2
+    sin | [0, 656, 4, 659] | 0.0 -> 307.2 (+307.2) -> 313.4
+    sin | [0, 656, 5, 660] | 0.0 -> 313.4 (+313.4) -> 319.5
+    sin | [0, 656, 6, 661] | 0.0 -> 319.5 (+319.5) -> 325.7
+    sin | [0, 656, 7, 662] | 0.0 -> 325.7 (+325.7) -> 331.9
+    layer_self_attn_kv_a_layernorm_weight | [0, 792, 1, 792] | 0.0 -> 331.9 (+331.9) -> 336.3
+    layer_self_attn_kv_a_layernorm_weight | [0, 792, 2, 793] | 0.0 -> 336.3 (+336.3) -> 340.6
+    layer_self_attn_kv_a_layernorm_weight | [0, 792, 3, 794] | 0.0 -> 340.6 (+340.6) -> 345.0
+    layer_self_attn_kv_a_layernorm_weight | [0, 792, 4, 795] | 0.0 -> 345.0 (+345.0) -> 349.4
+    layer_self_attn_kv_a_layernorm_weight | [0, 792, 5, 796] | 0.0 -> 349.4 (+349.4) -> 353.8
+    layer_self_attn_kv_a_layernorm_weight | [0, 792, 6, 797] | 0.0 -> 353.8 (+353.8) -> 358.1
+    layer_self_attn_kv_a_layernorm_weight | [0, 792, 7, 798] | 0.0 -> 358.1 (+358.1) -> 362.5
+    layer_self_attn_o_proj_weight | [0, 1296, 1, 1296] | 0.0 -> 362.5 (+362.5) -> 447.8
+    layer_self_attn_o_proj_weight | [0, 1296, 2, 1297] | 0.0 -> 447.8 (+447.8) -> 533.1
+    layer_self_attn_o_proj_weight | [0, 1296, 3, 1298] | 0.0 -> 533.1 (+533.1) -> 618.4
+    layer_self_attn_o_proj_weight | [0, 1296, 4, 1299] | 0.0 -> 618.4 (+618.4) -> 703.7
+    layer_self_attn_o_proj_weight | [0, 1296, 5, 1300] | 0.0 -> 703.7 (+703.7) -> 789.0
+    layer_self_attn_o_proj_weight | [0, 1296, 6, 1301] | 0.0 -> 789.0 (+789.0) -> 874.3
+    layer_self_attn_o_proj_weight | [0, 1296, 7, 1302] | 0.0 -> 874.3 (+874.3) -> 959.6
+    layer_post_attention_layernorm_weight | [0, 1360, 1, 1360] | 0.0 -> 959.6 (+959.6) -> 964.0
+    layer_post_attention_layernorm_weight | [0, 1360, 2, 1361] | 0.0 -> 964.0 (+964.0) -> 968.4
+    layer_post_attention_layernorm_weight | [0, 1360, 3, 1362] | 0.0 -> 968.4 (+968.4) -> 972.8
+    layer_post_attention_layernorm_weight | [0, 1360, 4, 1363] | 0.0 -> 972.8 (+972.8) -> 977.1
+    layer_post_attention_layernorm_weight | [0, 1360, 5, 1364] | 0.0 -> 977.1 (+977.1) -> 981.5
+    layer_post_attention_layernorm_weight | [0, 1360, 6, 1365] | 0.0 -> 981.5 (+981.5) -> 985.9
+    layer_post_attention_layernorm_weight | [0, 1360, 7, 1366] | 0.0 -> 985.9 (+985.9) -> 990.3
+    layer_mlp_gate_proj_weight | [0, 1504, 1, 1504] | 0.0 -> 990.3 (+990.3) -> 1042.9
+    layer_mlp_gate_proj_weight | [0, 1504, 2, 1505] | 0.0 -> 1042.9 (+1042.9) -> 1095.5
+    layer_mlp_gate_proj_weight | [0, 1504, 3, 1506] | 0.0 -> 1095.5 (+1095.5) -> 1148.1
+    layer_mlp_gate_proj_weight | [0, 1504, 4, 1507] | 0.0 -> 1148.1 (+1148.1) -> 1200.8
+    layer_mlp_gate_proj_weight | [0, 1504, 5, 1508] | 0.0 -> 1200.8 (+1200.8) -> 1253.4
+    layer_mlp_gate_proj_weight | [0, 1504, 6, 1509] | 0.0 -> 1253.4 (+1253.4) -> 1306.0
+    layer_mlp_gate_proj_weight | [0, 1504, 7, 1510] | 0.0 -> 1306.0 (+1306.0) -> 1358.6
+    layer_mlp_up_proj_weight | [0, 1568, 1, 1568] | 0.0 -> 1358.6 (+1358.6) -> 1411.2
+    layer_mlp_up_proj_weight | [0, 1568, 2, 1569] | 0.0 -> 1411.2 (+1411.2) -> 1463.9
+    layer_mlp_up_proj_weight | [0, 1568, 3, 1570] | 0.0 -> 1463.9 (+1463.9) -> 1516.5
+    layer_mlp_up_proj_weight | [0, 1568, 4, 1571] | 0.0 -> 1516.5 (+1516.5) -> 1569.1
+    layer_mlp_up_proj_weight | [0, 1568, 5, 1572] | 0.0 -> 1569.1 (+1569.1) -> 1621.7
+    layer_mlp_up_proj_weight | [0, 1568, 6, 1573] | 0.0 -> 1621.7 (+1621.7) -> 1674.4
+    layer_mlp_up_proj_weight | [0, 1568, 7, 1574] | 0.0 -> 1674.4 (+1674.4) -> 1727.0
+    layer_mlp_down_proj_weight | [0, 1648, 1, 1648] | 0.0 -> 1727.0 (+1727.0) -> 1778.1
+    layer_mlp_down_proj_weight | [0, 1648, 2, 1649] | 0.0 -> 1778.1 (+1778.1) -> 1829.3
+    layer_mlp_down_proj_weight | [0, 1648, 3, 1650] | 0.0 -> 1829.3 (+1829.3) -> 1880.4
+    E_000058_c2e7c2005a | [16, 1048, 1, 1048] | 346.4 -> 1880.4 (+1534.0) -> 1886.6
+    E_000058_c2e7c2005a | [16, 1048, 2, 1049] | 346.4 -> 1886.6 (+1540.1) -> 1892.8
+    E_000058_c2e7c2005a | [16, 1048, 3, 1050] | 346.4 -> 1892.8 (+1546.3) -> 1898.9
+    E_000058_c2e7c2005a | [16, 1048, 4, 1051] | 346.4 -> 1898.9 (+1552.5) -> 1905.1
+    E_000058_c2e7c2005a | [16, 1048, 5, 1052] | 346.4 -> 1905.1 (+1558.7) -> 1911.3
+    E_000058_c2e7c2005a | [16, 1048, 6, 1053] | 346.4 -> 1911.3 (+1564.9) -> 1917.5
+    E_000058_c2e7c2005a | [16, 1048, 7, 1054] | 346.4 -> 1917.5 (+1571.0) -> 1923.7
+    E_000022_dc899db26a | [20, 536, 1, 536] | 333.3 -> 1923.7 (+1590.4) -> 1964.1
+    E_000022_dc899db26a | [20, 536, 2, 537] | 333.3 -> 1964.1 (+1630.8) -> 2004.5
+    E_000022_dc899db26a | [20, 536, 3, 538] | 333.3 -> 2004.5 (+1671.2) -> 2045.0
+    E_000022_dc899db26a | [20, 536, 4, 539] | 333.3 -> 2045.0 (+1711.7) -> 2085.4
+    E_000022_dc899db26a | [20, 536, 5, 540] | 333.3 -> 2085.4 (+1752.1) -> 2125.8
+    E_000022_dc899db26a | [20, 536, 6, 541] | 333.3 -> 2125.8 (+1792.5) -> 2166.3
+    E_000022_dc899db26a | [20, 536, 7, 542] | 333.3 -> 2166.3 (+1833.0) -> 2206.7
+    E_000042_2a632d494e | [28, 920, 1, 920] | 440.6 -> 2206.7 (+1766.1) -> 2224.4
+    E_000042_2a632d494e | [28, 920, 2, 921] | 440.6 -> 2224.4 (+1783.8) -> 2242.0
+    E_000042_2a632d494e | [28, 920, 3, 922] | 440.6 -> 2242.0 (+1801.4) -> 2259.7
+    E_000042_2a632d494e | [28, 920, 4, 923] | 440.6 -> 2259.7 (+1819.1) -> 2277.4
+    E_000042_2a632d494e | [28, 920, 5, 924] | 440.6 -> 2277.4 (+1836.8) -> 2295.0
+    E_000042_2a632d494e | [28, 920, 6, 925] | 440.6 -> 2295.0 (+1854.4) -> 2312.7
+    E_000042_2a632d494e | [28, 920, 7, 926] | 440.6 -> 2312.7 (+1872.1) -> 2330.4
+    E_000067_dcc883cfa0 | [40, 1240, 1, 1240] | 4162.5 -> 4162.5 (+0.0) -> 4214.2
+    E_000067_dcc883cfa0 | [40, 1240, 2, 1241] | 4948.2 -> 4948.2 (+0.0) -> 4999.8
+    E_000067_dcc883cfa0 | [40, 1240, 3, 1242] | 5986.3 -> 5986.3 (+0.0) -> 6038.0
+    E_000067_dcc883cfa0 | [40, 1240, 4, 1243] | 7283.0 -> 7283.0 (+0.0) -> 7334.7
+    E_000067_dcc883cfa0 | [40, 1240, 5, 1244] | 8808.5 -> 8808.5 (+0.0) -> 8860.2
+    E_000067_dcc883cfa0 | [40, 1240, 6, 1245] | 10593.0 -> 10593.0 (+0.0) -> 10644.7
+    E_000067_dcc883cfa0 | [40, 1240, 7, 1246] | 12602.6 -> 12602.6 (+0.0) -> 12654.3
+    E_000085_9de7d2fa1e | [52, 1496, 1, 1496] | 14048.1 -> 14048.1 (+0.0) -> 14212.1
+    layer_mlp_down_proj_weight | [56, 1680, 4, 1684] | 1880.4 -> 14212.1 (+12331.7) -> 14397.0
+    E_000093_445bbbd4eb | [57, 1688, 1, 1689] | 17809.4 -> 17809.4 (+0.0) -> 17894.7
+    E_000093_445bbbd4eb | [58, 1704, 1, 1705] | 18482.9 -> 18482.9 (+0.0) -> 18568.2
+d* launches with a wait > 1 us: what | start | wait | ended by
+    elementwise0 (compute) | 30.6 | 30.6 | layer_input_layernorm_weight (ce)
+    einsum9 (compute) | 127.0 | 27.4 | layer_self_attn_q_a_proj_weight (ce)
+    einsum19 (compute) | 2206.7 | 1766.1 | E_000022_dc899db26a (ce)
+    einsum54 (compute) | 12654.3 | 51.7 | E_000067_dcc883cfa0 (ce)
+    einsum65 (compute) | 14212.1 | 164.0 | E_000085_9de7d2fa1e (ce)
+    E_000093_445bbbd4eb (merge) | 18568.2 | 33.0 | E_000093_445bbbd4eb (ce)
+
+copy queue order on d*: same sequence of classes with and without the fence: False; total queued time (start - ready) 76365.4 us with, 94061.6 us without
+exit: 0

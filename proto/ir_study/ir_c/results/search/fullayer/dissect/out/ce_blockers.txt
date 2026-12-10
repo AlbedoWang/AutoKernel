@@ -1,0 +1,31 @@
+date: 2026-12-10T17:55:26Z; host: local; command: python3 proto/ir_study/ir_c/results/search/fullayer/dissect/ce_blockers.py proto/ir_study/ir_c/results/search/fullayer/dissect/out
+----
+== C4_2x4: the copies of E_000010_e962e10dd9 into d* and what ran on d*'s copy engine between its data-ready time and its start
+  #1 (S1 4.810 ms, d* 0): 1 copies of E_000010_e962e10dd9; first: ready 76.8 us, start 340.1, queued 263.4, order [10, 192, 1, 192]
+      ahead in the FIFO: layer_self_attn_q_proj_weight: 5 copies, 76.4 us of the wait (first order [0, 128, 3, 130])
+      ahead in the FIFO: cos: 7 copies, 57.7 us of the wait (first order [0, 328, 1, 328])
+      ahead in the FIFO: sin: 7 copies, 57.7 us of the wait (first order [0, 384, 1, 384])
+      ahead in the FIFO: layer_self_attn_k_proj_weight: 3 copies, 23.8 us of the wait (first order [0, 200, 1, 200])
+      ahead in the FIFO: layer_self_attn_v_proj_weight: 3 copies, 23.8 us of the wait (first order [0, 236, 1, 236])
+  #1 without its fence (S1 5.931 ms, d* 0): 1 copies of E_000010_e962e10dd9; first: ready 76.8 us, start 1460.5, queued 1383.8, order [10, 192, 1, 192]
+      ahead in the FIFO: layer_mlp_up_proj_weight: 7 copies, 322.0 us of the wait (first order [0, 1000, 1, 1000])
+      ahead in the FIFO: layer_mlp_gate_proj_weight: 7 copies, 322.0 us of the wait (first order [0, 936, 1, 936])
+      ahead in the FIFO: layer_mlp_down_proj_weight: 7 copies, 322.0 us of the wait (first order [0, 1080, 1, 1080])
+      ahead in the FIFO: layer_self_attn_o_proj_weight: 7 copies, 123.7 us of the wait (first order [0, 672, 1, 672])
+      ahead in the FIFO: layer_self_attn_q_proj_weight: 5 copies, 76.4 us of the wait (first order [0, 128, 3, 130])
+      ahead in the FIFO: cos: 7 copies, 57.7 us of the wait (first order [0, 328, 1, 328])
+      ahead in the FIFO: sin: 7 copies, 57.7 us of the wait (first order [0, 384, 1, 384])
+      ahead in the FIFO: layer_post_attention_layernorm_weight: 7 copies, 30.6 us of the wait (first order [0, 800, 1, 800])
+      ahead in the FIFO: layer_self_attn_k_proj_weight: 3 copies, 23.8 us of the wait (first order [0, 200, 1, 200])
+      ahead in the FIFO: layer_self_attn_v_proj_weight: 3 copies, 23.8 us of the wait (first order [0, 236, 1, 236])
+== C6_2x4: the copies of E_000022_dc899db26a into d* and what ran on d*'s copy engine between its data-ready time and its start
+  #1 (S1 17.122 ms, d* 3): 7 copies of E_000022_dc899db26a; first: ready 333.3 us, start 362.5, queued 29.2, order [20, 536, 1, 561]
+      ahead in the FIFO: layer_self_attn_kv_a_layernorm_weight: 7 copies, 29.2 us of the wait (first order [0, 792, 1, 817])
+  #1 without its fence (S1 18.683 ms, d* 0): 7 copies of E_000022_dc899db26a; first: ready 333.3 us, start 1923.7, queued 1590.4, order [20, 536, 1, 536]
+      ahead in the FIFO: layer_self_attn_o_proj_weight: 7 copies, 597.1 us of the wait (first order [0, 1296, 1, 1296])
+      ahead in the FIFO: layer_mlp_up_proj_weight: 7 copies, 368.4 us of the wait (first order [0, 1568, 1, 1568])
+      ahead in the FIFO: layer_mlp_gate_proj_weight: 7 copies, 368.4 us of the wait (first order [0, 1504, 1, 1504])
+      ahead in the FIFO: layer_mlp_down_proj_weight: 3 copies, 153.4 us of the wait (first order [0, 1648, 1, 1648])
+      ahead in the FIFO: E_000058_c2e7c2005a: 7 copies, 43.3 us of the wait (first order [16, 1048, 1, 1048])
+      ahead in the FIFO: layer_post_attention_layernorm_weight: 7 copies, 30.6 us of the wait (first order [0, 1360, 1, 1360])
+      ahead in the FIFO: layer_self_attn_kv_a_layernorm_weight: 7 copies, 29.2 us of the wait (first order [0, 792, 1, 792])

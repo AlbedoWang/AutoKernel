@@ -1,0 +1,520 @@
+{
+ "case": "C4_2x4",
+ "rows": [
+  {
+   "macro": "grp:elementwise0",
+   "ops": [
+    "elementwise0",
+    "elementwise1",
+    "rowwise2",
+    "elementwise3",
+    "elementwise4",
+    "elementwise5",
+    "elementwise6",
+    "elementwise7",
+    "elementwise8"
+   ],
+   "block": [
+    "attention",
+    "norm"
+   ],
+   "identical": true,
+   "search_1": {
+    "spatial": "s/2@a s/4@b",
+    "time": "-",
+    "routes": {},
+    "merge": "consumer",
+    "fused_with": []
+   },
+   "expert": {
+    "spatial": "s/2@a s/4@b",
+    "time": "-",
+    "routes": {},
+    "merge": "consumer",
+    "fused_with": []
+   }
+  },
+  {
+   "macro": "einsum9",
+   "ops": [
+    "einsum9"
+   ],
+   "block": [
+    "attention",
+    "QKV"
+   ],
+   "identical": true,
+   "search_1": {
+    "spatial": "s/2@a s/4@b",
+    "time": "-",
+    "routes": {},
+    "merge": "consumer",
+    "fused_with": []
+   },
+   "expert": {
+    "spatial": "s/2@a s/4@b",
+    "time": "-",
+    "routes": {},
+    "merge": "consumer",
+    "fused_with": []
+   }
+  },
+  {
+   "macro": "einsum10",
+   "ops": [
+    "einsum10"
+   ],
+   "block": [
+    "attention",
+    "QKV"
+   ],
+   "identical": false,
+   "search_1": {
+    "spatial": "s/2@a s/2@b k_proj_weight00/2@b",
+    "time": "-",
+    "routes": {},
+    "merge": "consumer",
+    "fused_with": []
+   },
+   "expert": {
+    "spatial": "s/2@a s/4@b",
+    "time": "-",
+    "routes": {},
+    "merge": "consumer",
+    "fused_with": []
+   }
+  },
+  {
+   "macro": "einsum11",
+   "ops": [
+    "einsum11"
+   ],
+   "block": [
+    "attention",
+    "QKV"
+   ],
+   "identical": false,
+   "search_1": {
+    "spatial": "s/2@a s/2@b k_proj_weight00/2@b",
+    "time": "-",
+    "routes": {},
+    "merge": "consumer",
+    "fused_with": []
+   },
+   "expert": {
+    "spatial": "s/2@a s/4@b",
+    "time": "-",
+    "routes": {},
+    "merge": "consumer",
+    "fused_with": []
+   }
+  },
+  {
+   "macro": "grp:elementwise12",
+   "ops": [
+    "elementwise12",
+    "elementwise13",
+    "elementwise14",
+    "elementwise15",
+    "elementwise16",
+    "elementwise17",
+    "elementwise18"
+   ],
+   "block": [
+    "attention",
+    "QKV path (RoPE, norms)"
+   ],
+   "identical": false,
+   "search_1": {
+    "spatial": "k_proj_weight00/2@a k_proj_weight00/4@b",
+    "time": "-",
+    "routes": {},
+    "merge": "consumer",
+    "fused_with": []
+   },
+   "expert": {
+    "spatial": "s/2@a s/4@b",
+    "time": "-",
+    "routes": {},
+    "merge": "consumer",
+    "fused_with": []
+   }
+  },
+  {
+   "macro": "grp:elementwise19",
+   "ops": [
+    "elementwise19",
+    "elementwise20",
+    "elementwise21",
+    "elementwise22",
+    "elementwise23",
+    "elementwise24",
+    "elementwise25"
+   ],
+   "block": [
+    "attention",
+    "QKV path (RoPE, norms)"
+   ],
+   "identical": false,
+   "search_1": {
+    "spatial": "k_proj_weight00/2@a k_proj_weight00/4@b",
+    "time": "-",
+    "routes": {},
+    "merge": "consumer",
+    "fused_with": []
+   },
+   "expert": {
+    "spatial": "s/2@a s/4@b",
+    "time": "-",
+    "routes": {},
+    "merge": "consumer",
+    "fused_with": []
+   }
+  },
+  {
+   "macro": "attention26",
+   "ops": [
+    "attention26"
+   ],
+   "block": [
+    "attention",
+    "attention"
+   ],
+   "identical": true,
+   "search_1": {
+    "spatial": "k_proj_weight00/2@a k_proj_weight00/4@b",
+    "time": "-",
+    "routes": {},
+    "merge": "consumer",
+    "fused_with": []
+   },
+   "expert": {
+    "spatial": "k_proj_weight00/2@a k_proj_weight00/4@b",
+    "time": "-",
+    "routes": {},
+    "merge": "consumer",
+    "fused_with": []
+   }
+  },
+  {
+   "macro": "einsum27",
+   "ops": [
+    "einsum27"
+   ],
+   "block": [
+    "attention",
+    "o_proj"
+   ],
+   "identical": false,
+   "search_1": {
+    "spatial": "s/2@a s/4@b",
+    "time": "s/2@t0",
+    "routes": {},
+    "merge": "consumer",
+    "fused_with": []
+   },
+   "expert": {
+    "spatial": "s/2@a s/4@b",
+    "time": "-",
+    "routes": {},
+    "merge": "consumer",
+    "fused_with": []
+   }
+  },
+  {
+   "macro": "elementwise28",
+   "ops": [
+    "elementwise28"
+   ],
+   "block": [
+    "attention",
+    "residual"
+   ],
+   "identical": true,
+   "search_1": {
+    "spatial": "s/2@a s/4@b",
+    "time": "-",
+    "routes": {},
+    "merge": "consumer",
+    "fused_with": [
+     "grp:elementwise29"
+    ]
+   },
+   "expert": {
+    "spatial": "s/2@a s/4@b",
+    "time": "-",
+    "routes": {},
+    "merge": "consumer",
+    "fused_with": [
+     "grp:elementwise29"
+    ]
+   }
+  },
+  {
+   "macro": "grp:elementwise29",
+   "ops": [
+    "elementwise29",
+    "elementwise30",
+    "rowwise31",
+    "elementwise32",
+    "elementwise33",
+    "elementwise34",
+    "elementwise35",
+    "elementwise36",
+    "elementwise37"
+   ],
+   "block": [
+    "MLP",
+    "norm"
+   ],
+   "identical": true,
+   "search_1": {
+    "spatial": "s/2@a s/4@b",
+    "time": "-",
+    "routes": {},
+    "merge": "consumer",
+    "fused_with": [
+     "elementwise28"
+    ]
+   },
+   "expert": {
+    "spatial": "s/2@a s/4@b",
+    "time": "-",
+    "routes": {},
+    "merge": "consumer",
+    "fused_with": [
+     "elementwise28"
+    ]
+   }
+  },
+  {
+   "macro": "einsum38",
+   "ops": [
+    "einsum38"
+   ],
+   "block": [
+    "MLP",
+    "MLP"
+   ],
+   "identical": true,
+   "search_1": {
+    "spatial": "s/2@a s/4@b",
+    "time": "-",
+    "routes": {},
+    "merge": "consumer",
+    "fused_with": []
+   },
+   "expert": {
+    "spatial": "s/2@a s/4@b",
+    "time": "-",
+    "routes": {},
+    "merge": "consumer",
+    "fused_with": []
+   }
+  },
+  {
+   "macro": "einsum40",
+   "ops": [
+    "einsum40"
+   ],
+   "block": [
+    "MLP",
+    "MLP"
+   ],
+   "identical": true,
+   "search_1": {
+    "spatial": "s/2@a s/4@b",
+    "time": "-",
+    "routes": {},
+    "merge": "consumer",
+    "fused_with": []
+   },
+   "expert": {
+    "spatial": "s/2@a s/4@b",
+    "time": "-",
+    "routes": {},
+    "merge": "consumer",
+    "fused_with": []
+   }
+  },
+  {
+   "macro": "grp:elementwise39",
+   "ops": [
+    "elementwise39",
+    "elementwise41"
+   ],
+   "block": [
+    "MLP",
+    "MLP"
+   ],
+   "identical": true,
+   "search_1": {
+    "spatial": "s/2@a s/4@b",
+    "time": "-",
+    "routes": {},
+    "merge": "consumer",
+    "fused_with": []
+   },
+   "expert": {
+    "spatial": "s/2@a s/4@b",
+    "time": "-",
+    "routes": {},
+    "merge": "consumer",
+    "fused_with": []
+   }
+  },
+  {
+   "macro": "einsum42",
+   "ops": [
+    "einsum42"
+   ],
+   "block": [
+    "MLP",
+    "MLP"
+   ],
+   "identical": false,
+   "search_1": {
+    "spatial": "s/2@a s/4@b",
+    "time": "e/2@t0<0 e/2@t1",
+    "routes": {
+     "E_000053_ddc52db128": "hoist",
+     "layer_mlp_down_proj_weight": "hoist"
+    },
+    "merge": "consumer",
+    "fused_with": []
+   },
+   "expert": {
+    "spatial": "s/2@a s/4@b",
+    "time": "-",
+    "routes": {},
+    "merge": "consumer",
+    "fused_with": []
+   }
+  },
+  {
+   "macro": "elementwise43",
+   "ops": [
+    "elementwise43"
+   ],
+   "block": [
+    "MLP",
+    "MLP"
+   ],
+   "identical": true,
+   "search_1": {
+    "spatial": "s/2@a s/4@b",
+    "time": "-",
+    "routes": {},
+    "merge": "consumer",
+    "fused_with": []
+   },
+   "expert": {
+    "spatial": "s/2@a s/4@b",
+    "time": "-",
+    "routes": {},
+    "merge": "consumer",
+    "fused_with": []
+   }
+  }
+ ],
+ "fence": {
+  "#1": [
+   {
+    "macro": "attention26",
+    "first_op": "attention26",
+    "block": [
+     "attention",
+     "attention"
+    ]
+   }
+  ],
+  "expert": [
+   {
+    "macro": "grp:elementwise29",
+    "first_op": "elementwise29",
+    "block": [
+     "MLP",
+     "norm"
+    ]
+   }
+  ]
+ },
+ "weights": {
+  "search_1": {
+   "layer_input_layernorm_weight": [
+    "e",
+    "e"
+   ],
+   "layer_self_attn_q_proj_weight": [
+    "q_proj_weight001",
+    "k_proj_weight00"
+   ],
+   "layer_self_attn_k_proj_weight": [
+    "k_proj_weight00",
+    "e"
+   ],
+   "layer_self_attn_v_proj_weight": [
+    "k_proj_weight00",
+    "e"
+   ],
+   "layer_self_attn_o_proj_weight": [
+    "e",
+    "e"
+   ],
+   "layer_post_attention_layernorm_weight": [
+    "e",
+    "e"
+   ],
+   "layer_mlp_gate_proj_weight": [
+    "gate_proj_weight0",
+    "gate_proj_weight0"
+   ],
+   "layer_mlp_up_proj_weight": [
+    "gate_proj_weight0",
+    "gate_proj_weight0"
+   ],
+   "layer_mlp_down_proj_weight": [
+    "e",
+    "e"
+   ]
+  },
+  "expert": {
+   "layer_input_layernorm_weight": [
+    "e",
+    "e"
+   ],
+   "layer_self_attn_q_proj_weight": [
+    "k_proj_weight00",
+    "q_proj_weight001"
+   ],
+   "layer_self_attn_k_proj_weight": [
+    "k_proj_weight00",
+    "k_proj_weight00"
+   ],
+   "layer_self_attn_v_proj_weight": [
+    "k_proj_weight00",
+    "k_proj_weight00"
+   ],
+   "layer_self_attn_o_proj_weight": [
+    "e",
+    "e"
+   ],
+   "layer_post_attention_layernorm_weight": [
+    "e",
+    "e"
+   ],
+   "layer_mlp_gate_proj_weight": [
+    "gate_proj_weight0",
+    "gate_proj_weight0"
+   ],
+   "layer_mlp_up_proj_weight": [
+    "gate_proj_weight0",
+    "gate_proj_weight0"
+   ],
+   "layer_mlp_down_proj_weight": [
+    "e",
+    "e"
+   ]
+  }
+ }
+}
