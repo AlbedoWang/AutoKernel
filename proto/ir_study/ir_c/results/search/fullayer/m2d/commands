@@ -1,0 +1,8 @@
+# M2d, run on pro6000 from the clean snapshot ~/aksolve/ir-c-search/m2d_src_360c322 (environment in scripts/header_m2d.sh;
+# every log starts with the header: date, host, python, gurobipy, snapshot hash, script sha256, env, command)
+bash ~/aksolve/ir-c-search/run_m2d.sh           # scripts/run_m2d.sh: 1_stage1 (C6 2x4, C4 2x4, C4 8, C6 8 in sequence,
+                                                # m2d_stage1.py OUT 16 29.5 --case CASE --mesh MESH), 2_gprime (v1)
+bash ~/aksolve/ir-c-search/run_m2d_regions.sh   # scripts/run_m2d_regions.sh: 3_gprime_regions (m2d_gprime.py OUT 16 --case C4,
+                                                # OUT 28 --case C6)
+# local, after rsync of the outputs:
+python3 m2d_summary.py m2d m3_final > m2d/summary_stage1.txt

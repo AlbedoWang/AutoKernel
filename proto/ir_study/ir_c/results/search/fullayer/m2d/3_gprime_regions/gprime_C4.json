@@ -1,0 +1,375 @@
+{
+ "case": "C4",
+ "macros": 24,
+ "gprimes": 105,
+ "default": 15,
+ "limit": 16,
+ "distribution": {
+  "15": 1,
+  "16": 10,
+  "17": 31,
+  "18": 42,
+  "19": 21
+ },
+ "regions": [
+  {
+   "macros": [
+    "N_58339041333edf12",
+    "N_8c451512c3fac5b1",
+    "N_9f24386e6a30e8ca",
+    "N_e37dc4fd2e752ff7",
+    "N_f6d55425964ea5b1",
+    "einsum10",
+    "einsum11",
+    "einsum9"
+   ],
+   "default": [
+    "einsum10",
+    "einsum11",
+    "einsum9"
+   ],
+   "choices": [
+    [
+     "einsum10",
+     "einsum11",
+     "einsum9"
+    ],
+    [
+     "N_58339041333edf12",
+     "N_9f24386e6a30e8ca",
+     "N_e37dc4fd2e752ff7",
+     "N_f6d55425964ea5b1"
+    ],
+    [
+     "N_58339041333edf12",
+     "N_9f24386e6a30e8ca",
+     "N_e37dc4fd2e752ff7",
+     "einsum10"
+    ],
+    [
+     "N_58339041333edf12",
+     "N_9f24386e6a30e8ca",
+     "N_f6d55425964ea5b1",
+     "einsum9"
+    ],
+    [
+     "N_58339041333edf12",
+     "N_9f24386e6a30e8ca",
+     "einsum10",
+     "einsum9"
+    ],
+    [
+     "N_58339041333edf12",
+     "N_e37dc4fd2e752ff7",
+     "N_f6d55425964ea5b1",
+     "einsum11"
+    ],
+    [
+     "N_58339041333edf12",
+     "N_e37dc4fd2e752ff7",
+     "einsum10",
+     "einsum11"
+    ],
+    [
+     "N_58339041333edf12",
+     "N_f6d55425964ea5b1",
+     "einsum11",
+     "einsum9"
+    ],
+    [
+     "N_58339041333edf12",
+     "N_8c451512c3fac5b1",
+     "N_9f24386e6a30e8ca",
+     "N_e37dc4fd2e752ff7",
+     "N_f6d55425964ea5b1"
+    ],
+    [
+     "N_58339041333edf12",
+     "N_8c451512c3fac5b1",
+     "N_9f24386e6a30e8ca",
+     "N_e37dc4fd2e752ff7",
+     "einsum10"
+    ],
+    [
+     "N_58339041333edf12",
+     "N_8c451512c3fac5b1",
+     "N_9f24386e6a30e8ca",
+     "N_f6d55425964ea5b1",
+     "einsum9"
+    ],
+    [
+     "N_58339041333edf12",
+     "N_8c451512c3fac5b1",
+     "N_9f24386e6a30e8ca",
+     "einsum10",
+     "einsum9"
+    ],
+    [
+     "N_58339041333edf12",
+     "N_8c451512c3fac5b1",
+     "N_e37dc4fd2e752ff7",
+     "N_f6d55425964ea5b1",
+     "einsum11"
+    ],
+    [
+     "N_58339041333edf12",
+     "N_8c451512c3fac5b1",
+     "N_e37dc4fd2e752ff7",
+     "einsum10",
+     "einsum11"
+    ],
+    [
+     "N_58339041333edf12",
+     "N_8c451512c3fac5b1",
+     "N_f6d55425964ea5b1",
+     "einsum11",
+     "einsum9"
+    ]
+   ]
+  },
+  {
+   "macros": [
+    "N_4b58f501013939c7",
+    "N_775400a6cd33512f",
+    "N_8e30d1c1b1d32c9e",
+    "N_e2190bef6584e2a0",
+    "einsum38",
+    "einsum40"
+   ],
+   "default": [
+    "einsum38",
+    "einsum40"
+   ],
+   "choices": [
+    [
+     "einsum38",
+     "einsum40"
+    ],
+    [
+     "N_775400a6cd33512f",
+     "N_8e30d1c1b1d32c9e",
+     "N_e2190bef6584e2a0"
+    ],
+    [
+     "N_775400a6cd33512f",
+     "N_e2190bef6584e2a0",
+     "einsum40"
+    ],
+    [
+     "N_8e30d1c1b1d32c9e",
+     "N_e2190bef6584e2a0",
+     "einsum38"
+    ],
+    [
+     "N_4b58f501013939c7",
+     "N_775400a6cd33512f",
+     "N_8e30d1c1b1d32c9e",
+     "N_e2190bef6584e2a0"
+    ],
+    [
+     "N_4b58f501013939c7",
+     "N_775400a6cd33512f",
+     "N_e2190bef6584e2a0",
+     "einsum40"
+    ],
+    [
+     "N_4b58f501013939c7",
+     "N_8e30d1c1b1d32c9e",
+     "N_e2190bef6584e2a0",
+     "einsum38"
+    ]
+   ]
+  }
+ ],
+ "product": true,
+ "over_count": 94,
+ "over_by_delta": [
+  {
+   "macros": 19,
+   "deltas": [
+    2,
+    2
+   ],
+   "gprimes": 21
+  },
+  {
+   "macros": 18,
+   "deltas": [
+    1,
+    2
+   ],
+   "gprimes": 21
+  },
+  {
+   "macros": 17,
+   "deltas": [
+    0,
+    2
+   ],
+   "gprimes": 3
+  },
+  {
+   "macros": 18,
+   "deltas": [
+    2,
+    1
+   ],
+   "gprimes": 21
+  },
+  {
+   "macros": 17,
+   "deltas": [
+    1,
+    1
+   ],
+   "gprimes": 21
+  },
+  {
+   "macros": 17,
+   "deltas": [
+    2,
+    0
+   ],
+   "gprimes": 7
+  }
+ ],
+ "over_local": [
+  [
+   [
+    "N_58339041333edf12",
+    "N_8c451512c3fac5b1",
+    "N_9f24386e6a30e8ca",
+    "N_e37dc4fd2e752ff7",
+    "N_f6d55425964ea5b1"
+   ],
+   [
+    "N_58339041333edf12",
+    "N_8c451512c3fac5b1",
+    "N_9f24386e6a30e8ca",
+    "N_e37dc4fd2e752ff7",
+    "einsum10"
+   ],
+   [
+    "N_58339041333edf12",
+    "N_8c451512c3fac5b1",
+    "N_9f24386e6a30e8ca",
+    "N_f6d55425964ea5b1",
+    "einsum9"
+   ],
+   [
+    "N_58339041333edf12",
+    "N_8c451512c3fac5b1",
+    "N_9f24386e6a30e8ca",
+    "einsum10",
+    "einsum9"
+   ],
+   [
+    "N_58339041333edf12",
+    "N_8c451512c3fac5b1",
+    "N_e37dc4fd2e752ff7",
+    "N_f6d55425964ea5b1",
+    "einsum11"
+   ],
+   [
+    "N_58339041333edf12",
+    "N_8c451512c3fac5b1",
+    "N_e37dc4fd2e752ff7",
+    "einsum10",
+    "einsum11"
+   ],
+   [
+    "N_58339041333edf12",
+    "N_8c451512c3fac5b1",
+    "N_f6d55425964ea5b1",
+    "einsum11",
+    "einsum9"
+   ],
+   [
+    "N_58339041333edf12",
+    "N_9f24386e6a30e8ca",
+    "N_e37dc4fd2e752ff7",
+    "N_f6d55425964ea5b1"
+   ],
+   [
+    "N_58339041333edf12",
+    "N_9f24386e6a30e8ca",
+    "N_e37dc4fd2e752ff7",
+    "einsum10"
+   ],
+   [
+    "N_58339041333edf12",
+    "N_9f24386e6a30e8ca",
+    "N_f6d55425964ea5b1",
+    "einsum9"
+   ],
+   [
+    "N_58339041333edf12",
+    "N_9f24386e6a30e8ca",
+    "einsum10",
+    "einsum9"
+   ],
+   [
+    "N_58339041333edf12",
+    "N_e37dc4fd2e752ff7",
+    "N_f6d55425964ea5b1",
+    "einsum11"
+   ],
+   [
+    "N_58339041333edf12",
+    "N_e37dc4fd2e752ff7",
+    "einsum10",
+    "einsum11"
+   ],
+   [
+    "N_58339041333edf12",
+    "N_f6d55425964ea5b1",
+    "einsum11",
+    "einsum9"
+   ],
+   [
+    "einsum10",
+    "einsum11",
+    "einsum9"
+   ]
+  ],
+  [
+   [
+    "N_4b58f501013939c7",
+    "N_775400a6cd33512f",
+    "N_8e30d1c1b1d32c9e",
+    "N_e2190bef6584e2a0"
+   ],
+   [
+    "N_4b58f501013939c7",
+    "N_775400a6cd33512f",
+    "N_e2190bef6584e2a0",
+    "einsum40"
+   ],
+   [
+    "N_4b58f501013939c7",
+    "N_8e30d1c1b1d32c9e",
+    "N_e2190bef6584e2a0",
+    "einsum38"
+   ],
+   [
+    "N_775400a6cd33512f",
+    "N_8e30d1c1b1d32c9e",
+    "N_e2190bef6584e2a0"
+   ],
+   [
+    "N_775400a6cd33512f",
+    "N_e2190bef6584e2a0",
+    "einsum40"
+   ],
+   [
+    "N_8e30d1c1b1d32c9e",
+    "N_e2190bef6584e2a0",
+    "einsum38"
+   ],
+   [
+    "einsum38",
+    "einsum40"
+   ]
+  ]
+ ]
+}

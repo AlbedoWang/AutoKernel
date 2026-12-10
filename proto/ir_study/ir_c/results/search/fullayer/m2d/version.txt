@@ -1,0 +1,20 @@
+date: 2026-12-10T17:32:00Z
+code of the runs: clean snapshot of committed HEAD 360c3226cf1769ceeef4764703fa2574a71690e0 (git archive 360c322 | tar; tar sha256 850e4f7bdb88f0c4ecf5485aa9c154a20246780d2e7833ecbf979d629fe2fcc7) at pro6000:~/aksolve/ir-c-search/m2d_src_360c322, run from there; no system code changed; code.diff = the M2d scripts as new files
+M2d scripts (new, untracked, outside the snapshot, run from pro6000:~/aksolve/ir-c-search/m2d_scripts; sha256 recorded in every log header):
+  fullayer/m2d_stage1.py  (1_stage1; from m2b_stage1.py: time_limit_per_solve passed explicitly as LIMIT, gurobipy.Model.optimize wrapped in the runner to record Runtime and wall per call)
+  fullayer/m2d/scripts/m2d_gprime_v1.py  (2_gprime: per-G' extra/missing MacroOps, first presentation)
+  fullayer/m2d_gprime.py  (3_gprime_regions: the same counts with the region factorization)
+  fullayer/m2d_summary.py  (local, reads 1_stage1 and m3_final -> summary_stage1.txt)
+79fb02a5831f8853bfa236de5d4f56c624356d1046288e914a4211013e714c70  proto/ir_study/ir_c/results/search/fullayer/m2d_stage1.py
+eff42331f25d69e25876e71073ce333d3b9a61d2aaec9a844f8b0b198a330a90  proto/ir_study/ir_c/results/search/fullayer/m2d_gprime.py
+e3eb0595c0fe690caaf680937c37473f032e15afe08a18fab7804ee8ac009cc8  proto/ir_study/ir_c/results/search/fullayer/m2d_summary.py
+89879eb7da91f05e609a3fee473356ff02154b6637995c0a9378fa9cb08a29b0  proto/ir_study/ir_c/results/search/fullayer/m2d/scripts/header_m2d.sh
+312a22df5eb9789a48faf2eda720c2532154b4244ab936b563fab4bbf943f0e6  proto/ir_study/ir_c/results/search/fullayer/m2d/scripts/m2d_gprime_v1.py
+2c4d7789b666f52b35b1af86e1b6346ebe7c88329f2289617f0bcc62caf24540  proto/ir_study/ir_c/results/search/fullayer/m2d/scripts/run_m2d_regions.sh
+667a21147ab46e04facf208c37c987696f6c3f3b4d393b373cea25e23253025e  proto/ir_study/ir_c/results/search/fullayer/m2d/scripts/run_m2d.sh
+worktree HEAD now (654f8be = 360c322 + proto/ir_study/ir_c/REPORT_fullayer.md, committed by the coordinator during M2d; no code change): 654f8be214b43439c6d49d5abb44ffb90b04298c
+git status --short (worktree):
+?? proto/ir_study/ir_c/results/search/fullayer/m2d/
+?? proto/ir_study/ir_c/results/search/fullayer/m2d_gprime.py
+?? proto/ir_study/ir_c/results/search/fullayer/m2d_stage1.py
+?? proto/ir_study/ir_c/results/search/fullayer/m2d_summary.py

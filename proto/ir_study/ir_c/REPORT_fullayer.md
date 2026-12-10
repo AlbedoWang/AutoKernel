@@ -38,7 +38,7 @@
   - C4 上搜索 #1 与专家的 p10–p90 区间有重叠。
 - **验收（详见 §4）**：
   - M0、M3、M4：通过。
-  - M2：在 4 个配置上满足用户条款；"单次求解 < 30 s"的严格复核（时限 29.5 s）正在进行。
+  - M2：通过。按 29.5 s 时限复核后，每次求解严格低于 30 s（M2d）。
   - M1：第 1 条"MacroOp 数"的计数口径有冲突，等用户决定（§6）；其余各条通过。
 
 ---
@@ -514,7 +514,7 @@ flowchart TD
 | M1 | (2) 专家 unpack 后 S1 误差 0，T4 通过 | ✓（融合流水线下为 163/163、103/103） | `m1/3_experts/`、`m0c/out/6_parity/` |
 | M1 | (3) SpatialSpace < 2 min、fallback 0 | ✓ 46.4 s / 67.9 s | `m1/4_spatial/` |
 | M1 | (4) zigzag 专家没有多余重排 CE | ✓ | `m1/5_zigzag/` |
-| M2 | (1) 单次求解 < 30 s、扫描 < 3 min、RSS < 4 GiB | 扫描和 RSS ✓；单次求解受 30 s 时限约束，但 Gurobi 实际运行到 30.1–30.2 s，严格说超出。正在以 29.5 s 时限复核（`m2d/`，进行中） | `m2c/4_stage1/` |
+| M2 | (1) 单次求解 < 30 s、扫描 < 3 min、RSS < 4 GiB | ✓（M2d 复核：`time_limit_per_solve=29.5`，四个配置的 Gurobi Runtime 和 wall 最大值分别为 29.586 / 4.908 / 29.572 / 6.088 s；扫描求解 125.9 / 19.2 / 132.3 / 24.8 s；Stage 1 峰值 RSS ≤ 2.91 GiB）。代价：C6 2×4 λ=1 未解完（gap 88%），骨架 16 → 14 个，最好骨架的 S1 不变，仍为 19.805；在这个时限下没有重跑 Stage 2。另：若把 SpatialSpace 定价也计入，C6 2×4 为 238.7 s | `m2d/summary_stage1.txt` |
 | M2 | (2) 骨架多样 | ✓ | `m2c/summary.txt` |
 | M2 | (3) 静态 SPMD 分解表 | ✓ | 同上 |
 | M3 | (1) 不用热启动，追平或击败专家，并击败静态 SPMD | ✓ 四个配置都是 −3.0% 到 −9.9% | `m3_final/summary.txt` |
@@ -587,7 +587,11 @@ flowchart TD
    - 默认 G′：15 / 24，满足阈值；
    - 逐个 G′ 的最大值：19 / 29，要满足需要新增一条 sibling 合并规则，规格中没有，会降低表达能力，并需要重跑 M1–M4；
    - 整张图：24 / 47，只有删掉 G′ 备选才能满足，而这违反"不悄悄削减搜索空间"。
-2. **M2 单次求解的严格复核**：进行中（`fullayer/m2d/`）。如果 29.5 s 时限下的 Stage 1 结果有变化，是否需要重跑最终的 M3 和 M4。
+   - 逐个 G′ 的分布（`fullayer/m2d/3_gprime_regions/`）：
+     - C4 共 105 个 G′，其中 94 个超过 16：MacroOp 数 15 / 16 / 17 / 18 / 19 对应的 G′ 个数为 1 / 10 / 31 / 42 / 21。
+     - C6 共 9,135 个 G′，其中 21 个超过 28，都是 29 个 MacroOp。
+     - 超出的部分都来自合并投影路径：merged einsum 加 1；weight concat 在运行时计算时再加 1；restrict 切片是一对一替换，不增加。
+2. **M2 复核之后**：29.5 s 时限下，Stage 1 在 C6 2×4 上少了 2 个骨架，最好骨架不变。最终的 M3 和 M4 是用 30 s 时限的 Stage 1 跑的，要不要用 29.5 s 重跑，等用户决定。
 3. **test_cost 的测试改动**：对有多个可用实现的 op，断言 S1 等于 IR-0 在 S1 所选实现下的定价。
 4. **后续方向**：
    - 4×2 mesh；
@@ -624,7 +628,7 @@ flowchart TD
 | `m0_gate/`、`m0_gemm/` | 门禁检查、GEMM 枚举与补表（`box/`）、全层专家探针 |
 | `m0b_baseline/`、`m0c/` | 1/N 专家基线、变体修复、融合一致性 |
 | `m1/` | 计数、对称去重、粗化、专家映射、SpatialSpace、zigzag、测试 |
-| `m2/`、`m2b/`、`m2c/`、`m2d/` | Stage 1 各版本（`m2d` 进行中） |
+| `m2/`、`m2b/`、`m2c/`、`m2d/` | Stage 1 各版本，`m2d` 为严格时限复核和逐个 G′ 的 MacroOp 分布 |
 | `m3_prep/`、`m3/dev/`、`m3/driver_dev/`、`m3/early/`、`m3b/`、`m3_final/` | Stage 2 的开发、早期运行、改进与最终运行 |
 | `m4_prep/`、`m4_final/` | H100 子组 NCCL 准备与最终批次 |
 | `../twostage/` | 驱动 `run_twostage.py`、`m4_final.sh`、`m4_summary.py` |

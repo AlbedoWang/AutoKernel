@@ -1,0 +1,176 @@
+
+### C4 2x4: 24 MacroOps, options 1249, pairs 83676; SpatialSpace 45.1 s; time_limit_per_solve 29.5; MILP build 13.4 s; sweep solves 125.9 s; all of Stage 1 (pruning, static SPMD, build, sweep) 150.9 s; peak RSS 2246 MiB; skeletons 15; Blocks.fallback 0
+
+| optimize() | Gurobi Runtime s | wall s | status |
+|---|---|---|---|
+| static SPMD default G' | 0.314 | 0.362 | OPTIMAL |
+| static SPMD free G' | 0.616 | 0.636 | OPTIMAL |
+| sweep lambda 0.0 | 16.011 | 16.012 | OPTIMAL |
+| sweep lambda 0.25 | 25.168 | 25.168 | OPTIMAL |
+| sweep lambda 0.6 | 25.633 | 25.633 | OPTIMAL |
+| sweep lambda 1.0 | 29.520 | 29.520 | TIME_LIMIT |
+| sweep lambda 2.0 | 29.586 | 29.587 | TIME_LIMIT |
+max Runtime 29.586 s, max wall 29.587 s, both < 30.0: True
+
+| lambda | objective | bound | gap | pool solutions | kept |
+|---|---|---|---|---|---|
+| 0.0 | 4572.2 | 4571.7 | 0.0100% | 9 | 5 |
+| 0.25 | 5050.9 | 5050.7 | 0.0026% | 6 | 5 |
+| 0.6 | 5597.3 | 5597.3 | 0.0000% | 5 | 4 |
+| 1.0 | 6169.7 | 6091.0 | 1.2755% | 3 | 3 |
+| 2.0 | 7416.3 | 7130.9 | 3.8487% | 2 | 2 |
+
+per contracting MacroOp, the distinct spatial digit tuples over the skeletons (count of skeletons):
+  attention26: 6 distinct: k_proj_weight002a/s4bz (4); k_proj_weight002a/k_proj_weight004b (4); s2az/s2b/k_proj_weight002b (3); s2az/k_proj_weight002b/s2b (2); q_proj_weight0012a/k_proj_weight002b/s2bz (1); s2az/k_proj_weight004b (1)
+  einsum10: 4 distinct: s2a/s2b/k_proj_weight002b (5); s2a/s4b (4); k_proj_weight002a/s4bz (4); k_proj_weight002a/s4b (2)
+  einsum11: 5 distinct: s2a/s2b/k_proj_weight002b (6); k_proj_weight002a/s4bz (5); k_proj_weight002a/s4b (2); s2az/s2b/k_proj_weight002b (1); s2a/k_proj_weight002b/s2b (1)
+  einsum27: 1 distinct: s2a/s4b (15)
+  einsum38: 3 distinct: s2a/s2b/gate_proj_weight02b (8); s2a/s4b (4); s2a/gate_proj_weight04b (3)
+  einsum40: 3 distinct: s2a/s2b/gate_proj_weight02b (8); s2a/s4b (4); s2a/gate_proj_weight04b (3)
+  einsum42: 3 distinct: s2a/s4b (9); s2a/gate_proj_weight04b (3); s2a/s2b/gate_proj_weight02b (3)
+  einsum9: 5 distinct: s2a/s2b/k_proj_weight002b (6); k_proj_weight002a/s4bz (5); k_proj_weight002a/s4b (2); s2az/s2b/k_proj_weight002b (1); s2a/k_proj_weight002b/s2b (1)
+
+skeletons by pipeline S1 (ms): #9 5.936, #13 5.968, #11 5.988, #10 6.020, #14 6.073, #12 6.093, #8 6.152, #5 6.185, #0 6.217, #7 6.291, #3 6.346, #1 6.400, #4 6.421, #6 6.426, #2 6.428
+
+| program | S1 ms | compute | merge | nccl | ce | wait_comm | wait_devices |
+|---|---|---|---|---|---|---|---|
+| static SPMD, default G' (additive 5956.6 us) | 5.936 | 4.457 | 0.000 | 0.363 | 1.112 | 1.116 | 0.000 |
+| static SPMD, free G' (additive 5956.6 us) | 5.936 | 4.457 | 0.000 | 0.363 | 1.112 | 1.116 | 0.000 |
+| FINAL M3 expert best: ulysses|sp (M0c strict #1) | 4.992 | 4.502 | 0.000 | 0.000 | 1.748 | 0.490 | 0.000 |
+| FINAL M3 2-D expert: usp|sp {"head_dim": "b"} (M0c strict rank 12) | 5.794 | 3.724 | 0.000 | 0.000 | 1.695 | 0.663 | 1.407 |
+| best skeleton #9 (no Stage 2) | 5.936 | 4.457 | 0.000 | 0.363 | 1.112 | 1.116 | 0.000 |
+
+### C4 8: 24 MacroOps, options 467, pairs 12042; SpatialSpace 7.7 s; time_limit_per_solve 29.5; MILP build 2.0 s; sweep solves 19.2 s; all of Stage 1 (pruning, static SPMD, build, sweep) 23.1 s; peak RSS 1168 MiB; skeletons 13; Blocks.fallback 0
+
+| optimize() | Gurobi Runtime s | wall s | status |
+|---|---|---|---|
+| static SPMD default G' | 0.054 | 0.062 | OPTIMAL |
+| static SPMD free G' | 0.101 | 0.104 | OPTIMAL |
+| sweep lambda 0.0 | 2.705 | 2.705 | OPTIMAL |
+| sweep lambda 0.25 | 2.844 | 2.845 | OPTIMAL |
+| sweep lambda 0.6 | 4.908 | 4.909 | OPTIMAL |
+| sweep lambda 1.0 | 4.096 | 4.096 | OPTIMAL |
+| sweep lambda 2.0 | 4.683 | 4.684 | OPTIMAL |
+max Runtime 4.908 s, max wall 4.909 s, both < 30.0: True
+
+| lambda | objective | bound | gap | pool solutions | kept |
+|---|---|---|---|---|---|
+| 0.0 | 4572.2 | 4571.7 | 0.0094% | 9 | 5 |
+| 0.25 | 5051.5 | 5051.5 | 0.0000% | 3 | 3 |
+| 0.6 | 5610.7 | 5610.7 | 0.0000% | 6 | 5 |
+| 1.0 | 6197.5 | 6197.5 | 0.0000% | 4 | 4 |
+| 2.0 | 7664.5 | 7664.5 | 0.0000% | 3 | 3 |
+
+per contracting MacroOp, the distinct spatial digit tuples over the skeletons (count of skeletons):
+  attention26: 5 distinct: s4uz/k_proj_weight002u (5); k_proj_weight002u/s4uz (4); k_proj_weight008u (2); k_proj_weight004u/s2uz (1); s2uz/k_proj_weight004u (1)
+  einsum10: 5 distinct: s8u (4); k_proj_weight002u/s4uz (3); s4u/k_proj_weight002u (3); k_proj_weight002u/s4u (2); s4uz/k_proj_weight002u (1)
+  einsum11: 4 distinct: k_proj_weight002u/s4uz (5); s4u/k_proj_weight002u (5); k_proj_weight002u/s4u (2); s4uz/k_proj_weight002u (1)
+  einsum27: 1 distinct: s8u (13)
+  einsum38: 2 distinct: s4u/gate_proj_weight02u (11); s8u (2)
+  einsum40: 2 distinct: s4u/gate_proj_weight02u (11); s8u (2)
+  einsum42: 2 distinct: s8u (7); s4u/gate_proj_weight02u (6)
+  einsum9: 4 distinct: k_proj_weight002u/s4uz (5); s4u/k_proj_weight002u (5); k_proj_weight002u/s4u (2); s4uz/k_proj_weight002u (1)
+
+skeletons by pipeline S1 (ms): #7 6.001, #8 6.022, #11 6.138, #4 6.162, #5 6.187, #0 6.221, #12 6.229, #9 6.230, #10 6.234, #6 6.280, #3 6.374, #1 6.394, #2 6.407
+
+| program | S1 ms | compute | merge | nccl | ce | wait_comm | wait_devices |
+|---|---|---|---|---|---|---|---|
+| static SPMD, default G' (additive 5980.6 us) | 6.001 | 4.452 | 0.059 | 0.000 | 1.337 | 1.489 | 0.000 |
+| static SPMD, free G' (additive 5980.6 us) | 6.001 | 4.452 | 0.059 | 0.000 | 1.337 | 1.489 | 0.000 |
+| FINAL M3 expert best: ulysses|sp (M0c strict #1) | 4.993 | 4.502 | 0.000 | 0.000 | 1.749 | 0.491 | 0.000 |
+| best skeleton #7 (no Stage 2) | 6.001 | 4.452 | 0.059 | 0.000 | 1.337 | 1.489 | 0.000 |
+
+### C6 2x4: 47 MacroOps, options 2098, pairs 125968; SpatialSpace 67.2 s; time_limit_per_solve 29.5; MILP build 21.2 s; sweep solves 132.3 s; all of Stage 1 (pruning, static SPMD, build, sweep) 171.5 s; peak RSS 2910 MiB; skeletons 14; Blocks.fallback 0
+
+| optimize() | Gurobi Runtime s | wall s | status |
+|---|---|---|---|
+| static SPMD default G' | 0.235 | 0.299 | OPTIMAL |
+| static SPMD free G' | 1.231 | 1.259 | OPTIMAL |
+| sweep lambda 0.0 | 19.261 | 19.262 | OPTIMAL |
+| sweep lambda 0.25 | 29.558 | 29.558 | TIME_LIMIT |
+| sweep lambda 0.6 | 29.554 | 29.555 | TIME_LIMIT |
+| sweep lambda 1.0 | 29.572 | 29.573 | TIME_LIMIT |
+| sweep lambda 2.0 | 24.382 | 24.384 | OPTIMAL |
+max Runtime 29.572 s, max wall 29.573 s, both < 30.0: True
+
+| lambda | objective | bound | gap | pool solutions | kept |
+|---|---|---|---|---|---|
+| 0.0 | 16836.4 | 16834.8 | 0.0092% | 8 | 5 |
+| 0.25 | 18262.2 | 18226.1 | 0.1978% | 12 | 5 |
+| 0.6 | 19681.4 | 19307.7 | 1.8987% | 4 | 3 |
+| 1.0 | 20912.9 | 2485.3 | 88.1161% | 1 | 1 |
+| 2.0 | 22687.7 | 22685.5 | 0.0098% | 3 | 3 |
+
+per contracting MacroOp, the distinct spatial digit tuples over the skeletons (count of skeletons):
+  N_b7b0b0fe5817b055: 1 distinct: s2a/s4b (5)
+  N_c739a83006884d29: 1 distinct: s2a/gate_proj_weight04b (1)
+  attention53: 4 distinct: q_b_proj_weight002a/q_b_proj_weight004b (5); q_b_proj_weight002a/s4bz (4); s2az/q_b_proj_weight004b (3); q_b_proj_weight002a/s2bz/q_b_proj_weight002b (2)
+  einsum19: 4 distinct: q_b_proj_weight002a/q_b_proj_weight004b (9); s2az/q_b_proj_weight004b (2); q_b_proj_weight002a/s2bz/q_b_proj_weight002b (2); s2az/q_b_proj_weight002b/s2b (1)
+  einsum23: 1 distinct: s2a/s4b (9)
+  einsum24: 2 distinct: s2a/s4b (6); s2a/s2b/e2b (3)
+  einsum49: 8 distinct: q_b_proj_weight002a/q_b_proj_weight004b (6); s2az/q_b_proj_weight004b (2); q_b_proj_weight002a/q_b_proj_weight002b/s2bz (1); q_b_proj_weight002a/s4bz (1); s2az/s2b/q_b_proj_weight002b (1); s2a/q_b_proj_weight004b (1); q_b_proj_weight002a/s2b/q_b_proj_weight002b (1); q_b_proj_weight002a/s2bz/q_b_proj_weight002b (1)
+  einsum54: 5 distinct: e2a/s4bz (6); s2az/e2b/s2b (3); s2a/s4b (2); q_b_proj_weight002a/q_b_proj_weight004b (2); s2a/s2b/q_b_proj_weight002b (1)
+  einsum65: 2 distinct: s2a/s2b/gate_proj_weight02b (12); s2a/gate_proj_weight04b (1)
+  einsum67: 2 distinct: s2a/s2b/gate_proj_weight02b (12); s2a/gate_proj_weight04b (1)
+  einsum69: 3 distinct: s2a/s4b (9); s2a/s2b/gate_proj_weight02b (3); s2a/gate_proj_weight04b (2)
+  einsum9: 2 distinct: s2a/s4b (6); s2a/s2b/q_a_proj_weight02b (3)
+
+skeletons by pipeline S1 (ms): #11 19.805, #4 19.939, #10 20.017, #6 20.463, #8 20.501, #7 20.642, #5 20.669, #12 20.764, #9 20.917, #13 20.932, #3 23.506, #1 23.601, #0 23.785, #2 23.901
+
+| program | S1 ms | compute | merge | nccl | ce | wait_comm | wait_devices |
+|---|---|---|---|---|---|---|---|
+| static SPMD, default G' (additive 20334.9 us) | 20.003 | 16.967 | 0.204 | 0.000 | 3.029 | 2.472 | 0.360 |
+| static SPMD, free G' (additive 20292.2 us) | 19.939 | 16.978 | 0.204 | 0.000 | 2.965 | 2.397 | 0.360 |
+| FINAL M3 expert best: tpsp|sp (M0c strict #1) | 18.934 | 17.298 | 0.000 | 1.244 | 2.836 | 0.392 | 0.000 |
+| FINAL M3 2-D expert: mercury (M0c strict rank 21) | 23.961 | 12.633 | 0.095 | 0.000 | 5.729 | 2.798 | 8.435 |
+| best skeleton #11 (no Stage 2) | 19.805 | 16.932 | 0.102 | 0.000 | 3.225 | 2.772 | 0.000 |
+
+### C6 8: 47 MacroOps, options 816, pairs 20592; SpatialSpace 12.5 s; time_limit_per_solve 29.5; MILP build 3.4 s; sweep solves 24.8 s; all of Stage 1 (pruning, static SPMD, build, sweep) 31.7 s; peak RSS 1294 MiB; skeletons 11; Blocks.fallback 0
+
+| optimize() | Gurobi Runtime s | wall s | status |
+|---|---|---|---|
+| static SPMD default G' | 0.054 | 0.065 | OPTIMAL |
+| static SPMD free G' | 0.291 | 0.296 | OPTIMAL |
+| sweep lambda 0.0 | 4.120 | 4.121 | OPTIMAL |
+| sweep lambda 0.25 | 6.088 | 6.088 | OPTIMAL |
+| sweep lambda 0.6 | 5.516 | 5.516 | OPTIMAL |
+| sweep lambda 1.0 | 5.249 | 5.249 | OPTIMAL |
+| sweep lambda 2.0 | 3.816 | 3.816 | OPTIMAL |
+max Runtime 6.088 s, max wall 6.088 s, both < 30.0: True
+
+| lambda | objective | bound | gap | pool solutions | kept |
+|---|---|---|---|---|---|
+| 0.0 | 16836.4 | 16835.1 | 0.0076% | 7 | 5 |
+| 0.25 | 18282.8 | 18281.7 | 0.0059% | 4 | 4 |
+| 0.6 | 19689.8 | 19689.8 | 0.0000% | 2 | 2 |
+| 1.0 | 20912.1 | 20912.1 | 0.0000% | 3 | 3 |
+| 2.0 | 23050.6 | 23050.6 | 0.0000% | 2 | 2 |
+
+per contracting MacroOp, the distinct spatial digit tuples over the skeletons (count of skeletons):
+  N_b7b0b0fe5817b055: 1 distinct: s8u (2)
+  attention53: 4 distinct: q_b_proj_weight008u (5); q_b_proj_weight002u/s4uz (3); q_b_proj_weight004u/s2uz (2); s4uz/q_b_proj_weight002u (1)
+  einsum19: 2 distinct: q_b_proj_weight008u (9); q_b_proj_weight004u/s2uz (2)
+  einsum23: 1 distinct: s8u (9)
+  einsum24: 2 distinct: s8u (6); s4u/e2u (3)
+  einsum49: 4 distinct: q_b_proj_weight008u (5); q_b_proj_weight004u/s2uz (3); q_b_proj_weight002u/s4uz (2); s4uz/q_b_proj_weight002u (1)
+  einsum54: 6 distinct: e2u/s4uz (3); s8u (3); s4u/q_b_proj_weight002u (2); s4uz/e2u (1); e2u/s4u (1); q_b_proj_weight008u (1)
+  einsum65: 1 distinct: s4u/gate_proj_weight02u (11)
+  einsum67: 1 distinct: s4u/gate_proj_weight02u (11)
+  einsum69: 2 distinct: s8u (7); s4u/gate_proj_weight02u (4)
+  einsum9: 3 distinct: s8u (5); s4u/q_a_proj_weight02u (3); s4uz/q_a_proj_weight02u (1)
+
+skeletons by pipeline S1 (ms): #8 19.805, #4 19.886, #9 19.950, #7 20.052, #10 20.193, #5 20.596, #6 20.616, #3 23.094, #1 23.610, #2 23.742, #0 23.794
+
+| program | S1 ms | compute | merge | nccl | ce | wait_comm | wait_devices |
+|---|---|---|---|---|---|---|---|
+| static SPMD, default G' (additive 20342.4 us) | 19.950 | 16.955 | 0.204 | 0.000 | 3.048 | 2.431 | 0.360 |
+| static SPMD, free G' (additive 20299.7 us) | 19.886 | 16.963 | 0.204 | 0.000 | 2.984 | 2.360 | 0.360 |
+| FINAL M3 expert best: tpsp|sp (M0c strict #1) | 18.934 | 17.298 | 0.000 | 1.244 | 2.836 | 0.392 | 0.000 |
+| best skeleton #8 (no Stage 2) | 19.805 | 16.932 | 0.102 | 0.000 | 3.225 | 2.772 | 0.000 |
+
+| config | max Runtime s | max wall s | sweep solves s | all of Stage 1 s | peak RSS MiB | skeletons | gap per lambda (0, 0.25, 0.6, 1, 2) |
+|---|---|---|---|---|---|---|---|
+| C4 2x4 | 29.586 | 29.587 | 125.9 | 150.9 | 2246 | 15 | 0.01%, 0.00%, 0.00%, 1.28%, 3.85% |
+| C4 8 | 4.908 | 4.909 | 19.2 | 23.1 | 1168 | 13 | 0.01%, 0.00%, 0.00%, 0.00%, 0.00% |
+| C6 2x4 | 29.572 | 29.573 | 132.3 | 171.5 | 2910 | 14 | 0.01%, 0.20%, 1.90%, 88.12%, 0.01% |
+| C6 8 | 6.088 | 6.088 | 24.8 | 31.7 | 1294 | 11 | 0.01%, 0.01%, 0.00%, 0.00%, 0.00% |

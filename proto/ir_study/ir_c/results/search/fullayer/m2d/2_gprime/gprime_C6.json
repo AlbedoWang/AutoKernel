@@ -1,0 +1,465 @@
+{
+ "case": "C6",
+ "macros": 47,
+ "gprimes": 9135,
+ "default": 24,
+ "limit": 28,
+ "distribution": {
+  "19": 1,
+  "20": 15,
+  "21": 97,
+  "22": 385,
+  "23": 1033,
+  "24": 1915,
+  "25": 2419,
+  "26": 2000,
+  "27": 997,
+  "28": 252,
+  "29": 21
+ },
+ "over": [
+  {
+   "macros": 29,
+   "gprimes": 1,
+   "extra": [
+    "N_3155c6ccce41c32a [einsum]",
+    "N_3fb1271b204036c5 [elementwise:expr; reads layer_self_attn_q_b_proj_weight]",
+    "N_515f80c818bb7a5f [elementwise:restrict]",
+    "N_58f8cc519a6ce433 [elementwise:restrict]",
+    "N_850d20b887b6211a [elementwise:concat; reads layer_self_attn_kv_a_proj_with_mqa_weights0,layer_self_attn_kv_a_proj_with_mqa_weights1,layer_self_attn_q_a_proj_weight]",
+    "N_b7b0b0fe5817b055 [einsum]",
+    "N_bbc0d967d749ce0d [elementwise:expr]",
+    "N_c739a83006884d29 [einsum]",
+    "N_e67d8cba5475d709 [elementwise:expr]",
+    "N_f31c4ec45cbf1ede [elementwise:concat; reads layer_mlp_gate_proj_weight,layer_mlp_up_proj_weight]"
+   ],
+   "missing": [
+    "einsum23 [einsum; reads layer_self_attn_kv_a_proj_with_mqa_weights0]",
+    "einsum65 [einsum; reads layer_mlp_gate_proj_weight]",
+    "einsum67 [einsum; reads layer_mlp_up_proj_weight]",
+    "einsum9 [einsum; reads layer_self_attn_q_a_proj_weight]",
+    "elementwise20 [elementwise:expr]"
+   ]
+  },
+  {
+   "macros": 29,
+   "gprimes": 1,
+   "extra": [
+    "N_3155c6ccce41c32a [einsum]",
+    "N_3fb1271b204036c5 [elementwise:expr; reads layer_self_attn_q_b_proj_weight]",
+    "N_515f80c818bb7a5f [elementwise:restrict]",
+    "N_58f8cc519a6ce433 [elementwise:restrict]",
+    "N_850d20b887b6211a [elementwise:concat; reads layer_self_attn_kv_a_proj_with_mqa_weights0,layer_self_attn_kv_a_proj_with_mqa_weights1,layer_self_attn_q_a_proj_weight]",
+    "N_b7b0b0fe5817b055 [einsum]",
+    "N_bbc0d967d749ce0d [elementwise:expr]",
+    "N_c739a83006884d29 [einsum]",
+    "N_e67d8cba5475d709 [elementwise:expr]",
+    "N_f31c4ec45cbf1ede [elementwise:concat; reads layer_mlp_gate_proj_weight,layer_mlp_up_proj_weight]",
+    "N_f3ac7fc419b0bed7 [elementwise:restrict]"
+   ],
+   "missing": [
+    "einsum23 [einsum; reads layer_self_attn_kv_a_proj_with_mqa_weights0]",
+    "einsum24 [einsum; reads layer_self_attn_kv_a_proj_with_mqa_weights1]",
+    "einsum65 [einsum; reads layer_mlp_gate_proj_weight]",
+    "einsum67 [einsum; reads layer_mlp_up_proj_weight]",
+    "einsum9 [einsum; reads layer_self_attn_q_a_proj_weight]",
+    "elementwise20 [elementwise:expr]"
+   ]
+  },
+  {
+   "macros": 29,
+   "gprimes": 1,
+   "extra": [
+    "N_3155c6ccce41c32a [einsum]",
+    "N_3fb1271b204036c5 [elementwise:expr; reads layer_self_attn_q_b_proj_weight]",
+    "N_515f80c818bb7a5f [elementwise:restrict]",
+    "N_58f8cc519a6ce433 [elementwise:restrict]",
+    "N_850d20b887b6211a [elementwise:concat; reads layer_self_attn_kv_a_proj_with_mqa_weights0,layer_self_attn_kv_a_proj_with_mqa_weights1,layer_self_attn_q_a_proj_weight]",
+    "N_b7b0b0fe5817b055 [einsum]",
+    "N_bbc0d967d749ce0d [elementwise:expr]",
+    "N_c739a83006884d29 [einsum]",
+    "N_f31c4ec45cbf1ede [elementwise:concat; reads layer_mlp_gate_proj_weight,layer_mlp_up_proj_weight]"
+   ],
+   "missing": [
+    "einsum23 [einsum; reads layer_self_attn_kv_a_proj_with_mqa_weights0]",
+    "einsum67 [einsum; reads layer_mlp_up_proj_weight]",
+    "einsum9 [einsum; reads layer_self_attn_q_a_proj_weight]",
+    "elementwise20 [elementwise:expr]"
+   ]
+  },
+  {
+   "macros": 29,
+   "gprimes": 1,
+   "extra": [
+    "N_3155c6ccce41c32a [einsum]",
+    "N_3fb1271b204036c5 [elementwise:expr; reads layer_self_attn_q_b_proj_weight]",
+    "N_515f80c818bb7a5f [elementwise:restrict]",
+    "N_58f8cc519a6ce433 [elementwise:restrict]",
+    "N_850d20b887b6211a [elementwise:concat; reads layer_self_attn_kv_a_proj_with_mqa_weights0,layer_self_attn_kv_a_proj_with_mqa_weights1,layer_self_attn_q_a_proj_weight]",
+    "N_b7b0b0fe5817b055 [einsum]",
+    "N_bbc0d967d749ce0d [elementwise:expr]",
+    "N_c739a83006884d29 [einsum]",
+    "N_f31c4ec45cbf1ede [elementwise:concat; reads layer_mlp_gate_proj_weight,layer_mlp_up_proj_weight]",
+    "N_f3ac7fc419b0bed7 [elementwise:restrict]"
+   ],
+   "missing": [
+    "einsum23 [einsum; reads layer_self_attn_kv_a_proj_with_mqa_weights0]",
+    "einsum24 [einsum; reads layer_self_attn_kv_a_proj_with_mqa_weights1]",
+    "einsum67 [einsum; reads layer_mlp_up_proj_weight]",
+    "einsum9 [einsum; reads layer_self_attn_q_a_proj_weight]",
+    "elementwise20 [elementwise:expr]"
+   ]
+  },
+  {
+   "macros": 29,
+   "gprimes": 1,
+   "extra": [
+    "N_3155c6ccce41c32a [einsum]",
+    "N_3fb1271b204036c5 [elementwise:expr; reads layer_self_attn_q_b_proj_weight]",
+    "N_515f80c818bb7a5f [elementwise:restrict]",
+    "N_58f8cc519a6ce433 [elementwise:restrict]",
+    "N_850d20b887b6211a [elementwise:concat; reads layer_self_attn_kv_a_proj_with_mqa_weights0,layer_self_attn_kv_a_proj_with_mqa_weights1,layer_self_attn_q_a_proj_weight]",
+    "N_b7b0b0fe5817b055 [einsum]",
+    "N_c739a83006884d29 [einsum]",
+    "N_e67d8cba5475d709 [elementwise:expr]",
+    "N_f31c4ec45cbf1ede [elementwise:concat; reads layer_mlp_gate_proj_weight,layer_mlp_up_proj_weight]"
+   ],
+   "missing": [
+    "einsum23 [einsum; reads layer_self_attn_kv_a_proj_with_mqa_weights0]",
+    "einsum65 [einsum; reads layer_mlp_gate_proj_weight]",
+    "einsum9 [einsum; reads layer_self_attn_q_a_proj_weight]",
+    "elementwise20 [elementwise:expr]"
+   ]
+  },
+  {
+   "macros": 29,
+   "gprimes": 1,
+   "extra": [
+    "N_3155c6ccce41c32a [einsum]",
+    "N_3fb1271b204036c5 [elementwise:expr; reads layer_self_attn_q_b_proj_weight]",
+    "N_515f80c818bb7a5f [elementwise:restrict]",
+    "N_58f8cc519a6ce433 [elementwise:restrict]",
+    "N_850d20b887b6211a [elementwise:concat; reads layer_self_attn_kv_a_proj_with_mqa_weights0,layer_self_attn_kv_a_proj_with_mqa_weights1,layer_self_attn_q_a_proj_weight]",
+    "N_b7b0b0fe5817b055 [einsum]",
+    "N_c739a83006884d29 [einsum]",
+    "N_e67d8cba5475d709 [elementwise:expr]",
+    "N_f31c4ec45cbf1ede [elementwise:concat; reads layer_mlp_gate_proj_weight,layer_mlp_up_proj_weight]",
+    "N_f3ac7fc419b0bed7 [elementwise:restrict]"
+   ],
+   "missing": [
+    "einsum23 [einsum; reads layer_self_attn_kv_a_proj_with_mqa_weights0]",
+    "einsum24 [einsum; reads layer_self_attn_kv_a_proj_with_mqa_weights1]",
+    "einsum65 [einsum; reads layer_mlp_gate_proj_weight]",
+    "einsum9 [einsum; reads layer_self_attn_q_a_proj_weight]",
+    "elementwise20 [elementwise:expr]"
+   ]
+  },
+  {
+   "macros": 29,
+   "gprimes": 1,
+   "extra": [
+    "N_3155c6ccce41c32a [einsum]",
+    "N_3fb1271b204036c5 [elementwise:expr; reads layer_self_attn_q_b_proj_weight]",
+    "N_515f80c818bb7a5f [elementwise:restrict]",
+    "N_850d20b887b6211a [elementwise:concat; reads layer_self_attn_kv_a_proj_with_mqa_weights0,layer_self_attn_kv_a_proj_with_mqa_weights1,layer_self_attn_q_a_proj_weight]",
+    "N_b7b0b0fe5817b055 [einsum]",
+    "N_bbc0d967d749ce0d [elementwise:expr]",
+    "N_c739a83006884d29 [einsum]",
+    "N_e67d8cba5475d709 [elementwise:expr]",
+    "N_f31c4ec45cbf1ede [elementwise:concat; reads layer_mlp_gate_proj_weight,layer_mlp_up_proj_weight]"
+   ],
+   "missing": [
+    "einsum65 [einsum; reads layer_mlp_gate_proj_weight]",
+    "einsum67 [einsum; reads layer_mlp_up_proj_weight]",
+    "einsum9 [einsum; reads layer_self_attn_q_a_proj_weight]",
+    "elementwise20 [elementwise:expr]"
+   ]
+  },
+  {
+   "macros": 29,
+   "gprimes": 1,
+   "extra": [
+    "N_3155c6ccce41c32a [einsum]",
+    "N_3fb1271b204036c5 [elementwise:expr; reads layer_self_attn_q_b_proj_weight]",
+    "N_515f80c818bb7a5f [elementwise:restrict]",
+    "N_850d20b887b6211a [elementwise:concat; reads layer_self_attn_kv_a_proj_with_mqa_weights0,layer_self_attn_kv_a_proj_with_mqa_weights1,layer_self_attn_q_a_proj_weight]",
+    "N_b7b0b0fe5817b055 [einsum]",
+    "N_bbc0d967d749ce0d [elementwise:expr]",
+    "N_c739a83006884d29 [einsum]",
+    "N_e67d8cba5475d709 [elementwise:expr]",
+    "N_f31c4ec45cbf1ede [elementwise:concat; reads layer_mlp_gate_proj_weight,layer_mlp_up_proj_weight]",
+    "N_f3ac7fc419b0bed7 [elementwise:restrict]"
+   ],
+   "missing": [
+    "einsum24 [einsum; reads layer_self_attn_kv_a_proj_with_mqa_weights1]",
+    "einsum65 [einsum; reads layer_mlp_gate_proj_weight]",
+    "einsum67 [einsum; reads layer_mlp_up_proj_weight]",
+    "einsum9 [einsum; reads layer_self_attn_q_a_proj_weight]",
+    "elementwise20 [elementwise:expr]"
+   ]
+  },
+  {
+   "macros": 29,
+   "gprimes": 1,
+   "extra": [
+    "N_3155c6ccce41c32a [einsum]",
+    "N_3fb1271b204036c5 [elementwise:expr; reads layer_self_attn_q_b_proj_weight]",
+    "N_515f80c818bb7a5f [elementwise:restrict]",
+    "N_850d20b887b6211a [elementwise:concat; reads layer_self_attn_kv_a_proj_with_mqa_weights0,layer_self_attn_kv_a_proj_with_mqa_weights1,layer_self_attn_q_a_proj_weight]",
+    "N_b7b0b0fe5817b055 [einsum]",
+    "N_bbc0d967d749ce0d [elementwise:expr]",
+    "N_c739a83006884d29 [einsum]",
+    "N_f31c4ec45cbf1ede [elementwise:concat; reads layer_mlp_gate_proj_weight,layer_mlp_up_proj_weight]"
+   ],
+   "missing": [
+    "einsum67 [einsum; reads layer_mlp_up_proj_weight]",
+    "einsum9 [einsum; reads layer_self_attn_q_a_proj_weight]",
+    "elementwise20 [elementwise:expr]"
+   ]
+  },
+  {
+   "macros": 29,
+   "gprimes": 1,
+   "extra": [
+    "N_3155c6ccce41c32a [einsum]",
+    "N_3fb1271b204036c5 [elementwise:expr; reads layer_self_attn_q_b_proj_weight]",
+    "N_515f80c818bb7a5f [elementwise:restrict]",
+    "N_850d20b887b6211a [elementwise:concat; reads layer_self_attn_kv_a_proj_with_mqa_weights0,layer_self_attn_kv_a_proj_with_mqa_weights1,layer_self_attn_q_a_proj_weight]",
+    "N_b7b0b0fe5817b055 [einsum]",
+    "N_bbc0d967d749ce0d [elementwise:expr]",
+    "N_c739a83006884d29 [einsum]",
+    "N_f31c4ec45cbf1ede [elementwise:concat; reads layer_mlp_gate_proj_weight,layer_mlp_up_proj_weight]",
+    "N_f3ac7fc419b0bed7 [elementwise:restrict]"
+   ],
+   "missing": [
+    "einsum24 [einsum; reads layer_self_attn_kv_a_proj_with_mqa_weights1]",
+    "einsum67 [einsum; reads layer_mlp_up_proj_weight]",
+    "einsum9 [einsum; reads layer_self_attn_q_a_proj_weight]",
+    "elementwise20 [elementwise:expr]"
+   ]
+  },
+  {
+   "macros": 29,
+   "gprimes": 1,
+   "extra": [
+    "N_3155c6ccce41c32a [einsum]",
+    "N_3fb1271b204036c5 [elementwise:expr; reads layer_self_attn_q_b_proj_weight]",
+    "N_515f80c818bb7a5f [elementwise:restrict]",
+    "N_850d20b887b6211a [elementwise:concat; reads layer_self_attn_kv_a_proj_with_mqa_weights0,layer_self_attn_kv_a_proj_with_mqa_weights1,layer_self_attn_q_a_proj_weight]",
+    "N_b7b0b0fe5817b055 [einsum]",
+    "N_c739a83006884d29 [einsum]",
+    "N_e67d8cba5475d709 [elementwise:expr]",
+    "N_f31c4ec45cbf1ede [elementwise:concat; reads layer_mlp_gate_proj_weight,layer_mlp_up_proj_weight]"
+   ],
+   "missing": [
+    "einsum65 [einsum; reads layer_mlp_gate_proj_weight]",
+    "einsum9 [einsum; reads layer_self_attn_q_a_proj_weight]",
+    "elementwise20 [elementwise:expr]"
+   ]
+  },
+  {
+   "macros": 29,
+   "gprimes": 1,
+   "extra": [
+    "N_3155c6ccce41c32a [einsum]",
+    "N_3fb1271b204036c5 [elementwise:expr; reads layer_self_attn_q_b_proj_weight]",
+    "N_515f80c818bb7a5f [elementwise:restrict]",
+    "N_850d20b887b6211a [elementwise:concat; reads layer_self_attn_kv_a_proj_with_mqa_weights0,layer_self_attn_kv_a_proj_with_mqa_weights1,layer_self_attn_q_a_proj_weight]",
+    "N_b7b0b0fe5817b055 [einsum]",
+    "N_c739a83006884d29 [einsum]",
+    "N_e67d8cba5475d709 [elementwise:expr]",
+    "N_f31c4ec45cbf1ede [elementwise:concat; reads layer_mlp_gate_proj_weight,layer_mlp_up_proj_weight]",
+    "N_f3ac7fc419b0bed7 [elementwise:restrict]"
+   ],
+   "missing": [
+    "einsum24 [einsum; reads layer_self_attn_kv_a_proj_with_mqa_weights1]",
+    "einsum65 [einsum; reads layer_mlp_gate_proj_weight]",
+    "einsum9 [einsum; reads layer_self_attn_q_a_proj_weight]",
+    "elementwise20 [elementwise:expr]"
+   ]
+  },
+  {
+   "macros": 29,
+   "gprimes": 1,
+   "extra": [
+    "N_3155c6ccce41c32a [einsum]",
+    "N_3fb1271b204036c5 [elementwise:expr; reads layer_self_attn_q_b_proj_weight]",
+    "N_58f8cc519a6ce433 [elementwise:restrict]",
+    "N_850d20b887b6211a [elementwise:concat; reads layer_self_attn_kv_a_proj_with_mqa_weights0,layer_self_attn_kv_a_proj_with_mqa_weights1,layer_self_attn_q_a_proj_weight]",
+    "N_b7b0b0fe5817b055 [einsum]",
+    "N_bbc0d967d749ce0d [elementwise:expr]",
+    "N_c739a83006884d29 [einsum]",
+    "N_e67d8cba5475d709 [elementwise:expr]",
+    "N_f31c4ec45cbf1ede [elementwise:concat; reads layer_mlp_gate_proj_weight,layer_mlp_up_proj_weight]"
+   ],
+   "missing": [
+    "einsum23 [einsum; reads layer_self_attn_kv_a_proj_with_mqa_weights0]",
+    "einsum65 [einsum; reads layer_mlp_gate_proj_weight]",
+    "einsum67 [einsum; reads layer_mlp_up_proj_weight]",
+    "elementwise20 [elementwise:expr]"
+   ]
+  },
+  {
+   "macros": 29,
+   "gprimes": 1,
+   "extra": [
+    "N_3155c6ccce41c32a [einsum]",
+    "N_3fb1271b204036c5 [elementwise:expr; reads layer_self_attn_q_b_proj_weight]",
+    "N_58f8cc519a6ce433 [elementwise:restrict]",
+    "N_850d20b887b6211a [elementwise:concat; reads layer_self_attn_kv_a_proj_with_mqa_weights0,layer_self_attn_kv_a_proj_with_mqa_weights1,layer_self_attn_q_a_proj_weight]",
+    "N_b7b0b0fe5817b055 [einsum]",
+    "N_bbc0d967d749ce0d [elementwise:expr]",
+    "N_c739a83006884d29 [einsum]",
+    "N_e67d8cba5475d709 [elementwise:expr]",
+    "N_f31c4ec45cbf1ede [elementwise:concat; reads layer_mlp_gate_proj_weight,layer_mlp_up_proj_weight]",
+    "N_f3ac7fc419b0bed7 [elementwise:restrict]"
+   ],
+   "missing": [
+    "einsum23 [einsum; reads layer_self_attn_kv_a_proj_with_mqa_weights0]",
+    "einsum24 [einsum; reads layer_self_attn_kv_a_proj_with_mqa_weights1]",
+    "einsum65 [einsum; reads layer_mlp_gate_proj_weight]",
+    "einsum67 [einsum; reads layer_mlp_up_proj_weight]",
+    "elementwise20 [elementwise:expr]"
+   ]
+  },
+  {
+   "macros": 29,
+   "gprimes": 1,
+   "extra": [
+    "N_3155c6ccce41c32a [einsum]",
+    "N_3fb1271b204036c5 [elementwise:expr; reads layer_self_attn_q_b_proj_weight]",
+    "N_58f8cc519a6ce433 [elementwise:restrict]",
+    "N_850d20b887b6211a [elementwise:concat; reads layer_self_attn_kv_a_proj_with_mqa_weights0,layer_self_attn_kv_a_proj_with_mqa_weights1,layer_self_attn_q_a_proj_weight]",
+    "N_b7b0b0fe5817b055 [einsum]",
+    "N_bbc0d967d749ce0d [elementwise:expr]",
+    "N_c739a83006884d29 [einsum]",
+    "N_f31c4ec45cbf1ede [elementwise:concat; reads layer_mlp_gate_proj_weight,layer_mlp_up_proj_weight]"
+   ],
+   "missing": [
+    "einsum23 [einsum; reads layer_self_attn_kv_a_proj_with_mqa_weights0]",
+    "einsum67 [einsum; reads layer_mlp_up_proj_weight]",
+    "elementwise20 [elementwise:expr]"
+   ]
+  },
+  {
+   "macros": 29,
+   "gprimes": 1,
+   "extra": [
+    "N_3155c6ccce41c32a [einsum]",
+    "N_3fb1271b204036c5 [elementwise:expr; reads layer_self_attn_q_b_proj_weight]",
+    "N_58f8cc519a6ce433 [elementwise:restrict]",
+    "N_850d20b887b6211a [elementwise:concat; reads layer_self_attn_kv_a_proj_with_mqa_weights0,layer_self_attn_kv_a_proj_with_mqa_weights1,layer_self_attn_q_a_proj_weight]",
+    "N_b7b0b0fe5817b055 [einsum]",
+    "N_bbc0d967d749ce0d [elementwise:expr]",
+    "N_c739a83006884d29 [einsum]",
+    "N_f31c4ec45cbf1ede [elementwise:concat; reads layer_mlp_gate_proj_weight,layer_mlp_up_proj_weight]",
+    "N_f3ac7fc419b0bed7 [elementwise:restrict]"
+   ],
+   "missing": [
+    "einsum23 [einsum; reads layer_self_attn_kv_a_proj_with_mqa_weights0]",
+    "einsum24 [einsum; reads layer_self_attn_kv_a_proj_with_mqa_weights1]",
+    "einsum67 [einsum; reads layer_mlp_up_proj_weight]",
+    "elementwise20 [elementwise:expr]"
+   ]
+  },
+  {
+   "macros": 29,
+   "gprimes": 1,
+   "extra": [
+    "N_3155c6ccce41c32a [einsum]",
+    "N_3fb1271b204036c5 [elementwise:expr; reads layer_self_attn_q_b_proj_weight]",
+    "N_58f8cc519a6ce433 [elementwise:restrict]",
+    "N_850d20b887b6211a [elementwise:concat; reads layer_self_attn_kv_a_proj_with_mqa_weights0,layer_self_attn_kv_a_proj_with_mqa_weights1,layer_self_attn_q_a_proj_weight]",
+    "N_b7b0b0fe5817b055 [einsum]",
+    "N_c739a83006884d29 [einsum]",
+    "N_e67d8cba5475d709 [elementwise:expr]",
+    "N_f31c4ec45cbf1ede [elementwise:concat; reads layer_mlp_gate_proj_weight,layer_mlp_up_proj_weight]"
+   ],
+   "missing": [
+    "einsum23 [einsum; reads layer_self_attn_kv_a_proj_with_mqa_weights0]",
+    "einsum65 [einsum; reads layer_mlp_gate_proj_weight]",
+    "elementwise20 [elementwise:expr]"
+   ]
+  },
+  {
+   "macros": 29,
+   "gprimes": 1,
+   "extra": [
+    "N_3155c6ccce41c32a [einsum]",
+    "N_3fb1271b204036c5 [elementwise:expr; reads layer_self_attn_q_b_proj_weight]",
+    "N_58f8cc519a6ce433 [elementwise:restrict]",
+    "N_850d20b887b6211a [elementwise:concat; reads layer_self_attn_kv_a_proj_with_mqa_weights0,layer_self_attn_kv_a_proj_with_mqa_weights1,layer_self_attn_q_a_proj_weight]",
+    "N_b7b0b0fe5817b055 [einsum]",
+    "N_c739a83006884d29 [einsum]",
+    "N_e67d8cba5475d709 [elementwise:expr]",
+    "N_f31c4ec45cbf1ede [elementwise:concat; reads layer_mlp_gate_proj_weight,layer_mlp_up_proj_weight]",
+    "N_f3ac7fc419b0bed7 [elementwise:restrict]"
+   ],
+   "missing": [
+    "einsum23 [einsum; reads layer_self_attn_kv_a_proj_with_mqa_weights0]",
+    "einsum24 [einsum; reads layer_self_attn_kv_a_proj_with_mqa_weights1]",
+    "einsum65 [einsum; reads layer_mlp_gate_proj_weight]",
+    "elementwise20 [elementwise:expr]"
+   ]
+  },
+  {
+   "macros": 29,
+   "gprimes": 1,
+   "extra": [
+    "N_3155c6ccce41c32a [einsum]",
+    "N_3fb1271b204036c5 [elementwise:expr; reads layer_self_attn_q_b_proj_weight]",
+    "N_850d20b887b6211a [elementwise:concat; reads layer_self_attn_kv_a_proj_with_mqa_weights0,layer_self_attn_kv_a_proj_with_mqa_weights1,layer_self_attn_q_a_proj_weight]",
+    "N_b7b0b0fe5817b055 [einsum]",
+    "N_bbc0d967d749ce0d [elementwise:expr]",
+    "N_c739a83006884d29 [einsum]",
+    "N_e67d8cba5475d709 [elementwise:expr]",
+    "N_f31c4ec45cbf1ede [elementwise:concat; reads layer_mlp_gate_proj_weight,layer_mlp_up_proj_weight]",
+    "N_f3ac7fc419b0bed7 [elementwise:restrict]"
+   ],
+   "missing": [
+    "einsum24 [einsum; reads layer_self_attn_kv_a_proj_with_mqa_weights1]",
+    "einsum65 [einsum; reads layer_mlp_gate_proj_weight]",
+    "einsum67 [einsum; reads layer_mlp_up_proj_weight]",
+    "elementwise20 [elementwise:expr]"
+   ]
+  },
+  {
+   "macros": 29,
+   "gprimes": 1,
+   "extra": [
+    "N_3155c6ccce41c32a [einsum]",
+    "N_3fb1271b204036c5 [elementwise:expr; reads layer_self_attn_q_b_proj_weight]",
+    "N_850d20b887b6211a [elementwise:concat; reads layer_self_attn_kv_a_proj_with_mqa_weights0,layer_self_attn_kv_a_proj_with_mqa_weights1,layer_self_attn_q_a_proj_weight]",
+    "N_b7b0b0fe5817b055 [einsum]",
+    "N_bbc0d967d749ce0d [elementwise:expr]",
+    "N_c739a83006884d29 [einsum]",
+    "N_f31c4ec45cbf1ede [elementwise:concat; reads layer_mlp_gate_proj_weight,layer_mlp_up_proj_weight]",
+    "N_f3ac7fc419b0bed7 [elementwise:restrict]"
+   ],
+   "missing": [
+    "einsum24 [einsum; reads layer_self_attn_kv_a_proj_with_mqa_weights1]",
+    "einsum67 [einsum; reads layer_mlp_up_proj_weight]",
+    "elementwise20 [elementwise:expr]"
+   ]
+  },
+  {
+   "macros": 29,
+   "gprimes": 1,
+   "extra": [
+    "N_3155c6ccce41c32a [einsum]",
+    "N_3fb1271b204036c5 [elementwise:expr; reads layer_self_attn_q_b_proj_weight]",
+    "N_850d20b887b6211a [elementwise:concat; reads layer_self_attn_kv_a_proj_with_mqa_weights0,layer_self_attn_kv_a_proj_with_mqa_weights1,layer_self_attn_q_a_proj_weight]",
+    "N_b7b0b0fe5817b055 [einsum]",
+    "N_c739a83006884d29 [einsum]",
+    "N_e67d8cba5475d709 [elementwise:expr]",
+    "N_f31c4ec45cbf1ede [elementwise:concat; reads layer_mlp_gate_proj_weight,layer_mlp_up_proj_weight]",
+    "N_f3ac7fc419b0bed7 [elementwise:restrict]"
+   ],
+   "missing": [
+    "einsum24 [einsum; reads layer_self_attn_kv_a_proj_with_mqa_weights1]",
+    "einsum65 [einsum; reads layer_mlp_gate_proj_weight]",
+    "elementwise20 [elementwise:expr]"
+   ]
+  }
+ ]
+}
