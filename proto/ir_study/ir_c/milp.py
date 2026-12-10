@@ -194,7 +194,7 @@ class MILP:
         own_comp = defaultdict(list)        # (op, the readers its one-sided compute precedes), device -> terms
         for (op, ends, d), items in self._one_sided_compute(S).items():
             own_comp[(op, frozenset(ends)), d] += items
-        G = {}
+        G = self.G = {}                     # (kind, (producer op, readers), device) -> its variable
         for kind, terms in (("copy", copy), ("compute", comp), ("own", own_comp)):
             for (key, d), items in terms.items():
                 v = G[kind, key, d] = m.addVar(name=f"G[{kind},{key[0]},{len(G)}]")

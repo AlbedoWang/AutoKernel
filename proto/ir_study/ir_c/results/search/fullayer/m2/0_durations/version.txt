@@ -1,0 +1,40 @@
+date: 2026-12-10T07:02:03Z
+git rev-parse HEAD: 35e9846ff20555a51ba1ee64330a1d32c158292d
+branch: prototype/ir-c-search
+this task's changes vs HEAD (full diff: code.diff):
+ proto/ir_study/ir_c/milp.py          |  2 +-
+ proto/ir_study/ir_c/test_twostage.py | 56 ++++++++++++++++++++++++++++++------
+ 2 files changed, 49 insertions(+), 9 deletions(-)
+this task's new files: proto/ir_study/ir_c/results/search/fullayer/m2_rss.py proto/ir_study/ir_c/results/search/fullayer/m2_stage1.py proto/ir_study/ir_c/results/search/fullayer/m2_summary.py proto/ir_study/ir_c/spatial_milp.py , fullayer/m2/ (results)
+not this task's: other agents' edits (experts.py, b_baseline.py, weights.py, lns.py) are untouched by M2
+git status --short:
+ M proto/ir_study/ir_c/milp.py
+ M proto/ir_study/ir_c/test_twostage.py
+?? proto/ir_study/ir_c/results/search/fullayer/m2/
+?? proto/ir_study/ir_c/results/search/fullayer/m2_rss.py
+?? proto/ir_study/ir_c/results/search/fullayer/m2_stage1.py
+?? proto/ir_study/ir_c/results/search/fullayer/m2_summary.py
+?? proto/ir_study/ir_c/spatial_milp.py
+sha256 (local):
+37be95d60ad73deb0c9c6938da7fb54915b2e4352a46bf52d20b92a781bbecea  proto/ir_study/ir_c/test_twostage.py
+b8cfb3cd16d5a73bb2b2085ebb106fa6857fdeebd45348459c63750118b2d4a1  proto/ir_study/ir_c/spatial.py
+704de98638d4d6a4ae6f1dc7e0f6edbfbbb67830baac9e402b73bc4f9325b831  proto/ir_study/ir_c/coarsen.py
+51d642584c79e7c95083133a1aa6f14ee6cfb073498091db0d9f2505e4235942  proto/ir_study/ir_c/milp.py
+3ec9fcbe916d1175fbf88e3c784c8a0a25ff4294d06eb7cb5bd2c5b3fc00acae  proto/ir_study/ir_c/results/search/fullayer/m2_rss.py
+e3c57e18c5628d51cb8d09e9d15ee14ac390a987872533dac72a9fc022bf898b  proto/ir_study/ir_c/results/search/fullayer/m2_stage1.py
+9b476e70e4bfd5fc7bd7032cc26d125a0ca55575b7ccc28402d743b17a60a70c  proto/ir_study/ir_c/results/search/fullayer/m2_summary.py
+672e791b1dd1a4164fbd6f1b5efe77788daca3523ecf032ad390b5f6c96a3717  proto/ir_study/ir_c/spatial_milp.py
+8c61168455392ca56a24f728b90d329bbb69e29c6d9a6dd66423b3cf7fb60954  proto/ir_study/ir_c/lower.py
+2a7150090364900d79f57d1c019b730d2c37070c2058109f3d378cc4c40cc92f  proto/ir_study/ir_c/ir.py
+d8b63b7df50028f793e3fb2b63e4a5d226213c2d790708ca759f04f982132648  proto/ir_study/ir_c/experts.py
+dfeb4234c7f322971fdd4947c25a703c0cb12b8b8200bd8f2020f8c6a53c32a4  proto/ir_study/ir_c/programs.py
+c8472d7c349ec3943b431a220d42fdc2a9fa5d8bb4f0300fe6451d06aac82a77  proto/ir_study/ir_c/weights.py
+bdd1429178a220c29444f720462c58077fa856847e4e09f51b8434eed1266221  proto/ir_study/common/cost.py
+51d642584c79e7c95083133a1aa6f14ee6cfb073498091db0d9f2505e4235942  proto/ir_study/ir_c/milp.py
+d969d5ad15a170daa293c170372dc2e2f9f273bc40709f4a7144b98f75095c68  autokernel/price/leaf.py
+ea464d14dec459a9b6a75eb5e148c7bece7515b30fe6439613d98f3c86c9a0b2  autokernel/price/leaf_tables.py
+33835ac4f26bc55de0bf9b14e705262c75f248c037530b9e5ab41c2076d2e8e3  autokernel/data/tables/h100/attention_decode.jsonl
+62fe7425d3a6d276c4c099c1c1812b49f26b682b7f897a4f5eb96d1f1b89d767  autokernel/data/tables/h100/copy.jsonl
+bde45539c96971fe021b62faa4c9ebd5a1bbfc2134ac7af38ba8925527ffd6d7  autokernel/data/tables/h100/leaf_measured.jsonl
+5dff2cc444d81d93a0c077fcb1dbb7662b4f686c80584ff8b17f6e0dfb29e95a  autokernel/data/tables/h100/leaf_tables.jsonl
+15922def18fb61e8218edfffaabeaedb60540d1499c8f9b78aa371dddf99f8d1  autokernel/data/tables/h100/peer_ce_2d.jsonl

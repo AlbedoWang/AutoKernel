@@ -1,0 +1,409 @@
+"""Stage 1 of the two-stage search (the full-layer plan, M2): a MILP over a SpatialSpace (spatial.py) -- one spatial
+option per MacroOp -- on Gurobi, reusing milp.MILP's verified rows through `MacroView`, which shows the SpatialSpace
+as milp.py reads a price.Space (MacroOps as its ops, producer kinds "macro" as "op"):
+  x[o, r], use[o]   one option per used MacroOp; use binary for an optional MacroOp (coarsen.CoarseGraph.required:
+                    price.optional_ops' exact rule, lifted to MacroOps -- the members of one are all required or all
+                    optional), 1 otherwise
+  mat, z            G' (milp.MILP._gprime over the MacroOps' external inputs and exits: cover / avail rows, a
+                    resident only with a reader) and the 1/N weight starts (space.param_options, the 2-D 1/8
+                    placements included), sum z = mat (1 for a model weight)
+  need, y, yr, w    milp.MILP._transfers and .variants: one transfer per (class, need key), its producer key, the
+                    NCCL realization of a reducing pair (yr), the reader's view (w); plus the product rows of
+                    `_pair_rows` (per reader MacroOp and producer key, its w over its need keys = the producer key's
+                    selection when the reader is used)
+  S, F              F_o >= S_o + dur(o, d) on every device d (dur: the option's per-device compute net of its
+                    internal fusion saving, coarsen.macro_compute_price)
+  edge blocking     per edge (t, p, c) between MacroOps: S_c >= F_p + lag_block - M (overlap + 2 - use_p - use_c)
+                    (milp.MILP.edge: lag_block the w-weighted blocking lags of the edge's pairs, overlap the w of its
+                    non-blocking pairs -- a reader device not waiting for the producer's last devices -- which a
+                    blocking row would overstate; the user's form when every pair blocks); a case input or weight:
+                    S_c >= its lag; the contract: T >= F_p + its lag
+  engines           per device: compute(d) = the options' dur + the pairs' compute-stream seconds (NCCL, folds);
+                    copy(d), copy_src(d) = the pairs' CE seconds into / out of d (the copy / compute terms of the
+                    pairs between MacroOps through the DAG rows' transfer-group variables, milp.MILP._dag_rows's G,
+                    the same sums written once)
+  DAG rows          milp.MILP._dag_rows over the MacroOps' ancestor pairs (dagc / dagi / dagp / dags; every
+                    spatial option runs one task per device, so every reader is whole-first)
+  T_comp_branch     the variable T: T >= F_o for every MacroOp (the dependence chain with its blocking lags) and
+                    T >= compute(d) for every device (the compute-stream branch of milp.MILP's engine rows)
+  CE_max            >= copy(d) and copy_src(d) for every device (the copy branch); max(T, CE_max) is milp.MILP's T
+                    over these rows (`bound`: the fixed-program bound)
+  Comm_sum          sum over the transfers of their weight (y, or y - yr / yr per realization) x (the largest copy
+                    busy over devices + the largest compute-stream busy over devices) of the pair
+Not here: milp.py's pipe / stream rows, its time-digit (tg) rows, cross-MacroOp fusion and its forest rows (fusion
+across MacroOps is milp.fuse's, after unpacking).
+
+solve_pareto_skeletons: per lambda, min T + lambda CE_max + 1e-3 Comm_sum; after each solve a no-good cut on the
+contracting MacroOps' chosen options (sum of their x <= their count - 1, per lambda); the solutions deduped (same
+options and G') and unpacked to Programs.  The static SPMD baseline (Alpa / AutoParallel style, `static_spmd`): one
+solve with the default G' fixed (no rewrite), no zigzag option, one slot (every spatial option), objective the
+additive sum over the MacroOps of their largest per-device compute + over the transfers of their largest busy
+(engine, device) seconds; also with G' free.
+"""
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass
+from types import SimpleNamespace
+
+import gurobipy as gp
+from gurobipy import GRB
+
+from autokernel.mesh.ir import Mesh
+from proto.ir_study.ir_c.coarsen import unpack
+from proto.ir_study.ir_c.ir import Family, Program
+from proto.ir_study.ir_c.lower import computed
+from proto.ir_study.ir_c.milp import MILP, US, _lags
+from proto.ir_study.ir_c.price import CONTRACT, INPUT
+
+
+class MacroView:
+    """a SpatialSpace as milp.MILP reads a price.Space"""
+
+    def __init__(self, sp):
+        cg, cs = sp.cg, sp.case
+        self.sp, self.cg = sp, cg
+        made = {}
+        for mc in cg.macros:
+            for t in mc.outputs:
+                made.setdefault(t, []).append(mc.name)
+        g = SimpleNamespace(op_by_name=lambda n: SimpleNamespace(inputs=list(cg.macro_by_name[n].inputs),
+                                                                 outputs=list(cg.macro_by_name[n].outputs)))
+        self.case = SimpleNamespace(ops=tuple(mc.name for mc in cg.macros), alternatives={t: tuple(v) for t, v in
+                                                                                          made.items()},
+                                    class_of={t: t for t in made}, inputs=cs.inputs, outputs=cs.outputs,
+                                    params=cs.params, g=g, name=cs.name)
+        self.g = g
+        self.mesh, self.m, self.blocks = sp.mesh, sp.m, sp.blocks
+        self.options, self.placements, self.residents, self.pairs = sp.options, sp.placements, sp.residents, sp.pairs
+        self.own = {}
+        self.optional = {mc.name for mc in cg.macros if mc.name not in cg.required}
+
+        def kind(k):
+            return "op" if k == "macro" else k
+        self.prod = {t: {i: [(kind(k), n, r) for k, n, r in srcs] for i, srcs in ps.items()}
+                     for t, ps in sp.prod.items()}
+        self.need = {t: {j: [(kind(k), n, r) for k, n, r in us] for j, us in js.items()} for t, js in sp.need.items()}
+        self._readers = {}
+        for mc in cg.macros:
+            for t in mc.inputs:
+                self._readers.setdefault(t, []).append(mc.name)
+
+    def readers(self, t):
+        return list(self._readers.get(t, ()))
+
+
+def reader_devices(j, world):
+    """the devices the reading members of a need key (spatial.option: per member price._need_key, and the zigzag
+    flags) run tasks on"""
+    if j[0] == CONTRACT:
+        return []
+    return [d for d in range(world) if any(slot[d] is not None for key in j[0] for slot in key[1])]
+
+
+class SpatialMILP(MILP):
+    def __init__(self, view, threads=8, additive=False, default_gprime=False, zigzag=True):
+        S, cs = view, view.case
+        self.space = S
+        m = self.m = gp.Model("stage1")
+        m.Params.Threads = threads
+        m.Params.OutputFlag = 0
+        m.Params.Method = 2             # barrier root LP: 3-9 s against dual simplex's 4-32 s on C4 2x4 (M2 report)
+        self.world = Mesh(S.mesh).world
+        devs = range(self.world)
+        ops = list(cs.ops)
+        self.x = {(op, r): m.addVar(vtype=GRB.BINARY, name=f"x[{op},{r}]")
+                  for op in ops for r in range(len(S.options[op]))}
+        if not zigzag:
+            for (op, r), v in self.x.items():
+                if any(d.zigzag for d in S.options[op][r].digits):
+                    v.ub = 0
+        self.use = {op: m.addVar(vtype=GRB.BINARY, name=f"use[{op}]") if op in S.optional else 1 for op in ops}
+        if default_gprime:
+            dflt = set(computed(S.cg.case, S.cg.case.choice))
+            for op in ops:
+                if op in S.optional:
+                    self.use[op].lb = self.use[op].ub = int(set(S.cg.macro_by_name[op].ops) <= dflt)
+        for op in ops:
+            m.addConstr(gp.quicksum(self.x[op, r] for r in range(len(S.options[op]))) == self.use[op],
+                        name=f"cover[{op}]")
+        self._gprime(cs, self.use)
+        self.z = {(w, k): m.addVar(vtype=GRB.BINARY, name=f"z[{w},{k}]")
+                  for w, ks in S.placements.items() for k in range(len(ks))}
+        for w, ks in S.placements.items():
+            m.addConstr(gp.quicksum(self.z[w, k] for k in range(len(ks))) == self.mat.get(w, 1), name=f"place[{w}]")
+        self._transfers(S)
+        self._pair_rows(S)
+        self.sav = {(op, d): gp.LinExpr() for op in ops for d in devs}
+        self.comm_sum = gp.LinExpr()
+        for (t, i, j) in S.pairs:
+            for weight, pr in self.variants(t, i, j):
+                peak = max((s for (e, _), s in pr.busy.items() if e == "copy"), default=0.0) + \
+                    max((s for (e, _), s in pr.busy.items() if e == "compute"), default=0.0)
+                self.comm_sum += peak * US * weight
+        if additive:
+            self._additive(S)
+            return
+        self.Sv = {op: m.addVar(name=f"S[{op}]") for op in ops}
+        self.Fv = {op: m.addVar(name=f"F[{op}]") for op in ops}
+        self.T = m.addVar(name="T")
+        self.CE = m.addVar(name="CE_max")
+        self.Comm = m.addVar(name="Comm_sum")
+        m.addConstr(self.Comm == self.comm_sum)
+        for op in ops:
+            for d in devs:
+                m.addConstr(self.Fv[op] >= self.Sv[op] + self.dur(op, d), name=f"dur[{op},{d}]")
+            m.addConstr(self.T >= self.Fv[op])
+        self._blocking(S)
+        self._dag_rows(S)
+        self.engine = {}
+        for d in devs:
+            self.engine["compute", d] = gp.quicksum(self.busy(op, d) for op in ops)
+            self.engine["copy", d] = gp.LinExpr()
+            self.engine["copy_src", d] = gp.LinExpr()
+        for (kind, _, d), v in self.G.items():          # the DAG rows' transfer groups: their copy / compute terms
+            if kind in ("copy", "compute"):
+                self.engine[kind, d] += v
+        for (t, i, j) in S.pairs:
+            grouped = S.need[t][j][0][0] != CONTRACT and S.prod[t][i][0][0] == "op"
+            for weight, pr in self.variants(t, i, j):
+                for (eng, d), s in pr.busy.items():
+                    if s > 0 and not (grouped and eng in ("copy", "compute")):
+                        self.engine[eng, d] += s * US * weight
+        for (eng, d), e in self.engine.items():
+            m.addConstr((self.T if eng == "compute" else self.CE) >= e, name=f"engine[{eng},{d}]")
+        self.cuts = []
+
+    def _pair_rows(self, S):
+        """the transfers' product rows: a used reader MacroOp c sees exactly one need key of class t (its option's),
+        so per producer key i its views w[t, c, i, j] over c's need keys sum to the producer key's selection when c is
+        used, to 0 otherwise: sum_j w[t, c, i, j] <= sel(t, i) and >= sel(t, i) - (1 - use_c) (milp.MILP._transfers
+        implies only w <= y <= sel per pair; these are the products' exact linearization: one producer key is
+        selected, and the reader's need keys other than its option's carry no w).  Per reader, not per need key: a
+        need key readers share (equal boxes) is one transfer of several readers"""
+        m = self.m
+        self.pair_stats = dict(rows=0, nonzeros=0)
+        for t in S.prod:
+            for c in S.readers(t):
+                js = self.needs_of(t, c)
+                for i in S.prod[t]:
+                    total = gp.quicksum(self.w[t, c, i, j] for j in js)
+                    sel = self.sel(t, i)
+                    m.addConstr(total <= sel)
+                    m.addConstr(total >= sel - (1 - self.use[c]))
+                    self.pair_stats["rows"] += 2
+                    self.pair_stats["nonzeros"] += 2 * (len(js) + 2)
+
+    # ---- the options are SpatialOption (dur: a per-device tuple, one task per device)
+    def busy(self, op, d):
+        return gp.quicksum(self.x[op, r] * o.dur[d] * US for r, o in enumerate(self.space.options[op]))
+
+    def dur(self, op, d):
+        return self.busy(op, d)
+
+    def maxdur(self, op):
+        return max((v * US for o in self.space.options[op] for v in o.dur), default=0.0)
+
+    def _whole_first(self, t, c, r):
+        return True
+
+    def edge(self, t, p, c):
+        """milp.MILP.edge with the need keys' reader devices (reader_devices)"""
+        ps = self.pairs(t, p, c)
+        lags = [(weight, _lags(pr, reader_devices(j, self.world))) for i, j in ps
+                for weight, pr in self.variants(t, i, j, c)]
+
+        def total(n):
+            return gp.quicksum(weight * US * (lag[n] or 0.0) for weight, lag in lags)
+        overlap = gp.quicksum(weight for weight, (last, _, _) in lags if last is None)
+        big = max([0.0] + [US * (v or 0.0) for _, lag in lags for v in lag])
+        return overlap, total(0), total(1), total(2), self.maxdur(p) + self.maxdur(c) + big
+
+    def _blocking(self, S):
+        cs, m = S.case, self.m
+        for t in S.prod:
+            for c in S.readers(t) + ([t] if t in cs.outputs else []):
+                for p in {srcs[0][1] if srcs[0][0] == "op" else None for srcs in S.prod[t].values()}:
+                    if p is None:
+                        ps = [(i, j) for i, srcs in S.prod[t].items() if srcs[0][0] != "op"
+                              for j in self.needs_of(t, c)]
+                        m.addConstr(self.Sv[c] >= gp.quicksum(
+                            weight * US * min((pr.after_last.get((d, d), 0.0) for d in reader_devices(j, self.world)),
+                                              default=0.0)
+                            for i, j in ps for weight, pr in self.variants(t, i, j, c)))
+                    elif c == t:
+                        m.addConstr(self.T >= self.Fv[p] + gp.quicksum(
+                            weight * US * max((v for (e, _), v in pr.after_last.items() if e in pr.latest),
+                                              default=0.0)
+                            for i, j in self.pairs(t, p, c) for weight, pr in self.variants(t, i, j)))
+                    else:
+                        overlap, last, _, _, M = self.edge(t, p, c)
+                        unused = (1 - self.use[p]) + (1 - self.use[c])
+                        m.addConstr(self.Sv[c] >= self.Fv[p] + last - M * (overlap + unused), name=f"block[{t},{c}]")
+
+    def _additive(self, S):
+        """the static SPMD objective: per MacroOp the largest per-device compute of its option, per transfer the
+        largest busy (engine, device) seconds of its pair (realization by yr)"""
+        m = self.m
+        self.comp = {}
+        for op in S.case.ops:
+            v = self.comp[op] = m.addVar(name=f"comp[{op}]")
+            for d in range(self.world):
+                m.addConstr(v >= self.busy(op, d))
+        self.comm = gp.LinExpr()
+        for (t, i, j) in S.pairs:
+            for weight, pr in self.variants(t, i, j):
+                self.comm += max(pr.busy.values(), default=0.0) * US * weight
+        m.setObjective(gp.quicksum(self.comp.values()) + self.comm, GRB.MINIMIZE)
+
+    # ---- solving
+    def objective(self, lam):
+        self.m.setObjective(self.T + lam * self.CE + 1e-3 * self.Comm, GRB.MINIMIZE)
+
+    def run(self, limit):
+        self.m.Params.TimeLimit = limit
+        t0 = time.time()
+        self.m.optimize()
+        sec = time.time() - t0
+        if self.m.SolCount == 0:
+            return None
+        m = self.m
+        sel = {op: r for (op, r), v in self.x.items() if v.X > 0.5}
+        mat = {w: v.X for w, v in self.mat.items()}
+        z = {w: k for (w, k), v in self.z.items() if v.X > 0.5}
+        out = dict(sel=sel, mat=mat, z=z, seconds=sec, status=m.Status, objective=m.ObjVal, bound=m.ObjBound,
+                   gap=m.MIPGap if m.IsMIP else 0.0)
+        if hasattr(self, "T"):
+            out.update(T=self.T.X, CE_max=self.CE.X, Comm_sum=self.Comm.X)
+        else:
+            out.update(comp=sum(v.X for v in self.comp.values()), comm=self.comm.getValue())
+        return out
+
+    def cut(self, sel):
+        """the no-good cut on the contracting MacroOps' chosen options"""
+        cg = self.space.cg
+        xs = [self.x[op, r] for op, r in sel.items() if cg.macro_by_name[op].is_contracting]
+        c = self.m.addConstr(gp.quicksum(xs) <= len(xs) - 1)
+        self.cuts.append(c)
+        return c
+
+    def fix(self, sel, mat, z):
+        """fix the program (options, G', weight starts) for `bound`"""
+        for (op, r), v in self.x.items():
+            v.lb = v.ub = int(sel.get(op) == r)
+        for op, u in self.use.items():
+            if not isinstance(u, int):
+                u.lb = u.ub = int(op in sel)
+        for w, v in self.mat.items():
+            v.lb = v.ub = int(mat.get(w, 0) > 0.5)
+        for (w, k), v in self.z.items():
+            v.lb = v.ub = int(z.get(w) == k)
+
+    def bound(self, limit=60.0):
+        """min max(T, CE_max) under the current fixing: milp.MILP's T over these rows"""
+        m = self.m
+        top = m.addVar(name="T_all")
+        rows = [m.addConstr(top >= self.T), m.addConstr(top >= self.CE)]
+        m.setObjective(top, GRB.MINIMIZE)
+        m.Params.TimeLimit = limit
+        m.optimize()
+        out = (m.ObjVal, m.ObjBound, m.Status)
+        m.remove(rows + [top])
+        return out
+
+
+@dataclass
+class Skeleton:
+    sel: dict                       # MacroOp -> option index
+    mat: dict
+    z: dict
+    program: Program                # unpacked (op level), no weight starts
+    macro_program: Program
+    found: list                     # [(lambda, rank in its sweep, solve record)]
+
+
+def skeleton_programs(view, sel, mat):
+    """(macro program, unpacked op program) of a Stage 1 choice: the used MacroOps G' computes, their options' spatial
+    families, G' as the choice of the producers and residents taken"""
+    cg, sp = view.cg, view.sp
+    cs = cg.case
+    used = {op for mc in sel for op in cg.macro_by_name[mc].ops}
+    choice = {c: p for c, ps in cs.alternatives.items() for p in ps if p in used and cs.choice.get(c) != p}
+    choice.update((c, w) for c, w in sp.residents.items() if mat.get(w, 0) > 0.5)
+    keep = set(computed(cs, {**cs.choice, **choice}))
+    fams = [Family(mc.name, sp.options[mc.name][sel[mc.name]].digits, sp.options[mc.name][sel[mc.name]].merge)
+            for mc in cg.macros if mc.name in sel and set(mc.ops) <= keep]
+    mp = Program(tuple(fams), (), tuple(sorted(choice.items())))
+    return mp, unpack(cg, mp)
+
+
+def solve_pareto_skeletons(sspace, lambdas=(0.0, 0.25, 0.6, 1.0, 2.0), k_per_lambda=5, time_limit_per_solve=30.0,
+                           threads=8, log=print):
+    """-> (skeletons, static_spmd_baseline, stats): the Stage 1 Pareto sweep and the static SPMD baselines (module
+    docstring); stats: build / solve seconds and every solve's record"""
+    view = MacroView(sspace)
+    t0 = time.time()
+    milp = SpatialMILP(view, threads)
+    stats = dict(build_seconds=time.time() - t0, solves=[])
+    found = {}
+    for lam in lambdas:
+        milp.m.remove(milp.cuts)
+        milp.cuts = []
+        milp.objective(lam)
+        for k in range(k_per_lambda):
+            rec = milp.run(time_limit_per_solve)
+            if rec is None:
+                break
+            rec.update(lam=lam, rank=k)
+            stats["solves"].append({q: v for q, v in rec.items() if q not in ("sel", "mat", "z")})
+            log(f"lambda {lam} #{k}: objective {rec['objective']:.1f} us (bound {rec['bound']:.1f}, gap "
+                f"{rec['gap']:.3g}), T {rec['T']:.1f}, CE_max {rec['CE_max']:.1f}, Comm_sum {rec['Comm_sum']:.1f}; "
+                f"{rec['seconds']:.1f} s")
+            key = (tuple(sorted(rec["sel"].items())), tuple(sorted((w, v > 0.5) for w, v in rec["mat"].items())))
+            if key not in found:
+                mp, prog = skeleton_programs(view, rec["sel"], rec["mat"])
+                found[key] = Skeleton(rec["sel"], rec["mat"], rec["z"], prog, mp, [])
+            found[key].found.append((lam, k, {q: v for q, v in rec.items() if q not in ("sel", "mat", "z")}))
+            milp.cut(rec["sel"])
+    stats["sweep_seconds"] = sum(s["seconds"] for s in stats["solves"])
+    base = static_spmd(view, threads, time_limit_per_solve, log)
+    return list(found.values()), base, stats
+
+
+def static_spmd(view, threads=8, limit=30.0, log=print):
+    """{"default": ..., "free": ...}: the static SPMD baseline with G' fixed to the default / free (module
+    docstring), each its solve record, macro program and unpacked program"""
+    out = {}
+    for name, default in (("default", True), ("free", False)):
+        t0 = time.time()
+        milp = SpatialMILP(view, threads, additive=True, default_gprime=default, zigzag=False)
+        build = time.time() - t0
+        rec = milp.run(limit)
+        mp, prog = skeleton_programs(view, rec["sel"], rec["mat"])
+        rec.update(build_seconds=build, macro_program=mp, program=prog)
+        out[name] = rec
+        log(f"static SPMD ({name} G'): additive {rec['objective']:.1f} us = compute {rec['comp']:.1f} + comm "
+            f"{rec['comm']:.1f} (gap {rec['gap']:.3g}); {rec['seconds']:.1f} s")
+    return out
+
+
+def additive_value(view, sel, mat, z):
+    """(compute, comm) of the static SPMD objective recomputed from the SpatialSpace alone for options `sel`, G' `mat`
+    and weight starts `z`: per used MacroOp the largest per-device compute of its option; per class and need key a
+    chosen reader option has (or the contract), the pair from the chosen producer key -- the producing MacroOp's
+    option, the weight's start, the case input -- at the smaller of its CE / NCCL largest busy (engine, device)"""
+    sp = view.sp
+    comp = sum(max(sp.options[op][r].dur) for op, r in sel.items())
+    made = {t: op for op in sel for t in sp.cg.macro_by_name[op].outputs}
+    comm = 0.0
+    for t, js in sp.need.items():
+        if t in made:
+            i = sp.options[made[t]][sel[made[t]]].prod_keys[t]
+        else:
+            w = sp.residents.get(t, t if t in sp.case.params else None)
+            i = ("place", w, sp.placements[w][z[w]]) if w is not None and w in z else (INPUT, t)
+        for j, users in js.items():
+            if users[0][0] == CONTRACT or any(sel.get(c) == r for _, c, r in users):
+                pr = sp.pairs[t, i, j]
+                comm += min(max(p.busy.values(), default=0.0) for p in (pr, pr.nccl) if p is not None)
+    return comp * US, comm * US

@@ -13,7 +13,9 @@ symmetric-dims dedupe of the skeletons (space.py), the spatial space (spatial.py
     blocks the mask removes; m1_lost.py), and inside a program a dropped order on one op is a different lowered
     program from its canonical form (its neighbours keep theirs: a relayout between them; m1_mixed.py);
   spatial space: every MacroOp with a causal axis has plain and zigzag options, every option's member families are
-    legal, programs drawn from the options lower and check, every interface pair is priced.
+    legal, programs drawn from the options lower and check, every interface pair is priced;
+  Stage 1 (spatial_milp.py): the MILP with a skeleton's program fixed bounds its S1 from below; the static SPMD
+    baseline's objective is the additive sum recomputed from the SpatialSpace.
 """
 import random
 from collections import defaultdict
@@ -24,14 +26,16 @@ import pytest
 from autokernel.price.machine import load
 from proto.ir_study.common.cases import MESHES, case
 from proto.ir_study.common.check import check
-from proto.ir_study.common.cost import Blocks, _Run
+from proto.ir_study.common.cost import Blocks, _Run, price
 from proto.ir_study.common.signature import CONTRACTING
 from proto.ir_study.ir_c import experts as E
 from proto.ir_study.ir_c import space as S
 from proto.ir_study.ir_c.coarsen import _branches, coarsen, macro_compute_price, macro_program, member_family, unpack
 from proto.ir_study.ir_c.ir import TIME, Family, Program, check_family
 from proto.ir_study.ir_c.lower import computed, lower
+from proto.ir_study.ir_c.milp import US
 from proto.ir_study.ir_c.spatial import SpatialSpace
+from proto.ir_study.ir_c.spatial_milp import MacroView, SpatialMILP, additive_value, solve_pareto_skeletons, static_spmd
 
 CASE = "C4"
 
@@ -142,8 +146,9 @@ def test_symmetric_dedupe(cs, mesh):
         full = list(S.skeletons(g, o, mesh, symmetric_dims=False))
         keep = set(kept)
         assert keep <= set(full) and len(keep) == len(kept)
-        twice = [x for x in full if len({d.axis for d in x if d.role not in TIME}) < sum(d.role not in TIME for d in x)]
-        assert [x for x in full if x not in twice] == [x for x in kept if x not in twice]
+        def twice(x):                   # some axis cut by several mesh dims
+            return len({d.axis for d in x if d.role not in TIME}) < sum(d.role not in TIME for d in x)
+        assert [x for x in full if not twice(x)] == [x for x in kept if not twice(x)]
         for x in full:
             if x in keep:
                 continue
@@ -155,11 +160,15 @@ def test_symmetric_dedupe(cs, mesh):
     assert dropped > 0
 
 
-@pytest.mark.parametrize("mesh", [MESHES[0]])
-def test_spatial_options_lower_and_price(cs, cg, mesh):
-    g = cs.g
+@pytest.fixture(scope="module")
+def flat(cs, cg):
+    """the SpatialSpace of C4 small on the flat mesh, shared by the spatial and Stage 1 tests"""
     m, tab = load("h100x8")
-    sp = SpatialSpace(cg, mesh, m, tab, procs=16)
+    return SpatialSpace(cg, MESHES[0], m, tab, procs=16)
+
+
+def test_spatial_options_lower_and_price(cs, cg, flat):
+    g, mesh, sp = cs.g, MESHES[0], flat
     dims = dict(mesh)
     for mc in cg.macros:
         opts = sp.options[mc.name]
@@ -181,3 +190,34 @@ def test_spatial_options_lower_and_price(cs, cg, mesh):
         fams = [rng.choice(sp.options[mc.name]).fam for mc in cg.macros if set(mc.ops) <= order]
         r = check(cs, lower(cs, mesh, unpack(cg, Program(tuple(fams)))))
         assert r.ok and max(r.error.values()) <= 1e-9, (r.error, r.violations)
+
+
+# ----------------------------------------------------------------------------------------------- Stage 1 (M2)
+def test_stage1_bounds_s1(cs, cg, flat):
+    """every skeleton of a short Pareto sweep, its program fixed (options, G', weight starts), bounds S1 of its
+    unpacked program from below: the Stage 1 MILP's max(T, CE_max) (Gurobi's bound when not proven optimal) <= S1"""
+    mesh, sp = MESHES[0], flat
+    skeletons, _, _ = solve_pareto_skeletons(sp, lambdas=(0.0, 1.0), k_per_lambda=2, time_limit_per_solve=20.0,
+                                             log=lambda *_: None)
+    assert skeletons
+    for sk in skeletons:
+        milp = SpatialMILP(MacroView(sp))
+        milp.fix(sk.sel, sk.mat, sk.z)
+        obj, bound, status = milp.bound(60.0)
+        params = tuple((w, sp.placements[w][k]) for w, k in sk.z.items())
+        s1 = price(cs, lower(cs, mesh, replace(sk.program, params=params)), sp.m, sp.tab, sp.blocks).makespan * US
+        assert (obj if status == 2 else bound) <= s1 * (1 + 1e-9), (sk.sel, obj, bound, s1)
+
+
+def test_static_spmd_objective_is_additive(flat):
+    """the static SPMD baseline's objective (default and free G') equals the additive sum recomputed from the
+    SpatialSpace: per MacroOp its option's largest per-device compute, per needed transfer its pair's largest busy
+    (engine, device), at the smaller of CE / NCCL"""
+    view = MacroView(flat)
+    base = static_spmd(view, log=lambda *_: None)
+    for name, rec in base.items():
+        comp, comm = additive_value(view, rec["sel"], rec["mat"], rec["z"])
+        assert comp + comm == pytest.approx(rec["objective"], rel=1e-9, abs=1e-6), name
+        assert not any(d.zigzag for f in rec["macro_program"].families for d in f.digits)
+    dflt = set(computed(flat.case, flat.case.choice))
+    assert {f.op for f in base["default"]["program"].families} == dflt
