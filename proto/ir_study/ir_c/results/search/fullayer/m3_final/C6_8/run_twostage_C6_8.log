@@ -1,0 +1,84 @@
+date: 2026-12-10T10:01:20+00:00
+host: yuke-team
+dir: /home/kaijian/aksolve/ir-c-search/m3_final_src_f0ca5d0
+python: Python 3.11.14
+gurobipy: (13, 0, 3)
+code: clean snapshot of committed HEAD f0ca5d03ea3fbaaaa7bc5409b7ddceef996f770b (git archive f0ca5d0, tar sha256 8048c7adf0c4895ec19279086204c97488746b4abd0ea99d99f8aab21c5a52d6); no uncommitted edits
+sha256:
+704de98638d4d6a4ae6f1dc7e0f6edbfbbb67830baac9e402b73bc4f9325b831  proto/ir_study/ir_c/coarsen.py
+02cd260eb20e4210c828f87c02439131326373453403b615c4e481655e260d06  proto/ir_study/ir_c/count.py
+d8b63b7df50028f793e3fb2b63e4a5d226213c2d790708ca759f04f982132648  proto/ir_study/ir_c/experts.py
+b5fd761171d1727d2c4a5677693958ffe40181ad05b3823965c46c9c54373dbd  proto/ir_study/ir_c/factored.py
+2a7150090364900d79f57d1c019b730d2c37070c2058109f3d378cc4c40cc92f  proto/ir_study/ir_c/ir.py
+64abcc1c0b778a8c2e4b1e5092c2bd73588f0c68281254cf25a6bd6213f80770  proto/ir_study/ir_c/lns.py
+8c61168455392ca56a24f728b90d329bbb69e29c6d9a6dd66423b3cf7fb60954  proto/ir_study/ir_c/lower.py
+4b81c04664f2f2c3424a1f443370ff697192bfe7b13d090c3a88df707603d914  proto/ir_study/ir_c/milp.py
+cb5032eebb8056e124e7f2e42ffeae9addddbbdc53d38d0adf87deecd0e3972c  proto/ir_study/ir_c/price.py
+dfeb4234c7f322971fdd4947c25a703c0cb12b8b8200bd8f2020f8c6a53c32a4  proto/ir_study/ir_c/programs.py
+42a28e4bc826af2de54ec7486d64d1aba712b176c6a31122fd56c91e1138bc24  proto/ir_study/ir_c/search.py
+8d4beb1fb93f32688c85cfdd71309e4b682c97313e75817ececd2e295f06e30d  proto/ir_study/ir_c/space.py
+d12d3a9642c11f6cc7a60b3bc50e2c72f7ad808e6afd39004c30f32c3e1d784a  proto/ir_study/ir_c/spatial_milp.py
+43945f1fa76d1c5dc243421f10b07195eecb72dd890c70568d2e73d3515edf56  proto/ir_study/ir_c/spatial.py
+5f595cbbc2620a89bf8d1ebae7a6c8febdb8a9f9922a197331f55d03d1c2ac2d  proto/ir_study/ir_c/test_egraph_v2.py
+7ead5f0fcb865ea35504ba6694d3c879680f9aebc56c955bf184869b3acc834b  proto/ir_study/ir_c/test_ir_c.py
+4f9665d712ae7d79f8d7d77d16044a68a8e5755e02fa3cddd3c3876e17a28c1d  proto/ir_study/ir_c/test_search.py
+70d8a80002eded0d712b67148606c6340a50b739b22ad8bc87c55df15b6a83e7  proto/ir_study/ir_c/test_twostage.py
+9ae728a7c39d5f1f216fb1cc5cc598530bce87ec3f32b5fa20ce84bfc0682145  proto/ir_study/ir_c/test_twostage_stage2.py
+c8472d7c349ec3943b431a220d42fdc2a9fa5d8bb4f0300fe6451d06aac82a77  proto/ir_study/ir_c/weights.py
+859c848e7a8b0231d18b1f7a62f9e0c60be8ac8c9976420be42ca494e95e7557  proto/ir_study/ir_c/results/search/twostage/m4_summary.py
+0fc689117b5d1bcd6f30ba28e66702c42f19066cb531c951d6b368902b692d55  proto/ir_study/ir_c/results/search/twostage/run_twostage.py
+bdd1429178a220c29444f720462c58077fa856847e4e09f51b8434eed1266221  proto/ir_study/common/cost.py
+33835ac4f26bc55de0bf9b14e705262c75f248c037530b9e5ab41c2076d2e8e3  autokernel/data/tables/h100/attention_decode.jsonl
+62fe7425d3a6d276c4c099c1c1812b49f26b682b7f897a4f5eb96d1f1b89d767  autokernel/data/tables/h100/copy.jsonl
+bde45539c96971fe021b62faa4c9ebd5a1bbfc2134ac7af38ba8925527ffd6d7  autokernel/data/tables/h100/leaf_measured.jsonl
+5dff2cc444d81d93a0c077fcb1dbb7662b4f686c80584ff8b17f6e0dfb29e95a  autokernel/data/tables/h100/leaf_tables.jsonl
+15922def18fb61e8218edfffaabeaedb60540d1499c8f9b78aa371dddf99f8d1  autokernel/data/tables/h100/peer_ce_2d.jsonl
+7e2aa042dcf8d72bb8a8aec6390d3a641b3a46bfddc93697a1698791b90596bd  autokernel/data/machines/h100x8.json
+env: PYTHONPATH=$PWD:$HOME/aksolve/pylib_dit:$HOME/aksolve/pylib_titan:$HOME/aksolve/pylib_tf PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 AK_MACHINE=h100x8 OMP_NUM_THREADS=1 CUDA_VISIBLE_DEVICES=
+command: timeout 3000 /home/kaijian/ak_solve_env/bin/python -P proto/ir_study/ir_c/results/search/twostage/run_twostage.py /home/kaijian/aksolve/ir-c-search/step3/final/fullayer/m3_final/C6_8 --case C6 --mesh 8 --budget 240 --procs 16 --seed 0
+----
+(a) C6 full 8: 47 MacroOps, 816 options, 20592 pairs, Blocks.fallback 0; 24.2 s
+Set parameter WLSAccessID
+Set parameter WLSSecret
+Set parameter LicenseID to value 2887054
+Academic license 2887054 - for non-commercial use only - registered to kw___@rice.edu
+Set parameter Threads to value 8
+static SPMD (default G'): additive 20342.4 us = compute 17196.7 + comm 3145.7 (gap 0); 0.1 s
+Set parameter Threads to value 8
+static SPMD (free G'): additive 20299.7 us = compute 17218.0 + comm 3081.6 (gap 0); 0.3 s
+Set parameter Threads to value 8
+Set parameter OutputFlag to value 1
+Set parameter LogToConsole to value 0
+lambda 0.0: pool solve 3.7 s, 7 pool solutions, 5 distinct contracting projections; best 16836.35872749422, bound 16835.1, gap 7.569497479550674e-05; MIP start: ['User MIP start produced solution with objective 18128.9 (0.08s)', 'Loaded user MIP start with objective 18128.9']
+lambda 0.25: pool solve 6.5 s, 4 pool solutions, 4 distinct contracting projections; best 18282.777979807663, bound 18281.7, gap 5.867554231105002e-05; MIP start: ['User MIP start produced solution with objective 18855.2 (0.08s)', 'User MIP start produced solution with objective 18855.2 (0.08s)', 'Loaded user MIP start with objective 18855.2']
+lambda 0.6: pool solve 5.6 s, 2 pool solutions, 2 distinct contracting projections; best 19689.80546576401, bound 19689.8, gap 0.0; MIP start: ['User MIP start produced solution with objective 19819 (0.08s)', 'User MIP start produced solution with objective 19819 (0.08s)', 'Loaded user MIP start with objective 19819']
+lambda 1.0: pool solve 5.3 s, 3 pool solutions, 3 distinct contracting projections; best 20912.08815992776, bound 20912.1, gap 0.0; MIP start: ['User MIP start produced solution with objective 20920.4 (0.08s)', 'User MIP start produced solution with objective 20920.4 (0.08s)', 'Loaded user MIP start with objective 20920.4']
+lambda 2.0: pool solve 3.8 s, 2 pool solutions, 2 distinct contracting projections; best 23050.64138677976, bound 23050.6, gap 0.0; MIP start: ['User MIP start produced solution with objective 23674.1 (0.08s)', 'User MIP start produced solution with objective 23674.1 (0.09s)', 'Loaded user MIP start with objective 23674.1']
+(b) seeds: 11 (Stage 1); 31.9 s
+(c) Stage 2: 7 rounds, stop budget, #1 17.0586 ms (3aca03cf91); 215.7 s
+
+## Two-stage search: C6 8 (full), budget 240 s, 16 processes, seed 0; seeds: Stage 1
+
+| row | S1 ms | vs #1 | compute | merge | NCCL | CE | wait comm | wait devices | signature | M0c strict ms |
+|---|---|---|---|---|---|---|---|---|---|---|
+| search #1 (no expert warm start) | 17.059 | 1.000x | 16.919 | 0.000 | 0.000 | 3.890 | 0.140 | 0.000 | 3aca03cf91 | - |
+| static SPMD (default G') | 19.950 | 1.170x | 16.955 | 0.204 | 0.000 | 3.048 | 2.431 | 0.360 | b2540f7d0d | - |
+| static SPMD (free G') | 19.886 | 1.166x | 16.963 | 0.204 | 0.000 | 2.984 | 2.360 | 0.360 | 3176393578 | - |
+| expert best: tpsp|sp (M0c strict #1) | 18.934 | 1.110x | 17.298 | 0.000 | 1.244 | 2.836 | 0.392 | 0.000 | a093872189 | 18.934 |
+
+expert coincidence (stated, not hidden): #1's macro program is an expert's: no; #1 signature 3aca03cf91 equals an M0c expert's at its M0c starts: no (101 experts priced, 40 distinct signatures); #1 own_signature d47833c709 equals an expert's: False; seeds whose macro program is an expert's: none; seeds whose own_signature is an expert's: 0
+evaluations (S1, the search's: neighbours + M4 descents): 4699; init {"seeds": 11, "illegal_family": 0, "priced": 11, "m4_evaluations": 162, "best_s1_ms": 19.805262516681754, "wall_s": 7.284797292901203}
+    round   1: best 17.9805 ms, evaluations 550 + M4 0, illegal 0 / 0, wall 22.3 s, elapsed 29.8 s; generated {'M3_Swap': 118, 'M5_Fence': 106, 'M3_Zigzag': 47, 'M6_BlockReshard': 145, 'M1_TimeRoute': 115, 'M3_Reanchor': 19}, entered the beam {'M5_Fence': 7, 'M1_TimeRoute': 5}
+    round   2: best 17.3730 ms, evaluations 600 + M4 117, illegal 0 / 0, wall 35.0 s, elapsed 64.7 s; generated {'M3_Reanchor': 8, 'M1_TimeRoute': 120, 'M6_BlockReshard': 179, 'M3_Zigzag': 39, 'M3_Swap': 175, 'M5_Fence': 74, 'M2_Propagate': 5}, entered the beam {'M1_TimeRoute': 6, 'M5_Fence': 3, 'M3_Reanchor': 1, 'M3_Swap': 1}
+    round   3: best 17.2817 ms, evaluations 600 + M4 0, illegal 0 / 0, wall 24.2 s, elapsed 88.9 s; generated {'M1_TimeRoute': 164, 'M3_Zigzag': 30, 'M6_BlockReshard': 155, 'M3_Swap': 142, 'M2_Propagate': 8, 'M5_Fence': 90, 'M3_Reanchor': 11}, entered the beam {'M1_TimeRoute': 9, 'M3_Reanchor': 1, 'M6_BlockReshard': 1}
+    round   4: best 17.2073 ms, evaluations 600 + M4 120, illegal 0 / 0, wall 30.9 s, elapsed 119.8 s; generated {'M3_Zigzag': 34, 'M3_Swap': 155, 'M3_Reanchor': 12, 'M5_Fence': 108, 'M6_BlockReshard': 159, 'M1_TimeRoute': 114, 'M2_Propagate': 18}, entered the beam {'M6_BlockReshard': 2, 'M1_TimeRoute': 7, 'M2_Propagate': 1, 'M3_Swap': 1}
+    round   5: best 17.1380 ms, evaluations 600 + M4 0, illegal 0 / 0, wall 28.0 s, elapsed 147.8 s; generated {'M5_Fence': 103, 'M3_Swap': 149, 'M6_BlockReshard': 162, 'M1_TimeRoute': 118, 'M2_Propagate': 18, 'M3_Reanchor': 15, 'M3_Zigzag': 35}, entered the beam {'M1_TimeRoute': 8, 'M2_Propagate': 1, 'M3_Reanchor': 1}
+    round   6: best 17.0586 ms, evaluations 600 + M4 120, illegal 0 / 0, wall 32.4 s, elapsed 180.2 s; generated {'M6_BlockReshard': 145, 'M5_Fence': 109, 'M2_Propagate': 19, 'M1_TimeRoute': 129, 'M3_Swap': 152, 'M3_Zigzag': 35, 'M3_Reanchor': 11}, entered the beam {'M1_TimeRoute': 7, 'M2_Propagate': 1, 'M6_BlockReshard': 1}
+    round   7: best 17.0586 ms, evaluations 600 + M4 0, illegal 0 / 0, wall 28.9 s, elapsed 209.1 s; generated {'M6_BlockReshard': 180, 'M5_Fence': 77, 'M1_TimeRoute': 126, 'M3_Swap': 154, 'M2_Propagate': 17, 'M3_Zigzag': 31, 'M3_Reanchor': 15}, entered the beam {'M2_Propagate': 1, 'M1_TimeRoute': 4, 'M3_Swap': 1, 'M6_BlockReshard': 1, 'M5_Fence': 1}
+lineage of #1 (operators from its seed): ['M5_Fence', 'M1_TimeRoute', 'M3_Swap', 'M1_TimeRoute', 'M1_TimeRoute']
+final {"m4_evaluations": 30, "wall_s": 4.446553430054337, "stop": "budget"}; Stage 2 elapsed 215.4 s (budget 240.0 s, predictive stop)
+T4 of #1: {"applicable": true, "ok": true, "max_error": 0.0, "violations": []}
+Blocks.fallback: SpatialSpace 0; asserted 0 in every S1 worker at full size (full)
+wall seconds per stage: {"a_build": 24.2, "b_stage1": 31.9, "c_stage2": 215.7, "d_report": 28.7}
+M4 plan records (unfused; files at full size only): [{"file": "C6_8_a_searched_1.json", "label": "a", "name": "searched_1", "fused_s1_ms": 17.058603378282243, "unfused_s1_ms": 18.727304736201084}, {"file": "C6_8_b_static_spmd_default.json", "label": "b", "name": "static_spmd_default", "fused_s1_ms": 19.95030358786696, "unfused_s1_ms": 20.894008667253267}, {"file": "C6_8_c_expert_best.json", "label": "c", "name": "expert_best", "fused_s1_ms": 18.93436480836163, "unfused_s1_ms": 20.184428742526396}]
+exit: 0

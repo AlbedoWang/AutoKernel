@@ -1,0 +1,13 @@
+date: 2026-12-10T10:06:49Z
+code of the runs: clean snapshot of committed HEAD f0ca5d03ea3fbaaaa7bc5409b7ddceef996f770b (git archive f0ca5d0 | tar; tar sha256 8048c7adf0c4895ec19279086204c97488746b4abd0ea99d99f8aab21c5a52d6) at pro6000:~/aksolve/ir-c-search/m3_final_src_f0ca5d0, run from there; the worktree's uncommitted edits (other agents: lns.py, run_twostage.py, m4 scripts) are not in it
+worktree HEAD now: f0ca5d03ea3fbaaaa7bc5409b7ddceef996f770b
+git status --short (worktree, not used by the runs):
+ M proto/ir_study/ir_c/lns.py
+ M proto/ir_study/ir_c/results/search/fullayer/m4_prep/box/run_m4.sh
+ M proto/ir_study/ir_c/results/search/twostage/run_twostage.py
+ M proto/ir_study/ir_c/test_twostage.py
+?? proto/ir_study/ir_c/results/search/fullayer/m3_final/
+?? proto/ir_study/ir_c/results/search/fullayer/m3f_summary.py
+?? proto/ir_study/ir_c/results/search/fullayer/m4_final/
+this task's local changes after the runs (not in the runs): proto/ir_study/ir_c/test_twostage.py (the Stage 2 tests merged in), proto/ir_study/ir_c/test_twostage_stage2.py (to delete after the merged file passes), fullayer/m3f_summary.py (reads the outputs)
+test run (tests/test_twostage_merged.log): pro6000:~/aksolve/ir-c-search/m3_final_testsrc = the f0ca5d0 snapshot + proto/ir_study/ir_c/test_twostage.py replaced by the merged file (code_test_merge.diff) + test_twostage_stage2.py removed; its header's 'no uncommitted edits' line is the snapshot's and does not cover the test file

@@ -1,0 +1,89 @@
+date: 2026-12-10T09:47:15+00:00
+host: yuke-team
+dir: /home/kaijian/aksolve/ir-c-search/m3_final_src_f0ca5d0
+python: Python 3.11.14
+gurobipy: (13, 0, 3)
+code: clean snapshot of committed HEAD f0ca5d03ea3fbaaaa7bc5409b7ddceef996f770b (git archive f0ca5d0, tar sha256 8048c7adf0c4895ec19279086204c97488746b4abd0ea99d99f8aab21c5a52d6); no uncommitted edits
+sha256:
+704de98638d4d6a4ae6f1dc7e0f6edbfbbb67830baac9e402b73bc4f9325b831  proto/ir_study/ir_c/coarsen.py
+02cd260eb20e4210c828f87c02439131326373453403b615c4e481655e260d06  proto/ir_study/ir_c/count.py
+d8b63b7df50028f793e3fb2b63e4a5d226213c2d790708ca759f04f982132648  proto/ir_study/ir_c/experts.py
+b5fd761171d1727d2c4a5677693958ffe40181ad05b3823965c46c9c54373dbd  proto/ir_study/ir_c/factored.py
+2a7150090364900d79f57d1c019b730d2c37070c2058109f3d378cc4c40cc92f  proto/ir_study/ir_c/ir.py
+64abcc1c0b778a8c2e4b1e5092c2bd73588f0c68281254cf25a6bd6213f80770  proto/ir_study/ir_c/lns.py
+8c61168455392ca56a24f728b90d329bbb69e29c6d9a6dd66423b3cf7fb60954  proto/ir_study/ir_c/lower.py
+4b81c04664f2f2c3424a1f443370ff697192bfe7b13d090c3a88df707603d914  proto/ir_study/ir_c/milp.py
+cb5032eebb8056e124e7f2e42ffeae9addddbbdc53d38d0adf87deecd0e3972c  proto/ir_study/ir_c/price.py
+dfeb4234c7f322971fdd4947c25a703c0cb12b8b8200bd8f2020f8c6a53c32a4  proto/ir_study/ir_c/programs.py
+42a28e4bc826af2de54ec7486d64d1aba712b176c6a31122fd56c91e1138bc24  proto/ir_study/ir_c/search.py
+8d4beb1fb93f32688c85cfdd71309e4b682c97313e75817ececd2e295f06e30d  proto/ir_study/ir_c/space.py
+d12d3a9642c11f6cc7a60b3bc50e2c72f7ad808e6afd39004c30f32c3e1d784a  proto/ir_study/ir_c/spatial_milp.py
+43945f1fa76d1c5dc243421f10b07195eecb72dd890c70568d2e73d3515edf56  proto/ir_study/ir_c/spatial.py
+5f595cbbc2620a89bf8d1ebae7a6c8febdb8a9f9922a197331f55d03d1c2ac2d  proto/ir_study/ir_c/test_egraph_v2.py
+7ead5f0fcb865ea35504ba6694d3c879680f9aebc56c955bf184869b3acc834b  proto/ir_study/ir_c/test_ir_c.py
+4f9665d712ae7d79f8d7d77d16044a68a8e5755e02fa3cddd3c3876e17a28c1d  proto/ir_study/ir_c/test_search.py
+70d8a80002eded0d712b67148606c6340a50b739b22ad8bc87c55df15b6a83e7  proto/ir_study/ir_c/test_twostage.py
+9ae728a7c39d5f1f216fb1cc5cc598530bce87ec3f32b5fa20ce84bfc0682145  proto/ir_study/ir_c/test_twostage_stage2.py
+c8472d7c349ec3943b431a220d42fdc2a9fa5d8bb4f0300fe6451d06aac82a77  proto/ir_study/ir_c/weights.py
+859c848e7a8b0231d18b1f7a62f9e0c60be8ac8c9976420be42ca494e95e7557  proto/ir_study/ir_c/results/search/twostage/m4_summary.py
+0fc689117b5d1bcd6f30ba28e66702c42f19066cb531c951d6b368902b692d55  proto/ir_study/ir_c/results/search/twostage/run_twostage.py
+bdd1429178a220c29444f720462c58077fa856847e4e09f51b8434eed1266221  proto/ir_study/common/cost.py
+33835ac4f26bc55de0bf9b14e705262c75f248c037530b9e5ab41c2076d2e8e3  autokernel/data/tables/h100/attention_decode.jsonl
+62fe7425d3a6d276c4c099c1c1812b49f26b682b7f897a4f5eb96d1f1b89d767  autokernel/data/tables/h100/copy.jsonl
+bde45539c96971fe021b62faa4c9ebd5a1bbfc2134ac7af38ba8925527ffd6d7  autokernel/data/tables/h100/leaf_measured.jsonl
+5dff2cc444d81d93a0c077fcb1dbb7662b4f686c80584ff8b17f6e0dfb29e95a  autokernel/data/tables/h100/leaf_tables.jsonl
+15922def18fb61e8218edfffaabeaedb60540d1499c8f9b78aa371dddf99f8d1  autokernel/data/tables/h100/peer_ce_2d.jsonl
+7e2aa042dcf8d72bb8a8aec6390d3a641b3a46bfddc93697a1698791b90596bd  autokernel/data/machines/h100x8.json
+env: PYTHONPATH=$PWD:$HOME/aksolve/pylib_dit:$HOME/aksolve/pylib_titan:$HOME/aksolve/pylib_tf PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 AK_MACHINE=h100x8 OMP_NUM_THREADS=1 CUDA_VISIBLE_DEVICES=
+command: timeout 3000 /home/kaijian/ak_solve_env/bin/python -P proto/ir_study/ir_c/results/search/twostage/run_twostage.py /home/kaijian/aksolve/ir-c-search/step3/final/fullayer/m3_final/C4_8 --case C4 --mesh 8 --budget 240 --procs 16 --seed 0
+----
+(a) C4 full 8: 24 MacroOps, 467 options, 12042 pairs, Blocks.fallback 0; 14.6 s
+Set parameter WLSAccessID
+Set parameter WLSSecret
+Set parameter LicenseID to value 2887054
+Academic license 2887054 - for non-commercial use only - registered to kw___@rice.edu
+Set parameter Threads to value 8
+static SPMD (default G'): additive 5980.6 us = compute 4464.1 + comm 1516.5 (gap 0); 0.1 s
+Set parameter Threads to value 8
+static SPMD (free G'): additive 5980.6 us = compute 4464.1 + comm 1516.5 (gap 0); 0.1 s
+Set parameter Threads to value 8
+Set parameter OutputFlag to value 1
+Set parameter LogToConsole to value 0
+lambda 0.0: pool solve 2.7 s, 9 pool solutions, 5 distinct contracting projections; best 4572.161415515422, bound 4571.7, gap 9.41861764561622e-05; MIP start: ['User MIP start produced solution with objective 4842.09 (0.03s)', 'Loaded user MIP start with objective 4842.09']
+lambda 0.25: pool solve 3.4 s, 3 pool solutions, 3 distinct contracting projections; best 5051.452893696927, bound 5051.5, gap 0.0; MIP start: ['User MIP start produced solution with objective 5216.61 (0.03s)', 'User MIP start produced solution with objective 5216.61 (0.03s)', 'Loaded user MIP start with objective 5216.61']
+lambda 0.6: pool solve 5.0 s, 6 pool solutions, 5 distinct contracting projections; best 5610.684987609461, bound 5610.7, gap 0.0; MIP start: ['User MIP start produced solution with objective 5713.69 (0.03s)', 'User MIP start produced solution with objective 5713.69 (0.03s)', 'Loaded user MIP start with objective 5713.69']
+lambda 1.0: pool solve 3.7 s, 4 pool solutions, 4 distinct contracting projections; best 6197.486994179405, bound 6197.5, gap 0.0; MIP start: ['User MIP start produced solution with objective 6281.78 (0.03s)', 'User MIP start produced solution with objective 6281.78 (0.03s)', 'Loaded user MIP start with objective 6281.78']
+lambda 2.0: pool solve 4.1 s, 3 pool solutions, 3 distinct contracting projections; best 7664.492010604066, bound 7664.5, gap 0.0; MIP start: ['User MIP start produced solution with objective 7702.01 (0.03s)', 'User MIP start produced solution with objective 7702.01 (0.03s)', 'Loaded user MIP start with objective 7702.01']
+(b) seeds: 13 (Stage 1); 22.7 s
+(c) Stage 2: 12 rounds, stop budget, #1 4.8420 ms (cdd19b20c4); 233.1 s
+
+## Two-stage search: C4 8 (full), budget 240 s, 16 processes, seed 0; seeds: Stage 1
+
+| row | S1 ms | vs #1 | compute | merge | NCCL | CE | wait comm | wait devices | signature | M0c strict ms |
+|---|---|---|---|---|---|---|---|---|---|---|
+| search #1 (no expert warm start) | 4.842 | 1.000x | 4.578 | 0.000 | 0.000 | 1.910 | 0.246 | 0.018 | cdd19b20c4 | - |
+| static SPMD (default G') | 6.001 | 1.239x | 4.452 | 0.059 | 0.000 | 1.337 | 1.489 | 0.000 | acf167388d | - |
+| static SPMD (free G') | 6.001 | 1.239x | 4.452 | 0.059 | 0.000 | 1.337 | 1.489 | 0.000 | acf167388d | - |
+| expert best: ulysses|sp (M0c strict #1) | 4.993 | 1.031x | 4.502 | 0.000 | 0.000 | 1.749 | 0.491 | 0.000 | 9863c39a24 | 4.993 |
+
+expert coincidence (stated, not hidden): #1's macro program is an expert's: no; #1 signature cdd19b20c4 equals an M0c expert's at its M0c starts: no (133 experts priced, 33 distinct signatures); #1 own_signature c6da70b68f equals an expert's: False; seeds whose macro program is an expert's: none; seeds whose own_signature is an expert's: 0
+evaluations (S1, the search's: neighbours + M4 descents): 7674; init {"seeds": 13, "illegal_family": 0, "priced": 13, "m4_evaluations": 104, "best_s1_ms": 6.000698480823516, "wall_s": 2.773293297039345}
+    round   1: best 5.1538 ms, evaluations 450 + M4 0, illegal 0 / 0, wall 12.0 s, elapsed 14.9 s; generated {'M3_Swap': 112, 'M5_Fence': 75, 'M3_Zigzag': 34, 'M1_TimeRoute': 89, 'M6_BlockReshard': 123, 'M3_Reanchor': 17}, entered the beam {'M5_Fence': 9, 'M1_TimeRoute': 3}
+    round   2: best 5.0080 ms, evaluations 600 + M4 96, illegal 0 / 0, wall 19.2 s, elapsed 34.1 s; generated {'M3_Swap': 170, 'M1_TimeRoute': 132, 'M3_Zigzag': 48, 'M5_Fence': 62, 'M6_BlockReshard': 165, 'M3_Reanchor': 22, 'M2_Propagate': 1}, entered the beam {'M1_TimeRoute': 7, 'M5_Fence': 1, 'M3_Swap': 1, 'M6_BlockReshard': 1, 'M3_Reanchor': 1}
+    round   3: best 4.9620 ms, evaluations 600 + M4 0, illegal 0 / 0, wall 21.1 s, elapsed 55.3 s; generated {'M1_TimeRoute': 125, 'M3_Swap': 143, 'M6_BlockReshard': 196, 'M3_Zigzag': 40, 'M5_Fence': 82, 'M2_Propagate': 9, 'M3_Reanchor': 5}, entered the beam {'M1_TimeRoute': 7, 'M6_BlockReshard': 3, 'M2_Propagate': 1}
+    round   4: best 4.9557 ms, evaluations 600 + M4 96, illegal 0 / 0, wall 18.9 s, elapsed 74.2 s; generated {'M3_Zigzag': 30, 'M5_Fence': 101, 'M1_TimeRoute': 137, 'M6_BlockReshard': 153, 'M2_Propagate': 21, 'M3_Swap': 156, 'M3_Reanchor': 2}, entered the beam {'M1_TimeRoute': 7, 'M3_Reanchor': 1, 'M2_Propagate': 1}
+    round   5: best 4.9226 ms, evaluations 600 + M4 0, illegal 0 / 0, wall 19.0 s, elapsed 93.2 s; generated {'M6_BlockReshard': 158, 'M2_Propagate': 24, 'M3_Zigzag': 21, 'M5_Fence': 91, 'M1_TimeRoute': 128, 'M3_Swap': 178}, entered the beam {'M1_TimeRoute': 6, 'M2_Propagate': 3}
+    round   6: best 4.9126 ms, evaluations 600 + M4 88, illegal 0 / 0, wall 19.7 s, elapsed 112.9 s; generated {'M1_TimeRoute': 125, 'M3_Zigzag': 22, 'M5_Fence': 90, 'M6_BlockReshard': 150, 'M2_Propagate': 24, 'M3_Swap': 188, 'M3_Reanchor': 1}, entered the beam {'M1_TimeRoute': 4, 'M3_Reanchor': 1, 'M3_Swap': 1, 'M6_BlockReshard': 1, 'M2_Propagate': 1}
+    round   7: best 4.8950 ms, evaluations 600 + M4 0, illegal 0 / 0, wall 18.1 s, elapsed 131.0 s; generated {'M6_BlockReshard': 180, 'M3_Swap': 169, 'M3_Zigzag': 24, 'M2_Propagate': 26, 'M5_Fence': 73, 'M1_TimeRoute': 124, 'M3_Reanchor': 4}, entered the beam {'M1_TimeRoute': 3, 'M6_BlockReshard': 1, 'M2_Propagate': 3}
+    round   8: best 4.8714 ms, evaluations 600 + M4 80, illegal 0 / 0, wall 20.2 s, elapsed 151.1 s; generated {'M6_BlockReshard': 181, 'M3_Swap': 163, 'M3_Zigzag': 18, 'M5_Fence': 80, 'M2_Propagate': 15, 'M1_TimeRoute': 143}, entered the beam {'M1_TimeRoute': 4, 'M6_BlockReshard': 1, 'M2_Propagate': 2}
+    round   9: best 4.8675 ms, evaluations 600 + M4 0, illegal 0 / 0, wall 19.3 s, elapsed 170.4 s; generated {'M3_Zigzag': 21, 'M6_BlockReshard': 184, 'M2_Propagate': 19, 'M3_Swap': 181, 'M1_TimeRoute': 125, 'M5_Fence': 65, 'M3_Reanchor': 5}, entered the beam {'M1_TimeRoute': 8, 'M2_Propagate': 1, 'M3_Reanchor': 1}
+    round  10: best 4.8420 ms, evaluations 600 + M4 88, illegal 0 / 0, wall 20.3 s, elapsed 190.7 s; generated {'M3_Swap': 170, 'M2_Propagate': 29, 'M1_TimeRoute': 124, 'M5_Fence': 89, 'M3_Zigzag': 26, 'M6_BlockReshard': 157, 'M3_Reanchor': 5}, entered the beam {'M3_Swap': 1, 'M6_BlockReshard': 1, 'M1_TimeRoute': 2, 'M3_Reanchor': 1, 'M2_Propagate': 1}
+    round  11: best 4.8420 ms, evaluations 600 + M4 0, illegal 0 / 0, wall 19.7 s, elapsed 210.4 s; generated {'M5_Fence': 67, 'M3_Swap': 154, 'M6_BlockReshard': 186, 'M3_Reanchor': 3, 'M1_TimeRoute': 148, 'M2_Propagate': 25, 'M3_Zigzag': 17}, entered the beam {'M3_Reanchor': 1, 'M1_TimeRoute': 3, 'M2_Propagate': 1}
+    round  12: best 4.8420 ms, evaluations 600 + M4 72, illegal 0 / 0, wall 20.8 s, elapsed 231.3 s; generated {'M6_BlockReshard': 193, 'M3_Swap': 170, 'M1_TimeRoute': 139, 'M5_Fence': 61, 'M3_Zigzag': 17, 'M2_Propagate': 17, 'M3_Reanchor': 3}, entered the beam {'M3_Swap': 1, 'M2_Propagate': 3, 'M1_TimeRoute': 1}
+lineage of #1 (operators from its seed): ['M5_Fence', 'M1_TimeRoute', 'M6_BlockReshard', 'M1_TimeRoute', 'M1_TimeRoute', 'M1_TimeRoute', 'M1_TimeRoute', 'M1_TimeRoute', 'M3_Swap']
+final {"m4_evaluations": 0, "wall_s": 0.0021823779679834843, "stop": "budget"}; Stage 2 elapsed 232.8 s (budget 240.0 s, predictive stop)
+T4 of #1: {"applicable": true, "ok": true, "max_error": 6.011180568712937e-17, "violations": []}
+Blocks.fallback: SpatialSpace 0; asserted 0 in every S1 worker at full size (full)
+wall seconds per stage: {"a_build": 14.6, "b_stage1": 22.7, "c_stage2": 233.1, "d_report": 20.6}
+M4 plan records (unfused; files at full size only): [{"file": "C4_8_a_searched_1.json", "label": "a", "name": "searched_1", "fused_s1_ms": 4.842007851004608, "unfused_s1_ms": 5.315834855181908}, {"file": "C4_8_b_static_spmd_default.json", "label": "b", "name": "static_spmd_default", "fused_s1_ms": 6.000698480823516, "unfused_s1_ms": 6.418916718097104}, {"file": "C4_8_c_expert_best.json", "label": "c", "name": "expert_best", "fused_s1_ms": 4.992879656144916, "unfused_s1_ms": 5.379182172208977}]
+exit: 0
