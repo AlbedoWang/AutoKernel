@@ -1,0 +1,21 @@
+critical device 3 (4 iterations, cut at first graph node): wall 18.169 ms = attention 7.003 + GEMM/relayout 8.146 + elementwise/fused 0.627 + unclassified 0.000 + comm/sync 2.233 + idle 0.146
+  attention | 6.9967 ms/iteration | void cutlass::device_kernel<flash::enable_sm90<flash::FlashAttnFwdSm90<flash::CollectiveMainloopFwdSm90<(int)2, cute::tuple<cute::C<(int)1>, cute::C<(int)1>, cu
+  attention | 0.0032 ms/iteration | void flash::prepare_varlen_num_blocks_kernel<(int)1, (bool)1>(int, int, int, const int *, const int *, const int *, const int *, const int *, const int *, int, 
+  comm_sync | 3.4043 ms/iteration | memcpy peer-to-peer
+  comm_sync | 1.6848 ms/iteration | ncclDevKernel_AllGather_RING_LL(ncclDevKernelArgsStorage<(unsigned long)4096>)
+  comm_sync | 0.4531 ms/iteration | c10d::symmetric_memory::multimem_barrier_kernel(unsigned int *, unsigned int *, int, int, int, unsigned long)
+  comm_sync | 0.3464 ms/iteration | reduce_partials_first_dim_kernel
+  comm_sync | 0.0622 ms/iteration | memset
+  comm_sync | 0.0058 ms/iteration | at::cuda::<unnamed>::spin_kernel(long)
+  elementwise | 0.2252 ms/iteration | void at::native::<unnamed>::vectorized_layer_norm_kernel<c10::BFloat16, float, (bool)1>(int, T2, const T1 *, const T1 *, const T1 *, T2 *, T2 *, T1 *)
+  elementwise | 0.1459 ms/iteration | triton_poi_fused_mul_silu_unbind_0
+  elementwise | 0.1082 ms/iteration | void at::native::vectorized_elementwise_kernel<(int)8, at::native::CUDAFunctor_add<c10::BFloat16>, std::array<char *, (unsigned long)3>, (bool)0>(int, T2, T3)
+  elementwise | 0.0923 ms/iteration | triton_poi_fused___lshift____to_copy_add_bitwise_and_bitwise_or_cat_index_mul_select_split_with_sizes_sub_view_2
+  elementwise | 0.0464 ms/iteration | triton_poi_fused___lshift____to_copy_add_bitwise_and_bitwise_or_index_mul_select_split_with_sizes_sub_view_1
+  elementwise | 0.0075 ms/iteration | triton_poi_fused___lshift____to_copy_add_bitwise_and_bitwise_or_index_mul_select_sub_unsqueeze_view_0
+  gemm_relayout | 4.4477 ms/iteration | nvjet_sm90_tst_192x192_64x4_2x1_v_bz_coopB_TNN
+  gemm_relayout | 3.0995 ms/iteration | nvjet_sm90_tst_256x128_64x4_1x2_h_bz_coopA_TNT
+  gemm_relayout | 0.3565 ms/iteration | nvjet_sm90_tst_192x192_64x4_1x2_h_bz_coopB_TNN
+  gemm_relayout | 0.2302 ms/iteration | memcpy local
+  gemm_relayout | 0.1277 ms/iteration | void at::native::elementwise_kernel<(int)128, (int)4, void at::native::gpu_kernel_impl_nocast<at::native::direct_copy_kernel_cuda(at::TensorIteratorBase &)::[la
+  gemm_relayout | 0.1123 ms/iteration | triton_poi_fused_cat_expand_split_with_sizes_unsqueeze_0

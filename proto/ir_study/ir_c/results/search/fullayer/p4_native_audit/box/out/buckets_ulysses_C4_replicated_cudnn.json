@@ -1,0 +1,216 @@
+{
+ "critical_device": 2,
+ "devices": {
+  "0": {
+   "iterations": 4,
+   "cut": "first graph node",
+   "median": {
+    "attention": 1.8282109999999998,
+    "gemm_relayout": 2.376782,
+    "elementwise": 0.237151,
+    "unclassified": 0.0,
+    "comm_sync": 0.217599,
+    "idle": 0.031744,
+    "wall": 4.6959029999999995,
+    "busy_attention": 1.8282109999999998,
+    "busy_gemm_relayout": 2.376782,
+    "busy_elementwise": 0.237503,
+    "busy_unclassified": 0.0,
+    "busy_comm_sync": 0.40870199999999995
+   }
+  },
+  "1": {
+   "iterations": 4,
+   "cut": "first graph node",
+   "median": {
+    "attention": 1.827675,
+    "gemm_relayout": 2.3742669999999997,
+    "elementwise": 0.241663,
+    "unclassified": 0.0,
+    "comm_sync": 0.21606299999999998,
+    "idle": 0.033055999999999995,
+    "wall": 4.689490999999999,
+    "busy_attention": 1.827675,
+    "busy_gemm_relayout": 2.3742669999999997,
+    "busy_elementwise": 0.242143,
+    "busy_unclassified": 0.0,
+    "busy_comm_sync": 0.40665399999999996
+   }
+  },
+  "2": {
+   "iterations": 4,
+   "cut": "first graph node",
+   "median": {
+    "attention": 1.8491119999999999,
+    "gemm_relayout": 2.397014,
+    "elementwise": 0.23679899999999998,
+    "unclassified": 0.0,
+    "comm_sync": 0.181311,
+    "idle": 0.032352,
+    "wall": 4.69838,
+    "busy_attention": 1.8491119999999999,
+    "busy_gemm_relayout": 2.397014,
+    "busy_elementwise": 0.237311,
+    "busy_unclassified": 0.0,
+    "busy_comm_sync": 0.355966
+   }
+  },
+  "3": {
+   "iterations": 4,
+   "cut": "first graph node",
+   "median": {
+    "attention": 1.843159,
+    "gemm_relayout": 2.3864829999999997,
+    "elementwise": 0.24159899999999998,
+    "unclassified": 0.0,
+    "comm_sync": 0.187838,
+    "idle": 0.032992,
+    "wall": 4.695815,
+    "busy_attention": 1.843159,
+    "busy_gemm_relayout": 2.3864829999999997,
+    "busy_elementwise": 0.241951,
+    "busy_unclassified": 0.0,
+    "busy_comm_sync": 0.367485
+   }
+  },
+  "4": {
+   "iterations": 4,
+   "cut": "first graph node",
+   "median": {
+    "attention": 1.8363999999999998,
+    "gemm_relayout": 2.3753409999999997,
+    "elementwise": 0.24220699999999998,
+    "unclassified": 0.0,
+    "comm_sync": 0.208318,
+    "idle": 0.031904,
+    "wall": 4.68985,
+    "busy_attention": 1.8363999999999998,
+    "busy_gemm_relayout": 2.3753409999999997,
+    "busy_elementwise": 0.242527,
+    "busy_unclassified": 0.0,
+    "busy_comm_sync": 0.384381
+   }
+  },
+  "5": {
+   "iterations": 4,
+   "cut": "first graph node",
+   "median": {
+    "attention": 1.8368879999999999,
+    "gemm_relayout": 2.3797349999999997,
+    "elementwise": 0.241117,
+    "unclassified": 0.0,
+    "comm_sync": 0.19266999999999998,
+    "idle": 0.0344,
+    "wall": 4.691723,
+    "busy_attention": 1.8368879999999999,
+    "busy_gemm_relayout": 2.3797349999999997,
+    "busy_elementwise": 0.241502,
+    "busy_unclassified": 0.0,
+    "busy_comm_sync": 0.37202999999999997
+   }
+  },
+  "6": {
+   "iterations": 4,
+   "cut": "first graph node",
+   "median": {
+    "attention": 1.810093,
+    "gemm_relayout": 2.3516969999999997,
+    "elementwise": 0.235171,
+    "unclassified": 0.0,
+    "comm_sync": 0.27078599999999997,
+    "idle": 0.03232,
+    "wall": 4.693026,
+    "busy_attention": 1.810093,
+    "busy_gemm_relayout": 2.3516969999999997,
+    "busy_elementwise": 0.23574699999999998,
+    "busy_unclassified": 0.0,
+    "busy_comm_sync": 0.456739
+   }
+  },
+  "7": {
+   "iterations": 4,
+   "cut": "first graph node",
+   "median": {
+    "attention": 1.821168,
+    "gemm_relayout": 2.374508,
+    "elementwise": 0.242335,
+    "unclassified": 0.0,
+    "comm_sync": 0.213438,
+    "idle": 0.035264,
+    "wall": 4.6926939999999995,
+    "busy_attention": 1.821168,
+    "busy_gemm_relayout": 2.374508,
+    "busy_elementwise": 0.242783,
+    "busy_unclassified": 0.0,
+    "busy_comm_sync": 0.40559599999999996
+   }
+  }
+ },
+ "critical_kernels_ms_per_iteration": [
+  [
+   "attention",
+   "cudnn_generated_fort_native_sdpa_sm90_flash_fprop_wgmma_f16_knob_1_64x128x128_4x1x1_cga1x1x1_kernel0_0",
+   1.846288
+  ],
+  [
+   "comm_sync",
+   "ncclDevKernel_SendRecv(ncclDevKernelArgsStorage<(unsigned long)4096>)",
+   0.6612450000000001
+  ],
+  [
+   "comm_sync",
+   "memset",
+   0.005775999999999998
+  ],
+  [
+   "elementwise",
+   "triton_poi_fused__unsafe_view_mul_silu_6",
+   0.11074299999999998
+  ],
+  [
+   "elementwise",
+   "triton_poi_fused__unsafe_view_add_7",
+   0.04083175
+  ],
+  [
+   "elementwise",
+   "triton_red_fused__to_copy__unsafe_view_add_mean_mul_pow_rsqrt_5",
+   0.031864
+  ],
+  [
+   "elementwise",
+   "triton_red_fused__to_copy_add_mean_mul_pow_rsqrt_0",
+   0.02410375
+  ],
+  [
+   "elementwise",
+   "triton_poi_fused__unsafe_view_add_all_to_all_single_cat_clone_mul_neg_permute_slice_transpose_unsqueeze_view_1",
+   0.021975749999999995
+  ],
+  [
+   "elementwise",
+   "triton_poi_fused__unsafe_view_add_all_to_all_single_cat_clone_mul_neg_permute_slice_transpose_unsqueeze_view_2",
+   0.0076159999999999995
+  ],
+  [
+   "gemm_relayout",
+   "nvjet_sm90_tst_320x128_64x3_1x2_h_bz_coopB_TNT",
+   1.254659
+  ],
+  [
+   "gemm_relayout",
+   "nvjet_sm90_tst_256x128_64x4_1x2_h_bz_coopA_TNT",
+   1.1082117499999997
+  ],
+  [
+   "gemm_relayout",
+   "triton_poi_fused_clone_permute_4",
+   0.020536
+  ],
+  [
+   "gemm_relayout",
+   "triton_poi_fused__unsafe_view_all_to_all_single_clone_permute_view_3",
+   0.011744000000000001
+  ]
+ ]
+}

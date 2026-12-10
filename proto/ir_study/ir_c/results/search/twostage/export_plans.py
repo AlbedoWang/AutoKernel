@@ -35,6 +35,7 @@ SOURCES = {("C4", "2x4", "search_1"): ("m3_final", "search_1"),
            ("C4", "2x4", "static_spmd_default"): ("m3_final", "static_default"),
            ("C6", "2x4", "search_1"): ("m3_final", "search_1"),
            ("C6", "2x4", "tpsp_sp"): ("m3_final", "expert_best"),
+           ("C6", "2x4", "ulysses_sp"): ("m0c", "ulysses|sp", {}),
            ("C6", "2x4", "cm_asynctp"): ("m0c", "cm_asynctp", {}),
            ("C6", "2x4", "static_spmd_default"): ("m3_final", "static_default")}
 

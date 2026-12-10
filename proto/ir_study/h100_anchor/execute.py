@@ -45,9 +45,12 @@ a plan JSON without them (written before the full-layer gate) stops the run.  Th
 (CLAUDE.md, Hard Scope Gate): run only with --legacy-sublayer-override.
 A plan JSON pair of one program (plans.py records with one `name`, `fused` false / true, e.g. twostage/export_plans.py)
 in one run: the second's row has the relative difference of the two plans' outputs (graph replay; rank 0).
+--rotary EXPORT.pt: the rotary inputs cos / sin from a native_baselines/export.py file (the upstream module's tables
+for positions 0..S-1) instead of their seeded values (standard normal, as every input), so that this run's reference
+and inputs are the native baselines' (P3 / P4); weights and X0 stay the seeded values.
 usage: torchrun --nproc_per_node=8 -m proto.ir_study.h100_anchor.execute OUT.jsonl PLAN.json [...] [--replays N]
-       [--trials T] [--profile] [--no-check] [--legacy-sublayer-override]   (unset LD_LIBRARY_PATH; AK_MACHINE=h100x8;
-       PYTHONHASHSEED=0)"""
+       [--trials T] [--profile] [--no-check] [--rotary EXPORT.pt] [--legacy-sublayer-override]   (unset
+       LD_LIBRARY_PATH; AK_MACHINE=h100x8; PYTHONHASHSEED=0)"""
 from __future__ import annotations
 
 import argparse
@@ -1154,6 +1157,7 @@ def main():
     ap.add_argument("--trials", type=int, default=7)
     ap.add_argument("--profile", action="store_true", help="5 replays inside cudaProfilerStart / Stop (nsys), no timing")
     ap.add_argument("--no-check", action="store_true")
+    ap.add_argument("--rotary", help="native_baselines/export.py file whose cos / sin replace the seeded ones")
     ap.add_argument("--legacy-sublayer-override", action="store_true",
                     help="allow plans of the frozen sub-layers C2 / C5 (CLAUDE.md, Hard Scope Gate)")
     args = ap.parse_args()
@@ -1193,6 +1197,13 @@ def main():
     if rank == 0:
         print(f"{len(exs)} plans: replay + layout {time.time() - t0:.1f} s; arena {size / 2**30:.2f} GiB", flush=True)
     values = harness.seeded_values(cs.traced, seed=0)
+    if args.rotary:
+        tables = torch.load(args.rotary, mmap=True, weights_only=True)
+        for t in ("cos", "sin"):
+            if tables["case"] != case_name or tuple(tables[t].shape) != tuple(values[t].shape):
+                raise SystemExit(f"{args.rotary}: case {tables['case']}, {t} {tuple(tables[t].shape)}; this run needs "
+                                 f"{case_name}, {tuple(values[t].shape)}")
+            values[t] = tables[t]
     ref = None
     if rank == 0 and not args.no_check:
         t0 = time.time()
@@ -1205,6 +1216,8 @@ def main():
         torch.cuda.empty_cache()
         print(f"reference {time.time() - t0:.1f} s; bf16 reference vs fp32 reference: {rel_error(ref16, ref):.3e}",
               flush=True)
+        if args.rotary:
+            print(f"fp32 reference vs {args.rotary}'s: {rel_error(ref, tables['ref']):.3e}", flush=True)
     dist.barrier()
     assembled = {}                          # rank 0: (name, fused) -> the plan's output (the last check)
     for (path, plan, s1, rec), ex in zip(loaded, exs):
@@ -1223,7 +1236,7 @@ def main():
         row = dict(label=rec["label"], name=rec["name"], plan=os.path.basename(path), fused=bool(rec.get("fused")),
                    s1_ms=s1["makespan"] * 1e3, arena_GiB=size / 2**30,
                    arena_plan_GiB=max(ex.L.size.values()) / 2**30, flag_words=ex.nflags, nodes_here=len(ex.order),
-                   build_s=time.time() - t0, fused_compile_per_rank=compiled)
+                   build_s=time.time() - t0, fused_compile_per_rank=compiled, rotary=args.rotary)
         ex.stats.clear()
         ex.ce_log.clear()
         ex.iteration()

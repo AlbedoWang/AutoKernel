@@ -1,0 +1,4 @@
+C4 S=1024: traced + seeded in 23.2 s
+reference 2.7 s; bf16 reference vs fp32 reference: 8.080e-03
+self-check: upstream layer fp32 (1 GPU) vs fp32 reference: 1.900e-03
+saved /home/ubuntu/p3_data/C4_1024.pt

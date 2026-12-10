@@ -1,0 +1,241 @@
+{
+ "critical_device": 3,
+ "devices": {
+  "0": {
+   "iterations": 4,
+   "cut": "first graph node",
+   "median": {
+    "attention": 0.023104,
+    "gemm_relayout": 0.30482699999999996,
+    "elementwise": 0.026528,
+    "unclassified": 0.0,
+    "comm_sync": 0.311104,
+    "idle": 0.216193,
+    "wall": 0.890393,
+    "busy_attention": 0.023104,
+    "busy_gemm_relayout": 0.30482699999999996,
+    "busy_elementwise": 0.026528,
+    "busy_unclassified": 0.0,
+    "busy_comm_sync": 0.42563
+   }
+  },
+  "1": {
+   "iterations": 4,
+   "cut": "first graph node",
+   "median": {
+    "attention": 0.023072,
+    "gemm_relayout": 0.30421699999999996,
+    "elementwise": 0.026751999999999998,
+    "unclassified": 0.0,
+    "comm_sync": 0.306783,
+    "idle": 0.219297,
+    "wall": 0.890237,
+    "busy_attention": 0.023072,
+    "busy_gemm_relayout": 0.30421699999999996,
+    "busy_elementwise": 0.026751999999999998,
+    "busy_unclassified": 0.0,
+    "busy_comm_sync": 0.428351
+   }
+  },
+  "2": {
+   "iterations": 4,
+   "cut": "first graph node",
+   "median": {
+    "attention": 0.023039999999999998,
+    "gemm_relayout": 0.303678,
+    "elementwise": 0.026303999999999998,
+    "unclassified": 0.0,
+    "comm_sync": 0.305631,
+    "idle": 0.23158499999999999,
+    "wall": 0.890268,
+    "busy_attention": 0.023039999999999998,
+    "busy_gemm_relayout": 0.303678,
+    "busy_elementwise": 0.026303999999999998,
+    "busy_unclassified": 0.0,
+    "busy_comm_sync": 0.419774
+   }
+  },
+  "3": {
+   "iterations": 4,
+   "cut": "first graph node",
+   "median": {
+    "attention": 0.023104,
+    "gemm_relayout": 0.30572499999999997,
+    "elementwise": 0.025599999999999998,
+    "unclassified": 0.0,
+    "comm_sync": 0.317697,
+    "idle": 0.22829,
+    "wall": 0.8914829999999999,
+    "busy_attention": 0.023104,
+    "busy_gemm_relayout": 0.30572499999999997,
+    "busy_elementwise": 0.025599999999999998,
+    "busy_unclassified": 0.0,
+    "busy_comm_sync": 0.442303
+   }
+  },
+  "4": {
+   "iterations": 4,
+   "cut": "first graph node",
+   "median": {
+    "attention": 0.022976,
+    "gemm_relayout": 0.30533499999999997,
+    "elementwise": 0.026047999999999998,
+    "unclassified": 0.0,
+    "comm_sync": 0.303614,
+    "idle": 0.233792,
+    "wall": 0.890297,
+    "busy_attention": 0.022976,
+    "busy_gemm_relayout": 0.30533499999999997,
+    "busy_elementwise": 0.026047999999999998,
+    "busy_unclassified": 0.0,
+    "busy_comm_sync": 0.426235
+   }
+  },
+  "5": {
+   "iterations": 4,
+   "cut": "first graph node",
+   "median": {
+    "attention": 0.022976,
+    "gemm_relayout": 0.30399499999999996,
+    "elementwise": 0.025887999999999998,
+    "unclassified": 0.0,
+    "comm_sync": 0.31168,
+    "idle": 0.21859099999999998,
+    "wall": 0.891099,
+    "busy_attention": 0.022976,
+    "busy_gemm_relayout": 0.30399499999999996,
+    "busy_elementwise": 0.025887999999999998,
+    "busy_unclassified": 0.0,
+    "busy_comm_sync": 0.41970999999999997
+   }
+  },
+  "6": {
+   "iterations": 4,
+   "cut": "first graph node",
+   "median": {
+    "attention": 0.023072,
+    "gemm_relayout": 0.304129,
+    "elementwise": 0.025856,
+    "unclassified": 0.0,
+    "comm_sync": 0.317189,
+    "idle": 0.22211299999999998,
+    "wall": 0.889926,
+    "busy_attention": 0.023072,
+    "busy_gemm_relayout": 0.304129,
+    "busy_elementwise": 0.025856,
+    "busy_unclassified": 0.0,
+    "busy_comm_sync": 0.448547
+   }
+  },
+  "7": {
+   "iterations": 4,
+   "cut": "first graph node",
+   "median": {
+    "attention": 0.022976,
+    "gemm_relayout": 0.305465,
+    "elementwise": 0.026303999999999998,
+    "unclassified": 0.0,
+    "comm_sync": 0.306206,
+    "idle": 0.231489,
+    "wall": 0.889911,
+    "busy_attention": 0.022976,
+    "busy_gemm_relayout": 0.305465,
+    "busy_elementwise": 0.026303999999999998,
+    "busy_unclassified": 0.0,
+    "busy_comm_sync": 0.423386
+   }
+  }
+ },
+ "critical_kernels_ms_per_iteration": [
+  [
+   "attention",
+   "cudnn_generated_fort_native_sdpa_sm90_flash_fprop_wgmma_f16_knob_1_64x128x128_4x1x1_cga1x1x1_kernel0_0",
+   0.020311749999999996
+  ],
+  [
+   "attention",
+   "cudnn::fusion::qkv_tma_setup(unsigned int, unsigned int, unsigned int, unsigned int, unsigned int, unsigned int, void *, void *, void *, void *, void *, void *, void *, void *, void *, long, long, long, long, bool, bool, bool, bool, unsigned int, unsigned int, unsigned int, unsigned int, unsigned int, unsigned int, unsigned int, unsigned int, unsigned int, unsigned int, unsigned int, unsigned int, unsigned int, unsigned int, unsigned int, unsigned int, void *, void *, void *, void *, void *, void *, void *, void *, void *, void *, void *, void *, void *, void *, void *, void *, void *, void *, void *, unsigned int, unsigned int, unsigned int, bool, bool, bool, bool, bool, bool, bool, unsigned int, void *, void *, void *, void *, bool, void *)",
+   0.002728
+  ],
+  [
+   "comm_sync",
+   "c10d::symmetric_memory::multimem_barrier_kernel(unsigned int *, unsigned int *, int, int, int, unsigned long)",
+   0.27527024999999994
+  ],
+  [
+   "comm_sync",
+   "memcpy peer-to-peer",
+   0.18452725
+  ],
+  [
+   "comm_sync",
+   "reduce_partials_first_dim_kernel",
+   0.007968
+  ],
+  [
+   "comm_sync",
+   "memset",
+   0.002592
+  ],
+  [
+   "comm_sync",
+   "at::cuda::<unnamed>::spin_kernel(long)",
+   0.00236
+  ],
+  [
+   "elementwise",
+   "void at::native::<unnamed>::vectorized_layer_norm_kernel<c10::BFloat16, float, (bool)1>(int, T2, const T1 *, const T1 *, const T1 *, T2 *, T2 *, T1 *)",
+   0.013312
+  ],
+  [
+   "elementwise",
+   "void at::native::vectorized_elementwise_kernel<(int)8, at::native::CUDAFunctor_add<c10::BFloat16>, std::array<char *, (unsigned long)3>, (bool)0>(int, T2, T3)",
+   0.004464
+  ],
+  [
+   "elementwise",
+   "triton_poi_fused_mul_silu_unbind_0",
+   0.0037999999999999996
+  ],
+  [
+   "elementwise",
+   "triton_poi_fused___lshift____to_copy_add_bitwise_and_bitwise_or_index_mul_select_sub_view_0",
+   0.002136
+  ],
+  [
+   "elementwise",
+   "triton_poi_fused___lshift____to_copy_add_bitwise_and_bitwise_or_index_mul_select_sub_view_1",
+   0.001968
+  ],
+  [
+   "gemm_relayout",
+   "nvjet_sm90_tst_64x64_64x13_2x1_v_bz_TNT",
+   0.10151950000000001
+  ],
+  [
+   "gemm_relayout",
+   "nvjet_sm90_tst_64x64_64x13_4x2_h_bz_TNT",
+   0.08627925
+  ],
+  [
+   "gemm_relayout",
+   "memcpy local",
+   0.05155974999999998
+  ],
+  [
+   "gemm_relayout",
+   "nvjet_sm90_tst_64x32_64x16_2x4_h_bz_splitK_TNT",
+   0.04780500000000001
+  ],
+  [
+   "gemm_relayout",
+   "void cublasLt::splitKreduce_kernel<(int)32, (int)16, int, float, __nv_bfloat16, float, __nv_bfloat16, (bool)0, float, __nv_bfloat16, __nv_bfloat16, (bool)1, (bool)0, (bool)0, (bool)0>(cublasLt::cublasSplitKParams<T6>, const T4 *, const T10 *, T9 *, T5 *, const T6 *, const T6 *, const T11 *, const T4 *, T11 *, void *, long, T6 *, int *, T6 *, T6 *, const T6 *, const T6 *, const T6 *, const T6 *, const T6 *)",
+   0.018239999999999996
+  ],
+  [
+   "gemm_relayout",
+   "void at::native::elementwise_kernel<(int)128, (int)4, void at::native::gpu_kernel_impl_nocast<at::native::direct_copy_kernel_cuda(at::TensorIteratorBase &)::[lambda() (instance 3)]::operator ()() const::[lambda() (instance 12)]::operator ()() const::[lambda(c10::BFloat16) (instance 1)]>(at::TensorIteratorBase &, const T1 &)::[lambda(int) (instance 1)]>(int, T3)",
+   0.013512
+  ]
+ ]
+}

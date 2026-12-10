@@ -1,0 +1,14 @@
+critical device 2 (4 iterations, cut at first graph node): wall 4.698 ms = attention 1.849 + GEMM/relayout 2.397 + elementwise/fused 0.237 + unclassified 0.000 + comm/sync 0.181 + idle 0.032
+  attention | 1.8463 ms/iteration | cudnn_generated_fort_native_sdpa_sm90_flash_fprop_wgmma_f16_knob_1_64x128x128_4x1x1_cga1x1x1_kernel0_0
+  comm_sync | 0.6612 ms/iteration | ncclDevKernel_SendRecv(ncclDevKernelArgsStorage<(unsigned long)4096>)
+  comm_sync | 0.0058 ms/iteration | memset
+  elementwise | 0.1107 ms/iteration | triton_poi_fused__unsafe_view_mul_silu_6
+  elementwise | 0.0408 ms/iteration | triton_poi_fused__unsafe_view_add_7
+  elementwise | 0.0319 ms/iteration | triton_red_fused__to_copy__unsafe_view_add_mean_mul_pow_rsqrt_5
+  elementwise | 0.0241 ms/iteration | triton_red_fused__to_copy_add_mean_mul_pow_rsqrt_0
+  elementwise | 0.0220 ms/iteration | triton_poi_fused__unsafe_view_add_all_to_all_single_cat_clone_mul_neg_permute_slice_transpose_unsqueeze_view_1
+  elementwise | 0.0076 ms/iteration | triton_poi_fused__unsafe_view_add_all_to_all_single_cat_clone_mul_neg_permute_slice_transpose_unsqueeze_view_2
+  gemm_relayout | 1.2547 ms/iteration | nvjet_sm90_tst_320x128_64x3_1x2_h_bz_coopB_TNT
+  gemm_relayout | 1.1082 ms/iteration | nvjet_sm90_tst_256x128_64x4_1x2_h_bz_coopA_TNT
+  gemm_relayout | 0.0205 ms/iteration | triton_poi_fused_clone_permute_4
+  gemm_relayout | 0.0117 ms/iteration | triton_poi_fused__unsafe_view_all_to_all_single_clone_permute_view_3

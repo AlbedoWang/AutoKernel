@@ -1,0 +1,16 @@
+critical device 7 (4 iterations, cut at barrier ends): wall 6.811 ms = attention 1.850 + GEMM/relayout 2.875 + elementwise/fused 0.297 + unclassified 0.000 + comm/sync 1.666 + idle 0.126
+  attention | 1.8490 ms/iteration | cudnn_generated_fort_native_sdpa_sm90_flash_fprop_wgmma_f16_knob_1_64x128x128_4x1x1_cga1x1x1_kernel0_0
+  comm_sync | 2.0308 ms/iteration | memcpy peer-to-peer
+  comm_sync | 0.7211 ms/iteration | ncclDevKernel_ReduceScatter_Sum_bf16_RING_LL(ncclDevKernelArgsStorage<(unsigned long)4096>)
+  comm_sync | 0.0977 ms/iteration | memset
+  comm_sync | 0.0940 ms/iteration | _k_kbar
+  elementwise | 0.1114 ms/iteration | triton_poi_fused__to_copy_copy__mul_silu_0
+  elementwise | 0.0693 ms/iteration | triton_red_fused__to_copy_add_copy__mul_rsqrt_sum_view_0
+  elementwise | 0.0650 ms/iteration | void at::native::vectorized_elementwise_kernel<(int)8, at::native::CUDAFunctor_add<c10::BFloat16>, std::array<char *, (unsigned long)3>, (bool)0>(int, T2, T3)
+  elementwise | 0.0383 ms/iteration | triton_poi_fused__to_copy_add_cat_copy_copy__mul_neg_permute_slice_view_0
+  elementwise | 0.0128 ms/iteration | triton_poi_fused__to_copy_add_cat_copy__mul_neg_permute_slice_view_0
+  gemm_relayout | 1.2285 ms/iteration | nvjet_sm90_tst_320x128_64x3_1x2_h_bz_coopB_TNT
+  gemm_relayout | 0.9876 ms/iteration | nvjet_sm90_tst_256x128_64x4_1x2_h_bz_coopA_TNT
+  gemm_relayout | 0.3872 ms/iteration | memcpy local
+  gemm_relayout | 0.2230 ms/iteration | nvjet_sm90_tst_128x256_64x4_1x2_h_bz_coopA_TNN
+  gemm_relayout | 0.0462 ms/iteration | void at::native::elementwise_kernel<(int)128, (int)4, void at::native::gpu_kernel_impl_nocast<at::native::direct_copy_kernel_cuda(at::TensorIteratorBase &)::[la

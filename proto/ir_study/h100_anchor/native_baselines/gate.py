@@ -1,6 +1,9 @@
-"""P3 numeric-gate helpers shared by the native baselines (ulysses.py, titan.py) and the exporter: the relative error
-execute.py uses, its CUDA-graph capture, the gathered-output gate, the attention kernels of one profiled forward and
-the outer-CUDA-graph check."""
+"""P3 / P4 helpers shared by the native baselines (ulysses.py, titan.py) and the exporter: the relative error
+execute.py uses, its CUDA-graph capture, the gathered-output gate, the kernels of one profiled forward, the
+outer-CUDA-graph check, and the measurement (P4): runtime/harness.time_graph on the captured graph -- execute.py's
+protocol: 3 warm replays, trials of n back-to-back replays, each trial the slowest rank, median and range -- or, for a
+forward that does not capture, the same with CUDA events around eager forwards (5 warm-ups); and the nsys range of 5
+graph replays (execute.py --profile's "graph replays")."""
 import torch
 import torch.distributed as dist
 
@@ -51,9 +54,9 @@ def profiled_names(fwd):
 
 
 def graph_check(fwd, ref, rank, world):
-    """whether one fwd() (returning this rank's output shard) captures in an outer CUDA graph, and its replay's
-    gathered rel_error; every rank's outcome"""
-    holder, row = {}, {}
+    """(whether one fwd() (returning this rank's output shard) captures in an outer CUDA graph, its replay's gathered
+    rel_error and every rank's outcome; the graph or None)"""
+    holder, row, gr = {}, {}, None
     try:
         gr = capture(lambda: holder.update(y=fwd()))
         gr.replay()
@@ -64,4 +67,43 @@ def graph_check(fwd, ref, rank, world):
     flags = [None] * world
     dist.all_gather_object(flags, row["cuda_graph"])
     row["cuda_graph_per_rank"] = flags
-    return row
+    return row, (gr if all(f == "captured" for f in flags) else None)
+
+
+class _Replay:
+    """what runtime/harness.time_graph times: replay() and plan.pred_us (only read when n_replays is not given)"""
+
+    def __init__(self, step):
+        self.replay = step
+        self.plan = type("P", (), {"pred_us": None})()
+
+
+def measure(gr, fwd, replays=20, trials=7):
+    """execute.py's protocol on the captured graph (runtime/harness.time_graph: 3 warm replays, `trials` trials of
+    `replays` back-to-back replays, a trial's time the slowest rank's); without a graph, the same timing of eager
+    fwd() calls between CUDA events after 5 warm-ups; with the per-trial samples and the peak memory of this rank"""
+    from autokernel.runtime.harness import time_graph
+    samples = []
+    if gr is not None:
+        res = time_graph(_Replay(gr.replay), n_replays=replays, trials=trials, warm=3, samples=samples)
+        res["method"] = "cuda_graph"
+    else:
+        res = time_graph(_Replay(fwd), n_replays=replays, trials=trials, warm=5, samples=samples)
+        res["method"] = "eager_cuda_events"
+    res.update(samples_ms=samples, max_allocated_GiB=torch.cuda.max_memory_allocated() / 2**30)
+    return res
+
+
+def profile(gr, replays=5):
+    """`replays` graph replays inside cudaProfilerStart / Stop and the NVTX range "graph replays" (as execute.py
+    --profile), every rank"""
+    torch.cuda.synchronize()
+    dist.barrier()
+    torch.cuda.cudart().cudaProfilerStart()
+    torch.cuda.nvtx.range_push("graph replays")
+    for _ in range(replays):
+        gr.replay()
+    torch.cuda.synchronize()
+    torch.cuda.nvtx.range_pop()
+    torch.cuda.cudart().cudaProfilerStop()
+    dist.barrier()

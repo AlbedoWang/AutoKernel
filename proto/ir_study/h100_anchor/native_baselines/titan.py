@@ -35,7 +35,8 @@ import time
 import torch
 import torch.distributed as dist
 
-from proto.ir_study.h100_anchor.native_baselines.gate import gathered_error, graph_check, profiled_names
+from proto.ir_study.h100_anchor.native_baselines.gate import (gathered_error, graph_check, measure, profile,
+                                                             profiled_names)
 
 
 def model_config(ex, attn, par):
@@ -121,7 +122,7 @@ def load(model, cfg, ex):
     return loaded
 
 
-def main(out, path, mode, attn):
+def main(out, path, mode, attn, action):
     rank, world = int(os.environ["RANK"]), int(os.environ["WORLD_SIZE"])
     torch.cuda.set_device(int(os.environ.get("LOCAL_RANK", rank)))
     dist.init_process_group("nccl", device_id=torch.device("cuda", torch.cuda.current_device()))
@@ -169,13 +170,25 @@ def main(out, path, mode, attn):
                local_compile_regions=list(cfg.local_compile.regions), resident_params_per_rank=resident,
                loaded=loaded, field_table=[list(map(str, r)) for r in table], setup_s=time.time() - t0,
                export_selfcheck_err=ex["selfcheck_err"], export_bf16_ref_err=ex["bf16_ref_err"],
-               rel_err_eager=gathered_error(y, ex["ref"], rank, world), **profiled_names(fwd))
+               rel_err_eager=gathered_error(y, ex["ref"], rank, world),
+               **(profiled_names(fwd) if action != "profile" else {}))   # CUPTI: not under nsys
     dist.barrier()
-    row.update(graph_check(fwd, ex["ref"], rank, world))
+    check, gr = graph_check(fwd, ex["ref"], rank, world)
+    row.update(check, nccl_env={k: v for k, v in os.environ.items() if k.startswith("NCCL_")})
+    if action == "profile":
+        if gr is None:
+            raise SystemExit("--profile needs a captured graph")
+        profile(gr)
+    elif action == "time":
+        row["timing"] = measure(gr, fwd)
     if rank == 0:
         print(json.dumps(row), flush=True)
         with open(out, "a") as f:
             f.write(json.dumps(row) + "\n")
+    # the graph holds NCCL work: free it before the communicators go (with NCCL's default graph buffer registration
+    # destroy_process_group otherwise waits forever)
+    del gr
+    torch.cuda.synchronize()
     dist.barrier()
     dist.destroy_process_group()
 
@@ -186,5 +199,7 @@ if __name__ == "__main__":
     ap.add_argument("export")
     ap.add_argument("--mode", required=True, choices=("tp_sp", "async_tp"))
     ap.add_argument("--attn", required=True, choices=("varlen_cudnn", "varlen_default", "flex"))
+    ap.add_argument("--action", default="gate", choices=("gate", "time", "profile"),
+                    help="gate only; or then time the forward (gate.measure); or nsys-profile 5 graph replays")
     a = ap.parse_args()
-    main(a.out, a.export, a.mode, a.attn)
+    main(a.out, a.export, a.mode, a.attn, a.action)

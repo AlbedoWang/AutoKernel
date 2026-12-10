@@ -1,0 +1,236 @@
+{
+ "critical_device": 3,
+ "devices": {
+  "0": {
+   "iterations": 4,
+   "cut": "first graph node",
+   "median": {
+    "attention": 1.828884,
+    "gemm_relayout": 2.683468,
+    "elementwise": 0.237535,
+    "unclassified": 0.0,
+    "comm_sync": 1.4651699999999999,
+    "idle": 0.039617,
+    "wall": 6.2560519999999995,
+    "busy_attention": 1.828884,
+    "busy_gemm_relayout": 2.683468,
+    "busy_elementwise": 0.237887,
+    "busy_unclassified": 0.0,
+    "busy_comm_sync": 1.56869
+   }
+  },
+  "1": {
+   "iterations": 4,
+   "cut": "first graph node",
+   "median": {
+    "attention": 1.8269389999999999,
+    "gemm_relayout": 2.68985,
+    "elementwise": 0.243551,
+    "unclassified": 0.0,
+    "comm_sync": 1.4542979999999999,
+    "idle": 0.043137999999999996,
+    "wall": 6.252558,
+    "busy_attention": 1.8269389999999999,
+    "busy_gemm_relayout": 2.68985,
+    "busy_elementwise": 0.243615,
+    "busy_unclassified": 0.0,
+    "busy_comm_sync": 1.562362
+   }
+  },
+  "2": {
+   "iterations": 4,
+   "cut": "first graph node",
+   "median": {
+    "attention": 1.8499759999999998,
+    "gemm_relayout": 2.721301,
+    "elementwise": 0.24178999999999998,
+    "unclassified": 0.0,
+    "comm_sync": 1.410871,
+    "idle": 0.045087999999999996,
+    "wall": 6.258757,
+    "busy_attention": 1.8499759999999998,
+    "busy_gemm_relayout": 2.721301,
+    "busy_elementwise": 0.24185399999999999,
+    "busy_unclassified": 0.0,
+    "busy_comm_sync": 1.522486
+   }
+  },
+  "3": {
+   "iterations": 4,
+   "cut": "first graph node",
+   "median": {
+    "attention": 1.8400859999999999,
+    "gemm_relayout": 2.7133309999999997,
+    "elementwise": 0.243647,
+    "unclassified": 0.0,
+    "comm_sync": 1.423381,
+    "idle": 0.038979,
+    "wall": 6.260415,
+    "busy_attention": 1.8400859999999999,
+    "busy_gemm_relayout": 2.7133309999999997,
+    "busy_elementwise": 0.243839,
+    "busy_unclassified": 0.0,
+    "busy_comm_sync": 1.5371409999999999
+   }
+  },
+  "4": {
+   "iterations": 4,
+   "cut": "first graph node",
+   "median": {
+    "attention": 1.8352169999999999,
+    "gemm_relayout": 2.701356,
+    "elementwise": 0.24495699999999998,
+    "unclassified": 0.0,
+    "comm_sync": 1.42898,
+    "idle": 0.042624999999999996,
+    "wall": 6.2489729999999994,
+    "busy_attention": 1.8352169999999999,
+    "busy_gemm_relayout": 2.701356,
+    "busy_elementwise": 0.245213,
+    "busy_unclassified": 0.0,
+    "busy_comm_sync": 1.5465149999999999
+   }
+  },
+  "5": {
+   "iterations": 4,
+   "cut": "first graph node",
+   "median": {
+    "attention": 1.8357999999999999,
+    "gemm_relayout": 2.701971,
+    "elementwise": 0.24287899999999998,
+    "unclassified": 0.0,
+    "comm_sync": 1.436602,
+    "idle": 0.040161999999999996,
+    "wall": 6.2548189999999995,
+    "busy_attention": 1.8357999999999999,
+    "busy_gemm_relayout": 2.701971,
+    "busy_elementwise": 0.24303899999999998,
+    "busy_unclassified": 0.0,
+    "busy_comm_sync": 1.5485039999999999
+   }
+  },
+  "6": {
+   "iterations": 4,
+   "cut": "first graph node",
+   "median": {
+    "attention": 1.8095809999999999,
+    "gemm_relayout": 2.654611,
+    "elementwise": 0.23945699999999998,
+    "unclassified": 0.0,
+    "comm_sync": 1.5078829999999999,
+    "idle": 0.040769,
+    "wall": 6.255533,
+    "busy_attention": 1.8095809999999999,
+    "busy_gemm_relayout": 2.654611,
+    "busy_elementwise": 0.23952099999999998,
+    "busy_unclassified": 0.0,
+    "busy_comm_sync": 1.613259
+   }
+  },
+  "7": {
+   "iterations": 4,
+   "cut": "first graph node",
+   "median": {
+    "attention": 1.819311,
+    "gemm_relayout": 2.671176,
+    "elementwise": 0.242556,
+    "unclassified": 0.0,
+    "comm_sync": 1.478993,
+    "idle": 0.041632999999999996,
+    "wall": 6.249737,
+    "busy_attention": 1.819311,
+    "busy_gemm_relayout": 2.671176,
+    "busy_elementwise": 0.24262,
+    "busy_unclassified": 0.0,
+    "busy_comm_sync": 1.58456
+   }
+  }
+ },
+ "critical_kernels_ms_per_iteration": [
+  [
+   "attention",
+   "cudnn_generated_fort_native_sdpa_sm90_flash_fprop_wgmma_f16_knob_1_64x128x128_4x1x1_cga1x1x1_kernel0_0",
+   1.84011025
+  ],
+  [
+   "comm_sync",
+   "ncclDevKernel_AllGather_RING_LL(ncclDevKernelArgsStorage<(unsigned long)4096>)",
+   2.1760444999999997
+  ],
+  [
+   "comm_sync",
+   "ncclDevKernel_SendRecv(ncclDevKernelArgsStorage<(unsigned long)4096>)",
+   0.35280549999999994
+  ],
+  [
+   "comm_sync",
+   "memset",
+   0.0055439999999999994
+  ],
+  [
+   "elementwise",
+   "triton_poi_fused__unsafe_view_mul_silu_6",
+   0.11087124999999999
+  ],
+  [
+   "elementwise",
+   "triton_poi_fused__unsafe_view_add_7",
+   0.04080775
+  ],
+  [
+   "elementwise",
+   "triton_red_fused__to_copy__unsafe_view_add_mean_mul_pow_rsqrt_5",
+   0.0318875
+  ],
+  [
+   "elementwise",
+   "triton_red_fused__to_copy_add_mean_mul_pow_rsqrt_0",
+   0.025495999999999998
+  ],
+  [
+   "elementwise",
+   "triton_poi_fused__unsafe_view_add_all_to_all_single_cat_clone_mul_neg_permute_slice_transpose_unsqueeze_view_1",
+   0.020312
+  ],
+  [
+   "elementwise",
+   "triton_poi_fused__unsafe_view_add_all_to_all_single_cat_clone_mul_neg_permute_slice_transpose_unsqueeze_view_2",
+   0.014239749999999999
+  ],
+  [
+   "gemm_relayout",
+   "nvjet_sm90_tst_320x128_64x3_1x2_h_bz_coopB_TNT",
+   1.2476415
+  ],
+  [
+   "gemm_relayout",
+   "nvjet_sm90_tst_256x128_64x4_1x2_h_bz_coopA_TNT",
+   1.0862505
+  ],
+  [
+   "gemm_relayout",
+   "at::native::detail::split_with_sizes_copy_out_contiguous_no_cast_kernel(char **, char **, long *, long *, long *, long, long)",
+   0.3026945
+  ],
+  [
+   "gemm_relayout",
+   "void at::native::<unnamed>::multi_tensor_apply_kernel<at::native::<unnamed>::TensorListMetadata<(int)2>, at::native::<unnamed>::UnaryOpFunctor<c10::BFloat16, (int)2, (int)1, (int)1>, at::native::Copy<c10::BFloat16, c10::BFloat16>>(T1, T2, T3...)",
+   0.041007749999999996
+  ],
+  [
+   "gemm_relayout",
+   "triton_poi_fused_clone_permute_4",
+   0.01987175
+  ],
+  [
+   "gemm_relayout",
+   "triton_poi_fused__unsafe_view_all_to_all_single_clone_permute_view_3",
+   0.010407749999999999
+  ],
+  [
+   "gemm_relayout",
+   "memcpy local",
+   0.00461575
+  ]
+ ]
+}

@@ -1,0 +1,19 @@
+critical device 3 (4 iterations, cut at first graph node): wall 0.891 ms = attention 0.023 + GEMM/relayout 0.306 + elementwise/fused 0.026 + unclassified 0.000 + comm/sync 0.318 + idle 0.228
+  attention | 0.0203 ms/iteration | cudnn_generated_fort_native_sdpa_sm90_flash_fprop_wgmma_f16_knob_1_64x128x128_4x1x1_cga1x1x1_kernel0_0
+  attention | 0.0027 ms/iteration | cudnn::fusion::qkv_tma_setup(unsigned int, unsigned int, unsigned int, unsigned int, unsigned int, unsigned int, void *, void *, void *, void *, void *, void *,
+  comm_sync | 0.2753 ms/iteration | c10d::symmetric_memory::multimem_barrier_kernel(unsigned int *, unsigned int *, int, int, int, unsigned long)
+  comm_sync | 0.1845 ms/iteration | memcpy peer-to-peer
+  comm_sync | 0.0080 ms/iteration | reduce_partials_first_dim_kernel
+  comm_sync | 0.0026 ms/iteration | memset
+  comm_sync | 0.0024 ms/iteration | at::cuda::<unnamed>::spin_kernel(long)
+  elementwise | 0.0133 ms/iteration | void at::native::<unnamed>::vectorized_layer_norm_kernel<c10::BFloat16, float, (bool)1>(int, T2, const T1 *, const T1 *, const T1 *, T2 *, T2 *, T1 *)
+  elementwise | 0.0045 ms/iteration | void at::native::vectorized_elementwise_kernel<(int)8, at::native::CUDAFunctor_add<c10::BFloat16>, std::array<char *, (unsigned long)3>, (bool)0>(int, T2, T3)
+  elementwise | 0.0038 ms/iteration | triton_poi_fused_mul_silu_unbind_0
+  elementwise | 0.0021 ms/iteration | triton_poi_fused___lshift____to_copy_add_bitwise_and_bitwise_or_index_mul_select_sub_view_0
+  elementwise | 0.0020 ms/iteration | triton_poi_fused___lshift____to_copy_add_bitwise_and_bitwise_or_index_mul_select_sub_view_1
+  gemm_relayout | 0.1015 ms/iteration | nvjet_sm90_tst_64x64_64x13_2x1_v_bz_TNT
+  gemm_relayout | 0.0863 ms/iteration | nvjet_sm90_tst_64x64_64x13_4x2_h_bz_TNT
+  gemm_relayout | 0.0516 ms/iteration | memcpy local
+  gemm_relayout | 0.0478 ms/iteration | nvjet_sm90_tst_64x32_64x16_2x4_h_bz_splitK_TNT
+  gemm_relayout | 0.0182 ms/iteration | void cublasLt::splitKreduce_kernel<(int)32, (int)16, int, float, __nv_bfloat16, float, __nv_bfloat16, (bool)0, float, __nv_bfloat16, __nv_bfloat16, (bool)1, (bo
+  gemm_relayout | 0.0135 ms/iteration | void at::native::elementwise_kernel<(int)128, (int)4, void at::native::gpu_kernel_impl_nocast<at::native::direct_copy_kernel_cuda(at::TensorIteratorBase &)::[la

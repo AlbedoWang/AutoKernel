@@ -16,6 +16,7 @@ What is exported (one torch.save file per case and S):
             output rows -- name + "s0", "s1", ... -- concatenated back in that order), each checked equal in shape
             to the module's parameter
   config    the Hugging Face config of the trace (to_dict), from which the native scripts build their modules
+  cos, sin  the rotary tables above (fp32 [S, d]): execute.py --rotary takes them, so our plans run on these inputs
 Self-check: the upstream decoder layer built from `config`, loaded with `hf`, called as the tracer calls it
 (llama_torch._Layer) in fp32 on one GPU with X0 and the tables; its distance to `ref` is printed and saved.
 usage: python -m proto.ir_study.h100_anchor.native_baselines.export OUT.pt --case {C4,C6} --seq S
@@ -104,7 +105,8 @@ def main(out, name, seq):
     e_hf = rel_error(y.reshape(ref.shape).cpu(), ref)
     print(f"self-check: upstream layer fp32 (1 GPU) vs fp32 reference: {e_hf:.3e}", flush=True)
     torch.save(dict(case=name, model=model, seq=seq, seed=0, config=cfg.to_dict(), hf={k: v.contiguous() for k, v in
-                    state.items()}, x=values["X0"].contiguous(), ref=ref, bf16_ref_err=e16, selfcheck_err=e_hf,
+                    state.items()}, x=values["X0"].contiguous(), cos=values["cos"].contiguous(),
+                    sin=values["sin"].contiguous(), ref=ref, bf16_ref_err=e16, selfcheck_err=e_hf,
                     traced_params=list(g0.params)), out)
     print(f"saved {out}", flush=True)
 

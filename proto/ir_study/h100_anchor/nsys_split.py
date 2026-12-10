@@ -13,8 +13,17 @@ summed by node class (op kind / merge / ce / nccl) on every device.
 IR-0 cross-check (`ir0` mode, a trace of autokernel.tools.run): the kernels CUDA graphs launched, per device and
 kernel class, divided by the number of replays (the count of the attention kernel, one per replay), and the attention
 kernel's median duration.
+Four-bucket split (`buckets` mode, P4: a trace of execute.py --profile or of a native baseline's gate.profile, both
+with the NVTX range "graph replays"): per device, the replays cut into iterations (execute.py: between consecutive
+barrier-kernel ends, as above; a native graph: at each start of the graph's first node), and each iteration's wall
+split exclusively -- at every instant the active GPU work of the highest bucket in the order attention > GEMM +
+relayout > elementwise / fused > unclassified > communication + sync, no work = idle (reported with communication) --
+so the buckets sum to the wall; per bucket also its plain busy time (union).  Kernel name -> bucket: BUCKET_RULES and
+bucket() below; memcpys: peer-to-peer (copy engine) -> communication, others -> relayout; memsets -> sync.  The device
+with the longest median wall is the critical one.
 usage: python -m proto.ir_study.h100_anchor.nsys_split TRACE.sqlite PLAN.json OUT.json
-       python -m proto.ir_study.h100_anchor.nsys_split ir0 TRACE.sqlite OUT.json"""
+       python -m proto.ir_study.h100_anchor.nsys_split ir0 TRACE.sqlite OUT.json
+       python -m proto.ir_study.h100_anchor.nsys_split buckets TRACE.sqlite OUT.json"""
 from __future__ import annotations
 
 import json
@@ -203,6 +212,123 @@ def main(db, plan_path, out_path):
               f"{e['memcpy'] * 1e3:.3f} + {e['memset'] * 1e3:.3f})")
 
 
+BUCKETS = ("attention", "gemm_relayout", "elementwise", "unclassified", "comm_sync")
+# ordered: the first rule whose substring occurs in the lower-cased name decides (triton kernels: triton_bucket)
+BUCKET_RULES = (("attention", ("flash", "fmha", "sdpa", "attention", "cudnn", "_lse_merge_k",
+                               "prepare_varlen_num_blocks")),
+                # reduce_partials: the reduction step of symm_mem's fused_matmul_reduce_scatter; spin_kernel: a wait
+                ("comm_sync", ("nccl", "_k_kbar", "symm_mem", "multimem", "barrier", "_k_flag", "wait_value",
+                               "write_value", "allgather", "all_gather", "reducescatter", "reduce_scatter",
+                               "reduce_partials", "spin_kernel")),
+                ("gemm_relayout", ("gemm", "nvjet", "xmma", "cutlass", "cublas", "splitk", "copy", "transpose",
+                                   "permute", "cat_", "catarray", "gather_kernel", "index_kernel", "fill_kernel")),
+                ("elementwise", ("elementwise", "reduce_kernel", "norm", "softmax", "silu", "rope", "rotary",
+                                 "vectorized", "unrolled", "mul_kernel", "add_kernel")))
+# Inductor fused kernels whose fused ops only move data
+RELAYOUT_OPS = {"view", "unsafe", "permute", "transpose", "clone", "cat", "slice", "split", "with", "sizes",
+                "unsqueeze", "squeeze", "select", "expand", "copy", "contiguous", "reshape", "all", "to", "single",
+                "alias", "as", "strided", "narrow", "stack", "t", "scatter", "index", "gather", "constant", "pad"}
+
+
+def triton_bucket(n):
+    if "flex_attention" in n:
+        return "attention"
+    ops = [t for t in n.split("fused", 1)[-1].split("_") if t and not t.isdigit()]
+    return "gemm_relayout" if ops and all(t in RELAYOUT_OPS for t in ops) else "elementwise"
+
+
+def bucket(name):
+    n = name.lower()
+    if n.startswith("triton_"):
+        return triton_bucket(n)
+    for b, words in BUCKET_RULES:
+        if any(w in n for w in words):
+            return b
+    return "unclassified"
+
+
+def exclusive(events, lo, hi):
+    """bucket -> ns of [lo, hi) won by it (events (a, b, bucket), in the order of BUCKETS), plus idle"""
+    pts = sorted({lo, hi} | {min(max(x, lo), hi) for a, b, _ in events for x in (a, b)})
+    rank = {k: i for i, k in enumerate(BUCKETS)}
+    out = dict.fromkeys(BUCKETS + ("idle",), 0)
+    ev = sorted(events)
+    for t0, t1 in zip(pts, pts[1:]):
+        if t1 <= t0:
+            continue
+        act = [k for a, b, k in ev if a < t1 and b > t0]
+        out[min(act, key=rank.get) if act else "idle"] += t1 - t0
+    return out
+
+
+def buckets(db, out_path):
+    c = sqlite3.connect(db)
+    s = {i: v for i, v in c.execute("select id, value from StringIds")}
+    ev = [(a, b, d, s.get(n, "?"), pid, node) for a, b, d, n, pid, node in
+          c.execute("select start, end, deviceId, demangledName, globalPid, graphNodeId "
+                    "from CUPTI_ACTIVITY_KIND_KERNEL")]
+    dev_of_pid = {}
+    for _, _, d, _, pid, _ in ev:
+        dev_of_pid.setdefault(pid, d)
+    tables = {t for t, in c.execute("select name from sqlite_master where type = 'table'")}   # absent when none ran
+    if "CUPTI_ACTIVITY_KIND_MEMCPY" in tables:
+        ev += [(a, b, d, "memcpy peer-to-peer" if kind == 10 else "memcpy local", None, node) for a, b, d, kind, node
+               in c.execute("select start, end, deviceId, copyKind, graphNodeId from CUPTI_ACTIVITY_KIND_MEMCPY")]
+    if "CUPTI_ACTIVITY_KIND_MEMSET" in tables:
+        ev += [(a, b, d, "memset", None, node) for a, b, d, node in
+               c.execute("select start, end, deviceId, graphNodeId from CUPTI_ACTIVITY_KIND_MEMSET")]
+    pid_of = lambda gtid: gtid >> 24 << 24               # noqa: E731
+    windows = {}
+    for a, b, txt, tid, gtid in c.execute("select start, end, text, textId, globalTid from NVTX_EVENTS "
+                                          "where end is not null"):
+        if (txt if txt is not None else s.get(tid)) == "graph replays":
+            windows[dev_of_pid.get(pid_of(gtid))] = (a, b)
+
+    def kind(name):
+        if name == "memcpy peer-to-peer":
+            return "comm_sync"
+        if name == "memcpy local":
+            return "gemm_relayout"
+        if name == "memset":
+            return "comm_sync"
+        return bucket(name)
+    per_dev, names = {}, defaultdict(lambda: defaultdict(float))
+    for d, (wa, wb) in sorted(windows.items()):
+        es = sorted((a, b, n, node) for a, b, dd, n, _, node in ev if dd == d and wa <= a <= wb)
+        bars = sorted(b for a, b, n, _ in es if "_k_kbar" in n)
+        if len(bars) >= 2:
+            cuts, how = bars, "barrier ends"
+        else:
+            first = es[0][3]
+            cuts, how = [a for a, b, n, node in es if node == first], "first graph node"
+        its = []
+        for lo, hi in zip(cuts, cuts[1:]):
+            inside = [(max(a, lo), min(b, hi), kind(n)) for a, b, n, _ in es if a < hi and b > lo]
+            row = {k: v * 1e-6 for k, v in exclusive(inside, lo, hi).items()}
+            row["wall"] = (hi - lo) * 1e-6
+            for k in BUCKETS:
+                row["busy_" + k] = union([(a, b) for a, b, kk in inside if kk == k]) * 1e-6
+            its.append(row)
+            for a, b, n, _ in es:
+                if lo <= a < hi:
+                    names[d][(kind(n), n)] += (b - a) * 1e-6
+        med = {k: sorted(r[k] for r in its)[len(its) // 2] for k in its[0]} if its else {}
+        per_dev[d] = dict(iterations=len(its), cut=how, median=med)
+        for key in list(names[d]):
+            names[d][key] /= max(len(its), 1)
+    crit = max(per_dev, key=lambda d: per_dev[d]["median"].get("wall", 0))
+    inv = sorted(([b, n, t] for (b, n), t in names[crit].items()), key=lambda x: (x[0], -x[2]))
+    json.dump(dict(critical_device=crit, devices=per_dev, critical_kernels_ms_per_iteration=inv),
+              open(out_path, "w"), indent=1)
+    m = per_dev[crit]["median"]
+    print(f"critical device {crit} ({per_dev[crit]['iterations']} iterations, cut at {per_dev[crit]['cut']}): "
+          f"wall {m['wall']:.3f} ms = attention {m['attention']:.3f} + GEMM/relayout {m['gemm_relayout']:.3f} + "
+          f"elementwise/fused {m['elementwise']:.3f} + unclassified {m['unclassified']:.3f} + comm/sync "
+          f"{m['comm_sync']:.3f} + idle {m['idle']:.3f}")
+    for b, n, t in inv:
+        print(f"  {b} | {t:.4f} ms/iteration | {n[:160]}")
+
+
 def ir0(db, out_path):
     c = sqlite3.connect(db)
     s = {i: v for i, v in c.execute("select id, value from StringIds")}
@@ -227,5 +353,7 @@ def ir0(db, out_path):
 if __name__ == "__main__":
     if sys.argv[1] == "ir0":
         ir0(*sys.argv[2:4])
+    elif sys.argv[1] == "buckets":
+        buckets(*sys.argv[2:4])
     else:
         main(*sys.argv[1:4])

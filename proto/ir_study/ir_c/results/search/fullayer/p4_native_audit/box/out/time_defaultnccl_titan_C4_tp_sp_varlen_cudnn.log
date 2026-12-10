@@ -1,0 +1,192 @@
+date: 2026-12-10T22:16:01Z
+host: ip-172-31-32-182
+--- version (local worktree, recorded before the sync):
+date: 2026-12-10T21:49:53Z
+git rev-parse HEAD: d835e363addeb126a044b81dd52d26db2170540d
+branch: prototype/ir-c-search
+git status --short:
+ M proto/ir_study/h100_anchor/execute.py
+ M proto/ir_study/h100_anchor/native_baselines/export.py
+ M proto/ir_study/h100_anchor/native_baselines/gate.py
+ M proto/ir_study/h100_anchor/native_baselines/titan.py
+ M proto/ir_study/h100_anchor/native_baselines/ulysses.py
+ M proto/ir_study/h100_anchor/nsys_split.py
+ M proto/ir_study/ir_c/results/search/twostage/export_plans.py
+?? proto/ir_study/h100_anchor/native_baselines/env/fa3_titan.txt
+?? proto/ir_study/h100_anchor/native_baselines/env/fa3_titan_attempt1_uv_not_on_path.txt
+?? proto/ir_study/h100_anchor/native_baselines/env/fa3_titan_build.log
+?? proto/ir_study/h100_anchor/native_baselines/install_fa3_titan.sh
+?? proto/ir_study/ir_c/results/search/fullayer/p4_native_audit/
+git diff --stat HEAD (tracked files):
+ proto/ir_study/h100_anchor/execute.py              |  19 ++-
+ .../h100_anchor/native_baselines/export.py         |   4 +-
+ .../ir_study/h100_anchor/native_baselines/gate.py  |  56 +++++++--
+ .../ir_study/h100_anchor/native_baselines/titan.py |  25 +++-
+ .../h100_anchor/native_baselines/ulysses.py        |  25 +++-
+ proto/ir_study/h100_anchor/nsys_split.py           | 127 ++++++++++++++++++++-
+ .../ir_c/results/search/twostage/export_plans.py   |   1 +
+ 7 files changed, 235 insertions(+), 22 deletions(-)
+--- sha256 on this machine:
+3a80c98afbae797b6da91bf868d34fddf9d4e9578c4022435b77f32639daaf8e  proto/ir_study/h100_anchor/attn_calls.py
+2348083aebb7edb5c8fc0f70c8ec0ae8fdd50c4c0775e54d92e0ebfb16e0c3bf  proto/ir_study/h100_anchor/calib_micro.py
+0393f3400e994bfb633f5f1a2934c9b6f5b651a0e5383a90e90e6ea44c3149ca  proto/ir_study/h100_anchor/execute.py
+788d332cd34c31eeefe456505a6b9092586b1674ec2600d14d0737739faec5ec  proto/ir_study/h100_anchor/fused_group.py
+baf9fc0ce30f69070c12ab9ff0073f6cee13125fa86e84bd510f42e7e1d893a3  proto/ir_study/h100_anchor/idle_trace.py
+1814cddb4225b11fcf6d620efae4f97b3bb7f3b5d68e162de4be1a1be60f71cf  proto/ir_study/h100_anchor/micro.py
+652827321bd28c8cef6518589e26c00535aeeddb54867fd111db20f4b05f8b40  proto/ir_study/h100_anchor/mlp_gemm_calls.py
+85cd9b239c4941ce74c49c0c36fbe9edac413b3fba0ca234928e7d85f32f78d9  proto/ir_study/h100_anchor/nonregional.py
+2b70fe585dc43cc2c11dacf26810757f467b4c79fd13bccf717b0fdb11ea445c  proto/ir_study/h100_anchor/nsys_split.py
+2ce599fbffd7efe76b06ffebca5d7d07b91d57fd8acba1900bc72ff4a927b3a4  proto/ir_study/h100_anchor/plans.py
+e6a41fc3fd3fa7ecdec83ffc7948d73c1798d5d1b1fe02198757aa455ea19081  proto/ir_study/h100_anchor/quant_check.py
+feffece91cdf48b18b5403e03fcb1c154b6fc6e5a64190d0ef452222a4ad3263  proto/ir_study/h100_anchor/reprice.py
+ed25ea7c8eb6ad2b2bfdecd181829941eda44559700f219192250f3610724d1b  proto/ir_study/h100_anchor/summary.py
+febf08d698270768bf8a759158a107d1389bd844aa4c56a7744747c937eb6997  proto/ir_study/h100_anchor/tables.py
+5481ed33a1534a84c35df572b900bf636132128c307a1ef860d145c3df0b7c6a  proto/ir_study/h100_anchor/run.sh
+bdd1429178a220c29444f720462c58077fa856847e4e09f51b8434eed1266221  proto/ir_study/common/cost.py
+93d5c249da393f955d94dd447e24af4041cd088dc4f2a6583d06d708bf491328  proto/ir_study/common/plan.py
+373680fa3a427c51c83e1afeffdf0f4c0b64fa96cb123a84abc8ff07a63239d2  proto/ir_study/common/builders.py
+02e19db54eb119e231922aa826a0bf41a865a1a4bd7844e08211d7d71bb32d78  proto/ir_study/common/cases.py
+128bf0349a040088a57df6f0247ad3eaa3d60aec3180fd3b9c48f49b9b4ff70f  proto/ir_study/common/catalog.py
+8c61168455392ca56a24f728b90d329bbb69e29c6d9a6dd66423b3cf7fb60954  proto/ir_study/ir_c/lower.py
+2a7150090364900d79f57d1c019b730d2c37070c2058109f3d378cc4c40cc92f  proto/ir_study/ir_c/ir.py
+dfeb4234c7f322971fdd4947c25a703c0cb12b8b8200bd8f2020f8c6a53c32a4  proto/ir_study/ir_c/programs.py
+8d4beb1fb93f32688c85cfdd71309e4b682c97313e75817ececd2e295f06e30d  proto/ir_study/ir_c/space.py
+1162188fecf3ecae2d35d1707e8d2bc83136a614941c88ee8699701c75088beb  autokernel/runtime/lib.py
+5014c42f2d647523152647384752813ff4b60c5a703099a51eb567153c870c1e  autokernel/runtime/merge.py
+9c03f4bb202bfb061db42be8db6203cb939f768ed93ce95ecb967320f674471f  autokernel/runtime/sync.py
+fe1c47571b79d87fe0cc63a5146c4220a863d88a87602b561989ccd7f4c5989c  autokernel/runtime/symm.py
+bda478d86934f94dde3bce7ffa82620f3365ab3eeef3324a9cb29b8206337116  autokernel/runtime/harness.py
+ff00ec2e6fbea9aca1862ba7f7b60313586277525c325534ffa17ce644d14cfd  autokernel/runtime/dispatch.py
+62709e3eb535294b3ca468ff77838611e3cfc3760b1fd03c55cd93bcceec03e1  autokernel/runtime/nccl_env.py
+d969d5ad15a170daa293c170372dc2e2f9f273bc40709f4a7144b98f75095c68  autokernel/price/leaf.py
+ecbeac65d25a677a62bd3b4f24c0d4685ba41708981b0b324592ea30a5dc03f5  autokernel/price/transfer.py
+7608c04d909fd135a90377d2fe62a25ffb4363692e0730acd1e5fb617274f984  autokernel/price/steps.py
+4c187fef96ed3ef480466dd59ead1832d95a7d2dbbd6b4ff9d77ed2680e67876  autokernel/price/serial.py
+7e2aa042dcf8d72bb8a8aec6390d3a641b3a46bfddc93697a1698791b90596bd  autokernel/data/machines/h100x8.json
+6c891f8d2d8e4f0b1b8284f4a23fe1eb6f6a3d8d4c6da6d3c3f9429588b1d75f  autokernel/data/subgroups/h100x8.jsonl
+33835ac4f26bc55de0bf9b14e705262c75f248c037530b9e5ab41c2076d2e8e3  autokernel/data/tables/h100/attention_decode.jsonl
+62fe7425d3a6d276c4c099c1c1812b49f26b682b7f897a4f5eb96d1f1b89d767  autokernel/data/tables/h100/copy.jsonl
+bde45539c96971fe021b62faa4c9ebd5a1bbfc2134ac7af38ba8925527ffd6d7  autokernel/data/tables/h100/leaf_measured.jsonl
+5dff2cc444d81d93a0c077fcb1dbb7662b4f686c80584ff8b17f6e0dfb29e95a  autokernel/data/tables/h100/leaf_tables.jsonl
+15922def18fb61e8218edfffaabeaedb60540d1499c8f9b78aa371dddf99f8d1  autokernel/data/tables/h100/peer_ce_2d.jsonl
+ea464d14dec459a9b6a75eb5e148c7bece7515b30fe6439613d98f3c86c9a0b2  autokernel/price/leaf_tables.py
+6b9e572badc987cf1f7e5378d700dc58208f9bf37cfd189f8048370cfbe12c26  autokernel/price/hw.py
+9f20e8166f0835369f628e507b419e17678a1a75525f1d64b8acf3d6340ff028  autokernel/price/machine.py
+--- env:
+AK_MACHINE=h100x8
+PYTHONDONTWRITEBYTECODE=1
+PYTHONHASHSEED=0
+PYTHONPATH=/home/ubuntu/ak_p4
+python: /home/ubuntu/titan_env/bin/python 3.12.3
+torch 2.15.0+cu132 cuda 13.2 cudnn 92600 nccl (2, 30, 7)
+0, NVIDIA H100 80GB HBM3, 620.70.10, 1980 MHz, 0 MiB, 0 %
+1, NVIDIA H100 80GB HBM3, 620.70.10, 1980 MHz, 0 MiB, 0 %
+2, NVIDIA H100 80GB HBM3, 620.70.10, 1980 MHz, 0 MiB, 0 %
+3, NVIDIA H100 80GB HBM3, 620.70.10, 1980 MHz, 0 MiB, 0 %
+4, NVIDIA H100 80GB HBM3, 620.70.10, 1980 MHz, 0 MiB, 0 %
+5, NVIDIA H100 80GB HBM3, 620.70.10, 1980 MHz, 0 MiB, 0 %
+6, NVIDIA H100 80GB HBM3, 620.70.10, 1980 MHz, 0 MiB, 0 %
+7, NVIDIA H100 80GB HBM3, 620.70.10, 1980 MHz, 0 MiB, 0 %
+--- command: env timeout 2400 torchrun --nproc_per_node=8 proto/ir_study/h100_anchor/native_baselines/titan.py /home/ubuntu/p4_out/time_defaultnccl.jsonl /home/ubuntu/p3_data/C4_32768.pt --mode tp_sp --attn varlen_cudnn --action time
+---
+W1210 22:16:07.182000 144007 torch/distributed/run.py:982] 
+W1210 22:16:07.182000 144007 torch/distributed/run.py:982] *****************************************
+W1210 22:16:07.182000 144007 torch/distributed/run.py:982] Setting OMP_NUM_THREADS environment variable for each process to be 1 in default, to avoid your system being overloaded, please further tune the variable for optimal performance in your application as needed. 
+W1210 22:16:07.182000 144007 torch/distributed/run.py:982] *****************************************
+[rank1]:W1210 22:16:21.180000 144430 torch/distributed/tensor/_random.py:215] DTensor is synchronizing RNG states of every rank with the state from rank 0. This behavior is deprecated. Please call `torch.manual_seed()` on every rank that participates in SPMD DTensor Operations with the same seed. If using Pipeline Parallelism, each pipeline state would use a different seed, but all ranks belonging to one pipeline stage would use the same seed.
+[rank2]:W1210 22:16:21.180000 144431 torch/distributed/tensor/_random.py:215] DTensor is synchronizing RNG states of every rank with the state from rank 0. This behavior is deprecated. Please call `torch.manual_seed()` on every rank that participates in SPMD DTensor Operations with the same seed. If using Pipeline Parallelism, each pipeline state would use a different seed, but all ranks belonging to one pipeline stage would use the same seed.
+[rank7]:W1210 22:16:21.181000 144436 torch/distributed/tensor/_random.py:215] DTensor is synchronizing RNG states of every rank with the state from rank 0. This behavior is deprecated. Please call `torch.manual_seed()` on every rank that participates in SPMD DTensor Operations with the same seed. If using Pipeline Parallelism, each pipeline state would use a different seed, but all ranks belonging to one pipeline stage would use the same seed.
+[rank4]:W1210 22:16:21.182000 144433 torch/distributed/tensor/_random.py:215] DTensor is synchronizing RNG states of every rank with the state from rank 0. This behavior is deprecated. Please call `torch.manual_seed()` on every rank that participates in SPMD DTensor Operations with the same seed. If using Pipeline Parallelism, each pipeline state would use a different seed, but all ranks belonging to one pipeline stage would use the same seed.
+[rank6]:W1210 22:16:21.182000 144435 torch/distributed/tensor/_random.py:215] DTensor is synchronizing RNG states of every rank with the state from rank 0. This behavior is deprecated. Please call `torch.manual_seed()` on every rank that participates in SPMD DTensor Operations with the same seed. If using Pipeline Parallelism, each pipeline state would use a different seed, but all ranks belonging to one pipeline stage would use the same seed.
+[rank5]:W1210 22:16:21.182000 144434 torch/distributed/tensor/_random.py:215] DTensor is synchronizing RNG states of every rank with the state from rank 0. This behavior is deprecated. Please call `torch.manual_seed()` on every rank that participates in SPMD DTensor Operations with the same seed. If using Pipeline Parallelism, each pipeline state would use a different seed, but all ranks belonging to one pipeline stage would use the same seed.
+[rank3]:W1210 22:16:21.182000 144432 torch/distributed/tensor/_random.py:215] DTensor is synchronizing RNG states of every rank with the state from rank 0. This behavior is deprecated. Please call `torch.manual_seed()` on every rank that participates in SPMD DTensor Operations with the same seed. If using Pipeline Parallelism, each pipeline state would use a different seed, but all ranks belonging to one pipeline stage would use the same seed.
+[rank2]:W1210 22:16:21.383000 144431 torch/distributed/tensor/_redistribute.py:394] While redistributing from (_StridedShard(dim=0, sf=8), Shard(dim=0)) to (Replicate(), Replicate()), 2 sequential all_gather operations will be performed. This is suboptimal: multiple collective operations have higher latency (separate kernel launches and synchronization points) and may give inconsistent results between ranks due to different reduction orders. it is not possible to merge non-ascending order all_gather operations.
+[rank0]:W1210 22:16:21.383000 144429 torch/distributed/tensor/_redistribute.py:394] While redistributing from (_StridedShard(dim=0, sf=8), Shard(dim=0)) to (Replicate(), Replicate()), 2 sequential all_gather operations will be performed. This is suboptimal: multiple collective operations have higher latency (separate kernel launches and synchronization points) and may give inconsistent results between ranks due to different reduction orders. it is not possible to merge non-ascending order all_gather operations.
+[rank1]:W1210 22:16:21.383000 144430 torch/distributed/tensor/_redistribute.py:394] While redistributing from (_StridedShard(dim=0, sf=8), Shard(dim=0)) to (Replicate(), Replicate()), 2 sequential all_gather operations will be performed. This is suboptimal: multiple collective operations have higher latency (separate kernel launches and synchronization points) and may give inconsistent results between ranks due to different reduction orders. it is not possible to merge non-ascending order all_gather operations.
+[rank7]:W1210 22:16:21.383000 144436 torch/distributed/tensor/_redistribute.py:394] While redistributing from (_StridedShard(dim=0, sf=8), Shard(dim=0)) to (Replicate(), Replicate()), 2 sequential all_gather operations will be performed. This is suboptimal: multiple collective operations have higher latency (separate kernel launches and synchronization points) and may give inconsistent results between ranks due to different reduction orders. it is not possible to merge non-ascending order all_gather operations.
+[rank6]:W1210 22:16:21.383000 144435 torch/distributed/tensor/_redistribute.py:394] While redistributing from (_StridedShard(dim=0, sf=8), Shard(dim=0)) to (Replicate(), Replicate()), 2 sequential all_gather operations will be performed. This is suboptimal: multiple collective operations have higher latency (separate kernel launches and synchronization points) and may give inconsistent results between ranks due to different reduction orders. it is not possible to merge non-ascending order all_gather operations.
+[rank4]:W1210 22:16:21.383000 144433 torch/distributed/tensor/_redistribute.py:394] While redistributing from (_StridedShard(dim=0, sf=8), Shard(dim=0)) to (Replicate(), Replicate()), 2 sequential all_gather operations will be performed. This is suboptimal: multiple collective operations have higher latency (separate kernel launches and synchronization points) and may give inconsistent results between ranks due to different reduction orders. it is not possible to merge non-ascending order all_gather operations.
+[rank3]:W1210 22:16:21.384000 144432 torch/distributed/tensor/_redistribute.py:394] While redistributing from (_StridedShard(dim=0, sf=8), Shard(dim=0)) to (Replicate(), Replicate()), 2 sequential all_gather operations will be performed. This is suboptimal: multiple collective operations have higher latency (separate kernel launches and synchronization points) and may give inconsistent results between ranks due to different reduction orders. it is not possible to merge non-ascending order all_gather operations.
+[rank5]:W1210 22:16:21.384000 144434 torch/distributed/tensor/_redistribute.py:394] While redistributing from (_StridedShard(dim=0, sf=8), Shard(dim=0)) to (Replicate(), Replicate()), 2 sequential all_gather operations will be performed. This is suboptimal: multiple collective operations have higher latency (separate kernel launches and synchronization points) and may give inconsistent results between ranks due to different reduction orders. it is not possible to merge non-ascending order all_gather operations.
+/home/ubuntu/titan_env/lib/python3.12/site-packages/spmd_types/_collectives.py:336: FutureWarning: `torch.distributed._functional_collectives.all_gather_tensor` is deprecated. Please use `torch.distributed._functional_collectives.all_gather_single` instead.
+  funcol.all_gather_tensor(x, gather_dim, pg), dtype_options.async_op
+/home/ubuntu/titan_env/lib/python3.12/site-packages/spmd_types/_collectives.py:336: FutureWarning: `torch.distributed._functional_collectives.all_gather_tensor` is deprecated. Please use `torch.distributed._functional_collectives.all_gather_single` instead.
+  funcol.all_gather_tensor(x, gather_dim, pg), dtype_options.async_op
+/home/ubuntu/titan_env/lib/python3.12/site-packages/spmd_types/_collectives.py:336: FutureWarning: `torch.distributed._functional_collectives.all_gather_tensor` is deprecated. Please use `torch.distributed._functional_collectives.all_gather_single` instead.
+  funcol.all_gather_tensor(x, gather_dim, pg), dtype_options.async_op
+/home/ubuntu/titan_env/lib/python3.12/site-packages/spmd_types/_collectives.py:336: FutureWarning: `torch.distributed._functional_collectives.all_gather_tensor` is deprecated. Please use `torch.distributed._functional_collectives.all_gather_single` instead.
+  funcol.all_gather_tensor(x, gather_dim, pg), dtype_options.async_op
+/home/ubuntu/titan_env/lib/python3.12/site-packages/spmd_types/_collectives.py:336: FutureWarning: `torch.distributed._functional_collectives.all_gather_tensor` is deprecated. Please use `torch.distributed._functional_collectives.all_gather_single` instead.
+  funcol.all_gather_tensor(x, gather_dim, pg), dtype_options.async_op
+/home/ubuntu/titan_env/lib/python3.12/site-packages/spmd_types/_collectives.py:336: FutureWarning: `torch.distributed._functional_collectives.all_gather_tensor` is deprecated. Please use `torch.distributed._functional_collectives.all_gather_single` instead.
+  funcol.all_gather_tensor(x, gather_dim, pg), dtype_options.async_op
+/home/ubuntu/titan_env/lib/python3.12/site-packages/spmd_types/_collectives.py:336: FutureWarning: `torch.distributed._functional_collectives.all_gather_tensor` is deprecated. Please use `torch.distributed._functional_collectives.all_gather_single` instead.
+  funcol.all_gather_tensor(x, gather_dim, pg), dtype_options.async_op
+/home/ubuntu/titan_env/lib/python3.12/site-packages/spmd_types/_collectives.py:336: FutureWarning: `torch.distributed._functional_collectives.all_gather_tensor` is deprecated. Please use `torch.distributed._functional_collectives.all_gather_single` instead.
+  funcol.all_gather_tensor(x, gather_dim, pg), dtype_options.async_op
+/home/ubuntu/titan_env/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+/home/ubuntu/titan_env/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+/home/ubuntu/titan_env/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+/home/ubuntu/titan_env/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+/home/ubuntu/titan_env/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+/home/ubuntu/titan_env/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+/home/ubuntu/titan_env/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+/home/ubuntu/titan_env/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+/home/ubuntu/titan_env/lib/python3.12/site-packages/spmd_types/_collectives.py:681: FutureWarning: `torch.distributed._functional_collectives.reduce_scatter_tensor` is deprecated. Please use `torch.distributed._functional_collectives.reduce_scatter_single` instead.
+  funcol.reduce_scatter_tensor(x, "sum", scatter_dim, pg),
+/home/ubuntu/titan_env/lib/python3.12/site-packages/spmd_types/_collectives.py:336: FutureWarning: `torch.distributed._functional_collectives.all_gather_tensor` is deprecated. Please use `torch.distributed._functional_collectives.all_gather_single` instead.
+  funcol.all_gather_tensor(x, gather_dim, pg), dtype_options.async_op
+/home/ubuntu/titan_env/lib/python3.12/site-packages/spmd_types/_collectives.py:681: FutureWarning: `torch.distributed._functional_collectives.reduce_scatter_tensor` is deprecated. Please use `torch.distributed._functional_collectives.reduce_scatter_single` instead.
+  funcol.reduce_scatter_tensor(x, "sum", scatter_dim, pg),
+/home/ubuntu/titan_env/lib/python3.12/site-packages/spmd_types/_collectives.py:336: FutureWarning: `torch.distributed._functional_collectives.all_gather_tensor` is deprecated. Please use `torch.distributed._functional_collectives.all_gather_single` instead.
+  funcol.all_gather_tensor(x, gather_dim, pg), dtype_options.async_op
+/home/ubuntu/titan_env/lib/python3.12/site-packages/spmd_types/_collectives.py:681: FutureWarning: `torch.distributed._functional_collectives.reduce_scatter_tensor` is deprecated. Please use `torch.distributed._functional_collectives.reduce_scatter_single` instead.
+  funcol.reduce_scatter_tensor(x, "sum", scatter_dim, pg),
+/home/ubuntu/titan_env/lib/python3.12/site-packages/spmd_types/_collectives.py:336: FutureWarning: `torch.distributed._functional_collectives.all_gather_tensor` is deprecated. Please use `torch.distributed._functional_collectives.all_gather_single` instead.
+  funcol.all_gather_tensor(x, gather_dim, pg), dtype_options.async_op
+/home/ubuntu/titan_env/lib/python3.12/site-packages/spmd_types/_collectives.py:681: FutureWarning: `torch.distributed._functional_collectives.reduce_scatter_tensor` is deprecated. Please use `torch.distributed._functional_collectives.reduce_scatter_single` instead.
+  funcol.reduce_scatter_tensor(x, "sum", scatter_dim, pg),
+/home/ubuntu/titan_env/lib/python3.12/site-packages/spmd_types/_collectives.py:681: FutureWarning: `torch.distributed._functional_collectives.reduce_scatter_tensor` is deprecated. Please use `torch.distributed._functional_collectives.reduce_scatter_single` instead.
+  funcol.reduce_scatter_tensor(x, "sum", scatter_dim, pg),
+/home/ubuntu/titan_env/lib/python3.12/site-packages/spmd_types/_collectives.py:681: FutureWarning: `torch.distributed._functional_collectives.reduce_scatter_tensor` is deprecated. Please use `torch.distributed._functional_collectives.reduce_scatter_single` instead.
+  funcol.reduce_scatter_tensor(x, "sum", scatter_dim, pg),
+/home/ubuntu/titan_env/lib/python3.12/site-packages/spmd_types/_collectives.py:336: FutureWarning: `torch.distributed._functional_collectives.all_gather_tensor` is deprecated. Please use `torch.distributed._functional_collectives.all_gather_single` instead.
+  funcol.all_gather_tensor(x, gather_dim, pg), dtype_options.async_op
+/home/ubuntu/titan_env/lib/python3.12/site-packages/spmd_types/_collectives.py:681: FutureWarning: `torch.distributed._functional_collectives.reduce_scatter_tensor` is deprecated. Please use `torch.distributed._functional_collectives.reduce_scatter_single` instead.
+  funcol.reduce_scatter_tensor(x, "sum", scatter_dim, pg),
+/home/ubuntu/titan_env/lib/python3.12/site-packages/spmd_types/_collectives.py:336: FutureWarning: `torch.distributed._functional_collectives.all_gather_tensor` is deprecated. Please use `torch.distributed._functional_collectives.all_gather_single` instead.
+  funcol.all_gather_tensor(x, gather_dim, pg), dtype_options.async_op
+/home/ubuntu/titan_env/lib/python3.12/site-packages/spmd_types/_collectives.py:336: FutureWarning: `torch.distributed._functional_collectives.all_gather_tensor` is deprecated. Please use `torch.distributed._functional_collectives.all_gather_single` instead.
+  funcol.all_gather_tensor(x, gather_dim, pg), dtype_options.async_op
+/home/ubuntu/titan_env/lib/python3.12/site-packages/spmd_types/_collectives.py:336: FutureWarning: `torch.distributed._functional_collectives.all_gather_tensor` is deprecated. Please use `torch.distributed._functional_collectives.all_gather_single` instead.
+  funcol.all_gather_tensor(x, gather_dim, pg), dtype_options.async_op
+/home/ubuntu/titan_env/lib/python3.12/site-packages/spmd_types/_collectives.py:681: FutureWarning: `torch.distributed._functional_collectives.reduce_scatter_tensor` is deprecated. Please use `torch.distributed._functional_collectives.reduce_scatter_single` instead.
+  funcol.reduce_scatter_tensor(x, "sum", scatter_dim, pg),
+/home/ubuntu/titan_env/lib/python3.12/site-packages/spmd_types/_collectives.py:336: FutureWarning: `torch.distributed._functional_collectives.all_gather_tensor` is deprecated. Please use `torch.distributed._functional_collectives.all_gather_single` instead.
+  funcol.all_gather_tensor(x, gather_dim, pg), dtype_options.async_op
+USDT:2026-12-10 22:16:23 144436:144436 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-12-10 22:16:23 144430:144430 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-12-10 22:16:23 144433:144433 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-12-10 22:16:23 144432:144432 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-12-10 22:16:23 144434:144434 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-12-10 22:16:23 144431:144431 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-12-10 22:16:23 144435:144435 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-12-10 22:16:24 144429:144429 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-12-10 22:16:24 144429:144429 SyncActivityProfilerHandler.cpp:46] profiler_stop
+USDT:2026-12-10 22:16:24 144430:144430 SyncActivityProfilerHandler.cpp:46] profiler_stopUSDT:2026-12-10 22:16:24 144433:144433 SyncActivityProfilerHandler.cpp:46] profiler_stop
+
+USDT:2026-12-10 22:16:24 144436:144436 SyncActivityProfilerHandler.cpp:46] profiler_stop
+USDT:2026-12-10 22:16:24 144434:144434 SyncActivityProfilerHandler.cpp:46] profiler_stop
+USDT:2026-12-10 22:16:24 144431:144431 SyncActivityProfilerHandler.cpp:46] profiler_stop
+USDT:2026-12-10 22:16:24 144432:144432 SyncActivityProfilerHandler.cpp:46] profiler_stop
+USDT:2026-12-10 22:16:24 144435:144435 SyncActivityProfilerHandler.cpp:46] profiler_stop
+{"baseline": "torchtitan_tp_sp", "case": "C4", "seq": 32768, "attn": "varlen_cudnn", "world": 8, "local_compile_regions": ["fused_binary_activation", "rope"], "resident_params_per_rank": 27271168, "loaded": ["layers.0.attention.wo.weight", "layers.0.feed_forward.w2.weight", "layers.0.attention_norm.weight", "layers.0.ffn_norm.weight", "layers.0.feed_forward.w13.weight", "layers.0.attention.qkv_linear.wqkv.weight"], "field_table": [["hidden_size", "4096", "4096"], ["rms_norm_eps", "1e-05", "(1e-05, 1e-05)"], ["intermediate_size", "14336", "14336"], ["num_attention_heads", "32", "32"], ["rope_theta", "500000.0", "500000.0"], ["rope_type / scaling", "default", "None"], ["max_position_embeddings / S", "32768", "32768"], ["num_key_value_heads", "8", "8"], ["head_dim", "128", "128"]], "setup_s": 5.946662187576294, "export_selfcheck_err": 0.0010129074798896909, "export_bf16_ref_err": 0.005081001669168472, "rel_err_eager": 0.004225463606417179, "attention_kernels": ["cudnn::fusion::qkv_tma_setup(unsigned int, unsigned int, unsigned int, unsigned int, unsigned int, unsigned int, void*, void*, void*, void*, void*, void*, void*, void*, void*, long, long, long, long, bool, bool, bool, bool, unsigned int, unsigned int, unsigned int, unsigned int, unsigned int, unsigned int, unsigned int, unsigned int, unsigned int, unsigned int, unsigned int, unsigned int, unsigned int, unsigned int, unsigned int, unsigned int, void*, void*, void*, void*, void*, void*, void*, void*, void*, void*, void*, void*, void*, void*, void*, void*, void*, void*, void*, unsigned int, unsigned int, unsigned int, bool, bool, bool, bool, bool, bool, bool, unsigned int, void*, void*, void*, void*, bool, void*)", "cudnn_generated_fort_native_sdpa_sm90_flash_fprop_wgmma_f16_knob_1_64x128x128_4x1x1_cga1x1x1_kernel0_0"], "comm_ops": ["_AllGatherShard", "_ReduceScatterShard", "_c10d_functional::all_gather_into_tensor", "_c10d_functional::reduce_scatter_tensor", "allGatherSingleImpl", "c10d::allgather_into_tensor_coalesced_", "c10d::reduce_scatter_tensor_coalesced_", "ncclDevKernel_AllGather_RING_LL(ncclDevKernelArgsStorage<4096ul>)", "ncclDevKernel_ReduceScatter_Sum_bf16_RING_LL(ncclDevKernelArgsStorage<4096ul>)", "reduceScatterSingleImpl"], "cuda_graph": "captured", "rel_err_graph": 0.004225463606417179, "cuda_graph_per_rank": ["captured", "captured", "captured", "captured", "captured", "captured", "captured", "captured"], "nccl_env": {}, "timing": {"ms": 7.748950004577637, "p10": 7.729144096374512, "p90": 7.758173942565918, "n_replays": 20, "trials": 7, "method": "cuda_graph", "samples_ms": [7.729144096374512, 7.7384352684021, 7.748366355895996, 7.758173942565918, 7.751465797424316, 7.7581281661987305, 7.748950004577637], "max_allocated_GiB": 1.1760644912719727}}
+exit: 0
