@@ -1,0 +1,120 @@
+date: 2026-12-10T04:36:03Z
+host: ip-172-31-35-35
+--- version (local worktree, recorded before the sync):
+date: 2026-12-10T04:36:00Z
+git rev-parse HEAD: 385dc5b5eb24b8d74ac13da6087130809eaf7f1b
+branch: prototype/ir-c-search
+git status --short:
+ M proto/ir_study/h100_anchor/execute.py
+?? proto/ir_study/ir_c/results/search/fullayer/m4_prep/
+git diff --stat HEAD (tracked files):
+ proto/ir_study/h100_anchor/execute.py | 101 ++++++++++++++++++++++++----------
+ 1 file changed, 73 insertions(+), 28 deletions(-)
+--- sha256 on this machine:
+3a80c98afbae797b6da91bf868d34fddf9d4e9578c4022435b77f32639daaf8e  proto/ir_study/h100_anchor/attn_calls.py
+2348083aebb7edb5c8fc0f70c8ec0ae8fdd50c4c0775e54d92e0ebfb16e0c3bf  proto/ir_study/h100_anchor/calib_micro.py
+251bbcd7b997ee10a931d162fc0597d349b04c03e7cf6449973acacb3d37062d  proto/ir_study/h100_anchor/execute.py
+baf9fc0ce30f69070c12ab9ff0073f6cee13125fa86e84bd510f42e7e1d893a3  proto/ir_study/h100_anchor/idle_trace.py
+1814cddb4225b11fcf6d620efae4f97b3bb7f3b5d68e162de4be1a1be60f71cf  proto/ir_study/h100_anchor/micro.py
+652827321bd28c8cef6518589e26c00535aeeddb54867fd111db20f4b05f8b40  proto/ir_study/h100_anchor/mlp_gemm_calls.py
+85cd9b239c4941ce74c49c0c36fbe9edac413b3fba0ca234928e7d85f32f78d9  proto/ir_study/h100_anchor/nonregional.py
+5270777f1a40f9b3a13d0a295aefabc853690513ec60204ea92b4457fbac8f86  proto/ir_study/h100_anchor/nsys_split.py
+2ce599fbffd7efe76b06ffebca5d7d07b91d57fd8acba1900bc72ff4a927b3a4  proto/ir_study/h100_anchor/plans.py
+e6a41fc3fd3fa7ecdec83ffc7948d73c1798d5d1b1fe02198757aa455ea19081  proto/ir_study/h100_anchor/quant_check.py
+feffece91cdf48b18b5403e03fcb1c154b6fc6e5a64190d0ef452222a4ad3263  proto/ir_study/h100_anchor/reprice.py
+ed25ea7c8eb6ad2b2bfdecd181829941eda44559700f219192250f3610724d1b  proto/ir_study/h100_anchor/summary.py
+febf08d698270768bf8a759158a107d1389bd844aa4c56a7744747c937eb6997  proto/ir_study/h100_anchor/tables.py
+5481ed33a1534a84c35df572b900bf636132128c307a1ef860d145c3df0b7c6a  proto/ir_study/h100_anchor/run.sh
+bdd1429178a220c29444f720462c58077fa856847e4e09f51b8434eed1266221  proto/ir_study/common/cost.py
+93d5c249da393f955d94dd447e24af4041cd088dc4f2a6583d06d708bf491328  proto/ir_study/common/plan.py
+373680fa3a427c51c83e1afeffdf0f4c0b64fa96cb123a84abc8ff07a63239d2  proto/ir_study/common/builders.py
+02e19db54eb119e231922aa826a0bf41a865a1a4bd7844e08211d7d71bb32d78  proto/ir_study/common/cases.py
+128bf0349a040088a57df6f0247ad3eaa3d60aec3180fd3b9c48f49b9b4ff70f  proto/ir_study/common/catalog.py
+8c61168455392ca56a24f728b90d329bbb69e29c6d9a6dd66423b3cf7fb60954  proto/ir_study/ir_c/lower.py
+2a7150090364900d79f57d1c019b730d2c37070c2058109f3d378cc4c40cc92f  proto/ir_study/ir_c/ir.py
+1128abbe52d0d524742fe766bf3e2e5d4ec787e48f9979280572e4f3db0cbb86  proto/ir_study/ir_c/programs.py
+840110ab0c5a46b3c1a5950ed9e9efccdef896d1d57979a99582544a7c65e910  proto/ir_study/ir_c/space.py
+1162188fecf3ecae2d35d1707e8d2bc83136a614941c88ee8699701c75088beb  autokernel/runtime/lib.py
+5014c42f2d647523152647384752813ff4b60c5a703099a51eb567153c870c1e  autokernel/runtime/merge.py
+9c03f4bb202bfb061db42be8db6203cb939f768ed93ce95ecb967320f674471f  autokernel/runtime/sync.py
+fe1c47571b79d87fe0cc63a5146c4220a863d88a87602b561989ccd7f4c5989c  autokernel/runtime/symm.py
+bda478d86934f94dde3bce7ffa82620f3365ab3eeef3324a9cb29b8206337116  autokernel/runtime/harness.py
+ff00ec2e6fbea9aca1862ba7f7b60313586277525c325534ffa17ce644d14cfd  autokernel/runtime/dispatch.py
+62709e3eb535294b3ca468ff77838611e3cfc3760b1fd03c55cd93bcceec03e1  autokernel/runtime/nccl_env.py
+d969d5ad15a170daa293c170372dc2e2f9f273bc40709f4a7144b98f75095c68  autokernel/price/leaf.py
+ecbeac65d25a677a62bd3b4f24c0d4685ba41708981b0b324592ea30a5dc03f5  autokernel/price/transfer.py
+7608c04d909fd135a90377d2fe62a25ffb4363692e0730acd1e5fb617274f984  autokernel/price/steps.py
+4c187fef96ed3ef480466dd59ead1832d95a7d2dbbd6b4ff9d77ed2680e67876  autokernel/price/serial.py
+7e2aa042dcf8d72bb8a8aec6390d3a641b3a46bfddc93697a1698791b90596bd  autokernel/data/machines/h100x8.json
+6c891f8d2d8e4f0b1b8284f4a23fe1eb6f6a3d8d4c6da6d3c3f9429588b1d75f  autokernel/data/subgroups/h100x8.jsonl
+33835ac4f26bc55de0bf9b14e705262c75f248c037530b9e5ab41c2076d2e8e3  autokernel/data/tables/h100/attention_decode.jsonl
+62fe7425d3a6d276c4c099c1c1812b49f26b682b7f897a4f5eb96d1f1b89d767  autokernel/data/tables/h100/copy.jsonl
+bde45539c96971fe021b62faa4c9ebd5a1bbfc2134ac7af38ba8925527ffd6d7  autokernel/data/tables/h100/leaf_measured.jsonl
+5dff2cc444d81d93a0c077fcb1dbb7662b4f686c80584ff8b17f6e0dfb29e95a  autokernel/data/tables/h100/leaf_tables.jsonl
+15922def18fb61e8218edfffaabeaedb60540d1499c8f9b78aa371dddf99f8d1  autokernel/data/tables/h100/peer_ce_2d.jsonl
+ea464d14dec459a9b6a75eb5e148c7bece7515b30fe6439613d98f3c86c9a0b2  autokernel/price/leaf_tables.py
+6b9e572badc987cf1f7e5378d700dc58208f9bf37cfd189f8048370cfbe12c26  autokernel/price/hw.py
+9f20e8166f0835369f628e507b419e17678a1a75525f1d64b8acf3d6340ff028  autokernel/price/machine.py
+--- env:
+AK_MACHINE=h100x8
+PYTHONHASHSEED=0
+python: /home/ubuntu/ak_env/bin/python 3.12.3
+torch 2.15.0+cu132 cuda 13.2 cudnn 92600 nccl (2, 30, 7)
+0, NVIDIA H100 80GB HBM3, 620.70.10, 1980 MHz, 0 MiB, 0 %
+1, NVIDIA H100 80GB HBM3, 620.70.10, 1980 MHz, 0 MiB, 0 %
+2, NVIDIA H100 80GB HBM3, 620.70.10, 1980 MHz, 0 MiB, 0 %
+3, NVIDIA H100 80GB HBM3, 620.70.10, 1980 MHz, 0 MiB, 0 %
+4, NVIDIA H100 80GB HBM3, 620.70.10, 1980 MHz, 0 MiB, 0 %
+5, NVIDIA H100 80GB HBM3, 620.70.10, 1980 MHz, 0 MiB, 0 %
+6, NVIDIA H100 80GB HBM3, 620.70.10, 1980 MHz, 0 MiB, 0 %
+7, NVIDIA H100 80GB HBM3, 620.70.10, 1980 MHz, 0 MiB, 0 %
+--- command: timeout 3600 torchrun --nproc_per_node=8 -m proto.ir_study.h100_anchor.execute /home/ubuntu/m4_out/b2_C6_2x4/timing.jsonl proto/ir_study/ir_c/results/search/fullayer/m4_prep/plans/C6_2x4_tpsp_sp.json
+---
+W1210 04:36:10.911000 143555 torch/distributed/run.py:982] 
+W1210 04:36:10.911000 143555 torch/distributed/run.py:982] *****************************************
+W1210 04:36:10.911000 143555 torch/distributed/run.py:982] Setting OMP_NUM_THREADS environment variable for each process to be 1 in default, to avoid your system being overloaded, please further tune the variable for optimal performance in your application as needed. 
+W1210 04:36:10.911000 143555 torch/distributed/run.py:982] *****************************************
+/home/ubuntu/ak_m4/autokernel/runtime/symm.py:67: FutureWarning: `enable_symm_mem_for_group` is deprecated. There is no need to call this function anymore.
+  sm.enable_symm_mem_for_group(group_name)
+/home/ubuntu/ak_m4/autokernel/runtime/symm.py:67: FutureWarning: `enable_symm_mem_for_group` is deprecated. There is no need to call this function anymore.
+  sm.enable_symm_mem_for_group(group_name)
+/home/ubuntu/ak_m4/autokernel/runtime/symm.py:67: FutureWarning: `enable_symm_mem_for_group` is deprecated. There is no need to call this function anymore.
+  sm.enable_symm_mem_for_group(group_name)
+/home/ubuntu/ak_m4/autokernel/runtime/symm.py:67: FutureWarning: `enable_symm_mem_for_group` is deprecated. There is no need to call this function anymore.
+  sm.enable_symm_mem_for_group(group_name)
+/home/ubuntu/ak_m4/autokernel/runtime/symm.py:67: FutureWarning: `enable_symm_mem_for_group` is deprecated. There is no need to call this function anymore.
+  sm.enable_symm_mem_for_group(group_name)
+/home/ubuntu/ak_m4/autokernel/runtime/symm.py:67: FutureWarning: `enable_symm_mem_for_group` is deprecated. There is no need to call this function anymore.
+  sm.enable_symm_mem_for_group(group_name)
+/home/ubuntu/ak_m4/autokernel/runtime/symm.py:67: FutureWarning: `enable_symm_mem_for_group` is deprecated. There is no need to call this function anymore.
+  sm.enable_symm_mem_for_group(group_name)
+/home/ubuntu/ak_m4/autokernel/runtime/symm.py:67: FutureWarning: `enable_symm_mem_for_group` is deprecated. There is no need to call this function anymore.
+  sm.enable_symm_mem_for_group(group_name)
+1 plans: replay + layout 8.3 s; arena 5.32 GiB
+reference 8.0 s; bf16 reference vs fp32 reference: 4.481e-03
+/home/ubuntu/ak_env/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+/home/ubuntu/ak_env/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+/home/ubuntu/ak_env/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+/home/ubuntu/ak_env/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+/home/ubuntu/ak_env/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+/home/ubuntu/ak_env/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+/home/ubuntu/ak_env/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+/home/ubuntu/ak_env/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+{"label": "a", "name": "tpsp_sp", "plan": "C6_2x4_tpsp_sp.json", "s1_ms": 20.184428742526396, "arena_GiB": 5.323150634765625, "flag_words": 22, "nodes_here": 107, "build_s": 4.904858112335205, "stats_rank0_iteration": {"leaf_input_reshape_copies": 0, "ce_ops": 35, "flag_write_calls": 3, "flag_write_ops": 21, "flag_wait_calls": 21, "flag_wait_ops": 21, "event_waits": 35}, "stats_per_rank": [{"leaf_input_reshape_copies": 0, "ce_ops": 35, "flag_write_calls": 3, "flag_write_ops": 21, "flag_wait_calls": 21, "flag_wait_ops": 21, "event_waits": 35}, {"leaf_input_reshape_copies": 0, "ce_ops": 35, "flag_write_calls": 3, "flag_write_ops": 21, "flag_wait_calls": 21, "flag_wait_ops": 21, "event_waits": 35}, {"leaf_input_reshape_copies": 0, "ce_ops": 35, "flag_write_calls": 3, "flag_write_ops": 21, "flag_wait_calls": 21, "flag_wait_ops": 21, "event_waits": 35}, {"leaf_input_reshape_copies": 0, "ce_ops": 35, "flag_write_calls": 3, "flag_write_ops": 21, "flag_wait_calls": 21, "flag_wait_ops": 21, "event_waits": 35}, {"leaf_input_reshape_copies": 0, "ce_ops": 35, "flag_write_calls": 3, "flag_write_ops": 21, "flag_wait_calls": 21, "flag_wait_ops": 21, "event_waits": 35}, {"leaf_input_reshape_copies": 0, "ce_ops": 35, "flag_write_calls": 3, "flag_write_ops": 21, "flag_wait_calls": 21, "flag_wait_ops": 21, "event_waits": 35}, {"leaf_input_reshape_copies": 0, "ce_ops": 35, "flag_write_calls": 3, "flag_write_ops": 21, "flag_wait_calls": 21, "flag_wait_ops": 21, "event_waits": 35}, {"leaf_input_reshape_copies": 0, "ce_ops": 35, "flag_write_calls": 3, "flag_write_ops": 21, "flag_wait_calls": 21, "flag_wait_ops": 21, "event_waits": 35}], "ce_log_per_rank": [[[624, 248, 1, 524288, 1], [625, 249, 2, 524288, 1], [626, 250, 3, 524288, 1], [627, 251, 4, 524288, 1], [628, 252, 5, 524288, 1], [629, 253, 6, 524288, 1], [630, 254, 7, 524288, 1], [680, 344, 1, 524288, 1], [681, 345, 2, 524288, 1], [682, 346, 3, 524288, 1], [683, 347, 4, 524288, 1], [684, 348, 5, 524288, 1], [685, 349, 6, 524288, 1], [686, 350, 7, 524288, 1], [792, 632, 1, 524288, 1], [793, 633, 2, 524288, 1], [794, 634, 3, 524288, 1], [795, 635, 4, 524288, 1], [796, 636, 5, 524288, 1], [797, 637, 6, 524288, 1], [798, 638, 7, 524288, 1], [568, 168, 1, 12582912, 1], [569, 169, 2, 12582912, 1], [570, 170, 3, 12582912, 1], [571, 171, 4, 12582912, 1], [572, 172, 5, 12582912, 1], [573, 173, 6, 12582912, 1], [574, 174, 7, 12582912, 1], [736, 496, 1, 4194304, 1], [737, 497, 2, 4194304, 1], [738, 498, 3, 4194304, 1], [739, 499, 4, 4194304, 1], [740, 500, 5, 4194304, 1], [741, 501, 6, 4194304, 1], [742, 502, 7, 4194304, 1]], [[632, 256, 2, 524288, 1], [633, 257, 3, 524288, 1], [635, 259, 4, 524288, 1], [634, 258, 5, 524288, 1], [636, 260, 6, 524288, 1], [637, 261, 7, 524288, 1], [631, 255, 0, 524288, 1], [688, 352, 2, 524288, 1], [689, 353, 3, 524288, 1], [691, 355, 4, 524288, 1], [690, 354, 5, 524288, 1], [692, 356, 6, 524288, 1], [693, 357, 7, 524288, 1], [687, 351, 0, 524288, 1], [800, 640, 2, 524288, 1], [801, 641, 3, 524288, 1], [803, 643, 4, 524288, 1], [802, 642, 5, 524288, 1], [804, 644, 6, 524288, 1], [805, 645, 7, 524288, 1], [799, 639, 0, 524288, 1], [576, 176, 2, 12582912, 1], [577, 177, 3, 12582912, 1], [579, 179, 4, 12582912, 1], [578, 178, 5, 12582912, 1], [580, 180, 6, 12582912, 1], [581, 181, 7, 12582912, 1], [575, 175, 0, 12582912, 1], [744, 504, 2, 4194304, 1], [745, 505, 3, 4194304, 1], [747, 507, 4, 4194304, 1], [746, 506, 5, 4194304, 1], [748, 508, 6, 4194304, 1], [749, 509, 7, 4194304, 1], [743, 503, 0, 4194304, 1]], [[640, 264, 3, 524288, 1], [642, 266, 4, 524288, 1], [643, 267, 5, 524288, 1], [641, 265, 6, 524288, 1], [644, 268, 7, 524288, 1], [638, 262, 0, 524288, 1], [639, 263, 1, 524288, 1], [696, 360, 3, 524288, 1], [698, 362, 4, 524288, 1], [699, 363, 5, 524288, 1], [697, 361, 6, 524288, 1], [700, 364, 7, 524288, 1], [694, 358, 0, 524288, 1], [695, 359, 1, 524288, 1], [808, 648, 3, 524288, 1], [810, 650, 4, 524288, 1], [811, 651, 5, 524288, 1], [809, 649, 6, 524288, 1], [812, 652, 7, 524288, 1], [806, 646, 0, 524288, 1], [807, 647, 1, 524288, 1], [584, 184, 3, 12582912, 1], [586, 186, 4, 12582912, 1], [587, 187, 5, 12582912, 1], [585, 185, 6, 12582912, 1], [588, 188, 7, 12582912, 1], [582, 182, 0, 12582912, 1], [583, 183, 1, 12582912, 1], [752, 512, 3, 4194304, 1], [754, 514, 4, 4194304, 1], [755, 515, 5, 4194304, 1], [753, 513, 6, 4194304, 1], [756, 516, 7, 4194304, 1], [750, 510, 0, 4194304, 1], [751, 511, 1, 4194304, 1]], [[649, 273, 4, 524288, 1], [650, 274, 5, 524288, 1], [651, 275, 6, 524288, 1], [648, 272, 7, 524288, 1], [645, 269, 0, 524288, 1], [646, 270, 1, 524288, 1], [647, 271, 2, 524288, 1], [705, 369, 4, 524288, 1], [706, 370, 5, 524288, 1], [707, 371, 6, 524288, 1], [704, 368, 7, 524288, 1], [701, 365, 0, 524288, 1], [702, 366, 1, 524288, 1], [703, 367, 2, 524288, 1], [817, 657, 4, 524288, 1], [818, 658, 5, 524288, 1], [819, 659, 6, 524288, 1], [816, 656, 7, 524288, 1], [813, 653, 0, 524288, 1], [814, 654, 1, 524288, 1], [815, 655, 2, 524288, 1], [593, 193, 4, 12582912, 1], [594, 194, 5, 12582912, 1], [595, 195, 6, 12582912, 1], [592, 192, 7, 12582912, 1], [589, 189, 0, 12582912, 1], [590, 190, 1, 12582912, 1], [591, 191, 2, 12582912, 1], [761, 521, 4, 4194304, 1], [762, 522, 5, 4194304, 1], [763, 523, 6, 4194304, 1], [760, 520, 7, 4194304, 1], [757, 517, 0, 4194304, 1], [758, 518, 1, 4194304, 1], [759, 519, 2, 4194304, 1]], [[653, 277, 5, 524288, 1], [654, 278, 6, 524288, 1], [655, 279, 7, 524288, 1], [652, 276, 0, 524288, 1], [656, 280, 1, 524288, 1], [657, 281, 2, 524288, 1], [658, 282, 3, 524288, 1], [709, 373, 5, 524288, 1], [710, 374, 6, 524288, 1], [711, 375, 7, 524288, 1], [708, 372, 0, 524288, 1], [712, 376, 1, 524288, 1], [713, 377, 2, 524288, 1], [714, 378, 3, 524288, 1], [821, 661, 5, 524288, 1], [822, 662, 6, 524288, 1], [823, 663, 7, 524288, 1], [820, 660, 0, 524288, 1], [824, 664, 1, 524288, 1], [825, 665, 2, 524288, 1], [826, 666, 3, 524288, 1], [597, 197, 5, 12582912, 1], [598, 198, 6, 12582912, 1], [599, 199, 7, 12582912, 1], [596, 196, 0, 12582912, 1], [600, 200, 1, 12582912, 1], [601, 201, 2, 12582912, 1], [602, 202, 3, 12582912, 1], [765, 525, 5, 4194304, 1], [766, 526, 6, 4194304, 1], [767, 527, 7, 4194304, 1], [764, 524, 0, 4194304, 1], [768, 528, 1, 4194304, 1], [769, 529, 2, 4194304, 1], [770, 530, 3, 4194304, 1]], [[661, 285, 6, 524288, 1], [662, 286, 7, 524288, 1], [663, 287, 0, 524288, 1], [659, 283, 1, 524288, 1], [664, 288, 2, 524288, 1], [665, 289, 3, 524288, 1], [660, 284, 4, 524288, 1], [717, 381, 6, 524288, 1], [718, 382, 7, 524288, 1], [719, 383, 0, 524288, 1], [715, 379, 1, 524288, 1], [720, 384, 2, 524288, 1], [721, 385, 3, 524288, 1], [716, 380, 4, 524288, 1], [829, 669, 6, 524288, 1], [830, 670, 7, 524288, 1], [831, 671, 0, 524288, 1], [827, 667, 1, 524288, 1], [832, 672, 2, 524288, 1], [833, 673, 3, 524288, 1], [828, 668, 4, 524288, 1], [605, 205, 6, 12582912, 1], [606, 206, 7, 12582912, 1], [607, 207, 0, 12582912, 1], [603, 203, 1, 12582912, 1], [608, 208, 2, 12582912, 1], [609, 209, 3, 12582912, 1], [604, 204, 4, 12582912, 1], [773, 533, 6, 4194304, 1], [774, 534, 7, 4194304, 1], [775, 535, 0, 4194304, 1], [771, 531, 1, 4194304, 1], [776, 536, 2, 4194304, 1], [777, 537, 3, 4194304, 1], [772, 532, 4, 4194304, 1]], [[669, 293, 7, 524288, 1], [670, 294, 0, 524288, 1], [671, 295, 1, 524288, 1], [666, 290, 2, 524288, 1], [672, 296, 3, 524288, 1], [667, 291, 4, 524288, 1], [668, 292, 5, 524288, 1], [725, 389, 7, 524288, 1], [726, 390, 0, 524288, 1], [727, 391, 1, 524288, 1], [722, 386, 2, 524288, 1], [728, 392, 3, 524288, 1], [723, 387, 4, 524288, 1], [724, 388, 5, 524288, 1], [837, 677, 7, 524288, 1], [838, 678, 0, 524288, 1], [839, 679, 1, 524288, 1], [834, 674, 2, 524288, 1], [840, 680, 3, 524288, 1], [835, 675, 4, 524288, 1], [836, 676, 5, 524288, 1], [613, 213, 7, 12582912, 1], [614, 214, 0, 12582912, 1], [615, 215, 1, 12582912, 1], [610, 210, 2, 12582912, 1], [616, 216, 3, 12582912, 1], [611, 211, 4, 12582912, 1], [612, 212, 5, 12582912, 1], [781, 541, 7, 4194304, 1], [782, 542, 0, 4194304, 1], [783, 543, 1, 4194304, 1], [778, 538, 2, 4194304, 1], [784, 544, 3, 4194304, 1], [779, 539, 4, 4194304, 1], [780, 540, 5, 4194304, 1]], [[677, 301, 0, 524288, 1], [678, 302, 1, 524288, 1], [679, 303, 2, 524288, 1], [673, 297, 3, 524288, 1], [674, 298, 4, 524288, 1], [675, 299, 5, 524288, 1], [676, 300, 6, 524288, 1], [733, 397, 0, 524288, 1], [734, 398, 1, 524288, 1], [735, 399, 2, 524288, 1], [729, 393, 3, 524288, 1], [730, 394, 4, 524288, 1], [731, 395, 5, 524288, 1], [732, 396, 6, 524288, 1], [845, 685, 0, 524288, 1], [846, 686, 1, 524288, 1], [847, 687, 2, 524288, 1], [841, 681, 3, 524288, 1], [842, 682, 4, 524288, 1], [843, 683, 5, 524288, 1], [844, 684, 6, 524288, 1], [621, 221, 0, 12582912, 1], [622, 222, 1, 12582912, 1], [623, 223, 2, 12582912, 1], [617, 217, 3, 12582912, 1], [618, 218, 4, 12582912, 1], [619, 219, 5, 12582912, 1], [620, 220, 6, 12582912, 1], [789, 549, 0, 4194304, 1], [790, 550, 1, 4194304, 1], [791, 551, 2, 4194304, 1], [785, 545, 3, 4194304, 1], [786, 546, 4, 4194304, 1], [787, 547, 5, 4194304, 1], [788, 548, 6, 4194304, 1]]], "rel_err_eager": 0.0041204760782420635, "rel_err_graph": 0.0041204760782420635, "ms": 23.061552047729492, "p10": 22.658226013183594, "p90": 23.48124122619629, "n_replays": 20, "trials": 7, "empty": {"ms": 0.008183999918401241, "p10": 0.008091200143098831, "p90": 0.008367999456822872, "n_replays": 20, "trials": 7}, "err": false}
+exit: 0
+0, 0 MiB
+1, 0 MiB
+2, 0 MiB
+3, 0 MiB
+4, 0 MiB
+5, 0 MiB
+6, 0 MiB
+7, 0 MiB

@@ -1,0 +1,9 @@
+date: 2026-12-10T04:36:00Z
+git rev-parse HEAD: 385dc5b5eb24b8d74ac13da6087130809eaf7f1b
+branch: prototype/ir-c-search
+git status --short:
+ M proto/ir_study/h100_anchor/execute.py
+?? proto/ir_study/ir_c/results/search/fullayer/m4_prep/
+git diff --stat HEAD (tracked files):
+ proto/ir_study/h100_anchor/execute.py | 101 ++++++++++++++++++++++++----------
+ 1 file changed, 73 insertions(+), 28 deletions(-)

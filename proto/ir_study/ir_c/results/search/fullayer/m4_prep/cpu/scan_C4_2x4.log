@@ -1,0 +1,124 @@
+date: 2026-12-10T04:26:52+00:00
+host: yuke-team
+dir: /home/kaijian/aksolve/ir-c-search-m4/source
+python: Python 3.11.14
+--- version (local worktree, recorded before the sync):
+date: 2026-12-10T04:25:22Z
+git rev-parse HEAD: 0df4ec5c2e7b86dfc46f655308386cb5d5d284a3
+branch: prototype/ir-c-search
+git status --short:
+ M proto/ir_study/h100_anchor/execute.py
+ M proto/ir_study/ir_c/results/search/step3/b_baseline.py
+?? proto/ir_study/ir_c/results/search/fullayer/m0b_baseline/
+?? proto/ir_study/ir_c/results/search/fullayer/m0b_fence.py
+?? proto/ir_study/ir_c/results/search/fullayer/m0b_sample.py
+?? proto/ir_study/ir_c/results/search/fullayer/m4_prep/
+?? proto/ir_study/ir_c/weights.py
+git diff --stat HEAD:
+ proto/ir_study/h100_anchor/execute.py              | 101 ++++++++++++-----
+ .../ir_c/results/search/step3/b_baseline.py        | 122 +++++++++++++++++----
+ 2 files changed, 173 insertions(+), 50 deletions(-)
+--- sha256:
+844e32f25ab1984551f84a445b0294ce88e55c95051987888b8098241d91b421  proto/ir_study/ir_c/results/search/fullayer/m4_prep/m4_plans.py
+251bbcd7b997ee10a931d162fc0597d349b04c03e7cf6449973acacb3d37062d  proto/ir_study/h100_anchor/execute.py
+2ce599fbffd7efe76b06ffebca5d7d07b91d57fd8acba1900bc72ff4a927b3a4  proto/ir_study/h100_anchor/plans.py
+bdd1429178a220c29444f720462c58077fa856847e4e09f51b8434eed1266221  proto/ir_study/common/cost.py
+02e19db54eb119e231922aa826a0bf41a865a1a4bd7844e08211d7d71bb32d78  proto/ir_study/common/cases.py
+f00600b6331701decbd719b192f32c81cb867cfe38e380db24bbde4429346a25  proto/ir_study/ir_c/experts.py
+1128abbe52d0d524742fe766bf3e2e5d4ec787e48f9979280572e4f3db0cbb86  proto/ir_study/ir_c/programs.py
+8c61168455392ca56a24f728b90d329bbb69e29c6d9a6dd66423b3cf7fb60954  proto/ir_study/ir_c/lower.py
+2a7150090364900d79f57d1c019b730d2c37070c2058109f3d378cc4c40cc92f  proto/ir_study/ir_c/ir.py
+33835ac4f26bc55de0bf9b14e705262c75f248c037530b9e5ab41c2076d2e8e3  autokernel/data/tables/h100/attention_decode.jsonl
+62fe7425d3a6d276c4c099c1c1812b49f26b682b7f897a4f5eb96d1f1b89d767  autokernel/data/tables/h100/copy.jsonl
+bde45539c96971fe021b62faa4c9ebd5a1bbfc2134ac7af38ba8925527ffd6d7  autokernel/data/tables/h100/leaf_measured.jsonl
+5dff2cc444d81d93a0c077fcb1dbb7662b4f686c80584ff8b17f6e0dfb29e95a  autokernel/data/tables/h100/leaf_tables.jsonl
+15922def18fb61e8218edfffaabeaedb60540d1499c8f9b78aa371dddf99f8d1  autokernel/data/tables/h100/peer_ce_2d.jsonl
+7e2aa042dcf8d72bb8a8aec6390d3a641b3a46bfddc93697a1698791b90596bd  autokernel/data/machines/h100x8.json
+env: PYTHONPATH=$PWD:$HOME/aksolve/pylib_dit:$HOME/aksolve/pylib_titan:$HOME/aksolve/pylib_tf PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 AK_MACHINE=h100x8 OMP_NUM_THREADS=1 CUDA_VISIBLE_DEVICES=
+command: timeout 1800 /home/kaijian/ak_solve_env/bin/python -P proto/ir_study/ir_c/results/search/fullayer/m4_prep/m4_plans.py /home/kaijian/aksolve/ir-c-search-m4/out/scan --case C4 --mesh 2x4 scan
+----
+ulysses|sp {}: S1 5.379 ms; NCCL groups []; subgroup False; subgroup reducing options not chosen []
+ulysses|fsdp {}: S1 5.379 ms; NCCL groups []; subgroup False; subgroup reducing options not chosen []
+ulysses|tpsp {}: S1 6.760 ms; NCCL groups [('nccl:reduce-scatter', (0, 1, 2, 3, 4, 5, 6, 7))]; subgroup False; subgroup reducing options not chosen []
+ulysses|asynctp {}: S1 6.327 ms; NCCL groups []; subgroup False; subgroup reducing options not chosen []
+ulysses|domino {}: S1 17.003 ms; NCCL groups []; subgroup False; subgroup reducing options not chosen []
+fsdp+ulysses|sp {}: S1 5.379 ms; NCCL groups []; subgroup False; subgroup reducing options not chosen []
+fsdp+ulysses|fsdp {}: S1 5.379 ms; NCCL groups []; subgroup False; subgroup reducing options not chosen []
+fsdp+ulysses|tpsp {}: S1 6.760 ms; NCCL groups [('nccl:reduce-scatter', (0, 1, 2, 3, 4, 5, 6, 7))]; subgroup False; subgroup reducing options not chosen []
+fsdp+ulysses|asynctp {}: S1 6.327 ms; NCCL groups []; subgroup False; subgroup reducing options not chosen []
+fsdp+ulysses|domino {}: S1 17.003 ms; NCCL groups []; subgroup False; subgroup reducing options not chosen []
+ring|sp {}: S1 7.424 ms; NCCL groups []; subgroup False; subgroup reducing options not chosen []
+ring|fsdp {}: S1 7.424 ms; NCCL groups []; subgroup False; subgroup reducing options not chosen []
+ring|tpsp {}: S1 8.805 ms; NCCL groups [('nccl:reduce-scatter', (0, 1, 2, 3, 4, 5, 6, 7))]; subgroup False; subgroup reducing options not chosen []
+ring|asynctp {}: S1 8.372 ms; NCCL groups []; subgroup False; subgroup reducing options not chosen []
+ring|domino {}: S1 18.375 ms; NCCL groups []; subgroup False; subgroup reducing options not chosen []
+fsdp+ring|sp {}: S1 7.424 ms; NCCL groups []; subgroup False; subgroup reducing options not chosen []
+fsdp+ring|fsdp {}: S1 7.424 ms; NCCL groups []; subgroup False; subgroup reducing options not chosen []
+fsdp+ring|tpsp {}: S1 8.805 ms; NCCL groups [('nccl:reduce-scatter', (0, 1, 2, 3, 4, 5, 6, 7))]; subgroup False; subgroup reducing options not chosen []
+fsdp+ring|asynctp {}: S1 8.372 ms; NCCL groups []; subgroup False; subgroup reducing options not chosen []
+fsdp+ring|domino {}: S1 18.375 ms; NCCL groups []; subgroup False; subgroup reducing options not chosen []
+agkv|sp {}: S1 6.712 ms; NCCL groups []; subgroup False; subgroup reducing options not chosen []
+agkv|fsdp {}: S1 6.712 ms; NCCL groups []; subgroup False; subgroup reducing options not chosen []
+agkv|tpsp {}: S1 8.092 ms; NCCL groups [('nccl:reduce-scatter', (0, 1, 2, 3, 4, 5, 6, 7))]; subgroup False; subgroup reducing options not chosen []
+agkv|asynctp {}: S1 7.660 ms; NCCL groups []; subgroup False; subgroup reducing options not chosen []
+agkv|domino {}: S1 17.662 ms; NCCL groups []; subgroup False; subgroup reducing options not chosen []
+fsdp+agkv|sp {}: S1 6.712 ms; NCCL groups []; subgroup False; subgroup reducing options not chosen []
+fsdp+agkv|fsdp {}: S1 6.712 ms; NCCL groups []; subgroup False; subgroup reducing options not chosen []
+fsdp+agkv|tpsp {}: S1 8.092 ms; NCCL groups [('nccl:reduce-scatter', (0, 1, 2, 3, 4, 5, 6, 7))]; subgroup False; subgroup reducing options not chosen []
+fsdp+agkv|asynctp {}: S1 7.660 ms; NCCL groups []; subgroup False; subgroup reducing options not chosen []
+fsdp+agkv|domino {}: S1 17.662 ms; NCCL groups []; subgroup False; subgroup reducing options not chosen []
+passq|sp {}: S1 7.401 ms; NCCL groups []; subgroup False; subgroup reducing options not chosen []
+passq|fsdp {}: S1 7.401 ms; NCCL groups []; subgroup False; subgroup reducing options not chosen []
+passq|tpsp {}: S1 8.782 ms; NCCL groups [('nccl:reduce-scatter', (0, 1, 2, 3, 4, 5, 6, 7))]; subgroup False; subgroup reducing options not chosen []
+passq|asynctp {}: S1 8.349 ms; NCCL groups []; subgroup False; subgroup reducing options not chosen []
+passq|domino {}: S1 19.025 ms; NCCL groups []; subgroup False; subgroup reducing options not chosen []
+fsdp+passq|sp {}: S1 7.401 ms; NCCL groups []; subgroup False; subgroup reducing options not chosen []
+fsdp+passq|fsdp {}: S1 7.401 ms; NCCL groups []; subgroup False; subgroup reducing options not chosen []
+fsdp+passq|tpsp {}: S1 8.782 ms; NCCL groups [('nccl:reduce-scatter', (0, 1, 2, 3, 4, 5, 6, 7))]; subgroup False; subgroup reducing options not chosen []
+fsdp+passq|asynctp {}: S1 8.349 ms; NCCL groups []; subgroup False; subgroup reducing options not chosen []
+fsdp+passq|domino {}: S1 19.025 ms; NCCL groups []; subgroup False; subgroup reducing options not chosen []
+usp|sp {'head_dim': 'a'}: S1 6.453 ms; NCCL groups []; subgroup False; subgroup reducing options not chosen []
+usp|sp {'head_dim': 'b'}: S1 6.181 ms; NCCL groups []; subgroup False; subgroup reducing options not chosen []
+usp|fsdp {'head_dim': 'a'}: S1 6.453 ms; NCCL groups []; subgroup False; subgroup reducing options not chosen []
+usp|fsdp {'head_dim': 'b'}: S1 6.181 ms; NCCL groups []; subgroup False; subgroup reducing options not chosen []
+usp|tpsp {'head_dim': 'a'}: S1 7.833 ms; NCCL groups [('nccl:reduce-scatter', (0, 1, 2, 3, 4, 5, 6, 7))]; subgroup False; subgroup reducing options not chosen []
+usp|tpsp {'head_dim': 'b'}: S1 7.562 ms; NCCL groups [('nccl:reduce-scatter', (0, 1, 2, 3, 4, 5, 6, 7))]; subgroup False; subgroup reducing options not chosen []
+usp|asynctp {'head_dim': 'a'}: S1 7.401 ms; NCCL groups []; subgroup False; subgroup reducing options not chosen []
+usp|asynctp {'head_dim': 'b'}: S1 7.129 ms; NCCL groups []; subgroup False; subgroup reducing options not chosen []
+usp|domino {'head_dim': 'a'}: S1 18.077 ms; NCCL groups []; subgroup False; subgroup reducing options not chosen []
+usp|domino {'head_dim': 'b'}: S1 17.592 ms; NCCL groups []; subgroup False; subgroup reducing options not chosen []
+fsdp+usp|sp {'head_dim': 'a'}: S1 6.453 ms; NCCL groups []; subgroup False; subgroup reducing options not chosen []
+fsdp+usp|sp {'head_dim': 'b'}: S1 6.181 ms; NCCL groups []; subgroup False; subgroup reducing options not chosen []
+fsdp+usp|fsdp {'head_dim': 'a'}: S1 6.453 ms; NCCL groups []; subgroup False; subgroup reducing options not chosen []
+fsdp+usp|fsdp {'head_dim': 'b'}: S1 6.181 ms; NCCL groups []; subgroup False; subgroup reducing options not chosen []
+fsdp+usp|tpsp {'head_dim': 'a'}: S1 7.833 ms; NCCL groups [('nccl:reduce-scatter', (0, 1, 2, 3, 4, 5, 6, 7))]; subgroup False; subgroup reducing options not chosen []
+fsdp+usp|tpsp {'head_dim': 'b'}: S1 7.562 ms; NCCL groups [('nccl:reduce-scatter', (0, 1, 2, 3, 4, 5, 6, 7))]; subgroup False; subgroup reducing options not chosen []
+fsdp+usp|asynctp {'head_dim': 'a'}: S1 7.401 ms; NCCL groups []; subgroup False; subgroup reducing options not chosen []
+fsdp+usp|asynctp {'head_dim': 'b'}: S1 7.129 ms; NCCL groups []; subgroup False; subgroup reducing options not chosen []
+fsdp+usp|domino {'head_dim': 'a'}: S1 18.077 ms; NCCL groups []; subgroup False; subgroup reducing options not chosen []
+fsdp+usp|domino {'head_dim': 'b'}: S1 17.592 ms; NCCL groups []; subgroup False; subgroup reducing options not chosen []
+tpsp|sp {}: S1 6.653 ms; NCCL groups [('nccl:reduce-scatter', (0, 1, 2, 3, 4, 5, 6, 7))]; subgroup False; subgroup reducing options not chosen []
+tpsp|fsdp {}: S1 6.653 ms; NCCL groups [('nccl:reduce-scatter', (0, 1, 2, 3, 4, 5, 6, 7))]; subgroup False; subgroup reducing options not chosen []
+tpsp|tpsp {}: S1 8.033 ms; NCCL groups [('nccl:reduce-scatter', (0, 1, 2, 3, 4, 5, 6, 7))]; subgroup False; subgroup reducing options not chosen []
+tpsp|asynctp {}: S1 7.601 ms; NCCL groups [('nccl:reduce-scatter', (0, 1, 2, 3, 4, 5, 6, 7))]; subgroup False; subgroup reducing options not chosen []
+tpsp|domino {}: S1 18.277 ms; NCCL groups [('nccl:reduce-scatter', (0, 1, 2, 3, 4, 5, 6, 7))]; subgroup False; subgroup reducing options not chosen []
+asynctp|sp {}: S1 6.615 ms; NCCL groups []; subgroup False; subgroup reducing options not chosen []
+asynctp|fsdp {}: S1 6.615 ms; NCCL groups []; subgroup False; subgroup reducing options not chosen []
+asynctp|tpsp {}: S1 7.995 ms; NCCL groups [('nccl:reduce-scatter', (0, 1, 2, 3, 4, 5, 6, 7))]; subgroup False; subgroup reducing options not chosen []
+asynctp|asynctp {}: S1 7.563 ms; NCCL groups []; subgroup False; subgroup reducing options not chosen []
+asynctp|domino {}: S1 18.239 ms; NCCL groups []; subgroup False; subgroup reducing options not chosen []
+domino|sp {}: S1 17.432 ms; NCCL groups []; subgroup False; subgroup reducing options not chosen []
+domino|fsdp {}: S1 17.432 ms; NCCL groups []; subgroup False; subgroup reducing options not chosen []
+domino|tpsp {}: S1 18.812 ms; NCCL groups [('nccl:reduce-scatter', (0, 1, 2, 3, 4, 5, 6, 7))]; subgroup False; subgroup reducing options not chosen []
+domino|asynctp {}: S1 18.380 ms; NCCL groups []; subgroup False; subgroup reducing options not chosen []
+domino|domino {}: S1 27.944 ms; NCCL groups []; subgroup False; subgroup reducing options not chosen []
+domino-layer {}: S1 27.944 ms; NCCL groups []; subgroup False; subgroup reducing options not chosen []
+mercury {}: S1 6.429 ms; NCCL groups []; subgroup False; subgroup reducing options not chosen []
+heads_x_agkv {}: S1 6.651 ms; NCCL groups []; subgroup False; subgroup reducing options not chosen []
+tp_x_sp {}: S1 7.294 ms; NCCL groups []; subgroup False; subgroup reducing options not chosen []
+head_chunked_ulysses {}: S1 5.478 ms; NCCL groups []; subgroup False; subgroup reducing options not chosen []
+cm_asynctp {}: S1 9.149 ms; NCCL groups []; subgroup False; subgroup reducing options not chosen []
+ring_merged_qkv {}: S1 7.922 ms; NCCL groups []; subgroup False; subgroup reducing options not chosen []
+column_split {}: S1 8.033 ms; NCCL groups [('nccl:reduce-scatter', (0, 1, 2, 3, 4, 5, 6, 7))]; subgroup False; subgroup reducing options not chosen []
+split_kv {}: S1 38.422 ms; NCCL groups []; subgroup False; subgroup reducing options not chosen []
+exit: 0

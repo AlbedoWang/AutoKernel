@@ -1,0 +1,16 @@
+date: 2026-12-10T04:36:11Z
+git HEAD: 385dc5b5eb24b8d74ac13da6087130809eaf7f1b (execute.py modified, see box/code.diff)
+command: python3 -c 'import json, glob
+for p in sorted(glob.glob("proto/ir_study/ir_c/results/search/fullayer/m4_prep/plans/*.json")):
+    s1 = json.load(open(p))["s1"]
+    keys = sorted({tuple(sorted(gr["members"])) for gr in s1["groups"] if gr["chosen"].startswith("nccl:")})
+    made = [k for k in keys if k != tuple(range(8))]
+    chosen = sorted({(gr["chosen"], len(gr["members"])) for gr in s1["groups"]})
+    print(p.split("/")[-1], "| NCCL member sets", keys, "| new_group calls", made, "| (realization, members) of every move group", chosen)'
+rule: execute.py Executor.__init__ (self.groups = sorted({tuple(sorted(gr['members'])) for gr in s1['groups'] if gr['chosen'].startswith('nccl:')}); _process_group returns the default group for range(world))
+----
+C4_2x4_cm_asynctp.json | NCCL member sets [] | new_group calls [] | (realization, members) of every move group [('ce', 8)]
+C4_2x4_tp_x_sp_nccl_all_gather.json | NCCL member sets [(0, 1, 2, 3), (4, 5, 6, 7)] | new_group calls [(0, 1, 2, 3), (4, 5, 6, 7)] | (realization, members) of every move group [('ce', 3), ('ce', 7), ('ce', 8), ('nccl:all-gather', 4)]
+C4_2x4_tpsp_sp.json | NCCL member sets [(0, 1, 2, 3, 4, 5, 6, 7)] | new_group calls [] | (realization, members) of every move group [('ce', 8), ('nccl:reduce-scatter', 8)]
+C4_2x4_ulysses_sp.json | NCCL member sets [] | new_group calls [] | (realization, members) of every move group [('ce', 8)]
+C6_2x4_tpsp_sp.json | NCCL member sets [(0, 1, 2, 3, 4, 5, 6, 7)] | new_group calls [] | (realization, members) of every move group [('ce', 8), ('nccl:reduce-scatter', 8)]

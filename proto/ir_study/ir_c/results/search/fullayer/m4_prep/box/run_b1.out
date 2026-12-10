@@ -1,0 +1,9 @@
+04:31:25 batch b1_C4_2x4 launched (queued on ~/.gpu.lock)
+04:35:36 batch b1_C4_2x4 done, pulled back to proto/ir_study/ir_c/results/search/fullayer/m4_prep/box/out/b1_C4_2x4
+LOCK_REQUEST_2026-12-10T04:31:25Z
+LOCK_ACQUIRED_2026-12-10T04:31:25Z
+BATCH_END_2026-12-10T04:35:24Z
+exit: 0
+exit: 0
+exit: 0
+exit: 0
