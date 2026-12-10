@@ -1,0 +1,827 @@
+diff --git a/proto/ir_study/common/cases.py b/proto/ir_study/common/cases.py
+index 71f8042..df10421 100644
+--- a/proto/ir_study/common/cases.py
++++ b/proto/ir_study/common/cases.py
+@@ -26,6 +26,36 @@ from functools import lru_cache
+ from proto.ir_study.common.plan import Box
+ 
+ MESHES = ((("u", 8),), (("a", 2), ("b", 4)), (("a", 4), ("b", 2)))
++MESH_NAMES = {"8": MESHES[0], "2x4": MESHES[1], "4x2": MESHES[2]}       # the --mesh names of the run scripts
++SUB_LAYER = ("C2", "C5")                # attention-only sub-layers: frozen (CLAUDE.md, Hard Scope Gate, 2026-12-10)
++FROZEN = "Sub-layer C2/C5 frozen; use C4/C6 full layer."
++
++
++def full_layer_gate(name, override=False):
++    """the Hard Scope Gate: a sub-layer case (C2, C5) only with the legacy override (existing unit tests and
++    --legacy-sublayer-override); SystemExit(FROZEN) otherwise"""
++    if name in SUB_LAYER and not override:
++        raise SystemExit(FROZEN)
++    return name
++
++
++def add_target_args(ap):
++    """the run scripts' required --case / --mesh and the --legacy-sublayer-override flag (argparse)"""
++    ap.add_argument("--case", required=True, help="the case: C4 or C6 (full layer); C2 / C5 only with the override")
++    ap.add_argument("--mesh", required=True, choices=tuple(MESH_NAMES), help="the mesh: 8, 2x4 or 4x2 (MESHES)")
++    ap.add_argument("--legacy-sublayer-override", action="store_true",
++                    help="allow the frozen sub-layers C2 / C5 (existing regression checks only)")
++
++
++def target(args):
++    """(case name, mesh) of parsed add_target_args flags, through full_layer_gate"""
++    return full_layer_gate(args.case, args.legacy_sublayer_override), MESH_NAMES[args.mesh]
++
++
++def mesh_name(mesh):
++    """the --mesh name of a MESHES entry"""
++    mesh = tuple(tuple(d) for d in mesh)
++    return next(k for k, v in MESH_NAMES.items() if v == mesh)
+ WORLD = 8
+ SEQ = "s"                       # workloads/registry.SEQ_AXIS: the sequence axis of the prefill layers
+ CASES = {"C2": ("llama_prefill", "above"), "C3": ("llama_prefill", "below"), "C4": ("llama_prefill", "whole"),
+diff --git a/proto/ir_study/h100_anchor/calib_micro.py b/proto/ir_study/h100_anchor/calib_micro.py
+index 94d18c1..7c4acf3 100644
+--- a/proto/ir_study/h100_anchor/calib_micro.py
++++ b/proto/ir_study/h100_anchor/calib_micro.py
+@@ -17,11 +17,12 @@ calls only, each timed standalone on the machine; no plan is timed here and noth
+              with it (leaf_key's impl: the row S1's Blocks.leaf_impl reads).
+              --check: no timing; the same call's numerics (check_call) on the call's own extents (sequence axes
+              included: short sequences), inputs seeded per call
+-  gemm       (1) the legacy leaf_tables.jsonl schema (b_layout absent) at the missing (N, K): cuBLAS bf16
+-             torch.mm(A[M,K], B[K,N], out=C) timed exactly as autokernel/probes/libtables.py legacy rows (v3_gtime:
+-             one CUDA graph of 50 calls, 10 when M N K >= 2^34, median of 5 replays); (2) the seven plans' einsum blocks
+-             as the harness runs them (execute.Executor.compute on the block's tiles) next to the bare GEMM of the same
+-             (M, N, K): what the library leaf adds around the GEMM kernel (not a table row)
++  gemm       (1) the legacy leaf_tables.jsonl schema (b_layout absent) at the shapes of a file {"shapes": [{"N", "K",
++             "M": [M values of GEMM_MS]}]}: cuBLAS bf16 torch.mm(A[M,K], B[K,N], out=C) timed exactly as
++             autokernel/probes/libtables.py legacy rows (v3_gtime: one CUDA graph of 50 calls, 10 when M N K >= 2^34,
++             median of 5 replays); a shape that raises is a row with its error, not timed; (2) the given plans' einsum
++             blocks as the harness runs them (execute.Executor.compute on the block's tiles) next to the bare GEMM of the
++             same (M, N, K): what the library leaf adds around the GEMM kernel (not a table row); none without plans
+   ce2d       peer_ce_2d.jsonl: per op a copy-engine copy into this device from a peer's symmetric buffer -- contiguous:
+              copy_ (cudaMemcpyAsync), as the harness's contiguous moves; else cuMemcpy2DAsync of rows of `row_bytes` at a
+              pitch of 4 x row_bytes, as the harness's strided moves.  Every rank pulls 7 such copies back to back, one
+@@ -31,7 +32,8 @@ calls only, each timed standalone on the machine; no plan is timed here and noth
+              from one source at once (receivers 1..k, source 0), and one receiver pulling B bytes from k sources one
+              after another (receiver 0, sources 1..k); k = 1..7, B = 1, 4, 16 MiB; slowest rank, barrier subtracted
+ usage: torchrun --nproc_per_node=8 -m proto.ir_study.h100_anchor.calib_micro PART OUT.json [ARGS]
+-       PART attention ATTN_CALLS.json | leaf NONREGIONAL_CALLS.json [--check] | gemm PLAN.json ... | ce2d | fan"""
++       PART attention ATTN_CALLS.json | leaf NONREGIONAL_CALLS.json [--check] | gemm SHAPES.json [PLAN.json ...] | ce2d |
++       fan"""
+ from __future__ import annotations
+ 
+ import json
+@@ -48,7 +50,6 @@ from autokernel.probes.common import gtime
+ 
+ ROW_BYTES = (256, 512, 1024, 2048, 4096, 16384, 65536, 262144, 1048576)
+ SIZES = tuple(1 << k for k in range(12, 27))                 # 4 KiB .. 64 MiB per copy
+-GEMM_NK = tuple((n, k) for n in (512, 1024, 2048, 4096) for k in (512, 1024, 2048, 4096) if (n, k) != (4096, 4096))
+ GEMM_MS = (16, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384, 32768)
+ 
+ 
+@@ -252,39 +253,55 @@ def leaf(path, out_path, check=False):
+     return [x for lst in gather(out) for x in lst]
+ 
+ 
+-def gemm(plans):
++def gemm(shapes_path, plans):
+     from autokernel.probes.libtables import v3_gtime
+     r, W = dist.get_rank(), dist.get_world_size()
+     rows = []
+-    jobs = [(n, k, mm) for n, k in GEMM_NK for mm in GEMM_MS]
++    shapes = json.load(open(shapes_path))["shapes"]
++    if any(not set(s["M"]) <= set(GEMM_MS) for s in shapes):
++        raise SystemExit(f"{shapes_path}: an M outside GEMM_MS")
++    jobs = [(s["N"], s["K"], mm) for s in shapes for mm in s["M"]]
+     for j, (N, K, M) in enumerate(jobs):
+         if j % W != r:
+             continue
+-        A = torch.randn(M, K, device="cuda").to(torch.bfloat16)
+-        B = torch.randn(K, N, device="cuda").to(torch.bfloat16)
+-        C = torch.empty(M, N, device="cuda", dtype=torch.bfloat16)
+-        g_ms, gs = v3_gtime(lambda: torch.mm(A, B, out=C), reps=50 if M * N * K < 2 ** 34 else 10)
+-        rows.append(dict(probe="gemm", lib="cublas", M=M, N=N, K=K, graph_ms=g_ms, tflops=2 * M * N * K / g_ms / 1e9,
+-                         samples_ms=gs, source="h100_anchor/calib_micro.py gemm (libtables legacy method)"))
+-        del A, B, C
++        row = dict(probe="gemm", lib="cublas", M=M, N=N, K=K,
++                   source="h100_anchor/calib_micro.py gemm (libtables legacy method)")
++        try:
++            A = torch.randn(M, K, device="cuda").to(torch.bfloat16)
++            B = torch.randn(K, N, device="cuda").to(torch.bfloat16)
++            C = torch.empty(M, N, device="cuda", dtype=torch.bfloat16)
++            g_ms, gs = v3_gtime(lambda: torch.mm(A, B, out=C), reps=50 if M * N * K < 2 ** 34 else 10)
++            row.update(graph_ms=g_ms, tflops=2 * M * N * K / g_ms / 1e9, samples_ms=gs)
++        except Exception as e:  # noqa: BLE001  (the shape stays unmeasured, listed with its error)
++            torch.cuda.synchronize()
++            row.update(error=f"{type(e).__name__}: {str(e)[:300]}")
++        rows.append(row)
++        A = B = C = None
++        torch.cuda.empty_cache()
+     table = [x for lst in gather(rows) for x in lst]
+     return dict(table=table, leaves=gemm_leaves(plans))
+ 
+ 
+ def gemm_leaves(plans):
+-    """each distinct einsum block of the plans on the device running it, as the harness runs it, and the bare GEMM"""
++    """each distinct einsum block of the plans on the device running it, as the harness runs it, and the bare GEMM;
++    [] without plans.  The case is the one the plans' JSON records (plans.py: top-level `case`), through the full-layer
++    gate (cases.full_layer_gate: never a frozen sub-layer)"""
++    if not plans:
++        return []
+     from autokernel.price.machine import load as machine
+     from autokernel.runtime.sync import Symm
+     from proto.ir_study.common.builders import ivs
+-    from proto.ir_study.common.cases import case, leaves
++    from proto.ir_study.common.cases import case, full_layer_gate, leaves
+     from proto.ir_study.common.cost import Blocks
+     from proto.ir_study.h100_anchor.execute import Executor
+     from proto.ir_study.h100_anchor.plans import load
+     r, W = dist.get_rank(), dist.get_world_size()
+-    cs = case("C2", "full")
++    loaded = [load(p) for p in plans]
++    name, = {rec["case"] for _, _, rec in loaded}
++    cs = case(full_layer_gate(name), "full")
+     m, tab = machine("h100x8")
+     bl = Blocks(cs, m, tab)
+-    exs = [(Executor(cs, plan, s1, bl, r, W), rec) for plan, s1, rec in (load(p) for p in plans)]
++    exs = [(Executor(cs, plan, s1, bl, r, W), rec) for plan, s1, rec in loaded]
+     symm = Symm()
+     size = max(max(ex.L.size.values()) for ex, _ in exs)
+     arena, peers = symm.tensor((size,), torch.uint8)
+@@ -407,7 +424,7 @@ def main():
+     elif part == "leaf":
+         res = leaf(args[0], out_path, check="--check" in args[1:])
+     elif part == "gemm":
+-        res = gemm(args)
++        res = gemm(args[0], args[1:])
+     elif part == "ce2d":
+         res = ce2d(Symm())
+     elif part == "fan":
+diff --git a/proto/ir_study/h100_anchor/execute.py b/proto/ir_study/h100_anchor/execute.py
+index 8c730d6..4376b2e 100644
+--- a/proto/ir_study/h100_anchor/execute.py
++++ b/proto/ir_study/h100_anchor/execute.py
+@@ -30,8 +30,13 @@ temporary (layout copies, counted).  A partial piece: a dense buffer of its own.
+ Iteration: fork the copy stream, every node, join, zero the own flag words, runtime/symm.KernBarrier (no device overwrites
+ a buffer a peer still reads in the previous replay); the empty iteration (join + reset + barrier) is timed on its own.
+ Timing: runtime/harness.time_graph (CUDA graph, 3 warm replays, trials of n back-to-back replays, slowest rank).
++Case and mesh: every plan JSON's top-level `case` and `mesh` (written by h100_anchor/plans.py and step3/d6_plans.py;
++the run scripts' --case / --mesh names): one case and mesh for all the plans of a run, the mesh equal to each Plan's;
++a plan JSON without them (written before the full-layer gate) stops the run.  The sub-layer cases C2 / C5 are frozen
++(CLAUDE.md, Hard Scope Gate): run only with --legacy-sublayer-override.
+ usage: torchrun --nproc_per_node=8 -m proto.ir_study.h100_anchor.execute OUT.jsonl PLAN.json [...] [--replays N]
+-       [--trials T] [--profile] [--no-check]   (unset LD_LIBRARY_PATH; AK_MACHINE=h100x8; PYTHONHASHSEED=0)"""
++       [--trials T] [--profile] [--no-check] [--legacy-sublayer-override]   (unset LD_LIBRARY_PATH; AK_MACHINE=h100x8;
++       PYTHONHASHSEED=0)"""
+ from __future__ import annotations
+ 
+ import argparse
+@@ -966,6 +971,24 @@ def rel_error(x, ref):
+     return float((x - ref).norm() / (ref.norm() + 1e-30))
+ 
+ 
++def target_of(paths, override):
++    """(case name, mesh) of the plan JSONs: their top-level case and mesh, one for all, through the full-layer gate"""
++    from proto.ir_study.common.cases import MESH_NAMES, full_layer_gate
++    seen = set()
++    for p in paths:
++        d = json.load(open(p))
++        if "case" not in d or "mesh" not in d:
++            raise SystemExit(f"{p}: no top-level 'case' / 'mesh' (a plan JSON written before the full-layer "
++                             f"gate); write it again with h100_anchor/plans.py or step3/d6_plans.py")
++        if d["mesh"] not in MESH_NAMES:
++            raise SystemExit(f"{p}: mesh {d['mesh']!r} is not one of {sorted(MESH_NAMES)}")
++        seen.add((d["case"], d["mesh"]))
++    if len(seen) != 1:
++        raise SystemExit(f"the plans are for several cases / meshes: {sorted(seen)}")
++    (name, mesh), = seen
++    return full_layer_gate(name, override), MESH_NAMES[mesh]
++
++
+ def main():
+     ap = argparse.ArgumentParser()
+     ap.add_argument("out")
+@@ -974,12 +997,16 @@ def main():
+     ap.add_argument("--trials", type=int, default=7)
+     ap.add_argument("--profile", action="store_true", help="5 replays inside cudaProfilerStart / Stop (nsys), no timing")
+     ap.add_argument("--no-check", action="store_true")
++    ap.add_argument("--legacy-sublayer-override", action="store_true",
++                    help="allow plans of the frozen sub-layers C2 / C5 (CLAUDE.md, Hard Scope Gate)")
+     args = ap.parse_args()
++    case_name, mesh = target_of(args.plans, args.legacy_sublayer_override)
+     rank, world = int(os.environ["RANK"]), int(os.environ["WORLD_SIZE"])
+     torch.cuda.set_device(int(os.environ.get("LOCAL_RANK", rank)))
+     from autokernel.runtime.nccl_env import configure_nccl
+     configure_nccl()
+     dist.init_process_group("nccl", device_id=torch.device("cuda", torch.cuda.current_device()))
++    from autokernel.mesh.ir import Mesh
+     from autokernel.price.machine import load as machine
+     from autokernel.runtime import harness, lib
+     from autokernel.runtime.sync import Symm
+@@ -987,12 +1014,18 @@ def main():
+     from proto.ir_study.common.cost import Blocks
+     from proto.ir_study.h100_anchor.plans import load
+     torch.set_grad_enabled(False)
+-    cs = case("C2", "full")
++    cs = case(case_name, "full")
+     m, tab = machine("h100x8")
+     blocks = Blocks(cs, m, tab)
+     out_name, = cs.outputs
+     t0 = time.time()
+     loaded = [(p, *load(p)) for p in args.plans]
++    for p, plan, _, _ in loaded:
++        if (plan.case, tuple(tuple(d) for d in plan.mesh)) != (case_name, mesh):
++            raise SystemExit(f"{p}: its Plan is case {plan.case}, mesh {plan.mesh}; the record says {case_name}, "
++                             f"{mesh}")
++    if Mesh(mesh).world != world:
++        raise SystemExit(f"mesh {mesh} has {Mesh(mesh).world} devices; WORLD_SIZE is {world}")
+     exs = [Executor(cs, plan, s1, blocks, rank, world) for _, plan, s1, _ in loaded]
+     size = max(max(ex.L.size.values()) for ex in exs)
+     symm = Symm()
+diff --git a/proto/ir_study/h100_anchor/plans.py b/proto/ir_study/h100_anchor/plans.py
+index 065a94c..b7a625d 100644
+--- a/proto/ir_study/h100_anchor/plans.py
++++ b/proto/ir_study/h100_anchor/plans.py
+@@ -13,10 +13,13 @@ Held-out set (`--held-out`, the calibration's step 4): h fsdp+ulysses, i passq z
+ their b_baseline.json best 1/N placements), l the D4 search winner (results/search/step3/d4/starts/C2_8_factored.json
+ rows_[0], S1 rank 1, its own 1/N starts), unfused alike.
+ 
+-The JSON holds the Plan (tasks in plan order, inputs, outputs, choice) and S1's Report: makespan, the critical device's
+-breakdown, every move group with the realization S1 chose (common/cost._group: "ce" or "nccl:<kind>") and every
+-timeline node.
+-usage: python -P -m proto.ir_study.h100_anchor.plans OUT_DIR [--held-out]   (README section 5 environment)"""
++The JSON holds the case and mesh it was written for (top-level `case`, `mesh`: the --case / --mesh names of the run
++scripts, which execute.py builds its Case and Mesh from), the Plan (tasks in plan order, inputs, outputs, choice) and
++S1's Report: makespan, the critical device's breakdown, every move group with the realization S1 chose
++(common/cost._group: "ce" or "nccl:<kind>") and every timeline node.
++These plans are C2's: a frozen sub-layer (CLAUDE.md, Hard Scope Gate), written only with --legacy-sublayer-override.
++usage: python -P -m proto.ir_study.h100_anchor.plans OUT_DIR [--held-out] --legacy-sublayer-override
++       (README section 5 environment)"""
+ from __future__ import annotations
+ 
+ import itertools
+@@ -214,9 +217,10 @@ def load(path):
+     return plan_from(d["plan"]), d["s1"], d
+ 
+ 
+-def main(out_dir, held_out=False):
++def main(out_dir, held_out=False, override=False):
+     from autokernel.price.machine import load as machine
+-    from proto.ir_study.common.cases import MESHES, case
++    from proto.ir_study.common.cases import MESHES, case, full_layer_gate, mesh_name
++    full_layer_gate("C2", override)
+     from proto.ir_study.common.cost import Blocks, price
+     from proto.ir_study.ir_c.lower import lower
+     os.makedirs(out_dir, exist_ok=True)
+@@ -230,8 +234,8 @@ def main(out_dir, held_out=False):
+         r = price(cs, plan, m, tab, blocks)
+         if plan_from(plan_json(plan)).tasks != plan.tasks:
+             raise AssertionError(f"{label}: the plan JSON does not round-trip")
+-        rec = dict(label=label, name=name, program=program_json(prog), weights=how, plan=plan_json(plan),
+-                   s1=report_json(r))
++        rec = dict(label=label, name=name, case=cs.name, mesh=mesh_name(mesh), program=program_json(prog),
++                   weights=how, plan=plan_json(plan), s1=report_json(r))
+         json.dump(rec, open(os.path.join(out_dir, f"{label}_{name}.json"), "w"))
+         b = r.breakdown
+         chosen = sorted({(g.tensor, g.kind, g.chosen) for g in r.groups})
+@@ -254,4 +258,4 @@ def main(out_dir, held_out=False):
+ 
+ 
+ if __name__ == "__main__":
+-    main(sys.argv[1], "--held-out" in sys.argv[2:])
++    main(sys.argv[1], "--held-out" in sys.argv[2:], "--legacy-sublayer-override" in sys.argv[2:])
+diff --git a/proto/ir_study/h100_anchor/tables.py b/proto/ir_study/h100_anchor/tables.py
+index 59adda9..115fd7d 100644
+--- a/proto/ir_study/h100_anchor/tables.py
++++ b/proto/ir_study/h100_anchor/tables.py
+@@ -7,8 +7,10 @@ existing schemas, except peer_ce_2d.jsonl (new, approved; schema in its header):
+ A row whose key the table already holds is not added (the earlier measurement stays).
+ Mode `staging`: the attention rows of a calib_micro output in the leaf_measured.jsonl row format into a separate file
+ (one row per key: the first measurement of a key; calls that raised are listed, not written), not into the table.
++Mode `gemm`: the GEMM rows of a calib_micro gemm output only, appended to leaf_tables.jsonl as the main mode appends them.
+ usage: python -m proto.ir_study.h100_anchor.tables ATTENTION.json GEMM.json CE2D.json
+-       python -m proto.ir_study.h100_anchor.tables staging ATTENTION.json OUT.jsonl"""
++       python -m proto.ir_study.h100_anchor.tables staging ATTENTION.json OUT.jsonl
++       python -m proto.ir_study.h100_anchor.tables gemm GEMM.json"""
+ from __future__ import annotations
+ 
+ import json
+@@ -52,17 +54,7 @@ def main(att, gemm, ce):
+                                     reps=r["reps"], source="h100_anchor/calib_micro.py attention (results/search/"
+                                     "h100_calib/attention/attention.json)")) + "\n")
+     print(f"leaf_measured: +{len(rows)} attention rows")
+-    lt = paths.table(host, "leaf_tables")
+-    have = _keys(lt, lambda r: (r.get("probe"), r.get("b_layout"), r.get("weight_residency", "rotation"), r.get("M"),
+-                                r.get("N"), r.get("K")))
+-    rows = [r for r in json.load(open(gemm))["rows"]["table"]
+-            if ("gemm", None, "rotation", r["M"], r["N"], r["K"]) not in have]
+-    with open(lt, "a") as f:
+-        for r in rows:
+-            f.write(json.dumps(dict(probe="gemm", lib="cublas", M=r["M"], N=r["N"], K=r["K"], graph_ms=r["graph_ms"],
+-                                    tflops=r["tflops"], source="h100_anchor/calib_micro.py gemm (results/search/"
+-                                    "h100_calib/gemm/gemm.json)")) + "\n")
+-    print(f"leaf_tables: +{len(rows)} GEMM rows")
++    append_gemm(gemm, "results/search/h100_calib/gemm/gemm.json")
+     pc = paths.table(host, "peer_ce_2d")
+     rows = json.load(open(ce))["rows"]
+     with open(pc, "w") as f:
+@@ -73,6 +65,20 @@ def main(att, gemm, ce):
+     print(f"peer_ce_2d: {len(rows)} rows")
+ 
+ 
++def append_gemm(gemm, source):
++    """the measured GEMM rows of a calib_micro gemm output the legacy group of leaf_tables.jsonl lacks, appended"""
++    lt = paths.table("h100", "leaf_tables")
++    have = _keys(lt, lambda r: (r.get("probe"), r.get("b_layout"), r.get("weight_residency", "rotation"), r.get("M"),
++                                r.get("N"), r.get("K")))
++    rows = [r for r in json.load(open(gemm))["rows"]["table"]
++            if "graph_ms" in r and ("gemm", None, "rotation", r["M"], r["N"], r["K"]) not in have]
++    with open(lt, "a") as f:
++        for r in rows:
++            f.write(json.dumps(dict(probe="gemm", lib="cublas", M=r["M"], N=r["N"], K=r["K"], graph_ms=r["graph_ms"],
++                                    tflops=r["tflops"], source=f"h100_anchor/calib_micro.py gemm ({source})")) + "\n")
++    print(f"leaf_tables: +{len(rows)} GEMM rows")
++
++
+ def staging(att, out):
+     d = json.load(open(att))
+     rows, seen, errors = d["rows"], set(), []
+@@ -95,5 +101,7 @@ def staging(att, out):
+ if __name__ == "__main__":
+     if sys.argv[1] == "staging":
+         staging(*sys.argv[2:4])
++    elif sys.argv[1] == "gemm":
++        append_gemm(sys.argv[2], sys.argv[2])
+     else:
+         main(*sys.argv[1:4])
+diff --git a/proto/ir_study/ir_c/results/search/step3/b_baseline.py b/proto/ir_study/ir_c/results/search/step3/b_baseline.py
+index 5df0a07..eeaebb1 100644
+--- a/proto/ir_study/ir_c/results/search/step3/b_baseline.py
++++ b/proto/ir_study/ir_c/results/search/step3/b_baseline.py
+@@ -1,31 +1,43 @@
+-"""Step 3 item B: the fair expert baseline under the 1/N weight rule (C2 full, flat 8, h100x8 model values).  Every
++"""Step 3 item B: the fair expert baseline under the 1/N weight rule (a case at full size on a mesh, h100x8 model
++values).  Every
+ evaluation program of experts.py (catalog families with their knobs, Mercury, the programs outside the catalog), fused
+ as NOTES_search.md section 10.3 (milp.fuse), then every combination of 1/N start placements (space.param_options) of
+ the weights it reads (model weights read by its computed ops, and the resident weights its G' takes) set as its
+ params, lowered and priced by S1; per program the best combination by S1, next to the section 10.3 value (fused,
+ weights as the program placed them: where read, or FSDP's hidden-axis shards).  Also the attention pieces the S1
+-prices took from the roofline (Blocks.fallback, summed over the worker processes; exit 1 when any).
+-usage: python -P b_baseline.py OUT.json CP3B_CP2_FUSED_C2_8.json|- [PROCESSES [CASE]]  (README section 5 environment;
+-       CASE default C2; - : no section 10.3 column)"""
++prices took from the roofline (Blocks.fallback, summed over the worker processes; exit 1 when any).  An error a
++program's construction, lowering or pricing raises (Illegal, ValueError, IndexError) is recorded with the file:line it
++was raised at; any other exception stops the run.
++usage: python -P b_baseline.py OUT.json CP3B_CP2_FUSED_C2_8.json|- [PROCESSES] --case CASE --mesh {8,2x4,4x2}
++       [--legacy-sublayer-override]  (README section 5 environment; - : no section 10.3 column; C2 / C5 frozen without
++       the override, CLAUDE.md)"""
++import argparse
+ import itertools
+ import json
+ import sys
+ import time
++import traceback
+ from dataclasses import replace
+ from multiprocessing import Pool
+ 
+ from autokernel.mesh.ir import Illegal
+ from autokernel.price.machine import load
+-from proto.ir_study.common.cases import MESHES, case
++from proto.ir_study.common.cases import add_target_args, case, mesh_name, target
+ from proto.ir_study.common.cost import Blocks, price
+ from proto.ir_study.ir_c import experts as E
+ from proto.ir_study.ir_c import space as SP
+ from proto.ir_study.ir_c.lower import computed, lower
+ from proto.ir_study.ir_c.milp import fuse
+ 
+-MESH = MESHES[0]
++MESH = None                     # the mesh (set by main before the pool forks)
+ _ENV = {}
+-CASE = ["C2"]                    # the case name (set before the pool forks)
++CASE = [None]                   # the case name (set by main before the pool forks)
++
++
++def where(ex):
++    """file:line the exception was raised at"""
++    f = traceback.extract_tb(ex.__traceback__)[-1]
++    return f"{f.filename}:{f.lineno}"
+ 
+ 
+ def env():
+@@ -60,14 +72,16 @@ def task(args):
+         return dict(k=k, makespan=r.makespan, breakdown=r.breakdown, fused_edges=len(edges),
+                     seconds=time.time() - t0, roofline=sum(e["blocks"].fallback.values()) - seen)
+     except (Illegal, ValueError, IndexError) as ex:
+-        return dict(k=k, error=f"{type(ex).__name__}: {ex}"[:200],
++        return dict(k=k, error=f"{type(ex).__name__}: {ex}"[:200], where=where(ex),
+                     roofline=sum(e["blocks"].fallback.values()) - seen)
+ 
+ 
+-def main(out, ref_path, procs=8, case_name="C2"):
+-    CASE[0] = case_name
++def main(out, ref_path, procs, case_name, mesh):
++    global MESH
++    CASE[0], MESH = case_name, mesh
+     e = env()
+     cs = e["cs"]
++    print(f"case {case_name} ({len(cs.ops)} ops), mesh {mesh_name(MESH)}", flush=True)
+     ref = {(r["program"], json.dumps(r["knobs"], sort_keys=True)): r
+            for r in (json.load(open(ref_path))["rows"] if ref_path != "-" else [])}
+     jobs, progs = [], []
+@@ -76,7 +90,8 @@ def main(out, ref_path, procs=8, case_name="C2"):
+             prog = make()
+             lower(cs, MESH, prog)
+         except (Illegal, ValueError, IndexError) as ex:
+-            progs.append(dict(program=label, knobs=knobs, applicable=False, error=f"{type(ex).__name__}: {ex}"[:200]))
++            progs.append(dict(program=label, knobs=knobs, applicable=False, error=f"{type(ex).__name__}: {ex}"[:200],
++                              where=where(ex)))
+             continue
+         ws = weights(cs, prog)
+         opts = [[(w, d) for d in SP.param_options(cs.g, w, MESH)] for w in ws]
+@@ -85,6 +100,8 @@ def main(out, ref_path, procs=8, case_name="C2"):
+             [w, [list(map(str, (x.axis, x.n, x.role))) for x in d]] for w, d in prog.params], combos=len(combos)))
+         for combo in combos:
+             jobs.append((len(jobs), label, knobs, tuple(combo)))
++    print(f"{len(progs)} programs, {sum(p['applicable'] for p in progs)} applicable; {len(jobs)} plans to price",
++          flush=True)
+     t0 = time.time()
+     with Pool(procs) as pool:
+         res = {r["k"]: r for r in pool.imap_unordered(task, jobs)}
+@@ -93,7 +110,7 @@ def main(out, ref_path, procs=8, case_name="C2"):
+              "section 10.3 S1 ms (fused, own weights) | change |", "|" + "---|" * 8]
+     for p in progs:
+         if not p["applicable"]:
+-            lines.append(f"| {p['program']} | {p['knobs']} | not applicable: {p['error'][:80]} |")
++            lines.append(f"| {p['program']} | {p['knobs']} | not applicable: {p['error'][:80]} ({p['where']}) |")
+             continue
+         mine = [(res[j[0]], j) for j in jobs if j[1] == p["program"] and j[2] == p["knobs"]]
+         ok = [(r, j) for r, j in mine if "makespan" in r]
+@@ -102,8 +119,9 @@ def main(out, ref_path, procs=8, case_name="C2"):
+         r0 = ref.get((p["program"], json.dumps(p["knobs"], sort_keys=True)))
+         base = r0["makespan"] if r0 and r0.get("applicable") else None
+         if not ok:
+-            lines.append(f"| {p['program']} | {p['knobs']} | {len(p['weights'])} | {p['combos']} | none priced | | "
+-                         f"{base and f'{base * 1e3:.3f}'} | |")
++            err = next((r for r, _ in mine if "error" in r), {})
++            lines.append(f"| {p['program']} | {p['knobs']} | {len(p['weights'])} | {p['combos']} | none priced: "
++                         f"{err.get('error', '')[:80]} ({err.get('where')}) | | {base and f'{base * 1e3:.3f}'} | |")
+             continue
+         best, j = min(ok, key=lambda rj: rj[0]["makespan"])
+         p["best"] = dict(makespan=best["makespan"], params=[[w, [x.axis for x in d]] for w, d in j[3]],
+@@ -116,8 +134,8 @@ def main(out, ref_path, procs=8, case_name="C2"):
+                      f"| {p['program']} | {p['knobs'] or '-'} | {len(p['weights'])} | {p['combos']} | "
+                      f"{best['makespan'] * 1e3:.3f} | {place} | n/a | |")
+     roofline = sum(r.get("roofline", 0) for r in res.values()) + sum(e["blocks"].fallback.values())
+-    json.dump(dict(case=case_name, mesh=MESH, jobs=len(jobs), wall_seconds=wall, processes=procs, programs=progs,
+-                   roofline_pieces=roofline), open(out, "w"), indent=1, default=str)
++    json.dump(dict(case=case_name, mesh=mesh_name(MESH), mesh_dims=MESH, jobs=len(jobs), wall_seconds=wall,
++                   processes=procs, programs=progs, roofline_pieces=roofline), open(out, "w"), indent=1, default=str)
+     print(f"{len(jobs)} lowered + priced plans in {wall:.0f} s on {procs} processes\n")
+     print("\n".join(lines))
+     print(f"\nattention pieces priced by the roofline (Blocks.fallback, every worker, fusion pricing included): "
+@@ -127,4 +145,10 @@ def main(out, ref_path, procs=8, case_name="C2"):
+ 
+ 
+ if __name__ == "__main__":
+-    main(sys.argv[1], sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else 8, *sys.argv[4:5])
++    ap = argparse.ArgumentParser()
++    ap.add_argument("out")
++    ap.add_argument("ref", help="CP3B_CP2_FUSED_C2_8.json, or - for no section 10.3 column")
++    ap.add_argument("procs", type=int, nargs="?", default=8)
++    add_target_args(ap)
++    args = ap.parse_args()
++    main(args.out, args.ref, args.procs, *target(args))
+diff --git a/proto/ir_study/ir_c/results/search/step3/d2_build.py b/proto/ir_study/ir_c/results/search/step3/d2_build.py
+index 2882f31..2645d7c 100644
+--- a/proto/ir_study/ir_c/results/search/step3/d2_build.py
++++ b/proto/ir_study/ir_c/results/search/step3/d2_build.py
+@@ -1,15 +1,16 @@
+-"""Step 3 D, part 2: the MILP of the full C2 flat 8 factored space (the pickle d2_price.py saved), built and not solved,
+-and the MIP starts for the later solve.  Build: FMILP in search mode (objective min T), its size and build time.
+-Starts: every evaluation program of experts.py with its best 1/N weight starts (b_baseline.json), fused as NOTES_search
+-section 10.3 (milp.fuse), mapped onto the factored options -- per op its family with local digits and zigzag stripped,
+-resolved by the factored rule, with its merge rule (consumer where the digits leave nothing partial) and routes; an
+-option dominance removed is replaced by a kept option dominating it (reported) --, G' (the use / resident variables)
+-and the weight starts fixed by bounds; that fixed model solved (fusion, pairs, pipes free; LIMIT seconds, 8 threads):
+-feasible or not, its T, against S1 of the program at its best 1/N starts (b_baseline) and S1 of the program the
+-mapped options stand for (FMILP.program() of the fixed solution, lowered and priced).  Bounds restored after each.
+-Also the attention pieces those S1 prices took from the roofline (Blocks.fallback; exit 1 when any).
+-usage: python -P d2_build.py PICKLE BASELINE_JSON OUT.json LIMIT [CASE]  (README section 5 environment; CASE default
+-       C2)"""
++"""Step 3 D, part 2: the MILP of a case's full factored space on a mesh (the pickle d2_price.py saved), built and not
++solved, and the MIP starts for the later solve. Build: FMILP in search mode (objective min T), its size and build
++time. Starts: every evaluation program of experts.py with its best 1/N weight starts (b_baseline.json), fused as
++NOTES_search section 10.3 (milp.fuse), mapped onto the factored options -- per op its family with local digits and
++zigzag stripped, resolved by the factored rule, with its merge rule (consumer where the digits leave nothing partial)
++and routes; an option dominance removed is replaced by a kept option dominating it (reported) --, G' (the use /
++resident variables) and the weight starts fixed by bounds; that fixed model solved (fusion, pairs, pipes free; LIMIT
++seconds, 8 threads): feasible or not, its T, against S1 of the program at its best 1/N starts (b_baseline) and S1 of
++the program the mapped options stand for (FMILP.program() of the fixed solution, lowered and priced). Bounds restored
++after each. Also the attention pieces those S1 prices took from the roofline (Blocks.fallback; exit 1 when any).
++usage: python -P d2_build.py PICKLE BASELINE_JSON OUT.json LIMIT --case CASE --mesh {8,2x4,4x2}
++       [--legacy-sublayer-override]  (README section 5 environment; C2 / C5 frozen without the override, CLAUDE.md)"""
++import argparse
+ import json
+ import sys
+ import time
+@@ -17,7 +18,7 @@ from dataclasses import replace
+ 
+ from autokernel.mesh.ir import Illegal
+ from autokernel.price.machine import load
+-from proto.ir_study.common.cases import MESHES, case
++from proto.ir_study.common.cases import add_target_args, case, mesh_name, target
+ from proto.ir_study.common.cost import price
+ from proto.ir_study.ir_c import experts as E
+ from proto.ir_study.ir_c import space as SP
+@@ -26,7 +27,7 @@ from proto.ir_study.ir_c.ir import Digit
+ from proto.ir_study.ir_c.lower import computed, lower
+ from proto.ir_study.ir_c.milp import US, fuse
+ 
+-MESH = MESHES[0]
++MESH = None                             # set by main (--mesh); map_family reads it
+ 
+ 
+ def group(r):
+@@ -60,8 +61,11 @@ def map_family(fs, builders, f):
+     return None, f"{f.op}: its option is not among the kept options and none dominates it"
+ 
+ 
+-def main(path, baseline, out, limit, case_name="C2"):
++def main(path, baseline, out, limit, case_name, mesh):
++    global MESH
++    MESH = mesh
+     cs = case(case_name, "full")
++    print(f"case {case_name} ({len(cs.ops)} ops), mesh {mesh_name(MESH)}", flush=True)
+     m, tab = load("h100x8")
+     t0 = time.time()
+     fs = FSpace.load(path, cs, m, tab)
+@@ -86,7 +90,8 @@ def main(path, baseline, out, limit, case_name="C2"):
+         name = f"{label} {knobs}"
+         ref = best.get((label, json.dumps(knobs, sort_keys=True)))
+         if not ref or "best" not in ref:
+-            rows.append(dict(program=name, mapped=False, why=f"no 1/N baseline (not applicable on {case_name} flat 8)"))
++            rows.append(dict(program=name, mapped=False,
++                             why=f"no 1/N baseline (not applicable on {case_name} mesh {mesh_name(MESH)})"))
+             continue
+         params = tuple((w, tuple(Digit(a, n, u) for (u, n), a in zip(MESH, axes))) for w, axes in ref["best"]["params"])
+         prog, edges = fuse(cs, MESH, make(), m, tab, fs.blocks)
+@@ -166,4 +171,11 @@ def _line(r):
+ 
+ 
+ if __name__ == "__main__":
+-    main(sys.argv[1], sys.argv[2], sys.argv[3], float(sys.argv[4]), *sys.argv[5:6])
++    ap = argparse.ArgumentParser()
++    ap.add_argument("pickle")
++    ap.add_argument("baseline")
++    ap.add_argument("out")
++    ap.add_argument("limit", type=float)
++    add_target_args(ap)
++    args = ap.parse_args()
++    main(args.pickle, args.baseline, args.out, args.limit, *target(args))
+diff --git a/proto/ir_study/ir_c/results/search/step3/d2_price.py b/proto/ir_study/ir_c/results/search/step3/d2_price.py
+index 55e7367..829e26b 100644
+--- a/proto/ir_study/ir_c/results/search/step3/d2_price.py
++++ b/proto/ir_study/ir_c/results/search/step3/d2_price.py
+@@ -1,11 +1,13 @@
+-"""Step 3 D, part 2: the full C2 flat 8 space priced once in the factored encoding (factored.py: round-3 rules, 1/N
+-weight starts), PROCS worker processes, saved to PICKLE for the build and the later solve; no MILP.  Reports exact
+-counts (skeletons, options before / after dominance per op; per class producer keys -- untimed interfaces, weight
+-starts and the case input; chained value layouts -- need keys and pairs), the wall time per phase (skeleton enumeration,
+-options, dominance, pairs, save), the peak resident memory (this process; the largest worker) and the attention pieces
+-priced by the roofline over everything priced (Blocks.fallback, the workers' included; exit 1 when any).
+-
+-usage: python -P d2_price.py OUT.json PICKLE PROCS [CASE]  (README section 5 environment; CASE default C2)"""
++"""Step 3 D, part 2: the full space of a case on a mesh priced once in the factored encoding (factored.py: round-3
++rules, 1/N weight starts), PROCS worker processes, saved to PICKLE for the build and the later solve; no MILP.
++Reports exact counts (skeletons, options before / after dominance per op; per class producer keys -- untimed
++interfaces, weight starts and the case input; chained value layouts -- need keys and pairs), the wall time per phase
++(skeleton enumeration, options, dominance, pairs, save), the peak resident memory (this process; the largest worker)
++and the attention pieces priced by the roofline over everything priced (Blocks.fallback, the workers' included; exit
++1 when any).
++usage: python -P d2_price.py OUT.json PICKLE PROCS --case CASE --mesh {8,2x4,4x2} [--legacy-sublayer-override]
++       (README section 5 environment; C2 / C5 are frozen: SystemExit without the override, CLAUDE.md)"""
++import argparse
+ import json
+ import os
+ from collections import Counter
+@@ -14,14 +16,17 @@ import sys
+ import time
+ 
+ from autokernel.price.machine import load
+-from proto.ir_study.common.cases import MESHES, case
++from proto.ir_study.common.cases import add_target_args, case, mesh_name, target
+ from proto.ir_study.ir_c.factored import MERGED, FSpace
+ 
+-MESH = MESHES[0]
++MESH = None                             # set by main (--mesh)
+ 
+ 
+-def main(out, path, procs, case_name="C2"):
++def main(out, path, procs, case_name, mesh):
++    global MESH
++    MESH = mesh
+     cs = case(case_name, "full")
++    print(f"case {case_name} ({len(cs.ops)} ops), mesh {mesh_name(MESH)}", flush=True)
+     m, tab = load("h100x8")
+     t0 = time.time()
+     fs = FSpace(cs, MESH, m, tab, procs=procs)
+@@ -68,4 +73,10 @@ def main(out, path, procs, case_name="C2"):
+ 
+ 
+ if __name__ == "__main__":
+-    main(sys.argv[1], sys.argv[2], int(sys.argv[3]), *sys.argv[4:5])
++    ap = argparse.ArgumentParser()
++    ap.add_argument("out")
++    ap.add_argument("pickle")
++    ap.add_argument("procs", type=int)
++    add_target_args(ap)
++    args = ap.parse_args()
++    main(args.out, args.pickle, args.procs, *target(args))
+diff --git a/proto/ir_study/ir_c/results/search/step3/d4_solve.py b/proto/ir_study/ir_c/results/search/step3/d4_solve.py
+index 783d331..7c7077d 100644
+--- a/proto/ir_study/ir_c/results/search/step3/d4_solve.py
++++ b/proto/ir_study/ir_c/results/search/step3/d4_solve.py
+@@ -1,7 +1,7 @@
+ """Step 3 D, part 4: d3_solve.py with the CE interval rows and the slots-aware dominance (the space priced again), run
+ with the expert starts and as a control without them (STARTS_JSON = none); also Spearman's rank correlation of MILP T
+-with S1 over the re-ranked plans and the rows / variables / nonzeros the CE interval rows add. As D3: the full C2
+-flat 8 factored space solved once (the user's settings). The priced space from the pickle (d2_price.py), FMILP in
++with S1 over the re-ranked plans and the rows / variables / nonzeros the CE interval rows add. As D3: a case's full
++factored space on a mesh solved once (the user's settings). The priced space from the pickle (d2_price.py), FMILP in
+ search mode (objective min T) built as d2_build.py does; the 25 1/N expert starts of d2_build.json loaded as Gurobi
+ MIP starts (NumStart, StartNumber; per start every x, the G' residents, the weight starts and the fused edges);
+ MIPFocus 1, PoolSearchMode 0, PoolSolutions 200, TimeLimit LIMIT, MIPGap 0.01, Threads 8. A callback records the
+@@ -13,8 +13,10 @@ the small instance) on the S1 winner, whose plan is listed per op -- when divisi
+ do not fit the small instance (Illegal from translate / check_family) is recorded as t4 = {applicable: false, reason}
+ (D13). Each row also carries its signature's short hash (sha1 of the signature key) and the run the attention pieces
+ S1 took from the roofline (Blocks.fallback; exit 1 when any).
+-usage: python -P d4_solve.py PICKLE STARTS_JSON|none OUT_DIR LIMIT [CASE]  (README section 5 environment; CASE default
+-       C2; the files are CASE_8_factored.json, CASE_8_factored_gurobi.log)"""
++usage: python -P d4_solve.py PICKLE STARTS_JSON|none OUT_DIR LIMIT --case CASE --mesh {8,2x4,4x2}
++       [--legacy-sublayer-override]  (README section 5 environment; C2 / C5 frozen without the override, CLAUDE.md; the
++       files are CASE_MESH_factored.json, CASE_MESH_factored_gurobi.log, MESH the --mesh name)"""
++import argparse
+ import hashlib
+ import json
+ import os
+@@ -27,7 +29,7 @@ from gurobipy import GRB
+ 
+ from autokernel.mesh.ir import Illegal, Mesh
+ from autokernel.price.machine import load
+-from proto.ir_study.common.cases import MESHES, case
++from proto.ir_study.common.cases import add_target_args, case, mesh_name, target
+ from proto.ir_study.common.check import check
+ from proto.ir_study.common.cost import price
+ from proto.ir_study.common.signature import signature
+@@ -37,13 +39,16 @@ from proto.ir_study.ir_c.lower import lower
+ from proto.ir_study.ir_c.milp import US, assemble
+ from proto.ir_study.ir_c.search import catalog_sigs, label, program_json, translate
+ 
+-MESH = MESHES[0]
++MESH = None                             # set by main (--mesh); merge_starts reads it
+ TOP = 20
+ 
+ 
+-def main(path, starts_path, out_dir, limit, case_name="C2"):
++def main(path, starts_path, out_dir, limit, case_name, mesh):
++    global MESH
++    MESH = mesh
+     os.makedirs(out_dir, exist_ok=True)
+     cs = case(case_name, "full")
++    print(f"case {case_name} ({len(cs.ops)} ops), mesh {mesh_name(MESH)}", flush=True)
+     m, tab = load("h100x8")
+     t0 = time.time()
+     fs = FSpace.load(path, cs, m, tab)
+@@ -70,7 +75,7 @@ def main(path, starts_path, out_dir, limit, case_name="C2"):
+         fused = {tuple(e) for e in st["f"]}
+         for e, v in mi.f.items():
+             v.Start = float(e in fused)
+-    log = os.path.join(out_dir, f"{case_name}_8_factored_gurobi.log")
++    log = os.path.join(out_dir, f"{case_name}_{mesh_name(MESH)}_factored_gurobi.log")
+     M.Params.LogFile = log
+     M.Params.MIPFocus = 1
+     M.Params.PoolSearchMode = 0
+@@ -166,7 +171,8 @@ def main(path, starts_path, out_dir, limit, case_name="C2"):
+                signatures=len(best), post_seconds=t_post,
+                peak_rss_gib=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2**20, rows_=rows,
+                roofline_pieces=sum(fs.blocks.fallback.values()), t4=t4)
+-    json.dump(res, open(os.path.join(out_dir, f"{case_name}_8_factored.json"), "w"), indent=1, default=str)
++    json.dump(res, open(os.path.join(out_dir, f"{case_name}_{mesh_name(MESH)}_factored.json"), "w"), indent=1,
++              default=str)
+     print(f"pool {M.SolCount} -> {len(assignments)} op-option assignments -> {len(best)} signatures; post {t_post:.0f} "
+           f"s; peak RSS {res['peak_rss_gib']:.2f} GiB; T4 {_t4(t4)}; Spearman(MILP T, S1) over "
+           f"the {len(priced)} re-ranked plans = {rho}")
+@@ -245,4 +251,11 @@ def _t4(t4):
+ 
+ 
+ if __name__ == "__main__":
+-    main(sys.argv[1], sys.argv[2], sys.argv[3], float(sys.argv[4]), *sys.argv[5:6])
++    ap = argparse.ArgumentParser()
++    ap.add_argument("pickle")
++    ap.add_argument("starts", help="d2_build.py's JSON, or none")
++    ap.add_argument("out_dir")
++    ap.add_argument("limit", type=float)
++    add_target_args(ap)
++    args = ap.parse_args()
++    main(args.pickle, args.starts, args.out_dir, args.limit, *target(args))
+diff --git a/proto/ir_study/ir_c/results/search/step3/d6_plans.py b/proto/ir_study/ir_c/results/search/step3/d6_plans.py
+index bfbaab9..eb55bbc 100644
+--- a/proto/ir_study/ir_c/results/search/step3/d6_plans.py
++++ b/proto/ir_study/ir_c/results/search/step3/d6_plans.py
+@@ -1,20 +1,24 @@
+-"""Step 3 D, part 6: after the two full-space solves (d4_solve.py with and without the expert starts), the plans to time
+-on the H100 box against the anchor's d.  Reads both solves' C2_8_factored.json (rows_: the top 20 by MILP T re-ranked
+-by S1) and b_baseline.json (the 25 experts: fused, best 1/N placement), all priced again here by one Blocks:
++"""Step 3 D, part 6: after the full-space solves (d4_solve.py with and without the expert starts), the plans to time
++on the H100 box against the anchor's d.  Reads the solves' CASE_MESH_factored.json (rows_: the top 20 by MILP T
++re-ranked by S1, plus the starts) and b_baseline.json (the experts: fused, best 1/N placement), all priced again here
++by one Blocks:
+   - every expert program at its best 1/N placement, fused (milp.fuse), lowered: its signature and S1;
+   - every re-ranked row's program lowered: its signature, S1, and whether it is an expert's (its signature key equal to
+-    one of the 25 experts', or its label a catalog family);
++    one of the experts', or its label a catalog family);
+   - the #1 (the lowest S1 over both runs), the best row that is no expert's and the MILP optimum (the lowest MILP T
+     over both runs, ties by S1), each once, written UNFUSED (every "group:" kernel back to "own", as
+-    h100_anchor/plans.py writes every plan) in the h100_anchor plans format (label, name, program, weights, plan, s1)
+-    as LABEL_NAME.json in OUT_DIR (NAME tagged by the step directory of the first solve JSON, e.g. d6), with S1 of
+-    the written (unfused) plan and its program's differences from d's (per op: digits, merge, kernel, routes; the
+-    weight starts);
++    h100_anchor/plans.py writes every plan) in the h100_anchor plans format (label, name, case, mesh, program,
++    weights, plan, s1; the top-level case and mesh -- the --case / --mesh it was written for -- are what execute.py
++    builds from) as LABEL_NAME.json in OUT_DIR (NAME tagged by the step directory of the first solve JSON, e.g. d6),
++    with S1 of the written (unfused) plan and its program's differences from d's (per op: digits, merge, kernel,
++    routes; the weight starts);
+   - the anchor's d (its plan JSON as timed) priced by the same code, the reference those plans are timed against.
+ Attention pieces priced by the roofline over everything priced here (Blocks.fallback; exit 1 when any).
+-usage: python -P d6_plans.py OUT_DIR BASELINE_JSON D_PLAN_JSON|- SOLVE_JSON ...  (README section 5 environment; the case
+-       is the solve JSON's; - : no anchor plan, as on C5: the written plans' programs are compared with the best
+-       expert's instead, unfused like them)"""
++usage: python -P d6_plans.py OUT_DIR BASELINE_JSON D_PLAN_JSON|- SOLVE_JSON ... --case CASE --mesh {8,2x4,4x2}
++       [--legacy-sublayer-override]  (README section 5 environment; every solve JSON's case and mesh must be the flags';
++       - : no anchor plan: the written plans' programs are compared with the best expert's instead, unfused like them;
++       C2 / C5 frozen without the override, CLAUDE.md)"""
++import argparse
+ import json
+ import os
+ import re
+@@ -23,7 +27,7 @@ from dataclasses import replace
+ 
+ from autokernel.mesh.ir import Illegal
+ from autokernel.price.machine import load
+-from proto.ir_study.common.cases import MESHES, case
++from proto.ir_study.common.cases import add_target_args, case, mesh_name, target
+ from proto.ir_study.common.cost import Blocks, price
+ from proto.ir_study.common.signature import signature
+ from proto.ir_study.h100_anchor.plans import load as load_plan
+@@ -33,7 +37,7 @@ from proto.ir_study.ir_c.ir import Digit
+ from proto.ir_study.ir_c.lower import lower
+ from proto.ir_study.ir_c.milp import fuse
+ 
+-MESH = MESHES[0]
++MESH = None                             # set by main (--mesh)
+ CATALOG_OUTSIDE = "outside"
+ 
+ 
+@@ -42,9 +46,17 @@ def parts(r):
+     return {k: (v * 1e3 if isinstance(v, float) else v) for k, v in b.items()}
+ 
+ 
+-def main(out_dir, baseline, d_path, solves):
++def main(out_dir, baseline, d_path, solves, case_name, mesh):
++    global MESH
++    MESH = mesh
+     os.makedirs(out_dir, exist_ok=True)
+-    cs = case(json.load(open(solves[0])).get("case", "C2"), "full")
++    cs = case(case_name, "full")
++    print(f"case {case_name} ({len(cs.ops)} ops), mesh {mesh_name(MESH)}", flush=True)
++    for path in solves:
++        d = json.load(open(path))
++        if d.get("case") != case_name or tuple(tuple(x) for x in d.get("mesh", ())) != MESH:
++            raise SystemExit(f"{path}: case {d.get('case')}, mesh {d.get('mesh')} -- not --case {case_name} --mesh "
++                             f"{mesh_name(MESH)}")
+     m, tab = load("h100x8")
+     blocks = Blocks(cs, m, tab)
+     best = {(p["program"], json.dumps(p["knobs"], sort_keys=True)): p for p in json.load(open(baseline))["programs"]}
+@@ -100,7 +112,7 @@ def main(out_dir, baseline, d_path, solves):
+             written.append(dict(label=lab, name=name, error=f"{type(e).__name__}: {e}"[:300]))
+             continue
+         r = price(cs, plan, m, tab, blocks)
+-        rec = dict(label=lab, name=name, program=program_json(prog),
++        rec = dict(label=lab, name=name, case=case_name, mesh=mesh_name(MESH), program=program_json(prog),
+                    weights=dict(source=f"{tag} {x['run']} rows_ rank {x['rank']} (pool {x['pool_index']}) params "
+                                        f"(1/N)"),
+                    plan=plan_json(plan), s1=report_json(r))
+@@ -191,4 +203,11 @@ def diff(a, b, base="d"):
+ 
+ 
+ if __name__ == "__main__":
+-    main(sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:])
++    ap = argparse.ArgumentParser()
++    ap.add_argument("out_dir")
++    ap.add_argument("baseline")
++    ap.add_argument("d_plan", help="the anchor plan JSON, or -")
++    ap.add_argument("solves", nargs="+")
++    add_target_args(ap)
++    args = ap.parse_args()
++    main(args.out_dir, args.baseline, args.d_plan, args.solves, *target(args))

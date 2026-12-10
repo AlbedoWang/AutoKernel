@@ -13,10 +13,13 @@ Held-out set (`--held-out`, the calibration's step 4): h fsdp+ulysses, i passq z
 their b_baseline.json best 1/N placements), l the D4 search winner (results/search/step3/d4/starts/C2_8_factored.json
 rows_[0], S1 rank 1, its own 1/N starts), unfused alike.
 
-The JSON holds the Plan (tasks in plan order, inputs, outputs, choice) and S1's Report: makespan, the critical device's
-breakdown, every move group with the realization S1 chose (common/cost._group: "ce" or "nccl:<kind>") and every
-timeline node.
-usage: python -P -m proto.ir_study.h100_anchor.plans OUT_DIR [--held-out]   (README section 5 environment)"""
+The JSON holds the case and mesh it was written for (top-level `case`, `mesh`: the --case / --mesh names of the run
+scripts, which execute.py builds its Case and Mesh from), the Plan (tasks in plan order, inputs, outputs, choice) and
+S1's Report: makespan, the critical device's breakdown, every move group with the realization S1 chose
+(common/cost._group: "ce" or "nccl:<kind>") and every timeline node.
+These plans are C2's: a frozen sub-layer (CLAUDE.md, Hard Scope Gate), written only with --legacy-sublayer-override.
+usage: python -P -m proto.ir_study.h100_anchor.plans OUT_DIR [--held-out] --legacy-sublayer-override
+       (README section 5 environment)"""
 from __future__ import annotations
 
 import itertools
@@ -214,9 +217,10 @@ def load(path):
     return plan_from(d["plan"]), d["s1"], d
 
 
-def main(out_dir, held_out=False):
+def main(out_dir, held_out=False, override=False):
     from autokernel.price.machine import load as machine
-    from proto.ir_study.common.cases import MESHES, case
+    from proto.ir_study.common.cases import MESHES, case, full_layer_gate, mesh_name
+    full_layer_gate("C2", override)
     from proto.ir_study.common.cost import Blocks, price
     from proto.ir_study.ir_c.lower import lower
     os.makedirs(out_dir, exist_ok=True)
@@ -230,8 +234,8 @@ def main(out_dir, held_out=False):
         r = price(cs, plan, m, tab, blocks)
         if plan_from(plan_json(plan)).tasks != plan.tasks:
             raise AssertionError(f"{label}: the plan JSON does not round-trip")
-        rec = dict(label=label, name=name, program=program_json(prog), weights=how, plan=plan_json(plan),
-                   s1=report_json(r))
+        rec = dict(label=label, name=name, case=cs.name, mesh=mesh_name(mesh), program=program_json(prog),
+                   weights=how, plan=plan_json(plan), s1=report_json(r))
         json.dump(rec, open(os.path.join(out_dir, f"{label}_{name}.json"), "w"))
         b = r.breakdown
         chosen = sorted({(g.tensor, g.kind, g.chosen) for g in r.groups})
@@ -254,4 +258,4 @@ def main(out_dir, held_out=False):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], "--held-out" in sys.argv[2:])
+    main(sys.argv[1], "--held-out" in sys.argv[2:], "--legacy-sublayer-override" in sys.argv[2:])

@@ -26,6 +26,36 @@ from functools import lru_cache
 from proto.ir_study.common.plan import Box
 
 MESHES = ((("u", 8),), (("a", 2), ("b", 4)), (("a", 4), ("b", 2)))
+MESH_NAMES = {"8": MESHES[0], "2x4": MESHES[1], "4x2": MESHES[2]}       # the --mesh names of the run scripts
+SUB_LAYER = ("C2", "C5")                # attention-only sub-layers: frozen (CLAUDE.md, Hard Scope Gate, 2026-12-10)
+FROZEN = "Sub-layer C2/C5 frozen; use C4/C6 full layer."
+
+
+def full_layer_gate(name, override=False):
+    """the Hard Scope Gate: a sub-layer case (C2, C5) only with the legacy override (existing unit tests and
+    --legacy-sublayer-override); SystemExit(FROZEN) otherwise"""
+    if name in SUB_LAYER and not override:
+        raise SystemExit(FROZEN)
+    return name
+
+
+def add_target_args(ap):
+    """the run scripts' required --case / --mesh and the --legacy-sublayer-override flag (argparse)"""
+    ap.add_argument("--case", required=True, help="the case: C4 or C6 (full layer); C2 / C5 only with the override")
+    ap.add_argument("--mesh", required=True, choices=tuple(MESH_NAMES), help="the mesh: 8, 2x4 or 4x2 (MESHES)")
+    ap.add_argument("--legacy-sublayer-override", action="store_true",
+                    help="allow the frozen sub-layers C2 / C5 (existing regression checks only)")
+
+
+def target(args):
+    """(case name, mesh) of parsed add_target_args flags, through full_layer_gate"""
+    return full_layer_gate(args.case, args.legacy_sublayer_override), MESH_NAMES[args.mesh]
+
+
+def mesh_name(mesh):
+    """the --mesh name of a MESHES entry"""
+    mesh = tuple(tuple(d) for d in mesh)
+    return next(k for k, v in MESH_NAMES.items() if v == mesh)
 WORLD = 8
 SEQ = "s"                       # workloads/registry.SEQ_AXIS: the sequence axis of the prefill layers
 CASES = {"C2": ("llama_prefill", "above"), "C3": ("llama_prefill", "below"), "C4": ("llama_prefill", "whole"),

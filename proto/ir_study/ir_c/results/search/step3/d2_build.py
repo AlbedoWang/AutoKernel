@@ -1,15 +1,16 @@
-"""Step 3 D, part 2: the MILP of the full C2 flat 8 factored space (the pickle d2_price.py saved), built and not solved,
-and the MIP starts for the later solve.  Build: FMILP in search mode (objective min T), its size and build time.
-Starts: every evaluation program of experts.py with its best 1/N weight starts (b_baseline.json), fused as NOTES_search
-section 10.3 (milp.fuse), mapped onto the factored options -- per op its family with local digits and zigzag stripped,
-resolved by the factored rule, with its merge rule (consumer where the digits leave nothing partial) and routes; an
-option dominance removed is replaced by a kept option dominating it (reported) --, G' (the use / resident variables)
-and the weight starts fixed by bounds; that fixed model solved (fusion, pairs, pipes free; LIMIT seconds, 8 threads):
-feasible or not, its T, against S1 of the program at its best 1/N starts (b_baseline) and S1 of the program the
-mapped options stand for (FMILP.program() of the fixed solution, lowered and priced).  Bounds restored after each.
-Also the attention pieces those S1 prices took from the roofline (Blocks.fallback; exit 1 when any).
-usage: python -P d2_build.py PICKLE BASELINE_JSON OUT.json LIMIT [CASE]  (README section 5 environment; CASE default
-       C2)"""
+"""Step 3 D, part 2: the MILP of a case's full factored space on a mesh (the pickle d2_price.py saved), built and not
+solved, and the MIP starts for the later solve. Build: FMILP in search mode (objective min T), its size and build
+time. Starts: every evaluation program of experts.py with its best 1/N weight starts (b_baseline.json), fused as
+NOTES_search section 10.3 (milp.fuse), mapped onto the factored options -- per op its family with local digits and
+zigzag stripped, resolved by the factored rule, with its merge rule (consumer where the digits leave nothing partial)
+and routes; an option dominance removed is replaced by a kept option dominating it (reported) --, G' (the use /
+resident variables) and the weight starts fixed by bounds; that fixed model solved (fusion, pairs, pipes free; LIMIT
+seconds, 8 threads): feasible or not, its T, against S1 of the program at its best 1/N starts (b_baseline) and S1 of
+the program the mapped options stand for (FMILP.program() of the fixed solution, lowered and priced). Bounds restored
+after each. Also the attention pieces those S1 prices took from the roofline (Blocks.fallback; exit 1 when any).
+usage: python -P d2_build.py PICKLE BASELINE_JSON OUT.json LIMIT --case CASE --mesh {8,2x4,4x2}
+       [--legacy-sublayer-override]  (README section 5 environment; C2 / C5 frozen without the override, CLAUDE.md)"""
+import argparse
 import json
 import sys
 import time
@@ -17,7 +18,7 @@ from dataclasses import replace
 
 from autokernel.mesh.ir import Illegal
 from autokernel.price.machine import load
-from proto.ir_study.common.cases import MESHES, case
+from proto.ir_study.common.cases import add_target_args, case, mesh_name, target
 from proto.ir_study.common.cost import price
 from proto.ir_study.ir_c import experts as E
 from proto.ir_study.ir_c import space as SP
@@ -26,7 +27,7 @@ from proto.ir_study.ir_c.ir import Digit
 from proto.ir_study.ir_c.lower import computed, lower
 from proto.ir_study.ir_c.milp import US, fuse
 
-MESH = MESHES[0]
+MESH = None                             # set by main (--mesh); map_family reads it
 
 
 def group(r):
@@ -60,8 +61,11 @@ def map_family(fs, builders, f):
     return None, f"{f.op}: its option is not among the kept options and none dominates it"
 
 
-def main(path, baseline, out, limit, case_name="C2"):
+def main(path, baseline, out, limit, case_name, mesh):
+    global MESH
+    MESH = mesh
     cs = case(case_name, "full")
+    print(f"case {case_name} ({len(cs.ops)} ops), mesh {mesh_name(MESH)}", flush=True)
     m, tab = load("h100x8")
     t0 = time.time()
     fs = FSpace.load(path, cs, m, tab)
@@ -86,7 +90,8 @@ def main(path, baseline, out, limit, case_name="C2"):
         name = f"{label} {knobs}"
         ref = best.get((label, json.dumps(knobs, sort_keys=True)))
         if not ref or "best" not in ref:
-            rows.append(dict(program=name, mapped=False, why=f"no 1/N baseline (not applicable on {case_name} flat 8)"))
+            rows.append(dict(program=name, mapped=False,
+                             why=f"no 1/N baseline (not applicable on {case_name} mesh {mesh_name(MESH)})"))
             continue
         params = tuple((w, tuple(Digit(a, n, u) for (u, n), a in zip(MESH, axes))) for w, axes in ref["best"]["params"])
         prog, edges = fuse(cs, MESH, make(), m, tab, fs.blocks)
@@ -166,4 +171,11 @@ def _line(r):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2], sys.argv[3], float(sys.argv[4]), *sys.argv[5:6])
+    ap = argparse.ArgumentParser()
+    ap.add_argument("pickle")
+    ap.add_argument("baseline")
+    ap.add_argument("out")
+    ap.add_argument("limit", type=float)
+    add_target_args(ap)
+    args = ap.parse_args()
+    main(args.pickle, args.baseline, args.out, args.limit, *target(args))

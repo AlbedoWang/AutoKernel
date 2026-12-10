@@ -1,0 +1,877 @@
+{
+ "case": "C4",
+ "mesh": "4x2",
+ "ops": 53,
+ "lowerable": 81,
+ "programs": 84,
+ "rows": [
+  {
+   "program": "ulysses|sp",
+   "knobs": {},
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 576
+  },
+  {
+   "program": "ulysses|fsdp",
+   "knobs": {},
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 800
+  },
+  {
+   "program": "ulysses|tpsp",
+   "knobs": {},
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 696
+  },
+  {
+   "program": "ulysses|asynctp",
+   "knobs": {},
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 840
+  },
+  {
+   "program": "ulysses|domino",
+   "knobs": {},
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 782
+  },
+  {
+   "program": "fsdp+ulysses|sp",
+   "knobs": {},
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 856
+  },
+  {
+   "program": "fsdp+ulysses|fsdp",
+   "knobs": {},
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 1080
+  },
+  {
+   "program": "fsdp+ulysses|tpsp",
+   "knobs": {},
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 976
+  },
+  {
+   "program": "fsdp+ulysses|asynctp",
+   "knobs": {},
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 1120
+  },
+  {
+   "program": "fsdp+ulysses|domino",
+   "knobs": {},
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 1062
+  },
+  {
+   "program": "ring|sp",
+   "knobs": {},
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 521
+  },
+  {
+   "program": "ring|fsdp",
+   "knobs": {},
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 745
+  },
+  {
+   "program": "ring|tpsp",
+   "knobs": {},
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 641
+  },
+  {
+   "program": "ring|asynctp",
+   "knobs": {},
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 785
+  },
+  {
+   "program": "ring|domino",
+   "knobs": {},
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 727
+  },
+  {
+   "program": "fsdp+ring|sp",
+   "knobs": {},
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 801
+  },
+  {
+   "program": "fsdp+ring|fsdp",
+   "knobs": {},
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 1025
+  },
+  {
+   "program": "fsdp+ring|tpsp",
+   "knobs": {},
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 921
+  },
+  {
+   "program": "fsdp+ring|asynctp",
+   "knobs": {},
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 1065
+  },
+  {
+   "program": "fsdp+ring|domino",
+   "knobs": {},
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 1007
+  },
+  {
+   "program": "agkv|sp",
+   "knobs": {},
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 415
+  },
+  {
+   "program": "agkv|fsdp",
+   "knobs": {},
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 639
+  },
+  {
+   "program": "agkv|tpsp",
+   "knobs": {},
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 535
+  },
+  {
+   "program": "agkv|asynctp",
+   "knobs": {},
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 679
+  },
+  {
+   "program": "agkv|domino",
+   "knobs": {},
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 621
+  },
+  {
+   "program": "fsdp+agkv|sp",
+   "knobs": {},
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 695
+  },
+  {
+   "program": "fsdp+agkv|fsdp",
+   "knobs": {},
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 919
+  },
+  {
+   "program": "fsdp+agkv|tpsp",
+   "knobs": {},
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 815
+  },
+  {
+   "program": "fsdp+agkv|asynctp",
+   "knobs": {},
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 959
+  },
+  {
+   "program": "fsdp+agkv|domino",
+   "knobs": {},
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 901
+  },
+  {
+   "program": "passq|sp",
+   "knobs": {},
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 483
+  },
+  {
+   "program": "passq|fsdp",
+   "knobs": {},
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 707
+  },
+  {
+   "program": "passq|tpsp",
+   "knobs": {},
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 603
+  },
+  {
+   "program": "passq|asynctp",
+   "knobs": {},
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 747
+  },
+  {
+   "program": "passq|domino",
+   "knobs": {},
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 689
+  },
+  {
+   "program": "fsdp+passq|sp",
+   "knobs": {},
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 763
+  },
+  {
+   "program": "fsdp+passq|fsdp",
+   "knobs": {},
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 987
+  },
+  {
+   "program": "fsdp+passq|tpsp",
+   "knobs": {},
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 883
+  },
+  {
+   "program": "fsdp+passq|asynctp",
+   "knobs": {},
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 1027
+  },
+  {
+   "program": "fsdp+passq|domino",
+   "knobs": {},
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 969
+  },
+  {
+   "program": "usp|sp",
+   "knobs": {
+    "head_dim": "a"
+   },
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 480
+  },
+  {
+   "program": "usp|sp",
+   "knobs": {
+    "head_dim": "b"
+   },
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 458
+  },
+  {
+   "program": "usp|fsdp",
+   "knobs": {
+    "head_dim": "a"
+   },
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 704
+  },
+  {
+   "program": "usp|fsdp",
+   "knobs": {
+    "head_dim": "b"
+   },
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 682
+  },
+  {
+   "program": "usp|tpsp",
+   "knobs": {
+    "head_dim": "a"
+   },
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 600
+  },
+  {
+   "program": "usp|tpsp",
+   "knobs": {
+    "head_dim": "b"
+   },
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 578
+  },
+  {
+   "program": "usp|asynctp",
+   "knobs": {
+    "head_dim": "a"
+   },
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 744
+  },
+  {
+   "program": "usp|asynctp",
+   "knobs": {
+    "head_dim": "b"
+   },
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 722
+  },
+  {
+   "program": "usp|domino",
+   "knobs": {
+    "head_dim": "a"
+   },
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 686
+  },
+  {
+   "program": "usp|domino",
+   "knobs": {
+    "head_dim": "b"
+   },
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 664
+  },
+  {
+   "program": "fsdp+usp|sp",
+   "knobs": {
+    "head_dim": "a"
+   },
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 760
+  },
+  {
+   "program": "fsdp+usp|sp",
+   "knobs": {
+    "head_dim": "b"
+   },
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 738
+  },
+  {
+   "program": "fsdp+usp|fsdp",
+   "knobs": {
+    "head_dim": "a"
+   },
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 984
+  },
+  {
+   "program": "fsdp+usp|fsdp",
+   "knobs": {
+    "head_dim": "b"
+   },
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 962
+  },
+  {
+   "program": "fsdp+usp|tpsp",
+   "knobs": {
+    "head_dim": "a"
+   },
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 880
+  },
+  {
+   "program": "fsdp+usp|tpsp",
+   "knobs": {
+    "head_dim": "b"
+   },
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 858
+  },
+  {
+   "program": "fsdp+usp|asynctp",
+   "knobs": {
+    "head_dim": "a"
+   },
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 1024
+  },
+  {
+   "program": "fsdp+usp|asynctp",
+   "knobs": {
+    "head_dim": "b"
+   },
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 1002
+  },
+  {
+   "program": "fsdp+usp|domino",
+   "knobs": {
+    "head_dim": "a"
+   },
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 966
+  },
+  {
+   "program": "fsdp+usp|domino",
+   "knobs": {
+    "head_dim": "b"
+   },
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 944
+  },
+  {
+   "program": "tpsp|sp",
+   "knobs": {},
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 584
+  },
+  {
+   "program": "tpsp|fsdp",
+   "knobs": {},
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 808
+  },
+  {
+   "program": "tpsp|tpsp",
+   "knobs": {},
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 704
+  },
+  {
+   "program": "tpsp|asynctp",
+   "knobs": {},
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 848
+  },
+  {
+   "program": "tpsp|domino",
+   "knobs": {},
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 790
+  },
+  {
+   "program": "asynctp|sp",
+   "knobs": {},
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 736
+  },
+  {
+   "program": "asynctp|fsdp",
+   "knobs": {},
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 960
+  },
+  {
+   "program": "asynctp|tpsp",
+   "knobs": {},
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 856
+  },
+  {
+   "program": "asynctp|asynctp",
+   "knobs": {},
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 1000
+  },
+  {
+   "program": "asynctp|domino",
+   "knobs": {},
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 942
+  },
+  {
+   "program": "domino|sp",
+   "knobs": {},
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 790
+  },
+  {
+   "program": "domino|fsdp",
+   "knobs": {},
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 1014
+  },
+  {
+   "program": "domino|tpsp",
+   "knobs": {},
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 910
+  },
+  {
+   "program": "domino|asynctp",
+   "knobs": {},
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 1054
+  },
+  {
+   "program": "domino|domino",
+   "knobs": {},
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 940
+  },
+  {
+   "program": "domino-layer",
+   "knobs": {},
+   "lowerable": true,
+   "families": 44,
+   "fences": [],
+   "tasks": 940
+  },
+  {
+   "program": "mercury",
+   "knobs": {},
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 508
+  },
+  {
+   "program": "heads_x_agkv",
+   "knobs": {},
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 496
+  },
+  {
+   "program": "tp_x_sp",
+   "knobs": {},
+   "lowerable": true,
+   "families": 44,
+   "fences": [],
+   "tasks": 548
+  },
+  {
+   "program": "head_chunked_ulysses",
+   "knobs": {},
+   "lowerable": false,
+   "error": "Illegal: C0 the program's families ['einsum38', 'einsum40', 'einsum42', 'elementwise29', 'elementwise30', 'elementwise32', 'elementwise33', 'elementwise34', 'elementwise35', 'elementwise36', 'elementwise37', 'elementwise39', 'elementwise41', 'elementwise43', 'rowwise31'] differ from G'",
+   "raised_at": "proto/ir_study/ir_c/lower.py:70",
+   "program_line": null
+  },
+  {
+   "program": "cm_asynctp",
+   "knobs": {},
+   "lowerable": false,
+   "error": "Illegal: C0 the program's families ['einsum38', 'einsum40', 'einsum42', 'elementwise29', 'elementwise30', 'elementwise32', 'elementwise33', 'elementwise34', 'elementwise35', 'elementwise36', 'elementwise37', 'elementwise39', 'elementwise41', 'elementwise43', 'rowwise31'] differ from G'",
+   "raised_at": "proto/ir_study/ir_c/lower.py:70",
+   "program_line": null
+  },
+  {
+   "program": "ring_merged_qkv",
+   "knobs": {},
+   "lowerable": true,
+   "families": 46,
+   "fences": [],
+   "tasks": 537
+  },
+  {
+   "program": "column_split",
+   "knobs": {},
+   "lowerable": false,
+   "error": "Illegal: C0 the program's families ['einsum38', 'einsum40', 'einsum42', 'elementwise29', 'elementwise30', 'elementwise32', 'elementwise33', 'elementwise34', 'elementwise35', 'elementwise36', 'elementwise37', 'elementwise39', 'elementwise41', 'elementwise43', 'rowwise31'] differ from G'",
+   "raised_at": "proto/ir_study/ir_c/lower.py:70",
+   "program_line": null
+  },
+  {
+   "program": "split_kv",
+   "knobs": {},
+   "lowerable": true,
+   "families": 44,
+   "fences": [
+    "elementwise29"
+   ],
+   "tasks": 590
+  }
+ ]
+}

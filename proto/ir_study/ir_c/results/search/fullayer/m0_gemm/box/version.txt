@@ -1,0 +1,28 @@
+date: 2026-12-10T03:20:07Z
+git rev-parse HEAD: 80b56384023dda5a5334a9b263eee82d19d15097
+branch: prototype/ir-c-search
+git status --short:
+ M proto/ir_study/common/cases.py
+ M proto/ir_study/h100_anchor/calib_micro.py
+ M proto/ir_study/h100_anchor/execute.py
+ M proto/ir_study/h100_anchor/plans.py
+ M proto/ir_study/h100_anchor/tables.py
+ M proto/ir_study/ir_c/results/search/step3/b_baseline.py
+ M proto/ir_study/ir_c/results/search/step3/d2_build.py
+ M proto/ir_study/ir_c/results/search/step3/d2_price.py
+ M proto/ir_study/ir_c/results/search/step3/d4_solve.py
+ M proto/ir_study/ir_c/results/search/step3/d6_plans.py
+?? proto/ir_study/h100_anchor/mlp_gemm_calls.py
+?? proto/ir_study/ir_c/results/search/fullayer/
+git diff --stat HEAD (tracked files):
+ proto/ir_study/common/cases.py                     | 30 +++++++++++
+ proto/ir_study/h100_anchor/calib_micro.py          | 59 ++++++++++++++--------
+ proto/ir_study/h100_anchor/execute.py              | 37 +++++++++++++-
+ proto/ir_study/h100_anchor/plans.py                | 22 ++++----
+ proto/ir_study/h100_anchor/tables.py               | 32 +++++++-----
+ .../ir_c/results/search/step3/b_baseline.py        | 58 ++++++++++++++-------
+ .../ir_study/ir_c/results/search/step3/d2_build.py | 46 ++++++++++-------
+ .../ir_study/ir_c/results/search/step3/d2_price.py | 35 ++++++++-----
+ .../ir_study/ir_c/results/search/step3/d4_solve.py | 33 ++++++++----
+ .../ir_study/ir_c/results/search/step3/d6_plans.py | 53 ++++++++++++-------
+ 10 files changed, 288 insertions(+), 117 deletions(-)

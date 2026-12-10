@@ -7,8 +7,10 @@ existing schemas, except peer_ce_2d.jsonl (new, approved; schema in its header):
 A row whose key the table already holds is not added (the earlier measurement stays).
 Mode `staging`: the attention rows of a calib_micro output in the leaf_measured.jsonl row format into a separate file
 (one row per key: the first measurement of a key; calls that raised are listed, not written), not into the table.
+Mode `gemm`: the GEMM rows of a calib_micro gemm output only, appended to leaf_tables.jsonl as the main mode appends them.
 usage: python -m proto.ir_study.h100_anchor.tables ATTENTION.json GEMM.json CE2D.json
-       python -m proto.ir_study.h100_anchor.tables staging ATTENTION.json OUT.jsonl"""
+       python -m proto.ir_study.h100_anchor.tables staging ATTENTION.json OUT.jsonl
+       python -m proto.ir_study.h100_anchor.tables gemm GEMM.json"""
 from __future__ import annotations
 
 import json
@@ -52,17 +54,7 @@ def main(att, gemm, ce):
                                     reps=r["reps"], source="h100_anchor/calib_micro.py attention (results/search/"
                                     "h100_calib/attention/attention.json)")) + "\n")
     print(f"leaf_measured: +{len(rows)} attention rows")
-    lt = paths.table(host, "leaf_tables")
-    have = _keys(lt, lambda r: (r.get("probe"), r.get("b_layout"), r.get("weight_residency", "rotation"), r.get("M"),
-                                r.get("N"), r.get("K")))
-    rows = [r for r in json.load(open(gemm))["rows"]["table"]
-            if ("gemm", None, "rotation", r["M"], r["N"], r["K"]) not in have]
-    with open(lt, "a") as f:
-        for r in rows:
-            f.write(json.dumps(dict(probe="gemm", lib="cublas", M=r["M"], N=r["N"], K=r["K"], graph_ms=r["graph_ms"],
-                                    tflops=r["tflops"], source="h100_anchor/calib_micro.py gemm (results/search/"
-                                    "h100_calib/gemm/gemm.json)")) + "\n")
-    print(f"leaf_tables: +{len(rows)} GEMM rows")
+    append_gemm(gemm, "results/search/h100_calib/gemm/gemm.json")
     pc = paths.table(host, "peer_ce_2d")
     rows = json.load(open(ce))["rows"]
     with open(pc, "w") as f:
@@ -71,6 +63,20 @@ def main(att, gemm, ce):
             f.write(json.dumps({k: r[k] for k in ("probe", "row_bytes", "bytes", "us", "samples_us", "pitch_bytes",
                                                   "ops", "pattern")}) + "\n")
     print(f"peer_ce_2d: {len(rows)} rows")
+
+
+def append_gemm(gemm, source):
+    """the measured GEMM rows of a calib_micro gemm output the legacy group of leaf_tables.jsonl lacks, appended"""
+    lt = paths.table("h100", "leaf_tables")
+    have = _keys(lt, lambda r: (r.get("probe"), r.get("b_layout"), r.get("weight_residency", "rotation"), r.get("M"),
+                                r.get("N"), r.get("K")))
+    rows = [r for r in json.load(open(gemm))["rows"]["table"]
+            if "graph_ms" in r and ("gemm", None, "rotation", r["M"], r["N"], r["K"]) not in have]
+    with open(lt, "a") as f:
+        for r in rows:
+            f.write(json.dumps(dict(probe="gemm", lib="cublas", M=r["M"], N=r["N"], K=r["K"], graph_ms=r["graph_ms"],
+                                    tflops=r["tflops"], source=f"h100_anchor/calib_micro.py gemm ({source})")) + "\n")
+    print(f"leaf_tables: +{len(rows)} GEMM rows")
 
 
 def staging(att, out):
@@ -95,5 +101,7 @@ def staging(att, out):
 if __name__ == "__main__":
     if sys.argv[1] == "staging":
         staging(*sys.argv[2:4])
+    elif sys.argv[1] == "gemm":
+        append_gemm(sys.argv[2], sys.argv[2])
     else:
         main(*sys.argv[1:4])

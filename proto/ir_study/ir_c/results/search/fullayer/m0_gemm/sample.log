@@ -1,0 +1,588 @@
+date: 2026-12-10T03:10:04+00:00
+host: yuke-team
+dir: /home/kaijian/aksolve/ir-c-search-m0/source
+python: Python 3.11.14
+--- version (local worktree, recorded before the sync):
+date: 2026-12-10T03:09:38Z
+git rev-parse HEAD: 80b56384023dda5a5334a9b263eee82d19d15097
+branch: prototype/ir-c-search
+git status --short:
+ M proto/ir_study/common/cases.py
+ M proto/ir_study/h100_anchor/execute.py
+ M proto/ir_study/h100_anchor/plans.py
+ M proto/ir_study/ir_c/results/search/step3/b_baseline.py
+ M proto/ir_study/ir_c/results/search/step3/d2_build.py
+ M proto/ir_study/ir_c/results/search/step3/d2_price.py
+ M proto/ir_study/ir_c/results/search/step3/d4_solve.py
+ M proto/ir_study/ir_c/results/search/step3/d6_plans.py
+?? proto/ir_study/h100_anchor/mlp_gemm_calls.py
+?? proto/ir_study/ir_c/results/search/fullayer/
+git diff --stat HEAD:
+ proto/ir_study/common/cases.py                     | 30 +++++++++++
+ proto/ir_study/h100_anchor/execute.py              | 37 +++++++++++++-
+ proto/ir_study/h100_anchor/plans.py                | 22 ++++----
+ .../ir_c/results/search/step3/b_baseline.py        | 58 +++++++++++++++-------
+ .../ir_study/ir_c/results/search/step3/d2_build.py | 46 ++++++++++-------
+ .../ir_study/ir_c/results/search/step3/d2_price.py | 35 ++++++++-----
+ .../ir_study/ir_c/results/search/step3/d4_solve.py | 33 ++++++++----
+ .../ir_study/ir_c/results/search/step3/d6_plans.py | 53 +++++++++++++-------
+ 8 files changed, 230 insertions(+), 84 deletions(-)
+--- sha256:
+43bcbeafd90dcd0a9b94a31b06f8b54ebb0d3ee52c379c16cb7e393bded31d62  proto/ir_study/h100_anchor/mlp_gemm_calls.py
+bdd1429178a220c29444f720462c58077fa856847e4e09f51b8434eed1266221  proto/ir_study/common/cost.py
+02e19db54eb119e231922aa826a0bf41a865a1a4bd7844e08211d7d71bb32d78  proto/ir_study/common/cases.py
+373680fa3a427c51c83e1afeffdf0f4c0b64fa96cb123a84abc8ff07a63239d2  proto/ir_study/common/builders.py
+93d5c249da393f955d94dd447e24af4041cd088dc4f2a6583d06d708bf491328  proto/ir_study/common/plan.py
+840110ab0c5a46b3c1a5950ed9e9efccdef896d1d57979a99582544a7c65e910  proto/ir_study/ir_c/space.py
+2a7150090364900d79f57d1c019b730d2c37070c2058109f3d378cc4c40cc92f  proto/ir_study/ir_c/ir.py
+8c61168455392ca56a24f728b90d329bbb69e29c6d9a6dd66423b3cf7fb60954  proto/ir_study/ir_c/lower.py
+f00600b6331701decbd719b192f32c81cb867cfe38e380db24bbde4429346a25  proto/ir_study/ir_c/experts.py
+867b7983a2369472d1e89fcef52e10fe1f737d51ef2764e728a3f847e9c3c3ef  proto/ir_study/ir_c/programs.py
+b5fd761171d1727d2c4a5677693958ffe40181ad05b3823965c46c9c54373dbd  proto/ir_study/ir_c/factored.py
+d969d5ad15a170daa293c170372dc2e2f9f273bc40709f4a7144b98f75095c68  autokernel/price/leaf.py
+ea464d14dec459a9b6a75eb5e148c7bece7515b30fe6439613d98f3c86c9a0b2  autokernel/price/leaf_tables.py
+ff00ec2e6fbea9aca1862ba7f7b60313586277525c325534ffa17ce644d14cfd  autokernel/runtime/dispatch.py
+33835ac4f26bc55de0bf9b14e705262c75f248c037530b9e5ab41c2076d2e8e3  autokernel/data/tables/h100/attention_decode.jsonl
+62fe7425d3a6d276c4c099c1c1812b49f26b682b7f897a4f5eb96d1f1b89d767  autokernel/data/tables/h100/copy.jsonl
+bde45539c96971fe021b62faa4c9ebd5a1bbfc2134ac7af38ba8925527ffd6d7  autokernel/data/tables/h100/leaf_measured.jsonl
+72632fa222cd44e1ba77535434aa545ac9f75ee48ce199005d12189033c59248  autokernel/data/tables/h100/leaf_tables.jsonl
+15922def18fb61e8218edfffaabeaedb60540d1499c8f9b78aa371dddf99f8d1  autokernel/data/tables/h100/peer_ce_2d.jsonl
+7e2aa042dcf8d72bb8a8aec6390d3a641b3a46bfddc93697a1698791b90596bd  autokernel/data/machines/h100x8.json
+env: PYTHONPATH=$PWD:$HOME/aksolve/pylib_dit:$HOME/aksolve/pylib_titan:$HOME/aksolve/pylib_tf PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 AK_MACHINE=h100x8 OMP_NUM_THREADS=1 CUDA_VISIBLE_DEVICES=
+command: timeout 3000 /home/kaijian/ak_solve_env/bin/python -P -m proto.ir_study.h100_anchor.mlp_gemm_calls /home/kaijian/aksolve/ir-c-search-m0/out 8 --sample 0.02
+----
+C4: case built (7 s), 53 ops, einsum 9
+C6: case built (18 s), 93 ops, einsum 18
+skeleton listing 20 s: 672429 skeletons, 42066 chunks, 852 chunks to run
+space blocks: 2 s on 8 processes; every chunk extrapolated: 782 process-seconds = 1.6 min on 8 processes
+  C4 2x4 N_58339041333edf12: skeletons 7009, chunks 439 (ran 9), 0.1 s (x chunks / ran: 6 s)
+  C4 2x4 N_e2190bef6584e2a0: skeletons 7678, chunks 480 (ran 10), 0.2 s (x chunks / ran: 9 s)
+  C4 2x4 einsum10: skeletons 7009, chunks 439 (ran 9), 0.1 s (x chunks / ran: 7 s)
+  C4 2x4 einsum11: skeletons 7009, chunks 439 (ran 9), 0.2 s (x chunks / ran: 8 s)
+  C4 2x4 einsum27: skeletons 31746, chunks 1985 (ran 40), 0.8 s (x chunks / ran: 39 s)
+  C4 2x4 einsum38: skeletons 7678, chunks 480 (ran 10), 0.2 s (x chunks / ran: 7 s)
+  C4 2x4 einsum40: skeletons 7678, chunks 480 (ran 10), 0.2 s (x chunks / ran: 8 s)
+  C4 2x4 einsum42: skeletons 7678, chunks 480 (ran 10), 0.2 s (x chunks / ran: 10 s)
+  C4 2x4 einsum9: skeletons 31746, chunks 1985 (ran 40), 0.8 s (x chunks / ran: 40 s)
+  C4 4x2 N_58339041333edf12: skeletons 7009, chunks 439 (ran 9), 0.2 s (x chunks / ran: 8 s)
+  C4 4x2 N_e2190bef6584e2a0: skeletons 7678, chunks 480 (ran 10), 0.2 s (x chunks / ran: 9 s)
+  C4 4x2 einsum10: skeletons 7009, chunks 439 (ran 9), 0.1 s (x chunks / ran: 6 s)
+  C4 4x2 einsum11: skeletons 7009, chunks 439 (ran 9), 0.2 s (x chunks / ran: 9 s)
+  C4 4x2 einsum27: skeletons 31746, chunks 1985 (ran 40), 0.6 s (x chunks / ran: 32 s)
+  C4 4x2 einsum38: skeletons 7678, chunks 480 (ran 10), 0.2 s (x chunks / ran: 8 s)
+  C4 4x2 einsum40: skeletons 7678, chunks 480 (ran 10), 0.2 s (x chunks / ran: 9 s)
+  C4 4x2 einsum42: skeletons 7678, chunks 480 (ran 10), 0.2 s (x chunks / ran: 10 s)
+  C4 4x2 einsum9: skeletons 31746, chunks 1985 (ran 40), 0.7 s (x chunks / ran: 36 s)
+  C4 8 N_58339041333edf12: skeletons 1627, chunks 102 (ran 2), 0.0 s (x chunks / ran: 2 s)
+  C4 8 N_e2190bef6584e2a0: skeletons 1858, chunks 117 (ran 2), 0.0 s (x chunks / ran: 2 s)
+  C4 8 einsum10: skeletons 1627, chunks 102 (ran 2), 0.1 s (x chunks / ran: 3 s)
+  C4 8 einsum11: skeletons 1627, chunks 102 (ran 2), 0.0 s (x chunks / ran: 2 s)
+  C4 8 einsum27: skeletons 5045, chunks 316 (ran 6), 0.1 s (x chunks / ran: 7 s)
+  C4 8 einsum38: skeletons 1858, chunks 117 (ran 2), 0.0 s (x chunks / ran: 1 s)
+  C4 8 einsum40: skeletons 1858, chunks 117 (ran 2), 0.0 s (x chunks / ran: 1 s)
+  C4 8 einsum42: skeletons 1858, chunks 117 (ran 2), 0.1 s (x chunks / ran: 4 s)
+  C4 8 einsum9: skeletons 5045, chunks 316 (ran 6), 0.2 s (x chunks / ran: 8 s)
+  C6 2x4 N_3155c6ccce41c32a: skeletons 7678, chunks 480 (ran 10), 0.2 s (x chunks / ran: 9 s)
+  C6 2x4 N_547caea6fda51f5b: skeletons 40213, chunks 2514 (ran 50), 0.9 s (x chunks / ran: 48 s)
+  C6 2x4 N_6e0d9bc3f92ae0ac: skeletons 7678, chunks 480 (ran 10), 0.2 s (x chunks / ran: 8 s)
+  C6 2x4 N_7194d5081b013916: skeletons 40213, chunks 2514 (ran 50), 1.0 s (x chunks / ran: 52 s)
+  C6 2x4 N_9b90b3ac687918d8: skeletons 7678, chunks 480 (ran 10), 0.2 s (x chunks / ran: 9 s)
+  C6 2x4 N_9d3dc6430a82ba86: skeletons 7678, chunks 480 (ran 10), 0.2 s (x chunks / ran: 8 s)
+  C6 2x4 N_b7b0b0fe5817b055: skeletons 723, chunks 46 (ran 1), 0.0 s (x chunks / ran: 0 s)
+  C6 2x4 N_c739a83006884d29: skeletons 7678, chunks 480 (ran 10), 0.2 s (x chunks / ran: 9 s)
+  C6 2x4 N_d7151de99701f5fb: skeletons 7678, chunks 480 (ran 10), 0.2 s (x chunks / ran: 8 s)
+  C6 2x4 einsum19: skeletons 7678, chunks 480 (ran 10), 0.2 s (x chunks / ran: 9 s)
+  C6 2x4 einsum23: skeletons 7678, chunks 480 (ran 10), 0.2 s (x chunks / ran: 8 s)
+  C6 2x4 einsum24: skeletons 723, chunks 46 (ran 1), 0.0 s (x chunks / ran: 0 s)
+  C6 2x4 einsum49: skeletons 7678, chunks 480 (ran 10), 0.2 s (x chunks / ran: 9 s)
+  C6 2x4 einsum54: skeletons 7678, chunks 480 (ran 10), 0.2 s (x chunks / ran: 9 s)
+  C6 2x4 einsum65: skeletons 7678, chunks 480 (ran 10), 0.2 s (x chunks / ran: 10 s)
+  C6 2x4 einsum67: skeletons 7678, chunks 480 (ran 10), 0.1 s (x chunks / ran: 7 s)
+  C6 2x4 einsum69: skeletons 7678, chunks 480 (ran 10), 0.2 s (x chunks / ran: 9 s)
+  C6 2x4 einsum9: skeletons 7678, chunks 480 (ran 10), 0.2 s (x chunks / ran: 8 s)
+  C6 4x2 N_3155c6ccce41c32a: skeletons 7678, chunks 480 (ran 10), 0.2 s (x chunks / ran: 8 s)
+  C6 4x2 N_547caea6fda51f5b: skeletons 40213, chunks 2514 (ran 50), 1.1 s (x chunks / ran: 55 s)
+  C6 4x2 N_6e0d9bc3f92ae0ac: skeletons 7678, chunks 480 (ran 10), 0.2 s (x chunks / ran: 8 s)
+  C6 4x2 N_7194d5081b013916: skeletons 40213, chunks 2514 (ran 50), 1.0 s (x chunks / ran: 50 s)
+  C6 4x2 N_9b90b3ac687918d8: skeletons 7678, chunks 480 (ran 10), 0.1 s (x chunks / ran: 7 s)
+  C6 4x2 N_9d3dc6430a82ba86: skeletons 7678, chunks 480 (ran 10), 0.2 s (x chunks / ran: 7 s)
+  C6 4x2 N_b7b0b0fe5817b055: skeletons 723, chunks 46 (ran 1), 0.0 s (x chunks / ran: 0 s)
+  C6 4x2 N_c739a83006884d29: skeletons 7678, chunks 480 (ran 10), 0.2 s (x chunks / ran: 8 s)
+  C6 4x2 N_d7151de99701f5fb: skeletons 7678, chunks 480 (ran 10), 0.2 s (x chunks / ran: 8 s)
+  C6 4x2 einsum19: skeletons 7678, chunks 480 (ran 10), 0.2 s (x chunks / ran: 8 s)
+  C6 4x2 einsum23: skeletons 7678, chunks 480 (ran 10), 0.1 s (x chunks / ran: 6 s)
+  C6 4x2 einsum24: skeletons 723, chunks 46 (ran 1), 0.0 s (x chunks / ran: 1 s)
+  C6 4x2 einsum49: skeletons 7678, chunks 480 (ran 10), 0.2 s (x chunks / ran: 8 s)
+  C6 4x2 einsum54: skeletons 7678, chunks 480 (ran 10), 0.2 s (x chunks / ran: 8 s)
+  C6 4x2 einsum65: skeletons 7678, chunks 480 (ran 10), 0.2 s (x chunks / ran: 8 s)
+  C6 4x2 einsum67: skeletons 7678, chunks 480 (ran 10), 0.2 s (x chunks / ran: 8 s)
+  C6 4x2 einsum69: skeletons 7678, chunks 480 (ran 10), 0.2 s (x chunks / ran: 8 s)
+  C6 4x2 einsum9: skeletons 7678, chunks 480 (ran 10), 0.2 s (x chunks / ran: 8 s)
+  C6 8 N_3155c6ccce41c32a: skeletons 1858, chunks 117 (ran 2), 0.1 s (x chunks / ran: 3 s)
+  C6 8 N_547caea6fda51f5b: skeletons 7157, chunks 448 (ran 9), 0.3 s (x chunks / ran: 13 s)
+  C6 8 N_6e0d9bc3f92ae0ac: skeletons 1858, chunks 117 (ran 2), 0.0 s (x chunks / ran: 2 s)
+  C6 8 N_7194d5081b013916: skeletons 7157, chunks 448 (ran 9), 0.2 s (x chunks / ran: 12 s)
+  C6 8 N_9b90b3ac687918d8: skeletons 1858, chunks 117 (ran 2), 0.0 s (x chunks / ran: 1 s)
+  C6 8 N_9d3dc6430a82ba86: skeletons 1858, chunks 117 (ran 2), 0.0 s (x chunks / ran: 2 s)
+  C6 8 N_b7b0b0fe5817b055: skeletons 255, chunks 16 (ran 1), 0.0 s (x chunks / ran: 0 s)
+  C6 8 N_c739a83006884d29: skeletons 1858, chunks 117 (ran 2), 0.0 s (x chunks / ran: 2 s)
+  C6 8 N_d7151de99701f5fb: skeletons 1858, chunks 117 (ran 2), 0.0 s (x chunks / ran: 3 s)
+  C6 8 einsum19: skeletons 1858, chunks 117 (ran 2), 0.0 s (x chunks / ran: 1 s)
+  C6 8 einsum23: skeletons 1858, chunks 117 (ran 2), 0.0 s (x chunks / ran: 2 s)
+  C6 8 einsum24: skeletons 255, chunks 16 (ran 1), 0.0 s (x chunks / ran: 0 s)
+  C6 8 einsum49: skeletons 1858, chunks 117 (ran 2), 0.0 s (x chunks / ran: 2 s)
+  C6 8 einsum54: skeletons 1858, chunks 117 (ran 2), 0.0 s (x chunks / ran: 2 s)
+  C6 8 einsum65: skeletons 1858, chunks 117 (ran 2), 0.0 s (x chunks / ran: 2 s)
+  C6 8 einsum67: skeletons 1858, chunks 117 (ran 2), 0.0 s (x chunks / ran: 2 s)
+  C6 8 einsum69: skeletons 1858, chunks 117 (ran 2), 0.0 s (x chunks / ran: 2 s)
+  C6 8 einsum9: skeletons 1858, chunks 117 (ran 2), 0.0 s (x chunks / ran: 2 s)
+experts: 5 s
+
+SAMPLE (fraction 0.02 of the chunks): counts below are of the sample, not the space
+experts C4 2x4: 84 programs, 81 lowered; not applicable: 3
+    head_chunked_ulysses {}: Illegal: C0 the program's families ['einsum38', 'einsum40', 'einsum42', 'elementwise29', 'elementwise30', 'elementwise32', 'elementwise33', 'elementwise34', 'el
+    cm_asynctp {}: Illegal: C0 the program's families ['einsum38', 'einsum40', 'einsum42', 'elementwise29', 'elementwise30', 'elementwise32', 'elementwise33', 'elementwise34', 'el
+    column_split {}: Illegal: C0 the program's families ['einsum38', 'einsum40', 'einsum42', 'elementwise29', 'elementwise30', 'elementwise32', 'elementwise33', 'elementwise34', 'el
+experts C4 4x2: 84 programs, 81 lowered; not applicable: 3
+    head_chunked_ulysses {}: Illegal: C0 the program's families ['einsum38', 'einsum40', 'einsum42', 'elementwise29', 'elementwise30', 'elementwise32', 'elementwise33', 'elementwise34', 'el
+    cm_asynctp {}: Illegal: C0 the program's families ['einsum38', 'einsum40', 'einsum42', 'elementwise29', 'elementwise30', 'elementwise32', 'elementwise33', 'elementwise34', 'el
+    column_split {}: Illegal: C0 the program's families ['einsum38', 'einsum40', 'einsum42', 'elementwise29', 'elementwise30', 'elementwise32', 'elementwise33', 'elementwise34', 'el
+experts C4 8: 64 programs, 59 lowered; not applicable: 5
+    heads_x_agkv {}: ValueError: not enough values to unpack (expected 2, got 1)
+    tp_x_sp {}: ValueError: not enough values to unpack (expected 2, got 1)
+    head_chunked_ulysses {}: Illegal: C0 the program's families ['einsum38', 'einsum40', 'einsum42', 'elementwise29', 'elementwise30', 'elementwise32', 'elementwise33', 'elementwise34', 'el
+    cm_asynctp {}: Illegal: C0 the program's families ['einsum38', 'einsum40', 'einsum42', 'elementwise29', 'elementwise30', 'elementwise32', 'elementwise33', 'elementwise34', 'el
+    column_split {}: Illegal: C0 the program's families ['einsum38', 'einsum40', 'einsum42', 'elementwise29', 'elementwise30', 'elementwise32', 'elementwise33', 'elementwise34', 'el
+experts C6 2x4: 53 programs, 46 lowered; not applicable: 7
+    tpsp[absorb] {"precomputed": "where read"}: Illegal: C0 the program's families ['einsum65', 'einsum67', 'einsum69', 'elementwise56', 'elementwise57', 'elementwise59', 'elementwise60', 'elementwise61', 'el
+    tpsp[absorb] {"precomputed": "heads-sharded"}: Illegal: C0 the program's families ['einsum65', 'einsum67', 'einsum69', 'elementwise56', 'elementwise57', 'elementwise59', 'elementwise60', 'elementwise61', 'el
+    agkv[absorb] {"precomputed": "where read"}: Illegal: C0 the program's families ['einsum65', 'einsum67', 'einsum69', 'elementwise56', 'elementwise57', 'elementwise59', 'elementwise60', 'elementwise61', 'el
+    agkv[absorb] {"precomputed": "heads-sharded"}: Illegal: C0 the program's families ['einsum65', 'einsum67', 'einsum69', 'elementwise56', 'elementwise57', 'elementwise59', 'elementwise60', 'elementwise61', 'el
+    head_chunked_ulysses {}: IndexError: tuple index out of range
+    cm_asynctp {}: Illegal: C0 the program's families ['einsum65', 'einsum67', 'einsum69', 'elementwise56', 'elementwise57', 'elementwise59', 'elementwise60', 'elementwise61', 'el
+    column_split {}: Illegal: C0 the program's families ['einsum65', 'einsum67', 'einsum69', 'elementwise56', 'elementwise57', 'elementwise59', 'elementwise60', 'elementwise61', 'el
+experts C6 4x2: 53 programs, 46 lowered; not applicable: 7
+    tpsp[absorb] {"precomputed": "where read"}: Illegal: C0 the program's families ['einsum65', 'einsum67', 'einsum69', 'elementwise56', 'elementwise57', 'elementwise59', 'elementwise60', 'elementwise61', 'el
+    tpsp[absorb] {"precomputed": "heads-sharded"}: Illegal: C0 the program's families ['einsum65', 'einsum67', 'einsum69', 'elementwise56', 'elementwise57', 'elementwise59', 'elementwise60', 'elementwise61', 'el
+    agkv[absorb] {"precomputed": "where read"}: Illegal: C0 the program's families ['einsum65', 'einsum67', 'einsum69', 'elementwise56', 'elementwise57', 'elementwise59', 'elementwise60', 'elementwise61', 'el
+    agkv[absorb] {"precomputed": "heads-sharded"}: Illegal: C0 the program's families ['einsum65', 'einsum67', 'einsum69', 'elementwise56', 'elementwise57', 'elementwise59', 'elementwise60', 'elementwise61', 'el
+    head_chunked_ulysses {}: IndexError: tuple index out of range
+    cm_asynctp {}: Illegal: C0 the program's families ['einsum65', 'einsum67', 'einsum69', 'elementwise56', 'elementwise57', 'elementwise59', 'elementwise60', 'elementwise61', 'el
+    column_split {}: Illegal: C0 the program's families ['einsum65', 'einsum67', 'einsum69', 'elementwise56', 'elementwise57', 'elementwise59', 'elementwise60', 'elementwise61', 'el
+experts C6 8: 53 programs, 44 lowered; not applicable: 9
+    tpsp[absorb] {"precomputed": "where read"}: Illegal: C0 the program's families ['einsum65', 'einsum67', 'einsum69', 'elementwise56', 'elementwise57', 'elementwise59', 'elementwise60', 'elementwise61', 'el
+    tpsp[absorb] {"precomputed": "heads-sharded"}: Illegal: C0 the program's families ['einsum65', 'einsum67', 'einsum69', 'elementwise56', 'elementwise57', 'elementwise59', 'elementwise60', 'elementwise61', 'el
+    agkv[absorb] {"precomputed": "where read"}: Illegal: C0 the program's families ['einsum65', 'einsum67', 'einsum69', 'elementwise56', 'elementwise57', 'elementwise59', 'elementwise60', 'elementwise61', 'el
+    agkv[absorb] {"precomputed": "heads-sharded"}: Illegal: C0 the program's families ['einsum65', 'einsum67', 'einsum69', 'elementwise56', 'elementwise57', 'elementwise59', 'elementwise60', 'elementwise61', 'el
+    heads_x_agkv {}: ValueError: not enough values to unpack (expected 2, got 1)
+    tp_x_sp {}: ValueError: not enough values to unpack (expected 2, got 1)
+    head_chunked_ulysses {}: IndexError: tuple index out of range
+    cm_asynctp {}: Illegal: C0 the program's families ['einsum65', 'einsum67', 'einsum69', 'elementwise56', 'elementwise57', 'elementwise59', 'elementwise60', 'elementwise61', 'el
+    column_split {}: Illegal: C0 the program's families ['einsum65', 'einsum67', 'einsum69', 'elementwise56', 'elementwise57', 'elementwise59', 'elementwise60', 'elementwise61', 'el
+
+| scope | einsum blocks | stream | grid | legacy | measured row | grid declined (M outside its range) | (N, K, group) a / b / c | M range needed |
+|---|---|---|---|---|---|---|---|---|
+| C4 2x4 | 694 | 0 | 0 | 694 | 0 | 336 | 16 / 0 / 104 | 512 .. 32768 |
+| C4 4x2 | 686 | 0 | 0 | 686 | 0 | 337 | 16 / 0 / 102 | 512 .. 32768 |
+| C4 8 | 310 | 0 | 0 | 310 | 0 | 183 | 15 / 0 / 73 | 512 .. 32768 |
+| C6 2x4 | 1312 | 237 | 0 | 1075 | 0 | 564 | 3 / 1 / 251 | 256 .. 32768 |
+| C6 4x2 | 1336 | 226 | 0 | 1110 | 0 | 576 | 4 / 1 / 251 | 512 .. 32768 |
+| C6 8 | 523 | 86 | 0 | 437 | 0 | 247 | 2 / 0 / 170 | 512 .. 32768 |
+| union | 4861 | 549 | 0 | 4312 | 0 | 1195 | 16 / 1 / 372 | 256 .. 32768 |
+
+union: every needed (N, K, group), its M values, its class (a / b / c) and the table's M sweep
+| N | K | group | class | sweep | needed M | scopes |
+|---|---|---|---|---|---|---|
+| 512 | 512 | (None, 'rotation', 'bf16') | a | (16, 32768) | [2048, 4096, 8192, 16384, 32768] | C4 2x4, C4 4x2, C4 8, C6 4x2 |
+| 512 | 1024 | (None, 'rotation', 'bf16') | a | (16, 32768) | [1024, 2048, 4096, 8192, 16384, 32768] | C4 2x4, C4 4x2, C4 8 |
+| 512 | 2048 | (None, 'rotation', 'bf16') | a | (16, 32768) | [2048, 4096, 8192, 16384, 32768] | C4 2x4, C4 4x2, C4 8 |
+| 512 | 4096 | (None, 'rotation', 'bf16') | a | (16, 32768) | [512, 1024, 2048, 4096, 8192, 16384, 32768] | C4 2x4, C4 4x2, C4 8 |
+| 1024 | 512 | (None, 'rotation', 'bf16') | a | (16, 32768) | [2048, 4096, 8192, 16384, 32768] | C4 2x4, C4 4x2, C4 8, C6 2x4, C6 4x2 |
+| 1024 | 1024 | (None, 'rotation', 'bf16') | a | (16, 32768) | [1024, 2048, 4096, 8192, 16384, 32768] | C4 2x4, C4 4x2, C4 8 |
+| 1024 | 2048 | (None, 'rotation', 'bf16') | a | (16, 32768) | [512, 1024, 2048, 4096, 8192, 16384, 32768] | C4 2x4, C4 4x2, C4 8 |
+| 1024 | 4096 | (None, 'rotation', 'bf16') | a | (16, 32768) | [1024, 2048, 4096, 8192, 16384, 32768] | C4 2x4, C4 4x2, C4 8 |
+| 2048 | 512 | (None, 'rotation', 'bf16') | a | (16, 32768) | [2048, 4096, 8192, 16384, 32768] | C4 2x4, C4 4x2, C4 8, C6 2x4, C6 4x2 |
+| 2048 | 1024 | (None, 'rotation', 'bf16') | a | (16, 32768) | [2048, 4096, 8192, 16384, 32768] | C4 2x4, C4 4x2, C4 8 |
+| 2048 | 2048 | (None, 'rotation', 'bf16') | a | (16, 32768) | [1024, 2048, 4096, 8192, 16384, 32768] | C4 2x4, C4 4x2, C4 8 |
+| 2048 | 4096 | (None, 'rotation', 'bf16') | a | (16, 32768) | [512, 1024, 2048, 4096, 8192, 16384, 32768] | C4 2x4, C4 4x2, C4 8 |
+| 4096 | 512 | (None, 'rotation', 'bf16') | a | (16, 32768) | [1024, 2048, 4096, 8192, 16384, 32768] | C4 2x4, C4 4x2, C4 8, C6 2x4, C6 4x2, C6 8 |
+| 4096 | 1024 | (None, 'rotation', 'bf16') | a | (16, 32768) | [1024, 2048, 4096, 8192, 16384] | C4 2x4, C4 4x2, C4 8 |
+| 4096 | 2048 | (None, 'rotation', 'bf16') | a | (16, 32768) | [512, 1024, 2048, 4096, 8192] | C4 2x4, C4 4x2 |
+| 4096 | 4096 | (None, 'rotation', 'bf16') | a | (16, 16384) | [4096] | C4 2x4, C4 4x2, C4 8 |
+| 7168 | 8192 | (None, 'rotation', 'bf16') | b | (16, 16384) | [1024, 2048, 4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 16 | 3584 | (None, 'rotation', 'bf16') | c | None | [8192, 16384] | C6 2x4, C6 4x2 |
+| 16 | 7168 | (None, 'rotation', 'bf16') | c | None | [16384, 32768] | C6 2x4, C6 8 |
+| 32 | 896 | (None, 'rotation', 'bf16') | c | None | [16384, 32768] | C6 2x4 |
+| 32 | 1792 | (None, 'rotation', 'bf16') | c | None | [16384, 32768] | C6 2x4, C6 8 |
+| 32 | 3584 | (None, 'rotation', 'bf16') | c | None | [8192, 16384] | C6 2x4, C6 4x2 |
+| 32 | 7168 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 48 | 1792 | (None, 'rotation', 'bf16') | c | None | [32768] | C6 2x4 |
+| 48 | 3584 | (None, 'rotation', 'bf16') | c | None | [16384, 32768] | C6 4x2 |
+| 56 | 65536 | (None, 'rotation', 'bf16') | c | None | [32768] | C6 2x4 |
+| 64 | 224 | (None, 'rotation', 'bf16') | c | None | [4096, 32768] | C6 4x2, C6 8 |
+| 64 | 448 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C6 4x2, C6 8 |
+| 64 | 896 | (None, 'rotation', 'bf16') | c | None | [512, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 64 | 1792 | (None, 'rotation', 'bf16') | c | None | [2048, 4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 64 | 3584 | (None, 'rotation', 'bf16') | c | None | [2048, 4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 64 | 7168 | (None, 'rotation', 'bf16') | c | None | [1024, 4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 96 | 1792 | (None, 'rotation', 'bf16') | c | None | [16384, 32768] | C6 2x4 |
+| 96 | 3584 | (None, 'rotation', 'bf16') | c | None | [8192, 16384, 32768] | C6 2x4, C6 4x2 |
+| 96 | 7168 | (None, 'rotation', 'bf16') | c | None | [8192] | C6 2x4 |
+| 112 | 4096 | (None, 'rotation', 'bf16') | c | None | [32768] | C4 4x2 |
+| 112 | 16384 | (None, 'rotation', 'bf16') | c | None | [16384] | C6 4x2 |
+| 112 | 18432 | (None, 'rotation', 'bf16') | c | None | [16384] | C6 8 |
+| 112 | 32768 | (None, 'rotation', 'bf16') | c | None | [32768] | C6 2x4 |
+| 112 | 65536 | (None, 'rotation', 'bf16') | c | None | [32768] | C6 2x4 |
+| 128 | 128 | (None, 'rotation', 'bf16') | c | None | [32768] | C4 4x2 |
+| 128 | 224 | (None, 'rotation', 'bf16') | c | None | [32768] | C6 2x4 |
+| 128 | 256 | (None, 'rotation', 'bf16') | c | None | [32768] | C4 4x2 |
+| 128 | 448 | (None, 'rotation', 'bf16') | c | None | [16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 128 | 512 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C4 2x4, C4 4x2, C4 8 |
+| 128 | 896 | (None, 'rotation', 'bf16') | c | None | [8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 128 | 1024 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C4 2x4, C4 4x2, C4 8 |
+| 128 | 1792 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C4 4x2, C6 2x4, C6 4x2, C6 8 |
+| 128 | 2048 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C4 2x4, C4 4x2, C4 8 |
+| 128 | 3584 | (None, 'rotation', 'bf16') | c | None | [2048, 4096, 8192, 16384, 32768] | C4 2x4, C4 4x2, C6 2x4, C6 4x2, C6 8 |
+| 128 | 4096 | (None, 'rotation', 'bf16') | c | None | [512, 1024, 2048, 4096, 8192, 16384, 32768] | C4 2x4, C4 4x2, C4 8 |
+| 128 | 7168 | (None, 'rotation', 'bf16') | c | None | [2048, 4096, 8192, 16384] | C4 2x4, C4 4x2, C6 2x4, C6 4x2, C6 8 |
+| 128 | 14336 | (None, 'rotation', 'bf16') | c | None | [8192] | C4 2x4 |
+| 192 | 224 | (None, 'rotation', 'bf16') | c | None | [32768] | C6 2x4 |
+| 192 | 448 | (None, 'rotation', 'bf16') | c | None | [16384, 32768] | C6 2x4, C6 8 |
+| 192 | 896 | (None, 'rotation', 'bf16') | c | None | [8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 192 | 1792 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 192 | 3584 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384] | C6 2x4, C6 4x2, C6 8 |
+| 192 | 7168 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384] | C6 2x4, C6 4x2 |
+| 224 | 2048 | (None, 'rotation', 'bf16') | c | None | [32768] | C4 2x4 |
+| 224 | 4096 | (None, 'rotation', 'bf16') | c | None | [16384, 32768] | C4 4x2, C6 2x4 |
+| 224 | 4608 | (None, 'rotation', 'bf16') | c | None | [16384, 32768] | C6 2x4, C6 4x2 |
+| 224 | 8192 | (None, 'rotation', 'bf16') | c | None | [16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 224 | 9216 | (None, 'rotation', 'bf16') | c | None | [32768] | C6 2x4 |
+| 224 | 16384 | (None, 'rotation', 'bf16') | c | None | [8192, 16384, 32768] | C6 2x4, C6 4x2 |
+| 224 | 18432 | (None, 'rotation', 'bf16') | c | None | [8192, 16384] | C6 2x4, C6 4x2, C6 8 |
+| 224 | 32768 | (None, 'rotation', 'bf16') | c | None | [8192, 16384, 32768] | C6 2x4, C6 4x2 |
+| 224 | 65536 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384] | C6 2x4, C6 4x2 |
+| 256 | 112 | (None, 'rotation', 'bf16') | c | None | [32768] | C6 4x2 |
+| 256 | 128 | (None, 'rotation', 'bf16') | c | None | [16384] | C4 2x4, C4 8 |
+| 256 | 224 | (None, 'rotation', 'bf16') | c | None | [16384, 32768] | C6 2x4, C6 4x2 |
+| 256 | 256 | (None, 'rotation', 'bf16') | c | None | [16384, 32768] | C4 2x4, C4 4x2, C4 8 |
+| 256 | 448 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 256 | 512 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C4 2x4, C4 4x2, C4 8 |
+| 256 | 896 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 256 | 1024 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C4 2x4, C4 4x2, C4 8 |
+| 256 | 1536 | (None, 'rotation', 'bf16') | c | None | [16384, 32768] | C6 2x4, C6 4x2 |
+| 256 | 1792 | (None, 'rotation', 'bf16') | c | None | [512, 1024, 2048, 4096, 8192, 16384, 32768] | C4 2x4, C4 4x2, C4 8, C6 2x4, C6 4x2, C6 8 |
+| 256 | 2048 | (None, 'rotation', 'bf16') | c | None | [512, 4096, 8192, 16384, 32768] | C4 2x4, C4 4x2, C4 8 |
+| 256 | 3584 | (None, 'rotation', 'bf16') | c | None | [2048, 4096, 8192, 16384, 32768] | C4 2x4, C4 4x2, C6 2x4, C6 4x2 |
+| 256 | 4096 | (None, 'rotation', 'bf16') | c | None | [2048, 4096, 8192, 16384, 32768] | C4 2x4, C4 4x2, C4 8 |
+| 256 | 7168 | (None, 'rotation', 'bf16') | c | None | [1024, 4096, 8192, 16384] | C4 2x4, C4 4x2, C4 8, C6 4x2 |
+| 256 | 14336 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384] | C4 2x4, C4 4x2, C4 8 |
+| 288 | 1792 | (None, 'rotation', 'bf16') | c | None | [16384] | C6 2x4 |
+| 288 | 3584 | (None, 'rotation', 'bf16') | c | None | [8192] | C6 2x4 |
+| 288 | 7168 | (None, 'rotation', 'bf16') | c | None | [16384, 32768] | C6 2x4, C6 4x2 |
+| 384 | 448 | (None, 'rotation', 'bf16') | c | None | [16384] | C6 2x4, C6 8 |
+| 384 | 768 | (None, 'rotation', 'bf16') | c | None | [8192, 32768] | C6 2x4, C6 4x2 |
+| 384 | 896 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384] | C6 2x4, C6 4x2, C6 8 |
+| 384 | 1536 | (None, 'rotation', 'bf16') | c | None | [16384] | C6 2x4, C6 4x2 |
+| 384 | 1792 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 384 | 3584 | (None, 'rotation', 'bf16') | c | None | [1024, 2048, 4096, 8192, 16384] | C6 2x4, C6 4x2, C6 8 |
+| 384 | 7168 | (None, 'rotation', 'bf16') | c | None | [1024, 4096, 8192, 16384, 32768] | C6 2x4, C6 4x2 |
+| 448 | 512 | (None, 'rotation', 'bf16') | c | None | [32768] | C4 2x4, C4 4x2 |
+| 448 | 1024 | (None, 'rotation', 'bf16') | c | None | [16384, 32768] | C4 4x2, C4 8 |
+| 448 | 2048 | (None, 'rotation', 'bf16') | c | None | [8192, 16384, 32768] | C4 2x4, C4 4x2, C6 2x4 |
+| 448 | 2304 | (None, 'rotation', 'bf16') | c | None | [16384] | C6 8 |
+| 448 | 4096 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C4 4x2, C6 2x4, C6 4x2 |
+| 448 | 4608 | (None, 'rotation', 'bf16') | c | None | [16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 448 | 8192 | (None, 'rotation', 'bf16') | c | None | [16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 448 | 9216 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 448 | 16384 | (None, 'rotation', 'bf16') | c | None | [8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 448 | 18432 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 448 | 32768 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 448 | 65536 | (None, 'rotation', 'bf16') | c | None | [4096, 8192] | C6 2x4, C6 4x2, C6 8 |
+| 512 | 64 | (None, 'rotation', 'bf16') | c | None | [8192, 32768] | C4 8 |
+| 512 | 128 | (None, 'rotation', 'bf16') | c | None | [8192, 16384, 32768] | C4 2x4, C4 4x2, C4 8 |
+| 512 | 224 | (None, 'rotation', 'bf16') | c | None | [8192] | C6 2x4 |
+| 512 | 256 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C4 2x4, C4 4x2, C4 8, C6 2x4, C6 4x2 |
+| 512 | 384 | (None, 'rotation', 'bf16') | c | None | [32768] | C6 2x4, C6 4x2 |
+| 512 | 448 | (None, 'rotation', 'bf16') | c | None | [4096, 32768] | C4 4x2, C6 4x2 |
+| 512 | 768 | (None, 'rotation', 'bf16') | c | None | [8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 512 | 896 | (None, 'rotation', 'bf16') | c | None | [1024, 4096, 16384, 32768] | C4 2x4, C4 4x2, C6 4x2 |
+| 512 | 1536 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C6 2x4, C6 4x2 |
+| 512 | 1792 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C4 2x4, C4 4x2, C4 8, C6 4x2 |
+| 512 | 3584 | (None, 'rotation', 'bf16') | c | None | [1024, 2048, 4096, 8192, 16384, 32768] | C4 2x4, C4 4x2, C6 4x2 |
+| 512 | 7168 | (None, 'rotation', 'bf16') | c | None | [2048, 4096, 8192, 16384, 32768] | C4 2x4, C4 4x2, C4 8, C6 2x4, C6 4x2, C6 8 |
+| 512 | 14336 | (None, 'rotation', 'bf16') | c | None | [1024, 2048, 4096, 8192] | C4 2x4, C4 4x2 |
+| 576 | 1792 | (None, 'rotation', 'bf16') | c | None | [16384] | C6 2x4, C6 8 |
+| 576 | 3584 | (None, 'rotation', 'bf16') | c | None | [8192, 16384, 32768] | C6 2x4, C6 4x2 |
+| 576 | 7168 | (None, 'rotation', 'bf16') | c | None | [16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 768 | 112 | (None, 'rotation', 'bf16') | c | None | [8192] | C6 4x2 |
+| 768 | 224 | (None, 'rotation', 'bf16') | c | None | [8192, 16384] | C6 2x4, C6 4x2 |
+| 768 | 256 | (None, 'rotation', 'bf16') | c | None | [32768] | C4 2x4 |
+| 768 | 384 | (None, 'rotation', 'bf16') | c | None | [16384] | C6 4x2 |
+| 768 | 448 | (None, 'rotation', 'bf16') | c | None | [8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 768 | 512 | (None, 'rotation', 'bf16') | c | None | [8192, 16384, 32768] | C4 2x4, C4 4x2 |
+| 768 | 768 | (None, 'rotation', 'bf16') | c | None | [8192, 32768] | C6 2x4, C6 4x2 |
+| 768 | 896 | (None, 'rotation', 'bf16') | c | None | [2048, 4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 768 | 1024 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C4 2x4, C4 4x2 |
+| 768 | 1536 | (None, 'rotation', 'bf16') | c | None | [16384] | C6 2x4, C6 4x2 |
+| 768 | 1792 | (None, 'rotation', 'bf16') | c | None | [1024, 2048, 4096, 8192, 16384] | C6 2x4, C6 4x2, C6 8 |
+| 768 | 2048 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C4 2x4, C4 4x2, C4 8 |
+| 768 | 3584 | (None, 'rotation', 'bf16') | c | None | [1024, 2048, 4096, 8192, 16384] | C6 2x4, C6 4x2, C6 8 |
+| 768 | 4096 | (None, 'rotation', 'bf16') | c | None | [1024, 2048, 4096, 8192, 16384] | C4 2x4, C4 4x2, C4 8 |
+| 768 | 7168 | (None, 'rotation', 'bf16') | c | None | [1024, 2048, 4096, 8192, 16384, 32768] | C6 2x4, C6 4x2 |
+| 896 | 512 | (None, 'rotation', 'bf16') | c | None | [32768] | C4 2x4, C4 4x2 |
+| 896 | 576 | (None, 'rotation', 'bf16') | c | None | [32768] | C6 4x2 |
+| 896 | 1024 | (None, 'rotation', 'bf16') | c | None | [16384, 32768] | C4 2x4, C4 4x2, C6 2x4 |
+| 896 | 1152 | (None, 'rotation', 'bf16') | c | None | [32768] | C6 2x4, C6 4x2 |
+| 896 | 2048 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C4 2x4, C4 4x2, C6 2x4, C6 4x2, C6 8 |
+| 896 | 2304 | (None, 'rotation', 'bf16') | c | None | [8192, 16384, 32768] | C6 2x4, C6 4x2 |
+| 896 | 4096 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C4 2x4, C4 4x2, C4 8, C6 2x4, C6 4x2, C6 8 |
+| 896 | 4608 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 896 | 8192 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 896 | 9216 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384] | C6 2x4, C6 4x2, C6 8 |
+| 896 | 16384 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 896 | 18432 | (None, 'rotation', 'bf16') | c | None | [2048, 4096, 8192, 16384, 32768] | C6 2x4, C6 4x2 |
+| 896 | 32768 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 896 | 65536 | (None, 'rotation', 'bf16') | c | None | [2048, 4096, 8192] | C6 2x4, C6 4x2, C6 8 |
+| 1024 | 64 | (None, 'rotation', 'bf16') | c | None | [16384] | C4 2x4 |
+| 1024 | 128 | (None, 'rotation', 'bf16') | c | None | [8192, 16384, 32768] | C4 2x4, C4 4x2, C6 2x4, C6 4x2 |
+| 1024 | 192 | (None, 'rotation', 'bf16') | c | None | [16384, 32768] | C6 8 |
+| 1024 | 224 | (None, 'rotation', 'bf16') | c | None | [16384] | C4 8 |
+| 1024 | 256 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C4 2x4, C4 4x2, C4 8, C6 2x4, C6 4x2 |
+| 1024 | 384 | (None, 'rotation', 'bf16') | c | None | [16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 1024 | 448 | (None, 'rotation', 'bf16') | c | None | [16384, 32768] | C4 2x4, C4 8 |
+| 1024 | 768 | (None, 'rotation', 'bf16') | c | None | [8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 1024 | 896 | (None, 'rotation', 'bf16') | c | None | [16384] | C4 4x2, C4 8 |
+| 1024 | 1536 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 1024 | 1792 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C4 2x4, C4 4x2, C4 8 |
+| 1024 | 3584 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384] | C4 2x4, C4 4x2, C4 8 |
+| 1024 | 7168 | (None, 'rotation', 'bf16') | c | None | [512, 1024, 2048, 4096, 8192, 16384, 32768] | C4 2x4, C4 4x2, C4 8 |
+| 1024 | 14336 | (None, 'rotation', 'bf16') | c | None | [1024, 2048, 4096, 8192] | C4 2x4, C4 4x2, C4 8 |
+| 1152 | 896 | (None, 'rotation', 'bf16') | c | None | [32768] | C6 4x2 |
+| 1152 | 1792 | (None, 'rotation', 'bf16') | c | None | [16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 1152 | 3584 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C6 2x4, C6 4x2 |
+| 1152 | 7168 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 1536 | 192 | (None, 'rotation', 'bf16') | c | None | [16384, 32768] | C6 2x4, C6 4x2 |
+| 1536 | 224 | (None, 'rotation', 'bf16') | c | None | [8192, 16384] | C6 8 |
+| 1536 | 256 | (None, 'rotation', 'bf16') | c | None | [16384, 32768] | C4 4x2, C4 8 |
+| 1536 | 384 | (None, 'rotation', 'bf16') | c | None | [16384, 32768] | C6 2x4, C6 4x2 |
+| 1536 | 448 | (None, 'rotation', 'bf16') | c | None | [4096] | C6 8 |
+| 1536 | 512 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C4 2x4, C4 4x2, C4 8 |
+| 1536 | 768 | (None, 'rotation', 'bf16') | c | None | [8192, 16384] | C6 2x4, C6 4x2 |
+| 1536 | 896 | (None, 'rotation', 'bf16') | c | None | [4096] | C6 8 |
+| 1536 | 1024 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C4 2x4, C4 4x2, C4 8 |
+| 1536 | 1536 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384] | C6 2x4, C6 4x2 |
+| 1536 | 1792 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C6 2x4, C6 4x2 |
+| 1536 | 2048 | (None, 'rotation', 'bf16') | c | None | [1024, 2048, 4096, 8192, 16384, 32768] | C4 2x4, C4 4x2, C4 8 |
+| 1536 | 3584 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C6 2x4, C6 4x2 |
+| 1536 | 4096 | (None, 'rotation', 'bf16') | c | None | [1024, 2048, 4096, 8192, 16384] | C4 2x4, C4 4x2, C4 8 |
+| 1536 | 7168 | (None, 'rotation', 'bf16') | c | None | [1024, 2048, 4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 1792 | 256 | (None, 'rotation', 'bf16') | c | None | [16384] | C4 2x4, C4 8 |
+| 1792 | 512 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C4 2x4, C4 4x2, C4 8, C6 2x4, C6 4x2, C6 8 |
+| 1792 | 576 | (None, 'rotation', 'bf16') | c | None | [32768] | C6 2x4 |
+| 1792 | 1024 | (None, 'rotation', 'bf16') | c | None | [8192, 16384, 32768] | C4 2x4, C4 4x2, C4 8, C6 2x4, C6 4x2, C6 8 |
+| 1792 | 1152 | (None, 'rotation', 'bf16') | c | None | [32768] | C6 2x4 |
+| 1792 | 2048 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C4 2x4, C4 4x2, C4 8, C6 2x4, C6 4x2, C6 8 |
+| 1792 | 2304 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384] | C6 2x4, C6 4x2, C6 8 |
+| 1792 | 4096 | (None, 'rotation', 'bf16') | c | None | [2048, 4096, 8192, 16384, 32768] | C4 2x4, C4 4x2, C4 8, C6 2x4, C6 4x2, C6 8 |
+| 1792 | 4608 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 1792 | 8192 | (None, 'rotation', 'bf16') | c | None | [1024, 2048, 4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 1792 | 9216 | (None, 'rotation', 'bf16') | c | None | [512, 1024, 2048, 4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 1792 | 16384 | (None, 'rotation', 'bf16') | c | None | [2048, 4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 1792 | 18432 | (None, 'rotation', 'bf16') | c | None | [1024, 2048, 4096, 8192, 16384] | C6 2x4, C6 4x2 |
+| 1792 | 32768 | (None, 'rotation', 'bf16') | c | None | [1024, 2048, 4096, 8192, 16384] | C6 2x4, C6 4x2, C6 8 |
+| 1792 | 65536 | (None, 'rotation', 'bf16') | c | None | [1024, 2048, 4096, 8192, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 2048 | 64 | (None, 'rotation', 'bf16') | c | None | [32768] | C4 2x4, C6 2x4, C6 4x2 |
+| 2048 | 96 | (None, 'rotation', 'bf16') | c | None | [16384, 32768] | C6 4x2 |
+| 2048 | 128 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C4 2x4, C4 4x2, C4 8, C6 2x4, C6 4x2 |
+| 2048 | 192 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 2048 | 256 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C4 2x4, C4 4x2, C4 8, C6 2x4, C6 4x2 |
+| 2048 | 384 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 2048 | 448 | (None, 'rotation', 'bf16') | c | None | [8192] | C4 2x4 |
+| 2048 | 768 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C6 2x4, C6 4x2 |
+| 2048 | 896 | (None, 'rotation', 'bf16') | c | None | [8192, 16384] | C4 2x4, C4 4x2 |
+| 2048 | 1536 | (None, 'rotation', 'bf16') | c | None | [1024, 2048, 4096, 8192, 16384] | C6 2x4, C6 4x2, C6 8 |
+| 2048 | 1792 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384] | C4 2x4, C4 4x2 |
+| 2048 | 3584 | (None, 'rotation', 'bf16') | c | None | [2048, 4096, 8192, 16384] | C4 2x4, C4 4x2, C4 8 |
+| 2048 | 7168 | (None, 'rotation', 'bf16') | c | None | [2048, 4096, 8192] | C4 2x4, C4 4x2, C4 8 |
+| 2048 | 14336 | (None, 'rotation', 'bf16') | c | None | [1024, 2048, 4096, 8192] | C4 2x4, C4 4x2, C4 8 |
+| 2112 | 112 | (None, 'rotation', 'bf16') | c | None | [4096] | C6 8 |
+| 2112 | 224 | (None, 'rotation', 'bf16') | c | None | [4096, 16384, 32768] | C6 8 |
+| 2112 | 448 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 2112 | 896 | (None, 'rotation', 'bf16') | c | None | [1024, 2048, 4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 2112 | 1792 | (None, 'rotation', 'bf16') | c | None | [2048, 4096, 16384] | C6 2x4, C6 4x2 |
+| 2112 | 3584 | (None, 'rotation', 'bf16') | c | None | [2048, 4096, 8192] | C6 2x4, C6 4x2 |
+| 2112 | 7168 | (None, 'rotation', 'bf16') | c | None | [512, 1024, 2048, 4096] | C6 2x4, C6 4x2, C6 8 |
+| 2304 | 448 | (None, 'rotation', 'bf16') | c | None | [32768] | C6 2x4 |
+| 2304 | 896 | (None, 'rotation', 'bf16') | c | None | [8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 2304 | 1792 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 2304 | 3584 | (None, 'rotation', 'bf16') | c | None | [2048, 4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 2304 | 7168 | (None, 'rotation', 'bf16') | c | None | [2048, 4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 3072 | 96 | (None, 'rotation', 'bf16') | c | None | [16384] | C6 4x2 |
+| 3072 | 128 | (None, 'rotation', 'bf16') | c | None | [8192, 16384] | C4 2x4, C4 4x2 |
+| 3072 | 192 | (None, 'rotation', 'bf16') | c | None | [8192, 16384, 32768] | C6 2x4, C6 4x2 |
+| 3072 | 256 | (None, 'rotation', 'bf16') | c | None | [8192, 16384, 32768] | C4 2x4, C4 4x2 |
+| 3072 | 384 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 3072 | 512 | (None, 'rotation', 'bf16') | c | None | [2048, 4096, 8192, 16384, 32768] | C4 2x4, C4 4x2 |
+| 3072 | 768 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 3072 | 1024 | (None, 'rotation', 'bf16') | c | None | [2048, 4096, 8192, 16384] | C4 2x4, C4 4x2, C4 8 |
+| 3072 | 1536 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 3072 | 2048 | (None, 'rotation', 'bf16') | c | None | [1024, 2048, 4096, 8192, 16384] | C4 2x4, C4 4x2, C4 8 |
+| 3072 | 4096 | (None, 'rotation', 'bf16') | c | None | [4096, 8192] | C4 2x4 |
+| 3584 | 128 | (None, 'rotation', 'bf16') | c | None | [16384, 32768] | C4 2x4, C4 4x2 |
+| 3584 | 256 | (None, 'rotation', 'bf16') | c | None | [16384, 32768] | C4 2x4, C4 4x2, C4 8, C6 8 |
+| 3584 | 512 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C4 2x4, C4 4x2, C4 8, C6 2x4, C6 4x2, C6 8 |
+| 3584 | 576 | (None, 'rotation', 'bf16') | c | None | [16384] | C6 4x2 |
+| 3584 | 1024 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C4 2x4, C4 4x2, C4 8, C6 2x4, C6 4x2, C6 8 |
+| 3584 | 1152 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 3584 | 2048 | (None, 'rotation', 'bf16') | c | None | [1024, 2048, 4096, 8192, 16384, 32768] | C4 2x4, C4 4x2, C4 8, C6 2x4, C6 4x2, C6 8 |
+| 3584 | 2304 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 3584 | 4096 | (None, 'rotation', 'bf16') | c | None | [2048, 4096, 8192, 16384, 32768] | C4 2x4, C4 4x2, C4 8, C6 2x4, C6 4x2, C6 8 |
+| 3584 | 4608 | (None, 'rotation', 'bf16') | c | None | [1024, 2048, 4096, 8192, 16384] | C6 2x4, C6 4x2, C6 8 |
+| 3584 | 8192 | (None, 'rotation', 'bf16') | c | None | [1024, 2048, 4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 3584 | 9216 | (None, 'rotation', 'bf16') | c | None | [1024, 2048, 4096, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 3584 | 16384 | (None, 'rotation', 'bf16') | c | None | [512, 1024, 2048, 4096, 8192, 16384] | C6 2x4, C6 4x2, C6 8 |
+| 3584 | 18432 | (None, 'rotation', 'bf16') | c | None | [1024, 2048, 4096, 8192, 16384] | C6 2x4, C6 4x2 |
+| 3584 | 32768 | (None, 'rotation', 'bf16') | c | None | [1024, 2048, 4096, 8192, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 3584 | 65536 | (None, 'rotation', 'bf16') | c | None | [512, 1024, 2048, 4096, 8192, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 4096 | 16 | (None, 'rotation', 'bf16') | c | None | [32768] | C6 4x2 |
+| 4096 | 24 | (None, 'rotation', 'bf16') | c | None | [16384] | C6 8 |
+| 4096 | 32 | (None, 'rotation', 'bf16') | c | None | [16384, 32768] | C6 2x4, C6 4x2 |
+| 4096 | 48 | (None, 'rotation', 'bf16') | c | None | [16384, 32768] | C6 2x4, C6 8 |
+| 4096 | 64 | (None, 'rotation', 'bf16') | c | None | [8192, 16384, 32768] | C4 2x4, C6 2x4, C6 4x2 |
+| 4096 | 96 | (None, 'rotation', 'bf16') | c | None | [16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 4096 | 128 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C4 2x4, C4 4x2, C4 8, C6 2x4, C6 4x2 |
+| 4096 | 192 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 4096 | 256 | (None, 'rotation', 'bf16') | c | None | [2048, 4096, 8192, 16384, 32768] | C4 2x4, C4 4x2, C4 8, C6 2x4, C6 4x2, C6 8 |
+| 4096 | 384 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 4096 | 448 | (None, 'rotation', 'bf16') | c | None | [4096, 8192] | C4 2x4, C4 4x2 |
+| 4096 | 768 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 4096 | 896 | (None, 'rotation', 'bf16') | c | None | [4096, 8192] | C4 2x4, C4 4x2 |
+| 4096 | 1536 | (None, 'rotation', 'bf16') | c | None | [2048, 4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 4096 | 1792 | (None, 'rotation', 'bf16') | c | None | [512, 1024, 2048, 4096, 8192, 16384, 32768] | C4 2x4, C4 4x2, C4 8 |
+| 4096 | 3584 | (None, 'rotation', 'bf16') | c | None | [2048, 4096, 16384] | C4 2x4, C4 4x2 |
+| 4096 | 7168 | (None, 'rotation', 'bf16') | c | None | [1024, 2048, 8192] | C4 2x4, C4 4x2 |
+| 4096 | 14336 | (None, 'rotation', 'bf16') | c | None | [4096] | C4 2x4, C4 4x2, C4 8 |
+| 4608 | 112 | (None, 'rotation', 'bf16') | c | None | [16384] | C6 4x2 |
+| 4608 | 224 | (None, 'rotation', 'bf16') | c | None | [16384, 32768] | C6 4x2 |
+| 4608 | 448 | (None, 'rotation', 'bf16') | c | None | [16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 4608 | 896 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 4608 | 1792 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 4608 | 3584 | (None, 'rotation', 'bf16') | c | None | [512, 1024, 2048, 4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 4608 | 7168 | (None, 'rotation', 'bf16') | c | None | [1024, 2048, 4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 6144 | 48 | (None, 'rotation', 'bf16') | c | None | [16384] | C6 4x2 |
+| 6144 | 96 | (None, 'rotation', 'bf16') | c | None | [16384, 32768] | C6 2x4, C6 4x2 |
+| 6144 | 192 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C6 2x4, C6 4x2 |
+| 6144 | 256 | (None, 'rotation', 'bf16') | c | None | [4096, 8192] | C4 2x4, C4 4x2, C4 8 |
+| 6144 | 384 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384] | C6 2x4, C6 4x2, C6 8 |
+| 6144 | 512 | (None, 'rotation', 'bf16') | c | None | [1024, 4096, 8192, 16384] | C4 2x4, C4 4x2, C4 8 |
+| 6144 | 768 | (None, 'rotation', 'bf16') | c | None | [1024, 2048, 4096, 8192, 16384, 32768] | C6 2x4, C6 4x2 |
+| 6144 | 1024 | (None, 'rotation', 'bf16') | c | None | [1024, 2048, 4096, 8192, 16384] | C4 2x4, C4 4x2, C4 8 |
+| 6144 | 1536 | (None, 'rotation', 'bf16') | c | None | [4096, 16384] | C6 2x4, C6 4x2 |
+| 6144 | 2048 | (None, 'rotation', 'bf16') | c | None | [1024, 2048, 4096, 8192] | C4 2x4, C4 8 |
+| 6144 | 4096 | (None, 'rotation', 'bf16') | c | None | [4096] | C4 2x4, C4 4x2, C4 8 |
+| 7168 | 128 | (None, 'rotation', 'bf16') | c | None | [8192, 32768] | C4 2x4, C6 2x4 |
+| 7168 | 256 | (None, 'rotation', 'bf16') | c | None | [8192, 16384, 32768] | C4 2x4, C4 4x2, C4 8, C6 2x4, C6 4x2, C6 8 |
+| 7168 | 512 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C4 2x4, C4 4x2, C4 8, C6 2x4, C6 4x2, C6 8 |
+| 7168 | 576 | (None, 'rotation', 'bf16') | c | None | [16384] | C6 2x4 |
+| 7168 | 1024 | (None, 'rotation', 'bf16') | c | None | [1024, 2048, 4096, 8192, 16384, 32768] | C4 2x4, C4 4x2, C4 8, C6 2x4, C6 4x2, C6 8 |
+| 7168 | 1152 | (None, 'rotation', 'bf16') | c | None | [16384] | C6 2x4 |
+| 7168 | 2048 | (None, 'rotation', 'bf16') | c | None | [1024, 2048, 4096, 8192, 16384, 32768] | C4 2x4, C4 4x2, C4 8, C6 2x4, C6 4x2, C6 8 |
+| 7168 | 2304 | (None, 'rotation', 'bf16') | c | None | [2048, 4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 7168 | 4096 | (None, 'rotation', 'bf16') | c | None | [1024, 2048, 4096, 8192, 16384, 32768] | C4 2x4, C4 4x2, C4 8, C6 2x4, C6 4x2, C6 8 |
+| 7168 | 4608 | (None, 'rotation', 'bf16') | c | None | [1024, 2048, 4096, 16384] | C6 2x4, C6 4x2 |
+| 7168 | 9216 | (None, 'rotation', 'bf16') | c | None | [1024, 2048, 8192, 16384] | C6 2x4, C6 4x2 |
+| 7168 | 16384 | (None, 'rotation', 'bf16') | c | None | [1024, 2048, 4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 7168 | 18432 | (None, 'rotation', 'bf16') | c | None | [256, 512, 2048, 4096, 8192, 16384] | C6 2x4, C6 4x2, C6 8 |
+| 7168 | 32768 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C6 2x4, C6 8 |
+| 7168 | 65536 | (None, 'rotation', 'bf16') | c | None | [8192, 16384, 32768] | C6 2x4 |
+| 8192 | 16 | (None, 'rotation', 'bf16') | c | None | [32768] | C6 2x4, C6 4x2 |
+| 8192 | 32 | (None, 'rotation', 'bf16') | c | None | [16384, 32768] | C6 2x4, C6 4x2 |
+| 8192 | 48 | (None, 'rotation', 'bf16') | c | None | [32768] | C6 2x4, C6 4x2 |
+| 8192 | 64 | (None, 'rotation', 'bf16') | c | None | [8192, 16384, 32768] | C6 2x4, C6 4x2 |
+| 8192 | 96 | (None, 'rotation', 'bf16') | c | None | [16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 8192 | 128 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384] | C6 2x4, C6 4x2 |
+| 8192 | 192 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 8192 | 256 | (None, 'rotation', 'bf16') | c | None | [1024, 2048, 4096, 8192, 16384] | C6 2x4, C6 4x2, C6 8 |
+| 8192 | 384 | (None, 'rotation', 'bf16') | c | None | [2048, 4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 8192 | 512 | (None, 'rotation', 'bf16') | c | None | [2048, 4096, 16384] | C6 2x4, C6 4x2, C6 8 |
+| 8192 | 768 | (None, 'rotation', 'bf16') | c | None | [2048, 4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 8192 | 1536 | (None, 'rotation', 'bf16') | c | None | [1024, 2048, 4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 9216 | 224 | (None, 'rotation', 'bf16') | c | None | [8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 9216 | 448 | (None, 'rotation', 'bf16') | c | None | [8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 9216 | 896 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 9216 | 1792 | (None, 'rotation', 'bf16') | c | None | [1024, 2048, 4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 9216 | 3584 | (None, 'rotation', 'bf16') | c | None | [1024, 2048, 4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 9216 | 7168 | (None, 'rotation', 'bf16') | c | None | [1024, 2048, 4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 12288 | 48 | (None, 'rotation', 'bf16') | c | None | [16384, 32768] | C6 4x2 |
+| 12288 | 96 | (None, 'rotation', 'bf16') | c | None | [8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 12288 | 192 | (None, 'rotation', 'bf16') | c | None | [2048, 4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 12288 | 384 | (None, 'rotation', 'bf16') | c | None | [1024, 2048, 4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 12288 | 768 | (None, 'rotation', 'bf16') | c | None | [2048, 4096, 8192, 16384] | C6 2x4, C6 4x2, C6 8 |
+| 12288 | 1536 | (None, 'rotation', 'bf16') | c | None | [1024, 2048, 8192, 16384, 32768] | C6 2x4, C6 4x2 |
+| 14336 | 64 | (None, 'rotation', 'bf16') | c | None | [4096] | C4 4x2 |
+| 14336 | 128 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C4 2x4, C4 4x2, C4 8 |
+| 14336 | 256 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C4 2x4, C4 4x2, C4 8 |
+| 14336 | 512 | (None, 'rotation', 'bf16') | c | None | [1024, 2048, 4096, 8192, 16384, 32768] | C4 2x4, C4 4x2, C4 8 |
+| 14336 | 1024 | (None, 'rotation', 'bf16') | c | None | [512, 1024, 2048, 4096, 8192, 16384] | C4 2x4, C4 4x2, C4 8 |
+| 14336 | 2048 | (None, 'rotation', 'bf16') | c | None | [1024, 2048, 4096] | C4 2x4, C4 4x2, C4 8 |
+| 14336 | 4096 | (None, 'rotation', 'bf16') | c | None | [1024, 2048, 4096] | C4 2x4, C4 4x2, C4 8 |
+| 16384 | 24 | (None, 'rotation', 'bf16') | c | None | [4096, 16384] | C6 2x4, C6 4x2, C6 8 |
+| 16384 | 32 | (None, 'rotation', 'bf16') | c | None | [16384] | C6 2x4, C6 4x2 |
+| 16384 | 48 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 16384 | 64 | (None, 'rotation', 'bf16') | c | None | [2048, 4096, 8192, 16384] | C6 2x4, C6 4x2, C6 8 |
+| 16384 | 96 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 16384 | 128 | (None, 'rotation', 'bf16') | c | None | [2048, 4096, 8192, 16384] | C6 2x4, C6 4x2, C6 8 |
+| 16384 | 192 | (None, 'rotation', 'bf16') | c | None | [1024, 2048, 4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 16384 | 256 | (None, 'rotation', 'bf16') | c | None | [2048, 4096, 8192, 16384] | C6 2x4, C6 4x2, C6 8 |
+| 16384 | 384 | (None, 'rotation', 'bf16') | c | None | [2048, 4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 16384 | 512 | (None, 'rotation', 'bf16') | c | None | [512, 1024, 2048, 4096, 8192] | C6 2x4, C6 4x2, C6 8 |
+| 16384 | 768 | (None, 'rotation', 'bf16') | c | None | [1024, 2048, 4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 16384 | 1536 | (None, 'rotation', 'bf16') | c | None | [512, 1024, 2048, 4096, 8192, 16384] | C6 2x4, C6 4x2, C6 8 |
+| 18432 | 112 | (None, 'rotation', 'bf16') | c | None | [32768] | C6 4x2 |
+| 18432 | 224 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C6 2x4, C6 4x2 |
+| 18432 | 448 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 18432 | 896 | (None, 'rotation', 'bf16') | c | None | [1024, 2048, 4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 18432 | 1792 | (None, 'rotation', 'bf16') | c | None | [1024, 2048, 4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 18432 | 3584 | (None, 'rotation', 'bf16') | c | None | [512, 1024, 2048, 4096, 8192, 16384, 32768] | C6 2x4, C6 4x2 |
+| 18432 | 7168 | (None, 'rotation', 'bf16') | c | None | [2048, 4096, 8192, 16384] | C6 2x4, C6 4x2, C6 8 |
+| 24576 | 48 | (None, 'rotation', 'bf16') | c | None | [8192, 16384] | C6 2x4, C6 4x2 |
+| 24576 | 96 | (None, 'rotation', 'bf16') | c | None | [8192, 16384] | C6 2x4, C6 4x2, C6 8 |
+| 24576 | 192 | (None, 'rotation', 'bf16') | c | None | [2048, 4096, 8192, 16384] | C6 2x4, C6 4x2, C6 8 |
+| 24576 | 384 | (None, 'rotation', 'bf16') | c | None | [2048, 4096] | C6 2x4, C6 8 |
+| 24576 | 768 | (None, 'rotation', 'bf16') | c | None | [8192] | C6 4x2 |
+| 24576 | 1536 | (None, 'rotation', 'bf16') | c | None | [4096] | C6 2x4, C6 4x2, C6 8 |
+| 28672 | 256 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384] | C4 2x4, C4 4x2 |
+| 28672 | 512 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384] | C4 2x4, C4 4x2 |
+| 28672 | 1024 | (None, 'rotation', 'bf16') | c | None | [1024, 2048, 4096, 8192, 16384] | C4 2x4, C4 4x2 |
+| 28672 | 4096 | (None, 'rotation', 'bf16') | c | None | [4096] | C4 2x4, C4 4x2, C4 8 |
+| 32768 | 16 | (None, 'rotation', 'bf16') | c | None | [16384] | C6 4x2 |
+| 32768 | 24 | (None, 'rotation', 'bf16') | c | None | [8192, 32768] | C6 2x4 |
+| 32768 | 32 | (None, 'rotation', 'bf16') | c | None | [16384] | C6 4x2 |
+| 32768 | 48 | (None, 'rotation', 'bf16') | c | None | [8192, 16384, 32768] | C6 2x4, C6 4x2 |
+| 32768 | 64 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384] | C6 4x2 |
+| 32768 | 96 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 32768 | 128 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384] | C6 4x2 |
+| 32768 | 192 | (None, 'rotation', 'bf16') | c | None | [2048, 4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 32768 | 256 | (None, 'rotation', 'bf16') | c | None | [4096, 8192] | C6 4x2 |
+| 32768 | 384 | (None, 'rotation', 'bf16') | c | None | [1024, 2048, 4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 32768 | 512 | (None, 'rotation', 'bf16') | c | None | [4096, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 32768 | 768 | (None, 'rotation', 'bf16') | c | None | [1024, 2048, 4096, 8192, 16384, 32768] | C6 2x4, C6 4x2, C6 8 |
+| 32768 | 1536 | (None, 'rotation', 'bf16') | c | None | [1024, 2048, 4096] | C6 8 |
+| 36864 | 56 | (None, 'rotation', 'bf16') | c | None | [32768] | C6 4x2 |
+| 36864 | 112 | (None, 'rotation', 'bf16') | c | None | [32768] | C6 4x2 |
+| 36864 | 224 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384] | C6 2x4, C6 4x2 |
+| 36864 | 448 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384, 32768] | C6 2x4, C6 4x2 |
+| 36864 | 896 | (None, 'rotation', 'bf16') | c | None | [1024, 4096, 8192, 32768] | C6 2x4 |
+| 36864 | 1792 | (None, 'rotation', 'bf16') | c | None | [1024, 2048, 4096, 8192, 16384, 32768] | C6 2x4, C6 4x2 |
+| 36864 | 3584 | (None, 'rotation', 'bf16') | c | None | [1024, 2048, 4096, 8192, 16384] | C6 2x4, C6 4x2 |
+| 36864 | 7168 | (None, 'rotation', 'bf16') | c | None | [1024, 2048, 4096] | C6 2x4, C6 4x2, C6 8 |
+| 65536 | 48 | (None, 'rotation', 'bf16') | c | None | [16384] | C6 4x2 |
+| 65536 | 96 | (None, 'rotation', 'bf16') | c | None | [16384] | C6 4x2 |
+| 65536 | 192 | (None, 'rotation', 'bf16') | c | None | [4096, 8192, 16384] | C6 2x4, C6 4x2 |
+| 65536 | 384 | (None, 'rotation', 'bf16') | c | None | [4096, 8192] | C6 2x4, C6 4x2, C6 8 |
+| 65536 | 768 | (None, 'rotation', 'bf16') | c | None | [2048, 4096] | C6 2x4, C6 4x2, C6 8 |
+| 65536 | 1536 | (None, 'rotation', 'bf16') | c | None | [1024, 2048, 4096] | C6 8 |
+
+to measure (legacy group, classes b + c): 373 (N, K) x 11 M = 4103 jobs: [(16, 3584), (16, 7168), (32, 896), (32, 1792), (32, 3584), (32, 7168), (48, 1792), (48, 3584), (56, 65536), (64, 224), (64, 448), (64, 896), (64, 1792), (64, 3584), (64, 7168), (96, 1792), (96, 3584), (96, 7168), (112, 4096), (112, 16384), (112, 18432), (112, 32768), (112, 65536), (128, 128), (128, 224), (128, 256), (128, 448), (128, 512), (128, 896), (128, 1024), (128, 1792), (128, 2048), (128, 3584), (128, 4096), (128, 7168), (128, 14336), (192, 224), (192, 448), (192, 896), (192, 1792), (192, 3584), (192, 7168), (224, 2048), (224, 4096), (224, 4608), (224, 8192), (224, 9216), (224, 16384), (224, 18432), (224, 32768), (224, 65536), (256, 112), (256, 128), (256, 224), (256, 256), (256, 448), (256, 512), (256, 896), (256, 1024), (256, 1536), (256, 1792), (256, 2048), (256, 3584), (256, 4096), (256, 7168), (256, 14336), (288, 1792), (288, 3584), (288, 7168), (384, 448), (384, 768), (384, 896), (384, 1536), (384, 1792), (384, 3584), (384, 7168), (448, 512), (448, 1024), (448, 2048), (448, 2304), (448, 4096), (448, 4608), (448, 8192), (448, 9216), (448, 16384), (448, 18432), (448, 32768), (448, 65536), (512, 64), (512, 128), (512, 224), (512, 256), (512, 384), (512, 448), (512, 768), (512, 896), (512, 1536), (512, 1792), (512, 3584), (512, 7168), (512, 14336), (576, 1792), (576, 3584), (576, 7168), (768, 112), (768, 224), (768, 256), (768, 384), (768, 448), (768, 512), (768, 768), (768, 896), (768, 1024), (768, 1536), (768, 1792), (768, 2048), (768, 3584), (768, 4096), (768, 7168), (896, 512), (896, 576), (896, 1024), (896, 1152), (896, 2048), (896, 2304), (896, 4096), (896, 4608), (896, 8192), (896, 9216), (896, 16384), (896, 18432), (896, 32768), (896, 65536), (1024, 64), (1024, 128), (1024, 192), (1024, 224), (1024, 256), (1024, 384), (1024, 448), (1024, 768), (1024, 896), (1024, 1536), (1024, 1792), (1024, 3584), (1024, 7168), (1024, 14336), (1152, 896), (1152, 1792), (1152, 3584), (1152, 7168), (1536, 192), (1536, 224), (1536, 256), (1536, 384), (1536, 448), (1536, 512), (1536, 768), (1536, 896), (1536, 1024), (1536, 1536), (1536, 1792), (1536, 2048), (1536, 3584), (1536, 4096), (1536, 7168), (1792, 256), (1792, 512), (1792, 576), (1792, 1024), (1792, 1152), (1792, 2048), (1792, 2304), (1792, 4096), (1792, 4608), (1792, 8192), (1792, 9216), (1792, 16384), (1792, 18432), (1792, 32768), (1792, 65536), (2048, 64), (2048, 96), (2048, 128), (2048, 192), (2048, 256), (2048, 384), (2048, 448), (2048, 768), (2048, 896), (2048, 1536), (2048, 1792), (2048, 3584), (2048, 7168), (2048, 14336), (2112, 112), (2112, 224), (2112, 448), (2112, 896), (2112, 1792), (2112, 3584), (2112, 7168), (2304, 448), (2304, 896), (2304, 1792), (2304, 3584), (2304, 7168), (3072, 96), (3072, 128), (3072, 192), (3072, 256), (3072, 384), (3072, 512), (3072, 768), (3072, 1024), (3072, 1536), (3072, 2048), (3072, 4096), (3584, 128), (3584, 256), (3584, 512), (3584, 576), (3584, 1024), (3584, 1152), (3584, 2048), (3584, 2304), (3584, 4096), (3584, 4608), (3584, 8192), (3584, 9216), (3584, 16384), (3584, 18432), (3584, 32768), (3584, 65536), (4096, 16), (4096, 24), (4096, 32), (4096, 48), (4096, 64), (4096, 96), (4096, 128), (4096, 192), (4096, 256), (4096, 384), (4096, 448), (4096, 768), (4096, 896), (4096, 1536), (4096, 1792), (4096, 3584), (4096, 7168), (4096, 14336), (4608, 112), (4608, 224), (4608, 448), (4608, 896), (4608, 1792), (4608, 3584), (4608, 7168), (6144, 48), (6144, 96), (6144, 192), (6144, 256), (6144, 384), (6144, 512), (6144, 768), (6144, 1024), (6144, 1536), (6144, 2048), (6144, 4096), (7168, 128), (7168, 256), (7168, 512), (7168, 576), (7168, 1024), (7168, 1152), (7168, 2048), (7168, 2304), (7168, 4096), (7168, 4608), (7168, 8192), (7168, 9216), (7168, 16384), (7168, 18432), (7168, 32768), (7168, 65536), (8192, 16), (8192, 32), (8192, 48), (8192, 64), (8192, 96), (8192, 128), (8192, 192), (8192, 256), (8192, 384), (8192, 512), (8192, 768), (8192, 1536), (9216, 224), (9216, 448), (9216, 896), (9216, 1792), (9216, 3584), (9216, 7168), (12288, 48), (12288, 96), (12288, 192), (12288, 384), (12288, 768), (12288, 1536), (14336, 64), (14336, 128), (14336, 256), (14336, 512), (14336, 1024), (14336, 2048), (14336, 4096), (16384, 24), (16384, 32), (16384, 48), (16384, 64), (16384, 96), (16384, 128), (16384, 192), (16384, 256), (16384, 384), (16384, 512), (16384, 768), (16384, 1536), (18432, 112), (18432, 224), (18432, 448), (18432, 896), (18432, 1792), (18432, 3584), (18432, 7168), (24576, 48), (24576, 96), (24576, 192), (24576, 384), (24576, 768), (24576, 1536), (28672, 256), (28672, 512), (28672, 1024), (28672, 4096), (32768, 16), (32768, 24), (32768, 32), (32768, 48), (32768, 64), (32768, 96), (32768, 128), (32768, 192), (32768, 256), (32768, 384), (32768, 512), (32768, 768), (32768, 1536), (36864, 56), (36864, 112), (36864, 224), (36864, 448), (36864, 896), (36864, 1792), (36864, 3584), (36864, 7168), (65536, 48), (65536, 96), (65536, 192), (65536, 384), (65536, 768), (65536, 1536)]
+estimate (model values, not a measurement): timed calls 68.2 s of GPU time; overhead 0.66 s per job (previous run: h100_calib/gemm/gemm.json: 19.6 s x 8 ranks for 237 jobs, 0.76 s of timed calls); per rank (8, round-robin): 348 s max -> about 5.8 min of wall time plus process start
+exit: 0

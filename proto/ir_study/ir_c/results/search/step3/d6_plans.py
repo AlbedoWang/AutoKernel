@@ -1,20 +1,24 @@
-"""Step 3 D, part 6: after the two full-space solves (d4_solve.py with and without the expert starts), the plans to time
-on the H100 box against the anchor's d.  Reads both solves' C2_8_factored.json (rows_: the top 20 by MILP T re-ranked
-by S1) and b_baseline.json (the 25 experts: fused, best 1/N placement), all priced again here by one Blocks:
+"""Step 3 D, part 6: after the full-space solves (d4_solve.py with and without the expert starts), the plans to time
+on the H100 box against the anchor's d.  Reads the solves' CASE_MESH_factored.json (rows_: the top 20 by MILP T
+re-ranked by S1, plus the starts) and b_baseline.json (the experts: fused, best 1/N placement), all priced again here
+by one Blocks:
   - every expert program at its best 1/N placement, fused (milp.fuse), lowered: its signature and S1;
   - every re-ranked row's program lowered: its signature, S1, and whether it is an expert's (its signature key equal to
-    one of the 25 experts', or its label a catalog family);
+    one of the experts', or its label a catalog family);
   - the #1 (the lowest S1 over both runs), the best row that is no expert's and the MILP optimum (the lowest MILP T
     over both runs, ties by S1), each once, written UNFUSED (every "group:" kernel back to "own", as
-    h100_anchor/plans.py writes every plan) in the h100_anchor plans format (label, name, program, weights, plan, s1)
-    as LABEL_NAME.json in OUT_DIR (NAME tagged by the step directory of the first solve JSON, e.g. d6), with S1 of
-    the written (unfused) plan and its program's differences from d's (per op: digits, merge, kernel, routes; the
-    weight starts);
+    h100_anchor/plans.py writes every plan) in the h100_anchor plans format (label, name, case, mesh, program,
+    weights, plan, s1; the top-level case and mesh -- the --case / --mesh it was written for -- are what execute.py
+    builds from) as LABEL_NAME.json in OUT_DIR (NAME tagged by the step directory of the first solve JSON, e.g. d6),
+    with S1 of the written (unfused) plan and its program's differences from d's (per op: digits, merge, kernel,
+    routes; the weight starts);
   - the anchor's d (its plan JSON as timed) priced by the same code, the reference those plans are timed against.
 Attention pieces priced by the roofline over everything priced here (Blocks.fallback; exit 1 when any).
-usage: python -P d6_plans.py OUT_DIR BASELINE_JSON D_PLAN_JSON|- SOLVE_JSON ...  (README section 5 environment; the case
-       is the solve JSON's; - : no anchor plan, as on C5: the written plans' programs are compared with the best
-       expert's instead, unfused like them)"""
+usage: python -P d6_plans.py OUT_DIR BASELINE_JSON D_PLAN_JSON|- SOLVE_JSON ... --case CASE --mesh {8,2x4,4x2}
+       [--legacy-sublayer-override]  (README section 5 environment; every solve JSON's case and mesh must be the flags';
+       - : no anchor plan: the written plans' programs are compared with the best expert's instead, unfused like them;
+       C2 / C5 frozen without the override, CLAUDE.md)"""
+import argparse
 import json
 import os
 import re
@@ -23,7 +27,7 @@ from dataclasses import replace
 
 from autokernel.mesh.ir import Illegal
 from autokernel.price.machine import load
-from proto.ir_study.common.cases import MESHES, case
+from proto.ir_study.common.cases import add_target_args, case, mesh_name, target
 from proto.ir_study.common.cost import Blocks, price
 from proto.ir_study.common.signature import signature
 from proto.ir_study.h100_anchor.plans import load as load_plan
@@ -33,7 +37,7 @@ from proto.ir_study.ir_c.ir import Digit
 from proto.ir_study.ir_c.lower import lower
 from proto.ir_study.ir_c.milp import fuse
 
-MESH = MESHES[0]
+MESH = None                             # set by main (--mesh)
 CATALOG_OUTSIDE = "outside"
 
 
@@ -42,9 +46,17 @@ def parts(r):
     return {k: (v * 1e3 if isinstance(v, float) else v) for k, v in b.items()}
 
 
-def main(out_dir, baseline, d_path, solves):
+def main(out_dir, baseline, d_path, solves, case_name, mesh):
+    global MESH
+    MESH = mesh
     os.makedirs(out_dir, exist_ok=True)
-    cs = case(json.load(open(solves[0])).get("case", "C2"), "full")
+    cs = case(case_name, "full")
+    print(f"case {case_name} ({len(cs.ops)} ops), mesh {mesh_name(MESH)}", flush=True)
+    for path in solves:
+        d = json.load(open(path))
+        if d.get("case") != case_name or tuple(tuple(x) for x in d.get("mesh", ())) != MESH:
+            raise SystemExit(f"{path}: case {d.get('case')}, mesh {d.get('mesh')} -- not --case {case_name} --mesh "
+                             f"{mesh_name(MESH)}")
     m, tab = load("h100x8")
     blocks = Blocks(cs, m, tab)
     best = {(p["program"], json.dumps(p["knobs"], sort_keys=True)): p for p in json.load(open(baseline))["programs"]}
@@ -100,7 +112,7 @@ def main(out_dir, baseline, d_path, solves):
             written.append(dict(label=lab, name=name, error=f"{type(e).__name__}: {e}"[:300]))
             continue
         r = price(cs, plan, m, tab, blocks)
-        rec = dict(label=lab, name=name, program=program_json(prog),
+        rec = dict(label=lab, name=name, case=case_name, mesh=mesh_name(MESH), program=program_json(prog),
                    weights=dict(source=f"{tag} {x['run']} rows_ rank {x['rank']} (pool {x['pool_index']}) params "
                                        f"(1/N)"),
                    plan=plan_json(plan), s1=report_json(r))
@@ -191,4 +203,11 @@ def diff(a, b, base="d"):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:])
+    ap = argparse.ArgumentParser()
+    ap.add_argument("out_dir")
+    ap.add_argument("baseline")
+    ap.add_argument("d_plan", help="the anchor plan JSON, or -")
+    ap.add_argument("solves", nargs="+")
+    add_target_args(ap)
+    args = ap.parse_args()
+    main(args.out_dir, args.baseline, args.d_plan, args.solves, *target(args))

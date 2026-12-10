@@ -1,31 +1,43 @@
-"""Step 3 item B: the fair expert baseline under the 1/N weight rule (C2 full, flat 8, h100x8 model values).  Every
+"""Step 3 item B: the fair expert baseline under the 1/N weight rule (a case at full size on a mesh, h100x8 model
+values).  Every
 evaluation program of experts.py (catalog families with their knobs, Mercury, the programs outside the catalog), fused
 as NOTES_search.md section 10.3 (milp.fuse), then every combination of 1/N start placements (space.param_options) of
 the weights it reads (model weights read by its computed ops, and the resident weights its G' takes) set as its
 params, lowered and priced by S1; per program the best combination by S1, next to the section 10.3 value (fused,
 weights as the program placed them: where read, or FSDP's hidden-axis shards).  Also the attention pieces the S1
-prices took from the roofline (Blocks.fallback, summed over the worker processes; exit 1 when any).
-usage: python -P b_baseline.py OUT.json CP3B_CP2_FUSED_C2_8.json|- [PROCESSES [CASE]]  (README section 5 environment;
-       CASE default C2; - : no section 10.3 column)"""
+prices took from the roofline (Blocks.fallback, summed over the worker processes; exit 1 when any).  An error a
+program's construction, lowering or pricing raises (Illegal, ValueError, IndexError) is recorded with the file:line it
+was raised at; any other exception stops the run.
+usage: python -P b_baseline.py OUT.json CP3B_CP2_FUSED_C2_8.json|- [PROCESSES] --case CASE --mesh {8,2x4,4x2}
+       [--legacy-sublayer-override]  (README section 5 environment; - : no section 10.3 column; C2 / C5 frozen without
+       the override, CLAUDE.md)"""
+import argparse
 import itertools
 import json
 import sys
 import time
+import traceback
 from dataclasses import replace
 from multiprocessing import Pool
 
 from autokernel.mesh.ir import Illegal
 from autokernel.price.machine import load
-from proto.ir_study.common.cases import MESHES, case
+from proto.ir_study.common.cases import add_target_args, case, mesh_name, target
 from proto.ir_study.common.cost import Blocks, price
 from proto.ir_study.ir_c import experts as E
 from proto.ir_study.ir_c import space as SP
 from proto.ir_study.ir_c.lower import computed, lower
 from proto.ir_study.ir_c.milp import fuse
 
-MESH = MESHES[0]
+MESH = None                     # the mesh (set by main before the pool forks)
 _ENV = {}
-CASE = ["C2"]                    # the case name (set before the pool forks)
+CASE = [None]                   # the case name (set by main before the pool forks)
+
+
+def where(ex):
+    """file:line the exception was raised at"""
+    f = traceback.extract_tb(ex.__traceback__)[-1]
+    return f"{f.filename}:{f.lineno}"
 
 
 def env():
@@ -60,14 +72,16 @@ def task(args):
         return dict(k=k, makespan=r.makespan, breakdown=r.breakdown, fused_edges=len(edges),
                     seconds=time.time() - t0, roofline=sum(e["blocks"].fallback.values()) - seen)
     except (Illegal, ValueError, IndexError) as ex:
-        return dict(k=k, error=f"{type(ex).__name__}: {ex}"[:200],
+        return dict(k=k, error=f"{type(ex).__name__}: {ex}"[:200], where=where(ex),
                     roofline=sum(e["blocks"].fallback.values()) - seen)
 
 
-def main(out, ref_path, procs=8, case_name="C2"):
-    CASE[0] = case_name
+def main(out, ref_path, procs, case_name, mesh):
+    global MESH
+    CASE[0], MESH = case_name, mesh
     e = env()
     cs = e["cs"]
+    print(f"case {case_name} ({len(cs.ops)} ops), mesh {mesh_name(MESH)}", flush=True)
     ref = {(r["program"], json.dumps(r["knobs"], sort_keys=True)): r
            for r in (json.load(open(ref_path))["rows"] if ref_path != "-" else [])}
     jobs, progs = [], []
@@ -76,7 +90,8 @@ def main(out, ref_path, procs=8, case_name="C2"):
             prog = make()
             lower(cs, MESH, prog)
         except (Illegal, ValueError, IndexError) as ex:
-            progs.append(dict(program=label, knobs=knobs, applicable=False, error=f"{type(ex).__name__}: {ex}"[:200]))
+            progs.append(dict(program=label, knobs=knobs, applicable=False, error=f"{type(ex).__name__}: {ex}"[:200],
+                              where=where(ex)))
             continue
         ws = weights(cs, prog)
         opts = [[(w, d) for d in SP.param_options(cs.g, w, MESH)] for w in ws]
@@ -85,6 +100,8 @@ def main(out, ref_path, procs=8, case_name="C2"):
             [w, [list(map(str, (x.axis, x.n, x.role))) for x in d]] for w, d in prog.params], combos=len(combos)))
         for combo in combos:
             jobs.append((len(jobs), label, knobs, tuple(combo)))
+    print(f"{len(progs)} programs, {sum(p['applicable'] for p in progs)} applicable; {len(jobs)} plans to price",
+          flush=True)
     t0 = time.time()
     with Pool(procs) as pool:
         res = {r["k"]: r for r in pool.imap_unordered(task, jobs)}
@@ -93,7 +110,7 @@ def main(out, ref_path, procs=8, case_name="C2"):
              "section 10.3 S1 ms (fused, own weights) | change |", "|" + "---|" * 8]
     for p in progs:
         if not p["applicable"]:
-            lines.append(f"| {p['program']} | {p['knobs']} | not applicable: {p['error'][:80]} |")
+            lines.append(f"| {p['program']} | {p['knobs']} | not applicable: {p['error'][:80]} ({p['where']}) |")
             continue
         mine = [(res[j[0]], j) for j in jobs if j[1] == p["program"] and j[2] == p["knobs"]]
         ok = [(r, j) for r, j in mine if "makespan" in r]
@@ -102,8 +119,9 @@ def main(out, ref_path, procs=8, case_name="C2"):
         r0 = ref.get((p["program"], json.dumps(p["knobs"], sort_keys=True)))
         base = r0["makespan"] if r0 and r0.get("applicable") else None
         if not ok:
-            lines.append(f"| {p['program']} | {p['knobs']} | {len(p['weights'])} | {p['combos']} | none priced | | "
-                         f"{base and f'{base * 1e3:.3f}'} | |")
+            err = next((r for r, _ in mine if "error" in r), {})
+            lines.append(f"| {p['program']} | {p['knobs']} | {len(p['weights'])} | {p['combos']} | none priced: "
+                         f"{err.get('error', '')[:80]} ({err.get('where')}) | | {base and f'{base * 1e3:.3f}'} | |")
             continue
         best, j = min(ok, key=lambda rj: rj[0]["makespan"])
         p["best"] = dict(makespan=best["makespan"], params=[[w, [x.axis for x in d]] for w, d in j[3]],
@@ -116,8 +134,8 @@ def main(out, ref_path, procs=8, case_name="C2"):
                      f"| {p['program']} | {p['knobs'] or '-'} | {len(p['weights'])} | {p['combos']} | "
                      f"{best['makespan'] * 1e3:.3f} | {place} | n/a | |")
     roofline = sum(r.get("roofline", 0) for r in res.values()) + sum(e["blocks"].fallback.values())
-    json.dump(dict(case=case_name, mesh=MESH, jobs=len(jobs), wall_seconds=wall, processes=procs, programs=progs,
-                   roofline_pieces=roofline), open(out, "w"), indent=1, default=str)
+    json.dump(dict(case=case_name, mesh=mesh_name(MESH), mesh_dims=MESH, jobs=len(jobs), wall_seconds=wall,
+                   processes=procs, programs=progs, roofline_pieces=roofline), open(out, "w"), indent=1, default=str)
     print(f"{len(jobs)} lowered + priced plans in {wall:.0f} s on {procs} processes\n")
     print("\n".join(lines))
     print(f"\nattention pieces priced by the roofline (Blocks.fallback, every worker, fusion pricing included): "
@@ -127,4 +145,10 @@ def main(out, ref_path, procs=8, case_name="C2"):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else 8, *sys.argv[4:5])
+    ap = argparse.ArgumentParser()
+    ap.add_argument("out")
+    ap.add_argument("ref", help="CP3B_CP2_FUSED_C2_8.json, or - for no section 10.3 column")
+    ap.add_argument("procs", type=int, nargs="?", default=8)
+    add_target_args(ap)
+    args = ap.parse_args()
+    main(args.out, args.ref, args.procs, *target(args))

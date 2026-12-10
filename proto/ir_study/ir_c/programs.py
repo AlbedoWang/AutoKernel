@@ -171,7 +171,10 @@ def block_program(w, ops, name, knobs):
 def program(case, mesh, name, choice=None, **knobs):
     """the IR C program of catalog family `name` (or MERCURY_HYBRID) with the catalog generator's knobs, under G' =
     case.choice overridden by `choice`; `name` with catalog.ABSORB: G' through the absorbed attention, as
-    catalog.generate"""
+    catalog.generate.  A single family name (no "|") is that family's block rule on every block of the case: on a
+    full layer the MLP block takes the same rule (tpsp: TP+SP; an attention family: every op but the attention
+    sequence-sharded, as its attention block does), fenced as a composition "a|m" is; on a one-block case (C2 / C3 / C5)
+    the one block, as catalog.generate"""
     if C.ABSORB in name:
         choice, name = {**C.through(case, C.absorbed(case)), **(choice or {})}, name.replace(C.ABSORB, "")
     w = Writer(case, mesh, choice)
@@ -186,7 +189,7 @@ def program(case, mesh, name, choice=None, **knobs):
         a, m = name.split("|")
         parts = [(R.attn, a), (R.mlp, m)]
     else:
-        parts = [(R.attn or R.mlp, name)]
+        parts = [(R.attn, name), (R.mlp, name)]
     fams, params, fences = [], [], []
     for k, (ops, part) in enumerate(p for p in parts if p[0]):
         f, p = block_program(w, ops, part, knobs)
@@ -198,11 +201,23 @@ def program(case, mesh, name, choice=None, **knobs):
 
 
 # ----------------------------------------------------------------------------------------------- outside the catalog
+def block_fence(w):
+    """the fence of a program covering both blocks of a full layer: the MLP block's first op, as program() fences the
+    second block of a composition "a|m" (catalog.generate: a barrier between the blocks); none on a one-block case"""
+    return (w.R.mlp[0],) if w.R.attn and w.R.mlp else ()
+
+
+def two_d(w, name):
+    if len(w.mesh) != 2:
+        raise ValueError(f"{name}: a 2-D mesh program, not applicable on the flat mesh {w.mesh}")
+    return w.mesh
+
+
 def heads_x_agkv(case, mesh):
     """2-D mesh: the attention split over its heads along dims[0] and over the queries along dims[1], K / V of its heads
-    all-gathered (Ulysses x AG-KV); every other op sequence-sharded"""
+    all-gathered (Ulysses x AG-KV); every other op sequence-sharded.  Not applicable on a flat mesh (by definition)"""
     w = Writer(case, mesh)
-    (a, na), (b, nb) = w.mesh
+    (a, na), (b, nb) = two_d(w, "heads_x_agkv")
     att = Family(w.R.attention, (Digit(w.R.heads[0], na, a), Digit(w.R.seq, nb, b)))
     fams = [att if op == w.R.attention else Family(op, w.sp(op)) for op in w.R.attn]
     if w.R.mlp:
@@ -211,9 +226,10 @@ def heads_x_agkv(case, mesh):
 
 
 def tp_x_sp(case, mesh):
-    """2-D mesh: TP over dims[0] (model axes) x sequence parallel over dims[1] for every op (2-D tensor x sequence)"""
+    """2-D mesh: TP over dims[0] (model axes) x sequence parallel over dims[1] for every op (2-D tensor x sequence).
+    Not applicable on a flat mesh (by definition)"""
     w = Writer(case, mesh)
-    (a, na), (b, nb) = w.mesh
+    (a, na), (b, nb) = two_d(w, "tp_x_sp")
     fams = []
     for op in w.R.attn + w.R.mlp:
         m = w.model(op)
@@ -227,26 +243,34 @@ def tp_x_sp(case, mesh):
 def head_chunked_ulysses(case, mesh, chunks=2):
     """Ulysses whose head-parallel part runs in `chunks` time chunks of the query heads per KV head, shared by every op
     that iterates them (Q projection, Q RoPE, attention, O projection): the all-to-alls of chunk k overlap the compute
-    of chunk k +- 1; the O projection's partials over the chunks fold on the device (chain)"""
+    of chunk k +- 1; the O projection's partials over the chunks fold on the device (chain).  On a full layer the MLP
+    block takes Ulysses' rule for every op but the attention (sequence-sharded; it iterates no query head: no chunk
+    loop), fenced as a composition "a|m" is.  Not applicable to an attention without a query-head-per-KV-head axis
+    (roles heads[1]: grouped-query attention only, by definition)"""
     w = Writer(case, mesh)
+    if len(w.R.heads) < 2:
+        raise ValueError(f"head_chunked_ulysses: {case.name}'s attention has no query-head-per-KV-head axis (heads "
+                         f"{w.R.heads}); defined for grouped-query attention only")
     qh = w.R.heads[1]
     fams = []
-    for op in w.R.attn:
+    for op in w.R.attn + w.R.mlp:
         loop = (Digit(qh, chunks, "t0"),) if w.iterates(op, qh) else ()
         if op == w.R.attention:
             fams.append(Family(op, over(w.mesh, w.R.heads[0]) + loop))
         else:
             fams.append(Family(op, w.sp(op) + loop, merge="chain" if qh in w.g.op_by_name(op).contract_axes else "consumer"))
-    return Program(tuple(fams))
+    return Program(tuple(fams), fences=block_fence(w))
 
 
 def cm_asynctp(case, mesh):
     """collective-matmul async TP (the form the catalog does not generate): every column projection walks the sequence
     blocks in rotated order (time digit shifted by its model-axis digit), its input relayed around the ring; every row
-    projection likewise, its partial outputs passed along the ring (chain); the rest as TP+SP"""
+    projection likewise, its partial outputs passed along the ring (chain); the rest as TP+SP.  On a full layer the
+    rule covers every block: the MLP's column / row projections (catalog._gemm_kind) as attention's, fenced as a
+    composition "a|m" is"""
     w = Writer(case, mesh)
     fams = []
-    for op in w.R.attn or w.R.mlp:
+    for op in w.R.attn + w.R.mlp:
         d = w.tp(op)
         if w.gemm(op) in ("column", "row"):
             d += (Digit(w.R.seq, w.W, "t0", shift=tuple(range(len(d)))),)
@@ -255,7 +279,7 @@ def cm_asynctp(case, mesh):
                                routes=tuple((t, "relay") for t in src) if w.gemm(op) == "column" else ()))
         else:
             fams.append(Family(op, d))
-    return Program(tuple(fams))
+    return Program(tuple(fams), fences=block_fence(w))
 
 
 def ring_merged_qkv(case, mesh):
@@ -297,17 +321,19 @@ def precomputed(case, choice):
 
 def column_split(case, mesh):
     """TP+SP where every projection of the hidden axis (an einsum contracting it with a parameter) is split over its
-    non-inner output axes other than the token axis, each projection in its own blocks (replicated when it has none)"""
+    non-inner output axes other than the token axis, each projection in its own blocks (replicated when it has none).
+    On a full layer the rule covers every block (the MLP's projections of the hidden axis too), fenced as a
+    composition "a|m" is"""
     w = Writer(case, mesh)
     fams = []
-    for f in tpsp(w, w.R.attn or w.R.mlp)[0]:
+    for f in tpsp(w, w.R.attn + w.R.mlp)[0]:
         o = w.g.op_by_name(f.op)
         if o.kind == "einsum" and w.R.hidden in o.contract_axes and set(o.inputs) & set(case.params):
             cols = [a for a in o.iter_axes if a not in o.contract_axes and a != w.R.seq
                     and not w.g.axes[a].has("inner")]
             f = Family(f.op, over(w.mesh, cols[0]) if cols else ())
         fams.append(f)
-    return Program(tuple(fams))
+    return Program(tuple(fams), fences=block_fence(w))
 
 
 def split_kv(case, mesh, choice=None):

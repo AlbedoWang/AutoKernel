@@ -30,8 +30,13 @@ temporary (layout copies, counted).  A partial piece: a dense buffer of its own.
 Iteration: fork the copy stream, every node, join, zero the own flag words, runtime/symm.KernBarrier (no device overwrites
 a buffer a peer still reads in the previous replay); the empty iteration (join + reset + barrier) is timed on its own.
 Timing: runtime/harness.time_graph (CUDA graph, 3 warm replays, trials of n back-to-back replays, slowest rank).
+Case and mesh: every plan JSON's top-level `case` and `mesh` (written by h100_anchor/plans.py and step3/d6_plans.py;
+the run scripts' --case / --mesh names): one case and mesh for all the plans of a run, the mesh equal to each Plan's;
+a plan JSON without them (written before the full-layer gate) stops the run.  The sub-layer cases C2 / C5 are frozen
+(CLAUDE.md, Hard Scope Gate): run only with --legacy-sublayer-override.
 usage: torchrun --nproc_per_node=8 -m proto.ir_study.h100_anchor.execute OUT.jsonl PLAN.json [...] [--replays N]
-       [--trials T] [--profile] [--no-check]   (unset LD_LIBRARY_PATH; AK_MACHINE=h100x8; PYTHONHASHSEED=0)"""
+       [--trials T] [--profile] [--no-check] [--legacy-sublayer-override]   (unset LD_LIBRARY_PATH; AK_MACHINE=h100x8;
+       PYTHONHASHSEED=0)"""
 from __future__ import annotations
 
 import argparse
@@ -966,6 +971,24 @@ def rel_error(x, ref):
     return float((x - ref).norm() / (ref.norm() + 1e-30))
 
 
+def target_of(paths, override):
+    """(case name, mesh) of the plan JSONs: their top-level case and mesh, one for all, through the full-layer gate"""
+    from proto.ir_study.common.cases import MESH_NAMES, full_layer_gate
+    seen = set()
+    for p in paths:
+        d = json.load(open(p))
+        if "case" not in d or "mesh" not in d:
+            raise SystemExit(f"{p}: no top-level 'case' / 'mesh' (a plan JSON written before the full-layer "
+                             f"gate); write it again with h100_anchor/plans.py or step3/d6_plans.py")
+        if d["mesh"] not in MESH_NAMES:
+            raise SystemExit(f"{p}: mesh {d['mesh']!r} is not one of {sorted(MESH_NAMES)}")
+        seen.add((d["case"], d["mesh"]))
+    if len(seen) != 1:
+        raise SystemExit(f"the plans are for several cases / meshes: {sorted(seen)}")
+    (name, mesh), = seen
+    return full_layer_gate(name, override), MESH_NAMES[mesh]
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("out")
@@ -974,12 +997,16 @@ def main():
     ap.add_argument("--trials", type=int, default=7)
     ap.add_argument("--profile", action="store_true", help="5 replays inside cudaProfilerStart / Stop (nsys), no timing")
     ap.add_argument("--no-check", action="store_true")
+    ap.add_argument("--legacy-sublayer-override", action="store_true",
+                    help="allow plans of the frozen sub-layers C2 / C5 (CLAUDE.md, Hard Scope Gate)")
     args = ap.parse_args()
+    case_name, mesh = target_of(args.plans, args.legacy_sublayer_override)
     rank, world = int(os.environ["RANK"]), int(os.environ["WORLD_SIZE"])
     torch.cuda.set_device(int(os.environ.get("LOCAL_RANK", rank)))
     from autokernel.runtime.nccl_env import configure_nccl
     configure_nccl()
     dist.init_process_group("nccl", device_id=torch.device("cuda", torch.cuda.current_device()))
+    from autokernel.mesh.ir import Mesh
     from autokernel.price.machine import load as machine
     from autokernel.runtime import harness, lib
     from autokernel.runtime.sync import Symm
@@ -987,12 +1014,18 @@ def main():
     from proto.ir_study.common.cost import Blocks
     from proto.ir_study.h100_anchor.plans import load
     torch.set_grad_enabled(False)
-    cs = case("C2", "full")
+    cs = case(case_name, "full")
     m, tab = machine("h100x8")
     blocks = Blocks(cs, m, tab)
     out_name, = cs.outputs
     t0 = time.time()
     loaded = [(p, *load(p)) for p in args.plans]
+    for p, plan, _, _ in loaded:
+        if (plan.case, tuple(tuple(d) for d in plan.mesh)) != (case_name, mesh):
+            raise SystemExit(f"{p}: its Plan is case {plan.case}, mesh {plan.mesh}; the record says {case_name}, "
+                             f"{mesh}")
+    if Mesh(mesh).world != world:
+        raise SystemExit(f"mesh {mesh} has {Mesh(mesh).world} devices; WORLD_SIZE is {world}")
     exs = [Executor(cs, plan, s1, blocks, rank, world) for _, plan, s1, _ in loaded]
     size = max(max(ex.L.size.values()) for ex in exs)
     symm = Symm()

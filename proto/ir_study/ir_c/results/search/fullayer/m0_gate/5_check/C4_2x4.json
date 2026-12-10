@@ -1,0 +1,37 @@
+{
+ "case": "C4",
+ "size": "small",
+ "mesh": "2x4",
+ "rows": [
+  {
+   "program": "head_chunked_ulysses",
+   "knobs": {},
+   "applicable": true,
+   "ok": true,
+   "max_error": 1.2022361137425873e-16,
+   "tasks": 776,
+   "violations": {},
+   "family": null
+  },
+  {
+   "program": "cm_asynctp",
+   "knobs": {},
+   "applicable": true,
+   "ok": true,
+   "max_error": 3.0055902843564684e-16,
+   "tasks": 1376,
+   "violations": {},
+   "family": null
+  },
+  {
+   "program": "column_split",
+   "knobs": {},
+   "applicable": true,
+   "ok": true,
+   "max_error": 3.5694937072889833e-16,
+   "tasks": 704,
+   "violations": {},
+   "family": "tpsp|tpsp"
+  }
+ ]
+}

@@ -1,0 +1,16 @@
+d2_price_C4: exit: 2 |                    out pickle procs d2_price.py: error: argument --mesh: expected one argument 
+d2_build_C4: exit: 2 |                    pickle baseline out limit d2_build.py: error: argument --mesh: expected one argument 
+d4_solve_C4: exit: 2 |                    pickle starts out_dir limit d4_solve.py: error: argument --mesh: expected one argument 
+b_baseline_C4: exit: 2 |                      out ref [procs] b_baseline.py: error: argument --mesh: expected one argument 
+d6_plans_C4: exit: 2 |                    out_dir baseline d_plan solves [solves ...] d6_plans.py: error: argument --mesh: expected one argument 
+d2_price_2x4: exit: 2 |                    out pickle procs d2_price.py: error: argument --mesh: expected one argument 
+d2_build_2x4: exit: 2 |                    pickle baseline out limit d2_build.py: error: argument --mesh: expected one argument 
+d4_solve_2x4: exit: 2 |                    pickle starts out_dir limit d4_solve.py: error: argument --mesh: expected one argument 
+b_baseline_2x4: exit: 2 |                      out ref [procs] b_baseline.py: error: argument --mesh: expected one argument 
+d6_plans_2x4: exit: 2 |                    out_dir baseline d_plan solves [solves ...] d6_plans.py: error: argument --mesh: expected one argument 
+execute_C2: exit: 1 | Sub-layer C2/C5 frozen; use C4/C6 full layer. 
+execute_C4: exit: 0 | ('C4', (('a', 2), ('b', 4))) 
+execute_old: exit: 1 | /home/kaijian/aksolve/ir-c-search/step3/final/d16/3_run/plans/m_d16_winner.json: no top-level 'case' / 'mesh' (a plan JSON written before the full-layer gate); write it again with h100_anchor/plans.py or step3/d6_plans.py 
+test_ir_c: exit: 0 | ...................                                                      [100%] 91 passed in 380.08s (0:06:20) 
+scratch/m0_gate_check.sh: line 27: m: command not found
+test_search: exit: 0 | ................................                                         [100%] 32 passed in 259.40s (0:04:19) 

@@ -1,7 +1,7 @@
 """Step 3 D, part 4: d3_solve.py with the CE interval rows and the slots-aware dominance (the space priced again), run
 with the expert starts and as a control without them (STARTS_JSON = none); also Spearman's rank correlation of MILP T
-with S1 over the re-ranked plans and the rows / variables / nonzeros the CE interval rows add. As D3: the full C2
-flat 8 factored space solved once (the user's settings). The priced space from the pickle (d2_price.py), FMILP in
+with S1 over the re-ranked plans and the rows / variables / nonzeros the CE interval rows add. As D3: a case's full
+factored space on a mesh solved once (the user's settings). The priced space from the pickle (d2_price.py), FMILP in
 search mode (objective min T) built as d2_build.py does; the 25 1/N expert starts of d2_build.json loaded as Gurobi
 MIP starts (NumStart, StartNumber; per start every x, the G' residents, the weight starts and the fused edges);
 MIPFocus 1, PoolSearchMode 0, PoolSolutions 200, TimeLimit LIMIT, MIPGap 0.01, Threads 8. A callback records the
@@ -13,8 +13,10 @@ the small instance) on the S1 winner, whose plan is listed per op -- when divisi
 do not fit the small instance (Illegal from translate / check_family) is recorded as t4 = {applicable: false, reason}
 (D13). Each row also carries its signature's short hash (sha1 of the signature key) and the run the attention pieces
 S1 took from the roofline (Blocks.fallback; exit 1 when any).
-usage: python -P d4_solve.py PICKLE STARTS_JSON|none OUT_DIR LIMIT [CASE]  (README section 5 environment; CASE default
-       C2; the files are CASE_8_factored.json, CASE_8_factored_gurobi.log)"""
+usage: python -P d4_solve.py PICKLE STARTS_JSON|none OUT_DIR LIMIT --case CASE --mesh {8,2x4,4x2}
+       [--legacy-sublayer-override]  (README section 5 environment; C2 / C5 frozen without the override, CLAUDE.md; the
+       files are CASE_MESH_factored.json, CASE_MESH_factored_gurobi.log, MESH the --mesh name)"""
+import argparse
 import hashlib
 import json
 import os
@@ -27,7 +29,7 @@ from gurobipy import GRB
 
 from autokernel.mesh.ir import Illegal, Mesh
 from autokernel.price.machine import load
-from proto.ir_study.common.cases import MESHES, case
+from proto.ir_study.common.cases import add_target_args, case, mesh_name, target
 from proto.ir_study.common.check import check
 from proto.ir_study.common.cost import price
 from proto.ir_study.common.signature import signature
@@ -37,13 +39,16 @@ from proto.ir_study.ir_c.lower import lower
 from proto.ir_study.ir_c.milp import US, assemble
 from proto.ir_study.ir_c.search import catalog_sigs, label, program_json, translate
 
-MESH = MESHES[0]
+MESH = None                             # set by main (--mesh); merge_starts reads it
 TOP = 20
 
 
-def main(path, starts_path, out_dir, limit, case_name="C2"):
+def main(path, starts_path, out_dir, limit, case_name, mesh):
+    global MESH
+    MESH = mesh
     os.makedirs(out_dir, exist_ok=True)
     cs = case(case_name, "full")
+    print(f"case {case_name} ({len(cs.ops)} ops), mesh {mesh_name(MESH)}", flush=True)
     m, tab = load("h100x8")
     t0 = time.time()
     fs = FSpace.load(path, cs, m, tab)
@@ -70,7 +75,7 @@ def main(path, starts_path, out_dir, limit, case_name="C2"):
         fused = {tuple(e) for e in st["f"]}
         for e, v in mi.f.items():
             v.Start = float(e in fused)
-    log = os.path.join(out_dir, f"{case_name}_8_factored_gurobi.log")
+    log = os.path.join(out_dir, f"{case_name}_{mesh_name(MESH)}_factored_gurobi.log")
     M.Params.LogFile = log
     M.Params.MIPFocus = 1
     M.Params.PoolSearchMode = 0
@@ -166,7 +171,8 @@ def main(path, starts_path, out_dir, limit, case_name="C2"):
                signatures=len(best), post_seconds=t_post,
                peak_rss_gib=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2**20, rows_=rows,
                roofline_pieces=sum(fs.blocks.fallback.values()), t4=t4)
-    json.dump(res, open(os.path.join(out_dir, f"{case_name}_8_factored.json"), "w"), indent=1, default=str)
+    json.dump(res, open(os.path.join(out_dir, f"{case_name}_{mesh_name(MESH)}_factored.json"), "w"), indent=1,
+              default=str)
     print(f"pool {M.SolCount} -> {len(assignments)} op-option assignments -> {len(best)} signatures; post {t_post:.0f} "
           f"s; peak RSS {res['peak_rss_gib']:.2f} GiB; T4 {_t4(t4)}; Spearman(MILP T, S1) over "
           f"the {len(priced)} re-ranked plans = {rho}")
@@ -245,4 +251,11 @@ def _t4(t4):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2], sys.argv[3], float(sys.argv[4]), *sys.argv[5:6])
+    ap = argparse.ArgumentParser()
+    ap.add_argument("pickle")
+    ap.add_argument("starts", help="d2_build.py's JSON, or none")
+    ap.add_argument("out_dir")
+    ap.add_argument("limit", type=float)
+    add_target_args(ap)
+    args = ap.parse_args()
+    main(args.pickle, args.starts, args.out_dir, args.limit, *target(args))

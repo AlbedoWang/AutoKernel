@@ -17,11 +17,12 @@ calls only, each timed standalone on the machine; no plan is timed here and noth
              with it (leaf_key's impl: the row S1's Blocks.leaf_impl reads).
              --check: no timing; the same call's numerics (check_call) on the call's own extents (sequence axes
              included: short sequences), inputs seeded per call
-  gemm       (1) the legacy leaf_tables.jsonl schema (b_layout absent) at the missing (N, K): cuBLAS bf16
-             torch.mm(A[M,K], B[K,N], out=C) timed exactly as autokernel/probes/libtables.py legacy rows (v3_gtime:
-             one CUDA graph of 50 calls, 10 when M N K >= 2^34, median of 5 replays); (2) the seven plans' einsum blocks
-             as the harness runs them (execute.Executor.compute on the block's tiles) next to the bare GEMM of the same
-             (M, N, K): what the library leaf adds around the GEMM kernel (not a table row)
+  gemm       (1) the legacy leaf_tables.jsonl schema (b_layout absent) at the shapes of a file {"shapes": [{"N", "K",
+             "M": [M values of GEMM_MS]}]}: cuBLAS bf16 torch.mm(A[M,K], B[K,N], out=C) timed exactly as
+             autokernel/probes/libtables.py legacy rows (v3_gtime: one CUDA graph of 50 calls, 10 when M N K >= 2^34,
+             median of 5 replays); a shape that raises is a row with its error, not timed; (2) the given plans' einsum
+             blocks as the harness runs them (execute.Executor.compute on the block's tiles) next to the bare GEMM of the
+             same (M, N, K): what the library leaf adds around the GEMM kernel (not a table row); none without plans
   ce2d       peer_ce_2d.jsonl: per op a copy-engine copy into this device from a peer's symmetric buffer -- contiguous:
              copy_ (cudaMemcpyAsync), as the harness's contiguous moves; else cuMemcpy2DAsync of rows of `row_bytes` at a
              pitch of 4 x row_bytes, as the harness's strided moves.  Every rank pulls 7 such copies back to back, one
@@ -31,7 +32,8 @@ calls only, each timed standalone on the machine; no plan is timed here and noth
              from one source at once (receivers 1..k, source 0), and one receiver pulling B bytes from k sources one
              after another (receiver 0, sources 1..k); k = 1..7, B = 1, 4, 16 MiB; slowest rank, barrier subtracted
 usage: torchrun --nproc_per_node=8 -m proto.ir_study.h100_anchor.calib_micro PART OUT.json [ARGS]
-       PART attention ATTN_CALLS.json | leaf NONREGIONAL_CALLS.json [--check] | gemm PLAN.json ... | ce2d | fan"""
+       PART attention ATTN_CALLS.json | leaf NONREGIONAL_CALLS.json [--check] | gemm SHAPES.json [PLAN.json ...] | ce2d |
+       fan"""
 from __future__ import annotations
 
 import json
@@ -48,7 +50,6 @@ from autokernel.probes.common import gtime
 
 ROW_BYTES = (256, 512, 1024, 2048, 4096, 16384, 65536, 262144, 1048576)
 SIZES = tuple(1 << k for k in range(12, 27))                 # 4 KiB .. 64 MiB per copy
-GEMM_NK = tuple((n, k) for n in (512, 1024, 2048, 4096) for k in (512, 1024, 2048, 4096) if (n, k) != (4096, 4096))
 GEMM_MS = (16, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384, 32768)
 
 
@@ -252,39 +253,55 @@ def leaf(path, out_path, check=False):
     return [x for lst in gather(out) for x in lst]
 
 
-def gemm(plans):
+def gemm(shapes_path, plans):
     from autokernel.probes.libtables import v3_gtime
     r, W = dist.get_rank(), dist.get_world_size()
     rows = []
-    jobs = [(n, k, mm) for n, k in GEMM_NK for mm in GEMM_MS]
+    shapes = json.load(open(shapes_path))["shapes"]
+    if any(not set(s["M"]) <= set(GEMM_MS) for s in shapes):
+        raise SystemExit(f"{shapes_path}: an M outside GEMM_MS")
+    jobs = [(s["N"], s["K"], mm) for s in shapes for mm in s["M"]]
     for j, (N, K, M) in enumerate(jobs):
         if j % W != r:
             continue
-        A = torch.randn(M, K, device="cuda").to(torch.bfloat16)
-        B = torch.randn(K, N, device="cuda").to(torch.bfloat16)
-        C = torch.empty(M, N, device="cuda", dtype=torch.bfloat16)
-        g_ms, gs = v3_gtime(lambda: torch.mm(A, B, out=C), reps=50 if M * N * K < 2 ** 34 else 10)
-        rows.append(dict(probe="gemm", lib="cublas", M=M, N=N, K=K, graph_ms=g_ms, tflops=2 * M * N * K / g_ms / 1e9,
-                         samples_ms=gs, source="h100_anchor/calib_micro.py gemm (libtables legacy method)"))
-        del A, B, C
+        row = dict(probe="gemm", lib="cublas", M=M, N=N, K=K,
+                   source="h100_anchor/calib_micro.py gemm (libtables legacy method)")
+        try:
+            A = torch.randn(M, K, device="cuda").to(torch.bfloat16)
+            B = torch.randn(K, N, device="cuda").to(torch.bfloat16)
+            C = torch.empty(M, N, device="cuda", dtype=torch.bfloat16)
+            g_ms, gs = v3_gtime(lambda: torch.mm(A, B, out=C), reps=50 if M * N * K < 2 ** 34 else 10)
+            row.update(graph_ms=g_ms, tflops=2 * M * N * K / g_ms / 1e9, samples_ms=gs)
+        except Exception as e:  # noqa: BLE001  (the shape stays unmeasured, listed with its error)
+            torch.cuda.synchronize()
+            row.update(error=f"{type(e).__name__}: {str(e)[:300]}")
+        rows.append(row)
+        A = B = C = None
+        torch.cuda.empty_cache()
     table = [x for lst in gather(rows) for x in lst]
     return dict(table=table, leaves=gemm_leaves(plans))
 
 
 def gemm_leaves(plans):
-    """each distinct einsum block of the plans on the device running it, as the harness runs it, and the bare GEMM"""
+    """each distinct einsum block of the plans on the device running it, as the harness runs it, and the bare GEMM;
+    [] without plans.  The case is the one the plans' JSON records (plans.py: top-level `case`), through the full-layer
+    gate (cases.full_layer_gate: never a frozen sub-layer)"""
+    if not plans:
+        return []
     from autokernel.price.machine import load as machine
     from autokernel.runtime.sync import Symm
     from proto.ir_study.common.builders import ivs
-    from proto.ir_study.common.cases import case, leaves
+    from proto.ir_study.common.cases import case, full_layer_gate, leaves
     from proto.ir_study.common.cost import Blocks
     from proto.ir_study.h100_anchor.execute import Executor
     from proto.ir_study.h100_anchor.plans import load
     r, W = dist.get_rank(), dist.get_world_size()
-    cs = case("C2", "full")
+    loaded = [load(p) for p in plans]
+    name, = {rec["case"] for _, _, rec in loaded}
+    cs = case(full_layer_gate(name), "full")
     m, tab = machine("h100x8")
     bl = Blocks(cs, m, tab)
-    exs = [(Executor(cs, plan, s1, bl, r, W), rec) for plan, s1, rec in (load(p) for p in plans)]
+    exs = [(Executor(cs, plan, s1, bl, r, W), rec) for plan, s1, rec in loaded]
     symm = Symm()
     size = max(max(ex.L.size.values()) for ex, _ in exs)
     arena, peers = symm.tensor((size,), torch.uint8)
@@ -407,7 +424,7 @@ def main():
     elif part == "leaf":
         res = leaf(args[0], out_path, check="--check" in args[1:])
     elif part == "gemm":
-        res = gemm(args)
+        res = gemm(args[0], args[1:])
     elif part == "ce2d":
         res = ce2d(Symm())
     elif part == "fan":
