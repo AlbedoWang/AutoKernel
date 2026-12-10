@@ -1,0 +1,32 @@
++ for e in titan ds
++ echo '== titan_env'
+== titan_env
++ /home/ubuntu/titan_env/bin/python -
+python 3.12.3
+torch 2.15.0+cu132
+triton 3.9.0
+torchtitan (no __version__)
+deepspeed MISSING / FAILED: ModuleNotFoundError No module named 'deepspeed'
+transformers 5.22.2
+torch.version.cuda 13.2 cudnn 92600 nccl (2, 30, 7)
+OK torchtitan llama3 torchtitan.models.llama3
+OK torchtitan deepseek_v3 torchtitan.models.deepseek_v3
+FAIL torchtitan llama3 parallelize torchtitan.models.llama3.infra.parallelize ModuleNotFoundError No module named 'torchtitan.models.llama3.infra'
+FAIL deepspeed DistributedAttention deepspeed.sequence.layer ModuleNotFoundError No module named 'deepspeed'
+OK torch symmetric_memory torch.distributed._symmetric_memory
++ for e in titan ds
++ echo '== ds_env'
+== ds_env
++ /home/ubuntu/ds_env/bin/python -
+python 3.12.3
+torch 2.15.0+cu132
+triton 3.9.0
+torchtitan (no __version__)
+deepspeed 0.20.2
+transformers 5.22.2
+torch.version.cuda 13.2 cudnn 92600 nccl (2, 30, 7)
+FAIL torchtitan llama3 torchtitan.models.llama3 ModuleNotFoundError No module named 'torchtitan.models'
+FAIL torchtitan deepseek_v3 torchtitan.models.deepseek_v3 ModuleNotFoundError No module named 'torchtitan.models'
+FAIL torchtitan llama3 parallelize torchtitan.models.llama3.infra.parallelize ModuleNotFoundError No module named 'torchtitan.models'
+OK deepspeed DistributedAttention deepspeed.sequence.layer
+OK torch symmetric_memory torch.distributed._symmetric_memory

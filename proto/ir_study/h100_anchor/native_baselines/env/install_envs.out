@@ -1,0 +1,33 @@
++ unset LD_LIBRARY_PATH
++ export PATH=/home/ubuntu/.local/bin:/usr/local/cuda-13.5/bin:/usr/local/cuda-13.5/include:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin
++ PATH=/home/ubuntu/.local/bin:/usr/local/cuda-13.5/bin:/usr/local/cuda-13.5/include:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin
++ L=/home/ubuntu/native_envs
++ mkdir -p /home/ubuntu/native_envs
++ cd /home/ubuntu
++ IDX=https://download.pytorch.org/whl/cu132
++ echo torch==2.15.0
++ for e in titan ds
++ '[' -x /home/ubuntu/titan_env/bin/python ']'
++ uv venv /home/ubuntu/titan_env --python /usr/bin/python3.12
+Using CPython 3.12.3 interpreter at: /usr/bin/python3.12
+Creating virtual environment at: titan_env
+Activate with: source titan_env/bin/activate
++ uv pip install --python /home/ubuntu/titan_env/bin/python torch==2.15.0 --index-url https://download.pytorch.org/whl/cu132
++ uv pip install --python /home/ubuntu/titan_env/bin/python numpy ninja packaging setuptools wheel psutil transformers==5.22.2
++ for e in titan ds
++ '[' -x /home/ubuntu/ds_env/bin/python ']'
++ uv venv /home/ubuntu/ds_env --python /usr/bin/python3.12
+Using CPython 3.12.3 interpreter at: /usr/bin/python3.12
+Creating virtual environment at: ds_env
+Activate with: source ds_env/bin/activate
++ uv pip install --python /home/ubuntu/ds_env/bin/python torch==2.15.0 --index-url https://download.pytorch.org/whl/cu132
++ uv pip install --python /home/ubuntu/ds_env/bin/python numpy ninja packaging setuptools wheel psutil transformers==5.22.2
++ '[' -d /home/ubuntu/torchtitan ']'
++ git clone -q https://github.com/pytorch/torchtitan.git /home/ubuntu/torchtitan
+++ git -C /home/ubuntu/torchtitan log -1 '--format=%H %cd'
++ echo 'TORCHTITAN_COMMIT 9b8c73318711d204146537dfa411d45ea02daea1 Thu Dec 10 14:01:57 2026 -0500'
++ uv pip install --python /home/ubuntu/titan_env/bin/python -c /home/ubuntu/native_envs/constraints.txt --index-url https://pypi.org/simple --extra-index-url https://download.pytorch.org/whl/cu132 -e /home/ubuntu/torchtitan
++ echo 'TITAN_INSTALL_EXIT 0'
++ uv pip install --python /home/ubuntu/ds_env/bin/python -c /home/ubuntu/native_envs/constraints.txt --index-url https://pypi.org/simple --extra-index-url https://download.pytorch.org/whl/cu132 deepspeed
++ echo 'DS_INSTALL_EXIT 0'
++ echo DONE
