@@ -1,0 +1,1006 @@
+{
+ "case": "C6",
+ "mesh": "8",
+ "baseline": "/home/kaijian/aksolve/ir-c-search-m0c/out/2_baseline/b_baseline_C6_8.json",
+ "top": 5,
+ "rows": [
+  {
+   "program": "tpsp|sp",
+   "knobs": {},
+   "fences": [
+    "elementwise56"
+   ],
+   "small_check": {
+    "ok": true,
+    "max_error": 7.109128883584238e-16,
+    "violations": []
+   },
+   "same_program": false,
+   "init": {
+    "makespan": 0.020925964626343673,
+    "params": [
+     [
+      "layer_input_layernorm_weight",
+      [
+       "e"
+      ]
+     ],
+     [
+      "layer_self_attn_q_a_proj_weight",
+      [
+       "q_a_proj_weight0"
+      ]
+     ],
+     [
+      "layer_self_attn_kv_a_proj_with_mqa_weights0",
+      [
+       "kv_a_layernorm_weight0"
+      ]
+     ],
+     [
+      "layer_self_attn_kv_a_proj_with_mqa_weights1",
+      [
+       "e"
+      ]
+     ],
+     [
+      "layer_self_attn_q_a_layernorm_weight",
+      [
+       "q_a_proj_weight0"
+      ]
+     ],
+     [
+      "layer_self_attn_q_b_proj_weight",
+      [
+       "q_b_proj_weight00"
+      ]
+     ],
+     [
+      "layer_self_attn_kv_a_layernorm_weight",
+      [
+       "kv_a_layernorm_weight0"
+      ]
+     ],
+     [
+      "layer_self_attn_kv_b_proj_weight",
+      [
+       "q_b_proj_weight00"
+      ]
+     ],
+     [
+      "layer_self_attn_o_proj_weight",
+      [
+       "q_b_proj_weight00"
+      ]
+     ],
+     [
+      "layer_post_attention_layernorm_weight",
+      [
+       "e"
+      ]
+     ],
+     [
+      "layer_mlp_gate_proj_weight",
+      [
+       "gate_proj_weight0"
+      ]
+     ],
+     [
+      "layer_mlp_up_proj_weight",
+      [
+       "gate_proj_weight0"
+      ]
+     ],
+     [
+      "layer_mlp_down_proj_weight",
+      [
+       "e"
+      ]
+     ]
+    ]
+   },
+   "best": {
+    "makespan": 0.020925267808061532,
+    "params": [
+     [
+      "layer_input_layernorm_weight",
+      [
+       "e"
+      ]
+     ],
+     [
+      "layer_self_attn_q_a_proj_weight",
+      [
+       "q_a_proj_weight0"
+      ]
+     ],
+     [
+      "layer_self_attn_kv_a_proj_with_mqa_weights0",
+      [
+       "e"
+      ]
+     ],
+     [
+      "layer_self_attn_kv_a_proj_with_mqa_weights1",
+      [
+       "e"
+      ]
+     ],
+     [
+      "layer_self_attn_q_a_layernorm_weight",
+      [
+       "q_a_proj_weight0"
+      ]
+     ],
+     [
+      "layer_self_attn_q_b_proj_weight",
+      [
+       "q_b_proj_weight00"
+      ]
+     ],
+     [
+      "layer_self_attn_kv_a_layernorm_weight",
+      [
+       "kv_a_layernorm_weight0"
+      ]
+     ],
+     [
+      "layer_self_attn_kv_b_proj_weight",
+      [
+       "q_b_proj_weight00"
+      ]
+     ],
+     [
+      "layer_self_attn_o_proj_weight",
+      [
+       "q_b_proj_weight00"
+      ]
+     ],
+     [
+      "layer_post_attention_layernorm_weight",
+      [
+       "e"
+      ]
+     ],
+     [
+      "layer_mlp_gate_proj_weight",
+      [
+       "gate_proj_weight0"
+      ]
+     ],
+     [
+      "layer_mlp_up_proj_weight",
+      [
+       "gate_proj_weight0"
+      ]
+     ],
+     [
+      "layer_mlp_down_proj_weight",
+      [
+       "e"
+      ]
+     ]
+    ],
+    "breakdown": {
+     "compute": 0.017298493894655785,
+     "merge": 0.0,
+     "nccl": 0.0012440606560176603,
+     "idle": 0.0023827132573880846,
+     "wait_comm": 0.0023827132573880873,
+     "wait_devices": 0.0,
+     "ce": 0.002835665688453668,
+     "fused": 0.001364004384033764,
+     "kernels": 22,
+     "launch": 1.8194880038499832e-05
+    }
+   },
+   "passes": 2,
+   "evaluations": 10,
+   "seconds": 2.507854700088501,
+   "roofline": 0,
+   "fenced_s1": 0.01893436480836163,
+   "fence_free_s1": 0.020925267808061532,
+   "strict_s1": 0.01893436480836163,
+   "strict_fence": "yes"
+  },
+  {
+   "program": "tpsp|fsdp",
+   "knobs": {},
+   "fences": [
+    "elementwise56"
+   ],
+   "small_check": {
+    "ok": true,
+    "max_error": 7.109128883584238e-16,
+    "violations": []
+   },
+   "same_program": false,
+   "init": {
+    "makespan": 0.020925964626343673,
+    "params": [
+     [
+      "layer_input_layernorm_weight",
+      [
+       "e"
+      ]
+     ],
+     [
+      "layer_self_attn_q_a_proj_weight",
+      [
+       "q_a_proj_weight0"
+      ]
+     ],
+     [
+      "layer_self_attn_kv_a_proj_with_mqa_weights0",
+      [
+       "kv_a_layernorm_weight0"
+      ]
+     ],
+     [
+      "layer_self_attn_kv_a_proj_with_mqa_weights1",
+      [
+       "e"
+      ]
+     ],
+     [
+      "layer_self_attn_q_a_layernorm_weight",
+      [
+       "q_a_proj_weight0"
+      ]
+     ],
+     [
+      "layer_self_attn_q_b_proj_weight",
+      [
+       "q_b_proj_weight00"
+      ]
+     ],
+     [
+      "layer_self_attn_kv_a_layernorm_weight",
+      [
+       "kv_a_layernorm_weight0"
+      ]
+     ],
+     [
+      "layer_self_attn_kv_b_proj_weight",
+      [
+       "q_b_proj_weight00"
+      ]
+     ],
+     [
+      "layer_self_attn_o_proj_weight",
+      [
+       "q_b_proj_weight00"
+      ]
+     ],
+     [
+      "layer_post_attention_layernorm_weight",
+      [
+       "e"
+      ]
+     ],
+     [
+      "layer_mlp_gate_proj_weight",
+      [
+       "gate_proj_weight0"
+      ]
+     ],
+     [
+      "layer_mlp_up_proj_weight",
+      [
+       "gate_proj_weight0"
+      ]
+     ],
+     [
+      "layer_mlp_down_proj_weight",
+      [
+       "e"
+      ]
+     ]
+    ]
+   },
+   "best": {
+    "makespan": 0.020925267808061532,
+    "params": [
+     [
+      "layer_input_layernorm_weight",
+      [
+       "e"
+      ]
+     ],
+     [
+      "layer_self_attn_q_a_proj_weight",
+      [
+       "q_a_proj_weight0"
+      ]
+     ],
+     [
+      "layer_self_attn_kv_a_proj_with_mqa_weights0",
+      [
+       "e"
+      ]
+     ],
+     [
+      "layer_self_attn_kv_a_proj_with_mqa_weights1",
+      [
+       "e"
+      ]
+     ],
+     [
+      "layer_self_attn_q_a_layernorm_weight",
+      [
+       "q_a_proj_weight0"
+      ]
+     ],
+     [
+      "layer_self_attn_q_b_proj_weight",
+      [
+       "q_b_proj_weight00"
+      ]
+     ],
+     [
+      "layer_self_attn_kv_a_layernorm_weight",
+      [
+       "kv_a_layernorm_weight0"
+      ]
+     ],
+     [
+      "layer_self_attn_kv_b_proj_weight",
+      [
+       "q_b_proj_weight00"
+      ]
+     ],
+     [
+      "layer_self_attn_o_proj_weight",
+      [
+       "q_b_proj_weight00"
+      ]
+     ],
+     [
+      "layer_post_attention_layernorm_weight",
+      [
+       "e"
+      ]
+     ],
+     [
+      "layer_mlp_gate_proj_weight",
+      [
+       "gate_proj_weight0"
+      ]
+     ],
+     [
+      "layer_mlp_up_proj_weight",
+      [
+       "gate_proj_weight0"
+      ]
+     ],
+     [
+      "layer_mlp_down_proj_weight",
+      [
+       "e"
+      ]
+     ]
+    ],
+    "breakdown": {
+     "compute": 0.017298493894655785,
+     "merge": 0.0,
+     "nccl": 0.0012440606560176603,
+     "idle": 0.0023827132573880846,
+     "wait_comm": 0.0023827132573880873,
+     "wait_devices": 0.0,
+     "ce": 0.002835665688453668,
+     "fused": 0.001364004384033764,
+     "kernels": 22,
+     "launch": 1.8194880038499832e-05
+    }
+   },
+   "passes": 2,
+   "evaluations": 10,
+   "seconds": 2.4864866733551025,
+   "roofline": 0,
+   "fenced_s1": 0.01893436480836163,
+   "fence_free_s1": 0.020925267808061532,
+   "strict_s1": 0.01893436480836163,
+   "strict_fence": "yes"
+  },
+  {
+   "program": "ulysses|sp",
+   "knobs": {},
+   "fences": [
+    "elementwise56"
+   ],
+   "small_check": {
+    "ok": true,
+    "max_error": 0.0,
+    "violations": []
+   },
+   "same_program": false,
+   "init": {
+    "makespan": 0.020664861400763068,
+    "params": [
+     [
+      "layer_input_layernorm_weight",
+      [
+       "e"
+      ]
+     ],
+     [
+      "layer_self_attn_q_a_proj_weight",
+      [
+       "q_a_proj_weight0"
+      ]
+     ],
+     [
+      "layer_self_attn_kv_a_proj_with_mqa_weights0",
+      [
+       "kv_a_layernorm_weight0"
+      ]
+     ],
+     [
+      "layer_self_attn_kv_a_proj_with_mqa_weights1",
+      [
+       "e"
+      ]
+     ],
+     [
+      "layer_self_attn_q_a_layernorm_weight",
+      [
+       "q_a_proj_weight0"
+      ]
+     ],
+     [
+      "layer_self_attn_q_b_proj_weight",
+      [
+       "q_b_proj_weight00"
+      ]
+     ],
+     [
+      "layer_self_attn_kv_a_layernorm_weight",
+      [
+       "kv_a_layernorm_weight0"
+      ]
+     ],
+     [
+      "layer_self_attn_kv_b_proj_weight",
+      [
+       "q_b_proj_weight00"
+      ]
+     ],
+     [
+      "layer_self_attn_o_proj_weight",
+      [
+       "e"
+      ]
+     ],
+     [
+      "layer_post_attention_layernorm_weight",
+      [
+       "e"
+      ]
+     ],
+     [
+      "layer_mlp_gate_proj_weight",
+      [
+       "gate_proj_weight0"
+      ]
+     ],
+     [
+      "layer_mlp_up_proj_weight",
+      [
+       "gate_proj_weight0"
+      ]
+     ],
+     [
+      "layer_mlp_down_proj_weight",
+      [
+       "e"
+      ]
+     ]
+    ]
+   },
+   "best": {
+    "makespan": 0.020664164582480927,
+    "params": [
+     [
+      "layer_input_layernorm_weight",
+      [
+       "e"
+      ]
+     ],
+     [
+      "layer_self_attn_q_a_proj_weight",
+      [
+       "q_a_proj_weight0"
+      ]
+     ],
+     [
+      "layer_self_attn_kv_a_proj_with_mqa_weights0",
+      [
+       "e"
+      ]
+     ],
+     [
+      "layer_self_attn_kv_a_proj_with_mqa_weights1",
+      [
+       "e"
+      ]
+     ],
+     [
+      "layer_self_attn_q_a_layernorm_weight",
+      [
+       "q_a_proj_weight0"
+      ]
+     ],
+     [
+      "layer_self_attn_q_b_proj_weight",
+      [
+       "q_b_proj_weight00"
+      ]
+     ],
+     [
+      "layer_self_attn_kv_a_layernorm_weight",
+      [
+       "kv_a_layernorm_weight0"
+      ]
+     ],
+     [
+      "layer_self_attn_kv_b_proj_weight",
+      [
+       "q_b_proj_weight00"
+      ]
+     ],
+     [
+      "layer_self_attn_o_proj_weight",
+      [
+       "e"
+      ]
+     ],
+     [
+      "layer_post_attention_layernorm_weight",
+      [
+       "e"
+      ]
+     ],
+     [
+      "layer_mlp_gate_proj_weight",
+      [
+       "gate_proj_weight0"
+      ]
+     ],
+     [
+      "layer_mlp_up_proj_weight",
+      [
+       "gate_proj_weight0"
+      ]
+     ],
+     [
+      "layer_mlp_down_proj_weight",
+      [
+       "e"
+      ]
+     ]
+    ],
+    "breakdown": {
+     "compute": 0.01722085295247038,
+     "merge": 0.0,
+     "nccl": 0.0,
+     "idle": 0.003443311630010548,
+     "wait_comm": 0.003443311630010551,
+     "wait_devices": 0.0,
+     "ce": 0.005032424588327392,
+     "fused": 0.0013651732830130138,
+     "kernels": 19,
+     "launch": 1.5713760033249854e-05
+    }
+   },
+   "passes": 2,
+   "evaluations": 10,
+   "seconds": 1.6891157627105713,
+   "roofline": 0,
+   "fenced_s1": 0.01921229084261386,
+   "fence_free_s1": 0.020664164582480927,
+   "strict_s1": 0.01921229084261386,
+   "strict_fence": "yes"
+  },
+  {
+   "program": "ulysses|fsdp",
+   "knobs": {},
+   "fences": [
+    "elementwise56"
+   ],
+   "small_check": {
+    "ok": true,
+    "max_error": 0.0,
+    "violations": []
+   },
+   "same_program": false,
+   "init": {
+    "makespan": 0.020664861400763068,
+    "params": [
+     [
+      "layer_input_layernorm_weight",
+      [
+       "e"
+      ]
+     ],
+     [
+      "layer_self_attn_q_a_proj_weight",
+      [
+       "q_a_proj_weight0"
+      ]
+     ],
+     [
+      "layer_self_attn_kv_a_proj_with_mqa_weights0",
+      [
+       "kv_a_layernorm_weight0"
+      ]
+     ],
+     [
+      "layer_self_attn_kv_a_proj_with_mqa_weights1",
+      [
+       "e"
+      ]
+     ],
+     [
+      "layer_self_attn_q_a_layernorm_weight",
+      [
+       "q_a_proj_weight0"
+      ]
+     ],
+     [
+      "layer_self_attn_q_b_proj_weight",
+      [
+       "q_b_proj_weight00"
+      ]
+     ],
+     [
+      "layer_self_attn_kv_a_layernorm_weight",
+      [
+       "kv_a_layernorm_weight0"
+      ]
+     ],
+     [
+      "layer_self_attn_kv_b_proj_weight",
+      [
+       "q_b_proj_weight00"
+      ]
+     ],
+     [
+      "layer_self_attn_o_proj_weight",
+      [
+       "e"
+      ]
+     ],
+     [
+      "layer_post_attention_layernorm_weight",
+      [
+       "e"
+      ]
+     ],
+     [
+      "layer_mlp_gate_proj_weight",
+      [
+       "gate_proj_weight0"
+      ]
+     ],
+     [
+      "layer_mlp_up_proj_weight",
+      [
+       "gate_proj_weight0"
+      ]
+     ],
+     [
+      "layer_mlp_down_proj_weight",
+      [
+       "e"
+      ]
+     ]
+    ]
+   },
+   "best": {
+    "makespan": 0.020664164582480927,
+    "params": [
+     [
+      "layer_input_layernorm_weight",
+      [
+       "e"
+      ]
+     ],
+     [
+      "layer_self_attn_q_a_proj_weight",
+      [
+       "q_a_proj_weight0"
+      ]
+     ],
+     [
+      "layer_self_attn_kv_a_proj_with_mqa_weights0",
+      [
+       "e"
+      ]
+     ],
+     [
+      "layer_self_attn_kv_a_proj_with_mqa_weights1",
+      [
+       "e"
+      ]
+     ],
+     [
+      "layer_self_attn_q_a_layernorm_weight",
+      [
+       "q_a_proj_weight0"
+      ]
+     ],
+     [
+      "layer_self_attn_q_b_proj_weight",
+      [
+       "q_b_proj_weight00"
+      ]
+     ],
+     [
+      "layer_self_attn_kv_a_layernorm_weight",
+      [
+       "kv_a_layernorm_weight0"
+      ]
+     ],
+     [
+      "layer_self_attn_kv_b_proj_weight",
+      [
+       "q_b_proj_weight00"
+      ]
+     ],
+     [
+      "layer_self_attn_o_proj_weight",
+      [
+       "e"
+      ]
+     ],
+     [
+      "layer_post_attention_layernorm_weight",
+      [
+       "e"
+      ]
+     ],
+     [
+      "layer_mlp_gate_proj_weight",
+      [
+       "gate_proj_weight0"
+      ]
+     ],
+     [
+      "layer_mlp_up_proj_weight",
+      [
+       "gate_proj_weight0"
+      ]
+     ],
+     [
+      "layer_mlp_down_proj_weight",
+      [
+       "e"
+      ]
+     ]
+    ],
+    "breakdown": {
+     "compute": 0.01722085295247038,
+     "merge": 0.0,
+     "nccl": 0.0,
+     "idle": 0.003443311630010548,
+     "wait_comm": 0.003443311630010551,
+     "wait_devices": 0.0,
+     "ce": 0.005032424588327392,
+     "fused": 0.0013651732830130138,
+     "kernels": 19,
+     "launch": 1.5713760033249854e-05
+    }
+   },
+   "passes": 2,
+   "evaluations": 10,
+   "seconds": 1.6268165111541748,
+   "roofline": 0,
+   "fenced_s1": 0.01921229084261386,
+   "fence_free_s1": 0.020664164582480927,
+   "strict_s1": 0.01921229084261386,
+   "strict_fence": "yes"
+  },
+  {
+   "program": "tpsp|asynctp",
+   "knobs": {
+    "chunks": 4
+   },
+   "fences": [
+    "elementwise56"
+   ],
+   "small_check": {
+    "ok": true,
+    "max_error": 7.313783702267209e-16,
+    "violations": []
+   },
+   "same_program": false,
+   "init": {
+    "makespan": 0.019694916435968855,
+    "params": [
+     [
+      "layer_input_layernorm_weight",
+      [
+       "e"
+      ]
+     ],
+     [
+      "layer_self_attn_q_a_proj_weight",
+      [
+       "q_a_proj_weight0"
+      ]
+     ],
+     [
+      "layer_self_attn_kv_a_proj_with_mqa_weights0",
+      [
+       "kv_a_layernorm_weight0"
+      ]
+     ],
+     [
+      "layer_self_attn_kv_a_proj_with_mqa_weights1",
+      [
+       "e"
+      ]
+     ],
+     [
+      "layer_self_attn_q_a_layernorm_weight",
+      [
+       "q_a_proj_weight0"
+      ]
+     ],
+     [
+      "layer_self_attn_q_b_proj_weight",
+      [
+       "q_b_proj_weight00"
+      ]
+     ],
+     [
+      "layer_self_attn_kv_a_layernorm_weight",
+      [
+       "kv_a_layernorm_weight0"
+      ]
+     ],
+     [
+      "layer_self_attn_kv_b_proj_weight",
+      [
+       "q_b_proj_weight00"
+      ]
+     ],
+     [
+      "layer_self_attn_o_proj_weight",
+      [
+       "q_b_proj_weight00"
+      ]
+     ],
+     [
+      "layer_post_attention_layernorm_weight",
+      [
+       "e"
+      ]
+     ],
+     [
+      "layer_mlp_gate_proj_weight",
+      [
+       "gate_proj_weight0"
+      ]
+     ],
+     [
+      "layer_mlp_up_proj_weight",
+      [
+       "gate_proj_weight0"
+      ]
+     ],
+     [
+      "layer_mlp_down_proj_weight",
+      [
+       "gate_proj_weight0"
+      ]
+     ]
+    ]
+   },
+   "best": {
+    "makespan": 0.019694219617686713,
+    "params": [
+     [
+      "layer_input_layernorm_weight",
+      [
+       "e"
+      ]
+     ],
+     [
+      "layer_self_attn_q_a_proj_weight",
+      [
+       "q_a_proj_weight0"
+      ]
+     ],
+     [
+      "layer_self_attn_kv_a_proj_with_mqa_weights0",
+      [
+       "e"
+      ]
+     ],
+     [
+      "layer_self_attn_kv_a_proj_with_mqa_weights1",
+      [
+       "e"
+      ]
+     ],
+     [
+      "layer_self_attn_q_a_layernorm_weight",
+      [
+       "q_a_proj_weight0"
+      ]
+     ],
+     [
+      "layer_self_attn_q_b_proj_weight",
+      [
+       "q_b_proj_weight00"
+      ]
+     ],
+     [
+      "layer_self_attn_kv_a_layernorm_weight",
+      [
+       "kv_a_layernorm_weight0"
+      ]
+     ],
+     [
+      "layer_self_attn_kv_b_proj_weight",
+      [
+       "q_b_proj_weight00"
+      ]
+     ],
+     [
+      "layer_self_attn_o_proj_weight",
+      [
+       "q_b_proj_weight00"
+      ]
+     ],
+     [
+      "layer_post_attention_layernorm_weight",
+      [
+       "e"
+      ]
+     ],
+     [
+      "layer_mlp_gate_proj_weight",
+      [
+       "gate_proj_weight0"
+      ]
+     ],
+     [
+      "layer_mlp_up_proj_weight",
+      [
+       "gate_proj_weight0"
+      ]
+     ],
+     [
+      "layer_mlp_down_proj_weight",
+      [
+       "gate_proj_weight0"
+      ]
+     ]
+    ],
+    "breakdown": {
+     "compute": 0.016970705064852317,
+     "merge": 0.0007656063227479973,
+     "nccl": 0.0012440606560176603,
+     "idle": 0.0007138475740687406,
+     "wait_comm": 0.0007138475740687461,
+     "wait_devices": 0.0,
+     "ce": 0.0034193956671581243,
+     "fused": 0.001364004384033764,
+     "kernels": 35,
+     "launch": 2.8946400061249733e-05
+    }
+   },
+   "passes": 2,
+   "evaluations": 10,
+   "seconds": 5.9998533725738525,
+   "roofline": 0,
+   "fenced_s1": 0.019694219617686713,
+   "fence_free_s1": 0.019694219617686713,
+   "strict_s1": 0.019694219617686713,
+   "strict_fence": "yes"
+  }
+ ],
+ "roofline_pieces": 0
+}

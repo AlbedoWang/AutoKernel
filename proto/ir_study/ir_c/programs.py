@@ -157,11 +157,12 @@ def dp_attention(w, ops):
 
 
 TP_BLOCKS = dict(tpsp=tpsp, asynctp=asynctp, domino=domino, tp=tp_block, dpattn=dp_attention)
+CHUNKED = ("asynctp", "domino")
 
 
 def block_program(w, ops, name, knobs):
-    if name in TP_BLOCKS:
-        return TP_BLOCKS[name](w, ops, **{k: v for k, v in knobs.items() if k == "chunks"})
+    if name in TP_BLOCKS:                       # chunks: only the chunked blocks (catalog's other parts ignore it)
+        return TP_BLOCKS[name](w, ops, **{k: v for k, v in knobs.items() if k == "chunks" and name in CHUNKED})
     if name in ("sp", "fsdp", "dp"):
         return sp_block(w, ops, fsdp=name == "fsdp")
     fsdp, _, kind = name.rpartition("+")

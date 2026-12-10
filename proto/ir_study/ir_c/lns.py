@@ -12,7 +12,12 @@ S1Pool(case_name, mesh, processes=16).evaluate(programs, params) -> [Result], on
             naming of step3/d4_solve.py:144) and the blame data below
   memo      by `canonical` (the program as lower.py reads it: families by op, params by weight, choice by class, fences
             and each family's routes as sets); a program met before is not priced again (Result.cached)
-  dedupe    S1Pool.best: signature hash -> (lowest-S1 Result, its canonical program); S1Pool.distinct() sorted by S1
+  dedupe    S1Pool.best: signature hash -> (lowest-S1 Result, its memo key); S1Pool.distinct() sorted by S1
+S1Pool.evaluate_macro(cg, macro_programs, params) -> [Result]: Stage 2's call on macro programs (coarsen.py): each one
+  unpacked here (coarsen.unpack), then in a worker fused by milp.fuse over the unpacked program's own options and params
+  (the call step3/b_baseline.py makes on an expert), its params replaced by the given weight starts, then as evaluate
+  (a fuse raising Illegal or ValueError: illegal; Result.seconds adds fuse); memoized by ("fused", the canonical
+  unpacked program, the starts by weight)
 
 blame(cs, prog, plan, rep): the idle time on the critical device d* split exactly as common/cost.py _Run.report does
 (cost.py:768-786): per launch on d*'s compute stream in Node.order, the gap (previous launch's finish, launch start]
@@ -46,7 +51,9 @@ from proto.ir_study.common.cases import case
 from proto.ir_study.common.cost import Blocks, price
 from proto.ir_study.common.plan import Compute
 from proto.ir_study.common.signature import signature
+from proto.ir_study.ir_c.coarsen import unpack
 from proto.ir_study.ir_c.lower import computed, lower
+from proto.ir_study.ir_c.milp import fuse
 
 PROCESSES = 16
 TRANSFER = ("ce", "nccl")
@@ -60,7 +67,7 @@ class Result:
     breakdown: dict | None      # Report.breakdown (seconds)
     blame: dict | None          # blame()
     illegal: str | None         # the error of an illegal program
-    seconds: dict               # worker wall seconds: lower, price, signature, blame
+    seconds: dict               # worker wall seconds: lower, price, signature, blame (evaluate_macro: fuse)
     cached: bool = False        # answered from the memo
 
 
@@ -103,31 +110,55 @@ def _evaluate(prog):
                   dict(lower=t1 - t0, price=t2 - t1, signature=t3 - t2, blame=t4 - t3))
 
 
+def _evaluate_fused(job):
+    prog, params = job
+    e = _ENV
+    t0 = time.perf_counter()
+    try:
+        fused, _ = fuse(e["cs"], e["mesh"], prog, e["m"], e["tab"], e["blocks"])
+    except (Illegal, ValueError) as ex:
+        return Result(None, math.inf, None, None, f"{type(ex).__name__}: {ex}"[:300],
+                      dict(failed=time.perf_counter() - t0))
+    t1 = time.perf_counter()
+    r = _evaluate(replace(fused, params=params))
+    return replace(r, seconds=dict(fuse=t1 - t0, **r.seconds))
+
+
 class S1Pool:
     def __init__(self, case_name, mesh, processes=PROCESSES):
         self.pool = Pool(processes, initializer=_init, initargs=(case_name, tuple(tuple(d) for d in mesh)))
-        self.memo = {}              # canonical program -> Result
-        self.best = {}              # signature hash -> (Result, canonical program): the lowest S1
+        self.memo = {}              # memo key -> Result
+        self.best = {}              # signature hash -> (Result, memo key): the lowest S1
 
     def evaluate(self, programs, params):
         progs = [replace(p, params=tuple(w)) for p, w in zip(programs, params, strict=True)]
-        keys = [canonical(p) for p in progs]
+        return self._map(_evaluate, [(canonical(p), p) for p in progs])
+
+    def evaluate_macro(self, cg, macro_programs, params):
+        jobs = []
+        for mp, w in zip(macro_programs, params, strict=True):
+            prog = unpack(cg, mp)
+            jobs.append((("fused", canonical(prog), tuple(sorted(w, key=lambda p: p[0]))), (prog, tuple(w))))
+        return self._map(_evaluate_fused, jobs)
+
+    def _map(self, fn, jobs):
+        """[(memo key, job)] -> [Result]: the jobs not in the memo run once each on the workers"""
         todo = {}
-        for k, p in zip(keys, progs):
+        for k, job in jobs:
             if k not in self.memo and k not in todo:
-                todo[k] = p
-        for k, r in zip(todo, self.pool.map(_evaluate, list(todo.values()), chunksize=1)):
+                todo[k] = job
+        for k, r in zip(todo, self.pool.map(fn, list(todo.values()), chunksize=1)):
             self.memo[k] = r
             if r.signature is not None and (r.signature not in self.best or r.s1_ms < self.best[r.signature][0].s1_ms):
                 self.best[r.signature] = (r, k)
         out, fresh = [], set(todo)
-        for k in keys:
+        for k, _ in jobs:
             out.append(self.memo[k] if k in fresh else replace(self.memo[k], cached=True))
             fresh.discard(k)
         return out
 
     def distinct(self):
-        """[(Result, canonical program)] the lowest-S1 program of every signature, by S1"""
+        """[(Result, memo key)] the lowest-S1 program of every signature, by S1"""
         return sorted(self.best.values(), key=lambda rk: rk[0].s1_ms)
 
     def close(self):

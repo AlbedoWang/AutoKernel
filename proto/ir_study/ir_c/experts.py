@@ -2,7 +2,8 @@
 meshes at full size, lowered and priced by common/cost.py on h100x8 (model values):
   the catalog families (catalog.families, USP per head dim) with every knob value the catalog generators take: zigzag
   for the agkv / aglatent / ring / passq attentions (catalog.py:298-325), chunks 2 (default) and 4 for asynctp /
-  domino (catalog.py:418, :453; test_catalog KNOBS); the carried ring is left out (carry is off);
+  domino (catalog.py:418, :453; test_catalog KNOBS); the carried ring is left out (carry is off).  A composition
+  "a|m" (a full layer) and domino-layer take the knobs of each of their parts (`knob_sets`);
   the Mercury hybrid, and on a case with an absorbed attention its absorbed form;
   the absorbed families the e-graph tests place their precomputed weight products for (test_egraph_v2
   test_derived_residents: tpsp[absorb], agkv[absorb] with programs.precomputed, started where read / heads-sharded);
@@ -46,13 +47,27 @@ OUTSIDE = (P.heads_x_agkv, P.tp_x_sp, P.head_chunked_ulysses, P.cm_asynctp, P.ri
 PRECOMPUTED = ("tpsp" + C.ABSORB, "agkv" + C.ABSORB)
 
 
+def knob_sets(name):
+    """the knob sets of catalog family `name` beyond its catalog variants: the parts of a composition "a|m" (each
+    part's kind after "fsdp+"; domino-layer: domino over the whole layer) -- chunks 2 and 4 when a part is asynctp /
+    domino, each crossed with zigzag when a part is a ZIGZAG attention; one set for both parts, as catalog.generate and
+    programs.program hand both parts the same knobs (a chunks value is the same in both)"""
+    kinds = [p.rpartition("+")[2] for p in name.replace(C.ABSORB, "").split("|")]
+    kinds = ["domino" if k == "domino-layer" else k for k in kinds]
+    out = [{}]
+    chunks = sorted({c for k in kinds if k in CHUNKS for c in CHUNKS[k]})
+    if chunks:
+        out = [dict(chunks=c) for c in chunks]
+    if any(k in ZIGZAG for k in kinds):
+        out += [dict(kn, zigzag=True) for kn in out]
+    return out
+
+
 def programs(cs, mesh):
     """[(label, knobs, make)] of every evaluation program on case cs and mesh"""
     out = []
     for name, variants in C.families(cs, mesh).items():
-        kind = name.replace(C.ABSORB, "").rpartition("+")[2]
-        knobs = [dict(v, chunks=c) for v in variants for c in CHUNKS[kind]] if kind in CHUNKS else list(variants)
-        knobs += [dict(v, zigzag=True) for v in variants] if kind in ZIGZAG else []
+        knobs = [dict(v, **kn) for kn in knob_sets(name) for v in variants]
         out += [(name, kn, lambda name=name, kn=kn: P.program(cs, mesh, name, **kn)) for kn in knobs]
     out.append((C.MERCURY_HYBRID, {}, lambda: P.program(cs, mesh, C.MERCURY_HYBRID)))
     if C.absorbed(cs):

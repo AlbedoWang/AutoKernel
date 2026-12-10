@@ -1,0 +1,17 @@
+date: 2026-12-10T05:48:09Z
+git rev-parse HEAD: b7dd03ff4951812fd22fed4de2f05dbdcbf1932e
+branch: prototype/ir-c-search
+git status --short:
+ M proto/ir_study/ir_c/experts.py
+ M proto/ir_study/ir_c/lns.py
+ M proto/ir_study/ir_c/programs.py
+ M proto/ir_study/ir_c/results/search/fullayer/m3_prep/m3_measure.py
+?? proto/ir_study/ir_c/results/search/fullayer/m0c/
+?? proto/ir_study/ir_c/results/search/fullayer/m2/
+?? proto/ir_study/ir_c/spatial_milp.py
+git diff --stat HEAD (tracked files):
+ proto/ir_study/ir_c/experts.py                     | 23 ++++++++--
+ proto/ir_study/ir_c/lns.py                         | 51 +++++++++++++++++-----
+ proto/ir_study/ir_c/programs.py                    |  5 ++-
+ .../results/search/fullayer/m3_prep/m3_measure.py  |  5 ++-
+ 4 files changed, 67 insertions(+), 17 deletions(-)

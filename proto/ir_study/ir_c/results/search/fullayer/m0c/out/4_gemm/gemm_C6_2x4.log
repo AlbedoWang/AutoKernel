@@ -1,0 +1,1230 @@
+date: 2026-12-10T05:40:58+00:00
+host: yuke-team
+dir: /home/kaijian/aksolve/ir-c-search-m0c/source
+python: Python 3.11.14
+nproc: 192; load: 30.31 19.12 11.68
+--- version (local worktree, recorded before the sync):
+date: 2026-12-10T05:39:01Z
+git rev-parse HEAD: b7dd03ff4951812fd22fed4de2f05dbdcbf1932e
+branch: prototype/ir-c-search
+git status --short:
+ M proto/ir_study/ir_c/experts.py
+ M proto/ir_study/ir_c/programs.py
+?? proto/ir_study/ir_c/results/search/fullayer/m0c/
+?? proto/ir_study/ir_c/results/search/fullayer/m2/
+?? proto/ir_study/ir_c/spatial_milp.py
+git diff --stat HEAD (tracked files):
+ proto/ir_study/ir_c/experts.py  | 23 +++++++++++++++++++----
+ proto/ir_study/ir_c/programs.py |  5 +++--
+ 2 files changed, 22 insertions(+), 6 deletions(-)
+--- sha256:
+f00600b6331701decbd719b192f32c81cb867cfe38e380db24bbde4429346a25  proto/ir_study/ir_c/results/search/fullayer/m0c/experts_head.py
+87629ec35a848eba6c06bbeb4a59365b43b4c65bcdf6c0cb324b71adce87f422  proto/ir_study/ir_c/results/search/fullayer/m0c/m0c_variants.py
+704de98638d4d6a4ae6f1dc7e0f6edbfbbb67830baac9e402b73bc4f9325b831  proto/ir_study/ir_c/coarsen.py
+02cd260eb20e4210c828f87c02439131326373453403b615c4e481655e260d06  proto/ir_study/ir_c/count.py
+d8b63b7df50028f793e3fb2b63e4a5d226213c2d790708ca759f04f982132648  proto/ir_study/ir_c/experts.py
+b5fd761171d1727d2c4a5677693958ffe40181ad05b3823965c46c9c54373dbd  proto/ir_study/ir_c/factored.py
+2a7150090364900d79f57d1c019b730d2c37070c2058109f3d378cc4c40cc92f  proto/ir_study/ir_c/ir.py
+cfd0f55a9b89561bf8a92f5af4dc56fae16db275526f7a53b472a6fd5cab5ffc  proto/ir_study/ir_c/lns.py
+8c61168455392ca56a24f728b90d329bbb69e29c6d9a6dd66423b3cf7fb60954  proto/ir_study/ir_c/lower.py
+e09fe848af8aaa8c5ab026739b35677edc682a9164d3f93b794cfd25b07af79a  proto/ir_study/ir_c/milp.py
+cb5032eebb8056e124e7f2e42ffeae9addddbbdc53d38d0adf87deecd0e3972c  proto/ir_study/ir_c/price.py
+dfeb4234c7f322971fdd4947c25a703c0cb12b8b8200bd8f2020f8c6a53c32a4  proto/ir_study/ir_c/programs.py
+42a28e4bc826af2de54ec7486d64d1aba712b176c6a31122fd56c91e1138bc24  proto/ir_study/ir_c/search.py
+8d4beb1fb93f32688c85cfdd71309e4b682c97313e75817ececd2e295f06e30d  proto/ir_study/ir_c/space.py
+b0ab7ab466077c37775483ab7f068c9dd24cddc70d15d383ac8831c09538104b  proto/ir_study/ir_c/spatial_milp.py
+b8cfb3cd16d5a73bb2b2085ebb106fa6857fdeebd45348459c63750118b2d4a1  proto/ir_study/ir_c/spatial.py
+5f595cbbc2620a89bf8d1ebae7a6c8febdb8a9f9922a197331f55d03d1c2ac2d  proto/ir_study/ir_c/test_egraph_v2.py
+7ead5f0fcb865ea35504ba6694d3c879680f9aebc56c955bf184869b3acc834b  proto/ir_study/ir_c/test_ir_c.py
+4f9665d712ae7d79f8d7d77d16044a68a8e5755e02fa3cddd3c3876e17a28c1d  proto/ir_study/ir_c/test_search.py
+c078379c2b8b1c7a5a2e7a6836b2621014189c1407cf09102cb695a77dce5636  proto/ir_study/ir_c/test_twostage.py
+c8472d7c349ec3943b431a220d42fdc2a9fa5d8bb4f0300fe6451d06aac82a77  proto/ir_study/ir_c/weights.py
+39950e123941f25f5da2415b585b9d25628f9204397df89d9e06731fcdef4e73  proto/ir_study/ir_c/results/search/step3/b_baseline.py
+19c8bc556cf1a46d83b1061e54d961bee7450c1a8b89cc4161f1a28ad9588d83  proto/ir_study/ir_c/results/search/fullayer/m0b_fence.py
+14f25532021569bc9c42c701aed5aad4b9273675418feaf1257f7d27720b2348  proto/ir_study/ir_c/results/search/fullayer/m0b_summary.py
+e05872c90666d98a0b4f4cf4311912b90b83019b84d133654840efa10deb8856  proto/ir_study/ir_c/results/search/fullayer/m0_gemm.py
+bdd1429178a220c29444f720462c58077fa856847e4e09f51b8434eed1266221  proto/ir_study/common/cost.py
+02e19db54eb119e231922aa826a0bf41a865a1a4bd7844e08211d7d71bb32d78  proto/ir_study/common/cases.py
+128bf0349a040088a57df6f0247ad3eaa3d60aec3180fd3b9c48f49b9b4ff70f  proto/ir_study/common/catalog.py
+990a78c073ec41173e71b98682d884841c5ecc2d6a94050954de4fcf666badca  proto/ir_study/common/check.py
+67a24bab81551f8375bc625a26e1de63f7c7c2b0804e52e79c84997ac6a03653  proto/ir_study/common/signature.py
+93d5c249da393f955d94dd447e24af4041cd088dc4f2a6583d06d708bf491328  proto/ir_study/common/plan.py
+33835ac4f26bc55de0bf9b14e705262c75f248c037530b9e5ab41c2076d2e8e3  autokernel/data/tables/h100/attention_decode.jsonl
+62fe7425d3a6d276c4c099c1c1812b49f26b682b7f897a4f5eb96d1f1b89d767  autokernel/data/tables/h100/copy.jsonl
+bde45539c96971fe021b62faa4c9ebd5a1bbfc2134ac7af38ba8925527ffd6d7  autokernel/data/tables/h100/leaf_measured.jsonl
+5dff2cc444d81d93a0c077fcb1dbb7662b4f686c80584ff8b17f6e0dfb29e95a  autokernel/data/tables/h100/leaf_tables.jsonl
+15922def18fb61e8218edfffaabeaedb60540d1499c8f9b78aa371dddf99f8d1  autokernel/data/tables/h100/peer_ce_2d.jsonl
+7e2aa042dcf8d72bb8a8aec6390d3a641b3a46bfddc93697a1698791b90596bd  autokernel/data/machines/h100x8.json
+env: PYTHONPATH=$PWD:$HOME/aksolve/pylib_dit:$HOME/aksolve/pylib_titan:$HOME/aksolve/pylib_tf PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 AK_MACHINE=h100x8 OMP_NUM_THREADS=1 CUDA_VISIBLE_DEVICES=
+command: timeout 3600 /home/kaijian/ak_solve_env/bin/python -P proto/ir_study/ir_c/results/search/fullayer/m0_gemm.py /home/kaijian/aksolve/ir-c-search-m0c/out/2_baseline/b_baseline_C6_2x4.json /home/kaijian/aksolve/ir-c-search-m0c/out/4_gemm/gemm_C6_2x4.json --case C6 --mesh 2x4
+----
+case C6 (93 ops), mesh 2x4
+
+## tpsp|sp {}: S1 18.934 ms; compute 17.298, merge 0.000, NCCL 1.244, CE 2.836, wait comm 0.392, wait devices 0.000, launches 22; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 16, 'q_b_proj_weight01': 192, 's': 32768}: legacy: exact (M 32768 N 3072 K 1536 layout None; rows' M range [16, 32768]); block 408.1 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum49 {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01': 256, 'q_b_proj_weight00': 16, 's': 32768}: legacy: exact (M 32768 N 4096 K 512 layout None; rows' M range [16, 32768]); block 213.3 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 16, 's': 32768}: legacy: exact (M 32768 N 7168 K 2048 layout None; rows' M range [16, 32768]); block 1449.4 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 18432 K 7168 layout None; rows' M range [16, 32768]); block 1482.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 18432 K 7168 layout None; rows' M range [16, 32768]); block 1482.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 7168 K 18432 layout None; rows' M range [16, 32768]); block 1526.0 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## tpsp|fsdp {}: S1 18.934 ms; compute 17.298, merge 0.000, NCCL 1.244, CE 2.836, wait comm 0.392, wait devices 0.000, launches 22; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 16, 'q_b_proj_weight01': 192, 's': 32768}: legacy: exact (M 32768 N 3072 K 1536 layout None; rows' M range [16, 32768]); block 408.1 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum49 {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01': 256, 'q_b_proj_weight00': 16, 's': 32768}: legacy: exact (M 32768 N 4096 K 512 layout None; rows' M range [16, 32768]); block 213.3 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 16, 's': 32768}: legacy: exact (M 32768 N 7168 K 2048 layout None; rows' M range [16, 32768]); block 1449.4 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 18432 K 7168 layout None; rows' M range [16, 32768]); block 1482.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 18432 K 7168 layout None; rows' M range [16, 32768]); block 1482.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 7168 K 18432 layout None; rows' M range [16, 32768]); block 1526.0 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## tpsp|tpsp {}: S1 21.261 ms; compute 17.234, merge 0.000, NCCL 2.488, CE 1.991, wait comm 1.540, wait devices 0.000, launches 24; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 16, 'q_b_proj_weight01': 192, 's': 32768}: legacy: exact (M 32768 N 3072 K 1536 layout None; rows' M range [16, 32768]); block 408.1 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum49 {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01': 256, 'q_b_proj_weight00': 16, 's': 32768}: legacy: exact (M 32768 N 4096 K 512 layout None; rows' M range [16, 32768]); block 213.3 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 16, 's': 32768}: legacy: exact (M 32768 N 7168 K 2048 layout None; rows' M range [16, 32768]); block 1449.4 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 32768}: legacy: exact (M 32768 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 1401.8 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 32768}: legacy: exact (M 32768 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 1401.8 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 32768}: legacy: exact (M 32768 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 1622.8 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## tpsp|asynctp {'chunks': 2}: S1 20.227 ms; compute 17.031, merge 0.732, NCCL 1.244, CE 3.232, wait comm 1.220, wait devices 0.000, launches 27; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 16, 'q_b_proj_weight01': 192, 's': 32768}: legacy: exact (M 32768 N 3072 K 1536 layout None; rows' M range [16, 32768]); block 408.1 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum49 {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01': 256, 'q_b_proj_weight00': 16, 's': 32768}: legacy: exact (M 32768 N 4096 K 512 layout None; rows' M range [16, 32768]); block 213.3 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 16, 's': 32768}: legacy: exact (M 32768 N 7168 K 2048 layout None; rows' M range [16, 32768]); block 1449.4 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 688.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 688.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 734.7 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## tpsp|asynctp {'chunks': 4}: S1 19.694 ms; compute 16.971, merge 0.766, NCCL 1.244, CE 3.419, wait comm 0.714, wait devices 0.000, launches 35; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 16, 'q_b_proj_weight01': 192, 's': 32768}: legacy: exact (M 32768 N 3072 K 1536 layout None; rows' M range [16, 32768]); block 408.1 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum49 {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01': 256, 'q_b_proj_weight00': 16, 's': 32768}: legacy: exact (M 32768 N 4096 K 512 layout None; rows' M range [16, 32768]); block 213.3 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 16, 's': 32768}: legacy: exact (M 32768 N 7168 K 2048 layout None; rows' M range [16, 32768]); block 1449.4 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 347.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 347.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 345.5 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## tpsp|domino {'chunks': 2}: S1 36.608 ms; compute 17.853, merge 0.000, NCCL 1.244, CE 3.263, wait comm 14.711, wait devices 2.801, launches 29; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 16, 'q_b_proj_weight01': 192, 's': 32768}: legacy: exact (M 32768 N 3072 K 1536 layout None; rows' M range [16, 32768]); block 408.1 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum49 {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01': 256, 'q_b_proj_weight00': 16, 's': 32768}: legacy: exact (M 32768 N 4096 K 512 layout None; rows' M range [16, 32768]); block 213.3 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 16, 's': 32768}: legacy: exact (M 32768 N 7168 K 2048 layout None; rows' M range [16, 32768]); block 1449.4 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 688.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 688.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 734.7 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## tpsp|domino {'chunks': 4}: S1 34.778 ms; compute 17.842, merge 0.000, NCCL 1.244, CE 3.275, wait comm 14.282, wait devices 1.410, launches 41; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 16, 'q_b_proj_weight01': 192, 's': 32768}: legacy: exact (M 32768 N 3072 K 1536 layout None; rows' M range [16, 32768]); block 408.1 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum49 {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01': 256, 'q_b_proj_weight00': 16, 's': 32768}: legacy: exact (M 32768 N 4096 K 512 layout None; rows' M range [16, 32768]); block 213.3 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 16, 's': 32768}: legacy: exact (M 32768 N 7168 K 2048 layout None; rows' M range [16, 32768]); block 1449.4 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 347.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 347.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 345.5 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## ulysses|sp {}: S1 19.212 ms; compute 17.221, merge 0.000, NCCL 0.000, CE 5.032, wait comm 1.991, wait devices 0.000, launches 19; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum49 {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01': 256, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 32768 K 512 layout None; rows' M range [16, 32768]); block 239.2 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 18432 K 7168 layout None; rows' M range [16, 32768]); block 1482.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 18432 K 7168 layout None; rows' M range [16, 32768]); block 1482.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 7168 K 18432 layout None; rows' M range [16, 32768]); block 1526.0 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## ulysses|fsdp {}: S1 19.212 ms; compute 17.221, merge 0.000, NCCL 0.000, CE 5.032, wait comm 1.991, wait devices 0.000, launches 19; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum49 {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01': 256, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 32768 K 512 layout None; rows' M range [16, 32768]); block 239.2 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 18432 K 7168 layout None; rows' M range [16, 32768]); block 1482.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 18432 K 7168 layout None; rows' M range [16, 32768]); block 1482.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 7168 K 18432 layout None; rows' M range [16, 32768]); block 1526.0 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## ulysses|tpsp {}: S1 21.539 ms; compute 17.156, merge 0.000, NCCL 1.244, CE 4.188, wait comm 3.139, wait devices 0.000, launches 21; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum49 {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01': 256, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 32768 K 512 layout None; rows' M range [16, 32768]); block 239.2 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 32768}: legacy: exact (M 32768 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 1401.8 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 32768}: legacy: exact (M 32768 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 1401.8 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 32768}: legacy: exact (M 32768 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 1622.8 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## ulysses|asynctp {'chunks': 2}: S1 20.505 ms; compute 16.954, merge 0.732, NCCL 0.000, CE 5.428, wait comm 2.820, wait devices 0.000, launches 24; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum49 {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01': 256, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 32768 K 512 layout None; rows' M range [16, 32768]); block 239.2 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 688.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 688.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 734.7 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## ulysses|asynctp {'chunks': 4}: S1 19.972 ms; compute 16.893, merge 0.766, NCCL 0.000, CE 5.616, wait comm 2.313, wait devices 0.000, launches 32; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum49 {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01': 256, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 32768 K 512 layout None; rows' M range [16, 32768]); block 239.2 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 347.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 347.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 345.5 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## ulysses|domino {'chunks': 2}: S1 36.886 ms; compute 17.776, merge 0.000, NCCL 0.000, CE 5.460, wait comm 16.310, wait devices 2.801, launches 26; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum49 {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01': 256, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 32768 K 512 layout None; rows' M range [16, 32768]); block 239.2 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 688.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 688.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 734.7 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## ulysses|domino {'chunks': 4}: S1 35.056 ms; compute 17.764, merge 0.000, NCCL 0.000, CE 5.472, wait comm 15.881, wait devices 1.410, launches 38; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum49 {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01': 256, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 32768 K 512 layout None; rows' M range [16, 32768]); block 239.2 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 347.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 347.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 345.5 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## agkv|sp {}: S1 31.125 ms; compute 24.572, merge 0.000, NCCL 0.000, CE 9.594, wait comm 6.553, wait devices 0.000, launches 19; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum49 {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01': 256, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 32768 K 512 layout None; rows' M range [16, 32768]); block 239.2 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 18432 K 7168 layout None; rows' M range [16, 32768]); block 1482.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 18432 K 7168 layout None; rows' M range [16, 32768]); block 1482.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 7168 K 18432 layout None; rows' M range [16, 32768]); block 1526.0 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## agkv|sp {'zigzag': True}: S1 24.661 ms; compute 16.931, merge 0.000, NCCL 0.000, CE 9.872, wait comm 7.729, wait devices 0.000, launches 20; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum49 {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01': 256, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 32768 K 512 layout None; rows' M range [16, 32768]); block 239.2 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 18432 K 7168 layout None; rows' M range [16, 32768]); block 1482.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 18432 K 7168 layout None; rows' M range [16, 32768]); block 1482.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 7168 K 18432 layout None; rows' M range [16, 32768]); block 1526.0 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## agkv|fsdp {}: S1 31.125 ms; compute 24.572, merge 0.000, NCCL 0.000, CE 9.594, wait comm 6.553, wait devices 0.000, launches 19; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum49 {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01': 256, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 32768 K 512 layout None; rows' M range [16, 32768]); block 239.2 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 18432 K 7168 layout None; rows' M range [16, 32768]); block 1482.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 18432 K 7168 layout None; rows' M range [16, 32768]); block 1482.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 7168 K 18432 layout None; rows' M range [16, 32768]); block 1526.0 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## agkv|fsdp {'zigzag': True}: S1 24.661 ms; compute 16.931, merge 0.000, NCCL 0.000, CE 9.872, wait comm 7.729, wait devices 0.000, launches 20; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum49 {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01': 256, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 32768 K 512 layout None; rows' M range [16, 32768]); block 239.2 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 18432 K 7168 layout None; rows' M range [16, 32768]); block 1482.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 18432 K 7168 layout None; rows' M range [16, 32768]); block 1482.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 7168 K 18432 layout None; rows' M range [16, 32768]); block 1526.0 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## agkv|tpsp {}: S1 33.452 ms; compute 9.243, merge 0.000, NCCL 1.244, CE 2.398, wait comm 4.840, wait devices 18.125, launches 22; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum49 {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01': 256, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 32768 K 512 layout None; rows' M range [16, 32768]); block 239.2 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 32768}: legacy: exact (M 32768 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 1401.8 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 32768}: legacy: exact (M 32768 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 1401.8 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 32768}: legacy: exact (M 32768 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 1622.8 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## agkv|tpsp {'zigzag': True}: S1 26.392 ms; compute 16.866, merge 0.000, NCCL 1.244, CE 9.027, wait comm 8.282, wait devices 0.000, launches 22; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum49 {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01': 256, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 32768 K 512 layout None; rows' M range [16, 32768]); block 239.2 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 32768}: legacy: exact (M 32768 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 1401.8 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 32768}: legacy: exact (M 32768 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 1401.8 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 32768}: legacy: exact (M 32768 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 1622.8 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## agkv|asynctp {'chunks': 2}: S1 32.418 ms; compute 9.040, merge 0.732, NCCL 0.000, CE 3.638, wait comm 4.520, wait devices 18.125, launches 25; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum49 {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01': 256, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 32768 K 512 layout None; rows' M range [16, 32768]); block 239.2 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 688.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 688.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 734.7 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## agkv|asynctp {'chunks': 4}: S1 31.885 ms; compute 8.980, merge 0.766, NCCL 0.000, CE 3.826, wait comm 4.014, wait devices 18.125, launches 33; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum49 {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01': 256, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 32768 K 512 layout None; rows' M range [16, 32768]); block 239.2 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 347.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 347.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 345.5 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## agkv|asynctp {'chunks': 2, 'zigzag': True}: S1 25.358 ms; compute 16.664, merge 0.732, NCCL 0.000, CE 10.268, wait comm 7.962, wait devices 0.000, launches 25; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum49 {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01': 256, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 32768 K 512 layout None; rows' M range [16, 32768]); block 239.2 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 688.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 688.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 734.7 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## agkv|asynctp {'chunks': 4, 'zigzag': True}: S1 24.825 ms; compute 16.603, merge 0.766, NCCL 0.000, CE 10.456, wait comm 7.456, wait devices 0.000, launches 33; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum49 {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01': 256, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 32768 K 512 layout None; rows' M range [16, 32768]); block 239.2 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 347.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 347.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 345.5 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## agkv|domino {'chunks': 2}: S1 47.621 ms; compute 12.146, merge 0.000, NCCL 0.000, CE 4.577, wait comm 21.095, wait devices 14.380, launches 27; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum49 {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01': 256, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 32768 K 512 layout None; rows' M range [16, 32768]); block 239.2 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 688.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 688.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 734.7 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## agkv|domino {'chunks': 4}: S1 43.495 ms; compute 12.135, merge 0.000, NCCL 0.000, CE 4.590, wait comm 19.493, wait devices 11.867, launches 39; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum49 {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01': 256, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 32768 K 512 layout None; rows' M range [16, 32768]); block 239.2 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 347.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 347.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 345.5 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## agkv|domino {'chunks': 2, 'zigzag': True}: S1 40.581 ms; compute 17.643, merge 0.000, NCCL 0.000, CE 9.895, wait comm 19.990, wait devices 2.947, launches 27; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum49 {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01': 256, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 32768 K 512 layout None; rows' M range [16, 32768]); block 239.2 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 688.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 688.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 734.7 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## agkv|domino {'chunks': 4, 'zigzag': True}: S1 37.649 ms; compute 17.632, merge 0.000, NCCL 0.000, CE 9.908, wait comm 18.460, wait devices 1.557, launches 39; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum49 {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01': 256, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 32768 K 512 layout None; rows' M range [16, 32768]); block 239.2 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 347.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 347.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 345.5 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## ring|sp {}: S1 27.383 ms; compute 25.240, merge 1.941, NCCL 0.000, CE 9.594, wait comm 0.201, wait devices 0.000, launches 33; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum49 {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01': 256, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 32768 K 512 layout None; rows' M range [16, 32768]); block 239.2 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 18432 K 7168 layout None; rows' M range [16, 32768]); block 1482.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 18432 K 7168 layout None; rows' M range [16, 32768]); block 1482.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 7168 K 18432 layout None; rows' M range [16, 32768]); block 1526.0 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## ring|sp {'zigzag': True}: S1 22.431 ms; compute 19.123, merge 1.941, NCCL 0.000, CE 9.872, wait comm 1.367, wait devices 0.000, launches 34; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum49 {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01': 256, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 32768 K 512 layout None; rows' M range [16, 32768]); block 239.2 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 18432 K 7168 layout None; rows' M range [16, 32768]); block 1482.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 18432 K 7168 layout None; rows' M range [16, 32768]); block 1482.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 7168 K 18432 layout None; rows' M range [16, 32768]); block 1526.0 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## ring|fsdp {}: S1 27.383 ms; compute 25.240, merge 1.941, NCCL 0.000, CE 9.594, wait comm 0.201, wait devices 0.000, launches 33; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum49 {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01': 256, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 32768 K 512 layout None; rows' M range [16, 32768]); block 239.2 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 18432 K 7168 layout None; rows' M range [16, 32768]); block 1482.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 18432 K 7168 layout None; rows' M range [16, 32768]); block 1482.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 7168 K 18432 layout None; rows' M range [16, 32768]); block 1526.0 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## ring|fsdp {'zigzag': True}: S1 22.431 ms; compute 19.123, merge 1.941, NCCL 0.000, CE 9.872, wait comm 1.367, wait devices 0.000, launches 34; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum49 {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01': 256, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 32768 K 512 layout None; rows' M range [16, 32768]); block 239.2 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 18432 K 7168 layout None; rows' M range [16, 32768]); block 1482.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 18432 K 7168 layout None; rows' M range [16, 32768]); block 1482.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 7168 K 18432 layout None; rows' M range [16, 32768]); block 1526.0 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## ring|tpsp {}: S1 29.709 ms; compute 9.243, merge 0.000, NCCL 1.244, CE 8.750, wait comm 4.701, wait devices 14.522, launches 22; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum49 {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01': 256, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 32768 K 512 layout None; rows' M range [16, 32768]); block 239.2 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 32768}: legacy: exact (M 32768 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 1401.8 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 32768}: legacy: exact (M 32768 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 1401.8 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 32768}: legacy: exact (M 32768 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 1622.8 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## ring|tpsp {'zigzag': True}: S1 24.162 ms; compute 19.058, merge 1.941, NCCL 1.244, CE 9.027, wait comm 1.919, wait devices 0.000, launches 36; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum49 {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01': 256, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 32768 K 512 layout None; rows' M range [16, 32768]); block 239.2 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 32768}: legacy: exact (M 32768 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 1401.8 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 32768}: legacy: exact (M 32768 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 1401.8 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 32768}: legacy: exact (M 32768 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 1622.8 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## ring|asynctp {'chunks': 2}: S1 28.676 ms; compute 9.040, merge 0.732, NCCL 0.000, CE 9.990, wait comm 4.381, wait devices 14.522, launches 25; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum49 {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01': 256, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 32768 K 512 layout None; rows' M range [16, 32768]); block 239.2 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 688.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 688.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 734.7 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## ring|asynctp {'chunks': 4}: S1 28.142 ms; compute 8.980, merge 0.766, NCCL 0.000, CE 10.178, wait comm 3.875, wait devices 14.522, launches 33; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum49 {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01': 256, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 32768 K 512 layout None; rows' M range [16, 32768]); block 239.2 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 347.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 347.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 345.5 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## ring|asynctp {'chunks': 2, 'zigzag': True}: S1 23.128 ms; compute 18.856, merge 2.673, NCCL 0.000, CE 10.268, wait comm 1.600, wait devices 0.000, launches 39; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum49 {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01': 256, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 32768 K 512 layout None; rows' M range [16, 32768]); block 239.2 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 688.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 688.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 734.7 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## ring|asynctp {'chunks': 4, 'zigzag': True}: S1 22.595 ms; compute 18.795, merge 2.707, NCCL 0.000, CE 10.456, wait comm 1.094, wait devices 0.000, launches 47; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum49 {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01': 256, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 32768 K 512 layout None; rows' M range [16, 32768]); block 239.2 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 347.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 347.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 345.5 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## ring|domino {'chunks': 2}: S1 43.878 ms; compute 12.058, merge 0.277, NCCL 0.000, CE 10.022, wait comm 14.743, wait devices 16.799, launches 28; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum49 {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01': 256, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 32768 K 512 layout None; rows' M range [16, 32768]); block 239.2 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 688.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 688.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 734.7 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## ring|domino {'chunks': 4}: S1 39.752 ms; compute 12.047, merge 0.277, NCCL 0.000, CE 10.034, wait comm 13.927, wait devices 13.501, launches 40; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum49 {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01': 256, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 32768 K 512 layout None; rows' M range [16, 32768]); block 239.2 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 347.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 347.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 345.5 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## ring|domino {'chunks': 2, 'zigzag': True}: S1 38.266 ms; compute 19.658, merge 1.941, NCCL 0.000, CE 10.357, wait comm 13.866, wait devices 2.801, launches 40; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum49 {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01': 256, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 32768 K 512 layout None; rows' M range [16, 32768]); block 239.2 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 688.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 688.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 734.7 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## ring|domino {'chunks': 4, 'zigzag': True}: S1 35.334 ms; compute 19.646, merge 1.941, NCCL 0.000, CE 10.369, wait comm 12.336, wait devices 1.410, launches 52; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum49 {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01': 256, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 32768 K 512 layout None; rows' M range [16, 32768]); block 239.2 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 347.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 347.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 345.5 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## aglatent|sp {}: S1 28.823 ms; compute 28.482, merge 0.000, NCCL 0.000, CE 3.409, wait comm 0.341, wait devices 0.000, launches 20; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum49 {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01': 256, 'q_b_proj_weight00': 128, 's': 32768}: legacy: exact (M 32768 N 32768 K 512 layout None; rows' M range [16, 32768]); block 2056.7 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 18432 K 7168 layout None; rows' M range [16, 32768]); block 1482.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 18432 K 7168 layout None; rows' M range [16, 32768]); block 1482.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 7168 K 18432 layout None; rows' M range [16, 32768]); block 1526.0 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## aglatent|sp {'zigzag': True}: S1 22.515 ms; compute 20.841, merge 0.000, NCCL 0.000, CE 3.655, wait comm 1.490, wait devices 0.183, launches 21; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum49 {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01': 256, 'q_b_proj_weight00': 128, 's': 32768}: legacy: exact (M 32768 N 32768 K 512 layout None; rows' M range [16, 32768]); block 2056.7 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 18432 K 7168 layout None; rows' M range [16, 32768]); block 1482.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 18432 K 7168 layout None; rows' M range [16, 32768]); block 1482.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 7168 K 18432 layout None; rows' M range [16, 32768]); block 1526.0 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## aglatent|fsdp {}: S1 28.823 ms; compute 28.482, merge 0.000, NCCL 0.000, CE 3.409, wait comm 0.341, wait devices 0.000, launches 20; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum49 {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01': 256, 'q_b_proj_weight00': 128, 's': 32768}: legacy: exact (M 32768 N 32768 K 512 layout None; rows' M range [16, 32768]); block 2056.7 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 18432 K 7168 layout None; rows' M range [16, 32768]); block 1482.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 18432 K 7168 layout None; rows' M range [16, 32768]); block 1482.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 7168 K 18432 layout None; rows' M range [16, 32768]); block 1526.0 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## aglatent|fsdp {'zigzag': True}: S1 22.515 ms; compute 20.841, merge 0.000, NCCL 0.000, CE 3.655, wait comm 1.490, wait devices 0.183, launches 21; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum49 {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01': 256, 'q_b_proj_weight00': 128, 's': 32768}: legacy: exact (M 32768 N 32768 K 512 layout None; rows' M range [16, 32768]); block 2056.7 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 18432 K 7168 layout None; rows' M range [16, 32768]); block 1482.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 18432 K 7168 layout None; rows' M range [16, 32768]); block 1482.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 7168 K 18432 layout None; rows' M range [16, 32768]); block 1526.0 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## aglatent|tpsp {}: S1 31.150 ms; compute 13.153, merge 0.000, NCCL 1.244, CE 2.565, wait comm 1.489, wait devices 15.264, launches 23; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum49 {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01': 256, 'q_b_proj_weight00': 128, 's': 32768}: legacy: exact (M 32768 N 32768 K 512 layout None; rows' M range [16, 32768]); block 2056.7 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 32768}: legacy: exact (M 32768 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 1401.8 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 32768}: legacy: exact (M 32768 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 1401.8 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 32768}: legacy: exact (M 32768 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 1622.8 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## aglatent|tpsp {'zigzag': True}: S1 24.246 ms; compute 20.776, merge 0.000, NCCL 1.244, CE 2.810, wait comm 2.043, wait devices 0.183, launches 23; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum49 {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01': 256, 'q_b_proj_weight00': 128, 's': 32768}: legacy: exact (M 32768 N 32768 K 512 layout None; rows' M range [16, 32768]); block 2056.7 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 32768}: legacy: exact (M 32768 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 1401.8 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 32768}: legacy: exact (M 32768 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 1401.8 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 32768}: legacy: exact (M 32768 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 1622.8 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## aglatent|asynctp {'chunks': 2}: S1 30.116 ms; compute 12.950, merge 0.732, NCCL 0.000, CE 3.805, wait comm 1.169, wait devices 15.264, launches 26; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum49 {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01': 256, 'q_b_proj_weight00': 128, 's': 32768}: legacy: exact (M 32768 N 32768 K 512 layout None; rows' M range [16, 32768]); block 2056.7 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 688.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 688.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 734.7 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## aglatent|asynctp {'chunks': 4}: S1 29.583 ms; compute 12.890, merge 0.766, NCCL 0.000, CE 3.993, wait comm 0.663, wait devices 15.264, launches 34; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum49 {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01': 256, 'q_b_proj_weight00': 128, 's': 32768}: legacy: exact (M 32768 N 32768 K 512 layout None; rows' M range [16, 32768]); block 2056.7 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 347.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 347.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 345.5 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## aglatent|asynctp {'chunks': 2, 'zigzag': True}: S1 23.213 ms; compute 20.574, merge 0.732, NCCL 0.000, CE 4.051, wait comm 1.723, wait devices 0.183, launches 26; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum49 {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01': 256, 'q_b_proj_weight00': 128, 's': 32768}: legacy: exact (M 32768 N 32768 K 512 layout None; rows' M range [16, 32768]); block 2056.7 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 688.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 688.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 734.7 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## aglatent|asynctp {'chunks': 4, 'zigzag': True}: S1 22.679 ms; compute 20.514, merge 0.766, NCCL 0.000, CE 4.239, wait comm 1.217, wait devices 0.183, launches 34; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum49 {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01': 256, 'q_b_proj_weight00': 128, 's': 32768}: legacy: exact (M 32768 N 32768 K 512 layout None; rows' M range [16, 32768]); block 2056.7 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 347.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 347.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 345.5 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## aglatent|domino {'chunks': 2}: S1 45.319 ms; compute 16.056, merge 0.000, NCCL 0.000, CE 3.837, wait comm 14.883, wait devices 14.380, launches 28; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum49 {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01': 256, 'q_b_proj_weight00': 128, 's': 32768}: legacy: exact (M 32768 N 32768 K 512 layout None; rows' M range [16, 32768]); block 2056.7 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 688.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 688.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 734.7 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## aglatent|domino {'chunks': 4}: S1 41.193 ms; compute 16.045, merge 0.000, NCCL 0.000, CE 3.849, wait comm 13.281, wait devices 11.867, launches 40; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum49 {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01': 256, 'q_b_proj_weight00': 128, 's': 32768}: legacy: exact (M 32768 N 32768 K 512 layout None; rows' M range [16, 32768]); block 2056.7 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 347.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 347.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 345.5 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## aglatent|domino {'chunks': 2, 'zigzag': True}: S1 38.435 ms; compute 21.553, merge 0.000, NCCL 0.000, CE 4.140, wait comm 14.081, wait devices 2.801, launches 28; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum49 {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01': 256, 'q_b_proj_weight00': 128, 's': 32768}: legacy: exact (M 32768 N 32768 K 512 layout None; rows' M range [16, 32768]); block 2056.7 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 688.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 688.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 734.7 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## aglatent|domino {'chunks': 4, 'zigzag': True}: S1 35.503 ms; compute 21.542, merge 0.000, NCCL 0.000, CE 4.152, wait comm 12.551, wait devices 1.410, launches 40; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum49 {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01': 256, 'q_b_proj_weight00': 128, 's': 32768}: legacy: exact (M 32768 N 32768 K 512 layout None; rows' M range [16, 32768]); block 2056.7 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 347.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 347.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 345.5 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## tpsp[absorb]|sp {}: S1 37.564 ms; compute 35.937, merge 0.000, NCCL 1.244, CE 2.836, wait comm 0.383, wait devices 0.000, launches 24; roofline pieces 0; einsum blocks by status {'stream': 2, 'legacy: exact': 8}
+    N_6e0d9bc3f92ae0ac {'cat20': 128, 'kv_a_layernorm_weight0': 512, 'q_b_proj_weight00': 16, 's': 32768}: stream (-; rows' M range None); block 230.5 us
+    N_d7151de99701f5fb {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 16, 's': 32768}: stream (-; rows' M range None); block 230.5 us
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 16, 'q_b_proj_weight01': 192, 's': 32768}: legacy: exact (M 32768 N 3072 K 1536 layout None; rows' M range [16, 32768]); block 408.1 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 16, 's': 32768}: legacy: exact (M 32768 N 7168 K 2048 layout None; rows' M range [16, 32768]); block 1449.4 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 18432 K 7168 layout None; rows' M range [16, 32768]); block 1482.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 18432 K 7168 layout None; rows' M range [16, 32768]); block 1482.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 7168 K 18432 layout None; rows' M range [16, 32768]); block 1526.0 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## tpsp[absorb]|fsdp {}: S1 37.564 ms; compute 35.937, merge 0.000, NCCL 1.244, CE 2.836, wait comm 0.383, wait devices 0.000, launches 24; roofline pieces 0; einsum blocks by status {'stream': 2, 'legacy: exact': 8}
+    N_6e0d9bc3f92ae0ac {'cat20': 128, 'kv_a_layernorm_weight0': 512, 'q_b_proj_weight00': 16, 's': 32768}: stream (-; rows' M range None); block 230.5 us
+    N_d7151de99701f5fb {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 16, 's': 32768}: stream (-; rows' M range None); block 230.5 us
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 16, 'q_b_proj_weight01': 192, 's': 32768}: legacy: exact (M 32768 N 3072 K 1536 layout None; rows' M range [16, 32768]); block 408.1 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 16, 's': 32768}: legacy: exact (M 32768 N 7168 K 2048 layout None; rows' M range [16, 32768]); block 1449.4 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 18432 K 7168 layout None; rows' M range [16, 32768]); block 1482.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 18432 K 7168 layout None; rows' M range [16, 32768]); block 1482.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 7168 K 18432 layout None; rows' M range [16, 32768]); block 1526.0 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## tpsp[absorb]|tpsp {}: S1 39.891 ms; compute 35.872, merge 0.000, NCCL 2.488, CE 1.991, wait comm 1.530, wait devices 0.000, launches 26; roofline pieces 0; einsum blocks by status {'stream': 2, 'legacy: exact': 8}
+    N_6e0d9bc3f92ae0ac {'cat20': 128, 'kv_a_layernorm_weight0': 512, 'q_b_proj_weight00': 16, 's': 32768}: stream (-; rows' M range None); block 230.5 us
+    N_d7151de99701f5fb {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 16, 's': 32768}: stream (-; rows' M range None); block 230.5 us
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 16, 'q_b_proj_weight01': 192, 's': 32768}: legacy: exact (M 32768 N 3072 K 1536 layout None; rows' M range [16, 32768]); block 408.1 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 16, 's': 32768}: legacy: exact (M 32768 N 7168 K 2048 layout None; rows' M range [16, 32768]); block 1449.4 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 32768}: legacy: exact (M 32768 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 1401.8 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 32768}: legacy: exact (M 32768 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 1401.8 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 32768}: legacy: exact (M 32768 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 1622.8 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## tpsp[absorb]|asynctp {'chunks': 2}: S1 38.857 ms; compute 35.670, merge 0.732, NCCL 1.244, CE 3.232, wait comm 1.211, wait devices 0.000, launches 29; roofline pieces 0; einsum blocks by status {'stream': 2, 'legacy: exact': 8}
+    N_6e0d9bc3f92ae0ac {'cat20': 128, 'kv_a_layernorm_weight0': 512, 'q_b_proj_weight00': 16, 's': 32768}: stream (-; rows' M range None); block 230.5 us
+    N_d7151de99701f5fb {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 16, 's': 32768}: stream (-; rows' M range None); block 230.5 us
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 16, 'q_b_proj_weight01': 192, 's': 32768}: legacy: exact (M 32768 N 3072 K 1536 layout None; rows' M range [16, 32768]); block 408.1 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 16, 's': 32768}: legacy: exact (M 32768 N 7168 K 2048 layout None; rows' M range [16, 32768]); block 1449.4 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 688.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 688.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 734.7 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## tpsp[absorb]|asynctp {'chunks': 4}: S1 38.324 ms; compute 35.609, merge 0.766, NCCL 1.244, CE 3.419, wait comm 0.705, wait devices 0.000, launches 37; roofline pieces 0; einsum blocks by status {'stream': 2, 'legacy: exact': 8}
+    N_6e0d9bc3f92ae0ac {'cat20': 128, 'kv_a_layernorm_weight0': 512, 'q_b_proj_weight00': 16, 's': 32768}: stream (-; rows' M range None); block 230.5 us
+    N_d7151de99701f5fb {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 16, 's': 32768}: stream (-; rows' M range None); block 230.5 us
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 16, 'q_b_proj_weight01': 192, 's': 32768}: legacy: exact (M 32768 N 3072 K 1536 layout None; rows' M range [16, 32768]); block 408.1 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 16, 's': 32768}: legacy: exact (M 32768 N 7168 K 2048 layout None; rows' M range [16, 32768]); block 1449.4 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 347.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 347.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 345.5 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## tpsp[absorb]|domino {'chunks': 2}: S1 55.238 ms; compute 36.492, merge 0.000, NCCL 1.244, CE 3.263, wait comm 14.701, wait devices 2.801, launches 31; roofline pieces 0; einsum blocks by status {'stream': 2, 'legacy: exact': 8}
+    N_6e0d9bc3f92ae0ac {'cat20': 128, 'kv_a_layernorm_weight0': 512, 'q_b_proj_weight00': 16, 's': 32768}: stream (-; rows' M range None); block 230.5 us
+    N_d7151de99701f5fb {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 16, 's': 32768}: stream (-; rows' M range None); block 230.5 us
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 16, 'q_b_proj_weight01': 192, 's': 32768}: legacy: exact (M 32768 N 3072 K 1536 layout None; rows' M range [16, 32768]); block 408.1 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 16, 's': 32768}: legacy: exact (M 32768 N 7168 K 2048 layout None; rows' M range [16, 32768]); block 1449.4 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 688.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 688.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 734.7 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## tpsp[absorb]|domino {'chunks': 4}: S1 53.407 ms; compute 36.481, merge 0.000, NCCL 1.244, CE 3.275, wait comm 14.272, wait devices 1.410, launches 43; roofline pieces 0; einsum blocks by status {'stream': 2, 'legacy: exact': 8}
+    N_6e0d9bc3f92ae0ac {'cat20': 128, 'kv_a_layernorm_weight0': 512, 'q_b_proj_weight00': 16, 's': 32768}: stream (-; rows' M range None); block 230.5 us
+    N_d7151de99701f5fb {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 16, 's': 32768}: stream (-; rows' M range None); block 230.5 us
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 16, 'q_b_proj_weight01': 192, 's': 32768}: legacy: exact (M 32768 N 3072 K 1536 layout None; rows' M range [16, 32768]); block 408.1 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 16, 's': 32768}: legacy: exact (M 32768 N 7168 K 2048 layout None; rows' M range [16, 32768]); block 1449.4 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 347.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 347.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 345.5 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## agkv[absorb]|sp {}: S1 62.266 ms; compute 61.980, merge 0.000, NCCL 0.000, CE 3.409, wait comm 0.286, wait devices 0.000, launches 22; roofline pieces 0; einsum blocks by status {'stream': 2, 'legacy: exact': 8}
+    N_6e0d9bc3f92ae0ac {'cat20': 128, 'kv_a_layernorm_weight0': 512, 'q_b_proj_weight00': 128, 's': 4096}: stream (-; rows' M range None); block 235.5 us
+    N_d7151de99701f5fb {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: stream (-; rows' M range None); block 235.5 us
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 18432 K 7168 layout None; rows' M range [16, 32768]); block 1482.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 18432 K 7168 layout None; rows' M range [16, 32768]); block 1482.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 7168 K 18432 layout None; rows' M range [16, 32768]); block 1526.0 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## agkv[absorb]|sp {'zigzag': True}: S1 38.104 ms; compute 36.652, merge 0.000, NCCL 0.000, CE 3.655, wait comm 1.452, wait devices 0.001, launches 23; roofline pieces 0; einsum blocks by status {'stream': 2, 'legacy: exact': 8}
+    N_6e0d9bc3f92ae0ac {'cat20': 128, 'kv_a_layernorm_weight0': 512, 'q_b_proj_weight00': 128, 's': 4096}: stream (-; rows' M range None); block 235.5 us
+    N_d7151de99701f5fb {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: stream (-; rows' M range None); block 235.5 us
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 18432 K 7168 layout None; rows' M range [16, 32768]); block 1482.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 18432 K 7168 layout None; rows' M range [16, 32768]); block 1482.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 7168 K 18432 layout None; rows' M range [16, 32768]); block 1526.0 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## agkv[absorb]|fsdp {}: S1 62.266 ms; compute 61.980, merge 0.000, NCCL 0.000, CE 3.409, wait comm 0.286, wait devices 0.000, launches 22; roofline pieces 0; einsum blocks by status {'stream': 2, 'legacy: exact': 8}
+    N_6e0d9bc3f92ae0ac {'cat20': 128, 'kv_a_layernorm_weight0': 512, 'q_b_proj_weight00': 128, 's': 4096}: stream (-; rows' M range None); block 235.5 us
+    N_d7151de99701f5fb {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: stream (-; rows' M range None); block 235.5 us
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 18432 K 7168 layout None; rows' M range [16, 32768]); block 1482.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 18432 K 7168 layout None; rows' M range [16, 32768]); block 1482.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 7168 K 18432 layout None; rows' M range [16, 32768]); block 1526.0 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## agkv[absorb]|fsdp {'zigzag': True}: S1 38.104 ms; compute 36.652, merge 0.000, NCCL 0.000, CE 3.655, wait comm 1.452, wait devices 0.001, launches 23; roofline pieces 0; einsum blocks by status {'stream': 2, 'legacy: exact': 8}
+    N_6e0d9bc3f92ae0ac {'cat20': 128, 'kv_a_layernorm_weight0': 512, 'q_b_proj_weight00': 128, 's': 4096}: stream (-; rows' M range None); block 235.5 us
+    N_d7151de99701f5fb {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: stream (-; rows' M range None); block 235.5 us
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 18432 K 7168 layout None; rows' M range [16, 32768]); block 1482.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 18432 K 7168 layout None; rows' M range [16, 32768]); block 1482.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 7168 K 18432 layout None; rows' M range [16, 32768]); block 1526.0 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## agkv[absorb]|tpsp {}: S1 64.593 ms; compute 11.216, merge 0.000, NCCL 1.244, CE 2.398, wait comm 1.434, wait devices 50.699, launches 25; roofline pieces 0; einsum blocks by status {'stream': 2, 'legacy: exact': 8}
+    N_6e0d9bc3f92ae0ac {'cat20': 128, 'kv_a_layernorm_weight0': 512, 'q_b_proj_weight00': 128, 's': 4096}: stream (-; rows' M range None); block 235.5 us
+    N_d7151de99701f5fb {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: stream (-; rows' M range None); block 235.5 us
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 32768}: legacy: exact (M 32768 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 1401.8 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 32768}: legacy: exact (M 32768 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 1401.8 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 32768}: legacy: exact (M 32768 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 1622.8 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## agkv[absorb]|tpsp {'zigzag': True}: S1 39.836 ms; compute 36.587, merge 0.000, NCCL 1.244, CE 2.810, wait comm 2.004, wait devices 0.001, launches 25; roofline pieces 0; einsum blocks by status {'stream': 2, 'legacy: exact': 8}
+    N_6e0d9bc3f92ae0ac {'cat20': 128, 'kv_a_layernorm_weight0': 512, 'q_b_proj_weight00': 128, 's': 4096}: stream (-; rows' M range None); block 235.5 us
+    N_d7151de99701f5fb {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: stream (-; rows' M range None); block 235.5 us
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 32768}: legacy: exact (M 32768 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 1401.8 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 32768}: legacy: exact (M 32768 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 1401.8 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 32768}: legacy: exact (M 32768 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 1622.8 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## agkv[absorb]|asynctp {'chunks': 2}: S1 63.559 ms; compute 11.014, merge 0.732, NCCL 0.000, CE 3.638, wait comm 1.114, wait devices 50.699, launches 28; roofline pieces 0; einsum blocks by status {'stream': 2, 'legacy: exact': 8}
+    N_6e0d9bc3f92ae0ac {'cat20': 128, 'kv_a_layernorm_weight0': 512, 'q_b_proj_weight00': 128, 's': 4096}: stream (-; rows' M range None); block 235.5 us
+    N_d7151de99701f5fb {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: stream (-; rows' M range None); block 235.5 us
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 688.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 688.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 734.7 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## agkv[absorb]|asynctp {'chunks': 4}: S1 63.026 ms; compute 10.953, merge 0.766, NCCL 0.000, CE 3.826, wait comm 0.608, wait devices 50.699, launches 36; roofline pieces 0; einsum blocks by status {'stream': 2, 'legacy: exact': 8}
+    N_6e0d9bc3f92ae0ac {'cat20': 128, 'kv_a_layernorm_weight0': 512, 'q_b_proj_weight00': 128, 's': 4096}: stream (-; rows' M range None); block 235.5 us
+    N_d7151de99701f5fb {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: stream (-; rows' M range None); block 235.5 us
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 347.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 347.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 345.5 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## agkv[absorb]|asynctp {'chunks': 2, 'zigzag': True}: S1 38.802 ms; compute 36.384, merge 0.732, NCCL 0.000, CE 4.051, wait comm 1.684, wait devices 0.001, launches 28; roofline pieces 0; einsum blocks by status {'stream': 2, 'legacy: exact': 8}
+    N_6e0d9bc3f92ae0ac {'cat20': 128, 'kv_a_layernorm_weight0': 512, 'q_b_proj_weight00': 128, 's': 4096}: stream (-; rows' M range None); block 235.5 us
+    N_d7151de99701f5fb {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: stream (-; rows' M range None); block 235.5 us
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 688.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 688.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 734.7 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## agkv[absorb]|asynctp {'chunks': 4, 'zigzag': True}: S1 38.269 ms; compute 36.324, merge 0.766, NCCL 0.000, CE 4.239, wait comm 1.178, wait devices 0.001, launches 36; roofline pieces 0; einsum blocks by status {'stream': 2, 'legacy: exact': 8}
+    N_6e0d9bc3f92ae0ac {'cat20': 128, 'kv_a_layernorm_weight0': 512, 'q_b_proj_weight00': 128, 's': 4096}: stream (-; rows' M range None); block 235.5 us
+    N_d7151de99701f5fb {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: stream (-; rows' M range None); block 235.5 us
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 347.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 347.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 345.5 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## agkv[absorb]|domino {'chunks': 2}: S1 78.761 ms; compute 19.079, merge 0.000, NCCL 0.000, CE 3.693, wait comm 14.828, wait devices 44.854, launches 30; roofline pieces 0; einsum blocks by status {'stream': 2, 'legacy: exact': 8}
+    N_6e0d9bc3f92ae0ac {'cat20': 128, 'kv_a_layernorm_weight0': 512, 'q_b_proj_weight00': 128, 's': 4096}: stream (-; rows' M range None); block 235.5 us
+    N_d7151de99701f5fb {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: stream (-; rows' M range None); block 235.5 us
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 688.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 688.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 734.7 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## agkv[absorb]|domino {'chunks': 4}: S1 74.635 ms; compute 19.068, merge 0.000, NCCL 0.000, CE 3.706, wait comm 13.226, wait devices 42.342, launches 42; roofline pieces 0; einsum blocks by status {'stream': 2, 'legacy: exact': 8}
+    N_6e0d9bc3f92ae0ac {'cat20': 128, 'kv_a_layernorm_weight0': 512, 'q_b_proj_weight00': 128, 's': 4096}: stream (-; rows' M range None); block 235.5 us
+    N_d7151de99701f5fb {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: stream (-; rows' M range None); block 235.5 us
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 347.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 347.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 345.5 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## agkv[absorb]|domino {'chunks': 2, 'zigzag': True}: S1 53.939 ms; compute 37.187, merge 0.000, NCCL 0.000, CE 4.123, wait comm 13.951, wait devices 2.801, launches 30; roofline pieces 0; einsum blocks by status {'stream': 2, 'legacy: exact': 8}
+    N_6e0d9bc3f92ae0ac {'cat20': 128, 'kv_a_layernorm_weight0': 512, 'q_b_proj_weight00': 128, 's': 4096}: stream (-; rows' M range None); block 235.5 us
+    N_d7151de99701f5fb {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: stream (-; rows' M range None); block 235.5 us
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 688.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 688.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 734.7 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## agkv[absorb]|domino {'chunks': 4, 'zigzag': True}: S1 51.007 ms; compute 37.176, merge 0.000, NCCL 0.000, CE 4.135, wait comm 12.421, wait devices 1.410, launches 42; roofline pieces 0; einsum blocks by status {'stream': 2, 'legacy: exact': 8}
+    N_6e0d9bc3f92ae0ac {'cat20': 128, 'kv_a_layernorm_weight0': 512, 'q_b_proj_weight00': 128, 's': 4096}: stream (-; rows' M range None); block 235.5 us
+    N_d7151de99701f5fb {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: stream (-; rows' M range None); block 235.5 us
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 347.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 347.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 345.5 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## ring[absorb]|sp {}: S1 76.385 ms; compute 61.985, merge 14.114, NCCL 0.000, CE 3.409, wait comm 0.286, wait devices 0.000, launches 36; roofline pieces 0; einsum blocks by status {'stream': 2, 'legacy: exact': 8}
+    N_6e0d9bc3f92ae0ac {'cat20': 128, 'kv_a_layernorm_weight0': 512, 'q_b_proj_weight00': 128, 's': 4096}: stream (-; rows' M range None); block 235.5 us
+    N_d7151de99701f5fb {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: stream (-; rows' M range None); block 235.5 us
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 18432 K 7168 layout None; rows' M range [16, 32768]); block 1482.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 18432 K 7168 layout None; rows' M range [16, 32768]); block 1482.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 7168 K 18432 layout None; rows' M range [16, 32768]); block 1526.0 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## ring[absorb]|sp {'zigzag': True}: S1 52.228 ms; compute 36.662, merge 14.114, NCCL 0.000, CE 3.655, wait comm 1.452, wait devices 0.000, launches 37; roofline pieces 0; einsum blocks by status {'stream': 2, 'legacy: exact': 8}
+    N_6e0d9bc3f92ae0ac {'cat20': 128, 'kv_a_layernorm_weight0': 512, 'q_b_proj_weight00': 128, 's': 4096}: stream (-; rows' M range None); block 235.5 us
+    N_d7151de99701f5fb {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: stream (-; rows' M range None); block 235.5 us
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 18432 K 7168 layout None; rows' M range [16, 32768]); block 1482.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 18432 K 7168 layout None; rows' M range [16, 32768]); block 1482.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 7168 K 18432 layout None; rows' M range [16, 32768]); block 1526.0 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## ring[absorb]|fsdp {}: S1 76.385 ms; compute 61.985, merge 14.114, NCCL 0.000, CE 3.409, wait comm 0.286, wait devices 0.000, launches 36; roofline pieces 0; einsum blocks by status {'stream': 2, 'legacy: exact': 8}
+    N_6e0d9bc3f92ae0ac {'cat20': 128, 'kv_a_layernorm_weight0': 512, 'q_b_proj_weight00': 128, 's': 4096}: stream (-; rows' M range None); block 235.5 us
+    N_d7151de99701f5fb {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: stream (-; rows' M range None); block 235.5 us
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 18432 K 7168 layout None; rows' M range [16, 32768]); block 1482.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 18432 K 7168 layout None; rows' M range [16, 32768]); block 1482.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 7168 K 18432 layout None; rows' M range [16, 32768]); block 1526.0 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## ring[absorb]|fsdp {'zigzag': True}: S1 52.228 ms; compute 36.662, merge 14.114, NCCL 0.000, CE 3.655, wait comm 1.452, wait devices 0.000, launches 37; roofline pieces 0; einsum blocks by status {'stream': 2, 'legacy: exact': 8}
+    N_6e0d9bc3f92ae0ac {'cat20': 128, 'kv_a_layernorm_weight0': 512, 'q_b_proj_weight00': 128, 's': 4096}: stream (-; rows' M range None); block 235.5 us
+    N_d7151de99701f5fb {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: stream (-; rows' M range None); block 235.5 us
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 18432 K 7168 layout None; rows' M range [16, 32768]); block 1482.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 18432 K 7168 layout None; rows' M range [16, 32768]); block 1482.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 7168 K 18432 layout None; rows' M range [16, 32768]); block 1526.0 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## ring[absorb]|tpsp {}: S1 78.712 ms; compute 11.216, merge 0.000, NCCL 1.244, CE 2.565, wait comm 1.434, wait devices 64.817, launches 25; roofline pieces 0; einsum blocks by status {'stream': 2, 'legacy: exact': 8}
+    N_6e0d9bc3f92ae0ac {'cat20': 128, 'kv_a_layernorm_weight0': 512, 'q_b_proj_weight00': 128, 's': 4096}: stream (-; rows' M range None); block 235.5 us
+    N_d7151de99701f5fb {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: stream (-; rows' M range None); block 235.5 us
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 32768}: legacy: exact (M 32768 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 1401.8 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 32768}: legacy: exact (M 32768 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 1401.8 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 32768}: legacy: exact (M 32768 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 1622.8 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## ring[absorb]|tpsp {'zigzag': True}: S1 53.960 ms; compute 36.597, merge 14.114, NCCL 1.244, CE 2.810, wait comm 2.004, wait devices 0.000, launches 39; roofline pieces 0; einsum blocks by status {'stream': 2, 'legacy: exact': 8}
+    N_6e0d9bc3f92ae0ac {'cat20': 128, 'kv_a_layernorm_weight0': 512, 'q_b_proj_weight00': 128, 's': 4096}: stream (-; rows' M range None); block 235.5 us
+    N_d7151de99701f5fb {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: stream (-; rows' M range None); block 235.5 us
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 32768}: legacy: exact (M 32768 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 1401.8 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 32768}: legacy: exact (M 32768 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 1401.8 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 32768}: legacy: exact (M 32768 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 1622.8 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## ring[absorb]|asynctp {'chunks': 2}: S1 77.678 ms; compute 11.014, merge 0.732, NCCL 0.000, CE 3.805, wait comm 1.114, wait devices 64.817, launches 28; roofline pieces 0; einsum blocks by status {'stream': 2, 'legacy: exact': 8}
+    N_6e0d9bc3f92ae0ac {'cat20': 128, 'kv_a_layernorm_weight0': 512, 'q_b_proj_weight00': 128, 's': 4096}: stream (-; rows' M range None); block 235.5 us
+    N_d7151de99701f5fb {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: stream (-; rows' M range None); block 235.5 us
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 688.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 688.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 734.7 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## ring[absorb]|asynctp {'chunks': 4}: S1 77.145 ms; compute 10.953, merge 0.766, NCCL 0.000, CE 3.993, wait comm 0.608, wait devices 64.817, launches 36; roofline pieces 0; einsum blocks by status {'stream': 2, 'legacy: exact': 8}
+    N_6e0d9bc3f92ae0ac {'cat20': 128, 'kv_a_layernorm_weight0': 512, 'q_b_proj_weight00': 128, 's': 4096}: stream (-; rows' M range None); block 235.5 us
+    N_d7151de99701f5fb {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: stream (-; rows' M range None); block 235.5 us
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 347.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 347.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 345.5 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## ring[absorb]|asynctp {'chunks': 2, 'zigzag': True}: S1 52.926 ms; compute 36.395, merge 14.846, NCCL 0.000, CE 4.051, wait comm 1.684, wait devices 0.000, launches 42; roofline pieces 0; einsum blocks by status {'stream': 2, 'legacy: exact': 8}
+    N_6e0d9bc3f92ae0ac {'cat20': 128, 'kv_a_layernorm_weight0': 512, 'q_b_proj_weight00': 128, 's': 4096}: stream (-; rows' M range None); block 235.5 us
+    N_d7151de99701f5fb {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: stream (-; rows' M range None); block 235.5 us
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 688.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 688.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 734.7 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## ring[absorb]|asynctp {'chunks': 4, 'zigzag': True}: S1 52.392 ms; compute 36.335, merge 14.880, NCCL 0.000, CE 4.239, wait comm 1.178, wait devices 0.000, launches 50; roofline pieces 0; einsum blocks by status {'stream': 2, 'legacy: exact': 8}
+    N_6e0d9bc3f92ae0ac {'cat20': 128, 'kv_a_layernorm_weight0': 512, 'q_b_proj_weight00': 128, 's': 4096}: stream (-; rows' M range None); block 235.5 us
+    N_d7151de99701f5fb {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: stream (-; rows' M range None); block 235.5 us
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 347.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 347.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 345.5 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## ring[absorb]|domino {'chunks': 2}: S1 92.880 ms; compute 19.079, merge 2.016, NCCL 0.000, CE 3.837, wait comm 14.828, wait devices 56.957, launches 31; roofline pieces 0; einsum blocks by status {'stream': 2, 'legacy: exact': 8}
+    N_6e0d9bc3f92ae0ac {'cat20': 128, 'kv_a_layernorm_weight0': 512, 'q_b_proj_weight00': 128, 's': 4096}: stream (-; rows' M range None); block 235.5 us
+    N_d7151de99701f5fb {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: stream (-; rows' M range None); block 235.5 us
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 688.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 688.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 734.7 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## ring[absorb]|domino {'chunks': 4}: S1 88.754 ms; compute 19.068, merge 2.016, NCCL 0.000, CE 3.849, wait comm 13.226, wait devices 54.444, launches 43; roofline pieces 0; einsum blocks by status {'stream': 2, 'legacy: exact': 8}
+    N_6e0d9bc3f92ae0ac {'cat20': 128, 'kv_a_layernorm_weight0': 512, 'q_b_proj_weight00': 128, 's': 4096}: stream (-; rows' M range None); block 235.5 us
+    N_d7151de99701f5fb {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: stream (-; rows' M range None); block 235.5 us
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 347.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 347.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 345.5 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## ring[absorb]|domino {'chunks': 2, 'zigzag': True}: S1 68.063 ms; compute 37.197, merge 14.114, NCCL 0.000, CE 4.140, wait comm 13.951, wait devices 2.801, launches 43; roofline pieces 0; einsum blocks by status {'stream': 2, 'legacy: exact': 8}
+    N_6e0d9bc3f92ae0ac {'cat20': 128, 'kv_a_layernorm_weight0': 512, 'q_b_proj_weight00': 128, 's': 4096}: stream (-; rows' M range None); block 235.5 us
+    N_d7151de99701f5fb {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: stream (-; rows' M range None); block 235.5 us
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 688.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 688.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 16384}: legacy: exact (M 16384 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 734.7 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## ring[absorb]|domino {'chunks': 4, 'zigzag': True}: S1 65.131 ms; compute 37.186, merge 14.114, NCCL 0.000, CE 4.152, wait comm 12.421, wait devices 1.410, launches 55; roofline pieces 0; einsum blocks by status {'stream': 2, 'legacy: exact': 8}
+    N_6e0d9bc3f92ae0ac {'cat20': 128, 'kv_a_layernorm_weight0': 512, 'q_b_proj_weight00': 128, 's': 4096}: stream (-; rows' M range None); block 235.5 us
+    N_d7151de99701f5fb {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: stream (-; rows' M range None); block 235.5 us
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 347.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 347.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 8192}: legacy: exact (M 8192 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 345.5 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## mercury {}: S1 23.961 ms; compute 12.633, merge 0.095, NCCL 0.000, CE 5.729, wait comm 2.798, wait devices 8.435, launches 21; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum49 {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01': 256, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 32768 K 512 layout None; rows' M range [16, 32768]); block 239.2 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 18432 K 7168 layout None; rows' M range [16, 32768]); block 1482.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 18432 K 7168 layout None; rows' M range [16, 32768]); block 1482.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 7168 K 18432 layout None; rows' M range [16, 32768]); block 1526.0 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## mercury[absorb] {}: S1 55.637 ms; compute 21.850, merge 0.367, NCCL 0.000, CE 9.155, wait comm 6.489, wait devices 26.931, launches 24; roofline pieces 0; einsum blocks by status {'stream': 2, 'legacy: exact': 8}
+    N_6e0d9bc3f92ae0ac {'cat20': 128, 'kv_a_layernorm_weight0': 512, 'q_b_proj_weight00': 128, 's': 4096}: stream (-; rows' M range None); block 235.5 us
+    N_d7151de99701f5fb {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: stream (-; rows' M range None); block 235.5 us
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 18432 K 7168 layout None; rows' M range [16, 32768]); block 1482.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 18432 K 7168 layout None; rows' M range [16, 32768]); block 1482.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 7168 K 18432 layout None; rows' M range [16, 32768]); block 1526.0 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## tpsp[absorb] {'precomputed': 'where read'}: S1 44.398 ms; compute 40.371, merge 0.000, NCCL 2.488, CE 1.991, wait comm 1.540, wait devices 0.000, launches 22; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    N_547caea6fda51f5b {'e': 7168, 'kv_a_layernorm_weight0': 512, 'q_b_proj_weight00': 16, 's': 32768}: legacy: exact (M 32768 N 7168 K 8192 layout None; rows' M range [16, 32768]); block 5283.1 us
+    N_7194d5081b013916 {'kv_a_layernorm_weight0': 512, 'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 16, 's': 32768}: legacy: exact (M 32768 N 8192 K 1536 layout None; rows' M range [16, 32768]); block 1251.3 us
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 16, 'q_b_proj_weight01': 192, 's': 32768}: legacy: exact (M 32768 N 3072 K 1536 layout None; rows' M range [16, 32768]); block 408.1 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 32768}: legacy: exact (M 32768 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 1401.8 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 32768}: legacy: exact (M 32768 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 1401.8 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 32768}: legacy: exact (M 32768 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 1622.8 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## tpsp[absorb] {'precomputed': 'heads-sharded'}: S1 44.398 ms; compute 40.371, merge 0.000, NCCL 2.488, CE 1.991, wait comm 1.540, wait devices 0.000, launches 22; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    N_547caea6fda51f5b {'e': 7168, 'kv_a_layernorm_weight0': 512, 'q_b_proj_weight00': 16, 's': 32768}: legacy: exact (M 32768 N 7168 K 8192 layout None; rows' M range [16, 32768]); block 5283.1 us
+    N_7194d5081b013916 {'kv_a_layernorm_weight0': 512, 'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 16, 's': 32768}: legacy: exact (M 32768 N 8192 K 1536 layout None; rows' M range [16, 32768]); block 1251.3 us
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 16, 'q_b_proj_weight01': 192, 's': 32768}: legacy: exact (M 32768 N 3072 K 1536 layout None; rows' M range [16, 32768]); block 408.1 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 32768}: legacy: exact (M 32768 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 1401.8 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 32768}: legacy: exact (M 32768 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 1401.8 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 32768}: legacy: exact (M 32768 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 1622.8 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## agkv[absorb] {'precomputed': 'where read'}: S1 68.033 ms; compute 66.648, merge 0.000, NCCL 0.000, CE 5.456, wait comm 1.385, wait devices 0.000, launches 18; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    N_547caea6fda51f5b {'e': 7168, 'kv_a_layernorm_weight0': 512, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 65536 layout None; rows' M range [16, 32768]); block 5451.8 us
+    N_7194d5081b013916 {'kv_a_layernorm_weight0': 512, 'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 65536 K 1536 layout None; rows' M range [16, 32768]); block 1125.4 us
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 18432 K 7168 layout None; rows' M range [16, 32768]); block 1482.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 18432 K 7168 layout None; rows' M range [16, 32768]); block 1482.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 7168 K 18432 layout None; rows' M range [16, 32768]); block 1526.0 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## agkv[absorb] {'precomputed': 'heads-sharded'}: S1 68.033 ms; compute 66.648, merge 0.000, NCCL 0.000, CE 5.456, wait comm 1.385, wait devices 0.000, launches 18; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    N_547caea6fda51f5b {'e': 7168, 'kv_a_layernorm_weight0': 512, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 65536 layout None; rows' M range [16, 32768]); block 5451.8 us
+    N_7194d5081b013916 {'kv_a_layernorm_weight0': 512, 'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 65536 K 1536 layout None; rows' M range [16, 32768]); block 1125.4 us
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 18432 K 7168 layout None; rows' M range [16, 32768]); block 1482.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 18432 K 7168 layout None; rows' M range [16, 32768]); block 1482.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 7168 K 18432 layout None; rows' M range [16, 32768]); block 1526.0 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## heads_x_agkv {}: S1 27.851 ms; compute 19.074, merge 0.000, NCCL 0.000, CE 6.944, wait comm 4.641, wait devices 4.137, launches 20; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum49 {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01': 256, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 32768 K 512 layout None; rows' M range [16, 32768]); block 239.2 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 18432 K 7168 layout None; rows' M range [16, 32768]); block 1482.7 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 18432 K 7168 layout None; rows' M range [16, 32768]); block 1482.7 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 7168 K 18432 layout None; rows' M range [16, 32768]); block 1526.0 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## tp_x_sp {}: S1 28.355 ms; compute 18.829, merge 0.204, NCCL 0.000, CE 4.528, wait comm 4.696, wait devices 4.625, launches 23; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 64, 'q_b_proj_weight01': 192, 's': 8192}: legacy: exact (M 8192 N 12288 K 1536 layout None; rows' M range [16, 32768]); block 416.0 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum49 {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01': 256, 'q_b_proj_weight00': 64, 's': 8192}: legacy: exact (M 8192 N 16384 K 512 layout None; rows' M range [16, 32768]); block 229.2 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 64, 's': 8192}: legacy: exact (M 8192 N 7168 K 8192 layout None; rows' M range [16, 32768]); block 1306.5 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 9216, 's': 8192}: legacy: exact (M 8192 N 9216 K 7168 layout None; rows' M range [16, 32768]); block 1381.1 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 9216, 's': 8192}: legacy: exact (M 8192 N 9216 K 7168 layout None; rows' M range [16, 32768]); block 1381.1 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 9216, 's': 8192}: legacy: exact (M 8192 N 7168 K 9216 layout None; rows' M range [16, 32768]); block 1529.0 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## cm_asynctp {}: S1 20.578 ms; compute 17.740, merge 1.429, NCCL 0.000, CE 5.762, wait comm 1.408, wait devices 0.000, launches 76; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 16, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 3072 K 1536 layout None; rows' M range [16, 32768]); block 55.9 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 4096}: legacy: exact (M 4096 N 512 K 7168 layout None; rows' M range [16, 32768]); block 41.1 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 4096}: legacy: exact (M 4096 N 64 K 7168 layout None; rows' M range [16, 32768]); block 27.4 us
+    einsum49 {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01': 256, 'q_b_proj_weight00': 16, 's': 4096}: legacy: exact (M 4096 N 4096 K 512 layout None; rows' M range [16, 32768]); block 31.7 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 16, 's': 4096}: legacy: exact (M 4096 N 7168 K 2048 layout None; rows' M range [16, 32768]); block 183.5 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 4096}: legacy: exact (M 4096 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 198.0 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 4096}: legacy: exact (M 4096 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 198.0 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 4096}: legacy: exact (M 4096 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 208.4 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 4096}: legacy: exact (M 4096 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 132.5 us
+
+## ring_merged_qkv {}: S1 28.464 ms; compute 25.594, merge 1.941, NCCL 0.000, CE 9.486, wait comm 0.929, wait devices 0.000, launches 30; roofline pieces 0; einsum blocks by status {'legacy: exact': 6}
+    N_b7b0b0fe5817b055 {'_pka08a09b821': 2112, 'e': 7168, 's': 4096}: legacy: exact (M 4096 N 2112 K 7168 layout None; rows' M range [16, 32768]); block 191.6 us
+    N_c739a83006884d29 {'_pkd4ff8cad4e': 2, 'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 36864 K 7168 layout None; rows' M range [16, 32768]); block 3198.7 us
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 128, 'q_b_proj_weight01': 192, 's': 4096}: legacy: exact (M 4096 N 24576 K 1536 layout None; rows' M range [16, 32768]); block 476.3 us
+    einsum49 {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01': 256, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 32768 K 512 layout None; rows' M range [16, 32768]); block 239.2 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 128, 's': 4096}: legacy: exact (M 4096 N 7168 K 16384 layout None; rows' M range [16, 32768]); block 1282.6 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 18432, 's': 4096}: legacy: exact (M 4096 N 7168 K 18432 layout None; rows' M range [16, 32768]); block 1526.0 us
+
+## column_split {}: S1 22.749 ms; compute 17.542, merge 0.000, NCCL 2.488, CE 3.107, wait comm 2.719, wait devices 0.000, launches 24; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 16, 'q_b_proj_weight01': 192, 's': 32768}: legacy: exact (M 32768 N 3072 K 1536 layout None; rows' M range [16, 32768]); block 408.1 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 64, 's': 32768}: legacy: exact (M 32768 N 64 K 7168 layout None; rows' M range [16, 32768]); block 168.2 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 32768}: legacy: exact (M 32768 N 64 K 7168 layout None; rows' M range [16, 32768]); block 168.2 us
+    einsum49 {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01': 256, 'q_b_proj_weight00': 16, 's': 32768}: legacy: exact (M 32768 N 4096 K 512 layout None; rows' M range [16, 32768]); block 213.3 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 16, 's': 32768}: legacy: exact (M 32768 N 7168 K 2048 layout None; rows' M range [16, 32768]); block 1449.4 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 32768}: legacy: exact (M 32768 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 1401.8 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 32768}: legacy: exact (M 32768 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 1401.8 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 32768}: legacy: exact (M 32768 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 1622.8 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 192, 's': 32768}: legacy: exact (M 32768 N 192 K 7168 layout None; rows' M range [16, 32768]); block 173.4 us
+
+## split_kv {}: S1 79.240 ms; compute 22.366, merge 0.562, NCCL 0.000, CE 8.647, wait comm 41.222, wait devices 15.090, launches 20; roofline pieces 0; einsum blocks by status {'legacy: exact': 9}
+    einsum19 {'q_a_proj_weight0': 1536, 'q_b_proj_weight00': 16, 'q_b_proj_weight01': 192, 's': 32768}: legacy: exact (M 32768 N 3072 K 1536 layout None; rows' M range [16, 32768]); block 408.1 us
+    einsum23 {'e': 7168, 'kv_a_layernorm_weight0': 512, 's': 32768}: legacy: exact (M 32768 N 512 K 7168 layout None; rows' M range [16, 32768]); block 310.9 us
+    einsum24 {'e': 7168, 'kv_a_proj_with_mqa_weight0s1': 64, 's': 32768}: legacy: exact (M 32768 N 64 K 7168 layout None; rows' M range [16, 32768]); block 168.2 us
+    einsum49 {'kv_a_layernorm_weight0': 512, 'kv_b_proj_weight01': 256, 'q_b_proj_weight00': 16, 's': 32768}: legacy: exact (M 32768 N 4096 K 512 layout None; rows' M range [16, 32768]); block 213.3 us
+    einsum54 {'e': 7168, 'kv_b_proj_weight01c1': 128, 'q_b_proj_weight00': 16, 's': 32768}: legacy: exact (M 32768 N 7168 K 2048 layout None; rows' M range [16, 32768]); block 1449.4 us
+    einsum65 {'e': 7168, 'gate_proj_weight0': 2304, 's': 32768}: legacy: exact (M 32768 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 1401.8 us
+    einsum67 {'e': 7168, 'gate_proj_weight0': 2304, 's': 32768}: legacy: exact (M 32768 N 2304 K 7168 layout None; rows' M range [16, 32768]); block 1401.8 us
+    einsum69 {'e': 7168, 'gate_proj_weight0': 2304, 's': 32768}: legacy: exact (M 32768 N 7168 K 2304 layout None; rows' M range [16, 32768]); block 1622.8 us
+    einsum9 {'e': 7168, 'q_a_proj_weight0': 1536, 's': 32768}: legacy: exact (M 32768 N 1536 K 7168 layout None; rows' M range [16, 32768]); block 982.1 us
+
+103 experts priced, 0 not applicable; einsum blocks by status over all experts {'legacy: exact': 888, 'stream': 72}; roofline pieces over all experts 0
+exit: 0

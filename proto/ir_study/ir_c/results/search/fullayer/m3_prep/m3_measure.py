@@ -46,7 +46,10 @@ def experts_at_starts(cs, mesh, m, tab, blocks):
     for p in rows:
         if not p.get("applicable") or "best" not in p:
             continue
-        prog, _ = fuse(cs, mesh, makes[(p["program"], json.dumps(p["knobs"], sort_keys=True))](), m, tab, blocks)
+        knobs = p["knobs"]
+        if "chunks" not in knobs and any("chunks" in k for k in E.knob_sets(p["program"])):
+            knobs = dict(knobs, chunks=2)       # M0b listed a composite's default chunks as {} (fullayer/m0c)
+        prog, _ = fuse(cs, mesh, makes[(p["program"], json.dumps(knobs, sort_keys=True))](), m, tab, blocks)
         params = []
         for w, axes in p["best"]["params"]:
             cand = [d for d in param_options(cs.g, w, mesh) if [x.axis for x in d] == axes]

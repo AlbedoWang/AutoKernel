@@ -1,0 +1,68 @@
+date: 2026-12-10T05:39:51+00:00
+host: yuke-team
+dir: /home/kaijian/aksolve/ir-c-search-m0c/source
+python: Python 3.11.14
+nproc: 192; load: 36.68 16.49 10.32
+--- version (local worktree, recorded before the sync):
+date: 2026-12-10T05:39:01Z
+git rev-parse HEAD: b7dd03ff4951812fd22fed4de2f05dbdcbf1932e
+branch: prototype/ir-c-search
+git status --short:
+ M proto/ir_study/ir_c/experts.py
+ M proto/ir_study/ir_c/programs.py
+?? proto/ir_study/ir_c/results/search/fullayer/m0c/
+?? proto/ir_study/ir_c/results/search/fullayer/m2/
+?? proto/ir_study/ir_c/spatial_milp.py
+git diff --stat HEAD (tracked files):
+ proto/ir_study/ir_c/experts.py  | 23 +++++++++++++++++++----
+ proto/ir_study/ir_c/programs.py |  5 +++--
+ 2 files changed, 22 insertions(+), 6 deletions(-)
+--- sha256:
+f00600b6331701decbd719b192f32c81cb867cfe38e380db24bbde4429346a25  proto/ir_study/ir_c/results/search/fullayer/m0c/experts_head.py
+87629ec35a848eba6c06bbeb4a59365b43b4c65bcdf6c0cb324b71adce87f422  proto/ir_study/ir_c/results/search/fullayer/m0c/m0c_variants.py
+704de98638d4d6a4ae6f1dc7e0f6edbfbbb67830baac9e402b73bc4f9325b831  proto/ir_study/ir_c/coarsen.py
+02cd260eb20e4210c828f87c02439131326373453403b615c4e481655e260d06  proto/ir_study/ir_c/count.py
+d8b63b7df50028f793e3fb2b63e4a5d226213c2d790708ca759f04f982132648  proto/ir_study/ir_c/experts.py
+b5fd761171d1727d2c4a5677693958ffe40181ad05b3823965c46c9c54373dbd  proto/ir_study/ir_c/factored.py
+2a7150090364900d79f57d1c019b730d2c37070c2058109f3d378cc4c40cc92f  proto/ir_study/ir_c/ir.py
+cfd0f55a9b89561bf8a92f5af4dc56fae16db275526f7a53b472a6fd5cab5ffc  proto/ir_study/ir_c/lns.py
+8c61168455392ca56a24f728b90d329bbb69e29c6d9a6dd66423b3cf7fb60954  proto/ir_study/ir_c/lower.py
+e09fe848af8aaa8c5ab026739b35677edc682a9164d3f93b794cfd25b07af79a  proto/ir_study/ir_c/milp.py
+cb5032eebb8056e124e7f2e42ffeae9addddbbdc53d38d0adf87deecd0e3972c  proto/ir_study/ir_c/price.py
+dfeb4234c7f322971fdd4947c25a703c0cb12b8b8200bd8f2020f8c6a53c32a4  proto/ir_study/ir_c/programs.py
+42a28e4bc826af2de54ec7486d64d1aba712b176c6a31122fd56c91e1138bc24  proto/ir_study/ir_c/search.py
+8d4beb1fb93f32688c85cfdd71309e4b682c97313e75817ececd2e295f06e30d  proto/ir_study/ir_c/space.py
+b0ab7ab466077c37775483ab7f068c9dd24cddc70d15d383ac8831c09538104b  proto/ir_study/ir_c/spatial_milp.py
+b8cfb3cd16d5a73bb2b2085ebb106fa6857fdeebd45348459c63750118b2d4a1  proto/ir_study/ir_c/spatial.py
+5f595cbbc2620a89bf8d1ebae7a6c8febdb8a9f9922a197331f55d03d1c2ac2d  proto/ir_study/ir_c/test_egraph_v2.py
+7ead5f0fcb865ea35504ba6694d3c879680f9aebc56c955bf184869b3acc834b  proto/ir_study/ir_c/test_ir_c.py
+4f9665d712ae7d79f8d7d77d16044a68a8e5755e02fa3cddd3c3876e17a28c1d  proto/ir_study/ir_c/test_search.py
+c078379c2b8b1c7a5a2e7a6836b2621014189c1407cf09102cb695a77dce5636  proto/ir_study/ir_c/test_twostage.py
+c8472d7c349ec3943b431a220d42fdc2a9fa5d8bb4f0300fe6451d06aac82a77  proto/ir_study/ir_c/weights.py
+39950e123941f25f5da2415b585b9d25628f9204397df89d9e06731fcdef4e73  proto/ir_study/ir_c/results/search/step3/b_baseline.py
+19c8bc556cf1a46d83b1061e54d961bee7450c1a8b89cc4161f1a28ad9588d83  proto/ir_study/ir_c/results/search/fullayer/m0b_fence.py
+14f25532021569bc9c42c701aed5aad4b9273675418feaf1257f7d27720b2348  proto/ir_study/ir_c/results/search/fullayer/m0b_summary.py
+e05872c90666d98a0b4f4cf4311912b90b83019b84d133654840efa10deb8856  proto/ir_study/ir_c/results/search/fullayer/m0_gemm.py
+bdd1429178a220c29444f720462c58077fa856847e4e09f51b8434eed1266221  proto/ir_study/common/cost.py
+02e19db54eb119e231922aa826a0bf41a865a1a4bd7844e08211d7d71bb32d78  proto/ir_study/common/cases.py
+128bf0349a040088a57df6f0247ad3eaa3d60aec3180fd3b9c48f49b9b4ff70f  proto/ir_study/common/catalog.py
+990a78c073ec41173e71b98682d884841c5ecc2d6a94050954de4fcf666badca  proto/ir_study/common/check.py
+67a24bab81551f8375bc625a26e1de63f7c7c2b0804e52e79c84997ac6a03653  proto/ir_study/common/signature.py
+93d5c249da393f955d94dd447e24af4041cd088dc4f2a6583d06d708bf491328  proto/ir_study/common/plan.py
+33835ac4f26bc55de0bf9b14e705262c75f248c037530b9e5ab41c2076d2e8e3  autokernel/data/tables/h100/attention_decode.jsonl
+62fe7425d3a6d276c4c099c1c1812b49f26b682b7f897a4f5eb96d1f1b89d767  autokernel/data/tables/h100/copy.jsonl
+bde45539c96971fe021b62faa4c9ebd5a1bbfc2134ac7af38ba8925527ffd6d7  autokernel/data/tables/h100/leaf_measured.jsonl
+5dff2cc444d81d93a0c077fcb1dbb7662b4f686c80584ff8b17f6e0dfb29e95a  autokernel/data/tables/h100/leaf_tables.jsonl
+15922def18fb61e8218edfffaabeaedb60540d1499c8f9b78aa371dddf99f8d1  autokernel/data/tables/h100/peer_ce_2d.jsonl
+7e2aa042dcf8d72bb8a8aec6390d3a641b3a46bfddc93697a1698791b90596bd  autokernel/data/machines/h100x8.json
+env: PYTHONPATH=$PWD:$HOME/aksolve/pylib_dit:$HOME/aksolve/pylib_titan:$HOME/aksolve/pylib_tf PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 AK_MACHINE=h100x8 OMP_NUM_THREADS=1 CUDA_VISIBLE_DEVICES=
+command: timeout 3600 /home/kaijian/ak_solve_env/bin/python -P proto/ir_study/ir_c/results/search/fullayer/m0b_fence.py /home/kaijian/aksolve/ir-c-search-m0c/out/2_baseline/b_baseline_C6_8.json /home/kaijian/aksolve/ir-c-search-m0c/out/3_fence/fence_C6_8.json 5 --case C6 --mesh 8
+----
+case C6 (93 ops), mesh 8
+tpsp|sp {}: fenced 18.934 ms, fence-free 20.925 ms -> strict 18.934 ms, fence yes; small-instance check of the fence-free program {'ok': True, 'max_error': 7.109128883584238e-16, 'violations': []}
+tpsp|fsdp {}: fenced 18.934 ms, fence-free 20.925 ms -> strict 18.934 ms, fence yes; small-instance check of the fence-free program {'ok': True, 'max_error': 7.109128883584238e-16, 'violations': []}
+ulysses|sp {}: fenced 19.212 ms, fence-free 20.664 ms -> strict 19.212 ms, fence yes; small-instance check of the fence-free program {'ok': True, 'max_error': 0.0, 'violations': []}
+ulysses|fsdp {}: fenced 19.212 ms, fence-free 20.664 ms -> strict 19.212 ms, fence yes; small-instance check of the fence-free program {'ok': True, 'max_error': 0.0, 'violations': []}
+tpsp|asynctp {'chunks': 4}: fenced 19.694 ms, fence-free 19.694 ms -> strict 19.694 ms, fence yes; small-instance check of the fence-free program {'ok': True, 'max_error': 7.313783702267209e-16, 'violations': []}
+attention pieces priced by the roofline (every worker): 0
+exit: 0
