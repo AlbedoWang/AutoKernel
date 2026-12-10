@@ -19,7 +19,8 @@ S1Pool.evaluate_macro(cg, macro_programs, params) -> [Result]: Stage 2's call on
   unpacked here (coarsen.unpack), then in a worker fused by milp.fuse over the unpacked program's own options and params
   (the call step3/b_baseline.py makes on an expert), its params replaced by the given weight starts, then as evaluate
   (a fuse raising Illegal or ValueError: illegal; Result.seconds adds fuse); memoized by ("fused", the canonical
-  unpacked program, the starts by weight)
+  unpacked program, the starts by weight).  S1Pool(fused=False): every kernel own instead of milp.fuse (own_kernels:
+  the unfused S1 of the plans the H100 anchor executes), memo key "unfused"
 
 blame(cs, prog, plan, rep): the idle time on the critical device d* split exactly as common/cost.py _Run.report does
 (cost.py:768-786): per launch on d*'s compute stream in Node.order, the gap (previous launch's finish, launch start]
@@ -124,12 +125,24 @@ def _evaluate(prog):
                   dict(lower=t1 - t0, price=t2 - t1, signature=t3 - t2, blame=t4 - t3), program=prog)
 
 
-def _evaluate_fused(job):
-    prog, params = job
+def own_kernels(prog):
+    """prog with every "group:<name>" kernel back to "own": one launch per task, the unfused plans the H100 anchor
+    executes (h100_anchor/plans.py)"""
+    return replace(prog, families=tuple(replace(f, kernel="own") if f.kernel.startswith("group:") else f
+                                        for f in prog.families))
+
+
+def _kernels(prog, fused):
+    """the pipeline's kernels of an unpacked program: milp.fuse (fused), or every kernel own (unfused)"""
     e = _ENV
+    return fuse(e["cs"], e["mesh"], prog, e["m"], e["tab"], e["blocks"])[0] if fused else own_kernels(prog)
+
+
+def _evaluate_fused(job):
+    prog, params, fused_ = job
     t0 = time.perf_counter()
     try:
-        fused, _ = fuse(e["cs"], e["mesh"], prog, e["m"], e["tab"], e["blocks"])
+        fused = _kernels(prog, fused_)
     except (Illegal, ValueError) as ex:
         return Result(None, math.inf, None, None, f"{type(ex).__name__}: {ex}"[:300],
                       dict(failed=time.perf_counter() - t0))
@@ -138,12 +151,13 @@ def _evaluate_fused(job):
     return replace(r, seconds=dict(fuse=t1 - t0, **r.seconds))
 
 
-def _coordinate(prog):
-    """M4 on one unpacked program: milp.fuse, then weights.weight_coord_descent -> (starts, S1 ms, evaluations), or
-    None when the fuse raises Illegal / ValueError"""
+def _coordinate(job):
+    """M4 on one unpacked program: its pipeline kernels (_kernels), then weights.weight_coord_descent -> (starts, S1
+    ms, evaluations), or None when the fuse raises Illegal / ValueError"""
+    prog, fused_ = job
     e = _ENV
     try:
-        fused, _ = fuse(e["cs"], e["mesh"], prog, e["m"], e["tab"], e["blocks"])
+        fused = _kernels(prog, fused_)
     except (Illegal, ValueError):
         return None
     wc = weight_coord_descent(e["cs"], e["mesh"], fused, e["m"], e["tab"], e["blocks"])
@@ -152,8 +166,9 @@ def _coordinate(prog):
 
 
 class S1Pool:
-    def __init__(self, case_name, mesh, processes=PROCESSES, size="full"):
+    def __init__(self, case_name, mesh, processes=PROCESSES, size="full", fused=True):
         self.pool = Pool(processes, initializer=_init, initargs=(case_name, tuple(tuple(d) for d in mesh), size))
+        self.fused = fused          # evaluate_macro / coordinate: milp.fuse, or every kernel own (unfused S1)
         self.memo = {}              # memo key -> Result
         self.best = {}              # signature hash -> (Result, memo key): the lowest S1
         self.coord = {}             # canonical unpacked program -> _coordinate's answer
@@ -166,7 +181,8 @@ class S1Pool:
         jobs = []
         for mp, w in zip(macro_programs, params, strict=True):
             prog = unpack(cg, mp)
-            jobs.append((("fused", canonical(prog), tuple(sorted(w, key=lambda p: p[0]))), (prog, tuple(w))))
+            jobs.append((("fused" if self.fused else "unfused", canonical(prog), tuple(sorted(w, key=lambda p: p[0]))),
+                         (prog, tuple(w), self.fused)))
         return self._map(_evaluate_fused, jobs)
 
     def coordinate(self, cg, macro_programs):
@@ -176,7 +192,7 @@ class S1Pool:
         progs = [unpack(cg, mp) for mp in macro_programs]
         keys = [canonical(p) for p in progs]
         todo = {k: p for k, p in zip(keys, progs) if k not in self.coord}
-        for k, r in zip(todo, self.pool.map(_coordinate, list(todo.values()), chunksize=1)):
+        for k, r in zip(todo, self.pool.map(_coordinate, [(p, self.fused) for p in todo.values()], chunksize=1)):
             self.coord[k] = r
         return [self.coord[k] for k in keys], sum(self.coord[k][2] for k in todo if self.coord[k] is not None)
 
@@ -685,7 +701,7 @@ def t4(cs, mesh, prog):
                 violations=sorted(rep.violations))
 
 
-def search_stage2(cg, mesh, m, tab, seeds, beam_width=12, budget_seconds=240.0, procs=PROCESSES, seed=0):
+def search_stage2(cg, mesh, m, tab, seeds, beam_width=12, budget_seconds=240.0, procs=PROCESSES, seed=0, fused=True):
     """Stage 2 (the user's section 5): a beam search over macro programs from `seeds`, every program priced by
     S1Pool.evaluate_macro (unpack -> milp.fuse -> weight starts -> S1) -> ([Candidate] best first, trace).
       init    seeds whose families fail ir.check_family dropped; M4 on each (weight_coord_descent from the aligned
@@ -701,13 +717,14 @@ def search_stage2(cg, mesh, m, tab, seeds, beam_width=12, budget_seconds=240.0, 
     The trace records per round the operators of the generated neighbours and of those that entered the beam, and the
     #1's lineage (the operators from its seed)
     m and tab are the caller's (the workers load the same h100x8 machine and tables); Blocks.fallback is asserted
-    empty in every worker on a full-size case"""
+    empty in every worker on a full-size case.  fused=False: the objective is the unfused S1 (S1Pool(fused=False):
+    every kernel own, no milp.fuse) -- the plans the H100 anchor executes"""
     t_start = time.perf_counter()
     cs, mesh = cg.case, tuple(tuple(d) for d in mesh)
     rng, mv = random.Random(seed), Moves(cg, mesh)
-    pool = S1Pool(cs.name, mesh, procs, size=cs.size)
+    pool = S1Pool(cs.name, mesh, procs, size=cs.size, fused=fused)
     trace = dict(case=cs.name, size=cs.size, mesh=mesh, beam_width=beam_width, budget_seconds=budget_seconds,
-                 procs=procs, seed=seed, rounds=[])
+                 procs=procs, seed=seed, objective="fused S1" if fused else "unfused S1", rounds=[])
     try:
         legal = [s for s in seeds if all(mv.legal(f) for f in s.families)]
         seen = {canonical(s) for s in legal}

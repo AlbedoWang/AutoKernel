@@ -1,0 +1,1500 @@
+W1210 08:22:49.996000 166512 torch/distributed/run.py:982] 
+W1210 08:22:49.996000 166512 torch/distributed/run.py:982] *****************************************
+W1210 08:22:49.996000 166512 torch/distributed/run.py:982] Setting OMP_NUM_THREADS environment variable for each process to be 1 in default, to avoid your system being overloaded, please further tune the variable for optimal performance in your application as needed. 
+W1210 08:22:49.996000 166512 torch/distributed/run.py:982] *****************************************
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1178, in <module>
+    main()
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1053, in main
+    dist.init_process_group("nccl", device_id=torch.device("cuda", torch.cuda.current_device()))
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 83, in wrapper
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 97, in wrapper
+    func_return = func(*args, **kwargs)
+                  ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 2721, in init_process_group
+    default_pg, _ = _new_process_group_helper(
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 3121, in _new_process_group_helper
+    backend_result = creator_fn(dist_backend_opts, backend_options)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 870, in _create_nccl2_process_group
+    backend = ProcessGroupNCCL2(
+              ^^^^^^^^^^^^^^^^^^
+RuntimeError: Failed to initialize NCCL communicator: unhandled cuda error (run with NCCL_DEBUG=INFO for details) 
+NCCL Last Error: Failed to bind NVLink SHARP (NVLS) Multicast memory of size 2097152 : CUDA error 401 'the operation cannot be performed in the present state'.
+This is usually caused by a system or configuration error in the Fabric Manager or NVSwitches.
+Disable NVLS (NCCL_NVLS_ENABLE=0) if you wish to avoid this error in the future.
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1178, in <module>
+    main()
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1053, in main
+    dist.init_process_group("nccl", device_id=torch.device("cuda", torch.cuda.current_device()))
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 83, in wrapper
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 97, in wrapper
+    func_return = func(*args, **kwargs)
+                  ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 2721, in init_process_group
+    default_pg, _ = _new_process_group_helper(
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 3121, in _new_process_group_helper
+    backend_result = creator_fn(dist_backend_opts, backend_options)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 870, in _create_nccl2_process_group
+    backend = ProcessGroupNCCL2(
+              ^^^^^^^^^^^^^^^^^^
+RuntimeError: Failed to initialize NCCL communicator: unhandled cuda error (run with NCCL_DEBUG=INFO for details) 
+NCCL Last Error: Failed to bind NVLink SHARP (NVLS) Multicast memory of size 2097152 : CUDA error 401 'the operation cannot be performed in the present state'.
+This is usually caused by a system or configuration error in the Fabric Manager or NVSwitches.
+Disable NVLS (NCCL_NVLS_ENABLE=0) if you wish to avoid this error in the future.
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1178, in <module>
+    main()
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1053, in main
+    dist.init_process_group("nccl", device_id=torch.device("cuda", torch.cuda.current_device()))
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 83, in wrapper
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 97, in wrapper
+    func_return = func(*args, **kwargs)
+                  ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 2721, in init_process_group
+    default_pg, _ = _new_process_group_helper(
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 3121, in _new_process_group_helper
+    backend_result = creator_fn(dist_backend_opts, backend_options)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 870, in _create_nccl2_process_group
+    backend = ProcessGroupNCCL2(
+              ^^^^^^^^^^^^^^^^^^
+RuntimeError: Failed to initialize NCCL communicator: unhandled cuda error (run with NCCL_DEBUG=INFO for details) 
+NCCL Last Error: Failed to bind NVLink SHARP (NVLS) Multicast memory of size 2097152 : CUDA error 401 'the operation cannot be performed in the present state'.
+This is usually caused by a system or configuration error in the Fabric Manager or NVSwitches.
+Disable NVLS (NCCL_NVLS_ENABLE=0) if you wish to avoid this error in the future.
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1178, in <module>
+    main()
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1053, in main
+    dist.init_process_group("nccl", device_id=torch.device("cuda", torch.cuda.current_device()))
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 83, in wrapper
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 97, in wrapper
+    func_return = func(*args, **kwargs)
+                  ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 2721, in init_process_group
+    default_pg, _ = _new_process_group_helper(
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 3121, in _new_process_group_helper
+    backend_result = creator_fn(dist_backend_opts, backend_options)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 870, in _create_nccl2_process_group
+    backend = ProcessGroupNCCL2(
+              ^^^^^^^^^^^^^^^^^^
+RuntimeError: Failed to initialize NCCL communicator: unhandled cuda error (run with NCCL_DEBUG=INFO for details) 
+NCCL Last Error: Failed to bind NVLink SHARP (NVLS) Multicast memory of size 2097152 : CUDA error 401 'the operation cannot be performed in the present state'.
+This is usually caused by a system or configuration error in the Fabric Manager or NVSwitches.
+Disable NVLS (NCCL_NVLS_ENABLE=0) if you wish to avoid this error in the future.
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1178, in <module>
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1178, in <module>
+    main()
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1053, in main
+    main()
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1053, in main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1178, in <module>
+    dist.init_process_group("nccl", device_id=torch.device("cuda", torch.cuda.current_device()))
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 83, in wrapper
+    return func(*args, **kwargs)
+               dist.init_process_group("nccl", device_id=torch.device("cuda", torch.cuda.current_device()))
+^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 97, in wrapper
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 83, in wrapper
+    func_return = func(*args, **kwargs)
+    return func(*args, **kwargs)
+                     ^^ ^ ^^ ^ ^ ^ ^  ^^^^^^^^^^^^^^^^^^^^^
+^^^^^^  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 2721, in init_process_group
+^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 97, in wrapper
+    main()
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1053, in main
+    func_return = func(*args, **kwargs)
+                  ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 2721, in init_process_group
+    dist.init_process_group("nccl", device_id=torch.device("cuda", torch.cuda.current_device()))
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 83, in wrapper
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1178, in <module>
+    default_pg, _ = _new_process_group_helper(
+              return func(*args, **kwargs) 
+         ^^^^^^^^^^^^^ ^ ^ ^ ^ ^ ^ ^ ^  ^ ^^^^^^^
+^^^^^^^^^^^^^  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 3121, in _new_process_group_helper
+^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 97, in wrapper
+    default_pg, _ = _new_process_group_helper(
+                    ^^^^^^^^^^^^    ^func_return = func(*args, **kwargs)^
+^^^^^^^^^^^^
+       File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 3121, in _new_process_group_helper
+             ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 2721, in init_process_group
+    main()
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1053, in main
+    backend_result = creator_fn(dist_backend_opts, backend_options)
+       dist.init_process_group("nccl", device_id=torch.device("cuda", torch.cuda.current_device())) 
+                 ^^^^^^^^^^^^^^^^^^^^    ^^backend_result = creator_fn(dist_backend_opts, backend_options)^^
+^^^^^^      File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 83, in wrapper
+^default_pg, _ = _new_process_group_helper(^
+^^^^^^  ^   ^  ^  ^  ^   ^  ^  ^  
+          File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 870, in _create_nccl2_process_group
+    return func(*args, **kwargs)  
+          ^ ^^^^^^^^^^^^^^^^ ^^ ^^ ^^ ^^ ^^ ^^ ^^  ^^ ^^^ ^^^^^^^^^^^^^^^^^^^^^^^^
+^^^^^^^^^^^^^^^^  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 3121, in _new_process_group_helper
+^^^^^^^^^^^^^
+^^  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 97, in wrapper
+^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 870, in _create_nccl2_process_group
+    backend = ProcessGroupNCCL2(
+              ^^^^^^^    ^func_return = func(*args, **kwargs)^
+^^^^^^^^^
+RuntimeError  :  Failed to initialize NCCL communicator: unhandled cuda error (run with NCCL_DEBUG=INFO for details) 
+NCCL Last Error: Failed to bind NVLink SHARP (NVLS) Multicast memory of size 2097152 : CUDA error 401 'the operation cannot be performed in the present state'.
+This is usually caused by a system or configuration error in the Fabric Manager or NVSwitches.
+Disable NVLS (NCCL_NVLS_ENABLE=0) if you wish to avoid this error in the future. 
+              ^^^^^^^^^^^^^^^^^^^    ^backend = ProcessGroupNCCL2(^
+
+       File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 2721, in init_process_group
+         ^^^^^^^^^^^^^^^^^^
+RuntimeError: Failed to initialize NCCL communicator: unhandled cuda error (run with NCCL_DEBUG=INFO for details) 
+NCCL Last Error: Failed to bind NVLink SHARP (NVLS) Multicast memory of size 2097152 : CUDA error 401 'the operation cannot be performed in the present state'.
+This is usually caused by a system or configuration error in the Fabric Manager or NVSwitches.
+Disable NVLS (NCCL_NVLS_ENABLE=0) if you wish to avoid this error in the future.
+    backend_result = creator_fn(dist_backend_opts, backend_options)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 870, in _create_nccl2_process_group
+    default_pg, _ = _new_process_group_helper(
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 3121, in _new_process_group_helper
+    backend = ProcessGroupNCCL2(
+              ^^^^^^^^^^^^^^^^^^
+RuntimeError: Failed to initialize NCCL communicator: unhandled cuda error (run with NCCL_DEBUG=INFO for details) 
+NCCL Last Error: Failed to bind NVLink SHARP (NVLS) Multicast memory of size 2097152 : CUDA error 401 'the operation cannot be performed in the present state'.
+This is usually caused by a system or configuration error in the Fabric Manager or NVSwitches.
+Disable NVLS (NCCL_NVLS_ENABLE=0) if you wish to avoid this error in the future.
+    backend_result = creator_fn(dist_backend_opts, backend_options)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 870, in _create_nccl2_process_group
+    backend = ProcessGroupNCCL2(
+              ^^^^^^^^^^^^^^^^^^
+RuntimeError: Failed to initialize NCCL communicator: unhandled cuda error (run with NCCL_DEBUG=INFO for details) 
+NCCL Last Error: Failed to bind NVLink SHARP (NVLS) Multicast memory of size 2097152 : CUDA error 401 'the operation cannot be performed in the present state'.
+This is usually caused by a system or configuration error in the Fabric Manager or NVSwitches.
+Disable NVLS (NCCL_NVLS_ENABLE=0) if you wish to avoid this error in the future.
+W1210 08:23:05.451000 166512 torch/distributed/elastic/multiprocessing/api.py:1028] Sending process 166614 closing signal SIGTERM
+W1210 08:23:05.452000 166512 torch/distributed/elastic/multiprocessing/api.py:1028] Sending process 166615 closing signal SIGTERM
+W1210 08:23:05.452000 166512 torch/distributed/elastic/multiprocessing/api.py:1028] Sending process 166616 closing signal SIGTERM
+W1210 08:23:05.452000 166512 torch/distributed/elastic/multiprocessing/api.py:1028] Sending process 166617 closing signal SIGTERM
+W1210 08:23:05.452000 166512 torch/distributed/elastic/multiprocessing/api.py:1028] Sending process 166618 closing signal SIGTERM
+W1210 08:23:05.452000 166512 torch/distributed/elastic/multiprocessing/api.py:1028] Sending process 166619 closing signal SIGTERM
+W1210 08:23:05.452000 166512 torch/distributed/elastic/multiprocessing/api.py:1028] Sending process 166620 closing signal SIGTERM
+E1210 08:23:06.731000 166512 torch/distributed/elastic/multiprocessing/api.py:1002] failed (exitcode: 1) local_rank: 0 (pid: 166613) of binary: /home/ubuntu/ak_env/bin/python
+Traceback (most recent call last):
+  File "/home/ubuntu/ak_env/bin/torchrun", line 10, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/elastic/multiprocessing/errors/__init__.py", line 384, in wrapper
+    result = f(*args, **kwargs)
+             ^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/run.py", line 1138, in main
+    run(args)
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/run.py", line 1129, in run
+    elastic_launch(
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/launcher/api.py", line 197, in __call__
+    return launch_agent(
+           ^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/launcher/api.py", line 386, in launch_agent
+    raise ChildFailedError(
+torch.distributed.elastic.multiprocessing.errors.ChildFailedError: 
+============================================================
+proto.ir_study.h100_anchor.execute FAILED
+------------------------------------------------------------
+Failures:
+[1]:
+  time      : 2026-12-10_08:23:06
+  host      : ip-172-31-35-35.us-east-2.compute.internal
+  rank      : 1 (local_rank: 1)
+  exitcode  : -15 (pid: 166614)  (SIGTERM)
+  error_file: <N/A>
+  traceback : Signal 15 (SIGTERM) received by PID 166614
+[2]:
+  time      : 2026-12-10_08:23:06
+  host      : ip-172-31-35-35.us-east-2.compute.internal
+  rank      : 2 (local_rank: 2)
+  exitcode  : 1 (pid: 166615) 
+  error_file: <N/A>
+  traceback : To enable traceback see: https://pytorch.org/docs/stable/elastic/errors.html
+[3]:
+  time      : 2026-12-10_08:23:06
+  host      : ip-172-31-35-35.us-east-2.compute.internal
+  rank      : 3 (local_rank: 3)
+  exitcode  : -15 (pid: 166616)  (SIGTERM)
+  error_file: <N/A>
+  traceback : Signal 15 (SIGTERM) received by PID 166616
+[4]:
+  time      : 2026-12-10_08:23:06
+  host      : ip-172-31-35-35.us-east-2.compute.internal
+  rank      : 4 (local_rank: 4)
+  exitcode  : 1 (pid: 166617) 
+  error_file: <N/A>
+  traceback : To enable traceback see: https://pytorch.org/docs/stable/elastic/errors.html
+[5]:
+  time      : 2026-12-10_08:23:06
+  host      : ip-172-31-35-35.us-east-2.compute.internal
+  rank      : 5 (local_rank: 5)
+  exitcode  : 1 (pid: 166618) 
+  error_file: <N/A>
+  traceback : To enable traceback see: https://pytorch.org/docs/stable/elastic/errors.html
+[6]:
+  time      : 2026-12-10_08:23:06
+  host      : ip-172-31-35-35.us-east-2.compute.internal
+  rank      : 6 (local_rank: 6)
+  exitcode  : 1 (pid: 166619) 
+  error_file: <N/A>
+  traceback : To enable traceback see: https://pytorch.org/docs/stable/elastic/errors.html
+[7]:
+  time      : 2026-12-10_08:23:06
+  host      : ip-172-31-35-35.us-east-2.compute.internal
+  rank      : 7 (local_rank: 7)
+  exitcode  : -15 (pid: 166620)  (SIGTERM)
+  error_file: <N/A>
+  traceback : Signal 15 (SIGTERM) received by PID 166620
+------------------------------------------------------------
+Root Cause (first observed failure):
+[0]:
+  time      : 2026-12-10_08:23:05
+  host      : ip-172-31-35-35.us-east-2.compute.internal
+  rank      : 0 (local_rank: 0)
+  exitcode  : 1 (pid: 166613) 
+  error_file: <N/A>
+  traceback : To enable traceback see: https://pytorch.org/docs/stable/elastic/errors.html
+============================================================
+W1210 08:23:14.445000 166814 torch/distributed/run.py:982] 
+W1210 08:23:14.445000 166814 torch/distributed/run.py:982] *****************************************
+W1210 08:23:14.445000 166814 torch/distributed/run.py:982] Setting OMP_NUM_THREADS environment variable for each process to be 1 in default, to avoid your system being overloaded, please further tune the variable for optimal performance in your application as needed. 
+W1210 08:23:14.445000 166814 torch/distributed/run.py:982] *****************************************
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1178, in <module>
+    main()
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1053, in main
+    dist.init_process_group("nccl", device_id=torch.device("cuda", torch.cuda.current_device()))
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 83, in wrapper
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 97, in wrapper
+    func_return = func(*args, **kwargs)
+                  ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 2721, in init_process_group
+    default_pg, _ = _new_process_group_helper(
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 3121, in _new_process_group_helper
+    backend_result = creator_fn(dist_backend_opts, backend_options)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 870, in _create_nccl2_process_group
+    backend = ProcessGroupNCCL2(
+              ^^^^^^^^^^^^^^^^^^
+RuntimeError: Failed to initialize NCCL communicator: unhandled cuda error (run with NCCL_DEBUG=INFO for details) 
+NCCL Last Error: Failed to bind NVLink SHARP (NVLS) Multicast memory of size 2097152 : CUDA error 401 'the operation cannot be performed in the present state'.
+This is usually caused by a system or configuration error in the Fabric Manager or NVSwitches.
+Disable NVLS (NCCL_NVLS_ENABLE=0) if you wish to avoid this error in the future.
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1178, in <module>
+    main()
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1053, in main
+    dist.init_process_group("nccl", device_id=torch.device("cuda", torch.cuda.current_device()))
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 83, in wrapper
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 97, in wrapper
+    func_return = func(*args, **kwargs)
+                  ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 2721, in init_process_group
+    default_pg, _ = _new_process_group_helper(
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 3121, in _new_process_group_helper
+    backend_result = creator_fn(dist_backend_opts, backend_options)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 870, in _create_nccl2_process_group
+    backend = ProcessGroupNCCL2(
+              ^^^^^^^^^^^^^^^^^^
+RuntimeError: Failed to initialize NCCL communicator: unhandled cuda error (run with NCCL_DEBUG=INFO for details) 
+NCCL Last Error: Failed to bind NVLink SHARP (NVLS) Multicast memory of size 2097152 : CUDA error 401 'the operation cannot be performed in the present state'.
+This is usually caused by a system or configuration error in the Fabric Manager or NVSwitches.
+Disable NVLS (NCCL_NVLS_ENABLE=0) if you wish to avoid this error in the future.
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1178, in <module>
+    main()
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1053, in main
+    dist.init_process_group("nccl", device_id=torch.device("cuda", torch.cuda.current_device()))
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 83, in wrapper
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 97, in wrapper
+    func_return = func(*args, **kwargs)
+                  ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 2721, in init_process_group
+    default_pg, _ = _new_process_group_helper(
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 3121, in _new_process_group_helper
+    backend_result = creator_fn(dist_backend_opts, backend_options)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 870, in _create_nccl2_process_group
+    backend = ProcessGroupNCCL2(
+              ^^^^^^^^^^^^^^^^^^
+RuntimeError: Failed to initialize NCCL communicator: unhandled cuda error (run with NCCL_DEBUG=INFO for details) 
+NCCL Last Error: Failed to bind NVLink SHARP (NVLS) Multicast memory of size 2097152 : CUDA error 401 'the operation cannot be performed in the present state'.
+This is usually caused by a system or configuration error in the Fabric Manager or NVSwitches.
+Disable NVLS (NCCL_NVLS_ENABLE=0) if you wish to avoid this error in the future.
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1178, in <module>
+    main()
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1053, in main
+    dist.init_process_group("nccl", device_id=torch.device("cuda", torch.cuda.current_device()))
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 83, in wrapper
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 97, in wrapper
+    func_return = func(*args, **kwargs)
+                  ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 2721, in init_process_group
+    default_pg, _ = _new_process_group_helper(
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 3121, in _new_process_group_helper
+    backend_result = creator_fn(dist_backend_opts, backend_options)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 870, in _create_nccl2_process_group
+    backend = ProcessGroupNCCL2(
+              ^^^^^^^^^^^^^^^^^^
+RuntimeError: Failed to initialize NCCL communicator: unhandled cuda error (run with NCCL_DEBUG=INFO for details) 
+NCCL Last Error: Failed to bind NVLink SHARP (NVLS) Multicast memory of size 2097152 : CUDA error 401 'the operation cannot be performed in the present state'.
+This is usually caused by a system or configuration error in the Fabric Manager or NVSwitches.
+Disable NVLS (NCCL_NVLS_ENABLE=0) if you wish to avoid this error in the future.
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1178, in <module>
+    main()
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1053, in main
+    dist.init_process_group("nccl", device_id=torch.device("cuda", torch.cuda.current_device()))
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 83, in wrapper
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 97, in wrapper
+    func_return = func(*args, **kwargs)
+                  ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 2721, in init_process_group
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1178, in <module>
+    default_pg, _ = _new_process_group_helper(
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 3121, in _new_process_group_helper
+    main()
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1053, in main
+    dist.init_process_group("nccl", device_id=torch.device("cuda", torch.cuda.current_device()))
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 83, in wrapper
+    backend_result = creator_fn(dist_backend_opts, backend_options)
+    return func(*args, **kwargs)
+                               ^ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+^^^  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 97, in wrapper
+^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 870, in _create_nccl2_process_group
+    func_return = func(*args, **kwargs)
+                  ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 2721, in init_process_group
+    backend = ProcessGroupNCCL2(
+              ^^^^^^^^^^^^^^^^^^
+RuntimeError: Failed to initialize NCCL communicator: unhandled cuda error (run with NCCL_DEBUG=INFO for details) 
+NCCL Last Error: Failed to bind NVLink SHARP (NVLS) Multicast memory of size 2097152 : CUDA error 401 'the operation cannot be performed in the present state'.
+This is usually caused by a system or configuration error in the Fabric Manager or NVSwitches.
+Disable NVLS (NCCL_NVLS_ENABLE=0) if you wish to avoid this error in the future.
+    default_pg, _ = _new_process_group_helper(
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 3121, in _new_process_group_helper
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+      File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1178, in <module>
+backend_result = creator_fn(dist_backend_opts, backend_options)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 870, in _create_nccl2_process_group
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1178, in <module>
+    backend = ProcessGroupNCCL2(
+              ^^^^^^^^^^^^^^^^^^
+RuntimeError: Failed to initialize NCCL communicator: unhandled cuda error (run with NCCL_DEBUG=INFO for details) 
+NCCL Last Error: Failed to bind NVLink SHARP (NVLS) Multicast memory of size 2097152 : CUDA error 401 'the operation cannot be performed in the present state'.
+This is usually caused by a system or configuration error in the Fabric Manager or NVSwitches.
+Disable NVLS (NCCL_NVLS_ENABLE=0) if you wish to avoid this error in the future.
+    main()
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1053, in main
+    main()
+    dist.init_process_group("nccl", device_id=torch.device("cuda", torch.cuda.current_device()))
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1053, in main
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 83, in wrapper
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 97, in wrapper
+        dist.init_process_group("nccl", device_id=torch.device("cuda", torch.cuda.current_device()))func_return = func(*args, **kwargs)
+
+                  ^^^  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 83, in wrapper
+^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 2721, in init_process_group
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 97, in wrapper
+    func_return = func(*args, **kwargs)
+                  ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 2721, in init_process_group
+    default_pg, _ = _new_process_group_helper(
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 3121, in _new_process_group_helper
+    default_pg, _ = _new_process_group_helper(
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 3121, in _new_process_group_helper
+    backend_result = creator_fn(dist_backend_opts, backend_options)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 870, in _create_nccl2_process_group
+    backend_result = creator_fn(dist_backend_opts, backend_options)
+    backend = ProcessGroupNCCL2(
+                            ^ ^ ^ ^ ^ ^ ^ ^^^^^^^^^^^^^^^^^^^^^^
+^^^^RuntimeError^: ^Failed to initialize NCCL communicator: unhandled cuda error (run with NCCL_DEBUG=INFO for details) 
+NCCL Last Error: Failed to bind NVLink SHARP (NVLS) Multicast memory of size 2097152 : CUDA error 401 'the operation cannot be performed in the present state'.
+This is usually caused by a system or configuration error in the Fabric Manager or NVSwitches.
+Disable NVLS (NCCL_NVLS_ENABLE=0) if you wish to avoid this error in the future.^
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 870, in _create_nccl2_process_group
+    backend = ProcessGroupNCCL2(
+              ^^^^^^^^^^^^^^^^^^
+RuntimeError: Failed to initialize NCCL communicator: unhandled cuda error (run with NCCL_DEBUG=INFO for details) 
+NCCL Last Error: Failed to bind NVLink SHARP (NVLS) Multicast memory of size 2097152 : CUDA error 401 'the operation cannot be performed in the present state'.
+This is usually caused by a system or configuration error in the Fabric Manager or NVSwitches.
+Disable NVLS (NCCL_NVLS_ENABLE=0) if you wish to avoid this error in the future.
+W1210 08:23:29.888000 166814 torch/distributed/elastic/multiprocessing/api.py:1028] Sending process 167021 closing signal SIGTERM
+W1210 08:23:29.889000 166814 torch/distributed/elastic/multiprocessing/api.py:1028] Sending process 167022 closing signal SIGTERM
+W1210 08:23:29.889000 166814 torch/distributed/elastic/multiprocessing/api.py:1028] Sending process 167023 closing signal SIGTERM
+W1210 08:23:29.889000 166814 torch/distributed/elastic/multiprocessing/api.py:1028] Sending process 167024 closing signal SIGTERM
+W1210 08:23:29.889000 166814 torch/distributed/elastic/multiprocessing/api.py:1028] Sending process 167025 closing signal SIGTERM
+W1210 08:23:29.889000 166814 torch/distributed/elastic/multiprocessing/api.py:1028] Sending process 167026 closing signal SIGTERM
+W1210 08:23:29.889000 166814 torch/distributed/elastic/multiprocessing/api.py:1028] Sending process 167027 closing signal SIGTERM
+E1210 08:23:31.132000 166814 torch/distributed/elastic/multiprocessing/api.py:1002] failed (exitcode: 1) local_rank: 0 (pid: 167020) of binary: /home/ubuntu/ak_env/bin/python
+Traceback (most recent call last):
+  File "/home/ubuntu/ak_env/bin/torchrun", line 10, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/elastic/multiprocessing/errors/__init__.py", line 384, in wrapper
+    result = f(*args, **kwargs)
+             ^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/run.py", line 1138, in main
+    run(args)
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/run.py", line 1129, in run
+    elastic_launch(
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/launcher/api.py", line 197, in __call__
+    return launch_agent(
+           ^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/launcher/api.py", line 386, in launch_agent
+    raise ChildFailedError(
+torch.distributed.elastic.multiprocessing.errors.ChildFailedError: 
+============================================================
+proto.ir_study.h100_anchor.execute FAILED
+------------------------------------------------------------
+Failures:
+[1]:
+  time      : 2026-12-10_08:23:31
+  host      : ip-172-31-35-35.us-east-2.compute.internal
+  rank      : 1 (local_rank: 1)
+  exitcode  : 1 (pid: 167021) 
+  error_file: <N/A>
+  traceback : To enable traceback see: https://pytorch.org/docs/stable/elastic/errors.html
+[2]:
+  time      : 2026-12-10_08:23:31
+  host      : ip-172-31-35-35.us-east-2.compute.internal
+  rank      : 2 (local_rank: 2)
+  exitcode  : -15 (pid: 167022)  (SIGTERM)
+  error_file: <N/A>
+  traceback : Signal 15 (SIGTERM) received by PID 167022
+[3]:
+  time      : 2026-12-10_08:23:31
+  host      : ip-172-31-35-35.us-east-2.compute.internal
+  rank      : 3 (local_rank: 3)
+  exitcode  : -15 (pid: 167023)  (SIGTERM)
+  error_file: <N/A>
+  traceback : Signal 15 (SIGTERM) received by PID 167023
+[4]:
+  time      : 2026-12-10_08:23:31
+  host      : ip-172-31-35-35.us-east-2.compute.internal
+  rank      : 4 (local_rank: 4)
+  exitcode  : 1 (pid: 167024) 
+  error_file: <N/A>
+  traceback : To enable traceback see: https://pytorch.org/docs/stable/elastic/errors.html
+[5]:
+  time      : 2026-12-10_08:23:31
+  host      : ip-172-31-35-35.us-east-2.compute.internal
+  rank      : 5 (local_rank: 5)
+  exitcode  : 1 (pid: 167025) 
+  error_file: <N/A>
+  traceback : To enable traceback see: https://pytorch.org/docs/stable/elastic/errors.html
+[6]:
+  time      : 2026-12-10_08:23:31
+  host      : ip-172-31-35-35.us-east-2.compute.internal
+  rank      : 6 (local_rank: 6)
+  exitcode  : 1 (pid: 167026) 
+  error_file: <N/A>
+  traceback : To enable traceback see: https://pytorch.org/docs/stable/elastic/errors.html
+[7]:
+  time      : 2026-12-10_08:23:31
+  host      : ip-172-31-35-35.us-east-2.compute.internal
+  rank      : 7 (local_rank: 7)
+  exitcode  : 1 (pid: 167027) 
+  error_file: <N/A>
+  traceback : To enable traceback see: https://pytorch.org/docs/stable/elastic/errors.html
+------------------------------------------------------------
+Root Cause (first observed failure):
+[0]:
+  time      : 2026-12-10_08:23:29
+  host      : ip-172-31-35-35.us-east-2.compute.internal
+  rank      : 0 (local_rank: 0)
+  exitcode  : 1 (pid: 167020) 
+  error_file: <N/A>
+  traceback : To enable traceback see: https://pytorch.org/docs/stable/elastic/errors.html
+============================================================
+W1210 08:23:38.868000 167335 torch/distributed/run.py:982] 
+W1210 08:23:38.868000 167335 torch/distributed/run.py:982] *****************************************
+W1210 08:23:38.868000 167335 torch/distributed/run.py:982] Setting OMP_NUM_THREADS environment variable for each process to be 1 in default, to avoid your system being overloaded, please further tune the variable for optimal performance in your application as needed. 
+W1210 08:23:38.868000 167335 torch/distributed/run.py:982] *****************************************
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1178, in <module>
+    main()
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1053, in main
+    dist.init_process_group("nccl", device_id=torch.device("cuda", torch.cuda.current_device()))
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 83, in wrapper
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 97, in wrapper
+    func_return = func(*args, **kwargs)
+                  ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 2721, in init_process_group
+    default_pg, _ = _new_process_group_helper(
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 3121, in _new_process_group_helper
+    backend_result = creator_fn(dist_backend_opts, backend_options)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 870, in _create_nccl2_process_group
+    backend = ProcessGroupNCCL2(
+              ^^^^^^^^^^^^^^^^^^
+RuntimeError: Failed to initialize NCCL communicator: unhandled cuda error (run with NCCL_DEBUG=INFO for details) 
+NCCL Last Error: Failed to bind NVLink SHARP (NVLS) Multicast memory of size 2097152 : CUDA error 401 'the operation cannot be performed in the present state'.
+This is usually caused by a system or configuration error in the Fabric Manager or NVSwitches.
+Disable NVLS (NCCL_NVLS_ENABLE=0) if you wish to avoid this error in the future.
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1178, in <module>
+    main()
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1053, in main
+    dist.init_process_group("nccl", device_id=torch.device("cuda", torch.cuda.current_device()))
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 83, in wrapper
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 97, in wrapper
+    func_return = func(*args, **kwargs)
+                  ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 2721, in init_process_group
+    default_pg, _ = _new_process_group_helper(
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 3121, in _new_process_group_helper
+    backend_result = creator_fn(dist_backend_opts, backend_options)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 870, in _create_nccl2_process_group
+    backend = ProcessGroupNCCL2(
+              ^^^^^^^^^^^^^^^^^^
+RuntimeError: Failed to initialize NCCL communicator: unhandled cuda error (run with NCCL_DEBUG=INFO for details) 
+NCCL Last Error: Failed to bind NVLink SHARP (NVLS) Multicast memory of size 2097152 : CUDA error 401 'the operation cannot be performed in the present state'.
+This is usually caused by a system or configuration error in the Fabric Manager or NVSwitches.
+Disable NVLS (NCCL_NVLS_ENABLE=0) if you wish to avoid this error in the future.
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1178, in <module>
+    main()
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1053, in main
+    dist.init_process_group("nccl", device_id=torch.device("cuda", torch.cuda.current_device()))
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 83, in wrapper
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 97, in wrapper
+    func_return = func(*args, **kwargs)
+                  ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 2721, in init_process_group
+    default_pg, _ = _new_process_group_helper(
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 3121, in _new_process_group_helper
+    backend_result = creator_fn(dist_backend_opts, backend_options)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 870, in _create_nccl2_process_group
+    backend = ProcessGroupNCCL2(
+              ^^^^^^^^^^^^^^^^^^
+RuntimeError: Failed to initialize NCCL communicator: unhandled cuda error (run with NCCL_DEBUG=INFO for details) 
+NCCL Last Error: Failed to bind NVLink SHARP (NVLS) Multicast memory of size 2097152 : CUDA error 401 'the operation cannot be performed in the present state'.
+This is usually caused by a system or configuration error in the Fabric Manager or NVSwitches.
+Disable NVLS (NCCL_NVLS_ENABLE=0) if you wish to avoid this error in the future.
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1178, in <module>
+    main()
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1053, in main
+    dist.init_process_group("nccl", device_id=torch.device("cuda", torch.cuda.current_device()))
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 83, in wrapper
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 97, in wrapper
+    func_return = func(*args, **kwargs)
+                  ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 2721, in init_process_group
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1178, in <module>
+    default_pg, _ = _new_process_group_helper(
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 3121, in _new_process_group_helper
+    main()
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1053, in main
+    dist.init_process_group("nccl", device_id=torch.device("cuda", torch.cuda.current_device()))
+    backend_result = creator_fn(dist_backend_opts, backend_options)
+        File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 83, in wrapper
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^    ^return func(*args, **kwargs)^
+^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 870, in _create_nccl2_process_group
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 97, in wrapper
+    func_return = func(*args, **kwargs)
+    backend = ProcessGroupNCCL2(
+                           ^ ^ ^ ^ ^ ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+^^^RuntimeError^: ^Failed to initialize NCCL communicator: unhandled cuda error (run with NCCL_DEBUG=INFO for details) 
+NCCL Last Error: Failed to bind NVLink SHARP (NVLS) Multicast memory of size 2097152 : CUDA error 401 'the operation cannot be performed in the present state'.
+This is usually caused by a system or configuration error in the Fabric Manager or NVSwitches.
+Disable NVLS (NCCL_NVLS_ENABLE=0) if you wish to avoid this error in the future.^
+^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 2721, in init_process_group
+    default_pg, _ = _new_process_group_helper(
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 3121, in _new_process_group_helper
+    backend_result = creator_fn(dist_backend_opts, backend_options)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 870, in _create_nccl2_process_group
+    backend = ProcessGroupNCCL2(
+              ^^^^^^^^^^^^^^^^^^
+RuntimeError: Failed to initialize NCCL communicator: unhandled cuda error (run with NCCL_DEBUG=INFO for details) 
+NCCL Last Error: Failed to bind NVLink SHARP (NVLS) Multicast memory of size 2097152 : CUDA error 401 'the operation cannot be performed in the present state'.
+This is usually caused by a system or configuration error in the Fabric Manager or NVSwitches.
+Disable NVLS (NCCL_NVLS_ENABLE=0) if you wish to avoid this error in the future.
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1178, in <module>
+    main()
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1053, in main
+    dist.init_process_group("nccl", device_id=torch.device("cuda", torch.cuda.current_device()))
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 83, in wrapper
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 97, in wrapper
+    func_return = func(*args, **kwargs)
+                  ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 2721, in init_process_group
+    Traceback (most recent call last):
+default_pg, _ = _new_process_group_helper(
+         File "<frozen runpy>", line 198, in _run_module_as_main
+     File "<frozen runpy>", line 88, in _run_code
+          ^^^^^^^  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1178, in <module>
+^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 3121, in _new_process_group_helper
+    backend_result = creator_fn(dist_backend_opts, backend_options)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 870, in _create_nccl2_process_group
+    main()
+    backend = ProcessGroupNCCL2(
+      File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1053, in main
+          ^^^^^^^^^^^^^^^^^^
+RuntimeError: Failed to initialize NCCL communicator: unhandled cuda error (run with NCCL_DEBUG=INFO for details) 
+NCCL Last Error: Failed to bind NVLink SHARP (NVLS) Multicast memory of size 2097152 : CUDA error 401 'the operation cannot be performed in the present state'.
+This is usually caused by a system or configuration error in the Fabric Manager or NVSwitches.
+Disable NVLS (NCCL_NVLS_ENABLE=0) if you wish to avoid this error in the future.
+    dist.init_process_group("nccl", device_id=torch.device("cuda", torch.cuda.current_device()))
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1178, in <module>
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 83, in wrapper
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 97, in wrapper
+    func_return = func(*args, **kwargs)
+                  ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 2721, in init_process_group
+    main()
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1053, in main
+    default_pg, _ = _new_process_group_helper(
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 3121, in _new_process_group_helper
+    dist.init_process_group("nccl", device_id=torch.device("cuda", torch.cuda.current_device()))
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 83, in wrapper
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 97, in wrapper
+        func_return = func(*args, **kwargs)backend_result = creator_fn(dist_backend_opts, backend_options)
+
+                  ^^^^^^^^^^^^^^^^^^^^^
+                File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 2721, in init_process_group
+       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 870, in _create_nccl2_process_group
+    backend = ProcessGroupNCCL2(
+              ^^^^^^^^^^^^^^^^^^
+RuntimeError: Failed to initialize NCCL communicator: unhandled cuda error (run with NCCL_DEBUG=INFO for details) 
+NCCL Last Error: Failed to bind NVLink SHARP (NVLS) Multicast memory of size 2097152 : CUDA error 401 'the operation cannot be performed in the present state'.
+This is usually caused by a system or configuration error in the Fabric Manager or NVSwitches.
+Disable NVLS (NCCL_NVLS_ENABLE=0) if you wish to avoid this error in the future.
+    default_pg, _ = _new_process_group_helper(
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 3121, in _new_process_group_helper
+    backend_result = creator_fn(dist_backend_opts, backend_options)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 870, in _create_nccl2_process_group
+    backend = ProcessGroupNCCL2(
+              ^^^^^^^^^^^^^^^^^^
+RuntimeError: Failed to initialize NCCL communicator: unhandled cuda error (run with NCCL_DEBUG=INFO for details) 
+NCCL Last Error: Failed to bind NVLink SHARP (NVLS) Multicast memory of size 2097152 : CUDA error 401 'the operation cannot be performed in the present state'.
+This is usually caused by a system or configuration error in the Fabric Manager or NVSwitches.
+Disable NVLS (NCCL_NVLS_ENABLE=0) if you wish to avoid this error in the future.
+W1210 08:23:54.497000 167335 torch/distributed/elastic/multiprocessing/api.py:1028] Sending process 167437 closing signal SIGTERM
+W1210 08:23:54.499000 167335 torch/distributed/elastic/multiprocessing/api.py:1028] Sending process 167438 closing signal SIGTERM
+W1210 08:23:54.499000 167335 torch/distributed/elastic/multiprocessing/api.py:1028] Sending process 167439 closing signal SIGTERM
+W1210 08:23:54.499000 167335 torch/distributed/elastic/multiprocessing/api.py:1028] Sending process 167440 closing signal SIGTERM
+W1210 08:23:54.499000 167335 torch/distributed/elastic/multiprocessing/api.py:1028] Sending process 167441 closing signal SIGTERM
+W1210 08:23:54.500000 167335 torch/distributed/elastic/multiprocessing/api.py:1028] Sending process 167442 closing signal SIGTERM
+W1210 08:23:54.500000 167335 torch/distributed/elastic/multiprocessing/api.py:1028] Sending process 167443 closing signal SIGTERM
+E1210 08:23:55.729000 167335 torch/distributed/elastic/multiprocessing/api.py:1002] failed (exitcode: 1) local_rank: 0 (pid: 167436) of binary: /home/ubuntu/ak_env/bin/python
+Traceback (most recent call last):
+  File "/home/ubuntu/ak_env/bin/torchrun", line 10, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/elastic/multiprocessing/errors/__init__.py", line 384, in wrapper
+    result = f(*args, **kwargs)
+             ^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/run.py", line 1138, in main
+    run(args)
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/run.py", line 1129, in run
+    elastic_launch(
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/launcher/api.py", line 197, in __call__
+    return launch_agent(
+           ^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/launcher/api.py", line 386, in launch_agent
+    raise ChildFailedError(
+torch.distributed.elastic.multiprocessing.errors.ChildFailedError: 
+============================================================
+proto.ir_study.h100_anchor.execute FAILED
+------------------------------------------------------------
+Failures:
+[1]:
+  time      : 2026-12-10_08:23:55
+  host      : ip-172-31-35-35.us-east-2.compute.internal
+  rank      : 1 (local_rank: 1)
+  exitcode  : -15 (pid: 167437)  (SIGTERM)
+  error_file: <N/A>
+  traceback : Signal 15 (SIGTERM) received by PID 167437
+[2]:
+  time      : 2026-12-10_08:23:55
+  host      : ip-172-31-35-35.us-east-2.compute.internal
+  rank      : 2 (local_rank: 2)
+  exitcode  : 1 (pid: 167438) 
+  error_file: <N/A>
+  traceback : To enable traceback see: https://pytorch.org/docs/stable/elastic/errors.html
+[3]:
+  time      : 2026-12-10_08:23:55
+  host      : ip-172-31-35-35.us-east-2.compute.internal
+  rank      : 3 (local_rank: 3)
+  exitcode  : -15 (pid: 167439)  (SIGTERM)
+  error_file: <N/A>
+  traceback : Signal 15 (SIGTERM) received by PID 167439
+[4]:
+  time      : 2026-12-10_08:23:55
+  host      : ip-172-31-35-35.us-east-2.compute.internal
+  rank      : 4 (local_rank: 4)
+  exitcode  : 1 (pid: 167440) 
+  error_file: <N/A>
+  traceback : To enable traceback see: https://pytorch.org/docs/stable/elastic/errors.html
+[5]:
+  time      : 2026-12-10_08:23:55
+  host      : ip-172-31-35-35.us-east-2.compute.internal
+  rank      : 5 (local_rank: 5)
+  exitcode  : 1 (pid: 167441) 
+  error_file: <N/A>
+  traceback : To enable traceback see: https://pytorch.org/docs/stable/elastic/errors.html
+[6]:
+  time      : 2026-12-10_08:23:55
+  host      : ip-172-31-35-35.us-east-2.compute.internal
+  rank      : 6 (local_rank: 6)
+  exitcode  : 1 (pid: 167442) 
+  error_file: <N/A>
+  traceback : To enable traceback see: https://pytorch.org/docs/stable/elastic/errors.html
+[7]:
+  time      : 2026-12-10_08:23:55
+  host      : ip-172-31-35-35.us-east-2.compute.internal
+  rank      : 7 (local_rank: 7)
+  exitcode  : 1 (pid: 167443) 
+  error_file: <N/A>
+  traceback : To enable traceback see: https://pytorch.org/docs/stable/elastic/errors.html
+------------------------------------------------------------
+Root Cause (first observed failure):
+[0]:
+  time      : 2026-12-10_08:23:54
+  host      : ip-172-31-35-35.us-east-2.compute.internal
+  rank      : 0 (local_rank: 0)
+  exitcode  : 1 (pid: 167436) 
+  error_file: <N/A>
+  traceback : To enable traceback see: https://pytorch.org/docs/stable/elastic/errors.html
+============================================================
+W1210 08:24:03.545000 167857 torch/distributed/run.py:982] 
+W1210 08:24:03.545000 167857 torch/distributed/run.py:982] *****************************************
+W1210 08:24:03.545000 167857 torch/distributed/run.py:982] Setting OMP_NUM_THREADS environment variable for each process to be 1 in default, to avoid your system being overloaded, please further tune the variable for optimal performance in your application as needed. 
+W1210 08:24:03.545000 167857 torch/distributed/run.py:982] *****************************************
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1178, in <module>
+    main()
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1053, in main
+    dist.init_process_group("nccl", device_id=torch.device("cuda", torch.cuda.current_device()))
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 83, in wrapper
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 97, in wrapper
+    func_return = func(*args, **kwargs)
+                  ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 2721, in init_process_group
+    default_pg, _ = _new_process_group_helper(
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 3121, in _new_process_group_helper
+    backend_result = creator_fn(dist_backend_opts, backend_options)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 870, in _create_nccl2_process_group
+    backend = ProcessGroupNCCL2(
+              ^^^^^^^^^^^^^^^^^^
+RuntimeError: Failed to initialize NCCL communicator: unhandled cuda error (run with NCCL_DEBUG=INFO for details) 
+NCCL Last Error: Failed to bind NVLink SHARP (NVLS) Multicast memory of size 2097152 : CUDA error 401 'the operation cannot be performed in the present state'.
+This is usually caused by a system or configuration error in the Fabric Manager or NVSwitches.
+Disable NVLS (NCCL_NVLS_ENABLE=0) if you wish to avoid this error in the future.
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1178, in <module>
+    main()
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1053, in main
+    dist.init_process_group("nccl", device_id=torch.device("cuda", torch.cuda.current_device()))
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 83, in wrapper
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 97, in wrapper
+    func_return = func(*args, **kwargs)
+                  ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 2721, in init_process_group
+    default_pg, _ = _new_process_group_helper(
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 3121, in _new_process_group_helper
+    backend_result = creator_fn(dist_backend_opts, backend_options)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 870, in _create_nccl2_process_group
+    backend = ProcessGroupNCCL2(
+              ^^^^^^^^^^^^^^^^^^
+RuntimeError: Failed to initialize NCCL communicator: unhandled cuda error (run with NCCL_DEBUG=INFO for details) 
+NCCL Last Error: Failed to bind NVLink SHARP (NVLS) Multicast memory of size 2097152 : CUDA error 401 'the operation cannot be performed in the present state'.
+This is usually caused by a system or configuration error in the Fabric Manager or NVSwitches.
+Disable NVLS (NCCL_NVLS_ENABLE=0) if you wish to avoid this error in the future.
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1178, in <module>
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1178, in <module>
+Traceback (most recent call last):
+    main()
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1178, in <module>
+    main()  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1053, in main
+
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1053, in main
+    dist.init_process_group("nccl", device_id=torch.device("cuda", torch.cuda.current_device()))
+    dist.init_process_group("nccl", device_id=torch.device("cuda", torch.cuda.current_device()))
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 83, in wrapper
+    main()
+      File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 83, in wrapper
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1053, in main
+return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^    ^return func(*args, **kwargs)^
+^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 97, in wrapper
+           ^^    ^^func_return = func(*args, **kwargs)^
+^^^^^^^^^^^^^^^ ^  
+     File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 97, in wrapper
+            ^^^^^    ^^dist.init_process_group("nccl", device_id=torch.device("cuda", torch.cuda.current_device()))^
+^^^^^^^^^^^^^
+    func_return = func(*args, **kwargs)
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 2721, in init_process_group
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 83, in wrapper
+                  ^^^^^^^^^^^^^^^^^^^^^
+      File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 2721, in init_process_group
+return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 97, in wrapper
+    func_return = func(*args, **kwargs)
+                  ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 2721, in init_process_group
+    default_pg, _ = _new_process_group_helper(
+                    ^^^^^^^^^    ^default_pg, _ = _new_process_group_helper(^
+^^^^^^ ^ ^ ^^ ^ ^ ^ ^  ^ 
+         File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 3121, in _new_process_group_helper
+   ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 3121, in _new_process_group_helper
+    default_pg, _ = _new_process_group_helper(
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 3121, in _new_process_group_helper
+    backend_result = creator_fn(dist_backend_opts, backend_options)
+               backend_result = creator_fn(dist_backend_opts, backend_options) 
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 870, in _create_nccl2_process_group
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^    ^backend_result = creator_fn(dist_backend_opts, backend_options)^
+^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 870, in _create_nccl2_process_group
+       backend = ProcessGroupNCCL2( 
+                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+^^^^^^^^^^^^RuntimeError^: ^^Failed to initialize NCCL communicator: unhandled cuda error (run with NCCL_DEBUG=INFO for details) 
+NCCL Last Error: Failed to bind NVLink SHARP (NVLS) Multicast memory of size 2097152 : CUDA error 401 'the operation cannot be performed in the present state'.
+This is usually caused by a system or configuration error in the Fabric Manager or NVSwitches.
+Disable NVLS (NCCL_NVLS_ENABLE=0) if you wish to avoid this error in the future.^^
+^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 870, in _create_nccl2_process_group
+    backend = ProcessGroupNCCL2(
+              ^^^^^^^^^^^^^^^^^^
+RuntimeError: Failed to initialize NCCL communicator: unhandled cuda error (run with NCCL_DEBUG=INFO for details) 
+NCCL Last Error: Failed to bind NVLink SHARP (NVLS) Multicast memory of size 2097152 : CUDA error 401 'the operation cannot be performed in the present state'.
+This is usually caused by a system or configuration error in the Fabric Manager or NVSwitches.
+Disable NVLS (NCCL_NVLS_ENABLE=0) if you wish to avoid this error in the future.
+    backend = ProcessGroupNCCL2(
+              ^^^^^^^^^^^^^^^^^^
+RuntimeError: Failed to initialize NCCL communicator: unhandled cuda error (run with NCCL_DEBUG=INFO for details) 
+NCCL Last Error: Failed to bind NVLink SHARP (NVLS) Multicast memory of size 2097152 : CUDA error 401 'the operation cannot be performed in the present state'.
+This is usually caused by a system or configuration error in the Fabric Manager or NVSwitches.
+Disable NVLS (NCCL_NVLS_ENABLE=0) if you wish to avoid this error in the future.
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1178, in <module>
+    main()
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1053, in main
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1178, in <module>
+    dist.init_process_group("nccl", device_id=torch.device("cuda", torch.cuda.current_device()))
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 83, in wrapper
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 97, in wrapper
+    main()
+    func_return = func(*args, **kwargs)
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1053, in main
+                  ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 2721, in init_process_group
+    dist.init_process_group("nccl", device_id=torch.device("cuda", torch.cuda.current_device()))
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 83, in wrapper
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 97, in wrapper
+    func_return = func(*args, **kwargs)
+    default_pg, _ = _new_process_group_helper( 
+                              ^ ^ ^ ^ ^ ^^ ^ ^^^^^^^^^^^^^^^^^^^^^^^^^^
+^^^^^^^  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 2721, in init_process_group
+^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 3121, in _new_process_group_helper
+    default_pg, _ = _new_process_group_helper(
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    backend_result = creator_fn(dist_backend_opts, backend_options)
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 3121, in _new_process_group_helper
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 870, in _create_nccl2_process_group
+    backend = ProcessGroupNCCL2(
+              ^^^^^^^^^^^^^^^^^^
+RuntimeError: Failed to initialize NCCL communicator: unhandled cuda error (run with NCCL_DEBUG=INFO for details) 
+NCCL Last Error: Failed to bind NVLink SHARP (NVLS) Multicast memory of size 2097152 : CUDA error 401 'the operation cannot be performed in the present state'.
+This is usually caused by a system or configuration error in the Fabric Manager or NVSwitches.
+Disable NVLS (NCCL_NVLS_ENABLE=0) if you wish to avoid this error in the future.
+    backend_result = creator_fn(dist_backend_opts, backend_options)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 870, in _create_nccl2_process_group
+    backend = ProcessGroupNCCL2(
+              ^^^^^^^^^^^^^^^^^^
+RuntimeError: Failed to initialize NCCL communicator: unhandled cuda error (run with NCCL_DEBUG=INFO for details) 
+NCCL Last Error: Failed to bind NVLink SHARP (NVLS) Multicast memory of size 2097152 : CUDA error 401 'the operation cannot be performed in the present state'.
+This is usually caused by a system or configuration error in the Fabric Manager or NVSwitches.
+Disable NVLS (NCCL_NVLS_ENABLE=0) if you wish to avoid this error in the future.
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1178, in <module>
+    main()
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1053, in main
+    dist.init_process_group("nccl", device_id=torch.device("cuda", torch.cuda.current_device()))
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 83, in wrapper
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 97, in wrapper
+    func_return = func(*args, **kwargs)
+                  ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 2721, in init_process_group
+    default_pg, _ = _new_process_group_helper(
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 3121, in _new_process_group_helper
+    backend_result = creator_fn(dist_backend_opts, backend_options)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 870, in _create_nccl2_process_group
+    backend = ProcessGroupNCCL2(
+              ^^^^^^^^^^^^^^^^^^
+RuntimeError: Failed to initialize NCCL communicator: unhandled cuda error (run with NCCL_DEBUG=INFO for details) 
+NCCL Last Error: Failed to bind NVLink SHARP (NVLS) Multicast memory of size 2097152 : CUDA error 401 'the operation cannot be performed in the present state'.
+This is usually caused by a system or configuration error in the Fabric Manager or NVSwitches.
+Disable NVLS (NCCL_NVLS_ENABLE=0) if you wish to avoid this error in the future.
+W1210 08:24:18.747000 167857 torch/distributed/elastic/multiprocessing/api.py:1028] Sending process 167957 closing signal SIGTERM
+W1210 08:24:18.748000 167857 torch/distributed/elastic/multiprocessing/api.py:1028] Sending process 167958 closing signal SIGTERM
+W1210 08:24:18.748000 167857 torch/distributed/elastic/multiprocessing/api.py:1028] Sending process 167959 closing signal SIGTERM
+W1210 08:24:18.748000 167857 torch/distributed/elastic/multiprocessing/api.py:1028] Sending process 167960 closing signal SIGTERM
+W1210 08:24:18.748000 167857 torch/distributed/elastic/multiprocessing/api.py:1028] Sending process 167961 closing signal SIGTERM
+W1210 08:24:18.748000 167857 torch/distributed/elastic/multiprocessing/api.py:1028] Sending process 167962 closing signal SIGTERM
+W1210 08:24:18.748000 167857 torch/distributed/elastic/multiprocessing/api.py:1028] Sending process 167963 closing signal SIGTERM
+E1210 08:24:20.114000 167857 torch/distributed/elastic/multiprocessing/api.py:1002] failed (exitcode: 1) local_rank: 0 (pid: 167956) of binary: /home/ubuntu/ak_env/bin/python
+Traceback (most recent call last):
+  File "/home/ubuntu/ak_env/bin/torchrun", line 10, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/elastic/multiprocessing/errors/__init__.py", line 384, in wrapper
+    result = f(*args, **kwargs)
+             ^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/run.py", line 1138, in main
+    run(args)
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/run.py", line 1129, in run
+    elastic_launch(
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/launcher/api.py", line 197, in __call__
+    return launch_agent(
+           ^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/launcher/api.py", line 386, in launch_agent
+    raise ChildFailedError(
+torch.distributed.elastic.multiprocessing.errors.ChildFailedError: 
+============================================================
+proto.ir_study.h100_anchor.execute FAILED
+------------------------------------------------------------
+Failures:
+[1]:
+  time      : 2026-12-10_08:24:20
+  host      : ip-172-31-35-35.us-east-2.compute.internal
+  rank      : 1 (local_rank: 1)
+  exitcode  : -15 (pid: 167957)  (SIGTERM)
+  error_file: <N/A>
+  traceback : Signal 15 (SIGTERM) received by PID 167957
+[2]:
+  time      : 2026-12-10_08:24:20
+  host      : ip-172-31-35-35.us-east-2.compute.internal
+  rank      : 2 (local_rank: 2)
+  exitcode  : -15 (pid: 167958)  (SIGTERM)
+  error_file: <N/A>
+  traceback : Signal 15 (SIGTERM) received by PID 167958
+[3]:
+  time      : 2026-12-10_08:24:20
+  host      : ip-172-31-35-35.us-east-2.compute.internal
+  rank      : 3 (local_rank: 3)
+  exitcode  : 1 (pid: 167959) 
+  error_file: <N/A>
+  traceback : To enable traceback see: https://pytorch.org/docs/stable/elastic/errors.html
+[4]:
+  time      : 2026-12-10_08:24:20
+  host      : ip-172-31-35-35.us-east-2.compute.internal
+  rank      : 4 (local_rank: 4)
+  exitcode  : 1 (pid: 167960) 
+  error_file: <N/A>
+  traceback : To enable traceback see: https://pytorch.org/docs/stable/elastic/errors.html
+[5]:
+  time      : 2026-12-10_08:24:20
+  host      : ip-172-31-35-35.us-east-2.compute.internal
+  rank      : 5 (local_rank: 5)
+  exitcode  : 1 (pid: 167961) 
+  error_file: <N/A>
+  traceback : To enable traceback see: https://pytorch.org/docs/stable/elastic/errors.html
+[6]:
+  time      : 2026-12-10_08:24:20
+  host      : ip-172-31-35-35.us-east-2.compute.internal
+  rank      : 6 (local_rank: 6)
+  exitcode  : 1 (pid: 167962) 
+  error_file: <N/A>
+  traceback : To enable traceback see: https://pytorch.org/docs/stable/elastic/errors.html
+[7]:
+  time      : 2026-12-10_08:24:20
+  host      : ip-172-31-35-35.us-east-2.compute.internal
+  rank      : 7 (local_rank: 7)
+  exitcode  : 1 (pid: 167963) 
+  error_file: <N/A>
+  traceback : To enable traceback see: https://pytorch.org/docs/stable/elastic/errors.html
+------------------------------------------------------------
+Root Cause (first observed failure):
+[0]:
+  time      : 2026-12-10_08:24:18
+  host      : ip-172-31-35-35.us-east-2.compute.internal
+  rank      : 0 (local_rank: 0)
+  exitcode  : 1 (pid: 167956) 
+  error_file: <N/A>
+  traceback : To enable traceback see: https://pytorch.org/docs/stable/elastic/errors.html
+============================================================
+W1210 08:24:27.862000 168312 torch/distributed/run.py:982] 
+W1210 08:24:27.862000 168312 torch/distributed/run.py:982] *****************************************
+W1210 08:24:27.862000 168312 torch/distributed/run.py:982] Setting OMP_NUM_THREADS environment variable for each process to be 1 in default, to avoid your system being overloaded, please further tune the variable for optimal performance in your application as needed. 
+W1210 08:24:27.862000 168312 torch/distributed/run.py:982] *****************************************
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1178, in <module>
+    main()
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1053, in main
+    dist.init_process_group("nccl", device_id=torch.device("cuda", torch.cuda.current_device()))
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 83, in wrapper
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 97, in wrapper
+    func_return = func(*args, **kwargs)
+                  ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 2721, in init_process_group
+    default_pg, _ = _new_process_group_helper(
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 3121, in _new_process_group_helper
+    backend_result = creator_fn(dist_backend_opts, backend_options)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 870, in _create_nccl2_process_group
+    backend = ProcessGroupNCCL2(
+              ^^^^^^^^^^^^^^^^^^
+RuntimeError: Failed to initialize NCCL communicator: unhandled cuda error (run with NCCL_DEBUG=INFO for details) 
+NCCL Last Error: Failed to bind NVLink SHARP (NVLS) Multicast memory of size 2097152 : CUDA error 401 'the operation cannot be performed in the present state'.
+This is usually caused by a system or configuration error in the Fabric Manager or NVSwitches.
+Disable NVLS (NCCL_NVLS_ENABLE=0) if you wish to avoid this error in the future.
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1178, in <module>
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1178, in <module>
+    main()
+    main()
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1053, in main
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1053, in main
+Traceback (most recent call last):
+    dist.init_process_group("nccl", device_id=torch.device("cuda", torch.cuda.current_device()))
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1178, in <module>
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 83, in wrapper
+    dist.init_process_group("nccl", device_id=torch.device("cuda", torch.cuda.current_device()))
+    return func(*args, **kwargs)
+           File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 83, in wrapper
+  ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 97, in wrapper
+    return func(*args, **kwargs)
+    func_return = func(*args, **kwargs)
+                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+^^^^^^  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 2721, in init_process_group
+^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 97, in wrapper
+    main()
+    func_return = func(*args, **kwargs)  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1053, in main
+
+                  ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 2721, in init_process_group
+    dist.init_process_group("nccl", device_id=torch.device("cuda", torch.cuda.current_device()))
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 83, in wrapper
+    default_pg, _ = _new_process_group_helper(
+                    ^^^^^^^^^^^    ^return func(*args, **kwargs)^
+^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 3121, in _new_process_group_helper
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 97, in wrapper
+    func_return = func(*args, **kwargs)
+                  ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 2721, in init_process_group
+    default_pg, _ = _new_process_group_helper(
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 3121, in _new_process_group_helper
+    backend_result = creator_fn(dist_backend_opts, backend_options)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 870, in _create_nccl2_process_group
+    default_pg, _ = _new_process_group_helper(
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 3121, in _new_process_group_helper
+    backend = ProcessGroupNCCL2(
+              ^^^^^^^^^^^^^^^^^^
+RuntimeError: Failed to initialize NCCL communicator: unhandled cuda error (run with NCCL_DEBUG=INFO for details) 
+NCCL Last Error: Failed to bind NVLink SHARP (NVLS) Multicast memory of size 2097152 : CUDA error 401 'the operation cannot be performed in the present state'.
+This is usually caused by a system or configuration error in the Fabric Manager or NVSwitches.
+Disable NVLS (NCCL_NVLS_ENABLE=0) if you wish to avoid this error in the future.
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1178, in <module>
+    backend_result = creator_fn(dist_backend_opts, backend_options)
+                     ^^^^^^^^^^^^^^^^^^^^    ^backend_result = creator_fn(dist_backend_opts, backend_options)^
+^^^^^^^^^^^^^^^^^^^^^^^ ^  
+       File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 870, in _create_nccl2_process_group
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 870, in _create_nccl2_process_group
+    main()
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1053, in main
+    backend = ProcessGroupNCCL2(
+     backend = ProcessGroupNCCL2( 
+                        ^ ^ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+^^
+RuntimeErrorRuntimeError: Failed to initialize NCCL communicator: unhandled cuda error (run with NCCL_DEBUG=INFO for details) 
+NCCL Last Error: Failed to bind NVLink SHARP (NVLS) Multicast memory of size 2097152 : CUDA error 401 'the operation cannot be performed in the present state'.
+This is usually caused by a system or configuration error in the Fabric Manager or NVSwitches.
+Disable NVLS (NCCL_NVLS_ENABLE=0) if you wish to avoid this error in the future.: Failed to initialize NCCL communicator: unhandled cuda error (run with NCCL_DEBUG=INFO for details) 
+NCCL Last Error: Failed to bind NVLink SHARP (NVLS) Multicast memory of size 2097152 : CUDA error 401 'the operation cannot be performed in the present state'.
+This is usually caused by a system or configuration error in the Fabric Manager or NVSwitches.
+Disable NVLS (NCCL_NVLS_ENABLE=0) if you wish to avoid this error in the future.
+
+    dist.init_process_group("nccl", device_id=torch.device("cuda", torch.cuda.current_device()))
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 83, in wrapper
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 97, in wrapper
+    func_return = func(*args, **kwargs)
+                  ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 2721, in init_process_group
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1178, in <module>
+    default_pg, _ = _new_process_group_helper(
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 3121, in _new_process_group_helper
+    main()
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1053, in main
+    backend_result = creator_fn(dist_backend_opts, backend_options)
+    dist.init_process_group("nccl", device_id=torch.device("cuda", torch.cuda.current_device()))
+                     ^^^^^^^^^^^^^^  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 83, in wrapper
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 870, in _create_nccl2_process_group
+return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 97, in wrapper
+    func_return = func(*args, **kwargs)
+    backend = ProcessGroupNCCL2(
+                        ^ ^ ^ ^ ^ ^ ^ ^ ^^^^^^^^^^^^^^^^^^^^
+^^^^^RuntimeError^: ^^Failed to initialize NCCL communicator: unhandled cuda error (run with NCCL_DEBUG=INFO for details) 
+NCCL Last Error: Failed to bind NVLink SHARP (NVLS) Multicast memory of size 2097152 : CUDA error 401 'the operation cannot be performed in the present state'.
+This is usually caused by a system or configuration error in the Fabric Manager or NVSwitches.
+Disable NVLS (NCCL_NVLS_ENABLE=0) if you wish to avoid this error in the future.^^
+^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 2721, in init_process_group
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1178, in <module>
+        default_pg, _ = _new_process_group_helper(
+main()
+                    ^^^^^^  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1053, in main
+^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 3121, in _new_process_group_helper
+    dist.init_process_group("nccl", device_id=torch.device("cuda", torch.cuda.current_device()))
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 83, in wrapper
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+    return func(*args, **kwargs)  File "<frozen runpy>", line 88, in _run_code
+
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1178, in <module>
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 97, in wrapper
+    backend_result = creator_fn(dist_backend_opts, backend_options)
+    func_return = func(*args, **kwargs)
+                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+^^^^^^^  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 2721, in init_process_group
+^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 870, in _create_nccl2_process_group
+    backend = ProcessGroupNCCL2(
+                  main()^
+^^^^^^^^^^^^^^^^^
+RuntimeError: Failed to initialize NCCL communicator: unhandled cuda error (run with NCCL_DEBUG=INFO for details) 
+NCCL Last Error: Failed to bind NVLink SHARP (NVLS) Multicast memory of size 2097152 : CUDA error 401 'the operation cannot be performed in the present state'.
+This is usually caused by a system or configuration error in the Fabric Manager or NVSwitches.
+Disable NVLS (NCCL_NVLS_ENABLE=0) if you wish to avoid this error in the future.
+  File "/home/ubuntu/ak_m4/proto/ir_study/h100_anchor/execute.py", line 1053, in main
+    default_pg, _ = _new_process_group_helper(
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 3121, in _new_process_group_helper
+    dist.init_process_group("nccl", device_id=torch.device("cuda", torch.cuda.current_device()))
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 83, in wrapper
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py", line 97, in wrapper
+    backend_result = creator_fn(dist_backend_opts, backend_options)
+            func_return = func(*args, **kwargs) 
+            ^^^^^^^^^^^^^ ^ ^^ ^^ ^ ^^ ^ ^ ^ ^ ^^ ^^ ^ ^^ ^^ ^^ ^^ ^^ ^^^^^^^^^
+^^  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 870, in _create_nccl2_process_group
+^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 2721, in init_process_group
+    backend = ProcessGroupNCCL2(
+              ^^^^^^^^^^^^^^^^^^
+RuntimeError: Failed to initialize NCCL communicator: unhandled cuda error (run with NCCL_DEBUG=INFO for details) 
+NCCL Last Error: Failed to bind NVLink SHARP (NVLS) Multicast memory of size 2097152 : CUDA error 401 'the operation cannot be performed in the present state'.
+This is usually caused by a system or configuration error in the Fabric Manager or NVSwitches.
+Disable NVLS (NCCL_NVLS_ENABLE=0) if you wish to avoid this error in the future.
+    default_pg, _ = _new_process_group_helper(
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 3121, in _new_process_group_helper
+    backend_result = creator_fn(dist_backend_opts, backend_options)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py", line 870, in _create_nccl2_process_group
+    backend = ProcessGroupNCCL2(
+              ^^^^^^^^^^^^^^^^^^
+RuntimeError: Failed to initialize NCCL communicator: unhandled cuda error (run with NCCL_DEBUG=INFO for details) 
+NCCL Last Error: Failed to bind NVLink SHARP (NVLS) Multicast memory of size 2097152 : CUDA error 401 'the operation cannot be performed in the present state'.
+This is usually caused by a system or configuration error in the Fabric Manager or NVSwitches.
+Disable NVLS (NCCL_NVLS_ENABLE=0) if you wish to avoid this error in the future.
+W1210 08:24:43.667000 168312 torch/distributed/elastic/multiprocessing/api.py:1028] Sending process 168463 closing signal SIGTERM
+W1210 08:24:43.668000 168312 torch/distributed/elastic/multiprocessing/api.py:1028] Sending process 168464 closing signal SIGTERM
+W1210 08:24:43.668000 168312 torch/distributed/elastic/multiprocessing/api.py:1028] Sending process 168465 closing signal SIGTERM
+W1210 08:24:43.669000 168312 torch/distributed/elastic/multiprocessing/api.py:1028] Sending process 168466 closing signal SIGTERM
+W1210 08:24:43.669000 168312 torch/distributed/elastic/multiprocessing/api.py:1028] Sending process 168467 closing signal SIGTERM
+W1210 08:24:43.669000 168312 torch/distributed/elastic/multiprocessing/api.py:1028] Sending process 168468 closing signal SIGTERM
+W1210 08:24:43.670000 168312 torch/distributed/elastic/multiprocessing/api.py:1028] Sending process 168469 closing signal SIGTERM
+E1210 08:24:45.136000 168312 torch/distributed/elastic/multiprocessing/api.py:1002] failed (exitcode: 1) local_rank: 0 (pid: 168462) of binary: /home/ubuntu/ak_env/bin/python
+Traceback (most recent call last):
+  File "/home/ubuntu/ak_env/bin/torchrun", line 10, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/elastic/multiprocessing/errors/__init__.py", line 384, in wrapper
+    result = f(*args, **kwargs)
+             ^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/run.py", line 1138, in main
+    run(args)
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/run.py", line 1129, in run
+    elastic_launch(
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/launcher/api.py", line 197, in __call__
+    return launch_agent(
+           ^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_env/lib/python3.12/site-packages/torch/distributed/launcher/api.py", line 386, in launch_agent
+    raise ChildFailedError(
+torch.distributed.elastic.multiprocessing.errors.ChildFailedError: 
+============================================================
+proto.ir_study.h100_anchor.execute FAILED
+------------------------------------------------------------
+Failures:
+[1]:
+  time      : 2026-12-10_08:24:45
+  host      : ip-172-31-35-35.us-east-2.compute.internal
+  rank      : 1 (local_rank: 1)
+  exitcode  : -15 (pid: 168463)  (SIGTERM)
+  error_file: <N/A>
+  traceback : Signal 15 (SIGTERM) received by PID 168463
+[2]:
+  time      : 2026-12-10_08:24:45
+  host      : ip-172-31-35-35.us-east-2.compute.internal
+  rank      : 2 (local_rank: 2)
+  exitcode  : -15 (pid: 168464)  (SIGTERM)
+  error_file: <N/A>
+  traceback : Signal 15 (SIGTERM) received by PID 168464
+[3]:
+  time      : 2026-12-10_08:24:45
+  host      : ip-172-31-35-35.us-east-2.compute.internal
+  rank      : 3 (local_rank: 3)
+  exitcode  : 1 (pid: 168465) 
+  error_file: <N/A>
+  traceback : To enable traceback see: https://pytorch.org/docs/stable/elastic/errors.html
+[4]:
+  time      : 2026-12-10_08:24:45
+  host      : ip-172-31-35-35.us-east-2.compute.internal
+  rank      : 4 (local_rank: 4)
+  exitcode  : 1 (pid: 168466) 
+  error_file: <N/A>
+  traceback : To enable traceback see: https://pytorch.org/docs/stable/elastic/errors.html
+[5]:
+  time      : 2026-12-10_08:24:45
+  host      : ip-172-31-35-35.us-east-2.compute.internal
+  rank      : 5 (local_rank: 5)
+  exitcode  : -15 (pid: 168467)  (SIGTERM)
+  error_file: <N/A>
+  traceback : Signal 15 (SIGTERM) received by PID 168467
+[6]:
+  time      : 2026-12-10_08:24:45
+  host      : ip-172-31-35-35.us-east-2.compute.internal
+  rank      : 6 (local_rank: 6)
+  exitcode  : 1 (pid: 168468) 
+  error_file: <N/A>
+  traceback : To enable traceback see: https://pytorch.org/docs/stable/elastic/errors.html
+[7]:
+  time      : 2026-12-10_08:24:45
+  host      : ip-172-31-35-35.us-east-2.compute.internal
+  rank      : 7 (local_rank: 7)
+  exitcode  : 1 (pid: 168469) 
+  error_file: <N/A>
+  traceback : To enable traceback see: https://pytorch.org/docs/stable/elastic/errors.html
+------------------------------------------------------------
+Root Cause (first observed failure):
+[0]:
+  time      : 2026-12-10_08:24:43
+  host      : ip-172-31-35-35.us-east-2.compute.internal
+  rank      : 0 (local_rank: 0)
+  exitcode  : 1 (pid: 168462) 
+  error_file: <N/A>
+  traceback : To enable traceback see: https://pytorch.org/docs/stable/elastic/errors.html
+============================================================

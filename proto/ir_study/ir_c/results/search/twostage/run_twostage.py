@@ -23,8 +23,12 @@
   plans        for the M4 batch (h100_anchor/execute.py): per row a plans.py record (top-level case / mesh, program,
                Plan, S1 report) of its program with its weight starts, UNFUSED as every anchor plan
                (h100_anchor/plans.py: kernels back to "own"); the record keeps the fused S1 next to the unfused plan's
+  --objective unfused  Stage 2 and every row of (d) priced by the unfused pipeline (lns.S1Pool(fused=False): unpack,
+               every kernel own, weight_coord_descent, S1 -- what the H100 anchor executes); recorded in the output.
+               The --stage1-json rebuild is still checked against M2's saved (fused) S1 through the fused pipeline
 usage (README section 5 environment): python -P run_twostage.py OUT_DIR --case C4|C6 --mesh 2x4|8 [--size full|small]
-       [--budget 240] [--procs 16] [--seed 0] [--dev-seeds random] [--dev-n 6] [--stage1-json PATH]"""
+       [--budget 240] [--procs 16] [--seed 0] [--dev-seeds random] [--dev-n 6] [--stage1-json PATH]
+       [--objective fused|unfused]"""
 import argparse
 import hashlib
 import json
@@ -166,17 +170,17 @@ def two_d(prog, mesh):
                for f in prog.families)
 
 
-def plan_record(cs, mesh, label, name, cand, m, tab, blocks):
+def plan_record(cs, mesh, label, name, cand, m, tab, blocks, fused=True):
     """the plans.py record of a candidate's program with its starts, unfused"""
-    prog = replace(cand.unpacked, families=tuple(replace(f, kernel="own") if f.kernel.startswith("group:") else f
-                                                 for f in cand.unpacked.families))
+    prog = lns.own_kernels(cand.unpacked)
     plan = lower(cs, mesh, prog, name)
     if plan_from(plan_json(plan)).tasks != plan.tasks:
         raise AssertionError(f"{label}: the plan JSON does not round-trip")
     r = price(cs, plan, m, tab, blocks)
     return dict(label=label, name=name, case=cs.name, mesh=mesh_name(mesh), program=program_json(prog),
                 weights=dict(source="weights.weight_coord_descent on the fused program (run_twostage.py)"),
-                plan=plan_json(plan), s1=report_json(r), fused_s1_ms=cand.s1_ms, unfused_s1_ms=r.makespan * 1e3,
+                plan=plan_json(plan), s1=report_json(r), fused_s1_ms=cand.s1_ms if fused else None,
+                unfused_s1_ms=r.makespan * 1e3, objective_s1_ms=cand.s1_ms,
                 signature=cand.sig_hash)
 
 
@@ -186,10 +190,13 @@ def row_of(label, cand, extra=None):
                 **(extra or {}))
 
 
-def main(out_dir, case_name, mesh, size, budget, procs, seed, dev, dev_n, stage1_json):
+def main(out_dir, case_name, mesh, size, budget, procs, seed, dev, dev_n, stage1_json, objective):
     os.makedirs(out_dir, exist_ok=True)
     ms = mesh_name(mesh)
+    fused = objective == "fused"
     rec = dict(case=case_name, mesh=ms, size=size, budget_seconds=budget, procs=procs, seed=seed,
+               objective="fused S1 (unpack -> milp.fuse -> weight_coord_descent -> S1)" if fused else
+               "unfused S1 (unpack, every kernel own -> weight_coord_descent -> S1: the plans the H100 anchor runs)",
                seeds_source="dev: random non-expert macro programs (--dev-seeds random)" if dev else
                f"Stage 1, saved: {os.path.relpath(stage1_json)} (m2_stage1.py's skeletons)" if stage1_json else
                "Stage 1", wall_s={})
@@ -222,7 +229,8 @@ def main(out_dir, case_name, mesh, size, budget, procs, seed, dev, dev_n, stage1
     rec["wall_s"]["b_stage1"] = time.perf_counter() - t0
     print(f"(b) seeds: {len(seeds)} ({rec['seeds_source']}); {rec['wall_s']['b_stage1']:.1f} s", flush=True)
     t0 = time.perf_counter()
-    cands, trace = lns.search_stage2(cg, mesh, m, tab, seeds, budget_seconds=budget, procs=procs, seed=seed)
+    cands, trace = lns.search_stage2(cg, mesh, m, tab, seeds, budget_seconds=budget, procs=procs, seed=seed,
+                                     fused=fused)
     rec["wall_s"]["c_stage2"] = time.perf_counter() - t0
     rec["trace"] = trace
     top = cands[0]
@@ -230,7 +238,7 @@ def main(out_dir, case_name, mesh, size, budget, procs, seed, dev, dev_n, stage1
           f"({top.sig_hash}); {rec['wall_s']['c_stage2']:.1f} s", flush=True)
     # (d) every row through one pipeline
     t0 = time.perf_counter()
-    pool = lns.S1Pool(case_name, mesh, procs, size=size)
+    pool = lns.S1Pool(case_name, mesh, procs, size=size, fused=fused)
     try:
         base_c = {k: lns.m4(pool, cg, [v["macro_program"]])[0] for k, v in base.items()}
         ranked = m0c_experts(case_name, ms)
@@ -288,7 +296,7 @@ def main(out_dir, case_name, mesh, size, budget, procs, seed, dev, dev_n, stage1
     for label, name, c in plans:                # written for the full size only (execute.py builds the full case)
         if c is None:
             continue
-        r = plan_record(cs, mesh, label, name, c, m, tab, blocks)
+        r = plan_record(cs, mesh, label, name, c, m, tab, blocks, fused)
         path = os.path.join(out_dir, f"{case_name}_{ms}_{label}_{name}.json") if size == "full" else None
         if path:
             json.dump(r, open(path, "w"))
@@ -301,7 +309,8 @@ def main(out_dir, case_name, mesh, size, budget, procs, seed, dev, dev_n, stage1
 def report(rec, top):
     ref = rec["rows"][0]["s1_ms"]
     print(f"\n## Two-stage search: {rec['case']} {rec['mesh']} ({rec['size']}), budget {rec['budget_seconds']:.0f} s, "
-          f"{rec['procs']} processes, seed {rec['seed']}; seeds: {rec['seeds_source']}\n")
+          f"{rec['procs']} processes, seed {rec['seed']}; seeds: {rec['seeds_source']}; objective (every row): "
+          f"{rec['objective']}\n")
     print("| row | S1 ms | vs #1 | compute | merge | NCCL | CE | wait comm | wait devices | signature | "
           "M0c strict ms |")
     print("|" + "---|" * 11)
@@ -347,5 +356,7 @@ if __name__ == "__main__":
     ap.add_argument("--dev-seeds", choices=("random",), default=None, help="development only: random non-expert seeds")
     ap.add_argument("--dev-n", type=int, default=6)
     ap.add_argument("--stage1-json", default=None, help="Stage 1's saved output (fullayer/m2/1_stage1/*.json)")
+    ap.add_argument("--objective", choices=("fused", "unfused"), default="fused")
     a = ap.parse_args()
-    main(a.out_dir, *target(a), a.size, a.budget, a.procs, a.seed, a.dev_seeds is not None, a.dev_n, a.stage1_json)
+    main(a.out_dir, *target(a), a.size, a.budget, a.procs, a.seed, a.dev_seeds is not None, a.dev_n, a.stage1_json,
+         a.objective)

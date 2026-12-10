@@ -1,0 +1,109 @@
+date: 2026-12-10T08:15:53+00:00
+host: yuke-team
+dir: /home/kaijian/aksolve/ir-c-search-m3/source
+python: Python 3.11.14
+nproc: 192; load: 13.51 19.90 28.51
+--- version (local worktree, recorded before the sync):
+date: 2026-12-10T08:15:47Z
+git rev-parse HEAD: 107fd0a38270eef3f317c346d6e96884570eac75
+branch: prototype/ir-c-search
+git status --short:
+ M proto/ir_study/ir_c/lns.py
+ M proto/ir_study/ir_c/milp.py
+ M proto/ir_study/ir_c/results/search/twostage/run_twostage.py
+ M proto/ir_study/ir_c/spatial_milp.py
+?? proto/ir_study/ir_c/results/search/fullayer/m2c/
+?? proto/ir_study/ir_c/results/search/fullayer/m2c_check.py
+?? proto/ir_study/ir_c/results/search/fullayer/m2c_exclusive.py
+?? proto/ir_study/ir_c/results/search/fullayer/m2c_measure.py
+?? proto/ir_study/ir_c/results/search/fullayer/m2c_size.py
+?? proto/ir_study/ir_c/results/search/fullayer/m4_final/
+git diff --stat HEAD (tracked files):
+ proto/ir_study/ir_c/lns.py                         | 47 ++++++++++-----
+ proto/ir_study/ir_c/milp.py                        | 10 +++-
+ .../ir_c/results/search/twostage/run_twostage.py   | 33 ++++++----
+ proto/ir_study/ir_c/spatial_milp.py                | 70 ++++++++++++++++++----
+ 4 files changed, 121 insertions(+), 39 deletions(-)
+--- sha256:
+859c848e7a8b0231d18b1f7a62f9e0c60be8ac8c9976420be42ca494e95e7557  proto/ir_study/ir_c/results/search/twostage/m4_summary.py
+48e19ea9c4b4680a48895895dde28e5f7a62ce090f04090a8d6ec5a55491febf  proto/ir_study/ir_c/results/search/twostage/run_twostage.py
+10a5f7920df57f7a5aa36164c487f509befd9aceef6405c038d45342b9cfae8d  proto/ir_study/ir_c/results/search/fullayer/m4_final/header.sh
+902e90839f440e480bb5d02d2bf736093dad45e04448860036d81e3276cbc78d  proto/ir_study/ir_c/results/search/fullayer/m4_final/sync.sh
+0d5b39e137057fbde2421820cfd3143237e2da08172eca82649f636ab65f2a57  proto/ir_study/ir_c/results/search/fullayer/m4_final/unfused_run.sh
+e07253e93dae972ad08ec5d9e9f4e9b6a0d3affb849d0dc4fa46c9c96e7d20cb  proto/ir_study/ir_c/results/search/fullayer/m2/1_stage1/stage1_C4_2x4.json
+f61d5457ec7533f9a5ea207d044b8ecc28a18c5c63600238852ff035d97c1988  proto/ir_study/ir_c/results/search/fullayer/m2/1_stage1/stage1_C4_8.json
+52e8072e01d9e9abc34fbb0c05662626bc2ba929da15ecb513f2954af5c65ff0  proto/ir_study/ir_c/results/search/fullayer/m2/1_stage1/stage1_C6_2x4.json
+6a8bd474e340ff43304565f6abdad052c8e6c7d22fc2669899cebec957bbaa7e  proto/ir_study/ir_c/results/search/fullayer/m2/1_stage1/stage1_C6_8.json
+704de98638d4d6a4ae6f1dc7e0f6edbfbbb67830baac9e402b73bc4f9325b831  proto/ir_study/ir_c/coarsen.py
+02cd260eb20e4210c828f87c02439131326373453403b615c4e481655e260d06  proto/ir_study/ir_c/count.py
+d8b63b7df50028f793e3fb2b63e4a5d226213c2d790708ca759f04f982132648  proto/ir_study/ir_c/experts.py
+b5fd761171d1727d2c4a5677693958ffe40181ad05b3823965c46c9c54373dbd  proto/ir_study/ir_c/factored.py
+2a7150090364900d79f57d1c019b730d2c37070c2058109f3d378cc4c40cc92f  proto/ir_study/ir_c/ir.py
+2c5f5865e0dd58341ae897f3b7e8cdd586b62da76dc9432b37e7a872030b1997  proto/ir_study/ir_c/lns.py
+8c61168455392ca56a24f728b90d329bbb69e29c6d9a6dd66423b3cf7fb60954  proto/ir_study/ir_c/lower.py
+4b81c04664f2f2c3424a1f443370ff697192bfe7b13d090c3a88df707603d914  proto/ir_study/ir_c/milp.py
+cb5032eebb8056e124e7f2e42ffeae9addddbbdc53d38d0adf87deecd0e3972c  proto/ir_study/ir_c/price.py
+dfeb4234c7f322971fdd4947c25a703c0cb12b8b8200bd8f2020f8c6a53c32a4  proto/ir_study/ir_c/programs.py
+42a28e4bc826af2de54ec7486d64d1aba712b176c6a31122fd56c91e1138bc24  proto/ir_study/ir_c/search.py
+8d4beb1fb93f32688c85cfdd71309e4b682c97313e75817ececd2e295f06e30d  proto/ir_study/ir_c/space.py
+806983db06fa16e9b655f618dfa8976953e40ffc4b19c414d7c2860df3559081  proto/ir_study/ir_c/spatial_milp.py
+b8cfb3cd16d5a73bb2b2085ebb106fa6857fdeebd45348459c63750118b2d4a1  proto/ir_study/ir_c/spatial.py
+5f595cbbc2620a89bf8d1ebae7a6c8febdb8a9f9922a197331f55d03d1c2ac2d  proto/ir_study/ir_c/test_egraph_v2.py
+7ead5f0fcb865ea35504ba6694d3c879680f9aebc56c955bf184869b3acc834b  proto/ir_study/ir_c/test_ir_c.py
+4f9665d712ae7d79f8d7d77d16044a68a8e5755e02fa3cddd3c3876e17a28c1d  proto/ir_study/ir_c/test_search.py
+70d8a80002eded0d712b67148606c6340a50b739b22ad8bc87c55df15b6a83e7  proto/ir_study/ir_c/test_twostage.py
+9ae728a7c39d5f1f216fb1cc5cc598530bce87ec3f32b5fa20ce84bfc0682145  proto/ir_study/ir_c/test_twostage_stage2.py
+c8472d7c349ec3943b431a220d42fdc2a9fa5d8bb4f0300fe6451d06aac82a77  proto/ir_study/ir_c/weights.py
+bdd1429178a220c29444f720462c58077fa856847e4e09f51b8434eed1266221  proto/ir_study/common/cost.py
+02e19db54eb119e231922aa826a0bf41a865a1a4bd7844e08211d7d71bb32d78  proto/ir_study/common/cases.py
+128bf0349a040088a57df6f0247ad3eaa3d60aec3180fd3b9c48f49b9b4ff70f  proto/ir_study/common/catalog.py
+990a78c073ec41173e71b98682d884841c5ecc2d6a94050954de4fcf666badca  proto/ir_study/common/check.py
+67a24bab81551f8375bc625a26e1de63f7c7c2b0804e52e79c84997ac6a03653  proto/ir_study/common/signature.py
+93d5c249da393f955d94dd447e24af4041cd088dc4f2a6583d06d708bf491328  proto/ir_study/common/plan.py
+33835ac4f26bc55de0bf9b14e705262c75f248c037530b9e5ab41c2076d2e8e3  autokernel/data/tables/h100/attention_decode.jsonl
+62fe7425d3a6d276c4c099c1c1812b49f26b682b7f897a4f5eb96d1f1b89d767  autokernel/data/tables/h100/copy.jsonl
+bde45539c96971fe021b62faa4c9ebd5a1bbfc2134ac7af38ba8925527ffd6d7  autokernel/data/tables/h100/leaf_measured.jsonl
+5dff2cc444d81d93a0c077fcb1dbb7662b4f686c80584ff8b17f6e0dfb29e95a  autokernel/data/tables/h100/leaf_tables.jsonl
+15922def18fb61e8218edfffaabeaedb60540d1499c8f9b78aa371dddf99f8d1  autokernel/data/tables/h100/peer_ce_2d.jsonl
+7e2aa042dcf8d72bb8a8aec6390d3a641b3a46bfddc93697a1698791b90596bd  autokernel/data/machines/h100x8.json
+env: PYTHONPATH=$PWD:$HOME/aksolve/pylib_dit:$HOME/aksolve/pylib_titan:$HOME/aksolve/pylib_tf PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 AK_MACHINE=h100x8 OMP_NUM_THREADS=1 CUDA_VISIBLE_DEVICES=
+command: timeout 3600 /home/kaijian/ak_solve_env/bin/python -P proto/ir_study/ir_c/results/search/twostage/run_twostage.py /home/kaijian/aksolve/ir-c-search-m3/out/m4_final/C4_2x4_unfused --case C4 --mesh 2x4 --budget 240 --procs 16 --seed 0 --objective unfused --stage1-json proto/ir_study/ir_c/results/search/fullayer/m2/1_stage1/stage1_C4_2x4.json
+----
+(a) C4 full 2x4: 24 MacroOps, 1249 options, 83676 pairs, Blocks.fallback 0; 52.7 s
+(b) seeds: 20 (Stage 1, saved: proto/ir_study/ir_c/results/search/fullayer/m2/1_stage1/stage1_C4_2x4.json (m2_stage1.py's skeletons)); 19.7 s
+(c) Stage 2: 15 rounds, stop budget, #1 5.2596 ms (73228392bb); 233.2 s
+
+## Two-stage search: C4 2x4 (full), budget 240 s, 16 processes, seed 0; seeds: Stage 1, saved: proto/ir_study/ir_c/results/search/fullayer/m2/1_stage1/stage1_C4_2x4.json (m2_stage1.py's skeletons); objective (every row): unfused S1 (unpack, every kernel own -> weight_coord_descent -> S1: the plans the H100 anchor runs)
+
+| row | S1 ms | vs #1 | compute | merge | NCCL | CE | wait comm | wait devices | signature | M0c strict ms |
+|---|---|---|---|---|---|---|---|---|---|---|
+| search #1 (no expert warm start) | 5.260 | 1.000x | 5.142 | 0.000 | 0.000 | 1.850 | 0.117 | 0.000 | 73228392bb | - |
+| static SPMD (default G') | 6.354 | 1.208x | 5.043 | 0.000 | 0.363 | 1.112 | 0.948 | 0.000 | f14bb35fba | - |
+| static SPMD (free G') | 6.354 | 1.208x | 5.043 | 0.000 | 0.363 | 1.112 | 0.948 | 0.000 | f14bb35fba | - |
+| expert best: ulysses|sp (M0c strict #1) | 5.379 | 1.023x | 5.087 | 0.000 | 0.000 | 1.749 | 0.292 | 0.000 | 2d93a48c50 | 4.992 |
+| 2-D expert: usp|sp {"head_dim": "b"} (M0c strict rank 12) | 6.181 | 1.175x | 5.910 | 0.071 | 0.000 | 1.696 | 0.200 | 0.000 | a690083159 | 5.794 |
+
+expert coincidence (stated, not hidden): #1's macro program is an expert's: no; #1 signature 73228392bb equals an M0c expert's at its M0c starts: no (163 experts priced, 44 distinct signatures); #1 own_signature c14c341728 equals an expert's: False; seeds whose macro program is an expert's: none; seeds whose own_signature is an expert's: 0
+evaluations (S1, the search's: neighbours + M4 descents): 12395; init {"seeds": 20, "illegal_family": 0, "priced": 20, "m4_evaluations": 835, "best_s1_ms": 6.3540399820054825, "wall_s": 18.341398017015308}
+    round   1: best 5.7134 ms, evaluations 600 + M4 0, illegal 0 / 0, wall 10.6 s, elapsed 29.4 s; generated {'M3_Swap': 161, 'M5_Fence': 101, 'M3_Zigzag': 31, 'M1_TimeRoute': 116, 'M6_BlockReshard': 182, 'M3_Reanchor': 9}, entered the beam {'M5_Fence': 9, 'M6_BlockReshard': 2, 'M1_TimeRoute': 1}
+    round   2: best 5.6353 ms, evaluations 600 + M4 370, illegal 0 / 0, wall 19.7 s, elapsed 49.1 s; generated {'M6_BlockReshard': 174, 'M3_Zigzag': 29, 'M3_Swap': 186, 'M3_Reanchor': 8, 'M1_TimeRoute': 139, 'M5_Fence': 63, 'M2_Propagate': 1}, entered the beam {'M1_TimeRoute': 10, 'M3_Reanchor': 1}
+    round   3: best 5.5733 ms, evaluations 600 + M4 0, illegal 0 / 0, wall 10.0 s, elapsed 59.1 s; generated {'M1_TimeRoute': 116, 'M5_Fence': 94, 'M3_Swap': 163, 'M3_Zigzag': 30, 'M6_BlockReshard': 173, 'M3_Reanchor': 15, 'M2_Propagate': 9}, entered the beam {'M1_TimeRoute': 8, 'M2_Propagate': 2}
+    round   4: best 5.5733 ms, evaluations 600 + M4 360, illegal 0 / 0, wall 14.9 s, elapsed 74.0 s; generated {'M3_Zigzag': 27, 'M3_Swap': 155, 'M5_Fence': 95, 'M6_BlockReshard': 185, 'M1_TimeRoute': 112, 'M3_Reanchor': 12, 'M2_Propagate': 14}, entered the beam {'M1_TimeRoute': 8, 'M3_Swap': 1, 'M6_BlockReshard': 1, 'M3_Reanchor': 1}
+    round   5: best 5.5334 ms, evaluations 600 + M4 0, illegal 0 / 0, wall 10.0 s, elapsed 84.0 s; generated {'M1_TimeRoute': 113, 'M3_Swap': 158, 'M5_Fence': 102, 'M6_BlockReshard': 162, 'M3_Reanchor': 14, 'M2_Propagate': 22, 'M3_Zigzag': 29}, entered the beam {'M1_TimeRoute': 6, 'M2_Propagate': 3, 'M3_Reanchor': 1}
+    round   6: best 5.4824 ms, evaluations 600 + M4 360, illegal 0 / 0, wall 15.8 s, elapsed 99.8 s; generated {'M1_TimeRoute': 129, 'M3_Zigzag': 27, 'M2_Propagate': 26, 'M3_Swap': 168, 'M5_Fence': 89, 'M6_BlockReshard': 150, 'M3_Reanchor': 11}, entered the beam {'M2_Propagate': 3, 'M1_TimeRoute': 5, 'M3_Reanchor': 1}
+    round   7: best 5.4682 ms, evaluations 600 + M4 0, illegal 0 / 0, wall 10.6 s, elapsed 110.4 s; generated {'M3_Swap': 159, 'M6_BlockReshard': 171, 'M3_Zigzag': 26, 'M1_TimeRoute': 133, 'M5_Fence': 77, 'M2_Propagate': 25, 'M3_Reanchor': 9}, entered the beam {'M1_TimeRoute': 8, 'M2_Propagate': 3, 'M3_Swap': 1}
+    round   8: best 5.4322 ms, evaluations 600 + M4 360, illegal 0 / 0, wall 16.1 s, elapsed 126.5 s; generated {'M6_BlockReshard': 152, 'M3_Swap': 146, 'M3_Zigzag': 36, 'M2_Propagate': 38, 'M5_Fence': 101, 'M3_Reanchor': 8, 'M1_TimeRoute': 119}, entered the beam {'M1_TimeRoute': 6, 'M2_Propagate': 3, 'M3_Reanchor': 1}
+    round   9: best 5.4102 ms, evaluations 600 + M4 0, illegal 0 / 0, wall 10.7 s, elapsed 137.2 s; generated {'M3_Zigzag': 27, 'M5_Fence': 80, 'M6_BlockReshard': 150, 'M2_Propagate': 43, 'M3_Swap': 161, 'M3_Reanchor': 10, 'M1_TimeRoute': 129}, entered the beam {'M1_TimeRoute': 3, 'M2_Propagate': 5, 'M3_Reanchor': 1}
+    round  10: best 5.3907 ms, evaluations 600 + M4 300, illegal 0 / 0, wall 16.5 s, elapsed 153.6 s; generated {'M6_BlockReshard': 166, 'M5_Fence': 74, 'M3_Swap': 168, 'M3_Zigzag': 27, 'M1_TimeRoute': 120, 'M3_Reanchor': 9, 'M2_Propagate': 36}, entered the beam {'M1_TimeRoute': 4, 'M3_Reanchor': 1, 'M2_Propagate': 1}
+    round  11: best 5.3471 ms, evaluations 600 + M4 0, illegal 0 / 0, wall 11.8 s, elapsed 165.4 s; generated {'M6_BlockReshard': 174, 'M1_TimeRoute': 140, 'M3_Swap': 155, 'M5_Fence': 71, 'M2_Propagate': 37, 'M3_Zigzag': 16, 'M3_Reanchor': 7}, entered the beam {'M1_TimeRoute': 5, 'M3_Swap': 1, 'M2_Propagate': 4}
+    round  12: best 5.2841 ms, evaluations 600 + M4 390, illegal 0 / 0, wall 19.0 s, elapsed 184.4 s; generated {'M1_TimeRoute': 136, 'M5_Fence': 84, 'M3_Swap': 151, 'M3_Zigzag': 30, 'M6_BlockReshard': 155, 'M2_Propagate': 33, 'M3_Reanchor': 11}, entered the beam {'M1_TimeRoute': 7, 'M3_Reanchor': 2, 'M2_Propagate': 1}
+    round  13: best 5.2841 ms, evaluations 600 + M4 0, illegal 0 / 0, wall 10.7 s, elapsed 195.1 s; generated {'M3_Swap': 153, 'M1_TimeRoute': 123, 'M3_Zigzag': 28, 'M2_Propagate': 49, 'M5_Fence': 82, 'M6_BlockReshard': 153, 'M3_Reanchor': 12}, entered the beam {'M2_Propagate': 6, 'M3_Reanchor': 2, 'M3_Swap': 1}
+    round  14: best 5.2841 ms, evaluations 600 + M4 300, illegal 0 / 0, wall 19.3 s, elapsed 214.5 s; generated {'M3_Reanchor': 11, 'M6_BlockReshard': 156, 'M1_TimeRoute': 125, 'M5_Fence': 78, 'M2_Propagate': 32, 'M3_Swap': 177, 'M3_Zigzag': 21}, entered the beam {'M2_Propagate': 3, 'M1_TimeRoute': 2, 'M3_Reanchor': 1}
+    round  15: best 5.2596 ms, evaluations 600 + M4 0, illegal 0 / 0, wall 11.1 s, elapsed 225.6 s; generated {'M1_TimeRoute': 147, 'M6_BlockReshard': 178, 'M3_Swap': 162, 'M5_Fence': 62, 'M3_Zigzag': 18, 'M2_Propagate': 29, 'M3_Reanchor': 4}, entered the beam {'M1_TimeRoute': 5, 'M2_Propagate': 3}
+lineage of #1 (operators from its seed): ['M5_Fence', 'M1_TimeRoute', 'M1_TimeRoute', 'M1_TimeRoute', 'M1_TimeRoute', 'M3_Reanchor', 'M1_TimeRoute', 'M1_TimeRoute', 'M1_TimeRoute', 'M1_TimeRoute', 'M3_Reanchor', 'M1_TimeRoute']
+final {"m4_evaluations": 120, "wall_s": 5.6568749628495425, "stop": "budget"}; Stage 2 elapsed 232.7 s (budget 240.0 s, predictive stop)
+T4 of #1: {"applicable": true, "ok": true, "max_error": 6.011180568712937e-17, "violations": []}
+Blocks.fallback: SpatialSpace 0; asserted 0 in every S1 worker at full size (full)
+wall seconds per stage: {"a_build": 52.7, "b_stage1": 19.7, "c_stage2": 233.2, "d_report": 29.0}
+M4 plan records (unfused; files at full size only): [{"file": "C4_2x4_a_searched_1.json", "label": "a", "name": "searched_1", "fused_s1_ms": null, "unfused_s1_ms": 5.259577331860344}, {"file": "C4_2x4_b_static_spmd_default.json", "label": "b", "name": "static_spmd_default", "fused_s1_ms": null, "unfused_s1_ms": 6.3540399820054825}, {"file": "C4_2x4_c_expert_best.json", "label": "c", "name": "expert_best", "fused_s1_ms": null, "unfused_s1_ms": 5.379182172208977}, {"file": "C4_2x4_d_expert_2d.json", "label": "d", "name": "expert_2d", "fused_s1_ms": null, "unfused_s1_ms": 6.180994487413025}]
+exit: 0
