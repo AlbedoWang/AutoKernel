@@ -3677,15 +3677,16 @@ binary; D11 866,687 / 200,137: +48 use), 1,498,365 rows (-3), 75,375,300 nonzero
 | ring[absorb] / zigzag | 2848.656 | 5321.679 / 2846.855 | 0.535 / **1.001** | 2849.394 | 1.000 |
 | mercury[absorb] | 2865.438 | 4295.786 | 0.667 | 2867.283 | 0.999 |
 
-Two starts exceed their expert's own S1: agkv[absorb] zigzag (MILP 2835.963 vs S1 2832.731, +3.2 us) and
-ring[absorb] zigzag (2848.656 vs 2846.855, +1.8 us).  The factored space prices one variant per skeleton -- local digits
-and zigzag resolved to the best-compute variant at pricing (factored.py module docstring; `strip` / `map_family` map an
-expert's family onto that variant) -- so the zigzag experts start from the same options as their non-zigzag
-counterparts (same MILP T, same resolved S1).  Against the S1 of the program the MILP holds (S1 resolved) every start
-has MILP <= S1 (largest 1.000, 2835.963 / 2836.720).  For these two absorbed experts the space's variant is 0.1% slower
-in S1 than the expert's zigzag one (for the naive agkv / ring the zigzag expert is faster still: 19.114 vs 19.956,
-16.884 vs 18.732).  Read as a space-coverage fact, not a relaxation violation; the absorbed forms are 2,000+ ms and
-not in contention (D11: not a blocker), so I went on to checks 3 and 4 and flag it here.
+Two starts exceed their expert's own S1: agkv[absorb] zigzag (MILP 2835.963 vs S1 2832.731, +3.2 ms) and ring[absorb]
+zigzag (2848.656 vs 2846.855, +1.8 ms) [corrected in D16: this read "us"; the table is in ms; why: 24.4]. The factored
+space prices one variant per skeleton -- local digits and zigzag resolved to the best-compute variant at pricing
+(factored.py module docstring; `strip` / `map_family` map an expert's family onto that variant) -- so the zigzag experts
+start from the same options as their non-zigzag counterparts (same MILP T, same resolved S1). Against the S1 of the
+program the MILP holds (S1 resolved) every start has MILP <= S1 (largest 1.000, 2835.963 / 2836.720). For these two
+absorbed experts the space's variant is 0.1% slower in S1 than the expert's zigzag one (for the naive agkv / ring the
+zigzag expert is faster still: 19.114 vs 19.956, 16.884 vs 18.732). Read as a space-coverage fact, not a relaxation
+violation; the absorbed forms are 2,000+ ms and not in contention (D11: not a blocker), so I went on to checks 3 and 4
+and flag it here.
 
 Resident alternatives (the user's add-on; `1_optional/residents.log`, `d12_residents.py C2 C5`): `res` = the classes
 of g.extraction.residents whose weight is a case parameter; optional_ops does not propagate through them.
@@ -4169,3 +4170,130 @@ MILP need not be forced to see the dynamic copy-engine FIFO; if the search shoul
 the direction is a different outer loop (S1-driven local neighbourhood search, or the MILP's skeleton plus no-good cuts
 or a heavy-CE penalty heuristic), not tighter strict lower bounds.  The d15 scripts and results stay as the record of
 the failed rule; d15_gate.py / d15_viol.py / d15_fixed.py need the reverted code to run.
+
+## 24. D16: the C5 flat 8 search with the fa3_qv leaf (2026-12-10; `step3/d16/`)
+
+The coordinator's task: with the fa3_qv library leaf merged (a4fb016) and its 8 measured rows in the h100 table
+(668f792), price C5 again, build, map the 23 starts, one run with the starts (TimeLimit 1800, the D13 parameters,
+re-ranked by S1 over pool + every start), the plans.  The MILP is D14's (D15 rolled back in 85bd918: D10's whole-first
+rule).  Code = HEAD 668f792 unchanged; new scripts `d16_impls.py`, `d16_summary.py`, `d16_variant.py`
+(`d16/<step>/version.txt`, `code.diff`); pro6000; chains `d16/scripts/`.  An API outage cut the session after step 3;
+the run was started afterwards from the saved step-2 pickle and build (the coordinator checked: no process running,
+step 1-3 outputs complete).
+
+### 24.1 Experts and pricing (`d16/1_price/`)
+
+- Experts on the new tables (`b_baseline.log`, b_baseline.py, 37 s): the plain-form experts as before (cm_asynctp
+  13.805, tpsp 14.009, ulysses 14.312 ms ...); the absorbed ones now 32.620 (agkv[absorb] zigzag) to 71.546 ms
+  (ring[absorb]), against 2,016-5,322 ms on the math-path rows (`d10/c5/b_baseline.log`) -- the same numbers as the
+  other agent's re-price (`h100_calib/mla_leaf/reprice/out/b_baseline_after.log`, `expert_impls.log`).
+- Pricing (`price.log`, d2_price.py C5 on 16 processes): 1,188.3 s (options 428.2, dominance 31.2, pairs 714.2, save
+  9.7); 51,899 skeletons, 933,867 options, 199,043 after dominance (D10: 198,599; per op, only N_9d65473e956e3366
+  changed, 19,538 -> 19,982 kept of 83,321), 348,327 pairs; attention pieces priced by the roofline 0.
+- Which implementation priced the attention leaves (`impls.log`, `impls.json`, d16_impls.py: every option's blocks
+  re-priced by a fresh Blocks whose leaf_impl is wrapped to record its answer; 362 s):
+
+| attention op (form, `h100_anchor/proposal_mla/forms.log`) | dispatch.fa3_qv_fits | options | leaves |
+|---|---|---|---|
+| N_9d65473e956e3366 (A) | True | 19,982 | all fa3_qv: 961 distinct leaf calls, head extents 1-128 |
+| N_1705ab9181c38fe6 (B) | False | 38,525 | default only (897 distinct) |
+| N_32bde52c5310b992 (C) | False | 37,505 | default only (897 distinct) |
+| N_ff0c413e3c8cba84 (D, split naive) | False | 36,936 | default only (897 distinct) |
+| attention53 (plain) | False | 12,348 | no library leaf through leaf_impl (regional blocks: per-piece rows) |
+
+  Every form-A leaf took fa3_qv over the default (math-path) row.  A form-A block cutting a sequence axis is priced
+  at the whole-sequence leaf scaled by its share of the causal pairs (cost.py Blocks._causal, `_leaf(op, ext, (qa,
+  ka)) * pairs / whole`), so the 961 distinct calls reduce to the 8 measured head counts (`impls.log`: e.g. 128 heads
+  at 231,768.1 us for every sequence extent).
+
+### 24.2 Build and the 23 starts (`d16/2_build/`)
+
+`build.log` (d2_build.py on the step-1 pickle with the new b_baseline): 867,136 variables (200,586 binary), 1,500,144
+rows, 75,422,257 nonzeros; load 22.5 s, build 205.6 s.  `gate.log`: all 23 starts map, status 2, MILP <= S1 resolved.
+Starts against their own expert's 1/N S1 (ms; `build.log` table):
+
+| expert | MILP | S1 1/N | MILP / S1 | S1 resolved | MILP / S1 resolved |
+|---|---|---|---|---|---|
+| tpsp[absorb] | 32.434 | 32.639 | 0.994 | 32.639 | 0.994 |
+| agkv[absorb] / zigzag | 35.852 | 57.428 / 32.620 | 0.624 / **1.099** | 36.609 | 0.979 |
+| ring[absorb] / zigzag | 48.545 | 71.546 / 46.744 | 0.679 / **1.039** | 49.283 | 0.985 |
+| mercury[absorb] | 36.075 | 51.785 | 0.697 | 37.921 | 0.951 |
+| tpsp[absorb] precomputed (both) | 36.888 | 37.313 | 0.989 | 37.313 | 0.989 |
+| agkv[absorb] precomputed (both) | 40.327 | 63.009 | 0.640 | 42.190 | 0.956 |
+| the 13 plain-form starts | as D13 | | | | |
+
+The two absorbed zigzag starts exceed their expert's own S1 (`gate.log`: agkv 35,851.839 against 32,619.868 us, ring
+48,544.870 against 46,743.773 us) by the same 3.232 / 1.801 ms as before the fa3_qv rows (`d13/3_c5/gate.log` prints
+them in ms: 2835.963 against 2832.731, 2848.656 against 2846.855).  NOTES 20.3 and my D12 / D13 reports called them +3.2
+/ +1.8 us -- a unit error, corrected in 20.3; 21.3 has ms.  Against the resolved S1 they stay below (0.979, 0.985).
+24.4 takes the representative apart.
+
+### 24.3 The run (`d16/3_run/`)
+
+d4_solve.py, 23 starts, TimeLimit 1800, MIPFocus 1, MIPGap 0.01, Threads 8, PoolSearchMode 0, pool 200.
+
+Started 01:41:08, d4_solve done 01:58:20 (`d4_solve.log`, `plans/d6_plans.log` headers): load 22.3 s, build 204.8 s,
+solve 774.2 s, post 11.0 s (`derived.log`).  Inside the solve (`C5_8_factored_gurobi.log`): 23 MIP starts in 149.8 s
+(incumbents tpsp 13.585 ms at 7.1 s, ulysses 12.795 at 14.1 s), presolve 364.1 s (715,882 rows, 837,659 columns,
+52.3 M nonzeros left), root barrier done at 698.4 s ("Root relaxation: objective 1.169472e+04, 29148 iterations,
+86.65 seconds"), heuristic incumbents 12.533 (714.2 s), 11.878 (721.1 s), 11.791 ms (767.8 s); status 2 at 774.1 s,
+T 11.791381 / bound 11.703555 ms, gap 0.745%, 1 node, 6 solutions.  MILP: 867,136 variables, 1,500,144 rows, 75.4 M
+nonzeros (`2_build/build.log`).
+
+Re-rank, pool + every start (`d4_solve.log` table, `summary.log` with the attention form per row): pool 6 -> 5
+assignments -> 19 signatures with the starts; T4 on the S1 winner ok (3.98e-16); Spearman(MILP T, S1) 0.872 over the 19.
+
+| S1 rank | MILP ms | S1 ms | MILP / S1 | signature | attention (form) | from | CE / wait comm (ms) |
+|---|---|---|---|---|---|---|---|
+| 1 | 13.039 | 13.805 | 0.945 | 5fc60ae786 | attention53 (plain) | start: cm_asynctp | 2.124 / 0.761 |
+| 2 | 13.585 | 14.009 | 0.970 | 7a59b3cd31 | plain | pool; start: tpsp | 0.812 / 0.421 |
+| 3 | 12.795 | 14.312 | 0.894 | 815de7c4b1 | plain | pool; start: ulysses | 3.009 / 2.020 |
+| 4 | 13.182 | 14.740 | 0.894 | 5db72cd4c0 | plain | start: mercury | 4.071 / 2.203 |
+| 5 | 14.524 | 15.458 | 0.940 | e046b9aa8e | plain | start: column_split | 1.929 / 1.571 |
+| 6 | 11.791 | 15.934 | 0.740 | e3989221de | plain | pool (the MILP optimum) | 3.678 / 3.996 |
+| 7 | 11.878 | 15.950 | 0.745 | 64cae151dd | plain | pool | 3.726 / 3.926 |
+| 8 | 12.533 | 16.402 | 0.764 | ea82a83356 | plain | pool | 4.752 / 4.649 |
+| 9-12 | 15.001-16.432 | 16.420-19.956 | 0.752-0.971 | | plain | starts: aglatent, ring_merged_qkv, ring, agkv | |
+| 13 | 32.434 | 32.639 | 0.994 | 8cf6087386 | N_9d65473e956e3366 (A) | start: tpsp[absorb] | 0.812 / 0.411 |
+| 14-18 | 35.852-48.545 | 36.609-49.283 | 0.951-0.989 | | A | the other absorbed starts | |
+| 19 | 49.904 | 51.964 | 0.960 | 8d85d6779f | plain | start: split_kv | 12.862 / 28.865 |
+
+- S1 #1: cm_asynctp's own program (13.805 ms), unchanged; d6_plans `m_d16_winner.json`: "no difference from the best
+  expert's program".
+- Best absorbed plan in pool + starts: the tpsp[absorb] start, S1 32.639 ms (MILP 32.434); every absorbed row is a
+  start.  No pool plan uses an absorbed attention (`summary.log`: "pool rows with an absorbed attention: 0").
+- The MILP optimum is e3989221de (S1 15.934 ms, +15.4% over cm_asynctp, `derived.log`), at the same MILP T as D13's
+  0f4a85e7cd (11.791381 ms; S1 17.799): `4_diag/odiff.log` -- it differs from 0f4a85e7cd in elementwise51 (s 8 + heads
+  time 2 instead of s 2 x heads 4 + heads time 2) and the o_proj weight start (e instead of heads).
+- d6_plans' "best outside the experts" (`n_d16_best_outside.json`) is 5db72cd4c0, the mercury start's representative
+  (its attention53 option was dominated; d2_build started it from the dominating option 8833), S1 14.740 ms -- a start,
+  not a searched plan; the best searched plan outside the experts is the MILP optimum e3989221de
+  (`o_d16_milp_optimum.json`).
+
+### 24.4 The absorbed zigzag starts: the representative (`d16/4_diag/variant.log`, `variant.json`; d16_variant.py)
+
+`derived.log`: agkv[absorb] zigzag MILP - expert S1 = 3.232 ms, S1 resolved - expert S1 = 3.989 ms; ring[absorb] zigzag
+1.801 / 2.539 ms -- the same in D13 and D16.
+- The variant the factored rule picks for the absorbed attention (N_9d65473e956e3366, spatial digits s/8): the rule
+  scores each (local digit, zigzag) choice by the first slot's attention compute (max over devices, then sum, then
+  knobs; factored.variants).  Its pick is {s: no local digit, zigzag} (28,974.3 us max, 231,792.1 us sum) -- the
+  expert's own variant, for both experts.  S1's compute on the critical device is the expert's (agkv 31.765 ms both;
+  ring 31.768 against 31.775).
+- What differs (d6_plans.diff of the start's program against the expert's, both fused; `variant.json` key
+  `diff_start_vs_expert`: 51 lines for agkv, 52 for ring): every other op the program computes (the RMSNorm chains,
+  the projections, the RoPE chains, einsum54, elementwise55 ...) runs `s 8` in the start and `s 8 zigzag` in the
+  expert; for ring also the attention's time digit `s_k 8 t0` loses its zigzag.  The factored space
+  resolves zigzag only on causal ops (factored.py module docstring: every other op is "the plain skeleton"), so its
+  representative runs the zigzag attention between contiguous-sequence neighbours.
+- S1 start - expert (`variant.log`): agkv -- compute +0.000, CE +2.678, wait comm +3.892, wait devices +0.097 ms,
+  makespan +3.989; ring -- compute -0.007, merge -6.049, CE +2.656, wait comm +3.336, wait devices +5.260 ms, launches
+  -6, makespan +2.539.  So the excess is the CE and waiting the zigzag / contiguous layout change between the attention
+  and its neighbours brings, not the attention variant.  UNVERIFIED: which transfers make up the +2.678 ms of CE (the
+  two timelines were not walked).  A finding only; nothing changed.
+
+### 24.5 Where D16 stands
+
+With fa3_qv pricing form A, the absorbed experts cost 32.6-71.5 ms (were 2,016-5,322) and form A's 19,982 options
+are all priced with fa3_qv leaves; the search still prefers plain-attention plans (no pool plan absorbs), the S1 #1
+stays cm_asynctp (13.805 ms) and the best absorbed plan is a start (tpsp[absorb], 32.639 ms).  The MILP optimum moved
+to e3989221de (S1 15.934 against D13's 17.799 at the same MILP T).

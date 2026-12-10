@@ -1,0 +1,28 @@
+date: 2026-12-09T23:43:12Z
+git rev-parse HEAD: 668f792dc9f11f56d818db0a6d833149eb4f5e8b
+branch: prototype/ir-c-search
+this task's changes vs HEAD (full diff: code.diff):
+this task's new files: proto/ir_study/ir_c/results/search/step3/d16_impls.py , step3/d16/ (results)
+git status --short:
+?? proto/ir_study/ir_c/results/search/step3/d16/
+?? proto/ir_study/ir_c/results/search/step3/d16_impls.py
+sha256 (local):
+e09fe848af8aaa8c5ab026739b35677edc682a9164d3f93b794cfd25b07af79a  proto/ir_study/ir_c/milp.py
+b5fd761171d1727d2c4a5677693958ffe40181ad05b3823965c46c9c54373dbd  proto/ir_study/ir_c/factored.py
+585f2ffba06c78b24a259c9c9a8539273fc78ccd68b870932c3d4892c16826b6  proto/ir_study/ir_c/price.py
+bdd1429178a220c29444f720462c58077fa856847e4e09f51b8434eed1266221  proto/ir_study/common/cost.py
+ff00ec2e6fbea9aca1862ba7f7b60313586277525c325534ffa17ce644d14cfd  autokernel/runtime/dispatch.py
+d969d5ad15a170daa293c170372dc2e2f9f273bc40709f4a7144b98f75095c68  autokernel/price/leaf.py
+2197f1b46d8efc71299985f332fd61830f8961a638cfb9264b6d94f597230045  proto/ir_study/ir_c/results/search/step3/d16_impls.py
+b3adbc135903aee2cfdab776c208a3bae283cf53a250474f45b127eabfada5fc  proto/ir_study/ir_c/results/search/step3/d2_build.py
+d84c61906c650a71895c7d8d6944686e01d53b0c8a969fef3cf88da7d209ef14  proto/ir_study/ir_c/results/search/step3/d4_solve.py
+61235d6ece666e9aabd50165e2bc9401d79f23220933d74df8ea75159910b314  proto/ir_study/ir_c/results/search/step3/d6_plans.py
+2d67270e28249c4218cc2433bd23aa673888748b97b4aa712dc25e9c28e89603  proto/ir_study/ir_c/results/search/step3/d9_rows.py
+162f16d5f84e8e44449bb9d3979cc2f5d787cadf81447eca4616d2721ea1de03  proto/ir_study/ir_c/results/search/step3/d8_fixed.py
+8c61168455392ca56a24f728b90d329bbb69e29c6d9a6dd66423b3cf7fb60954  proto/ir_study/ir_c/lower.py
+bdd1429178a220c29444f720462c58077fa856847e4e09f51b8434eed1266221  proto/ir_study/common/cost.py
+33835ac4f26bc55de0bf9b14e705262c75f248c037530b9e5ab41c2076d2e8e3  autokernel/data/tables/h100/attention_decode.jsonl
+62fe7425d3a6d276c4c099c1c1812b49f26b682b7f897a4f5eb96d1f1b89d767  autokernel/data/tables/h100/copy.jsonl
+bde45539c96971fe021b62faa4c9ebd5a1bbfc2134ac7af38ba8925527ffd6d7  autokernel/data/tables/h100/leaf_measured.jsonl
+72632fa222cd44e1ba77535434aa545ac9f75ee48ce199005d12189033c59248  autokernel/data/tables/h100/leaf_tables.jsonl
+15922def18fb61e8218edfffaabeaedb60540d1499c8f9b78aa371dddf99f8d1  autokernel/data/tables/h100/peer_ce_2d.jsonl
