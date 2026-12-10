@@ -1,0 +1,7545 @@
+{
+ "case": "C4",
+ "mesh": "8",
+ "macros": 24,
+ "space_seconds": 14.073151350021362,
+ "options": 467,
+ "pairs": 12042,
+ "stage1_seconds": 148.65123176574707,
+ "stats": {
+  "prune_seconds": 0.018129348754882812,
+  "solves": [
+   {
+    "seconds": 15.617801666259766,
+    "status": 2,
+    "solutions": 50,
+    "bound": 4572.161415515366,
+    "objective": 4572.161415515366,
+    "gap": 0.0,
+    "lam": 0.0,
+    "kind": "pool",
+    "kept": 5,
+    "start_log": [
+     "User MIP start produced solution with objective 4842.09 (0.04s)",
+     "Loaded user MIP start with objective 4842.09"
+    ]
+   },
+   {
+    "seconds": 19.140584230422974,
+    "status": 2,
+    "solutions": 50,
+    "bound": 5051.452893696513,
+    "objective": 5051.452893696513,
+    "gap": 0.0,
+    "lam": 0.25,
+    "kind": "pool",
+    "kept": 3,
+    "start_log": [
+     "User MIP start produced solution with objective 5216.61 (0.04s)",
+     "User MIP start produced solution with objective 5216.61 (0.04s)",
+     "Loaded user MIP start with objective 5216.61"
+    ]
+   },
+   {
+    "seconds": 5.651214122772217,
+    "status": 2,
+    "objective": 5063.8044615655135,
+    "bound": 5063.8044615655135,
+    "gap": 0.0,
+    "T": 4602.132226567879,
+    "CE_max": 1839.3316135363914,
+    "Comm_sum": 1839.3316135365246,
+    "lam": 0.25,
+    "kind": "no-good"
+   },
+   {
+    "seconds": 10.096215724945068,
+    "status": 2,
+    "objective": 5064.8448796585035,
+    "bound": 5064.8448796585035,
+    "gap": 0.0,
+    "T": 4602.87821507933,
+    "CE_max": 1840.5046397576639,
+    "Comm_sum": 1840.5046397576637,
+    "lam": 0.25,
+    "kind": "no-good"
+   },
+   {
+    "seconds": 30.023504734039307,
+    "status": 9,
+    "solutions": 50,
+    "bound": 5610.684987609065,
+    "objective": 5610.684987609065,
+    "gap": 0.0,
+    "lam": 0.6,
+    "kind": "pool",
+    "kept": 5,
+    "start_log": [
+     "User MIP start produced solution with objective 5713.69 (0.03s)",
+     "User MIP start produced solution with objective 5713.69 (0.03s)",
+     "Loaded user MIP start with objective 5713.69"
+    ]
+   },
+   {
+    "seconds": 19.87792944908142,
+    "status": 2,
+    "solutions": 50,
+    "bound": 6197.486994178565,
+    "objective": 6197.486994178565,
+    "gap": 0.0,
+    "lam": 1.0,
+    "kind": "pool",
+    "kept": 2,
+    "start_log": [
+     "User MIP start produced solution with objective 6281.78 (0.03s)",
+     "User MIP start produced solution with objective 6281.78 (0.04s)",
+     "Loaded user MIP start with objective 6281.78"
+    ]
+   },
+   {
+    "seconds": 6.915407180786133,
+    "status": 2,
+    "objective": 6243.954969713814,
+    "bound": 6243.954969713814,
+    "gap": 0.0,
+    "T": 4782.234901948005,
+    "CE_max": 1460.0555285638377,
+    "Comm_sum": 1664.5392019704702,
+    "lam": 1.0,
+    "kind": "no-good"
+   },
+   {
+    "seconds": 10.761734962463379,
+    "status": 2,
+    "objective": 6251.97707772686,
+    "bound": 6251.97707772686,
+    "gap": 0.0,
+    "T": 4727.089048009442,
+    "CE_max": 1523.189703996576,
+    "Comm_sum": 1698.3257208422565,
+    "lam": 1.0,
+    "kind": "no-good"
+   },
+   {
+    "seconds": 7.019747018814087,
+    "status": 2,
+    "objective": 6252.282862153021,
+    "bound": 6252.282862153021,
+    "gap": 0.0,
+    "T": 4833.912158025538,
+    "CE_max": 1416.749470983094,
+    "Comm_sum": 1621.2331443895923,
+    "lam": 1.0,
+    "kind": "no-good"
+   },
+   {
+    "seconds": 16.997191429138184,
+    "status": 2,
+    "solutions": 50,
+    "bound": 7664.49201060393,
+    "objective": 7664.49201060393,
+    "gap": 0.0,
+    "lam": 2.0,
+    "kind": "pool",
+    "kept": 5,
+    "start_log": [
+     "User MIP start produced solution with objective 7702.01 (0.03s)",
+     "User MIP start produced solution with objective 7702.01 (0.03s)",
+     "Loaded user MIP start with objective 7702.01"
+    ]
+   }
+  ],
+  "options_before": {
+   "grp:elementwise0": 3,
+   "einsum9": 41,
+   "einsum10": 25,
+   "einsum11": 25,
+   "N_8c451512c3fac5b1": 7,
+   "N_58339041333edf12": 25,
+   "N_e37dc4fd2e752ff7": 12,
+   "grp:elementwise12": 24,
+   "N_f6d55425964ea5b1": 12,
+   "grp:elementwise19": 12,
+   "N_9f24386e6a30e8ca": 12,
+   "attention26": 58,
+   "einsum27": 41,
+   "elementwise28": 12,
+   "grp:elementwise29": 3,
+   "einsum38": 25,
+   "einsum40": 25,
+   "N_4b58f501013939c7": 7,
+   "N_e2190bef6584e2a0": 25,
+   "N_775400a6cd33512f": 12,
+   "grp:elementwise39": 12,
+   "N_8e30d1c1b1d32c9e": 12,
+   "einsum42": 25,
+   "elementwise43": 12
+  },
+  "options_after": {
+   "grp:elementwise0": 3,
+   "einsum9": 41,
+   "einsum10": 25,
+   "einsum11": 25,
+   "N_8c451512c3fac5b1": 7,
+   "N_58339041333edf12": 25,
+   "N_e37dc4fd2e752ff7": 12,
+   "grp:elementwise12": 24,
+   "N_f6d55425964ea5b1": 12,
+   "grp:elementwise19": 12,
+   "N_9f24386e6a30e8ca": 12,
+   "attention26": 58,
+   "einsum27": 41,
+   "elementwise28": 12,
+   "grp:elementwise29": 3,
+   "einsum38": 25,
+   "einsum40": 25,
+   "N_4b58f501013939c7": 7,
+   "N_e2190bef6584e2a0": 25,
+   "N_775400a6cd33512f": 12,
+   "grp:elementwise39": 12,
+   "N_8e30d1c1b1d32c9e": 12,
+   "einsum42": 25,
+   "elementwise43": 12
+  },
+  "pairs": 12042,
+  "build_seconds": 4.068048477172852,
+  "vars": 17555,
+  "binaries": 955,
+  "rows": 24773,
+  "nonzeros": 380545,
+  "sweep_seconds": 142.10133051872253
+ },
+ "rss_after_case_mib": 1917.94140625,
+ "rss_after_space_mib": 784.7734375,
+ "peak_rss_mib": 1710.109375,
+ "skeletons": [
+  {
+   "rank": 0,
+   "found": [
+    [
+     0.0,
+     0,
+     {
+      "objective": 4572.161415515366,
+      "T": 4570.1705947927985,
+      "CE_max": 1990.820722567064,
+      "Comm_sum": 1990.8207225670935
+     }
+    ]
+   ],
+   "sel": {
+    "grp:elementwise0": 1,
+    "einsum9": 16,
+    "einsum10": 1,
+    "einsum11": 13,
+    "N_8c451512c3fac5b1": 1,
+    "grp:elementwise12": 9,
+    "grp:elementwise19": 1,
+    "attention26": 18,
+    "einsum27": 2,
+    "elementwise28": 1,
+    "grp:elementwise29": 1,
+    "einsum38": 17,
+    "einsum40": 17,
+    "N_4b58f501013939c7": 1,
+    "grp:elementwise39": 1,
+    "einsum42": 1,
+    "elementwise43": 1
+   },
+   "mat": {
+    "resident_E_000057_87c2a5294a": false,
+    "resident_E_000059_a2b7ecd749": false
+   },
+   "choice": [],
+   "contracting": {
+    "einsum9": [
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ],
+     [
+      "s",
+      4,
+      "u",
+      true
+     ]
+    ],
+    "einsum10": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "einsum11": [
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ],
+     [
+      "s",
+      4,
+      "u",
+      true
+     ]
+    ],
+    "attention26": [
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ],
+     [
+      "s",
+      4,
+      "u",
+      true
+     ]
+    ],
+    "einsum27": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "einsum38": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum40": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum42": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ]
+   },
+   "grouped": {
+    "grp:elementwise0": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "N_8c451512c3fac5b1": [
+     [
+      "k_proj_weight00",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise12": [
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ],
+     [
+      "s",
+      4,
+      "u",
+      true
+     ]
+    ],
+    "grp:elementwise19": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "elementwise28": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise29": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "N_4b58f501013939c7": [
+     [
+      "gate_proj_weight0",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise39": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "elementwise43": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ]
+   },
+   "s1": 0.006220575733454844,
+   "breakdown": {
+    "compute": 0.004521686648504155,
+    "merge": 0.0,
+    "nccl": 0.0,
+    "idle": 0.0016988890849506883,
+    "wait_comm": 0.0016449920970070234,
+    "wait_devices": 5.38969879436647e-05,
+    "ce": 0.0019373743220822248,
+    "fused": 0.0005855453878963509,
+    "kernels": 15,
+    "launch": 1.2405600026249885e-05
+   },
+   "weights": [
+    [
+     "layer_input_layernorm_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_q_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_k_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_v_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_o_proj_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_post_attention_layernorm_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_mlp_gate_proj_weight",
+     [
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_up_proj_weight",
+     [
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_down_proj_weight",
+     [
+      "e"
+     ]
+    ]
+   ],
+   "fallback": 0
+  },
+  {
+   "rank": 1,
+   "found": [
+    [
+     0.0,
+     1,
+     {
+      "objective": 4572.187331858734,
+      "T": 4570.170594792879,
+      "CE_max": 2017.0,
+      "Comm_sum": 2016.737065855856
+     }
+    ]
+   ],
+   "sel": {
+    "grp:elementwise0": 1,
+    "einsum9": 26,
+    "einsum10": 1,
+    "einsum11": 18,
+    "grp:elementwise12": 15,
+    "grp:elementwise19": 1,
+    "attention26": 55,
+    "einsum27": 2,
+    "elementwise28": 1,
+    "grp:elementwise29": 1,
+    "einsum38": 17,
+    "einsum40": 17,
+    "grp:elementwise39": 1,
+    "einsum42": 1,
+    "elementwise43": 1
+   },
+   "mat": {
+    "resident_E_000057_87c2a5294a": false,
+    "resident_E_000059_a2b7ecd749": false
+   },
+   "choice": [],
+   "contracting": {
+    "einsum9": [
+     [
+      "s",
+      4,
+      "u",
+      true
+     ],
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum10": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "einsum11": [
+     [
+      "s",
+      4,
+      "u",
+      true
+     ],
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "attention26": [
+     [
+      "s",
+      4,
+      "u",
+      true
+     ],
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum27": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "einsum38": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum40": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum42": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ]
+   },
+   "grouped": {
+    "grp:elementwise0": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise12": [
+     [
+      "s",
+      4,
+      "u",
+      true
+     ],
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise19": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "elementwise28": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise29": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise39": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "elementwise43": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ]
+   },
+   "s1": 0.006428463272403073,
+   "breakdown": {
+    "compute": 0.004502754475700952,
+    "merge": 0.0,
+    "nccl": 0.0,
+    "idle": 0.0019257087967021209,
+    "wait_comm": 0.0017869149740706196,
+    "wait_devices": 0.00013879382263150015,
+    "ce": 0.0019517542044689771,
+    "fused": 0.0005855453878963509,
+    "kernels": 15,
+    "launch": 1.2405600026249885e-05
+   },
+   "weights": [
+    [
+     "layer_input_layernorm_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_q_proj_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_k_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_v_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_o_proj_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_post_attention_layernorm_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_mlp_gate_proj_weight",
+     [
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_up_proj_weight",
+     [
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_down_proj_weight",
+     [
+      "e"
+     ]
+    ]
+   ],
+   "fallback": 0
+  },
+  {
+   "rank": 2,
+   "found": [
+    [
+     0.0,
+     2,
+     {
+      "objective": 4572.300705114095,
+      "T": 4570.170594794001,
+      "CE_max": 2082.5994643428176,
+      "Comm_sum": 2130.110320093854
+     }
+    ]
+   ],
+   "sel": {
+    "grp:elementwise0": 1,
+    "einsum9": 16,
+    "einsum10": 1,
+    "einsum11": 13,
+    "N_8c451512c3fac5b1": 1,
+    "grp:elementwise12": 9,
+    "grp:elementwise19": 1,
+    "attention26": 55,
+    "einsum27": 2,
+    "elementwise28": 1,
+    "grp:elementwise29": 1,
+    "einsum38": 17,
+    "einsum40": 17,
+    "N_4b58f501013939c7": 1,
+    "grp:elementwise39": 1,
+    "einsum42": 1,
+    "elementwise43": 1
+   },
+   "mat": {
+    "resident_E_000057_87c2a5294a": false,
+    "resident_E_000059_a2b7ecd749": false
+   },
+   "choice": [],
+   "contracting": {
+    "einsum9": [
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ],
+     [
+      "s",
+      4,
+      "u",
+      true
+     ]
+    ],
+    "einsum10": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "einsum11": [
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ],
+     [
+      "s",
+      4,
+      "u",
+      true
+     ]
+    ],
+    "attention26": [
+     [
+      "s",
+      4,
+      "u",
+      true
+     ],
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum27": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "einsum38": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum40": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum42": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ]
+   },
+   "grouped": {
+    "grp:elementwise0": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "N_8c451512c3fac5b1": [
+     [
+      "k_proj_weight00",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise12": [
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ],
+     [
+      "s",
+      4,
+      "u",
+      true
+     ]
+    ],
+    "grp:elementwise19": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "elementwise28": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise29": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "N_4b58f501013939c7": [
+     [
+      "gate_proj_weight0",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise39": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "elementwise43": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ]
+   },
+   "s1": 0.0064179343593692125,
+   "breakdown": {
+    "compute": 0.004502754475700952,
+    "merge": 0.0,
+    "nccl": 0.0,
+    "idle": 0.0019151798836682605,
+    "wait_comm": 0.0018187338057029116,
+    "wait_devices": 9.644607796534775e-05,
+    "ce": 0.002035725863775946,
+    "fused": 0.0005855453878963509,
+    "kernels": 15,
+    "launch": 1.2405600026249885e-05
+   },
+   "weights": [
+    [
+     "layer_input_layernorm_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_q_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_k_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_v_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_o_proj_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_post_attention_layernorm_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_mlp_gate_proj_weight",
+     [
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_up_proj_weight",
+     [
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_down_proj_weight",
+     [
+      "e"
+     ]
+    ]
+   ],
+   "fallback": 0
+  },
+  {
+   "rank": 3,
+   "found": [
+    [
+     0.0,
+     3,
+     {
+      "objective": 4572.326621456274,
+      "T": 4570.1705947928895,
+      "CE_max": 2156.0266633841775,
+      "Comm_sum": 2156.0266633841775
+     }
+    ]
+   ],
+   "sel": {
+    "grp:elementwise0": 1,
+    "einsum9": 26,
+    "einsum10": 1,
+    "einsum11": 18,
+    "N_8c451512c3fac5b1": 1,
+    "grp:elementwise12": 15,
+    "grp:elementwise19": 1,
+    "attention26": 18,
+    "einsum27": 2,
+    "elementwise28": 1,
+    "grp:elementwise29": 1,
+    "einsum38": 17,
+    "einsum40": 17,
+    "N_4b58f501013939c7": 1,
+    "grp:elementwise39": 1,
+    "einsum42": 1,
+    "elementwise43": 1
+   },
+   "mat": {
+    "resident_E_000057_87c2a5294a": false,
+    "resident_E_000059_a2b7ecd749": false
+   },
+   "choice": [],
+   "contracting": {
+    "einsum9": [
+     [
+      "s",
+      4,
+      "u",
+      true
+     ],
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum10": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "einsum11": [
+     [
+      "s",
+      4,
+      "u",
+      true
+     ],
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "attention26": [
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ],
+     [
+      "s",
+      4,
+      "u",
+      true
+     ]
+    ],
+    "einsum27": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "einsum38": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum40": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum42": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ]
+   },
+   "grouped": {
+    "grp:elementwise0": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "N_8c451512c3fac5b1": [
+     [
+      "k_proj_weight00",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise12": [
+     [
+      "s",
+      4,
+      "u",
+      true
+     ],
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise19": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "elementwise28": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise29": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "N_4b58f501013939c7": [
+     [
+      "gate_proj_weight0",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise39": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "elementwise43": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ]
+   },
+   "s1": 0.006516075613853866,
+   "breakdown": {
+    "compute": 0.004521686648504155,
+    "merge": 0.0,
+    "nccl": 0.0,
+    "idle": 0.0019943889653497105,
+    "wait_comm": 0.0019404919774060453,
+    "wait_devices": 5.389698794366427e-05,
+    "ce": 0.002120130887487015,
+    "fused": 0.0005855453878963509,
+    "kernels": 15,
+    "launch": 1.2405600026249885e-05
+   },
+   "weights": [
+    [
+     "layer_input_layernorm_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_q_proj_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_k_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_v_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_o_proj_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_post_attention_layernorm_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_mlp_gate_proj_weight",
+     [
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_up_proj_weight",
+     [
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_down_proj_weight",
+     [
+      "e"
+     ]
+    ]
+   ],
+   "fallback": 0
+  },
+  {
+   "rank": 4,
+   "found": [
+    [
+     0.0,
+     4,
+     {
+      "objective": 4572.45798421011,
+      "T": 4570.1705947928895,
+      "CE_max": 2257.846104144103,
+      "Comm_sum": 2287.389417220612
+     }
+    ]
+   ],
+   "sel": {
+    "grp:elementwise0": 1,
+    "einsum9": 26,
+    "einsum10": 1,
+    "einsum11": 18,
+    "N_8c451512c3fac5b1": 1,
+    "grp:elementwise12": 15,
+    "grp:elementwise19": 1,
+    "attention26": 55,
+    "einsum27": 3,
+    "elementwise28": 2,
+    "grp:elementwise29": 2,
+    "einsum38": 17,
+    "einsum40": 17,
+    "N_4b58f501013939c7": 1,
+    "grp:elementwise39": 1,
+    "einsum42": 1,
+    "elementwise43": 1
+   },
+   "mat": {
+    "resident_E_000057_87c2a5294a": false,
+    "resident_E_000059_a2b7ecd749": false
+   },
+   "choice": [],
+   "contracting": {
+    "einsum9": [
+     [
+      "s",
+      4,
+      "u",
+      true
+     ],
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum10": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "einsum11": [
+     [
+      "s",
+      4,
+      "u",
+      true
+     ],
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "attention26": [
+     [
+      "s",
+      4,
+      "u",
+      true
+     ],
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum27": [
+     [
+      "s",
+      8,
+      "u",
+      true
+     ]
+    ],
+    "einsum38": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum40": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum42": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ]
+   },
+   "grouped": {
+    "grp:elementwise0": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "N_8c451512c3fac5b1": [
+     [
+      "k_proj_weight00",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise12": [
+     [
+      "s",
+      4,
+      "u",
+      true
+     ],
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise19": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "elementwise28": [
+     [
+      "s",
+      8,
+      "u",
+      true
+     ]
+    ],
+    "grp:elementwise29": [
+     [
+      "s",
+      8,
+      "u",
+      true
+     ]
+    ],
+    "N_4b58f501013939c7": [
+     [
+      "gate_proj_weight0",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise39": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "elementwise43": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ]
+   },
+   "s1": 0.006750332084854279,
+   "breakdown": {
+    "compute": 0.004502754475700952,
+    "merge": 0.0,
+    "nccl": 0.0,
+    "idle": 0.0022475776091533273,
+    "wait_comm": 0.002120373720029953,
+    "wait_devices": 0.00012720388912337366,
+    "ce": 0.0021151474399186505,
+    "fused": 0.0005855453878963509,
+    "kernels": 15,
+    "launch": 1.2405600026249885e-05
+   },
+   "weights": [
+    [
+     "layer_input_layernorm_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_q_proj_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_k_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_v_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_o_proj_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_post_attention_layernorm_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_mlp_gate_proj_weight",
+     [
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_up_proj_weight",
+     [
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_down_proj_weight",
+     [
+      "e"
+     ]
+    ]
+   ],
+   "fallback": 0
+  },
+  {
+   "rank": 5,
+   "found": [
+    [
+     0.25,
+     0,
+     {
+      "objective": 5051.452893696513,
+      "T": 4603.8830152795945,
+      "CE_max": 1783.146925963816,
+      "Comm_sum": 1783.1469259646587
+     }
+    ]
+   ],
+   "sel": {
+    "grp:elementwise0": 1,
+    "einsum9": 16,
+    "einsum10": 13,
+    "einsum11": 13,
+    "grp:elementwise12": 9,
+    "grp:elementwise19": 7,
+    "attention26": 18,
+    "einsum27": 2,
+    "elementwise28": 1,
+    "grp:elementwise29": 1,
+    "einsum38": 1,
+    "einsum40": 1,
+    "grp:elementwise39": 1,
+    "einsum42": 1,
+    "elementwise43": 1
+   },
+   "mat": {
+    "resident_E_000057_87c2a5294a": false,
+    "resident_E_000059_a2b7ecd749": false
+   },
+   "choice": [],
+   "contracting": {
+    "einsum9": [
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ],
+     [
+      "s",
+      4,
+      "u",
+      true
+     ]
+    ],
+    "einsum10": [
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ],
+     [
+      "s",
+      4,
+      "u",
+      true
+     ]
+    ],
+    "einsum11": [
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ],
+     [
+      "s",
+      4,
+      "u",
+      true
+     ]
+    ],
+    "attention26": [
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ],
+     [
+      "s",
+      4,
+      "u",
+      true
+     ]
+    ],
+    "einsum27": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "einsum38": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "einsum40": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "einsum42": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ]
+   },
+   "grouped": {
+    "grp:elementwise0": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise12": [
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ],
+     [
+      "s",
+      4,
+      "u",
+      true
+     ]
+    ],
+    "grp:elementwise19": [
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ],
+     [
+      "s",
+      4,
+      "u",
+      true
+     ]
+    ],
+    "elementwise28": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise29": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise39": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "elementwise43": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ]
+   },
+   "s1": 0.006187032037853595,
+   "breakdown": {
+    "compute": 0.004555399068991059,
+    "merge": 0.0,
+    "nccl": 0.0,
+    "idle": 0.0016316329688625354,
+    "wait_comm": 0.001619365381954363,
+    "wait_devices": 1.2267586908170335e-05,
+    "ce": 0.0017121892103681867,
+    "fused": 0.0005855453878963509,
+    "kernels": 15,
+    "launch": 1.2405600026249885e-05
+   },
+   "weights": [
+    [
+     "layer_input_layernorm_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_q_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_k_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_v_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_o_proj_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_post_attention_layernorm_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_mlp_gate_proj_weight",
+     [
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_up_proj_weight",
+     [
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_down_proj_weight",
+     [
+      "e"
+     ]
+    ]
+   ],
+   "fallback": 0
+  },
+  {
+   "rank": 6,
+   "found": [
+    [
+     0.25,
+     1,
+     {
+      "objective": 5057.515028287133,
+      "T": 4571.921383503865,
+      "CE_max": 1934.636034993091,
+      "Comm_sum": 1934.6360349945064
+     }
+    ]
+   ],
+   "sel": {
+    "grp:elementwise0": 1,
+    "einsum9": 16,
+    "einsum10": 13,
+    "einsum11": 13,
+    "N_8c451512c3fac5b1": 1,
+    "grp:elementwise12": 9,
+    "grp:elementwise19": 7,
+    "attention26": 18,
+    "einsum27": 2,
+    "elementwise28": 1,
+    "grp:elementwise29": 1,
+    "einsum38": 17,
+    "einsum40": 17,
+    "N_4b58f501013939c7": 1,
+    "grp:elementwise39": 1,
+    "einsum42": 1,
+    "elementwise43": 1
+   },
+   "mat": {
+    "resident_E_000057_87c2a5294a": false,
+    "resident_E_000059_a2b7ecd749": false
+   },
+   "choice": [],
+   "contracting": {
+    "einsum9": [
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ],
+     [
+      "s",
+      4,
+      "u",
+      true
+     ]
+    ],
+    "einsum10": [
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ],
+     [
+      "s",
+      4,
+      "u",
+      true
+     ]
+    ],
+    "einsum11": [
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ],
+     [
+      "s",
+      4,
+      "u",
+      true
+     ]
+    ],
+    "attention26": [
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ],
+     [
+      "s",
+      4,
+      "u",
+      true
+     ]
+    ],
+    "einsum27": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "einsum38": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum40": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum42": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ]
+   },
+   "grouped": {
+    "grp:elementwise0": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "N_8c451512c3fac5b1": [
+     [
+      "k_proj_weight00",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise12": [
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ],
+     [
+      "s",
+      4,
+      "u",
+      true
+     ]
+    ],
+    "grp:elementwise19": [
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ],
+     [
+      "s",
+      4,
+      "u",
+      true
+     ]
+    ],
+    "elementwise28": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise29": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "N_4b58f501013939c7": [
+     [
+      "gate_proj_weight0",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise39": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "elementwise43": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ]
+   },
+   "s1": 0.006186926356568612,
+   "breakdown": {
+    "compute": 0.0045234374372161565,
+    "merge": 0.0,
+    "nccl": 0.0,
+    "idle": 0.0016634889193524556,
+    "wait_comm": 0.001626616852396021,
+    "wait_devices": 3.687206695643331e-05,
+    "ce": 0.0018636783193987558,
+    "fused": 0.0005855453878963509,
+    "kernels": 15,
+    "launch": 1.2405600026249885e-05
+   },
+   "weights": [
+    [
+     "layer_input_layernorm_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_q_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_k_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_v_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_o_proj_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_post_attention_layernorm_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_mlp_gate_proj_weight",
+     [
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_up_proj_weight",
+     [
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_down_proj_weight",
+     [
+      "e"
+     ]
+    ]
+   ],
+   "fallback": 0
+  },
+  {
+   "rank": 7,
+   "found": [
+    [
+     0.25,
+     2,
+     {
+      "objective": 5060.028545367186,
+      "T": 4603.883015261621,
+      "CE_max": 1817.3128689464884,
+      "Comm_sum": 1817.312868943195
+     }
+    ]
+   ],
+   "sel": {
+    "grp:elementwise0": 1,
+    "einsum9": 26,
+    "einsum10": 18,
+    "einsum11": 18,
+    "N_8c451512c3fac5b1": 1,
+    "grp:elementwise12": 15,
+    "grp:elementwise19": 9,
+    "attention26": 55,
+    "einsum27": 2,
+    "elementwise28": 1,
+    "grp:elementwise29": 1,
+    "einsum38": 1,
+    "einsum40": 1,
+    "N_4b58f501013939c7": 1,
+    "grp:elementwise39": 1,
+    "einsum42": 1,
+    "elementwise43": 1
+   },
+   "mat": {
+    "resident_E_000057_87c2a5294a": false,
+    "resident_E_000059_a2b7ecd749": false
+   },
+   "choice": [],
+   "contracting": {
+    "einsum9": [
+     [
+      "s",
+      4,
+      "u",
+      true
+     ],
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum10": [
+     [
+      "s",
+      4,
+      "u",
+      true
+     ],
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum11": [
+     [
+      "s",
+      4,
+      "u",
+      true
+     ],
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "attention26": [
+     [
+      "s",
+      4,
+      "u",
+      true
+     ],
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum27": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "einsum38": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "einsum40": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "einsum42": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ]
+   },
+   "grouped": {
+    "grp:elementwise0": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "N_8c451512c3fac5b1": [
+     [
+      "k_proj_weight00",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise12": [
+     [
+      "s",
+      4,
+      "u",
+      true
+     ],
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise19": [
+     [
+      "s",
+      4,
+      "u",
+      true
+     ],
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "elementwise28": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise29": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "N_4b58f501013939c7": [
+     [
+      "gate_proj_weight0",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise39": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "elementwise43": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ]
+   },
+   "s1": 0.006395035695803416,
+   "breakdown": {
+    "compute": 0.004536466896187857,
+    "merge": 0.0,
+    "nccl": 0.0,
+    "idle": 0.0018585687996155592,
+    "wait_comm": 0.0018448803550157884,
+    "wait_devices": 1.3688444599769742e-05,
+    "ce": 0.0017229430415291065,
+    "fused": 0.0005855453878963509,
+    "kernels": 15,
+    "launch": 1.2405600026249885e-05
+   },
+   "weights": [
+    [
+     "layer_input_layernorm_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_q_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_k_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_v_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_o_proj_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_post_attention_layernorm_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_mlp_gate_proj_weight",
+     [
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_up_proj_weight",
+     [
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_down_proj_weight",
+     [
+      "e"
+     ]
+    ]
+   ],
+   "fallback": 0
+  },
+  {
+   "rank": 8,
+   "found": [
+    [
+     0.25,
+     3,
+     {
+      "seconds": 5.651214122772217,
+      "status": 2,
+      "objective": 5063.8044615655135,
+      "bound": 5063.8044615655135,
+      "gap": 0.0,
+      "T": 4602.132226567879,
+      "CE_max": 1839.3316135363914,
+      "Comm_sum": 1839.3316135365246
+     }
+    ]
+   ],
+   "sel": {
+    "grp:elementwise0": 1,
+    "einsum9": 16,
+    "einsum10": 1,
+    "einsum11": 13,
+    "grp:elementwise12": 9,
+    "grp:elementwise19": 1,
+    "attention26": 18,
+    "einsum27": 2,
+    "elementwise28": 1,
+    "grp:elementwise29": 1,
+    "einsum38": 1,
+    "einsum40": 1,
+    "grp:elementwise39": 1,
+    "einsum42": 1,
+    "elementwise43": 1
+   },
+   "mat": {
+    "resident_E_000057_87c2a5294a": false,
+    "resident_E_000059_a2b7ecd749": false
+   },
+   "choice": [],
+   "contracting": {
+    "einsum9": [
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ],
+     [
+      "s",
+      4,
+      "u",
+      true
+     ]
+    ],
+    "einsum10": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "einsum11": [
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ],
+     [
+      "s",
+      4,
+      "u",
+      true
+     ]
+    ],
+    "attention26": [
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ],
+     [
+      "s",
+      4,
+      "u",
+      true
+     ]
+    ],
+    "einsum27": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "einsum38": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "einsum40": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "einsum42": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ]
+   },
+   "grouped": {
+    "grp:elementwise0": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise12": [
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ],
+     [
+      "s",
+      4,
+      "u",
+      true
+     ]
+    ],
+    "grp:elementwise19": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "elementwise28": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise29": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise39": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "elementwise43": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ]
+   },
+   "s1": 0.006220681414739825,
+   "breakdown": {
+    "compute": 0.004553648280279058,
+    "merge": 0.0,
+    "nccl": 0.0,
+    "idle": 0.0016670331344607672,
+    "wait_comm": 0.0016609269153393788,
+    "wait_devices": 6.106219121388215e-06,
+    "ce": 0.0017858852130516556,
+    "fused": 0.0005855453878963509,
+    "kernels": 15,
+    "launch": 1.2405600026249885e-05
+   },
+   "weights": [
+    [
+     "layer_input_layernorm_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_q_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_k_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_v_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_o_proj_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_post_attention_layernorm_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_mlp_gate_proj_weight",
+     [
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_up_proj_weight",
+     [
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_down_proj_weight",
+     [
+      "e"
+     ]
+    ]
+   ],
+   "fallback": 0
+  },
+  {
+   "rank": 9,
+   "found": [
+    [
+     0.25,
+     4,
+     {
+      "seconds": 10.096215724945068,
+      "status": 2,
+      "objective": 5064.8448796585035,
+      "bound": 5064.8448796585035,
+      "gap": 0.0,
+      "T": 4602.87821507933,
+      "CE_max": 1840.5046397576639,
+      "Comm_sum": 1840.5046397576637
+     }
+    ]
+   ],
+   "sel": {
+    "grp:elementwise0": 1,
+    "einsum9": 16,
+    "einsum10": 13,
+    "einsum11": 1,
+    "grp:elementwise12": 9,
+    "grp:elementwise19": 7,
+    "attention26": 18,
+    "einsum27": 2,
+    "elementwise28": 1,
+    "grp:elementwise29": 1,
+    "einsum38": 1,
+    "einsum40": 1,
+    "grp:elementwise39": 1,
+    "einsum42": 1,
+    "elementwise43": 1
+   },
+   "mat": {
+    "resident_E_000057_87c2a5294a": false,
+    "resident_E_000059_a2b7ecd749": false
+   },
+   "choice": [],
+   "contracting": {
+    "einsum9": [
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ],
+     [
+      "s",
+      4,
+      "u",
+      true
+     ]
+    ],
+    "einsum10": [
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ],
+     [
+      "s",
+      4,
+      "u",
+      true
+     ]
+    ],
+    "einsum11": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "attention26": [
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ],
+     [
+      "s",
+      4,
+      "u",
+      true
+     ]
+    ],
+    "einsum27": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "einsum38": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "einsum40": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "einsum42": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ]
+   },
+   "grouped": {
+    "grp:elementwise0": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise12": [
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ],
+     [
+      "s",
+      4,
+      "u",
+      true
+     ]
+    ],
+    "grp:elementwise19": [
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ],
+     [
+      "s",
+      4,
+      "u",
+      true
+     ]
+    ],
+    "elementwise28": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise29": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise39": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "elementwise43": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ]
+   },
+   "s1": 0.006166863277150161,
+   "breakdown": {
+    "compute": 0.004554394268790597,
+    "merge": 0.0,
+    "nccl": 0.0,
+    "idle": 0.001612469008359564,
+    "wait_comm": 0.0015945264477889816,
+    "wait_devices": 1.7942560570580798e-05,
+    "ce": 0.0017875144668478243,
+    "fused": 0.0005855453878963509,
+    "kernels": 15,
+    "launch": 1.2405600026249885e-05
+   },
+   "weights": [
+    [
+     "layer_input_layernorm_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_q_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_k_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_v_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_o_proj_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_post_attention_layernorm_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_mlp_gate_proj_weight",
+     [
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_up_proj_weight",
+     [
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_down_proj_weight",
+     [
+      "e"
+     ]
+    ]
+   ],
+   "fallback": 0
+  },
+  {
+   "rank": 10,
+   "found": [
+    [
+     0.6,
+     0,
+     {
+      "objective": 5610.684987609065,
+      "T": 4728.839836721294,
+      "CE_max": 1467.005016424167,
+      "Comm_sum": 1642.1410332703904
+     }
+    ],
+    [
+     2.0,
+     0,
+     {
+      "objective": 7664.49201060393,
+      "T": 4728.839836721502,
+      "CE_max": 1467.0050164245788,
+      "Comm_sum": 1642.141033270415
+     }
+    ]
+   ],
+   "sel": {
+    "grp:elementwise0": 1,
+    "einsum9": 16,
+    "einsum10": 13,
+    "einsum11": 13,
+    "N_8c451512c3fac5b1": 1,
+    "grp:elementwise12": 9,
+    "grp:elementwise19": 7,
+    "attention26": 18,
+    "einsum27": 2,
+    "elementwise28": 1,
+    "grp:elementwise29": 1,
+    "einsum38": 17,
+    "einsum40": 17,
+    "grp:elementwise39": 8,
+    "einsum42": 15,
+    "elementwise43": 1
+   },
+   "mat": {
+    "resident_E_000057_87c2a5294a": false,
+    "resident_E_000059_a2b7ecd749": false
+   },
+   "choice": [],
+   "contracting": {
+    "einsum9": [
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ],
+     [
+      "s",
+      4,
+      "u",
+      true
+     ]
+    ],
+    "einsum10": [
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ],
+     [
+      "s",
+      4,
+      "u",
+      true
+     ]
+    ],
+    "einsum11": [
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ],
+     [
+      "s",
+      4,
+      "u",
+      true
+     ]
+    ],
+    "attention26": [
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ],
+     [
+      "s",
+      4,
+      "u",
+      true
+     ]
+    ],
+    "einsum27": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "einsum38": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum40": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum42": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ]
+   },
+   "grouped": {
+    "grp:elementwise0": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "N_8c451512c3fac5b1": [
+     [
+      "k_proj_weight00",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise12": [
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ],
+     [
+      "s",
+      4,
+      "u",
+      true
+     ]
+    ],
+    "grp:elementwise19": [
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ],
+     [
+      "s",
+      4,
+      "u",
+      true
+     ]
+    ],
+    "elementwise28": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise29": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise39": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "elementwise43": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ]
+   },
+   "s1": 0.0060224148297739095,
+   "breakdown": {
+    "compute": 0.004505219873587005,
+    "merge": 5.9454450357526374e-05,
+    "nccl": 0.0,
+    "idle": 0.0014577405058293783,
+    "wait_comm": 0.001420868438872943,
+    "wait_devices": 3.687206695643375e-05,
+    "ce": 0.0014922914164235222,
+    "fused": 0.0005855453878963509,
+    "kernels": 16,
+    "launch": 1.3232640027999877e-05
+   },
+   "weights": [
+    [
+     "layer_input_layernorm_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_q_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_k_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_v_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_o_proj_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_post_attention_layernorm_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_mlp_gate_proj_weight",
+     [
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_up_proj_weight",
+     [
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_down_proj_weight",
+     [
+      "e"
+     ]
+    ]
+   ],
+   "fallback": 0
+  },
+  {
+   "rank": 11,
+   "found": [
+    [
+     0.6,
+     1,
+     {
+      "objective": 5631.2187193454065,
+      "T": 4728.839836721407,
+      "CE_max": 1501.1709594129027,
+      "Comm_sum": 1676.3069762586158
+     }
+    ]
+   ],
+   "sel": {
+    "grp:elementwise0": 1,
+    "einsum9": 26,
+    "einsum10": 18,
+    "einsum11": 18,
+    "grp:elementwise12": 15,
+    "grp:elementwise19": 9,
+    "attention26": 55,
+    "einsum27": 2,
+    "elementwise28": 1,
+    "grp:elementwise29": 1,
+    "einsum38": 17,
+    "einsum40": 17,
+    "grp:elementwise39": 8,
+    "einsum42": 15,
+    "elementwise43": 1
+   },
+   "mat": {
+    "resident_E_000057_87c2a5294a": false,
+    "resident_E_000059_a2b7ecd749": false
+   },
+   "choice": [],
+   "contracting": {
+    "einsum9": [
+     [
+      "s",
+      4,
+      "u",
+      true
+     ],
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum10": [
+     [
+      "s",
+      4,
+      "u",
+      true
+     ],
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum11": [
+     [
+      "s",
+      4,
+      "u",
+      true
+     ],
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "attention26": [
+     [
+      "s",
+      4,
+      "u",
+      true
+     ],
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum27": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "einsum38": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum40": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum42": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ]
+   },
+   "grouped": {
+    "grp:elementwise0": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise12": [
+     [
+      "s",
+      4,
+      "u",
+      true
+     ],
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise19": [
+     [
+      "s",
+      4,
+      "u",
+      true
+     ],
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "elementwise28": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise29": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise39": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "elementwise43": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ]
+   },
+   "s1": 0.006230418487723732,
+   "breakdown": {
+    "compute": 0.004486287700783803,
+    "merge": 5.9454450357526374e-05,
+    "nccl": 0.0,
+    "idle": 0.001684676336582403,
+    "wait_comm": 0.0015947061558568398,
+    "wait_devices": 8.997018072556123e-05,
+    "ce": 0.0015030452475844418,
+    "fused": 0.0005855453878963509,
+    "kernels": 16,
+    "launch": 1.3232640027999877e-05
+   },
+   "weights": [
+    [
+     "layer_input_layernorm_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_q_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_k_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_v_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_o_proj_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_post_attention_layernorm_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_mlp_gate_proj_weight",
+     [
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_up_proj_weight",
+     [
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_down_proj_weight",
+     [
+      "e"
+     ]
+    ]
+   ],
+   "fallback": 0
+  },
+  {
+   "rank": 12,
+   "found": [
+    [
+     0.6,
+     2,
+     {
+      "objective": 5642.7011961280605,
+      "T": 4727.089048004218,
+      "CE_max": 1523.1897040049964,
+      "Comm_sum": 1698.3257208445473
+     }
+    ]
+   ],
+   "sel": {
+    "grp:elementwise0": 1,
+    "einsum9": 16,
+    "einsum10": 1,
+    "einsum11": 13,
+    "N_8c451512c3fac5b1": 1,
+    "grp:elementwise12": 9,
+    "grp:elementwise19": 1,
+    "attention26": 18,
+    "einsum27": 2,
+    "elementwise28": 1,
+    "grp:elementwise29": 1,
+    "einsum38": 17,
+    "einsum40": 17,
+    "N_4b58f501013939c7": 1,
+    "grp:elementwise39": 8,
+    "einsum42": 15,
+    "elementwise43": 1
+   },
+   "mat": {
+    "resident_E_000057_87c2a5294a": false,
+    "resident_E_000059_a2b7ecd749": false
+   },
+   "choice": [],
+   "contracting": {
+    "einsum9": [
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ],
+     [
+      "s",
+      4,
+      "u",
+      true
+     ]
+    ],
+    "einsum10": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "einsum11": [
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ],
+     [
+      "s",
+      4,
+      "u",
+      true
+     ]
+    ],
+    "attention26": [
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ],
+     [
+      "s",
+      4,
+      "u",
+      true
+     ]
+    ],
+    "einsum27": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "einsum38": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum40": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum42": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ]
+   },
+   "grouped": {
+    "grp:elementwise0": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "N_8c451512c3fac5b1": [
+     [
+      "k_proj_weight00",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise12": [
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ],
+     [
+      "s",
+      4,
+      "u",
+      true
+     ]
+    ],
+    "grp:elementwise19": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "elementwise28": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise29": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "N_4b58f501013939c7": [
+     [
+      "gate_proj_weight0",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise39": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "elementwise43": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ]
+   },
+   "s1": 0.006056064206660141,
+   "breakdown": {
+    "compute": 0.004503469084875004,
+    "merge": 5.9454450357526374e-05,
+    "nccl": 0.0,
+    "idle": 0.001493140671427611,
+    "wait_comm": 0.0014392436834839446,
+    "wait_devices": 5.389698794366557e-05,
+    "ce": 0.001565987419106991,
+    "fused": 0.0005855453878963509,
+    "kernels": 16,
+    "launch": 1.3232640027999877e-05
+   },
+   "weights": [
+    [
+     "layer_input_layernorm_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_q_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_k_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_v_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_o_proj_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_post_attention_layernorm_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_mlp_gate_proj_weight",
+     [
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_up_proj_weight",
+     [
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_down_proj_weight",
+     [
+      "e"
+     ]
+    ]
+   ],
+   "fallback": 0
+  },
+  {
+   "rank": 13,
+   "found": [
+    [
+     0.6,
+     3,
+     {
+      "objective": 5644.152173392028,
+      "T": 4727.835036520754,
+      "CE_max": 1524.3627302069488,
+      "Comm_sum": 1699.4987471039417
+     }
+    ]
+   ],
+   "sel": {
+    "grp:elementwise0": 1,
+    "einsum9": 16,
+    "einsum10": 13,
+    "einsum11": 1,
+    "N_8c451512c3fac5b1": 1,
+    "grp:elementwise12": 9,
+    "grp:elementwise19": 7,
+    "attention26": 18,
+    "einsum27": 2,
+    "elementwise28": 1,
+    "grp:elementwise29": 1,
+    "einsum38": 17,
+    "einsum40": 17,
+    "N_4b58f501013939c7": 1,
+    "grp:elementwise39": 8,
+    "einsum42": 15,
+    "elementwise43": 1
+   },
+   "mat": {
+    "resident_E_000057_87c2a5294a": false,
+    "resident_E_000059_a2b7ecd749": false
+   },
+   "choice": [],
+   "contracting": {
+    "einsum9": [
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ],
+     [
+      "s",
+      4,
+      "u",
+      true
+     ]
+    ],
+    "einsum10": [
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ],
+     [
+      "s",
+      4,
+      "u",
+      true
+     ]
+    ],
+    "einsum11": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "attention26": [
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ],
+     [
+      "s",
+      4,
+      "u",
+      true
+     ]
+    ],
+    "einsum27": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "einsum38": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum40": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum42": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ]
+   },
+   "grouped": {
+    "grp:elementwise0": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "N_8c451512c3fac5b1": [
+     [
+      "k_proj_weight00",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise12": [
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ],
+     [
+      "s",
+      4,
+      "u",
+      true
+     ]
+    ],
+    "grp:elementwise19": [
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ],
+     [
+      "s",
+      4,
+      "u",
+      true
+     ]
+    ],
+    "elementwise28": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise29": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "N_4b58f501013939c7": [
+     [
+      "gate_proj_weight0",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise39": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "elementwise43": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ]
+   },
+   "s1": 0.006002246069070476,
+   "breakdown": {
+    "compute": 0.004504215073386543,
+    "merge": 5.9454450357526374e-05,
+    "nccl": 0.0,
+    "idle": 0.0014385765453264069,
+    "wait_comm": 0.0013903545310451507,
+    "wait_devices": 4.8222014281255107e-05,
+    "ce": 0.0015676166729031596,
+    "fused": 0.0005855453878963509,
+    "kernels": 16,
+    "launch": 1.3232640027999877e-05
+   },
+   "weights": [
+    [
+     "layer_input_layernorm_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_q_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_k_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_v_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_o_proj_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_post_attention_layernorm_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_mlp_gate_proj_weight",
+     [
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_up_proj_weight",
+     [
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_down_proj_weight",
+     [
+      "e"
+     ]
+    ]
+   ],
+   "fallback": 0
+  },
+  {
+   "rank": 14,
+   "found": [
+    [
+     0.6,
+     4,
+     {
+      "objective": 5658.27691843705,
+      "T": 4727.089047996675,
+      "CE_max": 1549.1060472937243,
+      "Comm_sum": 1724.2420641404315
+     }
+    ]
+   ],
+   "sel": {
+    "grp:elementwise0": 1,
+    "einsum9": 26,
+    "einsum10": 1,
+    "einsum11": 18,
+    "N_8c451512c3fac5b1": 1,
+    "grp:elementwise12": 15,
+    "grp:elementwise19": 1,
+    "attention26": 55,
+    "einsum27": 2,
+    "elementwise28": 1,
+    "grp:elementwise29": 1,
+    "einsum38": 17,
+    "einsum40": 17,
+    "N_4b58f501013939c7": 1,
+    "grp:elementwise39": 8,
+    "einsum42": 15,
+    "elementwise43": 1
+   },
+   "mat": {
+    "resident_E_000057_87c2a5294a": false,
+    "resident_E_000059_a2b7ecd749": false
+   },
+   "choice": [],
+   "contracting": {
+    "einsum9": [
+     [
+      "s",
+      4,
+      "u",
+      true
+     ],
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum10": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "einsum11": [
+     [
+      "s",
+      4,
+      "u",
+      true
+     ],
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "attention26": [
+     [
+      "s",
+      4,
+      "u",
+      true
+     ],
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum27": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "einsum38": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum40": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum42": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ]
+   },
+   "grouped": {
+    "grp:elementwise0": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "N_8c451512c3fac5b1": [
+     [
+      "k_proj_weight00",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise12": [
+     [
+      "s",
+      4,
+      "u",
+      true
+     ],
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise19": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "elementwise28": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise29": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "N_4b58f501013939c7": [
+     [
+      "gate_proj_weight0",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise39": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "elementwise43": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ]
+   },
+   "s1": 0.00626395174560837,
+   "breakdown": {
+    "compute": 0.004484536912071801,
+    "merge": 5.9454450357526374e-05,
+    "nccl": 0.0,
+    "idle": 0.0017199603831790436,
+    "wait_comm": 0.0015811665605475415,
+    "wait_devices": 0.00013879382263150015,
+    "ce": 0.0015803673014937434,
+    "fused": 0.0005855453878963509,
+    "kernels": 16,
+    "launch": 1.3232640027999877e-05
+   },
+   "weights": [
+    [
+     "layer_input_layernorm_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_q_proj_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_k_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_v_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_o_proj_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_post_attention_layernorm_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_mlp_gate_proj_weight",
+     [
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_up_proj_weight",
+     [
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_down_proj_weight",
+     [
+      "e"
+     ]
+    ]
+   ],
+   "fallback": 0
+  },
+  {
+   "rank": 15,
+   "found": [
+    [
+     1.0,
+     0,
+     {
+      "objective": 6197.486994178565,
+      "T": 4728.83983672125,
+      "CE_max": 1467.0050164240436,
+      "Comm_sum": 1642.1410332703904
+     }
+    ]
+   ],
+   "sel": {
+    "grp:elementwise0": 1,
+    "einsum9": 16,
+    "einsum10": 13,
+    "einsum11": 13,
+    "grp:elementwise12": 9,
+    "grp:elementwise19": 7,
+    "attention26": 18,
+    "einsum27": 2,
+    "elementwise28": 1,
+    "grp:elementwise29": 1,
+    "einsum38": 17,
+    "einsum40": 17,
+    "grp:elementwise39": 8,
+    "einsum42": 15,
+    "elementwise43": 1
+   },
+   "mat": {
+    "resident_E_000057_87c2a5294a": false,
+    "resident_E_000059_a2b7ecd749": false
+   },
+   "choice": [],
+   "contracting": {
+    "einsum9": [
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ],
+     [
+      "s",
+      4,
+      "u",
+      true
+     ]
+    ],
+    "einsum10": [
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ],
+     [
+      "s",
+      4,
+      "u",
+      true
+     ]
+    ],
+    "einsum11": [
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ],
+     [
+      "s",
+      4,
+      "u",
+      true
+     ]
+    ],
+    "attention26": [
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ],
+     [
+      "s",
+      4,
+      "u",
+      true
+     ]
+    ],
+    "einsum27": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "einsum38": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum40": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum42": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ]
+   },
+   "grouped": {
+    "grp:elementwise0": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise12": [
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ],
+     [
+      "s",
+      4,
+      "u",
+      true
+     ]
+    ],
+    "grp:elementwise19": [
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ],
+     [
+      "s",
+      4,
+      "u",
+      true
+     ]
+    ],
+    "elementwise28": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise29": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise39": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "elementwise43": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ]
+   },
+   "s1": 0.0060224148297739095,
+   "breakdown": {
+    "compute": 0.004505219873587005,
+    "merge": 5.9454450357526374e-05,
+    "nccl": 0.0,
+    "idle": 0.0014577405058293783,
+    "wait_comm": 0.001420868438872943,
+    "wait_devices": 3.687206695643375e-05,
+    "ce": 0.0014922914164235222,
+    "fused": 0.0005855453878963509,
+    "kernels": 16,
+    "launch": 1.3232640027999877e-05
+   },
+   "weights": [
+    [
+     "layer_input_layernorm_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_q_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_k_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_v_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_o_proj_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_post_attention_layernorm_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_mlp_gate_proj_weight",
+     [
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_up_proj_weight",
+     [
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_down_proj_weight",
+     [
+      "e"
+     ]
+    ]
+   ],
+   "fallback": 0
+  },
+  {
+   "rank": 16,
+   "found": [
+    [
+     1.0,
+     1,
+     {
+      "objective": 6231.687103108712,
+      "T": 4728.839836720662,
+      "CE_max": 1501.1709594117924,
+      "Comm_sum": 1676.3069762575637
+     }
+    ]
+   ],
+   "sel": {
+    "grp:elementwise0": 1,
+    "einsum9": 26,
+    "einsum10": 18,
+    "einsum11": 18,
+    "N_8c451512c3fac5b1": 1,
+    "grp:elementwise12": 15,
+    "grp:elementwise19": 9,
+    "attention26": 55,
+    "einsum27": 2,
+    "elementwise28": 1,
+    "grp:elementwise29": 1,
+    "einsum38": 17,
+    "einsum40": 17,
+    "N_4b58f501013939c7": 1,
+    "grp:elementwise39": 8,
+    "einsum42": 15,
+    "elementwise43": 1
+   },
+   "mat": {
+    "resident_E_000057_87c2a5294a": false,
+    "resident_E_000059_a2b7ecd749": false
+   },
+   "choice": [],
+   "contracting": {
+    "einsum9": [
+     [
+      "s",
+      4,
+      "u",
+      true
+     ],
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum10": [
+     [
+      "s",
+      4,
+      "u",
+      true
+     ],
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum11": [
+     [
+      "s",
+      4,
+      "u",
+      true
+     ],
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "attention26": [
+     [
+      "s",
+      4,
+      "u",
+      true
+     ],
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum27": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "einsum38": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum40": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum42": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ]
+   },
+   "grouped": {
+    "grp:elementwise0": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "N_8c451512c3fac5b1": [
+     [
+      "k_proj_weight00",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise12": [
+     [
+      "s",
+      4,
+      "u",
+      true
+     ],
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise19": [
+     [
+      "s",
+      4,
+      "u",
+      true
+     ],
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "elementwise28": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise29": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "N_4b58f501013939c7": [
+     [
+      "gate_proj_weight0",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise39": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "elementwise43": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ]
+   },
+   "s1": 0.006230418487723732,
+   "breakdown": {
+    "compute": 0.004486287700783803,
+    "merge": 5.9454450357526374e-05,
+    "nccl": 0.0,
+    "idle": 0.001684676336582403,
+    "wait_comm": 0.0015947061558568398,
+    "wait_devices": 8.997018072556123e-05,
+    "ce": 0.0015030452475844418,
+    "fused": 0.0005855453878963509,
+    "kernels": 16,
+    "launch": 1.3232640027999877e-05
+   },
+   "weights": [
+    [
+     "layer_input_layernorm_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_q_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_k_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_v_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_o_proj_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_post_attention_layernorm_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_mlp_gate_proj_weight",
+     [
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_up_proj_weight",
+     [
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_down_proj_weight",
+     [
+      "e"
+     ]
+    ]
+   ],
+   "fallback": 0
+  },
+  {
+   "rank": 17,
+   "found": [
+    [
+     1.0,
+     2,
+     {
+      "seconds": 6.915407180786133,
+      "status": 2,
+      "objective": 6243.954969713814,
+      "bound": 6243.954969713814,
+      "gap": 0.0,
+      "T": 4782.234901948005,
+      "CE_max": 1460.0555285638377,
+      "Comm_sum": 1664.5392019704702
+     }
+    ]
+   ],
+   "sel": {
+    "grp:elementwise0": 1,
+    "einsum9": 15,
+    "einsum10": 12,
+    "einsum11": 12,
+    "grp:elementwise12": 8,
+    "grp:elementwise19": 6,
+    "attention26": 44,
+    "einsum27": 2,
+    "elementwise28": 1,
+    "grp:elementwise29": 1,
+    "einsum38": 17,
+    "einsum40": 17,
+    "grp:elementwise39": 8,
+    "einsum42": 15,
+    "elementwise43": 1
+   },
+   "mat": {
+    "resident_E_000057_87c2a5294a": false,
+    "resident_E_000059_a2b7ecd749": false
+   },
+   "choice": [],
+   "contracting": {
+    "einsum9": [
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ],
+     [
+      "s",
+      4,
+      "u",
+      false
+     ]
+    ],
+    "einsum10": [
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ],
+     [
+      "s",
+      4,
+      "u",
+      false
+     ]
+    ],
+    "einsum11": [
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ],
+     [
+      "s",
+      4,
+      "u",
+      false
+     ]
+    ],
+    "attention26": [
+     [
+      "k_proj_weight00",
+      4,
+      "u",
+      false
+     ],
+     [
+      "s",
+      2,
+      "u",
+      true
+     ]
+    ],
+    "einsum27": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "einsum38": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum40": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum42": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ]
+   },
+   "grouped": {
+    "grp:elementwise0": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise12": [
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ],
+     [
+      "s",
+      4,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise19": [
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ],
+     [
+      "s",
+      4,
+      "u",
+      false
+     ]
+    ],
+    "elementwise28": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise29": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise39": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "elementwise43": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ]
+   },
+   "s1": 0.006233770503743273,
+   "breakdown": {
+    "compute": 0.00452208465650483,
+    "merge": 5.9454450357526374e-05,
+    "nccl": 0.0,
+    "idle": 0.0016522313968809176,
+    "wait_comm": 0.001515167196379576,
+    "wait_devices": 0.0001370642005013396,
+    "ce": 0.0014936366388970594,
+    "fused": 0.0005855453878963509,
+    "kernels": 15,
+    "launch": 1.2405600026249885e-05
+   },
+   "weights": [
+    [
+     "layer_input_layernorm_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_q_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_k_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_v_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_o_proj_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_post_attention_layernorm_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_mlp_gate_proj_weight",
+     [
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_up_proj_weight",
+     [
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_down_proj_weight",
+     [
+      "e"
+     ]
+    ]
+   ],
+   "fallback": 0
+  },
+  {
+   "rank": 18,
+   "found": [
+    [
+     1.0,
+     3,
+     {
+      "seconds": 10.761734962463379,
+      "status": 2,
+      "objective": 6251.97707772686,
+      "bound": 6251.97707772686,
+      "gap": 0.0,
+      "T": 4727.089048009442,
+      "CE_max": 1523.189703996576,
+      "Comm_sum": 1698.3257208422565
+     }
+    ]
+   ],
+   "sel": {
+    "grp:elementwise0": 1,
+    "einsum9": 16,
+    "einsum10": 1,
+    "einsum11": 13,
+    "grp:elementwise12": 9,
+    "grp:elementwise19": 1,
+    "attention26": 18,
+    "einsum27": 2,
+    "elementwise28": 1,
+    "grp:elementwise29": 1,
+    "einsum38": 17,
+    "einsum40": 17,
+    "grp:elementwise39": 8,
+    "einsum42": 15,
+    "elementwise43": 1
+   },
+   "mat": {
+    "resident_E_000057_87c2a5294a": false,
+    "resident_E_000059_a2b7ecd749": false
+   },
+   "choice": [],
+   "contracting": {
+    "einsum9": [
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ],
+     [
+      "s",
+      4,
+      "u",
+      true
+     ]
+    ],
+    "einsum10": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "einsum11": [
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ],
+     [
+      "s",
+      4,
+      "u",
+      true
+     ]
+    ],
+    "attention26": [
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ],
+     [
+      "s",
+      4,
+      "u",
+      true
+     ]
+    ],
+    "einsum27": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "einsum38": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum40": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum42": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ]
+   },
+   "grouped": {
+    "grp:elementwise0": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise12": [
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ],
+     [
+      "s",
+      4,
+      "u",
+      true
+     ]
+    ],
+    "grp:elementwise19": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "elementwise28": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise29": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise39": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "elementwise43": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ]
+   },
+   "s1": 0.006056064206660141,
+   "breakdown": {
+    "compute": 0.004503469084875004,
+    "merge": 5.9454450357526374e-05,
+    "nccl": 0.0,
+    "idle": 0.001493140671427611,
+    "wait_comm": 0.0014392436834839446,
+    "wait_devices": 5.389698794366557e-05,
+    "ce": 0.001565987419106991,
+    "fused": 0.0005855453878963509,
+    "kernels": 16,
+    "launch": 1.3232640027999877e-05
+   },
+   "weights": [
+    [
+     "layer_input_layernorm_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_q_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_k_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_v_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_o_proj_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_post_attention_layernorm_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_mlp_gate_proj_weight",
+     [
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_up_proj_weight",
+     [
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_down_proj_weight",
+     [
+      "e"
+     ]
+    ]
+   ],
+   "fallback": 0
+  },
+  {
+   "rank": 19,
+   "found": [
+    [
+     1.0,
+     4,
+     {
+      "seconds": 7.019747018814087,
+      "status": 2,
+      "objective": 6252.282862153021,
+      "bound": 6252.282862153021,
+      "gap": 0.0,
+      "T": 4833.912158025538,
+      "CE_max": 1416.749470983094,
+      "Comm_sum": 1621.2331443895923
+     }
+    ]
+   ],
+   "sel": {
+    "grp:elementwise0": 1,
+    "einsum9": 25,
+    "einsum10": 17,
+    "einsum11": 17,
+    "grp:elementwise12": 14,
+    "grp:elementwise19": 8,
+    "attention26": 29,
+    "einsum27": 2,
+    "elementwise28": 1,
+    "grp:elementwise29": 1,
+    "einsum38": 17,
+    "einsum40": 17,
+    "grp:elementwise39": 8,
+    "einsum42": 15,
+    "elementwise43": 1
+   },
+   "mat": {
+    "resident_E_000057_87c2a5294a": false,
+    "resident_E_000059_a2b7ecd749": false
+   },
+   "choice": [],
+   "contracting": {
+    "einsum9": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum10": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum11": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "attention26": [
+     [
+      "s",
+      2,
+      "u",
+      true
+     ],
+     [
+      "k_proj_weight00",
+      4,
+      "u",
+      false
+     ]
+    ],
+    "einsum27": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "einsum38": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum40": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum42": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ]
+   },
+   "grouped": {
+    "grp:elementwise0": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise12": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise19": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "elementwise28": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise29": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise39": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "elementwise43": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ]
+   },
+   "s1": 0.006137554731220927,
+   "breakdown": {
+    "compute": 0.00452208465650483,
+    "merge": 5.9454450357526374e-05,
+    "nccl": 0.0,
+    "idle": 0.001556015624358571,
+    "wait_comm": 0.0015151955394525358,
+    "wait_devices": 4.0820084906033165e-05,
+    "ce": 0.0014161646383279542,
+    "fused": 0.0005855453878963509,
+    "kernels": 15,
+    "launch": 1.2405600026249885e-05
+   },
+   "weights": [
+    [
+     "layer_input_layernorm_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_q_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_k_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_v_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_o_proj_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_post_attention_layernorm_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_mlp_gate_proj_weight",
+     [
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_up_proj_weight",
+     [
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_down_proj_weight",
+     [
+      "e"
+     ]
+    ]
+   ],
+   "fallback": 0
+  },
+  {
+   "rank": 20,
+   "found": [
+    [
+     2.0,
+     1,
+     {
+      "objective": 7669.032333131965,
+      "T": 4833.912158025499,
+      "CE_max": 1416.7494709810385,
+      "Comm_sum": 1621.2331443895928
+     }
+    ]
+   ],
+   "sel": {
+    "grp:elementwise0": 1,
+    "einsum9": 25,
+    "einsum10": 17,
+    "einsum11": 17,
+    "N_8c451512c3fac5b1": 1,
+    "grp:elementwise12": 14,
+    "grp:elementwise19": 8,
+    "attention26": 29,
+    "einsum27": 2,
+    "elementwise28": 1,
+    "grp:elementwise29": 1,
+    "einsum38": 17,
+    "einsum40": 17,
+    "grp:elementwise39": 8,
+    "einsum42": 15,
+    "elementwise43": 1
+   },
+   "mat": {
+    "resident_E_000057_87c2a5294a": false,
+    "resident_E_000059_a2b7ecd749": false
+   },
+   "choice": [],
+   "contracting": {
+    "einsum9": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum10": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum11": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "attention26": [
+     [
+      "s",
+      2,
+      "u",
+      true
+     ],
+     [
+      "k_proj_weight00",
+      4,
+      "u",
+      false
+     ]
+    ],
+    "einsum27": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "einsum38": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum40": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum42": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ]
+   },
+   "grouped": {
+    "grp:elementwise0": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "N_8c451512c3fac5b1": [
+     [
+      "k_proj_weight00",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise12": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise19": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "elementwise28": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise29": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise39": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "elementwise43": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ]
+   },
+   "s1": 0.006137554731220927,
+   "breakdown": {
+    "compute": 0.00452208465650483,
+    "merge": 5.9454450357526374e-05,
+    "nccl": 0.0,
+    "idle": 0.001556015624358571,
+    "wait_comm": 0.0015151955394525358,
+    "wait_devices": 4.0820084906033165e-05,
+    "ce": 0.0014161646383279542,
+    "fused": 0.0005855453878963509,
+    "kernels": 15,
+    "launch": 1.2405600026249885e-05
+   },
+   "weights": [
+    [
+     "layer_input_layernorm_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_q_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_k_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_v_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_o_proj_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_post_attention_layernorm_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_mlp_gate_proj_weight",
+     [
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_up_proj_weight",
+     [
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_down_proj_weight",
+     [
+      "e"
+     ]
+    ]
+   ],
+   "fallback": 0
+  },
+  {
+   "rank": 21,
+   "found": [
+    [
+     2.0,
+     2,
+     {
+      "objective": 7694.300461095619,
+      "T": 4921.407278647436,
+      "CE_max": 1385.5722957378407,
+      "Comm_sum": 1748.5909725006138
+     }
+    ]
+   ],
+   "sel": {
+    "grp:elementwise0": 1,
+    "einsum9": 16,
+    "einsum10": 13,
+    "einsum11": 13,
+    "grp:elementwise12": 9,
+    "grp:elementwise19": 7,
+    "attention26": 18,
+    "einsum27": 2,
+    "elementwise28": 1,
+    "grp:elementwise29": 1,
+    "einsum38": 7,
+    "einsum40": 7,
+    "N_4b58f501013939c7": 1,
+    "grp:elementwise39": 4,
+    "einsum42": 5,
+    "elementwise43": 1
+   },
+   "mat": {
+    "resident_E_000057_87c2a5294a": false,
+    "resident_E_000059_a2b7ecd749": false
+   },
+   "choice": [],
+   "contracting": {
+    "einsum9": [
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ],
+     [
+      "s",
+      4,
+      "u",
+      true
+     ]
+    ],
+    "einsum10": [
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ],
+     [
+      "s",
+      4,
+      "u",
+      true
+     ]
+    ],
+    "einsum11": [
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ],
+     [
+      "s",
+      4,
+      "u",
+      true
+     ]
+    ],
+    "attention26": [
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ],
+     [
+      "s",
+      4,
+      "u",
+      true
+     ]
+    ],
+    "einsum27": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "einsum38": [
+     [
+      "s",
+      2,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      4,
+      "u",
+      false
+     ]
+    ],
+    "einsum40": [
+     [
+      "s",
+      2,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      4,
+      "u",
+      false
+     ]
+    ],
+    "einsum42": [
+     [
+      "s",
+      2,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      4,
+      "u",
+      false
+     ]
+    ]
+   },
+   "grouped": {
+    "grp:elementwise0": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise12": [
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ],
+     [
+      "s",
+      4,
+      "u",
+      true
+     ]
+    ],
+    "grp:elementwise19": [
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ],
+     [
+      "s",
+      4,
+      "u",
+      true
+     ]
+    ],
+    "elementwise28": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise29": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "N_4b58f501013939c7": [
+     [
+      "gate_proj_weight0",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise39": [
+     [
+      "s",
+      2,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      4,
+      "u",
+      false
+     ]
+    ],
+    "elementwise43": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ]
+   },
+   "s1": 0.006154873495252785,
+   "breakdown": {
+    "compute": 0.0044682201059143166,
+    "merge": 0.0,
+    "nccl": 0.0003630186767578124,
+    "idle": 0.0013236347125806557,
+    "wait_comm": 0.001299030232532391,
+    "wait_devices": 2.4604480048263412e-05,
+    "ce": 0.0013855722957395735,
+    "fused": 0.0005855453878963509,
+    "kernels": 16,
+    "launch": 1.3232640027999877e-05
+   },
+   "weights": [
+    [
+     "layer_input_layernorm_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_q_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_k_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_v_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_o_proj_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_post_attention_layernorm_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_mlp_gate_proj_weight",
+     [
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_up_proj_weight",
+     [
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_down_proj_weight",
+     [
+      "gate_proj_weight0"
+     ]
+    ]
+   ],
+   "fallback": 0
+  },
+  {
+   "rank": 22,
+   "found": [
+    [
+     2.0,
+     3,
+     {
+      "objective": 7698.840783638333,
+      "T": 5026.479599958894,
+      "CE_max": 1335.3167502979113,
+      "Comm_sum": 1727.6830836163474
+     }
+    ]
+   ],
+   "sel": {
+    "grp:elementwise0": 1,
+    "einsum9": 25,
+    "einsum10": 17,
+    "einsum11": 17,
+    "grp:elementwise12": 14,
+    "grp:elementwise19": 8,
+    "attention26": 29,
+    "einsum27": 2,
+    "elementwise28": 1,
+    "grp:elementwise29": 1,
+    "einsum38": 7,
+    "einsum40": 7,
+    "grp:elementwise39": 4,
+    "einsum42": 5,
+    "elementwise43": 1
+   },
+   "mat": {
+    "resident_E_000057_87c2a5294a": false,
+    "resident_E_000059_a2b7ecd749": false
+   },
+   "choice": [],
+   "contracting": {
+    "einsum9": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum10": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum11": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "attention26": [
+     [
+      "s",
+      2,
+      "u",
+      true
+     ],
+     [
+      "k_proj_weight00",
+      4,
+      "u",
+      false
+     ]
+    ],
+    "einsum27": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "einsum38": [
+     [
+      "s",
+      2,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      4,
+      "u",
+      false
+     ]
+    ],
+    "einsum40": [
+     [
+      "s",
+      2,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      4,
+      "u",
+      false
+     ]
+    ],
+    "einsum42": [
+     [
+      "s",
+      2,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      4,
+      "u",
+      false
+     ]
+    ]
+   },
+   "grouped": {
+    "grp:elementwise0": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise12": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise19": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "elementwise28": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise29": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise39": [
+     [
+      "s",
+      2,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      4,
+      "u",
+      false
+     ]
+    ],
+    "elementwise43": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ]
+   },
+   "s1": 0.006260314544201772,
+   "breakdown": {
+    "compute": 0.004526769438533029,
+    "merge": 0.0,
+    "nccl": 0.0003630186767578124,
+    "idle": 0.0013705264289109297,
+    "wait_comm": 0.0012664414306800967,
+    "wait_devices": 0.00010408499823083128,
+    "ce": 0.001074299750741767,
+    "fused": 0.0005855453878963509,
+    "kernels": 16,
+    "launch": 1.3232640027999877e-05
+   },
+   "weights": [
+    [
+     "layer_input_layernorm_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_q_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_k_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_v_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_o_proj_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_post_attention_layernorm_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_mlp_gate_proj_weight",
+     [
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_up_proj_weight",
+     [
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_down_proj_weight",
+     [
+      "gate_proj_weight0"
+     ]
+    ]
+   ],
+   "fallback": 0
+  },
+  {
+   "rank": 23,
+   "found": [
+    [
+     2.0,
+     4,
+     {
+      "objective": 7702.00897194703,
+      "T": 4859.955109310784,
+      "CE_max": 1420.2292486853576,
+      "Comm_sum": 1595.3652655310602
+     }
+    ]
+   ],
+   "sel": {
+    "grp:elementwise0": 1,
+    "einsum9": 25,
+    "einsum10": 17,
+    "einsum11": 17,
+    "grp:elementwise12": 14,
+    "grp:elementwise19": 8,
+    "attention26": 3,
+    "einsum27": 2,
+    "elementwise28": 1,
+    "grp:elementwise29": 1,
+    "einsum38": 17,
+    "einsum40": 17,
+    "grp:elementwise39": 8,
+    "einsum42": 15,
+    "elementwise43": 1
+   },
+   "mat": {
+    "resident_E_000057_87c2a5294a": false,
+    "resident_E_000059_a2b7ecd749": false
+   },
+   "choice": [],
+   "contracting": {
+    "einsum9": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum10": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum11": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "attention26": [
+     [
+      "k_proj_weight00",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "einsum27": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "einsum38": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum40": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum42": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ]
+   },
+   "grouped": {
+    "grp:elementwise0": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise12": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise19": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "elementwise28": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise29": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "grp:elementwise39": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "elementwise43": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ]
+   },
+   "s1": 0.006000698480823516,
+   "breakdown": {
+    "compute": 0.00445233237282674,
+    "merge": 5.9454450357526374e-05,
+    "nccl": 0.0,
+    "idle": 0.0014889116576392502,
+    "wait_comm": 0.0014889116576392483,
+    "wait_devices": 0.0,
+    "ce": 0.0013369509316046731,
+    "fused": 0.0005855453878963509,
+    "kernels": 15,
+    "launch": 1.2405600026249885e-05
+   },
+   "weights": [
+    [
+     "layer_input_layernorm_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_q_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_k_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_v_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_o_proj_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_post_attention_layernorm_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_mlp_gate_proj_weight",
+     [
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_up_proj_weight",
+     [
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_down_proj_weight",
+     [
+      "e"
+     ]
+    ]
+   ],
+   "fallback": 0
+  }
+ ],
+ "baselines": {
+  "default": {
+   "objective": 5980.572264389144,
+   "comp": 4464.098900108481,
+   "comm": 1516.473364280664,
+   "gap": 0.0,
+   "seconds": 0.12267851829528809,
+   "build_seconds": 0.8453371524810791,
+   "sel": {
+    "grp:elementwise0": 1,
+    "einsum9": 25,
+    "einsum10": 17,
+    "einsum11": 17,
+    "grp:elementwise12": 14,
+    "grp:elementwise19": 8,
+    "attention26": 3,
+    "einsum27": 2,
+    "elementwise28": 1,
+    "grp:elementwise29": 1,
+    "einsum38": 17,
+    "einsum40": 17,
+    "grp:elementwise39": 8,
+    "einsum42": 15,
+    "elementwise43": 1
+   },
+   "choice": [],
+   "s1": 0.006000698480823516,
+   "breakdown": {
+    "compute": 0.00445233237282674,
+    "merge": 5.9454450357526374e-05,
+    "nccl": 0.0,
+    "idle": 0.0014889116576392502,
+    "wait_comm": 0.0014889116576392483,
+    "wait_devices": 0.0,
+    "ce": 0.0013369509316046731,
+    "fused": 0.0005855453878963509,
+    "kernels": 15,
+    "launch": 1.2405600026249885e-05
+   },
+   "weights": [
+    [
+     "layer_input_layernorm_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_q_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_k_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_v_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_o_proj_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_post_attention_layernorm_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_mlp_gate_proj_weight",
+     [
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_up_proj_weight",
+     [
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_down_proj_weight",
+     [
+      "e"
+     ]
+    ]
+   ],
+   "fallback": 0,
+   "contracting": {
+    "einsum9": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum10": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum11": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "attention26": [
+     [
+      "k_proj_weight00",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "einsum27": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "einsum38": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum40": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum42": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ]
+   }
+  },
+  "free": {
+   "objective": 5980.572264389144,
+   "comp": 4464.098900108481,
+   "comm": 1516.473364280664,
+   "gap": 0.0,
+   "seconds": 0.2346506118774414,
+   "build_seconds": 0.9094653129577637,
+   "sel": {
+    "grp:elementwise0": 1,
+    "einsum9": 25,
+    "einsum10": 17,
+    "einsum11": 17,
+    "grp:elementwise12": 14,
+    "grp:elementwise19": 8,
+    "attention26": 3,
+    "einsum27": 2,
+    "elementwise28": 1,
+    "grp:elementwise29": 1,
+    "einsum38": 17,
+    "einsum40": 17,
+    "grp:elementwise39": 8,
+    "einsum42": 15,
+    "elementwise43": 1
+   },
+   "choice": [],
+   "s1": 0.006000698480823516,
+   "breakdown": {
+    "compute": 0.00445233237282674,
+    "merge": 5.9454450357526374e-05,
+    "nccl": 0.0,
+    "idle": 0.0014889116576392502,
+    "wait_comm": 0.0014889116576392483,
+    "wait_devices": 0.0,
+    "ce": 0.0013369509316046731,
+    "fused": 0.0005855453878963509,
+    "kernels": 15,
+    "launch": 1.2405600026249885e-05
+   },
+   "weights": [
+    [
+     "layer_input_layernorm_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_self_attn_q_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_k_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_v_proj_weight",
+     [
+      "k_proj_weight00"
+     ]
+    ],
+    [
+     "layer_self_attn_o_proj_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_post_attention_layernorm_weight",
+     [
+      "e"
+     ]
+    ],
+    [
+     "layer_mlp_gate_proj_weight",
+     [
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_up_proj_weight",
+     [
+      "gate_proj_weight0"
+     ]
+    ],
+    [
+     "layer_mlp_down_proj_weight",
+     [
+      "e"
+     ]
+    ]
+   ],
+   "fallback": 0,
+   "contracting": {
+    "einsum9": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum10": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum11": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "k_proj_weight00",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "attention26": [
+     [
+      "k_proj_weight00",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "einsum27": [
+     [
+      "s",
+      8,
+      "u",
+      false
+     ]
+    ],
+    "einsum38": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum40": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ],
+    "einsum42": [
+     [
+      "s",
+      4,
+      "u",
+      false
+     ],
+     [
+      "gate_proj_weight0",
+      2,
+      "u",
+      false
+     ]
+    ]
+   }
+  }
+ },
+ "pipeline_seconds": 5.584570407867432,
+ "fallback": 0,
+ "us": 1000000.0
+}

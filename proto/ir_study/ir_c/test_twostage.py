@@ -200,8 +200,9 @@ def test_stage1_bounds_s1(cs, cg, flat):
     skeletons, _, _ = solve_pareto_skeletons(sp, lambdas=(0.0, 1.0), k_per_lambda=2, time_limit_per_solve=20.0,
                                              log=lambda *_: None)
     assert skeletons
+    view = MacroView(sp, prune=True)                # solve_pareto_skeletons' view: its option indices
     for sk in skeletons:
-        milp = SpatialMILP(MacroView(sp))
+        milp = SpatialMILP(view)
         milp.fix(sk.sel, sk.mat, sk.z)
         obj, bound, status = milp.bound(60.0)
         params = tuple((w, sp.placements[w][k]) for w, k in sk.z.items())
@@ -209,11 +210,12 @@ def test_stage1_bounds_s1(cs, cg, flat):
         assert (obj if status == 2 else bound) <= s1 * (1 + 1e-9), (sk.sel, obj, bound, s1)
 
 
-def test_static_spmd_objective_is_additive(flat):
+@pytest.mark.parametrize("prune", [False, True])
+def test_static_spmd_objective_is_additive(flat, prune):
     """the static SPMD baseline's objective (default and free G') equals the additive sum recomputed from the
     SpatialSpace: per MacroOp its option's largest per-device compute, per needed transfer its pair's largest busy
-    (engine, device), at the smaller of CE / NCCL"""
-    view = MacroView(flat)
+    (engine, device), at the smaller of CE / NCCL; the same optimum with and without Stage 1's dominance pruning"""
+    view = MacroView(flat, prune=prune)
     base = static_spmd(view, log=lambda *_: None)
     for name, rec in base.items():
         comp, comm = additive_value(view, rec["sel"], rec["mat"], rec["z"])

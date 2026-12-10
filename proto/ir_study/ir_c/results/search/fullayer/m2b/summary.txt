@@ -1,0 +1,111 @@
+
+### C4 2x4: 24 MacroOps, options 1249, pairs 83676; SpatialSpace 50.0 s; MILP build 18.6 s; 5 solves: max 30.0 s, sum 150.1 s, at the 30 s limit 5; gaps max 0.0520; peak RSS 2740 MiB (after the case 1918); skeletons 21; pipeline 21.8 s; Blocks.fallback 0
+
+per contracting MacroOp, the distinct spatial digit tuples over the skeletons (count of skeletons):
+  N_58339041333edf12: 3 distinct: s2az/k_proj_weight004b (1); k_proj_weight002a/e2b/s2b (1); s2a/k_proj_weight004b (1)
+  N_e2190bef6584e2a0: 2 distinct: gate_proj_weight02a/gate_proj_weight02b/e2b (1); s2a/gate_proj_weight04b (1)
+  attention26: 8 distinct: k_proj_weight002a/s4bz (6); s2az/s4b (4); k_proj_weight002a/k_proj_weight002b/s2bz (3); k_proj_weight002a/k_proj_weight004b (3); s2az/s2b/q_proj_weight0012b (2); s2az/s2b/k_proj_weight002b (1); s2az/k_proj_weight004b (1); s2b/s_k2b (1)
+  einsum10: 5 distinct: s2a/s4b (9); s2a/s2b/k_proj_weight002b (4); k_proj_weight002a/s4bz (3); k_proj_weight002a/s4b (2); k_proj_weight002a/k_proj_weight002b/s2bz (1)
+  einsum11: 5 distinct: k_proj_weight002a/s4b (4); s2a/s4b (4); s2a/s2b/k_proj_weight002b (4); s2az/s4b (4); k_proj_weight002a/s4bz (3)
+  einsum27: 3 distinct: s2a/s4b (19); s2a/k_proj_weight004b (1); e2a/e2b/s2bz (1)
+  einsum38: 5 distinct: s2a/s2b/gate_proj_weight02b (9); s2a/s4b (4); s2a/gate_proj_weight04b (3); s2a/gate_proj_weight02b/s2b (2); s2az/e4b (1)
+  einsum40: 5 distinct: s2a/s2b/gate_proj_weight02b (9); s2a/s4b (4); s2a/gate_proj_weight04b (3); s2az/gate_proj_weight02b/s2b (2); gate_proj_weight02a/s4b (1)
+  einsum42: 4 distinct: s2a/s4b (9); s2a/gate_proj_weight04b (7); s2a/s2b/gate_proj_weight02b (4); e2a/e2b/gate_proj_weight02b (1)
+  einsum9: 6 distinct: k_proj_weight002a/s4b (5); s2a/s2b/k_proj_weight002b (5); q_proj_weight0012a/q_proj_weight0012b/s2b (4); k_proj_weight002a/s4bz (3); s2a/s2b/q_proj_weight0012b (1); k_proj_weight002a/q_proj_weight0012b/k_proj_weight002b (1)
+
+skeletons by pipeline S1 (ms): #8 5.936, #18 5.968, #10 6.020, #14 6.073, #12 6.093, #4 6.146, #7 6.152, #3 6.180, #5 6.185, #11 6.231, #6 6.275, #2 6.358, #1 6.400, #0 6.414, #13 6.776, #9 6.987, #19 7.364, #15 7.670, #20 9.564, #16 10.036, #17 13.304
+
+| program | S1 ms | compute | merge | nccl | ce | wait_comm | wait_devices | launches |
+|---|---|---|---|---|---|---|---|---|
+| static SPMD, default G' (additive 5956.6 us) | 5.936 | 4.457 | 0.000 | 0.363 | 1.112 | 1.116 | 0.000 | 16 |
+| static SPMD, free G' (additive 5956.6 us) | 5.936 | 4.457 | 0.000 | 0.363 | 1.112 | 1.116 | 0.000 | 16 |
+| M0b strict expert best: ulysses|sp  | 4.992 | 4.502 | 0.000 | 0.000 | 1.748 | 0.490 | 0.000 | 14 |
+| best skeleton #8 | 5.936 | 4.457 | 0.000 | 0.363 | 1.112 | 1.116 | 0.000 | 16 |
+static SPMD default G' contracting choices: einsum9 s2a/s2b/k_proj_weight002b; einsum10 s2a/s2b/k_proj_weight002b; einsum11 s2a/s2b/k_proj_weight002b; attention26 k_proj_weight002a/k_proj_weight004b; einsum27 s2a/s4b; einsum38 s2a/gate_proj_weight04b; einsum40 s2a/gate_proj_weight04b; einsum42 s2a/gate_proj_weight04b; G' []
+static SPMD free G' contracting choices: einsum9 s2a/s2b/k_proj_weight002b; einsum10 s2a/s2b/k_proj_weight002b; einsum11 s2a/s2b/k_proj_weight002b; attention26 k_proj_weight002a/k_proj_weight004b; einsum27 s2a/s4b; einsum38 s2a/gate_proj_weight04b; einsum40 s2a/gate_proj_weight04b; einsum42 s2a/gate_proj_weight04b; G' []
+
+### C6 2x4: 47 MacroOps, options 2098, pairs 125968; SpatialSpace 72.4 s; MILP build 31.8 s; 15 solves: max 30.6 s, sum 452.1 s, at the 30 s limit 15; gaps max 0.9995; peak RSS 6459 MiB (after the case 441); skeletons 7; pipeline 69.9 s; Blocks.fallback 0
+
+per contracting MacroOp, the distinct spatial digit tuples over the skeletons (count of skeletons):
+  N_3155c6ccce41c32a: 2 distinct: q_a_proj_weight02a/q_a_proj_weight04b (1); s2az/q_a_proj_weight04b (1)
+  N_32bde52c5310b992: 4 distinct: s2bz/q_b_proj_weight002b (1); replicated (1); s_k2a/s_k4b (1); s_k2a/s2bz/s_k2b (1)
+  N_547caea6fda51f5b: 2 distinct: e2a/e2b/kv_a_layernorm_weight02b (4); q_b_proj_weight004b (2)
+  N_6e0d9bc3f92ae0ac: 2 distinct: kv_a_layernorm_weight02a/s2bz/kv_a_layernorm_weight02b (2); replicated (2)
+  N_9d65473e956e3366: 1 distinct: replicated (2)
+  N_b7b0b0fe5817b055: 2 distinct: replicated (4); s2a/s4b (1)
+  N_c739a83006884d29: 1 distinct: replicated (4)
+  attention53: 1 distinct: q_b_proj_weight002a/q_b_proj_weight004b (1)
+  einsum19: 5 distinct: replicated (2); q_b_proj_weight002a/q_b_proj_weight002b/q_a_proj_weight02b (2); q_b_proj_weight002a/q_b_proj_weight004b (1); q_b_proj_weight002a/q_b_proj_weight002b/s2bz (1); s2a/s4b (1)
+  einsum23: 2 distinct: e2a/e4b (1); e2a (1)
+  einsum24: 2 distinct: e2a/e4b (1); e4b (1)
+  einsum49: 3 distinct: kv_a_layernorm_weight04b (2); q_b_proj_weight002a/q_b_proj_weight002b/kv_a_layernorm_weight02b (2); q_b_proj_weight002a/q_b_proj_weight004b (1)
+  einsum54: 1 distinct: s2a/s2b/q_b_proj_weight002b (1)
+  einsum65: 3 distinct: s2a/s2b/gate_proj_weight02b (1); e4b (1); gate_proj_weight02a/e4b (1)
+  einsum67: 3 distinct: s2a/s2b/gate_proj_weight02b (1); e2a/gate_proj_weight02b/e2b (1); e4b (1)
+  einsum69: 4 distinct: e2a/e2b/gate_proj_weight02b (4); s2a/s2b/gate_proj_weight02b (1); s2az/gate_proj_weight04b (1); e2a/e2b/s2bz (1)
+  einsum9: 2 distinct: e2a (1); e4b (1)
+
+skeletons by pipeline S1 (ms): #0 19.939, #4 310.022, #3 310.910, #5 4539.214, #1 4776.993, #6 4794.148, #2 19010.422
+
+| program | S1 ms | compute | merge | nccl | ce | wait_comm | wait_devices | launches |
+|---|---|---|---|---|---|---|---|---|
+| static SPMD, default G' (additive 20334.9 us) | 20.003 | 16.967 | 0.204 | 0.000 | 3.029 | 2.472 | 0.360 | 22 |
+| static SPMD, free G' (additive 20292.2 us) | 19.939 | 16.978 | 0.204 | 0.000 | 2.965 | 2.397 | 0.360 | 21 |
+| M0b strict expert best: tpsp|sp  | 18.934 | 17.298 | 0.000 | 1.244 | 2.836 | 0.392 | 0.000 | 22 |
+| best skeleton #0 | 19.939 | 16.978 | 0.204 | 0.000 | 2.965 | 2.397 | 0.360 | 21 |
+static SPMD default G' contracting choices: einsum9 s2a/s4b; einsum23 s2a/s4b; einsum24 s2a/s4b; einsum19 q_b_proj_weight002a/q_b_proj_weight004b; einsum49 q_b_proj_weight002a/q_b_proj_weight004b; attention53 q_b_proj_weight002a/q_b_proj_weight004b; einsum54 s2a/s2b/q_b_proj_weight002b; einsum65 s2a/s2b/gate_proj_weight02b; einsum67 s2a/s2b/gate_proj_weight02b; einsum69 s2a/s2b/gate_proj_weight02b; G' []
+static SPMD free G' contracting choices: N_b7b0b0fe5817b055 s2a/s4b; einsum19 q_b_proj_weight002a/q_b_proj_weight004b; einsum49 q_b_proj_weight002a/q_b_proj_weight004b; attention53 q_b_proj_weight002a/q_b_proj_weight004b; einsum54 s2a/s2b/q_b_proj_weight002b; einsum65 s2a/s2b/gate_proj_weight02b; einsum67 s2a/s2b/gate_proj_weight02b; einsum69 s2a/s2b/gate_proj_weight02b; G' [['E_000012_7f348033bb', 'N_515f80c818bb7a5f'], ['E_000030_8815b926f2', 'N_58f8cc519a6ce433'], ['E_000032_765fc39181', 'N_f3ac7fc419b0bed7'], ['E_000095_649e329a21', 'resident_E_000095_649e329a21']]
+
+### C4 8: 24 MacroOps, options 467, pairs 12042; SpatialSpace 14.1 s; MILP build 4.1 s; 10 solves: max 30.0 s, sum 142.1 s, at the 30 s limit 1; gaps max 0.0000; peak RSS 1710 MiB (after the case 1918); skeletons 24; pipeline 5.6 s; Blocks.fallback 0
+
+per contracting MacroOp, the distinct spatial digit tuples over the skeletons (count of skeletons):
+  attention26: 5 distinct: k_proj_weight002u/s4uz (12); s4uz/k_proj_weight002u (7); s2uz/k_proj_weight004u (3); k_proj_weight004u/s2uz (1); k_proj_weight008u (1)
+  einsum10: 5 distinct: s8u (9); k_proj_weight002u/s4uz (7); s4u/k_proj_weight002u (4); s4uz/k_proj_weight002u (3); k_proj_weight002u/s4u (1)
+  einsum11: 5 distinct: k_proj_weight002u/s4uz (10); s4uz/k_proj_weight002u (7); s4u/k_proj_weight002u (4); s8u (2); k_proj_weight002u/s4u (1)
+  einsum27: 2 distinct: s8u (23); s8uz (1)
+  einsum38: 3 distinct: s4u/gate_proj_weight02u (18); s8u (4); s2u/gate_proj_weight04u (2)
+  einsum40: 3 distinct: s4u/gate_proj_weight02u (18); s8u (4); s2u/gate_proj_weight04u (2)
+  einsum42: 3 distinct: s4u/gate_proj_weight02u (12); s8u (10); s2u/gate_proj_weight04u (2)
+  einsum9: 4 distinct: k_proj_weight002u/s4uz (12); s4uz/k_proj_weight002u (7); s4u/k_proj_weight002u (4); k_proj_weight002u/s4u (1)
+
+skeletons by pipeline S1 (ms): #23 6.001, #13 6.002, #10 6.022, #15 6.022, #12 6.056, #18 6.056, #19 6.138, #20 6.138, #21 6.155, #9 6.167, #6 6.187, #5 6.187, #0 6.221, #8 6.221, #11 6.230, #16 6.230, #17 6.234, #22 6.260, #14 6.264, #7 6.395, #2 6.418, #1 6.428, #3 6.516, #4 6.750
+
+| program | S1 ms | compute | merge | nccl | ce | wait_comm | wait_devices | launches |
+|---|---|---|---|---|---|---|---|---|
+| static SPMD, default G' (additive 5980.6 us) | 6.001 | 4.452 | 0.059 | 0.000 | 1.337 | 1.489 | 0.000 | 15 |
+| static SPMD, free G' (additive 5980.6 us) | 6.001 | 4.452 | 0.059 | 0.000 | 1.337 | 1.489 | 0.000 | 15 |
+| M0b strict expert best: ulysses|sp  | 4.993 | 4.502 | 0.000 | 0.000 | 1.749 | 0.491 | 0.000 | 14 |
+| best skeleton #23 | 6.001 | 4.452 | 0.059 | 0.000 | 1.337 | 1.489 | 0.000 | 15 |
+static SPMD default G' contracting choices: einsum9 s4u/k_proj_weight002u; einsum10 s4u/k_proj_weight002u; einsum11 s4u/k_proj_weight002u; attention26 k_proj_weight008u; einsum27 s8u; einsum38 s4u/gate_proj_weight02u; einsum40 s4u/gate_proj_weight02u; einsum42 s4u/gate_proj_weight02u; G' []
+static SPMD free G' contracting choices: einsum9 s4u/k_proj_weight002u; einsum10 s4u/k_proj_weight002u; einsum11 s4u/k_proj_weight002u; attention26 k_proj_weight008u; einsum27 s8u; einsum38 s4u/gate_proj_weight02u; einsum40 s4u/gate_proj_weight02u; einsum42 s4u/gate_proj_weight02u; G' []
+
+### C6 8: 47 MacroOps, options 816, pairs 20592; SpatialSpace 15.5 s; MILP build 6.8 s; 5 solves: max 30.1 s, sum 150.2 s, at the 30 s limit 5; gaps max 0.0000; peak RSS 2214 MiB (after the case 441); skeletons 23; pipeline 10.5 s; Blocks.fallback 0
+
+per contracting MacroOp, the distinct spatial digit tuples over the skeletons (count of skeletons):
+  N_6e0d9bc3f92ae0ac: 1 distinct: q_b_proj_weight008u (1)
+  N_9b90b3ac687918d8: 1 distinct: q_b_proj_weight008u (1)
+  N_9d3dc6430a82ba86: 1 distinct: q_b_proj_weight008u (2)
+  N_b7b0b0fe5817b055: 1 distinct: s8u (12)
+  N_c739a83006884d29: 1 distinct: s4u/gate_proj_weight02u (2)
+  N_ff0c413e3c8cba84: 1 distinct: q_b_proj_weight008u (1)
+  attention53: 5 distinct: q_b_proj_weight008u (11); q_b_proj_weight002u/s4uz (5); s2uz/q_b_proj_weight004u (3); q_b_proj_weight004u/s2uz (2); replicated (1)
+  einsum19: 6 distinct: q_b_proj_weight008u (13); s2uz/q_b_proj_weight004u (4); q_b_proj_weight002u/s4uz (2); q_b_proj_weight004u/s2uz (2); replicated (1); q_b_proj_weight002u/s4u (1)
+  einsum23: 1 distinct: s8u (11)
+  einsum24: 2 distinct: s8u (7); s4u/e2u (4)
+  einsum49: 6 distinct: q_b_proj_weight008u (10); q_b_proj_weight004u/s2uz (5); s2u/q_b_proj_weight004u (3); s2uz/q_b_proj_weight004u (2); replicated (2); q_b_proj_weight004u/s2u (1)
+  einsum54: 7 distinct: e2u/s4uz (5); s8u (5); q_b_proj_weight008u (5); s4u/q_b_proj_weight002u (3); e2u/s4u (2); s4uz/e2u (2); s4u/e2u (1)
+  einsum65: 2 distinct: s4u/gate_proj_weight02u (20); s2u/gate_proj_weight04u (1)
+  einsum67: 2 distinct: s4u/gate_proj_weight02u (20); s2u/gate_proj_weight04u (1)
+  einsum69: 3 distinct: s4u/gate_proj_weight02u (12); s8u (10); s2u/gate_proj_weight04u (1)
+  einsum9: 2 distinct: s8u (6); s4u/q_a_proj_weight02u (5)
+
+skeletons by pipeline S1 (ms): #10 19.741, #12 19.780, #15 19.805, #11 19.886, #17 19.886, #16 20.009, #19 20.193, #21 20.605, #22 20.605, #7 20.616, #5 20.746, #20 20.803, #8 20.836, #6 20.867, #9 21.033, #18 22.501, #3 23.138, #2 23.190, #0 23.794, #4 24.200, #1 24.399, #13 93.711, #14 925.076
+
+| program | S1 ms | compute | merge | nccl | ce | wait_comm | wait_devices | launches |
+|---|---|---|---|---|---|---|---|---|
+| static SPMD, default G' (additive 20342.4 us) | 19.950 | 16.955 | 0.204 | 0.000 | 3.048 | 2.431 | 0.360 | 22 |
+| static SPMD, free G' (additive 20299.7 us) | 19.886 | 16.963 | 0.204 | 0.000 | 2.984 | 2.360 | 0.360 | 20 |
+| M0b strict expert best: tpsp|sp  | 18.934 | 17.298 | 0.000 | 1.244 | 2.836 | 0.392 | 0.000 | 22 |
+| best skeleton #10 | 19.741 | 16.939 | 0.102 | 0.000 | 3.161 | 2.700 | 0.000 | 19 |
+static SPMD default G' contracting choices: einsum9 s8u; einsum23 s8u; einsum24 s8u; einsum19 q_b_proj_weight008u; einsum49 q_b_proj_weight008u; attention53 q_b_proj_weight008u; einsum54 s4u/q_b_proj_weight002u; einsum65 s4u/gate_proj_weight02u; einsum67 s4u/gate_proj_weight02u; einsum69 s4u/gate_proj_weight02u; G' []
+static SPMD free G' contracting choices: N_b7b0b0fe5817b055 s8u; einsum19 q_b_proj_weight008u; einsum49 q_b_proj_weight008u; attention53 q_b_proj_weight008u; einsum54 s4u/q_b_proj_weight002u; einsum65 s4u/gate_proj_weight02u; einsum67 s4u/gate_proj_weight02u; einsum69 s4u/gate_proj_weight02u; G' [['E_000012_7f348033bb', 'N_515f80c818bb7a5f'], ['E_000030_8815b926f2', 'N_58f8cc519a6ce433'], ['E_000032_765fc39181', 'N_f3ac7fc419b0bed7'], ['E_000095_649e329a21', 'resident_E_000095_649e329a21']]

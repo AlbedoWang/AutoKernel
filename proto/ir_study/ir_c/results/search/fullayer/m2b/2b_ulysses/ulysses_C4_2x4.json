@@ -1,0 +1,1089 @@
+{
+ "case": "C4",
+ "mesh": "2x4",
+ "expert": "ulysses|sp",
+ "differ": [
+  "einsum9",
+  "einsum10",
+  "einsum11",
+  "grp:elementwise12",
+  "grp:elementwise19",
+  "einsum38",
+  "einsum40",
+  "grp:elementwise39",
+  "einsum42"
+ ],
+ "skeleton": {
+  "grp:elementwise0": [
+   [
+    [
+     "s",
+     2,
+     "a",
+     false,
+     []
+    ],
+    [
+     "s",
+     4,
+     "b",
+     false,
+     []
+    ]
+   ],
+   "consumer",
+   []
+  ],
+  "einsum9": [
+   [
+    [
+     "s",
+     2,
+     "a",
+     false,
+     []
+    ],
+    [
+     "s",
+     2,
+     "b",
+     false,
+     []
+    ],
+    [
+     "k_proj_weight00",
+     2,
+     "b",
+     false,
+     []
+    ]
+   ],
+   "consumer",
+   []
+  ],
+  "einsum10": [
+   [
+    [
+     "s",
+     2,
+     "a",
+     false,
+     []
+    ],
+    [
+     "s",
+     2,
+     "b",
+     false,
+     []
+    ],
+    [
+     "k_proj_weight00",
+     2,
+     "b",
+     false,
+     []
+    ]
+   ],
+   "consumer",
+   []
+  ],
+  "einsum11": [
+   [
+    [
+     "s",
+     2,
+     "a",
+     false,
+     []
+    ],
+    [
+     "s",
+     2,
+     "b",
+     false,
+     []
+    ],
+    [
+     "k_proj_weight00",
+     2,
+     "b",
+     false,
+     []
+    ]
+   ],
+   "consumer",
+   []
+  ],
+  "grp:elementwise12": [
+   [
+    [
+     "s",
+     2,
+     "a",
+     false,
+     []
+    ],
+    [
+     "s",
+     2,
+     "b",
+     false,
+     []
+    ],
+    [
+     "k_proj_weight00",
+     2,
+     "b",
+     false,
+     []
+    ]
+   ],
+   "consumer",
+   []
+  ],
+  "grp:elementwise19": [
+   [
+    [
+     "s",
+     2,
+     "a",
+     false,
+     []
+    ],
+    [
+     "s",
+     2,
+     "b",
+     false,
+     []
+    ],
+    [
+     "k_proj_weight00",
+     2,
+     "b",
+     false,
+     []
+    ]
+   ],
+   "consumer",
+   []
+  ],
+  "attention26": [
+   [
+    [
+     "k_proj_weight00",
+     2,
+     "a",
+     false,
+     []
+    ],
+    [
+     "k_proj_weight00",
+     4,
+     "b",
+     false,
+     []
+    ]
+   ],
+   "consumer",
+   []
+  ],
+  "einsum27": [
+   [
+    [
+     "s",
+     2,
+     "a",
+     false,
+     []
+    ],
+    [
+     "s",
+     4,
+     "b",
+     false,
+     []
+    ]
+   ],
+   "consumer",
+   []
+  ],
+  "elementwise28": [
+   [
+    [
+     "s",
+     2,
+     "a",
+     false,
+     []
+    ],
+    [
+     "s",
+     4,
+     "b",
+     false,
+     []
+    ]
+   ],
+   "consumer",
+   []
+  ],
+  "grp:elementwise29": [
+   [
+    [
+     "s",
+     2,
+     "a",
+     false,
+     []
+    ],
+    [
+     "s",
+     4,
+     "b",
+     false,
+     []
+    ]
+   ],
+   "consumer",
+   []
+  ],
+  "einsum38": [
+   [
+    [
+     "s",
+     2,
+     "a",
+     false,
+     []
+    ],
+    [
+     "gate_proj_weight0",
+     4,
+     "b",
+     false,
+     []
+    ]
+   ],
+   "consumer",
+   []
+  ],
+  "einsum40": [
+   [
+    [
+     "s",
+     2,
+     "a",
+     false,
+     []
+    ],
+    [
+     "gate_proj_weight0",
+     4,
+     "b",
+     false,
+     []
+    ]
+   ],
+   "consumer",
+   []
+  ],
+  "grp:elementwise39": [
+   [
+    [
+     "s",
+     2,
+     "a",
+     false,
+     []
+    ],
+    [
+     "gate_proj_weight0",
+     4,
+     "b",
+     false,
+     []
+    ]
+   ],
+   "consumer",
+   []
+  ],
+  "einsum42": [
+   [
+    [
+     "s",
+     2,
+     "a",
+     false,
+     []
+    ],
+    [
+     "gate_proj_weight0",
+     4,
+     "b",
+     false,
+     []
+    ]
+   ],
+   "consumer",
+   []
+  ],
+  "elementwise43": [
+   [
+    [
+     "s",
+     2,
+     "a",
+     false,
+     []
+    ],
+    [
+     "s",
+     4,
+     "b",
+     false,
+     []
+    ]
+   ],
+   "consumer",
+   []
+  ]
+ },
+ "expert_families": {
+  "grp:elementwise0": [
+   [
+    [
+     "s",
+     2,
+     "a",
+     false,
+     []
+    ],
+    [
+     "s",
+     4,
+     "b",
+     false,
+     []
+    ]
+   ],
+   "consumer",
+   []
+  ],
+  "einsum9": [
+   [
+    [
+     "s",
+     2,
+     "a",
+     false,
+     []
+    ],
+    [
+     "s",
+     4,
+     "b",
+     false,
+     []
+    ]
+   ],
+   "consumer",
+   []
+  ],
+  "einsum10": [
+   [
+    [
+     "s",
+     2,
+     "a",
+     false,
+     []
+    ],
+    [
+     "s",
+     4,
+     "b",
+     false,
+     []
+    ]
+   ],
+   "consumer",
+   []
+  ],
+  "einsum11": [
+   [
+    [
+     "s",
+     2,
+     "a",
+     false,
+     []
+    ],
+    [
+     "s",
+     4,
+     "b",
+     false,
+     []
+    ]
+   ],
+   "consumer",
+   []
+  ],
+  "grp:elementwise12": [
+   [
+    [
+     "s",
+     2,
+     "a",
+     false,
+     []
+    ],
+    [
+     "s",
+     4,
+     "b",
+     false,
+     []
+    ]
+   ],
+   "consumer",
+   []
+  ],
+  "grp:elementwise19": [
+   [
+    [
+     "s",
+     2,
+     "a",
+     false,
+     []
+    ],
+    [
+     "s",
+     4,
+     "b",
+     false,
+     []
+    ]
+   ],
+   "consumer",
+   []
+  ],
+  "attention26": [
+   [
+    [
+     "k_proj_weight00",
+     2,
+     "a",
+     false,
+     []
+    ],
+    [
+     "k_proj_weight00",
+     4,
+     "b",
+     false,
+     []
+    ]
+   ],
+   "consumer",
+   []
+  ],
+  "einsum27": [
+   [
+    [
+     "s",
+     2,
+     "a",
+     false,
+     []
+    ],
+    [
+     "s",
+     4,
+     "b",
+     false,
+     []
+    ]
+   ],
+   "consumer",
+   []
+  ],
+  "elementwise28": [
+   [
+    [
+     "s",
+     2,
+     "a",
+     false,
+     []
+    ],
+    [
+     "s",
+     4,
+     "b",
+     false,
+     []
+    ]
+   ],
+   "consumer",
+   []
+  ],
+  "grp:elementwise29": [
+   [
+    [
+     "s",
+     2,
+     "a",
+     false,
+     []
+    ],
+    [
+     "s",
+     4,
+     "b",
+     false,
+     []
+    ]
+   ],
+   "consumer",
+   []
+  ],
+  "einsum38": [
+   [
+    [
+     "s",
+     2,
+     "a",
+     false,
+     []
+    ],
+    [
+     "s",
+     4,
+     "b",
+     false,
+     []
+    ]
+   ],
+   "consumer",
+   []
+  ],
+  "einsum40": [
+   [
+    [
+     "s",
+     2,
+     "a",
+     false,
+     []
+    ],
+    [
+     "s",
+     4,
+     "b",
+     false,
+     []
+    ]
+   ],
+   "consumer",
+   []
+  ],
+  "grp:elementwise39": [
+   [
+    [
+     "s",
+     2,
+     "a",
+     false,
+     []
+    ],
+    [
+     "s",
+     4,
+     "b",
+     false,
+     []
+    ]
+   ],
+   "consumer",
+   []
+  ],
+  "einsum42": [
+   [
+    [
+     "s",
+     2,
+     "a",
+     false,
+     []
+    ],
+    [
+     "s",
+     4,
+     "b",
+     false,
+     []
+    ]
+   ],
+   "consumer",
+   []
+  ],
+  "elementwise43": [
+   [
+    [
+     "s",
+     2,
+     "a",
+     false,
+     []
+    ],
+    [
+     "s",
+     4,
+     "b",
+     false,
+     []
+    ]
+   ],
+   "consumer",
+   []
+  ]
+ },
+ "rows": [
+  {
+   "program": "skeleton",
+   "s1": 0.005935821744731895,
+   "breakdown": {
+    "compute": 0.004457017154854939,
+    "merge": 0.0,
+    "nccl": 0.0003630186767578124,
+    "idle": 0.001115785913119143,
+    "wait_comm": 0.0011157859131191421,
+    "wait_devices": 0.0,
+    "ce": 0.0011123490665694478,
+    "fused": 0.0005855453878963509,
+    "kernels": 16,
+    "launch": 1.3232640027999877e-05
+   }
+  },
+  {
+   "program": "ulysses|sp",
+   "s1": 0.004991791656801044,
+   "breakdown": {
+    "compute": 0.004501681576279303,
+    "merge": 0.0,
+    "nccl": 0.0,
+    "idle": 0.0004901100805217405,
+    "wait_comm": 0.0004901100805217408,
+    "wait_devices": 0.0,
+    "ce": 0.001748371164556193,
+    "fused": 0.0005855453878963509,
+    "kernels": 14,
+    "launch": 1.1578560024499893e-05
+   }
+  },
+  {
+   "program": "skeleton with einsum9 from ulysses|sp",
+   "s1": 0.0058141604958223195,
+   "breakdown": {
+    "compute": 0.0044596699549381,
+    "merge": 0.0,
+    "nccl": 0.0003630186767578124,
+    "idle": 0.0009914718641264066,
+    "wait_comm": 0.0009914718641264061,
+    "wait_devices": 0.0,
+    "ce": 0.0012362411853512525,
+    "fused": 0.0005855453878963509,
+    "kernels": 16,
+    "launch": 1.3232640027999877e-05
+   }
+  },
+  {
+   "program": "ulysses|sp with einsum9 from the skeleton",
+   "s1": 0.005174311889363552,
+   "breakdown": {
+    "compute": 0.0044990287761961425,
+    "merge": 0.0,
+    "nccl": 0.0,
+    "idle": 0.0006752831131674091,
+    "wait_comm": 0.0006752831131674091,
+    "wait_devices": 0.0,
+    "ce": 0.001824052077587294,
+    "fused": 0.0005855453878963509,
+    "kernels": 14,
+    "launch": 1.1578560024499893e-05
+   }
+  },
+  {
+   "program": "skeleton with einsum10 from ulysses|sp",
+   "s1": 0.0059073070016677645,
+   "breakdown": {
+    "compute": 0.004456012354654477,
+    "merge": 0.0,
+    "nccl": 0.0003630186767578124,
+    "idle": 0.0010882759702554746,
+    "wait_comm": 0.0010882759702554735,
+    "wait_devices": 0.0,
+    "ce": 0.0011630663221490214,
+    "fused": 0.0005855453878963509,
+    "kernels": 16,
+    "launch": 1.3232640027999877e-05
+   }
+  },
+  {
+   "program": "ulysses|sp with einsum10 from the skeleton",
+   "s1": 0.005079790294677384,
+   "breakdown": {
+    "compute": 0.004502686376479765,
+    "merge": 0.0,
+    "nccl": 0.0,
+    "idle": 0.0005771039181976184,
+    "wait_comm": 0.0005771039181976182,
+    "wait_devices": 0.0,
+    "ce": 0.001827465109369717,
+    "fused": 0.0005855453878963509,
+    "kernels": 14,
+    "launch": 1.1578560024499893e-05
+   }
+  },
+  {
+   "program": "skeleton with einsum11 from ulysses|sp",
+   "s1": 0.0059073070016677645,
+   "breakdown": {
+    "compute": 0.004456012354654477,
+    "merge": 0.0,
+    "nccl": 0.0003630186767578124,
+    "idle": 0.0010882759702554746,
+    "wait_comm": 0.0010882759702554735,
+    "wait_devices": 0.0,
+    "ce": 0.0011646443784291236,
+    "fused": 0.0005855453878963509,
+    "kernels": 16,
+    "launch": 1.3232640027999877e-05
+   }
+  },
+  {
+   "program": "ulysses|sp with einsum11 from the skeleton",
+   "s1": 0.005079790294677384,
+   "breakdown": {
+    "compute": 0.004502686376479765,
+    "merge": 0.0,
+    "nccl": 0.0,
+    "idle": 0.0005771039181976184,
+    "wait_comm": 0.0005771039181976182,
+    "wait_devices": 0.0,
+    "ce": 0.0017899519677163492,
+    "fused": 0.0005855453878963509,
+    "kernels": 14,
+    "launch": 1.1578560024499893e-05
+   }
+  },
+  {
+   "program": "skeleton with grp:elementwise12 from ulysses|sp",
+   "s1": 0.005910091818135688,
+   "breakdown": {
+    "compute": 0.004456289951732752,
+    "merge": 0.0,
+    "nccl": 0.0003630186767578124,
+    "idle": 0.001090783189645123,
+    "wait_comm": 0.0010907831896451224,
+    "wait_devices": 0.0,
+    "ce": 0.0012007321610036747,
+    "fused": 0.0005855453878963509,
+    "kernels": 16,
+    "launch": 1.3232640027999877e-05
+   }
+  },
+  {
+   "program": "ulysses|sp with grp:elementwise12 from the skeleton",
+   "s1": 0.005048950751346005,
+   "breakdown": {
+    "compute": 0.004502408779401491,
+    "merge": 0.0,
+    "nccl": 0.0,
+    "idle": 0.0005465419719445147,
+    "wait_comm": 0.0005465419719445142,
+    "wait_devices": 0.0,
+    "ce": 0.0017798161857384917,
+    "fused": 0.0005855453878963509,
+    "kernels": 14,
+    "launch": 1.1578560024499893e-05
+   }
+  },
+  {
+   "program": "skeleton with grp:elementwise19 from ulysses|sp",
+   "s1": 0.005946702658104446,
+   "breakdown": {
+    "compute": 0.0044562711663434,
+    "merge": 0.0,
+    "nccl": 0.0003630186767578124,
+    "idle": 0.0011274128150032328,
+    "wait_comm": 0.001127412815003232,
+    "wait_devices": 0.0,
+    "ce": 0.0011529140937595538,
+    "fused": 0.0005855453878963509,
+    "kernels": 16,
+    "launch": 1.3232640027999877e-05
+   }
+  },
+  {
+   "program": "ulysses|sp with grp:elementwise19 from the skeleton",
+   "s1": 0.004992627314559416,
+   "breakdown": {
+    "compute": 0.004502427564790842,
+    "merge": 0.0,
+    "nccl": 0.0,
+    "idle": 0.0004901997497685738,
+    "wait_comm": 0.0004901997497685739,
+    "wait_devices": 0.0,
+    "ce": 0.0017580580219116854,
+    "fused": 0.0005855453878963509,
+    "kernels": 14,
+    "launch": 1.1578560024499893e-05
+   }
+  },
+  {
+   "program": "skeleton with einsum38 from ulysses|sp",
+   "s1": 0.0059370349846498555,
+   "breakdown": {
+    "compute": 0.004472879572076009,
+    "merge": 0.0,
+    "nccl": 0.0003630186767578124,
+    "idle": 0.001101136735816034,
+    "wait_comm": 0.0011011367358160333,
+    "wait_devices": 0.0,
+    "ce": 0.0016488933300574438,
+    "fused": 0.0005855453878963509,
+    "kernels": 16,
+    "launch": 1.3232640027999877e-05
+   }
+  },
+  {
+   "program": "ulysses|sp with einsum38 from the skeleton",
+   "s1": 0.005286344480482905,
+   "breakdown": {
+    "compute": 0.004485819159058234,
+    "merge": 0.0,
+    "nccl": 0.0,
+    "idle": 0.0008005253214246714,
+    "wait_comm": 0.0008005253214246718,
+    "wait_devices": 0.0,
+    "ce": 0.002025481435864487,
+    "fused": 0.0005855453878963509,
+    "kernels": 14,
+    "launch": 1.1578560024499893e-05
+   }
+  },
+  {
+   "program": "skeleton with einsum40 from ulysses|sp",
+   "s1": 0.0059370349846498555,
+   "breakdown": {
+    "compute": 0.004472879572076009,
+    "merge": 0.0,
+    "nccl": 0.0003630186767578124,
+    "idle": 0.001101136735816034,
+    "wait_comm": 0.0011011367358160333,
+    "wait_devices": 0.0,
+    "ce": 0.0016488933300574443,
+    "fused": 0.0005855453878963509,
+    "kernels": 16,
+    "launch": 1.3232640027999877e-05
+   }
+  },
+  {
+   "program": "ulysses|sp with einsum40 from the skeleton",
+   "s1": 0.0052750085451996765,
+   "breakdown": {
+    "compute": 0.004485819159058234,
+    "merge": 0.0,
+    "nccl": 0.0,
+    "idle": 0.0007891893861414426,
+    "wait_comm": 0.000789189386141443,
+    "wait_devices": 0.0,
+    "ce": 0.002025481435864487,
+    "fused": 0.0005855453878963509,
+    "kernels": 14,
+    "launch": 1.1578560024499893e-05
+   }
+  },
+  {
+   "program": "skeleton with grp:elementwise39 from ulysses|sp",
+   "s1": 0.006460743932742267,
+   "breakdown": {
+    "compute": 0.004457017154854939,
+    "merge": 0.0,
+    "nccl": 0.0003630186767578124,
+    "idle": 0.0016407081011295148,
+    "wait_comm": 0.0016407081011295139,
+    "wait_devices": 0.0,
+    "ce": 0.0018997323485850034,
+    "fused": 0.0005855453878963509,
+    "kernels": 16,
+    "launch": 1.3232640027999877e-05
+   }
+  },
+  {
+   "program": "ulysses|sp with grp:elementwise39 from the skeleton",
+   "s1": 0.005516713844811416,
+   "breakdown": {
+    "compute": 0.004501681576279303,
+    "merge": 0.0,
+    "nccl": 0.0,
+    "idle": 0.0010150322685321123,
+    "wait_comm": 0.0010150322685321127,
+    "wait_devices": 0.0,
+    "ce": 0.0025357544465717504,
+    "fused": 0.0005855453878963509,
+    "kernels": 14,
+    "launch": 1.1578560024499893e-05
+   }
+  },
+  {
+   "program": "skeleton with einsum42 from ulysses|sp",
+   "s1": 0.0061237731553374485,
+   "breakdown": {
+    "compute": 0.004470786733788656,
+    "merge": 0.0,
+    "nccl": 0.0,
+    "idle": 0.0016529864215487928,
+    "wait_comm": 0.0016529864215487928,
+    "wait_devices": 0.0,
+    "ce": 0.0016495495749990975,
+    "fused": 0.0005855453878963509,
+    "kernels": 14,
+    "launch": 1.1578560024499893e-05
+   }
+  },
+  {
+   "program": "ulysses|sp with einsum42 from the skeleton",
+   "s1": 0.005603501848630327,
+   "breakdown": {
+    "compute": 0.004487911997345587,
+    "merge": 0.0,
+    "nccl": 0.0003630186767578124,
+    "idle": 0.0007525711745269273,
+    "wait_comm": 0.0007525711745269267,
+    "wait_devices": 0.0,
+    "ce": 0.0017360928441369136,
+    "fused": 0.0005855453878963509,
+    "kernels": 16,
+    "launch": 1.3232640027999877e-05
+   }
+  },
+  {
+   "program": "ulysses|sp without its fences",
+   "s1": 0.0058464456517206215,
+   "breakdown": {
+    "compute": 0.004501681576279303,
+    "merge": 0.0,
+    "nccl": 0.0,
+    "idle": 0.0013447640754413182,
+    "wait_comm": 0.0013447640754413182,
+    "wait_devices": 0.0,
+    "ce": 0.0017440063641030066,
+    "fused": 0.0005855453878963509,
+    "kernels": 14,
+    "launch": 1.1578560024499893e-05
+   }
+  },
+  {
+   "program": "skeleton with the expert's fences",
+   "s1": 0.0057620043490947065,
+   "breakdown": {
+    "compute": 0.004457017154854939,
+    "merge": 0.0,
+    "nccl": 0.0003630186767578124,
+    "idle": 0.0009419685174819545,
+    "wait_comm": 0.0009419685174819534,
+    "wait_devices": 0.0,
+    "ce": 0.0011123490665694478,
+    "fused": 0.0005855453878963509,
+    "kernels": 16,
+    "launch": 1.3232640027999877e-05
+   }
+  },
+  {
+   "program": "skeleton with the expert's MacroOps before the attention",
+   "s1": 0.005629796508498414,
+   "breakdown": {
+    "compute": 0.004456187162903449,
+    "merge": 0.0,
+    "nccl": 0.0003630186767578124,
+    "idle": 0.0008105906688371523,
+    "wait_comm": 0.0008105906688371516,
+    "wait_devices": 0.0,
+    "ce": 0.0012098329574988399,
+    "fused": 0.0005855453878963509,
+    "kernels": 16,
+    "launch": 1.3232640027999877e-05
+   }
+  },
+  {
+   "program": "skeleton with the expert's MacroOps after the attention",
+   "s1": 0.006152470887954104,
+   "breakdown": {
+    "compute": 0.004502511568230794,
+    "merge": 0.0,
+    "nccl": 0.0,
+    "idle": 0.0016499593197233098,
+    "wait_comm": 0.001649959319723309,
+    "wait_devices": 0.0,
+    "ce": 0.0016465224731736145,
+    "fused": 0.0005855453878963509,
+    "kernels": 14,
+    "launch": 1.1578560024499893e-05
+   }
+  },
+  {
+   "program": "skeleton with the expert's MacroOps after the attention and its fences",
+   "s1": 0.005260470852822411,
+   "breakdown": {
+    "compute": 0.004502511568230794,
+    "merge": 0.0,
+    "nccl": 0.0,
+    "idle": 0.0007579592845916175,
+    "wait_comm": 0.0007579592845916169,
+    "wait_devices": 0.0,
+    "ce": 0.0016465224731736145,
+    "fused": 0.0005855453878963509,
+    "kernels": 14,
+    "launch": 1.1578560024499893e-05
+   }
+  },
+  {
+   "program": "skeleton with every differing MacroOp of the expert, no fences",
+   "s1": 0.0058464456517206215,
+   "breakdown": {
+    "compute": 0.004501681576279303,
+    "merge": 0.0,
+    "nccl": 0.0,
+    "idle": 0.0013447640754413182,
+    "wait_comm": 0.0013447640754413182,
+    "wait_devices": 0.0,
+    "ce": 0.0017440063641030066,
+    "fused": 0.0005855453878963509,
+    "kernels": 14,
+    "launch": 1.1578560024499893e-05
+   }
+  },
+  {
+   "program": "skeleton with every differing MacroOp of the expert and its fences",
+   "s1": 0.004991791656801044,
+   "breakdown": {
+    "compute": 0.004501681576279303,
+    "merge": 0.0,
+    "nccl": 0.0,
+    "idle": 0.0004901100805217405,
+    "wait_comm": 0.0004901100805217408,
+    "wait_devices": 0.0,
+    "ce": 0.001748371164556193,
+    "fused": 0.0005855453878963509,
+    "kernels": 14,
+    "launch": 1.1578560024499893e-05
+   }
+  }
+ ]
+}
