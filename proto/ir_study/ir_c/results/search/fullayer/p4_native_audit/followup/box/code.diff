@@ -1,0 +1,565 @@
+diff --git a/proto/ir_study/h100_anchor/nsys_split.py b/proto/ir_study/h100_anchor/nsys_split.py
+index 7fc0cb4..e8a8f59 100644
+--- a/proto/ir_study/h100_anchor/nsys_split.py
++++ b/proto/ir_study/h100_anchor/nsys_split.py
+@@ -17,8 +17,11 @@ Four-bucket split (`buckets` mode, P4: a trace of execute.py --profile or of a n
+ with the NVTX range "graph replays"): per device, the replays cut into iterations (execute.py: between consecutive
+ barrier-kernel ends, as above; a native graph: at each start of the graph's first node), and each iteration's wall
+ split exclusively -- at every instant the active GPU work of the highest bucket in the order attention > GEMM +
+-relayout > elementwise / fused > unclassified > communication + sync, no work = idle (reported with communication) --
+-so the buckets sum to the wall; per bucket also its plain busy time (union).  Kernel name -> bucket: BUCKET_RULES and
++relayout > elementwise / fused > unclassified > communication + sync, no work = idle -- so each iteration's buckets
++sum to its wall exactly (integer ns, asserted).  Reported per device: one iteration, the median-wall one, with its
++partition (and "comm + sync + idle" merged: execute.py's flag waits are stream memory operations, not kernels, so they
++show as idle where NCCL's waits show as communication), its plain busy time per bucket (union), and every iteration's
++wall.  Kernel name -> bucket: BUCKET_RULES and
+ bucket() below; memcpys: peer-to-peer (copy engine) -> communication, others -> relayout; memsets -> sync.  The device
+ with the longest median wall is the critical one.
+ usage: python -m proto.ir_study.h100_anchor.nsys_split TRACE.sqlite PLAN.json OUT.json
+@@ -304,29 +307,33 @@ def buckets(db, out_path):
+         its = []
+         for lo, hi in zip(cuts, cuts[1:]):
+             inside = [(max(a, lo), min(b, hi), kind(n)) for a, b, n, _ in es if a < hi and b > lo]
+-            row = {k: v * 1e-6 for k, v in exclusive(inside, lo, hi).items()}
+-            row["wall"] = (hi - lo) * 1e-6
+-            for k in BUCKETS:
+-                row["busy_" + k] = union([(a, b) for a, b, kk in inside if kk == k]) * 1e-6
+-            its.append(row)
+-            for a, b, n, _ in es:
+-                if lo <= a < hi:
+-                    names[d][(kind(n), n)] += (b - a) * 1e-6
+-        med = {k: sorted(r[k] for r in its)[len(its) // 2] for k in its[0]} if its else {}
+-        per_dev[d] = dict(iterations=len(its), cut=how, median=med)
+-        for key in list(names[d]):
+-            names[d][key] /= max(len(its), 1)
+-    crit = max(per_dev, key=lambda d: per_dev[d]["median"].get("wall", 0))
++            part = exclusive(inside, lo, hi)                     # integer ns
++            assert sum(part.values()) == hi - lo, (d, lo, hi, part)
++            its.append((lo, hi, part, inside))
++        walls = [hi - lo for lo, hi, _, _ in its]
++        lo, hi, part, inside = sorted(its, key=lambda x: x[1] - x[0])[len(its) // 2]    # the median-wall iteration
++        row = {k: v * 1e-6 for k, v in part.items()}
++        row["comm_sync_idle"] = (part["comm_sync"] + part["idle"]) * 1e-6
++        row["wall"] = (hi - lo) * 1e-6
++        for k in BUCKETS:
++            row["busy_" + k] = union([(a, b) for a, b, kk in inside if kk == k]) * 1e-6
++        for a, b, n, _ in es:
++            if lo <= a < hi:
++                names[d][(kind(n), n)] += (b - a) * 1e-6
++        per_dev[d] = dict(iterations=len(its), cut=how, walls_ms=[w * 1e-6 for w in walls], chosen=[lo, hi],
++                          median=row)
++    crit = max(per_dev, key=lambda d: per_dev[d]["median"]["wall"])
+     inv = sorted(([b, n, t] for (b, n), t in names[crit].items()), key=lambda x: (x[0], -x[2]))
+-    json.dump(dict(critical_device=crit, devices=per_dev, critical_kernels_ms_per_iteration=inv),
++    json.dump(dict(critical_device=crit, devices=per_dev, critical_kernels_ms_chosen_iteration=inv),
+               open(out_path, "w"), indent=1)
+     m = per_dev[crit]["median"]
+-    print(f"critical device {crit} ({per_dev[crit]['iterations']} iterations, cut at {per_dev[crit]['cut']}): "
+-          f"wall {m['wall']:.3f} ms = attention {m['attention']:.3f} + GEMM/relayout {m['gemm_relayout']:.3f} + "
+-          f"elementwise/fused {m['elementwise']:.3f} + unclassified {m['unclassified']:.3f} + comm/sync "
+-          f"{m['comm_sync']:.3f} + idle {m['idle']:.3f}")
++    print(f"critical device {crit} ({per_dev[crit]['iterations']} iterations, cut at {per_dev[crit]['cut']}; walls "
++          f"{[round(w, 3) for w in per_dev[crit]['walls_ms']]} ms; the median-wall one): wall {m['wall']:.3f} ms = "
++          f"attention {m['attention']:.3f} + GEMM/relayout {m['gemm_relayout']:.3f} + elementwise/fused "
++          f"{m['elementwise']:.3f} + unclassified {m['unclassified']:.3f} + comm/sync {m['comm_sync']:.3f} + idle "
++          f"{m['idle']:.3f} (comm + sync + idle {m['comm_sync_idle']:.3f})")
+     for b, n, t in inv:
+-        print(f"  {b} | {t:.4f} ms/iteration | {n[:160]}")
++        print(f"  {b} | {t:.4f} ms in the chosen iteration | {n[:160]}")
+ 
+ 
+ def ir0(db, out_path):
+diff --git a/proto/ir_study/ir_c/results/search/twostage/export_plans.py b/proto/ir_study/ir_c/results/search/twostage/export_plans.py
+index 170a369..5cf786e 100644
+--- a/proto/ir_study/ir_c/results/search/twostage/export_plans.py
++++ b/proto/ir_study/ir_c/results/search/twostage/export_plans.py
+@@ -36,6 +36,12 @@ SOURCES = {("C4", "2x4", "search_1"): ("m3_final", "search_1"),
+            ("C6", "2x4", "search_1"): ("m3_final", "search_1"),
+            ("C6", "2x4", "tpsp_sp"): ("m3_final", "expert_best"),
+            ("C6", "2x4", "ulysses_sp"): ("m0c", "ulysses|sp", {}),
++           ("C4", "2x4", "tpsp_tpsp"): ("m0c", "tpsp|tpsp", {}),
++           ("C6", "2x4", "tpsp_tpsp"): ("m0c", "tpsp|tpsp", {}),
++           # every weight starting where its readers read it (no params: lower.place_params / price.Space's None
++           # placement); ulysses|sp reads every weight whole on every device, so this is the replicated start
++           ("C4", "2x4", "ulysses_sp_replicated"): ("m0c", "ulysses|sp", {}, "where_read"),
++           ("C6", "2x4", "ulysses_sp_replicated"): ("m0c", "ulysses|sp", {}, "where_read"),
+            ("C6", "2x4", "cm_asynctp"): ("m0c", "cm_asynctp", {}),
+            ("C6", "2x4", "static_spmd_default"): ("m3_final", "static_default")}
+ 
+@@ -72,6 +78,8 @@ def fused_program(cn, ms, src, m=None, tab=None, blocks=None):
+         rows = json.load(open(os.path.join(FULLAYER, "m0c", "out", "2_baseline", f"b_baseline_{cn}_{ms}.json")))
+         p = next(x for x in rows["programs"] if x["program"] == label and x["knobs"] == knobs)
+         make = next(mk for lb, kn, mk in E.programs(cs, mesh) if lb == label and kn == knobs)
++        if src[3:] == ("where_read",):
++            return cs, mesh, replace(fuse(cs, mesh, replace(make(), params=()), m, tab, blocks)[0], params=())
+         prog = fuse(cs, mesh, make(), m, tab, blocks)[0]
+         axes = p["best"]["params"]
+     return cs, mesh, replace(prog, params=starts(cs, mesh, axes))
+diff --git a/proto/ir_study/ir_c/results/search/fullayer/p4_native_audit/followup/box_followup.sh b/proto/ir_study/ir_c/results/search/fullayer/p4_native_audit/followup/box_followup.sh
+new file mode 100644
+index 0000000..64fb476
+--- /dev/null
++++ b/proto/ir_study/ir_c/results/search/fullayer/p4_native_audit/followup/box_followup.sh
+@@ -0,0 +1,100 @@
++#!/bin/bash
++# P4 follow-up, one GPU batch on the 8xH100 box, from ~/ak_p4f (the worktree rsynced without .git), launched by
++# run_followup.sh under nohup flock ~/.gpu.lock; NVLS on (no NCCL_NVLS_ENABLE anywhere).  Every command's log starts
++# with h100_anchor/run.sh's header.  Steps:
++#   0 records     ak_env's flash_attn_3 (version, sha256 of its extension) and the S=32768 exports' sha256; nvidia-smi -q
++#                 -d CLOCK,PERFORMANCE,POWER (again at the end)
++#   1 C4 timing   ours (execute.py, one torchrun per FUSED plan, --rotary the export): tpsp|tpsp, tpsp|sp, ulysses|sp,
++#                 ulysses|sp with weights where read (replicated), Search #1; natives (gate.measure, NCCL as execute.py
++#                 sets it): TorchTitan TP+SP / AsyncTP x varlen_cudnn / varlen_default, DeepSpeed-Ulysses fsdp /
++#                 replicated x cudnn
++#   2 C6 timing   the same (TorchTitan varlen_default only: cuDNN varlen n/a), with nvidia-smi sampling every 100 ms
++#                 and a start / end mark per run
++#   3 micro       follow-up D / F library calls (micro.py) on GPU 0
++#   4 nsys        tpsp|tpsp vs TorchTitan TP+SP (C4 cudnn, C6 default) and ulysses|sp replicated vs DeepSpeed-Ulysses
++#                 replicated cudnn, both cases; sqlite export; h100_anchor/nsys_split buckets
++# usage (box): bash box_followup.sh   (env: AK_VERSION_FILE)
++set -u
++O=$HOME/p4f_out
++R=proto/ir_study/ir_c/results/search/fullayer
++FU=$R/p4_native_audit/followup
++NB=proto/ir_study/h100_anchor/native_baselines
++D=$HOME/p3_data
++mkdir -p $O
++date -u +LOCK_ACQUIRED_%FT%TZ >> $O/lock.txt
++unset LD_LIBRARY_PATH
++export PYTHONHASHSEED=0 AK_MACHINE=h100x8 PYTHONPATH=$PWD PYTHONDONTWRITEBYTECODE=1
++EXEC_NCCL="NCCL_GRAPH_REGISTER=0 NCCL_GRAPH_MIXING_SUPPORT=0"
++SP=$HOME/ak_env/lib/python3.12/site-packages
++
++records() {  # records TAG: ak_env's FA3 and the clocks
++  { echo "== $1 $(date -u +%FT%TZ)"
++    $HOME/ak_env/bin/python -c 'import importlib.metadata as m; print("ak_env flash_attn_3", m.version("flash_attn_3"))'
++    sha256sum $SP/flash_attn_3/_C.abi3.so $SP/flash_attn_interface.py
++    sha256sum $D/C4_32768.pt $D/C6_32768.pt
++  } >> $O/records.txt 2>&1
++  nvidia-smi -q -d CLOCK,PERFORMANCE,POWER > $O/nvidia_smi_q_$1.txt 2>&1
++}
++plan() {  # plan CASE NAME: the fused plan file
++  for d in $R/p2_fused/plans $R/p4_native_audit/plans $FU/plans; do
++    [ -f $d/$1_2x4_$2_fused.json ] && { echo $d/$1_2x4_$2_fused.json; return; }
++  done
++}
++envrun() {  # envrun ENV LOG COMMAND...: h100_anchor/run.sh with ENV's python first on PATH, marks, the exit code appended
++  local e=$1 log=$2; shift 2
++  echo "$(date +%s.%N) start $(basename $log .log)" >> $O/marks.txt
++  PATH=$HOME/$e/bin:$PATH proto/ir_study/h100_anchor/run.sh $log "$@" > /dev/null
++  echo "exit: $?" >> $log
++  echo "$(date +%s.%N) end $(basename $log .log)" >> $O/marks.txt
++}
++timing() {  # timing CASE: ours, then the natives
++  local c=$1
++  for k in tpsp_tpsp tpsp_sp ulysses_sp ulysses_sp_replicated search_1; do
++    envrun ak_env $O/ours_${c}_$k.log timeout 5400 torchrun --nproc_per_node=8 -m proto.ir_study.h100_anchor.execute \
++      $O/ours.jsonl $(plan $c $k) --rotary $D/${c}_32768.pt
++  done
++  attns="varlen_default"; [ $c = C4 ] && attns="varlen_cudnn varlen_default"
++  for m in tp_sp async_tp; do for a in $attns; do
++    envrun titan_env $O/titan_${c}_${m}_$a.log env $EXEC_NCCL timeout 2400 torchrun --nproc_per_node=8 $NB/titan.py \
++      $O/natives.jsonl $D/${c}_32768.pt --mode $m --attn $a --action time
++  done; done
++  for w in fsdp replicated; do
++    envrun ds_env $O/ulysses_${c}_${w}_cudnn.log env $EXEC_NCCL timeout 2400 torchrun --nproc_per_node=8 $NB/ulysses.py \
++      $O/natives.jsonl $D/${c}_32768.pt --weights $w --backend cudnn --action time
++  done
++}
++nsys_one() {  # nsys_one ENV NAME COMMAND...: profile, sqlite export, four-bucket split
++  local e=$1 n=$2; shift 2
++  local cudnn=$($HOME/$e/bin/python -c 'import nvidia.cudnn, os; print(os.path.join(list(nvidia.cudnn.__path__)[0], "lib"))')
++  PATH=$HOME/$e/bin:$PATH LD_LIBRARY_PATH=$cudnn proto/ir_study/h100_anchor/run.sh $O/nsys_$n.log env $EXEC_NCCL \
++    timeout 3600 nsys profile -t cuda,nvtx --cuda-graph-trace=node --capture-range=cudaProfilerApi \
++    --capture-range-end=stop -o $O/nsys_$n "$@" > /dev/null
++  echo "exit: $?" >> $O/nsys_$n.log
++  nsys export --type sqlite -o $O/nsys_$n.sqlite $O/nsys_$n.nsys-rep >> $O/nsys_$n.log 2>&1
++  $HOME/ak_env/bin/python -m proto.ir_study.h100_anchor.nsys_split buckets $O/nsys_$n.sqlite $O/buckets_$n.json \
++    > $O/buckets_$n.txt 2>&1
++}
++
++records start
++timing C4
++nvidia-smi --query-gpu=timestamp,index,clocks.sm,clocks.mem,power.draw,temperature.gpu,clocks_event_reasons.active \
++  --format=csv -lms 100 > $O/clocks_C6.csv 2>&1 &
++SMI=$!
++timing C6
++kill $SMI
++envrun ak_env $O/micro.log env CUDA_VISIBLE_DEVICES=0 timeout 1800 python $FU/micro.py $O/micro.json \
++  $(plan C6 ulysses_sp)
++for c in C4 C6; do
++  nsys_one ak_env ours_${c}_tpsp_tpsp torchrun --nproc_per_node=8 -m proto.ir_study.h100_anchor.execute \
++    $O/profile_runs.jsonl $(plan $c tpsp_tpsp) --profile --no-check --rotary $D/${c}_32768.pt
++  a=varlen_cudnn; [ $c = C6 ] && a=varlen_default
++  nsys_one titan_env titan_${c}_tp_sp_$a torchrun --nproc_per_node=8 $NB/titan.py $O/profile_runs.jsonl \
++    $D/${c}_32768.pt --mode tp_sp --attn $a --action profile
++  nsys_one ak_env ours_${c}_ulysses_sp_replicated torchrun --nproc_per_node=8 -m proto.ir_study.h100_anchor.execute \
++    $O/profile_runs.jsonl $(plan $c ulysses_sp_replicated) --profile --no-check --rotary $D/${c}_32768.pt
++  nsys_one ds_env ulysses_${c}_replicated_cudnn torchrun --nproc_per_node=8 $NB/ulysses.py $O/profile_runs.jsonl \
++    $D/${c}_32768.pt --weights replicated --backend cudnn --action profile
++done
++records end
++date -u +BATCH_END_%FT%TZ >> $O/lock.txt
++date -u +%FT%TZ > $O/DONE
+diff --git a/proto/ir_study/ir_c/results/search/fullayer/p4_native_audit/followup/closure_check.py b/proto/ir_study/ir_c/results/search/fullayer/p4_native_audit/followup/closure_check.py
+new file mode 100644
+index 0000000..30d6ae1
+--- /dev/null
++++ b/proto/ir_study/ir_c/results/search/fullayer/p4_native_audit/followup/closure_check.py
+@@ -0,0 +1,70 @@
++"""Follow-up C: why the P4 bucket tables do not close.  For a saved trace, the critical device's iterations as the P4
++version of h100_anchor/nsys_split.buckets cut them (the batch's code, unchanged: exclusive() per iteration, then
++`med = {k: sorted(r[k] for r in its)[len(its) // 2] ...}` per key, nsys_split.py:315 at fefdf97): per iteration the
++exclusive buckets and their sum vs the wall, then the per-key "medians" and their sum vs the median wall -- the
++counterfactual: the per-iteration partition closes exactly, the per-key upper medians do not.
++usage: python3 closure_check.py TRACE.sqlite [...]"""
++import os
++import sqlite3
++import subprocess
++import sys
++
++HERE = os.path.dirname(os.path.abspath(__file__))
++ROOT = subprocess.check_output(["git", "-C", HERE, "rev-parse", "--show-toplevel"], text=True).strip()
++SRC = subprocess.check_output(["git", "-C", ROOT, "show", "fefdf97:proto/ir_study/h100_anchor/nsys_split.py"], text=True)
++NS = {}
++exec(compile(SRC, "nsys_split@fefdf97", "exec"), NS)          # the P4 batch's split, as committed
++
++
++def per_iteration(db):
++    """the critical device (fefdf97's rule) and its iterations: [(per-bucket ns of the exclusive partition, wall ns)]"""
++    c = sqlite3.connect(db)
++    s = {i: v for i, v in c.execute("select id, value from StringIds")}
++    ev = [(a, b, d, s.get(n, "?"), pid, node) for a, b, d, n, pid, node in
++          c.execute("select start, end, deviceId, demangledName, globalPid, graphNodeId from CUPTI_ACTIVITY_KIND_KERNEL")]
++    dev_of_pid = {}
++    for _, _, d, _, pid, _ in ev:
++        dev_of_pid.setdefault(pid, d)
++    tables = {t for t, in c.execute("select name from sqlite_master where type = 'table'")}
++    if "CUPTI_ACTIVITY_KIND_MEMCPY" in tables:
++        ev += [(a, b, d, "memcpy peer-to-peer" if k == 10 else "memcpy local", None, n) for a, b, d, k, n in
++               c.execute("select start, end, deviceId, copyKind, graphNodeId from CUPTI_ACTIVITY_KIND_MEMCPY")]
++    if "CUPTI_ACTIVITY_KIND_MEMSET" in tables:
++        ev += [(a, b, d, "memset", None, n) for a, b, d, n in
++               c.execute("select start, end, deviceId, graphNodeId from CUPTI_ACTIVITY_KIND_MEMSET")]
++    win = {}
++    for a, b, txt, tid, gtid in c.execute("select start, end, text, textId, globalTid from NVTX_EVENTS where end is not null"):
++        if (txt if txt is not None else s.get(tid)) == "graph replays":
++            win[dev_of_pid.get(gtid >> 24 << 24)] = (a, b)
++    kind = {"memcpy peer-to-peer": "comm_sync", "memcpy local": "gemm_relayout", "memset": "comm_sync"}
++    out = {}
++    for d, (wa, wb) in win.items():
++        es = sorted((a, b, n, node) for a, b, dd, n, _, node in ev if dd == d and wa <= a <= wb)
++        bars = sorted(b for a, b, n, _ in es if "_k_kbar" in n)
++        cuts = bars if len(bars) >= 2 else [a for a, b, n, node in es if node == es[0][3]]
++        its = []
++        for lo, hi in zip(cuts, cuts[1:]):
++            inside = [(max(a, lo), min(b, hi), kind.get(n) or NS["bucket"](n)) for a, b, n, _ in es if a < hi and b > lo]
++            its.append((NS["exclusive"](inside, lo, hi), hi - lo))
++        out[d] = its
++    crit = max(out, key=lambda d: sorted(w for _, w in out[d])[len(out[d]) // 2])
++    return crit, out[crit]
++
++
++def main(paths):
++    for p in paths:
++        crit, its = per_iteration(p)
++        keys = list(its[0][0])
++        print(f"\n## {os.path.basename(p)}: critical device {crit}, {len(its)} iterations (ms)")
++        print("iteration | " + " | ".join(keys) + " | sum | wall | sum - wall")
++        for k, (bk, w) in enumerate(its):
++            print(f"{k} | " + " | ".join(f"{bk[x] * 1e-6:.3f}" for x in keys)
++                  + f" | {sum(bk.values()) * 1e-6:.3f} | {w * 1e-6:.3f} | {(sum(bk.values()) - w) * 1e-6:+.6f}")
++        med = {x: sorted(bk[x] for bk, _ in its)[len(its) // 2] for x in keys}      # nsys_split.py:315 @ fefdf97
++        mw = sorted(w for _, w in its)[len(its) // 2]
++        print("per-key upper median (fefdf97) | " + " | ".join(f"{med[x] * 1e-6:.3f}" for x in keys)
++              + f" | {sum(med.values()) * 1e-6:.3f} | {mw * 1e-6:.3f} | {(sum(med.values()) - mw) * 1e-6:+.3f}")
++
++
++if __name__ == "__main__":
++    main(sys.argv[1:])
+diff --git a/proto/ir_study/ir_c/results/search/fullayer/p4_native_audit/followup/kernels_in_bucket.py b/proto/ir_study/ir_c/results/search/fullayer/p4_native_audit/followup/kernels_in_bucket.py
+new file mode 100644
+index 0000000..30d1a16
+--- /dev/null
++++ b/proto/ir_study/ir_c/results/search/fullayer/p4_native_audit/followup/kernels_in_bucket.py
+@@ -0,0 +1,40 @@
++"""Follow-up D / F: the kernels of one bucket in the chosen iteration of a trace (the critical device's median-wall
++iteration, as h100_anchor/nsys_split.buckets picked it: BUCKETS.json "chosen"), grouped by (name, grid, block): count,
++total and per-call ms, registers, shared memory; optionally only names containing a substring.
++usage: python3 kernels_in_bucket.py TRACE.sqlite BUCKETS.json BUCKET [NAME_SUBSTRING]"""
++import json
++import sqlite3
++import sys
++from collections import defaultdict
++
++from proto.ir_study.h100_anchor.nsys_split import bucket
++
++
++def main(db, bj, want, sub=None):
++    b = json.load(open(bj))
++    d = b["critical_device"]
++    lo, hi = b["devices"][str(d)]["chosen"]
++    c = sqlite3.connect(db)
++    s = {i: v for i, v in c.execute("select id, value from StringIds")}
++    rows = defaultdict(list)
++    for a, e, n, gx, gy, gz, bx, by, bz, reg, ssm, dsm in c.execute(
++            "select start, end, demangledName, gridX, gridY, gridZ, blockX, blockY, blockZ, registersPerThread, "
++            "staticSharedMemory, dynamicSharedMemory from CUPTI_ACTIVITY_KIND_KERNEL where deviceId = ? "
++            "and start >= ? and start < ?", (d, lo, hi)):
++        name = s.get(n, "?")
++        if bucket(name) != want or (sub and sub not in name):
++            continue
++        rows[(name, (gx, gy, gz), (bx, by, bz), reg, ssm + dsm)].append(e - a)
++    tot = 0
++    print(f"{db.split('/')[-1]}: device {d}, iteration [{lo}, {hi}) = {(hi - lo) * 1e-6:.3f} ms, bucket {want}"
++          + (f", names containing {sub!r}" if sub else ""))
++    print("count | total ms | ms per call (min-max) | grid | block | regs | smem B | name")
++    for (name, g, bl, reg, sm), ts in sorted(rows.items(), key=lambda x: -sum(x[1])):
++        tot += sum(ts)
++        print(f"{len(ts)} | {sum(ts) * 1e-6:.3f} | {min(ts) * 1e-6:.3f}-{max(ts) * 1e-6:.3f} | {g} | {bl} | {reg} | {sm} "
++              f"| {name[:150]}")
++    print(f"sum of kernel durations {tot * 1e-6:.3f} ms")
++
++
++if __name__ == "__main__":
++    main(*sys.argv[1:])
+diff --git a/proto/ir_study/ir_c/results/search/fullayer/p4_native_audit/followup/layout_table.py b/proto/ir_study/ir_c/results/search/fullayer/p4_native_audit/followup/layout_table.py
+new file mode 100644
+index 0000000..781d677
+--- /dev/null
++++ b/proto/ir_study/ir_c/results/search/fullayer/p4_native_audit/followup/layout_table.py
+@@ -0,0 +1,73 @@
++"""Follow-up A: the per-op layout table of one of our plans (a twostage/export_plans.py record): for every norm (rowwise),
++linear (einsum) and attention op the plan computes -- its iteration split (the family's digits: an axis per mesh dim),
++the weights it reads with their start layout (the program's params; "where read" when absent), and for each operand the
++movement the plan's S1 schedule does into it (the S1 nodes: "ce <tensor> src->dst" copy-engine copies, counted, and
++their bytes from the move tasks; "nccl:<kind> <tensor>" collectives) and whether its output is a partial sum (merge
++tasks).  Rows with the op's traced inputs / outputs, so they can be set next to TorchTitan's sharding configs.
++usage: python -P layout_table.py PLAN.json   (README section 5 environment; the case's full-size graph)"""
++import json
++import sys
++from collections import Counter, defaultdict
++
++from proto.ir_study.common.cases import case, leaves
++
++
++def main(path):
++    rec = json.load(open(path))
++    cs = case(rec["case"], "full")
++    g = cs.g
++    fams = {f["op"]: f for f in rec["program"]["families"]}
++    params = {w: d for w, d in rec["program"]["params"]}
++    nodes = rec["s1"]["nodes"]
++    ce = Counter(n["name"].split()[1] for n in nodes if n["kind"] == "ce")
++    nccl = defaultdict(list)
++    for n in nodes:
++        if n["kind"] == "nccl":
++            kind, t = n["name"].split()[:2]
++            nccl[t].append(kind)
++    moved = defaultdict(int)                  # bytes moved per tensor, all devices (a box lists its cut axes only)
++    elem = {"bf16": 2, "fp32": 4, "f32": 4}
++    for t in rec["plan"]["tasks"]:
++        if t["kind"] == "move":
++            cut = {a: sum(hi - lo for lo, hi in ivs) for a, ivs in t["box"]}
++            n = 1
++            for a in leaves(g, t["tensor"]):
++                n *= cut.get(a, g.axes[a].size)
++            moved[t["tensor"]] += n * elem.get(g.tensors[t["tensor"]].dtype, 2)
++    merges = Counter(t["tensor"] for t in rec["plan"]["tasks"] if t["kind"] == "merge")
++    print(f"## {rec['case']} {rec['mesh']} {rec['name']} ({'fused' if rec.get('fused') else 'unfused'}), S1 "
++          f"{rec['s1']['makespan'] * 1e3:.3f} ms")
++    print("| op | kind | split (axis x n @ mesh dim) | weights read: start | operand movement into the op | output |\n"
++          "|---|---|---|---|---|---|")
++    for op in cs.ops:
++        if op not in fams:
++            continue
++        o = g.op_by_name(op)
++        if o.kind not in ("einsum", "attention", "rowwise"):
++            continue
++        f = fams[op]
++        split = " / ".join(f"{d['axis']} x{d['n']} @{d['role']}" for d in f["digits"]) or "none"
++        ws = [t for t in o.inputs if t in cs.params]
++        wtxt = "; ".join(f"{w.replace('layer_', '')}: " + ("/".join(f"{d['axis']}x{d['n']}" for d in params[w])
++                                                           if w in params else "where read") for w in ws) or "-"
++        mv = []
++        for t in dict.fromkeys(o.inputs):
++            src = cs.class_of.get(t, t)
++            for name in {t, src}:
++                if ce.get(name):
++                    mv.append(f"{name.replace('layer_', '')}: {ce[name]} CE copies, "
++                              f"{moved[name] / 8 / 2**20:.1f} MiB per device")
++                for k in nccl.get(name, ()):
++                    mv.append(f"{name}: {k}")
++        outs = []
++        for t in o.outputs:
++            c = cs.class_of.get(t, t)
++            if merges.get(c):
++                outs.append(f"{c} partial -> " + (", ".join(nccl.get(c, [])) or "CE + merge"))
++        print(f"| {op} | {o.kind}{':' + o.spec['fn'] if o.spec.get('fn') else ''} | {split} | {wtxt} | "
++              f"{'; '.join(mv) or 'none'} | {'; '.join(outs) or 'complete'} |")
++    print("\nCE copies per moved tensor (all ops): " + ", ".join(f"{t.replace('layer_', '')} {n}" for t, n in ce.items()))
++
++
++if __name__ == "__main__":
++    main(sys.argv[1])
+diff --git a/proto/ir_study/ir_c/results/search/fullayer/p4_native_audit/followup/micro.py b/proto/ir_study/ir_c/results/search/fullayer/p4_native_audit/followup/micro.py
+new file mode 100644
+index 0000000..b6d79c7
+--- /dev/null
++++ b/proto/ir_study/ir_c/results/search/fullayer/p4_native_audit/followup/micro.py
+@@ -0,0 +1,110 @@
++"""Follow-up D / F counterfactuals: library calls only, one GPU, bf16, each timed with CUDA events around single calls
++(3 warm-ups, 10 calls, median and range).
++D  C6 attention as each side of pair (1) calls it, per device: 16 heads (128 / 8), S = 32768 queries and keys, q / k
++   head dim 192, v 128, causal, scale 192^-1/2, cuDNN SDPA (the kernel both traces ran):
++     ours    our executor's operand layout (each tensor dense in its traced leaf-axis order, the per-device box:
++             heads / 8) viewed to (B, H, S, D) by runtime/lib._to4, called as runtime/lib._sdpa_cudnn does
++             (aten._scaled_dot_product_cudnn_attention, compute_log_sumexp=True)
++     native  DeepSpeed-Ulysses' operands: [b, s, h, d] contiguous after the all-to-all, transposed to (B, H, S, D) by
++             ulysses.py's local(), through transformers' sdpa path = F.scaled_dot_product_attention under
++             sdpa_kernel(CUDNN_ATTENTION) in inference mode (no log-sum-exp)
++   and the two crossings (our layout without the log-sum-exp; the native layout with it), to separate layout from the
++   statistic.
++F  C6 low-rank projections, F.linear(x[M, 7168], W[N, 7168]) for wq_a (N 1536) and wkv_a (N 576) at M = 32768 (the
++   full sequence: TorchTitan, every rank) and M = 4096 (the sequence shard: ours).
++usage: python -P micro.py OUT.json PLAN.json   (ak_env; one GPU; PYTHONPATH the repository; PLAN: our C6
++       ulysses|sp fused plan, whose attention family gives the per-device cut)"""
++import json
++import statistics
++import sys
++
++import torch
++import torch.nn.functional as F
++from torch.nn.attention import SDPBackend, sdpa_kernel
++
++
++def timed(fn, warm=3, n=10):
++    for _ in range(warm):
++        fn()
++    torch.cuda.synchronize()
++    ts = []
++    for _ in range(n):
++        a, b = torch.cuda.Event(enable_timing=True), torch.cuda.Event(enable_timing=True)
++        a.record()
++        fn()
++        b.record()
++        b.synchronize()
++        ts.append(a.elapsed_time(b))
++    return dict(ms=statistics.median(ts), min=min(ts), max=max(ts), samples=ts)
++
++
++def ours_operands(plan):
++    """q, k, v of the attention op `plan` (an export_plans.py record) computes, in our executor's layout: dense in the
++    traced leaf-axis order at the per-device extent the op's family cuts (axis size / the product of its digits on
++    it), viewed by lib._to4"""
++    from autokernel.runtime import lib
++    from autokernel.runtime.dispatch import attention_roles
++    from proto.ir_study.common.cases import case
++    rec = json.load(open(plan))
++    cs = case(rec["case"], "full")
++    g = cs.g
++    fam = next(f for f in rec["program"]["families"] if g.op_by_name(f["op"]).kind == "attention")
++    op = g.op_by_name(fam["op"])
++    cut = {}
++    for d in fam["digits"]:
++        cut[d["axis"]] = cut.get(d["axis"], 1) * d["n"]
++    out = []
++    for t in op.inputs[:3]:
++        axes, batch, head, seq, inner = attention_roles(g, op, t)
++        sizes = [g.axes[a].size // cut.get(a, 1) for a in axes]
++        x = torch.randn(sizes, device="cuda", dtype=torch.bfloat16)
++        y = lib._to4(g, op, t, x)
++        out.append((t, axes, (batch, head, seq, inner), sizes, y))
++    return op, out
++
++
++def main(path):
++    torch.manual_seed(0)
++    torch.set_grad_enabled(False)
++    rec = {}
++    from autokernel.runtime import lib
++    op, ops = ours_operands(sys.argv[2])
++    qh, kh, vh = (y for *_, y in ops)
++    scale = 192 ** -0.5
++    rec["ours_layout"] = [dict(tensor=t, leaf_axes=list(axes), roles=[list(r) for r in roles], storage_shape=sizes,
++                               view_shape=list(y.shape), view_stride=list(y.stride()))
++                          for t, axes, roles, sizes, y in ops]
++    S, H = qh.shape[2], qh.shape[1]
++    qn = torch.randn(1, S, H, 192, device="cuda", dtype=torch.bfloat16).transpose(1, 2)
++    kn = torch.randn(1, S, H, 192, device="cuda", dtype=torch.bfloat16).transpose(1, 2)
++    vn = torch.randn(1, S, H, 128, device="cuda", dtype=torch.bfloat16).transpose(1, 2)
++    rec["native_layout"] = [dict(view_shape=list(x.shape), view_stride=list(x.stride())) for x in (qn, kn, vn)]
++    cudnn = torch.ops.aten._scaled_dot_product_cudnn_attention
++    with torch.inference_mode():
++        rec["D"] = {
++            "ours (lib._sdpa_cudnn, LSE)": timed(lambda: lib._sdpa_cudnn(qh, kh, vh, True, scale)),
++            "ours layout, no LSE": timed(lambda: cudnn(qh, kh, vh, None, False, 0.0, True, False, scale=scale)),
++            "native (F.sdpa cuDNN, inference)": timed(lambda: _sdpa(qn, kn, vn, scale)),
++            "native layout, LSE": timed(lambda: cudnn(qn, kn, vn, None, True, 0.0, True, False, scale=scale)),
++        }
++        rec["F"] = {}
++        for name, n_out in (("wq_a", 1536), ("wkv_a", 576)):
++            w = torch.randn(n_out, 7168, device="cuda", dtype=torch.bfloat16) / 84.7
++            for m in (32768, 4096):
++                x = torch.randn(m, 7168, device="cuda", dtype=torch.bfloat16)
++                rec["F"][f"{name} M={m} N={n_out}"] = timed(lambda: F.linear(x, w))
++    for part in ("D", "F"):
++        for k, v in rec[part].items():
++            print(f"{part} | {k} | {v['ms']:.3f} ms ({v['min']:.3f}-{v['max']:.3f})", flush=True)
++    print("ours layout:", json.dumps(rec["ours_layout"]))
++    print("native layout:", json.dumps(rec["native_layout"]))
++    json.dump(rec, open(path, "w"), indent=1)
++
++
++def _sdpa(q, k, v, scale):
++    with sdpa_kernel([SDPBackend.CUDNN_ATTENTION]):
++        return F.scaled_dot_product_attention(q, k, v, is_causal=True, scale=scale)
++
++
++if __name__ == "__main__":
++    main(sys.argv[1])
+diff --git a/proto/ir_study/ir_c/results/search/fullayer/p4_native_audit/followup/run_followup.sh b/proto/ir_study/ir_c/results/search/fullayer/p4_native_audit/followup/run_followup.sh
+new file mode 100644
+index 0000000..6bb12cc
+--- /dev/null
++++ b/proto/ir_study/ir_c/results/search/fullayer/p4_native_audit/followup/run_followup.sh
+@@ -0,0 +1,39 @@
++#!/bin/bash
++# P4 follow-up box batch, driven from the Mac (box rules: unset LD_LIBRARY_PATH, flock ~/.gpu.lock, pull back after the
++# batch, never
++# stop the box, never touch other jobs; NCCL defaults apart from what each step states, NVLS on): record
++# followup/box/version.txt and followup/box/code.diff, put the snapshot (git archive HEAD + this task's own files) in
++# ~/ak_p4f, launch followup/box_followup.sh under nohup flock (queued behind any holder), wait for its DONE, pull
++# ~/p4f_out back to followup/box/out (the sqlite exports too; the nsys reports stay on the box).
++# usage: bash run_followup.sh HOST
++set -u
++HOST=$1
++SSH="ssh -i $HOME/.ssh/ak-h100 -o ServerAliveInterval=60 ubuntu@$HOST"
++SRC=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
++R=proto/ir_study/ir_c/results/search/fullayer
++cd $SRC || exit 1
++mkdir -p $R/p4_native_audit/followup/box/out
++# the snapshot: committed HEAD plus this task's own changes only (the worktree also holds another agent's uncommitted
++# FA3 work in execute.py / lib.py / dispatch.py / cost.py, which this batch must not run)
++MINE="proto/ir_study/h100_anchor/nsys_split.py proto/ir_study/ir_c/results/search/twostage/export_plans.py
++      $R/p4_native_audit/followup"
++V=$R/p4_native_audit/followup/box
++{ echo "date: $(date -u +%FT%TZ)"; echo "snapshot: git archive $(git rev-parse HEAD) + this task's files: $MINE"
++  echo "git status --short (worktree; only the files above are in the snapshot):"; git status --short
++  echo "git diff --stat HEAD of this task's tracked files:"; git diff --stat HEAD -- $MINE; } > $V/version.txt
++{ git diff HEAD -- $MINE
++  git ls-files --others --exclude-standard -- $R/p4_native_audit/followup | grep -E '\.(py|sh)$' |
++    while read -r f; do git diff --no-index /dev/null "$f"; done; } > $V/code.diff
++$SSH "rm -rf ~/ak_p4f && mkdir -p ~/ak_p4f" || exit 1
++git archive HEAD | $SSH "tar -x -C ~/ak_p4f" || exit 1
++for f in $MINE; do
++  rsync -a --exclude __pycache__ --exclude box -e "ssh -i $HOME/.ssh/ak-h100" $f ubuntu@$HOST:ak_p4f/$(dirname $f)/ || exit 1
++done
++$SSH "rm -rf ~/p4f_out && mkdir -p ~/p4f_out && date -u +LOCK_REQUEST_%FT%TZ > ~/p4f_out/lock.txt && cd ~/ak_p4f && (AK_VERSION_FILE=$R/p4_native_audit/followup/box/version.txt nohup flock \$HOME/.gpu.lock bash $R/p4_native_audit/followup/box_followup.sh > ~/p4f_out/batch.out 2>&1 < /dev/null &)" || exit 1
++echo "$(date -u +%T) P4 follow-up batch launched (queued on ~/.gpu.lock)"
++until $SSH "test -f ~/p4f_out/DONE"; do sleep 60; done
++rsync -a --exclude '*.nsys-rep' -e "ssh -i $HOME/.ssh/ak-h100" ubuntu@$HOST:p4f_out/ \
++  $R/p4_native_audit/followup/box/out/ || exit 1
++echo "$(date -u +%T) P4 follow-up batch done, pulled back to $R/p4_native_audit/followup/box/out"
++cat $R/p4_native_audit/followup/box/out/lock.txt
++grep -h "^exit:" $R/p4_native_audit/followup/box/out/*.log | sort | uniq -c

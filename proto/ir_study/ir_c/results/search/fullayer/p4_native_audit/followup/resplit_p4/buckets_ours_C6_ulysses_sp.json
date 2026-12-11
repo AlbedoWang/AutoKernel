@@ -1,0 +1,344 @@
+{
+ "critical_device": 3,
+ "devices": {
+  "0": {
+   "iterations": 4,
+   "cut": "barrier ends",
+   "walls_ms": [
+    21.634729,
+    22.418692,
+    21.190155,
+    21.179948
+   ],
+   "chosen": [
+    143974148,
+    165608877
+   ],
+   "median": {
+    "attention": 9.443933999999999,
+    "gemm_relayout": 7.054797,
+    "elementwise": 0.417246,
+    "unclassified": 0.0,
+    "comm_sync": 4.192610999999999,
+    "idle": 0.526141,
+    "comm_sync_idle": 4.718751999999999,
+    "wall": 21.634729,
+    "busy_attention": 9.443933999999999,
+    "busy_gemm_relayout": 7.054797,
+    "busy_elementwise": 0.41763,
+    "busy_unclassified": 0.0,
+    "busy_comm_sync": 9.083874
+   }
+  },
+  "1": {
+   "iterations": 4,
+   "cut": "barrier ends",
+   "walls_ms": [
+    21.634656,
+    22.418653,
+    21.190274,
+    21.179937
+   ],
+   "chosen": [
+    143974190,
+    165608846
+   ],
+   "median": {
+    "attention": 9.522212,
+    "gemm_relayout": 7.076715,
+    "elementwise": 0.42095899999999997,
+    "unclassified": 0.0,
+    "comm_sync": 4.20594,
+    "idle": 0.40882999999999997,
+    "comm_sync_idle": 4.61477,
+    "wall": 21.634656,
+    "busy_attention": 9.522212,
+    "busy_gemm_relayout": 7.076715,
+    "busy_elementwise": 0.421215,
+    "busy_unclassified": 0.0,
+    "busy_comm_sync": 9.074150999999999
+   }
+  },
+  "2": {
+   "iterations": 4,
+   "cut": "barrier ends",
+   "walls_ms": [
+    21.634719999999998,
+    22.418651999999998,
+    21.190786,
+    21.179458
+   ],
+   "chosen": [
+    143974102,
+    165608822
+   ],
+   "median": {
+    "attention": 9.491894,
+    "gemm_relayout": 7.24547,
+    "elementwise": 0.436542,
+    "unclassified": 0.0,
+    "comm_sync": 4.17112,
+    "idle": 0.289694,
+    "comm_sync_idle": 4.460814,
+    "wall": 21.634719999999998,
+    "busy_attention": 9.491894,
+    "busy_gemm_relayout": 7.24547,
+    "busy_elementwise": 0.43718199999999996,
+    "busy_unclassified": 0.0,
+    "busy_comm_sync": 9.094776
+   }
+  },
+  "3": {
+   "iterations": 4,
+   "cut": "barrier ends",
+   "walls_ms": [
+    21.635151999999998,
+    22.418124,
+    21.190193999999998,
+    21.180626
+   ],
+   "chosen": [
+    143974122,
+    165609274
+   ],
+   "median": {
+    "attention": 9.463951,
+    "gemm_relayout": 7.180859,
+    "elementwise": 0.446076,
+    "unclassified": 0.0,
+    "comm_sync": 4.082572,
+    "idle": 0.461694,
+    "comm_sync_idle": 4.5442659999999995,
+    "wall": 21.635151999999998,
+    "busy_attention": 9.463951,
+    "busy_gemm_relayout": 7.180859,
+    "busy_elementwise": 0.44655599999999995,
+    "busy_unclassified": 0.0,
+    "busy_comm_sync": 8.45842
+   }
+  },
+  "4": {
+   "iterations": 4,
+   "cut": "barrier ends",
+   "walls_ms": [
+    21.634127,
+    22.419176,
+    21.189618,
+    21.180083
+   ],
+   "chosen": [
+    143974721,
+    165608848
+   ],
+   "median": {
+    "attention": 9.460402,
+    "gemm_relayout": 7.161093999999999,
+    "elementwise": 0.422075,
+    "unclassified": 0.0,
+    "comm_sync": 3.583173,
+    "idle": 1.007383,
+    "comm_sync_idle": 4.590555999999999,
+    "wall": 21.634127,
+    "busy_attention": 9.460402,
+    "busy_gemm_relayout": 7.161093999999999,
+    "busy_elementwise": 0.42233099999999996,
+    "busy_unclassified": 0.0,
+    "busy_comm_sync": 7.442819
+   }
+  },
+  "5": {
+   "iterations": 4,
+   "cut": "barrier ends",
+   "walls_ms": [
+    21.634621,
+    22.418744999999998,
+    21.190110999999998,
+    21.180031
+   ],
+   "chosen": [
+    143974162,
+    165608783
+   ],
+   "median": {
+    "attention": 9.471060999999999,
+    "gemm_relayout": 7.21795,
+    "elementwise": 0.428799,
+    "unclassified": 0.0,
+    "comm_sync": 3.7472469999999998,
+    "idle": 0.7695639999999999,
+    "comm_sync_idle": 4.516811,
+    "wall": 21.634621,
+    "busy_attention": 9.471060999999999,
+    "busy_gemm_relayout": 7.21795,
+    "busy_elementwise": 0.429183,
+    "busy_unclassified": 0.0,
+    "busy_comm_sync": 8.589015999999999
+   }
+  },
+  "6": {
+   "iterations": 4,
+   "cut": "barrier ends",
+   "walls_ms": [
+    21.634650999999998,
+    22.418497,
+    21.190231999999998,
+    21.180118999999998
+   ],
+   "chosen": [
+    143974279,
+    165608930
+   ],
+   "median": {
+    "attention": 9.408707,
+    "gemm_relayout": 6.973777999999999,
+    "elementwise": 0.417155,
+    "unclassified": 0.0,
+    "comm_sync": 4.321312,
+    "idle": 0.513699,
+    "comm_sync_idle": 4.835011,
+    "wall": 21.634650999999998,
+    "busy_attention": 9.408707,
+    "busy_gemm_relayout": 6.973777999999999,
+    "busy_elementwise": 0.417475,
+    "busy_unclassified": 0.0,
+    "busy_comm_sync": 8.451228
+   }
+  },
+  "7": {
+   "iterations": 4,
+   "cut": "barrier ends",
+   "walls_ms": [
+    21.63475,
+    22.41855,
+    21.190241999999998,
+    21.180034
+   ],
+   "chosen": [
+    143974136,
+    165608886
+   ],
+   "median": {
+    "attention": 9.433707,
+    "gemm_relayout": 7.016863,
+    "elementwise": 0.423037,
+    "unclassified": 0.0,
+    "comm_sync": 4.473144,
+    "idle": 0.287999,
+    "comm_sync_idle": 4.761143,
+    "wall": 21.63475,
+    "busy_attention": 9.433707,
+    "busy_gemm_relayout": 7.016863,
+    "busy_elementwise": 0.423421,
+    "busy_unclassified": 0.0,
+    "busy_comm_sync": 9.256300999999999
+   }
+  }
+ },
+ "critical_kernels_ms_chosen_iteration": [
+  [
+   "attention",
+   "cudnn_generated_fort_native_sdpa_sm90_flash_fprop_wgmma_f16_knob_1_64x128x192_4x1x1_cga1x1x1_kernel0_0",
+   9.463951
+  ],
+  [
+   "comm_sync",
+   "memcpy peer-to-peer",
+   8.450932000000002
+  ],
+  [
+   "comm_sync",
+   "memset",
+   0.037696
+  ],
+  [
+   "comm_sync",
+   "_k_kbar",
+   0.0051199999999999996
+  ],
+  [
+   "elementwise",
+   "triton_poi_fused__to_copy_copy__mul_silu_0",
+   0.14355099999999998
+  ],
+  [
+   "elementwise",
+   "triton_red_fused__to_copy_add_copy__mul_rsqrt_sum_view_0",
+   0.140735
+  ],
+  [
+   "elementwise",
+   "triton_poi_fused__to_copy_add_cat_mul_neg_permute_slice_view_0",
+   0.100351
+  ],
+  [
+   "elementwise",
+   "void at::native::vectorized_elementwise_kernel<(int)8, at::native::CUDAFunctor_add<c10::BFloat16>, std::array<char *, (unsigned long)3>, (bool)0>(int, T2, T3)",
+   0.055070999999999995
+  ],
+  [
+   "elementwise",
+   "triton_per_fused__to_copy_add_copy__mul_rsqrt_sum_view_0",
+   0.004032
+  ],
+  [
+   "elementwise",
+   "triton_poi_fused__to_copy_add_cat_mul_neg_slice_0",
+   0.002816
+  ],
+  [
+   "gemm_relayout",
+   "nvjet_sm90_tst_192x192_64x4_2x1_v_bz_coopB_TNN",
+   2.834354
+  ],
+  [
+   "gemm_relayout",
+   "nvjet_sm90_tst_256x128_64x4_1x2_h_bz_coopA_TNT",
+   2.601619
+  ],
+  [
+   "gemm_relayout",
+   "nvjet_sm90_tst_320x128_64x3_1x2_h_bz_coopB_TNT",
+   0.673341
+  ],
+  [
+   "gemm_relayout",
+   "void at::native::elementwise_kernel<(int)128, (int)4, void at::native::gpu_kernel_impl_nocast<at::native::direct_copy_kernel_cuda(at::TensorIteratorBase &)::[lambda() (instance 3)]::operator ()() const::[lambda() (instance 12)]::operator ()() const::[lambda(c10::BFloat16) (instance 1)]>(at::TensorIteratorBase &, const T1 &)::[lambda(int) (instance 1)]>(int, T3)",
+   0.35971
+  ],
+  [
+   "gemm_relayout",
+   "triton_poi_fused__to_copy_cat_copy_copy__permute_slice_1",
+   0.217215
+  ],
+  [
+   "gemm_relayout",
+   "triton_poi_fused__to_copy_cat_copy_copy__expand_permute_slice_view_1",
+   0.17868699999999998
+  ],
+  [
+   "gemm_relayout",
+   "memcpy local",
+   0.127103
+  ],
+  [
+   "gemm_relayout",
+   "nvjet_sm90_tst_192x128_64x5_1x2_h_bz_coopB_TNT",
+   0.117535
+  ],
+  [
+   "gemm_relayout",
+   "nvjet_sm90_tst_128x128_64x6_2x1_v_bz_TNT",
+   0.04192
+  ],
+  [
+   "gemm_relayout",
+   "nvjet_sm90_tst_64x64_64x13_1x2_h_bz_splitK_TNT",
+   0.026463
+  ],
+  [
+   "gemm_relayout",
+   "void cublasLt::splitKreduce_kernel<(int)32, (int)16, int, float, __nv_bfloat16, float, __nv_bfloat16, (bool)0, float, __nv_bfloat16, __nv_bfloat16, (bool)1, (bool)0, (bool)0, (bool)0>(cublasLt::cublasSplitKParams<T6>, const T4 *, const T10 *, T9 *, T5 *, const T6 *, const T6 *, const T11 *, const T4 *, T11 *, void *, long, T6 *, int *, T6 *, T6 *, const T6 *, const T6 *, const T6 *, const T6 *, const T6 *)",
+   0.003008
+  ]
+ ]
+}

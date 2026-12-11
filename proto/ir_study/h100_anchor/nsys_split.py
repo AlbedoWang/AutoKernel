@@ -17,8 +17,11 @@ Four-bucket split (`buckets` mode, P4: a trace of execute.py --profile or of a n
 with the NVTX range "graph replays"): per device, the replays cut into iterations (execute.py: between consecutive
 barrier-kernel ends, as above; a native graph: at each start of the graph's first node), and each iteration's wall
 split exclusively -- at every instant the active GPU work of the highest bucket in the order attention > GEMM +
-relayout > elementwise / fused > unclassified > communication + sync, no work = idle (reported with communication) --
-so the buckets sum to the wall; per bucket also its plain busy time (union).  Kernel name -> bucket: BUCKET_RULES and
+relayout > elementwise / fused > unclassified > communication + sync, no work = idle -- so each iteration's buckets
+sum to its wall exactly (integer ns, asserted).  Reported per device: one iteration, the median-wall one, with its
+partition (and "comm + sync + idle" merged: execute.py's flag waits are stream memory operations, not kernels, so they
+show as idle where NCCL's waits show as communication), its plain busy time per bucket (union), and every iteration's
+wall.  Kernel name -> bucket: BUCKET_RULES and
 bucket() below; memcpys: peer-to-peer (copy engine) -> communication, others -> relayout; memsets -> sync.  The device
 with the longest median wall is the critical one.
 usage: python -m proto.ir_study.h100_anchor.nsys_split TRACE.sqlite PLAN.json OUT.json
@@ -304,29 +307,33 @@ def buckets(db, out_path):
         its = []
         for lo, hi in zip(cuts, cuts[1:]):
             inside = [(max(a, lo), min(b, hi), kind(n)) for a, b, n, _ in es if a < hi and b > lo]
-            row = {k: v * 1e-6 for k, v in exclusive(inside, lo, hi).items()}
-            row["wall"] = (hi - lo) * 1e-6
-            for k in BUCKETS:
-                row["busy_" + k] = union([(a, b) for a, b, kk in inside if kk == k]) * 1e-6
-            its.append(row)
-            for a, b, n, _ in es:
-                if lo <= a < hi:
-                    names[d][(kind(n), n)] += (b - a) * 1e-6
-        med = {k: sorted(r[k] for r in its)[len(its) // 2] for k in its[0]} if its else {}
-        per_dev[d] = dict(iterations=len(its), cut=how, median=med)
-        for key in list(names[d]):
-            names[d][key] /= max(len(its), 1)
-    crit = max(per_dev, key=lambda d: per_dev[d]["median"].get("wall", 0))
+            part = exclusive(inside, lo, hi)                     # integer ns
+            assert sum(part.values()) == hi - lo, (d, lo, hi, part)
+            its.append((lo, hi, part, inside))
+        walls = [hi - lo for lo, hi, _, _ in its]
+        lo, hi, part, inside = sorted(its, key=lambda x: x[1] - x[0])[len(its) // 2]    # the median-wall iteration
+        row = {k: v * 1e-6 for k, v in part.items()}
+        row["comm_sync_idle"] = (part["comm_sync"] + part["idle"]) * 1e-6
+        row["wall"] = (hi - lo) * 1e-6
+        for k in BUCKETS:
+            row["busy_" + k] = union([(a, b) for a, b, kk in inside if kk == k]) * 1e-6
+        for a, b, n, _ in es:
+            if lo <= a < hi:
+                names[d][(kind(n), n)] += (b - a) * 1e-6
+        per_dev[d] = dict(iterations=len(its), cut=how, walls_ms=[w * 1e-6 for w in walls], chosen=[lo, hi],
+                          median=row)
+    crit = max(per_dev, key=lambda d: per_dev[d]["median"]["wall"])
     inv = sorted(([b, n, t] for (b, n), t in names[crit].items()), key=lambda x: (x[0], -x[2]))
-    json.dump(dict(critical_device=crit, devices=per_dev, critical_kernels_ms_per_iteration=inv),
+    json.dump(dict(critical_device=crit, devices=per_dev, critical_kernels_ms_chosen_iteration=inv),
               open(out_path, "w"), indent=1)
     m = per_dev[crit]["median"]
-    print(f"critical device {crit} ({per_dev[crit]['iterations']} iterations, cut at {per_dev[crit]['cut']}): "
-          f"wall {m['wall']:.3f} ms = attention {m['attention']:.3f} + GEMM/relayout {m['gemm_relayout']:.3f} + "
-          f"elementwise/fused {m['elementwise']:.3f} + unclassified {m['unclassified']:.3f} + comm/sync "
-          f"{m['comm_sync']:.3f} + idle {m['idle']:.3f}")
+    print(f"critical device {crit} ({per_dev[crit]['iterations']} iterations, cut at {per_dev[crit]['cut']}; walls "
+          f"{[round(w, 3) for w in per_dev[crit]['walls_ms']]} ms; the median-wall one): wall {m['wall']:.3f} ms = "
+          f"attention {m['attention']:.3f} + GEMM/relayout {m['gemm_relayout']:.3f} + elementwise/fused "
+          f"{m['elementwise']:.3f} + unclassified {m['unclassified']:.3f} + comm/sync {m['comm_sync']:.3f} + idle "
+          f"{m['idle']:.3f} (comm + sync + idle {m['comm_sync_idle']:.3f})")
     for b, n, t in inv:
-        print(f"  {b} | {t:.4f} ms/iteration | {n[:160]}")
+        print(f"  {b} | {t:.4f} ms in the chosen iteration | {n[:160]}")
 
 
 def ir0(db, out_path):

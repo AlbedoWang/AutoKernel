@@ -1,0 +1,14 @@
+date: 2026-12-10T23:40:32Z host: yuke-team
+command: python -P proto/ir_study/ir_c/results/search/twostage/export_plans.py ~/aksolve/ir-c-search/p4f_plans C4_2x4_tpsp_tpsp C6_2x4_tpsp_tpsp C4_2x4_ulysses_sp_replicated C6_2x4_ulysses_sp_replicated
+env: PYTHONPATH=/home/kaijian/aksolve/ir-c-search/p4f_src:/home/kaijian/aksolve/pylib_dit:/home/kaijian/aksolve/pylib_titan:/home/kaijian/aksolve/pylib_tf PYTHONHASHSEED=0 AK_MACHINE=h100x8
+91be507a581e496afdf164f029cae703152e23424754b041b5dcc6632cf4bc96  proto/ir_study/ir_c/results/search/twostage/export_plans.py
+4b81c04664f2f2c3424a1f443370ff697192bfe7b13d090c3a88df707603d914  proto/ir_study/ir_c/milp.py
+d8b63b7df50028f793e3fb2b63e4a5d226213c2d790708ca759f04f982132648  proto/ir_study/ir_c/experts.py
+8c61168455392ca56a24f728b90d329bbb69e29c6d9a6dd66423b3cf7fb60954  proto/ir_study/ir_c/lower.py
+2ce599fbffd7efe76b06ffebca5d7d07b91d57fd8acba1900bc72ff4a927b3a4  proto/ir_study/h100_anchor/plans.py
+----
+C4_2x4_tpsp_tpsp: S1 unfused 8.033 ms, fused 7.548 ms; fused compute nodes 40; ['C4_2x4_tpsp_tpsp_unfused.json', 'C4_2x4_tpsp_tpsp_fused.json']
+C6_2x4_tpsp_tpsp: S1 unfused 22.511 ms, fused 21.261 ms; fused compute nodes 64; ['C6_2x4_tpsp_tpsp_unfused.json', 'C6_2x4_tpsp_tpsp_fused.json']
+C4_2x4_ulysses_sp_replicated: S1 unfused 5.379 ms, fused 4.780 ms; fused compute nodes 40; ['C4_2x4_ulysses_sp_replicated_unfused.json', 'C4_2x4_ulysses_sp_replicated_fused.json']
+C6_2x4_ulysses_sp_replicated: S1 unfused 19.807 ms, fused 19.011 ms; fused compute nodes 56; ['C6_2x4_ulysses_sp_replicated_unfused.json', 'C6_2x4_ulysses_sp_replicated_fused.json']
+exit: 0

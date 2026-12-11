@@ -1,0 +1,17 @@
+nsys_ours_C4_tpsp_tpsp.sqlite: device 2, iteration [91746464, 100383139) = 8.637 ms, bucket gemm_relayout
+count | total ms | ms per call (min-max) | grid | block | regs | smem B | name
+4 | 1.635 | 0.182-0.624 | (2, 66, 1) | (384, 1, 1) | 168 | 213196 | nvjet_sm90_tst_256x128_64x4_1x2_h_bz_coopA_TNT
+1 | 0.650 | 0.650-0.650 | (2, 66, 1) | (384, 1, 1) | 168 | 213212 | nvjet_sm90_tst_192x192_64x4_2x1_v_bz_coopB_TNN
+2 | 0.195 | 0.097-0.098 | (2, 64, 1) | (384, 1, 1) | 168 | 213196 | nvjet_sm90_tst_128x256_64x4_1x2_h_bz_coopA_TNN
+1 | 0.046 | 0.046-0.046 | (32768, 1, 1) | (128, 1, 1) | 18 | 0 | void at::native::elementwise_kernel<(int)128, (int)4, void at::native::gpu_kernel_impl_nocast<at::native::direct_copy_kernel_cuda(at::TensorIteratorBa
+sum of kernel durations 2.526 ms
+
+nsys_titan_C4_tp_sp_varlen_cudnn.sqlite: device 4, iteration [55171918, 62904723) = 7.733 ms, bucket gemm_relayout
+count | total ms | ms per call (min-max) | grid | block | regs | smem B | name
+1 | 1.245 | 1.245-1.245 | (2, 66, 1) | (384, 1, 1) | 168 | 213212 | nvjet_sm90_tst_192x192_64x4_1x2_h_bz_coopB_TNN
+1 | 0.644 | 0.644-0.644 | (2, 66, 1) | (384, 1, 1) | 168 | 213212 | nvjet_sm90_tst_192x192_64x4_2x1_v_bz_coopB_TNN
+2 | 0.480 | 0.213-0.267 | (2, 66, 1) | (384, 1, 1) | 168 | 213196 | nvjet_sm90_tst_256x128_64x4_1x2_h_bz_coopA_TNT
+1 | 0.044 | 0.044-0.044 | (32768, 1, 1) | (128, 1, 1) | 18 | 0 | void at::native::elementwise_kernel<(int)128, (int)4, void at::native::gpu_kernel_impl_nocast<at::native::direct_copy_kernel_cuda(at::TensorIteratorBa
+2 | 0.026 | 0.013-0.013 | (8192, 1, 1) | (128, 1, 1) | 18 | 0 | void at::native::elementwise_kernel<(int)128, (int)4, void at::native::gpu_kernel_impl_nocast<at::native::direct_copy_kernel_cuda(at::TensorIteratorBa
+sum of kernel durations 2.439 ms
+

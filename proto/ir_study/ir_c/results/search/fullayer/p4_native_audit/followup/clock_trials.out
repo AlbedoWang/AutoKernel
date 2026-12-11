@@ -1,0 +1,81 @@
+
+ours_C6_tpsp_tpsp: timing stretch 3.2 s (32 ticks); trial ms in order [22.69, 23.39, 22.92, 22.88, 23.08, 22.73, 23.14]
+  slice 0: trial 22.69 ms | mean SM 1668 MHz | SW power cap 100%
+  slice 1: trial 23.39 ms | mean SM 1557 MHz | SW power cap 100%
+  slice 2: trial 22.92 ms | mean SM 1654 MHz | SW power cap 100%
+  slice 3: trial 22.88 ms | mean SM 1551 MHz | SW power cap 100%
+  slice 4: trial 23.08 ms | mean SM 1641 MHz | SW power cap 100%
+  slice 5: trial 22.73 ms | mean SM 1569 MHz | SW power cap 100%
+  slice 6: trial 23.14 ms | mean SM 1759 MHz | SW power cap 82%
+
+ours_C6_tpsp_sp: timing stretch 2.9 s (29 ticks); trial ms in order [19.71, 19.96, 21.52, 19.8, 21.25, 20.09, 20.45]
+  slice 0: trial 19.71 ms | mean SM 1576 MHz | SW power cap 100%
+  slice 1: trial 19.96 ms | mean SM 1424 MHz | SW power cap 100%
+  slice 2: trial 21.52 ms | mean SM 1564 MHz | SW power cap 100%
+  slice 3: trial 19.80 ms | mean SM 1470 MHz | SW power cap 100%
+  slice 4: trial 21.25 ms | mean SM 1531 MHz | SW power cap 100%
+  slice 5: trial 20.09 ms | mean SM 1537 MHz | SW power cap 100%
+  slice 6: trial 20.45 ms | mean SM 1748 MHz | SW power cap 78%
+
+ours_C6_ulysses_sp: timing stretch 2.9 s (29 ticks); trial ms in order [21.04, 21.3, 21.7, 21.03, 21.56, 21.09, 21.41]
+  slice 0: trial 21.04 ms | mean SM 1644 MHz | SW power cap 100%
+  slice 1: trial 21.30 ms | mean SM 1515 MHz | SW power cap 100%
+  slice 2: trial 21.70 ms | mean SM 1620 MHz | SW power cap 100%
+  slice 3: trial 21.03 ms | mean SM 1549 MHz | SW power cap 100%
+  slice 4: trial 21.56 ms | mean SM 1596 MHz | SW power cap 100%
+  slice 5: trial 21.09 ms | mean SM 1609 MHz | SW power cap 100%
+  slice 6: trial 21.41 ms | mean SM 1739 MHz | SW power cap 82%
+
+ours_C6_ulysses_sp_replicated: timing stretch 2.9 s (29 ticks); trial ms in order [20.4, 20.39, 21.38, 20.27, 21.19, 20.15, 20.61]
+  slice 0: trial 20.40 ms | mean SM 1620 MHz | SW power cap 100%
+  slice 1: trial 20.39 ms | mean SM 1487 MHz | SW power cap 100%
+  slice 2: trial 21.38 ms | mean SM 1611 MHz | SW power cap 100%
+  slice 3: trial 20.27 ms | mean SM 1528 MHz | SW power cap 100%
+  slice 4: trial 21.19 ms | mean SM 1563 MHz | SW power cap 100%
+  slice 5: trial 20.15 ms | mean SM 1619 MHz | SW power cap 100%
+  slice 6: trial 20.61 ms | mean SM 1730 MHz | SW power cap 80%
+
+ours_C6_search_1: timing stretch 2.7 s (27 ticks); trial ms in order [18.81, 18.96, 20.86, 19.0, 20.08, 19.64, 19.23]
+  slice 0: trial 18.81 ms | mean SM 1579 MHz | SW power cap 100%
+  slice 1: trial 18.96 ms | mean SM 1442 MHz | SW power cap 100%
+  slice 2: trial 20.86 ms | mean SM 1552 MHz | SW power cap 100%
+  slice 3: trial 19.00 ms | mean SM 1512 MHz | SW power cap 100%
+  slice 4: trial 20.08 ms | mean SM 1486 MHz | SW power cap 100%
+  slice 5: trial 19.64 ms | mean SM 1549 MHz | SW power cap 100%
+  slice 6: trial 19.23 ms | mean SM 1772 MHz | SW power cap 81%
+
+titan_C6_tp_sp_varlen_default: timing stretch 3.1 s (31 ticks); trial ms in order [20.91, 21.59, 22.13, 21.04, 22.34, 21.37, 22.2]
+  slice 0: trial 20.91 ms | mean SM 1542 MHz | SW power cap 100%
+  slice 1: trial 21.59 ms | mean SM 1459 MHz | SW power cap 100%
+  slice 2: trial 22.13 ms | mean SM 1544 MHz | SW power cap 100%
+  slice 3: trial 21.04 ms | mean SM 1448 MHz | SW power cap 100%
+  slice 4: trial 22.34 ms | mean SM 1546 MHz | SW power cap 100%
+  slice 5: trial 21.37 ms | mean SM 1475 MHz | SW power cap 100%
+  slice 6: trial 22.20 ms | mean SM 1791 MHz | SW power cap 80%
+
+titan_C6_async_tp_varlen_default: timing stretch 2.9 s (29 ticks); trial ms in order [18.63, 18.77, 20.99, 18.91, 20.21, 19.63, 19.21]
+  slice 0: trial 18.63 ms | mean SM 1462 MHz | SW power cap 100%
+  slice 1: trial 18.77 ms | mean SM 1331 MHz | SW power cap 100%
+  slice 2: trial 20.99 ms | mean SM 1459 MHz | SW power cap 100%
+  slice 3: trial 18.91 ms | mean SM 1364 MHz | SW power cap 100%
+  slice 4: trial 20.21 ms | mean SM 1443 MHz | SW power cap 100%
+  slice 5: trial 19.63 ms | mean SM 1453 MHz | SW power cap 100%
+  slice 6: trial 19.21 ms | mean SM 1813 MHz | SW power cap 75%
+
+ulysses_C6_fsdp_cudnn: timing stretch 3.4 s (34 ticks); trial ms in order [22.28, 23.13, 22.95, 22.81, 23.24, 22.65, 23.21]
+  slice 0: trial 22.28 ms | mean SM 1665 MHz | SW power cap 100%
+  slice 1: trial 23.13 ms | mean SM 1562 MHz | SW power cap 100%
+  slice 2: trial 22.95 ms | mean SM 1647 MHz | SW power cap 100%
+  slice 3: trial 22.81 ms | mean SM 1573 MHz | SW power cap 100%
+  slice 4: trial 23.24 ms | mean SM 1627 MHz | SW power cap 100%
+  slice 5: trial 22.65 ms | mean SM 1586 MHz | SW power cap 100%
+  slice 6: trial 23.21 ms | mean SM 1816 MHz | SW power cap 78%
+
+ulysses_C6_replicated_cudnn: timing stretch 2.9 s (29 ticks); trial ms in order [18.91, 19.03, 21.04, 19.13, 20.36, 19.62, 19.44]
+  slice 0: trial 18.91 ms | mean SM 1554 MHz | SW power cap 100%
+  slice 1: trial 19.03 ms | mean SM 1422 MHz | SW power cap 100%
+  slice 2: trial 21.04 ms | mean SM 1559 MHz | SW power cap 100%
+  slice 3: trial 19.13 ms | mean SM 1447 MHz | SW power cap 100%
+  slice 4: trial 20.36 ms | mean SM 1529 MHz | SW power cap 100%
+  slice 5: trial 19.62 ms | mean SM 1522 MHz | SW power cap 100%
+  slice 6: trial 19.44 ms | mean SM 1810 MHz | SW power cap 72%

@@ -1,0 +1,324 @@
+{
+ "critical_device": 3,
+ "devices": {
+  "0": {
+   "iterations": 4,
+   "cut": "first graph node",
+   "walls_ms": [
+    10.206745,
+    6.2461009999999995,
+    6.248212,
+    6.2560519999999995
+   ],
+   "chosen": [
+    51048271,
+    57304323
+   ],
+   "median": {
+    "attention": 1.8329469999999999,
+    "gemm_relayout": 2.682734,
+    "elementwise": 0.236542,
+    "unclassified": 0.0,
+    "comm_sync": 1.4651699999999999,
+    "idle": 0.038659,
+    "comm_sync_idle": 1.5038289999999999,
+    "wall": 6.2560519999999995,
+    "busy_attention": 1.8329469999999999,
+    "busy_gemm_relayout": 2.682734,
+    "busy_elementwise": 0.23657399999999998,
+    "busy_unclassified": 0.0,
+    "busy_comm_sync": 1.56869
+   }
+  },
+  "1": {
+   "iterations": 4,
+   "cut": "first graph node",
+   "walls_ms": [
+    7.210156,
+    6.245261999999999,
+    6.248302,
+    6.252558
+   ],
+   "chosen": [
+    51056844,
+    57309402
+   ],
+   "median": {
+    "attention": 1.8253709999999999,
+    "gemm_relayout": 2.690136,
+    "elementwise": 0.24243099999999998,
+    "unclassified": 0.0,
+    "comm_sync": 1.4542979999999999,
+    "idle": 0.040322,
+    "comm_sync_idle": 1.4946199999999998,
+    "wall": 6.252558,
+    "busy_attention": 1.8253709999999999,
+    "busy_gemm_relayout": 2.690136,
+    "busy_elementwise": 0.24265499999999998,
+    "busy_unclassified": 0.0,
+    "busy_comm_sync": 1.561593
+   }
+  },
+  "2": {
+   "iterations": 4,
+   "cut": "first graph node",
+   "walls_ms": [
+    6.922721,
+    6.250947999999999,
+    6.240708,
+    6.258757
+   ],
+   "chosen": [
+    51079003,
+    57337760
+   ],
+   "median": {
+    "attention": 1.84636,
+    "gemm_relayout": 2.721301,
+    "elementwise": 0.24178999999999998,
+    "unclassified": 0.0,
+    "comm_sync": 1.410871,
+    "idle": 0.038435,
+    "comm_sync_idle": 1.449306,
+    "wall": 6.258757,
+    "busy_attention": 1.84636,
+    "busy_gemm_relayout": 2.721301,
+    "busy_elementwise": 0.24185399999999999,
+    "busy_unclassified": 0.0,
+    "busy_comm_sync": 1.522486
+   }
+  },
+  "3": {
+   "iterations": 4,
+   "cut": "first graph node",
+   "walls_ms": [
+    10.289705,
+    6.2312639999999995,
+    6.260415,
+    6.247007
+   ],
+   "chosen": [
+    44815880,
+    51076295
+   ],
+   "median": {
+    "attention": 1.8400859999999999,
+    "gemm_relayout": 2.7133309999999997,
+    "elementwise": 0.244638,
+    "unclassified": 0.0,
+    "comm_sync": 1.423381,
+    "idle": 0.038979,
+    "comm_sync_idle": 1.4623599999999999,
+    "wall": 6.260415,
+    "busy_attention": 1.8400859999999999,
+    "busy_gemm_relayout": 2.7133309999999997,
+    "busy_elementwise": 0.245022,
+    "busy_unclassified": 0.0,
+    "busy_comm_sync": 1.5371409999999999
+   }
+  },
+  "4": {
+   "iterations": 4,
+   "cut": "first graph node",
+   "walls_ms": [
+    6.240461,
+    6.247179999999999,
+    6.2489729999999994,
+    6.256524
+   ],
+   "chosen": [
+    44809551,
+    51058524
+   ],
+   "median": {
+    "attention": 1.833105,
+    "gemm_relayout": 2.696876,
+    "elementwise": 0.24339,
+    "unclassified": 0.0,
+    "comm_sync": 1.4359549999999999,
+    "idle": 0.039646999999999995,
+    "comm_sync_idle": 1.4756019999999999,
+    "wall": 6.2489729999999994,
+    "busy_attention": 1.833105,
+    "busy_gemm_relayout": 2.696876,
+    "busy_elementwise": 0.243582,
+    "busy_unclassified": 0.0,
+    "busy_comm_sync": 1.5465149999999999
+   }
+  },
+  "5": {
+   "iterations": 4,
+   "cut": "first graph node",
+   "walls_ms": [
+    6.495235,
+    6.253603999999999,
+    6.2548189999999995,
+    6.237667999999999
+   ],
+   "chosen": [
+    44818156,
+    51072975
+   ],
+   "median": {
+    "attention": 1.8357999999999999,
+    "gemm_relayout": 2.703988,
+    "elementwise": 0.24204499999999998,
+    "unclassified": 0.0,
+    "comm_sync": 1.4328239999999999,
+    "idle": 0.040161999999999996,
+    "comm_sync_idle": 1.472986,
+    "wall": 6.2548189999999995,
+    "busy_attention": 1.8357999999999999,
+    "busy_gemm_relayout": 2.703988,
+    "busy_elementwise": 0.242077,
+    "busy_unclassified": 0.0,
+    "busy_comm_sync": 1.543351
+   }
+  },
+  "6": {
+   "iterations": 4,
+   "cut": "first graph node",
+   "walls_ms": [
+    6.18558,
+    6.242957,
+    6.255533,
+    6.257453
+   ],
+   "chosen": [
+    44765020,
+    51020553
+   ],
+   "median": {
+    "attention": 1.8095809999999999,
+    "gemm_relayout": 2.653459,
+    "elementwise": 0.23827099999999998,
+    "unclassified": 0.0,
+    "comm_sync": 1.5077559999999999,
+    "idle": 0.046466,
+    "comm_sync_idle": 1.554222,
+    "wall": 6.255533,
+    "busy_attention": 1.8095809999999999,
+    "busy_gemm_relayout": 2.653459,
+    "busy_elementwise": 0.238367,
+    "busy_unclassified": 0.0,
+    "busy_comm_sync": 1.612268
+   }
+  },
+  "7": {
+   "iterations": 4,
+   "cut": "first graph node",
+   "walls_ms": [
+    6.884322999999999,
+    6.245928,
+    6.249737,
+    6.246312
+   ],
+   "chosen": [
+    44790687,
+    51040424
+   ],
+   "median": {
+    "attention": 1.8195999999999999,
+    "gemm_relayout": 2.666665,
+    "elementwise": 0.243326,
+    "unclassified": 0.0,
+    "comm_sync": 1.478993,
+    "idle": 0.041152999999999995,
+    "comm_sync_idle": 1.520146,
+    "wall": 6.249737,
+    "busy_attention": 1.8195999999999999,
+    "busy_gemm_relayout": 2.666665,
+    "busy_elementwise": 0.24345399999999998,
+    "busy_unclassified": 0.0,
+    "busy_comm_sync": 1.58456
+   }
+  }
+ },
+ "critical_kernels_ms_chosen_iteration": [
+  [
+   "attention",
+   "cudnn_generated_fort_native_sdpa_sm90_flash_fprop_wgmma_f16_knob_1_64x128x128_4x1x1_cga1x1x1_kernel0_0",
+   1.8400859999999999
+  ],
+  [
+   "comm_sync",
+   "ncclDevKernel_AllGather_RING_LL(ncclDevKernelArgsStorage<(unsigned long)4096>)",
+   1.1746809999999999
+  ],
+  [
+   "comm_sync",
+   "ncclDevKernel_SendRecv(ncclDevKernelArgsStorage<(unsigned long)4096>)",
+   0.35631599999999997
+  ],
+  [
+   "comm_sync",
+   "memset",
+   0.006144
+  ],
+  [
+   "elementwise",
+   "triton_poi_fused__unsafe_view_mul_silu_6",
+   0.110527
+  ],
+  [
+   "elementwise",
+   "triton_poi_fused__unsafe_view_add_7",
+   0.041312
+  ],
+  [
+   "elementwise",
+   "triton_red_fused__to_copy__unsafe_view_add_mean_mul_pow_rsqrt_5",
+   0.032415
+  ],
+  [
+   "elementwise",
+   "triton_red_fused__to_copy_add_mean_mul_pow_rsqrt_0",
+   0.025504
+  ],
+  [
+   "elementwise",
+   "triton_poi_fused__unsafe_view_add_all_to_all_single_cat_clone_mul_neg_permute_slice_transpose_unsqueeze_view_1",
+   0.019968
+  ],
+  [
+   "elementwise",
+   "triton_poi_fused__unsafe_view_add_all_to_all_single_cat_clone_mul_neg_permute_slice_transpose_unsqueeze_view_2",
+   0.015295999999999999
+  ],
+  [
+   "gemm_relayout",
+   "nvjet_sm90_tst_320x128_64x3_1x2_h_bz_coopB_TNT",
+   1.248666
+  ],
+  [
+   "gemm_relayout",
+   "nvjet_sm90_tst_256x128_64x4_1x2_h_bz_coopA_TNT",
+   1.0868419999999999
+  ],
+  [
+   "gemm_relayout",
+   "at::native::detail::split_with_sizes_copy_out_contiguous_no_cast_kernel(char **, char **, long *, long *, long *, long, long)",
+   0.30316699999999996
+  ],
+  [
+   "gemm_relayout",
+   "void at::native::<unnamed>::multi_tensor_apply_kernel<at::native::<unnamed>::TensorListMetadata<(int)2>, at::native::<unnamed>::UnaryOpFunctor<c10::BFloat16, (int)2, (int)1, (int)1>, at::native::Copy<c10::BFloat16, c10::BFloat16>>(T1, T2, T3...)",
+   0.040479999999999995
+  ],
+  [
+   "gemm_relayout",
+   "triton_poi_fused_clone_permute_4",
+   0.019488
+  ],
+  [
+   "gemm_relayout",
+   "triton_poi_fused__unsafe_view_all_to_all_single_clone_permute_view_3",
+   0.010367999999999999
+  ],
+  [
+   "gemm_relayout",
+   "memcpy local",
+   0.004543999999999999
+  ]
+ ]
+}

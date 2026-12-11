@@ -1,0 +1,2 @@
+titan_C4_tp_sp_varlen_cudnn (device 4, chosen iteration), kernel order: NORM 0.030 | AG 0.748 | GEMM 0.264 | ATTN 1.972 | GEMM 0.212 | RS 0.742 | NORM 0.028 | AG 0.731 | GEMM 1.243 | GEMM 0.642 | RS 0.748
+titan_C6_tp_sp_varlen_default (device 5, chosen iteration), kernel order: NORM 0.058 | AG 1.262 | GEMM 0.952 | NORM 0.073 | GEMM 0.408 | GEMM 0.358 | NORM 0.034 | GEMM 0.213 | ATTN 7.000 | GEMM 1.277 | RS 1.311 | NORM 0.057 | AG 1.256 | GEMM 2.771 | GEMM 1.423 | RS 1.263

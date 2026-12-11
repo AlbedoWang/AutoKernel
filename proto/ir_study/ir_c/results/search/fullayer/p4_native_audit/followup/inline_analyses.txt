@@ -1,0 +1,41 @@
+The inline analyses of the follow-up (run with python3 from fullayer/p4_native_audit, sqlite traces local), verbatim;
+each produced the .out file named in its header.
+
+== D_attention_per_device.out (P4 traces)
+import sqlite3
+for n in ("ours_C6_ulysses_sp", "ulysses_C6_fsdp_cudnn", "ours_C6_tpsp_sp", "titan_C6_tp_sp_varlen_default", "ours_C6_search_1"):
+    c = sqlite3.connect(f"box/nsys_raw/nsys_{n}.sqlite")
+    s = {i: v for i, v in c.execute("select id, value from StringIds")}
+    rows = {}
+    for d, a, e, nm in c.execute("select deviceId, start, end, demangledName from CUPTI_ACTIVITY_KIND_KERNEL order by start"):
+        name = s.get(nm, "")
+        if "sdpa" in name or "FlashAttnFwd" in name:
+            rows.setdefault(d, []).append(round((e - a) * 1e-6, 3))
+    print(n, "attention kernel ms per call, per device (all calls in the capture):")
+    for d in sorted(rows):
+        print("  dev", d, rows[d])
+
+== F_gemm_sequence.out (P4 traces, the chosen iteration of followup/resplit_p4)
+import json, sqlite3
+for n in ("titan_C6_tp_sp_varlen_default", "ours_C6_tpsp_sp", "ours_C6_search_1"):
+    b = json.load(open(f"followup/resplit_p4/buckets_{n}.json"))
+    d = b["critical_device"]; lo, hi = b["devices"][str(d)]["chosen"]
+    c = sqlite3.connect(f"box/nsys_raw/nsys_{n}.sqlite")
+    s = {i: v for i, v in c.execute("select id, value from StringIds")}
+    seq = [(a, round((e - a) * 1e-6, 3), s.get(nm, "")[:44]) for a, e, nm in c.execute(
+        "select start, end, demangledName from CUPTI_ACTIVITY_KIND_KERNEL where deviceId=? and start>=? and start<? order by start", (d, lo, hi))
+        if "nvjet" in s.get(nm, "") or "gemm" in s.get(nm, "").lower()]
+    print(f"{n}: device {d}, GEMM calls in iteration order (ms, kernel):")
+    print("  " + "; ".join(f"{t} {k[13:44]}" for _, t, k in seq))
+
+== A_titan_collectives.out (P4 traces): as F_gemm_sequence, kernels tagged AG / RS / AR (ncclDevKernel_AllGather /
+   ReduceScatter / AllReduce), GEMM (nvjet), ATTN (sdpa / FlashAttn), NORM (norm), in order, with ms per call
+
+== item2_fsdp_start.out (P4 traces): in the chosen iteration of ulysses_C{4,6}_fsdp_cudnn, the first kernels and every
+   AllGather kernel with their start / end offsets from the iteration start
+
+== nsys_vs_timing.out (follow-up batch): per trace, the timing row's trials (ours.jsonl / natives.jsonl samples_ms) and
+   the buckets JSON's walls_ms of every rank (first iteration of each rank excluded): min / median / max, and the
+   critical rank's walls
+
+== the trial positions (from clock_trials.out): per C6 run the indices of the two slowest trials and of the fastest

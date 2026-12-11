@@ -36,6 +36,12 @@ SOURCES = {("C4", "2x4", "search_1"): ("m3_final", "search_1"),
            ("C6", "2x4", "search_1"): ("m3_final", "search_1"),
            ("C6", "2x4", "tpsp_sp"): ("m3_final", "expert_best"),
            ("C6", "2x4", "ulysses_sp"): ("m0c", "ulysses|sp", {}),
+           ("C4", "2x4", "tpsp_tpsp"): ("m0c", "tpsp|tpsp", {}),
+           ("C6", "2x4", "tpsp_tpsp"): ("m0c", "tpsp|tpsp", {}),
+           # every weight starting where its readers read it (no params: lower.place_params / price.Space's None
+           # placement); ulysses|sp reads every weight whole on every device, so this is the replicated start
+           ("C4", "2x4", "ulysses_sp_replicated"): ("m0c", "ulysses|sp", {}, "where_read"),
+           ("C6", "2x4", "ulysses_sp_replicated"): ("m0c", "ulysses|sp", {}, "where_read"),
            ("C6", "2x4", "cm_asynctp"): ("m0c", "cm_asynctp", {}),
            ("C6", "2x4", "static_spmd_default"): ("m3_final", "static_default")}
 
@@ -72,6 +78,8 @@ def fused_program(cn, ms, src, m=None, tab=None, blocks=None):
         rows = json.load(open(os.path.join(FULLAYER, "m0c", "out", "2_baseline", f"b_baseline_{cn}_{ms}.json")))
         p = next(x for x in rows["programs"] if x["program"] == label and x["knobs"] == knobs)
         make = next(mk for lb, kn, mk in E.programs(cs, mesh) if lb == label and kn == knobs)
+        if src[3:] == ("where_read",):
+            return cs, mesh, replace(fuse(cs, mesh, replace(make(), params=()), m, tab, blocks)[0], params=())
         prog = fuse(cs, mesh, make(), m, tab, blocks)[0]
         axes = p["best"]["params"]
     return cs, mesh, replace(prog, params=starts(cs, mesh, axes))

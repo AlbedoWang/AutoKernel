@@ -1,0 +1,24 @@
+
+## nsys_ours_C6_search_1.sqlite: critical device 4, 4 iterations (ms)
+iteration | attention | gemm_relayout | elementwise | unclassified | comm_sync | idle | sum | wall | sum - wall
+0 | 9.099 | 7.107 | 0.532 | 0.000 | 1.005 | 0.274 | 18.016 | 18.016 | +0.000000
+1 | 9.260 | 7.155 | 0.534 | 0.000 | 1.036 | 0.195 | 18.179 | 18.179 | +0.000000
+2 | 9.787 | 7.182 | 0.538 | 0.000 | 0.651 | 0.761 | 18.919 | 18.919 | +0.000000
+3 | 9.779 | 7.177 | 0.550 | 0.000 | 0.746 | 0.717 | 18.968 | 18.968 | +0.000000
+per-key upper median (fefdf97) | 9.779 | 7.177 | 0.538 | 0.000 | 1.005 | 0.717 | 19.216 | 18.919 | +0.296
+
+## nsys_ours_C6_ulysses_sp.sqlite: critical device 3, 4 iterations (ms)
+iteration | attention | gemm_relayout | elementwise | unclassified | comm_sync | idle | sum | wall | sum - wall
+0 | 9.464 | 7.181 | 0.446 | 0.000 | 4.083 | 0.462 | 21.635 | 21.635 | +0.000000
+1 | 9.521 | 7.201 | 0.433 | 0.000 | 4.722 | 0.542 | 22.418 | 22.418 | +0.000000
+2 | 9.512 | 7.231 | 0.441 | 0.000 | 3.804 | 0.202 | 21.190 | 21.190 | +0.000000
+3 | 9.274 | 7.267 | 0.440 | 0.000 | 3.373 | 0.827 | 21.181 | 21.181 | +0.000000
+per-key upper median (fefdf97) | 9.512 | 7.231 | 0.441 | 0.000 | 4.083 | 0.542 | 21.808 | 21.635 | +0.173
+
+## nsys_titan_C6_tp_sp_varlen_default.sqlite: critical device 5, 4 iterations (ms)
+iteration | attention | gemm_relayout | elementwise | unclassified | comm_sync | idle | sum | wall | sum - wall
+0 | 6.984 | 7.666 | 0.628 | 0.000 | 9.779 | 0.055 | 25.112 | 25.112 | +0.000000
+1 | 6.997 | 7.676 | 0.628 | 0.000 | 5.026 | 0.054 | 20.381 | 20.381 | +0.000000
+2 | 7.005 | 7.690 | 0.628 | 0.000 | 5.041 | 0.054 | 20.417 | 20.417 | +0.000000
+3 | 7.001 | 7.693 | 0.627 | 0.000 | 5.104 | 0.055 | 20.480 | 20.480 | +0.000000
+per-key upper median (fefdf97) | 7.001 | 7.690 | 0.628 | 0.000 | 5.104 | 0.055 | 20.477 | 20.480 | -0.003

@@ -1,0 +1,14 @@
+critical device 4 (4 iterations, cut at first graph node; walls [5.241, 4.713, 4.687, 4.684] ms; the median-wall one): wall 4.713 ms = attention 1.836 + GEMM/relayout 2.386 + elementwise/fused 0.242 + unclassified 0.000 + comm/sync 0.218 + idle 0.031 (comm + sync + idle 0.249)
+  attention | 1.8363 ms in the chosen iteration | cudnn_generated_fort_native_sdpa_sm90_flash_fprop_wgmma_f16_knob_1_64x128x128_4x1x1_cga1x1x1_kernel0_0
+  comm_sync | 0.4071 ms in the chosen iteration | ncclDevKernel_SendRecv(ncclDevKernelArgsStorage<(unsigned long)4096>)
+  comm_sync | 0.0058 ms in the chosen iteration | memset
+  elementwise | 0.1108 ms in the chosen iteration | triton_poi_fused__unsafe_view_mul_silu_6
+  elementwise | 0.0406 ms in the chosen iteration | triton_poi_fused__unsafe_view_add_7
+  elementwise | 0.0321 ms in the chosen iteration | triton_red_fused__to_copy__unsafe_view_add_mean_mul_pow_rsqrt_5
+  elementwise | 0.0244 ms in the chosen iteration | triton_red_fused__to_copy_add_mean_mul_pow_rsqrt_0
+  elementwise | 0.0204 ms in the chosen iteration | triton_poi_fused__unsafe_view_add_all_to_all_single_cat_clone_mul_neg_permute_slice_transpose_unsqueeze_view_1
+  elementwise | 0.0135 ms in the chosen iteration | triton_poi_fused__unsafe_view_add_all_to_all_single_cat_clone_mul_neg_permute_slice_transpose_unsqueeze_view_2
+  gemm_relayout | 1.2385 ms in the chosen iteration | nvjet_sm90_tst_320x128_64x3_1x2_h_bz_coopB_TNT
+  gemm_relayout | 1.1147 ms in the chosen iteration | nvjet_sm90_tst_256x128_64x4_1x2_h_bz_coopA_TNT
+  gemm_relayout | 0.0203 ms in the chosen iteration | triton_poi_fused_clone_permute_4
+  gemm_relayout | 0.0128 ms in the chosen iteration | triton_poi_fused__unsafe_view_all_to_all_single_clone_permute_view_3
