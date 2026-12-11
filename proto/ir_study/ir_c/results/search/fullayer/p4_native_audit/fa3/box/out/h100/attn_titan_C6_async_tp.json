@@ -1,0 +1,373 @@
+{
+ "critical_device": 3,
+ "devices": {
+  "0": {
+   "iterations": 4,
+   "cut": "first graph node",
+   "median": {
+    "wall": 17.985608499999998,
+    "attention_sum": 6.94013,
+    "attention_busy": 6.9374899999999995,
+    "attention_kernels": 2.0
+   },
+   "per_iteration": [
+    {
+     "wall": 21.717744,
+     "attention_sum": 6.9205939999999995,
+     "attention_busy": 6.91813,
+     "attention_kernels": 2
+    },
+    {
+     "wall": 17.694122999999998,
+     "attention_sum": 6.931921999999999,
+     "attention_busy": 6.929393999999999,
+     "attention_kernels": 2
+    },
+    {
+     "wall": 17.794826,
+     "attention_sum": 6.9507699999999994,
+     "attention_busy": 6.948049999999999,
+     "attention_kernels": 2
+    },
+    {
+     "wall": 18.176391,
+     "attention_sum": 6.948338,
+     "attention_busy": 6.945586,
+     "attention_kernels": 2
+    }
+   ],
+   "kernels_ms_per_iteration": [
+    [
+     "void cutlass::device_kernel<flash::enable_sm90<flash::FlashAttnFwdSm90<flash::CollectiveMainloopFwdSm90<(int)2, cute::tuple<cute::C<(int)1>, cute::C<(int)1>, cute::C<(int)1>>, cute::tuple<cute::C<(int)128>, cute::C<(int)128>, cute::C<(int)192>>, (int)128, cutlass::bfloat16_t, float, cutlass::arch::Sm90, (bool)1, (bool)0, (bool)0, (bool)1, (bool)0, (bool)0, (bool)0, (bool)1, (bool)1, (bool)0, (bool)0, (bool)0>, flash::CollectiveEpilogueFwd<cute::tuple<cute::C<(int)128>, cute::C<(int)128>, cute::C<(int)128>>, cute::tuple<cute::C<(int)1>, cute::C<(int)1>, cute::C<(int)1>>, cutlass::bfloat16_t, cutlass::arch::Sm90, (int)256, (bool)1, (bool)0, (bool)0, (bool)0>, flash::VarlenDynamicPersistentTileScheduler<(int)128, (int)128, (int)256, (int)32, (bool)0, (bool)0, (bool)1, (bool)1, (bool)1, (bool)1>>>>(T1::Params)",
+     6.9345859999999995
+    ],
+    [
+     "void flash::prepare_varlen_num_blocks_kernel<(int)1, (bool)1>(int, int, int, const int *, const int *, const int *, const int *, const int *, const int *, int, int, int, int, int, cutlass::FastDivmod, cutlass::FastDivmod, int *, int *, int *, int *, int *, bool, bool, bool, int)",
+     0.0033199999999999996
+    ]
+   ]
+  },
+  "1": {
+   "iterations": 4,
+   "cut": "first graph node",
+   "median": {
+    "wall": 17.984865999999997,
+    "attention_sum": 6.932254499999999,
+    "attention_busy": 6.9297745,
+    "attention_kernels": 2.0
+   },
+   "per_iteration": [
+    {
+     "wall": 18.588912999999998,
+     "attention_sum": 6.915311,
+     "attention_busy": 6.912751,
+     "attention_kernels": 2
+    },
+    {
+     "wall": 17.691699,
+     "attention_sum": 6.9290069999999995,
+     "attention_busy": 6.926543,
+     "attention_kernels": 2
+    },
+    {
+     "wall": 17.794738,
+     "attention_sum": 6.935502,
+     "attention_busy": 6.933006,
+     "attention_kernels": 2
+    },
+    {
+     "wall": 18.174993999999998,
+     "attention_sum": 6.942606,
+     "attention_busy": 6.94011,
+     "attention_kernels": 2
+    }
+   ],
+   "kernels_ms_per_iteration": [
+    [
+     "void cutlass::device_kernel<flash::enable_sm90<flash::FlashAttnFwdSm90<flash::CollectiveMainloopFwdSm90<(int)2, cute::tuple<cute::C<(int)1>, cute::C<(int)1>, cute::C<(int)1>>, cute::tuple<cute::C<(int)128>, cute::C<(int)128>, cute::C<(int)192>>, (int)128, cutlass::bfloat16_t, float, cutlass::arch::Sm90, (bool)1, (bool)0, (bool)0, (bool)1, (bool)0, (bool)0, (bool)0, (bool)1, (bool)1, (bool)0, (bool)0, (bool)0>, flash::CollectiveEpilogueFwd<cute::tuple<cute::C<(int)128>, cute::C<(int)128>, cute::C<(int)128>>, cute::tuple<cute::C<(int)1>, cute::C<(int)1>, cute::C<(int)1>>, cutlass::bfloat16_t, cutlass::arch::Sm90, (int)256, (bool)1, (bool)0, (bool)0, (bool)0>, flash::VarlenDynamicPersistentTileScheduler<(int)128, (int)128, (int)256, (int)32, (bool)0, (bool)0, (bool)1, (bool)1, (bool)1, (bool)1>>>>(T1::Params)",
+     6.9274225
+    ],
+    [
+     "void flash::prepare_varlen_num_blocks_kernel<(int)1, (bool)1>(int, int, int, const int *, const int *, const int *, const int *, const int *, const int *, int, int, int, int, int, cutlass::FastDivmod, cutlass::FastDivmod, int *, int *, int *, int *, int *, bool, bool, bool, int)",
+     0.003184
+    ]
+   ]
+  },
+  "2": {
+   "iterations": 4,
+   "cut": "first graph node",
+   "median": {
+    "wall": 17.986821499999998,
+    "attention_sum": 7.026323,
+    "attention_busy": 7.023842999999999,
+    "attention_kernels": 2.0
+   },
+   "per_iteration": [
+    {
+     "wall": 18.389332,
+     "attention_sum": 7.016483,
+     "attention_busy": 7.013891,
+     "attention_kernels": 2
+    },
+    {
+     "wall": 17.692791,
+     "attention_sum": 7.021379,
+     "attention_busy": 7.018915,
+     "attention_kernels": 2
+    },
+    {
+     "wall": 17.799253999999998,
+     "attention_sum": 7.031267,
+     "attention_busy": 7.028771,
+     "attention_kernels": 2
+    },
+    {
+     "wall": 18.174388999999998,
+     "attention_sum": 7.0471379999999995,
+     "attention_busy": 7.044321999999999,
+     "attention_kernels": 2
+    }
+   ],
+   "kernels_ms_per_iteration": [
+    [
+     "void cutlass::device_kernel<flash::enable_sm90<flash::FlashAttnFwdSm90<flash::CollectiveMainloopFwdSm90<(int)2, cute::tuple<cute::C<(int)1>, cute::C<(int)1>, cute::C<(int)1>>, cute::tuple<cute::C<(int)128>, cute::C<(int)128>, cute::C<(int)192>>, (int)128, cutlass::bfloat16_t, float, cutlass::arch::Sm90, (bool)1, (bool)0, (bool)0, (bool)1, (bool)0, (bool)0, (bool)0, (bool)1, (bool)1, (bool)0, (bool)0, (bool)0>, flash::CollectiveEpilogueFwd<cute::tuple<cute::C<(int)128>, cute::C<(int)128>, cute::C<(int)128>>, cute::tuple<cute::C<(int)1>, cute::C<(int)1>, cute::C<(int)1>>, cutlass::bfloat16_t, cutlass::arch::Sm90, (int)256, (bool)1, (bool)0, (bool)0, (bool)0>, flash::VarlenDynamicPersistentTileScheduler<(int)128, (int)128, (int)256, (int)32, (bool)0, (bool)0, (bool)1, (bool)1, (bool)1, (bool)1>>>>(T1::Params)",
+     7.025778750000001
+    ],
+    [
+     "void flash::prepare_varlen_num_blocks_kernel<(int)1, (bool)1>(int, int, int, const int *, const int *, const int *, const int *, const int *, const int *, int, int, int, int, int, cutlass::FastDivmod, cutlass::FastDivmod, int *, int *, int *, int *, int *, bool, bool, bool, int)",
+     0.003288
+    ]
+   ]
+  },
+  "3": {
+   "iterations": 4,
+   "cut": "first graph node",
+   "median": {
+    "wall": 17.986842,
+    "attention_sum": 7.0024145,
+    "attention_busy": 6.999774499999999,
+    "attention_kernels": 2.0
+   },
+   "per_iteration": [
+    {
+     "wall": 19.090245,
+     "attention_sum": 6.986206999999999,
+     "attention_busy": 6.983743,
+     "attention_kernels": 2
+    },
+    {
+     "wall": 17.691914999999998,
+     "attention_sum": 7.00291,
+     "attention_busy": 7.000445999999999,
+     "attention_kernels": 2
+    },
+    {
+     "wall": 17.797259,
+     "attention_sum": 7.022558,
+     "attention_busy": 7.019774,
+     "attention_kernels": 2
+    },
+    {
+     "wall": 18.176425,
+     "attention_sum": 7.001919,
+     "attention_busy": 6.999103,
+     "attention_kernels": 2
+    }
+   ],
+   "kernels_ms_per_iteration": [
+    [
+     "void cutlass::device_kernel<flash::enable_sm90<flash::FlashAttnFwdSm90<flash::CollectiveMainloopFwdSm90<(int)2, cute::tuple<cute::C<(int)1>, cute::C<(int)1>, cute::C<(int)1>>, cute::tuple<cute::C<(int)128>, cute::C<(int)128>, cute::C<(int)192>>, (int)128, cutlass::bfloat16_t, float, cutlass::arch::Sm90, (bool)1, (bool)0, (bool)0, (bool)1, (bool)0, (bool)0, (bool)0, (bool)1, (bool)1, (bool)0, (bool)0, (bool)0>, flash::CollectiveEpilogueFwd<cute::tuple<cute::C<(int)128>, cute::C<(int)128>, cute::C<(int)128>>, cute::tuple<cute::C<(int)1>, cute::C<(int)1>, cute::C<(int)1>>, cutlass::bfloat16_t, cutlass::arch::Sm90, (int)256, (bool)1, (bool)0, (bool)0, (bool)0>, flash::VarlenDynamicPersistentTileScheduler<(int)128, (int)128, (int)256, (int)32, (bool)0, (bool)0, (bool)1, (bool)1, (bool)1, (bool)1>>>>(T1::Params)",
+     7.0000545
+    ],
+    [
+     "void flash::prepare_varlen_num_blocks_kernel<(int)1, (bool)1>(int, int, int, const int *, const int *, const int *, const int *, const int *, const int *, int, int, int, int, int, cutlass::FastDivmod, cutlass::FastDivmod, int *, int *, int *, int *, int *, bool, bool, bool, int)",
+     0.0033439999999999998
+    ]
+   ]
+  },
+  "4": {
+   "iterations": 4,
+   "cut": "first graph node",
+   "median": {
+    "wall": 17.985569499999997,
+    "attention_sum": 6.975880999999999,
+    "attention_busy": 6.973273,
+    "attention_kernels": 2.0
+   },
+   "per_iteration": [
+    {
+     "wall": 22.094352999999998,
+     "attention_sum": 6.953672,
+     "attention_busy": 6.951143999999999,
+     "attention_kernels": 2
+    },
+    {
+     "wall": 17.693556,
+     "attention_sum": 6.9662809999999995,
+     "attention_busy": 6.963817,
+     "attention_kernels": 2
+    },
+    {
+     "wall": 17.797010999999998,
+     "attention_sum": 6.985481,
+     "attention_busy": 6.982729,
+     "attention_kernels": 2
+    },
+    {
+     "wall": 18.174128,
+     "attention_sum": 7.195622999999999,
+     "attention_busy": 7.192711,
+     "attention_kernels": 2
+    }
+   ],
+   "kernels_ms_per_iteration": [
+    [
+     "void cutlass::device_kernel<flash::enable_sm90<flash::FlashAttnFwdSm90<flash::CollectiveMainloopFwdSm90<(int)2, cute::tuple<cute::C<(int)1>, cute::C<(int)1>, cute::C<(int)1>>, cute::tuple<cute::C<(int)128>, cute::C<(int)128>, cute::C<(int)192>>, (int)128, cutlass::bfloat16_t, float, cutlass::arch::Sm90, (bool)1, (bool)0, (bool)0, (bool)1, (bool)0, (bool)0, (bool)0, (bool)1, (bool)1, (bool)0, (bool)0, (bool)0>, flash::CollectiveEpilogueFwd<cute::tuple<cute::C<(int)128>, cute::C<(int)128>, cute::C<(int)128>>, cute::tuple<cute::C<(int)1>, cute::C<(int)1>, cute::C<(int)1>>, cutlass::bfloat16_t, cutlass::arch::Sm90, (int)256, (bool)1, (bool)0, (bool)0, (bool)0>, flash::VarlenDynamicPersistentTileScheduler<(int)128, (int)128, (int)256, (int)32, (bool)0, (bool)0, (bool)1, (bool)1, (bool)1, (bool)1>>>>(T1::Params)",
+     7.021880249999999
+    ],
+    [
+     "void flash::prepare_varlen_num_blocks_kernel<(int)1, (bool)1>(int, int, int, const int *, const int *, const int *, const int *, const int *, const int *, int, int, int, int, int, cutlass::FastDivmod, cutlass::FastDivmod, int *, int *, int *, int *, int *, bool, bool, bool, int)",
+     0.003384
+    ]
+   ]
+  },
+  "5": {
+   "iterations": 4,
+   "cut": "first graph node",
+   "median": {
+    "wall": 17.8849475,
+    "attention_sum": 7.001602,
+    "attention_busy": 6.999105999999999,
+    "attention_kernels": 2.0
+   },
+   "per_iteration": [
+    {
+     "wall": 17.973682999999998,
+     "attention_sum": 6.984738,
+     "attention_busy": 6.9823059999999995,
+     "attention_kernels": 2
+    },
+    {
+     "wall": 17.692403,
+     "attention_sum": 6.999298,
+     "attention_busy": 6.996738,
+     "attention_kernels": 2
+    },
+    {
+     "wall": 17.796212,
+     "attention_sum": 7.003906,
+     "attention_busy": 7.001474,
+     "attention_kernels": 2
+    },
+    {
+     "wall": 18.177521,
+     "attention_sum": 7.256225,
+     "attention_busy": 7.253505,
+     "attention_kernels": 2
+    }
+   ],
+   "kernels_ms_per_iteration": [
+    [
+     "void cutlass::device_kernel<flash::enable_sm90<flash::FlashAttnFwdSm90<flash::CollectiveMainloopFwdSm90<(int)2, cute::tuple<cute::C<(int)1>, cute::C<(int)1>, cute::C<(int)1>>, cute::tuple<cute::C<(int)128>, cute::C<(int)128>, cute::C<(int)192>>, (int)128, cutlass::bfloat16_t, float, cutlass::arch::Sm90, (bool)1, (bool)0, (bool)0, (bool)1, (bool)0, (bool)0, (bool)0, (bool)1, (bool)1, (bool)0, (bool)0, (bool)0>, flash::CollectiveEpilogueFwd<cute::tuple<cute::C<(int)128>, cute::C<(int)128>, cute::C<(int)128>>, cute::tuple<cute::C<(int)1>, cute::C<(int)1>, cute::C<(int)1>>, cutlass::bfloat16_t, cutlass::arch::Sm90, (int)256, (bool)1, (bool)0, (bool)0, (bool)0>, flash::VarlenDynamicPersistentTileScheduler<(int)128, (int)128, (int)256, (int)32, (bool)0, (bool)0, (bool)1, (bool)1, (bool)1, (bool)1>>>>(T1::Params)",
+     7.05780975
+    ],
+    [
+     "void flash::prepare_varlen_num_blocks_kernel<(int)1, (bool)1>(int, int, int, const int *, const int *, const int *, const int *, const int *, const int *, int, int, int, int, int, cutlass::FastDivmod, cutlass::FastDivmod, int *, int *, int *, int *, int *, bool, bool, bool, int)",
+     0.0032320000000000005
+    ]
+   ]
+  },
+  "6": {
+   "iterations": 4,
+   "cut": "first graph node",
+   "median": {
+    "wall": 17.885616499999998,
+    "attention_sum": 6.86205,
+    "attention_busy": 6.8594895,
+    "attention_kernels": 2.0
+   },
+   "per_iteration": [
+    {
+     "wall": 17.971681,
+     "attention_sum": 6.840113,
+     "attention_busy": 6.837617,
+     "attention_kernels": 2
+    },
+    {
+     "wall": 17.692830999999998,
+     "attention_sum": 6.851057,
+     "attention_busy": 6.848592999999999,
+     "attention_kernels": 2
+    },
+    {
+     "wall": 17.799552,
+     "attention_sum": 6.873043,
+     "attention_busy": 6.870386,
+     "attention_kernels": 2
+    },
+    {
+     "wall": 18.17693,
+     "attention_sum": 6.9899059999999995,
+     "attention_busy": 6.987121999999999,
+     "attention_kernels": 2
+    }
+   ],
+   "kernels_ms_per_iteration": [
+    [
+     "void cutlass::device_kernel<flash::enable_sm90<flash::FlashAttnFwdSm90<flash::CollectiveMainloopFwdSm90<(int)2, cute::tuple<cute::C<(int)1>, cute::C<(int)1>, cute::C<(int)1>>, cute::tuple<cute::C<(int)128>, cute::C<(int)128>, cute::C<(int)192>>, (int)128, cutlass::bfloat16_t, float, cutlass::arch::Sm90, (bool)1, (bool)0, (bool)0, (bool)1, (bool)0, (bool)0, (bool)0, (bool)1, (bool)1, (bool)0, (bool)0, (bool)0>, flash::CollectiveEpilogueFwd<cute::tuple<cute::C<(int)128>, cute::C<(int)128>, cute::C<(int)128>>, cute::tuple<cute::C<(int)1>, cute::C<(int)1>, cute::C<(int)1>>, cutlass::bfloat16_t, cutlass::arch::Sm90, (int)256, (bool)1, (bool)0, (bool)0, (bool)0>, flash::VarlenDynamicPersistentTileScheduler<(int)128, (int)128, (int)256, (int)32, (bool)0, (bool)0, (bool)1, (bool)1, (bool)1, (bool)1>>>>(T1::Params)",
+     6.8852174999999995
+    ],
+    [
+     "void flash::prepare_varlen_num_blocks_kernel<(int)1, (bool)1>(int, int, int, const int *, const int *, const int *, const int *, const int *, const int *, int, int, int, int, int, cutlass::FastDivmod, cutlass::FastDivmod, int *, int *, int *, int *, int *, bool, bool, bool, int)",
+     0.00331225
+    ]
+   ]
+  },
+  "7": {
+   "iterations": 4,
+   "cut": "first graph node",
+   "median": {
+    "wall": 17.745686999999997,
+    "attention_sum": 6.9056679999999995,
+    "attention_busy": 6.90306,
+    "attention_kernels": 2.0
+   },
+   "per_iteration": [
+    {
+     "wall": 17.668806999999997,
+     "attention_sum": 6.895108,
+     "attention_busy": 6.892644,
+     "attention_kernels": 2
+    },
+    {
+     "wall": 17.694278999999998,
+     "attention_sum": 6.905828,
+     "attention_busy": 6.903396,
+     "attention_kernels": 2
+    },
+    {
+     "wall": 17.797095,
+     "attention_sum": 6.919332,
+     "attention_busy": 6.916772,
+     "attention_kernels": 2
+    },
+    {
+     "wall": 18.173313999999998,
+     "attention_sum": 6.905507999999999,
+     "attention_busy": 6.902724,
+     "attention_kernels": 2
+    }
+   ],
+   "kernels_ms_per_iteration": [
+    [
+     "void cutlass::device_kernel<flash::enable_sm90<flash::FlashAttnFwdSm90<flash::CollectiveMainloopFwdSm90<(int)2, cute::tuple<cute::C<(int)1>, cute::C<(int)1>, cute::C<(int)1>>, cute::tuple<cute::C<(int)128>, cute::C<(int)128>, cute::C<(int)192>>, (int)128, cutlass::bfloat16_t, float, cutlass::arch::Sm90, (bool)1, (bool)0, (bool)0, (bool)1, (bool)0, (bool)0, (bool)0, (bool)1, (bool)1, (bool)0, (bool)0, (bool)0>, flash::CollectiveEpilogueFwd<cute::tuple<cute::C<(int)128>, cute::C<(int)128>, cute::C<(int)128>>, cute::tuple<cute::C<(int)1>, cute::C<(int)1>, cute::C<(int)1>>, cutlass::bfloat16_t, cutlass::arch::Sm90, (int)256, (bool)1, (bool)0, (bool)0, (bool)0>, flash::VarlenDynamicPersistentTileScheduler<(int)128, (int)128, (int)256, (int)32, (bool)0, (bool)0, (bool)1, (bool)1, (bool)1, (bool)1>>>>(T1::Params)",
+     6.903163999999999
+    ],
+    [
+     "void flash::prepare_varlen_num_blocks_kernel<(int)1, (bool)1>(int, int, int, const int *, const int *, const int *, const int *, const int *, const int *, int, int, int, int, int, cutlass::FastDivmod, cutlass::FastDivmod, int *, int *, int *, int *, int *, bool, bool, bool, int)",
+     0.00328
+    ]
+   ]
+  }
+ }
+}

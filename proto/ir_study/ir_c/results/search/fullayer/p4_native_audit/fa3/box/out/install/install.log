@@ -1,0 +1,28 @@
+date: 2026-12-10T23:47:04Z
+== titan_env install (the source of the binary)
+{"url":"file:///home/ubuntu/flash-attention-titan/hopper","dir_info":{}}
+== sha256 titan_env installed files vs uv archive
+flash_attn_3/_C.abi3.so titan 1704bb7c2950e263b6627e58ec0d11ebdc638177e489b99c2b7af7ad32f34205 archive 1704bb7c2950e263b6627e58ec0d11ebdc638177e489b99c2b7af7ad32f34205 EQUAL
+flash_attn_3/__init__.py titan 362bca1d0502eca70a2d051eea4ad27b5ea8ec94132df156d61ff4326e6aaa23 archive 362bca1d0502eca70a2d051eea4ad27b5ea8ec94132df156d61ff4326e6aaa23 EQUAL
+flash_attn_3/flash_attn_config.py titan 255bbac5b1c027fc5862396753e81cf66ffbc7e3c40ee3b5d1a098efc842be00 archive 255bbac5b1c027fc5862396753e81cf66ffbc7e3c40ee3b5d1a098efc842be00 EQUAL
+flash_attn_3/flash_attn_interface.py titan 39f173452b4906d0ba7371e4c21947be7c7156d06825ec058364fd3fa4b0de49 archive 39f173452b4906d0ba7371e4c21947be7c7156d06825ec058364fd3fa4b0de49 EQUAL
+flash_attn_config.py titan 230692674fcea7c40116b5e2503e03b600534f4a3da670eca8a9e38799162c87 archive 230692674fcea7c40116b5e2503e03b600534f4a3da670eca8a9e38799162c87 EQUAL
+flash_attn_interface.py titan 887eb85ea5380707a78cd15dc04169e654f4dee58f9bddab49a2ce71f1680e35 archive 887eb85ea5380707a78cd15dc04169e654f4dee58f9bddab49a2ce71f1680e35 EQUAL
+== rollback copy of ak_env's flash_attn_3 -> /home/ubuntu/fa3_rollback/ak_env_before_titan_fa3
+rollback wheel /home/ubuntu/fa3_rollback/ak_env_before_titan_fa3/flash_attn_3-3.0.1-cp310-abi3-linux_x86_64.whl
+86fa6fe4005f947d7f0124e7a871a5e1fd7e855924b49d886fa22eadf4bb013a  /home/ubuntu/fa3_rollback/ak_env_before_titan_fa3/flash_attn_3/_C.abi3.so
+dc5b11015a0ecbe041a1dd503ffa70852f3db7e07dc92b975de6a0af98969ab7  /home/ubuntu/fa3_rollback/ak_env_before_titan_fa3/flash_attn_3-3.0.1-cp310-abi3-linux_x86_64.whl
+== the titan wheel from the uv archive -> /home/ubuntu/fa3_wheels/titan/flash_attn_3-3.0.1-cp310-abi3-linux_x86_64.whl
+wheel /home/ubuntu/fa3_wheels/titan/flash_attn_3-3.0.1-cp310-abi3-linux_x86_64.whl ['flash_attn_3-3.0.1.dist-info/METADATA', 'flash_attn_3-3.0.1.dist-info/RECORD', 'flash_attn_3-3.0.1.dist-info/WHEEL', 'flash_attn_3-3.0.1.dist-info/top_level.txt', 'flash_attn_3/_C.abi3.so', 'flash_attn_3/__init__.py', 'flash_attn_3/flash_attn_config.py', 'flash_attn_3/flash_attn_interface.py', 'flash_attn_config.py', 'flash_attn_interface.py']
+9918ee081e56ed0adafcd1552f804f3dac136fa3dba2fdb181ea22714cffd272  /home/ubuntu/fa3_wheels/titan/flash_attn_3-3.0.1-cp310-abi3-linux_x86_64.whl
+== install
+Using Python 3.12.3 environment at: ak_env
+Resolved 1 package in 1ms
+Prepared 1 package in 89ms
+Uninstalled 1 package in 2ms
+Installed 1 package in 0.69ms
+ - flash-attn-3==3.0.1 (from file:///home/ubuntu/flash-attention/hopper)
+ + flash-attn-3==3.0.1 (from file:///home/ubuntu/fa3_wheels/titan/flash_attn_3-3.0.1-cp310-abi3-linux_x86_64.whl)
+uv exit 0
+1704bb7c2950e263b6627e58ec0d11ebdc638177e489b99c2b7af7ad32f34205  /home/ubuntu/ak_env/lib/python3.12/site-packages/flash_attn_3/_C.abi3.so
+1704bb7c2950e263b6627e58ec0d11ebdc638177e489b99c2b7af7ad32f34205  /home/ubuntu/titan_env/lib/python3.12/site-packages/flash_attn_3/_C.abi3.so

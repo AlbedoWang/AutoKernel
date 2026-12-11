@@ -1,0 +1,27 @@
+date: 2026-12-11T00:21:33Z
+git rev-parse HEAD: fefdf97c55966c3fb624618ef9475f94875edc36
+branch: prototype/ir-c-search
+git status --short:
+ M autokernel/runtime/dispatch.py
+ M autokernel/runtime/lib.py
+ M proto/ir_study/common/cost.py
+ M proto/ir_study/h100_anchor/attn_calls.py
+ M proto/ir_study/h100_anchor/calib_micro.py
+ M proto/ir_study/h100_anchor/execute.py
+ M proto/ir_study/h100_anchor/nsys_split.py
+ M proto/ir_study/ir_c/results/search/twostage/export_plans.py
+ M scripts/box_setup.sh
+?? proto/ir_study/ir_c/results/search/fullayer/p4_native_audit/AUDIT_v1_native_vs_execute.md
+?? proto/ir_study/ir_c/results/search/fullayer/p4_native_audit/fa3/
+?? proto/ir_study/ir_c/results/search/fullayer/p4_native_audit/followup/
+git diff --stat HEAD (tracked files):
+ autokernel/runtime/dispatch.py                     | 45 +++++++++++++++++++-
+ autokernel/runtime/lib.py                          | 19 ++++++---
+ proto/ir_study/common/cost.py                      | 36 ++++++++++++++--
+ proto/ir_study/h100_anchor/attn_calls.py           | 22 ++++++----
+ proto/ir_study/h100_anchor/calib_micro.py          |  8 ++--
+ proto/ir_study/h100_anchor/execute.py              | 23 +++++-----
+ proto/ir_study/h100_anchor/nsys_split.py           | 49 ++++++++++++----------
+ .../ir_c/results/search/twostage/export_plans.py   |  8 ++++
+ scripts/box_setup.sh                               |  9 ++--
+ 9 files changed, 159 insertions(+), 60 deletions(-)

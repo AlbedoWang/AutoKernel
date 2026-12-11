@@ -1,0 +1,27 @@
+critical device 2 (4 iterations, cut at barrier ends; walls [16.53, 16.527, 16.843, 17.12] ms; the median-wall one): wall 16.843 ms = attention 7.714 + GEMM/relayout 7.231 + elementwise/fused 0.542 + unclassified 0.000 + comm/sync 0.762 + idle 0.594 (comm + sync + idle 1.356)
+  attention | 6.2642 ms in the chosen iteration | void cutlass::device_kernel<flash::enable_sm90<flash::FlashAttnFwdSm90<flash::CollectiveMainloopFwdSm90<(int)2, cute::tuple<cute::C<(int)1>, cute::C<(int)1>, cu
+  attention | 1.0436 ms in the chosen iteration | void cutlass::device_kernel<flash::enable_sm90<flash::FlashAttnFwdSm90<flash::CollectiveMainloopFwdSm90<(int)2, cute::tuple<cute::C<(int)1>, cute::C<(int)1>, cu
+  attention | 0.4070 ms in the chosen iteration | _lse_merge_k
+  comm_sync | 3.7866 ms in the chosen iteration | memcpy peer-to-peer
+  comm_sync | 0.1572 ms in the chosen iteration | memset
+  comm_sync | 0.0054 ms in the chosen iteration | _k_kbar
+  elementwise | 0.1422 ms in the chosen iteration | triton_poi_fused__to_copy_copy__mul_silu_0
+  elementwise | 0.1369 ms in the chosen iteration | triton_red_fused__to_copy_add_copy__mul_rsqrt_sum_view_0
+  elementwise | 0.1132 ms in the chosen iteration | void at::native::elementwise_kernel<(int)128, (int)4, void at::native::gpu_kernel_impl_nocast<at::native::CUDAFunctor_add<c10::BFloat16>>(at::TensorIteratorBase
+  elementwise | 0.0772 ms in the chosen iteration | triton_poi_fused__to_copy_add_cat_mul_neg_permute_slice_view_0
+  elementwise | 0.0567 ms in the chosen iteration | void at::native::vectorized_elementwise_kernel<(int)8, at::native::CUDAFunctor_add<c10::BFloat16>, std::array<char *, (unsigned long)3>, (bool)0>(int, T2, T3)
+  elementwise | 0.0094 ms in the chosen iteration | void at::native::vectorized_elementwise_kernel<(int)4, at::native::FillFunctor<float>, std::array<char *, (unsigned long)1>, (bool)0>(int, T2, T3)
+  elementwise | 0.0036 ms in the chosen iteration | triton_per_fused__to_copy_add_copy__mul_rsqrt_sum_view_0
+  elementwise | 0.0024 ms in the chosen iteration | triton_poi_fused__to_copy_add_cat_copy__mul_neg_slice_0
+  gemm_relayout | 3.2438 ms in the chosen iteration | nvjet_sm90_tst_192x192_64x4_2x1_v_bz_coopB_TNN
+  gemm_relayout | 2.8735 ms in the chosen iteration | nvjet_sm90_tst_256x128_64x4_1x2_h_bz_coopA_TNT
+  gemm_relayout | 0.3778 ms in the chosen iteration | void at::native::elementwise_kernel<(int)128, (int)4, void at::native::gpu_kernel_impl_nocast<at::native::direct_copy_kernel_cuda(at::TensorIteratorBase &)::[la
+  gemm_relayout | 0.1818 ms in the chosen iteration | triton_poi_fused__to_copy_cat_copy_copy__permute_slice_1
+  gemm_relayout | 0.1305 ms in the chosen iteration | void at::native::vectorized_elementwise_kernel<(int)8, void at::native::converting_copy_kernel_cuda<float, c10::BFloat16>(at::TensorIteratorBase &)::[lambda(flo
+  gemm_relayout | 0.1217 ms in the chosen iteration | triton_poi_fused__to_copy_cat_copy_copy__expand_permute_slice_view_0
+  gemm_relayout | 0.1208 ms in the chosen iteration | nvjet_sm90_tst_192x128_64x5_1x2_h_bz_coopB_TNT
+  gemm_relayout | 0.1165 ms in the chosen iteration | nvjet_sm90_tst_64x64_64x13_2x1_v_bz_TNT
+  gemm_relayout | 0.0386 ms in the chosen iteration | memcpy local
+  gemm_relayout | 0.0234 ms in the chosen iteration | nvjet_sm90_tst_64x64_64x13_1x2_h_bz_splitK_TNT
+  gemm_relayout | 0.0029 ms in the chosen iteration | void cublasLt::splitKreduce_kernel<(int)32, (int)16, int, float, __nv_bfloat16, float, __nv_bfloat16, (bool)0, float, __nv_bfloat16, __nv_bfloat16, (bool)1, (bo
+exit: 0

@@ -13,7 +13,7 @@ PREFIX_ATTN_IMPLS = ("aten_flash_prefix", "aten_flash_prefix_paged")
 # library implementations that can skip writing a statistic output no one reads (capability; priced by
 # price/leaf._unread_statistic_saving)
 SKIPS_UNREAD_STATISTIC = PREFIX_ATTN_IMPLS
-TAGGED = ("flashinfer_mla", "fa3_softcap", "fa3_qv", "torch_chunked", "sdpa_math_parts", *PREFIX_ATTN_IMPLS)
+TAGGED = ("flashinfer_mla", "fa3_softcap", "fa3_qv", "fa3", "torch_chunked", "sdpa_math_parts", *PREFIX_ATTN_IMPLS)
 
 ATTN_BACKEND = "cudnn"
 
@@ -294,6 +294,44 @@ def fa3_qv_fits(g, op, machine=None):
     return kpe <= 64 and 256 <= ckv <= 512 and ckv % 8 == 0 and kpe % 8 == 0
 
 
+def fa3_head_dims_fit(d, dv):
+    """whether the machine's FlashAttention-3 build runs a bf16 forward of query / key head dim d and value head
+    dim dv: hopper/ at c3d14b2 built with FLASH_ATTENTION_DISABLE_{BACKWARD, FP16, FP8, SM80, HDIM96, HDIM256, LOCAL,
+    PAGEDKV, SPLIT, APPENDKV, CLUSTER} (scripts/box_setup.sh; TorchTitan's binary, h100_anchor/native_baselines/
+    install_fa3_titan.sh).  hopper/flash_api.cpp: head dims multiples of 8 (:854-856), d at most 192, the largest
+    built (:473-490, :779-780); d == dv rounds up to a built kernel -- 64, 128 (96 is not built: 64 < d <= 96 runs
+    the 128 kernel) or 192 (:258-289); d != dv only as the built pairs (:782-787): 128 < d <= 192 with
+    96 < dv <= 128 (the 192 / 128 kernel, :279-287), or d <= 64 with dv <= 512 (64 / 256, 64 / 512, :260-270)"""
+    if d % 8 or dv % 8 or not 0 < d <= 192 or dv <= 0:
+        return False
+    return d == dv or (128 < d <= 192 and 96 < dv <= 128) or (d <= 64 and dv <= 512)
+
+
+def fa3_fits(g, op, tiling, machine=None):
+    """whether FlashAttention-3's plain call (runtime/lib._fa3: flash_attn_interface.flash_attn_func(q, k, v,
+    softmax_scale, causal, return_attn_probs=True), the log-sum-exp a merge reads always returned) computes `op` under
+    `tiling`: a softmax attention without score parts, soft-capping or position operands; q / k / v bf16 (the build
+    has no FP16 / FP8); local query heads a multiple of the local K / V heads (FA3 takes grouped heads,
+    flash_api.cpp:781); head dims the build runs (fa3_head_dims_fit); causal only where the runtime's calls are
+    square -- FA3's causal mask is aligned to the bottom right (flash_attn_interface.py:832), cuDNN's to the top
+    left, the same for a square call: a whole-sequence block and the regional diagonal pieces are square
+    (_attention_interval_pieces), the context-parallel leaf (sequence-sharded queries, whole keys: cp_ranges) is
+    not; on a machine with FA3"""
+    from autokernel.mesh.ir import local_size
+    op = library_op(g, op)
+    if op.kind != "attention" or op.spec.get("position_mask") or "fa3" not in _libs(machine):
+        return False
+    if attention_form(op) != ((), None, "softmax") or len(op.inputs) != 3:
+        return False
+    if {g.tensors[t].dtype for t in op.inputs} != {"bf16"} or _causal_geometry(g, op, tiling) == "cp_ranges":
+        return False
+    roles = [attention_roles(g, op, t) for t in op.inputs]
+    width = lambda axes: math.prod(local_size(g, op, tiling, a) for a in axes)          # noqa: E731
+    hq, hk, hv = (width(r[2]) for r in roles)
+    dq, dk, dv = (width(r[4]) for r in roles)
+    return hk == hv and hk > 0 and hq % hk == 0 and dq == dk and fa3_head_dims_fit(dq, dv)
+
+
 def dispatch(g, op, local_q_rows=None, local_keys=None, causal_cp=False, machine=None):
     """name of the implementation running `op` as a library leaf.
     local_q_rows / local_keys: the op's local query rows and key positions (decode regime detection);
@@ -369,13 +407,16 @@ def _paged_heads_differ(g, op, tiling):
 def capable_impls(g, op, tiling):
     """every library implementation able to run `op` under `tiling` (the dispatch default first): for a decode
     attention over position-masked keys, the ATen Flash call over packed or paged K / V when the paged call's
-    conditions hold; FlashAttention-3's qv call where it computes the op (fa3_qv_fits)"""
+    conditions hold; FlashAttention-3's qv call where it computes the op (fa3_qv_fits); FlashAttention-3's plain call
+    where it computes the op (fa3_fits)"""
     op = library_op(g, op)
     impl = leaf_dispatch(g, op, tiling)
     if impl == "aten_flash_prefix_paged":
         return (impl, "aten_flash_prefix")
     if fa3_qv_fits(g, op):
         return (impl, "fa3_qv")
+    if impl != "fa3" and fa3_fits(g, op, tiling):
+        return (impl, "fa3")
     return (impl,)
 
 

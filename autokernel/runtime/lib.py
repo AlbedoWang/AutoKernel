@@ -988,14 +988,17 @@ def attention_chunked(qh, kh, vh, causal, scale, cap=None, norm="softmax", bias=
     return (acc / torch.where(l > 0, l, torch.ones_like(l))).to(qh.dtype), lse
 
 
-def _fa3_softcap(qh, kh, vh, causal, scale, cap):
-    """FlashAttention-3 (Hopper, flash_attn_interface) with logit soft-capping; (o, lse (B,H,S,1))"""
+def _fa3(qh, kh, vh, causal, scale, cap=None):
+    """FlashAttention-3 (Hopper, flash_attn_interface), plain or with logit soft-capping (cap); K / V may have fewer
+    heads than Q (grouped, flash_api.cpp:781); causal: aligned to the bottom right (runtime/dispatch.fa3_fits: called
+    square); (o, lse (B,H,S,1))"""
     from flash_attn_interface import flash_attn_func
     q, k, v = (x.transpose(1, 2) for x in (qh, kh, vh))                # (B, S, H, D)
     try:
-        res = flash_attn_func(q, k, v, softmax_scale=scale, causal=causal, softcap=float(cap), return_attn_probs=True)
+        res = flash_attn_func(q, k, v, softmax_scale=scale, causal=causal, softcap=float(cap or 0.0),
+                              return_attn_probs=True)
     except TypeError:                                                   # versions without return_attn_probs
-        res = flash_attn_func(q, k, v, softmax_scale=scale, causal=causal, softcap=float(cap))
+        res = flash_attn_func(q, k, v, softmax_scale=scale, causal=causal, softcap=float(cap or 0.0))
     if not isinstance(res, tuple) or len(res) < 2:
         raise RuntimeError("flash_attn_interface.flash_attn_func returned no log-sum-exp (needed by the merges)")
     return res[0].transpose(1, 2), _lse4(res[1])
@@ -1114,6 +1117,11 @@ def attention_fwd4(op, qh, kh, vh, causal, impl, parts=(), q_pos=None, *, omit_l
         if q_pos is not None and q_ranges is None:
             raise ValueError(f"{op.name}: fa3_qv takes query positions as runs (q_ranges)")
         return _fa3_qv(qh, vh, parts, causal, scale, q_ranges if q_pos is not None else None)
+    if impl == "fa3" and qh.dtype not in (torch.float32, torch.float64) and qh.is_cuda and not _REF[0]:
+        if q_pos is not None or parts or attn_variant(op):
+            raise ValueError(f"{op.name}: fa3 runs a plain softmax attention over whole positions (dispatch.fa3_fits)")
+        o, lse = _fa3(qh, kh, vh, causal, scale)
+        return o, None if omit_lse else lse
     # cuDNN and static causal ATen Flash take grouped K/V heads directly.
     native_gqa = ((impl not in ("flash", "fa3_softcap") or (impl == "flash" and causal))
                   and not parts and q_pos is None and not attn_variant(op)
@@ -1122,7 +1130,7 @@ def attention_fwd4(op, qh, kh, vh, causal, impl, parts=(), q_pos=None, *, omit_l
         kh, vh = _gqa(qh, kh), _gqa(qh, vh)
         parts = tuple((q, _gqa(q, k)) for q, k in parts)
     if impl == "fa3_softcap" and qh.dtype not in (torch.float32, torch.float64) and qh.is_cuda and not _REF[0] and q_pos is None:
-        return _fa3_softcap(qh, kh, vh, causal, scale, cap)
+        return _fa3(qh, kh, vh, causal, scale, cap)
     if attn_variant(op) or q_pos is not None:
         return attention_chunked(qh, kh, vh, causal, scale, cap, norm, float(op.spec.get("sigmoid_bias", 0.0)), parts, q_pos)
     if qh.dtype in (torch.float32, torch.float64) or not qh.is_cuda:     # exact (references, checks, CPU)
@@ -1412,7 +1420,7 @@ def _attention_region(g, op, ins, out, meta):
     prefix = (impl == "flash" and op.kind == "attention" and op.spec.get("causal") and not attn_variant(op)
               and not op.spec.get("position_mask") and qh.is_cuda and qh.dtype in (torch.bfloat16, torch.float16)
               and not _REF[0])
-    grouped = op.kind == "attention" and impl in ("cudnn", "fa3_qv")      # library calls taking grouped K / V heads
+    grouped = op.kind == "attention" and impl in ("cudnn", "fa3_qv", "fa3")       # calls taking grouped K / V heads
     if not prefix and not grouped:
         kh, vh = _gqa(qh, kh), _gqa(qh, vh)
     pieces = _attention_pieces(g, op, meta["regions"], prefix=prefix)

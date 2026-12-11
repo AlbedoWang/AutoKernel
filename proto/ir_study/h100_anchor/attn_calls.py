@@ -1,11 +1,14 @@
-"""H100 calibration step 1(a): the distinct attention library calls S1 prices in the IR C spaces of C2 and C5.
+"""H100 calibration step 1(a): the distinct attention library calls S1 prices in the IR C spaces of the full layers C4
+and C6 on the meshes 8 and 2x4 (CASES, MESH_NAMES_ENUM; CLAUDE.md Hard Scope Gate, 2026-12-10 -- the earlier runs
+enumerated C2 and C5 on cases.MESHES, h100_calib/attention/attn_calls.log).
 
 For every regional attention op of the case (common/cost._regional: three bf16 operands, dispatched to cuDNN or flash),
-every mesh of cases.MESHES and every digit tuple of its space (ir_c/space.cores: skeletons with local digits and zigzag),
-the family's blocks (ir.instantiate, every slot and device) are cut into the pieces S1 prices one library call each
-(runtime/dispatch._attention_interval_pieces over the block's query / key intervals, as cost.Blocks._causal): a call is
-(batch, query heads, KV heads, D_qk, D_v, rows, keys, diagonal or full).  Whether the block writes a partial with its LSE
-or values does not change the call (runtime/lib._sdpa_cudnn computes the LSE either way); both uses are counted.
+every mesh of MESH_NAMES_ENUM and every digit tuple of its space (ir_c/space.cores: skeletons with local digits and
+zigzag), the family's blocks (ir.instantiate, every slot and device) are cut into the pieces S1 prices one library call
+each (runtime/dispatch._attention_interval_pieces over the block's query / key intervals, as cost.Blocks._causal): a
+call is (batch, query heads, KV heads, D_qk, D_v, rows, keys, diagonal or full).  Whether the block writes a partial
+with its LSE or values does not change the call (runtime/lib._sdpa_cudnn computes the LSE either way); both uses are
+counted.
 Mode `plans`: the calls of the attention tasks of the given plans (plans.py JSON) only, in the same format.
 usage: python -P -m proto.ir_study.h100_anchor.attn_calls OUT.json [PROCESSES]   (README section 5 environment)
        python -P -m proto.ir_study.h100_anchor.attn_calls plans OUT.json PLAN.json ..."""
@@ -18,7 +21,8 @@ import time
 from collections import Counter
 from multiprocessing import Pool
 
-CASES = ("C2", "C5")
+CASES = ("C4", "C6")
+MESH_NAMES_ENUM = ("8", "2x4")
 
 
 def regional_ops(cs):
@@ -106,7 +110,7 @@ def work(args):
 
 
 def main(out, procs=32):
-    from proto.ir_study.common.cases import MESHES, case
+    from proto.ir_study.common.cases import MESH_NAMES, case
     from proto.ir_study.ir_c import space as SP
     t0 = time.time()
     jobs, n_sk = [], Counter()
@@ -114,7 +118,7 @@ def main(out, procs=32):
         cs = case(name, "full")
         for op_name in regional_ops(cs):
             op = cs.g.op_by_name(op_name)
-            for mesh in MESHES:
+            for mesh in (MESH_NAMES[n] for n in MESH_NAMES_ENUM):
                 sks = list(SP.skeletons(cs.g, op, mesh))
                 n_sk[(name, mesh, op_name)] = len(sks)
                 for i in range(0, len(sks), 16):

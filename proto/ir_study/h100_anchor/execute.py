@@ -11,8 +11,9 @@ What runs (per device, mirroring S1's timeline, common/cost.py):
            consumer's flags after the creator, wait_value before the consumer)
   compute  the op's library leaf (runtime/lib) on the block: einsum / elementwise / rowwise on a copy of the graph sliced to
            the block's extents (common/cost.Blocks._tiling, as S1 prices them); attention on the full graph with the
-           implementation S1 priced the block with (Executor.impl: common/cost.Blocks.leaf_impl's choice, else the
-           runtime's dispatch): the batched call (lib._attention_batched, unread statistic omitted) when the block cuts
+           implementation S1 priced the block with (Executor.impl: common/cost.Blocks.attention_impl / leaf_impl's
+           choice -- e.g. FlashAttention-3 where its measured rows are cheaper -- else the runtime's dispatch): the
+           batched call (lib._attention_batched, unread statistic omitted) when the block cuts
            neither sequence axis, else the regional leaf (lib._attention_region: a library call per causal piece, LSE
            merges) into an fp32 state
   fused    a compute node of several tasks (S1's launch-group of one "group:" kernel: contraction-free ops, distinct, no
@@ -779,17 +780,17 @@ class Executor:
 
     def impl(self, op, region):
         """the library implementation of attention op's block over region: the one S1 priced it with
-        (common/cost.Blocks.leaf_impl for a block priced as one leaf), else the runtime's dispatch default"""
-        from autokernel.runtime.dispatch import dispatch, library_op
-        from proto.ir_study.common.cost import _regional
+        (common/cost.Blocks.attention_impl for a causal block -- the cheapest implementation of its regional pieces or
+        of its whole-sequence leaf; Blocks.leaf_impl for a block priced as one leaf), else the runtime's dispatch
+        default"""
+        from autokernel.runtime.dispatch import dispatch
         g = self.g
-        causal = bool(op.spec.get("causal"))
-        if not (causal and _regional(g, library_op(g, op))):
+        if op.spec.get("causal"):
+            chosen = self.blocks.attention_impl(op.name, region)
+        else:
             ext = {a: sum(hi - lo for lo, hi in ivs(g, region, a)) for a in op.iter_axes}
-            chosen, _ = self.blocks.leaf_impl(op, ext, (op.spec["query_axis"], op.spec["key_axis"]) if causal else ())
-            if chosen is not None:
-                return chosen
-        return dispatch(g, op)
+            chosen, _ = self.blocks.leaf_impl(op, ext)
+        return chosen if chosen is not None else dispatch(g, op)
 
     def compute(self, i):
         from autokernel.runtime import lib

@@ -1,0 +1,12 @@
+/home/ubuntu/fa3_out/h100/nsys_ours_C6_search_1_fa3.sqlite: devices [0, 1, 2, 3, 4, 5, 6, 7]; critical 2
+  dev 0: 4 iterations (cut at barrier ends); median wall 16.686 ms, attention kernels sum 7.699 ms, busy 7.699 ms, 30 kernels
+  dev 1: 4 iterations (cut at barrier ends); median wall 16.686 ms, attention kernels sum 7.816 ms, busy 7.816 ms, 30 kernels
+  dev 2: 4 iterations (cut at barrier ends); median wall 16.686 ms, attention kernels sum 7.723 ms, busy 7.723 ms, 30 kernels
+  dev 3: 4 iterations (cut at barrier ends); median wall 16.686 ms, attention kernels sum 7.726 ms, busy 7.726 ms, 30 kernels
+  dev 4: 4 iterations (cut at barrier ends); median wall 16.686 ms, attention kernels sum 7.761 ms, busy 7.761 ms, 30 kernels
+  dev 5: 4 iterations (cut at barrier ends); median wall 16.686 ms, attention kernels sum 7.816 ms, busy 7.815 ms, 30 kernels
+  dev 6: 4 iterations (cut at barrier ends); median wall 16.686 ms, attention kernels sum 7.914 ms, busy 7.914 ms, 30 kernels
+  dev 7: 4 iterations (cut at barrier ends); median wall 16.686 ms, attention kernels sum 7.683 ms, busy 7.682 ms, 30 kernels
+    critical dev 2: 6.3505 ms/iteration | void cutlass::device_kernel<flash::enable_sm90<flash::FlashAttnFwdSm90<flash::CollectiveMainloopFwdSm90<(int)2, cute::tuple<cute::C<(int)1>, cute::C<(
+    critical dev 2: 1.0682 ms/iteration | void cutlass::device_kernel<flash::enable_sm90<flash::FlashAttnFwdSm90<flash::CollectiveMainloopFwdSm90<(int)2, cute::tuple<cute::C<(int)1>, cute::C<(
+    critical dev 2: 0.4096 ms/iteration | _lse_merge_k

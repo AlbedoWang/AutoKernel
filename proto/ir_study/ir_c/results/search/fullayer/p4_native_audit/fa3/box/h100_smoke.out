@@ -1,0 +1,5 @@
+00:37:39 batch h100_smoke launched (queued on ~/.gpu.lock)
+00:40:58 batch h100_smoke done, pulled back to proto/ir_study/ir_c/results/search/fullayer/p4_native_audit/fa3/box/out/h100_smoke
+LOCK_REQUEST_2026-12-11T00:37:39Z
+LOCK_ACQUIRED_2026-12-11T00:37:39Z
+BATCH_END_2026-12-11T00:40:23Z

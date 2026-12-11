@@ -1,0 +1,70 @@
+date: 2026-12-11T00:09:26+00:00
+host: yuke-team
+dir: /home/kaijian/aksolve/fa3/source
+python: Python 3.11.14
+--- version:
+date: 2026-12-11T00:08:30Z
+git rev-parse HEAD: fefdf97c55966c3fb624618ef9475f94875edc36
+branch: prototype/ir-c-search
+git status --short:
+ M autokernel/runtime/dispatch.py
+ M autokernel/runtime/lib.py
+ M proto/ir_study/common/cost.py
+ M proto/ir_study/h100_anchor/attn_calls.py
+ M proto/ir_study/h100_anchor/calib_micro.py
+ M proto/ir_study/h100_anchor/execute.py
+ M proto/ir_study/h100_anchor/nsys_split.py
+ M proto/ir_study/ir_c/results/search/twostage/export_plans.py
+ M scripts/box_setup.sh
+?? proto/ir_study/ir_c/results/search/fullayer/p4_native_audit/AUDIT_v1_native_vs_execute.md
+?? proto/ir_study/ir_c/results/search/fullayer/p4_native_audit/fa3/
+?? proto/ir_study/ir_c/results/search/fullayer/p4_native_audit/followup/
+git diff --stat HEAD (tracked files):
+ autokernel/runtime/dispatch.py                     | 45 +++++++++++++++++++-
+ autokernel/runtime/lib.py                          | 19 ++++++---
+ proto/ir_study/common/cost.py                      | 36 ++++++++++++++--
+ proto/ir_study/h100_anchor/attn_calls.py           | 22 ++++++----
+ proto/ir_study/h100_anchor/calib_micro.py          |  8 ++--
+ proto/ir_study/h100_anchor/execute.py              | 23 +++++-----
+ proto/ir_study/h100_anchor/nsys_split.py           | 49 ++++++++++++----------
+ .../ir_c/results/search/twostage/export_plans.py   |  8 ++++
+ scripts/box_setup.sh                               |  9 ++--
+ 9 files changed, 159 insertions(+), 60 deletions(-)
+--- sha256:
+e5c4a8a94b2cde41ba3c8689b5dc548515e396f6a7a5db1b4ec2a682b21e5bf6  autokernel/runtime/dispatch.py
+390bb538d4f0f47c61928f062915f2530090c6b706cc1b307c017686ff2b586b  autokernel/runtime/lib.py
+d969d5ad15a170daa293c170372dc2e2f9f273bc40709f4a7144b98f75095c68  autokernel/price/leaf.py
+4dab55351e59fa859bb60b4e94959549fe66b3331e217eb5b7b1ed16c69af0e2  proto/ir_study/common/cost.py
+7737979820dc73a7f8734e8f728c45feb6fa85c189902fc1633353d159ffb876  proto/ir_study/h100_anchor/execute.py
+788d332cd34c31eeefe456505a6b9092586b1674ec2600d14d0737739faec5ec  proto/ir_study/h100_anchor/fused_group.py
+2ce599fbffd7efe76b06ffebca5d7d07b91d57fd8acba1900bc72ff4a927b3a4  proto/ir_study/h100_anchor/plans.py
+45b6a3e2baa79f7bc4b9017c477d2383df36118edafad4b2727e384cc91db36c  proto/ir_study/h100_anchor/attn_calls.py
+cb48542fc0c1d0cbc3a7704687f16bc3697eef22a26846732dd95f13158e760e  proto/ir_study/h100_anchor/calib_micro.py
+febf08d698270768bf8a759158a107d1389bd844aa4c56a7744747c937eb6997  proto/ir_study/h100_anchor/tables.py
+d3ad91d66a6d26016687c6b5d328804cf448f52fda45defe3b053a492b319231  proto/ir_study/ir_c/results/search/fullayer/p4_native_audit/fa3/attn_kernels.py
+f230dbbc384846548909af70bca10fc21faf475e3a2a9d5e29962df117ea16fb  proto/ir_study/ir_c/results/search/fullayer/p4_native_audit/fa3/compare_reprice.py
+707d27df486fe426feddf0c4e5a7b5b88a305d4d5a3efb26d62d905d813407ee  proto/ir_study/ir_c/results/search/fullayer/p4_native_audit/fa3/fa3_summary.py
+4f4225d50b7e18453912c4403b7681f27c8fbf9d31e368bb8828f6b9f99ff776  proto/ir_study/ir_c/results/search/fullayer/p4_native_audit/fa3/prepare_calls.py
+e7b0ccbec4ffe5b14644a342ebf417379caab7fce0f110c26c39d565c272b315  proto/ir_study/ir_c/results/search/fullayer/p4_native_audit/fa3/reprice.py
+33835ac4f26bc55de0bf9b14e705262c75f248c037530b9e5ab41c2076d2e8e3  autokernel/data/tables/h100/attention_decode.jsonl
+62fe7425d3a6d276c4c099c1c1812b49f26b682b7f897a4f5eb96d1f1b89d767  autokernel/data/tables/h100/copy.jsonl
+bde45539c96971fe021b62faa4c9ebd5a1bbfc2134ac7af38ba8925527ffd6d7  autokernel/data/tables/h100/leaf_measured.jsonl
+5dff2cc444d81d93a0c077fcb1dbb7662b4f686c80584ff8b17f6e0dfb29e95a  autokernel/data/tables/h100/leaf_tables.jsonl
+15922def18fb61e8218edfffaabeaedb60540d1499c8f9b78aa371dddf99f8d1  autokernel/data/tables/h100/peer_ce_2d.jsonl
+env: PYTHONPATH=$PWD:$HOME/aksolve/pylib_dit:$HOME/aksolve/pylib_titan:$HOME/aksolve/pylib_tf PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 AK_MACHINE=h100x8 OMP_NUM_THREADS=1 CUDA_VISIBLE_DEVICES=
+command: timeout 7200 /home/kaijian/ak_solve_env/bin/python -P proto/ir_study/ir_c/results/search/fullayer/p4_native_audit/fa3/reprice.py /home/kaijian/aksolve/fa3/out/reprice_old
+----
+leaf table: 57448 measured rows, of them impl:fa3 8
+C4 search_1: S1 unfused 5.201 ms, fused 4.810 ms; causal attention tasks 8, priced with FA3 0; attention block seconds summed 14.461 ms; Blocks.fallback 0
+C4 tpsp_sp: S1 unfused 6.653 ms, fused 6.167 ms; causal attention tasks 8, priced with FA3 0; attention block seconds summed 14.461 ms; Blocks.fallback 0
+C4 tpsp_tpsp: S1 unfused 8.033 ms, fused 7.548 ms; causal attention tasks 8, priced with FA3 0; attention block seconds summed 14.461 ms; Blocks.fallback 0
+C4 ulysses_sp: S1 unfused 5.379 ms, fused 4.992 ms; causal attention tasks 8, priced with FA3 0; attention block seconds summed 14.461 ms; Blocks.fallback 0
+C4 cm_asynctp: S1 unfused 9.149 ms, fused 8.694 ms; causal attention tasks 8, priced with FA3 0; attention block seconds summed 14.461 ms; Blocks.fallback 0
+C4 static_spmd_default: S1 unfused 6.354 ms, fused 5.936 ms; causal attention tasks 8, priced with FA3 0; attention block seconds summed 14.461 ms; Blocks.fallback 0
+C6 search_1: S1 unfused 18.491 ms, fused 17.122 ms; causal attention tasks 64, priced with FA3 0; attention block seconds summed 73.802 ms; Blocks.fallback 0
+C6 tpsp_sp: S1 unfused 20.184 ms, fused 18.934 ms; causal attention tasks 8, priced with FA3 0; attention block seconds summed 76.181 ms; Blocks.fallback 0
+C6 tpsp_tpsp: S1 unfused 22.511 ms, fused 21.261 ms; causal attention tasks 8, priced with FA3 0; attention block seconds summed 76.181 ms; Blocks.fallback 0
+C6 ulysses_sp: S1 unfused 19.807 ms, fused 19.212 ms; causal attention tasks 8, priced with FA3 0; attention block seconds summed 76.181 ms; Blocks.fallback 0
+C6 cm_asynctp: S1 unfused 21.846 ms, fused 20.578 ms; causal attention tasks 8, priced with FA3 0; attention block seconds summed 76.181 ms; Blocks.fallback 0
+C6 static_spmd_default: S1 unfused 21.071 ms, fused 20.003 ms; causal attention tasks 8, priced with FA3 0; attention block seconds summed 76.181 ms; Blocks.fallback 0
+exit: 0

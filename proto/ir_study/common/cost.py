@@ -124,6 +124,7 @@ class Blocks:
         self.launch = m.launch("graph")
         self._graphs, self._memo = {}, {}                  # (sliced axes, mesh dims) -> graph copy; block -> seconds
         self._impls = {}                                   # leaf block -> (implementation other than the default, s)
+        self._attn_impls = {}                              # causal attention block -> its regional implementation
         self.host = m.name.split("x")[0]
         read = {t for n in case.ops for t in case.g.op_by_name(n).inputs}
         self.live = {o for n in case.ops for o in case.g.op_by_name(n).outputs
@@ -141,6 +142,18 @@ class Blocks:
         if key not in self._memo:
             self._memo[key] = self._causal(op, ext, region, *key[2]) if causal else self._leaf(op, ext)
         return self._memo[key]
+
+    def attention_impl(self, op_name, region):
+        """the implementation S1 prices the causal attention block of op over region with (None: the dispatch
+        default): a regional block's (_causal: _regional_calls), else the whole-sequence leaf's (leaf_impl)"""
+        g = self.g
+        op = g.op_by_name(op_name)
+        qa, ka = op.spec["query_axis"], op.spec["key_axis"]
+        ext = {a: sum(hi - lo for lo, hi in ivs(g, region, a)) for a in op.iter_axes}
+        if not _regional(g, library_op(g, op)):
+            return self.leaf_impl(op, ext, (qa, ka))[0]
+        self.compute(op_name, region)
+        return self._attn_impls[(op_name, tuple(sorted(ext.items())), ivs(g, region, qa), ivs(g, region, ka))]
 
     def _tiling(self, op, ext, skip=()):
         """(graph, Tiling) whose local shape of op is the block's, `skip`'s axes left whole: a copy of the graph with
@@ -215,7 +228,8 @@ class Blocks:
         complete = all(cov is None or covers(g, cov_boxes(cov), needed(g, op, o, project(g, op, region, o)))
                        for o in op.outputs for cov in [coverage(g, op, o, region)])
         heads = tuple(sorted((a, n) for a, n in ext.items() if a not in (qa, ka)))
-        calls = [self._call(gm, op, lop, tiling, flash, p, heads) for p in pieces]
+        impl, calls = self._regional_calls(gm, op, lop, tiling, flash, pieces, heads)
+        self._attn_impls[(op.name, tuple(sorted(ext.items())), rows, cols)] = impl
         copies = 0.0
         if complete:
             go, to = self._tiling(op, ext, (ka,))
@@ -224,6 +238,19 @@ class Blocks:
         if complete and rows == ((0, g.axes[qa].size),) and cols == ((0, g.axes[ka].size),):
             return sum(calls) + copies
         return _regional_time(gm, lop, tiling, m, flash, pieces, sum(hi - lo for lo, hi in rows), calls) + copies
+
+    def _regional_calls(self, gm, op, lop, tiling, flash, pieces, heads):
+        """(impl, seconds of each library call) of a block's pieces under the cheapest implementation able to run them
+        (runtime/dispatch.capable_impls, D3): the dispatch default (impl None) at each piece's measured row, else the
+        roofline line (_call); any other only with a measured row (piece_key with its impl) for every piece; on a
+        tie the default"""
+        best = (None, [self._call(gm, op, lop, tiling, flash, p, heads) for p in pieces])
+        rows = measured(self.host).t
+        for impl in capable_impls(gm, op, tiling)[1:]:
+            ts = [rows.get(piece_key(gm, op, tiling, n, k, d, impl)) for _, n, _, k, d in pieces]
+            if None not in ts and sum(ts) < sum(best[1]):
+                best = (impl, ts)
+        return best
 
     def _call(self, gm, op, lop, tiling, flash, piece, heads):
         """seconds of one library call of the block's pieces: its measured row, else the roofline line"""
@@ -304,12 +331,13 @@ def _piece_compute(g, op, tiling, m, flash, pieces):
     return total
 
 
-def piece_key(g, op, tiling, rows, keys, diagonal):
+def piece_key(g, op, tiling, rows, keys, diagonal, impl=None):
     """price/leaf.leaf_key of one library call of a block of attention op (graph g / tiling: the block's head extents,
     its query and key axes whole): a diagonal piece is a causal square leaf of `rows`, a full piece a non-causal
-    rows x keys leaf -- the key of its row in tables/<host>/leaf_measured.jsonl"""
+    rows x keys leaf -- the key of its row in tables/<host>/leaf_measured.jsonl; impl: run by that implementation
+    (runtime/dispatch.capable_impls; leaf_key's "|impl:" tag), default the dispatch default"""
     qa, ka = op.spec["query_axis"], op.spec["key_axis"]
-    parts = leaf_key(g, op, tiling).split("|")
+    parts = leaf_key(g, op, tiling, impl).split("|")
     n_in = len(library_op(g, op).inputs)
     out = parts[:2] + [str(bool(diagonal))]
     for part in parts[3:3 + n_in]:

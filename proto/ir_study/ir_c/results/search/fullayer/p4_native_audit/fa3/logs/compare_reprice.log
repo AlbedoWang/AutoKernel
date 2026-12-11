@@ -1,0 +1,34 @@
+| plan | S1 unfused old -> new (ms) | S1 fused old -> new (ms) | fused delta | attention tasks FA3 / all | attention S1 per device, max (ms) old -> new | FA3 ops |
+|---|---|---|---|---|---|---|
+| C4_2x4_search_1 | 5.201 -> 4.862 | 4.810 -> 4.472 | -0.338 (-7.0%) | 8 / 8 | 1.808 -> 1.469 | ['attention26'] |
+| C4_2x4_tpsp_sp | 6.653 -> 6.314 | 6.167 -> 5.829 | -0.338 (-5.5%) | 8 / 8 | 1.808 -> 1.469 | ['attention26'] |
+| C4_2x4_tpsp_tpsp | 8.033 -> 7.695 | 7.548 -> 7.209 | -0.338 (-4.5%) | 8 / 8 | 1.808 -> 1.469 | ['attention26'] |
+| C4_2x4_ulysses_sp | 5.379 -> 5.041 | 4.992 -> 4.653 | -0.338 (-6.8%) | 8 / 8 | 1.808 -> 1.469 | ['attention26'] |
+| C4_2x4_cm_asynctp | 9.149 -> 8.811 | 8.694 -> 8.356 | -0.338 (-3.9%) | 8 / 8 | 1.808 -> 1.469 | ['attention26'] |
+| C4_2x4_static_spmd_default | 6.354 -> 6.016 | 5.936 -> 5.597 | -0.338 (-5.7%) | 8 / 8 | 1.808 -> 1.469 | ['attention26'] |
+| C6_2x4_search_1 | 18.491 -> 17.240 | 17.122 -> 15.871 | -1.251 (-7.3%) | 64 / 64 | 9.225 -> 7.974 | ['attention53'] |
+| C6_2x4_tpsp_sp | 20.184 -> 18.098 | 18.934 -> 16.848 | -2.086 (-11.0%) | 8 / 8 | 9.523 -> 7.437 | ['attention53'] |
+| C6_2x4_tpsp_tpsp | 22.511 -> 20.425 | 21.261 -> 19.175 | -2.086 (-9.8%) | 8 / 8 | 9.523 -> 7.437 | ['attention53'] |
+| C6_2x4_ulysses_sp | 19.807 -> 17.721 | 19.212 -> 17.126 | -2.086 (-10.9%) | 8 / 8 | 9.523 -> 7.437 | ['attention53'] |
+| C6_2x4_cm_asynctp | 21.846 -> 19.759 | 20.578 -> 18.491 | -2.086 (-10.1%) | 8 / 8 | 9.523 -> 7.437 | ['attention53'] |
+| C6_2x4_static_spmd_default | 21.071 -> 18.985 | 20.003 -> 17.917 | -2.086 (-10.4%) | 8 / 8 | 9.523 -> 7.437 | ['attention53'] |
+
+OLD records vs the earlier exports (same plan tasks, same S1 makespan):
+  C4_2x4_search_1_unfused: tasks equal True, S1 5.200774 vs 5.200774 ms (../../p2_fused/plans/C4_2x4_search_1_unfused.json)
+  C4_2x4_search_1_fused: tasks equal True, S1 4.810457 vs 4.810457 ms (../../p2_fused/plans/C4_2x4_search_1_fused.json)
+  C4_2x4_tpsp_sp_unfused: tasks equal True, S1 6.652675 vs 6.652675 ms (../../p2_fused/plans/C4_2x4_tpsp_sp_unfused.json)
+  C4_2x4_tpsp_sp_fused: tasks equal True, S1 6.167094 vs 6.167094 ms (../../p2_fused/plans/C4_2x4_tpsp_sp_fused.json)
+  C4_2x4_ulysses_sp_unfused: tasks equal True, S1 5.379182 vs 5.379182 ms (../../p2_fused/plans/C4_2x4_ulysses_sp_unfused.json)
+  C4_2x4_ulysses_sp_fused: tasks equal True, S1 4.991792 vs 4.991792 ms (../../p2_fused/plans/C4_2x4_ulysses_sp_fused.json)
+  C4_2x4_static_spmd_default_unfused: tasks equal True, S1 6.354040 vs 6.354040 ms (../../p2_fused/plans/C4_2x4_static_spmd_default_unfused.json)
+  C4_2x4_static_spmd_default_fused: tasks equal True, S1 5.935822 vs 5.935822 ms (../../p2_fused/plans/C4_2x4_static_spmd_default_fused.json)
+  C6_2x4_search_1_unfused: tasks equal True, S1 18.491102 vs 18.491102 ms (../../p2_fused/plans/C6_2x4_search_1_unfused.json)
+  C6_2x4_search_1_fused: tasks equal True, S1 17.121677 vs 17.121677 ms (../../p2_fused/plans/C6_2x4_search_1_fused.json)
+  C6_2x4_tpsp_sp_unfused: tasks equal True, S1 20.184429 vs 20.184429 ms (../../p2_fused/plans/C6_2x4_tpsp_sp_unfused.json)
+  C6_2x4_tpsp_sp_fused: tasks equal True, S1 18.934365 vs 18.934365 ms (../../p2_fused/plans/C6_2x4_tpsp_sp_fused.json)
+  C6_2x4_ulysses_sp_unfused: tasks equal True, S1 19.806809 vs 19.806809 ms (../plans/C6_2x4_ulysses_sp_unfused.json)
+  C6_2x4_ulysses_sp_fused: tasks equal True, S1 19.212291 vs 19.212291 ms (../plans/C6_2x4_ulysses_sp_fused.json)
+  C6_2x4_cm_asynctp_unfused: tasks equal True, S1 21.845520 vs 21.845520 ms (../../p2_fused/plans/C6_2x4_cm_asynctp_unfused.json)
+  C6_2x4_cm_asynctp_fused: tasks equal True, S1 20.577633 vs 20.577633 ms (../../p2_fused/plans/C6_2x4_cm_asynctp_fused.json)
+  C6_2x4_static_spmd_default_unfused: tasks equal True, S1 21.071227 vs 21.071227 ms (../../p2_fused/plans/C6_2x4_static_spmd_default_unfused.json)
+  C6_2x4_static_spmd_default_fused: tasks equal True, S1 20.003304 vs 20.003304 ms (../../p2_fused/plans/C6_2x4_static_spmd_default_fused.json)

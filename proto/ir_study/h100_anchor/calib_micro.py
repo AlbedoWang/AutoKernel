@@ -6,7 +6,9 @@ calls only, each timed standalone on the machine; no plan is timed here and noth
              views them (runtime/lib._to4) and passed to runtime/lib.attention_fwd4 with the runtime's dispatch -- the
              call runtime/lib._attention_region makes per piece (a diagonal piece: causal square; a full piece:
              non-causal rows x keys) and _attention_batched makes for a whole block.  Row: probe "leaf", key =
-             common/cost.piece_key (price/leaf.leaf_key's format), us per call
+             common/cost.piece_key (price/leaf.leaf_key's format), us per call.  A call with "impl" runs that
+             implementation (runtime/dispatch.capable_impls, e.g. fa3) and is keyed with it (piece_key's impl: the row
+             cost.Blocks._regional_calls reads)
   leaf       every call of nonregional.py's output (an attention op S1 prices by price/leaf.op_time: C5 / C6's score-part
              causal alternatives with both sequence axes whole, C7's decode attentions): the op on cost.Blocks._tiling's
              graph at the block's extents, inputs in their storage layout at the local shapes, every output into a
@@ -103,8 +105,8 @@ def attention(path):
         ext = {**{a: n for a, n in c["other"]}, qa: g.axes[qa].size, ka: g.axes[ka].size}
         gm, tiling = bl._tiling(op, ext, (qa, ka))
         lop = library_op(g, op)
-        key = piece_key(gm, op, tiling, c["rows"], c["keys"], c["diagonal"])
-        impl = dispatch(g, op)
+        key = piece_key(gm, op, tiling, c["rows"], c["keys"], c["diagonal"], c.get("impl"))
+        impl = c.get("impl") or dispatch(g, op)
         xs = []
         for t in lop.inputs:
             shape = list(tile_shape(gm, layout_of(gm, t, tiling, "in")))
