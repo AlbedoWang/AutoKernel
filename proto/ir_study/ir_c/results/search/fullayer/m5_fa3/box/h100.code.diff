@@ -1,0 +1,423 @@
+diff --git a/proto/ir_study/ir_c/results/search/fullayer/m5_fa3/box/box_m5.sh b/proto/ir_study/ir_c/results/search/fullayer/m5_fa3/box/box_m5.sh
+new file mode 100755
+index 0000000..e7d129d
+--- /dev/null
++++ b/proto/ir_study/ir_c/results/search/fullayer/m5_fa3/box/box_m5.sh
+@@ -0,0 +1,73 @@
++#!/bin/bash
++# M5, ONE GPU batch on the 8xH100 box (same 8 GPUs, NVLS on: no NCCL_NVLS_ENABLE), from ~/ak_m5 (the worktree at HEAD
++# 6bb7fc2: leaf table with the FA3 rows; ak_env holds TorchTitan's FA3 binary), launched by run_box.sh under nohup flock
++# ~/.gpu.lock.  Every log with h100_anchor/run.sh's header.
++#   1 ours     C4 / C6 2x4, per plan one torchrun of execute.py on its unfused and fused records (the numeric gate: the
++#              same fp32 reference, fused error, fused - unfused), --rotary the S=32768 export, timing --replays 20
++#              --trials 7 (CUDA graph, 3 warm, slowest rank): new #1 (m5 a_searched_1), the M3 #1 under the new table
++#              (p4_native_audit/fa3/plans_new search_1: FA3 where cheaper), the new expert best (m5 c_expert_best),
++#              static SPMD (m5 b_static_spmd_default); every record written by twostage/export_plans.records
++#   2 natives  TorchTitan TP+SP / AsyncTP --attn varlen_default (FA3 on C6, cuDNN on C4) and DeepSpeed-Ulysses fsdp (1/N)
++#              / replicated --backend default, S=32768, --action time, NCCL as execute.py sets it
++#   3 nsys     C6 only: new #1 (execute.py --profile --no-check --rotary) vs TorchTitan AsyncTP varlen_default
++#              (--action profile), nsys profile -t cuda,nvtx --cuda-graph-trace=node, sqlite export, then
++#              h100_anchor/nsys_split.py buckets (the closed buckets of ead924e; unchanged to 6bb7fc2)
++# usage (box): bash box_m5.sh OUT_DIR
++set -u
++O=$1; mkdir -p $O
++R=proto/ir_study/ir_c/results/search/fullayer
++NB=proto/ir_study/h100_anchor/native_baselines
++D=$HOME/p3_data
++date -u +LOCK_ACQUIRED_%FT%TZ >> $O/lock.txt
++unset LD_LIBRARY_PATH
++export PYTHONHASHSEED=0 AK_MACHINE=h100x8 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=$PWD
++EXEC_NCCL="NCCL_GRAPH_REGISTER=0 NCCL_GRAPH_MIXING_SUPPORT=0"
++{ sha256sum autokernel/data/tables/h100/leaf_measured.jsonl; wc -l autokernel/data/tables/h100/leaf_measured.jsonl
++  $HOME/ak_env/bin/python -c 'import hashlib, os, flash_attn_interface as f; so = os.path.join(os.path.dirname(f.__file__), "flash_attn_3", "_C.abi3.so"); print("ak_env FA3", hashlib.sha256(open(so, "rb").read()).hexdigest())'
++  $HOME/titan_env/bin/python -c 'import hashlib, os, flash_attn_interface as f; so = os.path.join(os.path.dirname(f.__file__), "flash_attn_3", "_C.abi3.so"); print("titan_env FA3", hashlib.sha256(open(so, "rb").read()).hexdigest())'
++} > $O/tables.txt 2>&1
++envrun() {  # envrun ENV LOG COMMAND...
++  local e=$1 log=$2; shift 2
++  PATH=$HOME/$e/bin:$PATH proto/ir_study/h100_anchor/run.sh $log "$@" > /dev/null; echo "exit: $?" >> $log
++}
++# 1 ours
++for c in C4 C6; do
++  M=$R/m5_fa3/${c}_2x4
++  for pair in "new_1 $M/${c}_2x4_a_searched_1" "m3_1_fa3 $R/p4_native_audit/fa3/plans_new/${c}_2x4_search_1" \
++              "new_expert_best $M/${c}_2x4_c_expert_best" "static_spmd $M/${c}_2x4_b_static_spmd_default"; do
++    set -- $pair
++    envrun ak_env $O/ours_${c}_$1.log timeout 5400 torchrun --nproc_per_node=8 -m proto.ir_study.h100_anchor.execute \
++      $O/ours.jsonl $2_unfused.json $2_fused.json --rotary $D/${c}_32768.pt
++  done
++done
++# 2 natives
++for c in C4 C6; do
++  for m in tp_sp async_tp; do
++    envrun titan_env $O/titan_${c}_${m}.log env $EXEC_NCCL timeout 2400 torchrun --nproc_per_node=8 \
++      $NB/titan.py $O/natives.jsonl $D/${c}_32768.pt --mode $m --attn varlen_default --action time
++  done
++  for w in fsdp replicated; do
++    envrun ds_env $O/ulysses_${c}_${w}.log env $EXEC_NCCL timeout 2400 torchrun --nproc_per_node=8 \
++      $NB/ulysses.py $O/natives.jsonl $D/${c}_32768.pt --weights $w --backend default --action time
++  done
++done
++# 3 nsys (C6): new #1 vs TorchTitan AsyncTP
++nsys_one() {  # nsys_one ENV NAME COMMAND...
++  local e=$1 n=$2; shift 2
++  local cudnn=$($HOME/$e/bin/python -c 'import nvidia.cudnn, os; print(os.path.join(list(nvidia.cudnn.__path__)[0], "lib"))')
++  PATH=$HOME/$e/bin:$PATH LD_LIBRARY_PATH=$cudnn proto/ir_study/h100_anchor/run.sh $O/nsys_$n.log env $EXEC_NCCL \
++    timeout 3600 nsys profile -t cuda,nvtx --cuda-graph-trace=node --capture-range=cudaProfilerApi \
++    --capture-range-end=stop -o $O/nsys_$n "$@" > /dev/null
++  echo "exit: $?" >> $O/nsys_$n.log
++  nsys export --type sqlite -o $O/nsys_$n.sqlite $O/nsys_$n.nsys-rep >> $O/nsys_$n.log 2>&1
++  $HOME/ak_env/bin/python -m proto.ir_study.h100_anchor.nsys_split buckets $O/nsys_$n.sqlite $O/buckets_$n.json \
++    > $O/buckets_$n.txt 2>&1
++  echo "exit: $?" >> $O/buckets_$n.txt
++}
++nsys_one ak_env ours_C6_new_1 torchrun --nproc_per_node=8 -m proto.ir_study.h100_anchor.execute \
++  $O/profile_runs.jsonl $R/m5_fa3/C6_2x4/C6_2x4_a_searched_1_fused.json --profile --no-check --rotary $D/C6_32768.pt
++nsys_one titan_env titan_C6_async_tp torchrun --nproc_per_node=8 $NB/titan.py $O/profile_runs.jsonl \
++  $D/C6_32768.pt --mode async_tp --attn varlen_default --action profile
++sha256sum proto/ir_study/h100_anchor/nsys_split.py >> $O/tables.txt
++date -u +BATCH_END_%FT%TZ >> $O/lock.txt
++date -u +%FT%TZ > $O/DONE
+diff --git a/proto/ir_study/ir_c/results/search/fullayer/m5_fa3/box/run_box.sh b/proto/ir_study/ir_c/results/search/fullayer/m5_fa3/box/run_box.sh
+new file mode 100755
+index 0000000..a38bd7d
+--- /dev/null
++++ b/proto/ir_study/ir_c/results/search/fullayer/m5_fa3/box/run_box.sh
+@@ -0,0 +1,22 @@
++#!/bin/bash
++# M5 box step, driven from the Mac (box rules: unset LD_LIBRARY_PATH, flock ~/.gpu.lock, pull back after the batch,
++# never stop the box, never touch other jobs; NCCL defaults, NVLS on): record box/BATCH.version.txt and
++# box/BATCH.code.diff (fa3/version.sh: HEAD, status, diff vs HEAD), rsync the worktree (code = HEAD 6bb7fc2) to ~/ak_m5
++# without .git, launch `bash fullayer/m5_fa3/box/box_m5.sh ~/m5_out/BATCH` there under nohup flock, wait for DONE (this
++# script is the one waiter), pull ~/m5_out/BATCH back to box/out/BATCH.  usage: bash run_box.sh HOST BATCH
++set -u
++HOST=$1; BATCH=$2
++SSH="ssh -i $HOME/.ssh/ak-h100 -o ServerAliveInterval=60 ubuntu@$HOST"
++SRC=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
++R=proto/ir_study/ir_c/results/search/fullayer/m5_fa3
++cd $SRC || exit 1
++mkdir -p $R/box/out
++bash proto/ir_study/ir_c/results/search/fullayer/p4_native_audit/fa3/version.sh $R/box
++mv $R/box/version.txt $R/box/$BATCH.version.txt; mv $R/box/code.diff $R/box/$BATCH.code.diff
++rsync -a --delete --exclude .git --exclude __pycache__ -e "ssh -i $HOME/.ssh/ak-h100" ./ ubuntu@$HOST:ak_m5/ || exit 1
++$SSH "rm -rf ~/m5_out/$BATCH && mkdir -p ~/m5_out/$BATCH && date -u +LOCK_REQUEST_%FT%TZ > ~/m5_out/$BATCH/lock.txt && cd ~/ak_m5 && (AK_VERSION_FILE=$R/box/$BATCH.version.txt nohup flock \$HOME/.gpu.lock bash $R/box/box_m5.sh \$HOME/m5_out/$BATCH > ~/m5_out/$BATCH/batch.out 2>&1 < /dev/null &)" || exit 1
++echo "$(date -u +%T) batch $BATCH launched (queued on ~/.gpu.lock)"
++until $SSH "test -f ~/m5_out/$BATCH/DONE"; do sleep 60; done
++rsync -a -e "ssh -i $HOME/.ssh/ak-h100" ubuntu@$HOST:m5_out/$BATCH $R/box/out/ || exit 1
++echo "$(date -u +%T) batch $BATCH done, pulled back to $R/box/out/$BATCH"
++cat $R/box/out/$BATCH/lock.txt
+diff --git a/proto/ir_study/ir_c/results/search/fullayer/m5_fa3/commands/header_m5.sh b/proto/ir_study/ir_c/results/search/fullayer/m5_fa3/commands/header_m5.sh
+new file mode 100644
+index 0000000..e183abc
+--- /dev/null
++++ b/proto/ir_study/ir_c/results/search/fullayer/m5_fa3/commands/header_m5.sh
+@@ -0,0 +1,13 @@
++#!/bin/bash
++# usage: header_m5.sh OUT.log COMMAND...   (run from ~/aksolve/ir-c-search/m5_fa3_run_6bb7fc2: the clean 6bb7fc2 snapshot with only the four M0c 2x4 files replaced; fullayer/m3_final/commands/header_m3f.sh with the code line and the M0c lines changed)
++out=$1; shift
++{
++  echo "date: $(date -Is)"; echo "host: $(hostname)"; echo "dir: $PWD"; echo "python: $(~/ak_solve_env/bin/python --version 2>&1)"
++  echo "gurobipy: $(~/ak_solve_env/bin/python -c 'import gurobipy; print(gurobipy.gurobi.version())')"
++  echo "code: clean snapshot of committed HEAD 6bb7fc284829865da940b3a95f05869c67483c45 (git archive 6bb7fc2, tar sha256 2dc6749c35940c32a984f46f40687d62a5c75efa2151326df9ae3dff2c30cf06); no code edits; data replaced (coordinator option A): the M0c expert baseline rerun under this table (fullayer/m5_fa3/m0c_out):"; cat REPLACED_M0C.txt
++  echo "sha256:"; sha256sum proto/ir_study/ir_c/*.py proto/ir_study/ir_c/results/search/twostage/*.py proto/ir_study/common/cost.py autokernel/data/tables/h100/*.jsonl autokernel/data/machines/h100x8.json 2>/dev/null
++  echo "env: PYTHONPATH=\$PWD:\$HOME/aksolve/pylib_dit:\$HOME/aksolve/pylib_titan:\$HOME/aksolve/pylib_tf PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 AK_MACHINE=h100x8 OMP_NUM_THREADS=1 CUDA_VISIBLE_DEVICES="
++  echo "command: $*"; echo "----"
++} > "$out"
++PYTHONPATH=$PWD:$HOME/aksolve/pylib_dit:$HOME/aksolve/pylib_titan:$HOME/aksolve/pylib_tf PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 AK_MACHINE=h100x8 OMP_NUM_THREADS=1 CUDA_VISIBLE_DEVICES= "$@" >> "$out" 2>&1
++echo "exit: $?" >> "$out"
+diff --git a/proto/ir_study/ir_c/results/search/fullayer/m5_fa3/commands/macro_diff.py b/proto/ir_study/ir_c/results/search/fullayer/m5_fa3/commands/macro_diff.py
+new file mode 100644
+index 0000000..04966f7
+--- /dev/null
++++ b/proto/ir_study/ir_c/results/search/fullayer/m5_fa3/commands/macro_diff.py
+@@ -0,0 +1,80 @@
++"""M5: the new #1 against the M3 #1 at the macro level, per case (2x4): every family of the two macro programs
++(twostage_<case>_2x4_full.json "programs": search_1) side by side, op by op -- digits (axis, n, role, zigzag), merge,
++kernel, routes -- with the families that differ marked; and in each one's fused plan record, the causal attention
++Compute tasks: how many per device, whether their regions cut the query / key axes (a regional block: one library call
++per piece, LSE merges) and their pieces (runtime/dispatch._attention_interval_pieces), and the implementation S1 priced
++each block with under this copy's table (cost.Blocks.attention_impl).
++usage (README section 5 environment, from the run copy): python -P macro_diff.py M3_DIR M5_DIR M3_PLAN_DIR"""
++import json
++import os
++import sys
++from collections import Counter
++
++from autokernel.price.machine import load
++from autokernel.runtime.dispatch import _attention_interval_pieces
++from proto.ir_study.common.builders import ivs
++from proto.ir_study.common.cases import case
++from proto.ir_study.common.cost import Blocks
++from proto.ir_study.h100_anchor.plans import plan_from
++
++
++def fams(rec):
++    return {f["op"]: f for f in rec["programs"]["search_1"]["macro_program"]["families"]}
++
++
++def attention(cs, bl, path):
++    rec = json.load(open(path))
++    plan = plan_from(rec["plan"])
++    g = cs.g
++    out = []
++    for t in plan.tasks:
++        op = g.op_by_name(t.op) if hasattr(t, "op") and hasattr(t, "region") else None
++        if op is None or op.kind != "attention" or not op.spec.get("causal"):
++            continue
++        qa, ka = op.spec["query_axis"], op.spec["key_axis"]
++        rows, cols = ivs(g, t.region, qa), ivs(g, t.region, ka)
++        pieces = _attention_interval_pieces(rows, cols, True)
++        whole = rows == ((0, g.axes[qa].size),) and cols == ((0, g.axes[ka].size),)
++        out.append(dict(dev=t.dev, op=t.op, whole_sequence=whole, rows=sum(b - a for a, b in rows),
++                        keys=sum(b - a for a, b in cols), pieces=len(pieces), impl=bl.attention_impl(t.op, t.region)))
++    return rec["s1"]["makespan"] * 1e3, out
++
++
++def main(m3, m5, m3_plans):
++    m, tab = load("h100x8")
++    for cn in ("C4", "C6"):
++        a = json.load(open(os.path.join(m3, f"{cn}_2x4", f"twostage_{cn}_2x4_full.json")))
++        b = json.load(open(os.path.join(m5, f"{cn}_2x4", f"twostage_{cn}_2x4_full.json")))
++        fa, fb = fams(a), fams(b)
++        pa, pb = a["programs"]["search_1"], b["programs"]["search_1"]
++        print(f"\n## {cn} 2x4: M3 #1 {pa['s1_ms']:.3f} ms (signature {pa['signature']}) vs new #1 {pb['s1_ms']:.3f} ms "
++              f"(signature {pb['signature']}); G' choice M3 {pa['macro_program'].get('choice')} / new "
++              f"{pb['macro_program'].get('choice')}; fences M3 {pa['macro_program'].get('fences')} / new "
++              f"{pb['macro_program'].get('fences')}")
++        same = 0
++        for op in sorted(set(fa) | set(fb)):
++            x, y = fa.get(op), fb.get(op)
++            if x == y:
++                same += 1
++                continue
++            show = lambda f: None if f is None else (  # noqa: E731
++                f["kernel"], f["merge"], [(d["axis"], d["n"], d["role"], d["zigzag"]) for d in f["digits"]],
++                f["routes"])
++            print(f"  DIFFERS {op}:\n    M3  {show(x)}\n    new {show(y)}")
++        print(f"  families equal: {same} of {len(set(fa) | set(fb))}")
++        cs = case(cn, "full")
++        bl = Blocks(cs, m, tab)
++        m3_rec = os.path.join(m3_plans, f"{cn}_2x4_search_1_fused.json")
++        for label, path in (("M3 #1 (re-priced, this table)", m3_rec),
++                            ("new #1", os.path.join(m5, f"{cn}_2x4", f"{cn}_2x4_a_searched_1_fused.json"))):
++            s1, att = attention(cs, bl, path)
++            per_dev = Counter(x["dev"] for x in att)
++            print(f"  {label}: plan S1 {s1:.3f} ms; causal attention tasks {len(att)} ({dict(per_dev)} per device); "
++                  f"whole-sequence blocks {sum(x['whole_sequence'] for x in att)}; regional blocks "
++                  f"{sum(not x['whole_sequence'] for x in att)}; pieces {sum(x['pieces'] for x in att)}; "
++                  f"implementations {dict(Counter(x['impl'] for x in att))}; per-device rows x keys "
++                  f"{sorted({(x['rows'], x['keys'], x['pieces']) for x in att})[:6]}")
++
++
++if __name__ == "__main__":
++    main(*sys.argv[1:4])
+diff --git a/proto/ir_study/ir_c/results/search/fullayer/m5_fa3/commands/run_m0c.sh b/proto/ir_study/ir_c/results/search/fullayer/m5_fa3/commands/run_m0c.sh
+new file mode 100644
+index 0000000..c6fe34d
+--- /dev/null
++++ b/proto/ir_study/ir_c/results/search/fullayer/m5_fa3/commands/run_m0c.sh
+@@ -0,0 +1,23 @@
++#!/bin/bash
++# M5 (FA3 table): M0c step 2 rerun unchanged from the clean 6bb7fc2 snapshot ~/aksolve/ir-c-search/m5_fa3_src_6bb7fc2 (only O differs from fullayer/m0c/m0c_run.sh). M0c step 2 (pro6000): M0b's steps on the fixed expert list -- b_baseline
++# (coordinate-descent weight starts, 16 processes) per case x mesh, then the fence check of the top 5 (m0b_fence.py:
++# strict = the faster of fenced / fence-free) and the GEMM table status at the final placements (m0_gemm.py), then the
++# summary (m0b_summary.py); the four case x mesh pipelines in parallel, as M0b's m0b_run.sh
++D=proto/ir_study/ir_c/results/search/fullayer/m0c
++H=$D/header.sh
++O=~/aksolve/ir-c-search/step3/final/fullayer/m5_fa3/m0c_out
++PY="/home/kaijian/ak_solve_env/bin/python -P"
++X=proto/ir_study/ir_c/results/search/step3
++F=proto/ir_study/ir_c/results/search/fullayer
++mkdir -p $O/2_baseline $O/3_fence $O/4_gemm $O/5_summary
++for cs in C4 C6; do for ms in 2x4 8; do
++  ( t=${cs}_${ms}
++    bash $H $O/2_baseline/b_baseline_$t.log timeout 3600 $PY $X/b_baseline.py $O/2_baseline/b_baseline_$t.json - 16 --case $cs --mesh $ms
++    if grep -q "^exit: 0$" $O/2_baseline/b_baseline_$t.log; then
++      bash $H $O/3_fence/fence_$t.log timeout 3600 $PY $F/m0b_fence.py $O/2_baseline/b_baseline_$t.json $O/3_fence/fence_$t.json 5 --case $cs --mesh $ms
++      bash $H $O/4_gemm/gemm_$t.log timeout 3600 $PY $F/m0_gemm.py $O/2_baseline/b_baseline_$t.json $O/4_gemm/gemm_$t.json --case $cs --mesh $ms
++    fi ) &
++done; done
++wait
++bash $H $O/5_summary/summary.log $PY $F/m0b_summary.py $O $F/m0_gate/2_probe
++echo done > $O/DONE_step2
+diff --git a/proto/ir_study/ir_c/results/search/fullayer/m5_fa3/commands/run_m5.sh b/proto/ir_study/ir_c/results/search/fullayer/m5_fa3/commands/run_m5.sh
+new file mode 100644
+index 0000000..c953d5c
+--- /dev/null
++++ b/proto/ir_study/ir_c/results/search/fullayer/m5_fa3/commands/run_m5.sh
+@@ -0,0 +1,15 @@
++#!/bin/bash
++# M5 (FA3 table): run_twostage.py with M3 final's settings (fullayer/m3_final/commands/run_m3f.sh: Stage 1 live, budget
++# 240 s, 16 processes, seed 0, timeout 3000) on C4 2x4 and C6 2x4, in sequence, from ~/aksolve/ir-c-search/
++# m5_fa3_run_6bb7fc2 (clean 6bb7fc2 snapshot; only the four M0c 2x4 files replaced by the rerun under this table,
++# REPLACED_M0C.txt), plus --emit-fused (exports only: the unfused and fused plan records of every row)
++H=~/aksolve/ir-c-search/step3/final/fullayer/m5_fa3/commands/header_m5.sh
++O=~/aksolve/ir-c-search/step3/final/fullayer/m5_fa3
++PY="/home/kaijian/ak_solve_env/bin/python -P"
++cd ~/aksolve/ir-c-search/m5_fa3_run_6bb7fc2
++mkdir -p $O
++for t in "C4 2x4" "C6 2x4"; do set -- $t
++  mkdir -p $O/$1_$2
++  bash $H $O/$1_$2/run_twostage_$1_$2.log timeout 3000 $PY proto/ir_study/ir_c/results/search/twostage/run_twostage.py $O/$1_$2 --case $1 --mesh $2 --budget 240 --procs 16 --seed 0 --emit-fused
++done
++echo done > $O/DONE_RUNS
+diff --git a/proto/ir_study/ir_c/results/search/fullayer/m5_fa3/h100_summary.py b/proto/ir_study/ir_c/results/search/fullayer/m5_fa3/h100_summary.py
+new file mode 100644
+index 0000000..4cda0aa
+--- /dev/null
++++ b/proto/ir_study/ir_c/results/search/fullayer/m5_fa3/h100_summary.py
+@@ -0,0 +1,69 @@
++"""M5 H100 batch summary (box/out/BATCH, box_m5.sh): per case our fused plans -- new #1, the M3 #1 under the new table
++(FA3 where cheaper), the new expert best, static SPMD -- with S1 (fused), the measured time (CUDA graph, slowest rank,
++median of 7 trials with runtime/harness.time_graph's p10 / p90 = fastest / slowest trial), the numeric gate (relative
++error of the fused and the unfused record against the same fp32 reference, fused - unfused output difference,
++bounded-spin err), and the natives (TorchTitan TP+SP / AsyncTP varlen default, DeepSpeed-Ulysses 1/N / Replicated
++default; NCCL as execute.py sets it) with their attention kernel family; ours against the fastest native.
++usage: python3 h100_summary.py BATCH_DIR"""
++import json
++import os
++import sys
++
++OURS = (("new #1", "a_searched_1"), ("M3 #1, new table (FA3 arm)", "search_1"),
++        ("new expert best", "c_expert_best"), ("static SPMD", "b_static_spmd_default"))
++
++
++def rows(d, name):
++    p = os.path.join(d, name)
++    return [json.loads(x) for x in open(p)] if os.path.exists(p) else []
++
++
++def fam(kernels):
++    k = " ".join(kernels).lower()
++    return "FA3" if "flashattnfwdsm90" in k else "cuDNN" if "cudnn" in k else "?"
++
++
++def native_name(r):
++    if r["baseline"].startswith("torchtitan"):
++        return "TorchTitan " + {"tp_sp": "TP+SP", "async_tp": "AsyncTP"}[r["baseline"].split("_", 1)[1]]
++    return "DeepSpeed-Ulysses " + {"fsdp": "1/N (FSDP2)", "replicated": "Replicated"}[r["weights"]]
++
++
++def t(r):
++    return f"{r['ms']:.3f} ({r['p10']:.3f}-{r['p90']:.3f})"
++
++
++def main(d):
++    ours = {r["plan"]: r for r in rows(d, "ours.jsonl")}
++    out = {}
++    for c in ("C4", "C6"):
++        print(f"\n### {c}, S=32768, 2x4 (ours) / 8 GPUs (natives), same batch\n")
++        print("| arm | S1 fused (ms) | H100 ms median (fastest-slowest) | rel_err fused / unfused | fused - unfused | "
++              "spin err fused / unfused |")
++        print("|---|---|---|---|---|---|")
++        res = []
++        for label, key in OURS:
++            f, u = ours.get(f"{c}_2x4_{key}_fused.json"), ours.get(f"{c}_2x4_{key}_unfused.json")
++            if not f:
++                print(f"| {label} | missing |")
++                continue
++            res.append((label, f["ms"]))
++            print(f"| {label} | {f['s1_ms']:.3f} | {t(f)} | {f['rel_err_graph']:.3e} / "
++                  f"{u['rel_err_graph'] if u else float('nan'):.3e} | {f.get('rel_diff_vs_pair', float('nan')):.3e} | "
++                  f"{f['err']} / {u['err'] if u else '-'} |")
++            out[f"{c} {label}"] = dict(fused=f, unfused=u)
++        nat = sorted((r for r in rows(d, "natives.jsonl") if r["case"] == c and "timing" in r),
++                     key=lambda r: r["timing"]["ms"])
++        for r in nat:
++            print(f"| {native_name(r)} ({fam(r.get('attention_kernels', []))}) | - | {t(r['timing'])} | "
++                  f"{r.get('rel_err_eager', float('nan')):.3e} | - | - |")
++            out[f"{c} {native_name(r)}"] = r
++        if nat:
++            best = nat[0]
++            print(f"\nfastest native {c}: {native_name(best)} {best['timing']['ms']:.3f} ms; ours against it: " +
++                  "; ".join(f"{lb} {(x - best['timing']['ms']) / best['timing']['ms'] * 100:+.1f}%" for lb, x in res))
++    json.dump(out, open(os.path.join(d, "h100_summary.json"), "w"), indent=1, default=str)
++
++
++if __name__ == "__main__":
++    main(sys.argv[1])
+diff --git a/proto/ir_study/ir_c/results/search/fullayer/m5_fa3/macro_diff.py b/proto/ir_study/ir_c/results/search/fullayer/m5_fa3/macro_diff.py
+new file mode 100644
+index 0000000..04966f7
+--- /dev/null
++++ b/proto/ir_study/ir_c/results/search/fullayer/m5_fa3/macro_diff.py
+@@ -0,0 +1,80 @@
++"""M5: the new #1 against the M3 #1 at the macro level, per case (2x4): every family of the two macro programs
++(twostage_<case>_2x4_full.json "programs": search_1) side by side, op by op -- digits (axis, n, role, zigzag), merge,
++kernel, routes -- with the families that differ marked; and in each one's fused plan record, the causal attention
++Compute tasks: how many per device, whether their regions cut the query / key axes (a regional block: one library call
++per piece, LSE merges) and their pieces (runtime/dispatch._attention_interval_pieces), and the implementation S1 priced
++each block with under this copy's table (cost.Blocks.attention_impl).
++usage (README section 5 environment, from the run copy): python -P macro_diff.py M3_DIR M5_DIR M3_PLAN_DIR"""
++import json
++import os
++import sys
++from collections import Counter
++
++from autokernel.price.machine import load
++from autokernel.runtime.dispatch import _attention_interval_pieces
++from proto.ir_study.common.builders import ivs
++from proto.ir_study.common.cases import case
++from proto.ir_study.common.cost import Blocks
++from proto.ir_study.h100_anchor.plans import plan_from
++
++
++def fams(rec):
++    return {f["op"]: f for f in rec["programs"]["search_1"]["macro_program"]["families"]}
++
++
++def attention(cs, bl, path):
++    rec = json.load(open(path))
++    plan = plan_from(rec["plan"])
++    g = cs.g
++    out = []
++    for t in plan.tasks:
++        op = g.op_by_name(t.op) if hasattr(t, "op") and hasattr(t, "region") else None
++        if op is None or op.kind != "attention" or not op.spec.get("causal"):
++            continue
++        qa, ka = op.spec["query_axis"], op.spec["key_axis"]
++        rows, cols = ivs(g, t.region, qa), ivs(g, t.region, ka)
++        pieces = _attention_interval_pieces(rows, cols, True)
++        whole = rows == ((0, g.axes[qa].size),) and cols == ((0, g.axes[ka].size),)
++        out.append(dict(dev=t.dev, op=t.op, whole_sequence=whole, rows=sum(b - a for a, b in rows),
++                        keys=sum(b - a for a, b in cols), pieces=len(pieces), impl=bl.attention_impl(t.op, t.region)))
++    return rec["s1"]["makespan"] * 1e3, out
++
++
++def main(m3, m5, m3_plans):
++    m, tab = load("h100x8")
++    for cn in ("C4", "C6"):
++        a = json.load(open(os.path.join(m3, f"{cn}_2x4", f"twostage_{cn}_2x4_full.json")))
++        b = json.load(open(os.path.join(m5, f"{cn}_2x4", f"twostage_{cn}_2x4_full.json")))
++        fa, fb = fams(a), fams(b)
++        pa, pb = a["programs"]["search_1"], b["programs"]["search_1"]
++        print(f"\n## {cn} 2x4: M3 #1 {pa['s1_ms']:.3f} ms (signature {pa['signature']}) vs new #1 {pb['s1_ms']:.3f} ms "
++              f"(signature {pb['signature']}); G' choice M3 {pa['macro_program'].get('choice')} / new "
++              f"{pb['macro_program'].get('choice')}; fences M3 {pa['macro_program'].get('fences')} / new "
++              f"{pb['macro_program'].get('fences')}")
++        same = 0
++        for op in sorted(set(fa) | set(fb)):
++            x, y = fa.get(op), fb.get(op)
++            if x == y:
++                same += 1
++                continue
++            show = lambda f: None if f is None else (  # noqa: E731
++                f["kernel"], f["merge"], [(d["axis"], d["n"], d["role"], d["zigzag"]) for d in f["digits"]],
++                f["routes"])
++            print(f"  DIFFERS {op}:\n    M3  {show(x)}\n    new {show(y)}")
++        print(f"  families equal: {same} of {len(set(fa) | set(fb))}")
++        cs = case(cn, "full")
++        bl = Blocks(cs, m, tab)
++        m3_rec = os.path.join(m3_plans, f"{cn}_2x4_search_1_fused.json")
++        for label, path in (("M3 #1 (re-priced, this table)", m3_rec),
++                            ("new #1", os.path.join(m5, f"{cn}_2x4", f"{cn}_2x4_a_searched_1_fused.json"))):
++            s1, att = attention(cs, bl, path)
++            per_dev = Counter(x["dev"] for x in att)
++            print(f"  {label}: plan S1 {s1:.3f} ms; causal attention tasks {len(att)} ({dict(per_dev)} per device); "
++                  f"whole-sequence blocks {sum(x['whole_sequence'] for x in att)}; regional blocks "
++                  f"{sum(not x['whole_sequence'] for x in att)}; pieces {sum(x['pieces'] for x in att)}; "
++                  f"implementations {dict(Counter(x['impl'] for x in att))}; per-device rows x keys "
++                  f"{sorted({(x['rows'], x['keys'], x['pieces']) for x in att})[:6]}")
++
++
++if __name__ == "__main__":
++    main(*sys.argv[1:4])

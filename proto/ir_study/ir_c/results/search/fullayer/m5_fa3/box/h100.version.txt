@@ -1,0 +1,6 @@
+date: 2026-12-11T02:14:08Z
+git rev-parse HEAD: 6bb7fc284829865da940b3a95f05869c67483c45
+branch: prototype/ir-c-search
+git status --short:
+?? proto/ir_study/ir_c/results/search/fullayer/m5_fa3/
+git diff --stat HEAD (tracked files):

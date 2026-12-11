@@ -1,0 +1,30 @@
+
+### C4, S=32768, 2x4 (ours) / 8 GPUs (natives), same batch
+
+| arm | S1 fused (ms) | H100 ms median (fastest-slowest) | rel_err fused / unfused | fused - unfused | spin err fused / unfused |
+|---|---|---|---|---|---|
+| new #1 | 4.486 | 5.155 (5.029-5.187) | 4.375e-03 / 4.375e-03 | 1.230e-03 | False / False |
+| M3 #1, new table (FA3 arm) | 4.472 | 5.113 (5.077-5.194) | 4.375e-03 / 4.375e-03 | 1.230e-03 | False / False |
+| new expert best | 4.628 | 5.168 (5.054-5.211) | 4.391e-03 / 4.391e-03 | 1.276e-03 | False / False |
+| static SPMD | 5.597 | 6.234 (6.200-6.265) | 4.446e-03 / 4.446e-03 | 1.538e-03 | False / False |
+| DeepSpeed-Ulysses Replicated (cuDNN) | - | 5.026 (4.877-5.045) | 3.667e-03 | - | - |
+| DeepSpeed-Ulysses 1/N (FSDP2) (cuDNN) | - | 6.380 (6.306-6.866) | 3.667e-03 | - | - |
+| TorchTitan AsyncTP (cuDNN) | - | 6.780 (6.719-7.326) | 4.076e-03 | - | - |
+| TorchTitan TP+SP (cuDNN) | - | 7.742 (7.714-7.773) | 4.225e-03 | - | - |
+
+fastest native C4: DeepSpeed-Ulysses Replicated 5.026 ms; ours against it: new #1 +2.6%; M3 #1, new table (FA3 arm) +1.7%; new expert best +2.8%; static SPMD +24.0%
+
+### C6, S=32768, 2x4 (ours) / 8 GPUs (natives), same batch
+
+| arm | S1 fused (ms) | H100 ms median (fastest-slowest) | rel_err fused / unfused | fused - unfused | spin err fused / unfused |
+|---|---|---|---|---|---|
+| new #1 | 15.160 | 17.087 (16.750-19.379) | 3.682e-03 / 3.682e-03 | 1.094e-03 | False / True |
+| M3 #1, new table (FA3 arm) | 15.871 | 17.631 (17.241-19.478) | 3.682e-03 / 3.682e-03 | 1.071e-03 | False / False |
+| new expert best | 16.848 | 18.261 (18.006-20.230) | 3.627e-03 / 3.627e-03 | 1.142e-03 | False / True |
+| static SPMD | 17.917 | 19.355 (18.891-20.407) | 3.682e-03 / 3.682e-03 | 1.170e-03 | False / True |
+| TorchTitan AsyncTP (FA3) | - | 19.208 (18.702-21.016) | 3.513e-03 | - | - |
+| DeepSpeed-Ulysses Replicated (cuDNN) | - | 19.488 (18.916-20.929) | 3.008e-03 | - | - |
+| TorchTitan TP+SP (FA3) | - | 21.369 (20.856-22.382) | 3.678e-03 | - | - |
+| DeepSpeed-Ulysses 1/N (FSDP2) (cuDNN) | - | 22.908 (22.304-23.319) | 3.008e-03 | - | - |
+
+fastest native C6: TorchTitan AsyncTP 19.208 ms; ours against it: new #1 -11.0%; M3 #1, new table (FA3 arm) -8.2%; new expert best -4.9%; static SPMD +0.8%
