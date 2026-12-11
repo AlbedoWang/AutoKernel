@@ -1,0 +1,10 @@
+== ours_C6_new_1
+during local copies   1       64.0 MiB
+during p2p   copies  26      303.8 MiB
+post   local copies   2      120.0 MiB
+post   p2p   copies  21      335.0 MiB
+pre    p2p   copies  83      315.8 MiB
+== titan_C6_async_tp
+post   local copies   2      112.0 MiB
+post   p2p   copies  21     1176.0 MiB
+pre    local copies  11      164.4 MiB
