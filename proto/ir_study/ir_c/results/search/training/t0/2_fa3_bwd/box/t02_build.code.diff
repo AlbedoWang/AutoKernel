@@ -1,0 +1,509 @@
+diff --git a/proto/ir_study/ir_c/results/search/training/t0/2_fa3_bwd/box_t02.sh b/proto/ir_study/ir_c/results/search/training/t0/2_fa3_bwd/box_t02.sh
+new file mode 100755
+index 0000000..884ab59
+--- /dev/null
++++ b/proto/ir_study/ir_c/results/search/training/t0/2_fa3_bwd/box_t02.sh
+@@ -0,0 +1,41 @@
++#!/bin/bash
++# T0.2, one batch on the 8xH100 box from ~/ak_t0 (run_t0.sh, under nohup flock ~/.gpu.lock), NVLS on:
++#   0 the NVLS gate (training/t0/nvls_gate.sh); unhealthy -> stop
++#   1-2 build_fa3_bwd.sh: back up ak_env's / titan_env's flash_attn_3, build FA3 c3d14b2 with BACKWARD, install into
++#       both; a build failure (exit != 0) -> stop after recording it
++#   3 check_fa3_bwd.py (torchrun 8 ranks, ak_env)
++#   4 the fa3_qv regression: calib_micro.py leaf --check on h100_calib/mla_leaf/calls/check_calls.json, summarized by
++#     mla_leaf/box/summary.py, then compared row by row with the summary before this build
++#     (p4_native_audit/fa3/box/out/install/check_after_summary.log)
++#   5 summarize.py -> check_summary.log, fa3_bwd_support.json
++# Two batches: MODE build (0, 1-2) and MODE check (0, 3-5; the check batch also copies the build batch's build.log,
++# ~/t0_out/t02_build/build.log, for the summary).
++# usage (box): bash box_t02.sh OUT_DIR build|check
++set -u
++O=$1; MODE=$2; mkdir -p $O
++T=proto/ir_study/ir_c/results/search/training/t0
++S=$T/2_fa3_bwd
++RL=proto/ir_study/ir_c/results/search/h100_calib/mla_leaf
++date -u +LOCK_ACQUIRED_%FT%TZ >> $O/lock.txt
++finish() { date -u +BATCH_END_%FT%TZ >> $O/lock.txt; date -u +%FT%TZ > $O/DONE; exit $1; }
++unset LD_LIBRARY_PATH
++export PATH=$HOME/ak_env/bin:$PATH PYTHONHASHSEED=0 AK_MACHINE=h100x8 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=$PWD
++bash $T/nvls_gate.sh $O || { echo "NVLS unhealthy: stopped" >> $O/lock.txt; finish 1; }
++if [ $MODE = build ]; then
++  bash $S/build_fa3_bwd.sh $O; rc=$?
++  echo "build exit: $rc" >> $O/build.log
++  [ $rc != 0 ] && echo "build failed: stopped" >> $O/lock.txt
++  finish $rc
++fi
++cp $HOME/t0_out/t02_build/build.log $O/build.log
++proto/ir_study/h100_anchor/run.sh $O/check_fa3_bwd.log timeout 3600 torchrun --nproc_per_node=8 $S/check_fa3_bwd.py \
++  $O/check_fa3_bwd.json > /dev/null
++echo "exit: $?" >> $O/check_fa3_bwd.log
++proto/ir_study/h100_anchor/run.sh $O/fa3_qv_check.log timeout 1800 torchrun --nproc_per_node=8 \
++  -m proto.ir_study.h100_anchor.calib_micro leaf $O/fa3_qv_check.json $RL/calls/check_calls.json --check > /dev/null
++echo "exit: $?" >> $O/fa3_qv_check.log
++mkdir -p $O/fa3_qv_sum/check && cp $O/fa3_qv_check.json $O/fa3_qv_sum/check/check.json
++python3 -I $RL/box/summary.py $O/fa3_qv_sum check > $O/fa3_qv_check_summary.log 2>&1
++echo "summary exit: $?" >> $O/fa3_qv_check_summary.log
++python3 $S/summarize.py $O > $O/summarize.log 2>&1; echo "exit: $?" >> $O/summarize.log
++finish 0
+diff --git a/proto/ir_study/ir_c/results/search/training/t0/2_fa3_bwd/build_fa3_bwd.sh b/proto/ir_study/ir_c/results/search/training/t0/2_fa3_bwd/build_fa3_bwd.sh
+new file mode 100755
+index 0000000..ebe6237
+--- /dev/null
++++ b/proto/ir_study/ir_c/results/search/training/t0/2_fa3_bwd/build_fa3_bwd.sh
+@@ -0,0 +1,88 @@
++#!/bin/bash
++# T0.2 step 1-2 (box, under flock ~/.gpu.lock; CPU-heavy build kept off anyone's timing): FlashAttention-3 with
++# backward, same commit c3d14b2, in its own build copy ~/flash-attention-bwd (cp -a of ~/flash-attention, the
++# box_setup clone at c3d14b2; ~/flash-attention and ~/flash-attention-titan untouched).
++#   flags: TorchTitan's set (native_baselines/install_fa3_titan.sh) less ONLY BACKWARD -- disabled: FP16 FP8 SM80
++#          HDIM96 HDIM256 LOCAL PAGEDKV SPLIT APPENDKV CLUSTER; built: BACKWARD, HDIM64, HDIM128, HDIM192, HDIMDIFF64,
++#          HDIMDIFF192, VARLEN (softcap as before)
++#   1  back up ak_env's and titan_env's flash_attn_3 (files + a wheel of them) to ~/fa3_rollback/<env>_before_fa3_bwd/
++#      with rollback.txt (one command each)
++#   2  pip wheel --no-build-isolation --no-deps of hopper/ with ak_env's python (torch 2.15.0+cu132, the same in
++#      titan_env) -> ~/fa3_wheels/bwd/; on failure the full log is kept and ONE split build follows (BACKWARD +
++#      HDIM128 on, HDIM192 / HDIMDIFF192 off) -> ~/fa3_wheels/bwd_split/, NOT installed (it would drop the forward
++#      (192, 128) kernels the leaf table prices), and the step stops (exit 2)
++#   3  the full build's wheel installed into ak_env and titan_env (uv pip install --no-deps --reinstall); the
++#      installed _C.abi3.so sha256 checked against the wheel's in both
++# Log: OUT/build.log (FA3_COMMIT, FA3_FLAGS, FA3_BUILD_SECONDS, wheel / .so sha256, install), OUT/fa3_build_full.log
++# (the pip build output), OUT/fa3_build_split.log if the split build ran.  usage (box): bash build_fa3_bwd.sh OUT_DIR
++set -u
++O=$1; mkdir -p $O
++unset LD_LIBRARY_PATH
++UV=$HOME/.local/bin/uv
++SRC=$HOME/flash-attention-bwd
++PY=$HOME/ak_env/bin/python
++export CUDA_HOME=${CUDA_HOME:-/usr/local/cuda} PATH=$HOME/ak_env/bin:$HOME/.local/bin:$PATH MAX_JOBS=${MAX_JOBS:-96}
++so_of() { $1 -c 'import hashlib, os, flash_attn_interface as f; so = os.path.join(os.path.dirname(f.__file__), "flash_attn_3", "_C.abi3.so"); print(hashlib.sha256(open(so, "rb").read()).hexdigest(), so)'; }
++backup() {  # backup ENV: files + wheel into ~/fa3_rollback/ENV_before_fa3_bwd
++  local e=$1 sp=$HOME/$1/lib/python3.12/site-packages rb=$HOME/fa3_rollback/$1_before_fa3_bwd
++  rm -rf $rb && mkdir -p $rb
++  cp -a $sp/flash_attn_3 $sp/flash_attn_3-3.0.1.dist-info $sp/flash_attn_config.py $sp/flash_attn_interface.py $rb/
++  $PY - $sp $rb <<'PY'
++import os, sys, zipfile
++sp, rb = sys.argv[1:3]
++whl = os.path.join(rb, "flash_attn_3-3.0.1-cp310-abi3-linux_x86_64.whl")
++with zipfile.ZipFile(whl, "w", zipfile.ZIP_DEFLATED) as z:
++    for top in ("flash_attn_3", "flash_attn_3-3.0.1.dist-info", "flash_attn_config.py", "flash_attn_interface.py"):
++        p = os.path.join(sp, top)
++        files = [p] if os.path.isfile(p) else [os.path.join(d, f) for d, _, fs in os.walk(p) for f in fs if "__pycache__" not in d]
++        for f in sorted(files):
++            z.write(f, os.path.relpath(f, sp))
++PY
++  echo "$UV pip install --python $HOME/$e/bin/python --no-deps --reinstall $rb/flash_attn_3-3.0.1-cp310-abi3-linux_x86_64.whl" > $rb/rollback.txt
++  echo "backup $e: $(sha256sum $rb/flash_attn_3/_C.abi3.so | cut -d' ' -f1) _C.abi3.so; wheel $(sha256sum $rb/*.whl | cut -d' ' -f1); rollback: $(cat $rb/rollback.txt)"
++}
++build() {  # build TAG WHEEL_DIR EXTRA_DISABLES...
++  local tag=$1 wd=$2; shift 2
++  cd $SRC/hopper && rm -rf build *.egg-info
++  for f in FP16 FP8 SM80 HDIM96 HDIM256 LOCAL PAGEDKV SPLIT APPENDKV CLUSTER "$@"; do export FLASH_ATTENTION_DISABLE_$f=TRUE; done
++  echo "FA3_BUILD[$tag]_FLAGS $(env | grep FLASH_ATTENTION_DISABLE | sort | tr '\n' ' ')"
++  rm -rf $wd && mkdir -p $wd
++  t0=$(date +%s); echo "FA3_BUILD[$tag]_START $(date -u +%FT%TZ)"
++  $PY -m pip wheel --no-build-isolation --no-deps -v -w $wd . > $O/fa3_build_$tag.log 2>&1; rc=$?
++  echo "FA3_BUILD[$tag]_EXIT $rc"; echo "FA3_BUILD[$tag]_SECONDS $(( $(date +%s) - t0 ))"
++  for f in FP16 FP8 SM80 HDIM96 HDIM256 LOCAL PAGEDKV SPLIT APPENDKV CLUSTER "$@"; do unset FLASH_ATTENTION_DISABLE_$f; done
++  cd $HOME
++  return $rc
++}
++{
++  echo "date: $(date -u +%FT%TZ)"; echo "host: $(hostname)"; nvcc --version 2>/dev/null | tail -2
++  echo "== 1 backups"; backup ak_env; backup titan_env
++  echo "ak_env before: $(so_of $HOME/ak_env/bin/python)"; echo "titan_env before: $(so_of $HOME/titan_env/bin/python)"
++  echo "== 2 build"
++  [ -d $SRC ] || cp -a $HOME/flash-attention $SRC
++  echo "FA3_COMMIT $(git -C $SRC log -1 --format='%H %cd')"; echo "FA3_SRC_STATUS $(git -C $SRC status --short | tr '\n' ' ')"
++  echo "FA3_SRC $SRC (cp -a of ~/flash-attention); submodule $(git -C $SRC submodule status | tr '\n' ' ')"
++  if build full $HOME/fa3_wheels/bwd; then
++    W=$(ls $HOME/fa3_wheels/bwd/flash_attn_3-*.whl)
++    echo "FA3_WHEEL $W $(sha256sum $W | cut -d' ' -f1)"
++    $PY - $W <<'PY'
++import hashlib, sys, zipfile
++z = zipfile.ZipFile(sys.argv[1])
++so = z.read("flash_attn_3/_C.abi3.so")
++print("FA3_SO_IN_WHEEL", hashlib.sha256(so).hexdigest(), len(so), "bytes")
++print("FA3_WHEEL_CONFIG", [l for l in z.read("flash_attn_config.py").decode().splitlines() if "CONFIG" in l][0])
++PY
++    echo "== 3 install"
++    for e in ak_env titan_env; do
++      (cd $HOME && $UV pip install --python $HOME/$e/bin/python --no-deps --reinstall $W); echo "uv exit $?"
++      echo "$e after: $(so_of $HOME/$e/bin/python)"
++      (cd $HOME && $HOME/$e/bin/python -c 'import flash_attn_config as c; print("BACKWARD disabled:", c.CONFIG["build_flags"]["FLASHATTENTION_DISABLE_BACKWARD"], "HDIM192 disabled:", c.CONFIG["build_flags"]["FLASHATTENTION_DISABLE_HDIM192"], "HDIMDIFF192 disabled:", c.CONFIG["build_flags"]["FLASH_ATTENTION_DISABLE_HDIMDIFF192"])')
++    done
++    echo "BUILD_RESULT full_ok_installed"
++  else
++    echo "full build FAILED; last 60 lines of its log:"; tail -60 $O/fa3_build_full.log
++    if build split $HOME/fa3_wheels/bwd_split HDIM192 HDIMDIFF192; then echo "BUILD_RESULT full_failed_split_ok_not_installed"
++    else echo "BUILD_RESULT full_failed_split_failed"; fi
++    exit 2
++  fi
++} > $O/build.log 2>&1
+diff --git a/proto/ir_study/ir_c/results/search/training/t0/2_fa3_bwd/check_fa3_bwd.py b/proto/ir_study/ir_c/results/search/training/t0/2_fa3_bwd/check_fa3_bwd.py
+new file mode 100644
+index 0000000..39d311e
+--- /dev/null
++++ b/proto/ir_study/ir_c/results/search/training/t0/2_fa3_bwd/check_fa3_bwd.py
+@@ -0,0 +1,221 @@
++"""T0.2 numeric gate of FlashAttention-3's backward (flash_attn_interface.flash_attn_func, autograd) against a reference
++by FlashAttention-3's own test rule (hopper/test_flash_attn.py:256-257, :286 and :344-349 at c3d14b2):
++  max|lib - ref| <= 2 max|pt - ref| + atol,  atol = 2 max|(bf16(ref) + 0.3 - 0.3) - bf16(ref)|
++for the forward output and dQ, dK, dV (the test keeps its reference in bf16, hence atol from the bf16-rounded
++reference); the log-sum-exp by FlashInfer's MLA test rule |lse - ref| <= 1e-3 + 1e-3 |ref| (as the fa3_qv check,
++h100_anchor/calib_micro.check_call).  Inputs: B = 1, causal, bf16, q (1, S, Hq, D), k (1, S, Hkv, D), v (1, S, Hkv,
++Dv), dO, all torch.randn seeded per point; the same bf16 values feed every path.
++  lib   FA3: out, lse = flash_attn_func(q, k, v, causal=True, return_attn_probs=True); dQ, dK, dV by autograd with dO
++  ref   S <= 4096: the math path (scores, causal mask, softmax, P V) in fp64 with autograd; S = 8192: the same in fp32;
++        both computed one K/V head at a time (its group of query heads; heads are independent, so this is the same
++        math, chunked for memory).  S = 16384: fp32 torch SDPA autograd on the EFFICIENT_ATTENTION backend (a non-math
++        backend, K / V repeated to the query heads) and its log-sum-exp from the same backend's aten op
++  pt    FA3's "pt": the math path in bf16 without upcast (attention_ref(upcast=False, reorder_ops=True): q scaled
++        first), autograd, one K/V head at a time
++A point whose FA3 call raises is recorded with the error; for the (192, 128) probe points that fail on FA3, the same
++shapes run torch SDPA's cuDNN and flash backends (forward + backward, median of 5 timed runs, or their error).
++Every point: FA3 forward + backward time (median of 5 after 2 warm runs, CUDA events).
++Points round-robin over the ranks (torchrun --nproc_per_node=8), largest first; rank 0 writes OUT.json (rows) and
++prints the summary.  usage: torchrun --nproc_per_node=8 check_fa3_bwd.py OUT.json"""
++import json
++import math
++import os
++import statistics
++import sys
++import time
++
++import torch
++import torch.distributed as dist
++import torch.nn.functional as F
++
++REQUIRED = [dict(kind="required (Llama-3-70B width)", d=128, dv=128, hq=hq, hkv=hkv, s=s)
++            for hq, hkv in ((8, 1), (16, 2), (64, 8)) for s in (1024, 4096, 8192, 16384)]
++PROBE = [dict(kind="probe (DeepSeek-V3 MLA width)", d=192, dv=128, hq=h, hkv=h, s=s)
++         for h in (16, 32) for s in (1024, 4096)]
++
++
++def ref_path(s):
++    return "math fp64, per K/V head" if s <= 4096 else "math fp32, per K/V head" if s <= 8192 else \
++        "SDPA EFFICIENT_ATTENTION fp32 (autograd)"
++
++
++def math_attention(q, k, v, scale, upcast_dtype=None):
++    """q (1, S, G, D), k (1, S, 1, D), v (1, S, 1, Dv) of one K/V head; causal; in q's dtype (or upcast_dtype);
++    -> (out (1, S, G, Dv), lse (1, G, S))"""
++    if upcast_dtype is not None:
++        q, k, v = (x.to(upcast_dtype) for x in (q, k, v))
++    qs = q * scale                                                            # reorder_ops: q scaled first
++    scores = torch.einsum("bthd,bshd->bhts", qs, k.expand(-1, -1, q.shape[2], -1))
++    s = scores.shape[-1]
++    mask = torch.ones(s, s, dtype=torch.bool, device=q.device).triu(1)
++    scores = scores.masked_fill(mask, float("-inf"))
++    lse = torch.logsumexp(scores.float() if scores.dtype == torch.bfloat16 else scores, dim=-1)
++    p = torch.softmax(scores, dim=-1).to(v.dtype)
++    out = torch.einsum("bhts,bshd->bthd", p, v.expand(-1, -1, q.shape[2], -1))
++    return out, lse
++
++
++def grouped(q, k, v, g, scale, dtype):
++    """math path one K/V head at a time with autograd: (out, lse, dq, dk, dv) in `dtype` (None: q's dtype, bf16)"""
++    hq, hkv = q.shape[2], k.shape[2]
++    grp = hq // hkv
++    outs, lses, dqs, dks, dvs = [], [], [], [], []
++    for h in range(hkv):
++        qh = q[:, :, h * grp:(h + 1) * grp].detach().clone().to(dtype or q.dtype).requires_grad_()
++        kh = k[:, :, h:h + 1].detach().clone().to(dtype or k.dtype).requires_grad_()
++        vh = v[:, :, h:h + 1].detach().clone().to(dtype or v.dtype).requires_grad_()
++        out, lse = math_attention(qh, kh, vh, scale)
++        dq, dk, dv = torch.autograd.grad(out, (qh, kh, vh), g[:, :, h * grp:(h + 1) * grp].to(out.dtype))
++        outs.append(out.detach())
++        lses.append(lse.detach())
++        dqs.append(dq)
++        dks.append(dk)
++        dvs.append(dv)
++        del out, lse
++    return torch.cat(outs, 2), torch.cat(lses, 1), torch.cat(dqs, 2), torch.cat(dks, 2), torch.cat(dvs, 2)
++
++
++def sdpa_reference(q, k, v, g, scale):
++    """fp32 SDPA on the EFFICIENT_ATTENTION backend with autograd; K / V repeated to the query heads"""
++    from torch.nn.attention import SDPBackend, sdpa_kernel
++    hq, hkv = q.shape[2], k.shape[2]
++    q32, k32, v32 = (x.detach().float().requires_grad_() for x in (q, k, v))
++    qh = q32.transpose(1, 2)
++    kh = k32.repeat_interleave(hq // hkv, dim=2).transpose(1, 2)
++    vh = v32.repeat_interleave(hq // hkv, dim=2).transpose(1, 2)
++    with sdpa_kernel([SDPBackend.EFFICIENT_ATTENTION]):
++        out = F.scaled_dot_product_attention(qh, kh, vh, is_causal=True, scale=scale)
++    dq, dk, dv = torch.autograd.grad(out, (q32, k32, v32), g.float().transpose(1, 2))
++    with torch.no_grad():
++        res = torch.ops.aten._scaled_dot_product_efficient_attention(qh.detach(), kh.detach(), vh.detach(), None,
++                                                                    True, 0.0, True, scale=scale)
++    lse = res[1][..., :q.shape[1]]
++    return out.transpose(1, 2).detach(), lse.detach(), dq, dk, dv
++
++
++def judge(lib, ref, pt):
++    r16 = ref.to(torch.bfloat16)
++    atol = 2 * float(((r16 + 0.3) - 0.3 - r16).abs().max())
++    d_lib, d_pt = float((lib.double() - ref.double()).abs().max()), float((pt.double() - ref.double()).abs().max())
++    return dict(max_abs=d_lib, pt_max_abs=d_pt, atol=atol, bound=2 * d_pt + atol, ok=d_lib <= 2 * d_pt + atol,
++                ratio=d_lib / max(d_pt, 1e-30))
++
++
++def timed(fn, reps=5, warm=2):
++    for _ in range(warm):
++        fn()
++    torch.cuda.synchronize()
++    ts = []
++    for _ in range(reps):
++        a, b = torch.cuda.Event(enable_timing=True), torch.cuda.Event(enable_timing=True)
++        a.record()
++        fn()
++        b.record()
++        b.synchronize()
++        ts.append(a.elapsed_time(b))
++    return statistics.median(ts)
++
++
++def alternatives(q, k, v, g, scale):
++    """torch SDPA cuDNN / flash backends on the same shapes: forward + backward, or the error"""
++    from torch.nn.attention import SDPBackend, sdpa_kernel
++    out = {}
++    hq, hkv = q.shape[2], k.shape[2]
++    for name, be in (("cudnn", SDPBackend.CUDNN_ATTENTION), ("flash", SDPBackend.FLASH_ATTENTION)):
++        try:
++            qh = q.detach().transpose(1, 2).requires_grad_()
++            kh = k.detach().repeat_interleave(hq // hkv, 2).transpose(1, 2).requires_grad_()
++            vh = v.detach().repeat_interleave(hq // hkv, 2).transpose(1, 2).requires_grad_()
++            gh = g.transpose(1, 2)
++
++            def run():
++                with sdpa_kernel([be]):
++                    o = F.scaled_dot_product_attention(qh, kh, vh, is_causal=True, scale=scale)
++                torch.autograd.grad(o, (qh, kh, vh), gh)
++            out[name] = dict(runs=True, fwd_bwd_ms=timed(run))
++        except Exception as e:  # noqa: BLE001  (the error is the result)
++            out[name] = dict(runs=False, error=f"{type(e).__name__}: {str(e)[:300]}")
++    return out
++
++
++def point(p, seed):
++    from flash_attn_interface import flash_attn_func
++    torch.manual_seed(seed)
++    s, hq, hkv, d, dv = p["s"], p["hq"], p["hkv"], p["d"], p["dv"]
++    q = torch.randn(1, s, hq, d, device="cuda", dtype=torch.bfloat16)
++    k = torch.randn(1, s, hkv, d, device="cuda", dtype=torch.bfloat16)
++    v = torch.randn(1, s, hkv, dv, device="cuda", dtype=torch.bfloat16)
++    g = torch.randn(1, s, hq, dv, device="cuda", dtype=torch.bfloat16)
++    scale = 1.0 / math.sqrt(d)
++    row = dict(p, reference=ref_path(s), pt="math bf16 (no upcast), per K/V head", seed=seed)
++    t0 = time.time()
++    try:
++        ql, kl, vl = (x.detach().clone().requires_grad_() for x in (q, k, v))
++        out, lse = flash_attn_func(ql, kl, vl, causal=True, return_attn_probs=True)
++        dq, dk, dvv = torch.autograd.grad(out, (ql, kl, vl), g)
++        row["fa3_fwd_bwd_ms"] = timed(lambda: torch.autograd.grad(
++            flash_attn_func(ql, kl, vl, causal=True), (ql, kl, vl), g))
++    except Exception as e:  # noqa: BLE001
++        row.update(fa3_error=f"{type(e).__name__}: {str(e)[:400]}", ok=False)
++        if p["d"] != p["dv"]:
++            row["alternatives"] = alternatives(q, k, v, g, scale)
++        return row
++    if s <= 8192:
++        ref = grouped(q, k, v, g, scale, torch.float64 if s <= 4096 else torch.float32)
++    else:
++        ref = sdpa_reference(q, k, v, g, scale)
++    pt = grouped(q, k, v, g, scale, None)
++    names = ("out", "lse", "dq", "dk", "dv")
++    lib = (out, lse, dq, dk, dvv)
++    res = {}
++    for n, a, r, b in zip(names, lib, ref, pt):
++        if n == "lse":
++            dlt = (a.double() - r.double()).abs()
++            res[n] = dict(max_abs=float(dlt.max()), ok=bool((dlt <= 1e-3 + 1e-3 * r.double().abs()).all()))
++        else:
++            res[n] = judge(a, r, b)
++    row.update(checks=res, ok=all(x["ok"] for x in res.values()), seconds=time.time() - t0)
++    return row
++
++
++def main(out_path):
++    rank, world = int(os.environ["RANK"]), int(os.environ["WORLD_SIZE"])
++    torch.cuda.set_device(int(os.environ.get("LOCAL_RANK", rank)))
++    dist.init_process_group("nccl", device_id=torch.device("cuda", torch.cuda.current_device()))
++    pts = sorted(REQUIRED + PROBE, key=lambda p: -p["s"] * p["s"] * p["hq"] * (p["d"] + p["dv"]))
++    mine = []
++    for j, p in enumerate(pts):
++        if j % world == rank:
++            try:
++                mine.append(point(p, seed=j))
++            except Exception as e:  # noqa: BLE001  (an OOM or other failure is recorded, not hidden)
++                mine.append(dict(p, ok=False, error=f"{type(e).__name__}: {str(e)[:400]}"))
++            torch.cuda.empty_cache()
++    rows = [None] * world
++    dist.all_gather_object(rows, mine)
++    if rank == 0:
++        rows = sorted((r for rs in rows for r in rs), key=lambda r: (r["d"], r["hq"], r["s"]))
++        import flash_attn_interface, flash_attn_config, hashlib
++        so = os.path.join(os.path.dirname(flash_attn_interface.__file__), "flash_attn_3", "_C.abi3.so")
++        meta = dict(torch=torch.__version__, cuda=torch.version.cuda, cudnn=torch.backends.cudnn.version(),
++                    fa3_so_sha256=hashlib.sha256(open(so, "rb").read()).hexdigest(),
++                    fa3_build_flags=flash_attn_config.CONFIG["build_flags"], device=torch.cuda.get_device_name())
++        json.dump(dict(meta=meta, rows=rows), open(out_path, "w"), indent=1)
++        print(json.dumps(meta))
++        for r in rows:
++            if "checks" in r:
++                c = r["checks"]
++                parts = [f"{n} {c[n]['max_abs']:.3e}" + (f" <= {c[n]['bound']:.3e}" if "bound" in c[n] else "")
++                         + f" {c[n]['ok']}" for n in ("out", "lse", "dq", "dk", "dv")]
++                print(f"{r['kind']} d {r['d']}/{r['dv']} Hq {r['hq']} Hkv {r['hkv']} S {r['s']}: ok {r['ok']} | "
++                      + " | ".join(parts) + f" | FA3 fwd+bwd {r['fa3_fwd_bwd_ms']:.3f} ms | ref {r['reference']}",
++                      flush=True)
++            else:
++                print(f"{r['kind']} d {r['d']}/{r['dv']} Hq {r['hq']} Hkv {r['hkv']} S {r['s']}: FAILED "
++                      f"{r.get('fa3_error') or r.get('error')} alternatives {r.get('alternatives')}", flush=True)
++    dist.barrier()
++    dist.destroy_process_group()
++
++
++if __name__ == "__main__":
++    main(sys.argv[1])
+diff --git a/proto/ir_study/ir_c/results/search/training/t0/2_fa3_bwd/summarize.py b/proto/ir_study/ir_c/results/search/training/t0/2_fa3_bwd/summarize.py
+new file mode 100644
+index 0000000..2a4961f
+--- /dev/null
++++ b/proto/ir_study/ir_c/results/search/training/t0/2_fa3_bwd/summarize.py
+@@ -0,0 +1,77 @@
++"""T0.2 summary of one batch directory (box_t02.sh): build.log (commit, flags, seconds, .so sha256, install), the
++numeric gate check_fa3_bwd.json (per point: lib vs ref by FA3's rule for out / dQ / dK / dV, lse by |d| <= 1e-3 +
++1e-3 |ref|), and the fa3_qv regression (fa3_qv_check_summary.log against the summary before this build,
++p4_native_audit/fa3/box/out/install/check_after_summary.log: same 20 verdicts and identical numbers).
++Writes OUT/check_summary.log (stdout too) and OUT/fa3_bwd_support.json.  usage: python3 summarize.py OUT_DIR"""
++import json
++import os
++import re
++import sys
++
++HERE = os.path.dirname(os.path.abspath(__file__))
++BEFORE = os.path.join(HERE, "..", "..", "..", "fullayer", "p4_native_audit", "fa3", "box", "out", "install",
++                      "check_after_summary.log")
++
++
++def build_info(path):
++    txt = open(path).read() if os.path.exists(path) else ""
++    get = lambda k: (re.search(rf"^{re.escape(k)} (.*)$", txt, re.M) or [None, None])[1]  # noqa: E731
++    return dict(commit=get("FA3_COMMIT"), flags=get("FA3_BUILD[full]_FLAGS"), seconds=get("FA3_BUILD[full]_SECONDS"),
++                exit=get("FA3_BUILD[full]_EXIT"), so_in_wheel=get("FA3_SO_IN_WHEEL"), wheel=get("FA3_WHEEL"),
++                result=get("BUILD_RESULT"),
++                installed=re.findall(r"^(ak_env|titan_env) after: (\S+)", txt, re.M),
++                backups=re.findall(r"^backup (\S+): (.*)$", txt, re.M))
++
++
++def table_rows(path):
++    return [ln for ln in open(path).read().splitlines() if ln.startswith("| ") and not ln.startswith("| s ")] \
++        if os.path.exists(path) else []
++
++
++def main(d):
++    out = []
++    say = out.append
++    b = build_info(os.path.join(d, "build.log"))
++    say(f"build: {json.dumps(b)}")
++    gate = json.load(open(os.path.join(d, "check_fa3_bwd.json")))
++    rows = gate["rows"]
++    say(f"gate meta: {json.dumps(gate['meta'])}")
++    say("\n| kind | D_qk/D_v | Hq/Hkv | S | reference | out | lse | dQ | dK | dV | pass | FA3 fwd+bwd ms |")
++    say("|---|---|---|---|---|---|---|---|---|---|---|---|")
++    for r in rows:
++        if "checks" not in r:
++            say(f"| {r['kind']} | {r['d']}/{r['dv']} | {r['hq']}/{r['hkv']} | {r['s']} | - | FAILED: "
++                f"{r.get('fa3_error') or r.get('error')} | alternatives {r.get('alternatives')} |")
++            continue
++        c = r["checks"]
++        cell = lambda n: (f"{c[n]['max_abs']:.2e} <= {c[n]['bound']:.2e}" if "bound" in c[n]  # noqa: E731
++                          else f"{c[n]['max_abs']:.2e}") + ("" if c[n]["ok"] else " FAIL")
++        say(f"| {r['kind']} | {r['d']}/{r['dv']} | {r['hq']}/{r['hkv']} | {r['s']} | {r['reference']} | "
++            + " | ".join(cell(n) for n in ("out", "lse", "dq", "dk", "dv"))
++            + f" | {r['ok']} | {r['fa3_fwd_bwd_ms']:.3f} |")
++    req = [r for r in rows if r["kind"].startswith("required")]
++    probe = [r for r in rows if r["kind"].startswith("probe")]
++    probe_yes = bool(probe) and all(r.get("ok") for r in probe)
++    alt = {f"{r['hq']}/{r['hkv']}/{r['s']}": r["alternatives"] for r in probe if "alternatives" in r}
++    now, before = table_rows(os.path.join(d, "fa3_qv_check_summary.log")), table_rows(BEFORE)
++    qv_ok = sum(ln.rstrip(" |").endswith("True") for ln in now)
++    say(f"\nfa3_qv regression: {qv_ok} / {len(now)} verdicts ok; identical to the summary before this build "
++        f"({os.path.relpath(BEFORE, HERE)}): {now == before} ({len(before)} rows there)")
++    say(f"required (hdim 128) points: {sum(r.get('ok', False) for r in req)} / {len(req)} pass")
++    say(f"(192, 128) backward on FA3: {'Yes' if probe_yes else 'No'} ({sum(r.get('ok', False) for r in probe)} / "
++        f"{len(probe)} probe points pass){'; alternatives: ' + json.dumps(alt) if alt else ''}")
++    support = dict(build=b, gate_meta=gate["meta"],
++                   required=dict(points=len(req), passed=sum(r.get("ok", False) for r in req)),
++                   mla_192_128_backward=dict(verdict="Yes" if probe_yes else "No", points=len(probe),
++                                             passed=sum(r.get("ok", False) for r in probe), alternatives=alt or None),
++                   fa3_qv_regression=dict(verdicts=len(now), ok=qv_ok, identical_to_before=now == before),
++                   acceptance=dict(required_all_pass=all(r.get("ok") for r in req), fa3_qv_20_of_20=qv_ok == 20,
++                                   mla_verdict_explicit=True))
++    json.dump(support, open(os.path.join(d, "fa3_bwd_support.json"), "w"), indent=1)
++    text = "\n".join(out)
++    open(os.path.join(d, "check_summary.log"), "w").write(text + "\n")
++    print(text)
++
++
++if __name__ == "__main__":
++    main(sys.argv[1])
+diff --git a/proto/ir_study/ir_c/results/search/training/t0/nvls_gate.sh b/proto/ir_study/ir_c/results/search/training/t0/nvls_gate.sh
+new file mode 100755
+index 0000000..bddc529
+--- /dev/null
++++ b/proto/ir_study/ir_c/results/search/training/t0/nvls_gate.sh
+@@ -0,0 +1,20 @@
++#!/bin/bash
++# T0 rule: before each GPU batch, the existing 8-GPU NCCL smoke fullayer/p0/nvls_probe.py (NCCL defaults, NVLS on;
++# NCCL_DEBUG=INFO to see the NVLS setup).  Healthy = exit 0, the "ok:" line with the expected values (all_reduce 36.0,
++# reduce_scatter 8.0, all_gather 7.0) and "NVLS multicast support is available" on all 8 devices.  Writes
++# OUT/nvls_gate.log (verdict) and OUT/nvls_probe_nccl.log (full); returns 1 when unhealthy (the batch stops).
++# usage (box, repo copy root, under the batch's flock): bash nvls_gate.sh OUT_DIR
++set -u
++O=$1; mkdir -p $O
++unset LD_LIBRARY_PATH
++NCCL_DEBUG=INFO timeout 120 $HOME/ak_env/bin/torchrun --nproc_per_node=8 \
++  -m proto.ir_study.ir_c.results.search.fullayer.p0.nvls_probe > $O/nvls_probe_nccl.log 2>&1
++rc=$?
++ok=$(grep -h "^ok:" $O/nvls_probe_nccl.log | head -1)
++nvls=$(grep -h "NVLS multicast support is available on dev" $O/nvls_probe_nccl.log | sed 's/.*on dev //' | sort -u | wc -l)
++good=0
++if [ $rc = 0 ] && echo "$ok" | grep -q "'all_reduce': ([0-9.e-]*, 36.0)" && echo "$ok" | grep -q "'reduce_scatter': ([0-9.e-]*, 8.0)" \
++   && echo "$ok" | grep -q "'all_gather': ([0-9.e-]*, 7.0)" && [ "$nvls" = 8 ]; then good=1; fi
++{ echo "date: $(date -u +%FT%TZ)"; echo "exit: $rc"; echo "result: $ok"; echo "devices with NVLS multicast support: $nvls"
++  echo "verdict: $([ $good = 1 ] && echo HEALTHY || echo UNHEALTHY)"; } > $O/nvls_gate.log
++[ $good = 1 ]
+diff --git a/proto/ir_study/ir_c/results/search/training/t0/run_t0.sh b/proto/ir_study/ir_c/results/search/training/t0/run_t0.sh
+new file mode 100755
+index 0000000..692f91a
+--- /dev/null
++++ b/proto/ir_study/ir_c/results/search/training/t0/run_t0.sh
+@@ -0,0 +1,26 @@
++#!/bin/bash
++# T0 box steps, driven from the Mac (rules: flock ~/.gpu.lock, NVLS on, the NVLS gate first in every batch, pull back
++# after the batch, never stop the box, never touch other jobs; this driver is the only waiter): record
++# STEP/box/BATCH.version.txt and BATCH.code.diff (HEAD, status, diff vs HEAD incl. untracked .py / .sh), rsync the
++# worktree to ~/ak_t0 without .git, launch `bash SCRIPT ~/t0_out/BATCH` there under nohup flock, wait for DONE, pull
++# ~/t0_out/BATCH back to STEP/box/out/BATCH.  usage: bash run_t0.sh HOST STEP_DIR BATCH SCRIPT [ARGS...]
++# (STEP_DIR and SCRIPT repository-relative)
++set -u
++HOST=$1; STEP=$2; BATCH=$3; SCRIPT=$4; shift 4
++SSH="ssh -i $HOME/.ssh/ak-h100 -o ServerAliveInterval=60 ubuntu@$HOST"
++SRC=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
++cd $SRC || exit 1
++mkdir -p $STEP/box/out
++{ echo "date: $(date -u +%FT%TZ)"; echo "git rev-parse HEAD: $(git rev-parse HEAD)"
++  echo "branch: $(git rev-parse --abbrev-ref HEAD)"; echo "git status --short:"; git status --short
++  echo "git diff --stat HEAD (tracked files):"; git diff --stat HEAD; } > $STEP/box/$BATCH.version.txt
++{ git diff HEAD
++  git ls-files --others --exclude-standard -- '*.py' '*.sh' | while read -r f; do git diff --no-index /dev/null "$f"; done
++} > $STEP/box/$BATCH.code.diff
++rsync -a --delete --exclude .git --exclude __pycache__ -e "ssh -i $HOME/.ssh/ak-h100" ./ ubuntu@$HOST:ak_t0/ || exit 1
++$SSH "rm -rf ~/t0_out/$BATCH && mkdir -p ~/t0_out/$BATCH && date -u +LOCK_REQUEST_%FT%TZ > ~/t0_out/$BATCH/lock.txt && cd ~/ak_t0 && (AK_VERSION_FILE=$STEP/box/$BATCH.version.txt nohup flock \$HOME/.gpu.lock bash $SCRIPT \$HOME/t0_out/$BATCH $* > ~/t0_out/$BATCH/batch.out 2>&1 < /dev/null &)" || exit 1
++echo "$(date -u +%T) batch $BATCH launched (queued on ~/.gpu.lock)"
++until $SSH "test -f ~/t0_out/$BATCH/DONE"; do sleep 60; done
++rsync -a -e "ssh -i $HOME/.ssh/ak-h100" ubuntu@$HOST:t0_out/$BATCH $STEP/box/out/ || exit 1
++echo "$(date -u +%T) batch $BATCH done, pulled back to $STEP/box/out/$BATCH"
++cat $STEP/box/out/$BATCH/lock.txt

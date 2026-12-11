@@ -1,0 +1,80 @@
+{
+ "build": {
+  "commit": "c3d14b2d2a112236824c13106848dbfb73d10087 Tue Dec 8 20:57:37 2026 -0800",
+  "flags": "FLASH_ATTENTION_DISABLE_APPENDKV=TRUE FLASH_ATTENTION_DISABLE_CLUSTER=TRUE FLASH_ATTENTION_DISABLE_FP16=TRUE FLASH_ATTENTION_DISABLE_FP8=TRUE FLASH_ATTENTION_DISABLE_HDIM256=TRUE FLASH_ATTENTION_DISABLE_HDIM96=TRUE FLASH_ATTENTION_DISABLE_LOCAL=TRUE FLASH_ATTENTION_DISABLE_PAGEDKV=TRUE FLASH_ATTENTION_DISABLE_SM80=TRUE FLASH_ATTENTION_DISABLE_SPLIT=TRUE ",
+  "seconds": "171",
+  "exit": "0",
+  "so_in_wheel": "576910ab26ffcce60545966dd5b89bee93389f300c45c7524b97c89ad86b951f 74493056 bytes",
+  "wheel": "/home/ubuntu/fa3_wheels/bwd/flash_attn_3-3.0.1-cp310-abi3-linux_x86_64.whl 03d689da5405832364d1052af9b24669a42119f4c7ce62253a3e4a7695a5f3c9",
+  "result": "full_ok_installed",
+  "installed": [
+   [
+    "ak_env",
+    "576910ab26ffcce60545966dd5b89bee93389f300c45c7524b97c89ad86b951f"
+   ],
+   [
+    "titan_env",
+    "576910ab26ffcce60545966dd5b89bee93389f300c45c7524b97c89ad86b951f"
+   ]
+  ],
+  "backups": [
+   [
+    "ak_env",
+    "1704bb7c2950e263b6627e58ec0d11ebdc638177e489b99c2b7af7ad32f34205 _C.abi3.so; wheel 4d9de088470b8327f0c82dadd86a8e6fa996c5a798656314b5fe61c4a4fd65a9; rollback: /home/ubuntu/.local/bin/uv pip install --python /home/ubuntu/ak_env/bin/python --no-deps --reinstall /home/ubuntu/fa3_rollback/ak_env_before_fa3_bwd/flash_attn_3-3.0.1-cp310-abi3-linux_x86_64.whl"
+   ],
+   [
+    "titan_env",
+    "1704bb7c2950e263b6627e58ec0d11ebdc638177e489b99c2b7af7ad32f34205 _C.abi3.so; wheel 8fdb787adece435e0685fbbe19aa8977fe99868e4a14340e59ec1e956798e23a; rollback: /home/ubuntu/.local/bin/uv pip install --python /home/ubuntu/titan_env/bin/python --no-deps --reinstall /home/ubuntu/fa3_rollback/titan_env_before_fa3_bwd/flash_attn_3-3.0.1-cp310-abi3-linux_x86_64.whl"
+   ]
+  ]
+ },
+ "gate_meta": {
+  "torch": "2.15.0+cu132",
+  "cuda": "13.2",
+  "cudnn": 92600,
+  "fa3_so_sha256": "576910ab26ffcce60545966dd5b89bee93389f300c45c7524b97c89ad86b951f",
+  "fa3_build_flags": {
+   "FLASHATTENTION_DISABLE_BACKWARD": false,
+   "FLASHATTENTION_DISABLE_SPLIT": true,
+   "FLASHATTENTION_DISABLE_PAGEDKV": true,
+   "FLASHATTENTION_DISABLE_APPENDKV": true,
+   "FLASHATTENTION_DISABLE_LOCAL": true,
+   "FLASHATTENTION_DISABLE_SOFTCAP": false,
+   "FLASHATTENTION_DISABLE_PACKGQA": false,
+   "FLASHATTENTION_DISABLE_FP16": true,
+   "FLASHATTENTION_DISABLE_FP8": true,
+   "FLASHATTENTION_DISABLE_VARLEN": false,
+   "FLASHATTENTION_DISABLE_CLUSTER": true,
+   "FLASHATTENTION_DISABLE_HDIM64": false,
+   "FLASHATTENTION_DISABLE_HDIM96": true,
+   "FLASHATTENTION_DISABLE_HDIM128": false,
+   "FLASHATTENTION_DISABLE_HDIM192": false,
+   "FLASHATTENTION_DISABLE_HDIM256": true,
+   "FLASHATTENTION_DISABLE_SM8x": true,
+   "FLASHATTENTION_ENABLE_VCOLMAJOR": false,
+   "FLASH_ATTENTION_DISABLE_HDIMDIFF64": false,
+   "FLASH_ATTENTION_DISABLE_HDIMDIFF192": false
+  },
+  "device": "NVIDIA H100 80GB HBM3"
+ },
+ "required": {
+  "points": 12,
+  "passed": 12
+ },
+ "mla_192_128_backward": {
+  "verdict": "Yes",
+  "points": 4,
+  "passed": 4,
+  "alternatives": null
+ },
+ "fa3_qv_regression": {
+  "verdicts": 20,
+  "ok": 20,
+  "identical_to_before": true
+ },
+ "acceptance": {
+  "required_all_pass": true,
+  "fa3_qv_20_of_20": true,
+  "mla_verdict_explicit": true
+ }
+}

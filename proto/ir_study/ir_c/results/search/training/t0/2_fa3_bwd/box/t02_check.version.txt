@@ -1,0 +1,6 @@
+date: 2026-12-11T03:56:06Z
+git rev-parse HEAD: 73be442231e0c23e9cbf626418e5214113f239b9
+branch: prototype/ir-c-search
+git status --short:
+?? proto/ir_study/ir_c/results/search/training/
+git diff --stat HEAD (tracked files):

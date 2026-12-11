@@ -1,0 +1,5 @@
+03:58:44 batch t03 launched (queued on ~/.gpu.lock)
+04:10:18 batch t03 done, pulled back to proto/ir_study/ir_c/results/search/training/t0/3_alpha_micro/box/out/t03
+LOCK_REQUEST_2026-12-11T03:58:44Z
+LOCK_ACQUIRED_2026-12-11T03:58:44Z
+BATCH_END_2026-12-11T04:10:09Z

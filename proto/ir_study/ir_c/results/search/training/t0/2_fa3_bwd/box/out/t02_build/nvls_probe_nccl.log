@@ -1,0 +1,1000 @@
+W1211 03:51:34.277000 326549 torch/distributed/run.py:982] 
+W1211 03:51:34.277000 326549 torch/distributed/run.py:982] *****************************************
+W1211 03:51:34.277000 326549 torch/distributed/run.py:982] Setting OMP_NUM_THREADS environment variable for each process to be 1 in default, to avoid your system being overloaded, please further tune the variable for optimal performance in your application as needed. 
+W1211 03:51:34.277000 326549 torch/distributed/run.py:982] *****************************************
+ip-172-31-32-182:326698:326698 [0] NCCL INFO ncclOsDlopen(libnccl-env.so) failed: libnccl-env.so: cannot open shared object file: No such file or directory
+ip-172-31-32-182:326698:326698 [0] NCCL INFO ENV/Plugin: Could not find: libnccl-env.so
+ip-172-31-32-182:326698:326698 [0] NCCL INFO Bootstrap: Using enp71s0:172.31.32.182<0>
+ip-172-31-32-182:326698:326800 [0] NCCL INFO Socket handshake magic 0x564ab9f2fc4b9d6c (built-in default)
+ip-172-31-32-182:326698:326698 [0] NCCL INFO cudaDriverVersion 13050
+ip-172-31-32-182:326698:326698 [0] NCCL INFO NCCL version 2.30.7+cuda13.3
+ip-172-31-32-182:326698:326698 [0] NCCL INFO NCCL git version HEAD a5187fa2e
+ip-172-31-32-182:326698:326698 [0] NCCL INFO Comm config Blocking set to 1
+ip-172-31-32-182:326698:326698 [0] NCCL INFO Comm config Comm name set to 0
+ip-172-31-32-182:326698:326698 [0] NCCL INFO NCCL_GRAPH_MIXING_SUPPORT set by environment to 0.
+ip-172-31-32-182:326698:326698 [0] NCCL INFO Comm config graphUsageMode reset to 0 by NCCL_GRAPH_MIXING_SUPPORT=0
+ip-172-31-32-182:326698:326698 [0] NCCL INFO NET/Plugin: Loaded net plugin Libfabric (v12)
+ip-172-31-32-182:326698:326698 [0] NCCL INFO ncclOsDlsym(ncclCollNetPlugin_v11) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclCollNetPlugin_v11
+ip-172-31-32-182:326698:326698 [0] NCCL INFO ncclOsDlsym(ncclCollNetPlugin_v10) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclCollNetPlugin_v10
+ip-172-31-32-182:326698:326698 [0] NCCL INFO ncclOsDlsym(ncclCollNetPlugin_v9) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclCollNetPlugin_v9
+ip-172-31-32-182:326698:326698 [0] NCCL INFO ncclOsDlsym(ncclCollNetPlugin_v8) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclCollNetPlugin_v8
+ip-172-31-32-182:326698:326698 [0] NCCL INFO ncclOsDlsym(ncclCollNetPlugin_v7) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclCollNetPlugin_v7
+ip-172-31-32-182:326698:326698 [0] NCCL INFO ncclOsDlsym(ncclCollNetPlugin_v6) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclCollNetPlugin_v6
+ip-172-31-32-182:326698:326698 [0] NCCL INFO Successfully loaded external network plugin /opt/amazon/ofi-nccl/lib/libnccl-net.so
+ip-172-31-32-182:326698:326698 [0] NCCL INFO NET/OFI Initializing aws-ofi-nccl 1.23.0
+ip-172-31-32-182:326698:326698 [0] NCCL INFO NET/OFI Using Libfabric version 2.7
+ip-172-31-32-182:326698:326698 [0] NCCL INFO NET/OFI Using CUDA driver version 13050 with runtime 13020
+ip-172-31-32-182:326698:326698 [0] NCCL INFO NET/OFI Plugin selected platform: AWS
+ip-172-31-32-182:326698:326698 [0] NCCL INFO NET/OFI Configuring AWS-specific options
+ip-172-31-32-182:326698:326698 [0] NCCL INFO NET/OFI Setting provider_filter to efa
+ip-172-31-32-182:326698:326698 [0] NCCL INFO NET/OFI Internode latency set at 75.0 us
+ip-172-31-32-182:326698:326698 [0] NCCL INFO NET/OFI Using transport protocol RDMA (platform set)
+ip-172-31-32-182:326698:326698 [0] NCCL INFO NET/OFI No eligible providers were found
+
+[2026-12-11 03:51:43] ip-172-31-32-182:326698:326698 [0] int nccl_net_ofi_create_plugin(nccl_net_ofi_plugin_t**):278 NCCL WARN NET/OFI Failed to initialize rdma protocol
+
+[2026-12-11 03:51:43] ip-172-31-32-182:326698:326698 [0] int nccl_net_ofi_create_plugin(nccl_net_ofi_plugin_t**):418 NCCL WARN NET/OFI aws-ofi-nccl initialization failed
+
+[2026-12-11 03:51:43] ip-172-31-32-182:326698:326698 [0] ncclResult_t nccl_net_ofi_init(ncclDebugLogger_t):80 NCCL WARN NET/OFI Initializing plugin failed
+ip-172-31-32-182:326698:326698 [0] NCCL INFO Failed to initialize NET plugin Libfabric
+ip-172-31-32-182:326698:326698 [0] NCCL INFO NET/IB : No device found.
+ip-172-31-32-182:326698:326698 [0] NCCL INFO NET/IB : Using [RO]; OOB enp71s0:172.31.32.182<0>
+ip-172-31-32-182:326698:326698 [0] NCCL INFO Failed to initialize NET plugin IB
+ip-172-31-32-182:326698:326698 [0] NCCL INFO NET/Socket : Using [0]enp71s0:172.31.32.182<0>
+ip-172-31-32-182:326698:326698 [0] NCCL INFO Initialized NET plugin Socket
+ip-172-31-32-182:326698:326698 [0] NCCL INFO Assigned NET plugin Socket to comm
+ip-172-31-32-182:326698:326698 [0] NCCL INFO ncclOsDlopen(libnccl-rma.so) failed: libnccl-rma.so: cannot open shared object file: No such file or directory
+ip-172-31-32-182:326698:326698 [0] NCCL INFO RMA/Plugin: Could not find: libnccl-rma.so
+ip-172-31-32-182:326698:326698 [0] NCCL INFO RMA/Plugin: Failed to load external plugin /opt/amazon/ofi-nccl/lib/libnccl-net.so, dlHandle: (nil), ncclRma: (nil)
+ip-172-31-32-182:326698:326698 [0] NCCL INFO RMA/Plugin: Loaded rma plugin Libfabric (v14)
+ip-172-31-32-182:326698:326698 [0] NCCL INFO RMA/Plugin: Successfully loaded external plugin /opt/amazon/ofi-nccl/lib/libnccl-net.so
+
+[2026-12-11 03:51:43] ip-172-31-32-182:326698:326698 [0] ncclResult_t nccl_ofi_gin_init(void**, uint64_t, ncclDebugLogger_t):43 NCCL WARN NET/OFI gin: OFI NET plugin has not been initialized. GIN requires the OFI NET plugin to be active.
+ip-172-31-32-182:326698:326698 [0] NCCL INFO RMA/Plugin: Failed to initialize any plugin
+ip-172-31-32-182:326698:326698 [0] NCCL INFO ncclOsDlopen(libnccl-gin.so) failed: libnccl-gin.so: cannot open shared object file: No such file or directory
+ip-172-31-32-182:326698:326698 [0] NCCL INFO GIN/Plugin: Could not find: libnccl-gin.so
+ip-172-31-32-182:326698:326698 [0] NCCL INFO GIN/Plugin: Failed to load external plugin /opt/amazon/ofi-nccl/lib/libnccl-net.so, dlHandle: (nil), ncclGin: (nil)
+ip-172-31-32-182:326698:326698 [0] NCCL INFO GIN/Plugin: Loaded gin plugin Libfabric_GDAKI (v14)
+ip-172-31-32-182:326698:326698 [0] NCCL INFO GIN/Plugin: Successfully loaded external plugin /opt/amazon/ofi-nccl/lib/libnccl-net.so
+
+[2026-12-11 03:51:43] ip-172-31-32-182:326698:326698 [0] ncclResult_t nccl_ofi_gin_init(void**, uint64_t, ncclDebugLogger_t):43 NCCL WARN NET/OFI gin: OFI NET plugin has not been initialized. GIN requires the OFI NET plugin to be active.
+ip-172-31-32-182:326698:326698 [0] NCCL INFO GIN/Plugin: Failed to initialize any GIN plugin
+ip-172-31-32-182:326698:326698 [0] NCCL INFO Using network Socket
+ip-172-31-32-182:326698:326698 [0] NCCL INFO Loaded NVML from libnvidia-ml.so.1
+ip-172-31-32-182:326698:326698 [0] NCCL INFO [Rank 0] ncclCommInitRankConfig comm 0xeee1ef10 rank 0 nranks 8 cudaDev 0 nvmlDev 0 busId 53000 commId 0x1ac5ccad67a9fb76 - Init START
+ip-172-31-32-182:326702:326702 [4] NCCL INFO ncclOsDlopen(libnccl-env.so) failed: libnccl-env.so: cannot open shared object file: No such file or directory
+ip-172-31-32-182:326702:326702 [4] NCCL INFO ENV/Plugin: Could not find: libnccl-env.so
+ip-172-31-32-182:326702:326702 [4] NCCL INFO cudaDriverVersion 13050
+ip-172-31-32-182:326702:326702 [4] NCCL INFO Bootstrap: Using enp71s0:172.31.32.182<0>
+ip-172-31-32-182:326702:326702 [4] NCCL INFO NCCL version 2.30.7+cuda13.3
+ip-172-31-32-182:326702:326702 [4] NCCL INFO NCCL git version HEAD a5187fa2e
+ip-172-31-32-182:326702:326702 [4] NCCL INFO Comm config Blocking set to 1
+ip-172-31-32-182:326702:326702 [4] NCCL INFO Comm config Comm name set to 0
+ip-172-31-32-182:326702:326702 [4] NCCL INFO NCCL_GRAPH_MIXING_SUPPORT set by environment to 0.
+ip-172-31-32-182:326702:326702 [4] NCCL INFO Comm config graphUsageMode reset to 0 by NCCL_GRAPH_MIXING_SUPPORT=0
+ip-172-31-32-182:326702:326702 [4] NCCL INFO NET/Plugin: Loaded net plugin Libfabric (v12)
+ip-172-31-32-182:326702:326702 [4] NCCL INFO ncclOsDlsym(ncclCollNetPlugin_v11) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclCollNetPlugin_v11
+ip-172-31-32-182:326702:326702 [4] NCCL INFO ncclOsDlsym(ncclCollNetPlugin_v10) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclCollNetPlugin_v10
+ip-172-31-32-182:326702:326702 [4] NCCL INFO ncclOsDlsym(ncclCollNetPlugin_v9) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclCollNetPlugin_v9
+ip-172-31-32-182:326702:326702 [4] NCCL INFO ncclOsDlsym(ncclCollNetPlugin_v8) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclCollNetPlugin_v8
+ip-172-31-32-182:326702:326702 [4] NCCL INFO ncclOsDlsym(ncclCollNetPlugin_v7) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclCollNetPlugin_v7
+ip-172-31-32-182:326702:326702 [4] NCCL INFO ncclOsDlsym(ncclCollNetPlugin_v6) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclCollNetPlugin_v6
+ip-172-31-32-182:326702:326702 [4] NCCL INFO Successfully loaded external network plugin /opt/amazon/ofi-nccl/lib/libnccl-net.so
+ip-172-31-32-182:326702:326702 [4] NCCL INFO NET/OFI Initializing aws-ofi-nccl 1.23.0
+ip-172-31-32-182:326702:326702 [4] NCCL INFO NET/OFI Using Libfabric version 2.7
+ip-172-31-32-182:326702:326702 [4] NCCL INFO NET/OFI Using CUDA driver version 13050 with runtime 13020
+ip-172-31-32-182:326700:326700 [2] NCCL INFO ncclOsDlopen(libnccl-env.so) failed: libnccl-env.so: cannot open shared object file: No such file or directory
+ip-172-31-32-182:326700:326700 [2] NCCL INFO ENV/Plugin: Could not find: libnccl-env.so
+ip-172-31-32-182:326700:326700 [2] NCCL INFO cudaDriverVersion 13050
+ip-172-31-32-182:326699:326699 [1] NCCL INFO ncclOsDlopen(libnccl-env.so) failed: libnccl-env.so: cannot open shared object file: No such file or directory
+ip-172-31-32-182:326699:326699 [1] NCCL INFO ENV/Plugin: Could not find: libnccl-env.so
+ip-172-31-32-182:326699:326699 [1] NCCL INFO cudaDriverVersion 13050
+ip-172-31-32-182:326700:326700 [2] NCCL INFO Bootstrap: Using enp71s0:172.31.32.182<0>
+ip-172-31-32-182:326700:326700 [2] NCCL INFO NCCL version 2.30.7+cuda13.3
+ip-172-31-32-182:326700:326700 [2] NCCL INFO NCCL git version HEAD a5187fa2e
+ip-172-31-32-182:326699:326699 [1] NCCL INFO Bootstrap: Using enp71s0:172.31.32.182<0>
+ip-172-31-32-182:326699:326699 [1] NCCL INFO NCCL version 2.30.7+cuda13.3
+ip-172-31-32-182:326699:326699 [1] NCCL INFO NCCL git version HEAD a5187fa2e
+ip-172-31-32-182:326703:326703 [5] NCCL INFO ncclOsDlopen(libnccl-env.so) failed: libnccl-env.so: cannot open shared object file: No such file or directory
+ip-172-31-32-182:326703:326703 [5] NCCL INFO ENV/Plugin: Could not find: libnccl-env.so
+ip-172-31-32-182:326703:326703 [5] NCCL INFO cudaDriverVersion 13050
+ip-172-31-32-182:326705:326705 [7] NCCL INFO ncclOsDlopen(libnccl-env.so) failed: libnccl-env.so: cannot open shared object file: No such file or directory
+ip-172-31-32-182:326705:326705 [7] NCCL INFO ENV/Plugin: Could not find: libnccl-env.so
+ip-172-31-32-182:326705:326705 [7] NCCL INFO cudaDriverVersion 13050
+ip-172-31-32-182:326700:326700 [2] NCCL INFO Comm config Blocking set to 1
+ip-172-31-32-182:326700:326700 [2] NCCL INFO Comm config Comm name set to 0
+ip-172-31-32-182:326700:326700 [2] NCCL INFO NCCL_GRAPH_MIXING_SUPPORT set by environment to 0.
+ip-172-31-32-182:326700:326700 [2] NCCL INFO Comm config graphUsageMode reset to 0 by NCCL_GRAPH_MIXING_SUPPORT=0
+ip-172-31-32-182:326703:326703 [5] NCCL INFO Bootstrap: Using enp71s0:172.31.32.182<0>
+ip-172-31-32-182:326703:326703 [5] NCCL INFO NCCL version 2.30.7+cuda13.3
+ip-172-31-32-182:326703:326703 [5] NCCL INFO NCCL git version HEAD a5187fa2e
+ip-172-31-32-182:326699:326699 [1] NCCL INFO Comm config Blocking set to 1
+ip-172-31-32-182:326699:326699 [1] NCCL INFO Comm config Comm name set to 0
+ip-172-31-32-182:326699:326699 [1] NCCL INFO NCCL_GRAPH_MIXING_SUPPORT set by environment to 0.
+ip-172-31-32-182:326699:326699 [1] NCCL INFO Comm config graphUsageMode reset to 0 by NCCL_GRAPH_MIXING_SUPPORT=0
+ip-172-31-32-182:326705:326705 [7] NCCL INFO Bootstrap: Using enp71s0:172.31.32.182<0>
+ip-172-31-32-182:326705:326705 [7] NCCL INFO NCCL version 2.30.7+cuda13.3
+ip-172-31-32-182:326705:326705 [7] NCCL INFO NCCL git version HEAD a5187fa2e
+ip-172-31-32-182:326700:326700 [2] NCCL INFO NET/Plugin: Loaded net plugin Libfabric (v12)
+ip-172-31-32-182:326700:326700 [2] NCCL INFO ncclOsDlsym(ncclCollNetPlugin_v11) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclCollNetPlugin_v11
+ip-172-31-32-182:326700:326700 [2] NCCL INFO ncclOsDlsym(ncclCollNetPlugin_v10) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclCollNetPlugin_v10
+ip-172-31-32-182:326700:326700 [2] NCCL INFO ncclOsDlsym(ncclCollNetPlugin_v9) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclCollNetPlugin_v9
+ip-172-31-32-182:326700:326700 [2] NCCL INFO ncclOsDlsym(ncclCollNetPlugin_v8) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclCollNetPlugin_v8
+ip-172-31-32-182:326700:326700 [2] NCCL INFO ncclOsDlsym(ncclCollNetPlugin_v7) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclCollNetPlugin_v7
+ip-172-31-32-182:326700:326700 [2] NCCL INFO ncclOsDlsym(ncclCollNetPlugin_v6) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclCollNetPlugin_v6
+ip-172-31-32-182:326700:326700 [2] NCCL INFO Successfully loaded external network plugin /opt/amazon/ofi-nccl/lib/libnccl-net.so
+ip-172-31-32-182:326700:326700 [2] NCCL INFO NET/OFI Initializing aws-ofi-nccl 1.23.0
+ip-172-31-32-182:326700:326700 [2] NCCL INFO NET/OFI Using Libfabric version 2.7
+ip-172-31-32-182:326699:326699 [1] NCCL INFO NET/Plugin: Loaded net plugin Libfabric (v12)
+ip-172-31-32-182:326699:326699 [1] NCCL INFO ncclOsDlsym(ncclCollNetPlugin_v11) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclCollNetPlugin_v11
+ip-172-31-32-182:326699:326699 [1] NCCL INFO ncclOsDlsym(ncclCollNetPlugin_v10) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclCollNetPlugin_v10
+ip-172-31-32-182:326699:326699 [1] NCCL INFO ncclOsDlsym(ncclCollNetPlugin_v9) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclCollNetPlugin_v9
+ip-172-31-32-182:326699:326699 [1] NCCL INFO ncclOsDlsym(ncclCollNetPlugin_v8) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclCollNetPlugin_v8
+ip-172-31-32-182:326699:326699 [1] NCCL INFO ncclOsDlsym(ncclCollNetPlugin_v7) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclCollNetPlugin_v7
+ip-172-31-32-182:326699:326699 [1] NCCL INFO ncclOsDlsym(ncclCollNetPlugin_v6) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclCollNetPlugin_v6
+ip-172-31-32-182:326699:326699 [1] NCCL INFO Successfully loaded external network plugin /opt/amazon/ofi-nccl/lib/libnccl-net.so
+ip-172-31-32-182:326699:326699 [1] NCCL INFO NET/OFI Initializing aws-ofi-nccl 1.23.0
+ip-172-31-32-182:326699:326699 [1] NCCL INFO NET/OFI Using Libfabric version 2.7
+ip-172-31-32-182:326703:326703 [5] NCCL INFO Comm config Blocking set to 1
+ip-172-31-32-182:326703:326703 [5] NCCL INFO Comm config Comm name set to 0
+ip-172-31-32-182:326703:326703 [5] NCCL INFO NCCL_GRAPH_MIXING_SUPPORT set by environment to 0.
+ip-172-31-32-182:326703:326703 [5] NCCL INFO Comm config graphUsageMode reset to 0 by NCCL_GRAPH_MIXING_SUPPORT=0
+ip-172-31-32-182:326700:326700 [2] NCCL INFO NET/OFI Using CUDA driver version 13050 with runtime 13020
+ip-172-31-32-182:326705:326705 [7] NCCL INFO Comm config Blocking set to 1
+ip-172-31-32-182:326705:326705 [7] NCCL INFO Comm config Comm name set to 0
+ip-172-31-32-182:326705:326705 [7] NCCL INFO NCCL_GRAPH_MIXING_SUPPORT set by environment to 0.
+ip-172-31-32-182:326705:326705 [7] NCCL INFO Comm config graphUsageMode reset to 0 by NCCL_GRAPH_MIXING_SUPPORT=0
+ip-172-31-32-182:326699:326699 [1] NCCL INFO NET/OFI Using CUDA driver version 13050 with runtime 13020
+ip-172-31-32-182:326703:326703 [5] NCCL INFO NET/Plugin: Loaded net plugin Libfabric (v12)
+ip-172-31-32-182:326703:326703 [5] NCCL INFO ncclOsDlsym(ncclCollNetPlugin_v11) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclCollNetPlugin_v11
+ip-172-31-32-182:326703:326703 [5] NCCL INFO ncclOsDlsym(ncclCollNetPlugin_v10) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclCollNetPlugin_v10
+ip-172-31-32-182:326703:326703 [5] NCCL INFO ncclOsDlsym(ncclCollNetPlugin_v9) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclCollNetPlugin_v9
+ip-172-31-32-182:326703:326703 [5] NCCL INFO ncclOsDlsym(ncclCollNetPlugin_v8) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclCollNetPlugin_v8
+ip-172-31-32-182:326703:326703 [5] NCCL INFO ncclOsDlsym(ncclCollNetPlugin_v7) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclCollNetPlugin_v7
+ip-172-31-32-182:326703:326703 [5] NCCL INFO ncclOsDlsym(ncclCollNetPlugin_v6) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclCollNetPlugin_v6
+ip-172-31-32-182:326703:326703 [5] NCCL INFO Successfully loaded external network plugin /opt/amazon/ofi-nccl/lib/libnccl-net.so
+ip-172-31-32-182:326703:326703 [5] NCCL INFO NET/OFI Initializing aws-ofi-nccl 1.23.0
+ip-172-31-32-182:326703:326703 [5] NCCL INFO NET/OFI Using Libfabric version 2.7
+ip-172-31-32-182:326705:326705 [7] NCCL INFO NET/Plugin: Loaded net plugin Libfabric (v12)
+ip-172-31-32-182:326705:326705 [7] NCCL INFO ncclOsDlsym(ncclCollNetPlugin_v11) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclCollNetPlugin_v11
+ip-172-31-32-182:326705:326705 [7] NCCL INFO ncclOsDlsym(ncclCollNetPlugin_v10) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclCollNetPlugin_v10
+ip-172-31-32-182:326705:326705 [7] NCCL INFO ncclOsDlsym(ncclCollNetPlugin_v9) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclCollNetPlugin_v9
+ip-172-31-32-182:326705:326705 [7] NCCL INFO ncclOsDlsym(ncclCollNetPlugin_v8) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclCollNetPlugin_v8
+ip-172-31-32-182:326705:326705 [7] NCCL INFO ncclOsDlsym(ncclCollNetPlugin_v7) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclCollNetPlugin_v7
+ip-172-31-32-182:326705:326705 [7] NCCL INFO ncclOsDlsym(ncclCollNetPlugin_v6) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclCollNetPlugin_v6
+ip-172-31-32-182:326705:326705 [7] NCCL INFO Successfully loaded external network plugin /opt/amazon/ofi-nccl/lib/libnccl-net.so
+ip-172-31-32-182:326705:326705 [7] NCCL INFO NET/OFI Initializing aws-ofi-nccl 1.23.0
+ip-172-31-32-182:326705:326705 [7] NCCL INFO NET/OFI Using Libfabric version 2.7
+ip-172-31-32-182:326703:326703 [5] NCCL INFO NET/OFI Using CUDA driver version 13050 with runtime 13020
+ip-172-31-32-182:326705:326705 [7] NCCL INFO NET/OFI Using CUDA driver version 13050 with runtime 13020
+ip-172-31-32-182:326701:326701 [3] NCCL INFO ncclOsDlopen(libnccl-env.so) failed: libnccl-env.so: cannot open shared object file: No such file or directory
+ip-172-31-32-182:326701:326701 [3] NCCL INFO ENV/Plugin: Could not find: libnccl-env.so
+ip-172-31-32-182:326701:326701 [3] NCCL INFO cudaDriverVersion 13050
+ip-172-31-32-182:326701:326701 [3] NCCL INFO Bootstrap: Using enp71s0:172.31.32.182<0>
+ip-172-31-32-182:326701:326701 [3] NCCL INFO NCCL version 2.30.7+cuda13.3
+ip-172-31-32-182:326701:326701 [3] NCCL INFO NCCL git version HEAD a5187fa2e
+ip-172-31-32-182:326701:326701 [3] NCCL INFO Comm config Blocking set to 1
+ip-172-31-32-182:326701:326701 [3] NCCL INFO Comm config Comm name set to 0
+ip-172-31-32-182:326701:326701 [3] NCCL INFO NCCL_GRAPH_MIXING_SUPPORT set by environment to 0.
+ip-172-31-32-182:326701:326701 [3] NCCL INFO Comm config graphUsageMode reset to 0 by NCCL_GRAPH_MIXING_SUPPORT=0
+ip-172-31-32-182:326701:326701 [3] NCCL INFO NET/Plugin: Loaded net plugin Libfabric (v12)
+ip-172-31-32-182:326701:326701 [3] NCCL INFO ncclOsDlsym(ncclCollNetPlugin_v11) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclCollNetPlugin_v11
+ip-172-31-32-182:326701:326701 [3] NCCL INFO ncclOsDlsym(ncclCollNetPlugin_v10) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclCollNetPlugin_v10
+ip-172-31-32-182:326701:326701 [3] NCCL INFO ncclOsDlsym(ncclCollNetPlugin_v9) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclCollNetPlugin_v9
+ip-172-31-32-182:326701:326701 [3] NCCL INFO ncclOsDlsym(ncclCollNetPlugin_v8) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclCollNetPlugin_v8
+ip-172-31-32-182:326701:326701 [3] NCCL INFO ncclOsDlsym(ncclCollNetPlugin_v7) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclCollNetPlugin_v7
+ip-172-31-32-182:326701:326701 [3] NCCL INFO ncclOsDlsym(ncclCollNetPlugin_v6) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclCollNetPlugin_v6
+ip-172-31-32-182:326701:326701 [3] NCCL INFO Successfully loaded external network plugin /opt/amazon/ofi-nccl/lib/libnccl-net.so
+ip-172-31-32-182:326701:326701 [3] NCCL INFO NET/OFI Initializing aws-ofi-nccl 1.23.0
+ip-172-31-32-182:326701:326701 [3] NCCL INFO NET/OFI Using Libfabric version 2.7
+ip-172-31-32-182:326701:326701 [3] NCCL INFO NET/OFI Using CUDA driver version 13050 with runtime 13020
+ip-172-31-32-182:326704:326704 [6] NCCL INFO ncclOsDlopen(libnccl-env.so) failed: libnccl-env.so: cannot open shared object file: No such file or directory
+ip-172-31-32-182:326704:326704 [6] NCCL INFO ENV/Plugin: Could not find: libnccl-env.so
+ip-172-31-32-182:326704:326704 [6] NCCL INFO cudaDriverVersion 13050
+ip-172-31-32-182:326704:326704 [6] NCCL INFO Bootstrap: Using enp71s0:172.31.32.182<0>
+ip-172-31-32-182:326704:326704 [6] NCCL INFO NCCL version 2.30.7+cuda13.3
+ip-172-31-32-182:326704:326704 [6] NCCL INFO NCCL git version HEAD a5187fa2e
+ip-172-31-32-182:326704:326704 [6] NCCL INFO Comm config Blocking set to 1
+ip-172-31-32-182:326704:326704 [6] NCCL INFO Comm config Comm name set to 0
+ip-172-31-32-182:326704:326704 [6] NCCL INFO NCCL_GRAPH_MIXING_SUPPORT set by environment to 0.
+ip-172-31-32-182:326704:326704 [6] NCCL INFO Comm config graphUsageMode reset to 0 by NCCL_GRAPH_MIXING_SUPPORT=0
+ip-172-31-32-182:326704:326704 [6] NCCL INFO NET/Plugin: Loaded net plugin Libfabric (v12)
+ip-172-31-32-182:326704:326704 [6] NCCL INFO ncclOsDlsym(ncclCollNetPlugin_v11) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclCollNetPlugin_v11
+ip-172-31-32-182:326704:326704 [6] NCCL INFO ncclOsDlsym(ncclCollNetPlugin_v10) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclCollNetPlugin_v10
+ip-172-31-32-182:326704:326704 [6] NCCL INFO ncclOsDlsym(ncclCollNetPlugin_v9) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclCollNetPlugin_v9
+ip-172-31-32-182:326704:326704 [6] NCCL INFO ncclOsDlsym(ncclCollNetPlugin_v8) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclCollNetPlugin_v8
+ip-172-31-32-182:326704:326704 [6] NCCL INFO ncclOsDlsym(ncclCollNetPlugin_v7) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclCollNetPlugin_v7
+ip-172-31-32-182:326704:326704 [6] NCCL INFO ncclOsDlsym(ncclCollNetPlugin_v6) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclCollNetPlugin_v6
+ip-172-31-32-182:326704:326704 [6] NCCL INFO Successfully loaded external network plugin /opt/amazon/ofi-nccl/lib/libnccl-net.so
+ip-172-31-32-182:326704:326704 [6] NCCL INFO NET/OFI Initializing aws-ofi-nccl 1.23.0
+ip-172-31-32-182:326704:326704 [6] NCCL INFO NET/OFI Using Libfabric version 2.7
+ip-172-31-32-182:326704:326704 [6] NCCL INFO NET/OFI Using CUDA driver version 13050 with runtime 13020
+ip-172-31-32-182:326702:326702 [4] NCCL INFO NET/OFI Plugin selected platform: AWS
+ip-172-31-32-182:326702:326702 [4] NCCL INFO NET/OFI Configuring AWS-specific options
+ip-172-31-32-182:326702:326702 [4] NCCL INFO NET/OFI Setting provider_filter to efa
+ip-172-31-32-182:326702:326702 [4] NCCL INFO NET/OFI Internode latency set at 75.0 us
+ip-172-31-32-182:326702:326702 [4] NCCL INFO NET/OFI Using transport protocol RDMA (platform set)
+ip-172-31-32-182:326699:326699 [1] NCCL INFO NET/OFI Plugin selected platform: AWS
+ip-172-31-32-182:326699:326699 [1] NCCL INFO NET/OFI Configuring AWS-specific options
+ip-172-31-32-182:326699:326699 [1] NCCL INFO NET/OFI Setting provider_filter to efa
+ip-172-31-32-182:326699:326699 [1] NCCL INFO NET/OFI Internode latency set at 75.0 us
+ip-172-31-32-182:326699:326699 [1] NCCL INFO NET/OFI Using transport protocol RDMA (platform set)
+ip-172-31-32-182:326705:326705 [7] NCCL INFO NET/OFI Plugin selected platform: AWS
+ip-172-31-32-182:326705:326705 [7] NCCL INFO NET/OFI Configuring AWS-specific options
+ip-172-31-32-182:326705:326705 [7] NCCL INFO NET/OFI Setting provider_filter to efa
+ip-172-31-32-182:326705:326705 [7] NCCL INFO NET/OFI Internode latency set at 75.0 us
+ip-172-31-32-182:326705:326705 [7] NCCL INFO NET/OFI Using transport protocol RDMA (platform set)
+ip-172-31-32-182:326700:326700 [2] NCCL INFO NET/OFI Plugin selected platform: AWS
+ip-172-31-32-182:326700:326700 [2] NCCL INFO NET/OFI Configuring AWS-specific options
+ip-172-31-32-182:326700:326700 [2] NCCL INFO NET/OFI Setting provider_filter to efa
+ip-172-31-32-182:326700:326700 [2] NCCL INFO NET/OFI Internode latency set at 75.0 us
+ip-172-31-32-182:326700:326700 [2] NCCL INFO NET/OFI Using transport protocol RDMA (platform set)
+ip-172-31-32-182:326703:326703 [5] NCCL INFO NET/OFI Plugin selected platform: AWS
+ip-172-31-32-182:326703:326703 [5] NCCL INFO NET/OFI Configuring AWS-specific options
+ip-172-31-32-182:326703:326703 [5] NCCL INFO NET/OFI Setting provider_filter to efa
+ip-172-31-32-182:326703:326703 [5] NCCL INFO NET/OFI Internode latency set at 75.0 us
+ip-172-31-32-182:326703:326703 [5] NCCL INFO NET/OFI Using transport protocol RDMA (platform set)
+ip-172-31-32-182:326701:326701 [3] NCCL INFO NET/OFI Plugin selected platform: AWS
+ip-172-31-32-182:326701:326701 [3] NCCL INFO NET/OFI Configuring AWS-specific options
+ip-172-31-32-182:326701:326701 [3] NCCL INFO NET/OFI Setting provider_filter to efa
+ip-172-31-32-182:326701:326701 [3] NCCL INFO NET/OFI Internode latency set at 75.0 us
+ip-172-31-32-182:326701:326701 [3] NCCL INFO NET/OFI Using transport protocol RDMA (platform set)
+ip-172-31-32-182:326704:326704 [6] NCCL INFO NET/OFI Plugin selected platform: AWS
+ip-172-31-32-182:326704:326704 [6] NCCL INFO NET/OFI Configuring AWS-specific options
+ip-172-31-32-182:326704:326704 [6] NCCL INFO NET/OFI Setting provider_filter to efa
+ip-172-31-32-182:326704:326704 [6] NCCL INFO NET/OFI Internode latency set at 75.0 us
+ip-172-31-32-182:326704:326704 [6] NCCL INFO NET/OFI Using transport protocol RDMA (platform set)
+ip-172-31-32-182:326702:326702 [4] NCCL INFO NET/OFI No eligible providers were found
+
+[2026-12-11 03:51:44] ip-172-31-32-182:326702:326702 [4] int nccl_net_ofi_create_plugin(nccl_net_ofi_plugin_t**):278 NCCL WARN NET/OFI Failed to initialize rdma protocol
+
+[2026-12-11 03:51:44] ip-172-31-32-182:326702:326702 [4] int nccl_net_ofi_create_plugin(nccl_net_ofi_plugin_t**):418 NCCL WARN NET/OFI aws-ofi-nccl initialization failed
+
+[2026-12-11 03:51:44] ip-172-31-32-182:326702:326702 [4] ncclResult_t nccl_net_ofi_init(ncclDebugLogger_t):80 NCCL WARN NET/OFI Initializing plugin failed
+ip-172-31-32-182:326702:326702 [4] NCCL INFO Failed to initialize NET plugin Libfabric
+ip-172-31-32-182:326702:326702 [4] NCCL INFO NET/IB : No device found.
+ip-172-31-32-182:326702:326702 [4] NCCL INFO NET/IB : Using [RO]; OOB enp71s0:172.31.32.182<0>
+ip-172-31-32-182:326702:326702 [4] NCCL INFO Failed to initialize NET plugin IB
+ip-172-31-32-182:326702:326702 [4] NCCL INFO NET/Socket : Using [0]enp71s0:172.31.32.182<0>
+ip-172-31-32-182:326702:326702 [4] NCCL INFO Initialized NET plugin Socket
+ip-172-31-32-182:326702:326702 [4] NCCL INFO Assigned NET plugin Socket to comm
+ip-172-31-32-182:326702:326702 [4] NCCL INFO ncclOsDlopen(libnccl-rma.so) failed: libnccl-rma.so: cannot open shared object file: No such file or directory
+ip-172-31-32-182:326702:326702 [4] NCCL INFO RMA/Plugin: Could not find: libnccl-rma.so
+ip-172-31-32-182:326702:326702 [4] NCCL INFO RMA/Plugin: Failed to load external plugin /opt/amazon/ofi-nccl/lib/libnccl-net.so, dlHandle: (nil), ncclRma: (nil)
+ip-172-31-32-182:326702:326702 [4] NCCL INFO RMA/Plugin: Loaded rma plugin Libfabric (v14)
+ip-172-31-32-182:326702:326702 [4] NCCL INFO RMA/Plugin: Successfully loaded external plugin /opt/amazon/ofi-nccl/lib/libnccl-net.so
+
+[2026-12-11 03:51:44] ip-172-31-32-182:326702:326702 [4] ncclResult_t nccl_ofi_gin_init(void**, uint64_t, ncclDebugLogger_t):43 NCCL WARN NET/OFI gin: OFI NET plugin has not been initialized. GIN requires the OFI NET plugin to be active.
+ip-172-31-32-182:326702:326702 [4] NCCL INFO RMA/Plugin: Failed to initialize any plugin
+ip-172-31-32-182:326702:326702 [4] NCCL INFO ncclOsDlopen(libnccl-gin.so) failed: libnccl-gin.so: cannot open shared object file: No such file or directory
+ip-172-31-32-182:326702:326702 [4] NCCL INFO GIN/Plugin: Could not find: libnccl-gin.so
+ip-172-31-32-182:326702:326702 [4] NCCL INFO GIN/Plugin: Failed to load external plugin /opt/amazon/ofi-nccl/lib/libnccl-net.so, dlHandle: (nil), ncclGin: (nil)
+ip-172-31-32-182:326702:326702 [4] NCCL INFO GIN/Plugin: Loaded gin plugin Libfabric_GDAKI (v14)
+ip-172-31-32-182:326702:326702 [4] NCCL INFO GIN/Plugin: Successfully loaded external plugin /opt/amazon/ofi-nccl/lib/libnccl-net.so
+
+[2026-12-11 03:51:44] ip-172-31-32-182:326702:326702 [4] ncclResult_t nccl_ofi_gin_init(void**, uint64_t, ncclDebugLogger_t):43 NCCL WARN NET/OFI gin: OFI NET plugin has not been initialized. GIN requires the OFI NET plugin to be active.
+ip-172-31-32-182:326702:326702 [4] NCCL INFO GIN/Plugin: Failed to initialize any GIN plugin
+ip-172-31-32-182:326702:326702 [4] NCCL INFO Using network Socket
+ip-172-31-32-182:326702:326702 [4] NCCL INFO Loaded NVML from libnvidia-ml.so.1
+ip-172-31-32-182:326700:326700 [2] NCCL INFO NET/OFI No eligible providers were found
+
+[2026-12-11 03:51:44] ip-172-31-32-182:326700:326700 [2] int nccl_net_ofi_create_plugin(nccl_net_ofi_plugin_t**):278 NCCL WARN NET/OFI Failed to initialize rdma protocol
+
+[2026-12-11 03:51:44] ip-172-31-32-182:326700:326700 [2] int nccl_net_ofi_create_plugin(nccl_net_ofi_plugin_t**):418 NCCL WARN NET/OFI aws-ofi-nccl initialization failed
+
+[2026-12-11 03:51:44] ip-172-31-32-182:326700:326700 [2] ncclResult_t nccl_net_ofi_init(ncclDebugLogger_t):80 NCCL WARN NET/OFI Initializing plugin failed
+ip-172-31-32-182:326700:326700 [2] NCCL INFO Failed to initialize NET plugin Libfabric
+ip-172-31-32-182:326700:326700 [2] NCCL INFO NET/IB : No device found.
+ip-172-31-32-182:326700:326700 [2] NCCL INFO NET/IB : Using [RO]; OOB enp71s0:172.31.32.182<0>
+ip-172-31-32-182:326700:326700 [2] NCCL INFO Failed to initialize NET plugin IB
+ip-172-31-32-182:326700:326700 [2] NCCL INFO NET/Socket : Using [0]enp71s0:172.31.32.182<0>
+ip-172-31-32-182:326700:326700 [2] NCCL INFO Initialized NET plugin Socket
+ip-172-31-32-182:326700:326700 [2] NCCL INFO Assigned NET plugin Socket to comm
+ip-172-31-32-182:326700:326700 [2] NCCL INFO ncclOsDlopen(libnccl-rma.so) failed: libnccl-rma.so: cannot open shared object file: No such file or directory
+ip-172-31-32-182:326700:326700 [2] NCCL INFO RMA/Plugin: Could not find: libnccl-rma.so
+ip-172-31-32-182:326700:326700 [2] NCCL INFO RMA/Plugin: Failed to load external plugin /opt/amazon/ofi-nccl/lib/libnccl-net.so, dlHandle: (nil), ncclRma: (nil)
+ip-172-31-32-182:326700:326700 [2] NCCL INFO RMA/Plugin: Loaded rma plugin Libfabric (v14)
+ip-172-31-32-182:326700:326700 [2] NCCL INFO RMA/Plugin: Successfully loaded external plugin /opt/amazon/ofi-nccl/lib/libnccl-net.so
+
+[2026-12-11 03:51:44] ip-172-31-32-182:326700:326700 [2] ncclResult_t nccl_ofi_gin_init(void**, uint64_t, ncclDebugLogger_t):43 NCCL WARN NET/OFI gin: OFI NET plugin has not been initialized. GIN requires the OFI NET plugin to be active.
+ip-172-31-32-182:326700:326700 [2] NCCL INFO RMA/Plugin: Failed to initialize any plugin
+ip-172-31-32-182:326700:326700 [2] NCCL INFO ncclOsDlopen(libnccl-gin.so) failed: libnccl-gin.so: cannot open shared object file: No such file or directory
+ip-172-31-32-182:326700:326700 [2] NCCL INFO GIN/Plugin: Could not find: libnccl-gin.so
+ip-172-31-32-182:326700:326700 [2] NCCL INFO GIN/Plugin: Failed to load external plugin /opt/amazon/ofi-nccl/lib/libnccl-net.so, dlHandle: (nil), ncclGin: (nil)
+ip-172-31-32-182:326700:326700 [2] NCCL INFO GIN/Plugin: Loaded gin plugin Libfabric_GDAKI (v14)
+ip-172-31-32-182:326700:326700 [2] NCCL INFO GIN/Plugin: Successfully loaded external plugin /opt/amazon/ofi-nccl/lib/libnccl-net.so
+
+[2026-12-11 03:51:44] ip-172-31-32-182:326700:326700 [2] ncclResult_t nccl_ofi_gin_init(void**, uint64_t, ncclDebugLogger_t):43 NCCL WARN NET/OFI gin: OFI NET plugin has not been initialized. GIN requires the OFI NET plugin to be active.
+ip-172-31-32-182:326700:326700 [2] NCCL INFO GIN/Plugin: Failed to initialize any GIN plugin
+ip-172-31-32-182:326700:326700 [2] NCCL INFO Using network Socket
+ip-172-31-32-182:326705:326705 [7] NCCL INFO NET/OFI No eligible providers were found
+
+[2026-12-11 03:51:44] ip-172-31-32-182:326705:326705 [7] int nccl_net_ofi_create_plugin(nccl_net_ofi_plugin_t**):278 NCCL WARN NET/OFI Failed to initialize rdma protocol
+
+[2026-12-11 03:51:44] ip-172-31-32-182:326705:326705 [7] int nccl_net_ofi_create_plugin(nccl_net_ofi_plugin_t**):418 NCCL WARN NET/OFI aws-ofi-nccl initialization failed
+
+[2026-12-11 03:51:44] ip-172-31-32-182:326705:326705 [7] ncclResult_t nccl_net_ofi_init(ncclDebugLogger_t):80 NCCL WARN NET/OFI Initializing plugin failed
+ip-172-31-32-182:326705:326705 [7] NCCL INFO Failed to initialize NET plugin Libfabric
+ip-172-31-32-182:326705:326705 [7] NCCL INFO NET/IB : No device found.
+ip-172-31-32-182:326705:326705 [7] NCCL INFO NET/IB : Using [RO]; OOB enp71s0:172.31.32.182<0>
+ip-172-31-32-182:326705:326705 [7] NCCL INFO Failed to initialize NET plugin IB
+ip-172-31-32-182:326700:326700 [2] NCCL INFO Loaded NVML from libnvidia-ml.so.1
+ip-172-31-32-182:326705:326705 [7] NCCL INFO NET/Socket : Using [0]enp71s0:172.31.32.182<0>
+ip-172-31-32-182:326705:326705 [7] NCCL INFO Initialized NET plugin Socket
+ip-172-31-32-182:326705:326705 [7] NCCL INFO Assigned NET plugin Socket to comm
+ip-172-31-32-182:326705:326705 [7] NCCL INFO ncclOsDlopen(libnccl-rma.so) failed: libnccl-rma.so: cannot open shared object file: No such file or directory
+ip-172-31-32-182:326705:326705 [7] NCCL INFO RMA/Plugin: Could not find: libnccl-rma.so
+ip-172-31-32-182:326705:326705 [7] NCCL INFO RMA/Plugin: Failed to load external plugin /opt/amazon/ofi-nccl/lib/libnccl-net.so, dlHandle: (nil), ncclRma: (nil)
+ip-172-31-32-182:326705:326705 [7] NCCL INFO RMA/Plugin: Loaded rma plugin Libfabric (v14)
+ip-172-31-32-182:326705:326705 [7] NCCL INFO RMA/Plugin: Successfully loaded external plugin /opt/amazon/ofi-nccl/lib/libnccl-net.so
+
+[2026-12-11 03:51:44] ip-172-31-32-182:326705:326705 [7] ncclResult_t nccl_ofi_gin_init(void**, uint64_t, ncclDebugLogger_t):43 NCCL WARN NET/OFI gin: OFI NET plugin has not been initialized. GIN requires the OFI NET plugin to be active.
+ip-172-31-32-182:326705:326705 [7] NCCL INFO RMA/Plugin: Failed to initialize any plugin
+ip-172-31-32-182:326705:326705 [7] NCCL INFO ncclOsDlopen(libnccl-gin.so) failed: libnccl-gin.so: cannot open shared object file: No such file or directory
+ip-172-31-32-182:326705:326705 [7] NCCL INFO GIN/Plugin: Could not find: libnccl-gin.so
+ip-172-31-32-182:326705:326705 [7] NCCL INFO GIN/Plugin: Failed to load external plugin /opt/amazon/ofi-nccl/lib/libnccl-net.so, dlHandle: (nil), ncclGin: (nil)
+ip-172-31-32-182:326705:326705 [7] NCCL INFO GIN/Plugin: Loaded gin plugin Libfabric_GDAKI (v14)
+ip-172-31-32-182:326705:326705 [7] NCCL INFO GIN/Plugin: Successfully loaded external plugin /opt/amazon/ofi-nccl/lib/libnccl-net.so
+
+[2026-12-11 03:51:44] ip-172-31-32-182:326705:326705 [7] ncclResult_t nccl_ofi_gin_init(void**, uint64_t, ncclDebugLogger_t):43 NCCL WARN NET/OFI gin: OFI NET plugin has not been initialized. GIN requires the OFI NET plugin to be active.
+ip-172-31-32-182:326705:326705 [7] NCCL INFO GIN/Plugin: Failed to initialize any GIN plugin
+ip-172-31-32-182:326705:326705 [7] NCCL INFO Using network Socket
+ip-172-31-32-182:326699:326699 [1] NCCL INFO NET/OFI No eligible providers were found
+
+[2026-12-11 03:51:44] ip-172-31-32-182:326699:326699 [1] int nccl_net_ofi_create_plugin(nccl_net_ofi_plugin_t**):278 NCCL WARN NET/OFI Failed to initialize rdma protocol
+
+[2026-12-11 03:51:44] ip-172-31-32-182:326699:326699 [1] int nccl_net_ofi_create_plugin(nccl_net_ofi_plugin_t**):418 NCCL WARN NET/OFI aws-ofi-nccl initialization failed
+
+[2026-12-11 03:51:44] ip-172-31-32-182:326699:326699 [1] ncclResult_t nccl_net_ofi_init(ncclDebugLogger_t):80 NCCL WARN NET/OFI Initializing plugin failed
+ip-172-31-32-182:326699:326699 [1] NCCL INFO Failed to initialize NET plugin Libfabric
+ip-172-31-32-182:326699:326699 [1] NCCL INFO NET/IB : No device found.
+ip-172-31-32-182:326699:326699 [1] NCCL INFO NET/IB : Using [RO]; OOB enp71s0:172.31.32.182<0>
+ip-172-31-32-182:326699:326699 [1] NCCL INFO Failed to initialize NET plugin IB
+ip-172-31-32-182:326699:326699 [1] NCCL INFO NET/Socket : Using [0]enp71s0:172.31.32.182<0>
+ip-172-31-32-182:326699:326699 [1] NCCL INFO Initialized NET plugin Socket
+ip-172-31-32-182:326699:326699 [1] NCCL INFO Assigned NET plugin Socket to comm
+ip-172-31-32-182:326699:326699 [1] NCCL INFO ncclOsDlopen(libnccl-rma.so) failed: libnccl-rma.so: cannot open shared object file: No such file or directory
+ip-172-31-32-182:326699:326699 [1] NCCL INFO RMA/Plugin: Could not find: libnccl-rma.so
+ip-172-31-32-182:326699:326699 [1] NCCL INFO RMA/Plugin: Failed to load external plugin /opt/amazon/ofi-nccl/lib/libnccl-net.so, dlHandle: (nil), ncclRma: (nil)
+ip-172-31-32-182:326699:326699 [1] NCCL INFO RMA/Plugin: Loaded rma plugin Libfabric (v14)
+ip-172-31-32-182:326699:326699 [1] NCCL INFO RMA/Plugin: Successfully loaded external plugin /opt/amazon/ofi-nccl/lib/libnccl-net.so
+
+[2026-12-11 03:51:44] ip-172-31-32-182:326699:326699 [1] ncclResult_t nccl_ofi_gin_init(void**, uint64_t, ncclDebugLogger_t):43 NCCL WARN NET/OFI gin: OFI NET plugin has not been initialized. GIN requires the OFI NET plugin to be active.
+ip-172-31-32-182:326699:326699 [1] NCCL INFO RMA/Plugin: Failed to initialize any plugin
+ip-172-31-32-182:326699:326699 [1] NCCL INFO ncclOsDlopen(libnccl-gin.so) failed: libnccl-gin.so: cannot open shared object file: No such file or directory
+ip-172-31-32-182:326699:326699 [1] NCCL INFO GIN/Plugin: Could not find: libnccl-gin.so
+ip-172-31-32-182:326699:326699 [1] NCCL INFO GIN/Plugin: Failed to load external plugin /opt/amazon/ofi-nccl/lib/libnccl-net.so, dlHandle: (nil), ncclGin: (nil)
+ip-172-31-32-182:326699:326699 [1] NCCL INFO GIN/Plugin: Loaded gin plugin Libfabric_GDAKI (v14)
+ip-172-31-32-182:326699:326699 [1] NCCL INFO GIN/Plugin: Successfully loaded external plugin /opt/amazon/ofi-nccl/lib/libnccl-net.so
+
+[2026-12-11 03:51:44] ip-172-31-32-182:326699:326699 [1] ncclResult_t nccl_ofi_gin_init(void**, uint64_t, ncclDebugLogger_t):43 NCCL WARN NET/OFI gin: OFI NET plugin has not been initialized. GIN requires the OFI NET plugin to be active.
+ip-172-31-32-182:326699:326699 [1] NCCL INFO GIN/Plugin: Failed to initialize any GIN plugin
+ip-172-31-32-182:326699:326699 [1] NCCL INFO Using network Socket
+ip-172-31-32-182:326701:326701 [3] NCCL INFO NET/OFI No eligible providers were found
+ip-172-31-32-182:326703:326703 [5] NCCL INFO NET/OFI No eligible providers were found
+
+[2026-12-11 03:51:44] ip-172-31-32-182:326701:326701 [3] int nccl_net_ofi_create_plugin(nccl_net_ofi_plugin_t**):278 NCCL WARN NET/OFI Failed to initialize rdma protocol
+
+[2026-12-11 03:51:44] ip-172-31-32-182:326703:326703 [5] int nccl_net_ofi_create_plugin(nccl_net_ofi_plugin_t**):278 NCCL WARN 
+[2026-12-11 03:51:44] ip-172-31-32-182:326701:326701 [3] int nccl_net_ofi_create_plugin(nccl_net_ofi_plugin_t**):418 NCCL WARN NET/OFI Failed to initialize rdma protocol
+NET/OFI aws-ofi-nccl initialization failed
+
+[2026-12-11 03:51:44] ip-172-31-32-182:326703:326703 [5] int nccl_net_ofi_create_plugin(nccl_net_ofi_plugin_t**):418 NCCL WARN NET/OFI aws-ofi-nccl initialization failed
+
+[2026-12-11 03:51:44] ip-172-31-32-182:326701:326701 [3] ncclResult_t nccl_net_ofi_init(ncclDebugLogger_t):80 NCCL WARN NET/OFI Initializing plugin failed
+
+[2026-12-11 03:51:44] ip-172-31-32-182:326703:326703 [5] ncclResult_t nccl_net_ofi_init(ncclDebugLogger_t):80 NCCL WARN NET/OFI Initializing plugin failed
+ip-172-31-32-182:326701:326701 [3] NCCL INFO Failed to initialize NET plugin Libfabric
+ip-172-31-32-182:326703:326703 [5] NCCL INFO Failed to initialize NET plugin Libfabric
+ip-172-31-32-182:326701:326701 [3] NCCL INFO NET/IB : No device found.
+ip-172-31-32-182:326703:326703 [5] NCCL INFO NET/IB : No device found.
+ip-172-31-32-182:326701:326701 [3] NCCL INFO NET/IB : Using [RO]; OOB enp71s0:172.31.32.182<0>
+ip-172-31-32-182:326703:326703 [5] NCCL INFO NET/IB : Using [RO]; OOB enp71s0:172.31.32.182<0>
+ip-172-31-32-182:326701:326701 [3] NCCL INFO Failed to initialize NET plugin IB
+ip-172-31-32-182:326703:326703 [5] NCCL INFO Failed to initialize NET plugin IB
+ip-172-31-32-182:326705:326705 [7] NCCL INFO Loaded NVML from libnvidia-ml.so.1
+ip-172-31-32-182:326701:326701 [3] NCCL INFO NET/Socket : Using [0]enp71s0:172.31.32.182<0>
+ip-172-31-32-182:326703:326703 [5] NCCL INFO NET/Socket : Using [0]enp71s0:172.31.32.182<0>
+ip-172-31-32-182:326701:326701 [3] NCCL INFO Initialized NET plugin Socket
+ip-172-31-32-182:326703:326703 [5] NCCL INFO Initialized NET plugin Socket
+ip-172-31-32-182:326703:326703 [5] NCCL INFO Assigned NET plugin Socket to comm
+ip-172-31-32-182:326701:326701 [3] NCCL INFO Assigned NET plugin Socket to comm
+ip-172-31-32-182:326701:326701 [3] NCCL INFO ncclOsDlopen(libnccl-rma.so) failed: libnccl-rma.so: cannot open shared object file: No such file or directory
+ip-172-31-32-182:326703:326703 [5] NCCL INFO ncclOsDlopen(libnccl-rma.so) failed: libnccl-rma.so: cannot open shared object file: No such file or directory
+ip-172-31-32-182:326701:326701 [3] NCCL INFO RMA/Plugin: Could not find: libnccl-rma.so
+ip-172-31-32-182:326703:326703 [5] NCCL INFO RMA/Plugin: Could not find: libnccl-rma.so
+ip-172-31-32-182:326701:326701 [3] NCCL INFO RMA/Plugin: Failed to load external plugin /opt/amazon/ofi-nccl/lib/libnccl-net.so,ip-172-31-32-182:326703:326703 [5] NCCL INFO RMA/Plugin: Failed to load external plugin /opt/amazon/ofi-nccl/lib/libnccl-net.so, dlHandle: (nil), ncclRma: (nil)
+ dlHandle: (nil), ncclRma: (nil)
+ip-172-31-32-182:326701:326701 [3] NCCL INFO RMA/Plugin: Loaded rma plugin Libfabric (v14)
+ip-172-31-32-182:326703:326703 [5] NCCL INFO RMA/Plugin: Loaded rma plugin Libfabric (v14)
+ip-172-31-32-182:326701:326701 [3] NCCL INFO RMA/Plugin: Successfully loaded external plugin /opt/amazon/ofi-nccl/lib/libnccl-neip-172-31-32-182:326703:326703 [5] NCCL INFO RMA/Plugin: Successfully loaded external plugin /opt/amazon/ofi-nccl/lib/libnccl-net.so
+t.so
+
+[2026-12-11 03:51:44] ip-172-31-32-182:326703:326703 [5] ncclResult_t nccl_ofi_gin_init(void**, uint64_t, ncclDebugLogger_t):43
+[2026-12-11 03:51:44] ip-172-31-32-182:326701:326701 [3] ncclResult_t nccl_ofi_gin_init(void**, uint64_t, ncclDebugLogger_t):43 NCCL WARN NET/OFI gin: OFI NET plugin has not been initialized. GIN requires the OFI NET plugin to be active.
+ NCCL WARN NET/OFI gin: OFI NET plugin has not been initialized. GIN requires the OFI NET plugin to be active.
+ip-172-31-32-182:326703:326703 [5] NCCL INFO RMA/Plugin: Failed to initialize any plugin
+ip-172-31-32-182:326701:326701 [3] NCCL INFO RMA/Plugin: Failed to initialize any plugin
+ip-172-31-32-182:326701:326701 [3] NCCL INFO ncclOsDlopen(libnccl-gin.so) failed: libnccl-gin.so: cannot open shared object file: No such file or directory
+ip-172-31-32-182:326703:326703 [5] NCCL INFO ncclOsDlopen(libnccl-gin.so) failed: libnccl-gin.so: cannot open shared object fileip-172-31-32-182:326701:326701 [3] NCCL INFO GIN/Plugin: Could not find: libnccl-gin.so
+: No such file or directory
+ip-172-31-32-182:326701:326701 [3] NCCL INFO GIN/Plugin: Failed to load external plugin /opt/amazon/ofi-nccl/lib/libnccl-net.so,ip-172-31-32-182:326703:326703 [5] NCCL INFO GIN/Plugin: Could not find: libnccl-gin.so
+ dlHandle: (nil), ncclGin: (nil)
+ip-172-31-32-182:326703:326703 [5] NCCL INFO GIN/Plugin: Failed to load external plugin /opt/amazon/ofi-nccl/lib/libnccl-net.so, dlHandle: (nil), ncclGin: (nil)
+ip-172-31-32-182:326701:326701 [3] NCCL INFO GIN/Plugin: Loaded gin plugin Libfabric_GDAKI (v14)
+ip-172-31-32-182:326703:326703 [5] NCCL INFO GIN/Plugin: Loaded gin plugin Libfabric_GDAKI (v14)
+ip-172-31-32-182:326701:326701 [3] NCCL INFO GIN/Plugin: Successfully loaded external plugin /opt/amazon/ofi-nccl/lib/libnccl-neip-172-31-32-182:326703:326703 [5] NCCL INFO GIN/Plugin: Successfully loaded external plugin /opt/amazon/ofi-nccl/lib/libnccl-net.so
+t.so
+
+[2026-12-11 03:51:44] ip-172-31-32-182:326701:326701 [3] ncclResult_t nccl_ofi_gin_init(void**, uint64_t, ncclDebugLogger_t):43
+[2026-12-11 03:51:44] ip-172-31-32-182:326703:326703 [5] ncclResult_t nccl_ofi_gin_init(void**, uint64_t, ncclDebugLogger_t):43 NCCL WARN NET/OFI gin: OFI NET plugin has not been initialized. GIN requires the OFI NET plugin to be active.
+ NCCL WARN NET/OFI gin: OFI NET plugin has not been initialized. GIN requires the OFI NET plugin to be active.
+ip-172-31-32-182:326701:326701 [3] NCCL INFO GIN/Plugin: Failed to initialize any GIN plugin
+ip-172-31-32-182:326703:326703 [5] NCCL INFO GIN/Plugin: Failed to initialize any GIN plugin
+ip-172-31-32-182:326701:326701 [3] NCCL INFO Using network Socket
+ip-172-31-32-182:326703:326703 [5] NCCL INFO Using network Socket
+ip-172-31-32-182:326699:326699 [1] NCCL INFO Loaded NVML from libnvidia-ml.so.1
+ip-172-31-32-182:326701:326701 [3] NCCL INFO Loaded NVML from libnvidia-ml.so.1
+ip-172-31-32-182:326703:326703 [5] NCCL INFO Loaded NVML from libnvidia-ml.so.1
+ip-172-31-32-182:326704:326704 [6] NCCL INFO NET/OFI No eligible providers were found
+
+[2026-12-11 03:51:44] ip-172-31-32-182:326704:326704 [6] int nccl_net_ofi_create_plugin(nccl_net_ofi_plugin_t**):278 NCCL WARN NET/OFI Failed to initialize rdma protocol
+
+[2026-12-11 03:51:44] ip-172-31-32-182:326704:326704 [6] int nccl_net_ofi_create_plugin(nccl_net_ofi_plugin_t**):418 NCCL WARN NET/OFI aws-ofi-nccl initialization failed
+
+[2026-12-11 03:51:44] ip-172-31-32-182:326704:326704 [6] ncclResult_t nccl_net_ofi_init(ncclDebugLogger_t):80 NCCL WARN NET/OFI Initializing plugin failed
+ip-172-31-32-182:326704:326704 [6] NCCL INFO Failed to initialize NET plugin Libfabric
+ip-172-31-32-182:326704:326704 [6] NCCL INFO NET/IB : No device found.
+ip-172-31-32-182:326704:326704 [6] NCCL INFO NET/IB : Using [RO]; OOB enp71s0:172.31.32.182<0>
+ip-172-31-32-182:326704:326704 [6] NCCL INFO Failed to initialize NET plugin IB
+ip-172-31-32-182:326704:326704 [6] NCCL INFO NET/Socket : Using [0]enp71s0:172.31.32.182<0>
+ip-172-31-32-182:326704:326704 [6] NCCL INFO Initialized NET plugin Socket
+ip-172-31-32-182:326704:326704 [6] NCCL INFO Assigned NET plugin Socket to comm
+ip-172-31-32-182:326704:326704 [6] NCCL INFO ncclOsDlopen(libnccl-rma.so) failed: libnccl-rma.so: cannot open shared object file: No such file or directory
+ip-172-31-32-182:326704:326704 [6] NCCL INFO RMA/Plugin: Could not find: libnccl-rma.so
+ip-172-31-32-182:326704:326704 [6] NCCL INFO RMA/Plugin: Failed to load external plugin /opt/amazon/ofi-nccl/lib/libnccl-net.so, dlHandle: (nil), ncclRma: (nil)
+ip-172-31-32-182:326704:326704 [6] NCCL INFO RMA/Plugin: Loaded rma plugin Libfabric (v14)
+ip-172-31-32-182:326704:326704 [6] NCCL INFO RMA/Plugin: Successfully loaded external plugin /opt/amazon/ofi-nccl/lib/libnccl-net.so
+
+[2026-12-11 03:51:44] ip-172-31-32-182:326704:326704 [6] ncclResult_t nccl_ofi_gin_init(void**, uint64_t, ncclDebugLogger_t):43 NCCL WARN NET/OFI gin: OFI NET plugin has not been initialized. GIN requires the OFI NET plugin to be active.
+ip-172-31-32-182:326704:326704 [6] NCCL INFO RMA/Plugin: Failed to initialize any plugin
+ip-172-31-32-182:326704:326704 [6] NCCL INFO ncclOsDlopen(libnccl-gin.so) failed: libnccl-gin.so: cannot open shared object file: No such file or directory
+ip-172-31-32-182:326704:326704 [6] NCCL INFO GIN/Plugin: Could not find: libnccl-gin.so
+ip-172-31-32-182:326704:326704 [6] NCCL INFO GIN/Plugin: Failed to load external plugin /opt/amazon/ofi-nccl/lib/libnccl-net.so, dlHandle: (nil), ncclGin: (nil)
+ip-172-31-32-182:326704:326704 [6] NCCL INFO GIN/Plugin: Loaded gin plugin Libfabric_GDAKI (v14)
+ip-172-31-32-182:326704:326704 [6] NCCL INFO GIN/Plugin: Successfully loaded external plugin /opt/amazon/ofi-nccl/lib/libnccl-net.so
+
+[2026-12-11 03:51:44] ip-172-31-32-182:326704:326704 [6] ncclResult_t nccl_ofi_gin_init(void**, uint64_t, ncclDebugLogger_t):43 NCCL WARN NET/OFI gin: OFI NET plugin has not been initialized. GIN requires the OFI NET plugin to be active.
+ip-172-31-32-182:326704:326704 [6] NCCL INFO GIN/Plugin: Failed to initialize any GIN plugin
+ip-172-31-32-182:326704:326704 [6] NCCL INFO Using network Socket
+ip-172-31-32-182:326704:326704 [6] NCCL INFO Loaded NVML from libnvidia-ml.so.1
+ip-172-31-32-182:326702:326702 [4] NCCL INFO [Rank 4] ncclCommInitRankConfig comm 0x11a1919a0 rank 4 nranks 8 cudaDev 4 nvmlDev 4 busId 97000 commId 0x1ac5ccad67a9fb76 - Init START
+ip-172-31-32-182:326702:326702 [4] NCCL INFO Socket handshake magic 0x564ab9f2fc4b9d6c (built-in default)
+ip-172-31-32-182:326699:326699 [1] NCCL INFO [Rank 1] ncclCommInitRankConfig comm 0x104f0f950 rank 1 nranks 8 cudaDev 1 nvmlDev 1 busId 64000 commId 0x1ac5ccad67a9fb76 - Init START
+ip-172-31-32-182:326699:326699 [1] NCCL INFO Socket handshake magic 0x564ab9f2fc4b9d6c (built-in default)
+ip-172-31-32-182:326705:326705 [7] NCCL INFO [Rank 7] ncclCommInitRankConfig comm 0x108150850 rank 7 nranks 8 cudaDev 7 nvmlDev 7 busId ca000 commId 0x1ac5ccad67a9fb76 - Init START
+ip-172-31-32-182:326705:326705 [7] NCCL INFO Socket handshake magic 0x564ab9f2fc4b9d6c (built-in default)
+ip-172-31-32-182:326698:326698 [0] NCCL INFO RAS client listening socket at 127.0.0.1<28028>
+ip-172-31-32-182:326701:326701 [3] NCCL INFO [Rank 3] ncclCommInitRankConfig comm 0xf5f129e0 rank 3 nranks 8 cudaDev 3 nvmlDev 3 busId 86000 commId 0x1ac5ccad67a9fb76 - Init START
+ip-172-31-32-182:326701:326701 [3] NCCL INFO Socket handshake magic 0x564ab9f2fc4b9d6c (built-in default)
+ip-172-31-32-182:326703:326703 [5] NCCL INFO [Rank 5] ncclCommInitRankConfig comm 0xed9c0d10 rank 5 nranks 8 cudaDev 5 nvmlDev 5 busId a8000 commId 0x1ac5ccad67a9fb76 - Init START
+ip-172-31-32-182:326703:326703 [5] NCCL INFO Socket handshake magic 0x564ab9f2fc4b9d6c (built-in default)
+ip-172-31-32-182:326702:326702 [4] NCCL INFO RAS client listening socket at 127.0.0.1<28028>
+ip-172-31-32-182:326704:326704 [6] NCCL INFO [Rank 6] ncclCommInitRankConfig comm 0xf8e36fb0 rank 6 nranks 8 cudaDev 6 nvmlDev 6 busId b9000 commId 0x1ac5ccad67a9fb76 - Init START
+ip-172-31-32-182:326704:326704 [6] NCCL INFO Socket handshake magic 0x564ab9f2fc4b9d6c (built-in default)
+ip-172-31-32-182:326703:326703 [5] NCCL INFO RAS client listening socket at 127.0.0.1<28028>
+ip-172-31-32-182:326704:326704 [6] NCCL INFO RAS client listening socket at 127.0.0.1<28028>
+ip-172-31-32-182:326705:326705 [7] NCCL INFO RAS client listening socket at 127.0.0.1<28028>
+ip-172-31-32-182:326700:326700 [2] NCCL INFO [Rank 2] ncclCommInitRankConfig comm 0x10fbd48a0 rank 2 nranks 8 cudaDev 2 nvmlDev 2 busId 75000 commId 0x1ac5ccad67a9fb76 - Init START
+ip-172-31-32-182:326700:326700 [2] NCCL INFO Socket handshake magic 0x564ab9f2fc4b9d6c (built-in default)
+ip-172-31-32-182:326699:326699 [1] NCCL INFO RAS client listening socket at 127.0.0.1<28028>
+ip-172-31-32-182:326701:326701 [3] NCCL INFO RAS client listening socket at 127.0.0.1<28028>
+ip-172-31-32-182:326700:326700 [2] NCCL INFO RAS client listening socket at 127.0.0.1<28028>
+ip-172-31-32-182:326703:326703 [5] NCCL INFO Bootstrap timings total 0.004491 (create 0.000031, send 0.000108, recv 0.000782, riip-172-31-32-182:326704:326704 [6] NCCL INFO Bootstrap timings total 0.003795 (create 0.000032, send 0.000105, recv 0.000176, ring 0.003262, delay 0.000001)
+ip-172-31-32-182:326702:326702 [4] NCCL INFO Bootstrap timings total 0.400787 (create 0.000057, send 0.000189, recv 0.396302, ring 0.003168, delay 0.000000)
+ng 0.003833, delay 0.000001)
+ip-172-31-32-182:326701:326701 [3] NCCL INFO Bootstrap timings total 0.009120 (create 0.000032, send 0.000102, recv 0.000117, riip-172-31-32-182:326700:326700 [2] NCCL INFO Bootstrap timings total 0.001037 (create 0.000049, send 0.000175, recv 0.000246, ring 0.000266, delay 0.000001)
+ng 0.000174, delay 0.000001)
+ip-172-31-32-182:326699:326699 [1] NCCL INFO Bootstrap timings total 0.023759 (create 0.000048, send 0.000156, recv 0.022909, riip-172-31-32-182:326705:326705 [7] NCCL INFO Bootstrap timings total 0.021650 (create 0.000050, send 0.000140, recv 0.000132, riip-172-31-32-182:326698:326698 [0] NCCL INFO Bootstrap timings total 1.896728 (create 0.000064, send 0.000210, recv 1.873129, ring 0.000251, delay 0.000001)
+ng 0.003176, delay 0.000001)
+ng 0.020875, delay 0.000002)
+ip-172-31-32-182:326700:326700 [2] NCCL INFO MNNVL busId 0x75000 fabric UUID 0.0 cliqueId 0x0 state 3 healthMask 0x0
+ip-172-31-32-182:326703:326703 [5] NCCL INFO MNNVL busId 0xa8000 fabric UUID 0.0 cliqueId 0x0 state 3 healthMask 0x0
+ip-172-31-32-182:326702:326702 [4] NCCL INFO MNNVL busId 0x97000 fabric UUID 0.0 cliqueId 0x0 state 3 healthMask 0x0
+ip-172-31-32-182:326699:326699 [1] NCCL INFO MNNVL busId 0x64000 fabric UUID 0.0 cliqueId 0x0 state 3 healthMask 0x0
+ip-172-31-32-182:326701:326701 [3] NCCL INFO MNNVL busId 0x86000 fabric UUID 0.0 cliqueId 0x0 state 3 healthMask 0x0
+ip-172-31-32-182:326704:326704 [6] NCCL INFO MNNVL busId 0xb9000 fabric UUID 0.0 cliqueId 0x0 state 3 healthMask 0x0
+ip-172-31-32-182:326705:326705 [7] NCCL INFO MNNVL busId 0xca000 fabric UUID 0.0 cliqueId 0x0 state 3 healthMask 0x0
+ip-172-31-32-182:326698:326698 [0] NCCL INFO MNNVL busId 0x53000 fabric UUID 0.0 cliqueId 0x0 state 3 healthMask 0x0
+ip-172-31-32-182:326702:326702 [4] NCCL INFO ncclTopoGetCpuAffinity: Affinity for GPU 4 is 48-95,144-191. (GPU affinity = 48-95,144-191 ; CPU affinity = 0-191).
+ip-172-31-32-182:326702:326702 [4] NCCL INFO NVLS multicast support is available on dev 4
+ip-172-31-32-182:326699:326699 [1] NCCL INFO ncclTopoGetCpuAffinity: Affinity for GPU 1 is 0-47,96-143. (GPU affinity = 0-47,96-143 ; CPU affinity = 0-191).
+ip-172-31-32-182:326699:326699 [1] NCCL INFO NVLS multicast support is available on dev 1
+ip-172-31-32-182:326698:326698 [0] NCCL INFO ncclTopoGetCpuAffinity: Affinity for GPU 0 is 0-47,96-143. (GPU affinity = 0-47,96-143 ; CPU affinity = 0-191).
+ip-172-31-32-182:326698:326698 [0] NCCL INFO NVLS multicast support is available on dev 0
+ip-172-31-32-182:326700:326700 [2] NCCL INFO ncclTopoGetCpuAffinity: Affinity for GPU 2 is 0-47,96-143. (GPU affinity = 0-47,96-143 ; CPU affinity = 0-191).
+ip-172-31-32-182:326701:326701 [3] NCCL INFO ncclTopoGetCpuAffinity: Affinity for GPU 3 is 0-47,96-143. (GPU affinity = 0-47,96-ip-172-31-32-182:326703:326703 [5] NCCL INFO ncclTopoGetCpuAffinity: Affinity for GPU 5 is 48-95,144-191. (GPU affinity = 48-95,143 ; CPU affinity = 0-191).
+144-191 ; CPU affinity = 0-191).
+ip-172-31-32-182:326703:326703 [5] NCCL INFO NVLS multicast support is available on dev 5
+ip-172-31-32-182:326701:326701 [3] NCCL INFO NVLS multicast support is available on dev 3
+ip-172-31-32-182:326705:326705 [7] NCCL INFO ncclTopoGetCpuAffinity: Affinity for GPU 7 is 48-95,144-191. (GPU affinity = 48-95,144-191 ; CPU affinity = 0-191).
+ip-172-31-32-182:326705:326705 [7] NCCL INFO NVLS multicast support is available on dev 7
+ip-172-31-32-182:326700:326700 [2] NCCL INFO NVLS multicast support is available on dev 2
+ip-172-31-32-182:326704:326704 [6] NCCL INFO ncclTopoGetCpuAffinity: Affinity for GPU 6 is 48-95,144-191. (GPU affinity = 48-95,144-191 ; CPU affinity = 0-191).
+ip-172-31-32-182:326704:326704 [6] NCCL INFO NVLS multicast support is available on dev 6
+ip-172-31-32-182:326698:326698 [0] NCCL INFO Rank 0: 1 Net devices
+ip-172-31-32-182:326698:326698 [0] NCCL INFO Rank 0: 0 CollNet devices
+ip-172-31-32-182:326703:326703 [5] NCCL INFO Rank 5: 1 Net devices
+ip-172-31-32-182:326703:326703 [5] NCCL INFO Rank 5: 0 CollNet devices
+ip-172-31-32-182:326705:326705 [7] NCCL INFO Rank 7: 1 Net devices
+ip-172-31-32-182:326705:326705 [7] NCCL INFO Rank 7: 0 CollNet devices
+ip-172-31-32-182:326704:326704 [6] NCCL INFO Rank 6: 1 Net devices
+ip-172-31-32-182:326704:326704 [6] NCCL INFO Rank 6: 0 CollNet devices
+ip-172-31-32-182:326702:326702 [4] NCCL INFO Rank 4: 1 Net devices
+ip-172-31-32-182:326702:326702 [4] NCCL INFO Rank 4: 0 CollNet devices
+ip-172-31-32-182:326701:326701 [3] NCCL INFO Rank 3: 1 Net devices
+ip-172-31-32-182:326701:326701 [3] NCCL INFO Rank 3: 0 CollNet devices
+ip-172-31-32-182:326699:326699 [1] NCCL INFO Rank 1: 1 Net devices
+ip-172-31-32-182:326699:326699 [1] NCCL INFO Rank 1: 0 CollNet devices
+ip-172-31-32-182:326700:326700 [2] NCCL INFO Rank 2: 1 Net devices
+ip-172-31-32-182:326700:326700 [2] NCCL INFO Rank 2: 0 CollNet devices
+ip-172-31-32-182:326700:326700 [2] NCCL INFO comm 0x10fbd48a0 rank 2 nRanks 8 nNodes 1 localRanks 8 localRank 2 MNNVL 0
+ip-172-31-32-182:326699:326699 [1] NCCL INFO comm 0x104f0f950 rank 1 nRanks 8 nNodes 1 localRanks 8 localRank 1 MNNVL 0
+ip-172-31-32-182:326700:326700 [2] NCCL INFO NVLS tuning: nChannels 16 chunkSize 131072 treeMaxChunkSize 131072
+ip-172-31-32-182:326699:326699 [1] NCCL INFO NVLS tuning: nChannels 16 chunkSize 131072 treeMaxChunkSize 131072
+ip-172-31-32-182:326700:326700 [2] NCCL INFO Trees [0] 3/-1/-1->2->1 [1] 3/-1/-1->2->1 [2] 3/-1/-1->2->1 [3] 3/-1/-1->2->1 [4] 3/-1/-1->2->1 [5] 3/-1/-1->2->1 [6] 3/-1/-1->2->1 [7] 3/-1/-1->2->1 [8] 3/-1/-1->2->1 [9] 3/-1/-1->2->1 [10] 3/-1/-1->2->1 [11] 3/-1/-1->2->1 [12] 3/-1/-1->2->1 [13] 3/-1/-1->2->1 [14] 3/-1/-1->2->1 [15] 3/-1/-1->2->1 [16] 3/-1/-1->2->1 [17] 3/-1/-1->2->1 [18] 3/-1/-1->2->1 [19] 3/-1/-1->2->1 [20] 3/-1/-1->2->1 [21] 3/-1/-1->2->1 [22] 3/-1/-1->2->1 [23] 3/-1/-1->2->1
+ip-172-31-32-182:326700:326700 [2] NCCL INFO P2P Chunksize set to 524288
+ip-172-31-32-182:326699:326699 [1] NCCL INFO Trees [0] 2/-1/-1->1->0 [1] 2/-1/-1->1->0 [2] 2/-1/-1->1->0 [3] 2/-1/-1->1->0 [4] 2/-1/-1->1->0 [5] 2/-1/-1->1->0 [6] 2/-1/-1->1->0 [7] 2/-1/-1->1->0 [8] 2/-1/-1->1->0 [9] 2/-1/-1->1->0 [10] 2/-1/-1->1->0 [11] 2/-1/-1->1->0 [12] 2/-1/-1->1->0 [13] 2/-1/-1->1->0 [14] 2/-1/-1->1->0 [15] 2/-1/-1->1->0 [16] 2/-1/-1->1->0 [17] 2/-1/-1->1->0 [18] 2/-1/-1->1->0 [19] 2/-1/-1->1->0 [20] 2/-1/-1->1->0 [21] 2/-1/-1->1->0 [22] 2/-1/-1->1->0 [23] 2/-1/-1->1->0
+ip-172-31-32-182:326699:326699 [1] NCCL INFO P2P Chunksize set to 524288
+ip-172-31-32-182:326698:326698 [0] NCCL INFO Local Net device counts across ranks: min 1 max 1
+ip-172-31-32-182:326698:326698 [0] NCCL INFO Local CollNet device counts across ranks: min 0 max 0
+ip-172-31-32-182:326704:326704 [6] NCCL INFO comm 0xf8e36fb0 rank 6 nRanks 8 nNodes 1 localRanks 8 localRank 6 MNNVL 0
+ip-172-31-32-182:326698:326698 [0] NCCL INFO comm 0xeee1ef10 rank 0 nRanks 8 nNodes 1 localRanks 8 localRank 0 MNNVL 0
+ip-172-31-32-182:326704:326704 [6] NCCL INFO NVLS tuning: nChannels 16 chunkSize 131072 treeMaxChunkSize 131072
+ip-172-31-32-182:326698:326698 [0] NCCL INFO NVLS tuning: nChannels 16 chunkSize 131072 treeMaxChunkSize 131072
+ip-172-31-32-182:326705:326705 [7] NCCL INFO comm 0x108150850 rank 7 nRanks 8 nNodes 1 localRanks 8 localRank 7 MNNVL 0
+ip-172-31-32-182:326703:326703 [5] NCCL INFO comm 0xed9c0d10 rank 5 nRanks 8 nNodes 1 localRanks 8 localRank 5 MNNVL 0
+ip-172-31-32-182:326701:326701 [3] NCCL INFO comm 0xf5f129e0 rank 3 nRanks 8 nNodes 1 localRanks 8 localRank 3 MNNVL 0
+ip-172-31-32-182:326702:326702 [4] NCCL INFO comm 0x11a1919a0 rank 4 nRanks 8 nNodes 1 localRanks 8 localRank 4 MNNVL 0
+ip-172-31-32-182:326705:326705 [7] NCCL INFO NVLS tuning: nChannels 16 chunkSize 131072 treeMaxChunkSize 131072
+ip-172-31-32-182:326704:326704 [6] NCCL INFO Trees [0] 7/-1/-1->6->5 [1] 7/-1/-1->6->5 [2] 7/-1/-1->6->5 [3] 7/-1/-1->6->5 [4] 7ip-172-31-32-182:326698:326698 [0] NCCL INFO Channel 00/24 : 0 1 2 3 4 5 6 7
+ip-172-31-32-182:326703:326703 [5] NCCL INFO NVLS tuning: nChannels 16 chunkSize 131072 treeMaxChunkSize 131072
+ip-172-31-32-182:326701:326701 [3] NCCL INFO NVLS tuning: nChannels 16 chunkSize 131072 treeMaxChunkSize 131072
+/-1/-1->6->5 [5] 7/-1/-1->6->5 [6] 7/-1/-1->6->5 [7] 7/-1/-1->6->5 [8] 7/-1/-1->6->5 [9] 7/-1/-1->6->5 [10] 7/-1/-1->6->5 [11] 7ip-172-31-32-182:326702:326702 [4] NCCL INFO NVLS tuning: nChannels 16 chunkSize 131072 treeMaxChunkSize 131072
+ip-172-31-32-182:326698:326698 [0] NCCL INFO Channel 01/24 : 0 1 2 3 4 5 6 7
+/-1/-1->6->5 [12] 7/-1/-1->6->5 [13] 7/-1/-1->6->5 [14] 7/-1/-1->6->5 [15] 7/-1/-1->6->5 [16] 7/-1/-1->6->5 [17] 7/-1/-1->6->5 [ip-172-31-32-182:326698:326698 [0] NCCL INFO Channel 02/24 : 0 1 2 3 4 5 6 7
+18] 7/-1/-1->6->5 [19] 7/-1/-1->6->5 [20] 7/-1/-1->6->5 [21] 7/-1/-1->6->5 [22] 7/-1/-1->6->5 [23] 7/-1/-1->6->5
+ip-172-31-32-182:326698:326698 [0] NCCL INFO Channel 03/24 : 0 1 2 3 4 5 6 7
+ip-172-31-32-182:326703:326703 [5] NCCL INFO Trees [0] 6/-1/-1->5->4 [1] 6/-1/-1->5->4 [2] 6/-1/-1->5->4 [3] 6/-1/-1->5->4 [4] 6ip-172-31-32-182:326704:326704 [6] NCCL INFO P2P Chunksize set to 524288
+ip-172-31-32-182:326702:326702 [4] NCCL INFO Trees [0] 5/-1/-1->4->3 [1] 5/-1/-1->4->3 [2] 5/-1/-1->4->3 [3] 5/-1/-1->4->3 [4] 5ip-172-31-32-182:326698:326698 [0] NCCL INFO Channel 04/24 : 0 1 2 3 4 5 6 7
+/-1/-1->5->4 [5] 6/-1/-1->5->4 [6] 6/-1/-1->5->4 [7] 6/-1/-1->5->4 [8] 6/-1/-1->5->4 [9] 6/-1/-1->5->4 [10] 6/-1/-1->5->4 [11] 6/-1/-1->4->3 [5] 5/-1/-1->4->3 [6] 5/-1/-1->4->3 [7] 5/-1/-1->4->3 [8] 5/-1/-1->4->3 [9] 5/-1/-1->4->3 [10] 5/-1/-1->4->3 [11] 5ip-172-31-32-182:326698:326698 [0] NCCL INFO Channel 05/24 : 0 1 2 3 4 5 6 7
+ip-172-31-32-182:326701:326701 [3] NCCL INFO Trees [0] 4/-1/-1->3->2 [1] 4/-1/-1->3->2 [2] 4/-1/-1->3->2 [3] 4/-1/-1->3->2 [4] 4/-1/-1->5->4 [12] 6/-1/-1->5->4 [13] 6/-1/-1->5->4 [14] 6/-1/-1->5->4 [15] 6/-1/-1->5->4 [16] 6/-1/-1->5->4 [17] 6/-1/-1->5->4 [ip-172-31-32-182:326705:326705 [7] NCCL INFO Trees [0] -1/-1/-1->7->6 [1] -1/-1/-1->7->6 [2] -1/-1/-1->7->6 [3] -1/-1/-1->7->6 [/-1/-1->4->3 [12] 5/-1/-1->4->3 [13] 5/-1/-1->4->3 [14] 5/-1/-1->4->3 [15] 5/-1/-1->4->3 [16] 5/-1/-1->4->3 [17] 5/-1/-1->4->3 [ip-172-31-32-182:326698:326698 [0] NCCL INFO Channel 06/24 : 0 1 2 3 4 5 6 7
+/-1/-1->3->2 [5] 4/-1/-1->3->2 [6] 4/-1/-1->3->2 [7] 4/-1/-1->3->2 [8] 4/-1/-1->3->2 [9] 4/-1/-1->3->2 [10] 4/-1/-1->3->2 [11] 418] 6/-1/-1->5->4 [19] 6/-1/-1->5->4 [20] 6/-1/-1->5->4 [21] 6/-1/-1->5->4 [22] 6/-1/-1->5->4 [23] 6/-1/-1->5->4
+4] -1/-1/-1->7->6 [5] -1/-1/-1->7->6 [6] -1/-1/-1->7->6 [7] -1/-1/-1->7->6 [8] -1/-1/-1->7->6 [9] -1/-1/-1->7->6 [10] -1/-1/-1->18] 5/-1/-1->4->3 [19] 5/-1/-1->4->3 [20] 5/-1/-1->4->3 [21] 5/-1/-1->4->3 [22] 5/-1/-1->4->3 [23] 5/-1/-1->4->3
+ip-172-31-32-182:326698:326698 [0] NCCL INFO Channel 07/24 : 0 1 2 3 4 5 6 7
+/-1/-1->3->2 [12] 4/-1/-1->3->2 [13] 4/-1/-1->3->2 [14] 4/-1/-1->3->2 [15] 4/-1/-1->3->2 [16] 4/-1/-1->3->2 [17] 4/-1/-1->3->2 [7->6 [11] -1/-1/-1->7->6 [12] -1/-1/-1->7->6 [13] -1/-1/-1->7->6 [14] -1/-1/-1->7->6 [15] -1/-1/-1->7->6 [16] -1/-1/-1->7->6 [17ip-172-31-32-182:326703:326703 [5] NCCL INFO P2P Chunksize set to 524288
+ip-172-31-32-182:326702:326702 [4] NCCL INFO P2P Chunksize set to 524288
+ip-172-31-32-182:326698:326698 [0] NCCL INFO Channel 08/24 : 0 1 2 3 4 5 6 7
+18] 4/-1/-1->3->2 [19] 4/-1/-1->3->2 [20] 4/-1/-1->3->2 [21] 4/-1/-1->3->2 [22] 4/-1/-1->3->2 [23] 4/-1/-1->3->2
+] -1/-1/-1->7->6 [18] -1/-1/-1->7->6 [19] -1/-1/-1->7->6 [20] -1/-1/-1->7->6 [21] -1/-1/-1->7->6 [22] -1/-1/-1->7->6 [23] -1/-1/ip-172-31-32-182:326698:326698 [0] NCCL INFO Channel 09/24 : 0 1 2 3 4 5 6 7
+ip-172-31-32-182:326701:326701 [3] NCCL INFO P2P Chunksize set to 524288
+-1->7->6
+ip-172-31-32-182:326698:326698 [0] NCCL INFO Channel 10/24 : 0 1 2 3 4 5 6 7
+ip-172-31-32-182:326705:326705 [7] NCCL INFO P2P Chunksize set to 524288
+ip-172-31-32-182:326698:326698 [0] NCCL INFO Channel 11/24 : 0 1 2 3 4 5 6 7
+ip-172-31-32-182:326698:326698 [0] NCCL INFO Channel 12/24 : 0 1 2 3 4 5 6 7
+ip-172-31-32-182:326698:326698 [0] NCCL INFO Channel 13/24 : 0 1 2 3 4 5 6 7
+ip-172-31-32-182:326698:326698 [0] NCCL INFO Channel 14/24 : 0 1 2 3 4 5 6 7
+ip-172-31-32-182:326698:326698 [0] NCCL INFO Channel 15/24 : 0 1 2 3 4 5 6 7
+ip-172-31-32-182:326698:326698 [0] NCCL INFO Channel 16/24 : 0 1 2 3 4 5 6 7
+ip-172-31-32-182:326698:326698 [0] NCCL INFO Channel 17/24 : 0 1 2 3 4 5 6 7
+ip-172-31-32-182:326698:326698 [0] NCCL INFO Channel 18/24 : 0 1 2 3 4 5 6 7
+ip-172-31-32-182:326698:326698 [0] NCCL INFO Channel 19/24 : 0 1 2 3 4 5 6 7
+ip-172-31-32-182:326698:326698 [0] NCCL INFO Channel 20/24 : 0 1 2 3 4 5 6 7
+ip-172-31-32-182:326698:326698 [0] NCCL INFO Channel 21/24 : 0 1 2 3 4 5 6 7
+ip-172-31-32-182:326698:326698 [0] NCCL INFO Channel 22/24 : 0 1 2 3 4 5 6 7
+ip-172-31-32-182:326698:326698 [0] NCCL INFO Channel 23/24 : 0 1 2 3 4 5 6 7
+ip-172-31-32-182:326698:326698 [0] NCCL INFO Trees [0] 1/-1/-1->0->-1 [1] 1/-1/-1->0->-1 [2] 1/-1/-1->0->-1 [3] 1/-1/-1->0->-1 [4] 1/-1/-1->0->-1 [5] 1/-1/-1->0->-1 [6] 1/-1/-1->0->-1 [7] 1/-1/-1->0->-1 [8] 1/-1/-1->0->-1 [9] 1/-1/-1->0->-1 [10] 1/-1/-1->0->-1 [11] 1/-1/-1->0->-1 [12] 1/-1/-1->0->-1 [13] 1/-1/-1->0->-1 [14] 1/-1/-1->0->-1 [15] 1/-1/-1->0->-1 [16] 1/-1/-1->0->-1 [17] 1/-1/-1->0->-1 [18] 1/-1/-1->0->-1 [19] 1/-1/-1->0->-1 [20] 1/-1/-1->0->-1 [21] 1/-1/-1->0->-1 [22] 1/-1/-1->0->-1 [23] 1/-1/-1->0->-1
+ip-172-31-32-182:326698:326698 [0] NCCL INFO P2P Chunksize set to 524288
+ip-172-31-32-182:326700:326700 [2] NCCL INFO ncclOsDlopen(libnccl-profiler.so) failed: libnccl-profiler.so: cannot open shared object file: No such file or directory
+ip-172-31-32-182:326700:326700 [2] NCCL INFO PROFILER/Plugin: Could not find: libnccl-profiler.so
+ip-172-31-32-182:326700:326700 [2] NCCL INFO ncclOsDlsym(ncclProfiler_v6) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclProfiler_v6
+ip-172-31-32-182:326700:326700 [2] NCCL INFO ncclOsDlsym(ncclProfiler_v5) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclProfiler_v5
+ip-172-31-32-182:326700:326700 [2] NCCL INFO ncclOsDlsym(ncclProfiler_v4) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclProfiler_v4
+ip-172-31-32-182:326700:326700 [2] NCCL INFO ncclOsDlsym(ncclProfiler_v3) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclProfiler_v3
+ip-172-31-32-182:326700:326700 [2] NCCL INFO ncclOsDlsym(ncclProfiler_v2) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclProfiler_v2
+ip-172-31-32-182:326700:326700 [2] NCCL INFO ncclOsDlsym(ncclProfiler_v1) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclProfiler_v1
+ip-172-31-32-182:326700:326700 [2] NCCL INFO Check P2P Type isAllDirectP2p 1 directMode 0 isAllCudaP2p 1
+ip-172-31-32-182:326700:326811 [0] NCCL INFO [Proxy Service] Device 2 CPU core 15
+ip-172-31-32-182:326700:326812 [0] NCCL INFO [Proxy Service UDS] Device 2 CPU core 137
+ip-172-31-32-182:326700:326811 [2] NCCL INFO proxy listening socket at 172.31.32.182<36749>
+ip-172-31-32-182:326699:326699 [1] NCCL INFO ncclOsDlopen(libnccl-profiler.so) failed: libnccl-profiler.so: cannot open shared object file: No such file or directory
+ip-172-31-32-182:326699:326699 [1] NCCL INFO PROFILER/Plugin: Could not find: libnccl-profiler.so
+ip-172-31-32-182:326699:326699 [1] NCCL INFO ncclOsDlsym(ncclProfiler_v6) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclProfiler_v6
+ip-172-31-32-182:326699:326699 [1] NCCL INFO ncclOsDlsym(ncclProfiler_v5) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclProfiler_v5
+ip-172-31-32-182:326699:326699 [1] NCCL INFO ncclOsDlsym(ncclProfiler_v4) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclProfiler_v4
+ip-172-31-32-182:326699:326699 [1] NCCL INFO ncclOsDlsym(ncclProfiler_v3) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclProfiler_v3
+ip-172-31-32-182:326699:326699 [1] NCCL INFO ncclOsDlsym(ncclProfiler_v2) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclProfiler_v2
+ip-172-31-32-182:326699:326699 [1] NCCL INFO ncclOsDlsym(ncclProfiler_v1) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclProfiler_v1
+ip-172-31-32-182:326699:326699 [1] NCCL INFO Check P2P Type isAllDirectP2p 1 directMode 0 isAllCudaP2p 1
+ip-172-31-32-182:326699:326813 [0] NCCL INFO [Proxy Service] Device 1 CPU core 121
+ip-172-31-32-182:326699:326814 [0] NCCL INFO [Proxy Service UDS] Device 1 CPU core 112
+ip-172-31-32-182:326699:326813 [1] NCCL INFO proxy listening socket at 172.31.32.182<44453>
+ip-172-31-32-182:326698:326698 [0] NCCL INFO ncclOsDlopen(libnccl-profiler.so) failed: libnccl-profiler.so: cannot open shared object file: No such file or directory
+ip-172-31-32-182:326698:326698 [0] NCCL INFO PROFILER/Plugin: Could not find: libnccl-profiler.so
+ip-172-31-32-182:326698:326698 [0] NCCL INFO ncclOsDlsym(ncclProfiler_v6) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclProfiler_v6
+ip-172-31-32-182:326698:326698 [0] NCCL INFO ncclOsDlsym(ncclProfiler_v5) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclProfiler_v5
+ip-172-31-32-182:326698:326698 [0] NCCL INFO ncclOsDlsym(ncclProfiler_v4) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclProfiler_v4
+ip-172-31-32-182:326698:326698 [0] NCCL INFO ncclOsDlsym(ncclProfiler_v3) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclProfiler_v3
+ip-172-31-32-182:326698:326698 [0] NCCL INFO ncclOsDlsym(ncclProfiler_v2) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclProfiler_v2
+ip-172-31-32-182:326698:326698 [0] NCCL INFO ncclOsDlsym(ncclProfiler_v1) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclProfiler_v1
+ip-172-31-32-182:326698:326698 [0] NCCL INFO Check P2P Type isAllDirectP2p 1 directMode 0 isAllCudaP2p 1
+ip-172-31-32-182:326698:326815 [0] NCCL INFO [Proxy Service] Device 0 CPU core 137
+ip-172-31-32-182:326698:326815 [0] NCCL INFO proxy listening socket at 172.31.32.182<48575>
+ip-172-31-32-182:326698:326816 [0] NCCL INFO [Proxy Service UDS] Device 0 CPU core 9
+ip-172-31-32-182:326704:326704 [6] NCCL INFO ncclOsDlopen(libnccl-profiler.so) failed: libnccl-profiler.so: cannot open shared object file: No such file or directory
+ip-172-31-32-182:326704:326704 [6] NCCL INFO PROFILER/Plugin: Could not find: libnccl-profiler.so
+ip-172-31-32-182:326704:326704 [6] NCCL INFO ncclOsDlsym(ncclProfiler_v6) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclProfiler_v6
+ip-172-31-32-182:326704:326704 [6] NCCL INFO ncclOsDlsym(ncclProfiler_v5) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclProfiler_v5
+ip-172-31-32-182:326704:326704 [6] NCCL INFO ncclOsDlsym(ncclProfiler_v4) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclProfiler_v4
+ip-172-31-32-182:326704:326704 [6] NCCL INFO ncclOsDlsym(ncclProfiler_v3) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclProfiler_v3
+ip-172-31-32-182:326704:326704 [6] NCCL INFO ncclOsDlsym(ncclProfiler_v2) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclProfiler_v2
+ip-172-31-32-182:326704:326704 [6] NCCL INFO ncclOsDlsym(ncclProfiler_v1) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclProfiler_v1
+ip-172-31-32-182:326704:326704 [6] NCCL INFO Check P2P Type isAllDirectP2p 1 directMode 0 isAllCudaP2p 1
+ip-172-31-32-182:326704:326817 [0] NCCL INFO [Proxy Service] Device 6 CPU core 51
+ip-172-31-32-182:326704:326818 [0] NCCL INFO [Proxy Service UDS] Device 6 CPU core 182
+ip-172-31-32-182:326704:326817 [6] NCCL INFO proxy listening socket at 172.31.32.182<37089>
+ip-172-31-32-182:326705:326705 [7] NCCL INFO ncclOsDlopen(libnccl-profiler.so) failed: libnccl-profiler.so: cannot open shared object file: No such file or directory
+ip-172-31-32-182:326705:326705 [7] NCCL INFO PROFILER/Plugin: Could not find: libnccl-profiler.so
+ip-172-31-32-182:326705:326705 [7] NCCL INFO ncclOsDlsym(ncclProfiler_v6) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclProfiler_v6
+ip-172-31-32-182:326705:326705 [7] NCCL INFO ncclOsDlsym(ncclProfiler_v5) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclProfiler_v5
+ip-172-31-32-182:326705:326705 [7] NCCL INFO ncclOsDlsym(ncclProfiler_v4) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclProfiler_v4
+ip-172-31-32-182:326705:326705 [7] NCCL INFO ncclOsDlsym(ncclProfiler_v3) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclProfiler_v3
+ip-172-31-32-182:326705:326705 [7] NCCL INFO ncclOsDlsym(ncclProfiler_v2) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclProfiler_v2
+ip-172-31-32-182:326705:326705 [7] NCCL INFO ncclOsDlsym(ncclProfiler_v1) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclProfiler_v1
+ip-172-31-32-182:326705:326705 [7] NCCL INFO Check P2P Type isAllDirectP2p 1 directMode 0 isAllCudaP2p 1
+ip-172-31-32-182:326705:326819 [0] NCCL INFO [Proxy Service] Device 7 CPU core 51
+ip-172-31-32-182:326705:326820 [0] NCCL INFO [Proxy Service UDS] Device 7 CPU core 182
+ip-172-31-32-182:326705:326819 [7] NCCL INFO proxy listening socket at 172.31.32.182<44131>
+ip-172-31-32-182:326702:326702 [4] NCCL INFO ncclOsDlopen(libnccl-profiler.so) failed: libnccl-profiler.so: cannot open shared object file: No such file or directory
+ip-172-31-32-182:326702:326702 [4] NCCL INFO PROFILER/Plugin: Could not find: libnccl-profiler.so
+ip-172-31-32-182:326702:326702 [4] NCCL INFO ncclOsDlsym(ncclProfiler_v6) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclProfiler_v6
+ip-172-31-32-182:326702:326702 [4] NCCL INFO ncclOsDlsym(ncclProfiler_v5) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclProfiler_v5
+ip-172-31-32-182:326702:326702 [4] NCCL INFO ncclOsDlsym(ncclProfiler_v4) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclProfiler_v4
+ip-172-31-32-182:326702:326702 [4] NCCL INFO ncclOsDlsym(ncclProfiler_v3) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclProfiler_v3
+ip-172-31-32-182:326702:326702 [4] NCCL INFO ncclOsDlsym(ncclProfiler_v2) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclProfiler_v2
+ip-172-31-32-182:326702:326702 [4] NCCL INFO ncclOsDlsym(ncclProfiler_v1) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclProfiler_v1
+ip-172-31-32-182:326702:326702 [4] NCCL INFO Check P2P Type isAllDirectP2p 1 directMode 0 isAllCudaP2p 1
+ip-172-31-32-182:326702:326821 [0] NCCL INFO [Proxy Service] Device 4 CPU core 51
+ip-172-31-32-182:326702:326821 [4] NCCL INFO proxy listening socket at 172.31.32.182<58693>
+ip-172-31-32-182:326702:326822 [0] NCCL INFO [Proxy Service UDS] Device 4 CPU core 184
+ip-172-31-32-182:326701:326701 [3] NCCL INFO ncclOsDlopen(libnccl-profiler.so) failed: libnccl-profiler.so: cannot open shared object file: No such file or directory
+ip-172-31-32-182:326701:326701 [3] NCCL INFO PROFILER/Plugin: Could not find: libnccl-profiler.so
+ip-172-31-32-182:326701:326701 [3] NCCL INFO ncclOsDlsym(ncclProfiler_v6) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclProfiler_v6
+ip-172-31-32-182:326701:326701 [3] NCCL INFO ncclOsDlsym(ncclProfiler_v5) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclProfiler_v5
+ip-172-31-32-182:326701:326701 [3] NCCL INFO ncclOsDlsym(ncclProfiler_v4) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclProfiler_v4
+ip-172-31-32-182:326701:326701 [3] NCCL INFO ncclOsDlsym(ncclProfiler_v3) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclProfiler_v3
+ip-172-31-32-182:326701:326701 [3] NCCL INFO ncclOsDlsym(ncclProfiler_v2) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclProfiler_v2
+ip-172-31-32-182:326701:326701 [3] NCCL INFO ncclOsDlsym(ncclProfiler_v1) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclProfiler_v1
+ip-172-31-32-182:326701:326701 [3] NCCL INFO Check P2P Type isAllDirectP2p 1 directMode 0 isAllCudaP2p 1
+ip-172-31-32-182:326701:326823 [0] NCCL INFO [Proxy Service] Device 3 CPU core 121
+ip-172-31-32-182:326701:326824 [0] NCCL INFO [Proxy Service UDS] Device 3 CPU core 112
+ip-172-31-32-182:326701:326823 [3] NCCL INFO proxy listening socket at 172.31.32.182<39037>
+ip-172-31-32-182:326703:326703 [5] NCCL INFO ncclOsDlopen(libnccl-profiler.so) failed: libnccl-profiler.so: cannot open shared object file: No such file or directory
+ip-172-31-32-182:326703:326703 [5] NCCL INFO PROFILER/Plugin: Could not find: libnccl-profiler.so
+ip-172-31-32-182:326703:326703 [5] NCCL INFO ncclOsDlsym(ncclProfiler_v6) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclProfiler_v6
+ip-172-31-32-182:326703:326703 [5] NCCL INFO ncclOsDlsym(ncclProfiler_v5) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclProfiler_v5
+ip-172-31-32-182:326703:326703 [5] NCCL INFO ncclOsDlsym(ncclProfiler_v4) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclProfiler_v4
+ip-172-31-32-182:326703:326703 [5] NCCL INFO ncclOsDlsym(ncclProfiler_v3) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclProfiler_v3
+ip-172-31-32-182:326703:326703 [5] NCCL INFO ncclOsDlsym(ncclProfiler_v2) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclProfiler_v2
+ip-172-31-32-182:326703:326703 [5] NCCL INFO ncclOsDlsym(ncclProfiler_v1) failed: /opt/amazon/ofi-nccl/lib/libnccl-net.so: undefined symbol: ncclProfiler_v1
+ip-172-31-32-182:326703:326703 [5] NCCL INFO Check P2P Type isAllDirectP2p 1 directMode 0 isAllCudaP2p 1
+ip-172-31-32-182:326703:326825 [0] NCCL INFO [Proxy Service] Device 5 CPU core 72
+ip-172-31-32-182:326703:326826 [0] NCCL INFO [Proxy Service UDS] Device 5 CPU core 64
+ip-172-31-32-182:326703:326825 [5] NCCL INFO proxy listening socket at 172.31.32.182<51155>
+ip-172-31-32-182:326698:326698 [0] NCCL INFO ncclOsDlopen(libnccl-tuner.so) failed: libnccl-tuner.so: cannot open shared object file: No such file or directory
+ip-172-31-32-182:326698:326698 [0] NCCL INFO TUNER/Plugin: Could not find: libnccl-tuner.so
+ip-172-31-32-182:326698:326698 [0] NCCL INFO TUNER/Plugin: Using nccl_ofi_tuner (v6)
+ip-172-31-32-182:326704:326704 [6] NCCL INFO ncclOsDlopen(libnccl-tuner.so) failed: libnccl-tuner.so: cannot open shared object file: No such file or directory
+ip-172-31-32-182:326704:326704 [6] NCCL INFO TUNER/Plugin: Could not find: libnccl-tuner.so
+ip-172-31-32-182:326704:326704 [6] NCCL INFO TUNER/Plugin: Using nccl_ofi_tuner (v6)
+ip-172-31-32-182:326701:326701 [3] NCCL INFO ncclOsDlopen(libnccl-tuner.so) failed: libnccl-tuner.so: cannot open shared object file: No such file or directory
+ip-172-31-32-182:326701:326701 [3] NCCL INFO TUNER/Plugin: Could not find: libnccl-tuner.so
+ip-172-31-32-182:326701:326701 [3] NCCL INFO TUNER/Plugin: Using nccl_ofi_tuner (v6)
+ip-172-31-32-182:326700:326700 [2] NCCL INFO ncclOsDlopen(libnccl-tuner.so) failed: libnccl-tuner.so: cannot open shared object file: No such file or directory
+ip-172-31-32-182:326700:326700 [2] NCCL INFO TUNER/Plugin: Could not find: libnccl-tuner.so
+ip-172-31-32-182:326700:326700 [2] NCCL INFO TUNER/Plugin: Using nccl_ofi_tuner (v6)
+ip-172-31-32-182:326699:326699 [1] NCCL INFO ncclOsDlopen(libnccl-tuner.so) failed: libnccl-tuner.so: cannot open shared object file: No such file or directory
+ip-172-31-32-182:326699:326699 [1] NCCL INFO TUNER/Plugin: Could not find: libnccl-tuner.so
+ip-172-31-32-182:326699:326699 [1] NCCL INFO TUNER/Plugin: Using nccl_ofi_tuner (v6)
+ip-172-31-32-182:326702:326702 [4] NCCL INFO ncclOsDlopen(libnccl-tuner.so) failed: libnccl-tuner.so: cannot open shared object file: No such file or directory
+ip-172-31-32-182:326702:326702 [4] NCCL INFO TUNER/Plugin: Could not find: libnccl-tuner.so
+ip-172-31-32-182:326702:326702 [4] NCCL INFO TUNER/Plugin: Using nccl_ofi_tuner (v6)
+ip-172-31-32-182:326703:326703 [5] NCCL INFO ncclOsDlopen(libnccl-tuner.so) failed: libnccl-tuner.so: cannot open shared object file: No such file or directory
+ip-172-31-32-182:326703:326703 [5] NCCL INFO TUNER/Plugin: Could not find: libnccl-tuner.so
+ip-172-31-32-182:326703:326703 [5] NCCL INFO TUNER/Plugin: Using nccl_ofi_tuner (v6)
+ip-172-31-32-182:326705:326705 [7] NCCL INFO ncclOsDlopen(libnccl-tuner.so) failed: libnccl-tuner.so: cannot open shared object file: No such file or directory
+ip-172-31-32-182:326705:326705 [7] NCCL INFO TUNER/Plugin: Could not find: libnccl-tuner.so
+ip-172-31-32-182:326705:326705 [7] NCCL INFO TUNER/Plugin: Using nccl_ofi_tuner (v6)
+ip-172-31-32-182:326698:326698 [0] NCCL INFO NET/OFI Tuner selected platform: AWS
+ip-172-31-32-182:326698:326698 [0] NCCL INFO NET/OFI Region base Tuner is chosen for platform: p5.48xlarge
+ip-172-31-32-182:326698:326698 [0] NCCL INFO NET/OFI Region Tuner init (platform 0): comm with 8 ranks and 1 nodes.
+ip-172-31-32-182:326698:326698 [0] NCCL INFO NET/OFI Tuner init: comm with 8 ranks and 1 nodes.
+ip-172-31-32-182:326698:326698 [0] NCCL INFO threadThresholds 8/8/64 | 64/8/64 | 512 | 512
+ip-172-31-32-182:326698:326698 [0] NCCL INFO 24 coll channels, 24 collnet channels, 16 nvls channels, 32 p2p channels, 32 p2p channels per peer
+ip-172-31-32-182:326698:326698 [0] NCCL INFO CC Off, workFifoBytes 1048576
+ip-172-31-32-182:326704:326704 [6] NCCL INFO NET/OFI Tuner selected platform: AWS
+ip-172-31-32-182:326704:326704 [6] NCCL INFO NET/OFI Region base Tuner is chosen for platform: p5.48xlarge
+ip-172-31-32-182:326704:326704 [6] NCCL INFO NET/OFI Region Tuner init (platform 0): comm with 8 ranks and 1 nodes.
+ip-172-31-32-182:326704:326704 [6] NCCL INFO NET/OFI Tuner init: comm with 8 ranks and 1 nodes.
+ip-172-31-32-182:326704:326704 [6] NCCL INFO threadThresholds 8/8/64 | 64/8/64 | 512 | 512
+ip-172-31-32-182:326704:326704 [6] NCCL INFO 24 coll channels, 24 collnet channels, 16 nvls channels, 32 p2p channels, 32 p2p channels per peer
+ip-172-31-32-182:326701:326701 [3] NCCL INFO NET/OFI Tuner selected platform: AWS
+ip-172-31-32-182:326701:326701 [3] NCCL INFO NET/OFI Region base Tuner is chosen for platform: p5.48xlarge
+ip-172-31-32-182:326701:326701 [3] NCCL INFO NET/OFI Region Tuner init (platform 0): comm with 8 ranks and 1 nodes.
+ip-172-31-32-182:326701:326701 [3] NCCL INFO NET/OFI Tuner init: comm with 8 ranks and 1 nodes.
+ip-172-31-32-182:326701:326701 [3] NCCL INFO threadThresholds 8/8/64 | 64/8/64 | 512 | 512
+ip-172-31-32-182:326701:326701 [3] NCCL INFO 24 coll channels, 24 collnet channels, 16 nvls channels, 32 p2p channels, 32 p2p channels per peer
+ip-172-31-32-182:326699:326699 [1] NCCL INFO NET/OFI Tuner selected platform: AWS
+ip-172-31-32-182:326699:326699 [1] NCCL INFO NET/OFI Region base Tuner is chosen for platform: p5.48xlarge
+ip-172-31-32-182:326699:326699 [1] NCCL INFO NET/OFI Region Tuner init (platform 0): comm with 8 ranks and 1 nodes.
+ip-172-31-32-182:326699:326699 [1] NCCL INFO NET/OFI Tuner init: comm with 8 ranks and 1 nodes.
+ip-172-31-32-182:326699:326699 [1] NCCL INFO threadThresholds 8/8/64 | 64/8/64 | 512 | 512
+ip-172-31-32-182:326699:326699 [1] NCCL INFO 24 coll channels, 24 collnet channels, 16 nvls channels, 32 p2p channels, 32 p2p channels per peer
+ip-172-31-32-182:326700:326700 [2] NCCL INFO NET/OFI Tuner selected platform: AWS
+ip-172-31-32-182:326700:326700 [2] NCCL INFO NET/OFI Region base Tuner is chosen for platform: p5.48xlarge
+ip-172-31-32-182:326700:326700 [2] NCCL INFO NET/OFI Region Tuner init (platform 0): comm with 8 ranks and 1 nodes.
+ip-172-31-32-182:326700:326700 [2] NCCL INFO NET/OFI Tuner init: comm with 8 ranks and 1 nodes.
+ip-172-31-32-182:326700:326700 [2] NCCL INFO threadThresholds 8/8/64 | 64/8/64 | 512 | 512
+ip-172-31-32-182:326700:326700 [2] NCCL INFO 24 coll channels, 24 collnet channels, 16 nvls channels, 32 p2p channels, 32 p2p channels per peer
+ip-172-31-32-182:326702:326702 [4] NCCL INFO NET/OFI Tuner selected platform: AWS
+ip-172-31-32-182:326702:326702 [4] NCCL INFO NET/OFI Region base Tuner is chosen for platform: p5.48xlarge
+ip-172-31-32-182:326702:326702 [4] NCCL INFO NET/OFI Region Tuner init (platform 0): comm with 8 ranks and 1 nodes.
+ip-172-31-32-182:326702:326702 [4] NCCL INFO NET/OFI Tuner init: comm with 8 ranks and 1 nodes.
+ip-172-31-32-182:326702:326702 [4] NCCL INFO threadThresholds 8/8/64 | 64/8/64 | 512 | 512
+ip-172-31-32-182:326702:326702 [4] NCCL INFO 24 coll channels, 24 collnet channels, 16 nvls channels, 32 p2p channels, 32 p2p channels per peer
+ip-172-31-32-182:326705:326705 [7] NCCL INFO NET/OFI Tuner selected platform: AWS
+ip-172-31-32-182:326705:326705 [7] NCCL INFO NET/OFI Region base Tuner is chosen for platform: p5.48xlarge
+ip-172-31-32-182:326705:326705 [7] NCCL INFO NET/OFI Region Tuner init (platform 0): comm with 8 ranks and 1 nodes.
+ip-172-31-32-182:326705:326705 [7] NCCL INFO NET/OFI Tuner init: comm with 8 ranks and 1 nodes.
+ip-172-31-32-182:326705:326705 [7] NCCL INFO threadThresholds 8/8/64 | 64/8/64 | 512 | 512
+ip-172-31-32-182:326705:326705 [7] NCCL INFO 24 coll channels, 24 collnet channels, 16 nvls channels, 32 p2p channels, 32 p2p channels per peer
+ip-172-31-32-182:326703:326703 [5] NCCL INFO NET/OFI Tuner selected platform: AWS
+ip-172-31-32-182:326703:326703 [5] NCCL INFO NET/OFI Region base Tuner is chosen for platform: p5.48xlarge
+ip-172-31-32-182:326703:326703 [5] NCCL INFO NET/OFI Region Tuner init (platform 0): comm with 8 ranks and 1 nodes.
+ip-172-31-32-182:326703:326703 [5] NCCL INFO NET/OFI Tuner init: comm with 8 ranks and 1 nodes.
+ip-172-31-32-182:326703:326703 [5] NCCL INFO threadThresholds 8/8/64 | 64/8/64 | 512 | 512
+ip-172-31-32-182:326703:326703 [5] NCCL INFO 24 coll channels, 24 collnet channels, 16 nvls channels, 32 p2p channels, 32 p2p channels per peer
+ip-172-31-32-182:326702:326702 [4] NCCL INFO ncclCommInitRankConfig comm 0x11a1919a0 rank 4 nranks 8 cudaDev 4 nvmlDev 4 busId 97000 commId 0x1ac5ccad67a9fb76 - Init COMPLETE
+ip-172-31-32-182:326700:326700 [2] NCCL INFO ncclCommInitRankConfig comm 0x10fbd48a0 rank 2 nranks 8 cudaDev 2 nvmlDev 2 busId 7ip-172-31-32-182:326704:326704 [6] NCCL INFO ncclCommInitRankConfig comm 0xf8e36fb0 rank 6 nranks 8 cudaDev 6 nvmlDev 6 busId b9ip-172-31-32-182:326702:326702 [4] NCCL INFO Init timings - ncclCommInitRankConfig: rank 4 nranks 8 total 2.63 (kernels 0.00, al5000 commId 0x1ac5ccad67a9fb76 - Init COMPLETE
+000 commId 0x1ac5ccad67a9fb76 - Init COMPLETE
+ip-172-31-32-182:326699:326699 [1] NCCL INFO ncclCommInitRankConfig comm 0x104f0f950 rank 1 nranks 8 cudaDev 1 nvmlDev 1 busId 6loc 1.46, bootstrap 0.40, allgathers 0.03, topo 0.09, graphs 0.02, connections 0.59, rest 0.04)
+ip-172-31-32-182:326705:326705 [7] NCCL INFO ncclCommInitRankConfig comm 0x108150850 rank 7 nranks 8 cudaDev 7 nvmlDev 7 busId cip-172-31-32-182:326701:326701 [3] NCCL INFO ncclCommInitRankConfig comm 0xf5f129e0 rank 3 nranks 8 cudaDev 3 nvmlDev 3 busId 86ip-172-31-32-182:326700:326700 [2] NCCL INFO Init timings - ncclCommInitRankConfig: rank 2 nranks 8 total 2.62 (kernels 0.00, alip-172-31-32-182:326698:326698 [0] NCCL INFO ncclCommInitRankConfig comm 0xeee1ef10 rank 0 nranks 8 cudaDev 0 nvmlDev 0 busId 53ip-172-31-32-182:326704:326704 [6] NCCL INFO Init timings - ncclCommInitRankConfig: rank 6 nranks 8 total 2.60 (kernels 0.00, al4000 commId 0x1ac5ccad67a9fb76 - Init COMPLETE
+ip-172-31-32-182:326703:326703 [5] NCCL INFO ncclCommInitRankConfig comm 0xed9c0d10 rank 5 nranks 8 cudaDev 5 nvmlDev 5 busId a8a000 commId 0x1ac5ccad67a9fb76 - Init COMPLETE
+000 commId 0x1ac5ccad67a9fb76 - Init COMPLETE
+ip-172-31-32-182:326705:326705 [7] NCCL INFO Init timings - ncclCommInitRankConfig: rank 7 nranks 8 total 2.62 (kernels 0.00, alloc 1.85, bootstrap 0.00, allgathers 0.01, topo 0.10, graphs 0.03, connections 0.60, rest 0.04)
+000 commId 0x1ac5ccad67a9fb76 - Init COMPLETE
+loc 1.82, bootstrap 0.00, allgathers 0.04, topo 0.10, graphs 0.01, connections 0.52, rest 0.11)
+ip-172-31-32-182:326699:326699 [1] NCCL INFO Init timings - ncclCommInitRankConfig: rank 1 nranks 8 total 2.62 (kernels 0.00, al000 commId 0x1ac5ccad67a9fb76 - Init COMPLETE
+loc 1.82, bootstrap 0.02, allgathers 0.04, topo 0.10, graphs 0.01, connections 0.60, rest 0.04)
+ip-172-31-32-182:326701:326701 [3] NCCL INFO Init timings - ncclCommInitRankConfig: rank 3 nranks 8 total 2.61 (kernels 0.00, alip-172-31-32-182:326698:326698 [0] NCCL INFO Init timings - ncclCommInitRankConfig: rank 0 nranks 8 total 3.12 (kernels 0.00, alloc 1.82, bootstrap 0.02, allgathers 0.01, topo 0.09, graphs 0.03, connections 0.60, rest 0.04)
+ip-172-31-32-182:326703:326703 [5] NCCL INFO Init timings - ncclCommInitRankConfig: rank 5 nranks 8 total 2.62 (kernels 0.00, alloc 1.82, bootstrap 0.01, allgathers 0.03, topo 0.10, graphs 0.02, connections 0.57, rest 0.06)
+loc 0.45, bootstrap 1.90, allgathers 0.04, topo 0.10, graphs 0.01, connections 0.38, rest 0.26)
+loc 1.84, bootstrap 0.00, allgathers 0.04, topo 0.10, graphs 0.01, connections 0.59, rest 0.04)
+ip-172-31-32-182:326701:326701 [3] NCCL INFO Symmetric VA size=80GB
+ip-172-31-32-182:326704:326704 [6] NCCL INFO Symmetric VA size=80GB
+ip-172-31-32-182:326699:326699 [1] NCCL INFO Symmetric VA size=80GB
+ip-172-31-32-182:326698:326698 [0] NCCL INFO Symmetric VA size=80GB
+ip-172-31-32-182:326700:326700 [2] NCCL INFO Symmetric VA size=80GB
+ip-172-31-32-182:326705:326705 [7] NCCL INFO Symmetric VA size=80GB
+ip-172-31-32-182:326703:326703 [5] NCCL INFO Symmetric VA size=80GB
+ip-172-31-32-182:326702:326702 [4] NCCL INFO Symmetric VA size=80GB
+ip-172-31-32-182:326702:326702 [4] NCCL INFO NVLS comm 0x11a1919a0 headRank 4 nHeads 8 nvlsRanks 8 buffSize 1048576 nvlsPerRankSip-172-31-32-182:326705:326705 [7] NCCL INFO NVLS comm 0x108150850 headRank 7 nHeads 8 nvlsRanks 8 buffSize 1048576 nvlsPerRankSip-172-31-32-182:326698:326698 [0] NCCL INFO NVLS comm 0xeee1ef10 headRank 0 nHeads 8 nvlsRanks 8 buffSize 1048576 nvlsPerRankSiip-172-31-32-182:326703:326703 [5] NCCL INFO NVLS comm 0xed9c0d10 headRank 5 nHeads 8 nvlsRanks 8 buffSize 1048576 nvlsPerRankSiip-172-31-32-182:326704:326704 [6] NCCL INFO NVLS comm 0xf8e36fb0 headRank 6 nHeads 8 nvlsRanks 8 buffSize 1048576 nvlsPerRankSiip-172-31-32-182:326700:326700 [2] NCCL INFO NVLS comm 0x10fbd48a0 headRank 2 nHeads 8 nvlsRanks 8 buffSize 1048576 nvlsPerRankSize 33554432 nvlsTotalSize 268435456
+ize 33554432 nvlsTotalSize 268435456
+ip-172-31-32-182:326699:326699 [1] NCCL INFO NVLS comm 0x104f0f950 headRank 1 nHeads 8 nvlsRanks 8 buffSize 1048576 nvlsPerRankSip-172-31-32-182:326701:326701 [3] NCCL INFO NVLS comm 0xf5f129e0 headRank 3 nHeads 8 nvlsRanks 8 buffSize 1048576 nvlsPerRankSize 33554432 nvlsTotalSize 268435456
+ze 33554432 nvlsTotalSize 268435456
+ze 33554432 nvlsTotalSize 268435456
+ize 33554432 nvlsTotalSize 268435456
+ize 33554432 nvlsTotalSize 268435456
+ze 33554432 nvlsTotalSize 268435456
+ip-172-31-32-182:326702:326702 [4] NCCL INFO Channel 00/0 : 4[4] -> 5[5] via P2P/CUMEM
+ip-172-31-32-182:326702:326702 [4] NCCL INFO Channel 01/0 : 4[4] -> 5[5] via P2P/CUMEM
+ip-172-31-32-182:326703:326703 [5] NCCL INFO Channel 00/0 : 5[5] -> 6[6] via P2P/CUMEM
+ip-172-31-32-182:326698:326698 [0] NCCL INFO Channel 00/0 : 0[0] -> 1[1] via P2P/CUMEM
+ip-172-31-32-182:326702:326702 [4] NCCL INFO Channel 02/0 : 4[4] -> 5[5] via P2P/CUMEM
+ip-172-31-32-182:326705:326705 [7] NCCL INFO Channel 00/0 : 7[7] -> 0[0] via P2P/CUMEM
+ip-172-31-32-182:326703:326703 [5] NCCL INFO Channel 01/0 : 5[5] -> 6[6] via P2P/CUMEM
+ip-172-31-32-182:326698:326698 [0] NCCL INFO Channel 01/0 : 0[0] -> 1[1] via P2P/CUMEM
+ip-172-31-32-182:326705:326705 [7] NCCL INFO Channel 01/0 : 7[7] -> 0[0] via P2P/CUMEM
+ip-172-31-32-182:326698:326698 [0] NCCL INFO Channel 02/0 : 0[0] -> 1[1] via P2P/CUMEM
+ip-172-31-32-182:326703:326703 [5] NCCL INFO Channel 02/0 : 5[5] -> 6[6] via P2P/CUMEM
+ip-172-31-32-182:326702:326702 [4] NCCL INFO Channel 03/0 : 4[4] -> 5[5] via P2P/CUMEM
+ip-172-31-32-182:326698:326698 [0] NCCL INFO Channel 03/0 : 0[0] -> 1[1] via P2P/CUMEM
+ip-172-31-32-182:326703:326703 [5] NCCL INFO Channel 03/0 : 5[5] -> 6[6] via P2P/CUMEM
+ip-172-31-32-182:326698:326698 [0] NCCL INFO Channel 04/0 : 0[0] -> 1[1] via P2P/CUMEM
+ip-172-31-32-182:326705:326705 [7] NCCL INFO Channel 02/0 : 7[7] -> 0[0] via P2P/CUMEM
+ip-172-31-32-182:326703:326703 [5] NCCL INFO Channel 04/0 : 5[5] -> 6[6] via P2P/CUMEM
+ip-172-31-32-182:326703:326703 [5] NCCL INFO Channel 05/0 : 5[5] -> 6[6] via P2P/CUMEM
+ip-172-31-32-182:326705:326705 [7] NCCL INFO Channel 03/0 : 7[7] -> 0[0] via P2P/CUMEM
+ip-172-31-32-182:326701:326701 [3] NCCL INFO Channel 00/0 : 3[3] -> 4[4] via P2P/CUMEM
+ip-172-31-32-182:326702:326702 [4] NCCL INFO Channel 04/0 : 4[4] -> 5[5] via P2P/CUMEM
+ip-172-31-32-182:326699:326699 [1] NCCL INFO Channel 00/0 : 1[1] -> 2[2] via P2P/CUMEM
+ip-172-31-32-182:326699:326699 [1] NCCL INFO Channel 01/0 : 1[1] -> 2[2] via P2P/CUMEM
+ip-172-31-32-182:326701:326701 [3] NCCL INFO Channel 01/0 : 3[3] -> 4[4] via P2P/CUMEM
+ip-172-31-32-182:326703:326703 [5] NCCL INFO Channel 06/0 : 5[5] -> 6[6] via P2P/CUMEM
+ip-172-31-32-182:326702:326702 [4] NCCL INFO Channel 05/0 : 4[4] -> 5[5] via P2P/CUMEM
+ip-172-31-32-182:326698:326698 [0] NCCL INFO Channel 05/0 : 0[0] -> 1[1] via P2P/CUMEM
+ip-172-31-32-182:326698:326698 [0] NCCL INFO Channel 06/0 : 0[0] -> 1[1] via P2P/CUMEM
+ip-172-31-32-182:326705:326705 [7] NCCL INFO Channel 04/0 : 7[7] -> 0[0] via P2P/CUMEM
+ip-172-31-32-182:326699:326699 [1] NCCL INFO Channel 02/0 : 1[1] -> 2[2] via P2P/CUMEM
+ip-172-31-32-182:326700:326700 [2] NCCL INFO Channel 00/0 : 2[2] -> 3[3] via P2P/CUMEM
+ip-172-31-32-182:326704:326704 [6] NCCL INFO Channel 00/0 : 6[6] -> 7[7] via P2P/CUMEM
+ip-172-31-32-182:326702:326702 [4] NCCL INFO Channel 06/0 : 4[4] -> 5[5] via P2P/CUMEM
+ip-172-31-32-182:326701:326701 [3] NCCL INFO Channel 02/0 : 3[3] -> 4[4] via P2P/CUMEM
+ip-172-31-32-182:326701:326701 [3] NCCL INFO Channel 03/0 : 3[3] -> 4[4] via P2P/CUMEM
+ip-172-31-32-182:326698:326698 [0] NCCL INFO Channel 07/0 : 0[0] -> 1[1] via P2P/CUMEM
+ip-172-31-32-182:326703:326703 [5] NCCL INFO Channel 07/0 : 5[5] -> 6[6] via P2P/CUMEM
+ip-172-31-32-182:326700:326700 [2] NCCL INFO Channel 01/0 : 2[2] -> 3[3] via P2P/CUMEM
+ip-172-31-32-182:326702:326702 [4] NCCL INFO Channel 07/0 : 4[4] -> 5[5] via P2P/CUMEM
+ip-172-31-32-182:326704:326704 [6] NCCL INFO Channel 01/0 : 6[6] -> 7[7] via P2P/CUMEM
+ip-172-31-32-182:326704:326704 [6] NCCL INFO Channel 02/0 : 6[6] -> 7[7] via P2P/CUMEM
+ip-172-31-32-182:326705:326705 [7] NCCL INFO Channel 05/0 : 7[7] -> 0[0] via P2P/CUMEM
+ip-172-31-32-182:326699:326699 [1] NCCL INFO Channel 03/0 : 1[1] -> 2[2] via P2P/CUMEM
+ip-172-31-32-182:326700:326700 [2] NCCL INFO Channel 02/0 : 2[2] -> 3[3] via P2P/CUMEM
+ip-172-31-32-182:326703:326703 [5] NCCL INFO Channel 08/0 : 5[5] -> 6[6] via P2P/CUMEM
+ip-172-31-32-182:326702:326702 [4] NCCL INFO Channel 08/0 : 4[4] -> 5[5] via P2P/CUMEM
+ip-172-31-32-182:326702:326702 [4] NCCL INFO Channel 09/0 : 4[4] -> 5[5] via P2P/CUMEM
+ip-172-31-32-182:326701:326701 [3] NCCL INFO Channel 04/0 : 3[3] -> 4[4] via P2P/CUMEM
+ip-172-31-32-182:326700:326700 [2] NCCL INFO Channel 03/0 : 2[2] -> 3[3] via P2P/CUMEM
+ip-172-31-32-182:326699:326699 [1] NCCL INFO Channel 04/0 : 1[1] -> 2[2] via P2P/CUMEM
+ip-172-31-32-182:326698:326698 [0] NCCL INFO Channel 08/0 : 0[0] -> 1[1] via P2P/CUMEM
+ip-172-31-32-182:326704:326704 [6] NCCL INFO Channel 03/0 : 6[6] -> 7[7] via P2P/CUMEM
+ip-172-31-32-182:326699:326699 [1] NCCL INFO Channel 05/0 : 1[1] -> 2[2] via P2P/CUMEM
+ip-172-31-32-182:326698:326698 [0] NCCL INFO Channel 09/0 : 0[0] -> 1[1] via P2P/CUMEM
+ip-172-31-32-182:326705:326705 [7] NCCL INFO Channel 06/0 : 7[7] -> 0[0] via P2P/CUMEM
+ip-172-31-32-182:326702:326702 [4] NCCL INFO Channel 10/0 : 4[4] -> 5[5] via P2P/CUMEM
+ip-172-31-32-182:326704:326704 [6] NCCL INFO Channel 04/0 : 6[6] -> 7[7] via P2P/CUMEM
+ip-172-31-32-182:326704:326704 [6] NCCL INFO Channel 05/0 : 6[6] -> 7[7] via P2P/CUMEM
+ip-172-31-32-182:326701:326701 [3] NCCL INFO Channel 05/0 : 3[3] -> 4[4] via P2P/CUMEM
+ip-172-31-32-182:326699:326699 [1] NCCL INFO Channel 06/0 : 1[1] -> 2[2] via P2P/CUMEM
+ip-172-31-32-182:326705:326705 [7] NCCL INFO Channel 07/0 : 7[7] -> 0[0] via P2P/CUMEM
+ip-172-31-32-182:326698:326698 [0] NCCL INFO Channel 10/0 : 0[0] -> 1[1] via P2P/CUMEM
+ip-172-31-32-182:326702:326702 [4] NCCL INFO Channel 11/0 : 4[4] -> 5[5] via P2P/CUMEM
+ip-172-31-32-182:326702:326702 [4] NCCL INFO Channel 12/0 : 4[4] -> 5[5] via P2P/CUMEM
+ip-172-31-32-182:326700:326700 [2] NCCL INFO Channel 04/0 : 2[2] -> 3[3] via P2P/CUMEM
+ip-172-31-32-182:326699:326699 [1] NCCL INFO Channel 07/0 : 1[1] -> 2[2] via P2P/CUMEM
+ip-172-31-32-182:326698:326698 [0] NCCL INFO Channel 11/0 : 0[0] -> 1[1] via P2P/CUMEM
+ip-172-31-32-182:326704:326704 [6] NCCL INFO Channel 06/0 : 6[6] -> 7[7] via P2P/CUMEM
+ip-172-31-32-182:326705:326705 [7] NCCL INFO Channel 08/0 : 7[7] -> 0[0] via P2P/CUMEM
+ip-172-31-32-182:326699:326699 [1] NCCL INFO Channel 08/0 : 1[1] -> 2[2] via P2P/CUMEM
+ip-172-31-32-182:326698:326698 [0] NCCL INFO Channel 12/0 : 0[0] -> 1[1] via P2P/CUMEM
+ip-172-31-32-182:326701:326701 [3] NCCL INFO Channel 06/0 : 3[3] -> 4[4] via P2P/CUMEM
+ip-172-31-32-182:326705:326705 [7] NCCL INFO Channel 09/0 : 7[7] -> 0[0] via P2P/CUMEM
+ip-172-31-32-182:326704:326704 [6] NCCL INFO Channel 07/0 : 6[6] -> 7[7] via P2P/CUMEM
+ip-172-31-32-182:326704:326704 [6] NCCL INFO Channel 08/0 : 6[6] -> 7[7] via P2P/CUMEM
+ip-172-31-32-182:326698:326698 [0] NCCL INFO Channel 13/0 : 0[0] -> 1[1] via P2P/CUMEM
+ip-172-31-32-182:326701:326701 [3] NCCL INFO Channel 07/0 : 3[3] -> 4[4] via P2P/CUMEM
+ip-172-31-32-182:326705:326705 [7] NCCL INFO Channel 10/0 : 7[7] -> 0[0] via P2P/CUMEM
+ip-172-31-32-182:326703:326703 [5] NCCL INFO Channel 09/0 : 5[5] -> 6[6] via P2P/CUMEM
+ip-172-31-32-182:326702:326702 [4] NCCL INFO Channel 13/0 : 4[4] -> 5[5] via P2P/CUMEM
+ip-172-31-32-182:326700:326700 [2] NCCL INFO Channel 05/0 : 2[2] -> 3[3] via P2P/CUMEM
+ip-172-31-32-182:326705:326705 [7] NCCL INFO Channel 11/0 : 7[7] -> 0[0] via P2P/CUMEM
+ip-172-31-32-182:326698:326698 [0] NCCL INFO Channel 14/0 : 0[0] -> 1[1] via P2P/CUMEM
+ip-172-31-32-182:326699:326699 [1] NCCL INFO Channel 09/0 : 1[1] -> 2[2] via P2P/CUMEM
+ip-172-31-32-182:326701:326701 [3] NCCL INFO Channel 08/0 : 3[3] -> 4[4] via P2P/CUMEM
+ip-172-31-32-182:326702:326702 [4] NCCL INFO Channel 14/0 : 4[4] -> 5[5] via P2P/CUMEM
+ip-172-31-32-182:326698:326698 [0] NCCL INFO Channel 15/0 : 0[0] -> 1[1] via P2P/CUMEM
+ip-172-31-32-182:326704:326704 [6] NCCL INFO Channel 09/0 : 6[6] -> 7[7] via P2P/CUMEM
+ip-172-31-32-182:326701:326701 [3] NCCL INFO Channel 09/0 : 3[3] -> 4[4] via P2P/CUMEM
+ip-172-31-32-182:326703:326703 [5] NCCL INFO Channel 10/0 : 5[5] -> 6[6] via P2P/CUMEM
+ip-172-31-32-182:326702:326702 [4] NCCL INFO Channel 15/0 : 4[4] -> 5[5] via P2P/CUMEM
+ip-172-31-32-182:326699:326699 [1] NCCL INFO Channel 10/0 : 1[1] -> 2[2] via P2P/CUMEM
+ip-172-31-32-182:326699:326699 [1] NCCL INFO Channel 11/0 : 1[1] -> 2[2] via P2P/CUMEM
+ip-172-31-32-182:326705:326705 [7] NCCL INFO Channel 12/0 : 7[7] -> 0[0] via P2P/CUMEM
+ip-172-31-32-182:326700:326700 [2] NCCL INFO Channel 06/0 : 2[2] -> 3[3] via P2P/CUMEM
+ip-172-31-32-182:326701:326701 [3] NCCL INFO Channel 10/0 : 3[3] -> 4[4] via P2P/CUMEM
+ip-172-31-32-182:326702:326702 [4] NCCL INFO Channel 16/0 : 4[4] -> 5[5] via P2P/CUMEM
+ip-172-31-32-182:326703:326703 [5] NCCL INFO Channel 11/0 : 5[5] -> 6[6] via P2P/CUMEM
+ip-172-31-32-182:326704:326704 [6] NCCL INFO Channel 10/0 : 6[6] -> 7[7] via P2P/CUMEM
+ip-172-31-32-182:326698:326698 [0] NCCL INFO Channel 16/0 : 0[0] -> 1[1] via P2P/CUMEM
+ip-172-31-32-182:326699:326699 [1] NCCL INFO Channel 12/0 : 1[1] -> 2[2] via P2P/CUMEM
+ip-172-31-32-182:326701:326701 [3] NCCL INFO Channel 11/0 : 3[3] -> 4[4] via P2P/CUMEM
+ip-172-31-32-182:326700:326700 [2] NCCL INFO Channel 07/0 : 2[2] -> 3[3] via P2P/CUMEM
+ip-172-31-32-182:326703:326703 [5] NCCL INFO Channel 12/0 : 5[5] -> 6[6] via P2P/CUMEM
+ip-172-31-32-182:326702:326702 [4] NCCL INFO Channel 17/0 : 4[4] -> 5[5] via P2P/CUMEM
+ip-172-31-32-182:326701:326701 [3] NCCL INFO Channel 12/0 : 3[3] -> 4[4] via P2P/CUMEM
+ip-172-31-32-182:326700:326700 [2] NCCL INFO Channel 08/0 : 2[2] -> 3[3] via P2P/CUMEM
+ip-172-31-32-182:326704:326704 [6] NCCL INFO Channel 11/0 : 6[6] -> 7[7] via P2P/CUMEM
+ip-172-31-32-182:326705:326705 [7] NCCL INFO Channel 13/0 : 7[7] -> 0[0] via P2P/CUMEM
+ip-172-31-32-182:326702:326702 [4] NCCL INFO Channel 18/0 : 4[4] -> 5[5] via P2P/CUMEM
+ip-172-31-32-182:326703:326703 [5] NCCL INFO Channel 13/0 : 5[5] -> 6[6] via P2P/CUMEM
+ip-172-31-32-182:326698:326698 [0] NCCL INFO Channel 17/0 : 0[0] -> 1[1] via P2P/CUMEM
+ip-172-31-32-182:326698:326698 [0] NCCL INFO Channel 18/0 : 0[0] -> 1[1] via P2P/CUMEM
+ip-172-31-32-182:326701:326701 [3] NCCL INFO Channel 13/0 : 3[3] -> 4[4] via P2P/CUMEM
+ip-172-31-32-182:326703:326703 [5] NCCL INFO Channel 14/0 : 5[5] -> 6[6] via P2P/CUMEM
+ip-172-31-32-182:326702:326702 [4] NCCL INFO Channel 19/0 : 4[4] -> 5[5] via P2P/CUMEM
+ip-172-31-32-182:326705:326705 [7] NCCL INFO Channel 14/0 : 7[7] -> 0[0] via P2P/CUMEM
+ip-172-31-32-182:326699:326699 [1] NCCL INFO Channel 13/0 : 1[1] -> 2[2] via P2P/CUMEM
+ip-172-31-32-182:326700:326700 [2] NCCL INFO Channel 09/0 : 2[2] -> 3[3] via P2P/CUMEM
+ip-172-31-32-182:326698:326698 [0] NCCL INFO Channel 19/0 : 0[0] -> 1[1] via P2P/CUMEM
+ip-172-31-32-182:326698:326698 [0] NCCL INFO Channel 20/0 : 0[0] -> 1[1] via P2P/CUMEM
+ip-172-31-32-182:326704:326704 [6] NCCL INFO Channel 12/0 : 6[6] -> 7[7] via P2P/CUMEM
+ip-172-31-32-182:326699:326699 [1] NCCL INFO Channel 14/0 : 1[1] -> 2[2] via P2P/CUMEM
+ip-172-31-32-182:326705:326705 [7] NCCL INFO Channel 15/0 : 7[7] -> 0[0] via P2P/CUMEM
+ip-172-31-32-182:326701:326701 [3] NCCL INFO Channel 14/0 : 3[3] -> 4[4] via P2P/CUMEM
+ip-172-31-32-182:326700:326700 [2] NCCL INFO Channel 10/0 : 2[2] -> 3[3] via P2P/CUMEM
+ip-172-31-32-182:326703:326703 [5] NCCL INFO Channel 15/0 : 5[5] -> 6[6] via P2P/CUMEM
+ip-172-31-32-182:326698:326698 [0] NCCL INFO Channel 21/0 : 0[0] -> 1[1] via P2P/CUMEM
+ip-172-31-32-182:326701:326701 [3] NCCL INFO Channel 15/0 : 3[3] -> 4[4] via P2P/CUMEM
+ip-172-31-32-182:326705:326705 [7] NCCL INFO Channel 16/0 : 7[7] -> 0[0] via P2P/CUMEM
+ip-172-31-32-182:326700:326700 [2] NCCL INFO Channel 11/0 : 2[2] -> 3[3] via P2P/CUMEM
+ip-172-31-32-182:326703:326703 [5] NCCL INFO Channel 16/0 : 5[5] -> 6[6] via P2P/CUMEM
+ip-172-31-32-182:326699:326699 [1] NCCL INFO Channel 15/0 : 1[1] -> 2[2] via P2P/CUMEM
+ip-172-31-32-182:326702:326702 [4] NCCL INFO Channel 20/0 : 4[4] -> 5[5] via P2P/CUMEM
+ip-172-31-32-182:326701:326701 [3] NCCL INFO Channel 16/0 : 3[3] -> 4[4] via P2P/CUMEM
+ip-172-31-32-182:326705:326705 [7] NCCL INFO Channel 17/0 : 7[7] -> 0[0] via P2P/CUMEM
+ip-172-31-32-182:326704:326704 [6] NCCL INFO Channel 13/0 : 6[6] -> 7[7] via P2P/CUMEM
+ip-172-31-32-182:326700:326700 [2] NCCL INFO Channel 12/0 : 2[2] -> 3[3] via P2P/CUMEM
+ip-172-31-32-182:326703:326703 [5] NCCL INFO Channel 17/0 : 5[5] -> 6[6] via P2P/CUMEM
+ip-172-31-32-182:326703:326703 [5] NCCL INFO Channel 18/0 : 5[5] -> 6[6] via P2P/CUMEM
+ip-172-31-32-182:326698:326698 [0] NCCL INFO Channel 22/0 : 0[0] -> 1[1] via P2P/CUMEM
+ip-172-31-32-182:326704:326704 [6] NCCL INFO Channel 14/0 : 6[6] -> 7[7] via P2P/CUMEM
+ip-172-31-32-182:326705:326705 [7] NCCL INFO Channel 18/0 : 7[7] -> 0[0] via P2P/CUMEM
+ip-172-31-32-182:326699:326699 [1] NCCL INFO Channel 16/0 : 1[1] -> 2[2] via P2P/CUMEM
+ip-172-31-32-182:326700:326700 [2] NCCL INFO Channel 13/0 : 2[2] -> 3[3] via P2P/CUMEM
+ip-172-31-32-182:326702:326702 [4] NCCL INFO Channel 21/0 : 4[4] -> 5[5] via P2P/CUMEM
+ip-172-31-32-182:326701:326701 [3] NCCL INFO Channel 17/0 : 3[3] -> 4[4] via P2P/CUMEM
+ip-172-31-32-182:326698:326698 [0] NCCL INFO Channel 23/0 : 0[0] -> 1[1] via P2P/CUMEM
+ip-172-31-32-182:326703:326703 [5] NCCL INFO Channel 19/0 : 5[5] -> 6[6] via P2P/CUMEM
+ip-172-31-32-182:326700:326700 [2] NCCL INFO Channel 14/0 : 2[2] -> 3[3] via P2P/CUMEM
+ip-172-31-32-182:326705:326705 [7] NCCL INFO Channel 19/0 : 7[7] -> 0[0] via P2P/CUMEM
+ip-172-31-32-182:326699:326699 [1] NCCL INFO Channel 17/0 : 1[1] -> 2[2] via P2P/CUMEM
+ip-172-31-32-182:326702:326702 [4] NCCL INFO Channel 22/0 : 4[4] -> 5[5] via P2P/CUMEM
+ip-172-31-32-182:326704:326704 [6] NCCL INFO Channel 15/0 : 6[6] -> 7[7] via P2P/CUMEM
+ip-172-31-32-182:326701:326701 [3] NCCL INFO Channel 18/0 : 3[3] -> 4[4] via P2P/CUMEM
+ip-172-31-32-182:326700:326700 [2] NCCL INFO Channel 15/0 : 2[2] -> 3[3] via P2P/CUMEM
+ip-172-31-32-182:326699:326699 [1] NCCL INFO Channel 18/0 : 1[1] -> 2[2] via P2P/CUMEM
+ip-172-31-32-182:326705:326705 [7] NCCL INFO Channel 20/0 : 7[7] -> 0[0] via P2P/CUMEM
+ip-172-31-32-182:326702:326702 [4] NCCL INFO Channel 23/0 : 4[4] -> 5[5] via P2P/CUMEM
+ip-172-31-32-182:326700:326700 [2] NCCL INFO Channel 16/0 : 2[2] -> 3[3] via P2P/CUMEM
+ip-172-31-32-182:326703:326703 [5] NCCL INFO Channel 20/0 : 5[5] -> 6[6] via P2P/CUMEM
+ip-172-31-32-182:326699:326699 [1] NCCL INFO Channel 19/0 : 1[1] -> 2[2] via P2P/CUMEM
+ip-172-31-32-182:326705:326705 [7] NCCL INFO Channel 21/0 : 7[7] -> 0[0] via P2P/CUMEM
+ip-172-31-32-182:326704:326704 [6] NCCL INFO Channel 16/0 : 6[6] -> 7[7] via P2P/CUMEM
+ip-172-31-32-182:326701:326701 [3] NCCL INFO Channel 19/0 : 3[3] -> 4[4] via P2P/CUMEM
+ip-172-31-32-182:326699:326699 [1] NCCL INFO Channel 20/0 : 1[1] -> 2[2] via P2P/CUMEM
+ip-172-31-32-182:326704:326704 [6] NCCL INFO Channel 17/0 : 6[6] -> 7[7] via P2P/CUMEM
+ip-172-31-32-182:326705:326705 [7] NCCL INFO Channel 22/0 : 7[7] -> 0[0] via P2P/CUMEM
+ip-172-31-32-182:326705:326705 [7] NCCL INFO Channel 23/0 : 7[7] -> 0[0] via P2P/CUMEM
+ip-172-31-32-182:326700:326700 [2] NCCL INFO Channel 17/0 : 2[2] -> 3[3] via P2P/CUMEM
+ip-172-31-32-182:326699:326699 [1] NCCL INFO Channel 21/0 : 1[1] -> 2[2] via P2P/CUMEM
+ip-172-31-32-182:326704:326704 [6] NCCL INFO Channel 18/0 : 6[6] -> 7[7] via P2P/CUMEM
+ip-172-31-32-182:326701:326701 [3] NCCL INFO Channel 20/0 : 3[3] -> 4[4] via P2P/CUMEM
+ip-172-31-32-182:326701:326701 [3] NCCL INFO Channel 21/0 : 3[3] -> 4[4] via P2P/CUMEM
+ip-172-31-32-182:326704:326704 [6] NCCL INFO Channel 19/0 : 6[6] -> 7[7] via P2P/CUMEM
+ip-172-31-32-182:326699:326699 [1] NCCL INFO Channel 22/0 : 1[1] -> 2[2] via P2P/CUMEM
+ip-172-31-32-182:326700:326700 [2] NCCL INFO Channel 18/0 : 2[2] -> 3[3] via P2P/CUMEM
+ip-172-31-32-182:326703:326703 [5] NCCL INFO Channel 21/0 : 5[5] -> 6[6] via P2P/CUMEM
+ip-172-31-32-182:326703:326703 [5] NCCL INFO Channel 22/0 : 5[5] -> 6[6] via P2P/CUMEM
+ip-172-31-32-182:326704:326704 [6] NCCL INFO Channel 20/0 : 6[6] -> 7[7] via P2P/CUMEM
+ip-172-31-32-182:326699:326699 [1] NCCL INFO Channel 23/0 : 1[1] -> 2[2] via P2P/CUMEM
+ip-172-31-32-182:326700:326700 [2] NCCL INFO Channel 19/0 : 2[2] -> 3[3] via P2P/CUMEM
+ip-172-31-32-182:326701:326701 [3] NCCL INFO Channel 22/0 : 3[3] -> 4[4] via P2P/CUMEM
+ip-172-31-32-182:326704:326704 [6] NCCL INFO Channel 21/0 : 6[6] -> 7[7] via P2P/CUMEM
+ip-172-31-32-182:326700:326700 [2] NCCL INFO Channel 20/0 : 2[2] -> 3[3] via P2P/CUMEM
+ip-172-31-32-182:326703:326703 [5] NCCL INFO Channel 23/0 : 5[5] -> 6[6] via P2P/CUMEM
+ip-172-31-32-182:326701:326701 [3] NCCL INFO Channel 23/0 : 3[3] -> 4[4] via P2P/CUMEM
+ip-172-31-32-182:326704:326704 [6] NCCL INFO Channel 22/0 : 6[6] -> 7[7] via P2P/CUMEM
+ip-172-31-32-182:326700:326700 [2] NCCL INFO Channel 21/0 : 2[2] -> 3[3] via P2P/CUMEM
+ip-172-31-32-182:326700:326700 [2] NCCL INFO Channel 22/0 : 2[2] -> 3[3] via P2P/CUMEM
+ip-172-31-32-182:326704:326704 [6] NCCL INFO Channel 23/0 : 6[6] -> 7[7] via P2P/CUMEM
+ip-172-31-32-182:326700:326700 [2] NCCL INFO Channel 23/0 : 2[2] -> 3[3] via P2P/CUMEM
+ip-172-31-32-182:326703:326703 [5] NCCL INFO Connected all rings, use ring PXN 0 GDR 1
+ip-172-31-32-182:326705:326705 [7] NCCL INFO Connected all rings, use ring PXN 0 GDR 1
+ip-172-31-32-182:326700:326700 [2] NCCL INFO Connected all rings, use ring PXN 0 GDR 1
+ip-172-31-32-182:326704:326704 [6] NCCL INFO Connected all rings, use ring PXN 0 GDR 1
+ip-172-31-32-182:326698:326698 [0] NCCL INFO Connected all rings, use ring PXN 0 GDR 1
+ip-172-31-32-182:326701:326701 [3] NCCL INFO Connected all rings, use ring PXN 0 GDR 1
+ip-172-31-32-182:326702:326702 [4] NCCL INFO Connected all rings, use ring PXN 0 GDR 1
+ip-172-31-32-182:326699:326699 [1] NCCL INFO Connected all rings, use ring PXN 0 GDR 1
+ok: {'all_reduce': (0.13122868537902832, 36.0), 'reduce_scatter': (0.8883655071258545, 8.0), 'all_gather': (0.0006165504455566406, 7.0)}; expected all_reduce 36.0, reduce_scatter 8, all_gather 7; NCCL env {'NCCL_DEBUG': 'INFO', 'NCCL_GRAPH_REGISTER': '0', 'NCCL_GRAPH_MIXING_SUPPORT': '0'}

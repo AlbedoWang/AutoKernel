@@ -1,0 +1,1974 @@
+diff --git a/proto/ir_study/ir_c/results/search/training/t0/1_frontend_audit/check_deepseek_bwd.py b/proto/ir_study/ir_c/results/search/training/t0/1_frontend_audit/check_deepseek_bwd.py
+new file mode 100644
+index 0000000..a1a99c8
+--- /dev/null
++++ b/proto/ir_study/ir_c/results/search/training/t0/1_frontend_audit/check_deepseek_bwd.py
+@@ -0,0 +1,84 @@
++"""T0.1 front-end audit, CPU-only read-only PROBE (no GPU: CUDA_VISIBLE_DEVICES="").
++
++The registry has no DeepSeek-V3 training workload (registry.py: deepseek_v3_* are traced one layer alone, forward only).
++This probe asks only whether the existing tracer (workloads/aten.trace, joint_loss) covers the backward of DeepSeek-V3's
++layer 0 at full width: Hugging Face DeepseekV3ForCausalLM with num_hidden_layers=1 (layer 0, dense MLP through
++first_k_dense_replace=1), deepseek_torch.CONFIG's dimensions (rope_interleave False, sdpa), the model's own causal-LM
++loss (its loss_function with shift_labels given, so no label padding is traced), tokens [1, seq].  Not a workload: its
++batch / sequence length are not a T1 decision.  Reports the same summaries as check_trace.py."""
++import argparse
++import json
++import os
++import sys
++import time
++import traceback
++
++os.environ["CUDA_VISIBLE_DEVICES"] = ""
++sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
++
++
++def main():
++    ap = argparse.ArgumentParser()
++    ap.add_argument("--seq", type=int, required=True)
++    ap.add_argument("--small", action="store_true", help="cases.py's small MLA widths instead of the full ones")
++    ap.add_argument("--extract", action="store_true")
++    ap.add_argument("--out", required=True)
++    a = ap.parse_args()
++    import torch
++    from torch import nn
++    from transformers import DeepseekV3Config, DeepseekV3ForCausalLM
++
++    from autokernel.workloads import deepseek_torch
++    from autokernel.workloads.aten import trace
++    from check_trace import library_and_price, summarize
++
++    config = dict(deepseek_torch.CONFIG, max_position_embeddings=a.seq)
++    if a.small:
++        from proto.ir_study.common.cases import _MLA
++        config.update(_MLA)
++    cfg = DeepseekV3Config(**dict(config, num_hidden_layers=1, first_k_dense_replace=1))
++    cfg._attn_implementation = "sdpa"
++    with torch.device("cpu"), torch.no_grad():
++        model = DeepseekV3ForCausalLM(cfg).bfloat16()
++
++    class _Step(nn.Module):
++        def __init__(self, lm):
++            super().__init__()
++            self.lm = lm
++
++        def forward(self, ids, labels):
++            return self.lm(input_ids=ids, labels=labels, shift_labels=labels, use_cache=False).loss
++
++    rec = dict(argv=sys.argv, torch=torch.__version__, config=config)
++    ids = torch.zeros((1, a.seq), dtype=torch.int64)
++    t0 = time.time()
++    try:
++        g = trace(_Step(model), (ids, ids.clone()), mesh=(("u", 8),), name="deepseek_v3_l0_train_probe",
++                  preserve_float_casts=True, numerics_version=2, names={0: ("b", "s"), 1: ("b", "s")},
++                  input_names={0: "tok", 1: "labels"}, output_names={0: "loss"},
++                  int_ranges={0: cfg.vocab_size, 1: cfg.vocab_size}, joint_loss=0)
++    except Exception:                           # noqa: BLE001 -- recorded
++        rec["trace_error"] = traceback.format_exc()
++        rec["trace_seconds"] = time.time() - t0
++        json.dump(rec, open(a.out, "w"), indent=1, default=str)
++        print(rec["trace_error"][-4000:])
++        raise SystemExit(1)
++    rec["trace_seconds"] = time.time() - t0
++    rec["traced"] = summarize(g)
++    rec["traced_library"] = library_and_price(g)
++    if a.extract:
++        from autokernel.mesh.extract import expand
++        t0 = time.time()
++        try:
++            ge = expand(g)
++            rec["extracted"] = dict(ops=len(ge.ops), residents=dict(ge.extraction.residents),
++                                    seconds=time.time() - t0)
++        except Exception:                       # noqa: BLE001
++            rec["extract_error"] = traceback.format_exc()
++    json.dump(rec, open(a.out, "w"), indent=1, default=str)
++    print(json.dumps({k: v for k, v in rec.items() if k != "traced"}, indent=1, default=str)[:5000])
++    print(json.dumps(rec["traced"]["by_phase_kind_fn"]))
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/proto/ir_study/ir_c/results/search/training/t0/1_frontend_audit/check_trace.py b/proto/ir_study/ir_c/results/search/training/t0/1_frontend_audit/check_trace.py
+new file mode 100644
+index 0000000..a036e35
+--- /dev/null
++++ b/proto/ir_study/ir_c/results/search/training/t0/1_frontend_audit/check_trace.py
+@@ -0,0 +1,191 @@
++"""T0.1 front-end audit, CPU-only read-only check (no GPU: CUDA_VISIBLE_DEVICES="").
++
++Traces the registry's existing training workload (workloads/registry.workload, model "llama_train": TorchTitan Llama3,
++forward + AOTAutograd backward + Adam, workloads/titan_train.build) at a given flavor / layer count / sequence length and
++reports, from the traced graph only:
++  - op counts by (phase, kind, fn); every op with more than one output
++  - every attention / attention_bwd op: inputs, outputs, per-output contract axes (Op.out_contract), spec flags
++  - the backward einsums of the first layer (dX / dW structure), the backward elementwise / rowwise fns
++  - Graph.saved (bwd op -> forward tensors it reads): count and bytes of the distinct saved tensors
++  - library classification (runtime/dispatch.library_op) and the replicated whole-op price (price/leaf.op_time on the
++    h100x8 tables) of every op: which ops have no library match / no price
++  - optionally the e-graph extraction (mesh/extract.expand): its op count and g.extraction.residents
++Nothing is modified; the trace is the repository's own code path."""
++import argparse
++import collections
++import json
++import os
++import sys
++import time
++import traceback
++
++os.environ["CUDA_VISIBLE_DEVICES"] = ""
++
++
++def tensor_bytes(g, t):
++    import math
++    return g.tensors[t].esize * math.prod(g.axes[a].size for a in g.tensors[t].axes)
++
++
++def summarize(g):
++    out = {}
++    out["ops"] = len(g.ops)
++    out["by_phase"] = dict(collections.Counter(o.phase for o in g.ops))
++    out["by_phase_kind_fn"] = sorted([list(k) + [v] for k, v in collections.Counter(
++        (o.phase, o.kind, str(o.spec.get("fn"))) for o in g.ops).items()])
++    out["multi_output_ops"] = sorted(collections.Counter((o.phase, o.kind, str(o.spec.get("fn")), len(o.outputs))
++                                                         for o in g.ops if len(o.outputs) > 1).items())
++    att = []
++    for o in g.ops:
++        if o.kind in ("attention", "attention_bwd"):
++            att.append(dict(name=o.name, kind=o.kind, phase=o.phase, inputs=list(o.inputs), outputs=list(o.outputs),
++                            out_axes={t: list(g.tensors[t].axes) for t in o.outputs},
++                            out_contract={t: list(o.out_contract(t)) for t in o.outputs},
++                            contract_axes=list(o.contract_axes),
++                            spec={k: o.spec[k] for k in ("causal", "gqa", "query_axis", "key_axis", "scale")
++                                  if k in o.spec}))
++    out["attention_ops"] = att
++    # first-layer backward einsums: the bwd einsums whose operands include a first-layer parameter or its gradient
++    bwd_einsum = [o for o in g.ops if o.phase == "bwd" and o.kind == "einsum"]
++    out["bwd_einsum_count"] = len(bwd_einsum)
++    out["bwd_einsum_sample"] = [dict(name=o.name, inputs={t: list(g.tensors[t].axes) for t in o.inputs},
++                                     outputs={t: list(g.tensors[t].axes) for t in o.outputs},
++                                     contract=list(o.contract_axes), fn=o.spec.get("fn"))
++                                for o in bwd_einsum[:40]]
++    out["bwd_elementwise_fns"] = dict(collections.Counter(str(o.spec.get("fn")) for o in g.ops
++                                                          if o.phase == "bwd" and o.kind == "elementwise"))
++    out["bwd_rowwise_fns"] = dict(collections.Counter(str(o.spec.get("fn")) for o in g.ops
++                                                      if o.phase == "bwd" and o.kind == "rowwise"))
++    saved = sorted({t for ts in g.saved.values() for t in ts})
++    out["saved"] = dict(bwd_ops_with_saved=sum(1 for ts in g.saved.values() if ts), distinct_tensors=len(saved),
++                        param_tensors=sum(1 for t in saved if t in g.params or g.tensors[t].role == "param"),
++                        act_bytes=sum(tensor_bytes(g, t) for t in saved
++                                      if not (t in g.params or g.tensors[t].role == "param")))
++    out["params"] = len(g.params)
++    out["grad_role_tensors"] = sum(1 for t in g.tensors.values() if t.role == "grad")
++    out["opt_ops"] = sum(1 for o in g.ops if o.phase == "opt")
++    out["inputs"], out["outputs"] = list(g.inputs), list(g.outputs)
++    out["numerics_version"] = g.numerics_version
++    return out
++
++
++def library_and_price(g):
++    """per op: runtime/dispatch.library_op (classify) and price/leaf.op_time replicated on the h100x8 tables"""
++    from autokernel.mesh.ir import Tiling
++    from autokernel.price.leaf import op_time
++    from autokernel.price.machine import load
++    from autokernel.runtime.dispatch import library_op
++    m, tab = load("h100x8")
++    nomatch, noprice, priced = collections.Counter(), collections.Counter(), collections.Counter()
++    samples = {}
++    for o in g.ops:
++        key = f"{o.phase}|{o.kind}|{o.spec.get('fn')}"
++        try:
++            library_op(g, o)
++        except Exception as e:                  # noqa: BLE001 -- recorded, not hidden
++            nomatch[key] += 1
++            samples.setdefault("nomatch:" + key, f"{o.name}: {type(e).__name__}: {e}"[:300])
++            continue
++        try:
++            t = op_time(g, o, Tiling("mesh", o.name, ()), m, tab)
++            priced[key] += 1
++            samples.setdefault("price:" + key, f"{o.name}: {t * 1e6:.1f} us")
++        except Exception as e:                  # noqa: BLE001
++            noprice[key] += 1
++            samples.setdefault("noprice:" + key, f"{o.name}: {type(e).__name__}: {e}"[:300])
++    return dict(nomatch=dict(nomatch), noprice=dict(noprice), priced=dict(priced), samples=samples)
++
++
++def compat_model_config():
++    """PROBE ONLY (not a repository change): titan_train.model_config with its one TorchTitan-API line adapted to the
++    TorchTitan checkout on the box (9b8c73318), where Decoder.Config has `local_compile: LocalCompileConfig` instead of
++    `local_compile_regions` (titan_train.py:61 raises AttributeError there).  GraphTrainer's own
++    configs.to_graph_trainer_config does `graph_model.local_compile = LocalCompileConfig()` (no regions); every other
++    line is titan_train.model_config's."""
++    from autokernel.workloads import titan_train
++
++    def model_config(flavor, seq, layers=None, *, parallelism=None, attn_backend="varlen", traced=True):
++        from torchtitan.config.parallelism import ParallelismConfig
++        from torchtitan.distributed.local_compile import LocalCompileConfig
++        from torchtitan.experiments.graph_trainer.common_utils import disable_inplace_wgrad_accum
++        from torchtitan.models.common.rope import CosSinRoPE
++        from torchtitan.models.llama3.flavors import build_model_config
++        cfg = build_model_config(flavor, parallelism=parallelism or ParallelismConfig(), seq_len=seq,
++                                 attn_backend=attn_backend)
++        if layers is not None:
++            cfg.layers = cfg.layers[:layers]
++        if traced:
++            cfg.local_compile = LocalCompileConfig()          # was: cfg.local_compile_regions = []
++            disable_inplace_wgrad_accum(cfg)
++        for layer in cfg.layers:
++            r = layer.attention.rope
++            layer.attention.rope = CosSinRoPE.Config(dim=r.dim, max_context_length=r.max_context_length, theta=r.theta)
++        return cfg
++    titan_train.model_config = model_config
++
++    # second drift: Decoder._get_attention_metadata(positions, *, padding_mask, max_num_documents) reads
++    # max_context_length from self.config (set from seq_len above); titan_train._Step.forward passes it as a keyword
++    import torch
++    import torch.nn.functional as F
++
++    def step_forward(self, tokens, labels):
++        positions = torch.arange(tokens.shape[0])
++        meta = self.model._get_attention_metadata(positions, max_num_documents=1)   # was: + max_context_length=T
++        return F.cross_entropy(self.model(tokens, positions, meta).float(), labels)
++    titan_train._Step.forward = step_forward
++
++
++def main():
++    ap = argparse.ArgumentParser()
++    ap.add_argument("--flavor", required=True)
++    ap.add_argument("--layers", type=int, required=True)
++    ap.add_argument("--seq", type=int, required=True)
++    ap.add_argument("--extract", action="store_true", help="also run the e-graph extraction (mesh/extract.expand)")
++    ap.add_argument("--compat", action="store_true", help="probe only: compat_model_config (see its docstring)")
++    ap.add_argument("--out", required=True)
++    a = ap.parse_args()
++    import torch
++    from autokernel.workloads.registry import workload
++    if a.compat:
++        compat_model_config()
++    rec = dict(argv=sys.argv, torch=torch.__version__, python=sys.version.split()[0], executable=sys.executable)
++    try:
++        import torchtitan
++        rec["torchtitan_path"] = list(torchtitan.__path__)
++    except ImportError as e:
++        rec["torchtitan_path"] = repr(e)
++    d = dict(kind="torch", model="llama_train", flavor=a.flavor, L=a.layers, seq=a.seq, mesh=[8])
++    rec["workload"] = d
++    t0 = time.time()
++    try:
++        g, kw = workload(d)
++    except Exception as e:                      # noqa: BLE001
++        rec["trace_error"] = traceback.format_exc()
++        json.dump(rec, open(a.out, "w"), indent=1)
++        print(rec["trace_error"])
++        raise SystemExit(1) from e
++    rec["trace_seconds"] = time.time() - t0
++    rec["output_layouts"] = {t: str(lay) for t, lay in kw["output_layouts"].items()}
++    rec["traced"] = summarize(g)
++    t0 = time.time()
++    rec["traced_library"] = library_and_price(g)
++    rec["traced_library_seconds"] = time.time() - t0
++    if a.extract:
++        from autokernel.mesh.extract import expand
++        t0 = time.time()
++        try:
++            ge = expand(g)
++            rec["extract_seconds"] = time.time() - t0
++            rec["extracted"] = dict(ops=len(ge.ops), by_phase=dict(collections.Counter(o.phase for o in ge.ops)),
++                                    residents=dict(ge.extraction.residents),
++                                    classes=len(ge.extraction.sources),
++                                    counts=list(getattr(ge, "_extraction_counts", ())))
++        except Exception:                       # noqa: BLE001
++            rec["extract_error"] = traceback.format_exc()
++    json.dump(rec, open(a.out, "w"), indent=1, default=str)
++    print(json.dumps({k: v for k, v in rec.items() if k not in ("traced",)}, indent=1, default=str)[:6000])
++    print(json.dumps(rec["traced"]["by_phase_kind_fn"]))
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/proto/ir_study/ir_c/results/search/training/t0/2_fa3_bwd/box_t02.sh b/proto/ir_study/ir_c/results/search/training/t0/2_fa3_bwd/box_t02.sh
+new file mode 100755
+index 0000000..884ab59
+--- /dev/null
++++ b/proto/ir_study/ir_c/results/search/training/t0/2_fa3_bwd/box_t02.sh
+@@ -0,0 +1,41 @@
++#!/bin/bash
++# T0.2, one batch on the 8xH100 box from ~/ak_t0 (run_t0.sh, under nohup flock ~/.gpu.lock), NVLS on:
++#   0 the NVLS gate (training/t0/nvls_gate.sh); unhealthy -> stop
++#   1-2 build_fa3_bwd.sh: back up ak_env's / titan_env's flash_attn_3, build FA3 c3d14b2 with BACKWARD, install into
++#       both; a build failure (exit != 0) -> stop after recording it
++#   3 check_fa3_bwd.py (torchrun 8 ranks, ak_env)
++#   4 the fa3_qv regression: calib_micro.py leaf --check on h100_calib/mla_leaf/calls/check_calls.json, summarized by
++#     mla_leaf/box/summary.py, then compared row by row with the summary before this build
++#     (p4_native_audit/fa3/box/out/install/check_after_summary.log)
++#   5 summarize.py -> check_summary.log, fa3_bwd_support.json
++# Two batches: MODE build (0, 1-2) and MODE check (0, 3-5; the check batch also copies the build batch's build.log,
++# ~/t0_out/t02_build/build.log, for the summary).
++# usage (box): bash box_t02.sh OUT_DIR build|check
++set -u
++O=$1; MODE=$2; mkdir -p $O
++T=proto/ir_study/ir_c/results/search/training/t0
++S=$T/2_fa3_bwd
++RL=proto/ir_study/ir_c/results/search/h100_calib/mla_leaf
++date -u +LOCK_ACQUIRED_%FT%TZ >> $O/lock.txt
++finish() { date -u +BATCH_END_%FT%TZ >> $O/lock.txt; date -u +%FT%TZ > $O/DONE; exit $1; }
++unset LD_LIBRARY_PATH
++export PATH=$HOME/ak_env/bin:$PATH PYTHONHASHSEED=0 AK_MACHINE=h100x8 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=$PWD
++bash $T/nvls_gate.sh $O || { echo "NVLS unhealthy: stopped" >> $O/lock.txt; finish 1; }
++if [ $MODE = build ]; then
++  bash $S/build_fa3_bwd.sh $O; rc=$?
++  echo "build exit: $rc" >> $O/build.log
++  [ $rc != 0 ] && echo "build failed: stopped" >> $O/lock.txt
++  finish $rc
++fi
++cp $HOME/t0_out/t02_build/build.log $O/build.log
++proto/ir_study/h100_anchor/run.sh $O/check_fa3_bwd.log timeout 3600 torchrun --nproc_per_node=8 $S/check_fa3_bwd.py \
++  $O/check_fa3_bwd.json > /dev/null
++echo "exit: $?" >> $O/check_fa3_bwd.log
++proto/ir_study/h100_anchor/run.sh $O/fa3_qv_check.log timeout 1800 torchrun --nproc_per_node=8 \
++  -m proto.ir_study.h100_anchor.calib_micro leaf $O/fa3_qv_check.json $RL/calls/check_calls.json --check > /dev/null
++echo "exit: $?" >> $O/fa3_qv_check.log
++mkdir -p $O/fa3_qv_sum/check && cp $O/fa3_qv_check.json $O/fa3_qv_sum/check/check.json
++python3 -I $RL/box/summary.py $O/fa3_qv_sum check > $O/fa3_qv_check_summary.log 2>&1
++echo "summary exit: $?" >> $O/fa3_qv_check_summary.log
++python3 $S/summarize.py $O > $O/summarize.log 2>&1; echo "exit: $?" >> $O/summarize.log
++finish 0
+diff --git a/proto/ir_study/ir_c/results/search/training/t0/2_fa3_bwd/build_fa3_bwd.sh b/proto/ir_study/ir_c/results/search/training/t0/2_fa3_bwd/build_fa3_bwd.sh
+new file mode 100755
+index 0000000..ebe6237
+--- /dev/null
++++ b/proto/ir_study/ir_c/results/search/training/t0/2_fa3_bwd/build_fa3_bwd.sh
+@@ -0,0 +1,88 @@
++#!/bin/bash
++# T0.2 step 1-2 (box, under flock ~/.gpu.lock; CPU-heavy build kept off anyone's timing): FlashAttention-3 with
++# backward, same commit c3d14b2, in its own build copy ~/flash-attention-bwd (cp -a of ~/flash-attention, the
++# box_setup clone at c3d14b2; ~/flash-attention and ~/flash-attention-titan untouched).
++#   flags: TorchTitan's set (native_baselines/install_fa3_titan.sh) less ONLY BACKWARD -- disabled: FP16 FP8 SM80
++#          HDIM96 HDIM256 LOCAL PAGEDKV SPLIT APPENDKV CLUSTER; built: BACKWARD, HDIM64, HDIM128, HDIM192, HDIMDIFF64,
++#          HDIMDIFF192, VARLEN (softcap as before)
++#   1  back up ak_env's and titan_env's flash_attn_3 (files + a wheel of them) to ~/fa3_rollback/<env>_before_fa3_bwd/
++#      with rollback.txt (one command each)
++#   2  pip wheel --no-build-isolation --no-deps of hopper/ with ak_env's python (torch 2.15.0+cu132, the same in
++#      titan_env) -> ~/fa3_wheels/bwd/; on failure the full log is kept and ONE split build follows (BACKWARD +
++#      HDIM128 on, HDIM192 / HDIMDIFF192 off) -> ~/fa3_wheels/bwd_split/, NOT installed (it would drop the forward
++#      (192, 128) kernels the leaf table prices), and the step stops (exit 2)
++#   3  the full build's wheel installed into ak_env and titan_env (uv pip install --no-deps --reinstall); the
++#      installed _C.abi3.so sha256 checked against the wheel's in both
++# Log: OUT/build.log (FA3_COMMIT, FA3_FLAGS, FA3_BUILD_SECONDS, wheel / .so sha256, install), OUT/fa3_build_full.log
++# (the pip build output), OUT/fa3_build_split.log if the split build ran.  usage (box): bash build_fa3_bwd.sh OUT_DIR
++set -u
++O=$1; mkdir -p $O
++unset LD_LIBRARY_PATH
++UV=$HOME/.local/bin/uv
++SRC=$HOME/flash-attention-bwd
++PY=$HOME/ak_env/bin/python
++export CUDA_HOME=${CUDA_HOME:-/usr/local/cuda} PATH=$HOME/ak_env/bin:$HOME/.local/bin:$PATH MAX_JOBS=${MAX_JOBS:-96}
++so_of() { $1 -c 'import hashlib, os, flash_attn_interface as f; so = os.path.join(os.path.dirname(f.__file__), "flash_attn_3", "_C.abi3.so"); print(hashlib.sha256(open(so, "rb").read()).hexdigest(), so)'; }
++backup() {  # backup ENV: files + wheel into ~/fa3_rollback/ENV_before_fa3_bwd
++  local e=$1 sp=$HOME/$1/lib/python3.12/site-packages rb=$HOME/fa3_rollback/$1_before_fa3_bwd
++  rm -rf $rb && mkdir -p $rb
++  cp -a $sp/flash_attn_3 $sp/flash_attn_3-3.0.1.dist-info $sp/flash_attn_config.py $sp/flash_attn_interface.py $rb/
++  $PY - $sp $rb <<'PY'
++import os, sys, zipfile
++sp, rb = sys.argv[1:3]
++whl = os.path.join(rb, "flash_attn_3-3.0.1-cp310-abi3-linux_x86_64.whl")
++with zipfile.ZipFile(whl, "w", zipfile.ZIP_DEFLATED) as z:
++    for top in ("flash_attn_3", "flash_attn_3-3.0.1.dist-info", "flash_attn_config.py", "flash_attn_interface.py"):
++        p = os.path.join(sp, top)
++        files = [p] if os.path.isfile(p) else [os.path.join(d, f) for d, _, fs in os.walk(p) for f in fs if "__pycache__" not in d]
++        for f in sorted(files):
++            z.write(f, os.path.relpath(f, sp))
++PY
++  echo "$UV pip install --python $HOME/$e/bin/python --no-deps --reinstall $rb/flash_attn_3-3.0.1-cp310-abi3-linux_x86_64.whl" > $rb/rollback.txt
++  echo "backup $e: $(sha256sum $rb/flash_attn_3/_C.abi3.so | cut -d' ' -f1) _C.abi3.so; wheel $(sha256sum $rb/*.whl | cut -d' ' -f1); rollback: $(cat $rb/rollback.txt)"
++}
++build() {  # build TAG WHEEL_DIR EXTRA_DISABLES...
++  local tag=$1 wd=$2; shift 2
++  cd $SRC/hopper && rm -rf build *.egg-info
++  for f in FP16 FP8 SM80 HDIM96 HDIM256 LOCAL PAGEDKV SPLIT APPENDKV CLUSTER "$@"; do export FLASH_ATTENTION_DISABLE_$f=TRUE; done
++  echo "FA3_BUILD[$tag]_FLAGS $(env | grep FLASH_ATTENTION_DISABLE | sort | tr '\n' ' ')"
++  rm -rf $wd && mkdir -p $wd
++  t0=$(date +%s); echo "FA3_BUILD[$tag]_START $(date -u +%FT%TZ)"
++  $PY -m pip wheel --no-build-isolation --no-deps -v -w $wd . > $O/fa3_build_$tag.log 2>&1; rc=$?
++  echo "FA3_BUILD[$tag]_EXIT $rc"; echo "FA3_BUILD[$tag]_SECONDS $(( $(date +%s) - t0 ))"
++  for f in FP16 FP8 SM80 HDIM96 HDIM256 LOCAL PAGEDKV SPLIT APPENDKV CLUSTER "$@"; do unset FLASH_ATTENTION_DISABLE_$f; done
++  cd $HOME
++  return $rc
++}
++{
++  echo "date: $(date -u +%FT%TZ)"; echo "host: $(hostname)"; nvcc --version 2>/dev/null | tail -2
++  echo "== 1 backups"; backup ak_env; backup titan_env
++  echo "ak_env before: $(so_of $HOME/ak_env/bin/python)"; echo "titan_env before: $(so_of $HOME/titan_env/bin/python)"
++  echo "== 2 build"
++  [ -d $SRC ] || cp -a $HOME/flash-attention $SRC
++  echo "FA3_COMMIT $(git -C $SRC log -1 --format='%H %cd')"; echo "FA3_SRC_STATUS $(git -C $SRC status --short | tr '\n' ' ')"
++  echo "FA3_SRC $SRC (cp -a of ~/flash-attention); submodule $(git -C $SRC submodule status | tr '\n' ' ')"
++  if build full $HOME/fa3_wheels/bwd; then
++    W=$(ls $HOME/fa3_wheels/bwd/flash_attn_3-*.whl)
++    echo "FA3_WHEEL $W $(sha256sum $W | cut -d' ' -f1)"
++    $PY - $W <<'PY'
++import hashlib, sys, zipfile
++z = zipfile.ZipFile(sys.argv[1])
++so = z.read("flash_attn_3/_C.abi3.so")
++print("FA3_SO_IN_WHEEL", hashlib.sha256(so).hexdigest(), len(so), "bytes")
++print("FA3_WHEEL_CONFIG", [l for l in z.read("flash_attn_config.py").decode().splitlines() if "CONFIG" in l][0])
++PY
++    echo "== 3 install"
++    for e in ak_env titan_env; do
++      (cd $HOME && $UV pip install --python $HOME/$e/bin/python --no-deps --reinstall $W); echo "uv exit $?"
++      echo "$e after: $(so_of $HOME/$e/bin/python)"
++      (cd $HOME && $HOME/$e/bin/python -c 'import flash_attn_config as c; print("BACKWARD disabled:", c.CONFIG["build_flags"]["FLASHATTENTION_DISABLE_BACKWARD"], "HDIM192 disabled:", c.CONFIG["build_flags"]["FLASHATTENTION_DISABLE_HDIM192"], "HDIMDIFF192 disabled:", c.CONFIG["build_flags"]["FLASH_ATTENTION_DISABLE_HDIMDIFF192"])')
++    done
++    echo "BUILD_RESULT full_ok_installed"
++  else
++    echo "full build FAILED; last 60 lines of its log:"; tail -60 $O/fa3_build_full.log
++    if build split $HOME/fa3_wheels/bwd_split HDIM192 HDIMDIFF192; then echo "BUILD_RESULT full_failed_split_ok_not_installed"
++    else echo "BUILD_RESULT full_failed_split_failed"; fi
++    exit 2
++  fi
++} > $O/build.log 2>&1
+diff --git a/proto/ir_study/ir_c/results/search/training/t0/2_fa3_bwd/check_fa3_bwd.py b/proto/ir_study/ir_c/results/search/training/t0/2_fa3_bwd/check_fa3_bwd.py
+new file mode 100644
+index 0000000..39d311e
+--- /dev/null
++++ b/proto/ir_study/ir_c/results/search/training/t0/2_fa3_bwd/check_fa3_bwd.py
+@@ -0,0 +1,221 @@
++"""T0.2 numeric gate of FlashAttention-3's backward (flash_attn_interface.flash_attn_func, autograd) against a reference
++by FlashAttention-3's own test rule (hopper/test_flash_attn.py:256-257, :286 and :344-349 at c3d14b2):
++  max|lib - ref| <= 2 max|pt - ref| + atol,  atol = 2 max|(bf16(ref) + 0.3 - 0.3) - bf16(ref)|
++for the forward output and dQ, dK, dV (the test keeps its reference in bf16, hence atol from the bf16-rounded
++reference); the log-sum-exp by FlashInfer's MLA test rule |lse - ref| <= 1e-3 + 1e-3 |ref| (as the fa3_qv check,
++h100_anchor/calib_micro.check_call).  Inputs: B = 1, causal, bf16, q (1, S, Hq, D), k (1, S, Hkv, D), v (1, S, Hkv,
++Dv), dO, all torch.randn seeded per point; the same bf16 values feed every path.
++  lib   FA3: out, lse = flash_attn_func(q, k, v, causal=True, return_attn_probs=True); dQ, dK, dV by autograd with dO
++  ref   S <= 4096: the math path (scores, causal mask, softmax, P V) in fp64 with autograd; S = 8192: the same in fp32;
++        both computed one K/V head at a time (its group of query heads; heads are independent, so this is the same
++        math, chunked for memory).  S = 16384: fp32 torch SDPA autograd on the EFFICIENT_ATTENTION backend (a non-math
++        backend, K / V repeated to the query heads) and its log-sum-exp from the same backend's aten op
++  pt    FA3's "pt": the math path in bf16 without upcast (attention_ref(upcast=False, reorder_ops=True): q scaled
++        first), autograd, one K/V head at a time
++A point whose FA3 call raises is recorded with the error; for the (192, 128) probe points that fail on FA3, the same
++shapes run torch SDPA's cuDNN and flash backends (forward + backward, median of 5 timed runs, or their error).
++Every point: FA3 forward + backward time (median of 5 after 2 warm runs, CUDA events).
++Points round-robin over the ranks (torchrun --nproc_per_node=8), largest first; rank 0 writes OUT.json (rows) and
++prints the summary.  usage: torchrun --nproc_per_node=8 check_fa3_bwd.py OUT.json"""
++import json
++import math
++import os
++import statistics
++import sys
++import time
++
++import torch
++import torch.distributed as dist
++import torch.nn.functional as F
++
++REQUIRED = [dict(kind="required (Llama-3-70B width)", d=128, dv=128, hq=hq, hkv=hkv, s=s)
++            for hq, hkv in ((8, 1), (16, 2), (64, 8)) for s in (1024, 4096, 8192, 16384)]
++PROBE = [dict(kind="probe (DeepSeek-V3 MLA width)", d=192, dv=128, hq=h, hkv=h, s=s)
++         for h in (16, 32) for s in (1024, 4096)]
++
++
++def ref_path(s):
++    return "math fp64, per K/V head" if s <= 4096 else "math fp32, per K/V head" if s <= 8192 else \
++        "SDPA EFFICIENT_ATTENTION fp32 (autograd)"
++
++
++def math_attention(q, k, v, scale, upcast_dtype=None):
++    """q (1, S, G, D), k (1, S, 1, D), v (1, S, 1, Dv) of one K/V head; causal; in q's dtype (or upcast_dtype);
++    -> (out (1, S, G, Dv), lse (1, G, S))"""
++    if upcast_dtype is not None:
++        q, k, v = (x.to(upcast_dtype) for x in (q, k, v))
++    qs = q * scale                                                            # reorder_ops: q scaled first
++    scores = torch.einsum("bthd,bshd->bhts", qs, k.expand(-1, -1, q.shape[2], -1))
++    s = scores.shape[-1]
++    mask = torch.ones(s, s, dtype=torch.bool, device=q.device).triu(1)
++    scores = scores.masked_fill(mask, float("-inf"))
++    lse = torch.logsumexp(scores.float() if scores.dtype == torch.bfloat16 else scores, dim=-1)
++    p = torch.softmax(scores, dim=-1).to(v.dtype)
++    out = torch.einsum("bhts,bshd->bthd", p, v.expand(-1, -1, q.shape[2], -1))
++    return out, lse
++
++
++def grouped(q, k, v, g, scale, dtype):
++    """math path one K/V head at a time with autograd: (out, lse, dq, dk, dv) in `dtype` (None: q's dtype, bf16)"""
++    hq, hkv = q.shape[2], k.shape[2]
++    grp = hq // hkv
++    outs, lses, dqs, dks, dvs = [], [], [], [], []
++    for h in range(hkv):
++        qh = q[:, :, h * grp:(h + 1) * grp].detach().clone().to(dtype or q.dtype).requires_grad_()
++        kh = k[:, :, h:h + 1].detach().clone().to(dtype or k.dtype).requires_grad_()
++        vh = v[:, :, h:h + 1].detach().clone().to(dtype or v.dtype).requires_grad_()
++        out, lse = math_attention(qh, kh, vh, scale)
++        dq, dk, dv = torch.autograd.grad(out, (qh, kh, vh), g[:, :, h * grp:(h + 1) * grp].to(out.dtype))
++        outs.append(out.detach())
++        lses.append(lse.detach())
++        dqs.append(dq)
++        dks.append(dk)
++        dvs.append(dv)
++        del out, lse
++    return torch.cat(outs, 2), torch.cat(lses, 1), torch.cat(dqs, 2), torch.cat(dks, 2), torch.cat(dvs, 2)
++
++
++def sdpa_reference(q, k, v, g, scale):
++    """fp32 SDPA on the EFFICIENT_ATTENTION backend with autograd; K / V repeated to the query heads"""
++    from torch.nn.attention import SDPBackend, sdpa_kernel
++    hq, hkv = q.shape[2], k.shape[2]
++    q32, k32, v32 = (x.detach().float().requires_grad_() for x in (q, k, v))
++    qh = q32.transpose(1, 2)
++    kh = k32.repeat_interleave(hq // hkv, dim=2).transpose(1, 2)
++    vh = v32.repeat_interleave(hq // hkv, dim=2).transpose(1, 2)
++    with sdpa_kernel([SDPBackend.EFFICIENT_ATTENTION]):
++        out = F.scaled_dot_product_attention(qh, kh, vh, is_causal=True, scale=scale)
++    dq, dk, dv = torch.autograd.grad(out, (q32, k32, v32), g.float().transpose(1, 2))
++    with torch.no_grad():
++        res = torch.ops.aten._scaled_dot_product_efficient_attention(qh.detach(), kh.detach(), vh.detach(), None,
++                                                                    True, 0.0, True, scale=scale)
++    lse = res[1][..., :q.shape[1]]
++    return out.transpose(1, 2).detach(), lse.detach(), dq, dk, dv
++
++
++def judge(lib, ref, pt):
++    r16 = ref.to(torch.bfloat16)
++    atol = 2 * float(((r16 + 0.3) - 0.3 - r16).abs().max())
++    d_lib, d_pt = float((lib.double() - ref.double()).abs().max()), float((pt.double() - ref.double()).abs().max())
++    return dict(max_abs=d_lib, pt_max_abs=d_pt, atol=atol, bound=2 * d_pt + atol, ok=d_lib <= 2 * d_pt + atol,
++                ratio=d_lib / max(d_pt, 1e-30))
++
++
++def timed(fn, reps=5, warm=2):
++    for _ in range(warm):
++        fn()
++    torch.cuda.synchronize()
++    ts = []
++    for _ in range(reps):
++        a, b = torch.cuda.Event(enable_timing=True), torch.cuda.Event(enable_timing=True)
++        a.record()
++        fn()
++        b.record()
++        b.synchronize()
++        ts.append(a.elapsed_time(b))
++    return statistics.median(ts)
++
++
++def alternatives(q, k, v, g, scale):
++    """torch SDPA cuDNN / flash backends on the same shapes: forward + backward, or the error"""
++    from torch.nn.attention import SDPBackend, sdpa_kernel
++    out = {}
++    hq, hkv = q.shape[2], k.shape[2]
++    for name, be in (("cudnn", SDPBackend.CUDNN_ATTENTION), ("flash", SDPBackend.FLASH_ATTENTION)):
++        try:
++            qh = q.detach().transpose(1, 2).requires_grad_()
++            kh = k.detach().repeat_interleave(hq // hkv, 2).transpose(1, 2).requires_grad_()
++            vh = v.detach().repeat_interleave(hq // hkv, 2).transpose(1, 2).requires_grad_()
++            gh = g.transpose(1, 2)
++
++            def run():
++                with sdpa_kernel([be]):
++                    o = F.scaled_dot_product_attention(qh, kh, vh, is_causal=True, scale=scale)
++                torch.autograd.grad(o, (qh, kh, vh), gh)
++            out[name] = dict(runs=True, fwd_bwd_ms=timed(run))
++        except Exception as e:  # noqa: BLE001  (the error is the result)
++            out[name] = dict(runs=False, error=f"{type(e).__name__}: {str(e)[:300]}")
++    return out
++
++
++def point(p, seed):
++    from flash_attn_interface import flash_attn_func
++    torch.manual_seed(seed)
++    s, hq, hkv, d, dv = p["s"], p["hq"], p["hkv"], p["d"], p["dv"]
++    q = torch.randn(1, s, hq, d, device="cuda", dtype=torch.bfloat16)
++    k = torch.randn(1, s, hkv, d, device="cuda", dtype=torch.bfloat16)
++    v = torch.randn(1, s, hkv, dv, device="cuda", dtype=torch.bfloat16)
++    g = torch.randn(1, s, hq, dv, device="cuda", dtype=torch.bfloat16)
++    scale = 1.0 / math.sqrt(d)
++    row = dict(p, reference=ref_path(s), pt="math bf16 (no upcast), per K/V head", seed=seed)
++    t0 = time.time()
++    try:
++        ql, kl, vl = (x.detach().clone().requires_grad_() for x in (q, k, v))
++        out, lse = flash_attn_func(ql, kl, vl, causal=True, return_attn_probs=True)
++        dq, dk, dvv = torch.autograd.grad(out, (ql, kl, vl), g)
++        row["fa3_fwd_bwd_ms"] = timed(lambda: torch.autograd.grad(
++            flash_attn_func(ql, kl, vl, causal=True), (ql, kl, vl), g))
++    except Exception as e:  # noqa: BLE001
++        row.update(fa3_error=f"{type(e).__name__}: {str(e)[:400]}", ok=False)
++        if p["d"] != p["dv"]:
++            row["alternatives"] = alternatives(q, k, v, g, scale)
++        return row
++    if s <= 8192:
++        ref = grouped(q, k, v, g, scale, torch.float64 if s <= 4096 else torch.float32)
++    else:
++        ref = sdpa_reference(q, k, v, g, scale)
++    pt = grouped(q, k, v, g, scale, None)
++    names = ("out", "lse", "dq", "dk", "dv")
++    lib = (out, lse, dq, dk, dvv)
++    res = {}
++    for n, a, r, b in zip(names, lib, ref, pt):
++        if n == "lse":
++            dlt = (a.double() - r.double()).abs()
++            res[n] = dict(max_abs=float(dlt.max()), ok=bool((dlt <= 1e-3 + 1e-3 * r.double().abs()).all()))
++        else:
++            res[n] = judge(a, r, b)
++    row.update(checks=res, ok=all(x["ok"] for x in res.values()), seconds=time.time() - t0)
++    return row
++
++
++def main(out_path):
++    rank, world = int(os.environ["RANK"]), int(os.environ["WORLD_SIZE"])
++    torch.cuda.set_device(int(os.environ.get("LOCAL_RANK", rank)))
++    dist.init_process_group("nccl", device_id=torch.device("cuda", torch.cuda.current_device()))
++    pts = sorted(REQUIRED + PROBE, key=lambda p: -p["s"] * p["s"] * p["hq"] * (p["d"] + p["dv"]))
++    mine = []
++    for j, p in enumerate(pts):
++        if j % world == rank:
++            try:
++                mine.append(point(p, seed=j))
++            except Exception as e:  # noqa: BLE001  (an OOM or other failure is recorded, not hidden)
++                mine.append(dict(p, ok=False, error=f"{type(e).__name__}: {str(e)[:400]}"))
++            torch.cuda.empty_cache()
++    rows = [None] * world
++    dist.all_gather_object(rows, mine)
++    if rank == 0:
++        rows = sorted((r for rs in rows for r in rs), key=lambda r: (r["d"], r["hq"], r["s"]))
++        import flash_attn_interface, flash_attn_config, hashlib
++        so = os.path.join(os.path.dirname(flash_attn_interface.__file__), "flash_attn_3", "_C.abi3.so")
++        meta = dict(torch=torch.__version__, cuda=torch.version.cuda, cudnn=torch.backends.cudnn.version(),
++                    fa3_so_sha256=hashlib.sha256(open(so, "rb").read()).hexdigest(),
++                    fa3_build_flags=flash_attn_config.CONFIG["build_flags"], device=torch.cuda.get_device_name())
++        json.dump(dict(meta=meta, rows=rows), open(out_path, "w"), indent=1)
++        print(json.dumps(meta))
++        for r in rows:
++            if "checks" in r:
++                c = r["checks"]
++                parts = [f"{n} {c[n]['max_abs']:.3e}" + (f" <= {c[n]['bound']:.3e}" if "bound" in c[n] else "")
++                         + f" {c[n]['ok']}" for n in ("out", "lse", "dq", "dk", "dv")]
++                print(f"{r['kind']} d {r['d']}/{r['dv']} Hq {r['hq']} Hkv {r['hkv']} S {r['s']}: ok {r['ok']} | "
++                      + " | ".join(parts) + f" | FA3 fwd+bwd {r['fa3_fwd_bwd_ms']:.3f} ms | ref {r['reference']}",
++                      flush=True)
++            else:
++                print(f"{r['kind']} d {r['d']}/{r['dv']} Hq {r['hq']} Hkv {r['hkv']} S {r['s']}: FAILED "
++                      f"{r.get('fa3_error') or r.get('error')} alternatives {r.get('alternatives')}", flush=True)
++    dist.barrier()
++    dist.destroy_process_group()
++
++
++if __name__ == "__main__":
++    main(sys.argv[1])
+diff --git a/proto/ir_study/ir_c/results/search/training/t0/2_fa3_bwd/summarize.py b/proto/ir_study/ir_c/results/search/training/t0/2_fa3_bwd/summarize.py
+new file mode 100644
+index 0000000..2a4961f
+--- /dev/null
++++ b/proto/ir_study/ir_c/results/search/training/t0/2_fa3_bwd/summarize.py
+@@ -0,0 +1,77 @@
++"""T0.2 summary of one batch directory (box_t02.sh): build.log (commit, flags, seconds, .so sha256, install), the
++numeric gate check_fa3_bwd.json (per point: lib vs ref by FA3's rule for out / dQ / dK / dV, lse by |d| <= 1e-3 +
++1e-3 |ref|), and the fa3_qv regression (fa3_qv_check_summary.log against the summary before this build,
++p4_native_audit/fa3/box/out/install/check_after_summary.log: same 20 verdicts and identical numbers).
++Writes OUT/check_summary.log (stdout too) and OUT/fa3_bwd_support.json.  usage: python3 summarize.py OUT_DIR"""
++import json
++import os
++import re
++import sys
++
++HERE = os.path.dirname(os.path.abspath(__file__))
++BEFORE = os.path.join(HERE, "..", "..", "..", "fullayer", "p4_native_audit", "fa3", "box", "out", "install",
++                      "check_after_summary.log")
++
++
++def build_info(path):
++    txt = open(path).read() if os.path.exists(path) else ""
++    get = lambda k: (re.search(rf"^{re.escape(k)} (.*)$", txt, re.M) or [None, None])[1]  # noqa: E731
++    return dict(commit=get("FA3_COMMIT"), flags=get("FA3_BUILD[full]_FLAGS"), seconds=get("FA3_BUILD[full]_SECONDS"),
++                exit=get("FA3_BUILD[full]_EXIT"), so_in_wheel=get("FA3_SO_IN_WHEEL"), wheel=get("FA3_WHEEL"),
++                result=get("BUILD_RESULT"),
++                installed=re.findall(r"^(ak_env|titan_env) after: (\S+)", txt, re.M),
++                backups=re.findall(r"^backup (\S+): (.*)$", txt, re.M))
++
++
++def table_rows(path):
++    return [ln for ln in open(path).read().splitlines() if ln.startswith("| ") and not ln.startswith("| s ")] \
++        if os.path.exists(path) else []
++
++
++def main(d):
++    out = []
++    say = out.append
++    b = build_info(os.path.join(d, "build.log"))
++    say(f"build: {json.dumps(b)}")
++    gate = json.load(open(os.path.join(d, "check_fa3_bwd.json")))
++    rows = gate["rows"]
++    say(f"gate meta: {json.dumps(gate['meta'])}")
++    say("\n| kind | D_qk/D_v | Hq/Hkv | S | reference | out | lse | dQ | dK | dV | pass | FA3 fwd+bwd ms |")
++    say("|---|---|---|---|---|---|---|---|---|---|---|---|")
++    for r in rows:
++        if "checks" not in r:
++            say(f"| {r['kind']} | {r['d']}/{r['dv']} | {r['hq']}/{r['hkv']} | {r['s']} | - | FAILED: "
++                f"{r.get('fa3_error') or r.get('error')} | alternatives {r.get('alternatives')} |")
++            continue
++        c = r["checks"]
++        cell = lambda n: (f"{c[n]['max_abs']:.2e} <= {c[n]['bound']:.2e}" if "bound" in c[n]  # noqa: E731
++                          else f"{c[n]['max_abs']:.2e}") + ("" if c[n]["ok"] else " FAIL")
++        say(f"| {r['kind']} | {r['d']}/{r['dv']} | {r['hq']}/{r['hkv']} | {r['s']} | {r['reference']} | "
++            + " | ".join(cell(n) for n in ("out", "lse", "dq", "dk", "dv"))
++            + f" | {r['ok']} | {r['fa3_fwd_bwd_ms']:.3f} |")
++    req = [r for r in rows if r["kind"].startswith("required")]
++    probe = [r for r in rows if r["kind"].startswith("probe")]
++    probe_yes = bool(probe) and all(r.get("ok") for r in probe)
++    alt = {f"{r['hq']}/{r['hkv']}/{r['s']}": r["alternatives"] for r in probe if "alternatives" in r}
++    now, before = table_rows(os.path.join(d, "fa3_qv_check_summary.log")), table_rows(BEFORE)
++    qv_ok = sum(ln.rstrip(" |").endswith("True") for ln in now)
++    say(f"\nfa3_qv regression: {qv_ok} / {len(now)} verdicts ok; identical to the summary before this build "
++        f"({os.path.relpath(BEFORE, HERE)}): {now == before} ({len(before)} rows there)")
++    say(f"required (hdim 128) points: {sum(r.get('ok', False) for r in req)} / {len(req)} pass")
++    say(f"(192, 128) backward on FA3: {'Yes' if probe_yes else 'No'} ({sum(r.get('ok', False) for r in probe)} / "
++        f"{len(probe)} probe points pass){'; alternatives: ' + json.dumps(alt) if alt else ''}")
++    support = dict(build=b, gate_meta=gate["meta"],
++                   required=dict(points=len(req), passed=sum(r.get("ok", False) for r in req)),
++                   mla_192_128_backward=dict(verdict="Yes" if probe_yes else "No", points=len(probe),
++                                             passed=sum(r.get("ok", False) for r in probe), alternatives=alt or None),
++                   fa3_qv_regression=dict(verdicts=len(now), ok=qv_ok, identical_to_before=now == before),
++                   acceptance=dict(required_all_pass=all(r.get("ok") for r in req), fa3_qv_20_of_20=qv_ok == 20,
++                                   mla_verdict_explicit=True))
++    json.dump(support, open(os.path.join(d, "fa3_bwd_support.json"), "w"), indent=1)
++    text = "\n".join(out)
++    open(os.path.join(d, "check_summary.log"), "w").write(text + "\n")
++    print(text)
++
++
++if __name__ == "__main__":
++    main(sys.argv[1])
+diff --git a/proto/ir_study/ir_c/results/search/training/t0/3_alpha_micro/bench_alpha.py b/proto/ir_study/ir_c/results/search/training/t0/3_alpha_micro/bench_alpha.py
+new file mode 100644
+index 0000000..63afe3e
+--- /dev/null
++++ b/proto/ir_study/ir_c/results/search/training/t0/3_alpha_micro/bench_alpha.py
+@@ -0,0 +1,243 @@
++"""T0.3: NCCL + GEMM concurrency contention, library calls only (torch.mm on cuBLAS, NCCL collectives); no end-to-end
++timing, nothing fitted.  torchrun --nproc_per_node=8, NVLS on (NCCL defaults plus execute.py's two settings,
++autokernel.runtime.nccl_env.configure_nccl).
++
++GEMMs (bf16, torch.mm(A[M,K], B[K,N], out=C)): M in {1024, 2048, 4096, 8192} x (N, K) in {(8192, 8192), (28672, 8192),
++(8192, 28672), (7168, 8192), (8192, 7168)}, plus the dW shape (M 8192, N 28672, K 2048).
++Collectives (bf16, the caller's comm stream; NCCL runs them on its internal stream, the comm stream waits for them):
++all_gather_into_tensor and reduce_scatter_tensor, "per-rank total" = the full tensor of a rank (the all-gather's
++output, the reduce-scatter's input; the other side is total / group size):
++  group 8  the world:                                {64, 256, 512, 856} MiB
++  group 4  FSDP4 x TP2 (TP inner): FSDP groups {0,2,4,6}, {1,3,5,7}, both running:        {64, 256, 428} MiB
++  group 2  FSDP2 x TP4 (TP inner): FSDP groups {0,4}, {1,5}, {2,6}, {3,7}, all running:   {64, 256, 428} MiB
++Every (collective config) x (GEMM shape), per rank, all ranks together:
++  solo gemm   5 warm-ups, then 7 trials of 20 back-to-back GEMMs on the compute stream (CUDA events around the 20)
++  solo comm   the same with the collective on the comm stream
++  conc gemm   the measured 20 GEMMs inside a running collective stream: the comm stream runs `cover` collectives; the
++              compute stream waits for an event recorded after the FIRST cover collective (so the measured GEMMs start
++              while the collectives are in steady state), runs the 20 GEMMs; an event recorded on the comm stream
++              before the LAST cover collective must come after the GEMMs' end event (checked with
++              Event.elapsed_time >= 0 on the same device): the measured GEMMs lie fully inside the collectives'
++              running window.  cover = ceil(1.5 x (20 GEMMs solo) / (one collective solo)) + 2; a trial that fails the
++              check is redone with cover doubled (recorded)
++  conc comm   symmetric: GEMMs cover, 20 collectives measured
++Each trial starts after torch.cuda.synchronize() and dist.barrier().  A trial's time = the slowest rank's per-call
++mean (max over ranks, as runtime/harness.time_graph).  alpha_gemm = t_gemm,conc / t_gemm,solo and alpha_comm =
++t_comm,conc / t_comm,solo per trial (each concurrent trial over the median solo trial); the row reports the median and
++p10 / p90 over the 7 trials, the cover counts, retries, and wall-clock (UTC) windows of each phase (for clocks.csv).
++A collective's result is checked once per config (all-gather: each rank's slice holds its rank; reduce-scatter: the
++group size); any exception is recorded in the row (and counted).
++usage: torchrun --nproc_per_node=8 bench_alpha.py OUT.jsonl [--quick]   (--quick: 2 shapes x 2 configs, a smoke)"""
++import datetime
++import json
++import math
++import os
++import statistics
++import sys
++import time
++
++import torch
++import torch.distributed as dist
++
++MiB = 1 << 20
++GEMMS = [(m, n, k) for m in (1024, 2048, 4096, 8192)
++         for n, k in ((8192, 8192), (28672, 8192), (8192, 28672), (7168, 8192), (8192, 7168))] + [(8192, 28672, 2048)]
++COMMS = [(op, 8, mb) for op in ("all_gather", "reduce_scatter") for mb in (64, 256, 512, 856)] + \
++        [(op, g, mb) for op in ("all_gather", "reduce_scatter") for g in (4, 2) for mb in (64, 256, 428)]
++WARM, TRIALS, REPS = 5, 7, 20
++
++
++def now():
++    return datetime.datetime.now(datetime.timezone.utc).isoformat()
++
++
++def groups_of(size, world=8):
++    """the FSDP groups of a 2-D mesh with TP inner: size 8 -> the world; 4 -> {0,2,4,6},{1,3,5,7}; 2 -> {0,4},..."""
++    if size == world:
++        return [list(range(world))]
++    stride = world // size
++    return [list(range(i, world, stride)) for i in range(stride)]
++
++
++def slowest(x):
++    t = torch.tensor([float(x)], device="cuda", dtype=torch.float64)
++    dist.all_reduce(t, op=dist.ReduceOp.MAX)
++    return t.item()
++
++
++class Comm:
++    def __init__(self, op, size, mb, pgs, rank):
++        self.op, self.size = op, size
++        self.members = next(g for g in groups_of(size) if rank in g)
++        self.pg = pgs[size][groups_of(size).index(self.members)]
++        n = mb * MiB // 2
++        self.local = self.members.index(rank)
++        if op == "all_gather":
++            self.inp = torch.full((n // size,), float(self.local), device="cuda", dtype=torch.bfloat16)
++            self.out = torch.empty(n, device="cuda", dtype=torch.bfloat16)
++        else:
++            self.inp = torch.ones(n, device="cuda", dtype=torch.bfloat16)
++            self.out = torch.empty(n // size, device="cuda", dtype=torch.bfloat16)
++
++    def __call__(self):
++        if self.op == "all_gather":
++            dist.all_gather_into_tensor(self.out, self.inp, group=self.pg)
++        else:
++            dist.reduce_scatter_tensor(self.out, self.inp, group=self.pg)
++
++    def check(self):
++        if self.op == "all_gather":
++            n = self.inp.numel()
++            want = torch.arange(self.size, device="cuda", dtype=torch.bfloat16).repeat_interleave(n)
++            return bool(torch.equal(self.out, want))
++        return bool((self.out == float(self.size)).all())
++
++
++def run_solo(fn, stream):
++    """5 warm-ups, then 7 trials of REPS calls on `stream`: per-call ms of the slowest rank per trial"""
++    with torch.cuda.stream(stream):
++        for _ in range(WARM):
++            fn()
++    torch.cuda.synchronize()
++    out = []
++    for _ in range(TRIALS):
++        torch.cuda.synchronize()
++        dist.barrier()
++        a, b = torch.cuda.Event(enable_timing=True), torch.cuda.Event(enable_timing=True)
++        with torch.cuda.stream(stream):
++            a.record()
++            for _ in range(REPS):
++                fn()
++            b.record()
++        b.synchronize()
++        out.append(slowest(a.elapsed_time(b) / REPS))
++    return out
++
++
++def run_conc(measured, m_stream, cover, c_stream, cover_n):
++    """7 trials of REPS `measured` calls inside `cover_n` running `cover` calls (see the module doc): (per-call ms of
++    the slowest rank per trial, cover counts used, retries)"""
++    times, covers, retries = [], [], 0
++    for _ in range(TRIALS):
++        n = cover_n
++        while True:
++            torch.cuda.synchronize()
++            dist.barrier()
++            ev = {k: torch.cuda.Event(enable_timing=True) for k in ("c0", "lead", "clast", "c1", "m0", "m1")}
++            with torch.cuda.stream(c_stream):
++                ev["c0"].record()
++                cover()
++                ev["lead"].record()
++                for _ in range(n - 2):
++                    cover()
++                ev["clast"].record()
++                cover()
++                ev["c1"].record()
++            with torch.cuda.stream(m_stream):
++                m_stream.wait_event(ev["lead"])
++                ev["m0"].record()
++                for _ in range(REPS):
++                    measured()
++                ev["m1"].record()
++            torch.cuda.synchronize()
++            inside = ev["lead"].elapsed_time(ev["m0"]) >= 0 and ev["m1"].elapsed_time(ev["clast"]) >= 0
++            ok = slowest(0.0 if inside else 1.0) == 0.0             # every rank's measured window inside its cover
++            if ok:
++                break
++            n *= 2
++            retries += 1
++            if n > 64 * cover_n:
++                raise RuntimeError(f"measured calls never fit inside the cover ({n} cover calls)")
++        times.append(slowest(ev["m0"].elapsed_time(ev["m1"]) / REPS))
++        covers.append(n)
++    return times, covers, retries
++
++
++def stats(xs):
++    s = sorted(xs)
++    return dict(median=statistics.median(s), p10=s[0] if len(s) < 10 else s[len(s) // 10],
++                p90=s[-1] if len(s) < 10 else s[(9 * len(s)) // 10], trials=s)
++
++
++def main(out_path, quick=False):
++    rank, world = int(os.environ["RANK"]), int(os.environ["WORLD_SIZE"])
++    torch.cuda.set_device(int(os.environ.get("LOCAL_RANK", rank)))
++    from autokernel.runtime.nccl_env import configure_nccl
++    configure_nccl()
++    dist.init_process_group("nccl", device_id=torch.device("cuda", torch.cuda.current_device()))
++    pgs = {8: [None]}
++    for size in (4, 2):
++        pgs[size] = [dist.new_group(ranks=g) for g in groups_of(size)]
++    comp, comm_s = torch.cuda.Stream(), torch.cuda.Stream()
++    gemms, comms = (GEMMS[:1] + GEMMS[-1:], [COMMS[0], COMMS[-1]]) if quick else (GEMMS, COMMS)
++    errors = 0
++    f = open(out_path, "a") if rank == 0 else None
++    for op, size, mb in comms:
++        try:
++            comm = Comm(op, size, mb, pgs, rank)
++            comm()
++            torch.cuda.synchronize()
++            ok = slowest(0.0 if comm.check() else 1.0) == 0.0
++        except Exception as e:  # noqa: BLE001
++            errors += 1
++            if rank == 0:
++                err = dict(comm_op=op, group_size=size, comm_MiB=mb, error=f"{type(e).__name__}: {e}")
++                f.write(json.dumps(err) + "\n")
++            continue
++        for m, n, k in gemms:
++            row = dict(comm_op=op, group_size=size, groups=groups_of(size), comm_MiB=mb, gemm=[m, n, k],
++                       comm_result_ok=ok, warm=WARM, trials=TRIALS, reps=REPS)
++            try:
++                a = torch.randn(m, k, device="cuda", dtype=torch.bfloat16)
++                b = torch.randn(k, n, device="cuda", dtype=torch.bfloat16)
++                c = torch.empty(m, n, device="cuda", dtype=torch.bfloat16)
++
++                def gemm(a=a, b=b, c=c):
++                    torch.mm(a, b, out=c)
++                w = {"gemm_solo": [now()]}
++                gs = run_solo(gemm, comp)
++                w["gemm_solo"].append(now())
++                w["comm_solo"] = [now()]
++                cs = run_solo(comm, comm_s)
++                w["comm_solo"].append(now())
++                g_med, c_med = statistics.median(gs), statistics.median(cs)
++                cover_c = math.ceil(1.5 * REPS * g_med / c_med) + 2
++                cover_g = math.ceil(1.5 * REPS * c_med / g_med) + 2
++                w["gemm_conc"] = [now()]
++                gc, gcov, gret = run_conc(gemm, comp, comm, comm_s, cover_c)
++                w["gemm_conc"].append(now())
++                w["comm_conc"] = [now()]
++                cc, ccov, cret = run_conc(comm, comm_s, gemm, comp, cover_g)
++                w["comm_conc"].append(now())
++                row.update(t_gemm_solo_ms=stats(gs), t_comm_solo_ms=stats(cs), t_gemm_conc_ms=stats(gc),
++                           t_comm_conc_ms=stats(cc), alpha_gemm=stats([x / g_med for x in gc]),
++                           alpha_comm=stats([x / c_med for x in cc]), cover_collectives=gcov, cover_gemms=ccov,
++                           retries=dict(gemm_conc=gret, comm_conc=cret), windows_utc=w,
++                           gemm_tflops_solo=2 * m * n * k / (g_med * 1e-3) / 1e12,
++                           comm_busbw_GBps_solo=(mb * MiB * (size - 1) / size) / (c_med * 1e-3) / 1e9)
++                del a, b, c
++            except Exception as e:  # noqa: BLE001  (counted and kept)
++                errors += 1
++                row["error"] = f"{type(e).__name__}: {str(e)[:300]}"
++            if rank == 0:
++                f.write(json.dumps(row) + "\n")
++                f.flush()
++                if "alpha_gemm" in row:
++                    print(f"{op} g{size} {mb} MiB x gemm {m}x{n}x{k}: alpha_gemm {row['alpha_gemm']['median']:.3f} "
++                          f"alpha_comm {row['alpha_comm']['median']:.3f} (solo gemm "
++                          f"{row['t_gemm_solo_ms']['median']:.3f} ms, comm {row['t_comm_solo_ms']['median']:.3f} ms; "
++                          f"retries {row['retries']})", flush=True)
++                else:
++                    print(f"{op} g{size} {mb} MiB x gemm {m}x{n}x{k}: ERROR {row.get('error')}", flush=True)
++            torch.cuda.empty_cache()
++        del comm
++        torch.cuda.empty_cache()
++    if rank == 0:
++        print(f"done: errors {errors}", flush=True)
++        f.close()
++    dist.barrier()
++    dist.destroy_process_group()
++
++
++if __name__ == "__main__":
++    main(sys.argv[1], "--quick" in sys.argv[2:])
+diff --git a/proto/ir_study/ir_c/results/search/training/t0/3_alpha_micro/box_t03.sh b/proto/ir_study/ir_c/results/search/training/t0/3_alpha_micro/box_t03.sh
+new file mode 100755
+index 0000000..99df933
+--- /dev/null
++++ b/proto/ir_study/ir_c/results/search/training/t0/3_alpha_micro/box_t03.sh
+@@ -0,0 +1,32 @@
++#!/bin/bash
++# T0.3, one batch on the 8xH100 box from ~/ak_t0 (run_t0.sh, under nohup flock ~/.gpu.lock), NVLS on (NCCL defaults
++# plus execute.py's two settings; NCCL_NVLS_ENABLE never set):
++#   0 the NVLS gate (training/t0/nvls_gate.sh); unhealthy -> stop
++#   1 nvidia-smi --query-gpu=timestamp,index,clocks.sm,power.draw,temperature.gpu --format=csv -lms 200 in the
++#     background -> clocks.csv, for the whole timing
++#   2 smoke: bench_alpha.py --quick (2 GEMM shapes x 2 collective configs) -> smoke.jsonl; an error -> stop
++#   3 bench_alpha.py, every shape x config -> alpha_table.jsonl
++#   4 stop the clock logger; summarize_alpha.py -> summary.log
++# usage (box): bash box_t03.sh OUT_DIR
++set -u
++O=$1; mkdir -p $O
++T=proto/ir_study/ir_c/results/search/training/t0
++S=$T/3_alpha_micro
++date -u +LOCK_ACQUIRED_%FT%TZ >> $O/lock.txt
++unset LD_LIBRARY_PATH
++export PATH=$HOME/ak_env/bin:$PATH PYTHONHASHSEED=0 AK_MACHINE=h100x8 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=$PWD
++finish() { [ -n "${SMI:-}" ] && kill $SMI 2>/dev/null; date -u +BATCH_END_%FT%TZ >> $O/lock.txt; date -u +%FT%TZ > $O/DONE; exit $1; }
++bash $T/nvls_gate.sh $O || { echo "NVLS unhealthy: stopped" >> $O/lock.txt; finish 1; }
++nvidia-smi --query-gpu=timestamp,index,clocks.sm,power.draw,temperature.gpu --format=csv -lms 200 > $O/clocks.csv 2>&1 &
++SMI=$!
++nvidia-smi -q -d CLOCK,POWER,PERFORMANCE > $O/nvidia_smi_q.txt 2>&1
++proto/ir_study/h100_anchor/run.sh $O/smoke.log timeout 1200 torchrun --nproc_per_node=8 $S/bench_alpha.py $O/smoke.jsonl \
++  --quick > /dev/null
++echo "exit: $?" >> $O/smoke.log
++if ! grep -q "^done: errors 0" $O/smoke.log; then echo "smoke failed: stopped" >> $O/lock.txt; finish 1; fi
++proto/ir_study/h100_anchor/run.sh $O/bench_alpha.log timeout 5400 torchrun --nproc_per_node=8 $S/bench_alpha.py \
++  $O/alpha_table.jsonl > /dev/null
++echo "exit: $?" >> $O/bench_alpha.log
++kill $SMI 2>/dev/null; SMI=
++python3 $S/summarize_alpha.py $O > $O/summarize.log 2>&1; echo "exit: $?" >> $O/summarize.log
++finish 0
+diff --git a/proto/ir_study/ir_c/results/search/training/t0/3_alpha_micro/summarize_alpha.py b/proto/ir_study/ir_c/results/search/training/t0/3_alpha_micro/summarize_alpha.py
+new file mode 100644
+index 0000000..203d40b
+--- /dev/null
++++ b/proto/ir_study/ir_c/results/search/training/t0/3_alpha_micro/summarize_alpha.py
+@@ -0,0 +1,108 @@
++"""T0.3 summary: alpha_table.jsonl (bench_alpha.py) with clocks.csv (nvidia-smi --query-gpu=timestamp,index,clocks.sm,
++power.draw,temperature.gpu --format=csv -lms 200, all 8 GPUs, during the whole timing).
++Per row = per (comm_op, group_size, comm MiB, GEMM shape): alpha_gemm and alpha_comm (median, p10-p90 over the 7
++trials), the solo / concurrent times, and the median SM clock (all GPUs) in each phase window (gemm solo, comm solo,
++gemm conc, comm conc, from the row's UTC windows), max power, max temperature.
++Clock drift flags:
++  phase drift  a phase whose median SM clock is below 0.90 x the median of that phase type over the whole run
++  run trend    the median SM clock of the first and the last 10% of rows per phase type (thermal drift over time)
++Also: errors (rows with "error"), retries of the steady-state check, collective result checks.
++usage: python3 summarize_alpha.py DIR   (DIR: alpha_table.jsonl, clocks.csv); writes DIR/summary.log"""
++import bisect
++import csv
++import datetime
++import json
++import os
++import statistics
++import sys
++
++PHASES = ("gemm_solo", "comm_solo", "gemm_conc", "comm_conc")
++
++
++def parse_ts(s):
++    s = s.strip()
++    for fmt in ("%Y/%m/%d %H:%M:%S.%f", "%Y/%m/%d %H:%M:%S"):
++        try:
++            return datetime.datetime.strptime(s, fmt).replace(tzinfo=datetime.timezone.utc).timestamp()
++        except ValueError:
++            pass
++    raise ValueError(s)
++
++
++def num(s):
++    return float(s.strip().split()[0])
++
++
++def main(d):
++    rows = [json.loads(x) for x in open(os.path.join(d, "alpha_table.jsonl"))]
++    samples = []
++    with open(os.path.join(d, "clocks.csv")) as f:
++        for r in csv.reader(f):
++            if not r or r[0].startswith("timestamp"):
++                continue
++            try:
++                samples.append((parse_ts(r[0]), int(r[1]), num(r[2]), num(r[3]), num(r[4])))
++            except (ValueError, IndexError):
++                continue
++    samples.sort()
++    ts = [s[0] for s in samples]
++
++    def window(a, b):
++        lo, hi = bisect.bisect_left(ts, a), bisect.bisect_right(ts, b)
++        return samples[lo:hi]
++    out = []
++    say = out.append
++    errors = [r for r in rows if "error" in r]
++    ok_rows = [r for r in rows if "alpha_gemm" in r]
++    for r in ok_rows:
++        r["clock"] = {}
++        for ph in PHASES:
++            a, b = (datetime.datetime.fromisoformat(x).timestamp() for x in r["windows_utc"][ph])
++            w = window(a, b)
++            r["clock"][ph] = dict(sm_mhz=statistics.median(s[2] for s in w) if w else None, samples=len(w),
++                                  power_max=max((s[3] for s in w), default=None),
++                                  temp_max=max((s[4] for s in w), default=None))
++    phase_med = {ph: statistics.median(r["clock"][ph]["sm_mhz"] for r in ok_rows if r["clock"][ph]["sm_mhz"])
++                 for ph in PHASES} if ok_rows else {}
++    say(f"rows {len(rows)}: ok {len(ok_rows)}, errors {len(errors)}; collective result checks failed "
++        f"{sum(not r.get('comm_result_ok', True) for r in ok_rows)}; steady-state retries "
++        f"{sum(r['retries']['gemm_conc'] + r['retries']['comm_conc'] for r in ok_rows)}")
++    say(f"clock samples {len(samples)} over {len({s[1] for s in samples})} GPUs; run-wide median SM clock per phase "
++        f"(MHz): {json.dumps({k: round(v) for k, v in phase_med.items()})}")
++    n10 = max(1, len(ok_rows) // 10)
++    for ph in PHASES:
++        first = [r["clock"][ph]["sm_mhz"] for r in ok_rows[:n10] if r["clock"][ph]["sm_mhz"]]
++        last = [r["clock"][ph]["sm_mhz"] for r in ok_rows[-n10:] if r["clock"][ph]["sm_mhz"]]
++        if first and last:
++            a, b = statistics.median(first), statistics.median(last)
++            say(f"run trend {ph}: first 10% rows {a:.0f} MHz, last 10% {b:.0f} MHz ({(b / a - 1) * 100:+.1f}%)")
++    flagged = [(r, ph) for r in ok_rows for ph in PHASES
++               if r["clock"][ph]["sm_mhz"] and r["clock"][ph]["sm_mhz"] < 0.9 * phase_med[ph]]
++    say(f"phase drift flags (phase median SM clock < 0.90 x the run-wide median of that phase): {len(flagged)}")
++    for r, ph in flagged[:20]:
++        say(f"  {r['comm_op']} g{r['group_size']} {r['comm_MiB']} MiB x {r['gemm']}: {ph} "
++            f"{r['clock'][ph]['sm_mhz']:.0f} MHz")
++    say(f"max power {max((s[3] for s in samples), default=0):.0f} W, max temperature "
++        f"{max((s[4] for s in samples), default=0):.0f} C")
++    say("\n| comm_op | group | comm MiB | GEMM MxNxK | alpha_gemm median (p10-p90) | alpha_comm median (p10-p90) | "
++        "t_gemm solo / conc ms | t_comm solo / conc ms | SM MHz gemm solo / conc / comm solo / conc |")
++    say("|---|---|---|---|---|---|---|---|---|")
++    for r in sorted(ok_rows, key=lambda r: (r["comm_op"], -r["group_size"], r["comm_MiB"], r["gemm"])):
++        ag, ac = r["alpha_gemm"], r["alpha_comm"]
++        ck = r["clock"]
++        say(f"| {r['comm_op']} | {r['group_size']} | {r['comm_MiB']} | {'x'.join(map(str, r['gemm']))} | "
++            f"{ag['median']:.3f} ({ag['p10']:.3f}-{ag['p90']:.3f}) | "
++            f"{ac['median']:.3f} ({ac['p10']:.3f}-{ac['p90']:.3f}) | "
++            f"{r['t_gemm_solo_ms']['median']:.3f} / {r['t_gemm_conc_ms']['median']:.3f} | "
++            f"{r['t_comm_solo_ms']['median']:.3f} / {r['t_comm_conc_ms']['median']:.3f} | "
++            + " / ".join(f"{ck[ph]['sm_mhz']:.0f}" if ck[ph]['sm_mhz'] else "-" for ph in
++                         ("gemm_solo", "gemm_conc", "comm_solo", "comm_conc")) + " |")
++    for r in errors:
++        say(f"ERROR {r.get('comm_op')} g{r.get('group_size')} {r.get('comm_MiB')} {r.get('gemm')}: {r['error']}")
++    text = "\n".join(out)
++    open(os.path.join(d, "summary.log"), "w").write(text + "\n")
++    print(text)
++
++
++if __name__ == "__main__":
++    main(sys.argv[1])
+diff --git a/proto/ir_study/ir_c/results/search/training/t0/4_inductor_probe/box_t04.sh b/proto/ir_study/ir_c/results/search/training/t0/4_inductor_probe/box_t04.sh
+new file mode 100644
+index 0000000..702804e
+--- /dev/null
++++ b/proto/ir_study/ir_c/results/search/training/t0/4_inductor_probe/box_t04.sh
+@@ -0,0 +1,59 @@
++#!/bin/bash
++# T0.4 Inductor probe, one GPU batch on the 8xH100 box, from ~/ak_t04 (git archive HEAD + this directory), under
++# nohup flock ~/.gpu.lock; NVLS on (NCCL defaults: no NCCL_* set).  Steps (each stops the batch on failure of the
++# gate; every command's log has h100_anchor/run.sh's header):
++#   0  NVLS gate: training/t0/nvls_gate.sh (fullayer/p0/nvls_probe.py); UNHEALTHY -> stop
++#   1  reference: ref.py, S=1024, one GPU, fp32 (TorchTitan flex attention)
++#   2  numeric gate + graph breaks: probe.py --action gate, S=1024, I1 I2 I4a I4b, TORCH_LOGS=graph_breaks
++#   3  timing + memory: probe.py --action time, S 8192 and 16384, I1 I2 I4a I4b N1_fsdp N1_2d N1_tp, clocks.csv
++#      sampled every 200 ms throughout
++#   4  nsys + weights alive at S=16384: I1 I2 I4a N1_fsdp, probe.py --action profile under nsys (clocks.csv on), and
++#      --action memsnap; nsys_overlap.py and weights_alive.py on the box
++# usage (box): bash box_t04.sh   (env: AK_VERSION_FILE)
++set -u
++O=$HOME/t04_out
++T=proto/ir_study/ir_c/results/search/training/t0
++H=$T/4_inductor_probe
++mkdir -p $O
++date -u +LOCK_ACQUIRED_%FT%TZ >> $O/lock.txt
++unset LD_LIBRARY_PATH
++export PYTHONHASHSEED=0 PYTHONPATH=$PWD:$PWD/$H PYTHONDONTWRITEBYTECODE=1
++run() {  # run LOG COMMAND...: titan_env first on PATH, run.sh's header, exit code appended
++  local log=$1; shift
++  PATH=$HOME/titan_env/bin:$PATH proto/ir_study/h100_anchor/run.sh $log "$@" > /dev/null
++  echo "exit: $?" >> $log
++}
++clocks_on() { nvidia-smi --query-gpu=timestamp,index,clocks.sm,power.draw,temperature.gpu --format=csv -lms 200 \
++  >> $O/clocks.csv 2>&1 & echo $! > $O/clocks.pid; }
++clocks_off() { kill $(cat $O/clocks.pid) 2>/dev/null; }
++bash $T/nvls_gate.sh $O/gate0 || { echo "NVLS UNHEALTHY: stop" > $O/STOPPED; date -u +%FT%TZ > $O/DONE; exit 1; }
++run $O/ref_1024.log env CUDA_VISIBLE_DEVICES=0 timeout 1800 torchrun --nproc_per_node=1 $H/ref.py $O/ref_1024.pt \
++  --seq 1024
++for arm in I1 I2 I4a I4b; do
++  run $O/gate_${arm}_1024.log env TORCH_LOGS=graph_breaks timeout 3600 torchrun --nproc_per_node=8 $H/probe.py \
++    $O/probe_results.jsonl --arm $arm --seq 1024 --action gate --reference $O/ref_1024.pt
++done
++clocks_on
++for s in 8192 16384; do for arm in I1 I2 I4a I4b N1_fsdp N1_2d N1_tp; do
++  echo "$(date +%s.%N) start time_${arm}_$s" >> $O/marks.txt
++  run $O/time_${arm}_$s.log env TORCH_LOGS=graph_breaks timeout 3600 torchrun --nproc_per_node=8 $H/probe.py \
++    $O/probe_results.jsonl --arm $arm --seq $s --action time
++  echo "$(date +%s.%N) end time_${arm}_$s" >> $O/marks.txt
++done; done
++for arm in I1 I2 I4a N1_fsdp; do
++  echo "$(date +%s.%N) start nsys_${arm}_16384" >> $O/marks.txt
++  PATH=$HOME/titan_env/bin:$PATH proto/ir_study/h100_anchor/run.sh $O/nsys_${arm}_16384.log timeout 3600 nsys profile \
++    -t cuda,nvtx --capture-range=cudaProfilerApi --capture-range-end=stop -o $O/nsys_${arm}_16384 torchrun \
++    --nproc_per_node=8 $H/probe.py $O/probe_results.jsonl --arm $arm --seq 16384 --action profile > /dev/null
++  echo "exit: $?" >> $O/nsys_${arm}_16384.log
++  echo "$(date +%s.%N) end nsys_${arm}_16384" >> $O/marks.txt
++  nsys export --type sqlite -o $O/nsys_${arm}_16384.sqlite $O/nsys_${arm}_16384.nsys-rep >> $O/nsys_${arm}_16384.log 2>&1
++  $HOME/ak_env/bin/python $H/nsys_overlap.py $O/nsys_${arm}_16384.sqlite $O/overlap_${arm}_16384.json \
++    >> $O/nsys_overlap_summary.log 2>&1
++  run $O/memsnap_${arm}_16384.log timeout 3600 torchrun --nproc_per_node=8 $H/probe.py $O/memsnap_rows.jsonl \
++    --arm $arm --seq 16384 --action memsnap
++done
++clocks_off
++grep -h -i "graph break" $O/gate_*.log $O/time_*.log > $O/graph_breaks.log
++date -u +BATCH_END_%FT%TZ >> $O/lock.txt
++date -u +%FT%TZ > $O/DONE
+diff --git a/proto/ir_study/ir_c/results/search/training/t0/4_inductor_probe/nsys_overlap.py b/proto/ir_study/ir_c/results/search/training/t0/4_inductor_probe/nsys_overlap.py
+new file mode 100644
+index 0000000..9600315
+--- /dev/null
++++ b/proto/ir_study/ir_c/results/search/training/t0/4_inductor_probe/nsys_overlap.py
+@@ -0,0 +1,96 @@
++"""T0.4 nsys overlap audit of probe.py --action profile traces (3 steps, NVTX "step k" with "fwd" / "bwd" inside, on
++the main thread of each rank's process), extending h100_anchor/nsys_split.py's closed, mutually exclusive buckets
++(imported, unchanged since ead924e: bucket(), exclusive(), union(), overlap()).
++Phase of a GPU activity (kernel, memcpy, memset): the phase whose NVTX range contains the runtime call that launched
++it (matched by correlation id, on any thread of the process -- the backward launches from autograd's thread); fwd =
++the forward, bwd = recompute (full remat) + backward.  Per device, step and phase: the span from the phase's first
++activity start to its last activity end, split exclusively (attention = FA3 kernels > GEMM + relayout > elementwise /
++fused > unclassified > communication + sync, no work = idle; buckets sum to the span exactly); NCCL total = the union
++of the NCCL kernels' intervals; NCCL exposed = that union minus its overlap with the union of compute kernels
++(attention, GEMM + relayout, elementwise); overlap ratio = 1 - exposed / total.  Reported: the device whose steps are
++longest (critical), the median over the 3 steps per phase, and every device's step spans.
++usage: PYTHONPATH=<repository root> python3 nsys_overlap.py TRACE.sqlite OUT.json   (any python with sqlite3)"""
++import json
++import sqlite3
++import sys
++from collections import defaultdict
++
++from proto.ir_study.h100_anchor.nsys_split import bucket, exclusive, overlap, union
++
++COMPUTE = ("attention", "gemm_relayout", "elementwise")
++
++
++def main(db, out):
++    c = sqlite3.connect(db)
++    s = {i: v for i, v in c.execute("select id, value from StringIds")}
++    tables = {t for t, in c.execute("select name from sqlite_master where type = 'table'")}
++    act = [(a, b, d, s.get(n, "?"), corr, pid) for a, b, d, n, corr, pid in c.execute(
++        "select start, end, deviceId, demangledName, correlationId, globalPid from CUPTI_ACTIVITY_KIND_KERNEL")]
++    if "CUPTI_ACTIVITY_KIND_MEMCPY" in tables:
++        act += [(a, b, d, "memcpy peer-to-peer" if k == 10 else "memcpy local", corr, pid) for a, b, d, k, corr, pid
++                in c.execute("select start, end, deviceId, copyKind, correlationId, globalPid "
++                             "from CUPTI_ACTIVITY_KIND_MEMCPY")]
++    if "CUPTI_ACTIVITY_KIND_MEMSET" in tables:
++        act += [(a, b, d, "memset", corr, pid) for a, b, d, corr, pid in c.execute(
++            "select start, end, deviceId, correlationId, globalPid from CUPTI_ACTIVITY_KIND_MEMSET")]
++    launch = {}
++    for a, gtid, corr in c.execute("select start, globalTid, correlationId from CUPTI_ACTIVITY_KIND_RUNTIME"):
++        launch[(gtid >> 24 << 24, corr)] = a
++    ranges = defaultdict(list)                   # pid -> [(start, end, phase, step)]
++    steps = defaultdict(list)
++    for a, b, txt, tid, gtid in c.execute("select start, end, text, textId, globalTid from NVTX_EVENTS "
++                                          "where end is not null"):
++        t = txt if txt is not None else s.get(tid)
++        pid = gtid >> 24 << 24
++        if t and t.startswith("step "):
++            steps[pid].append((a, b, int(t.split()[1])))
++        elif t in ("fwd", "bwd"):
++            ranges[pid].append((a, b, t))
++    phase_of = {}
++    for pid, rs in ranges.items():
++        for a, b, t in rs:
++            k = next(k for sa, sb, k in steps[pid] if sa <= a <= sb)
++            phase_of.setdefault(pid, []).append((a, b, t, k))
++    kind = {"memcpy peer-to-peer": "comm_sync", "memcpy local": "gemm_relayout", "memset": "comm_sync"}
++    per = defaultdict(list)                      # (device, step, phase) -> [(start, end, bucket, name)]
++    for a, b, d, n, corr, pid in act:
++        t = launch.get((pid, corr))
++        if t is None:
++            continue
++        hit = next(((ph, k) for sa, sb, ph, k in phase_of.get(pid, ()) if sa <= t <= sb), None)
++        if hit:
++            per[(d, hit[1], hit[0])].append((a, b, kind.get(n) or bucket(n), n))
++    res = defaultdict(dict)
++    for (d, k, ph), ev in per.items():
++        lo, hi = min(a for a, _, _, _ in ev), max(b for _, b, _, _ in ev)
++        part = exclusive([(a, b, kk) for a, b, kk, _ in ev], lo, hi)
++        assert sum(part.values()) == hi - lo
++        nccl = [(a, b) for a, b, _, n in ev if "nccl" in n.lower()]
++        comp = [(a, b) for a, b, kk, _ in ev if kk in COMPUTE]
++        tot = union(nccl)
++        exp_ = tot - overlap(nccl, comp)
++        row = {x: v * 1e-6 for x, v in part.items()}
++        row.update(span=(hi - lo) * 1e-6, nccl_total=tot * 1e-6, nccl_exposed=exp_ * 1e-6,
++                   overlap_ratio=(1 - exp_ / tot) if tot else None,
++                   nccl_kernels=len(nccl), fa3_kernels=sorted({n for _, _, kk, n in ev if kk == "attention"}))
++        res[d][f"{k}/{ph}"] = row
++    spans = {d: sum(r["span"] for r in v.values()) for d, v in res.items()}
++    crit = max(spans, key=spans.get)
++    summ = {}
++    for ph in ("fwd", "bwd"):
++        rows = [res[crit][f"{k}/{ph}"] for k in range(3) if f"{k}/{ph}" in res[crit]]
++        summ[ph] = {x: sorted(r[x] for r in rows)[len(rows) // 2] for x in rows[0]
++                    if isinstance(rows[0][x], (int, float)) and rows[0][x] is not None}
++        summ[ph]["fa3_kernels"] = rows[0]["fa3_kernels"]
++    json.dump(dict(critical_device=crit, step_spans_ms={d: v * 1e-6 for d, v in spans.items()}, summary=summ,
++                   devices=res), open(out, "w"), indent=1)
++    for ph, r in summ.items():
++        print(f"{ph} (device {crit}, median of 3 steps): span {r['span']:.3f} ms = FA3 {r['attention']:.3f} + GEMM / "
++              f"relayout {r['gemm_relayout']:.3f} + elementwise {r['elementwise']:.3f} + unclassified "
++              f"{r['unclassified']:.3f} + comm / sync {r['comm_sync']:.3f} + idle {r['idle']:.3f}; NCCL total "
++              f"{r['nccl_total']:.3f}, exposed {r['nccl_exposed']:.3f}, overlap "
++              + (f"{r['overlap_ratio']:.1%}" if r.get('overlap_ratio') is not None else "n/a"))
++
++
++if __name__ == "__main__":
++    main(sys.argv[1], sys.argv[2])
+diff --git a/proto/ir_study/ir_c/results/search/training/t0/4_inductor_probe/prep_cpu.py b/proto/ir_study/ir_c/results/search/training/t0/4_inductor_probe/prep_cpu.py
+new file mode 100644
+index 0000000..9f38caa
+--- /dev/null
++++ b/proto/ir_study/ir_c/results/search/training/t0/4_inductor_probe/prep_cpu.py
+@@ -0,0 +1,122 @@
++"""T0.4 CPU-only preparation (no GPU): the model and the arms' parallelization built for real, sharded on a fake
++process group of 8 ranks (torch.testing fake_pg, rank 0's view), nothing executed on a device.
++  model    TorchTitan main's Llama-3 70B flavor through graph_trainer's flavor builder
++           (experiments/graph_trainer/llama3/flavors.py: the flavor + disable_inplace_wgrad_accum), truncated to 4
++           decoder layers; tok_embeddings / norm / lm_head set to None, the way a pipeline middle stage has them
++           (Decoder.forward passes h through: decoder.py forward_embeddings, _pre_lm_head_norm_and_gather); the inner
++           attention forced to FA3 (VarlenInnerAttention.sdpa_backends = ["FLASH_ATTENTION"]); RoPE as the flavor has it
++  arms     I*: GraphTrainerLlama3Model.parallelize (TP via the module sharding configs, then graph_trainer's
++           apply_simple_fsdp: SimpleFSDP data_parallel over the dp mesh, TP as its non-dp mesh) for FSDP 8, FSDP 2 x
++           TP 4 (SP), TP 8 (SP); full activation remat via TorchTitan's FullActivationRematConfig.apply.
++           N1: Llama3Model.parallelize (FSDP2 fully_shard through FullyShardConfig) for the same three meshes
++  reports  the config fields (dims, heads, FFN, RoPE, eps), parameters per layer, every parameter's placement and local
++           shape per arm, the resident parameter bytes per rank, and which modules torch_remat wrapped
++usage: CUDA_VISIBLE_DEVICES= python prep_cpu.py OUT.json   (titan_env; PYTHONPATH empty)"""
++import dataclasses
++import json
++import os
++import sys
++import tempfile
++
++import torch
++import torch.distributed as dist
++from torch.testing._internal.distributed.fake_pg import FakeStore
++
++ARMS = {"fsdp8": dict(dp_shard=8, tp=1), "fsdp2_tp4": dict(dp_shard=2, tp=4), "tp8": dict(dp_shard=1, tp=8)}
++
++
++def config(par, seq):
++    from torchtitan.experiments.graph_trainer.llama3.flavors import build_model_config
++    cfg = build_model_config("70B", parallelism=par, seq_len=seq, attn_backend="varlen")
++    cfg.layers = cfg.layers[:4]
++    for lay in cfg.layers:
++        lay.attention.inner_attention.sdpa_backends = ["FLASH_ATTENTION"]
++    return cfg
++
++
++def fields(cfg):
++    lay = cfg.layers[0]
++    att, ffn = lay.attention, lay.feed_forward
++    return dict(dim=cfg.dim, n_layers=len(cfg.layers), n_heads=att.n_heads, n_kv_heads=att.n_kv_heads,
++                head_dim=att.rope.dim, ffn_hidden=ffn.w2.in_features, rope_theta=att.rope.theta,
++                rope_scaling=repr(att.rope.scaling), norm_eps=lay.attention_norm.eps,
++                attention=type(att.inner_attention).__qualname__,
++                sdpa_backends=list(att.inner_attention.sdpa_backends), local_compile=list(cfg.local_compile.regions))
++
++
++def build(cls_cfg, ctx):
++    from torchtitan.tools import utils
++    with ctx.activate_spmd(), torch.device("meta"), utils.set_default_dtype(torch.bfloat16):
++        model = cls_cfg.build()
++    model.tok_embeddings, model.norm, model.lm_head = None, None, None
++    return model
++
++
++def placements(model):
++    out = {}
++    for n, p in model.named_parameters():
++        loc = p.to_local() if hasattr(p, "to_local") else p
++        out[n] = dict(shape=list(p.shape), local=list(loc.shape), dtype=str(loc.dtype),
++                      placements=[str(x) for x in getattr(p, "placements", ())],
++                      mesh=list(getattr(getattr(p, "device_mesh", None), "mesh_dim_names", None) or []))
++    return out
++
++
++def main(out):
++    dist.init_process_group("fake", rank=0, world_size=8, store=FakeStore())
++    from torchtitan.config.configs import PrecisionConfig, TrainingConfig
++    from torchtitan.config.parallelism import ParallelismConfig
++    from torchtitan.distributed.activation_remat import FullActivationRematConfig
++    from torchtitan.distributed.parallelism_context import DistributedTopology, ParallelismContext
++    from torchtitan.experiments.graph_trainer.configs import GraphTrainerCompileConfig
++    seq = 16384
++    rec = dict(torch=torch.__version__, arms={})
++    for name, deg in ARMS.items():
++        par = ParallelismConfig(data_parallel_shard_degree=deg["dp_shard"], tensor_parallel_degree=deg["tp"],
++                                enable_sequence_parallel=deg["tp"] > 1)
++        ctx = ParallelismContext.from_config(par, DistributedTopology(world_size=8), dump_folder=tempfile.mkdtemp())
++        cfg = config(par, seq)
++        rec.setdefault("fields", fields(cfg))
++        prec = PrecisionConfig(dtype="bfloat16")
++        for impl in ("graph_trainer_simplefsdp", "titan_fsdp2"):
++            row = {}
++            try:
++                if impl == "graph_trainer_simplefsdp":
++                    model = build(cfg, ctx)
++                    rec.setdefault("params_per_layer", sum(p.numel() for p in model.layers["0"].parameters()))
++                    model = model.parallelize(parallelism_context=ctx, precision=prec,
++                                              training=TrainingConfig(num_tokens_per_microbatch_per_dp_rank=seq),
++                                              parallelism=par, compile_config=GraphTrainerCompileConfig(),
++                                              activation_remat=None, dump_folder=tempfile.mkdtemp())
++                    FullActivationRematConfig().apply(model, block_container_fqns=["layers"])
++                else:
++                    from torchtitan.models.llama3 import flavors
++                    base = flavors.build_model_config("70B", parallelism=par, seq_len=seq, attn_backend="varlen")
++                    base.layers = base.layers[:4]
++                    for lay in base.layers:
++                        lay.attention.inner_attention.sdpa_backends = ["FLASH_ATTENTION"]
++                    base.local_compile.regions = [r for r in base.local_compile.regions if r != "loss"]
++                    model = build(base, ctx)
++                    model = model.parallelize(parallelism_context=ctx, precision=prec, parallelism=par,
++                                              local_compile=base.local_compile,
++                                              activation_remat=FullActivationRematConfig(),
++                                              dump_folder=tempfile.mkdtemp())
++                pl = placements(model)
++                row.update(ok=True, model=type(model).__qualname__,
++                           block=type(model.layers["0"]).__qualname__,
++                           resident_bytes_per_rank=sum(
++                               (p.to_local() if hasattr(p, "to_local") else p).numel() * 2
++                               for p in model.parameters()),
++                           params=pl)
++            except Exception as e:                                       # noqa: BLE001 -- recorded
++                import traceback
++                row.update(ok=False, error=f"{type(e).__name__}: {e}", trace=traceback.format_exc()[-3000:])
++            rec["arms"][f"{name}/{impl}"] = row
++            print(f"{name}/{impl}: ok={row['ok']}" + (f" resident {row['resident_bytes_per_rank'] / 2**20:.0f} MiB"
++                                                      if row.get("ok") else f" {row['error'][:300]}"), flush=True)
++    print(json.dumps(rec["fields"]), "params per layer", rec.get("params_per_layer"))
++    json.dump(rec, open(out, "w"), indent=1)
++
++
++if __name__ == "__main__":
++    main(sys.argv[1])
+diff --git a/proto/ir_study/ir_c/results/search/training/t0/4_inductor_probe/prep_cpu_compile.py b/proto/ir_study/ir_c/results/search/training/t0/4_inductor_probe/prep_cpu_compile.py
+new file mode 100644
+index 0000000..cd8af69
+--- /dev/null
++++ b/proto/ir_study/ir_c/results/search/training/t0/4_inductor_probe/prep_cpu_compile.py
+@@ -0,0 +1,66 @@
++"""T0.4 CPU-only check of the I-arm plumbing under Dynamo (no GPU): probe.py's model construction for an arm
++(graph_trainer flavor, layers[:4], SimpleFSDP via GraphTrainerLlama3Model.parallelize, full remat) on a fake process
++group of 8 (rank 0's view; collectives return without communicating), materialized on CPU, then one forward +
++backward at a small S under torch.compile(backend="aot_eager") with TORCH_LOGS=graph_breaks, so that graph breaks
++from SimpleFSDP's parametrization, spmd_types, the remat regions or the decoder show before any GPU time.  The
++attention cannot be FA3 here (CUDA only): the flavor's "flex" backend stands in for this check only; the mesh's rank
++layout (tp innermost) is printed for probe.py's token sharding.
++usage: CUDA_VISIBLE_DEVICES= TORCH_LOGS=graph_breaks python prep_cpu_compile.py ARM SEQ   (titan_env)"""
++import sys
++import tempfile
++
++import torch
++import torch.distributed as dist
++from torch.testing._internal.distributed.fake_pg import FakeStore
++
++import probe
++
++
++def main(arm, seq):
++    dist.init_process_group("fake", rank=0, world_size=8, store=FakeStore())
++    from torch._dynamo.utils import counters
++    from torchtitan.config.configs import PrecisionConfig, TrainingConfig
++    from torchtitan.config.parallelism import ParallelismConfig
++    from torchtitan.distributed.activation_remat import FullActivationRematConfig
++    from torchtitan.distributed.parallelism_context import DistributedTopology, ParallelismContext
++    from torchtitan.experiments.graph_trainer.configs import GraphTrainerCompileConfig
++    from torchtitan.experiments.graph_trainer.llama3.flavors import build_model_config
++    from torchtitan.models.common.attention import FlexInnerAttention
++    from torchtitan.tools import utils
++    a = probe.ARMS[arm]
++    par = ParallelismConfig(data_parallel_shard_degree=a["dp"], tensor_parallel_degree=a["tp"],
++                            enable_sequence_parallel=a["tp"] > 1)
++    ctx = ParallelismContext.from_config(par, DistributedTopology(world_size=8), dump_folder=tempfile.mkdtemp())
++    if a["tp"] > 1:
++        print("tp mesh of rank 0:", ctx.get_mesh("tp").mesh.tolist(), flush=True)
++    cfg = build_model_config("70B", parallelism=par, seq_len=seq, attn_backend="flex")
++    cfg.layers = cfg.layers[:probe.LAYERS]
++    with ctx.activate_spmd(), torch.device("meta"), utils.set_default_dtype(torch.bfloat16):
++        model = cfg.build()
++    model.tok_embeddings, model.norm, model.lm_head = None, None, None
++    model = model.parallelize(parallelism_context=ctx, precision=PrecisionConfig(dtype="bfloat16"),
++                              training=TrainingConfig(num_tokens_per_microbatch_per_dp_rank=seq), parallelism=par,
++                              compile_config=GraphTrainerCompileConfig(), activation_remat=None,
++                              dump_folder=tempfile.mkdtemp())
++    FullActivationRematConfig().apply(model, block_container_fqns=["layers"])
++    with ctx.activate_spmd():
++        # uninitialized values: only the traced program matters here (the fake process group returns garbage
++        # anyway); init_weights cannot run without a GPU (DTensor's RNG tracker divides by the device count,
++        # torch/distributed/tensor/_random.py _resolve_device, on TorchTitan's "cuda" mesh, tools/utils.py)
++        model.to_empty(device="cpu")
++    n = seq // a["tp"]
++    x = torch.randn(n, probe.DIM, dtype=torch.bfloat16)
++    dy = torch.randn(n, probe.DIM, dtype=torch.bfloat16)
++    positions = torch.arange(seq)
++    with ctx.activate_spmd():
++        meta = {FlexInnerAttention: cfg.layers[0].attention.inner_attention.build_attention_metadata(
++            positions, max_context_length=seq)}
++        fn = torch.compile(model, backend="aot_eager")
++        y = fn(x, positions, meta)
++        y.backward(dy)
++    print(f"{arm} S={seq}: forward + backward done, output {tuple(y.shape)}; graph breaks "
++          f"{sum(counters['graph_break'].values())}: {dict(counters['graph_break'])}", flush=True)
++
++
++if __name__ == "__main__":
++    main(sys.argv[1], int(sys.argv[2]))
+diff --git a/proto/ir_study/ir_c/results/search/training/t0/4_inductor_probe/probe.py b/proto/ir_study/ir_c/results/search/training/t0/4_inductor_probe/probe.py
+new file mode 100644
+index 0000000..5c4bcae
+--- /dev/null
++++ b/proto/ir_study/ir_c/results/search/training/t0/4_inductor_probe/probe.py
+@@ -0,0 +1,277 @@
++"""T0.4 Inductor probe: one training step (forward + backward of 4 decoder layers, no optimizer) of TorchTitan main's
++Llama-3 70B flavor truncated to 4 layers, under one arm's parallelism, on 8 GPUs.
++
++Model: graph_trainer's flavor builder for the I arms (experiments/graph_trainer/llama3/flavors.py: the 70B flavor +
++disable_inplace_wgrad_accum), TorchTitan's own (models/llama3/flavors.py) for N1; layers[:4]; tok_embeddings / norm /
++lm_head None (a pipeline middle stage's shape: Decoder.forward passes the input through to the layers and returns
++the last layer's output); inner attention VarlenInnerAttention with sdpa_backends ["FLASH_ATTENTION"] (FA3 activated
++by TorchTitan on SM90); RoPE as the flavor has it; bf16 parameters (PrecisionConfig dtype bfloat16), gradient
++reduction in the precision default (float32); full activation remat (TorchTitan's FullActivationRematConfig: only
++the block input and the always-saved trailing residual add kept).
++Arms:
++  I1   SimpleFSDP (graph_trainer: GraphTrainerLlama3Model.parallelize -> apply_simple_fsdp), FSDP 8, torch.compile
++       (inductor), reorder_for_compute_comm_overlap False (reorder_for_peak_memory as graph_trainer's apply_compile
++       sets it: False)
++  I2   the same with reorder_for_compute_comm_overlap True and reorder_for_peak_memory True
++  I4a  I2 on FSDP 2 x TP 4 with SP (graph_trainer's FSDP + TP composition: TP by the module sharding configs, then
++       SimpleFSDP over the dp mesh with TP as its non-dp mesh)
++  I4b  I2 on TP 8 with SP (the fsdp mesh of size 1)
++  N1   TorchTitan main: Llama3Model.parallelize (TP by the sharding configs, FSDP2 fully_shard through
++       FullyShardConfig, TorchTitan's local_compile regions), on FSDP 8 / FSDP 2 x TP 4 / TP 8; --prefetch explicit sets
++       unshard_in_current_stream (the only switch that installs FullyShardConfig's explicit prefetch chain for a dense
++       model, storage_sharding/fsdp.py), implicit leaves FSDP2's own prefetching
++Values: every parameter generated whole and deterministically (CUDA generator seeded by crc32 of its name; linear
++weights randn / sqrt(in_features), norm weights 1 + 0.1 randn), rounded to bf16, then each rank keeps its local block
++(compute_local_shape_and_global_offset of the arm's DTensor placement) -- identical values in every arm. X0 and dY:
++seeded randn [S, 8192] bf16, the same on every data-parallel rank; a TP / SP rank holds its contiguous token block.
++Actions:
++  gate     one step; gathers the output X4 and every layer's dW (DTensor.full_tensor) and compares with the fp32
++           reference (ref.py's file): rel_error per tensor, dW divided by the data-parallel degree (FSDP2 and SimpleFSDP
++           both sum over DP: fsdp.py disable_fsdp_gradient_division, simple_fsdp.py Partial(sum))
++  time     runtime/harness.time_graph on the eager-launched step: 5 warm-ups, 7 trials x 10 iterations, each trial the
++           slowest rank; max_memory_allocated / reserved over the timed steps; Dynamo's graph-break counter
++  profile  3 steps inside cudaProfilerStart / Stop, NVTX "step k" / "fwd" / "bwd" ranges (nsys)
++  memsnap  one step under torch.cuda.memory._record_memory_history (python + C++ stacks), every rank's snapshot
++           dumped to OUT's directory as memsnap_<arm>_<S>_rank<r>.pickle, for weights_alive.py; the unsharded byte
++           size of every parameter on this arm recorded in the row
++usage: torchrun --nproc_per_node=8 probe.py OUT.jsonl --arm ARM --seq S --action {gate,time,profile}
++       [--reference REF.pt] [--prefetch {implicit,explicit}]   (titan_env; PYTHONPATH the repository for the harness)"""
++import argparse
++import json
++import os
++import tempfile
++import time
++import zlib
++
++import torch
++import torch.distributed as dist
++
++ARMS = {"I1": dict(impl="simplefsdp", dp=8, tp=1, reorder=False),
++        "I2": dict(impl="simplefsdp", dp=8, tp=1, reorder=True),
++        "I4a": dict(impl="simplefsdp", dp=2, tp=4, reorder=True),
++        "I4b": dict(impl="simplefsdp", dp=1, tp=8, reorder=True),
++        "N1_fsdp": dict(impl="fsdp2", dp=8, tp=1),
++        "N1_2d": dict(impl="fsdp2", dp=2, tp=4),
++        "N1_tp": dict(impl="fsdp2", dp=1, tp=8)}
++DIM, LAYERS = 8192, 4
++
++
++def rel_error(x, ref):
++    x, ref = x.float(), ref.float()
++    return float((x - ref).norm() / (ref.norm() + 1e-30))
++
++
++def full_value(name, shape, device="cuda"):
++    """the deterministic whole value of parameter `name` (bf16-rounded)"""
++    gen = torch.Generator(device=device).manual_seed(zlib.crc32(name.encode()))
++    x = torch.randn(shape, generator=gen, device=device, dtype=torch.float32)
++    x = 1.0 + 0.1 * x if name.endswith("norm.weight") else x / shape[-1] ** 0.5
++    return x.to(torch.bfloat16)
++
++
++def activation(tag, seq, device="cuda"):
++    gen = torch.Generator(device=device).manual_seed(zlib.crc32(tag.encode()))
++    return torch.randn(seq, DIM, generator=gen, device=device, dtype=torch.float32).to(torch.bfloat16)
++
++
++def model_config(impl, par, seq):
++    if impl == "simplefsdp":
++        from torchtitan.experiments.graph_trainer.llama3.flavors import build_model_config
++    else:
++        from torchtitan.models.llama3.flavors import build_model_config
++    cfg = build_model_config("70B", parallelism=par, seq_len=seq, attn_backend="varlen")
++    cfg.layers = cfg.layers[:LAYERS]
++    for lay in cfg.layers:
++        lay.attention.inner_attention.sdpa_backends = ["FLASH_ATTENTION"]
++    cfg.local_compile.regions = [r for r in cfg.local_compile.regions if r != "loss"]      # registered by the trainer
++    return cfg
++
++
++def build(arm, seq, prefetch):
++    from torchtitan.config.configs import PrecisionConfig, TrainingConfig
++    from torchtitan.config.parallelism import ParallelismConfig
++    from torchtitan.distributed.activation_remat import FullActivationRematConfig
++    from torchtitan.distributed.parallelism_context import DistributedTopology, ParallelismContext
++    from torchtitan.distributed.storage_sharding import FullyShardConfig
++    from torchtitan.tools import utils
++    a = ARMS[arm]
++    par = ParallelismConfig(data_parallel_shard_degree=a["dp"], tensor_parallel_degree=a["tp"],
++                            enable_sequence_parallel=a["tp"] > 1,
++                            storage_sharding=FullyShardConfig(unshard_in_current_stream=prefetch == "explicit"))
++    ctx = ParallelismContext.from_config(par, DistributedTopology(world_size=8), dump_folder=tempfile.mkdtemp())
++    cfg = model_config(a["impl"], par, seq)
++    prec = PrecisionConfig(dtype="bfloat16")
++    with ctx.activate_spmd(), torch.device("meta"), utils.set_default_dtype(torch.bfloat16):
++        model = cfg.build()
++    model.tok_embeddings, model.norm, model.lm_head = None, None, None
++    if a["impl"] == "simplefsdp":
++        from torchtitan.experiments.graph_trainer.configs import GraphTrainerCompileConfig
++        model = model.parallelize(parallelism_context=ctx, precision=prec,
++                                  training=TrainingConfig(num_tokens_per_microbatch_per_dp_rank=seq),
++                                  parallelism=par, compile_config=GraphTrainerCompileConfig(), activation_remat=None,
++                                  dump_folder=tempfile.mkdtemp())
++        FullActivationRematConfig().apply(model, block_container_fqns=["layers"])
++    else:
++        model = model.parallelize(parallelism_context=ctx, precision=prec, parallelism=par,
++                                  local_compile=cfg.local_compile, activation_remat=FullActivationRematConfig(),
++                                  dump_folder=tempfile.mkdtemp())
++    with ctx.activate_spmd():
++        model.to_empty(device="cuda")
++        model.init_weights(buffer_device=None)
++    return model, cfg, ctx
++
++
++def load_values(model):
++    """every parameter's local block of its deterministic whole value"""
++    from torch.distributed.tensor import DTensor
++    from torch.distributed.tensor._utils import compute_local_shape_and_global_offset
++    with torch.no_grad():
++        for n, p in model.named_parameters():
++            full = full_value(n, tuple(p.shape))
++            if isinstance(p, DTensor):
++                shape, off = compute_local_shape_and_global_offset(p.shape, p.device_mesh, p.placements)
++                p.to_local().copy_(full[tuple(slice(o, o + k) for o, k in zip(off, shape))])
++            else:
++                p.copy_(full)
++            del full
++    torch.cuda.synchronize()
++
++
++def main(out, arm, seq, action, reference, prefetch):
++    rank, world = int(os.environ["RANK"]), int(os.environ["WORLD_SIZE"])
++    torch.cuda.set_device(int(os.environ.get("LOCAL_RANK", rank)))
++    dist.init_process_group("nccl", device_id=torch.device("cuda", torch.cuda.current_device()))
++    import torch._inductor.config as icfg
++    from torch._dynamo.utils import counters
++    a = ARMS[arm]
++    t0 = time.time()
++    model, cfg, ctx = build(arm, seq, prefetch)
++    if a["impl"] == "simplefsdp":              # after parallelize: graph_trainer's apply_compile set its defaults
++        icfg.reorder_for_compute_comm_overlap = a["reorder"]
++        if a["reorder"]:
++            icfg.reorder_for_peak_memory = True
++    load_values(model)
++    tp = a["tp"]
++    tp_rank = rank % tp
++    n = seq // tp
++    x = activation("X0", seq)[tp_rank * n:(tp_rank + 1) * n].contiguous()
++    dy = activation("dY", seq)[tp_rank * n:(tp_rank + 1) * n].contiguous()
++    positions = torch.arange(seq, device="cuda")
++    inner = cfg.layers[0].attention.inner_attention
++    from torchtitan.models.common.attention import VarlenInnerAttention
++    with ctx.activate_spmd():
++        meta = {VarlenInnerAttention: inner.build_attention_metadata(positions, max_context_length=seq)}
++    fn = torch.compile(model, backend="inductor") if a["impl"] == "simplefsdp" else model
++    params = [p for p in model.parameters()]
++
++    def step(nvtx=False):
++        for p in params:
++            p.grad = None
++        with ctx.activate_spmd():
++            if nvtx:
++                torch.cuda.nvtx.range_push("fwd")
++            y = fn(x, positions, meta)
++            if nvtx:
++                torch.cuda.nvtx.range_pop()
++                torch.cuda.nvtx.range_push("bwd")
++            y.backward(dy)
++            if nvtx:
++                torch.cuda.nvtx.range_pop()
++        return y
++
++    y = step()
++    torch.cuda.synchronize()
++    row = dict(arm=arm, seq=seq, action=action, prefetch=prefetch if a["impl"] == "fsdp2" else None, world=world,
++               dp=a["dp"], tp=tp, setup_s=time.time() - t0,
++               inductor=dict(reorder_for_compute_comm_overlap=icfg.reorder_for_compute_comm_overlap,
++                             reorder_for_peak_memory=icfg.reorder_for_peak_memory),
++               resident_param_bytes_per_rank=sum((p.to_local() if hasattr(p, "to_local") else p).numel() * 2
++                                                 for p in params),
++               nccl_env={k: v for k, v in os.environ.items() if k.startswith("NCCL_")})
++    if action == "gate":
++        ref = torch.load(reference, mmap=True, weights_only=True)
++        full_y = torch.empty((seq, DIM), dtype=y.dtype, device="cuda")
++        tp_group = ctx.get_mesh("tp").get_group() if tp > 1 else None
++        if tp_group is not None:
++            dist.all_gather_into_tensor(full_y, y.contiguous(), group=tp_group)
++        else:
++            full_y.copy_(y)
++        errs = {"X4": rel_error(full_y.cpu(), ref["out"]) if rank == 0 else None}
++        for nm, p in model.named_parameters():
++            g = p.grad.full_tensor() if hasattr(p.grad, "full_tensor") else p.grad
++            if rank == 0:
++                errs[nm] = rel_error(g.float().cpu() / a["dp"], ref["grads"][nm])
++            del g
++        row.update(rel_err=errs)
++    elif action == "time":
++        from autokernel.runtime.harness import time_graph
++        torch.cuda.reset_peak_memory_stats()
++        samples = []
++
++        class _Step:
++            plan = type("P", (), {"pred_us": None})()
++
++            def replay(self):
++                step()
++        row["timing"] = time_graph(_Step(), n_replays=10, trials=7, warm=5, samples=samples)
++        row["timing"]["samples_ms"] = samples
++        mem = torch.tensor([torch.cuda.max_memory_allocated() / 2**30, torch.cuda.max_memory_reserved() / 2**30],
++                           device="cuda")
++        dist.all_reduce(mem, op=dist.ReduceOp.MAX)
++        row.update(max_memory_allocated_GiB=float(mem[0]), max_memory_reserved_GiB=float(mem[1]))
++    elif action == "profile":
++        for _ in range(2):
++            step()
++        torch.cuda.synchronize()
++        dist.barrier()
++        torch.cuda.cudart().cudaProfilerStart()
++        for k in range(3):
++            torch.cuda.nvtx.range_push(f"step {k}")
++            step(nvtx=True)
++            torch.cuda.synchronize()
++            torch.cuda.nvtx.range_pop()
++        torch.cuda.cudart().cudaProfilerStop()
++    elif action == "memsnap":
++        from torch.distributed.tensor import DTensor
++        from torch.distributed.tensor._utils import compute_local_shape_and_global_offset
++        unsharded = {}                          # per parameter: bytes after the data-parallel gather (TP shard kept)
++        for nm, p in model.named_parameters():
++            if isinstance(p, DTensor):
++                dims = [i for i, nme in enumerate(p.device_mesh.mesh_dim_names) if nme in ("tp",)]
++                if dims:
++                    sub = p.device_mesh[tuple(p.device_mesh.mesh_dim_names[i] for i in dims)]
++                    shape, _ = compute_local_shape_and_global_offset(p.shape, sub, [p.placements[i] for i in dims])
++                else:
++                    shape = tuple(p.shape)
++            else:
++                shape = tuple(p.shape)
++            unsharded[nm] = int(torch.Size(shape).numel()) * 2
++        row["unsharded_param_bytes"] = unsharded
++        step()
++        torch.cuda.synchronize()
++        torch.cuda.memory._record_memory_history(max_entries=1_000_000, stacks="all")
++        step()
++        torch.cuda.synchronize()
++        torch.cuda.memory._dump_snapshot(os.path.join(os.path.dirname(os.path.abspath(out)),
++                                                      f"memsnap_{arm}_{seq}_rank{rank}.pickle"))
++        torch.cuda.memory._record_memory_history(enabled=None)
++    row["graph_breaks"] = sum(counters["graph_break"].values())
++    row["graph_break_reasons"] = {str(k): v for k, v in counters["graph_break"].items()}
++    if rank == 0:
++        print(json.dumps(row), flush=True)
++        with open(out, "a") as f:
++            f.write(json.dumps(row) + "\n")
++    dist.barrier()
++    dist.destroy_process_group()
++
++
++if __name__ == "__main__":
++    ap = argparse.ArgumentParser()
++    ap.add_argument("out")
++    ap.add_argument("--arm", required=True, choices=tuple(ARMS))
++    ap.add_argument("--seq", type=int, required=True)
++    ap.add_argument("--action", required=True, choices=("gate", "time", "profile", "memsnap"))
++    ap.add_argument("--reference")
++    ap.add_argument("--prefetch", default="explicit", choices=("implicit", "explicit"))
++    a = ap.parse_args()
++    main(a.out, a.arm, a.seq, a.action, a.reference, a.prefetch)
+diff --git a/proto/ir_study/ir_c/results/search/training/t0/4_inductor_probe/ref.py b/proto/ir_study/ir_c/results/search/training/t0/4_inductor_probe/ref.py
+new file mode 100644
+index 0000000..0e3a02c
+--- /dev/null
++++ b/proto/ir_study/ir_c/results/search/training/t0/4_inductor_probe/ref.py
+@@ -0,0 +1,62 @@
++"""T0.4 numeric-gate reference: the same TorchTitan model (main's Llama-3 70B flavor, layers[:4], tok_embeddings /
++norm / lm_head None) on one GPU in fp32 autograd, no parallelism, no remat, with probe.py's values (every parameter's
++bf16-rounded deterministic value and the seeded X0 / dY, in fp32).  Attention: FlexInnerAttention (the flavor's
++"flex" backend: FA3 has no fp32 path), causal over the one document as the varlen metadata of the arms.
++Saves {"out": X4 [S, 8192] fp32, "grads": {name: dW fp32}} for probe.py --action gate.
++usage: torchrun --nproc_per_node=1 ref.py OUT.pt --seq S   (titan_env)"""
++import argparse
++import os
++import tempfile
++
++import torch
++import torch.distributed as dist
++
++from probe import LAYERS, activation, full_value
++
++
++def main(out, seq):
++    torch.cuda.set_device(0)
++    dist.init_process_group("nccl", device_id=torch.device("cuda", 0))
++    from torchtitan.config.configs import PrecisionConfig
++    from torchtitan.config.parallelism import ParallelismConfig
++    from torchtitan.distributed.parallelism_context import DistributedTopology, ParallelismContext
++    from torchtitan.models.common.attention import FlexInnerAttention
++    from torchtitan.models.llama3.flavors import build_model_config
++    from torchtitan.tools import utils
++    par = ParallelismConfig(data_parallel_shard_degree=1, tensor_parallel_degree=1)
++    ctx = ParallelismContext.from_config(par, DistributedTopology(world_size=1), dump_folder=tempfile.mkdtemp())
++    cfg = build_model_config("70B", parallelism=par, seq_len=seq, attn_backend="flex")
++    cfg.layers = cfg.layers[:LAYERS]
++    cfg.local_compile.regions = [r for r in cfg.local_compile.regions if r != "loss"]
++    with ctx.activate_spmd(), torch.device("meta"), utils.set_default_dtype(torch.float32):
++        model = cfg.build()
++    model.tok_embeddings, model.norm, model.lm_head = None, None, None
++    model = model.parallelize(parallelism_context=ctx, precision=PrecisionConfig(dtype="float32"), parallelism=par,
++                              local_compile=cfg.local_compile, activation_remat=None, dump_folder=tempfile.mkdtemp())
++    with ctx.activate_spmd():
++        model.to_empty(device="cuda")
++        model.init_weights(buffer_device=None)
++    with torch.no_grad():
++        for n, p in model.named_parameters():
++            p.copy_(full_value(n, tuple(p.shape)).float())
++    x = activation("X0", seq).float()
++    dy = activation("dY", seq).float()
++    positions = torch.arange(seq, device="cuda")
++    inner = cfg.layers[0].attention.inner_attention
++    with ctx.activate_spmd():
++        meta = {FlexInnerAttention: inner.build_attention_metadata(positions, max_context_length=seq)}
++        y = model(x, positions, meta)
++        y.backward(dy)
++    grads = {n: p.grad.detach().cpu() for n, p in model.named_parameters()}
++    torch.save(dict(seq=seq, out=y.detach().cpu(), grads=grads,
++                    attention=type(model.layers["0"].attention.inner_attention).__qualname__), out)
++    print(f"saved {out}: out {tuple(y.shape)}, {sum(1 for _ in model.parameters())} grads", flush=True)
++    dist.destroy_process_group()
++
++
++if __name__ == "__main__":
++    ap = argparse.ArgumentParser()
++    ap.add_argument("out")
++    ap.add_argument("--seq", type=int, required=True)
++    a = ap.parse_args()
++    main(a.out, a.seq)
+diff --git a/proto/ir_study/ir_c/results/search/training/t0/4_inductor_probe/weights_alive.py b/proto/ir_study/ir_c/results/search/training/t0/4_inductor_probe/weights_alive.py
+new file mode 100644
+index 0000000..bd04792
+--- /dev/null
++++ b/proto/ir_study/ir_c/results/search/training/t0/4_inductor_probe/weights_alive.py
+@@ -0,0 +1,53 @@
++"""T0.4: the maximum number of layers' full (data-parallel-gathered) weights alive at once, from one step's CUDA
++caching-allocator history (probe.py --action memsnap; torch.cuda.memory snapshot with python + C++ stacks).
++Method: an allocation is a gathered weight when its allocation stack has an all-gather frame (a frame whose function or
++file name contains "all_gather" -- SimpleFSDP's functional all_gather_into_tensor, FSDP2's foreach_all_gather /
++all-gather copy-in) and its size is at least the smallest unsharded parameter of the arm; it is alive from its "alloc"
++to its "free_completed".  Over the step's events: the alive gathered bytes, divided by one layer's unsharded parameter
++bytes (probe.py's unsharded_param_bytes, summed per layer) = layers' worth of full weights alive; and the count of
++alive gathered blocks whose size equals the largest single unsharded parameter (one per layer: feed_forward.w13) when
++the gathers are per parameter.  Reports the maxima and when (microseconds into the recorded step) they occur.
++usage: python3 weights_alive.py SNAPSHOT.pickle ROW.json   (ROW: the memsnap row of probe_results.jsonl)"""
++import json
++import pickle
++import sys
++
++
++def main(snap, row_path):
++    row = json.load(open(row_path))
++    sizes = row["unsharded_param_bytes"]
++    per_layer = {}
++    for n, b in sizes.items():
++        k = n.split(".")[1]
++        per_layer[k] = per_layer.get(k, 0) + b
++    layer_bytes = max(per_layer.values())
++    biggest = max(sizes.values())
++    smallest = min(b for b in sizes.values() if b > 0)
++    s = pickle.load(open(snap, "rb"))
++    dev = next(i for i, t in enumerate(s["device_traces"]) if t)
++    alive, cur, cur_big, best, best_big, t_best, t_big, n_ag = {}, 0, 0, 0, 0, None, None, 0
++    for e in s["device_traces"][dev]:
++        act, addr, size = e["action"], e["addr"], e["size"]
++        if act == "alloc" and size >= smallest and any(
++                "all_gather" in (f.get("name", "") + f.get("filename", "")) for f in e.get("frames", [])):
++            alive[addr] = size
++            n_ag += 1
++            cur += size
++            cur_big += size == biggest
++            if cur > best:
++                best, t_best = cur, e.get("time_us")
++            if cur_big > best_big:
++                best_big, t_big = cur_big, e.get("time_us")
++        elif act == "free_completed" and addr in alive:
++            size = alive.pop(addr)
++            cur -= size
++            cur_big -= size == biggest
++    out = dict(device=dev, gathered_allocations=n_ag, layer_unsharded_bytes=layer_bytes,
++               max_alive_gathered_bytes=best, max_layers_equivalent=best / layer_bytes, at_us=t_best,
++               max_alive_blocks_of_largest_param=best_big, largest_param_bytes=biggest, at_us_largest=t_big)
++    print(json.dumps(out))
++    return out
++
++
++if __name__ == "__main__":
++    main(sys.argv[1], sys.argv[2])
+diff --git a/proto/ir_study/ir_c/results/search/training/t0/nvls_gate.sh b/proto/ir_study/ir_c/results/search/training/t0/nvls_gate.sh
+new file mode 100755
+index 0000000..bddc529
+--- /dev/null
++++ b/proto/ir_study/ir_c/results/search/training/t0/nvls_gate.sh
+@@ -0,0 +1,20 @@
++#!/bin/bash
++# T0 rule: before each GPU batch, the existing 8-GPU NCCL smoke fullayer/p0/nvls_probe.py (NCCL defaults, NVLS on;
++# NCCL_DEBUG=INFO to see the NVLS setup).  Healthy = exit 0, the "ok:" line with the expected values (all_reduce 36.0,
++# reduce_scatter 8.0, all_gather 7.0) and "NVLS multicast support is available" on all 8 devices.  Writes
++# OUT/nvls_gate.log (verdict) and OUT/nvls_probe_nccl.log (full); returns 1 when unhealthy (the batch stops).
++# usage (box, repo copy root, under the batch's flock): bash nvls_gate.sh OUT_DIR
++set -u
++O=$1; mkdir -p $O
++unset LD_LIBRARY_PATH
++NCCL_DEBUG=INFO timeout 120 $HOME/ak_env/bin/torchrun --nproc_per_node=8 \
++  -m proto.ir_study.ir_c.results.search.fullayer.p0.nvls_probe > $O/nvls_probe_nccl.log 2>&1
++rc=$?
++ok=$(grep -h "^ok:" $O/nvls_probe_nccl.log | head -1)
++nvls=$(grep -h "NVLS multicast support is available on dev" $O/nvls_probe_nccl.log | sed 's/.*on dev //' | sort -u | wc -l)
++good=0
++if [ $rc = 0 ] && echo "$ok" | grep -q "'all_reduce': ([0-9.e-]*, 36.0)" && echo "$ok" | grep -q "'reduce_scatter': ([0-9.e-]*, 8.0)" \
++   && echo "$ok" | grep -q "'all_gather': ([0-9.e-]*, 7.0)" && [ "$nvls" = 8 ]; then good=1; fi
++{ echo "date: $(date -u +%FT%TZ)"; echo "exit: $rc"; echo "result: $ok"; echo "devices with NVLS multicast support: $nvls"
++  echo "verdict: $([ $good = 1 ] && echo HEALTHY || echo UNHEALTHY)"; } > $O/nvls_gate.log
++[ $good = 1 ]
+diff --git a/proto/ir_study/ir_c/results/search/training/t0/run_t0.sh b/proto/ir_study/ir_c/results/search/training/t0/run_t0.sh
+new file mode 100755
+index 0000000..692f91a
+--- /dev/null
++++ b/proto/ir_study/ir_c/results/search/training/t0/run_t0.sh
+@@ -0,0 +1,26 @@
++#!/bin/bash
++# T0 box steps, driven from the Mac (rules: flock ~/.gpu.lock, NVLS on, the NVLS gate first in every batch, pull back
++# after the batch, never stop the box, never touch other jobs; this driver is the only waiter): record
++# STEP/box/BATCH.version.txt and BATCH.code.diff (HEAD, status, diff vs HEAD incl. untracked .py / .sh), rsync the
++# worktree to ~/ak_t0 without .git, launch `bash SCRIPT ~/t0_out/BATCH` there under nohup flock, wait for DONE, pull
++# ~/t0_out/BATCH back to STEP/box/out/BATCH.  usage: bash run_t0.sh HOST STEP_DIR BATCH SCRIPT [ARGS...]
++# (STEP_DIR and SCRIPT repository-relative)
++set -u
++HOST=$1; STEP=$2; BATCH=$3; SCRIPT=$4; shift 4
++SSH="ssh -i $HOME/.ssh/ak-h100 -o ServerAliveInterval=60 ubuntu@$HOST"
++SRC=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
++cd $SRC || exit 1
++mkdir -p $STEP/box/out
++{ echo "date: $(date -u +%FT%TZ)"; echo "git rev-parse HEAD: $(git rev-parse HEAD)"
++  echo "branch: $(git rev-parse --abbrev-ref HEAD)"; echo "git status --short:"; git status --short
++  echo "git diff --stat HEAD (tracked files):"; git diff --stat HEAD; } > $STEP/box/$BATCH.version.txt
++{ git diff HEAD
++  git ls-files --others --exclude-standard -- '*.py' '*.sh' | while read -r f; do git diff --no-index /dev/null "$f"; done
++} > $STEP/box/$BATCH.code.diff
++rsync -a --delete --exclude .git --exclude __pycache__ -e "ssh -i $HOME/.ssh/ak-h100" ./ ubuntu@$HOST:ak_t0/ || exit 1
++$SSH "rm -rf ~/t0_out/$BATCH && mkdir -p ~/t0_out/$BATCH && date -u +LOCK_REQUEST_%FT%TZ > ~/t0_out/$BATCH/lock.txt && cd ~/ak_t0 && (AK_VERSION_FILE=$STEP/box/$BATCH.version.txt nohup flock \$HOME/.gpu.lock bash $SCRIPT \$HOME/t0_out/$BATCH $* > ~/t0_out/$BATCH/batch.out 2>&1 < /dev/null &)" || exit 1
++echo "$(date -u +%T) batch $BATCH launched (queued on ~/.gpu.lock)"
++until $SSH "test -f ~/t0_out/$BATCH/DONE"; do sleep 60; done
++rsync -a -e "ssh -i $HOME/.ssh/ak-h100" ubuntu@$HOST:t0_out/$BATCH $STEP/box/out/ || exit 1
++echo "$(date -u +%T) batch $BATCH done, pulled back to $STEP/box/out/$BATCH"
++cat $STEP/box/out/$BATCH/lock.txt
