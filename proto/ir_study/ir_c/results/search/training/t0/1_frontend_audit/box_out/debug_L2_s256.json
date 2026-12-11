@@ -1,0 +1,1085 @@
+{
+ "argv": [
+  "check_trace.py",
+  "--flavor",
+  "debugmodel",
+  "--layers",
+  "2",
+  "--seq",
+  "256",
+  "--extract",
+  "--compat",
+  "--out",
+  "debug_L2_s256.json"
+ ],
+ "torch": "2.15.0+cu132",
+ "python": "3.12.3",
+ "executable": "/home/ubuntu/titan_env/bin/python",
+ "torchtitan_path": [
+  "/home/ubuntu/torchtitan/torchtitan"
+ ],
+ "workload": {
+  "kind": "torch",
+  "model": "llama_train",
+  "flavor": "debugmodel",
+  "L": 2,
+  "seq": 256,
+  "mesh": [
+   8
+  ]
+ },
+ "trace_seconds": 4.563595533370972,
+ "output_layouts": {
+  "loss": "u:R"
+ },
+ "traced": {
+  "ops": 310,
+  "by_phase": {
+   "fwd": 122,
+   "bwd": 173,
+   "opt": 15
+  },
+  "by_phase_kind_fn": [
+   [
+    "bwd",
+    "attention_bwd",
+    "None",
+    2
+   ],
+   [
+    "bwd",
+    "einsum",
+    "None",
+    18
+   ],
+   [
+    "bwd",
+    "einsum",
+    "embed_dw",
+    1
+   ],
+   [
+    "bwd",
+    "elementwise",
+    "add",
+    13
+   ],
+   [
+    "bwd",
+    "elementwise",
+    "addc",
+    2
+   ],
+   [
+    "bwd",
+    "elementwise",
+    "concat",
+    6
+   ],
+   [
+    "bwd",
+    "elementwise",
+    "copy",
+    24
+   ],
+   [
+    "bwd",
+    "elementwise",
+    "exp",
+    1
+   ],
+   [
+    "bwd",
+    "elementwise",
+    "expr",
+    8
+   ],
+   [
+    "bwd",
+    "elementwise",
+    "mul",
+    59
+   ],
+   [
+    "bwd",
+    "elementwise",
+    "neg",
+    4
+   ],
+   [
+    "bwd",
+    "elementwise",
+    "pick_bwd",
+    1
+   ],
+   [
+    "bwd",
+    "elementwise",
+    "scale",
+    16
+   ],
+   [
+    "bwd",
+    "elementwise",
+    "sigmoid",
+    2
+   ],
+   [
+    "bwd",
+    "elementwise",
+    "sub",
+    3
+   ],
+   [
+    "bwd",
+    "local_map",
+    "stack",
+    2
+   ],
+   [
+    "bwd",
+    "rowwise",
+    "sum",
+    11
+   ],
+   [
+    "fwd",
+    "attention",
+    "None",
+    2
+   ],
+   [
+    "fwd",
+    "einsum",
+    "None",
+    10
+   ],
+   [
+    "fwd",
+    "elementwise",
+    "add",
+    8
+   ],
+   [
+    "fwd",
+    "elementwise",
+    "addc",
+    5
+   ],
+   [
+    "fwd",
+    "elementwise",
+    "concat",
+    4
+   ],
+   [
+    "fwd",
+    "elementwise",
+    "copy",
+    19
+   ],
+   [
+    "fwd",
+    "elementwise",
+    "expr",
+    22
+   ],
+   [
+    "fwd",
+    "elementwise",
+    "mul",
+    25
+   ],
+   [
+    "fwd",
+    "elementwise",
+    "neg",
+    4
+   ],
+   [
+    "fwd",
+    "elementwise",
+    "rsqrt",
+    5
+   ],
+   [
+    "fwd",
+    "elementwise",
+    "scale",
+    6
+   ],
+   [
+    "fwd",
+    "elementwise",
+    "silu",
+    2
+   ],
+   [
+    "fwd",
+    "elementwise",
+    "sub",
+    1
+   ],
+   [
+    "fwd",
+    "gather",
+    "index",
+    1
+   ],
+   [
+    "fwd",
+    "rowwise",
+    "embed",
+    1
+   ],
+   [
+    "fwd",
+    "rowwise",
+    "logsumexp",
+    1
+   ],
+   [
+    "fwd",
+    "rowwise",
+    "pick",
+    1
+   ],
+   [
+    "fwd",
+    "rowwise",
+    "sum",
+    5
+   ],
+   [
+    "opt",
+    "elementwise",
+    "adam",
+    15
+   ]
+  ],
+  "multi_output_ops": [
+   [
+    [
+     "bwd",
+     "attention_bwd",
+     "None",
+     3
+    ],
+    2
+   ],
+   [
+    [
+     "fwd",
+     "attention",
+     "None",
+     2
+    ],
+    2
+   ]
+  ],
+  "attention_ops": [
+   {
+    "name": "attention35",
+    "kind": "attention",
+    "phase": "fwd",
+    "inputs": [
+     "copy35",
+     "copy36",
+     "win14"
+    ],
+    "outputs": [
+     "attn37",
+     "lse38"
+    ],
+    "out_axes": {
+     "attn37": [
+      "wqkv_weight00",
+      "s",
+      "wqkv_weight011"
+     ],
+     "lse38": [
+      "wqkv_weight00",
+      "s"
+     ]
+    },
+    "out_contract": {
+     "attn37": [
+      "wqkv_weight011",
+      "s_k"
+     ],
+     "lse38": [
+      "wqkv_weight011",
+      "s_k"
+     ]
+    },
+    "contract_axes": [
+     "wqkv_weight011",
+     "s_k"
+    ],
+    "spec": {
+     "causal": true,
+     "query_axis": "s",
+     "key_axis": "s_k"
+    }
+   },
+   {
+    "name": "attention87",
+    "kind": "attention",
+    "phase": "fwd",
+    "inputs": [
+     "copy88",
+     "copy89",
+     "win69"
+    ],
+    "outputs": [
+     "attn90",
+     "lse91"
+    ],
+    "out_axes": {
+     "attn90": [
+      "wqkv_weight00",
+      "s",
+      "wqkv_weight011"
+     ],
+     "lse91": [
+      "wqkv_weight00",
+      "s"
+     ]
+    },
+    "out_contract": {
+     "attn90": [
+      "wqkv_weight011",
+      "s_k"
+     ],
+     "lse91": [
+      "wqkv_weight011",
+      "s_k"
+     ]
+    },
+    "contract_axes": [
+     "wqkv_weight011",
+     "s_k"
+    ],
+    "spec": {
+     "causal": true,
+     "query_axis": "s",
+     "key_axis": "s_k"
+    }
+   },
+   {
+    "name": "attention_bwd181",
+    "kind": "attention_bwd",
+    "phase": "bwd",
+    "inputs": [
+     "copy88",
+     "copy89",
+     "win69",
+     "attn90",
+     "mm186",
+     "lse91"
+    ],
+    "outputs": [
+     "dq187",
+     "dk188",
+     "dv189"
+    ],
+    "out_axes": {
+     "dq187": [
+      "s",
+      "wqkv_weight00",
+      "wqkv_weight011"
+     ],
+     "dk188": [
+      "s",
+      "wqkv_weight00",
+      "wqkv_weight011"
+     ],
+     "dv189": [
+      "s",
+      "wqkv_weight00wqkv_weight011"
+     ]
+    },
+    "out_contract": {
+     "dq187": [
+      "wqkv_weight011",
+      "s_k"
+     ],
+     "dk188": [
+      "wqkv_weight011",
+      "s"
+     ],
+     "dv189": [
+      "wqkv_weight011",
+      "s"
+     ]
+    },
+    "contract_axes": [
+     "wqkv_weight011",
+     "s_k",
+     "s"
+    ],
+    "spec": {
+     "causal": true,
+     "query_axis": "s",
+     "key_axis": "s_k"
+    }
+   },
+   {
+    "name": "attention_bwd254",
+    "kind": "attention_bwd",
+    "phase": "bwd",
+    "inputs": [
+     "copy35",
+     "copy36",
+     "win14",
+     "attn37",
+     "mm262",
+     "lse38"
+    ],
+    "outputs": [
+     "dq263",
+     "dk264",
+     "dv265"
+    ],
+    "out_axes": {
+     "dq263": [
+      "s",
+      "wqkv_weight00",
+      "wqkv_weight011"
+     ],
+     "dk264": [
+      "s",
+      "wqkv_weight00",
+      "wqkv_weight011"
+     ],
+     "dv265": [
+      "s",
+      "wqkv_weight00wqkv_weight011"
+     ]
+    },
+    "out_contract": {
+     "dq263": [
+      "wqkv_weight011",
+      "s_k"
+     ],
+     "dk264": [
+      "wqkv_weight011",
+      "s"
+     ],
+     "dv265": [
+      "wqkv_weight011",
+      "s"
+     ]
+    },
+    "contract_axes": [
+     "wqkv_weight011",
+     "s_k",
+     "s"
+    ],
+    "spec": {
+     "causal": true,
+     "query_axis": "s",
+     "key_axis": "s_k"
+    }
+   }
+  ],
+  "bwd_einsum_count": 19,
+  "bwd_einsum_sample": [
+   {
+    "name": "einsum129",
+    "inputs": {
+     "copy133": [
+      "s",
+      "lm_head_weight0"
+     ],
+     "copy118": [
+      "s",
+      "tok_embeddings_weight1"
+     ]
+    },
+    "outputs": {
+     "mm134": [
+      "lm_head_weight0",
+      "tok_embeddings_weight1"
+     ]
+    },
+    "contract": [
+     "s"
+    ],
+    "fn": null
+   },
+   {
+    "name": "einsum130",
+    "inputs": {
+     "copy133": [
+      "s",
+      "lm_head_weight0"
+     ],
+     "model_lm_head_weight": [
+      "lm_head_weight0",
+      "tok_embeddings_weight1"
+     ]
+    },
+    "outputs": {
+     "mm135": [
+      "s",
+      "tok_embeddings_weight1"
+     ]
+    },
+    "contract": [
+     "lm_head_weight0"
+    ],
+    "fn": null
+   },
+   {
+    "name": "einsum148",
+    "inputs": {
+     "copy152": [
+      "s",
+      "tok_embeddings_weight1"
+     ],
+     "mul107": [
+      "s",
+      "w13_weight1"
+     ]
+    },
+    "outputs": {
+     "mm153": [
+      "tok_embeddings_weight1",
+      "w13_weight1"
+     ]
+    },
+    "contract": [
+     "s"
+    ],
+    "fn": null
+   },
+   {
+    "name": "einsum149",
+    "inputs": {
+     "copy152": [
+      "s",
+      "tok_embeddings_weight1"
+     ],
+     "model_layers1_feed_forward_w2_weight": [
+      "tok_embeddings_weight1",
+      "w13_weight1"
+     ]
+    },
+    "outputs": {
+     "mm154": [
+      "s",
+      "w13_weight1"
+     ]
+    },
+    "contract": [
+     "tok_embeddings_weight1"
+    ],
+    "fn": null
+   },
+   {
+    "name": "einsum159",
+    "inputs": {
+     "stack164": [
+      "s",
+      "w13_weight0",
+      "w13_weight1"
+     ],
+     "copy102": [
+      "s",
+      "tok_embeddings_weight1"
+     ]
+    },
+    "outputs": {
+     "mm165": [
+      "w13_weight0",
+      "w13_weight1",
+      "tok_embeddings_weight1"
+     ]
+    },
+    "contract": [
+     "s"
+    ],
+    "fn": null
+   },
+   {
+    "name": "einsum160",
+    "inputs": {
+     "stack164": [
+      "s",
+      "w13_weight0",
+      "w13_weight1"
+     ],
+     "model_layers1_feed_forward_w13_weight": [
+      "w13_weight0",
+      "w13_weight1",
+      "tok_embeddings_weight1"
+     ]
+    },
+    "outputs": {
+     "mm166": [
+      "s",
+      "tok_embeddings_weight1"
+     ]
+    },
+    "contract": [
+     "w13_weight0",
+     "w13_weight1"
+    ],
+    "fn": null
+   },
+   {
+    "name": "einsum179",
+    "inputs": {
+     "add184": [
+      "s",
+      "tok_embeddings_weight1"
+     ],
+     "attn90": [
+      "wqkv_weight00",
+      "s",
+      "wqkv_weight011"
+     ]
+    },
+    "outputs": {
+     "mm185": [
+      "tok_embeddings_weight1",
+      "wqkv_weight00wqkv_weight011"
+     ]
+    },
+    "contract": [
+     "s"
+    ],
+    "fn": null
+   },
+   {
+    "name": "einsum180",
+    "inputs": {
+     "add184": [
+      "s",
+      "tok_embeddings_weight1"
+     ],
+     "model_layers1_attention_wo_weight": [
+      "tok_embeddings_weight1",
+      "wqkv_weight00wqkv_weight011"
+     ]
+    },
+    "outputs": {
+     "mm186": [
+      "s",
+      "wqkv_weight00wqkv_weight011"
+     ]
+    },
+    "contract": [
+     "tok_embeddings_weight1"
+    ],
+    "fn": null
+   },
+   {
+    "name": "einsum201",
+    "inputs": {
+     "cat208": [
+      "s",
+      "wqkv_weight00",
+      "wqkv_weight010",
+      "wqkv_weight011"
+     ],
+     "copy65": [
+      "s",
+      "tok_embeddings_weight1"
+     ]
+    },
+    "outputs": {
+     "mm209": [
+      "prod11",
+      "tok_embeddings_weight1"
+     ]
+    },
+    "contract": [
+     "s"
+    ],
+    "fn": null
+   },
+   {
+    "name": "einsum202",
+    "inputs": {
+     "cat208": [
+      "s",
+      "wqkv_weight00",
+      "wqkv_weight010",
+      "wqkv_weight011"
+     ],
+     "model_layers1_attention_qkv_linear_wqkv_weight": [
+      "prod11",
+      "tok_embeddings_weight1"
+     ]
+    },
+    "outputs": {
+     "mm210": [
+      "s",
+      "tok_embeddings_weight1"
+     ]
+    },
+    "contract": [
+     "wqkv_weight00",
+     "wqkv_weight010",
+     "wqkv_weight011"
+    ],
+    "fn": null
+   },
+   {
+    "name": "einsum221",
+    "inputs": {
+     "add228": [
+      "s",
+      "tok_embeddings_weight1"
+     ],
+     "mul54": [
+      "s",
+      "w13_weight1"
+     ]
+    },
+    "outputs": {
+     "mm229": [
+      "tok_embeddings_weight1",
+      "w13_weight1"
+     ]
+    },
+    "contract": [
+     "s"
+    ],
+    "fn": null
+   },
+   {
+    "name": "einsum222",
+    "inputs": {
+     "add228": [
+      "s",
+      "tok_embeddings_weight1"
+     ],
+     "model_layers0_feed_forward_w2_weight": [
+      "tok_embeddings_weight1",
+      "w13_weight1"
+     ]
+    },
+    "outputs": {
+     "mm230": [
+      "s",
+      "w13_weight1"
+     ]
+    },
+    "contract": [
+     "tok_embeddings_weight1"
+    ],
+    "fn": null
+   },
+   {
+    "name": "einsum232",
+    "inputs": {
+     "stack240": [
+      "s",
+      "w13_weight0",
+      "w13_weight1"
+     ],
+     "copy49": [
+      "s",
+      "tok_embeddings_weight1"
+     ]
+    },
+    "outputs": {
+     "mm241": [
+      "w13_weight0",
+      "w13_weight1",
+      "tok_embeddings_weight1"
+     ]
+    },
+    "contract": [
+     "s"
+    ],
+    "fn": null
+   },
+   {
+    "name": "einsum233",
+    "inputs": {
+     "stack240": [
+      "s",
+      "w13_weight0",
+      "w13_weight1"
+     ],
+     "model_layers0_feed_forward_w13_weight": [
+      "w13_weight0",
+      "w13_weight1",
+      "tok_embeddings_weight1"
+     ]
+    },
+    "outputs": {
+     "mm242": [
+      "s",
+      "tok_embeddings_weight1"
+     ]
+    },
+    "contract": [
+     "w13_weight0",
+     "w13_weight1"
+    ],
+    "fn": null
+   },
+   {
+    "name": "einsum252",
+    "inputs": {
+     "add260": [
+      "s",
+      "tok_embeddings_weight1"
+     ],
+     "attn37": [
+      "wqkv_weight00",
+      "s",
+      "wqkv_weight011"
+     ]
+    },
+    "outputs": {
+     "mm261": [
+      "tok_embeddings_weight1",
+      "wqkv_weight00wqkv_weight011"
+     ]
+    },
+    "contract": [
+     "s"
+    ],
+    "fn": null
+   },
+   {
+    "name": "einsum253",
+    "inputs": {
+     "add260": [
+      "s",
+      "tok_embeddings_weight1"
+     ],
+     "model_layers0_attention_wo_weight": [
+      "tok_embeddings_weight1",
+      "wqkv_weight00wqkv_weight011"
+     ]
+    },
+    "outputs": {
+     "mm262": [
+      "s",
+      "wqkv_weight00wqkv_weight011"
+     ]
+    },
+    "contract": [
+     "tok_embeddings_weight1"
+    ],
+    "fn": null
+   },
+   {
+    "name": "einsum274",
+    "inputs": {
+     "cat284": [
+      "s",
+      "wqkv_weight00",
+      "wqkv_weight010",
+      "wqkv_weight011"
+     ],
+     "copy10": [
+      "s",
+      "tok_embeddings_weight1"
+     ]
+    },
+    "outputs": {
+     "mm285": [
+      "prod11",
+      "tok_embeddings_weight1"
+     ]
+    },
+    "contract": [
+     "s"
+    ],
+    "fn": null
+   },
+   {
+    "name": "einsum275",
+    "inputs": {
+     "cat284": [
+      "s",
+      "wqkv_weight00",
+      "wqkv_weight010",
+      "wqkv_weight011"
+     ],
+     "model_layers0_attention_qkv_linear_wqkv_weight": [
+      "prod11",
+      "tok_embeddings_weight1"
+     ]
+    },
+    "outputs": {
+     "mm286": [
+      "s",
+      "tok_embeddings_weight1"
+     ]
+    },
+    "contract": [
+     "wqkv_weight00",
+     "wqkv_weight010",
+     "wqkv_weight011"
+    ],
+    "fn": null
+   },
+   {
+    "name": "einsum294",
+    "inputs": {
+     "add304": [
+      "s",
+      "tok_embeddings_weight1"
+     ],
+     "tok": [
+      "s"
+     ],
+     "vid": [
+      "tok_embeddings_weight0"
+     ]
+    },
+    "outputs": {
+     "dw305": [
+      "tok_embeddings_weight0",
+      "tok_embeddings_weight1"
+     ]
+    },
+    "contract": [
+     "s"
+    ],
+    "fn": "embed_dw"
+   }
+  ],
+  "bwd_elementwise_fns": {
+   "pick_bwd": 1,
+   "scale": 16,
+   "exp": 1,
+   "mul": 59,
+   "sub": 3,
+   "copy": 24,
+   "add": 13,
+   "sigmoid": 2,
+   "addc": 2,
+   "expr": 8,
+   "neg": 4,
+   "concat": 6
+  },
+  "bwd_rowwise_fns": {
+   "sum": 11
+  },
+  "saved": {
+   "bwd_ops_with_saved": 74,
+   "distinct_tensors": 61,
+   "param_tensors": 14,
+   "act_bytes": 9692160
+  },
+  "params": 20,
+  "grad_role_tensors": 15,
+  "opt_ops": 15,
+  "inputs": [
+   "tok",
+   "labels",
+   "vid",
+   "vid2"
+  ],
+  "outputs": [
+   "loss"
+  ],
+  "numerics_version": 1
+ },
+ "traced_library": {
+  "nomatch": {},
+  "noprice": {},
+  "priced": {
+   "fwd|rowwise|embed": 1,
+   "fwd|elementwise|copy": 19,
+   "fwd|elementwise|mul": 25,
+   "fwd|rowwise|sum": 5,
+   "fwd|elementwise|scale": 6,
+   "fwd|elementwise|addc": 5,
+   "fwd|elementwise|rsqrt": 5,
+   "fwd|einsum|None": 10,
+   "fwd|elementwise|expr": 22,
+   "fwd|gather|index": 1,
+   "fwd|elementwise|neg": 4,
+   "fwd|elementwise|concat": 4,
+   "fwd|elementwise|add": 8,
+   "fwd|attention|None": 2,
+   "fwd|elementwise|silu": 2,
+   "fwd|rowwise|logsumexp": 1,
+   "fwd|elementwise|sub": 1,
+   "fwd|rowwise|pick": 1,
+   "bwd|elementwise|pick_bwd": 1,
+   "bwd|elementwise|scale": 16,
+   "bwd|elementwise|exp": 1,
+   "bwd|rowwise|sum": 11,
+   "bwd|elementwise|mul": 59,
+   "bwd|elementwise|sub": 3,
+   "bwd|elementwise|copy": 24,
+   "bwd|einsum|None": 18,
+   "bwd|elementwise|add": 13,
+   "bwd|elementwise|sigmoid": 2,
+   "bwd|elementwise|addc": 2,
+   "bwd|local_map|stack": 2,
+   "bwd|attention_bwd|None": 2,
+   "bwd|elementwise|expr": 8,
+   "bwd|elementwise|neg": 4,
+   "bwd|elementwise|concat": 6,
+   "bwd|einsum|embed_dw": 1,
+   "opt|elementwise|adam": 15
+  },
+  "samples": {
+   "price:fwd|rowwise|embed": "rowwise0: 2.8 us",
+   "price:fwd|elementwise|copy": "elementwise1: 2.4 us",
+   "price:fwd|elementwise|mul": "elementwise2: 2.9 us",
+   "price:fwd|rowwise|sum": "rowwise3: 2.8 us",
+   "price:fwd|elementwise|scale": "elementwise4: 2.4 us",
+   "price:fwd|elementwise|addc": "elementwise5: 2.4 us",
+   "price:fwd|elementwise|rsqrt": "elementwise6: 2.4 us",
+   "price:fwd|einsum|None": "einsum10: 2.8 us",
+   "price:fwd|elementwise|expr": "elementwise11: 2.9 us",
+   "price:fwd|gather|index": "gather14: 2.7 us",
+   "price:fwd|elementwise|neg": "elementwise21: 2.8 us",
+   "price:fwd|elementwise|concat": "elementwise22: 2.9 us",
+   "price:fwd|elementwise|add": "elementwise24: 3.0 us",
+   "price:fwd|attention|None": "attention35: 6.5 us",
+   "price:fwd|elementwise|silu": "elementwise50: 3.0 us",
+   "price:fwd|rowwise|logsumexp": "rowwise117: 3.3 us",
+   "price:fwd|elementwise|sub": "elementwise118: 3.9 us",
+   "price:fwd|rowwise|pick": "rowwise119: 3.3 us",
+   "price:bwd|elementwise|pick_bwd": "elementwise122: 3.3 us",
+   "price:bwd|elementwise|scale": "elementwise123: 3.9 us",
+   "price:bwd|elementwise|exp": "elementwise124: 3.9 us",
+   "price:bwd|rowwise|sum": "rowwise125: 3.3 us",
+   "price:bwd|elementwise|mul": "elementwise126: 3.9 us",
+   "price:bwd|elementwise|sub": "elementwise127: 4.6 us",
+   "price:bwd|elementwise|copy": "elementwise128: 3.6 us",
+   "price:bwd|einsum|None": "einsum129: 3.2 us",
+   "price:bwd|elementwise|add": "elementwise146: 3.0 us",
+   "price:bwd|elementwise|sigmoid": "elementwise152: 3.0 us",
+   "price:bwd|elementwise|addc": "elementwise155: 3.0 us",
+   "price:bwd|local_map|stack": "local_map158: 2.7 us",
+   "price:bwd|attention_bwd|None": "attention_bwd181: 13.3 us",
+   "price:bwd|elementwise|expr": "elementwise185: 2.4 us",
+   "price:bwd|elementwise|neg": "elementwise187: 2.8 us",
+   "price:bwd|elementwise|concat": "elementwise188: 2.9 us",
+   "price:bwd|einsum|embed_dw": "einsum294: 2.5 us",
+   "price:opt|elementwise|adam": "opt_model_tok_embeddings_weight: 3.6 us"
+  }
+ },
+ "traced_library_seconds": 1.4181981086730957,
+ "extract_seconds": 0.10765266418457031,
+ "extracted": {
+  "ops": 309,
+  "by_phase": {
+   "fwd": 121,
+   "bwd": 173,
+   "opt": 15
+  },
+  "residents": {},
+  "classes": 321,
+  "counts": [
+   321,
+   290
+  ]
+ }
+}

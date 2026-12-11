@@ -1,0 +1,15 @@
+new_empty_strided phase: bwd seq_nr: None keys: ['nn_module_stack', 'stack_trace', 'tensor_meta', 'torch_fn', 'val']
+   from_node: []
+   torch_fn: ('new_empty_strided.default_1', 'OpOverload.new_empty_strided.default') shape: (1, 32, 256, 24)
+copy_2 phase: bwd seq_nr: None keys: ['nn_module_stack', 'stack_trace', 'tensor_meta', 'torch_fn', 'val']
+   from_node: []
+   torch_fn: ('copy.default_3', 'OpOverload.copy.default') shape: (1, 32, 256, 24)
+copy_3 phase: bwd seq_nr: None keys: ['nn_module_stack', 'stack_trace', 'tensor_meta', 'torch_fn', 'val']
+   from_node: []
+   torch_fn: ('copy.default_4', 'OpOverload.copy.default') shape: (1, 32, 256, 8)
+slice_scatter_2 phase: bwd seq_nr: None keys: ['nn_module_stack', 'stack_trace', 'tensor_meta', 'torch_fn', 'val']
+   from_node: []
+   torch_fn: ('slice_scatter.default_3', 'OpOverload.slice_scatter.default') shape: (1, 32, 256, 24)
+copy_4 phase: bwd seq_nr: None keys: ['nn_module_stack', 'stack_trace', 'tensor_meta', 'torch_fn', 'val']
+   from_node: []
+   torch_fn: ('copy.default_5', 'OpOverload.copy.default') shape: (1, 32, 256, 24)

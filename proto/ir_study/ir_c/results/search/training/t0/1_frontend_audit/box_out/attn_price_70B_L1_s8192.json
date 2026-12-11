@@ -1,0 +1,60 @@
+{
+ "argv": [
+  "check_attn_price.py",
+  "--flavor",
+  "70B",
+  "--layers",
+  "1",
+  "--seq",
+  "8192",
+  "--out",
+  "attn_price_70B_L1_s8192.json"
+ ],
+ "tc": 920899141253416.6,
+ "rows": [
+  {
+   "op": "attention35",
+   "kind": "attention",
+   "q_leaf_axes": {
+    "s": 8192,
+    "wqkv_weight00": 8,
+    "wo_weight110": 8,
+    "wqkv_weight011": 128
+   },
+   "roles": [
+    "['s', 'wqkv_weight00', 'wo_weight110', 'wqkv_weight011']",
+    "['wqkv_weight00']",
+    "[]",
+    "['s']",
+    "['wo_weight110', 'wqkv_weight011']"
+   ],
+   "measured_row": false,
+   "attn_table_loaded": false,
+   "op_time_us": 247.57396962494616,
+   "heads_all": 64,
+   "flop_time_all_heads_causal_us": 1193.9544500817728
+  },
+  {
+   "op": "attention_bwd129",
+   "kind": "attention_bwd",
+   "q_leaf_axes": {
+    "s": 8192,
+    "wqkv_weight00": 8,
+    "wo_weight110": 8,
+    "wqkv_weight011": 128
+   },
+   "roles": [
+    "['s', 'wqkv_weight00', 'wo_weight110', 'wqkv_weight011']",
+    "['wqkv_weight00']",
+    "[]",
+    "['s']",
+    "['wo_weight110', 'wqkv_weight011']"
+   ],
+   "measured_row": false,
+   "attn_table_loaded": false,
+   "op_time_us": 725.694703894275,
+   "heads_all": 64,
+   "flop_time_all_heads_causal_us": 2984.886125204432
+  }
+ ]
+}

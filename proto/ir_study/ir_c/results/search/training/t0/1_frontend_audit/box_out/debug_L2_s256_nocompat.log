@@ -1,0 +1,15 @@
+Traceback (most recent call last):
+  File "/home/ubuntu/t0_1_audit/check_trace.py", line 119, in main
+    g, kw = workload(d)
+            ^^^^^^^^^^^
+  File "/home/ubuntu/ak_m5/autokernel/workloads/registry.py", line 87, in workload
+    g = titan_train.build(d.get("flavor"), d.get("L"), d.get("seq"), mesh, numerics_version)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_m5/autokernel/workloads/titan_train.py", line 95, in build
+    cfg = model_config(flavor or FLAVOR, seq or SEQ, layers)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_m5/autokernel/workloads/titan_train.py", line 61, in model_config
+    cfg.local_compile_regions = []
+    ^^^^^^^^^^^^^^^^^^^^^^^^^
+AttributeError: 'Config' object has no attribute 'local_compile_regions'
+

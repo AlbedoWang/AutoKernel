@@ -1,0 +1,12 @@
+Traceback (most recent call last):
+  File "/home/ubuntu/t0_1_audit/check_deepseek_bwd.py", line 56, in main
+    g = trace(_Step(model), (ids, ids.clone()), mesh=(("u", 8),), name="deepseek_v3_l0_train_probe",
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/ak_m5/autokernel/workloads/aten.py", line 2013, in trace
+    tr.run()
+  File "/home/ubuntu/ak_m5/autokernel/workloads/aten.py", line 350, in run
+    self.call(n)
+  File "/home/ubuntu/ak_m5/autokernel/workloads/aten.py", line 468, in call
+    raise Unsupported(f"{n.name}: applying {t} to an uninitialized tensor")
+autokernel.mesh.ir.Unsupported: copy: applying aten.copy.default to an uninitialized tensor
+
