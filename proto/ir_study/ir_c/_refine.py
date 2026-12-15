@@ -1,12 +1,13 @@
-"""Refine a shortlist of existing S1 runs under the multi-layer objective."""
+"""Search from spatial programs generated in this invocation under the multi-layer objective."""
 from dataclasses import replace
 
 from autokernel.mesh.ir import Illegal
 from proto.ir_study.common import cost
 from proto.ir_study.ir_c._joint import _REGIONS, _partition, _physical, _region, _schedule, _score
-from proto.ir_study.ir_c._neighborhood import _coarser, _layouts, _lift, _storage, _subsets, _sums
+from proto.ir_study.ir_c._neighborhood import _coarser, _layouts, _lift, _storage, _subsets, _sums, _tiles
 from proto.ir_study.ir_c.lns import Moves
 from proto.ir_study.ir_c.lower import lower
+from proto.ir_study.ir_c.spatial_milp import solve_pareto_skeletons
 
 
 def _replicas(space, program):
@@ -33,6 +34,8 @@ def _trial(space, parent, program, proposed, layers, boundary):
     fixed = {tuple(sorted(g.moves)): g.chosen for g in report.groups}
     run = cost._Run(space.case, plan, space.blocks, fixed)
     original = _time(run, layers, boundary)
+    if parent is None:
+        return original, run
     baseline = [n.order for n in run.nodes]
     changed = set()
     for x, y in zip(program.families, proposed.families, strict=True):
@@ -47,32 +50,42 @@ def _trial(space, parent, program, proposed, layers, boundary):
     return min(original, projected), run
 
 
-def _refine(space, candidates, layers, boundary, *, width=5):
-    """One expansion per transform. Only lowered plans passing the actual S1 contract reach the solver."""
+def _refine(space, layers, boundary, *, width=5):
+    """Start with this graph's spatial solves and keep only physically replayed programs."""
     moves = Moves(space.cg, space.mesh)
-    frontier = {}
-    for program, run in candidates:
-        value = _time(run, layers, boundary)
-        if program not in frontier or value < frontier[program][0]:
-            frontier[program] = value, run
-    seen = set(frontier)
+    frontier, seen = {}, set()
 
     def best():
         return sorted(frontier, key=lambda p: frontier[p][0])[:width]
 
-    for expand in (lambda p: _layouts(moves, p),
-                   lambda p: _storage(space.case, space.mesh, p),
-                   lambda p: _replicas(space, p),
-                   lambda p: _coarser(space.case, space.mesh, p),
-                   lambda p: _sums(space, p)):
-        for program in best()[:2]:
-            for proposal in expand(program):
-                if proposal in seen:
-                    continue
-                seen.add(proposal)
-                result = _trial(space, frontier[program][1], program, proposal, layers, boundary)
-                if result is not None:
-                    frontier[proposal] = result
-        frontier = {p: frontier[p] for p in best()}
-    owners = {run: program for program, (_, run) in frontier.items()}
+    def consider(proposal, parent=None):
+        if proposal in seen:
+            return
+        seen.add(proposal)
+        program, prior = parent if parent is not None else (None, None)
+        result = _trial(space, prior, program, proposal, layers, boundary)
+        if result is not None:
+            frontier[proposal] = result
+            if len(frontier) > width:
+                del frontier[max(reversed(frontier), key=lambda p: frontier[p][0])]
+
+    skeletons, base, _ = solve_pareto_skeletons(space, time_limit_per_solve=20)
+    starts = [(base["free"]["program"], base["free"]["z"])]
+    starts.extend((s.program, s.z) for s in skeletons)
+    for index, (program, placement) in enumerate(starts):
+        params = tuple((w, space.placements[w][k]) for w, k in placement.items())
+        seed = replace(program, params=params)
+        consider(seed)
+        for candidate in _tiles(moves, seed):
+            consider(candidate)
+        print("spatial", index, "seen", len(seen), "scores", [frontier[p][0] for p in best()], flush=True)
+
+    for expand, args in ((_layouts, (moves,)), (_storage, (space.case, space.mesh)), (_replicas, (space,)),
+                         (_coarser, (space.case, space.mesh)), (_sums, (space,))):
+        parents = [(p, frontier[p][1]) for p in best()[:2]]
+        for program, run in parents:
+            for proposal in expand(*args, program):
+                consider(proposal, (program, run))
+        print(expand.__name__, "seen", len(seen), "scores", [frontier[p][0] for p in best()], flush=True)
+    owners = {frontier[p][1]: p for p in best()}
     return [(score, owners[run], run) for score, run in _schedule(list(owners), layers, boundary)]

@@ -4,13 +4,12 @@ The training case uses the AOTAutograd joint graph of the full layer. The export
 
 ## Selection
 
-Use the same H100 machine configuration and measured FA3 calls as the parent search. A missing training attention call is an error. Generate the full graph under the same Torch and Transformers builds used on the target. Keep Gurobi on the solver host. The optimizer accepts the existing `plans.py` records with a `program`, `plan` and S1 report. Parent programs must contain actual parameter placements, match the joint graph, and have been priced under the same kernel policy. For a model with a large search space, serialize the existing `SpatialSpace` on the tracing host to reuse it in the local solver.
+Start every search in an empty working directory. Rebuild the graph from the full model using the Torch and Transformers versions on the target. Use the declared mesh, H100 machine description, and generic library measurements including FA3. A missing training attention call is an error. For a split-host run, transfer only the newly built `SpatialSpace` to the local solver and keep the Gurobi license there. Record the source hashes and elapsed time from tracing to the frozen choice, including transfers.
 
-The following is the in-process selection path on a host with both tracing and solving dependencies. Use the full-layer C8 case and full mesh of the parent files.
+The following example shows the in-process selection path for C8.
 
 ```python
 import json
-import sys
 from dataclasses import replace
 from pathlib import Path
 
@@ -25,11 +24,12 @@ const = tuple(t for t in cs.params if t in cs.traced.meta["torch"]["consts"])
 cs = replace(cs, inputs=cs.inputs + const, params=tuple(t for t in cs.params if t not in const))
 machine, table = load("h100x8")
 space = SpatialSpace(coarsen(cs), MESHES[0], machine, table, procs=1)
-winner = _training_plan(space, sys.argv[1:], 4, "winner")
-Path("winner.json").write_text(json.dumps(winner))
+winner = _training_plan(space, 4, "winner")
+with Path("winner.json").open("x") as f:
+    json.dump(winner, f)
 ```
 
-The search re-lowers each parent and checks its exact schedule under the current prices. Starting from the graph search incumbents, it expands a bounded set of alternative contraction axes, parameter partitions, vector placements, time cuts and local reductions. Only compatible plain sums may generate a partial from an existing fusion. The partial occupies the ordinary state buffer and needs an external merge. All existing member routes and fixed boundary contracts remain subject to the lowerer's checks.
+Generate the static SPMD solution and the spatial Pareto candidates in this invocation. Only this invocation's intermediate results can seed later stages. Explore joint time splits of eligible contractions, then expand the leading candidates with alternative contraction axes, parameter partitions, vector placements, time cuts and local reductions. Historical programs, schedules, solver state and timings are excluded from generation, tuning and ranking. Freeze the first choice and its digest before staging any historical controls for measurement.
 
 The queue optimizer chooses among the shortlisted programs and nonconflicting task orders. It includes initial weight acquisition, steady regions, the change of direction and the final drain. The 120-second limit applies to Gurobi optimization, with separate time for generating and lowering candidates. A decoded order can replace its input order only when its schedule score is no worse. The solver gap describes the bounded model. It provides no certificate of minimum GPU execution time.
 

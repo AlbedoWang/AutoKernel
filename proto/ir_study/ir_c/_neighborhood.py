@@ -93,6 +93,37 @@ def _layouts(moves, program):
                         yield candidate
 
 
+def _tiles(moves, program):
+    """Apply compatible time digits to contractions sharing a boundary axis."""
+    axis = moves.case.sharded
+    world = prod(moves.dims.values())
+    edits = defaultdict(lambda: defaultdict(dict))
+    for family in program.families:
+        op = moves.g.op_by_name(family.op)
+        if op.kind != "einsum":
+            continue
+        macro = moves.macro(moves.cg.op_to_macro[op.name])
+        if len(macro.ops) != 1 or not macro.is_contracting or axis not in macro.axes:
+            continue
+        spatial = _spatial(family)
+        for a, n, shift in space.time_options([axis], spatial):
+            if shift and n != world:
+                continue
+            prefixes = [()]
+            if not shift and world in space.LOCALS and all(d.axis != a for d in spatial):
+                prefixes.append((ir.Digit(a, world, ir.LOCAL),))
+            for prefix in prefixes:
+                digits = spatial + prefix + (ir.Digit(a, n, ir.TIME[0], shift=shift),)
+                trial = moves.family(macro, digits, like=family)
+                if trial is not None and moves.legal(trial):
+                    edits[n, bool(shift), bool(prefix)][a in op.contract_axes][op.name] = replace(
+                        trial, op=op.name, kernel=family.kernel)
+    for groups in edits.values():
+        for subset in _subsets(groups):
+            patch = {op: f for k in subset for op, f in groups[k].items()}
+            yield replace(program, families=tuple(patch.get(f.op, f) for f in program.families))
+
+
 def _coarser(case, mesh, program):
     """Retain lower's normal routes. Vary existing time splits alone and for matching contractions."""
     groups = defaultdict(set)
