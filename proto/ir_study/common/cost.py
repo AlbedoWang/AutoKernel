@@ -31,7 +31,9 @@ Merge
   (online-softmax) partials are fp32 states (serial.py:152-159 state_bytes): a received piece 2 x its state bytes
   (:348-351); an own step result IR-0's accumulate fold (:301-309: 3 x 4 B per accumulated element after a regional
   causal call, else 5 x state + output bytes and 3 launches).  Partial Moves carry those state bytes (sum partials:
-  the output dtype, transfer.lib_time's convention).
+  the output dtype, transfer.lib_time's convention).  A statistic of derived partials (an attention's LSE) is carried
+  in its value output's state (its row statistics): its own folds and partial moves cost nothing, priced once with
+  the value's however many readers fetch either (Blocks.carried).
 Moves
   the Moves of one (tensor, step, values or partials) form groups: the connected components of their src -> dst graph;
   n = the devices of a group (= the product of the mesh dims it crosses for every collective; on a flat mesh every
@@ -200,10 +202,14 @@ class Blocks:
         if key not in self._impls:
             gm, tiling = self._tiling(op, ext, skip)
             best = (None, op_time(gm, op, tiling, self.m, self.tab))
+            rows = [measured_time(gm, op, tiling, self.m)]
             for impl in capable_impls(gm, op, tiling)[1:]:
                 t = measured_time(gm, op, tiling, self.m, impl)
+                rows.append(t)
                 if t is not None and t < best[1]:
                     best = (impl, t)
+            if op.kind == "attention_bwd" and all(t is None for t in rows):
+                self.fallback[(op.name, key[1])] += 1           # an attention backward priced without a library row
             self._impls[key] = best
         return self._impls[key]
 
@@ -281,10 +287,26 @@ class Blocks:
         inner = [g.axes[a].size for a in g.tensors[out].axes if g.axes[a].has("inner")]
         return 4 * (n + (2 * n // inner[0] if inner and self._lse(op, out, cov) else 0))
 
+    def carried(self, op, out, cov):
+        """output `out` is a statistic of derived partials over cov's axes (no INNER axis, a running max in its merge)
+        beside an output with an INNER axis merged the same way, whose partial state carries the row statistics
+        (state): its own folds and partial moves cost nothing -- the value's price them once"""
+        g = self.g
+
+        def derived(o):
+            return set(_axes(cov)) <= set(op.out_contract(o)) and self._lse(op, o, cov)
+
+        def inner(o):
+            return any(g.axes[a].has("inner") for a in g.tensors[o].axes)
+        return not inner(out) and derived(out) and any(o != out and inner(o) and derived(o) for o in op.outputs)
+
     def fold(self, op, out, cov, box, own):
         """seconds of folding one partial piece of op's output over box into an accumulator: a received piece by
-        serial.py:348-351, an own step result of a derived contract by IR-0's accumulate fold (serial.py:301-309)"""
+        serial.py:348-351, an own step result of a derived contract by IR-0's accumulate fold (serial.py:301-309); a
+        carried statistic's: 0 (its value's fold accumulates it)"""
         g, m = self.g, self.m
+        if self.carried(op, out, cov):
+            return 0.0
         if self.summed(op, out, cov):
             b = nbytes(g, out, box)
             return stream_time(m, b + 8 * b // g.tensors[out].esize) + self.launch
@@ -651,6 +673,8 @@ class _Run:
                 summed = all(self.blocks.summed(op, out, self.tasks[i].coverage) for i in idx)
                 size = partial(self.blocks.state, op, out, cov)
                 move_time = lambda mv, size=size: ce_time(m, [(size(mv.box), 1)], host)     # noqa: E731 (one state)
+                if self.blocks.carried(op, out, cov):           # in its value's state: moved with it
+                    size, move_time = (lambda box: 0), (lambda mv: 0.0)
             for comp in _components([(i, self.tasks[i]) for i in idx]):
                 grp = _group(g, self.mesh, m, [self.tasks[i] for i in comp], comp, size, summed, move_time)
                 forced = self.realized.get(tuple(sorted(comp)))

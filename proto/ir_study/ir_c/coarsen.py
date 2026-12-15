@@ -3,7 +3,8 @@ attention, signature.CONTRACTING) is a MacroOp of its own; non-contracting ops a
 class t, its producer p, a reader c -- by graph rules only (no op names, axis names, shapes):
   (a) G' boundary safety: on every edge inside the group, t has exactly one producer, is not a resident-parameter class
       (g.extraction.residents), a case input or a case output, and p and c are computed under exactly the same G'
-      (both required under price.optional_ops, or both in the same G' branch: `_branches` enumerates every G');
+      (both required under price.optional_ops, or both in the same G' branch: `_branches` enumerates every G') and in
+      the same phase (a training step's backward starts after its forward: lower.py's barrier);
   (b) no external side leak: a class a member makes and a member reads is read by no op outside the group (a class
       no member reads, an exit, may fan out);
   (c) axis compatibility: every member's splittable non-inner iteration axes (space.splittable) less the group's
@@ -121,7 +122,8 @@ def coarsen(case):
 
     def edge_ok(t, p, c):
         return (len(producers.get(t, ())) == 1 and t not in residents and t not in case.inputs
-                and t not in case.outputs and branch[p] == branch[c])
+                and t not in case.outputs and branch[p] == branch[c]
+                and g.op_by_name(p).phase == g.op_by_name(c).phase)
 
     def valid(M):
         inner = {t for op in M for t in made[op] if any(c in M for c in readers[t])}

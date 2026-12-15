@@ -1,7 +1,8 @@
 """Attention table for the full IR C space, step 3: the op_time calls of the attention ops S1 does not price per regional
 library call (common/cost.Blocks): the score-part causal alternatives of C5 / C6 (5 inputs; Blocks._causal's
 non-regional branch: op_time of the block with both sequence axes whole, x its visible pairs) and the decode attentions
-of C7 (not causal: Blocks._leaf, op_time of the block).  For every such op, every mesh of cases.MESHES and every digit
+of C7 (not causal: Blocks._leaf, op_time of the block), the attention backwards of C8 (Blocks._leaf: both sequence
+axes whole, ir_c/ir.whole_axes).  For every such op, every mesh of cases.MESHES and every digit
 tuple of its space (attn_calls.expand: ir_c/space skeletons with local digits and zigzag), the blocks of the family
 (ir.instantiate) give the op_time call: the op at the block's extents (sequence axes whole when causal).  A call =
 (case, op, extents); its key = price/leaf.leaf_key on Blocks._tiling's graph (the key op_time looks up).
@@ -24,7 +25,7 @@ _CTX = {}
 def nonregional_ops(cs):
     from proto.ir_study.h100_anchor.attn_calls import regional_ops
     g, reg = cs.g, set(regional_ops(cs))
-    return [n for n in cs.ops if g.op_by_name(n).kind == "attention" and n not in reg]
+    return [n for n in cs.ops if g.op_by_name(n).kind in ("attention", "attention_bwd") and n not in reg]
 
 
 def extents_key(g, op, region):

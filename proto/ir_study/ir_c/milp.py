@@ -9,7 +9,8 @@ linear rows only (big-M with a tight M per edge, no indicator); search.py re-ran
                 output; an op's input classes available; a resident only with a reader
   z[w, k]       binary: weight w starts at placement k (sum = 1, = mat for a resident)
   need[t, j]    >= every x of a reader option with need class j, <= their sum (milp.py:569-579): readers with one
-                need class share one transfer
+                need class share one transfer; the case output contract 1, a weight gradient's contract key k
+                (Case.paired: one per start placement of its weight) z[weight, k] -- it ends where the weight starts
   y[t, i, j]    sum_i y = need[t, j], y <= the selection of producer class i: the transfer and folds priced once
                 (a chain producer's partial passing and folds: once per selected producer class, Space.own)
   w[t, c, i, j] the pair reader c sees (precedence): w <= y, sum_i w = c's options with need class j
@@ -366,7 +367,7 @@ class MILP:
         for t in S.prod:
             for j, users in S.need[t].items():
                 if users[0][0] == CONTRACT:
-                    nd = 1
+                    nd = self.z[S.case.paired[t], users[0][2]] if t in S.case.paired else 1
                 else:
                     xs = [self.x[c, r] for _, c, r in users]
                     nd = m.addVar(ub=1, name=f"need[{t},{len(self.y)}]")

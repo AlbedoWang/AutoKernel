@@ -20,7 +20,7 @@ devices in rank order on every boundary tensor holding it; any other boundary te
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import lru_cache
 
 from proto.ir_study.common.plan import Box
@@ -60,7 +60,7 @@ WORLD = 8
 SEQ = "s"                       # workloads/registry.SEQ_AXIS: the sequence axis of the prefill layers
 CASES = {"C2": ("llama_prefill", "above"), "C3": ("llama_prefill", "below"), "C4": ("llama_prefill", "whole"),
          "C5": ("deepseek_v3_prefill", "above"), "C6": ("deepseek_v3_prefill", "whole"),
-         "C7": ("deepseek_v3_decode", "whole")}
+         "C7": ("deepseek_v3_decode", "whole"), "C8": ("llama_layer_train", "train")}
 # small: the same upstream modules at reduced widths (head counts divisible by 8); the MLA widths keep the orderings
 # the e-graph's eps-Pareto choice depends on at full size (nope (q_lora + kv_lora) < q_lora kv_lora: q_nope W_UK beats
 # W_UQ W_UK in FLOPs; v (kv_lora + hidden) < kv_lora hidden: O_lat W_UV then o_proj beats W_UV W_O; nope, v < kv_lora),
@@ -73,8 +73,14 @@ CONFIGS = {"llama_prefill": {"small": dict(hidden_size=256, num_attention_heads=
                              "full": dict(max_position_embeddings=32768)},
            "deepseek_v3_prefill": {"small": dict(_MLA, max_position_embeddings=256),
                                    "full": dict(max_position_embeddings=32768)},
-           "deepseek_v3_decode": {"small": dict(_MLA, max_position_embeddings=64), "full": {}}}
-BATCH = {"llama_prefill": 1, "deepseek_v3_prefill": 1, "deepseek_v3_decode": 8}
+           "deepseek_v3_decode": {"small": dict(_MLA, max_position_embeddings=64), "full": {}},
+           # Meta-Llama-3-70B's widths over llama_torch.CONFIG (Llama-3-8B's: the same norm epsilon, RoPE theta and
+           # vocabulary), a training sequence of 16384 tokens
+           "llama_layer_train": {"small": dict(hidden_size=256, num_attention_heads=32, num_key_value_heads=8,
+                                               intermediate_size=512, max_position_embeddings=256),
+                                 "full": dict(hidden_size=8192, intermediate_size=28672, num_attention_heads=64,
+                                              num_key_value_heads=8, max_position_embeddings=16384)}}
+BATCH = {"llama_prefill": 1, "deepseek_v3_prefill": 1, "deepseek_v3_decode": 8, "llama_layer_train": 1}
 
 
 @dataclass(frozen=True, eq=False)
@@ -93,10 +99,12 @@ class Case:
     traced_names: dict          # boundary tensor -> the traced graph's tensor holding its value
     model: str                  # the registry model traced
     sharded: str | None         # the axis the registry's I/O contract shards (None: every boundary tensor replicated)
+    paired: dict = field(default_factory=dict)  # a weight gradient output -> its weight (part "train")
 
-    def io(self, mesh):
+    def io(self, mesh, starts=None):
         """(inputs, outputs), tensor -> [(dev, Box)]: a boundary tensor holding the contract axis block-sharded over it
-        on all devices in rank order, any other replicated"""
+        on all devices in rank order, any other replicated; but a weight's gradient (paired) ends where the plan starts
+        its weight -- starts[weight], a plan's Plan.inputs placement of it -- and is left out without `starts`"""
         world = math.prod(n for _, n in mesh)
 
         def place(t):
@@ -104,7 +112,10 @@ class Case:
                 return [(r, Box()) for r in range(world)]
             n = self.g.axes[self.sharded].size
             return [(r, Box.of(**{self.sharded: [(r * n // world, (r + 1) * n // world)]})) for r in range(world)]
-        return {t: place(t) for t in self.inputs}, {t: place(t) for t in self.outputs}
+        outputs = {t: place(t) for t in self.outputs if t not in self.paired}
+        if starts is not None:
+            outputs.update({t: list(starts[w]) for t, w in self.paired.items()})
+        return {t: place(t) for t in self.inputs}, outputs
 
 
 def leaves(g, t):
@@ -116,10 +127,21 @@ def case(name, size="small"):
     model, part = CASES[name]
     g0, g, sharded = _layer(model, size)
     class_of, producers = _classes(g)
-    r = _residual(g, producers)
-    above = _upstream(g, producers, r)[0]
-    whole = set().union(*(_upstream(g, producers, o)[0] for o in g.outputs))
-    members = {"above": above, "below": whole - above, "whole": whole}[part]
+    if part == "train":
+        # a training step's layer: its outputs and every weight's gradient -- what the weight's optimizer op reads
+        # (the trace pairs them); the optimizer ops themselves are not the case's
+        paired = {class_of.get(o.inputs[1], o.inputs[1]): o.inputs[0] for o in g.ops if o.phase == "opt"}
+        bad = [(t, w) for t, w in paired.items() if set(leaves(g, t)) != set(leaves(g, w))]
+        if bad:
+            raise ValueError(f"{name}: weight gradients without their weight's leaf axes {bad}")
+        outputs = (*g.outputs, *paired)
+        members = set().union(*(_upstream(g, producers, t)[0] for t in outputs))
+    else:
+        r = _residual(g, producers)
+        above = _upstream(g, producers, r)[0]
+        whole = set().union(*(_upstream(g, producers, o)[0] for o in g.outputs))
+        members = {"above": above, "below": whole - above, "whole": whole}[part]
+        outputs, paired = (r,) if part == "above" else tuple(g.outputs), {}
     ops = tuple(op.name for op in g.ops if op.name in members)
     made = {class_of[t]: None for n in ops for t in g.op_by_name(n).outputs}
     read = {t: None for n in ops for t in g.op_by_name(n).inputs}
@@ -131,13 +153,13 @@ def case(name, size="small"):
         if len(pick) == 1:
             choice[c] = pick[0]
     params = [t for t in read if t in g.params] + [ex.residents[c] for c in (*made, *read) if c in ex.residents]
-    outputs = (r,) if part == "above" else tuple(g.outputs)
     inputs = tuple(t for t in read if t not in made and t not in g.params)
-    traced_r = _residual(g0, _classes(g0)[1])
+    traced = {t: t for t in (*inputs, *outputs)}
+    if part in ("above", "below"):
+        traced[r] = _residual(g0, _classes(g0)[1])
     return Case(name, size, g0, g, ops, alternatives, choice,
                 {t: class_of[t] for n in ops for t in g.op_by_name(n).outputs}, inputs, outputs,
-                tuple(dict.fromkeys(params)), {t: traced_r if t == r else t for t in (*inputs, *outputs)},
-                model, sharded)
+                tuple(dict.fromkeys(params)), traced, model, sharded, paired)
 
 
 @lru_cache(maxsize=None)

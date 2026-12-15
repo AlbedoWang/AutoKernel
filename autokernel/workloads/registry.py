@@ -10,21 +10,27 @@ machines without gurobipy).
                          (output norm, projection, unpatchify)
   torch / llama_train    one training step of TorchTitan's Llama3 (workloads/titan_train.py): forward, backward and
                          Adam over one document of `seq` tokens (batch 1), the flavor's first L layers
+  torch / llama_layer_train   one decoder layer of Hugging Face LlamaModel in a training step, forward and backward
+                         (llama_torch.build_layer_train; traced alone only): X0, cos, sin and the gradient dX1 of its
+                         output in, X1 and dX0 out, every weight's gradient into its optimizer op
   torch / deepseek_v3_prefill   one layer of a prefill of Hugging Face DeepseekV3Model (workloads/deepseek_torch.py):
                          layer 0 (MLA attention, dense MLP) over a whole context window from position 0 without a cache
   torch / deepseek_v3_decode    one layer of a decode step of the same at a fixed position (the cache's last slot) over
                          a full latent cache: the cache before the step in, after the step's write out
 "ends": {} (neither head nor tail) traces one layer alone, forward only -- llama_prefill: its first decoder layer
 (llama_torch.build_layer), llama_train: the flavor's first block (titan_train.build_layer), the DeepSeek-V3 models
-(deepseek_torch.build_layer, traced only so) -- under a context-parallel contract: every input and output holding the
-sequence axis is block-sharded over it; deepseek_v3_decode under DeepSeek's tensor-parallel deployment instead: every
-input and output (the hidden state, the latent cache, which has no head axis) replicated.
+(deepseek_torch.build_layer, traced only so); llama_layer_train forward and backward (traced only so) -- under a
+context-parallel contract: every input and output holding the sequence axis is block-sharded over it;
+deepseek_v3_decode under DeepSeek's tensor-parallel deployment instead: every input and output (the hidden state, the
+latent cache, which has no head axis) replicated.
 The numeric semantics (mesh/semantics) default to version 2 for the DeepSeek-V3 models, 1 for the others."""
 import importlib
 
-MODELS = ("llama_decode", "llama_prefill", "wan_t2v", "llama_train", "deepseek_v3_prefill", "deepseek_v3_decode")
+MODELS = ("llama_decode", "llama_prefill", "wan_t2v", "llama_train", "llama_layer_train", "deepseek_v3_prefill",
+          "deepseek_v3_decode")
 _BUILDERS = {"llama_decode": "llama_torch", "llama_prefill": "llama_torch", "wan_t2v": "wan_torch"}
 _LAYER_ONLY = ("deepseek_v3_prefill", "deepseek_v3_decode")     # traced one layer alone only, numerics v2 by default
+_ONE_LAYER = (*_LAYER_ONLY, "llama_layer_train")                 # traced one layer alone only
 SEQ_AXIS = "s"                  # the name the layer builders give the sequence dimension of X0
 
 
@@ -38,6 +44,9 @@ def _layer(d, mesh, numerics_version):
     if d["model"] == "llama_prefill":
         from autokernel.workloads import llama_torch
         g = llama_torch.build_layer(d.get("config"), d.get("batch"), mesh, numerics_version)
+    elif d["model"] == "llama_layer_train":
+        from autokernel.workloads import llama_torch
+        g = llama_torch.build_layer_train(d.get("config"), d.get("batch"), mesh, numerics_version)
     elif d["model"] == "llama_train":
         if d.get("batch", 1) != 1:
             raise Unsupported("llama_train: one document (batch 1)")
@@ -78,7 +87,7 @@ def workload(d, *, numerics_version=None):
     if ends is not None and not (ends.get("head") or ends.get("tail")):
         g, (inl, outl) = _layer(d, mesh, numerics_version)
         return g, dict(input_layouts=_ends_inputs(g, inl, mesh), output_layouts=outl)
-    if d["model"] in _LAYER_ONLY:
+    if d["model"] in _ONE_LAYER:
         raise Unsupported(f"{d['model']}: one layer traced alone only (ends {{}})")
     if d["model"] == "llama_train":
         if d.get("batch", 1) != 1:
@@ -100,7 +109,7 @@ def model_workload(model, mesh, batch=None):
     from autokernel.mesh.ir import Unsupported
     if model not in MODELS:
         raise Unsupported(f"{model}: only models traced from their upstream code are supported: {MODELS}")
-    if model in _LAYER_ONLY:
+    if model in _ONE_LAYER:
         raise Unsupported(f"{model}: one layer traced alone only (ends {{}})")
     if model == "llama_train":
         from autokernel.workloads.titan_train import FLAVOR, SEQ

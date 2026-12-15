@@ -11,9 +11,10 @@ output folds at its readers) -- priced:
                 fetches) and the zigzag flags
 Pairs (class t, producer key, need key): price.pair -- lower.py's emission of the producer's member family (or the case
 input, or a weight's 1/N start placement, space.param_options) and the reading members' families (a fused group: one
-reader), every other input everywhere, priced by S1 with both realizations of its reducing groups (CE first, then the
-reducing class on NCCL: price.realizations) -- in `procs` processes, each kept as `compact` (what Stage 1 reads of
-its gaps).  Every attention piece of every price must come
+reader; the case output contract: one need key, a weight gradient's (Case.paired) one per start placement of its weight,
+the gradient ending where that placement starts the weight), every other input everywhere, priced by S1 with both
+realizations of its reducing groups (CE first, then the reducing class on NCCL: price.realizations) -- in `procs`
+processes, each kept as `compact` (what Stage 1 reads of its gaps).  Every attention piece of every price must come
 from a measured row: Blocks.fallback == 0 is asserted on a full-size case (the small instance's attention blocks have
 no rows in tables/h100/leaf_measured.jsonl: its prices test the mechanics only).
 """
@@ -26,9 +27,10 @@ from dataclasses import dataclass, replace
 from multiprocessing import Pool
 
 from autokernel.mesh.ir import Illegal, Mesh
+from proto.ir_study.common.builders import make_box
 from proto.ir_study.common.cost import Blocks
 from proto.ir_study.ir_c.coarsen import macro_compute_price, member_family
-from proto.ir_study.ir_c.ir import Digit, Family, check_family, instantiate
+from proto.ir_study.ir_c.ir import Digit, Family, blocks as digit_blocks, check_family, instantiate, values
 from proto.ir_study.ir_c.price import CONTRACT, INPUT, _need_key, _prod_key, pair
 from proto.ir_study.ir_c.space import param_options, spatials
 
@@ -116,9 +118,9 @@ def compact(pr):
 
 def _work(task):
     cg, mesh, blocks = _W["cg"], _W["mesh"], _W["blocks"]
-    key, t, producer, readers, placement = task
+    key, t, producer, readers, placement, contract = task
     seen = sum(blocks.fallback.values())
-    pr = compact(pair(cg.case, mesh, t, blocks, producer, readers, placement))
+    pr = compact(pair(cg.case, mesh, t, blocks, producer, readers, placement, contract))
     return key, pr, sum(blocks.fallback.values()) - seen
 
 
@@ -177,13 +179,17 @@ class SpatialSpace:
             for mc in self.readers(t):
                 for r, o in enumerate(self.options[mc.name]):
                     need[t][o.need_keys[t]].append(("macro", mc.name, r))
-            if t in cs.outputs:
+            if t in cs.paired:                  # one contract per start placement of the gradient's weight
+                for k in range(len(self.placements[cs.paired[t]])):
+                    need[t][(CONTRACT, t, k)].append((CONTRACT, t, k))
+            elif t in cs.outputs:
                 need[t][(CONTRACT, t)].append((CONTRACT, t, 0))
         return {t: dict(v) for t, v in prod.items() if t in need}, {t: dict(v) for t, v in need.items()}
 
     def _ends(self, t, p, c):
-        """(producer member Family or None, reader Family / fused readers or None, placement or None)"""
-        producer = placement = readers = None
+        """(producer member Family or None, reader Family / fused readers or None, placement or None, the contract of a
+        weight gradient's need key or None: its weight's start placement k, [(dev, Box)])"""
+        producer = placement = readers = contract = None
         if p[0] == "macro":
             mc = self.cg.macro_by_name[p[1]]
             fams = member_family(self.cg, mc, self.options[p[1]][p[2]].fam)
@@ -196,7 +202,11 @@ class SpatialSpace:
             fams = member_family(self.cg, mc, self.options[c[1]][c[2]].fam)
             rd = tuple(f for op, f in fams.items() if t in self.g.op_by_name(op).inputs)
             readers = rd if len(mc.ops) > 1 else rd[0]
-        return producer, readers, placement
+        elif c[0] == CONTRACT and t in self.case.paired:
+            digits, M = self.placements[self.case.paired[t]][c[2]], Mesh(self.mesh)
+            contract = [(d, make_box(self.g, digit_blocks(self.g, digits, values(M, digits, d))))
+                        for d in range(M.world)]
+        return producer, readers, placement, contract
 
     def counts(self):
         """macro -> (options, distinct need keys over its inputs, distinct producer keys over its exits, pairs whose

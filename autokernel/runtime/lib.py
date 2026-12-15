@@ -1004,6 +1004,18 @@ def _fa3(qh, kh, vh, causal, scale, cap=None):
     return res[0].transpose(1, 2), _lse4(res[1])
 
 
+def _fa3_bwd(qh, kh, vh, oh, doh, lse, causal, scale):
+    """FlashAttention-3's backward (Hopper, flash_attn_interface._flash_attn_backward at c3d14b2) of a square call
+    (runtime/dispatch.fa3_fits): (B, H, S, D) views, K / V grouped (fewer heads than Q: their gradients come back per
+    K / V head), the forward's lse (B, H, S, 1) fp32; (dq, dk, dv) as (B, H, S, D)"""
+    from flash_attn_interface import _flash_attn_backward
+    q, k, v, o, do = (x.transpose(1, 2) for x in (qh, kh, vh, oh, doh))      # (B, S, H, D)
+    dq, dk, dv = (torch.empty_like(x, memory_format=torch.contiguous_format) for x in (q, k, v))
+    _flash_attn_backward(do, q, k, v, o, lse.squeeze(-1).contiguous(), dq=dq, dk=dk, dv=dv, softmax_scale=scale,
+                         is_causal=causal)
+    return dq.transpose(1, 2), dk.transpose(1, 2), dv.transpose(1, 2)
+
+
 def _fa3_qv(qh, vh, parts, causal, scale, q_ranges=None):
     """FlashAttention-3's qv call (Hopper, flash_attn_interface at c3d14b2: scores softmax_scale * (q . k + qv . v),
     o = softmax . v, hopper/test_util.py:287-293) for a two-part score whose first key part is the value
@@ -1566,6 +1578,8 @@ def _attention_batched(g, op, ins, out, meta, res):
         dq, dk, dv = _sdpa_math_bwd(qh, kh, vh, doh, causal, scale)
     elif (meta or {}).get("impl") == "flash":
         dq, dk, dv = _sdpa_flash_bwd(qh, kh, vh, oh, doh, lh.squeeze(-1), causal, scale)
+    elif (meta or {}).get("impl") == "fa3":
+        dq, dk, dv = _fa3_bwd(qh, kh, vh, oh, doh, lh, causal, scale)
     else:
         dq, dk, dv = _sdpa_cudnn_bwd(qh, kh, vh, oh, doh, lh, causal, scale)
     dk, dv = _gqa_sum(dk, Hk), _gqa_sum(dv, Hk)

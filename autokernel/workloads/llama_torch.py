@@ -83,6 +83,47 @@ def build_layer(config, batch, mesh, numerics_version):
     return g
 
 
+class _LayerStep(nn.Module):
+    """one decoder layer inside a training step: (sum(X1 * dX1), X1) for X1 the layer's output (_Layer) and dX1 the
+    gradient of X1 that the step's later layers return.  The scalar's gradient with respect to X1 is dX1, so the joint
+    graph's backward is the layer's own; X1 is detached (AOTAutograd differentiates the scalar only)"""
+
+    def __init__(self, layer, config):
+        super().__init__()
+        self.layer = _Layer(layer, config)
+
+    def forward(self, x, cos, sin, dy):
+        y = self.layer(x, cos, sin)
+        return (y * dy).sum(dim=(0, 1, 2)), y.detach()
+
+
+def build_layer_train(config, batch, mesh, numerics_version):
+    """build_layer's decoder layer in a training step, traced forward and backward (trace joint_loss: AOTAutograd's
+    joint graph): X0 [b, s, e], the rotary tables cos / sin and dX1 [b, s, e] in; X1 and dX0 (the gradient of X0) out;
+    every weight's gradient ends in its optimizer op (trace).  The scalar the trace differentiates (_LayerStep) is not
+    a result of the layer: it is not an output"""
+    config, batch = dict(CONFIG, **(config or {})), batch or BATCH
+    from transformers import LlamaConfig, LlamaModel
+
+    context = config["max_position_embeddings"]
+    cfg = LlamaConfig(**dict(config, num_hidden_layers=1))
+    cfg._attn_implementation = "sdpa"
+    with torch.device("cpu"), torch.no_grad():
+        model = LlamaModel(cfg).bfloat16()
+        x = torch.empty((batch, context, cfg.hidden_size), dtype=torch.bfloat16)
+        cos, sin = model.rotary_emb(x, torch.arange(context).unsqueeze(0))
+    step = _LayerStep(model.layers[0], cfg)
+    # the joint program's outputs: the scalar, X1, a gradient per parameter, then X0's gradient (it requires grad)
+    dx0 = 2 + sum(1 for _ in step.parameters())
+    g = trace(step, (x.requires_grad_(True), cos, sin, torch.empty_like(x)),
+              names={0: ("b", "s", "e"), 3: ("b", "s", "e")}, input_names={0: "X0", 1: "cos", 2: "sin", 3: "dX1"},
+              output_names={0: "loss", 1: "X1", dx0: "dX0"}, mesh=mesh, preserve_float_casts=True,
+              name="llama_layer_train", joint_loss=0)
+    g.outputs.remove("loss")
+    g.numerics_version = min(g.numerics_version, numerics_version)
+    return g
+
+
 def build(config, batch, layers, ends, mesh, numerics_version, prefill=False):
     """the whole model -- its embedding, every decoder layer and its final norm (and, for a prefill, the LM head) --
     traced in one piece from the upstream module's forward; its repeated layers are found by subgraph clustering

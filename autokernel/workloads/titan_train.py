@@ -9,6 +9,9 @@ the attention metadata TorchTitan builds from them).  One component differs from
 real-valued CosSinRoPE (rotate-half, the flavor's head dimension and theta, no frequency scaling) in place of
 ComplexRoPE, whose traced form packs bf16 pairs into int32 words (bit shifts and masks the named-axis IR does not
 express); the baseline arm runs the same configuration (baselines/titan_bench)."""
+import dataclasses
+import inspect
+
 import torch
 import torch.nn.functional as F
 from torch import nn
@@ -25,8 +28,7 @@ class _Step(nn.Module):
 
     def forward(self, tokens, labels):
         positions = torch.arange(tokens.shape[0])
-        meta = self.model._get_attention_metadata(positions, max_num_documents=1,
-                                                  max_context_length=tokens.shape[0])
+        meta = _metadata(self.model, positions)
         return F.cross_entropy(self.model(tokens, positions, meta).float(), labels)
 
 
@@ -40,9 +42,18 @@ class _Block(nn.Module):
 
     def forward(self, x):
         positions = torch.arange(x.shape[0])
-        meta = self.model._get_attention_metadata(positions, max_num_documents=1, max_context_length=x.shape[0])
+        meta = _metadata(self.model, positions)
         block, = self.model.layers.values()
         return block(x, meta.get(type(block.attention.inner_attention)), positions)
+
+
+def _metadata(model, positions):
+    """the attention metadata of one document of these positions, as Decoder.forward's caller builds it: TorchTitan
+    0.4.0 takes the context length as an argument, 9b8c733 reads it from the model config (model_config's seq)"""
+    kw = dict(max_num_documents=1)
+    if "max_context_length" in inspect.signature(model._get_attention_metadata).parameters:
+        kw["max_context_length"] = positions.shape[0]
+    return model._get_attention_metadata(positions, **kw)
 
 
 def model_config(flavor, seq, layers=None, *, parallelism=None, attn_backend="varlen", traced=True):
@@ -58,7 +69,12 @@ def model_config(flavor, seq, layers=None, *, parallelism=None, attn_backend="va
     if layers is not None:
         cfg.layers = cfg.layers[:layers]
     if traced:
-        cfg.local_compile_regions = []
+        # no local compile regions: TorchTitan 0.4.0's config field, 9b8c733's local_compile config without regions
+        if any(f.name == "local_compile_regions" for f in dataclasses.fields(cfg)):
+            cfg.local_compile_regions = []
+        else:
+            from torchtitan.distributed.local_compile import LocalCompileConfig
+            cfg.local_compile = LocalCompileConfig()
         disable_inplace_wgrad_accum(cfg)
     for layer in cfg.layers:
         r = layer.attention.rope

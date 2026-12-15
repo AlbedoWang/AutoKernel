@@ -23,7 +23,7 @@ from proto.ir_study.common.cases import leaves
 from proto.ir_study.common.plan import Compute
 from proto.ir_study.common.signature import _op_structure
 from proto.ir_study.ir_c.ir import (LOCAL, MERGES, TIME, Digit, Family, Program, check_family, instantiate, reads,
-                                    timed)
+                                    timed, whole_axes)
 
 SPLITS = (2, 4)
 LOCALS = (2, 4, 8)
@@ -31,10 +31,12 @@ MAX_TIME = 2
 
 
 def splittable(g, op, sums=False):
-    """the axes a digit may split: non-inner iteration axes; `sums`: also the direct-sum output axes of an einsum (the
-    component-digit extension, NOTES.md 11.2: a digit cuts every component in proportional blocks)"""
-    return [a for a in op.iter_axes if not g.axes[a].has("inner") or sums and op.kind == "einsum"
-            and g.axes[a].sum_of and a not in op.contract_axes]
+    """the axes a digit may split: non-inner iteration axes its library leaf does not run whole (ir.whole_axes);
+    `sums`: also the direct-sum output axes of an einsum (the component-digit extension, NOTES.md 11.2: a digit cuts
+    every component in proportional blocks)"""
+    whole = whole_axes(op)
+    return [a for a in op.iter_axes if a not in whole and (not g.axes[a].has("inner") or sums and op.kind == "einsum"
+                                                         and g.axes[a].sum_of and a not in op.contract_axes)]
 
 
 def two_adic(n):

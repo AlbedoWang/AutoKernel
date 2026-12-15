@@ -15,6 +15,8 @@ as milp.py reads a price.Space (MacroOps as its ops, producer kinds "macro" as "
                     selection when the reader is used)
   S, F              F_o >= S_o + dur(o, d) on every device d (dur: the option's per-device compute net of its
                     internal fusion saving, coarsen.macro_compute_price)
+  T_fwd             a training step (MacroOps of both phases): F_o <= T_fwd for a forward MacroOp, S_o >= T_fwd for
+                    a backward one -- the backward starts after the forward (lower.py's phase barrier)
   edge blocking     per edge (t, p, c) between MacroOps: S_c >= F_p + lag_block - M (overlap + 2 - use_p - use_c)
                     (milp.MILP.edge: lag_block the w-weighted blocking lags of the edge's pairs, overlap the w of its
                     non-blocking pairs -- a reader device not waiting for the producer's last devices -- which a
@@ -96,7 +98,7 @@ class MacroView:
         self.case = SimpleNamespace(ops=tuple(mc.name for mc in cg.macros), alternatives={t: tuple(v) for t, v in
                                                                                           made.items()},
                                     class_of={t: t for t in made}, inputs=cs.inputs, outputs=cs.outputs,
-                                    params=cs.params, g=g, name=cs.name)
+                                    params=cs.params, g=g, name=cs.name, paired=cs.paired)
         self.g = g
         self.mesh, self.m, self.blocks = sp.mesh, sp.m, sp.blocks
         self.placements, self.residents, self.pairs = sp.placements, sp.residents, sp.pairs
@@ -198,6 +200,14 @@ class SpatialMILP(MILP):
             for d in devs:
                 m.addConstr(self.Fv[op] >= self.Sv[op] + self.dur(op, d), name=f"dur[{op},{d}]")
             m.addConstr(self.T >= self.Fv[op])
+        phase = {op: S.cg.case.g.op_by_name(S.cg.macro_by_name[op].ops[0]).phase for op in ops}
+        if {"fwd", "bwd"} <= set(phase.values()):
+            self.Tf = m.addVar(name="T_fwd")
+            for op in ops:
+                if phase[op] == "fwd":
+                    m.addConstr(self.Fv[op] <= self.Tf, name=f"phase[{op}]")
+                else:
+                    m.addConstr(self.Sv[op] >= self.Tf, name=f"phase[{op}]")
         self._blocking(S)
         self._dag_rows(S)
         self.engine = {}
@@ -558,9 +568,9 @@ def static_spmd(view, threads=8, limit=30.0, log=print):
 def additive_value(view, sel, mat, z):
     """(compute, comm) of the static SPMD objective recomputed from the view's options and the SpatialSpace's pairs
     alone for options `sel` (the view's indices), G' `mat` and weight starts `z`: per used MacroOp the largest
-    per-device compute of its option; per class and need key a chosen reader option has (or the contract), the pair
-    from the chosen producer key -- the producing MacroOp's option, the weight's start, the case input -- at the
-    smaller of its CE / NCCL largest busy (engine, device)"""
+    per-device compute of its option; per class and need key a chosen reader option has (or the contract: a weight
+    gradient's, its weight's start's), the pair from the chosen producer key -- the producing MacroOp's option, the
+    weight's start, the case input -- at the smaller of its CE / NCCL largest busy (engine, device)"""
     sp = view.sp
     comp = sum(max(view.options[op][r].dur) for op, r in sel.items())
     made = {t: op for op in sel for t in sp.cg.macro_by_name[op].outputs}
@@ -572,7 +582,8 @@ def additive_value(view, sel, mat, z):
             w = sp.residents.get(t, t if t in sp.case.params else None)
             i = ("place", w, sp.placements[w][z[w]]) if w is not None and w in z else (INPUT, t)
         for j, users in js.items():
-            if users[0][0] == CONTRACT or any(sel.get(c) == r for _, c, r in users):
+            contract = users[0][0] == CONTRACT and (t not in sp.case.paired or users[0][2] == z[sp.case.paired[t]])
+            if contract or any(sel.get(c) == r for _, c, r in users):
                 pr = sp.pairs[t, i, j]
                 comm += min(max(p.busy.values(), default=0.0) for p in (pr, pr.nccl) if p is not None)
     return comp * US, comm * US

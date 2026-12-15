@@ -23,7 +23,9 @@ communication tasks of every edge are derived, never written:
 Replicas (devices differing only on dims the family has no digit on) compute the same blocks and never exchange
 partials.  Steps are not written: Builder runs every task at the earliest step its inputs allow (dataflow), so
 pipelines across families follow from the dependences.  Weights start where the program says, else where their
-readers fetch them directly.
+readers fetch them directly; a weight's gradient (Case.paired) ends where its weight starts.  A training step's
+backward (ops of phase bwd) starts after its forward: its families are emitted after every forward family, behind a
+barrier (the gradient of the layer's output, a case input, is otherwise there from the start).
 """
 from __future__ import annotations
 
@@ -64,7 +66,7 @@ class _Lowering:
         self.case, self.g, self.prog = case, case.g, prog
         self.mesh = Mesh(tuple(tuple(d) for d in mesh))
         self.choice = {**case.choice, **dict(prog.choice)}
-        self.order = computed(case, self.choice)
+        self.order = sorted(computed(case, self.choice), key=lambda op: case.g.op_by_name(op).phase == "bwd")
         self.fams = {f.op: f for f in prog.families}
         if set(self.fams) != set(self.order):
             raise Illegal(f"C0 the program's families {sorted(set(self.fams) ^ set(self.order))} differ from G'")
@@ -80,6 +82,7 @@ class _Lowering:
         alt = {c: n for c, n in case.choice.items() if len(case.alternatives.get(c, ())) > 1}
         self.b = Builder(case, self.mesh.dims, name, {**alt, **dict(prog.choice)})
         self.kid, self.carry, self.contrib, self.needs, self.sites, self.sent = {}, {}, {}, {}, set(), {}
+        self.paired, self.backward = case.paired, False
 
     # ---- what a device fetches directly
     def direct(self, op, t, dev):
@@ -116,6 +119,9 @@ class _Lowering:
     # ---- emission
     def run(self):
         self.place_params()
+        if self.paired:                         # the weights' gradients end where the weights start
+            _, self.contract = self.case.io(self.mesh.dims, self.b.plan.inputs)
+            self.b.plan.outputs = {t: list(v) for t, v in self.contract.items()}
         for ops in self.units():
             self.emit(ops)
         for t, places in self.contract.items():
@@ -146,7 +152,12 @@ class _Lowering:
         last external input of any member is present (S1 runs a device's launches in (first step, position) order, so a
         launch placed at its producer's step would wait for work queued behind it)"""
         g, b = self.g, self.b
-        if any(op in self.prog.fences for op in ops):
+        phases = {g.op_by_name(op).phase for op in ops}
+        if len(phases) > 1:
+            raise Illegal(f"C10 fused group {ops} spans the forward and the backward")
+        backward = not self.backward and phases == {"bwd"}
+        self.backward |= backward
+        if backward or any(op in self.prog.fences for op in ops):
             b.barrier()
         made = {self.case.class_of[t] for op in ops for t in g.op_by_name(op).outputs}
         ext = {op: [t for t in dict.fromkeys(g.op_by_name(op).inputs) if t not in made] for op in ops}

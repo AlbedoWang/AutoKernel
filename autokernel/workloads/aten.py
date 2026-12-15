@@ -1188,6 +1188,15 @@ class _Tracer:
         return self.binary(n, "sub", args[1], args[0])
 
     def op_mul(self, n, args, kwargs):
+        """x * 1 = x: a constant factor of ones that neither broadcasts the other factor nor changes its dtype is
+        dropped (the gradient of a sum, seeding a backward, is such a factor)"""
+        out = n.meta["val"]
+        for one, other in ((0, 1), (1, 0)):
+            a, b = args[one], n.args[other]
+            if (isinstance(a, _V) and a.const is not None and bool((a.const == 1).all())
+                    and isinstance(b, torch.fx.Node) and b.meta["val"].shape == out.shape
+                    and b.meta["val"].dtype == out.dtype):
+                return args[other]
         return self.binary(n, "mul", args[0], args[1])
 
     def op_div(self, n, args, kwargs):

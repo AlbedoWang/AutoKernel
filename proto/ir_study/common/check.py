@@ -366,7 +366,7 @@ class _Run:
             self.add(task.dev, _Piece(t, box, cov, (out, state, c, ev), self.step))
 
     def check_outputs(self):
-        _, contract = self.case.io(self.plan.mesh)
+        _, contract = self.case.io(self.plan.mesh, self.plan.inputs)        # (a weight's gradient: where it starts)
 
         def places(ps, t):
             return {(d, self.region(b, leaves(self.g, t), f"Plan.outputs {t}")) for d, b in ps}

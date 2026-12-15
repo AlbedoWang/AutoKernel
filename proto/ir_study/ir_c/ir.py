@@ -85,13 +85,22 @@ def relay_digit(g, fam, t):
     return hit[0]
 
 
+def whole_axes(op):
+    """the iteration axes op's library leaf runs whole (no digit splits them): an attention backward's query and key
+    axes -- S1 prices it as one library call over whole sequences (common/cost.Blocks, a measured leaf row), and the
+    merges have no causal completeness over a query axis (common/builders.needed)"""
+    if op.kind == "attention_bwd":
+        return {op.spec["query_axis"], op.spec["key_axis"]}
+    return set()
+
+
 def check_family(g, dims, fam):
     """the family's local rules C1-C7 (NOTES.md 1.2); raises Illegal naming the rule"""
     op = g.op_by_name(fam.op)
     per_axis = defaultdict(list)
     for i, d in enumerate(fam.digits):
-        if d.axis not in op.iter_axes or g.axes[d.axis].has("inner"):
-            raise Illegal(f"C1 {fam.op}: {d.axis} is not a non-inner iteration axis")
+        if d.axis not in op.iter_axes or g.axes[d.axis].has("inner") or d.axis in whole_axes(op):
+            raise Illegal(f"C1 {fam.op}: {d.axis} is not a non-inner iteration axis its leaf may split")
         if not (d.role in dims or d.role in TIME or d.role == LOCAL) or d.n < 2:
             raise Illegal(f"C1 {fam.op}: digit {d}")
         per_axis[d.axis].append(d)

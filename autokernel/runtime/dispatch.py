@@ -182,7 +182,7 @@ def attention_roles(g, op, t):
     """Leaf axes and the (batch..., head, sequence, inner) groups used by the library operand views."""
     axes = _attention_axes(g, op, t)
     seq = [a for a in axes if a in (op.spec.get("query_axis", "s"), op.spec.get("key_axis", "k"))]
-    inner = [a for a in axes if g.axes[a].has("inner")]
+    inner = [a for a in axes if a in _head_dims(g, op)]
     hp = _query_head_group(g, op)
     if op.spec.get("gqa") and len(op.spec.get("score_parts", ())) == 1 and op.inputs[1] == op.inputs[2]:
         # For a shared latent cache, axes in the key select requests; the remaining head parts select queries.
@@ -191,6 +191,14 @@ def attention_roles(g, op, t):
     head = [a for a in axes if a in hp]
     batch = [a for a in axes if a not in seq + inner + head]
     return axes, batch, head, seq, inner
+
+
+def _head_dims(g, op):
+    """the library call's inner (head-dimension) axes: the INNER axes the query shares with the key (the score's
+    contracted head dimension) and the value's INNER axes (its width).  An INNER axis of the query alone is a head --
+    the head group of a fused per-KV-head QKV projection, whose query slots a window made INNER (workloads/aten.py)"""
+    q, k, v = (_attention_axes(g, op, t) for t in op.inputs[:3])
+    return {a for a in q if a in k and g.axes[a].has("inner")} | {a for a in v if g.axes[a].has("inner")}
 
 
 def _query_head_group(g, op):
@@ -204,7 +212,7 @@ def _query_head_group(g, op):
         # d] storage -- merging b and h into one batch dimension would copy every operand
         shared = [a for a in q if a in k and a not in seq and not g.axes[a].has("inner")]
         return tuple(shared[1:])
-    group = [a for a in q if a not in k and a not in seq and not g.axes[a].has("inner")]
+    group = [a for a in q if a not in k and a not in seq]
     ren = op.spec.get("rename", {}).get(op.inputs[0], {})
     heads = set(group)
     for ta in g.tensors[op.inputs[0]].axes:
@@ -319,13 +327,15 @@ def fa3_fits(g, op, tiling, machine=None):
     not; on a machine with FA3"""
     from autokernel.mesh.ir import local_size
     op = library_op(g, op)
-    if op.kind != "attention" or op.spec.get("position_mask") or "fa3" not in _libs(machine):
+    if op.kind not in ("attention", "attention_bwd") or op.spec.get("position_mask") or "fa3" not in _libs(machine):
         return False
-    if attention_form(op) != ((), None, "softmax") or len(op.inputs) != 3:
+    bwd = op.kind == "attention_bwd"                    # Q K V O dO (bf16) and the forward's LSE: lib._fa3_bwd
+    if attention_form(op) != ((), None, "softmax") or len(op.inputs) != (6 if bwd else 3):
         return False
-    if {g.tensors[t].dtype for t in op.inputs} != {"bf16"} or _causal_geometry(g, op, tiling) == "cp_ranges":
+    if {g.tensors[t].dtype for t in op.inputs[:5 if bwd else 3]} != {"bf16"} or \
+            _causal_geometry(g, op, tiling) == "cp_ranges":
         return False
-    roles = [attention_roles(g, op, t) for t in op.inputs]
+    roles = [attention_roles(g, op, t) for t in op.inputs[:3]]
     width = lambda axes: math.prod(local_size(g, op, tiling, a) for a in axes)          # noqa: E731
     hq, hk, hv = (width(r[2]) for r in roles)
     dq, dk, dv = (width(r[4]) for r in roles)

@@ -169,10 +169,12 @@ def prune(options):
 class _Pair(_Lowering):
     """lower.py's emission of the families `fams` (op `producer`'s writing class t and / or one consumer of it), every
     other input of theirs on every device, t's weight placed by `params`, the case output contract fetched when
-    `contract`; `boundary`: the tasks emitted up to the producer's family included"""
+    `contract` (`places`: t's contract when the case's own has none -- a weight gradient's, Case.paired);
+    `boundary`: the tasks emitted up to the producer's family included"""
 
-    def __init__(self, case, mesh, t, fams, params, choice, contract, producer):
+    def __init__(self, case, mesh, t, fams, params, choice, contract, producer, places=None):
         self.producer, self.boundary = producer, 0
+        self.paired, self.backward = {}, False
         self.case, self.g = case, case.g
         self.mesh = Mesh(tuple(tuple(d) for d in mesh))
         self.prog = Program(tuple(fams), tuple(params))
@@ -181,7 +183,7 @@ class _Pair(_Lowering):
         self.fams = {f.op: f for f in fams}
         self.tasks = {f.op: instantiate(self.g, self.mesh, f) for f in fams}
         self.readers = {t: [f.op for f in fams if t in self.g.op_by_name(f.op).inputs]}
-        self.contract = {t: case.io(self.mesh.dims)[1][t]} if contract else {}
+        self.contract = {t: places if places is not None else case.io(self.mesh.dims)[1][t]} if contract else {}
         alt = {c: n for c, n in case.choice.items() if len(case.alternatives.get(c, ())) > 1}
         self.b = Builder(case, self.mesh.dims, "pair", {**alt, **choice})
         self.kid, self.carry, self.contrib, self.needs, self.sites, self.sent = {}, {}, {}, {}, set(), {}
@@ -202,6 +204,8 @@ class Space:
     [None or digits], space.param_options' form), on the machine (m, tab); blocks: a Blocks of them to reuse"""
 
     def __init__(self, case, mesh, families, placements, m, tab, blocks=None):
+        if case.paired:
+            raise NotImplementedError(f"{case.name}: weight-gradient contracts (Case.paired): spatial.SpatialSpace")
         self.case, self.g, self.mesh = case, case.g, tuple(tuple(d) for d in mesh)
         self.m, self.tab, self.blocks = m, tab, blocks or Blocks(case, m, tab)
         t0 = time.time()
@@ -267,10 +271,11 @@ class Space:
             for ps, bs in zip(pieces, boxes) for a, b in zip(ps, bs))
 
 
-def pair(case, mesh, t, blocks, producer=None, consumer=None, placement=None):
+def pair(case, mesh, t, blocks, producer=None, consumer=None, placement=None, contract=None):
     """the Pair of class t from `producer` (a Family; None: the case input, or the weight start `placement` (weight,
     digits or None)) to `consumer` (a Family, or a tuple of the Families of one fused group reading t -- a MacroOp's
-    members, coarsen.py --, their tasks the reader's; None: the case output contract)"""
+    members, coarsen.py --, their tasks the reader's; None: the case output contract, or `contract` [(dev, Box)] when
+    given: a weight gradient's, its weight's start placement the pair stands for)"""
     readers = consumer if isinstance(consumer, tuple) else (consumer,) if consumer is not None else ()
     fams, params, choice = [f for f in (producer, *readers) if f is not None], (), {}
     if producer is not None:
@@ -281,7 +286,7 @@ def pair(case, mesh, t, blocks, producer=None, consumer=None, placement=None):
             choice[t] = w                                   # the class's resident weight
         if digits is not None:
             params = ((w, digits),)
-    low = _Pair(case, mesh, t, fams, params, choice, consumer is None, producer and producer.op)
+    low = _Pair(case, mesh, t, fams, params, choice, consumer is None, producer and producer.op, contract)
     plan = low.run()
     chain = low.boundary if producer is not None and producer.merge == "chain" else 0
     reader = frozenset(f.op for f in readers) if readers else None
