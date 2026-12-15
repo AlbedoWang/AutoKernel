@@ -28,11 +28,11 @@ from collections import defaultdict
 from dataclasses import dataclass
 
 from autokernel.mesh.ir import Mesh
-from proto.ir_study.common.builders import Builder, coverage, covers, project
+from proto.ir_study.common.builders import Builder, coverage, covers, make_box, project
 from proto.ir_study.common.cost import Blocks, _Run, nbytes, reducing_units
 from proto.ir_study.common.plan import Box, Compute
 from proto.ir_study.common.signature import CONTRACTING
-from proto.ir_study.ir_c.ir import TIME, Program, instantiate, relay_digit, successor
+from proto.ir_study.ir_c.ir import TIME, Program, blocks as digit_blocks, instantiate, relay_digit, successor, values
 from proto.ir_study.ir_c.lower import _Lowering
 
 CONTRACT = "contract"           # the pseudo consumer of a case output: its contract placement
@@ -204,8 +204,9 @@ class Space:
     [None or digits], space.param_options' form), on the machine (m, tab); blocks: a Blocks of them to reuse"""
 
     def __init__(self, case, mesh, families, placements, m, tab, blocks=None):
-        if case.paired:
-            raise NotImplementedError(f"{case.name}: weight-gradient contracts (Case.paired): spatial.SpatialSpace")
+        for w in case.paired.values():
+            if not placements.get(w) or None in placements[w]:
+                raise ValueError(f"gradient contract needs explicit weight placements for {w}")
         self.case, self.g, self.mesh = case, case.g, tuple(tuple(d) for d in mesh)
         self.m, self.tab, self.blocks = m, tab, blocks or Blocks(case, m, tab)
         t0 = time.time()
@@ -245,7 +246,10 @@ class Space:
             for c in self.readers(t):
                 for r, opt in enumerate(self.options[c]):
                     need[t][opt.keys[t]].append(("op", c, r))
-            if t in cs.outputs:
+            if t in cs.paired:
+                for k in range(len(self.placements[cs.paired[t]])):
+                    need[t][(CONTRACT, t, k)].append((CONTRACT, t, k))
+            elif t in cs.outputs:
                 need[t][(CONTRACT, t)].append((CONTRACT, t, 0))
         return {t: dict(v) for t, v in prod.items() if t in need}, {t: dict(v) for t, v in need.items()}
 
@@ -254,7 +258,12 @@ class Space:
         producer = self.options[pn][pr].fam if pk == "op" else None
         placement = (pn, self.placements[pn][pr]) if pk == "place" else None
         consumer = self.options[cn][cr].fam if ck == "op" else None
-        return pair(self.case, self.mesh, t, self.blocks, producer, consumer, placement)
+        contract = None
+        if ck == CONTRACT and t in self.case.paired:
+            digits, M = self.placements[self.case.paired[t]][cr], Mesh(self.mesh)
+            contract = [(d, make_box(self.g, digit_blocks(self.g, digits, values(M, digits, d))))
+                        for d in range(M.world)]
+        return pair(self.case, self.mesh, t, self.blocks, producer, consumer, placement, contract)
 
     def fusable(self, t, i, j):
         """the pair moves nothing, both ends are contraction-free options writing / reading values, slot for slot and

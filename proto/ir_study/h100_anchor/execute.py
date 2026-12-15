@@ -27,7 +27,7 @@ What runs (per device, mirroring S1's timeline, common/cost.py):
            a box contiguous on both sides one copy_ (cudaMemcpyAsync, as runtime/serial_exec's CE fetch), a strided box one
            cuMemcpy2DAsync per regular 2-D block (still the copy engine; copy_ of a strided view would run an SM kernel);
            "nccl:<kind>" = one NCCL collective on the compute stream over the group's members -- the world's default
-           process group, or a subgroup made once per member set (Executor.__init__, _process_group) -- all-to-all /
+           process group, or a subgroup made once per member set (Executor.build, _process_group) -- all-to-all /
            all-gather / reduce-scatter (packed send buffer by member rank, received blocks unpacked) and all-reduce
   merges   LSE partials folded into S1's accumulator piece by runtime/merge.lse_merge, sum partials added; a complete
            result written as values in the tensor's dtype
@@ -266,11 +266,20 @@ class Layout:
             # tiles from the timed accesses grouped by overlap; an untimed box (input placement, output check) joins the
             # grouping only when the timed tiles do not cover it, else it is split across them
             timed = [b for b, tm in lst if tm]
-            hulls = self._groups(timed)
-            covered = [make_box(g, {x: merge_ivs(iv for b in grp for iv in ivs(g, b, x)) for x in leaves(g, t)})
-                       for grp in hulls]
+            def envelope(group):
+                return make_box(g, {x: merge_ivs(iv for b in group for iv in ivs(g, b, x)) for x in leaves(g, t)})
+            covered = [envelope(grp) for grp in self._groups(timed)]
             extra = [b for b, tm in lst if not tm and not covers(g, covered, b)]
-            for grp in self._groups(timed + extra):
+            groups = self._groups(timed + extra)
+            # A multidimensional hull may include corners outside every original access. Keep storage unambiguous.
+            while len(groups) > 1:
+                bounds = [envelope(group) for group in groups]
+                merged = self._groups(bounds)
+                if len(merged) == len(groups):
+                    break
+                owners = {id(box): group for box, group in zip(bounds, groups)}
+                groups = [[b for box in component for b in owners[id(box)]] for component in merged]
+            for grp in groups:
                 atoms = []
                 for x in leaves(g, t):
                     hull = merge_ivs(iv for box in grp for iv in ivs(g, box, x))
@@ -427,7 +436,7 @@ _GROUPS = {}                    # sorted member ranks -> the NCCL process group 
 def _process_group(members, world):
     """the process group of an NCCL collective over `members`: the default group for the whole world, else one
     torch.distributed.new_group per member set, made once (new_group is collective: every rank calls it, in the same
-    order -- Executor.__init__ asks for every set its plan needs, sorted, on every rank)"""
+    order -- Executor.build asks for every set its plan needs, sorted, on every rank)"""
     key = tuple(sorted(members))
     if key == tuple(range(world)):
         return None
@@ -444,6 +453,7 @@ class Executor:
         g = self.g
         self.rp = Replay(case, plan)
         self.dtypes = {t: TORCH_DT[g.tensors[t].dtype] for t in g.tensors}
+        self.partial_outputs = defaultdict(dict)
         self.fused, internal = self.fused_groups()
         self.fused_fn = {}                  # node -> its compiled callable (fused_group.build_fused_callable)
         self.L = Layout(case, plan, self.rp, self.dtypes, internal)
@@ -470,14 +480,13 @@ class Executor:
         self.check_deps()
         # every member set of the plan's NCCL collectives: its group, made here on every rank in one sorted order
         self.groups = sorted({tuple(sorted(gr["members"])) for gr in s1["groups"] if gr["chosen"].startswith("nccl:")})
-        self.pgs = {key: _process_group(key, world) for key in self.groups}
 
     def fused_groups(self):
         """S1's compute nodes of several tasks: {node: (members in replay order, external input keys [(tensor, need
         box)], external output keys [(tensor, box)], per member dict(reads, writes, classes))} and the ids of the
         group-internal pieces (values pieces every reader of which is a member of their maker's node and that no plan
-        output meets).  Every member: a Compute of a contraction-free op, distinct ops, values outputs (S1's legality
-        of a launch-group, _Run.kernels; a partial output would need an accumulator outside the group)"""
+        output meets).  Every member: a Compute of a contraction-free op, distinct ops, complete values or
+        externally merged additive outputs held in the ordinary partial buffers"""
         g, plan, rp = self.g, self.plan, self.rp
         readers = defaultdict(set)
         for i in range(len(plan.tasks)):
@@ -497,13 +506,21 @@ class Executor:
                 c = plan.tasks[i]
                 if not isinstance(c, Compute) or g.op_by_name(c.op).kind in CONTRACTING:
                     raise NotImplementedError(f"node {nd['name']}: task {i} is not a contraction-free compute")
-                if any(p.cov is not None for p in rp.writes[i]):
-                    raise NotImplementedError(f"node {nd['name']}: task {i} writes a partial")
+                op = g.op_by_name(c.op)
+                for out, piece in zip(op.outputs, rp.writes[i], strict=True):
+                    if piece.cov is None:
+                        continue
+                    if readers[id(piece)] & mset or not self.blocks.summed(op, out, piece.cov):
+                        raise NotImplementedError(f"node {k}: partial requires an external sum")
+                    key = piece.tensor, piece.box
+                    if key in self.partial_outputs[k]:
+                        raise ValueError(f"node {k}: duplicate output region")
+                    self.partial_outputs[k][key] = piece
             if len({plan.tasks[i].op for i in members}) != len(members):
                 raise NotImplementedError(f"node {nd['name']}: several blocks of one op")
             for i in members:
                 for p in rp.writes[i]:
-                    if readers[id(p)] <= mset and not any(intersect(g, p.box, b) is not None
+                    if p.cov is None and readers[id(p)] <= mset and not any(intersect(g, p.box, b) is not None
                                                           for b in outs[(p.dev, p.tensor)]):
                         internal.add(id(p))
             ext_in, ext_out, meta = [], [], []
@@ -601,6 +618,10 @@ class Executor:
             for p, _ in self.rp.reads[i]:
                 if p.maker is not None and self.node_of[p.maker] != k:
                     mine[k].add(self.node_of[p.maker])
+        if self.case.paired:
+            from proto.ir_study.common.cost import _boundary_deps
+            for k, deps in _boundary_deps(self.case, self.plan, self.node_of, nodes, "X1", "dX1").items():
+                mine[k].update(deps)
         bad = [k for k, nd in enumerate(nodes) if set(nd["deps"]) != mine[k]]
         if bad:
             nd = nodes[bad[0]]
@@ -610,6 +631,7 @@ class Executor:
 
     # ---- this rank's schedule
     def build(self, symm):
+        self.pgs = {key: _process_group(key, self.world) for key in self.groups}
         nodes, r = self.s1["nodes"], self.rank
         self.where = {k: tuple(nd["res"][0])[::-1] for k, nd in enumerate(nodes) if nd["kind"] != "nccl"}
         q = {e: sorted((k for k, nd in enumerate(nodes) if [e, r] in nd["res"]), key=lambda k: nodes[k]["order"])
@@ -657,12 +679,21 @@ class Executor:
         """nvtx: an NVTX range per node (eager profiling: kernels attributed to S1's nodes).  A node's flag waits are one
         batched mem-op on its stream; its flag writes to the consumers' devices one batched mem-op on the signal stream
         after the node's event (not on the stream that runs the next node)"""
-        nodes = self.s1["nodes"]
         comp = torch.cuda.current_stream()
         streams = {"compute": comp, "copy": self.copy_stream}
         streams["copy"].wait_stream(comp)
         self.signal_stream.wait_stream(comp)
-        for e, k in self.order:
+        self._submit(self.order, streams, nvtx)
+        comp.wait_stream(streams["copy"])
+        comp.wait_stream(self.signal_stream)
+        self.flags.zero_()
+        self.symm.barrier()
+
+    signal_on_source = False
+
+    def _submit(self, order, streams, nvtx):
+        nodes = self.s1["nodes"]
+        for e, k in order:
             st = streams[e]
             with torch.cuda.stream(st):
                 waits = []
@@ -684,16 +715,14 @@ class Executor:
                     torch.cuda.nvtx.range_pop()
                 self.events[k].record(st)
             if self.consumers.get(k):
-                with torch.cuda.stream(self.signal_stream):
-                    self.signal_stream.wait_event(self.events[k])
+                target = st if self.signal_on_source else self.signal_stream
+                with torch.cuda.stream(target):
+                    if target is not st:
+                        target.wait_event(self.events[k])
                     mem_ops([(WRITE_VALUE_32, self.peer_flags[dev].data_ptr() + 4 * self.flag_of[(dev, k)], 1)
                              for dev in sorted(self.consumers[k])])
                     self.stats["flag_write_calls"] += 1
                     self.stats["flag_write_ops"] += len(self.consumers[k])
-        comp.wait_stream(streams["copy"])
-        comp.wait_stream(self.signal_stream)
-        self.flags.zero_()
-        self.symm.barrier()
 
     def empty(self):
         comp = torch.cuda.current_stream()
@@ -745,7 +774,13 @@ class Executor:
         members, ext_in, ext_out, meta = self.fused[k]
         ins = [self.read(self.L.tile(dev, t, box), dev, box) for t, box in ext_in]
         outs, after = [], []
+        partials = self.partial_outputs.get(k, {})
         for t, box in ext_out:
+            piece = partials.get((t, box))
+            if piece is not None:
+                buf, = self.fields(piece)
+                outs.append(self.tensor(buf, dev))
+                continue
             tl = self.L.tile(dev, t, box)
             v = self.view(tl, dev, box)
             if v is None:
@@ -826,8 +861,8 @@ class Executor:
                 if len(fields) > 1:
                     outs[next(x for x in op.outputs if x in op.stats)] = self.tensor(fields[1], dev)
                 continue
-            if o in op.stats:
-                continue                            # the attention's unread statistic (C2: no reader)
+            if o in op.stats and o not in self.blocks.live:
+                continue
             tl = self.L.tile(dev, p.tensor, p.box)
             v = self.view(tl, dev, p.box)
             if v is not None:
@@ -838,9 +873,11 @@ class Executor:
             after.append((o, tl, p.box, v))
         lop = library_op(gm, gm.op_by_name(op.name))
         if op.kind != "attention":
-            res = lib._run_bound_op(gm, lop, ins, outs)
+            meta = dict(impl="fa3") if op.kind == "attention_bwd" else None
+            res = lib._run_bound_op(gm, lop, ins, outs, meta=meta)
         elif all(ivs(g, c.region, op.spec[a]) == ((0, g.axes[op.spec[a]].size),) for a in ("query_axis", "key_axis")):
-            res = lib._run_bound_op(g, lop, ins, outs, meta=dict(impl=self.impl(op, c.region), omit_lse=True))
+            res = lib._run_bound_op(g, lop, ins, outs, meta=dict(impl="fa3" if self.case.paired else self.impl(op, c.region), omit_lse=not any(
+                o in self.blocks.live for o in op.stats)))
         else:
             if not partial:                         # a complete regional block: fp32 work state, then the values
                 for o in op.outputs:
@@ -848,12 +885,12 @@ class Executor:
                     if o in outs:
                         after.append((o, self.L.tile(dev, writes[o].tensor, writes[o].box), writes[o].box, outs[o]))
                     outs[o] = torch.empty(shape, dtype=torch.float32, device="cuda")
-                after = [a for a in after if a[0] not in op.stats]
+                after = [a for a in after if a[0] not in op.stats or a[0] in self.blocks.live]
             if any(g.axes[ax].parts for t in op.inputs for ax in g.tensors[t].axes):
                 raise NotImplementedError(f"{op.name}: regional attention over a composite axis")
             regions = {t: tuple((ax, ivs(g, project(g, op, c.region, t), ax)) for ax in g.tensors[t].axes)
                        for t in op.inputs}
-            res = lib._run_bound_op(g, lop, ins, outs, meta=dict(impl=self.impl(op, c.region), regions=regions,
+            res = lib._run_bound_op(g, lop, ins, outs, meta=dict(impl="fa3" if self.case.paired else self.impl(op, c.region), regions=regions,
                                                                  workspace=None, merge_contract=None))
         for o, tl, box, v in after:
             val = res[o]
@@ -913,11 +950,15 @@ class Executor:
             return list(moves)
         return sorted(moves, key=lambda i: ((self.plan.tasks[i].src - self.rank) % self.world, i))
 
-    def ce(self, i):
+    def ce(self, i, region=None):
         """move i into this device, on its copy stream: from the source's buffer (a peer view) into this device's"""
         mv = self.plan.tasks[i]
         (src_p, box), = self.rp.reads[i][:1]
         dst_p, = self.rp.writes[i]
+        if region is not None:
+            if mv.coverage is not None or intersect(self.g, box, region) != region:
+                raise ValueError("partial transfer outside the source")
+            box = region
         if mv.coverage is None:
             pairs = [(self.L.tile(mv.src, mv.tensor, box), self.L.tile(mv.dst, mv.tensor, box))]
         else:
@@ -939,6 +980,12 @@ class Executor:
                 s, d = self.tensor(ts, mv.src), self.tensor(td, self.rank)
                 for k, (ps, pd, n) in enumerate(combo):
                     s, d = s.narrow(k, ps, n), d.narrow(k, pd, n)
+                if not s.is_contiguous() or not d.is_contiguous():
+                    # Unit axes carry no address information and may have unrelated strides on the two ranks.
+                    s, d = s.squeeze(), d.squeeze()
+                    axes = sorted(range(s.ndim), key=lambda axis: -s.stride(axis))
+                    if axes == sorted(axes, key=lambda axis: -d.stride(axis)):
+                        s, d = s.permute(axes), d.permute(axes)
                 if s.is_contiguous() and d.is_contiguous():
                     d.copy_(s)
                     self.stats["ce_ops"] += 1
@@ -1073,17 +1120,25 @@ class Executor:
 
     # ---- data in and out
     def place_inputs(self, values):
+        for t in self.plan.inputs:
+            self.place_input(t, values[t])
+
+    def place_input(self, t, value):
         g, r = self.g, self.rank
-        for t, places in self.plan.inputs.items():
-            tt = self.rp.resident.get(t, t)
-            for dev, box in places:
-                if dev != r:
-                    continue
-                for tl, part in self.L.meeting(r, tt, make_box(g, dict(box.ranges))):
-                    x = values[t].reshape([g.axes[a].size for a in leaves(g, tt)])
-                    for k, a in enumerate(leaves(g, tt)):
-                        x = torch.cat([x.narrow(k, lo, hi - lo) for lo, hi in ivs(g, part, a)], dim=k)
-                    self.write(tl, part, x.to(device="cuda", dtype=tl.dtype))
+        tt = self.rp.resident.get(t, t)
+        for dev, box in self.plan.inputs[t]:
+            if dev != r:
+                continue
+            for tl, part in self.L.meeting(r, tt, make_box(g, dict(box.ranges))):
+                x = value.reshape([g.axes[a].size for a in leaves(g, tt)])
+                for k, a in enumerate(leaves(g, tt)):
+                    spans = ivs(g, part, a)
+                    if len(spans) == 1:
+                        lo, hi = spans[0]
+                        x = x.narrow(k, lo, hi - lo)
+                    else:
+                        x = torch.cat([x.narrow(k, lo, hi - lo) for lo, hi in spans], dim=k)
+                self.write(tl, part, x.contiguous().to(device="cuda", dtype=tl.dtype))
 
     def output(self, t, box):
         """the values t[box] of this device as one dense tensor (several tiles assembled: untimed)"""
@@ -1178,6 +1233,10 @@ def main():
     torch.set_grad_enabled(False)
     cs = case(case_name, "full")
     m, tab = machine("h100x8")
+    if cs.paired:
+        from proto.ir_study.h100_anchor import training
+        torch.autograd.set_multithreading_enabled(False)
+        return training.run(args, cs, mesh, m, tab)
     blocks = Blocks(cs, m, tab)
     out_name, = cs.outputs
     t0 = time.time()

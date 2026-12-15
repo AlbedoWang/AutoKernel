@@ -1,0 +1,228 @@
+"""Local choices on lowered training graph candidates. Preserve unrelated fusion and placement decisions."""
+from collections import defaultdict
+from dataclasses import replace
+from heapq import heapify, heappop, heappush
+from math import prod
+
+from autokernel.runtime.lib import _op_axes
+from proto.ir_study.common import cost
+from proto.ir_study.common.cases import leaves
+from proto.ir_study.common.plan import Compute, Move
+from proto.ir_study.ir_c import coarsen, ir, space
+from proto.ir_study.ir_c._queues import _endpoints
+from proto.ir_study.ir_c.ir import is_spatial
+from proto.ir_study.ir_c.lns import _spatial
+
+
+def _storage(case, mesh, program):
+    """A full mesh partition already present in the graph can also be a persistent matrix layout."""
+    targets = dict(program.params)
+    cohorts = defaultdict(set)
+    for family in program.families:
+        op = case.g.op_by_name(family.op)
+        digits = _spatial(family)
+        if len(digits) <= len(mesh) or any(prod(d.n for d in digits if d.role == u) != n for u, n in mesh):
+            continue
+        for t in (*op.inputs, *(case.class_of[o] for o in op.outputs)):
+            weight = case.paired.get(t, t)
+            if weight not in targets or targets[weight] == digits:
+                continue
+            axes = leaves(case.g, weight)
+            if all(d.axis in axes and not case.g.axes[d.axis].has("inner") for d in digits):
+                cohorts[digits].add(weight)
+    for digits, tensors in cohorts.items():
+        for cohort in _subsets(tensors):
+            yield replace(program, params=tuple((w, digits if w in cohort else ds) for w, ds in program.params))
+
+
+def _subsets(names):
+    for name in sorted(names):
+        yield {name}
+    if len(names) > 1:
+        yield names
+
+
+def _layouts(moves, program):
+    """Split equal-incidence axes individually or in concert, preserving the other contraction dimensions."""
+    graph, cg = moves.g, moves.cg
+    # Contractions are singleton macros. A separate pointwise chain may now end in a distributed sum.
+    macros = {f.op: f for f in program.families if f.op in cg.macro_by_name}
+    choices = defaultdict(set)
+    for f in program.families:
+        op = graph.op_by_name(f.op)
+        if op.kind != "einsum" or len(op.inputs) != 2 or len(op.outputs) != 1:
+            continue
+        name = cg.op_to_macro[f.op]
+        if name not in macros:
+            continue
+        axes = [_op_axes(graph, op, t) for t in (*op.inputs, *op.outputs)]
+        for digit in _spatial(macros[name]):
+            incidence = [digit.axis in group for group in axes]
+            if sum(incidence) != 2:
+                continue
+            for axis in sorted(set.union(*map(set, axes)) - {digit.axis}):
+                if [axis in group for group in axes] == incidence and graph.axes[axis].size % digit.n == 0:
+                    choices[digit, axis].add(name)
+    seen = {program}
+    for (digit, axis), users in choices.items():
+        for group in _subsets(users):
+            for reverse in (False, True):
+                patch = {}
+                for name in sorted(group):
+                    f, macro = macros[name], moves.macro(name)
+                    ds = tuple(replace(d, axis=axis) if d == digit else d for d in _spatial(f))
+                    if reverse:
+                        ds = ds[::-1]
+                    if ds not in moves.options(name):
+                        break
+                    time = moves.remap(tuple(d for d in f.digits if not is_spatial(d)), f.digits, ds)
+                    trial = moves.family(macro, ds + (time or ()), like=f)
+                    if trial is None or not moves.legal(trial):
+                        trial = moves.anchored(macro, f, ds)
+                    if trial is None or not moves.legal(trial):
+                        break
+                    patch.update(coarsen.member_family(cg, macro, trial))
+                else:
+                    # Re-expand only the changed macros. A group spanning an edited boundary must remain intact.
+                    touched = {f.kernel for f in program.families if f.op in patch and f.kernel.startswith("group:")}
+                    if any(f.kernel in touched and f.op not in patch for f in program.families):
+                        continue
+                    candidate = replace(program, families=tuple(patch.get(f.op, f) for f in program.families))
+                    if candidate not in seen:
+                        seen.add(candidate)
+                        yield candidate
+
+
+def _coarser(case, mesh, program):
+    """Retain lower's normal routes. Vary existing time splits alone and for matching contractions."""
+    groups = defaultdict(set)
+    families = {f.op: f for f in program.families}
+    for f in program.families:
+        ticks = [d for d in f.digits if d.role in ir.TIME]
+        if len(ticks) != 1 or ticks[0].shift or any(d.role == ir.LOCAL for d in f.digits):
+            continue
+        op = case.g.op_by_name(f.op)
+        if f.kernel != "own" or op.kind != "einsum":
+            continue
+        tick, = ticks
+        for key in (f.op, _spatial(f), tick.axis in op.contract_axes, None):
+            groups[tick, key].add(f.op)
+
+    seen = set()
+    for (digit, _), names in groups.items():
+        for n in (1, *space.SPLITS):
+            key = digit, frozenset(names), n
+            if n >= digit.n or key in seen:
+                continue
+            seen.add(key)
+            patch = {}
+            for name in sorted(names):
+                f = families[name]
+                digits = tuple(replace(d, n=n) if d == digit else d for d in f.digits if d != digit or n != 1)
+                trial = replace(f, digits=digits)
+                if not space.contains(case, mesh, trial):
+                    break
+                patch[name] = trial
+            else:
+                yield replace(program, families=tuple(patch.get(f.op, f) for f in program.families))
+
+
+def _bins(run):
+    groups = defaultdict(list)
+    for order, k in enumerate(sorted(range(len(run.nodes)), key=lambda k: run.nodes[k].order)):
+        for j in run.nodes[k].tasks:
+            t = run.tasks[j]
+            name = t.op if isinstance(t, Compute) else t.tensor
+            dev = t.dst if isinstance(t, Move) else t.dev
+            groups[type(t), name, dev].append((j, order / len(run.nodes)))
+    return groups
+
+
+def _lift(parent, run, changed_axes, boundary):
+    """Use old priorities only among ready nodes, projecting changed regions onto the axes still in common."""
+    def keys(group, task):
+        box = task.region if isinstance(task, Compute) else task.box
+        clean = replace(task, step=0) if isinstance(task, Move) else replace(task, step=0, kernel="")
+        remaining = tuple((a, iv) for a, iv in box.ranges if a not in changed_axes)
+        return clean, (group, getattr(task, "src", None), remaining)
+
+    bins = _bins(parent)
+    reference = {}
+    for group, items in bins.items():
+        for j, v in items:
+            for key in keys(group, parent.tasks[j]):
+                reference[key] = None if key in reference else v
+    ranks = {}
+    for group, items in _bins(run).items():
+        if group not in bins:
+            continue
+        old = bins[group]
+        for index, (j, _) in enumerate(items):
+            exact, projected = keys(group, run.tasks[j])
+            rank = reference.get(exact)
+            if rank is None:
+                rank = reference.get(projected)
+            ranks[j] = rank if rank is not None else old[index * len(old) // len(items)][1]
+
+    parents = [set(n.deps) for n in run.nodes]
+    for a, b in _endpoints(run, *boundary):
+        parents[b].add(a)
+    children, entries = defaultdict(list), {}
+    for rank, k in enumerate(sorted(range(len(run.nodes)), key=lambda k: run.nodes[k].order)):
+        node = run.nodes[k]
+        priority = min(ranks[j] for j in node.tasks) if all(j in ranks for j in node.tasks) else rank / len(run.nodes)
+        entries[k] = (priority, node.order, k)
+        for p in parents[k]:
+            children[p].append(k)
+    ready = [key for k, key in entries.items() if not parents[k]]
+    heapify(ready)
+    for pos in range(len(entries)):
+        if not ready:
+            raise ValueError("cyclic queue priorities")
+        k = heappop(ready)[2]
+        run.nodes[k].order = pos, k
+        for child in children[k]:
+            parents[child].remove(k)
+            if not parents[child]:
+                heappush(ready, entries[child])
+    cost.schedule(run.nodes)
+
+def _sums(space, program):
+    """Keep a common input partition through a pointwise chain, then combine partial sums."""
+    from proto.ir_study.common.check import _sum_chain
+
+    cg, g = space.cg, space.case.g
+    families = {f.op: f for f in program.families}
+    choice = {**space.case.choice, **dict(program.choice)}
+    patches = {}
+    for group in cg.macros:
+        if len(group.outputs) != 1 or not all(x in families for x in group.ops):
+            continue
+        op = g.op_by_name(group.ops[-1])
+        if op.kind != "rowwise" or len(op.outputs) != 1 or not op.contract_axes:
+            continue
+        if op.outputs[0] not in op.roots or _sum_chain(op.roots[op.outputs[0]], op.contract_axes) is None:
+            continue
+        if any(g.op_by_name(x).kind != "elementwise" for x in group.ops[:-1]):
+            continue
+        incoming = {_spatial(families[choice[t]]) for t in group.inputs if choice.get(t) in families}
+        if len(incoming) != 1:
+            continue
+        digits, = incoming
+        if not any(d.axis in op.contract_axes for d in digits):
+            continue
+        fused = {families[x].kernel for x in group.ops if families[x].kernel.startswith("group:")}
+        if any(f.kernel in fused and f.op not in group.ops for f in families.values()):
+            continue
+        patch = {}
+        for name in group.ops:
+            old = families[name]
+            if any(not is_spatial(d) for d in old.digits):
+                break
+            patch[name] = replace(old, digits=coarsen.member_digits(g, digits, name))
+        else:
+            if any(families[name] != f for name, f in patch.items()):
+                patches[group.name] = patch
+    for groups in _subsets(patches):
+        edits = {op: f for k in groups for op, f in patches[k].items()}
+        yield replace(program, families=tuple(edits.get(f.op, f) for f in program.families))

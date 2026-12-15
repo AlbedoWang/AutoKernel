@@ -217,6 +217,36 @@ def load(path):
     return plan_from(d["plan"]), d["s1"], d
 
 
+def _training_candidate(space, path):
+    """Restore a scheduled full-layer parent, rejecting stale placements or incompatible prices."""
+    from proto.ir_study.common import cost
+    from proto.ir_study.ir_c.lower import lower
+
+    plan, report, record = load(path)
+    program = program_from_json(record["program"])
+    if plan != lower(space.case, space.mesh, program, plan.name):
+        raise ValueError(f"{path}: program and plan disagree")
+    fixed = {tuple(sorted(g["moves"])): g["chosen"] for g in report["groups"]}
+    run = cost._Run(space.case, plan, space.blocks, fixed)
+    for node, old in zip(run.nodes, report["nodes"], strict=True):
+        node.order = tuple(old["order"])
+    cost.schedule(run.nodes)
+    if space.blocks.fallback or json.loads(json.dumps(report_json(run.report()))) != report:
+        raise ValueError(f"{path}: training parent failed S1 replay")
+    return program, run
+
+
+def _training_plan(space, paths, layers, name):
+    """Use the anchor record format for the first automatic choice, before any GPU timing."""
+    from proto.ir_study.common.cases import mesh_name
+    from proto.ir_study.ir_c._refine import _refine
+
+    parents = [_training_candidate(space, path) for path in paths]
+    _, program, run = _refine(space, parents, layers, ("X1", "dX1"))[0]
+    return dict(label=name, name=name, case=space.case.name, mesh=mesh_name(space.mesh),
+                program=program_json(program), plan=plan_json(run.plan), s1=report_json(run.report()))
+
+
 def main(out_dir, held_out=False, override=False):
     from autokernel.price.machine import load as machine
     from proto.ir_study.common.cases import MESHES, case, full_layer_gate, mesh_name

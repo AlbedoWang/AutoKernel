@@ -56,10 +56,10 @@ from proto.ir_study.common.cost import Blocks, price
 from proto.ir_study.common.plan import Compute
 from proto.ir_study.common.signature import signature
 from proto.ir_study.ir_c.coarsen import member_digits, member_family, unpack
-from proto.ir_study.ir_c.ir import MERGES, TIME, Digit, Family, Program, check_family, is_spatial, timed
+from proto.ir_study.ir_c.ir import LOCAL, MERGES, TIME, Digit, Family, Program, check_family, is_spatial, timed
 from proto.ir_study.ir_c.lower import computed, lower
 from proto.ir_study.ir_c.milp import fuse
-from proto.ir_study.ir_c.space import MAX_TIME, cap, partial, route_options, time_options
+from proto.ir_study.ir_c.space import LOCALS, MAX_TIME, cap, partial, route_options, time_options
 from proto.ir_study.ir_c.spatial import macro_digits
 from proto.ir_study.ir_c.weights import weight_coord_descent
 
@@ -469,25 +469,33 @@ class Moves:
         input and its merge (partial outputs) redrawn among the legal ones"""
         mc, f = self.macro(name), fams[name]
         spatial = _spatial(f)
-        if len(spatial) + len(timed(f.digits)) != len(f.digits):
-            return None                                     # a local digit: not written by these moves
-        new = self.family(mc, spatial + self.time_digits(mc, spatial, rng), rng=rng)
+        times = self.time_digits(mc, spatial, rng)
+        # A local prefix interleaves chunks of each block. Leave spatial shift indices intact.
+        local = ()
+        for axis in dict.fromkeys(d.axis for d in times):
+            if any(d.axis == axis for d in spatial):
+                continue
+            split = math.prod(d.n for d in times if d.axis == axis)
+            opts = [n for n in LOCALS if cap(self.g, axis) % (split * n) == 0]
+            if opts and rng.getrandbits(1):
+                local += (Digit(axis, rng.choice(opts), LOCAL),)
+        new = self.family(mc, spatial + local + times, rng=rng)
         return {name: new} if new != f else None
 
     def propagate(self, fams, name, rng):
         """M2_Propagate: a contracting MacroOp's time digits, route and merge carried onto its adjacent upstream /
         downstream / both MacroOps where they are compatible (axes present, shift digits matched)"""
         f = fams[name]
-        times = tuple(d for _, d in timed(f.digits))
-        if not times:
+        if not timed(f.digits):
             return None
+        times = tuple(d for d in f.digits if not is_spatial(d))
         side = rng.choice(("up", "down", "both"))
         near = (self.up[name] if side != "down" else set()) | (self.down[name] if side != "up" else set())
         out = {}
         for n in sorted(x for x in near if x in fams):
             mc, fn = self.macro(n), fams[n]
             spatial = _spatial(fn)
-            if len(spatial) + len(timed(fn.digits)) != len(fn.digits) or any(d.axis not in mc.axes for d in times):
+            if any(d.axis not in mc.axes or d.role == LOCAL and any(s.axis == d.axis for s in spatial) for d in times):
                 continue
             ts = self.remap(times, f.digits, spatial)
             if ts is None:

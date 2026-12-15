@@ -649,6 +649,9 @@ def candidates(S):
         for c in S.readers(t):
             js = [j for j, users in S.need[t].items() if any(u[:2] == ("op", c) for u in users)]
             for i, srcs in S.prod[t].items():
+                # Need keys can alias readers in different phases. Check the actual edge.
+                if srcs[0][0] == "op" and S.g.op_by_name(srcs[0][1]).phase != S.g.op_by_name(c).phase:
+                    continue
                 pairs = [(i, j) for j in js if S.fusable(t, i, j)]
                 if pairs:
                     out.setdefault((t, srcs[0][1], c), []).extend(pairs)
@@ -687,8 +690,13 @@ def fuse(case, mesh, prog, m, tab, blocks=None):
     """`prog` with every fusable edge fused, the search-mode MILP's rule over the program's own options: a candidate
     edge stays fused while every edge on every other directed path between its ends does (the convexity rows), to the
     fixpoint (the largest set those rows allow); -> (program, fused edges)"""
+    from proto.ir_study.ir_c.space import param_options
+    starts = dict(prog.params)
+    placements = {w: [starts.get(w)] for w in case.params}
+    for w in set(case.paired.values()) - starts.keys():
+        placements[w] = param_options(case.g, w, mesh)
     S = Space(case, mesh, {f.op: [replace(f, kernel="own")] for f in prog.families},
-              {w: [dict(prog.params).get(w)] for w in case.params}, m, tab, blocks)
+              placements, m, tab, blocks)
     out, keep = op_graph(S), set(candidates(S))
     paths = {e: [q for q in _paths(out, e[1], e[2]) if q != [e]] for e in keep}
     while True:

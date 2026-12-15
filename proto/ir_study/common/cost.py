@@ -123,6 +123,7 @@ class Blocks:
 
     def __init__(self, case, m, tab):
         self.g, self.m, self.tab = case.g, m, tab
+        self.training = bool(case.paired)
         self.launch = m.launch("graph")
         self._graphs, self._memo = {}, {}                  # (sliced axes, mesh dims) -> graph copy; block -> seconds
         self._impls = {}                                   # leaf block -> (implementation other than the default, s)
@@ -201,6 +202,12 @@ class Blocks:
         key = (op.name, tuple(sorted(ext.items())), tuple(skip))
         if key not in self._impls:
             gm, tiling = self._tiling(op, ext, skip)
+            if self.training and op.kind == "attention_bwd":
+                seconds = measured_time(gm, op, tiling, self.m, "fa3")
+                if seconds is None or "fa3" not in capable_impls(gm, op, tiling):
+                    raise ValueError(("missing FA3 backward", key))
+                self._impls[key] = ("fa3", seconds)
+                return self._impls[key]
             best = (None, op_time(gm, op, tiling, self.m, self.tab))
             rows = [measured_time(gm, op, tiling, self.m)]
             for impl in capable_impls(gm, op, tiling)[1:]:
@@ -250,8 +257,13 @@ class Blocks:
         (runtime/dispatch.capable_impls, D3): the dispatch default (impl None) at each piece's measured row, else the
         roofline line (_call); any other only with a measured row (piece_key with its impl) for every piece; on a
         tie the default"""
-        best = (None, [self._call(gm, op, lop, tiling, flash, p, heads) for p in pieces])
         rows = measured(self.host).t
+        if self.training:
+            calls = [rows.get(piece_key(gm, op, tiling, n, k, d, "fa3")) for _, n, _, k, d in pieces]
+            if None in calls or "fa3" not in capable_impls(gm, op, tiling):
+                raise ValueError(("missing FA3 forward", op.name, heads, pieces))
+            return "fa3", calls
+        best = (None, [self._call(gm, op, lop, tiling, flash, p, heads) for p in pieces])
         for impl in capable_impls(gm, op, tiling)[1:]:
             ts = [rows.get(piece_key(gm, op, tiling, n, k, d, impl)) for _, n, _, k, d in pieces]
             if None not in ts and sum(ts) < sum(best[1]):
@@ -616,6 +628,35 @@ class Report:
     nodes: list                       # Node per launch
 
 
+def _boundary_deps(case, plan, node_of, nodes, output, grad):
+    """Release one external input after all devices have the output. Keep only queue endpoints."""
+    makers, sends, reads, uses = set(), {}, {}, set()
+    for i, task in enumerate(plan.tasks):
+        k = node_of[i]
+        if isinstance(task, Compute):
+            op = case.g.op_by_name(task.op)
+            if output in (case.class_of[t] for t in op.outputs):
+                makers.add(k)
+            if grad in op.inputs:
+                uses.add(k)
+        if isinstance(task, Move) and task.tensor in (output, grad):
+            group = sends if task.tensor == output else reads
+            group.setdefault(task.dst, []).append(k)
+    if not makers or not uses:
+        raise ValueError((output, grad))
+    def order(k):
+        nd = nodes[k]
+        return nd["order"] if isinstance(nd, dict) else nd.order
+    last = {max(ks, key=order) for ks in sends.values()}
+    first = {min(ks, key=order) for ks in reads.values()}
+    arrived = {k for ks in reads.values() for k in ks}
+    for k in uses:
+        deps = nodes[k]["deps"] if isinstance(nodes[k], dict) else nodes[k].deps
+        if not arrived.intersection(deps):
+            first.add(k)
+    return {k: makers | last for k in first}
+
+
 class _Run:
     def __init__(self, case, plan, blocks, realized=None):
         self.case, self.plan, self.g, self.blocks = case, plan, case.g, blocks
@@ -631,6 +672,14 @@ class _Run:
         self.groups = self.transfers()
         self.replay()
         self.durations()
+        # Deliver the boundary output before the external gradient on same-step copy queues.
+        for i, task in enumerate(self.tasks):
+            if case.paired and isinstance(task, Move) and task.tensor == "X1":
+                nd = self.nodes[self.node_of[i]]
+                nd.order = (task.step, -1, *nd.order[1:])
+        if case.paired and case.paired.keys() <= plan.outputs.keys():
+            for k, deps in _boundary_deps(case, plan, self.node_of, self.nodes, "X1", "dX1").items():
+                self.nodes[k].deps.update(deps)
         schedule(self.nodes)
 
     def producer(self, t):

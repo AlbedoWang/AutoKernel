@@ -97,6 +97,7 @@ class _LayerStep(nn.Module):
         return (y * dy).sum(dim=(0, 1, 2)), y.detach()
 
 
+@torch.enable_grad()
 def build_layer_train(config, batch, mesh, numerics_version):
     """build_layer's decoder layer in a training step, traced forward and backward (trace joint_loss: AOTAutograd's
     joint graph): X0 [b, s, e], the rotary tables cos / sin and dX1 [b, s, e] in; X1 and dX0 (the gradient of X0) out;

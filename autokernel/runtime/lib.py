@@ -1283,13 +1283,19 @@ def _sdpa_flash_bwd(q, k, v, o, do, lse, causal, scale=None):
 # ----------------------------------------------------------------------------------------------- reference
 def reference(g, values: dict, dtype=torch.float32, device="cuda"):
     """single-GPU evaluation of the whole graph (fwd + bwd + opt) on full tensors"""
+    return _reference(g, values, dtype, device, None)
+
+
+def _reference(g, values, dtype, device, keep):
+    """Optionally free intermediates after their last reader during full-size training validation."""
     from autokernel.runtime.expression import TORCH_DT
+    last = {t: i for i, op in enumerate(g.ops) for t in op.inputs} if keep is not None else {}
     declared = dtype is None
     vals = {k: v.to(device=device, dtype=TORCH_DT[g.tensors[k].dtype] if declared else
                     dtype if v.is_floating_point() else v.dtype) for k, v in values.items()}
     _REF[0] = True
     try:
-        for o in g.ops:
+        for i, o in enumerate(g.ops):
             ins = {t: vals[t] for t in o.inputs}
             out = None
             if declared:
@@ -1298,6 +1304,10 @@ def reference(g, values: dict, dtype=torch.float32, device="cuda"):
             outs = run_op(g, o, ins, out)
             for k_, v_ in outs.items():
                 vals[k_] = v_ if declared or not v_.is_floating_point() or k_.startswith(("rstd", "L")) else v_.to(dtype)
+            if keep is not None:
+                for t in set(o.inputs) | set(o.outputs):
+                    if last.get(t, i) == i and t not in keep:
+                        vals.pop(t, None)
     finally:
         _REF[0] = False
     return vals

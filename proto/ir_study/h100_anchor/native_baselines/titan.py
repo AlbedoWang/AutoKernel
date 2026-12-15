@@ -46,18 +46,19 @@ def model_config(ex, attn, par):
     backend = "flex" if attn == "flex" else "varlen"
     if ex["model"] == "llama_prefill":
         from torchtitan.models.llama3 import flavors
-        cfg = flavors.build_model_config("8B", parallelism=par, seq_len=seq, attn_backend=backend)
+        cfg = flavors.build_model_config("70B" if "layers" in ex else "8B", parallelism=par, seq_len=seq, attn_backend=backend)
     else:
         from torchtitan.models.deepseek_v3 import flavors
         # build_model_config caps the 671B flavor at 16384 tokens (MODEL_FLAVORS); the flavor function itself
         cfg = flavors._671b(backend, seq_len=seq, parallelism=par)
-    cfg.layers = cfg.layers[:1]
+    cfg.layers = cfg.layers[:len(ex["layers"]) if "layers" in ex else 1]
     cfg.local_compile.regions = [r for r in cfg.local_compile.regions if r != "loss"]
     att = cfg.layers[0].attention
     theta = hf["rope_parameters"]["rope_theta"]
     if hf["rope_parameters"].get("rope_type", "default") != "default":
         raise SystemExit(f"HF rope_parameters {hf['rope_parameters']}: only the default RoPE is mapped")
-    att.rope = dataclasses.replace(att.rope, theta=theta, scaling=None, max_context_length=seq)
+    for layer in cfg.layers:
+        layer.attention.rope = dataclasses.replace(layer.attention.rope, theta=theta, scaling=None, max_context_length=seq)
     inner = att.inner_attention
     inner = getattr(inner, "inner_attention", inner)     # MLA: MLAAttention.Config wraps the varlen / flex config
     if attn == "varlen_cudnn":
@@ -94,13 +95,15 @@ def load(model, cfg, ex):
     """the export's HF layer weights through the model's StateDictAdapter.from_hf into its (DTensor) parameters"""
     from torch.distributed.tensor import DTensor
     from torch.distributed.tensor._utils import compute_local_shape_and_global_offset
-    hf = {f"model.layers.0.{k}": v for k, v in ex["hf"].items()}
+    layers = ex["layers"] if "layers" in ex else [ex["hf"]]
+    hf = {f"model.layers.{j}.{k}": v for j, layer in enumerate(layers) for k, v in layer.items()}
     c = ex["config"]
     if ex["model"] != "llama_prefill" and not c["rope_interleave"]:
-        q = "model.layers.0.self_attn.q_b_proj.weight"
-        kv = "model.layers.0.self_attn.kv_a_proj_with_mqa.weight"
-        hf[q] = interleave_rope_rows(hf[q], c["num_attention_heads"], c["qk_rope_head_dim"])
-        hf[kv] = interleave_rope_rows(hf[kv], 1, c["qk_rope_head_dim"])
+        for j in range(len(layers)):
+            q = f"model.layers.{j}.self_attn.q_b_proj.weight"
+            kv = f"model.layers.{j}.self_attn.kv_a_proj_with_mqa.weight"
+            hf[q] = interleave_rope_rows(hf[q], c["num_attention_heads"], c["qk_rope_head_dim"])
+            hf[kv] = interleave_rope_rows(hf[kv], 1, c["qk_rope_head_dim"])
     tt = type(model).state_dict_adapter_cls(cfg, None).from_hf(hf)
     params = dict(model.named_parameters())
     loaded = []
@@ -120,6 +123,151 @@ def load(model, cfg, ex):
     if missing:
         raise ValueError(f"layer parameters not loaded: {missing}")
     return loaded
+
+
+def _training_stack(ex, cp, tp, async_tp, explicit, sync, contexts):
+    """T0.4 native training stack without rematerialization."""
+    from torchtitan.config.configs import PrecisionConfig
+    from torchtitan.config.parallelism import ParallelismConfig
+    from torchtitan.config.transform import ContextParallelTransform
+    from torchtitan.distributed.parallelism_context import DistributedTopology, ParallelismContext
+    from torchtitan.models.common.attention import VarlenInnerAttention
+    from torchtitan.models.common.attention.cp_attention import UlyssesVarlenInnerAttention
+    from torchtitan.tools import utils
+
+    rank, world = dist.get_rank(), dist.get_world_size()
+    seq = ex["seq"]
+    par = ParallelismConfig(tensor_parallel_degree=tp, context_parallel_degree=cp,
+                            data_parallel_shard_degree=1, enable_sequence_parallel=tp>1)
+    par.storage_sharding.reshard_after_forward = "always"
+    if (cp, tp) not in contexts:
+        ctx = ParallelismContext.from_config(par, DistributedTopology(world_size=world), dump_folder=tempfile.mkdtemp())
+        contexts[cp, tp] = par, ctx
+    par, ctx = contexts[cp, tp]
+    cfg, table = model_config(ex,"varlen_default",par)
+    if cp>1:
+        cfg = ContextParallelTransform(inner_attention_map={
+            VarlenInnerAttention:UlyssesVarlenInnerAttention}).transform(cfg)
+    if async_tp:
+        from torchtitan.config.transform.async_tensor_parallel import AsyncTensorParallelTransform
+        cfg = AsyncTensorParallelTransform(enable_sequence_parallel=True,
+                                           disable_inplace_wgrad_accum=True).transform(cfg)
+    for layer in cfg.layers:
+        layer.attention.inner_attention.sdpa_backends = ["FLASH_ATTENTION"]
+    with ctx.activate_spmd(), torch.device("meta"), utils.set_default_dtype(torch.bfloat16):
+        model = cfg.build()
+    model.tok_embeddings, model.norm, model.lm_head = None, None, None
+    prec = PrecisionConfig(dtype="bfloat16", reduce_dtype="bfloat16")
+    model = model.parallelize(parallelism_context=ctx, precision=prec,
+                              parallelism=par, local_compile=cfg.local_compile, activation_remat=None,
+                              dump_folder=tempfile.mkdtemp())
+    with ctx.activate_spmd():
+        model.to_empty(device="cuda")
+        model.init_weights(buffer_device=None)
+    loaded = load(model,cfg,ex)
+    model.train()
+    layers = list(model.layers.values())
+    if len(layers) != len(ex["layers"]):
+        raise ValueError("incomplete decoder stack")
+
+    if explicit:
+        for left, right in zip(layers, layers[1:]):
+            left.set_modules_to_forward_prefetch([right])
+            right.set_modules_to_backward_prefetch([left])
+    n = seq // world
+    x = ex["x"][rank*n:(rank+1)*n].to("cuda",torch.bfloat16).contiguous()
+    start = rank//tp * (seq//cp)
+    positions = torch.arange(start,start+seq//cp,device="cuda")
+    inner = cfg.layers[0].attention.inner_attention
+    with ctx.activate_spmd():
+        meta = {type(model.layers["0"].attention.inner_attention):inner.build_attention_metadata(
+            torch.arange(seq,device="cuda"),max_context_length=seq)}
+
+    adapter = type(model).state_dict_adapter_cls(cfg, None)
+
+    def hf_values(idx, grad):
+        native = {}
+        for key, p in layers[idx].named_parameters():
+            v = p.grad if grad else p
+            if v is None or v.dtype != torch.bfloat16 or getattr(p, "placements", ()) != getattr(v, "placements", ()):
+                raise ValueError((idx, key, grad))
+            native["layers.0." + key] = v.full_tensor() if hasattr(v, "full_tensor") else v
+        return {k.removeprefix("model.layers.0."): v for k, v in adapter.to_hf(native).items()}
+
+    with torch.no_grad():
+        cos, sin = ex["cos"].chunk(2, -1), ex["sin"].chunk(2, -1)
+        if not torch.equal(*cos) or not torch.equal(*sin):
+            raise ValueError("inconsistent rotary halves")
+        exact = torch.complex(cos[0].float(), sin[0].float()).cuda()
+        for idx, layer in enumerate(layers):
+            ref = ex["layers"][idx]
+            restored = hf_values(idx, False)
+            if restored.keys() != ref.keys() or any(not torch.equal(v, ref[k].cuda()) for k, v in restored.items()):
+                raise ValueError(("weight round trip", idx))
+            del restored
+            cache = layer.attention.rope.cache
+            if cache.shape != exact.shape:
+                raise ValueError((cache.shape, exact.shape))
+            cache.copy_(exact)
+            if not torch.equal(cache, exact):
+                raise ValueError("rotary cache mismatch")
+
+    activations, gradients = {}, {}
+    marker = None
+
+    def observe_grad(key, grad):
+        gradients[key] = grad.detach()
+        if marker and key < len(layers):
+            marker(f"B {key} dx")
+
+    def observe(i):
+        def save(layer, args, output):
+            activations[i] = output.detach()
+            if marker:
+                marker(f"F {i} x")
+            output.register_hook(lambda grad: observe_grad(i + 1, grad))
+        return save
+    hooks = [lay.register_forward_hook(observe(i)) for i, lay in enumerate(layers)]
+    params = list(model.parameters())
+    x.requires_grad_(True)
+    dy = ex["dX1"][rank*n:(rank+1)*n].to("cuda", torch.bfloat16).contiguous()
+
+    def step(mark=None):
+        nonlocal marker
+        marker = mark
+        if marker:
+            handles = [p.register_post_accumulate_grad_hook(lambda param, i=i, key=key: mark(f"B {i} {key}"))
+                       for i, layer in enumerate(layers) for key, p in layer.named_parameters()]
+        for p in params:
+            p.grad = None
+        x.grad = None
+        with torch.enable_grad(), ctx.activate_spmd():
+            y = model(x, positions, meta)
+            sync.barrier()
+            y.backward(dy)
+        if marker:
+            marker("B 0 dx")
+            for handle in handles:
+                handle.remove()
+        marker = None
+        sync.barrier()
+        gradients[0] = x.grad
+
+    def resident():
+        return {k: (p.to_local() if hasattr(p, "to_local") else p).numel() for k,p in model.named_parameters()}
+
+    held = resident()
+    for k, p in model.named_parameters():
+        if p.ndim >= 2 and held[k] * world != p.numel():
+            raise ValueError(("resident fraction", k, held[k], p.numel()))
+    layout = {k:(str(p.dtype),str(getattr(p,"placements",()))) for k,p in model.named_parameters()}
+    info = dict(cp=cp,tp=tp,async_tp=async_tp,loaded=loaded,rope_equal=True,weights_equal=True,
+                table=[list(map(str,r)) for r in table],resident=resident(),layout=layout,
+                attention=type(model.layers["0"].attention.inner_attention).__qualname__,
+                regions=list(cfg.local_compile.regions),flash_impl=torch.nn.attention.current_flash_attention_impl(),
+                precision=str(prec),parallelism=str(par))
+    info["explicit"] = explicit
+    return step, activations, gradients, hf_values, info, hooks
 
 
 def main(out, path, mode, attn, action):

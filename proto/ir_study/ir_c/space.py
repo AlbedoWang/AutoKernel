@@ -293,16 +293,15 @@ def family_options(case, op, digits):
 
 
 def param_options(g, w, mesh):
-    """where weight w (a model weight or a derived resident: lower.place_params places both by name) may start: 1/N
-    of it on every device -- per mesh dim one digit of its size on a non-inner axis of w, so the digits' extents
-    multiply to the device count, divisibility applied; never replicated or where its readers fetch it (the 1/N rule,
-    NOTES_search.md section 12)"""
+    """Shard every matrix over the mesh. A vector may also be resident on every device."""
     X = [a for a in leaves(g, w) if not g.axes[a].has("inner")]
     out = []
     for combo in itertools.product(*([(a,) for a in X] for _ in mesh)):
         digits = tuple(Digit(a, n, u) for (u, n), ch in zip(mesh, combo) for a in ch)
         if all(g.axes[a].size % math.prod(d.n for d in digits if d.axis == a) == 0 for a in X):
             out.append(digits)
+    if len(g.tensors[w].axes) == 1:
+        out.append(())
     return out
 
 
