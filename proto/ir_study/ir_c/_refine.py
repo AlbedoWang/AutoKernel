@@ -1,13 +1,16 @@
 """Search from spatial programs generated in this invocation under the multi-layer objective."""
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import replace
+from functools import partial
+from multiprocessing import get_context
 
 from autokernel.mesh.ir import Illegal
 from proto.ir_study.common import cost
 from proto.ir_study.ir_c._joint import _REGIONS, _partition, _physical, _region, _schedule, _score
-from proto.ir_study.ir_c._neighborhood import _coarser, _layouts, _lift, _storage, _subsets, _sums, _tiles
+from proto.ir_study.ir_c._neighborhood import _coarser, _joins, _layouts, _lift, _storage, _subsets, _sums, _tiles
 from proto.ir_study.ir_c.lns import Moves
 from proto.ir_study.ir_c.lower import lower
-from proto.ir_study.ir_c.spatial_milp import solve_pareto_skeletons
+from proto.ir_study.ir_c.spatial_milp import US, MacroView, SpatialMILP, skeleton_programs, solve_pareto_skeletons
 
 
 def _replicas(space, program):
@@ -50,42 +53,67 @@ def _trial(space, parent, program, proposed, layers, boundary):
     return min(original, projected), run
 
 
+def _prefetch_starts(space, start, lambdas, limit):
+    """Also price transfers that cannot be issued from the layer's resident weights."""
+    view = MacroView(space, prune=True)
+    problem = SpatialMILP(view)
+    with problem.m as model:
+        model.addConstr(problem.T >= problem.CE)
+        dependent = 1.0 * problem.Comm
+        for t, i, j in view.pairs:
+            if t in space.case.params:
+                for weight, pair in problem.variants(t, i, j):
+                    peak = sum(max((s for (e, _), s in pair.busy.items() if e == engine), default=0.)
+                               for engine in ("copy", "compute"))
+                    dependent -= peak * US * weight
+        for lam in lambdas:
+            model.setObjective(problem.T + lam * dependent + 1e-3 * problem.Comm)
+            model.reset()
+            problem.start(start["sel"], start["mat"], start["z"])
+            rows, stats, _ = problem.pool_run(limit, 50, 5, mode=0)
+            print("prefetch", lam, stats, flush=True)
+            for row in rows:
+                _, program = skeleton_programs(view, row["sel"], row["mat"])
+                yield program, row["z"]
+
+
 def _refine(space, layers, boundary, *, width=5):
     """Start with this graph's spatial solves and keep only physically replayed programs."""
     moves = Moves(space.cg, space.mesh)
     frontier, seen = {}, set()
 
     def best():
-        return sorted(frontier, key=lambda p: frontier[p][0])[:width]
+        return sorted(frontier, key=lambda p: frontier[p][0])
 
-    def consider(proposal, parent=None):
-        if proposal in seen:
-            return
-        seen.add(proposal)
+    def consider(proposals, parent=None):
+        batch = list(dict.fromkeys(p for p in proposals if p not in seen))
+        seen.update(batch)
         program, prior = parent if parent is not None else (None, None)
-        result = _trial(space, prior, program, proposal, layers, boundary)
-        if result is not None:
-            frontier[proposal] = result
-            if len(frontier) > width:
-                del frontier[max(reversed(frontier), key=lambda p: frontier[p][0])]
+        evaluate = partial(_trial, space, prior, program, layers=layers, boundary=boundary)
+        for proposal, result in zip(batch, pool.map(evaluate, batch), strict=True):
+            if result is not None:
+                frontier[proposal] = result
+                if len(frontier) > width:
+                    del frontier[best()[-1]]
 
-    skeletons, base, _ = solve_pareto_skeletons(space, time_limit_per_solve=20)
+    lambdas, limit = (0., .25, .6, 1., 2.), 20
+    skeletons, base, _ = solve_pareto_skeletons(space, lambdas=lambdas, time_limit_per_solve=limit)
     starts = [(base["free"]["program"], base["free"]["z"])]
     starts.extend((s.program, s.z) for s in skeletons)
-    for index, (program, placement) in enumerate(starts):
-        params = tuple((w, space.placements[w][k]) for w, k in placement.items())
-        seed = replace(program, params=params)
-        consider(seed)
-        for candidate in _tiles(moves, seed):
-            consider(candidate)
-        print("spatial", index, "seen", len(seen), "scores", [frontier[p][0] for p in best()], flush=True)
+    starts.extend(_prefetch_starts(space, base["free"], lambdas, limit))
+    with ProcessPoolExecutor(max_workers=4, mp_context=get_context("spawn")) as pool:
+        for index, (program, placement) in enumerate(starts):
+            params = tuple((w, space.placements[w][k]) for w, k in placement.items())
+            seed = replace(program, params=params)
+            if seed not in seen:
+                consider([seed, *_tiles(moves, seed)])
+            print("spatial", index, "seen", len(seen), "scores", [frontier[p][0] for p in best()], flush=True)
 
-    for expand, args in ((_layouts, (moves,)), (_storage, (space.case, space.mesh)), (_replicas, (space,)),
-                         (_coarser, (space.case, space.mesh)), (_sums, (space,))):
-        parents = [(p, frontier[p][1]) for p in best()[:2]]
-        for program, run in parents:
-            for proposal in expand(*args, program):
-                consider(proposal, (program, run))
-        print(expand.__name__, "seen", len(seen), "scores", [frontier[p][0] for p in best()], flush=True)
+        for expand, args in ((_layouts, (moves,)), (_storage, (space.case, space.mesh)), (_replicas, (space,)),
+                             (_coarser, (space.case, space.mesh)), (_sums, (space,)), (_joins, (space.case,))):
+            parents = [(p, frontier[p][1]) for p in best()[:2]]
+            for program, run in parents:
+                consider(expand(*args, program), (program, run))
+            print(expand.__name__, "seen", len(seen), "scores", [frontier[p][0] for p in best()], flush=True)
     owners = {frontier[p][1]: p for p in best()}
     return [(score, owners[run], run) for score, run in _schedule(list(owners), layers, boundary)]

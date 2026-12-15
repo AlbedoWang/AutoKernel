@@ -6,7 +6,7 @@ The training case uses the AOTAutograd joint graph of the full layer. The export
 
 Start every search in an empty working directory. Rebuild the graph from the full model using the Torch and Transformers versions on the target. Use the declared mesh, H100 machine description, and generic library measurements including FA3. A missing training attention call is an error. For a split-host run, transfer only the newly built `SpatialSpace` to the local solver and keep the Gurobi license there. Record the source hashes and elapsed time from tracing to the frozen choice, including transfers.
 
-The following example shows the in-process selection path for C8.
+The following example shows the in-process selection path for C8. Save it as a Python script so the worker processes can import it.
 
 ```python
 import json
@@ -19,17 +19,18 @@ from proto.ir_study.h100_anchor.plans import _training_plan
 from proto.ir_study.ir_c.coarsen import coarsen
 from proto.ir_study.ir_c.spatial import SpatialSpace
 
-cs = case("C8", "full")
-const = tuple(t for t in cs.params if t in cs.traced.meta["torch"]["consts"])
-cs = replace(cs, inputs=cs.inputs + const, params=tuple(t for t in cs.params if t not in const))
-machine, table = load("h100x8")
-space = SpatialSpace(coarsen(cs), MESHES[0], machine, table, procs=1)
-winner = _training_plan(space, 4, "winner")
-with Path("winner.json").open("x") as f:
-    json.dump(winner, f)
+if __name__ == "__main__":
+    cs = case("C8", "full")
+    const = tuple(t for t in cs.params if t in cs.traced.meta["torch"]["consts"])
+    cs = replace(cs, inputs=cs.inputs + const, params=tuple(t for t in cs.params if t not in const))
+    machine, table = load("h100x8")
+    space = SpatialSpace(coarsen(cs), MESHES[0], machine, table, procs=1)
+    winner = _training_plan(space, 4, "winner")
+    with Path("winner.json").open("x") as f:
+        json.dump(winner, f)
 ```
 
-Generate the static SPMD solution and the spatial Pareto candidates in this invocation. Only this invocation's intermediate results can seed later stages. Explore joint time splits of eligible contractions, then expand the leading candidates with alternative contraction axes, parameter partitions, vector placements, time cuts and local reductions. Historical programs, schedules, solver state and timings are excluded from generation, tuning and ranking. Freeze the first choice and its digest before staging any historical controls for measurement.
+Generate the static SPMD solution and the spatial Pareto candidates in this invocation. Only this invocation's intermediate results can seed later stages. Alongside the regular sweep, price transfers that cannot be prefetched from resident parameters separately while keeping all transfers in the copy-engine capacity bound. Explore joint time splits of eligible contractions, then expand the leading candidates with alternative contraction axes, parameter partitions, vector placements, time cuts, local reductions and convex multi-output fusions. Four workers evaluate independent proposals in input order. Historical programs, schedules, solver state and timings are excluded from generation, tuning and ranking. Freeze the first choice and its digest before staging any historical controls for measurement.
 
 The queue optimizer chooses among the shortlisted programs and nonconflicting task orders. It includes initial weight acquisition, steady regions, the change of direction and the final drain. The 120-second limit applies to Gurobi optimization, with separate time for generating and lowering candidates. A decoded order can replace its input order only when its schedule score is no worse. The solver gap describes the bounded model. It provides no certificate of minimum GPU execution time.
 

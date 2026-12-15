@@ -8,6 +8,7 @@ from autokernel.runtime.lib import _op_axes
 from proto.ir_study.common import cost
 from proto.ir_study.common.cases import leaves
 from proto.ir_study.common.plan import Compute, Move
+from proto.ir_study.common.signature import CONTRACTING
 from proto.ir_study.ir_c import coarsen, ir, space
 from proto.ir_study.ir_c._queues import _endpoints
 from proto.ir_study.ir_c.ir import is_spatial
@@ -122,6 +123,59 @@ def _tiles(moves, program):
         for subset in _subsets(groups):
             patch = {op: f for k in subset for op, f in groups[k].items()}
             yield replace(program, families=tuple(patch.get(f.op, f) for f in program.families))
+
+
+def _joins(case, program):
+    """Join compatible pointwise groups even when an intermediate has other readers."""
+    ops = {f.op: case.g.op_by_name(f.op) for f in program.families}
+    producers, successors, groups = defaultdict(set), defaultdict(set), defaultdict(set)
+    legal = set()
+    edges = []
+    external = set(case.outputs) | set(case.params) | set(case.inputs)
+    for f in program.families:
+        op = ops[f.op]
+        groups[f.kernel if f.kernel.startswith("group:") else f.op].add(f.op)
+        for out in op.outputs:
+            producers[case.class_of[out]].add(f.op)
+        if (op.kind not in CONTRACTING and not space.partial(case, op, f.digits)
+                and not f.routes and f.op not in program.fences):
+            legal.add(f.op)
+    for name, op in ops.items():
+        for t in op.inputs:
+            for src in sorted(producers[t]):
+                successors[src].add(name)
+                if len(producers[t]) == 1 and t not in external:
+                    edges.append((src, name))
+
+    def convex(group):
+        todo = [v for u in group for v in successors[u] - group]
+        seen = set()
+        while todo:
+            u = todo.pop()
+            if u in group:
+                return False
+            if u not in seen:
+                seen.add(u)
+                todo.extend(successors[u])
+        return True
+
+    original = {u: group for group in groups.values() for u in group}
+    current = original.copy()
+    layout = {f.op: (ops[f.op].phase, f.digits) for f in program.families}
+    changed = True
+    while changed:
+        changed = False
+        for u, v in edges:
+            if current[u] is current[v]:
+                continue
+            merged = current[u] | current[v]
+            if merged <= legal and len({layout[x] for x in merged}) == 1 and convex(merged):
+                current.update(dict.fromkeys(merged, merged))
+                changed = True
+    if current != original:
+        yield replace(program, families=tuple(
+            replace(f, kernel="group:grp:" + min(current[f.op])) if current[f.op] != original[f.op] else f
+            for f in program.families))
 
 
 def _coarser(case, mesh, program):
