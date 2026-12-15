@@ -2,6 +2,7 @@
 from collections import Counter, defaultdict
 from graphlib import TopologicalSorter
 from heapq import heappop, heappush
+from heapq import heappop, heappush
 from itertools import groupby, pairwise
 
 import gurobipy as gp
@@ -69,6 +70,36 @@ def _paths(deps, durations):
         for p in deps[k]:
             after[p] = max(after[p], after[k] + durations[k])
     return before, after, reach
+
+
+def _ready_order(nodes, active, controls):
+    """Schedule ready work at its first available slot, breaking ties by longest remaining path."""
+    deps = {k: nodes[k].deps & active for k in sorted(active)}
+    for i, j in controls:
+        if i in active and j in active:
+            deps[j].add(i)
+    tail = {k: nodes[k].dur for k in deps}
+    for k in reversed(tuple(TopologicalSorter(deps).static_order())):
+        for i in deps[k]:
+            tail[i] = max(tail[i], nodes[i].dur + tail[k])
+
+    ready, finish, free = [], {}, defaultdict(float)
+    graph = TopologicalSorter(deps)
+    graph.prepare()
+    while graph.is_active():
+        for k in graph.get_ready():
+            at = max((finish[i] for i in deps[k]), default=0.)
+            heappush(ready, (at, -tail[k], nodes[k].order, k))
+        at, priority, order, k = heappop(ready)
+        slot = max(free[r] for r in nodes[k].res)
+        if at < slot:
+            heappush(ready, (slot, priority, order, k))
+            continue
+        finish[k] = at + nodes[k].dur
+        for resource in nodes[k].res:
+            free[resource] = finish[k]
+        graph.done(k)
+        yield k
 
 
 def _conflicts(nodes, queues, durations, controls, radius):

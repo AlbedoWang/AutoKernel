@@ -8,6 +8,7 @@ from autokernel.mesh.ir import Illegal
 from proto.ir_study.common import cost
 from proto.ir_study.ir_c._joint import _REGIONS, _partition, _physical, _region, _schedule, _score
 from proto.ir_study.ir_c._neighborhood import _coarser, _joins, _layouts, _lift, _storage, _subsets, _sums, _tiles
+from proto.ir_study.ir_c._queues import _endpoints, _ready_order
 from proto.ir_study.ir_c.lns import Moves
 from proto.ir_study.ir_c.lower import lower
 from proto.ir_study.ir_c.spatial_milp import US, MacroView, SpatialMILP, skeleton_programs, solve_pareto_skeletons
@@ -17,13 +18,6 @@ def _replicas(space, program):
     options = {w for w, ds in program.params if ds and len(space.case.g.tensors[w].axes) == 1}
     for change in _subsets(options):
         yield replace(program, params=tuple((w, () if w in change else ds) for w, ds in program.params))
-
-
-def _time(run, layers, boundary):
-    phases, loads = _partition(run, boundary[0])
-    nodes, sizes = _physical(run, phases, loads)
-    regions = [_region(run, nodes, sizes, phases, loads, *region) for region in _REGIONS]
-    return _score(nodes, phases, loads, regions, layers)
 
 
 def _trial(space, parent, program, proposed, layers, boundary):
@@ -36,21 +30,39 @@ def _trial(space, parent, program, proposed, layers, boundary):
         raise ValueError(("unpriced library call", space.blocks.fallback))
     fixed = {tuple(sorted(g.moves)): g.chosen for g in report.groups}
     run = cost._Run(space.case, plan, space.blocks, fixed)
-    original = _time(run, layers, boundary)
-    if parent is None:
-        return original, run
-    baseline = [n.order for n in run.nodes]
-    changed = set()
-    for x, y in zip(program.families, proposed.families, strict=True):
-        if x.digits != y.digits:
-            changed.update(d.axis for d in set(x.digits) ^ set(y.digits))
-    _lift(parent, run, changed, boundary)
-    projected = _time(run, layers, boundary)
-    if original < projected:
-        for node, order in zip(run.nodes, baseline, strict=True):
-            node.order = order
-        cost.schedule(run.nodes)
-    return min(original, projected), run
+    phases, loads = _partition(run, boundary[0])
+    nodes, sizes = _physical(run, phases, loads)
+    regions = [_region(run, nodes, sizes, phases, loads, *region) for region in _REGIONS]
+
+    def score():
+        return _score(nodes, phases, loads, regions, layers)
+
+    baseline = score()
+    best = baseline, [n.order for n in nodes]
+    order = sorted(set.union(*loads), key=lambda k: nodes[k].order)
+    controls = list(_endpoints(run, *boundary))
+    for active in phases:
+        order.extend(_ready_order(nodes, active, controls))
+    for pos, k in enumerate(order):
+        nodes[k].order = pos, k
+    value = score()
+    if value < best[0]:
+        best = value, [n.order for n in nodes]
+    if parent is not None:
+        changed = set()
+        for x, y in zip(program.families, proposed.families, strict=True):
+            if x.digits != y.digits:
+                changed.update(d.axis for d in set(x.digits) ^ set(y.digits))
+        _lift(parent, run, changed, boundary)
+        for node, prior in zip(nodes, run.nodes, strict=True):
+            node.order = prior.order
+        value = score()
+        if value < best[0]:
+            best = value, [n.order for n in nodes]
+    for node, priority in zip(run.nodes, best[1], strict=True):
+        node.order = priority
+    cost.schedule(run.nodes)
+    return best[0], run, baseline
 
 
 def _prefetch_starts(space, start, lambdas, limit):
@@ -80,7 +92,7 @@ def _prefetch_starts(space, start, lambdas, limit):
 def _refine(space, layers, boundary, *, width=5):
     """Start with this graph's spatial solves and keep only physically replayed programs."""
     moves = Moves(space.cg, space.mesh)
-    frontier, seen = {}, set()
+    frontier, seen, initial = {}, set(), {}
 
     def best():
         return sorted(frontier, key=lambda p: frontier[p][0])
@@ -92,7 +104,8 @@ def _refine(space, layers, boundary, *, width=5):
         evaluate = partial(_trial, space, prior, program, layers=layers, boundary=boundary)
         for proposal, result in zip(batch, pool.map(evaluate, batch), strict=True):
             if result is not None:
-                frontier[proposal] = result
+                frontier[proposal] = result[:2]
+                initial[proposal] = result[2]
                 if len(frontier) > width:
                     del frontier[best()[-1]]
 
@@ -115,5 +128,8 @@ def _refine(space, layers, boundary, *, width=5):
             for program, run in parents:
                 consider(expand(*args, program), (program, run))
             print(expand.__name__, "seen", len(seen), "scores", [frontier[p][0] for p in best()], flush=True)
+    for program in best():
+        rank = 1 + sum(v < initial[program] for v in initial.values())
+        print("shortlist", initial[program], "raw rank", rank, "scheduled", frontier[program][0], flush=True)
     owners = {frontier[p][1]: p for p in best()}
     return [(score, owners[run], run) for score, run in _schedule(list(owners), layers, boundary)]
