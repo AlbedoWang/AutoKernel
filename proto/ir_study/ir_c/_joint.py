@@ -98,10 +98,20 @@ def _physical(run, phases, loads):
     return nodes, sizes
 
 
+def _collective_time(m, node, payload):
+    """Library-only portion of the materialized node. Invert _wire's per-rank payload convention."""
+    n = len(node.res)
+    kind = node.name.split()[0].removeprefix("nccl:").replace("-", "_")
+    if kind == "rotation":
+        return cost.piece_time(m, "nccl", payload, n)
+    size = round(payload * n / (n - 1) / (2 if kind == "all_reduce" else 1))
+    return cost.mover_time(m, cost.NCCL_OF[kind], size, n)
+
+
 def _region(run, nodes, sizes, phases, loads, side, following, cold):
     """Compute queue-service constraints and the HBM traffic of overlapping peer transfers in microseconds."""
     work, traffic, link = Counter(), Counter(), Counter()
-    payload_time = Counter()
+    payload_time, packing = Counter(), Counter()
     m = run.blocks.m
     active = phases[side] | (loads[following] if following is not None else set())
     for k, stage in ([(i, following) for i in sorted(active)] + ([(i, side) for i in sorted(loads[side])] if cold else [])):
@@ -117,11 +127,14 @@ def _region(run, nodes, sizes, phases, loads, side, following, cold):
                     link[resource] += size * 1e6 / m.movers["peer_ce"].curve.peak
         elif node.kind == "nccl" and not run.serial:
             payload = run._wire(node)
+            library = _collective_time(m, node, payload)
             for resource in node.res:
                 traffic[resource] += 2 * payload * 1e6 / m.memories["hbm"].peak
                 wire = payload * 1e6 / m.movers["peer_ce"].curve.peak
                 link[resource] += wire
-                payload_time[resource[1]] += min(wire, node.dur * 1e6)
+                payload_time[resource[1]] += min(wire, library * 1e6)
+                # Send concatenation, receive copies and any final local fold share the GPU with compute.
+                packing[resource[1]] += max(0., node.dur - library) * 1e6
     lines = {(1., 0.)}
     if payload_time:
         # Use the machine's NCCL proxy (leaf.contention) for the link-active part, excluding launches and packing.
@@ -143,9 +156,9 @@ def _region(run, nodes, sizes, phases, loads, side, following, cold):
                 reverse[d] += node.dur * 1e6 * min(1., gc * (1 - 1 / ga))
         for d, service in payload_time.items():
             lost = beta[d] * service
-            lines.add((0., max(reverse[d], work["compute", d] + lost)))
+            lines.add((0., packing[d] + max(reverse[d], work["compute", d] + lost)))
             # In mixed queues use the larger of the two NCCL pressures, counting the overlap only once.
-            traffic["nccl", d] = max(traffic["nccl", d], lost)
+            traffic["nccl", d] = packing[d] + max(traffic["nccl", d], lost)
     for d in sorted(d for engine, d in work if engine == "compute"):
         queues = [r for r in (("copy", d), ("copy_src", d), ("nccl", d)) if work[r] > 0]
         if work["nccl", d]:

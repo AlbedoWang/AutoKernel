@@ -30,8 +30,17 @@ def _trial(space, parent, program, proposed, layers, boundary):
     base = cost._Run(space.case, plan, space.blocks)
     if space.case.paired and space.blocks.fallback:
         raise ValueError(("unpriced library call", space.blocks.fallback))
+    # An independent transfer can use a gap in the preceding layer. Its best engine can differ
+    # from the isolated plan even when the dependent collectives retain their implementation.
+    routes = [(choices, serial) for _, choices, serial in cost._routes(base)]
+    for choices, serial in tuple(routes):
+        if choices and not serial:
+            dependent = {ids: opt for ids, opt in choices.items()
+                         if any(base.nodes[base.node_of[i]].deps for i in ids)}
+            if dependent and dependent != choices:
+                routes.append((dependent, False))
     trials = []
-    for _, choices, serial in list(cost._routes(base)):
+    for choices, serial in routes:
         run = cost._Run(space.case, plan, space.blocks, choices, serial=serial) if choices else base
         trials.append(_order(run, parent, program, proposed, layers, boundary))
     return min(trials, key=lambda row: row[0])
