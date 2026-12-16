@@ -236,7 +236,7 @@ def solo(case, mesh, plan, blocks, merged, slots):
             span[d] = max(span[d], nd.finish)
     extra = {}
     for d in range(world):
-        for eng in ("compute", "copy"):
+        for eng in ("compute", "copy", "copy_src", "nccl"):
             v = rep.busy[d][eng] - (comp[d] if eng == "compute" else 0.0)
             if v > 1e-12:
                 extra[eng, d] = v
@@ -479,7 +479,7 @@ def _vector(r):
     """what dominance compares (<= everywhere): span, busy, first and last task per device, one-sided busy, merge
     tails, and the slot count (more time splits bring launches and waits the one-sided terms do not see)"""
     world = len(r.time)
-    engines = ("compute", "copy")
+    engines = ("compute", "copy", "copy_src", "nccl")
     return (math.prod(d.n for _, d in timed(r.fam.digits)),) + tuple(r.span) + \
         tuple(r.dur(d) for d in range(world)) + tuple(r.task(d, 0) for d in range(world)) + \
         tuple(r.task(d, -1) for d in range(world)) + \
@@ -772,8 +772,9 @@ class FMILP(MILP):
     def _extra_engines(self):
         S = self.space
         for d in range(self.world):
-            self.engine["copy", d] += gp.quicksum(self.x[op, r] * o.extra.get(("copy", d), 0.0) * US
-                                                 for op in S.case.ops for r, o in enumerate(S.options[op]))
+            for eng in ("copy", "copy_src", "nccl"):
+                self.engine[eng, d] += gp.quicksum(self.x[op, r] * o.extra.get((eng, d), 0.0) * US
+                                                   for op in S.case.ops for r, o in enumerate(S.options[op]))
 
     def _fusion(self, S, fused):
         super()._fusion(S, fused)
