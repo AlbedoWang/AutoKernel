@@ -138,7 +138,8 @@ def _refine(space, layers, boundary, *, width=5):
 
     lambdas, limit = (0., .25, .6, 1., 2.), 20
     starts = list(_starts(space, lambdas, limit))
-    if len({p for p, _ in starts}) == 1 and any(pair.nccl for pair in space.pairs.values()):
+    # Retain the copy-only relaxation even when collective binaries yield several layouts.
+    if any(pair.nccl for pair in space.pairs.values()):
         starts.extend(_starts(_copy_space(space), lambdas, limit))
     with ProcessPoolExecutor(max_workers=4, mp_context=get_context("spawn")) as pool:
         for index, (program, placement) in enumerate(starts):
