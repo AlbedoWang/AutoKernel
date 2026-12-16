@@ -974,8 +974,7 @@ class Executor:
                     for x in others[1:]:
                         dst.add_(x)
                     return
-                if len(others) > 1:
-                    acc[0] = acc[0].clone()
+                acc[0] = acc[0].clone()
             for x in others:
                 acc[0].add_(x)
             result = acc[0]
