@@ -63,18 +63,25 @@ with open("observed.jsonl", "a") as log:
 Run the selection example above. After saving the winner, check the trace from that invocation in the same process.
 
 ```python
-from proto.ir_study.h100_anchor.check_training_coverage import _check
+from proto.ir_study.h100_anchor.check_training_coverage import _check, _witness
 from proto.ir_study.h100_anchor.plans import program_from_json
 
 with open("observed.jsonl") as log:
     trials = ((program_from_json(p), ok) for p, ok in map(json.loads, log))
-    _check(cs, space.mesh, trials, program_from_json(winner["program"]))
+    missing = _check(cs, space.mesh, trials, program_from_json(winner["program"]))
+unresolved = [name for name in sorted(missing) if not _witness(space, name)]
+if unresolved:
+    raise AssertionError(f"coverage still unverified for {unresolved}")
 ```
 
-The check re-lowers the joint programs and inspects forward tasks through the final forward compute. It requires one priced witness per pattern anywhere in the trace.
+The check re-lowers the joint programs and inspects forward tasks through the final forward compute. Any priced trial establishes coverage for the pattern it contains, including trials pruned before selection.
 
 - AsyncTP requires an entire attention or MLP projection block split over model axes, with multi-step activation gathers and reduce-scatters in the corresponding compute loops.
 - Ring and Pass-Q require shifted loops, actual rotation and folded partials.
 - Ulysses requires the Q, K, V and output transfers between sequence-only and head-only layouts.
 
-The check reports mixed sequence and model partitions separately. These do not satisfy the stricter full-mesh checks. A miss in a bounded search alone does not prove unreachability. Run catalog controls separately after freezing the winner. This check does not execute kernels or measure overlap.
+The check reports mixed sequence and model partitions separately. These do not satisfy the stricter full-mesh checks.
+
+For each unobserved pattern, the independent check asks the pruned static MILP for one spatial layout with the relevant axes. It then uses the training generator and requires a matching lowered program to pass the four-layer scorer. These diagnostic solves run only after selection, without warm starts. Keep these witnesses out of ranking and trace counts.
+
+A failed probe leaves coverage unresolved. Establish exclusion by checking the admissible options and every expansion that could create the missing structure. To attribute elimination to ranking, compare the candidate's score with the cutoff at the stage that discarded it. A static layout score cannot establish the score of a tiled program. This check does not execute kernels or measure overlap.

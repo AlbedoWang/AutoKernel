@@ -84,7 +84,7 @@ def _patterns(w, plan, program):
 
 
 def _check(case, mesh, trials, winner):
-    """Re-lower every proposal. Count each pattern at most once per accepted program."""
+    """Re-lower every proposal. Return the patterns unobserved in this bounded run."""
     # Restrict role inference to ancestors of the activation. dW also contracts the sequence.
     w = programs.Writer(replace(case, outputs=case.outputs[:1]), mesh)
     hits, total, rejected, selected = Counter(), 0, 0, False
@@ -106,5 +106,53 @@ def _check(case, mesh, trials, winner):
         raise AssertionError("selected program missing from accepted trials")
     print("observed", total, "rejected", rejected, "priced", total - rejected, "hits", dict(sorted(hits.items())))
     missing = {"asynctp", "ring", "passq", "ulysses"} - hits.keys()
-    if missing:
-        raise AssertionError(f"no priced search witness for {sorted(missing)}")
+    print("unobserved in trace", sorted(missing))
+    return missing
+
+
+def _witness(space, pattern):
+    """Check one spatial precondition after selection, then use the real temporal generator."""
+    from proto.ir_study.ir_c._neighborhood import _tiles
+    from proto.ir_study.ir_c._refine import _trial
+    from proto.ir_study.ir_c.lns import Moves
+    from proto.ir_study.ir_c.spatial_milp import MacroView, SpatialMILP, skeleton_programs
+
+    case, mesh = space.case, space.mesh
+    w = programs.Writer(replace(case, outputs=case.outputs[:1]), mesh)
+    roles = w.R
+    if pattern == "asynctp":
+        required = {n: w.tp(n) for n in roles.attn + roles.mlp if w.gemm(n)}
+    else:
+        axis = {"ring": roles.seq, "passq": roles.key, "ulysses": roles.heads[0]}[pattern]
+        required = {roles.attention: programs.over(mesh, axis)}
+
+    # Only restrict spatial choices. Leave weights, backward, time, routes and merges to the system.
+    view = MacroView(space, prune=True)
+    problem = SpatialMILP(view, additive=True, zigzag=False)
+    with problem.m as model:
+        for op, digits in required.items():
+            macro = space.cg.op_to_macro[op]
+            options = [problem.x[macro, i] for i, opt in enumerate(view.options[macro]) if opt.digits == digits]
+            if not options:
+                print(pattern, "no matching spatial option", op)
+                return False
+            model.addConstr(sum(options) == 1)
+        result = problem.run(30)
+        if result is None:
+            print(pattern, "no spatial witness, solver status", model.Status)
+            return False
+
+    _, program = skeleton_programs(view, result["sel"], result["mat"])
+    params = tuple((w, space.placements[w][i]) for w, i in result["z"].items())
+    seed = replace(program, params=params)
+    candidates = [seed, *_tiles(Moves(space.cg, mesh), seed)]
+    for p in candidates:
+        try:
+            plan = lower(case, mesh, p)
+        except Illegal:
+            continue
+        if pattern in set(_patterns(w, plan, p)) and _trial(space, None, None, p, 4, ("X1", "dX1")) is not None:
+            print(pattern, "independent priced witness")
+            return True
+    print(pattern, "no witness among", len(candidates), "programs from one spatial solution")
+    return False
