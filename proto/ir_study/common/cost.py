@@ -1115,11 +1115,12 @@ def _collectives(groups):
     return units
 
 
-def _select(case, plan, blocks):
-    base = _Run(case, plan, blocks)
+def _routes(base):
+    """Evaluate both queue policies on the same materialized graph, retaining the CE control."""
+    yield max(n.finish for n in base.nodes), {}, False
     units = _collectives(base.groups)
     if not units:
-        return base
+        return
 
     def improve(choices, serial):
         chosen = {}
@@ -1133,11 +1134,17 @@ def _select(case, plan, blocks):
                 finish = base._finish(proposal, serial)
                 if finish < end:
                     chosen, end, better = proposal, finish, True
-        return end, chosen, serial
+        return end, chosen
 
-    concurrent = improve(units.values(), False)
-    original = improve(reducing_units(base.groups).values(), True)
-    end, chosen, serial = min((concurrent, original), key=lambda row: row[0])
+    for flips, serial in ((units, False), (reducing_units(base.groups), True)):
+        end, chosen = improve(flips.values(), serial)
+        if chosen:
+            yield end, chosen, serial
+
+
+def _select(case, plan, blocks):
+    base = _Run(case, plan, blocks)
+    end, chosen, serial = min(_routes(base), key=lambda row: row[0])
     if not chosen:
         return base
     run = _Run(case, plan, blocks, chosen, serial=serial)

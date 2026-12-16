@@ -29,6 +29,10 @@ def _trial(space, parent, program, proposed, layers, boundary):
     run = cost._select(space.case, plan, space.blocks)
     if space.case.paired and space.blocks.fallback:
         raise ValueError(("unpriced library call", space.blocks.fallback))
+    return _order(run, parent, program, proposed, layers, boundary)
+
+
+def _order(run, parent, program, proposed, layers, boundary):
     phases, loads = _partition(run, boundary[0])
     nodes, sizes = _physical(run, phases, loads)
     regions = [_region(run, nodes, sizes, phases, loads, *region) for region in _REGIONS]
@@ -70,13 +74,13 @@ def _prefetch_starts(space, start, lambdas, limit):
     problem = SpatialMILP(view)
     with problem.m as model:
         model.addConstr(problem.T >= problem.CE)
-        dependent = 1.0 * problem.Comm
+        dependent = 0.
         for t, i, j in view.pairs:
-            if t in space.case.params:
+            if t not in space.case.params:
                 for weight, pair in problem.variants(t, i, j):
                     peak = sum(max((s for (e, _), s in pair.busy.items() if e == engine), default=0.)
                                for engine in ("copy", "compute", "nccl"))
-                    dependent -= peak * US * weight
+                    dependent += peak * US * weight
         for lam in lambdas:
             model.setObjective(problem.T + lam * dependent + 1e-3 * problem.Comm)
             model.reset()
@@ -129,6 +133,18 @@ def _refine(space, layers, boundary, *, width=5):
             for program, run in parents:
                 consider(expand(*args, program), (program, run))
             print(expand.__name__, "seen", len(seen), "scores", [frontier[p][0] for p in best()], flush=True)
+    # A single-layer optimum can miss contention between lookahead and local transfers.
+    # Compare the same routes on the shortlist with the full stack timeline before the joint solve.
+    for program, (value, run) in list(frontier.items()):
+        base = cost._Run(space.case, run.plan, space.blocks)
+        for _, choices, serial in list(cost._routes(base)):
+            if choices == run.realized and serial == run.serial:
+                continue
+            trial = cost._Run(space.case, run.plan, space.blocks, choices, serial=serial) if choices else base
+            score, scheduled, _ = _order(trial, run, program, program, layers, boundary)
+            if score < value:
+                value = score
+                frontier[program] = score, scheduled
     for program in best():
         rank = 1 + sum(v < initial[program] for v in initial.values())
         print("shortlist", initial[program], "raw rank", rank, "scheduled", frontier[program][0], flush=True)
