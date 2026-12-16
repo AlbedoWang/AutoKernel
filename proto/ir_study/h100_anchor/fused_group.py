@@ -36,7 +36,7 @@ import torch
 
 from autokernel.kernel.expr import Binary, Cast, Concat, Const, Mask, Reduce, Restrict, Tensor, Unary, mul_factors
 from autokernel.runtime.expression import TORCH_DT
-from proto.ir_study.common.builders import ivs
+from proto.ir_study.common.builders import covers, ivs
 from proto.ir_study.common.cases import leaves
 from proto.ir_study.common.signature import CONTRACTING
 
@@ -240,27 +240,42 @@ def plan_group(g, tasks, ext_in_keys, ext_out_keys, meta_per_task, layouts=((), 
         op = g.op_by_name(task.op)
         reads = meta["reads"]
 
-        def read(t, axes, op=op, reads=reads):
+        def typed(t):
+            # A fused consumer can read a subregion of its producer's output. Preserve the
+            # producer's declared dtype and take the view before converting to float.
+            box = reads[t]
+            key = t, box
+            if key in made:
+                var, sizes = made[key]
+                if tuple(sizes) != extents(g, t, box):
+                    raise ValueError(f"{op.name}: inconsistent internal shape for {t}")
+                return var
+            if key in ext_in:
+                return f"ext_ins[{ext_in[key]}]"
+            sources = [b for name, b in made if name == t and covers(g, [b], box)]
+            if len(sources) != 1:
+                raise NotImplementedError(f"{op.name}: expected one covering producer of {t} over {box}")
+            from proto.ir_study.h100_anchor.execute import axis_map
+            outer, = sources
+            var, _ = made[t, outer]
+            for dim, x in enumerate(leaves(g, t)):
+                region = ivs(g, box, x)
+                if region != ivs(g, outer, x):
+                    slices = axis_map(ivs(g, outer, x), region, region)
+                    parts = [f"{var}.narrow({dim}, {a}, {n})" for a, _, n in slices]
+                    var = gen.emit(parts[0] if len(parts) == 1 else f"torch.cat([{', '.join(parts)}], dim={dim})")
+            return var
+
+        def read(t, axes):
             box = reads[t]
             ext = extents(g, t, box)
             if len(axes) != len(ext):
                 raise NotImplementedError(f"{op.name}: reads {t} under {len(axes)} axes, stored under {len(ext)}")
-            if (t, box) in made:
-                var, sizes = made[(t, box)]
-                if tuple(sizes) != ext:
-                    raise NotImplementedError(f"{op.name}: reads {t} over {ext}, made over {sizes}")
-                key = ("internal", t, box)
-                if key not in loaded:
-                    loaded[key] = gen.emit(f"{var}.float()")
-                v = loaded[key]
-            elif (t, box) in ext_in:
-                key = ("ext", t, box)
-                if key not in loaded:
-                    loaded[key] = gen.emit(f"ext_ins[{ext_in[(t, box)]}].float()")
-                v = loaded[key]
-            else:
-                raise NotImplementedError(f"{op.name}: {t} neither made in the group nor an external input")
-            return v, dict(zip(axes, ext))
+            key = (t, box)
+            if key not in loaded:
+                loaded[key] = gen.emit(f"{typed(t)}.float()")
+            return loaded[key], dict(zip(axes, ext))
+
         if op.kind == "scatter":
             state, index, update = op.inputs
             o, = op.outputs
@@ -268,10 +283,6 @@ def plan_group(g, tasks, ext_in_keys, ext_out_keys, meta_per_task, layouts=((), 
             axis = leaves(g, state)[dim]
             if ivs(g, reads[state], axis) != ((0, g.axes[axis].size),):
                 raise NotImplementedError(f"{op.name}: fused index_copy needs the full indexed axis")
-
-            def typed(t):
-                key = (t, reads[t])
-                return made[key][0] if key in made else f"ext_ins[{ext_in[key]}]"
 
             dst = typed(state)
             idx = typed(index)
