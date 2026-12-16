@@ -1,5 +1,6 @@
 """Search from spatial programs generated in this invocation under the multi-layer objective."""
 from concurrent.futures import ProcessPoolExecutor
+from copy import copy
 from dataclasses import replace
 from functools import partial
 from multiprocessing import get_context
@@ -26,10 +27,14 @@ def _trial(space, parent, program, proposed, layers, boundary):
         plan = lower(space.case, space.mesh, proposed)
     except Illegal:
         return None
-    run = cost._select(space.case, plan, space.blocks)
+    base = cost._Run(space.case, plan, space.blocks)
     if space.case.paired and space.blocks.fallback:
         raise ValueError(("unpriced library call", space.blocks.fallback))
-    return _order(run, parent, program, proposed, layers, boundary)
+    trials = []
+    for _, choices, serial in list(cost._routes(base)):
+        run = cost._Run(space.case, plan, space.blocks, choices, serial=serial) if choices else base
+        trials.append(_order(run, parent, program, proposed, layers, boundary))
+    return min(trials, key=lambda row: row[0])
 
 
 def _order(run, parent, program, proposed, layers, boundary):
@@ -92,6 +97,25 @@ def _prefetch_starts(space, start, lambdas, limit):
                 yield program, row["z"]
 
 
+def _copy_space(space):
+    """A smaller spatial relaxation without collective binaries or duplicated sum sites.
+    Every layout it proposes still competes under all transfer policies during stack replay."""
+    projected = copy(space)
+    projected.options = {m: [x for x in opts if x.merge != "replicated"] for m, opts in space.options.items()}
+    projected.prod, projected.need = projected._classes()
+    projected.pairs = {key: replace(pair, nccl=None) for key, pair in space.pairs.items()
+                       if key[1] in projected.prod[key[0]]}
+    return projected
+
+
+def _starts(space, lambdas, limit):
+    skeletons, base, _ = solve_pareto_skeletons(space, lambdas=lambdas, time_limit_per_solve=limit)
+    yield base["free"]["program"], base["free"]["z"]
+    for s in skeletons:
+        yield s.program, s.z
+    yield from _prefetch_starts(space, base["free"], lambdas, limit)
+
+
 def _refine(space, layers, boundary, *, width=5):
     """Start with this graph's spatial solves and keep only physically replayed programs."""
     moves = Moves(space.cg, space.mesh)
@@ -113,10 +137,9 @@ def _refine(space, layers, boundary, *, width=5):
                     del frontier[best()[-1]]
 
     lambdas, limit = (0., .25, .6, 1., 2.), 20
-    skeletons, base, _ = solve_pareto_skeletons(space, lambdas=lambdas, time_limit_per_solve=limit)
-    starts = [(base["free"]["program"], base["free"]["z"])]
-    starts.extend((s.program, s.z) for s in skeletons)
-    starts.extend(_prefetch_starts(space, base["free"], lambdas, limit))
+    starts = list(_starts(space, lambdas, limit))
+    if len({p for p, _ in starts}) == 1 and any(pair.nccl for pair in space.pairs.values()):
+        starts.extend(_starts(_copy_space(space), lambdas, limit))
     with ProcessPoolExecutor(max_workers=4, mp_context=get_context("spawn")) as pool:
         for index, (program, placement) in enumerate(starts):
             params = tuple((w, space.placements[w][k]) for w, k in placement.items())
@@ -133,18 +156,6 @@ def _refine(space, layers, boundary, *, width=5):
             for program, run in parents:
                 consider(expand(*args, program), (program, run))
             print(expand.__name__, "seen", len(seen), "scores", [frontier[p][0] for p in best()], flush=True)
-    # A single-layer optimum can miss contention between lookahead and local transfers.
-    # Compare the same routes on the shortlist with the full stack timeline before the joint solve.
-    for program, (value, run) in list(frontier.items()):
-        base = cost._Run(space.case, run.plan, space.blocks)
-        for _, choices, serial in list(cost._routes(base)):
-            if choices == run.realized and serial == run.serial:
-                continue
-            trial = cost._Run(space.case, run.plan, space.blocks, choices, serial=serial) if choices else base
-            score, scheduled, _ = _order(trial, run, program, program, layers, boundary)
-            if score < value:
-                value = score
-                frontier[program] = score, scheduled
     for program in best():
         rank = 1 + sum(v < initial[program] for v in initial.values())
         print("shortlist", initial[program], "raw rank", rank, "scheduled", frontier[program][0], flush=True)

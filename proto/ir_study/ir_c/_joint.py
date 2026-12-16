@@ -57,14 +57,35 @@ def _physical(run, phases, loads):
             return 0.
         return sum(stream(2 * g.tensors[t].esize * prod(n for _, _, n in combo)) for combo in product(*maps))
 
+    for node in nodes:
+        if node.kind != "nccl":
+            continue
+        n = len(node.res)
+        first = run.tasks[node.tasks[0]]
+        size = cost.nbytes(g, first.tensor, first.box)
+        if node.name.startswith("nccl:reduce-scatter "):
+            # Zero the local slot, pack peer slices, then add the local contribution to the reduced peers.
+            node.dur = (cost.mover_time(blocks.m, cost.NCCL_OF["reduce_scatter"], n * size, n)
+                        + stream(size) + (n - 1) * stream(2 * size) + stream(3 * size))
+        elif node.name.startswith("nccl:all-to-all "):
+            # One concatenation followed by one scatter write per remote source.
+            pack = stream(2 * (n - 1) * size) if n > 2 else 0.
+            node.dur = (cost.mover_time(blocks.m, cost.NCCL_OF["all_to_all"], n * size, n)
+                        + pack + (n - 1) * stream(2 * size))
+        elif node.name.startswith("nccl:rotation "):
+            node.dur += stream(2 * max(cost.nbytes(g, first.tensor, run.tasks[j].box) for j in node.tasks))
+        elif node.name.startswith("nccl:all-gather ") and first.tensor in run.case.params:
+            # A lookahead receiver is double-buffered and cannot alias the permanent send buffer.
+            scatter = Counter()
+            for j in node.tasks:
+                mv = run.tasks[j]
+                scatter[mv.dst] += stream(2 * cost.nbytes(g, mv.tensor, mv.box))
+            held = run._wire(node) * n / (n - 1)
+            node.dur = cost.mover_time(blocks.m, cost.NCCL_OF["all_gather"], held, n) + max(scatter.values())
+
     for active in phases:
         for k in sorted(active):
             node = nodes[k]
-            if node.kind == "nccl" and node.name.startswith("nccl:reduce-scatter "):
-                size, = {cost.nbytes(g, run.tasks[j].tensor, run.tasks[j].box) for j in node.tasks}
-                n = len(node.res)
-                node.dur = (cost.mover_time(blocks.m, cost.NCCL_OF["reduce_scatter"], n * size, n)
-                            + stream(size) + (n - 1) * stream(2 * size))
             if node.kind != "compute":
                 continue
             if k in executor.fused:
