@@ -154,6 +154,9 @@ def case(name, size="small"):
             choice[c] = pick[0]
     params = [t for t in read if t in g.params] + [ex.residents[c] for c in (*made, *read) if c in ex.residents]
     inputs = tuple(t for t in read if t not in made and t not in g.params)
+    constants = g0.meta.get("torch", {}).get("consts", {})
+    inputs += tuple(t for t in dict.fromkeys(params) if t in constants)
+    params = [t for t in params if t not in constants]
     traced = {t: t for t in (*inputs, *outputs)}
     if part in ("above", "below"):
         traced[r] = _residual(g0, _classes(g0)[1])

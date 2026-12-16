@@ -21,6 +21,9 @@ def _init_value(g, t, gen, device="cpu"):
     scaled by its fan-in, any other value standard normal"""
     shp = tuple(g.axes[a].size for a in g.tensors[t].axes)
     meta = getattr(g, "meta", None) or {}
+    constants = meta.get("torch", {}).get("consts", {})
+    if t in constants:
+        return constants[t].to(device=device)
     kw = dict(generator=gen, device=device)
     if g.tensors[t].dtype.startswith("int"):
         init = (meta.get("int_init") or {}).get(t)

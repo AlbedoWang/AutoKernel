@@ -225,6 +225,8 @@ def plan_group(g, tasks, ext_in_keys, ext_out_keys, meta_per_task, layouts=((), 
     16-byte aligned)"""
     for t in tasks:
         op = g.op_by_name(t.op)
+        if op.kind == "scatter" and op.spec["fn"] == "index_copy" and op.spec["point"]:
+            continue
         if op.kind in CONTRACTING or not op.roots:
             raise NotImplementedError(f"{t.op}: not a contraction-free op with expression roots")
     if len({t.op for t in tasks}) != len(tasks):
@@ -259,6 +261,27 @@ def plan_group(g, tasks, ext_in_keys, ext_out_keys, meta_per_task, layouts=((), 
             else:
                 raise NotImplementedError(f"{op.name}: {t} neither made in the group nor an external input")
             return v, dict(zip(axes, ext))
+        if op.kind == "scatter":
+            state, index, update = op.inputs
+            o, = op.outputs
+            dim = op.spec["dim"]
+            axis = leaves(g, state)[dim]
+            if ivs(g, reads[state], axis) != ((0, g.axes[axis].size),):
+                raise NotImplementedError(f"{op.name}: fused index_copy needs the full indexed axis")
+
+            def typed(t):
+                key = (t, reads[t])
+                return made[key][0] if key in made else f"ext_ins[{ext_in[key]}]"
+
+            dst = typed(state)
+            idx = typed(index)
+            src = typed(update)
+            shape = list(extents(g, state, reads[state]))
+            shape[dim] = 1
+            var = gen.emit(f"torch.index_copy({dst}, {dim}, {idx}.reshape(-1), {src}.reshape({tuple(shape)}))")
+            box = meta["writes"][o]
+            made[(meta["classes"][o], box)] = (var, extents(g, o, box))
+            continue
         memo = {}
         for o, root in op.roots.items():
             if o not in meta["writes"]:

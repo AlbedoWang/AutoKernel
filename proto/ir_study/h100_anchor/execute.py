@@ -458,6 +458,7 @@ class Executor:
         self.fused_fn = {}                  # node -> its compiled callable (fused_group.build_fused_callable)
         self.L = Layout(case, plan, self.rp, self.dtypes, internal)
         self.stats = Counter()
+        self.constant_inputs = {}
         self.ce_log = []                    # per CE op of the counted iteration: (node, task, src, row bytes, rows)
         self._node = None
         self.plan_order = False             # CE moves of a node in plan order instead of staggered (ce_order)
@@ -773,7 +774,8 @@ class Executor:
         from proto.ir_study.h100_anchor.fused_group import build_fused_callable
         dev = self.rank
         members, ext_in, ext_out, meta = self.fused[k]
-        ins = [self.read(self.L.tile(dev, t, box), dev, box) for t, box in ext_in]
+        ins = [self.constant_inputs[t] if t in self.constant_inputs and not box.ranges
+               else self.read(self.L.tile(dev, t, box), dev, box) for t, box in ext_in]
         outs, after = [], []
         partials = self.partial_outputs.get(k, {})
         for t, box in ext_out:
@@ -826,7 +828,9 @@ class Executor:
         else:
             ext = {a: sum(hi - lo for lo, hi in ivs(g, region, a)) for a in op.iter_axes}
             chosen, _ = self.blocks.leaf_impl(op, ext)
-        return chosen if chosen is not None else dispatch(g, op)
+        impl = chosen if chosen is not None else dispatch(g, op)
+        self.stats[f"attention:{op.name}:{impl}"] += 1
+        return impl
 
     def compute(self, i):
         from autokernel.runtime import lib
@@ -1133,6 +1137,11 @@ class Executor:
 
     # ---- data in and out
     def place_inputs(self, values):
+        # AOTAutograd cannot functionalize mixed-dtype views of a mutated arena.
+        self.constant_inputs = {
+            t: values[t].reshape([self.g.axes[a].size for a in leaves(self.g, t)]).to("cuda")
+            for t in self.case.traced.meta.get("torch", {}).get("consts", {}) if t in self.plan.inputs
+        }
         for t in self.plan.inputs:
             self.place_input(t, values[t])
 
@@ -1251,7 +1260,10 @@ def main():
         torch.autograd.set_multithreading_enabled(False)
         return training.run(args, cs, mesh, m, tab)
     blocks = Blocks(cs, m, tab)
-    out_name, = cs.outputs
+    out_name = cs.outputs[0]
+    multi = len(cs.outputs) > 1
+    if multi and not args.rotary and not args.no_check:
+        raise ValueError("multi-output validation requires exported references via --rotary")
     t0 = time.time()
     loaded = [(p, *load(p)) for p in args.plans]
     for p, plan, _, _ in loaded:
@@ -1282,6 +1294,10 @@ def main():
         t0 = time.time()
         r32 = lib.reference(cs.traced, values, dtype=torch.float32)
         ref = r32[cs.traced_names[out_name]].float().cpu()
+        for t in cs.outputs if multi else ():
+            ref_diff = rel_error(r32[cs.traced_names[t]].float().cpu(), tables["refs"][t])
+            print("reference cross-check", t, ref_diff, flush=True)
+            assert ref_diff <= 1e-5
         del r32
         r16 = lib.reference(cs.traced, values, dtype=torch.bfloat16)
         ref16 = r16[cs.traced_names[out_name]].float().cpu()
@@ -1297,7 +1313,8 @@ def main():
         t0 = time.time()
         ex.build(symm)
         arena.zero_()
-        ex.place_inputs(values)
+        from autokernel.runtime.expression import DefinedValues
+        ex.place_inputs(DefinedValues(cs.g, values, "cpu"))
         torch.cuda.reset_peak_memory_stats()
         warm_s, nfused = ex.warm_fused()
         torch.cuda.synchronize()
@@ -1322,22 +1339,47 @@ def main():
         err = ex.symm.check_err()
 
         def check():
-            parts = [(box, ex.output(out_name, make_box(cs.g, dict(box.ranges))).float().cpu())
-                     for dev, box in plan.outputs[out_name] if dev == rank]
-            got = [None] * world if rank == 0 else None
-            dist.gather_object(parts, got, dst=0)
-            if rank != 0:
-                return None
-            full = torch.empty_like(ref)
-            for lst in got:
-                for box, x in lst:
-                    idx = []
-                    for a in leaves(cs.g, out_name):
-                        (lo, hi), = ivs(cs.g, box, a)
-                        idx.append(slice(lo, hi))
-                    full[tuple(idx)] = x.reshape(full[tuple(idx)].shape)
-            assembled[(rec["name"], bool(rec.get("fused")))] = full
-            return rel_error(full, ref)
+            if not multi:
+                parts = [(box, ex.output(out_name, make_box(cs.g, dict(box.ranges))).float().cpu())
+                         for dev, box in plan.outputs[out_name] if dev == rank]
+                got = [None] * world if rank == 0 else None
+                dist.gather_object(parts, got, dst=0)
+                if rank != 0:
+                    return None
+                full = torch.empty_like(ref)
+                for lst in got:
+                    for box, x in lst:
+                        idx = []
+                        for a in leaves(cs.g, out_name):
+                            (lo, hi), = ivs(cs.g, box, a)
+                            idx.append(slice(lo, hi))
+                        full[tuple(idx)] = x.reshape(full[tuple(idx)].shape)
+                assembled[(rec["name"], bool(rec.get("fused")))] = full
+                return rel_error(full, ref)
+            metrics = {}
+            for t in cs.outputs:
+                box, = (b for d, b in plan.outputs[t] if d == rank)
+                assert not box.ranges
+                expected = tables["refs"][t]
+                full = ex.output(t, make_box(cs.g, dict(box.ranges))).float().cpu().reshape_as(expected)
+                metrics[t] = rel_error(full, expected)
+                if t == out_name:
+                    assembled[(rec["name"], bool(rec.get("fused")))] = full
+                else:
+                    op, = (o for o in cs.traced.ops if t in o.outputs and o.kind == "scatter")
+                    state, index, _ = op.inputs
+                    slot = int(values[index].item())
+                    dim = op.spec["dim"]
+                    assert slot == full.size(dim) - 1
+                    metrics[t + "_last"] = rel_error(full.select(dim, slot), expected.select(dim, slot))
+                    prefix = values[state].narrow(dim, 0, slot).bfloat16().float()
+                    assert torch.equal(full.narrow(dim, 0, slot), prefix), (rank, t)
+            errors = [None] * world
+            dist.all_gather_object(errors, metrics)
+            if rank == 0:
+                print("all outputs, prefix exact", errors, flush=True)
+            assert all(0 <= v <= 0.025 for e in errors for v in e.values())
+            return max(v for e in errors for v in e.values())
         if not args.no_check:
             row["rel_err_eager"] = check()
         gr = capture(ex.iteration)

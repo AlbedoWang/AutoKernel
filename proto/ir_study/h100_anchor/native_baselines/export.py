@@ -19,7 +19,7 @@ What is exported (one torch.save file per case and S):
   cos, sin  the rotary tables above (fp32 [S, d]): execute.py --rotary takes them, so our plans run on these inputs
 Self-check: the upstream decoder layer built from `config`, loaded with `hf`, called as the tracer calls it
 (llama_torch._Layer) in fp32 on one GPU with X0 and the tables; its distance to `ref` is printed and saved.
-usage: python -m proto.ir_study.h100_anchor.native_baselines.export OUT.pt --case {C4,C6} --seq S
+usage: python -m proto.ir_study.h100_anchor.native_baselines.export OUT.pt --case {C4,C6,C7} --seq S
        (ak_env; unset LD_LIBRARY_PATH; PYTHONHASHSEED=0)"""
 import argparse
 import time
@@ -69,17 +69,45 @@ def hf_state(layer, params, values):
     return out
 
 
+def _export_decode(out, name, seq, model, g0, values, cfg, hf, t0):
+    x = values["X0"].reshape(BATCH[model], 1, -1)
+    decode = deepseek_torch._Decode(hf.layers[0], cfg, seq).cuda().eval()
+    assert torch.equal(decode.positions.cpu(), values["const0"])
+    cos, sin = hf.rotary_emb(x.float().cuda(), decode.positions.view(1, 1))
+    values["cos"], values["sin"] = (v.reshape_as(values[t]).cpu() for t, v in (("cos", cos), ("sin", sin)))
+    params = set(g0.params) - set(g0.meta["torch"]["consts"])
+    state = hf_state(hf.layers[0], params, values)
+    hf.layers[0].load_state_dict(state, strict=True)
+    print(name, "positions", decode.positions, "traced + seeded", time.time()-t0, flush=True)
+    refs = {}
+    for dtype in (torch.float32, torch.bfloat16):
+        outputs = lib.reference(g0, values, dtype=dtype)
+        refs[dtype] = {t: outputs[t].float().cpu() for t in g0.outputs}
+        del outputs
+    ref = refs[torch.float32]
+    ys = decode(x.cuda(), cos, sin, *(values[t].cuda().unsqueeze(1) for t in ("Kcbefore_0", "Vcbefore_0")))
+    for t, y in zip(g0.outputs, ys, strict=True):
+        for key, got in (("hf_fp32", y.reshape_as(ref[t]).cpu()), ("bf16", refs[torch.bfloat16][t])):
+            err = rel_error(got, ref[t])
+            slot = rel_error(got[:, -1], ref[t][:, -1]) if got.ndim == 3 else err
+            print(t, list(got.shape), key, err, "last", slot, flush=True)
+            assert err <= 0.025 and slot <= 0.025
+    torch.save(dict(case=name, model=model, seq=seq, seed=0, config=cfg.to_dict(), hf=state,
+                    x=values["X0"], cos=values["cos"], sin=values["sin"], ref=ref["X1"], refs=ref), out)
+
 def main(out, name, seq):
     torch.set_grad_enabled(False)
     model, part = CASES[name]
     if part != "whole":
-        raise SystemExit(f"{name}: P3 exports full layers only (C4, C6)")
+        raise SystemExit(f"{name}: P3 exports full layers only (C4, C6, C7)")
     config = dict(CONFIGS[model]["full"], max_position_embeddings=seq)
     t0 = time.time()
     g0, _ = workload(dict(kind="torch", model=model, L=1, batch=BATCH[model], mesh=[WORLD], ends={}, config=config))
     values = harness.seeded_values(g0, seed=0)
     cfg, hf = hf_module(model, config)
     hf = hf.float().cuda().eval()
+    if model == "deepseek_v3_decode":
+        return _export_decode(out, name, seq, model, g0, values, cfg, hf, t0)
     x = values["X0"].reshape(BATCH[model], seq, -1)
     cos, sin = hf.rotary_emb(x.float().cuda(), torch.arange(seq, device="cuda").unsqueeze(0))
     for t, v in (("cos", cos), ("sin", sin)):
