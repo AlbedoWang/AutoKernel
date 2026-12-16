@@ -878,7 +878,8 @@ class Executor:
             if meta and partial and op.spec.get("causal"):
                 lop = replace(lop, spec=dict(lop.spec, causal=_causal_square(g, op, c.region)))
             res = lib._run_bound_op(gm, lop, ins, outs, meta=meta)
-        elif all(ivs(g, c.region, op.spec[a]) == ((0, g.axes[op.spec[a]].size),) for a in ("query_axis", "key_axis")):
+        elif all(a is None or ivs(g, c.region, a) == ((0, g.axes[a].size),)
+                 for a in (op.spec["query_axis"], op.spec["key_axis"])):
             res = lib._run_bound_op(g, lop, ins, outs, meta=dict(impl="fa3" if self.case.paired else self.impl(op, c.region), omit_lse=not any(
                 o in self.blocks.live for o in op.stats)))
         else:

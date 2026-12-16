@@ -307,10 +307,9 @@ def measured_time(g: Graph, op: Op, tiling: Tiling, m, impl=None) -> float | Non
 def _op_time(g: Graph, op: Op, tiling: Tiling, m, tab, impl=None) -> float:
     """impl: a library implementation other than the dispatch default (runtime/dispatch.capable_impls)"""
     mm = measured(m.name.split("x")[0] if hasattr(m, "name") else "h100")
-    if impl is None:
-        t = measured_time(g, op, tiling, m)
-        if t is not None:
-            return t
+    t = measured_time(g, op, tiling, m, impl)
+    if t is not None:
+        return t
     return max(op_model(g, op, tiling, m, tab, impl=impl), mm.launch_floor)
 
 
@@ -503,6 +502,17 @@ def op_model(g: Graph, op: Op, tiling: Tiling, m, tab, sizes=None, *, weight_res
             return max(worst, op_bytes(g, op, tiling) / hbm) + launch + passes + copies
         if parts or cap or norm != "softmax":
             flops = pair_flops * s * kk * h * batch * causal
+            impl = impl or leaf_dispatch(g, op, tiling)
+            if impl == "flashinfer_mla":
+                # _flashinfer_mla converts the returned FP32 log-sums from base 2 to natural logs.
+                passes += stream_time(m, 2 * 4 * batch * h * s) + launch
+            elif impl in ("sdpa_math_parts", "torch_chunked"):
+                # attention_chunked materializes each partial score and the probabilities. K and V
+                # are independently cast after head expansion, even when they alias in storage.
+                elements = s * kk * (len(parts) + 2)
+                if g.tensors[op.inputs[0]].esize < 4:
+                    elements += kk * (score_width + value_width)
+                passes += stream_time(m, 2 * 4 * batch * h * elements)
             return max(flops / (tc * eff), op_bytes(g, op, tiling) / hbm) + launch + passes + copies
         tabA = attn_table(m.name.split("x")[0] if hasattr(m, "name") else "h100")
         if tabA and s == kk and causal == 0.5:

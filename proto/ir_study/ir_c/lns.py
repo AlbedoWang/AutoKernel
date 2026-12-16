@@ -8,8 +8,8 @@ S1Pool(case_name, mesh, processes=16, size="full").evaluate(programs, params) ->
             the parent already loaded (cases._layer's, machine.load's caches) is inherited, not rebuilt
   per plan  the program with its params replaced by the given weight starts (ir.Program.params), lowered (lower.lower)
             and priced (common/cost.price); a lowering or pricing that raises Illegal or ValueError is "illegal" (S1
-            inf, the error kept); every priced plan of a full-size case asserts Blocks.fallback is empty (no attention
-            piece from the roofline; the small instance has no measured rows); then its signature hash (sha1 of
+            inf, the error kept); full-size paired training requires measured attention rows.
+            Then its signature hash (sha1 of
             repr(common/signature.signature(...).key), first 10 hex, the naming of step3/d4_solve.py:144) and the
             blame data below
   memo      by `canonical` (the program as lower.py reads it: families by op, params by weight, choice by class, fences
@@ -98,9 +98,8 @@ def _init(case_name, mesh, size):
 
 
 def _no_fallback():
-    """Blocks.fallback empty on a full-size case (the small instance's attention has no measured rows: its prices test
-    the mechanics only, as spatial.SpatialSpace)"""
-    if _ENV["cs"].size != "small" and _ENV["blocks"].fallback:
+    """Keep the same measured-row requirement as spatial.SpatialSpace."""
+    if _ENV["cs"].paired and _ENV["cs"].size != "small" and _ENV["blocks"].fallback:
         raise AssertionError(f"attention pieces priced by the roofline: {dict(_ENV['blocks'].fallback)}")
 
 
@@ -725,7 +724,7 @@ def search_stage2(cg, mesh, m, tab, seeds, beam_width=12, budget_seconds=240.0, 
     The trace records per round the operators of the generated neighbours and of those that entered the beam, and the
     #1's lineage (the operators from its seed)
     m and tab are the caller's (the workers load the same h100x8 machine and tables); Blocks.fallback is asserted
-    empty in every worker on a full-size case.  fused=False: the objective is the unfused S1 (S1Pool(fused=False):
+    empty in every worker on a full-size paired case.  fused=False: the objective is the unfused S1 (S1Pool(fused=False):
     every kernel own, no milp.fuse) -- the plans the H100 anchor executes"""
     t_start = time.perf_counter()
     cs, mesh = cg.case, tuple(tuple(d) for d in mesh)

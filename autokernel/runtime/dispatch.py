@@ -89,6 +89,8 @@ def _attention_ranges(g, op, t, axis, region):
     from autokernel.mesh.semantics import _leaf_axes
     from autokernel.mesh.serial import _logical_region
 
+    if axis is None:  # A query with no position axis occupies one row on every key shard.
+        return ((0, 1),)
     storage_axis = _leaf_axes(g, t)[_attention_axes(g, op, t).index(axis)]
     return _logical_region(g, region)[storage_axis]
 
@@ -182,7 +184,8 @@ def attention_roles(g, op, t):
     """Leaf axes and the (batch..., head, sequence, inner) groups used by the library operand views."""
     axes = _attention_axes(g, op, t)
     seq = [a for a in axes if a in (op.spec.get("query_axis", "s"), op.spec.get("key_axis", "k"))]
-    inner = [a for a in axes if a in _head_dims(g, op)]
+    widths = _head_dims(g, op)
+    inner = [a for a in axes if a in widths]
     hp = _query_head_group(g, op)
     if op.spec.get("gqa") and len(op.spec.get("score_parts", ())) == 1 and op.inputs[1] == op.inputs[2]:
         # For a shared latent cache, axes in the key select requests; the remaining head parts select queries.
@@ -194,11 +197,13 @@ def attention_roles(g, op, t):
 
 
 def _head_dims(g, op):
-    """the library call's inner (head-dimension) axes: the INNER axes the query shares with the key (the score's
-    contracted head dimension) and the value's INNER axes (its width).  An INNER axis of the query alone is a head --
-    the head group of a fused per-KV-head QKV projection, whose query slots a window made INNER (workloads/aten.py)"""
-    q, k, v = (_attention_axes(g, op, t) for t in op.inputs[:3])
-    return {a for a in q if a in k and g.axes[a].has("inner")} | {a for a in v if g.axes[a].has("inner")}
+    """Inner axes contracted by any score pair or carried by V. Query-only group axes remain heads."""
+    dims = set(_attention_axes(g, op, op.inputs[2]))
+    for i, j in ((0, 1), *op.spec.get("score_parts", ())):
+        q = _attention_axes(g, op, op.inputs[i])
+        k = _attention_axes(g, op, op.inputs[j])
+        dims.update(set(q).intersection(k))
+    return {a for a in dims if g.axes[a].has("inner")}
 
 
 def _query_head_group(g, op):

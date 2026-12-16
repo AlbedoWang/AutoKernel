@@ -3,8 +3,8 @@ layer 0 prefill at 32768: C5), IR C programs of the catalog families lowered at 
 values only.
 
 T1 prices agree with IR-0 on the work both price: every block of an SPMD family (one spatial digit, no time digit)
-   equals price/leaf.op_time on the equivalent IR-0 Tiling; complete causal attention split on heads equals op_time
-   but for the compute term, which S1 takes per piece (exact pairs, attn_waves; score-part forms: + one launch per
+   equals price/leaf.op_time on the equivalent IR-0 Tiling; complete causal attention split on heads uses measured
+   calls or the piece's visible pairs and attn_waves (score-part forms: + one launch per
    piece); S1's copy of the per-piece compute lines + IR-0's regional clear and merges == _causal_piece_time; every
    ring step's compute + accumulate fold equals price/serial._library_compute of the IR-0 serial ring, the partial's
    state bytes IR-0's state_bytes, the score-part ring fold serial.py:307-309; Ulysses' all-to-alls, AG-KV's K / V
@@ -23,12 +23,12 @@ import pytest
 from autokernel.mesh.ir import BLOCK, P, Layout, Tiling, bytes_local, layout_of, local_size, replicated, sharded
 from autokernel.mesh.steps import StepReal, derive_program, derive_steps, step_x_ranges
 from autokernel.mesh.transfer import derive_transfer
-from autokernel.price.leaf import attn_waves, op_bytes, op_time
+from autokernel.price.leaf import attn_waves, measured_time, op_bytes, op_time
 from autokernel.price.leaf_tables import stream_time
 from autokernel.price.machine import load
 from autokernel.price.serial import _causal_piece_time, _library_compute, state_bytes
 from autokernel.price.transfer import copy_time, lib_time
-from autokernel.runtime.dispatch import _attention_interval_pieces, attention_roles, dispatch, library_op
+from autokernel.runtime.dispatch import _attention_interval_pieces, attention_roles, capable_impls, dispatch, library_op
 from proto.ir_study.common import catalog as C
 from proto.ir_study.common.builders import coverage, ivs, project
 from proto.ir_study.common.cases import MESHES, case
@@ -65,8 +65,7 @@ def _attention_sizes(g, op, tiling):
 @pytest.mark.parametrize("name,family", [("C2", "ulysses"), ("C2", "agkv"), ("C2", "tpsp"), ("C5", "ulysses"),
                                          ("C5", "tpsp"), ("C5", "tpsp" + C.ABSORB), ("C5", "agkv" + C.ABSORB)])
 def test_spmd_blocks_equal_ir0(name, family, machine):
-    """complete heads-split causal attention: IR-0's op_time but for its compute term (x0.5 pairs, full waves), which
-    S1 takes per piece (exact visible pairs, attn_waves); the memory term (the same bytes) does not bind"""
+    """Check the minimum over legal IR-0 calls, including live output copies for regional attention."""
     m, tab = machine
     cs, prog, plan = _plan(name, FLAT, family)
     g, blocks = cs.g, Blocks(cs, m, tab)
@@ -88,15 +87,21 @@ def test_spmd_blocks_equal_ir0(name, family, machine):
         if {d.axis for d in fam.digits} & {qa, ka}:
             continue        # a query-sharded causal leaf: IR-0 prices it with its cp_ranges geometry, not shared work
         lop = library_op(g, op)
+        impls = capable_impls(g, lop, tiling)
         if len(lop.inputs) == 3:
             S = g.axes[qa].size
             inst, score, value = _attention_sizes(g, lop, tiling)
             exact = 2 * (score + value) * inst * (S * (S + 1) // 2) / (tc * attn_waves(S, inst, sms))
             half = 2 * (score + value) * S * S * inst * 0.5 / tc                         # leaf.py:441, :452, :509
             assert min(exact, half) > op_bytes(g, lop, tiling) / hbm
-            assert mine == pytest.approx(ir0 - half + exact, rel=1e-12), (task.op, task.dev)
+            calls = [measured_time(g, lop, tiling, m, impl) for impl in impls]
+            copies = sum(stream_time(m, 2 * bytes_local(g, layout_of(g, o, tiling, "out"))) + m.launch("graph")
+                         for o in lop.outputs if o in blocks.live)
+            expected = min(t if t is not None else exact + m.launch("graph") for t in calls) + copies
+            assert mine == pytest.approx(expected, rel=1e-12), (task.op, task.dev)
         else:                                                   # one diagonal piece: the whole leaf + its launch
-            assert mine == ir0 + m.launch("graph"), (task.op, task.dev)
+            best = min(op_time(g, op, tiling, m, tab, impl=impl) for impl in impls)
+            assert mine == best + m.launch("graph"), (task.op, task.dev)
         print(f"{name} {family} {task.op} dev {task.dev}: S1 {mine * 1e3:.4f} ms, IR-0 op_time {ir0 * 1e3:.4f} ms "
               f"(model)")
         attention += 1

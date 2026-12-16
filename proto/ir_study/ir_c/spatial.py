@@ -14,9 +14,8 @@ input, or a weight's 1/N start placement, space.param_options) and the reading m
 reader; the case output contract: one need key, a weight gradient's (Case.paired) one per start placement of its weight,
 the gradient ending where that placement starts the weight), every other input everywhere, priced by S1 with both
 realizations of its reducing groups (CE first, then the reducing class on NCCL: price.realizations) -- in `procs`
-processes, each kept as `compact` (what Stage 1 reads of its gaps).  Every attention piece of every price must come
-from a measured row: Blocks.fallback == 0 is asserted on a full-size case (the small instance's attention blocks have
-no rows in tables/h100/leaf_measured.jsonl: its prices test the mechanics only).
+processes, each kept as `compact` (what Stage 1 reads of its gaps). Inference can price missing attention rows
+by geometry. Full-size paired training retains the measured-row requirement.
 """
 from __future__ import annotations
 
@@ -154,7 +153,7 @@ class SpatialSpace:
         self.fallback = sum(f for _, _, f in res) + sum(self.blocks.fallback.values())
         self.option_fallback = sum(self.blocks.fallback.values()) - seen
         self.pair_seconds = time.time() - t0
-        if self.case.size != "small":           # the small instance's attention has no measured rows: mechanics only
+        if self.case.paired and self.case.size != "small":
             assert self.fallback == 0, f"{self.fallback} attention pieces priced by the roofline (Blocks.fallback)"
 
     def readers(self, t):

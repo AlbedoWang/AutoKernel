@@ -27,7 +27,7 @@ def _trial(space, parent, program, proposed, layers, boundary):
     except Illegal:
         return None
     report = cost.price(space.case, plan, space.m, space.tab, space.blocks)
-    if space.blocks.fallback:
+    if space.case.paired and space.blocks.fallback:
         raise ValueError(("unpriced library call", space.blocks.fallback))
     fixed = {tuple(sorted(g.moves)): g.chosen for g in report.groups}
     run = cost._Run(space.case, plan, space.blocks, fixed)

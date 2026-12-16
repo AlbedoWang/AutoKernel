@@ -3,8 +3,7 @@ and the cached causal case as it was; its reference (check's) evaluates full att
 catalog program of IR C (ir_c/experts.programs: the catalog families with their knobs, the Mercury hybrid) that stays
 legal lowers, passes check against the non-causal reference and is classified as its family (against the catalog
 generators that can build the case: experts.catalog_keys); the zigzag orders become illegal (ir_c/ir.py:101: zigzag
-needs a causal axis).  At full size a non-causal attention block's S1 price is IR-0's
-op_time on the equivalent Tiling."""
+needs a causal axis). At full size S1 uses the cheapest legal IR-0 leaf on the equivalent Tiling."""
 import numpy as np
 import pytest
 
@@ -12,7 +11,7 @@ from autokernel.kernel.expr import Mask, walk
 from autokernel.mesh.ir import BLOCK, Illegal, Tiling
 from autokernel.price.leaf import op_time
 from autokernel.price.machine import load
-from autokernel.runtime.dispatch import library_op
+from autokernel.runtime.dispatch import capable_impls, library_op
 from proto.ir_study.common import catalog as C
 from proto.ir_study.common import cases, noncausal
 from proto.ir_study.common.cases import MESHES
@@ -81,5 +80,6 @@ def test_noncausal_attention_block_equals_op_time(name, family):
     for task in attention:
         op = cs.g.op_by_name(task.op)
         tiling = Tiling("mesh", op.name, tuple(("u", d.axis, BLOCK) for d in fams[task.op].digits))
-        assert blocks.compute(task.op, task.region) == op_time(cs.g, op, tiling, m, tab), (task.op, task.dev)
+        best = min(op_time(cs.g, op, tiling, m, tab, impl=impl) for impl in capable_impls(cs.g, op, tiling))
+        assert blocks.compute(task.op, task.region) == best, (task.op, task.dev)
     assert len(attention) == 8

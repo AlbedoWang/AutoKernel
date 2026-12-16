@@ -1353,7 +1353,8 @@ def _to4(g, op, t, x):
     nb, nh = len(batch), len(head)
     B = math.prod(y.shape[:nb])
     H = math.prod(y.shape[nb:nb + nh])                 # several head axes (GQA query heads (g r)) merge into one
-    return y.reshape([B, H] + list(y.shape[nb + nh:]))
+    # A single query position may be elided in storage, including in every additional score operand.
+    return y.reshape([B, H] + ([] if seq else [1]) + list(y.shape[nb + nh:]))
 
 
 def _lsize(x, g, op, t, a):
@@ -1524,8 +1525,6 @@ def _attention_batched(g, op, ins, out, meta, res):
         from autokernel.runtime.dispatch import PREFIX_ATTN_IMPLS, dispatch
         impl = (meta or {}).get("impl") or dispatch(g, op, qh.shape[2], kh.shape[2], cp is not None)
         if op.spec.get("position_mask"):
-            if qh.ndim == 3:                  # the importer elides a one-token query axis from storage
-                qh = qh.unsqueeze(-2)
             qp = ins[op.inputs[-1]].reshape(-1)
             start = op.spec.get("key_position_start")
             tiling = (meta or {}).get("tiling")
@@ -1568,7 +1567,7 @@ def _attention_batched(g, op, ins, out, meta, res):
         oo = op.outputs[0]
         o_like = out.get(oo) if out and out.get(oo) is not None else torch.empty(_shape_like(g, op, oo, q), dtype=q.dtype, device=q.device)
         _put(res, oo, _from4(g, op, oo, o_, o_like), out)
-        if len(op.outputs) > 1 and lse is not None:
+        if len(op.outputs) > 1 and lse is not None and not (meta or {}).get("omit_lse", False):
             lo = op.outputs[1]
             l_like = out.get(lo) if out and out.get(lo) is not None else torch.empty(_shape_like(g, op, lo, q), dtype=torch.float32, device=q.device)
             _put(res, lo, _from4(g, op, lo, lse.reshape(lse.shape[:3]), l_like), out)

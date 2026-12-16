@@ -9,7 +9,7 @@ Compute (a task: one block of one op; Blocks.compute)
   stored on the query axis -- is left whole and those op axes are cut over mesh dims instead: Blocks._tiling):
   price/leaf.op_time (leaf.py:259-314: an exact measured row of that local shape, else max(op_model, the
   launch floor); an op several library implementations can run (runtime/dispatch.capable_impls): the cheapest of
-  that price and their own measured rows, Blocks.leaf_impl).  So a GEMM is op_model's table at the block's (M, N, K)
+  the implementations priced this way, Blocks.leaf_impl).  So a GEMM is op_model's table at the block's (M, N, K)
   (leaf.py:413-446), a bandwidth-bound op stream_time of the block's bytes + launches (leaf.py:428, :445, :527-536), a
   non-causal or decode attention op_model's attention paths at the block's shape (leaf.py:447-531).
   Causal attention: op_model's x0.5 (leaf.py:452) is wrong for off-diagonal blocks, so the block's visible region is
@@ -18,7 +18,7 @@ Compute (a task: one block of one op; Blocks.compute)
   as the runtime runs it (Blocks._causal): one library call per piece, its measured row in tables/<host>/
   leaf_measured.jsonl (piece_key: a diagonal piece = a causal square leaf of its rows, a full piece = a non-causal rows
   x keys leaf, heads and head dims from the block; the H100 rows from h100_anchor/calib_micro.py), else the roofline
-  line (_piece_compute, counted in Blocks.fallback); around the calls only the kernels the runtime launches on its own:
+  line (_piece_compute, default misses counted in Blocks.fallback). Around the calls count the runtime's own kernels:
   a block cutting neither sequence axis and writing values is the batched call (runtime/lib._attention_batched) + the
   copy of each live output into the plan's buffer (_put; an unread statistic is omitted, runtime/interp); any other
   block is the regional leaf (runtime/lib._attention_region, _regional_time): region clear (3 kernels with cuDNN), per
@@ -132,7 +132,7 @@ class Blocks:
         read = {t for n in case.ops for t in case.g.op_by_name(n).inputs}
         self.live = {o for n in case.ops for o in case.g.op_by_name(n).outputs
                      if case.class_of.get(o, o) in read or case.class_of.get(o, o) in case.outputs}
-        self.fallback = Counter()           # (op, head extents, rows, keys, diagonal) -> pieces priced by the roofline
+        self.fallback = Counter()           # missing default regional rows or unmeasured backward calls
 
     def compute(self, op_name, region):
         """seconds of op over region (a Compute's block)"""
@@ -224,9 +224,8 @@ class Blocks:
 
     def leaf_impl(self, op, ext, skip=()):
         """(impl, seconds) of op on the block as one library leaf: the cheapest of runtime/dispatch.capable_impls --
-        the dispatch default at price/leaf.op_time (its measured row, else the model), every other implementation only
-        at its own measured row (price/leaf.measured_time); impl None: the dispatch default (also on ties), which the
-        runtime picks where the op runs"""
+        each at price/leaf.op_time (its own measured row, else the model). On ties keep the dispatch default
+        (impl None), which the runtime picks where the op runs."""
         key = (op.name, tuple(sorted(ext.items())), tuple(skip))
         if key not in self._impls:
             gm, tiling = self._tiling(op, ext, skip)
@@ -237,13 +236,13 @@ class Blocks:
                 self._impls[key] = ("fa3", seconds)
                 return self._impls[key]
             best = (None, op_time(gm, op, tiling, self.m, self.tab))
-            rows = [measured_time(gm, op, tiling, self.m)]
-            for impl in capable_impls(gm, op, tiling)[1:]:
-                t = measured_time(gm, op, tiling, self.m, impl)
-                rows.append(t)
-                if t is not None and t < best[1]:
+            alternatives = capable_impls(gm, op, tiling)[1:]
+            for impl in alternatives:
+                t = op_time(gm, op, tiling, self.m, self.tab, impl=impl)
+                if t < best[1]:
                     best = (impl, t)
-            if op.kind == "attention_bwd" and all(t is None for t in rows):
+            if op.kind == "attention_bwd" and all(measured_time(gm, op, tiling, self.m, i) is None
+                                                  for i in (None, *alternatives)):
                 self.fallback[(op.name, key[1])] += 1           # an attention backward priced without a library row
             self._impls[key] = best
         return self._impls[key]
@@ -255,7 +254,7 @@ class Blocks:
         _unused_attention_stats); any other block is the regional leaf (lib._attention_region): region clear, per piece
         a library call and its LSE merge (_regional_time), and, writing values, its live outputs copied out of the fp32
         state.  Each library call is its measured row (piece_key) when tables/<host>/leaf_measured.jsonl has one, else
-        the roofline line (_piece_compute; counted in self.fallback)"""
+        the roofline line (_piece_compute). Default misses remain visible in self.fallback."""
         g, m = self.g, self.m
         lop = library_op(g, op)
         flash = dispatch(g, op) == "flash"
@@ -282,9 +281,7 @@ class Blocks:
 
     def _regional_calls(self, gm, op, lop, tiling, flash, pieces, heads):
         """(impl, seconds of each library call) of a block's pieces under the cheapest implementation able to run them
-        (runtime/dispatch.capable_impls, D3): the dispatch default (impl None) at each piece's measured row, else the
-        roofline line (_call); any other only with a measured row (piece_key with its impl) for every piece; on a
-        tie the default"""
+        (runtime/dispatch.capable_impls, D3). Price each missing piece by its geometry. Ties keep the default."""
         rows = measured(self.host).t
         if self.training:
             calls = [rows.get(piece_key(gm, op, tiling, n, k, d, "fa3")) for _, n, _, k, d in pieces]
@@ -293,18 +290,19 @@ class Blocks:
             return "fa3", calls
         best = (None, [self._call(gm, op, lop, tiling, flash, p, heads) for p in pieces])
         for impl in capable_impls(gm, op, tiling)[1:]:
-            ts = [rows.get(piece_key(gm, op, tiling, n, k, d, impl)) for _, n, _, k, d in pieces]
-            if None not in ts and sum(ts) < sum(best[1]):
+            ts = [self._call(gm, op, lop, tiling, flash, p, heads, impl) for p in pieces]
+            if sum(ts) < sum(best[1]):
                 best = (impl, ts)
         return best
 
-    def _call(self, gm, op, lop, tiling, flash, piece, heads):
+    def _call(self, gm, op, lop, tiling, flash, piece, heads, impl=None):
         """seconds of one library call of the block's pieces: its measured row, else the roofline line"""
         _, n, _, k, diagonal = piece
-        t = measured(self.host).t.get(piece_key(gm, op, tiling, n, k, diagonal))
+        t = measured(self.host).t.get(piece_key(gm, op, tiling, n, k, diagonal, impl))
         if t is not None:
             return t
-        self.fallback[(op.name, heads, n, k, bool(diagonal))] += 1
+        if impl is None:
+            self.fallback[(op.name, heads, n, k, bool(diagonal))] += 1
         return _piece_compute(gm, lop, tiling, self.m, flash, [piece])
 
     def summed(self, op, out, cov):
