@@ -141,6 +141,7 @@ def _region(run, nodes, sizes, phases, loads, side, following, cold):
         # In one unit of simultaneous service, a victim finishes 1/gc compute and 1/ga collective work.
         # Thus C + beta A fits in the span if beta <= ga (1 - 1/gc) for every victim.
         # The dual bound A + sum(alpha_i C_i) uses the reverse directional slowdown.
+        longest = Counter()
         beta = {d: 1. for d in payload_time}
         reverse = payload_time.copy()
         for k in sorted(phases[side]):
@@ -150,12 +151,16 @@ def _region(run, nodes, sizes, phases, loads, side, following, cold):
                     continue
                 kind = (cost._victim(run.g, run.g.op_by_name(run.tasks[node.tasks[0]].op))
                         if node.kind == "compute" else "hbm_528")
+                longest[d] = max(longest[d], node.dur * 1e6)
                 gc = max(1., m.gamma(kind, "nccl_ag"))
                 ga = max(1., m.gamma("nccl_ag", kind))
                 beta[d] = min(beta[d], ga * (1 - 1 / gc))
                 reverse[d] += node.dur * 1e6 * min(1., gc * (1 - 1 / ga))
         for d, service in payload_time.items():
-            lost = beta[d] * service
+            # A collective needs every rank to enter. Also price the scenario where one nonpreempted
+            # compute launch on this rank denies progress. Only the remaining payload gets overlap credit.
+            blocked = min(service, longest[d])
+            lost = blocked + beta[d] * (service - blocked)
             lines.add((0., packing[d] + max(reverse[d], work["compute", d] + lost)))
             # In mixed queues use the larger of the two NCCL pressures, counting the overlap only once.
             traffic["nccl", d] = packing[d] + max(traffic["nccl", d], lost)
