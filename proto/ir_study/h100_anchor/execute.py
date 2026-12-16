@@ -63,13 +63,13 @@ import os
 import sys
 import time
 from collections import Counter, defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import torch
 import torch.distributed as dist
 
-from proto.ir_study.common.builders import cov_boxes, coverage, covers, intersect, ivs, make_box, merge_ivs, needed, \
-    project, union_box, union_cov
+from proto.ir_study.common.builders import _causal_square, cov_boxes, coverage, covers, intersect, ivs, make_box, \
+    merge_ivs, needed, project, union_box, union_cov
 from proto.ir_study.common.cases import leaves
 from proto.ir_study.common.plan import Compute, Merge, Move
 from proto.ir_study.common.signature import CONTRACTING
@@ -470,9 +470,10 @@ class Executor:
                     p.buf = self.rp.base(i).buf
                     continue
                 op, out = self.rp.producer(p.tensor)
-                if out in op.stats:                 # the attention's statistic: a field of its output's state
-                    continue
-                if self.blocks._lse(op, out, p.cov):
+                if out in op.stats:
+                    if out in self.blocks.live:
+                        p.buf = self.L.state(p, [(p.tensor, torch.float32)])
+                elif self.blocks._lse(op, out, p.cov):
                     stat = next(o for o in op.outputs if o in op.stats)
                     p.buf = self.L.state(p, [(p.tensor, torch.float32), (case.class_of[stat], torch.float32)])
                 else:
@@ -874,6 +875,8 @@ class Executor:
         lop = library_op(gm, gm.op_by_name(op.name))
         if op.kind != "attention":
             meta = dict(impl="fa3") if op.kind == "attention_bwd" else None
+            if meta and partial and op.spec.get("causal"):
+                lop = replace(lop, spec=dict(lop.spec, causal=_causal_square(g, op, c.region)))
             res = lib._run_bound_op(gm, lop, ins, outs, meta=meta)
         elif all(ivs(g, c.region, op.spec[a]) == ((0, g.axes[op.spec[a]].size),) for a in ("query_axis", "key_axis")):
             res = lib._run_bound_op(g, lop, ins, outs, meta=dict(impl="fa3" if self.case.paired else self.impl(op, c.region), omit_lse=not any(
@@ -892,6 +895,10 @@ class Executor:
                        for t in op.inputs}
             res = lib._run_bound_op(g, lop, ins, outs, meta=dict(impl="fa3" if self.case.paired else self.impl(op, c.region), regions=regions,
                                                                  workspace=None, merge_contract=None))
+            # A live statistic can have a different destination and lifetime from the O accumulator.
+            for o in op.stats:
+                if writes[o].cov is not None and o in self.blocks.live:
+                    self.tensor(writes[o].buf[0], dev).copy_(outs[o])
         for o, tl, box, v in after:
             val = res[o]
             if v is not None:
@@ -914,7 +921,12 @@ class Executor:
         out, = self.rp.writes[i]
         op, o_name = self.rp.producer(mg.tensor)
         acc = [self.view(tl, dev, box) for tl in base.buf]
-        if len(base.buf) == 2:                      # online-softmax states
+        if o_name in op.stats:
+            result = acc[0]
+            for p in parts:
+                if p is not base:
+                    torch.logaddexp(result, self.view(p.buf[0], dev, box), out=result)
+        elif len(base.buf) == 2:                    # online-softmax states
             stat = next(o for o in op.outputs if o in op.stats)
             o4, l4 = lib._to4(g, op, o_name, acc[0]), lib._to4(g, op, stat, acc[1]).unsqueeze(-1)
             for p in parts:
