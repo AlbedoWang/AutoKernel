@@ -20,8 +20,8 @@ def _partition(run, output):
     for i, node in enumerate(run.nodes):
         tasks = [run.tasks[j] for j in node.tasks]
         if all(isinstance(t, Move) and t.tensor in run.case.params for t in tasks):
-            if node.deps or node.kind != "ce":
-                raise ValueError("stack input must be an independent peer transfer")
+            if node.deps or node.kind not in ("ce", "nccl"):
+                raise ValueError("stack input must be an independent transfer")
             sources.add(i)
         elif any(output in (run.case.class_of[o] for o in run.g.op_by_name(t.op).outputs)
                  if isinstance(t, Compute) else t.tensor == output for t in tasks):

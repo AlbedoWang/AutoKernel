@@ -134,8 +134,8 @@ class Stack(Executor):
         for k, n in enumerate(nodes):
             tasks = [self.plan.tasks[j] for j in n["tasks"]]
             if all(isinstance(t, Move) and t.tensor in self.case.params for t in tasks):
-                if n["kind"] != "ce" or self.deps[k]:
-                    raise ValueError(("parameter route needs a joint collective launch", k))
+                if n["kind"] not in ("ce", "nccl") or self.deps[k]:
+                    raise ValueError(("parameter transfer is not independent", k))
                 self.fetches.add(k)
         need = {self.node_of[i] for i, pieces in self.rp.writes.items()
                 if any(p.tensor == "X1" for p in pieces)}
@@ -235,7 +235,10 @@ class Stack(Executor):
                         continue
                     need = reads[id(src)]
                     if not need:
-                        raise ValueError(("unused fetch", t, side))
+                        if any(self.s1["nodes"][self.node_of[j]]["kind"] != "nccl" for j in incoming[id(src)]):
+                            raise ValueError(("unused fetch", t, side))
+                        targets.append(src)
+                        continue
                     atoms = tuple(merge_ivs(iv for box in need for iv in ivs(self.g, box, x)) for x in src.axes)
                     dst = replace(src, atoms=atoms)
                     if id(src) in self.matrix_orders:
@@ -245,6 +248,8 @@ class Stack(Executor):
                     for j in incoming[id(src)]:
                         part = intersect(self.g, region, self.rp.reads[j][0][1])
                         if part is None:
+                            if self.s1["nodes"][self.node_of[j]]["kind"] == "nccl":
+                                continue
                             raise ValueError(("fetch without a reader", j))
                         self.parts[side][j] = part
                     for d, b in self.plan.inputs[t]:
@@ -277,6 +282,11 @@ class Stack(Executor):
     def ce(self, i):
         super().ce(i, self.parts[self.side].get(i))
 
+    def _received(self, i):
+        if self.node_of[i] in self.fetches:
+            return self.parts[self.side].get(i)
+        return super()._received(i)
+
     signal_on_source = True
 
     def build_stack(self, values, symm, arenas):
@@ -298,7 +308,7 @@ class Stack(Executor):
                 continue
             work = {k for k, stage in self.phase.items() if stage == side}
             starts, _ = _fill_gaps(nodes, self.deps, work, self.fetch_phase[following])
-            order = self.orders[side] + [("copy", k) for k in self.loads[following]]
+            order = self.orders[side] + [(self.engine[k], k) for k in self.loads[following]]
             self.lookahead[side, following] = sorted(order, key=lambda item: (starts[item[1]], self.s1["nodes"][item[1]]["order"]))
         self.available = {k: torch.cuda.Event() for k in self.loads[0]}
         active = {k for k, side in self.phase.items() if not side}
@@ -306,12 +316,12 @@ class Stack(Executor):
         future, current = _fill_gaps(nodes, self.deps, active, self.fetch_phase[follow], self.acquire)
         current = _first_use(nodes, active, self.acquire, current)
         scheduled = [(future[k], e, k) for e, k in self.orders[0]]
-        scheduled.extend((when[k], "copy", k) for when, side in ((current, 0), (future, follow)) for k in self.loads[side])
+        scheduled.extend((when[k], self.engine[k], k) for when, side in ((current, 0), (future, follow)) for k in self.loads[side])
         scheduled.sort(key=lambda v: (v[0], nodes[v[2]]["order"]))
         # For equal-size transfers with the same endpoints, give the current wave the first slots.
         positions = defaultdict(list)
         for offset, (at, _, k) in enumerate(scheduled):
-            if k in current:
+            if k in current and nodes[k]["kind"] == "ce":
                 size = sum(nbytes(self.g, self.plan.tasks[j].tensor, self.parts[0][j]) for j in nodes[k]["tasks"])
                 endpoints = tuple(map(tuple, nodes[k]["res"]))
                 positions[endpoints, size].append((offset, k, at != current[k]))
@@ -323,7 +333,7 @@ class Stack(Executor):
         # Stable local copy order by first real reader. One event per input after its last local piece.
         wanted = {src.tensor for src, _, _ in self.own[0]}
         for e,k in self.initial:
-            if e == "copy":
+            if k in self.fetches:
                 continue
             names = {p.tensor for j in nodes[k]["tasks"] for p,_ in self.rp.reads[j]} & wanted
             for name in sorted(names):
@@ -421,7 +431,7 @@ class Stack(Executor):
                 continue
             if self.deps[k] or self.consumers.get(k):
                 raise ValueError("a lookahead copy has a local dependence")
-            if self.frontier is not None:
+            if engine == "copy" and self.frontier is not None:
                 self.signal_stream.wait_event(self.frontier)
                 self.frontier = None
             super()._submit([(engine, k)], future, nvtx)
@@ -475,7 +485,7 @@ class Stack(Executor):
         self.moving = False
         issued = set()
         comp = torch.cuda.current_stream()
-        streams = {"compute": comp, "copy": self.copy_stream}
+        streams = self._streams(comp)
         fetch = self.fetch_stream
         fetch.wait_stream(comp)
         for idx, (i, side) in enumerate(self.steps):
@@ -492,6 +502,8 @@ class Stack(Executor):
                     self._prefetch(idx + 1)
             self._activate(idx)
             self.flags, self.peer_flags = self.channels[idx]
+            if self.nccl_stream is not None:
+                self.nccl_stream.wait_stream(comp)
             self.copy_stream.wait_stream(comp)
             self.signal_stream.wait_stream(comp)
             self.layer, self.idx = i, idx
@@ -508,10 +520,11 @@ class Stack(Executor):
                 # Once the boundary value is complete, publish it while independent work finishes.
                 cut = max(j + 1 for j, (_, k) in enumerate(order) if k in self.producers[side])
                 self._submit(order[:cut], streams, bool(mark))
+                pending_queues = set(streams) - {"compute"}
                 for queue, k in reversed(order[:cut]):
-                    if queue == "copy" and k in self.producers[side]:
+                    if queue in pending_queues and k in self.producers[side]:
                         comp.wait_event(self.events[k])
-                        break
+                        pending_queues.remove(queue)
                 if link:
                     self._link(idx, side)
                 self._publish(side, idx + 1)
@@ -528,6 +541,8 @@ class Stack(Executor):
                 self._submit(copies, streams, bool(mark))
                 issued = {k for _, k in copies}
                 self.moving = False
+            if self.nccl_stream is not None:
+                comp.wait_stream(self.nccl_stream)
             comp.wait_stream(self.copy_stream)
             comp.wait_stream(self.signal_stream)
             if link and within and not advance:

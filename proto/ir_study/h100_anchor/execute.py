@@ -2,7 +2,7 @@
 GPUs, checks its output against the single-GPU reference of the traced layer, and times CUDA-graph replays.
 
 What runs (per device, mirroring S1's timeline, common/cost.py):
-  queues   S1's nodes, from the plan JSON: a device's compute / merge / NCCL nodes on its compute stream and the CE nodes
+  queues   S1's nodes, from the plan JSON: compute, collective (or legacy serialized), and copy queues for the CE nodes
            into it (one per move group and receiver) on its copy stream, each queue in S1's (step, plan position) order;
            every plan task is in exactly one node and runs once
   deps     the creators of the pieces a task reads, from a replay of the plan's step semantics (common/plan.py) done here;
@@ -26,7 +26,7 @@ What runs (per device, mirroring S1's timeline, common/cost.py):
   moves    S1's realization per group: "ce" = receiver-issued copies from the peer's symmetric buffer on its copy stream:
            a box contiguous on both sides one copy_ (cudaMemcpyAsync, as runtime/serial_exec's CE fetch), a strided box one
            cuMemcpy2DAsync per regular 2-D block (still the copy engine; copy_ of a strided view would run an SM kernel);
-           "nccl:<kind>" = one NCCL collective on the compute stream over the group's members -- the world's default
+           "nccl:<kind>" = one NCCL collective on its assigned stream over the group's members -- the world's default
            process group, or a subgroup made once per member set (Executor.build, _process_group) -- all-to-all /
            all-gather / reduce-scatter (packed send buffer by member rank, received blocks unpacked) and all-reduce
   merges   LSE partials folded into S1's accumulator piece by runtime/merge.lse_merge, sum partials added; a complete
@@ -457,6 +457,7 @@ class Executor:
         self.fused, internal = self.fused_groups()
         self.fused_fn = {}                  # node -> its compiled callable (fused_group.build_fused_callable)
         self.L = Layout(case, plan, self.rp, self.dtypes, internal)
+        self.static = self.L
         self.stats = Counter()
         self.constant_inputs = {}
         self.ce_log = []                    # per CE op of the counted iteration: (node, task, src, row bytes, rows)
@@ -635,21 +636,32 @@ class Executor:
     def build(self, symm):
         self.pgs = {key: _process_group(key, self.world) for key in self.groups}
         nodes, r = self.s1["nodes"], self.rank
-        self.where = {k: tuple(nd["res"][0])[::-1] for k, nd in enumerate(nodes) if nd["kind"] != "nccl"}
         q = {e: sorted((k for k, nd in enumerate(nodes) if [e, r] in nd["res"]), key=lambda k: nodes[k]["order"])
-             for e in ("compute", "copy")}
-        self.consumers = defaultdict(set)   # creator node -> other devices with a node waiting for it
-        for k, nd in enumerate(nodes):
-            if nd["kind"] == "nccl":
-                continue
-            for p in self.deps[k]:
-                if nodes[p]["kind"] != "nccl" and self.where[p][0] != self.where[k][0]:
-                    self.consumers[p].add(self.where[k][0])
+             for e in ("compute", "copy", "nccl")}
+        self.consumers = defaultdict(set)
+        self.remote = defaultdict(set)
+        # A peer copy pulls from the writer's rank, even when both ranks participated in the collective.
+        # A collective waits locally for the operands of all its members through their PG launches.
         per_dev, self.flag_of = Counter(), {}
-        for p in sorted(self.consumers):
-            for dev in sorted(self.consumers[p]):
-                self.flag_of[(dev, p)] = per_dev[dev]
-                per_dev[dev] += 1
+        for k, nd in enumerate(nodes):
+            ranks = {d for e, d in nd["res"] if e != "copy_src"}
+            for p in sorted(self.deps[k]):
+                writers = {d for e, d in nodes[p]["res"] if e != "copy_src"}
+                if nd["kind"] == "ce" and nodes[p]["kind"] == "nccl":
+                    src = self.plan.tasks[nd["tasks"][0]].src
+                    if src in writers:
+                        writers = {src}
+                if writers & ranks:
+                    continue
+                src, dst = min(writers), min(ranks)
+                key = dst, p, src
+                if key not in self.flag_of:
+                    self.flag_of[key] = per_dev[dst]
+                    per_dev[dst] += 1
+                if r == src:
+                    self.consumers[p].add(dst)
+                if r == dst:
+                    self.remote[k].add(self.flag_of[key])
         self.nflags = max(per_dev.values(), default=0) + 1
         self.flags, self.peer_flags = symm.flags(self.nflags)
         self.events = {k: torch.cuda.Event() for e in q for k in q[e]}
@@ -663,18 +675,24 @@ class Executor:
                     if all(p in issued for p in self.deps[k] if self.local(p) and self.engine[p] != e):
                         ready.append((nodes[k]["start"], nodes[k]["order"], e, k))
             if not ready:
-                raise ValueError("the two queues of this device wait for each other")
+                raise ValueError("the queues of this device wait for each other")
             _, _, e, k = min(ready)
             order.append((e, k))
             issued.add(k)
             pos[e] += 1
         self.order = order
         self.copy_stream = torch.cuda.Stream()
+        self.nccl_stream = torch.cuda.Stream() if q["nccl"] else None
         self.signal_stream = torch.cuda.Stream()
 
     def local(self, p):
-        nd = self.s1["nodes"][p]
-        return ["compute", self.rank] in nd["res"] if nd["kind"] == "nccl" else self.where[p][0] == self.rank
+        return p in self.engine
+
+    def _streams(self, comp):
+        streams = {"compute": comp, "copy": self.copy_stream}
+        if self.nccl_stream is not None:
+            streams["nccl"] = self.nccl_stream
+        return streams
 
     # ---- one iteration
     def iteration(self, nvtx=False):
@@ -682,11 +700,15 @@ class Executor:
         batched mem-op on its stream; its flag writes to the consumers' devices one batched mem-op on the signal stream
         after the node's event (not on the stream that runs the next node)"""
         comp = torch.cuda.current_stream()
-        streams = {"compute": comp, "copy": self.copy_stream}
-        streams["copy"].wait_stream(comp)
+        streams = self._streams(comp)
+        for stream in streams.values():
+            if stream is not comp:
+                stream.wait_stream(comp)
         self.signal_stream.wait_stream(comp)
         self._submit(self.order, streams, nvtx)
-        comp.wait_stream(streams["copy"])
+        for stream in streams.values():
+            if stream is not comp:
+                comp.wait_stream(stream)
         comp.wait_stream(self.signal_stream)
         self.flags.zero_()
         self.symm.barrier()
@@ -698,14 +720,11 @@ class Executor:
         for e, k in order:
             st = streams[e]
             with torch.cuda.stream(st):
-                waits = []
                 for p in sorted(self.deps[k]):
-                    if self.local(p):
-                        if self.engine[p] != e:
-                            st.wait_event(self.events[p])
-                            self.stats["event_waits"] += 1
-                    elif nodes[k]["kind"] != "nccl" and nodes[p]["kind"] != "nccl":
-                        waits.append((WAIT_VALUE_32, self.flags.data_ptr() + 4 * self.flag_of[(self.rank, p)], 1))
+                    if self.local(p) and self.engine[p] != e:
+                        st.wait_event(self.events[p])
+                        self.stats["event_waits"] += 1
+                waits = [(WAIT_VALUE_32, self.flags.data_ptr() + 4 * slot, 1) for slot in sorted(self.remote[k])]
                 if waits:
                     mem_ops(waits)
                     self.stats["flag_wait_calls"] += 1
@@ -721,16 +740,21 @@ class Executor:
                 with torch.cuda.stream(target):
                     if target is not st:
                         target.wait_event(self.events[k])
-                    mem_ops([(WRITE_VALUE_32, self.peer_flags[dev].data_ptr() + 4 * self.flag_of[(dev, k)], 1)
+                    mem_ops([(WRITE_VALUE_32, self.peer_flags[dev].data_ptr() + 4 * self.flag_of[(dev, k, self.rank)], 1)
                              for dev in sorted(self.consumers[k])])
                     self.stats["flag_write_calls"] += 1
                     self.stats["flag_write_ops"] += len(self.consumers[k])
 
     def empty(self):
         comp = torch.cuda.current_stream()
-        self.copy_stream.wait_stream(comp)
+        streams = self._streams(comp)
+        for stream in streams.values():
+            if stream is not comp:
+                stream.wait_stream(comp)
         self.signal_stream.wait_stream(comp)
-        comp.wait_stream(self.copy_stream)
+        for stream in streams.values():
+            if stream is not comp:
+                comp.wait_stream(stream)
         comp.wait_stream(self.signal_stream)
         self.flags.zero_()
         self.symm.barrier()
@@ -753,8 +777,8 @@ class Executor:
             grp = next(gr for gr in self.s1["groups"] if gr["moves"][0] in nd["tasks"])
             members = sorted(grp["members"])
             pg = self.pgs[tuple(members)]
-            if grp["chosen"] == "nccl:all-to-all":
-                self.all_to_all(members, pg, [self.plan.tasks[i] for i in nd["tasks"]])
+            if grp["chosen"] in ("nccl:all-to-all", "nccl:rotation"):
+                self.all_to_all(members, pg, nd["tasks"])
             elif grp["chosen"] == "nccl:all-gather":
                 self.all_gather(members, pg, nd["tasks"])
             elif grp["chosen"] == "nccl:reduce-scatter":
@@ -1039,6 +1063,9 @@ class Executor:
     def dense_shape(self, t, box):
         return [sum(hi - lo for lo, hi in ivs(self.g, box, x)) for x in leaves(self.g, t)]
 
+    def _received(self, i):
+        return make_box(self.g, dict(self.plan.tasks[i].box.ranges))
+
     def all_gather(self, members, pg, idx):
         """S1's nccl:all-gather: every source's piece (the union of the boxes it sends: one box, the same bytes for every
         source) to every member by one all_gather_into_tensor over the members' group (a member sending nothing
@@ -1053,13 +1080,15 @@ class Executor:
         blk, = {math.prod(self.dense_shape(t, b)) for b in piece.values()}
         sbuf = torch.zeros(blk, dtype=self.dtypes[t], device="cuda")
         if r in piece:
-            sbuf.copy_(self.read(self.L.tile(r, t, piece[r]), r, piece[r]).reshape(-1))
+            sbuf.copy_(self.read(self.static.tile(r, t, piece[r]), r, piece[r]).reshape(-1))
         rbuf = torch.empty(len(members) * blk, dtype=self.dtypes[t], device="cuda")
         dist.all_gather_into_tensor(rbuf, sbuf, group=pg)
-        for mv in tasks:
+        for i, mv in zip(idx, tasks, strict=True):
             if mv.dst != r:
                 continue
-            box = make_box(g, dict(mv.box.ranges))
+            box = self._received(i)
+            if box is None:
+                continue
             got = rbuf.narrow(0, members.index(mv.src) * blk, blk)
             val = self.restrict(t, got.view(self.dense_shape(t, piece[mv.src])),
                                 piece[mv.src], box)
@@ -1114,31 +1143,29 @@ class Executor:
             if mv.dst == r:
                 self.reduced_away.add(id(self.rp.writes[i][0]))
 
-    def all_to_all(self, members, pg, tasks):
-        """S1's nccl:all-to-all: every member sends every other member its box (equal bytes); one all_to_all_single over
-        the members' group, the send buffer packed in member order, the received blocks unpacked into this device's
-        tiles"""
-        r, g = self.rank, self.g
-        send = {mv.dst: mv for mv in tasks if mv.src == r}
-        recv = {mv.src: mv for mv in tasks if mv.dst == r}
-        t = tasks[0].tensor
-        sizes = {math.prod(sum(hi - lo for lo, hi in ivs(g, mv.box, x)) for x in leaves(g, t)) for mv in tasks}
-        blk, = sizes
-        sbuf = torch.zeros(len(members) * blk, dtype=self.dtypes[t], device="cuda")
-        rbuf = torch.empty_like(sbuf)
-        for d, mv in send.items():
-            sent = self.read(self.L.tile(r, t, mv.box), r, mv.box).reshape(-1)
-            sbuf.narrow(0, members.index(d) * blk, blk).copy_(sent)
-        dist.all_to_all_single(rbuf, sbuf, group=pg)
-        for s, mv in recv.items():
-            tl = self.L.tile(r, t, mv.box)
-            got = rbuf.narrow(0, members.index(s) * blk, blk)
-            val = got.view([sum(n for _, _, n in m) for m in self.maps(tl, mv.box)])
-            v = self.view(tl, r, mv.box)
-            if v is not None:
-                v.copy_(val)
-            else:
-                self.write(tl, mv.box, val)
+    def all_to_all(self, members, pg, idx):
+        """Equal-block exchange, or a rotation with one nonempty split per sender and receiver."""
+        r = self.rank
+        send = {self.plan.tasks[i].dst: self.plan.tasks[i] for i in idx if self.plan.tasks[i].src == r}
+        recv = {self.plan.tasks[i].src: i for i in idx if self.plan.tasks[i].dst == r}
+        t = self.plan.tasks[idx[0]].tensor
+        inputs = [math.prod(self.dense_shape(t, send[d].box)) if d in send else 0 for d in members]
+        outputs = [math.prod(self.dense_shape(t, self.plan.tasks[recv[d]].box)) if d in recv else 0 for d in members]
+        chunks = [self.read(self.static.tile(r, t, send[d].box), r, send[d].box).reshape(-1)
+                  for d in members if d in send]
+        sbuf = torch.cat(chunks) if len(chunks) > 1 else chunks[0].contiguous()
+        rbuf = torch.empty(sum(outputs), dtype=self.dtypes[t], device="cuda")
+        dist.all_to_all_single(rbuf, sbuf, outputs, inputs, group=pg)
+        for src, block in zip(members, rbuf.split(outputs), strict=True):
+            if src not in recv:
+                continue
+            i = recv[src]
+            box = self._received(i)
+            if box is None:
+                continue
+            outer = self.plan.tasks[i].box
+            val = self.restrict(t, block.view(self.dense_shape(t, outer)), outer, box)
+            self.write(self.L.tile(r, t, box), box, val)
 
     # ---- data in and out
     def place_inputs(self, values):
