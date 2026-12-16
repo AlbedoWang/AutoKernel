@@ -1096,7 +1096,7 @@ class Executor:
                 sbuf = packed.view(-1)
         # In-place NCCL requires the send pointer at exactly the local slot. Do not write padding,
         # slices for other consumers, or a double-buffered weight tile filled by a different stream.
-        if self.L is self.static and len(piece) == len(members):
+        if len(piece) == len(members) and self.L.tiles[r, t] is self.static.tiles[r, t]:
             incoming = {r: [piece[r]]}
             for mv in tasks:
                 if mv.dst == r:
