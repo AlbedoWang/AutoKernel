@@ -27,7 +27,7 @@ from proto.ir_study.common.cases import leaves
 TIME = ("t0", "t1")
 LOCAL = "-"
 ROUTES = ("stream", "hoist", "relay")
-MERGES = ("consumer", "chain")
+MERGES = ("consumer", "chain", "replicated")
 
 
 @dataclass(frozen=True)

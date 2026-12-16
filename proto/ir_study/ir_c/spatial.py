@@ -2,8 +2,7 @@
 spatial macro family -- spatial digits only (no time digit, no local digit) over the macro's axes, space.spatials
 (symmetric_dims: one listing order of an axis's digits across mesh dims); a causal axis's first digit zigzag or not
 (ir.check_family rule C2, ir.py:98-102, allows zigzag on the first digit of any causal axis of any op), so every macro
-whose spatial split is on a causal axis has both forms, the causal attention or not; merge "consumer" (a partial
-output folds at its readers) -- priced:
+whose spatial split is on a causal axis has both forms, the causal attention or not; consumer folds and replicated folds for plain sums -- priced:
   dur, saving   per device, coarsen.macro_compute_price (S1's compute and fusion formula on the macro's own tasks)
   prod_keys     exit class -> the exact interface its member writes (price._prod_key: per device the written box, its
                 coverage, the replica) and the zigzag flags of the family's causal axes
@@ -13,7 +12,7 @@ Pairs (class t, producer key, need key): price.pair -- lower.py's emission of th
 input, or a weight's 1/N start placement, space.param_options) and the reading members' families (a fused group: one
 reader; the case output contract: one need key, a weight gradient's (Case.paired) one per start placement of its weight,
 the gradient ending where that placement starts the weight), every other input everywhere, priced by S1 with both
-realizations of its reducing groups (CE first, then the reducing class on NCCL: price.realizations) -- in `procs`
+realizations of legal transfers (CE and NCCL: price.realizations) -- in `procs`
 processes, each kept as `compact` (what Stage 1 reads of its gaps). Inference can price missing attention rows
 by geometry. Full-size paired training retains the measured-row requirement.
 """
@@ -93,6 +92,22 @@ def option(cg, macro, digits, mesh, blocks):
     return SpatialOption(macro.name, digits, fam.merge, dur, saving, prod, need)
 
 
+def _options(cg, macro, mesh, blocks, symmetric_dims):
+    for digits in macro_digits(cg, macro, mesh, symmetric_dims):
+        base = option(cg, macro, digits, mesh, blocks)
+        yield base
+        prod = {}
+        for t, ((op, merge, pieces), zig) in base.prod_keys.items():
+            if merge is None:
+                continue
+            o = cg.case.g.op_by_name(op)
+            out = next(x for x in o.outputs if cg.case.class_of[x] == t)
+            if all(blocks.summed(o, out, p[1]) for slot in pieces for p in slot if p and p[1]):
+                prod[t] = ((op, "replicated", pieces), zig)
+        if prod:
+            yield replace(base, merge="replicated", prod_keys={**base.prod_keys, **prod})
+
+
 _W = {}
 
 
@@ -130,8 +145,8 @@ class SpatialSpace:
         self.m, self.tab = m, tab
         self.blocks = blocks or Blocks(self.case, m, tab)
         t0 = time.time()
-        self.options = {mc.name: [option(cg, mc, d, self.mesh, self.blocks)
-                                  for d in macro_digits(cg, mc, self.mesh, symmetric_dims)] for mc in cg.macros}
+        self.options = {mc.name: list(_options(cg, mc, self.mesh, self.blocks, symmetric_dims))
+                        for mc in cg.macros}
         self.option_seconds = time.time() - t0
         self.residents = {c: w for c, w in self.g.extraction.residents.items() if w in self.case.params}
         self.placements = {w: param_options(self.g, w, self.mesh) for w in self.case.params}

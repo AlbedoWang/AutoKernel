@@ -16,6 +16,8 @@ communication tasks of every edge are derived, never written:
                                        of it some consumer fetches directly, to the first device needing that box and
                                        folded there once two pieces or a mask-complete one are held (lower.sweep);
                                        other devices needing the box fetch the values
+                             replicated  fold equal, fully demanded plain sums at every contributor in one round;
+                                       otherwise keep the consumer route
                              chain     each device folds its own contributions to a value block as they come and,
                                        after its last one, passes the folded partial to the next contributing device
                                        (order of last contribution, rank on ties), which folds it in; the last holds
@@ -32,7 +34,8 @@ from __future__ import annotations
 import math
 from collections import defaultdict
 
-from autokernel.mesh.ir import Illegal, Mesh
+from autokernel.mesh.ir import Illegal, Mesh, merge_label_of
+from proto.ir_study.common.cost import _axes
 from proto.ir_study.common.builders import Builder, coverage, covers, intersect, ivs, make_box, merge_ivs, project
 from proto.ir_study.ir_c.ir import (TIME, blocks, check_family, instantiate, relay_digit, successor, timed,
                                     values)
@@ -294,11 +297,20 @@ class _Lowering:
                     x = intersect(g, v, need) if need is not None else None
                     if x is not None:
                         sites.setdefault(x, e)  # one fold per needed box, at the first device needing it
-            for x, e in sites.items():
+            destinations = sites.items()
+            send = steps[dev] + 1
+            if (fam.merge == "replicated" and not any(d.shift for d in fam.digits)
+                    and all(slot == k for slot, _ in contributors)
+                    and all(merge_label_of(g, o, out, a) == "sum" for a in _axes(cov))):
+                ranks = [d for _, d in contributors]
+                if all(self.need(c, d) == v for d in ranks):
+                    destinations = [(v, d) for d in ranks]
+                    send = max(steps[d] for d in ranks) + 1
+            for x, e in destinations:
                 self.sites.add((c, e, x))
                 if e != dev:
-                    b.move(c, x, dev, e, steps[dev] + 1, cov=cov)
-                    self.sent[(c, dev)] = max(self.sent.get((c, dev), 0), steps[dev] + 1)
+                    b.move(c, x, dev, e, send, cov=cov)
+                    self.sent[(c, dev)] = max(self.sent.get((c, dev), 0), send)
 
     def sweep(self):
         """after a family's last slot, the folds of every consumer site, scheduled by step as check runs them: a Merge

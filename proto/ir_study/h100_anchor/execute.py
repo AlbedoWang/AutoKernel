@@ -941,12 +941,17 @@ class Executor:
             result = acc[0]
         else:
             others = [self.view(p.buf[0], dev, box) for p in parts if p is not base]
-            if out.cov is None and len(others) == 1:
+            if out.cov is None and others:
                 tl = self.L.tile(dev, out.tensor, box)
                 dst = self.view(tl, dev, box)
                 if dst is not None:
+                    # Other ranks may still be pulling the unmodified local contribution.
                     torch.add(acc[0], others[0], out=dst)
+                    for x in others[1:]:
+                        dst.add_(x)
                     return
+                if len(others) > 1:
+                    acc[0] = acc[0].clone()
             for x in others:
                 acc[0].add_(x)
             result = acc[0]
