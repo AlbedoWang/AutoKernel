@@ -695,10 +695,17 @@ class _Run:
         self.held = defaultdict(list)                       # (device, tensor) -> [_Piece]
         self.pieces = []                                    # (device, _Piece), every piece
         self.folds = defaultdict(float)                     # merge node -> seconds
+        self.fold_terms = defaultdict(list)
         self.kernels()
+        self.nkernels = len(self.nodes)
         self.groups = self.transfers()
         self.replay()
         self.durations()
+        self._timeline()
+
+    def _timeline(self):
+        case, plan = self.case, self.plan
+        self.direct = {}
         # Deliver the boundary output before the external gradient on same-step copy queues.
         for i, task in enumerate(self.tasks):
             if case.paired and isinstance(task, Move) and task.tensor == "X1":
@@ -706,10 +713,11 @@ class _Run:
                 nd.order = (task.step, -1, *nd.order[1:])
         if case.paired and case.paired.keys() <= plan.outputs.keys():
             for k, deps in _boundary_deps(case, plan, self.node_of, self.nodes, "X1", "dX1").items():
-                self.nodes[k].deps.update(deps)
+                self.direct[k] = self.nodes[k].deps
+                self.nodes[k].deps = self.nodes[k].deps | deps
         schedule(self.nodes)
         self.solo = tuple(n.dur for n in self.nodes)
-        if not serial and any(n.kind == "nccl" for n in self.nodes):
+        if not self.serial and any(n.kind == "nccl" for n in self.nodes):
             self._overlap()
 
     def _wire(self, node):
@@ -812,7 +820,7 @@ class _Run:
             if isinstance(t, Move):
                 by[(t.tensor, t.step, t.coverage is not None)].append(i)
         groups = []
-        world, m, host = self.mesh.world, self.blocks.m, self.blocks.host
+        m, host = self.blocks.m, self.blocks.host
         for (t, step, partials), idx in by.items():
             size, summed = partial(nbytes, g, t), None
             move_time = lambda mv, t=t: ce_time(m, ce_copies(g, t, mv.box), host)          # noqa: E731
@@ -826,24 +834,56 @@ class _Run:
                     size, move_time = (lambda box: 0), (lambda mv: 0.0)
             for comp in _components([(i, self.tasks[i]) for i in idx]):
                 grp = _group(g, self.mesh, m, [self.tasks[i] for i in comp], comp, size, summed, move_time)
-                forced = self.realized.get(tuple(sorted(comp)))
-                if forced is not None:
-                    if forced not in grp.options:
-                        raise ValueError(f"group {t} step {step}: realization {forced} not among {sorted(grp.options)}")
-                    grp.chosen = forced
+                self._emit(grp)
                 groups.append(grp)
-                if grp.chosen == "ce":
-                    # one node per move on its receiver's copy engine and its source's ("copy_src": the source's
-                    # NVLink egress, measured to serialize concurrent pulls), staggered by source inside the group:
-                    # receiver r pulls from r+1, r+2, ... (mod W), as the harness issues them
-                    for i in comp:
-                        mv = self.tasks[i]
-                        self.add(f"ce {t} {mv.src}->{mv.dst}", "ce", [("copy", mv.dst), ("copy_src", mv.src)],
-                                 (step, comp[0], (mv.src - mv.dst) % world, i), [i])
-                else:
-                    engine = "compute" if self.serial else "nccl"
-                    self.add(f"{grp.chosen} {t}", "nccl", [(engine, d) for d in grp.members], (step, comp[0]), comp)
         return groups
+
+    def _emit(self, grp):
+        comp, t, step, world = grp.moves, grp.tensor, grp.step, self.mesh.world
+        forced = self.realized.get(tuple(sorted(comp)))
+        if forced is not None:
+            if forced not in grp.options:
+                raise ValueError(f"group {t} step {step}: realization {forced} not among {sorted(grp.options)}")
+            grp.chosen = forced
+        if grp.chosen == "ce":
+            # one node per move on its receiver's copy engine and its source's ("copy_src": the source's
+            # NVLink egress, measured to serialize concurrent pulls), staggered by source inside the group:
+            # receiver r pulls from r+1, r+2, ... (mod W), as the harness issues them
+            for i in comp:
+                mv = self.tasks[i]
+                self.add(f"ce {t} {mv.src}->{mv.dst}", "ce", [("copy", mv.dst), ("copy_src", mv.src)],
+                         (step, comp[0], (mv.src - mv.dst) % world, i), [i])
+        else:
+            engine = "compute" if self.serial else "nccl"
+            self.add(f"{grp.chosen} {t}", "nccl", [(engine, d) for d in grp.members], (step, comp[0]), comp)
+
+    def _finish(self, choices, serial):
+        """Contract a CE replay for one trial. Only queue membership and absorbed folds change.
+        Keep the data edges separate from the queue endpoints, which depend on the realization."""
+        trial = copy.copy(self)
+        trial.realized, trial.serial = choices, serial
+        trial.nodes = [copy.copy(n) for n in self.nodes[:self.nkernels]]
+        trial.node_of = self.node_of.copy()
+        folded = set()
+        for group in self.groups:
+            opt = copy.copy(group)
+            trial._emit(opt)
+            for i in opt.moves:
+                trial.nodes[trial.node_of[i]].dur = opt.move_s[i] if opt.chosen == "ce" else opt.seconds
+            if opt.chosen in REDUCING:
+                folded.update(self.node_of[i] for i in opt.moves)
+        remap = [trial.node_of[n.tasks[0]] for n in self.nodes]
+        for i, n in enumerate(self.nodes):
+            deps = {remap[k] for k in self.direct.get(i, n.deps)}
+            target = trial.nodes[remap[i]]
+            if i < self.nkernels:
+                target.deps = deps
+            else:
+                target.deps.update(deps)
+        for i, terms in self.fold_terms.items():
+            trial.nodes[i].dur = sum(t for origin, t in terms if origin not in folded)
+        trial._timeline()
+        return max(n.finish for n in trial.nodes)
 
     # ---- the plan's step semantics: moves read the end of the previous step and deliver at the end of theirs; a
     # device's computes and merges of one step run in list order
@@ -931,8 +971,11 @@ class _Run:
         cov = None if covers(g, covs, needed(g, op, out, box)) else _canon(g, union_cov(g, covs))
         self.keep(mg.dev, _Piece(mg.tensor, box, cov, self.node_of[i], mg.step, mg.step))
         base = next((p for p in parts if not p.received), parts[0])          # the accumulator
-        self.folds[self.node_of[i]] += sum(self.blocks.fold(op, out, p.cov, box, own=not p.received)
-                                           for p in parts if p is not base and not p.reduced)
+        for p in parts:
+            if p is not base and not p.reduced:
+                elapsed = self.blocks.fold(op, out, p.cov, box, own=not p.received)
+                self.folds[self.node_of[i]] += elapsed
+                self.fold_terms[self.node_of[i]].append((p.node, elapsed))
 
     def durations(self):
         bl, hbm = self.blocks, self.blocks.m.memories["hbm"].peak
@@ -1076,24 +1119,29 @@ def _select(case, plan, blocks):
     if not units:
         return base
 
-    def improve(initial, choices, serial):
-        run, chosen = initial, {}
-        end = max(n.finish for n in run.nodes)
+    def improve(choices, serial):
+        chosen = {}
+        end = max(n.finish for n in base.nodes)
         better = True
         while better:
             better = False
             for flip in choices:
                 proposal = ({k: r for k, r in chosen.items() if k not in flip}
                             if flip.keys() <= chosen.keys() else {**chosen, **flip})
-                trial = _Run(case, plan, blocks, proposal, serial=serial)
-                finish = max(n.finish for n in trial.nodes)
+                finish = base._finish(proposal, serial)
                 if finish < end:
-                    run, chosen, end, better = trial, proposal, finish, True
-        return run
+                    chosen, end, better = proposal, finish, True
+        return end, chosen, serial
 
-    concurrent = improve(base, units.values(), False)
-    original = improve(base, reducing_units(base.groups).values(), True)
-    return min((concurrent, original), key=lambda r: max(n.finish for n in r.nodes))
+    concurrent = improve(units.values(), False)
+    original = improve(reducing_units(base.groups).values(), True)
+    end, chosen, serial = min((concurrent, original), key=lambda row: row[0])
+    if not chosen:
+        return base
+    run = _Run(case, plan, blocks, chosen, serial=serial)
+    if not math.isclose(end, max(n.finish for n in run.nodes), rel_tol=1e-12):
+        raise ValueError("collective replay disagrees with the selected queue schedule")
+    return run
 
 
 def reducing_units(groups):
