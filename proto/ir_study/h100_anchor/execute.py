@@ -6,8 +6,8 @@ What runs (per device, mirroring S1's timeline, common/cost.py):
            into it (one per move group and receiver) on its copy stream, each queue in S1's (step, plan position) order;
            every plan task is in exactly one node and runs once
   deps     the creators of the pieces a task reads, from a replay of the plan's step semantics (common/plan.py) done here;
-           checked equal to S1's node dependences before anything runs.  Same stream: stream order; the other stream of
-           the device: a CUDA event; another device: a flag word in symmetric memory (runtime/sync.write_value into the
+           checked equal to S1's node dependences before anything runs.  A device uses stream order or a CUDA event. A remote
+           dependency uses a flag word in symmetric memory (runtime/sync.write_value into the
            consumer's flags after the creator, wait_value before the consumer)
   compute  the op's library leaf (runtime/lib) on the block: einsum / elementwise / rowwise on a copy of the graph sliced to
            the block's extents (common/cost.Blocks._tiling, as S1 prices them); attention on the full graph with the

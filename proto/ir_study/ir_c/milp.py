@@ -16,9 +16,9 @@ linear rows only (big-M with a tight M per edge, no indicator); search.py re-ran
   w[t, c, i, j] the pair reader c sees (precedence): w <= y, sum_i w = c's options with need class j
   yr[t, i, j]   binary, for a pair whose moves admit a collective (Pair.nccl: priced with those groups on their
                 NCCL option, otherwise every group on CE, cost.py's CE-first rule): yr <= y selects the NCCL
-                realization; every pair term (busy, lags, the compute stream's NCCL time, CE) is (y - yr) x the CE
-                pair's + yr x the NCCL pair's, a reader's w split the same way (wr = w AND yr, linear rows).  S1
-                (cost.price) moves a class's reducing groups to NCCL together, so its realizations are among these
+                realization; every pair term (busy, lags, collective time, CE) is (y - yr) x the CE
+                pair's + yr x the NCCL pair's, a reader's w split the same way (wr = w AND yr, linear rows).  The pair
+                relaxation uses a single collective choice. S1 can refine choices by tensor and collective kind.
   S, F          per op: the start of its first task and the end of its last one, the same on every device (a
                 synchronized-op relaxation); F_o >= S_o + dur(o, d) on every device d (dur: the option's time on d less
                 the fusion savings there)
@@ -54,7 +54,7 @@ linear rows only (big-M with a tight M per edge, no indicator); search.py re-ran
                 part of the 2-core of the candidate graph, by the exact flow formulation of `forest_rows` -- D11,
                 replacing the rows sum of l inside S <= |S| - 1 enumerated over subsets: S1 saves (kernel size - 1)
                 launches)
-  T             T >= F_o; T >= every device's compute-stream sum (options + NCCL + folds - savings), copy-engine
+  T             T >= F_o; T >= every device's compute-stream sum (options + folds - savings), collective sum, copy-engine
                 sum (CE into it) and copy-source sum (CE pulled from it: S1's "copy_src" queue, cost.py).  Times in
                 microseconds (US).
   DAG rows      (2026-12-09, replacing the case-order S-monotone, CE interval and CE start rows of D4 / D8)
@@ -64,7 +64,7 @@ linear rows only (big-M with a tight M per edge, no indicator); search.py re-ran
                 outputs -- apart, per (op, the readers it must precede: its chained classes', else its outputs'));
                 per (producer op, reader ops of the need class) and device one continuous variable for the
                 copy-engine seconds of the pairs (their y / realization weights) and one for their compute-stream
-                seconds (NCCL, folds), a chain producer's own passing likewise, an option's one-sided CE (FMILP)
+                folds. Collectives have their own busy bound above. A chain producer's own passing and one-sided CE are
                 keyed by its op and the readers its chain passing must precede.  For every u < v and device d: (1)
                 F_v - S_u >= sum of D[o, d] over o in {u, v} U B(u, v) + the one-sided compute of an op of that set
                 when one of the readers it precedes is in the set (it ends before that reader starts; v's own merges,

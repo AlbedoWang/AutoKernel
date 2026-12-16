@@ -9,7 +9,7 @@ as milp.py reads a price.Space (MacroOps as its ops, producer kinds "macro" as "
                     used MacroOps are a G''s ops) and the 1/N weight starts (space.param_options, the 2-D 1/8
                     placements included), sum z = mat (1 for a model weight)
   need, y, yr, w    milp.MILP._transfers and .variants: one transfer per (class, need key), its producer key, the
-                    NCCL realization of a reducing pair (yr), the reader's view (w; y itself when one MacroOp reads
+                    NCCL realization of an eligible pair (yr), the reader's view (w; y itself when one MacroOp reads
                     the key or no G' computes two of its readers, `_view_is_y`, M2c); plus the product rows of
                     `_pair_rows` (per reader MacroOp and producer key, its w over its need keys = the producer key's
                     selection when the reader is used)
@@ -22,14 +22,14 @@ as milp.py reads a price.Space (MacroOps as its ops, producer kinds "macro" as "
                     non-blocking pairs -- a reader device not waiting for the producer's last devices -- which a
                     blocking row would overstate; the user's form when every pair blocks); a case input or weight:
                     S_c >= its lag; the contract: T >= F_p + its lag
-  engines           per device: compute(d) = the options' dur + the pairs' compute-stream seconds (NCCL, folds);
+  engines           per device: compute(d) = the options' dur + folds, nccl(d) = collective time,
                     copy(d), copy_src(d) = the pairs' CE seconds into / out of d (the copy / compute terms of the
                     pairs between MacroOps through the DAG rows' transfer-group variables, milp.MILP._dag_rows's G,
                     the same sums written once)
   DAG rows          milp.MILP._dag_rows over the MacroOps' ancestor pairs (dagc / dagi / dagp / dags; every
                     spatial option runs one task per device, so every reader is whole-first)
   T_comp_branch     the variable T: T >= F_o for every MacroOp (the dependence chain with its blocking lags) and
-                    T >= compute(d) for every device (the compute-stream branch of milp.MILP's engine rows)
+                    T >= compute(d) and T >= nccl(d) for every device
   CE_max            >= copy(d) and copy_src(d) for every device (the copy branch); max(T, CE_max) is milp.MILP's T
                     over these rows (`bound`: the fixed-program bound)
   Comm_sum          sum over the transfers of their weight (y, or y - yr / yr per realization) x (the largest copy

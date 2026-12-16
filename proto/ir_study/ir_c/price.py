@@ -16,7 +16,7 @@ slot.
 Pair (class t, producer class i, need class j): the mini plan of one producer family of class i (or the case input, or
 a weight's start placement) and one consumer family with need j (or the case output contract), emitted by lower.py's own
 rules (_Lowering.emit) with every other input on every device, priced by S1 (cost.price).  Read off it: the seconds of
-t's transfer and fold launches per (engine, device) -- S1's realization and engine (NCCL on the compute stream, CE on
+t's transfer and fold launches per (engine, device) -- S1's realization and engine (NCCL on a collective queue, CE on
 the receiver's copy engine), folds on the compute stream; a chain producer's own partial passing and folds apart
 (`own`: they do not depend on the reader) --, per device the dependences between the two families' first and last tasks
 there with their gaps in S1's schedule of the mini plan (Pair), and whether t moves or folds at all.
