@@ -64,7 +64,7 @@ def _physical(run, phases, loads):
                 size, = {cost.nbytes(g, run.tasks[j].tensor, run.tasks[j].box) for j in node.tasks}
                 n = len(node.res)
                 node.dur = (cost.mover_time(blocks.m, cost.NCCL_OF["reduce_scatter"], n * size, n)
-                            + stream(n * size) + n * stream(2 * size))
+                            + stream(size) + (n - 1) * stream(2 * size))
             if node.kind != "compute":
                 continue
             if k in executor.fused:

@@ -1078,9 +1078,41 @@ class Executor:
             sent[mv.src].append(mv.box)
         piece = {s: union_box(g, [make_box(g, dict(b.ranges)) for b in bs]) for s, bs in sent.items()}
         blk, = {math.prod(self.dense_shape(t, b)) for b in piece.values()}
-        sbuf = torch.zeros(blk, dtype=self.dtypes[t], device="cuda")
-        if r in piece:
-            sbuf.copy_(self.read(self.static.tile(r, t, piece[r]), r, piece[r]).reshape(-1))
+        if r not in piece:
+            sbuf = torch.zeros(blk, dtype=self.dtypes[t], device="cuda")
+        else:
+            boxes = self.static.meeting(r, t, piece[r])
+            if len(boxes) == 1:
+                sbuf = self.read(boxes[0][0], r, piece[r]).contiguous().view(-1)
+            else:
+                packed = torch.empty(self.dense_shape(t, piece[r]), dtype=self.dtypes[t], device="cuda")
+                for tile, part in boxes:
+                    maps = [axis_map(at, ivs(g, piece[r], x), ivs(g, part, x))
+                            for x, at in zip(tile.axes, tile.atoms, strict=True)]
+                    for combo in itertools.product(*maps):
+                        src, dst = self.tensor(tile, r), packed
+                        for axis, (a, b, n) in enumerate(combo):
+                            src, dst = src.narrow(axis, a, n), dst.narrow(axis, b, n)
+                        dst.copy_(src)
+                sbuf = packed.view(-1)
+        # In-place NCCL requires the send pointer at exactly the local slot. Do not write padding,
+        # slices for other consumers, or a double-buffered weight tile filled by a different stream.
+        if self.L is self.static and len(piece) == len(members):
+            incoming = {r: [piece[r]]}
+            for mv in tasks:
+                if mv.dst == r:
+                    incoming.setdefault(mv.src, []).append(mv.box)
+            if all(covers(g, incoming.get(d, []), piece[d]) for d in members):
+                tiles = [tl for tl in self.L.tiles[r, t] if all(tl.holds(g, b) for b in piece.values())]
+                if len(tiles) == 1:
+                    views = [self.view(tiles[0], r, piece[d]) for d in members]
+                    if all(v is not None and v.is_contiguous() for v in views):
+                        offset = views[0].storage_offset()
+                        if (all(v.storage_offset() == offset + j * blk for j, v in enumerate(views))
+                                and views[members.index(r)].data_ptr() == sbuf.data_ptr()):
+                            out = views[0].as_strided((len(members) * blk,), (1,))
+                            dist.all_gather_into_tensor(out, sbuf, group=pg)
+                            return
         rbuf = torch.empty(len(members) * blk, dtype=self.dtypes[t], device="cuda")
         dist.all_gather_into_tensor(rbuf, sbuf, group=pg)
         for i, mv in zip(idx, tasks, strict=True):
@@ -1108,16 +1140,16 @@ class Executor:
         tasks = [(i, self.plan.tasks[i]) for i in idx]
         t = tasks[0][1].tensor
         blk, = {math.prod(self.dense_shape(t, mv.box)) for _, mv in tasks}
-        sbuf = torch.zeros(len(members) * blk, dtype=self.dtypes[t], device="cuda")
+        sbuf = torch.empty(len(members) * blk, dtype=self.dtypes[t], device="cuda")
+        sbuf.narrow(0, members.index(r) * blk, blk).zero_()
         for i, mv in tasks:
             if mv.src == r:
                 (src_p, box), = self.rp.reads[i][:1]
                 sbuf.narrow(0, members.index(mv.dst) * blk, blk).copy_(self.view(src_p.buf[0], r, box).reshape(-1))
-        out = torch.empty(blk, dtype=self.dtypes[t], device="cuda")
-        dist.reduce_scatter_tensor(out, sbuf, group=pg)
         mine = sorted(i for i, mv in tasks if mv.dst == r)
         first, = self.rp.writes[mine[0]]
-        self.view(first.buf[0], r, first.box).copy_(out.view(self.dense_shape(t, first.box)))
+        out = self.view(first.buf[0], r, first.box).view(blk)
+        dist.reduce_scatter_tensor(out, sbuf, group=pg)
         for i in mine[1:]:
             self.reduced_away.add(id(self.rp.writes[i][0]))
 
