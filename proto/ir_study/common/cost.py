@@ -91,16 +91,17 @@ from functools import partial
 from autokernel.mesh.ir import BLOCK, Mesh, Tiling, bytes_local, layout_of, local_size, merge_label_of
 from autokernel.mesh.partial import partial_contract
 from autokernel.price.hw import _loglog
-from autokernel.price.leaf import (_attention_output_copy, attn_waves, leaf_key, measured, measured_time,
-                                   noncausal_attention_eff, op_time)
+from autokernel.price.leaf import (_attention_bwd_passes, _attention_output_copies, _attention_output_copy,
+                                   attn_waves, leaf_key, measured, measured_time, noncausal_attention_eff, op_bytes,
+                                   op_time)
 from autokernel.price.leaf_tables import stream_time
 from autokernel.price.serial import visible_pairs
 from autokernel.price.steps import piece_time
 from autokernel.price.transfer import NCCL_OF, mover_time
 from autokernel.runtime.dispatch import _attention_interval_pieces, attention_roles, capable_impls, dispatch, library_op
 from autokernel.tools.check_ops import sliced_graph
-from proto.ir_study.common.builders import (cov_boxes, coverage, covers, intersect, ivs, make_box, needed, project,
-                                            union_box, union_cov)
+from proto.ir_study.common.builders import (_causal_square, cov_boxes, coverage, covers, intersect, ivs, make_box,
+                                            needed, project, union_box, union_cov)
 from proto.ir_study.common.cases import leaves
 from proto.ir_study.common.plan import Compute, Merge, Move
 from proto.ir_study.common.signature import CONTRACTING
@@ -139,12 +140,40 @@ class Blocks:
         g = self.g
         op = g.op_by_name(op_name)
         ext = {a: sum(hi - lo for lo, hi in ivs(g, region, a)) for a in op.iter_axes}
+        if self.training and op.kind == "attention_bwd" and op.spec.get("causal"):
+            q, k = op.spec["query_axis"], op.spec["key_axis"]
+            if any(ext[a] != g.axes[a].size for a in (q, k)):
+                diagonal = _causal_square(g, op, region)
+                key = (op_name, tuple(sorted(ext.items())), diagonal)
+                if key not in self._memo:
+                    self._memo[key] = self._backward_square(op, ext, diagonal)
+                return self._memo[key]
         causal = op.kind == "attention" and op.spec.get("causal")
         key = (op_name, tuple(sorted(ext.items())),
                tuple(ivs(g, region, op.spec[a]) for a in ("query_axis", "key_axis")) if causal else ())
         if key not in self._memo:
             self._memo[key] = self._causal(op, ext, region, *key[2]) if causal else self._leaf(op, ext)
         return self._memo[key]
+
+    def _backward_square(self, op, ext, diagonal):
+        """Scale the same FA3 leaf's pair work, keeping launches and linear passes separate."""
+        q, k = op.spec["query_axis"], op.spec["key_axis"]
+        n, size = self.g.axes[q].size, ext[q]
+        full = {**ext, q: n, k: n}
+        _, reference = self.leaf_impl(op, full)
+
+        def overhead(g, tiling):
+            return (self.launch + _attention_bwd_passes(g, op, tiling, self.m)
+                    + _attention_output_copies(g, op, tiling, self.m))
+
+        gm, tile = self._tiling(op, ext)
+        if "fa3" not in capable_impls(gm, op, tile):
+            raise ValueError(("unsupported FA3 backward", op.name, ext))
+        pair_time = (reference - overhead(*self._tiling(op, full))) / (n * (n + 1) // 2)
+        if pair_time <= 0:
+            raise ValueError(("invalid FA3 backward reference", op.name, full))
+        pairs = size * (size + 1) // 2 if diagonal else size * size
+        return overhead(gm, tile) + max(pair_time * pairs, op_bytes(gm, op, tile) / self.m.memories["hbm"].peak)
 
     def attention_impl(self, op_name, region):
         """the implementation S1 prices the causal attention block of op over region with (None: the dispatch
@@ -244,10 +273,10 @@ class Blocks:
         impl, calls = self._regional_calls(gm, op, lop, tiling, flash, pieces, heads)
         self._attn_impls[(op.name, tuple(sorted(ext.items())), rows, cols)] = impl
         copies = 0.0
-        if complete:
+        if complete or any(o in self.live for o in op.stats):
             go, to = self._tiling(op, ext, (ka,))
             copies = sum(_attention_output_copy(go, layout_of(go, o, to, "out"), m) for o in op.outputs
-                         if o in self.live)
+                         if o in self.live and (complete or o in op.stats))
         if complete and rows == ((0, g.axes[qa].size),) and cols == ((0, g.axes[ka].size),):
             return sum(calls) + copies
         return _regional_time(gm, lop, tiling, m, flash, pieces, sum(hi - lo for lo, hi in rows), calls) + copies
@@ -310,7 +339,8 @@ class Blocks:
 
         def inner(o):
             return any(g.axes[a].has("inner") for a in g.tensors[o].axes)
-        return not inner(out) and derived(out) and any(o != out and inner(o) and derived(o) for o in op.outputs)
+        return (out not in self.live and not inner(out) and derived(out)
+                and any(o != out and inner(o) and derived(o) for o in op.outputs))
 
     def fold(self, op, out, cov, box, own):
         """seconds of folding one partial piece of op's output over box into an accumulator: a received piece by
@@ -319,6 +349,8 @@ class Blocks:
         g, m = self.g, self.m
         if self.carried(op, out, cov):
             return 0.0
+        if out in op.stats:
+            return stream_time(m, 3 * self.state(op, out, cov, box)) + self.launch
         if self.summed(op, out, cov):
             b = nbytes(g, out, box)
             return stream_time(m, b + 8 * b // g.tensors[out].esize) + self.launch
