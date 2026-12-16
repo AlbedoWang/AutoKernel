@@ -101,7 +101,7 @@ def _physical(run, phases, loads):
 def _region(run, nodes, sizes, phases, loads, side, following, cold):
     """Compute queue-service constraints and the HBM traffic of overlapping peer transfers in microseconds."""
     work, traffic, link = Counter(), Counter(), Counter()
-    gather = Counter()
+    payload_time = Counter()
     m = run.blocks.m
     active = phases[side] | (loads[following] if following is not None else set())
     for k, stage in ([(i, following) for i in sorted(active)] + ([(i, side) for i in sorted(loads[side])] if cold else [])):
@@ -121,19 +121,19 @@ def _region(run, nodes, sizes, phases, loads, side, following, cold):
                 traffic[resource] += 2 * payload * 1e6 / m.memories["hbm"].peak
                 wire = payload * 1e6 / m.movers["peer_ce"].curve.peak
                 link[resource] += wire
-                if node.name.startswith("nccl:all-gather "):
-                    gather[resource[1]] += min(wire, node.dur * 1e6)
+                payload_time[resource[1]] += min(wire, node.dur * 1e6)
     lines = {(1., 0.)}
-    if gather:
-        # In one unit of simultaneous service, a victim finishes 1/gc compute and 1/ga gather.
+    if payload_time:
+        # Use the machine's NCCL proxy (leaf.contention) for the link-active part, excluding launches and packing.
+        # In one unit of simultaneous service, a victim finishes 1/gc compute and 1/ga collective work.
         # Thus C + beta A fits in the span if beta <= ga (1 - 1/gc) for every victim.
         # The dual bound A + sum(alpha_i C_i) uses the reverse directional slowdown.
-        beta = {d: 1. for d in gather}
-        reverse = gather.copy()
+        beta = {d: 1. for d in payload_time}
+        reverse = payload_time.copy()
         for k in sorted(phases[side]):
             node = nodes[k]
             for eng, d in node.res:
-                if eng != "compute" or d not in gather:
+                if eng != "compute" or d not in payload_time:
                     continue
                 kind = (cost._victim(run.g, run.g.op_by_name(run.tasks[node.tasks[0]].op))
                         if node.kind == "compute" else "hbm_528")
@@ -141,8 +141,11 @@ def _region(run, nodes, sizes, phases, loads, side, following, cold):
                 ga = max(1., m.gamma("nccl_ag", kind))
                 beta[d] = min(beta[d], ga * (1 - 1 / gc))
                 reverse[d] += node.dur * 1e6 * min(1., gc * (1 - 1 / ga))
-        for d, service in gather.items():
-            lines.add((0., max(reverse[d], work["compute", d] + beta[d] * service)))
+        for d, service in payload_time.items():
+            lost = beta[d] * service
+            lines.add((0., max(reverse[d], work["compute", d] + lost)))
+            # In mixed queues use the larger of the two NCCL pressures, counting the overlap only once.
+            traffic["nccl", d] = max(traffic["nccl", d], lost)
     for d in sorted(d for engine, d in work if engine == "compute"):
         queues = [r for r in (("copy", d), ("copy_src", d), ("nccl", d)) if work[r] > 0]
         if work["nccl", d]:
