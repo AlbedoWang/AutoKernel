@@ -176,7 +176,8 @@ def multiplicity(case, op, digits):
     and the rule choices per digit tuple -- merge rules x kernels x routes.  Families = layouts x rules."""
     g = case.g
     layouts = 1
-    for a in {d.axis for d in digits}:
+    # Axes admitted only as an aligned rotation cannot take a local digit or zigzag.
+    for a in {d.axis for d in digits} - whole_axes(op):
         size, used = g.axes[a].size, math.prod(d.n for d in digits if d.axis == a)
         zig = (1, 2) if g.axes[a].has("causal") else (1,)
         layouts *= sum(size % (used * e * z) == 0 for e in (1, *LOCALS) for z in zig)
