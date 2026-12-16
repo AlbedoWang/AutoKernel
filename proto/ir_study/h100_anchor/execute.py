@@ -481,6 +481,8 @@ class Executor:
                 else:
                     p.buf = self.L.state(p, [(p.tensor, self.dtypes[p.tensor])])
         self.check_deps()
+        self.replica_moves = {i for gr in s1["groups"] if gr["chosen"] == "ce" and "nccl:all-reduce" in gr["options"]
+                              for i in gr["moves"]}
         # every member set of the plan's NCCL collectives: its group, made here on every rank in one sorted order
         self.groups = sorted({tuple(sorted(gr["members"])) for gr in s1["groups"] if gr["chosen"].startswith("nccl:")})
 
@@ -949,6 +951,10 @@ class Executor:
         box = make_box(g, dict(mg.box.ranges))
         out, = self.rp.writes[i]
         op, o_name = self.rp.producer(mg.tensor)
+        if out.cov is None and any(p.maker in self.replica_moves for p in parts):
+            # Every replica must sum the same BF16 partials in the same order. The local slot differs by rank.
+            parts.sort(key=lambda p: sorted(b.ranges for b in p.cov))
+            base = parts[0]
         acc = [self.view(tl, dev, box) for tl in base.buf]
         if o_name in op.stats:
             result = acc[0]
