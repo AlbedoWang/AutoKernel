@@ -86,7 +86,7 @@ from functools import partial
 from autokernel.mesh.ir import BLOCK, Mesh, Tiling, bytes_local, layout_of, local_size, merge_label_of
 from autokernel.mesh.partial import partial_contract
 from autokernel.price.hw import _loglog
-from autokernel.price.leaf import (_attention_bwd_passes, _attention_output_copies, _attention_output_copy,
+from autokernel.price.leaf import (_victim, _attention_bwd_passes, _attention_output_copies, _attention_output_copy,
                                    attn_waves, leaf_key, measured, measured_time, noncausal_attention_eff, op_bytes,
                                    op_time)
 from autokernel.price.leaf_tables import stream_time
@@ -642,7 +642,7 @@ class _Piece:
 class Report:
     makespan: float
     critical: int                     # the device finishing last
-    breakdown: dict                   # on the critical device: seconds of compute / merge / exposed NCCL,
+    breakdown: dict                   # on the critical device: seconds of compute / merge / serialized NCCL,
                                       # idle (compute stream) = wait_comm (moves on the chain that ended a gap) +
                                       # wait_devices (other devices' launches on it), ce (its copy engine,
                                       # overlapped), fused (savings), kernels (launches on its compute stream), launch
@@ -708,6 +708,79 @@ class _Run:
             for k, deps in _boundary_deps(case, plan, self.node_of, self.nodes, "X1", "dX1").items():
                 self.nodes[k].deps.update(deps)
         schedule(self.nodes)
+        self.solo = tuple(n.dur for n in self.nodes)
+        if not serial and any(n.kind == "nccl" for n in self.nodes):
+            self._overlap()
+
+    def _wire(self, node):
+        """One direction per member. Ring-equivalent payload, not an NCCL protocol or SM count."""
+        first = self.tasks[node.tasks[0]]
+        size = nbytes(self.g, first.tensor, first.box)
+        if node.kind == "ce" or node.name.startswith("nccl:rotation "):
+            return size
+        n = len(node.res)
+        if node.name.startswith("nccl:all-reduce "):
+            return 2 * size * (n - 1) / n
+        if node.name.startswith("nccl:all-gather "):
+            sent = [self.tasks[i].box for i in node.tasks if self.tasks[i].src == first.src]
+            size = nbytes(self.g, first.tensor, union_box(self.g, sent))
+        return size * (n - 1)
+
+    def _overlap(self):
+        """One sweep over independent intervals, then replay queue delays once. A multi-rank launch
+        waits for its slowest member. The machine's directional AG factors apply only to active payload."""
+        m = self.blocks.m
+        hbm, link = m.memories["hbm"].peak, m.movers["peer_ce"].curve.peak
+        events = defaultdict(list)
+        for k, node in enumerate(self.nodes):
+            if node.dur > 0:
+                for engine, d in node.res:
+                    events[d].extend(((node.start, 1, engine, k), (node.finish, 0, engine, k)))
+        extra, wire, traffic, classes = Counter(), {}, {}, {}
+        for queue in events.values():
+            active, delay, prev = {}, Counter(), 0.
+            for at, start, engine, k in sorted(queue):
+                dt = at - prev
+                prev = at
+                if dt > 0 and "nccl" in active and len(active) > 1:
+                    comm = active["nccl"]
+                    comp = active.get("compute")
+                    for e, i in active.items():
+                        if i in traffic:
+                            continue
+                        n = self.nodes[i]
+                        if e == "compute":
+                            size = sum(b for j in n.tasks for entries in self.io.get(j, ()) for b, _ in entries)
+                            size -= self.fused(i) if len(n.tasks) > 1 else 0
+                            classes[i] = (_victim(self.g, self.g.op_by_name(self.tasks[n.tasks[0]].op))
+                                          if n.kind == "compute" else "hbm_528")
+                        else:
+                            size = self._wire(n)
+                            wire[i] = min(1., size / (link * n.dur))
+                            if e == "nccl":
+                                size *= 2
+                        traffic[i] = min(1., size / (hbm * n.dur))
+                    load = sum(traffic[i] for i in active.values())
+                    for e, i in active.items():
+                        pressure = max(1., load)
+                        if e != "compute":
+                            peer = max((wire[j] for q, j in active.items() if q.startswith("copy")), default=0.)
+                            pressure = max(pressure, wire[comm] + (peer if e == "nccl" else wire[i]))
+                        if comp is not None and e in ("compute", "nccl") and self.nodes[comm].name.startswith("nccl:all-gather "):
+                            pair = classes[comp], "nccl_ag"
+                            gamma = m.gamma(*(pair if e == "compute" else pair[::-1]))
+                            pressure = max(pressure, 1 + (gamma - 1) * wire[comm])
+                        delay[i] += dt * (1 - 1 / pressure)
+                if start:
+                    active[engine] = k
+                else:
+                    del active[engine]
+            for i, dt in delay.items():
+                extra[i] = max(extra[i], dt)
+        if extra:
+            for i, dt in extra.items():
+                self.nodes[i].dur += dt
+            schedule(self.nodes)
 
     def producer(self, t):
         op = self.g.op_by_name(self.choice[t])
@@ -905,11 +978,7 @@ class _Run:
             starts): a move's run counts as communication, another device's launch as waiting for that device"""
             while t > floor and b is not None:
                 nd = nodes[b]
-                span = t - max(nd.start, floor)
-                if nd.kind == "nccl" and ("nccl", crit) in nd.res:
-                    parts["nccl"] += span
-                else:
-                    wait["wait_comm" if nd.kind in ("ce", "nccl") else "wait_devices"] += span
+                wait["wait_comm" if nd.kind in ("ce", "nccl") else "wait_devices"] += t - max(nd.start, floor)
                 t, b = nd.start, nd.after
         for nd in mine:
             blame(nd.start, nd.after, prev)

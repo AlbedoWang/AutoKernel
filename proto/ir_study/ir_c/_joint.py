@@ -45,7 +45,7 @@ def _physical(run, phases, loads):
     executor = Stack(run.case, run.plan, report_json(run.report()), blocks, 0, world)
     sizes, packs = executor._traffic(phases, loads)
     rp, layout = executor.rp, executor.L
-    nodes = [replace(n) for n in run.nodes]
+    nodes = [replace(n, dur=t) for n, t in zip(run.nodes, run.solo, strict=True)]
 
     def stream(size):
         return cost.stream_time(blocks.m, size) + blocks.launch
@@ -91,27 +91,34 @@ def _physical(run, phases, loads):
 
 def _region(run, nodes, sizes, phases, loads, side, following, cold):
     """Compute queue-service constraints and the HBM traffic of overlapping peer transfers in microseconds."""
-    work, traffic = Counter(), Counter()
+    work, traffic, link = Counter(), Counter(), Counter()
+    m = run.blocks.m
     active = phases[side] | (loads[following] if following is not None else set())
-    for k in sorted(active) + (sorted(loads[side]) if cold else []):
+    for k, stage in ([(i, following) for i in sorted(active)] + ([(i, side) for i in sorted(loads[side])] if cold else [])):
         node = nodes[k]
         for resource in node.res:
             work[resource] += node.dur * 1e6
         if node.kind == "ce":
             for j in node.tasks:
                 task = run.tasks[j]
-                size = sizes[following, j] if task.tensor in run.case.params else cost.nbytes(run.g, task.tensor, task.box)
+                size = sizes[stage, j] if task.tensor in run.case.params else cost.nbytes(run.g, task.tensor, task.box)
                 for resource in node.res:
-                    traffic[resource] += size * 1e6 / run.blocks.m.memories["hbm"].peak
+                    traffic[resource] += size * 1e6 / m.memories["hbm"].peak
+                    link[resource] += size * 1e6 / m.movers["peer_ce"].curve.peak
+        elif node.kind == "nccl" and not run.serial:
+            payload = run._wire(node)
+            for resource in node.res:
+                traffic[resource] += 2 * payload * 1e6 / m.memories["hbm"].peak
+                link[resource] += payload * 1e6 / m.movers["peer_ce"].curve.peak
     lines = {(1., 0.)}
     for d in sorted(d for engine, d in work if engine == "compute"):
-        queues = [r for r in (("copy", d), ("copy_src", d)) if work[r] > 0]
+        queues = [r for r in (("copy", d), ("copy_src", d), ("nccl", d)) if work[r] > 0]
+        if work["nccl", d]:
+            lines.add((0., link["nccl", d] + max(link["copy", d], link["copy_src", d])))
         # Over a span t, two queues busy for c and q overlap for at least c + q - t.
         for n in range(1, len(queues) + 1):
             for subset in combinations(queues, n):
-                share = sum(traffic[r] / work[r] for r in subset)
-                if not 0 <= share <= 1:
-                    raise ValueError(("invalid HBM load", share))
+                share = min(1., sum(traffic[r] / work[r] for r in subset))
                 lines.add((1 - share, share * work["compute", d] + sum(traffic[r] for r in subset)))
     def occupied(ids):
         busy = Counter()
