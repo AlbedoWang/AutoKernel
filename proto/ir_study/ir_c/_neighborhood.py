@@ -94,6 +94,25 @@ def _layouts(moves, program):
                         yield candidate
 
 
+def _rotations(moves, program):
+    """Jointly change ownership and time. Forward all operands eligible for the same rotation."""
+    for i, family in enumerate(program.families):
+        macro = moves.macro(moves.cg.op_to_macro[family.op])
+        if len(macro.ops) != 1 or not macro.is_contracting or family.kernel != "own":
+            continue
+        op = moves.g.op_by_name(family.op)
+        for digits in space._rotations(moves.g, op, moves.mesh):
+            routes = tuple((t, "relay") for t, choices in moves.route_options(macro, digits).items()
+                           if "relay" in choices)
+            if not routes:
+                continue
+            for merge in ir.MERGES if moves.is_partial(macro, digits) else ("consumer",):
+                trial = ir.Family(macro.name, digits, merge=merge, routes=routes)
+                if moves.legal(trial):
+                    families = program.families[:i] + (replace(trial, op=op.name),) + program.families[i+1:]
+                    yield replace(program, families=families)
+
+
 def _tiles(moves, program):
     """Apply compatible time digits to contractions sharing a boundary axis."""
     axis = moves.case.sharded

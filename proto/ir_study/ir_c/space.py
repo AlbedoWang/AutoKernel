@@ -106,10 +106,36 @@ def spatials(g, X, mesh, symmetric_dims=True):
         yield from orders(spatial, symmetric_dims)
 
 
+def _rotations(g, op, mesh):
+    """Full-mesh rotations between independent, equally partitioned operand axes."""
+    axes = [a for a in op.iter_axes if not g.axes[a].has("inner")]
+    inputs = {a: {t for t in op.inputs if a in reads(g, op, t)} for a in axes}
+    world = math.prod(n for _, n in mesh)
+    for fixed in axes:
+        if not inputs[fixed] or g.axes[fixed].size % world:
+            continue
+        spatial = tuple(Digit(fixed, n, u) for u, n in mesh)
+        for axis, n, shift in time_options(axes, spatial):
+            if not shift or n != world or g.axes[axis].size != g.axes[fixed].size:
+                continue
+            if not inputs[axis] or inputs[axis] & inputs[fixed] or not {fixed, axis}.intersection(op.contract_axes):
+                continue
+            digits = spatial + (Digit(axis, n, TIME[0], shift),)
+            try:
+                check_family(g, dict(mesh), Family(op.name, digits))
+            except Illegal:
+                continue
+            yield digits
+
+
 def skeletons(g, op, mesh, sums=False, symmetric_dims=True):
     """every legal (spatial + time digits) tuple of op on mesh (no local digit, no zigzag); `sums`: splittable's;
     symmetric_dims: the spatial digits of an axis several mesh dims cut in one order only (`orders`)"""
     X = splittable(g, op, sums)
+    if whole_axes(op):
+        for ds in _rotations(g, op, mesh):
+            if any(d.axis in whole_axes(op) for d in ds):
+                yield ds
     top = {a: cap(g, a) for a in X}
     for spatial in spatials(g, X, mesh, symmetric_dims):
         used = {a: 1 for a in X}

@@ -93,11 +93,13 @@ def project(g, op, region, t):
 
 
 def needed(g, op, out, box):
-    """the contract region output `out` needs over its `box`: every contract axis whole, except a causal key axis, needed
-    up to the box's last query only (contributions the mask removes entirely need no Compute)"""
+    """Union of visible contributions: key prefix for query outputs, query suffix for key outputs."""
     sp = op.spec
     if sp.get("causal") and sp.get("key_axis") in op.out_contract(out):
         return make_box(g, {sp["key_axis"]: ((0, ivs(g, box, sp["query_axis"])[-1][1]),)})
+    if sp.get("causal") and sp.get("query_axis") in op.out_contract(out):
+        q, k = sp["query_axis"], sp["key_axis"]
+        return make_box(g, {q: ((ivs(g, box, k)[0][0], g.axes[q].size),)})
     return Box()
 
 
@@ -105,6 +107,17 @@ def masked(g, op, region):
     """the op's causal mask removes every contribution of `region` (all its keys follow all its queries)"""
     sp = op.spec
     return bool(sp.get("causal")) and ivs(g, region, sp["key_axis"])[0][0] >= ivs(g, region, sp["query_axis"])[-1][1]
+
+
+def _causal_square(g, op, region):
+    """Mask of a live square inside the original causal triangle."""
+    rows, cols = (ivs(g, region, op.spec[a]) for a in ("query_axis", "key_axis"))
+    if len(rows) == len(cols) == 1 and rows[0][1] - rows[0][0] == cols[0][1] - cols[0][0]:
+        if rows == cols:
+            return True
+        if cols[0][1] <= rows[0][0]:
+            return False
+    raise ValueError(("unsupported backward attention region", rows, cols))
 
 
 def cov_boxes(cov):

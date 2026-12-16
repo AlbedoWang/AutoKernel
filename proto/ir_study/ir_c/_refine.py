@@ -7,7 +7,8 @@ from multiprocessing import get_context
 from autokernel.mesh.ir import Illegal
 from proto.ir_study.common import cost
 from proto.ir_study.ir_c._joint import _REGIONS, _partition, _physical, _region, _schedule, _score
-from proto.ir_study.ir_c._neighborhood import _coarser, _joins, _layouts, _lift, _storage, _subsets, _sums, _tiles
+from proto.ir_study.ir_c._neighborhood import (_coarser, _joins, _layouts, _lift, _rotations, _storage, _subsets,
+                                               _sums, _tiles)
 from proto.ir_study.ir_c._queues import _endpoints, _ready_order
 from proto.ir_study.ir_c.lns import Moves
 from proto.ir_study.ir_c.lower import lower
@@ -120,6 +121,8 @@ def _refine(space, layers, boundary, *, width=5):
             seed = replace(program, params=params)
             if seed not in seen:
                 consider([seed, *_tiles(moves, seed)])
+            if index == 0:
+                consider(_rotations(moves, seed))
             print("spatial", index, "seen", len(seen), "scores", [frontier[p][0] for p in best()], flush=True)
 
         for expand, args in ((_layouts, (moves,)), (_storage, (space.case, space.mesh)), (_replicas, (space,)),

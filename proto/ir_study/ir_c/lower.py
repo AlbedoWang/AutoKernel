@@ -279,15 +279,21 @@ class _Lowering:
             return
         order = self._contributions(fam, o, out)
         for dev, v, cov in got:
-            if len(order[(v, self.replica(fam, dev))]) == 1:
+            contributors = order[(v, self.replica(fam, dev))]
+            if len(contributors) == 1:
                 b.merge(dev, c, v, steps[dev], same_step=True)      # the only contribution: complete under the mask
                 continue
             sites = {}
-            for e in b.devices:
-                need = self.need(c, e) if self.replica(fam, e) == self.replica(fam, dev) else None
-                x = intersect(g, v, need) if need is not None else None
-                if x is not None:
-                    sites.setdefault(x, e)      # one fold per needed box, at the first device needing it
+            if any(d.shift for d in fam.digits):
+                # Reduce a rotated block once at its original owner. Readers can fetch the
+                # completed value without racing an in-place fold against outgoing partials.
+                sites[v] = contributors[0][1]
+            else:
+                for e in b.devices:
+                    need = self.need(c, e) if self.replica(fam, e) == self.replica(fam, dev) else None
+                    x = intersect(g, v, need) if need is not None else None
+                    if x is not None:
+                        sites.setdefault(x, e)  # one fold per needed box, at the first device needing it
             for x, e in sites.items():
                 self.sites.add((c, e, x))
                 if e != dev:

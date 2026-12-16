@@ -86,20 +86,30 @@ def relay_digit(g, fam, t):
 
 
 def whole_axes(op):
-    """the iteration axes op's library leaf runs whole (no digit splits them): an attention backward's query and key
-    axes -- S1 prices it as one library call over whole sequences (common/cost.Blocks, a measured leaf row), and the
-    merges have no causal completeness over a query axis (common/builders.needed)"""
+    """Axes unavailable for independent cuts. A paired square rotation is checked as a unit."""
     if op.kind == "attention_bwd":
         return {op.spec["query_axis"], op.spec["key_axis"]}
     return set()
 
 
+def _square_rotation(g, op, digits):
+    """An aligned square leaf at every slot, either diagonal, fully visible or masked."""
+    axes = whole_axes(op)
+    if not axes or {d.axis for d in digits} != axes or len({g.axes[a].size for a in axes}) != 1:
+        return False
+    spatial, tick = digits[:-1], digits[-1]
+    return (op.spec.get("causal") and spatial and all(is_spatial(d) and d.axis != tick.axis for d in spatial)
+            and not any(d.zigzag for d in digits) and tick.role == TIME[0]
+            and tick.shift == tuple(range(len(spatial))) and tick.n == math.prod(d.n for d in spatial))
+
+
 def check_family(g, dims, fam):
     """the family's local rules C1-C7 (NOTES.md 1.2); raises Illegal naming the rule"""
     op = g.op_by_name(fam.op)
+    whole = set() if _square_rotation(g, op, fam.digits) else whole_axes(op)
     per_axis = defaultdict(list)
     for i, d in enumerate(fam.digits):
-        if d.axis not in op.iter_axes or g.axes[d.axis].has("inner") or d.axis in whole_axes(op):
+        if d.axis not in op.iter_axes or g.axes[d.axis].has("inner") or d.axis in whole:
             raise Illegal(f"C1 {fam.op}: {d.axis} is not a non-inner iteration axis its leaf may split")
         if not (d.role in dims or d.role in TIME or d.role == LOCAL) or d.n < 2:
             raise Illegal(f"C1 {fam.op}: digit {d}")
