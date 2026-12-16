@@ -1201,10 +1201,14 @@ class Executor:
     # ---- data in and out
     def place_inputs(self, values):
         # AOTAutograd cannot functionalize mixed-dtype views of a mutated arena.
-        self.constant_inputs = {
-            t: values[t].reshape([self.g.axes[a].size for a in leaves(self.g, t)]).to("cuda")
-            for t in self.case.traced.meta.get("torch", {}).get("consts", {}) if t in self.plan.inputs
-        }
+        # A captured graph retains these addresses through subsequent arena resets.
+        for t in self.case.traced.meta.get("torch", {}).get("consts", {}):
+            if t not in self.plan.inputs:
+                continue
+            value = values[t].reshape([self.g.axes[a].size for a in leaves(self.g, t)])
+            if t not in self.constant_inputs:
+                self.constant_inputs[t] = torch.empty_like(value, device="cuda")
+            self.constant_inputs[t].copy_(value)
         for t in self.plan.inputs:
             self.place_input(t, values[t])
 
