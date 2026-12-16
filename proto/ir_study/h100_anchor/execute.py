@@ -1130,22 +1130,56 @@ class Executor:
             else:
                 self.write(tl, box, val)
 
+    def _scatter_input(self, tasks, members, mine):
+        """Use the existing local partial only when its own slot is private to this complete sum."""
+        from proto.ir_study.common.cost import _rank_blocks
+
+        r, g = self.rank, self.g
+        sent = {self.rp.reads[i][0][0] for i, mv in tasks if mv.src == r}
+        if len(sent) != 1:
+            return None
+        src, = sent
+        if src.maker is None or not isinstance(self.plan.tasks[src.maker], Compute):
+            return None
+        slots = {mv.dst: mv.box for _, mv in tasks}
+        pieces = [slots[d] for d in members]
+        if not _rank_blocks(g, src.tensor, pieces):
+            return None
+        users = [i for i, reads in self.rp.reads.items()
+                 if any(p is src and intersect(g, box, slots[r]) is not None for p, box in reads)]
+        if len(users) != 1 or not isinstance(self.plan.tasks[users[0]], Merge):
+            return None
+        j, = users
+        result, = self.rp.writes[j]
+        if (result.cov is not None or result.box != slots[r] or self.rp.base(j) is not src
+                or {p.maker for p, _ in self.rp.reads[j] if p is not src} != set(mine)):
+            return None
+        full = union_box(g, pieces)
+        if full is None or not covers(g, [src.box], full):
+            return None
+        data = self.view(src.buf[0], r, full)
+        return data.view(-1) if data is not None and data.is_contiguous() else None
+
     def reduce_scatter(self, members, pg, idx):
         """S1's nccl:reduce-scatter of sum partials: every member sends every other member its partial over that member's
-        box; one reduce_scatter_tensor over the members' group, this device's own slot zero: the sum of the others'
-        partials over its box lands in the first piece of the group it receives, and the merges skip the group's other
-        pieces it receives (cost.py: a piece an NCCL reduction delivered is already folded)"""
+        box. Reduce in place when the rank slots form a private contiguous input. Otherwise zero the own slot.
+        The peer sum then lands in the first receive buffer for a local fold with this rank's own partial."""
         r, g = self.rank, self.g
         tasks = [(i, self.plan.tasks[i]) for i in idx]
         t = tasks[0][1].tensor
         blk, = {math.prod(self.dense_shape(t, mv.box)) for _, mv in tasks}
+        mine = sorted(i for i, mv in tasks if mv.dst == r)
+        direct = self._scatter_input(tasks, members, mine)
+        if direct is not None:
+            dist.reduce_scatter_tensor(direct.narrow(0, members.index(r) * blk, blk), direct, group=pg)
+            self.reduced_away.update(id(self.rp.writes[i][0]) for i in mine)
+            return
         sbuf = torch.empty(len(members) * blk, dtype=self.dtypes[t], device="cuda")
         sbuf.narrow(0, members.index(r) * blk, blk).zero_()
         for i, mv in tasks:
             if mv.src == r:
                 (src_p, box), = self.rp.reads[i][:1]
                 sbuf.narrow(0, members.index(mv.dst) * blk, blk).copy_(self.view(src_p.buf[0], r, box).reshape(-1))
-        mine = sorted(i for i, mv in tasks if mv.dst == r)
         first, = self.rp.writes[mine[0]]
         out = self.view(first.buf[0], r, first.box).view(blk)
         dist.reduce_scatter_tensor(out, sbuf, group=pg)
