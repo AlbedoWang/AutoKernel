@@ -40,7 +40,7 @@ Moves
     rotation        every member sends to one member and receives from one: steps.piece_time (steps.py:43), NCCL or CE
     all-to-all      uniform exchanges of B bytes: one n B collective plus send concatenation and receiver writes
     reduce-scatter  sum partials, every member receives one box from every other member, the boxes disjoint (equal:
-    / all-reduce    all-reduce): price the collective including reduce-scatter packing and the final local addition
+    / all-reduce    all-reduce): price packing and a final add unless replay proves a private dense scatter input
     all-gather      two or more sources, the pieces of each one box, disjoint across sources, equal in size: the NCCL
                     all-gather of them covers the group (receivers may need a subset: a causal gather), message n x the
                     box, re-pack unless the boxes are consecutive rank blocks of the tensor's leading axis
@@ -903,6 +903,7 @@ class _Run:
         by = defaultdict(list)
         for i, t in enumerate(self.tasks):
             by[t.step].append(i)
+        self._partials, self._sums = {}, {}
         absorbed = {i for grp in self.groups if grp.chosen in REDUCING for i in grp.moves}
         for s in sorted(by):
             arriving = [self.move(i, i in absorbed) for i in by[s] if isinstance(self.tasks[i], Move)]
@@ -916,6 +917,33 @@ class _Run:
         for dev, p in self.pieces:
             if p.tensor in self.plan.outputs and p.cov is None:
                 p.last = end
+
+        for group in self.groups:
+            if "nccl:reduce-scatter" in group.options and self._direct_scatter(group):
+                size = nbytes(g, group.tensor, self.tasks[group.moves[0]].box) * group.n
+                group.options["nccl:reduce-scatter"] = mover_time(self.blocks.m, NCCL_OF["reduce_scatter"], size, group.n)
+        del self._partials, self._sums
+
+    def _direct_scatter(self, group):
+        """Sufficient conditions for the executor's in-place path on every rank, independent of queue contraction."""
+        slots = {self.tasks[i].dst: self.tasks[i].box for i in group.moves}
+        ordered = [slots[d] for d in group.members]
+        if not _rank_blocks(self.g, group.tensor, ordered):
+            return False
+        full = union_box(self.g, ordered)
+        for d in group.members:
+            sends = [i for i in group.moves if self.tasks[i].src == d]
+            sources = {self._partials[i][0] for i in sends}
+            if len(sources) != 1:
+                return False
+            src, = sources
+            if src.box != full or self.nodes[src.node].kind != "compute":
+                return False
+            merge, parts = self._sums.get((src, slots[d]), (None, None))
+            received = {self._partials[i][1] for i in group.moves if self.tasks[i].dst == d}
+            if parts != received or src.readers != {merge, *(self.node_of[i] for i in sends)}:
+                return False
+        return True
 
     def keep(self, dev, p):
         self.held[(dev, p.tensor)].append(p)
@@ -962,7 +990,10 @@ class _Run:
         else:
             got = [p for p in self.held[(mv.src, mv.tensor)] if p.cov == cov and covers(g, [p.box], box)][:1]
         self.read(i, got, f"{mv.tensor}{box} on {mv.src}")
-        return mv.dst, _Piece(mv.tensor, box, cov, self.node_of[i], mv.step, mv.step, True, reduced and cov is not None)
+        received = _Piece(mv.tensor, box, cov, self.node_of[i], mv.step, mv.step, True, reduced and cov is not None)
+        if cov is not None:
+            self._partials[i] = got[0], received
+        return mv.dst, received
 
     def merge(self, i):
         g, mg = self.g, self.tasks[i]
@@ -977,6 +1008,8 @@ class _Run:
         cov = None if covers(g, covs, needed(g, op, out, box)) else _canon(g, union_cov(g, covs))
         self.keep(mg.dev, _Piece(mg.tensor, box, cov, self.node_of[i], mg.step, mg.step))
         base = next((p for p in parts if not p.received), parts[0])          # the accumulator
+        if cov is None and not base.received:
+            self._sums[base, box] = self.node_of[i], set(parts) - {base}
         for p in parts:
             if p is not base and not p.reduced:
                 elapsed = self.blocks.fold(op, out, p.cov, box, own=not p.received)
