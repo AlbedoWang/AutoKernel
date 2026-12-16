@@ -667,7 +667,9 @@ def _boundary_deps(case, plan, node_of, nodes, output, grad):
                 uses.add(k)
         if isinstance(task, Move) and task.tensor in (output, grad):
             group = sends if task.tensor == output else reads
-            group.setdefault(task.dst, []).append(k)
+            node = nodes[k]
+            resources = node["res"] if isinstance(node, dict) else node.res
+            group.setdefault((task.dst, resources[0][0]), []).append(k)
     if not makers or not uses:
         raise ValueError((output, grad))
     def order(k):

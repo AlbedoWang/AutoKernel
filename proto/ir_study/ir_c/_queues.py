@@ -18,8 +18,9 @@ def _endpoints(run, output, grad):
     groups = defaultdict(set)
     for i, task in enumerate(run.tasks):
         if isinstance(task, Move) and task.tensor in (output, grad):
-            groups[task.tensor, task.dst].add(run.node_of[i])
-    for (tensor, _), group in groups.items():
+            k = run.node_of[i]
+            groups[task.tensor, task.dst, run.nodes[k].res[0][0]].add(k)
+    for (tensor, _, _), group in groups.items():
         if tensor == grad:
             first, = group.intersection(boundary)
             for k in sorted(group - {first}):
