@@ -1,0 +1,110 @@
+"""Opt-in audit of the full C8 search, after selection. See TRAINING.md.
+
+Match communication and loop structure on the lowered forward part of a
+joint program. A head split alone does not establish Ulysses. A time digit
+alone does not establish a pipelined gather or reduce-scatter.
+"""
+from collections import Counter
+from dataclasses import replace
+
+from autokernel.mesh.ir import Illegal
+from proto.ir_study.common.plan import Compute, Merge, Move
+from proto.ir_study.common.signature import signature
+from proto.ir_study.ir_c import ir, programs
+from proto.ir_study.ir_c.lower import lower
+
+
+def _patterns(w, plan, program):
+    g, roles = w.g, w.R
+    dims = frozenset(dict(w.mesh))
+    end = max(t.step for t in plan.tasks if isinstance(t, Compute) and g.op_by_name(t.op).phase != "bwd")
+    tasks = [t for t in plan.tasks if t.step <= end]
+    sig = signature(w.case, replace(plan, tasks=tasks))
+    layout = {op: (bind, loops) for op, bind, loops in sig.ops}
+    fam = {f.op: f for f in program.families}
+
+    def bound(op, axes):
+        return all(fields and fields <= set(axes) for _, fields in layout[op][0])
+
+    def splits(op, axis):
+        return any(axis in fields for _, fields in layout[op][0])
+
+    def moved(tensors, kind):
+        return all((t, kind, dims) in sig.moves for t in tensors)
+
+    att = roles.attention
+    q, kv = w.q(), w.kv()
+    out = w.case.class_of[g.op_by_name(att).outputs[0]]
+    loops = layout[att][1]
+    if loops:
+        yield "attention_time"
+    if bound(att, roles.heads) and not loops:
+        yield "head_split"
+        producers = [w.case.choice[t] for t in q + kv]
+        readers = [n for n in roles.attn if out in g.op_by_name(n).inputs]
+        if readers and moved(q + kv + [out], "all-to-all"):
+            if all(bound(n, [roles.seq]) for n in producers + readers):
+                yield "ulysses"
+            elif all(splits(n, roles.seq) for n in producers + readers):
+                yield "ulysses_mixed"
+    for name, fixed, rotating, inputs, merge in (
+        ("ring", roles.seq, roles.key, kv, "chain"),
+        ("passq", roles.key, roles.seq, q, "consumer"),
+    ):
+        if (bound(att, [fixed]) and (rotating, dims) in loops and fam[att].merge == merge
+                and all(fam[att].route(t) == "relay" for t in inputs) and moved(inputs, "rotation")
+                and any(isinstance(t, Merge) and t.tensor == out for t in tasks)
+                and (name != "passq" or moved([out], "partial-rotation"))):
+            yield name
+
+    def pipelined(n):
+        op = g.op_by_name(n)
+        if (not any(splits(n, axis) for axis in roles.model)
+                or not bound(n, roles.model | {roles.seq}) or (roles.seq, frozenset()) not in layout[n][1]):
+            return False
+        if w.gemm(n) == "column":
+            t, = [t for t in op.inputs if t not in w.case.params]
+            kind = "all-gather"
+        else:
+            t, kind = w.case.class_of[op.outputs[0]], "reduce-scatter"
+        steps = {m.step for m in tasks if isinstance(m, Move) and m.tensor == t}
+        return len(steps) > 1 and any({f"op:{n}", f"mv:{t}:{kind}"} <= group for group in sig.shared)
+
+    if any(w.gemm(n) and ir.timed(fam[n].digits) for n in roles.attn + roles.mlp):
+        yield "gemm_time"
+    for block, ops in (("attn", roles.attn), ("mlp", roles.mlp)):
+        projections = [n for n in ops if w.gemm(n)]
+        matching = [n for n in projections if pipelined(n)]
+        for n in matching:
+            yield "async_" + w.gemm(n) + ("_mixed" if splits(n, roles.seq) else "")
+        if matching and matching == projections:
+            name = "asynctp_mixed" if any(splits(n, roles.seq) for n in projections) else "asynctp"
+            yield name + "_" + block
+            yield name
+
+
+def _check(case, mesh, trials, winner):
+    """Re-lower every proposal. Count each pattern at most once per accepted program."""
+    # Restrict role inference to ancestors of the activation. dW also contracts the sequence.
+    w = programs.Writer(replace(case, outputs=case.outputs[:1]), mesh)
+    hits, total, rejected, selected = Counter(), 0, 0, False
+    for total, (program, accepted) in enumerate(trials, 1):
+        try:
+            plan = lower(case, mesh, program)
+        except Illegal:
+            if accepted:
+                raise
+            rejected += 1
+            continue
+        if not accepted:
+            raise AssertionError(f"trial {total} unexpectedly lowered")
+        found = set(_patterns(w, plan, program))
+        hits.update(found)
+        selected |= program == winner
+        print(total, "winner" if program == winner else "trial", *sorted(found))
+    if not selected:
+        raise AssertionError("selected program missing from accepted trials")
+    print("observed", total, "rejected", rejected, "priced", total - rejected, "hits", dict(sorted(hits.items())))
+    missing = {"asynctp", "ring", "passq", "ulysses"} - hits.keys()
+    if missing:
+        raise AssertionError(f"no priced search witness for {sorted(missing)}")

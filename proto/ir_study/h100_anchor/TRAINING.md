@@ -48,3 +48,33 @@ For training, `--profile` adds a separate trace window after timed trials. The s
 The four blocks share one plan with separate initial values. Activations flow to the following block and gradients return in reverse order. Permanent matrices are sharded over all devices. Gradients are checked against their matching parameter layouts. Local and remote regions of the current and next working sets share two alternating receive slots. Every transition waits for the required producers, including the change of direction. The first external gradient cannot move before the final activation. Profiling markers are emitted on an eager pass so measured graphs run without markers.
 
 Validation checks every activation output, input gradient and parameter gradient against a full FP32 layer driven by the actual layer inputs and upstream gradients. The per-output relative L2 limit is 0.025. Common-input checks, continuous FP32 and BF16 references, eager and captured execution, post-timing replay and synchronization status are saved separately. For timing, the whole stack uses maximum-rank CUDA events. The middle layer statistic uses output-ready timestamps on the separate profiled graph, with both gradient types complete. Report both to guard against work moving beyond a layer boundary.
+
+## Opt-in C8 search coverage check
+
+Use an isolated source copy and a new output directory. Record every trial before frontier pruning. Inside the `for proposal, result` loop in `ir_c/_refine.py`, immediately before `if result is not None`, add the following observation in the parent process only.
+
+```python
+import json
+from proto.ir_study.h100_anchor.plans import program_json
+with open("observed.jsonl", "a") as log:
+    print(json.dumps([program_json(proposal), result is not None]), file=log)
+```
+
+Run the selection example above. After saving the winner, check the trace from that invocation in the same process.
+
+```python
+from proto.ir_study.h100_anchor.check_training_coverage import _check
+from proto.ir_study.h100_anchor.plans import program_from_json
+
+with open("observed.jsonl") as log:
+    trials = ((program_from_json(p), ok) for p, ok in map(json.loads, log))
+    _check(cs, space.mesh, trials, program_from_json(winner["program"]))
+```
+
+The check re-lowers the joint programs and inspects forward tasks through the final forward compute. It requires one priced witness per pattern anywhere in the trace.
+
+- AsyncTP requires an entire attention or MLP projection block split over model axes, with multi-step activation gathers and reduce-scatters in the corresponding compute loops.
+- Ring and Pass-Q require shifted loops, actual rotation and folded partials.
+- Ulysses requires the Q, K, V and output transfers between sequence-only and head-only layouts.
+
+The check reports mixed sequence and model partitions separately. These do not satisfy the stricter full-mesh checks. A miss in a bounded search alone does not prove unreachability. Run catalog controls separately after freezing the winner. This check does not execute kernels or measure overlap.
