@@ -32,6 +32,12 @@ if __name__ == "__main__":
 
 Generate the static SPMD solution and the spatial Pareto candidates in this invocation. Only this invocation's intermediate results can seed later stages. Alongside the regular sweep, price transfers that cannot be prefetched from resident parameters separately while keeping all transfers in the copy-engine capacity bound. Explore joint time splits of eligible contractions, then expand the leading candidates with alternative contraction axes, parameter partitions, vector placements, time cuts, local reductions and convex multi-output fusions. Four workers evaluate independent proposals and return them in input order. Before pruning, compare the initial queues with a feasible list schedule ordered by resource availability and remaining path length. A neighbor can also inherit a compatible order from this invocation. Historical programs, schedules, solver state and timings are excluded from generation, tuning and ranking. Freeze the first choice and its digest before staging any historical controls for measurement.
 
+Alongside the time splits of the first free spatial solution, the training search also proposes each eligible rotation of that solution. It pairs independent operand axes of equal extent, binds one across the mesh and shifts the other through the same ranks. It tries both orientations and both applicable fold policies. Each proposal changes one contraction and goes through the usual lowering, physical queue scoring and width-five pruning. This covers the two phases independently. It does not enumerate their Cartesian product.
+
+For causal attention backward the paired split must form aligned squares. Masked squares disappear. A diagonal square runs causal FA3 and a fully visible square runs dense FA3 with the saved global forward output and log-normalizer for those queries. Query gradients need the visible key prefix. Key and value gradients need the visible query suffix. Forward partials keep a separate FP32 log-normalizer for downstream consumers whenever it is live.
+
+For these backward squares S1 subtracts the launch, linear passes and output copies from the full-sequence FA3 measurement at the same head shape. It scales the remainder by visible query-key pairs, takes the maximum with the local HBM traffic bound and adds the local overhead. The full reference is required. There is no per-rotation calibration row.
+
 The queue optimizer chooses among the shortlisted programs and nonconflicting task orders. It includes initial weight acquisition, steady regions, the change of direction and the final drain. The 120-second limit applies to Gurobi optimization, with separate time for generating and lowering candidates. A decoded order can replace its input order only when its schedule score is no worse. The solver gap describes the bounded model. It provides no certificate of minimum GPU execution time.
 
 ## Execution
@@ -74,14 +80,14 @@ if unresolved:
     raise AssertionError(f"coverage still unverified for {unresolved}")
 ```
 
-The check re-lowers the joint programs and inspects forward tasks through the final forward compute. Any priced trial establishes coverage for the pattern it contains, including trials pruned before selection.
+The check re-lowers the joint programs and inspects forward and backward rotations separately. Any priced trial establishes coverage for the pattern it contains, including trials pruned before selection.
 
 - AsyncTP requires an entire attention or MLP projection block split over model axes, with multi-step activation gathers and reduce-scatters in the corresponding compute loops.
-- Ring and Pass-Q require shifted loops, actual rotation and folded partials.
+- Ring and Pass-Q require shifted loops, actual rotation and folded partials in the normal search. The backward check requires every operand on the rotating axis to travel, all three gradients to fold and the corresponding partial gradients to return across ranks. Neither phase can be satisfied by a separate diagnostic solve.
 - Ulysses requires the Q, K, V and output transfers between sequence-only and head-only layouts.
 
 The check reports mixed sequence and model partitions separately. These do not satisfy the stricter full-mesh checks.
 
-For each unobserved pattern, the independent check asks the pruned static MILP for one spatial layout with the relevant axes. It then uses the training generator and requires a matching lowered program to pass the four-layer scorer. These diagnostic solves run only after selection, without warm starts. Keep these witnesses out of ranking and trace counts.
+For unobserved AsyncTP or Ulysses, the independent check asks the pruned static MILP for one spatial layout with the relevant axes. It then uses the training generator and requires a matching lowered program to pass the four-layer scorer. These diagnostic solves run only after selection, without warm starts. Keep these witnesses out of ranking and trace counts.
 
 A failed probe leaves coverage unresolved. Establish exclusion by checking the admissible options and every expansion that could create the missing structure. To attribute elimination to ranking, compare the candidate's score with the cutoff at the stage that discarded it. A static layout score cannot establish the score of a tiled program. This check does not execute kernels or measure overlap.

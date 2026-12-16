@@ -31,9 +31,8 @@ Merge
   (online-softmax) partials are fp32 states (serial.py:152-159 state_bytes): a received piece 2 x its state bytes
   (:348-351); an own step result IR-0's accumulate fold (:301-309: 3 x 4 B per accumulated element after a regional
   causal call, else 5 x state + output bytes and 3 launches).  Partial Moves carry those state bytes (sum partials:
-  the output dtype, transfer.lib_time's convention).  A statistic of derived partials (an attention's LSE) is carried
-  in its value output's state (its row statistics): its own folds and partial moves cost nothing, priced once with
-  the value's however many readers fetch either (Blocks.carried).
+  the output dtype, transfer.lib_time's convention). A statistic used only by the merge is carried in its value
+  output's state. A live statistic (e.g. the LSE saved for backward) has independent storage, moves and folds.
 Moves
   the Moves of one (tensor, step, values or partials) form groups: the connected components of their src -> dst graph;
   n = the devices of a group (= the product of the mesh dims it crosses for every collective; on a flat mesh every

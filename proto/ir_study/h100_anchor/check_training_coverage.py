@@ -1,7 +1,7 @@
 """Opt-in audit of the full C8 search, after selection. See TRAINING.md.
 
-Match communication and loop structure on the lowered forward part of a
-joint program. A head split alone does not establish Ulysses. A time digit
+Match communication and loop structure on the lowered joint program.
+A head split alone does not establish Ulysses. A time digit
 alone does not establish a pipelined gather or reduce-scatter.
 """
 from collections import Counter
@@ -14,6 +14,28 @@ from proto.ir_study.ir_c import ir, programs
 from proto.ir_study.ir_c.lower import lower
 
 
+def _gradient_rotations(w, plan, fam, dims):
+    for name, f in fam.items():
+        op = w.g.op_by_name(name)
+        if op.kind != "attention_bwd" or not any(d.shift for d in f.digits):
+            continue
+        sig = signature(w.case, plan)
+        bind, loops = next((b, t) for n, b, t in sig.ops if n == name)
+        q, k = op.spec["query_axis"], op.spec["key_axis"]
+        grads = {w.case.class_of[o] for o in op.outputs}
+        if not grads <= {t.tensor for t in plan.tasks if isinstance(t, Merge)}:
+            continue
+        for pattern, fixed, rotating in (("ring_bwd", q, k), ("passq_bwd", k, q)):
+            if (rotating, dims) not in loops or not all(axes == {fixed} for _, axes in bind):
+                continue
+            operands = [t for t in op.inputs if rotating in ir.reads(w.g, op, t)]
+            returned = [w.case.class_of[o] for o in op.outputs if fixed in op.out_contract(o)]
+            if (operands and returned and all(f.route(t) == "relay" and (t, "rotation", dims) in sig.moves
+                                             for t in operands)
+                    and all((t, "partial-rotation", dims) in sig.moves for t in returned)):
+                yield pattern
+
+
 def _patterns(w, plan, program):
     g, roles = w.g, w.R
     dims = frozenset(dict(w.mesh))
@@ -22,6 +44,7 @@ def _patterns(w, plan, program):
     sig = signature(w.case, replace(plan, tasks=tasks))
     layout = {op: (bind, loops) for op, bind, loops in sig.ops}
     fam = {f.op: f for f in program.families}
+    yield from _gradient_rotations(w, plan, fam, dims)
 
     def bound(op, axes):
         return all(fields and fields <= set(axes) for _, fields in layout[op][0])
@@ -105,13 +128,16 @@ def _check(case, mesh, trials, winner):
     if not selected:
         raise AssertionError("selected program missing from accepted trials")
     print("observed", total, "rejected", rejected, "priced", total - rejected, "hits", dict(sorted(hits.items())))
-    missing = {"asynctp", "ring", "passq", "ulysses"} - hits.keys()
+    missing = {"asynctp", "ring", "passq", "ring_bwd", "passq_bwd", "ulysses"} - hits.keys()
     print("unobserved in trace", sorted(missing))
     return missing
 
 
 def _witness(space, pattern):
     """Check one spatial precondition after selection, then use the real temporal generator."""
+    if pattern not in ("asynctp", "ulysses"):
+        return False  # Both rotation directions must occur in the actual training search.
+
     from proto.ir_study.ir_c._neighborhood import _tiles
     from proto.ir_study.ir_c._refine import _trial
     from proto.ir_study.ir_c.lns import Moves
@@ -123,8 +149,7 @@ def _witness(space, pattern):
     if pattern == "asynctp":
         required = {n: w.tp(n) for n in roles.attn + roles.mlp if w.gemm(n)}
     else:
-        axis = {"ring": roles.seq, "passq": roles.key, "ulysses": roles.heads[0]}[pattern]
-        required = {roles.attention: programs.over(mesh, axis)}
+        required = {roles.attention: programs.over(mesh, roles.heads[0])}
 
     # Only restrict spatial choices. Leave weights, backward, time, routes and merges to the system.
     view = MacroView(space, prune=True)
