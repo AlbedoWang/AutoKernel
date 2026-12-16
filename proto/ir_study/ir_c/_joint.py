@@ -62,19 +62,7 @@ def _physical(run, phases, loads):
             continue
         n = len(node.res)
         first = run.tasks[node.tasks[0]]
-        size = cost.nbytes(g, first.tensor, first.box)
-        if node.name.startswith("nccl:reduce-scatter "):
-            # Zero the local slot, pack peer slices, then add the local contribution to the reduced peers.
-            node.dur = (cost.mover_time(blocks.m, cost.NCCL_OF["reduce_scatter"], n * size, n)
-                        + stream(size) + (n - 1) * stream(2 * size) + stream(3 * size))
-        elif node.name.startswith("nccl:all-to-all "):
-            # One concatenation followed by one scatter write per remote source.
-            pack = stream(2 * (n - 1) * size) if n > 2 else 0.
-            node.dur = (cost.mover_time(blocks.m, cost.NCCL_OF["all_to_all"], n * size, n)
-                        + pack + (n - 1) * stream(2 * size))
-        elif node.name.startswith("nccl:rotation "):
-            node.dur += stream(2 * max(cost.nbytes(g, first.tensor, run.tasks[j].box) for j in node.tasks))
-        elif node.name.startswith("nccl:all-gather ") and first.tensor in run.case.params:
+        if node.name.startswith("nccl:all-gather ") and first.tensor in run.case.params:
             # A lookahead receiver is double-buffered and cannot alias the permanent send buffer.
             scatter = Counter()
             for j in node.tasks:

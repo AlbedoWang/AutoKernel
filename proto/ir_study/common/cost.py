@@ -38,11 +38,9 @@ Moves
   n = the devices of a group (= the product of the mesh dims it crosses for every collective; on a flat mesh every
   move crosses the one dim, so a partner swap is a group of 2).  Realizations, by box algebra over the group (no names):
     rotation        every member sends to one member and receives from one: steps.piece_time (steps.py:43), NCCL or CE
-    all-to-all      every ordered pair of the n members exchanges the same bytes B: NCCL all-to-all of B n + its
-                    re-pack (transfer.py:146-157)
+    all-to-all      uniform exchanges of B bytes: one n B collective plus send concatenation and receiver writes
     reduce-scatter  sum partials, every member receives one box from every other member, the boxes disjoint (equal:
-    / all-reduce    all-reduce): the NCCL collective, message = what a member holds before (+ re-pack as all-gather);
-                    it folds the pieces it delivers (their Merges cost nothing for them)
+    / all-reduce    all-reduce): price the collective including reduce-scatter packing and the final local addition
     all-gather      two or more sources, the pieces of each one box, disjoint across sources, equal in size: the NCCL
                     all-gather of them covers the group (receivers may need a subset: a causal gather), message n x the
                     box, re-pack unless the boxes are consecutive rank blocks of the tensor's leading axis
@@ -572,25 +570,31 @@ def _group(g, mesh, m, moves, idx, size, summed, move_time):
         ce[mv.dst] += move_s[i]
     pair_bytes = {k: sum(size(b) for b in v) for k, v in pair.items()}
     srcs, dsts = Counter(s for s, _ in pair), Counter(d for _, d in pair)
+    def stream(traffic):
+        return stream_time(m, traffic) + launch
+
     nccl = {}
     single = all(len(bs) == 1 for bs in pair.values())
     if not partials and single and n > 1 and all(srcs[d] == 1 and dsts[d] == 1 for d in members):
-        nccl["rotation"] = piece_time(m, "nccl", max(pair_bytes.values()), n)
+        block = max(pair_bytes.values())
+        nccl["rotation"] = piece_time(m, "nccl", block, n) + stream(2 * block)
     complete = len(pair) == n * (n - 1)
     uniform = single and complete and len(set(pair_bytes.values())) == 1
     if not partials and uniform:
-        held = next(iter(pair_bytes.values())) * n
-        nccl["all-to-all"] = mover_time(m, NCCL_OF["all_to_all"], held, n) + stream_time(m, 2 * held) + launch
+        # Executor.all_to_all concatenates nonlocal sends and writes one slice per source.
+        block = next(iter(pair_bytes.values()))
+        pack = stream(2 * (n - 1) * block) if n > 2 else 0.
+        nccl["all-to-all"] = mover_time(m, NCCL_OF["all_to_all"], block * n, n) + pack + (n - 1) * stream(2 * block)
     if partials and summed and uniform and all(len({mv.coverage for mv in moves if mv.src == d}) == 1 for d in members):
         box = {d: union_box(g, [b for s in members if s != d for b in pair[(s, d)]]) for d in members}
         if all(box[d] is not None and covers(g, pair[(s, d)], box[d]) for d in members for s in members if s != d):
             if len(set(box.values())) == 1:
                 nccl["all-reduce"] = mover_time(m, NCCL_OF["all_reduce"], size(box[members[0]]), n)
             elif all(intersect(g, box[d], box[e]) is None for d in members for e in members if d < e):
-                held = sum(size(b) for b in box.values())
-                nccl["reduce-scatter"] = mover_time(m, NCCL_OF["reduce_scatter"], held, n) + (
-                    0.0 if _rank_blocks(g, t, [box[d] for d in sorted(members, key=rank)])
-                    else stream_time(m, 2 * held) + launch)
+                # The packed input has a zero local slot. One final add combines the reduced peers with it.
+                block = next(iter(pair_bytes.values()))
+                nccl["reduce-scatter"] = (mover_time(m, NCCL_OF["reduce_scatter"], block * n, n)
+                                          + stream(block) + (n - 1) * stream(2 * block) + stream(3 * block))
     piece = {s: union_box(g, bs) for s, bs in sent.items()}
     if not partials and len(piece) > 1 and all(p is not None for p in piece.values()) \
             and len({size(p) for p in piece.values()}) == 1 \
