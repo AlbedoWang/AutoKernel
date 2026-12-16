@@ -184,8 +184,8 @@ class SpatialMILP(MILP):
         self.comm_sum = gp.LinExpr()
         for (t, i, j) in S.pairs:
             for weight, pr in self.variants(t, i, j):
-                peak = max((s for (e, _), s in pr.busy.items() if e == "copy"), default=0.0) + \
-                    max((s for (e, _), s in pr.busy.items() if e == "compute"), default=0.0)
+                peak = sum(max((s for (e, _), s in pr.busy.items() if e == engine), default=0.)
+                           for engine in ("copy", "compute", "nccl"))
                 self.comm_sum += peak * US * weight
         if additive:
             self._additive(S)
@@ -215,6 +215,7 @@ class SpatialMILP(MILP):
             self.engine["compute", d] = gp.quicksum(self.busy(op, d) for op in ops)
             self.engine["copy", d] = gp.LinExpr()
             self.engine["copy_src", d] = gp.LinExpr()
+            self.engine["nccl", d] = gp.LinExpr()
         for (kind, _, d), v in self.G.items():          # the DAG rows' transfer groups: their copy / compute terms
             if kind in ("copy", "compute"):
                 self.engine[kind, d] += v
@@ -225,7 +226,7 @@ class SpatialMILP(MILP):
                     if s > 0 and not (grouped and eng in ("copy", "compute")):
                         self.engine[eng, d] += s * US * weight
         for (eng, d), e in self.engine.items():
-            m.addConstr((self.T if eng == "compute" else self.CE) >= e, name=f"engine[{eng},{d}]")
+            m.addConstr((self.T if eng in ("compute", "nccl") else self.CE) >= e, name=f"engine[{eng},{d}]")
         self.cuts = []
         m.update()
         self.engine, self.comm_sum = None, None         # the rows hold them: the Python expressions' memory freed

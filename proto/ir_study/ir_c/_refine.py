@@ -26,11 +26,9 @@ def _trial(space, parent, program, proposed, layers, boundary):
         plan = lower(space.case, space.mesh, proposed)
     except Illegal:
         return None
-    report = cost.price(space.case, plan, space.m, space.tab, space.blocks)
+    run = cost._select(space.case, plan, space.blocks)
     if space.case.paired and space.blocks.fallback:
         raise ValueError(("unpriced library call", space.blocks.fallback))
-    fixed = {tuple(sorted(g.moves)): g.chosen for g in report.groups}
-    run = cost._Run(space.case, plan, space.blocks, fixed)
     phases, loads = _partition(run, boundary[0])
     nodes, sizes = _physical(run, phases, loads)
     regions = [_region(run, nodes, sizes, phases, loads, *region) for region in _REGIONS]
@@ -77,7 +75,7 @@ def _prefetch_starts(space, start, lambdas, limit):
             if t in space.case.params:
                 for weight, pair in problem.variants(t, i, j):
                     peak = sum(max((s for (e, _), s in pair.busy.items() if e == engine), default=0.)
-                               for engine in ("copy", "compute"))
+                               for engine in ("copy", "compute", "nccl"))
                     dependent -= peak * US * weight
         for lam in lambdas:
             model.setObjective(problem.T + lam * dependent + 1e-3 * problem.Comm)

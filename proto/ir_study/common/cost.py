@@ -51,13 +51,9 @@ Moves
                     contiguous run as the row, nested axes merged, one 2-D copy per index of the others), each priced
                     by tables/<host>/peer_ce_2d.jsonl (ce_time; row width x bytes, measured as the harness's copies),
                     else peer_ce.time(b, bidir=True); a receiver's sum
-  NCCL collectives use transfer.mover_time (subgroup tables for n < 8).  Realization, CE first (2026-12-09; the H100
-  anchor measured an NCCL collective on the compute stream slower than the CE moves it replaces): a group with no
-  reducing option (not in REDUCING: all-gather, all-to-all, rotation, p2p) runs on the copy engine; a reducing group
-  (sum partials: nccl:reduce-scatter / nccl:all-reduce, which fold what they deliver, vs CE moves and the receivers'
-  folds) is chosen by the whole plan's makespan: every group starts on CE, then the reducing groups of one tensor class
-  at a time move to their NCCL option when the full replay's makespan decreases, repeated until none does (the unit is
-  a class because the MILP prices a class's moves to one reader as one pair: its realizations must contain S1's).
+  NCCL collectives use transfer.mover_time (subgroup tables for n < 8). Compare executable realizations by
+  whole-program replay. Only sum collectives absorb receiver folds. Equivalent NCCL realizations with identical
+  dependencies, queue and outputs are dominated by the cheapest one.
   price(realized=) prices named groups in a given realization instead (an executed plan's; the others on CE).
 Kernels
   tasks of one device with one kernel id are one launch.  Several: contraction-free computes of distinct ops only (no
@@ -65,7 +61,7 @@ Kernels
   (search/fusion.py:12-17, :162-220): per member read of a piece another member wrote, its bytes / hbm.peak; per member
   output whose every reader is in the kernel (not a case output), its bytes / hbm.peak; one launch per joined task.
 Timeline
-  per device a compute stream (computes, merges, NCCL collectives: price/steps.py:81 occupies_sm), a copy engine (CE
+  per device a compute stream (computes, merges), a collective queue shared by all its process groups, a copy engine (CE
   copies, into the receiver) and a copy source ("copy_src": the CE copies pulled from it, which concurrent receivers
   share); one CE node per move, on its receiver's copy engine and its source's copy source; each resource in order of
   (step, plan list position) and, inside a CE move group, staggered by source: receiver r pulls from r+1, r+2, ...
@@ -559,8 +555,7 @@ def _rank_blocks(g, t, pieces):
 
 
 def _group(g, mesh, m, moves, idx, size, summed, move_time):
-    """the Group of `moves` (plan task indices idx; one component), on CE (price chooses a reducing group's NCCL
-    option by the whole plan).  size(box): the bytes a move carries; summed: the partials merge by a plain sum;
+    """the Group of `moves` (plan task indices idx; one component), with CE and legal collective options.  size(box): the bytes a move carries; summed: the partials merge by a plain sum;
     move_time(move): seconds of the move's copy-engine copies (ce_time)"""
     t, step, partials = moves[0].tensor, moves[0].step, moves[0].coverage is not None
     launch = m.launch("graph")
@@ -578,13 +573,15 @@ def _group(g, mesh, m, moves, idx, size, summed, move_time):
     pair_bytes = {k: sum(size(b) for b in v) for k, v in pair.items()}
     srcs, dsts = Counter(s for s, _ in pair), Counter(d for _, d in pair)
     nccl = {}
-    if n > 1 and all(srcs[d] == 1 and dsts[d] == 1 for d in members):
+    single = all(len(bs) == 1 for bs in pair.values())
+    if not partials and single and n > 1 and all(srcs[d] == 1 and dsts[d] == 1 for d in members):
         nccl["rotation"] = piece_time(m, "nccl", max(pair_bytes.values()), n)
     complete = len(pair) == n * (n - 1)
-    if complete and len(set(pair_bytes.values())) == 1:
+    uniform = single and complete and len(set(pair_bytes.values())) == 1
+    if not partials and uniform:
         held = next(iter(pair_bytes.values())) * n
         nccl["all-to-all"] = mover_time(m, NCCL_OF["all_to_all"], held, n) + stream_time(m, 2 * held) + launch
-    if partials and summed and complete:
+    if partials and summed and uniform and all(len({mv.coverage for mv in moves if mv.src == d}) == 1 for d in members):
         box = {d: union_box(g, [b for s in members if s != d for b in pair[(s, d)]]) for d in members}
         if all(box[d] is not None and covers(g, pair[(s, d)], box[d]) for d in members for s in members if s != d):
             if len(set(box.values())) == 1:
@@ -595,7 +592,7 @@ def _group(g, mesh, m, moves, idx, size, summed, move_time):
                     0.0 if _rank_blocks(g, t, [box[d] for d in sorted(members, key=rank)])
                     else stream_time(m, 2 * held) + launch)
     piece = {s: union_box(g, bs) for s, bs in sent.items()}
-    if len(piece) > 1 and all(p is not None for p in piece.values()) \
+    if not partials and len(piece) > 1 and all(p is not None for p in piece.values()) \
             and len({size(p) for p in piece.values()}) == 1 \
             and all(intersect(g, piece[s], piece[r]) is None for s in piece for r in piece if s < r):
         held = n * size(next(iter(piece.values())))
@@ -616,7 +613,7 @@ class Node:
     """one launch on the timeline: a kernel (computes / merge), an NCCL collective, or a receiver's CE copies"""
     name: str
     kind: str                         # compute | merge | nccl | ce
-    res: tuple                        # (("compute" | "copy", device), ...)
+    res: tuple                        # (("compute" | "nccl" | "copy" | "copy_src", device), ...)
     order: tuple                      # (step, plan list position)
     tasks: list                       # plan task indices
     deps: set = field(default_factory=set)
@@ -645,12 +642,12 @@ class _Piece:
 class Report:
     makespan: float
     critical: int                     # the device finishing last
-    breakdown: dict                   # on the critical device: seconds of compute / merge / nccl (its compute stream),
+    breakdown: dict                   # on the critical device: seconds of compute / merge / exposed NCCL,
                                       # idle (compute stream) = wait_comm (moves on the chain that ended a gap) +
                                       # wait_devices (other devices' launches on it), ce (its copy engine,
                                       # overlapped), fused (savings), kernels (launches on its compute stream), launch
                                       # (kernels x launch)
-    busy: dict                        # device -> {"compute": s, "copy": s}
+    busy: dict                        # device -> engine -> seconds, including overlapped service
     peak_bytes: dict                  # device -> peak resident bytes (V3 bookkeeping)
     weight_bytes: dict                # device -> bytes of the parameters it starts with
     groups: list                      # Group per move component
@@ -687,7 +684,8 @@ def _boundary_deps(case, plan, node_of, nodes, output, grad):
 
 
 class _Run:
-    def __init__(self, case, plan, blocks, realized=None):
+    def __init__(self, case, plan, blocks, realized=None, *, serial=False):
+        self.serial = serial
         self.case, self.plan, self.g, self.blocks = case, plan, case.g, blocks
         self.realized = realized or {}
         self.mesh = Mesh(tuple(tuple(d) for d in plan.mesh))
@@ -770,7 +768,8 @@ class _Run:
                         self.add(f"ce {t} {mv.src}->{mv.dst}", "ce", [("copy", mv.dst), ("copy_src", mv.src)],
                                  (step, comp[0], (mv.src - mv.dst) % world, i), [i])
                 else:
-                    self.add(f"{grp.chosen} {t}", "nccl", [("compute", d) for d in grp.members], (step, comp[0]), comp)
+                    engine = "compute" if self.serial else "nccl"
+                    self.add(f"{grp.chosen} {t}", "nccl", [(engine, d) for d in grp.members], (step, comp[0]), comp)
         return groups
 
     # ---- the plan's step semantics: moves read the end of the previous step and deliver at the end of theirs; a
@@ -889,7 +888,7 @@ class _Run:
     def report(self):
         nodes, launch = self.nodes, self.blocks.launch
         world = self.mesh.world
-        busy = {d: {"compute": 0.0, "copy": 0.0, "copy_src": 0.0} for d in range(world)}
+        busy = {d: {"compute": 0.0, "copy": 0.0, "copy_src": 0.0, "nccl": 0.0} for d in range(world)}
         end = {d: 0.0 for d in range(world)}
         for node in nodes:
             for eng, d in node.res:
@@ -906,7 +905,11 @@ class _Run:
             starts): a move's run counts as communication, another device's launch as waiting for that device"""
             while t > floor and b is not None:
                 nd = nodes[b]
-                wait["wait_comm" if nd.kind in ("ce", "nccl") else "wait_devices"] += t - max(nd.start, floor)
+                span = t - max(nd.start, floor)
+                if nd.kind == "nccl" and ("nccl", crit) in nd.res:
+                    parts["nccl"] += span
+                else:
+                    wait["wait_comm" if nd.kind in ("ce", "nccl") else "wait_devices"] += span
                 t, b = nd.start, nd.after
         for nd in mine:
             blame(nd.start, nd.after, prev)
@@ -980,25 +983,48 @@ def schedule(nodes):
 
 
 def price(case, plan, m, tab, blocks=None, realized=None) -> Report:
-    """the timeline and bookkeeping of a full-size plan in its realization (module docstring: CE first, reducing
-    classes moved to NCCL while the whole plan's makespan decreases); blocks: a Blocks of (case, m, tab) to reuse its
-    memo; realized: {sorted plan task indices of a move group: "ce" | "nccl:<kind>"} -- price those groups in that
-    realization (an executed plan's) and every other on CE, without the search"""
+    """Replay the specified move choices, or select by the complete queued schedule."""
     blocks = blocks or Blocks(case, m, tab)
     if realized is not None:
         return _Run(case, plan, blocks, realized).report()
-    best = _Run(case, plan, blocks, {}).report()
-    units = reducing_units(best.groups)
-    chosen, better = {}, True
-    while better:
-        better = False
-        for flip in units.values():
-            if all(chosen.get(k) == r for k, r in flip.items()):
-                continue
-            rep = _Run(case, plan, blocks, {**chosen, **flip}).report()
-            if rep.makespan < best.makespan:
-                best, chosen, better = rep, {**chosen, **flip}, True
-    return best
+    return _select(case, plan, blocks).report()
+
+
+def _collectives(groups):
+    """Keep one decision per tensor and collective kind. CE is always available."""
+    units = defaultdict(dict)
+    for grp in groups:
+        options = [r for r in grp.options if r != "ce"]
+        if options:
+            best = min(options, key=grp.options.get)
+            units[grp.tensor, best][tuple(sorted(grp.moves))] = best
+    return units
+
+
+def _select(case, plan, blocks):
+    base = _Run(case, plan, blocks)
+    units = _collectives(base.groups)
+    if not units:
+        return base
+
+    def improve(initial, choices, serial):
+        run, chosen = initial, {}
+        end = max(n.finish for n in run.nodes)
+        better = True
+        while better:
+            better = False
+            for flip in choices:
+                proposal = ({k: r for k, r in chosen.items() if k not in flip}
+                            if flip.keys() <= chosen.keys() else {**chosen, **flip})
+                trial = _Run(case, plan, blocks, proposal, serial=serial)
+                finish = max(n.finish for n in trial.nodes)
+                if finish < end:
+                    run, chosen, end, better = trial, proposal, finish, True
+        return run
+
+    concurrent = improve(base, units.values(), False)
+    original = improve(base, reducing_units(base.groups).values(), True)
+    return min((concurrent, original), key=lambda r: max(n.finish for n in r.nodes))
 
 
 def reducing_units(groups):

@@ -29,7 +29,7 @@ from dataclasses import dataclass
 
 from autokernel.mesh.ir import Mesh
 from proto.ir_study.common.builders import Builder, coverage, covers, make_box, project
-from proto.ir_study.common.cost import Blocks, _Run, nbytes, reducing_units
+from proto.ir_study.common.cost import Blocks, _Run, _collectives, nbytes
 from proto.ir_study.common.plan import Box, Compute
 from proto.ir_study.common.signature import CONTRACTING
 from proto.ir_study.ir_c.ir import TIME, Program, blocks as digit_blocks, instantiate, relay_digit, successor, values
@@ -80,7 +80,7 @@ class Pair:
     after_first: dict
     tail: dict
     latest: frozenset
-    nccl: object = None         # the pair with its reducing move groups on their NCCL option (None: it has none); the
+    nccl: object = None         # the pair with its eligible move groups on their NCCL option (None: it has none); the
                                 # fields above are its all-CE realization (cost.py's CE-first rule; milp.MILP's yr)
 
 
@@ -305,11 +305,10 @@ def pair(case, mesh, t, blocks, producer=None, consumer=None, placement=None, co
 
 
 def realizations(case, plan, blocks, read):
-    """read(report) of a mini plan with every move group on CE, its .nccl read with the plan's reducing groups on
-    their NCCL option (when it has any): the two realizations S1 can give its moves (cost.py, CE first)"""
+    """Price both CE and the eligible collective realization on the same mini-plan."""
     rep = _Run(case, plan, blocks, {}).report()
     out = read(rep)
-    flip = {k: r for unit in reducing_units(rep.groups).values() for k, r in unit.items()}
+    flip = {k: r for unit in _collectives(rep.groups).values() for k, r in unit.items()}
     if flip:
         out.nccl = read(_Run(case, plan, blocks, flip).report())
     return out

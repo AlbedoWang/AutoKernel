@@ -14,7 +14,7 @@ linear rows only (big-M with a tight M per edge, no indicator); search.py re-ran
   y[t, i, j]    sum_i y = need[t, j], y <= the selection of producer class i: the transfer and folds priced once
                 (a chain producer's partial passing and folds: once per selected producer class, Space.own)
   w[t, c, i, j] the pair reader c sees (precedence): w <= y, sum_i w = c's options with need class j
-  yr[t, i, j]   binary, for a pair whose moves include a reducing group (Pair.nccl: priced with those groups on their
+  yr[t, i, j]   binary, for a pair whose moves admit a collective (Pair.nccl: priced with those groups on their
                 NCCL option, otherwise every group on CE, cost.py's CE-first rule): yr <= y selects the NCCL
                 realization; every pair term (busy, lags, the compute stream's NCCL time, CE) is (y - yr) x the CE
                 pair's + yr x the NCCL pair's, a reader's w split the same way (wr = w AND yr, linear rows).  S1
@@ -137,6 +137,7 @@ class MILP:
             self.engine["compute", d] = gp.quicksum(self.busy(op, d) - self.sav[op, d] for op in ops)
             self.engine["copy", d] = gp.LinExpr()
             self.engine["copy_src", d] = gp.LinExpr()
+            self.engine["nccl", d] = gp.LinExpr()
         for (t, i, j) in S.pairs:
             for weight, pr in self.variants(t, i, j):
                 for (eng, d), s in pr.busy.items():
