@@ -289,12 +289,27 @@ class Stack(Executor):
 
     signal_on_source = True
 
+    def _flag_launches(self):
+        """Each queue batches its peer flags into one graph launch per producer or consumer."""
+        waits, writes = set(), set()
+        for k, p, _, _ in self._remote_edges():
+            if k in self.phase and self.phase.get(p) == self.phase[k]:
+                waits.add(k)
+                writes.add(p)
+        return Counter(waits) + Counter(writes)
+
+    def _placement_nodes(self):
+        nodes = list(self.s1["nodes"])
+        for k, count in self._flag_launches().items():
+            nodes[k] = dict(nodes[k], dur=nodes[k]["dur"] + count * self.blocks.launch)
+        return nodes
+
     def build_stack(self, values, symm, arenas):
         self.matrix_orders = self._matrix_orders()
         self._cut()
         self.build(symm)
         self.arenas = arenas
-        nodes = self.s1["nodes"]
+        nodes = self._placement_nodes()
         self.active = None
         self.bind(*arenas[0], symm)
         self.fetch_stream = torch.cuda.Stream()
