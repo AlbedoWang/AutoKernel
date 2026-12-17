@@ -635,16 +635,11 @@ class Executor:
         self.deps = mine
 
     # ---- this rank's schedule
-    def build(self, symm):
-        self.pgs = {key: _process_group(key, self.world) for key in self.groups}
-        nodes, r = self.s1["nodes"], self.rank
-        q = {e: sorted((k for k, nd in enumerate(nodes) if [e, r] in nd["res"]), key=lambda k: nodes[k]["order"])
-             for e in ("compute", "copy", "nccl")}
-        self.consumers = defaultdict(set)
-        self.remote = defaultdict(set)
+    def _remote_edges(self):
+        """One cross-rank dependency before per-launch flag batching."""
+        nodes = self.s1["nodes"]
         # A peer copy pulls from the writer's rank, even when both ranks participated in the collective.
         # A collective waits locally for the operands of all its members through their PG launches.
-        per_dev, self.flag_of = Counter(), {}
         for k, nd in enumerate(nodes):
             ranks = {d for e, d in nd["res"] if e != "copy_src"}
             for p in sorted(self.deps[k]):
@@ -656,14 +651,25 @@ class Executor:
                 if writers & ranks:
                     continue
                 src, dst = min(writers), min(ranks)
-                key = dst, p, src
-                if key not in self.flag_of:
-                    self.flag_of[key] = per_dev[dst]
-                    per_dev[dst] += 1
-                if r == src:
-                    self.consumers[p].add(dst)
-                if r == dst:
-                    self.remote[k].add(self.flag_of[key])
+                yield k, p, src, dst
+
+    def build(self, symm):
+        self.pgs = {key: _process_group(key, self.world) for key in self.groups}
+        nodes, r = self.s1["nodes"], self.rank
+        q = {e: sorted((k for k, nd in enumerate(nodes) if [e, r] in nd["res"]), key=lambda k: nodes[k]["order"])
+             for e in ("compute", "copy", "nccl")}
+        self.consumers = defaultdict(set)
+        self.remote = defaultdict(set)
+        per_dev, self.flag_of = Counter(), {}
+        for k, p, src, dst in self._remote_edges():
+            key = dst, p, src
+            if key not in self.flag_of:
+                self.flag_of[key] = per_dev[dst]
+                per_dev[dst] += 1
+            if r == src:
+                self.consumers[p].add(dst)
+            if r == dst:
+                self.remote[k].add(self.flag_of[key])
         self.nflags = max(per_dev.values(), default=0) + 1
         self.flags, self.peer_flags = symm.flags(self.nflags)
         self.events = {k: torch.cuda.Event() for e in q for k in q[e]}

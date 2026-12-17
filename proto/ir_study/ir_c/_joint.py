@@ -95,6 +95,16 @@ def _physical(run, phases, loads):
                         copies.add((task.dev, p.tensor, p.box))
             node.dur += sum(repack(*args) for args in copies)
             node.dur += sum(stream(2 * size) for size in packs.get(k, ()))
+    # Stack publishes on the producer queue and waits on the consumer queue. Each side
+    # batches its flags into one graph launch, even for a fan-out to several peers.
+    waits, writes = set(), set()
+    for k, p, _, _ in executor._remote_edges():
+        if k in executor.phase and executor.phase.get(p) == executor.phase[k]:
+            waits.add(k)
+            writes.add(p)
+    for batch in (waits, writes):
+        for k in batch:
+            nodes[k].dur += blocks.launch
     return nodes, sizes
 
 
