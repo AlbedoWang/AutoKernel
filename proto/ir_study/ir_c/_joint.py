@@ -157,10 +157,11 @@ def _region(run, nodes, sizes, phases, loads, side, following, cold):
                 beta[d] = min(beta[d], ga * (1 - 1 / gc))
                 reverse[d] += node.dur * 1e6 * min(1., gc * (1 - 1 / ga))
         for d, service in payload_time.items():
-            # A collective needs every rank to enter. Also price the scenario where one nonpreempted
-            # compute launch on this rank denies progress. Only the remaining payload gets overlap credit.
-            blocked = min(service, longest[d])
-            lost = blocked + beta[d] * (service - blocked)
+            # A late rank delays the whole library call, including startup and synchronization.
+            # Only the unblocked part can also incur link-active contention. Packing is separate.
+            library_us = max(0., work["nccl", d] - packing[d])
+            blocked = min(library_us, longest[d])
+            lost = blocked + beta[d] * min(service, library_us - blocked)
             lines.add((0., packing[d] + max(reverse[d], work["compute", d] + lost)))
             # In mixed queues use the larger of the two NCCL pressures, counting the overlap only once.
             traffic["nccl", d] = packing[d] + max(traffic["nccl", d], lost)
