@@ -1,9 +1,11 @@
 """Search from spatial programs generated in this invocation under the multi-layer objective."""
+import os
 from concurrent.futures import ProcessPoolExecutor
 from copy import copy
 from dataclasses import replace
 from functools import partial
 from multiprocessing import get_context
+from types import SimpleNamespace
 
 from autokernel.mesh.ir import Illegal
 from proto.ir_study.common import cost
@@ -11,7 +13,7 @@ from proto.ir_study.ir_c._joint import _REGIONS, _partition, _physical, _region,
 from proto.ir_study.ir_c._neighborhood import (_coarser, _joins, _layouts, _lift, _rotations, _storage, _subsets,
                                                _sums, _tiles)
 from proto.ir_study.ir_c._queues import _endpoints, _ready_order
-from proto.ir_study.ir_c.lns import Moves
+from proto.ir_study.ir_c.lns import Moves, _log_search
 from proto.ir_study.ir_c.lower import lower
 from proto.ir_study.ir_c.spatial_milp import US, MacroView, SpatialMILP, skeleton_programs, solve_pareto_skeletons
 
@@ -120,6 +122,7 @@ def _copy_space(space):
 def _starts(space, lambdas, limit):
     skeletons, base, _ = solve_pareto_skeletons(space, lambdas=lambdas, time_limit_per_solve=limit)
     yield base["free"]["program"], base["free"]["z"]
+    yield base["default"]["program"], base["default"]["z"]
     for s in skeletons:
         yield s.program, s.z
     yield from _prefetch_starts(space, base["free"], lambdas, limit)
@@ -128,6 +131,8 @@ def _starts(space, lambdas, limit):
 def _refine(space, layers, boundary, *, width=5):
     """Start with this graph's spatial solves and keep only physically replayed programs."""
     moves = Moves(space.cg, space.mesh)
+    # Workers lower and price programs. Keep the spatial MILP's options and pair tables in the parent.
+    trial_space = SimpleNamespace(case=space.case, mesh=space.mesh, blocks=space.blocks)
     frontier, seen, initial = {}, set(), {}
 
     def best():
@@ -137,7 +142,7 @@ def _refine(space, layers, boundary, *, width=5):
         batch = list(dict.fromkeys(p for p in proposals if p not in seen))
         seen.update(batch)
         program, prior = parent if parent is not None else (None, None)
-        evaluate = partial(_trial, space, prior, program, layers=layers, boundary=boundary)
+        evaluate = partial(_trial, trial_space, prior, program, layers=layers, boundary=boundary)
         for proposal, result in zip(batch, pool.map(evaluate, batch), strict=True):
             if result is not None:
                 frontier[proposal] = result[:2]
@@ -150,15 +155,23 @@ def _refine(space, layers, boundary, *, width=5):
     # Retain the copy-only relaxation even when collective binaries yield several layouts.
     if any(pair.nccl for pair in space.pairs.values()):
         starts.extend(_starts(_copy_space(space), lambdas, limit))
-    with ProcessPoolExecutor(max_workers=4, mp_context=get_context("spawn")) as pool:
+    available = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count() or 1
+    workers = min(48, available)
+    print("training scoring workers", workers, flush=True)
+    with ProcessPoolExecutor(max_workers=workers, mp_context=get_context("spawn")) as pool:
+        pending = {}
         for index, (program, placement) in enumerate(starts):
             params = tuple((w, space.placements[w][k]) for w, k in placement.items())
             seed = replace(program, params=params)
-            if seed not in seen:
-                consider([seed, *_tiles(moves, seed)])
+            if seed not in seen and seed not in pending:
+                pending[seed] = None
+                pending.update(dict.fromkeys(_tiles(moves, seed)))
             if index == 0:
-                consider(_rotations(moves, seed))
-            print("spatial", index, "seen", len(seen), "scores", [frontier[p][0] for p in best()], flush=True)
+                pending.update(dict.fromkeys(_rotations(moves, seed)))
+            if len(pending) >= 2 * workers or index + 1 == len(starts):
+                consider(pending)
+                pending.clear()
+                print("spatial", index, "seen", len(seen), "scores", [frontier[p][0] for p in best()], flush=True)
 
         for expand, args in ((_layouts, (moves,)), (_storage, (space.case, space.mesh)), (_replicas, (space,)),
                              (_coarser, (space.case, space.mesh)), (_sums, (space,)), (_joins, (space.case,))):
@@ -166,6 +179,8 @@ def _refine(space, layers, boundary, *, width=5):
             for program, run in parents:
                 consider(expand(*args, program), (program, run))
             print(expand.__name__, "seen", len(seen), "scores", [frontier[p][0] for p in best()], flush=True)
+    _log_search("generated", seen)
+    _log_search("scored", initial)
     for program in best():
         rank = 1 + sum(v < initial[program] for v in initial.values())
         print("shortlist", initial[program], "raw rank", rank, "scheduled", frontier[program][0], flush=True)

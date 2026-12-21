@@ -1,5 +1,71 @@
 # AutoKernel
 
+## Default entry point for full-layer experiments (IR C)
+
+Run `python -m proto.ir_study.h100_anchor.e2e` **once from the repository root**. The default run
+searches from the original model, freezes the top plan, then launches eight GPU ranks for correctness
+checks and timing. The launcher handles `torchrun` internally. Give each invocation a new output directory.
+
+### Requirements
+
+- **Search** needs Linux, PyTorch, Transformers, NumPy, `gurobipy` with a suitable Gurobi license, and the
+  H100x8 machine description and library measurements included in this repository.
+- **GPU execution** needs one node with eight visible H100s, CUDA, NCCL, Triton and the attention libraries
+  used by the plan. C8 also needs FA3 and TorchTitan with AsyncTP support in the same Python environment.
+- **Mesh** defaults to `8`. The alternatives `2x4` and `4x2` also use all eight GPUs.
+
+| `--case` | Workload | `--rotary` for GPU execution |
+|---|---|---|
+| C8 (default) | Llama 3 70B, B1 S16384, four decoder blocks, forward and backward | Required. [Prepare the 70B config and RoPE tables](proto/ir_study/h100_anchor/TRAINING.md#prepare-c8-rotary-inputs) |
+| C4 | Llama 3 8B, B1 S32768, one prefill layer | Optional matching C4 export |
+| C6 | DeepSeek-V3, B1 S32768, one dense MLA prefill layer | Optional matching C6 export |
+| C7 | DeepSeek-V3, B8, one decode step with an 8192-token cache | Required. C7 export with RoPE and references for the activation and both cache outputs |
+
+### Commands
+
+```sh
+export PYTHONHASHSEED=0 AK_MACHINE=h100x8
+mkdir -p results
+
+# Search only on a CPU host. No rotary file or GPU is required.
+python -m proto.ir_study.h100_anchor.e2e results/c8-search --case C8 --mesh 8 --search-only
+
+# Full training comparison after preparing results/c8-rotary.pt.
+python -m proto.ir_study.h100_anchor.e2e results/c8 --case C8 --mesh 8 --rotary results/c8-rotary.pt
+
+# Full prefill runs with the harness's seeded inputs.
+python -m proto.ir_study.h100_anchor.e2e results/c4 --case C4 --mesh 8
+python -m proto.ir_study.h100_anchor.e2e results/c6 --case C6 --mesh 8
+
+# Create the decode references on a GPU, then search, validate and time C7.
+python -m proto.ir_study.h100_anchor.native_baselines.export results/c7.pt --case C7 --seq 8192
+python -m proto.ir_study.h100_anchor.e2e results/c7 --case C7 --mesh 8 --rotary results/c7.pt
+```
+
+C8 compares the selected AutoKernel plan with TorchTitan AsyncTP8 on the same four blocks, with
+BF16 inputs, FA3 and no activation checkpointing. The measured region excludes embeddings, the loss
+head and the optimizer update. For native prefill comparisons, supply the same C4 or C6 export to both
+implementations so they use identical rotary tables.
+
+### Search and results
+
+Every run builds the e-graph and searches spatial layouts and temporal decompositions from scratch.
+The original graph and unchunked programs remain eligible. A winner can keep either or both.
+Use only intermediate results from the current invocation during search. Reserve older plan generators
+and direct executor calls for diagnostics and replay of frozen plans.
+
+| Artifact | What to check |
+|---|---|
+| `search.log` | Input settings, data hashes, e-graph alternatives, generated and scored candidates, selected choices and time splits, and time to freeze |
+| `winner.json` | Frozen plan after CPU replay and checks for sharding, output layouts and task coverage. `--search-only` stops here |
+| `results.jsonl` | GPU checks and timings from a full run. C8 also records pre-timing checks in `results.jsonl.check` |
+
+CPU replay checks plan structure. Use GPU measurements for performance claims and a device trace to
+establish actual communication overlap. See the [IR C run guide](proto/ir_study/h100_anchor/TRAINING.md)
+for input preparation, search budgets, validation and diagnostics.
+
+## Core library and component tools
+
 Joint search of distributed parallel strategies and GPU kernels for a computation graph on a GPU mesh (meshes of at
 most two dimensions).  One decision per op and level, `Tiling(level, op)` at the mesh, GPU-grid and CTA levels
 (including mesh-level serial loops: ring attention, streamed all-gather + GEMM, pushed reduce-scatter); layouts,
@@ -47,7 +113,7 @@ ops deferring merges, serial axes inside composite axes, index-routed transfers 
 meshes, fused realizations over a mesh sub-group, meshes of more than two dims, kernel-graph lowering of ops that only
 have library leaves.
 
-## Use
+## Component tools and tests
 
 Everything runs from the repository root (or after `pip install -e .`).
 

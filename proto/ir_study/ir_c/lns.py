@@ -87,6 +87,15 @@ def canonical(prog):
             tuple(sorted(prog.fences)))
 
 
+def _log_search(stage, programs):
+    count = alternatives = temporal = 0
+    for p in programs:
+        count += 1
+        alternatives += bool(p.choice)
+        temporal += any(timed(f.digits) for f in p.families)
+    print(f"{stage} programs={count} with_choice={alternatives} with_time={temporal}", flush=True)
+
+
 def signature_hash(cs, plan):
     return hashlib.sha1(repr(signature(cs, plan).key).encode()).hexdigest()[:10]
 
@@ -663,6 +672,21 @@ class Moves:
         return replace(prog, families=tuple(new.get(f.op, f) for f in prog.families)), op, "ok"
 
 
+def _time_seeds(moves, program):
+    """Try a legal time split per contraction before the budgeted, stochastic moves."""
+    for i, f in enumerate(program.families):
+        mc = moves.macro(f.op)
+        if not mc.is_contracting:
+            continue
+        spatial = _spatial(f)
+        for axis, n, shift in time_options(mc.axes, spatial):
+            digits = spatial + (Digit(axis, n, TIME[0], shift),)
+            candidate = moves.family(mc, digits, like=f)
+            if candidate is not None and moves.legal(candidate):
+                yield replace(program, families=program.families[:i] + (candidate,) + program.families[i+1:])
+                break
+
+
 def _select(cands, k):
     """the lowest-S1 candidate of every signature, by (S1, signature), the first k"""
     best = {}
@@ -738,6 +762,7 @@ def search_stage2(cg, mesh, m, tab, seeds, beam_width=12, budget_seconds=240.0, 
         origin = {}                                 # canonical macro program -> (operator, its parent's)
         t0 = time.perf_counter()
         init, evals = m4(pool, cg, legal)
+        priced = [c.macro_prog for c in init]
         beam = _select(init, beam_width)
         m4_wall = (time.perf_counter() - t0) * math.ceil(beam_width / procs) / max(1, math.ceil(len(legal) / procs))
         per_plan = None                             # seconds per planned neighbour, the last round's
@@ -772,6 +797,7 @@ def search_stage2(cg, mesh, m, tab, seeds, beam_width=12, budget_seconds=240.0, 
                     got += 1
             res = pool.evaluate_macro(cg, mps, starts)
             new = [Candidate(mp, x.program, x.signature, x.s1_ms, x) for mp, x in zip(mps, res) if x.illegal is None]
+            priced.extend(c.macro_prog for c in new)
             beam = _select(beam + new, beam_width)
             fresh = {canonical(mp) for mp in mps}
             accepted = defaultdict(int)
@@ -794,6 +820,8 @@ def search_stage2(cg, mesh, m, tab, seeds, beam_width=12, budget_seconds=240.0, 
                                         predicted_s=predicted, wall_s=time.perf_counter() - t0,
                                         elapsed_s=time.perf_counter() - t_start))
         t0 = time.perf_counter()
+        _log_search("generated", (Program(*key) for key in seen))
+        _log_search("scored", priced)
         top, evals = m4(pool, cg, beam[:FINAL_TOP])
         beam = _select(top + beam[FINAL_TOP:], beam_width)
         trace["final"] = dict(m4_evaluations=evals, wall_s=time.perf_counter() - t0,

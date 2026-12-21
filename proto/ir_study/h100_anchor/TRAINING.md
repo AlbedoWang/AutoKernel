@@ -1,36 +1,88 @@
-# Full-layer training anchor
+# IR C full-layer runs
 
-The training case uses the AOTAutograd joint graph of the full layer. The exported graph ends at the input gradient and weight gradients. Adam, parameter updates, rematerialization, token embeddings and the loss head are outside this anchor.
+Use the `e2e` module from the repository root for new experiments. It needs Linux, PyTorch, Transformers,
+NumPy, a licensed Gurobi installation and the H100x8 machine and library data. GPU execution also needs
+eight H100s, the matching attention libraries and, for C8, the native TorchTitan environment.
+Use a new output directory for every invocation. Launch the command once on the host.
 
-## Selection
-
-Start every search in an empty working directory. Rebuild the graph from the full model using the Torch and Transformers versions on the target. Use the declared mesh, H100 machine description, and generic library measurements including FA3. A missing training attention call is an error. For a split-host run, transfer only the newly built `SpatialSpace` to the local solver and keep the Gurobi license there. Record the source hashes and elapsed time from tracing to the frozen choice, including transfers.
-
-The following example shows the in-process selection path for C8. Save it as a Python script so the worker processes can import it.
-
-```python
-import json
-from dataclasses import replace
-from pathlib import Path
-
-from autokernel.price.machine import load
-from proto.ir_study.common.cases import MESHES, case
-from proto.ir_study.h100_anchor.plans import _training_plan
-from proto.ir_study.ir_c.coarsen import coarsen
-from proto.ir_study.ir_c.spatial import SpatialSpace
-
-if __name__ == "__main__":
-    cs = case("C8", "full")
-    const = tuple(t for t in cs.params if t in cs.traced.meta["torch"]["consts"])
-    cs = replace(cs, inputs=cs.inputs + const, params=tuple(t for t in cs.params if t not in const))
-    machine, table = load("h100x8")
-    space = SpatialSpace(coarsen(cs), MESHES[0], machine, table, procs=1)
-    winner = _training_plan(space, 4, "winner")
-    with Path("winner.json").open("x") as f:
-        json.dump(winner, f)
+```sh
+export PYTHONHASHSEED=0 AK_MACHINE=h100x8
+python -m proto.ir_study.h100_anchor.e2e train --case C8 --mesh 8 --rotary "$ROTARY"
+python -m proto.ir_study.h100_anchor.e2e decode --case C7 --mesh 8 --rotary "$DECODE_EXPORT"
+python -m proto.ir_study.h100_anchor.e2e cpu --case C8 --mesh 8 --search-only
 ```
 
-Generate the static SPMD solution and the spatial Pareto candidates in this invocation. Only this invocation's intermediate results can seed later stages. Alongside the regular sweep, price transfers that cannot be prefetched from resident parameters separately while keeping all transfers in the copy-engine capacity bound. Explore joint time splits of eligible contractions, then expand the leading candidates with alternative contraction axes, parameter partitions, vector placements, time cuts, local reductions and convex multi-output fusions. Four workers evaluate independent proposals and return them in input order. Before pruning, compare the initial queues with a feasible list schedule ordered by resource availability and remaining path length. A neighbor can also inherit a compatible order from this invocation. Historical programs, schedules, solver state and timings are excluded from generation, tuning and ranking. Freeze the first choice and its digest before staging any historical controls for measurement.
+| Case | Full layer | Checked execution input |
+|---|---|---|
+| C4 | Llama 3 8B prefill, B1 S32768 | Optional matching native rotary export |
+| C6 | DeepSeek-V3 prefill, B1 S32768 | Optional matching native rotary export |
+| C7 | DeepSeek-V3 decode, B8, cache length 8192 | Native C7 export with rotary and references for X1 and both cache outputs |
+| C8 (default) | Llama 3 70B, B1 S16384, four decoder blocks | Native C8 rotary file with config, cos and sin for this model and sequence |
+
+Use `python -m proto.ir_study.h100_anchor.native_baselines.export "$DECODE_EXPORT" --case C7 --seq 8192` for C7.
+The inference exporter accepts C4, C6 and C7. For C4 and C6 use `--seq 32768` with the corresponding
+case. For C8 use the [training export](#prepare-c8-rotary-inputs). A missing measured
+training attention call is an error. Keep the same model code, precision, inputs and library data on both hosts
+when separating CPU search and GPU execution.
+
+For C8 on mesh `8`, the spatial search needs 102 forward and 5 backward FA3 library calls. The forward
+keys include both masked diagonal and fully visible pieces at the local head counts. The backward keys
+use the full sequence per head layout. These are generic library measurements shared across programs.
+The number of calls actually issued by the winner depends on its partitions.
+
+The default mesh is `8`. The existing `2x4` and `4x2` choices use the same eight devices. Both modes
+trace the full case, expand its e-graph, coarsen and solve from scratch. Both the declared and free producer
+choices enter spatial search. The inference search sends unchunked candidates and legal temporal splits
+of the free spatial program through fused scoring before budgeted neighborhood search. Training uses the
+joint search below. The winner may keep the declared graph or use no time digits.
+
+- `search.log` records the source model, input overrides, machine and library hashes, e-graph alternatives,
+  candidate counts, winner decisions, plan digest and elapsed time from graph construction through freeze.
+  `with_choice` counts programs with producer or resident overrides. `with_time` counts programs with time
+  digits. The counts can overlap. A time digit alone does not establish measured overlap.
+- `winner.json` appears only after read-back, boundary and sharding checks, task coverage and CPU replay.
+  `--search-only` stops here. CPU replay checks the plan structure and cannot certify device numerics.
+- A full run passes only this winner to `execute` with checks enabled and writes `results.jsonl`.
+  Historical programs, spatial-only sweeps and explicit plan replay belong to separate diagnostic runs.
+
+## Prepare C8 rotary inputs
+
+The training harness reads a PyTorch file with the 70B Hugging Face `config` dictionary and matching
+`cos` and `sin` tables of shape `[sequence, 128]`. It uses the first 16384 rows. The harness generates
+the four blocks' weights, activations and upstream gradient from fixed seeds. The export needs no weights.
+
+To create the file from the checkout, run this once on a CUDA host. It uses the same one-layer Llama
+builder as the inference exporter with the C8 dimensions and computes the tables in FP32.
+
+```sh
+mkdir -p results
+python - <<'PY'
+import torch
+from proto.ir_study.common.cases import CONFIGS
+from proto.ir_study.h100_anchor.native_baselines.export import hf_module
+
+with torch.no_grad():
+    cfg, model = hf_module("llama_prefill", CONFIGS["llama_layer_train"]["full"])
+    seq = cfg.max_position_embeddings
+    x = torch.empty((1, seq, cfg.hidden_size), device="cuda", dtype=torch.float32)
+    positions = torch.arange(seq, device="cuda").unsqueeze(0)
+    cos, sin = model.rotary_emb.float().cuda()(x, positions)
+    torch.save(dict(config=cfg.to_dict(), cos=cos[0].cpu(), sin=sin[0].cpu()), "results/c8-rotary.pt")
+PY
+export ROTARY=results/c8-rotary.pt
+```
+
+## C8 selection
+
+The training case uses the AOTAutograd joint graph of the full layer. The exported graph ends at the input
+gradient and weight gradients. Adam, parameter updates, rematerialization, token embeddings and the loss head
+are outside this anchor.
+
+Generate the static SPMD solution and the spatial Pareto candidates in this invocation. Only this invocation's intermediate results can seed later stages. Alongside the regular sweep, price transfers that cannot be prefetched from resident parameters separately while keeping all transfers in the copy-engine capacity bound. Explore joint time splits of eligible contractions, then expand the leading candidates with alternative contraction axes, parameter partitions, vector placements, time cuts, local reductions and convex multi-output fusions.
+
+The training scorer batches independent proposals across spatial seeds and consumes results in input order.
+It uses at most 48 workers, bounded by CPU affinity on Linux. The parent retains the spatial MILP data.
+Before pruning, compare the initial queues with a feasible list schedule ordered by resource availability and remaining path length. A neighbor can also inherit a compatible order from this invocation. Historical programs, schedules, solver state and timings are excluded from generation, tuning and ranking. Freeze the first choice and its digest before staging any historical controls for measurement.
 
 Alongside the time splits of the first free spatial solution, the training search also proposes each eligible rotation of that solution. It pairs independent operand axes of equal extent, binds one across the mesh and shifts the other through the same ranks. It tries both orientations and both applicable fold policies. Each proposal changes one contraction and goes through the usual lowering, physical queue scoring and width-five pruning. This covers the two phases independently. It does not enumerate their Cartesian product.
 
@@ -40,13 +92,13 @@ For these backward squares S1 subtracts the launch, linear passes and output cop
 
 The queue optimizer chooses among the shortlisted programs and nonconflicting task orders. It includes initial weight acquisition, steady regions, the change of direction and the final drain. The 120-second limit applies to Gurobi optimization, with separate time for generating and lowering candidates. A decoded order can replace its input order only when its schedule score is no worse. The solver gap describes the bounded model. It provides no certificate of minimum GPU execution time.
 
-## Execution
+## Separate execution of a frozen C8 plan
 
 Use the existing exported C8 rotary tensors and native config. Run on eight GPUs in the same environment as the TorchTitan baseline, with FA3 enabled. Use a separate empty output directory for each invocation.
 
 ```sh
 torchrun --nproc_per_node=8 -m proto.ir_study.h100_anchor.execute \
-    "$OUT/results.jsonl" winner.json --rotary "$ROTARY" --profile --trials 12 --replays 8
+    "$OUT/results.jsonl" "$SEARCH/winner.json" --rotary "$ROTARY" --profile --trials 12 --replays 8
 ```
 
 For training, `--profile` adds a separate trace window after timed trials. The standard anchor runs the four-layer Llama stack and native TorchTitan AsyncTP8. The other native process groups and three-layer MLA comparison use the experiment-specific front ends. Plan code and CUDA graph replay use no program names to select an execution policy.
@@ -66,7 +118,8 @@ with open("observed.jsonl", "a") as log:
     print(json.dumps([program_json(proposal), result is not None]), file=log)
 ```
 
-Run the selection example above. After saving the winner, check the trace from that invocation in the same process.
+Run the C8 command with `--search-only`. For this diagnostic only, check the trace in `e2e._search` after
+the plan is frozen. Use `record` for the winning record.
 
 ```python
 from proto.ir_study.h100_anchor.check_training_coverage import _check, _witness
@@ -74,7 +127,7 @@ from proto.ir_study.h100_anchor.plans import program_from_json
 
 with open("observed.jsonl") as log:
     trials = ((program_from_json(p), ok) for p, ok in map(json.loads, log))
-    missing = _check(cs, space.mesh, trials, program_from_json(winner["program"]))
+    missing = _check(cs, space.mesh, trials, program_from_json(record["program"]))
 unresolved = [name for name in sorted(missing) if not _witness(space, name)]
 if unresolved:
     raise AssertionError(f"coverage still unverified for {unresolved}")
