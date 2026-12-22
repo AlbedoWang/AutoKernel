@@ -36,6 +36,12 @@ choices enter spatial search. The inference search sends unchunked candidates an
 of the free spatial program through fused scoring before budgeted neighborhood search. Training uses the
 joint search below. The winner may keep the declared graph or use no time digits.
 
+When successive reductions along different axes leave a fused group with no axis to shard,
+the search keeps the original grouping and tries one additional grouping that cuts before the
+reduction that removed the last axis. Each grouping receives its own spatial and temporal search
+budget. Inference compares their S1 makespans. Training passes both shortlists to one 120-second
+queue solve. Cases without a qualifying boundary search only the original grouping.
+
 - `search.log` records the source model, input overrides, machine and library hashes, e-graph alternatives,
   candidate counts, winner decisions, plan digest and elapsed time from graph construction through freeze.
   `with_choice` counts programs with producer or resident overrides. `with_time` counts programs with time

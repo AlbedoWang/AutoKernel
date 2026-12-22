@@ -13,8 +13,10 @@ from proto.ir_study.ir_c._joint import _REGIONS, _partition, _physical, _region,
 from proto.ir_study.ir_c._neighborhood import (_coarser, _joins, _layouts, _lift, _rotations, _storage, _subsets,
                                                _sums, _tiles)
 from proto.ir_study.ir_c._queues import _endpoints, _ready_order
+from proto.ir_study.ir_c.coarsen import _reduction_partitions
 from proto.ir_study.ir_c.lns import Moves, _log_search
 from proto.ir_study.ir_c.lower import lower
+from proto.ir_study.ir_c.spatial import SpatialSpace
 from proto.ir_study.ir_c.spatial_milp import US, MacroView, SpatialMILP, skeleton_programs, solve_pareto_skeletons
 
 
@@ -128,7 +130,7 @@ def _starts(space, lambdas, limit):
     yield from _prefetch_starts(space, base["free"], lambdas, limit)
 
 
-def _refine(space, layers, boundary, *, width=5):
+def _shortlist(space, layers, boundary, width):
     """Start with this graph's spatial solves and keep only physically replayed programs."""
     moves = Moves(space.cg, space.mesh)
     # Workers lower and price programs. Keep the spatial MILP's options and pair tables in the parent.
@@ -184,5 +186,13 @@ def _refine(space, layers, boundary, *, width=5):
     for program in best():
         rank = 1 + sum(v < initial[program] for v in initial.values())
         print("shortlist", initial[program], "raw rank", rank, "scheduled", frontier[program][0], flush=True)
-    owners = {frontier[p][1]: p for p in best()}
+    return {frontier[p][1]: p for p in best()}
+
+
+def _refine(space, layers, boundary, *, width=5):
+    """Keep each grouping's shortlist for a single joint queue solve."""
+    owners = {}
+    for cg in _reduction_partitions(space.cg):
+        candidate = space if cg is space.cg else SpatialSpace(cg, space.mesh, space.m, space.tab)
+        owners.update(_shortlist(candidate, layers, boundary, width))
     return [(score, owners[run], run) for score, run in _schedule(list(owners), layers, boundary)]

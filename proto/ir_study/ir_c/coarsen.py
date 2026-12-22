@@ -101,6 +101,30 @@ def _branches(case):
 
 
 def coarsen(case):
+    return _coarsen(case, None)
+
+
+def _reduction_partitions(cg):
+    """Keep the original graph. Also try a cut when successive reductions exhaust the remaining split axes."""
+    yield cg
+    g = cg.case.g
+    parts = {}
+    for m in cg.macros:
+        if m.axes or len(m.forbidden_spatial_axes) < 2:
+            continue
+        remaining = set(splittable(g, g.op_by_name(m.rep_op)))
+        for i, name in enumerate(m.ops):
+            before = remaining.copy()
+            remaining.difference_update(g.op_by_name(name).contract_axes)
+            if before and not remaining:
+                if any(g.op_by_name(n).contract_axes for n in m.ops[:i]):
+                    parts.update((n, (m.name, j < i)) for j, n in enumerate(m.ops))
+                break
+    if parts:
+        yield _coarsen(cg.case, parts)
+
+
+def _coarsen(case, parts):
     g = case.g
     ops = list(case.ops)
     pos = {op: i for i, op in enumerate(ops)}
@@ -154,6 +178,8 @@ def coarsen(case):
     while grew:                                     # passes until none merges: a merge can make an earlier edge valid
         grew = False
         for t, p, c in edges:
+            if parts and parts.get(p) != parts.get(c):
+                continue
             if group[p] is group[c] or not edge_ok(t, p, c):
                 continue
             M = group[p] | group[c]

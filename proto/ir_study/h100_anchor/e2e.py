@@ -18,7 +18,7 @@ from proto.ir_study.common.cost import nbytes, price
 from proto.ir_study.common.plan import Box
 from proto.ir_study.h100_anchor import plans
 from proto.ir_study.ir_c import lns
-from proto.ir_study.ir_c.coarsen import coarsen
+from proto.ir_study.ir_c.coarsen import _reduction_partitions, coarsen
 from proto.ir_study.ir_c.ir import timed
 from proto.ir_study.ir_c.lower import lower
 from proto.ir_study.ir_c.spatial import SpatialSpace
@@ -82,8 +82,13 @@ def _search(out, name, mesh):
         print(hashlib.sha256(path.read_bytes()).hexdigest(), path)
     print("e-graph", "ops", len(cs.ops), "alternative classes",
           sum(len(ops) > 1 for ops in cs.alternatives.values()), "residents", len(ex.residents))
-    space = SpatialSpace(coarsen(cs), mesh, *load("h100x8"))
-    record = plans._training_plan(space, 4, "winner") if cs.paired else _inference_plan(space)
+    m, tab = load("h100x8")
+    cg = coarsen(cs)
+    if cs.paired:
+        record = plans._training_plan(SpatialSpace(cg, mesh, m, tab), 4, "winner")
+    else:
+        candidates = (_inference_plan(SpatialSpace(group, mesh, m, tab)) for group in _reduction_partitions(cg))
+        record = min(candidates, key=lambda r: r["s1"]["makespan"])
     pending = out / "pending.json"
     pending.write_text(json.dumps(record))
     _check(pending, cs, mesh)
