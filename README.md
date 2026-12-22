@@ -64,6 +64,10 @@ CPU replay checks plan structure. Use GPU measurements for performance claims an
 establish actual communication overlap. See the [IR C run guide](proto/ir_study/h100_anchor/TRAINING.md)
 for input preparation, search budgets, validation and diagnostics.
 
+The [five-workload comparison plan](proto/ir_study/h100_anchor/COMPARISON.md) covers the full 8B training
+step, four-layer 70B training and LoRA, MLA decode and chunked prefill. It specifies which native expert
+and AutoParallel runs qualify, the 8B regression check and which workloads still need integration.
+
 ## Core library and component tools
 
 Joint search of distributed parallel strategies and GPU kernels for a computation graph on a GPU mesh (meshes of at
