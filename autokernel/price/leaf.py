@@ -452,7 +452,9 @@ def op_model(g: Graph, op: Op, tiling: Tiling, m, tab, sizes=None, *, weight_res
         qa, ka = op.spec.get("query_axis", "s"), op.spec.get("key_axis", "k")
         s, kk = (L(qa) if qa is not None else 1), L(ka)       # no query axis: one query position (a decode step)
         geometry = _causal_geometry(g, op, tiling)
-        _, batch_axes, heads, _, _ = attention_roles(g, op, op.inputs[0])
+        # Reassociation can broadcast the first query across heads carried by another operand.
+        instances = op.inputs[0] if bwd else op.outputs[0]
+        _, batch_axes, heads, _, _ = attention_roles(g, op, instances)
         h = math.prod(L(a) for a in heads)
         batch = math.prod(L(a) for a in batch_axes)
         score_width = sum(math.prod(L(a) for a in attention_roles(g, op, op.inputs[i])[4])
