@@ -1485,7 +1485,7 @@ class _Tracer:
     def op_varlen_attn(self, n, args, kwargs):
         """torch.nn.attention.varlen's packed-document attention over tokens [T, H, D] (TorchTitan's language models).
         One document spanning every token (cu_seq_q = cu_seq_k = [0, T], constants) is the attention over the token
-        axis: causal for the window (-1, 0) or is_causal, full for (-1, -1).  Under enable_gqa, K / V with Hk < Hq heads
+        axis: a causal window (left, 0) includes the query itself. Under enable_gqa, K / V with Hk < Hq heads
         serve query head h from KV head h // (Hq / Hk): read along a broadcast leaf of size Hq / Hk after their head
         leaf, as repeat_interleave.  Returns (O [T, H, D], its lse [H, T], the rng state)"""
         q, k, v, cq, ck = args[:5]
@@ -1502,6 +1502,9 @@ class _Tracer:
                 rep = _Leaf(hq // hk, f"{n.name}r{i}")
                 views[i] = _V(x.tensor, [(*(x.dims[0] or ()), rep), *x.dims[1:]], x.dtype, x.const, x.bcast | {rep})
         o, lse = self.attention(n, *views, None, 0.0, causal, get(8, "scale"))
+        window = get(9, "window_size")
+        if window is not None and window[0] >= 0:
+            self.prod[o.tensor].spec["window_size"] = window[0] + 1
         self.varlen[o.tensor] = views
         rng = _V(None, [None], "int64", const=torch.zeros(2, dtype=torch.int64))
         return _V(o.tensor, [o.dims[1], o.dims[0], o.dims[2]], o.dtype, bcast=o.bcast), lse, rng
@@ -1512,6 +1515,8 @@ class _Tracer:
         do, q, k, v, o, lse, cq, ck = args[:8]
         get = lambda i, key, default=None: args[i] if len(args) > i else kwargs.get(key, default)   # noqa: E731
         self.window_causal(n, get(10, "is_causal", False), get(13, "window_size"))
+        if (get(13, "window_size") or (-1, -1))[0] >= 0:
+            raise Unsupported(f"{n.name}: sliding-window backward")
         self.one_document(n, q, cq, ck)
         views = self.varlen.get(o.tensor)
         if views is None:
@@ -1526,11 +1531,11 @@ class _Tracer:
         return tuple(out)
 
     def window_causal(self, n, causal, window):
-        """causal of a packed-document attention: is_causal, or the window (-1, 0); (-1, -1) / none: full"""
+        """Causal or finite left window. Full attention has no window and no causal flag."""
         window = tuple(window) if window is not None else (-1, -1)
-        if window not in ((-1, -1), (-1, 0)):
+        if window != (-1, -1) and not (len(window) == 2 and window[0] >= -1 and window[1] == 0):
             raise Unsupported(f"{n.name}: a sliding-window attention ({window})")
-        return bool(causal) or window == (-1, 0)
+        return bool(causal) or window[1] == 0
 
     def one_document(self, n, q, cq, ck):
         """the cumulative document boundaries of a packed-document attention: constants [0, T] for queries and keys"""
@@ -1543,7 +1548,8 @@ class _Tracer:
     def attention_backward(self, n, do, q, k, v, o, lse, dropout):
         fwd = self.prod.get(o.tensor)
         ins = [self.tensor_of(x) for x in (q, k, v)]
-        if (fwd is None or fwd.kind != "attention" or fwd.ins != ins or fwd.outs[1] != lse.tensor or dropout
+        if (fwd is None or fwd.kind != "attention" or fwd.spec.get("window_size") or fwd.ins != ins
+                or fwd.outs[1] != lse.tensor or dropout
                 or set(_expand(list(k.bcast))) != set(_expand(list(v.bcast)))):
             raise Unsupported(f"{n.name}: the backward of other than a softmax attention of this trace (without a "
                               "position mask or dropout, K and V broadcast alike)")

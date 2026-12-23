@@ -10,7 +10,7 @@ iteration domain into blocks with digits -- splits of one axis, outer to inner i
   "-"          local: the task covers every value (strided / cyclic blocks when outer to other digits of the axis)
 An axis's leading run of spatial digits is one block index (mixed radix) distributed by block or zigzag; every later
 digit cuts each interval of the block so far into n chunks.  A causal op's task computes only what its mask keeps (its
-key range clipped to its last query); a task the mask removes entirely does not exist.  Edges, communication, merges
+key range clipped to the visible intervals); a task the mask removes entirely does not exist.  Edges, communication, merges
 and steps are not written: lower.py derives them from the families, the consumers' routes and the merge rules.
 """
 from __future__ import annotations
@@ -21,7 +21,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 
 from autokernel.mesh.ir import Illegal
-from proto.ir_study.common.builders import block, chunk_of, cut_ivs, ivs, make_box, merge_ivs
+from proto.ir_study.common.builders import block, chunk_of, cut_ivs, ivs, make_box, merge_ivs, visible_keys
 from proto.ir_study.common.cases import leaves
 
 TIME = ("t0", "t1")
@@ -190,12 +190,12 @@ def blocks(g, digits, val):
 
 
 def clip(g, op, box):
-    """the part of a task's block its causal mask keeps (keys up to its last query); None when it keeps nothing"""
+    """the part of a task's block its causal mask keeps; None when it keeps nothing"""
     sp = op.spec
     if not sp.get("causal"):
         return box
     q, k = sp["query_axis"], sp["key_axis"]
-    keys = cut_ivs(ivs(g, box, k), ((0, ivs(g, box, q)[-1][1]),))
+    keys = cut_ivs(ivs(g, box, k), visible_keys(sp, ivs(g, box, q)))
     return make_box(g, {**dict(box.ranges), k: keys}) if keys else None
 
 

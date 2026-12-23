@@ -941,7 +941,7 @@ def _lse4(lse):
 
 
 def attention_chunked(qh, kh, vh, causal, scale, cap=None, norm="softmax", bias=0.0, parts=(), q_pos=None, chunk=4096,
-                      k_pos=None):
+                      k_pos=None, window_size=None):
     """exact attention of any variant on 4-D (B, H, S, D) views, keys in chunks (fp32 accumulation, no S x K matrix):
     scores scale * (q . k + sum_j q_j . k_j), soft-capped (cap tanh(s / cap)), causally masked (key position <= query
     position; q_pos: the queries' global positions, default the last S of the K keys); softmax -> (o, lse (B,H,S,1)),
@@ -970,7 +970,10 @@ def attention_chunked(qh, kh, vh, causal, scale, cap=None, norm="softmax", bias=
             sc = cap * torch.tanh(sc / cap)
         if causal:
             kp = torch.arange(c0, c1, device=dev) if k_pos is None else k_pos[c0:c1]
-            sc = sc.masked_fill(kp[None, :] > q_pos[:, None], -math.inf)
+            excluded = kp[None, :] > q_pos[:, None]
+            if window_size is not None:
+                excluded = excluded | (kp[None, :] <= q_pos[:, None] - window_size)
+            sc = sc.masked_fill(excluded, -math.inf)
         vc = vh[:, :, c0:c1].to(dt)
         if norm == "sigmoid":
             acc += torch.matmul(torch.sigmoid(sc + bias), vc)
@@ -988,17 +991,16 @@ def attention_chunked(qh, kh, vh, causal, scale, cap=None, norm="softmax", bias=
     return (acc / torch.where(l > 0, l, torch.ones_like(l))).to(qh.dtype), lse
 
 
-def _fa3(qh, kh, vh, causal, scale, cap=None):
+def _fa3(qh, kh, vh, causal, scale, cap=None, window_size=(-1, -1)):
     """FlashAttention-3 (Hopper, flash_attn_interface), plain or with logit soft-capping (cap); K / V may have fewer
-    heads than Q (grouped, flash_api.cpp:781); causal: aligned to the bottom right (runtime/dispatch.fa3_fits: called
-    square); (o, lse (B,H,S,1))"""
+    heads than Q (grouped, flash_api.cpp:781); causal and window_size: aligned to the bottom right; (o, lse (B,H,S,1))"""
     from flash_attn_interface import flash_attn_func
     q, k, v = (x.transpose(1, 2) for x in (qh, kh, vh))                # (B, S, H, D)
     try:
-        res = flash_attn_func(q, k, v, softmax_scale=scale, causal=causal, softcap=float(cap or 0.0),
+        res = flash_attn_func(q, k, v, softmax_scale=scale, window_size=window_size, causal=causal, softcap=float(cap or 0.0),
                               return_attn_probs=True)
     except TypeError:                                                   # versions without return_attn_probs
-        res = flash_attn_func(q, k, v, softmax_scale=scale, causal=causal, softcap=float(cap or 0.0))
+        res = flash_attn_func(q, k, v, softmax_scale=scale, window_size=window_size, causal=causal, softcap=float(cap or 0.0))
     if not isinstance(res, tuple) or len(res) < 2:
         raise RuntimeError("flash_attn_interface.flash_attn_func returned no log-sum-exp (needed by the merges)")
     return res[0].transpose(1, 2), _lse4(res[1])
@@ -1119,10 +1121,21 @@ def _flashinfer_mla(qh, kh, parts, scale):
 def attention_fwd4(op, qh, kh, vh, causal, impl, parts=(), q_pos=None, *, omit_lse=False, q_ranges=None):
     """one attention (or a piece of one) on 4-D (B, H, S, D) views under the op's variant and the dispatched
     implementation (runtime/dispatch.py); returns (o in q's dtype, lse (B,H,S,1) fp32, or None for sigmoid).
+    causal: boolean, or the two local window bounds of a regional call from dispatch._window_pieces.
     q_pos: the queries' global positions (causal; default the last S of the keys); q_ranges: the same positions as
     runs (local start, global start, length), for an implementation called per run (fa3_qv)"""
     scale = attn_scale(op, qh.shape[-1])
     cap, norm = op.spec.get("softcap"), op.spec.get("norm", "softmax")
+    if "window_size" in op.spec:
+        width = op.spec["window_size"]
+        left, right = causal if isinstance(causal, tuple) else (width - 1, 0)
+        if _REF[0] or not qh.is_cuda or qh.dtype in (torch.float32, torch.float64):
+            if q_pos is None and right:
+                q_pos = torch.arange(kh.size(2) - qh.size(2), kh.size(2), device=qh.device) + right
+            return attention_chunked(qh, _gqa(qh, kh), _gqa(qh, vh), True, scale, q_pos=q_pos, window_size=width)
+        if impl != "fa3" or parts or q_pos is not None or norm != "softmax" or cap:
+            raise ValueError(f"{op.name}: local attention requires a plain FA3 region")
+        return _fa3(qh, kh, vh, False, scale, window_size=(left, right))
     if impl == "flashinfer_mla" and qh.dtype not in (torch.float32, torch.float64) and qh.is_cuda and not _REF[0]:
         return _flashinfer_mla(qh, kh, parts, scale)
     if impl == "fa3_qv" and qh.dtype not in (torch.float32, torch.float64) and qh.is_cuda and not _REF[0]:

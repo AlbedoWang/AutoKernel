@@ -121,7 +121,24 @@ def _attention_pieces(g, op, regions, *, prefix=False):
     qa, ka = op.spec.get("query_axis", "s"), op.spec.get("key_axis", "k")
     rows = _attention_ranges(g, op, qt, qa, regions[qt])
     cols = _attention_ranges(g, op, kt, ka, regions[kt])
+    if "window_size" in op.spec:
+        return _window_pieces(rows, cols, op.spec["window_size"])
     return _attention_interval_pieces(rows, cols, op.spec.get("causal"), prefix=prefix)
+
+
+def _window_pieces(rows, cols, width):
+    """Intersect the mask with each rectangle. FA3 aligns the last query with the last key,
+    so shift the two window bounds by the difference of their global positions."""
+    pieces = []
+    for ro, a, nr in _cp_triplets(rows):
+        for co, c, nc in _cp_triplets(cols):
+            lo, hi = max(a, c), min(a + nr, c + nc + width - 1)
+            if lo >= hi:
+                continue
+            first, end = max(c, lo - width + 1), min(c + nc, hi)
+            right = hi - end
+            pieces.append((ro + lo - a, hi - lo, co + first - c, end - first, (width - 1 - right, right)))
+    return tuple(pieces)
 
 
 def _attention_interval_pieces(rows, cols, causal, *, prefix=False):
@@ -356,6 +373,12 @@ def dispatch(g, op, local_q_rows=None, local_keys=None, causal_cp=False, machine
         return "lib"
     libs = _libs(machine)
     parts, cap, norm = attention_form(op) if op.kind == "attention" else ((), None, "softmax")
+    if "window_size" in op.spec:
+        if (op.kind != "attention" or parts or cap or norm != "softmax" or "fa3" not in libs
+                or op.spec.get("position_mask") or causal_cp):
+            from autokernel.mesh.ir import Unsupported
+            raise Unsupported(f"{op.name}: unsupported local attention geometry or backend")
+        return "fa3"
     if op.spec.get("position_mask"):
         if "key_position_start" in op.spec and local_q_rows == 1 and "cudnn" in libs:
             roles = [attention_roles(g, op, t) for t in op.inputs[:3]]

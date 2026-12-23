@@ -91,7 +91,7 @@ from autokernel.price.leaf_tables import stream_time
 from autokernel.price.serial import visible_pairs
 from autokernel.price.steps import piece_time
 from autokernel.price.transfer import NCCL_OF, mover_time
-from autokernel.runtime.dispatch import _attention_interval_pieces, attention_roles, capable_impls, dispatch, library_op
+from autokernel.runtime.dispatch import _attention_interval_pieces, _window_pieces, attention_roles, capable_impls, dispatch, library_op
 from autokernel.tools.check_ops import sliced_graph
 from proto.ir_study.common.builders import (_causal_square, cov_boxes, coverage, covers, intersect, ivs, make_box,
                                             needed, project, union_box, union_cov)
@@ -252,7 +252,8 @@ class Blocks:
         g, m = self.g, self.m
         lop = library_op(g, op)
         flash = dispatch(g, op) == "flash"
-        pieces = _attention_interval_pieces(rows, cols, True, prefix=flash)
+        pieces = (_window_pieces(rows, cols, op.spec["window_size"]) if "window_size" in op.spec
+                  else _attention_interval_pieces(rows, cols, True, prefix=flash))
         qa, ka = op.spec["query_axis"], op.spec["key_axis"]
         if not _regional(g, lop):
             whole = visible_pairs(((0, g.axes[qa].size),), ((0, g.axes[ka].size),))
@@ -276,6 +277,10 @@ class Blocks:
     def _regional_calls(self, gm, op, lop, tiling, flash, pieces, heads):
         """(impl, seconds of each library call) of a block's pieces under the cheapest implementation able to run them
         (runtime/dispatch.capable_impls, D3). Price each missing piece by its geometry. Ties keep the default."""
+        if "window_size" in op.spec:
+            if "fa3" not in capable_impls(gm, op, tiling):
+                raise ValueError(("unsupported FA3 window", op.name, heads))
+            return "fa3", [_piece_compute(gm, lop, tiling, self.m, flash, [p]) for p in pieces]
         rows = measured(self.host).t
         if self.training:
             calls = [rows.get(piece_key(gm, op, tiling, n, k, d, "fa3")) for _, n, _, k, d in pieces]
@@ -380,7 +385,13 @@ def _piece_compute(g, op, tiling, m, flash, pieces):
     dense_eff = 1.0 if flash else noncausal_attention_eff(m.name.split("x")[0], tc, hbm, sms)
     total = 0.0
     for _, rows, _, keys, causal in pieces:
-        pairs = rows * (2 * keys - rows + 1) // 2 if causal else rows * keys
+        if "window_size" in op.spec:
+            left, right = causal
+            offset = keys - rows
+            pairs = (visible_pairs(((offset + right, keys + right),), ((0, keys),))
+                     - visible_pairs(((offset - left - 1, keys - left - 1),), ((0, keys),)))
+        else:
+            pairs = rows * (2 * keys - rows + 1) // 2 if causal else rows * keys
         eff = 1.0 if causal else dense_eff
         compute = 2 * (score + value) * instances * pairs / (tc * eff * attn_waves(rows, instances, sms))
         resident = (rows * (q_bytes + out_bytes) + keys * kv_bytes) / hbm
@@ -439,7 +450,7 @@ def _regional(g, op):
     its serial-axis condition holds for every block, which cuts both sequence axes)"""
     return (not op.spec.get("position_mask") and len(op.inputs) == 3
             and all(g.tensors[t].dtype in ("bf16", "fp16") for t in op.inputs)
-            and dispatch(g, op) in ("cudnn", "flash"))
+            and dispatch(g, op) in ("cudnn", "flash", "fa3"))
 
 
 # ----------------------------------------------------------------------------------------------- moves

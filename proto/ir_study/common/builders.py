@@ -92,11 +92,19 @@ def project(g, op, region, t):
     return make_box(g, {x: ivs(g, region, ren.get(x, x)) for x in leaves(g, t)})
 
 
+def visible_keys(sp, rows):
+    """Union of causal key intervals needed by the given query intervals."""
+    width = sp.get("window_size")
+    if width is None:
+        return ((0, rows[-1][1]),)
+    return merge_ivs((max(0, lo - width + 1), hi) for lo, hi in rows)
+
+
 def needed(g, op, out, box):
-    """Union of visible contributions: key prefix for query outputs, query suffix for key outputs."""
+    """Union of visible contributions, including the clipped left boundary of a causal window."""
     sp = op.spec
     if sp.get("causal") and sp.get("key_axis") in op.out_contract(out):
-        return make_box(g, {sp["key_axis"]: ((0, ivs(g, box, sp["query_axis"])[-1][1]),)})
+        return make_box(g, {sp["key_axis"]: visible_keys(sp, ivs(g, box, sp["query_axis"]))})
     if sp.get("causal") and sp.get("query_axis") in op.out_contract(out):
         q, k = sp["query_axis"], sp["key_axis"]
         return make_box(g, {q: ((ivs(g, box, k)[0][0], g.axes[q].size),)})
@@ -104,9 +112,10 @@ def needed(g, op, out, box):
 
 
 def masked(g, op, region):
-    """the op's causal mask removes every contribution of `region` (all its keys follow all its queries)"""
+    """the op's causal mask removes every contribution of `region`"""
     sp = op.spec
-    return bool(sp.get("causal")) and ivs(g, region, sp["key_axis"])[0][0] >= ivs(g, region, sp["query_axis"])[-1][1]
+    return bool(sp.get("causal")) and not cut_ivs(ivs(g, region, sp["key_axis"]),
+                                                   visible_keys(sp, ivs(g, region, sp["query_axis"])))
 
 
 def _causal_square(g, op, region):
