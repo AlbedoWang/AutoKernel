@@ -1,0 +1,30 @@
+--- a/autokernel/data/tables/h100/leaf_measured.jsonl
++++ b/autokernel/data/tables/h100/leaf_measured.jsonl
+@@ -114936,3 +114936,5 @@
+ {"probe": "leaf", "source": "cal/leaf.json", "key": "attention_bwd||True|2x2x16384x128:bf16:k_proj_weight00,q_proj_weight001,s,q_proj_weight01|2x16384x128:bf16:k_proj_weight00,s_k,q_proj_weight01|16384x2x128:bf16:s_k,k_proj_weight00,v_proj_weight01|2x2x16384x128:bf16:k_proj_weight00,q_proj_weight001,s,v_proj_weight01|16384x2x2x128:bf16:s,k_proj_weight00,q_proj_weight001,v_proj_weight01|2x2x16384:fp32:k_proj_weight00,q_proj_weight001,s|impl:fa3", "us": 1134.5280408859253, "samples_us": [1134.5280408859253, 1135.200023651123, 1133.247971534729, 1135.4559659957886, 1134.2079639434814], "impl": "fa3", "reps": 1}
+ {"probe": "leaf", "source": "cal/attention.json", "key": "attention||False|8x4x7168x128:bf16:k_proj_weight00,q_proj_weight001,s,q_proj_weight01|8x2048x128:bf16:k_proj_weight00,s_k,q_proj_weight01|2048x8x128:bf16:s_k,k_proj_weight00,v_proj_weight01|impl:fa3", "us": 335.00799536705017, "samples_us": [335.00799536705017, 334.6880078315735, 335.01601219177246, 334.9039852619171, 335.207998752594], "impl": "fa3", "reps": 4}
+ {"probe": "leaf", "source": "cal/attention.json", "key": "attention||False|8x4x2048x128:bf16:k_proj_weight00,q_proj_weight001,s,q_proj_weight01|8x7168x128:bf16:k_proj_weight00,s_k,q_proj_weight01|7168x8x128:bf16:s_k,k_proj_weight00,v_proj_weight01|impl:fa3", "us": 324.24798607826233, "samples_us": [324.24798607826233, 323.5839903354645, 324.0559995174408, 324.65600967407227, 324.75200295448303], "impl": "fa3", "reps": 4}
++{"probe": "leaf", "source": "absorbed-20261223-0131/n4/four/cal/leaf.json", "key": "attention_bwd||True|8x2x16384x128:bf16:k_proj_weight00,q_proj_weight001,s,q_proj_weight01|8x16384x128:bf16:k_proj_weight00,s_k,q_proj_weight01|16384x8x128:bf16:s_k,k_proj_weight00,v_proj_weight01|8x2x16384x128:bf16:k_proj_weight00,q_proj_weight001,s,v_proj_weight01|16384x8x2x128:bf16:s,k_proj_weight00,q_proj_weight001,v_proj_weight01|8x2x16384:fp32:k_proj_weight00,q_proj_weight001,s|impl:fa3", "us": 4399.61576461792, "samples_us": [4397.600173950195, 4399.61576461792, 4399.199962615967, 4403.295993804932, 4402.336120605469], "impl": "fa3", "reps": 1}
++{"probe": "leaf", "source": "absorbed-20261223-0131/n4/four/cal/leaf.json", "key": "attention_bwd||True|4x4x16384x128:bf16:k_proj_weight00,q_proj_weight001,s,q_proj_weight01|4x16384x128:bf16:k_proj_weight00,s_k,q_proj_weight01|16384x4x128:bf16:s_k,k_proj_weight00,v_proj_weight01|4x4x16384x128:bf16:k_proj_weight00,q_proj_weight001,s,v_proj_weight01|16384x4x4x128:bf16:s,k_proj_weight00,q_proj_weight001,v_proj_weight01|4x4x16384:fp32:k_proj_weight00,q_proj_weight001,s|impl:fa3", "us": 4402.016162872314, "samples_us": [4396.768093109131, 4396.512031555176, 4404.575824737549, 4403.359889984131, 4402.016162872314], "impl": "fa3", "reps": 1}
+--- a/proto/ir_study/common/cases.py
++++ b/proto/ir_study/common/cases.py
+@@ -25,8 +25,8 @@
+
+ from proto.ir_study.common.plan import Box
+
+-MESHES = ((("u", 8),), (("a", 2), ("b", 4)), (("a", 4), ("b", 2)))
+-MESH_NAMES = {"8": MESHES[0], "2x4": MESHES[1], "4x2": MESHES[2]}       # the --mesh names of the run scripts
++MESHES = ((("u", 2),), (("a", 2), ("b", 4)), (("a", 4), ("b", 2)))
++MESH_NAMES = {"2": MESHES[0], "2x4": MESHES[1], "4x2": MESHES[2]}       # the --mesh names of the run scripts
+ SUB_LAYER = ("C2", "C5")                # attention-only sub-layers: frozen (CLAUDE.md, Hard Scope Gate, 2026-12-10)
+ FROZEN = "Sub-layer C2/C5 frozen; use C4/C6 full layer."
+
+@@ -56,7 +56,7 @@
+     """the --mesh name of a MESHES entry"""
+     mesh = tuple(tuple(d) for d in mesh)
+     return next(k for k, v in MESH_NAMES.items() if v == mesh)
+-WORLD = 8
++WORLD = 2
+ SEQ = "s"                       # workloads/registry.SEQ_AXIS: the sequence axis of the prefill layers
+ CASES = {"C2": ("llama_prefill", "above"), "C3": ("llama_prefill", "below"), "C4": ("llama_prefill", "whole"),
+          "C5": ("deepseek_v3_prefill", "above"), "C6": ("deepseek_v3_prefill", "whole"),
