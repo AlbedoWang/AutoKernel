@@ -141,7 +141,7 @@ def check_call(gm, lop, ins, outs, meta):
     """numerics of one leaf call (runtime/lib._run_bound_op with meta, the timed call) against the fp64 math path on
     the same bf16 inputs, by FlashAttention-3's own test rule (hopper/test_flash_attn.py:256-257, :286 at c3d14b2):
     max|out - ref| <= 2 max|pt - ref| + fwd_atol, fwd_atol = 2 max|(bf16(ref) + 0.3 - 0.3) - bf16(ref)|, pt the bf16
-    math path (impl sdpa_math_parts: fp32 accumulation, bf16 output; FA3's pt computes in bf16 throughout, so this pt
+    math path (fp32 accumulation, bf16 output; FA3's pt computes in bf16 throughout, so this pt
     is the stricter); the statistic by FlashInfer's MLA test (tests/attention/test_deepseek_mla.py:195-196 at v0.7.6):
     |lse - ref| <= 1e-3 + 1e-3 |ref|.  Then the same implementation as the regional leaf (lib._attention_region, the
     executor's call for a block cutting a sequence axis; fp32 outputs as the executor's work state) on the second half
@@ -151,7 +151,7 @@ def check_call(gm, lop, ins, outs, meta):
     from proto.ir_study.h100_anchor.execute import rel_error
     oo = next(o for o in lop.outputs if o not in lop.stats)
     so = next((o for o in lop.outputs if o in lop.stats), None)
-    math_path = dict(impl="sdpa_math_parts")
+    math_path = dict(impl="torch_chunked")
     lib._run_bound_op(gm, lop, ins, outs, meta=meta)
     pt = {o: torch.empty_like(x) for o, x in outs.items()}
     lib._run_bound_op(gm, lop, ins, pt, meta=math_path)

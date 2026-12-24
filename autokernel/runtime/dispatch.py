@@ -13,7 +13,7 @@ PREFIX_ATTN_IMPLS = ("aten_flash_prefix", "aten_flash_prefix_paged")
 # library implementations that can skip writing a statistic output no one reads (capability; priced by
 # price/leaf._unread_statistic_saving)
 SKIPS_UNREAD_STATISTIC = PREFIX_ATTN_IMPLS
-TAGGED = ("flashinfer_mla", "fa3_softcap", "fa3_qv", "fa3", "torch_chunked", "sdpa_math_parts", *PREFIX_ATTN_IMPLS)
+TAGGED = ("flashinfer_mla", "fa3_softcap", "fa3_qv", "fa3", "torch_chunked", *PREFIX_ATTN_IMPLS)
 
 ATTN_BACKEND = "cudnn"
 
@@ -372,7 +372,10 @@ def dispatch(g, op, local_q_rows=None, local_keys=None, causal_cp=False, machine
         if dims and "flashinfer" in libs and flashinfer_mla_fits(*dims) and not op.spec.get("causal") and not cap \
                 and norm == "softmax":
             return "flashinfer_mla"
-        return "sdpa_math_parts"
+        if fa3_qv_fits(g, op, machine):
+            return "fa3_qv"
+        from autokernel.mesh.ir import Unsupported
+        raise Unsupported(f"{op.name}: no fused backend for multi-part attention scores")
     if norm == "sigmoid":
         return "torch_chunked"                    # no library has sigmoid attention: key-chunked torch
     if cap:
@@ -425,10 +428,14 @@ def capable_impls(g, op, tiling):
     conditions hold; FlashAttention-3's qv call where it computes the op (fa3_qv_fits); FlashAttention-3's plain call
     where it computes the op (fa3_fits)"""
     op = library_op(g, op)
-    impl = leaf_dispatch(g, op, tiling)
+    from autokernel.mesh.ir import Unsupported
+    try:
+        impl = leaf_dispatch(g, op, tiling)
+    except Unsupported:
+        return ()
     if impl == "aten_flash_prefix_paged":
         return (impl, "aten_flash_prefix")
-    if fa3_qv_fits(g, op):
+    if impl != "fa3_qv" and fa3_qv_fits(g, op):
         return (impl, "fa3_qv")
     if impl != "fa3" and fa3_fits(g, op, tiling):
         return (impl, "fa3")

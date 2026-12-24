@@ -24,7 +24,8 @@ from collections import defaultdict
 from dataclasses import dataclass, replace
 from multiprocessing import Pool
 
-from autokernel.mesh.ir import Illegal, Mesh
+from autokernel.mesh.ir import Illegal, Mesh, Tiling
+from autokernel.runtime.dispatch import capable_impls
 from proto.ir_study.common.builders import make_box
 from proto.ir_study.common.cost import Blocks
 from proto.ir_study.ir_c.coarsen import macro_compute_price, member_family
@@ -63,6 +64,11 @@ def macro_digits(cg, macro, mesh, symmetric_dims=True):
     """every legal spatial digit tuple of the macro: space.spatials over its axes x zigzag, each member family
     passing ir.check_family"""
     g, dims = cg.case.g, dict(mesh)
+    # Multi-part score support depends on the operand identity and inner axes, which no digit can cut.
+    for name in macro.ops:
+        op = g.op_by_name(name)
+        if op.spec.get("score_parts") and not capable_impls(g, op, Tiling("mesh", name, ())):
+            return
     for spatial in spatials(g, list(macro.axes), mesh, symmetric_dims):
         for digits in zigzags(g, spatial):
             try:

@@ -13,22 +13,18 @@ from proto.ir_study.common.plan import Move
 
 def _endpoints(run, output, grad):
     """Preserve compressed arrival and release edges when reordering device copies."""
-    boundary = cost._boundary_deps(run.case, run.plan, run.node_of, run.nodes, output, grad)
-    release = set().union(*boundary.values())
-    groups = defaultdict(set)
+    # A collective can be the first or last move on several queues. Select
+    # endpoints per destination in the same order as cost._boundary_deps.
+    groups = defaultdict(list)
     for i, task in enumerate(run.tasks):
         if isinstance(task, Move) and task.tensor in (output, grad):
             k = run.node_of[i]
-            groups[task.tensor, task.dst, run.nodes[k].res[0][0]].add(k)
+            groups[task.tensor, task.dst, run.nodes[k].res[0][0]].append(k)
     for (tensor, _, _), group in groups.items():
-        if tensor == grad:
-            first, = group.intersection(boundary)
-            for k in sorted(group - {first}):
-                yield first, k
-        else:
-            last, = group.intersection(release)
-            for k in sorted(group - {last}):
-                yield k, last
+        endpoint = min if tensor == grad else max
+        edge = endpoint(group, key=lambda k: run.nodes[k].order)
+        for k in sorted(set(group) - {edge}):
+            yield (edge, k) if tensor == grad else (k, edge)
 
 
 def _queues(nodes, tasks):

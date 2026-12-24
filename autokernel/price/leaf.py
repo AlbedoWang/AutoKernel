@@ -101,6 +101,9 @@ def leaf_key(g: Graph, op: Op, tiling: Tiling, impl: str | None = None) -> str:
     from autokernel.mesh.ir import layout_of
     from autokernel.mesh.shapes import tile_shape
     from autokernel.runtime.dispatch import _causal_geometry, _indexed_write_shard, library_op
+    if impl == "sdpa_math_parts":
+        from autokernel.mesh.ir import Unsupported
+        raise Unsupported("sdpa_math_parts is retired")
     if op.phase == "opt":
         # an optimizer step runs its fused update itself (runtime/lib.py: adam / sgd), not a matched library leaf
         parts = ["opt", op.spec.get("fn", "")]
@@ -397,6 +400,18 @@ def _attention_bwd_passes(g, op, tiling, m):
     return stream_time(m, nbytes) + 2 * m.launch("graph")
 
 
+def _batched_gemm_body(g, op, m, batch, rows, cols, inner, extent):
+    """One batched contraction, excluding launch. Only axes present in an operand cost bytes."""
+    from autokernel.mesh.semantics import _leaf_axes as operand_axes
+
+    traffic = sum(g.tensors[t].esize * extent(operand_axes(g, t, op))
+                  for t in dict.fromkeys((*op.inputs, *op.outputs)))
+    # tc is in FLOP/s. For wide math use one FP32 instruction per multiply-add.
+    narrow = all(g.tensors[t].dtype in ("bf16", "fp16") for t in (*op.inputs, *op.outputs))
+    macs_per_second = m.gpu.compute["tc"] / 2 if narrow else m.gpu.compute["ew"]
+    return max(batch * rows * cols * inner / macs_per_second, stream_time(m, traffic))
+
+
 def op_model(g: Graph, op: Op, tiling: Tiling, m, tab, sizes=None, *, weight_residency="rotation",
              impl=None) -> float | None:
     """sizes: local axis sizes overriding the tiling's (a serial op's step shape, price/serial.py)"""
@@ -420,11 +435,16 @@ def op_model(g: Graph, op: Op, tiling: Tiling, m, tab, sizes=None, *, weight_res
         Nx = math.prod(L(a) for a in oax if a in in1 and a not in in0) or 1
         Bx = math.prod(L(a) for a in oax if a in in0 and a in in1) or 1          # batch axes
         Kx = math.prod(L(a) for a in op.contract_axes) or 1
-        if op.spec.get("fn") == "rmsnorm_dgain" or len(op.inputs) != 2 or Kx == 1 or Bx > 1:
-            # not a dense GEMM: batched / degenerate contractions run as one bandwidth-bound kernel
+        if op.spec.get("fn") == "rmsnorm_dgain" or len(op.inputs) != 2 or Kx == 1:
+            # Non-matrix reductions and degenerate contractions stream their operands.
             if weight_residency != "rotation":
                 return None
             return stream_time(m, op_bytes(g, op, tiling)) + launch
+        if Bx > 1:
+            if weight_residency != "rotation":
+                return None
+            return _batched_gemm_body(g, op, m, Bx, Mx, Nx, Kx,
+                                      lambda axes: math.prod(L(a) for a in axes)) + launch
         if ("NK_transpose", weight_residency, "bf16") in tab.gemm_rows and all(
                 g.tensors[t].dtype == "bf16" for t in (*op.inputs, o)):
             from autokernel.mesh.semantics import _leaf_axes as operand_axes
@@ -497,6 +517,11 @@ def op_model(g: Graph, op: Op, tiling: Tiling, m, tab, sizes=None, *, weight_res
             full = max(pair_flops * kk * h * batch / tc, op_bytes(g, op, tiling) / hbm)
             # Clamp and write the int32 lengths, compare and normalize LSE, and up to two Flash launches.
             return full + pack + copies + (6 + (g.tensors[op.inputs[-1]].dtype != "int64")) * launch
+        if parts:
+            impl = impl or leaf_dispatch(g, op, tiling)
+            if impl not in ("fa3_qv", "flashinfer_mla"):
+                from autokernel.mesh.ir import Unsupported
+                raise Unsupported(f"{op.name}: no score-part implementation {impl}")
         if geometry == "regions":
             worst = max(pair_flops * pairs * h * batch / (tc * eff) + calls * launch
                         for pairs, calls in _attention_rank_work(g, op, tiling))
@@ -508,10 +533,9 @@ def op_model(g: Graph, op: Op, tiling: Tiling, m, tab, sizes=None, *, weight_res
             if impl == "flashinfer_mla":
                 # _flashinfer_mla converts the returned FP32 log-sums from base 2 to natural logs.
                 passes += stream_time(m, 2 * 4 * batch * h * s) + launch
-            elif impl in ("sdpa_math_parts", "torch_chunked"):
-                # attention_chunked materializes each partial score and the probabilities. K and V
-                # are independently cast after head expansion, even when they alias in storage.
-                elements = s * kk * (len(parts) + 2)
+            elif impl == "torch_chunked":
+                # Standalone scores and probabilities. K and V are cast after head expansion.
+                elements = 2 * s * kk
                 if g.tensors[op.inputs[0]].esize < 4:
                     elements += kk * (score_width + value_width)
                 passes += stream_time(m, 2 * 4 * batch * h * elements)
@@ -725,4 +749,8 @@ def gemm_rows_time(g: Graph, op: Op, tiling: Tiling, m, tab, rows: int, axis: st
     Mx = dim([a for a in oax if a in in0 and a not in in1])
     Nx = dim([a for a in oax if a in in1 and a not in in0])
     Kx = dim(list(op.contract_axes))
+    batch = dim([a for a in oax if a in in0 and a in in1])
+    if batch > 1 and Kx > 1:
+        # The caller charges each step's launch separately.
+        return _batched_gemm_body(g, op, m, batch, Mx, Nx, Kx, dim)
     return tab.gemm(Mx, Nx, Kx)
