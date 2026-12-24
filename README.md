@@ -70,6 +70,10 @@ It pins the experiment source, restores each search and execution variant and li
 the AutoParallel, TorchTitan and Megatron commands with their validation limits.
 The [original comparison plan](proto/ir_study/h100_anchor/COMPARISON.md) describes the protocol.
 
+For the **two-node Llama 3 8B training step** on 16 H100s, follow the
+[2×8 EFA run guide](artifacts/mesh-8b-efa/README.md). It includes the search and GPU
+sources, native TorchTitan commands, validation records and per-rank timing samples.
+
 ## Core library and component tools
 
 Joint search of distributed parallel strategies and GPU kernels for a computation graph on a GPU mesh (meshes of at

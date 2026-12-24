@@ -1,0 +1,582 @@
+--- a/autokernel/workloads/registry.py
++++ b/autokernel/workloads/registry.py
+@@ -40 +40 @@
+-    from autokernel.mesh.ir import Layout, R, Unsupported, sharded
++    from autokernel.mesh.ir import Layout, S, Unsupported, replicated
+@@ -43 +42,0 @@
+-    (unit, _), = mesh
+@@ -60 +59 @@
+-            return g, ({}, {t: Layout(t, "mesh", ((unit, R),)) for t in g.outputs})
++            return g, ({}, {t: replicated(g, t) for t in g.outputs})
+@@ -63 +62,4 @@
+-    io = [{t: sharded(g, t, unit, SEQ_AXIS) for t in ts if SEQ_AXIS in g.tensors[t].axes}
++    axis = g.axes[SEQ_AXIS]
++    shard = S(axis.parts[0] if axis.parts else SEQ_AXIS)
++    per_unit = tuple((u, shard) for u, _ in mesh)
++    io = [{t: Layout(t, "mesh", per_unit) for t in ts if SEQ_AXIS in g.tensors[t].axes}
+@@ -75 +77 @@
+-    """d: {"kind": "torch", "model": one of MODELS, "mesh": [n] (or "world": n), "L", "batch", "ends", "config"};
++    """d: {"kind": "torch", "model": one of MODELS, "mesh": [n] (or "world": n), [a, b] for layers, "L", "batch", "ends", "config"};
+@@ -77 +79 @@
+-    from autokernel.mesh.ir import Unsupported
++    from autokernel.mesh.ir import Unsupported, make_mesh
+@@ -81,3 +83,3 @@
+-    if len(dims) != 1:
+-        raise Unsupported("only one-dimensional meshes are supported")
+-    mesh = (("u", int(dims[0])),)
++    if len(dims) not in (1, 2) or any(int(n) < 1 for n in dims):
++        raise Unsupported(f"expected one or two positive mesh dimensions, got {dims}")
++    mesh = make_mesh(tuple(map(int, dims))).dims
+@@ -89,0 +92,2 @@
++    if len(dims) != 1:
++        raise Unsupported("two-dimensional meshes require a layer traced alone (ends {})")
+--- a/autokernel/workloads/titan_train.py
++++ b/autokernel/workloads/titan_train.py
+@@ -125,2 +125 @@
+-    (unit, _), = mesh
+-    return {}, {"loss": Layout("loss", "mesh", ((unit, R),))}
++    return {}, {"loss": Layout("loss", "mesh", tuple((unit, R) for unit, _ in mesh))}
+--- a/proto/ir_study/common/builders.py
++++ b/proto/ir_study/common/builders.py
+@@ -26 +26 @@
+-from proto.ir_study.common.cases import leaves
++from proto.ir_study.common.cases import WORLD, leaves
+@@ -305 +305 @@
+-        """other devices, nearest first: fewest differing mesh coordinates, then rank"""
++        """other devices, nearest first: same host, fewest differing mesh coordinates, then rank"""
+@@ -308 +308 @@
+-                      key=lambda d: (sum(x != y for x, y in zip(c, self.mesh.coords(d))), d))
++                      key=lambda d: (dst // WORLD != d // WORLD, sum(x != y for x, y in zip(c, self.mesh.coords(d))), d))
+--- a/proto/ir_study/common/cases.py
++++ b/proto/ir_study/common/cases.py
+@@ -28 +28,2 @@
+-MESHES = ((("u", 8),), (("a", 2), ("b", 4)), (("a", 4), ("b", 2)))
++WORLD = 8  # ranks per H100 host
++MESHES = ((("u", WORLD),), (("a", 2), ("b", 4)), (("a", 4), ("b", 2)))
+@@ -29,0 +31 @@
++SEARCH_MESHES = {**MESH_NAMES, "2x8": (("a", 2), ("b", WORLD))}
+@@ -56 +58 @@
+-    """the --mesh name of a MESHES entry"""
++    """the --mesh name of a search target"""
+@@ -58,2 +60 @@
+-    return next(k for k, v in MESH_NAMES.items() if v == mesh)
+-WORLD = 8
++    return next(k for k, v in SEARCH_MESHES.items() if v == mesh)
+@@ -77 +78 @@
+-           # Meta-Llama-3-70B's widths over llama_torch.CONFIG (Llama-3-8B's: the same norm epsilon, RoPE theta and
++           # Meta-Llama-3-8B's widths over llama_torch.CONFIG (Llama-3-8B's: the same norm epsilon, RoPE theta and
+@@ -81 +82 @@
+-                                 "full": dict(hidden_size=8192, intermediate_size=28672, num_attention_heads=64,
++                                 "full": dict(hidden_size=4096, intermediate_size=14336, num_attention_heads=32,
+@@ -126 +127 @@
+-def case(name, size="small"):
++def case(name, size="small", mesh=None):
+@@ -128 +129 @@
+-    g0, g, sharded = _layer(model, size)
++    g0, g, sharded = _layer(model, size, tuple(n for _, n in mesh) if mesh is not None else (WORLD,))
+@@ -169 +170 @@
+-def _layer(model, size):
++def _layer(model, size, shape):
+@@ -173 +174 @@
+-    g0, kw = workload(dict(kind="torch", model=model, L=1, batch=BATCH[model], mesh=[WORLD], ends={},
++    g0, kw = workload(dict(kind="torch", model=model, L=1, batch=BATCH[model], mesh=list(shape), ends={},
+--- a/proto/ir_study/common/cost.py
++++ b/proto/ir_study/common/cost.py
+@@ -48 +48 @@
+-    copy engine     always: per move its copies in the tensor's dense storage layout (ce_copies: the innermost
++    copy engine     node-local: per move its copies in the tensor's dense storage layout (ce_copies: the innermost
+@@ -52 +52 @@
+-  NCCL collectives use transfer.mover_time (subgroup tables for n < 8). Compare executable realizations by
++  NCCL uses local subgroup tables or the remote group profile. Compare executable realizations by
+@@ -55 +55 @@
+-  price(realized=) prices named groups in a given realization instead (an executed plan's; the others on CE).
++  price(realized=) prices named groups in a given realization instead (an executed plan's; the others on their legal defaults).
+@@ -84 +84 @@
+-from autokernel.mesh.ir import BLOCK, Mesh, Tiling, bytes_local, layout_of, local_size, merge_label_of
++from autokernel.mesh.ir import BLOCK, Illegal, Mesh, Tiling, bytes_local, layout_of, local_size, merge_label_of
+@@ -92,2 +91,0 @@
+-from autokernel.price.steps import piece_time
+-from autokernel.price.transfer import NCCL_OF, mover_time
+@@ -100,0 +99 @@
++from proto.ir_study.common.topology import collective_time, remote
+@@ -576,0 +576 @@
++    local = not remote(members)
+@@ -580,2 +580,3 @@
+-        move_s[i] = move_time(mv)
+-        ce[mv.dst] += move_s[i]
++        if local:
++            move_s[i] = move_time(mv)
++            ce[mv.dst] += move_s[i]
+@@ -591 +592 @@
+-        nccl["rotation"] = piece_time(m, "nccl", block, n) + stream(2 * block)
++        nccl["rotation"] = collective_time(m, "rotation", block, members) + stream(2 * block)
+@@ -598 +599 @@
+-        nccl["all-to-all"] = mover_time(m, NCCL_OF["all_to_all"], block * n, n) + pack + (n - 1) * stream(2 * block)
++        nccl["all-to-all"] = collective_time(m, "all_to_all", block * n, members) + pack + (n - 1) * stream(2 * block)
+@@ -603 +604 @@
+-                nccl["all-reduce"] = mover_time(m, NCCL_OF["all_reduce"], size(box[members[0]]), n)
++                nccl["all-reduce"] = collective_time(m, "all_reduce", size(box[members[0]]), members)
+@@ -607 +608 @@
+-                nccl["reduce-scatter"] = (mover_time(m, NCCL_OF["reduce_scatter"], block * n, n)
++                nccl["reduce-scatter"] = (collective_time(m, "reduce_scatter", block * n, members)
+@@ -614 +615 @@
+-        nccl["all-gather"] = mover_time(m, NCCL_OF["all_gather"], held, n) + (
++        nccl["all-gather"] = collective_time(m, "all_gather", held, members) + (
+@@ -621,2 +622,6 @@
+-    options = {"ce": max(ce.values()), **{f"nccl:{k}": v for k, v in nccl.items()}}
+-    return Group(t, step, list(idx), members, n, kind, options, dict(ce), "ce", move_s)
++    options = {"ce": max(ce.values())} if local else {}
++    options.update((f"nccl:{k}", v) for k, v in nccl.items())
++    if not options:
++        raise Illegal(f"{t} step {step}: no collective for cross-node moves on {members}")
++    chosen = "ce" if local else min(options, key=options.get)
++    return Group(t, step, list(idx), members, n, kind, options, dict(ce), chosen, move_s)
+@@ -764,0 +770,2 @@
++        offnode = {i for i, node in enumerate(self.nodes)
++                   if node.kind == "nccl" and remote(tuple(d for _, d in node.res))}
+@@ -784 +791 @@
+-                            wire[i] = min(1., size / (link * n.dur))
++                            wire[i] = 0. if i in offnode else min(1., size / (link * n.dur))
+@@ -791 +798 @@
+-                        if e != "compute":
++                        if e != "compute" and comm not in offnode:
+@@ -794 +801,3 @@
+-                        if comp is not None and e in ("compute", "nccl") and self.nodes[comm].name.startswith("nccl:all-gather "):
++                        # The measured peer-link and directional AG factors are local. HBM is shared in both cases.
++                        if (comm not in offnode and comp is not None and e in ("compute", "nccl")
++                                and self.nodes[comm].name.startswith("nccl:all-gather ")):
+@@ -878 +887 @@
+-        """Contract a CE replay for one trial. Only queue membership and absorbed folds change.
++        """Contract the baseline replay for one trial. Only queue membership and absorbed folds change.
+@@ -935 +944,2 @@
+-                group.options["nccl:reduce-scatter"] = mover_time(self.blocks.m, NCCL_OF["reduce_scatter"], size, group.n)
++                group.options["nccl:reduce-scatter"] = collective_time(
++                    self.blocks.m, "reduce_scatter", size, group.members)
+@@ -1156 +1166 @@
+-    """Keep one decision per tensor and collective kind. CE is always available."""
++    """Group optional local CE-to-NCCL switches. Remote groups already use a collective."""
+@@ -1158,0 +1169,2 @@
++        if "ce" not in grp.options:
++            continue
+@@ -1210 +1222 @@
+-            if r in grp.options:
++            if "ce" in grp.options and r in grp.options:
+--- /dev/null
++++ b/proto/ir_study/common/test_mesh.py
+@@ -0,0 +1,55 @@
++"""CPU regression on the actual C8 sequence shards and C7 decode boundaries."""
++import math
++
++import pytest
++
++from autokernel.mesh.ir import Illegal
++from autokernel.price.machine import load
++from autokernel.price.transfer import mover_time
++from proto.ir_study.common.builders import Builder
++from proto.ir_study.common.cases import SEARCH_MESHES, case
++from proto.ir_study.common.cost import nbytes, price
++from proto.ir_study.common.plan import Box
++from proto.ir_study.common.topology import collective_time
++
++
++@pytest.mark.parametrize("name", ("C7", "C8"))
++@pytest.mark.parametrize("mesh", SEARCH_MESHES.values())
++def test_full_layer_mesh(name, mesh):
++    cs = case(name, "full", mesh)
++    assert cs.traced.mesh.dims == cs.g.mesh.dims == mesh
++    world = math.prod(n for _, n in mesh)
++    inputs, outputs = cs.io(mesh)
++    for t, places in {**inputs, **outputs}.items():
++        if name == "C7":
++            assert places == [(r, Box()) for r in range(world)]
++        elif t in ("X0", "dX1", "X1", "dX0"):
++            assert places == [(r, Box.of(s=[(r * 16384 // world, (r + 1) * 16384 // world)])) for r in range(world)]
++    if name == "C8":
++        assert set(cs.paired.values()) == set(cs.params)
++
++
++def test_real_shard_exchange():
++    mesh = SEARCH_MESHES["2x8"]
++    cs = case("C8", "full", mesh)
++    m, tab = load("h100x8")
++    shards = dict(cs.io(mesh)[0]["X0"])
++    size = 2 * nbytes(cs.g, "X0", shards[0])
++    for peer in (1, 8):
++        b = Builder(cs, mesh, "exchange", {})
++        b.move("X0", shards[0], 0, peer, 0)
++        if peer == 8:
++            with pytest.raises(Illegal, match="no collective"):
++                price(cs, b.plan, m, tab)
++        b.move("X0", shards[peer], peer, 0, 0)
++        group, = price(cs, b.plan, m, tab).groups
++        if peer == 1:
++            assert "ce" in group.options
++            assert group.options["nccl:all-gather"] == mover_time(m, "nccl_all_gather", size, 2)
++        else:
++            assert "ce" not in group.options and group.chosen.startswith("nccl:")
++            with pytest.raises(ValueError, match="realization ce"):
++                price(cs, b.plan, m, tab, realized={tuple(group.moves): "ce"})
++            # AutoParallel 099ba293, H100 RoCE 400G, two nodes with one participant each.
++            assert size == 32 << 20
++            assert collective_time(m, "all_gather", size, group.members) == pytest.approx(728.4519874919164e-6)
+--- /dev/null
++++ b/proto/ir_study/common/topology.py
+@@ -0,0 +1,45 @@
++"""Physical NCCL subgroup timings on two EFA hosts. Single-host prices stay unchanged."""
++import json
++from collections import Counter
++from functools import lru_cache
++from pathlib import Path
++
++from autokernel.mesh.ir import Illegal
++from autokernel.price.hw import _loglog
++from autokernel.price.transfer import NCCL_OF, mover_time
++from proto.ir_study.common.cases import WORLD
++
++profile = Path(__file__).with_name('efa.jsonl')
++
++
++def remote(members):
++    return min(members) // WORLD != max(members) // WORLD
++
++
++@lru_cache(None)
++def _measured():
++    tables = {}
++    for line in profile.read_text().splitlines():
++        row = json.loads(line)
++        key = row["prim"], row["group"]
++        tables.setdefault(key, []).append((row["bytes"], row["us"] * 1e-6))
++    return {key: sorted(points) for key, points in tables.items()}
++
++
++def collective_time(m, kind, size, members):
++    """Use full local bytes for AR/A2A, AG output, RS input, actual sent bytes for a rotation."""
++    if size <= 0:
++        return 0.
++    if not remote(members):
++        n = len(members)
++        if kind == "rotation":
++            kind, size = "all_to_all", size * n / (n - 1)
++        return mover_time(m, NCCL_OF[kind], size, n)
++    counts = Counter(r // WORLD for r in members)
++    key = kind, f"{len(counts)}x{max(counts.values())}"
++    table = _measured().get(key)
++    if len(set(counts.values())) != 1 or not table:
++        raise Illegal(f"{kind}: no EFA profile for {members}")
++    if size < table[0][0] or size > table[-1][0]:
++        raise ValueError(("outside measured EFA range", key, size))
++    return _loglog(table, size)
+--- a/proto/ir_study/h100_anchor/e2e.py
++++ b/proto/ir_study/h100_anchor/e2e.py
+@@ -16 +16,2 @@
+-from proto.ir_study.common.cases import BATCH, CONFIGS, MESH_NAMES, case, mesh_name
++from proto.ir_study.common.builders import covers
++from proto.ir_study.common.cases import BATCH, CONFIGS, SEARCH_MESHES, WORLD, case, mesh_name
+@@ -18 +19,2 @@
+-from proto.ir_study.common.plan import Box
++from proto.ir_study.common.plan import Box, Move
++from proto.ir_study.common.topology import profile
+@@ -31 +33,2 @@
+-    skeletons, base, _ = solve_pareto_skeletons(space)
++    skeletons, base, stats = solve_pareto_skeletons(space, time_limit_per_solve=120.0)
++    print("spatial", {k: stats[k] for k in ("pairs", "vars", "binaries", "rows", "nonzeros")}, flush=True)
+@@ -65,0 +69,7 @@
++        elif world > WORLD:
++            places = plan.inputs[w]
++            shards = {box for _, box in places}
++            if (len(places) != world or len(dict(places)) != world or len(shards) < 2
++                    or not covers(cs.g, list(shards), Box())
++                    or any(nbytes(cs.g, w, b) * len(shards) != nbytes(cs.g, w, Box()) for b in shards)):
++                raise ValueError(f"{w} is not evenly partitioned across at least two shards")
+@@ -67,0 +78,6 @@
++    if world > WORLD:
++        for node in s1["nodes"]:
++            for j in node["tasks"]:
++                task = plan.tasks[j]
++                if isinstance(task, Move) and task.src // WORLD != task.dst // WORLD and node["kind"] != "nccl":
++                    raise ValueError(f"cross-node move {j} requires NCCL")
+@@ -74 +90 @@
+-    cs = case(name, "full")
++    cs = case(name, "full", mesh)
+@@ -78,0 +95,3 @@
++    if Mesh(mesh).world > WORLD:
++        path = profile
++        print("measured EFA", WORLD, "ranks per host", hashlib.sha256(path.read_bytes()).hexdigest(), path)
+@@ -104 +123 @@
+-    parser.add_argument("--mesh", choices=MESH_NAMES, default="8")
++    parser.add_argument("--mesh", choices=SEARCH_MESHES, default="8")
+@@ -107,0 +127,3 @@
++    mesh = SEARCH_MESHES[args.mesh]
++    if not args.search_only and Mesh(mesh).world > WORLD:
++        parser.error("multi-node meshes require --search-only")
+@@ -111 +132,0 @@
+-    mesh = MESH_NAMES[args.mesh]
+--- a/proto/ir_study/h100_anchor/execute.py
++++ b/proto/ir_study/h100_anchor/execute.py
+@@ -1327 +1327 @@
+-    from proto.ir_study.common.cases import MESH_NAMES, full_layer_gate
++    from proto.ir_study.common.cases import SEARCH_MESHES, full_layer_gate
+@@ -1334,2 +1334,2 @@
+-        if d["mesh"] not in MESH_NAMES:
+-            raise SystemExit(f"{p}: mesh {d['mesh']!r} is not one of {sorted(MESH_NAMES)}")
++        if d["mesh"] not in SEARCH_MESHES:
++            raise SystemExit(f"{p}: mesh {d['mesh']!r} is not one of {sorted(SEARCH_MESHES)}")
+@@ -1340 +1340 @@
+-    return full_layer_gate(name, override), MESH_NAMES[mesh]
++    return full_layer_gate(name, override), SEARCH_MESHES[mesh]
+@@ -1354,0 +1355,2 @@
++    from autokernel.mesh.ir import Mesh
++    from proto.ir_study.common.cases import WORLD, case
+@@ -1355,0 +1358,2 @@
++    if Mesh(mesh).world > WORLD:
++        ap.error("multi-node plans are search-only")
+@@ -1361 +1364,0 @@
+-    from autokernel.mesh.ir import Mesh
+@@ -1365 +1367,0 @@
+-    from proto.ir_study.common.cases import case
+@@ -1369 +1371 @@
+-    cs = case(case_name, "full")
++    cs = case(case_name, "full", mesh)
+--- a/proto/ir_study/ir_c/_joint.py
++++ b/proto/ir_study/ir_c/_joint.py
+@@ -7,0 +8 @@
++import os
+@@ -10,0 +12 @@
++from proto.ir_study.common.topology import collective_time, remote
+@@ -72 +74,2 @@
+-            node.dur = cost.mover_time(blocks.m, cost.NCCL_OF["all_gather"], held, n) + max(scatter.values())
++            members = tuple(d for _, d in node.res)
++            node.dur = collective_time(blocks.m, "all_gather", round(held), members) + max(scatter.values())
+@@ -107,4 +110,2 @@
+-    if kind == "rotation":
+-        return cost.piece_time(m, "nccl", payload, n)
+-    size = round(payload * n / (n - 1) / (2 if kind == "all_reduce" else 1))
+-    return cost.mover_time(m, cost.NCCL_OF[kind], size, n)
++    size = payload if kind == "rotation" else round(payload * n / (n - 1) / (2 if kind == "all_reduce" else 1))
++    return collective_time(m, kind, size, tuple(d for _, d in node.res))
+@@ -132,0 +134 @@
++            local = not remote(tuple(d for _, d in node.res))
+@@ -135,3 +137,4 @@
+-                wire = payload * 1e6 / m.movers["peer_ce"].curve.peak
+-                link[resource] += wire
+-                payload_time[resource[1]] += min(wire, library * 1e6)
++                if local:
++                    wire = payload * 1e6 / m.movers["peer_ce"].curve.peak
++                    link[resource] += wire
++                    payload_time[resource[1]] += min(wire, library * 1e6)
+@@ -316 +319 @@
+-        model.Params.Threads = threads
++        model.Params.Threads = len(os.sched_getaffinity(0))
+--- a/proto/ir_study/ir_c/_neighborhood.py
++++ b/proto/ir_study/ir_c/_neighborhood.py
+@@ -11,0 +12 @@
++from proto.ir_study.common.topology import remote
+@@ -295 +296 @@
+-    """Keep a common input partition through a pointwise chain, then combine partial sums."""
++    """Propagate input partitions through a pointwise chain ending in a sum."""
+@@ -301 +302,2 @@
+-    patches = {}
++    distributed = remote(range(prod(n for _, n in space.mesh)))
++    patches = defaultdict(dict)
+@@ -312,6 +313,0 @@
+-        incoming = {_spatial(families[choice[t]]) for t in group.inputs if choice.get(t) in families}
+-        if len(incoming) != 1:
+-            continue
+-        digits, = incoming
+-        if not any(d.axis in op.contract_axes for d in digits):
+-            continue
+@@ -321,12 +317,23 @@
+-        patch = {}
+-        for name in group.ops:
+-            old = families[name]
+-            if any(not is_spatial(d) for d in old.digits):
+-                break
+-            patch[name] = replace(old, digits=coarsen.member_digits(g, digits, name))
+-        else:
+-            if any(families[name] != f for name, f in patch.items()):
+-                patches[group.name] = patch
+-    for groups in _subsets(patches):
+-        edits = {op: f for k in groups for op, f in patches[k].items()}
+-        yield replace(program, families=tuple(edits.get(f.op, f) for f in program.families))
++        if any(not is_spatial(d) for name in group.ops for d in families[name].digits):
++            continue
++        incoming = dict.fromkeys(_spatial(families[choice[t]]) for t in group.inputs if choice.get(t) in families)
++        if not distributed and len(incoming) != 1:
++            continue
++        for digits in incoming:
++            if not any(d.axis in op.contract_axes for d in digits):
++                continue
++            update = {name: replace(families[name], digits=coarsen.member_digits(g, digits, name))
++                      for name in group.ops}
++            # Preserve the original cohort for agreeing inputs. A different
++            # layout must never overwrite a second proposal for the same group.
++            if any(families[name] != f for name, f in update.items()):
++                patches[None if len(incoming) == 1 else digits][group.name] = update
++            if distributed and all(update[name].digits == digits for name in group.ops):
++                alternate = dict(update)
++                alternate[op.name] = replace(update[op.name], merge="replicated")
++                if alternate != update:
++                    patches[digits, "replicated"][group.name] = alternate
++    for cohort in patches.values():
++        for groups in _subsets(cohort):
++            edits = {op: f for k in groups for op, f in cohort[k].items()}
++            yield replace(program, families=tuple(edits.get(f.op, f) for f in program.families))
+--- a/proto/ir_study/ir_c/_refine.py
++++ b/proto/ir_study/ir_c/_refine.py
+@@ -1,0 +2 @@
++import math
+@@ -11,0 +13,2 @@
++from proto.ir_study.common.signature import CONTRACTING
++from proto.ir_study.common.topology import remote
+@@ -24,3 +27,10 @@
+-    options = {w for w, ds in program.params if ds and len(space.case.g.tensors[w].axes) == 1}
+-    for change in _subsets(options):
+-        yield replace(program, params=tuple((w, () if w in change else ds) for w, ds in program.params))
++    options = {}
++    for w, current in program.params:
++        if len(space.case.g.tensors[w].axes) != 1:
++            continue
++        for digits in space.placements[w]:
++            if digits != current and (not digits or remote(range(math.prod(n for _, n in space.mesh)))):
++                options.setdefault(tuple(d.role for d in digits), {})[w] = digits
++    for layout in options.values():
++        for change in _subsets(layout):
++            yield replace(program, params=tuple((w, layout[w] if w in change else ds) for w, ds in program.params))
+@@ -31,0 +42 @@
++        base = cost._Run(space.case, plan, space.blocks)
+@@ -34 +44,0 @@
+-    base = cost._Run(space.case, plan, space.blocks)
+@@ -132,0 +143,25 @@
++def _distributed_starts(space):
++    """Also solve the additive projection without replicating contractions.
++    This only seeds the normal joint search. It need not be feasible.
++    """
++    view = MacroView(space, prune=True)
++    problem = SpatialMILP(view, additive=True)
++    with problem.m as model:
++        required = {axis for axis, size in space.mesh if size > 1}
++        for macro in space.cg.macros:
++            if not any(space.g.op_by_name(n).kind in CONTRACTING for n in macro.ops):
++                continue
++            choices = view.options[macro.name]
++            split = [required.issubset(d.role for d in opt.digits) for opt in choices]
++            if any(split):
++                for r, used in enumerate(split):
++                    if not used:
++                        problem.x[macro.name, r].ub = 0
++        row = problem.run(120.)
++        print("distributed contractions", model.Status, model.Runtime, model.SolCount, flush=True)
++        if row is not None:
++            print("distributed objective", row["objective"], "gap", row["gap"], flush=True)
++            _, program = skeleton_programs(view, row["sel"], row["mat"])
++            yield program, row["z"]
++
++
+@@ -159,0 +195,2 @@
++    if remote(range(math.prod(size for _, size in space.mesh))):
++        starts.extend(_distributed_starts(space))
+--- a/proto/ir_study/ir_c/lns.py
++++ b/proto/ir_study/ir_c/lns.py
+@@ -6 +6 @@
+-  workers   `processes` worker processes, each with its own case (common/cases.case(name, size)), h100x8 machine and
++  workers   `processes` worker processes, each with its own case (common/cases.case(name, size, mesh)), h100x8 machine and
+@@ -104 +104 @@
+-    cs = case(case_name, size)
++    cs = case(case_name, size, mesh)
+@@ -722 +722 @@
+-    small = case(cs.name, "small")
++    small = case(cs.name, "small", mesh)
+--- a/proto/ir_study/ir_c/lower.py
++++ b/proto/ir_study/ir_c/lower.py
+@@ -38,0 +39 @@
++from proto.ir_study.common.topology import remote
+@@ -306 +307,3 @@
+-                if all(self.need(c, d) == v for d in ranks):
++                # Across hosts a full sum can be cheaper than routing partial
++                # slices. The usual fetch projects it to each consumer's need.
++                if all(self.need(c, d) == v for d in ranks) or remote(ranks):
+--- a/proto/ir_study/ir_c/milp.py
++++ b/proto/ir_study/ir_c/milp.py
+@@ -378 +378,2 @@
+-                ys = {i: m.addVar(ub=1) for i in S.prod[t]}
++                # Missing producer/reader pairs have no legal realization, even at zero objective weight.
++                ys = {i: m.addVar(ub=1) for i in S.prod[t] if (t, i, j) in S.pairs}
+@@ -392,2 +393,2 @@
+-                        if same:
+-                            self.w[t, c, i, j] = self.y[t, i, j]
++                        if same or i not in ys:
++                            self.w[t, c, i, j] = ys.get(i, 0.)
+@@ -430,0 +432,2 @@
++        if (t, i, j) not in S.pairs:
++            return []
+--- a/proto/ir_study/ir_c/price.py
++++ b/proto/ir_study/ir_c/price.py
+@@ -30 +30 @@
+-from autokernel.mesh.ir import Mesh
++from autokernel.mesh.ir import Illegal, Mesh
+@@ -84 +84 @@
+-                                # fields above are its all-CE realization (cost.py's CE-first rule; milp.MILP's yr)
++                                # fields above use local CE and mandatory cross-node collectives
+@@ -225 +225,8 @@
+-        self.pairs = {(t, i, j): self._price(t, i, j) for t in self.prod for i in self.prod[t] for j in self.need[t]}
++        self.pairs = {}
++        for t in self.prod:
++            for i in self.prod[t]:
++                for j in self.need[t]:
++                    try:
++                        self.pairs[t, i, j] = self._price(t, i, j)
++                    except Illegal:
++                        continue
+@@ -272 +279 @@
+-        if pk != "op" or ck != "op" or self.pairs[(t, i, j)].moves:
++        if pk != "op" or ck != "op" or (t, i, j) not in self.pairs or self.pairs[t, i, j].moves:
+@@ -308 +315 @@
+-    """Price both CE and the eligible collective realization on the same mini-plan."""
++    """Price the legal default and optional collective switches on the same mini-plan."""
+--- a/proto/ir_study/ir_c/space.py
++++ b/proto/ir_study/ir_c/space.py
+@@ -24,0 +25 @@
++from proto.ir_study.common.topology import remote
+@@ -323 +324 @@
+-    """Shard every matrix over the mesh. A vector may also be resident on every device."""
++    """Shard matrices over the mesh. Across hosts, vectors must use at least one nontrivial dimension."""
+@@ -331 +332,9 @@
+-        out.append(())
++        if remote(range(math.prod(n for _, n in mesh))):
++            for k in range(1, len(mesh)):
++                for dims in itertools.combinations(mesh, k):
++                    extent = math.prod(n for _, n in dims)
++                    if extent > 1:
++                        out.extend(tuple(Digit(a, n, u) for u, n in dims)
++                                   for a in X if g.axes[a].size % extent == 0)
++        else:
++            out.append(())
+--- a/proto/ir_study/ir_c/spatial.py
++++ b/proto/ir_study/ir_c/spatial.py
+@@ -143 +143,4 @@
+-    pr = compact(pair(cg.case, mesh, t, blocks, producer, readers, placement, contract))
++    try:
++        pr = compact(pair(cg.case, mesh, t, blocks, producer, readers, placement, contract))
++    except Illegal:
++        pr = None
+@@ -148 +151 @@
+-    def __init__(self, cg, mesh, m, tab, symmetric_dims=True, procs=16, blocks=None):
++    def __init__(self, cg, mesh, m, tab, symmetric_dims=True, procs=48, blocks=None):
+@@ -173 +176,3 @@
+-        self.pairs = {k: pr for k, pr, _ in res}
++        self.pairs = {k: pr for k, pr, _ in res if pr is not None}
++        if len(self.pairs) < len(res):
++            print("excluded illegal transfers", len(res) - len(self.pairs), "of", len(res), flush=True)
+--- a/proto/ir_study/ir_c/spatial_milp.py
++++ b/proto/ir_study/ir_c/spatial_milp.py
+@@ -50,0 +51 @@
++import os
+@@ -153 +154 @@
+-        m.Params.Threads = threads
++        m.Params.Threads = len(os.sched_getaffinity(0))
+@@ -260,2 +261,2 @@
+-        i = next(iter(self.space.prod[t]))
+-        return len({u[1] for u in self.space.need[t][j]}) > 1 and self.w[t, c, i, j] is self.y[t, i, j]
++        readers = {u[1] for u in self.space.need[t][j]}
++        return len(readers) > 1 and self._view_is_y(t, j, readers)

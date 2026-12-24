@@ -1,0 +1,4 @@
+tp 0 pairs of input and label slices 16 hidden shapes 512 PASS
+tp 1 pairs of input and label slices 16 hidden shapes 512 PASS
+async 0 pairs of input and label slices 16 hidden shapes 512 PASS
+async 1 pairs of input and label slices 16 hidden shapes 512 PASS

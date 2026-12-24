@@ -1,0 +1,12 @@
+step 1 local error maxima
+X1 64 (0.011585676111280918, 0, 'X1', 'graph')
+dX0 64 (0.013943986035883427, 0, 'dX0', 'graph')
+dW 576 (0.012921623885631561, 0, 'layer_layer_self_attn_k_proj_weight', 'graph')
+replay 832 (0.0, 31, 'layer_layer_self_attn_v_proj_weight', 'graph')
+{'loss': 12.585710525512695, 'errors': {'embedding': 0.0, 'model.embed_tokens.weight': 0.001604155171662569, 'model.norm.weight': 0.0019445610232651234, 'lm_head.weight': 0.004546685144305229, 'dX1': 0.002357223303988576}}
+step 2 local error maxima
+X1 64 (0.007714440114796162, 0, 'X1', 'graph')
+dX0 64 (0.008750674314796925, 0, 'dX0', 'eager')
+dW 576 (0.008026255294680595, 0, 'layer_layer_self_attn_q_proj_weight', 'graph')
+replay 832 (0.0, 31, 'layer_layer_self_attn_v_proj_weight', 'graph')
+{'loss': 20.16092699766159, 'errors': {'embedding': 0.0, 'model.embed_tokens.weight': 0.0016527859261259437, 'model.norm.weight': 0.0015934178372845054, 'lm_head.weight': 0.004865850321948528, 'dX1': 0.002999287797138095}}

@@ -1,0 +1,6 @@
+--- a/proto/ir_study/common/cost.py
++++ b/proto/ir_study/common/cost.py
+@@ -906,0 +907,3 @@
++                # Mandatory cross-host collectives may have inflated the baseline.
++                # Each trial charges contention once on its own queue order.
++                target.dur = self.solo[i]

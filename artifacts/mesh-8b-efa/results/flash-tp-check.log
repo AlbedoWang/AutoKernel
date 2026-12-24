@@ -1,0 +1,16 @@
+node0/flash-tp-trace/rank-0.json {'bwd': 32, 'fwd': 32}
+node0/flash-tp-trace/rank-1.json {'bwd': 32, 'fwd': 32}
+node0/flash-tp-trace/rank-2.json {'bwd': 32, 'fwd': 32}
+node0/flash-tp-trace/rank-3.json {'bwd': 32, 'fwd': 32}
+node0/flash-tp-trace/rank-4.json {'bwd': 32, 'fwd': 32}
+node0/flash-tp-trace/rank-5.json {'bwd': 32, 'fwd': 32}
+node0/flash-tp-trace/rank-6.json {'bwd': 32, 'fwd': 32}
+node0/flash-tp-trace/rank-7.json {'bwd': 32, 'fwd': 32}
+node1/flash-tp-trace/rank-0.json {'bwd': 32, 'fwd': 32}
+node1/flash-tp-trace/rank-1.json {'bwd': 32, 'fwd': 32}
+node1/flash-tp-trace/rank-2.json {'bwd': 32, 'fwd': 32}
+node1/flash-tp-trace/rank-3.json {'bwd': 32, 'fwd': 32}
+node1/flash-tp-trace/rank-4.json {'bwd': 32, 'fwd': 32}
+node1/flash-tp-trace/rank-5.json {'bwd': 32, 'fwd': 32}
+node1/flash-tp-trace/rank-6.json {'bwd': 32, 'fwd': 32}
+node1/flash-tp-trace/rank-7.json {'bwd': 32, 'fwd': 32}
