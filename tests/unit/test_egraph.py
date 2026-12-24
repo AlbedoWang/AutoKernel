@@ -166,6 +166,58 @@ def test_absorbed_attention(model, size):
     assert any(value in keys for _, keys, value in after), "no attention over the latent as its key and value"
 
 
+def test_score_part_backends():
+    """Unavailable score decompositions stay in the e-graph but cannot be priced as fused leaves."""
+    from autokernel.mesh.ir import Tiling, Unsupported
+    from autokernel.price.leaf import op_time
+    from autokernel.price.machine import load
+    from autokernel.runtime.dispatch import capable_impls, fa3_qv_fits
+
+    _, g = extracted("deepseek_v3_prefill", "full")
+    m, tab = load("h100x8")
+    available = set()
+    for op in g.ops:
+        if not op.spec.get("score_parts"):
+            continue
+        tiling = Tiling("mesh", op.name, ())
+        impls = capable_impls(g, op, tiling)
+        available.add(bool(impls))
+        if fa3_qv_fits(g, op):
+            assert impls == ("fa3_qv",)
+            assert op_time(g, op, tiling, m, tab) == op_time(g, op, tiling, m, tab, impl="fa3_qv")
+        else:
+            assert not impls
+            with pytest.raises(Unsupported):
+                op_time(g, op, tiling, m, tab)
+        with pytest.raises(Unsupported):
+            op_time(g, op, tiling, m, tab, impl="sdpa_math_parts")
+    assert available == {False, True}
+
+
+def test_batched_projection_chunks():
+    """A step over half the rows prices only its local work and retains every head."""
+    from autokernel.mesh.ir import Tiling
+    from autokernel.price.leaf import gemm_rows_time, op_model
+    from autokernel.price.machine import load
+
+    _, g = extracted("deepseek_v3_prefill", "full")
+    m, tab = load("h100x8")
+    checked = 0
+    for op in g.ops:
+        if op.kind != "einsum" or len(op.inputs) != 2:
+            continue
+        left, right, out = (set(_leaf_axes(g, t, op)) for t in (*op.inputs, *op.outputs))
+        if not (left & right & out) or "s" not in (left & out) - right:
+            continue
+        tile = Tiling("mesh", op.name, ())
+        rows = g.axes["s"].size // 2
+        half = op_model(g, op, tile, m, tab, sizes={"s": rows})
+        assert 0 < half < op_model(g, op, tile, m, tab)
+        assert half == pytest.approx(gemm_rows_time(g, op, tile, m, tab, rows, "s") + m.launch("graph"))
+        checked += 1
+    assert checked
+
+
 @pytest.mark.parametrize("size", ["small", "full"])
 def test_llama_alternatives_are_the_packings(size):
     """E3"""

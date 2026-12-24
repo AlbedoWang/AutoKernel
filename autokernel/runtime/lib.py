@@ -685,10 +685,14 @@ def _run_scatter(g, op, ins, out, meta, _acc):
 def _run_attention(g, op, ins, out, meta, _acc):
     from autokernel.runtime.dispatch import dispatch
 
+    if meta and meta.get("impl") == "sdpa_math_parts":
+        from autokernel.mesh.ir import Unsupported
+        raise Unsupported("sdpa_math_parts is retired")
     if meta and meta.get("impl") == "flashinfer_decode":
         return _flashinfer_decode(g, op, ins, out, meta)
     if meta and "regions" in meta:
         return _attention_region(g, op, ins, out, meta)
+    reference = op.spec.get("score_parts") and (_REF[0] or not ins[op.inputs[0]].is_cuda)
     if meta is None and op.spec.get("causal"):
         qa, ka = op.spec.get("query_axis", "s"), op.spec.get("key_axis", "k")
         if g.axes[qa].size != g.axes[ka].size:
@@ -697,7 +701,10 @@ def _run_attention(g, op, ins, out, meta, _acc):
             qt, kt = op.inputs[:2]
             if (_lsize(ins[qt], g, op, qt, qa), _lsize(ins[kt], g, op, kt, ka)) != (g.axes[qa].size, g.axes[ka].size):
                 raise ValueError(f"{op.name}: sharded rectangular attention requires its global input regions")
-            return _attention_region(g, op, ins, out, dict(regions={t: full(g, t) for t in (qt, kt)}, impl=dispatch(g, op)))
+            impl = "torch_chunked" if reference else dispatch(g, op)
+            return _attention_region(g, op, ins, out, dict(regions={t: full(g, t) for t in (qt, kt)}, impl=impl))
+    if reference:
+        meta = dict(meta or {}, impl="torch_chunked")
     # (batch, head, sequence, inner) views of the operands from their roles (dispatch.attention_roles)
     return _attention_batched(g, op, ins, out, meta, {})
 
