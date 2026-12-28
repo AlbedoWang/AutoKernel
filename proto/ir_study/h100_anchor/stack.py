@@ -349,7 +349,10 @@ class Stack(Executor):
 
     def tensor(self, tl, dev):
         if dev == self.rank and self.active is not None and id(tl) in self.partials:
-            return self.partials[id(tl)]
+            value = self.partials[id(tl)]
+            if isinstance(value, tuple):
+                return value[self.rma.slot_index(self.active_layer)]
+            return value
         if dev == self.rank and self.active is not None and id(tl) in self.scratch:
             slot = self.active_layer if tl.tensor in self.retained else self.active
             x = self.scratch[id(tl)][slot]
@@ -449,13 +452,24 @@ class Stack(Executor):
             recv = [j for j in js if self.plan.tasks[j].dst == r]
             tiles = [self.rp.writes[j][0].buf[0] for j in recv]
             lengths = [math.prod(t.shape) for t in tiles]
-            result = torch.empty(sum(lengths), dtype=tiles[0].dtype, device="cuda")
-            for tile, view in zip(tiles, result.split(lengths), strict=True):
-                self.partials[id(tile)] = view.view(tile.shape)
+            rma = self.rma is not None and k in self.rma.slots
+            if rma:
+                result = None
+                buffers = [self.rma.receive(k, i, tiles[0].dtype).split(lengths)
+                           for i in ([0, 1, len(self.arenas) - 1] if len(self.arenas) % 2 else [0, 1])]
+                for tile, *views in zip(tiles, *buffers, strict=True):
+                    self.partials[id(tile)] = tuple(v.view(tile.shape) for v in views)
+            else:
+                result = torch.empty(sum(lengths), dtype=tiles[0].dtype, device="cuda")
+                for tile, view in zip(tiles, result.split(lengths), strict=True):
+                    self.partials[id(tile)] = view.view(tile.shape)
             if direct:
                 source, _ = self.rp.reads[send[0]][0]
                 tile, = source.buf
-                self.partials[id(tile)] = torch.empty(tile.shape, dtype=tile.dtype, device="cuda")
+                value = self.rma.private_source(k, tile) if rma else None
+                if value is None:
+                    value = torch.empty(tile.shape, dtype=tile.dtype, device="cuda")
+                self.partials[id(tile)] = value
             self.exchanges[k] = result, direct
         if self.rank == 0:
             print("AK private exchanges", len(self.exchanges), "direct sends",
@@ -521,17 +535,18 @@ class Stack(Executor):
         self.active = None
         self.bind(*arenas[0], symm)
         self.fetch_stream = torch.cuda.Stream()
-        self._receivers()
         # Ownership stays sharded. Each forward refreshes its own slot before any backward reads.
-        self.fetch_phase[1] = {k for k in self.fetch_phase[1]
-                               if self.plan.tasks[nodes[k]["tasks"][0]].tensor not in self.retained}
+        backward = {k for k in self.fetch_phase[1]
+                    if self.plan.tasks[nodes[k]["tasks"][0]].tensor not in self.retained}
         self.rma = None
         if remote(range(self.world)):
             from proto.ir_study.h100_anchor.efa_rma import Exchanges, layout
             slots, size = layout(self.g, self.plan.tasks, nodes, self.world, len(arenas),
-                                 self.fetch_phase[0] & self.fetch_phase[1])
+                                 self.fetch_phase[0] & backward)
             if slots:
                 self.rma = Exchanges(self.rank, self.world, len(arenas), slots, size)
+        self._receivers()
+        self.fetch_phase[1] = backward
         self.own[1] = [item for item in self.own[1] if item[0].tensor not in self.retained]
         if self.rank == 0 and self.efa_stream is not None:
             print("AK step reuse", sorted(self.retained), "fixed collectives", len(self.fixed), flush=True)
@@ -549,6 +564,9 @@ class Stack(Executor):
             starts, _ = _fill_gaps(nodes, self.deps, work, self.fetch_phase[following])
             order = self.orders[side] + [(self.engine[k], k) for k in self.loads[following]]
             self.lookahead[side, following] = sorted(order, key=lambda item: (starts[item[1]], self.s1["nodes"][item[1]]["order"]))
+        self.rma_fetch = self.fetches.intersection(self.rma.slots) if self.rma else set()
+        if self.rma_fetch:
+            self.weight_stream = torch.cuda.Stream()
         self.available = {k: torch.cuda.Event() for k in self.loads[0]}
         active = {k for k, side in self.phase.items() if not side}
         follow = self.steps[1][1]
@@ -693,6 +711,11 @@ class Stack(Executor):
         """Release lookahead on the spare stream only after preceding data copies are ready."""
         future = {**streams, "copy": self.signal_stream}
         for engine, k in order:
+            if k in self.rma_fetch:
+                # Parameter fetches have no producers. Initial readers already
+                # acquire their completion events, lookahead joins at layer end.
+                super()._submit([(engine, k)], {engine: self.weight_stream}, nvtx)
+                continue
             if k not in self.fetches or k in self.pending:
                 super()._submit([(engine, k)], streams, nvtx)
                 if engine == "copy":
@@ -753,7 +776,6 @@ class Stack(Executor):
         if self.rma is not None and self._node in self.rma.slots:
             result = self.rma.exchange(self._node, self.active_layer, chunks)
             if self._node in self.exchanges:
-                self.exchanges[self._node][0].copy_(result)
                 return
         elif self._node in self.exchanges:
             result, direct = self.exchanges[self._node]
@@ -899,6 +921,8 @@ class Stack(Executor):
             self.copy_stream.wait_stream(comp)
             self.signal_stream.wait_stream(comp)
             self.layer, self.idx = i, idx
+            if self.rma_fetch:
+                self.weight_stream.wait_stream(comp)
             self.frontier = None
             order = self.orders[side] if last else self.lookahead[side, following]
             if idx == 0:
@@ -933,6 +957,9 @@ class Stack(Executor):
                 self._submit(copies, streams, bool(mark))
                 issued = {k for _, k in copies}
                 self.moving = False
+            if self.rma_fetch:
+                self.rma.lib.quiet(self.weight_stream.cuda_stream)
+                comp.wait_stream(self.weight_stream)
             if self.nccl_stream is not None:
                 comp.wait_stream(self.nccl_stream)
             if self.efa_stream is not None:

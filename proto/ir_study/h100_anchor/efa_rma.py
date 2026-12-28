@@ -61,24 +61,45 @@ class Exchanges:
         if self.arena.data_ptr() != ptr:
             raise RuntimeError("symmetric heap was copied")
         self.layers = layers
+        self.direct = set()
         self.slots = {k: (a + b - rank, start, n, stride)
                       for k, (a, b, start, n, stride) in slots.items() if rank in (a, b)}
         if rank == 0:
             print("NVSHMEM rotation groups", len(slots), "bytes per rank", size,
                   "stripes", self.rails, flush=True)
 
-    def exchange(self, k, layer, chunks):
-        peer, start, size, stride = self.slots[k]
+    def slot_index(self, layer):
         # The next bidirectional exchange proves the peer has consumed the previous
         # slot. Also separate the last and first layers across CUDA graph replays.
-        index = 2 if self.layers % 2 and layer == self.layers - 1 else layer % 2
-        # The first scheduling window can issue both current and lookahead sends.
-        src = start + (layer % 2) * stride
-        dst = start + (2 + index) * stride
-        tx = self.arena[src:src+size].view(chunks[0].dtype)
-        rx = self.arena[dst:dst+size].view(tx.dtype)
-        for part, x in zip(tx.split([x.numel() for x in chunks]), chunks, strict=True):
-            part.view_as(x).copy_(x)
+        return 2 if self.layers % 2 and layer == self.layers - 1 else layer % 2
+
+    def receive(self, k, layer, dtype):
+        _, start, size, stride = self.slots[k]
+        dst = start + (2 + self.slot_index(layer)) * stride
+        return self.arena[dst:dst+size].view(dtype)
+
+    def private_source(self, k, tile):
+        # A private producer runs once per window. Both send slots are available
+        # for its complete output, including the portion that stays local.
+        _, start, _, stride = self.slots[k]
+        if tile.nbytes > 2 * stride:
+            return None
+        self.direct.add(k)
+        return self.arena[start:start+tile.nbytes].view(tile.dtype).view(tile.shape)
+
+    def exchange(self, k, layer, chunks):
+        peer, start, size, stride = self.slots[k]
+        rx = self.receive(k, layer, chunks[0].dtype)
+        if k in self.direct:
+            tx, = chunks
+            if not tx.is_contiguous() or tx.nbytes != size:
+                raise ValueError("inconsistent direct NVSHMEM payload")
+        else:
+            # Initial scheduling may include both current and lookahead sends.
+            src = start + (layer % 2) * stride
+            tx = self.arena[src:src+size].view(rx.dtype)
+            for part, x in zip(tx.split([x.numel() for x in chunks]), chunks, strict=True):
+                part.view_as(x).copy_(x)
         self.lib.exchange(tx.data_ptr(), rx.data_ptr(), size, rx.data_ptr() + stride - 8,
                           peer, self.rails, torch.cuda.current_stream().cuda_stream)
         return rx
