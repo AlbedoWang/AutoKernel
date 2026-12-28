@@ -2,7 +2,7 @@
 
 Measure the first decoder block forward on one BF16 document of 32,768 tokens with a causal window of 4,096 including the current token. There is no KV cache. AK, AutoParallel and TorchTitan use the same seed-0 weights, token order, rotary inputs and reference. AK uses fixed-length FA3. AP and TorchTitan use the variable-length FA3 interface.
 
-Start at the checkout root using the [shared setup](../../../README.md) and a new external directory for each GPU count. For 8 GPUs (default) the CPU search considers 8, 2×4 and 4×2, then freezes the lowest predicted makespan from this run. For 2 or 4 GPUs it searches one flat mesh. The smaller launches still need hardware verification. The inference executor rejects multi-node plans, so 16 GPUs is pending.
+Start at the checkout root using the [shared setup](../../../README.md) and a new external directory for each GPU count. For 8 GPUs (default) the CPU search considers 8, 2×4 and 4×2, then freezes the lowest predicted makespan from this run. For 2 or 4 GPUs it searches one flat mesh. For 16 GPUs, pass 16 to the search script to select the 2×8 mesh.
 
 ```bash
 exp=$PWD/experiments
@@ -12,7 +12,7 @@ mkdir -p "$run"
 (cd "$run" && bash "$w/search.sh" 4)
 ```
 
-Transfer the completed run and drivers to one idle H100 host, resolving the shared links. Set `exp`, `w` and `run` on that host. Stage [pinned stock AP and TorchTitan](../../../../artifacts/five-workloads/workspace/upstream.sh) at `$run/inputs/ap/autoparallel` and `$run/inputs/titan/torchtitan`. Use Hopper FA3 built with local attention.
+Transfer the completed run and drivers to each host, preserving the shared links. For 16 GPUs, use the rendezvous settings in the shared setup and run the same command on both hosts. Set `exp`, `w` and `run` on that host. Stage [pinned stock AP and TorchTitan](../../../../artifacts/five-workloads/workspace/upstream.sh) at `$run/inputs/ap/autoparallel` and `$run/inputs/titan/torchtitan`. Use Hopper FA3 built with local attention.
 
 ```bash
 (cd "$run" && bash "$w/eval.sh")

@@ -9,8 +9,8 @@ Use the `cleanup/experiments` checkout for new evaluation runs. The CPU host nee
 | Llama 3 8B | [8b](llama3/8b/training/) | 8, 16 | 32 layers, loss, backward, Adam |
 | Llama 3 70B | [dense](llama3/70b/training/) | 2, 4, 8, 16 | Four blocks, forward and backward |
 | Llama 3 70B LoRA | [LoRA](llama3/70b/lora/) | 2, 4, 8, 16 | Four blocks, seven independent adapters per block |
-| DeepSeek V3 MLA | [chunked prefill](deepseek_v3/mla/chunked_prefill/) | 2, 4, 8 | One layer, 65,536 cached plus 512 new tokens |
-| Mistral 7B | [SWA](mistral/7b/swa/) | 2, 4, 8 | One layer, 32,768 tokens, window 4,096 |
+| DeepSeek V3 MLA | [chunked prefill](deepseek_v3/mla/chunked_prefill/) | 2, 4, 8, 16 | One layer, 65,536 cached plus 512 new tokens |
+| Mistral 7B | [SWA](mistral/7b/swa/) | 2, 4, 8, 16 | One layer, 32,768 tokens, window 4,096 |
 
 The [fixed motivation experiments](motivation/) do not invoke the planner. [MLA decode](deepseek_v3/mla/decode/) remains a separate extension.
 
@@ -40,6 +40,6 @@ Transfer the checked run and this revision of `experiments/` to the worker. Keep
 
 [launch.sh](llama3/launch.sh) derives the worker count from the freeze. The supported physical meshes are a single H100 host with 2, 4 or 8 ranks and two hosts with 8 ranks each. A local 2×4 or 4×2 logical mesh stays on one host. For 16 ranks, run the same command on each host from separate copies of one freeze. Set `NODE_RANK` to 0 or 1, identical `MASTER_ADDR` and `MASTER_PORT`, and the appropriate `NCCL_SOCKET_IFNAME` on each host.
 
-Local groups use peer copies and local NCCL. Cross-host groups use the EFA table. NCCL send/receive is available only for a measured movement type, peer pattern and byte count. Native collectives compete in the same search. There is no P2P switch. The inference launcher currently supports a single host.
+Local groups use peer copies and local NCCL. Cross-host groups use the EFA table. NCCL send/receive is available only for a measured movement type, peer pattern and byte count. Native collectives compete in the same search. There is no P2P switch. The [inference launcher](inference.sh) reads the same physical mesh and uses the same rendezvous settings.
 
 Preserve the logs, checksums, hardware UUIDs, timing samples, versions and exit codes. Use [evaluate.py](evaluate.py) on rank-zero logs or inference JSONL files. Report reference failures separately. A historical timing belongs to its original code revision and hardware allocation.

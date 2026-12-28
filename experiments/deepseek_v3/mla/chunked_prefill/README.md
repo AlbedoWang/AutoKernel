@@ -2,7 +2,7 @@
 
 Time dense decoder layer 0 on one BF16 request with 65,536 cached tokens and 512 new tokens. The forward includes the new KV writes and FFN. Building the prefix, initializing weights and compiling the graph are outside the timer.
 
-Use the [shared setup](../../../README.md) and a new external run directory per GPU count. Start at the checkout root. The default is 8. The 2 and 4 GPU launch paths still need hardware verification. The inference executor rejects multi-node plans, so 16 GPUs is pending.
+Use the [shared setup](../../../README.md) and a new external run directory per GPU count. Start at the checkout root. The default is 8. For 16 GPUs, pass 16 to the search script to select the 2×8 mesh.
 
 ```bash
 exp=$PWD/experiments
@@ -12,7 +12,7 @@ mkdir -p "$run"
 (cd "$run" && bash "$w/search.sh" 4)
 ```
 
-Transfer the completed run and drivers to one idle H100 host, resolving the shared driver links. Set `exp`, `w` and `run` on that host. Stage the [pinned sources](../../../../artifacts/five-workloads/workspace/upstream.sh) at `$run/inputs/ap/autoparallel` and `$run/inputs/mcore/megatron`. Use an environment with Transformer Engine and Hopper FA3 built for QV, paged KV and split attention.
+Transfer the completed run and drivers to each host, preserving the shared driver links. For 16 GPUs, use the rendezvous settings in the shared setup and run the same command on both hosts. Set `exp`, `w` and `run` on that host. Stage the [pinned sources](../../../../artifacts/five-workloads/workspace/upstream.sh) at `$run/inputs/ap/autoparallel` and `$run/inputs/mcore/megatron`. Use an environment with Transformer Engine and Hopper FA3 built for QV, paged KV and split attention.
 
 The archived 8-GPU comparison used **AutoParallel with a metadata fix**. Record the exact upstream AP revision and any metadata changes. Keep stock AP failures separate.
 
