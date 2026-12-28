@@ -67,11 +67,12 @@ def evaluate(task, engine):
     samples = []
     harness.time_graph(_Timed(graph, 0), n_replays=8, trials=12, warm=3, samples=samples)
     _log("samples_ms", samples)
+    # The outputs belong to the stack. Free graph scratch before the full FP32 reference.
+    graph.reset()
+    torch.cuda.empty_cache()
     check.check(engine, "post", read)
     if symm.check_err():
         raise ValueError("synchronization")
-    # Release captured NCCL work before the marked replay and communicator shutdown.
-    graph.reset()
     record(step, symm, len(values), required)
 
 
