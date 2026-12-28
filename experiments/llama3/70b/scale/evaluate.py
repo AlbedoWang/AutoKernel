@@ -70,6 +70,8 @@ def evaluate(task, engine):
     check.check(engine, "post", read)
     if symm.check_err():
         raise ValueError("synchronization")
+    # Release captured NCCL work before the marked replay and communicator shutdown.
+    graph.reset()
     record(step, symm, len(values), required)
 
 

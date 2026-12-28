@@ -38,3 +38,4 @@ def record(step,symm,count,required):
         if dist.get_rank()==0:
             print("ready_ms",trial,json.dumps(all_ranks),flush=True)
         if symm.check_err(): raise ValueError("component synchronization")
+    graph.reset()
