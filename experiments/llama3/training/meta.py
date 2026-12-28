@@ -53,7 +53,8 @@ def build(weights,rot,tok,labels):
         ap.add_output_constraints([(Replicate(),) * len(dims)])
         frozen=Path("placement.json")
         payload=[None]
-        solve=sys.argv[2]=="verify"
+        # Solve before warmup. The independent verification replays this exact placement.
+        solve=sys.argv[2]=="time"
         if not dist.get_rank():
             if solve:
                 if frozen.exists():

@@ -113,12 +113,13 @@ def setup(ex, rank, job):
 
 
 def main():
-    rank = int(os.environ['LOCAL_RANK'])
-    torch.cuda.set_device(rank)
+    local_rank = int(os.environ['LOCAL_RANK'])
+    torch.cuda.set_device(local_rank)
     torch.set_grad_enabled(False)
     configure_nccl()
-    dist.init_process_group('nccl', device_id=torch.device('cuda', rank))
+    dist.init_process_group('nccl', device_id=torch.device('cuda', local_rank))
     parallel_state.initialize_model_parallel(tensor_model_parallel_size=dist.get_world_size())
+    rank = parallel_state.get_tensor_model_parallel_rank()
     model_parallel_cuda_manual_seed(123)
     job, arm = Path(sys.argv[1]), sys.argv[2]
     assert arm=='native'

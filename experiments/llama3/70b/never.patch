@@ -6,4 +6,4 @@
 -    par.storage_sharding.reshard_after_forward = "always"
 +    par.storage_sharding.reshard_after_forward = "never"
      if (cp, tp) not in contexts:
-         ctx = ParallelismContext.from_config(par, DistributedTopology(world_size=world), dump_folder=tempfile.mkdtemp())
+         ctx = ParallelismContext.from_config(par, DistributedTopology(world_size=world),

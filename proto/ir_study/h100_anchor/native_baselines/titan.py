@@ -127,7 +127,7 @@ def load(model, cfg, ex):
 
 def _training_stack(ex, cp, tp, async_tp, explicit, sync, contexts):
     """T0.4 native training stack without rematerialization."""
-    from torchtitan.config.configs import PrecisionConfig
+    from torchtitan.config.configs import CommConfig, PrecisionConfig
     from torchtitan.config.parallelism import ParallelismConfig
     from torchtitan.config.transform import ContextParallelTransform
     from torchtitan.distributed.parallelism_context import DistributedTopology, ParallelismContext
@@ -141,7 +141,9 @@ def _training_stack(ex, cp, tp, async_tp, explicit, sync, contexts):
                             data_parallel_shard_degree=1, enable_sequence_parallel=tp>1)
     par.storage_sharding.reshard_after_forward = "always"
     if (cp, tp) not in contexts:
-        ctx = ParallelismContext.from_config(par, DistributedTopology(world_size=world), dump_folder=tempfile.mkdtemp())
+        ctx = ParallelismContext.from_config(par, DistributedTopology(world_size=world),
+                                             dump_folder=tempfile.mkdtemp(),
+                                             process_group_options=CommConfig().process_group_options)
         contexts[cp, tp] = par, ctx
     par, ctx = contexts[cp, tp]
     cfg, table = model_config(ex,"varlen_default",par)

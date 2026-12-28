@@ -22,16 +22,11 @@ else
     cd step
     cp "$run"/{case.pkl.gz,full8.json,exterior.pkl.gz} .
     driver=$run/src/proto/ir_study/h100_anchor/full_step
-    # AP creates placement.json during verification. Its timer reuses that placement.
-    if [[ $engine == ap ]]; then
-        "${torchrun[@]}" "$driver/benchmark.py" "$engine" verify
-    else
+    if [[ $engine == ak ]]; then
         echo "AK_FA3_DETERMINISTIC=${AK_FA3_DETERMINISTIC:-0}"
     fi
     "${torchrun[@]}" "$driver/benchmark.py" "$engine" time | tee time.log
-    if [[ $engine == ak ]]; then
-        "${torchrun[@]}" "$driver/benchmark.py" "$engine" verify
-    fi
+    "${torchrun[@]}" "$driver/benchmark.py" "$engine" verify
     # Only global rank zero saves the gathered exterior gradients used by reference.py.
     if [[ $engine == ak && ( $mesh != 2x8 || $NODE_RANK == 0 ) ]]; then
         python -m torch.distributed.run --standalone --nproc_per_node="$workers" "$driver/reference.py" ak
