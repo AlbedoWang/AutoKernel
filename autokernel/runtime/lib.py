@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import functools
 import math
+import os
 
 import torch
 
@@ -16,6 +17,7 @@ from autokernel.mesh.semantics import _POINTWISE_UNARY
 from autokernel.runtime.dispatch import _attention_pieces, _attention_ranges, _cp_triplets, _operand_size, attention_roles as _roles
 
 EPS = 1e-6
+_FA3_DETERMINISTIC = {"0": False, "1": True}[os.environ.get("AK_FA3_DETERMINISTIC", "0")]
 
 
 def _ones(n, device, dtype, _c={}):
@@ -1021,7 +1023,7 @@ def _fa3_bwd(qh, kh, vh, oh, doh, lse, causal, scale):
     q, k, v, o, do = (x.transpose(1, 2) for x in (qh, kh, vh, oh, doh))      # (B, S, H, D)
     dq, dk, dv = (torch.empty_like(x, memory_format=torch.contiguous_format) for x in (q, k, v))
     _flash_attn_backward(do, q, k, v, o, lse.squeeze(-1).contiguous(), dq=dq, dk=dk, dv=dv, softmax_scale=scale,
-                         is_causal=causal)
+                         is_causal=causal, deterministic=_FA3_DETERMINISTIC)
     return dq.transpose(1, 2), dk.transpose(1, 2), dv.transpose(1, 2)
 
 

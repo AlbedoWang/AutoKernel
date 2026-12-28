@@ -43,3 +43,5 @@ Transfer the checked run and this revision of `experiments/` to the worker. Keep
 Local groups use peer copies and local NCCL. Cross-host groups use the EFA table. NCCL send/receive is available only for a measured movement type, peer pattern and byte count. Native collectives compete in the same search. There is no P2P switch. The [inference launcher](inference.sh) reads the same physical mesh and uses the same rendezvous settings.
 
 Preserve the logs, checksums, hardware UUIDs, timing samples, versions and exit codes. Use [evaluate.py](evaluate.py) on rank-zero logs or inference JSONL files. Report reference failures separately. A historical timing belongs to its original code revision and hardware allocation.
+
+For a paired full-step AK replay, set `AK_FA3_DETERMINISTIC=0` (default) or `1` on each worker before launching `eval.sh ak`. This selects the existing FA3 backward argument at execution time. It does not change the search or the native baselines. Replay each mode in its own copy of the same freeze. The independent timer writes `eval/ak/step/time.log`. Check the enclosing arm exit and reference logs before reporting validation status.
